@@ -6,7 +6,7 @@ import { parseMoneyToMinor } from "../data/money";
 import { todayISO } from "../data/dates";
 import type { ProfileDocument } from "../data/model";
 import { IconAdd, IconContinue, IconDelete, IconInflow, IconOutflow } from "../lib/icons";
-import { KpiTile, Sparkline } from "./KpiTile";
+import { KpiTile, ProgressRing, Sparkline } from "./KpiTile";
 
 function SectionHeading({ eyebrow, title, action, onAction }: { eyebrow: string; title: string; action?: string; onAction?: () => void }) {
   return (
@@ -309,9 +309,9 @@ function GoalRow({ goal, accounts }: { goal: ReturnType<typeof goalViews>[number
   };
   return (
     <div className="category-plan-group">
-      <article className="category-plan-row">
-        <span className="transaction-icon" style={{ color: goal.color }}>{goal.emoji ? <span role="img" aria-label={goal.name}>{goal.emoji}</span> : <goal.icon />}</span>
-        <div><strong>{goal.name} {goal.shared && <span className="goal-badge">Compartida</span>}</strong><span>{goal.funding === "earmark" ? "Reserva" : "Respaldada"} · {goal.percent}%</span></div>
+      <article className="category-plan-row goal-row">
+        <span className="goal-ring"><ProgressRing percent={goal.percent} size={40} color={goal.color} label={`${goal.percent}% de ${goal.name}`} /></span>
+        <div><strong>{goal.emoji && <span role="img" aria-label="">{goal.emoji}</span>} {goal.name} {goal.shared && <span className="goal-badge">Compartida</span>}</strong><span>{goal.funding === "earmark" ? "Reserva" : "Respaldada"}{goal.monthlyNeededLabel ? ` · necesitas ${goal.monthlyNeededLabel}/mes para ${goal.targetDate}` : ""}</span></div>
         <div className="budget-track"><span style={{ width: `${Math.min(goal.percent, 100)}%`, background: goal.color }} /></div>
         <strong>{goal.reservedLabel} <small>/ {goal.targetLabel}</small></strong>
         <button className="row-action" onClick={() => setContributing(!contributing)} aria-label={`Aportar a ${goal.name}`}><IconInflow /></button>
