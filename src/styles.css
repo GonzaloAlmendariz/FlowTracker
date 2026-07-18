@@ -1414,6 +1414,26 @@ html[data-motion="off"] .ring-value { transition: none; }
 .pay-badge.medium { color: var(--color-accent-olive); }
 @media (max-width: 900px) { .expenses-grid { grid-template-columns: 1fr; } }
 
+/* Native selects, styled to match the inputs (custom chevron, no OS look) */
+.field select {
+  width: 100%; min-height: 42px; padding: 10px 36px 10px 11px;
+  border: 1px solid var(--color-line-subtle); border-radius: 0; outline: 0;
+  background-color: var(--color-surface-canvas); color: var(--color-ink-primary);
+  font: 500 .82rem var(--font-display); cursor: pointer;
+  appearance: none; -webkit-appearance: none;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23596153' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'><path d='M6 9l6 6 6-6'/></svg>");
+  background-repeat: no-repeat; background-position: right 11px center; background-size: 15px;
+}
+.field select:focus { border-color: var(--color-accent-olive); box-shadow: inset 3px 0 0 var(--color-accent-citron); }
+.field select:hover { border-color: var(--color-line-strong); }
+
+/* Dialog polish: prominent amount, subtler native date/time indicators */
+.money-input .input-affix input { font-size: 1.05rem; font-weight: 600; }
+.field input[type="date"]::-webkit-calendar-picker-indicator,
+.field input[type="time"]::-webkit-calendar-picker-indicator { opacity: .45; cursor: pointer; }
+.field input[type="date"]:hover::-webkit-calendar-picker-indicator,
+.field input[type="time"]:hover::-webkit-calendar-picker-indicator { opacity: .8; }
+
 @media (forced-colors: active) {
   .kpi-tile, .heat-cell { border: 1px solid CanvasText; }
   .sparkline-line { stroke: CanvasText; }
