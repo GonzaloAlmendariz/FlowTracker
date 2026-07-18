@@ -37,6 +37,7 @@ export interface DisplayTx {
   paymentMethod?: "debit" | "credit";
   accountId?: string;
   cardId?: string;
+  paymentLabel?: string; // "Yape" (debit account) or "Visa" (credit card) or income destination
 }
 
 export interface TrendPoint {
@@ -78,13 +79,16 @@ export const displayCategories = (doc: ProfileDocument): DisplayCategory[] => [
 export const displayTransactions = (doc: ProfileDocument): DisplayTx[] => {
   const catName = new Map(doc.categories.map((c) => [c.id, c.name]));
   const srcName = new Map(doc.incomeSources.map((s) => [s.id, s.name]));
+  const accName = new Map(doc.accounts.map((a) => [a.id, a.name]));
+  const cardName = new Map(doc.creditCards.map((c) => [c.id, c.name]));
   const out: DisplayTx[] = [];
   for (const m of doc.movements) {
     if (m.deletedAt != null || m.kind === "transfer") continue;
     if (m.kind === "income") {
-      out.push({ id: m.id, description: m.note ?? srcName.get(m.sourceId) ?? "Ingreso", amount: toMajor(m.amountMinor, CUR), type: "income", categoryId: m.sourceId, date: m.date, note: m.note, time: m.time, accountId: m.accountId });
+      out.push({ id: m.id, description: m.note ?? srcName.get(m.sourceId) ?? "Ingreso", amount: toMajor(m.amountMinor, CUR), type: "income", categoryId: m.sourceId, date: m.date, note: m.note, time: m.time, accountId: m.accountId, paymentLabel: accName.get(m.accountId) });
     } else {
-      out.push({ id: m.id, description: m.note ?? catName.get(m.categoryId) ?? "Gasto", amount: toMajor(m.amountMinor, CUR), type: "expense", behavior: m.behavior, categoryId: m.categoryId, date: m.date, note: m.note, time: m.time, paymentMethod: m.paymentMethod, accountId: m.accountId, cardId: m.cardId });
+      const paymentLabel = m.paymentMethod === "credit" ? cardName.get(m.cardId ?? "") ?? "Tarjeta" : accName.get(m.accountId ?? "") ?? "Cuenta";
+      out.push({ id: m.id, description: m.note ?? catName.get(m.categoryId) ?? "Gasto", amount: toMajor(m.amountMinor, CUR), type: "expense", behavior: m.behavior, categoryId: m.categoryId, date: m.date, note: m.note, time: m.time, paymentMethod: m.paymentMethod, accountId: m.accountId, cardId: m.cardId, paymentLabel });
     }
   }
   return out.sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
