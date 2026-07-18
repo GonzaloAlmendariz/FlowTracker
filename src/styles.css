@@ -1412,6 +1412,8 @@ html[data-motion="off"] .ring-value { transition: none; }
 .expenses-editor { grid-column: 1 / -1; }
 .pay-badge { color: var(--color-ink-muted); }
 .pay-badge.medium { color: var(--color-accent-olive); }
+.pay-badge.extra { color: var(--color-accent-citron); font-weight: 600; }
+.extra-flag { color: var(--color-accent-olive); font-weight: 600; text-transform: none; letter-spacing: 0; }
 @media (max-width: 900px) { .expenses-grid { grid-template-columns: 1fr; } }
 
 /* Native selects, styled to match the inputs (custom chevron, no OS look) */

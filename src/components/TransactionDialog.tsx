@@ -1,8 +1,8 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { IconClose, IconConfirmed, IconInflow, IconOutflow, IconPeriod } from "../lib/icons";
 import { todayISO } from "../data/dates";
-import { MEDIUM_OPTIONS, type DisplayCategory, type DisplayTx, type LedgerOption, type MovementForm } from "../state/display";
-import type { PaymentMedium } from "../data/model";
+import { INCOME_KIND_OPTIONS, isExtraordinaryKind, MEDIUM_OPTIONS, type DisplayCategory, type DisplayTx, type LedgerOption, type MovementForm } from "../state/display";
+import type { IncomeKind, PaymentMedium } from "../data/model";
 
 interface TransactionDialogProps {
   open: boolean;
@@ -28,6 +28,7 @@ export function TransactionDialog({ open, categories, accounts, cards, initialTy
   const [accountId, setAccountId] = useState("");
   const [cardId, setCardId] = useState("");
   const [medium, setMedium] = useState<PaymentMedium | "">("");
+  const [incomeKind, setIncomeKind] = useState<IncomeKind>("sueldo");
   const [date, setDate] = useState(todayISO());
   const [time, setTime] = useState("");
   const [errors, setErrors] = useState<string[]>([]);
@@ -48,6 +49,7 @@ export function TransactionDialog({ open, categories, accounts, cards, initialTy
     setAccountId(initialMovement?.accountId ?? accounts[0]?.id ?? "");
     setCardId(initialMovement?.cardId ?? cards[0]?.id ?? "");
     setMedium(initialMovement?.medium ?? "");
+    setIncomeKind(initialMovement?.incomeKind ?? "sueldo");
     setDate(initialMovement?.date ?? todayISO());
     setTime(initialMovement?.time ?? "");
     setErrors([]);
@@ -97,7 +99,7 @@ export function TransactionDialog({ open, categories, accounts, cards, initialTy
     if (type === "expense" && paymentMethod === "credit" && !cardId) nextErrors.push("Elige la tarjeta de crédito.");
     setErrors(nextErrors);
     if (nextErrors.length) return;
-    onSubmit({ description: description.trim(), amount, type, behavior, categoryId: selectedCategory, date, time: time || undefined, paymentMethod, accountId, cardId, medium: medium || undefined });
+    onSubmit({ description: description.trim(), amount, type, behavior, categoryId: selectedCategory, date, time: time || undefined, paymentMethod, accountId, cardId, medium: medium || undefined, incomeKind: type === "income" ? incomeKind : undefined, extraordinary: type === "income" ? isExtraordinaryKind(incomeKind) : undefined });
     setDescription("");
     setAmount("");
     setErrors([]);
@@ -150,6 +152,14 @@ export function TransactionDialog({ open, categories, accounts, cards, initialTy
               <span>Cuenta de destino</span>
               <select value={accountId} onChange={(event) => setAccountId(event.target.value)}>
                 {accounts.map((option) => <option key={option.id} value={option.id}>{option.emoji ? `${option.emoji} ` : ""}{option.name}</option>)}
+              </select>
+            </label>
+          )}
+          {type === "income" && (
+            <label className="field">
+              <span>Tipo de ingreso {isExtraordinaryKind(incomeKind) && <small className="extra-flag">extraordinario · no cuenta para el promedio</small>}</span>
+              <select value={incomeKind} onChange={(event) => setIncomeKind(event.target.value as IncomeKind)}>
+                {INCOME_KIND_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
               </select>
             </label>
           )}
