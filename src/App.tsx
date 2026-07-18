@@ -29,7 +29,9 @@ import { DonutChart, TrendChart } from "./components/Charts";
 import { TransactionDialog } from "./components/TransactionDialog";
 import { store, useStore } from "./state/useStore";
 import {
+  accountOptions,
   buildMovementInput,
+  cardOptions,
   currency,
   dateLabel,
   displayCategories,
@@ -37,28 +39,38 @@ import {
   displayTrend,
   type DisplayCategory,
   type DisplayTx,
+  type LedgerOption,
   type MovementForm,
   type TrendPoint
 } from "./state/display";
+import { AccountsView, CreditView, SavingsView } from "./components/Domains";
+import { accrualVsCash, netWorthView, type AccrualCashView, type CurrencyAmount } from "./state/views";
 import { parseMoneyToMinor } from "./data/money";
+import { monthKeyOf, todayISO } from "./data/dates";
 import type { ProfileDocument } from "./data/model";
 
-type RouteId = "overview" | "transactions" | "plan" | "reports" | "settings";
+type RouteId = "overview" | "transactions" | "cuentas" | "credito" | "ahorros" | "plan" | "analisis" | "settings";
 type MovementType = "income" | "expense";
 
 const navItems: Array<{ id: RouteId; label: string; icon: typeof IconOverview }> = [
   { id: "overview", label: "Resumen", icon: IconOverview },
   { id: "transactions", label: "Movimientos", icon: IconTransactions },
-  { id: "plan", label: "Plan", icon: IconPlan },
-  { id: "reports", label: "Reportes", icon: IconReports },
+  { id: "cuentas", label: "Cuentas", icon: IconBalance },
+  { id: "credito", label: "Crédito", icon: IconWallet },
+  { id: "ahorros", label: "Ahorros", icon: IconPlan },
+  { id: "plan", label: "Plan", icon: IconTune },
+  { id: "analisis", label: "Análisis", icon: IconReports },
   { id: "settings", label: "Ajustes", icon: IconSettings }
 ];
 
 const routeTitles: Record<RouteId, { eyebrow: string; title: string; subtitle: string }> = {
   overview: { eyebrow: "RESUMEN", title: "La forma del mes", subtitle: "Tu dinero está encontrando espacio." },
   transactions: { eyebrow: "REGISTRO", title: "Movimientos", subtitle: "Cada entrada y salida, en su lugar." },
+  cuentas: { eyebrow: "CUENTAS", title: "Dónde vive tu dinero", subtitle: "Saldos, disponible real y patrimonio neto." },
+  credito: { eyebrow: "CRÉDITO", title: "Tus tarjetas", subtitle: "Deuda, utilización y pagos, sin duplicar el gasto." },
+  ahorros: { eyebrow: "AHORROS", title: "Tus metas", subtitle: "Reserva o aparta dinero hacia algo concreto." },
   plan: { eyebrow: "PLAN MENSUAL", title: "Ritmo y límites", subtitle: "Lo fijo sostiene. Lo flexible respira." },
-  reports: { eyebrow: "LECTURA", title: "Reportes", subtitle: "Mira la dirección, no sólo el total." },
+  analisis: { eyebrow: "LECTURA", title: "Análisis", subtitle: "Mira la dirección, no sólo el total." },
   settings: { eyebrow: "PREFERENCIAS", title: "Ajustes", subtitle: "Tu manera de mirar el flujo." }
 };
 
@@ -104,6 +116,11 @@ export default function App() {
   const transactions = useMemo(() => displayTransactions(doc), [doc]);
   const categories = useMemo(() => displayCategories(doc), [doc]);
   const trendPoints = useMemo(() => displayTrend(doc), [doc]);
+  const accountOpts = useMemo<LedgerOption[]>(() => accountOptions(doc), [doc]);
+  const cardOpts = useMemo<LedgerOption[]>(() => cardOptions(doc), [doc]);
+  const monthKey = monthKeyOf(todayISO());
+  const netWorth = useMemo(() => netWorthView(doc), [doc]);
+  const accrual = useMemo(() => accrualVsCash(doc, monthKey), [doc, monthKey]);
 
   const queryState = new URLSearchParams(window.location.search).get("state");
   const visibleTransactions = queryState === "empty" ? [] : transactions;
@@ -261,8 +278,11 @@ export default function App() {
           <div className="page-frame-body" key={route}>
             {route === "overview" && <Overview transactions={visibleTransactions} categories={categories} totals={totals} onAdd={openMovement} onNavigate={navigate} />}
             {route === "transactions" && <TransactionsView transactions={visibleTransactions} categories={categories} onAdd={openMovement} onEdit={editMovement} onDelete={deleteMovement} />}
+            {route === "cuentas" && <AccountsView doc={doc} />}
+            {route === "credito" && <CreditView doc={doc} />}
+            {route === "ahorros" && <SavingsView doc={doc} />}
             {route === "plan" && <PlanView transactions={visibleTransactions} categories={categories} />}
-            {route === "reports" && <ReportsView transactions={visibleTransactions} categories={categories} totals={totals} trendPoints={trendPoints} />}
+            {route === "analisis" && <AnalysisView transactions={visibleTransactions} categories={categories} totals={totals} trendPoints={trendPoints} netWorth={netWorth} accrual={accrual} />}
             {route === "settings" && <SettingsView motion={motion} compact={compact} setMotion={setMotion} setCompact={setCompact} onExport={exportBackup} onRestore={restoreBackup} onReset={() => { store.resetActiveToSeed(); setToast({ message: "Datos y preferencias restablecidos al conjunto inicial." }); }} />}
           </div>
         )}
@@ -277,7 +297,7 @@ export default function App() {
         <button className="mobile-add" onClick={() => openMovement("expense")} aria-label="Añadir movimiento"><IconAdd /></button>
       </nav>
 
-      <TransactionDialog open={dialogOpen} categories={categories} initialType={dialogType} initialMovement={editing} onClose={closeMovement} onSubmit={submitMovement} />
+      <TransactionDialog open={dialogOpen} categories={categories} accounts={accountOpts} cards={cardOpts} initialType={dialogType} initialMovement={editing} onClose={closeMovement} onSubmit={submitMovement} />
       {toast && (
         <div className="toast" role="status">
           <span className="toast-mark"><IconConfirmed size={15} /></span>
@@ -350,7 +370,7 @@ function Overview({ transactions, categories, totals, onAdd, onNavigate }: { tra
         <section className="insight-note">
           <span className="note-index">OBS—01</span>
           {transactions.length
-            ? <><p>Tu lectura de composición y estructura se actualiza con cada movimiento.</p><button onClick={() => onNavigate("reports")}>Abrir lectura <IconContinue size={15} /></button></>
+            ? <><p>Tu lectura de composición y estructura se actualiza con cada movimiento.</p><button onClick={() => onNavigate("analisis")}>Abrir lectura <IconContinue size={15} /></button></>
             : <><p>Tu primera lectura aparecerá cuando registres una entrada o una salida.</p><button onClick={() => onAdd("expense")}>Añadir movimiento <IconContinue size={15} /></button></>}
         </section>
       </aside>
@@ -572,7 +592,7 @@ function PlanView({ transactions, categories }: { transactions: DisplayTx[]; cat
   );
 }
 
-function ReportsView({ transactions, categories, totals, trendPoints }: { transactions: DisplayTx[]; categories: DisplayCategory[]; totals: Totals; trendPoints: TrendPoint[] }) {
+function AnalysisView({ transactions, categories, totals, trendPoints, netWorth, accrual }: { transactions: DisplayTx[]; categories: DisplayCategory[]; totals: Totals; trendPoints: TrendPoint[]; netWorth: CurrencyAmount[]; accrual: AccrualCashView[] }) {
   const exportCsv = () => {
     const header = ["fecha", "descripcion", "tipo", "categoria", "comportamiento", "monto"];
     const rows = transactions.map((transaction) => [
@@ -593,6 +613,12 @@ function ReportsView({ transactions, categories, totals, trendPoints }: { transa
   };
   return (
     <div className="reports-grid">
+      <section className="metrics-strip" aria-label="Indicadores clave">
+        {netWorth.length ? netWorth.map((n) => <article className="metric" key={`nw-${n.currency}`}><div><span>Patrimonio {n.currency}</span><span className="metric-rule" /></div><strong>{n.label}</strong><small>cuentas + ahorros − deuda</small></article>) : <article className="metric"><div><span>Patrimonio</span><span className="metric-rule" /></div><strong>{currency.format(0)}</strong><small>sin cuentas todavía</small></article>}
+        {accrual.map((a) => (
+          <article className="metric" key={`ac-${a.currency}`}><div><span>Devengado vs. caja</span><span className="metric-rule" /></div><strong>{a.accrualLabel}</strong><small>caja: {a.cashLabel}</small></article>
+        ))}
+      </section>
       <section className="paper-section trend-section"><SectionHeading eyebrow="6 MESES" title="Entrada y salida" /><TrendChart points={trendPoints} /><p className="chart-summary"><IconInflow /> En el periodo entraron <strong>{currency.format(totals.income)}</strong> y salieron <strong>{currency.format(totals.expense)}</strong>. El margen actual es {currency.format(totals.balance)}.</p></section>
       <section className="paper-section report-composition"><SectionHeading eyebrow="COMPOSICIÓN" title="En qué se fue" /><DonutChart transactions={transactions} categories={categories} /></section>
       <button className="export-report" onClick={exportCsv}><IconExport /><span><strong>Exportar lectura mensual</strong><small>CSV · datos actuales</small></span><IconContinue /></button>

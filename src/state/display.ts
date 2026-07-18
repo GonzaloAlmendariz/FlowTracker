@@ -33,6 +33,10 @@ export interface DisplayTx {
   categoryId: string; // expense category id, or income source id
   date: string;
   note?: string;
+  time?: string;
+  paymentMethod?: "debit" | "credit";
+  accountId?: string;
+  cardId?: string;
 }
 
 export interface TrendPoint {
@@ -78,9 +82,9 @@ export const displayTransactions = (doc: ProfileDocument): DisplayTx[] => {
   for (const m of doc.movements) {
     if (m.deletedAt != null || m.kind === "transfer") continue;
     if (m.kind === "income") {
-      out.push({ id: m.id, description: m.note ?? srcName.get(m.sourceId) ?? "Ingreso", amount: toMajor(m.amountMinor, CUR), type: "income", categoryId: m.sourceId, date: m.date, note: m.note });
+      out.push({ id: m.id, description: m.note ?? srcName.get(m.sourceId) ?? "Ingreso", amount: toMajor(m.amountMinor, CUR), type: "income", categoryId: m.sourceId, date: m.date, note: m.note, time: m.time, accountId: m.accountId });
     } else {
-      out.push({ id: m.id, description: m.note ?? catName.get(m.categoryId) ?? "Gasto", amount: toMajor(m.amountMinor, CUR), type: "expense", behavior: m.behavior, categoryId: m.categoryId, date: m.date, note: m.note });
+      out.push({ id: m.id, description: m.note ?? catName.get(m.categoryId) ?? "Gasto", amount: toMajor(m.amountMinor, CUR), type: "expense", behavior: m.behavior, categoryId: m.categoryId, date: m.date, note: m.note, time: m.time, paymentMethod: m.paymentMethod, accountId: m.accountId, cardId: m.cardId });
     }
   }
   return out.sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
@@ -102,6 +106,18 @@ export const dateLabel = new Intl.DateTimeFormat("es-PE", { day: "2-digit", mont
 
 // ---- form → store input --------------------------------------------------------
 
+export interface LedgerOption {
+  id: string;
+  name: string;
+  emoji?: string;
+}
+export const accountOptions = (doc: ProfileDocument): LedgerOption[] =>
+  doc.accounts.filter(liveVisible).map((a) => ({ id: a.id, name: a.bankName ? `${a.name} · ${a.bankName}` : a.name, emoji: a.emoji }));
+export const cardOptions = (doc: ProfileDocument): LedgerOption[] =>
+  doc.creditCards.filter(liveVisible).map((c) => ({ id: c.id, name: c.name, emoji: c.emoji }));
+export const goalOptions = (doc: ProfileDocument): LedgerOption[] =>
+  doc.savingsGoals.filter(liveVisible).map((g) => ({ id: g.id, name: g.name, emoji: g.emoji }));
+
 export interface MovementForm {
   description: string;
   amount: string; // raw user string
@@ -109,19 +125,27 @@ export interface MovementForm {
   behavior: "fixed" | "flexible";
   categoryId: string; // expense category id, or income source id
   date: string;
+  time?: string;
+  paymentMethod: "debit" | "credit"; // expenses only
+  accountId: string; // income destination, or expense debit account
+  cardId: string; // expense credit card
 }
 
-// Build a store MovementInput from the simple dialog form. Phase B routes every
-// expense as debit from the first account and every income into it; Phase C adds
-// the payment-method / account / card pickers.
-export const buildMovementInput = (form: MovementForm, doc: ProfileDocument): MovementInput | { error: string } => {
+// Build a store MovementInput from the dialog form. Expenses can be debit (from an
+// account) or credit (raising a card's debt); income lands in the chosen account.
+export const buildMovementInput = (form: MovementForm, _doc: ProfileDocument): MovementInput | { error: string } => {
   const amountMinor = parseMoneyToMinor(form.amount, CUR);
   if (amountMinor == null || amountMinor <= 0) return { error: "Ingresa un monto mayor que cero." };
-  const account = doc.accounts.find(liveVisible);
-  if (!account) return { error: "No hay una cuenta disponible para registrar el movimiento." };
   const note = form.description.trim() || undefined;
+  const time = form.time || undefined;
   if (form.type === "income") {
-    return { kind: "income", amountMinor, date: form.date, note, accountId: account.id, sourceId: form.categoryId };
+    if (!form.accountId) return { error: "Elige la cuenta de destino." };
+    return { kind: "income", amountMinor, date: form.date, time, note, accountId: form.accountId, sourceId: form.categoryId };
   }
-  return { kind: "expense", amountMinor, date: form.date, note, paymentMethod: "debit", accountId: account.id, categoryId: form.categoryId, behavior: form.behavior };
+  if (form.paymentMethod === "credit") {
+    if (!form.cardId) return { error: "Elige la tarjeta de crédito." };
+    return { kind: "expense", amountMinor, date: form.date, time, note, paymentMethod: "credit", cardId: form.cardId, categoryId: form.categoryId, behavior: form.behavior };
+  }
+  if (!form.accountId) return { error: "Elige la cuenta de débito." };
+  return { kind: "expense", amountMinor, date: form.date, time, note, paymentMethod: "debit", accountId: form.accountId, categoryId: form.categoryId, behavior: form.behavior };
 };
