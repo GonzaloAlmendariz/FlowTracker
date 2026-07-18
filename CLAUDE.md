@@ -26,11 +26,15 @@ privacy-preserving — see the ADRs).
     available-real, accrual-vs-cash, forecast, integrity), boundary validation, best-effort
     importer **with quarantine**. `src/sync/` LWW merge generalized over all arrays + schema
     guard. **37+ unit tests (vitest, `npm test`).**
-  - **UI (`src/`)**: 8-section nav (Resumen, Movimientos, Cuentas, Crédito, Ahorros, Plan,
-    Análisis, Ajustes); view-models in `src/state/display.ts` + `src/state/views.ts`; sections
-    in `src/components/Domains.tsx` / `Planner.tsx`; emoji picker (`EmojiField.tsx`); guidance
+  - **UI (`src/`)**: 6-domain nav — Resumen · **Ingresos · Gastos** · Cuentas · Crédito ·
+    Ahorros · Análisis · Ajustes. View-models in `src/state/display.ts` + `src/state/views.ts`;
+    domain sections in `src/components/Domains.tsx` (Cuentas/Crédito/Ahorros), `Flows.tsx`
+    (Ingresos/Gastos), `Planner.tsx` (categorías+macrogrupos); shared `TransactionList.tsx`
+    with payment badges (Débito {cuenta} / Crédito {tarjeta}); viz primitives in `KpiTile.tsx`
+    (KpiTile/Sparkline/HourHeatMap/ProgressRing); emoji picker (`EmojiField.tsx`); guidance
     layer `src/lib/guidance.ts` (factual, disclaimer, no investment); profiles (single-owner
-    shared view).
+    shared view). **Crédito** shows each card's ledger — consumos (from Gastos, by statement)
+    + pagos/adelantos (from Cuentas). Sections cross-reference by design.
   - **Still deferred:** identity **freeze** + emoji-rule ratification (via `create-app-identity`);
     the v1.1.0 `qa:behavior`/`qa:a11y` smokes still assert legacy storage/seed/backup and need a
     v3 rewrite; real multi-user sync stays designed-not-built (ADR-0002 gate not reopened).
