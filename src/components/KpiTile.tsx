@@ -62,6 +62,30 @@ export function Sparkline({ values, width = 132, height = 34, label }: { values:
   );
 }
 
+export function ProgressRing({ percent, size = 46, color = "var(--color-accent-olive)", label }: { percent: number; size?: number; color?: string; label?: string }) {
+  const r = size / 2 - 4;
+  const circumference = 2 * Math.PI * r;
+  const p = Math.max(0, Math.min(100, percent));
+  const dash = (p / 100) * circumference;
+  return (
+    <svg className="progress-ring" width={size} height={size} viewBox={`0 0 ${size} ${size}`} role="img" aria-label={label ?? `${p} por ciento`}>
+      <circle className="ring-track" cx={size / 2} cy={size / 2} r={r} fill="none" />
+      <circle
+        className="ring-value"
+        cx={size / 2}
+        cy={size / 2}
+        r={r}
+        fill="none"
+        stroke={color}
+        strokeDasharray={`${dash} ${circumference}`}
+        strokeLinecap="round"
+        transform={`rotate(-90 ${size / 2} ${size / 2})`}
+      />
+      <text className="ring-text" x="50%" y="50%" textAnchor="middle" dominantBaseline="central">{p}%</text>
+    </svg>
+  );
+}
+
 export function HourHeatMap({ buckets, currency = "PEN" }: { buckets: number[]; currency?: string }) {
   const max = Math.max(...buckets, 1);
   const total = buckets.reduce((a, b) => a + b, 0);

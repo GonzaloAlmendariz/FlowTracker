@@ -154,18 +154,28 @@ export interface GoalView {
   funding: "earmark" | "backed";
   backingAccountId?: string;
   shared?: boolean;
+  targetDate?: string;
   reservedMinor: Minor;
   targetMinor: Minor;
   percent: number;
   reservedLabel: string;
   targetLabel: string;
+  monthlyNeededLabel?: string; // to reach the target by targetDate
 }
+
+const monthsUntil = (targetDate: string, today: string): number => {
+  const [ty, tm] = today.split("-").map(Number);
+  const [gy, gm] = targetDate.split("-").map(Number);
+  return Math.max(1, (gy - ty) * 12 + (gm - tm));
+};
 
 export const goalViews = (doc: ProfileDocument): GoalView[] =>
   doc.savingsGoals.filter(live).map((g) => {
     const p = goalProgress(doc, g.id);
     const reservedMinor = p?.reservedMinor ?? 0;
     const targetMinor = p?.targetMinor ?? 0;
+    const remaining = Math.max(0, targetMinor - reservedMinor);
+    const monthlyNeededLabel = g.targetDate && remaining > 0 ? formatMoney(Math.round(remaining / monthsUntil(g.targetDate, todayISO())), g.currency) : undefined;
     return {
       id: g.id,
       name: g.name,
@@ -176,11 +186,13 @@ export const goalViews = (doc: ProfileDocument): GoalView[] =>
       funding: g.funding,
       backingAccountId: g.backingAccountId,
       shared: g.shared,
+      targetDate: g.targetDate,
       reservedMinor,
       targetMinor,
       percent: p?.percent ?? 0,
       reservedLabel: formatMoney(reservedMinor, g.currency),
-      targetLabel: formatMoney(targetMinor, g.currency)
+      targetLabel: formatMoney(targetMinor, g.currency),
+      monthlyNeededLabel
     };
   });
 

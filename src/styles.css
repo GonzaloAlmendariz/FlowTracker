@@ -1369,6 +1369,13 @@ html[data-motion="off"] .page-frame-toolbar { animation: none; }
 .credit-sparkline .kpi-label { color: var(--color-ink-muted); font-size: .58rem; text-transform: uppercase; letter-spacing: .05em; }
 @media (max-width: 520px) { .overview-kpis { grid-template-columns: 1fr; } }
 
+.progress-ring { display: block; }
+.ring-track { stroke: var(--color-line-subtle); stroke-width: 3.5; }
+.ring-value { stroke-width: 3.5; transition: stroke-dasharray var(--motion-chart, .3s) ease; }
+.ring-text { font: 600 .56rem var(--font-display); fill: var(--color-ink-primary); }
+.goal-ring { display: inline-flex; align-items: center; justify-content: center; }
+html[data-motion="off"] .ring-value { transition: none; }
+
 @media (forced-colors: active) {
   .kpi-tile, .heat-cell { border: 1px solid CanvasText; }
   .sparkline-line { stroke: CanvasText; }
