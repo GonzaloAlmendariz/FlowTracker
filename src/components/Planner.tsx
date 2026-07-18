@@ -7,6 +7,9 @@ import { monthKeyOf, todayISO } from "../data/dates";
 import type { Category, CategoryGroup, ProfileDocument } from "../data/model";
 import { IconAdd, IconContinue, IconDelete, IconTune } from "../lib/icons";
 import { EmojiField } from "./EmojiField";
+import { Select } from "./Select";
+
+const groupSelectOptions = (groups: { id: string; name: string }[]) => [{ value: "", label: "Sin grupo" }, ...groups.map((g) => ({ value: g.id, label: g.name }))];
 
 const live = <T extends { deletedAt?: number; archived?: boolean }>(r: T): boolean => r.deletedAt == null && !r.archived;
 const bySort = (a: { sortOrder?: number }, b: { sortOrder?: number }) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0);
@@ -72,7 +75,7 @@ export function Planner({ doc }: { doc: ProfileDocument }) {
           <form className="inline-category-form" onSubmit={submitCat}>
             <label className="field"><span>Nombre</span><input autoFocus value={cName} onChange={(e) => setCName(e.target.value)} placeholder="Ej. Mascotas" /></label>
             <EmojiField value={cEmoji} onChange={setCEmoji} />
-            <label className="field"><span>Grupo</span><select value={cGroup} onChange={(e) => setCGroup(e.target.value)}><option value="">Sin grupo</option>{groups.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}</select></label>
+            <label className="field"><span>Grupo</span><Select value={cGroup} onChange={setCGroup} ariaLabel="Grupo" options={groupSelectOptions(groups)} /></label>
             <label className="field"><span>Plan mensual</span><span className="input-affix"><b>S/</b><input inputMode="decimal" value={cBudget} onChange={(e) => setCBudget(e.target.value)} placeholder="0" /></span></label>
             <button className="button-primary" type="submit">Crear categoría</button>
           </form>
@@ -181,7 +184,7 @@ function CategoryRow({ category, groups, usedMinor }: { category: Category; grou
         <form className="category-edit-form" onSubmit={save}>
           <label className="field"><span>Nombre</span><input value={name} onChange={(e) => setName(e.target.value)} autoFocus /></label>
           <EmojiField value={emoji} onChange={setEmoji} />
-          <label className="field"><span>Grupo</span><select value={groupId} onChange={(e) => setGroupId(e.target.value)}><option value="">Sin grupo</option>{groups.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}</select></label>
+          <label className="field"><span>Grupo</span><Select value={groupId} onChange={setGroupId} ariaLabel="Grupo" options={groupSelectOptions(groups)} /></label>
           <label className="field"><span>Plan mensual</span><span className="input-affix"><b>S/</b><input inputMode="decimal" value={budget} onChange={(e) => setBudget(e.target.value)} /></span></label>
           <div className="category-edit-actions">
             <button className="button-secondary" type="button" onClick={() => setEditing(false)}>Cancelar</button>

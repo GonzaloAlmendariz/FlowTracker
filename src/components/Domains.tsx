@@ -8,6 +8,10 @@ import { todayISO } from "../data/dates";
 import type { ProfileDocument } from "../data/model";
 import { IconAdd, IconContinue, IconDelete, IconInflow, IconOutflow } from "../lib/icons";
 import { KpiTile, ProgressRing, Sparkline } from "./KpiTile";
+import { Select } from "./Select";
+import { DateField } from "./DateField";
+
+const accountSelectOptions = (accounts: { id: string; name: string }[]) => accounts.map((a) => ({ value: a.id, label: a.name }));
 
 function SectionHeading({ eyebrow, title, action, onAction }: { eyebrow: string; title: string; action?: string; onAction?: () => void }) {
   return (
@@ -57,8 +61,8 @@ export function AccountsView({ doc }: { doc: ProfileDocument }) {
           <form className="inline-category-form" onSubmit={submitAccount}>
             <label className="field"><span>Nombre</span><input autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="Ej. Cuenta sueldo" /></label>
             <label className="field"><span>Banco <small>opcional</small></span><input value={bankName} onChange={(e) => setBankName(e.target.value)} placeholder="Ej. BCP" /></label>
-            <label className="field"><span>Tipo</span><select value={kind} onChange={(e) => setKind(e.target.value as typeof kind)}><option value="bank">Banco</option><option value="cash">Efectivo</option><option value="wallet">Billetera con saldo propio</option></select></label>
-            <label className="field"><span>Moneda</span><select value={currencyCode} onChange={(e) => setCurrencyCode(e.target.value)}><option value="PEN">PEN</option><option value="USD">USD</option></select></label>
+            <label className="field"><span>Tipo</span><Select value={kind} onChange={(v) => setKind(v as typeof kind)} ariaLabel="Tipo de cuenta" options={[{ value: "bank", label: "Banco" }, { value: "cash", label: "Efectivo" }, { value: "wallet", label: "Billetera con saldo propio" }]} /></label>
+            <label className="field"><span>Moneda</span><Select value={currencyCode} onChange={setCurrencyCode} ariaLabel="Moneda" options={[{ value: "PEN", label: "PEN" }, { value: "USD", label: "USD" }]} /></label>
             <label className="field"><span>Saldo inicial</span><span className="input-affix"><b>{currencyCode === "USD" ? "$" : "S/"}</b><input inputMode="decimal" value={opening} onChange={(e) => setOpening(e.target.value)} placeholder="0.00" /></span></label>
             <button className="button-primary" type="submit">Crear cuenta</button>
           </form>
@@ -125,8 +129,8 @@ function MoveMoneyForm({ doc, open, onToggle }: { doc: ProfileDocument; open: bo
       <button className="button-secondary" onClick={onToggle}><IconContinue size={15} /> {open ? "Cerrar" : "Mover dinero entre cuentas"}</button>
       {open && (
         <form className="inline-category-form" onSubmit={submit}>
-          <label className="field"><span>Desde</span><select value={from} onChange={(e) => setFrom(e.target.value)}>{accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select></label>
-          <label className="field"><span>Hacia</span><select value={to} onChange={(e) => setTo(e.target.value)}>{accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select></label>
+          <label className="field"><span>Desde</span><Select value={from} onChange={setFrom} ariaLabel="Desde" options={accountSelectOptions(accounts)} /></label>
+          <label className="field"><span>Hacia</span><Select value={to} onChange={setTo} ariaLabel="Hacia" options={accountSelectOptions(accounts)} /></label>
           <label className="field"><span>Monto</span><span className="input-affix"><b>S/</b><input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0.00" /></span></label>
           <button className="button-primary" type="submit">Transferir</button>
         </form>
@@ -246,7 +250,7 @@ function CreditCardRow({ doc, card }: { doc: ProfileDocument; card: ReturnType<t
       </div>
       {paying && (
         <form className="inline-category-form" onSubmit={pay}>
-          <label className="field"><span>Desde</span><select value={fromId} onChange={(e) => setFromId(e.target.value)}>{accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select></label>
+          <label className="field"><span>Desde</span><Select value={fromId} onChange={setFromId} ariaLabel="Desde" options={accountSelectOptions(accounts)} /></label>
           <label className="field"><span>Monto</span><span className="input-affix"><b>S/</b><input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0.00" /></span></label>
           <div className="pay-chips">
             <button type="button" className="chip" onClick={() => setAmount((card.currentMinor / 100).toFixed(2))}>Pago del mes</button>
@@ -311,9 +315,9 @@ export function SavingsView({ doc }: { doc: ProfileDocument }) {
         <form className="inline-category-form" onSubmit={submitGoal}>
           <label className="field"><span>Nombre</span><input autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="Ej. Viaje" /></label>
           <label className="field"><span>Meta</span><span className="input-affix"><b>S/</b><input inputMode="decimal" value={target} onChange={(e) => setTarget(e.target.value)} placeholder="0.00" /></span></label>
-          <label className="field"><span>Tipo</span><select value={funding} onChange={(e) => setFunding(e.target.value as typeof funding)}><option value="earmark">Reserva (la plata se queda en tu cuenta)</option><option value="backed">Respaldada (aportas a una cuenta)</option></select></label>
-          <label className="field"><span>Cuenta</span><select value={backingAccountId} onChange={(e) => setBackingAccountId(e.target.value)}>{accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select></label>
-          <label className="field"><span>Fecha meta <small>opcional</small></span><input type="date" value={targetDate} onChange={(e) => setTargetDate(e.target.value)} /></label>
+          <label className="field"><span>Tipo</span><Select value={funding} onChange={(v) => setFunding(v as typeof funding)} ariaLabel="Tipo de meta" options={[{ value: "earmark", label: "Reserva (la plata se queda en tu cuenta)" }, { value: "backed", label: "Respaldada (aportas a una cuenta)" }]} /></label>
+          <label className="field"><span>Cuenta</span><Select value={backingAccountId} onChange={setBackingAccountId} ariaLabel="Cuenta" options={accountSelectOptions(accounts)} /></label>
+          <div className="field"><span>Fecha meta <small>opcional</small></span><DateField value={targetDate} onChange={setTargetDate} ariaLabel="Fecha meta" /></div>
           <label className="field checkbox-field"><input type="checkbox" checked={shared} onChange={(e) => setShared(e.target.checked)} /> <span>Meta mancomunada (compartida)</span></label>
           <button className="button-primary" type="submit">Crear meta</button>
         </form>
@@ -353,7 +357,7 @@ function GoalRow({ goal, accounts }: { goal: ReturnType<typeof goalViews>[number
       </article>
       {contributing && (
         <form className="category-edit-form" onSubmit={contribute}>
-          {goal.funding === "backed" && <label className="field"><span>Desde</span><select value={fromId} onChange={(e) => setFromId(e.target.value)}>{accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select></label>}
+          {goal.funding === "backed" && <label className="field"><span>Desde</span><Select value={fromId} onChange={setFromId} ariaLabel="Desde" options={accountSelectOptions(accounts)} /></label>}
           <label className="field"><span>{goal.funding === "earmark" ? "Reservar" : "Aportar"}</span><span className="input-affix"><b>S/</b><input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0.00" autoFocus /></span></label>
           <div className="category-edit-actions">
             <button className="button-secondary" type="button" onClick={() => setContributing(false)}>Cancelar</button>

@@ -54,11 +54,13 @@ export function Sparkline({ values, width = 132, height = 34, label }: { values:
   const [lastX, lastY] = xy(values[values.length - 1], values.length - 1);
   const area = `M0,${height} ${values.map((v, i) => xy(v, i).map((n) => n.toFixed(1)).join(",")).join(" ")} L${width},${height} Z`;
   return (
-    <svg className="sparkline" viewBox={`0 0 ${width} ${height}`} role="img" aria-label={label ?? "Tendencia reciente"} preserveAspectRatio="none">
-      <path className="sparkline-area" d={area} />
-      <polyline className="sparkline-line" points={points} fill="none" />
-      <circle className="sparkline-dot" cx={lastX} cy={lastY} r="2.4" />
-    </svg>
+    <span className="sparkline-wrap">
+      <svg className="sparkline" viewBox={`0 0 ${width} ${height}`} role="img" aria-label={label ?? "Tendencia reciente"} preserveAspectRatio="none">
+        <path className="sparkline-area" d={area} />
+        <polyline className="sparkline-line" points={points} fill="none" />
+      </svg>
+      <span className="sparkline-dot" style={{ left: `${(lastX / width) * 100}%`, top: `${(lastY / height) * 100}%` }} />
+    </span>
   );
 }
 

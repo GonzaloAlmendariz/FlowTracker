@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { store } from "../state/useStore";
 import { TransactionList } from "./TransactionList";
 import { Planner } from "./Planner";
@@ -147,6 +147,11 @@ export function ExpensesView({ doc, monthKey, transactions, categories, onAdd, o
   const fijos = expenses.filter((x) => x.behavior === "fixed");
   const variables = expenses.filter((x) => x.behavior !== "fixed");
   const [showCategories, setShowCategories] = useState(false);
+  const editorRef = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    if (showCategories) editorRef.current?.scrollIntoView({ block: "start" });
+  }, [showCategories]);
 
   return (
     <div className="expenses-grid">
@@ -181,7 +186,7 @@ export function ExpensesView({ doc, monthKey, transactions, categories, onAdd, o
       </aside>
 
       {showCategories && (
-        <section className="expenses-editor">
+        <section className="expenses-editor" ref={editorRef}>
           <Planner doc={doc} />
         </section>
       )}

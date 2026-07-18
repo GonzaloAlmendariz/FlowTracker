@@ -48,6 +48,7 @@ import { AccountsView, CreditView, SavingsView } from "./components/Domains";
 import { Planner } from "./components/Planner";
 import { IncomeView, ExpensesView } from "./components/Flows";
 import { TransactionList } from "./components/TransactionList";
+import { Select } from "./components/Select";
 import { accrualVsCash, netWorthView, type AccrualCashView, type CurrencyAmount } from "./state/views";
 import { budgetPulseByGroup, expensesByHour, fixedCommitments, monthComparison, netWorthTrend, spendingByMedium, spendingPace } from "./data/selectors";
 import { KpiTile, HourHeatMap } from "./components/KpiTile";
@@ -256,7 +257,6 @@ export default function App() {
             <div className="sidebar-profile-name"><span>PERFIL ACTIVO</span><strong>{snapshot.registry.profiles.find((p) => p.id === snapshot.registry.activeProfileId)?.name ?? "Personal"}</strong></div>
             <button className="icon-button" aria-label="Buscar movimientos" onClick={openSearch}><IconSearch size={17} /></button>
           </div>
-          <p className="sidebar-privacy"><strong>Local y privado</strong><span>Tus datos viven en este navegador.</span></p>
         </div>
       </aside>
 
@@ -352,33 +352,35 @@ function Overview({ doc, monthKey, transactions, categories, totals, onAdd, onNa
   const nwUp = (nwTrend[nwTrend.length - 1]?.minor ?? 0) >= (nwTrend[0]?.minor ?? 0);
   return (
     <div className="overview-grid">
-      <section className="balance-field signature-surface">
-        <FlowSculpture className="balance-flow" />
-        <div className="balance-copy">
-          <span className="eyebrow light">BALANCE DISPONIBLE</span>
-          <strong>{currency.format(totals.balance)}</strong>
-          {totals.income > 0 || totals.expense > 0
-            ? <p><IconInflow size={16} /> Entradas menos salidas del periodo</p>
-            : <p className="balance-empty-note"><IconBalance size={16} /> El mes está listo para tu primer movimiento.</p>}
-        </div>
-        <div className="balance-actions">
-          <button onClick={() => onAdd("income")}><IconInflow /> Registrar entrada</button>
-          <button onClick={() => onAdd("expense")}><IconOutflow /> Registrar salida</button>
-        </div>
-        <span className="balance-seq">FT</span>
-      </section>
+      <div className="overview-main">
+        <section className="balance-field signature-surface">
+          <FlowSculpture className="balance-flow" />
+          <div className="balance-copy">
+            <span className="eyebrow light">BALANCE DISPONIBLE</span>
+            <strong>{currency.format(totals.balance)}</strong>
+            {totals.income > 0 || totals.expense > 0
+              ? <p><IconInflow size={16} /> Entradas menos salidas del periodo</p>
+              : <p className="balance-empty-note"><IconBalance size={16} /> El mes está listo para tu primer movimiento.</p>}
+          </div>
+          <div className="balance-actions">
+            <button onClick={() => onAdd("income")}><IconInflow /> Registrar entrada</button>
+            <button onClick={() => onAdd("expense")}><IconOutflow /> Registrar salida</button>
+          </div>
+          <span className="balance-seq">FT</span>
+        </section>
 
-      <section className="metrics-strip" aria-label="Resumen del mes">
-        <Metric label="Entró" value={totals.income} direction="up" detail={totals.income ? "ingresos del periodo" : "sin fuentes todavía"} />
-        <Metric label="Salió" value={totals.expense} direction="down" detail={totals.expense ? `${Math.round((totals.expense / Math.max(totals.income, 1)) * 100)}% de lo que entró` : "sin salidas todavía"} />
-        <Metric label="Fijo" value={totals.fixed} detail={totals.expense ? `${Math.round((totals.fixed / Math.max(totals.expense, 1)) * 100)}% del gasto` : "sin compromisos"} />
-        <Metric label="Flexible" value={totals.flexible} detail={totals.flexible ? "aún en movimiento" : "sin gasto flexible"} />
-      </section>
+        <section className="metrics-strip" aria-label="Resumen del mes">
+          <Metric label="Entró" value={totals.income} direction="up" detail={totals.income ? "ingresos del periodo" : "sin fuentes todavía"} />
+          <Metric label="Salió" value={totals.expense} direction="down" detail={totals.expense ? `${Math.round((totals.expense / Math.max(totals.income, 1)) * 100)}% de lo que entró` : "sin salidas todavía"} />
+          <Metric label="Fijo" value={totals.fixed} detail={totals.expense ? `${Math.round((totals.fixed / Math.max(totals.expense, 1)) * 100)}% del gasto` : "sin compromisos"} />
+          <Metric label="Flexible" value={totals.flexible} detail={totals.flexible ? "aún en movimiento" : "sin gasto flexible"} />
+        </section>
 
-      <section className="paper-section recent-section">
-        <SectionHeading eyebrow="ÚLTIMOS MOVIMIENTOS" title="El pulso reciente" action="Ver todos" onAction={() => onNavigate("gastos")} />
-        <TransactionList transactions={transactions.slice(0, 6)} categories={categories} emptyAction={() => onAdd("expense")} />
-      </section>
+        <section className="paper-section recent-section">
+          <SectionHeading eyebrow="ÚLTIMOS MOVIMIENTOS" title="El pulso reciente" action="Ver todos" onAction={() => onNavigate("gastos")} />
+          <TransactionList transactions={transactions.slice(0, 6)} categories={categories} emptyAction={() => onAdd("expense")} />
+        </section>
+      </div>
 
       <aside className="analysis-stack">
         <section className="kpi-row overview-kpis" aria-label="Indicadores">
@@ -600,7 +602,7 @@ function ProfilesPanel({ profiles, activeProfileId }: { profiles: Profile[]; act
       {adding && (
         <form className="inline-category-form" onSubmit={create}>
           <label className="field"><span>Nombre</span><input autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="Ej. Hogar" /></label>
-          <label className="field"><span>Tipo</span><select value={kind} onChange={(e) => setKind(e.target.value as typeof kind)}><option value="personal">Personal</option><option value="shared">Compartido</option></select></label>
+          <label className="field"><span>Tipo</span><Select value={kind} onChange={(v) => setKind(v as typeof kind)} ariaLabel="Tipo de perfil" options={[{ value: "personal", label: "Personal" }, { value: "shared", label: "Compartido" }]} /></label>
           <button className="button-primary" type="submit">Crear perfil</button>
         </form>
       )}
