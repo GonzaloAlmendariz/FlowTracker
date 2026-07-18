@@ -46,7 +46,7 @@ import {
 import { AccountsView, CreditView, SavingsView } from "./components/Domains";
 import { Planner } from "./components/Planner";
 import { accrualVsCash, netWorthView, type AccrualCashView, type CurrencyAmount } from "./state/views";
-import { budgetPulseByGroup, expensesByHour, netWorthTrend, spendingPace } from "./data/selectors";
+import { budgetPulseByGroup, expensesByHour, monthComparison, netWorthTrend, spendingPace } from "./data/selectors";
 import { KpiTile, HourHeatMap } from "./components/KpiTile";
 import { formatMoney, parseMoneyToMinor } from "./data/money";
 import { monthKeyOf, todayISO } from "./data/dates";
@@ -517,6 +517,7 @@ function TransactionsView({ transactions, categories, onAdd, onEdit, onDelete }:
 function AnalysisView({ doc, monthKey, transactions, categories, totals, trendPoints, netWorth, accrual, guidanceItems }: { doc: ProfileDocument; monthKey: string; transactions: DisplayTx[]; categories: DisplayCategory[]; totals: Totals; trendPoints: TrendPoint[]; netWorth: CurrencyAmount[]; accrual: AccrualCashView[]; guidanceItems: GuidanceItem[] }) {
   const nwTrend = netWorthTrend(doc, 6);
   const pace = spendingPace(doc, monthKey);
+  const cmp = monthComparison(doc, monthKey);
   const hourBuckets = expensesByHour(doc, monthKey);
   const groupBudgets = budgetPulseByGroup(doc, monthKey);
   const groupName = new Map(doc.categoryGroups.map((g) => [g.id, g.name]));
@@ -557,6 +558,12 @@ function AnalysisView({ doc, monthKey, transactions, categories, totals, trendPo
           value={`${pace.pacePercent}%`}
           trend={pace.averageMinor > 0 ? { direction: paceOver ? "up" : "down", text: paceOver ? "sobre tu ritmo" : "bajo tu ritmo", good: !paceOver } : undefined}
           detail={`Proyección de cierre ${formatMoney(pace.projectedMinor, "PEN")} · promedio ${formatMoney(pace.averageMinor, "PEN")}`}
+        />
+        <KpiTile
+          label="Gasto vs. mes pasado"
+          value={cmp.deltaPercent === 0 ? "—" : `${cmp.deltaPercent > 0 ? "+" : ""}${cmp.deltaPercent}%`}
+          trend={cmp.lastMonthMinor > 0 ? { direction: cmp.deltaPercent > 0 ? "up" : "down", text: cmp.deltaPercent > 0 ? "más que el mes pasado" : "menos que el mes pasado", good: cmp.deltaPercent <= 0 } : undefined}
+          detail={`Mes pasado ${formatMoney(cmp.lastMonthMinor, "PEN")} · promedio ${formatMoney(cmp.averageMinor, "PEN")}`}
         />
         {accrual.map((a) => (
           <KpiTile key={`ac-${a.currency}`} label={`Devengado vs. caja ${a.currency}`} value={a.accrualLabel} detail={`Caja: ${a.cashLabel} · ingreso: ${a.incomeLabel}`} />

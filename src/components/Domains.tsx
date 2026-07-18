@@ -1,11 +1,12 @@
 import { useState } from "react";
 import { store } from "../state/useStore";
 import { accountViews, cardViews, goalViews, netWorthView, overcommitViews } from "../state/views";
+import { netWorthTrend } from "../data/selectors";
 import { parseMoneyToMinor } from "../data/money";
 import { todayISO } from "../data/dates";
 import type { ProfileDocument } from "../data/model";
 import { IconAdd, IconContinue, IconDelete, IconInflow, IconOutflow } from "../lib/icons";
-import { Sparkline } from "./KpiTile";
+import { KpiTile, Sparkline } from "./KpiTile";
 
 function SectionHeading({ eyebrow, title, action, onAction }: { eyebrow: string; title: string; action?: string; onAction?: () => void }) {
   return (
@@ -21,6 +22,8 @@ function SectionHeading({ eyebrow, title, action, onAction }: { eyebrow: string;
 export function AccountsView({ doc }: { doc: ProfileDocument }) {
   const accounts = accountViews(doc);
   const netWorth = netWorthView(doc);
+  const nwTrend = netWorthTrend(doc, 6);
+  const nwUp = (nwTrend[nwTrend.length - 1]?.minor ?? 0) >= (nwTrend[0]?.minor ?? 0);
   const [adding, setAdding] = useState(false);
   const [moving, setMoving] = useState(false);
   const [name, setName] = useState("");
@@ -87,6 +90,15 @@ export function AccountsView({ doc }: { doc: ProfileDocument }) {
           </div>
           <p className="backup-note">Cuentas + ahorros respaldados − deuda de tarjetas, por moneda.</p>
         </section>
+        {nwTrend.some((t) => t.minor !== 0) && (
+          <KpiTile
+            label="Patrimonio · 6 meses"
+            value={netWorth[0]?.label ?? ""}
+            trend={{ direction: nwUp ? "up" : "down", text: nwUp ? "en alza" : "a la baja", good: nwUp }}
+            spark={nwTrend.map((t) => t.minor)}
+            sparkSummary="Patrimonio neto de los últimos 6 meses"
+          />
+        )}
         <section className="insight-note"><span className="note-index">NOTA</span><p>El disponible real descuenta tus compromisos fijos del mes y lo que reservaste para metas.</p></section>
       </aside>
     </div>
