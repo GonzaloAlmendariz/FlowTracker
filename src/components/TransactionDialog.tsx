@@ -1,27 +1,33 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { IconClose, IconConfirmed, IconInflow, IconOutflow, IconPeriod } from "../lib/icons";
 import { todayISO } from "../data/dates";
-import type { DisplayCategory, DisplayTx, MovementForm } from "../state/display";
+import type { DisplayCategory, DisplayTx, LedgerOption, MovementForm } from "../state/display";
 
 interface TransactionDialogProps {
   open: boolean;
   categories: DisplayCategory[];
+  accounts: LedgerOption[];
+  cards: LedgerOption[];
   initialType: "income" | "expense";
   initialMovement?: DisplayTx | null;
   onClose: () => void;
   onSubmit: (form: MovementForm) => void;
 }
 
-export function TransactionDialog({ open, categories, initialType, initialMovement, onClose, onSubmit }: TransactionDialogProps) {
+export function TransactionDialog({ open, categories, accounts, cards, initialType, initialMovement, onClose, onSubmit }: TransactionDialogProps) {
   const titleId = useId();
   const descriptionRef = useRef<HTMLInputElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
   const [type, setType] = useState<"income" | "expense">(initialType);
   const [behavior, setBehavior] = useState<"fixed" | "flexible">("flexible");
+  const [paymentMethod, setPaymentMethod] = useState<"debit" | "credit">("debit");
   const [description, setDescription] = useState("");
   const [amount, setAmount] = useState("");
   const [categoryId, setCategoryId] = useState("");
+  const [accountId, setAccountId] = useState("");
+  const [cardId, setCardId] = useState("");
   const [date, setDate] = useState(todayISO());
+  const [time, setTime] = useState("");
   const [errors, setErrors] = useState<string[]>([]);
 
   const firstIncomeId = categories.find((c) => c.isIncome)?.id ?? "";
@@ -33,10 +39,14 @@ export function TransactionDialog({ open, categories, initialType, initialMoveme
     const startType = initialMovement?.type ?? initialType;
     setType(startType);
     setBehavior(initialMovement?.behavior ?? "flexible");
+    setPaymentMethod(initialMovement?.paymentMethod ?? "debit");
     setDescription(initialMovement?.description ?? "");
     setAmount(initialMovement ? String(initialMovement.amount) : "");
     setCategoryId(initialMovement?.categoryId ?? defaultCategoryFor(startType));
+    setAccountId(initialMovement?.accountId ?? accounts[0]?.id ?? "");
+    setCardId(initialMovement?.cardId ?? cards[0]?.id ?? "");
     setDate(initialMovement?.date ?? todayISO());
+    setTime(initialMovement?.time ?? "");
     setErrors([]);
     const previous = document.activeElement as HTMLElement | null;
     const frame = requestAnimationFrame(() => descriptionRef.current?.focus());
@@ -44,7 +54,7 @@ export function TransactionDialog({ open, categories, initialType, initialMoveme
       if (event.key === "Escape") onClose();
       if (event.key === "Tab") {
         const dialog = closeRef.current?.closest('[role="dialog"]');
-        const focusable = dialog?.querySelectorAll<HTMLElement>('button:not([disabled]), input:not([disabled]), textarea:not([disabled]), [tabindex="0"]');
+        const focusable = dialog?.querySelectorAll<HTMLElement>('button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex="0"]');
         if (!focusable?.length) return;
         const first = focusable[0];
         const last = focusable[focusable.length - 1];
@@ -79,9 +89,12 @@ export function TransactionDialog({ open, categories, initialType, initialMoveme
     if (!Number(amount) || Number(amount) <= 0) nextErrors.push("Ingresa un monto mayor que cero.");
     if (!date) nextErrors.push("Elige una fecha.");
     if (!selectedCategory) nextErrors.push(type === "income" ? "Elige una fuente de ingreso." : "Elige una categoría.");
+    if (type === "income" && !accountId) nextErrors.push("Elige la cuenta de destino.");
+    if (type === "expense" && paymentMethod === "debit" && !accountId) nextErrors.push("Elige la cuenta de débito.");
+    if (type === "expense" && paymentMethod === "credit" && !cardId) nextErrors.push("Elige la tarjeta de crédito.");
     setErrors(nextErrors);
     if (nextErrors.length) return;
-    onSubmit({ description: description.trim(), amount, type, behavior, categoryId: selectedCategory, date });
+    onSubmit({ description: description.trim(), amount, type, behavior, categoryId: selectedCategory, date, time: time || undefined, paymentMethod, accountId, cardId });
     setDescription("");
     setAmount("");
     setErrors([]);
@@ -123,7 +136,44 @@ export function TransactionDialog({ open, categories, initialType, initialMoveme
               <span>Fecha</span>
               <span className="input-icon"><IconPeriod aria-hidden="true" /><input type="date" value={date} onChange={(event) => setDate(event.target.value)} /></span>
             </label>
+            <label className="field">
+              <span>Hora <small>opcional</small></span>
+              <input type="time" value={time} onChange={(event) => setTime(event.target.value)} aria-label="Hora del movimiento" />
+            </label>
           </div>
+
+          {type === "expense" && (
+            <fieldset className="behavior-field" aria-label="Método de pago">
+              <legend>Método de pago</legend>
+              <button type="button" className={paymentMethod === "debit" ? "selected" : ""} onClick={() => setPaymentMethod("debit")} aria-pressed={paymentMethod === "debit"}>{paymentMethod === "debit" && <IconConfirmed size={14} />} Débito</button>
+              <button type="button" className={paymentMethod === "credit" ? "selected" : ""} onClick={() => setPaymentMethod("credit")} aria-pressed={paymentMethod === "credit"}>{paymentMethod === "credit" && <IconConfirmed size={14} />} Crédito</button>
+            </fieldset>
+          )}
+
+          {type === "income" && (
+            <label className="field">
+              <span>Cuenta de destino</span>
+              <select value={accountId} onChange={(event) => setAccountId(event.target.value)}>
+                {accounts.map((option) => <option key={option.id} value={option.id}>{option.emoji ? `${option.emoji} ` : ""}{option.name}</option>)}
+              </select>
+            </label>
+          )}
+          {type === "expense" && paymentMethod === "debit" && (
+            <label className="field">
+              <span>Cuenta</span>
+              <select value={accountId} onChange={(event) => setAccountId(event.target.value)}>
+                {accounts.map((option) => <option key={option.id} value={option.id}>{option.emoji ? `${option.emoji} ` : ""}{option.name}</option>)}
+              </select>
+            </label>
+          )}
+          {type === "expense" && paymentMethod === "credit" && (
+            <label className="field">
+              <span>Tarjeta</span>
+              <select value={cardId} onChange={(event) => setCardId(event.target.value)}>
+                {cards.length ? cards.map((option) => <option key={option.id} value={option.id}>{option.emoji ? `${option.emoji} ` : ""}{option.name}</option>) : <option value="">Sin tarjetas — crea una en Crédito</option>}
+              </select>
+            </label>
+          )}
 
           {type === "expense" && (
             <fieldset className="behavior-field">
