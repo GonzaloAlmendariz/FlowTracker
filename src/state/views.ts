@@ -12,6 +12,7 @@ import {
   availableReal,
   balancesByCurrency,
   cardDebt,
+  cardDebtTrend,
   currentStatementBalance,
   netWorthByCurrency,
   nextDueDate,
@@ -104,6 +105,7 @@ export interface CardView {
   utilization: number; // 0..1+
   utilizationPercent: number;
   dueDate?: string;
+  debtTrend: Minor[];
   debtLabel: string;
   currentLabel: string;
   nextLabel: string;
@@ -131,6 +133,7 @@ export const cardViews = (doc: ProfileDocument, today = todayISO()): CardView[] 
       utilization: util,
       utilizationPercent: Math.round(util * 100),
       dueDate: nextDueDate(doc, c.id, today),
+      debtTrend: cardDebtTrend(doc, c.id, 6, today).map((v) => v.minor),
       debtLabel: formatMoney(debtMinor, c.currency),
       currentLabel: formatMoney(currentStatementBalance(doc, c.id, today), c.currency),
       nextLabel: formatMoney(nextStatementAccruing(doc, c.id, today), c.currency),

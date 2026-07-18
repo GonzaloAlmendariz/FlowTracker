@@ -483,6 +483,17 @@ export const netWorthTrend = (doc: ProfileDocument, months = 6, currency = "PEN"
   return out;
 };
 
+// Card debt at each month end for the last `months` (current month uses today).
+export const cardDebtTrend = (doc: ProfileDocument, cardId: string, months = 6, today = todayISO()): TrendValue[] => {
+  const out: TrendValue[] = [];
+  for (let i = months - 1; i >= 0; i--) {
+    const monthDate = addMonths(today, -i);
+    const asOf = i === 0 ? today : dayInMonthOf(monthDate, 31);
+    out.push({ month: monthKeyOf(monthDate), minor: cardDebt(doc, cardId, asOf) });
+  }
+  return out;
+};
+
 export interface SpendingPace {
   spentMinor: Minor; // accrual expense so far this month
   projectedMinor: Minor; // linear projection to month close

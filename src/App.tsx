@@ -281,7 +281,7 @@ export default function App() {
         <PageIntro route={route} />
         {isLoading ? <LoadingView /> : (
           <div className="page-frame-body" key={route}>
-            {route === "overview" && <Overview transactions={visibleTransactions} categories={categories} totals={totals} onAdd={openMovement} onNavigate={navigate} />}
+            {route === "overview" && <Overview doc={doc} monthKey={monthKey} transactions={visibleTransactions} categories={categories} totals={totals} onAdd={openMovement} onNavigate={navigate} />}
             {route === "transactions" && <TransactionsView transactions={visibleTransactions} categories={categories} onAdd={openMovement} onEdit={editMovement} onDelete={deleteMovement} />}
             {route === "cuentas" && <AccountsView doc={doc} />}
             {route === "credito" && <CreditView doc={doc} />}
@@ -335,7 +335,12 @@ function LoadingView() {
   );
 }
 
-function Overview({ transactions, categories, totals, onAdd, onNavigate }: { transactions: DisplayTx[]; categories: DisplayCategory[]; totals: Totals; onAdd: (type: MovementType) => void; onNavigate: (route: RouteId) => void }) {
+function Overview({ doc, monthKey, transactions, categories, totals, onAdd, onNavigate }: { doc: ProfileDocument; monthKey: string; transactions: DisplayTx[]; categories: DisplayCategory[]; totals: Totals; onAdd: (type: MovementType) => void; onNavigate: (route: RouteId) => void }) {
+  const nw = netWorthView(doc);
+  const nwTrend = netWorthTrend(doc, 6);
+  const pace = spendingPace(doc, monthKey);
+  const savingsRate = totals.income > 0 ? Math.round((Math.max(0, totals.income - totals.expense) / totals.income) * 100) : 0;
+  const nwUp = (nwTrend[nwTrend.length - 1]?.minor ?? 0) >= (nwTrend[0]?.minor ?? 0);
   return (
     <div className="overview-grid">
       <section className="balance-field signature-surface">
@@ -367,6 +372,16 @@ function Overview({ transactions, categories, totals, onAdd, onNavigate }: { tra
       </section>
 
       <aside className="analysis-stack">
+        <section className="kpi-row overview-kpis" aria-label="Indicadores">
+          <KpiTile
+            label="Patrimonio neto"
+            value={nw[0]?.label ?? currency.format(0)}
+            trend={nwTrend.length >= 2 ? { direction: nwUp ? "up" : "down", text: nwUp ? "en alza" : "a la baja", good: nwUp } : undefined}
+            spark={nwTrend.map((t) => t.minor)}
+            sparkSummary="Patrimonio neto de los últimos 6 meses"
+          />
+          <KpiTile label="Tasa de ahorro" value={`${savingsRate}%`} detail={pace.pacePercent > 110 ? "vas sobre tu ritmo de gasto" : "dentro de tu ritmo habitual"} />
+        </section>
         <section className="paper-section spend-section">
           <SectionHeading eyebrow="COMPOSICIÓN" title="En qué se fue" />
           <DonutChart transactions={transactions} categories={categories} />
