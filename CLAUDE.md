@@ -13,11 +13,27 @@ privacy-preserving — see the ADRs).
 - In progress: a **full v2 revamp** — new brand direction, **rename → FlowTracker**,
   rebuilt data architecture, and cross-device sync. Governing docs:
   - `docs/program-contract-v2.md` — orchestration contract (phases, gates, lanes)
-  - `docs/product-brief-v2.md` — approved-direction brief
+  - `docs/product-brief-v2.md` — approved-direction brief (+ "Scope amendments")
   - `docs/territories-v2.md` — creative territories (territory gate **open**: awaiting selection)
-  - `docs/adr/0001-data-architecture.md`, `docs/adr/0002-profiles-and-sync.md`
-- New backend already built + verified (brand-independent): `src/data/`, `src/state/`,
-  `src/sync/` (repository, pure selectors, v1→v2 migration, LWW merge, AES-GCM crypto, FileSync).
+  - `docs/adr/0001` (superseded), `0002-profiles-and-sync`, **`0003-data-architecture-v3-unified-ledger`**
+    (unified ledger), **`0004-guidance-layer-and-disclaimer`**; `docs/execution-plan-v3.md`,
+    `docs/redesign-note-accountant-validated-v2.md`.
+- **v3 data rebuild — shipped on branch `feat/v3-data-foundation` (Phases A–F).** The UI now
+  runs on a single clean data layer (`useSyncExternalStore`); the legacy `src/types.ts` +
+  `src/data.ts` are deleted.
+  - **Data (`src/data/`)**: unified `Movement` ledger (income/expense/**transfer**), integer
+    minor-unit money, `SCHEMA_VERSION=3`, pure selectors (balances, card cycle, net worth,
+    available-real, accrual-vs-cash, forecast, integrity), boundary validation, best-effort
+    importer **with quarantine**. `src/sync/` LWW merge generalized over all arrays + schema
+    guard. **37+ unit tests (vitest, `npm test`).**
+  - **UI (`src/`)**: 8-section nav (Resumen, Movimientos, Cuentas, Crédito, Ahorros, Plan,
+    Análisis, Ajustes); view-models in `src/state/display.ts` + `src/state/views.ts`; sections
+    in `src/components/Domains.tsx` / `Planner.tsx`; emoji picker (`EmojiField.tsx`); guidance
+    layer `src/lib/guidance.ts` (factual, disclaimer, no investment); profiles (single-owner
+    shared view).
+  - **Still deferred:** identity **freeze** + emoji-rule ratification (via `create-app-identity`);
+    the v1.1.0 `qa:behavior`/`qa:a11y` smokes still assert legacy storage/seed/backup and need a
+    v3 rewrite; real multi-user sync stays designed-not-built (ADR-0002 gate not reopened).
 
 ## Agentic OS — skills
 
