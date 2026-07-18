@@ -5,7 +5,7 @@ import { colorVar, iconComponentFor } from "../lib/categoryVisual";
 import { formatMoney, parseMoneyToMinor } from "../data/money";
 import { monthKeyOf, todayISO } from "../data/dates";
 import type { Category, CategoryGroup, ProfileDocument } from "../data/model";
-import { IconAdd, IconContinue, IconDelete, IconTune } from "../lib/icons";
+import { IconAdd, IconDelete, IconTune } from "../lib/icons";
 import { EmojiField } from "./EmojiField";
 import { Select } from "./Select";
 
@@ -13,15 +13,6 @@ const groupSelectOptions = (groups: { id: string; name: string }[]) => [{ value:
 
 const live = <T extends { deletedAt?: number; archived?: boolean }>(r: T): boolean => r.deletedAt == null && !r.archived;
 const bySort = (a: { sortOrder?: number }, b: { sortOrder?: number }) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0);
-
-function SectionHeading({ eyebrow, title, action, onAction }: { eyebrow: string; title: string; action?: string; onAction?: () => void }) {
-  return (
-    <header className="section-heading">
-      <div><span className="eyebrow">{eyebrow}</span><h2>{title}</h2></div>
-      {action && <button onClick={onAction}>{action} <IconContinue size={15} /></button>}
-    </header>
-  );
-}
 
 export function Planner({ doc }: { doc: ProfileDocument }) {
   const monthKey = monthKeyOf(todayISO());
@@ -56,60 +47,49 @@ export function Planner({ doc }: { doc: ProfileDocument }) {
   };
 
   return (
-    <div className="plan-grid">
-      <section className="paper-section route-surface">
-        <SectionHeading eyebrow="PLAN" title="Grupos y categorías" action={addingCat ? "Cerrar" : "Nueva categoría"} onAction={() => { setAddingCat(!addingCat); setAddingGroup(false); }} />
-        <div className="planner-actions">
-          <button className="button-secondary" onClick={() => { setAddingGroup(!addingGroup); setAddingCat(false); }}><IconAdd size={14} /> {addingGroup ? "Cerrar" : "Nuevo macrogrupo"}</button>
-        </div>
+    <div className="planner">
+      <div className="planner-toolbar">
+        <button className={`pill-button ${addingGroup ? "primary" : ""}`} onClick={() => { setAddingGroup(!addingGroup); setAddingCat(false); }}><IconAdd size={14} /> {addingGroup ? "Cerrar" : "Nuevo macrogrupo"}</button>
+        <button className={`pill-button ${addingCat ? "" : "primary"}`} onClick={() => { setAddingCat(!addingCat); setAddingGroup(false); }}>{addingCat ? "Cerrar" : <><IconAdd size={14} /> Nueva categoría</>}</button>
+      </div>
 
-        {addingGroup && (
-          <form className="inline-category-form" onSubmit={submitGroup}>
-            <label className="field"><span>Nombre del grupo</span><input autoFocus value={gName} onChange={(e) => setGName(e.target.value)} placeholder="Ej. Esenciales" /></label>
-            <EmojiField value={gEmoji} onChange={setGEmoji} label="Emoji del grupo" />
-            <label className="field"><span>Plan mensual <small>opcional</small></span><span className="input-affix"><b>S/</b><input inputMode="decimal" value={gBudget} onChange={(e) => setGBudget(e.target.value)} placeholder="0" /></span></label>
-            <button className="button-primary" type="submit">Crear grupo</button>
-          </form>
-        )}
-        {addingCat && (
-          <form className="inline-category-form" onSubmit={submitCat}>
-            <label className="field"><span>Nombre</span><input autoFocus value={cName} onChange={(e) => setCName(e.target.value)} placeholder="Ej. Mascotas" /></label>
-            <EmojiField value={cEmoji} onChange={setCEmoji} />
-            <label className="field"><span>Grupo</span><Select value={cGroup} onChange={setCGroup} ariaLabel="Grupo" options={groupSelectOptions(groups)} /></label>
-            <label className="field"><span>Plan mensual</span><span className="input-affix"><b>S/</b><input inputMode="decimal" value={cBudget} onChange={(e) => setCBudget(e.target.value)} placeholder="0" /></span></label>
-            <button className="button-primary" type="submit">Crear categoría</button>
-          </form>
-        )}
+      {addingGroup && (
+        <form className="inline-category-form" onSubmit={submitGroup}>
+          <label className="field"><span>Nombre del grupo</span><input autoFocus value={gName} onChange={(e) => setGName(e.target.value)} placeholder="Ej. Esenciales" /></label>
+          <EmojiField value={gEmoji} onChange={setGEmoji} label="Emoji del grupo" />
+          <label className="field"><span>Plan mensual <small>opcional</small></span><span className="input-affix"><b>S/</b><input inputMode="decimal" value={gBudget} onChange={(e) => setGBudget(e.target.value)} placeholder="0" /></span></label>
+          <button className="button-primary" type="submit">Crear grupo</button>
+        </form>
+      )}
+      {addingCat && (
+        <form className="inline-category-form" onSubmit={submitCat}>
+          <label className="field"><span>Nombre</span><input autoFocus value={cName} onChange={(e) => setCName(e.target.value)} placeholder="Ej. Mascotas" /></label>
+          <EmojiField value={cEmoji} onChange={setCEmoji} />
+          <label className="field"><span>Grupo</span><Select value={cGroup} onChange={setCGroup} ariaLabel="Grupo" options={groupSelectOptions(groups)} /></label>
+          <label className="field"><span>Plan mensual</span><span className="input-affix"><b>S/</b><input inputMode="decimal" value={cBudget} onChange={(e) => setCBudget(e.target.value)} placeholder="0" /></span></label>
+          <button className="button-primary" type="submit">Crear categoría</button>
+        </form>
+      )}
 
-        {groups.map((group) => (
-          <GroupBlock
-            key={group.id}
-            group={group}
-            groups={groups}
-            categories={categories.filter((c) => c.groupId === group.id)}
-            catUsed={catUsed}
-            usedMinor={grpUsed.get(group.id) ?? 0}
-          />
-        ))}
+      {groups.map((group) => (
+        <GroupBlock
+          key={group.id}
+          group={group}
+          groups={groups}
+          categories={categories.filter((c) => c.groupId === group.id)}
+          catUsed={catUsed}
+          usedMinor={grpUsed.get(group.id) ?? 0}
+        />
+      ))}
 
-        {ungrouped.length > 0 && (
-          <div className="planner-group">
-            <header className="planner-group-head"><strong>Sin grupo</strong></header>
-            <div className="category-plan-list">
-              {ungrouped.map((category) => <CategoryRow key={category.id} category={category} groups={groups} usedMinor={catUsed.get(category.id) ?? 0} />)}
-            </div>
+      {ungrouped.length > 0 && (
+        <div className="planner-group">
+          <header className="planner-group-head"><strong>Sin grupo</strong></header>
+          <div className="category-plan-list">
+            {ungrouped.map((category) => <CategoryRow key={category.id} category={category} groups={groups} usedMinor={catUsed.get(category.id) ?? 0} />)}
           </div>
-        )}
-      </section>
-
-      <aside className="plan-aside">
-        <section className="fixed-flex-field">
-          <span className="eyebrow light">MACROGRUPOS</span>
-          <h2>Ordena tu gasto en familias</h2>
-          <p className="backup-note">Agrupa categorías (ej. Esenciales, Estilo de vida) y ponle un presupuesto al grupo entero. Cada categoría puede llevar su emoji.</p>
-        </section>
-        <section className="insight-note"><span className="note-index">NOTA</span><p>El presupuesto del grupo suma el gasto de todas sus categorías del mes.</p></section>
-      </aside>
+        </div>
+      )}
     </div>
   );
 }

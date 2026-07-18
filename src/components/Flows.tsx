@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { store } from "../state/useStore";
 import { TransactionList } from "./TransactionList";
 import { Planner } from "./Planner";
@@ -10,18 +10,9 @@ import { monthKeyOf } from "../data/dates";
 import { colorVar, iconComponentFor } from "../lib/categoryVisual";
 import type { DisplayCategory, DisplayTx } from "../state/display";
 import type { IncomeSource, ProfileDocument } from "../data/model";
-import { IconContinue, IconTune } from "../lib/icons";
+import { IconAdd, IconTune } from "../lib/icons";
 
 const live = <T extends { deletedAt?: number; archived?: boolean }>(r: T): boolean => r.deletedAt == null && !r.archived;
-
-function SectionHeading({ eyebrow, title, action, onAction }: { eyebrow: string; title: string; action?: string; onAction?: () => void }) {
-  return (
-    <header className="section-heading">
-      <div><span className="eyebrow">{eyebrow}</span><h2>{title}</h2></div>
-      {action && <button onClick={onAction}>{action} <IconContinue size={15} /></button>}
-    </header>
-  );
-}
 
 interface FlowProps {
   doc: ProfileDocument;
@@ -47,31 +38,40 @@ export function IncomeView({ doc, monthKey, transactions, categories, onAdd, onE
   const sourceRows = [...bySrc.entries()].map(([id, amt]) => ({ id, source: srcMap.get(id), amt })).sort((a, b) => b.amt - a.amt);
 
   return (
-    <div className="plan-grid">
-      <section className="paper-section route-surface">
-        <SectionHeading eyebrow="INGRESOS" title="Lo que entra" action="Añadir ingreso" onAction={() => onAdd("income")} />
-        <div className="kpi-row overview-kpis">
-          <KpiTile label="Ingreso del mes" value={formatMoney(incomeTotal, "PEN")} detail={`${sourceRows.length} fuente(s) este mes`} />
-        </div>
-        {sourceRows.length > 0 && (
-          <div className="source-breakdown">
-            <span className="card-ledger-title">Por fuente · este mes</span>
-            {sourceRows.map((r) => (
-              <div className="source-row" key={r.id}>
-                <span className="source-emoji" aria-hidden="true">{r.source?.emoji ?? "💰"}</span>
-                <strong>{r.source?.name ?? "Fuente"}</strong>
-                <span className="source-bar"><span style={{ width: `${incomeTotal ? Math.round((r.amt / incomeTotal) * 100) : 0}%` }} /></span>
-                <strong>{formatMoney(r.amt, "PEN")}</strong>
+    <div className="domain-view">
+      <div className="domain-kpis">
+        <KpiTile label="Ingreso del mes" value={formatMoney(incomeTotal, "PEN")} detail={`${sourceRows.length} fuente(s) con movimiento`} />
+        <KpiTile label="Fuentes activas" value={String(doc.incomeSources.filter(live).length)} detail="Sueldo, freelance, extras…" />
+      </div>
+      <div className="domain-cols with-rail">
+        <section className="domain-panel">
+          <header className="panel-head">
+            <h2>Ingresos del mes</h2>
+            <div className="panel-actions">
+              <button className="pill-button primary" onClick={() => onAdd("income")}><IconAdd size={15} /> Añadir ingreso</button>
+            </div>
+          </header>
+          <div className="panel-body">
+            {sourceRows.length > 0 && (
+              <div className="source-breakdown">
+                <span className="card-ledger-title">Por fuente · este mes</span>
+                {sourceRows.map((r) => (
+                  <div className="source-row" key={r.id}>
+                    <span className="source-emoji" aria-hidden="true">{r.source?.emoji ?? "💰"}</span>
+                    <strong>{r.source?.name ?? "Fuente"}</strong>
+                    <span className="source-bar"><span style={{ width: `${incomeTotal ? Math.round((r.amt / incomeTotal) * 100) : 0}%` }} /></span>
+                    <strong>{formatMoney(r.amt, "PEN")}</strong>
+                  </div>
+                ))}
               </div>
-            ))}
+            )}
+            <TransactionList transactions={income} categories={categories} emptyAction={() => onAdd("income")} emptyLabel="Aún no hay ingresos" onEdit={onEdit} onDelete={onDelete} />
           </div>
-        )}
-        <TransactionList transactions={income} categories={categories} emptyAction={() => onAdd("income")} emptyLabel="Aún no hay ingresos" onEdit={onEdit} onDelete={onDelete} />
-      </section>
-      <aside className="plan-aside">
-        <SourceEditor doc={doc} />
-        <section className="insight-note"><span className="note-index">NOTA</span><p>Registra tu sueldo y marca los ingresos extra (grati, CTS, bonos) para que el promedio no se distorsione.</p></section>
-      </aside>
+        </section>
+        <div className="domain-rail">
+          <SourceEditor doc={doc} />
+        </div>
+      </div>
     </div>
   );
 }
@@ -88,17 +88,24 @@ function SourceEditor({ doc }: { doc: ProfileDocument }) {
     setName(""); setEmoji(""); setAdding(false);
   };
   return (
-    <section className="paper-section route-surface">
-      <SectionHeading eyebrow="FUENTES" title="De dónde viene" action={adding ? "Cerrar" : "Nueva fuente"} onAction={() => setAdding(!adding)} />
+    <section className="domain-panel">
+      <header className="panel-head">
+        <h2>Fuentes</h2>
+        <div className="panel-actions">
+          <button className={`pill-button ${adding ? "" : "primary"}`} onClick={() => setAdding(!adding)}>{adding ? "Cerrar" : <><IconAdd size={15} /> Nueva</>}</button>
+        </div>
+      </header>
       {adding && (
-        <form className="inline-category-form source-editor-form" onSubmit={submit}>
+        <form className="inline-category-form source-editor-form panel-form" onSubmit={submit}>
           <label className="field"><span>Nombre</span><input autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="Ej. Alquiler" /></label>
           <EmojiField value={emoji} onChange={setEmoji} />
           <button className="button-primary" type="submit">Crear fuente</button>
         </form>
       )}
-      <div className="source-list">
-        {sources.map((s) => <SourceRow key={s.id} source={s} />)}
+      <div className="panel-body">
+        <div className="source-list">
+          {sources.map((s) => <SourceRow key={s.id} source={s} />)}
+        </div>
       </div>
     </section>
   );
@@ -147,49 +154,39 @@ export function ExpensesView({ doc, monthKey, transactions, categories, onAdd, o
   const fijos = expenses.filter((x) => x.behavior === "fixed");
   const variables = expenses.filter((x) => x.behavior !== "fixed");
   const [showCategories, setShowCategories] = useState(false);
-  const editorRef = useRef<HTMLElement>(null);
-
-  useEffect(() => {
-    if (showCategories) editorRef.current?.scrollIntoView({ block: "start" });
-  }, [showCategories]);
 
   return (
-    <div className="expenses-grid">
-      <section className="paper-section route-surface">
-        <SectionHeading eyebrow="GASTOS" title="Lo que sale" action="Añadir gasto" onAction={() => onAdd("expense")} />
-        <div className="kpi-row overview-kpis">
-          <KpiTile label="Gasto del mes (devengado)" value={formatMoney(accrual, "PEN")} detail="débito + consumos a crédito" />
-          <KpiTile label="Fijo vs. variable" value={`${accrual ? Math.round((fixed / accrual) * 100) : 0}% fijo`} detail={`${formatMoney(fixed, "PEN")} fijo · ${formatMoney(flexible, "PEN")} variable`} />
-        </div>
-
-        <div className="expense-group">
-          <span className="card-ledger-title">Gastos fijos</span>
-          <TransactionList transactions={fijos} categories={categories} emptyLabel="Sin gastos fijos este periodo" onEdit={onEdit} onDelete={onDelete} showDate />
-        </div>
-        <div className="expense-group">
-          <span className="card-ledger-title">Gastos variables</span>
-          <TransactionList transactions={variables} categories={categories} emptyLabel="Sin gastos variables este periodo" onEdit={onEdit} onDelete={onDelete} showDate />
+    <div className="domain-view">
+      <div className="domain-kpis">
+        <KpiTile label="Gasto del mes (devengado)" value={formatMoney(accrual, "PEN")} detail="débito + consumos a crédito" />
+        <KpiTile label="Fijo vs. variable" value={`${accrual ? Math.round((fixed / accrual) * 100) : 0}% fijo`} detail={`${formatMoney(fixed, "PEN")} fijo · ${formatMoney(flexible, "PEN")} variable`} />
+        <KpiTile label="Movimientos" value={String(expenses.length)} detail="Gastos registrados este mes" />
+      </div>
+      <section className="domain-panel">
+        <header className="panel-head">
+          <h2>{showCategories ? "Categorías y grupos" : "Gastos del mes"}</h2>
+          <div className="panel-actions">
+            <button className={`pill-button ${showCategories ? "primary" : ""}`} onClick={() => setShowCategories(!showCategories)}>{showCategories ? "Ver gastos" : "Editar categorías"}</button>
+            {!showCategories && <button className="pill-button primary" onClick={() => onAdd("expense")}><IconAdd size={15} /> Añadir gasto</button>}
+          </div>
+        </header>
+        <div className="panel-body">
+          {showCategories ? (
+            <Planner doc={doc} />
+          ) : (
+            <>
+              <div className="expense-group">
+                <span className="card-ledger-title">Gastos fijos</span>
+                <TransactionList transactions={fijos} categories={categories} emptyLabel="Sin gastos fijos este periodo" onEdit={onEdit} onDelete={onDelete} showDate />
+              </div>
+              <div className="expense-group">
+                <span className="card-ledger-title">Gastos variables</span>
+                <TransactionList transactions={variables} categories={categories} emptyLabel="Sin gastos variables este periodo" onEdit={onEdit} onDelete={onDelete} showDate />
+              </div>
+            </>
+          )}
         </div>
       </section>
-
-      <aside className="plan-aside">
-        <section className="fixed-flex-field">
-          <span className="eyebrow light">CUENTA Y MEDIO</span>
-          <h2>De qué cuenta y con qué medio</h2>
-          <p className="backup-note">Son independientes: el dinero puede salir de tu cuenta BCP soles y el medio ser Yape. Cada gasto registra ambos. Los consumos a crédito aparecen también en Crédito.</p>
-        </section>
-        <section className="paper-section route-surface">
-          <SectionHeading eyebrow="CATEGORÍAS" title="Editar y agrupar" action={showCategories ? "Cerrar" : "Abrir editor"} onAction={() => setShowCategories(!showCategories)} />
-          {!showCategories && <p className="backup-note">Crea categorías con emoji, agrúpalas en macrogrupos con presupuesto, y edítalas con libertad.</p>}
-        </section>
-        <section className="insight-note"><span className="note-index">TIP</span><p>Fijo = se repite casi cada mes. Variable = gustos, ropa, salidas, taxis. La tarjeta conecta con Crédito.</p></section>
-      </aside>
-
-      {showCategories && (
-        <section className="expenses-editor" ref={editorRef}>
-          <Planner doc={doc} />
-        </section>
-      )}
     </div>
   );
 }
