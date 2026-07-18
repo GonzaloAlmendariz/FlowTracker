@@ -1,9 +1,11 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { IconClose, IconConfirmed, IconInflow, IconOutflow, IconPeriod } from "../lib/icons";
+import { IconClose, IconConfirmed, IconInflow, IconOutflow } from "../lib/icons";
 import { todayISO } from "../data/dates";
 import { INCOME_KIND_OPTIONS, isExtraordinaryKind, MEDIUM_OPTIONS, type DisplayCategory, type DisplayTx, type LedgerOption, type MovementForm } from "../state/display";
 import type { IncomeKind, PaymentMedium } from "../data/model";
 import { Select, type SelectGroup } from "./Select";
+import { DateField } from "./DateField";
+import { TimeField } from "./TimeField";
 
 interface TransactionDialogProps {
   open: boolean;
@@ -142,14 +144,14 @@ export function TransactionDialog({ open, categories, accounts, cards, initialTy
               <span>Monto</span>
               <span className="input-affix"><b>S/</b><input value={amount} onChange={(event) => setAmount(event.target.value)} inputMode="decimal" placeholder="0.00" aria-label="Monto en soles" /></span>
             </label>
-            <label className="field">
+            <div className="field">
               <span>Fecha</span>
-              <span className="input-icon"><IconPeriod aria-hidden="true" /><input type="date" value={date} onChange={(event) => setDate(event.target.value)} /></span>
-            </label>
-            <label className="field">
+              <DateField value={date} onChange={setDate} ariaLabel="Fecha del movimiento" />
+            </div>
+            <div className="field">
               <span>Hora <small>opcional</small></span>
-              <input type="time" value={time} onChange={(event) => setTime(event.target.value)} aria-label="Hora del movimiento" />
-            </label>
+              <TimeField value={time} onChange={setTime} ariaLabel="Hora del movimiento" />
+            </div>
           </div>
 
           {type === "income" && (
