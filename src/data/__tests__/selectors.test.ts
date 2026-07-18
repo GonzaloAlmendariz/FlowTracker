@@ -3,6 +3,7 @@ import {
   accountBalance,
   balancesByCurrency,
   cardDebt,
+  cardLedger,
   combinedTotal,
   netWorthByCurrency,
   overcommittedSavings,
@@ -151,6 +152,29 @@ describe("per-currency: never sum PEN and USD", () => {
     const prefs = { ...doc.preferences, manualFxRate: { base: "PEN", rates: { USD: 3.7 }, asOf: "2026-07-01" } };
     const combined = combinedTotal(balancesByCurrency(doc), prefs);
     expect(combined).toEqual({ minor: 100_000 + Math.round(50_000 * 3.7), base: "PEN", estimated: true });
+  });
+});
+
+describe("card ledger connects Gastos (charges) + Cuentas (payments)", () => {
+  const doc = emptyDoc({
+    accounts: [account("a1", "PEN", 100_000)],
+    creditCards: [card("c1", { closingDay: 15 })],
+    movements: [
+      expense({ amountMinor: 20_000, date: "2026-07-10", paymentMethod: "credit", cardId: "c1", categoryId: "food" }),
+      expense({ amountMinor: 30_000, date: "2026-07-20", paymentMethod: "credit", cardId: "c1", categoryId: "leisure" }),
+      transfer({ amountMinor: 15_000, date: "2026-07-25", from: ref("account", "a1"), to: ref("card", "c1") })
+    ]
+  });
+  const ledger = cardLedger(doc, "c1", "2026-07-31");
+
+  it("lists the card's charges and payments", () => {
+    expect(ledger.filter((e) => e.type === "charge")).toHaveLength(2);
+    expect(ledger.filter((e) => e.type === "payment")).toHaveLength(1);
+  });
+
+  it("tags a charge after the cut to the next statement", () => {
+    expect(ledger.find((e) => e.date === "2026-07-10")?.statement).toBe("current");
+    expect(ledger.find((e) => e.date === "2026-07-20")?.statement).toBe("next");
   });
 });
 

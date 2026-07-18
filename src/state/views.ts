@@ -104,6 +104,8 @@ export interface CardView {
   limitMinor: Minor;
   utilization: number; // 0..1+
   utilizationPercent: number;
+  closingDay: number;
+  dueDay: number;
   dueDate?: string;
   debtTrend: Minor[];
   debtLabel: string;
@@ -132,6 +134,8 @@ export const cardViews = (doc: ProfileDocument, today = todayISO()): CardView[] 
       limitMinor: c.creditLimitMinor,
       utilization: util,
       utilizationPercent: Math.round(util * 100),
+      closingDay: c.closingDay,
+      dueDay: c.dueDay,
       dueDate: nextDueDate(doc, c.id, today),
       debtTrend: cardDebtTrend(doc, c.id, 6, today).map((v) => v.minor),
       debtLabel: formatMoney(debtMinor, c.currency),
