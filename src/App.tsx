@@ -46,7 +46,9 @@ import {
 import { AccountsView, CreditView, SavingsView } from "./components/Domains";
 import { Planner } from "./components/Planner";
 import { accrualVsCash, netWorthView, type AccrualCashView, type CurrencyAmount } from "./state/views";
-import { parseMoneyToMinor } from "./data/money";
+import { budgetPulseByGroup, expensesByHour, netWorthTrend, spendingPace } from "./data/selectors";
+import { KpiTile, HourHeatMap } from "./components/KpiTile";
+import { formatMoney, parseMoneyToMinor } from "./data/money";
 import { monthKeyOf, todayISO } from "./data/dates";
 import { guidance, GUIDANCE_DISCLAIMER, type GuidanceItem } from "./lib/guidance";
 import type { Profile, ProfileDocument } from "./data/model";
@@ -285,7 +287,7 @@ export default function App() {
             {route === "credito" && <CreditView doc={doc} />}
             {route === "ahorros" && <SavingsView doc={doc} />}
             {route === "plan" && <Planner doc={doc} />}
-            {route === "analisis" && <AnalysisView transactions={visibleTransactions} categories={categories} totals={totals} trendPoints={trendPoints} netWorth={netWorth} accrual={accrual} guidanceItems={guidanceItems} />}
+            {route === "analisis" && <AnalysisView doc={doc} monthKey={monthKey} transactions={visibleTransactions} categories={categories} totals={totals} trendPoints={trendPoints} netWorth={netWorth} accrual={accrual} guidanceItems={guidanceItems} />}
             {route === "settings" && <SettingsView motion={motion} compact={compact} setMotion={setMotion} setCompact={setCompact} onExport={exportBackup} onRestore={restoreBackup} onReset={() => { store.resetActiveToSeed(); setToast({ message: "Datos y preferencias restablecidos al conjunto inicial." }); }} profiles={snapshot.registry.profiles} activeProfileId={snapshot.registry.activeProfileId} />}
           </div>
         )}
@@ -497,7 +499,16 @@ function TransactionsView({ transactions, categories, onAdd, onEdit, onDelete }:
   );
 }
 
-function AnalysisView({ transactions, categories, totals, trendPoints, netWorth, accrual, guidanceItems }: { transactions: DisplayTx[]; categories: DisplayCategory[]; totals: Totals; trendPoints: TrendPoint[]; netWorth: CurrencyAmount[]; accrual: AccrualCashView[]; guidanceItems: GuidanceItem[] }) {
+function AnalysisView({ doc, monthKey, transactions, categories, totals, trendPoints, netWorth, accrual, guidanceItems }: { doc: ProfileDocument; monthKey: string; transactions: DisplayTx[]; categories: DisplayCategory[]; totals: Totals; trendPoints: TrendPoint[]; netWorth: CurrencyAmount[]; accrual: AccrualCashView[]; guidanceItems: GuidanceItem[] }) {
+  const nwTrend = netWorthTrend(doc, 6);
+  const pace = spendingPace(doc, monthKey);
+  const hourBuckets = expensesByHour(doc, monthKey);
+  const groupBudgets = budgetPulseByGroup(doc, monthKey);
+  const groupName = new Map(doc.categoryGroups.map((g) => [g.id, g.name]));
+  const nwFirst = nwTrend[0]?.minor ?? 0;
+  const nwLast = nwTrend[nwTrend.length - 1]?.minor ?? 0;
+  const nwUp = nwLast >= nwFirst;
+  const paceOver = pace.pacePercent > 110;
   const exportCsv = () => {
     const header = ["fecha", "descripcion", "tipo", "categoria", "comportamiento", "monto"];
     const rows = transactions.map((transaction) => [
@@ -518,10 +529,22 @@ function AnalysisView({ transactions, categories, totals, trendPoints, netWorth,
   };
   return (
     <div className="reports-grid">
-      <section className="metrics-strip" aria-label="Indicadores clave">
-        {netWorth.length ? netWorth.map((n) => <article className="metric" key={`nw-${n.currency}`}><div><span>Patrimonio {n.currency}</span><span className="metric-rule" /></div><strong>{n.label}</strong><small>cuentas + ahorros − deuda</small></article>) : <article className="metric"><div><span>Patrimonio</span><span className="metric-rule" /></div><strong>{currency.format(0)}</strong><small>sin cuentas todavía</small></article>}
+      <section className="kpi-row" aria-label="Indicadores clave">
+        <KpiTile
+          label="Patrimonio neto"
+          value={netWorth[0]?.label ?? currency.format(0)}
+          trend={nwTrend.length >= 2 ? { direction: nwUp ? "up" : "down", text: nwUp ? "en alza" : "a la baja", good: nwUp } : undefined}
+          spark={nwTrend.map((t) => t.minor)}
+          sparkSummary="Patrimonio neto de los últimos 6 meses"
+        />
+        <KpiTile
+          label="Ritmo de gasto"
+          value={`${pace.pacePercent}%`}
+          trend={pace.averageMinor > 0 ? { direction: paceOver ? "up" : "down", text: paceOver ? "sobre tu ritmo" : "bajo tu ritmo", good: !paceOver } : undefined}
+          detail={`Proyección de cierre ${formatMoney(pace.projectedMinor, "PEN")} · promedio ${formatMoney(pace.averageMinor, "PEN")}`}
+        />
         {accrual.map((a) => (
-          <article className="metric" key={`ac-${a.currency}`}><div><span>Devengado vs. caja</span><span className="metric-rule" /></div><strong>{a.accrualLabel}</strong><small>caja: {a.cashLabel}</small></article>
+          <KpiTile key={`ac-${a.currency}`} label={`Devengado vs. caja ${a.currency}`} value={a.accrualLabel} detail={`Caja: ${a.cashLabel} · ingreso: ${a.incomeLabel}`} />
         ))}
       </section>
       <section className="paper-section route-surface guidance-section">
@@ -539,6 +562,24 @@ function AnalysisView({ transactions, categories, totals, trendPoints, netWorth,
       </section>
       <section className="paper-section trend-section"><SectionHeading eyebrow="6 MESES" title="Entrada y salida" /><TrendChart points={trendPoints} /><p className="chart-summary"><IconInflow /> En el periodo entraron <strong>{currency.format(totals.income)}</strong> y salieron <strong>{currency.format(totals.expense)}</strong>. El margen actual es {currency.format(totals.balance)}.</p></section>
       <section className="paper-section report-composition"><SectionHeading eyebrow="COMPOSICIÓN" title="En qué se fue" /><DonutChart transactions={transactions} categories={categories} /></section>
+      {groupBudgets.length > 0 && (
+        <section className="paper-section route-surface">
+          <SectionHeading eyebrow="PRESUPUESTO" title="Por macrogrupo" />
+          <div className="group-budget-list">
+            {groupBudgets.map((b) => (
+              <div className="budget-item" key={b.id}>
+                <div><strong>{groupName.get(b.id) ?? "Grupo"}</strong><span>{formatMoney(b.usedMinor, "PEN")} / {formatMoney(b.budgetMinor, "PEN")}</span></div>
+                <div className="budget-track" aria-label={`${groupName.get(b.id) ?? "Grupo"}: ${b.percent} por ciento`}><span style={{ width: `${Math.min(b.percent, 100)}%`, background: b.over ? "var(--color-data-outflow)" : "var(--color-accent-olive)" }} /></div>
+                <small>{b.over ? "Sobre el plan" : `${b.percent}% utilizado`}</small>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+      <section className="paper-section route-surface">
+        <SectionHeading eyebrow="RITMO DIARIO" title="Patrón de gasto por hora" />
+        <HourHeatMap buckets={hourBuckets} />
+      </section>
       <button className="export-report" onClick={exportCsv}><IconExport /><span><strong>Exportar lectura mensual</strong><small>CSV · datos actuales</small></span><IconContinue /></button>
     </div>
   );

@@ -1,0 +1,93 @@
+// Accessible visualization primitives (brand-independent: tokens only, hand-drawn
+// SVG, never color as the sole signal). KpiTile pairs a headline number with an
+// optional trend (icon + text) and sparkline (+ sr-only table). HourHeatMap and
+// Sparkline carry text alternatives so meaning never depends on color alone.
+
+import { IconInflow, IconOutflow } from "../lib/icons";
+import { formatMoney } from "../data/money";
+
+export interface KpiTrend {
+  direction: "up" | "down" | "flat";
+  text: string;
+  good?: boolean; // whether this direction is favourable (drives the reinforcing colour only)
+}
+
+interface KpiTileProps {
+  label: string;
+  value: string;
+  detail?: string;
+  trend?: KpiTrend;
+  spark?: number[];
+  sparkSummary?: string;
+}
+
+export function KpiTile({ label, value, detail, trend, spark, sparkSummary }: KpiTileProps) {
+  return (
+    <article className="kpi-tile">
+      <header className="kpi-head">
+        <span className="kpi-label">{label}</span>
+        {trend && (
+          <span className={`kpi-trend ${trend.good === false ? "warn" : trend.good ? "good" : "neutral"}`}>
+            {trend.direction === "up" ? <IconInflow size={12} aria-hidden="true" /> : trend.direction === "down" ? <IconOutflow size={12} aria-hidden="true" /> : null}
+            {trend.text}
+          </span>
+        )}
+      </header>
+      <strong className="kpi-value">{value}</strong>
+      {spark && spark.length >= 2 && <Sparkline values={spark} label={sparkSummary} />}
+      {detail && <small className="kpi-detail">{detail}</small>}
+    </article>
+  );
+}
+
+export function Sparkline({ values, width = 132, height = 34, label }: { values: number[]; width?: number; height?: number; label?: string }) {
+  if (values.length < 2) return null;
+  const min = Math.min(...values);
+  const max = Math.max(...values);
+  const range = max - min || 1;
+  const xy = (v: number, i: number) => {
+    const x = (i / (values.length - 1)) * width;
+    const y = height - 2 - ((v - min) / range) * (height - 4);
+    return [x, y] as const;
+  };
+  const points = values.map((v, i) => xy(v, i).map((n) => n.toFixed(1)).join(",")).join(" ");
+  const [lastX, lastY] = xy(values[values.length - 1], values.length - 1);
+  const area = `M0,${height} ${values.map((v, i) => xy(v, i).map((n) => n.toFixed(1)).join(",")).join(" ")} L${width},${height} Z`;
+  return (
+    <svg className="sparkline" viewBox={`0 0 ${width} ${height}`} role="img" aria-label={label ?? "Tendencia reciente"} preserveAspectRatio="none">
+      <path className="sparkline-area" d={area} />
+      <polyline className="sparkline-line" points={points} fill="none" />
+      <circle className="sparkline-dot" cx={lastX} cy={lastY} r="2.4" />
+    </svg>
+  );
+}
+
+export function HourHeatMap({ buckets, currency = "PEN" }: { buckets: number[]; currency?: string }) {
+  const max = Math.max(...buckets, 1);
+  const total = buckets.reduce((a, b) => a + b, 0);
+  if (total === 0) {
+    return (
+      <div className="chart-empty">
+        <div className="empty-orbit" aria-hidden="true" />
+        <p>Aún sin horas registradas.</p>
+        <span>Agrega la hora a tus gastos para ver el patrón del día.</span>
+      </div>
+    );
+  }
+  const peakHour = buckets.indexOf(Math.max(...buckets));
+  return (
+    <div className="hour-heatmap">
+      <div className="heat-cells" role="img" aria-label={`Gasto por hora del día. La hora con más gasto es las ${peakHour}:00.`}>
+        {buckets.map((v, h) => (
+          <span key={h} className="heat-cell" style={{ opacity: 0.1 + 0.9 * (v / max) }} title={`${String(h).padStart(2, "0")}:00 — ${formatMoney(v, currency)}`} />
+        ))}
+      </div>
+      <div className="heat-axis" aria-hidden="true"><span>0h</span><span>6h</span><span>12h</span><span>18h</span><span>23h</span></div>
+      <table className="sr-only">
+        <caption>Gasto por hora del día</caption>
+        <thead><tr><th>Hora</th><th>Gasto</th></tr></thead>
+        <tbody>{buckets.map((v, h) => <tr key={h}><th>{String(h).padStart(2, "0")}:00</th><td>{formatMoney(v, currency)}</td></tr>)}</tbody>
+      </table>
+    </div>
+  );
+}
