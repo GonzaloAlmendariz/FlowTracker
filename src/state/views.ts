@@ -150,6 +150,7 @@ export interface GoalView {
   currency: string;
   funding: "earmark" | "backed";
   backingAccountId?: string;
+  shared?: boolean;
   reservedMinor: Minor;
   targetMinor: Minor;
   percent: number;
@@ -171,6 +172,7 @@ export const goalViews = (doc: ProfileDocument): GoalView[] =>
       currency: g.currency,
       funding: g.funding,
       backingAccountId: g.backingAccountId,
+      shared: g.shared,
       reservedMinor,
       targetMinor,
       percent: p?.percent ?? 0,
