@@ -48,6 +48,7 @@ import { Planner } from "./components/Planner";
 import { accrualVsCash, netWorthView, type AccrualCashView, type CurrencyAmount } from "./state/views";
 import { parseMoneyToMinor } from "./data/money";
 import { monthKeyOf, todayISO } from "./data/dates";
+import { guidance, GUIDANCE_DISCLAIMER, type GuidanceItem } from "./lib/guidance";
 import type { ProfileDocument } from "./data/model";
 
 type RouteId = "overview" | "transactions" | "cuentas" | "credito" | "ahorros" | "plan" | "analisis" | "settings";
@@ -122,6 +123,7 @@ export default function App() {
   const monthKey = monthKeyOf(todayISO());
   const netWorth = useMemo(() => netWorthView(doc), [doc]);
   const accrual = useMemo(() => accrualVsCash(doc, monthKey), [doc, monthKey]);
+  const guidanceItems = useMemo(() => guidance(doc, monthKey), [doc, monthKey]);
 
   const queryState = new URLSearchParams(window.location.search).get("state");
   const visibleTransactions = queryState === "empty" ? [] : transactions;
@@ -283,7 +285,7 @@ export default function App() {
             {route === "credito" && <CreditView doc={doc} />}
             {route === "ahorros" && <SavingsView doc={doc} />}
             {route === "plan" && <Planner doc={doc} />}
-            {route === "analisis" && <AnalysisView transactions={visibleTransactions} categories={categories} totals={totals} trendPoints={trendPoints} netWorth={netWorth} accrual={accrual} />}
+            {route === "analisis" && <AnalysisView transactions={visibleTransactions} categories={categories} totals={totals} trendPoints={trendPoints} netWorth={netWorth} accrual={accrual} guidanceItems={guidanceItems} />}
             {route === "settings" && <SettingsView motion={motion} compact={compact} setMotion={setMotion} setCompact={setCompact} onExport={exportBackup} onRestore={restoreBackup} onReset={() => { store.resetActiveToSeed(); setToast({ message: "Datos y preferencias restablecidos al conjunto inicial." }); }} />}
           </div>
         )}
@@ -495,7 +497,7 @@ function TransactionsView({ transactions, categories, onAdd, onEdit, onDelete }:
   );
 }
 
-function AnalysisView({ transactions, categories, totals, trendPoints, netWorth, accrual }: { transactions: DisplayTx[]; categories: DisplayCategory[]; totals: Totals; trendPoints: TrendPoint[]; netWorth: CurrencyAmount[]; accrual: AccrualCashView[] }) {
+function AnalysisView({ transactions, categories, totals, trendPoints, netWorth, accrual, guidanceItems }: { transactions: DisplayTx[]; categories: DisplayCategory[]; totals: Totals; trendPoints: TrendPoint[]; netWorth: CurrencyAmount[]; accrual: AccrualCashView[]; guidanceItems: GuidanceItem[] }) {
   const exportCsv = () => {
     const header = ["fecha", "descripcion", "tipo", "categoria", "comportamiento", "monto"];
     const rows = transactions.map((transaction) => [
@@ -521,6 +523,19 @@ function AnalysisView({ transactions, categories, totals, trendPoints, netWorth,
         {accrual.map((a) => (
           <article className="metric" key={`ac-${a.currency}`}><div><span>Devengado vs. caja</span><span className="metric-rule" /></div><strong>{a.accrualLabel}</strong><small>caja: {a.cashLabel}</small></article>
         ))}
+      </section>
+      <section className="paper-section route-surface guidance-section">
+        <SectionHeading eyebrow="GUÍA" title="Lectura de tus números" />
+        <p className="guidance-disclaimer" role="note">{GUIDANCE_DISCLAIMER}</p>
+        <div className="guidance-items">
+          {guidanceItems.map((item) => (
+            <article className="guidance-item" key={item.id}>
+              <span className="guidance-label">{item.label}</span>
+              <strong className="guidance-value">{item.value}</strong>
+              <small className="guidance-detail">{item.detail}</small>
+            </article>
+          ))}
+        </div>
       </section>
       <section className="paper-section trend-section"><SectionHeading eyebrow="6 MESES" title="Entrada y salida" /><TrendChart points={trendPoints} /><p className="chart-summary"><IconInflow /> En el periodo entraron <strong>{currency.format(totals.income)}</strong> y salieron <strong>{currency.format(totals.expense)}</strong>. El margen actual es {currency.format(totals.balance)}.</p></section>
       <section className="paper-section report-composition"><SectionHeading eyebrow="COMPOSICIÓN" title="En qué se fue" /><DonutChart transactions={transactions} categories={categories} /></section>
