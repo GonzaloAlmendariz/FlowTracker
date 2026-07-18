@@ -465,6 +465,18 @@ function monthsBetween(a: string, b: string): number {
   return (by - ay) * 12 + (bm - am);
 }
 
+// Fixed (committed) expenses this month by category — the base for a "subscription
+// audit": each has a monthly figure that annualizes to ×12.
+export const fixedCommitments = (doc: ProfileDocument, monthKey: string, currency = "PEN"): { categoryId: string; monthlyMinor: Minor }[] => {
+  const sums = new Map<string, Minor>();
+  for (const m of movementsForMonth(doc, monthKey)) {
+    if (m.kind !== "expense" || m.behavior !== "fixed") continue;
+    if (movementCurrency(doc, m) !== currency) continue;
+    sums.set(m.categoryId, (sums.get(m.categoryId) ?? 0) + m.amountMinor * expenseSign(m));
+  }
+  return [...sums.entries()].map(([categoryId, monthlyMinor]) => ({ categoryId, monthlyMinor })).sort((a, b) => b.monthlyMinor - a.monthlyMinor);
+};
+
 // ---- time series (visualizations) ----------------------------------------------
 
 export interface TrendValue {

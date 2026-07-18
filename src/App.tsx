@@ -46,7 +46,7 @@ import {
 import { AccountsView, CreditView, SavingsView } from "./components/Domains";
 import { Planner } from "./components/Planner";
 import { accrualVsCash, netWorthView, type AccrualCashView, type CurrencyAmount } from "./state/views";
-import { budgetPulseByGroup, expensesByHour, monthComparison, netWorthTrend, spendingPace } from "./data/selectors";
+import { budgetPulseByGroup, expensesByHour, fixedCommitments, monthComparison, netWorthTrend, spendingPace } from "./data/selectors";
 import { KpiTile, HourHeatMap } from "./components/KpiTile";
 import { formatMoney, parseMoneyToMinor } from "./data/money";
 import { monthKeyOf, todayISO } from "./data/dates";
@@ -521,6 +521,9 @@ function AnalysisView({ doc, monthKey, transactions, categories, totals, trendPo
   const hourBuckets = expensesByHour(doc, monthKey);
   const groupBudgets = budgetPulseByGroup(doc, monthKey);
   const groupName = new Map(doc.categoryGroups.map((g) => [g.id, g.name]));
+  const fixed = fixedCommitments(doc, monthKey);
+  const fixedMonthlyTotal = fixed.reduce((s, f) => s + f.monthlyMinor, 0);
+  const catName = new Map(categories.map((c) => [c.id, c.name]));
   const nwFirst = nwTrend[0]?.minor ?? 0;
   const nwLast = nwTrend[nwTrend.length - 1]?.minor ?? 0;
   const nwUp = nwLast >= nwFirst;
@@ -595,6 +598,21 @@ function AnalysisView({ doc, monthKey, transactions, categories, totals, trendPo
                 <small>{b.over ? "Sobre el plan" : `${b.percent}% utilizado`}</small>
               </div>
             ))}
+          </div>
+        </section>
+      )}
+      {fixed.length > 0 && (
+        <section className="paper-section route-surface">
+          <SectionHeading eyebrow="COMPROMISOS FIJOS" title="Vista anual" />
+          <div className="fixed-audit">
+            {fixed.map((f) => (
+              <div className="fixed-row" key={f.categoryId}>
+                <strong>{catName.get(f.categoryId) ?? "Categoría"}</strong>
+                <span>{formatMoney(f.monthlyMinor, "PEN")}/mes</span>
+                <span className="fixed-annual">{formatMoney(f.monthlyMinor * 12, "PEN")}/año</span>
+              </div>
+            ))}
+            <div className="fixed-total"><strong>Total anual comprometido</strong><strong>{formatMoney(fixedMonthlyTotal * 12, "PEN")}</strong></div>
           </div>
         </section>
       )}
