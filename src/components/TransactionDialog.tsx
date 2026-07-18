@@ -1,7 +1,8 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { IconClose, IconConfirmed, IconInflow, IconOutflow, IconPeriod } from "../lib/icons";
 import { todayISO } from "../data/dates";
-import type { DisplayCategory, DisplayTx, LedgerOption, MovementForm } from "../state/display";
+import { MEDIUM_OPTIONS, type DisplayCategory, type DisplayTx, type LedgerOption, type MovementForm } from "../state/display";
+import type { PaymentMedium } from "../data/model";
 
 interface TransactionDialogProps {
   open: boolean;
@@ -26,6 +27,7 @@ export function TransactionDialog({ open, categories, accounts, cards, initialTy
   const [categoryId, setCategoryId] = useState("");
   const [accountId, setAccountId] = useState("");
   const [cardId, setCardId] = useState("");
+  const [medium, setMedium] = useState<PaymentMedium | "">("");
   const [date, setDate] = useState(todayISO());
   const [time, setTime] = useState("");
   const [errors, setErrors] = useState<string[]>([]);
@@ -45,6 +47,7 @@ export function TransactionDialog({ open, categories, accounts, cards, initialTy
     setCategoryId(initialMovement?.categoryId ?? defaultCategoryFor(startType));
     setAccountId(initialMovement?.accountId ?? accounts[0]?.id ?? "");
     setCardId(initialMovement?.cardId ?? cards[0]?.id ?? "");
+    setMedium(initialMovement?.medium ?? "");
     setDate(initialMovement?.date ?? todayISO());
     setTime(initialMovement?.time ?? "");
     setErrors([]);
@@ -94,7 +97,7 @@ export function TransactionDialog({ open, categories, accounts, cards, initialTy
     if (type === "expense" && paymentMethod === "credit" && !cardId) nextErrors.push("Elige la tarjeta de crédito.");
     setErrors(nextErrors);
     if (nextErrors.length) return;
-    onSubmit({ description: description.trim(), amount, type, behavior, categoryId: selectedCategory, date, time: time || undefined, paymentMethod, accountId, cardId });
+    onSubmit({ description: description.trim(), amount, type, behavior, categoryId: selectedCategory, date, time: time || undefined, paymentMethod, accountId, cardId, medium: medium || undefined });
     setDescription("");
     setAmount("");
     setErrors([]);
@@ -171,6 +174,16 @@ export function TransactionDialog({ open, categories, accounts, cards, initialTy
               <span>Tarjeta</span>
               <select value={cardId} onChange={(event) => setCardId(event.target.value)}>
                 {cards.length ? cards.map((option) => <option key={option.id} value={option.id}>{option.emoji ? `${option.emoji} ` : ""}{option.name}</option>) : <option value="">Sin tarjetas — crea una en Crédito</option>}
+              </select>
+            </label>
+          )}
+
+          {(type === "income" || (type === "expense" && paymentMethod === "debit")) && (
+            <label className="field">
+              <span>Medio de pago <small>independiente de la cuenta</small></span>
+              <select value={medium} onChange={(event) => setMedium(event.target.value as PaymentMedium | "")}>
+                <option value="">Sin especificar</option>
+                {MEDIUM_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.emoji} {option.label}</option>)}
               </select>
             </label>
           )}

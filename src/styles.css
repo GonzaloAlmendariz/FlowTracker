@@ -1411,6 +1411,7 @@ html[data-motion="off"] .ring-value { transition: none; }
 .expense-group > .card-ledger-title { display: block; margin-bottom: 6px; }
 .expenses-editor { grid-column: 1 / -1; }
 .pay-badge { color: var(--color-ink-muted); }
+.pay-badge.medium { color: var(--color-accent-olive); }
 @media (max-width: 900px) { .expenses-grid { grid-template-columns: 1fr; } }
 
 @media (forced-colors: active) {

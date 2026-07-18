@@ -17,7 +17,10 @@ export const SCHEMA_VERSION = 3 as const;
 
 export type MovementKind = "income" | "expense" | "transfer";
 export type ExpenseBehavior = "fixed" | "flexible";
-export type PaymentMethod = "debit" | "credit";
+export type PaymentMethod = "debit" | "credit"; // accounting split: draws from account vs raises card debt
+// The INSTRUMENT used, INDEPENDENT of the funding account. e.g. an expense funded by
+// the BCP soles account but paid via Yape → accountId = BCP, paymentMedium = "yape".
+export type PaymentMedium = "transfer" | "debit-card" | "yape" | "plin" | "cash" | "other";
 export type IncomeKind = "sueldo" | "grati" | "cts" | "utilidades" | "bono" | "otro";
 
 export type AccountKind = "bank" | "wallet" | "cash";
@@ -98,6 +101,7 @@ export interface IncomeMovement extends MovementBase {
   accountId: string;
   sourceId: string;
   categoryId?: string;
+  paymentMedium?: PaymentMedium; // how it arrived (transfer, Yape, cash…), independent of accountId
   incomeKind?: IncomeKind;
   extraordinary?: boolean; // grati/CTS/utilidades — de-seasonalizes the average
   grossAmountMinor?: Minor; // independents: gross before withholding (metadata)
@@ -107,8 +111,9 @@ export interface IncomeMovement extends MovementBase {
 export interface ExpenseMovement extends MovementBase {
   kind: "expense";
   paymentMethod: PaymentMethod;
-  accountId?: string; // required when paymentMethod === "debit"
+  accountId?: string; // required when paymentMethod === "debit" — the FUNDING account
   cardId?: string; // required when paymentMethod === "credit"
+  paymentMedium?: PaymentMedium; // the INSTRUMENT (Yape/Plin/débito/efectivo…), independent of accountId
   categoryId: string;
   behavior: ExpenseBehavior;
   recurringRuleId?: string;
@@ -135,6 +140,7 @@ export interface Account extends Versioned {
   bankName?: string;
   kind: AccountKind;
   liquidity?: Liquidity;
+  linkedAccountId?: string; // a wallet (Yape/Plin) can be associated with a funding bank account
   currency: string; // ISO 4217
   openingBalanceMinor: Minor; // may be negative (overdraft)
   openingAsOf: string; // YYYY-MM-DD
