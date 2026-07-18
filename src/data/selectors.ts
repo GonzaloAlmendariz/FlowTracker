@@ -464,3 +464,72 @@ function monthsBetween(a: string, b: string): number {
   const [by, bm] = b.split("-").map(Number);
   return (by - ay) * 12 + (bm - am);
 }
+
+// ---- time series (visualizations) ----------------------------------------------
+
+export interface TrendValue {
+  month: string; // YYYY-MM
+  minor: Minor;
+}
+
+// Net worth at each month end for the last `months` (current month uses today).
+export const netWorthTrend = (doc: ProfileDocument, months = 6, currency = "PEN", today = todayISO()): TrendValue[] => {
+  const out: TrendValue[] = [];
+  for (let i = months - 1; i >= 0; i--) {
+    const monthDate = addMonths(today, -i);
+    const asOf = i === 0 ? today : dayInMonthOf(monthDate, 31); // month end (clamped)
+    out.push({ month: monthKeyOf(monthDate), minor: netWorthByCurrency(doc, asOf)[currency] ?? 0 });
+  }
+  return out;
+};
+
+export interface SpendingPace {
+  spentMinor: Minor; // accrual expense so far this month
+  projectedMinor: Minor; // linear projection to month close
+  averageMinor: Minor; // average monthly expense (baseline)
+  pacePercent: number; // projected / average * 100 (100 = on your usual pace)
+  daysElapsed: number;
+  daysInMonth: number;
+}
+
+// Spending pace + projected close for a month, vs. the user's average monthly spend.
+export const spendingPace = (doc: ProfileDocument, monthKey: string, currency = "PEN", today = todayISO()): SpendingPace => {
+  const spent = totals(doc, monthKey).expenseAccrualMinor[currency] ?? 0;
+  const daysInMonth = Number(dayInMonthOf(`${monthKey}-01`, 31).slice(8, 10));
+  const isCurrent = monthKeyOf(today) === monthKey;
+  const daysElapsed = isCurrent ? Math.max(1, dayOfMonth(today)) : daysInMonth;
+  const projected = Math.round((spent / daysElapsed) * daysInMonth);
+  const average = averageMonthlyExpense(doc)[currency] ?? 0;
+  return { spentMinor: spent, projectedMinor: projected, averageMinor: average, pacePercent: average > 0 ? Math.round((projected / average) * 100) : 0, daysElapsed, daysInMonth };
+};
+
+// Expense amount per hour of day (0..23), for a month or all-time. Only movements
+// that carry a `time` are counted; the rest surface as "sin hora" upstream.
+export const expensesByHour = (doc: ProfileDocument, monthKey?: string): Minor[] => {
+  const buckets = new Array<Minor>(24).fill(0);
+  for (const m of liveMovements(doc)) {
+    if (m.kind !== "expense" || !m.time) continue;
+    if (monthKey && monthKeyOf(m.date) !== monthKey) continue;
+    const hour = Number(m.time.slice(0, 2));
+    if (Number.isInteger(hour) && hour >= 0 && hour < 24) buckets[hour] += m.amountMinor * expenseSign(m);
+  }
+  return buckets;
+};
+
+export interface MonthComparison {
+  currency: string;
+  thisMonthMinor: Minor;
+  lastMonthMinor: Minor;
+  averageMinor: Minor;
+  deltaPercent: number; // this vs last, signed
+}
+
+// This month's expense vs. last month vs. the running average, per base currency.
+export const monthComparison = (doc: ProfileDocument, monthKey: string, currency = "PEN"): MonthComparison => {
+  const thisMonth = totals(doc, monthKey).expenseAccrualMinor[currency] ?? 0;
+  const prevKey = monthKeyOf(addMonths(`${monthKey}-15`, -1));
+  const lastMonth = totals(doc, prevKey).expenseAccrualMinor[currency] ?? 0;
+  const average = averageMonthlyExpense(doc)[currency] ?? 0;
+  const deltaPercent = lastMonth > 0 ? Math.round(((thisMonth - lastMonth) / lastMonth) * 100) : 0;
+  return { currency, thisMonthMinor: thisMonth, lastMonthMinor: lastMonth, averageMinor: average, deltaPercent };
+};
