@@ -356,6 +356,12 @@ export class FlowStore {
     this.commit({ ...doc, categoryGroups: [...doc.categoryGroups, created] });
   }
 
+  // Tombstone a group; its categories keep their groupId (they surface as ungrouped).
+  removeCategoryGroup(id: string) {
+    const doc = this.snapshot.document;
+    this.commit({ ...doc, categoryGroups: tombstone(doc.categoryGroups, id) });
+  }
+
   // ---- income sources ----
   upsertIncomeSource(source: Partial<IncomeSource> & { name: string; id?: string }): void {
     const doc = this.snapshot.document;
