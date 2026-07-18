@@ -1318,3 +1318,12 @@ html[data-motion="off"] .page-frame-toolbar { animation: none; }
 .emoji-suggestions button { width: 32px; height: 32px; display: inline-flex; align-items: center; justify-content: center; border: 1px solid var(--color-line-subtle); border-radius: var(--radius-control); background: var(--color-surface-paper); font-size: 1rem; cursor: pointer; }
 .emoji-suggestions button:hover { background: var(--color-surface-olive-tint); }
 .emoji-suggestions button.selected { border-color: var(--color-accent-olive); background: var(--color-surface-olive-tint); }
+
+/* Phase E — guidance panel */
+.guidance-section { grid-column: 1 / -1; }
+.guidance-disclaimer { margin: 0 0 14px; padding: 8px 12px; border-left: 3px solid var(--color-accent-olive); background: var(--color-surface-olive-tint); color: var(--color-ink-muted); font-size: .66rem; border-radius: 0 var(--radius-control) var(--radius-control) 0; }
+.guidance-items { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
+.guidance-item { display: grid; gap: 4px; padding: 14px; border: 1px solid var(--color-line-subtle); border-radius: var(--radius-card); background: var(--color-surface-paper); }
+.guidance-label { color: var(--color-ink-muted); font-size: .6rem; text-transform: uppercase; letter-spacing: .05em; }
+.guidance-value { font: 600 1.05rem var(--font-display); }
+.guidance-detail { color: var(--color-ink-muted); font-size: .66rem; line-height: 1.45; }

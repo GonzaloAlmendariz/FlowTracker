@@ -1,0 +1,37 @@
+import { describe, expect, it } from "vitest";
+import { ADVICE_BLACKLIST, GUIDANCE_DISCLAIMER, guidance } from "../guidance";
+import { account, card, emptyDoc, expense, income } from "../../data/__tests__/helpers";
+
+describe("guidance layer (factual, not advice)", () => {
+  const doc = emptyDoc({
+    accounts: [account("a1", "PEN", 200_000)],
+    creditCards: [card("c1")],
+    movements: [
+      income({ amountMinor: 300_000, date: "2026-07-01", accountId: "a1", sourceId: "s1" }),
+      expense({ amountMinor: 50_000, date: "2026-07-05", paymentMethod: "debit", accountId: "a1", behavior: "fixed" }),
+      expense({ amountMinor: 30_000, date: "2026-07-08", paymentMethod: "credit", cardId: "c1" })
+    ]
+  });
+  const items = guidance(doc, "2026-07");
+
+  it("emits KPI items, each with a value and a factual detail", () => {
+    expect(items.length).toBeGreaterThan(0);
+    for (const item of items) {
+      expect(item.value).toBeTruthy();
+      expect(item.detail).toBeTruthy();
+    }
+  });
+
+  it("never uses advisory or investment language (blacklist)", () => {
+    const blob = [GUIDANCE_DISCLAIMER, ...items.flatMap((i) => [i.label, i.value, i.detail])].join(" ").toLowerCase();
+    for (const word of ADVICE_BLACKLIST) expect(blob).not.toContain(word);
+  });
+
+  it("surfaces the accrual-vs-cash gap from the unpaid credit purchase", () => {
+    expect(items.find((i) => i.id === "accrual-gap")).toBeTruthy();
+  });
+
+  it("carries a persistent disclaimer that names it as non-licensed guidance", () => {
+    expect(GUIDANCE_DISCLAIMER.toLowerCase()).toContain("no es asesoría");
+  });
+});
