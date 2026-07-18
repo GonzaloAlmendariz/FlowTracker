@@ -1,0 +1,599 @@
+{
+  "schema_version": "1.0.0",
+  "identity": {
+    "id": "flow-catcher",
+    "name": "Flow Catcher",
+    "mode": "evolution",
+    "status": "approved",
+    "version": "1.1.0",
+    "manifest_hash": "sha256:7dc104fa814e7f4221fa3b21ea3804e21a384a7cf4e8b762c16c8ab2ce3ac9cf",
+    "owners": ["User / product owner"]
+  },
+  "brief": {
+    "purpose": "Help people see, capture, and understand the shape of their personal cash flow without the weight of accounting software.",
+    "audiences": [
+      "Independent adults managing personal or household finances who value clarity and visual craft",
+      "People who need a calm monthly view of income, fixed commitments, variable spending, and remaining room"
+    ],
+    "jobs": [
+      "Understand balance, income, spending, and available monthly room at a glance",
+      "Record an income or expense quickly with a meaningful category and fixed or variable behavior",
+      "Recognize spending concentration and trends through accessible reports",
+      "Personalize finance categories while preserving a coherent icon language"
+    ],
+    "contexts": [
+      "Weekly desktop review of the current month",
+      "Quick compact-screen capture immediately after a purchase",
+      "End-of-month review of category distribution and recurring commitments"
+    ],
+    "constraints": [
+      "Responsive React web application with a desktop-first shell and full 390px compact adaptation",
+      "WCAG 2.2 AA contrast, keyboard operation, chart summaries, and reduced-motion support",
+      "Local illustrative data only; no bank integration, cloud persistence, financial advice, or emoji iconography",
+      "Brand, semantic status, and data-series colors must retain separate meanings",
+      "Apply the portable App Identity OS macOS-like house taste without copying Apple assets, using OS-only effects, or erasing the olive/cream Flow Catcher identity"
+    ],
+    "prohibited_directions": [
+      "Do not imitate a specific Picasso artwork or another product's signature identity",
+      "Do not use neon fintech gradients, generic SaaS card grids, childish gamification, or bank-corporate blue",
+      "Do not let decorative lines cross copy, controls, chart labels, or focus indicators",
+      "Do not rely on color alone for income, outflow, status, or chart meaning"
+    ],
+    "success_criteria": [
+      "A first-time user can identify current balance and add a transaction within 30 seconds",
+      "The up/down flow signature remains recognizable at 24px, in monochrome, and across dashboard, forms, and reports",
+      "Dashboard, transactions, budgets, reports, empty/error states, and compact layouts share one coherent identity",
+      "The evolved house-taste runtime passes representative desktop widths, 390px compact touch, 320% text zoom, keyboard use, and reduced motion without a blocking finding"
+    ]
+  },
+  "strategy": {
+    "promise": "Catch the shape of your money before the month gets away.",
+    "positioning": "A native-feeling personal-finance workbench that turns inflow and outflow into one calm, legible line composition instead of a punitive ledger, an Apple imitation, or a generic banking dashboard.",
+    "personality": ["measured", "inventive", "literate", "warm", "precise"],
+    "anti_attributes": ["generic", "moralizing", "nostalgic-pastiche", "decorative-first", "childish", "bank-corporate", "apple-pastiche"],
+    "principles": [
+      "flow-before-fragmentation",
+      "numbers-deserve-quiet",
+      "geometry-carries-direction",
+      "labels-complete-color",
+      "character-without-theatrics"
+    ]
+  },
+  "evidence": [
+    {
+      "id": "evidence-user-brief",
+      "type": "brief",
+      "location": "docs/product-brief.md",
+      "confidence": "canonical",
+      "findings": [
+        "The product owner explicitly requested olive and cream, professional typewriter typography, geometric line work, and innovative paired up/down arrows",
+        "The product owner requested income, expenses, fixed and variable costs, customizable categories, professional icons, reports, dashboards, and donut charts",
+        "The product owner instructed the program to complete at least ten elaborated iterations"
+      ]
+    },
+    {
+      "id": "evidence-empty-workspace",
+      "type": "code",
+      "location": "docs/program-contract.md",
+      "confidence": "high",
+      "findings": [
+        "The product root contained no prior application, brand assets, dependency manifest, or canonical identity at program start"
+      ]
+    },
+    {
+      "id": "evidence-territory-evaluation",
+      "type": "research",
+      "location": "docs/territories.md",
+      "confidence": "high",
+      "findings": [
+        "Flow Sculpture scored highest because it uniquely unifies line geometry, up/down direction, warm restraint, and data legibility",
+        "Ledger discipline and mechanical notches are retained only where they improve numeric hierarchy and controls"
+      ]
+    },
+    {
+      "id": "evidence-freeze-approval",
+      "type": "stakeholder",
+      "location": "conversation:flow-catcher-freeze-approval-2026-07-16",
+      "confidence": "canonical",
+      "findings": [
+        "After reviewing the implemented preview and App Identity OS rationale, the product owner explicitly replied “Apruebo” to the requested identity-freeze decision"
+      ]
+    },
+    {
+      "id": "evidence-macos-house-request",
+      "type": "stakeholder",
+      "location": "conversation:flow-catcher-macos-house-request-2026-07-16",
+      "confidence": "canonical",
+      "findings": [
+        "The product owner explicitly instructed the program to read orchestrate-app-identity and build-branded-react-app carefully and adjust Flow Catcher to the macOS-like house style"
+      ]
+    },
+    {
+      "id": "evidence-v1-existing-identity",
+      "type": "existing_identity",
+      "location": "docs/audit-report.md",
+      "confidence": "canonical",
+      "findings": [
+        "Flow Catcher 1.0.0 is the existing frozen identity whose olive and cream palette, Catch mark, directional finance semantics, product behavior, and voice are preserved as brand equity"
+      ]
+    },
+    {
+      "id": "evidence-v1-independent-audit",
+      "type": "audit",
+      "location": "docs/audit-report.md",
+      "confidence": "high",
+      "findings": [
+        "The independent 1.0.0 audit returned PASS with no open drift, providing a known-good behavioral and accessibility baseline for this evolution"
+      ]
+    },
+    {
+      "id": "evidence-macos-house-baseline",
+      "type": "research",
+      "location": "app-identity-os:create-app-identity/references/macos-taste-baseline.md",
+      "confidence": "high",
+      "findings": [
+        "The house baseline separates fixed taste constants from app-specific brand variables and defines native typography, radius slots, cold shadows, portable materials, motion physics, chrome economy, KPI scale, icon aliases, and accessibility constraints"
+      ]
+    }
+  ],
+  "decisions": [
+    {
+      "id": "decision-brief-approved",
+      "gate": "brief",
+      "owner": "User / product owner",
+      "timestamp": "2026-07-16T00:00:00-05:00",
+      "rationale": "The originating request explicitly defines product scope, required functions, visual preferences, prohibited emoji usage, and an iteration requirement.",
+      "status": "approved",
+      "evidence_ids": ["evidence-user-brief"],
+      "conditions": ["Keep the provisional name Flow Catcher reversible until the product owner chooses a final name"]
+    },
+    {
+      "id": "decision-territory-selected",
+      "gate": "territory",
+      "owner": "User / product owner",
+      "timestamp": "2026-07-16T00:00:00-05:00",
+      "rationale": "The user explicitly instructed a hybrid combining professional typewriter minimalism, olive and cream, disruptive line geometry, and paired up/down arrows; Flow Sculpture formalizes that combination.",
+      "status": "approved",
+      "evidence_ids": ["evidence-user-brief", "evidence-territory-evaluation"],
+      "conditions": ["Geometric signatures remain subordinate to task clarity and data labels"]
+    },
+    {
+      "id": "decision-system-approved-preview",
+      "gate": "system",
+      "owner": "User / product owner",
+      "timestamp": "2026-07-16T00:00:00-05:00",
+      "rationale": "The request authorizes building and iterating the selected direction as a working application preview.",
+      "status": "approved",
+      "evidence_ids": ["evidence-user-brief", "evidence-territory-evaluation"],
+      "conditions": ["Preview compilation and React implementation may proceed while release-grade freeze remains pending"]
+    },
+    {
+      "id": "decision-freeze-pending",
+      "gate": "freeze",
+      "owner": "User / product owner",
+      "timestamp": "2026-07-16T00:00:00-05:00",
+      "rationale": "App Identity OS requires explicit human approval after the canonical system can be reviewed; the agent cannot impersonate that approval.",
+      "status": "proposed",
+      "evidence_ids": ["evidence-user-brief"],
+      "conditions": ["Review the implemented identity and explicitly approve the freeze before identity.status may become frozen"]
+    },
+    {
+      "id": "decision-freeze-approved",
+      "gate": "freeze",
+      "owner": "User / product owner",
+      "timestamp": "2026-07-16T06:45:35-05:00",
+      "rationale": "The product owner explicitly approved the freeze after reviewing the working identity, the App Identity OS process, fifteen elaborated iterations, and the independent PASS audit.",
+      "status": "approved",
+      "evidence_ids": ["evidence-freeze-approval", "evidence-territory-evaluation"],
+      "conditions": ["Any change to the product name, Catch geometry, semantic color meaning, typography roles, navigation hierarchy, or declared outputs reopens the freeze gate"]
+    },
+    {
+      "id": "decision-macos-house-selected",
+      "gate": "territory",
+      "owner": "User / product owner",
+      "timestamp": "2026-07-16T08:16:36-05:00",
+      "rationale": "The product owner explicitly selected the App Identity OS macOS-like house taste as an evolution of the existing Flow Sculpture direction, preserving the brand variables while replacing the interface taste constants.",
+      "status": "approved",
+      "evidence_ids": ["evidence-macos-house-request", "evidence-macos-house-baseline"],
+      "conditions": ["Preserve the olive and cream palette, Catch mark, directional entry/outflow meaning, professional restraint, and complete financial behavior"]
+    },
+    {
+      "id": "decision-macos-house-freeze",
+      "gate": "freeze",
+      "owner": "User / product owner",
+      "timestamp": "2026-07-16T08:16:36-05:00",
+      "rationale": "The owner's request authorizes production of the exact house-taste evolution, but the new freeze remains human-owned until the evolved runtime and evidence can be reviewed.",
+      "status": "proposed",
+      "evidence_ids": ["evidence-macos-house-request", "evidence-macos-house-baseline", "evidence-freeze-approval"],
+      "conditions": ["Review the evolved runtime and explicitly approve the 1.1.0 freeze; any later change to house-taste constants, brand color meaning, Catch geometry, navigation levels, or declared output targets reopens the gate"]
+    }
+  ],
+  "territories": [
+    {
+      "id": "balance-sheet-brutalism",
+      "name": "Balance Sheet Brutalism",
+      "thesis": "Trust comes from an exposed ledger structure, strict divisions, and typographic restraint.",
+      "personality": ["severe", "transparent", "disciplined"],
+      "visual_hypothesis": "Cream sheets, black rules, narrow olive emphasis, rectangular modules, and monospaced numeric columns make financial structure explicit.",
+      "status": "rejected"
+    },
+    {
+      "id": "flow-sculpture",
+      "name": "Flow Sculpture",
+      "thesis": "Money becomes understandable when inflow and outflow form one continuous line sculpture that frames, connects, and occasionally cuts the interface.",
+      "personality": ["composed", "inventive", "directional", "warm"],
+      "visual_hypothesis": "Paired rising and falling arrow paths, asymmetric line intersections, cream fields, deep olive structure, and restrained coral outflow create a recognizable flow language while data surfaces remain quiet.",
+      "status": "rejected"
+    },
+    {
+      "id": "domestic-atlas",
+      "name": "Domestic Atlas",
+      "thesis": "Personal finance is a map of everyday life made navigable through category territories and contour lines.",
+      "personality": ["human", "observant", "cartographic"],
+      "visual_hypothesis": "Topographic lines, spatial legends, and category regions turn the budget into a warm household map.",
+      "status": "rejected"
+    },
+    {
+      "id": "mechanical-tally",
+      "name": "Mechanical Tally",
+      "thesis": "Every financial action should feel like a precise instrument registering a movement.",
+      "personality": ["tactile", "exact", "kinetic"],
+      "visual_hypothesis": "Notches, ticks, counters, terminal rhythm, and mechanical state changes make entries feel registered and deliberate.",
+      "status": "rejected"
+    },
+    {
+      "id": "flow-sculpture-house",
+      "name": "Flow Sculpture House",
+      "thesis": "Flow Catcher's directional sculpture becomes a native-feeling financial workbench through the shared macOS-like house taste without surrendering its olive, cream, coral, or Catch signatures.",
+      "personality": ["composed", "native", "inventive", "precise"],
+      "visual_hypothesis": "Olive-derived materials, quiet cream data surfaces, semantic radius slots, cold shadows, a three-zone command bar, restrained KPI bands, native system type, and the original paired arrows create a more polished desktop tool while remaining portable and distinct.",
+      "status": "selected"
+    }
+  ],
+  "direction": {
+    "selected_territory_id": "flow-sculpture-house",
+    "thesis": "Make personal finance feel like a calm native workbench: olive lines rise with income, coral lines descend with outflow, cream data surfaces stay solid, and translucent command chrome recedes around the numbers.",
+    "signatures": [
+      "The Catch mark: one continuous angular path forming a rising arrow and a descending arrow around a central catch point",
+      "House lens: translucent olive-derived material is limited to command and navigation chrome while financial data stays on solid cream surfaces",
+      "Flow rails: thin orthogonal lines with one deliberate diagonal turn remain inside the focal balance surface and brand moments",
+      "Signed numbers: plus/up and minus/down labels accompany directional color",
+      "Native ledger rhythm: system typography carries the interface while mono remains reserved for numbers, dates, codes, and micro metadata",
+      "Quiet instruments: 21px workbench KPIs, semantic radius slots, 1.5px icons, cold olive shadows, and fast settling motion create the house feel"
+    ],
+    "selection_conditions": [
+      "No decorative path may cross copy, controls, labels, focus rings, or data marks",
+      "Use material only in navigation and command layers, never as a general data-card texture",
+      "Use the full line sculpture on at most one focal surface per viewport",
+      "Reduced motion replaces path drawing with an immediate final state and subtle opacity",
+      "Do not copy Apple assets, use OS-only vibrancy, webfonts, black shadows, giant workbench KPIs, or a second icon pack"
+    ]
+  },
+  "foundations": {
+    "color": {
+      "tokens": [
+        {"name": "surface-canvas", "value": "#F2F0E6", "role": "structural"},
+        {"name": "surface-paper", "value": "#FFFDF7", "role": "structural"},
+        {"name": "surface-olive-tint", "value": "#E7EADB", "role": "structural"},
+        {"name": "surface-ice", "value": "#FAFAF4", "role": "structural"},
+        {"name": "surface-mist", "value": "#F1F3EA", "role": "structural"},
+        {"name": "surface-deep", "value": "#E4E8DA", "role": "structural"},
+        {"name": "ink-primary", "value": "#1F271F", "role": "structural"},
+        {"name": "ink-muted", "value": "#596153", "role": "structural"},
+        {"name": "line-subtle", "value": "#D7D9CD", "role": "structural"},
+        {"name": "line-strong", "value": "#BBC2AE", "role": "structural"},
+        {"name": "accent-olive", "value": "#53613B", "role": "accent"},
+        {"name": "accent-olive-bright", "value": "#7C8D53", "role": "accent"},
+        {"name": "accent-citron", "value": "#D5C96A", "role": "accent"},
+        {"name": "status-success", "value": "#426B46", "role": "semantic"},
+        {"name": "status-warning", "value": "#8B6426", "role": "semantic"},
+        {"name": "status-danger", "value": "#9A493C", "role": "semantic"},
+        {"name": "status-info", "value": "#456B73", "role": "semantic"},
+        {"name": "data-income", "value": "#657A45", "role": "data"},
+        {"name": "data-outflow", "value": "#AD533F", "role": "data"},
+        {"name": "data-housing", "value": "#5F6A4A", "role": "data"},
+        {"name": "data-food", "value": "#CA9D55", "role": "data"},
+        {"name": "data-transport", "value": "#627E89", "role": "data"},
+        {"name": "data-leisure", "value": "#8A6C80", "role": "data"},
+        {"name": "data-other", "value": "#9A927F", "role": "data"}
+      ],
+      "usage_rules": [
+        "Olive-derived cream surfaces follow a five-step native material ladder; paper remains solid for dense data and forms and none of the structural surfaces is used as a status color",
+        "Deep ink on canvas or paper is the default text pair; muted ink is reserved for supporting copy and must not be used below AA contrast",
+        "Olive is brand structure and positive directional emphasis but status success retains a separate token and label",
+        "Outflow coral is always paired with a minus sign, down arrow, or explicit expense label",
+        "Data-series colors never substitute for success, warning, danger, or information states",
+        "The 60/30/10 balance is surfaces first, olive structure second, and signal accents last; module or brand accent is injected through variables rather than hardcoded component rules"
+      ]
+    },
+    "typography": {
+      "families": [
+        "Interface, display, and controls: -apple-system, BlinkMacSystemFont, Segoe UI, system-ui, sans-serif",
+        "Data and metadata: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace",
+        "Numbers: the data family with tabular-nums enabled; mono is not used for general headings or long body copy"
+      ],
+      "scale": [
+        {"name": "text-display", "value": "28px"},
+        {"name": "text-title", "value": "22px"},
+        {"name": "text-section", "value": "17px"},
+        {"name": "text-body", "value": "15px"},
+        {"name": "text-body-medium", "value": "15px"},
+        {"name": "text-note", "value": "13px"},
+        {"name": "text-foot", "value": "12px"},
+        {"name": "text-micro", "value": "11px"}
+      ]
+    },
+    "spacing": {"base": 4, "scale": [0, 4, 8, 12, 16, 20, 24, 32, 40, 48]},
+    "geometry": {
+      "principle": "A fixed macOS-like radius and control ladder makes the product feel native while Flow Catcher's straight rules and one controlled diagonal preserve brand recognition.",
+      "rules": [
+        "Use semantic radius slots only: control 10px, card 14px, panel 16px, large overlay 20px, and chip or switch 999px",
+        "Default controls are 28px high, toolbar and primary CTAs are 36px, checkboxes are 16px, and the master switch is 44×24 with an 18px knob traveling left 2→22",
+        "The primary desktop rail is 240px; workbench and panel regions stack before falling below 360px and lists stack before falling below 260px",
+        "Use 1px structural rules and 2px signature strokes; interface icons use 1.5px strokes at 16, 18, or 20px with round caps",
+        "A composition may use one diagonal or intersecting line event per major region",
+        "Decorative geometry remains pointer-inert, aria-hidden, and outside reading order"
+      ]
+    },
+    "elevation": {
+      "principle": "Cold olive-tinted shadows describe a six-level native hierarchy; black shadows and indiscriminate floating cards are prohibited.",
+      "rules": [
+        "Low uses 0 1px 2px rgba(83,97,59,.04), soft uses 0 6px 18px rgba(83,97,59,.06), and medium uses 0 14px 30px rgba(83,97,59,.08)",
+        "High uses 0 24px 60px rgba(83,97,59,.14); raised uses a 1px and 10px slate pair; popover uses a 22px and 4px slate pair",
+        "Only overlapping layers use high or popover elevation; data rows and dense solid surfaces rely on borders, tone, and low or soft depth",
+        "Hover lift is at most translateY(-1px) with the medium shadow and returns in 160ms using the canonical exit easing"
+      ]
+    },
+    "focus": {
+      "principle": "Keyboard focus is a 4px olive-derived ring that remains visible, unobscured, and distinct from hover, selection, and data color.",
+      "rules": [
+        "Interactive elements use a 2px ink outline plus a 4px olive focus halo at 15 percent alpha",
+        "Focus is never clipped by overflow or obscured by sticky navigation",
+        "Selection uses filled olive, a tinted surface, or an underline and never impersonates the focus ring"
+      ]
+    },
+    "responsive": {
+      "principle": "Desktop-first regions recompose before they shrink, preserve one scroll owner, and keep current context, data, and primary action visible at realistic window bounds.",
+      "rules": [
+        "At 1120px the analytical rail moves below the primary dashboard column",
+        "At 760px the sidebar becomes a bottom navigation and the command row becomes a compact sticky header",
+        "At 520px KPI bands use auto-fit rather than a horizontal snap rail, tables become labeled transaction lists, and dialogs become bottom sheets",
+        "Test the real product at 1440, 1366, 1280, and 1024 desktop widths plus 390 compact touch; no essential task requires horizontal page scrolling at 320 percent text zoom"
+      ]
+    }
+  },
+  "systems": {
+    "brand": {
+      "principle": "The brand mark catches opposite movements at one stable center, converting volatility into a legible shape.",
+      "rules": [
+        "The canonical Catch mark is constructed from two 2px angular paths inside a 32×32 viewBox with a circular catch point at the center",
+        "The rising path uses brand olive and the falling path uses outflow coral as a strict two-ink mark; monochrome uses currentColor and distinguishes paths by arrow direction",
+        "Clear space equals one catch-point diameter; do not rotate, round into a loop, add currency symbols, or place on noisy imagery",
+        "At 24px and below use the mark without wordmark; at 16px remove the catch-point counter and retain two directional paths",
+        "The wordmark uses the native system stack at weight 700 with restrained negative tracking; mono remains a metadata voice rather than the wordmark default",
+        "An optional installer icon may place the two-ink Catch mark inside a 64×64 olive squircle with 24 percent corner radius; runtime lockups remain unboxed"
+      ]
+    },
+    "iconography": {
+      "principle": "Icons are a quiet line language whose directional details reinforce navigation and categories without becoming illustrations.",
+      "rules": [
+        "Use one Lucide pack through a local shim and semantic alias layer; feature code imports domain concepts rather than vendor glyph names",
+        "Use icons at 16px, 18px, or 20px with 1.5px stroke, round caps and joins, currentColor, and no fill except selected states",
+        "Category icons map semantically: home, utensils, train, heart-pulse, sparkle, graduation-cap, receipt, and ellipsis; users choose from the governed library rather than emoji",
+        "Standalone pointer icon buttons are 32–36px but preserve a 44px compact-touch target and always have an accessible name",
+        "Hand-drawn SVG is reserved for the Catch brand and financial-domain diagrams that Lucide cannot express; a second semantic icon pack is prohibited"
+      ]
+    },
+    "imagery": {
+      "principle": "Product meaning comes from data and line composition; photography is outside the core application surface.",
+      "rules": [
+        "Use no decorative stock photography in the application shell",
+        "Empty states use small abstract line compositions derived from the Catch geometry, never character cartoons",
+        "Any future editorial imagery must be licensed, warm-neutral, high in negative space, and documented with attribution"
+      ]
+    },
+    "data_visualization": {
+      "principle": "Charts show proportion and direction truthfully, with text equivalents that remain useful without color or pointer precision.",
+      "rules": [
+        "Use donut charts only for part-to-whole category composition with five visible segments maximum and remainder grouped as Other",
+        "Donut legends include category name, amount, and percentage; the center communicates total spent, not a decorative label",
+        "Trend lines distinguish income and outflow with both color and direction/line treatment; axes and periods remain readable at compact widths",
+        "Every chart has an accessible name and adjacent summary; critical values remain available as text or a table",
+        "Animate charts only on initial reveal for 420ms maximum; reduced motion renders the final state immediately"
+      ]
+    },
+    "motion": {
+      "principle": "Fast exit-weighted motion explains hierarchy and cash-flow direction without celebrating spending, delaying input, or exceeding the house budget.",
+      "rules": [
+        "Use the fixed duration ladder: press 120ms, fast 160ms, base 220ms, panel 280ms, and slow 420ms; nothing exceeds 420ms",
+        "Use the canonical exit easing cubic-bezier(.23,1,.32,1) as dominant, plus standard cubic-bezier(.2,0,0,1), drawer cubic-bezier(.32,.72,0,1), productive cubic-bezier(.16,1,.3,1), and in-out cubic-bezier(.77,0,.175,1)",
+        "Every route uses the PageFrame triad: body 190ms, header 150ms, and toolbar 160ms with an 8px rise and exit easing",
+        "Press feedback scales controls to 0.97–0.98; hover lift is at most 1px; panels and dialogs never delay semantic or focus state",
+        "The Catch line may draw once over 420ms on the focal overview surface; reduced motion removes path drawing and spatial translation while preserving immediate state and low-distance opacity"
+      ],
+      "max_duration_ms": 420,
+      "reduced_motion": true
+    },
+    "voice": {
+      "principle": "Speak like a composed studio assistant: direct, numerate, warm, and free of judgment.",
+      "rules": [
+        "Use money in, money out, fixed, flexible, planned, remaining, and this month as primary terms",
+        "Do not say good, bad, guilty, irresponsible, win, loss, or financial health score",
+        "Success copy confirms what changed and keeps the next task available: Expense added. Your July view is updated.",
+        "Errors name the field or action and offer recovery without blame",
+        "Empty states explain the purpose in one sentence and provide one primary action",
+        "Actions use verb plus object, controls use sentence case, dates and money follow es-PE formatting consistently, and technical error codes appear last in mono only when available"
+      ]
+    }
+  },
+  "architecture": {
+    "navigation": {
+      "principle": "A native 240px app rail owns top-level routes while a three-zone command bar owns period context and global actions; no navigation level is duplicated.",
+      "rules": [
+        "Desktop navigation uses a 240px translucent olive-derived rail with Overview, Transactions, Plan, Reports, and Settings in 40px rows; the current route uses a tinted rounded selection plus icon and text",
+        "A three-zone command bar sits above the workbench: month and cutoff context, a centered period pillbar, and Search plus Add movement actions",
+        "Add movement remains the primary global command and uses separate income and expense modes inside its dialog",
+        "Compact navigation uses five bottom items and a 44px floating Add button; current location includes icon, label, and shape",
+        "Route changes preserve selected month and user data state"
+      ]
+    },
+    "layouts": {
+      "principle": "Five native mini-app layers organize the desktop without flattening context: app rail, command chrome, route workbench, local controls, and contextual overlays.",
+      "rules": [
+        "The desktop shell uses a 240px navigation rail, material command bar, primary work column, and optional 320px analytical rail with one scroll owner",
+        "Route identity is a compact workbench title, never a hero title band; real data appears in the first viewport",
+        "Overview begins with a restrained balance field, then one discrete KPI band and transaction stream; the analytical rail carries donut and budget pulse",
+        "Transactions and Reports use wide data regions with a compact filter rail rather than independent card mosaics",
+        "Primary content width is capped at 1480px while cream canvas remains visible as breathing room",
+        "Compact layouts stack regions in task order: balance, add action, month pulse, recent movement, category analysis"
+      ]
+    },
+    "surfaces": {
+      "principle": "Material identifies command and navigation chrome; solid cream surfaces carry financial data; cold shadows describe overlap rather than decorating every region.",
+      "rules": [
+        "Command bars and the app rail use portable base material: white gradient over 82 percent surface mix, blur 10–18px, saturate 1.08, tinted border, and cold shadow",
+        "Segmented controls use the 92 percent strong material; no real OS vibrancy is used and the white gradient preserves legibility when backdrop-filter is unavailable",
+        "Paper surfaces are solid warm white with subtle borders and host tables, forms, charts, and detailed data; rows remain rows rather than universal cards",
+        "The olive balance field is the single focal brand surface and may carry the line sculpture; other data surfaces stay quiet",
+        "Floating menus, toasts, and dialogs use high or popover shadow, manage focus and dismissal, and use 20px radius only at large overlay scale"
+      ]
+    },
+    "component_recipes": {
+      "principle": "House chrome and financial-domain components share semantic geometry, complete states, native motion, and one controlled directional signature.",
+      "rules": [
+        "Command bar: three zones at minimum 46px with context tokens, centered period pillbar, and global actions on translucent material; responsive compression never removes current context",
+        "Period pillbar: centered capsule with 34px pills, olive gradient current state, soft center-growing hover, explicit disabled months, aria-current, and reduced-motion fallback",
+        "Primary button: 36px, 10px radius, olive gradient, cream label, optional leading icon; hover lifts 1px, active scales to .98, disabled retains label contrast, and focus uses the governed ring",
+        "KPI band: auto-fit tiles inside a 16px panel; 9.5px uppercase labels, neutral tabular values capped at 21px/900, and a 2px olive hairline; semantic tint appears only for a real warning",
+        "Master switch: 44×24 pill, 18px knob traveling 2→22, concave neutral track, olive on-state, hover ring, .97 press, disabled and focus-visible states, button role switch with external label",
+        "Transaction row: date rail, category icon, description, fixed/flexible tag, signed amount, and overflow action; list and table variants share semantics",
+        "Money field: visible label, currency prefix, tabular numeric input, supporting error or hint, and fixed/flexible segmented control for expense mode",
+        "Category picker: governed vector icon grid, text label, selected outline plus check mark, keyboard arrow navigation, and custom-category action",
+        "Donut module: SVG chart, center total, labeled legend, summary sentence, loading skeleton, empty prompt, and error retry",
+        "Budget pulse: category, planned/used values, semantic progress rule, remaining text, warning threshold at 85%, and over-plan state with icon plus label",
+        "Dialog: 20px large-overlay radius, labeled title, concise context, explicit close, Escape dismissal, focus containment and return, bottom-sheet adaptation, error summary, and non-blocking success toast",
+        "Icon layer: every feature imports semantic aliases from the local icon adapter; only the Catch mark and charts use owned SVG geometry",
+        "PageFrame motion: route body, compact title, and toolbar use the 190/150/160ms triad and respect both system and in-app reduced motion",
+        "Every interactive family covers rest, hover, focus_visible, active, selected/current, and disabled where applicable; data families cover loading, empty, success, warning, recoverable error, stale, zero, negative, and extreme values"
+      ]
+    }
+  },
+  "platforms": {
+    "responsive-react-web": {
+      "kind": "react",
+      "invariants": [
+        "Semantic tokens, native system typography, semantic radius slots, portable material chrome, the Catch mark, directional labels, professional line icons, and non-judgmental voice remain consistent",
+        "Primary flows are fully keyboard operable and essential chart values have text equivalents",
+        "Local data state persists in the browser without a required account"
+      ],
+      "adaptations": [
+        "Pointer layouts use hover enhancement, 240px app rail, 28–36px controls, and a material command bar while compact touch layouts use 44px targets, bottom navigation, and bottom-sheet dialogs",
+        "Dense tables transform into labeled transaction lists below 760px without hiding amount, category, or date",
+        "Analytical content moves below primary tasks at medium widths and uses progressive disclosure on compact screens",
+        "The same Windows-safe CSS runs cross-platform: no real vibrancy, webfont, OS-private icon, or platform-only blur is required; Windows control weight increases from 500 to 600"
+      ],
+      "status": "specified"
+    }
+  },
+  "governance": {
+    "owners": ["User / product owner", "App Identity OS program lead"],
+    "exceptions": [],
+    "generated_file_policy": {
+      "source_of_truth": "identity.json",
+      "collision_policy": "never-overwrite-unowned",
+      "mirrors": [
+        {"id": "web-token-mirror", "target": "react", "path": "src/generated/tokens.css", "ownership": "generated", "status": "current", "identity_version": "1.1.0", "manifest_hash": "sha256:7dc104fa814e7f4221fa3b21ea3804e21a384a7cf4e8b762c16c8ab2ce3ac9cf"},
+        {"id": "brand-asset-mirror", "target": "brand", "path": "public/generated/flow-catcher-mark.svg", "ownership": "generated", "status": "current", "identity_version": "1.1.0", "manifest_hash": "sha256:7dc104fa814e7f4221fa3b21ea3804e21a384a7cf4e8b762c16c8ab2ce3ac9cf"},
+        {"id": "identity-reference-mirror", "target": "documentation", "path": "docs/generated/identity-reference.md", "ownership": "generated", "status": "current", "identity_version": "1.1.0", "manifest_hash": "sha256:7dc104fa814e7f4221fa3b21ea3804e21a384a7cf4e8b762c16c8ab2ce3ac9cf"},
+        {"id": "generation-record-mirror", "target": "provenance", "path": ".identity-build/generation-record.json", "ownership": "generated", "status": "current", "identity_version": "1.1.0", "manifest_hash": "sha256:7dc104fa814e7f4221fa3b21ea3804e21a384a7cf4e8b762c16c8ab2ce3ac9cf"}
+      ]
+    },
+    "review_conditions": [
+      "Reopen identity freeze when the product name, Catch geometry, semantic color meaning, typography roles, navigation hierarchy, or output targets change",
+      "Reopen identity freeze when a macOS-like taste constant, master pattern geometry, material recipe, motion token, or native typography role changes",
+      "Review compact and desktop runtime evidence before explicit freeze",
+      "Review every accepted exception on its expiry date or before a release, whichever comes first"
+    ]
+  },
+  "verification": {
+    "required_checks": [
+      {"id": "schema-check", "type": "schema", "status": "pending", "evidence": "The evolved 1.1.0 manifest must pass the installed App Identity OS validator"},
+      {"id": "compiler-check", "type": "drift", "status": "pending", "evidence": "The house-taste compiler outputs must match across two clean roots with current SHA-256 provenance"},
+      {"id": "application-build-check", "type": "tests", "status": "pending", "evidence": "TypeScript, Vite, and scoped financial behavior must pass after the house-taste implementation"},
+      {"id": "accessibility-check", "type": "accessibility", "status": "pending", "evidence": "Semantics, focus, contrast, chart equivalents, 320 percent zoom, compact reflow, reduced motion, destructive actions, and backup recovery must be rechecked"},
+      {"id": "runtime-visual-check", "type": "visual", "status": "pending", "evidence": "Every adopted house master pattern needs current runtime screenshots and computed evidence without error or overflow"},
+      {"id": "responsive-check", "type": "runtime", "status": "pending", "evidence": "Representative routes must pass at 1440, 1366, 1280, 1024, 390, and 320 percent text zoom"}
+    ],
+    "fixtures": [
+      "July 2026 active month with salary, freelance income, fixed housing and utilities, flexible food and transport, and five category segments",
+      "First-use empty month with no transactions or budgets",
+      "Recoverable save failure with entered values preserved",
+      "Extreme long descriptions, negative adjustment, zero-value category, and over-plan budget"
+    ],
+    "viewports": ["1440x1000 desktop", "1366x900 desktop", "1280x800 desktop", "1024x768 compact desktop", "390x844 compact touch", "320 percent text zoom at 1440x1000"],
+    "states": ["rest", "hover", "focus_visible", "active", "selected", "disabled", "loading_initial", "loading_incremental", "empty_first_use", "empty_filtered", "success", "warning", "error_recoverable", "offline", "reduced_motion", "long_content", "zero", "negative", "extreme"],
+    "acceptance_rules": [
+      "No blocking runtime error, inaccessible primary task, overlap, clipping, or horizontal page overflow remains",
+      "Actual computed text and control contrast meets WCAG 2.2 AA for declared pairs and states",
+      "Income and outflow remain understandable without color and charts retain an adjacent text equivalent",
+      "Every screenshot evidence record includes route, viewport, state, identity.version, identity.manifest_hash, and build identifier",
+      "A passing narrow check proves only its named requirement"
+    ]
+  },
+  "outputs": [
+    {"id": "web-tokens", "target": "react", "path": "src/generated/tokens.css", "ownership": "generated", "status": "planned", "identity_version": "1.1.0", "manifest_hash": "sha256:7dc104fa814e7f4221fa3b21ea3804e21a384a7cf4e8b762c16c8ab2ce3ac9cf"},
+    {"id": "brand-mark", "target": "brand", "path": "public/generated/flow-catcher-mark.svg", "ownership": "generated", "status": "planned", "identity_version": "1.1.0", "manifest_hash": "sha256:7dc104fa814e7f4221fa3b21ea3804e21a384a7cf4e8b762c16c8ab2ce3ac9cf"},
+    {"id": "brand-wordmark", "target": "brand", "path": "public/generated/flow-catcher-lockup.svg", "ownership": "generated", "status": "planned", "identity_version": "1.1.0", "manifest_hash": "sha256:7dc104fa814e7f4221fa3b21ea3804e21a384a7cf4e8b762c16c8ab2ce3ac9cf"},
+    {"id": "identity-reference", "target": "documentation", "path": "docs/generated/identity-reference.md", "ownership": "generated", "status": "planned", "identity_version": "1.1.0", "manifest_hash": "sha256:7dc104fa814e7f4221fa3b21ea3804e21a384a7cf4e8b762c16c8ab2ce3ac9cf"},
+    {"id": "generation-record", "target": "provenance", "path": ".identity-build/generation-record.json", "ownership": "generated", "status": "planned", "identity_version": "1.1.0", "manifest_hash": "sha256:7dc104fa814e7f4221fa3b21ea3804e21a384a7cf4e8b762c16c8ab2ce3ac9cf"}
+  ],
+  "extensions": {
+    "flow-catcher": {
+      "canonical-logo-geometry": {
+        "viewBox": "0 0 32 32",
+        "inflowPath": "M4 22 L12 14 L17 19 L28 8 M22 8 H28 V14",
+        "outflowPath": "M4 9 L11 16 L16 11 L28 23 M22 23 H28 V17",
+        "catchPoint": {"cx": 16, "cy": 15, "r": 2.5}
+      },
+      "finance-domain": {
+        "movement-types": ["income", "expense"],
+        "expense-behaviors": ["fixed", "flexible"],
+        "default-categories": ["Housing", "Food", "Transport", "Health", "Leisure", "Education", "Services", "Other"],
+        "routes": ["overview", "transactions", "plan", "reports", "settings"]
+      },
+      "house-taste": {
+        "baseline": "app-identity-os-macos-like-v1.2",
+        "geometry": {
+          "radius-control": "10px",
+          "radius-card": "14px",
+          "radius-panel": "16px",
+          "radius-overlay": "20px",
+          "radius-chip": "999px",
+          "control-height": "28px",
+          "toolbar-height": "36px",
+          "switch": "44x24 knob 18 left 2 to 22",
+          "rail-width": "240px"
+        },
+        "materials": {
+          "base": "surface at 82 percent with white gradient, blur 10px, saturate 1.08",
+          "strong": "surface at 92 percent with white gradient, blur 14px, saturate 1.08",
+          "chrome": "white at 74 percent with white gradient, blur 18px, saturate 1.08"
+        },
+        "motion-tokens": {
+          "press": "120ms",
+          "fast": "160ms",
+          "base": "220ms",
+          "panel": "280ms",
+          "slow": "420ms",
+          "ease-out": "cubic-bezier(.23,1,.32,1)",
+          "page-frame": "body 190ms, header 150ms, toolbar 160ms"
+        },
+        "interaction-alphas": {"soft": 0.08, "border": 0.18, "focus": 0.15, "ring": 0.12},
+        "adopted-master-patterns": ["command-bar", "period-pillbar", "master-switch", "kpi-band", "two-layer-iconography", "page-frame-motion"],
+        "not-applicable-master-patterns": ["third-level-icon-compressed-sidebar because the product has only one navigation level", "field-provenance because local finance values are not inherited from modes or presets"]
+      },
+      "iteration-requirement": 10,
+      "manifest-hash-policy": "SHA-256 of stable-key canonical JSON with every manifest_hash parity field omitted to avoid self-reference"
+    }
+  }
+}

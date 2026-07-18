@@ -1,0 +1,4 @@
+interface:
+  display_name: "Audit App Identity"
+  short_description: "Audit identity coherence and implementation drift"
+  default_prompt: "Use $audit-app-identity to perform a read-only identity audit and issue a formal evidence-backed verdict."

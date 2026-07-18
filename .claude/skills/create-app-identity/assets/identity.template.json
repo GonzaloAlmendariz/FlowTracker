@@ -1,0 +1,214 @@
+{
+  "schema_version": "1.0.0",
+  "identity": {
+    "id": "replace-with-stable-id",
+    "name": "Replace with product identity name",
+    "mode": "genesis",
+    "status": "proposed",
+    "version": "0.1.0",
+    "manifest_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "owners": ["Replace with identity owner"]
+  },
+  "brief": {
+    "purpose": "Replace with the product purpose",
+    "audiences": ["Replace with the primary audience"],
+    "jobs": ["Replace with the primary job to be done"],
+    "contexts": ["Replace with a representative use context"],
+    "constraints": ["Meet the declared platform and accessibility requirements"],
+    "prohibited_directions": ["Do not copy a reference product's signature identity"],
+    "success_criteria": ["Users recognize the product and complete its primary task clearly"]
+  },
+  "strategy": {
+    "promise": "Replace with the credible product promise",
+    "positioning": "Replace with the product's meaningful differentiation",
+    "personality": ["clear", "distinctive", "trustworthy"],
+    "anti_attributes": ["generic", "decorative-first", "inaccessible"],
+    "principles": ["product-truth-before-style", "meaning-before-decoration", "accessibility-by-design"]
+  },
+  "evidence": [
+    {
+      "id": "brief-source",
+      "type": "brief",
+      "location": "brief/product-brief.md",
+      "confidence": "high",
+      "findings": ["Replace with the approved brief finding"]
+    }
+  ],
+  "decisions": [
+    {
+      "id": "brief-gate",
+      "gate": "brief",
+      "owner": "Replace with decision owner",
+      "timestamp": "2026-01-01T00:00:00Z",
+      "rationale": "Replace with the brief approval rationale",
+      "status": "proposed",
+      "evidence_ids": ["brief-source"],
+      "conditions": ["Obtain explicit human approval before advancing the gate"]
+    }
+  ],
+  "territories": [
+    {
+      "id": "territory-one",
+      "name": "Replace with territory one name",
+      "thesis": "Replace with a distinct strategic and visual thesis",
+      "personality": ["precise", "calm", "focused"],
+      "visual_hypothesis": "Replace with the first territory's structural visual hypothesis",
+      "status": "selected"
+    },
+    {
+      "id": "territory-two",
+      "name": "Replace with territory two name",
+      "thesis": "Replace with a meaningfully different thesis",
+      "personality": ["bold", "direct", "energetic"],
+      "visual_hypothesis": "Replace with the second territory's contrasting visual hypothesis",
+      "status": "candidate"
+    },
+    {
+      "id": "territory-three",
+      "name": "Replace with territory three name",
+      "thesis": "Replace with a third meaningfully different thesis",
+      "personality": ["human", "warm", "adaptive"],
+      "visual_hypothesis": "Replace with the third territory's contrasting visual hypothesis",
+      "status": "candidate"
+    }
+  ],
+  "direction": {
+    "selected_territory_id": "territory-one",
+    "thesis": "Replace with the selected direction thesis",
+    "signatures": ["Replace with a recognizable product-specific signature"],
+    "selection_conditions": ["Obtain explicit territory approval before identity freeze"]
+  },
+  "foundations": {
+    "color": {
+      "tokens": [
+        { "name": "surface-base", "value": "#FFFFFF", "role": "structural" },
+        { "name": "status-success", "value": "#147D46", "role": "semantic" },
+        { "name": "accent-primary", "value": "#3157D5", "role": "accent" },
+        { "name": "data-series-one", "value": "#7A4FC8", "role": "data" }
+      ],
+      "usage_rules": ["Replace placeholder values after validating contrast and product meaning"]
+    },
+    "typography": {
+      "families": ["Replace with an approved primary family and fallback stack"],
+      "scale": [
+        { "name": "text-small", "value": "0.875rem" },
+        { "name": "text-body", "value": "1rem" },
+        { "name": "text-heading", "value": "1.5rem" }
+      ]
+    },
+    "spacing": { "base": 4, "scale": [0, 4, 8, 16, 24, 32] },
+    "geometry": {
+      "principle": "Use geometry to reinforce the selected direction",
+      "rules": ["Define borders and radii by semantic role"]
+    },
+    "elevation": {
+      "principle": "Use elevation only to clarify hierarchy",
+      "rules": ["Avoid decorative shadow without structural meaning"]
+    },
+    "focus": {
+      "principle": "Keep keyboard focus visible and unobscured",
+      "rules": ["Validate focus contrast on every applicable surface"]
+    },
+    "responsive": {
+      "principle": "Reflow structure while preserving task and context",
+      "rules": ["Declare breakpoint behavior for each canonical layout"]
+    }
+  },
+  "systems": {
+    "brand": {
+      "principle": "Derive all approved variants from one canonical brand source",
+      "rules": ["Define clear space, reduction, and prohibited uses"]
+    },
+    "iconography": {
+      "principle": "Use icons as semantic interface language",
+      "rules": ["Define source, size, stroke, fill, and accessible naming"]
+    },
+    "imagery": {
+      "principle": "Use imagery that advances product meaning",
+      "rules": ["Define treatment, crop, attribution, and fallback behavior"]
+    },
+    "data_visualization": {
+      "principle": "Prioritize truthful comparison and accessible interpretation",
+      "rules": ["Keep data-series color separate from interface status color"]
+    },
+    "motion": {
+      "principle": "Use motion to explain continuity, causality, and completion",
+      "rules": ["Map each animation to a functional recipe"],
+      "max_duration_ms": 420,
+      "reduced_motion": true
+    },
+    "voice": {
+      "principle": "Express the approved personality in useful product language",
+      "rules": ["Define terminology, feedback, error, and recovery patterns"]
+    }
+  },
+  "architecture": {
+    "navigation": {
+      "principle": "Make location and primary task evident",
+      "rules": ["Define hierarchy, orientation, and responsive transformations"]
+    },
+    "layouts": {
+      "principle": "Organize product work before decorative composition",
+      "rules": ["Define regions, density, constraints, and reflow"]
+    },
+    "surfaces": {
+      "principle": "Use boundaries and material to communicate grouping",
+      "rules": ["Define each surface role and its allowed elevation"]
+    },
+    "component_recipes": {
+      "principle": "Express semantic anatomy, variants, states, and composition",
+      "rules": ["Cover focus, disabled, loading, empty, success, warning, and error states where applicable"]
+    }
+  },
+  "platforms": {
+    "primary-react": {
+      "kind": "react",
+      "invariants": ["Preserve identity semantics and accessibility across targets"],
+      "adaptations": ["Replace with platform-specific interaction and chrome adaptations"],
+      "status": "planned"
+    }
+  },
+  "governance": {
+    "owners": ["Replace with governance owner"],
+    "exceptions": [],
+    "generated_file_policy": {
+      "source_of_truth": "identity.json",
+      "collision_policy": "never-overwrite-unowned",
+      "mirrors": [
+        {
+          "id": "identity-reference",
+          "target": "documentation",
+          "path": "generated/identity-reference.html",
+          "ownership": "generated",
+          "status": "current",
+          "identity_version": "0.1.0",
+          "manifest_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+        }
+      ]
+    },
+    "review_conditions": ["Reopen identity freeze when canonical meaning changes"]
+  },
+  "verification": {
+    "required_checks": [
+      { "id": "schema-check", "type": "schema", "status": "pending", "evidence": "Run validate-identity.mjs" },
+      { "id": "accessibility-check", "type": "accessibility", "status": "pending", "evidence": "Replace with accessibility evidence" },
+      { "id": "visual-check", "type": "visual", "status": "pending", "evidence": "Replace with visual QA evidence" }
+    ],
+    "fixtures": ["Replace with a representative product fixture"],
+    "viewports": ["Replace with a representative viewport"],
+    "states": ["rest", "focus_visible", "loading", "empty", "error"],
+    "acceptance_rules": ["Require direct evidence for every in-scope identity claim"]
+  },
+  "outputs": [
+    {
+      "id": "web-tokens",
+      "target": "react",
+      "path": "generated/tokens.css",
+      "ownership": "generated",
+      "status": "planned",
+      "identity_version": "0.1.0",
+      "manifest_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+    }
+  ],
+  "extensions": {}
+}

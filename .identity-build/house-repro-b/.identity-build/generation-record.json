@@ -1,0 +1,118 @@
+{
+  "artifacts": [
+    {
+      "byte_size": 6782,
+      "content_digest": "sha256:e3f339df0020c47a07ef77fc5faf723461ae5eb6a645773f1b30f097988e8ed3",
+      "dependencies": [],
+      "id": "docs-generated-identity-reference-md",
+      "media_type": "text/markdown",
+      "ownership": "generated",
+      "path": "docs/generated/identity-reference.md",
+      "source_fields": [
+        "direction",
+        "foundations.color",
+        "systems.brand",
+        "architecture.component_recipes",
+        "verification.acceptance_rules"
+      ],
+      "target_id": "identity-reference",
+      "transformation_version": "1.1.0",
+      "validation": "generated-and-parsed-as-utf8"
+    },
+    {
+      "byte_size": 902,
+      "content_digest": "sha256:98619a7819996e1a5301444d10768003a7b8452b26af833e5538b2a94d5f2b57",
+      "dependencies": [],
+      "id": "public-generated-flow-catcher-lockup-svg",
+      "media_type": "image/svg+xml",
+      "ownership": "generated",
+      "path": "public/generated/flow-catcher-lockup.svg",
+      "source_fields": [
+        "systems.brand",
+        "extensions.flow-catcher.canonical-logo-geometry",
+        "foundations.color",
+        "foundations.typography"
+      ],
+      "target_id": "brand-assets",
+      "transformation_version": "1.1.0",
+      "validation": "generated-and-parsed-as-utf8"
+    },
+    {
+      "byte_size": 691,
+      "content_digest": "sha256:8e6d9e3ac68b2f80acf0506ab4e355be07207ad2471a5a19c7331b289b573d01",
+      "dependencies": [],
+      "id": "public-generated-flow-catcher-mark-svg",
+      "media_type": "image/svg+xml",
+      "ownership": "generated",
+      "path": "public/generated/flow-catcher-mark.svg",
+      "source_fields": [
+        "systems.brand",
+        "extensions.flow-catcher.canonical-logo-geometry",
+        "foundations.color"
+      ],
+      "target_id": "brand-assets",
+      "transformation_version": "1.1.0",
+      "validation": "generated-and-parsed-as-utf8"
+    },
+    {
+      "byte_size": 4181,
+      "content_digest": "sha256:9af0e9cd3a3b753f4689056e9e27c524a1f3b3001626ced205b3dbc07da1ebd4",
+      "dependencies": [],
+      "id": "src-generated-tokens-css",
+      "media_type": "text/css",
+      "ownership": "generated",
+      "path": "src/generated/tokens.css",
+      "source_fields": [
+        "foundations.color",
+        "foundations.typography",
+        "foundations.spacing",
+        "foundations.geometry",
+        "foundations.focus",
+        "systems.motion",
+        "architecture.layouts"
+      ],
+      "target_id": "web-tokens",
+      "transformation_version": "1.1.0",
+      "validation": "generated-and-parsed-as-utf8"
+    }
+  ],
+  "canonical_input_digest": "sha256:f65f0a045baec9041876c0ca3ebf86faec6a28e5ee5d8045b1b6a1ecdf898c2e",
+  "canonical_manifest": "identity.json",
+  "contract_version": "1.0.0",
+  "control_files": [
+    {
+      "note": "This deterministic run record inventories derivative artifacts but excludes its own recursive content digest.",
+      "path": ".identity-build/generation-record.json"
+    }
+  ],
+  "generator": {
+    "contract": "1.0.0",
+    "name": "flow-catcher-identity-compiler",
+    "version": "1.1.0"
+  },
+  "identity": {
+    "id": "flow-catcher",
+    "manifest_hash": "sha256:7dc104fa814e7f4221fa3b21ea3804e21a384a7cf4e8b762c16c8ab2ce3ac9cf",
+    "status": "approved",
+    "version": "1.1.0"
+  },
+  "invocation": "node scripts/compile-identity.mjs [output-root]",
+  "output_root_policy": "project-relative paths; root provided as optional first argument",
+  "result": "passed",
+  "runtime": {
+    "node": "25.9.0"
+  },
+  "schema_version": "1.0.0",
+  "selected_target_ids": [
+    "brand-mark",
+    "brand-wordmark",
+    "generation-record",
+    "identity-reference",
+    "web-tokens"
+  ],
+  "target_parameters": {
+    "encoding": "utf-8",
+    "line_endings": "lf",
+    "platform": "responsive-react-web"
+  }
+}

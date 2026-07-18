@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 228 40" role="img" aria-labelledby="title desc">
+  <title id="title">Flow Catcher</title>
+  <desc id="desc">Flow Catcher wordmark with the paired directional Catch mark.</desc>
+  <g transform="translate(4 4)">
+    <path d="M4 22 L12 14 L17 19 L28 8 M22 8 H28 V14" fill="none" stroke="#53613B" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter"/>
+    <path d="M4 9 L11 16 L16 11 L28 23 M22 23 H28 V17" fill="none" stroke="#AD533F" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter"/>
+    <circle cx="16" cy="15" r="2.5" fill="#F3EBD7" stroke="#1F271F" stroke-width="1.5"/>
+    <circle cx="16" cy="15" r="0.8" fill="#1F271F"/>
+  </g>
+  <text x="48" y="26" fill="#1F271F" font-family="IBM Plex Mono, SFMono-Regular, monospace" font-size="17" font-weight="600" letter-spacing="1.1">FLOW CATCHER</text>
+</svg>

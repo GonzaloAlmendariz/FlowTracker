@@ -1,0 +1,29 @@
+{
+  "contract_version": "1.0.0",
+  "canonical_document": "identity.json",
+  "areas": [
+    { "id": "brief", "purpose": "Review evidence and approve the product brief", "gate": "brief_approval" },
+    { "id": "territories", "purpose": "Compare distinct directions with one rubric", "gate": "territory_selection" },
+    { "id": "direction", "purpose": "Inspect selected thesis, signatures, and conditions", "gate": null },
+    { "id": "foundations", "purpose": "Edit semantic foundations with dependency visibility", "gate": null },
+    { "id": "systems", "purpose": "Define brand, iconography, imagery, data visualization, motion, and voice", "gate": null },
+    { "id": "architecture", "purpose": "Define navigation, layouts, surfaces, and component recipes", "gate": null },
+    { "id": "platforms", "purpose": "Review shared invariants and adaptations", "gate": null },
+    { "id": "verification", "purpose": "Exercise fixtures, states, viewports, and acceptance rules", "gate": null },
+    { "id": "governance", "purpose": "Review owners, exceptions, outputs, and provenance", "gate": "identity_freeze" }
+  ],
+  "workspace": {
+    "navigation": "left",
+    "canvas": "center",
+    "inspector": "right",
+    "required_inspector_fields": ["rationale", "evidence", "dependencies", "validation_status", "decision_status"]
+  },
+  "decision_rules": {
+    "require_named_human_approver": true,
+    "allow_agent_to_self_approve": false,
+    "persist_decisions_in_manifest": true,
+    "show_unresolved_blockers": true,
+    "show_identity_version": true,
+    "show_manifest_hash": true
+  }
+}
