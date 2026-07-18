@@ -1301,3 +1301,20 @@ html[data-motion="off"] .page-frame-toolbar { animation: none; }
 @media (max-width: 720px) {
   .credit-figures { grid-template-columns: repeat(2, 1fr); }
 }
+
+/* Phase D — macro-groups + emoji picker */
+.planner-actions { display: flex; gap: 8px; margin: -4px 0 14px; }
+.planner-group { margin: 0 0 18px; }
+.planner-group-head { display: flex; align-items: center; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--color-line-subtle); }
+.planner-group-emoji { font-size: 1rem; line-height: 1; }
+.planner-group-head strong { font: 600 .78rem var(--font-display); }
+.planner-group-budget { color: var(--color-ink-muted); font-size: .64rem; margin-left: auto; }
+.planner-group-head .row-action { margin-left: 8px; }
+.planner-group .budget-track { margin: 8px 0; }
+
+.emoji-field { display: grid; gap: 6px; }
+.emoji-field .field input { text-align: center; font-size: 1rem; }
+.emoji-suggestions { display: flex; flex-wrap: wrap; gap: 4px; }
+.emoji-suggestions button { width: 32px; height: 32px; display: inline-flex; align-items: center; justify-content: center; border: 1px solid var(--color-line-subtle); border-radius: var(--radius-control); background: var(--color-surface-paper); font-size: 1rem; cursor: pointer; }
+.emoji-suggestions button:hover { background: var(--color-surface-olive-tint); }
+.emoji-suggestions button.selected { border-color: var(--color-accent-olive); background: var(--color-surface-olive-tint); }

@@ -44,6 +44,7 @@ import {
   type TrendPoint
 } from "./state/display";
 import { AccountsView, CreditView, SavingsView } from "./components/Domains";
+import { Planner } from "./components/Planner";
 import { accrualVsCash, netWorthView, type AccrualCashView, type CurrencyAmount } from "./state/views";
 import { parseMoneyToMinor } from "./data/money";
 import { monthKeyOf, todayISO } from "./data/dates";
@@ -281,7 +282,7 @@ export default function App() {
             {route === "cuentas" && <AccountsView doc={doc} />}
             {route === "credito" && <CreditView doc={doc} />}
             {route === "ahorros" && <SavingsView doc={doc} />}
-            {route === "plan" && <PlanView transactions={visibleTransactions} categories={categories} />}
+            {route === "plan" && <Planner doc={doc} />}
             {route === "analisis" && <AnalysisView transactions={visibleTransactions} categories={categories} totals={totals} trendPoints={trendPoints} netWorth={netWorth} accrual={accrual} />}
             {route === "settings" && <SettingsView motion={motion} compact={compact} setMotion={setMotion} setCompact={setCompact} onExport={exportBackup} onRestore={restoreBackup} onReset={() => { store.resetActiveToSeed(); setToast({ message: "Datos y preferencias restablecidos al conjunto inicial." }); }} />}
           </div>
@@ -491,104 +492,6 @@ function TransactionsView({ transactions, categories, onAdd, onEdit, onDelete }:
       <div className="table-labels" aria-hidden="true"><span>Fecha</span><span>Movimiento</span><span>Monto</span></div>
       <TransactionList transactions={filtered} categories={categories} emptyAction={() => onAdd("expense")} onEdit={onEdit} onDelete={onDelete} />
     </section>
-  );
-}
-
-function PlanView({ transactions, categories }: { transactions: DisplayTx[]; categories: DisplayCategory[] }) {
-  const [adding, setAdding] = useState(false);
-  const [name, setName] = useState("");
-  const [budget, setBudget] = useState("");
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const [editName, setEditName] = useState("");
-  const [editBudget, setEditBudget] = useState("");
-  const [confirmDelete, setConfirmDelete] = useState(false);
-  const expenseCategories = categories.filter((category) => !category.isIncome);
-  const addCategory = (event: React.FormEvent) => {
-    event.preventDefault();
-    if (!name.trim() || Number(budget) <= 0) return;
-    store.upsertCategory({ name: name.trim(), colorRole: "custom", iconKey: "custom", budgetMinor: parseMoneyToMinor(budget, "PEN") ?? undefined });
-    setName(""); setBudget(""); setAdding(false);
-  };
-  const beginEdit = (category: DisplayCategory) => {
-    setAdding(false);
-    setEditingId(category.id);
-    setEditName(category.name);
-    setEditBudget(String(category.budget ?? 0));
-    setConfirmDelete(false);
-  };
-  const cancelEdit = () => {
-    setEditingId(null);
-    setConfirmDelete(false);
-  };
-  const saveEdit = (event: React.FormEvent) => {
-    event.preventDefault();
-    if (!editingId || !editName.trim() || Number(editBudget) <= 0) return;
-    store.upsertCategory({ id: editingId, name: editName.trim(), budgetMinor: parseMoneyToMinor(editBudget, "PEN") ?? undefined });
-    cancelEdit();
-  };
-  const deleteCategory = () => {
-    if (!editingId) return;
-    store.removeCategory(editingId);
-    cancelEdit();
-  };
-  return (
-    <div className="plan-grid">
-      <section className="paper-section route-surface">
-        <SectionHeading eyebrow="CATEGORÍAS" title="Tu mapa de gasto" action={adding ? "Cerrar" : "Nueva categoría"} onAction={() => setAdding(!adding)} />
-        {adding && <form className="inline-category-form" onSubmit={addCategory}><label className="field"><span>Nombre</span><input autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="Ej. Mascotas" /></label><label className="field"><span>Plan mensual</span><span className="input-affix"><b>S/</b><input inputMode="decimal" value={budget} onChange={(e) => setBudget(e.target.value)} placeholder="0" /></span></label><button className="button-primary" type="submit">Crear categoría</button></form>}
-        <div className="category-plan-list">
-          {expenseCategories.map((category) => {
-            const spent = transactions.filter((item) => item.type === "expense" && item.categoryId === category.id).reduce((sum, item) => sum + item.amount, 0);
-            const planned = category.budget ?? 0;
-            const percentage = planned ? Math.round((spent / planned) * 100) : 0;
-            const Icon = category.icon;
-            const custom = category.id.startsWith("cat-");
-            const inUse = transactions.some((transaction) => transaction.categoryId === category.id);
-            return (
-              <div className="category-plan-group" key={category.id}>
-                <article className="category-plan-row">
-                  <span className="transaction-icon" style={{ color: category.color }}>{category.emoji ? <span role="img" aria-label={category.name}>{category.emoji}</span> : <Icon />}</span>
-                  <div><strong>{category.name}</strong><span>{percentage}% utilizado</span></div>
-                  <div className="budget-track"><span style={{ width: `${Math.min(percentage, 100)}%`, background: category.color }} /></div>
-                  <strong>{currency.format(spent)} <small>/ {currency.format(planned)}</small></strong>
-                  <button className="row-action" onClick={() => beginEdit(category)} aria-label={`Editar ${category.name}`} aria-expanded={editingId === category.id}><IconTune /></button>
-                </article>
-                {editingId === category.id && (
-                  <form className="category-edit-form" onSubmit={saveEdit}>
-                    <label className="field"><span>Nombre</span><input value={editName} onChange={(event) => setEditName(event.target.value)} aria-label={`Nombre de ${category.name}`} autoFocus /></label>
-                    <label className="field"><span>Plan mensual</span><span className="input-affix"><b>S/</b><input value={editBudget} onChange={(event) => setEditBudget(event.target.value)} inputMode="decimal" aria-label={`Plan mensual para ${category.name}`} /></span></label>
-                    <div className="category-edit-actions">
-                      <button className="button-secondary" type="button" onClick={cancelEdit}>Cancelar</button>
-                      <button className="button-primary" type="submit">Guardar cambios</button>
-                      {custom && <button className="button-danger" type="button" onClick={() => setConfirmDelete(true)} disabled={inUse} aria-describedby={inUse ? `category-used-${category.id}` : undefined}><IconDelete /> Retirar</button>}
-                    </div>
-                    {custom && inUse && <p className="category-edit-note" id={`category-used-${category.id}`}>Esta categoría tiene movimientos. Reasígnalos antes de retirarla.</p>}
-                    {confirmDelete && !inUse && (
-                      <div className="category-delete-confirm" role="alert">
-                        <p><strong>¿Retirar {category.name}?</strong><span>Desaparecerá de tu lista de categorías.</span></p>
-                        <button type="button" className="button-secondary" onClick={() => setConfirmDelete(false)}>Conservar</button>
-                        <button type="button" className="button-danger confirm" onClick={deleteCategory}>Confirmar retiro</button>
-                      </div>
-                    )}
-                  </form>
-                )}
-              </div>
-            );
-          })}
-        </div>
-      </section>
-      <aside className="plan-aside">
-        <section className="fixed-flex-field">
-          <span className="eyebrow light">ESTRUCTURA ACTUAL</span>
-          <h2>Lo fijo sostiene.<br />Lo flexible respira.</h2>
-          <div className="structure-bars">
-            <div><span>Fijo</span><strong>{currency.format(transactions.filter((t) => t.behavior === "fixed").reduce((s, t) => s + t.amount, 0))}</strong><i style={{ width: "68%" }} /></div>
-            <div><span>Flexible</span><strong>{currency.format(transactions.filter((t) => t.behavior === "flexible").reduce((s, t) => s + t.amount, 0))}</strong><i style={{ width: "37%" }} /></div>
-          </div>
-        </section>
-        <section className="insight-note"><span className="note-index">REGLA</span><p>Un plan no es una prohibición. Es una línea visible antes de decidir.</p></section>
-      </aside>
-    </div>
   );
 }
 
