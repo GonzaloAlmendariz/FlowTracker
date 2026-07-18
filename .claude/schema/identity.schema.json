@@ -1,0 +1,236 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://app-identity-os.local/schema/identity.schema.json",
+  "title": "App Identity OS canonical identity",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "identity", "brief", "strategy", "evidence", "decisions", "territories", "direction", "foundations", "systems", "architecture", "platforms", "governance", "verification", "outputs", "extensions"],
+  "properties": {
+    "schema_version": { "const": "1.0.0" },
+    "identity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "name", "mode", "status", "version", "manifest_hash", "owners"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "name": { "$ref": "#/$defs/text" },
+        "mode": { "enum": ["genesis", "evolution", "reconstruction"] },
+        "status": { "enum": ["proposed", "approved", "deprecated", "frozen"] },
+        "version": { "type": "string", "pattern": "^\\d+\\.\\d+\\.\\d+(?:-[0-9A-Za-z.-]+)?$" },
+        "manifest_hash": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" },
+        "owners": { "$ref": "#/$defs/texts" }
+      }
+    },
+    "brief": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["purpose", "audiences", "jobs", "contexts", "constraints", "prohibited_directions", "success_criteria"],
+      "properties": {
+        "purpose": { "$ref": "#/$defs/text" },
+        "audiences": { "$ref": "#/$defs/texts" },
+        "jobs": { "$ref": "#/$defs/texts" },
+        "contexts": { "$ref": "#/$defs/texts" },
+        "constraints": { "$ref": "#/$defs/texts" },
+        "prohibited_directions": { "$ref": "#/$defs/texts" },
+        "success_criteria": { "$ref": "#/$defs/texts" }
+      }
+    },
+    "strategy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["promise", "positioning", "personality", "anti_attributes", "principles"],
+      "properties": {
+        "promise": { "$ref": "#/$defs/text" },
+        "positioning": { "$ref": "#/$defs/text" },
+        "personality": { "type": "array", "minItems": 3, "uniqueItems": true, "items": { "$ref": "#/$defs/text" } },
+        "anti_attributes": { "$ref": "#/$defs/texts" },
+        "principles": { "type": "array", "minItems": 3, "uniqueItems": true, "items": { "$ref": "#/$defs/text" } }
+      }
+    },
+    "evidence": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/evidence" } },
+    "decisions": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/decision" } },
+    "territories": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/territory" } },
+    "direction": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["selected_territory_id", "thesis", "signatures", "selection_conditions"],
+      "properties": {
+        "selected_territory_id": { "$ref": "#/$defs/id" },
+        "thesis": { "$ref": "#/$defs/text" },
+        "signatures": { "$ref": "#/$defs/texts" },
+        "selection_conditions": { "$ref": "#/$defs/texts" }
+      }
+    },
+    "foundations": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["color", "typography", "spacing", "geometry", "elevation", "focus", "responsive"],
+      "properties": {
+        "color": {
+          "type": "object", "additionalProperties": false, "required": ["tokens", "usage_rules"],
+          "properties": {
+            "tokens": { "type": "array", "minItems": 4, "items": { "$ref": "#/$defs/color" } },
+            "usage_rules": { "$ref": "#/$defs/texts" }
+          }
+        },
+        "typography": {
+          "type": "object", "additionalProperties": false, "required": ["families", "scale"],
+          "properties": { "families": { "$ref": "#/$defs/texts" }, "scale": { "type": "array", "minItems": 3, "items": { "$ref": "#/$defs/named_value" } } }
+        },
+        "spacing": {
+          "type": "object", "additionalProperties": false, "required": ["base", "scale"],
+          "properties": { "base": { "type": "number", "minimum": 1 }, "scale": { "type": "array", "minItems": 4, "items": { "type": "number", "minimum": 0 } } }
+        },
+        "geometry": { "$ref": "#/$defs/rules" },
+        "elevation": { "$ref": "#/$defs/rules" },
+        "focus": { "$ref": "#/$defs/rules" },
+        "responsive": { "$ref": "#/$defs/rules" }
+      }
+    },
+    "systems": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["brand", "iconography", "imagery", "data_visualization", "motion", "voice"],
+      "properties": {
+        "brand": { "$ref": "#/$defs/system" },
+        "iconography": { "$ref": "#/$defs/system" },
+        "imagery": { "$ref": "#/$defs/system" },
+        "data_visualization": { "$ref": "#/$defs/system" },
+        "voice": { "$ref": "#/$defs/system" },
+        "motion": {
+          "type": "object", "additionalProperties": false, "required": ["principle", "rules", "max_duration_ms", "reduced_motion"],
+          "properties": {
+            "principle": { "$ref": "#/$defs/text" }, "rules": { "$ref": "#/$defs/texts" },
+            "max_duration_ms": { "type": "number", "minimum": 0, "maximum": 2000 }, "reduced_motion": { "type": "boolean" }
+          }
+        }
+      }
+    },
+    "architecture": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["navigation", "layouts", "surfaces", "component_recipes"],
+      "properties": {
+        "navigation": { "$ref": "#/$defs/rules" }, "layouts": { "$ref": "#/$defs/rules" },
+        "surfaces": { "$ref": "#/$defs/rules" }, "component_recipes": { "$ref": "#/$defs/rules" }
+      }
+    },
+    "platforms": {
+      "type": "object", "minProperties": 1,
+      "additionalProperties": { "$ref": "#/$defs/platform" }
+    },
+    "governance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["owners", "exceptions", "generated_file_policy", "review_conditions"],
+      "properties": {
+        "owners": { "$ref": "#/$defs/texts" },
+        "exceptions": { "type": "array", "items": { "$ref": "#/$defs/exception" } },
+        "generated_file_policy": {
+          "type": "object", "additionalProperties": false, "required": ["source_of_truth", "collision_policy", "mirrors"],
+          "properties": {
+            "source_of_truth": { "$ref": "#/$defs/text" },
+            "collision_policy": { "const": "never-overwrite-unowned" },
+            "mirrors": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/artifact" } }
+          }
+        },
+        "review_conditions": { "$ref": "#/$defs/texts" }
+      }
+    },
+    "verification": {
+      "type": "object", "additionalProperties": false,
+      "required": ["required_checks", "fixtures", "viewports", "states", "acceptance_rules"],
+      "properties": {
+        "required_checks": { "type": "array", "minItems": 3, "items": { "$ref": "#/$defs/check" } },
+        "fixtures": { "$ref": "#/$defs/texts" }, "viewports": { "$ref": "#/$defs/texts" },
+        "states": { "$ref": "#/$defs/texts" }, "acceptance_rules": { "$ref": "#/$defs/texts" }
+      }
+    },
+    "outputs": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/artifact" } },
+    "extensions": { "type": "object" }
+  },
+  "$defs": {
+    "text": { "type": "string", "minLength": 1 },
+    "texts": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "$ref": "#/$defs/text" } },
+    "id": { "type": "string", "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$" },
+    "named_value": {
+      "type": "object", "additionalProperties": false, "required": ["name", "value"],
+      "properties": { "name": { "$ref": "#/$defs/id" }, "value": {} }
+    },
+    "evidence": {
+      "type": "object", "additionalProperties": false, "required": ["id", "type", "location", "confidence", "findings"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "type": { "enum": ["brief", "research", "existing_identity", "code", "runtime", "stakeholder", "audit"] },
+        "location": { "$ref": "#/$defs/text" },
+        "confidence": { "enum": ["low", "medium", "high", "canonical"] },
+        "findings": { "$ref": "#/$defs/texts" }
+      }
+    },
+    "decision": {
+      "type": "object", "additionalProperties": false,
+      "required": ["id", "gate", "owner", "timestamp", "rationale", "status", "evidence_ids", "conditions"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" }, "gate": { "enum": ["brief", "territory", "freeze", "system", "exception"] },
+        "owner": { "$ref": "#/$defs/text" }, "timestamp": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}T" },
+        "rationale": { "$ref": "#/$defs/text" }, "status": { "enum": ["proposed", "approved", "rejected", "superseded"] },
+        "evidence_ids": { "$ref": "#/$defs/texts" }, "conditions": { "$ref": "#/$defs/texts" }
+      }
+    },
+    "territory": {
+      "type": "object", "additionalProperties": false,
+      "required": ["id", "name", "thesis", "personality", "visual_hypothesis", "status"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" }, "name": { "$ref": "#/$defs/text" }, "thesis": { "$ref": "#/$defs/text" },
+        "personality": { "type": "array", "minItems": 3, "uniqueItems": true, "items": { "$ref": "#/$defs/text" } },
+        "visual_hypothesis": { "$ref": "#/$defs/text" }, "status": { "enum": ["candidate", "selected", "rejected"] }
+      }
+    },
+    "color": {
+      "type": "object", "additionalProperties": false, "required": ["name", "value", "role"],
+      "properties": {
+        "name": { "$ref": "#/$defs/id" },
+        "value": { "type": "string", "pattern": "^(#[0-9A-Fa-f]{6}|oklch\\(.+\\)|rgb\\(.+\\)|hsl\\(.+\\))$" },
+        "role": { "enum": ["structural", "semantic", "accent", "data"] }
+      }
+    },
+    "rules": {
+      "type": "object", "additionalProperties": false, "required": ["principle", "rules"],
+      "properties": { "principle": { "$ref": "#/$defs/text" }, "rules": { "$ref": "#/$defs/texts" } }
+    },
+    "system": {
+      "type": "object", "additionalProperties": false, "required": ["principle", "rules"],
+      "properties": { "principle": { "$ref": "#/$defs/text" }, "rules": { "$ref": "#/$defs/texts" } }
+    },
+    "platform": {
+      "type": "object", "additionalProperties": false, "required": ["kind", "invariants", "adaptations", "status"],
+      "properties": {
+        "kind": { "enum": ["web", "react", "electron", "ios", "android", "windows", "macos", "documents", "other"] },
+        "invariants": { "$ref": "#/$defs/texts" }, "adaptations": { "$ref": "#/$defs/texts" },
+        "status": { "enum": ["planned", "specified", "implemented", "verified"] }
+      }
+    },
+    "exception": {
+      "type": "object", "additionalProperties": false, "required": ["id", "reason", "owner", "expires"],
+      "properties": { "id": { "$ref": "#/$defs/id" }, "reason": { "$ref": "#/$defs/text" }, "owner": { "$ref": "#/$defs/text" }, "expires": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" } }
+    },
+    "artifact": {
+      "type": "object", "additionalProperties": false,
+      "required": ["id", "target", "path", "ownership", "status", "identity_version", "manifest_hash"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" }, "target": { "$ref": "#/$defs/id" }, "path": { "$ref": "#/$defs/text" },
+        "ownership": { "enum": ["generated", "generated_region", "manual_template"] },
+        "status": { "enum": ["planned", "current", "stale", "verified"] },
+        "identity_version": { "$ref": "#/$defs/text" }, "manifest_hash": { "$ref": "#/$defs/text" }
+      }
+    },
+    "check": {
+      "type": "object", "additionalProperties": false, "required": ["id", "type", "status", "evidence"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "type": { "enum": ["schema", "accessibility", "visual", "runtime", "platform", "drift", "tests"] },
+        "status": { "enum": ["pending", "passed", "failed", "waived"] }, "evidence": { "$ref": "#/$defs/text" }
+      }
+    }
+  }
+}

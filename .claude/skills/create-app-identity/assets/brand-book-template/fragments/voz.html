@@ -1,0 +1,289 @@
+<section class="bb-ch" id="voz">
+<style>
+/* ============================================================
+   08 · Voz y tono — identidad verbal de Prosecnur
+   Prefijo de clase: v-  ·  Solo tokens --bk-*  ·  Sin JS
+   ============================================================ */
+
+#voz [class^="v-"],
+#voz [class*=" v-"]{box-sizing:border-box}
+
+/* --- utilidades del capítulo --- */
+.v-sub{margin:0 0 12px;font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--bk-ink-faint)}
+.v-rule{margin:16px 0 0;font-size:12.5px;line-height:1.5;color:var(--bk-ink-soft)}
+.v-rule strong{color:var(--bk-ink);font-weight:600}
+.v-src{margin:6px 0 0;font-family:var(--bk-mono);font-size:10.5px;line-height:1.6;color:var(--bk-ink-faint)}
+.v-scroll{overflow-x:auto}
+
+/* --- 1 · principios --- */
+.v-principles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.v-principle{display:flex;gap:12px;padding:16px;background:var(--bk-ice);border:1px solid var(--bk-border);border-radius:var(--bk-radius-card)}
+.v-principle-num{font-family:var(--bk-mono);font-size:12px;font-weight:600;color:var(--bk-signal);font-variant-numeric:tabular-nums;line-height:1.55;flex:none}
+.v-principle-body{min-width:0}
+.v-principle-name{margin:0;font-size:14px;font-weight:600;color:var(--bk-navy)}
+.v-principle-line{margin:4px 0 0;font-size:12.5px;line-height:1.5;color:var(--bk-ink-soft)}
+
+/* --- 2 · pares don't → do --- */
+.v-pairs{display:flex;flex-direction:column;gap:10px;min-width:520px}
+.v-pairs-head,.v-pair{display:grid;grid-template-columns:minmax(0,1fr) 28px minmax(0,1.4fr);gap:12px;align-items:center}
+.v-pairs-head span{font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--bk-ink-faint)}
+.v-pair-arrow{font-size:13px;color:var(--bk-ink-faint);text-align:center}
+.v-cell{display:flex;align-items:center;gap:10px;min-width:0}
+.v-mark{width:16px;height:16px;border-radius:var(--bk-radius-chip);display:grid;place-items:center;font-size:10px;font-weight:700;line-height:1;flex:none}
+.v-mark--no{background:var(--bk-danger-bg);color:var(--bk-danger)}
+.v-mark--si{background:var(--bk-success-bg);color:var(--bk-success-fg)}
+.v-btn{display:inline-flex;align-items:center;height:var(--bk-ctrl-h);padding:0 12px;border:1px solid transparent;border-radius:var(--bk-radius);font-size:13px;font-weight:var(--bk-ctrl-weight);line-height:1;white-space:nowrap;user-select:none;-webkit-user-select:none}
+.v-btn--vague{background:var(--bk-mist);border-color:var(--bk-border);color:var(--bk-ink-faint)}
+.v-btn--primary{background:var(--bk-navy);color:var(--bk-paper)}
+.v-btn--danger{background:var(--bk-danger);color:var(--bk-paper)}
+.v-pair-note{font-size:11.5px;color:var(--bk-ink-soft);white-space:normal}
+
+/* --- 3 · banners de error --- */
+.v-err-pairs{display:flex;flex-direction:column;gap:20px}
+.v-err-pair{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr);gap:16px;align-items:stretch}
+.v-err-col{display:flex;flex-direction:column;gap:8px;min-width:0}
+.v-err-tag{display:inline-flex;align-items:center;gap:6px;font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase}
+.v-err-tag--no{color:var(--bk-danger)}
+.v-err-tag--si{color:var(--bk-success-fg)}
+.v-banner{display:flex;gap:10px;align-items:flex-start;padding:12px 14px;border-radius:var(--bk-radius-card);border:1px solid color-mix(in srgb,var(--bk-danger) 26%,var(--bk-paper));background:var(--bk-danger-bg);font-size:13px;line-height:1.5;color:var(--bk-danger-fg);flex:1}
+.v-banner-dot{width:8px;height:8px;margin-top:6px;border-radius:var(--bk-radius-chip);background:var(--bk-danger);flex:none}
+.v-banner-txt{min-width:0}
+.v-banner-txt strong{font-weight:600}
+.v-ecode{display:inline-block;margin-left:8px;padding:1px 6px;border:1px solid var(--bk-border-strong);border-radius:var(--bk-radius-chip);background:var(--bk-paper);font-family:var(--bk-mono);font-size:10.5px;color:var(--bk-ink-soft);vertical-align:middle;white-space:nowrap}
+.v-empty{display:grid;place-items:center;padding:18px 14px;border:1px dashed var(--bk-border-strong);border-radius:var(--bk-radius-card);background:var(--bk-ice);font-size:13px;line-height:1.5;color:var(--bk-ink-soft);text-align:center;flex:1}
+
+/* --- 4 y 6 · tablas --- */
+.v-table{width:100%;border-collapse:collapse;font-size:13px;line-height:1.5;min-width:520px}
+.v-table th{padding:8px 12px;text-align:left;font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--bk-ink-faint);background:var(--bk-header-row);border-bottom:1px solid var(--bk-border)}
+.v-table td{padding:10px 12px;border-bottom:1px solid var(--bk-border);color:var(--bk-ink-soft);vertical-align:top}
+.v-table tr:last-child td{border-bottom:0}
+.v-table td:first-child{color:var(--bk-ink);font-weight:500;white-space:nowrap}
+.v-num{font-family:var(--bk-mono);font-size:12.5px;color:var(--bk-ink);font-variant-numeric:tabular-nums;white-space:nowrap}
+.v-no{color:var(--bk-danger-fg)}
+.v-term{font-weight:600;color:var(--bk-navy)}
+
+/* --- 5 · mayúsculas y etiquetas --- */
+.v-caps-rows{display:flex;flex-direction:column;gap:12px}
+.v-caps-row{display:grid;grid-template-columns:minmax(200px,1fr) minmax(0,1.6fr);gap:16px;align-items:center;padding:12px 14px;background:var(--bk-ice);border:1px solid var(--bk-border);border-radius:var(--bk-radius-card)}
+.v-caps-demo{display:flex;align-items:center;gap:10px;flex-wrap:wrap;min-width:0}
+.v-caps-desc{font-size:12.5px;line-height:1.5;color:var(--bk-ink-soft)}
+.v-caps-desc strong{color:var(--bk-ink);font-weight:600}
+.v-micro{font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--bk-ink-faint)}
+.v-micro--on{color:var(--bk-navy)}
+.v-mono{font-family:var(--bk-mono);font-size:12px;color:var(--bk-ink);white-space:nowrap}
+.v-tab-demo{display:inline-flex;align-items:center;height:var(--bk-ctrl-h);padding:0 12px;border-radius:var(--bk-radius-chip);background:var(--bk-navy);color:var(--bk-paper);font-size:13px;font-weight:var(--bk-ctrl-weight);white-space:nowrap}
+.v-strike{text-decoration:line-through;text-decoration-color:var(--bk-danger);color:var(--bk-ink-faint)}
+
+/* --- 7 · cierre --- */
+.v-close{display:flex;align-items:center;gap:14px}
+.v-close-bar{width:4px;align-self:stretch;border-radius:var(--bk-radius-chip);background:var(--bk-navy);flex:none}
+.v-close-line{margin:0;font-size:17px;line-height:1.4;font-weight:600;letter-spacing:-.01em;color:var(--bk-navy)}
+
+@media (max-width:860px){
+  .v-principles{grid-template-columns:minmax(0,1fr)}
+  .v-err-pair{grid-template-columns:minmax(0,1fr)}
+  .v-caps-row{grid-template-columns:minmax(0,1fr)}
+}
+</style>
+
+<div class="bb-wrap">
+  <div class="bb-ch-head">
+    <span class="bb-ch-num">08 · Voz y tono</span>
+    <h2>Habla como un colega experto</h2>
+    <p class="bb-ch-lede">Prosecnur le habla a investigadores: español peruano neutro, de tú, con precisión técnica y sin jerga vacía. Cada control dice exactamente lo que hace y cada error explica cómo seguir. La voz es una sola en toda la superficie — botón, banner, tooltip o PDF entregable.</p>
+  </div>
+
+  <div class="bb-stack">
+
+    <!-- 1 · Principios de voz -->
+    <div class="bb-card">
+      <h3 class="bb-h3">1 · Principios de voz</h3>
+      <p class="bb-spec">Cuatro reglas contra las que se revisa cada string del producto. Si una frase incumple una, se reescribe.</p>
+      <div class="v-principles">
+        <div class="v-principle">
+          <span class="v-principle-num">a</span>
+          <div class="v-principle-body">
+            <p class="v-principle-name">Claro antes que elegante</p>
+            <p class="v-principle-line">Si el analista tiene que releer, fallamos. La frase corta y directa gana siempre.</p>
+          </div>
+        </div>
+        <div class="v-principle">
+          <span class="v-principle-num">b</span>
+          <div class="v-principle-body">
+            <p class="v-principle-name">De tú, peruano neutro</p>
+            <p class="v-principle-line">Nunca «vos», nunca «usted» salvo contexto muy formal. Conjugación estándar latinoamericana: tienes, puedes, abre.</p>
+          </div>
+        </div>
+        <div class="v-principle">
+          <span class="v-principle-num">c</span>
+          <div class="v-principle-body">
+            <p class="v-principle-name">Técnico cuando aporta</p>
+            <p class="v-principle-line">Los tecnicismos estándar van en su idioma — deploy, endpoint, bootstrap — sin traducción forzada; el vocabulario metodológico se usa con rigor, no como adorno.</p>
+          </div>
+        </div>
+        <div class="v-principle">
+          <span class="v-principle-num">d</span>
+          <div class="v-principle-body">
+            <p class="v-principle-name">Sereno</p>
+            <p class="v-principle-line">Sin exclamaciones, sin alarmismo, sin humor forzado en flujos de trabajo. El tono no sube cuando algo falla.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 2 · Las acciones dicen lo que hacen -->
+    <div class="bb-card">
+      <h3 class="bb-h3">2 · Las acciones dicen lo que hacen</h3>
+      <p class="bb-spec">Regla única: <strong>verbo + objeto</strong>. El botón se entiende sin leer el título de la ventana. «Aceptar», «OK» y «Sí» delegan el significado al contexto; en Prosecnur el control lo carga completo.</p>
+      <div class="v-scroll">
+        <div class="v-pairs">
+          <div class="v-pairs-head"><span>Genérico</span><span></span><span>Prosecnur</span></div>
+          <div class="v-pair">
+            <div class="v-cell"><span class="v-mark v-mark--no">✕</span><span class="v-btn v-btn--vague">Aceptar</span></div>
+            <span class="v-pair-arrow">→</span>
+            <div class="v-cell"><span class="v-mark v-mark--si">✓</span><span class="v-btn v-btn--primary">Guardar cambios</span></div>
+          </div>
+          <div class="v-pair">
+            <div class="v-cell"><span class="v-mark v-mark--no">✕</span><span class="v-btn v-btn--vague">OK</span></div>
+            <span class="v-pair-arrow">→</span>
+            <div class="v-cell"><span class="v-btn v-btn--primary" style="margin-left:26px">Ejecutar reglas</span></div>
+          </div>
+          <div class="v-pair">
+            <div class="v-cell"><span class="v-mark v-mark--no">✕</span><span class="v-btn v-btn--vague">¿Continuar?</span></div>
+            <span class="v-pair-arrow">→</span>
+            <div class="v-cell"><span class="v-btn v-btn--primary" style="margin-left:26px">Marcar 6 como revisadas</span></div>
+          </div>
+          <div class="v-pair">
+            <div class="v-cell"><span class="v-mark v-mark--no">✕</span><span class="v-btn v-btn--vague">Enviar</span></div>
+            <span class="v-pair-arrow">→</span>
+            <div class="v-cell"><span class="v-btn v-btn--primary" style="margin-left:26px">Publicar dashboard</span></div>
+          </div>
+          <div class="v-pair">
+            <div class="v-cell"><span class="v-mark v-mark--no">✕</span><span class="v-btn v-btn--vague">Sí</span></div>
+            <span class="v-pair-arrow">→</span>
+            <div class="v-cell"><span class="v-btn v-btn--danger" style="margin-left:26px">Eliminar base</span><span class="v-pair-note">lo destructivo lleva el objeto explícito</span></div>
+          </div>
+        </div>
+      </div>
+      <p class="v-rule">Copy real de la app que ya cumple la regla:</p>
+      <p class="v-src">«Guardar cambios» — analitica/dimensiones/shared/CombinarVarsPanel.tsx:432<br>«Publicar dashboard · Sube el proyecto actual a un Hugging Face Space con Docker.» — dashboard/publish/DashboardPublishDialog.tsx:161–162<br>«Confirma qué cursos-horario entran a campo» — recopiladores/RecopiladoresPage.tsx:93</p>
+    </div>
+
+    <!-- 3 · Errores que ayudan a seguir -->
+    <div class="bb-card">
+      <h3 class="bb-h3">3 · Errores que ayudan a seguir</h3>
+      <p class="bb-spec">Estructura canónica: <strong>[qué pasó] + [cómo seguir]</strong>. Sin disculpas vacías («Ups», «Lo sentimos») ni culpas al usuario. El banner falla en serio cuando el analista lo lee y no sabe cuál es su siguiente clic.</p>
+      <div class="v-err-pairs">
+        <div class="v-err-pair">
+          <div class="v-err-col">
+            <span class="v-err-tag v-err-tag--no">✕ Así no</span>
+            <div class="v-banner"><span class="v-banner-dot"></span><span class="v-banner-txt">Error inesperado (E_KOBO_401)</span></div>
+          </div>
+          <div class="v-err-col">
+            <span class="v-err-tag v-err-tag--si">✓ Así sí</span>
+            <div class="v-banner"><span class="v-banner-dot"></span><span class="v-banner-txt"><strong>Kobo rechazó el token (401).</strong> Revisa el token del recopilador en Conexiones y vuelve a sincronizar.<span class="v-ecode">E_KOBO_TOKEN</span></span></div>
+          </div>
+        </div>
+        <div class="v-err-pair">
+          <div class="v-err-col">
+            <span class="v-err-tag v-err-tag--no">✕ Así no</span>
+            <div class="v-banner"><span class="v-banner-dot"></span><span class="v-banner-txt">Datos inválidos</span></div>
+          </div>
+          <div class="v-err-col">
+            <span class="v-err-tag v-err-tag--si">✓ Así sí</span>
+            <div class="v-banner"><span class="v-banner-dot"></span><span class="v-banner-txt"><strong>3 filas tienen fecha posterior al cierre de campo.</strong> Revísalas en Validación o exclúyelas del universo.</span></div>
+          </div>
+        </div>
+        <div class="v-err-pair">
+          <div class="v-err-col">
+            <span class="v-err-tag v-err-tag--no">✕ Así no — lo esperado no se viste de error</span>
+            <div class="v-banner"><span class="v-banner-dot"></span><span class="v-banner-txt">[E_UNIVERSE_FILTER_BASE] No hay base registrada</span></div>
+          </div>
+          <div class="v-err-col">
+            <span class="v-err-tag v-err-tag--si">✓ Así sí — estado vacío sereno</span>
+            <div class="v-empty">Disponible cuando cargues las respuestas de la base.</div>
+          </div>
+        </div>
+      </div>
+      <p class="v-rule"><strong>Los códigos E_* son trazabilidad, no mensaje.</strong> El backend los emite siempre por contrato — <span class="bb-code">stop_api(status, code, message)</span> en <span class="bb-code">api/R/errors.R</span> — y en la UI van visibles pero al final y en mono, nunca como único contenido del banner.</p>
+      <p class="v-src">Estado vacío real: «Disponible cuando cargues las respuestas de la base.» — carga/CargaUniverseFilter.tsx:178 (E_UNIVERSE_FILTER_BASE se degrada a vacío, no a alerta)</p>
+    </div>
+
+    <!-- 4 · Números y formatos -->
+    <div class="bb-card">
+      <h3 class="bb-h3">4 · Números y formatos (es-PE)</h3>
+      <p class="bb-spec">Un solo régimen numérico en toda la superficie. En columnas de datos, siempre <span class="bb-code">font-variant-numeric: tabular-nums</span>.</p>
+      <div class="v-scroll">
+        <table class="v-table">
+          <thead><tr><th>Regla</th><th>Ejemplo</th><th>Nota</th></tr></thead>
+          <tbody>
+            <tr><td>Miles con coma</td><td><span class="v-num">29,090</span></td><td>nunca punto ni espacio de miles</td></tr>
+            <tr><td>Decimales con punto</td><td><span class="v-num">86.3%</span></td><td>en UI compacta, el % va pegado</td></tr>
+            <tr><td>Fecha en UI compacta</td><td><span class="v-num">14 jul 2026</span></td><td>mes de tres letras, sin punto</td></tr>
+            <tr><td>Fecha en prosa</td><td>14 de julio de 2026</td><td>reportes, notas metodológicas</td></tr>
+            <tr><td>Horas en 24&#8201;h</td><td><span class="v-num">14:00</span></td><td>nunca «2 pm»</td></tr>
+            <tr><td>Rangos con guion corto</td><td><span class="v-num">46–54</span></td><td>en dash, sin espacios</td></tr>
+            <tr><td>Unidades en specs</td><td><span class="v-num">120&#8201;ms · 86.3&#8201;%</span></td><td>espacio fino antes de % y ms en documentación técnica</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- 5 · Mayúsculas y etiquetas -->
+    <div class="bb-card">
+      <h3 class="bb-h3">5 · Mayúsculas y etiquetas</h3>
+      <p class="bb-spec">La jerarquía tipográfica ya trabaja por nosotros; las mayúsculas no se usan para gritar.</p>
+      <div class="v-caps-rows">
+        <div class="v-caps-row">
+          <div class="v-caps-demo"><span class="v-tab-demo">Marcar como revisadas</span><span class="v-strike">Marcar Como Revisadas</span></div>
+          <p class="v-caps-desc"><strong>Solo inicial mayúscula</strong> en botones, títulos y pestañas. Nunca Title Case importado del inglés.</p>
+        </div>
+        <div class="v-caps-row">
+          <div class="v-caps-demo"><span class="v-micro v-micro--on">Completadas</span><span class="v-micro">Sección activa</span></div>
+          <p class="v-caps-desc"><strong>MAYÚSCULAS SOSTENIDAS</strong> reservadas a micro-etiquetas de 11&#8201;px con tracking +0.06em. A cuerpo de texto, jamás.</p>
+        </div>
+        <div class="v-caps-row">
+          <div class="v-caps-demo"><span>Procesamiento · Bitácora · Monitoreo</span></div>
+          <p class="v-caps-desc"><strong>Los módulos son nombres propios</strong>: inicial mayúscula siempre que se nombra el lugar de la app.</p>
+        </div>
+        <div class="v-caps-row">
+          <div class="v-caps-demo"><span class="v-mono">hogares-lima-este.pulso</span><span class="v-mono">p14_ingreso</span></div>
+          <p class="v-caps-desc"><strong>Archivos y variables en mono</strong>, tal como existen: sin comillas decorativas ni capitalización cosmética.</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- 6 · Vocabulario canónico -->
+    <div class="bb-card">
+      <h3 class="bb-h3">6 · Vocabulario canónico</h3>
+      <p class="bb-spec">Términos que no se improvisan ni se sinonimizan: nombran objetos precisos del dominio y se escriben igual en UI, entregables y documentación.</p>
+      <div class="v-scroll">
+        <table class="v-table">
+          <thead><tr><th>Término</th><th>Qué nombra</th><th>Qué no decir</th></tr></thead>
+          <tbody>
+            <tr><td><span class="v-term">base procesable</span></td><td>las respuestas que superan los filtros de calidad y entran al análisis</td><td class="v-no">«encuestas válidas», «datos limpios»</td></tr>
+            <tr><td><span class="v-term">cursos-horario</span></td><td>la unidad de campo universitaria: un curso dictándose en un horario concreto</td><td class="v-no">«clases», «aulas» a secas</td></tr>
+            <tr><td><span class="v-term">marco muestral</span></td><td>la lista N de unidades elegibles de la que se selecciona la muestra</td><td class="v-no">«la base», «el padrón»</td></tr>
+            <tr><td><span class="v-term">roster / repeat</span></td><td>las tablas hijas de un grupo repetible del XLSForm, cada una con su propio grano</td><td class="v-no">«sub-bases», «hojas extra»</td></tr>
+            <tr><td><span class="v-term">universo</span></td><td>el subconjunto de la base que define quién cuenta para el análisis</td><td class="v-no">«filtro» a secas</td></tr>
+            <tr><td><span class="v-term">recopilador</span></td><td>el canal de recolección — enlace o ficha por curso-horario —, no una persona</td><td class="v-no">«encuestador» (persona ≠ canal)</td></tr>
+            <tr><td><span class="v-term">ficha QR</span></td><td>el impreso por curso-horario con el QR de aplicación presencial</td><td class="v-no">«el QR», «el volante»</td></tr>
+            <tr><td><span class="v-term">corte</span></td><td>el release versionado de la app que se empaqueta y taggea (v0.5.11)</td><td class="v-no">«la nueva app», «el update»</td></tr>
+            <tr><td><span class="v-term">entregable</span></td><td>el artefacto que sale del proyecto hacia el cliente: PPT, Word, XLSX, PDF, dashboard</td><td class="v-no">«reporte» genérico, «export»</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="v-src">Verificado contra el uso real: «cursos-horario y docentes» — recopiladores/RecopiladoresPage.tsx:71 · «Cálculo de muestra y marco muestral» — calcMuestra/CalcMuestraPage.tsx:2097 · «una ficha QR por curso-horario» — recopiladores/RecopiladoresPage.tsx:151 · «Universo aplicado / Universo heredado de la base madre» — carga/CargaUniverseFilter.tsx:170,188</p>
+    </div>
+
+    <!-- 7 · Cierre -->
+    <div class="bb-card">
+      <div class="v-close">
+        <span class="v-close-bar"></span>
+        <p class="v-close-line">La voz es parte del contrato visual: un botón bien escrito es tan de la marca como el navy.</p>
+      </div>
+    </div>
+
+  </div>
+</div>
+</section>

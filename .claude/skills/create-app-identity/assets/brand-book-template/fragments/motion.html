@@ -1,0 +1,793 @@
+<section class="bb-ch" id="motion">
+<style>
+/* ====== 06 · Motion — Física Pulso (todo lo propio con prefijo m-) ====== */
+#motion [class^="m-"],
+#motion [class*=" m-"]{box-sizing:border-box}
+
+/* --- utilidades del capítulo --- */
+.m-card-head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px}
+.m-head-txt{min-width:0}
+.m-sub{font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--bk-ink-faint);margin:0 0 10px}
+.m-spec-line{font-family:var(--bk-mono);font-size:10.5px;color:var(--bk-ink-faint);margin:10px 0 0;line-height:1.55}
+.m-stage{position:relative;display:flex;align-items:center;justify-content:center;min-height:96px;background:var(--bk-ice);border:1px solid var(--bk-border);border-radius:var(--bk-radius);padding:16px;overflow:hidden}
+.m-btn-row{display:flex;gap:8px;margin-top:12px}
+
+/* --- botones demo / utilitarios --- */
+.m-btn{height:var(--bk-ctrl-h-lg);padding:0 16px;border:0;border-radius:var(--bk-radius);background:var(--bk-navy);color:var(--bk-paper);font-family:inherit;font-size:13px;font-weight:var(--bk-ctrl-weight);cursor:pointer;transition:background-color var(--bk-dur-fast) var(--bk-ease-out),transform var(--bk-dur-press) var(--bk-ease-out),box-shadow var(--bk-dur-fast) var(--bk-ease-out)}
+.m-btn:hover{background:var(--bk-navy-800)}
+.m-btn:active{transform:scale(.98)}
+.m-btn-sm{height:var(--bk-ctrl-h);padding:0 12px;font-size:12px}
+.m-btn-ghost{height:var(--bk-ctrl-h);padding:0 12px;border:1px solid var(--bk-border-strong);border-radius:var(--bk-radius);background:var(--bk-paper);color:var(--bk-ink);font-family:inherit;font-size:12px;font-weight:var(--bk-ctrl-weight);cursor:pointer;white-space:nowrap;flex:none;transition:background-color var(--bk-dur-fast) var(--bk-ease-out),transform var(--bk-dur-press) var(--bk-ease-out),box-shadow var(--bk-dur-fast) var(--bk-ease-out)}
+.m-btn-ghost:hover{background:var(--bk-mist)}
+.m-btn-ghost:active{transform:scale(.98)}
+.m-btn:focus-visible,.m-btn-ghost:focus-visible,.m-switch:focus-visible,.m-check:focus-visible,.m-chip:focus-visible{outline:none;box-shadow:0 0 0 3px var(--bk-focus)}
+
+/* --- 1 · duraciones --- */
+.m-durs{display:flex;flex-direction:column;gap:14px}
+.m-dur-row{display:grid;grid-template-columns:52px 56px minmax(0,1fr) 210px;align-items:center;gap:16px}
+.m-dur-name{font-family:var(--bk-mono);font-size:12px;font-weight:600;color:var(--bk-ink)}
+.m-dur-val{font-family:var(--bk-mono);font-size:11px;color:var(--bk-ink-faint)}
+.m-dur-use{font-size:12px;color:var(--bk-ink-soft)}
+.m-dur-track{position:relative;display:block;height:10px;border-radius:var(--bk-radius-chip);background:var(--bk-navy-soft)}
+.m-dot{position:absolute;top:50%;left:0;margin-top:-7px;width:14px;height:14px;border-radius:50%;background:var(--bk-navy);border:2px solid var(--bk-paper);box-shadow:var(--bk-shadow-soft);transition:left var(--bk-dur-base) var(--bk-ease-out)}
+.m-dr-press .m-dur-track{width:28.57%}
+.m-dr-fast  .m-dur-track{width:38.1%}
+.m-dr-base  .m-dur-track{width:52.38%}
+.m-dr-panel .m-dur-track{width:66.67%}
+.m-dr-slow  .m-dur-track{width:100%}
+.m-dr-press .m-dot{transition-duration:var(--bk-dur-press)}
+.m-dr-fast  .m-dot{transition-duration:var(--bk-dur-fast)}
+.m-dr-base  .m-dot{transition-duration:var(--bk-dur-base)}
+.m-dr-panel .m-dot{transition-duration:var(--bk-dur-panel)}
+.m-dr-slow  .m-dot{transition-duration:var(--bk-dur-slow)}
+.m-durs.m-run .m-dot{left:calc(100% - 14px)}
+.m-durs.m-snap .m-dot{transition:none}
+
+/* --- 2 · curvas de easing --- */
+.m-ease-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px}
+.m-ease-card{display:flex;flex-direction:column;gap:8px;padding:14px;background:var(--bk-ice);border:1px solid var(--bk-border);border-radius:var(--bk-radius-card)}
+.m-plot{width:100%;height:auto;display:block}
+.m-plot-bg{fill:var(--bk-paper);stroke:var(--bk-border)}
+.m-plot-grid{stroke:var(--bk-deep);stroke-width:1;fill:none}
+.m-plot-diag{stroke:var(--bk-border-strong);stroke-width:1;stroke-dasharray:3 4;fill:none}
+.m-plot-curve{stroke:var(--bk-signal);stroke-width:2.5;fill:none;stroke-linecap:round}
+.m-plot-pt{fill:var(--bk-navy)}
+.m-ease-name{font-size:13px;font-weight:600;color:var(--bk-ink)}
+.m-ease-val{font-family:var(--bk-mono);font-size:11px;color:var(--bk-ink-soft);letter-spacing:-.01em}
+.m-ease-use{font-size:11.5px;color:var(--bk-ink-soft);line-height:1.45}
+.m-ease-strip{position:relative;height:14px;margin-top:auto}
+.m-ease-strip::before{content:"";position:absolute;left:0;right:0;top:50%;height:2px;margin-top:-1px;border-radius:var(--bk-radius-chip);background:var(--bk-deep)}
+.m-ease-dot{position:absolute;top:50%;left:0;margin-top:-5px;width:10px;height:10px;border-radius:50%;background:var(--bk-signal);transition:left var(--bk-dur-slow) var(--bk-ease-out)}
+.m-ec-std  .m-ease-dot{transition-timing-function:var(--bk-ease-standard)}
+.m-ec-drw  .m-ease-dot{transition-timing-function:var(--bk-ease-drawer)}
+.m-ec-prod .m-ease-dot{transition-timing-function:var(--bk-ease-productive)}
+.m-ec-io   .m-ease-dot{transition-timing-function:var(--bk-ease-in-out)}
+.m-ease-card:hover .m-ease-dot,.m-ease-card.m-go .m-ease-dot{left:calc(100% - 10px)}
+.m-ease-card.m-snap .m-ease-dot{transition:none}
+
+/* --- 3 · microinteracciones --- */
+.m-micro-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px}
+.m-demo-cell{display:flex;flex-direction:column}
+.m-demo-cell .m-stage{flex:1}
+.m-lift{width:100%;max-width:150px;padding:12px;background:var(--bk-paper);border:1px solid var(--bk-border);border-radius:var(--bk-radius-card);box-shadow:var(--bk-shadow-low);display:flex;flex-direction:column;gap:7px;cursor:pointer;transition:transform var(--bk-dur-fast) var(--bk-ease-out),box-shadow var(--bk-dur-fast) var(--bk-ease-out)}
+.m-lift:hover{transform:translateY(-2px);box-shadow:var(--bk-shadow-med)}
+.m-switch{position:relative;width:44px;height:24px;padding:0;border-radius:var(--bk-radius-chip);border:1px solid color-mix(in srgb,var(--bk-border-strong) 84%,var(--bk-paper) 16%);background:linear-gradient(180deg,var(--bk-mist),var(--bk-deep));box-shadow:inset 0 1px 2px rgba(15,23,42,.12),inset 0 -1px 0 rgba(255,255,255,.72);cursor:pointer;transition:background var(--bk-dur-fast) var(--bk-ease-out),transform var(--bk-dur-press) var(--bk-ease-out)}.m-switch:active{transform:scale(.97)}
+.m-switch-knob{position:absolute;top:2px;left:2px;width:18px;height:18px;border-radius:50%;background:var(--bk-paper);box-shadow:0 1px 2px rgba(15,23,42,.22);transition:transform var(--bk-dur-fast) var(--bk-ease-out)}
+.m-switch.m-on{background:linear-gradient(180deg,color-mix(in srgb,var(--bk-navy) 88%,var(--bk-paper)),var(--bk-navy))}
+.m-switch.m-on .m-switch-knob{transform:translateX(20px)}
+.m-check{display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;padding:0;border:1px solid var(--bk-border-strong);border-radius:5px;background:var(--bk-paper);cursor:pointer;transition:background-color var(--bk-dur-fast) var(--bk-ease-out),border-color var(--bk-dur-fast) var(--bk-ease-out)}
+.m-check-mark{width:11px;height:11px;display:block}
+.m-check-stroke{fill:none;stroke:var(--bk-paper);stroke-width:2;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:24;stroke-dashoffset:24;transition:stroke-dashoffset var(--bk-dur-fast) var(--bk-ease-out)}
+.m-check.m-on{background:var(--bk-navy);border-color:var(--bk-navy)}
+.m-check.m-on .m-check-stroke{stroke-dashoffset:0}
+.m-chip{height:24px;padding:0 12px;border:1px solid var(--bk-navy-border);border-radius:var(--bk-radius-chip);background:var(--bk-navy-soft);color:var(--bk-navy);font-family:inherit;font-size:12px;font-weight:var(--bk-ctrl-weight);cursor:pointer;transition:background-color var(--bk-dur-fast) var(--bk-ease-out),color var(--bk-dur-fast) var(--bk-ease-out),border-color var(--bk-dur-fast) var(--bk-ease-out)}
+.m-chip.m-on{background:var(--bk-navy);border-color:var(--bk-navy);color:var(--bk-paper)}
+
+/* --- 4 · transiciones de pantalla --- */
+.m-split{display:grid;grid-template-columns:1fr 1fr;gap:24px}
+.m-viewport{position:relative;width:320px;height:200px;max-width:100%;background:var(--bk-canvas);border:1px solid var(--bk-border-strong);border-radius:var(--bk-radius);box-shadow:var(--bk-shadow-low);overflow:hidden}
+.m-screen{display:flex;flex-direction:column;height:100%}
+.m-screen-bar{display:flex;align-items:center;gap:5px;height:26px;padding:0 10px;background:var(--bk-paper);border-bottom:1px solid var(--bk-border)}
+.m-screen-dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--bk-deep)}
+.m-screen-body{flex:1;display:flex;flex-direction:column;gap:8px;padding:10px}
+.m-screen-card{display:flex;flex-direction:column;gap:6px;padding:10px;background:var(--bk-paper);border:1px solid var(--bk-border);border-radius:var(--bk-radius)}
+.m-fake-line{height:7px;border-radius:4px;background:var(--bk-deep)}
+.m-w40{width:40%}.m-w60{width:60%}.m-w80{width:80%}
+.m-t-enter{animation:m-kf-enter var(--bk-dur-base) var(--bk-ease-out) both}
+.m-t-forward{animation:m-kf-forward var(--bk-dur-base) var(--bk-ease-out) both}
+.m-t-back{animation:m-kf-back var(--bk-dur-base) var(--bk-ease-out) both}
+.m-backdrop{position:absolute;inset:0;background:var(--bk-focus);opacity:0;pointer-events:none;transition:opacity var(--bk-dur-panel) var(--bk-ease-standard)}
+.m-drawer{position:absolute;top:0;right:0;bottom:0;width:46%;display:flex;flex-direction:column;gap:8px;padding:12px;background:var(--bk-paper);border-left:1px solid var(--bk-border);box-shadow:var(--bk-shadow-raised);transform:translateX(110%);transition:transform var(--bk-dur-panel) var(--bk-ease-drawer)}
+.m-drawer-head{height:9px;width:50%;border-radius:4px;background:var(--bk-navy-soft);margin-bottom:2px}
+.m-drawer-frame.m-open .m-backdrop{opacity:1;pointer-events:auto}
+.m-drawer-frame.m-open .m-drawer{transform:none}
+
+/* --- 5 · estados de carga --- */
+.m-load-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.m-load-col{display:flex;flex-direction:column;gap:10px;width:100%}
+.m-mini-label{font-family:var(--bk-mono);font-size:10.5px;color:var(--bk-ink-faint)}
+.m-skel{display:flex;flex-direction:column;gap:8px;width:100%}
+.m-skel-line{height:10px;border-radius:5px;background:linear-gradient(90deg,var(--bk-deep) 30%,var(--bk-mist) 50%,var(--bk-deep) 70%);background-size:200% 100%;animation:m-kf-shimmer 1200ms var(--bk-ease-in-out) infinite}
+.m-track{position:relative;width:100%;height:8px;border-radius:var(--bk-radius-chip);background:var(--bk-deep);overflow:hidden}
+.m-progress-fill{display:block;width:0;height:100%;border-radius:inherit;background:var(--bk-navy);transition:width var(--bk-dur-base) var(--bk-ease-standard)}
+.m-progress-fill.m-fill{width:72%}
+.m-progress-fill.m-snap{transition:none}
+.m-indet{position:absolute;top:0;bottom:0;left:0;width:40%;border-radius:inherit;background:var(--bk-navy);animation:m-kf-indet 1200ms var(--bk-ease-in-out) infinite}
+.m-spinner{width:22px;height:22px;border-radius:50%;border:3px solid var(--bk-deep);border-top-color:var(--bk-navy);animation:m-kf-spin 800ms linear infinite}
+.m-counter-box{display:flex;flex-direction:column;align-items:center}
+.m-counter{font-size:30px;font-weight:600;line-height:1;letter-spacing:-.01em;color:var(--bk-navy);font-variant-numeric:tabular-nums}
+.m-counter-label{font-size:11px;color:var(--bk-ink-soft);margin-top:5px}
+
+/* --- 6 · feedback --- */
+.m-fb-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.m-fb-grid .m-stage{min-height:150px}
+.m-save-card{position:relative;width:200px;max-width:100%;display:flex;flex-direction:column;gap:10px;padding:14px;background:var(--bk-paper);border:1px solid var(--bk-border);border-radius:var(--bk-radius-card);box-shadow:var(--bk-shadow-low)}
+.m-save-card::after{content:"";position:absolute;inset:-1px;border-radius:inherit;box-shadow:0 0 0 4px var(--bk-navy-soft);opacity:0;pointer-events:none}
+.m-save-card.m-flash::after{animation:m-kf-flash var(--bk-dur-slow) var(--bk-ease-productive)}
+.m-toast{position:absolute;left:50%;bottom:14px;display:flex;align-items:center;gap:8px;padding:8px 14px;background:var(--bk-paper);border:1px solid var(--bk-border);border-radius:var(--bk-radius);box-shadow:var(--bk-shadow-raised);font-size:12.5px;font-weight:500;color:var(--bk-ink);white-space:nowrap;pointer-events:none;opacity:0;transform:translate(-50%,12px);transition:opacity var(--bk-dur-base) var(--bk-ease-out),transform var(--bk-dur-base) var(--bk-ease-out)}
+.m-toast.m-in{opacity:1;transform:translate(-50%,0)}
+.m-toast.m-leaving{opacity:0;transform:translate(-50%,8px);transition:opacity var(--bk-dur-panel) var(--bk-ease-in-out),transform var(--bk-dur-panel) var(--bk-ease-in-out)}
+.m-toast-ic{color:var(--bk-success);font-weight:700}
+.m-brand{display:flex;align-items:center;justify-content:center}
+.m-brand .m-bar{transform-box:fill-box;transform-origin:50% 100%}
+.m-brand.m-play .m-bar{animation:m-kf-bar var(--bk-dur-slow) var(--bk-ease-productive) both}
+.m-brand.m-play rect.m-bar:nth-of-type(3){animation-delay:60ms}
+.m-brand.m-play rect.m-bar:nth-of-type(4){animation-delay:120ms}
+.m-brand.m-play rect.m-bar:nth-of-type(5){animation-delay:180ms}
+
+/* --- 7 · tabla de especificación --- */
+.m-table-wrap{overflow-x:auto}
+.m-table{width:100%;border-collapse:collapse}
+.m-table th{background:var(--bk-mist);padding:9px 12px;font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--bk-ink-soft);text-align:left;border-bottom:1px solid var(--bk-border-strong);white-space:nowrap}
+.m-table th:nth-child(1){width:17%}
+.m-table th:nth-child(2){width:29%}
+.m-table th:nth-child(3){width:15%}
+.m-table th:nth-child(4){width:12%}
+.m-table td{padding:9px 12px;font-size:13px;color:var(--bk-ink);line-height:1.45;vertical-align:top;border-bottom:1px solid var(--bk-border)}
+.m-table tbody tr:nth-child(even) td{background:var(--bk-ice)}
+.m-table td:nth-child(1){font-weight:500}
+.m-table td:nth-child(2),.m-table td:nth-child(3),.m-table td:nth-child(4){font-family:var(--bk-mono);font-size:11.5px;color:var(--bk-ink-soft)}
+.m-table td:nth-child(5){font-size:12px;color:var(--bk-ink-soft)}
+.m-a11y{margin-top:16px;padding:12px 16px;background:var(--bk-navy-soft);border:1px solid var(--bk-navy-border);border-radius:var(--bk-radius);font-size:12.5px;line-height:1.55;color:var(--bk-navy)}
+
+/* --- keyframes --- */
+@keyframes m-kf-enter{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+@keyframes m-kf-forward{from{opacity:0;transform:translateX(12px)}to{opacity:1;transform:none}}
+@keyframes m-kf-back{from{opacity:0;transform:translateX(-12px)}to{opacity:1;transform:none}}
+@keyframes m-kf-shimmer{from{background-position:100% 0}to{background-position:-100% 0}}
+@keyframes m-kf-indet{from{transform:translateX(-100%)}to{transform:translateX(250%)}}
+@keyframes m-kf-spin{to{transform:rotate(360deg)}}
+@keyframes m-kf-flash{0%{opacity:0}25%{opacity:1}100%{opacity:0}}
+@keyframes m-kf-bar{from{transform:scaleY(0)}to{transform:scaleY(1)}}
+
+/* --- responsive suave --- */
+@media (max-width:980px){
+  .m-ease-grid,.m-micro-grid,.m-load-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .m-fb-grid,.m-split{grid-template-columns:1fr}
+  .m-dur-row{grid-template-columns:52px 56px minmax(0,1fr)}
+  .m-dur-use{grid-column:1 / -1;padding-left:2px}
+}
+
+/* --- vía reducida: todos los demos se apagan --- */
+@media (prefers-reduced-motion: reduce){
+  #motion [class^="m-"],
+  #motion [class*=" m-"],
+  #motion [class^="m-"]::before,
+  #motion [class^="m-"]::after,
+  #motion [class*=" m-"]::before,
+  #motion [class*=" m-"]::after{
+    animation:none !important;
+    transition:none !important;
+  }
+}
+</style>
+  <div class="bb-wrap">
+    <div class="bb-ch-head">
+      <span class="bb-ch-num">06 · Motion</span>
+      <h2>Física Pulso</h2>
+      <p class="bb-ch-lede">En Prosecnur el movimiento es física, no adorno: cada transición explica de dónde viene el contenido y a dónde va. La app se siente rápida porque lo es — nada supera los 420 ms, casi todo resuelve por debajo de 220 ms y la curva dominante es de salida: veloz al arrancar, suave al llegar. Y toda animación tiene su vía reducida: con <em>prefers-reduced-motion</em> la interfaz llega al mismo estado, sin viaje.</p>
+    </div>
+    <div class="bb-stack">
+
+      <!-- 1 · Duraciones -->
+      <div class="bb-card">
+        <div class="m-card-head">
+          <div class="m-head-txt">
+            <h3 class="bb-h3">Duraciones</h3>
+            <p class="bb-spec">Escala cerrada de cinco tokens. La barra es proporcional a la duración; el dot la recorre con su token y curva de Salida. Cualquier duración nueva debe justificarse contra esta tabla.</p>
+          </div>
+          <button class="m-btn-ghost m-durs-play" type="button">Reproducir todas</button>
+        </div>
+        <div class="m-durs">
+          <div class="m-dur-row m-dr-press">
+            <span class="m-dur-name">press</span>
+            <span class="m-dur-val">120 ms</span>
+            <span class="m-dur-track"><span class="m-dot"></span></span>
+            <span class="m-dur-use">presión de controles</span>
+          </div>
+          <div class="m-dur-row m-dr-fast">
+            <span class="m-dur-name">fast</span>
+            <span class="m-dur-val">160 ms</span>
+            <span class="m-dur-track"><span class="m-dot"></span></span>
+            <span class="m-dur-use">hover, focus, chips</span>
+          </div>
+          <div class="m-dur-row m-dr-base">
+            <span class="m-dur-name">base</span>
+            <span class="m-dur-val">220 ms</span>
+            <span class="m-dur-track"><span class="m-dot"></span></span>
+            <span class="m-dur-use">aparición de contenido</span>
+          </div>
+          <div class="m-dur-row m-dr-panel">
+            <span class="m-dur-name">panel</span>
+            <span class="m-dur-val">280 ms</span>
+            <span class="m-dur-track"><span class="m-dot"></span></span>
+            <span class="m-dur-use">drawers, popovers, rutas</span>
+          </div>
+          <div class="m-dur-row m-dr-slow">
+            <span class="m-dur-name">slow</span>
+            <span class="m-dur-val">420 ms</span>
+            <span class="m-dur-track"><span class="m-dot"></span></span>
+            <span class="m-dur-use">celebraciones, gráficos, marca</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- 2 · Curvas de easing -->
+      <div class="bb-card">
+        <div class="m-card-head">
+          <div class="m-head-txt">
+            <h3 class="bb-h3">Curvas de easing</h3>
+            <p class="bb-spec">Eje horizontal: tiempo · eje vertical: progreso; la diagonal punteada es lineal. Pasa el cursor por una tarjeta o reproduce todas: los strips corren a 420 ms (slow) para hacer legible el carácter de cada curva.</p>
+          </div>
+          <button class="m-btn-ghost m-ease-play" type="button">Reproducir curvas</button>
+        </div>
+        <div class="m-ease-grid">
+          <div class="m-ease-card m-ec-out">
+            <svg class="m-plot" viewBox="-6 -6 112 112" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Curva de salida">
+              <rect class="m-plot-bg" x="0" y="0" width="100" height="100"/>
+              <path class="m-plot-grid" d="M25 0V100M50 0V100M75 0V100M0 25H100M0 50H100M0 75H100"/>
+              <path class="m-plot-diag" d="M0 100L100 0"/>
+              <path class="m-plot-curve" d="M0 100C23 0 32 0 100 0"/>
+              <circle class="m-plot-pt" cx="0" cy="100" r="3"/>
+              <circle class="m-plot-pt" cx="100" cy="0" r="3"/>
+            </svg>
+            <div class="m-ease-name">Salida</div>
+            <code class="m-ease-val">cubic-bezier(.23,1,.32,1)</code>
+            <div class="m-ease-use">La dominante. Hover, press, apariciones de contenido y rutas.</div>
+            <div class="m-ease-strip"><span class="m-ease-dot"></span></div>
+          </div>
+          <div class="m-ease-card m-ec-std">
+            <svg class="m-plot" viewBox="-6 -6 112 112" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Curva estándar">
+              <rect class="m-plot-bg" x="0" y="0" width="100" height="100"/>
+              <path class="m-plot-grid" d="M25 0V100M50 0V100M75 0V100M0 25H100M0 50H100M0 75H100"/>
+              <path class="m-plot-diag" d="M0 100L100 0"/>
+              <path class="m-plot-curve" d="M0 100C20 100 0 0 100 0"/>
+              <circle class="m-plot-pt" cx="0" cy="100" r="3"/>
+              <circle class="m-plot-pt" cx="100" cy="0" r="3"/>
+            </svg>
+            <div class="m-ease-name">Estándar</div>
+            <code class="m-ease-val">cubic-bezier(.2,0,0,1)</code>
+            <div class="m-ease-use">Movimiento utilitario en UI densa: reordenar, expandir, redimensionar.</div>
+            <div class="m-ease-strip"><span class="m-ease-dot"></span></div>
+          </div>
+          <div class="m-ease-card m-ec-drw">
+            <svg class="m-plot" viewBox="-6 -6 112 112" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Curva de drawer">
+              <rect class="m-plot-bg" x="0" y="0" width="100" height="100"/>
+              <path class="m-plot-grid" d="M25 0V100M50 0V100M75 0V100M0 25H100M0 50H100M0 75H100"/>
+              <path class="m-plot-diag" d="M0 100L100 0"/>
+              <path class="m-plot-curve" d="M0 100C32 28 0 0 100 0"/>
+              <circle class="m-plot-pt" cx="0" cy="100" r="3"/>
+              <circle class="m-plot-pt" cx="100" cy="0" r="3"/>
+            </svg>
+            <div class="m-ease-name">Drawer</div>
+            <code class="m-ease-val">cubic-bezier(.32,.72,0,1)</code>
+            <div class="m-ease-use">Paneles y drawers laterales; frenada larga, al estilo sheet de macOS.</div>
+            <div class="m-ease-strip"><span class="m-ease-dot"></span></div>
+          </div>
+          <div class="m-ease-card m-ec-prod">
+            <svg class="m-plot" viewBox="-6 -6 112 112" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Curva productiva">
+              <rect class="m-plot-bg" x="0" y="0" width="100" height="100"/>
+              <path class="m-plot-grid" d="M25 0V100M50 0V100M75 0V100M0 25H100M0 50H100M0 75H100"/>
+              <path class="m-plot-diag" d="M0 100L100 0"/>
+              <path class="m-plot-curve" d="M0 100C16 0 30 0 100 0"/>
+              <circle class="m-plot-pt" cx="0" cy="100" r="3"/>
+              <circle class="m-plot-pt" cx="100" cy="0" r="3"/>
+            </svg>
+            <div class="m-ease-name">Productiva</div>
+            <code class="m-ease-val">cubic-bezier(.16,1,.3,1)</code>
+            <div class="m-ease-use">Momentos de resultado: counters, flash de éxito, firma de marca.</div>
+            <div class="m-ease-strip"><span class="m-ease-dot"></span></div>
+          </div>
+          <div class="m-ease-card m-ec-io">
+            <svg class="m-plot" viewBox="-6 -6 112 112" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Curva in-out">
+              <rect class="m-plot-bg" x="0" y="0" width="100" height="100"/>
+              <path class="m-plot-grid" d="M25 0V100M50 0V100M75 0V100M0 25H100M0 50H100M0 75H100"/>
+              <path class="m-plot-diag" d="M0 100L100 0"/>
+              <path class="m-plot-curve" d="M0 100C77 100 17.5 0 100 0"/>
+              <circle class="m-plot-pt" cx="0" cy="100" r="3"/>
+              <circle class="m-plot-pt" cx="100" cy="0" r="3"/>
+            </svg>
+            <div class="m-ease-name">In-out</div>
+            <code class="m-ease-val">cubic-bezier(.77,0,.175,1)</code>
+            <div class="m-ease-use">Salidas de escena y loops ambientales como el shimmer.</div>
+            <div class="m-ease-strip"><span class="m-ease-dot"></span></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 3 · Microinteracciones de control -->
+      <div class="bb-card">
+        <h3 class="bb-h3">Microinteracciones de control</h3>
+        <p class="bb-spec">Todo control responde en 160 ms o menos, con curva de Salida. Los demos son reales: presiona, marca, conmuta y navega con Tab para ver el focus ring.</p>
+        <div class="m-micro-grid">
+          <div class="m-demo-cell">
+            <div class="m-stage"><button class="m-btn" type="button">Guardar base</button></div>
+            <p class="m-spec-line">press: scale(0.98) · 120 ms — hover: background · 160 ms — focus: ring 3 px · 160 ms · Salida</p>
+          </div>
+          <div class="m-demo-cell">
+            <div class="m-stage">
+              <div class="m-lift">
+                <span class="m-fake-line m-w60"></span>
+                <span class="m-fake-line m-w80"></span>
+                <span class="m-fake-line m-w40"></span>
+              </div>
+            </div>
+            <p class="m-spec-line">transform translateY(−2 px) + shadow low→med · 160 ms · Salida</p>
+          </div>
+          <div class="m-demo-cell">
+            <div class="m-stage">
+              <button class="m-switch" type="button" role="switch" aria-checked="false" aria-label="Interruptor de demostración"><span class="m-switch-knob"></span></button>
+            </div>
+            <p class="m-spec-line">transform del knob + background · 160 ms · Salida</p>
+          </div>
+          <div class="m-demo-cell">
+            <div class="m-stage">
+              <button class="m-check" type="button" role="checkbox" aria-checked="false" aria-label="Casilla de demostración">
+                <svg class="m-check-mark" viewBox="0 0 14 14" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><polyline class="m-check-stroke" points="3 7.5 6 10.5 11 4" pathLength="24"/></svg>
+              </button>
+            </div>
+            <p class="m-spec-line">stroke-dashoffset del check + background · 160 ms · Salida</p>
+          </div>
+          <div class="m-demo-cell">
+            <div class="m-stage"><button class="m-chip" type="button" aria-pressed="false">Solo activos</button></div>
+            <p class="m-spec-line">background navy-soft→navy + color · 160 ms · Salida</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- 4 · Transiciones de pantalla -->
+      <div class="bb-card">
+        <h3 class="bb-h3">Transiciones de pantalla</h3>
+        <p class="bb-spec">El contenido explica su procedencia: entrar sube desde abajo, avanzar llega desde la derecha, volver desde la izquierda. Los paneles laterales usan la curva Drawer con backdrop en Estándar.</p>
+        <div class="m-split">
+          <div class="m-head-txt">
+            <h4 class="m-sub">Rutas</h4>
+            <div class="m-viewport m-route-frame">
+              <div class="m-screen">
+                <div class="m-screen-bar"><span class="m-screen-dot"></span><span class="m-screen-dot"></span><span class="m-screen-dot"></span></div>
+                <div class="m-screen-body">
+                  <div class="m-screen-card"><span class="m-fake-line m-w60"></span><span class="m-fake-line m-w80"></span></div>
+                  <div class="m-screen-card"><span class="m-fake-line m-w40"></span><span class="m-fake-line m-w60"></span></div>
+                </div>
+              </div>
+            </div>
+            <div class="m-btn-row">
+              <button class="m-btn-ghost m-route-btn" type="button" data-t="enter">Entrar</button>
+              <button class="m-btn-ghost m-route-btn" type="button" data-t="forward">Avanzar</button>
+              <button class="m-btn-ghost m-route-btn" type="button" data-t="back">Volver</button>
+            </div>
+            <p class="m-spec-line">opacity + translateY 8 px / translateX ±12 px · 220 ms (base) · Salida</p>
+          </div>
+          <div class="m-head-txt">
+            <h4 class="m-sub">Drawer</h4>
+            <div class="m-viewport m-drawer-frame">
+              <div class="m-screen">
+                <div class="m-screen-bar"><span class="m-screen-dot"></span><span class="m-screen-dot"></span><span class="m-screen-dot"></span></div>
+                <div class="m-screen-body">
+                  <div class="m-screen-card"><span class="m-fake-line m-w60"></span><span class="m-fake-line m-w80"></span></div>
+                  <div class="m-screen-card"><span class="m-fake-line m-w40"></span><span class="m-fake-line m-w60"></span></div>
+                </div>
+              </div>
+              <div class="m-backdrop"></div>
+              <div class="m-drawer">
+                <span class="m-drawer-head"></span>
+                <span class="m-fake-line m-w80"></span>
+                <span class="m-fake-line m-w60"></span>
+                <span class="m-fake-line m-w40"></span>
+              </div>
+            </div>
+            <div class="m-btn-row">
+              <button class="m-btn-ghost m-drawer-toggle" type="button" aria-expanded="false">Abrir panel</button>
+            </div>
+            <p class="m-spec-line">panel: translateX 100%→0 · 280 ms (panel) · Drawer — backdrop: opacity · 280 ms · Estándar</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- 5 · Estados de carga -->
+      <div class="bb-card">
+        <div class="m-card-head">
+          <div class="m-head-txt">
+            <h3 class="bb-h3">Estados de carga</h3>
+            <p class="bb-spec">La espera también tiene física. Los loops ambientales (shimmer, spinner, barra indeterminada) son las únicas animaciones infinitas permitidas; los counters son excepción de una sola vez.</p>
+          </div>
+          <button class="m-btn-ghost m-load-play" type="button">Reproducir estados</button>
+        </div>
+        <div class="m-load-grid">
+          <div class="m-demo-cell">
+            <div class="m-stage">
+              <div class="m-skel">
+                <span class="m-skel-line"></span>
+                <span class="m-skel-line m-w80"></span>
+                <span class="m-skel-line m-w60"></span>
+              </div>
+            </div>
+            <p class="m-spec-line">background-position · shimmer ambiental 1200 ms · In-out · ∞ (excepción ambiental)</p>
+          </div>
+          <div class="m-demo-cell">
+            <div class="m-stage">
+              <div class="m-load-col">
+                <span class="m-mini-label">determinada</span>
+                <span class="m-track"><span class="m-progress-fill"></span></span>
+                <span class="m-mini-label">indeterminada</span>
+                <span class="m-track"><span class="m-indet"></span></span>
+              </div>
+            </div>
+            <p class="m-spec-line">fill: width · 220 ms (base) · Estándar — barrido: ciclo ambiental 1200 ms · In-out · ∞</p>
+          </div>
+          <div class="m-demo-cell">
+            <div class="m-stage"><span class="m-spinner" role="status" aria-label="Cargando"></span></div>
+            <p class="m-spec-line">rotate 0→360° · 800 ms · lineal · ∞ (excepción ambiental)</p>
+          </div>
+          <div class="m-demo-cell">
+            <div class="m-stage">
+              <div class="m-counter-box">
+                <span class="m-counter">0</span>
+                <span class="m-counter-label">casos procesados</span>
+              </div>
+            </div>
+            <p class="m-spec-line">texto vía rAF · 600 ms · Productiva · tabular-nums (excepción one-shot para counters)</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- 6 · Feedback -->
+      <div class="bb-card">
+        <h3 class="bb-h3">Feedback</h3>
+        <p class="bb-spec">El sistema confirma sin interrumpir: un glow que se disipa, un toast que se retira solo y — en los momentos de marca — la firma del isotipo levantando sus pastillas.</p>
+        <div class="m-fb-grid">
+          <div class="m-demo-cell">
+            <h4 class="m-sub">Éxito</h4>
+            <div class="m-stage">
+              <div class="m-save-card">
+                <span class="m-fake-line m-w60"></span>
+                <span class="m-fake-line m-w80"></span>
+                <button class="m-btn m-btn-sm m-save-btn" type="button">Guardar</button>
+              </div>
+            </div>
+            <p class="m-spec-line">box-shadow 0→4 px navy-soft→0 · 420 ms (slow) · Productiva</p>
+          </div>
+          <div class="m-demo-cell">
+            <h4 class="m-sub">Toast</h4>
+            <div class="m-stage">
+              <button class="m-btn-ghost m-toast-btn" type="button">Mostrar toast</button>
+              <div class="m-toast" role="status"><span class="m-toast-ic">✓</span> Base guardada</div>
+            </div>
+            <p class="m-spec-line">entrada · 220 ms (base) · Salida — salida · 280 ms (panel) · In-out — auto-dismiss 2400 ms</p>
+          </div>
+          <div class="m-demo-cell">
+            <h4 class="m-sub">Firma de marca</h4>
+            <div class="m-stage">
+              <div class="m-brand">
+                <svg viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg" width="96" height="96">
+                  <rect width="64" height="64" rx="15.4" fill="#002457"/>
+                  <rect class="m-bar" x="12" y="30" width="7" height="18" rx="3.5" fill="#fff"/>
+                  <rect class="m-bar" x="23" y="22" width="7" height="26" rx="3.5" fill="#fff"/>
+                  <rect class="m-bar" x="34" y="28" width="7" height="20" rx="3.5" fill="#fff"/>
+                  <rect class="m-bar" x="45" y="16" width="7" height="32" rx="3.5" fill="#fff"/>
+                </svg>
+              </div>
+            </div>
+            <div class="m-btn-row">
+              <button class="m-btn-ghost m-brand-play" type="button">Reproducir firma</button>
+            </div>
+            <p class="m-spec-line">scaleY 0→1 por pastilla · 420 ms (slow) · Productiva · delays 0 / 60 / 120 / 180 ms</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- 7 · Tabla de especificación -->
+      <div class="bb-card">
+        <h3 class="bb-h3">Especificación de referencia</h3>
+        <p class="bb-spec">La tabla definitiva. Si una interacción no está aquí, hereda la fila más parecida; si ninguna se parece, se discute antes de inventar física nueva.</p>
+        <div class="m-table-wrap">
+          <table class="m-table">
+            <thead>
+              <tr>
+                <th scope="col">Interacción</th>
+                <th scope="col">Propiedades</th>
+                <th scope="col">Duración</th>
+                <th scope="col">Easing</th>
+                <th scope="col">Notas</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>Press de control</td>
+                <td>transform: scale(0.98)</td>
+                <td>press · 120 ms</td>
+                <td>Salida</td>
+                <td>Solo transform; nunca anima layout.</td>
+              </tr>
+              <tr>
+                <td>Hover de control</td>
+                <td>background-color, border-color</td>
+                <td>fast · 160 ms</td>
+                <td>Salida</td>
+                <td>Aclarado sutil; sin cambio de tamaño.</td>
+              </tr>
+              <tr>
+                <td>Focus ring</td>
+                <td>box-shadow 0 0 0 3 px focus</td>
+                <td>fast · 160 ms</td>
+                <td>Salida</td>
+                <td>Solo con :focus-visible.</td>
+              </tr>
+              <tr>
+                <td>Hover-lift de tarjeta</td>
+                <td>transform translateY(−2 px) + shadow low→med</td>
+                <td>fast · 160 ms</td>
+                <td>Salida</td>
+                <td>Reservado a superficies clicables.</td>
+              </tr>
+              <tr>
+                <td>Selección de chip / switch / check</td>
+                <td>background, color, transform del knob, stroke-dashoffset</td>
+                <td>fast · 160 ms</td>
+                <td>Salida</td>
+                <td>El estado final se lee antes de 200 ms.</td>
+              </tr>
+              <tr>
+                <td>Aparición de contenido</td>
+                <td>opacity 0→1 + translateY 8 px→0</td>
+                <td>base · 220 ms</td>
+                <td>Salida</td>
+                <td>Siempre entra desde abajo; nunca con zoom.</td>
+              </tr>
+              <tr>
+                <td>Stagger de listas</td>
+                <td>animation-delay incremental</td>
+                <td>40 ms entre ítems</td>
+                <td>hereda del ítem</td>
+                <td>Máximo 8 ítems; del noveno en adelante, sin delay.</td>
+              </tr>
+              <tr>
+                <td>Transición de ruta (enter / forward / back)</td>
+                <td>opacity + translateY 8 px / translateX ±12 px</td>
+                <td>base · 220 ms</td>
+                <td>Salida</td>
+                <td>Forward entra de la derecha; back, de la izquierda.</td>
+              </tr>
+              <tr>
+                <td>Drawer / panel</td>
+                <td>transform translateX + fade del backdrop</td>
+                <td>panel · 280 ms</td>
+                <td>Drawer</td>
+                <td>El backdrop cruza en Estándar.</td>
+              </tr>
+              <tr>
+                <td>Popover</td>
+                <td>opacity + scale 0.98→1</td>
+                <td>fast · 160 ms</td>
+                <td>Salida</td>
+                <td>transform-origin en el trigger.</td>
+              </tr>
+              <tr>
+                <td>Tooltip</td>
+                <td>opacity</td>
+                <td>delay 500 ms + fast · 160 ms</td>
+                <td>Salida</td>
+                <td>Sin delay al saltar entre tooltips consecutivos.</td>
+              </tr>
+              <tr>
+                <td>Skeleton shimmer</td>
+                <td>background-position</td>
+                <td>1200 ms · ∞</td>
+                <td>In-out</td>
+                <td>Excepción ambiental permitida.</td>
+              </tr>
+              <tr>
+                <td>Spinner</td>
+                <td>rotate 0→360°</td>
+                <td>800 ms · ∞</td>
+                <td>lineal</td>
+                <td>Excepción ambiental permitida.</td>
+              </tr>
+              <tr>
+                <td>Counter numérico</td>
+                <td>contenido de texto (rAF)</td>
+                <td>600 ms · una vez</td>
+                <td>Productiva (JS)</td>
+                <td>tabular-nums obligatorio; excepción one-shot.</td>
+              </tr>
+              <tr>
+                <td>Flash de éxito</td>
+                <td>box-shadow 0→4 px navy-soft→0</td>
+                <td>slow · 420 ms</td>
+                <td>Productiva</td>
+                <td>Confirma sin bloquear el flujo.</td>
+              </tr>
+              <tr>
+                <td>Toast</td>
+                <td>entrada: opacity + rise · salida: opacity + drop</td>
+                <td>base · 220 ms / panel · 280 ms</td>
+                <td>Salida / In-out</td>
+                <td>Auto-dismiss a los 2400 ms.</td>
+              </tr>
+              <tr>
+                <td>Firma del isotipo</td>
+                <td>scaleY 0→1 por pastilla</td>
+                <td>slow · 420 ms</td>
+                <td>Productiva</td>
+                <td>Delays 0 / 60 / 120 / 180 ms; solo splash y celebraciones.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="m-a11y"><strong>Regla de accesibilidad.</strong> Bajo <em>prefers-reduced-motion: reduce</em>, toda animación y transición se desactiva: los estados finales aparecen de inmediato, el shimmer y el spinner se congelan y los counters muestran su valor final sin interpolación. La vía reducida no es opcional: es parte del contrato de cada componente.</p>
+      </div>
+
+    </div>
+  </div>
+<script>
+(function(){
+  "use strict";
+  var root=document.getElementById('motion');
+  if(!root)return;
+  function q(s){return root.querySelector(s);}
+  function qa(s){return Array.prototype.slice.call(root.querySelectorAll(s));}
+  var mq=window.matchMedia?window.matchMedia('(prefers-reduced-motion: reduce)'):null;
+  function reduced(){return !!(mq&&mq.matches);}
+  function reflow(el){void el.offsetWidth;}
+
+  /* 1 · duraciones: los cinco dots corren en paralelo, cada uno con su token */
+  var durs=q('.m-durs');
+  var dursBtn=q('.m-durs-play');
+  if(durs&&dursBtn){
+    dursBtn.addEventListener('click',function(){
+      durs.classList.add('m-snap');
+      durs.classList.remove('m-run');
+      reflow(durs);
+      durs.classList.remove('m-snap');
+      reflow(durs);
+      durs.classList.add('m-run');
+    });
+  }
+
+  /* 2 · curvas: replay global de los strips */
+  var easeBtn=q('.m-ease-play');
+  if(easeBtn){
+    easeBtn.addEventListener('click',function(){
+      var cards=qa('.m-ease-card');
+      cards.forEach(function(c){c.classList.add('m-snap');c.classList.remove('m-go');});
+      reflow(root);
+      cards.forEach(function(c){c.classList.remove('m-snap');});
+      reflow(root);
+      cards.forEach(function(c){c.classList.add('m-go');});
+    });
+  }
+
+  /* 3 · microinteracciones con estado */
+  var sw=q('.m-switch');
+  if(sw){sw.addEventListener('click',function(){
+    var on=sw.classList.toggle('m-on');
+    sw.setAttribute('aria-checked',on?'true':'false');
+  });}
+  var ck=q('.m-check');
+  if(ck){ck.addEventListener('click',function(){
+    var on=ck.classList.toggle('m-on');
+    ck.setAttribute('aria-checked',on?'true':'false');
+  });}
+  var chip=q('.m-chip');
+  if(chip){chip.addEventListener('click',function(){
+    var on=chip.classList.toggle('m-on');
+    chip.setAttribute('aria-pressed',on?'true':'false');
+  });}
+
+  /* 4 · transiciones de ruta y drawer */
+  var screenBody=q('.m-route-frame .m-screen-body');
+  qa('.m-route-btn').forEach(function(b){
+    b.addEventListener('click',function(){
+      if(!screenBody)return;
+      screenBody.classList.remove('m-t-enter','m-t-forward','m-t-back');
+      reflow(screenBody);
+      screenBody.classList.add('m-t-'+b.getAttribute('data-t'));
+    });
+  });
+  var drawerFrame=q('.m-drawer-frame');
+  var drawerBtn=q('.m-drawer-toggle');
+  function setDrawer(open){
+    if(!drawerFrame)return;
+    drawerFrame.classList.toggle('m-open',open);
+    if(drawerBtn){
+      drawerBtn.textContent=open?'Cerrar panel':'Abrir panel';
+      drawerBtn.setAttribute('aria-expanded',open?'true':'false');
+    }
+  }
+  if(drawerBtn){drawerBtn.addEventListener('click',function(){
+    setDrawer(!drawerFrame.classList.contains('m-open'));
+  });}
+  var backdrop=q('.m-backdrop');
+  if(backdrop){backdrop.addEventListener('click',function(){setDrawer(false);});}
+
+  /* 5 · estados de carga: fill determinado + counter */
+  var fill=q('.m-progress-fill');
+  var counter=q('.m-counter');
+  var counterRaf=null;
+  function runFill(){
+    if(!fill)return;
+    fill.classList.add('m-snap');
+    fill.classList.remove('m-fill');
+    reflow(fill);
+    fill.classList.remove('m-snap');
+    reflow(fill);
+    fill.classList.add('m-fill');
+  }
+  function runCounter(){
+    if(!counter)return;
+    var target=1283;
+    if(counterRaf)cancelAnimationFrame(counterRaf);
+    var fmt=function(n){return String(n).replace(/\B(?=(\d{3})+(?!\d))/g,',');};
+    if(reduced()){counter.textContent=fmt(target);return;}
+    var D=600; /* excepción one-shot para counters */
+    var t0=performance.now();
+    counter.textContent='0';
+    var step=function(now){
+      var t=Math.min(1,(now-t0)/D);
+      var e=1-Math.pow(1-t,5); /* aproximación JS de la curva productiva */
+      counter.textContent=fmt(Math.round(e*target));
+      if(t<1)counterRaf=requestAnimationFrame(step);
+    };
+    counterRaf=requestAnimationFrame(step);
+  }
+  var loadBtn=q('.m-load-play');
+  if(loadBtn){loadBtn.addEventListener('click',function(){runFill();runCounter();});}
+
+  /* 6 · feedback: flash de éxito, toast auto-dismiss, firma de marca */
+  var saveCard=q('.m-save-card');
+  var saveBtn=q('.m-save-btn');
+  if(saveBtn&&saveCard){saveBtn.addEventListener('click',function(){
+    saveCard.classList.remove('m-flash');
+    reflow(saveCard);
+    saveCard.classList.add('m-flash');
+  });}
+  var toast=q('.m-toast');
+  var toastBtn=q('.m-toast-btn');
+  var tHide=null,tGone=null;
+  if(toastBtn&&toast){toastBtn.addEventListener('click',function(){
+    if(tHide)clearTimeout(tHide);
+    if(tGone)clearTimeout(tGone);
+    toast.classList.remove('m-leaving');
+    reflow(toast);
+    toast.classList.add('m-in');
+    tHide=setTimeout(function(){ /* auto-dismiss a los 2400 */
+      toast.classList.remove('m-in');
+      toast.classList.add('m-leaving');
+      tGone=setTimeout(function(){toast.classList.remove('m-leaving');},500);
+    },2400);
+  });}
+  var brand=q('.m-brand');
+  var brandBtn=q('.m-brand-play');
+  if(brand){brand.classList.add('m-play');}
+  if(brandBtn&&brand){brandBtn.addEventListener('click',function(){
+    brand.classList.remove('m-play');
+    reflow(brand);
+    brand.classList.add('m-play');
+  });}
+
+  /* arranque: los estados de carga entran con vida */
+  runFill();
+  runCounter();
+})();
+</script>
+</section>

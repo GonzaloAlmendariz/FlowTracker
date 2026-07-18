@@ -1,0 +1,4 @@
+interface:
+  display_name: "Create App Identity"
+  short_description: "Create an executable identity from product truth"
+  default_prompt: "Use $create-app-identity to create an approved identity.json for this application from its product brief."

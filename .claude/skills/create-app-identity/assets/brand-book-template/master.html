@@ -1,0 +1,741 @@
+<title>Prosecnur — Manual de identidad</title>
+<style>
+/* ===== Tokens de marca (fuente: branding/tokens/prosecnur-brand.css) ===== */
+:root{
+  --bk-navy:#002457; --bk-navy-800:#013371; --bk-signal:#2457d6;
+  --bk-ink:#17212f; --bk-ink-soft:#5f6b7a; --bk-ink-faint:#8792a2;
+  --bk-paper:#ffffff; --bk-ice:#fafbff; --bk-mist:#f2f5fa; --bk-canvas:#f3f5f9; --bk-deep:#e9edf5;
+  --bk-border:#e2e7f0; --bk-border-strong:#cbd5e4; --bk-header-row:#f1f3f9;
+  --bk-success:#16a34a; --bk-success-bg:#dcfce7; --bk-success-fg:#166534;
+  --bk-warn:#d97706; --bk-warn-bg:#fff4e0; --bk-warn-fg:#8a5000;
+  --bk-danger:#be123c; --bk-danger-bg:#fef2f2; --bk-danger-fg:#991b1b;
+  --bk-repeat:#c95f20; --bk-repeat-bg:#fdeede; --bk-repeat-fg:#9a4913;
+  --bk-mod-editor:#6d5dfc; --bk-mod-proc:#0f766e; --bk-mod-dash:#2563eb; --bk-mod-rutas:#c2410c;
+  --bk-mod-muestra:#7c3aed; --bk-mod-bitacora:#a16207; --bk-mod-recop:#0891b2; --bk-mod-monitoreo:#be123c;
+  --bk-focus:rgba(0,36,87,.15); --bk-navy-soft:rgba(0,36,87,.08); --bk-navy-border:rgba(0,36,87,.18);
+  --bk-radius:10px; --bk-radius-card:14px; --bk-radius-panel:16px; --bk-radius-lens:20px; --bk-radius-chip:999px;
+  --bk-ctrl-h:28px; --bk-ctrl-h-lg:36px; --bk-ctrl-weight:500;
+  --bk-shadow-low:0 1px 2px rgba(0,36,87,.04);
+  --bk-shadow-soft:0 6px 18px rgba(0,36,87,.06);
+  --bk-shadow-med:0 14px 30px rgba(0,36,87,.08);
+  --bk-shadow-raised:0 1px 1px rgba(15,23,42,.04),0 10px 28px rgba(15,23,42,.07);
+  --bk-dur-press:120ms; --bk-dur-fast:160ms; --bk-dur-base:220ms; --bk-dur-panel:280ms; --bk-dur-slow:420ms;
+  --bk-ease-out:cubic-bezier(.23,1,.32,1); --bk-ease-in-out:cubic-bezier(.77,0,.175,1);
+  --bk-ease-standard:cubic-bezier(.2,0,0,1); --bk-ease-drawer:cubic-bezier(.32,.72,0,1); --bk-ease-productive:cubic-bezier(.16,1,.3,1);
+  --bk-font:-apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;
+  --bk-mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+}
+/* El manual documenta un producto light-only: compromiso deliberado con un
+   solo mundo visual. Fondos siempre explícitos para que el tema del visor
+   no altere la página. */
+html{scroll-behavior:smooth}
+body{background:var(--bk-canvas);color:var(--bk-ink);font-family:var(--bk-font);
+  font-size:15px;line-height:1.55;margin:0;-webkit-font-smoothing:antialiased}
+.bb-wrap{max-width:1120px;margin:0 auto;padding:0 32px}
+@media(max-width:720px){.bb-wrap{padding:0 16px}}
+
+/* ===== Héroe ===== */
+.bb-hero{background:linear-gradient(180deg,var(--bk-navy-800) 0%,var(--bk-navy) 62%);color:#fff;
+  padding:88px 0 72px;position:relative;overflow:hidden}
+.bb-hero::after{content:"";position:absolute;inset:auto 0 0 0;height:1px;background:rgba(255,255,255,.14)}
+.bb-hero-grid{display:flex;align-items:center;gap:48px;flex-wrap:wrap}
+.bb-hero-mark{width:148px;height:148px;flex:none;filter:drop-shadow(0 18px 40px rgba(0,0,0,.35))}
+.bb-hero-mark .bb-bar{transform-origin:center bottom;transform:scaleY(1)}
+.bb-anim .bb-bar{animation:bb-bar-in var(--bk-dur-slow) var(--bk-ease-productive) both}
+.bb-anim .bb-bar:nth-child(2){animation-delay:0ms}.bb-anim .bb-bar:nth-child(3){animation-delay:60ms}
+.bb-anim .bb-bar:nth-child(4){animation-delay:120ms}.bb-anim .bb-bar:nth-child(5){animation-delay:180ms}
+@keyframes bb-bar-in{from{transform:scaleY(0)}to{transform:scaleY(1)}}
+.bb-hero-kicker{font-size:11px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:rgba(255,255,255,.66);margin:0 0 12px}
+.bb-hero h1{font-size:clamp(34px,5vw,52px);line-height:1.08;font-weight:800;letter-spacing:-0.02em;margin:0;text-wrap:balance}
+.bb-hero-sub{font-size:17px;color:rgba(255,255,255,.78);max-width:52ch;margin:16px 0 0}
+.bb-hero-meta{display:flex;gap:8px;margin-top:24px;flex-wrap:wrap}
+.bb-hero-chip{font-size:12px;font-weight:500;padding:4px 12px;border-radius:var(--bk-radius-chip);
+  border:1px solid rgba(255,255,255,.24);color:rgba(255,255,255,.85)}
+.bb-replay{margin-top:24px;height:var(--bk-ctrl-h);padding:0 14px;border-radius:var(--bk-radius);
+  border:1px solid rgba(255,255,255,.28);background:transparent;color:#fff;font:inherit;font-size:13px;
+  font-weight:var(--bk-ctrl-weight);cursor:pointer;transition:background var(--bk-dur-fast) var(--bk-ease-out),transform var(--bk-dur-press) var(--bk-ease-out)}
+.bb-replay:hover{background:rgba(255,255,255,.12)}
+.bb-replay:active{transform:scale(.98)}
+.bb-replay:focus-visible{outline:none;box-shadow:0 0 0 3px rgba(255,255,255,.48)}
+
+/* ===== Navegación de capítulos ===== */
+.bb-nav{position:sticky;top:0;z-index:50;background:rgba(255,255,255,.86);backdrop-filter:blur(14px);
+  border-bottom:1px solid var(--bk-border)}
+.bb-nav-inner{display:flex;gap:2px;overflow-x:auto;padding:0 24px;max-width:1120px;margin:0 auto}
+.bb-nav a{flex:none;font-size:13px;font-weight:500;color:var(--bk-ink-soft);text-decoration:none;
+  padding:14px 12px 12px;border-bottom:2px solid transparent;transition:color var(--bk-dur-fast) var(--bk-ease-out),border-color var(--bk-dur-fast) var(--bk-ease-out)}
+.bb-nav a:hover{color:var(--bk-ink)}
+.bb-nav a.bb-on{color:var(--bk-navy);border-bottom-color:var(--bk-navy);font-weight:600}
+.bb-nav a:focus-visible{outline:none;box-shadow:inset 0 0 0 3px var(--bk-focus);border-radius:6px}
+
+/* ===== Capítulos ===== */
+.bb-ch{padding:72px 0 8px}
+.bb-ch-head{max-width:62ch;margin-bottom:36px}
+.bb-ch-num{font-family:var(--bk-mono);font-size:12px;font-weight:500;color:var(--bk-signal);letter-spacing:.08em}
+.bb-ch h2{font-size:28px;font-weight:680;letter-spacing:-0.015em;line-height:1.2;margin:6px 0 10px;text-wrap:balance}
+.bb-ch-lede{font-size:15px;color:var(--bk-ink-soft);margin:0}
+.bb-card{background:var(--bk-paper);border:1px solid var(--bk-border);border-radius:var(--bk-radius-panel);
+  padding:24px;box-shadow:var(--bk-shadow-low)}
+.bb-stack{display:flex;flex-direction:column;gap:32px}
+.bb-h3{font-size:17px;font-weight:600;margin:0 0 4px}
+.bb-spec{font-size:12px;color:var(--bk-ink-soft);margin:0 0 20px}
+.bb-spec code,.bb-code{font-family:var(--bk-mono);font-size:.92em;background:var(--bk-mist);
+  padding:1px 5px;border-radius:5px;color:var(--bk-ink)}
+
+/* ===== 01 Marca ===== */
+.bb-logo-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px}
+.bb-logo-cell{border:1px solid var(--bk-border);border-radius:var(--bk-radius-card);overflow:hidden}
+.bb-logo-view{display:flex;align-items:center;justify-content:center;min-height:150px;padding:28px;background:var(--bk-ice)}
+.bb-logo-view.bb-dark{background:var(--bk-navy)}
+.bb-logo-view.bb-photo{background:linear-gradient(135deg,#31405a 0%,#0e1a2e 100%)}
+.bb-logo-view svg{max-width:100%;height:auto}
+.bb-logo-meta{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 14px;border-top:1px solid var(--bk-border);background:var(--bk-paper)}
+.bb-logo-name{font-size:13px;font-weight:600}
+.bb-logo-file{font-family:var(--bk-mono);font-size:11px;color:var(--bk-ink-faint)}
+.bb-construct{display:grid;grid-template-columns:minmax(260px,340px) 1fr;gap:32px;align-items:center}
+@media(max-width:820px){.bb-construct{grid-template-columns:1fr}}
+.bb-dl{margin:0;display:grid;grid-template-columns:auto 1fr;gap:6px 16px;font-size:13px}
+.bb-dl dt{font-weight:600;color:var(--bk-ink)}
+.bb-dl dd{margin:0;color:var(--bk-ink-soft)}
+.bb-dl dd code{font-family:var(--bk-mono);font-size:12px}
+.bb-dont-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+.bb-dont{border:1px solid var(--bk-border);border-radius:var(--bk-radius-card);padding:16px;text-align:center;background:var(--bk-ice)}
+.bb-dont svg{width:56px;height:56px}
+.bb-dont-label{font-size:12px;color:var(--bk-danger-fg);font-weight:500;margin-top:10px;display:flex;align-items:center;justify-content:center;gap:6px}
+.bb-dont-label::before{content:"✕";font-weight:700}
+.bb-scale-row{display:flex;align-items:flex-end;gap:28px;flex-wrap:wrap}
+.bb-scale-item{text-align:center}
+.bb-scale-item .bb-cap{font-family:var(--bk-mono);font-size:11px;color:var(--bk-ink-faint);margin-top:8px}
+
+/* ===== 02 Color ===== */
+.bb-sw-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(196px,1fr));gap:12px}
+.bb-sw{border:1px solid var(--bk-border);border-radius:var(--bk-radius-card);overflow:hidden;background:var(--bk-paper)}
+.bb-sw-chip{height:84px;position:relative}
+.bb-sw-contrast{position:absolute;right:8px;bottom:8px;font-family:var(--bk-mono);font-size:10px;
+  padding:2px 7px;border-radius:var(--bk-radius-chip);background:rgba(255,255,255,.9);color:var(--bk-ink-soft)}
+.bb-sw-body{padding:10px 12px}
+.bb-sw-name{font-size:13px;font-weight:600}
+.bb-sw-role{font-size:11px;color:var(--bk-ink-soft);margin-top:1px}
+.bb-sw-hex{font-family:var(--bk-mono);font-size:11px;color:var(--bk-ink-faint);margin-top:5px;text-transform:uppercase}
+.bb-prop{display:flex;height:44px;border-radius:var(--bk-radius);overflow:hidden;border:1px solid var(--bk-border)}
+.bb-prop>div{display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:600;letter-spacing:.04em}
+.bb-sem-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px}
+.bb-sem{border-radius:var(--bk-radius-card);border:1px solid;padding:14px 16px}
+.bb-sem-name{font-size:13px;font-weight:600;display:flex;align-items:center;gap:8px}
+.bb-sem-dot{width:8px;height:8px;border-radius:50%}
+.bb-sem-use{font-size:12px;margin-top:4px;opacity:.85}
+.bb-mod-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px}
+.bb-mod{display:flex;align-items:center;gap:12px;border:1px solid var(--bk-border);border-radius:var(--bk-radius-card);
+  padding:12px 14px;background:var(--bk-paper);border-top:3px solid var(--bk-border);
+  transition:transform var(--bk-dur-fast) var(--bk-ease-out),box-shadow var(--bk-dur-fast) var(--bk-ease-out)}
+.bb-mod:hover{transform:translateY(-2px);box-shadow:var(--bk-shadow-med)}
+.bb-mod-tile{width:34px;height:34px;border-radius:9px;display:flex;align-items:center;justify-content:center;flex:none}
+.bb-mod-name{font-size:13px;font-weight:600}
+.bb-mod-hex{font-family:var(--bk-mono);font-size:11px;color:var(--bk-ink-faint);text-transform:uppercase}
+
+/* ===== 03 Tipografía ===== */
+.bb-type-row{display:flex;align-items:baseline;gap:24px;padding:14px 0;border-bottom:1px solid var(--bk-border);flex-wrap:wrap}
+.bb-type-row:last-child{border-bottom:none}
+.bb-type-sample{flex:1 1 320px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bb-type-spec{font-family:var(--bk-mono);font-size:11px;color:var(--bk-ink-faint);flex:none;width:220px}
+.bb-stack-card{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px}
+.bb-num-demo{display:flex;gap:40px;flex-wrap:wrap;font-size:22px;font-weight:640}
+.bb-num-demo .bb-cap{display:block;font-family:var(--bk-mono);font-size:11px;font-weight:400;color:var(--bk-ink-faint);margin-top:4px}
+
+/* ===== 04 Espaciado ===== */
+.bb-space-ruler{display:flex;align-items:flex-end;gap:16px;flex-wrap:wrap}
+.bb-space-item{text-align:center}
+.bb-space-block{background:var(--bk-navy-soft);border:1px solid var(--bk-navy-border);border-radius:4px;margin:0 auto}
+.bb-radius-row{display:flex;gap:20px;flex-wrap:wrap;align-items:flex-end}
+.bb-radius-demo{width:88px;height:64px;background:var(--bk-mist);border:1.5px solid var(--bk-border-strong)}
+.bb-geo-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px}
+.bb-cap{font-family:var(--bk-mono);font-size:11px;color:var(--bk-ink-faint);margin-top:8px;text-align:center}
+
+/* ===== 08 Adopción ===== */
+.bb-table{width:100%;border-collapse:collapse;font-size:13px}
+.bb-table th{background:var(--bk-header-row);font-size:11px;font-weight:600;letter-spacing:.05em;
+  text-transform:uppercase;color:var(--bk-ink-soft);text-align:left;padding:8px 12px;border-bottom:1px solid var(--bk-border)}
+.bb-table td{padding:8px 12px;border-bottom:1px solid var(--bk-border);vertical-align:top}
+.bb-table tr:nth-child(even) td{background:var(--bk-ice)}
+.bb-table code{font-family:var(--bk-mono);font-size:12px}
+.bb-scroll{overflow-x:auto}
+
+/* ===== Pie ===== */
+.bb-foot{background:var(--bk-navy);color:rgba(255,255,255,.72);margin-top:88px;padding:40px 0}
+.bb-foot-inner{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;font-size:13px}
+.bb-foot svg{width:28px;height:28px}
+
+@media(prefers-reduced-motion:reduce){
+  html{scroll-behavior:auto}
+  .bb-anim .bb-bar,.bb-mod,.bb-replay{animation:none!important;transition:none!important}
+}
+</style>
+
+<header class="bb-hero">
+  <div class="bb-wrap bb-hero-grid">
+    <svg id="bb-mark" class="bb-hero-mark bb-anim" viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg" aria-label="Isotipo Prosecnur">
+      <rect width="64" height="64" rx="15.4" fill="#ffffff"/>
+      <rect class="bb-bar" x="12" y="30" width="7" height="18" rx="3.5" fill="#002457"/>
+      <rect class="bb-bar" x="23" y="22" width="7" height="26" rx="3.5" fill="#002457"/>
+      <rect class="bb-bar" x="34" y="28" width="7" height="20" rx="3.5" fill="#002457"/>
+      <rect class="bb-bar" x="45" y="16" width="7" height="32" rx="3.5" fill="#002457"/>
+    </svg>
+    <div>
+      <p class="bb-hero-kicker">Manual de identidad visual · v1.2 · Julio 2026</p>
+      <h1>Prosecnur</h1>
+      <p class="bb-hero-sub">La señal ordenada: el pulso crudo del campo convertido en evidencia
+        ordenada y defendible. Suite analítica de PULSO PUCP — Instituto de Analítica Social e
+        Inteligencia Estratégica de la Pontificia Universidad Católica del Perú.</p>
+      <div class="bb-hero-meta">
+        <span class="bb-hero-chip">Logo y variantes</span>
+        <span class="bb-hero-chip">Sistema gráfico</span>
+        <span class="bb-hero-chip">Componentes UI</span>
+        <span class="bb-hero-chip">Física Pulso</span>
+        <span class="bb-hero-chip">Datos y entregables</span>
+        <span class="bb-hero-chip">Voz y tono</span>
+        <span class="bb-hero-chip">Pantallas</span>
+      </div>
+      <button class="bb-replay" id="bb-replay" type="button">Reproducir firma del isotipo</button>
+    </div>
+  </div>
+</header>
+
+<nav class="bb-nav" aria-label="Capítulos">
+  <div class="bb-nav-inner">
+    <a href="#marca">01 Marca</a>
+    <a href="#color">02 Color</a>
+    <a href="#tipografia">03 Tipografía</a>
+    <a href="#espaciado">04 Espaciado</a>
+    <a href="#componentes">05 Componentes</a>
+    <a href="#motion">06 Motion</a>
+    <a href="#datos">07 Datos</a>
+    <a href="#voz">08 Voz</a>
+    <a href="#pantallas">09 Pantallas</a>
+    <a href="#adopcion">10 Adopción</a>
+  </div>
+</nav>
+
+<!-- ============================ 01 MARCA ============================ -->
+<section class="bb-ch" id="marca">
+  <div class="bb-wrap">
+    <div class="bb-ch-head">
+      <span class="bb-ch-num">01 · Marca</span>
+      <h2>El ecualizador del pulso</h2>
+      <p class="bb-ch-lede">Cuatro pastillas blancas trazan un latido dentro de un squircle navy:
+        ritmo contenido en geometría. El isotipo unifica en un solo trazado canónico las dos
+        versiones que convivían en la app y el instalador. La marca usa dos tintas —navy y
+        blanco—; el color vivo pertenece al sistema, nunca al logo.</p>
+    </div>
+    <div class="bb-stack">
+
+      <div class="bb-card">
+        <h3 class="bb-h3">Construcción</h3>
+        <p class="bb-spec">Retícula de 64 · squircle <code>rx 24%</code> · pastillas 7×{18·26·20·32} · gap 4 · baseline 48</p>
+        <div class="bb-construct">
+          <svg viewBox="-14 -14 92 92" xmlns="http://www.w3.org/2000/svg" aria-label="Diagrama de construcción">
+            <rect width="64" height="64" rx="15.4" fill="#002457"/>
+            <rect x="12" y="30" width="7" height="18" rx="3.5" fill="#fff"/>
+            <rect x="23" y="22" width="7" height="26" rx="3.5" fill="#fff"/>
+            <rect x="34" y="28" width="7" height="20" rx="3.5" fill="#fff"/>
+            <rect x="45" y="16" width="7" height="32" rx="3.5" fill="#fff"/>
+            <g stroke="#2457d6" stroke-width="0.6" stroke-dasharray="2 2" fill="none" opacity="0.9">
+              <line x1="0" y1="-7" x2="64" y2="-7"/><line x1="0" y1="-10" x2="0" y2="-4"/><line x1="64" y1="-10" x2="64" y2="-4"/>
+              <line x1="-7" y1="0" x2="-7" y2="64"/><line x1="-10" y1="0" x2="-4" y2="0"/><line x1="-10" y1="64" x2="-4" y2="64"/>
+              <line x1="12" y1="71" x2="19" y2="71"/><line x1="45" y1="16" x2="71" y2="16"/><line x1="12" y1="48" x2="71" y2="48"/>
+            </g>
+            <g font-family="ui-monospace,Menlo,monospace" font-size="4.4" fill="#2457d6">
+              <text x="30" y="-9.5" text-anchor="middle">64</text>
+              <text x="-9.5" y="33.5" text-anchor="end">64</text>
+              <text x="15.5" y="76.5" text-anchor="middle">7</text>
+              <text x="73" y="17.5">16</text>
+              <text x="73" y="49.5">48</text>
+            </g>
+          </svg>
+          <dl class="bb-dl">
+            <dt>Contenedor</dt><dd>Squircle de radio 24% (<code>rx 15.4/64</code>), navy <code>#002457</code> plano; gradiente vertical <code>#013371 → #002457</code> solo en icono de app e instalador.</dd>
+            <dt>Pastillas</dt><dd>Ancho 7, extremos totalmente redondeados (<code>rx 3.5</code>), gap 4, alturas 18 · 26 · 20 · 32: el perfil del latido. Blanco pleno, sin opacidades.</dd>
+            <dt>Márgenes</dt><dd>16 arriba y abajo, 12 a los lados: el latido respira dentro del orden.</dd>
+            <dt>Wordmark</dt><dd>«Prosecnur» en la tipografía del sistema, peso 800, tracking −0.02em.</dd>
+            <dt>Subline</dt><dd>«SUITE ANALÍTICA · PULSO PUCP», 600, tracking +0.14em, gris pizarra.</dd>
+          </dl>
+        </div>
+      </div>
+
+      <div class="bb-card">
+        <h3 class="bb-h3">Variantes</h3>
+        <p class="bb-spec">Archivos en <code>branding/logo/</code> — SVG, dos tintas, listos para producción</p>
+        <div class="bb-logo-grid">
+          <!-- SLOT:LOGOS -->
+        </div>
+      </div>
+
+      <div class="bb-card">
+        <h3 class="bb-h3">Área de respeto y reducción</h3>
+        <p class="bb-spec">Clearspace = ¼ de la altura del isotipo · mínimos: isotipo 16px, lockup 96px de ancho</p>
+        <div class="bb-scale-row">
+          <div class="bb-scale-item">
+            <svg width="128" height="128" viewBox="-16 -16 96 96" xmlns="http://www.w3.org/2000/svg">
+              <rect x="-16" y="-16" width="96" height="96" fill="none" stroke="#2457d6" stroke-width="1" stroke-dasharray="3 3"/>
+              <rect width="64" height="64" rx="15.4" fill="#002457"/>
+              <rect x="12" y="30" width="7" height="18" rx="3.5" fill="#fff"/>
+              <rect x="23" y="22" width="7" height="26" rx="3.5" fill="#fff"/>
+              <rect x="34" y="28" width="7" height="20" rx="3.5" fill="#fff"/>
+              <rect x="45" y="16" width="7" height="32" rx="3.5" fill="#fff"/>
+            </svg>
+            <div class="bb-cap">área de respeto</div>
+          </div>
+          <div class="bb-scale-item"><svg width="64" height="64" viewBox="0 0 64 64"><rect width="64" height="64" rx="15.4" fill="#002457"/><rect x="12" y="30" width="7" height="18" rx="3.5" fill="#fff"/><rect x="23" y="22" width="7" height="26" rx="3.5" fill="#fff"/><rect x="34" y="28" width="7" height="20" rx="3.5" fill="#fff"/><rect x="45" y="16" width="7" height="32" rx="3.5" fill="#fff"/></svg><div class="bb-cap">64</div></div>
+          <div class="bb-scale-item"><svg width="32" height="32" viewBox="0 0 64 64"><rect width="64" height="64" rx="15.4" fill="#002457"/><rect x="12" y="30" width="7" height="18" rx="3.5" fill="#fff"/><rect x="23" y="22" width="7" height="26" rx="3.5" fill="#fff"/><rect x="34" y="28" width="7" height="20" rx="3.5" fill="#fff"/><rect x="45" y="16" width="7" height="32" rx="3.5" fill="#fff"/></svg><div class="bb-cap">32</div></div>
+          <div class="bb-scale-item"><svg width="24" height="24" viewBox="0 0 64 64"><rect width="64" height="64" rx="15.4" fill="#002457"/><rect x="12" y="30" width="7" height="18" rx="3.5" fill="#fff"/><rect x="23" y="22" width="7" height="26" rx="3.5" fill="#fff"/><rect x="34" y="28" width="7" height="20" rx="3.5" fill="#fff"/><rect x="45" y="16" width="7" height="32" rx="3.5" fill="#fff"/></svg><div class="bb-cap">24</div></div>
+          <div class="bb-scale-item"><svg width="16" height="16" viewBox="0 0 64 64"><rect width="64" height="64" rx="15.4" fill="#002457"/><rect x="12" y="30" width="7" height="18" rx="3.5" fill="#fff"/><rect x="23" y="22" width="7" height="26" rx="3.5" fill="#fff"/><rect x="34" y="28" width="7" height="20" rx="3.5" fill="#fff"/><rect x="45" y="16" width="7" height="32" rx="3.5" fill="#fff"/></svg><div class="bb-cap">16 · mínimo</div></div>
+        </div>
+      </div>
+
+      <div class="bb-card">
+        <h3 class="bb-h3">Usos incorrectos</h3>
+        <p class="bb-spec">La marca no se recolorea, no se deforma, no se decora</p>
+        <div class="bb-dont-grid">
+          <div class="bb-dont">
+            <svg viewBox="0 0 64 64"><rect width="64" height="64" rx="15.4" fill="#16a34a"/><rect x="12" y="30" width="7" height="18" rx="3.5" fill="#fff"/><rect x="23" y="22" width="7" height="26" rx="3.5" fill="#fff"/><rect x="34" y="28" width="7" height="20" rx="3.5" fill="#fff"/><rect x="45" y="16" width="7" height="32" rx="3.5" fill="#fff"/></svg>
+            <div class="bb-dont-label">Recolorear</div>
+          </div>
+          <div class="bb-dont">
+            <svg viewBox="0 0 64 64"><g transform="translate(32 32) scale(1.35 0.75) translate(-32 -32)"><rect width="64" height="64" rx="15.4" fill="#002457"/><rect x="12" y="30" width="7" height="18" rx="3.5" fill="#fff"/><rect x="23" y="22" width="7" height="26" rx="3.5" fill="#fff"/><rect x="34" y="28" width="7" height="20" rx="3.5" fill="#fff"/><rect x="45" y="16" width="7" height="32" rx="3.5" fill="#fff"/></g></svg>
+            <div class="bb-dont-label">Deformar</div>
+          </div>
+          <div class="bb-dont">
+            <svg viewBox="0 0 64 64"><g transform="rotate(-18 32 32)"><rect width="64" height="64" rx="15.4" fill="#002457"/><rect x="12" y="30" width="7" height="18" rx="3.5" fill="#fff"/><rect x="23" y="22" width="7" height="26" rx="3.5" fill="#fff"/><rect x="34" y="28" width="7" height="20" rx="3.5" fill="#fff"/><rect x="45" y="16" width="7" height="32" rx="3.5" fill="#fff"/></g></svg>
+            <div class="bb-dont-label">Rotar</div>
+          </div>
+          <div class="bb-dont">
+            <svg viewBox="0 0 64 64"><defs><linearGradient id="bbDontG" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ff5f8f"/><stop offset="1" stop-color="#7c3aed"/></linearGradient></defs><rect width="64" height="64" rx="15.4" fill="url(#bbDontG)"/><rect x="12" y="30" width="7" height="18" rx="3.5" fill="#fff"/><rect x="23" y="22" width="7" height="26" rx="3.5" fill="#fff"/><rect x="34" y="28" width="7" height="20" rx="3.5" fill="#fff"/><rect x="45" y="16" width="7" height="32" rx="3.5" fill="#fff"/></svg>
+            <div class="bb-dont-label">Efectos ajenos</div>
+          </div>
+          <div class="bb-dont" style="background:#20304a">
+            <svg viewBox="0 0 64 64"><rect width="64" height="64" rx="15.4" fill="#002457"/><rect x="12" y="30" width="7" height="18" rx="3.5" fill="#fff"/><rect x="23" y="22" width="7" height="26" rx="3.5" fill="#fff"/><rect x="34" y="28" width="7" height="20" rx="3.5" fill="#fff"/><rect x="45" y="16" width="7" height="32" rx="3.5" fill="#fff"/></svg>
+            <div class="bb-dont-label" style="color:rgba(255,255,255,.78)">Fondo sin contraste</div>
+          </div>
+        </div>
+        <p class="bb-spec" style="margin:16px 0 0">Sobre fondos oscuros o fotográficos se usa la variante invertida o el mono blanco en knockout — nunca el isotipo navy plano.</p>
+      </div>
+
+    </div>
+  </div>
+</section>
+
+<!-- ============================ 02 COLOR ============================ -->
+<section class="bb-ch" id="color">
+  <div class="bb-wrap">
+    <div class="bb-ch-head">
+      <span class="bb-ch-num">02 · Color</span>
+      <h2>Frío que ordena, acento que señala</h2>
+      <p class="bb-ch-lede">Una sola ancla cromática —Navy Pulso— atraviesa interfaz, PDFs y
+        gráficos. Las superficies frías dominan, el navy estructura y el color vivo aparece solo
+        para señalar: módulo, estado o interacción. Proporción de trabajo 60 / 30 / 10.</p>
+    </div>
+    <div class="bb-stack">
+
+      <div class="bb-card">
+        <h3 class="bb-h3">Paleta principal</h3>
+        <p class="bb-spec">Contraste WCAG calculado en vivo contra el fondo indicado en cada muestra</p>
+        <div class="bb-sw-grid" id="bb-swatches">
+          <!-- Muestras generadas por JS a partir de BB_PALETTE -->
+        </div>
+      </div>
+
+      <div class="bb-card">
+        <h3 class="bb-h3">Proporción 60 / 30 / 10</h3>
+        <p class="bb-spec">Cómo se reparte el color en cualquier pantalla o pieza</p>
+        <div class="bb-prop">
+          <div style="flex:6;background:var(--bk-canvas);color:var(--bk-ink-soft)">60 · superficies frías</div>
+          <div style="flex:3;background:var(--bk-navy);color:#fff">30 · navy estructural</div>
+          <div style="flex:1;background:var(--bk-signal);color:#fff">10</div>
+        </div>
+        <p class="bb-spec" style="margin:12px 0 0">El 10% es acento intencional: azul señal en interacción, acento del módulo en su chrome, semántico en estados. Nunca decorativo.</p>
+      </div>
+
+      <div class="bb-card">
+        <h3 class="bb-h3">Semánticos</h3>
+        <p class="bb-spec">Cada semántico es un trío fondo · borde · texto; el matiz nunca se recicla para otra cosa</p>
+        <div class="bb-sem-grid">
+          <div class="bb-sem" style="background:var(--bk-success-bg);border-color:#86efac;color:var(--bk-success-fg)">
+            <div class="bb-sem-name"><span class="bb-sem-dot" style="background:var(--bk-success)"></span>Éxito</div>
+            <div class="bb-sem-use">Completado, validado, en meta · #16A34A</div>
+          </div>
+          <div class="bb-sem" style="background:var(--bk-warn-bg);border-color:#f0d799;color:var(--bk-warn-fg)">
+            <div class="bb-sem-name"><span class="bb-sem-dot" style="background:var(--bk-warn)"></span>Alerta</div>
+            <div class="bb-sem-use">Requiere revisión, en riesgo · #D97706</div>
+          </div>
+          <div class="bb-sem" style="background:var(--bk-danger-bg);border-color:#fecaca;color:var(--bk-danger-fg)">
+            <div class="bb-sem-name"><span class="bb-sem-dot" style="background:var(--bk-danger)"></span>Peligro</div>
+            <div class="bb-sem-use">Error, inconsistencia dura · #BE123C</div>
+          </div>
+          <div class="bb-sem" style="background:var(--bk-navy-soft);border-color:var(--bk-navy-border);color:var(--bk-navy)">
+            <div class="bb-sem-name"><span class="bb-sem-dot" style="background:var(--bk-navy)"></span>Info</div>
+            <div class="bb-sem-use">Contexto, ayuda, neutral de marca · #002457</div>
+          </div>
+          <div class="bb-sem" style="background:var(--bk-repeat-bg);border-color:#f2c79c;color:var(--bk-repeat-fg)">
+            <div class="bb-sem-name"><span class="bb-sem-dot" style="background:var(--bk-repeat)"></span>Roster repetido</div>
+            <div class="bb-sem-use">Marcador transversal de estructuras repeat · #C95F20</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="bb-card">
+        <h3 class="bb-h3">Espectro modular</h3>
+        <p class="bb-spec">Cada módulo tiñe su chrome —dock, cards, rail—, nunca el contenido; el resto de la pantalla permanece frío</p>
+        <div class="bb-mod-grid" id="bb-modules"><!-- generado por JS --></div>
+      </div>
+
+    </div>
+  </div>
+</section>
+
+<!-- ============================ 03 TIPOGRAFÍA ============================ -->
+<section class="bb-ch" id="tipografia">
+  <div class="bb-wrap">
+    <div class="bb-ch-head">
+      <span class="bb-ch-num">03 · Tipografía</span>
+      <h2>Voz nativa</h2>
+      <p class="bb-ch-lede">Prosecnur habla con la tipografía del sistema operativo: SF Pro en macOS,
+        Segoe UI en Windows. Es una decisión de identidad —la app se siente nativa en serio— con una
+        regla de compensación: el peso de trabajo es 500 en macOS y 600 en Windows, porque Segoe UI
+        renderiza Medium más liviano que SF Pro. La jerarquía se construye con tamaño y color, no con bold.</p>
+    </div>
+    <div class="bb-stack">
+
+      <div class="bb-card">
+        <h3 class="bb-h3">Escala</h3>
+        <p class="bb-spec">tamaño / interlínea / peso — la escala completa del producto</p>
+        <div>
+          <div class="bb-type-row"><div class="bb-type-sample" style="font-size:28px;line-height:1.2;font-weight:680;letter-spacing:-.015em">Avance de campo por distrito</div><div class="bb-type-spec">Display · 28 / 1.2 / 680</div></div>
+          <div class="bb-type-row"><div class="bb-type-sample" style="font-size:22px;line-height:1.25;font-weight:640;letter-spacing:-.01em">Muestra de aulas seleccionada</div><div class="bb-type-spec">Título · 22 / 1.25 / 640</div></div>
+          <div class="bb-type-row"><div class="bb-type-sample" style="font-size:17px;line-height:1.3;font-weight:600">Criterios de selección del marco</div><div class="bb-type-spec">Sección · 17 / 1.3 / 600</div></div>
+          <div class="bb-type-row"><div class="bb-type-sample" style="font-size:15px;line-height:1.55">La base procesable reúne 1,283 casos válidos tras aplicar los filtros de consistencia.</div><div class="bb-type-spec">Cuerpo · 15 / 1.55 / 400</div></div>
+          <div class="bb-type-row"><div class="bb-type-sample" style="font-size:15px;line-height:1.55;font-weight:500">Guardar y continuar con la validación</div><div class="bb-type-spec">Cuerpo medio · 15 / 1.55 / 500</div></div>
+          <div class="bb-type-row"><div class="bb-type-sample" style="font-size:13px;line-height:1.45;color:var(--bk-ink-soft)">Los pesos se recalculan al cerrar cada jornada de campo.</div><div class="bb-type-spec">Nota · 13 / 1.45 / 400</div></div>
+          <div class="bb-type-row"><div class="bb-type-sample" style="font-size:12px;line-height:1.35;font-weight:500;color:var(--bk-ink-soft)">Actualizado hace 4 minutos</div><div class="bb-type-spec">Pie · 12 / 1.35 / 500</div></div>
+          <div class="bb-type-row"><div class="bb-type-sample" style="font-size:11px;line-height:1.2;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--bk-ink-soft)">Cuota por manzana</div><div class="bb-type-spec">Micro · 11 / 1.2 / 600 · +6%</div></div>
+        </div>
+      </div>
+
+      <div class="bb-stack-card">
+        <div class="bb-card">
+          <h3 class="bb-h3">Principal</h3>
+          <p class="bb-spec">UI, prosa, títulos</p>
+          <p class="bb-code" style="display:block;padding:10px 12px;font-size:12px;line-height:1.6">-apple-system, BlinkMacSystemFont,<br>"Segoe UI", system-ui, sans-serif</p>
+          <p style="font-size:13px;color:var(--bk-ink-soft);margin:12px 0 0">Pesos: 400 prosa · 500 controles (600 en Windows) · 600 secciones · 640–680 títulos · 800 wordmark.</p>
+        </div>
+        <div class="bb-card">
+          <h3 class="bb-h3">Secundaria · datos</h3>
+          <p class="bb-spec">Código, hex, IDs, métricas técnicas</p>
+          <p class="bb-code" style="display:block;padding:10px 12px;font-size:12px;line-height:1.6">ui-monospace, SFMono-Regular,<br>Menlo, Consolas, monospace</p>
+          <p style="font-size:13px;color:var(--bk-ink-soft);margin:12px 0 0">Siempre acompañada de <code class="bb-code">tabular-nums</code> cuando hay cifras en columna.</p>
+        </div>
+        <div class="bb-card">
+          <h3 class="bb-h3">Números tabulares</h3>
+          <p class="bb-spec">font-variant-numeric: tabular-nums en toda métrica</p>
+          <div class="bb-num-demo">
+            <div style="font-variant-numeric:tabular-nums">1,283<span class="bb-cap">tabular ✓</span></div>
+            <div style="font-variant-numeric:tabular-nums">29,090<span class="bb-cap">alinean en tablas</span></div>
+            <div style="font-variant-numeric:tabular-nums">86.4%<span class="bb-cap">y en KPIs</span></div>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+</section>
+
+<!-- ============================ 04 ESPACIADO ============================ -->
+<section class="bb-ch" id="espaciado">
+  <div class="bb-wrap">
+    <div class="bb-ch-head">
+      <span class="bb-ch-num">04 · Espaciado y materiales</span>
+      <h2>Todo respira en múltiplos de cuatro</h2>
+      <p class="bb-ch-lede">Base 4px para espaciar, radios normalizados para contener, alturas fijas
+        para los controles y una jerarquía de contenedores con un solo dueño de scroll por pantalla.
+        El orden se ve porque se mide.</p>
+    </div>
+    <div class="bb-stack">
+
+      <div class="bb-card">
+        <h3 class="bb-h3">Escala de espaciado</h3>
+        <p class="bb-spec">4 · 8 · 12 · 16 · 20 · 24 · 32 · 40 · 48</p>
+        <div class="bb-space-ruler" id="bb-space"><!-- generado por JS --></div>
+      </div>
+
+      <div class="bb-geo-grid">
+        <div class="bb-card">
+          <h3 class="bb-h3">Radios</h3>
+          <p class="bb-spec">control 10 · tarjeta 14 · panel 16 · lens 20 · chip 999</p>
+          <div class="bb-radius-row">
+            <div><div class="bb-radius-demo" style="border-radius:10px"></div><div class="bb-cap">10</div></div>
+            <div><div class="bb-radius-demo" style="border-radius:14px"></div><div class="bb-cap">14</div></div>
+            <div><div class="bb-radius-demo" style="border-radius:16px"></div><div class="bb-cap">16</div></div>
+            <div><div class="bb-radius-demo" style="border-radius:20px"></div><div class="bb-cap">20</div></div>
+            <div><div class="bb-radius-demo" style="width:88px;height:36px;border-radius:999px"></div><div class="bb-cap">999</div></div>
+          </div>
+        </div>
+        <div class="bb-card">
+          <h3 class="bb-h3">Alturas de control</h3>
+          <p class="bb-spec">28 default · 36 toolbar/CTA · check 16</p>
+          <div style="display:flex;gap:16px;align-items:flex-end;flex-wrap:wrap">
+            <div><div style="height:28px;padding:0 14px;display:inline-flex;align-items:center;background:var(--bk-navy);color:#fff;border-radius:10px;font-size:13px;font-weight:500">Acción</div><div class="bb-cap">28</div></div>
+            <div><div style="height:36px;padding:0 18px;display:inline-flex;align-items:center;background:var(--bk-navy);color:#fff;border-radius:10px;font-size:14px;font-weight:500">Acción principal</div><div class="bb-cap">36</div></div>
+            <div><div style="width:16px;height:16px;background:var(--bk-navy);border-radius:4px;display:inline-flex;align-items:center;justify-content:center"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg></div><div class="bb-cap">16</div></div>
+          </div>
+        </div>
+        <div class="bb-card">
+          <h3 class="bb-h3">Geometría del shell</h3>
+          <p class="bb-spec">rail 240 · filas 32/40 · mínimos operativos 360/260/240</p>
+          <svg viewBox="0 0 260 120" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:auto">
+            <rect x="1" y="1" width="258" height="118" rx="8" fill="#fafbff" stroke="#e2e7f0"/>
+            <rect x="1" y="1" width="258" height="20" rx="8" fill="#f1f3f9" stroke="#e2e7f0"/>
+            <rect x="8" y="28" width="56" height="85" rx="6" fill="#f2f5fa" stroke="#e2e7f0"/>
+            <rect x="12" y="34" width="48" height="9" rx="3" fill="rgba(0,36,87,.08)"/>
+            <rect x="12" y="47" width="48" height="9" rx="3" fill="none" stroke="#e2e7f0"/>
+            <rect x="72" y="28" width="180" height="85" rx="6" fill="#fff" stroke="#e2e7f0"/>
+            <g font-family="ui-monospace,Menlo,monospace" font-size="7" fill="#8792a2">
+              <text x="14" y="14">shell · top bar de sección</text>
+              <text x="16" y="108">rail 240</text>
+              <text x="80" y="108">PageFrame · un dueño de scroll</text>
+            </g>
+          </svg>
+        </div>
+      </div>
+
+      <div class="bb-card">
+        <h3 class="bb-h3">Elevación</h3>
+        <p class="bb-spec">Seis niveles con sombra fría navy; la elevación comunica jerarquía de flotación, nunca decoración</p>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:16px">
+          <div><div style="height:72px;border-radius:12px;background:var(--bk-paper);border:1px solid var(--bk-border);box-shadow:var(--bk-shadow-low)"></div><div class="bb-cap">low · reposo</div></div>
+          <div><div style="height:72px;border-radius:12px;background:var(--bk-paper);border:1px solid var(--bk-border);box-shadow:var(--bk-shadow-soft)"></div><div class="bb-cap">soft · tarjetas</div></div>
+          <div><div style="height:72px;border-radius:12px;background:var(--bk-paper);border:1px solid var(--bk-border);box-shadow:var(--bk-shadow-med)"></div><div class="bb-cap">med · hover-lift</div></div>
+          <div><div style="height:72px;border-radius:12px;background:var(--bk-paper);border:1px solid var(--bk-border);box-shadow:0 24px 60px rgba(0,36,87,.14)"></div><div class="bb-cap">high · diálogos</div></div>
+          <div><div style="height:72px;border-radius:12px;background:var(--bk-paper);box-shadow:var(--bk-shadow-raised)"></div><div class="bb-cap">raised · workbench</div></div>
+          <div><div style="height:72px;border-radius:12px;background:var(--bk-paper);box-shadow:0 22px 60px rgba(15,23,42,.18),0 4px 16px rgba(15,23,42,.08)"></div><div class="bb-cap">popover · flotantes</div></div>
+        </div>
+        <p class="bb-spec" style="margin:16px 0 0">Regla: lo que empuja en flujo no flota (el sidebar expandido conserva soft); solo lo que se superpone de verdad —popovers, diálogos, lens— usa los niveles altos. Las sombras siempre frías (base navy o pizarra), nunca negras puras.</p>
+      </div>
+
+      <div class="bb-card">
+        <h3 class="bb-h3">Materiales</h3>
+        <p class="bb-spec">Vibrancy simulada Windows-safe: gradiente blanco + superficie translúcida + blur CSS — jamás vibrancy real del OS</p>
+        <div style="position:relative;border-radius:14px;overflow:hidden;border:1px solid var(--bk-border)">
+          <div style="position:absolute;inset:0;background:
+            radial-gradient(circle at 20% 30%, var(--bk-mod-proc) 0, transparent 34%),
+            radial-gradient(circle at 70% 60%, var(--bk-mod-monitoreo) 0, transparent 30%),
+            radial-gradient(circle at 45% 85%, var(--bk-signal) 0, transparent 32%),
+            var(--bk-canvas);opacity:.35"></div>
+          <div style="position:relative;display:flex;gap:16px;flex-wrap:wrap;padding:24px">
+            <div style="flex:1;min-width:180px;padding:14px 16px;border-radius:12px;border:1px solid var(--bk-border-strong);background:color-mix(in srgb, var(--bk-paper) 82%, transparent);backdrop-filter:blur(14px) saturate(1.08)">
+              <div style="font-size:13px;font-weight:600">Material base · 82%</div>
+              <div style="font-size:12px;color:var(--bk-ink-soft);margin-top:2px">command bars, pillbars, rails</div>
+            </div>
+            <div style="flex:1;min-width:180px;padding:14px 16px;border-radius:12px;border:1px solid var(--bk-border-strong);background:color-mix(in srgb, var(--bk-paper) 92%, transparent);backdrop-filter:blur(10px) saturate(1.08)">
+              <div style="font-size:13px;font-weight:600">Material fuerte · 92%</div>
+              <div style="font-size:12px;color:var(--bk-ink-soft);margin-top:2px">segmented, controles sobre contenido</div>
+            </div>
+            <div style="flex:1;min-width:180px;padding:14px 16px;border-radius:12px;border:1px solid var(--bk-border-strong);background:color-mix(in srgb, #ffffff 74%, transparent);backdrop-filter:blur(18px) saturate(1.08)">
+              <div style="font-size:13px;font-weight:600">Chrome · 74%</div>
+              <div style="font-size:12px;color:var(--bk-ink-soft);margin-top:2px">barras de app, blur 18 + saturación 1.08</div>
+            </div>
+          </div>
+        </div>
+        <p class="bb-spec" style="margin:16px 0 0">El material va SOLO en navegación y capas de comando donde el contexto de fondo aporta; los formularios densos usan superficies sólidas. El blur es progresivo (10/14/18) según jerarquía, y todo degrada con dignidad si backdrop-filter no está disponible (el gradiente blanco sostiene la legibilidad).</p>
+      </div>
+
+      <div class="bb-card">
+        <h3 class="bb-h3">Anatomía del mini-app</h3>
+        <p class="bb-spec">Cada módulo es una pequeña app de escritorio con cinco capas; nunca se aplanan en una sola barra o un solo sidebar</p>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px">
+          <div style="border:1px solid var(--bk-border);border-radius:12px;padding:14px 16px;background:var(--bk-ice)">
+            <div style="font-size:12px;font-weight:600;color:var(--bk-signal)">Capa 1</div>
+            <div style="font-size:14px;font-weight:600;margin-top:2px">Comando</div>
+            <div style="font-size:12px;color:var(--bk-ink-soft);margin-top:4px">Command bar material de 3 zonas: contexto · rail · acciones. Sin H1 visible: la identidad vive aquí.</div>
+          </div>
+          <div style="border:1px solid var(--bk-border);border-radius:12px;padding:14px 16px;background:var(--bk-ice)">
+            <div style="font-size:12px;font-weight:600;color:var(--bk-signal)">Capa 2</div>
+            <div style="font-size:14px;font-weight:600;margin-top:2px">Secciones</div>
+            <div style="font-size:12px;color:var(--bk-ink-soft);margin-top:4px">Rail centrado tipo pillbar para las secciones primarias (Carga, Validación, Analítica…).</div>
+          </div>
+          <div style="border:1px solid var(--bk-border);border-radius:12px;padding:14px 16px;background:var(--bk-ice)">
+            <div style="font-size:12px;font-weight:600;color:var(--bk-signal)">Capa 3</div>
+            <div style="font-size:14px;font-weight:600;margin-top:2px">Objetos</div>
+            <div style="font-size:12px;color:var(--bk-ink-soft);margin-top:4px">Sidebar/outline compacto para inventarios largos: reglas, variables, rutas, pestañas dinámicas (icon-compressed que empuja el canvas).</div>
+          </div>
+          <div style="border:1px solid var(--bk-border);border-radius:12px;padding:14px 16px;background:var(--bk-ice)">
+            <div style="font-size:12px;font-weight:600;color:var(--bk-signal)">Capa 4</div>
+            <div style="font-size:14px;font-weight:600;margin-top:2px">Tabs locales</div>
+            <div style="font-size:12px;color:var(--bk-ink-soft);margin-top:4px">Pestañas compactas o segmented dentro de la sección activa.</div>
+          </div>
+          <div style="border:1px solid var(--bk-border);border-radius:12px;padding:14px 16px;background:var(--bk-ice)">
+            <div style="font-size:12px;font-weight:600;color:var(--bk-signal)">Capa 5</div>
+            <div style="font-size:14px;font-weight:600;margin-top:2px">Inspector</div>
+            <div style="font-size:12px;color:var(--bk-ink-soft);margin-top:4px">Propiedades contextuales del objeto seleccionado; edita, no navega.</div>
+          </div>
+        </div>
+        <p class="bb-spec" style="margin:14px 0 0">Vocabulario de navegación: <strong>Familia/Módulo → Sección → Pestaña dinámica</strong>. El rail de secciones puede convivir con el sidebar: el rail cambia secciones, el sidebar lista objetos dentro de la sección activa.</p>
+      </div>
+
+    </div>
+  </div>
+</section>
+
+<!-- SLOT:COMPONENTES -->
+
+<!-- SLOT:MOTION -->
+
+<!-- SLOT:DATOS -->
+
+<!-- SLOT:VOZ -->
+
+<!-- SLOT:PANTALLAS -->
+
+<!-- ============================ 08 ADOPCIÓN ============================ -->
+<section class="bb-ch" id="adopcion">
+  <div class="bb-wrap">
+    <div class="bb-ch-head">
+      <span class="bb-ch-num">10 · Adopción</span>
+      <h2>De la identidad al repo</h2>
+      <p class="bb-ch-lede">La identidad formaliza el sistema vivo de la app: los valores coinciden
+        1:1 con los tokens <code class="bb-code">--pulso-*</code> de producción. Adoptar la marca
+        completa requiere solo tres movimientos quirúrgicos.</p>
+    </div>
+    <div class="bb-stack">
+
+      <div class="bb-card">
+        <h3 class="bb-h3">Activos entregados</h3>
+        <p class="bb-spec">Todo versionado en el repo</p>
+        <div class="bb-scroll"><table class="bb-table">
+          <thead><tr><th>Pieza</th><th>Ruta</th><th>Uso</th></tr></thead>
+          <tbody>
+            <tr><td>Dirección creativa</td><td><code>branding/direccion-creativa.md</code></td><td>Documento de congelamiento; contra esto se revisa cada pieza nueva</td></tr>
+            <tr><td>Tokens de marca</td><td><code>branding/tokens/prosecnur-brand.css</code></td><td>Referencia para piezas fuera de la app (web, docs, plantillas)</td></tr>
+            <tr><td>Suite de logos</td><td><code>branding/logo/*.svg</code> + <code>preview.html</code></td><td>10 variantes de producción en SVG limpio</td></tr>
+            <tr><td>Manual interactivo</td><td>Artifact publicado</td><td>Este documento</td></tr>
+          </tbody>
+        </table></div>
+      </div>
+
+      <div class="bb-card">
+        <h3 class="bb-h3">Adopción del isotipo unificado — completada</h3>
+        <p class="bb-spec">Los tres movimientos ya están ejecutados y verificados (typecheck + 1022 tests + gate); los derivados .ico/.icns/.bmp se regeneran solos en el próximo build</p>
+        <div class="bb-scroll"><table class="bb-table">
+          <thead><tr><th>#</th><th>Dónde</th><th>Cambio</th></tr></thead>
+          <tbody>
+            <tr><td>✓</td><td><code>frontend/src/app/Layout.tsx</code> (BrandMark) y <code>BootGate.tsx</code> (BootBrandMark)</td><td>Squircle canónico adoptado — e incluye la <strong>firma de arranque</strong>: las pastillas suben con stagger 0/60/120/180&#8239;ms (420&#8239;ms, curva productiva) al abrir la app, con vía reducida</td></tr>
+            <tr><td>✓</td><td><code>packaging/windows/brand/icon.svg · header.svg · wizard.svg</code></td><td>Recompuestos con la marca canónica (gradiente vertical, lockup horizontal, mono blanco con knockout); raster del icono byte-idéntico al canónico</td></tr>
+            <tr><td>✓</td><td><code>packaging/macos/build-dmg.sh</code> (pipeline del <code>.icns</code>)</td><td>El Dock se genera desde <code>prosecnur-appicon.svg</code> (retícula macOS 82.4%); el <code>.ico</code> de Windows conserva el full-bleed</td></tr>
+          </tbody>
+        </table></div>
+        <p class="bb-spec" style="margin:12px 0 0">Los tokens de color, motion, radios y tipografía ya son los de producción. Unificaciones v1.1 aplicadas: el segmented control activo usa el gradiente maestro del primario (mismo lenguaje que pillbar y switch) y el sidebar icon-compressed de Fichas QR migró del overlay al push por grid canónico. Outliers conocidos a saldar: «Monitoreo acreditación» usa navy <code class="bb-code">#06346f</code> en PDF — unificar a <code class="bb-code">#002457</code>; en theme.css conviven dos ámbares (<code class="bb-code">--pulso-warn-accent #d68a00</code> vs el canónico <code class="bb-code">#D97706</code>) — unificar al canónico.</p>
+      </div>
+
+      <div class="bb-card">
+        <h3 class="bb-h3">Gobernanza</h3>
+        <p class="bb-spec">Reglas que mantienen la línea unificada</p>
+        <dl class="bb-dl">
+          <dt>Color</dt><dd>Solo tokens <code>--pulso-*</code>; ningún hex nuevo en CSS de features. El acento de módulo se inyecta por variable (<code>--module-accent</code>, <code>--home-mod-accent</code> o reasignación de <code>--pulso-primary</code> en el scope), nunca hardcodeado por regla. El semántico jamás se sustituye por el acento del módulo.</dd>
+          <dt>Chrome</dt><dd>Módulos sin H1 visible (<code>headerMode="sr-only"</code>): la identidad vive en la command bar y el rail. Sin títulos interiores redundantes en paneles; con datos poblados, el primer viewport muestra filas y gráficos reales, no exploradores.</dd>
+          <dt>KPIs</dt><dd>Discretos: valor 21/900 tabular, etiqueta 9.5/900 mayúsculas, acento en contenedor y hairline — nunca cifras display gigantes.</dd>
+          <dt>Iconos</dt><dd>Dos capas: alias semánticos lucide en <code>src/lib/icons.ts</code> (trazo 1.5, vía shim <code>src/vendor/lucide-react.ts</code>) para UI; glifos SVG a mano solo para dominio (tipos de gráfico, gauges, flujos). Nunca packs mezclados en la capa 1.</dd>
+          <dt>Motion</dt><dd>Solo duraciones y easings tokenizados; nada supera 420ms (firmas de diagrama hasta 680ms, documentadas); toda animación con vía <code>prefers-reduced-motion</code>.</dd>
+          <dt>Marca</dt><dd>El logo no se recolorea ni se decora; las piezas nuevas usan los SVG de <code>branding/logo/</code>, jamás redibujos ad hoc.</dd>
+          <dt>Plataforma</dt><dd>Peso 500 mac / 600 win vía <code>data-platform</code>; sin vibrancy real; legible a DPI 125–150%.</dd>
+        </dl>
+      </div>
+
+    </div>
+  </div>
+</section>
+
+<footer class="bb-foot">
+  <div class="bb-wrap bb-foot-inner">
+    <div style="display:flex;align-items:center;gap:12px">
+      <svg viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg"><rect width="64" height="64" rx="15.4" fill="#fff"/><rect x="12" y="30" width="7" height="18" rx="3.5" fill="#002457"/><rect x="23" y="22" width="7" height="26" rx="3.5" fill="#002457"/><rect x="34" y="28" width="7" height="20" rx="3.5" fill="#002457"/><rect x="45" y="16" width="7" height="32" rx="3.5" fill="#002457"/></svg>
+      <span style="font-weight:700;color:#fff">Prosecnur</span>
+      <span>· Manual de identidad v1.2</span>
+    </div>
+    <span>PULSO PUCP · Julio 2026</span>
+  </div>
+</footer>
+
+<script>
+(function(){
+  "use strict";
+  /* Replay de la firma del isotipo */
+  var mark=document.getElementById("bb-mark"),btn=document.getElementById("bb-replay");
+  if(btn&&mark){btn.addEventListener("click",function(){
+    mark.classList.remove("bb-anim");void mark.getBoundingClientRect();mark.classList.add("bb-anim");
+  });}
+
+  /* Contraste WCAG en vivo */
+  function lum(hex){var c=hex.replace("#","");var r=parseInt(c.substr(0,2),16)/255,g=parseInt(c.substr(2,2),16)/255,b=parseInt(c.substr(4,2),16)/255;
+    function f(v){return v<=0.03928?v/12.92:Math.pow((v+0.055)/1.055,2.4)}
+    return 0.2126*f(r)+0.7152*f(g)+0.0722*f(b);}
+  function ratio(a,b){var l1=lum(a),l2=lum(b);var hi=Math.max(l1,l2),lo=Math.min(l1,l2);return (hi+0.05)/(lo+0.05);}
+
+  var PALETTE=[
+    {name:"Navy Pulso",hex:"#002457",role:"Primario de marca · acciones · títulos",vs:"#ffffff"},
+    {name:"Azul Señal",hex:"#2457d6",role:"Interactivo brillante · charts",vs:"#ffffff"},
+    {name:"Tinta",hex:"#17212f",role:"Texto principal",vs:"#ffffff"},
+    {name:"Pizarra",hex:"#5f6b7a",role:"Texto secundario",vs:"#ffffff"},
+    {name:"Bruma",hex:"#8792a2",role:"Texto terciario · ejes",vs:"#ffffff"},
+    {name:"Papel",hex:"#ffffff",role:"Superficie de tarjetas",vs:"#17212f",border:true},
+    {name:"Hielo",hex:"#fafbff",role:"Superficie secundaria",vs:"#17212f",border:true},
+    {name:"Niebla",hex:"#f2f5fa",role:"Superficie terciaria · wells",vs:"#17212f",border:true},
+    {name:"Lienzo",hex:"#f3f5f9",role:"Fondo de aplicación",vs:"#17212f",border:true},
+    {name:"Borde",hex:"#e2e7f0",role:"Divisores · contornos",vs:"#17212f",border:true}
+  ];
+  var sw=document.getElementById("bb-swatches");
+  if(sw){PALETTE.forEach(function(p){
+    var r=ratio(p.hex,p.vs).toFixed(1);
+    var vsLabel=p.vs==="#ffffff"?"vs blanco":"vs tinta";
+    var el=document.createElement("div");el.className="bb-sw";
+    el.innerHTML='<div class="bb-sw-chip" style="background:'+p.hex+(p.border?';border-bottom:1px solid var(--bk-border)':"")+'">'+
+      '<span class="bb-sw-contrast">'+r+':1 '+vsLabel+'</span></div>'+
+      '<div class="bb-sw-body"><div class="bb-sw-name">'+p.name+'</div>'+
+      '<div class="bb-sw-role">'+p.role+'</div><div class="bb-sw-hex">'+p.hex+'</div></div>';
+    sw.appendChild(el);
+  });}
+
+  var MODULES=[
+    {name:"Editor de formularios",hex:"#6d5dfc",icon:"M4 20h16M6 16l6-10 6 10"},
+    {name:"Procesamiento",hex:"#0f766e",icon:"M4 6h16M4 12h16M4 18h10"},
+    {name:"Dashboard",hex:"#2563eb",icon:"M4 4h7v7H4zM13 4h7v4h-7zM13 11h7v9h-7zM4 14h7v6H4z"},
+    {name:"Hojas de ruta",hex:"#c2410c",icon:"M12 21s-6-5.2-6-10a6 6 0 0 1 12 0c0 4.8-6 10-6 10zM12 11.5a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3z"},
+    {name:"Cálculo de muestra",hex:"#7c3aed",icon:"M9 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-4M9 15h6M12 12v6M16 3l5 5M21 3l-5 5"},
+    {name:"Bitácora",hex:"#a16207",icon:"M4 4h13a3 3 0 0 1 3 3v13H7a3 3 0 0 1-3-3zM8 8h8M8 12h6"},
+    {name:"Recopiladores · Fichas QR",hex:"#0891b2",icon:"M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"},
+    {name:"Monitoreo de campo",hex:"#be123c",icon:"M22 12h-4l-3 8-6-16-3 8H2"}
+  ];
+  var mg=document.getElementById("bb-modules");
+  if(mg){MODULES.forEach(function(m){
+    var el=document.createElement("div");el.className="bb-mod";el.style.borderTopColor=m.hex;
+    el.innerHTML='<div class="bb-mod-tile" style="background:'+m.hex+'1f">'+
+      '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="'+m.hex+'" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="'+m.icon+'"/></svg></div>'+
+      '<div><div class="bb-mod-name">'+m.name+'</div><div class="bb-mod-hex">'+m.hex+'</div></div>';
+    mg.appendChild(el);
+  });}
+
+  var SPACES=[4,8,12,16,20,24,32,40,48];
+  var sp=document.getElementById("bb-space");
+  if(sp){SPACES.forEach(function(s){
+    var el=document.createElement("div");el.className="bb-space-item";
+    el.innerHTML='<div class="bb-space-block" style="width:'+s+'px;height:'+s+'px"></div><div class="bb-cap">'+s+'</div>';
+    sp.appendChild(el);
+  });}
+
+  /* Nav activa por scroll */
+  var links=Array.prototype.slice.call(document.querySelectorAll(".bb-nav a"));
+  var secs=links.map(function(a){return document.querySelector(a.getAttribute("href"))}).filter(Boolean);
+  function onScroll(){
+    var y=window.scrollY+120,cur=null;
+    secs.forEach(function(s){if(s.offsetTop<=y)cur=s;});
+    links.forEach(function(a){a.classList.toggle("bb-on",cur&&a.getAttribute("href")==="#"+cur.id);});
+  }
+  window.addEventListener("scroll",onScroll,{passive:true});onScroll();
+})();
+</script>

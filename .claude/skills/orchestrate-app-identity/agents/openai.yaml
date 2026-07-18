@@ -1,0 +1,4 @@
+interface:
+  display_name: "Orchestrate App Identity"
+  short_description: "Coordinate identity programs end to end"
+  default_prompt: "Use $orchestrate-app-identity to coordinate this app identity from brief through independent audit."

@@ -1,0 +1,541 @@
+<section class="bb-ch" id="pantallas">
+<style>
+/* ============================================================
+   07 · Pantallas — la identidad en uso (prefijo p-)
+   Solo tokens --bk-*. Hex únicamente dentro de SVG (isotipo).
+   Duraciones: var(--bk-dur-*) · staggers 40/60/80/120/180 ms.
+   ============================================================ */
+#pantallas [class^="p-"],
+#pantallas [class*=" p-"]{box-sizing:border-box}
+
+/* ---------- cabecera de tarjeta: título + Reproducir ---------- */
+#pantallas .p-card-top{display:flex;align-items:flex-start;justify-content:space-between;gap:16px}
+#pantallas .p-card-top .bb-h3{margin:0 0 6px}
+#pantallas .p-replay{flex:none;display:inline-flex;align-items:center;gap:6px;height:var(--bk-ctrl-h);padding:0 12px;border:1px solid var(--bk-border-strong);border-radius:var(--bk-radius);background:var(--bk-paper);color:var(--bk-ink-soft);font-family:var(--bk-font);font-size:12px;font-weight:var(--bk-ctrl-weight);cursor:pointer;transition:background var(--bk-dur-fast) var(--bk-ease-standard),border-color var(--bk-dur-fast) var(--bk-ease-standard),color var(--bk-dur-fast) var(--bk-ease-standard),transform var(--bk-dur-press) var(--bk-ease-out)}
+#pantallas .p-replay:hover{background:var(--bk-mist);border-color:var(--bk-navy-border);color:var(--bk-ink)}
+#pantallas .p-replay:active{transform:scale(.97)}
+#pantallas .p-replay:focus-visible{outline:none;box-shadow:0 0 0 3px var(--bk-focus)}
+#pantallas .p-replay svg{flex:none}
+
+/* ---------- marco de ventana macOS ---------- */
+#pantallas .p-win{max-width:960px;margin:0 auto;background:var(--bk-canvas);border:1px solid var(--bk-border);border-radius:12px;box-shadow:var(--bk-shadow-med);overflow:hidden;user-select:none}
+#pantallas .p-titlebar{position:relative;display:flex;align-items:center;gap:7px;height:34px;padding:0 13px;background:var(--bk-ice);border-bottom:1px solid var(--bk-border)}
+#pantallas .p-tl{width:12px;height:12px;border-radius:var(--bk-radius-chip);background:var(--bk-border-strong)}
+#pantallas .p-tl + .p-tl{opacity:.75}
+#pantallas .p-tl + .p-tl + .p-tl{opacity:.55}
+#pantallas .p-win-title{position:absolute;left:80px;right:80px;text-align:center;font-size:12px;color:var(--bk-ink-faint);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none}
+
+/* ---------- keyframes (solo `from`: el estado base es el final) ---------- */
+@keyframes p-bar-up{from{transform:scaleY(0)}}
+@keyframes p-fade-rise{from{opacity:0;transform:translateY(8px)}}
+@keyframes p-grow-x{from{transform:scaleX(0)}}
+@keyframes p-fade-in{from{opacity:0}}
+@keyframes p-rail-in{from{opacity:0;transform:translateX(-6px)}}
+@keyframes p-rail-flash{0%{box-shadow:inset 0 0 0 240px var(--bk-navy-soft)}100%{box-shadow:inset 0 0 0 240px transparent}}
+
+/* ============ 1 · Splash / arranque ============ */
+#pantallas .p-splash{height:414px;background:var(--bk-navy);display:flex;flex-direction:column;align-items:center;justify-content:center}
+#pantallas .p-sb{transform-box:fill-box;transform-origin:50% 100%}
+#pantallas .p-splash-word{margin-top:22px;font-size:22px;font-weight:800;letter-spacing:.005em;color:var(--bk-paper)}
+#pantallas .p-splash-cap{margin-top:8px;font-size:12px;color:rgba(255,255,255,.6);font-variant-numeric:tabular-nums}
+#pantallas .p-splash-track{margin-top:26px;width:240px;height:3px;border-radius:var(--bk-radius-chip);background:rgba(255,255,255,.18);overflow:hidden}
+#pantallas .p-splash-fill{display:block;height:100%;width:100%;border-radius:inherit;background:var(--bk-paper);transform-origin:left center}
+#pantallas .p-play .p-sb{animation:p-bar-up var(--bk-dur-slow) var(--bk-ease-productive) both;animation-delay:calc(var(--i)*60ms)}
+#pantallas .p-play .p-splash-word{animation:p-fade-rise var(--bk-dur-base) var(--bk-ease-out) both;animation-delay:var(--bk-dur-panel)}
+#pantallas .p-play .p-splash-cap{animation:p-fade-rise var(--bk-dur-base) var(--bk-ease-out) both;animation-delay:calc(var(--bk-dur-panel) + 80ms)}
+#pantallas .p-play .p-splash-fill{animation:p-grow-x var(--bk-dur-slow) var(--bk-ease-standard) both;animation-delay:calc(var(--bk-dur-panel) + 120ms)}
+
+/* ============ 2 · Home — mission control ============ */
+#pantallas .p-home{height:436px;display:flex;flex-direction:column;background:var(--bk-canvas)}
+#pantallas .p-appbar{position:relative;display:flex;align-items:center;gap:8px;height:40px;padding:0 14px;background:var(--bk-paper);border-bottom:1px solid var(--bk-border)}
+#pantallas .p-appbar-brand{display:flex;align-items:center;gap:7px;font-size:13px;font-weight:700;color:var(--bk-navy)}
+#pantallas .p-appbar-proj{position:absolute;left:50%;transform:translateX(-50%);font-size:12px;color:var(--bk-ink-soft);white-space:nowrap}
+#pantallas .p-avatar{margin-left:auto;width:22px;height:22px;border-radius:var(--bk-radius-chip);background:var(--bk-navy-soft);color:var(--bk-navy);font-size:10px;font-weight:600;display:grid;place-items:center;letter-spacing:.02em}
+#pantallas .p-hello{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:4px 16px;padding:18px 20px 4px}
+#pantallas .p-hello h4{margin:0;font-size:17px;font-weight:640;letter-spacing:-.01em;color:var(--bk-ink)}
+#pantallas .p-hello p{margin:0;font-size:12.5px;color:var(--bk-ink-soft);font-variant-numeric:tabular-nums}
+#pantallas .p-mgrid{flex:1;display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(2,1fr);gap:12px;padding:14px 20px 20px;min-height:0}
+#pantallas .p-mcard{display:flex;flex-direction:column;gap:8px;background:var(--bk-paper);border:1px solid var(--bk-border);border-top:3px solid var(--m);border-radius:var(--bk-radius-card);padding:12px 14px 13px;box-shadow:var(--bk-shadow-low);transition:transform var(--bk-dur-fast) var(--bk-ease-out),box-shadow var(--bk-dur-fast) var(--bk-ease-out)}
+#pantallas .p-mcard:hover{transform:translateY(-2px);box-shadow:var(--bk-shadow-med)}
+#pantallas .p-mrow{display:flex;align-items:center;gap:8px}
+#pantallas .p-mtile{flex:none;width:26px;height:26px;border-radius:8px;background:color-mix(in srgb,var(--m) 12%,transparent);color:var(--m);display:grid;place-items:center}
+#pantallas .p-mname{font-size:14px;font-weight:600;color:var(--bk-ink)}
+#pantallas .p-mfact{font-size:12px;color:var(--bk-ink-soft);font-variant-numeric:tabular-nums;line-height:1.4}
+#pantallas .p-mprog{margin-top:auto;height:3px;border-radius:var(--bk-radius-chip);background:var(--bk-deep);overflow:hidden}
+#pantallas .p-mprog i{display:block;height:100%;width:var(--w);background:var(--m);border-radius:inherit}
+#pantallas .p-play .p-mcard{animation:p-fade-rise var(--bk-dur-base) var(--bk-ease-out) both;animation-delay:calc(var(--i)*40ms)}
+
+/* ============ 3 · Procesamiento — Validación ============ */
+#pantallas .p-proc{height:470px;display:flex;flex-direction:column;background:var(--bk-canvas)}
+/* capa de comando material (patrón mon-commandbar, acento del módulo) */
+#pantallas .p-cmdbar{flex:none;display:grid;grid-template-columns:minmax(0,max-content) minmax(0,1fr) max-content;align-items:center;gap:10px;min-height:46px;margin:8px 8px 0;padding:4px;border:1px solid color-mix(in srgb,var(--bk-mod-proc) 34%,var(--bk-border-strong));border-radius:14px;background:linear-gradient(180deg,rgba(255,255,255,.96),rgba(248,250,253,.84));box-shadow:inset 0 1px 0 rgba(255,255,255,.92),0 10px 28px rgba(15,23,42,.055);backdrop-filter:blur(18px) saturate(1.08)}
+#pantallas .p-cmd-ctx{display:inline-flex;align-items:center;gap:7px;padding-left:9px;min-width:0}
+#pantallas .p-cmd-dot{flex:none;width:8px;height:8px;border-radius:3px;background:var(--bk-mod-proc)}
+#pantallas .p-cmd-mod{font-size:11px;font-weight:600;letter-spacing:.07em;text-transform:uppercase;color:var(--bk-mod-proc);white-space:nowrap}
+#pantallas .p-cmd-sep{color:var(--bk-ink-faint);font-size:12px}
+#pantallas .p-cmd-file{font-size:12px;color:var(--bk-ink-soft);font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* rail de secciones centrado (patrón pulso-phase-pillbar) */
+#pantallas .p-pillbar{justify-self:center;max-width:100%;overflow-x:auto;scrollbar-width:none;display:inline-flex;align-items:center;gap:2px;padding:3px;border:1px solid var(--bk-border);border-radius:var(--bk-radius-chip);background:linear-gradient(180deg,rgba(255,255,255,.82),rgba(246,248,252,.76));backdrop-filter:blur(16px)}
+#pantallas .p-pill{display:inline-flex;align-items:center;height:30px;padding:0 12px;border-radius:var(--bk-radius-chip);font-size:12.5px;font-weight:var(--bk-ctrl-weight);color:var(--bk-ink-soft);white-space:nowrap}
+#pantallas .p-pill.p-on{background:linear-gradient(180deg,color-mix(in srgb,var(--bk-mod-proc) 90%,var(--bk-paper)),var(--bk-mod-proc));color:var(--bk-paper);font-weight:600;box-shadow:0 5px 12px color-mix(in srgb,var(--bk-mod-proc) 19%,transparent)}
+#pantallas .p-cmd-actions{display:inline-flex;align-items:center;gap:6px;padding-right:2px}
+#pantallas .p-icobtn{display:grid;place-items:center;width:28px;height:28px;border:1px solid var(--bk-border-strong);border-radius:var(--bk-radius);background:var(--bk-paper);color:var(--bk-ink-soft)}
+#pantallas .p-cmd-cta{display:inline-flex;align-items:center;height:28px;padding:0 12px;border-radius:var(--bk-radius);background:var(--bk-mod-proc);color:var(--bk-paper);font-size:12px;font-weight:600;white-space:nowrap}
+#pantallas .p-play .p-pillbar{animation:p-rail-in var(--bk-dur-base) var(--bk-ease-out) both}
+#pantallas .p-bench{flex:1;display:flex;min-height:0;margin-top:8px;border-top:1px solid var(--bk-border)}
+#pantallas .p-rail{flex:none;width:200px;background:var(--bk-ice);border-right:1px solid var(--bk-border);padding:12px 0}
+#pantallas .p-rail-h{padding:0 14px 8px;font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--bk-ink-faint)}
+#pantallas .p-rrow{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 14px 7px 12px;border-left:2px solid transparent;font-size:12.5px;color:var(--bk-ink-soft)}
+#pantallas .p-rcount{font-size:11px;font-weight:600;color:var(--bk-ink-faint);font-variant-numeric:tabular-nums}
+#pantallas .p-rrow.p-on{background:color-mix(in srgb,var(--bk-mod-proc) 8%,transparent);border-left-color:var(--bk-mod-proc);color:var(--bk-ink);font-weight:500}
+#pantallas .p-rrow.p-on .p-rcount{color:var(--bk-mod-proc)}
+#pantallas .p-play .p-rrow.p-on{animation:p-rail-flash var(--bk-dur-slow) var(--bk-ease-out) both;animation-delay:120ms}
+#pantallas .p-canvas{flex:1;min-width:0;display:flex;flex-direction:column;gap:10px;padding:12px 14px 14px}
+#pantallas .p-banner{display:flex;align-items:center;gap:8px;padding:7px 12px;background:var(--bk-ice);border:1px solid var(--bk-navy-border);border-radius:var(--bk-radius);font-size:12px;color:var(--bk-ink-soft)}
+#pantallas .p-banner svg{flex:none;color:var(--bk-signal)}
+#pantallas .p-banner strong{font-weight:600;color:var(--bk-ink)}
+#pantallas .p-panel{flex:1;display:flex;flex-direction:column;min-height:0;background:var(--bk-paper);border:1px solid var(--bk-border);border-radius:var(--bk-radius-card);box-shadow:var(--bk-shadow-low);overflow:hidden}
+#pantallas .p-thead,#pantallas .p-trow{display:grid;grid-template-columns:88px 1.05fr 1.35fr 96px 82px;gap:8px;align-items:center;padding:0 14px}
+#pantallas .p-thead{flex:none;height:30px;background:var(--bk-header-row);border-bottom:1px solid var(--bk-border);font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--bk-ink-faint)}
+#pantallas .p-trow{height:36px;border-bottom:1px solid var(--bk-border)}
+#pantallas .p-tid{font-family:var(--bk-mono);font-size:12px;color:var(--bk-ink);font-variant-numeric:tabular-nums}
+#pantallas .p-tvar{font-family:var(--bk-mono);font-size:12px;color:var(--bk-ink-soft);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#pantallas .p-trule{font-size:12.5px;color:var(--bk-ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#pantallas .p-chip{display:inline-flex;align-items:center;justify-self:start;height:18px;padding:0 8px;border-radius:var(--bk-radius-chip);font-size:11px;font-weight:600}
+#pantallas .p-chip--danger{background:var(--bk-danger-bg);color:var(--bk-danger-fg)}
+#pantallas .p-chip--warn{background:var(--bk-warn-bg);color:var(--bk-warn-fg)}
+#pantallas .p-chip--ok{background:var(--bk-success-bg);color:var(--bk-success-fg)}
+#pantallas .p-ghost{display:inline-flex;align-items:center;justify-self:start;height:24px;padding:0 10px;border:1px solid var(--bk-border-strong);border-radius:7px;background:var(--bk-paper);font-size:12px;font-weight:var(--bk-ctrl-weight);color:var(--bk-ink-soft);transition:background var(--bk-dur-fast) var(--bk-ease-standard)}
+#pantallas .p-ghost:hover{background:var(--bk-mist)}
+#pantallas .p-tfoot{margin-top:auto;display:flex;align-items:center;justify-content:space-between;padding:10px 14px;border-top:1px solid var(--bk-border);background:var(--bk-ice)}
+#pantallas .p-tfoot span:not(.p-cta){font-size:12px;color:var(--bk-ink-soft);font-variant-numeric:tabular-nums}
+#pantallas .p-cta{display:inline-flex;align-items:center;height:var(--bk-ctrl-h);padding:0 14px;border-radius:var(--bk-radius);background:var(--bk-mod-proc);color:var(--bk-paper);font-size:12.5px;font-weight:600}
+#pantallas .p-play .p-trow{animation:p-fade-rise var(--bk-dur-fast) var(--bk-ease-out) both;animation-delay:calc(var(--i)*40ms)}
+
+/* ============ 4 · Monitoreo de campo ============ */
+#pantallas .p-mon{height:446px;display:flex;flex-direction:column;background:var(--bk-canvas)}
+#pantallas .p-mon-bar{display:flex;align-items:center;gap:8px;height:40px;padding:0 14px;background:var(--bk-paper);border-bottom:1px solid var(--bk-border)}
+#pantallas .p-mon-bar i{width:8px;height:8px;border-radius:3px;background:var(--bk-mod-monitoreo)}
+#pantallas .p-mon-bar b{font-size:13px;font-weight:600;color:var(--bk-ink)}
+#pantallas .p-live{display:inline-flex;align-items:center;height:18px;padding:0 8px;border-radius:var(--bk-radius-chip);background:color-mix(in srgb,var(--bk-mod-monitoreo) 10%,transparent);color:var(--bk-mod-monitoreo);font-size:11px;font-weight:600}
+#pantallas .p-mon-upd{margin-left:auto;font-size:11px;color:var(--bk-ink-faint)}
+/* banda canónica de KPIs discretos (patrón aulasMonitoreo) */
+#pantallas .p-kband{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:12px 14px 0;padding:8px;border:1px solid color-mix(in srgb,var(--bk-mod-monitoreo) 18%,var(--bk-border));border-radius:14px;background:linear-gradient(135deg,color-mix(in srgb,var(--bk-mod-monitoreo) 6%,transparent),transparent 60%),linear-gradient(180deg,rgba(255,255,255,.96),var(--bk-ice))}
+#pantallas .p-ktile{position:relative;padding:9px 12px 10px;border:1px solid var(--bk-border);border-radius:10px;background:rgba(255,255,255,.92)}
+#pantallas .p-ktile::after{content:"";position:absolute;inset:auto 12px 0;height:2px;border-radius:var(--bk-radius-chip);background:color-mix(in srgb,var(--bk-mod-monitoreo) 32%,transparent);opacity:.55}
+#pantallas .p-kpi-l{font-size:9.5px;font-weight:900;letter-spacing:.05em;text-transform:uppercase;color:var(--bk-ink-faint)}
+#pantallas .p-kpi-v{margin-top:2px;font-size:21px;font-weight:900;line-height:1.15;letter-spacing:-.01em;color:var(--bk-ink);font-variant-numeric:tabular-nums}
+#pantallas .p-kpi-v small{font-size:12px;font-weight:600;color:var(--bk-ink-soft)}
+#pantallas .p-kpi-d{margin-top:2px;font-size:10.5px;font-weight:600;color:var(--bk-success);font-variant-numeric:tabular-nums}
+#pantallas .p-kpi-d.p-mute{color:var(--bk-ink-faint);font-weight:500}
+#pantallas .p-mon-split{flex:1;display:grid;grid-template-columns:1.15fr .85fr;gap:10px;padding:12px 14px 14px;min-height:0}
+#pantallas .p-pane{display:flex;flex-direction:column;min-height:0;background:var(--bk-paper);border:1px solid var(--bk-border);border-radius:var(--bk-radius-card);box-shadow:var(--bk-shadow-low);padding:12px 14px}
+#pantallas .p-pane-h{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin-bottom:8px}
+#pantallas .p-pane-h b{font-size:12.5px;font-weight:600;color:var(--bk-ink)}
+#pantallas .p-pane-h span{font-size:11px;color:var(--bk-ink-faint)}
+#pantallas .p-dlist{flex:1;display:flex;flex-direction:column;justify-content:space-evenly}
+#pantallas .p-drow{display:grid;grid-template-columns:132px 1fr 46px;gap:10px;align-items:center;padding:3px 0}
+#pantallas .p-dname{font-size:12px;color:var(--bk-ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#pantallas .p-dtrack{height:6px;border-radius:var(--bk-radius-chip);background:var(--bk-deep);overflow:hidden}
+#pantallas .p-dfill{display:block;height:100%;width:var(--w);background:var(--bk-mod-monitoreo);border-radius:inherit;transform-origin:left center}
+#pantallas .p-dpct{font-size:12px;color:var(--bk-ink-soft);font-variant-numeric:tabular-nums;text-align:right}
+#pantallas .p-play .p-dfill{animation:p-grow-x var(--bk-dur-slow) var(--bk-ease-productive) both;animation-delay:calc(var(--i)*60ms)}
+#pantallas .p-map{flex:1;min-height:0}
+#pantallas .p-map svg{display:block;width:100%;height:100%}
+#pantallas .p-play .p-dot{animation:p-fade-in var(--bk-dur-base) var(--bk-ease-out) both;animation-delay:calc(var(--i)*40ms)}
+#pantallas .p-legend{display:flex;gap:14px;margin-top:8px}
+#pantallas .p-leg{display:inline-flex;align-items:center;gap:5px;font-size:11px;color:var(--bk-ink-faint)}
+#pantallas .p-leg i{width:6px;height:6px;border-radius:var(--bk-radius-chip);background:var(--c)}
+
+/* ---------- nota de cierre ---------- */
+#pantallas .p-note{display:flex;align-items:center;justify-content:center;gap:10px}
+#pantallas .p-note-dot{flex:none;width:8px;height:8px;border-radius:var(--bk-radius-chip);background:var(--bk-signal)}
+#pantallas .p-note p{margin:0;font-size:12.5px;color:var(--bk-ink-soft)}
+
+/* ---------- responsive suave ---------- */
+@media (max-width:860px){
+  #pantallas .p-mgrid{grid-template-columns:repeat(2,1fr);grid-template-rows:none}
+  #pantallas .p-home,#pantallas .p-proc,#pantallas .p-mon{height:auto}
+  #pantallas .p-mon-split{grid-template-columns:1fr}
+  #pantallas .p-map{min-height:180px}
+  #pantallas .p-rail{width:160px}
+  #pantallas .p-cmd-sep,#pantallas .p-cmd-file{display:none}
+  #pantallas .p-pill{padding:0 9px}
+  #pantallas .p-thead,#pantallas .p-trow{grid-template-columns:78px 1fr 96px 82px}
+  #pantallas .p-trule{display:none}
+}
+
+/* ---------- reduced motion: saltar al estado final ---------- */
+@media (prefers-reduced-motion: reduce){
+  #pantallas .p-play *{animation:none !important}
+  #pantallas .p-mcard,#pantallas .p-replay,#pantallas .p-ghost{transition:none}
+  #pantallas .p-mcard:hover{transform:none}
+}
+</style>
+
+<div class="bb-wrap">
+  <div class="bb-ch-head">
+    <span class="bb-ch-num">09 · Pantallas</span>
+    <h2>La identidad en uso</h2>
+    <p class="bb-ch-lede">Cuatro momentos reales del producto —arranque, home, trabajo y monitoreo— con la marca, el espectro modular y la Física Pulso aplicados: la firma del isotipo abre la sesión, cada módulo tiñe su chrome sin tocar los datos y ningún movimiento supera los 420&#8239;ms. El chrome es el canónico de la casa: capa de comando material, rail de secciones centrado y KPIs discretos.</p>
+  </div>
+
+  <div class="bb-stack">
+
+    <!-- ============ 1 · Splash ============ -->
+    <div class="bb-card">
+      <div class="p-card-top">
+        <h3 class="bb-h3">1 · Arranque — la firma en movimiento</h3>
+        <button class="p-replay" type="button" data-p-replay>
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 2.6-6.4L3 8"/><path d="M3 3v5h5"/></svg>
+          Reproducir
+        </button>
+      </div>
+      <p class="bb-spec">Navy pleno: la única pantalla oscura del producto. La firma del isotipo es la animación de arranque — pastillas que suben a 420 ms con stagger de 60 ms, wordmark en fade + rise, progreso con ease estándar.</p>
+      <div class="p-win" data-p-mock>
+        <div class="p-titlebar">
+          <span class="p-tl"></span><span class="p-tl"></span><span class="p-tl"></span>
+          <span class="p-win-title">Prosecnur</span>
+        </div>
+        <div class="p-splash">
+          <svg width="96" height="96" viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg" aria-label="Isotipo Prosecnur invertido" role="img">
+            <rect width="64" height="64" rx="15.4" fill="#fff"/>
+            <rect class="p-sb" style="--i:0" x="12" y="30" width="7" height="18" rx="3.5" fill="#002457"/>
+            <rect class="p-sb" style="--i:1" x="23" y="22" width="7" height="26" rx="3.5" fill="#002457"/>
+            <rect class="p-sb" style="--i:2" x="34" y="28" width="7" height="20" rx="3.5" fill="#002457"/>
+            <rect class="p-sb" style="--i:3" x="45" y="16" width="7" height="32" rx="3.5" fill="#002457"/>
+          </svg>
+          <div class="p-splash-word">Prosecnur</div>
+          <div class="p-splash-cap">Abriendo proyecto — hogares-lima-este.pulso</div>
+          <div class="p-splash-track"><i class="p-splash-fill"></i></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ============ 2 · Home ============ -->
+    <div class="bb-card">
+      <div class="p-card-top">
+        <h3 class="bb-h3">2 · Home — mission control del proyecto</h3>
+        <button class="p-replay" type="button" data-p-replay>
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 2.6-6.4L3 8"/><path d="M3 3v5h5"/></svg>
+          Reproducir
+        </button>
+      </div>
+      <p class="bb-spec">Shell claro y economía de chrome: saludo 17/640 con el resumen 12.5 en la misma línea —el Home admite saludo, no gesto de hero— y seis módulos, cada uno con su acento propio del espectro modular. Las tarjetas entran en fade + rise con stagger de 40 ms; el hover las levanta −2 px.</p>
+      <div class="p-win" data-p-mock>
+        <div class="p-titlebar">
+          <span class="p-tl"></span><span class="p-tl"></span><span class="p-tl"></span>
+          <span class="p-win-title">Prosecnur</span>
+        </div>
+        <div class="p-home">
+          <div class="p-appbar">
+            <span class="p-appbar-brand">
+              <svg width="20" height="20" viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><rect width="64" height="64" rx="15.4" fill="#002457"/><rect x="12" y="30" width="7" height="18" rx="3.5" fill="#fff"/><rect x="23" y="22" width="7" height="26" rx="3.5" fill="#fff"/><rect x="34" y="28" width="7" height="20" rx="3.5" fill="#fff"/><rect x="45" y="16" width="7" height="32" rx="3.5" fill="#fff"/></svg>
+              Prosecnur
+            </span>
+            <span class="p-appbar-proj">Encuesta de hogares — Lima Este 2026</span>
+            <span class="p-avatar">GA</span>
+          </div>
+          <div class="p-hello">
+            <h4>Buenos días</h4>
+            <p>El campo va al 86.3&#8239;% y Procesamiento tiene 41 inconsistencias por revisar.</p>
+          </div>
+          <div class="p-mgrid">
+            <div class="p-mcard" style="--m:var(--bk-mod-proc);--i:0">
+              <div class="p-mrow">
+                <span class="p-mtile"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v14H4z"/><path d="M4 10h16"/><path d="M10 10v9"/></svg></span>
+                <span class="p-mname">Procesamiento</span>
+              </div>
+              <span class="p-mfact">1,056 casos procesables · 41 por revisar</span>
+              <span class="p-mprog" style="--w:83%"><i></i></span>
+            </div>
+            <div class="p-mcard" style="--m:var(--bk-mod-monitoreo);--i:1">
+              <div class="p-mrow">
+                <span class="p-mtile"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h4l3-7 4 14 3-7h4"/></svg></span>
+                <span class="p-mname">Monitoreo</span>
+              </div>
+              <span class="p-mfact">Campo al 86.3&#8239;% · 1,097/1,271 casos</span>
+              <span class="p-mprog" style="--w:86%"><i></i></span>
+            </div>
+            <div class="p-mcard" style="--m:var(--bk-mod-dash);--i:2">
+              <div class="p-mrow">
+                <span class="p-mtile"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 20V10"/><path d="M12 20V4"/><path d="M19 20v-6"/></svg></span>
+                <span class="p-mname">Dashboard</span>
+              </div>
+              <span class="p-mfact">12 gráficos publicados · corte del 12 jul</span>
+              <span class="p-mprog" style="--w:60%"><i></i></span>
+            </div>
+            <div class="p-mcard" style="--m:var(--bk-mod-muestra);--i:3">
+              <div class="p-mrow">
+                <span class="p-mtile"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/></svg></span>
+                <span class="p-mname">Cálculo de muestra</span>
+              </div>
+              <span class="p-mfact">n = 1,271 · MoE ±2.7&#8239;% al 95&#8239;%</span>
+              <span class="p-mprog" style="--w:100%"><i></i></span>
+            </div>
+            <div class="p-mcard" style="--m:var(--bk-mod-bitacora);--i:4">
+              <div class="p-mrow">
+                <span class="p-mtile"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg></span>
+                <span class="p-mname">Bitácora</span>
+              </div>
+              <span class="p-mfact">24 entradas · día 34 de 41 de campo</span>
+              <span class="p-mprog" style="--w:83%"><i></i></span>
+            </div>
+            <div class="p-mcard" style="--m:var(--bk-mod-recop);--i:5">
+              <div class="p-mrow">
+                <span class="p-mtile"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M3 20a6 6 0 0 1 12 0"/><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8"/><path d="M17.5 14.4A6 6 0 0 1 21 20"/></svg></span>
+                <span class="p-mname">Recopiladores</span>
+              </div>
+              <span class="p-mfact">18 activos en campo · 3 en pausa</span>
+              <span class="p-mprog" style="--w:78%"><i></i></span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ============ 3 · Procesamiento / Validación ============ -->
+    <div class="bb-card">
+      <div class="p-card-top">
+        <h3 class="bb-h3">3 · Procesamiento — workbench de Validación</h3>
+        <button class="p-replay" type="button" data-p-replay>
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 2.6-6.4L3 8"/><path d="M3 3v5h5"/></svg>
+          Reproducir
+        </button>
+      </div>
+      <p class="bb-spec">Capa de comando material + rail de secciones centrado: el patrón canónico de la casa; el sidebar queda para los objetos de la sección. El acento teal tiñe borde, pill activa y CTA; la tabla permanece neutra, con chips semánticos y acciones ghost de 24 px. Al reproducir, el rail entra con desliz de −6 px, la regla activa hace flash y las filas escalonan a 40 ms.</p>
+      <div class="p-win" data-p-mock>
+        <div class="p-titlebar">
+          <span class="p-tl"></span><span class="p-tl"></span><span class="p-tl"></span>
+          <span class="p-win-title">Prosecnur — hogares-lima-este.pulso</span>
+        </div>
+        <div class="p-proc">
+          <div class="p-cmdbar">
+            <span class="p-cmd-ctx">
+              <i class="p-cmd-dot"></i>
+              <span class="p-cmd-mod">Procesamiento</span>
+              <span class="p-cmd-sep">·</span>
+              <span class="p-cmd-file">hogares-lima-este.pulso</span>
+            </span>
+            <span class="p-pillbar">
+              <span class="p-pill">Carga</span>
+              <span class="p-pill p-on">Validación</span>
+              <span class="p-pill">Codificación</span>
+              <span class="p-pill">Analítica</span>
+              <span class="p-pill">Gráficos</span>
+            </span>
+            <span class="p-cmd-actions">
+              <span class="p-icobtn"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16"/><path d="M7 12h10"/><path d="M10 18h4"/></svg></span>
+              <span class="p-cmd-cta">Ejecutar reglas</span>
+            </span>
+          </div>
+          <div class="p-bench">
+            <div class="p-rail">
+              <div class="p-rail-h">Reglas de validación</div>
+              <div class="p-rrow"><span>Rangos numéricos</span><span class="p-rcount">12</span></div>
+              <div class="p-rrow p-on"><span>Saltos condicionales</span><span class="p-rcount">6</span></div>
+              <div class="p-rrow"><span>Duplicados de caso</span><span class="p-rcount">2</span></div>
+              <div class="p-rrow"><span>Sumas de gasto</span><span class="p-rcount">21</span></div>
+            </div>
+            <div class="p-canvas">
+              <div class="p-banner">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><path d="M12 8h.01"/></svg>
+                <span><strong>El acento del módulo tiñe el chrome</strong> —pestañas, rail, CTA—, nunca los datos.</span>
+              </div>
+              <div class="p-panel">
+                <div class="p-thead"><span>Caso</span><span>Variable</span><span>Regla disparada</span><span>Severidad</span><span>Acción</span></div>
+                <div class="p-trow" style="--i:0"><span class="p-tid">HLE-0231</span><span class="p-tvar">p14_ingreso</span><span class="p-trule">Declara ingreso sin ocupación (p11 = 6)</span><span class="p-chip p-chip--danger">Crítica</span><span class="p-ghost">Revisar</span></div>
+                <div class="p-trow" style="--i:1"><span class="p-tid">HLE-0284</span><span class="p-tvar">edad_jefe</span><span class="p-trule">Jefe de hogar menor que hijo mayor</span><span class="p-chip p-chip--danger">Crítica</span><span class="p-ghost">Revisar</span></div>
+                <div class="p-trow" style="--i:2"><span class="p-tid">HLE-0312</span><span class="p-tvar">p08_agua_red</span><span class="p-trule">Conexión a red sin servicio declarado</span><span class="p-chip p-chip--warn">Advertencia</span><span class="p-ghost">Revisar</span></div>
+                <div class="p-trow" style="--i:3"><span class="p-tid">HLE-0347</span><span class="p-tvar">p19_gasto_educ</span><span class="p-trule">Gasto en educación sin matriculados</span><span class="p-chip p-chip--warn">Advertencia</span><span class="p-ghost">Revisar</span></div>
+                <div class="p-trow" style="--i:4"><span class="p-tid">HLE-0391</span><span class="p-tvar">p05_n_miembros</span><span class="p-trule">Miembros listados ≠ total declarado</span><span class="p-chip p-chip--warn">Advertencia</span><span class="p-ghost">Revisar</span></div>
+                <div class="p-trow" style="--i:5"><span class="p-tid">HLE-0405</span><span class="p-tvar">p27_remesas</span><span class="p-trule">Remesas marcadas sin monto (p27b vacía)</span><span class="p-chip p-chip--ok">Resuelta</span><span class="p-ghost">Ver caso</span></div>
+                <div class="p-tfoot">
+                  <span>6 de 41 inconsistencias · regla «Saltos condicionales»</span>
+                  <span class="p-cta">Marcar como revisadas</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ============ 4 · Monitoreo de campo ============ -->
+    <div class="bb-card">
+      <div class="p-card-top">
+        <h3 class="bb-h3">4 · Monitoreo de campo — el pulso en vivo</h3>
+        <button class="p-replay" type="button" data-p-replay>
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 2.6-6.4L3 8"/><path d="M3 3v5h5"/></svg>
+          Reproducir
+        </button>
+      </div>
+      <p class="bb-spec">Banda canónica de KPIs discretos 21/900: el acento vive en la banda y el hairline, no en el número. Los valores cuentan al entrar (600 ms, una vez por reproducción), el avance por distrito crece a 420 ms productiva y el mapa abstracto usa semánticos por punto.</p>
+      <div class="p-win" data-p-mock>
+        <div class="p-titlebar">
+          <span class="p-tl"></span><span class="p-tl"></span><span class="p-tl"></span>
+          <span class="p-win-title">Prosecnur — hogares-lima-este.pulso</span>
+        </div>
+        <div class="p-mon">
+          <div class="p-mon-bar">
+            <i></i><b>Monitoreo de campo</b>
+            <span class="p-live">Campo activo · día 34 de 41</span>
+            <span class="p-mon-upd">Actualizado hace 5 min</span>
+          </div>
+          <div class="p-kband">
+            <div class="p-ktile">
+              <div class="p-kpi-l">Completadas</div>
+              <div class="p-kpi-v"><span class="p-kpi-num" data-target="1097" data-dec="0">1,097</span></div>
+              <div class="p-kpi-d">&#8593; 12.4&#8239;% vs. semana 4</div>
+            </div>
+            <div class="p-ktile">
+              <div class="p-kpi-l">Meta</div>
+              <div class="p-kpi-v"><span class="p-kpi-num" data-target="1271" data-dec="0">1,271</span></div>
+              <div class="p-kpi-d p-mute">fijada por diseño muestral</div>
+            </div>
+            <div class="p-ktile">
+              <div class="p-kpi-l">Ritmo</div>
+              <div class="p-kpi-v"><span class="p-kpi-num" data-target="63" data-dec="0">63</span><small>/día</small></div>
+              <div class="p-kpi-d">&#8593; 8/día vs. semana 4</div>
+            </div>
+            <div class="p-ktile">
+              <div class="p-kpi-l">Cobertura</div>
+              <div class="p-kpi-v"><span class="p-kpi-num" data-target="86.3" data-dec="1">86.3</span><small>&#8239;%</small></div>
+              <div class="p-kpi-d">&#8593; 4.1 pts esta semana</div>
+            </div>
+          </div>
+          <div class="p-mon-split">
+            <div class="p-pane">
+              <div class="p-pane-h"><b>Avance por distrito</b><span>% de cuota cumplida</span></div>
+              <div class="p-dlist">
+                <div class="p-drow"><span class="p-dname">San Juan de Lurigancho</span><span class="p-dtrack"><i class="p-dfill" style="--w:91.4%;--i:0"></i></span><span class="p-dpct">91.4</span></div>
+                <div class="p-drow"><span class="p-dname">Ate</span><span class="p-dtrack"><i class="p-dfill" style="--w:88.2%;--i:1"></i></span><span class="p-dpct">88.2</span></div>
+                <div class="p-drow"><span class="p-dname">La Molina</span><span class="p-dtrack"><i class="p-dfill" style="--w:86%;--i:2"></i></span><span class="p-dpct">86.0</span></div>
+                <div class="p-drow"><span class="p-dname">Santa Anita</span><span class="p-dtrack"><i class="p-dfill" style="--w:84.5%;--i:3"></i></span><span class="p-dpct">84.5</span></div>
+                <div class="p-drow"><span class="p-dname">El Agustino</span><span class="p-dtrack"><i class="p-dfill" style="--w:79.3%;--i:4"></i></span><span class="p-dpct">79.3</span></div>
+                <div class="p-drow"><span class="p-dname">Chaclacayo</span><span class="p-dtrack"><i class="p-dfill" style="--w:68.7%;--i:5"></i></span><span class="p-dpct">68.7</span></div>
+              </div>
+            </div>
+            <div class="p-pane">
+              <div class="p-pane-h"><b>Mapa de campo</b><span>54 puntos de muestreo</span></div>
+              <div class="p-map">
+                <svg viewBox="0 0 300 190" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Mapa abstracto de puntos de muestreo en Lima Este">
+                  <path d="M46 84 C40 52 74 28 118 24 C162 20 214 24 246 44 C272 60 282 92 272 120 C262 148 224 164 180 168 C136 172 88 168 64 148 C48 134 50 108 46 84 Z" fill="var(--bk-mist)" stroke="var(--bk-border-strong)" stroke-width="1.5"/>
+                  <path d="M118 26 C124 70 114 118 96 162" fill="none" stroke="var(--bk-border)" stroke-width="1"/>
+                  <path d="M192 28 C182 78 198 128 214 158" fill="none" stroke="var(--bk-border)" stroke-width="1"/>
+                  <circle class="p-dot" style="--i:0" cx="70" cy="60" r="3" fill="var(--bk-success)"/>
+                  <circle class="p-dot" style="--i:1" cx="60" cy="110" r="3" fill="var(--bk-mod-monitoreo)"/>
+                  <circle class="p-dot" style="--i:2" cx="95" cy="45" r="3" fill="var(--bk-success)"/>
+                  <circle class="p-dot" style="--i:3" cx="100" cy="142" r="3" fill="var(--bk-warn)"/>
+                  <circle class="p-dot" style="--i:4" cx="120" cy="70" r="3" fill="var(--bk-success)"/>
+                  <circle class="p-dot" style="--i:5" cx="110" cy="125" r="3" fill="var(--bk-mod-monitoreo)"/>
+                  <circle class="p-dot" style="--i:6" cx="150" cy="55" r="3" fill="var(--bk-success)"/>
+                  <circle class="p-dot" style="--i:7" cx="152" cy="148" r="3" fill="var(--bk-warn)"/>
+                  <circle class="p-dot" style="--i:8" cx="175" cy="75" r="3" fill="var(--bk-success)"/>
+                  <circle class="p-dot" style="--i:9" cx="165" cy="130" r="3" fill="var(--bk-mod-monitoreo)"/>
+                  <circle class="p-dot" style="--i:10" cx="200" cy="60" r="3" fill="var(--bk-success)"/>
+                  <circle class="p-dot" style="--i:11" cx="214" cy="144" r="3" fill="var(--bk-warn)"/>
+                  <circle class="p-dot" style="--i:12" cx="85" cy="95" r="3" fill="var(--bk-success)"/>
+                  <circle class="p-dot" style="--i:13" cx="210" cy="125" r="3" fill="var(--bk-mod-monitoreo)"/>
+                  <circle class="p-dot" style="--i:14" cx="140" cy="100" r="3" fill="var(--bk-success)"/>
+                  <circle class="p-dot" style="--i:15" cx="240" cy="105" r="3" fill="var(--bk-mod-monitoreo)"/>
+                  <circle class="p-dot" style="--i:16" cx="190" cy="105" r="3" fill="var(--bk-success)"/>
+                  <circle class="p-dot" style="--i:17" cx="225" cy="85" r="3" fill="var(--bk-success)"/>
+                </svg>
+              </div>
+              <div class="p-legend">
+                <span class="p-leg" style="--c:var(--bk-success)"><i></i>En meta</span>
+                <span class="p-leg" style="--c:var(--bk-mod-monitoreo)"><i></i>En riesgo</span>
+                <span class="p-leg" style="--c:var(--bk-warn)"><i></i>Sin datos</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ============ nota de cierre ============ -->
+    <div class="bb-card p-note">
+      <span class="p-note-dot" aria-hidden="true"></span>
+      <p>Todas las animaciones de estas pantallas usan exclusivamente los tokens de la Física Pulso; ninguna supera 420&#8239;ms.</p>
+    </div>
+
+  </div>
+</div>
+
+<script>
+(function () {
+  var root = document.getElementById('pantallas');
+  if (!root) return;
+  var mq = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
+  function reduced() { return !!(mq && mq.matches); }
+
+  /* formato tabular: miles con coma (es-PE), decimales con punto */
+  function fmt(value, dec) {
+    var parts = value.toFixed(dec).split('.');
+    parts[0] = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+    return parts.join('.');
+  }
+
+  var COUNT_DUR = 600; /* única duración fuera de tokens: counters de KPI */
+
+  function runCounters(mock) {
+    var nodes = mock.querySelectorAll('.p-kpi-num');
+    Array.prototype.forEach.call(nodes, function (el) {
+      var target = parseFloat(el.getAttribute('data-target') || '0');
+      var dec = parseInt(el.getAttribute('data-dec') || '0', 10);
+      if (el._pRaf) cancelAnimationFrame(el._pRaf);
+      if (reduced() || !window.requestAnimationFrame) {
+        el.textContent = fmt(target, dec);
+        return;
+      }
+      var t0 = null;
+      function step(t) {
+        if (t0 === null) t0 = t;
+        var k = Math.min((t - t0) / COUNT_DUR, 1);
+        var e = 1 - Math.pow(1 - k, 3); /* ease-out cúbica */
+        el.textContent = fmt(target * e, dec);
+        if (k < 1) el._pRaf = requestAnimationFrame(step);
+      }
+      el._pRaf = requestAnimationFrame(step);
+    });
+  }
+
+  function play(mock) {
+    mock.classList.remove('p-play');
+    void mock.offsetWidth; /* reflow: relanza las animaciones CSS */
+    mock.classList.add('p-play');
+    runCounters(mock);
+  }
+
+  var mocks = root.querySelectorAll('[data-p-mock]');
+
+  if ('IntersectionObserver' in window) {
+    var io = new IntersectionObserver(function (entries) {
+      entries.forEach(function (en) {
+        if (en.isIntersecting && !en.target.hasAttribute('data-p-seen')) {
+          en.target.setAttribute('data-p-seen', '');
+          play(en.target);
+          io.unobserve(en.target);
+        }
+      });
+    }, { threshold: 0.3 });
+    Array.prototype.forEach.call(mocks, function (m) { io.observe(m); });
+  } else {
+    Array.prototype.forEach.call(mocks, function (m) {
+      m.setAttribute('data-p-seen', '');
+      play(m);
+    });
+  }
+
+  root.addEventListener('click', function (ev) {
+    var t = ev.target;
+    var btn = t && t.closest ? t.closest('[data-p-replay]') : null;
+    if (!btn || !root.contains(btn)) return;
+    var card = btn.closest('.bb-card');
+    var mock = card ? card.querySelector('[data-p-mock]') : null;
+    if (mock) play(mock);
+  });
+})();
+</script>
+</section>

@@ -1,0 +1,25 @@
+/* Tokens base del brand book Prosecnur (espejo de branding/tokens/prosecnur-brand.css) */
+:root{
+  --bk-navy:#002457; --bk-navy-800:#013371; --bk-signal:#2457d6;
+  --bk-ink:#17212f; --bk-ink-soft:#5f6b7a; --bk-ink-faint:#8792a2;
+  --bk-paper:#ffffff; --bk-ice:#fafbff; --bk-mist:#f2f5fa; --bk-canvas:#f3f5f9; --bk-deep:#e9edf5;
+  --bk-border:#e2e7f0; --bk-border-strong:#cbd5e4; --bk-header-row:#f1f3f9;
+  --bk-success:#16a34a; --bk-success-bg:#dcfce7; --bk-success-fg:#166534;
+  --bk-warn:#d97706; --bk-warn-bg:#fff4e0; --bk-warn-fg:#8a5000;
+  --bk-danger:#be123c; --bk-danger-bg:#fef2f2; --bk-danger-fg:#991b1b;
+  --bk-repeat:#c95f20; --bk-repeat-bg:#fdeede; --bk-repeat-fg:#9a4913;
+  --bk-mod-editor:#6d5dfc; --bk-mod-proc:#0f766e; --bk-mod-dash:#2563eb; --bk-mod-rutas:#c2410c;
+  --bk-mod-muestra:#7c3aed; --bk-mod-bitacora:#a16207; --bk-mod-recop:#0891b2; --bk-mod-monitoreo:#be123c;
+  --bk-focus:rgba(0,36,87,.15); --bk-navy-soft:rgba(0,36,87,.08); --bk-navy-border:rgba(0,36,87,.18);
+  --bk-radius:10px; --bk-radius-card:14px; --bk-radius-panel:16px; --bk-radius-lens:20px; --bk-radius-chip:999px;
+  --bk-ctrl-h:28px; --bk-ctrl-h-lg:36px; --bk-ctrl-weight:500;
+  --bk-shadow-low:0 1px 2px rgba(0,36,87,.04);
+  --bk-shadow-soft:0 6px 18px rgba(0,36,87,.06);
+  --bk-shadow-med:0 14px 30px rgba(0,36,87,.08);
+  --bk-shadow-raised:0 1px 1px rgba(15,23,42,.04),0 10px 28px rgba(15,23,42,.07);
+  --bk-dur-press:120ms; --bk-dur-fast:160ms; --bk-dur-base:220ms; --bk-dur-panel:280ms; --bk-dur-slow:420ms;
+  --bk-ease-out:cubic-bezier(.23,1,.32,1); --bk-ease-in-out:cubic-bezier(.77,0,.175,1);
+  --bk-ease-standard:cubic-bezier(.2,0,0,1); --bk-ease-drawer:cubic-bezier(.32,.72,0,1); --bk-ease-productive:cubic-bezier(.16,1,.3,1);
+  --bk-font:-apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;
+  --bk-mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+}

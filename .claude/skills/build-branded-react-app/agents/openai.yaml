@@ -1,0 +1,4 @@
+interface:
+  display_name: "Build Branded React App"
+  short_description: "Build React UI from an approved identity"
+  default_prompt: "Use $build-branded-react-app to implement this React experience from its approved identity.json."

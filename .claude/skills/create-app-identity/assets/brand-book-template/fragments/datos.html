@@ -1,0 +1,347 @@
+<section class="bb-ch" id="datos">
+<style>
+/* ====== 07 · Datos y entregables (todo lo propio con prefijo d-) ====== */
+#datos [class^="d-"],
+#datos [class*=" d-"]{box-sizing:border-box}
+
+/* --- utilidades del capítulo --- */
+.d-rule{margin:16px 0 0;padding:11px 14px;background:var(--bk-ice);border:1px solid var(--bk-border);border-left:3px solid var(--bk-navy);border-radius:var(--bk-radius);font-size:12.5px;color:var(--bk-ink);line-height:1.55}
+.d-rule strong{color:var(--bk-navy)}
+.d-src{margin:12px 0 0;font-family:var(--bk-mono);font-size:10.5px;color:var(--bk-ink-faint);line-height:1.5}
+.d-cap{margin:8px 0 0;font-size:11px;color:var(--bk-ink-faint);line-height:1.45}
+.d-num{font-variant-numeric:tabular-nums}
+.d-svg-t{font-family:var(--bk-font)}
+.d-svg-mono{font-family:var(--bk-mono)}
+.d-chart-scroll{overflow-x:auto;max-width:100%}
+
+/* --- 1 · swatches de la paleta plotly --- */
+.d-swatches{display:grid;grid-template-columns:repeat(auto-fill,minmax(152px,1fr));gap:10px;margin-top:14px}
+.d-sw{display:flex;flex-direction:column;border:1px solid var(--bk-border);border-radius:var(--bk-radius);overflow:hidden;background:var(--bk-paper)}
+.d-sw-chip{height:42px;border-bottom:1px solid var(--bk-border)}
+.d-sw-meta{display:flex;flex-direction:column;gap:2px;padding:8px 10px}
+.d-sw-name{font-size:12px;font-weight:600;color:var(--bk-ink)}
+.d-sw-hex{font-family:var(--bk-mono);font-size:10.5px;color:var(--bk-ink-soft)}
+.d-sw-role{font-size:11px;color:var(--bk-ink-soft);line-height:1.4}
+
+/* --- 2 · escala secuencial --- */
+.d-ramp{display:flex;flex-direction:column;gap:14px;margin-top:14px;max-width:560px}
+.d-ramp-band{width:100%;height:auto;display:block}
+.d-ramp-ends{display:flex;justify-content:space-between;font-size:11px;color:var(--bk-ink-faint);margin-top:-8px}
+.d-ramp-steps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.d-step{border:1px solid var(--bk-border);border-radius:var(--bk-radius);overflow:hidden;background:var(--bk-paper)}
+.d-step-chip{height:34px;border-bottom:1px solid var(--bk-border)}
+.d-step-meta{padding:6px 8px;display:flex;flex-direction:column;gap:1px}
+.d-step-name{font-size:11px;font-weight:600;color:var(--bk-ink)}
+.d-step-hex{font-family:var(--bk-mono);font-size:10px;color:var(--bk-ink-soft)}
+@media (max-width:560px){.d-ramp-steps{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* --- 3 y 4 · layouts chart + reglas --- */
+.d-duo{display:grid;grid-template-columns:minmax(0,1fr) 264px;gap:22px;align-items:start;margin-top:14px}
+.d-duo-line{display:grid;grid-template-columns:minmax(0,340px) minmax(0,1fr);gap:22px;align-items:start;margin-top:14px}
+.d-chart-bars{width:100%;min-width:540px;height:auto;display:block}
+.d-chart-line{width:100%;max-width:340px;height:auto;display:block}
+.d-rules-list{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:8px}
+.d-rules-list li{position:relative;padding-left:18px;font-size:12.5px;color:var(--bk-ink);line-height:1.5}
+.d-rules-list li::before{content:"";position:absolute;left:2px;top:7px;width:7px;height:7px;border-radius:2px;background:var(--bk-navy)}
+@media (max-width:960px){.d-duo{grid-template-columns:1fr}}
+@media (max-width:720px){.d-duo-line{grid-template-columns:1fr}}
+
+/* --- 5 · capa Pulso PDF --- */
+.d-pdf-duo{display:grid;grid-template-columns:minmax(0,380px) minmax(0,1fr);gap:22px;align-items:start;margin-top:14px}
+.d-pdf-stage{background:var(--bk-mist);border:1px solid var(--bk-border);border-radius:var(--bk-radius);padding:16px;display:flex;justify-content:center}
+.d-pdf-mock{width:100%;max-width:346px;height:auto;display:block}
+.d-type-table{width:100%;border-collapse:collapse;margin-top:2px}
+.d-type-table th{font-size:11px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:var(--bk-ink-faint);text-align:left;padding:6px 10px;border-bottom:1px solid var(--bk-border-strong)}
+.d-type-table td{font-size:12.5px;color:var(--bk-ink);padding:6px 10px;border-bottom:1px solid var(--bk-border);line-height:1.4}
+.d-type-table td.d-tk{font-family:var(--bk-mono);font-size:11.5px;color:var(--bk-navy);font-weight:600}
+.d-type-table td.d-pt{font-family:var(--bk-mono);font-size:11.5px;color:var(--bk-ink-soft);font-variant-numeric:tabular-nums;white-space:nowrap}
+@media (max-width:860px){.d-pdf-duo{grid-template-columns:1fr}}
+
+/* --- 6 · PPT y XLSX --- */
+.d-office{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:14px}
+.d-office-block{padding:14px 16px;background:var(--bk-ice);border:1px solid var(--bk-border);border-radius:var(--bk-radius-card)}
+.d-office-h{margin:0 0 8px;font-size:13px;font-weight:600;color:var(--bk-ink)}
+.d-office-p{margin:0;font-size:12.5px;color:var(--bk-ink-soft);line-height:1.55}
+.d-tipos{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:12px}
+.d-tipo{display:flex;align-items:center;gap:9px;padding:6px 9px;background:var(--bk-paper);border:1px solid var(--bk-border);border-radius:var(--bk-radius)}
+.d-tipo-chip{flex:none;width:22px;height:22px;border-radius:6px;border:1px solid var(--bk-border-strong)}
+.d-tipo-meta{display:flex;flex-direction:column;min-width:0}
+.d-tipo-name{font-family:var(--bk-mono);font-size:10.5px;font-weight:600;color:var(--bk-ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.d-tipo-hex{font-family:var(--bk-mono);font-size:10px;color:var(--bk-ink-soft)}
+@media (max-width:760px){.d-office{grid-template-columns:1fr}}
+
+/* --- 7 · cierre --- */
+.d-cierre{text-align:center;background:var(--bk-navy);border-color:var(--bk-navy)}
+.d-cierre-q{margin:0;font-size:15.5px;font-weight:600;line-height:1.5;color:var(--bk-paper);letter-spacing:-.005em}
+.d-cierre-q em{font-style:normal;color:var(--bk-deep);opacity:.85}
+</style>
+
+  <div class="bb-wrap">
+    <div class="bb-ch-head">
+      <span class="bb-ch-num">07 · Datos y entregables</span>
+      <h2>El dato es el protagonista</h2>
+      <p class="bb-ch-lede">La identidad no termina en la interfaz. La misma señal gobierna los gráficos in-app — la paleta Plotly compartida, anclada en el navy — y la cara externa del producto: los PDF, PPT y XLSX que salen firmados con la capa estética Pulso. Un entregable de Prosecnur se reconoce antes de leer el título.</p>
+    </div>
+
+    <div class="bb-stack">
+
+      <!-- 1 · Paleta de visualización -->
+      <div class="bb-card">
+        <h3 class="bb-h3">Paleta de visualización</h3>
+        <p class="bb-spec">Once roles, una fuente única: <code class="bb-code">pulso_plotly_palette()</code>. Todo gráfico de la app — Validación, Analítica, explorador, monitoreo — toma sus colores de aquí, nunca de un hex local.</p>
+        <div class="d-swatches">
+          <div class="d-sw"><div class="d-sw-chip" style="background:#002457"></div><div class="d-sw-meta"><span class="d-sw-name">Primario</span><span class="d-sw-hex">#002457</span><span class="d-sw-role">La serie por defecto: barras, líneas, marca</span></div></div>
+          <div class="d-sw"><div class="d-sw-chip" style="background:#2457d6"></div><div class="d-sw-meta"><span class="d-sw-name">Serie brillante</span><span class="d-sw-hex">#2457d6</span><span class="d-sw-role">Acento: la serie o barra activa</span></div></div>
+          <div class="d-sw"><div class="d-sw-chip" style="background:#16a34a"></div><div class="d-sw-meta"><span class="d-sw-name">Éxito</span><span class="d-sw-hex">#16a34a</span><span class="d-sw-role">Semántico: en meta, cumplimiento</span></div></div>
+          <div class="d-sw"><div class="d-sw-chip" style="background:#d97706"></div><div class="d-sw-meta"><span class="d-sw-name">Alerta</span><span class="d-sw-hex">#d97706</span><span class="d-sw-role">Semántico: atención, ritmo bajo</span></div></div>
+          <div class="d-sw"><div class="d-sw-chip" style="background:#dc2626"></div><div class="d-sw-meta"><span class="d-sw-name">Peligro</span><span class="d-sw-hex">#dc2626</span><span class="d-sw-role">Semántico: fuera de rango, error</span></div></div>
+          <div class="d-sw"><div class="d-sw-chip" style="background:#94a3b8"></div><div class="d-sw-meta"><span class="d-sw-name">Neutro</span><span class="d-sw-hex">#94a3b8</span><span class="d-sw-role">Series de contexto sin señal</span></div></div>
+          <div class="d-sw"><div class="d-sw-chip" style="background:#f8faff"></div><div class="d-sw-meta"><span class="d-sw-name">Superficie</span><span class="d-sw-hex">#f8faff</span><span class="d-sw-role">Panel del gráfico</span></div></div>
+          <div class="d-sw"><div class="d-sw-chip" style="background:#d8e0ef"></div><div class="d-sw-meta"><span class="d-sw-name">Borde</span><span class="d-sw-hex">#d8e0ef</span><span class="d-sw-role">Marco de paneles y tarjetas de chart</span></div></div>
+          <div class="d-sw"><div class="d-sw-chip" style="background:#dbe3f1"></div><div class="d-sw-meta"><span class="d-sw-name">Grid</span><span class="d-sw-hex">#dbe3f1</span><span class="d-sw-role">Retícula horizontal fina</span></div></div>
+          <div class="d-sw"><div class="d-sw-chip" style="background:#1f2933"></div><div class="d-sw-meta"><span class="d-sw-name">Texto</span><span class="d-sw-hex">#1f2933</span><span class="d-sw-role">Títulos y valores</span></div></div>
+          <div class="d-sw"><div class="d-sw-chip" style="background:#5f6b7a"></div><div class="d-sw-meta"><span class="d-sw-name">Texto suave</span><span class="d-sw-hex">#5f6b7a</span><span class="d-sw-role">Ejes, ticks y leyendas</span></div></div>
+        </div>
+        <p class="d-rule"><strong>Una sola fuente para CSS, PDF y Plotly:</strong> el navy ancla las tres capas; los semánticos de chart son los del sistema. Si un color no está en esta paleta, no entra a un gráfico.</p>
+        <p class="d-src">Fuente: api/R/plotly_theme_shared.R · pulso_plotly_palette()</p>
+      </div>
+
+      <!-- 2 · Escala secuencial -->
+      <div class="bb-card">
+        <h3 class="bb-h3">Escala secuencial</h3>
+        <p class="bb-spec">Cuando el color codifica magnitud — mapas de calor, coropléticos del explorador — la escala es una sola: la intensidad del navy, en cuatro pasos interpolables.</p>
+        <div class="d-ramp">
+          <svg class="d-ramp-band" viewBox="0 0 560 40" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Banda continua de la escala secuencial navy, de #dbe8ff a #002457">
+            <defs>
+              <linearGradient id="d-ramp-g" x1="0" y1="0" x2="1" y2="0">
+                <stop offset="0" stop-color="#dbe8ff"/>
+                <stop offset=".333" stop-color="#7aa2f8"/>
+                <stop offset=".667" stop-color="#2457d6"/>
+                <stop offset="1" stop-color="#002457"/>
+              </linearGradient>
+            </defs>
+            <rect x="0.5" y="0.5" width="559" height="39" rx="8" fill="url(#d-ramp-g)" stroke="#d8e0ef"/>
+          </svg>
+          <div class="d-ramp-ends"><span>mínimo</span><span>máximo</span></div>
+          <div class="d-ramp-steps">
+            <div class="d-step"><div class="d-step-chip" style="background:#dbe8ff"></div><div class="d-step-meta"><span class="d-step-name">Paso 1</span><span class="d-step-hex">#dbe8ff</span></div></div>
+            <div class="d-step"><div class="d-step-chip" style="background:#7aa2f8"></div><div class="d-step-meta"><span class="d-step-name">Paso 2</span><span class="d-step-hex">#7aa2f8</span></div></div>
+            <div class="d-step"><div class="d-step-chip" style="background:#2457d6"></div><div class="d-step-meta"><span class="d-step-name">Paso 3</span><span class="d-step-hex">#2457d6</span></div></div>
+            <div class="d-step"><div class="d-step-chip" style="background:#002457"></div><div class="d-step-meta"><span class="d-step-name">Paso 4</span><span class="d-step-hex">#002457</span></div></div>
+          </div>
+        </div>
+        <p class="d-rule"><strong>Secuencial = intensidad del navy.</strong> Nunca arcoíris: una sola dimensión de dato pide una sola dimensión de color. El paso más oscuro es siempre el dato máximo.</p>
+        <p class="d-src">Fuente: api/R/explorador_view_builders.R · colorRampPalette(c("#dbe8ff", "#7aa2f8", "#2457d6", "#002457"))</p>
+      </div>
+
+      <!-- 3 · Anatomía de un gráfico -->
+      <div class="bb-card">
+        <h3 class="bb-h3">Anatomía de un gráfico Prosecnur</h3>
+        <p class="bb-spec">Un gráfico de la casa se reconoce por lo que no tiene: nada de decoración, un solo acento, y la tinta al servicio del número. Este ejemplar contiene todas las reglas.</p>
+        <div class="d-duo">
+          <div class="d-chart-scroll">
+            <svg class="d-chart-bars d-svg-t" viewBox="0 0 640 280" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Gráfico de barras ejemplar: avance de campo por distrito, seis distritos ordenados por valor, con Cerro Colorado destacado en azul señal">
+              <rect x="0.5" y="0.5" width="639" height="279" rx="10" fill="#f8faff" stroke="#d8e0ef"/>
+              <text x="20" y="28" font-size="13" font-weight="600" fill="#1f2933">Avance de campo por distrito</text>
+              <!-- grid horizontal -->
+              <line x1="64" y1="48" x2="616" y2="48" stroke="#dbe3f1" stroke-width="1"/>
+              <line x1="64" y1="93" x2="616" y2="93" stroke="#dbe3f1" stroke-width="1"/>
+              <line x1="64" y1="138" x2="616" y2="138" stroke="#dbe3f1" stroke-width="1"/>
+              <line x1="64" y1="183" x2="616" y2="183" stroke="#dbe3f1" stroke-width="1"/>
+              <line x1="64" y1="228" x2="616" y2="228" stroke="#dbe3f1" stroke-width="1"/>
+              <!-- eje Y: labels soft, sin línea dura -->
+              <text class="d-num" x="56" y="231.5" font-size="11" fill="#5f6b7a" text-anchor="end">0</text>
+              <text class="d-num" x="56" y="186.5" font-size="11" fill="#5f6b7a" text-anchor="end">300</text>
+              <text class="d-num" x="56" y="141.5" font-size="11" fill="#5f6b7a" text-anchor="end">600</text>
+              <text class="d-num" x="56" y="96.5" font-size="11" fill="#5f6b7a" text-anchor="end">900</text>
+              <text class="d-num" x="56" y="51.5" font-size="11" fill="#5f6b7a" text-anchor="end">1,200</text>
+              <!-- barras (máxima en primary_bright) -->
+              <rect x="82" y="47.4" width="56" height="180.6" rx="2" fill="#2457d6"/>
+              <rect x="174" y="73.2" width="56" height="154.8" rx="2" fill="#002457"/>
+              <rect x="266" y="98.8" width="56" height="129.2" rx="2" fill="#002457"/>
+              <rect x="358" y="116.5" width="56" height="111.5" rx="2" fill="#002457"/>
+              <rect x="450" y="139.2" width="56" height="88.8" rx="2" fill="#002457"/>
+              <rect x="542" y="165.4" width="56" height="62.6" rx="2" fill="#002457"/>
+              <!-- valores sobre barra -->
+              <text class="d-num" x="110" y="40.4" font-size="11" font-weight="600" fill="#2457d6" text-anchor="middle">1,204</text>
+              <text class="d-num" x="202" y="66.2" font-size="11" font-weight="600" fill="#1f2933" text-anchor="middle">1,032</text>
+              <text class="d-num" x="294" y="91.8" font-size="11" font-weight="600" fill="#1f2933" text-anchor="middle">861</text>
+              <text class="d-num" x="386" y="109.5" font-size="11" font-weight="600" fill="#1f2933" text-anchor="middle">743</text>
+              <text class="d-num" x="478" y="132.2" font-size="11" font-weight="600" fill="#1f2933" text-anchor="middle">592</text>
+              <text class="d-num" x="570" y="158.4" font-size="11" font-weight="600" fill="#1f2933" text-anchor="middle">417</text>
+              <!-- categorías -->
+              <text x="110" y="246" font-size="11" fill="#5f6b7a" text-anchor="middle">Cerro Colorado</text>
+              <text x="202" y="246" font-size="11" fill="#5f6b7a" text-anchor="middle">Paucarpata</text>
+              <text x="294" y="246" font-size="11" fill="#5f6b7a" text-anchor="middle">Cayma</text>
+              <text x="386" y="246" font-size="11" fill="#5f6b7a" text-anchor="middle">Yanahuara</text>
+              <text x="478" y="246" font-size="11" fill="#5f6b7a" text-anchor="middle">Sachaca</text>
+              <text x="570" y="246" font-size="11" fill="#5f6b7a" text-anchor="middle">Characato</text>
+              <!-- fuente (una serie: sin leyenda) -->
+              <text x="20" y="266" font-size="10.5" fill="#8792a2">Fuente: Monitoreo de campo · Encuestas efectivas al corte · Julio 2026</text>
+            </svg>
+          </div>
+          <ul class="d-rules-list">
+            <li>Sin 3D. Sin sombras en las marcas. Sin degradados decorativos.</li>
+            <li>Grid sutil y siempre horizontal; los ejes no llevan línea dura.</li>
+            <li>El eje Y arranca en 0 cuando hay barras — sin excepciones.</li>
+            <li>Categorías ordenadas por valor, salvo ordinales (orden fijo de la escala).</li>
+            <li>Un solo acento por gráfico: la serie activa o el máximo, en azul señal.</li>
+            <li>Valores en tabular-nums, miles con coma (es-PE).</li>
+            <li>Leyenda solo si hay más de una serie; aquí la fuente basta.</li>
+            <li>Título 13/600 tinta arriba a la izquierda; fuente 10.5 bruma abajo.</li>
+          </ul>
+        </div>
+      </div>
+
+      <!-- 4 · Línea y énfasis de endpoint -->
+      <div class="bb-card">
+        <h3 class="bb-h3">Línea y énfasis de endpoint</h3>
+        <p class="bb-spec">En series de tiempo — ritmo diario, acumulados de campo — la pregunta del lector es siempre la misma: ¿cómo vamos hoy? La composición responde exactamente eso.</p>
+        <div class="d-duo-line">
+          <div>
+            <svg class="d-chart-line d-svg-t" viewBox="0 0 300 120" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Gráfico de línea del ritmo diario de encuestas: catorce días en ascenso, con el último punto destacado en azul señal y el valor 142">
+              <line x1="10" y1="66" x2="262" y2="66" stroke="#dbe3f1" stroke-width="1"/>
+              <line x1="10" y1="110" x2="262" y2="110" stroke="#dbe3f1" stroke-width="1"/>
+              <path d="M10,102 L29,89 L49,96 L68,80 L88,73 L107,76 L126,61 L146,67 L165,54 L184,46 L204,52 L223,38 L243,33 L262,22 L262,110 L10,110 Z" fill="#002457" fill-opacity=".06"/>
+              <polyline points="10,102 29,89 49,96 68,80 88,73 107,76 126,61 146,67 165,54 184,46 204,52 223,38 243,33 262,22" fill="none" stroke="#002457" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+              <circle cx="262" cy="22" r="4" fill="#2457d6" stroke="#ffffff" stroke-width="1.5"/>
+              <text class="d-num" x="271" y="26" font-size="11" font-weight="600" fill="#2457d6">142</text>
+            </svg>
+            <p class="d-cap">Ritmo diario de encuestas efectivas · últimos 14 días</p>
+          </div>
+          <div>
+            <ul class="d-rules-list">
+              <li>Línea navy de 2 px; área bajo la curva en navy al 6 % — presencia, no peso.</li>
+              <li><strong>El endpoint es la noticia:</strong> se enfatiza el final (dot en azul señal + valor tabular), nunca todos los puntos.</li>
+              <li>Grid mínimo: dos referencias horizontales bastan para leer la pendiente.</li>
+              <li>Sin marcadores intermedios ni etiquetas por punto; la forma de la curva ya cuenta la historia.</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+
+      <!-- 5 · La capa Pulso PDF -->
+      <div class="bb-card">
+        <h3 class="bb-h3">La capa Pulso PDF</h3>
+        <p class="bb-spec">Todos los motores de PDF — libro de códigos, avances, producción — comparten el kit de familia: paleta navy, cabecera con regla, tablas estructuradas y el pie logo · periodo · página. El layout del contenido lo compone cada motor.</p>
+        <div class="d-pdf-duo">
+          <div class="d-pdf-stage">
+            <svg class="d-pdf-mock d-svg-t" viewBox="0 0 346 340" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Mockup de una página PDF Pulso: cabecera con título navy y regla, tabla estructurada con encabezado y zebra, y pie con logo, periodo y número de página">
+              <!-- página -->
+              <rect x="8" y="6" width="236" height="328" fill="#ffffff" stroke="var(--bk-border-strong)"/>
+              <!-- cabecera -->
+              <text x="26" y="34" font-size="11" font-weight="700" fill="#002457">Libro de códigos — Estudio ACNUR CG</text>
+              <text x="26" y="46" font-size="6.5" fill="#5f6b7a">Instrumento v3 · 128 variables · Base procesable n = 1,283</text>
+              <line x1="26" y1="54" x2="226" y2="54" stroke="#002457" stroke-width="1.1"/>
+              <!-- sección A -->
+              <text x="26" y="70" font-size="7.5" font-weight="600" fill="#002457">A · Caracterización</text>
+              <rect x="26" y="76" width="200" height="14" fill="#e9eef6"/>
+              <text x="30" y="85.5" font-size="6" font-weight="600" fill="#1f2933">Código</text>
+              <text x="88" y="85.5" font-size="6" font-weight="600" fill="#1f2933">Etiqueta</text>
+              <text x="222" y="85.5" font-size="6" font-weight="600" fill="#1f2933" text-anchor="end">n</text>
+              <line x1="26" y1="90" x2="226" y2="90" stroke="#c3ccdb" stroke-width="0.7"/>
+              <rect x="26" y="103" width="200" height="13" fill="#f6f8fb"/>
+              <rect x="26" y="129" width="200" height="13" fill="#f6f8fb"/>
+              <rect x="26" y="155" width="200" height="13" fill="#f6f8fb"/>
+              <rect x="26" y="181" width="200" height="13" fill="#f6f8fb"/>
+              <text class="d-svg-mono" x="30" y="99" font-size="5.8" fill="#1f2933">p01_sexo</text><text x="88" y="99" font-size="6" fill="#1f2933">Sexo de la persona encuestada</text><text class="d-num" x="222" y="99" font-size="6" fill="#1f2933" text-anchor="end">1,283</text>
+              <text class="d-svg-mono" x="30" y="112" font-size="5.8" fill="#1f2933">p02_edad</text><text x="88" y="112" font-size="6" fill="#1f2933">Edad en años cumplidos</text><text class="d-num" x="222" y="112" font-size="6" fill="#1f2933" text-anchor="end">1,283</text>
+              <text class="d-svg-mono" x="30" y="125" font-size="5.8" fill="#1f2933">p03_nac</text><text x="88" y="125" font-size="6" fill="#1f2933">País de nacimiento</text><text class="d-num" x="222" y="125" font-size="6" fill="#1f2933" text-anchor="end">1,281</text>
+              <text class="d-svg-mono" x="30" y="138" font-size="5.8" fill="#1f2933">p04_dist</text><text x="88" y="138" font-size="6" fill="#1f2933">Distrito de residencia actual</text><text class="d-num" x="222" y="138" font-size="6" fill="#1f2933" text-anchor="end">1,283</text>
+              <text class="d-svg-mono" x="30" y="151" font-size="5.8" fill="#1f2933">p05_tiempo</text><text x="88" y="151" font-size="6" fill="#1f2933">Tiempo de residencia en el Perú</text><text class="d-num" x="222" y="151" font-size="6" fill="#1f2933" text-anchor="end">1,279</text>
+              <text class="d-svg-mono" x="30" y="164" font-size="5.8" fill="#1f2933">p06_estatus</text><text x="88" y="164" font-size="6" fill="#1f2933">Estatus migratorio actual</text><text class="d-num" x="222" y="164" font-size="6" fill="#1f2933" text-anchor="end">1,264</text>
+              <text class="d-svg-mono" x="30" y="177" font-size="5.8" fill="#1f2933">p07_trabajo</text><text x="88" y="177" font-size="6" fill="#1f2933">Condición de actividad económica</text><text class="d-num" x="222" y="177" font-size="6" fill="#1f2933" text-anchor="end">1,270</text>
+              <text class="d-svg-mono" x="30" y="190" font-size="5.8" fill="#1f2933">p08_ingreso</text><text x="88" y="190" font-size="6" fill="#1f2933">Ingreso mensual del hogar</text><text class="d-num" x="222" y="190" font-size="6" fill="#1f2933" text-anchor="end">1,144</text>
+              <rect x="26" y="76" width="200" height="118" fill="none" stroke="#c3ccdb" stroke-width="0.7"/>
+              <line x1="84" y1="76" x2="84" y2="194" stroke="#c9d1de" stroke-width="0.5"/>
+              <line x1="200" y1="76" x2="200" y2="194" stroke="#c9d1de" stroke-width="0.5"/>
+              <text x="26" y="205" font-size="5.5" fill="#8792a2">Valores especiales: 90 No aplica · 94 NS/NR · 98 No sabe · 99 No responde</text>
+              <!-- sección B -->
+              <text x="26" y="224" font-size="7.5" font-weight="600" fill="#002457">B · Trayectoria migratoria</text>
+              <rect x="26" y="230" width="200" height="14" fill="#e9eef6"/>
+              <text x="30" y="239.5" font-size="6" font-weight="600" fill="#1f2933">Código</text>
+              <text x="88" y="239.5" font-size="6" font-weight="600" fill="#1f2933">Etiqueta</text>
+              <text x="222" y="239.5" font-size="6" font-weight="600" fill="#1f2933" text-anchor="end">n</text>
+              <line x1="26" y1="244" x2="226" y2="244" stroke="#c3ccdb" stroke-width="0.7"/>
+              <rect x="26" y="257" width="200" height="13" fill="#f6f8fb"/>
+              <rect x="26" y="283" width="200" height="13" fill="#f6f8fb"/>
+              <text class="d-svg-mono" x="30" y="253" font-size="5.8" fill="#1f2933">p09_ruta</text><text x="88" y="253" font-size="6" fill="#1f2933">Ruta de ingreso al país</text><text class="d-num" x="222" y="253" font-size="6" fill="#1f2933" text-anchor="end">1,262</text>
+              <text class="d-svg-mono" x="30" y="266" font-size="5.8" fill="#1f2933">p10_docs</text><text x="88" y="266" font-size="6" fill="#1f2933">Documentación al ingresar</text><text class="d-num" x="222" y="266" font-size="6" fill="#1f2933" text-anchor="end">1,254</text>
+              <text class="d-svg-mono" x="30" y="279" font-size="5.8" fill="#1f2933">p11_motivo</text><text x="88" y="279" font-size="6" fill="#1f2933">Motivo principal de salida</text><text class="d-num" x="222" y="279" font-size="6" fill="#1f2933" text-anchor="end">1,270</text>
+              <text class="d-svg-mono" x="30" y="292" font-size="5.8" fill="#1f2933">p12_retorno</text><text x="88" y="292" font-size="6" fill="#1f2933">Intención de retorno en 12 meses</text><text class="d-num" x="222" y="292" font-size="6" fill="#1f2933" text-anchor="end">1,238</text>
+              <rect x="26" y="230" width="200" height="66" fill="none" stroke="#c3ccdb" stroke-width="0.7"/>
+              <line x1="84" y1="230" x2="84" y2="296" stroke="#c9d1de" stroke-width="0.5"/>
+              <line x1="200" y1="230" x2="200" y2="296" stroke="#c9d1de" stroke-width="0.5"/>
+              <!-- pie -->
+              <line x1="26" y1="316" x2="226" y2="316" stroke="#d8e0ef" stroke-width="0.7"/>
+              <text x="26" y="326" font-size="6.5" font-weight="700" fill="#002457">PULSO PUCP</text>
+              <text x="126" y="326" font-size="6" fill="#5f6b7a" text-anchor="middle">Julio 2026</text>
+              <text class="d-num" x="226" y="326" font-size="6" fill="#5f6b7a" text-anchor="end">Pág. 3</text>
+              <!-- callouts -->
+              <line x1="246" y1="30" x2="254" y2="30" stroke="var(--bk-border-strong)" stroke-dasharray="2 2"/>
+              <text class="d-svg-mono" x="258" y="32.5" font-size="6.5" fill="var(--bk-ink-faint)">título 15 pt navy</text>
+              <line x1="246" y1="54" x2="254" y2="54" stroke="var(--bk-border-strong)" stroke-dasharray="2 2"/>
+              <text class="d-svg-mono" x="258" y="56.5" font-size="6.5" fill="var(--bk-ink-faint)">regla navy 1.1</text>
+              <line x1="246" y1="83" x2="254" y2="83" stroke="var(--bk-border-strong)" stroke-dasharray="2 2"/>
+              <text class="d-svg-mono" x="258" y="85.5" font-size="6.5" fill="var(--bk-ink-faint)">header #e9eef6</text>
+              <line x1="246" y1="109" x2="254" y2="109" stroke="var(--bk-border-strong)" stroke-dasharray="2 2"/>
+              <text class="d-svg-mono" x="258" y="111.5" font-size="6.5" fill="var(--bk-ink-faint)">zebra #f6f8fb</text>
+              <line x1="246" y1="194" x2="254" y2="194" stroke="var(--bk-border-strong)" stroke-dasharray="2 2"/>
+              <text class="d-svg-mono" x="258" y="196.5" font-size="6.5" fill="var(--bk-ink-faint)">marco #c3ccdb</text>
+              <line x1="246" y1="316" x2="254" y2="316" stroke="var(--bk-border-strong)" stroke-dasharray="2 2"/>
+              <text class="d-svg-mono" x="258" y="318.5" font-size="6.5" fill="var(--bk-ink-faint)">hairline #d8e0ef</text>
+              <line x1="246" y1="326" x2="254" y2="326" stroke="var(--bk-border-strong)" stroke-dasharray="2 2"/>
+              <text class="d-svg-mono" x="258" y="328.5" font-size="6.5" fill="var(--bk-ink-faint)">logo · periodo · pág.</text>
+            </svg>
+          </div>
+          <div>
+            <table class="d-type-table">
+              <thead><tr><th>Token</th><th>pt</th><th>Uso</th></tr></thead>
+              <tbody>
+                <tr><td class="d-tk">title</td><td class="d-pt">15</td><td>Título de cabecera — bold, navy</td></tr>
+                <tr><td class="d-tk">subtitle</td><td class="d-pt">9.5</td><td>Subtítulo de cabecera — soft</td></tr>
+                <tr><td class="d-tk">section</td><td class="d-pt">13</td><td>Título de sección o de página en dashboards</td></tr>
+                <tr><td class="d-tk">body</td><td class="d-pt">8.0</td><td>Cuerpo de texto</td></tr>
+                <tr><td class="d-tk">code</td><td class="d-pt">7.8</td><td>Código y celdas de tabla</td></tr>
+                <tr><td class="d-tk">footer</td><td class="d-pt">8.0</td><td>Periodo y número de página</td></tr>
+                <tr><td class="d-tk">caption</td><td class="d-pt">6.4</td><td>Etiquetas de KPI y captions</td></tr>
+              </tbody>
+            </table>
+            <p class="d-rule"><strong>Dos capas.</strong> El kit de familia es normativo — paleta navy, cabecera y pie, logo con corrección de aspecto, tablas estructuradas. El layout es libre por motor: el codebook compone a dos columnas, el avance territorial arma un dashboard apaisado.</p>
+            <p class="d-src">Fuente: api/R/pulso_pdf_theme.R · pulso_pdf_tokens() / pulso_pdf_type() · docs/pdf/pulso-pdf-design-system.md</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- 6 · PPT y XLSX -->
+      <div class="bb-card">
+        <h3 class="bb-h3">PPT y XLSX</h3>
+        <p class="bb-spec">Los entregables de oficina hablan el mismo idioma que la app, cada uno con su acento propio.</p>
+        <div class="d-office">
+          <div class="d-office-block">
+            <h4 class="d-office-h">PPT — la familia en diapositivas</h4>
+            <p class="d-office-p">Hereda la paleta navy con acentos semánticos y la tipografía del sistema. Los gráficos de slide siguen las mismas reglas de anatomía: un acento, grid sutil, valores tabulares. Nada de plantillas ajenas de Office.</p>
+          </div>
+          <div class="d-office-block">
+            <h4 class="d-office-h">XLSX — el color como lenguaje de tipo</h4>
+            <p class="d-office-p">Las plantillas usan los colores canónicos de tipo de pregunta: el analista que domina el flujo xlsx↔app reconoce cada columna de un vistazo.</p>
+            <div class="d-tipos">
+              <div class="d-tipo"><span class="d-tipo-chip" style="background:#E2F0D9"></span><span class="d-tipo-meta"><span class="d-tipo-name">select_multiple</span><span class="d-tipo-hex">#E2F0D9</span></span></div>
+              <div class="d-tipo"><span class="d-tipo-chip" style="background:#D9E1F2"></span><span class="d-tipo-meta"><span class="d-tipo-name">select_one</span><span class="d-tipo-hex">#D9E1F2</span></span></div>
+              <div class="d-tipo"><span class="d-tipo-chip" style="background:#E6D9F2"></span><span class="d-tipo-meta"><span class="d-tipo-name">integer</span><span class="d-tipo-hex">#E6D9F2</span></span></div>
+              <div class="d-tipo"><span class="d-tipo-chip" style="background:#FFF2CC"></span><span class="d-tipo-meta"><span class="d-tipo-name">text</span><span class="d-tipo-hex">#FFF2CC</span></span></div>
+            </div>
+          </div>
+        </div>
+        <p class="d-rule"><strong>El logo en entregables sale siempre de <code class="bb-code">branding/logo/</code></strong> — nunca redibujado, nunca deformado: los motores aplican corrección de aspecto sobre el asset canónico.</p>
+        <p class="d-src">Fuente: frontend/src/app/theme.css · --tipo-*-bg · api/R/codificacion_flujo_hibrido.R · tipo_hex()</p>
+      </div>
+
+      <!-- 7 · Cierre -->
+      <div class="bb-card d-cierre">
+        <p class="d-cierre-q">«Si un número aparece en pantalla, en un PDF y en un PPT, debe contar <em>la misma historia con la misma paleta</em>.»</p>
+      </div>
+
+    </div>
+  </div>
+</section>

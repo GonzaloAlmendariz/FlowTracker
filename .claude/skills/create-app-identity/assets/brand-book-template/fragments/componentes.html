@@ -1,0 +1,1105 @@
+<section class="bb-ch" id="componentes">
+<style>
+/* ============================================================
+   Componentes UI — fragmento del brand book Prosecnur
+   Prefijo de clase: c-  ·  Estados sancionados: is-*
+   Solo tokens --bk-* para color / espaciado / motion.
+   ============================================================ */
+
+#componentes{color:var(--bk-ink);font-size:15px;line-height:1.55}
+
+/* ---------- Cabecera de sección ---------- */
+.c-head{margin-bottom:32px}
+.c-kicker{margin:0 0 8px;font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--bk-ink-faint)}
+.c-title{margin:0;font-size:22px;line-height:1.25;font-weight:640;letter-spacing:-.01em;color:var(--bk-navy)}
+.c-lead{margin:8px 0 0;font-size:14px;line-height:1.55;color:var(--bk-ink-soft);max-width:640px}
+
+/* ---------- Tarjeta de bloque ---------- */
+.c-block{background:var(--bk-paper);border:1px solid var(--bk-border);border-radius:var(--bk-radius-panel);padding:24px}
+.c-block + .c-block{margin-top:32px}
+.c-block-head{margin-bottom:24px}
+.c-block-title{margin:0;display:flex;align-items:baseline;gap:8px;font-size:17px;font-weight:600;color:var(--bk-ink)}
+.c-block-num{font-family:var(--bk-mono);font-size:13px;font-weight:500;color:var(--bk-ink-soft);font-variant-numeric:tabular-nums}
+.c-block-spec{margin:4px 0 0;font-size:12px;line-height:1.5;color:var(--bk-ink-soft)}
+
+/* ---------- Utilitarios compartidos ---------- */
+.c-sub{margin:24px 0 12px;font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--bk-ink-faint)}
+.c-caption{font-size:11px;color:var(--bk-ink-faint)}
+.c-tabular{font-variant-numeric:tabular-nums}
+.c-scroll{overflow-x:auto}
+.c-row{display:flex;flex-wrap:wrap;gap:16px;align-items:flex-end}
+.c-spec-item{display:flex;flex-direction:column;gap:8px;align-items:flex-start}
+.c-grid-2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.c-grid-3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.c-grid-4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px}
+@media (max-width:860px){
+  .c-grid-4{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .c-grid-3{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media (max-width:560px){
+  .c-grid-2,.c-grid-3,.c-grid-4{grid-template-columns:minmax(0,1fr)}
+}
+
+/* Iconos lucide-style: trazo 1.5, extremos redondeados, currentColor. */
+.c-ic{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.c-ic--12{width:12px;height:12px}
+.c-ic--18{width:18px;height:18px}
+.c-ic--20{width:20px;height:20px}
+.c-ic--40{width:40px;height:40px}
+.c-spin{animation:c-rot 800ms linear infinite}
+
+/* ---------- 01 · Botones ---------- */
+.c-btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:var(--bk-ctrl-h);padding:0 12px;border:1px solid transparent;border-radius:var(--bk-radius);font-family:inherit;font-size:13px;font-weight:var(--bk-ctrl-weight);line-height:1;cursor:pointer;user-select:none;-webkit-user-select:none;transition:background-color var(--bk-dur-fast) var(--bk-ease-out),color var(--bk-dur-fast) var(--bk-ease-out),border-color var(--bk-dur-fast) var(--bk-ease-out),box-shadow var(--bk-dur-fast) var(--bk-ease-out),transform var(--bk-dur-press) var(--bk-ease-out)}
+.c-btn:active,.c-btn.is-active{transform:scale(.98)}
+.c-btn:focus-visible,.c-btn.is-focus{outline:none;box-shadow:0 0 0 3px var(--bk-focus)}
+.c-btn:disabled{opacity:.5;cursor:not-allowed;transform:none}
+.c-btn.is-loading{pointer-events:none}
+.c-btn--lg{height:var(--bk-ctrl-h-lg);padding:0 16px}
+.c-btn--icon{width:var(--bk-ctrl-h);padding:0}
+.c-btn--icon.c-btn--lg{width:var(--bk-ctrl-h-lg)}
+.c-btn--primary{background:var(--bk-navy);color:var(--bk-paper)}
+.c-btn--primary:hover:not(:disabled),.c-btn--primary.is-hover{background:var(--bk-navy-800)}
+.c-btn--tonal{background:var(--bk-navy-soft);color:var(--bk-navy)}
+.c-btn--tonal:hover:not(:disabled),.c-btn--tonal.is-hover{background:var(--bk-focus)}
+.c-btn--ghost{background:transparent;border-color:var(--bk-border-strong);color:var(--bk-ink)}
+.c-btn--ghost:hover:not(:disabled),.c-btn--ghost.is-hover{background:var(--bk-mist)}
+.c-btn--danger{background:var(--bk-danger);color:var(--bk-paper)}
+.c-btn--danger:hover:not(:disabled),.c-btn--danger.is-hover{background:var(--bk-danger-fg)}
+.c-btn--link{background:transparent;color:var(--bk-signal);padding:0 4px}
+.c-btn--link:hover:not(:disabled),.c-btn--link.is-hover{text-decoration:underline}
+.c-btn-grid{display:grid;grid-template-columns:96px repeat(6,minmax(108px,1fr));gap:16px;align-items:center;justify-items:start;min-width:840px}
+.c-grid-h{font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--bk-ink-faint)}
+.c-grid-v{font-size:12px;font-weight:500;color:var(--bk-ink-soft)}
+
+/* ---------- 02 · Campos ---------- */
+.c-field{display:flex;flex-direction:column;gap:4px;min-width:0}
+.c-label{font-size:12px;font-weight:500;color:var(--bk-ink)}
+.c-hint{font-size:12px;color:var(--bk-ink-faint)}
+.c-err{font-size:12px;color:var(--bk-danger-fg)}
+.c-input,.c-select,.c-textarea{width:100%;font-family:inherit;font-size:13px;color:var(--bk-ink);background:var(--bk-paper);border:1px solid var(--bk-border-strong);border-radius:var(--bk-radius);transition:border-color var(--bk-dur-fast) var(--bk-ease-out),box-shadow var(--bk-dur-fast) var(--bk-ease-out)}
+.c-input,.c-select{height:var(--bk-ctrl-h);padding:0 8px}
+.c-textarea{min-height:72px;padding:8px;resize:vertical;line-height:1.45}
+.c-input::placeholder,.c-textarea::placeholder{color:var(--bk-ink-faint)}
+.c-input:focus-visible,.c-select:focus-visible,.c-textarea:focus-visible,
+.c-input.is-focus,.c-select.is-focus,.c-textarea.is-focus{outline:none;border-color:var(--bk-navy);box-shadow:0 0 0 3px var(--bk-focus)}
+.c-input.c-input--error{border-color:var(--bk-danger)}
+.c-input:disabled,.c-select:disabled,.c-textarea:disabled{opacity:.5;cursor:not-allowed;background:var(--bk-mist)}
+.c-inwrap{position:relative}
+.c-inwrap > .c-ic{position:absolute;left:8px;top:50%;transform:translateY(-50%);color:var(--bk-ink-faint);pointer-events:none}
+.c-inwrap > .c-input{padding-left:28px}
+.c-selwrap{position:relative}
+.c-selwrap > .c-ic{position:absolute;right:8px;top:50%;transform:translateY(-50%);color:var(--bk-ink-soft);pointer-events:none}
+.c-select{appearance:none;-webkit-appearance:none;padding-right:28px}
+
+/* ---------- 03 · Selección ---------- */
+.c-opt-col{display:flex;flex-direction:column;gap:12px;align-items:flex-start}
+.c-opt{position:relative;display:inline-flex;align-items:center;gap:8px;font-size:13px;font-weight:var(--bk-ctrl-weight);color:var(--bk-ink);cursor:pointer}
+.c-opt input{position:absolute;opacity:0;width:1px;height:1px;margin:0}
+.c-opt.is-disabled{opacity:.5;cursor:not-allowed}
+.c-box{width:16px;height:16px;border:1px solid var(--bk-border-strong);border-radius:4px;background:var(--bk-paper);display:grid;place-items:center;color:var(--bk-paper);flex:none;transition:background-color var(--bk-dur-fast) var(--bk-ease-out),border-color var(--bk-dur-fast) var(--bk-ease-out),box-shadow var(--bk-dur-fast) var(--bk-ease-out)}
+.c-box svg{width:12px;height:12px;fill:none;stroke:currentColor;stroke-width:3;stroke-linecap:round;stroke-linejoin:round;opacity:0;transform:scale(.6);transition:opacity var(--bk-dur-press) var(--bk-ease-out),transform var(--bk-dur-press) var(--bk-ease-out)}
+.c-opt input:checked + .c-box{background:var(--bk-navy);border-color:var(--bk-navy)}
+.c-opt input:checked + .c-box svg{opacity:1;transform:scale(1)}
+.c-opt input:focus-visible + .c-box,
+.c-opt input:focus-visible + .c-radio{box-shadow:0 0 0 3px var(--bk-focus)}
+.c-radio{width:16px;height:16px;border:1px solid var(--bk-border-strong);border-radius:var(--bk-radius-chip);background:var(--bk-paper);display:grid;place-items:center;flex:none;transition:background-color var(--bk-dur-fast) var(--bk-ease-out),border-color var(--bk-dur-fast) var(--bk-ease-out),box-shadow var(--bk-dur-fast) var(--bk-ease-out)}
+.c-radio::after{content:"";width:6px;height:6px;border-radius:var(--bk-radius-chip);background:var(--bk-paper);transform:scale(0);transition:transform var(--bk-dur-press) var(--bk-ease-out)}
+.c-opt input:checked + .c-radio{background:var(--bk-navy);border-color:var(--bk-navy)}
+.c-opt input:checked + .c-radio::after{transform:scale(1)}
+/* Switch maestro (canoniza .pulso-switch de la app): 44×24, track cóncavo,
+   knob 18 elevado que desliza left 2→22. El encendido es el gradiente del
+   primario; la presión comprime el track (press/120). */
+.c-sw{position:relative;width:44px;height:24px;border-radius:var(--bk-radius-chip);border:1px solid color-mix(in srgb,var(--bk-border-strong) 84%,var(--bk-paper) 16%);background:linear-gradient(180deg,var(--bk-mist),var(--bk-deep));box-shadow:inset 0 1px 2px rgba(15,23,42,.12),inset 0 -1px 0 rgba(255,255,255,.72);flex:none;transition:background var(--bk-dur-fast) var(--bk-ease-out),border-color var(--bk-dur-fast) var(--bk-ease-out),box-shadow var(--bk-dur-fast) var(--bk-ease-out),transform var(--bk-dur-press) var(--bk-ease-out)}
+.c-sw::after{content:"";position:absolute;top:2px;left:2px;width:18px;height:18px;border-radius:var(--bk-radius-chip);background:var(--bk-paper);box-shadow:0 1px 2px rgba(15,23,42,.22);transition:left var(--bk-dur-fast) var(--bk-ease-out)}
+.c-opt input:checked + .c-sw{border-color:color-mix(in srgb,var(--bk-navy) 84%,var(--bk-paper) 16%);background:linear-gradient(180deg,color-mix(in srgb,var(--bk-navy) 88%,var(--bk-paper)),var(--bk-navy));box-shadow:inset 0 1px 1px rgba(255,255,255,.2),0 1px 2px rgba(0,36,87,.12)}
+.c-opt input:checked + .c-sw::after{left:22px}
+.c-opt:not(.is-disabled):active .c-sw{transform:scale(.97)}
+.c-opt input:focus-visible + .c-sw{box-shadow:inset 0 1px 2px rgba(15,23,42,.12),inset 0 -1px 0 rgba(255,255,255,.72),0 0 0 4px var(--bk-focus)}
+.c-opt input:checked:focus-visible + .c-sw{box-shadow:inset 0 1px 1px rgba(255,255,255,.2),0 1px 2px rgba(0,36,87,.12),0 0 0 4px var(--bk-focus)}
+
+/* ---------- 04 · Chips y badges ---------- */
+.c-chip-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.c-chip{display:inline-flex;align-items:center;gap:8px;height:24px;padding:0 8px;border:1px solid transparent;border-radius:var(--bk-radius-chip);font-size:12px;font-weight:500;white-space:nowrap}
+.c-dot{width:6px;height:6px;border-radius:var(--bk-radius-chip);background:var(--c-acc,currentColor);flex:none}
+.c-chip--ok{background:var(--bk-success-bg);color:var(--bk-success-fg)}
+.c-chip--ok .c-dot{background:var(--bk-success)}
+.c-chip--warn{background:var(--bk-warn-bg);color:var(--bk-warn-fg)}
+.c-chip--warn .c-dot{background:var(--bk-warn)}
+.c-chip--danger{background:var(--bk-danger-bg);color:var(--bk-danger-fg)}
+.c-chip--danger .c-dot{background:var(--bk-danger)}
+.c-chip--info{background:var(--bk-navy-soft);color:var(--bk-navy)}
+.c-chip--info .c-dot{background:var(--bk-signal)}
+.c-chip--repeat{background:var(--bk-repeat-bg);color:var(--bk-repeat-fg)}
+.c-chip--repeat .c-dot{background:var(--bk-repeat)}
+.c-chip--mod{background:var(--bk-paper);border-color:var(--bk-border);color:var(--bk-ink)}
+.c-chip--filter{background:var(--bk-paper);border-color:var(--bk-border-strong);color:var(--bk-ink);padding-right:4px}
+.c-chip-x{display:grid;place-items:center;width:16px;height:16px;padding:0;border:none;border-radius:var(--bk-radius-chip);background:transparent;color:var(--bk-ink-faint);cursor:pointer;transition:background-color var(--bk-dur-fast) var(--bk-ease-out),color var(--bk-dur-fast) var(--bk-ease-out)}
+.c-chip-x:hover{background:var(--bk-mist);color:var(--bk-ink)}
+.c-badge{display:inline-flex;align-items:center;justify-content:center;min-width:20px;height:20px;padding:0 4px;border-radius:var(--bk-radius-chip);background:var(--bk-navy);color:var(--bk-paper);font-size:11px;font-weight:600;font-variant-numeric:tabular-nums}
+.c-badge-host{display:inline-flex;align-items:center;gap:8px;font-size:13px;font-weight:500;color:var(--bk-ink)}
+
+/* ---------- 05 · Tarjetas ---------- */
+.c-mcard{position:relative;overflow:hidden;background:var(--bk-paper);border:1px solid var(--bk-border);border-radius:var(--bk-radius-card);padding:16px;box-shadow:var(--bk-shadow-low);transition:transform var(--bk-dur-fast) var(--bk-ease-out),box-shadow var(--bk-dur-fast) var(--bk-ease-out)}
+.c-mcard::before{content:"";position:absolute;top:0;left:0;right:0;height:3px;background:var(--c-acc)}
+.c-mcard:hover{transform:translateY(-2px);box-shadow:var(--bk-shadow-med)}
+.c-mcard-tile{width:32px;height:32px;border-radius:8px;background:color-mix(in srgb,var(--c-acc) 12%,var(--bk-paper));color:var(--c-acc);display:grid;place-items:center;margin-bottom:12px}
+.c-mcard-title{margin:0 0 4px;font-size:15px;font-weight:600;color:var(--bk-ink)}
+.c-mcard-desc{margin:0 0 16px;font-size:13px;line-height:1.45;color:var(--bk-ink-soft)}
+.c-mcard-foot{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--bk-ink-soft)}
+.c-mcard-bar{flex:1;height:4px;border-radius:var(--bk-radius-chip);background:var(--bk-deep);overflow:hidden}
+.c-mcard-fill{height:100%;border-radius:inherit;background:var(--c-acc)}
+.c-mcard-val{font-weight:600;color:var(--bk-ink);font-variant-numeric:tabular-nums}
+/* KPI discreto (canoniza la banda de Monitoreo de aulas): el valor nunca es
+   display; el acento del módulo vive en el contenedor y en el hairline. */
+.c-kpiband{display:grid;grid-template-columns:repeat(auto-fit,minmax(148px,1fr));gap:8px;padding:8px;border:1px solid color-mix(in srgb,var(--c-acc,var(--bk-navy)) 18%,var(--bk-border));border-radius:16px;background:linear-gradient(135deg,color-mix(in srgb,var(--c-acc,var(--bk-navy)) 6%,transparent),transparent 60%),linear-gradient(180deg,rgba(255,255,255,.96),color-mix(in srgb,var(--bk-mist) 90%,transparent));box-shadow:var(--bk-shadow-low)}
+.c-kpi{position:relative;min-width:0;display:grid;gap:4px;padding:9px 12px 10px;border:1px solid var(--bk-border);border-radius:12px;background:rgba(255,255,255,.92)}
+.c-kpi::after{content:"";position:absolute;inset:auto 12px 0;height:2px;border-radius:var(--bk-radius-chip);background:color-mix(in srgb,var(--c-acc,var(--bk-navy)) 32%,transparent);opacity:.55}
+.c-kpi-label{color:var(--bk-ink-soft);font-size:9.5px;font-weight:900;letter-spacing:.05em;line-height:1.12;text-transform:uppercase}
+.c-kpi-val{color:var(--bk-ink);font-size:21px;font-weight:900;line-height:1;font-variant-numeric:tabular-nums}
+.c-kpi-unit{font-size:11px;font-weight:700;color:var(--bk-ink-soft)}
+.c-kpi--warn{border-color:color-mix(in srgb,var(--bk-warn) 28%,var(--bk-paper));background:color-mix(in srgb,var(--bk-warn-bg) 42%,var(--bk-paper))}
+.c-kpi--warn::after{background:color-mix(in srgb,var(--bk-warn-fg) 46%,transparent);opacity:.7}
+.c-kpi--warn .c-kpi-val{color:color-mix(in srgb,var(--bk-warn-fg) 82%,var(--bk-ink))}
+.c-stack{display:flex;flex-direction:column;gap:8px;max-width:480px}
+.c-pcard{display:flex;align-items:center;gap:12px;padding:12px 16px;background:var(--bk-paper);border:1px solid var(--bk-border);border-radius:var(--bk-radius-card);transition:background-color var(--bk-dur-fast) var(--bk-ease-out)}
+.c-pcard:hover{background:var(--bk-ice)}
+.c-pcard-tile{width:32px;height:32px;border-radius:8px;background:var(--bk-navy-soft);color:var(--bk-navy);display:grid;place-items:center;flex:none}
+.c-pcard-body{min-width:0}
+.c-pcard-title{margin:0;font-size:14px;font-weight:600;color:var(--bk-ink)}
+.c-pcard-meta{margin:0;font-size:12px;color:var(--bk-ink-soft)}
+.c-pcard-chev{margin-left:auto;color:var(--bk-ink-faint)}
+
+/* ---------- 06 · Tabla de datos ---------- */
+.c-table-wrap{border:1px solid var(--bk-border);border-radius:var(--bk-radius);overflow:hidden;overflow-x:auto}
+.c-table{width:100%;border-collapse:collapse;font-size:13px}
+.c-table th{background:var(--bk-header-row);padding:8px 12px;text-align:left;font-size:12px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--bk-ink-soft);border-bottom:1px solid var(--bk-border);white-space:nowrap}
+.c-table td{padding:8px 12px;color:var(--bk-ink);background:var(--bk-paper);border-bottom:1px solid var(--bk-border);transition:background-color var(--bk-dur-fast) var(--bk-ease-out)}
+.c-table tbody tr:last-child td{border-bottom:none}
+.c-table tbody tr:nth-child(even) td{background:var(--bk-ice)}
+.c-table tbody tr:hover td{background:var(--bk-mist)}
+.c-num{text-align:right;font-variant-numeric:tabular-nums}
+
+/* ---------- 07 · Navegación y chrome de módulo ---------- */
+.c-nav-grid{display:grid;grid-template-columns:minmax(0,1fr) 240px;gap:24px}
+@media (max-width:720px){.c-nav-grid{grid-template-columns:minmax(0,1fr)}}
+.c-seg{display:inline-flex;gap:4px;padding:4px;background:var(--bk-mist);border-radius:var(--bk-radius)}
+.c-seg-btn{height:28px;padding:0 12px;border:none;border-radius:calc(var(--bk-radius) - 4px);background:transparent;font-family:inherit;font-size:13px;font-weight:var(--bk-ctrl-weight);color:var(--bk-ink-soft);cursor:pointer;transition:background-color var(--bk-dur-fast) var(--bk-ease-out),color var(--bk-dur-fast) var(--bk-ease-out),box-shadow var(--bk-dur-fast) var(--bk-ease-out)}
+.c-seg-btn:hover{color:var(--bk-ink)}
+.c-seg-btn.is-on{background:linear-gradient(180deg,color-mix(in srgb,var(--bk-navy) 90%,var(--bk-paper)),var(--bk-navy));color:var(--bk-paper);box-shadow:0 2px 8px rgba(0,36,87,.18)}
+
+/* Command bar de módulo (canoniza mon-commandbar): 3 zonas —
+   contexto | rail de secciones | acciones — sobre material translúcido.
+   El acento entra reasignando el primario del scope (--c-acc), nunca
+   regla por regla. */
+.c-cmdbar{min-height:46px;display:grid;grid-template-columns:max-content minmax(0,1fr) max-content;align-items:center;gap:6px;padding:4px;border:1px solid color-mix(in srgb,var(--c-acc,var(--bk-navy)) 34%,var(--bk-border-strong));border-radius:18px;background:linear-gradient(180deg,rgba(255,255,255,.96),rgba(248,250,253,.84));box-shadow:inset 0 1px 0 rgba(255,255,255,.92),inset 0 -1px 0 rgba(15,23,42,.025),0 10px 28px rgba(15,23,42,.055);backdrop-filter:blur(18px) saturate(1.08);-webkit-backdrop-filter:blur(18px) saturate(1.08)}
+.c-cmdbar .c-pillbar{--c-primary:var(--c-acc,var(--bk-navy));--c-primary-soft:color-mix(in srgb,var(--c-acc,var(--bk-navy)) 9%,transparent)}
+.c-cmdbar-ctx{display:inline-flex;align-items:center;gap:8px;min-width:0;padding:0 10px 0 12px;font-size:12.5px;font-weight:600;color:var(--bk-ink);white-space:nowrap}
+.c-cmdbar-ctx .c-dot{width:8px;height:8px}
+.c-cmdbar-center{display:flex;justify-content:center;min-width:0}
+.c-cmdbar-actions{display:inline-flex;align-items:center;gap:4px;padding-right:2px}
+.c-cmdbar-btn{display:grid;place-items:center;width:32px;height:32px;padding:0;border:1px solid color-mix(in srgb,var(--c-acc,var(--bk-navy)) 26%,var(--bk-border));border-radius:var(--bk-radius-chip);background:linear-gradient(180deg,rgba(255,255,255,.84),rgba(248,250,253,.72));color:var(--bk-ink-soft);cursor:pointer;transition:color var(--bk-dur-fast) var(--bk-ease-out),box-shadow var(--bk-dur-fast) var(--bk-ease-out),transform var(--bk-dur-press) var(--bk-ease-out)}
+.c-cmdbar-btn:hover{color:var(--bk-ink)}
+.c-cmdbar-btn:active{transform:scale(.97)}
+.c-cmdbar-btn:focus-visible,.c-seg-btn:focus-visible,.c-rail-item:focus-visible,.c-chip-x:focus-visible{outline:none;box-shadow:0 0 0 3px var(--bk-focus)}
+@media (max-width:720px){.c-cmdbar{grid-template-columns:minmax(0,1fr) max-content}.c-cmdbar-center{display:none}}
+
+/* Rail de secciones centrado (canoniza pulso-phase-pillbar): pillbar material;
+   hover = capa interior que crece desde el centro; activo = gradiente del
+   primario del scope. */
+.c-pillbar{--c-primary:var(--bk-navy);--c-primary-soft:var(--bk-navy-soft);display:inline-flex;align-items:center;justify-content:center;max-width:100%;overflow-x:auto;overflow-y:hidden;padding:3px;border:1px solid color-mix(in srgb,var(--bk-border-strong) 72%,var(--bk-paper));border-radius:var(--bk-radius-chip);background:linear-gradient(180deg,rgba(255,255,255,.82),rgba(246,248,252,.76));box-shadow:inset 0 1px 0 rgba(255,255,255,.88),inset 0 -1px 0 rgba(15,23,42,.035),0 8px 18px rgba(15,23,42,.055);backdrop-filter:blur(16px) saturate(1.12);-webkit-backdrop-filter:blur(16px) saturate(1.12);scrollbar-width:none}
+.c-pillbar::-webkit-scrollbar{display:none}
+.c-pill-list{display:flex;align-items:stretch;gap:2px;min-width:max-content}
+.c-pill{position:relative;display:inline-flex;align-items:center;gap:7px;height:34px;padding:0 13px;border:none;border-radius:var(--bk-radius-chip);background:transparent;font-family:inherit;font-size:12.5px;font-weight:600;line-height:1;white-space:nowrap;color:var(--bk-ink);cursor:pointer;overflow:hidden;transition:color var(--bk-dur-fast) var(--bk-ease-out),background-color var(--bk-dur-fast) var(--bk-ease-out),box-shadow var(--bk-dur-fast) var(--bk-ease-out),transform var(--bk-dur-press) var(--bk-ease-out)}
+.c-pill > :not(.c-pill-halo){position:relative;z-index:1}
+.c-pill-halo{position:absolute;inset:0;z-index:0;border-radius:inherit;background:var(--c-primary-soft);opacity:0;transform:scaleX(.94);transform-origin:center;transition:opacity var(--bk-dur-fast) var(--bk-ease-out),transform var(--bk-dur-base) var(--bk-ease-out);pointer-events:none}
+.c-pill:hover:not(.is-on) .c-pill-halo{opacity:1;transform:scaleX(1)}
+.c-pill:active{transform:scale(.985)}
+.c-pill:focus-visible{outline:none;box-shadow:0 0 0 3px var(--bk-focus)}
+.c-pill.is-on{background:linear-gradient(180deg,color-mix(in srgb,var(--c-primary) 90%,var(--bk-paper)),var(--c-primary));color:var(--bk-paper);box-shadow:inset 0 1px 0 rgba(255,255,255,.22),0 5px 12px rgba(0,36,87,.19)}
+.c-pill-num{min-width:19px;height:19px;border-radius:var(--bk-radius-chip);display:inline-flex;align-items:center;justify-content:center;font-size:10.5px;font-weight:700;font-variant-numeric:tabular-nums;color:var(--bk-ink-soft);background:var(--bk-mist);border:1px solid var(--bk-border);transition:background-color var(--bk-dur-fast) var(--bk-ease-out),color var(--bk-dur-fast) var(--bk-ease-out)}
+.c-pill.is-on .c-pill-num{background:rgba(255,255,255,.18);border-color:rgba(255,255,255,.28);color:var(--bk-paper)}
+.c-pill.is-done:not(.is-on) .c-pill-num{background:var(--c-primary-soft);border-color:color-mix(in srgb,var(--c-primary) 18%,transparent);color:var(--c-primary)}
+
+/* Sidebar icon-compressed (canoniza calc-muestra/Procesamiento): 56→240
+   empujando el canvas por grid. Track expandido de longitud FIJA: la
+   interpolación suave de grid-template-columns exige tracks de la misma
+   estructura (length↔length, nunca minmax↔length). */
+.c-sbdemo{display:grid;grid-template-columns:56px minmax(0,1fr);gap:10px;height:220px;transition:grid-template-columns var(--bk-dur-base) var(--bk-ease-out)}
+.c-sbdemo:has(> .c-sb:hover),.c-sbdemo:has(> .c-sb:focus-within){grid-template-columns:240px minmax(0,1fr)}
+.c-sb{min-width:0;display:flex;flex-direction:column;gap:5px;padding:8px;border:1px solid var(--bk-border);border-radius:var(--bk-radius-card);background:linear-gradient(180deg,rgba(255,255,255,.82),rgba(247,249,253,.72));overflow:hidden}
+.c-sb-item{display:grid;grid-template-columns:26px minmax(0,1fr);align-items:center;gap:8px;min-height:36px;padding:4px 7px;border:none;border-radius:var(--bk-radius);background:transparent;font-family:inherit;font-size:12px;text-align:left;color:var(--bk-ink-soft);cursor:pointer;overflow:hidden;transition:background-color var(--bk-dur-fast) var(--bk-ease-out),color var(--bk-dur-fast) var(--bk-ease-out),box-shadow var(--bk-dur-fast) var(--bk-ease-out),transform var(--bk-dur-press) var(--bk-ease-out)}
+.c-sb-item:hover:not(.is-on){background:var(--bk-mist);color:var(--bk-ink)}
+.c-sb-item:active{transform:scale(.98)}
+.c-sb-item:focus-visible{outline:none;box-shadow:0 0 0 3px var(--bk-focus)}
+.c-sb-item.is-on{background:linear-gradient(180deg,color-mix(in srgb,var(--bk-navy) 90%,var(--bk-paper)),var(--bk-navy));color:var(--bk-paper);box-shadow:0 7px 16px rgba(0,36,87,.16)}
+.c-sb-ic{display:grid;place-items:center;width:26px;height:26px;color:inherit}
+.c-sb-copy{min-width:0;display:grid;gap:2px;opacity:0;transition:opacity var(--bk-dur-fast) var(--bk-ease-out)}
+.c-sbdemo:has(> .c-sb:hover) .c-sb-copy,.c-sbdemo:has(> .c-sb:focus-within) .c-sb-copy{opacity:1}
+.c-sb-name{font-size:12px;font-weight:600;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.c-sb-sub{font-size:10.5px;line-height:1.32;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;opacity:.75;max-height:0;transition:max-height var(--bk-dur-fast) var(--bk-ease-out)}
+.c-sbdemo:has(> .c-sb:hover) .c-sb-item.is-on .c-sb-sub,
+.c-sbdemo:has(> .c-sb:focus-within) .c-sb-item.is-on .c-sb-sub{max-height:14px}
+.c-sb-canvas{min-width:0;display:flex;flex-direction:column;gap:12px;padding:16px;border:1px solid var(--bk-border);border-radius:var(--bk-radius-card);background:var(--bk-mist)}
+.c-sb-line{height:12px;border-radius:var(--bk-radius-chip);background:var(--bk-deep)}
+
+.c-rail{display:flex;flex-direction:column;gap:4px;padding:8px;background:var(--bk-ice);border:1px solid var(--bk-border);border-radius:var(--bk-radius)}
+.c-rail-item{display:flex;align-items:center;gap:8px;height:32px;padding:0 8px;border:none;border-radius:8px;background:transparent;font-family:inherit;font-size:13px;font-weight:var(--bk-ctrl-weight);color:var(--bk-ink-soft);text-align:left;cursor:pointer;transition:background-color var(--bk-dur-fast) var(--bk-ease-out),color var(--bk-dur-fast) var(--bk-ease-out)}
+.c-rail-item:hover{background:var(--bk-mist);color:var(--bk-ink)}
+.c-rail-item.is-on{background:var(--bk-navy-soft);color:var(--bk-navy);font-weight:600}
+
+/* ---------- 08 · Feedback ---------- */
+.c-banner{display:flex;gap:12px;padding:12px;border:1px solid transparent;border-radius:var(--bk-radius);font-size:13px;line-height:1.45}
+.c-banner-body{display:flex;flex-direction:column;gap:4px;min-width:0}
+.c-banner-title{margin:0;font-size:13px;font-weight:600}
+.c-banner-text{margin:0}
+.c-banner--ok{background:var(--bk-success-bg);color:var(--bk-success-fg);border-color:color-mix(in srgb,var(--bk-success) 28%,var(--bk-paper))}
+.c-banner--ok > .c-ic{color:var(--bk-success)}
+.c-banner--warn{background:var(--bk-warn-bg);color:var(--bk-warn-fg);border-color:color-mix(in srgb,var(--bk-warn) 28%,var(--bk-paper))}
+.c-banner--warn > .c-ic{color:var(--bk-warn)}
+.c-banner--danger{background:var(--bk-danger-bg);color:var(--bk-danger-fg);border-color:color-mix(in srgb,var(--bk-danger) 24%,var(--bk-paper))}
+.c-banner--danger > .c-ic{color:var(--bk-danger)}
+.c-banner--info{background:var(--bk-navy-soft);color:var(--bk-navy);border-color:var(--bk-navy-border)}
+.c-banner--info > .c-ic{color:var(--bk-navy)}
+.c-toast{display:inline-flex;align-items:center;gap:12px;padding:12px 16px;background:var(--bk-paper);border:1px solid var(--bk-border);border-radius:var(--bk-radius-card);box-shadow:var(--bk-shadow-raised);font-size:13px;font-weight:500;color:var(--bk-ink)}
+.c-toast > .c-ic{color:var(--bk-success)}
+.c-tipdemo{padding-top:40px}
+.c-tipwrap{position:relative;display:inline-block}
+.c-tip{position:absolute;bottom:calc(100% + 8px);left:50%;transform:translateX(-50%);padding:4px 8px;background:var(--bk-navy);color:var(--bk-paper);font-size:12px;font-weight:500;line-height:1.35;border-radius:8px;white-space:nowrap;box-shadow:var(--bk-shadow-med)}
+.c-tip::after{content:"";position:absolute;top:100%;left:50%;width:8px;height:8px;background:var(--bk-navy);transform:translate(-50%,-50%) rotate(45deg)}
+.c-prog-row{display:flex;justify-content:space-between;gap:8px;margin-bottom:8px;font-size:12px;color:var(--bk-ink-soft)}
+.c-prog{position:relative;height:6px;border-radius:var(--bk-radius-chip);background:var(--bk-deep);overflow:hidden}
+.c-prog-fill{height:100%;border-radius:inherit;background:var(--bk-navy);transition:width var(--bk-dur-base) var(--bk-ease-out)}
+.c-prog--ind .c-prog-fill{position:absolute;top:0;left:0;width:40%;background:linear-gradient(90deg,var(--bk-deep),var(--bk-navy),var(--bk-deep));animation:c-slide 1.2s var(--bk-ease-in-out) infinite}
+.c-prog-gap{margin-top:16px}
+.c-skel{display:flex;flex-direction:column;gap:12px;padding:16px;border:1px solid var(--bk-border);border-radius:var(--bk-radius)}
+.c-skel-line{height:12px;border-radius:var(--bk-radius-chip);background:linear-gradient(90deg,var(--bk-deep) 25%,var(--bk-mist) 45%,var(--bk-deep) 65%);background-size:200% 100%;animation:c-shimmer 1.2s var(--bk-ease-in-out) infinite}
+.c-empty{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:32px 24px;text-align:center;border:1px dashed var(--bk-border-strong);border-radius:var(--bk-radius-card)}
+.c-empty-icon{color:var(--bk-ink-faint)}
+.c-empty-title{margin:0;font-size:15px;font-weight:600;color:var(--bk-ink)}
+.c-empty-text{margin:0;font-size:13px;line-height:1.45;color:var(--bk-ink-soft);max-width:320px}
+.c-empty-cta{margin-top:8px}
+
+/* ---------- 09 · Iconografía ---------- */
+.c-icons{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:16px}
+@media (max-width:720px){.c-icons{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media (max-width:480px){.c-icons{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.c-icon-cell{display:flex;flex-direction:column;align-items:center;gap:8px;padding:12px 8px;background:var(--bk-ice);border:1px solid var(--bk-border);border-radius:var(--bk-radius);color:var(--bk-ink)}
+.c-icon-cell .c-caption{text-align:center}
+.c-note{margin:16px 0 0;padding-left:12px;border-left:2px solid var(--bk-navy-border);font-size:12px;line-height:1.5;color:var(--bk-ink-soft)}
+
+/* Doctrina de dos capas: capa 1 = alias semánticos de lucide (icons.ts);
+   capa 2 = glifos a mano SOLO para dominio. */
+.c-alias-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+@media (max-width:720px){.c-alias-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:480px){.c-alias-grid{grid-template-columns:minmax(0,1fr)}}
+.c-alias{display:flex;align-items:center;gap:8px;min-width:0;padding:8px 12px;background:var(--bk-ice);border:1px solid var(--bk-border);border-radius:var(--bk-radius)}
+.c-alias > .c-ic{color:var(--bk-navy)}
+.c-alias-name{font-family:var(--bk-mono);font-size:11.5px;color:var(--bk-ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.c-alias-arrow{color:var(--bk-ink-faint)}
+.c-alias-glyph{font-family:var(--bk-mono);font-size:11.5px;color:var(--bk-ink-faint);white-space:nowrap}
+.c-domain-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;max-width:520px}
+@media (max-width:480px){.c-domain-grid{grid-template-columns:minmax(0,1fr)}}
+
+/* ---------- 10 · Procedencia y herencia ---------- */
+.c-fstack{display:flex;flex-direction:column;gap:8px;max-width:520px}
+.c-fcard{position:relative;display:grid;gap:4px;padding:12px 14px 12px 18px;border:1.5px solid color-mix(in srgb,var(--bk-navy-border) 72%,var(--bk-border));border-radius:var(--bk-radius-card);background:var(--bk-paper);box-shadow:inset 0 1px 0 rgba(255,255,255,.86),0 4px 12px rgba(0,36,87,.052);transition:border-color var(--bk-dur-fast) var(--bk-ease-out),box-shadow var(--bk-dur-fast) var(--bk-ease-out)}
+.c-fcard::before{content:"";position:absolute;inset:12px auto 12px 0;width:4px;border-radius:2px;background:color-mix(in srgb,var(--bk-border) 80%,transparent)}
+.c-fcard:focus-within{border-color:color-mix(in srgb,var(--bk-navy) 62%,var(--bk-navy-border));box-shadow:0 0 0 2px var(--bk-focus)}
+.c-fcard[data-arg-state="from-mode"]{border-color:color-mix(in srgb,var(--bk-mod-muestra) 42%,var(--bk-navy-border));background:linear-gradient(180deg,color-mix(in srgb,var(--bk-mod-muestra) 4%,var(--bk-paper)),var(--bk-paper))}
+.c-fcard[data-arg-state="from-mode"]::before{background:var(--bk-mod-muestra)}
+.c-fcard[data-arg-state="custom"]{border-color:color-mix(in srgb,var(--bk-success-fg) 42%,var(--bk-border));background:linear-gradient(180deg,color-mix(in srgb,var(--bk-success-bg) 42%,var(--bk-paper)),var(--bk-paper))}
+.c-fcard[data-arg-state="custom"]::before{background:var(--bk-success-fg)}
+.c-fcard-src{font-size:11px;font-weight:600;color:var(--bk-ink-faint)}
+.c-fcard[data-arg-state="from-mode"] .c-fcard-src{color:var(--bk-mod-muestra)}
+.c-fcard[data-arg-state="custom"] .c-fcard-src{color:var(--bk-success-fg)}
+.c-rolerow{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.c-role{--rol:var(--bk-ink-soft);display:inline-flex;align-items:center;gap:8px;height:24px;padding:0 10px;border:1px solid color-mix(in srgb,var(--rol) 38%,var(--bk-border));border-radius:var(--bk-radius-chip);background:color-mix(in srgb,var(--rol) 6%,var(--bk-paper));font-size:12px;font-weight:600;color:var(--rol);white-space:nowrap}
+.c-role .c-dot{background:var(--rol)}
+.c-role[data-role="label"]{--rol:var(--bk-mod-dash)}
+.c-role[data-role="plot"]{--rol:var(--bk-mod-proc)}
+.c-role[data-role="tabla"]{--rol:var(--bk-bitacora,var(--bk-mod-bitacora))}
+.c-role[data-role="leyenda"]{--rol:var(--bk-mod-muestra)}
+.c-role[data-role="caption"]{--rol:var(--bk-ink-faint)}
+.c-role[data-role="fila"]{--rol:var(--bk-mod-recop)}
+.c-swrow{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.c-swatch{width:24px;height:24px;padding:0;border:1px solid color-mix(in srgb,var(--bk-navy-border) 46%,var(--bk-border));border-radius:8px;background:var(--c-acc,var(--bk-navy));box-shadow:inset 0 0 0 1px rgba(255,255,255,.35),0 2px 5px rgba(0,36,87,.06);cursor:pointer;transition:transform var(--bk-dur-fast) var(--bk-ease-out),box-shadow var(--bk-dur-fast) var(--bk-ease-out)}
+.c-swatch:hover{transform:scale(1.08)}
+.c-swatch:focus-visible{outline:none;box-shadow:0 0 0 3px var(--bk-focus),inset 0 0 0 1px rgba(255,255,255,.35)}
+.c-swatch.is-on{outline:2px solid var(--bk-navy);box-shadow:0 0 0 3px var(--bk-focus),inset 0 0 0 1px rgba(255,255,255,.35)}
+
+/* ---------- Keyframes y motion reducido ---------- */
+@keyframes c-rot{to{transform:rotate(360deg)}}
+@keyframes c-slide{from{transform:translateX(-100%)}to{transform:translateX(350%)}}
+@keyframes c-shimmer{from{background-position:200% 0}to{background-position:-200% 0}}
+@media (prefers-reduced-motion:reduce){
+  #componentes *,#componentes *::before,#componentes *::after{animation:none !important;transition:none !important}
+}
+</style>
+
+<div class="bb-wrap">
+<div class="bb-ch-head">
+  <span class="bb-ch-num">05 · Componentes</span>
+  <h2>El kit de la interfaz</h2>
+  <p class="bb-ch-lede">Las piezas canónicas del kit Prosecnur: controles de 28/36&nbsp;px con peso 500, radios 10/14/16/999, focus ring navy al 15&nbsp;% y motion de la Física Pulso. El color señala: el acento modular vive solo en el chrome; el dato queda en tinta y números tabulares. Los patrones maestros —command bar, rail de pills, sidebar comprimido, switch 44×24, KPI discreto, procedencia— se canonizan de los ejemplares más profesionales ya construidos en la app.</p>
+</div>
+
+<!-- ============ 01 · Botones ============ -->
+<article class="c-block">
+  <header class="c-block-head">
+    <h3 class="c-block-title"><span class="c-block-num">01 ·</span>Botones</h3>
+    <p class="c-block-spec">Altura 28 default / 36 CTA · peso 500 · radio 10 · hover 160&nbsp;ms ease-out · press scale(.98) 120&nbsp;ms · focus 0 0 0 3px navy 15&nbsp;% · disabled opacity .5</p>
+  </header>
+
+  <p class="c-sub">Variantes × estados</p>
+  <div class="c-scroll">
+    <div class="c-btn-grid">
+      <span class="c-grid-h">Variante</span>
+      <span class="c-grid-h">Normal</span>
+      <span class="c-grid-h">Hover</span>
+      <span class="c-grid-h">Presionado</span>
+      <span class="c-grid-h">Focus</span>
+      <span class="c-grid-h">Deshabilitado</span>
+      <span class="c-grid-h">Cargando</span>
+
+      <span class="c-grid-v">Primario</span>
+      <button type="button" class="c-btn c-btn--primary">Guardar</button>
+      <button type="button" class="c-btn c-btn--primary is-hover">Guardar</button>
+      <button type="button" class="c-btn c-btn--primary is-active">Guardar</button>
+      <button type="button" class="c-btn c-btn--primary is-focus">Guardar</button>
+      <button type="button" class="c-btn c-btn--primary" disabled>Guardar</button>
+      <button type="button" class="c-btn c-btn--primary is-loading"><svg class="c-ic c-spin" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 1-8.2 5.3"/></svg>Cargando</button>
+
+      <span class="c-grid-v">Tonal</span>
+      <button type="button" class="c-btn c-btn--tonal">Filtrar</button>
+      <button type="button" class="c-btn c-btn--tonal is-hover">Filtrar</button>
+      <button type="button" class="c-btn c-btn--tonal is-active">Filtrar</button>
+      <button type="button" class="c-btn c-btn--tonal is-focus">Filtrar</button>
+      <button type="button" class="c-btn c-btn--tonal" disabled>Filtrar</button>
+      <button type="button" class="c-btn c-btn--tonal is-loading"><svg class="c-ic c-spin" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 1-8.2 5.3"/></svg>Cargando</button>
+
+      <span class="c-grid-v">Ghost</span>
+      <button type="button" class="c-btn c-btn--ghost">Exportar</button>
+      <button type="button" class="c-btn c-btn--ghost is-hover">Exportar</button>
+      <button type="button" class="c-btn c-btn--ghost is-active">Exportar</button>
+      <button type="button" class="c-btn c-btn--ghost is-focus">Exportar</button>
+      <button type="button" class="c-btn c-btn--ghost" disabled>Exportar</button>
+      <button type="button" class="c-btn c-btn--ghost is-loading"><svg class="c-ic c-spin" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 1-8.2 5.3"/></svg>Cargando</button>
+
+      <span class="c-grid-v">Destructivo</span>
+      <button type="button" class="c-btn c-btn--danger">Eliminar</button>
+      <button type="button" class="c-btn c-btn--danger is-hover">Eliminar</button>
+      <button type="button" class="c-btn c-btn--danger is-active">Eliminar</button>
+      <button type="button" class="c-btn c-btn--danger is-focus">Eliminar</button>
+      <button type="button" class="c-btn c-btn--danger" disabled>Eliminar</button>
+      <button type="button" class="c-btn c-btn--danger is-loading"><svg class="c-ic c-spin" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 1-8.2 5.3"/></svg>Cargando</button>
+
+      <span class="c-grid-v">Link</span>
+      <button type="button" class="c-btn c-btn--link">Ver detalle</button>
+      <button type="button" class="c-btn c-btn--link is-hover">Ver detalle</button>
+      <button type="button" class="c-btn c-btn--link is-active">Ver detalle</button>
+      <button type="button" class="c-btn c-btn--link is-focus">Ver detalle</button>
+      <button type="button" class="c-btn c-btn--link" disabled>Ver detalle</button>
+      <button type="button" class="c-btn c-btn--link is-loading"><svg class="c-ic c-spin" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 1-8.2 5.3"/></svg>Cargando</button>
+    </div>
+  </div>
+
+  <p class="c-sub">Tamaños e icono</p>
+  <div class="c-row">
+    <div class="c-spec-item">
+      <button type="button" class="c-btn c-btn--primary">Guardar</button>
+      <span class="c-caption">Default · 28 px</span>
+    </div>
+    <div class="c-spec-item">
+      <button type="button" class="c-btn c-btn--primary c-btn--lg">Exportar informe</button>
+      <span class="c-caption">CTA / toolbar · 36 px</span>
+    </div>
+    <div class="c-spec-item">
+      <button type="button" class="c-btn c-btn--tonal c-btn--lg"><svg class="c-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/></svg>Exportar</button>
+      <span class="c-caption">Con icono 16</span>
+    </div>
+    <div class="c-spec-item">
+      <button type="button" class="c-btn c-btn--ghost c-btn--icon" aria-label="Ajustes"><svg class="c-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg></button>
+      <span class="c-caption">Solo icono · 28 px</span>
+    </div>
+  </div>
+</article>
+
+<!-- ============ 02 · Campos ============ -->
+<article class="c-block">
+  <header class="c-block-head">
+    <h3 class="c-block-title"><span class="c-block-num">02 ·</span>Campos</h3>
+    <p class="c-block-spec">Altura 28 · radio 10 · label 12/500 · hint 12 bruma · foco: borde navy + ring 3px · error: borde carmesí + mensaje 12 · disabled opacity .5 sobre niebla</p>
+  </header>
+
+  <p class="c-sub">Estados del input</p>
+  <div class="c-grid-4">
+    <div class="c-field">
+      <span class="c-caption">Normal</span>
+      <label class="c-label" for="c-f-nombre">Nombre del proyecto</label>
+      <input class="c-input" id="c-f-nombre" type="text" placeholder="p. ej. ACNUR Comunidades 2026">
+      <span class="c-hint">Visible en el Home y los entregables.</span>
+    </div>
+    <div class="c-field">
+      <span class="c-caption">Focus</span>
+      <label class="c-label" for="c-f-correo">Correo del equipo</label>
+      <input class="c-input is-focus" id="c-f-correo" type="text" value="campo@pulso.pe">
+      <span class="c-hint">Recibe los avisos de sincronización.</span>
+    </div>
+    <div class="c-field">
+      <span class="c-caption">Error</span>
+      <label class="c-label" for="c-f-meta">Meta de encuestas</label>
+      <input class="c-input c-input--error" id="c-f-meta" type="text" value="mil doscientas">
+      <span class="c-err">Ingresa un número entero mayor a 0.</span>
+    </div>
+    <div class="c-field">
+      <span class="c-caption">Deshabilitado</span>
+      <label class="c-label" for="c-f-codigo">Código del estudio</label>
+      <input class="c-input" id="c-f-codigo" type="text" value="ACN-2026-01" disabled>
+      <span class="c-hint">Se genera automáticamente.</span>
+    </div>
+  </div>
+
+  <p class="c-sub">Variantes</p>
+  <div class="c-grid-3">
+    <div class="c-field">
+      <label class="c-label" for="c-f-buscar">Buscar</label>
+      <span class="c-inwrap">
+        <svg class="c-ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20.2 20.2-4.1-4.1"/></svg>
+        <input class="c-input" id="c-f-buscar" type="text" placeholder="Buscar distrito…">
+      </span>
+      <span class="c-hint">Filtra la tabla en vivo.</span>
+    </div>
+    <div class="c-field">
+      <label class="c-label" for="c-f-distrito">Distrito</label>
+      <span class="c-selwrap">
+        <select class="c-select" id="c-f-distrito">
+          <option>Todos los distritos</option>
+          <option>Paucarpata</option>
+          <option>Cerro Colorado</option>
+          <option>Cayma</option>
+        </select>
+        <svg class="c-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+      </span>
+      <span class="c-hint">Select nativo con chevron propio.</span>
+    </div>
+    <div class="c-field">
+      <label class="c-label" for="c-f-notas">Notas de campo</label>
+      <textarea class="c-textarea" id="c-f-notas" placeholder="Observaciones del supervisor…"></textarea>
+      <span class="c-hint">Se adjuntan a la bitácora del día.</span>
+    </div>
+  </div>
+</article>
+
+<!-- ============ 03 · Selección ============ -->
+<article class="c-block">
+  <header class="c-block-head">
+    <h3 class="c-block-title"><span class="c-block-num">03 ·</span>Selección</h3>
+    <p class="c-block-spec">Checkbox 16 con radio 4 · radio 16 · switch 44×24 · knob 18 · track cóncavo + knob elevado · press scale(.97) · foco anillo 4px · input nativo oculto, estados por :checked</p>
+  </header>
+  <div class="c-grid-3">
+    <div>
+      <p class="c-sub">Checkbox · 16 px</p>
+      <div class="c-opt-col">
+        <label class="c-opt">
+          <input type="checkbox" checked>
+          <span class="c-box"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7"/></svg></span>
+          Marcado
+        </label>
+        <label class="c-opt">
+          <input type="checkbox">
+          <span class="c-box"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7"/></svg></span>
+          Sin marcar
+        </label>
+        <label class="c-opt is-disabled">
+          <input type="checkbox" checked disabled>
+          <span class="c-box"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7"/></svg></span>
+          Deshabilitado
+        </label>
+      </div>
+    </div>
+    <div>
+      <p class="c-sub">Radio</p>
+      <div class="c-opt-col">
+        <label class="c-opt">
+          <input type="radio" name="c-r-a" checked>
+          <span class="c-radio"></span>
+          Seleccionado
+        </label>
+        <label class="c-opt">
+          <input type="radio" name="c-r-b">
+          <span class="c-radio"></span>
+          Sin seleccionar
+        </label>
+        <label class="c-opt is-disabled">
+          <input type="radio" name="c-r-c" checked disabled>
+          <span class="c-radio"></span>
+          Deshabilitado
+        </label>
+      </div>
+    </div>
+    <div>
+      <p class="c-sub">Switch · 44×24</p>
+      <div class="c-opt-col">
+        <label class="c-opt">
+          <input type="checkbox" checked>
+          <span class="c-sw"></span>
+          Activado
+        </label>
+        <label class="c-opt">
+          <input type="checkbox">
+          <span class="c-sw"></span>
+          Desactivado
+        </label>
+        <label class="c-opt is-disabled">
+          <input type="checkbox" checked disabled>
+          <span class="c-sw"></span>
+          Deshabilitado
+        </label>
+      </div>
+    </div>
+  </div>
+</article>
+
+<!-- ============ 04 · Chips y badges ============ -->
+<article class="c-block">
+  <header class="c-block-head">
+    <h3 class="c-block-title"><span class="c-block-num">04 ·</span>Chips y badges</h3>
+    <p class="c-block-spec">Chip 24 radio 999 con dot 6 · badge 20 tabular · el acento modular vive en el dot, el texto queda en tinta</p>
+  </header>
+
+  <p class="c-sub">Chips de estado</p>
+  <div class="c-chip-row">
+    <span class="c-chip c-chip--ok"><span class="c-dot"></span>Éxito</span>
+    <span class="c-chip c-chip--warn"><span class="c-dot"></span>Alerta</span>
+    <span class="c-chip c-chip--danger"><span class="c-dot"></span>Peligro</span>
+    <span class="c-chip c-chip--info"><span class="c-dot"></span>Info</span>
+    <span class="c-chip c-chip--repeat"><span class="c-dot"></span>Roster repetido</span>
+  </div>
+
+  <p class="c-sub">Badge contador y chip de filtro</p>
+  <div class="c-chip-row">
+    <span class="c-badge-host">Hallazgos <span class="c-badge">12</span></span>
+    <span class="c-badge-host">Pendientes <span class="c-badge">348</span></span>
+    <span class="c-chip c-chip--filter">Distrito: Cayma
+      <button type="button" class="c-chip-x" aria-label="Quitar filtro"><svg class="c-ic c-ic--12" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button>
+    </span>
+    <span class="c-chip c-chip--filter">Estado: En curso
+      <button type="button" class="c-chip-x" aria-label="Quitar filtro"><svg class="c-ic c-ic--12" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button>
+    </span>
+  </div>
+
+  <p class="c-sub">Espectro modular</p>
+  <div class="c-chip-row">
+    <span class="c-chip c-chip--mod" style="--c-acc:var(--bk-mod-editor)"><span class="c-dot"></span>Editor</span>
+    <span class="c-chip c-chip--mod" style="--c-acc:var(--bk-mod-proc)"><span class="c-dot"></span>Procesamiento</span>
+    <span class="c-chip c-chip--mod" style="--c-acc:var(--bk-mod-dash)"><span class="c-dot"></span>Dashboard</span>
+    <span class="c-chip c-chip--mod" style="--c-acc:var(--bk-mod-rutas)"><span class="c-dot"></span>Hojas de ruta</span>
+    <span class="c-chip c-chip--mod" style="--c-acc:var(--bk-mod-muestra)"><span class="c-dot"></span>Muestra</span>
+    <span class="c-chip c-chip--mod" style="--c-acc:var(--bk-mod-bitacora)"><span class="c-dot"></span>Bitácora</span>
+    <span class="c-chip c-chip--mod" style="--c-acc:var(--bk-mod-recop)"><span class="c-dot"></span>Recopiladores</span>
+    <span class="c-chip c-chip--mod" style="--c-acc:var(--bk-mod-monitoreo)"><span class="c-dot"></span>Monitoreo</span>
+  </div>
+</article>
+
+<!-- ============ 05 · Tarjetas ============ -->
+<article class="c-block">
+  <header class="c-block-head">
+    <h3 class="c-block-title"><span class="c-block-num">05 ·</span>Tarjetas</h3>
+    <p class="c-block-spec">Radio 14 · acento modular 3px solo en el chrome superior · hover lift −2px + shadow-med · KPI: valor 21/900 tabular · etiqueta 9.5/900 mayúsculas · el acento vive en contenedor y hairline, jamás en el número</p>
+  </header>
+
+  <p class="c-sub">Tarjeta de módulo</p>
+  <div class="c-grid-3">
+    <div class="c-mcard" style="--c-acc:var(--bk-mod-proc)">
+      <div class="c-mcard-tile"><svg class="c-ic c-ic--18" viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5"/><path d="M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></svg></div>
+      <h4 class="c-mcard-title">Procesamiento</h4>
+      <p class="c-mcard-desc">Carga, valida y codifica las bases del estudio.</p>
+      <div class="c-mcard-foot">Avance
+        <span class="c-mcard-bar"><span class="c-mcard-fill" style="width:72%"></span></span>
+        <span class="c-mcard-val">72&nbsp;%</span>
+      </div>
+    </div>
+    <div class="c-mcard" style="--c-acc:var(--bk-mod-monitoreo)">
+      <div class="c-mcard-tile"><svg class="c-ic c-ic--18" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg></div>
+      <h4 class="c-mcard-title">Monitoreo</h4>
+      <p class="c-mcard-desc">Sigue el campo en vivo: cuotas, rutas y GPS.</p>
+      <div class="c-mcard-foot">Avance
+        <span class="c-mcard-bar"><span class="c-mcard-fill" style="width:58%"></span></span>
+        <span class="c-mcard-val">58&nbsp;%</span>
+      </div>
+    </div>
+    <div class="c-mcard" style="--c-acc:var(--bk-mod-muestra)">
+      <div class="c-mcard-tile"><svg class="c-ic c-ic--18" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3v18h18"/><path d="M8 17v-4"/><path d="M13 17V7"/><path d="M18 17v-8"/></svg></div>
+      <h4 class="c-mcard-title">Muestra</h4>
+      <p class="c-mcard-desc">Diseño muestral defendible: n, marco y selección.</p>
+      <div class="c-mcard-foot">Avance
+        <span class="c-mcard-bar"><span class="c-mcard-fill" style="width:91%"></span></span>
+        <span class="c-mcard-val">91&nbsp;%</span>
+      </div>
+    </div>
+  </div>
+
+  <p class="c-sub">KPI discreto — banda canónica</p>
+  <div class="c-kpiband" style="--c-acc:var(--bk-mod-monitoreo)">
+    <div class="c-kpi">
+      <span class="c-kpi-label">Completadas</span>
+      <span class="c-kpi-val">1,097</span>
+    </div>
+    <div class="c-kpi">
+      <span class="c-kpi-label">Meta</span>
+      <span class="c-kpi-val">1,271</span>
+    </div>
+    <div class="c-kpi">
+      <span class="c-kpi-label">Ritmo</span>
+      <span class="c-kpi-val">63<span class="c-kpi-unit">/día</span></span>
+    </div>
+    <div class="c-kpi c-kpi--warn">
+      <span class="c-kpi-label">Cobertura</span>
+      <span class="c-kpi-val">86.3&nbsp;%</span>
+    </div>
+  </div>
+  <p class="c-caption">La identidad del módulo tiñe el contenedor y el hairline; el warn semántico aparece solo en la tile con brecha real.</p>
+
+  <p class="c-sub">Tarjeta de proyecto</p>
+  <div class="c-stack">
+    <div class="c-pcard">
+      <span class="c-pcard-tile"><svg class="c-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M15 2v5h5"/></svg></span>
+      <span class="c-pcard-body">
+        <p class="c-pcard-title">ACNUR Comunidades 2026</p>
+        <p class="c-pcard-meta">12,480 casos · 3 bases · actualizado hace 2 h</p>
+      </span>
+      <svg class="c-ic c-pcard-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+    </div>
+    <div class="c-pcard">
+      <span class="c-pcard-tile"><svg class="c-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M15 2v5h5"/></svg></span>
+      <span class="c-pcard-body">
+        <p class="c-pcard-title">UNSA Ingreso 2026</p>
+        <p class="c-pcard-meta">29,090 registros · 1 base · actualizado ayer</p>
+      </span>
+      <svg class="c-ic c-pcard-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+    </div>
+  </div>
+</article>
+
+<!-- ============ 06 · Tabla de datos ============ -->
+<article class="c-block">
+  <header class="c-block-head">
+    <h3 class="c-block-title"><span class="c-block-num">06 ·</span>Tabla de datos</h3>
+    <p class="c-block-spec">Header 12/600 mayúsculas +0.04em sobre header-row · filas 13 · zebra hielo · hover niebla · números tabulares alineados a la derecha</p>
+  </header>
+  <div class="c-table-wrap">
+    <table class="c-table">
+      <thead>
+        <tr>
+          <th>Distrito</th>
+          <th class="c-num">Encuestas</th>
+          <th class="c-num">Avance</th>
+          <th>Estado</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>Paucarpata</td>
+          <td class="c-num">512</td>
+          <td class="c-num">98.4&nbsp;%</td>
+          <td><span class="c-chip c-chip--ok"><span class="c-dot"></span>Completo</span></td>
+        </tr>
+        <tr>
+          <td>Cerro Colorado</td>
+          <td class="c-num">486</td>
+          <td class="c-num">91.7&nbsp;%</td>
+          <td><span class="c-chip c-chip--info"><span class="c-dot"></span>En curso</span></td>
+        </tr>
+        <tr>
+          <td>Cayma</td>
+          <td class="c-num">341</td>
+          <td class="c-num">78.2&nbsp;%</td>
+          <td><span class="c-chip c-chip--info"><span class="c-dot"></span>En curso</span></td>
+        </tr>
+        <tr>
+          <td>Miraflores</td>
+          <td class="c-num">298</td>
+          <td class="c-num">64.0&nbsp;%</td>
+          <td><span class="c-chip c-chip--warn"><span class="c-dot"></span>Atrasado</span></td>
+        </tr>
+        <tr>
+          <td>Characato</td>
+          <td class="c-num">120</td>
+          <td class="c-num">31.5&nbsp;%</td>
+          <td><span class="c-chip c-chip--danger"><span class="c-dot"></span>Crítico</span></td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</article>
+
+<!-- ============ 07 · Navegación y chrome de módulo ============ -->
+<article class="c-block">
+  <header class="c-block-head">
+    <h3 class="c-block-title"><span class="c-block-num">07 ·</span>Navegación y chrome de módulo</h3>
+    <p class="c-block-spec">Command bar 46 · radio 18 · material blur(18) · rail de pills 34 con activo = gradiente del primario + 0 5px 12px · segmented activo = gradiente del primario + sombra 0 2px 8px · sidebar 56→240 que empuja el canvas por grid</p>
+  </header>
+
+  <p class="c-sub">Command bar de módulo</p>
+  <div class="c-cmdbar" style="--c-acc:var(--bk-mod-monitoreo)">
+    <div class="c-cmdbar-ctx"><span class="c-dot"></span>ACNUR Comunidades 2026</div>
+    <div class="c-cmdbar-center">
+      <nav class="c-pillbar" aria-label="Secciones de Monitoreo">
+        <div class="c-pill-list">
+          <button type="button" class="c-pill"><span class="c-pill-halo"></span><span class="c-pill-label">Resumen</span></button>
+          <button type="button" class="c-pill is-on"><span class="c-pill-halo"></span><span class="c-pill-label">Aulas</span></button>
+          <button type="button" class="c-pill"><span class="c-pill-halo"></span><span class="c-pill-label">Territorial</span></button>
+        </div>
+      </nav>
+    </div>
+    <div class="c-cmdbar-actions">
+      <button type="button" class="c-cmdbar-btn" aria-label="Buscar"><svg class="c-ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20.2 20.2-4.1-4.1"/></svg></button>
+      <button type="button" class="c-cmdbar-btn" aria-label="Ajustes"><svg class="c-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg></button>
+    </div>
+  </div>
+  <p class="c-note">El acento entra <strong>reasignando el primario del scope del módulo</strong> (aquí, <code>--c-acc</code> carmesí de Monitoreo), nunca regla por regla.</p>
+
+  <p class="c-sub">Rail de secciones centrado</p>
+  <nav class="c-pillbar" aria-label="Secciones de Procesamiento">
+    <div class="c-pill-list">
+      <button type="button" class="c-pill is-done"><span class="c-pill-halo"></span><span class="c-pill-num">1</span><span class="c-pill-label">Carga</span></button>
+      <button type="button" class="c-pill is-on"><span class="c-pill-halo"></span><span class="c-pill-num">2</span><span class="c-pill-label">Validación</span></button>
+      <button type="button" class="c-pill"><span class="c-pill-halo"></span><span class="c-pill-num">3</span><span class="c-pill-label">Codificación</span></button>
+      <button type="button" class="c-pill"><span class="c-pill-halo"></span><span class="c-pill-num">4</span><span class="c-pill-label">Analítica</span></button>
+      <button type="button" class="c-pill"><span class="c-pill-halo"></span><span class="c-pill-num">5</span><span class="c-pill-label">Gráficos</span></button>
+    </div>
+  </nav>
+  <p class="c-caption">Hover: capa interior navy-soft que crece desde el centro (opacity + scaleX .94→1, base/salida) · número de fase 19×19 tabular, navy-soft cuando la fase está completada.</p>
+
+  <div class="c-nav-grid">
+    <div>
+      <p class="c-sub">Segmented control</p>
+      <div class="c-seg" role="tablist" aria-label="Vista">
+        <button type="button" class="c-seg-btn is-on">Resumen</button>
+        <button type="button" class="c-seg-btn">Detalle</button>
+        <button type="button" class="c-seg-btn">Historial</button>
+      </div>
+    </div>
+    <div>
+      <p class="c-sub">Rail lateral</p>
+      <nav class="c-rail" aria-label="Rail de ejemplo">
+        <button type="button" class="c-rail-item is-on"><svg class="c-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m3 10.5 9-7.5 9 7.5"/><path d="M5 9v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9"/><path d="M9.5 21v-6h5v6"/></svg>Inicio</button>
+        <button type="button" class="c-rail-item"><svg class="c-ic" viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5"/><path d="M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></svg>Bases</button>
+        <button type="button" class="c-rail-item"><svg class="c-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3v18h18"/><path d="M8 17v-4"/><path d="M13 17V7"/><path d="M18 17v-8"/></svg>Gráficos</button>
+        <button type="button" class="c-rail-item"><svg class="c-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>Ajustes</button>
+      </nav>
+    </div>
+  </div>
+
+  <p class="c-sub">Sidebar icon-compressed · 3er nivel</p>
+  <div class="c-sbdemo">
+    <nav class="c-sb" aria-label="Pestañas de la sección">
+      <button type="button" class="c-sb-item">
+        <span class="c-sb-ic"><svg class="c-ic" viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5"/><path d="M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></svg></span>
+        <span class="c-sb-copy"><span class="c-sb-name">Datos</span><span class="c-sb-sub">Base leída y perfil</span></span>
+      </button>
+      <button type="button" class="c-sb-item">
+        <span class="c-sb-ic"><svg class="c-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18l-7 8v6l-4 2v-8L3 4Z"/></svg></span>
+        <span class="c-sb-copy"><span class="c-sb-name">Marco</span><span class="c-sb-sub">Universo y filtros</span></span>
+      </button>
+      <button type="button" class="c-sb-item is-on">
+        <span class="c-sb-ic"><svg class="c-ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="2" width="16" height="20" rx="2"/><path d="M8 6h8"/><path d="M16 14v4"/><path d="M16 10h.01"/><path d="M12 10h.01"/><path d="M8 10h.01"/><path d="M12 14h.01"/><path d="M8 14h.01"/><path d="M12 18h.01"/><path d="M8 18h.01"/></svg></span>
+        <span class="c-sb-copy"><span class="c-sb-name">Cálculo</span><span class="c-sb-sub">n, precisión y diseño</span></span>
+      </button>
+      <button type="button" class="c-sb-item">
+        <span class="c-sb-ic"><svg class="c-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 11 3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg></span>
+        <span class="c-sb-copy"><span class="c-sb-name">Selección</span><span class="c-sb-sub">Aulas elegidas</span></span>
+      </button>
+    </nav>
+    <div class="c-sb-canvas" aria-hidden="true">
+      <div class="c-sb-line" style="width:56%"></div>
+      <div class="c-sb-line" style="width:88%"></div>
+      <div class="c-sb-line" style="width:72%"></div>
+    </div>
+  </div>
+  <p class="c-note">Expande <strong>empujando el canvas por grid</strong>, nunca overlay. El track expandido es de longitud fija (240px): la interpolación suave de <code>grid-template-columns</code> exige tracks de la misma estructura. La activa revela su subtítulo (max-height 0→14px, fast).</p>
+</article>
+
+<!-- ============ 08 · Feedback ============ -->
+<article class="c-block">
+  <header class="c-block-head">
+    <h3 class="c-block-title"><span class="c-block-num">08 ·</span>Feedback</h3>
+    <p class="c-block-spec">Banners de 4 semánticas · toast con sombra raised · tooltip navy 12 · progreso 6px radio 999 · shimmer 1.2&nbsp;s in-out · empty state con CTA tonal</p>
+  </header>
+
+  <p class="c-sub">Banners inline</p>
+  <div class="c-grid-2">
+    <div class="c-banner c-banner--ok">
+      <svg class="c-ic c-ic--18" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m8.5 12.5 2.3 2.3 4.7-5.6"/></svg>
+      <div class="c-banner-body">
+        <p class="c-banner-title">Base exportada</p>
+        <p class="c-banner-text">El paquete de entrega se generó sin advertencias.</p>
+      </div>
+    </div>
+    <div class="c-banner c-banner--warn">
+      <svg class="c-ic c-ic--18" viewBox="0 0 24 24" aria-hidden="true"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg>
+      <div class="c-banner-body">
+        <p class="c-banner-title">Cuotas por vencer</p>
+        <p class="c-banner-text">3 distritos llegan a su fecha límite esta semana.</p>
+      </div>
+    </div>
+    <div class="c-banner c-banner--danger">
+      <svg class="c-ic c-ic--18" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m9 9 6 6"/><path d="m15 9-6 6"/></svg>
+      <div class="c-banner-body">
+        <p class="c-banner-title">Conexión rechazada</p>
+        <p class="c-banner-text">Kobo devolvió 401: revisa el token del recopilador.</p>
+      </div>
+    </div>
+    <div class="c-banner c-banner--info">
+      <svg class="c-ic c-ic--18" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><path d="M12 8h.01"/></svg>
+      <div class="c-banner-body">
+        <p class="c-banner-title">Sincronización programada</p>
+        <p class="c-banner-text">La próxima descarga automática corre a las 18:00.</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="c-grid-2">
+    <div>
+      <p class="c-sub">Toast</p>
+      <div class="c-toast" role="status">
+        <svg class="c-ic c-ic--18" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m8.5 12.5 2.3 2.3 4.7-5.6"/></svg>
+        Base exportada correctamente
+        <button type="button" class="c-chip-x" aria-label="Cerrar aviso"><svg class="c-ic c-ic--12" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button>
+      </div>
+    </div>
+    <div>
+      <p class="c-sub">Tooltip</p>
+      <div class="c-tipdemo">
+        <span class="c-tipwrap">
+          <span class="c-tip" role="tooltip">Genera el paquete de entrega (.zip)</span>
+          <button type="button" class="c-btn c-btn--ghost">Exportar</button>
+        </span>
+      </div>
+    </div>
+  </div>
+
+  <div class="c-grid-2">
+    <div>
+      <p class="c-sub">Barra de progreso</p>
+      <div class="c-prog-row"><span>Procesando base</span><span class="c-tabular">64&nbsp;%</span></div>
+      <div class="c-prog"><div class="c-prog-fill" style="width:64%"></div></div>
+      <div class="c-prog-gap">
+        <div class="c-prog-row"><span>Sincronizando con Kobo…</span></div>
+        <div class="c-prog c-prog--ind"><div class="c-prog-fill"></div></div>
+      </div>
+    </div>
+    <div>
+      <p class="c-sub">Skeleton loader</p>
+      <div class="c-skel" aria-hidden="true">
+        <div class="c-skel-line" style="width:100%"></div>
+        <div class="c-skel-line" style="width:80%"></div>
+        <div class="c-skel-line" style="width:56%"></div>
+      </div>
+    </div>
+  </div>
+
+  <p class="c-sub">Empty state</p>
+  <div class="c-empty">
+    <span class="c-empty-icon"><svg class="c-ic c-ic--40" viewBox="0 0 24 24" aria-hidden="true"><path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.4 5.1 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.4-6.9A2 2 0 0 0 16.8 4H7.2a2 2 0 0 0-1.8 1.1Z"/></svg></span>
+    <p class="c-empty-title">Sin bases cargadas</p>
+    <p class="c-empty-text">Conecta un recopilador o importa un archivo para comenzar a procesar el estudio.</p>
+    <button type="button" class="c-btn c-btn--tonal c-empty-cta">Importar base</button>
+  </div>
+</article>
+
+<!-- ============ 09 · Iconografía ============ -->
+<article class="c-block">
+  <header class="c-block-head">
+    <h3 class="c-block-title"><span class="c-block-num">09 ·</span>Iconografía</h3>
+    <p class="c-block-spec">Dibujo propio estilo lucide sobre retícula 24×24 · sin rellenos salvo estados activos · los iconos nunca introducen colores nuevos · dos capas: alias semánticos (lucide) + glifos de dominio a mano</p>
+  </header>
+  <div class="c-icons">
+    <div class="c-icon-cell">
+      <svg class="c-ic c-ic--20" viewBox="0 0 24 24" aria-hidden="true"><path d="m3 10.5 9-7.5 9 7.5"/><path d="M5 9v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9"/><path d="M9.5 21v-6h5v6"/></svg>
+      <span class="c-caption">casa</span>
+    </div>
+    <div class="c-icon-cell">
+      <svg class="c-ic c-ic--20" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3v18h18"/><path d="M8 17v-4"/><path d="M13 17V7"/><path d="M18 17v-8"/></svg>
+      <span class="c-caption">gráfico</span>
+    </div>
+    <div class="c-icon-cell">
+      <svg class="c-ic c-ic--20" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18"/><path d="M10 10v10"/></svg>
+      <span class="c-caption">tabla</span>
+    </div>
+    <div class="c-icon-cell">
+      <svg class="c-ic c-ic--20" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>
+      <span class="c-caption">pin de mapa</span>
+    </div>
+    <div class="c-icon-cell">
+      <svg class="c-ic c-ic--20" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M15 2v5h5"/></svg>
+      <span class="c-caption">archivo</span>
+    </div>
+    <div class="c-icon-cell">
+      <svg class="c-ic c-ic--20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>
+      <span class="c-caption">engranaje</span>
+    </div>
+    <div class="c-icon-cell">
+      <svg class="c-ic c-ic--20" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20.2 20.2-4.1-4.1"/></svg>
+      <span class="c-caption">lupa</span>
+    </div>
+    <div class="c-icon-cell">
+      <svg class="c-ic c-ic--20" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m8.5 12.5 2.3 2.3 4.7-5.6"/></svg>
+      <span class="c-caption">check círculo</span>
+    </div>
+    <div class="c-icon-cell">
+      <svg class="c-ic c-ic--20" viewBox="0 0 24 24" aria-hidden="true"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg>
+      <span class="c-caption">alerta</span>
+    </div>
+    <div class="c-icon-cell">
+      <svg class="c-ic c-ic--20" viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5"/><path d="M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></svg>
+      <span class="c-caption">base de datos</span>
+    </div>
+    <div class="c-icon-cell">
+      <svg class="c-ic c-ic--20" viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/></svg>
+      <span class="c-caption">portapapeles</span>
+    </div>
+    <div class="c-icon-cell">
+      <svg class="c-ic c-ic--20" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2 9 5-9 5-9-5 9-5Z"/><path d="m3 12 9 5 9-5"/><path d="m3 17 9 5 9-5"/></svg>
+      <span class="c-caption">capas</span>
+    </div>
+  </div>
+  <p class="c-note">Regla del sistema: «trazo 1.5, extremos redondeados, 16/18/20px, heredan color del texto o acento del módulo».</p>
+
+  <p class="c-sub">Dos capas — capa 1 · alias semánticos (src/lib/icons.ts)</p>
+  <div class="c-alias-grid">
+    <div class="c-alias">
+      <svg class="c-ic c-ic--18" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="8" height="8" rx="2"/><path d="M7 11v4a2 2 0 0 0 2 2h4"/><rect x="13" y="13" width="8" height="8" rx="2"/></svg>
+      <span class="c-alias-name">IconProcessing</span>
+      <svg class="c-ic c-ic--12 c-alias-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg>
+      <span class="c-alias-glyph">workflow</span>
+    </div>
+    <div class="c-alias">
+      <svg class="c-ic c-ic--18" viewBox="0 0 24 24" aria-hidden="true"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
+      <span class="c-alias-name">IconMonitor</span>
+      <svg class="c-ic c-ic--12 c-alias-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg>
+      <span class="c-alias-glyph">activity</span>
+    </div>
+    <div class="c-alias">
+      <svg class="c-ic c-ic--18" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="2" width="16" height="20" rx="2"/><path d="M8 6h8"/><path d="M16 14v4"/><path d="M16 10h.01"/><path d="M12 10h.01"/><path d="M8 10h.01"/><path d="M12 14h.01"/><path d="M8 14h.01"/><path d="M12 18h.01"/><path d="M8 18h.01"/></svg>
+      <span class="c-alias-name">IconSample</span>
+      <svg class="c-ic c-ic--12 c-alias-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg>
+      <span class="c-alias-glyph">calculator</span>
+    </div>
+    <div class="c-alias">
+      <svg class="c-ic c-ic--18" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="5" height="5" rx="1"/><rect x="16" y="3" width="5" height="5" rx="1"/><rect x="3" y="16" width="5" height="5" rx="1"/><path d="M21 16h-3a2 2 0 0 0-2 2v3"/><path d="M21 21v.01"/><path d="M12 7v3a2 2 0 0 1-2 2H7"/><path d="M3 12h.01"/><path d="M12 3h.01"/><path d="M12 16v.01"/><path d="M16 12h1"/><path d="M21 12v.01"/><path d="M12 21v-1"/></svg>
+      <span class="c-alias-name">IconCollector</span>
+      <svg class="c-ic c-ic--12 c-alias-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg>
+      <span class="c-alias-glyph">qr-code</span>
+    </div>
+    <div class="c-alias">
+      <svg class="c-ic c-ic--18" viewBox="0 0 24 24" aria-hidden="true"><path d="m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3Z"/><path d="M9 3v15"/><path d="M15 6v15"/></svg>
+      <span class="c-alias-name">IconRoutes</span>
+      <svg class="c-ic c-ic--12 c-alias-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg>
+      <span class="c-alias-glyph">map</span>
+    </div>
+    <div class="c-alias">
+      <svg class="c-ic c-ic--18" viewBox="0 0 24 24" aria-hidden="true"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
+      <span class="c-alias-name">IconDiagnostic</span>
+      <svg class="c-ic c-ic--12 c-alias-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg>
+      <span class="c-alias-glyph">activity</span>
+    </div>
+  </div>
+
+  <p class="c-sub">Dos capas — capa 2 · glifos de dominio</p>
+  <div class="c-domain-grid">
+    <div class="c-icon-cell">
+      <svg class="c-ic c-ic--40" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3v18h18"/><rect x="7" y="12" width="4.5" height="8" rx="1"/><rect x="7" y="7.5" width="4.5" height="4" rx="1" fill="currentColor" opacity=".3" stroke="none"/><rect x="14.5" y="9" width="4.5" height="11" rx="1"/><rect x="14.5" y="4" width="4.5" height="4.5" rx="1" fill="currentColor" opacity=".3" stroke="none"/></svg>
+      <span class="c-caption">barras apiladas</span>
+      <span class="c-caption">hechos a mano · dominio</span>
+    </div>
+    <div class="c-icon-cell">
+      <svg class="c-ic c-ic--40" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19a8 8 0 0 1 16 0"/><path d="M12 7v2"/><path d="M12 19l4-6"/><circle cx="12" cy="19" r="1.4" fill="currentColor" stroke="none"/></svg>
+      <span class="c-caption">gauge</span>
+      <span class="c-caption">hechos a mano · dominio</span>
+    </div>
+    <div class="c-icon-cell">
+      <svg class="c-ic c-ic--40" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3.5" width="6.5" height="5" rx="1.5"/><rect x="14.5" y="3.5" width="6.5" height="5" rx="1.5"/><rect x="8.75" y="15.5" width="6.5" height="5" rx="1.5"/><path d="M9.5 6h5"/><path d="m7 8.5 3.5 7"/><path d="m17.5 8.5-3.5 7"/></svg>
+      <span class="c-caption">flujo</span>
+      <span class="c-caption">hechos a mano · dominio</span>
+    </div>
+  </div>
+  <p class="c-note">Regla de las dos capas: «capa 1 nombra conceptos, capa 2 dibuja dominio; nunca packs mezclados en la capa 1». Dos conceptos pueden compartir glifo (IconMonitor e IconDiagnostic → activity): el alias fija el significado, no el dibujo.</p>
+</article>
+
+<!-- ============ 10 · Procedencia y herencia ============ -->
+<article class="c-block">
+  <header class="c-block-head">
+    <h3 class="c-block-title"><span class="c-block-num">10 ·</span>Procedencia y herencia</h3>
+    <p class="c-block-spec">La procedencia del valor es información de primera clase: violeta = heredado, verde = decidido por el usuario · barra izquierda 4px radio 2 · focus-within anillo 2px · acento por rol vía token local remapeado</p>
+  </header>
+
+  <p class="c-sub">Field-cards con barra de procedencia</p>
+  <div class="c-fstack">
+    <label class="c-fcard" data-arg-state="from-mode">
+      <span class="c-label">Paleta de series</span>
+      <input class="c-input" type="text" value="Espectral del modo · 8 pasos">
+      <span class="c-fcard-src">heredado del modo</span>
+    </label>
+    <label class="c-fcard" data-arg-state="custom">
+      <span class="c-label">Título del gráfico</span>
+      <input class="c-input" type="text" value="Intención de voto por distrito">
+      <span class="c-fcard-src">override del usuario</span>
+    </label>
+    <label class="c-fcard">
+      <span class="c-label">Nota al pie</span>
+      <input class="c-input" type="text" placeholder="Sin valor definido">
+      <span class="c-fcard-src">default del sistema</span>
+    </label>
+  </div>
+
+  <p class="c-sub">Acento por rol</p>
+  <div class="c-rolerow">
+    <span class="c-role" data-role="label"><span class="c-dot"></span>label</span>
+    <span class="c-role" data-role="plot"><span class="c-dot"></span>plot</span>
+    <span class="c-role" data-role="tabla"><span class="c-dot"></span>tabla</span>
+    <span class="c-role" data-role="leyenda"><span class="c-dot"></span>leyenda</span>
+    <span class="c-role" data-role="caption"><span class="c-dot"></span>caption</span>
+    <span class="c-role" data-role="fila"><span class="c-dot"></span>fila</span>
+  </div>
+  <p class="c-caption">Cada chip consume un token local <code>--rol</code> remapeado por <code>data-role</code>: borde, texto y dot salen de la misma variable.</p>
+
+  <p class="c-sub">Swatches de vidrio · 24×24</p>
+  <div class="c-swrow">
+    <button type="button" class="c-swatch" style="--c-acc:var(--bk-mod-editor)" aria-label="Editor"></button>
+    <button type="button" class="c-swatch is-on" style="--c-acc:var(--bk-mod-proc)" aria-label="Procesamiento"></button>
+    <button type="button" class="c-swatch" style="--c-acc:var(--bk-mod-dash)" aria-label="Dashboard"></button>
+    <button type="button" class="c-swatch" style="--c-acc:var(--bk-mod-rutas)" aria-label="Hojas de ruta"></button>
+    <button type="button" class="c-swatch" style="--c-acc:var(--bk-mod-muestra)" aria-label="Muestra"></button>
+    <button type="button" class="c-swatch" style="--c-acc:var(--bk-mod-recop)" aria-label="Recopiladores"></button>
+  </div>
+  <p class="c-caption">Borde interior de vidrio (inset 1px blanco .35) · hover scale(1.08) fast/salida · activo: outline 2px navy + anillo de foco.</p>
+</article>
+
+</div>
+<script>
+(function () {
+  var root = document.getElementById('componentes');
+  if (!root) { return; }
+
+  /* Activa exclusiva por grupo: segmented, pillbars (rail de secciones y
+     command bar), rail lateral, sidebar icon-compressed y swatches. */
+  function exclusivo(groupSel, itemSel) {
+    root.querySelectorAll(groupSel).forEach(function (group) {
+      var items = group.querySelectorAll(itemSel);
+      items.forEach(function (item) {
+        item.addEventListener('click', function () {
+          items.forEach(function (i) { i.classList.remove('is-on'); });
+          item.classList.add('is-on');
+        });
+      });
+    });
+  }
+  exclusivo('.c-seg', '.c-seg-btn');
+  exclusivo('.c-pillbar', '.c-pill');
+  exclusivo('.c-rail', '.c-rail-item');
+  exclusivo('.c-sb', '.c-sb-item');
+  exclusivo('.c-swrow', '.c-swatch');
+})();
+</script>
+</section>

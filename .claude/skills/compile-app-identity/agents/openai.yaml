@@ -1,0 +1,4 @@
+interface:
+  display_name: "Compile App Identity"
+  short_description: "Compile identity into reproducible artifacts"
+  default_prompt: "Use $compile-app-identity to compile this approved identity.json into deterministic platform artifacts."
