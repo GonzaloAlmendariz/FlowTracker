@@ -5,6 +5,7 @@ import { parseMoneyToMinor } from "../data/money";
 import { todayISO } from "../data/dates";
 import type { ProfileDocument } from "../data/model";
 import { IconAdd, IconContinue, IconDelete, IconInflow, IconOutflow } from "../lib/icons";
+import { Sparkline } from "./KpiTile";
 
 function SectionHeading({ eyebrow, title, action, onAction }: { eyebrow: string; title: string; action?: string; onAction?: () => void }) {
   return (
@@ -197,6 +198,9 @@ function CreditCardRow({ doc, card }: { doc: ProfileDocument; card: ReturnType<t
         <div><span>Disponible</span><strong>{card.availableLabel}</strong></div>
         <div><span>Línea</span><strong>{card.limitLabel}</strong></div>
       </div>
+      {card.debtTrend.some((v) => v > 0) && (
+        <div className="credit-sparkline"><span className="kpi-label">Evolución de deuda · 6 meses</span><Sparkline values={card.debtTrend} label={`Deuda de ${card.name} en los últimos 6 meses`} /></div>
+      )}
       <div className="budget-track" aria-label={`Utilización ${card.utilizationPercent} por ciento`}><span style={{ width: `${Math.min(card.utilizationPercent, 100)}%`, background: overLimit ? "var(--color-data-outflow)" : card.color }} /></div>
       <div className="credit-card-foot">
         <small>{card.utilizationPercent}% de utilización{overLimit ? " · sobre la línea" : ""}</small>
