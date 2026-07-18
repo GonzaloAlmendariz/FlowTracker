@@ -232,6 +232,7 @@ export function SavingsView({ doc }: { doc: ProfileDocument }) {
   const [funding, setFunding] = useState<"earmark" | "backed">("earmark");
   const [backingAccountId, setBackingAccountId] = useState(accounts[0]?.id ?? "");
   const [targetDate, setTargetDate] = useState("");
+  const [shared, setShared] = useState(false);
 
   const submitGoal = (event: React.FormEvent) => {
     event.preventDefault();
@@ -243,9 +244,10 @@ export function SavingsView({ doc }: { doc: ProfileDocument }) {
       targetMode: "fixed",
       funding,
       backingAccountId: backingAccountId || undefined,
-      targetDate: targetDate || undefined
+      targetDate: targetDate || undefined,
+      shared: shared || undefined
     });
-    setName(""); setTarget(""); setTargetDate(""); setFunding("earmark"); setAdding(false);
+    setName(""); setTarget(""); setTargetDate(""); setFunding("earmark"); setShared(false); setAdding(false);
   };
 
   return (
@@ -261,6 +263,7 @@ export function SavingsView({ doc }: { doc: ProfileDocument }) {
           <label className="field"><span>Tipo</span><select value={funding} onChange={(e) => setFunding(e.target.value as typeof funding)}><option value="earmark">Reserva (la plata se queda en tu cuenta)</option><option value="backed">Respaldada (aportas a una cuenta)</option></select></label>
           <label className="field"><span>Cuenta</span><select value={backingAccountId} onChange={(e) => setBackingAccountId(e.target.value)}>{accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select></label>
           <label className="field"><span>Fecha meta <small>opcional</small></span><input type="date" value={targetDate} onChange={(e) => setTargetDate(e.target.value)} /></label>
+          <label className="field checkbox-field"><input type="checkbox" checked={shared} onChange={(e) => setShared(e.target.checked)} /> <span>Meta mancomunada (compartida)</span></label>
           <button className="button-primary" type="submit">Crear meta</button>
         </form>
       )}
@@ -292,7 +295,7 @@ function GoalRow({ goal, accounts }: { goal: ReturnType<typeof goalViews>[number
     <div className="category-plan-group">
       <article className="category-plan-row">
         <span className="transaction-icon" style={{ color: goal.color }}>{goal.emoji ? <span role="img" aria-label={goal.name}>{goal.emoji}</span> : <goal.icon />}</span>
-        <div><strong>{goal.name}</strong><span>{goal.funding === "earmark" ? "Reserva" : "Respaldada"} · {goal.percent}%</span></div>
+        <div><strong>{goal.name} {goal.shared && <span className="goal-badge">Compartida</span>}</strong><span>{goal.funding === "earmark" ? "Reserva" : "Respaldada"} · {goal.percent}%</span></div>
         <div className="budget-track"><span style={{ width: `${Math.min(goal.percent, 100)}%`, background: goal.color }} /></div>
         <strong>{goal.reservedLabel} <small>/ {goal.targetLabel}</small></strong>
         <button className="row-action" onClick={() => setContributing(!contributing)} aria-label={`Aportar a ${goal.name}`}><IconInflow /></button>

@@ -49,7 +49,7 @@ import { accrualVsCash, netWorthView, type AccrualCashView, type CurrencyAmount 
 import { parseMoneyToMinor } from "./data/money";
 import { monthKeyOf, todayISO } from "./data/dates";
 import { guidance, GUIDANCE_DISCLAIMER, type GuidanceItem } from "./lib/guidance";
-import type { ProfileDocument } from "./data/model";
+import type { Profile, ProfileDocument } from "./data/model";
 
 type RouteId = "overview" | "transactions" | "cuentas" | "credito" | "ahorros" | "plan" | "analisis" | "settings";
 type MovementType = "income" | "expense";
@@ -253,7 +253,7 @@ export default function App() {
         <button className="compact-brand" onClick={() => navigate("overview")} aria-label="Ir al resumen"><CatchMark /><span>FLOWTRACKER</span></button>
         <div className="command-context" aria-label="Contexto del periodo">
           <span>PERFIL ACTIVO</span>
-          <strong>{doc.profileId ? "Personal" : "Personal"}</strong>
+          <strong>{snapshot.registry.profiles.find((p) => p.id === snapshot.registry.activeProfileId)?.name ?? "Personal"}</strong>
         </div>
         <div className="top-actions command-actions">
           <button className="icon-button" aria-label="Buscar movimientos" onClick={openSearch}><IconSearch size={18} /></button>
@@ -286,7 +286,7 @@ export default function App() {
             {route === "ahorros" && <SavingsView doc={doc} />}
             {route === "plan" && <Planner doc={doc} />}
             {route === "analisis" && <AnalysisView transactions={visibleTransactions} categories={categories} totals={totals} trendPoints={trendPoints} netWorth={netWorth} accrual={accrual} guidanceItems={guidanceItems} />}
-            {route === "settings" && <SettingsView motion={motion} compact={compact} setMotion={setMotion} setCompact={setCompact} onExport={exportBackup} onRestore={restoreBackup} onReset={() => { store.resetActiveToSeed(); setToast({ message: "Datos y preferencias restablecidos al conjunto inicial." }); }} />}
+            {route === "settings" && <SettingsView motion={motion} compact={compact} setMotion={setMotion} setCompact={setCompact} onExport={exportBackup} onRestore={restoreBackup} onReset={() => { store.resetActiveToSeed(); setToast({ message: "Datos y preferencias restablecidos al conjunto inicial." }); }} profiles={snapshot.registry.profiles} activeProfileId={snapshot.registry.activeProfileId} />}
           </div>
         )}
       </main>
@@ -544,7 +544,55 @@ function AnalysisView({ transactions, categories, totals, trendPoints, netWorth,
   );
 }
 
-function SettingsView({ motion, compact, setMotion, setCompact, onExport, onRestore, onReset }: { motion: boolean; compact: boolean; setMotion: (value: boolean) => void; setCompact: (value: boolean) => void; onExport: () => void; onRestore: (data: ProfileDocument) => void; onReset: () => void }) {
+function ProfilesPanel({ profiles, activeProfileId }: { profiles: Profile[]; activeProfileId: string }) {
+  const [adding, setAdding] = useState(false);
+  const [name, setName] = useState("");
+  const [kind, setKind] = useState<"personal" | "shared">("personal");
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editName, setEditName] = useState("");
+  const create = (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!name.trim()) return;
+    store.createProfile(name.trim(), kind);
+    setName(""); setKind("personal"); setAdding(false);
+  };
+  const rename = (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!editingId || !editName.trim()) return;
+    store.upsertProfile({ id: editingId, name: editName.trim() });
+    setEditingId(null);
+  };
+  return (
+    <section className="paper-section route-surface profiles-section">
+      <SectionHeading eyebrow="PERFILES" title="Personal y compartido" action={adding ? "Cerrar" : "Nuevo perfil"} onAction={() => setAdding(!adding)} />
+      {adding && (
+        <form className="inline-category-form" onSubmit={create}>
+          <label className="field"><span>Nombre</span><input autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="Ej. Hogar" /></label>
+          <label className="field"><span>Tipo</span><select value={kind} onChange={(e) => setKind(e.target.value as typeof kind)}><option value="personal">Personal</option><option value="shared">Compartido</option></select></label>
+          <button className="button-primary" type="submit">Crear perfil</button>
+        </form>
+      )}
+      <div className="profile-list">
+        {profiles.map((profile) => (
+          <div className="profile-row" key={profile.id}>
+            <div><strong>{profile.name}</strong><span>{profile.kind === "shared" ? "Compartido" : "Personal"}</span></div>
+            {profile.id === activeProfileId ? <span className="profile-active">Activo</span> : <button className="button-secondary" onClick={() => store.switchProfile(profile.id)}>Usar</button>}
+            <button className="row-action" onClick={() => { setEditingId(editingId === profile.id ? null : profile.id); setEditName(profile.name); }} aria-label={`Renombrar ${profile.name}`} aria-expanded={editingId === profile.id}><IconTune /></button>
+            {editingId === profile.id && (
+              <form className="profile-rename" onSubmit={rename}>
+                <input value={editName} onChange={(e) => setEditName(e.target.value)} aria-label={`Nuevo nombre de ${profile.name}`} autoFocus />
+                <button className="button-primary" type="submit">Guardar</button>
+              </form>
+            )}
+          </div>
+        ))}
+      </div>
+      <p className="backup-note">El perfil "compartido" lo manejas tú (vista de un dueño): metas mancomunadas y aportes cruzados los escribes en este dispositivo. El multiusuario real (dos personas) queda diseñado pero diferido.</p>
+    </section>
+  );
+}
+
+function SettingsView({ motion, compact, setMotion, setCompact, onExport, onRestore, onReset, profiles, activeProfileId }: { motion: boolean; compact: boolean; setMotion: (value: boolean) => void; setCompact: (value: boolean) => void; onExport: () => void; onRestore: (data: ProfileDocument) => void; onReset: () => void; profiles: Profile[]; activeProfileId: string }) {
   const importInput = useRef<HTMLInputElement>(null);
   const importTrigger = useRef<HTMLButtonElement>(null);
   const [pendingBackup, setPendingBackup] = useState<ProfileDocument | null>(null);
@@ -583,6 +631,7 @@ function SettingsView({ motion, compact, setMotion, setCompact, onExport, onRest
           <SettingRow icon={IconSettings} title="Movimiento funcional" detail="Reduce trazos y transiciones si lo necesitas"><Toggle checked={motion} onChange={setMotion} label="Activar movimiento" /></SettingRow>
           <SettingRow icon={IconFilter} title="Densidad compacta" detail="Muestra más movimientos por pantalla"><Toggle checked={compact} onChange={setCompact} label="Activar vista compacta" /></SettingRow>
         </section>
+        <ProfilesPanel profiles={profiles} activeProfileId={activeProfileId} />
         <section className="paper-section route-surface backup-section">
           <SectionHeading eyebrow="RESGUARDO LOCAL" title="Lleva tu flujo contigo" />
           <p className="backup-copy">Exporta una copia completa o restaura un respaldo compatible. Nada se envía fuera de este navegador.</p>
