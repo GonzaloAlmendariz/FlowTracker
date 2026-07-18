@@ -15,12 +15,13 @@ const CUR = "PEN";
 export type IconComponent = ReturnType<typeof iconComponentFor>;
 
 // Payment media (the instrument used), independent of the funding account.
+// Payment media are the rails that move money OUT of an account (Yape/Plin/transfer/
+// debit card). Cash is not a medium — paying cash uses the Efectivo account directly.
 export const MEDIUM_OPTIONS: { value: PaymentMedium; label: string; emoji: string }[] = [
   { value: "transfer", label: "Transferencia", emoji: "🏦" },
   { value: "debit-card", label: "Tarjeta de débito", emoji: "💳" },
   { value: "yape", label: "Yape", emoji: "📲" },
   { value: "plin", label: "Plin", emoji: "📲" },
-  { value: "cash", label: "Efectivo", emoji: "💵" },
   { value: "other", label: "Otro", emoji: "•" }
 ];
 const MEDIUM_LABEL = new Map(MEDIUM_OPTIONS.map((o) => [o.value, o.label]));
