@@ -250,7 +250,13 @@ export default function App() {
           })}
         </nav>
         <div className="sidebar-foot">
-          <p><strong>Local y privado</strong><span>Tus datos viven en este navegador.</span></p>
+          <button className="add-command sidebar-add" onClick={() => openMovement("expense")}><IconAdd size={16} /><span>Añadir movimiento</span></button>
+          <div className="sidebar-profile">
+            <span className="avatar" aria-label="Perfil local GA">GA</span>
+            <div className="sidebar-profile-name"><span>PERFIL ACTIVO</span><strong>{snapshot.registry.profiles.find((p) => p.id === snapshot.registry.activeProfileId)?.name ?? "Personal"}</strong></div>
+            <button className="icon-button" aria-label="Buscar movimientos" onClick={openSearch}><IconSearch size={17} /></button>
+          </div>
+          <p className="sidebar-privacy"><strong>Local y privado</strong><span>Tus datos viven en este navegador.</span></p>
         </div>
       </aside>
 
@@ -291,7 +297,7 @@ export default function App() {
             {route === "credito" && <CreditView doc={doc} />}
             {route === "ahorros" && <SavingsView doc={doc} />}
             {route === "analisis" && <AnalysisView doc={doc} monthKey={monthKey} transactions={visibleTransactions} categories={categories} totals={totals} trendPoints={trendPoints} netWorth={netWorth} accrual={accrual} guidanceItems={guidanceItems} />}
-            {route === "settings" && <SettingsView motion={motion} compact={compact} setMotion={setMotion} setCompact={setCompact} onExport={exportBackup} onRestore={restoreBackup} onReset={() => { store.resetActiveToSeed(); setToast({ message: "Datos y preferencias restablecidos al conjunto inicial." }); }} profiles={snapshot.registry.profiles} activeProfileId={snapshot.registry.activeProfileId} />}
+            {route === "settings" && <SettingsView motion={motion} compact={compact} setMotion={setMotion} setCompact={setCompact} onExport={exportBackup} onRestore={restoreBackup} onLoadDemo={() => { store.loadDemoData(); setToast({ message: "Cargamos un escenario completo de datos ficticios para revisión." }); }} onReset={() => { store.resetActiveToSeed(); setToast({ message: "Datos y preferencias restablecidos al conjunto inicial." }); }} profiles={snapshot.registry.profiles} activeProfileId={snapshot.registry.activeProfileId} />}
           </div>
         )}
       </main>
@@ -618,7 +624,7 @@ function ProfilesPanel({ profiles, activeProfileId }: { profiles: Profile[]; act
   );
 }
 
-function SettingsView({ motion, compact, setMotion, setCompact, onExport, onRestore, onReset, profiles, activeProfileId }: { motion: boolean; compact: boolean; setMotion: (value: boolean) => void; setCompact: (value: boolean) => void; onExport: () => void; onRestore: (data: ProfileDocument) => void; onReset: () => void; profiles: Profile[]; activeProfileId: string }) {
+function SettingsView({ motion, compact, setMotion, setCompact, onExport, onRestore, onLoadDemo, onReset, profiles, activeProfileId }: { motion: boolean; compact: boolean; setMotion: (value: boolean) => void; setCompact: (value: boolean) => void; onExport: () => void; onRestore: (data: ProfileDocument) => void; onLoadDemo: () => void; onReset: () => void; profiles: Profile[]; activeProfileId: string }) {
   const importInput = useRef<HTMLInputElement>(null);
   const importTrigger = useRef<HTMLButtonElement>(null);
   const [pendingBackup, setPendingBackup] = useState<ProfileDocument | null>(null);
@@ -679,6 +685,7 @@ function SettingsView({ motion, compact, setMotion, setCompact, onExport, onRest
       </div>
       <aside className="settings-aside">
         <section className="identity-card"><CatchMark /><span className="eyebrow light">FLOWTRACKER / v2 EN CURSO</span><h2>FlowTracker</h2><p>Rediseño local-first gobernado por App Identity OS. La identidad v2 y su freeze quedan a revisión humana.</p></section>
+        <button className="button-primary demo-row" onClick={onLoadDemo}><IconInflow /><span><strong>Cargar demo completa</strong><small>Reemplaza este perfil con datos ficticios</small></span></button>
         <button className="danger-row" onClick={onReset}><IconDelete /><span><strong>Restablecer datos locales</strong><small>Vuelve al conjunto inicial</small></span></button>
       </aside>
     </div>
