@@ -3,6 +3,7 @@ import { IconClose, IconConfirmed, IconInflow, IconOutflow, IconPeriod } from ".
 import { todayISO } from "../data/dates";
 import { INCOME_KIND_OPTIONS, isExtraordinaryKind, MEDIUM_OPTIONS, type DisplayCategory, type DisplayTx, type LedgerOption, type MovementForm } from "../state/display";
 import type { IncomeKind, PaymentMedium } from "../data/model";
+import { Select, type SelectGroup } from "./Select";
 
 interface TransactionDialogProps {
   open: boolean;
@@ -81,6 +82,10 @@ export function TransactionDialog({ open, categories, accounts, cards, initialTy
   if (!open) return null;
   const availableCategories = type === "income" ? categories.filter((item) => item.isIncome) : categories.filter((item) => !item.isIncome);
   const selectedCategory = availableCategories.some((item) => item.id === categoryId) ? categoryId : availableCategories[0]?.id ?? "";
+  const paymentSourceGroups: SelectGroup[] = [
+    { label: "Cuentas · débito", options: accounts.map((o) => ({ value: `acc:${o.id}`, label: o.name, emoji: o.emoji })) },
+    ...(cards.length ? [{ label: "Tarjetas · crédito", options: cards.map((o) => ({ value: `card:${o.id}`, label: o.name, emoji: o.emoji })) }] : [])
+  ];
 
   const switchType = (next: "income" | "expense") => {
     setType(next);
@@ -148,52 +153,34 @@ export function TransactionDialog({ open, categories, accounts, cards, initialTy
           </div>
 
           {type === "income" && (
-            <label className="field">
+            <div className="field">
               <span>Cuenta de destino</span>
-              <select value={accountId} onChange={(event) => setAccountId(event.target.value)}>
-                {accounts.map((option) => <option key={option.id} value={option.id}>{option.emoji ? `${option.emoji} ` : ""}{option.name}</option>)}
-              </select>
-            </label>
+              <Select value={accountId} onChange={setAccountId} ariaLabel="Cuenta de destino" options={accounts.map((o) => ({ value: o.id, label: o.name, emoji: o.emoji }))} />
+            </div>
           )}
           {type === "income" && (
-            <label className="field">
+            <div className="field">
               <span>Tipo de ingreso {isExtraordinaryKind(incomeKind) && <small className="extra-flag">extraordinario · no cuenta para el promedio</small>}</span>
-              <select value={incomeKind} onChange={(event) => setIncomeKind(event.target.value as IncomeKind)}>
-                {INCOME_KIND_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-              </select>
-            </label>
+              <Select value={incomeKind} onChange={(v) => setIncomeKind(v as IncomeKind)} ariaLabel="Tipo de ingreso" options={INCOME_KIND_OPTIONS.map((o) => ({ value: o.value, label: o.label }))} />
+            </div>
           )}
           {type === "expense" && (
-            <label className="field">
+            <div className="field">
               <span>Pagado con</span>
-              <select
+              <Select
                 value={paymentMethod === "credit" ? `card:${cardId}` : `acc:${accountId}`}
-                onChange={(event) => {
-                  const value = event.target.value;
-                  if (value.startsWith("card:")) { setPaymentMethod("credit"); setCardId(value.slice(5)); }
-                  else { setPaymentMethod("debit"); setAccountId(value.slice(4)); }
-                }}
-              >
-                <optgroup label="Cuentas · débito">
-                  {accounts.map((option) => <option key={`acc-${option.id}`} value={`acc:${option.id}`}>{option.emoji ? `${option.emoji} ` : ""}{option.name}</option>)}
-                </optgroup>
-                {cards.length > 0 && (
-                  <optgroup label="Tarjetas · crédito">
-                    {cards.map((option) => <option key={`card-${option.id}`} value={`card:${option.id}`}>{option.emoji ? `${option.emoji} ` : ""}{option.name}</option>)}
-                  </optgroup>
-                )}
-              </select>
-            </label>
+                onChange={(value) => { if (value.startsWith("card:")) { setPaymentMethod("credit"); setCardId(value.slice(5)); } else { setPaymentMethod("debit"); setAccountId(value.slice(4)); } }}
+                ariaLabel="Pagado con"
+                groups={paymentSourceGroups}
+              />
+            </div>
           )}
 
           {(type === "income" || (type === "expense" && paymentMethod === "debit")) && (
-            <label className="field">
+            <div className="field">
               <span>Medio de pago <small>independiente de la cuenta</small></span>
-              <select value={medium} onChange={(event) => setMedium(event.target.value as PaymentMedium | "")}>
-                <option value="">Sin especificar</option>
-                {MEDIUM_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.emoji} {option.label}</option>)}
-              </select>
-            </label>
+              <Select value={medium} onChange={(v) => setMedium(v as PaymentMedium | "")} ariaLabel="Medio de pago" options={[{ value: "", label: "Sin especificar" }, ...MEDIUM_OPTIONS.map((o) => ({ value: o.value, label: o.label, emoji: o.emoji }))]} />
+            </div>
           )}
 
           {type === "expense" && (
