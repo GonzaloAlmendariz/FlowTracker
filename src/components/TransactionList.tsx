@@ -51,6 +51,7 @@ export function TransactionList({ transactions, categories, emptyAction, emptyLa
                   {category?.name}
                   {transaction.behavior && <> · <em>{transaction.behavior === "fixed" ? "Fijo" : "Flexible"}</em></>}
                   {transaction.paymentLabel && <> · <span className="pay-badge">{transaction.paymentMethod === "credit" ? "Crédito" : transaction.type === "expense" ? "Débito" : "→"} {transaction.paymentLabel}</span></>}
+                  {transaction.mediumLabel && <> · <span className="pay-badge medium">{transaction.mediumLabel}</span></>}
                 </span>
               </div>
               <strong className={`signed-amount ${transaction.type}`}>{transaction.type === "income" ? "+" : "−"}{currency.format(transaction.amount).replace("-", "")}</strong>

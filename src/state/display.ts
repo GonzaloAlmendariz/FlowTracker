@@ -5,7 +5,7 @@
 // are shown in major units (display only); the store keeps integer-minor truth.
 
 import { colorVar, iconComponentFor } from "../lib/categoryVisual";
-import type { Category, IncomeSource, ProfileDocument } from "../data/model";
+import type { Category, IncomeSource, PaymentMedium, ProfileDocument } from "../data/model";
 import { monthlyTrend as monthlyTrendSelector } from "../data/selectors";
 import { parseMoneyToMinor, toMajor } from "../data/money";
 import type { MovementInput } from "../data/validate";
@@ -13,6 +13,18 @@ import type { MovementInput } from "../data/validate";
 const CUR = "PEN";
 
 export type IconComponent = ReturnType<typeof iconComponentFor>;
+
+// Payment media (the instrument used), independent of the funding account.
+export const MEDIUM_OPTIONS: { value: PaymentMedium; label: string; emoji: string }[] = [
+  { value: "transfer", label: "Transferencia", emoji: "🏦" },
+  { value: "debit-card", label: "Tarjeta de débito", emoji: "💳" },
+  { value: "yape", label: "Yape", emoji: "📲" },
+  { value: "plin", label: "Plin", emoji: "📲" },
+  { value: "cash", label: "Efectivo", emoji: "💵" },
+  { value: "other", label: "Otro", emoji: "•" }
+];
+const MEDIUM_LABEL = new Map(MEDIUM_OPTIONS.map((o) => [o.value, o.label]));
+export const mediumLabel = (m?: PaymentMedium): string | undefined => (m ? MEDIUM_LABEL.get(m) ?? m : undefined);
 
 export interface DisplayCategory {
   id: string;
@@ -37,7 +49,9 @@ export interface DisplayTx {
   paymentMethod?: "debit" | "credit";
   accountId?: string;
   cardId?: string;
-  paymentLabel?: string; // "Yape" (debit account) or "Visa" (credit card) or income destination
+  medium?: PaymentMedium;
+  paymentLabel?: string; // funding account (debit) / card (credit) / income destination
+  mediumLabel?: string; // the instrument, when set (Yape, Plin, Transferencia…)
 }
 
 export interface TrendPoint {
@@ -85,10 +99,10 @@ export const displayTransactions = (doc: ProfileDocument): DisplayTx[] => {
   for (const m of doc.movements) {
     if (m.deletedAt != null || m.kind === "transfer") continue;
     if (m.kind === "income") {
-      out.push({ id: m.id, description: m.note ?? srcName.get(m.sourceId) ?? "Ingreso", amount: toMajor(m.amountMinor, CUR), type: "income", categoryId: m.sourceId, date: m.date, note: m.note, time: m.time, accountId: m.accountId, paymentLabel: accName.get(m.accountId) });
+      out.push({ id: m.id, description: m.note ?? srcName.get(m.sourceId) ?? "Ingreso", amount: toMajor(m.amountMinor, CUR), type: "income", categoryId: m.sourceId, date: m.date, note: m.note, time: m.time, accountId: m.accountId, medium: m.paymentMedium, paymentLabel: accName.get(m.accountId), mediumLabel: mediumLabel(m.paymentMedium) });
     } else {
       const paymentLabel = m.paymentMethod === "credit" ? cardName.get(m.cardId ?? "") ?? "Tarjeta" : accName.get(m.accountId ?? "") ?? "Cuenta";
-      out.push({ id: m.id, description: m.note ?? catName.get(m.categoryId) ?? "Gasto", amount: toMajor(m.amountMinor, CUR), type: "expense", behavior: m.behavior, categoryId: m.categoryId, date: m.date, note: m.note, time: m.time, paymentMethod: m.paymentMethod, accountId: m.accountId, cardId: m.cardId, paymentLabel });
+      out.push({ id: m.id, description: m.note ?? catName.get(m.categoryId) ?? "Gasto", amount: toMajor(m.amountMinor, CUR), type: "expense", behavior: m.behavior, categoryId: m.categoryId, date: m.date, note: m.note, time: m.time, paymentMethod: m.paymentMethod, accountId: m.accountId, cardId: m.cardId, medium: m.paymentMedium, paymentLabel, mediumLabel: mediumLabel(m.paymentMedium) });
     }
   }
   return out.sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
@@ -133,6 +147,7 @@ export interface MovementForm {
   paymentMethod: "debit" | "credit"; // expenses only
   accountId: string; // income destination, or expense debit account
   cardId: string; // expense credit card
+  medium?: PaymentMedium; // instrument, independent of the account
 }
 
 // Build a store MovementInput from the dialog form. Expenses can be debit (from an
@@ -142,14 +157,15 @@ export const buildMovementInput = (form: MovementForm, _doc: ProfileDocument): M
   if (amountMinor == null || amountMinor <= 0) return { error: "Ingresa un monto mayor que cero." };
   const note = form.description.trim() || undefined;
   const time = form.time || undefined;
+  const medium = form.medium || undefined;
   if (form.type === "income") {
     if (!form.accountId) return { error: "Elige la cuenta de destino." };
-    return { kind: "income", amountMinor, date: form.date, time, note, accountId: form.accountId, sourceId: form.categoryId };
+    return { kind: "income", amountMinor, date: form.date, time, note, accountId: form.accountId, sourceId: form.categoryId, paymentMedium: medium };
   }
   if (form.paymentMethod === "credit") {
     if (!form.cardId) return { error: "Elige la tarjeta de crédito." };
     return { kind: "expense", amountMinor, date: form.date, time, note, paymentMethod: "credit", cardId: form.cardId, categoryId: form.categoryId, behavior: form.behavior };
   }
   if (!form.accountId) return { error: "Elige la cuenta de débito." };
-  return { kind: "expense", amountMinor, date: form.date, time, note, paymentMethod: "debit", accountId: form.accountId, categoryId: form.categoryId, behavior: form.behavior };
+  return { kind: "expense", amountMinor, date: form.date, time, note, paymentMethod: "debit", accountId: form.accountId, categoryId: form.categoryId, behavior: form.behavior, paymentMedium: medium };
 };

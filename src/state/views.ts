@@ -51,8 +51,10 @@ export interface AccountView {
   id: string;
   name: string;
   bankName?: string;
+  kind: AccountKind;
   kindLabel: string;
   liquidityLabel?: string;
+  linkedAccountName?: string;
   emoji?: string;
   icon: IconComponent;
   color: string;
@@ -63,16 +65,19 @@ export interface AccountView {
   availableLabel: string;
 }
 
-export const accountViews = (doc: ProfileDocument): AccountView[] =>
-  doc.accounts.filter(live).map((a) => {
+export const accountViews = (doc: ProfileDocument): AccountView[] => {
+  const nameById = new Map(doc.accounts.map((a) => [a.id, a.name]));
+  return doc.accounts.filter(live).map((a) => {
     const balanceMinor = accountBalance(doc, a.id);
     const availableMinor = availableReal(doc, a.id);
     return {
       id: a.id,
       name: a.name,
       bankName: a.bankName,
+      kind: a.kind,
       kindLabel: ACCOUNT_KIND_LABEL[a.kind],
       liquidityLabel: a.liquidity ? LIQUIDITY_LABEL[a.liquidity] : undefined,
+      linkedAccountName: a.linkedAccountId ? nameById.get(a.linkedAccountId) : undefined,
       emoji: a.emoji,
       icon: iconComponentFor(a.iconKey),
       color: colorVar(a.colorRole),
@@ -83,6 +88,7 @@ export const accountViews = (doc: ProfileDocument): AccountView[] =>
       availableLabel: formatMoney(availableMinor, a.currency)
     };
   });
+};
 
 export const netWorthView = (doc: ProfileDocument): CurrencyAmount[] => asCurrencyAmounts(netWorthByCurrency(doc));
 export const balancesView = (doc: ProfileDocument): CurrencyAmount[] => asCurrencyAmounts(balancesByCurrency(doc));

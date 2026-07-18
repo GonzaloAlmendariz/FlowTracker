@@ -169,9 +169,9 @@ export function ExpensesView({ doc, monthKey, transactions, categories, onAdd, o
 
       <aside className="plan-aside">
         <section className="fixed-flex-field">
-          <span className="eyebrow light">MÉTODO DE PAGO</span>
-          <h2>Débito o crédito, siempre visible</h2>
-          <p className="backup-note">Cada gasto sabe si salió por débito (cuenta o billetera) o por crédito (qué tarjeta). Los consumos a crédito aparecen también en la sección Crédito.</p>
+          <span className="eyebrow light">CUENTA Y MEDIO</span>
+          <h2>De qué cuenta y con qué medio</h2>
+          <p className="backup-note">Son independientes: el dinero puede salir de tu cuenta BCP soles y el medio ser Yape. Cada gasto registra ambos. Los consumos a crédito aparecen también en Crédito.</p>
         </section>
         <section className="paper-section route-surface">
           <SectionHeading eyebrow="CATEGORÍAS" title="Editar y agrupar" action={showCategories ? "Cerrar" : "Abrir editor"} onAction={() => setShowCategories(!showCategories)} />
