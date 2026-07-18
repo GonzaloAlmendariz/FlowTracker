@@ -1,17 +1,16 @@
 import { IconInflow, IconOutflow } from "../lib/icons";
-import { compactCurrency, currency, monthlyTrend } from "../data";
-import type { Category, Transaction } from "../types";
+import { compactCurrency, currency, type DisplayCategory, type DisplayTx, type TrendPoint } from "../state/display";
 
 interface DonutChartProps {
-  transactions: Transaction[];
-  categories: Category[];
+  transactions: DisplayTx[];
+  categories: DisplayCategory[];
 }
 
 export function DonutChart({ transactions, categories }: DonutChartProps) {
   const expenseTransactions = transactions.filter((item) => item.type === "expense");
   const total = expenseTransactions.reduce((sum, item) => sum + item.amount, 0);
   const segments = categories
-    .filter((category) => category.id !== "income")
+    .filter((category) => !category.isIncome)
     .map((category) => ({
       ...category,
       value: expenseTransactions
@@ -87,15 +86,26 @@ export function DonutChart({ transactions, categories }: DonutChartProps) {
   );
 }
 
-export function TrendChart() {
+export function TrendChart({ points }: { points: TrendPoint[] }) {
+  if (!points.length) {
+    return (
+      <div className="chart-empty">
+        <div className="empty-orbit" aria-hidden="true" />
+        <p>Aún no hay meses para comparar.</p>
+        <span>Registra movimientos en distintos meses para ver la tendencia.</span>
+      </div>
+    );
+  }
+
   const width = 620;
   const height = 220;
   const padding = 28;
-  const max = Math.max(...monthlyTrend.flatMap((point) => [point.income, point.expense])) * 1.08;
-  const x = (index: number) => padding + (index * (width - padding * 2)) / (monthlyTrend.length - 1);
+  const max = Math.max(...points.flatMap((point) => [point.income, point.expense]), 1) * 1.08;
+  const span = Math.max(1, points.length - 1);
+  const x = (index: number) => padding + (index * (width - padding * 2)) / span;
   const y = (value: number) => height - padding - (value / max) * (height - padding * 2);
   const pathFor = (key: "income" | "expense") =>
-    monthlyTrend.map((point, index) => `${index === 0 ? "M" : "L"}${x(index)} ${y(point[key])}`).join(" ");
+    points.map((point, index) => `${index === 0 ? "M" : "L"}${x(index)} ${y(point[key])}`).join(" ");
 
   return (
     <div className="trend-chart-wrap">
@@ -103,13 +113,13 @@ export function TrendChart() {
         <span><IconInflow size={15} /> entra</span>
         <span><IconOutflow size={15} /> sale</span>
       </div>
-      <svg className="trend-chart" viewBox={`0 0 ${width} ${height}`} role="img" aria-label="Tendencia de ingresos y gastos entre febrero y julio de 2026. Los ingresos superan los gastos en todos los meses.">
+      <svg className="trend-chart" viewBox={`0 0 ${width} ${height}`} role="img" aria-label="Tendencia de ingresos y gastos por mes.">
         {[0.25, 0.5, 0.75].map((level) => (
           <line key={level} className="chart-grid" x1={padding} y1={y(max * level)} x2={width - padding} y2={y(max * level)} />
         ))}
         <path className="trend-income" d={pathFor("income")} />
         <path className="trend-expense" d={pathFor("expense")} />
-        {monthlyTrend.map((point, index) => (
+        {points.map((point, index) => (
           <g key={point.month}>
             <circle className="trend-dot income-dot" cx={x(index)} cy={y(point.income)} r="4" />
             <rect className="trend-dot expense-dot" x={x(index) - 3.5} y={y(point.expense) - 3.5} width="7" height="7" />
@@ -120,7 +130,7 @@ export function TrendChart() {
       <table className="sr-only">
         <caption>Ingresos y gastos por mes</caption>
         <thead><tr><th>Mes</th><th>Ingresos</th><th>Gastos</th></tr></thead>
-        <tbody>{monthlyTrend.map((point) => <tr key={point.month}><th>{point.month}</th><td>{currency.format(point.income)}</td><td>{currency.format(point.expense)}</td></tr>)}</tbody>
+        <tbody>{points.map((point) => <tr key={point.month}><th>{point.month}</th><td>{currency.format(point.income)}</td><td>{currency.format(point.expense)}</td></tr>)}</tbody>
       </table>
     </div>
   );

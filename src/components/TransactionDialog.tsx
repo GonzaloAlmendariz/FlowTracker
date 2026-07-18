@@ -1,40 +1,42 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { IconClose, IconConfirmed, IconInflow, IconOutflow, IconPeriod } from "../lib/icons";
-import type { Category, ExpenseBehavior, MovementType, NewMovement, Transaction } from "../types";
+import { todayISO } from "../data/dates";
+import type { DisplayCategory, DisplayTx, MovementForm } from "../state/display";
 
 interface TransactionDialogProps {
   open: boolean;
-  categories: Category[];
-  initialType: MovementType;
-  initialMovement?: Transaction | null;
+  categories: DisplayCategory[];
+  initialType: "income" | "expense";
+  initialMovement?: DisplayTx | null;
   onClose: () => void;
-  onSubmit: (movement: NewMovement) => void;
+  onSubmit: (form: MovementForm) => void;
 }
-
-const today = "2026-07-16";
 
 export function TransactionDialog({ open, categories, initialType, initialMovement, onClose, onSubmit }: TransactionDialogProps) {
   const titleId = useId();
   const descriptionRef = useRef<HTMLInputElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
-  const [type, setType] = useState<MovementType>(initialType);
-  const [behavior, setBehavior] = useState<ExpenseBehavior>("flexible");
+  const [type, setType] = useState<"income" | "expense">(initialType);
+  const [behavior, setBehavior] = useState<"fixed" | "flexible">("flexible");
   const [description, setDescription] = useState("");
   const [amount, setAmount] = useState("");
-  const [categoryId, setCategoryId] = useState("food");
-  const [date, setDate] = useState(today);
-  const [note, setNote] = useState("");
+  const [categoryId, setCategoryId] = useState("");
+  const [date, setDate] = useState(todayISO());
   const [errors, setErrors] = useState<string[]>([]);
+
+  const firstIncomeId = categories.find((c) => c.isIncome)?.id ?? "";
+  const firstExpenseId = categories.find((c) => c.id === "food")?.id ?? categories.find((c) => !c.isIncome)?.id ?? "";
+  const defaultCategoryFor = (t: "income" | "expense") => (t === "income" ? firstIncomeId : firstExpenseId);
 
   useEffect(() => {
     if (!open) return;
-    setType(initialMovement?.type ?? initialType);
+    const startType = initialMovement?.type ?? initialType;
+    setType(startType);
     setBehavior(initialMovement?.behavior ?? "flexible");
     setDescription(initialMovement?.description ?? "");
     setAmount(initialMovement ? String(initialMovement.amount) : "");
-    setCategoryId(initialMovement?.categoryId ?? (initialType === "income" ? "income" : "food"));
-    setDate(initialMovement?.date ?? today);
-    setNote(initialMovement?.note ?? "");
+    setCategoryId(initialMovement?.categoryId ?? defaultCategoryFor(startType));
+    setDate(initialMovement?.date ?? todayISO());
     setErrors([]);
     const previous = document.activeElement as HTMLElement | null;
     const frame = requestAnimationFrame(() => descriptionRef.current?.focus());
@@ -58,11 +60,17 @@ export function TransactionDialog({ open, categories, initialType, initialMoveme
       document.body.classList.remove("dialog-open");
       previous?.focus();
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, initialType, initialMovement, onClose]);
 
   if (!open) return null;
-  const availableCategories = type === "income" ? categories.filter((item) => item.id === "income") : categories.filter((item) => item.id !== "income");
-  const selectedCategory = availableCategories.some((item) => item.id === categoryId) ? categoryId : availableCategories[0]?.id ?? "other";
+  const availableCategories = type === "income" ? categories.filter((item) => item.isIncome) : categories.filter((item) => !item.isIncome);
+  const selectedCategory = availableCategories.some((item) => item.id === categoryId) ? categoryId : availableCategories[0]?.id ?? "";
+
+  const switchType = (next: "income" | "expense") => {
+    setType(next);
+    setCategoryId(defaultCategoryFor(next));
+  };
 
   const submit = (event: React.FormEvent) => {
     event.preventDefault();
@@ -70,20 +78,12 @@ export function TransactionDialog({ open, categories, initialType, initialMoveme
     if (!description.trim()) nextErrors.push("Escribe una descripción breve.");
     if (!Number(amount) || Number(amount) <= 0) nextErrors.push("Ingresa un monto mayor que cero.");
     if (!date) nextErrors.push("Elige una fecha.");
+    if (!selectedCategory) nextErrors.push(type === "income" ? "Elige una fuente de ingreso." : "Elige una categoría.");
     setErrors(nextErrors);
     if (nextErrors.length) return;
-    onSubmit({
-      description: description.trim(),
-      amount: Number(amount),
-      type,
-      behavior,
-      categoryId: selectedCategory,
-      date,
-      note: note.trim()
-    });
+    onSubmit({ description: description.trim(), amount, type, behavior, categoryId: selectedCategory, date });
     setDescription("");
     setAmount("");
-    setNote("");
     setErrors([]);
   };
 
@@ -99,8 +99,8 @@ export function TransactionDialog({ open, categories, initialType, initialMoveme
         </header>
         <form onSubmit={submit} noValidate>
           <div className="movement-switch" aria-label="Tipo de movimiento">
-            <button type="button" className={type === "income" ? "selected" : ""} onClick={() => { setType("income"); setCategoryId("income"); }} aria-pressed={type === "income"}><IconInflow /> Entrada</button>
-            <button type="button" className={type === "expense" ? "selected expense" : ""} onClick={() => { setType("expense"); setCategoryId("food"); }} aria-pressed={type === "expense"}><IconOutflow /> Salida</button>
+            <button type="button" className={type === "income" ? "selected" : ""} onClick={() => switchType("income")} aria-pressed={type === "income"}><IconInflow /> Entrada</button>
+            <button type="button" className={type === "expense" ? "selected expense" : ""} onClick={() => switchType("expense")} aria-pressed={type === "expense"}><IconOutflow /> Salida</button>
           </div>
 
           {errors.length > 0 && (
@@ -129,7 +129,7 @@ export function TransactionDialog({ open, categories, initialType, initialMoveme
             <fieldset className="behavior-field">
               <legend>Comportamiento</legend>
               {(["fixed", "flexible"] as const).map((value) => (
-                <button type="button" key={value} className={behavior === value ? "selected" : ""} onClick={() => setBehavior(value as ExpenseBehavior)} aria-pressed={behavior === value}>
+                <button type="button" key={value} className={behavior === value ? "selected" : ""} onClick={() => setBehavior(value)} aria-pressed={behavior === value}>
                   {behavior === value && <IconConfirmed size={14} />} {value === "fixed" ? "Fijo" : "Flexible"}
                 </button>
               ))}
@@ -137,14 +137,14 @@ export function TransactionDialog({ open, categories, initialType, initialMoveme
           )}
 
           <fieldset className="category-field">
-            <legend>Categoría</legend>
+            <legend>{type === "income" ? "Fuente" : "Categoría"}</legend>
             <div className="category-grid">
               {availableCategories.map((category) => {
                 const Icon = category.icon;
                 const selected = selectedCategory === category.id;
                 return (
                   <button type="button" key={category.id} className={selected ? "selected" : ""} onClick={() => setCategoryId(category.id)} aria-pressed={selected}>
-                    <span className="category-icon" style={{ color: category.color }}><Icon /></span>
+                    <span className="category-icon" style={{ color: category.color }}>{category.emoji ? <span role="img" aria-label={category.name}>{category.emoji}</span> : <Icon aria-hidden="true" />}</span>
                     <span>{category.name}</span>
                     {selected && <IconConfirmed className="category-check" size={14} />}
                   </button>
@@ -152,11 +152,6 @@ export function TransactionDialog({ open, categories, initialType, initialMoveme
               })}
             </div>
           </fieldset>
-
-          <label className="field">
-            <span>Nota <small>opcional</small></span>
-            <textarea value={note} onChange={(event) => setNote(event.target.value)} placeholder="Algo que quieras recordar" rows={2} />
-          </label>
 
           <footer className="dialog-actions">
             <span>{initialMovement ? "El balance se recalculará al guardar." : "Se guardará sólo en este navegador."}</span>

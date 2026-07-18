@@ -7,6 +7,7 @@
 
 import {
   SCHEMA_VERSION,
+  seedDocument,
   type Account,
   type Category,
   type CategoryGroup,
@@ -442,6 +443,12 @@ export class FlowStore {
 
   replaceActive(document: ProfileDocument): void {
     this.commit({ ...document, profileId: this.snapshot.document.profileId });
+  }
+
+  // Reset the active profile to a fresh seeded document (demo / start over).
+  resetActiveToSeed(): void {
+    this.undoStack = [];
+    this.commit(seedDocument(this.snapshot.document.profileId, now(), todayISO()), { pushUndo: false });
   }
 
   // ---- helper: reject an action with a notice, return false ----
