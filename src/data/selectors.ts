@@ -180,6 +180,34 @@ export const nextDueDate = (doc: ProfileDocument, cardId: string, today = todayI
   return compareISO(thisMonth, today) >= 0 ? thisMonth : dayInMonthOf(addMonths(today, 1), card.dueDay);
 };
 
+// A card's own ledger: its charges (credit expenses from Gastos, tagged to the
+// current or next statement) and its payments/advances (transfers to the card from
+// Cuentas). This is what makes the Crédito section visibly talk to Gastos + Cuentas.
+export interface CardEntry {
+  id: string;
+  date: string;
+  label: string;
+  amountMinor: Minor;
+  type: "charge" | "payment";
+  statement: "current" | "next";
+  installments?: number;
+}
+export const cardLedger = (doc: ProfileDocument, cardId: string, today = todayISO()): CardEntry[] => {
+  const card = cardById(doc, cardId);
+  if (!card) return [];
+  const catName = new Map(doc.categories.map((c) => [c.id, c.name]));
+  const out: CardEntry[] = [];
+  for (const m of liveMovements(doc)) {
+    if (m.kind === "expense" && m.paymentMethod === "credit" && m.cardId === cardId) {
+      const closed = compareISO(statementCloseOf(m.date, card.closingDay), today) <= 0;
+      out.push({ id: m.id, date: m.date, label: m.note?.trim() || catName.get(m.categoryId) || "Consumo", amountMinor: m.amountMinor * expenseSign(m), type: "charge", statement: closed ? "current" : "next", installments: m.installments?.count });
+    } else if (m.kind === "transfer" && legIs(m.to, "card", cardId, doc)) {
+      out.push({ id: m.id, date: m.date, label: "Pago / adelanto", amountMinor: m.amountToMinor ?? m.amountMinor, type: "payment", statement: "current" });
+    }
+  }
+  return out.sort((a, b) => compareISO(b.date, a.date));
+};
+
 // ---- savings -------------------------------------------------------------------
 
 // Reserved/held toward a goal. earmark: sum of allocations (moves no money). backed:

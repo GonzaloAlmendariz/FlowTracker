@@ -1,8 +1,9 @@
 import { useState } from "react";
 import { store } from "../state/useStore";
 import { accountViews, cardViews, goalViews, netWorthView, overcommitViews } from "../state/views";
-import { netWorthTrend } from "../data/selectors";
-import { parseMoneyToMinor } from "../data/money";
+import { cardLedger, netWorthTrend, type CardEntry } from "../data/selectors";
+import { formatMoney, parseMoneyToMinor } from "../data/money";
+import { dateLabel } from "../state/display";
 import { todayISO } from "../data/dates";
 import type { ProfileDocument } from "../data/model";
 import { IconAdd, IconContinue, IconDelete, IconInflow, IconOutflow } from "../lib/icons";
@@ -184,11 +185,32 @@ export function CreditView({ doc }: { doc: ProfileDocument }) {
   );
 }
 
+function LedgerGroup({ title, entries, currency, positive }: { title: string; entries: CardEntry[]; currency: string; positive?: boolean }) {
+  if (!entries.length) return null;
+  return (
+    <div className="card-ledger-group">
+      <span className="card-ledger-title">{title}</span>
+      {entries.map((e) => (
+        <div className="card-ledger-row" key={e.id}>
+          <time dateTime={e.date}>{dateLabel.format(new Date(`${e.date}T12:00:00`))}</time>
+          <span>{e.label}{e.installments ? ` · ${e.installments} cuotas` : ""}</span>
+          <strong className={positive ? "ledger-in" : "ledger-out"}>{positive ? "−" : "+"}{formatMoney(e.amountMinor, currency)}</strong>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 function CreditCardRow({ doc, card }: { doc: ProfileDocument; card: ReturnType<typeof cardViews>[number] }) {
   const accounts = accountViews(doc);
   const [paying, setPaying] = useState(false);
+  const [showLedger, setShowLedger] = useState(false);
   const [fromId, setFromId] = useState(accounts[0]?.id ?? "");
   const [amount, setAmount] = useState("");
+  const ledger = cardLedger(doc, card.id);
+  const currentCharges = ledger.filter((e) => e.type === "charge" && e.statement === "current");
+  const nextCharges = ledger.filter((e) => e.type === "charge" && e.statement === "next");
+  const payments = ledger.filter((e) => e.type === "payment");
   const pay = (event: React.FormEvent) => {
     event.preventDefault();
     const minor = parseMoneyToMinor(amount, card.currency);
@@ -201,7 +223,7 @@ function CreditCardRow({ doc, card }: { doc: ProfileDocument; card: ReturnType<t
     <article className="credit-card">
       <header className="credit-card-head">
         <span className="transaction-icon" style={{ color: card.color }}>{card.emoji ? <span role="img" aria-label={card.name}>{card.emoji}</span> : <card.icon />}</span>
-        <div><strong>{card.name}</strong><span>{[card.issuerName, card.dueDate ? `Vence ${card.dueDate}` : null].filter(Boolean).join(" · ")}</span></div>
+        <div><strong>{card.name}</strong><span>{[card.issuerName, `Cierra ${card.closingDay}`, card.dueDate ? `Paga ${card.dueDate}` : null].filter(Boolean).join(" · ")}</span></div>
         <div className="account-figures"><strong>{card.debtLabel}</strong><small>deuda acumulada</small></div>
       </header>
       <div className="credit-figures">
@@ -217,6 +239,7 @@ function CreditCardRow({ doc, card }: { doc: ProfileDocument; card: ReturnType<t
       <div className="credit-card-foot">
         <small>{card.utilizationPercent}% de utilización{overLimit ? " · sobre la línea" : ""}</small>
         <div className="credit-actions">
+          <button className="button-secondary" onClick={() => setShowLedger(!showLedger)} aria-expanded={showLedger}>{showLedger ? "Ocultar" : `Consumos y pagos (${ledger.length})`}</button>
           <button className="button-secondary" onClick={() => setPaying(!paying)} disabled={!accounts.length}>{paying ? "Cerrar" : "Pagar tarjeta"}</button>
           <button className="row-action danger" onClick={() => store.removeCard(card.id)} aria-label={`Borrar ${card.name}`}><IconDelete /></button>
         </div>
@@ -231,6 +254,18 @@ function CreditCardRow({ doc, card }: { doc: ProfileDocument; card: ReturnType<t
           </div>
           <button className="button-primary" type="submit">Registrar pago</button>
         </form>
+      )}
+      {showLedger && (
+        <div className="card-ledger">
+          <p className="card-ledger-hint">Los <strong>consumos</strong> vienen de Gastos; los <strong>pagos</strong> salen de tus Cuentas.</p>
+          {ledger.length === 0
+            ? <p className="card-ledger-empty">Aún no hay consumos ni pagos. Registra un gasto a crédito en esta tarjeta desde Gastos.</p>
+            : <>
+                <LedgerGroup title="Consumos · pago de este mes" entries={currentCharges} currency={card.currency} />
+                <LedgerGroup title="Consumos · pago del próximo" entries={nextCharges} currency={card.currency} />
+                <LedgerGroup title="Pagos y adelantos" entries={payments} currency={card.currency} positive />
+              </>}
+        </div>
       )}
     </article>
   );
