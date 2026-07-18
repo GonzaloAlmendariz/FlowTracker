@@ -145,14 +145,6 @@ export function TransactionDialog({ open, categories, accounts, cards, initialTy
             </label>
           </div>
 
-          {type === "expense" && (
-            <fieldset className="behavior-field" aria-label="Método de pago">
-              <legend>Método de pago</legend>
-              <button type="button" className={paymentMethod === "debit" ? "selected" : ""} onClick={() => setPaymentMethod("debit")} aria-pressed={paymentMethod === "debit"}>{paymentMethod === "debit" && <IconConfirmed size={14} />} Débito</button>
-              <button type="button" className={paymentMethod === "credit" ? "selected" : ""} onClick={() => setPaymentMethod("credit")} aria-pressed={paymentMethod === "credit"}>{paymentMethod === "credit" && <IconConfirmed size={14} />} Crédito</button>
-            </fieldset>
-          )}
-
           {type === "income" && (
             <label className="field">
               <span>Cuenta de destino</span>
@@ -161,19 +153,25 @@ export function TransactionDialog({ open, categories, accounts, cards, initialTy
               </select>
             </label>
           )}
-          {type === "expense" && paymentMethod === "debit" && (
+          {type === "expense" && (
             <label className="field">
-              <span>Cuenta</span>
-              <select value={accountId} onChange={(event) => setAccountId(event.target.value)}>
-                {accounts.map((option) => <option key={option.id} value={option.id}>{option.emoji ? `${option.emoji} ` : ""}{option.name}</option>)}
-              </select>
-            </label>
-          )}
-          {type === "expense" && paymentMethod === "credit" && (
-            <label className="field">
-              <span>Tarjeta</span>
-              <select value={cardId} onChange={(event) => setCardId(event.target.value)}>
-                {cards.length ? cards.map((option) => <option key={option.id} value={option.id}>{option.emoji ? `${option.emoji} ` : ""}{option.name}</option>) : <option value="">Sin tarjetas — crea una en Crédito</option>}
+              <span>Pagado con</span>
+              <select
+                value={paymentMethod === "credit" ? `card:${cardId}` : `acc:${accountId}`}
+                onChange={(event) => {
+                  const value = event.target.value;
+                  if (value.startsWith("card:")) { setPaymentMethod("credit"); setCardId(value.slice(5)); }
+                  else { setPaymentMethod("debit"); setAccountId(value.slice(4)); }
+                }}
+              >
+                <optgroup label="Cuentas · débito">
+                  {accounts.map((option) => <option key={`acc-${option.id}`} value={`acc:${option.id}`}>{option.emoji ? `${option.emoji} ` : ""}{option.name}</option>)}
+                </optgroup>
+                {cards.length > 0 && (
+                  <optgroup label="Tarjetas · crédito">
+                    {cards.map((option) => <option key={`card-${option.id}`} value={`card:${option.id}`}>{option.emoji ? `${option.emoji} ` : ""}{option.name}</option>)}
+                  </optgroup>
+                )}
               </select>
             </label>
           )}
