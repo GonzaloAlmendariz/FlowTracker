@@ -45,6 +45,8 @@ import {
 } from "./state/display";
 import { AccountsView, CreditView, SavingsView } from "./components/Domains";
 import { Planner } from "./components/Planner";
+import { IncomeView, ExpensesView } from "./components/Flows";
+import { TransactionList } from "./components/TransactionList";
 import { accrualVsCash, netWorthView, type AccrualCashView, type CurrencyAmount } from "./state/views";
 import { budgetPulseByGroup, expensesByHour, fixedCommitments, monthComparison, netWorthTrend, spendingPace } from "./data/selectors";
 import { KpiTile, HourHeatMap } from "./components/KpiTile";
@@ -53,27 +55,27 @@ import { monthKeyOf, todayISO } from "./data/dates";
 import { guidance, GUIDANCE_DISCLAIMER, type GuidanceItem } from "./lib/guidance";
 import type { Profile, ProfileDocument } from "./data/model";
 
-type RouteId = "overview" | "transactions" | "cuentas" | "credito" | "ahorros" | "plan" | "analisis" | "settings";
+type RouteId = "overview" | "ingresos" | "gastos" | "cuentas" | "credito" | "ahorros" | "analisis" | "settings";
 type MovementType = "income" | "expense";
 
 const navItems: Array<{ id: RouteId; label: string; icon: typeof IconOverview }> = [
   { id: "overview", label: "Resumen", icon: IconOverview },
-  { id: "transactions", label: "Movimientos", icon: IconTransactions },
+  { id: "ingresos", label: "Ingresos", icon: IconInflow },
+  { id: "gastos", label: "Gastos", icon: IconOutflow },
   { id: "cuentas", label: "Cuentas", icon: IconBalance },
   { id: "credito", label: "Crédito", icon: IconWallet },
   { id: "ahorros", label: "Ahorros", icon: IconPlan },
-  { id: "plan", label: "Plan", icon: IconTune },
   { id: "analisis", label: "Análisis", icon: IconReports },
   { id: "settings", label: "Ajustes", icon: IconSettings }
 ];
 
 const routeTitles: Record<RouteId, { eyebrow: string; title: string; subtitle: string }> = {
   overview: { eyebrow: "RESUMEN", title: "La forma del mes", subtitle: "Tu dinero está encontrando espacio." },
-  transactions: { eyebrow: "REGISTRO", title: "Movimientos", subtitle: "Cada entrada y salida, en su lugar." },
+  ingresos: { eyebrow: "INGRESOS", title: "Lo que entra", subtitle: "Sueldo, extras y fuentes, mes a mes." },
+  gastos: { eyebrow: "GASTOS", title: "Lo que sale", subtitle: "Fijo y variable · débito o crédito." },
   cuentas: { eyebrow: "CUENTAS", title: "Dónde vive tu dinero", subtitle: "Saldos, disponible real y patrimonio neto." },
   credito: { eyebrow: "CRÉDITO", title: "Tus tarjetas", subtitle: "Deuda, utilización y pagos, sin duplicar el gasto." },
   ahorros: { eyebrow: "AHORROS", title: "Tus metas", subtitle: "Reserva o aparta dinero hacia algo concreto." },
-  plan: { eyebrow: "PLAN MENSUAL", title: "Ritmo y límites", subtitle: "Lo fijo sostiene. Lo flexible respira." },
   analisis: { eyebrow: "LECTURA", title: "Análisis", subtitle: "Mira la dirección, no sólo el total." },
   settings: { eyebrow: "PREFERENCIAS", title: "Ajustes", subtitle: "Tu manera de mirar el flujo." }
 };
@@ -218,7 +220,7 @@ export default function App() {
   };
 
   const openSearch = () => {
-    navigate("transactions");
+    navigate("gastos");
     window.setTimeout(() => document.getElementById("transaction-search")?.focus(), 0);
   };
 
@@ -282,11 +284,11 @@ export default function App() {
         {isLoading ? <LoadingView /> : (
           <div className="page-frame-body" key={route}>
             {route === "overview" && <Overview doc={doc} monthKey={monthKey} transactions={visibleTransactions} categories={categories} totals={totals} onAdd={openMovement} onNavigate={navigate} />}
-            {route === "transactions" && <TransactionsView transactions={visibleTransactions} categories={categories} onAdd={openMovement} onEdit={editMovement} onDelete={deleteMovement} />}
+            {route === "ingresos" && <IncomeView doc={doc} monthKey={monthKey} transactions={visibleTransactions} categories={categories} onAdd={openMovement} onEdit={editMovement} onDelete={deleteMovement} />}
+            {route === "gastos" && <ExpensesView doc={doc} monthKey={monthKey} transactions={visibleTransactions} categories={categories} onAdd={openMovement} onEdit={editMovement} onDelete={deleteMovement} />}
             {route === "cuentas" && <AccountsView doc={doc} />}
             {route === "credito" && <CreditView doc={doc} />}
             {route === "ahorros" && <SavingsView doc={doc} />}
-            {route === "plan" && <Planner doc={doc} />}
             {route === "analisis" && <AnalysisView doc={doc} monthKey={monthKey} transactions={visibleTransactions} categories={categories} totals={totals} trendPoints={trendPoints} netWorth={netWorth} accrual={accrual} guidanceItems={guidanceItems} />}
             {route === "settings" && <SettingsView motion={motion} compact={compact} setMotion={setMotion} setCompact={setCompact} onExport={exportBackup} onRestore={restoreBackup} onReset={() => { store.resetActiveToSeed(); setToast({ message: "Datos y preferencias restablecidos al conjunto inicial." }); }} profiles={snapshot.registry.profiles} activeProfileId={snapshot.registry.activeProfileId} />}
           </div>
@@ -367,7 +369,7 @@ function Overview({ doc, monthKey, transactions, categories, totals, onAdd, onNa
       </section>
 
       <section className="paper-section recent-section">
-        <SectionHeading eyebrow="ÚLTIMOS MOVIMIENTOS" title="El pulso reciente" action="Ver todos" onAction={() => onNavigate("transactions")} />
+        <SectionHeading eyebrow="ÚLTIMOS MOVIMIENTOS" title="El pulso reciente" action="Ver todos" onAction={() => onNavigate("gastos")} />
         <TransactionList transactions={transactions.slice(0, 6)} categories={categories} emptyAction={() => onAdd("expense")} />
       </section>
 
@@ -417,62 +419,6 @@ function SectionHeading({ eyebrow, title, action, onAction }: { eyebrow: string;
   );
 }
 
-function TransactionList({ transactions, categories, emptyAction, showDate = true, onEdit, onDelete }: { transactions: DisplayTx[]; categories: DisplayCategory[]; emptyAction?: () => void; showDate?: boolean; onEdit?: (transaction: DisplayTx) => void; onDelete?: (id: string) => void }) {
-  const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
-  const cancelDelete = (id: string) => {
-    setPendingDeleteId(null);
-    window.requestAnimationFrame(() => document.getElementById(`delete-${id}`)?.focus());
-  };
-  const confirmDelete = (id: string) => {
-    onDelete?.(id);
-    setPendingDeleteId(null);
-    window.requestAnimationFrame(() => document.getElementById("transaction-search")?.focus());
-  };
-  if (!transactions.length) {
-    return (
-      <div className="empty-state">
-        <div className="empty-flow" aria-hidden="true"><IconInflow /><IconOutflow /></div>
-        <h3>Aún no hay movimientos</h3>
-        <p>Registra una entrada o salida para empezar a ver la forma del mes.</p>
-        {emptyAction && <button className="button-primary" onClick={emptyAction}><IconAdd size={16} /> Añadir movimiento</button>}
-      </div>
-    );
-  }
-  return (
-    <div className="transaction-list">
-      {transactions.map((transaction) => {
-        const category = categories.find((item) => item.id === transaction.categoryId) ?? categories.at(-1)!;
-        const Icon = category.icon;
-        const pendingDelete = pendingDeleteId === transaction.id;
-        const actionable = Boolean(onEdit && onDelete);
-        return (
-          <div className="transaction-group" key={transaction.id}>
-            <article className={`transaction-row ${actionable ? "actionable" : ""}`}>
-              {showDate && <time dateTime={transaction.date}>{dateLabel.format(new Date(`${transaction.date}T12:00:00`))}</time>}
-              <span className="transaction-icon" style={{ color: category.color }}>{category.emoji ? <span role="img" aria-label={category.name}>{category.emoji}</span> : <Icon aria-hidden="true" />}</span>
-              <div className="transaction-copy"><strong>{transaction.description}</strong><span>{category.name} {transaction.behavior && <>· <em>{transaction.behavior === "fixed" ? "Fijo" : "Flexible"}</em></>}</span></div>
-              <strong className={`signed-amount ${transaction.type}`}>{transaction.type === "income" ? "+" : "−"}{currency.format(transaction.amount).replace("-", "")}</strong>
-              {actionable && (
-                <div className="transaction-actions" aria-label={`Acciones para ${transaction.description}`}>
-                  <button className="row-action" onClick={() => onEdit?.(transaction)} aria-label={`Editar ${transaction.description}`}><IconEdit /></button>
-                  <button id={`delete-${transaction.id}`} className="row-action danger" onClick={() => setPendingDeleteId(pendingDelete ? null : transaction.id)} aria-label={`Eliminar ${transaction.description}`} aria-expanded={pendingDelete}><IconDelete /></button>
-                </div>
-              )}
-            </article>
-            {pendingDelete && (
-              <div className="transaction-delete-confirm" role="group" aria-label={`Confirmar eliminación de ${transaction.description}`}>
-                <p><strong>¿Retirar este movimiento?</strong><span>Se recalcularán balance, categorías y reportes.</span></p>
-                <button className="button-secondary" autoFocus onClick={() => cancelDelete(transaction.id)}>Conservar</button>
-                <button className="button-danger confirm" onClick={() => confirmDelete(transaction.id)}>Confirmar eliminación</button>
-              </div>
-            )}
-          </div>
-        );
-      })}
-    </div>
-  );
-}
-
 function BudgetPulse({ transactions, categories }: { transactions: DisplayTx[]; categories: DisplayCategory[] }) {
   const budgetCategories = categories.filter((item) => item.budget).slice(0, 3);
   return (
@@ -491,25 +437,6 @@ function BudgetPulse({ transactions, categories }: { transactions: DisplayTx[]; 
           );
         })}
       </div>
-    </section>
-  );
-}
-
-function TransactionsView({ transactions, categories, onAdd, onEdit, onDelete }: { transactions: DisplayTx[]; categories: DisplayCategory[]; onAdd: (type: MovementType) => void; onEdit: (transaction: DisplayTx) => void; onDelete: (id: string) => void }) {
-  const [query, setQuery] = useState("");
-  const [filter, setFilter] = useState<"all" | MovementType>("all");
-  const filtered = transactions.filter((item) => (filter === "all" || item.type === filter) && item.description.toLowerCase().includes(query.toLowerCase()));
-  return (
-    <section className="paper-section route-surface transactions-route">
-      <div className="command-row">
-        <label className="search-field"><IconSearch /><span className="sr-only">Buscar movimientos</span><input id="transaction-search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Buscar por descripción" /></label>
-        <div className="filter-tabs" aria-label="Filtrar por tipo">
-          {(["all", "income", "expense"] as const).map((value) => <button key={value} className={filter === value ? "selected" : ""} onClick={() => setFilter(value)} aria-pressed={filter === value}>{value === "all" ? "Todos" : value === "income" ? "Entradas" : "Salidas"}</button>)}
-        </div>
-        <button className="button-primary" onClick={() => onAdd("expense")}><IconAdd /> Añadir</button>
-      </div>
-      <div className="table-labels" aria-hidden="true"><span>Fecha</span><span>Movimiento</span><span>Monto</span></div>
-      <TransactionList transactions={filtered} categories={categories} emptyAction={() => onAdd("expense")} onEdit={onEdit} onDelete={onDelete} />
     </section>
   );
 }
