@@ -8,6 +8,8 @@
     "build": "tsc -b && vite build",
     "preview": "vite preview",
     "identity:compile": "node scripts/compile-identity.mjs",
+    "test": "vitest run",
+    "test:watch": "vitest",
     "qa:visual": "node scripts/visual-qa.mjs",
     "qa:house": "node scripts/house-qa.mjs",
     "qa:a11y": "node scripts/accessibility-smoke.mjs",
@@ -24,6 +26,7 @@
     "@types/react-dom": "^19.2.3",
     "@vitejs/plugin-react": "^6.0.3",
     "typescript": "^7.0.2",
-    "vite": "^8.1.4"
+    "vite": "^8.1.4",
+    "vitest": "^4.1.10"
   }
 }

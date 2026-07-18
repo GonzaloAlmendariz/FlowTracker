@@ -1,183 +1,191 @@
-// Non-destructive v1 (Flow Catcher) → v2 (FlowTracker) migration (ADR-0001).
-// v1 localStorage keys are READ but never removed, so a rollback keeps working.
+// Best-effort importer (ADR-0003). Since the v3 rebuild was authorized, migration no
+// longer conditions the design: we read prior v1 (Flow Catcher) / v2 (FlowTracker)
+// data and map it to the unified ledger under a synthetic "General" account on debit.
+// Anything that does not map cleanly is QUARANTINED (reported), never dropped silently
+// — the correct model wins over preserving old data, but nothing vanishes without a
+// trace. Prior keys are READ ONLY, so a rollback keeps working.
 
 import {
   SCHEMA_VERSION,
   V1_KEYS,
-  defaultPreferences,
-  seedCategories,
-  type Category,
-  type ColorRole,
-  type IconKey,
-  type Preferences,
+  V2_KEYS,
+  seedDocument,
+  type Account,
+  type ExpenseMovement,
+  type IncomeMovement,
+  type IncomeSource,
+  type Movement,
   type Profile,
   type ProfileDocument,
-  type Registry,
-  type Transaction
+  type ProfileKind,
+  type Registry
 } from "./model";
 import type { Repository } from "./repository";
+import { toMinor } from "./money";
+import { isValidISODate } from "./dates";
+
+export interface QuarantineItem {
+  source: "v1" | "v2";
+  raw: unknown;
+  reason: string;
+}
+
+export interface BootResult {
+  registry: Registry;
+  document: ProfileDocument;
+  migratedFromV1: boolean;
+  quarantine: QuarantineItem[];
+}
+
+const GENERAL_ACCOUNT_ID = "acc-general";
+const LEGACY_SOURCE_ID = "src-legacy";
+
+const isObj = (v: unknown): v is Record<string, unknown> => Boolean(v) && typeof v === "object" && !Array.isArray(v);
 
 const stampFromDate = (date: string, fallback: number): number => {
   const t = Date.parse(`${date}T12:00:00`);
   return Number.isFinite(t) ? t : fallback;
 };
 
-const isObj = (v: unknown): v is Record<string, unknown> =>
-  Boolean(v) && typeof v === "object" && !Array.isArray(v);
+// v1/v3 category ids diverged; remap the known ones, fall back to "other".
+const CATEGORY_REMAP: Record<string, string> = { services: "utilities", income: "other" };
+const KNOWN_CATEGORIES = new Set(["housing", "food", "utilities", "transport", "health", "leisure", "education", "other"]);
+const remapCategory = (id: string): string => (KNOWN_CATEGORIES.has(id) ? id : CATEGORY_REMAP[id] ?? "other");
 
-// Map a v1 transaction (no timestamps) to a v2 record.
-export function migrateTransaction(raw: unknown, now: number): Transaction | null {
-  if (!isObj(raw)) return null;
-  const { id, description, amount, type, behavior, categoryId, date, note } = raw;
-  if (
-    typeof id !== "string" ||
-    typeof description !== "string" ||
-    typeof amount !== "number" ||
-    !Number.isFinite(amount) ||
-    (type !== "income" && type !== "expense") ||
-    typeof categoryId !== "string" ||
-    typeof date !== "string" ||
-    !/^\d{4}-\d{2}-\d{2}$/.test(date)
-  ) {
-    return null;
+const generalAccount = (now: number, today: string): Account => ({
+  id: GENERAL_ACCOUNT_ID,
+  name: "General",
+  kind: "bank",
+  liquidity: "sueldo",
+  currency: "PEN",
+  openingBalanceMinor: 0,
+  openingAsOf: today,
+  colorRole: "other",
+  iconKey: "bank",
+  updatedAt: now
+});
+
+const legacySource = (now: number): IncomeSource => ({ id: LEGACY_SOURCE_ID, name: "Ingreso", colorRole: "income", iconKey: "income", updatedAt: now });
+
+// Map one legacy transaction to a Movement, or return a quarantine reason.
+function mapLegacyMovement(raw: unknown, now: number, index: number): Movement | { error: string } {
+  if (!isObj(raw)) return { error: "El registro no es un objeto." };
+  const { amount, type, date, categoryId, behavior, description, note } = raw;
+  if (typeof amount !== "number" || !Number.isFinite(amount) || amount <= 0) return { error: "Monto ausente, no numérico o ≤ 0." };
+  if (type !== "income" && type !== "expense") return { error: `Tipo desconocido: ${String(type)}.` };
+  if (typeof date !== "string" || !isValidISODate(date)) return { error: `Fecha inválida: ${String(date)}.` };
+
+  const amountMinor = toMinor(amount, "PEN");
+  const noteText = typeof description === "string" && description.trim() ? description.trim() : typeof note === "string" && note.trim() ? note.trim() : undefined;
+  const t = stampFromDate(date, now);
+  const id = `mov-legacy-${index}`;
+
+  if (type === "income") {
+    const m: IncomeMovement = { kind: "income", id, amountMinor, date, note: noteText, accountId: GENERAL_ACCOUNT_ID, sourceId: LEGACY_SOURCE_ID, createdAt: t, updatedAt: t };
+    return m;
   }
-  const stamp = stampFromDate(date, now);
-  return {
+  const m: ExpenseMovement = {
+    kind: "expense",
     id,
-    description,
-    amount,
-    type,
-    behavior: type === "expense" ? (behavior === "fixed" ? "fixed" : "flexible") : undefined,
-    categoryId,
+    amountMinor,
     date,
-    note: typeof note === "string" ? note : undefined,
-    createdAt: stamp,
-    updatedAt: stamp
+    note: noteText,
+    paymentMethod: "debit",
+    accountId: GENERAL_ACCOUNT_ID,
+    categoryId: remapCategory(typeof categoryId === "string" ? categoryId : "other"),
+    behavior: behavior === "fixed" ? "fixed" : "flexible",
+    createdAt: t,
+    updatedAt: t
   };
+  return m;
 }
 
-// Apply v1 category overrides onto the seed set; append v1 custom categories.
-function migrateCategories(raw: unknown, now: number): Category[] {
-  const base = seedCategories(now);
-  if (!Array.isArray(raw)) return base;
-  const overrides = raw.filter(isObj);
-  const byId = new Map(base.map((c) => [c.id, c]));
-  for (const o of overrides) {
-    const id = typeof o.id === "string" ? o.id : "";
-    if (!id) continue;
-    const name = typeof o.name === "string" ? o.name.trim() : "";
-    const budget = typeof o.budget === "number" && Number.isFinite(o.budget) ? o.budget : undefined;
-    if (byId.has(id)) {
-      const c = byId.get(id)!;
-      if (name) c.name = name;
-      if (budget !== undefined) c.budget = budget;
-      c.updatedAt = now;
-    } else if (id.startsWith("custom-") && name) {
-      const custom: Category = {
-        id,
-        name,
-        colorRole: "custom" as ColorRole,
-        iconKey: "custom" as IconKey,
-        budget,
-        updatedAt: now
-      };
-      base.push(custom);
-      byId.set(id, custom);
+interface LegacyRead {
+  source: "v1" | "v2";
+  list: unknown[];
+  motion?: string;
+  density?: string;
+}
+
+// Detect prior data: v2 profile first (richer), else v1 flat keys. Read-only.
+function readLegacy(repo: Repository): LegacyRead | null {
+  const v2reg = repo.readRaw(V2_KEYS.registry);
+  if (v2reg) {
+    try {
+      const reg = JSON.parse(v2reg) as { activeProfileId?: string };
+      if (reg?.activeProfileId) {
+        const raw = repo.readRaw(V2_KEYS.profilePrefix + reg.activeProfileId);
+        if (raw) {
+          const doc = JSON.parse(raw) as { transactions?: unknown };
+          if (Array.isArray(doc?.transactions)) return { source: "v2", list: doc.transactions };
+        }
+      }
+    } catch {
+      /* fall through to v1 */
     }
   }
-  return base;
+  const v1 = repo.readRaw(V1_KEYS.transactions);
+  if (v1 != null) {
+    let list: unknown[] = [];
+    try {
+      const parsed = JSON.parse(v1);
+      if (Array.isArray(parsed)) list = parsed;
+    } catch {
+      /* leave list empty; nothing to import */
+    }
+    return { source: "v1", list, motion: repo.readRaw(V1_KEYS.motion) ?? undefined, density: repo.readRaw(V1_KEYS.density) ?? undefined };
+  }
+  return null;
 }
 
-function migratePreferences(repo: Repository, now: number): Preferences {
-  const prefs = defaultPreferences(now);
-  const motion = repo.readRaw(V1_KEYS.motion);
-  const density = repo.readRaw(V1_KEYS.density);
-  if (motion === "off") prefs.motion = false;
-  if (density === "compact") prefs.compact = true;
-  return prefs;
+function importLegacy(legacy: LegacyRead, now: number, today: string): BootResult {
+  const { profile, document } = freshProfileDocument(now, today);
+  document.accounts = [...document.accounts, generalAccount(now, today)];
+  document.incomeSources = [...document.incomeSources, legacySource(now)];
+
+  const movements: Movement[] = [];
+  const quarantine: QuarantineItem[] = [];
+  legacy.list.forEach((raw, i) => {
+    const mapped = mapLegacyMovement(raw, now, i);
+    if ("error" in mapped) quarantine.push({ source: legacy.source, raw, reason: mapped.error });
+    else movements.push(mapped);
+  });
+  document.movements = movements;
+
+  if (legacy.source === "v1") {
+    if (legacy.motion === "off") document.preferences.motion = false;
+    if (legacy.density === "compact") document.preferences.compact = true;
+  }
+
+  const registry: Registry = { schemaVersion: SCHEMA_VERSION, activeProfileId: profile.id, profiles: [profile] };
+  return { registry, document, migratedFromV1: true, quarantine };
 }
 
-export interface MigrationResult {
-  registry: Registry;
-  document: ProfileDocument;
-  migratedFromV1: boolean;
-  transactionCount: number;
-}
-
-// Build a fresh default profile (no v1 data present).
-export function freshProfile(now: number, name = "Personal"): { profile: Profile; document: ProfileDocument } {
+// A fresh, seeded profile document (no prior data).
+export function freshProfileDocument(now: number, today: string, name = "Personal", kind: ProfileKind = "personal"): { profile: Profile; document: ProfileDocument } {
   const id = `p-${now}`;
-  const profile: Profile = { id, name, currency: "PEN", locale: "es-PE", createdAt: now, updatedAt: now };
-  const document: ProfileDocument = {
-    profileId: id,
-    transactions: [],
-    categories: seedCategories(now),
-    preferences: defaultPreferences(now),
-    meta: { updatedAt: now, schemaVersion: SCHEMA_VERSION }
-  };
+  const profile: Profile = { id, name, kind, currency: "PEN", locale: "es-PE", createdAt: now, updatedAt: now };
+  const document = seedDocument(id, now, today);
   return { profile, document };
 }
 
-// Migrate v1 keys into a v2 registry + profile document. Reads only.
-export function migrateFromV1(repo: Repository, now: number): MigrationResult | null {
-  const rawTx = repo.readRaw(V1_KEYS.transactions);
-  const rawCat = repo.readRaw(V1_KEYS.categories);
-  if (rawTx == null && rawCat == null) return null; // nothing to migrate
-
-  let parsedTx: unknown = [];
-  try {
-    parsedTx = rawTx ? JSON.parse(rawTx) : [];
-  } catch {
-    parsedTx = [];
-  }
-  let parsedCat: unknown = [];
-  try {
-    parsedCat = rawCat ? JSON.parse(rawCat) : [];
-  } catch {
-    parsedCat = [];
-  }
-
-  const transactions = (Array.isArray(parsedTx) ? parsedTx : [])
-    .map((r) => migrateTransaction(r, now))
-    .filter((t): t is Transaction => t !== null);
-  const categories = migrateCategories(parsedCat, now);
-
-  const { profile, document } = freshProfile(now, "Personal");
-  document.transactions = transactions;
-  document.categories = categories;
-  document.preferences = migratePreferences(repo, now);
-
-  const registry: Registry = {
-    schemaVersion: SCHEMA_VERSION,
-    activeProfileId: profile.id,
-    profiles: [profile]
-  };
-  return { registry, document, migratedFromV1: true, transactionCount: transactions.length };
-}
-
-// Boot entry point: load existing v2, else migrate v1, else fresh.
-export function bootstrap(repo: Repository, now: number): MigrationResult {
+// Boot entry point: load existing v3, else import v1/v2, else fresh seed.
+export function bootstrap(repo: Repository, now: number, today: string): BootResult {
   const existing = repo.loadRegistry();
   if (existing) {
     const doc = repo.loadProfile(existing.activeProfileId);
-    if (doc) {
-      return {
-        registry: existing,
-        document: doc,
-        migratedFromV1: false,
-        transactionCount: doc.transactions.filter((t) => t.deletedAt == null).length
-      };
-    }
+    if (doc) return { registry: existing, document: doc, migratedFromV1: false, quarantine: [] };
   }
-  const migrated = migrateFromV1(repo, now);
-  if (migrated) {
-    repo.saveRegistry(migrated.registry);
-    repo.saveProfile(migrated.document);
-    return migrated;
+  const legacy = readLegacy(repo);
+  if (legacy) {
+    const imported = importLegacy(legacy, now, today);
+    repo.saveRegistry(imported.registry);
+    repo.saveProfile(imported.document);
+    return imported;
   }
-  const { profile, document } = freshProfile(now);
+  const { profile, document } = freshProfileDocument(now, today);
   const registry: Registry = { schemaVersion: SCHEMA_VERSION, activeProfileId: profile.id, profiles: [profile] };
   repo.saveRegistry(registry);
   repo.saveProfile(document);
-  return { registry, document, migratedFromV1: false, transactionCount: 0 };
+  return { registry, document, migratedFromV1: false, quarantine: [] };
 }

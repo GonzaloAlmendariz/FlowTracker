@@ -3,12 +3,21 @@
 
 import { REGISTRY_KEY, profileKey, type ProfileDocument, type Registry } from "./model";
 
+// A write may fail on quota; the caller surfaces that instead of losing data silently.
+export interface WriteResult {
+  ok: boolean;
+  quota?: boolean;
+}
+
 export interface StorageAdapter {
   read(key: string): string | null;
-  write(key: string, value: string): void;
+  write(key: string, value: string): WriteResult;
   remove(key: string): void;
   keys(): string[];
 }
+
+const isQuotaError = (e: unknown): boolean =>
+  e instanceof DOMException && (e.name === "QuotaExceededError" || e.name === "NS_ERROR_DOM_QUOTA_REACHED" || e.code === 22);
 
 export class LocalStorageAdapter implements StorageAdapter {
   read(key: string): string | null {
@@ -18,11 +27,13 @@ export class LocalStorageAdapter implements StorageAdapter {
       return null;
     }
   }
-  write(key: string, value: string): void {
+  write(key: string, value: string): WriteResult {
     try {
       localStorage.setItem(key, value);
-    } catch {
-      /* quota or unavailable: fail soft; the in-memory store remains source of truth */
+      return { ok: true };
+    } catch (e) {
+      // Surface quota so the store can warn instead of silently losing later writes.
+      return { ok: false, quota: isQuotaError(e) };
     }
   }
   remove(key: string): void {
@@ -47,8 +58,9 @@ export class MemoryAdapter implements StorageAdapter {
   read(key: string) {
     return this.map.has(key) ? this.map.get(key)! : null;
   }
-  write(key: string, value: string) {
+  write(key: string, value: string): WriteResult {
     this.map.set(key, value);
+    return { ok: true };
   }
   remove(key: string) {
     this.map.delete(key);
@@ -71,8 +83,8 @@ export class Repository {
     }
   }
 
-  saveRegistry(registry: Registry): void {
-    this.adapter.write(REGISTRY_KEY, JSON.stringify(registry));
+  saveRegistry(registry: Registry): WriteResult {
+    return this.adapter.write(REGISTRY_KEY, JSON.stringify(registry));
   }
 
   loadProfile(id: string): ProfileDocument | null {
@@ -85,8 +97,8 @@ export class Repository {
     }
   }
 
-  saveProfile(doc: ProfileDocument): void {
-    this.adapter.write(profileKey(doc.profileId), JSON.stringify(doc));
+  saveProfile(doc: ProfileDocument): WriteResult {
+    return this.adapter.write(profileKey(doc.profileId), JSON.stringify(doc));
   }
 
   rawKeys(): string[] {
