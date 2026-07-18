@@ -10,6 +10,7 @@
 // literal `emoji?` glyph — a rebrand never rewrites stored data.
 
 import { toMinor, type Minor } from "./money";
+import { addDays, addMonths } from "./dates";
 
 export const SCHEMA_VERSION = 3 as const;
 
@@ -132,6 +133,10 @@ export interface TransferMovement extends MovementBase {
 }
 
 export type Movement = IncomeMovement | ExpenseMovement | TransferMovement;
+type MovementDraft =
+  | Omit<IncomeMovement, "createdAt" | "updatedAt">
+  | Omit<ExpenseMovement, "createdAt" | "updatedAt">
+  | Omit<TransferMovement, "createdAt" | "updatedAt">;
 
 // ---- entities ------------------------------------------------------------------
 
@@ -371,3 +376,125 @@ export const seedDocument = (profileId: string, now: number, today: string): Pro
   preferences: defaultPreferences(now),
   meta: { updatedAt: now, schemaVersion: SCHEMA_VERSION }
 });
+
+// A deliberately rich, fictional scenario for product review. It is kept separate
+// from the empty seed so a person can always start with a clean local ledger.
+export const demoDocument = (profileId: string, now: number, today: string): ProfileDocument => {
+  const date = (daysFromToday: number) => addDays(today, daysFromToday);
+  const month = (monthsFromToday: number) => addMonths(today, monthsFromToday);
+  const pen = (value: number) => toMinor(value, "PEN");
+  const usd = (value: number) => toMinor(value, "USD");
+  const stamp = (iso: string) => Date.parse(`${iso}T12:00:00`) || now;
+  const record = <T extends object>(iso: string, value: T): T & { updatedAt: number } => ({ ...value, updatedAt: stamp(iso) });
+  const movement = (iso: string, value: MovementDraft): Movement => ({
+    ...value,
+    createdAt: stamp(iso),
+    updatedAt: stamp(iso)
+  });
+
+  const accounts: Account[] = [
+    record(date(-150), { id: "acc-bank", name: "Cuenta sueldo", bankName: "BCP", kind: "bank", liquidity: "sueldo", currency: "PEN", openingBalanceMinor: pen(4_850), openingAsOf: date(-150), colorRole: "income", iconKey: "bank", emoji: "🏦" }),
+    record(date(-150), { id: "acc-interbank", name: "Ahorros Meta", bankName: "Interbank", kind: "bank", liquidity: "ahorro", currency: "PEN", openingBalanceMinor: pen(3_400), openingAsOf: date(-150), colorRole: "savings", iconKey: "bank", emoji: "🌿" }),
+    record(date(-150), { id: "acc-wallet", name: "Saldo digital", bankName: "Yape", kind: "wallet", liquidity: "wallet", currency: "PEN", openingBalanceMinor: pen(180), openingAsOf: date(-150), colorRole: "services", iconKey: "wallet", emoji: "📱" }),
+    record(date(-150), { id: "acc-cash", name: "Efectivo", kind: "cash", liquidity: "efectivo", currency: "PEN", openingBalanceMinor: pen(220), openingAsOf: date(-150), colorRole: "other", iconKey: "cash", emoji: "💵" }),
+    record(date(-150), { id: "acc-usd", name: "Ahorros dólares", bankName: "BCP", kind: "bank", liquidity: "ahorro", currency: "USD", openingBalanceMinor: usd(980), openingAsOf: date(-150), colorRole: "income", iconKey: "bank", emoji: "💲" })
+  ];
+
+  const creditCards: CreditCard[] = [
+    record(date(-150), { id: "card-visa", name: "Visa Signature", issuerName: "BCP", currency: "PEN", creditLimitMinor: pen(12_000), closingDay: 15, dueDay: 5, openingDebtMinor: pen(640), openingAsOf: date(-150), colorRole: "debt", iconKey: "card", emoji: "💳" }),
+    record(date(-150), { id: "card-amex", name: "American Express", issuerName: "Interbank", currency: "PEN", creditLimitMinor: pen(8_000), closingDay: 22, dueDay: 12, openingDebtMinor: 0, openingAsOf: date(-150), colorRole: "leisure", iconKey: "card", emoji: "🪪" })
+  ];
+
+  const categoryGroups: CategoryGroup[] = [
+    record(date(-150), { id: "g-essentials", name: "Esenciales", colorRole: "housing", emoji: "🏠", budgetMinor: pen(3_500), sortOrder: 0 }),
+    record(date(-150), { id: "g-lifestyle", name: "Estilo de vida", colorRole: "leisure", emoji: "✨", budgetMinor: pen(1_250), sortOrder: 1 }),
+    record(date(-150), { id: "g-finance", name: "Finanzas", colorRole: "savings", emoji: "📊", budgetMinor: pen(900), sortOrder: 2 }),
+    record(date(-150), { id: "g-work", name: "Trabajo", colorRole: "education", emoji: "💼", budgetMinor: pen(650), sortOrder: 3 })
+  ];
+
+  const categories: Category[] = [
+    record(date(-150), { id: "housing", name: "Vivienda", groupId: "g-essentials", colorRole: "housing", iconKey: "housing", emoji: "🏠", budgetMinor: pen(1_950), sortOrder: 0 }),
+    record(date(-150), { id: "food", name: "Alimentación", groupId: "g-essentials", colorRole: "food", iconKey: "food", emoji: "🍽️", budgetMinor: pen(900), sortOrder: 1 }),
+    record(date(-150), { id: "utilities", name: "Recibos", groupId: "g-essentials", colorRole: "services", iconKey: "services", emoji: "🧾", budgetMinor: pen(410), sortOrder: 2 }),
+    record(date(-150), { id: "transport", name: "Transporte", groupId: "g-essentials", colorRole: "transport", iconKey: "transport", emoji: "🚌", budgetMinor: pen(480), sortOrder: 3 }),
+    record(date(-150), { id: "health", name: "Salud", groupId: "g-essentials", colorRole: "health", iconKey: "health", emoji: "❤️", budgetMinor: pen(300), sortOrder: 4 }),
+    record(date(-150), { id: "leisure", name: "Tiempo libre", groupId: "g-lifestyle", colorRole: "leisure", iconKey: "leisure", emoji: "🎉", budgetMinor: pen(520), sortOrder: 5 }),
+    record(date(-150), { id: "education", name: "Educación", groupId: "g-work", colorRole: "education", iconKey: "education", emoji: "📚", budgetMinor: pen(380), sortOrder: 6 }),
+    record(date(-150), { id: "work", name: "Herramientas de trabajo", groupId: "g-work", colorRole: "services", iconKey: "other", emoji: "🧑‍💻", budgetMinor: pen(270), sortOrder: 7 }),
+    record(date(-150), { id: "gifts", name: "Regalos", groupId: "g-lifestyle", colorRole: "other", iconKey: "other", emoji: "🎁", budgetMinor: pen(160), sortOrder: 8 }),
+    record(date(-150), { id: "other", name: "Otros", colorRole: "other", iconKey: "other", emoji: "•", budgetMinor: pen(240), sortOrder: 9 })
+  ];
+
+  const incomeSources: IncomeSource[] = [
+    record(date(-150), { id: "src-salary", name: "Sueldo", colorRole: "income", iconKey: "income", emoji: "💼" }),
+    record(date(-150), { id: "src-freelance", name: "Consultoría freelance", colorRole: "education", iconKey: "income", emoji: "🧑‍💻" }),
+    record(date(-150), { id: "src-bonus", name: "Bono anual", colorRole: "savings", iconKey: "income", emoji: "✨" }),
+    record(date(-150), { id: "src-rent", name: "Alquiler recibido", colorRole: "housing", iconKey: "income", emoji: "🔑" })
+  ];
+
+  const savingsGoals: SavingsGoal[] = [
+    record(date(-150), { id: "goal-emergency", name: "Fondo de emergencia", currency: "PEN", targetAmountMinor: 0, targetMode: "monthsOfExpenses", monthsOfExpenses: 4, targetDate: date(365), funding: "earmark", backingAccountId: "acc-interbank", colorRole: "savings", iconKey: "goal", emoji: "🛟" }),
+    record(date(-150), { id: "goal-trip", name: "Viaje a Cusco", currency: "PEN", targetAmountMinor: pen(6_500), targetMode: "fixed", targetDate: date(210), funding: "backed", backingAccountId: "acc-interbank", shared: true, ownerProfileId: profileId, participantProfileIds: [profileId], colorRole: "leisure", iconKey: "goal", emoji: "🏔️" }),
+    record(date(-150), { id: "goal-laptop", name: "Renovar laptop", currency: "PEN", targetAmountMinor: pen(5_800), targetMode: "fixed", targetDate: date(150), funding: "earmark", backingAccountId: "acc-bank", colorRole: "education", iconKey: "goal", emoji: "💻" })
+  ];
+
+  const recurringRules: RecurringRule[] = [
+    record(date(-150), { id: "rule-salary", label: "Sueldo mensual", type: "income", amountMinor: pen(6_800), cadence: "monthly", dueDay: 28, sourceId: "src-salary", accountId: "acc-bank", startDate: date(-150) }),
+    record(date(-150), { id: "rule-rent", label: "Alquiler departamento", type: "expense", amountMinor: pen(1_650), cadence: "monthly", dueDay: 3, categoryId: "housing", paymentMethod: "debit", accountId: "acc-bank", behavior: "fixed", startDate: date(-150) }),
+    record(date(-150), { id: "rule-internet", label: "Internet hogar", type: "expense", amountMinor: pen(99.9), cadence: "monthly", dueDay: 9, categoryId: "utilities", paymentMethod: "debit", accountId: "acc-bank", behavior: "fixed", startDate: date(-150) }),
+    record(date(-150), { id: "rule-gym", label: "Membresía gimnasio", type: "expense", amountMinor: pen(149), cadence: "monthly", dueDay: 12, categoryId: "health", paymentMethod: "credit", cardId: "card-visa", behavior: "fixed", startDate: date(-150) }),
+    record(date(-150), { id: "rule-streaming", label: "Streaming", type: "expense", amountMinor: pen(47.9), cadence: "monthly", dueDay: 18, categoryId: "leisure", paymentMethod: "credit", cardId: "card-amex", behavior: "fixed", startDate: date(-150) }),
+    record(date(-150), { id: "rule-course", label: "Diplomado UX", type: "expense", amountMinor: pen(420), cadence: "monthly", dueDay: 25, categoryId: "education", paymentMethod: "debit", accountId: "acc-bank", behavior: "fixed", startDate: date(-90), endDate: date(120) })
+  ];
+
+  const movements: Movement[] = [
+    movement(date(-135), { kind: "income", id: "mov-salary-5", amountMinor: pen(6_800), date: date(-135), time: "09:02", note: "Planilla mensual", accountId: "acc-bank", sourceId: "src-salary", categoryId: "other", paymentMedium: "transfer", incomeKind: "sueldo" }),
+    movement(date(-108), { kind: "income", id: "mov-salary-4", amountMinor: pen(6_800), date: date(-108), time: "09:01", note: "Planilla mensual", accountId: "acc-bank", sourceId: "src-salary", paymentMedium: "transfer", incomeKind: "sueldo" }),
+    movement(date(-80), { kind: "income", id: "mov-freelance", amountMinor: pen(2_760), date: date(-80), time: "16:45", note: "Proyecto de investigación", accountId: "acc-bank", sourceId: "src-freelance", paymentMedium: "yape", incomeKind: "otro", grossAmountMinor: pen(3_000), withholdingMinor: pen(240) }),
+    movement(date(-52), { kind: "income", id: "mov-bonus", amountMinor: pen(1_200), date: date(-52), time: "10:20", note: "Bono por desempeño", accountId: "acc-bank", sourceId: "src-bonus", paymentMedium: "transfer", incomeKind: "bono", extraordinary: true }),
+    movement(date(-24), { kind: "income", id: "mov-salary-current", amountMinor: pen(6_800), date: date(-24), time: "09:00", note: "Planilla mensual", accountId: "acc-bank", sourceId: "src-salary", paymentMedium: "transfer", incomeKind: "sueldo" }),
+    movement(date(-18), { kind: "income", id: "mov-rent", amountMinor: pen(900), date: date(-18), time: "12:15", note: "Alquiler de cochera", accountId: "acc-bank", sourceId: "src-rent", paymentMedium: "transfer", incomeKind: "otro" }),
+    movement(date(-120), { kind: "expense", id: "mov-rent-4", amountMinor: pen(1_650), date: date(-120), time: "08:40", note: "Alquiler departamento", paymentMethod: "debit", accountId: "acc-bank", paymentMedium: "transfer", categoryId: "housing", behavior: "fixed", recurringRuleId: "rule-rent" }),
+    movement(date(-92), { kind: "expense", id: "mov-rent-3", amountMinor: pen(1_650), date: date(-92), time: "08:35", note: "Alquiler departamento", paymentMethod: "debit", accountId: "acc-bank", paymentMedium: "transfer", categoryId: "housing", behavior: "fixed", recurringRuleId: "rule-rent" }),
+    movement(date(-64), { kind: "expense", id: "mov-rent-2", amountMinor: pen(1_650), date: date(-64), time: "08:50", note: "Alquiler departamento", paymentMethod: "debit", accountId: "acc-bank", paymentMedium: "transfer", categoryId: "housing", behavior: "fixed", recurringRuleId: "rule-rent" }),
+    movement(date(-36), { kind: "expense", id: "mov-rent-current", amountMinor: pen(1_650), date: date(-36), time: "08:31", note: "Alquiler departamento", paymentMethod: "debit", accountId: "acc-bank", paymentMedium: "transfer", categoryId: "housing", behavior: "fixed", recurringRuleId: "rule-rent" }),
+    movement(date(-17), { kind: "expense", id: "mov-market", amountMinor: pen(284.6), date: date(-17), time: "19:08", note: "Mercado semanal", paidBy: profileId, split: { mode: "even" }, paymentMethod: "debit", accountId: "acc-bank", paymentMedium: "debit-card", categoryId: "food", behavior: "flexible", splits: [{ categoryId: "food", amountMinor: pen(235.6) }, { categoryId: "utilities", amountMinor: pen(49) }] }),
+    movement(date(-15), { kind: "expense", id: "mov-yape", amountMinor: pen(18), date: date(-15), time: "07:54", note: "Café camino al trabajo", paymentMethod: "debit", accountId: "acc-bank", paymentMedium: "yape", categoryId: "food", behavior: "flexible" }),
+    movement(date(-14), { kind: "expense", id: "mov-gym", amountMinor: pen(149), date: date(-14), time: "06:30", note: "Membresía mensual", paymentMethod: "credit", cardId: "card-visa", paymentMedium: "debit-card", categoryId: "health", behavior: "fixed", recurringRuleId: "rule-gym" }),
+    movement(date(-12), { kind: "expense", id: "mov-laptop", amountMinor: pen(1_350), date: date(-12), time: "18:42", note: "Monitor para home office", paymentMethod: "credit", cardId: "card-visa", paymentMedium: "debit-card", categoryId: "work", behavior: "flexible", installments: { count: 6, startMonth: month(-1).slice(0, 7), interestMinor: pen(110) } }),
+    movement(date(-10), { kind: "expense", id: "mov-taxi", amountMinor: pen(32.5), date: date(-10), time: "22:10", note: "Taxi de regreso", paymentMethod: "debit", accountId: "acc-bank", paymentMedium: "plin", categoryId: "transport", behavior: "flexible", reimbursable: true }),
+    movement(date(-9), { kind: "expense", id: "mov-course", amountMinor: pen(420), date: date(-9), time: "14:05", note: "Cuota del diplomado", paymentMethod: "debit", accountId: "acc-bank", paymentMedium: "transfer", categoryId: "education", behavior: "fixed", recurringRuleId: "rule-course" }),
+    movement(date(-8), { kind: "expense", id: "mov-streaming", amountMinor: pen(47.9), date: date(-8), time: "01:10", note: "Streaming mensual", paymentMethod: "credit", cardId: "card-amex", paymentMedium: "debit-card", categoryId: "leisure", behavior: "fixed", recurringRuleId: "rule-streaming" }),
+    movement(date(-7), { kind: "expense", id: "mov-gift", amountMinor: pen(85), date: date(-7), time: "13:15", note: "Regalo de cumpleaños", paymentMethod: "debit", accountId: "acc-cash", paymentMedium: "cash", categoryId: "gifts", behavior: "flexible" }),
+    movement(date(-6), { kind: "expense", id: "mov-refund", amountMinor: pen(35), date: date(-6), time: "15:20", note: "Devolución de delivery", paymentMethod: "debit", accountId: "acc-bank", paymentMedium: "other", categoryId: "food", behavior: "flexible", refundOf: "mov-market" }),
+    movement(date(-20), { kind: "transfer", id: "mov-wallet-topup", amountMinor: pen(150), date: date(-20), time: "11:00", note: "Recarga de saldo digital", from: { kind: "account", id: "acc-bank" }, to: { kind: "account", id: "acc-wallet" } }),
+    movement(date(-16), { kind: "transfer", id: "mov-usd", amountMinor: pen(740), amountToMinor: usd(200), date: date(-16), time: "10:35", note: "Compra de dólares", from: { kind: "account", id: "acc-bank" }, to: { kind: "account", id: "acc-usd" } }),
+    movement(date(-11), { kind: "transfer", id: "mov-card-payment", amountMinor: pen(600), date: date(-11), time: "11:25", note: "Adelanto de tarjeta", from: { kind: "account", id: "acc-bank" }, to: { kind: "card", id: "card-visa" } }),
+    movement(date(-5), { kind: "transfer", id: "mov-trip-fund", amountMinor: pen(900), date: date(-5), time: "17:30", note: "Aporte al viaje", from: { kind: "account", id: "acc-interbank" }, to: { kind: "savings", id: "goal-trip" }, goalId: "goal-trip" })
+  ];
+
+  const savingsAllocations: SavingsAllocation[] = [
+    record(date(-13), { id: "alloc-emergency", goalId: "goal-emergency", amountMinor: pen(1_800), date: date(-13) }),
+    record(date(-4), { id: "alloc-laptop", goalId: "goal-laptop", amountMinor: pen(1_200), date: date(-4) })
+  ];
+
+  return {
+    profileId,
+    movements,
+    accounts,
+    creditCards,
+    savingsGoals,
+    savingsAllocations,
+    incomeSources,
+    categories,
+    categoryGroups,
+    recurringRules,
+    preferences: {
+      ...defaultPreferences(now),
+      startDayOfMonth: 1,
+      combinedCurrencyView: true,
+      manualFxRate: { base: "PEN", rates: { USD: 3.7 }, asOf: date(-1) }
+    },
+    meta: { updatedAt: now, schemaVersion: SCHEMA_VERSION }
+  };
+};

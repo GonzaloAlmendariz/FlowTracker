@@ -91,7 +91,7 @@ function SourceEditor({ doc }: { doc: ProfileDocument }) {
     <section className="paper-section route-surface">
       <SectionHeading eyebrow="FUENTES" title="De dónde viene" action={adding ? "Cerrar" : "Nueva fuente"} onAction={() => setAdding(!adding)} />
       {adding && (
-        <form className="inline-category-form" onSubmit={submit}>
+        <form className="inline-category-form source-editor-form" onSubmit={submit}>
           <label className="field"><span>Nombre</span><input autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="Ej. Alquiler" /></label>
           <EmojiField value={emoji} onChange={setEmoji} />
           <button className="button-primary" type="submit">Crear fuente</button>
@@ -123,7 +123,7 @@ function SourceRow({ source }: { source: IncomeSource }) {
         <button className="row-action" onClick={() => setEditing(!editing)} aria-label={`Editar ${source.name}`} aria-expanded={editing}><IconTune /></button>
       </article>
       {editing && (
-        <form className="category-edit-form" onSubmit={save}>
+        <form className="category-edit-form source-editor-form" onSubmit={save}>
           <label className="field"><span>Nombre</span><input value={name} onChange={(e) => setName(e.target.value)} autoFocus /></label>
           <EmojiField value={emoji} onChange={setEmoji} />
           <div className="category-edit-actions">
