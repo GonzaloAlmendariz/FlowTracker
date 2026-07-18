@@ -204,7 +204,6 @@ export class FlowStore {
       bankName: account.bankName,
       kind: account.kind ?? "bank",
       liquidity: account.liquidity,
-      linkedAccountId: account.linkedAccountId,
       currency: account.currency,
       openingBalanceMinor: account.openingBalanceMinor ?? 0,
       openingAsOf: account.openingAsOf ?? todayISO(),

@@ -140,7 +140,6 @@ export interface Account extends Versioned {
   bankName?: string;
   kind: AccountKind;
   liquidity?: Liquidity;
-  linkedAccountId?: string; // a wallet (Yape/Plin) can be associated with a funding bank account
   currency: string; // ISO 4217
   openingBalanceMinor: Minor; // may be negative (overdraft)
   openingAsOf: string; // YYYY-MM-DD
@@ -349,9 +348,11 @@ export const seedIncomeSources = (now: number): IncomeSource[] => [
   { id: "src-freelance", name: "Freelance", colorRole: "income", iconKey: "income", emoji: "🧑‍💻", updatedAt: now }
 ];
 
+// Only real money stores are accounts. Yape/Plin are payment MEDIA (they hold no
+// balance of their own — the money is in the funding bank account), so they live in
+// MEDIUM_OPTIONS, never here.
 export const seedAccounts = (now: number, today: string): Account[] => [
   { id: "acc-bank", name: "Cuenta sueldo", bankName: "BCP", kind: "bank", liquidity: "sueldo", currency: "PEN", openingBalanceMinor: 0, openingAsOf: today, colorRole: "income", iconKey: "bank", emoji: "🏦", updatedAt: now },
-  { id: "acc-yape", name: "Yape", kind: "wallet", liquidity: "wallet", currency: "PEN", openingBalanceMinor: 0, openingAsOf: today, colorRole: "services", iconKey: "wallet", emoji: "📱", updatedAt: now },
   { id: "acc-cash", name: "Efectivo", kind: "cash", liquidity: "efectivo", currency: "PEN", openingBalanceMinor: 0, openingAsOf: today, colorRole: "other", iconKey: "cash", emoji: "💵", updatedAt: now }
 ];
 

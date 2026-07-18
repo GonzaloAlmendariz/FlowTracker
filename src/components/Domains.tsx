@@ -32,7 +32,6 @@ export function AccountsView({ doc }: { doc: ProfileDocument }) {
   const [kind, setKind] = useState<"bank" | "wallet" | "cash">("bank");
   const [currencyCode, setCurrencyCode] = useState("PEN");
   const [opening, setOpening] = useState("");
-  const [linkedAccountId, setLinkedAccountId] = useState("");
 
   const submitAccount = (event: React.FormEvent) => {
     event.preventDefault();
@@ -42,13 +41,12 @@ export function AccountsView({ doc }: { doc: ProfileDocument }) {
       bankName: bankName.trim() || undefined,
       kind,
       currency: currencyCode,
-      linkedAccountId: kind === "wallet" && linkedAccountId ? linkedAccountId : undefined,
       openingBalanceMinor: parseMoneyToMinor(opening || "0", currencyCode) ?? 0,
       openingAsOf: todayISO(),
       colorRole: kind === "cash" ? "other" : kind === "wallet" ? "services" : "income",
       iconKey: kind === "wallet" ? "wallet" : kind === "cash" ? "cash" : "bank"
     });
-    setName(""); setBankName(""); setOpening(""); setKind("bank"); setLinkedAccountId(""); setAdding(false);
+    setName(""); setBankName(""); setOpening(""); setKind("bank"); setAdding(false);
   };
 
   return (
@@ -59,8 +57,7 @@ export function AccountsView({ doc }: { doc: ProfileDocument }) {
           <form className="inline-category-form" onSubmit={submitAccount}>
             <label className="field"><span>Nombre</span><input autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="Ej. Cuenta sueldo" /></label>
             <label className="field"><span>Banco <small>opcional</small></span><input value={bankName} onChange={(e) => setBankName(e.target.value)} placeholder="Ej. BCP" /></label>
-            <label className="field"><span>Tipo</span><select value={kind} onChange={(e) => setKind(e.target.value as typeof kind)}><option value="bank">Banco</option><option value="wallet">Billetera (Yape/Plin)</option><option value="cash">Efectivo</option></select></label>
-            {kind === "wallet" && <label className="field"><span>Asociada a <small>opcional</small></span><select value={linkedAccountId} onChange={(e) => setLinkedAccountId(e.target.value)}><option value="">Ninguna (tiene saldo propio)</option>{accounts.filter((a) => a.kind !== "wallet").map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select></label>}
+            <label className="field"><span>Tipo</span><select value={kind} onChange={(e) => setKind(e.target.value as typeof kind)}><option value="bank">Banco</option><option value="cash">Efectivo</option><option value="wallet">Billetera con saldo propio</option></select></label>
             <label className="field"><span>Moneda</span><select value={currencyCode} onChange={(e) => setCurrencyCode(e.target.value)}><option value="PEN">PEN</option><option value="USD">USD</option></select></label>
             <label className="field"><span>Saldo inicial</span><span className="input-affix"><b>{currencyCode === "USD" ? "$" : "S/"}</b><input inputMode="decimal" value={opening} onChange={(e) => setOpening(e.target.value)} placeholder="0.00" /></span></label>
             <button className="button-primary" type="submit">Crear cuenta</button>
@@ -73,7 +70,7 @@ export function AccountsView({ doc }: { doc: ProfileDocument }) {
               return (
                 <article className="category-plan-row" key={account.id}>
                   <span className="transaction-icon" style={{ color: account.color }}>{account.emoji ? <span role="img" aria-label={account.name}>{account.emoji}</span> : <Icon />}</span>
-                  <div><strong>{account.name}</strong><span>{[account.bankName, account.kindLabel, account.linkedAccountName ? `jala de ${account.linkedAccountName}` : null, account.liquidityLabel].filter(Boolean).join(" · ")}</span></div>
+                  <div><strong>{account.name}</strong><span>{[account.bankName, account.kindLabel, account.liquidityLabel].filter(Boolean).join(" · ")}</span></div>
                   <div className="account-figures"><strong>{account.balanceLabel}</strong><small>Disponible real {account.availableLabel}</small></div>
                   <button className="row-action danger" onClick={() => store.removeAccount(account.id)} aria-label={`Archivar ${account.name}`}><IconDelete /></button>
                 </article>
