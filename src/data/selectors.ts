@@ -505,6 +505,19 @@ export const fixedCommitments = (doc: ProfileDocument, monthKey: string, currenc
   return [...sums.entries()].map(([categoryId, monthlyMinor]) => ({ categoryId, monthlyMinor })).sort((a, b) => b.monthlyMinor - a.monthlyMinor);
 };
 
+// Expense by payment medium this month: credit (card), or the debit instrument
+// (Yape/Plin/transfer/debit-card) or plain debit. Answers "how much via Yape?".
+export const spendingByMedium = (doc: ProfileDocument, monthKey: string, currency = "PEN"): { key: string; amountMinor: Minor }[] => {
+  const sums = new Map<string, Minor>();
+  for (const m of movementsForMonth(doc, monthKey)) {
+    if (m.kind !== "expense") continue;
+    if (movementCurrency(doc, m) !== currency) continue;
+    const key = m.paymentMethod === "credit" ? "credit" : m.paymentMedium ?? "debit";
+    sums.set(key, (sums.get(key) ?? 0) + m.amountMinor * expenseSign(m));
+  }
+  return [...sums.entries()].map(([key, amountMinor]) => ({ key, amountMinor })).sort((a, b) => b.amountMinor - a.amountMinor);
+};
+
 // ---- time series (visualizations) ----------------------------------------------
 
 export interface TrendValue {

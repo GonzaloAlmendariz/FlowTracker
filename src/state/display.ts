@@ -5,7 +5,7 @@
 // are shown in major units (display only); the store keeps integer-minor truth.
 
 import { colorVar, iconComponentFor } from "../lib/categoryVisual";
-import type { Category, IncomeSource, PaymentMedium, ProfileDocument } from "../data/model";
+import type { Category, IncomeKind, IncomeSource, PaymentMedium, ProfileDocument } from "../data/model";
 import { monthlyTrend as monthlyTrendSelector } from "../data/selectors";
 import { parseMoneyToMinor, toMajor } from "../data/money";
 import type { MovementInput } from "../data/validate";
@@ -26,6 +26,27 @@ export const MEDIUM_OPTIONS: { value: PaymentMedium; label: string; emoji: strin
 ];
 const MEDIUM_LABEL = new Map(MEDIUM_OPTIONS.map((o) => [o.value, o.label]));
 export const mediumLabel = (m?: PaymentMedium): string | undefined => (m ? MEDIUM_LABEL.get(m) ?? m : undefined);
+
+// Income kinds. grati/CTS/utilidades/bono are extraordinary (1–2×/year), so they
+// should be flagged apart from the regular monthly salary.
+export const INCOME_KIND_OPTIONS: { value: IncomeKind; label: string; extraordinary: boolean }[] = [
+  { value: "sueldo", label: "Sueldo", extraordinary: false },
+  { value: "grati", label: "Gratificación", extraordinary: true },
+  { value: "cts", label: "CTS", extraordinary: true },
+  { value: "utilidades", label: "Utilidades", extraordinary: true },
+  { value: "bono", label: "Bono", extraordinary: true },
+  { value: "otro", label: "Otro", extraordinary: false }
+];
+const INCOME_KIND_LABEL = new Map(INCOME_KIND_OPTIONS.map((o) => [o.value, o.label]));
+export const incomeKindLabel = (k?: IncomeKind): string | undefined => (k ? INCOME_KIND_LABEL.get(k) : undefined);
+export const isExtraordinaryKind = (k?: IncomeKind): boolean => INCOME_KIND_OPTIONS.find((o) => o.value === k)?.extraordinary ?? false;
+
+// Label for a spending-by-medium key (from selectors.spendingByMedium).
+export const mediumKeyLabel = (key: string): string => {
+  if (key === "credit") return "Crédito (tarjeta)";
+  if (key === "debit") return "Débito (cuenta)";
+  return mediumLabel(key as PaymentMedium) ?? key;
+};
 
 export interface DisplayCategory {
   id: string;
@@ -53,6 +74,8 @@ export interface DisplayTx {
   medium?: PaymentMedium;
   paymentLabel?: string; // funding account (debit) / card (credit) / income destination
   mediumLabel?: string; // the instrument, when set (Yape, Plin, Transferencia…)
+  incomeKind?: IncomeKind;
+  extraordinary?: boolean;
 }
 
 export interface TrendPoint {
@@ -100,7 +123,7 @@ export const displayTransactions = (doc: ProfileDocument): DisplayTx[] => {
   for (const m of doc.movements) {
     if (m.deletedAt != null || m.kind === "transfer") continue;
     if (m.kind === "income") {
-      out.push({ id: m.id, description: m.note ?? srcName.get(m.sourceId) ?? "Ingreso", amount: toMajor(m.amountMinor, CUR), type: "income", categoryId: m.sourceId, date: m.date, note: m.note, time: m.time, accountId: m.accountId, medium: m.paymentMedium, paymentLabel: accName.get(m.accountId), mediumLabel: mediumLabel(m.paymentMedium) });
+      out.push({ id: m.id, description: m.note ?? srcName.get(m.sourceId) ?? "Ingreso", amount: toMajor(m.amountMinor, CUR), type: "income", categoryId: m.sourceId, date: m.date, note: m.note, time: m.time, accountId: m.accountId, medium: m.paymentMedium, paymentLabel: accName.get(m.accountId), mediumLabel: mediumLabel(m.paymentMedium), incomeKind: m.incomeKind, extraordinary: m.extraordinary });
     } else {
       const paymentLabel = m.paymentMethod === "credit" ? cardName.get(m.cardId ?? "") ?? "Tarjeta" : accName.get(m.accountId ?? "") ?? "Cuenta";
       out.push({ id: m.id, description: m.note ?? catName.get(m.categoryId) ?? "Gasto", amount: toMajor(m.amountMinor, CUR), type: "expense", behavior: m.behavior, categoryId: m.categoryId, date: m.date, note: m.note, time: m.time, paymentMethod: m.paymentMethod, accountId: m.accountId, cardId: m.cardId, medium: m.paymentMedium, paymentLabel, mediumLabel: mediumLabel(m.paymentMedium) });
@@ -149,6 +172,8 @@ export interface MovementForm {
   accountId: string; // income destination, or expense debit account
   cardId: string; // expense credit card
   medium?: PaymentMedium; // instrument, independent of the account
+  incomeKind?: IncomeKind; // income only
+  extraordinary?: boolean; // income only (grati/CTS/…)
 }
 
 // Build a store MovementInput from the dialog form. Expenses can be debit (from an
@@ -161,7 +186,7 @@ export const buildMovementInput = (form: MovementForm, _doc: ProfileDocument): M
   const medium = form.medium || undefined;
   if (form.type === "income") {
     if (!form.accountId) return { error: "Elige la cuenta de destino." };
-    return { kind: "income", amountMinor, date: form.date, time, note, accountId: form.accountId, sourceId: form.categoryId, paymentMedium: medium };
+    return { kind: "income", amountMinor, date: form.date, time, note, accountId: form.accountId, sourceId: form.categoryId, paymentMedium: medium, incomeKind: form.incomeKind, extraordinary: form.extraordinary || undefined };
   }
   if (form.paymentMethod === "credit") {
     if (!form.cardId) return { error: "Elige la tarjeta de crédito." };

@@ -37,6 +37,7 @@ import {
   displayCategories,
   displayTransactions,
   displayTrend,
+  mediumKeyLabel,
   type DisplayCategory,
   type DisplayTx,
   type LedgerOption,
@@ -48,7 +49,7 @@ import { Planner } from "./components/Planner";
 import { IncomeView, ExpensesView } from "./components/Flows";
 import { TransactionList } from "./components/TransactionList";
 import { accrualVsCash, netWorthView, type AccrualCashView, type CurrencyAmount } from "./state/views";
-import { budgetPulseByGroup, expensesByHour, fixedCommitments, monthComparison, netWorthTrend, spendingPace } from "./data/selectors";
+import { budgetPulseByGroup, expensesByHour, fixedCommitments, monthComparison, netWorthTrend, spendingByMedium, spendingPace } from "./data/selectors";
 import { KpiTile, HourHeatMap } from "./components/KpiTile";
 import { formatMoney, parseMoneyToMinor } from "./data/money";
 import { monthKeyOf, todayISO } from "./data/dates";
@@ -451,6 +452,8 @@ function AnalysisView({ doc, monthKey, transactions, categories, totals, trendPo
   const fixed = fixedCommitments(doc, monthKey);
   const fixedMonthlyTotal = fixed.reduce((s, f) => s + f.monthlyMinor, 0);
   const catName = new Map(categories.map((c) => [c.id, c.name]));
+  const byMedium = spendingByMedium(doc, monthKey);
+  const byMediumTotal = byMedium.reduce((s, m) => s + m.amountMinor, 0);
   const nwFirst = nwTrend[0]?.minor ?? 0;
   const nwLast = nwTrend[nwTrend.length - 1]?.minor ?? 0;
   const nwUp = nwLast >= nwFirst;
@@ -540,6 +543,21 @@ function AnalysisView({ doc, monthKey, transactions, categories, totals, trendPo
               </div>
             ))}
             <div className="fixed-total"><strong>Total anual comprometido</strong><strong>{formatMoney(fixedMonthlyTotal * 12, "PEN")}</strong></div>
+          </div>
+        </section>
+      )}
+      {byMedium.length > 0 && (
+        <section className="paper-section route-surface">
+          <SectionHeading eyebrow="MEDIOS" title="Gasto por medio de pago" />
+          <div className="source-breakdown">
+            {byMedium.map((m) => (
+              <div className="source-row" key={m.key}>
+                <span className="source-emoji" aria-hidden="true">{m.key === "credit" ? "💳" : m.key === "debit" || m.key === "transfer" ? "🏦" : m.key === "debit-card" ? "💳" : "📲"}</span>
+                <strong>{mediumKeyLabel(m.key)}</strong>
+                <span className="source-bar"><span style={{ width: `${byMediumTotal ? Math.round((m.amountMinor / byMediumTotal) * 100) : 0}%` }} /></span>
+                <strong>{formatMoney(m.amountMinor, "PEN")}</strong>
+              </div>
+            ))}
           </div>
         </section>
       )}
