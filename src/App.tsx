@@ -398,12 +398,6 @@ function Overview({ doc, monthKey, transactions, categories, totals, onAdd, onNa
           <DonutChart transactions={transactions} categories={categories} />
         </section>
         <BudgetPulse transactions={transactions} categories={categories} />
-        <section className="insight-note">
-          <span className="note-index">OBS—01</span>
-          {transactions.length
-            ? <><p>Tu lectura de composición y estructura se actualiza con cada movimiento.</p><button onClick={() => onNavigate("analisis")}>Abrir lectura <IconContinue size={15} /></button></>
-            : <><p>Tu primera lectura aparecerá cuando registres una entrada o una salida.</p><button onClick={() => onAdd("expense")}>Añadir movimiento <IconContinue size={15} /></button></>}
-        </section>
       </aside>
     </div>
   );
@@ -621,7 +615,6 @@ function ProfilesPanel({ profiles, activeProfileId }: { profiles: Profile[]; act
           </div>
         ))}
       </div>
-      <p className="backup-note">El perfil "compartido" lo manejas tú (vista de un dueño): metas mancomunadas y aportes cruzados los escribes en este dispositivo. El multiusuario real (dos personas) queda diseñado pero diferido.</p>
     </section>
   );
 }
@@ -674,7 +667,6 @@ function SettingsView({ motion, compact, setMotion, setCompact, onExport, onRest
             <input ref={importInput} className="sr-only" type="file" accept="application/json,.json" onChange={(event) => inspectBackup(event.target.files?.[0])} aria-label="Seleccionar respaldo JSON" />
             <button id="backup-import-trigger" ref={importTrigger} className="button-primary" onClick={() => importInput.current?.click()}><IconRestore /> Restaurar respaldo</button>
           </div>
-          <p className="backup-note">Formato JSON versionado · incluye movimientos, cuentas, categorías y preferencias.</p>
           {importError && <div className="backup-error" role="alert"><strong>No pudimos preparar el respaldo.</strong><span>{importError}</span><button onClick={() => { setImportError(null); importTrigger.current?.focus(); }}>Cerrar aviso</button></div>}
           {pendingBackup && (
             <div className="backup-confirm" role="group" aria-label="Confirmar restauración del respaldo">

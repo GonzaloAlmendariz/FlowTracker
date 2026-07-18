@@ -6,21 +6,12 @@ import { formatMoney, parseMoneyToMinor } from "../data/money";
 import { dateLabel } from "../state/display";
 import { todayISO } from "../data/dates";
 import type { ProfileDocument } from "../data/model";
-import { IconAdd, IconContinue, IconDelete, IconInflow, IconOutflow } from "../lib/icons";
+import { IconAdd, IconDelete, IconInflow, IconOutflow } from "../lib/icons";
 import { KpiTile, ProgressRing, Sparkline } from "./KpiTile";
 import { Select } from "./Select";
 import { DateField } from "./DateField";
 
 const accountSelectOptions = (accounts: { id: string; name: string }[]) => accounts.map((a) => ({ value: a.id, label: a.name }));
-
-function SectionHeading({ eyebrow, title, action, onAction }: { eyebrow: string; title: string; action?: string; onAction?: () => void }) {
-  return (
-    <header className="section-heading">
-      <div><span className="eyebrow">{eyebrow}</span><h2>{title}</h2></div>
-      {action && <button onClick={onAction}>{action} <IconContinue size={15} /></button>}
-    </header>
-  );
-}
 
 // ---- Cuentas -------------------------------------------------------------------
 
@@ -54,11 +45,30 @@ export function AccountsView({ doc }: { doc: ProfileDocument }) {
   };
 
   return (
-    <div className="plan-grid">
-      <section className="paper-section route-surface">
-        <SectionHeading eyebrow="CUENTAS" title="Dónde vive tu dinero" action={adding ? "Cerrar" : "Nueva cuenta"} onAction={() => { setAdding(!adding); setMoving(false); }} />
+    <div className="domain-view">
+      <div className="domain-kpis">
+        {netWorth.length ? netWorth.map((n, i) => (
+          <KpiTile
+            key={n.currency}
+            label={`Patrimonio neto · ${n.currency}`}
+            value={n.label}
+            trend={i === 0 && nwTrend.some((t) => t.minor !== 0) ? { direction: nwUp ? "up" : "down", text: nwUp ? "en alza" : "a la baja", good: nwUp } : undefined}
+            spark={i === 0 && nwTrend.some((t) => t.minor !== 0) ? nwTrend.map((t) => t.minor) : undefined}
+            sparkSummary="Patrimonio neto de los últimos 6 meses"
+          />
+        )) : <KpiTile label="Patrimonio neto" value="—" />}
+        <KpiTile label="Cuentas activas" value={String(accounts.length)} detail="Bancos, efectivo y billeteras con saldo propio" />
+      </div>
+      <section className="domain-panel">
+        <header className="panel-head">
+          <h2>Tus cuentas</h2>
+          <div className="panel-actions">
+            {accounts.length >= 2 && <button className={`pill-button ${moving ? "primary" : ""}`} onClick={() => { setMoving(!moving); setAdding(false); }}>{moving ? "Cerrar" : "Mover dinero"}</button>}
+            <button className={`pill-button ${adding ? "" : "primary"}`} onClick={() => { setAdding(!adding); setMoving(false); }}>{adding ? "Cerrar" : <><IconAdd size={15} /> Nueva cuenta</>}</button>
+          </div>
+        </header>
         {adding && (
-          <form className="inline-category-form" onSubmit={submitAccount}>
+          <form className="inline-category-form panel-form" onSubmit={submitAccount}>
             <label className="field"><span>Nombre</span><input autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="Ej. Cuenta sueldo" /></label>
             <label className="field"><span>Banco <small>opcional</small></span><input value={bankName} onChange={(e) => setBankName(e.target.value)} placeholder="Ej. BCP" /></label>
             <label className="field"><span>Tipo</span><Select value={kind} onChange={(v) => setKind(v as typeof kind)} ariaLabel="Tipo de cuenta" options={[{ value: "bank", label: "Banco" }, { value: "cash", label: "Efectivo" }, { value: "wallet", label: "Billetera con saldo propio" }]} /></label>
@@ -67,50 +77,30 @@ export function AccountsView({ doc }: { doc: ProfileDocument }) {
             <button className="button-primary" type="submit">Crear cuenta</button>
           </form>
         )}
-        {accounts.length ? (
-          <div className="category-plan-list">
-            {accounts.map((account) => {
-              const Icon = account.icon;
-              return (
-                <article className="category-plan-row" key={account.id}>
-                  <span className="transaction-icon" style={{ color: account.color }}>{account.emoji ? <span role="img" aria-label={account.name}>{account.emoji}</span> : <Icon />}</span>
-                  <div><strong>{account.name}</strong><span>{[account.bankName, account.kindLabel, account.liquidityLabel].filter(Boolean).join(" · ")}</span></div>
-                  <div className="account-figures"><strong>{account.balanceLabel}</strong><small>Disponible real {account.availableLabel}</small></div>
-                  <button className="row-action danger" onClick={() => store.removeAccount(account.id)} aria-label={`Archivar ${account.name}`}><IconDelete /></button>
-                </article>
-              );
-            })}
-          </div>
-        ) : <p className="backup-note">Aún no tienes cuentas. Crea la primera para registrar movimientos.</p>}
-        <MoveMoneyForm doc={doc} open={moving} onToggle={() => { setMoving(!moving); setAdding(false); }} />
+        {moving && <MoveMoneyForm doc={doc} onDone={() => setMoving(false)} />}
+        <div className="panel-body">
+          {accounts.length ? (
+            <div className="category-plan-list">
+              {accounts.map((account) => {
+                const Icon = account.icon;
+                return (
+                  <article className="category-plan-row" key={account.id}>
+                    <span className="transaction-icon" style={{ color: account.color }}>{account.emoji ? <span role="img" aria-label={account.name}>{account.emoji}</span> : <Icon />}</span>
+                    <div><strong>{account.name}</strong><span>{[account.bankName, account.kindLabel, account.liquidityLabel].filter(Boolean).join(" · ")}</span></div>
+                    <div className="account-figures"><strong>{account.balanceLabel}</strong><small>Disponible real {account.availableLabel}</small></div>
+                    <button className="row-action danger" onClick={() => store.removeAccount(account.id)} aria-label={`Archivar ${account.name}`}><IconDelete /></button>
+                  </article>
+                );
+              })}
+            </div>
+          ) : <div className="panel-empty"><strong>Aún no tienes cuentas</strong><span>Crea la primera para registrar movimientos.</span></div>}
+        </div>
       </section>
-      <aside className="plan-aside">
-        <section className="fixed-flex-field">
-          <span className="eyebrow light">PATRIMONIO NETO</span>
-          <h2>Lo que realmente tienes</h2>
-          <div className="structure-bars">
-            {netWorth.length ? netWorth.map((n) => (
-              <div key={n.currency}><span>{n.currency}</span><strong>{n.label}</strong><i style={{ width: "100%" }} /></div>
-            )) : <div><span>—</span><strong>Sin datos</strong></div>}
-          </div>
-          <p className="backup-note">Cuentas + ahorros respaldados − deuda de tarjetas, por moneda.</p>
-        </section>
-        {nwTrend.some((t) => t.minor !== 0) && (
-          <KpiTile
-            label="Patrimonio · 6 meses"
-            value={netWorth[0]?.label ?? ""}
-            trend={{ direction: nwUp ? "up" : "down", text: nwUp ? "en alza" : "a la baja", good: nwUp }}
-            spark={nwTrend.map((t) => t.minor)}
-            sparkSummary="Patrimonio neto de los últimos 6 meses"
-          />
-        )}
-        <section className="insight-note"><span className="note-index">NOTA</span><p>El disponible real descuenta tus compromisos fijos del mes y lo que reservaste para metas.</p></section>
-      </aside>
     </div>
   );
 }
 
-function MoveMoneyForm({ doc, open, onToggle }: { doc: ProfileDocument; open: boolean; onToggle: () => void }) {
+function MoveMoneyForm({ doc, onDone }: { doc: ProfileDocument; onDone: () => void }) {
   const accounts = accountViews(doc);
   const [from, setFrom] = useState(accounts[0]?.id ?? "");
   const [to, setTo] = useState(accounts[1]?.id ?? accounts[0]?.id ?? "");
@@ -121,21 +111,16 @@ function MoveMoneyForm({ doc, open, onToggle }: { doc: ProfileDocument; open: bo
     if (!minor || minor <= 0 || from === to) return;
     store.addMovement({ kind: "transfer", amountMinor: minor, date: todayISO(), from: { kind: "account", id: from }, to: { kind: "account", id: to } });
     setAmount("");
-    onToggle();
+    onDone();
   };
   if (accounts.length < 2) return null;
   return (
-    <div className="move-money">
-      <button className="button-secondary" onClick={onToggle}><IconContinue size={15} /> {open ? "Cerrar" : "Mover dinero entre cuentas"}</button>
-      {open && (
-        <form className="inline-category-form" onSubmit={submit}>
-          <label className="field"><span>Desde</span><Select value={from} onChange={setFrom} ariaLabel="Desde" options={accountSelectOptions(accounts)} /></label>
-          <label className="field"><span>Hacia</span><Select value={to} onChange={setTo} ariaLabel="Hacia" options={accountSelectOptions(accounts)} /></label>
-          <label className="field"><span>Monto</span><span className="input-affix"><b>S/</b><input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0.00" /></span></label>
-          <button className="button-primary" type="submit">Transferir</button>
-        </form>
-      )}
-    </div>
+    <form className="inline-category-form panel-form" onSubmit={submit}>
+      <label className="field"><span>Desde</span><Select value={from} onChange={setFrom} ariaLabel="Desde" options={accountSelectOptions(accounts)} /></label>
+      <label className="field"><span>Hacia</span><Select value={to} onChange={setTo} ariaLabel="Hacia" options={accountSelectOptions(accounts)} /></label>
+      <label className="field"><span>Monto</span><span className="input-affix"><b>S/</b><input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0.00" /></span></label>
+      <button className="button-primary" type="submit">Transferir</button>
+    </form>
   );
 }
 
@@ -166,26 +151,43 @@ export function CreditView({ doc }: { doc: ProfileDocument }) {
     setName(""); setIssuer(""); setLimit(""); setOpeningDebt(""); setAdding(false);
   };
 
+  const totalDebtMinor = cards.reduce((s, c) => s + c.debtMinor, 0);
+  const totalCurrentMinor = cards.reduce((s, c) => s + c.currentMinor, 0);
+
   return (
-    <section className="paper-section route-surface">
-      <SectionHeading eyebrow="CRÉDITO" title="Tus tarjetas" action={adding ? "Cerrar" : "Nueva tarjeta"} onAction={() => setAdding(!adding)} />
-      {adding && (
-        <form className="inline-category-form" onSubmit={submitCard}>
-          <label className="field"><span>Nombre</span><input autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="Ej. Visa BCP" /></label>
-          <label className="field"><span>Emisor <small>opcional</small></span><input value={issuer} onChange={(e) => setIssuer(e.target.value)} placeholder="Ej. BCP" /></label>
-          <label className="field"><span>Línea de crédito</span><span className="input-affix"><b>S/</b><input inputMode="decimal" value={limit} onChange={(e) => setLimit(e.target.value)} placeholder="0.00" /></span></label>
-          <label className="field"><span>Día de cierre</span><input inputMode="numeric" value={closingDay} onChange={(e) => setClosingDay(e.target.value)} /></label>
-          <label className="field"><span>Día de pago</span><input inputMode="numeric" value={dueDay} onChange={(e) => setDueDay(e.target.value)} /></label>
-          <label className="field"><span>Deuda inicial</span><span className="input-affix"><b>S/</b><input inputMode="decimal" value={openingDebt} onChange={(e) => setOpeningDebt(e.target.value)} placeholder="0.00" /></span></label>
-          <button className="button-primary" type="submit">Crear tarjeta</button>
-        </form>
-      )}
-      {cards.length ? (
-        <div className="card-list">
-          {cards.map((card) => <CreditCardRow key={card.id} doc={doc} card={card} />)}
+    <div className="domain-view">
+      <div className="domain-kpis">
+        <KpiTile label="Deuda total" value={formatMoney(totalDebtMinor, "PEN")} detail="Suma de saldos de todas tus tarjetas" />
+        <KpiTile label="Pago de este mes" value={formatMoney(totalCurrentMinor, "PEN")} detail="Lo que vence en el ciclo actual" />
+        <KpiTile label="Tarjetas" value={String(cards.length)} detail="Activas en tu perfil" />
+      </div>
+      <section className="domain-panel">
+        <header className="panel-head">
+          <h2>Tus tarjetas</h2>
+          <div className="panel-actions">
+            <button className={`pill-button ${adding ? "" : "primary"}`} onClick={() => setAdding(!adding)}>{adding ? "Cerrar" : <><IconAdd size={15} /> Nueva tarjeta</>}</button>
+          </div>
+        </header>
+        {adding && (
+          <form className="inline-category-form panel-form" onSubmit={submitCard}>
+            <label className="field"><span>Nombre</span><input autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="Ej. Visa BCP" /></label>
+            <label className="field"><span>Emisor <small>opcional</small></span><input value={issuer} onChange={(e) => setIssuer(e.target.value)} placeholder="Ej. BCP" /></label>
+            <label className="field"><span>Línea de crédito</span><span className="input-affix"><b>S/</b><input inputMode="decimal" value={limit} onChange={(e) => setLimit(e.target.value)} placeholder="0.00" /></span></label>
+            <label className="field"><span>Día de cierre</span><input inputMode="numeric" value={closingDay} onChange={(e) => setClosingDay(e.target.value)} /></label>
+            <label className="field"><span>Día de pago</span><input inputMode="numeric" value={dueDay} onChange={(e) => setDueDay(e.target.value)} /></label>
+            <label className="field"><span>Deuda inicial</span><span className="input-affix"><b>S/</b><input inputMode="decimal" value={openingDebt} onChange={(e) => setOpeningDebt(e.target.value)} placeholder="0.00" /></span></label>
+            <button className="button-primary" type="submit">Crear tarjeta</button>
+          </form>
+        )}
+        <div className="panel-body">
+          {cards.length ? (
+            <div className="card-list">
+              {cards.map((card) => <CreditCardRow key={card.id} doc={doc} card={card} />)}
+            </div>
+          ) : <div className="panel-empty"><strong>Aún no hay tarjetas</strong><span>Agrega una tarjeta para seguir tu deuda, utilización y pagos sin duplicar el gasto.</span></div>}
         </div>
-      ) : <div className="empty-state"><h3>Aún no hay tarjetas</h3><p>Agrega una tarjeta para seguir tu deuda, utilización y pagos sin duplicar el gasto.</p></div>}
-    </section>
+      </section>
+    </div>
   );
 }
 
@@ -261,7 +263,6 @@ function CreditCardRow({ doc, card }: { doc: ProfileDocument; card: ReturnType<t
       )}
       {showLedger && (
         <div className="card-ledger">
-          <p className="card-ledger-hint">Los <strong>consumos</strong> vienen de Gastos; los <strong>pagos</strong> salen de tus Cuentas.</p>
           {ledger.length === 0
             ? <p className="card-ledger-empty">Aún no hay consumos ni pagos. Registra un gasto a crédito en esta tarjeta desde Gastos.</p>
             : <>
@@ -305,29 +306,47 @@ export function SavingsView({ doc }: { doc: ProfileDocument }) {
     setName(""); setTarget(""); setTargetDate(""); setFunding("earmark"); setShared(false); setAdding(false);
   };
 
+  const totalReserved = goals.reduce((s, g) => s + g.reservedMinor, 0);
+  const totalTarget = goals.reduce((s, g) => s + g.targetMinor, 0);
+  const overallPct = totalTarget > 0 ? Math.round((totalReserved / totalTarget) * 100) : 0;
+
   return (
-    <section className="paper-section route-surface">
-      <SectionHeading eyebrow="AHORROS" title="Tus metas" action={adding ? "Cerrar" : "Nueva meta"} onAction={() => setAdding(!adding)} />
+    <div className="domain-view">
+      <div className="domain-kpis">
+        <KpiTile label="Reservado / apartado" value={formatMoney(totalReserved, "PEN")} detail={`${overallPct}% de tus metas`} />
+        <KpiTile label="Meta total" value={formatMoney(totalTarget, "PEN")} detail="Suma de todas tus metas" />
+        <KpiTile label="Metas activas" value={String(goals.length)} detail="En curso ahora" />
+      </div>
       {overcommits.length > 0 && (
         <div className="status-banner error" role="alert"><IconOutflow size={16} /> Reservaste más de lo que hay en {overcommits.map((o) => `${o.accountName} (${o.earmarkedLabel} sobre ${o.realLabel})`).join(", ")}.</div>
       )}
-      {adding && (
-        <form className="inline-category-form" onSubmit={submitGoal}>
-          <label className="field"><span>Nombre</span><input autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="Ej. Viaje" /></label>
-          <label className="field"><span>Meta</span><span className="input-affix"><b>S/</b><input inputMode="decimal" value={target} onChange={(e) => setTarget(e.target.value)} placeholder="0.00" /></span></label>
-          <label className="field"><span>Tipo</span><Select value={funding} onChange={(v) => setFunding(v as typeof funding)} ariaLabel="Tipo de meta" options={[{ value: "earmark", label: "Reserva (la plata se queda en tu cuenta)" }, { value: "backed", label: "Respaldada (aportas a una cuenta)" }]} /></label>
-          <label className="field"><span>Cuenta</span><Select value={backingAccountId} onChange={setBackingAccountId} ariaLabel="Cuenta" options={accountSelectOptions(accounts)} /></label>
-          <div className="field"><span>Fecha meta <small>opcional</small></span><DateField value={targetDate} onChange={setTargetDate} ariaLabel="Fecha meta" /></div>
-          <label className="field checkbox-field"><input type="checkbox" checked={shared} onChange={(e) => setShared(e.target.checked)} /> <span>Meta mancomunada (compartida)</span></label>
-          <button className="button-primary" type="submit">Crear meta</button>
-        </form>
-      )}
-      {goals.length ? (
-        <div className="category-plan-list">
-          {goals.map((goal) => <GoalRow key={goal.id} goal={goal} accounts={accounts} />)}
+      <section className="domain-panel">
+        <header className="panel-head">
+          <h2>Tus metas</h2>
+          <div className="panel-actions">
+            <button className={`pill-button ${adding ? "" : "primary"}`} onClick={() => setAdding(!adding)}>{adding ? "Cerrar" : <><IconAdd size={15} /> Nueva meta</>}</button>
+          </div>
+        </header>
+        {adding && (
+          <form className="inline-category-form panel-form" onSubmit={submitGoal}>
+            <label className="field"><span>Nombre</span><input autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="Ej. Viaje" /></label>
+            <label className="field"><span>Meta</span><span className="input-affix"><b>S/</b><input inputMode="decimal" value={target} onChange={(e) => setTarget(e.target.value)} placeholder="0.00" /></span></label>
+            <label className="field"><span>Tipo</span><Select value={funding} onChange={(v) => setFunding(v as typeof funding)} ariaLabel="Tipo de meta" options={[{ value: "earmark", label: "Reserva (la plata se queda en tu cuenta)" }, { value: "backed", label: "Respaldada (aportas a una cuenta)" }]} /></label>
+            <label className="field"><span>Cuenta</span><Select value={backingAccountId} onChange={setBackingAccountId} ariaLabel="Cuenta" options={accountSelectOptions(accounts)} /></label>
+            <div className="field"><span>Fecha meta <small>opcional</small></span><DateField value={targetDate} onChange={setTargetDate} ariaLabel="Fecha meta" /></div>
+            <label className="field checkbox-field"><input type="checkbox" checked={shared} onChange={(e) => setShared(e.target.checked)} /> <span>Meta mancomunada (compartida)</span></label>
+            <button className="button-primary" type="submit">Crear meta</button>
+          </form>
+        )}
+        <div className="panel-body">
+          {goals.length ? (
+            <div className="category-plan-list">
+              {goals.map((goal) => <GoalRow key={goal.id} goal={goal} accounts={accounts} />)}
+            </div>
+          ) : <div className="panel-empty"><strong>Aún no hay metas</strong><span>Crea una meta para reservar o apartar dinero hacia algo concreto.</span></div>}
         </div>
-      ) : <div className="empty-state"><h3>Aún no hay metas</h3><p>Crea una meta para reservar o apartar dinero hacia algo concreto.</p></div>}
-    </section>
+      </section>
+    </div>
   );
 }
 
