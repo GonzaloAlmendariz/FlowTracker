@@ -102,7 +102,7 @@ ${cssType}
   --ease-productive: cubic-bezier(0.16, 1, 0.3, 1);
   --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
   --ease-settle: var(--ease-out);
-  --shell-nav-width: 240px;
+  --shell-nav-width: 208px;
   --analysis-rail-width: 320px;
   --content-max: 1480px;
 }
