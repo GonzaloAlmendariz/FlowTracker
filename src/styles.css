@@ -42,6 +42,8 @@ svg { display: block; }
   border: 0 !important;
 }
 
+:root { --shell-nav-width: 206px; }
+
 .app-shell { height: 100dvh; overflow: hidden; }
 
 .sidebar {
@@ -98,15 +100,16 @@ svg { display: block; }
 .button-primary.expense { background: var(--color-data-outflow); }
 .button-primary svg { width: 17px; }
 
-.sidebar nav { margin-top: 30px; display: grid; gap: 6px; }
+.sidebar nav { margin-top: 26px; display: grid; gap: 4px; }
+.nav-item { display: grid; gap: 3px; }
 .sidebar nav a {
   position: relative;
-  min-height: 44px;
-  padding: 0 11px 0 8px;
+  min-height: 40px;
+  padding: 0 10px;
   display: grid;
-  grid-template-columns: 21px 22px 1fr;
+  grid-template-columns: 20px 1fr;
   align-items: center;
-  gap: 7px;
+  gap: 9px;
   color: var(--color-ink-muted);
   font-size: .88rem;
   border: 1px solid transparent;
@@ -117,6 +120,13 @@ svg { display: block; }
 .sidebar nav a.current::after { content: ""; position: absolute; left: -19px; top: 9px; bottom: 9px; width: 4px; background: var(--color-data-outflow); }
 .sidebar nav svg { width: 18px; }
 .nav-index { font-family: var(--font-display); font-size: .58rem; opacity: .62; }
+.nav-subtabs { display: grid; gap: 1px; margin: 1px 0 3px; padding-left: 29px; }
+.nav-subtab { position: relative; min-height: 30px; padding: 0 10px; text-align: left; border: 0; border-radius: var(--radius-control); background: transparent; color: var(--color-ink-muted); font: 500 .78rem var(--font-body); cursor: pointer; }
+.nav-subtab::before { content: ""; position: absolute; left: 10px; top: 50%; width: 5px; height: 1px; background: currentColor; opacity: .5; transform: translateY(-50%); }
+.nav-subtab { padding-left: 22px; }
+.nav-subtab:hover { color: var(--color-ink-primary); background: var(--color-surface-olive-tint); }
+.nav-subtab.current { color: var(--color-ink-primary); font-weight: 650; background: var(--color-surface-olive-tint); }
+.nav-subtab.current::before { width: 8px; opacity: 1; background: var(--color-accent-olive); height: 2px; }
 
 .sidebar-foot { margin-top: auto; padding: 15px 4px 2px; border-top: 1px solid var(--color-line-subtle); display: grid; gap: 12px; }
 .sidebar-foot p { margin: 0; display: grid; gap: 2px; }
@@ -185,14 +195,14 @@ svg { display: block; }
 .status-banner.error { background: color-mix(in srgb, var(--color-status-danger) 10%, var(--color-surface-paper)); border-color: var(--color-status-danger); }
 .status-banner button { margin-left: auto; border: 0; background: transparent; font: 650 .72rem var(--font-display); text-decoration: underline; cursor: pointer; }
 
-.overview-grid { display: flex; align-items: flex-start; gap: 20px; }
-.overview-main { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 20px; }
+.overview-grid { display: flex; align-items: stretch; gap: 16px; min-height: 0; }
+.overview-main { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 16px; }
 .signature-surface { background: var(--color-accent-olive); color: var(--color-surface-paper); }
 .balance-field {
   position: relative;
-  min-height: 255px;
+  min-height: 208px;
   overflow: hidden;
-  padding: 31px 34px;
+  padding: 26px 34px;
   border: 1px solid var(--color-ink-primary);
   display: flex;
   flex-direction: column;
@@ -474,7 +484,7 @@ html[data-text-zoom="high"] .sidebar {
 }
 html[data-text-zoom="high"] .brand-lockup { padding-bottom: 0.5rem; }
 html[data-text-zoom="high"] .sidebar nav { margin-top: 0.4rem; }
-html[data-text-zoom="high"] .sidebar nav a { min-height: 1.5em; grid-template-columns: 0.7rem 0.7rem minmax(0, 1fr); }
+html[data-text-zoom="high"] .sidebar nav a { min-height: 1.5em; grid-template-columns: 0.9rem minmax(0, 1fr); }
 html[data-text-zoom="high"] .sidebar-foot { display: none; }
 html[data-text-zoom="high"] .topbar {
   position: static;
