@@ -120,13 +120,18 @@ svg { display: block; }
 .sidebar nav a.current::after { content: ""; position: absolute; left: -19px; top: 9px; bottom: 9px; width: 4px; background: var(--color-data-outflow); }
 .sidebar nav svg { width: 18px; }
 .nav-index { font-family: var(--font-display); font-size: .58rem; opacity: .62; }
-.nav-subtabs { display: grid; gap: 1px; margin: 1px 0 3px; padding-left: 29px; }
-.nav-subtab { position: relative; min-height: 30px; padding: 0 10px; text-align: left; border: 0; border-radius: var(--radius-control); background: transparent; color: var(--color-ink-muted); font: 500 .78rem var(--font-body); cursor: pointer; }
-.nav-subtab::before { content: ""; position: absolute; left: 10px; top: 50%; width: 5px; height: 1px; background: currentColor; opacity: .5; transform: translateY(-50%); }
-.nav-subtab { padding-left: 22px; }
+/* Expanded parent (active section with sub-tabs): bold + olive accent bar, no fill */
+.sidebar nav a.current.parent { background: transparent; color: var(--color-ink-primary); font-weight: 650; }
+.sidebar nav a.current.parent::after { background: var(--color-accent-olive); }
+
+/* Hierarchical sub-tabs: connector line + icon rows + dot on the active one */
+.nav-subtabs { position: relative; margin: 3px 0 5px; padding-left: 24px; display: grid; gap: 2px; }
+.nav-subtabs::before { content: ""; position: absolute; left: 18px; top: 1px; bottom: 9px; width: 1px; background: var(--color-line-strong); }
+.nav-subtab { position: relative; min-height: 35px; padding: 0 11px; display: grid; grid-template-columns: 16px 1fr; align-items: center; gap: 10px; border: 0; border-radius: var(--radius-control); background: transparent; color: var(--color-ink-muted); font: 500 .84rem var(--font-body); cursor: pointer; text-align: left; }
+.nav-subtab svg { width: 15px; height: 15px; }
 .nav-subtab:hover { color: var(--color-ink-primary); background: var(--color-surface-olive-tint); }
-.nav-subtab.current { color: var(--color-ink-primary); font-weight: 650; background: var(--color-surface-olive-tint); }
-.nav-subtab.current::before { width: 8px; opacity: 1; background: var(--color-accent-olive); height: 2px; }
+.nav-subtab.current { color: var(--color-ink-primary); font-weight: 600; background: var(--color-surface-mist); }
+.nav-subtab.current::before { content: ""; position: absolute; left: -9px; top: 50%; width: 7px; height: 7px; border-radius: 50%; background: var(--color-accent-olive); transform: translateY(-50%); }
 
 .sidebar-foot { margin-top: auto; padding: 15px 4px 2px; border-top: 1px solid var(--color-line-subtle); display: grid; gap: 12px; }
 .sidebar-foot p { margin: 0; display: grid; gap: 2px; }
