@@ -5,7 +5,7 @@
     "name": "Flow Catcher",
     "mode": "evolution",
     "status": "approved",
-    "version": "1.1.0",
+    "version": "1.1.1",
     "manifest_hash": "sha256:7dc104fa814e7f4221fa3b21ea3804e21a384a7cf4e8b762c16c8ab2ce3ac9cf",
     "owners": ["User / product owner"]
   },
@@ -497,15 +497,22 @@
   },
   "governance": {
     "owners": ["User / product owner", "App Identity OS program lead"],
-    "exceptions": [],
+    "exceptions": [
+      {
+        "id": "rail-width-208",
+        "reason": "Deviates from the macOS-like house-taste constant (desktop rail 240px, density via row height). This app pins the desktop nav rail at 208px (=26×8, on the base-4 grid): the product owner narrowed it in-app and approved the tighter wayfinding column on 2026-07-18 to reclaim workbench width without changing row-height density. Scope: flow-catcher app only; does not reopen the ecosystem baseline. Revisit at the pending v2 (FlowTracker) identity evolution or if the baseline rail width is formally reopened.",
+        "owner": "User / product owner",
+        "expires": "2026-12-31"
+      }
+    ],
     "generated_file_policy": {
       "source_of_truth": "identity.json",
       "collision_policy": "never-overwrite-unowned",
       "mirrors": [
-        {"id": "web-token-mirror", "target": "react", "path": "src/generated/tokens.css", "ownership": "generated", "status": "current", "identity_version": "1.1.0", "manifest_hash": "sha256:7dc104fa814e7f4221fa3b21ea3804e21a384a7cf4e8b762c16c8ab2ce3ac9cf"},
-        {"id": "brand-asset-mirror", "target": "brand", "path": "public/generated/flow-catcher-mark.svg", "ownership": "generated", "status": "current", "identity_version": "1.1.0", "manifest_hash": "sha256:7dc104fa814e7f4221fa3b21ea3804e21a384a7cf4e8b762c16c8ab2ce3ac9cf"},
-        {"id": "identity-reference-mirror", "target": "documentation", "path": "docs/generated/identity-reference.md", "ownership": "generated", "status": "current", "identity_version": "1.1.0", "manifest_hash": "sha256:7dc104fa814e7f4221fa3b21ea3804e21a384a7cf4e8b762c16c8ab2ce3ac9cf"},
-        {"id": "generation-record-mirror", "target": "provenance", "path": ".identity-build/generation-record.json", "ownership": "generated", "status": "current", "identity_version": "1.1.0", "manifest_hash": "sha256:7dc104fa814e7f4221fa3b21ea3804e21a384a7cf4e8b762c16c8ab2ce3ac9cf"}
+        {"id": "web-token-mirror", "target": "react", "path": "src/generated/tokens.css", "ownership": "generated", "status": "current", "identity_version": "1.1.1", "manifest_hash": "sha256:7dc104fa814e7f4221fa3b21ea3804e21a384a7cf4e8b762c16c8ab2ce3ac9cf"},
+        {"id": "brand-asset-mirror", "target": "brand", "path": "public/generated/flow-catcher-mark.svg", "ownership": "generated", "status": "current", "identity_version": "1.1.1", "manifest_hash": "sha256:7dc104fa814e7f4221fa3b21ea3804e21a384a7cf4e8b762c16c8ab2ce3ac9cf"},
+        {"id": "identity-reference-mirror", "target": "documentation", "path": "docs/generated/identity-reference.md", "ownership": "generated", "status": "current", "identity_version": "1.1.1", "manifest_hash": "sha256:7dc104fa814e7f4221fa3b21ea3804e21a384a7cf4e8b762c16c8ab2ce3ac9cf"},
+        {"id": "generation-record-mirror", "target": "provenance", "path": ".identity-build/generation-record.json", "ownership": "generated", "status": "current", "identity_version": "1.1.1", "manifest_hash": "sha256:7dc104fa814e7f4221fa3b21ea3804e21a384a7cf4e8b762c16c8ab2ce3ac9cf"}
       ]
     },
     "review_conditions": [
@@ -541,11 +548,11 @@
     ]
   },
   "outputs": [
-    {"id": "web-tokens", "target": "react", "path": "src/generated/tokens.css", "ownership": "generated", "status": "planned", "identity_version": "1.1.0", "manifest_hash": "sha256:7dc104fa814e7f4221fa3b21ea3804e21a384a7cf4e8b762c16c8ab2ce3ac9cf"},
-    {"id": "brand-mark", "target": "brand", "path": "public/generated/flow-catcher-mark.svg", "ownership": "generated", "status": "planned", "identity_version": "1.1.0", "manifest_hash": "sha256:7dc104fa814e7f4221fa3b21ea3804e21a384a7cf4e8b762c16c8ab2ce3ac9cf"},
-    {"id": "brand-wordmark", "target": "brand", "path": "public/generated/flow-catcher-lockup.svg", "ownership": "generated", "status": "planned", "identity_version": "1.1.0", "manifest_hash": "sha256:7dc104fa814e7f4221fa3b21ea3804e21a384a7cf4e8b762c16c8ab2ce3ac9cf"},
-    {"id": "identity-reference", "target": "documentation", "path": "docs/generated/identity-reference.md", "ownership": "generated", "status": "planned", "identity_version": "1.1.0", "manifest_hash": "sha256:7dc104fa814e7f4221fa3b21ea3804e21a384a7cf4e8b762c16c8ab2ce3ac9cf"},
-    {"id": "generation-record", "target": "provenance", "path": ".identity-build/generation-record.json", "ownership": "generated", "status": "planned", "identity_version": "1.1.0", "manifest_hash": "sha256:7dc104fa814e7f4221fa3b21ea3804e21a384a7cf4e8b762c16c8ab2ce3ac9cf"}
+    {"id": "web-tokens", "target": "react", "path": "src/generated/tokens.css", "ownership": "generated", "status": "planned", "identity_version": "1.1.1", "manifest_hash": "sha256:7dc104fa814e7f4221fa3b21ea3804e21a384a7cf4e8b762c16c8ab2ce3ac9cf"},
+    {"id": "brand-mark", "target": "brand", "path": "public/generated/flow-catcher-mark.svg", "ownership": "generated", "status": "planned", "identity_version": "1.1.1", "manifest_hash": "sha256:7dc104fa814e7f4221fa3b21ea3804e21a384a7cf4e8b762c16c8ab2ce3ac9cf"},
+    {"id": "brand-wordmark", "target": "brand", "path": "public/generated/flow-catcher-lockup.svg", "ownership": "generated", "status": "planned", "identity_version": "1.1.1", "manifest_hash": "sha256:7dc104fa814e7f4221fa3b21ea3804e21a384a7cf4e8b762c16c8ab2ce3ac9cf"},
+    {"id": "identity-reference", "target": "documentation", "path": "docs/generated/identity-reference.md", "ownership": "generated", "status": "planned", "identity_version": "1.1.1", "manifest_hash": "sha256:7dc104fa814e7f4221fa3b21ea3804e21a384a7cf4e8b762c16c8ab2ce3ac9cf"},
+    {"id": "generation-record", "target": "provenance", "path": ".identity-build/generation-record.json", "ownership": "generated", "status": "planned", "identity_version": "1.1.1", "manifest_hash": "sha256:7dc104fa814e7f4221fa3b21ea3804e21a384a7cf4e8b762c16c8ab2ce3ac9cf"}
   ],
   "extensions": {
     "flow-catcher": {
@@ -572,7 +579,7 @@
           "control-height": "28px",
           "toolbar-height": "36px",
           "switch": "44x24 knob 18 left 2 to 22",
-          "rail-width": "240px"
+          "rail-width": "208px"
         },
         "materials": {
           "base": "surface at 82 percent with white gradient, blur 10px, saturate 1.08",
@@ -589,8 +596,8 @@
           "page-frame": "body 190ms, header 150ms, toolbar 160ms"
         },
         "interaction-alphas": {"soft": 0.08, "border": 0.18, "focus": 0.15, "ring": 0.12},
-        "adopted-master-patterns": ["command-bar", "period-pillbar", "master-switch", "kpi-band", "two-layer-iconography", "page-frame-motion"],
-        "not-applicable-master-patterns": ["third-level-icon-compressed-sidebar because the product has only one navigation level", "field-provenance because local finance values are not inherited from modes or presets"]
+        "adopted-master-patterns": ["command-bar", "period-pillbar", "master-switch", "kpi-band", "two-layer-iconography", "page-frame-motion", "third-level-icon-compressed-sidebar"],
+        "not-applicable-master-patterns": ["field-provenance because local finance values are not inherited from modes or presets"]
       },
       "iteration-requirement": 10,
       "manifest-hash-policy": "SHA-256 of stable-key canonical JSON with every manifest_hash parity field omitted to avoid self-reference"

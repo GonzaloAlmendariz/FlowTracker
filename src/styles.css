@@ -42,8 +42,6 @@ svg { display: block; }
   border: 0 !important;
 }
 
-:root { --shell-nav-width: 206px; }
-
 .app-shell { height: 100dvh; overflow: hidden; }
 
 .sidebar {
