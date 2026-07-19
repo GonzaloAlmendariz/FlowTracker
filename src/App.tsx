@@ -71,6 +71,17 @@ const navItems: Array<{ id: RouteId; label: string; icon: typeof IconOverview }>
   { id: "settings", label: "Ajustes", icon: IconSettings }
 ];
 
+// Sections whose content is split into tabs (shown indented under the section in
+// the sidebar). Only sections that would otherwise overflow one viewport get them.
+const sectionTabs: Partial<Record<RouteId, { id: string; label: string }[]>> = {
+  analisis: [
+    { id: "lectura", label: "Lectura" },
+    { id: "tendencias", label: "Tendencias" },
+    { id: "presupuesto", label: "Presupuesto" },
+    { id: "patrones", label: "Patrones" }
+  ]
+};
+
 const routeTitles: Record<RouteId, { eyebrow: string; title: string; subtitle: string }> = {
   overview: { eyebrow: "RESUMEN", title: "La forma del mes", subtitle: "Tu dinero está encontrando espacio." },
   ingresos: { eyebrow: "INGRESOS", title: "Lo que entra", subtitle: "Sueldo, extras y fuentes, mes a mes." },
@@ -115,6 +126,7 @@ export default function App() {
   const snapshot = useStore();
   const doc = snapshot.document;
   const [route, setRoute] = useState<RouteId>(readRoute);
+  const [subTab, setSubTab] = useState<string>(() => sectionTabs[readRoute()]?.[0].id ?? "");
   const [dialogOpen, setDialogOpen] = useState(false);
   const [dialogType, setDialogType] = useState<MovementType>("expense");
   const [editing, setEditing] = useState<DisplayTx | null>(null);
@@ -148,6 +160,8 @@ export default function App() {
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
   }, []);
+
+  useEffect(() => { setSubTab(sectionTabs[route]?.[0].id ?? ""); }, [route]);
 
   useEffect(() => {
     if (!toast) return;
@@ -240,13 +254,23 @@ export default function App() {
           <span><strong>FLOW</strong><strong>TRACKER</strong></span>
         </a>
         <nav aria-label="Navegación principal">
-          {navItems.map((item, index) => {
+          {navItems.map((item) => {
             const Icon = item.icon;
             const current = item.id === route;
+            const tabs = sectionTabs[item.id];
             return (
-              <a key={item.id} href={`#${item.id}`} className={current ? "current" : ""} aria-current={current ? "page" : undefined} onClick={() => navigate(item.id)}>
-                <span className="nav-index">0{index + 1}</span><Icon aria-hidden="true" /><span>{item.label}</span>
-              </a>
+              <div className="nav-item" key={item.id}>
+                <a href={`#${item.id}`} className={current ? "current" : ""} aria-current={current ? "page" : undefined} onClick={() => navigate(item.id)}>
+                  <Icon aria-hidden="true" /><span>{item.label}</span>
+                </a>
+                {current && tabs && (
+                  <div className="nav-subtabs" role="tablist" aria-label={`Vistas de ${item.label}`}>
+                    {tabs.map((t) => (
+                      <button key={t.id} type="button" role="tab" aria-selected={subTab === t.id} className={`nav-subtab ${subTab === t.id ? "current" : ""}`} onClick={() => setSubTab(t.id)}>{t.label}</button>
+                    ))}
+                  </div>
+                )}
+              </div>
             );
           })}
         </nav>
@@ -296,7 +320,7 @@ export default function App() {
             {route === "cuentas" && <AccountsView doc={doc} />}
             {route === "credito" && <CreditView doc={doc} />}
             {route === "ahorros" && <SavingsView doc={doc} />}
-            {route === "analisis" && <AnalysisView doc={doc} monthKey={monthKey} transactions={visibleTransactions} categories={categories} totals={totals} trendPoints={trendPoints} netWorth={netWorth} accrual={accrual} guidanceItems={guidanceItems} />}
+            {route === "analisis" && <AnalysisView tab={subTab} doc={doc} monthKey={monthKey} transactions={visibleTransactions} categories={categories} totals={totals} trendPoints={trendPoints} netWorth={netWorth} accrual={accrual} guidanceItems={guidanceItems} />}
             {route === "settings" && <SettingsView motion={motion} compact={compact} setMotion={setMotion} setCompact={setCompact} onExport={exportBackup} onRestore={restoreBackup} onLoadDemo={() => { store.loadDemoData(); setToast({ message: "Cargamos un escenario completo de datos ficticios para revisión." }); }} onReset={() => { store.resetActiveToSeed(); setToast({ message: "Datos y preferencias restablecidos al conjunto inicial." }); }} profiles={snapshot.registry.profiles} activeProfileId={snapshot.registry.activeProfileId} />}
           </div>
         )}
@@ -378,7 +402,7 @@ function Overview({ doc, monthKey, transactions, categories, totals, onAdd, onNa
 
         <section className="paper-section recent-section">
           <SectionHeading eyebrow="ÚLTIMOS MOVIMIENTOS" title="El pulso reciente" action="Ver todos" onAction={() => onNavigate("gastos")} />
-          <TransactionList transactions={transactions.slice(0, 6)} categories={categories} emptyAction={() => onAdd("expense")} />
+          <TransactionList transactions={transactions.slice(0, 5)} categories={categories} emptyAction={() => onAdd("expense")} />
         </section>
       </div>
 
@@ -444,7 +468,7 @@ function BudgetPulse({ transactions, categories }: { transactions: DisplayTx[]; 
   );
 }
 
-function AnalysisView({ doc, monthKey, transactions, categories, totals, trendPoints, netWorth, accrual, guidanceItems }: { doc: ProfileDocument; monthKey: string; transactions: DisplayTx[]; categories: DisplayCategory[]; totals: Totals; trendPoints: TrendPoint[]; netWorth: CurrencyAmount[]; accrual: AccrualCashView[]; guidanceItems: GuidanceItem[] }) {
+function AnalysisView({ tab, doc, monthKey, transactions, categories, totals, trendPoints, netWorth, accrual, guidanceItems }: { tab: string; doc: ProfileDocument; monthKey: string; transactions: DisplayTx[]; categories: DisplayCategory[]; totals: Totals; trendPoints: TrendPoint[]; netWorth: CurrencyAmount[]; accrual: AccrualCashView[]; guidanceItems: GuidanceItem[] }) {
   const nwTrend = netWorthTrend(doc, 6);
   const pace = spendingPace(doc, monthKey);
   const cmp = monthComparison(doc, monthKey);
@@ -478,96 +502,136 @@ function AnalysisView({ doc, monthKey, transactions, categories, totals, trendPo
     link.click();
     URL.revokeObjectURL(url);
   };
+  const active = tab || "lectura";
   return (
-    <div className="reports-grid">
-      <section className="kpi-row" aria-label="Indicadores clave">
-        <KpiTile
-          label="Patrimonio neto"
-          value={netWorth[0]?.label ?? currency.format(0)}
-          trend={nwTrend.length >= 2 ? { direction: nwUp ? "up" : "down", text: nwUp ? "en alza" : "a la baja", good: nwUp } : undefined}
-          spark={nwTrend.map((t) => t.minor)}
-          sparkSummary="Patrimonio neto de los últimos 6 meses"
-        />
-        <KpiTile
-          label="Ritmo de gasto"
-          value={`${pace.pacePercent}%`}
-          trend={pace.averageMinor > 0 ? { direction: paceOver ? "up" : "down", text: paceOver ? "sobre tu ritmo" : "bajo tu ritmo", good: !paceOver } : undefined}
-          detail={`Proyección de cierre ${formatMoney(pace.projectedMinor, "PEN")} · promedio ${formatMoney(pace.averageMinor, "PEN")}`}
-        />
-        <KpiTile
-          label="Gasto vs. mes pasado"
-          value={cmp.deltaPercent === 0 ? "—" : `${cmp.deltaPercent > 0 ? "+" : ""}${cmp.deltaPercent}%`}
-          trend={cmp.lastMonthMinor > 0 ? { direction: cmp.deltaPercent > 0 ? "up" : "down", text: cmp.deltaPercent > 0 ? "más que el mes pasado" : "menos que el mes pasado", good: cmp.deltaPercent <= 0 } : undefined}
-          detail={`Mes pasado ${formatMoney(cmp.lastMonthMinor, "PEN")} · promedio ${formatMoney(cmp.averageMinor, "PEN")}`}
-        />
-        {accrual.map((a) => (
-          <KpiTile key={`ac-${a.currency}`} label={`Devengado vs. caja ${a.currency}`} value={a.accrualLabel} detail={`Caja: ${a.cashLabel} · ingreso: ${a.incomeLabel}`} />
-        ))}
-      </section>
-      <section className="paper-section route-surface guidance-section">
-        <SectionHeading eyebrow="GUÍA" title="Lectura de tus números" />
-        <p className="guidance-disclaimer" role="note">{GUIDANCE_DISCLAIMER}</p>
-        <div className="guidance-items">
-          {guidanceItems.map((item) => (
-            <article className="guidance-item" key={item.id}>
-              <span className="guidance-label">{item.label}</span>
-              <strong className="guidance-value">{item.value}</strong>
-              <small className="guidance-detail">{item.detail}</small>
-            </article>
-          ))}
+    <div className="domain-view">
+      {active === "lectura" && (
+        <>
+          <div className="domain-kpis">
+            <KpiTile
+              label="Patrimonio neto"
+              value={netWorth[0]?.label ?? currency.format(0)}
+              trend={nwTrend.length >= 2 ? { direction: nwUp ? "up" : "down", text: nwUp ? "en alza" : "a la baja", good: nwUp } : undefined}
+              spark={nwTrend.map((t) => t.minor)}
+              sparkSummary="Patrimonio neto de los últimos 6 meses"
+            />
+            <KpiTile
+              label="Ritmo de gasto"
+              value={`${pace.pacePercent}%`}
+              trend={pace.averageMinor > 0 ? { direction: paceOver ? "up" : "down", text: paceOver ? "sobre tu ritmo" : "bajo tu ritmo", good: !paceOver } : undefined}
+              detail={`Proyección de cierre ${formatMoney(pace.projectedMinor, "PEN")} · promedio ${formatMoney(pace.averageMinor, "PEN")}`}
+            />
+            <KpiTile
+              label="Gasto vs. mes pasado"
+              value={cmp.deltaPercent === 0 ? "—" : `${cmp.deltaPercent > 0 ? "+" : ""}${cmp.deltaPercent}%`}
+              trend={cmp.lastMonthMinor > 0 ? { direction: cmp.deltaPercent > 0 ? "up" : "down", text: cmp.deltaPercent > 0 ? "más que el mes pasado" : "menos que el mes pasado", good: cmp.deltaPercent <= 0 } : undefined}
+              detail={`Mes pasado ${formatMoney(cmp.lastMonthMinor, "PEN")} · promedio ${formatMoney(cmp.averageMinor, "PEN")}`}
+            />
+            {accrual.map((a) => (
+              <KpiTile key={`ac-${a.currency}`} label={`Devengado vs. caja ${a.currency}`} value={a.accrualLabel} detail={`Caja: ${a.cashLabel} · ingreso: ${a.incomeLabel}`} />
+            ))}
+          </div>
+          <section className="domain-panel">
+            <header className="panel-head"><div><span className="eyebrow">GUÍA</span><h2>Lectura de tus números</h2></div></header>
+            <div className="panel-body">
+              <p className="guidance-disclaimer" role="note">{GUIDANCE_DISCLAIMER}</p>
+              <div className="guidance-items">
+                {guidanceItems.map((item) => (
+                  <article className="guidance-item" key={item.id}>
+                    <span className="guidance-label">{item.label}</span>
+                    <strong className="guidance-value">{item.value}</strong>
+                    <small className="guidance-detail">{item.detail}</small>
+                  </article>
+                ))}
+              </div>
+            </div>
+          </section>
+        </>
+      )}
+
+      {active === "tendencias" && (
+        <div className="domain-cols with-rail">
+          <section className="domain-panel">
+            <header className="panel-head"><div><span className="eyebrow">6 MESES</span><h2>Entrada y salida</h2></div></header>
+            <div className="panel-body"><TrendChart points={trendPoints} /><p className="chart-summary"><IconInflow /> En el periodo entraron <strong>{currency.format(totals.income)}</strong> y salieron <strong>{currency.format(totals.expense)}</strong>. El margen actual es {currency.format(totals.balance)}.</p></div>
+          </section>
+          <div className="domain-rail">
+            <section className="domain-panel">
+              <header className="panel-head"><div><span className="eyebrow">COMPOSICIÓN</span><h2>En qué se fue</h2></div></header>
+              <div className="panel-body"><DonutChart transactions={transactions} categories={categories} /></div>
+            </section>
+          </div>
         </div>
-      </section>
-      <section className="paper-section trend-section"><SectionHeading eyebrow="6 MESES" title="Entrada y salida" /><TrendChart points={trendPoints} /><p className="chart-summary"><IconInflow /> En el periodo entraron <strong>{currency.format(totals.income)}</strong> y salieron <strong>{currency.format(totals.expense)}</strong>. El margen actual es {currency.format(totals.balance)}.</p></section>
-      <section className="paper-section report-composition"><SectionHeading eyebrow="COMPOSICIÓN" title="En qué se fue" /><DonutChart transactions={transactions} categories={categories} /></section>
-      {groupBudgets.length > 0 && (
-        <section className="paper-section route-surface">
-          <SectionHeading eyebrow="PRESUPUESTO" title="Por macrogrupo" />
-          <div className="group-budget-list">
-            {groupBudgets.map((b) => (
-              <div className="budget-item" key={b.id}>
-                <div><strong>{groupName.get(b.id) ?? "Grupo"}</strong><span>{formatMoney(b.usedMinor, "PEN")} / {formatMoney(b.budgetMinor, "PEN")}</span></div>
-                <div className="budget-track" aria-label={`${groupName.get(b.id) ?? "Grupo"}: ${b.percent} por ciento`}><span style={{ width: `${Math.min(b.percent, 100)}%`, background: b.over ? "var(--color-data-outflow)" : "var(--color-accent-olive)" }} /></div>
-                <small>{b.over ? "Sobre el plan" : `${b.percent}% utilizado`}</small>
-              </div>
-            ))}
-          </div>
-        </section>
       )}
-      {fixed.length > 0 && (
-        <section className="paper-section route-surface">
-          <SectionHeading eyebrow="COMPROMISOS FIJOS" title="Vista anual" />
-          <div className="fixed-audit">
-            {fixed.map((f) => (
-              <div className="fixed-row" key={f.categoryId}>
-                <strong>{catName.get(f.categoryId) ?? "Categoría"}</strong>
-                <span>{formatMoney(f.monthlyMinor, "PEN")}/mes</span>
-                <span className="fixed-annual">{formatMoney(f.monthlyMinor * 12, "PEN")}/año</span>
+
+      {active === "presupuesto" && (
+        <div className="domain-cols with-rail">
+          <section className="domain-panel">
+            <header className="panel-head"><div><span className="eyebrow">PRESUPUESTO</span><h2>Por macrogrupo</h2></div></header>
+            <div className="panel-body">
+              {groupBudgets.length ? (
+                <div className="group-budget-list">
+                  {groupBudgets.map((b) => (
+                    <div className="budget-item" key={b.id}>
+                      <div><strong>{groupName.get(b.id) ?? "Grupo"}</strong><span>{formatMoney(b.usedMinor, "PEN")} / {formatMoney(b.budgetMinor, "PEN")}</span></div>
+                      <div className="budget-track" aria-label={`${groupName.get(b.id) ?? "Grupo"}: ${b.percent} por ciento`}><span style={{ width: `${Math.min(b.percent, 100)}%`, background: b.over ? "var(--color-data-outflow)" : "var(--color-accent-olive)" }} /></div>
+                      <small>{b.over ? "Sobre el plan" : `${b.percent}% utilizado`}</small>
+                    </div>
+                  ))}
+                </div>
+              ) : <div className="panel-empty"><strong>Sin presupuestos por grupo</strong><span>Ponle un plan a un macrogrupo en Gastos → Editar categorías.</span></div>}
+            </div>
+          </section>
+          <div className="domain-rail">
+            <section className="domain-panel">
+              <header className="panel-head"><div><span className="eyebrow">COMPROMISOS FIJOS</span><h2>Vista anual</h2></div></header>
+              <div className="panel-body">
+                {fixed.length ? (
+                  <div className="fixed-audit">
+                    {fixed.map((f) => (
+                      <div className="fixed-row" key={f.categoryId}>
+                        <strong>{catName.get(f.categoryId) ?? "Categoría"}</strong>
+                        <span>{formatMoney(f.monthlyMinor, "PEN")}/mes</span>
+                        <span className="fixed-annual">{formatMoney(f.monthlyMinor * 12, "PEN")}/año</span>
+                      </div>
+                    ))}
+                    <div className="fixed-total"><strong>Total anual comprometido</strong><strong>{formatMoney(fixedMonthlyTotal * 12, "PEN")}</strong></div>
+                  </div>
+                ) : <div className="panel-empty"><strong>Sin compromisos fijos</strong><span>Marca un gasto como fijo para verlo proyectado al año.</span></div>}
               </div>
-            ))}
-            <div className="fixed-total"><strong>Total anual comprometido</strong><strong>{formatMoney(fixedMonthlyTotal * 12, "PEN")}</strong></div>
+            </section>
           </div>
-        </section>
+        </div>
       )}
-      {byMedium.length > 0 && (
-        <section className="paper-section route-surface">
-          <SectionHeading eyebrow="MEDIOS" title="Gasto por medio de pago" />
-          <div className="source-breakdown">
-            {byMedium.map((m) => (
-              <div className="source-row" key={m.key}>
-                <span className="source-emoji" aria-hidden="true">{m.key === "credit" ? "💳" : m.key === "debit" || m.key === "transfer" ? "🏦" : m.key === "debit-card" ? "💳" : "📲"}</span>
-                <strong>{mediumKeyLabel(m.key)}</strong>
-                <span className="source-bar"><span style={{ width: `${byMediumTotal ? Math.round((m.amountMinor / byMediumTotal) * 100) : 0}%` }} /></span>
-                <strong>{formatMoney(m.amountMinor, "PEN")}</strong>
+
+      {active === "patrones" && (
+        <div className="domain-cols with-rail">
+          <section className="domain-panel">
+            <header className="panel-head"><div><span className="eyebrow">RITMO DIARIO</span><h2>Patrón de gasto por hora</h2></div></header>
+            <div className="panel-body"><HourHeatMap buckets={hourBuckets} /></div>
+          </section>
+          <div className="domain-rail">
+            <section className="domain-panel">
+              <header className="panel-head"><div><span className="eyebrow">MEDIOS</span><h2>Gasto por medio de pago</h2></div></header>
+              <div className="panel-body">
+                {byMedium.length ? (
+                  <div className="source-breakdown">
+                    {byMedium.map((m) => (
+                      <div className="source-row" key={m.key}>
+                        <span className="source-emoji" aria-hidden="true">{m.key === "credit" ? "💳" : m.key === "debit" || m.key === "transfer" ? "🏦" : m.key === "debit-card" ? "💳" : "📲"}</span>
+                        <strong>{mediumKeyLabel(m.key)}</strong>
+                        <span className="source-bar"><span style={{ width: `${byMediumTotal ? Math.round((m.amountMinor / byMediumTotal) * 100) : 0}%` }} /></span>
+                        <strong>{formatMoney(m.amountMinor, "PEN")}</strong>
+                      </div>
+                    ))}
+                  </div>
+                ) : <div className="panel-empty"><strong>Sin gasto por medio</strong><span>Registra un gasto para ver la repartición por medio de pago.</span></div>}
               </div>
-            ))}
+            </section>
+            <button className="export-report" onClick={exportCsv}><IconExport /><span><strong>Exportar lectura mensual</strong><small>CSV · datos actuales</small></span><IconContinue /></button>
           </div>
-        </section>
+        </div>
       )}
-      <section className="paper-section route-surface">
-        <SectionHeading eyebrow="RITMO DIARIO" title="Patrón de gasto por hora" />
-        <HourHeatMap buckets={hourBuckets} />
-      </section>
-      <button className="export-report" onClick={exportCsv}><IconExport /><span><strong>Exportar lectura mensual</strong><small>CSV · datos actuales</small></span><IconContinue /></button>
     </div>
   );
 }
