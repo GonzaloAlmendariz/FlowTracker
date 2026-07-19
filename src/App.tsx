@@ -73,12 +73,12 @@ const navItems: Array<{ id: RouteId; label: string; icon: typeof IconOverview }>
 
 // Sections whose content is split into tabs (shown indented under the section in
 // the sidebar). Only sections that would otherwise overflow one viewport get them.
-const sectionTabs: Partial<Record<RouteId, { id: string; label: string }[]>> = {
+const sectionTabs: Partial<Record<RouteId, { id: string; label: string; icon: typeof IconOverview }[]>> = {
   analisis: [
-    { id: "lectura", label: "Lectura" },
-    { id: "tendencias", label: "Tendencias" },
-    { id: "presupuesto", label: "Presupuesto" },
-    { id: "patrones", label: "Patrones" }
+    { id: "lectura", label: "Lectura", icon: IconOverview },
+    { id: "tendencias", label: "Tendencias", icon: IconInflow },
+    { id: "presupuesto", label: "Presupuesto", icon: IconPlan },
+    { id: "patrones", label: "Patrones", icon: IconPeriod }
   ]
 };
 
@@ -258,16 +258,22 @@ export default function App() {
             const Icon = item.icon;
             const current = item.id === route;
             const tabs = sectionTabs[item.id];
+            const expanded = current && !!tabs;
             return (
-              <div className="nav-item" key={item.id}>
-                <a href={`#${item.id}`} className={current ? "current" : ""} aria-current={current ? "page" : undefined} onClick={() => navigate(item.id)}>
+              <div className={`nav-item ${expanded ? "expanded" : ""}`} key={item.id}>
+                <a href={`#${item.id}`} className={`${current ? "current" : ""} ${expanded ? "parent" : ""}`} aria-current={current ? "page" : undefined} onClick={() => navigate(item.id)}>
                   <Icon aria-hidden="true" /><span>{item.label}</span>
                 </a>
-                {current && tabs && (
+                {expanded && (
                   <div className="nav-subtabs" role="tablist" aria-label={`Vistas de ${item.label}`}>
-                    {tabs.map((t) => (
-                      <button key={t.id} type="button" role="tab" aria-selected={subTab === t.id} className={`nav-subtab ${subTab === t.id ? "current" : ""}`} onClick={() => setSubTab(t.id)}>{t.label}</button>
-                    ))}
+                    {tabs.map((t) => {
+                      const TabIcon = t.icon;
+                      return (
+                        <button key={t.id} type="button" role="tab" aria-selected={subTab === t.id} className={`nav-subtab ${subTab === t.id ? "current" : ""}`} onClick={() => setSubTab(t.id)}>
+                          <TabIcon aria-hidden="true" /><span>{t.label}</span>
+                        </button>
+                      );
+                    })}
                   </div>
                 )}
               </div>
