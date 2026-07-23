@@ -1,16 +1,20 @@
-import { useState } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 import { store } from "../state/useStore";
 import { TransactionList } from "./TransactionList";
-import { Planner } from "./Planner";
+import { ExpenseBudgetPlanner, ExpenseCategories, FlowTaxonomyWorkspace } from "./Planner";
 import { EmojiField } from "./EmojiField";
+import { Select } from "./Select";
 import { KpiTile } from "./KpiTile";
 import { totals } from "../data/selectors";
 import { formatMoney } from "../data/money";
-import { monthKeyOf } from "../data/dates";
-import { colorVar, iconComponentFor } from "../lib/categoryVisual";
+import { colorVar, iconComponentFor } from "../visual-kit/categoryVisual";
 import type { DisplayCategory, DisplayTx } from "../state/display";
 import type { IncomeSource, ProfileDocument } from "../data/model";
-import { IconAdd, IconTune } from "../lib/icons";
+import { IconAdd, IconDelete, IconTune } from "../visual-kit/icons";
+import { FlowSearch } from "./FlowSearch";
+import { FieldError, focusFirstInvalid } from "./FormFeedback";
+import { InlineDeleteConfirmation } from "./InlineDeleteConfirmation";
+import { DomainPanel, PanelHeading } from "./ProductPrimitives";
 
 const live = <T extends { deletedAt?: number; archived?: boolean }>(r: T): boolean => r.deletedAt == null && !r.archived;
 
@@ -21,37 +25,53 @@ interface FlowProps {
   categories: DisplayCategory[];
   onAdd: (type: "income" | "expense") => void;
   onEdit: (tx: DisplayTx) => void;
-  onDelete: (id: string) => void;
+  onDelete: (id: string) => boolean;
 }
+
+interface ExpenseFlowProps extends FlowProps {
+  tab: string;
+  searchRequest?: number;
+}
+
+interface IncomeFlowProps extends FlowProps {
+  tab: string;
+}
+
+const normalizeSearch = (value: string): string => value
+  .normalize("NFD")
+  .replace(/\p{Diacritic}/gu, "")
+  .toLocaleLowerCase("es-PE")
+  .trim();
 
 // ---- Ingresos ------------------------------------------------------------------
 
-export function IncomeView({ doc, monthKey, transactions, categories, onAdd, onEdit, onDelete }: FlowProps) {
+export function IncomeView({ tab, doc, monthKey, transactions, categories, onAdd, onEdit, onDelete }: IncomeFlowProps) {
   const t = totals(doc, monthKey);
   const incomeTotal = t.incomeMinor.PEN ?? 0;
   const income = transactions.filter((x) => x.type === "income");
   const srcMap = new Map(doc.incomeSources.map((s) => [s.id, s]));
   const bySrc = new Map<string, number>();
-  for (const m of doc.movements) {
-    if (m.deletedAt == null && m.kind === "income" && monthKeyOf(m.date) === monthKey) bySrc.set(m.sourceId, (bySrc.get(m.sourceId) ?? 0) + m.amountMinor);
+  for (const movement of income) {
+    if (movement.currency === "PEN") bySrc.set(movement.categoryId, (bySrc.get(movement.categoryId) ?? 0) + Math.round(movement.amount * 100));
   }
   const sourceRows = [...bySrc.entries()].map(([id, amt]) => ({ id, source: srcMap.get(id), amt })).sort((a, b) => b.amt - a.amt);
 
+  if (tab === "categorias") return <FlowTaxonomyWorkspace domain="Ingresos"><SourceEditor doc={doc} /></FlowTaxonomyWorkspace>;
+
   return (
-    <div className="domain-view">
+    <div className="domain-view" id="income-panel" role="tabpanel" aria-label="Movimientos de Ingresos">
       <div className="domain-kpis">
-        <KpiTile label="Ingreso del mes" value={formatMoney(incomeTotal, "PEN")} detail={`${sourceRows.length} fuente(s) con movimiento`} />
+        <KpiTile label="Ingreso del mes" value={formatMoney(incomeTotal, "PEN")} detail={`${sourceRows.length} ${sourceRows.length === 1 ? "fuente" : "fuentes"} con movimiento`} />
         <KpiTile label="Fuentes activas" value={String(doc.incomeSources.filter(live).length)} detail="Sueldo, freelance, extras…" />
       </div>
-      <div className="domain-cols with-rail">
-        <section className="domain-panel">
-          <header className="panel-head">
-            <h2>Ingresos del mes</h2>
+      <div className="domain-cols">
+        <DomainPanel className="income-panel">
+          <PanelHeading title="Ingresos del mes">
             <div className="panel-actions">
               <button className="pill-button primary" onClick={() => onAdd("income")}><IconAdd size={15} /> Añadir ingreso</button>
             </div>
-          </header>
-          <div className="panel-body">
+          </PanelHeading>
+          <div className={`panel-body income-content-grid ${sourceRows.length ? "" : "single"}`.trim()}>
             {sourceRows.length > 0 && (
               <div className="source-breakdown">
                 <span className="card-ledger-title">Por fuente · este mes</span>
@@ -65,12 +85,12 @@ export function IncomeView({ doc, monthKey, transactions, categories, onAdd, onE
                 ))}
               </div>
             )}
-            <TransactionList transactions={income} categories={categories} emptyAction={() => onAdd("income")} emptyLabel="Aún no hay ingresos" onEdit={onEdit} onDelete={onDelete} />
+            <div className="income-ledger">
+              <span className="card-ledger-title">Movimientos del periodo</span>
+              <TransactionList transactions={income} categories={categories} emptyAction={() => onAdd("income")} emptyActionLabel="Añadir ingreso" emptyKind="income" emptyLabel="Aún no hay ingresos este periodo" emptyDetail="Registra un ingreso para identificar su fuente y ver cómo cambia el saldo del mes." onEdit={onEdit} onDelete={onDelete} />
+            </div>
           </div>
-        </section>
-        <div className="domain-rail">
-          <SourceEditor doc={doc} />
-        </div>
+        </DomainPanel>
       </div>
     </div>
   );
@@ -81,112 +101,176 @@ function SourceEditor({ doc }: { doc: ProfileDocument }) {
   const [adding, setAdding] = useState(false);
   const [name, setName] = useState("");
   const [emoji, setEmoji] = useState("");
-  const submit = (e: React.FormEvent) => {
+  const [parentId, setParentId] = useState("");
+  const formId = useId();
+  const [nameError, setNameError] = useState<string>();
+  const submit = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (!name.trim()) return;
-    store.upsertIncomeSource({ name: name.trim(), emoji: emoji || undefined, colorRole: "income", iconKey: "income" });
-    setName(""); setEmoji(""); setAdding(false);
+    if (!name.trim()) {
+      setNameError("Escribe un nombre para la fuente.");
+      focusFirstInvalid(e.currentTarget);
+      return;
+    }
+    if (!store.upsertIncomeSource({ name: name.trim(), parentId: parentId || undefined, emoji: emoji || undefined, colorRole: "income", iconKey: "income" })) {
+      setNameError(store.getSnapshot().notice?.message ?? "No se pudo guardar la fuente.");
+      return;
+    }
+    setName(""); setEmoji(""); setParentId(""); setNameError(undefined); setAdding(false);
   };
   return (
-    <section className="domain-panel">
-      <header className="panel-head">
-        <h2>Fuentes</h2>
-        <div className="panel-actions">
-          <button className={`pill-button ${adding ? "" : "primary"}`} onClick={() => setAdding(!adding)}>{adding ? "Cerrar" : <><IconAdd size={15} /> Nueva</>}</button>
-        </div>
-      </header>
+    <div className="source-taxonomy">
+      <p className="taxonomy-intro">Organiza categorías de ingreso y, cuando lo necesites, subcategorías para detallar cada fuente.</p>
+      <div className="planner-toolbar"><button id="new-income-source" className={`pill-button ${adding ? "" : "primary"}`} onClick={() => setAdding(!adding)}>{adding ? "Cerrar" : <><IconAdd size={15} /> Nueva categoría o subcategoría</>}</button></div>
       {adding && (
         <form className="inline-category-form source-editor-form panel-form" onSubmit={submit}>
-          <label className="field"><span>Nombre</span><input autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="Ej. Alquiler" /></label>
+          <label className={`field ${nameError ? "is-error" : ""}`}><span>Nombre</span><input autoFocus value={name} onChange={(e) => { setName(e.target.value); setNameError(undefined); }} placeholder="Ej. Alquiler" aria-invalid={Boolean(nameError)} aria-describedby={nameError ? `${formId}-name-error` : undefined} /><FieldError id={`${formId}-name-error`}>{nameError}</FieldError></label>
           <EmojiField value={emoji} onChange={setEmoji} />
+          <label className="field"><span>Categoría padre <small>opcional</small></span><Select value={parentId} onChange={setParentId} ariaLabel="Categoría de ingreso padre" options={[{ value: "", label: "Categoría principal" }, ...sources.filter((source) => !source.parentId).map((source) => ({ value: source.id, label: source.name }))]} /></label>
           <button className="button-primary" type="submit">Crear fuente</button>
         </form>
       )}
-      <div className="panel-body">
-        <div className="source-list">
-          {sources.map((s) => <SourceRow key={s.id} source={s} />)}
-        </div>
+      <div className="source-list">
+        {sources.filter((source) => !source.parentId).map((source) => <div className="planner-group" key={source.id}><SourceRow source={source} sources={sources} /><div className="category-plan-list">{sources.filter((child) => child.parentId === source.id).map((child) => <SourceRow key={child.id} source={child} sources={sources} child />)}</div></div>)}
       </div>
-    </section>
+    </div>
   );
 }
 
-function SourceRow({ source }: { source: IncomeSource }) {
+function SourceRow({ source, sources, child = false }: { source: IncomeSource; sources: IncomeSource[]; child?: boolean }) {
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState(source.name);
   const [emoji, setEmoji] = useState(source.emoji ?? "");
+  const [parentId, setParentId] = useState(source.parentId ?? "");
+  const formId = useId();
+  const [nameError, setNameError] = useState<string>();
+  const [pendingRemoval, setPendingRemoval] = useState(false);
   const Icon = iconComponentFor(source.iconKey ?? "income");
-  const save = (e: React.FormEvent) => {
+  const save = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (!name.trim()) return;
-    store.upsertIncomeSource({ id: source.id, name: name.trim(), emoji: emoji || undefined });
+    if (!name.trim()) {
+      setNameError("Escribe un nombre para la fuente.");
+      focusFirstInvalid(e.currentTarget);
+      return;
+    }
+    if (!store.upsertIncomeSource({ id: source.id, name: name.trim(), parentId: parentId || undefined, emoji: emoji || undefined })) {
+      setNameError(store.getSnapshot().notice?.message ?? "No se pudo guardar la fuente.");
+      return;
+    }
+    setNameError(undefined);
     setEditing(false);
   };
   return (
     <div className="category-plan-group">
-      <article className="source-editor-row">
-        <span className="transaction-icon" style={{ color: colorVar(source.colorRole ?? "income") }}>{source.emoji ? <span role="img" aria-label={source.name}>{source.emoji}</span> : <Icon />}</span>
-        <strong>{source.name}</strong>
+      <article className={`source-editor-row ${child ? "is-child" : ""}`}>
+        <span className="transaction-icon" style={{ color: colorVar(source.colorRole ?? "income") }}>{source.emoji ? <span aria-hidden="true">{source.emoji}</span> : <Icon />}</span>
+        <div><strong>{source.name}</strong><span>{child ? "Subcategoría de ingreso" : "Categoría de ingreso"}</span></div>
         <button className="row-action" onClick={() => setEditing(!editing)} aria-label={`Editar ${source.name}`} aria-expanded={editing}><IconTune /></button>
       </article>
       {editing && (
         <form className="category-edit-form source-editor-form" onSubmit={save}>
-          <label className="field"><span>Nombre</span><input value={name} onChange={(e) => setName(e.target.value)} autoFocus /></label>
+          <label className={`field ${nameError ? "is-error" : ""}`}><span>Nombre</span><input value={name} onChange={(e) => { setName(e.target.value); setNameError(undefined); }} autoFocus aria-invalid={Boolean(nameError)} aria-describedby={nameError ? `${formId}-name-error` : undefined} /><FieldError id={`${formId}-name-error`}>{nameError}</FieldError></label>
           <EmojiField value={emoji} onChange={setEmoji} />
+          <label className="field"><span>Categoría padre</span><Select value={parentId} onChange={setParentId} ariaLabel="Categoría de ingreso padre" options={[{ value: "", label: "Categoría principal" }, ...sources.filter((candidate) => !candidate.parentId && candidate.id !== source.id).map((candidate) => ({ value: candidate.id, label: candidate.name }))]} /></label>
           <div className="category-edit-actions">
             <button className="button-secondary" type="button" onClick={() => setEditing(false)}>Cancelar</button>
             <button className="button-primary" type="submit">Guardar</button>
+            <button id={`remove-source-${source.id}`} className="button-danger" type="button" onClick={() => setPendingRemoval(!pendingRemoval)} aria-expanded={pendingRemoval}><IconDelete /> Retirar</button>
           </div>
         </form>
       )}
+      {pendingRemoval && <InlineDeleteConfirmation ariaLabel={`Confirmar retiro de ${source.name}`} title="¿Retirar esta categoría de ingreso?" detail="Solo puede retirarse si no tiene movimientos, recurrencias ni subcategorías asociadas." confirmLabel="Retirar categoría" onCancel={() => { setPendingRemoval(false); window.requestAnimationFrame(() => document.getElementById(`remove-source-${source.id}`)?.focus()); }} onConfirm={() => { const removed = store.removeIncomeSource(source.id); if (removed) setPendingRemoval(false); window.requestAnimationFrame(() => document.getElementById(removed ? "new-income-source" : `remove-source-${source.id}`)?.focus()); }} />}
     </div>
   );
 }
 
 // ---- Gastos --------------------------------------------------------------------
 
-export function ExpensesView({ doc, monthKey, transactions, categories, onAdd, onEdit, onDelete }: FlowProps) {
+export function ExpensesView({ tab, ...props }: ExpenseFlowProps) {
+  if (tab === "categorias") return <FlowTaxonomyWorkspace domain="Gastos"><ExpenseCategories doc={props.doc} /></FlowTaxonomyWorkspace>;
+  if (tab === "presupuesto") return <ExpenseBudgetPlanner doc={props.doc} monthKey={props.monthKey} />;
+
+  return <ExpenseMovements {...props} />;
+}
+
+function ExpenseMovements({ doc, monthKey, transactions, categories, onAdd, onEdit, onDelete, searchRequest = 0 }: FlowProps & { searchRequest?: number }) {
   const t = totals(doc, monthKey);
   const accrual = t.expenseAccrualMinor.PEN ?? 0;
   const fixed = t.fixedMinor.PEN ?? 0;
   const flexible = t.flexibleMinor.PEN ?? 0;
   const expenses = transactions.filter((x) => x.type === "expense");
   const fijos = expenses.filter((x) => x.behavior === "fixed");
-  const variables = expenses.filter((x) => x.behavior !== "fixed");
-  const [showCategories, setShowCategories] = useState(false);
+  const flexibles = expenses.filter((x) => x.behavior !== "fixed");
+  const [query, setQuery] = useState("");
+  const normalizedQuery = normalizeSearch(query);
+  const filteredExpenses = useMemo(() => {
+    if (!normalizedQuery) return expenses;
+    const categoryNames = new Map(categories.map((category) => [category.id, category.name]));
+    return expenses.filter((expense) => normalizeSearch([
+      expense.description,
+      categoryNames.get(expense.categoryId),
+      expense.behavior === "fixed" ? "fijo" : "flexible variable",
+      expense.paymentLabel,
+      expense.mediumLabel,
+      expense.date,
+      expense.amount.toFixed(2)
+    ].filter(Boolean).join(" ")).includes(normalizedQuery));
+  }, [categories, expenses, normalizedQuery]);
+
+  useEffect(() => {
+    if (searchRequest <= 0) return;
+    const frame = window.requestAnimationFrame(() => document.getElementById("transaction-search")?.focus());
+    return () => window.cancelAnimationFrame(frame);
+  }, [searchRequest]);
 
   return (
-    <div className="domain-view">
+    <div className="domain-view" id="expenses-panel" role="tabpanel" aria-label="Movimientos de Gastos">
       <div className="domain-kpis">
         <KpiTile label="Gasto del mes (devengado)" value={formatMoney(accrual, "PEN")} detail="débito + consumos a crédito" />
-        <KpiTile label="Fijo vs. variable" value={`${accrual ? Math.round((fixed / accrual) * 100) : 0}% fijo`} detail={`${formatMoney(fixed, "PEN")} fijo · ${formatMoney(flexible, "PEN")} variable`} />
+        <KpiTile label="Fijo vs. flexible" value={`${accrual ? Math.round((fixed / accrual) * 100) : 0}% fijo`} detail={`${formatMoney(fixed, "PEN")} fijo · ${formatMoney(flexible, "PEN")} flexible`} />
         <KpiTile label="Movimientos" value={String(expenses.length)} detail="Gastos registrados este mes" />
       </div>
-      <section className="domain-panel">
-        <header className="panel-head">
-          <h2>{showCategories ? "Categorías y grupos" : "Gastos del mes"}</h2>
+      <DomainPanel>
+        <PanelHeading title="Gastos del mes">
           <div className="panel-actions">
-            <button className={`pill-button ${showCategories ? "primary" : ""}`} onClick={() => setShowCategories(!showCategories)}>{showCategories ? "Ver gastos" : "Editar categorías"}</button>
-            {!showCategories && <button className="pill-button primary" onClick={() => onAdd("expense")}><IconAdd size={15} /> Añadir gasto</button>}
+            <button className="pill-button primary" onClick={() => onAdd("expense")}><IconAdd size={15} /> Añadir gasto</button>
           </div>
-        </header>
+        </PanelHeading>
         <div className="panel-body">
-          {showCategories ? (
-            <Planner doc={doc} />
+          <FlowSearch
+            id="transaction-search"
+            value={query}
+            onChange={setQuery}
+            resultText={normalizedQuery ? `${filteredExpenses.length} de ${expenses.length}` : `${expenses.length} gastos`}
+            summaryId="expense-search-summary"
+          />
+          {normalizedQuery ? (
+            <div className="expense-group search-results">
+              <span className="card-ledger-title">Resultados</span>
+              <TransactionList
+                transactions={filteredExpenses}
+                categories={categories}
+                emptyLabel="No encontramos gastos"
+                emptyDetail="Prueba otra descripción, categoría, medio de pago o importe."
+                emptyKind="search"
+                onEdit={onEdit}
+                onDelete={onDelete}
+                showDate
+              />
+            </div>
           ) : (
             <>
               <div className="expense-group">
                 <span className="card-ledger-title">Gastos fijos</span>
-                <TransactionList transactions={fijos} categories={categories} emptyLabel="Sin gastos fijos este periodo" onEdit={onEdit} onDelete={onDelete} showDate />
+                <TransactionList transactions={fijos} categories={categories} emptyKind="fixed" emptyLabel="Sin gastos fijos este periodo" emptyDetail="Registra un compromiso estable para distinguirlo de los gastos flexibles." onEdit={onEdit} onDelete={onDelete} showDate />
               </div>
               <div className="expense-group">
-                <span className="card-ledger-title">Gastos variables</span>
-                <TransactionList transactions={variables} categories={categories} emptyLabel="Sin gastos variables este periodo" onEdit={onEdit} onDelete={onDelete} showDate />
+                <span className="card-ledger-title">Gastos flexibles</span>
+                <TransactionList transactions={flexibles} categories={categories} emptyKind="variable" emptyLabel="Sin gastos flexibles este periodo" emptyDetail="Las compras y gastos que cambian de un periodo a otro aparecerán aquí." onEdit={onEdit} onDelete={onDelete} showDate />
               </div>
             </>
           )}
         </div>
-      </section>
+      </DomainPanel>
     </div>
   );
 }

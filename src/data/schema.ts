@@ -1,0 +1,95 @@
+// Zod boundary schema (C1). One declarative schema validates untrusted input at the
+// import/backup boundary and the sync payload — parse, don't hand-check. It guards the
+// STRUCTURE + hard invariants (integer minor money, ISO dates, the movement discriminated
+// union, schemaVersion). Semantic/referential checks (are refs LIVE?) stay in validate.ts.
+// Objects are `loose` so a newer document with extra fields still imports (forward-compat).
+
+import { z } from "zod";
+import { SCHEMA_VERSION, type ProfileDocument } from "./model";
+
+const id = z.string().min(1);
+const minor = z.number().int();
+const posMinor = z.number().int().positive();
+const iso = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "fecha ISO YYYY-MM-DD");
+
+const ledgerRef = z.looseObject({ kind: z.enum(["account", "card", "savings"]), id, profileId: z.string().optional(), currency: z.string().optional() });
+
+const incomeMv = z.looseObject({ kind: z.literal("income"), id, amountMinor: posMinor, date: iso, accountId: id, sourceId: id });
+const expenseMv = z.looseObject({ kind: z.literal("expense"), id, amountMinor: posMinor, date: iso, paymentMethod: z.enum(["debit", "credit"]), cardCurrency: z.string().optional(), categoryId: id, behavior: z.enum(["fixed", "flexible"]) });
+const transferMv = z.looseObject({ kind: z.literal("transfer"), id, amountMinor: posMinor, date: iso, from: ledgerRef, to: ledgerRef });
+export const movementSchema = z.discriminatedUnion("kind", [incomeMv, expenseMv, transferMv]);
+
+const versioned = z.looseObject({ id, updatedAt: z.number() });
+const incomeSource = z.looseObject({ id, name: z.string().min(1), parentId: id.optional(), updatedAt: z.number() });
+const category = z.looseObject({ id, name: z.string().min(1), groupId: id.optional(), budgetMinor: minor.nonnegative().optional(), updatedAt: z.number() });
+const categoryGroup = z.looseObject({ id, name: z.string().min(1), budgetMinor: minor.nonnegative().optional(), updatedAt: z.number() });
+const preferences = z.looseObject({
+  startDayOfMonth: z.number().int().min(1).max(31).optional(),
+  monthlyExpenseBudgetMinor: minor.nonnegative().optional(),
+  updatedAt: z.number()
+});
+const account = z.looseObject({ id, name: z.string(), holderProfileIds: z.array(id).optional(), kind: z.enum(["bank", "wallet", "cash"]), currency: z.string(), openingBalanceMinor: minor, openingAsOf: iso, updatedAt: z.number() });
+const creditCard = z.looseObject({
+  id,
+  name: z.string(),
+  currency: z.string(),
+  currencies: z.array(z.string()).min(1).optional(),
+  creditLineCurrency: z.string().optional(),
+  creditLimitMinor: minor,
+  creditLimitsMinor: z.record(z.string(), minor.nonnegative()).optional(),
+  openingDebtMinorByCurrency: z.record(z.string(), minor.nonnegative()).optional(),
+  closingDay: z.number().int(),
+  dueDay: z.number().int(),
+  updatedAt: z.number()
+});
+const recurringRule = z.looseObject({
+  id,
+  label: z.string().min(1),
+  type: z.enum(["income", "expense"]),
+  amountMinor: posMinor,
+  cadence: z.enum(["weekly", "monthly", "yearly"]),
+  dueDay: z.number().int().min(1).max(31).optional(),
+  paymentMethod: z.enum(["debit", "credit"]).optional(),
+  cardCurrency: z.string().optional(),
+  paymentMedium: z.enum(["transfer", "debit-card", "yape", "plin", "cash", "other"]).optional(),
+  startDate: iso,
+  endDate: iso.optional(),
+  autoPost: z.boolean().optional(),
+  updatedAt: z.number()
+});
+
+export const documentSchema = z.looseObject({
+  profileId: id,
+  movements: z.array(movementSchema),
+  accounts: z.array(account),
+  creditCards: z.array(creditCard),
+  savingsGoals: z.array(versioned),
+  savingsAllocations: z.array(z.looseObject({ id, goalId: id, accountId: id.optional(), amountMinor: minor, date: iso, updatedAt: z.number() })),
+  incomeSources: z.array(incomeSource),
+  categories: z.array(category),
+  categoryGroups: z.array(categoryGroup),
+  recurringRules: z.array(recurringRule),
+  preferences,
+  meta: z.looseObject({ updatedAt: z.number(), schemaVersion: z.literal(SCHEMA_VERSION) })
+});
+
+export const backupEnvelopeSchema = z.looseObject({
+  schema: z.literal("flowtracker.local-backup"),
+  schemaVersion: z.literal(SCHEMA_VERSION),
+  data: documentSchema
+});
+
+// Parse an untrusted backup file payload. Returns the validated document or a first-error
+// message (mirrors the previous readBackupFile contract, now schema-driven).
+export function parseBackup(raw: unknown): { ok: true; data: ProfileDocument } | { ok: false; error: string } {
+  const res = backupEnvelopeSchema.safeParse(raw);
+  if (res.success) return { ok: true, data: res.data.data as unknown as ProfileDocument };
+  const first = res.error.issues[0];
+  const path = first?.path.join(".");
+  return { ok: false, error: `Respaldo no compatible: ${first?.message ?? "estructura inválida"}${path ? ` (${path})` : ""}.` };
+}
+
+// Structural guard for a raw document (import / sync payload). True if the shape is valid.
+export function isValidDocumentShape(raw: unknown): raw is ProfileDocument {
+  return documentSchema.safeParse(raw).success;
+}

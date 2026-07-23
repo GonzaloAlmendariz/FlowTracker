@@ -1,11 +1,23 @@
 {
-  "name": "flow-catcher",
-  "version": "1.1.0",
+  "name": "flowtracker",
+  "productName": "FlowTracker",
+  "version": "2.2.0",
   "private": true,
   "type": "module",
+  "main": "electron/main.cjs",
   "scripts": {
     "dev": "vite",
+    "desktop:dev": "node scripts/electron-dev.mjs",
+    "desktop:start": "npm run build && electron .",
+    "desktop:smoke": "npm run build && node scripts/electron-smoke.mjs",
+    "desktop:package": "npm run build && electron-forge package",
+    "desktop:make": "npm run build && electron-forge make",
     "build": "tsc -b && vite build",
+    "build:site": "npm run build && node scripts/prepare-site-output.mjs",
+    "cloudflare:dev": "npm run build && npx --yes wrangler@4.113.0 dev --config wrangler.jsonc",
+    "cloudflare:deploy:dry": "npm run build && npx --yes wrangler@4.113.0 deploy --dry-run --config wrangler.jsonc",
+    "cloudflare:migrate:local": "npx --yes wrangler@4.113.0 d1 migrations apply flowtracker-sync --local --config wrangler.jsonc",
+    "cloudflare:migrate:remote": "npx --yes wrangler@4.113.0 d1 migrations apply flowtracker-sync --remote --config wrangler.jsonc",
     "preview": "vite preview",
     "identity:compile": "node scripts/compile-identity.mjs",
     "test": "vitest run",
@@ -13,20 +25,47 @@
     "qa:visual": "node scripts/visual-qa.mjs",
     "qa:house": "node scripts/house-qa.mjs",
     "qa:a11y": "node scripts/accessibility-smoke.mjs",
-    "qa:behavior": "node scripts/behavior-smoke.mjs"
+    "qa:behavior": "node scripts/behavior-smoke.mjs",
+    "qa:deep": "node scripts/deep-functional-audit.mjs",
+    "qa:kit": "node scripts/visual-kit-qa.mjs",
+    "qa:cloudflare-local": "npm run build && node scripts/cloudflare-local-e2e.mjs",
+    "qa:cloudflare-remote": "node scripts/cloudflare-remote-e2e.mjs",
+    "qa:electron-sync": "node scripts/electron-personal-sync-e2e.mjs"
+  },
+  "config": {
+    "forge": "./forge.config.cjs"
   },
   "dependencies": {
+    "@radix-ui/react-popover": "^1.1.19",
+    "@radix-ui/react-select": "^2.3.3",
+    "cmdk": "^1.1.1",
+    "date-fns": "^4.4.0",
+    "dexie": "^4.4.4",
     "lucide-react": "^1.24.0",
+    "motion": "^12.42.2",
+    "qrcode": "^1.5.4",
     "react": "^19.2.7",
-    "react-dom": "^19.2.7"
+    "react-dom": "^19.2.7",
+    "recharts": "^3.9.2",
+    "zod": "^4.4.3"
   },
   "devDependencies": {
+    "@electron-forge/cli": "7.11.2",
+    "@electron-forge/maker-zip": "7.11.2",
+    "@electron-forge/plugin-fuses": "7.11.2",
+    "@electron/fuses": "1.8.0",
     "@playwright/test": "^1.61.1",
+    "@types/qrcode": "^1.5.6",
     "@types/react": "^19.2.17",
     "@types/react-dom": "^19.2.3",
     "@vitejs/plugin-react": "^6.0.3",
+    "electron": "43.1.1",
     "typescript": "^7.0.2",
     "vite": "^8.1.4",
     "vitest": "^4.1.10"
+  },
+  "overrides": {
+    "tar": "7.5.21",
+    "tmp": "0.2.7"
   }
 }

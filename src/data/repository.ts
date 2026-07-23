@@ -12,7 +12,7 @@ export interface WriteResult {
 export interface StorageAdapter {
   read(key: string): string | null;
   write(key: string, value: string): WriteResult;
-  remove(key: string): void;
+  remove(key: string): WriteResult;
   keys(): string[];
 }
 
@@ -36,11 +36,12 @@ export class LocalStorageAdapter implements StorageAdapter {
       return { ok: false, quota: isQuotaError(e) };
     }
   }
-  remove(key: string): void {
+  remove(key: string): WriteResult {
     try {
       localStorage.removeItem(key);
+      return { ok: true };
     } catch {
-      /* ignore */
+      return { ok: false };
     }
   }
   keys(): string[] {
@@ -64,6 +65,7 @@ export class MemoryAdapter implements StorageAdapter {
   }
   remove(key: string) {
     this.map.delete(key);
+    return { ok: true };
   }
   keys() {
     return [...this.map.keys()];
@@ -99,6 +101,10 @@ export class Repository {
 
   saveProfile(doc: ProfileDocument): WriteResult {
     return this.adapter.write(profileKey(doc.profileId), JSON.stringify(doc));
+  }
+
+  removeProfile(id: string): WriteResult {
+    return this.adapter.remove(profileKey(id));
   }
 
   rawKeys(): string[] {

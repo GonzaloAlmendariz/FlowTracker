@@ -1,0 +1,151 @@
+import { clockIsWithinFutureSkew, compareStamps } from "./clock";
+import type { CollaborationDirectory, VerifiedWorkspaceEvent, WorkspaceEventId } from "./model";
+import { activeDeviceAt, activeMembershipAt, roleCanPerform } from "./policy";
+
+export interface DeviceHead {
+  sequence: number;
+  eventId: WorkspaceEventId;
+}
+
+export interface EventLogCheckpoint {
+  acceptedEventIds: ReadonlySet<WorkspaceEventId>;
+  deviceHeads: Readonly<Record<string, DeviceHead>>;
+}
+
+export interface SerializedEventLogCheckpoint {
+  acceptedEventIds: WorkspaceEventId[];
+  deviceHeads: Record<string, DeviceHead>;
+}
+
+export type EventQuarantineReason =
+  | "wrong-workspace"
+  | "unverified-signature"
+  | "future-clock"
+  | "unknown-or-revoked-device"
+  | "actor-device-mismatch"
+  | "inactive-member"
+  | "forbidden"
+  | "future-key"
+  | "sequence-gap"
+  | "broken-device-chain";
+
+export interface QuarantinedEvent {
+  event: VerifiedWorkspaceEvent;
+  reason: EventQuarantineReason;
+}
+
+export interface EventIngestionResult {
+  accepted: VerifiedWorkspaceEvent[];
+  duplicates: WorkspaceEventId[];
+  quarantined: QuarantinedEvent[];
+  checkpoint: EventLogCheckpoint;
+}
+
+export const emptyCheckpoint = (): EventLogCheckpoint => ({
+  acceptedEventIds: new Set(),
+  deviceHeads: {}
+});
+
+export const serializeCheckpoint = (checkpoint: EventLogCheckpoint): SerializedEventLogCheckpoint => ({
+  acceptedEventIds: [...checkpoint.acceptedEventIds].sort(),
+  deviceHeads: { ...checkpoint.deviceHeads }
+});
+
+export const deserializeCheckpoint = (checkpoint?: SerializedEventLogCheckpoint | null): EventLogCheckpoint => ({
+  acceptedEventIds: new Set(checkpoint?.acceptedEventIds ?? []),
+  deviceHeads: { ...(checkpoint?.deviceHeads ?? {}) }
+});
+
+export function ingestVerifiedEvents(
+  input: VerifiedWorkspaceEvent[],
+  directory: CollaborationDirectory,
+  workspaceId: string,
+  receivedAt: number,
+  checkpoint: EventLogCheckpoint = emptyCheckpoint()
+): EventIngestionResult {
+  const workspace = directory.workspaces.find((candidate) => candidate.id === workspaceId);
+  if (!workspace) throw new Error("El workspace de ingestión no existe.");
+
+  const acceptedIds = new Set(checkpoint.acceptedEventIds);
+  const deviceHeads: Record<string, DeviceHead> = { ...checkpoint.deviceHeads };
+  const accepted: VerifiedWorkspaceEvent[] = [];
+  const duplicates: WorkspaceEventId[] = [];
+  const quarantined: QuarantinedEvent[] = [];
+
+  // Authorization and chain validation must follow the signed per-device sequence, even
+  // when a laptop clock moves backwards. HLC remains the deterministic projection order,
+  // but it cannot be allowed to manufacture a sequence gap during ingestion.
+  const events = [...input].sort((a, b) =>
+    a.deviceId.localeCompare(b.deviceId)
+    || a.deviceSequence - b.deviceSequence
+    || compareStamps(a.stamp, b.stamp)
+    || a.eventId.localeCompare(b.eventId)
+  );
+  const quarantine = (event: VerifiedWorkspaceEvent, reason: EventQuarantineReason) => quarantined.push({ event, reason });
+
+  for (const event of events) {
+    if (acceptedIds.has(event.eventId)) {
+      duplicates.push(event.eventId);
+      continue;
+    }
+    if (event.workspaceId !== workspaceId) {
+      quarantine(event, "wrong-workspace");
+      continue;
+    }
+    if (event.signatureVerified !== true) {
+      quarantine(event, "unverified-signature");
+      continue;
+    }
+    if (!clockIsWithinFutureSkew(event.stamp, receivedAt)) {
+      quarantine(event, "future-clock");
+      continue;
+    }
+    const device = activeDeviceAt(directory, event.deviceId, event.stamp.wallTime);
+    if (!device) {
+      quarantine(event, "unknown-or-revoked-device");
+      continue;
+    }
+    if (device.personId !== event.actorPersonId || event.stamp.deviceId !== event.deviceId) {
+      quarantine(event, "actor-device-mismatch");
+      continue;
+    }
+    const membership = activeMembershipAt(workspace, event.actorPersonId, event.stamp.wallTime);
+    if (!membership) {
+      quarantine(event, "inactive-member");
+      continue;
+    }
+    if (!roleCanPerform(membership.role, event.type)) {
+      quarantine(event, "forbidden");
+      continue;
+    }
+    // Clients retain historical workspace keys for audit/recovery. The relay prevents a
+    // newly pushed event from using an old epoch; ingestion must still accept ciphertext
+    // that was durably stored before rotation. A future epoch is never projected early.
+    if (event.keyVersion > workspace.keyVersion) {
+      quarantine(event, "future-key");
+      continue;
+    }
+
+    const head = deviceHeads[event.deviceId];
+    const expectedSequence = (head?.sequence ?? 0) + 1;
+    if (!Number.isInteger(event.deviceSequence) || event.deviceSequence !== expectedSequence) {
+      quarantine(event, "sequence-gap");
+      continue;
+    }
+    if ((head?.eventId ?? undefined) !== event.previousDeviceEventId) {
+      quarantine(event, "broken-device-chain");
+      continue;
+    }
+
+    accepted.push(event);
+    acceptedIds.add(event.eventId);
+    deviceHeads[event.deviceId] = { sequence: event.deviceSequence, eventId: event.eventId };
+  }
+
+  return {
+    accepted,
+    duplicates,
+    quarantined,
+    checkpoint: { acceptedEventIds: acceptedIds, deviceHeads }
+  };
+}

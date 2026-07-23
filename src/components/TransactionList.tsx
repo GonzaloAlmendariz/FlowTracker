@@ -1,35 +1,69 @@
 import { useState } from "react";
-import { IconAdd, IconDelete, IconEdit, IconInflow, IconOutflow } from "../lib/icons";
-import { currency, dateLabel, type DisplayCategory, type DisplayTx } from "../state/display";
+import { IconAdd, IconDelete, IconEdit, IconIncomeCategory, IconNoResults, IconRecurring, IconTransactions, IconVariable } from "../visual-kit/icons";
+import { dateLabel, type DisplayCategory, type DisplayTx } from "../state/display";
+import { formatMoney } from "../data/money";
+import { InlineDeleteConfirmation } from "./InlineDeleteConfirmation";
 
 interface TransactionListProps {
   transactions: DisplayTx[];
   categories: DisplayCategory[];
   emptyAction?: () => void;
   emptyLabel?: string;
+  emptyDetail?: string;
+  emptyKind?: EmptyStateKind;
+  emptyActionLabel?: string;
   showDate?: boolean;
   onEdit?: (transaction: DisplayTx) => void;
-  onDelete?: (id: string) => void;
+  onDelete?: (id: string) => boolean;
 }
 
-export function TransactionList({ transactions, categories, emptyAction, emptyLabel, showDate = true, onEdit, onDelete }: TransactionListProps) {
+export type EmptyStateKind = "movements" | "income" | "fixed" | "variable" | "search";
+
+const EMPTY_STATE_ICONS = {
+  movements: { Main: IconTransactions },
+  income: { Main: IconIncomeCategory },
+  fixed: { Main: IconTransactions, Badge: IconRecurring },
+  variable: { Main: IconTransactions, Badge: IconVariable },
+  search: { Main: IconNoResults }
+} as const;
+
+export function TransactionList({ transactions, categories, emptyAction, emptyLabel, emptyDetail, emptyKind = "movements", emptyActionLabel = "Añadir movimiento", showDate = true, onEdit, onDelete }: TransactionListProps) {
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
   const cancelDelete = (id: string) => {
     setPendingDeleteId(null);
     window.requestAnimationFrame(() => document.getElementById(`delete-${id}`)?.focus());
   };
   const confirmDelete = (id: string) => {
-    onDelete?.(id);
+    const index = transactions.findIndex((transaction) => transaction.id === id);
+    const neighbor = transactions[index + 1] ?? transactions[index - 1];
+    const removed = onDelete?.(id) ?? false;
+    if (!removed) {
+      window.requestAnimationFrame(() => document.getElementById(`delete-${id}`)?.focus());
+      return;
+    }
     setPendingDeleteId(null);
-    window.requestAnimationFrame(() => document.getElementById("transaction-search")?.focus());
+    window.requestAnimationFrame(() => {
+      const target = document.getElementById("transaction-search")
+        ?? (neighbor ? document.getElementById(`edit-${neighbor.id}`) : null)
+        ?? document.querySelector<HTMLElement>(".empty-state .button-primary")
+        ?? document.querySelector<HTMLElement>(".add-command");
+      target?.focus();
+    });
   };
   if (!transactions.length) {
+    const { Main, ...emptyIcons } = EMPTY_STATE_ICONS[emptyKind];
+    const Badge = "Badge" in emptyIcons ? emptyIcons.Badge : undefined;
     return (
-      <div className="empty-state">
-        <div className="empty-flow" aria-hidden="true"><IconInflow /><IconOutflow /></div>
-        <h3>{emptyLabel ?? "Aún no hay movimientos"}</h3>
-        <p>Registra una entrada o salida para empezar a ver la forma del mes.</p>
-        {emptyAction && <button className="button-primary" onClick={emptyAction}><IconAdd size={16} /> Añadir movimiento</button>}
+      <div className="empty-state" data-empty-kind={emptyKind}>
+        <div className="empty-state-mark" aria-hidden="true">
+          <Main className="empty-state-main-icon" />
+          {Badge && <span className="empty-state-badge"><Badge /></span>}
+        </div>
+        <div className="empty-state-copy">
+          <h3>{emptyLabel ?? "Aún no hay movimientos"}</h3>
+          <p>{emptyDetail ?? "Cuando registres tu primer movimiento, aparecerá aquí con su fecha, categoría y medio de pago."}</p>
+        </div>
+        {emptyAction && <button className="button-primary" onClick={emptyAction}><IconAdd size={16} /> {emptyActionLabel}</button>}
       </div>
     );
   }
@@ -40,35 +74,42 @@ export function TransactionList({ transactions, categories, emptyAction, emptyLa
         const Icon = category?.icon;
         const pendingDelete = pendingDeleteId === transaction.id;
         const actionable = Boolean(onEdit && onDelete);
+        const positiveAmount = transaction.type === "income" || transaction.refund;
+        const paymentPrefix = transaction.paymentMethod === "credit" ? "Crédito · " : transaction.type === "income" ? "→ " : "";
+        const distinctMedium = transaction.mediumLabel && transaction.mediumLabel !== transaction.paymentLabel ? transaction.mediumLabel : undefined;
         return (
           <div className="transaction-group" key={transaction.id}>
             <article className={`transaction-row ${actionable ? "actionable" : ""}`}>
               {showDate && <time dateTime={transaction.date}>{dateLabel.format(new Date(`${transaction.date}T12:00:00`))}</time>}
-              <span className="transaction-icon" style={{ color: category?.color }}>{category?.emoji ? <span role="img" aria-label={category.name}>{category.emoji}</span> : Icon ? <Icon aria-hidden="true" /> : null}</span>
+              <span className="transaction-icon" style={{ color: category?.color }}>{category?.emoji ? <span aria-hidden="true">{category.emoji}</span> : Icon ? <Icon aria-hidden="true" /> : null}</span>
               <div className="transaction-copy">
                 <strong>{transaction.description}</strong>
                 <span>
                   {category?.name}
                   {transaction.behavior && <> · <em>{transaction.behavior === "fixed" ? "Fijo" : "Flexible"}</em></>}
-                  {transaction.paymentLabel && <> · <span className="pay-badge">{transaction.paymentMethod === "credit" ? "Crédito" : transaction.type === "expense" ? "Débito" : "→"} {transaction.paymentLabel}</span></>}
-                  {transaction.mediumLabel && <> · <span className="pay-badge medium">{transaction.mediumLabel}</span></>}
+                  {transaction.paymentLabel && <> · <span className="pay-badge">{paymentPrefix}{transaction.paymentLabel}</span></>}
+                  {distinctMedium && <> · <span className="pay-badge medium">{distinctMedium}</span></>}
                   {transaction.extraordinary && <> · <span className="pay-badge extra">Extraordinario</span></>}
+                  {transaction.refund && <> · <span className="pay-badge refund">Reembolso</span></>}
                 </span>
               </div>
-              <strong className={`signed-amount ${transaction.type}`}>{transaction.type === "income" ? "+" : "−"}{currency.format(transaction.amount).replace("-", "")}</strong>
+              <strong className={`signed-amount ${positiveAmount ? "income" : "expense"}`}>{positiveAmount ? "+" : "−"}{formatMoney(Math.round(transaction.amount * 100), transaction.currency).replace("-", "")}</strong>
               {actionable && (
-                <div className="transaction-actions" aria-label={`Acciones para ${transaction.description}`}>
-                  <button className="row-action" onClick={() => onEdit?.(transaction)} aria-label={`Editar ${transaction.description}`}><IconEdit /></button>
+                <div className="transaction-actions" role="group" aria-label={`Acciones para ${transaction.description}`}>
+                  <button id={`edit-${transaction.id}`} className="row-action" onClick={() => onEdit?.(transaction)} aria-label={`Editar ${transaction.description}`}><IconEdit /></button>
                   <button id={`delete-${transaction.id}`} className="row-action danger" onClick={() => setPendingDeleteId(pendingDelete ? null : transaction.id)} aria-label={`Eliminar ${transaction.description}`} aria-expanded={pendingDelete}><IconDelete /></button>
                 </div>
               )}
             </article>
             {pendingDelete && (
-              <div className="transaction-delete-confirm" role="group" aria-label={`Confirmar eliminación de ${transaction.description}`}>
-                <p><strong>¿Retirar este movimiento?</strong><span>Se recalcularán balance, categorías y reportes.</span></p>
-                <button className="button-secondary" autoFocus onClick={() => cancelDelete(transaction.id)}>Conservar</button>
-                <button className="button-danger confirm" onClick={() => confirmDelete(transaction.id)}>Confirmar eliminación</button>
-              </div>
+              <InlineDeleteConfirmation
+                ariaLabel={`Confirmar eliminación de ${transaction.description}`}
+                title="¿Retirar este movimiento?"
+                detail="Se recalcularán balance, categorías y reportes."
+                confirmLabel="Confirmar eliminación"
+                onCancel={() => cancelDelete(transaction.id)}
+                onConfirm={() => confirmDelete(transaction.id)}
+              />
             )}
           </div>
         );

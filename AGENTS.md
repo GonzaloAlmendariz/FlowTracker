@@ -23,6 +23,7 @@ kind, open and follow the relevant `SKILL.md`:
 | `frontend-design` | Producing distinctive, production-grade frontend/UI. |
 | `emil-design-eng` | UI polish, component design, animation/interaction craft. |
 | `visual-ui-inspector` | Browser-based visual QA of the rendered UI. |
+| `govern-visual-harmony` | Govern the composition-geometry layer across both builders. Mode A **directs** the Harmony Contract + token directives (`create-app-identity` encodes) + implementation brief (`build-branded-react-app` implements): grid, spacing scale, alignment, proximity, repetition, Gestalt, balance, hierarchy, tokens, Swiss style. Mode B **audits** conformance → verdict. Directs via binding contract; edits no file itself. |
 
 Do **not** use unrelated skills here (Prosecnur, flonat/LaTeX, surveys, Loops email, AI-Q):
 they belong to other products/domains.

@@ -1,37 +1,43 @@
 {
   "schema_version": "1.0.0",
   "identity": {
-    "id": "flow-catcher",
-    "name": "Flow Catcher",
+    "id": "flowtracker",
+    "name": "FlowTracker",
     "mode": "evolution",
     "status": "approved",
-    "version": "1.1.1",
-    "manifest_hash": "sha256:7dc104fa814e7f4221fa3b21ea3804e21a384a7cf4e8b762c16c8ab2ce3ac9cf",
-    "owners": ["User / product owner"]
+    "version": "2.3.1",
+    "manifest_hash": "sha256:0640e6562e2fc8aed6abd9b7e311343b40ca4efe6bb4963913282ae1fbc083d8",
+    "owners": [
+      "User / product owner"
+    ]
   },
   "brief": {
-    "purpose": "Help people see, capture, and understand the shape of their personal cash flow without the weight of accounting software.",
+    "purpose": "Enable a person to understand and manage their financial reality—cash flow, balances, debt, and goals—with simple records, correct calculations, and data under their control, without turning the task into accounting.",
     "audiences": [
-      "Independent adults managing personal or household finances who value clarity and visual craft",
-      "People who need a calm monthly view of income, fixed commitments, variable spending, and remaining room"
+      "Independent adults and household financial stewards who value clarity, correctness, privacy, and visual craft",
+      "People who need a calm desktop view of cash flow, account balances, card debt, goals, and remaining room without a spreadsheet or bank dashboard"
     ],
     "jobs": [
-      "Understand balance, income, spending, and available monthly room at a glance",
-      "Record an income or expense quickly with a meaningful category and fixed or variable behavior",
-      "Recognize spending concentration and trends through accessible reports",
-      "Personalize finance categories while preserving a coherent icon language"
+      "Understand cash flow, account balances, card debt, goals, net worth, and available monthly room at a glance",
+      "Record income, expenses, and transfers quickly with correct financial semantics",
+      "Trace every derived balance or indicator back to movements and rules",
+      "Recognize spending concentration, plan-versus-actual performance, and trends through accessible analysis and reports",
+      "Personalize categories, plans, profiles, appearance, and local data recovery without losing context",
+      "Keep financial data local by default and make any backup or future synchronization action explicit and recoverable"
     ],
     "contexts": [
-      "Weekly desktop review of the current month",
-      "Quick compact-screen capture immediately after a purchase",
-      "End-of-month review of category distribution and recurring commitments"
+      "Daily or weekly desktop review of the current month and recent movements",
+      "Focused movement capture and correction from a personal desktop or laptop",
+      "Account, card, and goal review when explaining balances or planning obligations",
+      "End-of-month review of plan versus actual, patterns, and exportable reports"
     ],
     "constraints": [
-      "Responsive React web application with a desktop-first shell and full 390px compact adaptation",
+      "Desktop-only React web application governed at exactly two logical viewports: 1440x932 for a 15-inch MacBook Air and 1366x641 for the compact-height desktop baseline",
       "WCAG 2.2 AA contrast, keyboard operation, chart summaries, and reduced-motion support",
-      "Local illustrative data only; no bank integration, cloud persistence, financial advice, or emoji iconography",
+      "Local-first data with no bank integration; optional emoji classification, manual-only FX, and factual guidance with a persistent non-advice boundary are allowed",
+      "No plaintext financial data leaves the device by default; future synchronization must be E2E-encrypted, explicit, conflict-aware, and recoverable before it is exposed as a product destination",
       "Brand, semantic status, and data-series colors must retain separate meanings",
-      "Apply the portable App Identity OS macOS-like house taste without copying Apple assets, using OS-only effects, or erasing the olive/cream Flow Catcher identity"
+      "Apply the portable App Identity OS macOS-like house taste without copying Apple assets, using OS-only effects, or erasing FlowTracker's warm olive/cream lineage"
     ],
     "prohibited_directions": [
       "Do not imitate a specific Picasso artwork or another product's signature identity",
@@ -42,15 +48,31 @@
     "success_criteria": [
       "A first-time user can identify current balance and add a transaction within 30 seconds",
       "The up/down flow signature remains recognizable at 24px, in monochrome, and across dashboard, forms, and reports",
-      "Dashboard, transactions, budgets, reports, empty/error states, and compact layouts share one coherent identity",
-      "The evolved house-taste runtime passes representative desktop widths, 390px compact touch, 320% text zoom, keyboard use, and reduced motion without a blocking finding"
+      "Overview, Income, Expenses, Accounts, Cards, Goals, Analysis, Settings, empty/error states, and both governed desktop windows share one coherent identity",
+      "The evolved house-taste runtime passes 1440x932 and 1366x641, keyboard use, text zoom, and reduced motion without a blocking finding",
+      "Every published nested destination has a canonical deep link, preserves browser history, and keeps one accessible current tab and panel",
+      "Settings separates appearance, profiles, and data recovery; internal identity and demo tooling remain outside the normal product surface"
     ]
   },
   "strategy": {
-    "promise": "Catch the shape of your money before the month gets away.",
-    "positioning": "A native-feeling personal-finance workbench that turns inflow and outflow into one calm, legible line composition instead of a punitive ledger, an Apple imitation, or a generic banking dashboard.",
-    "personality": ["measured", "inventive", "literate", "warm", "precise"],
-    "anti_attributes": ["generic", "moralizing", "nostalgic-pastiche", "decorative-first", "childish", "bank-corporate", "apple-pastiche"],
+    "promise": "Understand the shape of your money—from daily flow to balances, debt, and goals—under your control.",
+    "positioning": "A native-feeling, local-first personal-finance workbench that makes cash flow, balances, card obligations, and goals explainable without becoming accounting software, an Apple imitation, or a generic banking dashboard.",
+    "personality": [
+      "measured",
+      "inventive",
+      "literate",
+      "warm",
+      "precise"
+    ],
+    "anti_attributes": [
+      "generic",
+      "moralizing",
+      "nostalgic-pastiche",
+      "decorative-first",
+      "childish",
+      "bank-corporate",
+      "apple-pastiche"
+    ],
     "principles": [
       "flow-before-fragmentation",
       "numbers-deserve-quiet",
@@ -134,6 +156,41 @@
       "findings": [
         "The house baseline separates fixed taste constants from app-specific brand variables and defines native typography, radius slots, cold shadows, portable materials, motion physics, chrome economy, KPI scale, icon aliases, and accessibility constraints"
       ]
+    },
+    {
+      "id": "evidence-flowtracker-brand-kit",
+      "type": "stakeholder",
+      "location": "IDENTIDAD FLOWTRACKER/ (LOGOS/*.png + FLOW TRACKER LOGO.af, IDENTIDAD VISUAL/IDENTIDAD FLOWTRACKER.pdf, IMAGENES REFERENCIALES/)",
+      "confidence": "canonical",
+      "findings": [
+        "FT monogram was initially supplied in 8 governed hues plus black/white as 300x300 PNG with Affinity source; the canonical SVG vector was delivered and integrated on 2026-07-18.",
+        "Governed 8-color palette: INICIO #839BA4, INGRESOS #657A45, GASTOS #AD533F, VIVIENDA #D5C96A, ALIMENTACION #CA9D55, TRANSPORTE #627E89, TIEMPO LIBRE #8A6C80, OTROS #9A927F.",
+        "INICIO board: card carousel (credit/debit summaries) plus a financial-health summary of top spend category and yearly savings.",
+        "BARRA DE MENU board: expandable icon rail that reveals labels and sub-nav on hover.",
+        "ASPECTO board: minimal solid colors, a light-to-dark gradient nav rail, rounded borders, and thin-line frames."
+      ]
+    },
+    {
+      "id": "evidence-desktop-only-scope",
+      "type": "stakeholder",
+      "location": "conversation:flowtracker-desktop-only-scope-2026-07-19",
+      "confidence": "canonical",
+      "findings": [
+        "The product owner explicitly declared FlowTracker a desktop-only application.",
+        "Runtime visual acceptance is limited to the 15-inch MacBook Air logical viewport (1440x932) and 1366x641."
+      ]
+    },
+    {
+      "id": "evidence-application-core-navigation-2026-07-19",
+      "type": "stakeholder",
+      "location": "docs/application-core.md + conversation:flowtracker-navigation-master-execution-2026-07-19",
+      "confidence": "canonical",
+      "findings": [
+        "The product owner authorized the application core as the structural source of truth and instructed autonomous execution without intermediate preference gates.",
+        "Flow remains the entry model, while the effective product scope includes balances, card debt, goals, net worth, explainable analysis, profiles, backup, and future private continuity.",
+        "The approved immediate IA keeps the eight top-level domains in their current order, renames Credit to Cards and Savings to Goals, and adds task-specific nested navigation to Expenses, Analysis, and Settings.",
+        "Future reconciliation, recurrence, month-close, and synchronization destinations must remain unpublished until their data, safety, and recovery contracts are complete."
+      ]
     }
   ],
   "decisions": [
@@ -143,9 +200,13 @@
       "owner": "User / product owner",
       "timestamp": "2026-07-16T00:00:00-05:00",
       "rationale": "The originating request explicitly defines product scope, required functions, visual preferences, prohibited emoji usage, and an iteration requirement.",
-      "status": "approved",
-      "evidence_ids": ["evidence-user-brief"],
-      "conditions": ["Keep the provisional name Flow Catcher reversible until the product owner chooses a final name"]
+      "status": "superseded",
+      "evidence_ids": [
+        "evidence-user-brief"
+      ],
+      "conditions": [
+        "Keep the provisional name Flow Catcher reversible until the product owner chooses a final name"
+      ]
     },
     {
       "id": "decision-territory-selected",
@@ -153,9 +214,14 @@
       "owner": "User / product owner",
       "timestamp": "2026-07-16T00:00:00-05:00",
       "rationale": "The user explicitly instructed a hybrid combining professional typewriter minimalism, olive and cream, disruptive line geometry, and paired up/down arrows; Flow Sculpture formalizes that combination.",
-      "status": "approved",
-      "evidence_ids": ["evidence-user-brief", "evidence-territory-evaluation"],
-      "conditions": ["Geometric signatures remain subordinate to task clarity and data labels"]
+      "status": "superseded",
+      "evidence_ids": [
+        "evidence-user-brief",
+        "evidence-territory-evaluation"
+      ],
+      "conditions": [
+        "Geometric signatures remain subordinate to task clarity and data labels"
+      ]
     },
     {
       "id": "decision-system-approved-preview",
@@ -163,9 +229,14 @@
       "owner": "User / product owner",
       "timestamp": "2026-07-16T00:00:00-05:00",
       "rationale": "The request authorizes building and iterating the selected direction as a working application preview.",
-      "status": "approved",
-      "evidence_ids": ["evidence-user-brief", "evidence-territory-evaluation"],
-      "conditions": ["Preview compilation and React implementation may proceed while release-grade freeze remains pending"]
+      "status": "superseded",
+      "evidence_ids": [
+        "evidence-user-brief",
+        "evidence-territory-evaluation"
+      ],
+      "conditions": [
+        "Preview compilation and React implementation may proceed while release-grade freeze remains pending"
+      ]
     },
     {
       "id": "decision-freeze-pending",
@@ -173,9 +244,13 @@
       "owner": "User / product owner",
       "timestamp": "2026-07-16T00:00:00-05:00",
       "rationale": "App Identity OS requires explicit human approval after the canonical system can be reviewed; the agent cannot impersonate that approval.",
-      "status": "proposed",
-      "evidence_ids": ["evidence-user-brief"],
-      "conditions": ["Review the implemented identity and explicitly approve the freeze before identity.status may become frozen"]
+      "status": "superseded",
+      "evidence_ids": [
+        "evidence-user-brief"
+      ],
+      "conditions": [
+        "Review the implemented identity and explicitly approve the freeze before identity.status may become frozen"
+      ]
     },
     {
       "id": "decision-freeze-approved",
@@ -183,9 +258,14 @@
       "owner": "User / product owner",
       "timestamp": "2026-07-16T06:45:35-05:00",
       "rationale": "The product owner explicitly approved the freeze after reviewing the working identity, the App Identity OS process, fifteen elaborated iterations, and the independent PASS audit.",
-      "status": "approved",
-      "evidence_ids": ["evidence-freeze-approval", "evidence-territory-evaluation"],
-      "conditions": ["Any change to the product name, Catch geometry, semantic color meaning, typography roles, navigation hierarchy, or declared outputs reopens the freeze gate"]
+      "status": "superseded",
+      "evidence_ids": [
+        "evidence-freeze-approval",
+        "evidence-territory-evaluation"
+      ],
+      "conditions": [
+        "Superseded by the later FlowTracker identity and FT geometry"
+      ]
     },
     {
       "id": "decision-macos-house-selected",
@@ -194,8 +274,13 @@
       "timestamp": "2026-07-16T08:16:36-05:00",
       "rationale": "The product owner explicitly selected the App Identity OS macOS-like house taste as an evolution of the existing Flow Sculpture direction, preserving the brand variables while replacing the interface taste constants.",
       "status": "approved",
-      "evidence_ids": ["evidence-macos-house-request", "evidence-macos-house-baseline"],
-      "conditions": ["Preserve the olive and cream palette, Catch mark, directional entry/outflow meaning, professional restraint, and complete financial behavior"]
+      "evidence_ids": [
+        "evidence-macos-house-request",
+        "evidence-macos-house-baseline"
+      ],
+      "conditions": [
+        "Preserve the warm olive and cream lineage, FT mark, directional entry/outflow meaning, professional restraint, and complete financial behavior"
+      ]
     },
     {
       "id": "decision-macos-house-freeze",
@@ -203,9 +288,92 @@
       "owner": "User / product owner",
       "timestamp": "2026-07-16T08:16:36-05:00",
       "rationale": "The owner's request authorizes production of the exact house-taste evolution, but the new freeze remains human-owned until the evolved runtime and evidence can be reviewed.",
+      "status": "superseded",
+      "evidence_ids": [
+        "evidence-macos-house-request",
+        "evidence-macos-house-baseline",
+        "evidence-freeze-approval"
+      ],
+      "conditions": [
+        "Superseded by the FlowTracker 2.x identity program"
+      ]
+    },
+    {
+      "id": "decision-flowtracker-brief",
+      "gate": "brief",
+      "owner": "User / product owner",
+      "timestamp": "2026-07-18T00:00:00-05:00",
+      "rationale": "Re-baseline the brief to FlowTracker: adopt the owner-supplied brand kit — rename Flow Catcher -> FlowTracker, replace the Catch mark with the FT monogram, add the INICIO base hue and reassign VIVIENDA to citron, tint each domain by its governed hue, and frame the nav rail with a light-to-dark gradient. Preserves equity: base-4 geometry, macOS-like house taste, category palette, calm-workbench thesis.",
+      "status": "approved",
+      "evidence_ids": [
+        "evidence-flowtracker-brand-kit",
+        "evidence-v1-existing-identity"
+      ],
+      "conditions": [
+        "Canonical FT SVG delivered and integrated on 2026-07-18; raster exports remain derivatives."
+      ]
+    },
+    {
+      "id": "decision-flowtracker-freeze",
+      "gate": "freeze",
+      "owner": "User / product owner",
+      "timestamp": "2026-07-18T00:00:00-05:00",
+      "rationale": "Freeze FlowTracker identity 2.0.0 for deterministic compilation and governed implementation. PENDING explicit human approval.",
       "status": "proposed",
-      "evidence_ids": ["evidence-macos-house-request", "evidence-macos-house-baseline", "evidence-freeze-approval"],
-      "conditions": ["Review the evolved runtime and explicitly approve the 1.1.0 freeze; any later change to house-taste constants, brand color meaning, Catch geometry, navigation levels, or declared output targets reopens the gate"]
+      "evidence_ids": [
+        "evidence-flowtracker-brand-kit"
+      ],
+      "conditions": [
+        "FT monogram SVG vector delivered and integrated (2026-07-18).",
+        "Awaiting human freeze approval."
+      ]
+    },
+    {
+      "id": "decision-flowtracker-primary-and-type",
+      "gate": "system",
+      "owner": "User / product owner",
+      "timestamp": "2026-07-18T00:00:00-05:00",
+      "rationale": "FlowTracker 2.1.0: adopt #839BA4 (the INICIO hue) as the brand PRIMARY accent (accent-primary), and Montserrat as the interface/display typeface (variable, bundled, OFL). Olive is retained as a neutral structural tint. Sections keep their governed hues; the default/primary chrome shifts to blue-grey.",
+      "status": "approved",
+      "evidence_ids": [
+        "evidence-flowtracker-brand-kit"
+      ],
+      "conditions": [
+        "Montserrat bundled as variable TTF under public/fonts (woff2 when a brotli-enabled toolchain is available)."
+      ]
+    },
+    {
+      "id": "decision-flowtracker-desktop-only",
+      "gate": "system",
+      "owner": "User / product owner",
+      "timestamp": "2026-07-19T08:00:00-05:00",
+      "rationale": "FlowTracker is a focused desktop finance workbench; compact-touch and mobile navigation are removed from the target-platform and acceptance contracts so product polish concentrates on the two real operating windows.",
+      "status": "approved",
+      "evidence_ids": [
+        "evidence-desktop-only-scope"
+      ],
+      "conditions": [
+        "Validate every professional Analysis horizon and critical workflow at 1440x932 and 1366x641 only.",
+        "A future mobile or compact-touch target requires a new explicit product-scope decision."
+      ]
+    },
+    {
+      "id": "decision-flowtracker-navigation-core",
+      "gate": "system",
+      "owner": "User / product owner",
+      "timestamp": "2026-07-19T12:00:00-05:00",
+      "rationale": "Align the canonical identity with FlowTracker's effective role as a local-first personal-finance workbench and execute the audited navigation structure without changing the approved visual direction or financial semantics.",
+      "status": "approved",
+      "evidence_ids": [
+        "evidence-application-core-navigation-2026-07-19",
+        "evidence-desktop-only-scope"
+      ],
+      "conditions": [
+        "Preserve the top-level order and keep Income separate from Expenses and Accounts separate from Cards.",
+        "Keep former route and analysis-tab hashes as compatibility aliases for at least one major application version.",
+        "Do not publish Reconciliation, Recurring, Month close, or Synchronization as empty or preview-only destinations.",
+        "This approval changes product meaning and navigation contracts only; color, typography, brand geometry, motion, and financial ledger semantics remain unchanged."
+      ]
     }
   ],
   "territories": [
@@ -213,7 +381,11 @@
       "id": "balance-sheet-brutalism",
       "name": "Balance Sheet Brutalism",
       "thesis": "Trust comes from an exposed ledger structure, strict divisions, and typographic restraint.",
-      "personality": ["severe", "transparent", "disciplined"],
+      "personality": [
+        "severe",
+        "transparent",
+        "disciplined"
+      ],
       "visual_hypothesis": "Cream sheets, black rules, narrow olive emphasis, rectangular modules, and monospaced numeric columns make financial structure explicit.",
       "status": "rejected"
     },
@@ -221,7 +393,12 @@
       "id": "flow-sculpture",
       "name": "Flow Sculpture",
       "thesis": "Money becomes understandable when inflow and outflow form one continuous line sculpture that frames, connects, and occasionally cuts the interface.",
-      "personality": ["composed", "inventive", "directional", "warm"],
+      "personality": [
+        "composed",
+        "inventive",
+        "directional",
+        "warm"
+      ],
       "visual_hypothesis": "Paired rising and falling arrow paths, asymmetric line intersections, cream fields, deep olive structure, and restrained coral outflow create a recognizable flow language while data surfaces remain quiet.",
       "status": "rejected"
     },
@@ -229,7 +406,11 @@
       "id": "domestic-atlas",
       "name": "Domestic Atlas",
       "thesis": "Personal finance is a map of everyday life made navigable through category territories and contour lines.",
-      "personality": ["human", "observant", "cartographic"],
+      "personality": [
+        "human",
+        "observant",
+        "cartographic"
+      ],
       "visual_hypothesis": "Topographic lines, spatial legends, and category regions turn the budget into a warm household map.",
       "status": "rejected"
     },
@@ -237,65 +418,180 @@
       "id": "mechanical-tally",
       "name": "Mechanical Tally",
       "thesis": "Every financial action should feel like a precise instrument registering a movement.",
-      "personality": ["tactile", "exact", "kinetic"],
+      "personality": [
+        "tactile",
+        "exact",
+        "kinetic"
+      ],
       "visual_hypothesis": "Notches, ticks, counters, terminal rhythm, and mechanical state changes make entries feel registered and deliberate.",
       "status": "rejected"
     },
     {
       "id": "flow-sculpture-house",
       "name": "Flow Sculpture House",
-      "thesis": "Flow Catcher's directional sculpture becomes a native-feeling financial workbench through the shared macOS-like house taste without surrendering its olive, cream, coral, or Catch signatures.",
-      "personality": ["composed", "native", "inventive", "precise"],
-      "visual_hypothesis": "Olive-derived materials, quiet cream data surfaces, semantic radius slots, cold shadows, a three-zone command bar, restrained KPI bands, native system type, and the original paired arrows create a more polished desktop tool while remaining portable and distinct.",
+      "thesis": "FlowTracker's directional sculpture becomes a native-feeling financial workbench through the shared macOS-like house taste without surrendering its warm olive, cream, coral, or FT signatures.",
+      "personality": [
+        "composed",
+        "native",
+        "inventive",
+        "precise"
+      ],
+      "visual_hypothesis": "Olive-derived materials, quiet cream data surfaces, semantic radius slots, cold shadows, a three-zone command bar, restrained KPI bands, locally bundled Montserrat, and paired directional arrows create a more polished desktop tool while remaining portable and distinct.",
       "status": "selected"
     }
   ],
   "direction": {
     "selected_territory_id": "flow-sculpture-house",
-    "thesis": "Make personal finance feel like a calm native workbench: olive lines rise with income, coral lines descend with outflow, cream data surfaces stay solid, and translucent command chrome recedes around the numbers.",
+    "thesis": "Make personal finance feel like a calm native workbench: the FT monogram anchors a shell where each of eight domains carries its own governed hue, a quiet light-to-dark gradient frames the navigation rail, and income rises green while outflow settles coral over solid data surfaces.",
     "signatures": [
-      "The Catch mark: one continuous angular path forming a rising arrow and a descending arrow around a central catch point",
-      "House lens: translucent olive-derived material is limited to command and navigation chrome while financial data stays on solid cream surfaces",
-      "Flow rails: thin orthogonal lines with one deliberate diagonal turn remain inside the focal balance surface and brand moments",
-      "Signed numbers: plus/up and minus/down labels accompany directional color",
-      "Native ledger rhythm: system typography carries the interface while mono remains reserved for numbers, dates, codes, and micro metadata",
-      "Quiet instruments: 21px workbench KPIs, semantic radius slots, 1.5px icons, cold olive shadows, and fast settling motion create the house feel"
+      "The FT monogram: two letterforms locked into one stable counter, rendered in exactly one governed hue at a time.",
+      "Category hues: each of the eight domains (INICIO + seven categories) carries one governed base color as a section tint and its data-series ink.",
+      "Gradient rail: the navigation rail carries a quiet light-to-dark vertical gradient while financial data stays on solid surfaces.",
+      "Signed numbers: plus/up and minus/down labels accompany directional color.",
+      "Native ledger rhythm: locally bundled Montserrat carries the interface while mono stays reserved for numbers, dates, codes, and micro metadata.",
+      "Quiet instruments: title-scale KPIs, semantic radius slots, 1.5px icons, cold shadows, and fast settling motion create the house feel."
     ],
     "selection_conditions": [
       "No decorative path may cross copy, controls, labels, focus rings, or data marks",
       "Use material only in navigation and command layers, never as a general data-card texture",
       "Use the full line sculpture on at most one focal surface per viewport",
       "Reduced motion replaces path drawing with an immediate final state and subtle opacity",
-      "Do not copy Apple assets, use OS-only vibrancy, webfonts, black shadows, giant workbench KPIs, or a second icon pack"
+      "Do not copy Apple assets, use OS-only vibrancy, network-fetched or unlicensed webfonts, black shadows, giant workbench KPIs, or a second icon pack"
     ]
   },
   "foundations": {
     "color": {
       "tokens": [
-        {"name": "surface-canvas", "value": "#F2F0E6", "role": "structural"},
-        {"name": "surface-paper", "value": "#FFFDF7", "role": "structural"},
-        {"name": "surface-olive-tint", "value": "#E7EADB", "role": "structural"},
-        {"name": "surface-ice", "value": "#FAFAF4", "role": "structural"},
-        {"name": "surface-mist", "value": "#F1F3EA", "role": "structural"},
-        {"name": "surface-deep", "value": "#E4E8DA", "role": "structural"},
-        {"name": "ink-primary", "value": "#1F271F", "role": "structural"},
-        {"name": "ink-muted", "value": "#596153", "role": "structural"},
-        {"name": "line-subtle", "value": "#D7D9CD", "role": "structural"},
-        {"name": "line-strong", "value": "#BBC2AE", "role": "structural"},
-        {"name": "accent-olive", "value": "#53613B", "role": "accent"},
-        {"name": "accent-olive-bright", "value": "#7C8D53", "role": "accent"},
-        {"name": "accent-citron", "value": "#D5C96A", "role": "accent"},
-        {"name": "status-success", "value": "#426B46", "role": "semantic"},
-        {"name": "status-warning", "value": "#8B6426", "role": "semantic"},
-        {"name": "status-danger", "value": "#9A493C", "role": "semantic"},
-        {"name": "status-info", "value": "#456B73", "role": "semantic"},
-        {"name": "data-income", "value": "#657A45", "role": "data"},
-        {"name": "data-outflow", "value": "#AD533F", "role": "data"},
-        {"name": "data-housing", "value": "#5F6A4A", "role": "data"},
-        {"name": "data-food", "value": "#CA9D55", "role": "data"},
-        {"name": "data-transport", "value": "#627E89", "role": "data"},
-        {"name": "data-leisure", "value": "#8A6C80", "role": "data"},
-        {"name": "data-other", "value": "#9A927F", "role": "data"}
+        {
+          "name": "surface-canvas",
+          "value": "#F2F0E6",
+          "role": "structural"
+        },
+        {
+          "name": "surface-paper",
+          "value": "#FFFDF7",
+          "role": "structural"
+        },
+        {
+          "name": "surface-olive-tint",
+          "value": "#E7EADB",
+          "role": "structural"
+        },
+        {
+          "name": "surface-ice",
+          "value": "#FAFAF4",
+          "role": "structural"
+        },
+        {
+          "name": "surface-mist",
+          "value": "#F1F3EA",
+          "role": "structural"
+        },
+        {
+          "name": "surface-deep",
+          "value": "#E4E8DA",
+          "role": "structural"
+        },
+        {
+          "name": "ink-primary",
+          "value": "#1F271F",
+          "role": "structural"
+        },
+        {
+          "name": "ink-muted",
+          "value": "#596153",
+          "role": "structural"
+        },
+        {
+          "name": "line-subtle",
+          "value": "#D7D9CD",
+          "role": "structural"
+        },
+        {
+          "name": "line-strong",
+          "value": "#BBC2AE",
+          "role": "structural"
+        },
+        {
+          "name": "accent-olive",
+          "value": "#53613B",
+          "role": "accent"
+        },
+        {
+          "name": "accent-olive-bright",
+          "value": "#7C8D53",
+          "role": "accent"
+        },
+        {
+          "name": "accent-citron",
+          "value": "#D5C96A",
+          "role": "accent"
+        },
+        {
+          "name": "accent-primary",
+          "value": "#839BA4",
+          "role": "accent"
+        },
+        {
+          "name": "status-success",
+          "value": "#426B46",
+          "role": "semantic"
+        },
+        {
+          "name": "status-warning",
+          "value": "#8B6426",
+          "role": "semantic"
+        },
+        {
+          "name": "status-danger",
+          "value": "#9A493C",
+          "role": "semantic"
+        },
+        {
+          "name": "status-info",
+          "value": "#456B73",
+          "role": "semantic"
+        },
+        {
+          "name": "data-inicio",
+          "value": "#839BA4",
+          "role": "data"
+        },
+        {
+          "name": "data-income",
+          "value": "#657A45",
+          "role": "data"
+        },
+        {
+          "name": "data-outflow",
+          "value": "#AD533F",
+          "role": "data"
+        },
+        {
+          "name": "data-housing",
+          "value": "#D5C96A",
+          "role": "data"
+        },
+        {
+          "name": "data-food",
+          "value": "#CA9D55",
+          "role": "data"
+        },
+        {
+          "name": "data-transport",
+          "value": "#627E89",
+          "role": "data"
+        },
+        {
+          "name": "data-leisure",
+          "value": "#8A6C80",
+          "role": "data"
+        },
+        {
+          "name": "data-other",
+          "value": "#9A927F",
+          "role": "data"
+        }
       ],
       "usage_rules": [
         "Olive-derived cream surfaces follow a five-step native material ladder; paper remains solid for dense data and forms and none of the structural surfaces is used as a status color",
@@ -303,33 +599,72 @@
         "Olive is brand structure and positive directional emphasis but status success retains a separate token and label",
         "Outflow coral is always paired with a minus sign, down arrow, or explicit expense label",
         "Data-series colors never substitute for success, warning, danger, or information states",
-        "The 60/30/10 balance is surfaces first, olive structure second, and signal accents last; module or brand accent is injected through variables rather than hardcoded component rules"
+        "The 60/30/10 balance is surfaces first, olive structure second, and signal accents last; module or brand accent is injected through variables rather than hardcoded component rules",
+        "The INICIO base hue (data-inicio) colors the home/summary domain; the eight domain hues (inicio + seven categories) each tint their section at low alpha over surface-paper and ink their own data series — a domain hue never doubles as a status color and a status color never tints a domain section."
       ]
     },
     "typography": {
       "families": [
-        "Interface, display, and controls: -apple-system, BlinkMacSystemFont, Segoe UI, system-ui, sans-serif",
+        "Interface, display, and controls: \"Montserrat\", -apple-system, BlinkMacSystemFont, \"Segoe UI\", system-ui, sans-serif (variable weight 100–900, bundled woff/ttf, OFL)",
         "Data and metadata: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace",
         "Numbers: the data family with tabular-nums enabled; mono is not used for general headings or long body copy"
       ],
       "scale": [
-        {"name": "text-display", "value": "28px"},
-        {"name": "text-title", "value": "22px"},
-        {"name": "text-section", "value": "17px"},
-        {"name": "text-body", "value": "15px"},
-        {"name": "text-body-medium", "value": "15px"},
-        {"name": "text-note", "value": "13px"},
-        {"name": "text-foot", "value": "12px"},
-        {"name": "text-micro", "value": "11px"}
+        {
+          "name": "text-display",
+          "value": "28px"
+        },
+        {
+          "name": "text-title",
+          "value": "22px"
+        },
+        {
+          "name": "text-section",
+          "value": "17px"
+        },
+        {
+          "name": "text-body",
+          "value": "15px"
+        },
+        {
+          "name": "text-body-medium",
+          "value": "15px"
+        },
+        {
+          "name": "text-note",
+          "value": "13px"
+        },
+        {
+          "name": "text-foot",
+          "value": "12px"
+        },
+        {
+          "name": "text-micro",
+          "value": "11px"
+        }
       ]
     },
-    "spacing": {"base": 4, "scale": [0, 4, 8, 12, 16, 20, 24, 32, 40, 48]},
+    "spacing": {
+      "base": 4,
+      "scale": [
+        0,
+        4,
+        8,
+        12,
+        16,
+        20,
+        24,
+        32,
+        40,
+        48
+      ]
+    },
     "geometry": {
-      "principle": "A fixed macOS-like radius and control ladder makes the product feel native while Flow Catcher's straight rules and one controlled diagonal preserve brand recognition.",
+      "principle": "A fixed macOS-like radius and control ladder makes the product feel native while FlowTracker's straight rules and one controlled diagonal preserve brand recognition.",
       "rules": [
         "Use semantic radius slots only: control 10px, card 14px, panel 16px, large overlay 20px, and chip or switch 999px",
         "Default controls are 28px high, toolbar and primary CTAs are 36px, checkboxes are 16px, and the master switch is 44×24 with an 18px knob traveling left 2→22",
-        "The primary desktop rail is 240px; workbench and panel regions stack before falling below 360px and lists stack before falling below 260px",
+        "The primary desktop rail is 240px; the workbench preserves its navigation, command and data rails at both governed desktop windows",
         "Use 1px structural rules and 2px signature strokes; interface icons use 1.5px strokes at 16, 18, or 20px with round caps",
         "A composition may use one diagonal or intersecting line event per major region",
         "Decorative geometry remains pointer-inert, aria-hidden, and outside reading order"
@@ -353,25 +688,24 @@
       ]
     },
     "responsive": {
-      "principle": "Desktop-first regions recompose before they shrink, preserve one scroll owner, and keep current context, data, and primary action visible at realistic window bounds.",
+      "principle": "Desktop-only regions preserve one scroll owner and keep current context, data, and primary action visible at the two approved logical windows.",
       "rules": [
-        "At 1120px the analytical rail moves below the primary dashboard column",
-        "At 760px the sidebar becomes a bottom navigation and the command row becomes a compact sticky header",
-        "At 520px KPI bands use auto-fit rather than a horizontal snap rail, tables become labeled transaction lists, and dialogs become bottom sheets",
-        "Test the real product at 1440, 1366, 1280, and 1024 desktop widths plus 390 compact touch; no essential task requires horizontal page scrolling at 320 percent text zoom"
+        "The only product viewport baselines are 1440x932 (15-inch MacBook Air logical viewport) and 1366x641",
+        "At 1366x641 vertical economy takes priority: page scroll remains the only route scroll owner and primary commands stay in the first viewport",
+        "The desktop rail, pointer command chrome, dialogs and analytical hierarchy remain desktop compositions at both baselines; bottom navigation and bottom sheets are not target patterns",
+        "Text zoom, keyboard operation and reduced motion are exercised inside the two approved desktop viewport dimensions"
       ]
     }
   },
   "systems": {
     "brand": {
-      "principle": "The brand mark catches opposite movements at one stable center, converting volatility into a legible shape.",
+      "principle": "The FT monogram locks two letterforms into one stable counter — a single legible mark that scales from installer icon to inline lockup and reads in any one governed hue.",
       "rules": [
-        "The canonical Catch mark is constructed from two 2px angular paths inside a 32×32 viewBox with a circular catch point at the center",
-        "The rising path uses brand olive and the falling path uses outflow coral as a strict two-ink mark; monochrome uses currentColor and distinguishes paths by arrow direction",
-        "Clear space equals one catch-point diameter; do not rotate, round into a loop, add currency symbols, or place on noisy imagery",
-        "At 24px and below use the mark without wordmark; at 16px remove the catch-point counter and retain two directional paths",
-        "The wordmark uses the native system stack at weight 700 with restrained negative tracking; mono remains a metadata voice rather than the wordmark default",
-        "An optional installer icon may place the two-ink Catch mark inside a 64×64 olive squircle with 24 percent corner radius; runtime lockups remain unboxed"
+        "The canonical mark is the delivered FT monogram SVG; governed-hue raster exports are derivatives and the mark is never redrawn ad hoc.",
+        "The mark renders in exactly one governed color at a time — any of the eight palette hues, or pure black/white — never multi-ink.",
+        "Clear space equals the monogram stem width; do not rotate, recolor outside the governed set, stretch, or place on noisy imagery.",
+        "At 24px and below use the monogram without wordmark; the wordmark 'FlowTracker' uses locally bundled Montserrat at weight 700 with restrained negative tracking, with system sans as fallback and mono reserved for metadata.",
+        "An optional installer icon places the monogram inside a 64x64 squircle at 24 percent corner radius in the INICIO hue; runtime lockups remain unboxed."
       ]
     },
     "iconography": {
@@ -379,16 +713,16 @@
       "rules": [
         "Use one Lucide pack through a local shim and semantic alias layer; feature code imports domain concepts rather than vendor glyph names",
         "Use icons at 16px, 18px, or 20px with 1.5px stroke, round caps and joins, currentColor, and no fill except selected states",
-        "Category icons map semantically: home, utensils, train, heart-pulse, sparkle, graduation-cap, receipt, and ellipsis; users choose from the governed library rather than emoji",
-        "Standalone pointer icon buttons are 32–36px but preserve a 44px compact-touch target and always have an accessible name",
-        "Hand-drawn SVG is reserved for the Catch brand and financial-domain diagrams that Lucide cannot express; a second semantic icon pack is prohibited"
+        "Category icons map semantically through the governed vector library; users may optionally assign one literal emoji as a personal data label, rendered decoratively beside the accessible text name",
+        "Standalone pointer icon buttons are 32–36px, preserve a generous governed hit area, and always have an accessible name",
+        "Hand-drawn SVG is reserved for the FT brand and financial-domain diagrams that Lucide cannot express; a second semantic icon pack is prohibited"
       ]
     },
     "imagery": {
       "principle": "Product meaning comes from data and line composition; photography is outside the core application surface.",
       "rules": [
         "Use no decorative stock photography in the application shell",
-        "Empty states use small abstract line compositions derived from the Catch geometry, never character cartoons",
+        "Empty states use small abstract line compositions derived from the FT geometry, never character cartoons",
         "Any future editorial imagery must be licensed, warm-neutral, high in negative space, and documented with attribution"
       ]
     },
@@ -397,7 +731,7 @@
       "rules": [
         "Use donut charts only for part-to-whole category composition with five visible segments maximum and remainder grouped as Other",
         "Donut legends include category name, amount, and percentage; the center communicates total spent, not a decorative label",
-        "Trend lines distinguish income and outflow with both color and direction/line treatment; axes and periods remain readable at compact widths",
+        "Trend lines distinguish income and outflow with both color and direction/line treatment; axes and periods remain readable at 1440x932 and 1366x641",
         "Every chart has an accessible name and adjacent summary; critical values remain available as text or a table",
         "Animate charts only on initial reveal for 420ms maximum; reduced motion renders the final state immediately"
       ]
@@ -417,7 +751,7 @@
     "voice": {
       "principle": "Speak like a composed studio assistant: direct, numerate, warm, and free of judgment.",
       "rules": [
-        "Use money in, money out, fixed, flexible, planned, remaining, and this month as primary terms",
+        "Use money in, money out, balance, card, debt, goal, fixed, flexible, planned, remaining, and this month as primary terms",
         "Do not say good, bad, guilty, irresponsible, win, loss, or financial health score",
         "Success copy confirms what changed and keeps the next task available: Expense added. Your July view is updated.",
         "Errors name the field or action and offer recovery without blame",
@@ -428,24 +762,28 @@
   },
   "architecture": {
     "navigation": {
-      "principle": "A native 240px app rail owns top-level routes while a three-zone command bar owns period context and global actions; no navigation level is duplicated.",
+      "principle": "A governed 208px expandable app rail owns eight stable top-level routes while contextual tabs own task-specific second levels; canonical hashes preserve location, aliases preserve continuity, and no navigation level is duplicated.",
       "rules": [
-        "Desktop navigation uses a 240px translucent olive-derived rail with Overview, Transactions, Plan, Reports, and Settings in 40px rows; the current route uses a tinted rounded selection plus icon and text",
-        "A three-zone command bar sits above the workbench: month and cutoff context, a centered period pillbar, and Search plus Add movement actions",
+        "Desktop top-level order is Overview, Income, Expenses, Accounts, Cards, Goals, Analysis, and Settings; the current route uses its governed domain hue with icon and text",
+        "Expenses owns Movements plus Categories and plans; Analysis owns Indicators, Trends, Plan versus actual, Spending patterns, and Reports; Settings owns Appearance, Profiles, and Data and backup",
+        "The active domain may expose the same contextual tabs in the expanded rail and in a compact in-workbench tablist, but both representations share one selected state and one controlled panel",
+        "Canonical hashes use tarjetas, metas, indicadores, plan, and patrones-gasto; legacy credito, ahorros, lectura, presupuesto, and patrones hashes resolve to the same task for at least one major application version",
+        "Month context is decided by route and subtab: expense movements are monthly, while global Categories and plans never display or calculate an implicit hidden period",
         "Add movement remains the primary global command and uses separate income and expense modes inside its dialog",
-        "Compact navigation uses five bottom items and a 44px floating Add button; current location includes icon, label, and shape",
-        "Route changes preserve selected month and user data state"
+        "Both approved windows retain the desktop rail and desktop Add command; no bottom navigation duplicates top-level routes",
+        "Route and tab changes preserve selected month and user data state, support reload plus browser back and forward, and expose one accessible current destination"
       ]
     },
     "layouts": {
       "principle": "Five native mini-app layers organize the desktop without flattening context: app rail, command chrome, route workbench, local controls, and contextual overlays.",
       "rules": [
-        "The desktop shell uses a 240px navigation rail, material command bar, primary work column, and optional 320px analytical rail with one scroll owner",
+        "The desktop shell uses the governed 208px expanded or 64px collapsed navigation rail, a primary work column, and optional 320px analytical rail with one scroll owner",
         "Route identity is a compact workbench title, never a hero title band; real data appears in the first viewport",
         "Overview begins with a restrained balance field, then one discrete KPI band and transaction stream; the analytical rail carries donut and budget pulse",
-        "Transactions and Reports use wide data regions with a compact filter rail rather than independent card mosaics",
+        "Movement lists and Reports use wide data regions with compact controls rather than independent card mosaics; Reports shows scope and a readable preview before export",
+        "Settings renders one task family at a time so appearance controls, profile ownership, and destructive recovery actions never compete in the same scan path",
         "Primary content width is capped at 1480px while cream canvas remains visible as breathing room",
-        "Compact layouts stack regions in task order: balance, add action, month pulse, recent movement, category analysis"
+        "At the 641px-height baseline, first-viewport priority is command context, the primary financial reading and its most relevant analysis; supporting detail continues in the document scroll"
       ]
     },
     "surfaces": {
@@ -461,8 +799,9 @@
     "component_recipes": {
       "principle": "House chrome and financial-domain components share semantic geometry, complete states, native motion, and one controlled directional signature.",
       "rules": [
-        "Command bar: three zones at minimum 46px with context tokens, centered period pillbar, and global actions on translucent material; responsive compression never removes current context",
+        "Command bar: three zones at minimum 46px with context tokens, centered period pillbar, and global actions on translucent material; desktop height compression never removes current context",
         "Period pillbar: centered capsule with 34px pills, olive gradient current state, soft center-growing hover, explicit disabled months, aria-current, and reduced-motion fallback",
+        "Contextual tablist: shared typed definitions, roving focus with arrow keys plus Home and End, one aria-selected tab, one controlled panel, and identical selected state in rail and compact variants",
         "Primary button: 36px, 10px radius, olive gradient, cream label, optional leading icon; hover lifts 1px, active scales to .98, disabled retains label contrast, and focus uses the governed ring",
         "KPI band: auto-fit tiles inside a 16px panel; 9.5px uppercase labels, neutral tabular values capped at 21px/900, and a 2px olive hairline; semantic tint appears only for a real warning",
         "Master switch: 44×24 pill, 18px knob traveling 2→22, concave neutral track, olive on-state, hover ring, .97 press, disabled and focus-visible states, button role switch with external label",
@@ -471,8 +810,9 @@
         "Category picker: governed vector icon grid, text label, selected outline plus check mark, keyboard arrow navigation, and custom-category action",
         "Donut module: SVG chart, center total, labeled legend, summary sentence, loading skeleton, empty prompt, and error retry",
         "Budget pulse: category, planned/used values, semantic progress rule, remaining text, warning threshold at 85%, and over-plan state with icon plus label",
-        "Dialog: 20px large-overlay radius, labeled title, concise context, explicit close, Escape dismissal, focus containment and return, bottom-sheet adaptation, error summary, and non-blocking success toast",
-        "Icon layer: every feature imports semantic aliases from the local icon adapter; only the Catch mark and charts use owned SVG geometry",
+        "Report preview: named month and scope, row count, exact income, expense, and balance totals, included columns, empty explanation, and a non-destructive UTF-8 export action",
+        "Dialog: 20px large-overlay radius, labeled title, concise context, explicit close, Escape dismissal, focus containment and return, desktop viewport containment, error summary, and non-blocking success toast",
+        "Icon layer: every feature imports semantic aliases from the local icon adapter; only the FT mark and charts use owned SVG geometry",
         "PageFrame motion: route body, compact title, and toolbar use the 190/150/160ms triad and respect both system and in-app reduced motion",
         "Every interactive family covers rest, hover, focus_visible, active, selected/current, and disabled where applicable; data families cover loading, empty, success, warning, recoverable error, stale, zero, negative, and extreme values"
       ]
@@ -482,54 +822,125 @@
     "responsive-react-web": {
       "kind": "react",
       "invariants": [
-        "Semantic tokens, native system typography, semantic radius slots, portable material chrome, the Catch mark, directional labels, professional line icons, and non-judgmental voice remain consistent",
+        "Semantic tokens, locally bundled Montserrat with system fallbacks, semantic radius slots, portable material chrome, the FT mark, directional labels, professional line icons, and non-judgmental voice remain consistent",
         "Primary flows are fully keyboard operable and essential chart values have text equivalents",
         "Local data state persists in the browser without a required account"
       ],
       "adaptations": [
-        "Pointer layouts use hover enhancement, 240px app rail, 28–36px controls, and a material command bar while compact touch layouts use 44px targets, bottom navigation, and bottom-sheet dialogs",
-        "Dense tables transform into labeled transaction lists below 760px without hiding amount, category, or date",
-        "Analytical content moves below primary tasks at medium widths and uses progressive disclosure on compact screens",
-        "The same Windows-safe CSS runs cross-platform: no real vibrancy, webfont, OS-private icon, or platform-only blur is required; Windows control weight increases from 500 to 600"
+        "Pointer layouts use hover enhancement, the governed app rail, 28–36px controls, and a material command bar at both approved windows",
+        "Dense tables preserve their columns and exact values at both desktop widths; vertical overflow belongs to the page rather than an internal table scroller",
+        "At 1366x641 analytical panels use vertical economy and document order without collapsing into a mobile navigation or touch composition",
+        "The same Windows-safe CSS runs cross-platform: no real vibrancy, network-fetched font, OS-private icon, or platform-only blur is required; the bundled Montserrat files and system fallbacks travel with the build"
       ],
-      "status": "specified"
+      "status": "verified"
     }
   },
   "governance": {
-    "owners": ["User / product owner", "App Identity OS program lead"],
+    "owners": [
+      "User / product owner",
+      "App Identity OS program lead"
+    ],
     "exceptions": [
       {
         "id": "rail-width-208",
-        "reason": "Deviates from the macOS-like house-taste constant (desktop rail 240px, density via row height). This app pins the desktop nav rail at 208px (=26×8, on the base-4 grid): the product owner narrowed it in-app and approved the tighter wayfinding column on 2026-07-18 to reclaim workbench width without changing row-height density. Scope: flow-catcher app only; does not reopen the ecosystem baseline. Revisit at the pending v2 (FlowTracker) identity evolution or if the baseline rail width is formally reopened.",
+        "reason": "The macOS-like house-taste constant is a 240px desktop rail (density via row height). FlowTracker pins the EXPANDED nav rail at 208px (=26x8, on the base-4 grid): the product owner narrowed it in-app and ratified it at the v2 (FlowTracker) identity evolution on 2026-07-18 to reclaim workbench width without changing row-height density. Scope: FlowTracker app only; does not reopen the ecosystem baseline.",
         "owner": "User / product owner",
-        "expires": "2026-12-31"
+        "expires": "2027-07-18"
+      },
+      {
+        "id": "rail-collapsed-64",
+        "reason": "The expandable navigation rail (PDF \"barra de menu\") collapses to a 64px icon-only column (=16x4 = 8x8, module-commensurate) and expands to the 208px rail on hover/focus to reveal labels and sub-nav. 64px is grid-aligned; recorded here as a layout constant directed by Harmony Contract 2.0.0.",
+        "owner": "User / product owner",
+        "expires": "2027-07-18"
       }
     ],
     "generated_file_policy": {
       "source_of_truth": "identity.json",
       "collision_policy": "never-overwrite-unowned",
       "mirrors": [
-        {"id": "web-token-mirror", "target": "react", "path": "src/generated/tokens.css", "ownership": "generated", "status": "current", "identity_version": "1.1.1", "manifest_hash": "sha256:7dc104fa814e7f4221fa3b21ea3804e21a384a7cf4e8b762c16c8ab2ce3ac9cf"},
-        {"id": "brand-asset-mirror", "target": "brand", "path": "public/generated/flow-catcher-mark.svg", "ownership": "generated", "status": "current", "identity_version": "1.1.1", "manifest_hash": "sha256:7dc104fa814e7f4221fa3b21ea3804e21a384a7cf4e8b762c16c8ab2ce3ac9cf"},
-        {"id": "identity-reference-mirror", "target": "documentation", "path": "docs/generated/identity-reference.md", "ownership": "generated", "status": "current", "identity_version": "1.1.1", "manifest_hash": "sha256:7dc104fa814e7f4221fa3b21ea3804e21a384a7cf4e8b762c16c8ab2ce3ac9cf"},
-        {"id": "generation-record-mirror", "target": "provenance", "path": ".identity-build/generation-record.json", "ownership": "generated", "status": "current", "identity_version": "1.1.1", "manifest_hash": "sha256:7dc104fa814e7f4221fa3b21ea3804e21a384a7cf4e8b762c16c8ab2ce3ac9cf"}
+        {
+          "id": "web-token-mirror",
+          "target": "react",
+          "path": "src/generated/tokens.css",
+          "ownership": "generated",
+          "status": "verified",
+          "identity_version": "2.3.1",
+          "manifest_hash": "sha256:0640e6562e2fc8aed6abd9b7e311343b40ca4efe6bb4963913282ae1fbc083d8"
+        },
+        {
+          "id": "brand-asset-mirror",
+          "target": "brand",
+          "path": "public/generated/flowtracker-mark.svg",
+          "ownership": "generated",
+          "status": "verified",
+          "identity_version": "2.3.1",
+          "manifest_hash": "sha256:0640e6562e2fc8aed6abd9b7e311343b40ca4efe6bb4963913282ae1fbc083d8"
+        },
+        {
+          "id": "identity-reference-mirror",
+          "target": "documentation",
+          "path": "docs/generated/identity-reference.md",
+          "ownership": "generated",
+          "status": "verified",
+          "identity_version": "2.3.1",
+          "manifest_hash": "sha256:0640e6562e2fc8aed6abd9b7e311343b40ca4efe6bb4963913282ae1fbc083d8"
+        },
+        {
+          "id": "generation-record-mirror",
+          "target": "provenance",
+          "path": ".identity-build/generation-record.json",
+          "ownership": "generated",
+          "status": "verified",
+          "identity_version": "2.3.1",
+          "manifest_hash": "sha256:0640e6562e2fc8aed6abd9b7e311343b40ca4efe6bb4963913282ae1fbc083d8"
+        }
       ]
     },
     "review_conditions": [
-      "Reopen identity freeze when the product name, Catch geometry, semantic color meaning, typography roles, navigation hierarchy, or output targets change",
+      "Reopen identity freeze when the product name, FT geometry, semantic color meaning, typography roles, navigation hierarchy, or output targets change",
       "Reopen identity freeze when a macOS-like taste constant, master pattern geometry, material recipe, motion token, or native typography role changes",
-      "Review compact and desktop runtime evidence before explicit freeze",
+      "Review 1440x932 and 1366x641 runtime evidence before explicit freeze",
       "Review every accepted exception on its expiry date or before a release, whichever comes first"
     ]
   },
   "verification": {
     "required_checks": [
-      {"id": "schema-check", "type": "schema", "status": "pending", "evidence": "The evolved 1.1.0 manifest must pass the installed App Identity OS validator"},
-      {"id": "compiler-check", "type": "drift", "status": "pending", "evidence": "The house-taste compiler outputs must match across two clean roots with current SHA-256 provenance"},
-      {"id": "application-build-check", "type": "tests", "status": "pending", "evidence": "TypeScript, Vite, and scoped financial behavior must pass after the house-taste implementation"},
-      {"id": "accessibility-check", "type": "accessibility", "status": "pending", "evidence": "Semantics, focus, contrast, chart equivalents, 320 percent zoom, compact reflow, reduced motion, destructive actions, and backup recovery must be rechecked"},
-      {"id": "runtime-visual-check", "type": "visual", "status": "pending", "evidence": "Every adopted house master pattern needs current runtime screenshots and computed evidence without error or overflow"},
-      {"id": "responsive-check", "type": "runtime", "status": "pending", "evidence": "Representative routes must pass at 1440, 1366, 1280, 1024, 390, and 320 percent text zoom"}
+      {
+        "id": "schema-check",
+        "type": "schema",
+        "status": "passed",
+        "evidence": "Identity 2.3.1 passes the vendored App Identity OS schema validator on 2026-07-19"
+      },
+      {
+        "id": "compiler-check",
+        "type": "drift",
+        "status": "passed",
+        "evidence": "Two clean compiler roots produced byte-identical inventories and SHA-256 digests on 2026-07-19"
+      },
+      {
+        "id": "application-build-check",
+        "type": "tests",
+        "status": "passed",
+        "evidence": "TypeScript/Vite production build, 77 unit tests, and the scoped behavior smoke pass on 2026-07-19"
+      },
+      {
+        "id": "accessibility-check",
+        "type": "accessibility",
+        "status": "passed",
+        "evidence": "Accessibility smoke passes semantics, focus, contrast, chart equivalents, 320 percent text zoom, desktop reflow, reduced motion, destructive actions, and backup recovery on 2026-07-19"
+      },
+      {
+        "id": "runtime-visual-check",
+        "type": "visual",
+        "status": "passed",
+        "evidence": "The 116-state visual matrix and 8-state house matrix pass without runtime errors, clipping, overlap, or horizontal overflow on 2026-07-19"
+      },
+      {
+        "id": "desktop-viewport-check",
+        "type": "runtime",
+        "status": "passed",
+        "evidence": "Representative routes, every Analysis workbench, nested navigation, Reportes, and internal lab surfaces pass at exactly 1440x932 and 1366x641 on 2026-07-19"
+      }
     ],
     "fixtures": [
       "July 2026 active month with salary, freelance income, fixed housing and utilities, flexible food and transport, and five category segments",
@@ -537,8 +948,31 @@
       "Recoverable save failure with entered values preserved",
       "Extreme long descriptions, negative adjustment, zero-value category, and over-plan budget"
     ],
-    "viewports": ["1440x1000 desktop", "1366x900 desktop", "1280x800 desktop", "1024x768 compact desktop", "390x844 compact touch", "320 percent text zoom at 1440x1000"],
-    "states": ["rest", "hover", "focus_visible", "active", "selected", "disabled", "loading_initial", "loading_incremental", "empty_first_use", "empty_filtered", "success", "warning", "error_recoverable", "offline", "reduced_motion", "long_content", "zero", "negative", "extreme"],
+    "viewports": [
+      "1440x932 desktop — 15-inch MacBook Air logical viewport",
+      "1366x641 desktop — compact-height baseline"
+    ],
+    "states": [
+      "rest",
+      "hover",
+      "focus_visible",
+      "active",
+      "selected",
+      "disabled",
+      "loading_initial",
+      "loading_incremental",
+      "empty_first_use",
+      "empty_filtered",
+      "success",
+      "warning",
+      "error_recoverable",
+      "offline",
+      "reduced_motion",
+      "long_content",
+      "zero",
+      "negative",
+      "extreme"
+    ],
     "acceptance_rules": [
       "No blocking runtime error, inaccessible primary task, overlap, clipping, or horizontal page overflow remains",
       "Actual computed text and control contrast meets WCAG 2.2 AA for declared pairs and states",
@@ -548,25 +982,91 @@
     ]
   },
   "outputs": [
-    {"id": "web-tokens", "target": "react", "path": "src/generated/tokens.css", "ownership": "generated", "status": "planned", "identity_version": "1.1.1", "manifest_hash": "sha256:7dc104fa814e7f4221fa3b21ea3804e21a384a7cf4e8b762c16c8ab2ce3ac9cf"},
-    {"id": "brand-mark", "target": "brand", "path": "public/generated/flow-catcher-mark.svg", "ownership": "generated", "status": "planned", "identity_version": "1.1.1", "manifest_hash": "sha256:7dc104fa814e7f4221fa3b21ea3804e21a384a7cf4e8b762c16c8ab2ce3ac9cf"},
-    {"id": "brand-wordmark", "target": "brand", "path": "public/generated/flow-catcher-lockup.svg", "ownership": "generated", "status": "planned", "identity_version": "1.1.1", "manifest_hash": "sha256:7dc104fa814e7f4221fa3b21ea3804e21a384a7cf4e8b762c16c8ab2ce3ac9cf"},
-    {"id": "identity-reference", "target": "documentation", "path": "docs/generated/identity-reference.md", "ownership": "generated", "status": "planned", "identity_version": "1.1.1", "manifest_hash": "sha256:7dc104fa814e7f4221fa3b21ea3804e21a384a7cf4e8b762c16c8ab2ce3ac9cf"},
-    {"id": "generation-record", "target": "provenance", "path": ".identity-build/generation-record.json", "ownership": "generated", "status": "planned", "identity_version": "1.1.1", "manifest_hash": "sha256:7dc104fa814e7f4221fa3b21ea3804e21a384a7cf4e8b762c16c8ab2ce3ac9cf"}
+    {
+      "id": "web-tokens",
+      "target": "react",
+      "path": "src/generated/tokens.css",
+      "ownership": "generated",
+      "status": "verified",
+      "identity_version": "2.3.1",
+      "manifest_hash": "sha256:0640e6562e2fc8aed6abd9b7e311343b40ca4efe6bb4963913282ae1fbc083d8"
+    },
+    {
+      "id": "brand-mark",
+      "target": "brand",
+      "path": "public/generated/flowtracker-mark.svg",
+      "ownership": "generated",
+      "status": "verified",
+      "identity_version": "2.3.1",
+      "manifest_hash": "sha256:0640e6562e2fc8aed6abd9b7e311343b40ca4efe6bb4963913282ae1fbc083d8"
+    },
+    {
+      "id": "brand-wordmark",
+      "target": "brand",
+      "path": "public/generated/flowtracker-lockup.svg",
+      "ownership": "generated",
+      "status": "verified",
+      "identity_version": "2.3.1",
+      "manifest_hash": "sha256:0640e6562e2fc8aed6abd9b7e311343b40ca4efe6bb4963913282ae1fbc083d8"
+    },
+    {
+      "id": "identity-reference",
+      "target": "documentation",
+      "path": "docs/generated/identity-reference.md",
+      "ownership": "generated",
+      "status": "verified",
+      "identity_version": "2.3.1",
+      "manifest_hash": "sha256:0640e6562e2fc8aed6abd9b7e311343b40ca4efe6bb4963913282ae1fbc083d8"
+    },
+    {
+      "id": "generation-record",
+      "target": "provenance",
+      "path": ".identity-build/generation-record.json",
+      "ownership": "generated",
+      "status": "verified",
+      "identity_version": "2.3.1",
+      "manifest_hash": "sha256:0640e6562e2fc8aed6abd9b7e311343b40ca4efe6bb4963913282ae1fbc083d8"
+    }
   ],
   "extensions": {
-    "flow-catcher": {
-      "canonical-logo-geometry": {
-        "viewBox": "0 0 32 32",
-        "inflowPath": "M4 22 L12 14 L17 19 L28 8 M22 8 H28 V14",
-        "outflowPath": "M4 9 L11 16 L16 11 L28 23 M22 23 H28 V17",
-        "catchPoint": {"cx": 16, "cy": 15, "r": 2.5}
-      },
+    "flowtracker": {
       "finance-domain": {
-        "movement-types": ["income", "expense"],
-        "expense-behaviors": ["fixed", "flexible"],
-        "default-categories": ["Housing", "Food", "Transport", "Health", "Leisure", "Education", "Services", "Other"],
-        "routes": ["overview", "transactions", "plan", "reports", "settings"]
+        "movement-types": [
+          "income",
+          "expense",
+          "transfer"
+        ],
+        "expense-behaviors": [
+          "fixed",
+          "flexible"
+        ],
+        "default-categories": [
+          "Housing",
+          "Food",
+          "Transport",
+          "Health",
+          "Leisure",
+          "Education",
+          "Services",
+          "Other"
+        ],
+        "routes": [
+          "overview",
+          "ingresos",
+          "gastos/movimientos",
+          "gastos/categorias-planes",
+          "cuentas",
+          "tarjetas",
+          "metas",
+          "analisis/indicadores",
+          "analisis/tendencias",
+          "analisis/plan",
+          "analisis/patrones-gasto",
+          "analisis/reportes",
+          "settings/apariencia",
+          "settings/perfiles",
+          "settings/datos-respaldo"
+        ]
       },
       "house-taste": {
         "baseline": "app-identity-os-macos-like-v1.2",
@@ -579,7 +1079,8 @@
           "control-height": "28px",
           "toolbar-height": "36px",
           "switch": "44x24 knob 18 left 2 to 22",
-          "rail-width": "208px"
+          "rail-width": "208px",
+          "rail-collapsed": "64px"
         },
         "materials": {
           "base": "surface at 82 percent with white gradient, blur 10px, saturate 1.08",
@@ -595,12 +1096,99 @@
           "ease-out": "cubic-bezier(.23,1,.32,1)",
           "page-frame": "body 190ms, header 150ms, toolbar 160ms"
         },
-        "interaction-alphas": {"soft": 0.08, "border": 0.18, "focus": 0.15, "ring": 0.12},
-        "adopted-master-patterns": ["command-bar", "period-pillbar", "master-switch", "kpi-band", "two-layer-iconography", "page-frame-motion", "third-level-icon-compressed-sidebar"],
-        "not-applicable-master-patterns": ["field-provenance because local finance values are not inherited from modes or presets"]
+        "interaction-alphas": {
+          "soft": 0.08,
+          "border": 0.18,
+          "focus": 0.15,
+          "ring": 0.12
+        },
+        "adopted-master-patterns": [
+          "command-bar",
+          "period-pillbar",
+          "master-switch",
+          "kpi-band",
+          "two-layer-iconography",
+          "page-frame-motion",
+          "third-level-icon-compressed-sidebar"
+        ],
+        "not-applicable-master-patterns": [
+          "field-provenance because local finance values are not inherited from modes or presets"
+        ]
       },
       "iteration-requirement": 10,
-      "manifest-hash-policy": "SHA-256 of stable-key canonical JSON with every manifest_hash parity field omitted to avoid self-reference"
+      "manifest-hash-policy": "SHA-256 of stable-key canonical JSON with every manifest_hash parity field omitted to avoid self-reference",
+      "logo-assets": {
+        "format": "svg-vector",
+        "vector-status": "resolved",
+        "viewBox-target": "0 0 32 32",
+        "source-dir": "IDENTIDAD FLOWTRACKER/LOGOS/SVG",
+        "wordmark": "FlowTracker",
+        "note": "FT monogram delivered as clean SVG vector (viewBox 0 0 300 300) in 8 governed hues plus black/white; Affinity source .af. Black vector is the canonical single-color mark; the app recolors it per section hue via CSS mask.",
+        "variants": [
+          {
+            "role": "data-inicio",
+            "hex": "#839BA4",
+            "file": "Logo #839BA4.svg"
+          },
+          {
+            "role": "data-income",
+            "hex": "#657A45",
+            "file": "Logo #657A45.svg"
+          },
+          {
+            "role": "data-outflow",
+            "hex": "#AD533F",
+            "file": "Logo #AD533F.svg"
+          },
+          {
+            "role": "data-housing",
+            "hex": "#D5C96A",
+            "file": "Logo #D5C96A.svg"
+          },
+          {
+            "role": "data-food",
+            "hex": "#CA9D55",
+            "file": "Logo #CA9D55.svg"
+          },
+          {
+            "role": "data-transport",
+            "hex": "#627E89",
+            "file": "Logo #627E89.svg"
+          },
+          {
+            "role": "data-leisure",
+            "hex": "#8A6C80",
+            "file": "Logo #8A6C80.svg"
+          },
+          {
+            "role": "data-other",
+            "hex": "#9A927F",
+            "file": "Logo #9A927F.svg"
+          },
+          {
+            "role": "ink-primary",
+            "hex": "#000000",
+            "file": "Logo #000000.svg"
+          },
+          {
+            "role": "surface-paper",
+            "hex": "#FFFFFF",
+            "file": "Logo #FFFFFF.svg"
+          }
+        ],
+        "source-dir-raster": "IDENTIDAD FLOWTRACKER/LOGOS"
+      },
+      "superseded-catch-mark-geometry": {
+        "viewBox": "0 0 32 32",
+        "inflowPath": "M4 22 L12 14 L17 19 L28 8 M22 8 H28 V14",
+        "outflowPath": "M4 9 L11 16 L16 11 L28 23 M22 23 H28 V17",
+        "catchPoint": {
+          "cx": 16,
+          "cy": 15,
+          "r": 2.5
+        },
+        "status": "superseded-by-ft-monogram at identity 2.0.0"
+      }
     }
   }
 }

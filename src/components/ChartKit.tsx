@@ -1,0 +1,866 @@
+// Professional chart library on Recharts (composable + responsive). Presentational —
+// takes plain numbers so the kit showcases them and the app adopts them. Full-width
+// (ResponsiveContainer) so a series can extend across a month / semester / year.
+// Token-styled (colors via our CSS vars), accessible (accessibilityLayer + sr-only
+// table). Same export names/props as before so callers don't change.
+
+import { useId, useState, type CSSProperties, type ReactNode } from "react";
+import { MOTION_DURATION, useMotionReduced } from "./Motion";
+import { KIT_CHART_GEOMETRY } from "../visual-kit/foundations";
+import {
+  ResponsiveContainer, AreaChart as RAreaChart, Area, BarChart as RBarChart, Bar, Cell,
+  LineChart as RLineChart, Line, ComposedChart as RComposedChart, PieChart, Pie,
+  XAxis, YAxis, CartesianGrid, Tooltip, ReferenceLine
+} from "recharts";
+
+const AXIS_FORMAT = new Intl.NumberFormat("es-PE", { notation: "compact", maximumFractionDigits: 1 });
+const VALUE_FORMAT = new Intl.NumberFormat("es-PE", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const fmtAxis = (n: number) => AXIS_FORMAT.format(n);
+const fmtValue = (n: number) => VALUE_FORMAT.format(n);
+const AXIS = { fill: "var(--color-ink-muted)", fontFamily: "var(--font-data)", fontSize: "var(--text-micro)" } as const;
+const GRID = "var(--color-line-subtle)";
+// Governed ChartKit geometry pins (Harmony Contract 2.2 §4/§7). Recharts numeric
+// props cannot consume CSS length tokens reliably, so the kit owns them here once.
+const CHART_GEOMETRY = {
+  ...KIT_CHART_GEOMETRY,
+  animationMs: Math.round(MOTION_DURATION.slow * 1000)
+} as const;
+const BAR_RADIUS: [number, number, number, number] = [4, 4, 0, 0];
+const DONUT_OUTER_RADIUS = CHART_GEOMETRY.donutSize / 2 - CHART_GEOMETRY.donutOuterInset;
+const DONUT_INNER_RADIUS = DONUT_OUTER_RADIUS * CHART_GEOMETRY.donutInnerRatio;
+const DONUT_TRACK_RADIUS = (DONUT_OUTER_RADIUS + DONUT_INNER_RADIUS) / 2;
+const DONUT_TRACK_STROKE = DONUT_OUTER_RADIUS - DONUT_INNER_RADIUS;
+const TRAJECTORY_DASH = "6 4";
+const REFERENCE_DASH = "3 4";
+
+function financialAxis(values: number[]): { domain: [number, number]; ticks: number[] } {
+  const lower = Math.min(0, ...values);
+  const upperValue = Math.max(0, ...values);
+  if (upperValue === 0) return lower < 0
+    ? { domain: [lower, 0], ticks: [0] }
+    : { domain: [0, 1], ticks: [0, 1] };
+
+  const rawStep = upperValue / CHART_GEOMETRY.axisTargetIntervals;
+  const magnitude = 10 ** Math.floor(Math.log10(rawStep));
+  const normalized = rawStep / magnitude;
+  const factor = CHART_GEOMETRY.axisNiceFactors.find((candidate) => candidate >= normalized) ?? 10;
+  const step = factor * magnitude;
+  const upper = Math.ceil(upperValue / step) * step;
+  const ticks = Array.from({ length: Math.round(upper / step) + 1 }, (_, index) => Number((index * step).toPrecision(12)));
+  return { domain: [lower, upper], ticks };
+}
+
+function useChartMotion(): boolean {
+  return !useMotionReduced();
+}
+
+interface TTPayload { name?: string; value?: number; color?: string; stroke?: string; fill?: string; payload?: { fill?: string } }
+function ChartTip({ active, payload, label, unit = "S/", suffix = "", absoluteNames = [] }: { active?: boolean; payload?: TTPayload[]; label?: string | number; unit?: string; suffix?: string; absoluteNames?: string[] }) {
+  if (!active || !payload?.length) return null;
+  return (
+    <div className="chart-tt">
+      {label != null && <strong>{label}</strong>}
+      {payload.map((p, i) => (
+        <span key={i} className="chart-tt-row">
+          <i style={{ background: p.color ?? p.stroke ?? p.payload?.fill ?? "var(--color-accent-primary)" }} />
+          {p.name ? `${p.name}: ` : ""}{unit ? `${unit} ` : ""}{fmtValue(absoluteNames.includes(p.name ?? "") ? Math.abs(Number(p.value ?? 0)) : Number(p.value ?? 0))}{suffix}
+        </span>
+      ))}
+    </div>
+  );
+}
+
+function SrTable({ caption, cols, rows }: { caption: string; cols: string[]; rows: Array<(string | number)[]> }) {
+  return (
+    <table className="sr-only">
+      <caption>{caption}</caption>
+      <thead><tr>{cols.map((c) => <th key={c}>{c}</th>)}</tr></thead>
+      <tbody>{rows.map((r, i) => <tr key={i}>{r.map((cell, j) => j === 0 ? <th key={j}>{cell}</th> : <td key={j}>{cell}</td>)}</tr>)}</tbody>
+    </table>
+  );
+}
+
+function Frame({ label, legend, curve, children }: { label: string; legend?: ReactNode; curve?: "smooth" | "step"; children: ReactNode }) {
+  const labelId = useId();
+  return (
+    <figure className="chart" data-chart-curve={curve} aria-labelledby={labelId}>
+      {legend && <figcaption className="chart-legendbar">{legend}</figcaption>}
+      <div className="chart-canvas">{children}</div>
+      <span className="sr-only" id={labelId}>{label}</span>
+    </figure>
+  );
+}
+
+function SeriesLegend({
+  aLabel,
+  bLabel,
+  aClass,
+  bClass,
+  aVisible,
+  bVisible,
+  onToggleA,
+  onToggleB
+}: {
+  aLabel: string;
+  bLabel: string;
+  aClass: string;
+  bClass: string;
+  aVisible: boolean;
+  bVisible: boolean;
+  onToggleA: () => void;
+  onToggleB: () => void;
+}) {
+  const toggle = (label: string, visible: boolean, otherVisible: boolean, onToggle: () => void, colorClass: string) => {
+    const locked = visible && !otherVisible;
+    return (
+    <button
+      type="button"
+      className={`lg chart-legend-toggle ${colorClass}`}
+      aria-pressed={visible}
+      aria-label={locked ? `Serie ${label} visible. Muestra otra serie antes de ocultarla` : `${visible ? "Ocultar" : "Mostrar"} serie ${label}`}
+      disabled={locked}
+      onClick={onToggle}
+    >
+      {label}
+    </button>
+    );
+  };
+
+  return (
+    <div className="chart-series-controls" role="group" aria-label="Series visibles">
+      {toggle(aLabel, aVisible, bVisible, onToggleA, aClass)}
+      {toggle(bLabel, bVisible, aVisible, onToggleB, bClass)}
+    </div>
+  );
+}
+
+function MultiSeriesLegend({ items }: { items: Array<{ label: string; colorClass: string; visible: boolean; onToggle: () => void }> }) {
+  const visibleCount = items.filter((item) => item.visible).length;
+  return (
+    <div className="chart-series-controls" role="group" aria-label="Series visibles">
+      {items.map((item) => {
+        const locked = item.visible && visibleCount === 1;
+        return (
+          <button
+            type="button"
+            key={item.label}
+            className={`lg chart-legend-toggle ${item.colorClass}`}
+            aria-pressed={item.visible}
+            aria-label={locked ? `Serie ${item.label} visible. Muestra otra serie antes de ocultarla` : `${item.visible ? "Ocultar" : "Mostrar"} serie ${item.label}`}
+            disabled={locked}
+            onClick={item.onToggle}
+          >
+            {item.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+function EmptyChart({ message }: { message: string }) {
+  return <div className="chart-empty chart-empty-compact"><p>Sin datos en este periodo.</p><span>{message}</span></div>;
+}
+
+// ——— Area (single series, gradient fill) ———
+export function AreaChart({ values, labels, color = "var(--color-accent-primary)", label = "Serie", unit = "S/", curve = "smooth", description }: { values: number[]; labels?: string[]; color?: string; label?: string; unit?: string; curve?: "smooth" | "step"; description?: string }) {
+  const data = values.map((v, i) => ({ x: labels?.[i] ?? String(i + 1), value: v }));
+  const gid = `ag-${useId().replaceAll(":", "")}`;
+  const animate = useChartMotion();
+  if (!data.length) return <Frame label={`${label}. Sin datos.`}><EmptyChart message="Registra movimientos para construir la serie." /></Frame>;
+  return (
+    <Frame label={description ?? `${label}. Máximo ${unit} ${fmtValue(Math.max(...values))}.`} curve={curve}>
+      <ResponsiveContainer width="100%" height={CHART_GEOMETRY.height}>
+        <RAreaChart data={data} margin={CHART_GEOMETRY.margin} accessibilityLayer>
+          <defs><linearGradient id={gid} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" style={{ stopColor: color, stopOpacity: 0.28 }} />
+            <stop offset="100%" style={{ stopColor: color, stopOpacity: 0.02 }} />
+          </linearGradient></defs>
+          <CartesianGrid vertical={false} stroke={GRID} strokeDasharray="2 4" />
+          <XAxis dataKey="x" tick={AXIS} tickLine={false} axisLine={{ stroke: GRID }} />
+          <YAxis tick={AXIS} tickLine={false} axisLine={false} width={CHART_GEOMETRY.axisWidth} tickFormatter={(v) => fmtAxis(Number(v))} />
+          <Tooltip content={<ChartTip unit={unit} />} cursor={{ stroke: GRID }} />
+          <Area type={curve === "step" ? "stepAfter" : "monotone"} dataKey="value" name={label} stroke={color} strokeWidth={CHART_GEOMETRY.seriesStroke} fill={`url(#${gid})`} dot={false} activeDot={{ r: CHART_GEOMETRY.activeDotRadius, strokeWidth: CHART_GEOMETRY.activeDotStroke, stroke: "var(--color-surface-paper)" }} isAnimationActive={animate} animationBegin={CHART_GEOMETRY.animationBeginMs} animationDuration={CHART_GEOMETRY.animationMs} />
+        </RAreaChart>
+      </ResponsiveContainer>
+      <SrTable caption={label} cols={["Punto", label]} rows={data.map((d) => [d.x, `${unit} ${fmtValue(d.value)}`])} />
+    </Frame>
+  );
+}
+
+// ——— Bars (highlightable) ———
+export function BarChart({ values, labels, highlight, color = "var(--color-accent-primary)", label = "Barras", unit = "S/" }: { values: number[]; labels?: string[]; highlight?: number; color?: string; label?: string; unit?: string }) {
+  const data = values.map((v, i) => ({ x: labels?.[i] ?? String(i + 1), value: v }));
+  const axis = financialAxis(values);
+  const animate = useChartMotion();
+  if (!data.length) return <Frame label={`${label}. Sin datos.`}><EmptyChart message="El gráfico aparecerá cuando exista una serie." /></Frame>;
+  return (
+    <Frame label={`${label}. Máximo ${unit} ${fmtValue(Math.max(...values))}.`}>
+      <ResponsiveContainer width="100%" height={CHART_GEOMETRY.height}>
+        <RBarChart data={data} margin={CHART_GEOMETRY.margin} accessibilityLayer>
+          <CartesianGrid vertical={false} stroke={GRID} strokeDasharray="2 4" />
+          <XAxis dataKey="x" tick={AXIS} tickLine={false} axisLine={{ stroke: GRID }} />
+          <YAxis tick={AXIS} tickLine={false} axisLine={false} width={CHART_GEOMETRY.axisWidth} domain={axis.domain} ticks={axis.ticks} allowDataOverflow allowDecimals={false} tickFormatter={(v) => fmtAxis(Number(v))} />
+          <Tooltip content={<ChartTip unit={unit} />} cursor={{ fill: "color-mix(in srgb, var(--color-ink-primary) 5%, transparent)" }} />
+          <Bar dataKey="value" name={label} radius={BAR_RADIUS} isAnimationActive={animate} animationBegin={CHART_GEOMETRY.animationBeginMs} animationDuration={CHART_GEOMETRY.animationMs}>
+            {data.map((_, i) => <Cell key={i} fill={highlight === i ? color : `color-mix(in srgb, ${color} 34%, var(--color-surface-deep))`} />)}
+          </Bar>
+        </RBarChart>
+      </ResponsiveContainer>
+      <SrTable caption={label} cols={["Barra", label]} rows={data.map((d) => [d.x, `${unit} ${fmtValue(d.value)}`])} />
+    </Frame>
+  );
+}
+
+// ——— Grouped bars (actual vs plan / two comparable measures) ———
+export function BarDuo({ a, b, labels, aLabel = "Usado", bLabel = "Presupuesto", unit = "S/", aColor = "var(--color-data-outflow)", bColor = "var(--color-data-inicio)", aClass = "lg-used", bClass = "lg-plan", emptyMessage = "Define un presupuesto para construir la comparación." }: { a: number[]; b: number[]; labels?: string[]; aLabel?: string; bLabel?: string; unit?: string; aColor?: string; bColor?: string; aClass?: string; bClass?: string; emptyMessage?: string }) {
+  const data = a.map((value, index) => ({ x: labels?.[index] ?? String(index + 1), [aLabel]: value, [bLabel]: b[index] ?? 0 }));
+  const [aVisible, setAVisible] = useState(true);
+  const [bVisible, setBVisible] = useState(true);
+  const axis = financialAxis([...(aVisible ? a : []), ...(bVisible ? b : [])]);
+  const animate = useChartMotion();
+  if (!data.length) return <Frame label={`${aLabel} vs ${bLabel}. Sin datos.`}><EmptyChart message={emptyMessage} /></Frame>;
+  return (
+    <Frame label={`${aLabel} vs ${bLabel} por grupo.`} legend={<SeriesLegend aLabel={aLabel} bLabel={bLabel} aClass={aClass} bClass={bClass} aVisible={aVisible} bVisible={bVisible} onToggleA={() => setAVisible((visible) => !visible)} onToggleB={() => setBVisible((visible) => !visible)} />}>
+      <ResponsiveContainer width="100%" height={CHART_GEOMETRY.height}>
+        <RBarChart data={data} margin={CHART_GEOMETRY.margin} accessibilityLayer barGap={CHART_GEOMETRY.barGap}>
+          <CartesianGrid vertical={false} stroke={GRID} strokeDasharray="2 4" />
+          <XAxis dataKey="x" tick={AXIS} tickLine={false} axisLine={{ stroke: GRID }} />
+          <YAxis tick={AXIS} tickLine={false} axisLine={false} width={CHART_GEOMETRY.axisWidth} domain={axis.domain} ticks={axis.ticks} allowDataOverflow allowDecimals={false} tickFormatter={(value) => fmtAxis(Number(value))} />
+          <Tooltip content={<ChartTip unit={unit} />} cursor={{ fill: "color-mix(in srgb, var(--color-ink-primary) 5%, transparent)" }} />
+          <Bar dataKey={aLabel} name={aLabel} fill={aColor} radius={BAR_RADIUS} hide={!aVisible} isAnimationActive={animate} animationBegin={CHART_GEOMETRY.animationBeginMs} animationDuration={CHART_GEOMETRY.animationMs} />
+          <Bar dataKey={bLabel} name={bLabel} fill={bColor} radius={BAR_RADIUS} hide={!bVisible} isAnimationActive={animate} animationBegin={CHART_GEOMETRY.animationBeginMs} animationDuration={CHART_GEOMETRY.animationMs} />
+        </RBarChart>
+      </ResponsiveContainer>
+      <SrTable caption={`${aLabel} vs ${bLabel}`} cols={["Grupo", aLabel, bLabel]} rows={data.map((row) => [row.x, `${unit} ${fmtValue(Number(row[aLabel]))}`, `${unit} ${fmtValue(Number(row[bLabel]))}`])} />
+    </Frame>
+  );
+}
+
+// ——— Stacked bars (parts of one total, e.g. fixed + flexible expense) ———
+export function StackedBarDuo({ a, b, labels, aLabel = "Fijo", bLabel = "Flexible", unit = "S/", aColor = "var(--color-data-other)", bColor = "var(--color-data-inicio)", aClass = "lg-fixed", bClass = "lg-flexible" }: { a: number[]; b: number[]; labels?: string[]; aLabel?: string; bLabel?: string; unit?: string; aColor?: string; bColor?: string; aClass?: string; bClass?: string }) {
+  const data = a.map((value, index) => ({ x: labels?.[index] ?? String(index + 1), [aLabel]: value, [bLabel]: b[index] ?? 0 }));
+  const [aVisible, setAVisible] = useState(true);
+  const [bVisible, setBVisible] = useState(true);
+  const totals = data.map((row) => (aVisible ? Number(row[aLabel]) : 0) + (bVisible ? Number(row[bLabel]) : 0));
+  const axis = financialAxis(totals);
+  const animate = useChartMotion();
+  if (!data.length) return <Frame label={`${aLabel} y ${bLabel}. Sin datos.`}><EmptyChart message="Registra gastos para comparar su estructura." /></Frame>;
+  return (
+    <Frame label={`${aLabel} y ${bLabel} apilados por periodo.`} legend={<SeriesLegend aLabel={aLabel} bLabel={bLabel} aClass={aClass} bClass={bClass} aVisible={aVisible} bVisible={bVisible} onToggleA={() => setAVisible((visible) => !visible)} onToggleB={() => setBVisible((visible) => !visible)} />}>
+      <ResponsiveContainer width="100%" height={CHART_GEOMETRY.height}>
+        <RBarChart data={data} margin={CHART_GEOMETRY.margin} accessibilityLayer>
+          <CartesianGrid vertical={false} stroke={GRID} strokeDasharray="2 4" />
+          <XAxis dataKey="x" tick={AXIS} tickLine={false} axisLine={{ stroke: GRID }} />
+          <YAxis tick={AXIS} tickLine={false} axisLine={false} width={CHART_GEOMETRY.axisWidth} domain={axis.domain} ticks={axis.ticks} allowDataOverflow allowDecimals={false} tickFormatter={(value) => fmtAxis(Number(value))} />
+          <Tooltip content={<ChartTip unit={unit} />} cursor={{ fill: "color-mix(in srgb, var(--color-ink-primary) 5%, transparent)" }} />
+          <Bar dataKey={aLabel} name={aLabel} stackId="expense" fill={aColor} hide={!aVisible} isAnimationActive={animate} animationBegin={CHART_GEOMETRY.animationBeginMs} animationDuration={CHART_GEOMETRY.animationMs} />
+          <Bar dataKey={bLabel} name={bLabel} stackId="expense" fill={bColor} radius={BAR_RADIUS} hide={!bVisible} isAnimationActive={animate} animationBegin={CHART_GEOMETRY.animationBeginMs} animationDuration={CHART_GEOMETRY.animationMs} />
+        </RBarChart>
+      </ResponsiveContainer>
+      <SrTable caption={`${aLabel} y ${bLabel}`} cols={["Periodo", aLabel, bLabel, "Total"]} rows={data.map((row) => [row.x, `${unit} ${fmtValue(Number(row[aLabel]))}`, `${unit} ${fmtValue(Number(row[bLabel]))}`, `${unit} ${fmtValue(Number(row[aLabel]) + Number(row[bLabel]))}`])} />
+    </Frame>
+  );
+}
+
+// ——— Dual line (income vs expense) ———
+export function LineDuo({ a, b, labels, aLabel = "Ingresos", bLabel = "Gastos", unit = "S/" }: { a: number[]; b: number[]; labels?: string[]; aLabel?: string; bLabel?: string; unit?: string }) {
+  const data = a.map((v, i) => ({ x: labels?.[i] ?? String(i + 1), [aLabel]: v, [bLabel]: b[i] ?? 0 }));
+  const [aVisible, setAVisible] = useState(true);
+  const [bVisible, setBVisible] = useState(true);
+  const axis = financialAxis([...(aVisible ? a : []), ...(bVisible ? b : [])]);
+  const animate = useChartMotion();
+  if (!data.length) return <Frame label={`${aLabel} vs ${bLabel}. Sin datos.`}><EmptyChart message="Registra ingresos o gastos para comparar." /></Frame>;
+  return (
+    <Frame label={`${aLabel} vs ${bLabel} por periodo.`} legend={<SeriesLegend aLabel={aLabel} bLabel={bLabel} aClass="lg-in" bClass="lg-out" aVisible={aVisible} bVisible={bVisible} onToggleA={() => setAVisible((visible) => !visible)} onToggleB={() => setBVisible((visible) => !visible)} />}>
+      <ResponsiveContainer width="100%" height={CHART_GEOMETRY.height}>
+        <RLineChart data={data} margin={CHART_GEOMETRY.margin} accessibilityLayer>
+          <CartesianGrid vertical={false} stroke={GRID} strokeDasharray="2 4" />
+          <XAxis dataKey="x" tick={AXIS} tickLine={false} axisLine={{ stroke: GRID }} />
+          <YAxis tick={AXIS} tickLine={false} axisLine={false} width={CHART_GEOMETRY.axisWidth} domain={axis.domain} ticks={axis.ticks} allowDataOverflow allowDecimals={false} tickFormatter={(v) => fmtAxis(Number(v))} />
+          <Tooltip content={<ChartTip unit={unit} />} cursor={{ stroke: GRID }} />
+          <Line type="monotone" dataKey={aLabel} stroke="var(--color-data-income)" strokeWidth={CHART_GEOMETRY.seriesStroke} dot={false} activeDot={{ r: CHART_GEOMETRY.activeDotRadius }} hide={!aVisible} isAnimationActive={animate} animationBegin={CHART_GEOMETRY.animationBeginMs} animationDuration={CHART_GEOMETRY.animationMs} />
+          <Line type="monotone" dataKey={bLabel} stroke="var(--color-data-outflow)" strokeWidth={CHART_GEOMETRY.seriesStroke} dot={false} activeDot={{ r: CHART_GEOMETRY.activeDotRadius }} hide={!bVisible} isAnimationActive={animate} animationBegin={CHART_GEOMETRY.animationBeginMs} animationDuration={CHART_GEOMETRY.animationMs} />
+        </RLineChart>
+      </ResponsiveContainer>
+      <SrTable caption={`${aLabel} vs ${bLabel}`} cols={["Periodo", aLabel, bLabel]} rows={data.map((d) => [d.x, `${unit} ${fmtValue(Number(d[aLabel]))}`, `${unit} ${fmtValue(Number(d[bLabel]))}`])} />
+    </Frame>
+  );
+}
+
+// ——— Liquid balance vs cumulative accrual expense ———
+// Same currency axis, no dual-axis distortion. The stepped area describes what was
+// in liquid accounts at each close; the dashed line describes spending recognized
+// so far, including card purchases that may not have left cash yet.
+export function BalanceTrajectoryChart({
+  balance,
+  expense,
+  labels,
+  balanceLabel = "Saldo líquido",
+  expenseLabel = "Gasto acumulado",
+  unit = "S/",
+  description
+}: {
+  balance: number[];
+  expense: number[];
+  labels?: string[];
+  balanceLabel?: string;
+  expenseLabel?: string;
+  unit?: string;
+  description?: string;
+}) {
+  const data = balance.map((value, index) => ({
+    x: labels?.[index] ?? String(index + 1),
+    [balanceLabel]: value,
+    [expenseLabel]: expense[index] ?? 0
+  }));
+  const gid = `bt-${useId().replaceAll(":", "")}`;
+  const [balanceVisible, setBalanceVisible] = useState(true);
+  const [expenseVisible, setExpenseVisible] = useState(true);
+  const axis = financialAxis([
+    ...(balanceVisible ? balance : []),
+    ...(expenseVisible ? expense : [])
+  ]);
+  const animate = useChartMotion();
+  if (!data.length) return <Frame label={`${balanceLabel} y ${expenseLabel}. Sin datos.`}><EmptyChart message="Registra movimientos para construir el recorrido diario." /></Frame>;
+
+  return (
+    <Frame
+      label={description ?? `${balanceLabel} y ${expenseLabel} por día.`}
+      curve="step"
+      legend={<SeriesLegend
+        aLabel={balanceLabel}
+        bLabel={expenseLabel}
+        aClass="lg-balance"
+        bClass="lg-spend"
+        aVisible={balanceVisible}
+        bVisible={expenseVisible}
+        onToggleA={() => setBalanceVisible((visible) => !visible)}
+        onToggleB={() => setExpenseVisible((visible) => !visible)}
+      />}
+    >
+      <ResponsiveContainer width="100%" height={CHART_GEOMETRY.height}>
+        <RComposedChart data={data} margin={CHART_GEOMETRY.margin} accessibilityLayer>
+          <defs><linearGradient id={gid} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" style={{ stopColor: "var(--color-data-inicio)", stopOpacity: 0.26 }} />
+            <stop offset="100%" style={{ stopColor: "var(--color-data-inicio)", stopOpacity: 0.02 }} />
+          </linearGradient></defs>
+          <CartesianGrid vertical={false} stroke={GRID} strokeDasharray="2 4" />
+          <XAxis dataKey="x" tick={AXIS} tickLine={false} axisLine={{ stroke: GRID }} interval="preserveStartEnd" />
+          <YAxis tick={AXIS} tickLine={false} axisLine={false} width={CHART_GEOMETRY.axisWidth} domain={axis.domain} ticks={axis.ticks} allowDataOverflow allowDecimals={false} tickFormatter={(value) => fmtAxis(Number(value))} />
+          <Tooltip content={<ChartTip unit={unit} />} cursor={{ stroke: GRID }} />
+          <Area
+            type="stepAfter"
+            dataKey={balanceLabel}
+            name={balanceLabel}
+            stroke="var(--color-data-inicio)"
+            strokeWidth={CHART_GEOMETRY.seriesStroke}
+            fill={`url(#${gid})`}
+            dot={false}
+            activeDot={{ r: CHART_GEOMETRY.activeDotRadius, strokeWidth: CHART_GEOMETRY.activeDotStroke, stroke: "var(--color-surface-paper)" }}
+            hide={!balanceVisible}
+            isAnimationActive={animate}
+            animationBegin={CHART_GEOMETRY.animationBeginMs}
+            animationDuration={CHART_GEOMETRY.animationMs}
+          />
+          <Line
+            type="stepAfter"
+            dataKey={expenseLabel}
+            name={expenseLabel}
+            stroke="var(--color-data-outflow)"
+            strokeWidth={CHART_GEOMETRY.seriesStroke}
+            strokeDasharray={TRAJECTORY_DASH}
+            dot={false}
+            activeDot={{ r: CHART_GEOMETRY.activeDotRadius, strokeWidth: CHART_GEOMETRY.activeDotStroke, stroke: "var(--color-surface-paper)" }}
+            hide={!expenseVisible}
+            isAnimationActive={animate}
+            animationBegin={CHART_GEOMETRY.animationBeginMs}
+            animationDuration={CHART_GEOMETRY.animationMs}
+          />
+        </RComposedChart>
+      </ResponsiveContainer>
+      <SrTable
+        caption={`${balanceLabel} y ${expenseLabel}`}
+        cols={["Día", balanceLabel, expenseLabel]}
+        rows={data.map((row) => [row.x, `${unit} ${fmtValue(Number(row[balanceLabel]))}`, `${unit} ${fmtValue(Number(row[expenseLabel]))}`])}
+      />
+    </Frame>
+  );
+}
+
+// ——— Personal balance sheet through time ———
+export function NetWorthHistoryChart({
+  holdings,
+  debt,
+  netWorth,
+  labels,
+  unit = "S/"
+}: {
+  holdings: number[];
+  debt: number[];
+  netWorth: number[];
+  labels?: string[];
+  unit?: string;
+}) {
+  const holdingsLabel = "Lo que tienes";
+  const debtLabel = "Lo que debes";
+  const netWorthLabel = "Patrimonio neto";
+  const data = holdings.map((value, index) => ({
+    x: labels?.[index] ?? String(index + 1),
+    [holdingsLabel]: value,
+    [debtLabel]: -(debt[index] ?? 0),
+    [netWorthLabel]: netWorth[index] ?? 0
+  }));
+  const [holdingsVisible, setHoldingsVisible] = useState(true);
+  const [debtVisible, setDebtVisible] = useState(true);
+  const [netWorthVisible, setNetWorthVisible] = useState(true);
+  const axis = financialAxis([
+    ...(holdingsVisible ? holdings : []),
+    ...(debtVisible ? debt.map((value) => -value) : []),
+    ...(netWorthVisible ? netWorth : [])
+  ]);
+  const animate = useChartMotion();
+  if (!data.length) return <Frame label="Patrimonio histórico. Sin datos."><EmptyChart message="Registra cuentas o tarjetas para construir tu balance personal." /></Frame>;
+
+  return (
+    <Frame
+      label="Lo que tienes, lo que debes y patrimonio neto por mes."
+      legend={<MultiSeriesLegend items={[
+        { label: holdingsLabel, colorClass: "lg-holdings", visible: holdingsVisible, onToggle: () => setHoldingsVisible((visible) => !visible) },
+        { label: debtLabel, colorClass: "lg-debt", visible: debtVisible, onToggle: () => setDebtVisible((visible) => !visible) },
+        { label: netWorthLabel, colorClass: "lg-networth", visible: netWorthVisible, onToggle: () => setNetWorthVisible((visible) => !visible) }
+      ]} />}
+    >
+      <ResponsiveContainer width="100%" height={CHART_GEOMETRY.height}>
+        <RComposedChart data={data} margin={CHART_GEOMETRY.margin} accessibilityLayer barGap={CHART_GEOMETRY.barGap}>
+          <CartesianGrid vertical={false} stroke={GRID} strokeDasharray="2 4" />
+          <XAxis dataKey="x" tick={AXIS} tickLine={false} axisLine={{ stroke: GRID }} interval="preserveStartEnd" />
+          <YAxis tick={AXIS} tickLine={false} axisLine={false} width={CHART_GEOMETRY.axisWidth} domain={axis.domain} ticks={axis.ticks} allowDataOverflow allowDecimals={false} tickFormatter={(value) => fmtAxis(Number(value))} />
+          <ReferenceLine y={0} stroke="var(--color-line-strong)" />
+          <Tooltip content={<ChartTip unit={unit} absoluteNames={[debtLabel]} />} cursor={{ fill: "color-mix(in srgb, var(--color-ink-primary) 5%, transparent)" }} />
+          <Bar dataKey={holdingsLabel} name={holdingsLabel} fill="var(--color-data-income)" radius={BAR_RADIUS} hide={!holdingsVisible} isAnimationActive={animate} animationBegin={CHART_GEOMETRY.animationBeginMs} animationDuration={CHART_GEOMETRY.animationMs} />
+          <Bar dataKey={debtLabel} name={debtLabel} fill="var(--color-data-outflow)" radius={[0, 0, 4, 4]} hide={!debtVisible} isAnimationActive={animate} animationBegin={CHART_GEOMETRY.animationBeginMs} animationDuration={CHART_GEOMETRY.animationMs} />
+          <Line type="monotone" dataKey={netWorthLabel} name={netWorthLabel} stroke="var(--color-data-inicio)" strokeWidth={CHART_GEOMETRY.seriesStroke} dot={false} activeDot={{ r: CHART_GEOMETRY.activeDotRadius }} hide={!netWorthVisible} isAnimationActive={animate} animationBegin={CHART_GEOMETRY.animationBeginMs} animationDuration={CHART_GEOMETRY.animationMs} />
+        </RComposedChart>
+      </ResponsiveContainer>
+      <SrTable caption="Patrimonio histórico" cols={["Mes", holdingsLabel, debtLabel, netWorthLabel]} rows={data.map((row, index) => [row.x, `${unit} ${fmtValue(Number(row[holdingsLabel]))}`, `${unit} ${fmtValue(debt[index] ?? 0)}`, `${unit} ${fmtValue(Number(row[netWorthLabel]))}`])} />
+    </Frame>
+  );
+}
+
+// ——— Explicit goal funding through time: contributions, releases, running reserve ———
+export function GoalFundingHistoryChart({ contributions, releases, reserved, labels, unit = "S/" }: { contributions: number[]; releases: number[]; reserved: number[]; labels?: string[]; unit?: string }) {
+  const contributedLabel = "Aportado / reservado";
+  const releasedLabel = "Liberado";
+  const reservedLabel = "Total reservado";
+  const data = contributions.map((value, index) => ({
+    x: labels?.[index] ?? String(index + 1),
+    [contributedLabel]: value,
+    [releasedLabel]: -(releases[index] ?? 0),
+    [reservedLabel]: reserved[index] ?? 0
+  }));
+  const [contributedVisible, setContributedVisible] = useState(true);
+  const [releasedVisible, setReleasedVisible] = useState(true);
+  const [reservedVisible, setReservedVisible] = useState(true);
+  const axis = financialAxis([
+    ...(contributedVisible ? contributions : []),
+    ...(releasedVisible ? releases.map((value) => -value) : []),
+    ...(reservedVisible ? reserved : [])
+  ]);
+  const animate = useChartMotion();
+  if (!data.length || ![...contributions, ...releases, ...reserved].some((value) => value !== 0)) return <Frame label="Historial de metas. Sin datos."><EmptyChart message="Registra aportes o reservas para construir el historial de metas." /></Frame>;
+
+  return (
+    <Frame
+      label="Aportes, liberaciones y total reservado en metas por mes."
+      legend={<MultiSeriesLegend items={[
+        { label: contributedLabel, colorClass: "lg-contributed", visible: contributedVisible, onToggle: () => setContributedVisible((visible) => !visible) },
+        { label: releasedLabel, colorClass: "lg-released", visible: releasedVisible, onToggle: () => setReleasedVisible((visible) => !visible) },
+        { label: reservedLabel, colorClass: "lg-reserved", visible: reservedVisible, onToggle: () => setReservedVisible((visible) => !visible) }
+      ]} />}
+    >
+      <ResponsiveContainer width="100%" height={CHART_GEOMETRY.height}>
+        <RComposedChart data={data} margin={CHART_GEOMETRY.margin} accessibilityLayer barGap={CHART_GEOMETRY.barGap}>
+          <CartesianGrid vertical={false} stroke={GRID} strokeDasharray="2 4" />
+          <XAxis dataKey="x" tick={AXIS} tickLine={false} axisLine={{ stroke: GRID }} interval="preserveStartEnd" />
+          <YAxis tick={AXIS} tickLine={false} axisLine={false} width={CHART_GEOMETRY.axisWidth} domain={axis.domain} ticks={axis.ticks} allowDataOverflow allowDecimals={false} tickFormatter={(value) => fmtAxis(Number(value))} />
+          <ReferenceLine y={0} stroke="var(--color-line-strong)" />
+          <Tooltip content={<ChartTip unit={unit} absoluteNames={[releasedLabel]} />} cursor={{ fill: "color-mix(in srgb, var(--color-ink-primary) 5%, transparent)" }} />
+          <Bar dataKey={contributedLabel} name={contributedLabel} fill="var(--color-data-income)" radius={BAR_RADIUS} hide={!contributedVisible} isAnimationActive={animate} animationBegin={CHART_GEOMETRY.animationBeginMs} animationDuration={CHART_GEOMETRY.animationMs} />
+          <Bar dataKey={releasedLabel} name={releasedLabel} fill="var(--color-data-outflow)" radius={[0, 0, 4, 4]} hide={!releasedVisible} isAnimationActive={animate} animationBegin={CHART_GEOMETRY.animationBeginMs} animationDuration={CHART_GEOMETRY.animationMs} />
+          <Line type="monotone" dataKey={reservedLabel} name={reservedLabel} stroke="var(--color-data-inicio)" strokeWidth={CHART_GEOMETRY.seriesStroke} dot={false} activeDot={{ r: CHART_GEOMETRY.activeDotRadius }} hide={!reservedVisible} isAnimationActive={animate} animationBegin={CHART_GEOMETRY.animationBeginMs} animationDuration={CHART_GEOMETRY.animationMs} />
+        </RComposedChart>
+      </ResponsiveContainer>
+      <SrTable caption="Historial de fondos en metas" cols={["Mes", contributedLabel, releasedLabel, reservedLabel]} rows={data.map((row, index) => [row.x, `${unit} ${fmtValue(Number(row[contributedLabel]))}`, `${unit} ${fmtValue(releases[index] ?? 0)}`, `${unit} ${fmtValue(Number(row[reservedLabel]))}`])} />
+    </Frame>
+  );
+}
+
+// ——— Spendable balance expressed as months of recent spending ———
+export function CoverageHistoryChart({ values, labels }: { values: Array<number | null>; labels?: string[] }) {
+  const data = values.map((value, index) => ({ x: labels?.[index] ?? String(index + 1), value }));
+  const numeric = values.filter((value): value is number => value != null);
+  const animate = useChartMotion();
+  if (!numeric.length) return <Frame label="Cobertura histórica. Sin datos."><EmptyChart message="Se necesitan gastos recientes para calcular la cobertura." /></Frame>;
+  return (
+    <Frame label="Meses de gasto reciente cubiertos por el saldo líquido.">
+      <ResponsiveContainer width="100%" height={CHART_GEOMETRY.height}>
+        <RLineChart data={data} margin={CHART_GEOMETRY.margin} accessibilityLayer>
+          <CartesianGrid vertical={false} stroke={GRID} strokeDasharray="2 4" />
+          <XAxis dataKey="x" tick={AXIS} tickLine={false} axisLine={{ stroke: GRID }} interval="preserveStartEnd" />
+          <YAxis tick={AXIS} tickLine={false} axisLine={false} width={CHART_GEOMETRY.axisWidth} domain={[0, "auto"]} allowDecimals tickFormatter={(value) => Number(value).toLocaleString("es-PE", { maximumFractionDigits: 1 })} />
+          <Tooltip content={<ChartTip unit="" suffix=" meses" />} cursor={{ stroke: GRID }} />
+          <Line type="monotone" dataKey="value" name="Meses de cobertura" stroke="var(--color-accent-olive)" strokeWidth={CHART_GEOMETRY.seriesStroke} dot={{ r: 2, fill: "var(--color-surface-paper)" }} connectNulls={false} activeDot={{ r: CHART_GEOMETRY.activeDotRadius }} isAnimationActive={animate} animationBegin={CHART_GEOMETRY.animationBeginMs} animationDuration={CHART_GEOMETRY.animationMs} />
+        </RLineChart>
+      </ResponsiveContainer>
+      <SrTable caption="Cobertura histórica" cols={["Mes", "Meses de cobertura"]} rows={data.map((row) => [row.x, row.value == null ? "Sin base" : `${fmtValue(row.value)} meses`])} />
+    </Frame>
+  );
+}
+
+// ——— Deterministic future balance from known dated obligations ———
+export function KnownCashForecastChart({ values, labels, unit = "S/" }: { values: number[]; labels?: string[]; unit?: string }) {
+  const data = values.map((value, index) => ({ x: labels?.[index] ?? String(index + 1), value }));
+  const gid = `fc-${useId().replaceAll(":", "")}`;
+  const axis = financialAxis(values);
+  const animate = useChartMotion();
+  if (!data.length) return <Frame label="Proyección de caja. Sin datos."><EmptyChart message="Registra saldos y compromisos con fecha para construir la proyección." /></Frame>;
+  return (
+    <Frame label={`Saldo líquido conocido desde ${unit} ${fmtValue(values[0] ?? 0)} hasta ${unit} ${fmtValue(values.at(-1) ?? 0)}.`} curve="step">
+      <ResponsiveContainer width="100%" height={CHART_GEOMETRY.height}>
+        <RAreaChart data={data} margin={CHART_GEOMETRY.margin} accessibilityLayer>
+          <defs><linearGradient id={gid} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" style={{ stopColor: "var(--color-accent-olive)", stopOpacity: 0.24 }} />
+            <stop offset="100%" style={{ stopColor: "var(--color-accent-olive)", stopOpacity: 0.02 }} />
+          </linearGradient></defs>
+          <CartesianGrid vertical={false} stroke={GRID} strokeDasharray="2 4" />
+          <XAxis dataKey="x" tick={AXIS} tickLine={false} axisLine={{ stroke: GRID }} interval={data.length > 16 ? 4 : "preserveStartEnd"} minTickGap={24} />
+          <YAxis tick={AXIS} tickLine={false} axisLine={false} width={CHART_GEOMETRY.axisWidth} domain={axis.domain} ticks={axis.ticks} allowDataOverflow allowDecimals={false} tickFormatter={(value) => fmtAxis(Number(value))} />
+          <ReferenceLine y={0} stroke="var(--color-data-outflow)" strokeDasharray={REFERENCE_DASH} />
+          <Tooltip content={<ChartTip unit={unit} />} cursor={{ stroke: GRID }} />
+          <Area type="stepAfter" dataKey="value" name="Saldo proyectado" stroke="var(--color-accent-olive)" strokeWidth={CHART_GEOMETRY.seriesStroke} fill={`url(#${gid})`} dot={false} activeDot={{ r: CHART_GEOMETRY.activeDotRadius }} isAnimationActive={animate} animationBegin={CHART_GEOMETRY.animationBeginMs} animationDuration={CHART_GEOMETRY.animationMs} />
+        </RAreaChart>
+      </ResponsiveContainer>
+      <SrTable caption="Proyección de caja conocida" cols={["Fecha", "Saldo proyectado"]} rows={data.map((row) => [row.x, `${unit} ${fmtValue(row.value)}`])} />
+    </Frame>
+  );
+}
+
+// ——— Shared credit line occupation by card ———
+export function DebtUtilizationChart({ values, labels, debtLabels, limitLabels }: { values: Array<number | null>; labels: string[]; debtLabels?: string[]; limitLabels?: string[] }) {
+  const data = values.flatMap((value, index) => value == null ? [] : [{ x: labels[index] ?? String(index + 1), value }]);
+  const upper = Math.max(100, ...data.map((row) => row.value));
+  const tickStep = upper > 100 ? 50 : 25;
+  const ticks = Array.from({ length: Math.floor(upper / tickStep) + 1 }, (_, index) => index * tickStep);
+  if (ticks.at(-1)! < upper) ticks.push(Math.ceil(upper / tickStep) * tickStep);
+  const animate = useChartMotion();
+  if (!data.length) return <Frame label="Uso de líneas de crédito. Sin datos."><EmptyChart message="Configura una línea y, si corresponde, el tipo de cambio manual." /></Frame>;
+  return (
+    <Frame label="Porcentaje ocupado de la línea compartida de cada tarjeta.">
+      <ResponsiveContainer width="100%" height={Math.max(CHART_GEOMETRY.height, data.length * 46)}>
+        <RBarChart data={data} layout="vertical" margin={{ ...CHART_GEOMETRY.margin, left: 12 }} accessibilityLayer>
+          <CartesianGrid horizontal={false} stroke={GRID} strokeDasharray="2 4" />
+          <XAxis type="number" tick={AXIS} tickLine={false} axisLine={{ stroke: GRID }} domain={[0, ticks.at(-1) ?? 100]} ticks={ticks} allowDataOverflow tickFormatter={(value) => `${value}%`} />
+          <YAxis type="category" dataKey="x" tick={AXIS} tickLine={false} axisLine={false} width={88} />
+          <ReferenceLine x={100} stroke="var(--color-data-outflow)" strokeDasharray={REFERENCE_DASH} />
+          <Tooltip content={<ChartTip unit="" suffix="%" />} cursor={{ fill: "color-mix(in srgb, var(--color-ink-primary) 5%, transparent)" }} />
+          <Bar dataKey="value" name="Línea ocupada" radius={[0, 4, 4, 0]} isAnimationActive={animate} animationBegin={CHART_GEOMETRY.animationBeginMs} animationDuration={CHART_GEOMETRY.animationMs}>
+            {data.map((row) => <Cell key={row.x} fill={row.value > 100 ? "var(--color-data-outflow)" : "var(--color-data-other)"} />)}
+          </Bar>
+        </RBarChart>
+      </ResponsiveContainer>
+      <SrTable caption="Uso de líneas de crédito" cols={["Tarjeta", "Uso", "Deuda", "Línea"]} rows={data.map((row) => {
+        const originalIndex = labels.indexOf(row.x);
+        return [row.x, `${fmtValue(row.value)}%`, debtLabels?.[originalIndex] ?? "—", limitLabels?.[originalIndex] ?? "—"];
+      })} />
+    </Frame>
+  );
+}
+
+// ——— Signed distance from the person's own observed monthly average ———
+export function SpendingDeviationChart({ values, labels, unit = "S/" }: { values: Array<number | null>; labels?: string[]; unit?: string }) {
+  const data = values.map((value, index) => ({ x: labels?.[index] ?? String(index + 1), value }));
+  const numeric = values.filter((value): value is number => value != null);
+  const maxAbs = Math.max(...numeric.map(Math.abs), 0);
+  const positiveAxis = financialAxis([maxAbs]);
+  const upper = positiveAxis.domain[1];
+  const ticks = [...positiveAxis.ticks.slice(1).map((tick) => -tick).reverse(), ...positiveAxis.ticks];
+  const animate = useChartMotion();
+  const allComparableMonthsMatch = numeric.length > 0 && numeric.every((value) => value === 0);
+  if (!numeric.length) return <Frame label="Desviación del gasto. Sin base comparable."><EmptyChart message="Se necesitan al menos meses completos con gastos registrados." /></Frame>;
+  return (
+    <Frame label="Diferencia mensual frente al promedio de los meses completos observados.">
+      <ResponsiveContainer width="100%" height={CHART_GEOMETRY.height}>
+        <RBarChart data={data} margin={CHART_GEOMETRY.margin} accessibilityLayer>
+          <CartesianGrid vertical={false} stroke={GRID} strokeDasharray="2 4" />
+          <XAxis dataKey="x" tick={AXIS} tickLine={false} axisLine={{ stroke: GRID }} interval="preserveStartEnd" />
+          <YAxis tick={AXIS} tickLine={false} axisLine={false} width={CHART_GEOMETRY.axisWidth} domain={[-upper, upper]} ticks={ticks} allowDataOverflow allowDecimals={false} tickFormatter={(value) => fmtAxis(Number(value))} />
+          <ReferenceLine y={0} stroke="var(--color-line-strong)" />
+          <Tooltip content={<ChartTip unit={unit} />} cursor={{ fill: "color-mix(in srgb, var(--color-ink-primary) 5%, transparent)" }} />
+          <Bar dataKey="value" name="Diferencia vs. promedio" radius={BAR_RADIUS} isAnimationActive={animate} animationBegin={CHART_GEOMETRY.animationBeginMs} animationDuration={CHART_GEOMETRY.animationMs}>
+            {data.map((row) => <Cell key={row.x} fill={(row.value ?? 0) > 0 ? "var(--color-data-outflow)" : "var(--color-data-income)"} />)}
+          </Bar>
+        </RBarChart>
+      </ResponsiveContainer>
+      {allComparableMonthsMatch && <p className="chart-zero-state" role="note">Los meses comparables coinciden con su promedio registrado.</p>}
+      <SrTable caption="Desviación mensual del gasto" cols={["Mes", "Diferencia frente al promedio"]} rows={data.map((row) => [row.x, row.value == null ? "Sin mes completo" : `${row.value > 0 ? "+" : ""}${unit} ${fmtValue(row.value)}`])} />
+    </Frame>
+  );
+}
+
+// ——— Category share plus cumulative share on one honest percentage scale ———
+export function CategoryConcentrationChart({ shares, cumulative, labels, amountLabels, caption = "Concentración por categoría", itemLabel = "Categoría", description = "Participación y participación acumulada del gasto por categoría.", shareLabel = "Parte del gasto", cumulativeLabel = "Parte acumulada" }: { shares: number[]; cumulative: number[]; labels: string[]; amountLabels?: string[]; caption?: string; itemLabel?: string; description?: string; shareLabel?: string; cumulativeLabel?: string }) {
+  const data = shares.map((share, index) => ({ x: labels[index] ?? String(index + 1), [shareLabel]: share, [cumulativeLabel]: cumulative[index] ?? 0 }));
+  const [shareVisible, setShareVisible] = useState(true);
+  const [cumulativeVisible, setCumulativeVisible] = useState(true);
+  const animate = useChartMotion();
+  if (!data.length) return <Frame label="Concentración por categoría. Sin datos."><EmptyChart message="Registra gastos con categoría para construir la concentración." /></Frame>;
+  return (
+    <Frame label={description} legend={<SeriesLegend aLabel={shareLabel} bLabel={cumulativeLabel} aClass="lg-share" bClass="lg-cumulative" aVisible={shareVisible} bVisible={cumulativeVisible} onToggleA={() => setShareVisible((visible) => !visible)} onToggleB={() => setCumulativeVisible((visible) => !visible)} />}>
+      <ResponsiveContainer width="100%" height={CHART_GEOMETRY.height}>
+        <RComposedChart data={data} margin={CHART_GEOMETRY.margin} accessibilityLayer>
+          <CartesianGrid vertical={false} stroke={GRID} strokeDasharray="2 4" />
+          <XAxis dataKey="x" tick={AXIS} tickLine={false} axisLine={{ stroke: GRID }} interval="preserveStartEnd" minTickGap={18} tickFormatter={(value) => {
+            const label = String(value);
+            return label.length > 7 ? `${label.slice(0, 6)}…` : label;
+          }} />
+          <YAxis tick={AXIS} tickLine={false} axisLine={false} width={CHART_GEOMETRY.axisWidth} domain={[0, 100]} ticks={[0, 25, 50, 75, 100]} tickFormatter={(value) => `${value}%`} />
+          <Tooltip content={<ChartTip unit="" suffix="%" />} cursor={{ fill: "color-mix(in srgb, var(--color-ink-primary) 5%, transparent)" }} />
+          <Bar dataKey={shareLabel} name={shareLabel} fill="var(--color-data-other)" radius={BAR_RADIUS} hide={!shareVisible} isAnimationActive={animate} animationBegin={CHART_GEOMETRY.animationBeginMs} animationDuration={CHART_GEOMETRY.animationMs} />
+          <Line type="monotone" dataKey={cumulativeLabel} name={cumulativeLabel} stroke="var(--color-data-inicio)" strokeWidth={CHART_GEOMETRY.seriesStroke} dot={{ r: 2, fill: "var(--color-surface-paper)" }} activeDot={{ r: CHART_GEOMETRY.activeDotRadius }} hide={!cumulativeVisible} isAnimationActive={animate} animationBegin={CHART_GEOMETRY.animationBeginMs} animationDuration={CHART_GEOMETRY.animationMs} />
+        </RComposedChart>
+      </ResponsiveContainer>
+      <SrTable caption={caption} cols={[itemLabel, "Monto", "Parte", "Parte acumulada"]} rows={data.map((row, index) => [row.x, amountLabels?.[index] ?? "—", `${fmtValue(Number(row[shareLabel]))}%`, `${fmtValue(Number(row[cumulativeLabel]))}%`])} />
+    </Frame>
+  );
+}
+
+// ——— Recorded fixed commitments expressed as a share of recorded income ———
+export function CommitmentBurdenChart({ values, labels, fixedLabels, incomeLabels }: { values: Array<number | null>; labels?: string[]; fixedLabels?: string[]; incomeLabels?: string[] }) {
+  const data = values.map((value, index) => ({ x: labels?.[index] ?? String(index + 1), value }));
+  const numeric = values.filter((value): value is number => value != null);
+  const upper = Math.max(100, Math.ceil(Math.max(...numeric, 0) / 25) * 25);
+  const animate = useChartMotion();
+  if (!numeric.length) return <Frame label="Peso de compromisos fijos. Sin base comparable."><EmptyChart message="Se necesitan meses completos con ingresos y gastos fijos registrados." /></Frame>;
+  return (
+    <Frame label="Gasto fijo registrado como porcentaje del ingreso registrado por mes.">
+      <ResponsiveContainer width="100%" height={CHART_GEOMETRY.height}>
+        <RLineChart data={data} margin={CHART_GEOMETRY.margin} accessibilityLayer>
+          <CartesianGrid vertical={false} stroke={GRID} strokeDasharray="2 4" />
+          <XAxis dataKey="x" tick={AXIS} tickLine={false} axisLine={{ stroke: GRID }} interval="preserveStartEnd" />
+          <YAxis tick={AXIS} tickLine={false} axisLine={false} width={CHART_GEOMETRY.axisWidth} domain={[0, upper]} ticks={Array.from({ length: upper / 25 + 1 }, (_, index) => index * 25)} tickFormatter={(value) => `${value}%`} />
+          <Tooltip content={<ChartTip unit="" suffix="%" />} cursor={{ stroke: GRID }} />
+          <Line type="monotone" dataKey="value" name="Compromisos / ingresos" stroke="var(--color-accent-olive)" strokeWidth={CHART_GEOMETRY.seriesStroke} dot={{ r: 2, fill: "var(--color-surface-paper)" }} connectNulls={false} activeDot={{ r: CHART_GEOMETRY.activeDotRadius }} isAnimationActive={animate} animationBegin={CHART_GEOMETRY.animationBeginMs} animationDuration={CHART_GEOMETRY.animationMs} />
+        </RLineChart>
+      </ResponsiveContainer>
+      <SrTable caption="Peso mensual de compromisos fijos" cols={["Mes", "Gasto fijo", "Ingreso", "Peso"]} rows={data.map((row, index) => [row.x, fixedLabels?.[index] ?? "—", incomeLabels?.[index] ?? "—", row.value == null ? "Sin base" : `${fmtValue(row.value)}%`])} />
+    </Frame>
+  );
+}
+
+// ——— Monthly money left after recorded expense ———
+export function MarginHistoryChart({ values, labels, incomeLabels, expenseLabels, unit = "S/" }: { values: Array<number | null>; labels?: string[]; incomeLabels?: string[]; expenseLabels?: string[]; unit?: string }) {
+  const data = values.map((value, index) => ({ x: labels?.[index] ?? String(index + 1), value }));
+  const numeric = values.filter((value): value is number => value != null);
+  const animate = useChartMotion();
+  if (!numeric.length) return <Frame label="Margen mensual. Sin meses comparables."><EmptyChart message="Se necesitan meses completos con ingresos o gastos registrados." /></Frame>;
+  const positiveAxis = financialAxis(numeric.map(Math.abs));
+  const step = positiveAxis.ticks[1] ?? positiveAxis.domain[1];
+  const lower = Math.min(...numeric) < 0 ? Math.floor(Math.min(...numeric) / step) * step : 0;
+  const negativeTicks: number[] = [];
+  for (let tick = -step; tick >= lower; tick -= step) negativeTicks.unshift(tick);
+  const axis = { domain: [lower, positiveAxis.domain[1]] as [number, number], ticks: [...negativeTicks, ...positiveAxis.ticks] };
+  return (
+    <Frame label="Ingreso registrado menos gasto registrado por mes completo.">
+      <ResponsiveContainer width="100%" height={CHART_GEOMETRY.height}>
+        <RBarChart data={data} margin={CHART_GEOMETRY.margin} accessibilityLayer>
+          <CartesianGrid vertical={false} stroke={GRID} strokeDasharray="2 4" />
+          <XAxis dataKey="x" tick={AXIS} tickLine={false} axisLine={{ stroke: GRID }} interval="preserveStartEnd" />
+          <YAxis tick={AXIS} tickLine={false} axisLine={false} width={CHART_GEOMETRY.axisWidth} domain={axis.domain} ticks={axis.ticks} allowDataOverflow allowDecimals={false} tickFormatter={(value) => fmtAxis(Number(value))} />
+          <ReferenceLine y={0} stroke="var(--color-line-strong)" />
+          <Tooltip content={<ChartTip unit={unit} />} cursor={{ fill: "color-mix(in srgb, var(--color-ink-primary) 5%, transparent)" }} />
+          <Bar dataKey="value" name="Margen disponible" radius={BAR_RADIUS} isAnimationActive={animate} animationBegin={CHART_GEOMETRY.animationBeginMs} animationDuration={CHART_GEOMETRY.animationMs}>
+            {data.map((row) => <Cell key={row.x} fill={(row.value ?? 0) < 0 ? "var(--color-data-outflow)" : "var(--color-data-income)"} />)}
+          </Bar>
+        </RBarChart>
+      </ResponsiveContainer>
+      <SrTable caption="Margen disponible por mes" cols={["Mes", "Ingreso", "Gasto", "Margen"]} rows={data.map((row, index) => [row.x, incomeLabels?.[index] ?? "—", expenseLabels?.[index] ?? "—", row.value == null ? "Sin mes completo" : `${unit} ${fmtValue(row.value)}`])} />
+    </Frame>
+  );
+}
+
+// ——— Margin as a percentage of recorded income, without prescribing a target ———
+export function MarginRateChart({ values, labels }: { values: Array<number | null>; labels?: string[] }) {
+  const data = values.map((value, index) => ({ x: labels?.[index] ?? String(index + 1), value }));
+  const numeric = values.filter((value): value is number => value != null);
+  const animate = useChartMotion();
+  if (!numeric.length) return <Frame label="Porción de ingreso disponible. Sin base."><EmptyChart message="Se necesitan meses completos con ingreso registrado." /></Frame>;
+  const lower = Math.min(0, Math.floor(Math.min(...numeric) / 25) * 25);
+  const upper = Math.max(100, Math.ceil(Math.max(...numeric) / 25) * 25);
+  const ticks = Array.from({ length: (upper - lower) / 25 + 1 }, (_, index) => lower + index * 25);
+  return (
+    <Frame label="Porcentaje del ingreso registrado que quedó después del gasto registrado.">
+      <ResponsiveContainer width="100%" height={CHART_GEOMETRY.height}>
+        <RLineChart data={data} margin={CHART_GEOMETRY.margin} accessibilityLayer>
+          <CartesianGrid vertical={false} stroke={GRID} strokeDasharray="2 4" />
+          <XAxis dataKey="x" tick={AXIS} tickLine={false} axisLine={{ stroke: GRID }} interval="preserveStartEnd" />
+          <YAxis tick={AXIS} tickLine={false} axisLine={false} width={CHART_GEOMETRY.axisWidth} domain={[lower, upper]} ticks={ticks} tickFormatter={(value) => `${fmtAxis(Number(value))}%`} />
+          <ReferenceLine y={0} stroke="var(--color-data-outflow)" strokeDasharray={REFERENCE_DASH} />
+          <Tooltip content={<ChartTip unit="" suffix="%" />} cursor={{ stroke: GRID }} />
+          <Line type="monotone" dataKey="value" name="Ingreso que quedó" stroke="var(--color-accent-olive)" strokeWidth={CHART_GEOMETRY.seriesStroke} dot={{ r: 2, fill: "var(--color-surface-paper)" }} connectNulls={false} activeDot={{ r: CHART_GEOMETRY.activeDotRadius }} isAnimationActive={animate} animationBegin={CHART_GEOMETRY.animationBeginMs} animationDuration={CHART_GEOMETRY.animationMs} />
+        </RLineChart>
+      </ResponsiveContainer>
+      <SrTable caption="Porción mensual de ingreso disponible" cols={["Mes", "Ingreso que quedó"]} rows={data.map((row) => [row.x, row.value == null ? "Sin base" : `${fmtValue(row.value)}%`])} />
+    </Frame>
+  );
+}
+
+// ——— When recorded income has arrived inside the configured financial cycle ———
+export function IncomeTimingChart({ values, labels, amountLabels }: { values: number[]; labels?: string[]; amountLabels?: string[] }) {
+  const data = values.map((value, index) => ({ x: labels?.[index] ?? String(index + 1), value }));
+  const gid = `income-timing-${useId().replaceAll(":", "")}`;
+  const animate = useChartMotion();
+  if (!values.some((value) => value > 0)) return <Frame label="Momento de ingreso. Sin datos."><EmptyChart message="Se necesitan ingresos en meses completos para construir el perfil." /></Frame>;
+  return (
+    <Frame label="Parte acumulada del ingreso según el día del ciclo financiero.">
+      <ResponsiveContainer width="100%" height={CHART_GEOMETRY.height}>
+        <RAreaChart data={data} margin={CHART_GEOMETRY.margin} accessibilityLayer>
+          <defs><linearGradient id={gid} x1="0" y1="0" x2="0" y2="1"><stop offset="0%" style={{ stopColor: "var(--color-data-income)", stopOpacity: 0.24 }} /><stop offset="100%" style={{ stopColor: "var(--color-data-income)", stopOpacity: 0.02 }} /></linearGradient></defs>
+          <CartesianGrid vertical={false} stroke={GRID} strokeDasharray="2 4" />
+          <XAxis dataKey="x" tick={AXIS} tickLine={false} axisLine={{ stroke: GRID }} interval={4} />
+          <YAxis tick={AXIS} tickLine={false} axisLine={false} width={CHART_GEOMETRY.axisWidth} domain={[0, 100]} ticks={[0, 25, 50, 75, 100]} tickFormatter={(value) => `${value}%`} />
+          <Tooltip content={<ChartTip unit="" suffix="%" />} cursor={{ stroke: GRID }} />
+          <Area type="stepAfter" dataKey="value" name="Ingreso acumulado" stroke="var(--color-data-income)" strokeWidth={CHART_GEOMETRY.seriesStroke} fill={`url(#${gid})`} dot={false} activeDot={{ r: CHART_GEOMETRY.activeDotRadius }} isAnimationActive={animate} animationBegin={CHART_GEOMETRY.animationBeginMs} animationDuration={CHART_GEOMETRY.animationMs} />
+        </RAreaChart>
+      </ResponsiveContainer>
+      <SrTable caption="Momento del ingreso en el ciclo" cols={["Día del ciclo", "Ingreso del día", "Ingreso acumulado"]} rows={data.map((row, index) => [row.x, amountLabels?.[index] ?? "—", `${fmtValue(row.value)}%`])} />
+    </Frame>
+  );
+}
+
+// ——— Week-of-cycle × weekday pressure map with visible values and exact table ———
+export function SpendingPressureHeatmap({ cells, observedMonths }: { cells: Array<{ weekIndex: number; weekdayIndex: number; value: number; amountLabel: string; movementCount: number }>; observedMonths: number }) {
+  const weekdays = ["L", "M", "X", "J", "V", "S", "D"];
+  const maxValue = Math.max(...cells.map((cell) => Math.max(0, cell.value)), 0);
+  if (!observedMonths || !cells.some((cell) => cell.movementCount > 0)) return <Frame label="Presión temporal del gasto. Sin datos."><EmptyChart message="Se necesitan gastos en ciclos completos para construir el mapa." /></Frame>;
+  return (
+    <Frame label={`Gasto neto por semana del ciclo y día de la semana, agregado sobre ${observedMonths} ciclos completos.`}>
+      <div className="spending-pressure-map" role="img" aria-label={`Mapa de gasto de ${observedMonths} ciclos completos. Cada celda muestra el monto neto registrado.`}>
+        <span className="pressure-corner" aria-hidden="true" />
+        {weekdays.map((day) => <strong className="pressure-weekday" key={day} aria-hidden="true">{day}</strong>)}
+        {Array.from({ length: 5 }, (_, weekIndex) => <div className="pressure-row" key={weekIndex}>
+          <strong aria-hidden="true">S{weekIndex + 1}</strong>
+          {weekdays.map((_, weekdayIndex) => {
+            const cell = cells.find((item) => item.weekIndex === weekIndex && item.weekdayIndex === weekdayIndex) ?? { value: 0, amountLabel: "S/ 0.00", movementCount: 0 };
+            const intensity = maxValue > 0 ? Math.max(0, cell.value) / maxValue : 0;
+            return <span
+              key={weekdayIndex}
+              data-refund={cell.value < 0 || undefined}
+              style={{ "--pressure-mix": `${Math.round(8 + intensity * 72)}%` } as CSSProperties}
+              title={`${weekdays[weekdayIndex]} · semana ${weekIndex + 1}: ${cell.amountLabel} · ${cell.movementCount} movimientos`}
+              aria-hidden="true"
+            >{cell.value === 0 ? "·" : fmtAxis(cell.value)}</span>;
+          })}
+        </div>)}
+      </div>
+      <div className="pressure-legend" aria-hidden="true"><span>Menor</span><i /><i /><i /><i /><span>Mayor gasto</span></div>
+      <SrTable caption="Presión temporal del gasto" cols={["Semana del ciclo", "Día", "Monto neto", "Movimientos"]} rows={cells.map((cell) => [`Semana ${cell.weekIndex + 1}`, ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo"][cell.weekdayIndex], cell.amountLabel, cell.movementCount])} />
+    </Frame>
+  );
+}
+
+// ——— Known upcoming outflows by date; complements the balance forecast ———
+export function UpcomingOutflowChart({ values, labels, unit = "S/" }: { values: number[]; labels?: string[]; unit?: string }) {
+  const data = values.map((value, index) => ({ x: labels?.[index] ?? String(index + 1), value }));
+  const axis = financialAxis(values);
+  const animate = useChartMotion();
+  if (!values.some((value) => value > 0)) return <Frame label="Próximos desembolsos. Sin fechas conocidas."><EmptyChart message="No hay pagos de tarjeta ni reglas de gasto conocidas en el horizonte." /></Frame>;
+  return (
+    <Frame label="Desembolsos conocidos por fecha durante los próximos 30 días.">
+      <ResponsiveContainer width="100%" height={CHART_GEOMETRY.height}>
+        <RBarChart data={data} margin={CHART_GEOMETRY.margin} accessibilityLayer>
+          <CartesianGrid vertical={false} stroke={GRID} strokeDasharray="2 4" />
+          <XAxis dataKey="x" tick={AXIS} tickLine={false} axisLine={{ stroke: GRID }} interval={4} />
+          <YAxis tick={AXIS} tickLine={false} axisLine={false} width={CHART_GEOMETRY.axisWidth} domain={axis.domain} ticks={axis.ticks} allowDataOverflow tickFormatter={(value) => fmtAxis(Number(value))} />
+          <Tooltip content={<ChartTip unit={unit} />} cursor={{ fill: "color-mix(in srgb, var(--color-ink-primary) 5%, transparent)" }} />
+          <Bar dataKey="value" name="Desembolso conocido" fill="var(--color-data-outflow)" radius={BAR_RADIUS} isAnimationActive={animate} animationBegin={CHART_GEOMETRY.animationBeginMs} animationDuration={CHART_GEOMETRY.animationMs} />
+        </RBarChart>
+      </ResponsiveContainer>
+      <SrTable caption="Próximos desembolsos conocidos" cols={["Fecha", "Desembolso conocido"]} rows={data.map((row) => [row.x, `${unit} ${fmtValue(row.value)}`])} />
+    </Frame>
+  );
+}
+
+// ——— Donut with legend ———
+export function DonutKit({ segments, unit = "S/", label = "Composición" }: { segments: Array<{ label: string; value: number; color: string }>; unit?: string; label?: string }) {
+  const total = segments.reduce((s, x) => s + x.value, 0);
+  const lead = [...segments].sort((a, b) => b.value - a.value)[0];
+  const animate = useChartMotion();
+  const [selectedSegment, setSelectedSegment] = useState<string | null>(null);
+  const [previewSegment, setPreviewSegment] = useState<string | null>(null);
+  if (!segments.length || total <= 0) return <Frame label={`${label}. Sin datos.`}><EmptyChart message="La composición aparecerá cuando registres gastos." /></Frame>;
+  const selectedAvailable = selectedSegment && segments.some((segment) => segment.label === selectedSegment) ? selectedSegment : null;
+  const activeLabel = previewSegment ?? selectedAvailable;
+  const activeSegment = activeLabel ? segments.find((segment) => segment.label === activeLabel) : undefined;
+  const activePercent = activeSegment ? Math.round((activeSegment.value / total) * 100) : null;
+  return (
+    <Frame label={`${label}. Total ${unit} ${fmtValue(total)}. Principal ${lead?.label} ${Math.round((lead?.value / total) * 100)}%.`}>
+      <div className="donut-layout">
+        <div className="donut-wrap" style={{ width: CHART_GEOMETRY.donutSize, height: CHART_GEOMETRY.donutSize }}>
+          <svg className="donut-track-layer" viewBox={`0 0 ${CHART_GEOMETRY.donutSize} ${CHART_GEOMETRY.donutSize}`} aria-hidden="true">
+            <circle cx={CHART_GEOMETRY.donutSize / 2} cy={CHART_GEOMETRY.donutSize / 2} r={DONUT_TRACK_RADIUS} strokeWidth={DONUT_TRACK_STROKE} />
+          </svg>
+          <ResponsiveContainer width="100%" height="100%">
+            <PieChart accessibilityLayer>
+              <Pie
+                data={segments}
+                dataKey="value"
+                nameKey="label"
+                innerRadius={DONUT_INNER_RADIUS}
+                outerRadius={DONUT_OUTER_RADIUS}
+                paddingAngle={CHART_GEOMETRY.donutPaddingAngle}
+                stroke="none"
+                isAnimationActive={animate}
+                animationBegin={CHART_GEOMETRY.animationBeginMs}
+                animationDuration={CHART_GEOMETRY.animationMs}
+                onMouseEnter={(_entry, index) => setPreviewSegment(segments[index]?.label ?? null)}
+                onMouseLeave={() => setPreviewSegment(null)}
+              >
+                {segments.map((s, i) => <Cell key={i} className="donut-sector" fill={s.color} opacity={!activeLabel || s.label === activeLabel ? 1 : 0.3} />)}
+              </Pie>
+              <Tooltip content={<ChartTip unit={unit} />} position={{ x: 0 }} />
+            </PieChart>
+          </ResponsiveContainer>
+          <div className="donut-total" aria-hidden="true">
+            <span>{activeSegment?.label ?? "total"}</span>
+            <strong>{unit} {fmtAxis(activeSegment?.value ?? total)}</strong>
+            {activePercent != null && <small>{activePercent}%</small>}
+          </div>
+        </div>
+        <ol className="chart-legend donut-legend" aria-label={`Inspeccionar ${label.toLocaleLowerCase("es-PE")}`}>
+          {segments.map((s) => (
+            <li key={s.label}>
+              <button
+                type="button"
+                className="donut-legend-button"
+                aria-pressed={selectedAvailable === s.label}
+                aria-label={`${selectedAvailable === s.label ? "Quitar destaque de" : "Destacar"} ${s.label}: ${unit} ${fmtValue(s.value)}, ${Math.round((s.value / total) * 100)}%`}
+                onClick={() => setSelectedSegment((current) => current === s.label ? null : s.label)}
+                onPointerEnter={() => setPreviewSegment(s.label)}
+                onPointerLeave={() => setPreviewSegment(null)}
+                onFocus={() => setPreviewSegment(s.label)}
+                onBlur={() => setPreviewSegment(null)}
+              >
+                <span className="legend-line" style={{ background: s.color }} aria-hidden="true" />
+                <span>{s.label}</span>
+                <strong>{unit} {fmtValue(s.value)}</strong>
+                <small>{Math.round((s.value / total) * 100)}%</small>
+              </button>
+            </li>
+          ))}
+        </ol>
+      </div>
+      <SrTable caption={label} cols={["Categoría", "Monto", "%"]} rows={segments.map((s) => [s.label, `${unit} ${fmtValue(s.value)}`, `${Math.round((s.value / total) * 100)}%`])} />
+    </Frame>
+  );
+}

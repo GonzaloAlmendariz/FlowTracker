@@ -1,0 +1,25 @@
+{
+  "name": "FlowTracker",
+  "short_name": "FlowTracker",
+  "description": "Registra movimientos personales y sincronízalos de forma cifrada.",
+  "lang": "es-PE",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "display_override": ["standalone", "minimal-ui", "browser"],
+  "orientation": "any",
+  "background_color": "#F2F0E6",
+  "theme_color": "#839BA4",
+  "shortcuts": [
+    {
+      "name": "Registrar movimiento",
+      "short_name": "Registrar",
+      "url": "/#captura",
+      "icons": [{ "src": "/icons/ft-192.png", "sizes": "192x192", "type": "image/png" }]
+    }
+  ],
+  "icons": [
+    { "src": "/icons/ft-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/ft-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+  ]
+}

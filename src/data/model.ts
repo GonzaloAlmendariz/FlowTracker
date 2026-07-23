@@ -2,7 +2,7 @@
 // with a discriminated `kind` (income | expense | transfer). Double-entry is correct
 // UNDERNEATH (a transfer touches two ledgers); the UI shows one simple movement on
 // top. Money is integer minor units (see money.ts) and inherits currency from the
-// account/card it touches — a Movement has no currency of its own.
+// account or card currency lane it touches — a Movement has no free-standing currency.
 //
 // Every syncable record carries `id` + `updatedAt` (ms) + soft-delete `deletedAt`
 // tombstone: the substrate for LWW sync (ADR-0002). Colors/icons are SEMANTIC KEYS
@@ -65,6 +65,7 @@ export interface LedgerRef {
   kind: LedgerRefKind;
   id: string;
   profileId?: string;
+  currency?: string; // required to disambiguate a multi-currency card lane
 }
 
 // ---- movement (unified ledger) -------------------------------------------------
@@ -114,6 +115,7 @@ export interface ExpenseMovement extends MovementBase {
   paymentMethod: PaymentMethod;
   accountId?: string; // required when paymentMethod === "debit" — the FUNDING account
   cardId?: string; // required when paymentMethod === "credit"
+  cardCurrency?: string; // required for new purchases on a multi-currency card
   paymentMedium?: PaymentMedium; // the INSTRUMENT (Yape/Plin/débito/efectivo…), independent of accountId
   categoryId: string;
   behavior: ExpenseBehavior;
@@ -143,6 +145,8 @@ type MovementDraft =
 export interface Account extends Versioned {
   name: string;
   bankName?: string;
+  /** Shared profile only: local profile ids of the people who hold this account. */
+  holderProfileIds?: string[];
   kind: AccountKind;
   liquidity?: Liquidity;
   currency: string; // ISO 4217
@@ -157,11 +161,15 @@ export interface Account extends Versioned {
 export interface CreditCard extends Versioned {
   name: string;
   issuerName?: string;
-  currency: string;
-  creditLimitMinor: Minor;
+  currency: string; // default consumption lane; legacy cards use this as their only currency
+  currencies?: string[]; // currencies in which consumption, debt, and payment are recorded
+  creditLineCurrency?: string; // contractual currency of the one shared credit line; defaults to `currency`
+  creditLimitMinor: Minor; // one shared line, denominated in `creditLineCurrency ?? currency`
+  creditLimitsMinor?: Record<string, Minor>; // deprecated v3.0 shape; retained only for import compatibility
   closingDay: number; // statement close day (1..31)
   dueDay: number; // payment due day (1..31)
   openingDebtMinor: Minor; // >= 0
+  openingDebtMinorByCurrency?: Record<string, Minor>;
   openingAsOf: string;
   colorRole: ColorRole;
   iconKey: IconKey;
@@ -190,12 +198,15 @@ export interface SavingsGoal extends Versioned {
 // Earmark goals only: reserves/releases part of a real account balance. Moves no money.
 export interface SavingsAllocation extends Versioned {
   goalId: string;
+  accountId?: string; // explicit provenance; legacy rows fall back to the goal's backing account
   amountMinor: Minor; // +reserve / −release
   date: string;
 }
 
 export interface IncomeSource extends Versioned {
   name: string;
+  /** Optional public taxonomy parent. Existing flat sources remain top-level income categories. */
+  parentId?: string;
   colorRole?: ColorRole;
   iconKey?: IconKey;
   emoji?: string;
@@ -233,9 +244,14 @@ export interface RecurringRule extends Versioned {
   categoryId?: string; // expense
   sourceId?: string; // income
   paymentMethod?: PaymentMethod;
+  paymentMedium?: PaymentMedium;
   accountId?: string;
   cardId?: string;
+  cardCurrency?: string;
   behavior?: ExpenseBehavior;
+  time?: string;
+  /** Auto-create due ledger facts. Older planning-only rules leave this unset. */
+  autoPost?: boolean;
   startDate: string;
   endDate?: string;
 }
@@ -261,9 +277,12 @@ export interface ManualFxRate {
 export interface Preferences {
   motion: boolean;
   compact: boolean;
-  startDayOfMonth: number; // 1..28
+  theme?: "light" | "dark"; // interface theme; defaults to light
+  startDayOfMonth: number; // 1..31; short months clamp to their final real day
   manualFxRate?: ManualFxRate;
   combinedCurrencyView?: boolean;
+  /** Optional monthly expense ceiling in the profile base currency (PEN today). */
+  monthlyExpenseBudgetMinor?: Minor;
   updatedAt: number;
 }
 
@@ -382,6 +401,8 @@ export const seedDocument = (profileId: string, now: number, today: string): Pro
 export const demoDocument = (profileId: string, now: number, today: string): ProfileDocument => {
   const date = (daysFromToday: number) => addDays(today, daysFromToday);
   const month = (monthsFromToday: number) => addMonths(today, monthsFromToday);
+  const currentDay = Number(today.slice(8, 10));
+  const currentMonthDate = (day: number) => `${today.slice(0, 7)}-${String(Math.min(day, currentDay)).padStart(2, "0")}`;
   const pen = (value: number) => toMinor(value, "PEN");
   const usd = (value: number) => toMinor(value, "USD");
   const stamp = (iso: string) => Date.parse(`${iso}T12:00:00`) || now;
@@ -409,7 +430,8 @@ export const demoDocument = (profileId: string, now: number, today: string): Pro
     record(date(-150), { id: "g-essentials", name: "Esenciales", colorRole: "housing", emoji: "🏠", budgetMinor: pen(3_500), sortOrder: 0 }),
     record(date(-150), { id: "g-lifestyle", name: "Estilo de vida", colorRole: "leisure", emoji: "✨", budgetMinor: pen(1_250), sortOrder: 1 }),
     record(date(-150), { id: "g-finance", name: "Finanzas", colorRole: "savings", emoji: "📊", budgetMinor: pen(900), sortOrder: 2 }),
-    record(date(-150), { id: "g-work", name: "Trabajo", colorRole: "education", emoji: "💼", budgetMinor: pen(650), sortOrder: 3 })
+    record(date(-150), { id: "g-work", name: "Trabajo", colorRole: "education", emoji: "💼", budgetMinor: pen(650), sortOrder: 3 }),
+    record(date(-150), { id: "g-other", name: "Otros", colorRole: "other", emoji: "•", budgetMinor: pen(200), sortOrder: 4 })
   ];
 
   const categories: Category[] = [
@@ -422,7 +444,7 @@ export const demoDocument = (profileId: string, now: number, today: string): Pro
     record(date(-150), { id: "education", name: "Educación", groupId: "g-work", colorRole: "education", iconKey: "education", emoji: "📚", budgetMinor: pen(380), sortOrder: 6 }),
     record(date(-150), { id: "work", name: "Herramientas de trabajo", groupId: "g-work", colorRole: "services", iconKey: "other", emoji: "🧑‍💻", budgetMinor: pen(270), sortOrder: 7 }),
     record(date(-150), { id: "gifts", name: "Regalos", groupId: "g-lifestyle", colorRole: "other", iconKey: "other", emoji: "🎁", budgetMinor: pen(160), sortOrder: 8 }),
-    record(date(-150), { id: "other", name: "Otros", colorRole: "other", iconKey: "other", emoji: "•", budgetMinor: pen(240), sortOrder: 9 })
+    record(date(-150), { id: "other", name: "Imprevistos", groupId: "g-other", colorRole: "other", iconKey: "other", emoji: "•", budgetMinor: pen(240), sortOrder: 9 })
   ];
 
   const incomeSources: IncomeSource[] = [
@@ -452,8 +474,8 @@ export const demoDocument = (profileId: string, now: number, today: string): Pro
     movement(date(-108), { kind: "income", id: "mov-salary-4", amountMinor: pen(6_800), date: date(-108), time: "09:01", note: "Planilla mensual", accountId: "acc-bank", sourceId: "src-salary", paymentMedium: "transfer", incomeKind: "sueldo" }),
     movement(date(-80), { kind: "income", id: "mov-freelance", amountMinor: pen(2_760), date: date(-80), time: "16:45", note: "Proyecto de investigación", accountId: "acc-bank", sourceId: "src-freelance", paymentMedium: "yape", incomeKind: "otro", grossAmountMinor: pen(3_000), withholdingMinor: pen(240) }),
     movement(date(-52), { kind: "income", id: "mov-bonus", amountMinor: pen(1_200), date: date(-52), time: "10:20", note: "Bono por desempeño", accountId: "acc-bank", sourceId: "src-bonus", paymentMedium: "transfer", incomeKind: "bono", extraordinary: true }),
-    movement(date(-24), { kind: "income", id: "mov-salary-current", amountMinor: pen(6_800), date: date(-24), time: "09:00", note: "Planilla mensual", accountId: "acc-bank", sourceId: "src-salary", paymentMedium: "transfer", incomeKind: "sueldo" }),
-    movement(date(-18), { kind: "income", id: "mov-rent", amountMinor: pen(900), date: date(-18), time: "12:15", note: "Alquiler de cochera", accountId: "acc-bank", sourceId: "src-rent", paymentMedium: "transfer", incomeKind: "otro" }),
+    movement(currentMonthDate(1), { kind: "income", id: "mov-salary-current", amountMinor: pen(6_800), date: currentMonthDate(1), time: "09:00", note: "Planilla mensual", accountId: "acc-bank", sourceId: "src-salary", paymentMedium: "transfer", incomeKind: "sueldo" }),
+    movement(currentMonthDate(2), { kind: "income", id: "mov-rent", amountMinor: pen(900), date: currentMonthDate(2), time: "12:15", note: "Alquiler de cochera", accountId: "acc-bank", sourceId: "src-rent", paymentMedium: "transfer", incomeKind: "otro" }),
     movement(date(-120), { kind: "expense", id: "mov-rent-4", amountMinor: pen(1_650), date: date(-120), time: "08:40", note: "Alquiler departamento", paymentMethod: "debit", accountId: "acc-bank", paymentMedium: "transfer", categoryId: "housing", behavior: "fixed", recurringRuleId: "rule-rent" }),
     movement(date(-92), { kind: "expense", id: "mov-rent-3", amountMinor: pen(1_650), date: date(-92), time: "08:35", note: "Alquiler departamento", paymentMethod: "debit", accountId: "acc-bank", paymentMedium: "transfer", categoryId: "housing", behavior: "fixed", recurringRuleId: "rule-rent" }),
     movement(date(-64), { kind: "expense", id: "mov-rent-2", amountMinor: pen(1_650), date: date(-64), time: "08:50", note: "Alquiler departamento", paymentMethod: "debit", accountId: "acc-bank", paymentMedium: "transfer", categoryId: "housing", behavior: "fixed", recurringRuleId: "rule-rent" }),
@@ -492,6 +514,7 @@ export const demoDocument = (profileId: string, now: number, today: string): Pro
     preferences: {
       ...defaultPreferences(now),
       startDayOfMonth: 1,
+      monthlyExpenseBudgetMinor: pen(6_500),
       combinedCurrencyView: true,
       manualFxRate: { base: "PEN", rates: { USD: 3.7 }, asOf: date(-1) }
     },

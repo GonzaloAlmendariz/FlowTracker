@@ -1,0 +1,4 @@
+interface:
+  display_name: "Govern Visual Harmony"
+  short_description: "Direct and audit UI composition across the identity and frontend builders"
+  default_prompt: "Use $govern-visual-harmony to govern the visual-harmony layer: Mode A directs the Harmony Contract + token/implementation briefs that create-app-identity encodes and build-branded-react-app implements; Mode B audits conformance (grid, spacing scale, alignment, proximity, repetition, Gestalt, balance, hierarchy, tokens, Swiss style) and issues an evidence-backed verdict."

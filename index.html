@@ -3,10 +3,17 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'self'; object-src 'none'; form-action 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' http://127.0.0.1:* ws://127.0.0.1:*; worker-src 'self' blob:; manifest-src 'self'" />
     <meta name="theme-color" content="#F3EBD7" />
-    <meta name="description" content="Flow Catcher — entiende la forma de tu dinero." />
-    <link rel="icon" href="/generated/flow-catcher-mark.svg" type="image/svg+xml" />
-    <title>Flow Catcher</title>
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="apple-mobile-web-app-title" content="FlowTracker" />
+    <meta name="description" content="FlowTracker — entiende la forma de tu dinero." />
+    <link rel="icon" href="/generated/flowtracker-mark.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/icons/ft-192.png" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <title>FlowTracker</title>
   </head>
   <body>
     <div id="root"></div>

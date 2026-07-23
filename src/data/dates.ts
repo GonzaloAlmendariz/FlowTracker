@@ -22,7 +22,15 @@ export const isValidISODate = (iso: unknown): iso is string => {
   return !Number.isNaN(d.getTime()) && toISODate(d) === iso;
 };
 
-export const todayISO = (): string => toISODate(new Date());
+// FlowTracker reasons in Peru wall-clock time (America/Lima, UTC-5) regardless of the
+// device timezone, so "today", statement cycles, and due dates match the user's day.
+export const APP_TIME_ZONE = "America/Lima";
+const peruDateFmt = new Intl.DateTimeFormat("en-CA", { timeZone: APP_TIME_ZONE, year: "numeric", month: "2-digit", day: "2-digit" });
+export const todayISO = (): string => peruDateFmt.format(new Date()); // en-CA → YYYY-MM-DD
+
+// Current Peru wall-clock time as "HH:MM" (24h), for defaults and display.
+const peruTimeFmt = new Intl.DateTimeFormat("es-PE", { timeZone: APP_TIME_ZONE, hour: "2-digit", minute: "2-digit", hour12: false });
+export const nowTimeHM = (): string => peruTimeFmt.format(new Date()).replace(/\./g, "").padStart(5, "0");
 
 export const monthKeyOf = (iso: string): string => iso.slice(0, 7); // YYYY-MM
 
@@ -54,3 +62,84 @@ export const dayInMonthOf = (iso: string, day: number): string => {
 };
 
 export const compareISO = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+
+export interface FinancialMonthRange {
+  /** Month shown in the selector. A July cycle can begin in June. */
+  monthKey: string;
+  startDate: string;
+  endDate: string;
+}
+
+const normalizedStartDay = (day: number): number => Math.min(31, Math.max(1, Math.trunc(day) || 1));
+
+/**
+ * Calendar bounds represented by a financial-month label.
+ *
+ * Day 1 keeps the familiar calendar month. For every other start day, the
+ * labelled month is the month in which the cycle ends: "July" with day 25 is
+ * June 25 through July 24. Boundaries clamp to the last real day of short
+ * months, so choosing 31 still produces consecutive, non-overlapping cycles.
+ */
+export const financialMonthRange = (monthKey: string, startDay: number): FinancialMonthRange => {
+  const safeDay = normalizedStartDay(startDay);
+  const anchor = `${monthKey}-01`;
+  if (safeDay === 1) {
+    return {
+      monthKey,
+      startDate: anchor,
+      endDate: addDays(addMonths(anchor, 1), -1)
+    };
+  }
+  const startDate = dayInMonthOf(addMonths(anchor, -1), safeDay);
+  return {
+    monthKey,
+    startDate,
+    endDate: addDays(dayInMonthOf(anchor, safeDay), -1)
+  };
+};
+
+/** Financial-month label containing an ISO date. */
+export const financialMonthKeyOf = (iso: string, startDay: number): string => {
+  const safeDay = normalizedStartDay(startDay);
+  if (safeDay === 1) return monthKeyOf(iso);
+  const boundary = dayInMonthOf(iso, safeDay);
+  return monthKeyOf(compareISO(iso, boundary) >= 0 ? addMonths(iso, 1) : iso);
+};
+
+export const isWithinRange = (iso: string, range: Pick<FinancialMonthRange, "startDate" | "endDate">): boolean =>
+  compareISO(iso, range.startDate) >= 0 && compareISO(iso, range.endDate) <= 0;
+
+/** Inclusive ISO dates. Returns an empty list for a range that has not started. */
+export const datesInRange = (startDate: string, endDate: string): string[] => {
+  if (compareISO(endDate, startDate) < 0) return [];
+  const dates: string[] = [];
+  for (let date = startDate; compareISO(date, endDate) <= 0; date = addDays(date, 1)) dates.push(date);
+  return dates;
+};
+
+/** Full historical cycles, current cycle through today, future cycles empty. */
+export const financialMonthToDate = (monthKey: string, startDay: number, today = todayISO()) => {
+  const range = financialMonthRange(monthKey, startDay);
+  const hasStarted = compareISO(today, range.startDate) >= 0;
+  return {
+    ...range,
+    hasStarted,
+    visibleEndDate: !hasStarted ? addDays(range.startDate, -1) : compareISO(today, range.endDate) < 0 ? today : range.endDate
+  };
+};
+
+// 6×7 grid of ISO dates covering the month of `iso` (Monday-first, incl. spill days).
+export const monthGrid = (iso: string): string[] => {
+  const d = localNoon(iso);
+  d.setDate(1);
+  const firstWeekday = (d.getDay() + 6) % 7; // Mon = 0
+  const start = new Date(d);
+  start.setDate(1 - firstWeekday);
+  const grid: string[] = [];
+  for (let i = 0; i < 42; i++) {
+    const c = new Date(start);
+    c.setDate(start.getDate() + i);
+    grid.push(toISODate(c));
+  }
+  return grid;
+};

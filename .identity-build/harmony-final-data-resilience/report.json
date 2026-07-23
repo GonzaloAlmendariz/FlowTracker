@@ -1,0 +1,77 @@
+{
+  "generatedBy": "govern-visual-harmony/scan-spacing.mjs",
+  "readOnly": true,
+  "tokensFile": "src/generated/tokens.css",
+  "tokensOk": true,
+  "spacingScale": [
+    0,
+    4,
+    8,
+    12,
+    16,
+    20,
+    24,
+    32,
+    40,
+    48
+  ],
+  "typeScale": [
+    11,
+    12,
+    13,
+    15,
+    17,
+    22,
+    28
+  ],
+  "gridModule": 72,
+  "exempt": [
+    0,
+    1,
+    2,
+    44
+  ],
+  "scanned": {
+    "files": 79,
+    "declarations": 2393,
+    "pxOccurrences": 242
+  },
+  "spacing": {
+    "varRefs": 1167,
+    "onScaleLiterals": 0,
+    "magicOccurrences": 0,
+    "exemptOccurrences": 53,
+    "distinctMagicValues": 0,
+    "proportionAdherencePct": 100,
+    "tokenizationRatePct": 100,
+    "rawTokenizableHint": 0
+  },
+  "magicHistogram": [],
+  "magicTotalDistinct": 0,
+  "crossLadderTokens": [],
+  "typeScaleCheck": {
+    "onScale": 1,
+    "magic": 0,
+    "adherencePct": 100,
+    "offenders": []
+  },
+  "moduleMultiples": [
+    72,
+    360,
+    720
+  ],
+  "byFile": [
+    {
+      "file": "src/components/Gallery.tsx",
+      "magic": 0,
+      "onScaleLiterals": 0,
+      "varRefs": 2
+    },
+    {
+      "file": "src/styles.css",
+      "magic": 0,
+      "onScaleLiterals": 0,
+      "varRefs": 1165
+    }
+  ]
+}

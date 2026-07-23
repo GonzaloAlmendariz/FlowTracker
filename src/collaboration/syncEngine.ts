@@ -1,0 +1,186 @@
+import { verifyAndDecryptWorkspaceEvent } from "./crypto";
+import {
+  deserializeCheckpoint,
+  ingestVerifiedEvents,
+  serializeCheckpoint,
+  type EventQuarantineReason,
+  type SerializedEventLogCheckpoint
+} from "./eventLog";
+import type { CollaborationDirectory, EncryptedWorkspaceEvent, VerifiedWorkspaceEvent } from "./model";
+import type { RelayEvent, SyncTransport } from "./transport";
+
+const PUSH_BATCH = 100;
+const PULL_PAGE = 100;
+
+export interface SyncReplicaState {
+  workspaceId: string;
+  cursor: number;
+  checkpoint: SerializedEventLogCheckpoint;
+  outbox: EncryptedWorkspaceEvent[];
+}
+
+export type CryptoQuarantineReason = "unknown-signing-device" | "missing-workspace-key" | "crypto-invalid";
+
+export interface SyncQuarantineItem {
+  relaySequence: number;
+  eventId: string;
+  reason: EventQuarantineReason | CryptoQuarantineReason;
+  /** Ciphertext is retained for recovery/reinspection; never log this field. */
+  envelope: RelayEvent;
+}
+
+export interface RemoteCommit {
+  workspaceId: string;
+  /** Compare-and-swap guard for concurrent tabs/processes. */
+  expectedCursor: number;
+  cursor: number;
+  checkpoint: SerializedEventLogCheckpoint;
+  accepted: VerifiedWorkspaceEvent[];
+  quarantined: SyncQuarantineItem[];
+}
+
+/** Persistence must make each method atomic. Cursor may not advance without events/quarantine. */
+export interface SyncReplicaPersistence {
+  load(workspaceId: string): Promise<SyncReplicaState>;
+  removeOutbox(workspaceId: string, eventIds: string[]): Promise<void>;
+  commitRemote(commit: RemoteCommit): Promise<void>;
+}
+
+export interface SyncKeyResolver {
+  signingKey(deviceId: string): Promise<CryptoKey | null>;
+  workspaceKey(keyVersion: number): Promise<CryptoKey | null>;
+}
+
+export interface SyncRunResult {
+  pushed: number;
+  duplicated: number;
+  pushRejected: Array<{ eventId: string | null; code: string }>;
+  pulled: number;
+  accepted: number;
+  quarantined: number;
+  cursor: number;
+}
+
+export class CollaborationSyncEngine {
+  private activeRun: Promise<SyncRunResult> | null = null;
+
+  constructor(
+    private readonly workspaceId: string,
+    private readonly localDeviceId: string,
+    private readonly transport: SyncTransport,
+    private readonly persistence: SyncReplicaPersistence,
+    private readonly directory: () => CollaborationDirectory,
+    private readonly keys: SyncKeyResolver,
+    private readonly now: () => number = Date.now
+  ) {}
+
+  private async pushOutbox(state: SyncReplicaState): Promise<Pick<SyncRunResult, "pushed" | "duplicated" | "pushRejected">> {
+    let pushed = 0;
+    let duplicated = 0;
+    const pushRejected: Array<{ eventId: string | null; code: string }> = [];
+    for (let offset = 0; offset < state.outbox.length; offset += PUSH_BATCH) {
+      const batch = state.outbox.slice(offset, offset + PUSH_BATCH);
+      const result = await this.transport.push(batch);
+      const durableIds = [...result.accepted, ...result.duplicates];
+      // Remove only events the relay durably accepted or already possessed. Rejected events
+      // remain in the outbox for visible repair; a network error removes nothing.
+      if (durableIds.length) await this.persistence.removeOutbox(this.workspaceId, durableIds);
+      pushed += result.accepted.length;
+      duplicated += result.duplicates.length;
+      pushRejected.push(...result.rejected);
+    }
+    return { pushed, duplicated, pushRejected };
+  }
+
+  private async inspectRelayEvent(event: RelayEvent): Promise<
+    { verified: VerifiedWorkspaceEvent } | { quarantined: SyncQuarantineItem }
+  > {
+    const signingKey = await this.keys.signingKey(event.deviceId);
+    if (!signingKey) return { quarantined: { relaySequence: event.relaySequence, eventId: event.eventId, reason: "unknown-signing-device", envelope: event } };
+    const workspaceKey = await this.keys.workspaceKey(event.keyVersion);
+    if (!workspaceKey) return { quarantined: { relaySequence: event.relaySequence, eventId: event.eventId, reason: "missing-workspace-key", envelope: event } };
+    try {
+      return { verified: await verifyAndDecryptWorkspaceEvent(event, workspaceKey, signingKey) };
+    } catch {
+      return { quarantined: { relaySequence: event.relaySequence, eventId: event.eventId, reason: "crypto-invalid", envelope: event } };
+    }
+  }
+
+  run(): Promise<SyncRunResult> {
+    if (this.activeRun) return this.activeRun;
+    const singleFlight = this.executeRun().finally(() => {
+      if (this.activeRun === singleFlight) this.activeRun = null;
+    });
+    this.activeRun = singleFlight;
+    return singleFlight;
+  }
+
+  private async executeRun(): Promise<SyncRunResult> {
+    const initial = await this.persistence.load(this.workspaceId);
+    if (initial.workspaceId !== this.workspaceId) throw new Error("La réplica cargada pertenece a otro workspace.");
+    const pushed = await this.pushOutbox(initial);
+
+    let cursor = initial.cursor;
+    let checkpoint = deserializeCheckpoint(initial.checkpoint);
+    let pulled = 0;
+    let accepted = 0;
+    let quarantined = 0;
+    let hasMore = true;
+
+    while (hasMore) {
+      const page = await this.transport.pull(cursor, PULL_PAGE);
+      if (page.nextCursor < cursor) throw new Error("El relay intentó retroceder el cursor.");
+      let relaySequence = cursor;
+      for (const event of page.events) {
+        if (event.workspaceId !== this.workspaceId) throw new Error("El relay mezcló workspaces en una página.");
+        if (!Number.isSafeInteger(event.relaySequence) || event.relaySequence <= relaySequence) {
+          throw new Error("El relay entregó cursores fuera de orden.");
+        }
+        relaySequence = event.relaySequence;
+      }
+      if (page.nextCursor !== relaySequence) throw new Error("El cursor del relay omite o inventa eventos.");
+      const verified: VerifiedWorkspaceEvent[] = [];
+      const quarantineItems: SyncQuarantineItem[] = [];
+      for (const event of page.events) {
+        const inspected = await this.inspectRelayEvent(event);
+        if ("verified" in inspected) verified.push(inspected.verified);
+        else quarantineItems.push(inspected.quarantined);
+      }
+
+      const ingested = ingestVerifiedEvents(verified, this.directory(), this.workspaceId, this.now(), checkpoint);
+      for (const rejected of ingested.quarantined) {
+        const relay = page.events.find((candidate) => candidate.eventId === rejected.event.eventId);
+        if (relay) quarantineItems.push({
+          relaySequence: relay.relaySequence,
+          eventId: relay.eventId,
+          reason: rejected.reason,
+          envelope: relay
+        });
+      }
+
+      // Relay duplicates already present in the local checkpoint need no projection update.
+      const newAccepted = ingested.accepted;
+      checkpoint = ingested.checkpoint;
+      const nextCursor = page.nextCursor;
+      await this.persistence.commitRemote({
+        workspaceId: this.workspaceId,
+        expectedCursor: cursor,
+        cursor: nextCursor,
+        checkpoint: serializeCheckpoint(checkpoint),
+        accepted: newAccepted,
+        quarantined: quarantineItems
+      });
+      // Ack only after the atomic local commit succeeds.
+      await this.transport.acknowledge(this.localDeviceId, nextCursor);
+
+      pulled += page.events.length;
+      accepted += newAccepted.length;
+      quarantined += quarantineItems.length;
+      cursor = nextCursor;
+      hasMore = page.hasMore;
+      if (!page.events.length && page.hasMore) throw new Error("El relay declaró más datos sin entregar una página.");
+    }
+
+    return { ...pushed, pulled, accepted, quarantined, cursor };
+  }
+}

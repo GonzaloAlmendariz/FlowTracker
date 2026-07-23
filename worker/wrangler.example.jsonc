@@ -1,0 +1,22 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "flowtracker-private",
+  "main": "worker/index.js",
+  "compatibility_date": "2026-07-22",
+  "assets": {
+    "directory": "dist",
+    "binding": "ASSETS",
+    "run_worker_first": ["/api/sync/*"]
+  },
+  "vars": {
+    "SYNC_ALLOWED_ORIGINS": "flowtracker://app"
+  },
+  "d1_databases": [
+    {
+      "binding": "SYNC_DB",
+      "database_name": "flowtracker-sync",
+      "database_id": "REPLACE_WITH_D1_DATABASE_ID",
+      "migrations_dir": "worker/migrations"
+    }
+  ]
+}

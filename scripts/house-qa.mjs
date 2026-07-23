@@ -7,40 +7,65 @@ import path from "node:path";
 const baseUrl = process.argv[2] || "http://127.0.0.1:4173";
 const outputRoot = path.resolve(process.argv[3] || ".identity-build/qa-house-preview");
 fs.mkdirSync(outputRoot, { recursive: true });
+const MACBOOK_AIR_15 = Object.freeze({ width: 1440, height: 932 });
+const DESKTOP_COMPACT_HEIGHT = Object.freeze({ width: 1366, height: 641 });
 
+const manifest = JSON.parse(fs.readFileSync(path.resolve("identity.json"), "utf8"));
 const identity = {
-  version: "1.1.0",
-  manifestHash: "sha256:7dc104fa814e7f4221fa3b21ea3804e21a384a7cf4e8b762c16c8ab2ce3ac9cf",
-  build: "local-vite-1.1.0-preview"
+  version: manifest.identity.version,
+  manifestHash: manifest.identity.manifest_hash,
+  build: `local-vite-${manifest.identity.version}-preview`
 };
 
 const browser = await chromium.launch({ headless: true });
 const iterations = [];
 
-async function inspect({ id, name, route, viewport, reducedMotion = false, houseChecks = false }) {
+async function inspect({ id, name, route, viewport, reducedMotion = false, houseChecks = false, collapseRail = false, tab, searchChecks = false }) {
   const context = await browser.newContext({ viewport, reducedMotion: reducedMotion ? "reduce" : "no-preference" });
   const page = await context.newPage();
   const runtimeErrors = [];
   page.on("pageerror", (error) => runtimeErrors.push(error.message));
   page.on("console", (message) => message.type() === "error" && runtimeErrors.push(message.text()));
-  await page.goto(`${baseUrl}/#${route}`, { waitUntil: "networkidle" });
-  await page.waitForTimeout(280);
 
-  const measurements = await page.evaluate(({ checkHouse, reduce }) => {
+  // Every inspection runs against the same rich fictional profile, but each
+  // context remains isolated from the user's local browser data.
+  await page.goto(`${baseUrl}/#lab/data`, { waitUntil: "networkidle" });
+  await page.getByRole("button", { name: /Cargar demo completa/ }).click();
+  await page.getByRole("button", { name: "Cargar demo", exact: true }).click();
+  await page.getByRole("status").filter({ hasText: "Demo completa cargada" }).waitFor();
+  await page.goto(`${baseUrl}/#${route}`, { waitUntil: "networkidle" });
+  if (tab) {
+    await page.getByRole("tab", { name: tab }).click();
+    if (tab === "Flujo de caja") await page.locator(".chart table.sr-only").first().waitFor({ state: "attached" });
+  }
+  if (collapseRail) {
+    await page.getByRole("button", { name: "Colapsar el menú" }).click();
+    await page.waitForTimeout(450);
+  } else {
+    await page.waitForTimeout(reducedMotion ? 40 : 560);
+  }
+
+  const measurements = await page.evaluate(({ reduce }) => {
     const pick = (selector) => document.querySelector(selector);
     const css = (selector) => {
       const node = pick(selector);
       return node ? getComputedStyle(node) : null;
     };
     const rect = (selector) => pick(selector)?.getBoundingClientRect() ?? null;
-    const topbar = css(".topbar");
+    const visible = (node) => {
+      if (!node) return false;
+      const style = getComputedStyle(node);
+      const box = node.getBoundingClientRect();
+      return style.display !== "none" && style.visibility !== "hidden" && box.width > 0 && box.height > 0;
+    };
     const sidebarRect = rect(".sidebar");
+    const sidebarStyle = css(".sidebar");
     const main = css(".main-content");
-    const period = css(".period-pill.current");
+    const monthRect = rect(".month-label");
     const metric = css(".metric > strong");
     const paper = css(".paper-section");
-    const pageFrame = css(".page-frame-body");
-    const transactionSvg = css(".transaction-icon svg");
+    const transactionSvg = css(".sidebar nav svg");
+    const topbar = css(".topbar");
     const toggles = [...document.querySelectorAll(".toggle")].map((node) => {
       const knob = node.querySelector("span");
       return {
@@ -50,85 +75,210 @@ async function inspect({ id, name, route, viewport, reducedMotion = false, house
         knobLeft: knob ? Number.parseFloat(getComputedStyle(knob).left) : null
       };
     });
-    const mobileAdd = rect(".mobile-add");
-    const bottomNav = css(".bottom-nav");
-    const commandAdds = [...document.querySelectorAll('button[aria-label="Añadir movimiento"]')]
-      .filter((node) => getComputedStyle(node).display !== "none").length;
+    const mobileAddRect = rect(".command-actions .command-add") ?? rect(".mobile-add");
+    const searchRect = rect(".flow-searchbar");
+    const searchInputRect = rect("#transaction-search");
+    const runningAnimations = document.getAnimations({ subtree: true }).filter((animation) => animation.playState === "running");
+    const nonInstantAnimationList = runningAnimations.filter((animation) => {
+      const timing = animation.effect?.getComputedTiming();
+      const duration = typeof timing?.duration === "number" ? timing.duration : 0;
+      return duration > 1;
+    });
+    const nonInstantAnimationDetails = nonInstantAnimationList.map((animation) => {
+      const target = animation.effect?.target;
+      const timing = animation.effect?.getComputedTiming();
+      return {
+        target: target instanceof Element ? `${target.tagName.toLowerCase()}.${String(target.className || "").replaceAll(" ", ".")}` : "unknown",
+        duration: typeof timing?.duration === "number" ? timing.duration : null,
+        currentTime: typeof animation.currentTime === "number" ? animation.currentTime : null
+      };
+    });
+    const visibleAddCommands = [...document.querySelectorAll(".add-command, .mobile-add")].filter(visible).length;
+    const navLabel = pick(".sidebar nav a span");
+    const homeOverview = pick(".home-view") ? {
+      carousels: document.querySelectorAll(".home-view .card-carousel").length,
+      budgets: document.querySelectorAll('.home-view .budget-pulse[aria-label="Pulso del presupuesto"]').length,
+      recent: document.querySelectorAll('.home-view .recent-section[aria-label="Actividad reciente"]').length,
+      budgetRows: document.querySelectorAll(".home-view .budget-item").length,
+      recentRows: document.querySelectorAll(".home-view .recent-section .transaction-row").length,
+      metricBands: document.querySelectorAll(".home-view .metrics-strip").length,
+      overviewKpis: document.querySelectorAll(".home-view .overview-kpis").length
+    } : null;
+    const navRail = pick(".nav-subtabs");
+    const activeSubtab = navRail?.querySelector(".nav-subtab.current") ?? null;
+    const activeParent = pick(".sidebar nav a.current.parent");
+    const generated = (value) => Boolean(value && !["none", "normal", '""'].includes(value));
+    const navHierarchy = navRail && activeSubtab && activeParent ? {
+      inlineBorder: Number.parseFloat(getComputedStyle(navRail).borderInlineStartWidth),
+      connector: generated(getComputedStyle(navRail, "::before").content),
+      activeMarker: generated(getComputedStyle(activeSubtab, "::before").content),
+      parentMarker: generated(getComputedStyle(activeParent, "::after").content),
+      activeShaded: !["transparent", "rgba(0, 0, 0, 0)"].includes(getComputedStyle(activeSubtab).backgroundColor),
+      parentShaded: getComputedStyle(activeParent).backgroundImage !== "none"
+        || !["transparent", "rgba(0, 0, 0, 0)"].includes(getComputedStyle(activeParent).backgroundColor)
+    } : null;
+    const topLevelLinks = [...document.querySelectorAll(".sidebar nav > .nav-item > a")];
+    const publicNavigation = {
+      labels: topLevelLinks.map((link) => link.textContent?.trim() ?? ""),
+      currentLabel: topLevelLinks.find((link) => link.classList.contains("current"))?.textContent?.trim() ?? "",
+      currentHref: topLevelLinks.find((link) => link.classList.contains("current"))?.getAttribute("href") ?? ""
+    };
+    const calendarInstrument = pick(".financial-calendar-instrument");
+    const financialCalendar = calendarInstrument ? {
+      instruments: document.querySelectorAll(".financial-calendar-instrument").length,
+      directHeadings: [...calendarInstrument.children].filter((child) => child.classList.contains("panel-head")).length,
+      grids: calendarInstrument.querySelectorAll('[role="grid"][aria-label="Días clave del mes"]').length,
+      cells: calendarInstrument.querySelectorAll('[role="gridcell"]').length,
+      legends: calendarInstrument.querySelectorAll(".ov-cal-legend li").length,
+      summaries: calendarInstrument.querySelectorAll(".ov-cal-summary").length,
+      inspectors: calendarInstrument.querySelectorAll(".ov-cal-inspector").length,
+      selectedDays: calendarInstrument.querySelectorAll('.ov-cal-day[aria-selected="true"]').length,
+      valueDays: calendarInstrument.querySelectorAll(".ov-cal-values").length,
+      dailyTotals: calendarInstrument.querySelectorAll(".ov-cal-day-totals > div").length,
+      selectedHomeTabs: document.querySelectorAll('[aria-label="Vistas de Inicio"] [role="tab"][aria-selected="true"]').length,
+      contained: calendarInstrument.scrollWidth <= calendarInstrument.clientWidth + 1
+    } : null;
 
     return {
       title: document.title,
+      route: window.location.hash.slice(1),
       h1: pick("h1")?.textContent?.trim() ?? "",
-      mainVisible: Boolean(rect("main")?.width),
+      mainVisible: visible(pick("main")),
       bodyWidth: document.body.scrollWidth,
       viewportWidth: document.documentElement.clientWidth,
-      checkHouse,
-      topbar: topbar && {
-        display: topbar.display,
-        borderRadius: topbar.borderRadius,
-        backdropFilter: topbar.backdropFilter || topbar.webkitBackdropFilter
+      sidebar: sidebarRect && {
+        x: sidebarRect.x,
+        width: sidebarRect.width,
+        right: sidebarRect.right,
+        borderRadius: sidebarStyle?.borderRadius,
+        backdropFilter: sidebarStyle?.backdropFilter || sidebarStyle?.webkitBackdropFilter
       },
-      sidebar: sidebarRect && { x: sidebarRect.x, width: sidebarRect.width, right: sidebarRect.right },
       mainMarginLeft: main?.marginLeft ?? null,
-      period: period && { height: period.height, active: pick(".period-pill.current")?.getAttribute("aria-current") },
-      disabledPeriods: document.querySelectorAll(".period-pill:disabled").length,
+      railCollapsed: pick(".app-shell")?.classList.contains("rail-collapsed") ?? false,
+      navLabelVisible: visible(navLabel),
+      month: monthRect && {
+        width: monthRect.width,
+        height: monthRect.height,
+        label: pick(".month-label")?.getAttribute("aria-label")
+      },
       metric: metric && { fontSize: metric.fontSize, fontWeight: metric.fontWeight },
       paperBackdropFilter: paper?.backdropFilter ?? null,
       transactionStrokeWidth: transactionSvg?.strokeWidth ?? null,
+      topbarDisplay: topbar?.display ?? null,
       toggles,
-      pageFrameDuration: pageFrame?.animationDuration ?? null,
-      reducedMotion: reduce,
-      mobileAdd: mobileAdd && { width: mobileAdd.width, height: mobileAdd.height },
-      bottomNavDisplay: bottomNav?.display ?? null,
-      commandAdds
+      mobileAdd: mobileAddRect && { width: mobileAddRect.width, height: mobileAddRect.height },
+      bottomNavDisplay: css(".bottom-nav")?.display ?? null,
+      search: searchRect && {
+        x: searchRect.x,
+        right: searchRect.right,
+        width: searchRect.width,
+        inputWidth: searchInputRect?.width ?? 0
+      },
+      chartTables: document.querySelectorAll(".chart table.sr-only").length,
+      homeOverview,
+      navHierarchy,
+      publicNavigation,
+      financialCalendar,
+      visibleAddCommands,
+      runningAnimations: runningAnimations.length,
+      nonInstantAnimations: nonInstantAnimationList.length,
+      nonInstantAnimationDetails,
+      reducedMotion: reduce
     };
-  }, { checkHouse: houseChecks, reduce: reducedMotion });
+  }, { reduce: reducedMotion });
 
   const assertions = {
-    renders: measurements.mainVisible && measurements.h1.length > 0,
+    renders: measurements.mainVisible && measurements.h1.length > 0 && (measurements.route === route || measurements.route.startsWith(`${route}/`)),
     noHorizontalOverflow: measurements.bodyWidth <= measurements.viewportWidth + 1,
     noRuntimeErrors: runtimeErrors.length === 0,
-    singleVisibleAddCommand: measurements.commandAdds === 1
+    singleVisibleAddCommand: measurements.visibleAddCommands === 1
   };
 
   if (houseChecks) {
     Object.assign(assertions, {
-      materialCommandBar: measurements.topbar?.display === "grid"
-        && Number.parseFloat(measurements.topbar.borderRadius) >= 16
-        && measurements.topbar.backdropFilter !== "none",
-      railFootprint240: measurements.sidebar?.x === 12
-        && measurements.sidebar?.width === 216
-        && measurements.sidebar?.right === 228
-        && measurements.mainMarginLeft === "240px",
-      periodControl: measurements.period?.height === "34px"
-        && measurements.period.active === "date"
-        && measurements.disabledPeriods === 2,
-      kpiBand: measurements.metric?.fontSize === "21px"
-        && Number.parseInt(measurements.metric.fontWeight, 10) >= 800,
+      materialRail: measurements.sidebar?.x === 12
+        && measurements.sidebar?.width === 184
+        && measurements.sidebar?.right === 196
+        && measurements.sidebar?.borderRadius === "20px"
+        && measurements.sidebar?.backdropFilter !== "none",
+      contentOffset208: measurements.mainMarginLeft === "208px",
+      governedMonthControl: measurements.month?.height === 34
+        && measurements.month.width >= 152
+        && measurements.month.label?.startsWith("Mes:"),
+      overviewArchitecture: measurements.homeOverview?.carousels === 1
+        && measurements.homeOverview.budgets === 1
+        && measurements.homeOverview.recent === 1
+        && measurements.homeOverview.budgetRows === 3
+        && measurements.homeOverview.recentRows === 5
+        && measurements.homeOverview.metricBands === 0
+        && measurements.homeOverview.overviewKpis === 0,
+      shadingOnlyNavigation: measurements.navHierarchy?.inlineBorder === 0
+        && measurements.navHierarchy.connector === false
+        && measurements.navHierarchy.activeMarker === false
+        && measurements.navHierarchy.parentMarker === false
+        && measurements.navHierarchy.activeShaded
+        && measurements.navHierarchy.parentShaded,
       solidDataSurface: !measurements.paperBackdropFilter || measurements.paperBackdropFilter === "none",
       twoLayerIconography: Number.parseFloat(measurements.transactionStrokeWidth) === 1.5
     });
   }
 
+  if (collapseRail) {
+    Object.assign(assertions, {
+      collapsedRailGeometry: measurements.railCollapsed
+        && measurements.sidebar?.x === 8
+        && measurements.sidebar?.width === 48
+        && measurements.mainMarginLeft === "64px",
+      collapsedRailLabels: measurements.navLabelVisible === false
+    });
+  }
+
   if (route === "settings") {
     Object.assign(assertions, {
-      masterSwitchGeometry: measurements.toggles.length >= 2
+      masterSwitchGeometry: measurements.toggles.length === 3
         && measurements.toggles.every((item) => item.width === 44 && item.height === 24),
       masterSwitchStatePosition: measurements.toggles.some((item) => item.state === "true" && item.knobLeft === 22)
         && measurements.toggles.some((item) => item.state === "false" && item.knobLeft === 2)
     });
   }
 
-  if (viewport.width === 390) {
+  if (route === "credito") {
     Object.assign(assertions, {
-      compactNavigation: measurements.bottomNavDisplay === "grid",
-      compactPrimaryTarget: Number(measurements.mobileAdd?.width) >= 44 && Number(measurements.mobileAdd?.height) >= 44
+      canonicalCreditDestination: measurements.route === "credito"
+        && measurements.publicNavigation.currentLabel === "Crédito"
+        && measurements.publicNavigation.currentHref === "#credito"
+        && !measurements.publicNavigation.labels.includes("Tarjetas")
     });
   }
 
-  if (reducedMotion) {
-    const duration = Number.parseFloat(measurements.pageFrameDuration || "0");
-    assertions.reducedMotion = Number.isFinite(duration) && duration <= 0.001;
+  if (route === "inicio/calendario") {
+    Object.assign(assertions, {
+      exactFinancialCalendar: measurements.financialCalendar?.instruments === 1
+        && measurements.financialCalendar.directHeadings === 1
+        && measurements.financialCalendar.grids === 1
+        && measurements.financialCalendar.cells === 42
+        && measurements.financialCalendar.legends === 3
+        && measurements.financialCalendar.summaries === 1
+        && measurements.financialCalendar.inspectors === 1
+        && measurements.financialCalendar.selectedDays === 1
+        && measurements.financialCalendar.valueDays > 0
+        && measurements.financialCalendar.dailyTotals === 3
+        && measurements.financialCalendar.selectedHomeTabs === 2
+        && measurements.financialCalendar.contained
+    });
   }
+
+  if (searchChecks) {
+    Object.assign(assertions, {
+      desktopSearchContained: measurements.search?.x >= 0
+        && measurements.search.right <= measurements.viewportWidth
+        && measurements.search.width > 0
+        && measurements.search.inputWidth >= 100
+    });
+  }
+
+  if (tab === "Flujo de caja") assertions.chartEquivalents = measurements.chartTables >= 3;
+  if (reducedMotion) assertions.reducedMotion = measurements.nonInstantAnimations === 0;
 
   const screenshot = path.join(outputRoot, `${id}-${name}.png`);
   await page.screenshot({ path: screenshot, fullPage: false, animations: "disabled" });
@@ -148,20 +298,27 @@ async function inspect({ id, name, route, viewport, reducedMotion = false, house
   await context.close();
 }
 
-await inspect({ id: "01", name: "overview-1440-house", route: "overview", viewport: { width: 1440, height: 1000 }, houseChecks: true });
-await inspect({ id: "02", name: "overview-1366", route: "overview", viewport: { width: 1366, height: 900 } });
-await inspect({ id: "03", name: "transactions-1280", route: "transactions", viewport: { width: 1280, height: 800 } });
-await inspect({ id: "04", name: "reports-1024", route: "reports", viewport: { width: 1024, height: 768 } });
-await inspect({ id: "05", name: "overview-390", route: "overview", viewport: { width: 390, height: 844 } });
-await inspect({ id: "06", name: "settings-switches", route: "settings", viewport: { width: 1440, height: 1000 } });
-await inspect({ id: "07", name: "reduced-motion", route: "overview", viewport: { width: 1440, height: 1000 }, reducedMotion: true });
+await inspect({ id: "01", name: "inicio-tarjetas-macbook-air-15", route: "inicio/tarjetas", viewport: MACBOOK_AIR_15, houseChecks: true });
+await inspect({ id: "01b", name: "inicio-tarjetas-1366x641", route: "inicio/tarjetas", viewport: DESKTOP_COMPACT_HEIGHT, houseChecks: true });
+await inspect({ id: "01c", name: "credito-macbook-air-15", route: "credito", viewport: MACBOOK_AIR_15 });
+await inspect({ id: "01d", name: "credito-1366x641", route: "credito", viewport: DESKTOP_COMPACT_HEIGHT });
+await inspect({ id: "02", name: "inicio-tarjetas-collapsed-1366x641", route: "inicio/tarjetas", viewport: DESKTOP_COMPACT_HEIGHT, collapseRail: true });
+await inspect({ id: "03", name: "gastos-macbook-air-15", route: "gastos", viewport: MACBOOK_AIR_15 });
+await inspect({ id: "04", name: "analisis-tendencias-1366x641", route: "analisis", viewport: DESKTOP_COMPACT_HEIGHT, tab: "Flujo de caja" });
+await inspect({ id: "05", name: "cuentas-macbook-air-15", route: "cuentas", viewport: MACBOOK_AIR_15 });
+await inspect({ id: "06", name: "gastos-search-1366x641", route: "gastos", viewport: DESKTOP_COMPACT_HEIGHT, searchChecks: true });
+await inspect({ id: "07", name: "settings-switches-macbook-air-15", route: "settings", viewport: MACBOOK_AIR_15 });
+await inspect({ id: "08", name: "reduced-motion-1366x641", route: "inicio/tarjetas", viewport: DESKTOP_COMPACT_HEIGHT, reducedMotion: true });
+await inspect({ id: "09", name: "inicio-calendario-macbook-air-15", route: "inicio/calendario", viewport: MACBOOK_AIR_15 });
+await inspect({ id: "10", name: "inicio-calendario-1366x641", route: "inicio/calendario", viewport: DESKTOP_COMPACT_HEIGHT });
 
 await browser.close();
 
 const report = {
   build: identity.build,
   baseUrl,
-  result: iterations.every((iteration) => iteration.passed) ? "passed" : "failed",
+  approvedViewports: [`${MACBOOK_AIR_15.width}x${MACBOOK_AIR_15.height}`, `${DESKTOP_COMPACT_HEIGHT.width}x${DESKTOP_COMPACT_HEIGHT.height}`],
+  result: iterations.every((iteration) => iteration.passed && ["1440x932", "1366x641"].includes(iteration.viewport)) ? "passed" : "failed",
   iterations
 };
 fs.writeFileSync(path.join(outputRoot, "house-qa-report.json"), `${JSON.stringify(report, null, 2)}\n`);

@@ -2,8 +2,8 @@
 // sections from the pure selectors, per currency, formatted for display. All numbers
 // are computed here from the store document — nothing is stored.
 
-import { colorVar, iconComponentFor } from "../lib/categoryVisual";
-import type { AccountKind, Liquidity, ProfileDocument } from "../data/model";
+import { colorVar, iconComponentFor } from "../visual-kit/categoryVisual";
+import type { AccountKind, ColorRole, LedgerRef, Liquidity, ProfileDocument } from "../data/model";
 import { formatMoney, type Minor } from "../data/money";
 import { todayISO } from "../data/dates";
 import {
@@ -11,8 +11,11 @@ import {
   availableCredit,
   availableReal,
   balancesByCurrency,
+  cardCurrencies,
   cardDebt,
+  cardDebtInLineCurrency,
   cardDebtTrend,
+  cardLineCurrency,
   currentStatementBalance,
   netWorthByCurrency,
   nextDueDate,
@@ -51,11 +54,13 @@ export interface AccountView {
   id: string;
   name: string;
   bankName?: string;
+  holderProfileIds?: string[];
   kind: AccountKind;
   kindLabel: string;
   liquidityLabel?: string;
   emoji?: string;
   icon: IconComponent;
+  colorRole: ColorRole;
   color: string;
   currency: string;
   balanceMinor: Minor;
@@ -64,19 +69,21 @@ export interface AccountView {
   availableLabel: string;
 }
 
-export const accountViews = (doc: ProfileDocument): AccountView[] =>
+export const accountViews = (doc: ProfileDocument, today = todayISO()): AccountView[] =>
   doc.accounts.filter(live).map((a) => {
     const balanceMinor = accountBalance(doc, a.id);
-    const availableMinor = availableReal(doc, a.id);
+    const availableMinor = availableReal(doc, a.id, today);
     return {
       id: a.id,
       name: a.name,
       bankName: a.bankName,
+      holderProfileIds: a.holderProfileIds,
       kind: a.kind,
       kindLabel: ACCOUNT_KIND_LABEL[a.kind],
       liquidityLabel: a.liquidity ? LIQUIDITY_LABEL[a.liquidity] : undefined,
       emoji: a.emoji,
       icon: iconComponentFor(a.iconKey),
+      colorRole: a.colorRole,
       color: colorVar(a.colorRole),
       currency: a.currency,
       balanceMinor,
@@ -85,6 +92,151 @@ export const accountViews = (doc: ProfileDocument): AccountView[] =>
       availableLabel: formatMoney(availableMinor, a.currency)
     };
   });
+
+export interface AccountLiquidityView {
+  currency: string;
+  accounts: number;
+  balanceMinor: Minor;
+  availableMinor: Minor;
+  committedMinor: Minor;
+  availablePercent: number;
+  balanceLabel: string;
+  availableLabel: string;
+  committedLabel: string;
+}
+
+export const accountLiquidityViews = (doc: ProfileDocument, today = todayISO()): AccountLiquidityView[] => {
+  const accounts = accountViews(doc, today);
+  return [...new Set(accounts.map((account) => account.currency))].map((currency) => {
+    const currencyAccounts = accounts.filter((account) => account.currency === currency);
+    const balanceMinor = currencyAccounts.reduce((sum, account) => sum + account.balanceMinor, 0);
+    const availableMinor = currencyAccounts.reduce((sum, account) => sum + account.availableMinor, 0);
+    const committedMinor = balanceMinor - availableMinor;
+    const availablePercent = balanceMinor > 0 ? Math.round((availableMinor / balanceMinor) * 100) : 0;
+    return {
+      currency,
+      accounts: currencyAccounts.length,
+      balanceMinor,
+      availableMinor,
+      committedMinor,
+      availablePercent,
+      balanceLabel: formatMoney(balanceMinor, currency),
+      availableLabel: formatMoney(availableMinor, currency),
+      committedLabel: formatMoney(committedMinor, currency)
+    };
+  });
+};
+
+export type AccountActivityKind = "income" | "expense" | "transfer";
+export type AccountActivityDirection = "in" | "out";
+
+export interface AccountActivityLegView {
+  accountId: string;
+  accountName: string;
+  direction: AccountActivityDirection;
+  amountMinor: Minor;
+  currency: string;
+  amountLabel: string;
+}
+
+export interface AccountActivityView {
+  id: string;
+  kind: AccountActivityKind;
+  date: string;
+  time?: string;
+  title: string;
+  detail: string;
+  accountIds: string[];
+  legs: AccountActivityLegView[];
+}
+
+/**
+ * One row per ledger fact for Cuentas. Transfers stay single-row movements while
+ * exposing both account legs, so the UI can explain the debit and credit without
+ * presenting the transfer as new income or spending.
+ */
+export const accountActivityViews = (doc: ProfileDocument): AccountActivityView[] => {
+  const accounts = new Map(doc.accounts.filter((account) => account.deletedAt == null).map((account) => [account.id, account]));
+  const cards = new Map(doc.creditCards.filter((card) => card.deletedAt == null).map((card) => [card.id, card]));
+  const goals = new Map(doc.savingsGoals.filter((goal) => goal.deletedAt == null).map((goal) => [goal.id, goal]));
+  const sources = new Map(doc.incomeSources.filter((source) => source.deletedAt == null).map((source) => [source.id, source.name]));
+  const categories = new Map(doc.categories.filter((category) => category.deletedAt == null).map((category) => [category.id, category.name]));
+
+  const ledgerName = (ref: LedgerRef): string => {
+    if (ref.kind === "account") return accounts.get(ref.id)?.name ?? "Cuenta archivada";
+    if (ref.kind === "card") return cards.get(ref.id)?.name ?? "Tarjeta archivada";
+    return goals.get(ref.id)?.name ?? "Meta archivada";
+  };
+
+  const accountLeg = (accountId: string, direction: AccountActivityDirection, amountMinor: Minor): AccountActivityLegView | null => {
+    const account = accounts.get(accountId);
+    if (!account) return null;
+    return {
+      accountId,
+      accountName: account.name,
+      direction,
+      amountMinor,
+      currency: account.currency,
+      amountLabel: formatMoney(amountMinor, account.currency)
+    };
+  };
+
+  return doc.movements
+    .filter((movement) => movement.deletedAt == null)
+    .flatMap((movement): AccountActivityView[] => {
+      if (movement.kind === "income") {
+        const leg = accountLeg(movement.accountId, "in", movement.amountMinor);
+        if (!leg) return [];
+        const source = sources.get(movement.sourceId) ?? "Ingreso";
+        return [{
+          id: movement.id,
+          kind: "income",
+          date: movement.date,
+          time: movement.time,
+          title: movement.note?.trim() || source,
+          detail: source,
+          accountIds: [leg.accountId],
+          legs: [leg]
+        }];
+      }
+
+      if (movement.kind === "expense") {
+        if (movement.paymentMethod !== "debit" || !movement.accountId) return [];
+        const leg = accountLeg(movement.accountId, "out", movement.amountMinor);
+        if (!leg) return [];
+        const category = categories.get(movement.categoryId) ?? "Gasto";
+        return [{
+          id: movement.id,
+          kind: "expense",
+          date: movement.date,
+          time: movement.time,
+          title: movement.note?.trim() || category,
+          detail: category,
+          accountIds: [leg.accountId],
+          legs: [leg]
+        }];
+      }
+
+      const legs = [
+        movement.from.kind === "account" ? accountLeg(movement.from.id, "out", movement.amountMinor) : null,
+        movement.to.kind === "account" ? accountLeg(movement.to.id, "in", movement.amountToMinor ?? movement.amountMinor) : null
+      ].filter((leg): leg is AccountActivityLegView => leg != null);
+      if (!legs.length) return [];
+      const fromName = ledgerName(movement.from);
+      const toName = ledgerName(movement.to);
+      return [{
+        id: movement.id,
+        kind: "transfer",
+        date: movement.date,
+        time: movement.time,
+        title: movement.note?.trim() || "Transferencia",
+        detail: `${fromName} → ${toName}`,
+        accountIds: legs.map((leg) => leg.accountId),
+        legs
+      }];
+    })
+    .sort((a, b) => `${b.date}T${b.time ?? "23:59"}`.localeCompare(`${a.date}T${a.time ?? "23:59"}`));
+};
 
 export const netWorthView = (doc: ProfileDocument): CurrencyAmount[] => asCurrencyAmounts(netWorthByCurrency(doc));
 export const balancesView = (doc: ProfileDocument): CurrencyAmount[] => asCurrencyAmounts(balancesByCurrency(doc));
@@ -97,15 +249,20 @@ export interface CardView {
   issuerName?: string;
   emoji?: string;
   icon: IconComponent;
+  colorRole: ColorRole;
   color: string;
   currency: string;
   debtMinor: Minor;
   currentMinor: Minor;
   nextMinor: Minor;
-  availableMinor: Minor;
+  availableMinor: Minor | null;
   limitMinor: Minor;
-  utilization: number; // 0..1+
-  utilizationPercent: number;
+  lineCurrency: string;
+  lineDebtMinor: Minor | null;
+  utilization: number | null; // 0..1+; null when the shared line needs a missing FX rate
+  utilizationPercent: number | null;
+  estimatedSharedLine: boolean;
+  fxAsOf?: string;
   closingDay: number;
   dueDay: number;
   dueDate?: string;
@@ -115,36 +272,74 @@ export interface CardView {
   nextLabel: string;
   availableLabel: string;
   limitLabel: string;
+  currencyLanes: CardCurrencyView[];
+}
+
+export interface CardCurrencyView {
+  currency: string;
+  debtMinor: Minor;
+  currentMinor: Minor;
+  nextMinor: Minor;
+  debtTrend: Minor[];
+  debtLabel: string;
+  currentLabel: string;
+  nextLabel: string;
 }
 
 export const cardViews = (doc: ProfileDocument, today = todayISO()): CardView[] =>
   doc.creditCards.filter(live).map((c) => {
-    const debtMinor = cardDebt(doc, c.id);
+    const currencyLanes = cardCurrencies(c).map((currency): CardCurrencyView => {
+      const debtMinor = cardDebt(doc, c.id, undefined, currency);
+      const currentMinor = currentStatementBalance(doc, c.id, today, currency);
+      const nextMinor = nextStatementAccruing(doc, c.id, today, currency);
+      return {
+        currency,
+        debtMinor,
+        currentMinor,
+        nextMinor,
+        debtTrend: cardDebtTrend(doc, c.id, 6, today, currency).map((v) => v.minor),
+        debtLabel: formatMoney(debtMinor, currency),
+        currentLabel: formatMoney(currentMinor, currency),
+        nextLabel: formatMoney(nextMinor, currency)
+      };
+    });
+    const primary = currencyLanes.find((lane) => lane.currency === c.currency) ?? currencyLanes[0];
+    const lineCurrency = cardLineCurrency(c);
+    const lineDebtMinor = cardDebtInLineCurrency(doc, c.id);
+    const availableMinor = availableCredit(doc, c.id);
+    const debtMinor = primary?.debtMinor ?? 0;
     const util = utilization(doc, c.id);
+    const estimatedSharedLine = currencyLanes.some((lane) => lane.currency !== lineCurrency && lane.debtMinor !== 0);
     return {
       id: c.id,
       name: c.name,
       issuerName: c.issuerName,
       emoji: c.emoji,
       icon: iconComponentFor(c.iconKey),
+      colorRole: c.colorRole,
       color: colorVar(c.colorRole),
       currency: c.currency,
       debtMinor,
-      currentMinor: currentStatementBalance(doc, c.id, today),
-      nextMinor: nextStatementAccruing(doc, c.id, today),
-      availableMinor: availableCredit(doc, c.id),
+      currentMinor: primary?.currentMinor ?? 0,
+      nextMinor: primary?.nextMinor ?? 0,
+      availableMinor,
       limitMinor: c.creditLimitMinor,
+      lineCurrency,
+      lineDebtMinor,
       utilization: util,
-      utilizationPercent: Math.round(util * 100),
+      utilizationPercent: util == null ? null : Math.round(util * 100),
+      estimatedSharedLine,
+      fxAsOf: estimatedSharedLine ? doc.preferences.manualFxRate?.asOf : undefined,
       closingDay: c.closingDay,
       dueDay: c.dueDay,
       dueDate: nextDueDate(doc, c.id, today),
-      debtTrend: cardDebtTrend(doc, c.id, 6, today).map((v) => v.minor),
-      debtLabel: formatMoney(debtMinor, c.currency),
-      currentLabel: formatMoney(currentStatementBalance(doc, c.id, today), c.currency),
-      nextLabel: formatMoney(nextStatementAccruing(doc, c.id, today), c.currency),
-      availableLabel: formatMoney(availableCredit(doc, c.id), c.currency),
-      limitLabel: formatMoney(c.creditLimitMinor, c.currency)
+      debtTrend: primary?.debtTrend ?? [],
+      debtLabel: currencyLanes.map((lane) => lane.debtLabel).join(" · "),
+      currentLabel: currencyLanes.map((lane) => lane.currentLabel).join(" · "),
+      nextLabel: currencyLanes.map((lane) => lane.nextLabel).join(" · "),
+      availableLabel: availableMinor == null ? "Falta tipo de cambio" : formatMoney(availableMinor, lineCurrency),
+      limitLabel: formatMoney(c.creditLimitMinor, lineCurrency),
+      currencyLanes
     };
   });
 
@@ -166,6 +361,7 @@ export interface GoalView {
   percent: number;
   reservedLabel: string;
   targetLabel: string;
+  monthlyNeededMinor?: Minor; // to reach the target by targetDate
   monthlyNeededLabel?: string; // to reach the target by targetDate
 }
 
@@ -181,7 +377,8 @@ export const goalViews = (doc: ProfileDocument): GoalView[] =>
     const reservedMinor = p?.reservedMinor ?? 0;
     const targetMinor = p?.targetMinor ?? 0;
     const remaining = Math.max(0, targetMinor - reservedMinor);
-    const monthlyNeededLabel = g.targetDate && remaining > 0 ? formatMoney(Math.round(remaining / monthsUntil(g.targetDate, todayISO())), g.currency) : undefined;
+    const monthlyNeededMinor = g.targetDate && remaining > 0 ? Math.round(remaining / monthsUntil(g.targetDate, todayISO())) : undefined;
+    const monthlyNeededLabel = monthlyNeededMinor == null ? undefined : formatMoney(monthlyNeededMinor, g.currency);
     return {
       id: g.id,
       name: g.name,
@@ -198,9 +395,47 @@ export const goalViews = (doc: ProfileDocument): GoalView[] =>
       percent: p?.percent ?? 0,
       reservedLabel: formatMoney(reservedMinor, g.currency),
       targetLabel: formatMoney(targetMinor, g.currency),
+      monthlyNeededMinor,
       monthlyNeededLabel
     };
   });
+
+export interface GoalCurrencySummary {
+  currency: string;
+  goals: number;
+  reservedMinor: Minor;
+  targetMinor: Minor;
+  monthlyGoals: number;
+  monthlyNeededMinor: Minor;
+  percent: number;
+}
+
+/** Monetary goal totals stay in currency lanes; callers must never add these rows. */
+export const goalCurrencySummaries = (goals: GoalView[]): GoalCurrencySummary[] => {
+  const summaries = new Map<string, Omit<GoalCurrencySummary, "percent">>();
+  for (const goal of goals) {
+    const current = summaries.get(goal.currency) ?? {
+      currency: goal.currency,
+      goals: 0,
+      reservedMinor: 0,
+      targetMinor: 0,
+      monthlyGoals: 0,
+      monthlyNeededMinor: 0
+    };
+    current.goals += 1;
+    current.reservedMinor += goal.reservedMinor;
+    current.targetMinor += goal.targetMinor;
+    if (goal.monthlyNeededMinor != null) {
+      current.monthlyGoals += 1;
+      current.monthlyNeededMinor += goal.monthlyNeededMinor;
+    }
+    summaries.set(goal.currency, current);
+  }
+  return [...summaries.values()].map((summary) => ({
+    ...summary,
+    percent: summary.targetMinor > 0 ? Math.round((summary.reservedMinor / summary.targetMinor) * 100) : 0
+  }));
+};
 
 export interface OvercommitView {
   accountId: string;

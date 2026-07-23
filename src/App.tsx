@@ -1,14 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  IconAdd,
   IconBalance,
+  IconCard,
   IconClose,
-  IconConfirmed,
   IconContinue,
-  IconDelete,
-  IconDisclosure,
+  IconDebt,
   IconEdit,
-  IconExport,
   IconFilter,
   IconInflow,
   IconOffline,
@@ -18,15 +15,47 @@ import {
   IconPlan,
   IconReports,
   IconRestore,
-  IconSearch,
   IconSettings,
   IconTransactions,
-  IconTune,
   IconWallet
-} from "./lib/icons";
-import { CatchMark, FlowSculpture } from "./components/Brand";
-import { DonutChart, TrendChart } from "./components/Charts";
-import { TransactionDialog } from "./components/TransactionDialog";
+} from "./visual-kit/icons";
+// Recharts is heavy and only appears in Análisis › Tendencias, so defer the whole
+// chart library out of the initial (Inicio) paint behind a lazy boundary.
+const AreaChart = lazy(() => import("./visual-kit/charts").then((m) => ({ default: m.AreaChart })));
+const BalanceTrajectoryChart = lazy(() => import("./visual-kit/charts").then((m) => ({ default: m.BalanceTrajectoryChart })));
+const BarChart = lazy(() => import("./visual-kit/charts").then((m) => ({ default: m.BarChart })));
+const BarDuo = lazy(() => import("./visual-kit/charts").then((m) => ({ default: m.BarDuo })));
+const CategoryConcentrationChart = lazy(() => import("./visual-kit/charts").then((m) => ({ default: m.CategoryConcentrationChart })));
+const CommitmentBurdenChart = lazy(() => import("./visual-kit/charts").then((m) => ({ default: m.CommitmentBurdenChart })));
+const CoverageHistoryChart = lazy(() => import("./visual-kit/charts").then((m) => ({ default: m.CoverageHistoryChart })));
+const DebtUtilizationChart = lazy(() => import("./visual-kit/charts").then((m) => ({ default: m.DebtUtilizationChart })));
+const DonutKit = lazy(() => import("./visual-kit/charts").then((m) => ({ default: m.DonutKit })));
+const GoalFundingHistoryChart = lazy(() => import("./visual-kit/charts").then((m) => ({ default: m.GoalFundingHistoryChart })));
+const KnownCashForecastChart = lazy(() => import("./visual-kit/charts").then((m) => ({ default: m.KnownCashForecastChart })));
+const IncomeTimingChart = lazy(() => import("./visual-kit/charts").then((m) => ({ default: m.IncomeTimingChart })));
+const LineDuo = lazy(() => import("./visual-kit/charts").then((m) => ({ default: m.LineDuo })));
+const MarginHistoryChart = lazy(() => import("./visual-kit/charts").then((m) => ({ default: m.MarginHistoryChart })));
+const MarginRateChart = lazy(() => import("./visual-kit/charts").then((m) => ({ default: m.MarginRateChart })));
+const NetWorthHistoryChart = lazy(() => import("./visual-kit/charts").then((m) => ({ default: m.NetWorthHistoryChart })));
+const SpendingDeviationChart = lazy(() => import("./visual-kit/charts").then((m) => ({ default: m.SpendingDeviationChart })));
+const SpendingPressureHeatmap = lazy(() => import("./visual-kit/charts").then((m) => ({ default: m.SpendingPressureHeatmap })));
+const StackedBarDuo = lazy(() => import("./visual-kit/charts").then((m) => ({ default: m.StackedBarDuo })));
+const UpcomingOutflowChart = lazy(() => import("./visual-kit/charts").then((m) => ({ default: m.UpcomingOutflowChart })));
+const Gallery = lazy(() => import("./visual-kit/gallery").then((m) => ({ default: m.Gallery })));
+import {
+  FtMark, TransactionDialog, DesktopRail, DesktopAccessibilityToolbar,
+  motion as fx, AnimatedNumber, EASE_OUT, MOTION_DURATION, MotionConfig, useMotionReduced,
+  CardCarousel, CommandPalette, FinancialCalendarInstrument, TrendRangeControl,
+  ANALYSIS_TABS, SectionTabs, Select,
+  InlineDeleteConfirmation, KpiTile, KIT_MEDIUM_CHART_COLORS,
+  AccountsView, CreditView, SavingsView, IncomeView, ExpensesView,
+  PageIntro, LoadingView, MoneyMetric, SectionHeading, SettingRow, Toggle,
+  StatusBanner, ToastNotice, ChartLoading, ProfileSelectionHub, ProfilesInstrument, DataResilienceWorkspace,
+  OverviewBudgetInstrument, OverviewRecentActivity,
+  AnalysisTrendsInstrument, AnalysisBudgetInstrument, AnalysisFixedCommitments, AnalysisPatternsInstrument, AnalysisTemporalPressureInstrument,
+  AnalysisFinancialHealthInstrument, AnalysisIncomeMarginInstrument, AnalysisIncomeStructurePanel, AnalysisDebtSavingsInstrument, AnalysisCashLowInstrument, AnalysisExpenseActivityInstrument, AnalysisCommitmentBurdenPanel, AnalysisReportInstrument, AnalysisIndicatorsInstrument, AnalysisKpiWorkspace, KIT_IDENTITY_VERSION
+} from "./visual-kit/components";
+import type { SectionTabDefinition } from "./visual-kit/components";
 import { store, useStore } from "./state/useStore";
 import {
   accountOptions,
@@ -35,68 +64,73 @@ import {
   currency,
   dateLabel,
   displayCategories,
+  displayCategoryGroups,
   displayTransactions,
-  displayTrend,
+  displayTrendWindow,
   mediumKeyLabel,
   type DisplayCategory,
   type DisplayTx,
   type LedgerOption,
   type MovementForm,
+  type TrendHorizon,
   type TrendPoint
 } from "./state/display";
-import { AccountsView, CreditView, SavingsView } from "./components/Domains";
-import { Planner } from "./components/Planner";
-import { IncomeView, ExpensesView } from "./components/Flows";
-import { TransactionList } from "./components/TransactionList";
-import { Select } from "./components/Select";
-import { accrualVsCash, netWorthView, type AccrualCashView, type CurrencyAmount } from "./state/views";
-import { budgetPulseByGroup, expensesByHour, fixedCommitments, monthComparison, netWorthTrend, spendingByMedium, spendingPace } from "./data/selectors";
-import { KpiTile, HourHeatMap } from "./components/KpiTile";
+import { accrualVsCash, cardViews, netWorthView, type AccrualCashView, type CurrencyAmount } from "./state/views";
+import { averageMonthlyExpense, budgetPulseByGroup, cashTrajectory, categoryConcentration, expenseCoverageTrend, expensesByHour, fixedCommitments, goalFundingPace, incomeSourceConcentration, incomeTimingProfile, knownCashForecast, liquidBalancesByCurrency, monthComparison, monthlyCardFlow, monthlyCashLowPoints, monthlyCommitmentBurden, monthlyExpenseActivity, monthlyExpenseStructure, monthlyGoalFunding, monthlyIncomeStructure, monthlyMarginTrend, monthlySpendingDeviation, netWorthCompositionTrend, netWorthTrend, spendingByMedium, spendingDayConcentration, spendingPace, spendingPressureMatrix, totals as ledgerTotals, weeklyCashFlowProfile } from "./data/selectors";
 import { formatMoney, parseMoneyToMinor } from "./data/money";
-import { monthKeyOf, todayISO } from "./data/dates";
+import { financialMonthKeyOf, financialMonthRange, isWithinRange, localNoon, todayISO } from "./data/dates";
+import { dayMonthLabel, monthLabelLong, monthLabelShort } from "./data/format";
 import { guidance, GUIDANCE_DISCLAIMER, type GuidanceItem } from "./lib/guidance";
 import type { Profile, ProfileDocument } from "./data/model";
+import { parseBackup } from "./data/schema";
+import {
+  NAVIGATION,
+  ROUTE_TITLES,
+  defaultTabForRoute,
+  isMonthScoped,
+  parseNavigationHash,
+  serializeNavigation,
+  tabsForRoute,
+  type RouteId
+} from "./navigation";
+import { usePersonalSync } from "./sync/personal/usePersonalSync";
+import { MobileCapture, PersonalSyncSettings } from "./sync/personal/surfaces";
 
-type RouteId = "overview" | "ingresos" | "gastos" | "cuentas" | "credito" | "ahorros" | "analisis" | "settings";
 type MovementType = "income" | "expense";
 
-const navItems: Array<{ id: RouteId; label: string; icon: typeof IconOverview }> = [
-  { id: "overview", label: "Resumen", icon: IconOverview },
-  { id: "ingresos", label: "Ingresos", icon: IconInflow },
-  { id: "gastos", label: "Gastos", icon: IconOutflow },
-  { id: "cuentas", label: "Cuentas", icon: IconBalance },
-  { id: "credito", label: "Crédito", icon: IconWallet },
-  { id: "ahorros", label: "Ahorros", icon: IconPlan },
-  { id: "analisis", label: "Análisis", icon: IconReports },
-  { id: "settings", label: "Ajustes", icon: IconSettings }
-];
-
-// Sections whose content is split into tabs (shown indented under the section in
-// the sidebar). Only sections that would otherwise overflow one viewport get them.
-const sectionTabs: Partial<Record<RouteId, { id: string; label: string; icon: typeof IconOverview }[]>> = {
-  analisis: [
-    { id: "lectura", label: "Lectura", icon: IconOverview },
-    { id: "tendencias", label: "Tendencias", icon: IconInflow },
-    { id: "presupuesto", label: "Presupuesto", icon: IconPlan },
-    { id: "patrones", label: "Patrones", icon: IconPeriod }
-  ]
+const routeIcons: Record<RouteId, typeof IconOverview> = {
+  overview: IconOverview,
+  ingresos: IconInflow,
+  gastos: IconOutflow,
+  cuentas: IconBalance,
+  tarjetas: IconDebt,
+  metas: IconPlan,
+  analisis: IconReports,
+  settings: IconSettings
 };
 
-const routeTitles: Record<RouteId, { eyebrow: string; title: string; subtitle: string }> = {
-  overview: { eyebrow: "RESUMEN", title: "La forma del mes", subtitle: "Tu dinero está encontrando espacio." },
-  ingresos: { eyebrow: "INGRESOS", title: "Lo que entra", subtitle: "Sueldo, extras y fuentes, mes a mes." },
-  gastos: { eyebrow: "GASTOS", title: "Lo que sale", subtitle: "Fijo y variable · débito o crédito." },
-  cuentas: { eyebrow: "CUENTAS", title: "Dónde vive tu dinero", subtitle: "Saldos, disponible real y patrimonio neto." },
-  credito: { eyebrow: "CRÉDITO", title: "Tus tarjetas", subtitle: "Deuda, utilización y pagos, sin duplicar el gasto." },
-  ahorros: { eyebrow: "AHORROS", title: "Tus metas", subtitle: "Reserva o aparta dinero hacia algo concreto." },
-  analisis: { eyebrow: "LECTURA", title: "Análisis", subtitle: "Mira la dirección, no sólo el total." },
-  settings: { eyebrow: "PREFERENCIAS", title: "Ajustes", subtitle: "Tu manera de mirar el flujo." }
+const navItems = NAVIGATION.map((item) => ({ ...item, icon: routeIcons[item.id] }));
+const withIcons = (route: RouteId, icons: readonly (typeof IconOverview)[]) => tabsForRoute(route).map((tab, index) => ({ ...tab, icon: icons[index] ?? IconOverview }));
+const sectionTabs: Partial<Record<RouteId, readonly SectionTabDefinition[]>> = {
+  overview: withIcons("overview", [IconCard, IconPeriod]),
+  ingresos: withIcons("ingresos", [IconTransactions, IconFilter]),
+  gastos: withIcons("gastos", [IconTransactions, IconFilter, IconPlan]),
+  cuentas: withIcons("cuentas", [IconOverview, IconTransactions]),
+  analisis: ANALYSIS_TABS,
+  settings: withIcons("settings", [IconOverview, IconWallet, IconRestore])
+};
+const sectionPanelIds: Partial<Record<RouteId, string>> = {
+  overview: "home-panel",
+  ingresos: "income-panel",
+  gastos: "expenses-panel",
+  cuentas: "accounts-panel",
+  analisis: "analysis-panel",
+  settings: "settings-panel"
 };
 
 interface Totals { income: number; expense: number; fixed: number; flexible: number; balance: number }
-interface ToastState { message: string; action?: { label: string; run: () => void } }
-
-const isRecord = (value: unknown): value is Record<string, unknown> => Boolean(value) && typeof value === "object" && !Array.isArray(value);
+const expenseEffect = (transaction: DisplayTx): number => transaction.refund ? -transaction.amount : transaction.amount;
+interface ToastState { message: string; tone?: "success" | "error" | "info"; action?: { label: string; run: () => void } }
 
 async function readBackupFile(file: File): Promise<ProfileDocument> {
   if (file.size > 4_000_000) throw new Error("El respaldo supera el límite local de 4 MB.");
@@ -106,71 +140,147 @@ async function readBackupFile(file: File): Promise<ProfileDocument> {
   } catch {
     throw new Error("El archivo no contiene JSON válido.");
   }
-  if (!isRecord(parsed) || parsed.schema !== "flowtracker.local-backup" || parsed.schemaVersion !== 3 || !isRecord(parsed.data)) {
-    throw new Error("El archivo no corresponde a un respaldo compatible de FlowTracker.");
-  }
-  const data = parsed.data as unknown as ProfileDocument;
-  if (!Array.isArray(data.movements) || !Array.isArray(data.accounts) || !Array.isArray(data.categories)) {
-    throw new Error("El respaldo tiene una estructura no permitida.");
-  }
-  return data;
+  const result = parseBackup(parsed); // Zod boundary schema (src/data/schema.ts)
+  if (!result.ok) throw new Error(result.error);
+  return result.data;
 }
-
-const readRoute = (): RouteId => {
-  const hash = window.location.hash.replace("#", "") as RouteId;
-  return navItems.some((item) => item.id === hash) ? hash : "overview";
-};
 
 export default function App() {
   useLargeTextMode();
+  const personalSyncState = usePersonalSync();
+  const systemMotionReduced = useMotionReduced();
   const snapshot = useStore();
   const doc = snapshot.document;
-  const [route, setRoute] = useState<RouteId>(readRoute);
-  const [subTab, setSubTab] = useState<string>(() => sectionTabs[readRoute()]?.[0].id ?? "");
+  const initialLocation = useMemo(() => parseNavigationHash(window.location.hash), []);
+  const [route, setRoute] = useState<RouteId>(initialLocation.route);
+  const [subTab, setSubTab] = useState<string>(initialLocation.subTab);
+  const tabMemory = useRef<Partial<Record<RouteId, string>>>({ [initialLocation.route]: initialLocation.subTab });
   const [dialogOpen, setDialogOpen] = useState(false);
   const [dialogType, setDialogType] = useState<MovementType>("expense");
   const [editing, setEditing] = useState<DisplayTx | null>(null);
   const [toast, setToast] = useState<ToastState | null>(null);
-  const [monthOpen, setMonthOpen] = useState(false);
+  const [profileHubOpen, setProfileHubOpen] = useState(() => snapshot.registry.profiles.length > 1);
+  const [cmdOpen, setCmdOpen] = useState(false);
+  const cmdOpenRef = useRef(false);
+  const commandReturnFocus = useRef<HTMLElement | null>(null);
+  const handleCommandOpenChange = useCallback((nextOpen: boolean) => {
+    if (nextOpen) commandReturnFocus.current = document.activeElement as HTMLElement | null;
+    cmdOpenRef.current = nextOpen;
+    setCmdOpen(nextOpen);
+    if (!nextOpen) {
+      const target = commandReturnFocus.current;
+      window.requestAnimationFrame(() => {
+        if (target?.isConnected && !document.querySelector(".dialog-backdrop")) target.focus();
+      });
+    }
+  }, []);
+  const [expenseSearchRequest, setExpenseSearchRequest] = useState(0);
+  const [labHash, setLabHash] = useState(() => window.location.hash); // dev-only #lab kit route
 
   const transactions = useMemo(() => displayTransactions(doc), [doc]);
   const categories = useMemo(() => displayCategories(doc), [doc]);
-  const trendPoints = useMemo(() => displayTrend(doc), [doc]);
+  const categoryGroups = useMemo(() => displayCategoryGroups(doc), [doc]);
   const accountOpts = useMemo<LedgerOption[]>(() => accountOptions(doc), [doc]);
   const cardOpts = useMemo<LedgerOption[]>(() => cardOptions(doc), [doc]);
-  const monthKey = monthKeyOf(todayISO());
+  const startDayOfMonth = doc.preferences.startDayOfMonth ?? 1;
+  const [monthKey, setMonthKey] = useState(() => financialMonthKeyOf(todayISO(), startDayOfMonth));
   const netWorth = useMemo(() => netWorthView(doc), [doc]);
   const accrual = useMemo(() => accrualVsCash(doc, monthKey), [doc, monthKey]);
   const guidanceItems = useMemo(() => guidance(doc, monthKey), [doc, monthKey]);
 
   const queryState = new URLSearchParams(window.location.search).get("state");
-  const visibleTransactions = queryState === "empty" ? [] : transactions;
+  // Flow views share the selected financial month and never treat future days as actuals.
+  const selectedPeriod = useMemo(() => financialMonthRange(monthKey, startDayOfMonth), [monthKey, startDayOfMonth]);
+  const monthTransactions = useMemo(() => transactions.filter((transaction) => isWithinRange(transaction.date, selectedPeriod)), [transactions, selectedPeriod]);
+  const visibleTransactions = queryState === "empty" ? [] : monthTransactions;
   const isLoading = queryState === "loading";
 
   const motion = doc.preferences.motion;
+  const routeMotionReduced = systemMotionReduced || !motion;
   const compact = doc.preferences.compact;
-  const setMotion = useCallback((value: boolean) => store.setPreference("motion", value), []);
-  const setCompact = useCallback((value: boolean) => store.setPreference("compact", value), []);
+  const [osDark, setOsDark] = useState(() => window.matchMedia?.("(prefers-color-scheme: dark)").matches ?? false);
+  useEffect(() => {
+    const mq = window.matchMedia("(prefers-color-scheme: dark)");
+    const onChange = () => setOsDark(mq.matches);
+    mq.addEventListener("change", onChange);
+    return () => mq.removeEventListener("change", onChange);
+  }, []);
+  const theme = doc.preferences.theme ?? (osDark ? "dark" : "light"); // OS default until the user picks
+  const savePreference = useCallback(<K extends keyof Omit<ProfileDocument["preferences"], "updatedAt">>(key: K, value: ProfileDocument["preferences"][K]) => {
+    const saved = store.setPreference(key, value);
+    if (!saved) setToast({ message: store.getSnapshot().notice?.message ?? "No se pudo guardar la preferencia.", tone: "error" });
+    return saved;
+  }, []);
+  const setMotion = useCallback((value: boolean) => savePreference("motion", value), [savePreference]);
+  const setCompact = useCallback((value: boolean) => savePreference("compact", value), [savePreference]);
+  const setTheme = useCallback((value: "light" | "dark") => savePreference("theme", value), [savePreference]);
+  const setStartDayOfMonth = useCallback((value: number) => {
+    if (savePreference("startDayOfMonth", value)) {
+      setMonthKey(financialMonthKeyOf(todayISO(), value));
+    }
+  }, [savePreference]);
+  // Rail collapse is device-local UI chrome (not synced) — a deliberate toggle, not hover.
+  const [railCollapsed, setRailCollapsed] = useState(() => localStorage.getItem("ft.rail-collapsed") === "1");
+  const toggleRail = useCallback(() => setRailCollapsed((v) => {
+    const next = !v;
+    try {
+      localStorage.setItem("ft.rail-collapsed", next ? "1" : "0");
+      return next;
+    } catch {
+      setToast({ message: "No se pudo guardar el estado de la barra lateral.", tone: "error" });
+      return v;
+    }
+  }), []);
 
   useEffect(() => { document.documentElement.dataset.motion = motion ? "on" : "off"; }, [motion]);
   useEffect(() => { document.documentElement.dataset.density = compact ? "compact" : "comfortable"; }, [compact]);
+  useEffect(() => { document.documentElement.dataset.theme = theme; }, [theme]);
 
   useEffect(() => {
-    const onHash = () => setRoute(readRoute());
+    const onHash = () => {
+      setLabHash(window.location.hash);
+      if (window.location.hash.startsWith("#lab") || window.location.hash.startsWith("#captura")) return;
+      const location = parseNavigationHash(window.location.hash);
+      setRoute(location.route);
+      setSubTab(location.subTab);
+      tabMemory.current[location.route] = location.subTab;
+      if (location.isAlias) window.history.replaceState(null, "", location.canonicalHash);
+    };
+    onHash();
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
   }, []);
 
-  useEffect(() => { setSubTab(sectionTabs[route]?.[0].id ?? ""); }, [route]);
+  useEffect(() => {
+    const frame = window.requestAnimationFrame(() => {
+      window.scrollTo({ top: 0, left: 0, behavior: "auto" });
+      document.querySelector<HTMLElement>(".page-frame-body")?.scrollTo({ top: 0, left: 0, behavior: "auto" });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [route, subTab]);
 
   useEffect(() => {
-    if (!toast) return;
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        // The movement dialog owns the modal context. Opening a lower command layer
+        // behind it would steal focus while leaving the palette visually obstructed.
+        if (document.querySelector(".dialog-backdrop")) return;
+        handleCommandOpenChange(!cmdOpenRef.current);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [handleCommandOpenChange]);
+
+  useEffect(() => {
+    if (!toast || toast.action) return;
     const timer = window.setTimeout(() => setToast(null), 5200);
     return () => window.clearTimeout(timer);
   }, [toast]);
 
   useEffect(() => {
-    if (snapshot.migratedFromV1) setToast({ message: "Importamos tus datos anteriores al nuevo modelo." });
+    if (snapshot.migratedFromV1) setToast({ message: "Importamos tus datos anteriores al nuevo modelo.", tone: "info" });
   }, [snapshot.migratedFromV1]);
 
   const openMovement = useCallback((type: MovementType = "expense") => {
@@ -190,22 +300,33 @@ export default function App() {
     setEditing(null);
   }, []);
 
+  const openProfileHub = useCallback(() => setProfileHubOpen(true), []);
+  const closeProfileHub = useCallback(() => {
+    setProfileHubOpen(false);
+    window.requestAnimationFrame(() => document.getElementById("profile-hub-trigger")?.focus());
+  }, []);
+
   const submitMovement = useCallback((form: MovementForm) => {
     const input = buildMovementInput(form, doc);
-    if ("error" in input) { setToast({ message: input.error }); return; }
+    if ("error" in input) return input.error;
     const ok = editing ? store.editMovement(editing.id, input) : store.addMovement(input);
     if (ok) {
       setDialogOpen(false);
       setEditing(null);
-      setToast({ message: editing ? "Movimiento actualizado. El balance y los reportes ya reflejan el cambio." : `${form.type === "income" ? "Entrada" : "Salida"} agregada. Tu vista está actualizada.` });
-    } else {
-      setToast({ message: store.getSnapshot().notice?.message ?? "No se pudo guardar el movimiento." });
+      setToast({ message: editing
+        ? "Movimiento actualizado. El balance y los reportes ya reflejan el cambio."
+        : `${form.type === "income" ? "Ingreso" : "Gasto"} agregado. Tu vista está actualizada.` });
+      return null;
     }
+    return store.getSnapshot().notice?.message ?? "No se pudo guardar el movimiento.";
   }, [doc, editing]);
 
   const deleteMovement = useCallback((id: string) => {
-    store.removeMovement(id);
-    setToast({ message: "Movimiento eliminado. El balance y los reportes fueron recalculados.", action: { label: "Deshacer", run: () => store.undo() } });
+    const removed = store.removeMovement(id);
+    setToast(removed
+      ? { message: "Movimiento eliminado. El balance y los reportes fueron recalculados.", action: { label: "Deshacer", run: () => store.undo() } }
+      : { message: store.getSnapshot().notice?.message ?? "No se pudo retirar el movimiento.", tone: "error" });
+    return removed;
   }, []);
 
   const exportBackup = useCallback(() => {
@@ -219,25 +340,37 @@ export default function App() {
   }, [doc]);
 
   const restoreBackup = useCallback((data: ProfileDocument) => {
-    store.replaceActive(data);
-    setToast({ message: `Respaldo restaurado: ${data.movements.filter((m) => m.deletedAt == null).length} movimientos.` });
+    const restored = store.replaceActive(data);
+    setToast({ message: restored ? `Respaldo restaurado: ${data.movements.filter((m) => m.deletedAt == null).length} movimientos.` : store.getSnapshot().notice?.message ?? "El respaldo no cumple las reglas de integridad.", tone: restored ? "success" : "error" });
+    return restored;
   }, []);
 
   const totals = useMemo<Totals>(() => {
-    const income = visibleTransactions.filter((item) => item.type === "income").reduce((sum, item) => sum + item.amount, 0);
-    const expense = visibleTransactions.filter((item) => item.type === "expense").reduce((sum, item) => sum + item.amount, 0);
-    const fixed = visibleTransactions.filter((item) => item.type === "expense" && item.behavior === "fixed").reduce((sum, item) => sum + item.amount, 0);
+    const baseTransactions = visibleTransactions.filter((item) => item.currency === "PEN");
+    const income = baseTransactions.filter((item) => item.type === "income").reduce((sum, item) => sum + item.amount, 0);
+    const expense = baseTransactions.filter((item) => item.type === "expense").reduce((sum, item) => sum + expenseEffect(item), 0);
+    const fixed = baseTransactions.filter((item) => item.type === "expense" && item.behavior === "fixed").reduce((sum, item) => sum + expenseEffect(item), 0);
     return { income, expense, fixed, flexible: expense - fixed, balance: income - expense };
   }, [visibleTransactions]);
 
-  const navigate = (id: RouteId) => {
-    window.location.hash = id;
+  const navigate = (id: RouteId, requestedTab?: string) => {
+    const nextHash = serializeNavigation(id, requestedTab ?? tabMemory.current[id] ?? defaultTabForRoute(id));
+    const location = parseNavigationHash(nextHash);
+    tabMemory.current[id] = location.subTab;
+    if (window.location.hash !== nextHash) window.location.hash = nextHash;
     setRoute(id);
+    setSubTab(location.subTab);
+  };
+
+  const navigateSectionTab = (id: string) => {
+    tabMemory.current[route] = id;
+    setSubTab(id);
+    window.location.hash = serializeNavigation(route, id);
   };
 
   const openSearch = () => {
-    navigate("gastos");
-    window.setTimeout(() => document.getElementById("transaction-search")?.focus(), 0);
+    navigate("gastos", "movimientos");
+    setExpenseSearchRequest((request) => request + 1);
   };
 
   const recoverFromFixtureError = () => {
@@ -246,522 +379,936 @@ export default function App() {
     window.location.assign(url.toString());
   };
 
-  return (
-    <div className="app-shell">
-      <aside className="sidebar">
-        <a href="#overview" className="brand-lockup" aria-label="FlowTracker, ir al resumen" onClick={() => navigate("overview")}>
-          <CatchMark className="brand-mark" />
-          <span><strong>FLOW</strong><strong>TRACKER</strong></span>
-        </a>
-        <nav aria-label="Navegación principal">
-          {navItems.map((item) => {
-            const Icon = item.icon;
-            const current = item.id === route;
-            const tabs = sectionTabs[item.id];
-            const expanded = current && !!tabs;
-            return (
-              <div className={`nav-item ${expanded ? "expanded" : ""}`} key={item.id}>
-                <a href={`#${item.id}`} className={`${current ? "current" : ""} ${expanded ? "parent" : ""}`} aria-current={current ? "page" : undefined} onClick={() => navigate(item.id)}>
-                  <Icon aria-hidden="true" /><span>{item.label}</span>
-                </a>
-                {expanded && (
-                  <div className="nav-subtabs" role="tablist" aria-label={`Vistas de ${item.label}`}>
-                    {tabs.map((t) => {
-                      const TabIcon = t.icon;
-                      return (
-                        <button key={t.id} type="button" role="tab" aria-selected={subTab === t.id} className={`nav-subtab ${subTab === t.id ? "current" : ""}`} onClick={() => setSubTab(t.id)}>
-                          <TabIcon aria-hidden="true" /><span>{t.label}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-            );
-          })}
-        </nav>
-        <div className="sidebar-foot">
-          <button className="add-command sidebar-add" onClick={() => openMovement("expense")}><IconAdd size={16} /><span>Añadir movimiento</span></button>
-          <div className="sidebar-profile">
-            <span className="avatar" aria-label="Perfil local GA">GA</span>
-            <div className="sidebar-profile-name"><span>PERFIL ACTIVO</span><strong>{snapshot.registry.profiles.find((p) => p.id === snapshot.registry.activeProfileId)?.name ?? "Personal"}</strong></div>
-            <button className="icon-button" aria-label="Buscar movimientos" onClick={openSearch}><IconSearch size={17} /></button>
-          </div>
-        </div>
-      </aside>
+  if (personalSyncState.role === "phone-capture" || labHash.startsWith("#captura")) return (
+    <MotionConfig reducedMotion="user" skipAnimations={!motion}>
+      <MobileCapture />
+    </MotionConfig>
+  );
 
-      <header className="topbar page-frame-toolbar">
-        <button className="compact-brand" onClick={() => navigate("overview")} aria-label="Ir al resumen"><CatchMark /><span>FLOWTRACKER</span></button>
-        <div className="command-context" aria-label="Contexto del periodo">
-          <span>PERFIL ACTIVO</span>
-          <strong>{snapshot.registry.profiles.find((p) => p.id === snapshot.registry.activeProfileId)?.name ?? "Personal"}</strong>
-        </div>
-        <div className="top-actions command-actions">
-          <button className="icon-button" aria-label="Buscar movimientos" onClick={openSearch}><IconSearch size={18} /></button>
-          <button className="command-add add-command" onClick={() => openMovement("expense")}><IconAdd size={16} /><span>Añadir movimiento</span></button>
-          <span className="avatar" aria-label="Perfil local GA">GA</span>
-        </div>
-        {monthOpen && (
-          <div className="month-menu" role="menu">
-            <button role="menuitem" className="selected" onClick={() => setMonthOpen(false)}><IconConfirmed size={14} /> Mes en curso</button>
-          </div>
-        )}
-      </header>
+  if (labHash.startsWith("#lab/data")) return (
+    <MotionConfig reducedMotion="user" skipAnimations={!motion}>
+      <LabDataTools />
+    </MotionConfig>
+  );
+
+  if (labHash.startsWith("#lab")) return (
+    <MotionConfig reducedMotion="user" skipAnimations={!motion}>
+      <Suspense fallback={<div className="lab" />}><Gallery doc={doc} /></Suspense>
+    </MotionConfig>
+  );
+
+  const activeProfileName = snapshot.registry.profiles.find((profile) => profile.id === snapshot.registry.activeProfileId)?.name.trim() || "Personal";
+  const activeProfileInitials = activeProfileName
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((part) => part[0] ?? "")
+    .join("")
+    .toLocaleUpperCase("es-PE") || "P";
+  const routeTitle = route === "cuentas" && subTab === "movimientos"
+    ? { ...ROUTE_TITLES.cuentas, subtitle: "Entradas, salidas y transferencias entre tus cuentas." }
+    : ROUTE_TITLES[route];
+
+  if (profileHubOpen) return (
+    <MotionConfig reducedMotion="user" skipAnimations={!motion}>
+      <ProfileSelectionHub
+        profiles={snapshot.registry.profiles}
+        activeProfileId={snapshot.registry.activeProfileId}
+        onSelect={(profileId) => store.switchProfile(profileId)}
+        onExit={closeProfileHub}
+      />
+    </MotionConfig>
+  );
+
+  return (
+    <MotionConfig reducedMotion="user" skipAnimations={!motion}>
+      <div className={`app-shell ${railCollapsed ? "rail-collapsed" : ""}`} data-domain={route}>
+      <DesktopRail
+        items={navItems.map((item) => ({ ...item, href: serializeNavigation(item.id, tabMemory.current[item.id]), tabs: sectionTabs[item.id], panelId: sectionPanelIds[item.id] }))}
+        activeId={route}
+        activeTab={subTab}
+        collapsed={railCollapsed}
+        homeHref={serializeNavigation("overview", "tarjetas")}
+        profileName={activeProfileName}
+        profileInitials={activeProfileInitials}
+        onNavigate={navigate}
+        onTabChange={navigateSectionTab}
+        onToggle={toggleRail}
+        onAdd={() => openMovement("expense")}
+        onSearch={openSearch}
+        onOpenProfiles={openProfileHub}
+      />
+
+      <DesktopAccessibilityToolbar profileInitials={activeProfileInitials} profileName={activeProfileName} onHome={() => navigate("overview")} onOpenCommand={() => setCmdOpen(true)} onAdd={() => openMovement("expense")} onOpenProfiles={openProfileHub} />
 
       <main className="main-content" id="main-content">
         {snapshot.notice && (
-          <div className={`status-banner ${snapshot.notice.kind === "quota" || snapshot.notice.kind === "blocked" ? "error" : "info"}`} role={snapshot.notice.kind === "blocked" ? "alert" : "status"}>
-            {snapshot.notice.kind === "blocked" ? <IconClose size={17} /> : <IconConfirmed size={17} />} {snapshot.notice.message}
-            <button onClick={() => store.clearNotice()}>Cerrar</button>
-          </div>
+          <StatusBanner
+            tone={snapshot.notice.kind === "quota" || snapshot.notice.kind === "blocked" ? "error" : "info"}
+            role={snapshot.notice.kind === "blocked" ? "alert" : "status"}
+            action={{ label: "Cerrar", onAction: () => store.clearNotice() }}
+          >{snapshot.notice.message}</StatusBanner>
         )}
-        {queryState === "offline" && <div className="status-banner info" role="status"><IconOffline size={17} /> Sin conexión. Estás viendo los datos guardados en este navegador.</div>}
-        {queryState === "error" && <div className="status-banner error" role="alert"><IconClose size={17} /> No pudimos actualizar una fuente. Tus datos guardados siguen disponibles. <button onClick={recoverFromFixtureError}>Reintentar</button></div>}
-        <PageIntro route={route} />
+        {queryState === "offline" && <StatusBanner tone="info" icon={IconOffline}>Sin conexión. Estás viendo los datos guardados en este navegador.</StatusBanner>}
+        {queryState === "error" && <StatusBanner tone="error" action={{ label: "Reintentar", onAction: recoverFromFixtureError }}>No pudimos actualizar una fuente. Tus datos guardados siguen disponibles.</StatusBanner>}
+        <PageIntro {...routeTitle} monthScoped={isMonthScoped(route, subTab)} monthKey={monthKey} onMonth={setMonthKey} />
+        {sectionTabs[route] && <SectionTabs tabs={sectionTabs[route]!} value={subTab} onChange={navigateSectionTab} panelId={sectionPanelIds[route] ?? `${route}-panel`} ariaLabel={`Vistas de ${NAVIGATION.find((item) => item.id === route)?.label ?? route}`} />}
         {isLoading ? <LoadingView /> : (
-          <div className="page-frame-body" key={route}>
-            {route === "overview" && <Overview doc={doc} monthKey={monthKey} transactions={visibleTransactions} categories={categories} totals={totals} onAdd={openMovement} onNavigate={navigate} />}
-            {route === "ingresos" && <IncomeView doc={doc} monthKey={monthKey} transactions={visibleTransactions} categories={categories} onAdd={openMovement} onEdit={editMovement} onDelete={deleteMovement} />}
-            {route === "gastos" && <ExpensesView doc={doc} monthKey={monthKey} transactions={visibleTransactions} categories={categories} onAdd={openMovement} onEdit={editMovement} onDelete={deleteMovement} />}
-            {route === "cuentas" && <AccountsView doc={doc} />}
-            {route === "credito" && <CreditView doc={doc} />}
-            {route === "ahorros" && <SavingsView doc={doc} />}
-            {route === "analisis" && <AnalysisView tab={subTab} doc={doc} monthKey={monthKey} transactions={visibleTransactions} categories={categories} totals={totals} trendPoints={trendPoints} netWorth={netWorth} accrual={accrual} guidanceItems={guidanceItems} />}
-            {route === "settings" && <SettingsView motion={motion} compact={compact} setMotion={setMotion} setCompact={setCompact} onExport={exportBackup} onRestore={restoreBackup} onLoadDemo={() => { store.loadDemoData(); setToast({ message: "Cargamos un escenario completo de datos ficticios para revisión." }); }} onReset={() => { store.resetActiveToSeed(); setToast({ message: "Datos y preferencias restablecidos al conjunto inicial." }); }} profiles={snapshot.registry.profiles} activeProfileId={snapshot.registry.activeProfileId} />}
-          </div>
+          <fx.div
+            className="page-frame-body"
+            key={route}
+            initial={routeMotionReduced ? false : { opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={routeMotionReduced ? { duration: 0 } : { duration: MOTION_DURATION.routeBody, ease: EASE_OUT }}
+          >
+            {route === "overview" && <Overview tab={subTab} doc={doc} monthKey={monthKey} transactions={visibleTransactions} categories={categories} totals={totals} onAdd={openMovement} onNavigate={navigate} />}
+            {route === "ingresos" && <IncomeView tab={subTab} doc={doc} monthKey={monthKey} transactions={visibleTransactions} categories={categories} onAdd={openMovement} onEdit={editMovement} onDelete={deleteMovement} />}
+            {route === "gastos" && <ExpensesView tab={subTab} doc={doc} monthKey={monthKey} transactions={visibleTransactions} categories={categories} onAdd={openMovement} onEdit={editMovement} onDelete={deleteMovement} searchRequest={expenseSearchRequest} />}
+            {route === "cuentas" && <AccountsView tab={subTab} doc={doc} profile={snapshot.registry.profiles.find((profile) => profile.id === snapshot.registry.activeProfileId)} profiles={snapshot.registry.profiles} />}
+            {route === "tarjetas" && <CreditView doc={doc} />}
+            {route === "metas" && <SavingsView doc={doc} />}
+            {route === "analisis" && <AnalysisView tab={subTab} doc={doc} monthKey={monthKey} transactions={visibleTransactions} categories={categories} netWorth={netWorth} accrual={accrual} guidanceItems={guidanceItems} />}
+            {route === "settings" && <SettingsView tab={subTab} document={doc} motion={motion} compact={compact} theme={theme} startDayOfMonth={startDayOfMonth} setTheme={setTheme} setMotion={setMotion} setCompact={setCompact} setStartDayOfMonth={setStartDayOfMonth} onExport={exportBackup} onRestore={restoreBackup} onReset={() => { const reset = store.resetActiveToSeed(); setToast({ message: reset ? "Datos y preferencias restablecidos al conjunto inicial." : store.getSnapshot().notice?.message ?? "No se pudieron restablecer los datos.", tone: reset ? "success" : "error" }); return reset; }} profiles={snapshot.registry.profiles} activeProfileId={snapshot.registry.activeProfileId} />}
+          </fx.div>
         )}
       </main>
 
-      <nav className="bottom-nav" aria-label="Navegación compacta">
-        {navItems.map((item) => {
-          const Icon = item.icon;
-          const current = item.id === route;
-          return <a key={item.id} href={`#${item.id}`} className={current ? "current" : ""} aria-current={current ? "page" : undefined} onClick={() => navigate(item.id)}><Icon /><span>{item.label}</span></a>;
-        })}
-        <button className="mobile-add" onClick={() => openMovement("expense")} aria-label="Añadir movimiento"><IconAdd /></button>
-      </nav>
-
-      <TransactionDialog open={dialogOpen} categories={categories} accounts={accountOpts} cards={cardOpts} initialType={dialogType} initialMovement={editing} onClose={closeMovement} onSubmit={submitMovement} />
+      <CommandPalette open={cmdOpen} onOpenChange={handleCommandOpenChange} onNavigate={navigate} onAdd={openMovement} onSearch={openSearch} onOpenKit={() => { window.location.hash = "lab"; }} />
+      <TransactionDialog open={dialogOpen} categories={categories} categoryGroups={categoryGroups} accounts={accountOpts} cards={cardOpts} initialType={dialogType} initialMovement={editing} onClose={closeMovement} onSubmit={submitMovement} />
       {toast && (
-        <div className="toast" role="status">
-          <span className="toast-mark"><IconConfirmed size={15} /></span>
-          <span>{toast.message}</span>
-          {toast.action && <button className="toast-action" onClick={() => { toast.action?.run(); setToast(null); }}>{toast.action.label}</button>}
-          <button onClick={() => setToast(null)} aria-label="Cerrar confirmación"><IconClose size={15} /></button>
+        <ToastNotice
+          message={toast.message}
+          tone={toast.tone}
+          action={toast.action ? { label: toast.action.label, onAction: () => { toast.action?.run(); setToast(null); } } : undefined}
+          onDismiss={() => setToast(null)}
+        />
+      )}
+      </div>
+    </MotionConfig>
+  );
+}
+
+function Overview({ tab, doc, monthKey, transactions, categories, totals, onAdd, onNavigate }: { tab: string; doc: ProfileDocument; monthKey: string; transactions: DisplayTx[]; categories: DisplayCategory[]; totals: Totals; onAdd: (type: MovementType) => void; onNavigate: (route: RouteId) => void }) {
+  const active = tab || "tarjetas";
+  const groups = new Map(doc.categoryGroups.filter((group) => group.deletedAt == null).map((group) => [group.id, group]));
+  const budgetRows = budgetPulseByGroup(doc, monthKey).slice(0, 3).map((line) => {
+    const group = groups.get(line.id);
+    const color = group ? `var(--color-data-${group.colorRole})` : "var(--color-data-other)";
+    return {
+      id: line.id,
+      label: group?.name ?? "Categoría",
+      usedLabel: formatMoney(line.usedMinor, "PEN"),
+      budgetLabel: formatMoney(line.budgetMinor, "PEN"),
+      percent: line.percent,
+      color,
+      status: line.over ? "Sobre el presupuesto" : `${formatMoney(line.budgetMinor - line.usedMinor, "PEN")} restantes`,
+      valueText: `${line.percent}% utilizado${line.over ? ", sobre el presupuesto" : ""}`
+    };
+  });
+  const calendarMetrics = (
+    <section className="metrics-strip" aria-label="Pulso del mes">
+      <MoneyMetric label="Ingresos" value={totals.income} direction="up" detail={totals.income ? "ingresos del periodo" : "sin fuentes todavía"} formatValue={(value) => currency.format(value)} />
+      <MoneyMetric label="Gastos" value={totals.expense} direction="down" detail={totals.expense ? (totals.income > 0 ? `${Math.round((totals.expense / totals.income) * 100)}% de los ingresos` : "sin ingresos este mes") : "sin gastos todavía"} formatValue={(value) => currency.format(value)} />
+      <MoneyMetric label="Fijo" value={totals.fixed} detail={totals.expense ? `${Math.round((totals.fixed / Math.max(totals.expense, 1)) * 100)}% del gasto` : "sin compromisos"} formatValue={(value) => currency.format(value)} />
+      <MoneyMetric label="Flexible" value={totals.flexible} detail={totals.flexible ? "aún en movimiento" : "sin gasto flexible"} formatValue={(value) => currency.format(value)} />
+    </section>
+  );
+  return (
+    <div className="home-view" id="home-panel" role="tabpanel" aria-label={`${active === "calendario" ? "Calendario" : "Tarjetas"} de Inicio`}>
+      {active === "tarjetas" && (
+        <div className="overview-grid">
+          <div className="overview-main">
+            <CardCarousel doc={doc} onAdd={onAdd} />
+            <OverviewRecentActivity transactions={transactions} categories={categories} onOpenExpenses={() => onNavigate("gastos")} onAddExpense={() => onAdd("expense")} />
+          </div>
+
+          <aside className="analysis-stack">
+            <OverviewBudgetInstrument rows={budgetRows} />
+          </aside>
+        </div>
+      )}
+
+      {active === "calendario" && (
+        <div className="home-calendar-view">
+          {calendarMetrics}
+          <FinancialCalendarInstrument doc={doc} monthKey={monthKey} movementCount={transactions.length} />
         </div>
       )}
     </div>
   );
 }
 
-function PageIntro({ route }: { route: RouteId }) {
-  const content = routeTitles[route];
-  return (
-    <header className="page-intro page-frame-header">
-      <div><span className="eyebrow">{content.eyebrow}</span><h1>{content.title}</h1></div>
-      <p>{content.subtitle}</p>
-    </header>
-  );
+function composicionSegments(transactions: DisplayTx[], categories: DisplayCategory[]): Array<{ label: string; value: number; color: string }> {
+  const byCat = new Map<string, number>();
+  transactions.filter((t) => t.type === "expense" && t.currency === "PEN").forEach((t) => byCat.set(t.categoryId, (byCat.get(t.categoryId) ?? 0) + expenseEffect(t)));
+  const sorted = [...byCat.entries()]
+    .map(([id, value]) => { const c = categories.find((x) => x.id === id); return { label: c?.name ?? "Otros", value, color: c?.color ?? "var(--color-data-other)" }; })
+    .filter((segment) => segment.value > 0)
+    .sort((a, b) => b.value - a.value);
+  if (sorted.length <= 5) return sorted;
+  return [...sorted.slice(0, 4), { label: "Otros", value: sorted.slice(4).reduce((sum, segment) => sum + segment.value, 0), color: "var(--color-data-other)" }];
 }
 
-function LoadingView() {
-  return (
-    <div className="loading-layout" aria-busy="true" aria-label="Cargando el flujo del mes">
-      <div className="skeleton skeleton-hero" />
-      <div className="skeleton-grid"><div className="skeleton" /><div className="skeleton" /><div className="skeleton" /></div>
-      <span className="sr-only">Cargando el flujo del mes</span>
-    </div>
-  );
-}
+const MEDIUM_CHART_COLORS = KIT_MEDIUM_CHART_COLORS;
 
-function Overview({ doc, monthKey, transactions, categories, totals, onAdd, onNavigate }: { doc: ProfileDocument; monthKey: string; transactions: DisplayTx[]; categories: DisplayCategory[]; totals: Totals; onAdd: (type: MovementType) => void; onNavigate: (route: RouteId) => void }) {
-  const nw = netWorthView(doc);
+function AnalysisView({ tab, doc, monthKey, transactions, categories, netWorth, accrual, guidanceItems }: { tab: string; doc: ProfileDocument; monthKey: string; transactions: DisplayTx[]; categories: DisplayCategory[]; netWorth: CurrencyAmount[]; accrual: AccrualCashView[]; guidanceItems: GuidanceItem[] }) {
+  const [trendHorizon, setTrendHorizon] = useState<TrendHorizon>("month");
+  const trendWindow = displayTrendWindow(doc, monthKey, trendHorizon);
+  const rangeTrend = trendWindow.points;
+  const rangeTransactions = rangeTrend.length === 0 ? [] : displayTransactions(doc).filter((transaction) => transaction.currency === "PEN" && transaction.date >= trendWindow.startDate && transaction.date <= trendWindow.endDate);
+  const rangeIncome = rangeTrend.reduce((sum, point) => sum + point.income, 0);
+  const rangeExpense = rangeTrend.reduce((sum, point) => sum + point.expense, 0);
+  const rangeMargin = rangeIncome - rangeExpense;
+  const rangeSavingsRate = rangeIncome > 0 ? Math.round((rangeMargin / rangeIncome) * 100) : 0;
+  const peakExpense = rangeTrend.reduce<TrendPoint | null>((peak, point) => !peak || point.expense > peak.expense ? point : peak, null);
+  const cumulativeMargin = rangeTrend.reduce<number[]>((series, point) => {
+    series.push((series.at(-1) ?? 0) + point.income - point.expense);
+    return series;
+  }, []);
+  const cashHistory = cashTrajectory(doc, monthKey);
+  const cashOpening = cashHistory.openingBalanceMinor / 100;
+  const cashClosing = (cashHistory.points.at(-1)?.liquidBalanceMinor ?? cashHistory.openingBalanceMinor) / 100;
+  const cashExpense = (cashHistory.points.at(-1)?.cumulativeExpenseMinor ?? 0) / 100;
+  const cashDelta = cashClosing - cashOpening;
+  const cashBalanceSeries = [cashOpening, ...cashHistory.points.map((point) => point.liquidBalanceMinor / 100)];
+  const cashExpenseSeries = [0, ...cashHistory.points.map((point) => point.cumulativeExpenseMinor / 100)];
+  const cashDateLabels = ["Inicio", ...cashHistory.points.map((point) => String(Number(point.date.slice(8, 10))))];
+  const horizonLabel = trendHorizon === "month" ? "MES" : trendHorizon === "semester" ? "SEMESTRE" : "AÑO";
+  const grainLabel = trendWindow.grain === "day" ? "día" : "mes";
   const nwTrend = netWorthTrend(doc, 6);
-  const pace = spendingPace(doc, monthKey);
-  const savingsRate = totals.income > 0 ? Math.round((Math.max(0, totals.income - totals.expense) / totals.income) * 100) : 0;
-  const nwUp = (nwTrend[nwTrend.length - 1]?.minor ?? 0) >= (nwTrend[0]?.minor ?? 0);
-  return (
-    <div className="overview-grid">
-      <div className="overview-main">
-        <section className="balance-field signature-surface">
-          <FlowSculpture className="balance-flow" />
-          <div className="balance-copy">
-            <span className="eyebrow light">BALANCE DISPONIBLE</span>
-            <strong>{currency.format(totals.balance)}</strong>
-            {totals.income > 0 || totals.expense > 0
-              ? <p><IconInflow size={16} /> Entradas menos salidas del periodo</p>
-              : <p className="balance-empty-note"><IconBalance size={16} /> El mes está listo para tu primer movimiento.</p>}
-          </div>
-          <div className="balance-actions">
-            <button onClick={() => onAdd("income")}><IconInflow /> Registrar entrada</button>
-            <button onClick={() => onAdd("expense")}><IconOutflow /> Registrar salida</button>
-          </div>
-          <span className="balance-seq">FT</span>
-        </section>
-
-        <section className="metrics-strip" aria-label="Resumen del mes">
-          <Metric label="Entró" value={totals.income} direction="up" detail={totals.income ? "ingresos del periodo" : "sin fuentes todavía"} />
-          <Metric label="Salió" value={totals.expense} direction="down" detail={totals.expense ? `${Math.round((totals.expense / Math.max(totals.income, 1)) * 100)}% de lo que entró` : "sin salidas todavía"} />
-          <Metric label="Fijo" value={totals.fixed} detail={totals.expense ? `${Math.round((totals.fixed / Math.max(totals.expense, 1)) * 100)}% del gasto` : "sin compromisos"} />
-          <Metric label="Flexible" value={totals.flexible} detail={totals.flexible ? "aún en movimiento" : "sin gasto flexible"} />
-        </section>
-
-        <section className="paper-section recent-section">
-          <SectionHeading eyebrow="ÚLTIMOS MOVIMIENTOS" title="El pulso reciente" action="Ver todos" onAction={() => onNavigate("gastos")} />
-          <TransactionList transactions={transactions.slice(0, 5)} categories={categories} emptyAction={() => onAdd("expense")} />
-        </section>
-      </div>
-
-      <aside className="analysis-stack">
-        <section className="kpi-row overview-kpis" aria-label="Indicadores">
-          <KpiTile
-            label="Patrimonio neto"
-            value={nw[0]?.label ?? currency.format(0)}
-            trend={nwTrend.length >= 2 ? { direction: nwUp ? "up" : "down", text: nwUp ? "en alza" : "a la baja", good: nwUp } : undefined}
-            spark={nwTrend.map((t) => t.minor)}
-            sparkSummary="Patrimonio neto de los últimos 6 meses"
-          />
-          <KpiTile label="Tasa de ahorro" value={`${savingsRate}%`} detail={pace.pacePercent > 110 ? "vas sobre tu ritmo de gasto" : "dentro de tu ritmo habitual"} />
-        </section>
-        <section className="paper-section spend-section">
-          <SectionHeading eyebrow="COMPOSICIÓN" title="En qué se fue" />
-          <DonutChart transactions={transactions} categories={categories} />
-        </section>
-        <BudgetPulse transactions={transactions} categories={categories} />
-      </aside>
-    </div>
-  );
-}
-
-function Metric({ label, value, direction, detail }: { label: string; value: number; direction?: "up" | "down"; detail: string }) {
-  return (
-    <article className={`metric ${direction ?? ""}`}>
-      <div><span>{label}</span>{direction === "up" ? <IconInflow /> : direction === "down" ? <IconOutflow /> : <span className="metric-rule" />}</div>
-      <strong>{currency.format(value)}</strong>
-      <small>{detail}</small>
-    </article>
-  );
-}
-
-function SectionHeading({ eyebrow, title, action, onAction }: { eyebrow: string; title: string; action?: string; onAction?: () => void }) {
-  return (
-    <header className="section-heading">
-      <div><span className="eyebrow">{eyebrow}</span><h2>{title}</h2></div>
-      {action && <button onClick={onAction}>{action} <IconContinue size={15} /></button>}
-    </header>
-  );
-}
-
-function BudgetPulse({ transactions, categories }: { transactions: DisplayTx[]; categories: DisplayCategory[] }) {
-  const budgetCategories = categories.filter((item) => item.budget).slice(0, 3);
-  return (
-    <section className="paper-section budget-pulse">
-      <SectionHeading eyebrow="PLAN" title="Pulso del presupuesto" />
-      <div className="budget-items">
-        {budgetCategories.map((category) => {
-          const used = transactions.filter((item) => item.type === "expense" && item.categoryId === category.id).reduce((sum, item) => sum + item.amount, 0);
-          const percent = Math.round((used / (category.budget ?? 1)) * 100);
-          return (
-            <div className="budget-item" key={category.id}>
-              <div><strong>{category.name}</strong><span>{currency.format(used)} / {currency.format(category.budget ?? 0)}</span></div>
-              <div className="budget-track" aria-label={`${category.name}: ${percent} por ciento utilizado`}><span style={{ width: `${Math.min(percent, 100)}%`, background: category.color }} /></div>
-              <small>{percent >= 100 ? "Sobre el plan" : `${currency.format((category.budget ?? 0) - used)} restantes`}</small>
-            </div>
-          );
-        })}
-      </div>
-    </section>
-  );
-}
-
-function AnalysisView({ tab, doc, monthKey, transactions, categories, totals, trendPoints, netWorth, accrual, guidanceItems }: { tab: string; doc: ProfileDocument; monthKey: string; transactions: DisplayTx[]; categories: DisplayCategory[]; totals: Totals; trendPoints: TrendPoint[]; netWorth: CurrencyAmount[]; accrual: AccrualCashView[]; guidanceItems: GuidanceItem[] }) {
-  const nwTrend = netWorthTrend(doc, 6);
+  const analysisToday = todayISO();
+  const netWorthHistory = netWorthCompositionTrend(doc, monthKey, 12, "PEN", analysisToday);
+  const currentNetWorth = netWorthHistory.at(-1) ?? { holdingsMinor: 0, debtMinor: 0, netWorthMinor: 0 };
+  const coverageHistory = expenseCoverageTrend(doc, monthKey, 12, "PEN", analysisToday);
+  const currentCoverage = coverageHistory.at(-1);
+  const cashForecast = knownCashForecast(doc, analysisToday, 30, "PEN");
+  const cashForecastClosing = cashForecast.points.at(-1)?.balanceMinor ?? cashForecast.openingBalanceMinor;
+  const cards = cardViews(doc, analysisToday);
   const pace = spendingPace(doc, monthKey);
   const cmp = monthComparison(doc, monthKey);
+  const selectedMonthTotals = ledgerTotals(doc, monthKey);
+  const indicatorIncomeMinor = selectedMonthTotals.incomeMinor.PEN ?? 0;
+  const indicatorExpenseMinor = selectedMonthTotals.expenseAccrualMinor.PEN ?? 0;
+  const indicatorAvailableMinor = indicatorIncomeMinor - indicatorExpenseMinor;
+  const indicatorBalanceMinor = liquidBalancesByCurrency(doc).PEN ?? 0;
+  const indicatorAverageMinor = averageMonthlyExpense(doc).PEN ?? 0;
+  const indicatorExpensePercent = indicatorIncomeMinor > 0 ? Math.round((indicatorExpenseMinor / indicatorIncomeMinor) * 100) : 0;
+  const indicatorSavingsPercent = indicatorIncomeMinor > 0 ? Math.round((Math.max(0, indicatorAvailableMinor) / indicatorIncomeMinor) * 100) : 0;
+  const indicatorCoverageMonths = indicatorAverageMinor > 0 && indicatorBalanceMinor > 0 ? indicatorBalanceMinor / indicatorAverageMinor : 0;
+  const indicatorCoverageDays = indicatorAverageMinor > 0 && indicatorBalanceMinor > 0 ? Math.floor(indicatorBalanceMinor / (indicatorAverageMinor / 30)) : 0;
   const hourBuckets = expensesByHour(doc, monthKey);
   const groupBudgets = budgetPulseByGroup(doc, monthKey);
+  const budgetTotalMinor = doc.preferences.monthlyExpenseBudgetMinor ?? 0;
+  const budgetUsedMinor = selectedMonthTotals.expenseAccrualMinor.PEN ?? 0;
+  const budgetRemainingMinor = budgetTotalMinor - budgetUsedMinor;
+  const budgetPercent = budgetTotalMinor > 0 ? Math.round((budgetUsedMinor / budgetTotalMinor) * 100) : 0;
+  const budgetsOver = groupBudgets.filter((budget) => budget.over).length;
   const groupName = new Map(doc.categoryGroups.map((g) => [g.id, g.name]));
   const fixed = fixedCommitments(doc, monthKey);
   const fixedMonthlyTotal = fixed.reduce((s, f) => s + f.monthlyMinor, 0);
   const catName = new Map(categories.map((c) => [c.id, c.name]));
+  const catColor = new Map(categories.map((c) => [c.id, c.color]));
   const byMedium = spendingByMedium(doc, monthKey);
-  const byMediumTotal = byMedium.reduce((s, m) => s + m.amountMinor, 0);
+  const expenseStructure = monthlyExpenseStructure(doc, monthKey);
+  const incomeStructure = monthlyIncomeStructure(doc, monthKey, 12);
+  const spendingDeviation = monthlySpendingDeviation(doc, monthKey, 12, "PEN", analysisToday);
+  const expenseActivity = monthlyExpenseActivity(doc, monthKey, 12, "PEN", analysisToday);
+  const concentration = categoryConcentration(doc, monthKey, 6);
+  const commitmentBurden = monthlyCommitmentBurden(doc, monthKey, 12, "PEN", analysisToday);
+  const marginHistory = monthlyMarginTrend(doc, monthKey, 12, "PEN", analysisToday);
+  const incomeSources = incomeSourceConcentration(doc, monthKey, 12);
+  const incomeTiming = incomeTimingProfile(doc, monthKey, 6, "PEN", analysisToday);
+  const sourceName = new Map(doc.incomeSources.map((source) => [source.id, source.name]));
+  const pressureMatrix = spendingPressureMatrix(doc, monthKey, 6, "PEN", analysisToday);
+  const weeklyCashFlow = weeklyCashFlowProfile(doc, monthKey, 6, "PEN", analysisToday);
+  const highSpendDays = spendingDayConcentration(doc, monthKey, 6, "PEN", 7, analysisToday);
+  const cardFlowHistory = monthlyCardFlow(doc, monthKey, 12, "PEN", analysisToday);
+  const goalFundingHistory = monthlyGoalFunding(doc, monthKey, 12, "PEN", analysisToday);
+  const goalPaces = goalFundingPace(doc, analysisToday, "PEN", 3);
+  const cashLowHistory = monthlyCashLowPoints(doc, monthKey, 12, "PEN", analysisToday);
+  const goalName = new Map(doc.savingsGoals.map((goal) => [goal.id, goal.name]));
+  const positiveByMedium = byMedium.filter((medium) => medium.amountMinor > 0);
+  const byMediumTotal = positiveByMedium.reduce((sum, medium) => sum + medium.amountMinor, 0);
+  const mediumRefundOffsets = Math.abs(byMedium.filter((medium) => medium.amountMinor < 0).reduce((sum, medium) => sum + medium.amountMinor, 0));
+  const mediumSegments = positiveByMedium.map((medium, index) => ({ label: mediumKeyLabel(medium.key), value: medium.amountMinor / 100, color: MEDIUM_CHART_COLORS[index % MEDIUM_CHART_COLORS.length] }));
+  const leadMedium = positiveByMedium[0];
+  const leadMediumShare = leadMedium && byMediumTotal > 0 ? Math.round((leadMedium.amountMinor / byMediumTotal) * 100) : 0;
+  const peakHourAmount = Math.max(...hourBuckets, 0);
+  const peakHour = peakHourAmount > 0 ? hourBuckets.indexOf(peakHourAmount) : -1;
+  const hourBands = Array.from({ length: 8 }, (_, index) => hourBuckets.slice(index * 3, index * 3 + 3).reduce((sum, amount) => sum + amount, 0));
+  const hourBandLabels = Array.from({ length: 8 }, (_, index) => `${String(index * 3).padStart(2, "0")}h`);
+  const expenseMovements = transactions.filter((transaction) => transaction.type === "expense").length;
   const nwFirst = nwTrend[0]?.minor ?? 0;
   const nwLast = nwTrend[nwTrend.length - 1]?.minor ?? 0;
   const nwUp = nwLast >= nwFirst;
   const paceOver = pace.pacePercent > 110;
+  const reportIncome = transactions.filter((transaction) => transaction.type === "income" && transaction.currency === "PEN").reduce((sum, transaction) => sum + transaction.amount, 0);
+  const reportExpense = transactions.filter((transaction) => transaction.type === "expense" && transaction.currency === "PEN").reduce((sum, transaction) => sum + expenseEffect(transaction), 0);
+  const reportBalance = reportIncome - reportExpense;
   const exportCsv = () => {
-    const header = ["fecha", "descripcion", "tipo", "categoria", "comportamiento", "monto"];
+    const header = ["fecha", "descripcion", "tipo", "categoria", "comportamiento", "moneda", "monto"];
     const rows = transactions.map((transaction) => [
       transaction.date,
       transaction.description,
-      transaction.type,
+      transaction.refund ? "reembolso" : transaction.type,
       categories.find((category) => category.id === transaction.categoryId)?.name ?? "Otros",
       transaction.behavior ?? "",
-      transaction.amount.toFixed(2)
+      transaction.currency,
+      (transaction.type === "expense" ? expenseEffect(transaction) : transaction.amount).toFixed(2)
     ]);
     const csv = [header, ...rows].map((row) => row.map((cell) => `"${String(cell).replaceAll('"', '""')}"`).join(",")).join("\n");
     const url = URL.createObjectURL(new Blob([`﻿${csv}`], { type: "text/csv;charset=utf-8" }));
     const link = document.createElement("a");
     link.href = url;
-    link.download = "flowtracker-reporte.csv";
+    link.download = `flowtracker-reporte-${monthKey}.csv`;
     link.click();
     URL.revokeObjectURL(url);
   };
-  const active = tab || "lectura";
+  const active = tab || "indicadores";
   return (
-    <div className="domain-view">
-      {active === "lectura" && (
-        <>
-          <div className="domain-kpis">
+    <div
+      className="domain-view"
+      id="analysis-panel"
+      role="tabpanel"
+      aria-label={`${ANALYSIS_TABS.find((item) => item.id === active)?.label ?? "Indicadores"} de Análisis`}
+    >
+      {active === "indicadores" && (
+        <AnalysisIndicatorsInstrument
+          kpis={<>
             <KpiTile
               label="Patrimonio neto"
               value={netWorth[0]?.label ?? currency.format(0)}
-              trend={nwTrend.length >= 2 ? { direction: nwUp ? "up" : "down", text: nwUp ? "en alza" : "a la baja", good: nwUp } : undefined}
+              trend={nwTrend.length >= 2 ? { direction: nwUp ? "up" : "down", text: nwUp ? "en alza" : "a la baja", status: nwUp ? "success" : "danger" } : undefined}
               spark={nwTrend.map((t) => t.minor)}
               sparkSummary="Patrimonio neto de los últimos 6 meses"
             />
             <KpiTile
               label="Ritmo de gasto"
               value={`${pace.pacePercent}%`}
-              trend={pace.averageMinor > 0 ? { direction: paceOver ? "up" : "down", text: paceOver ? "sobre tu ritmo" : "bajo tu ritmo", good: !paceOver } : undefined}
+              trend={pace.averageMinor > 0 ? { direction: paceOver ? "up" : "down", text: paceOver ? "sobre tu ritmo" : "bajo tu ritmo", status: paceOver ? "danger" : "success" } : undefined}
               detail={`Proyección de cierre ${formatMoney(pace.projectedMinor, "PEN")} · promedio ${formatMoney(pace.averageMinor, "PEN")}`}
             />
             <KpiTile
               label="Gasto vs. mes pasado"
               value={cmp.deltaPercent === 0 ? "—" : `${cmp.deltaPercent > 0 ? "+" : ""}${cmp.deltaPercent}%`}
-              trend={cmp.lastMonthMinor > 0 ? { direction: cmp.deltaPercent > 0 ? "up" : "down", text: cmp.deltaPercent > 0 ? "más que el mes pasado" : "menos que el mes pasado", good: cmp.deltaPercent <= 0 } : undefined}
+              trend={cmp.lastMonthMinor > 0 ? { direction: cmp.deltaPercent > 0 ? "up" : "down", text: cmp.deltaPercent > 0 ? "más que el mes pasado" : "menos que el mes pasado", status: cmp.deltaPercent <= 0 ? "success" : "danger" } : undefined}
               detail={`Mes pasado ${formatMoney(cmp.lastMonthMinor, "PEN")} · promedio ${formatMoney(cmp.averageMinor, "PEN")}`}
             />
             {accrual.map((a) => (
               <KpiTile key={`ac-${a.currency}`} label={`Devengado vs. caja ${a.currency}`} value={a.accrualLabel} detail={`Caja: ${a.cashLabel} · ingreso: ${a.incomeLabel}`} />
             ))}
-          </div>
-          <section className="domain-panel">
-            <header className="panel-head"><div><span className="eyebrow">GUÍA</span><h2>Lectura de tus números</h2></div></header>
-            <div className="panel-body">
-              <p className="guidance-disclaimer" role="note">{GUIDANCE_DISCLAIMER}</p>
-              <div className="guidance-items">
-                {guidanceItems.map((item) => (
-                  <article className="guidance-item" key={item.id}>
-                    <span className="guidance-label">{item.label}</span>
-                    <strong className="guidance-value">{item.value}</strong>
-                    <small className="guidance-detail">{item.detail}</small>
-                  </article>
-                ))}
-              </div>
-            </div>
-          </section>
-        </>
+          </>}
+          disclaimer={GUIDANCE_DISCLAIMER}
+          items={guidanceItems}
+          snapshot={{
+            incomeLabel: formatMoney(indicatorIncomeMinor, "PEN"),
+            expenseLabel: formatMoney(indicatorExpenseMinor, "PEN"),
+            availableLabel: formatMoney(indicatorAvailableMinor, "PEN"),
+            liquidBalanceLabel: formatMoney(indicatorBalanceMinor, "PEN"),
+            averageExpenseLabel: formatMoney(indicatorAverageMinor, "PEN"),
+            expensePercent: indicatorExpensePercent,
+            savingsPercent: indicatorSavingsPercent,
+            coverageMonths: indicatorCoverageMonths,
+            coverageDays: indicatorCoverageDays
+          }}
+          analytics={(
+            <Suspense fallback={<ChartLoading label="Cargando panorama financiero…" />}>
+              <AnalysisFinancialHealthInstrument
+                netWorthChart={<NetWorthHistoryChart
+                  holdings={netWorthHistory.map((point) => point.holdingsMinor / 100)}
+                  debt={netWorthHistory.map((point) => point.debtMinor / 100)}
+                  netWorth={netWorthHistory.map((point) => point.netWorthMinor / 100)}
+                  labels={netWorthHistory.map((point) => monthLabelShort(point.month))}
+                />}
+                holdingsLabel={formatMoney(currentNetWorth.holdingsMinor, "PEN")}
+                debtLabel={formatMoney(currentNetWorth.debtMinor, "PEN")}
+                netWorthLabel={formatMoney(currentNetWorth.netWorthMinor, "PEN")}
+                coverageChart={<CoverageHistoryChart
+                  values={coverageHistory.map((point) => point.coverageMonths)}
+                  labels={coverageHistory.map((point) => monthLabelShort(point.month))}
+                />}
+                coverageLabel={currentCoverage?.coverageMonths == null ? "Sin base" : `${currentCoverage.coverageMonths.toLocaleString("es-PE", { minimumFractionDigits: 1, maximumFractionDigits: 1 })} meses`}
+                coverageBasis={currentCoverage?.baselineMonths ? `${formatMoney(currentCoverage.averageExpenseMinor, "PEN")}/mes · ${currentCoverage.baselineMonths} meses observados` : "Aún sin meses completos con gasto"}
+                debtChart={<DebtUtilizationChart
+                  values={cards.map((card) => card.utilizationPercent)}
+                  labels={cards.map((card) => card.name)}
+                  debtLabels={cards.map((card) => card.lineDebtMinor == null ? "Falta tipo de cambio" : formatMoney(card.lineDebtMinor, card.lineCurrency))}
+                  limitLabels={cards.map((card) => card.limitLabel)}
+                />}
+                debtRows={cards.map((card) => ({
+                  id: card.id,
+                  label: card.name,
+                  utilizationLabel: card.utilizationPercent == null ? "Sin conversión" : `${card.utilizationPercent}%`,
+                  debtLabel: card.lineDebtMinor == null ? "Falta tipo de cambio" : formatMoney(card.lineDebtMinor, card.lineCurrency),
+                  limitLabel: card.limitLabel,
+                  dueLabel: card.currentMinor > 0
+                    ? `${card.dueDate ? `Vence ${dayMonthLabel(card.dueDate)} · ` : ""}pago actual ${card.currentLabel}`
+                    : `${card.dueDate ? `Próxima fecha ${dayMonthLabel(card.dueDate)} · ` : ""}sin pago cerrado`,
+                  unavailable: card.utilizationPercent == null
+                }))}
+                forecastChart={<KnownCashForecastChart
+                  values={cashForecast.points.map((point) => point.balanceMinor / 100)}
+                  labels={cashForecast.points.map((point, index) => index === 0 ? "Hoy" : dayMonthLabel(point.date))}
+                />}
+                forecastRows={cashForecast.events.map((event) => ({
+                  id: event.id,
+                  dateLabel: dayMonthLabel(event.date),
+                  label: event.label,
+                  kindLabel: "Pago de tarjeta",
+                  amountLabel: formatMoney(event.amountMinor, "PEN"),
+                  income: event.kind === "income"
+                }))}
+                forecastOpeningLabel={formatMoney(cashForecast.openingBalanceMinor, "PEN")}
+                forecastClosingLabel={formatMoney(cashForecastClosing, "PEN")}
+              />
+            </Suspense>
+          )}
+        />
       )}
 
       {active === "tendencias" && (
-        <div className="domain-cols with-rail">
-          <section className="domain-panel">
-            <header className="panel-head"><div><span className="eyebrow">6 MESES</span><h2>Entrada y salida</h2></div></header>
-            <div className="panel-body"><TrendChart points={trendPoints} /><p className="chart-summary"><IconInflow /> En el periodo entraron <strong>{currency.format(totals.income)}</strong> y salieron <strong>{currency.format(totals.expense)}</strong>. El margen actual es {currency.format(totals.balance)}.</p></div>
-          </section>
-          <div className="domain-rail">
-            <section className="domain-panel">
-              <header className="panel-head"><div><span className="eyebrow">COMPOSICIÓN</span><h2>En qué se fue</h2></div></header>
-              <div className="panel-body"><DonutChart transactions={transactions} categories={categories} /></div>
-            </section>
-          </div>
-        </div>
+        <Suspense fallback={<ChartLoading label="Cargando gráficos…" />}>
+        <AnalysisTrendsInstrument
+          mainEyebrow={`${horizonLabel} · POR ${grainLabel.toUpperCase()}`}
+          mainTitle={trendHorizon === "month" ? "Saldo líquido y gasto acumulado" : "Ingresos y gastos"}
+          rangeControl={<TrendRangeControl value={trendHorizon} onChange={setTrendHorizon} />}
+          primaryChart={<Suspense fallback={<ChartLoading label="Cargando recorrido…" />}>
+            {trendHorizon === "month" ? <>
+              <BalanceTrajectoryChart
+                balance={cashBalanceSeries}
+                expense={cashExpenseSeries}
+                labels={cashDateLabels}
+                description={`Saldo líquido desde ${currency.format(cashOpening)} hasta ${currency.format(cashClosing)} y gasto acumulado de ${currency.format(cashExpense)}.`}
+              />
+              <p className="chart-note">El saldo refleja cuentas líquidas. El gasto incluye compras con tarjeta desde el día de compra; por eso ambas líneas pueden moverse en fechas distintas.</p>
+            </> : <LineDuo
+              a={rangeTrend.map((point) => point.income)}
+              b={rangeTrend.map((point) => point.expense)}
+              labels={rangeTrend.map((point) => point.month)}
+              aLabel="Ingresos"
+              bLabel="Gastos"
+            />}
+          </Suspense>}
+          insightAriaLabel={trendHorizon === "month" ? "Recorrido financiero del mes" : `Resumen del ${horizonLabel.toLowerCase()}`}
+          insightItems={trendHorizon === "month" ? [
+            { id: "opening-cash", icon: IconWallet, label: "Saldo inicial", value: <AnimatedNumber value={cashOpening} format={(value) => currency.format(value)} />, detail: "cuentas líquidas al iniciar el periodo", negative: cashOpening < 0 },
+            { id: "closing-cash", icon: IconBalance, label: "Saldo al cierre", value: <AnimatedNumber value={cashClosing} format={(value) => currency.format(value)} />, detail: `${cashDelta >= 0 ? "+" : ""}${currency.format(cashDelta)} durante el periodo`, negative: cashClosing < 0 },
+            { id: "spent", icon: IconOutflow, label: "Gasto acumulado", value: <AnimatedNumber value={cashExpense} format={(value) => currency.format(value)} />, detail: rangeIncome > 0 ? `${Math.round((cashExpense / rangeIncome) * 100)}% de los ingresos` : "incluye débito y crédito" }
+          ] : [
+            { id: "income", icon: IconInflow, label: "Ingresos", value: <AnimatedNumber value={rangeIncome} format={(value) => currency.format(value)} />, detail: rangeExpense > 0 ? `${Math.round((rangeIncome / rangeExpense) * 100)}% de los gastos` : "sin gastos en el periodo" },
+            { id: "margin", icon: IconBalance, label: "Margen", value: <AnimatedNumber value={rangeMargin} format={(value) => currency.format(value)} />, detail: rangeIncome > 0 ? `${rangeSavingsRate}% de los ingresos` : "aún sin ingresos", negative: rangeMargin < 0 },
+            { id: "peak-expense", icon: IconOutflow, label: "Pico de gasto", value: <AnimatedNumber value={peakExpense?.expense ?? 0} format={(value) => currency.format(value)} />, detail: peakExpense?.expense ? `${grainLabel} ${peakExpense.detail ?? peakExpense.month}` : "sin gastos en el periodo" }
+          ]}
+          cumulativeEyebrow={`${trendHorizon === "month" ? "RECORRIDO" : "MARGEN"} · ${horizonLabel}`}
+          cumulativeTitle={trendHorizon === "month" ? "Variación neta del mes" : "Cómo se acumula"}
+          cumulativeChart={<AreaChart values={cumulativeMargin} labels={rangeTrend.map((point) => point.month)} label={trendHorizon === "month" ? "Saldo acumulado por día" : "Margen acumulado"} color={rangeMargin < 0 ? "var(--color-data-outflow)" : "var(--color-data-inicio)"} curve={trendHorizon === "month" ? "step" : "smooth"} description={trendHorizon === "month" ? `Saldo acumulado del mes. Empieza en ${currency.format(cumulativeMargin[0] ?? 0)} y termina en ${currency.format(rangeMargin)}.` : undefined} />}
+          compositionEyebrow={`COMPOSICIÓN · ${horizonLabel}`}
+          compositionTitle="En qué se fue"
+          compositionChart={<DonutKit label={`En qué se fue · ${horizonLabel.toLowerCase()}`} segments={composicionSegments(rangeTransactions, categories)} />}
+          detailPanelLabel={trendHorizon === "month" ? "Detalle del recorrido mensual" : `Detalle por ${grainLabel}`}
+          detailEyebrow={`DATOS EXACTOS · ${horizonLabel}`}
+          detailTitle={trendHorizon === "month" ? "Saldo líquido día a día" : `Detalle por ${grainLabel}`}
+          detailCount={`${rangeTrend.length} ${trendWindow.grain === "day" ? "días" : "meses"}`}
+          detailTableLabel={trendHorizon === "month" ? "Ingresos, gastos y saldo líquido por día" : `Ingresos, gastos y margen por ${grainLabel}`}
+          periodLabel={trendWindow.grain === "day" ? "Día" : "Mes"}
+          resultLabel={trendHorizon === "month" ? "Saldo" : "Margen"}
+          detailRows={rangeTrend.map((point, index) => {
+            const result = trendHorizon === "month" ? (cashHistory.points[index]?.liquidBalanceMinor ?? 0) / 100 : point.income - point.expense;
+            return { id: point.detail ?? point.month, period: point.detail ?? point.month, income: currency.format(point.income), outflow: currency.format(point.expense), result: currency.format(result), negative: result < 0 };
+          })}
+        />
+        <AnalysisCashLowInstrument
+          minimumChart={<AreaChart
+            values={cashLowHistory.map((point) => point.minimumMinor / 100)}
+            labels={cashLowHistory.map((point) => monthLabelShort(point.month))}
+            label="Saldo mínimo"
+            color="var(--color-data-inicio)"
+            curve="step"
+            description="Menor saldo líquido diario registrado dentro de cada mes financiero."
+          />}
+          openingLowChart={<BarDuo
+            a={cashLowHistory.map((point) => point.openingMinor / 100)}
+            b={cashLowHistory.map((point) => point.minimumMinor / 100)}
+            labels={cashLowHistory.map((point) => monthLabelShort(point.month))}
+            aLabel="Saldo inicial"
+            bLabel="Saldo mínimo"
+            aColor="var(--color-data-income)"
+            bColor="var(--color-data-inicio)"
+            aClass="lg-weekly-income"
+            bClass="lg-plan"
+          />}
+          drawdownChart={<BarChart
+            values={cashLowHistory.map((point) => point.maxDrawdownMinor / 100)}
+            labels={cashLowHistory.map((point) => monthLabelShort(point.month))}
+            label="Caída máxima intrames"
+            color="var(--color-data-outflow)"
+          />}
+          pressureDaysChart={<BarDuo
+            a={cashLowHistory.map((point) => point.daysBelowOpening)}
+            b={cashLowHistory.map((point) => point.negativeDays)}
+            labels={cashLowHistory.map((point) => monthLabelShort(point.month))}
+            aLabel="Bajo saldo inicial"
+            bLabel="En negativo"
+            unit=""
+            aColor="var(--color-data-other)"
+            bColor="var(--color-data-outflow)"
+            aClass="lg-fixed"
+            bClass="lg-weekly-expense"
+          />}
+        />
+        </Suspense>
       )}
 
-      {active === "presupuesto" && (
-        <div className="domain-cols with-rail">
-          <section className="domain-panel">
-            <header className="panel-head"><div><span className="eyebrow">PRESUPUESTO</span><h2>Por macrogrupo</h2></div></header>
-            <div className="panel-body">
-              {groupBudgets.length ? (
-                <div className="group-budget-list">
-                  {groupBudgets.map((b) => (
-                    <div className="budget-item" key={b.id}>
-                      <div><strong>{groupName.get(b.id) ?? "Grupo"}</strong><span>{formatMoney(b.usedMinor, "PEN")} / {formatMoney(b.budgetMinor, "PEN")}</span></div>
-                      <div className="budget-track" aria-label={`${groupName.get(b.id) ?? "Grupo"}: ${b.percent} por ciento`}><span style={{ width: `${Math.min(b.percent, 100)}%`, background: b.over ? "var(--color-data-outflow)" : "var(--color-accent-olive)" }} /></div>
-                      <small>{b.over ? "Sobre el plan" : `${b.percent}% utilizado`}</small>
-                    </div>
-                  ))}
-                </div>
-              ) : <div className="panel-empty"><strong>Sin presupuestos por grupo</strong><span>Ponle un plan a un macrogrupo en Gastos → Editar categorías.</span></div>}
+      {active === "ingresos-margen" && (
+        <AnalysisKpiWorkspace
+          ariaLabel="Ingresos, margen y procedencia registrada"
+          className="analysis-income-workspace"
+          kpis={<>
+            <KpiTile label="Ingresos del mes" value={formatMoney(indicatorIncomeMinor, "PEN")} detail={monthLabelLong(monthKey)} />
+            <KpiTile label="Margen del mes" value={formatMoney(indicatorAvailableMinor, "PEN")} trend={{ direction: indicatorAvailableMinor < 0 ? "down" : "up", text: indicatorAvailableMinor < 0 ? "margen negativo" : "margen positivo", status: indicatorAvailableMinor >= 0 ? "success" : "danger" }} />
+            <KpiTile label="Parte disponible" value={indicatorIncomeMinor > 0 ? `${Math.round((indicatorAvailableMinor / indicatorIncomeMinor) * 100)}%` : "—"} detail="ingreso menos gasto registrado" />
+          </>}
+        >
+          <Suspense fallback={<ChartLoading label="Cargando historial de ingresos…" />}>
+            <AnalysisIncomeMarginInstrument
+              marginChart={<MarginHistoryChart
+                values={marginHistory.map((point) => point.marginMinor == null ? null : point.marginMinor / 100)}
+                labels={marginHistory.map((point) => monthLabelShort(point.month))}
+                incomeLabels={marginHistory.map((point) => point.incomeMinor == null ? "—" : formatMoney(point.incomeMinor, "PEN"))}
+                expenseLabels={marginHistory.map((point) => point.expenseMinor == null ? "—" : formatMoney(point.expenseMinor, "PEN"))}
+              />}
+              rateChart={<MarginRateChart values={marginHistory.map((point) => point.marginPercent)} labels={marginHistory.map((point) => monthLabelShort(point.month))} />}
+              sourceChart={<CategoryConcentrationChart
+                shares={incomeSources.map((point) => point.sharePercent)}
+                cumulative={incomeSources.map((point) => point.cumulativePercent)}
+                labels={incomeSources.map((point) => point.sourceId === "__other__" ? "Otros" : sourceName.get(point.sourceId) ?? "Fuente")}
+                amountLabels={incomeSources.map((point) => formatMoney(point.amountMinor, "PEN"))}
+                caption="Concentración por fuente de ingreso"
+                itemLabel="Fuente"
+                description="Participación y participación acumulada del ingreso por fuente registrada."
+                shareLabel="Parte del ingreso"
+              />}
+              timingChart={<IncomeTimingChart
+                values={incomeTiming.map((point) => point.cumulativePercent)}
+                labels={incomeTiming.map((point) => `Día ${point.cycleDay}`)}
+                amountLabels={incomeTiming.map((point) => formatMoney(point.incomeMinor, "PEN"))}
+              />}
+            />
+            <AnalysisIncomeStructurePanel chart={<StackedBarDuo
+              a={incomeStructure.map((point) => point.habitualMinor / 100)}
+              b={incomeStructure.map((point) => point.extraordinaryMinor / 100)}
+              labels={incomeStructure.map((point) => monthLabelLong(point.month).slice(0, 3))}
+              aLabel="Habitual registrado"
+              bLabel="Extraordinario marcado"
+              aColor="var(--color-data-income)"
+              bColor="var(--color-data-leisure)"
+              aClass="lg-habitual"
+              bClass="lg-extraordinary"
+            />} />
+          </Suspense>
+        </AnalysisKpiWorkspace>
+      )}
+
+      {active === "plan" && (
+        <AnalysisKpiWorkspace
+          ariaLabel="Presupuesto mensual y comparación real"
+          className="analysis-plan-workspace"
+          kpis={<>
+            <KpiTile label="Presupuesto mensual" value={formatMoney(budgetTotalMinor, "PEN")} detail={`${groupBudgets.length} categoría${groupBudgets.length === 1 ? "" : "s"} con presupuesto`} />
+            <KpiTile label="Consumido" value={`${budgetPercent}%`} trend={budgetTotalMinor > 0 ? { direction: budgetPercent > 100 ? "up" : "flat", text: budgetsOver ? `${budgetsOver} sobre el presupuesto` : "dentro del presupuesto", status: budgetsOver === 0 ? "success" : "danger" } : undefined} detail={formatMoney(budgetUsedMinor, "PEN")} />
+            <KpiTile label="Disponible" value={formatMoney(budgetRemainingMinor, "PEN")} trend={budgetTotalMinor > 0 ? { direction: budgetRemainingMinor < 0 ? "down" : "flat", text: budgetRemainingMinor < 0 ? "exceso acumulado" : "por asignar", status: budgetRemainingMinor >= 0 ? "success" : "danger" } : undefined} />
+          </>}
+        >
+          <div className="domain-cols with-rail">
+            <AnalysisBudgetInstrument
+              rows={groupBudgets.map((budget) => ({
+                id: budget.id,
+                label: groupName.get(budget.id) ?? "Grupo",
+                usedLabel: formatMoney(budget.usedMinor, "PEN"),
+                budgetLabel: formatMoney(budget.budgetMinor, "PEN"),
+                percent: budget.percent,
+                over: budget.over,
+                status: budget.over ? `${formatMoney(budget.usedMinor - budget.budgetMinor, "PEN")} sobre el presupuesto` : `${budget.percent}% utilizado · ${formatMoney(budget.budgetMinor - budget.usedMinor, "PEN")} disponible`
+              }))}
+              chart={groupBudgets.length ? (
+                <Suspense fallback={<ChartLoading label="Cargando comparación…" />}>
+                  <BarDuo a={groupBudgets.map((budget) => budget.usedMinor / 100)} b={groupBudgets.map((budget) => budget.budgetMinor / 100)} labels={groupBudgets.map((budget) => groupName.get(budget.id) ?? "Grupo")} />
+                </Suspense>
+              ) : undefined}
+            />
+            <div className="domain-rail">
+              <AnalysisFixedCommitments
+                rows={fixed.map((commitment) => {
+                  const label = catName.get(commitment.categoryId) ?? "Categoría";
+                  const share = fixedMonthlyTotal > 0 ? Math.max(0, Math.round((commitment.monthlyMinor / fixedMonthlyTotal) * 100)) : 0;
+                  return {
+                    id: commitment.categoryId,
+                    label,
+                    monthlyLabel: formatMoney(commitment.monthlyMinor, "PEN"),
+                    annualLabel: formatMoney(commitment.monthlyMinor * 12, "PEN"),
+                    share,
+                    color: catColor.get(commitment.categoryId) ?? "var(--color-data-other)"
+                  };
+                })}
+                monthlyTotal={formatMoney(fixedMonthlyTotal, "PEN")}
+                annualTotal={formatMoney(fixedMonthlyTotal * 12, "PEN")}
+              />
             </div>
-          </section>
-          <div className="domain-rail">
-            <section className="domain-panel">
-              <header className="panel-head"><div><span className="eyebrow">COMPROMISOS FIJOS</span><h2>Vista anual</h2></div></header>
-              <div className="panel-body">
-                {fixed.length ? (
-                  <div className="fixed-audit">
-                    {fixed.map((f) => (
-                      <div className="fixed-row" key={f.categoryId}>
-                        <strong>{catName.get(f.categoryId) ?? "Categoría"}</strong>
-                        <span>{formatMoney(f.monthlyMinor, "PEN")}/mes</span>
-                        <span className="fixed-annual">{formatMoney(f.monthlyMinor * 12, "PEN")}/año</span>
-                      </div>
-                    ))}
-                    <div className="fixed-total"><strong>Total anual comprometido</strong><strong>{formatMoney(fixedMonthlyTotal * 12, "PEN")}</strong></div>
-                  </div>
-                ) : <div className="panel-empty"><strong>Sin compromisos fijos</strong><span>Marca un gasto como fijo para verlo proyectado al año.</span></div>}
-              </div>
-            </section>
           </div>
-        </div>
+          <Suspense fallback={<ChartLoading label="Cargando peso de compromisos…" />}>
+            <AnalysisCommitmentBurdenPanel chart={<CommitmentBurdenChart
+              values={commitmentBurden.map((point) => point.burdenPercent)}
+              labels={commitmentBurden.map((point) => monthLabelLong(point.month).slice(0, 3))}
+              fixedLabels={commitmentBurden.map((point) => point.fixedMinor == null ? "—" : formatMoney(point.fixedMinor, "PEN"))}
+              incomeLabels={commitmentBurden.map((point) => point.incomeMinor == null ? "—" : formatMoney(point.incomeMinor, "PEN"))}
+            />} />
+          </Suspense>
+        </AnalysisKpiWorkspace>
       )}
 
-      {active === "patrones" && (
-        <div className="domain-cols with-rail">
-          <section className="domain-panel">
-            <header className="panel-head"><div><span className="eyebrow">RITMO DIARIO</span><h2>Patrón de gasto por hora</h2></div></header>
-            <div className="panel-body"><HourHeatMap buckets={hourBuckets} /></div>
-          </section>
-          <div className="domain-rail">
-            <section className="domain-panel">
-              <header className="panel-head"><div><span className="eyebrow">MEDIOS</span><h2>Gasto por medio de pago</h2></div></header>
-              <div className="panel-body">
-                {byMedium.length ? (
-                  <div className="source-breakdown">
-                    {byMedium.map((m) => (
-                      <div className="source-row" key={m.key}>
-                        <span className="source-emoji" aria-hidden="true">{m.key === "credit" ? "💳" : m.key === "debit" || m.key === "transfer" ? "🏦" : m.key === "debit-card" ? "💳" : "📲"}</span>
-                        <strong>{mediumKeyLabel(m.key)}</strong>
-                        <span className="source-bar"><span style={{ width: `${byMediumTotal ? Math.round((m.amountMinor / byMediumTotal) * 100) : 0}%` }} /></span>
-                        <strong>{formatMoney(m.amountMinor, "PEN")}</strong>
-                      </div>
-                    ))}
-                  </div>
-                ) : <div className="panel-empty"><strong>Sin gasto por medio</strong><span>Registra un gasto para ver la repartición por medio de pago.</span></div>}
-              </div>
-            </section>
-            <button className="export-report" onClick={exportCsv}><IconExport /><span><strong>Exportar lectura mensual</strong><small>CSV · datos actuales</small></span><IconContinue /></button>
-          </div>
-        </div>
+      {active === "patrones-gasto" && (
+        <AnalysisKpiWorkspace
+          ariaLabel="Patrones de gasto y hallazgos principales"
+          className="analysis-patterns-workspace"
+          kpis={<>
+            <KpiTile label="Hora de mayor gasto" value={peakHour >= 0 ? `${String(peakHour).padStart(2, "0")}:00` : "—"} detail={peakHour >= 0 ? formatMoney(peakHourAmount, "PEN") : "Aún sin horas registradas"} />
+            <KpiTile label="Medio principal" value={leadMedium ? mediumKeyLabel(leadMedium.key) : "—"} detail={leadMedium ? `${leadMediumShare}% · ${formatMoney(leadMedium.amountMinor, "PEN")}` : "Aún sin medios registrados"} />
+            <KpiTile label="Movimientos de gasto" value={String(expenseMovements)} detail={`en ${monthLabelLong(monthKey)}`} />
+          </>}
+        >
+          <AnalysisPatternsInstrument
+            hourChart={(
+                <Suspense fallback={<ChartLoading label="Cargando ritmo diario…" />}>
+                  <BarChart values={hourBands.map((amount) => amount / 100)} labels={hourBandLabels} highlight={peakHour >= 0 ? Math.floor(peakHour / 3) : undefined} label="Gasto por franja horaria" color="var(--color-data-outflow)" />
+                </Suspense>
+            )}
+            hourBuckets={hourBuckets}
+            mediumChart={positiveByMedium.length ? (
+              <Suspense fallback={<ChartLoading label="Cargando distribución…" />}>
+                <DonutKit label="Gasto neto positivo por medio de pago" segments={mediumSegments} />
+              </Suspense>
+            ) : undefined}
+            mediumNote={mediumRefundOffsets > 0 ? <>Devoluciones netas descontadas antes de componer la dona: {formatMoney(mediumRefundOffsets, "PEN")}.</> : undefined}
+            structureChart={(
+              <Suspense fallback={<ChartLoading label="Cargando estructura mensual…" />}>
+                <StackedBarDuo
+                  a={expenseStructure.map((point) => point.fixedMinor / 100)}
+                  b={expenseStructure.map((point) => point.flexibleMinor / 100)}
+                  labels={expenseStructure.map((point) => monthLabelLong(point.month).slice(0, 3))}
+                />
+              </Suspense>
+            )}
+            spendingDeviationChart={(
+              <Suspense fallback={<ChartLoading label="Cargando desviación mensual…" />}>
+                <SpendingDeviationChart
+                  values={spendingDeviation.map((point) => point.deviationMinor == null ? null : point.deviationMinor / 100)}
+                  labels={spendingDeviation.map((point) => monthLabelLong(point.month).slice(0, 3))}
+                />
+              </Suspense>
+            )}
+            concentrationChart={(
+              <Suspense fallback={<ChartLoading label="Cargando concentración…" />}>
+                <CategoryConcentrationChart
+                  shares={concentration.map((point) => point.sharePercent)}
+                  cumulative={concentration.map((point) => point.cumulativePercent)}
+                  labels={concentration.map((point) => point.categoryId === "__other__" ? "Otros" : catName.get(point.categoryId) ?? "Categoría")}
+                  amountLabels={concentration.map((point) => formatMoney(point.amountMinor, "PEN"))}
+                />
+              </Suspense>
+            )}
+          />
+        </AnalysisKpiWorkspace>
+      )}
+
+      {active === "actividad-compras" && (
+        <AnalysisKpiWorkspace
+          ariaLabel="Frecuencia e importe de compras registradas"
+          className="analysis-purchases-workspace"
+          kpis={<>
+            <KpiTile label="Compras del mes" value={String(expenseActivity.at(-1)?.purchaseCount ?? 0)} detail={`${expenseActivity.at(-1)?.activeDays ?? 0} días con gasto`} />
+            <KpiTile label="Compra mediana" value={formatMoney(expenseActivity.at(-1)?.medianPurchaseMinor ?? 0, "PEN")} detail="la mitad quedó por debajo y la mitad por encima" />
+            <KpiTile label="Devoluciones" value={formatMoney(expenseActivity.at(-1)?.refundMinor ?? 0, "PEN")} detail="dinero devuelto registrado en el mes" />
+          </>}
+        >
+          <AnalysisExpenseActivityInstrument
+            frequencyChart={<Suspense fallback={<ChartLoading label="Cargando frecuencia de compras…" />}><BarDuo
+              a={expenseActivity.map((point) => point.purchaseCount)}
+              b={expenseActivity.map((point) => point.activeDays)}
+              labels={expenseActivity.map((point) => monthLabelShort(point.month))}
+              aLabel="Compras"
+              bLabel="Días con gasto"
+              unit=""
+              aColor="var(--color-data-outflow)"
+              bColor="var(--color-data-other)"
+              aClass="lg-weekly-expense"
+              bClass="lg-fixed"
+            /></Suspense>}
+            ticketChart={<Suspense fallback={<ChartLoading label="Cargando importe típico…" />}><BarDuo
+              a={expenseActivity.map((point) => point.averagePurchaseMinor / 100)}
+              b={expenseActivity.map((point) => point.medianPurchaseMinor / 100)}
+              labels={expenseActivity.map((point) => monthLabelShort(point.month))}
+              aLabel="Promedio"
+              bLabel="Mediana"
+              aColor="var(--color-data-outflow)"
+              bColor="var(--color-data-inicio)"
+              aClass="lg-weekly-expense"
+              bClass="lg-plan"
+            /></Suspense>}
+            refundsChart={<Suspense fallback={<ChartLoading label="Cargando compras y devoluciones…" />}><BarDuo
+              a={expenseActivity.map((point) => point.grossPurchaseMinor / 100)}
+              b={expenseActivity.map((point) => point.refundMinor / 100)}
+              labels={expenseActivity.map((point) => monthLabelShort(point.month))}
+              aLabel="Compras brutas"
+              bLabel="Devuelto"
+              aColor="var(--color-data-outflow)"
+              bColor="var(--color-data-income)"
+              aClass="lg-weekly-expense"
+              bClass="lg-weekly-income"
+            /></Suspense>}
+            upperRangeChart={<Suspense fallback={<ChartLoading label="Cargando rango alto…" />}><BarDuo
+              a={expenseActivity.map((point) => point.percentile90Minor / 100)}
+              b={expenseActivity.map((point) => point.largestPurchaseMinor / 100)}
+              labels={expenseActivity.map((point) => monthLabelShort(point.month))}
+              aLabel="Percentil 90"
+              bLabel="Compra mayor"
+              aColor="var(--color-data-inicio)"
+              bColor="var(--color-data-outflow)"
+              aClass="lg-plan"
+              bClass="lg-weekly-expense"
+            /></Suspense>}
+          />
+        </AnalysisKpiWorkspace>
+      )}
+
+      {active === "ritmo-fechas" && (
+        <AnalysisKpiWorkspace
+          ariaLabel="Ritmo temporal y fechas financieras conocidas"
+          className="analysis-temporal-workspace"
+          kpis={<>
+            <KpiTile label="Ciclos observados" value={String(pressureMatrix[0]?.observedMonths ?? 0)} detail="ciclos completos en el mapa" />
+            <KpiTile label="Próximas salidas" value={formatMoney(cashForecast.events.filter((event) => event.kind !== "income").reduce((sum, event) => sum + event.amountMinor, 0), "PEN")} detail="fechas conocidas en 30 días" />
+            <KpiTile label="Fechas de mayor gasto" value={String(highSpendDays.filter((point) => point.date !== "__other__").length)} detail="fechas visibles en la concentración" />
+          </>}
+        >
+          <AnalysisTemporalPressureInstrument
+            pressureMap={(
+              <Suspense fallback={<ChartLoading label="Cargando mapa temporal…" />}>
+                <SpendingPressureHeatmap
+                  observedMonths={pressureMatrix[0]?.observedMonths ?? 0}
+                  cells={pressureMatrix.map((cell) => ({ ...cell, value: cell.amountMinor / 100, amountLabel: formatMoney(cell.amountMinor, "PEN") }))}
+                />
+              </Suspense>
+            )}
+            weeklyChart={(
+              <Suspense fallback={<ChartLoading label="Cargando flujo semanal…" />}>
+                <BarDuo
+                  a={weeklyCashFlow.map((point) => point.averageIncomeMinor / 100)}
+                  b={weeklyCashFlow.map((point) => point.averageExpenseMinor / 100)}
+                  labels={weeklyCashFlow.map((point) => `S${point.weekIndex + 1}`)}
+                  aLabel="Ingreso promedio"
+                  bLabel="Gasto promedio"
+                  aColor="var(--color-data-income)"
+                  bColor="var(--color-data-outflow)"
+                  aClass="lg-weekly-income"
+                  bClass="lg-weekly-expense"
+                />
+              </Suspense>
+            )}
+            upcomingChart={(
+              <Suspense fallback={<ChartLoading label="Cargando próximos pagos…" />}>
+                <UpcomingOutflowChart
+                  values={cashForecast.points.map((point) => point.outflowMinor / 100)}
+                  labels={cashForecast.points.map((point, index) => index === 0 ? "Hoy" : dayMonthLabel(point.date))}
+                />
+              </Suspense>
+            )}
+            spendingDaysChart={(
+              <Suspense fallback={<ChartLoading label="Cargando días de mayor gasto…" />}>
+                <CategoryConcentrationChart
+                  shares={highSpendDays.map((point) => point.sharePercent)}
+                  cumulative={highSpendDays.map((point) => point.cumulativePercent)}
+                  labels={highSpendDays.map((point) => point.date === "__other__" ? "Otros días" : dayMonthLabel(point.date))}
+                  amountLabels={highSpendDays.map((point) => formatMoney(point.amountMinor, "PEN"))}
+                  caption="Concentración del gasto por fecha"
+                  itemLabel="Fecha"
+                  description="Participación y participación acumulada del gasto por fecha registrada."
+                />
+              </Suspense>
+            )}
+          />
+        </AnalysisKpiWorkspace>
+      )}
+
+      {active === "credito-metas" && (
+        <AnalysisKpiWorkspace
+          ariaLabel="Evolución de deuda y financiación de metas"
+          className="analysis-debt-savings-workspace"
+          kpis={<>
+            <KpiTile label="Deuda registrada" value={formatMoney(cardFlowHistory.at(-1)?.debtMinor ?? 0, "PEN")} detail="tarjetas en PEN al cierre visible" />
+            <KpiTile label="Reservado en metas" value={formatMoney(goalFundingHistory.at(-1)?.reservedMinor ?? 0, "PEN")} detail="saldo explícitamente reservado" />
+            <KpiTile label="Metas con ritmo" value={String(goalPaces.length)} detail="con fecha y monto objetivo comparables" />
+          </>}
+        >
+          <Suspense fallback={<ChartLoading label="Cargando historial de crédito y metas…" />}>
+            <AnalysisDebtSavingsInstrument
+              debtChart={<AreaChart
+                values={cardFlowHistory.map((point) => point.debtMinor / 100)}
+                labels={cardFlowHistory.map((point) => monthLabelShort(point.month))}
+                label="Deuda total"
+                color="var(--color-data-outflow)"
+                curve="step"
+                description="Saldo total registrado de tarjetas en PEN al cierre visible de cada mes."
+              />}
+              cardFlowChart={<BarDuo
+                a={cardFlowHistory.map((point) => point.chargesMinor / 100)}
+                b={cardFlowHistory.map((point) => point.paymentsMinor / 100)}
+                labels={cardFlowHistory.map((point) => monthLabelShort(point.month))}
+                aLabel="Compras nuevas"
+                bLabel="Pagos"
+                aColor="var(--color-data-outflow)"
+                bColor="var(--color-data-income)"
+                aClass="lg-weekly-expense"
+                bClass="lg-weekly-income"
+              />}
+              goalHistoryChart={<GoalFundingHistoryChart
+                contributions={goalFundingHistory.map((point) => point.contributedMinor / 100)}
+                releases={goalFundingHistory.map((point) => point.releasedMinor / 100)}
+                reserved={goalFundingHistory.map((point) => point.reservedMinor / 100)}
+                labels={goalFundingHistory.map((point) => monthLabelShort(point.month))}
+              />}
+              goalPaceChart={<BarDuo
+                a={goalPaces.map((point) => point.recentAverageMinor / 100)}
+                b={goalPaces.map((point) => point.requiredMonthlyMinor / 100)}
+                labels={goalPaces.map((point) => goalName.get(point.goalId) ?? "Meta")}
+                aLabel="Ritmo reciente"
+                bLabel="Necesario al mes"
+                aColor="var(--color-data-income)"
+                bColor="var(--color-data-inicio)"
+                aClass="lg-weekly-income"
+                bClass="lg-plan"
+                emptyMessage="Agrega una fecha y un monto objetivo para comparar el ritmo de una meta."
+              />}
+            />
+          </Suspense>
+        </AnalysisKpiWorkspace>
+      )}
+
+      {active === "reportes" && (
+        <AnalysisKpiWorkspace
+          ariaLabel="Reporte mensual y resumen del periodo"
+          className="analysis-report-workspace"
+          kpis={<>
+            <KpiTile label="Periodo" value={monthLabelLong(monthKey)} detail={`${transactions.length} movimiento${transactions.length === 1 ? "" : "s"} en el reporte`} />
+            <KpiTile label="Ingresos" value={currency.format(reportIncome)} detail="Ingresos del mes seleccionado" />
+            <KpiTile label="Gastos" value={currency.format(reportExpense)} detail="Gastos netos del mes seleccionado" />
+            <KpiTile label="Balance" value={currency.format(reportBalance)} trend={{ direction: reportBalance < 0 ? "down" : "up", text: reportBalance < 0 ? "saldo negativo" : "saldo positivo", status: reportBalance >= 0 ? "success" : "danger" }} />
+          </>}
+        >
+          <AnalysisReportInstrument
+            ariaLabel={`Vista previa del reporte de ${monthLabelLong(monthKey)}`}
+            scope={<>Incluye los ingresos y gastos visibles de {monthLabelLong(monthKey)}. Los KPIs permanecen en PEN; las filas y el CSV conservan su moneda original. Las columnas exportadas son fecha, descripción, tipo, categoría, comportamiento, moneda e importe neto.</>}
+            rows={transactions.map((transaction) => ({
+              id: transaction.id,
+              date: transaction.date,
+              description: transaction.description,
+              type: transaction.refund ? "Reembolso" : transaction.type === "income" ? "Ingreso" : "Gasto",
+              category: categories.find((category) => category.id === transaction.categoryId)?.name ?? "Otros",
+              amount: formatMoney(Math.round((transaction.type === "expense" ? expenseEffect(transaction) : transaction.amount) * 100), transaction.currency)
+            }))}
+            onExport={exportCsv}
+          />
+        </AnalysisKpiWorkspace>
       )}
     </div>
   );
 }
 
-function ProfilesPanel({ profiles, activeProfileId }: { profiles: Profile[]; activeProfileId: string }) {
-  const [adding, setAdding] = useState(false);
-  const [name, setName] = useState("");
-  const [kind, setKind] = useState<"personal" | "shared">("personal");
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const [editName, setEditName] = useState("");
-  const create = (event: React.FormEvent) => {
-    event.preventDefault();
-    if (!name.trim()) return;
-    store.createProfile(name.trim(), kind);
-    setName(""); setKind("personal"); setAdding(false);
-  };
-  const rename = (event: React.FormEvent) => {
-    event.preventDefault();
-    if (!editingId || !editName.trim()) return;
-    store.upsertProfile({ id: editingId, name: editName.trim() });
-    setEditingId(null);
-  };
+function SettingsView({ tab, document, motion, compact, theme, startDayOfMonth, setTheme, setMotion, setCompact, setStartDayOfMonth, onExport, onRestore, onReset, profiles, activeProfileId }: { tab: string; document: ProfileDocument; motion: boolean; compact: boolean; theme: "light" | "dark"; startDayOfMonth: number; setTheme: (value: "light" | "dark") => void; setMotion: (value: boolean) => void; setCompact: (value: boolean) => void; setStartDayOfMonth: (value: number) => void; onExport: () => void; onRestore: (data: ProfileDocument) => boolean; onReset: () => boolean; profiles: Profile[]; activeProfileId: string }) {
+  const previewKey = financialMonthKeyOf(todayISO(), startDayOfMonth);
+  const previewRange = financialMonthRange(previewKey, startDayOfMonth);
+  const preview = `${monthLabelLong(previewKey)}: ${dateLabel.format(localNoon(previewRange.startDate))} – ${dateLabel.format(localNoon(previewRange.endDate))}`;
   return (
-    <section className="paper-section route-surface profiles-section">
-      <SectionHeading eyebrow="PERFILES" title="Personal y compartido" action={adding ? "Cerrar" : "Nuevo perfil"} onAction={() => setAdding(!adding)} />
-      {adding && (
-        <form className="inline-category-form" onSubmit={create}>
-          <label className="field"><span>Nombre</span><input autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="Ej. Hogar" /></label>
-          <label className="field"><span>Tipo</span><Select value={kind} onChange={(v) => setKind(v as typeof kind)} ariaLabel="Tipo de perfil" options={[{ value: "personal", label: "Personal" }, { value: "shared", label: "Compartido" }]} /></label>
-          <button className="button-primary" type="submit">Crear perfil</button>
-        </form>
-      )}
-      <div className="profile-list">
-        {profiles.map((profile) => (
-          <div className="profile-row" key={profile.id}>
-            <div><strong>{profile.name}</strong><span>{profile.kind === "shared" ? "Compartido" : "Personal"}</span></div>
-            {profile.id === activeProfileId ? <span className="profile-active">Activo</span> : <button className="button-secondary" onClick={() => store.switchProfile(profile.id)}>Usar</button>}
-            <button className="row-action" onClick={() => { setEditingId(editingId === profile.id ? null : profile.id); setEditName(profile.name); }} aria-label={`Renombrar ${profile.name}`} aria-expanded={editingId === profile.id}><IconTune /></button>
-            {editingId === profile.id && (
-              <form className="profile-rename" onSubmit={rename}>
-                <input value={editName} onChange={(e) => setEditName(e.target.value)} aria-label={`Nuevo nombre de ${profile.name}`} autoFocus />
-                <button className="button-primary" type="submit">Guardar</button>
-              </form>
-            )}
-          </div>
-        ))}
-      </div>
-    </section>
-  );
-}
-
-function SettingsView({ motion, compact, setMotion, setCompact, onExport, onRestore, onLoadDemo, onReset, profiles, activeProfileId }: { motion: boolean; compact: boolean; setMotion: (value: boolean) => void; setCompact: (value: boolean) => void; onExport: () => void; onRestore: (data: ProfileDocument) => void; onLoadDemo: () => void; onReset: () => void; profiles: Profile[]; activeProfileId: string }) {
-  const importInput = useRef<HTMLInputElement>(null);
-  const importTrigger = useRef<HTMLButtonElement>(null);
-  const [pendingBackup, setPendingBackup] = useState<ProfileDocument | null>(null);
-  const [importError, setImportError] = useState<string | null>(null);
-  const inspectBackup = async (file?: File) => {
-    if (!file) return;
-    try {
-      const data = await readBackupFile(file);
-      setPendingBackup(data);
-      setImportError(null);
-    } catch (error) {
-      setPendingBackup(null);
-      setImportError(error instanceof Error ? error.message : "No pudimos leer el respaldo.");
-    } finally {
-      if (importInput.current) importInput.current.value = "";
-    }
-  };
-  const cancelRestore = () => {
-    setPendingBackup(null);
-    window.requestAnimationFrame(() => importTrigger.current?.focus());
-  };
-  const confirmRestore = () => {
-    if (!pendingBackup) return;
-    onRestore(pendingBackup);
-    setPendingBackup(null);
-    setImportError(null);
-    window.requestAnimationFrame(() => importTrigger.current?.focus());
-  };
-  return (
-    <div className="settings-grid">
-      <div className="settings-main">
+    <div className="settings-grid" id="settings-panel" role="tabpanel" aria-label={`${tabsForRoute("settings").find((item) => item.id === tab)?.label ?? "Apariencia"} de Ajustes`}>
+      {tab === "apariencia" && <div className="settings-main">
         <section className="paper-section route-surface settings-section">
           <SectionHeading eyebrow="EXPERIENCIA" title="Vista y movimiento" />
-          <SettingRow icon={IconBalance} title="Moneda" detail="Sol peruano (PEN)"><span className="setting-value">PEN</span></SettingRow>
-          <SettingRow icon={IconWallet} title="Inicio del mes" detail="El balance se organiza desde este día"><span className="setting-value">Día 01</span></SettingRow>
+          <SettingRow icon={IconOverview} title="Tema oscuro" detail="Cambia entre claro y oscuro"><Toggle checked={theme === "dark"} onChange={(v) => setTheme(v ? "dark" : "light")} label="Activar tema oscuro" /></SettingRow>
           <SettingRow icon={IconSettings} title="Movimiento funcional" detail="Reduce trazos y transiciones si lo necesitas"><Toggle checked={motion} onChange={setMotion} label="Activar movimiento" /></SettingRow>
           <SettingRow icon={IconFilter} title="Densidad compacta" detail="Muestra más movimientos por pantalla"><Toggle checked={compact} onChange={setCompact} label="Activar vista compacta" /></SettingRow>
         </section>
-        <ProfilesPanel profiles={profiles} activeProfileId={activeProfileId} />
-        <section className="paper-section route-surface backup-section">
-          <SectionHeading eyebrow="RESGUARDO LOCAL" title="Lleva tu flujo contigo" />
-          <p className="backup-copy">Exporta una copia completa o restaura un respaldo compatible. Nada se envía fuera de este navegador.</p>
-          <div className="backup-actions">
-            <button className="button-secondary" onClick={onExport}><IconExport /> Exportar respaldo</button>
-            <input ref={importInput} className="sr-only" type="file" accept="application/json,.json" onChange={(event) => inspectBackup(event.target.files?.[0])} aria-label="Seleccionar respaldo JSON" />
-            <button id="backup-import-trigger" ref={importTrigger} className="button-primary" onClick={() => importInput.current?.click()}><IconRestore /> Restaurar respaldo</button>
-          </div>
-          {importError && <div className="backup-error" role="alert"><strong>No pudimos preparar el respaldo.</strong><span>{importError}</span><button onClick={() => { setImportError(null); importTrigger.current?.focus(); }}>Cerrar aviso</button></div>}
-          {pendingBackup && (
-            <div className="backup-confirm" role="group" aria-label="Confirmar restauración del respaldo">
-              <p><strong>Respaldo listo para restaurar</strong><span>{pendingBackup.movements.filter((m) => m.deletedAt == null).length} movimientos · reemplazará los datos actuales.</span></p>
-              <button className="button-secondary" autoFocus onClick={cancelRestore}>Conservar datos actuales</button>
-              <button className="button-primary expense" onClick={confirmRestore}>Restaurar datos</button>
+      </div>}
+      {tab === "perfiles" && <div className="settings-main">
+        <ProfilesInstrument
+          profiles={profiles}
+          activeProfileId={activeProfileId}
+          onCreate={(name, kind, linkedProfileIds) => Boolean(store.createProfile(name, kind, linkedProfileIds))}
+          onSwitch={(profileId) => store.switchProfile(profileId)}
+          onRename={(profileId, name) => store.upsertProfile({ id: profileId, name })}
+        />
+        <section className="paper-section route-surface settings-section">
+          <SectionHeading eyebrow="FORMATO LOCAL" title="Reglas del perfil" />
+          <SettingRow icon={IconBalance} title="Moneda" detail="Sol peruano, configuración local del producto"><span className="setting-value">PEN</span></SettingRow>
+          <SettingRow icon={IconPeriod} title="Inicio del mes financiero" detail={preview}>
+            <div className="setting-period-select">
+              <Select
+                value={String(startDayOfMonth)}
+                onChange={(value) => setStartDayOfMonth(Number(value))}
+                ariaLabel="Día de inicio del mes financiero"
+                options={Array.from({ length: 31 }, (_, index) => ({ value: String(index + 1), label: `Día ${String(index + 1).padStart(2, "0")}` }))}
+              />
             </div>
-          )}
+          </SettingRow>
         </section>
-      </div>
-      <aside className="settings-aside">
-        <section className="identity-card"><CatchMark /><span className="eyebrow light">FLOWTRACKER / v2 EN CURSO</span><h2>FlowTracker</h2><p>Rediseño local-first gobernado por App Identity OS. La identidad v2 y su freeze quedan a revisión humana.</p></section>
-        <button className="button-primary demo-row" onClick={onLoadDemo}><IconInflow /><span><strong>Cargar demo completa</strong><small>Reemplaza este perfil con datos ficticios</small></span></button>
-        <button className="danger-row" onClick={onReset}><IconDelete /><span><strong>Restablecer datos locales</strong><small>Vuelve al conjunto inicial</small></span></button>
-      </aside>
+      </div>}
+      {tab === "datos-respaldo" && (
+        <>
+          <PersonalSyncSettings profile={profiles.find((profile) => profile.id === activeProfileId)} document={document} />
+          <DataResilienceWorkspace
+            onExport={onExport}
+            onInspectBackup={async (file) => {
+              const data = await readBackupFile(file);
+              return { data, movementCount: data.movements.filter((movement) => movement.deletedAt == null).length };
+            }}
+            onRestore={onRestore}
+            onReset={onReset}
+          />
+        </>
+      )}
     </div>
   );
 }
 
-function SettingRow({ icon: Icon, title, detail, children }: { icon: typeof IconSettings; title: string; detail: string; children: React.ReactNode }) {
-  return <div className="setting-row"><span className="setting-icon"><Icon /></span><div><strong>{title}</strong><span>{detail}</span></div>{children}</div>;
-}
-
-function Toggle({ checked, onChange, label }: { checked: boolean; onChange: (value: boolean) => void; label: string }) {
-  return <button className={`toggle ${checked ? "on" : ""}`} role="switch" aria-checked={checked} aria-label={label} onClick={() => onChange(!checked)}><span /></button>;
+function LabDataTools() {
+  const [pendingDemo, setPendingDemo] = useState(false);
+  const [status, setStatus] = useState("");
+  const cancel = () => {
+    setPendingDemo(false);
+    window.requestAnimationFrame(() => document.getElementById("load-demo-data")?.focus());
+  };
+  const confirm = () => {
+    if (!store.loadDemoData()) {
+      setStatus(store.getSnapshot().notice?.message ?? "No se pudo cargar la demo.");
+      return;
+    }
+    setPendingDemo(false);
+    setStatus("Demo completa cargada en el perfil activo.");
+    window.requestAnimationFrame(() => document.getElementById("load-demo-data")?.focus());
+  };
+  return (
+    <main className="lab-data-page">
+    <section className="lab-data-tools" aria-label="Herramientas de datos del laboratorio">
+      <div><span className="eyebrow">LABORATORIO</span><h1>Datos de prueba</h1><small>Esta herramienta no forma parte de los ajustes del producto.</small><a href="#lab">Volver al Kit Visual</a></div>
+      <button id="load-demo-data" className="button-primary demo-row" onClick={() => setPendingDemo(true)} aria-expanded={pendingDemo}><IconInflow /><span><strong>Cargar demo completa</strong><small>Reemplaza este perfil con datos ficticios</small></span></button>
+      {pendingDemo && <InlineDeleteConfirmation ariaLabel="Confirmar carga de la demo" title="¿Reemplazar este perfil con la demo?" detail="Se sustituirán sus datos y preferencias por un escenario ficticio." confirmLabel="Cargar demo" onCancel={cancel} onConfirm={confirm} />}
+      {status && <span role="status">{status}</span>}
+    </section>
+    <section className="identity-card lab-identity-card" data-identity-version={KIT_IDENTITY_VERSION} aria-label="Estado interno de identidad">
+      <FtMark className="identity-mark" />
+      <span className="eyebrow light">IDENTIDAD {KIT_IDENTITY_VERSION} ACTIVA</span>
+      <h2>FlowTracker</h2>
+      <p>App Identity OS y el Kit Visual gobiernan esta interfaz local-first desde una sola fuente versionada.</p>
+    </section>
+    </main>
+  );
 }
 
 function useLargeTextMode() {

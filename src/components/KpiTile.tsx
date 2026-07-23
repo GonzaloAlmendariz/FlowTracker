@@ -3,13 +3,13 @@
 // optional trend (icon + text) and sparkline (+ sr-only table). HourHeatMap and
 // Sparkline carry text alternatives so meaning never depends on color alone.
 
-import { IconInflow, IconOutflow } from "../lib/icons";
+import { IconInflow, IconOutflow } from "../visual-kit/icons";
 import { formatMoney } from "../data/money";
 
 export interface KpiTrend {
   direction: "up" | "down" | "flat";
   text: string;
-  good?: boolean; // whether this direction is favourable (drives the reinforcing colour only)
+  status?: "success" | "danger" | "neutral";
 }
 
 interface KpiTileProps {
@@ -27,7 +27,7 @@ export function KpiTile({ label, value, detail, trend, spark, sparkSummary }: Kp
       <header className="kpi-head">
         <span className="kpi-label">{label}</span>
         {trend && (
-          <span className={`kpi-trend ${trend.good === false ? "warn" : trend.good ? "good" : "neutral"}`}>
+          <span className={`kpi-trend ${trend.status ?? "neutral"}`}>
             {trend.direction === "up" ? <IconInflow size={12} aria-hidden="true" /> : trend.direction === "down" ? <IconOutflow size={12} aria-hidden="true" /> : null}
             {trend.text}
           </span>
@@ -64,7 +64,7 @@ export function Sparkline({ values, width = 132, height = 34, label }: { values:
   );
 }
 
-export function ProgressRing({ percent, size = 46, color = "var(--color-accent-olive)", label }: { percent: number; size?: number; color?: string; label?: string }) {
+export function ProgressRing({ percent, size = 46, color = "var(--color-accent-primary)", label }: { percent: number; size?: number; color?: string; label?: string }) {
   const r = size / 2 - 4;
   const circumference = 2 * Math.PI * r;
   const p = Math.max(0, Math.min(100, percent));

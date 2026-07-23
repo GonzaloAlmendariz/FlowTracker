@@ -1,11 +1,53 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
+import identityManifest from "./identity.json";
 
 declare const process: { env: Record<string, string | undefined> };
 const port = Number(process.env.PORT) || 4173;
+const rawSyncOrigin = process.env.FLOWTRACKER_SYNC_ORIGIN?.trim() ?? "";
+
+function configuredSyncOrigin(): string {
+  if (!rawSyncOrigin) return "";
+  let url: URL;
+  try {
+    url = new URL(rawSyncOrigin);
+  } catch {
+    throw new Error("FLOWTRACKER_SYNC_ORIGIN debe ser un origen URL válido.");
+  }
+  const localHttp = url.protocol === "http:" && (url.hostname === "127.0.0.1" || url.hostname === "localhost");
+  if (url.protocol !== "https:" && !localHttp) {
+    throw new Error("FLOWTRACKER_SYNC_ORIGIN debe usar HTTPS; solo localhost puede usar HTTP.");
+  }
+  if (url.username || url.password || url.pathname !== "/" || url.search || url.hash) {
+    throw new Error("FLOWTRACKER_SYNC_ORIGIN debe contener solo el origen, sin credenciales, ruta, query ni fragmento.");
+  }
+  return url.origin;
+}
+
+const syncOrigin = configuredSyncOrigin();
 
 export default defineConfig({
-  plugins: [react()],
+  plugins: [
+    react(),
+    {
+      name: "flowtracker-exact-sync-csp",
+      transformIndexHtml(html) {
+        if (!syncOrigin) return html;
+        const directive = "connect-src 'self'";
+        if (!html.includes(directive)) throw new Error("No se encontró la directiva connect-src de FlowTracker.");
+        return html.replace(directive, `${directive} ${syncOrigin}`);
+      }
+    }
+  ],
+  define: {
+    __FLOWTRACKER_IDENTITY_VERSION__: JSON.stringify(identityManifest.identity.version),
+    __FLOWTRACKER_IDENTITY_HASH__: JSON.stringify(identityManifest.identity.manifest_hash),
+    __FLOWTRACKER_SYNC_ORIGIN__: JSON.stringify(syncOrigin)
+  },
   server: { host: "127.0.0.1", port },
-  preview: { host: "127.0.0.1", port }
+  preview: { host: "127.0.0.1", port },
+  // Keep the unprefixed backdrop-filter in production CSS. The default CSS
+  // optimizer collapsed the governed material recipe to the WebKit prefix,
+  // which current Chromium ignores when exposing the standard computed style.
+  build: { cssMinify: false }
 });

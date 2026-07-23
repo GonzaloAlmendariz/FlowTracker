@@ -20,6 +20,7 @@ export interface GuidanceItem {
   label: string;
   value: string; // formatted headline number
   detail: string; // indicative reading — no imperative, no investment
+  formula: string; // factual derivation shown on demand in the Analysis workbench
 }
 
 const pct = (part: Minor, whole: Minor): number => (whole > 0 ? Math.round((part / whole) * 100) : 0);
@@ -42,7 +43,8 @@ export function guidance(doc: ProfileDocument, monthKey: string, currency = "PEN
     id: "net-worth",
     label: "Patrimonio neto",
     value: formatMoney(netWorth, currency),
-    detail: "Suma de tus cuentas y ahorros respaldados, menos la deuda de tus tarjetas."
+    detail: "Cuentas y ahorros respaldados, menos deuda de tarjetas.",
+    formula: "Cuentas + ahorros respaldados − deuda vigente de tarjetas."
   });
 
   // Savings rate
@@ -54,8 +56,9 @@ export function guidance(doc: ProfileDocument, monthKey: string, currency = "PEN
       label: "Tasa de ahorro",
       value: `${rate}%`,
       detail: surplus >= 0
-        ? `Este mes queda ${formatMoney(surplus, currency)} sobre ${formatMoney(income, currency)} de ingreso.`
-        : `Este mes gastas ${formatMoney(-surplus, currency)} más de lo que entró.`
+        ? `Quedan ${formatMoney(surplus, currency)} de ${formatMoney(income, currency)} ingresados.`
+        : `Los gastos superan los ingresos por ${formatMoney(-surplus, currency)}.`,
+      formula: "Máx(ingreso − gasto devengado, 0) ÷ ingreso × 100."
     });
 
     // Fixed / income ratio
@@ -63,7 +66,8 @@ export function guidance(doc: ProfileDocument, monthKey: string, currency = "PEN
       id: "fixed-ratio",
       label: "Gasto fijo / ingreso",
       value: `${pct(fixed, income)}%`,
-      detail: `Tus compromisos fijos equivalen a esa parte de lo que entró este mes.`
+      detail: "Parte del ingreso destinada a gastos fijos.",
+      formula: "Gasto fijo del mes ÷ ingreso del mes × 100."
     });
   }
 
@@ -75,7 +79,8 @@ export function guidance(doc: ProfileDocument, monthKey: string, currency = "PEN
       id: "runway",
       label: "Cobertura de tu saldo",
       value: `~${runwayDays} días`,
-      detail: `A tu ritmo de gasto promedio (${formatMoney(avgMonthly, currency)}/mes), tu saldo líquido cubre ese tiempo.`
+      detail: `Basado en un gasto promedio de ${formatMoney(avgMonthly, currency)} al mes.`,
+      formula: "Saldo líquido ÷ (gasto promedio mensual ÷ 30)."
     });
 
     // Emergency-fund months of coverage
@@ -84,7 +89,8 @@ export function guidance(doc: ProfileDocument, monthKey: string, currency = "PEN
       id: "emergency-months",
       label: "Meses de cobertura",
       value: months,
-      detail: "Cuántos meses de gasto promedio cubriría tu saldo líquido actual."
+      detail: "La cobertura del saldo expresada en meses.",
+      formula: "Saldo líquido ÷ gasto promedio mensual."
     });
   }
 
@@ -95,7 +101,8 @@ export function guidance(doc: ProfileDocument, monthKey: string, currency = "PEN
       id: "accrual-gap",
       label: "Gasto a crédito sin pagar",
       value: formatMoney(gap, currency),
-      detail: "Diferencia entre lo que gastaste (devengado) y lo que salió de tu banco (caja) este mes."
+      detail: "Gastos a crédito que aún no salieron de tus cuentas.",
+      formula: "Gasto devengado del mes − gasto pagado desde cuentas del mes."
     });
   }
 
@@ -106,7 +113,8 @@ export function guidance(doc: ProfileDocument, monthKey: string, currency = "PEN
       id: "dti",
       label: "Pago de tarjetas / ingreso",
       value: `${pct(dueThisMonth, income)}%`,
-      detail: `El pago de este mes de tus tarjetas (${formatMoney(dueThisMonth, currency)}) frente a tu ingreso.`
+      detail: `${formatMoney(dueThisMonth, currency)} en pagos de tarjetas frente al ingreso.`,
+      formula: "Estados de cuenta a pagar este mes ÷ ingreso del mes × 100."
     });
   }
 

@@ -1,0 +1,97 @@
+import { describe, expect, it } from "vitest";
+import { demoDocument } from "../../data/model";
+import { accountActivityViews, accountLiquidityViews, accountViews, cardViews, goalCurrencySummaries, goalViews } from "../views";
+
+describe("carousel color metadata", () => {
+  it("exposes the persisted semantic color for cards and accounts", () => {
+    const doc = demoDocument("profile-test", Date.UTC(2026, 6, 19), "2026-07-19");
+
+    expect(accountViews(doc).find((account) => account.id === "acc-bank")?.colorRole).toBe("income");
+    expect(cardViews(doc).find((card) => card.id === "card-amex")?.colorRole).toBe("leisure");
+  });
+});
+
+describe("shared credit line views", () => {
+  it("keeps debt labels per currency while presenting one contractual line", () => {
+    const doc = demoDocument("profile-test", Date.UTC(2026, 6, 19), "2026-07-19");
+    const source = doc.creditCards.find((card) => card.id === "card-visa")!;
+    source.currencies = ["PEN", "USD"];
+    source.creditLineCurrency = "USD";
+    source.creditLimitMinor = 55_000;
+    source.openingDebtMinorByCurrency = { PEN: source.openingDebtMinor, USD: 0 };
+
+    const card = cardViews(doc, "2026-07-19").find((item) => item.id === source.id)!;
+    expect(card.currencyLanes.map((lane) => lane.currency)).toEqual(["PEN", "USD"]);
+    expect(card.lineCurrency).toBe("USD");
+    expect(card.limitLabel).toBe("USD 550.00");
+    expect(card.availableLabel).toMatch(/^USD /);
+  });
+});
+
+describe("account liquidity views", () => {
+  it("keeps currencies separate and reconciles available plus committed to balance", () => {
+    const liquidity = accountLiquidityViews(demoDocument("profile-test", Date.UTC(2026, 6, 19), "2026-07-19"), "2026-07-19");
+
+    expect(liquidity.map((item) => item.currency)).toEqual(["PEN", "USD"]);
+    expect(liquidity.map((item) => item.accounts)).toEqual([4, 1]);
+    expect(liquidity.find((item) => item.currency === "PEN")).toMatchObject({
+      balanceMinor: 2_426_490,
+      availableMinor: 2_126_490,
+      committedMinor: 300_000,
+      availablePercent: 88
+    });
+    expect(liquidity.find((item) => item.currency === "USD")).toMatchObject({
+      balanceMinor: 118_000,
+      availableMinor: 118_000,
+      committedMinor: 0,
+      availablePercent: 100
+    });
+    expect(liquidity.every((item) => item.availableMinor + item.committedMinor === item.balanceMinor)).toBe(true);
+  });
+});
+
+describe("account activity views", () => {
+  it("keeps a transfer as one movement with its outgoing and incoming account legs", () => {
+    const activity = accountActivityViews(demoDocument("profile-test", Date.UTC(2026, 6, 19), "2026-07-19"));
+    const transfer = activity.find((item) => item.id === "mov-wallet-topup");
+
+    expect(activity.filter((item) => item.id === "mov-wallet-topup")).toHaveLength(1);
+    expect(transfer).toMatchObject({
+      kind: "transfer",
+      detail: "Cuenta sueldo → Saldo digital",
+      accountIds: ["acc-bank", "acc-wallet"],
+      legs: [
+        { accountId: "acc-bank", direction: "out", amountMinor: 15_000, currency: "PEN" },
+        { accountId: "acc-wallet", direction: "in", amountMinor: 15_000, currency: "PEN" }
+      ]
+    });
+  });
+
+  it("includes account-funded income and expenses but excludes card-funded expenses", () => {
+    const activity = accountActivityViews(demoDocument("profile-test", Date.UTC(2026, 6, 19), "2026-07-19"));
+
+    expect(activity.some((item) => item.id === "mov-salary-current" && item.legs[0]?.direction === "in")).toBe(true);
+    expect(activity.some((item) => item.kind === "expense" && item.legs[0]?.direction === "out")).toBe(true);
+    expect(activity.some((item) => item.id === "mov-groceries-card")).toBe(false);
+  });
+});
+
+describe("goal currency summaries", () => {
+  it("keeps PEN and USD goals in separate monetary lanes", () => {
+    const doc = demoDocument("profile-test", Date.UTC(2026, 6, 19), "2026-07-19");
+    doc.accounts.push({ id: "acc-goal-usd", name: "Ahorro USD", kind: "bank", currency: "USD", openingBalanceMinor: 20_000, openingAsOf: "2026-07-01", colorRole: "savings", iconKey: "bank", updatedAt: Date.UTC(2026, 6, 19) });
+    doc.savingsGoals.push({ id: "goal-usd", name: "Meta USD", currency: "USD", targetAmountMinor: 10_000, targetMode: "fixed", targetDate: "2026-09-19", funding: "earmark", backingAccountId: "acc-goal-usd", colorRole: "savings", iconKey: "goal", updatedAt: Date.UTC(2026, 6, 19) });
+    doc.savingsAllocations.push({ id: "alloc-usd", goalId: "goal-usd", amountMinor: 5_000, date: "2026-07-19", updatedAt: Date.UTC(2026, 6, 19) });
+
+    const summaries = goalCurrencySummaries(goalViews(doc));
+    expect(summaries.map((summary) => summary.currency)).toEqual(["PEN", "USD"]);
+    expect(summaries.find((summary) => summary.currency === "USD")).toMatchObject({
+      goals: 1,
+      reservedMinor: 5_000,
+      targetMinor: 10_000,
+      monthlyGoals: 1,
+      monthlyNeededMinor: 2_500,
+      percent: 50
+    });
+  });
+});

@@ -102,9 +102,10 @@ monedas por accidente.
 - **`Account`** (activo): `name`, `bankName?`, `kind` (`bank|wallet|cash`), `currency`,
   `openingBalance`, `openingAsOf`, `colorRole`, `iconKey`, `emoji?`. BCP soles y BCP dólares = dos
   Account. Saldo corriente (**libro mayor**) = derivado. Yape/Plin = `kind:"wallet"`.
-- **`CreditCard`** (pasivo): `name`, `issuerName?`, `currency`, `creditLimit`, `closingDay` (día de
-  facturación), `dueDay` (día de pago), `openingDebt`, `openingAsOf`. Deuda, pago de este mes/del
-  próximo, utilización, disponible = todo derivado.
+- **`CreditCard`** (pasivo): `name`, `issuerName?`, monedas de consumo, una sola moneda/monto de
+  línea compartida, `closingDay` (día de facturación), `dueDay` (día de pago), deuda inicial por
+  moneda y `openingAsOf`. Deuda y pagos se mantienen por moneda; utilización y disponible de la
+  línea se derivan en su moneda contractual con el tipo de cambio manual fechado.
 - **`SavingsGoal`**: `name`, `currency`, `targetAmount`, `targetDate?`, `funding`
   (`earmark|backed`), `backingAccountId?`, `liquidityPoolAccountId?`, `shared?`, `ownerProfileId?`,
   `participantProfileIds?`, `colorRole`, `iconKey`, `emoji?`.

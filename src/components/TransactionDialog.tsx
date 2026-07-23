@@ -1,44 +1,100 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { IconClose, IconConfirmed, IconInflow, IconOutflow } from "../lib/icons";
+import { IconClose, IconConfirmed, IconInflow, IconOutflow } from "../visual-kit/icons";
 import { todayISO } from "../data/dates";
-import { INCOME_KIND_OPTIONS, isExtraordinaryKind, MEDIUM_OPTIONS, type DisplayCategory, type DisplayTx, type LedgerOption, type MovementForm } from "../state/display";
+import { INCOME_KIND_OPTIONS, isExtraordinaryKind, MEDIUM_OPTIONS, type DisplayCategory, type DisplayCategoryGroup, type DisplayTx, type LedgerOption, type MovementForm } from "../state/display";
 import type { IncomeKind, PaymentMedium } from "../data/model";
 import { Select, type SelectGroup } from "./Select";
+import { FieldError, focusFirstInvalid } from "./FormFeedback";
 import { DateField } from "./DateField";
 import { TimeField } from "./TimeField";
+import { parseMoneyToMinor } from "../data/money";
 
 interface TransactionDialogProps {
   open: boolean;
   categories: DisplayCategory[];
+  categoryGroups: DisplayCategoryGroup[];
   accounts: LedgerOption[];
   cards: LedgerOption[];
   initialType: "income" | "expense";
   initialMovement?: DisplayTx | null;
   onClose: () => void;
-  onSubmit: (form: MovementForm) => void;
+  /** Returns a user-facing error when the movement was not durably saved. */
+  onSubmit: (form: MovementForm) => string | null;
 }
 
-export function TransactionDialog({ open, categories, accounts, cards, initialType, initialMovement, onClose, onSubmit }: TransactionDialogProps) {
+type FieldErrorKey = "description" | "amount" | "date" | "category" | "funding";
+type FormErrors = Partial<Record<FieldErrorKey, string>>;
+type CategoryTransition = "none" | "pointer" | "keyboard";
+
+const UNGROUPED_CATEGORY_GROUP_ID = "__ungrouped";
+export function TransactionDialog({ open, categories, categoryGroups, accounts, cards, initialType, initialMovement, onClose, onSubmit }: TransactionDialogProps) {
   const titleId = useId();
   const descriptionRef = useRef<HTMLInputElement>(null);
+  const formRef = useRef<HTMLFormElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
+  const submissionErrorRef = useRef<HTMLDivElement>(null);
+  const categoryGroupRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const categoryRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const movementTypeRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const behaviorRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const [type, setType] = useState<"income" | "expense">(initialType);
   const [behavior, setBehavior] = useState<"fixed" | "flexible">("flexible");
   const [paymentMethod, setPaymentMethod] = useState<"debit" | "credit">("debit");
   const [description, setDescription] = useState("");
   const [amount, setAmount] = useState("");
   const [categoryId, setCategoryId] = useState("");
+  const [categoryGroupId, setCategoryGroupId] = useState("");
+  const [categoryTransition, setCategoryTransition] = useState<CategoryTransition>("none");
   const [accountId, setAccountId] = useState("");
   const [cardId, setCardId] = useState("");
+  const [cardCurrency, setCardCurrency] = useState("");
   const [medium, setMedium] = useState<PaymentMedium | "">("");
   const [incomeKind, setIncomeKind] = useState<IncomeKind>("sueldo");
   const [date, setDate] = useState(todayISO());
   const [time, setTime] = useState("");
-  const [errors, setErrors] = useState<string[]>([]);
+  const [errors, setErrors] = useState<FormErrors>({});
+  const [submissionError, setSubmissionError] = useState<string | null>(null);
+  const selectedAccountId = accounts.some((account) => account.id === accountId) ? accountId : accounts[0]?.id ?? "";
+  const selectedCard = cards.find((card) => card.id === cardId && card.currency === cardCurrency) ?? cards[0];
+  const selectedCardId = selectedCard?.id ?? "";
+  const selectedCardCurrency = selectedCard?.currency ?? "PEN";
+  const selectedCurrency = type === "expense" && paymentMethod === "credit"
+    ? selectedCardCurrency
+    : accounts.find((account) => account.id === selectedAccountId)?.currency ?? "PEN";
+  const currencySymbol = selectedCurrency === "USD" ? "$" : selectedCurrency === "PEN" ? "S/" : selectedCurrency;
 
-  const firstIncomeId = categories.find((c) => c.isIncome)?.id ?? "";
-  const firstExpenseId = categories.find((c) => c.id === "food")?.id ?? categories.find((c) => !c.isIncome)?.id ?? "";
+  const incomeCategories = categories.filter((category) => category.isIncome);
+  const expenseCategories = categories.filter((category) => !category.isIncome);
+  const declaredGroupIds = new Set(categoryGroups.map((group) => group.id));
+  const ungroupedCategories = expenseCategories.filter((category) => !category.groupId || !declaredGroupIds.has(category.groupId));
+  const selectableCategoryGroups: DisplayCategoryGroup[] = [
+    ...categoryGroups.filter((group) => expenseCategories.some((category) => category.groupId === group.id)),
+    ...(ungroupedCategories.length > 0
+      ? [{ id: UNGROUPED_CATEGORY_GROUP_ID, name: "Otros", color: ungroupedCategories[0]?.color ?? "var(--color-data-other)", emoji: "•" }]
+      : [])
+  ];
+  const groupIdForCategory = (id: string): string => {
+    const category = expenseCategories.find((item) => item.id === id);
+    if (!category) return "";
+    return category.groupId && selectableCategoryGroups.some((group) => group.id === category.groupId)
+      ? category.groupId
+      : UNGROUPED_CATEGORY_GROUP_ID;
+  };
+  const firstIncomeId = incomeCategories[0]?.id ?? "";
+  const firstExpenseId = expenseCategories.find((category) => category.id === "food")?.id ?? expenseCategories[0]?.id ?? "";
   const defaultCategoryFor = (t: "income" | "expense") => (t === "income" ? firstIncomeId : firstExpenseId);
+  const activeCategoryGroupId = selectableCategoryGroups.some((group) => group.id === categoryGroupId)
+    ? categoryGroupId
+    : groupIdForCategory(categoryId) || selectableCategoryGroups[0]?.id || "";
+  const activeCategoryGroup = selectableCategoryGroups.find((group) => group.id === activeCategoryGroupId);
+  const availableCategories = type === "income"
+    ? incomeCategories
+    : expenseCategories.filter((category) => activeCategoryGroupId === UNGROUPED_CATEGORY_GROUP_ID
+      ? !category.groupId || !declaredGroupIds.has(category.groupId)
+      : category.groupId === activeCategoryGroupId);
+  const selectedCategory = availableCategories.some((item) => item.id === categoryId)
+    ? categoryId
+    : type === "income" ? availableCategories[0]?.id ?? "" : "";
 
   useEffect(() => {
     if (!open) return;
@@ -48,18 +104,27 @@ export function TransactionDialog({ open, categories, accounts, cards, initialTy
     setPaymentMethod(initialMovement?.paymentMethod ?? "debit");
     setDescription(initialMovement?.description ?? "");
     setAmount(initialMovement ? String(initialMovement.amount) : "");
-    setCategoryId(initialMovement?.categoryId ?? defaultCategoryFor(startType));
+    const startCategoryId = initialMovement?.categoryId ?? defaultCategoryFor(startType);
+    setCategoryId(startCategoryId);
+    setCategoryGroupId(groupIdForCategory(startCategoryId) || selectableCategoryGroups[0]?.id || "");
+    setCategoryTransition("none");
     setAccountId(initialMovement?.accountId ?? accounts[0]?.id ?? "");
     setCardId(initialMovement?.cardId ?? cards[0]?.id ?? "");
+    setCardCurrency(initialMovement?.currency ?? cards[0]?.currency ?? "PEN");
     setMedium(initialMovement?.medium ?? "");
     setIncomeKind(initialMovement?.incomeKind ?? "sueldo");
     setDate(initialMovement?.date ?? todayISO());
     setTime(initialMovement?.time ?? "");
-    setErrors([]);
+    setErrors({});
+    setSubmissionError(null);
     const previous = document.activeElement as HTMLElement | null;
     const frame = requestAnimationFrame(() => descriptionRef.current?.focus());
     const handleKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
+      const target = event.target instanceof Element ? event.target : null;
+      const isFieldOverlay = Boolean(target?.closest(".datefield-pop, .select-list, .emoji-pop"));
+      // Portaled field controls own the first Escape. Closing the parent in the same
+      // key event would discard the user's in-progress movement and break focus return.
+      if (event.key === "Escape" && !event.defaultPrevented && !isFieldOverlay) onClose();
       if (event.key === "Tab") {
         const dialog = closeRef.current?.closest('[role="dialog"]');
         const focusable = dialog?.querySelectorAll<HTMLElement>('button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex="0"]');
@@ -82,34 +147,140 @@ export function TransactionDialog({ open, categories, accounts, cards, initialTy
   }, [open, initialType, initialMovement, onClose]);
 
   if (!open) return null;
-  const availableCategories = type === "income" ? categories.filter((item) => item.isIncome) : categories.filter((item) => !item.isIncome);
-  const selectedCategory = availableCategories.some((item) => item.id === categoryId) ? categoryId : availableCategories[0]?.id ?? "";
   const paymentSourceGroups: SelectGroup[] = [
-    { label: "Cuentas · débito", options: accounts.map((o) => ({ value: `acc:${o.id}`, label: o.name, emoji: o.emoji })) },
-    ...(cards.length ? [{ label: "Tarjetas · crédito", options: cards.map((o) => ({ value: `card:${o.id}`, label: o.name, emoji: o.emoji })) }] : [])
+    { label: "Cuentas · débito", options: accounts.map((o) => ({ value: `acc:${o.id}`, label: `${o.name} · ${o.currency}`, emoji: o.emoji })) },
+    ...(cards.length ? [{ label: "Tarjetas · crédito", options: cards.map((o) => ({ value: `card:${encodeURIComponent(o.id)}:${o.currency}`, label: `${o.name} · ${o.currency}`, emoji: o.emoji })) }] : [])
   ];
 
   const switchType = (next: "income" | "expense") => {
     setType(next);
-    setCategoryId(defaultCategoryFor(next));
+    const nextCategoryId = defaultCategoryFor(next);
+    setCategoryId(nextCategoryId);
+    setCategoryGroupId(groupIdForCategory(nextCategoryId) || selectableCategoryGroups[0]?.id || "");
+    setCategoryTransition("none");
+    setErrors({});
+    setSubmissionError(null);
+  };
+
+  const chooseBehavior = (next: "fixed" | "flexible") => {
+    setBehavior(next);
+  };
+
+  const clearError = (key: FieldErrorKey) => setErrors((current) => {
+    if (!current[key]) return current;
+    const next = { ...current };
+    delete next[key];
+    return next;
+  });
+
+  const chooseCategoryGroup = (index: number, focus = false, transition: CategoryTransition = "pointer") => {
+    const group = selectableCategoryGroups[index];
+    if (!group) return;
+    if (group.id !== activeCategoryGroupId) {
+      setCategoryGroupId(group.id);
+      setCategoryId("");
+      setCategoryTransition(transition);
+    }
+    if (focus) categoryGroupRefs.current[index]?.focus();
+  };
+
+  const handleCategoryGroupKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>, index: number) => {
+    const cells = categoryGroupRefs.current.filter((cell): cell is HTMLButtonElement => Boolean(cell));
+    const firstTop = cells[0]?.offsetTop;
+    const firstNextRow = cells.findIndex((cell) => Math.abs(cell.offsetTop - firstTop) > 1);
+    const columns = firstNextRow > 0 ? firstNextRow : Math.max(1, cells.length);
+    const rowStart = Math.floor(index / columns) * columns;
+    const rowEnd = Math.min(rowStart + columns - 1, selectableCategoryGroups.length - 1);
+    let nextIndex: number | undefined;
+
+    if (event.key === "ArrowRight") nextIndex = Math.min(index + 1, selectableCategoryGroups.length - 1);
+    if (event.key === "ArrowLeft") nextIndex = Math.max(index - 1, 0);
+    if (event.key === "ArrowDown") nextIndex = Math.min(index + columns, selectableCategoryGroups.length - 1);
+    if (event.key === "ArrowUp") nextIndex = Math.max(index - columns, 0);
+    if (event.key === "Home") nextIndex = event.ctrlKey ? 0 : rowStart;
+    if (event.key === "End") nextIndex = event.ctrlKey ? selectableCategoryGroups.length - 1 : rowEnd;
+    if (nextIndex === undefined) return;
+    event.preventDefault();
+    chooseCategoryGroup(nextIndex, true, "keyboard");
+  };
+
+  const chooseCategory = (index: number, focus = false) => {
+    const category = availableCategories[index];
+    if (!category) return;
+    setCategoryId(category.id);
+    clearError("category");
+    if (focus) categoryRefs.current[index]?.focus();
+  };
+
+  const handleCategoryKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>, index: number) => {
+    const cells = categoryRefs.current.filter((cell): cell is HTMLButtonElement => Boolean(cell));
+    const firstTop = cells[0]?.offsetTop;
+    const firstNextRow = cells.findIndex((cell) => Math.abs(cell.offsetTop - firstTop) > 1);
+    const columns = firstNextRow > 0 ? firstNextRow : Math.max(1, cells.length);
+    const rowStart = Math.floor(index / columns) * columns;
+    const rowEnd = Math.min(rowStart + columns - 1, availableCategories.length - 1);
+    let nextIndex: number | undefined;
+
+    if (event.key === "ArrowRight") nextIndex = Math.min(index + 1, availableCategories.length - 1);
+    if (event.key === "ArrowLeft") nextIndex = Math.max(index - 1, 0);
+    if (event.key === "ArrowDown") nextIndex = Math.min(index + columns, availableCategories.length - 1);
+    if (event.key === "ArrowUp") nextIndex = Math.max(index - columns, 0);
+    if (event.key === "Home") nextIndex = event.ctrlKey ? 0 : rowStart;
+    if (event.key === "End") nextIndex = event.ctrlKey ? availableCategories.length - 1 : rowEnd;
+    if (nextIndex === undefined) return;
+    event.preventDefault();
+    chooseCategory(nextIndex, true);
+  };
+
+  const handleMovementTypeKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>, index: number) => {
+    let nextIndex: number | undefined;
+    if (event.key === "ArrowRight" || event.key === "ArrowDown") nextIndex = (index + 1) % 2;
+    if (event.key === "ArrowLeft" || event.key === "ArrowUp") nextIndex = (index + 1) % 2;
+    if (event.key === "Home") nextIndex = 0;
+    if (event.key === "End") nextIndex = 1;
+    if (nextIndex === undefined) return;
+    event.preventDefault();
+    switchType(nextIndex === 0 ? "income" : "expense");
+    movementTypeRefs.current[nextIndex]?.focus();
+  };
+
+  const handleBehaviorKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>, index: number) => {
+    let nextIndex: number | undefined;
+    if (["ArrowRight", "ArrowDown", "ArrowLeft", "ArrowUp"].includes(event.key)) nextIndex = (index + 1) % 2;
+    if (event.key === "Home") nextIndex = 0;
+    if (event.key === "End") nextIndex = 1;
+    if (nextIndex === undefined) return;
+    event.preventDefault();
+    chooseBehavior(nextIndex === 0 ? "fixed" : "flexible");
+    behaviorRefs.current[nextIndex]?.focus();
   };
 
   const submit = (event: React.FormEvent) => {
     event.preventDefault();
-    const nextErrors: string[] = [];
-    if (!description.trim()) nextErrors.push("Escribe una descripción breve.");
-    if (!Number(amount) || Number(amount) <= 0) nextErrors.push("Ingresa un monto mayor que cero.");
-    if (!date) nextErrors.push("Elige una fecha.");
-    if (!selectedCategory) nextErrors.push(type === "income" ? "Elige una fuente de ingreso." : "Elige una categoría.");
-    if (type === "income" && !accountId) nextErrors.push("Elige la cuenta de destino.");
-    if (type === "expense" && paymentMethod === "debit" && !accountId) nextErrors.push("Elige la cuenta de débito.");
-    if (type === "expense" && paymentMethod === "credit" && !cardId) nextErrors.push("Elige la tarjeta de crédito.");
+    const nextErrors: FormErrors = {};
+    if (!description.trim()) nextErrors.description = "Escribe una descripción breve.";
+    const parsedAmount = parseMoneyToMinor(amount, selectedCurrency);
+    if (parsedAmount == null || parsedAmount <= 0) nextErrors.amount = "Ingresa un monto mayor que cero.";
+    if (!date) nextErrors.date = "Elige una fecha.";
+    if (!selectedCategory) nextErrors.category = type === "income" ? "Elige una fuente de ingreso." : "Elige una categoría.";
+    if (type === "income" && !selectedAccountId) nextErrors.funding = "Elige la cuenta de destino.";
+    if (type === "expense" && paymentMethod === "debit" && !selectedAccountId) nextErrors.funding = "Elige la cuenta de débito.";
+    if (type === "expense" && paymentMethod === "credit" && !selectedCardId) nextErrors.funding = "Elige la tarjeta de crédito.";
     setErrors(nextErrors);
-    if (nextErrors.length) return;
-    onSubmit({ description: description.trim(), amount, type, behavior, categoryId: selectedCategory, date, time: time || undefined, paymentMethod, accountId, cardId, medium: medium || undefined, incomeKind: type === "income" ? incomeKind : undefined, extraordinary: type === "income" ? isExtraordinaryKind(incomeKind) : undefined });
+    if (Object.keys(nextErrors).length) {
+      focusFirstInvalid(formRef.current);
+      return;
+    }
+    const saveError = onSubmit({ description: description.trim(), amount, type, behavior, categoryId: selectedCategory, date, time: time || undefined, paymentMethod, accountId: selectedAccountId, cardId: selectedCardId, cardCurrency: paymentMethod === "credit" ? selectedCardCurrency : undefined, medium: medium || undefined, incomeKind: type === "income" ? incomeKind : undefined, extraordinary: type === "income" ? isExtraordinaryKind(incomeKind) : undefined, refundOf: initialMovement?.refundOf, recurrence: "none", recurringRuleId: initialMovement?.recurringRuleId });
+    if (saveError) {
+      setSubmissionError(saveError);
+      window.requestAnimationFrame(() => submissionErrorRef.current?.focus());
+      return;
+    }
     setDescription("");
     setAmount("");
-    setErrors([]);
+    setErrors({});
+    setSubmissionError(null);
   };
 
   return (
@@ -118,35 +289,46 @@ export function TransactionDialog({ open, categories, accounts, cards, initialTy
         <header className="dialog-header">
           <div>
             <span className="eyebrow">{initialMovement ? "CORREGIR MOVIMIENTO" : "REGISTRAR MOVIMIENTO"}</span>
-            <h2 id={titleId}>{initialMovement ? `Editar ${type === "income" ? "entrada" : "salida"}` : type === "income" ? "Dinero que entra" : "Dinero que sale"}</h2>
+            <h2 id={titleId}>{initialMovement ? `Editar ${type === "income" ? "ingreso" : "gasto"}` : type === "income" ? "Nuevo ingreso" : "Nuevo gasto"}</h2>
           </div>
           <button ref={closeRef} className="icon-button" onClick={onClose} aria-label="Cerrar formulario"><IconClose size={19} /></button>
         </header>
-        <form onSubmit={submit} noValidate>
-          <div className="movement-switch" aria-label="Tipo de movimiento">
-            <button type="button" className={type === "income" ? "selected" : ""} onClick={() => switchType("income")} aria-pressed={type === "income"}><IconInflow /> Entrada</button>
-            <button type="button" className={type === "expense" ? "selected expense" : ""} onClick={() => switchType("expense")} aria-pressed={type === "expense"}><IconOutflow /> Salida</button>
+        <form ref={formRef} className="dialog-form" onSubmit={submit} noValidate>
+          <div className="dialog-body">
+          <div className="movement-switch" role="radiogroup" aria-label="Tipo de movimiento">
+            <button ref={(node) => { movementTypeRefs.current[0] = node; }} type="button" role="radio" tabIndex={type === "income" ? 0 : -1} className={type === "income" ? "selected" : ""} onClick={() => switchType("income")} onKeyDown={(event) => handleMovementTypeKeyDown(event, 0)} aria-checked={type === "income"}><IconInflow /> Ingreso</button>
+            <button ref={(node) => { movementTypeRefs.current[1] = node; }} type="button" role="radio" tabIndex={type === "expense" ? 0 : -1} className={type === "expense" ? "selected expense" : ""} onClick={() => switchType("expense")} onKeyDown={(event) => handleMovementTypeKeyDown(event, 1)} aria-checked={type === "expense"}><IconOutflow /> Gasto</button>
           </div>
 
-          {errors.length > 0 && (
+          {submissionError && (
+            <div ref={submissionErrorRef} className="form-error submission-error" role="alert" tabIndex={-1}>
+              <strong>No pudimos guardar el movimiento.</strong>
+              <p>{submissionError} Tus datos siguen en el formulario para que puedas volver a intentarlo.</p>
+            </div>
+          )}
+
+          {Object.keys(errors).length > 0 && (
             <div className="form-error" role="alert">
-              <strong>Revisa {errors.length === 1 ? "este detalle" : "estos detalles"}:</strong>
-              <ul>{errors.map((error) => <li key={error}>{error}</li>)}</ul>
+              <strong>Revisa {Object.keys(errors).length === 1 ? "este detalle" : "estos detalles"}:</strong>
+              <ul>{Object.values(errors).map((error) => <li key={error}>{error}</li>)}</ul>
             </div>
           )}
 
           <div className="form-grid">
-            <label className="field field-wide">
+            <label className={`field field-wide ${errors.description ? "is-error" : ""}`}>
               <span>Descripción</span>
-              <input ref={descriptionRef} value={description} onChange={(event) => setDescription(event.target.value)} placeholder="Ej. mercado semanal" maxLength={72} />
+              <input ref={descriptionRef} value={description} onChange={(event) => { setDescription(event.target.value); clearError("description"); }} placeholder="Ej. mercado semanal" maxLength={72} aria-invalid={Boolean(errors.description)} aria-describedby={errors.description ? `${titleId}-description-error` : undefined} />
+              <FieldError id={`${titleId}-description-error`}>{errors.description}</FieldError>
             </label>
-            <label className="field money-input">
+            <label className={`field money-input ${errors.amount ? "is-error" : ""}`}>
               <span>Monto</span>
-              <span className="input-affix"><b>S/</b><input value={amount} onChange={(event) => setAmount(event.target.value)} inputMode="decimal" placeholder="0.00" aria-label="Monto en soles" /></span>
+              <span className="input-affix"><b>{currencySymbol}</b><input value={amount} onChange={(event) => { setAmount(event.target.value); clearError("amount"); }} inputMode="decimal" placeholder="0.00" aria-label={selectedCurrency === "PEN" ? "Monto en soles" : `Monto en ${selectedCurrency}`} aria-invalid={Boolean(errors.amount)} aria-describedby={errors.amount ? `${titleId}-amount-error` : undefined} /></span>
+              <FieldError id={`${titleId}-amount-error`}>{errors.amount}</FieldError>
             </label>
-            <div className="field">
+            <div className={`field ${errors.date ? "is-error" : ""}`}>
               <span>Fecha</span>
-              <DateField value={date} onChange={setDate} ariaLabel="Fecha del movimiento" />
+              <DateField value={date} onChange={(value) => { setDate(value); clearError("date"); }} ariaLabel="Fecha del movimiento" invalid={Boolean(errors.date)} describedBy={errors.date ? `${titleId}-date-error` : undefined} />
+              <FieldError id={`${titleId}-date-error`}>{errors.date}</FieldError>
             </div>
             <div className="field">
               <span>Hora <small>opcional</small></span>
@@ -155,9 +337,10 @@ export function TransactionDialog({ open, categories, accounts, cards, initialTy
           </div>
 
           {type === "income" && (
-            <div className="field">
+            <div className={`field ${errors.funding ? "is-error" : ""}`}>
               <span>Cuenta de destino</span>
-              <Select value={accountId} onChange={setAccountId} ariaLabel="Cuenta de destino" options={accounts.map((o) => ({ value: o.id, label: o.name, emoji: o.emoji }))} />
+              <Select value={selectedAccountId} onChange={(value) => { setAccountId(value); clearError("funding"); }} ariaLabel="Cuenta de destino" options={accounts.map((o) => ({ value: o.id, label: `${o.name} · ${o.currency}`, emoji: o.emoji }))} invalid={Boolean(errors.funding)} describedBy={errors.funding ? `${titleId}-funding-error` : undefined} />
+              <FieldError id={`${titleId}-funding-error`}>{errors.funding}</FieldError>
             </div>
           )}
           {type === "income" && (
@@ -167,14 +350,17 @@ export function TransactionDialog({ open, categories, accounts, cards, initialTy
             </div>
           )}
           {type === "expense" && (
-            <div className="field">
+            <div className={`field ${errors.funding ? "is-error" : ""}`}>
               <span>Pagado con</span>
               <Select
-                value={paymentMethod === "credit" ? `card:${cardId}` : `acc:${accountId}`}
-                onChange={(value) => { if (value.startsWith("card:")) { setPaymentMethod("credit"); setCardId(value.slice(5)); } else { setPaymentMethod("debit"); setAccountId(value.slice(4)); } }}
+                value={paymentMethod === "credit" ? `card:${encodeURIComponent(selectedCardId)}:${selectedCardCurrency}` : `acc:${selectedAccountId}`}
+                onChange={(value) => { clearError("funding"); if (value.startsWith("card:")) { const separator = value.lastIndexOf(":"); setPaymentMethod("credit"); setCardId(decodeURIComponent(value.slice(5, separator))); setCardCurrency(value.slice(separator + 1)); } else { setPaymentMethod("debit"); setAccountId(value.slice(4)); } }}
                 ariaLabel="Pagado con"
                 groups={paymentSourceGroups}
+                invalid={Boolean(errors.funding)}
+                describedBy={errors.funding ? `${titleId}-funding-error` : undefined}
               />
+              <FieldError id={`${titleId}-funding-error`}>{errors.funding}</FieldError>
             </div>
           )}
 
@@ -187,36 +373,109 @@ export function TransactionDialog({ open, categories, accounts, cards, initialTy
 
           {type === "expense" && (
             <fieldset className="behavior-field">
-              <legend>Comportamiento</legend>
-              {(["fixed", "flexible"] as const).map((value) => (
-                <button type="button" key={value} className={behavior === value ? "selected" : ""} onClick={() => setBehavior(value)} aria-pressed={behavior === value}>
-                  {behavior === value && <IconConfirmed size={14} />} {value === "fixed" ? "Fijo" : "Flexible"}
-                </button>
-              ))}
+              <legend id={`${titleId}-behavior-label`}>Comportamiento</legend>
+              <div className="behavior-options" role="radiogroup" aria-labelledby={`${titleId}-behavior-label`}>
+                {(["fixed", "flexible"] as const).map((value, index) => (
+                  <button ref={(node) => { behaviorRefs.current[index] = node; }} type="button" role="radio" tabIndex={behavior === value ? 0 : -1} key={value} className={behavior === value ? "selected" : ""} onClick={() => chooseBehavior(value)} onKeyDown={(event) => handleBehaviorKeyDown(event, index)} aria-checked={behavior === value}>
+                    {behavior === value && <IconConfirmed size={14} />} {value === "fixed" ? "Fijo" : "Flexible"}
+                  </button>
+                ))}
+              </div>
             </fieldset>
           )}
 
-          <fieldset className="category-field">
-            <legend>{type === "income" ? "Fuente" : "Categoría"}</legend>
-            <div className="category-grid">
-              {availableCategories.map((category) => {
-                const Icon = category.icon;
-                const selected = selectedCategory === category.id;
-                return (
-                  <button type="button" key={category.id} className={selected ? "selected" : ""} onClick={() => setCategoryId(category.id)} aria-pressed={selected}>
-                    <span className="category-icon" style={{ color: category.color }}>{category.emoji ? <span role="img" aria-label={category.name}>{category.emoji}</span> : <Icon aria-hidden="true" />}</span>
-                    <span>{category.name}</span>
-                    {selected && <IconConfirmed className="category-check" size={14} />}
-                  </button>
-                );
-              })}
-            </div>
-          </fieldset>
+
+          {type === "income" ? (
+            <fieldset className={`category-field ${errors.category ? "is-error" : ""}`} aria-invalid={Boolean(errors.category)} aria-describedby={errors.category ? `${titleId}-category-error` : undefined}>
+              <legend id={`${titleId}-category-label`}>Fuente</legend>
+              <div className="category-grid" role="radiogroup" aria-labelledby={`${titleId}-category-label`}>
+                {availableCategories.map((category, index) => {
+                  const Icon = category.icon;
+                  const selected = selectedCategory === category.id;
+                  return (
+                    <button type="button" role="radio" key={category.id} ref={(node) => { categoryRefs.current[index] = node; }} tabIndex={selected ? 0 : -1} className={selected ? "selected" : ""} onClick={() => chooseCategory(index)} onKeyDown={(event) => handleCategoryKeyDown(event, index)} aria-checked={selected}>
+                      <span className="category-icon" style={{ color: category.color }}>{category.emoji ? <span aria-hidden="true">{category.emoji}</span> : <Icon aria-hidden="true" />}</span>
+                      <span>{category.name}</span>
+                      {selected && <IconConfirmed className="category-check" size={14} />}
+                    </button>
+                  );
+                })}
+              </div>
+              <FieldError id={`${titleId}-category-error`}>{errors.category}</FieldError>
+            </fieldset>
+          ) : (
+            <fieldset className={`category-field expense-taxonomy-field ${errors.category ? "is-error" : ""}`} aria-invalid={Boolean(errors.category)} aria-describedby={errors.category ? `${titleId}-category-error` : undefined}>
+              <legend id={`${titleId}-category-label`}>Clasificación</legend>
+              <section className="taxonomy-level taxonomy-groups" aria-labelledby={`${titleId}-category-group-label`}>
+                <header className="taxonomy-level-head">
+                  <span id={`${titleId}-category-group-label`}><b aria-hidden="true">1</b> Categoría</span>
+                  <small>Elige el grupo principal</small>
+                </header>
+                <div className="category-group-grid" role="radiogroup" aria-labelledby={`${titleId}-category-group-label`}>
+                  {selectableCategoryGroups.map((group, index) => {
+                    const selected = activeCategoryGroupId === group.id;
+                    const count = expenseCategories.filter((category) => group.id === UNGROUPED_CATEGORY_GROUP_ID
+                      ? !category.groupId || !declaredGroupIds.has(category.groupId)
+                      : category.groupId === group.id).length;
+                    return (
+                      <button
+                        type="button"
+                        role="radio"
+                        key={group.id}
+                        ref={(node) => { categoryGroupRefs.current[index] = node; }}
+                        tabIndex={selected ? 0 : -1}
+                        className={selected ? "selected" : ""}
+                        style={{ "--category-accent": group.color } as React.CSSProperties}
+                        onClick={() => chooseCategoryGroup(index)}
+                        onKeyDown={(event) => handleCategoryGroupKeyDown(event, index)}
+                        aria-label={`${group.name}, ${count} ${count === 1 ? "subcategoría" : "subcategorías"}`}
+                        aria-checked={selected}
+                      >
+                        <span className="category-group-icon" aria-hidden="true">{group.emoji ?? "•"}</span>
+                        <span className="category-group-copy"><strong>{group.name}</strong><small>{count} {count === 1 ? "opción" : "opciones"}</small></span>
+                        {selected && <IconConfirmed className="category-check" size={14} />}
+                      </button>
+                    );
+                  })}
+                </div>
+              </section>
+
+              <section
+                key={activeCategoryGroupId}
+                className="taxonomy-level subcategory-panel"
+                data-transition={categoryTransition}
+                data-category-group={activeCategoryGroupId}
+                style={{ "--category-accent": activeCategoryGroup?.color } as React.CSSProperties}
+                aria-labelledby={`${titleId}-subcategory-label`}
+                aria-live="polite"
+              >
+                <header className="taxonomy-level-head">
+                  <span id={`${titleId}-subcategory-label`}><b aria-hidden="true">2</b> Subcategoría</span>
+                  <small>{activeCategoryGroup?.emoji} {activeCategoryGroup?.name}</small>
+                </header>
+                <div className="category-grid subcategory-grid" role="radiogroup" aria-labelledby={`${titleId}-subcategory-label`} tabIndex={errors.category ? -1 : undefined}>
+                  {availableCategories.map((category, index) => {
+                    const Icon = category.icon;
+                    const selected = selectedCategory === category.id;
+                    return (
+                      <button type="button" role="radio" key={category.id} ref={(node) => { categoryRefs.current[index] = node; }} tabIndex={selected ? 0 : -1} className={selected ? "selected" : ""} onClick={() => chooseCategory(index)} onKeyDown={(event) => handleCategoryKeyDown(event, index)} aria-checked={selected}>
+                        <span className="category-icon" style={{ color: category.color }}>{category.emoji ? <span aria-hidden="true">{category.emoji}</span> : <Icon aria-hidden="true" />}</span>
+                        <span>{category.name}</span>
+                        {selected && <IconConfirmed className="category-check" size={14} />}
+                      </button>
+                    );
+                  })}
+                </div>
+              </section>
+              <FieldError id={`${titleId}-category-error`}>{errors.category}</FieldError>
+            </fieldset>
+          )}
+          </div>
 
           <footer className="dialog-actions">
             <span>{initialMovement ? "El balance se recalculará al guardar." : "Se guardará sólo en este navegador."}</span>
             <button type="button" className="button-secondary" onClick={onClose}>Cancelar</button>
-            <button type="submit" className={`button-primary ${type === "expense" ? "expense" : ""}`}>{initialMovement ? "Guardar cambios" : `Guardar ${type === "income" ? "entrada" : "salida"}`}</button>
+            <button type="submit" className={`button-primary ${type === "expense" ? "expense" : ""}`}>{initialMovement ? "Guardar cambios" : `Guardar ${type === "income" ? "ingreso" : "gasto"}`}</button>
           </footer>
         </form>
       </section>

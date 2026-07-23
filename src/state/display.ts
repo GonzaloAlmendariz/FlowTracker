@@ -4,9 +4,10 @@
 // income/expense views (Phase C surfaces them in Crédito/Cuentas/Ahorros). Amounts
 // are shown in major units (display only); the store keeps integer-minor truth.
 
-import { colorVar, iconComponentFor } from "../lib/categoryVisual";
-import type { Category, IncomeKind, IncomeSource, PaymentMedium, ProfileDocument } from "../data/model";
-import { monthlyTrend as monthlyTrendSelector } from "../data/selectors";
+import { colorVar, iconComponentFor } from "../visual-kit/categoryVisual";
+import type { Cadence, Category, CategoryGroup, IncomeKind, IncomeSource, PaymentMedium, ProfileDocument } from "../data/model";
+import { cardCurrencies, dailyTrend, movementCurrency, monthlyTrend as monthlyTrendSelector, totals as totalsSelector } from "../data/selectors";
+import { addMonths, datesInRange, financialMonthToDate, todayISO } from "../data/dates";
 import { parseMoneyToMinor, toMajor } from "../data/money";
 import type { MovementInput } from "../data/validate";
 
@@ -25,7 +26,11 @@ export const MEDIUM_OPTIONS: { value: PaymentMedium; label: string; emoji: strin
   { value: "other", label: "Otro", emoji: "•" }
 ];
 const MEDIUM_LABEL = new Map(MEDIUM_OPTIONS.map((o) => [o.value, o.label]));
-export const mediumLabel = (m?: PaymentMedium): string | undefined => (m ? MEDIUM_LABEL.get(m) ?? m : undefined);
+export const mediumLabel = (m?: PaymentMedium): string | undefined => {
+  if (!m) return undefined;
+  if (m === "cash") return "Efectivo";
+  return MEDIUM_LABEL.get(m) ?? m;
+};
 
 // Income kinds. grati/CTS/utilidades/bono are extraordinary (1–2×/year), so they
 // should be flagged apart from the regular monthly salary.
@@ -45,12 +50,14 @@ export const isExtraordinaryKind = (k?: IncomeKind): boolean => INCOME_KIND_OPTI
 export const mediumKeyLabel = (key: string): string => {
   if (key === "credit") return "Crédito (tarjeta)";
   if (key === "debit") return "Débito (cuenta)";
+  if (key === "cash") return "Efectivo";
   return mediumLabel(key as PaymentMedium) ?? key;
 };
 
 export interface DisplayCategory {
   id: string;
   name: string;
+  groupId?: string;
   color: string;
   icon: IconComponent;
   emoji?: string;
@@ -58,10 +65,18 @@ export interface DisplayCategory {
   isIncome: boolean; // true for income sources (shown when registering income)
 }
 
+export interface DisplayCategoryGroup {
+  id: string;
+  name: string;
+  color: string;
+  emoji?: string;
+}
+
 export interface DisplayTx {
   id: string;
   description: string;
   amount: number; // major, positive
+  currency: string;
   type: "income" | "expense";
   behavior?: "fixed" | "flexible";
   categoryId: string; // expense category id, or income source id
@@ -76,12 +91,26 @@ export interface DisplayTx {
   mediumLabel?: string; // the instrument, when set (Yape, Plin, Transferencia…)
   incomeKind?: IncomeKind;
   extraordinary?: boolean;
+  refund?: boolean;
+  refundOf?: string;
+  recurringRuleId?: string;
+  recurringCadence?: Cadence;
 }
 
 export interface TrendPoint {
   month: string; // short label
+  detail?: string; // unabridged period label for exact tables and prose
   income: number;
   expense: number;
+}
+
+export type TrendHorizon = "month" | "semester" | "year";
+
+export interface TrendWindow {
+  points: TrendPoint[];
+  startDate: string;
+  endDate: string;
+  grain: "day" | "month";
 }
 
 const liveVisible = <T extends { deletedAt?: number; archived?: boolean }>(r: T): boolean => r.deletedAt == null && !r.archived;
@@ -89,6 +118,7 @@ const liveVisible = <T extends { deletedAt?: number; archived?: boolean }>(r: T)
 const toDisplayCategory = (c: Category): DisplayCategory => ({
   id: c.id,
   name: c.name,
+  groupId: c.groupId,
   color: colorVar(c.colorRole),
   icon: iconComponentFor(c.iconKey),
   emoji: c.emoji,
@@ -105,6 +135,13 @@ const sourceToDisplayCategory = (s: IncomeSource): DisplayCategory => ({
   isIncome: true
 });
 
+const toDisplayCategoryGroup = (group: CategoryGroup): DisplayCategoryGroup => ({
+  id: group.id,
+  name: group.name,
+  color: colorVar(group.colorRole),
+  emoji: group.emoji
+});
+
 // Income sources first, then expense categories (both as DisplayCategory).
 export const displayCategories = (doc: ProfileDocument): DisplayCategory[] => [
   ...doc.incomeSources.filter(liveVisible).map(sourceToDisplayCategory),
@@ -114,19 +151,28 @@ export const displayCategories = (doc: ProfileDocument): DisplayCategory[] => [
     .map(toDisplayCategory)
 ];
 
+export const displayCategoryGroups = (doc: ProfileDocument): DisplayCategoryGroup[] => doc.categoryGroups
+  .filter(liveVisible)
+  .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0))
+  .map(toDisplayCategoryGroup);
+
 export const displayTransactions = (doc: ProfileDocument): DisplayTx[] => {
   const catName = new Map(doc.categories.map((c) => [c.id, c.name]));
   const srcName = new Map(doc.incomeSources.map((s) => [s.id, s.name]));
   const accName = new Map(doc.accounts.map((a) => [a.id, a.name]));
   const cardName = new Map(doc.creditCards.map((c) => [c.id, c.name]));
+  const recurringRule = new Map(doc.recurringRules.filter((rule) => rule.deletedAt == null).map((rule) => [rule.id, rule]));
   const out: DisplayTx[] = [];
   for (const m of doc.movements) {
     if (m.deletedAt != null || m.kind === "transfer") continue;
     if (m.kind === "income") {
-      out.push({ id: m.id, description: m.note ?? srcName.get(m.sourceId) ?? "Ingreso", amount: toMajor(m.amountMinor, CUR), type: "income", categoryId: m.sourceId, date: m.date, note: m.note, time: m.time, accountId: m.accountId, medium: m.paymentMedium, paymentLabel: accName.get(m.accountId), mediumLabel: mediumLabel(m.paymentMedium), incomeKind: m.incomeKind, extraordinary: m.extraordinary });
+      const movementCur = movementCurrency(doc, m) ?? CUR;
+      out.push({ id: m.id, description: m.note ?? srcName.get(m.sourceId) ?? "Ingreso", amount: toMajor(m.amountMinor, movementCur), currency: movementCur, type: "income", categoryId: m.sourceId, date: m.date, note: m.note, time: m.time, accountId: m.accountId, medium: m.paymentMedium, paymentLabel: accName.get(m.accountId), mediumLabel: mediumLabel(m.paymentMedium), incomeKind: m.incomeKind, extraordinary: m.extraordinary });
     } else {
+      const movementCur = movementCurrency(doc, m) ?? CUR;
       const paymentLabel = m.paymentMethod === "credit" ? cardName.get(m.cardId ?? "") ?? "Tarjeta" : accName.get(m.accountId ?? "") ?? "Cuenta";
-      out.push({ id: m.id, description: m.note ?? catName.get(m.categoryId) ?? "Gasto", amount: toMajor(m.amountMinor, CUR), type: "expense", behavior: m.behavior, categoryId: m.categoryId, date: m.date, note: m.note, time: m.time, paymentMethod: m.paymentMethod, accountId: m.accountId, cardId: m.cardId, medium: m.paymentMedium, paymentLabel, mediumLabel: mediumLabel(m.paymentMedium) });
+      const paymentMedium = m.paymentMethod === "debit" ? m.paymentMedium : undefined;
+      out.push({ id: m.id, description: m.note ?? catName.get(m.categoryId) ?? "Gasto", amount: toMajor(m.amountMinor, movementCur), currency: movementCur, type: "expense", behavior: m.behavior, categoryId: m.categoryId, date: m.date, note: m.note, time: m.time, paymentMethod: m.paymentMethod, accountId: m.accountId, cardId: m.cardId, medium: paymentMedium, paymentLabel, mediumLabel: mediumLabel(paymentMedium), refund: Boolean(m.refundOf), refundOf: m.refundOf, recurringRuleId: m.recurringRuleId, recurringCadence: m.recurringRuleId ? recurringRule.get(m.recurringRuleId)?.cadence : undefined });
     }
   }
   return out.sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
@@ -135,10 +181,66 @@ export const displayTransactions = (doc: ProfileDocument): DisplayTx[] => {
 const MONTHS = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
 const monthLabel = (ym: string): string => MONTHS[Number(ym.slice(5, 7)) - 1] ?? ym;
 
-export const displayTrend = (doc: ProfileDocument): TrendPoint[] =>
-  monthlyTrendSelector(doc, 6)
+export const displayTrendRange = (doc: ProfileDocument, months: number): TrendPoint[] =>
+  monthlyTrendSelector(doc, months)
     .filter((p) => p.currency === CUR)
     .map((p) => ({ month: monthLabel(p.month), income: toMajor(p.incomeMinor, CUR), expense: toMajor(p.expenseMinor, CUR) }));
+
+export const displayTrend = (doc: ProfileDocument): TrendPoint[] => displayTrendRange(doc, 6);
+
+// Selected-month anchored analytical window. Unlike the legacy trend selector,
+// this preserves zero-value days/months so the chart does not visually compress
+// time and every Mes / Semestre / Año summary describes the range on screen.
+export const displayTrendWindow = (doc: ProfileDocument, anchorMonth: string, horizon: TrendHorizon, today = todayISO()): TrendWindow => {
+  const startDay = doc.preferences.startDayOfMonth ?? 1;
+  const anchorPeriod = financialMonthToDate(anchorMonth, startDay, today);
+
+  if (horizon === "month") {
+    const cells = new Map(
+      dailyTrend(doc, anchorMonth)
+        .filter((point) => point.currency === CUR)
+        .map((point) => [point.date, point] as const)
+    );
+    const visibleDates = datesInRange(anchorPeriod.startDate, anchorPeriod.visibleEndDate);
+    return {
+      points: visibleDates.map((date, index) => {
+        const point = cells.get(date);
+        const day = Number(date.slice(8, 10));
+        const datedLabel = `${day} ${monthLabel(date.slice(0, 7))}`;
+        const showMonth = startDay !== 1 && (index === 0 || day === 1 || index === visibleDates.length - 1);
+        return {
+          month: startDay === 1 ? String(day) : showMonth ? datedLabel : String(day),
+          detail: startDay === 1 ? undefined : datedLabel,
+          income: toMajor(point?.incomeMinor ?? 0, CUR),
+          expense: toMajor(point?.expenseMinor ?? 0, CUR)
+        };
+      }),
+      startDate: anchorPeriod.startDate,
+      endDate: anchorPeriod.visibleEndDate,
+      grain: "day"
+    };
+  }
+
+  const count = horizon === "semester" ? 6 : 12;
+  const monthKeys = Array.from({ length: count }, (_, index) =>
+    addMonths(`${anchorMonth}-01`, index - (count - 1)).slice(0, 7)
+  );
+  const firstPeriod = financialMonthToDate(monthKeys[0], startDay, today);
+  return {
+    points: monthKeys.map((key) => {
+      const monthTotals = totalsSelector(doc, key);
+      const short = monthLabel(key);
+      return {
+        month: horizon === "year" ? `${short} ${key.slice(2, 4)}` : short,
+        income: toMajor(monthTotals.incomeMinor[CUR] ?? 0, CUR),
+        expense: toMajor(monthTotals.expenseAccrualMinor[CUR] ?? 0, CUR)
+      };
+    }),
+    startDate: firstPeriod.startDate,
+    endDate: anchorPeriod.visibleEndDate,
+    grain: "month"
+  };
+};
 
 // ---- formatters (es-PE / PEN) --------------------------------------------------
 
@@ -152,13 +254,14 @@ export interface LedgerOption {
   id: string;
   name: string;
   emoji?: string;
+  currency: string;
 }
 export const accountOptions = (doc: ProfileDocument): LedgerOption[] =>
-  doc.accounts.filter(liveVisible).map((a) => ({ id: a.id, name: a.bankName ? `${a.name} · ${a.bankName}` : a.name, emoji: a.emoji }));
+  doc.accounts.filter(liveVisible).map((a) => ({ id: a.id, name: a.bankName ? `${a.name} · ${a.bankName}` : a.name, emoji: a.emoji, currency: a.currency }));
 export const cardOptions = (doc: ProfileDocument): LedgerOption[] =>
-  doc.creditCards.filter(liveVisible).map((c) => ({ id: c.id, name: c.name, emoji: c.emoji }));
+  doc.creditCards.filter(liveVisible).flatMap((c) => cardCurrencies(c).map((currency) => ({ id: c.id, name: c.name, emoji: c.emoji, currency })));
 export const goalOptions = (doc: ProfileDocument): LedgerOption[] =>
-  doc.savingsGoals.filter(liveVisible).map((g) => ({ id: g.id, name: g.name, emoji: g.emoji }));
+  doc.savingsGoals.filter(liveVisible).map((g) => ({ id: g.id, name: g.name, emoji: g.emoji, currency: g.currency }));
 
 export interface MovementForm {
   description: string;
@@ -171,15 +274,22 @@ export interface MovementForm {
   paymentMethod: "debit" | "credit"; // expenses only
   accountId: string; // income destination, or expense debit account
   cardId: string; // expense credit card
+  cardCurrency?: string; // currency lane inside a multi-currency card
   medium?: PaymentMedium; // instrument, independent of the account
   incomeKind?: IncomeKind; // income only
   extraordinary?: boolean; // income only (grati/CTS/…)
+  refundOf?: string;
+  recurrence: "none" | Cadence;
+  recurringRuleId?: string;
 }
 
 // Build a store MovementInput from the dialog form. Expenses can be debit (from an
 // account) or credit (raising a card's debt); income lands in the chosen account.
-export const buildMovementInput = (form: MovementForm, _doc: ProfileDocument): MovementInput | { error: string } => {
-  const amountMinor = parseMoneyToMinor(form.amount, CUR);
+export const buildMovementInput = (form: MovementForm, doc: ProfileDocument): MovementInput | { error: string } => {
+  const selectedCurrency = form.type === "expense" && form.paymentMethod === "credit"
+    ? form.cardCurrency ?? doc.creditCards.find((card) => card.id === form.cardId)?.currency
+    : doc.accounts.find((account) => account.id === form.accountId)?.currency;
+  const amountMinor = parseMoneyToMinor(form.amount, selectedCurrency ?? CUR);
   if (amountMinor == null || amountMinor <= 0) return { error: "Ingresa un monto mayor que cero." };
   const note = form.description.trim() || undefined;
   const time = form.time || undefined;
@@ -190,8 +300,8 @@ export const buildMovementInput = (form: MovementForm, _doc: ProfileDocument): M
   }
   if (form.paymentMethod === "credit") {
     if (!form.cardId) return { error: "Elige la tarjeta de crédito." };
-    return { kind: "expense", amountMinor, date: form.date, time, note, paymentMethod: "credit", cardId: form.cardId, categoryId: form.categoryId, behavior: form.behavior };
+    return { kind: "expense", amountMinor, date: form.date, time, note, paymentMethod: "credit", cardId: form.cardId, cardCurrency: form.cardCurrency, categoryId: form.categoryId, behavior: form.behavior, refundOf: form.refundOf, recurringRuleId: form.recurringRuleId };
   }
   if (!form.accountId) return { error: "Elige la cuenta de débito." };
-  return { kind: "expense", amountMinor, date: form.date, time, note, paymentMethod: "debit", accountId: form.accountId, categoryId: form.categoryId, behavior: form.behavior, paymentMedium: medium };
+  return { kind: "expense", amountMinor, date: form.date, time, note, paymentMethod: "debit", accountId: form.accountId, categoryId: form.categoryId, behavior: form.behavior, paymentMedium: medium, refundOf: form.refundOf, recurringRuleId: form.recurringRuleId };
 };

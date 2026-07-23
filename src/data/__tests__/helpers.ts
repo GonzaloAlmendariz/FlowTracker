@@ -105,6 +105,7 @@ export const expense = (o: Partial<ExpenseMovement> & { amountMinor: number }): 
   paymentMethod: o.paymentMethod ?? "debit",
   accountId: o.accountId,
   cardId: o.cardId,
+  cardCurrency: o.cardCurrency,
   categoryId: o.categoryId ?? "food",
   behavior: o.behavior ?? "flexible",
   splits: o.splits,

@@ -1,8 +1,12 @@
 node_modules/
 dist/
+out/
 .DS_Store
 .identity-build/qa/
 .identity-build/qa-*/
 *.tsbuildinfo
 vite.config.js
 vite.config.d.ts
+.dev.vars
+.wrangler/
+wrangler.jsonc

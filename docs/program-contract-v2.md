@@ -15,9 +15,10 @@
   **profiles + cross-device synchronization** capability.
 - Product rename: **Flow Catcher → FlowTracker** (denominative + wordmark change).
 - Product root: `/Users/gonzaloalmendariz/Documents/FlowTracker`
-- Canonical identity manifest: `identity.json` (target new major version `2.0.0`).
-- Target platforms: responsive React web app; desktop-first with a complete compact/mobile
-  adaptation. Cross-device sync is a data/architecture concern, not a new native target.
+- Canonical identity manifest: `identity.json` (current approved version `2.3.1`).
+- Target platform: desktop-primary React web app. Runtime acceptance for the full product uses
+  **1440×932** (15-inch MacBook Air logical viewport) and **1366×641**. A later human amendment
+  authorizes a constrained phone capture companion; it is not a full mobile product target.
 - In-scope phases: identity genesis (new direction) → deterministic compilation →
   data-architecture + sync design (ADR) → branded React rebuild + dataviz → runtime QA →
   independent read-only audit.
@@ -32,11 +33,31 @@
   recommendations** (ADR-0004). Still excluded: investment/market advice, tax optimization,
   credit scoring, bank integration/scraping. See ADR-0003, ADR-0004, and `product-brief-v2.md`
   "Scope amendments".
+- **Scope sequence (2026-07-19):** compact/mobile support for the full application and its old
+  viewport matrix are retired. A later explicit decision reopens only a capture companion for
+  submitting encrypted drafts from a phone; full mobile analysis/navigation remains excluded.
 - Main risks: identity novelty that sacrifices numeric legibility, trust, or accessibility;
   a rename/rebrand that strands existing local backups; a sync design that leaks personal
   financial data or weakens the local-first privacy promise; scope creep from "evaluate
   sync" into an unapproved backend build; drift between manifest, generated tokens, and
   runtime after the new freeze.
+
+## Current program state (2026-07-19)
+
+- Brief and territory gates are resolved; `flow-sculpture-house` is the selected direction.
+- The FlowTracker rename, FT SVG, bundled Montserrat, optional emoji personalization, v3 ledger,
+  eight-route desktop IA and deterministic compiled outputs are implemented and verified.
+- `identity.json` is **approved**, not falsely marked frozen. A release-grade human freeze remains
+  pending and does not invalidate preview/build evidence.
+- Product navigation is `Inicio`, `Ingresos`, `Gastos`, `Cuentas`, `Crédito`, `Metas`, `Análisis`
+  and `Ajustes`; Inicio owns the canonical `Tarjetas` and `Calendario` subtabs. Nested contracts and
+  compatibility aliases are executable in `src/navigation.ts`.
+- The internal Kit is absent from the product rail and Ajustes but is deliberately reachable through
+  **Abrir Kit Visual** in the global command palette; destructive fixtures remain isolated at `#lab/data`.
+- Reconciliation, recurrence, month close and synchronization remain specified but unpublished.
+
+This current-state section supersedes earlier phase-language below when a historical gate or route
+name conflicts with the implemented 2.3.1 snapshot.
 
 ## Sources of truth
 
@@ -52,18 +73,17 @@
 
 ## Human gates
 
-- Brief approval: pending — new brief authored this phase, user approves before creative
-  production.
-- Territory selection: pending — the user picks one of the newly generated territories
-  (direction is explicitly "totally new", so no pre-selected hybrid carries over).
-- Identity freeze: pending — user approval freezes `identity.version` `2.0.0` and the new
-  `identity.manifest_hash`. **Must ratify the emoji-iconography amendment** (2026-07-18): the
-  "no emoji" rule in `identity.json` is superseded by an optional literal `emoji?` field with
-  `aria-label`; `create-app-identity` reconciles `identity.json` before the freeze (see
-  `product-brief-v2.md` "Scope amendments" and ADR-0003 §6).
-- Sync scope gate: **resolved 2026-07-18 → (b) Local-first + FileSync.** P5 builds the sync
-  seam, LWW merge, AES-GCM crypto, and FileSync/manual adapters; no operated server. Option
-  (c) hosted E2E blob store remains a documented, separately-approved follow-on. See ADR-0002.
+- Brief approval: **resolved** — the approved product meaning is encoded in identity 2.3.1 and
+  `docs/application-core.md`.
+- Territory selection: **resolved** — `flow-sculpture-house` is selected.
+- Identity freeze: **pending human gate** — the manifest is approved and fully testable, but only
+  the product owner may mark it frozen for release. Emoji personalization is already ratified as an
+  optional literal data label with accessible text; the obsolete blanket prohibition is removed.
+- Sync scope gate: **resolved 2026-07-19 → Cloudflare Worker + D1 E2E ciphertext relay.** The
+  earlier Local-first + FileSync decision delivered reusable seams but cannot safely provide
+  asynchronous two-person collaboration by itself. ADR-0006 authorizes the neutral relay/client
+  implementation; creating Cloudflare resources or credentials remains a separate deployment gate.
+  See ADR-0002, ADR-0005 and ADR-0006.
 
 ## Lanes
 
@@ -97,8 +117,8 @@
   data layer, and profile UI, without regressing accessibility or financial correctness.
 - Can edit: `src/**` (excluding generated), `public/**` (excluding generated), tests, QA scripts.
 - Excluded paths: `identity.json`, generated outputs.
-- Validation: typecheck/build, behavior + a11y smoke, keyboard path, responsive runtime QA.
-- Stopping rule: all flows work across the desktop/compact viewport matrix; every state
+- Validation: typecheck/build, behavior + a11y smoke, keyboard path, two-window desktop runtime QA.
+- Stopping rule: all flows work at 1440×932 and 1366×641; every state
   present; reduced motion + AA contrast; no blocking defect.
 
 ### Independent audit / audit-app-identity

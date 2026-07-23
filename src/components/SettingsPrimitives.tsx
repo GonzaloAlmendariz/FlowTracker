@@ -1,0 +1,399 @@
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import * as Popover from "@radix-ui/react-popover";
+import { IconAdd, IconContinue, IconDelete, IconExport, IconOffline, IconRestore, IconTune } from "../visual-kit/icons";
+import { FtMark } from "./Brand";
+import { FieldError, focusFirstInvalid } from "./FormFeedback";
+import { InlineDeleteConfirmation } from "./InlineDeleteConfirmation";
+import { SectionHeading } from "./ProductPrimitives";
+
+export interface ProfileInstrumentItem {
+  id: string;
+  name: string;
+  kind: "personal" | "shared";
+  linkedProfileIds?: string[];
+}
+
+export interface ProfileHubItem extends ProfileInstrumentItem {
+  currency: string;
+  updatedAt: number;
+}
+
+export interface ProfileSelectionHubProps {
+  profiles: readonly ProfileHubItem[];
+  activeProfileId: string;
+  onSelect: (profileId: string) => boolean;
+  onExit: () => void;
+  preview?: boolean;
+}
+
+export interface ProfilesInstrumentProps {
+  profiles: readonly ProfileInstrumentItem[];
+  activeProfileId: string;
+  onCreate: (name: string, kind: ProfileInstrumentItem["kind"], linkedProfileIds?: string[]) => boolean;
+  onSwitch: (profileId: string) => boolean;
+  onRename: (profileId: string, name: string) => boolean;
+  className?: string;
+}
+
+export interface BackupInspection<T> {
+  data: T;
+  movementCount: number;
+}
+
+export interface DataResilienceWorkspaceProps<T> {
+  onExport: () => void;
+  onInspectBackup: (file: File) => Promise<BackupInspection<T>>;
+  onRestore: (data: T) => boolean;
+  onReset: () => boolean;
+  initialPreview?: { kind: "restore"; inspection: BackupInspection<T> } | { kind: "error"; message: string } | { kind: "reset" };
+}
+
+/** Standalone local-space gate. It selects the existing profile registry; it is not authentication. */
+export function ProfileSelectionHub({ profiles, activeProfileId, onSelect, onExit, preview = false }: ProfileSelectionHubProps) {
+  const [operationError, setOperationError] = useState<string>();
+  const activeButton = useRef<HTMLButtonElement>(null);
+  const errorSummary = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (preview) return;
+    window.requestAnimationFrame(() => activeButton.current?.focus());
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        onExit();
+      }
+    };
+    document.addEventListener("keydown", closeOnEscape);
+    return () => document.removeEventListener("keydown", closeOnEscape);
+  }, [onExit, preview]);
+
+  const announceFailure = (message: string) => {
+    setOperationError(message);
+    window.requestAnimationFrame(() => errorSummary.current?.focus());
+  };
+
+  const enter = (profileId: string) => {
+    if (profileId === activeProfileId || onSelect(profileId)) {
+      setOperationError(undefined);
+      onExit();
+      return;
+    }
+    announceFailure("No se pudo abrir ese espacio. El espacio activo no cambió.");
+  };
+
+  return (
+    <main className={`profile-hub ${preview ? "is-preview" : ""}`.trim()} aria-labelledby="profile-hub-title" data-profile-count={profiles.length}>
+      <div className="profile-hub-frame">
+        <header className="profile-hub-brand">
+          <div className="profile-hub-lockup"><FtMark aria-hidden="true" /><span><strong>FLOW</strong><strong>TRACKER</strong></span></div>
+        </header>
+
+        <section className="profile-hub-main">
+          <div className="profile-hub-stage">
+            <div className="profile-hub-intro">
+              <span className="eyebrow">ESPACIOS LOCALES</span>
+              <h1 id="profile-hub-title">Elige un espacio</h1>
+              <p>Cada perfil mantiene sus movimientos y preferencias por separado.</p>
+            </div>
+
+            <button className="profile-hub-close" type="button" onClick={onExit}>Volver</button>
+
+            {operationError && <div ref={errorSummary} className="status-banner error profile-hub-error" role="alert" tabIndex={-1}>{operationError}</div>}
+
+            <section className={`profile-hub-accounts ${profiles.length === 1 ? "is-single" : ""}`} aria-label="Espacios disponibles">
+              <div className="profile-hub-list">
+                {profiles.map((profile) => {
+                  const active = profile.id === activeProfileId;
+                  const initials = profile.name.split(/\s+/).slice(0, 2).map((part) => part[0] ?? "").join("").toLocaleUpperCase("es-PE") || "P";
+                  return (
+                    <button
+                      key={profile.id}
+                      ref={active ? activeButton : undefined}
+                      type="button"
+                      className={`profile-hub-account ${active ? "is-active" : ""}`}
+                      aria-current={active ? "true" : undefined}
+                      aria-label={`${active ? "Continuar con" : "Abrir"} ${profile.name}. Espacio local en ${profile.currency}`}
+                      onClick={() => enter(profile.id)}
+                    >
+                      <span className="profile-hub-avatar" role="img" aria-label={`Perfil local ${initials}`}>{initials}</span>
+                      <span className="profile-hub-account-copy">
+                        <strong>{profile.name}</strong>
+                        {active && profiles.length > 1 && <span className="profile-hub-current">Actual</span>}
+                        <small>{profile.kind === "shared" ? "Compartido" : "Personal"} · {profile.currency} · Local</small>
+                      </span>
+                      <span className="profile-hub-action">{active ? "Continuar" : "Abrir"} <IconContinue aria-hidden="true" /></span>
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+
+            <aside className="profile-hub-foot" aria-label="Privacidad y administración">
+              <span><IconOffline aria-hidden="true" /> Datos locales</span>
+              <p>Gestionar en <strong>Ajustes · Perfiles</strong></p>
+            </aside>
+          </div>
+        </section>
+      </div>
+    </main>
+  );
+}
+
+/** Exact local-profile manager shared by Settings and its interactive Kit specimen. */
+export function ProfilesInstrument({ profiles, activeProfileId, onCreate, onSwitch, onRename, className = "" }: ProfilesInstrumentProps) {
+  const [adding, setAdding] = useState(false);
+  const [name, setName] = useState("");
+  const [kind, setKind] = useState<ProfileInstrumentItem["kind"]>("personal");
+  const [linkedProfileIds, setLinkedProfileIds] = useState<string[]>([]);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editName, setEditName] = useState("");
+  const createFormId = useId();
+  const renameFormId = useId();
+  const [createError, setCreateError] = useState<string>();
+  const [membersError, setMembersError] = useState<string>();
+  const [renameError, setRenameError] = useState<string>();
+  const [switchError, setSwitchError] = useState<string>();
+
+  const handleCreateOpenChange = (open: boolean) => {
+    setAdding(open);
+    setCreateError(undefined);
+    setMembersError(undefined);
+    if (!open) {
+      setName("");
+      setKind("personal");
+      setLinkedProfileIds([]);
+    }
+  };
+
+  const create = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!name.trim()) {
+      setCreateError("Escribe un nombre para el perfil.");
+      focusFirstInvalid(event.currentTarget);
+      return;
+    }
+    if (kind === "shared" && linkedProfileIds.length < 2) {
+      setMembersError("Selecciona al menos dos perfiles personales.");
+      focusFirstInvalid(event.currentTarget);
+      return;
+    }
+    if (!onCreate(name.trim(), kind, kind === "shared" ? linkedProfileIds : undefined)) {
+      setCreateError("No se pudo guardar el perfil. Tus datos siguen en el formulario.");
+      return;
+    }
+    setName("");
+    setKind("personal");
+    setLinkedProfileIds([]);
+    setCreateError(undefined);
+    setMembersError(undefined);
+    setAdding(false);
+  };
+
+  const personalProfiles = profiles.filter((profile) => profile.kind === "personal");
+  const profileNameById = new Map(profiles.map((profile) => [profile.id, profile.name]));
+
+  const rename = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!editingId || !editName.trim()) {
+      setRenameError("Escribe el nuevo nombre del perfil.");
+      focusFirstInvalid(event.currentTarget);
+      return;
+    }
+    if (!onRename(editingId, editName.trim())) {
+      setRenameError("No se pudo guardar el nuevo nombre.");
+      return;
+    }
+    setRenameError(undefined);
+    setEditingId(null);
+  };
+
+  return (
+    <section className={`paper-section route-surface profiles-section profiles-instrument ${className}`.trim()} aria-label="Perfiles locales">
+      <Popover.Root open={adding} onOpenChange={handleCreateOpenChange}>
+        <header className="section-heading">
+          <div><span className="eyebrow">PERFILES LOCALES</span><h2>Espacios financieros</h2></div>
+          <Popover.Trigger asChild>
+            <button type="button" aria-haspopup="dialog" aria-expanded={adding}><IconAdd aria-hidden="true" /> Nuevo perfil</button>
+          </Popover.Trigger>
+        </header>
+        <Popover.Portal>
+          <Popover.Content className="profile-create-popover" role="dialog" aria-labelledby={`${createFormId}-title`} align="end" sideOffset={8} collisionPadding={12}>
+            <div className="profile-create-popover-head">
+              <span className="profile-create-popover-mark" aria-hidden="true"><IconAdd /></span>
+              <div><span className="eyebrow">NUEVO PERFIL</span><h3 id={`${createFormId}-title`}>Crear perfil</h3></div>
+            </div>
+            <p>{kind === "shared" ? "Un espacio común para sus cuentas y movimientos." : "Un espacio financiero privado."}</p>
+            <form className="profile-create-form" onSubmit={create}>
+              <label className={`field ${createError ? "is-error" : ""}`}>
+                <span>Nombre del perfil</span>
+                <input autoFocus value={name} onChange={(event) => { setName(event.target.value); setCreateError(undefined); }} placeholder="Ej. Hogar" aria-invalid={Boolean(createError)} aria-describedby={createError ? `${createFormId}-name-error` : undefined} />
+                <FieldError id={`${createFormId}-name-error`}>{createError}</FieldError>
+              </label>
+              <fieldset className="profile-type-field">
+                <legend>Tipo</legend>
+                <div className="profile-type-options">
+                  <label><input type="radio" name={`${createFormId}-kind`} value="personal" checked={kind === "personal"} onChange={() => { setKind("personal"); setMembersError(undefined); }} /><span><strong>Personal</strong><small>Solo tú</small></span></label>
+                  <label><input type="radio" name={`${createFormId}-kind`} value="shared" checked={kind === "shared"} onChange={() => { setKind("shared"); setLinkedProfileIds(personalProfiles.map((profile) => profile.id)); setMembersError(undefined); }} /><span><strong>Compartido</strong><small>Dos o más personas</small></span></label>
+                </div>
+              </fieldset>
+              {kind === "shared" && (
+                <fieldset className={`profile-members-field ${membersError ? "is-error" : ""}`} aria-describedby={membersError ? `${createFormId}-members-error` : undefined}>
+                  <legend>Integrantes</legend>
+                  <div className="profile-member-options">
+                    {personalProfiles.map((profile) => (
+                      <label className="checkbox-field" key={profile.id}>
+                        <input
+                          type="checkbox"
+                          checked={linkedProfileIds.includes(profile.id)}
+                          onChange={(event) => {
+                            setLinkedProfileIds((current) => event.target.checked ? [...new Set([...current, profile.id])] : current.filter((id) => id !== profile.id));
+                            setMembersError(undefined);
+                          }}
+                          aria-invalid={Boolean(membersError)}
+                        />
+                        <span>{profile.name}</span>
+                      </label>
+                    ))}
+                  </div>
+                  {personalProfiles.length < 2 && <small>Crea primero otro perfil personal.</small>}
+                  <FieldError id={`${createFormId}-members-error`}>{membersError}</FieldError>
+                </fieldset>
+              )}
+              <div className="profile-create-actions">
+                <Popover.Close asChild><button className="button-secondary" type="button">Cancelar</button></Popover.Close>
+                <button className="button-primary" type="submit">Crear perfil</button>
+              </div>
+            </form>
+            <Popover.Arrow className="profile-create-popover-arrow" aria-hidden="true" />
+          </Popover.Content>
+        </Popover.Portal>
+      </Popover.Root>
+      <div className="profile-list">
+        {switchError && <p className="field-message error" role="alert">{switchError}</p>}
+        {profiles.map((profile) => (
+          <div className="profile-row" key={profile.id}>
+            <div><strong>{profile.name}</strong><span>{profile.kind === "shared" ? `Compartido · ${(profile.linkedProfileIds ?? []).map((id) => profileNameById.get(id)).filter(Boolean).join(" y ") || "sin integrantes"}` : "Personal · local"}</span></div>
+            {profile.id === activeProfileId
+              ? <span className="profile-active">Activo</span>
+              : <button className="button-secondary" type="button" onClick={() => {
+                if (onSwitch(profile.id)) setSwitchError(undefined);
+                else setSwitchError("No se pudo cambiar de perfil. El perfil actual sigue activo.");
+              }}>Usar</button>}
+            <button
+              className="row-action"
+              type="button"
+              onClick={() => {
+                setEditingId((current) => current === profile.id ? null : profile.id);
+                setEditName(profile.name);
+                setRenameError(undefined);
+              }}
+              aria-label={`Renombrar ${profile.name}`}
+              aria-expanded={editingId === profile.id}
+            >
+              <IconTune aria-hidden="true" />
+            </button>
+            {editingId === profile.id && (
+              <form className="profile-rename" onSubmit={rename}>
+                <input value={editName} onChange={(event) => { setEditName(event.target.value); setRenameError(undefined); }} aria-label={`Nuevo nombre de ${profile.name}`} autoFocus aria-invalid={Boolean(renameError)} aria-describedby={renameError ? `${renameFormId}-name-error` : undefined} />
+                <button className="button-primary" type="submit">Guardar</button>
+                <FieldError id={`${renameFormId}-name-error`}>{renameError}</FieldError>
+              </form>
+            )}
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+/** Complete local data-resilience workspace: export, inspected restore and safe reset. */
+export function DataResilienceWorkspace<T>({ onExport, onInspectBackup, onRestore, onReset, initialPreview }: DataResilienceWorkspaceProps<T>) {
+  const importInput = useRef<HTMLInputElement>(null);
+  const importTrigger = useRef<HTMLButtonElement>(null);
+  const resetTrigger = useRef<HTMLButtonElement>(null);
+  const [pendingBackup, setPendingBackup] = useState<BackupInspection<T> | null>(initialPreview?.kind === "restore" ? initialPreview.inspection : null);
+  const [importError, setImportError] = useState<string | null>(initialPreview?.kind === "error" ? initialPreview.message : null);
+  const [pendingReset, setPendingReset] = useState(initialPreview?.kind === "reset");
+
+  const inspectBackup = async (file?: File) => {
+    if (!file) return;
+    try {
+      setPendingBackup(await onInspectBackup(file));
+      setImportError(null);
+    } catch (error) {
+      setPendingBackup(null);
+      setImportError(error instanceof Error ? error.message : "No pudimos leer el respaldo.");
+    } finally {
+      if (importInput.current) importInput.current.value = "";
+    }
+  };
+  const returnFocus = (target: HTMLElement | null) => window.requestAnimationFrame(() => target?.focus());
+  const cancelRestore = () => {
+    setPendingBackup(null);
+    returnFocus(importTrigger.current);
+  };
+  const confirmRestore = () => {
+    if (!pendingBackup) return;
+    if (!onRestore(pendingBackup.data)) {
+      setImportError("No se pudo restaurar el respaldo. Los datos actuales no cambiaron.");
+      return;
+    }
+    setPendingBackup(null);
+    setImportError(null);
+    returnFocus(importTrigger.current);
+  };
+  const cancelReset = () => {
+    setPendingReset(false);
+    returnFocus(resetTrigger.current);
+  };
+  const confirmReset = () => {
+    if (!onReset()) return;
+    setPendingReset(false);
+    returnFocus(resetTrigger.current);
+  };
+
+  return (
+    <div className="data-resilience-workspace">
+      <div className="settings-main">
+        <section className="paper-section route-surface backup-section">
+          <SectionHeading eyebrow="RESGUARDO LOCAL" title="Respaldo en archivo" />
+          <p className="backup-copy">Descarga una copia manual o restaura un archivo compatible. Esta sección no conecta el teléfono ni envía el respaldo fuera del dispositivo.</p>
+          <div className="backup-actions">
+            <button className="button-secondary" type="button" onClick={onExport}><IconExport aria-hidden="true" /> Exportar respaldo</button>
+            <input ref={importInput} className="sr-only" type="file" accept="application/json,.json" onChange={(event) => inspectBackup(event.target.files?.[0])} aria-label="Seleccionar respaldo JSON" />
+            <button id="backup-import-trigger" ref={importTrigger} className="button-primary" type="button" onClick={() => importInput.current?.click()}><IconRestore aria-hidden="true" /> Restaurar respaldo</button>
+          </div>
+          {importError && (
+            <div className="backup-error" role="alert">
+              <strong>No pudimos preparar el respaldo.</strong>
+              <span>{importError}</span>
+              <button type="button" onClick={() => { setImportError(null); returnFocus(importTrigger.current); }}>Cerrar aviso</button>
+            </div>
+          )}
+          {pendingBackup && (
+            <div className="backup-confirm" role="group" aria-label="Confirmar restauración del respaldo">
+              <p><strong>Respaldo listo para restaurar</strong><span>{pendingBackup.movementCount} movimientos · reemplazará los datos actuales.</span></p>
+              <button className="button-secondary" type="button" autoFocus onClick={cancelRestore}>Conservar datos actuales</button>
+              <button className="button-primary expense" type="button" onClick={confirmRestore}>Restaurar datos</button>
+            </div>
+          )}
+        </section>
+      </div>
+      <aside className="settings-aside">
+        <button id="reset-local-data" ref={resetTrigger} className="danger-row" type="button" onClick={() => setPendingReset(true)} aria-expanded={pendingReset}>
+          <IconDelete aria-hidden="true" /><span><strong>Restablecer datos locales</strong><small>Vuelve al conjunto inicial</small></span>
+        </button>
+        {pendingReset && (
+          <InlineDeleteConfirmation
+            ariaLabel="Confirmar restablecimiento local"
+            title="¿Restablecer este perfil?"
+            detail="Se sustituirán sus datos y preferencias por el conjunto inicial. Esta acción no afecta otros perfiles."
+            confirmLabel="Restablecer perfil"
+            onCancel={cancelReset}
+            onConfirm={confirmReset}
+          />
+        )}
+      </aside>
+    </div>
+  );
+}

@@ -1,10 +1,30 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { FlowStore } from "../store";
-import { MemoryAdapter } from "../../data/repository";
+import { MemoryAdapter, type StorageAdapter, type WriteResult } from "../../data/repository";
+import { accountBalance, availableReal, goalReserved } from "../../data/selectors";
+import { profileKey, type ProfileDocument } from "../../data/model";
 
 // A fresh store boots on a seeded document (accounts: acc-bank; categories: food;
 // income sources: src-salary), so tests can reference those ids directly.
 const freshStore = () => new FlowStore(new MemoryAdapter());
+
+class FailingProfileAdapter implements StorageAdapter {
+  private memory = new MemoryAdapter();
+  failNextProfileWrite = false;
+
+  read(key: string): string | null { return this.memory.read(key); }
+  write(key: string, value: string): WriteResult {
+    if (this.failNextProfileWrite && key.startsWith("flowtracker.v3.profile.")) {
+      this.failNextProfileWrite = false;
+      return { ok: false, quota: true };
+    }
+    return this.memory.write(key, value);
+  }
+  remove(key: string): WriteResult { return this.memory.remove(key); }
+  keys(): string[] { return this.memory.keys(); }
+}
+
+afterEach(() => vi.unstubAllGlobals());
 
 describe("store boundary validation", () => {
   it("rejects non-positive, non-integer, or dead-reference movements", () => {
@@ -26,9 +46,105 @@ describe("store boundary validation", () => {
     s.undo();
     expect(s.getSnapshot().document.movements).toHaveLength(0);
   });
+
+  it("does not publish or enqueue a mutation when the authoritative profile write fails", () => {
+    const posted: unknown[] = [];
+    class TestBroadcastChannel {
+      onmessage: ((event: MessageEvent) => void) | null = null;
+      constructor(_name: string) {}
+      postMessage(message: unknown) { posted.push(message); }
+      close() {}
+    }
+    vi.stubGlobal("window", {});
+    vi.stubGlobal("BroadcastChannel", TestBroadcastChannel);
+
+    const adapter = new FailingProfileAdapter();
+    const s = new FlowStore(adapter);
+    expect(s.addMovement({ kind: "income", amountMinor: 10_000, date: "2026-07-01", accountId: "acc-bank", sourceId: "src-salary" })).toBe(true);
+    const before = s.getSnapshot();
+    const postsBeforeFailure = posted.length;
+    let notifications = 0;
+    s.subscribe(() => { notifications += 1; });
+
+    adapter.failNextProfileWrite = true;
+    expect(s.addMovement({ kind: "income", amountMinor: 20_000, date: "2026-07-02", accountId: "acc-bank", sourceId: "src-salary" })).toBe(false);
+
+    const after = s.getSnapshot();
+    expect(after.document).toBe(before.document);
+    expect(after.registry).toBe(before.registry);
+    expect(after.canUndo).toBe(before.canUndo);
+    expect(after.notice).toMatchObject({ kind: "quota" });
+    expect(notifications).toBe(0);
+    expect(posted).toHaveLength(postsBeforeFailure);
+    expect(JSON.parse(adapter.read(profileKey(after.document.profileId))!).movements).toHaveLength(1);
+
+    // A failed commit was not pushed onto undo: undo returns to the seeded document.
+    expect(s.undo()).toBe(true);
+    expect(s.getSnapshot().document.movements).toHaveLength(0);
+  });
+});
+
+describe("shared profiles and account holders", () => {
+  it("creates a shared profile from personal members and persists a valid joint account", () => {
+    const s = freshStore();
+    const first = s.getSnapshot().registry.profiles[0];
+    const second = s.createProfile("Alex", "personal")!;
+
+    const shared = s.createProfile("Hogar", "shared", [first.id, second.id])!;
+    expect(shared).toMatchObject({ kind: "shared", linkedProfileIds: [first.id, second.id] });
+    expect(s.getSnapshot().document.accounts).toHaveLength(0);
+
+    expect(s.upsertAccount({ name: "Cuenta del hogar", currency: "PEN", holderProfileIds: [second.id] })).toBe(true);
+    const account = s.getSnapshot().document.accounts[0];
+    expect(account.holderProfileIds).toEqual([second.id]);
+
+    expect(s.upsertAccount({ id: account.id, name: account.name, currency: account.currency, colorRole: "food" })).toBe(true);
+    expect(s.getSnapshot().document.accounts[0].holderProfileIds).toEqual([second.id]);
+  });
+
+  it("rejects non-members and invalid shared-profile membership", () => {
+    const s = freshStore();
+    const first = s.getSnapshot().registry.profiles[0];
+    expect(s.createProfile("Incompleto", "shared", [first.id])).toBeNull();
+
+    const second = s.createProfile("Alex", "personal")!;
+    const outsider = s.createProfile("Sam", "personal")!;
+    const shared = s.createProfile("Hogar", "shared", [first.id, second.id])!;
+    expect(shared).not.toBeNull();
+    expect(s.upsertAccount({ name: "Cuenta inválida", currency: "PEN", holderProfileIds: [outsider.id] })).toBe(false);
+    expect(s.getSnapshot().document.accounts).toHaveLength(0);
+    expect(s.getSnapshot().notice?.message).toContain("no pertenece");
+  });
+
+  it("strips holder metadata from personal accounts and rejects invalid restored ownership", () => {
+    const s = freshStore();
+    const first = s.getSnapshot().registry.profiles[0];
+    const second = s.createProfile("Alex", "personal")!;
+    expect(s.upsertAccount({ name: "Cuenta privada", currency: "PEN", holderProfileIds: [first.id] })).toBe(true);
+    expect(s.getSnapshot().document.accounts.at(-1)?.holderProfileIds).toBeUndefined();
+
+    const shared = s.createProfile("Hogar", "shared", [first.id, second.id])!;
+    expect(s.upsertAccount({ name: "Cuenta común", currency: "PEN", holderProfileIds: [first.id, second.id] })).toBe(true);
+    const current = s.getSnapshot().document;
+    const invalid = { ...current, accounts: current.accounts.map((account) => ({ ...account, holderProfileIds: ["perfil-ajeno"] })) };
+    expect(s.replaceActive(invalid)).toBe(false);
+    expect(s.getSnapshot().registry.activeProfileId).toBe(shared.id);
+    expect(s.getSnapshot().document.accounts[0].holderProfileIds).toEqual([first.id, second.id]);
+  });
 });
 
 describe("store integrity guards", () => {
+  const expenseInput = (amountMinor: number, extra: Record<string, unknown> = {}) => ({
+    kind: "expense" as const,
+    amountMinor,
+    date: "2026-07-10",
+    paymentMethod: "debit" as const,
+    accountId: "acc-bank",
+    categoryId: "food",
+    behavior: "flexible" as const,
+    ...extra
+  });
+
   it("blocks deleting a card that still has debt", () => {
     const s = freshStore();
     s.upsertCard({ name: "Visa", currency: "PEN", creditLimitMinor: 100_000, closingDay: 15, dueDay: 5 });
@@ -46,5 +162,310 @@ describe("store integrity guards", () => {
     const goalId = s.getSnapshot().document.savingsGoals[0].id;
     expect(s.allocateSavings(goalId, 60_000, "2026-07-05")).toBe(true);
     expect(s.allocateSavings(goalId, 50_000, "2026-07-06")).toBe(false);
+  });
+
+  it("merges signed phone movements without accepting phone-owned entity changes", () => {
+    const s = freshStore();
+    const local = s.getSnapshot().document;
+    const remoteMovement = { kind: "expense" as const, id: "phone-expense", amountMinor: 4_001, date: "2026-07-10", paymentMethod: "debit" as const, accountId: "acc-bank", categoryId: "food", behavior: "flexible" as const, createdAt: 10, updatedAt: 10 };
+    const remote = { ...local, accounts: [], categories: [], movements: [remoteMovement], meta: { ...local.meta, updatedAt: local.meta.updatedAt + 10 } };
+
+    expect(s.mergeRemoteMovements(remote)).toBe(true);
+    expect(s.getSnapshot().document.movements).toContainEqual(remoteMovement);
+    expect(s.getSnapshot().document.accounts).toEqual(local.accounts);
+    expect(s.getSnapshot().document.categories).toEqual(local.categories);
+
+    const invalid = { ...remote, movements: [{ ...remoteMovement, id: "bad-phone-expense", accountId: "missing", updatedAt: 20 }] };
+    expect(s.mergeRemoteMovements(invalid)).toBe(false);
+    expect(s.getSnapshot().document.movements.some((movement) => movement.id === "bad-phone-expense")).toBe(false);
+  });
+
+  it("requires goal funding to come from the source account's real available money", () => {
+    const s = freshStore();
+    s.addMovement({ kind: "income", amountMinor: 100_000, date: "2026-07-01", accountId: "acc-bank", sourceId: "src-salary" });
+    s.upsertGoal({ name: "Reserva", currency: "PEN", funding: "earmark", backingAccountId: "acc-bank" });
+    const reserveId = s.getSnapshot().document.savingsGoals[0].id;
+    expect(s.allocateSavings(reserveId, 60_000, "2026-07-05")).toBe(true);
+    expect(s.getSnapshot().document.savingsAllocations[0].accountId).toBe("acc-bank");
+
+    s.upsertGoal({ name: "Aporte", currency: "PEN", funding: "backed", backingAccountId: "acc-bank" });
+    const backedId = s.getSnapshot().document.savingsGoals.find((goal) => goal.name === "Aporte")!.id;
+    expect(s.addMovement({ kind: "transfer", amountMinor: 50_000, date: "2026-07-05", from: { kind: "account", id: "acc-bank" }, to: { kind: "savings", id: backedId }, goalId: backedId })).toBe(false);
+    expect(s.getSnapshot().notice?.message).toContain("disponible real");
+  });
+
+  it("retires a funded earmark by releasing it to its traced source account", () => {
+    const s = freshStore();
+    s.addMovement({ kind: "income", amountMinor: 100_000, date: "2026-07-01", accountId: "acc-bank", sourceId: "src-salary" });
+    s.upsertGoal({ name: "Prueba", currency: "PEN", funding: "earmark", backingAccountId: "acc-bank" });
+    const goalId = s.getSnapshot().document.savingsGoals[0].id;
+    expect(s.allocateSavings(goalId, 60_000, "2026-07-05")).toBe(true);
+    expect(availableReal(s.getSnapshot().document, "acc-bank", "2026-07-05")).toBe(40_000);
+
+    expect(s.removeGoal(goalId)).toBe(true);
+    const doc = s.getSnapshot().document;
+    expect(doc.savingsGoals.find((goal) => goal.id === goalId)?.deletedAt).toBeDefined();
+    expect(doc.savingsAllocations.filter((allocation) => allocation.goalId === goalId).map((allocation) => allocation.amountMinor)).toEqual([-60_000, 60_000]);
+    expect(doc.savingsAllocations[0].accountId).toBe("acc-bank");
+    expect(availableReal(doc, "acc-bank", "2026-07-05")).toBe(100_000);
+  });
+
+  it("retires a funded backed goal by returning money to its traced source account", () => {
+    const s = freshStore();
+    s.addMovement({ kind: "income", amountMinor: 100_000, date: "2026-07-01", accountId: "acc-bank", sourceId: "src-salary" });
+    s.upsertGoal({ name: "Prueba", currency: "PEN", funding: "backed", backingAccountId: "acc-bank" });
+    const goalId = s.getSnapshot().document.savingsGoals[0].id;
+    expect(s.addMovement({ kind: "transfer", amountMinor: 30_000, date: "2026-07-05", from: { kind: "account", id: "acc-bank" }, to: { kind: "savings", id: goalId }, goalId })).toBe(true);
+    expect(accountBalance(s.getSnapshot().document, "acc-bank")).toBe(70_000);
+
+    expect(s.removeGoal(goalId)).toBe(true);
+    const doc = s.getSnapshot().document;
+    expect(doc.savingsGoals.find((goal) => goal.id === goalId)?.deletedAt).toBeDefined();
+    expect(goalReserved(doc, goalId)).toBe(0);
+    expect(accountBalance(doc, "acc-bank")).toBe(100_000);
+    expect(doc.movements[0]).toMatchObject({ kind: "transfer", amountMinor: 30_000, from: { kind: "savings", id: goalId }, to: { kind: "account", id: "acc-bank" } });
+    expect(doc.movements[0].note).toContain("Devolución al retirar meta");
+  });
+
+  it("requires an explicit force flag to retire an old backed balance without provenance", () => {
+    const s = freshStore();
+    s.upsertGoal({ name: "Prueba antigua", currency: "PEN", funding: "backed" });
+    const current = s.getSnapshot().document;
+    const goalId = current.savingsGoals[0].id;
+    expect(s.replaceActive({
+      ...current,
+      movements: [{
+        kind: "transfer",
+        id: "legacy-untraceable-goal-funding",
+        amountMinor: 30_000,
+        date: "2026-07-05",
+        from: { kind: "account", id: "cuenta-antigua", profileId: "otro-perfil" },
+        to: { kind: "savings", id: goalId },
+        goalId,
+        createdAt: Date.now(),
+        updatedAt: Date.now()
+      }]
+    })).toBe(true);
+
+    expect(s.removeGoal(goalId)).toBe(false);
+    expect(s.removeGoal(goalId, { forceUntraceable: true })).toBe(true);
+    expect(s.getSnapshot().document.savingsGoals.find((goal) => goal.id === goalId)?.deletedAt).toBeDefined();
+    expect(s.getSnapshot().document.movements[0].deletedAt).toBeUndefined();
+    expect(s.getSnapshot().notice?.message).toContain("no tenía una cuenta de origen trazable");
+  });
+
+  it("blocks card overpayment before it can create negative debt", () => {
+    const s = freshStore();
+    s.upsertCard({ name: "Visa", currency: "PEN", creditLimitMinor: 100_000, openingDebtMinor: 20_000, closingDay: 15, dueDay: 5 });
+    const cardId = s.getSnapshot().document.creditCards[0].id;
+    expect(s.addMovement({ kind: "transfer", amountMinor: 20_001, date: "2026-07-10", from: { kind: "account", id: "acc-bank" }, to: { kind: "card", id: cardId } })).toBe(false);
+    expect(s.getSnapshot().document.movements).toHaveLength(0);
+  });
+
+  it("accepts separate PEN and USD payments for one multi-currency card", () => {
+    const s = freshStore();
+    s.upsertAccount({ name: "Cuenta USD", currency: "USD" });
+    s.upsertCard({ name: "Visa multimoneda", currency: "PEN", currencies: ["PEN", "USD"], creditLineCurrency: "USD", creditLimitMinor: 55_000, closingDay: 15, dueDay: 5 });
+    const doc = s.getSnapshot().document;
+    const cardId = doc.creditCards[0].id;
+    const usdAccountId = doc.accounts.find((account) => account.currency === "USD")!.id;
+
+    expect(s.addMovement({ kind: "expense", amountMinor: 20_000, date: "2026-07-10", paymentMethod: "credit", cardId, cardCurrency: "PEN", categoryId: "food", behavior: "flexible" })).toBe(true);
+    expect(s.addMovement({ kind: "expense", amountMinor: 10_000, date: "2026-07-10", paymentMethod: "credit", cardId, cardCurrency: "USD", categoryId: "food", behavior: "flexible" })).toBe(true);
+    expect(s.addMovement({ kind: "transfer", amountMinor: 5_000, date: "2026-07-11", from: { kind: "account", id: "acc-bank" }, to: { kind: "card", id: cardId, currency: "PEN" } })).toBe(true);
+    expect(s.addMovement({ kind: "transfer", amountMinor: 4_000, date: "2026-07-11", from: { kind: "account", id: usdAccountId }, to: { kind: "card", id: cardId, currency: "USD" } })).toBe(true);
+    expect(s.addMovement({ kind: "transfer", amountMinor: 6_001, date: "2026-07-12", from: { kind: "account", id: usdAccountId }, to: { kind: "card", id: cardId, currency: "USD" } })).toBe(false);
+  });
+
+  it("rejects a currency lane that the card does not support", () => {
+    const s = freshStore();
+    s.upsertCard({ name: "Visa multimoneda", currency: "PEN", currencies: ["PEN", "USD"], creditLineCurrency: "USD", creditLimitMinor: 55_000, closingDay: 15, dueDay: 5 });
+    const cardId = s.getSnapshot().document.creditCards[0].id;
+    expect(s.addMovement({ kind: "expense", amountMinor: 10_000, date: "2026-07-10", paymentMethod: "credit", cardId, cardCurrency: "EUR", categoryId: "food", behavior: "flexible" })).toBe(false);
+  });
+
+  it("persists a semantic color selected for a card or account", () => {
+    const adapter = new MemoryAdapter();
+    const s = new FlowStore(adapter);
+    s.upsertCard({ name: "Visa", currency: "PEN", creditLimitMinor: 100_000, closingDay: 15, dueDay: 5 });
+    const card = s.getSnapshot().document.creditCards[0];
+    const account = s.getSnapshot().document.accounts.find((item) => item.id === "acc-bank")!;
+
+    s.upsertCard({ id: card.id, name: card.name, currency: card.currency, colorRole: "leisure" });
+    s.upsertAccount({ id: account.id, name: account.name, currency: account.currency, colorRole: "food" });
+
+    const restored = new FlowStore(adapter).getSnapshot().document;
+    expect(restored.creditCards.find((item) => item.id === card.id)?.colorRole).toBe("leisure");
+    expect(restored.accounts.find((item) => item.id === account.id)?.colorRole).toBe("food");
+  });
+
+  it("blocks unbacked earmarks and over-release", () => {
+    const s = freshStore();
+    s.upsertGoal({ name: "Sin cuenta", currency: "PEN", funding: "earmark" });
+    const unbackedId = s.getSnapshot().document.savingsGoals[0].id;
+    expect(s.allocateSavings(unbackedId, 10_000, "2026-07-05")).toBe(false);
+
+    s.upsertGoal({ name: "Con cuenta", currency: "PEN", funding: "earmark", backingAccountId: "acc-bank" });
+    const backedId = s.getSnapshot().document.savingsGoals.find((goal) => goal.name === "Con cuenta")!.id;
+    expect(s.allocateSavings(backedId, -1, "2026-07-06")).toBe(false);
+  });
+
+  it("does not orphan subcategories when removing their parent", () => {
+    const s = freshStore();
+    s.upsertCategoryGroup({ name: "Padre" });
+    const groupId = s.getSnapshot().document.categoryGroups[0].id;
+    s.upsertCategory({ name: "Hija", groupId });
+    expect(s.removeCategoryGroup(groupId)).toBe(false);
+    expect(s.getSnapshot().document.categoryGroups[0].deletedAt).toBeUndefined();
+  });
+
+  it("enforces the aggregate refund ceiling while allowing an in-place edit", () => {
+    const s = freshStore();
+    expect(s.addMovement(expenseInput(10_000))).toBe(true);
+    const originalId = s.getSnapshot().document.movements[0].id;
+    expect(s.addMovement(expenseInput(6_000, { refundOf: originalId }))).toBe(true);
+    const refundId = s.getSnapshot().document.movements[0].id;
+
+    expect(s.addMovement(expenseInput(4_001, { refundOf: originalId }))).toBe(false);
+    expect(s.editMovement(refundId, expenseInput(10_000, { refundOf: originalId }))).toBe(true);
+    expect(s.addMovement(expenseInput(1, { refundOf: originalId }))).toBe(false);
+  });
+
+  it("rejects chained, cross-currency, and recategorized refunds", () => {
+    const s = freshStore();
+    expect(s.addMovement(expenseInput(10_000))).toBe(true);
+    const originalId = s.getSnapshot().document.movements[0].id;
+    expect(s.addMovement(expenseInput(2_000, { refundOf: originalId }))).toBe(true);
+    const refundId = s.getSnapshot().document.movements[0].id;
+
+    expect(s.addMovement(expenseInput(1_000, { refundOf: refundId }))).toBe(false);
+    s.upsertAccount({ name: "Cuenta USD", currency: "USD" });
+    const usdAccountId = s.getSnapshot().document.accounts.find((account) => account.currency === "USD")!.id;
+    expect(s.addMovement(expenseInput(1_000, { refundOf: originalId, accountId: usdAccountId }))).toBe(false);
+    s.upsertCategory({ name: "Otra" });
+    const otherCategoryId = s.getSnapshot().document.categories.find((category) => category.name === "Otra")!.id;
+    expect(s.addMovement(expenseInput(1_000, { refundOf: originalId, categoryId: otherCategoryId }))).toBe(false);
+  });
+
+  it("keeps an original expense while live refunds still depend on it", () => {
+    const s = freshStore();
+    expect(s.addMovement(expenseInput(10_000))).toBe(true);
+    const originalId = s.getSnapshot().document.movements[0].id;
+    expect(s.addMovement(expenseInput(2_000, { refundOf: originalId }))).toBe(true);
+
+    expect(s.removeMovement(originalId)).toBe(false);
+    expect(s.getSnapshot().document.movements.find((movement) => movement.id === originalId)?.deletedAt).toBeUndefined();
+    expect(s.getSnapshot().notice?.kind).toBe("blocked");
+  });
+
+  it("blocks editing an original expense when the change would invalidate its refunds", () => {
+    const s = freshStore();
+    expect(s.addMovement(expenseInput(10_000))).toBe(true);
+    const originalId = s.getSnapshot().document.movements[0].id;
+    expect(s.addMovement(expenseInput(6_000, { refundOf: originalId }))).toBe(true);
+
+    expect(s.editMovement(originalId, expenseInput(5_999))).toBe(false);
+    expect(s.getSnapshot().document.movements.find((movement) => movement.id === originalId)?.amountMinor).toBe(10_000);
+    expect(s.getSnapshot().notice?.kind).toBe("blocked");
+  });
+
+  it("normalizes ownership metadata for shared and personal goals", () => {
+    const s = freshStore();
+    s.upsertGoal({ name: "Compartida", currency: "PEN", shared: true, ownerProfileId: "foreign", participantProfileIds: ["p2", "p2"] });
+    const shared = s.getSnapshot().document.savingsGoals[0];
+    expect(shared.ownerProfileId).toBe(s.getSnapshot().document.profileId);
+    expect(shared.participantProfileIds).toEqual([s.getSnapshot().document.profileId, "p2"]);
+
+    s.upsertGoal({ ...shared, shared: false, name: shared.name, currency: shared.currency });
+    const personal = s.getSnapshot().document.savingsGoals[0];
+    expect(personal.shared).toBeUndefined();
+    expect(personal.ownerProfileId).toBeUndefined();
+    expect(personal.participantProfileIds).toBeUndefined();
+  });
+
+  it("rejects a goal backed by an account in another currency", () => {
+    const s = freshStore();
+    s.upsertAccount({ name: "Cuenta USD", currency: "USD" });
+    const usdAccountId = s.getSnapshot().document.accounts.find((account) => account.currency === "USD")!.id;
+    s.upsertGoal({ name: "Meta PEN", currency: "PEN", funding: "earmark", backingAccountId: usdAccountId });
+    expect(s.getSnapshot().document.savingsGoals).toHaveLength(0);
+    expect(s.getSnapshot().notice?.kind).toBe("blocked");
+  });
+
+  it("validates the effective account when a partial goal update changes currency", () => {
+    const s = freshStore();
+    s.upsertGoal({ name: "Meta PEN", currency: "PEN", funding: "earmark", backingAccountId: "acc-bank" });
+    const goal = s.getSnapshot().document.savingsGoals[0];
+    s.upsertGoal({ id: goal.id, name: goal.name, currency: "USD" });
+    expect(s.getSnapshot().document.savingsGoals[0].currency).toBe("PEN");
+    expect(s.getSnapshot().notice?.kind).toBe("blocked");
+  });
+
+  it("does not restore a refund when doing so would exceed the original", () => {
+    const s = freshStore();
+    expect(s.addMovement(expenseInput(10_000))).toBe(true);
+    const originalId = s.getSnapshot().document.movements[0].id;
+    expect(s.addMovement(expenseInput(6_000, { refundOf: originalId }))).toBe(true);
+    const firstRefundId = s.getSnapshot().document.movements[0].id;
+    expect(s.removeMovement(firstRefundId)).toBe(true);
+    expect(s.addMovement(expenseInput(5_000, { refundOf: originalId }))).toBe(true);
+
+    expect(s.restoreMovement(firstRefundId)).toBe(false);
+    expect(s.getSnapshot().document.movements.find((movement) => movement.id === firstRefundId)?.deletedAt).toBeDefined();
+  });
+
+  it("rejects an imported document with invalid aggregate refunds", () => {
+    const s = freshStore();
+    expect(s.addMovement(expenseInput(10_000))).toBe(true);
+    const originalId = s.getSnapshot().document.movements[0].id;
+    expect(s.addMovement(expenseInput(6_000, { refundOf: originalId }))).toBe(true);
+    const current = s.getSnapshot().document;
+    const refundId = current.movements[0].id;
+    const invalid = { ...current, movements: current.movements.map((movement) => movement.id === refundId ? { ...movement, amountMinor: 10_001 } : movement) };
+
+    expect(s.replaceActive(invalid)).toBe(false);
+    expect(s.getSnapshot().document.movements.find((movement) => movement.id === refundId)?.amountMinor).toBe(6_000);
+  });
+
+  it("normalizes shared-goal ownership when replacing the active document", () => {
+    const s = freshStore();
+    const current = s.getSnapshot().document;
+    const sharedGoal = { id: "goal-imported", name: "Importada", currency: "PEN", targetAmountMinor: 10_000, targetMode: "fixed" as const, funding: "earmark" as const, shared: true, colorRole: "savings" as const, iconKey: "goal" as const, updatedAt: Date.now() };
+    expect(s.replaceActive({ ...current, savingsGoals: [sharedGoal] })).toBe(true);
+    expect(s.getSnapshot().document.savingsGoals[0]).toMatchObject({ ownerProfileId: current.profileId, participantProfileIds: [current.profileId] });
+  });
+
+  it("rejects a remote merge that would introduce invalid aggregate refunds", () => {
+    const s = freshStore();
+    expect(s.addMovement(expenseInput(10_000))).toBe(true);
+    const originalId = s.getSnapshot().document.movements[0].id;
+    expect(s.addMovement(expenseInput(6_000, { refundOf: originalId }))).toBe(true);
+    const current = s.getSnapshot().document;
+    const remoteRefund = { ...current.movements[0], id: "remote-refund", amountMinor: 5_000, updatedAt: Date.now() + 10_000 };
+    const remote = { ...current, movements: [remoteRefund, ...current.movements], meta: { ...current.meta, updatedAt: Date.now() + 10_000 } };
+
+    expect(s.mergeRemote(remote)).toBe(false);
+    expect(s.getSnapshot().document.movements.some((movement) => movement.id === "remote-refund")).toBe(false);
+  });
+
+  it("rejects corrupt prospective documents across ledger, goal, allocation, and recurrence references", () => {
+    const corruptions: Array<(document: ProfileDocument) => ProfileDocument> = [
+      (document) => ({ ...document, movements: [{ kind: "income", id: "bad-income", amountMinor: 100, date: "2026-07-01", accountId: "missing-account", sourceId: "src-salary", createdAt: 1, updatedAt: 1 }] }),
+      (document) => ({ ...document, movements: [{ kind: "expense", id: "bad-expense", amountMinor: 100, date: "2026-07-01", paymentMethod: "debit", accountId: "acc-bank", categoryId: "missing-category", behavior: "flexible", createdAt: 1, updatedAt: 1 }] }),
+      (document) => ({ ...document, movements: [{ kind: "transfer", id: "bad-transfer", amountMinor: 100, date: "2026-07-01", from: { kind: "account", id: "acc-bank" }, to: { kind: "card", id: "missing-card" }, createdAt: 1, updatedAt: 1 }] }),
+      (document) => ({ ...document, savingsGoals: [{ id: "bad-goal", name: "Meta rota", currency: "PEN", targetAmountMinor: 1_000, targetMode: "fixed", funding: "earmark", backingAccountId: "missing-account", colorRole: "savings", iconKey: "goal", updatedAt: 1 }] }),
+      (document) => ({ ...document, savingsAllocations: [{ id: "bad-allocation", goalId: "missing-goal", accountId: "acc-bank", amountMinor: 100, date: "2026-07-01", updatedAt: 1 }] }),
+      (document) => ({ ...document, recurringRules: [{ id: "bad-rule", label: "Regla rota", type: "expense", amountMinor: 100, cadence: "monthly", categoryId: "missing-category", paymentMethod: "debit", accountId: "acc-bank", startDate: "2026-07-01", updatedAt: 1 }] }),
+      (document) => ({ ...document, movements: [{ kind: "expense", id: "bad-rule-link", amountMinor: 100, date: "2026-07-01", paymentMethod: "debit", accountId: "acc-bank", categoryId: "food", behavior: "fixed", recurringRuleId: "missing-rule", createdAt: 1, updatedAt: 1 }] })
+    ];
+
+    for (const corrupt of corruptions) {
+      const s = freshStore();
+      const before = s.getSnapshot().document;
+      expect(s.replaceActive(corrupt(structuredClone(before)))).toBe(false);
+      expect(s.getSnapshot().document).toBe(before);
+      expect(s.getSnapshot().notice?.kind).toBe("blocked");
+      expect(s.getSnapshot().notice?.message).toBeTruthy();
+    }
   });
 });
