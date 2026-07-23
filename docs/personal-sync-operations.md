@@ -178,9 +178,10 @@ Requiere una cuenta Cloudflare autenticada. Ningún paso debe usar datos financi
    ```
 
    `FLOWTRACKER_SYNC_ORIGIN` es configuración pública, no un secreto. La compilación la incorpora
-   tanto a la política de URL como a `connect-src`; no se acepta otro host. Sin esta variable,
-   la captura móvil falla cerrada en Electron y muestra que el relay no está configurado. Para un
-   ZIP de distribución se usa la misma variable con `npm run desktop:make`.
+   tanto a la política de URL como a `connect-src`; no se acepta otro host. Si la variable no está
+   definida, el build usa el Worker privado publicado como origen canónico. QA puede reemplazarlo
+   explícitamente por un relay `localhost`; cualquier otro HTTP o una URL con ruta falla cerrada.
+   Para un ZIP de distribución se usa la misma variable con `npm run desktop:make`.
 
 9. En la laptop, abrir `Ajustes > Teléfono y respaldo`, pulsar **Preparar mi teléfono**, escanear el
    QR privado con la cámara del teléfono y esperar **Al día**. La interfaz no solicita URLs,

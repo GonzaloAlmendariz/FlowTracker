@@ -4,10 +4,10 @@ import identityManifest from "./identity.json";
 
 declare const process: { env: Record<string, string | undefined> };
 const port = Number(process.env.PORT) || 4173;
-const rawSyncOrigin = process.env.FLOWTRACKER_SYNC_ORIGIN?.trim() ?? "";
+export const DEFAULT_SYNC_ORIGIN = "https://flowtracker-private.flowtracker-gonzalo.workers.dev";
 
-function configuredSyncOrigin(): string {
-  if (!rawSyncOrigin) return "";
+export function configuredSyncOrigin(rawOrigin?: string): string {
+  const rawSyncOrigin = rawOrigin?.trim() || DEFAULT_SYNC_ORIGIN;
   let url: URL;
   try {
     url = new URL(rawSyncOrigin);
@@ -24,7 +24,7 @@ function configuredSyncOrigin(): string {
   return url.origin;
 }
 
-const syncOrigin = configuredSyncOrigin();
+const syncOrigin = configuredSyncOrigin(process.env.FLOWTRACKER_SYNC_ORIGIN);
 
 export default defineConfig({
   plugins: [
