@@ -1,0 +1,2 @@
+// Separate public boundary preserves the lazy chart chunk used by Análisis.
+export { AreaChart, BalanceTrajectoryChart, BarChart, BarDuo, CategoryConcentrationChart, CommitmentBurdenChart, CoverageHistoryChart, DebtUtilizationChart, GoalFundingHistoryChart, IncomeTimingChart, KnownCashForecastChart, LineDuo, MarginHistoryChart, MarginRateChart, NetWorthHistoryChart, SpendingDeviationChart, SpendingPressureHeatmap, StackedBarDuo, UpcomingOutflowChart, DonutKit } from "../components/ChartKit";

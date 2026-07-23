@@ -1,22 +1,78 @@
-import { useState } from "react";
+import { useId, useState, type CSSProperties } from "react";
 import { store } from "../state/useStore";
-import { accountViews, cardViews, goalViews, netWorthView, overcommitViews } from "../state/views";
+import { accountActivityViews, accountLiquidityViews, accountViews, cardViews, goalCurrencySummaries, goalViews, netWorthView, overcommitViews, type AccountActivityView } from "../state/views";
 import { cardLedger, netWorthTrend, type CardEntry } from "../data/selectors";
 import { formatMoney, parseMoneyToMinor } from "../data/money";
 import { dateLabel } from "../state/display";
 import { todayISO } from "../data/dates";
-import type { ProfileDocument } from "../data/model";
-import { IconAdd, IconDelete, IconInflow, IconOutflow } from "../lib/icons";
+import type { ColorRole, Profile, ProfileDocument } from "../data/model";
+import { IconAdd, IconContinue, IconDelete, IconInflow, IconOutflow, IconTransactions, IconTune } from "../visual-kit/icons";
+import { colorVar } from "../visual-kit/categoryVisual";
 import { KpiTile, ProgressRing, Sparkline } from "./KpiTile";
 import { Select } from "./Select";
 import { DateField } from "./DateField";
+import { InlineDeleteConfirmation } from "./InlineDeleteConfirmation";
+import { FieldError, focusFirstInvalid } from "./FormFeedback";
+import { ProgressTrack } from "./ProgressTrack";
+import { StatusBanner } from "./FeedbackPrimitives";
+import { DomainPanel, PanelHeading } from "./ProductPrimitives";
 
-const accountSelectOptions = (accounts: { id: string; name: string }[]) => accounts.map((a) => ({ value: a.id, label: a.name }));
+const accountSelectOptions = (accounts: { id: string; name: string; currency?: string }[]) => accounts.map((a) => ({ value: a.id, label: a.currency ? `${a.name} · ${a.currency}` : a.name }));
+const goalDateLabel = new Intl.DateTimeFormat("es-PE", { day: "numeric", month: "short", year: "numeric" });
+const formatGoalDate = (value: string): string => goalDateLabel.format(new Date(`${value}T12:00:00`));
 
+const ENTITY_COLOR_OPTIONS: Array<{ role: ColorRole; label: string }> = [
+  { role: "income", label: "Verde bosque" },
+  { role: "debt", label: "Coral" },
+  { role: "transport", label: "Azul acero" },
+  { role: "health", label: "Turquesa" },
+  { role: "leisure", label: "Malva" },
+  { role: "food", label: "Mostaza" },
+  { role: "housing", label: "Citron" },
+  { role: "other", label: "Arena" },
+  { role: "education", label: "Oliva" },
+  { role: "custom", label: "Oliva claro" }
+];
+
+const paletteRole = (role: ColorRole): ColorRole => role === "savings" ? "income" : role === "services" ? "housing" : role;
+
+function EntityColorPicker({ id, entity, name, value, onChange }: { id: string; entity: "cuenta" | "tarjeta"; name: string; value: ColorRole; onChange: (role: ColorRole) => boolean }) {
+  const [error, setError] = useState("");
+  const selectedRole = paletteRole(value);
+  const selectedLabel = ENTITY_COLOR_OPTIONS.find((option) => option.role === selectedRole)?.label ?? "Personalizado";
+  return (
+    <fieldset className="entity-color-field" id={id}>
+      <legend>Color de esta {entity}</legend>
+      <div className="entity-color-row">
+        <div className="entity-color-swatches">
+          {ENTITY_COLOR_OPTIONS.map((option) => (
+            <button
+              key={option.role}
+              type="button"
+              className="entity-color-swatch"
+              style={{ ["--swatch-color" as keyof CSSProperties]: colorVar(option.role) } as CSSProperties}
+              aria-label={`Usar color ${option.label} en ${name}`}
+              aria-pressed={selectedRole === option.role}
+              onClick={() => {
+                if (onChange(option.role)) setError("");
+                else setError(store.getSnapshot().notice?.message ?? `No se pudo guardar el color de la ${entity}.`);
+              }}
+            ><span aria-hidden="true">✓</span></button>
+          ))}
+        </div>
+        <small className="entity-color-current">Actual: {selectedLabel}</small>
+      </div>
+      {error && <small className="field-message error" role="alert">{error}</small>}
+    </fieldset>
+  );
+}
 // ---- Cuentas -------------------------------------------------------------------
 
-export function AccountsView({ doc }: { doc: ProfileDocument }) {
+export function AccountsView({ doc, profile, profiles = [], tab = "resumen" }: { doc: ProfileDocument; profile?: Profile; profiles?: readonly Profile[]; tab?: string }) {
+  const active = tab || "resumen";
   const accounts = accountViews(doc);
+  const activity = accountActivityViews(doc);
+  const liquidity = accountLiquidityViews(doc);
   const netWorth = netWorthView(doc);
   const nwTrend = netWorthTrend(doc, 6);
   const nwUp = (nwTrend[nwTrend.length - 1]?.minor ?? 0) >= (nwTrend[0]?.minor ?? 0);
@@ -27,76 +83,263 @@ export function AccountsView({ doc }: { doc: ProfileDocument }) {
   const [kind, setKind] = useState<"bank" | "wallet" | "cash">("bank");
   const [currencyCode, setCurrencyCode] = useState("PEN");
   const [opening, setOpening] = useState("");
+  const [holderProfileIds, setHolderProfileIds] = useState<string[]>([]);
+  const [pendingRemovalId, setPendingRemovalId] = useState<string | null>(null);
+  const [customizingAccountId, setCustomizingAccountId] = useState<string | null>(null);
+  const [activityAccountId, setActivityAccountId] = useState("all");
+  const accountFormId = useId();
+  const [accountErrors, setAccountErrors] = useState<{ name?: string; opening?: string; holders?: string }>({});
+  const sharedMembers = profile?.kind === "shared"
+    ? (profile.linkedProfileIds ?? []).map((id) => profiles.find((candidate) => candidate.id === id)).filter((candidate): candidate is Profile => Boolean(candidate))
+    : [];
+  const profileNameById = new Map(profiles.map((candidate) => [candidate.id, candidate.name]));
 
-  const submitAccount = (event: React.FormEvent) => {
+  const toggleAccountForm = () => {
+    const openingForm = !adding;
+    setAdding(openingForm);
+    setMoving(false);
+    setAccountErrors({});
+    if (openingForm && profile?.kind === "shared") setHolderProfileIds(sharedMembers.map((member) => member.id));
+  };
+
+  const cancelAccountRemoval = (id: string) => {
+    setPendingRemovalId(null);
+    window.requestAnimationFrame(() => document.getElementById(`archive-account-${id}`)?.focus());
+  };
+  const confirmAccountRemoval = (id: string) => {
+    const removed = store.removeAccount(id);
+    if (removed) setPendingRemovalId(null);
+    window.requestAnimationFrame(() => document.getElementById(removed ? "new-account" : `archive-account-${id}`)?.focus());
+  };
+
+  const submitAccount = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!name.trim()) return;
-    store.upsertAccount({
+    const openingMinor = parseMoneyToMinor(opening || "0", currencyCode);
+    const nextErrors = {
+      name: name.trim() ? undefined : "Escribe un nombre para la cuenta.",
+      opening: openingMinor == null ? "Ingresa un saldo inicial válido." : undefined,
+      holders: profile?.kind === "shared" && holderProfileIds.length === 0 ? "Selecciona al menos un titular." : undefined
+    };
+    if (nextErrors.name || nextErrors.opening || nextErrors.holders) {
+      setAccountErrors(nextErrors);
+      focusFirstInvalid(event.currentTarget);
+      return;
+    }
+    const saved = store.upsertAccount({
       name: name.trim(),
       bankName: bankName.trim() || undefined,
+      holderProfileIds: profile?.kind === "shared" ? holderProfileIds : undefined,
       kind,
       currency: currencyCode,
-      openingBalanceMinor: parseMoneyToMinor(opening || "0", currencyCode) ?? 0,
+      openingBalanceMinor: openingMinor ?? 0,
       openingAsOf: todayISO(),
       colorRole: kind === "cash" ? "other" : kind === "wallet" ? "services" : "income",
       iconKey: kind === "wallet" ? "wallet" : kind === "cash" ? "cash" : "bank"
     });
-    setName(""); setBankName(""); setOpening(""); setKind("bank"); setAdding(false);
+    if (!saved) {
+      setAccountErrors({ name: store.getSnapshot().notice?.message ?? "No se pudo guardar la cuenta." });
+      return;
+    }
+    setName(""); setBankName(""); setOpening(""); setKind("bank"); setHolderProfileIds([]); setAccountErrors({}); setAdding(false);
   };
 
   return (
-    <div className="domain-view">
-      <div className="domain-kpis">
+    <div className="domain-view" id="accounts-panel" role="tabpanel" aria-label={active === "movimientos" ? "Movimientos de Cuentas" : "Resumen de Cuentas"}>
+      {active === "resumen" && <div className="domain-kpis">
         {netWorth.length ? netWorth.map((n, i) => (
           <KpiTile
             key={n.currency}
             label={`Patrimonio neto · ${n.currency}`}
             value={n.label}
-            trend={i === 0 && nwTrend.some((t) => t.minor !== 0) ? { direction: nwUp ? "up" : "down", text: nwUp ? "en alza" : "a la baja", good: nwUp } : undefined}
+            trend={i === 0 && nwTrend.some((t) => t.minor !== 0) ? { direction: nwUp ? "up" : "down", text: nwUp ? "en alza" : "a la baja", status: nwUp ? "success" : "danger" } : undefined}
             spark={i === 0 && nwTrend.some((t) => t.minor !== 0) ? nwTrend.map((t) => t.minor) : undefined}
             sparkSummary="Patrimonio neto de los últimos 6 meses"
           />
         )) : <KpiTile label="Patrimonio neto" value="—" />}
         <KpiTile label="Cuentas activas" value={String(accounts.length)} detail="Bancos, efectivo y billeteras con saldo propio" />
-      </div>
-      <section className="domain-panel">
-        <header className="panel-head">
-          <h2>Tus cuentas</h2>
+      </div>}
+      {active === "resumen" && <DomainPanel className="accounts-panel">
+        <PanelHeading title="Tus cuentas">
           <div className="panel-actions">
-            {accounts.length >= 2 && <button className={`pill-button ${moving ? "primary" : ""}`} onClick={() => { setMoving(!moving); setAdding(false); }}>{moving ? "Cerrar" : "Mover dinero"}</button>}
-            <button className={`pill-button ${adding ? "" : "primary"}`} onClick={() => { setAdding(!adding); setMoving(false); }}>{adding ? "Cerrar" : <><IconAdd size={15} /> Nueva cuenta</>}</button>
+            <button id="new-account" className={`pill-button ${adding ? "" : "primary"}`} onClick={toggleAccountForm}>{adding ? "Cerrar" : <><IconAdd size={15} /> Nueva cuenta</>}</button>
           </div>
-        </header>
+        </PanelHeading>
         {adding && (
-          <form className="inline-category-form panel-form" onSubmit={submitAccount}>
-            <label className="field"><span>Nombre</span><input autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="Ej. Cuenta sueldo" /></label>
+          <form className="inline-category-form panel-form account-create-form" onSubmit={submitAccount}>
+            <label className={`field ${accountErrors.name ? "is-error" : ""}`}><span>Nombre</span><input autoFocus value={name} onChange={(e) => { setName(e.target.value); setAccountErrors((current) => ({ ...current, name: undefined })); }} placeholder="Ej. Cuenta sueldo" aria-invalid={Boolean(accountErrors.name)} aria-describedby={accountErrors.name ? `${accountFormId}-name-error` : undefined} /><FieldError id={`${accountFormId}-name-error`}>{accountErrors.name}</FieldError></label>
             <label className="field"><span>Banco <small>opcional</small></span><input value={bankName} onChange={(e) => setBankName(e.target.value)} placeholder="Ej. BCP" /></label>
             <label className="field"><span>Tipo</span><Select value={kind} onChange={(v) => setKind(v as typeof kind)} ariaLabel="Tipo de cuenta" options={[{ value: "bank", label: "Banco" }, { value: "cash", label: "Efectivo" }, { value: "wallet", label: "Billetera con saldo propio" }]} /></label>
             <label className="field"><span>Moneda</span><Select value={currencyCode} onChange={setCurrencyCode} ariaLabel="Moneda" options={[{ value: "PEN", label: "PEN" }, { value: "USD", label: "USD" }]} /></label>
-            <label className="field"><span>Saldo inicial</span><span className="input-affix"><b>{currencyCode === "USD" ? "$" : "S/"}</b><input inputMode="decimal" value={opening} onChange={(e) => setOpening(e.target.value)} placeholder="0.00" /></span></label>
+            <label className={`field ${accountErrors.opening ? "is-error" : ""}`}><span>Saldo inicial</span><span className="input-affix"><b>{currencyCode === "USD" ? "$" : "S/"}</b><input inputMode="decimal" value={opening} onChange={(e) => { setOpening(e.target.value); setAccountErrors((current) => ({ ...current, opening: undefined })); }} placeholder="0.00" aria-invalid={Boolean(accountErrors.opening)} aria-describedby={accountErrors.opening ? `${accountFormId}-opening-error` : undefined} /></span><FieldError id={`${accountFormId}-opening-error`}>{accountErrors.opening}</FieldError></label>
+            {profile?.kind === "shared" && (
+              <fieldset className={`account-holder-field ${accountErrors.holders ? "is-error" : ""}`} aria-describedby={accountErrors.holders ? `${accountFormId}-holders-error` : undefined}>
+                <legend>Titulares</legend>
+                <div className="account-holder-options">
+                  {sharedMembers.map((member) => (
+                    <label className="checkbox-field" key={member.id}>
+                      <input
+                        type="checkbox"
+                        checked={holderProfileIds.includes(member.id)}
+                        onChange={(event) => {
+                          setHolderProfileIds((current) => event.target.checked ? [...new Set([...current, member.id])] : current.filter((id) => id !== member.id));
+                          setAccountErrors((current) => ({ ...current, holders: undefined }));
+                        }}
+                        aria-invalid={Boolean(accountErrors.holders)}
+                      />
+                      <span>{member.name}</span>
+                    </label>
+                  ))}
+                </div>
+                <FieldError id={`${accountFormId}-holders-error`}>{accountErrors.holders}</FieldError>
+              </fieldset>
+            )}
             <button className="button-primary" type="submit">Crear cuenta</button>
           </form>
         )}
-        {moving && <MoveMoneyForm doc={doc} onDone={() => setMoving(false)} />}
         <div className="panel-body">
           {accounts.length ? (
-            <div className="category-plan-list">
-              {accounts.map((account) => {
+            <>
+              <div className="category-plan-list">
+                {accounts.map((account) => {
                 const Icon = account.icon;
+                const pendingRemoval = pendingRemovalId === account.id;
                 return (
-                  <article className="category-plan-row" key={account.id}>
-                    <span className="transaction-icon" style={{ color: account.color }}>{account.emoji ? <span role="img" aria-label={account.name}>{account.emoji}</span> : <Icon />}</span>
-                    <div><strong>{account.name}</strong><span>{[account.bankName, account.kindLabel, account.liquidityLabel].filter(Boolean).join(" · ")}</span></div>
-                    <div className="account-figures"><strong>{account.balanceLabel}</strong><small>Disponible real {account.availableLabel}</small></div>
-                    <button className="row-action danger" onClick={() => store.removeAccount(account.id)} aria-label={`Archivar ${account.name}`}><IconDelete /></button>
-                  </article>
+                  <div className="category-plan-group" key={account.id}>
+                    <article className="category-plan-row account-entity-row">
+                      <span className="transaction-icon" style={{ color: account.color }}>{account.emoji ? <span aria-hidden="true">{account.emoji}</span> : <Icon />}</span>
+                      <div><strong>{account.name}</strong><span>{[account.bankName, account.kindLabel, account.liquidityLabel].filter(Boolean).join(" · ")}</span>{account.holderProfileIds?.length ? <small>{account.holderProfileIds.length === 1 ? "Titular" : "Titulares"}: {account.holderProfileIds.map((id) => profileNameById.get(id) ?? "Perfil retirado").join(" y ")}</small> : null}</div>
+                      <div className="account-figures"><strong>{account.balanceLabel}</strong><small>Disponible real {account.availableLabel}</small></div>
+                      <div className="entity-row-actions">
+                        <button className="row-action" onClick={() => setCustomizingAccountId(customizingAccountId === account.id ? null : account.id)} aria-label={`Personalizar color de ${account.name}`} aria-expanded={customizingAccountId === account.id} aria-controls={`account-color-${account.id}`}><IconTune /></button>
+                        <button id={`archive-account-${account.id}`} className="row-action danger" onClick={() => setPendingRemovalId(pendingRemoval ? null : account.id)} aria-label={`Archivar ${account.name}`} aria-expanded={pendingRemoval}><IconDelete /></button>
+                      </div>
+                    </article>
+                    {customizingAccountId === account.id && <EntityColorPicker id={`account-color-${account.id}`} entity="cuenta" name={account.name} value={account.colorRole} onChange={(colorRole) => store.upsertAccount({ id: account.id, name: account.name, currency: account.currency, colorRole })} />}
+                    {pendingRemoval && (
+                      <InlineDeleteConfirmation
+                        ariaLabel={`Confirmar archivo de ${account.name}`}
+                        title="¿Retirar esta cuenta?"
+                        detail="Si tiene movimientos se archivará; si está vacía se retirará."
+                        confirmLabel="Archivar o retirar"
+                        onCancel={() => cancelAccountRemoval(account.id)}
+                        onConfirm={() => confirmAccountRemoval(account.id)}
+                      />
+                    )}
+                  </div>
                 );
-              })}
-            </div>
+                })}
+              </div>
+              <section className="portfolio-summary account-liquidity-summary" aria-label="Disponibilidad por moneda">
+                <header className="portfolio-summary-head">
+                  <div><span>Cierre de liquidez</span><strong>Saldo realmente utilizable</strong></div>
+                  <span>{liquidity.length} {liquidity.length === 1 ? "moneda" : "monedas"}</span>
+                </header>
+                <dl className="account-liquidity-grid">
+                  {liquidity.map((item) => (
+                    <div className="account-liquidity-item" key={item.currency}>
+                      <dt><strong>{item.currency}</strong><span>{item.accounts} {item.accounts === 1 ? "cuenta" : "cuentas"}</span></dt>
+                      <dd>
+                        <div className="account-liquidity-values">
+                          <span>Disponible real <strong>{item.availableLabel}</strong></span>
+                          <span>Saldo <strong>{item.balanceLabel}</strong></span>
+                        </div>
+                        <ProgressTrack
+                          label={`Disponibilidad real en ${item.currency}`}
+                          percent={item.availablePercent}
+                          color="var(--color-data-income)"
+                          valueText={`${item.availablePercent}% del saldo disponible para usar`}
+                        />
+                        <div className="account-liquidity-detail"><span>{item.availablePercent}% del saldo</span><span>{item.committedLabel} apartado o comprometido</span></div>
+                      </dd>
+                    </div>
+                  ))}
+                </dl>
+              </section>
+            </>
           ) : <div className="panel-empty"><strong>Aún no tienes cuentas</strong><span>Crea la primera para registrar movimientos.</span></div>}
         </div>
-      </section>
+      </DomainPanel>}
+      {active === "movimientos" && (
+        <DomainPanel className="accounts-panel account-movements-panel">
+          <PanelHeading title="Movimientos de tus cuentas">
+            {accounts.length >= 2 && <button className={`pill-button ${moving ? "primary" : ""}`} onClick={() => { setMoving(!moving); setAdding(false); }}>{moving ? "Cerrar" : "Mover dinero"}</button>}
+          </PanelHeading>
+          {moving && <MoveMoneyForm doc={doc} onDone={() => setMoving(false)} />}
+          <div className="panel-body">
+            <AccountActivity
+              activity={activity}
+              accounts={accounts}
+              accountId={activityAccountId}
+              onAccountChange={setActivityAccountId}
+            />
+          </div>
+        </DomainPanel>
+      )}
     </div>
+  );
+}
+
+function AccountActivity({ activity, accounts, accountId, onAccountChange }: {
+  activity: AccountActivityView[];
+  accounts: ReturnType<typeof accountViews>;
+  accountId: string;
+  onAccountChange: (accountId: string) => void;
+}) {
+  const filtered = accountId === "all" ? activity : activity.filter((item) => item.accountIds.includes(accountId));
+  const selectedAccount = accounts.find((account) => account.id === accountId);
+  return (
+    <section className="account-activity" aria-labelledby="account-activity-title">
+      <header className="account-activity-head">
+        <div>
+          <span className="eyebrow">REGISTRO DE MOVIMIENTOS</span>
+          <h3 id="account-activity-title">Entradas y salidas por cuenta</h3>
+          <p>Las transferencias muestran origen y destino sin contarse como ingreso o gasto.</p>
+        </div>
+        <label className="account-activity-filter">
+          <span>Mostrar</span>
+          <Select
+            value={accountId}
+            onChange={onAccountChange}
+            ariaLabel="Filtrar movimientos por cuenta"
+            options={[{ value: "all", label: "Todas las cuentas" }, ...accountSelectOptions(accounts)]}
+          />
+        </label>
+      </header>
+      {filtered.length ? (
+        <div className="account-activity-list" role="list" aria-label={`${filtered.length} movimientos de ${selectedAccount?.name ?? "todas las cuentas"}`}>
+          {filtered.map((item) => <AccountActivityRow key={item.id} item={item} />)}
+        </div>
+      ) : (
+        <div className="account-activity-empty">
+          <IconTransactions aria-hidden="true" />
+          <div><strong>Sin movimientos en {selectedAccount?.name ?? "tus cuentas"}</strong><span>Los ingresos, gastos y transferencias aparecerán aquí.</span></div>
+        </div>
+      )}
+    </section>
+  );
+}
+
+function AccountActivityRow({ item }: { item: AccountActivityView }) {
+  const Icon = item.kind === "income" ? IconInflow : item.kind === "expense" ? IconOutflow : IconContinue;
+  const kindLabel = item.kind === "income" ? "Ingreso" : item.kind === "expense" ? "Salida" : "Transferencia";
+  return (
+    <article className="account-activity-row" data-kind={item.kind} role="listitem">
+      <time dateTime={item.date}>{dateLabel.format(new Date(`${item.date}T12:00:00`))}</time>
+      <span className="account-activity-icon" aria-hidden="true"><Icon size={16} /></span>
+      <div className="account-activity-copy">
+        <span>{kindLabel}{item.time ? ` · ${item.time}` : ""}</span>
+        <strong>{item.title}</strong>
+        <small>{item.detail}</small>
+      </div>
+      <div className="account-activity-legs" aria-label="Efecto en las cuentas">
+        {item.legs.map((leg) => (
+          <span className={`account-activity-leg is-${leg.direction}`} key={`${item.id}-${leg.direction}-${leg.accountId}`}>
+            <small>{leg.direction === "in" ? "Ingreso" : "Salida"} · {leg.accountName}</small>
+            <strong>{leg.direction === "in" ? "+" : "−"}{leg.amountLabel}</strong>
+          </span>
+        ))}
+      </div>
+    </article>
   );
 }
 
@@ -105,20 +348,42 @@ function MoveMoneyForm({ doc, onDone }: { doc: ProfileDocument; onDone: () => vo
   const [from, setFrom] = useState(accounts[0]?.id ?? "");
   const [to, setTo] = useState(accounts[1]?.id ?? accounts[0]?.id ?? "");
   const [amount, setAmount] = useState("");
-  const submit = (event: React.FormEvent) => {
+  const [amountTo, setAmountTo] = useState("");
+  const formId = useId();
+  const [errors, setErrors] = useState<{ to?: string; amount?: string; amountTo?: string }>({});
+  const fromAccount = accounts.find((account) => account.id === from);
+  const toAccount = accounts.find((account) => account.id === to);
+  const crossCurrency = Boolean(fromAccount && toAccount && fromAccount.currency !== toAccount.currency);
+  const submit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const minor = parseMoneyToMinor(amount, "PEN");
-    if (!minor || minor <= 0 || from === to) return;
-    store.addMovement({ kind: "transfer", amountMinor: minor, date: todayISO(), from: { kind: "account", id: from }, to: { kind: "account", id: to } });
-    setAmount("");
+    const minor = parseMoneyToMinor(amount, fromAccount?.currency ?? "PEN");
+    const receivedMinor = crossCurrency ? parseMoneyToMinor(amountTo, toAccount?.currency ?? "PEN") : undefined;
+    const nextErrors = {
+      to: from === to ? "Elige una cuenta de destino distinta." : undefined,
+      amount: !minor || minor <= 0 ? "Ingresa un monto mayor que cero." : undefined,
+      amountTo: crossCurrency && (!receivedMinor || receivedMinor <= 0) ? "Ingresa el monto exacto recibido en la moneda de destino." : undefined
+    };
+    if (nextErrors.to || nextErrors.amount || nextErrors.amountTo) {
+      setErrors(nextErrors);
+      focusFirstInvalid(event.currentTarget);
+      return;
+    }
+    const validMinor = minor ?? 0;
+    const saved = store.addMovement({ kind: "transfer", amountMinor: validMinor, amountToMinor: receivedMinor ?? undefined, date: todayISO(), from: { kind: "account", id: from }, to: { kind: "account", id: to } });
+    if (!saved) {
+      setErrors({ amount: store.getSnapshot().notice?.message ?? "No se pudo registrar la transferencia." });
+      return;
+    }
+    setAmount(""); setAmountTo(""); setErrors({});
     onDone();
   };
   if (accounts.length < 2) return null;
   return (
-    <form className="inline-category-form panel-form" onSubmit={submit}>
-      <label className="field"><span>Desde</span><Select value={from} onChange={setFrom} ariaLabel="Desde" options={accountSelectOptions(accounts)} /></label>
-      <label className="field"><span>Hacia</span><Select value={to} onChange={setTo} ariaLabel="Hacia" options={accountSelectOptions(accounts)} /></label>
-      <label className="field"><span>Monto</span><span className="input-affix"><b>S/</b><input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0.00" /></span></label>
+    <form className="inline-category-form panel-form transfer-form" onSubmit={submit}>
+      <label className="field"><span>Desde</span><Select value={from} onChange={(value) => { setFrom(value); setErrors({}); }} ariaLabel="Desde" options={accountSelectOptions(accounts)} /></label>
+      <label className={`field ${errors.to ? "is-error" : ""}`}><span>Hacia</span><Select value={to} onChange={(value) => { setTo(value); setErrors((current) => ({ ...current, to: undefined })); }} ariaLabel="Hacia" options={accountSelectOptions(accounts)} invalid={Boolean(errors.to)} describedBy={errors.to ? `${formId}-to-error` : undefined} /><FieldError id={`${formId}-to-error`}>{errors.to}</FieldError></label>
+      <label className={`field ${errors.amount ? "is-error" : ""}`}><span>Monto enviado</span><span className="input-affix"><b>{fromAccount?.currency === "USD" ? "$" : "S/"}</b><input inputMode="decimal" value={amount} onChange={(e) => { setAmount(e.target.value); setErrors((current) => ({ ...current, amount: undefined })); }} placeholder="0.00" aria-invalid={Boolean(errors.amount)} aria-describedby={errors.amount ? `${formId}-amount-error` : undefined} /></span><FieldError id={`${formId}-amount-error`}>{errors.amount}</FieldError></label>
+      {crossCurrency && <label className={`field ${errors.amountTo ? "is-error" : ""}`}><span>Monto recibido · {toAccount?.currency}</span><span className="input-affix"><b>{toAccount?.currency === "USD" ? "$" : "S/"}</b><input inputMode="decimal" value={amountTo} onChange={(e) => { setAmountTo(e.target.value); setErrors((current) => ({ ...current, amountTo: undefined })); }} placeholder="0.00" aria-invalid={Boolean(errors.amountTo)} aria-describedby={errors.amountTo ? `${formId}-received-error` : undefined} /></span><FieldError id={`${formId}-received-error`}>{errors.amountTo}</FieldError></label>}
       <button className="button-primary" type="submit">Transferir</button>
     </form>
   );
@@ -131,51 +396,90 @@ export function CreditView({ doc }: { doc: ProfileDocument }) {
   const [adding, setAdding] = useState(false);
   const [name, setName] = useState("");
   const [issuer, setIssuer] = useState("");
+  const [cardCurrencies, setCardCurrencies] = useState<"PEN_USD" | "PEN" | "USD">("PEN_USD");
+  const [lineCurrency, setLineCurrency] = useState<"PEN" | "USD">("USD");
   const [limit, setLimit] = useState("");
   const [closingDay, setClosingDay] = useState("15");
   const [dueDay, setDueDay] = useState("5");
   const [openingDebt, setOpeningDebt] = useState("");
+  const [openingDebtUsd, setOpeningDebtUsd] = useState("");
+  const cardFormId = useId();
+  const [cardErrors, setCardErrors] = useState<{ name?: string; limit?: string; closingDay?: string; dueDay?: string; openingDebt?: string; openingDebtUsd?: string }>({});
 
-  const submitCard = (event: React.FormEvent) => {
+  const submitCard = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!name.trim()) return;
-    store.upsertCard({
+    const currencies = cardCurrencies === "PEN_USD" ? ["PEN", "USD"] : [cardCurrencies];
+    const limitMinor = parseMoneyToMinor(limit || "0", lineCurrency);
+    const debtMinor = parseMoneyToMinor(openingDebt || "0", "PEN");
+    const debtUsdMinor = parseMoneyToMinor(openingDebtUsd || "0", "USD");
+    const closing = Number(closingDay);
+    const due = Number(dueDay);
+    const nextErrors = {
+      name: name.trim() ? undefined : "Escribe un nombre para la tarjeta.",
+      limit: limitMinor != null && limitMinor > 0 ? undefined : `Ingresa una línea compartida en ${lineCurrency} mayor que cero.`,
+      closingDay: Number.isInteger(closing) && closing >= 1 && closing <= 28 ? undefined : "Usa un día del 1 al 28.",
+      dueDay: Number.isInteger(due) && due >= 1 && due <= 28 ? undefined : "Usa un día del 1 al 28.",
+      openingDebt: !currencies.includes("PEN") || (debtMinor != null && debtMinor >= 0) ? undefined : "Ingresa una deuda inicial válida en soles.",
+      openingDebtUsd: !currencies.includes("USD") || (debtUsdMinor != null && debtUsdMinor >= 0) ? undefined : "Ingresa una deuda inicial válida en dólares."
+    };
+    if (Object.values(nextErrors).some(Boolean)) {
+      setCardErrors(nextErrors);
+      focusFirstInvalid(event.currentTarget);
+      return;
+    }
+    const saved = store.upsertCard({
       name: name.trim(),
       issuerName: issuer.trim() || undefined,
-      currency: "PEN",
-      creditLimitMinor: parseMoneyToMinor(limit || "0", "PEN") ?? 0,
-      closingDay: Math.min(28, Math.max(1, Number(closingDay) || 1)),
-      dueDay: Math.min(28, Math.max(1, Number(dueDay) || 1)),
-      openingDebtMinor: parseMoneyToMinor(openingDebt || "0", "PEN") ?? 0
+      currency: currencies[0],
+      currencies,
+      creditLineCurrency: lineCurrency,
+      creditLimitMinor: limitMinor ?? 0,
+      creditLimitsMinor: undefined,
+      closingDay: closing,
+      dueDay: due,
+      openingDebtMinor: currencies[0] === "USD" ? debtUsdMinor ?? 0 : debtMinor ?? 0,
+      openingDebtMinorByCurrency: Object.fromEntries(currencies.map((currency) => [currency, currency === "USD" ? debtUsdMinor ?? 0 : debtMinor ?? 0]))
     });
-    setName(""); setIssuer(""); setLimit(""); setOpeningDebt(""); setAdding(false);
+    if (!saved) {
+      setCardErrors({ name: store.getSnapshot().notice?.message ?? "No se pudo guardar la tarjeta." });
+      return;
+    }
+    setName(""); setIssuer(""); setLimit(""); setOpeningDebt(""); setOpeningDebtUsd(""); setCardErrors({}); setAdding(false);
   };
 
-  const totalDebtMinor = cards.reduce((s, c) => s + c.debtMinor, 0);
-  const totalCurrentMinor = cards.reduce((s, c) => s + c.currentMinor, 0);
+  const currencies = [...new Set(cards.flatMap((card) => card.currencyLanes.map((lane) => lane.currency)))];
+  if (!currencies.length) currencies.push("PEN");
 
   return (
     <div className="domain-view">
       <div className="domain-kpis">
-        <KpiTile label="Deuda total" value={formatMoney(totalDebtMinor, "PEN")} detail="Suma de saldos de todas tus tarjetas" />
-        <KpiTile label="Pago de este mes" value={formatMoney(totalCurrentMinor, "PEN")} detail="Lo que vence en el ciclo actual" />
+        {currencies.flatMap((currency) => {
+          const lanes = cards.flatMap((card) => card.currencyLanes).filter((lane) => lane.currency === currency);
+          return [
+            <KpiTile key={`debt-${currency}`} label={`Deuda total · ${currency}`} value={formatMoney(lanes.reduce((sum, lane) => sum + lane.debtMinor, 0), currency)} detail={`Saldos de tus tarjetas en ${currency}`} />,
+            <KpiTile key={`current-${currency}`} label={`Pago de este mes · ${currency}`} value={formatMoney(lanes.reduce((sum, lane) => sum + lane.currentMinor, 0), currency)} detail="Lo que vence en el ciclo actual" />
+          ];
+        })}
         <KpiTile label="Tarjetas" value={String(cards.length)} detail="Activas en tu perfil" />
       </div>
-      <section className="domain-panel">
-        <header className="panel-head">
-          <h2>Tus tarjetas</h2>
+      <DomainPanel>
+        <PanelHeading title="Tus tarjetas">
           <div className="panel-actions">
-            <button className={`pill-button ${adding ? "" : "primary"}`} onClick={() => setAdding(!adding)}>{adding ? "Cerrar" : <><IconAdd size={15} /> Nueva tarjeta</>}</button>
+            <button id="new-card" className={`pill-button ${adding ? "" : "primary"}`} onClick={() => setAdding(!adding)}>{adding ? "Cerrar" : <><IconAdd size={15} /> Nueva tarjeta</>}</button>
           </div>
-        </header>
+        </PanelHeading>
         {adding && (
-          <form className="inline-category-form panel-form" onSubmit={submitCard}>
-            <label className="field"><span>Nombre</span><input autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="Ej. Visa BCP" /></label>
+          <form className="inline-category-form panel-form card-create-form" onSubmit={submitCard}>
+            <label className={`field ${cardErrors.name ? "is-error" : ""}`}><span>Nombre</span><input autoFocus value={name} onChange={(e) => { setName(e.target.value); setCardErrors((current) => ({ ...current, name: undefined })); }} placeholder="Ej. Visa BCP" aria-invalid={Boolean(cardErrors.name)} aria-describedby={cardErrors.name ? `${cardFormId}-name-error` : undefined} /><FieldError id={`${cardFormId}-name-error`}>{cardErrors.name}</FieldError></label>
             <label className="field"><span>Emisor <small>opcional</small></span><input value={issuer} onChange={(e) => setIssuer(e.target.value)} placeholder="Ej. BCP" /></label>
-            <label className="field"><span>Línea de crédito</span><span className="input-affix"><b>S/</b><input inputMode="decimal" value={limit} onChange={(e) => setLimit(e.target.value)} placeholder="0.00" /></span></label>
-            <label className="field"><span>Día de cierre</span><input inputMode="numeric" value={closingDay} onChange={(e) => setClosingDay(e.target.value)} /></label>
-            <label className="field"><span>Día de pago</span><input inputMode="numeric" value={dueDay} onChange={(e) => setDueDay(e.target.value)} /></label>
-            <label className="field"><span>Deuda inicial</span><span className="input-affix"><b>S/</b><input inputMode="decimal" value={openingDebt} onChange={(e) => setOpeningDebt(e.target.value)} placeholder="0.00" /></span></label>
+            <div className="field field-wide"><span>Cómo funciona</span><p className="card-ledger-hint">Una sola línea se comparte entre todos los consumos. La deuda y cada pago permanecen en la moneda en que consumiste.</p></div>
+            <label className="field"><span>Monedas de consumo</span><Select value={cardCurrencies} onChange={(value) => { setCardCurrencies(value as "PEN_USD" | "PEN" | "USD"); setCardErrors({}); }} ariaLabel="Monedas de consumo de la tarjeta" options={[{ value: "PEN_USD", label: "Soles y dólares" }, { value: "PEN", label: "Solo soles" }, { value: "USD", label: "Solo dólares" }]} /></label>
+            <label className="field"><span>Moneda de la línea</span><Select value={lineCurrency} onChange={(value) => { setLineCurrency(value as "PEN" | "USD"); setCardErrors((current) => ({ ...current, limit: undefined })); }} ariaLabel="Moneda de la línea compartida" options={[{ value: "USD", label: "Dólares (USD)" }, { value: "PEN", label: "Soles (PEN)" }]} /></label>
+            <label className={`field ${cardErrors.limit ? "is-error" : ""}`}><span>Línea de crédito compartida · {lineCurrency}</span><span className="input-affix"><b>{lineCurrency === "USD" ? "$" : "S/"}</b><input inputMode="decimal" value={limit} onChange={(e) => { setLimit(e.target.value); setCardErrors((current) => ({ ...current, limit: undefined })); }} placeholder="0.00" aria-invalid={Boolean(cardErrors.limit)} aria-describedby={cardErrors.limit ? `${cardFormId}-limit-error` : undefined} /></span><FieldError id={`${cardFormId}-limit-error`}>{cardErrors.limit}</FieldError></label>
+            <label className={`field ${cardErrors.closingDay ? "is-error" : ""}`}><span>Día de cierre</span><input inputMode="numeric" value={closingDay} onChange={(e) => { setClosingDay(e.target.value); setCardErrors((current) => ({ ...current, closingDay: undefined })); }} aria-invalid={Boolean(cardErrors.closingDay)} aria-describedby={cardErrors.closingDay ? `${cardFormId}-closing-error` : undefined} /><FieldError id={`${cardFormId}-closing-error`}>{cardErrors.closingDay}</FieldError></label>
+            <label className={`field ${cardErrors.dueDay ? "is-error" : ""}`}><span>Día de pago</span><input inputMode="numeric" value={dueDay} onChange={(e) => { setDueDay(e.target.value); setCardErrors((current) => ({ ...current, dueDay: undefined })); }} aria-invalid={Boolean(cardErrors.dueDay)} aria-describedby={cardErrors.dueDay ? `${cardFormId}-due-error` : undefined} /><FieldError id={`${cardFormId}-due-error`}>{cardErrors.dueDay}</FieldError></label>
+            {cardCurrencies !== "USD" && <label className={`field ${cardErrors.openingDebt ? "is-error" : ""}`}><span>Deuda inicial · PEN</span><span className="input-affix"><b>S/</b><input inputMode="decimal" value={openingDebt} onChange={(e) => { setOpeningDebt(e.target.value); setCardErrors((current) => ({ ...current, openingDebt: undefined })); }} placeholder="0.00" aria-invalid={Boolean(cardErrors.openingDebt)} aria-describedby={cardErrors.openingDebt ? `${cardFormId}-debt-error` : undefined} /></span><FieldError id={`${cardFormId}-debt-error`}>{cardErrors.openingDebt}</FieldError></label>}
+            {cardCurrencies !== "PEN" && <label className={`field ${cardErrors.openingDebtUsd ? "is-error" : ""}`}><span>Deuda inicial · USD</span><span className="input-affix"><b>$</b><input inputMode="decimal" value={openingDebtUsd} onChange={(e) => { setOpeningDebtUsd(e.target.value); setCardErrors((current) => ({ ...current, openingDebtUsd: undefined })); }} placeholder="0.00" aria-invalid={Boolean(cardErrors.openingDebtUsd)} aria-describedby={cardErrors.openingDebtUsd ? `${cardFormId}-debt-usd-error` : undefined} /></span><FieldError id={`${cardFormId}-debt-usd-error`}>{cardErrors.openingDebtUsd}</FieldError></label>}
             <button className="button-primary" type="submit">Crear tarjeta</button>
           </form>
         )}
@@ -186,12 +490,12 @@ export function CreditView({ doc }: { doc: ProfileDocument }) {
             </div>
           ) : <div className="panel-empty"><strong>Aún no hay tarjetas</strong><span>Agrega una tarjeta para seguir tu deuda, utilización y pagos sin duplicar el gasto.</span></div>}
         </div>
-      </section>
+      </DomainPanel>
     </div>
   );
 }
 
-function LedgerGroup({ title, entries, currency, positive }: { title: string; entries: CardEntry[]; currency: string; positive?: boolean }) {
+function LedgerGroup({ title, entries, positive }: { title: string; entries: CardEntry[]; positive?: boolean }) {
   if (!entries.length) return null;
   return (
     <div className="card-ledger-group">
@@ -200,7 +504,7 @@ function LedgerGroup({ title, entries, currency, positive }: { title: string; en
         <div className="card-ledger-row" key={e.id}>
           <time dateTime={e.date}>{dateLabel.format(new Date(`${e.date}T12:00:00`))}</time>
           <span>{e.label}{e.installments ? ` · ${e.installments} cuotas` : ""}</span>
-          <strong className={positive ? "ledger-in" : "ledger-out"}>{positive ? "−" : "+"}{formatMoney(e.amountMinor, currency)}</strong>
+          <strong className={positive ? "ledger-in" : "ledger-out"}>{positive ? "−" : "+"}{formatMoney(e.amountMinor, e.currency)}</strong>
         </div>
       ))}
     </div>
@@ -208,57 +512,201 @@ function LedgerGroup({ title, entries, currency, positive }: { title: string; en
 }
 
 function CreditCardRow({ doc, card }: { doc: ProfileDocument; card: ReturnType<typeof cardViews>[number] }) {
-  const accounts = accountViews(doc);
+  const allAccounts = accountViews(doc);
+  const [paymentCurrency, setPaymentCurrency] = useState(card.currencyLanes[0]?.currency ?? card.currency);
+  const selectedLane = card.currencyLanes.find((lane) => lane.currency === paymentCurrency) ?? card.currencyLanes[0];
+  const accounts = allAccounts.filter((account) => account.currency === selectedLane?.currency);
   const [paying, setPaying] = useState(false);
+  const [addingCurrency, setAddingCurrency] = useState(false);
+  const [newCurrencyDebt, setNewCurrencyDebt] = useState("");
+  const [editingLine, setEditingLine] = useState(false);
+  const [sharedLineCurrency, setSharedLineCurrency] = useState(card.lineCurrency);
+  const [sharedLineAmount, setSharedLineAmount] = useState((card.limitMinor / 100).toFixed(2));
   const [showLedger, setShowLedger] = useState(false);
+  const [customizing, setCustomizing] = useState(false);
+  const [confirmingRemoval, setConfirmingRemoval] = useState(false);
   const [fromId, setFromId] = useState(accounts[0]?.id ?? "");
   const [amount, setAmount] = useState("");
+  const paymentFormId = useId();
+  const [paymentErrors, setPaymentErrors] = useState<{ from?: string; amount?: string }>({});
+  const [currencyDebtError, setCurrencyDebtError] = useState<string>();
+  const [sharedLineError, setSharedLineError] = useState<string>();
   const ledger = cardLedger(doc, card.id);
   const currentCharges = ledger.filter((e) => e.type === "charge" && e.statement === "current");
   const nextCharges = ledger.filter((e) => e.type === "charge" && e.statement === "next");
   const payments = ledger.filter((e) => e.type === "payment");
-  const pay = (event: React.FormEvent) => {
+  const missingCurrency = card.currencyLanes.length === 1 ? (card.currencyLanes[0].currency === "PEN" ? "USD" : "PEN") : undefined;
+  const enableCurrency = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const minor = parseMoneyToMinor(amount, card.currency);
-    if (!minor || minor <= 0 || !fromId) return;
-    store.addMovement({ kind: "transfer", amountMinor: minor, date: todayISO(), from: { kind: "account", id: fromId }, to: { kind: "card", id: card.id } });
-    setAmount(""); setPaying(false);
+    if (!missingCurrency) return;
+    const debtMinor = parseMoneyToMinor(newCurrencyDebt || "0", missingCurrency);
+    if (debtMinor == null || debtMinor < 0) {
+      setCurrencyDebtError(`Ingresa una deuda actual válida en ${missingCurrency}.`);
+      focusFirstInvalid(event.currentTarget);
+      return;
+    }
+    const source = doc.creditCards.find((candidate) => candidate.id === card.id);
+    if (!source) return;
+    const saved = store.upsertCard({
+      id: source.id,
+      name: source.name,
+      currency: source.currency,
+      currencies: [...card.currencyLanes.map((lane) => lane.currency), missingCurrency],
+      creditLimitsMinor: undefined,
+      openingDebtMinorByCurrency: { ...(source.openingDebtMinorByCurrency ?? { [source.currency]: source.openingDebtMinor }), [missingCurrency]: debtMinor },
+      openingAsOf: source.openingAsOf
+    });
+    if (!saved) {
+      setCurrencyDebtError(store.getSnapshot().notice?.message ?? "No se pudo habilitar la moneda.");
+      return;
+    }
+    setPaymentCurrency(missingCurrency);
+    setFromId(allAccounts.find((account) => account.currency === missingCurrency)?.id ?? "");
+    setNewCurrencyDebt(""); setCurrencyDebtError(undefined); setAddingCurrency(false);
   };
-  const overLimit = card.utilization > 1;
+  const openLineEditor = () => {
+    setSharedLineCurrency(card.lineCurrency);
+    setSharedLineAmount((card.limitMinor / 100).toFixed(2));
+    setSharedLineError(undefined);
+    setEditingLine((current) => !current);
+  };
+  const saveSharedLine = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const limitMinor = parseMoneyToMinor(sharedLineAmount, sharedLineCurrency);
+    if (!limitMinor || limitMinor <= 0) {
+      setSharedLineError(`Ingresa una línea compartida en ${sharedLineCurrency} mayor que cero.`);
+      focusFirstInvalid(event.currentTarget);
+      return;
+    }
+    const source = doc.creditCards.find((candidate) => candidate.id === card.id);
+    if (!source) return;
+    const saved = store.upsertCard({
+      id: source.id,
+      name: source.name,
+      currency: source.currency,
+      creditLineCurrency: sharedLineCurrency,
+      creditLimitMinor: limitMinor,
+      creditLimitsMinor: undefined
+    });
+    if (!saved) {
+      setSharedLineError(store.getSnapshot().notice?.message ?? "No se pudo guardar la línea compartida.");
+      return;
+    }
+    setSharedLineError(undefined);
+    setEditingLine(false);
+  };
+  const pay = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const minor = parseMoneyToMinor(amount, selectedLane?.currency ?? card.currency);
+    const nextErrors = {
+      from: fromId ? undefined : "Elige la cuenta desde la que pagarás.",
+      amount: !minor || minor <= 0 ? "Ingresa un monto mayor que cero." : undefined
+    };
+    if (nextErrors.from || nextErrors.amount) {
+      setPaymentErrors(nextErrors);
+      focusFirstInvalid(event.currentTarget);
+      return;
+    }
+    const validMinor = minor ?? 0;
+    const saved = store.addMovement({ kind: "transfer", amountMinor: validMinor, date: todayISO(), from: { kind: "account", id: fromId }, to: { kind: "card", id: card.id, currency: selectedLane?.currency ?? card.currency } });
+    if (!saved) {
+      setPaymentErrors({ amount: store.getSnapshot().notice?.message ?? "No se pudo registrar el pago." });
+      return;
+    }
+    setAmount(""); setPaymentErrors({}); setPaying(false);
+  };
+  const cancelCardRemoval = () => {
+    setConfirmingRemoval(false);
+    window.requestAnimationFrame(() => document.getElementById(`delete-card-${card.id}`)?.focus());
+  };
+  const confirmCardRemoval = () => {
+    const removed = store.removeCard(card.id);
+    if (removed) setConfirmingRemoval(false);
+    window.requestAnimationFrame(() => document.getElementById(removed ? "new-card" : `delete-card-${card.id}`)?.focus());
+  };
   return (
     <article className="credit-card">
       <header className="credit-card-head">
-        <span className="transaction-icon" style={{ color: card.color }}>{card.emoji ? <span role="img" aria-label={card.name}>{card.emoji}</span> : <card.icon />}</span>
-        <div><strong>{card.name}</strong><span>{[card.issuerName, `Cierra ${card.closingDay}`, card.dueDate ? `Paga ${card.dueDate}` : null].filter(Boolean).join(" · ")}</span></div>
-        <div className="account-figures"><strong>{card.debtLabel}</strong><small>deuda acumulada</small></div>
+        <span className="transaction-icon" style={{ color: card.color }}>{card.emoji ? <span aria-hidden="true">{card.emoji}</span> : <card.icon />}</span>
+        <div><strong>{card.name}</strong><span>{[card.issuerName, `Cierra ${card.closingDay}`, card.dueDate ? `Paga ${dateLabel.format(new Date(`${card.dueDate}T12:00:00`))}` : null].filter(Boolean).join(" · ")}</span></div>
+        <div className="account-figures"><strong>{card.debtLabel}</strong><small>deuda por moneda</small></div>
       </header>
-      <div className="credit-figures">
-        <div><span>Pago de este mes</span><strong>{card.currentLabel}</strong></div>
-        <div><span>Pago del próximo</span><strong>{card.nextLabel}</strong></div>
-        <div><span>Disponible</span><strong>{card.availableLabel}</strong></div>
-        <div><span>Línea</span><strong>{card.limitLabel}</strong></div>
-      </div>
-      {card.debtTrend.some((v) => v > 0) && (
-        <div className="credit-sparkline"><span className="kpi-label">Evolución de deuda · 6 meses</span><Sparkline values={card.debtTrend} label={`Deuda de ${card.name} en los últimos 6 meses`} /></div>
+      {customizing && <EntityColorPicker id={`card-color-${card.id}`} entity="tarjeta" name={card.name} value={card.colorRole} onChange={(colorRole) => store.upsertCard({ id: card.id, name: card.name, currency: card.currency, colorRole })} />}
+      <section className="shared-credit-line" aria-label={`Línea de crédito compartida de ${card.name}`}>
+        <header>
+          <div><span>LÍNEA COMPARTIDA · {card.lineCurrency}</span><strong>{card.limitLabel}</strong></div>
+          <button className="button-secondary" type="button" onClick={openLineEditor} aria-expanded={editingLine}>{editingLine ? "Cerrar" : "Configurar línea"}</button>
+        </header>
+        <div className="shared-credit-line-values">
+          <div><span>Deuda equivalente</span><strong>{card.lineDebtMinor == null ? "No disponible" : formatMoney(card.lineDebtMinor, card.lineCurrency)}</strong></div>
+          <div><span>{card.estimatedSharedLine ? "Disponible estimado" : "Disponible"}</span><strong>{card.availableLabel}</strong></div>
+          <div><span>Utilización total</span><strong>{card.utilizationPercent == null ? "—" : `${card.utilizationPercent}%`}</strong></div>
+        </div>
+        {card.utilizationPercent != null
+          ? <ProgressTrack label={`Utilización de la línea compartida de ${card.name}`} percent={card.utilizationPercent} color={(card.utilization ?? 0) > 1 ? "var(--color-data-outflow)" : card.color} valueText={`${card.utilizationPercent}% de la línea compartida utilizado${(card.utilization ?? 0) > 1 ? ", sobre la línea" : ""}`} />
+          : <p className="shared-credit-line-note is-warning">Configura en Ajustes un tipo de cambio manual para calcular cuánto de la línea compartida queda disponible.</p>}
+        {card.estimatedSharedLine && card.fxAsOf && <p className="shared-credit-line-note">Equivalencia estimada con el tipo de cambio manual del {card.fxAsOf}. Las deudas no se mezclan.</p>}
+      </section>
+      {editingLine && (
+        <form className="inline-category-form card-line-form" onSubmit={saveSharedLine}>
+          <div className="field field-wide"><span>Contrato de la tarjeta</span><p className="card-ledger-hint">Define una sola línea. Cambiar su moneda no cambia la moneda de consumos, deudas ni pagos registrados.</p></div>
+          <label className="field"><span>Moneda de la línea</span><Select value={sharedLineCurrency} onChange={(value) => { setSharedLineCurrency(value); setSharedLineError(undefined); }} ariaLabel={`Moneda de la línea compartida de ${card.name}`} options={[{ value: "USD", label: "Dólares (USD)" }, { value: "PEN", label: "Soles (PEN)" }]} /></label>
+          <label className={`field ${sharedLineError ? "is-error" : ""}`}><span>Monto de la línea · {sharedLineCurrency}</span><span className="input-affix"><b>{sharedLineCurrency === "USD" ? "$" : "S/"}</b><input inputMode="decimal" value={sharedLineAmount} onChange={(event) => { setSharedLineAmount(event.target.value); setSharedLineError(undefined); }} placeholder="0.00" aria-invalid={Boolean(sharedLineError)} aria-describedby={sharedLineError ? `${paymentFormId}-shared-line-error` : undefined} /></span><FieldError id={`${paymentFormId}-shared-line-error`}>{sharedLineError}</FieldError></label>
+          <button className="button-primary" type="submit">Guardar línea compartida</button>
+        </form>
       )}
-      <div className="budget-track" aria-label={`Utilización ${card.utilizationPercent} por ciento`}><span style={{ width: `${Math.min(card.utilizationPercent, 100)}%`, background: overLimit ? "var(--color-data-outflow)" : card.color }} /></div>
+      <div className="credit-currency-lanes">
+        {card.currencyLanes.map((lane) => {
+          return (
+            <section className="credit-currency-lane" key={lane.currency} aria-labelledby={`${card.id}-${lane.currency}-title`}>
+              <header className="credit-currency-head"><strong id={`${card.id}-${lane.currency}-title`}>{lane.currency === "PEN" ? "Deuda en soles" : "Deuda en dólares"}</strong><span>{lane.debtLabel}</span></header>
+              <div className="credit-figures">
+                <div><span>Deuda actual</span><strong>{lane.debtLabel}</strong></div>
+                <div><span>Pago de este mes</span><strong>{lane.currentLabel}</strong></div>
+                <div><span>Pago del próximo</span><strong>{lane.nextLabel}</strong></div>
+              </div>
+              {lane.debtTrend.some((value) => value > 0) && <div className="credit-sparkline"><span className="kpi-label">Evolución · 6 meses</span><Sparkline values={lane.debtTrend} label={`Deuda en ${lane.currency} de ${card.name} en los últimos 6 meses`} /></div>}
+            </section>
+          );
+        })}
+      </div>
       <div className="credit-card-foot">
-        <small>{card.utilizationPercent}% de utilización{overLimit ? " · sobre la línea" : ""}</small>
+        <small>Cada consumo y pago conserva su moneda; solo la línea disponible es compartida.</small>
         <div className="credit-actions">
+          <button className="button-secondary" onClick={() => setCustomizing(!customizing)} aria-expanded={customizing} aria-controls={`card-color-${card.id}`}><IconTune size={15} aria-hidden="true" /> {customizing ? "Cerrar color" : "Personalizar"}</button>
           <button className="button-secondary" onClick={() => setShowLedger(!showLedger)} aria-expanded={showLedger}>{showLedger ? "Ocultar" : `Consumos y pagos (${ledger.length})`}</button>
-          <button className="button-secondary" onClick={() => setPaying(!paying)} disabled={!accounts.length}>{paying ? "Cerrar" : "Pagar tarjeta"}</button>
-          <button className="row-action danger" onClick={() => store.removeCard(card.id)} aria-label={`Borrar ${card.name}`}><IconDelete /></button>
+          <button className="button-secondary" onClick={() => setPaying(!paying)} disabled={!allAccounts.some((account) => card.currencyLanes.some((lane) => lane.currency === account.currency))}>{paying ? "Cerrar" : "Pagar tarjeta"}</button>
+          {missingCurrency && <button className="button-secondary" onClick={() => setAddingCurrency(!addingCurrency)} aria-expanded={addingCurrency}>{addingCurrency ? "Cerrar" : `Habilitar ${missingCurrency}`}</button>}
+          <button id={`delete-card-${card.id}`} className="row-action danger" onClick={() => setConfirmingRemoval(!confirmingRemoval)} aria-label={`Borrar ${card.name}`} aria-expanded={confirmingRemoval}><IconDelete /></button>
         </div>
       </div>
+      {confirmingRemoval && (
+        <InlineDeleteConfirmation
+          ariaLabel={`Confirmar eliminación de ${card.name}`}
+          title="¿Borrar esta tarjeta?"
+          detail="Solo se puede retirar con deuda cero; los movimientos históricos se conservan."
+          confirmLabel="Borrar tarjeta"
+          onCancel={cancelCardRemoval}
+          onConfirm={confirmCardRemoval}
+        />
+      )}
       {paying && (
-        <form className="inline-category-form" onSubmit={pay}>
-          <label className="field"><span>Desde</span><Select value={fromId} onChange={setFromId} ariaLabel="Desde" options={accountSelectOptions(accounts)} /></label>
-          <label className="field"><span>Monto</span><span className="input-affix"><b>S/</b><input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0.00" /></span></label>
+        <form className="inline-category-form card-payment-form" onSubmit={pay}>
+          {card.currencyLanes.length > 1 && <label className="field"><span>Deuda a pagar</span><Select value={selectedLane?.currency ?? card.currency} onChange={(value) => { setPaymentCurrency(value); setFromId(allAccounts.find((account) => account.currency === value)?.id ?? ""); setAmount(""); setPaymentErrors({}); }} ariaLabel="Moneda de la deuda a pagar" options={card.currencyLanes.map((lane) => ({ value: lane.currency, label: `${lane.currency === "PEN" ? "Soles" : "Dólares"} · ${lane.debtLabel}` }))} /></label>}
+          <label className={`field ${paymentErrors.from ? "is-error" : ""}`}><span>Desde</span><Select value={fromId} onChange={(value) => { setFromId(value); setPaymentErrors((current) => ({ ...current, from: undefined })); }} ariaLabel="Desde" options={accountSelectOptions(accounts)} invalid={Boolean(paymentErrors.from)} describedBy={paymentErrors.from ? `${paymentFormId}-from-error` : undefined} /><FieldError id={`${paymentFormId}-from-error`}>{paymentErrors.from}</FieldError></label>
+          <label className={`field ${paymentErrors.amount ? "is-error" : ""}`}><span>Monto · {selectedLane?.currency}</span><span className="input-affix"><b>{selectedLane?.currency === "USD" ? "$" : "S/"}</b><input inputMode="decimal" value={amount} onChange={(e) => { setAmount(e.target.value); setPaymentErrors((current) => ({ ...current, amount: undefined })); }} placeholder="0.00" aria-invalid={Boolean(paymentErrors.amount)} aria-describedby={paymentErrors.amount ? `${paymentFormId}-amount-error` : undefined} /></span><FieldError id={`${paymentFormId}-amount-error`}>{paymentErrors.amount}</FieldError></label>
           <div className="pay-chips">
-            <button type="button" className="chip" onClick={() => setAmount((card.currentMinor / 100).toFixed(2))}>Pago del mes</button>
-            <button type="button" className="chip" onClick={() => setAmount((card.debtMinor / 100).toFixed(2))}>Deuda total</button>
+            <button type="button" className="chip" onClick={() => { setAmount(((selectedLane?.currentMinor ?? 0) / 100).toFixed(2)); setPaymentErrors((current) => ({ ...current, amount: undefined })); }}>Pago del mes</button>
+            <button type="button" className="chip" onClick={() => { setAmount(((selectedLane?.debtMinor ?? 0) / 100).toFixed(2)); setPaymentErrors((current) => ({ ...current, amount: undefined })); }}>Deuda total</button>
           </div>
           <button className="button-primary" type="submit">Registrar pago</button>
+        </form>
+      )}
+      {addingCurrency && missingCurrency && (
+        <form className="inline-category-form card-currency-form" onSubmit={enableCurrency}>
+          <div className="field field-wide"><span>Nueva moneda de consumo</span><p className="card-ledger-hint">La deuda en {missingCurrency} se mantendrá separada de {card.currencyLanes[0].currency} y usará la misma línea compartida de {card.limitLabel}. Los pagos elegirán la moneda de la deuda.</p></div>
+          <label className={`field ${currencyDebtError ? "is-error" : ""}`}><span>Deuda actual · {missingCurrency}</span><span className="input-affix"><b>{missingCurrency === "USD" ? "$" : "S/"}</b><input inputMode="decimal" value={newCurrencyDebt} onChange={(event) => { setNewCurrencyDebt(event.target.value); setCurrencyDebtError(undefined); }} placeholder="0.00" aria-invalid={Boolean(currencyDebtError)} aria-describedby={currencyDebtError ? `${paymentFormId}-currency-debt-error` : undefined} /></span><FieldError id={`${paymentFormId}-currency-debt-error`}>{currencyDebtError}</FieldError></label>
+          <button className="button-primary" type="submit">Habilitar {missingCurrency}</button>
         </form>
       )}
       {showLedger && (
@@ -266,9 +714,7 @@ function CreditCardRow({ doc, card }: { doc: ProfileDocument; card: ReturnType<t
           {ledger.length === 0
             ? <p className="card-ledger-empty">Aún no hay consumos ni pagos. Registra un gasto a crédito en esta tarjeta desde Gastos.</p>
             : <>
-                <LedgerGroup title="Consumos · pago de este mes" entries={currentCharges} currency={card.currency} />
-                <LedgerGroup title="Consumos · pago del próximo" entries={nextCharges} currency={card.currency} />
-                <LedgerGroup title="Pagos y adelantos" entries={payments} currency={card.currency} positive />
+                {card.currencyLanes.map((lane) => <div className="card-ledger-currency" key={lane.currency}><span className="currency-badge">{lane.currency}</span><LedgerGroup title="Consumos · pago de este mes" entries={currentCharges.filter((entry) => entry.currency === lane.currency)} /><LedgerGroup title="Consumos · pago del próximo" entries={nextCharges.filter((entry) => entry.currency === lane.currency)} /><LedgerGroup title="Pagos y adelantos" entries={payments.filter((entry) => entry.currency === lane.currency)} positive /></div>)}
               </>}
         </div>
       )}
@@ -282,102 +728,186 @@ export function SavingsView({ doc }: { doc: ProfileDocument }) {
   const goals = goalViews(doc);
   const overcommits = overcommitViews(doc);
   const accounts = accountViews(doc);
+  const penAccounts = accounts.filter((account) => account.currency === "PEN");
   const [adding, setAdding] = useState(false);
   const [name, setName] = useState("");
   const [target, setTarget] = useState("");
   const [funding, setFunding] = useState<"earmark" | "backed">("earmark");
-  const [backingAccountId, setBackingAccountId] = useState(accounts[0]?.id ?? "");
+  const [backingAccountId, setBackingAccountId] = useState(penAccounts[0]?.id ?? "");
   const [targetDate, setTargetDate] = useState("");
-  const [shared, setShared] = useState(false);
+  const goalFormId = useId();
+  const [goalErrors, setGoalErrors] = useState<{ name?: string; target?: string; account?: string }>({});
 
-  const submitGoal = (event: React.FormEvent) => {
+  const submitGoal = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!name.trim()) return;
-    store.upsertGoal({
+    const targetMinor = parseMoneyToMinor(target || "0", "PEN");
+    const nextErrors = {
+      name: name.trim() ? undefined : "Escribe un nombre para la meta.",
+      target: targetMinor != null && targetMinor > 0 ? undefined : "Ingresa una meta mayor que cero.",
+      account: backingAccountId ? undefined : "Elige la cuenta que respaldará la meta."
+    };
+    if (nextErrors.name || nextErrors.target || nextErrors.account) {
+      setGoalErrors(nextErrors);
+      focusFirstInvalid(event.currentTarget);
+      return;
+    }
+    const saved = store.upsertGoal({
       name: name.trim(),
       currency: "PEN",
-      targetAmountMinor: parseMoneyToMinor(target || "0", "PEN") ?? 0,
+      targetAmountMinor: targetMinor ?? 0,
       targetMode: "fixed",
       funding,
       backingAccountId: backingAccountId || undefined,
-      targetDate: targetDate || undefined,
-      shared: shared || undefined
+      targetDate: targetDate || undefined
     });
-    setName(""); setTarget(""); setTargetDate(""); setFunding("earmark"); setShared(false); setAdding(false);
+    if (!saved) {
+      setGoalErrors({ name: store.getSnapshot().notice?.message ?? "No se pudo guardar la meta." });
+      return;
+    }
+    setName(""); setTarget(""); setTargetDate(""); setFunding("earmark"); setGoalErrors({}); setAdding(false);
   };
 
-  const totalReserved = goals.reduce((s, g) => s + g.reservedMinor, 0);
-  const totalTarget = goals.reduce((s, g) => s + g.targetMinor, 0);
-  const overallPct = totalTarget > 0 ? Math.round((totalReserved / totalTarget) * 100) : 0;
+  const currencySummaries = goalCurrencySummaries(goals);
+  const monthlyGoals = goals.filter((goal) => goal.monthlyNeededMinor != null);
+  const monthlyCurrencySummaries = currencySummaries.filter((summary) => summary.monthlyGoals > 0);
+  const nearestGoal = goals
+    .filter((goal) => goal.targetDate)
+    .sort((a, b) => (a.targetDate ?? "").localeCompare(b.targetDate ?? ""))[0];
+  const mostAdvancedGoal = [...goals].sort((a, b) => b.percent - a.percent)[0];
 
   return (
     <div className="domain-view">
       <div className="domain-kpis">
-        <KpiTile label="Reservado / apartado" value={formatMoney(totalReserved, "PEN")} detail={`${overallPct}% de tus metas`} />
-        <KpiTile label="Meta total" value={formatMoney(totalTarget, "PEN")} detail="Suma de todas tus metas" />
+        {currencySummaries.flatMap((summary) => {
+          const showCurrency = currencySummaries.length > 1;
+          return [
+            <KpiTile key={`reserved-${summary.currency}`} label={`Reservado / apartado${showCurrency ? ` · ${summary.currency}` : ""}`} value={formatMoney(summary.reservedMinor, summary.currency)} detail={`${summary.percent}% de ${summary.goals} ${summary.goals === 1 ? "meta" : "metas"}`} />,
+            <KpiTile key={`target-${summary.currency}`} label={`Meta total${showCurrency ? ` · ${summary.currency}` : ""}`} value={formatMoney(summary.targetMinor, summary.currency)} detail={`Suma de tus metas en ${summary.currency}`} />
+          ];
+        })}
         <KpiTile label="Metas activas" value={String(goals.length)} detail="En curso ahora" />
       </div>
       {overcommits.length > 0 && (
-        <div className="status-banner error" role="alert"><IconOutflow size={16} /> Reservaste más de lo que hay en {overcommits.map((o) => `${o.accountName} (${o.earmarkedLabel} sobre ${o.realLabel})`).join(", ")}.</div>
+        <StatusBanner tone="error" icon={IconOutflow}>Reservaste más de lo que hay en {overcommits.map((o) => `${o.accountName} (${o.earmarkedLabel} sobre ${o.realLabel})`).join(", ")}.</StatusBanner>
       )}
-      <section className="domain-panel">
-        <header className="panel-head">
-          <h2>Tus metas</h2>
+      <DomainPanel className="savings-panel">
+        <PanelHeading title="Tus metas">
           <div className="panel-actions">
-            <button className={`pill-button ${adding ? "" : "primary"}`} onClick={() => setAdding(!adding)}>{adding ? "Cerrar" : <><IconAdd size={15} /> Nueva meta</>}</button>
+            <button id="new-goal" className={`pill-button ${adding ? "" : "primary"}`} onClick={() => setAdding(!adding)}>{adding ? "Cerrar" : <><IconAdd size={15} /> Nueva meta</>}</button>
           </div>
-        </header>
+        </PanelHeading>
         {adding && (
-          <form className="inline-category-form panel-form" onSubmit={submitGoal}>
-            <label className="field"><span>Nombre</span><input autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="Ej. Viaje" /></label>
-            <label className="field"><span>Meta</span><span className="input-affix"><b>S/</b><input inputMode="decimal" value={target} onChange={(e) => setTarget(e.target.value)} placeholder="0.00" /></span></label>
-            <label className="field"><span>Tipo</span><Select value={funding} onChange={(v) => setFunding(v as typeof funding)} ariaLabel="Tipo de meta" options={[{ value: "earmark", label: "Reserva (la plata se queda en tu cuenta)" }, { value: "backed", label: "Respaldada (aportas a una cuenta)" }]} /></label>
-            <label className="field"><span>Cuenta</span><Select value={backingAccountId} onChange={setBackingAccountId} ariaLabel="Cuenta" options={accountSelectOptions(accounts)} /></label>
+          <form className="inline-category-form panel-form goal-create-form" onSubmit={submitGoal}>
+            <label className={`field ${goalErrors.name ? "is-error" : ""}`}><span>Nombre</span><input autoFocus value={name} onChange={(e) => { setName(e.target.value); setGoalErrors((current) => ({ ...current, name: undefined })); }} placeholder="Ej. Viaje" aria-invalid={Boolean(goalErrors.name)} aria-describedby={goalErrors.name ? `${goalFormId}-name-error` : undefined} /><FieldError id={`${goalFormId}-name-error`}>{goalErrors.name}</FieldError></label>
+            <label className={`field ${goalErrors.target ? "is-error" : ""}`}><span>Meta</span><span className="input-affix"><b>S/</b><input inputMode="decimal" value={target} onChange={(e) => { setTarget(e.target.value); setGoalErrors((current) => ({ ...current, target: undefined })); }} placeholder="0.00" aria-invalid={Boolean(goalErrors.target)} aria-describedby={goalErrors.target ? `${goalFormId}-target-error` : undefined} /></span><FieldError id={`${goalFormId}-target-error`}>{goalErrors.target}</FieldError></label>
+            <label className="field"><span>Tipo</span><Select value={funding} onChange={(v) => { setFunding(v as typeof funding); setGoalErrors((current) => ({ ...current, account: undefined })); }} ariaLabel="Tipo de meta" options={[{ value: "earmark", label: "Reserva (la plata se queda en tu cuenta)" }, { value: "backed", label: "Respaldada (aportas a una cuenta)" }]} /></label>
+            <label className={`field ${goalErrors.account ? "is-error" : ""}`}><span>Cuenta</span><Select value={backingAccountId} onChange={(value) => { setBackingAccountId(value); setGoalErrors((current) => ({ ...current, account: undefined })); }} ariaLabel="Cuenta" options={accountSelectOptions(penAccounts)} invalid={Boolean(goalErrors.account)} describedBy={goalErrors.account ? `${goalFormId}-account-error` : undefined} /><FieldError id={`${goalFormId}-account-error`}>{goalErrors.account}</FieldError></label>
             <div className="field"><span>Fecha meta <small>opcional</small></span><DateField value={targetDate} onChange={setTargetDate} ariaLabel="Fecha meta" /></div>
-            <label className="field checkbox-field"><input type="checkbox" checked={shared} onChange={(e) => setShared(e.target.checked)} /> <span>Meta mancomunada (compartida)</span></label>
             <button className="button-primary" type="submit">Crear meta</button>
           </form>
         )}
-        <div className="panel-body">
+        <div className="panel-body savings-workspace">
           {goals.length ? (
-            <div className="category-plan-list">
-              {goals.map((goal) => <GoalRow key={goal.id} goal={goal} accounts={accounts} />)}
-            </div>
+            <>
+              <div className="category-plan-list">
+                {goals.map((goal) => <GoalRow key={goal.id} goal={goal} accounts={accounts} />)}
+              </div>
+              <section className="portfolio-summary goal-portfolio-summary" aria-label="Síntesis de tus metas">
+                <header className="portfolio-summary-head">
+                  <div><span>Panorama de metas</span><strong>Ritmo conjunto</strong></div>
+                  <span>{goals.length} activas</span>
+                </header>
+                <dl className="goal-summary-grid">
+                  <div className="goal-summary-item">
+                    <dt>Necesario al mes</dt>
+                    <dd>
+                      <strong>{monthlyCurrencySummaries.length ? monthlyCurrencySummaries.map((summary) => formatMoney(summary.monthlyNeededMinor, summary.currency)).join(" · ") : "Sin cuota"}</strong>
+                      <span>{monthlyGoals.length} de {goals.length} con fecha y saldo pendiente</span>
+                    </dd>
+                  </div>
+                  <div className="goal-summary-item">
+                    <dt>Próxima fecha</dt>
+                    <dd>
+                      <strong>{nearestGoal?.targetDate ? <time dateTime={nearestGoal.targetDate}>{formatGoalDate(nearestGoal.targetDate)}</time> : "Sin fecha"}</strong>
+                      <span>{nearestGoal?.name ?? "Ninguna meta fechada"}</span>
+                    </dd>
+                  </div>
+                  <div className="goal-summary-item">
+                    <dt>Más avanzada</dt>
+                    <dd>
+                      <strong>{mostAdvancedGoal?.name ?? "Sin metas"}</strong>
+                      <span>{mostAdvancedGoal ? `${mostAdvancedGoal.percent}% alcanzado` : "Sin progreso registrado"}</span>
+                    </dd>
+                  </div>
+                </dl>
+              </section>
+            </>
           ) : <div className="panel-empty"><strong>Aún no hay metas</strong><span>Crea una meta para reservar o apartar dinero hacia algo concreto.</span></div>}
         </div>
-      </section>
+      </DomainPanel>
     </div>
   );
 }
 
 function GoalRow({ goal, accounts }: { goal: ReturnType<typeof goalViews>[number]; accounts: ReturnType<typeof accountViews> }) {
+  const eligibleAccounts = accounts.filter((account) => account.currency === goal.currency);
+  const sourceAccounts = goal.funding === "earmark"
+    ? eligibleAccounts.filter((account) => account.id === goal.backingAccountId)
+    : eligibleAccounts;
+  const sourceOptions = sourceAccounts.map((account) => ({ value: account.id, label: `${account.name} · Disponible ${account.availableLabel}` }));
   const [contributing, setContributing] = useState(false);
   const [amount, setAmount] = useState("");
-  const [fromId, setFromId] = useState(goal.backingAccountId ?? accounts[0]?.id ?? "");
-  const contribute = (event: React.FormEvent) => {
+  const [fromId, setFromId] = useState(goal.backingAccountId ?? eligibleAccounts[0]?.id ?? "");
+  const contributionFormId = useId();
+  const [contributionErrors, setContributionErrors] = useState<{ from?: string; amount?: string }>({});
+  const [confirmingRemoval, setConfirmingRemoval] = useState(false);
+  const contribute = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const minor = parseMoneyToMinor(amount, goal.currency);
-    if (!minor || minor <= 0) return;
-    if (goal.funding === "earmark") {
-      store.allocateSavings(goal.id, minor, todayISO());
-    } else if (fromId) {
-      store.addMovement({ kind: "transfer", amountMinor: minor, date: todayISO(), from: { kind: "account", id: fromId }, to: { kind: "savings", id: goal.id }, goalId: goal.id });
+    const nextErrors = {
+      from: fromId ? undefined : `Elige la cuenta desde la que ${goal.funding === "earmark" ? "reservarás" : "aportarás"}.`,
+      amount: !minor || minor <= 0 ? `Ingresa un monto para ${goal.funding === "earmark" ? "reservar" : "aportar"}.` : undefined
+    };
+    if (nextErrors.from || nextErrors.amount) {
+      setContributionErrors(nextErrors);
+      focusFirstInvalid(event.currentTarget);
+      return;
     }
-    setAmount(""); setContributing(false);
+    const validMinor = minor ?? 0;
+    if (goal.funding === "earmark") {
+      const saved = store.allocateSavings(goal.id, validMinor, todayISO());
+      if (!saved) {
+        setContributionErrors({ amount: store.getSnapshot().notice?.message ?? "No se pudo registrar la reserva." });
+        return;
+      }
+    } else if (fromId) {
+      const saved = store.addMovement({ kind: "transfer", amountMinor: validMinor, date: todayISO(), from: { kind: "account", id: fromId }, to: { kind: "savings", id: goal.id }, goalId: goal.id });
+      if (!saved) {
+        setContributionErrors({ amount: store.getSnapshot().notice?.message ?? "No se pudo registrar el aporte." });
+        return;
+      }
+    }
+    setAmount(""); setContributionErrors({}); setContributing(false);
   };
   return (
     <div className="category-plan-group">
       <article className="category-plan-row goal-row">
         <span className="goal-ring"><ProgressRing percent={goal.percent} size={40} color={goal.color} label={`${goal.percent}% de ${goal.name}`} /></span>
-        <div><strong>{goal.emoji && <span role="img" aria-label="">{goal.emoji}</span>} {goal.name} {goal.shared && <span className="goal-badge">Compartida</span>}</strong><span>{goal.funding === "earmark" ? "Reserva" : "Respaldada"}{goal.monthlyNeededLabel ? ` · necesitas ${goal.monthlyNeededLabel}/mes para ${goal.targetDate}` : ""}</span></div>
-        <div className="budget-track"><span style={{ width: `${Math.min(goal.percent, 100)}%`, background: goal.color }} /></div>
+        <div><strong>{goal.emoji && <span aria-hidden="true">{goal.emoji}</span>} {goal.name}</strong><span>{goal.funding === "earmark" ? "Reserva" : "Respaldada"}{goal.monthlyNeededLabel && goal.targetDate ? ` · necesitas ${goal.monthlyNeededLabel}/mes para el ${formatGoalDate(goal.targetDate)}` : ""}</span></div>
+        <ProgressTrack
+          label={`Progreso de ${goal.name}`}
+          percent={goal.percent}
+          color={goal.color}
+          valueText={`${goal.percent}% de la meta alcanzado`}
+        />
         <strong>{goal.reservedLabel} <small>/ {goal.targetLabel}</small></strong>
-        <button className="row-action" onClick={() => setContributing(!contributing)} aria-label={`Aportar a ${goal.name}`}><IconInflow /></button>
+        <div className="goal-row-actions"><button className="row-action" onClick={() => setContributing(!contributing)} aria-label={`Aportar a ${goal.name}`}><IconInflow /></button><button id={`remove-goal-${goal.id}`} className="row-action danger" onClick={() => setConfirmingRemoval(!confirmingRemoval)} aria-label={`Retirar meta ${goal.name}`} aria-expanded={confirmingRemoval}><IconDelete /></button></div>
       </article>
+      {confirmingRemoval && <InlineDeleteConfirmation ariaLabel={`Confirmar retiro de la meta ${goal.name}`} title="¿Retirar esta meta?" detail={goal.reservedMinor > 0 ? (goal.funding === "earmark" ? `${goal.reservedLabel} se liberará en su cuenta de origen y quedará registrado.` : `${goal.reservedLabel} volverá a sus cuentas de origen. Si este saldo antiguo no tiene origen trazable, se descartará sin inventar una devolución.`) : "La meta se retirará; su historial permanecerá trazable."} confirmLabel={goal.reservedMinor > 0 ? (goal.funding === "earmark" ? "Retirar y liberar" : "Retirar a la fuerza") : "Retirar meta"} onCancel={() => { setConfirmingRemoval(false); window.requestAnimationFrame(() => document.getElementById(`remove-goal-${goal.id}`)?.focus()); }} onConfirm={() => { const removed = store.removeGoal(goal.id, { forceUntraceable: true }); if (removed) setConfirmingRemoval(false); window.requestAnimationFrame(() => document.getElementById(removed ? "new-goal" : `remove-goal-${goal.id}`)?.focus()); }} />}
       {contributing && (
-        <form className="category-edit-form" onSubmit={contribute}>
-          {goal.funding === "backed" && <label className="field"><span>Desde</span><Select value={fromId} onChange={setFromId} ariaLabel="Desde" options={accountSelectOptions(accounts)} /></label>}
-          <label className="field"><span>{goal.funding === "earmark" ? "Reservar" : "Aportar"}</span><span className="input-affix"><b>S/</b><input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0.00" autoFocus /></span></label>
+        <form className="category-edit-form goal-contribution-form" onSubmit={contribute}>
+          <label className={`field ${contributionErrors.from ? "is-error" : ""}`}><span>Desde</span><Select value={fromId} onChange={(value) => { setFromId(value); setContributionErrors((current) => ({ ...current, from: undefined })); }} ariaLabel="Cuenta de origen" options={sourceOptions} invalid={Boolean(contributionErrors.from)} describedBy={contributionErrors.from ? `${contributionFormId}-from-error` : undefined} /><FieldError id={`${contributionFormId}-from-error`}>{contributionErrors.from}</FieldError></label>
+          <label className={`field ${contributionErrors.amount ? "is-error" : ""}`}><span>{goal.funding === "earmark" ? "Reservar" : "Aportar"}</span><span className="input-affix"><b>{goal.currency === "USD" ? "$" : "S/"}</b><input inputMode="decimal" value={amount} onChange={(e) => { setAmount(e.target.value); setContributionErrors((current) => ({ ...current, amount: undefined })); }} placeholder="0.00" autoFocus aria-invalid={Boolean(contributionErrors.amount)} aria-describedby={contributionErrors.amount ? `${contributionFormId}-amount-error` : undefined} /></span><FieldError id={`${contributionFormId}-amount-error`}>{contributionErrors.amount}</FieldError></label>
           <div className="category-edit-actions">
             <button className="button-secondary" type="button" onClick={() => setContributing(false)}>Cancelar</button>
             <button className="button-primary" type="submit"><IconAdd size={14} /> {goal.funding === "earmark" ? "Reservar" : "Aportar"}</button>

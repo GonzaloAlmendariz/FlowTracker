@@ -16,7 +16,8 @@ import type {
   SavingsGoal
 } from "./model";
 import { addToTotals, type CurrencyTotals, type Minor } from "./money";
-import { addDays, addMonths, compareISO, dayInMonthOf, dayOfMonth, monthKeyOf, todayISO } from "./dates";
+import { addDays, addMonths, compareISO, datesInRange, dayInMonthOf, dayOfMonth, financialMonthKeyOf, financialMonthRange, financialMonthToDate, isWithinRange, localNoon, monthKeyOf, todayISO } from "./dates";
+import { recurringOccurrenceDates } from "./recurrenceSchedule";
 
 export const isLive = <T extends { deletedAt?: number }>(r: T): boolean => r.deletedAt == null;
 
@@ -26,6 +27,33 @@ const liveMovements = (doc: ProfileDocument): Movement[] => doc.movements.filter
 const accountById = (doc: ProfileDocument, id: string): Account | undefined => doc.accounts.find((a) => a.id === id);
 const cardById = (doc: ProfileDocument, id: string): CreditCard | undefined => doc.creditCards.find((c) => c.id === id);
 const goalById = (doc: ProfileDocument, id: string): SavingsGoal | undefined => doc.savingsGoals.find((g) => g.id === id);
+
+export const cardCurrencies = (card: CreditCard): string[] => {
+  const declared = card.currencies?.filter(Boolean) ?? [];
+  return [...new Set([card.currency, ...declared])];
+};
+
+export const cardLineCurrency = (card: CreditCard): string => card.creditLineCurrency ?? card.currency;
+
+// Convert a current amount through the user's dated manual FX table. This is used only
+// for an estimated shared-line view; ledger debt and payments always stay in their real
+// transaction currency.
+export const convertMinor = (minor: Minor, from: string, to: string, preferences: Preferences): Minor | null => {
+  if (minor === 0 || from === to) return minor;
+  const fx = preferences.manualFxRate;
+  if (!fx) return null;
+  const fromRate = from === fx.base ? 1 : fx.rates[from];
+  const toRate = to === fx.base ? 1 : fx.rates[to];
+  if (!Number.isFinite(fromRate) || !Number.isFinite(toRate) || fromRate <= 0 || toRate <= 0) return null;
+  return Math.round((minor * fromRate) / toRate);
+};
+
+/** @deprecated A card now has one shared line; use `card.creditLimitMinor` + `cardLineCurrency`. */
+export const cardLimitForCurrency = (card: CreditCard, currency: string): Minor =>
+  currency === cardLineCurrency(card) ? card.creditLimitMinor : 0;
+
+const cardOpeningDebtForCurrency = (card: CreditCard, currency: string): Minor =>
+  card.openingDebtMinorByCurrency?.[currency] ?? (currency === card.currency ? card.openingDebtMinor : 0);
 
 // A refund expense returns money: it inverts sign everywhere (balance, debt, composition).
 const expenseSign = (m: ExpenseMovement): 1 | -1 => (m.refundOf ? -1 : 1);
@@ -37,14 +65,14 @@ const legIs = (ref: LedgerRef, kind: LedgerRef["kind"], id: string, doc: Profile
 // The currency a movement is denominated in — inherited from the account/card it touches.
 export const movementCurrency = (doc: ProfileDocument, m: Movement): string | undefined => {
   if (m.kind === "income") return accountById(doc, m.accountId)?.currency;
-  if (m.kind === "expense") return m.paymentMethod === "debit" ? accountById(doc, m.accountId ?? "")?.currency : cardById(doc, m.cardId ?? "")?.currency;
+  if (m.kind === "expense") return m.paymentMethod === "debit" ? accountById(doc, m.accountId ?? "")?.currency : m.cardCurrency ?? cardById(doc, m.cardId ?? "")?.currency;
   // transfer: denominated in the `from` leg's currency
   return ledgerCurrency(doc, m.from);
 };
 
 export const ledgerCurrency = (doc: ProfileDocument, ref: LedgerRef): string | undefined => {
   if (ref.kind === "account") return accountById(doc, ref.id)?.currency;
-  if (ref.kind === "card") return cardById(doc, ref.id)?.currency;
+  if (ref.kind === "card") return ref.currency ?? cardById(doc, ref.id)?.currency;
   return goalById(doc, ref.id)?.currency;
 };
 
@@ -54,6 +82,7 @@ export const ledgerCurrency = (doc: ProfileDocument, ref: LedgerRef): string | u
 export const accountBalance = (doc: ProfileDocument, accountId: string, asOf?: string): Minor => {
   const acc = accountById(doc, accountId);
   if (!acc) return 0;
+  if (asOf && compareISO(asOf, acc.openingAsOf) < 0) return 0;
   const within = upTo(asOf);
   let bal = acc.openingBalanceMinor;
   for (const m of liveMovements(doc)) {
@@ -74,31 +103,39 @@ export const balancesByCurrency = (doc: ProfileDocument, asOf?: string): Currenc
   return totals;
 };
 
+// Spendable account lanes only. CTS and detracciones remain part of net worth, but
+// they are not honest "cash on hand" because the user cannot freely use them.
+export const liquidBalancesByCurrency = (doc: ProfileDocument, asOf?: string): CurrencyTotals => {
+  const totals: CurrencyTotals = {};
+  for (const acc of doc.accounts.filter((account) =>
+    isLive(account) && account.liquidity !== "cts" && account.liquidity !== "detracciones"
+  )) {
+    addToTotals(totals, acc.currency, accountBalance(doc, acc.id, asOf));
+  }
+  return totals;
+};
+
 // Sum of earmark reservations sitting in a given account (integrity: must not exceed balance).
 export const earmarkedForAccount = (doc: ProfileDocument, accountId: string): Minor => {
   let sum = 0;
   for (const g of doc.savingsGoals.filter(isLive)) {
-    if (g.funding !== "earmark" || g.backingAccountId !== accountId) continue;
-    sum += goalReserved(doc, g.id);
-  }
-  return sum;
-};
-
-// Fixed commitments from recurring expense rules on this account whose dated occurrence
-// this month is still ahead (committed but not yet spent) — used by availableReal.
-const remainingFixedThisMonth = (doc: ProfileDocument, accountId: string, today = todayISO()): Minor => {
-  let sum = 0;
-  for (const r of doc.recurringRules.filter(isLive)) {
-    if (r.type !== "expense" || r.accountId !== accountId || r.dueDay == null) continue;
-    const due = dayInMonthOf(today, r.dueDay);
-    if (compareISO(due, today) >= 0) sum += r.amountMinor;
+    if (g.funding !== "earmark") continue;
+    for (const allocation of doc.savingsAllocations.filter(isLive)) {
+      if (allocation.goalId !== g.id) continue;
+      const sourceAccountId = allocation.accountId ?? g.backingAccountId;
+      if (sourceAccountId === accountId) sum += allocation.amountMinor;
+    }
   }
   return sum;
 };
 
 // The most useful number: what you can actually spend from this account right now.
-export const availableReal = (doc: ProfileDocument, accountId: string, today = todayISO()): Minor =>
-  accountBalance(doc, accountId) - earmarkedForAccount(doc, accountId) - remainingFixedThisMonth(doc, accountId, today);
+export const availableReal = (doc: ProfileDocument, accountId: string, _today = todayISO()): Minor => {
+  const account = accountById(doc, accountId);
+  if (!account) return 0;
+  if (account.liquidity === "cts" || account.liquidity === "detracciones") return 0;
+  return accountBalance(doc, accountId) - earmarkedForAccount(doc, accountId);
+};
 
 // Accounts whose earmark reservations exceed their real balance (integrity breach).
 export interface Overcommit {
@@ -111,7 +148,7 @@ export const overcommittedSavings = (doc: ProfileDocument): Overcommit[] => {
   for (const acc of doc.accounts.filter(isLive)) {
     const earmarked = earmarkedForAccount(doc, acc.id);
     const real = accountBalance(doc, acc.id);
-    if (earmarked > real) out.push({ accountId: acc.id, earmarkedMinor: earmarked, realBalanceMinor: real });
+    if (earmarked > 0 && earmarked > real) out.push({ accountId: acc.id, earmarkedMinor: earmarked, realBalanceMinor: real });
   }
   return out;
 };
@@ -127,51 +164,81 @@ export const statementCloseOf = (dateISO: string, closingDay: number): string =>
 };
 
 // Accumulated debt: opening + credit charges − payments (transfers to the card), at `asOf`.
-export const cardDebt = (doc: ProfileDocument, cardId: string, asOf?: string): Minor => {
+export const cardDebt = (doc: ProfileDocument, cardId: string, asOf?: string, currency?: string): Minor => {
   const card = cardById(doc, cardId);
   if (!card) return 0;
+  if (asOf && compareISO(asOf, card.openingAsOf) < 0) return 0;
+  const lane = currency ?? card.currency;
   const within = upTo(asOf);
-  let debt = card.openingDebtMinor;
+  let debt = cardOpeningDebtForCurrency(card, lane);
   for (const m of liveMovements(doc)) {
     if (!within(m.date)) continue;
-    if (m.kind === "expense" && m.paymentMethod === "credit" && m.cardId === cardId) debt += m.amountMinor * expenseSign(m);
-    else if (m.kind === "transfer" && legIs(m.to, "card", cardId, doc)) debt -= m.amountToMinor ?? m.amountMinor;
+    if (m.kind === "expense" && m.paymentMethod === "credit" && m.cardId === cardId && movementCurrency(doc, m) === lane) debt += m.amountMinor * expenseSign(m);
+    else if (m.kind === "transfer" && legIs(m.to, "card", cardId, doc) && ledgerCurrency(doc, m.to) === lane) debt -= m.amountToMinor ?? m.amountMinor;
   }
   return debt;
 };
 
-export const utilization = (doc: ProfileDocument, cardId: string): number => {
+export const cardDebtByCurrency = (doc: ProfileDocument, cardId: string, asOf?: string): CurrencyTotals => {
   const card = cardById(doc, cardId);
-  if (!card || card.creditLimitMinor <= 0) return 0;
-  return cardDebt(doc, cardId) / card.creditLimitMinor;
+  if (!card) return {};
+  return Object.fromEntries(cardCurrencies(card).map((currency) => [currency, cardDebt(doc, cardId, asOf, currency)]));
 };
 
-export const availableCredit = (doc: ProfileDocument, cardId: string): Minor => {
+export const cardDebtInLineCurrency = (doc: ProfileDocument, cardId: string, asOf?: string): Minor | null => {
   const card = cardById(doc, cardId);
-  if (!card) return 0;
-  return Math.max(0, card.creditLimitMinor - cardDebt(doc, cardId));
+  if (!card) return null;
+  const lineCurrency = cardLineCurrency(card);
+  let total = 0;
+  for (const currency of cardCurrencies(card)) {
+    const converted = convertMinor(cardDebt(doc, cardId, asOf, currency), currency, lineCurrency, doc.preferences);
+    if (converted == null) return null;
+    total += converted;
+  }
+  return total;
+};
+
+export const utilization = (doc: ProfileDocument, cardId: string): number | null => {
+  const card = cardById(doc, cardId);
+  if (!card) return null;
+  const limit = card.creditLimitMinor;
+  if (limit <= 0) return 0;
+  const debt = cardDebtInLineCurrency(doc, cardId);
+  return debt == null ? null : debt / limit;
+};
+
+export const availableCredit = (doc: ProfileDocument, cardId: string): Minor | null => {
+  const card = cardById(doc, cardId);
+  if (!card) return null;
+  const debt = cardDebtInLineCurrency(doc, cardId);
+  return debt == null ? null : Math.max(0, card.creditLimitMinor - debt);
 };
 
 // "Pago de este mes": debt from statements that have already closed and remain unpaid.
-export const currentStatementBalance = (doc: ProfileDocument, cardId: string, today = todayISO()): Minor => {
+export const currentStatementBalance = (doc: ProfileDocument, cardId: string, today = todayISO(), currency?: string): Minor => {
   const card = cardById(doc, cardId);
   if (!card) return 0;
-  let closedCharges = 0;
+  const lane = currency ?? card.currency;
+  let closedCharges = compareISO(card.openingAsOf, today) <= 0 ? cardOpeningDebtForCurrency(card, lane) : 0;
   let payments = 0;
   for (const m of liveMovements(doc)) {
-    if (m.kind === "expense" && m.paymentMethod === "credit" && m.cardId === cardId) {
+    if (m.kind === "expense" && m.paymentMethod === "credit" && m.cardId === cardId && movementCurrency(doc, m) === lane) {
       if (compareISO(statementCloseOf(m.date, card.closingDay), today) <= 0) closedCharges += m.amountMinor * expenseSign(m);
-    } else if (m.kind === "transfer" && legIs(m.to, "card", cardId, doc) && compareISO(m.date, today) <= 0) {
+    } else if (m.kind === "transfer" && legIs(m.to, "card", cardId, doc) && ledgerCurrency(doc, m.to) === lane && compareISO(m.date, today) <= 0) {
       payments += m.amountToMinor ?? m.amountMinor;
     }
   }
-  const debt = cardDebt(doc, cardId);
+  const debt = cardDebt(doc, cardId, undefined, lane);
   return Math.max(0, Math.min(closedCharges - payments, debt));
 };
 
 // "Pago del próximo": debt still accruing in the open (not-yet-closed) statement.
-export const nextStatementAccruing = (doc: ProfileDocument, cardId: string, today = todayISO()): Minor =>
-  Math.max(0, cardDebt(doc, cardId) - currentStatementBalance(doc, cardId, today));
+export const nextStatementAccruing = (doc: ProfileDocument, cardId: string, today = todayISO(), currency?: string): Minor => {
+  const card = cardById(doc, cardId);
+  const lane = currency ?? card?.currency;
+  if (!lane) return 0;
+  return Math.max(0, cardDebt(doc, cardId, undefined, lane) - currentStatementBalance(doc, cardId, today, lane));
+};
 
 export const nextDueDate = (doc: ProfileDocument, cardId: string, today = todayISO()): string | undefined => {
   const card = cardById(doc, cardId);
@@ -188,6 +255,7 @@ export interface CardEntry {
   date: string;
   label: string;
   amountMinor: Minor;
+  currency: string;
   type: "charge" | "payment";
   statement: "current" | "next";
   installments?: number;
@@ -200,9 +268,9 @@ export const cardLedger = (doc: ProfileDocument, cardId: string, today = todayIS
   for (const m of liveMovements(doc)) {
     if (m.kind === "expense" && m.paymentMethod === "credit" && m.cardId === cardId) {
       const closed = compareISO(statementCloseOf(m.date, card.closingDay), today) <= 0;
-      out.push({ id: m.id, date: m.date, label: m.note?.trim() || catName.get(m.categoryId) || "Consumo", amountMinor: m.amountMinor * expenseSign(m), type: "charge", statement: closed ? "current" : "next", installments: m.installments?.count });
+      out.push({ id: m.id, date: m.date, label: m.note?.trim() || catName.get(m.categoryId) || "Consumo", amountMinor: m.amountMinor * expenseSign(m), currency: movementCurrency(doc, m) ?? card.currency, type: "charge", statement: closed ? "current" : "next", installments: m.installments?.count });
     } else if (m.kind === "transfer" && legIs(m.to, "card", cardId, doc)) {
-      out.push({ id: m.id, date: m.date, label: "Pago / adelanto", amountMinor: m.amountToMinor ?? m.amountMinor, type: "payment", statement: "current" });
+      out.push({ id: m.id, date: m.date, label: "Pago / adelanto", amountMinor: m.amountToMinor ?? m.amountMinor, currency: ledgerCurrency(doc, m.to) ?? card.currency, type: "payment", statement: "current" });
     }
   }
   return out.sort((a, b) => compareISO(b.date, a.date));
@@ -212,14 +280,17 @@ export const cardLedger = (doc: ProfileDocument, cardId: string, today = todayIS
 
 // Reserved/held toward a goal. earmark: sum of allocations (moves no money). backed:
 // net of transfers into/out of the goal (real money that has left the account).
-export const goalReserved = (doc: ProfileDocument, goalId: string): Minor => {
+export const goalReserved = (doc: ProfileDocument, goalId: string, asOf?: string): Minor => {
   const goal = goalById(doc, goalId);
   if (!goal) return 0;
   if (goal.funding === "earmark") {
-    return doc.savingsAllocations.filter((a) => isLive(a) && a.goalId === goalId).reduce((s, a) => s + a.amountMinor, 0);
+    return doc.savingsAllocations
+      .filter((a) => isLive(a) && a.goalId === goalId && (!asOf || compareISO(a.date, asOf) <= 0))
+      .reduce((s, a) => s + a.amountMinor, 0);
   }
   let held = 0;
   for (const m of liveMovements(doc)) {
+    if (asOf && compareISO(m.date, asOf) > 0) continue;
     if (m.kind !== "transfer") continue;
     if (legIs(m.to, "savings", goalId, doc)) held += m.amountToMinor ?? m.amountMinor;
     if (legIs(m.from, "savings", goalId, doc)) held -= m.amountMinor;
@@ -246,8 +317,10 @@ export const goalProgress = (doc: ProfileDocument, goalId: string): GoalProgress
 
 // ---- income / expense analytics ------------------------------------------------
 
-export const movementsForMonth = (doc: ProfileDocument, monthKey: string): Movement[] =>
-  liveMovements(doc).filter((m) => monthKeyOf(m.date) === monthKey);
+export const movementsForMonth = (doc: ProfileDocument, monthKey: string): Movement[] => {
+  const period = financialMonthRange(monthKey, doc.preferences.startDayOfMonth ?? 1);
+  return liveMovements(doc).filter((movement) => isWithinRange(movement.date, period));
+};
 
 export interface MonthTotals {
   incomeMinor: CurrencyTotals;
@@ -338,13 +411,231 @@ export interface MonthPoint {
   incomeMinor: Minor;
   expenseMinor: Minor; // accrual
 }
+
+export interface ExpenseStructurePoint {
+  month: string; // YYYY-MM
+  fixedMinor: Minor;
+  flexibleMinor: Minor;
+  totalMinor: Minor;
+}
+
+export interface IncomeStructurePoint {
+  month: string;
+  habitualMinor: Minor;
+  extraordinaryMinor: Minor;
+  totalMinor: Minor;
+}
+
+export interface SpendingDeviationPoint {
+  month: string;
+  expenseMinor: Minor | null;
+  averageMinor: Minor | null;
+  deviationMinor: Minor | null;
+}
+
+export interface CategoryConcentrationPoint {
+  categoryId: string;
+  amountMinor: Minor;
+  sharePercent: number;
+  cumulativePercent: number;
+}
+
+export interface CommitmentBurdenPoint {
+  month: string;
+  fixedMinor: Minor | null;
+  incomeMinor: Minor | null;
+  burdenPercent: number | null;
+}
+
+export interface MonthlyMarginPoint {
+  month: string;
+  incomeMinor: Minor | null;
+  expenseMinor: Minor | null;
+  marginMinor: Minor | null;
+  marginPercent: number | null;
+}
+
+export interface IncomeSourceConcentrationPoint {
+  sourceId: string;
+  amountMinor: Minor;
+  sharePercent: number;
+  cumulativePercent: number;
+}
+
+export interface IncomeTimingPoint {
+  cycleDay: number;
+  incomeMinor: Minor;
+  cumulativePercent: number;
+}
+
+export interface SpendingPressureCell {
+  weekIndex: number;
+  weekdayIndex: number;
+  amountMinor: Minor;
+  movementCount: number;
+  observedMonths: number;
+}
+
+export interface WeeklyCashFlowPoint {
+  weekIndex: number;
+  averageIncomeMinor: Minor;
+  averageExpenseMinor: Minor;
+  averageMarginMinor: Minor;
+  observedMonths: number;
+}
+
+export interface SpendingDayConcentrationPoint {
+  date: string;
+  amountMinor: Minor;
+  sharePercent: number;
+  cumulativePercent: number;
+}
+
+export interface MonthlyCardFlowPoint {
+  month: string;
+  chargesMinor: Minor;
+  paymentsMinor: Minor;
+  debtMinor: Minor;
+}
+
+export interface MonthlyGoalFundingPoint {
+  month: string;
+  contributedMinor: Minor;
+  releasedMinor: Minor;
+  reservedMinor: Minor;
+}
+
+export interface GoalFundingPacePoint {
+  goalId: string;
+  recentAverageMinor: Minor;
+  requiredMonthlyMinor: Minor;
+  reservedMinor: Minor;
+  targetMinor: Minor;
+  remainingMinor: Minor;
+  targetDate: string;
+  overdue: boolean;
+  sampleMonths: number;
+}
+
+export interface MonthlyCashLowPoint {
+  month: string;
+  openingMinor: Minor;
+  minimumMinor: Minor;
+  closingMinor: Minor;
+  maxDrawdownMinor: Minor;
+  negativeDays: number;
+  daysBelowOpening: number;
+  minimumDate: string;
+}
+
+export interface MonthlyExpenseActivityPoint {
+  month: string;
+  purchaseCount: number;
+  activeDays: number;
+  grossPurchaseMinor: Minor;
+  refundMinor: Minor;
+  netExpenseMinor: Minor;
+  averagePurchaseMinor: Minor;
+  medianPurchaseMinor: Minor;
+  percentile90Minor: Minor;
+  largestPurchaseMinor: Minor;
+}
+
+export interface DayPoint {
+  date: string; // YYYY-MM-DD
+  currency: string;
+  incomeMinor: Minor;
+  expenseMinor: Minor; // accrual, refunds netted
+}
+
+export interface CashTrajectoryPoint {
+  date: string;
+  liquidBalanceMinor: Minor;
+  cumulativeExpenseMinor: Minor;
+  dailyIncomeMinor: Minor;
+  dailyExpenseMinor: Minor;
+  dailyCashChangeMinor: Minor;
+}
+
+export interface CashTrajectory {
+  startDate: string;
+  endDate: string;
+  openingBalanceMinor: Minor;
+  points: CashTrajectoryPoint[];
+}
+
+// Daily analytical grain for a selected month. Transfers stay outside P&L and
+// refunds reduce expense, matching `totals` and the monthly analytical series.
+export const dailyTrend = (doc: ProfileDocument, monthKey: string): DayPoint[] => {
+  const cells = new Map<string, { income: Minor; expense: Minor }>();
+  for (const m of movementsForMonth(doc, monthKey)) {
+    if (m.kind === "transfer") continue;
+    const currency = movementCurrency(doc, m);
+    if (!currency) continue;
+    const key = `${m.date}|${currency}`;
+    const cell = cells.get(key) ?? { income: 0, expense: 0 };
+    if (m.kind === "income") cell.income += m.amountMinor;
+    else cell.expense += m.amountMinor * expenseSign(m);
+    cells.set(key, cell);
+  }
+  return [...cells.entries()]
+    .map(([key, value]) => {
+      const [date, currency] = key.split("|");
+      return { date, currency, incomeMinor: value.income, expenseMinor: value.expense };
+    })
+    .sort((a, b) => compareISO(a.date, b.date));
+};
+
+// The day-by-day answer to "how much liquid money did I have while spending rose?".
+// The balance is cash reality (accounts only); cumulative expense is accrual reality
+// (debit + credit purchases, refunds netted). Their deliberate divergence explains
+// card timing instead of pretending a card purchase instantly left the bank account.
+export const cashTrajectory = (
+  doc: ProfileDocument,
+  monthKey: string,
+  currency = "PEN",
+  today = todayISO()
+): CashTrajectory => {
+  const period = financialMonthToDate(monthKey, doc.preferences.startDayOfMonth ?? 1, today);
+  const dates = datesInRange(period.startDate, period.visibleEndDate);
+  const daily = new Map(
+    dailyTrend(doc, monthKey)
+      .filter((point) => point.currency === currency)
+      .map((point) => [point.date, point] as const)
+  );
+  const openingBalanceMinor = liquidBalancesByCurrency(doc, addDays(period.startDate, -1))[currency] ?? 0;
+  let cumulativeExpenseMinor = 0;
+  let previousBalanceMinor = openingBalanceMinor;
+
+  return {
+    startDate: period.startDate,
+    endDate: period.visibleEndDate,
+    openingBalanceMinor,
+    points: dates.map((date) => {
+      const day = daily.get(date);
+      const liquidBalanceMinor = liquidBalancesByCurrency(doc, date)[currency] ?? 0;
+      cumulativeExpenseMinor += day?.expenseMinor ?? 0;
+      const point: CashTrajectoryPoint = {
+        date,
+        liquidBalanceMinor,
+        cumulativeExpenseMinor,
+        dailyIncomeMinor: day?.incomeMinor ?? 0,
+        dailyExpenseMinor: day?.expenseMinor ?? 0,
+        dailyCashChangeMinor: liquidBalanceMinor - previousBalanceMinor
+      };
+      previousBalanceMinor = liquidBalanceMinor;
+      return point;
+    })
+  };
+};
+
 export const monthlyTrend = (doc: ProfileDocument, months = 6): MonthPoint[] => {
   const cells = new Map<string, { income: Minor; expense: Minor }>();
   for (const m of liveMovements(doc)) {
     if (m.kind === "transfer") continue;
     const cur = movementCurrency(doc, m);
     if (!cur) continue;
-    const key = `${monthKeyOf(m.date)}|${cur}`;
+    const key = `${financialMonthKeyOf(m.date, doc.preferences.startDayOfMonth ?? 1)}|${cur}`;
     const cell = cells.get(key) ?? { income: 0, expense: 0 };
     if (m.kind === "income") cell.income += m.amountMinor;
     else cell.expense += m.amountMinor * expenseSign(m);
@@ -358,6 +649,519 @@ export const monthlyTrend = (doc: ProfileDocument, months = 6): MonthPoint[] => 
   return rows.filter((r) => lastMonths.includes(r.month)).sort((a, b) => compareISO(a.month, b.month));
 };
 
+// Fixed/flexible structure anchored to the selected financial month. Zero months
+// stay visible so a sparse history does not compress time or exaggerate a change.
+export const monthlyExpenseStructure = (
+  doc: ProfileDocument,
+  anchorMonth: string,
+  months = 6,
+  currency = "PEN"
+): ExpenseStructurePoint[] => Array.from({ length: months }, (_, index) => {
+  const month = monthKeyOf(addMonths(`${anchorMonth}-01`, index - months + 1));
+  const monthTotals = totals(doc, month);
+  const fixedMinor = monthTotals.fixedMinor[currency] ?? 0;
+  const flexibleMinor = monthTotals.flexibleMinor[currency] ?? 0;
+  return { month, fixedMinor, flexibleMinor, totalMinor: fixedMinor + flexibleMinor };
+});
+
+// Income is classified only from the user's explicit `extraordinary` mark. We do
+// not infer that freelance, rent, salary, or any source is inherently stable.
+export const monthlyIncomeStructure = (
+  doc: ProfileDocument,
+  anchorMonth: string,
+  months = 12,
+  currency = "PEN"
+): IncomeStructurePoint[] => Array.from({ length: months }, (_, index) => {
+  const month = monthKeyOf(addMonths(`${anchorMonth}-01`, index - months + 1));
+  let habitualMinor = 0;
+  let extraordinaryMinor = 0;
+  for (const movement of movementsForMonth(doc, month)) {
+    if (movement.kind !== "income" || movementCurrency(doc, movement) !== currency) continue;
+    if (movement.extraordinary === true) extraordinaryMinor += movement.amountMinor;
+    else habitualMinor += movement.amountMinor;
+  }
+  return { month, habitualMinor, extraordinaryMinor, totalMinor: habitualMinor + extraordinaryMinor };
+});
+
+// Deviation from the person's own completed, observed months in the visible
+// window. Sparse history stays sparse: no movement is not silently called S/ 0.
+export const monthlySpendingDeviation = (
+  doc: ProfileDocument,
+  anchorMonth: string,
+  months = 12,
+  currency = "PEN",
+  today = todayISO()
+): SpendingDeviationPoint[] => {
+  const rows = Array.from({ length: months }, (_, index) => {
+    const month = monthKeyOf(addMonths(`${anchorMonth}-01`, index - months + 1));
+    const period = financialMonthRange(month, doc.preferences.startDayOfMonth ?? 1);
+    const complete = compareISO(period.endDate, today) < 0;
+    const observed = movementsForMonth(doc, month).some((movement) =>
+      movement.kind === "expense" && movementCurrency(doc, movement) === currency
+    );
+    return { month, complete, expenseMinor: complete && observed ? (totals(doc, month).expenseAccrualMinor[currency] ?? 0) : null };
+  });
+  const observed = rows.flatMap((row) => row.expenseMinor == null ? [] : [row.expenseMinor]);
+  const averageMinor = observed.length ? Math.round(observed.reduce((sum, value) => sum + value, 0) / observed.length) : null;
+  return rows.map(({ month, expenseMinor }) => ({
+    month,
+    expenseMinor,
+    averageMinor,
+    deviationMinor: expenseMinor == null || averageMinor == null ? null : expenseMinor - averageMinor
+  }));
+};
+
+// Pareto-ready concentration over an anchored window. The last bucket groups the
+// long tail only for presentation; shares always reconcile to the net positive spend.
+export const categoryConcentration = (
+  doc: ProfileDocument,
+  anchorMonth: string,
+  months = 6,
+  currency = "PEN",
+  maxRows = 7
+): CategoryConcentrationPoint[] => {
+  const sums = new Map<string, Minor>();
+  for (let index = months - 1; index >= 0; index--) {
+    const month = monthKeyOf(addMonths(`${anchorMonth}-01`, -index));
+    for (const slice of byCategory(doc, month)) {
+      if (slice.currency !== currency) continue;
+      sums.set(slice.categoryId, (sums.get(slice.categoryId) ?? 0) + slice.amountMinor);
+    }
+  }
+  let ranked = [...sums.entries()]
+    .map(([categoryId, amountMinor]) => ({ categoryId, amountMinor }))
+    .filter((row) => row.amountMinor > 0)
+    .sort((a, b) => b.amountMinor - a.amountMinor);
+  if (maxRows > 1 && ranked.length > maxRows) {
+    ranked = [
+      ...ranked.slice(0, maxRows - 1),
+      { categoryId: "__other__", amountMinor: ranked.slice(maxRows - 1).reduce((sum, row) => sum + row.amountMinor, 0) }
+    ];
+  }
+  const totalMinor = ranked.reduce((sum, row) => sum + row.amountMinor, 0);
+  let cumulativeMinor = 0;
+  return ranked.map((row, index) => {
+    cumulativeMinor += row.amountMinor;
+    return {
+      ...row,
+      sharePercent: totalMinor > 0 ? (row.amountMinor / totalMinor) * 100 : 0,
+      cumulativePercent: index === ranked.length - 1 ? 100 : totalMinor > 0 ? (cumulativeMinor / totalMinor) * 100 : 0
+    };
+  });
+};
+
+// Fixed recorded expense as a share of recorded income. Incomplete months and
+// months without income remain blank because a percentage would imply false precision.
+export const monthlyCommitmentBurden = (
+  doc: ProfileDocument,
+  anchorMonth: string,
+  months = 12,
+  currency = "PEN",
+  today = todayISO()
+): CommitmentBurdenPoint[] => Array.from({ length: months }, (_, index) => {
+  const month = monthKeyOf(addMonths(`${anchorMonth}-01`, index - months + 1));
+  const period = financialMonthRange(month, doc.preferences.startDayOfMonth ?? 1);
+  if (compareISO(period.endDate, today) >= 0) return { month, fixedMinor: null, incomeMinor: null, burdenPercent: null };
+  const monthTotals = totals(doc, month);
+  const fixedMinor = monthTotals.fixedMinor[currency] ?? 0;
+  const incomeMinor = monthTotals.incomeMinor[currency] ?? 0;
+  return {
+    month,
+    fixedMinor,
+    incomeMinor,
+    burdenPercent: incomeMinor > 0 ? (fixedMinor / incomeMinor) * 100 : null
+  };
+});
+
+// Completed observed months only. Margin is money left after recorded expenses;
+// it is deliberately not named "savings" because the ledger cannot know intent.
+export const monthlyMarginTrend = (
+  doc: ProfileDocument,
+  anchorMonth: string,
+  months = 12,
+  currency = "PEN",
+  today = todayISO()
+): MonthlyMarginPoint[] => Array.from({ length: months }, (_, index) => {
+  const month = monthKeyOf(addMonths(`${anchorMonth}-01`, index - months + 1));
+  const period = financialMonthRange(month, doc.preferences.startDayOfMonth ?? 1);
+  const observed = movementsForMonth(doc, month).some((movement) =>
+    movement.kind !== "transfer" && movementCurrency(doc, movement) === currency
+  );
+  if (compareISO(period.endDate, today) >= 0 || !observed) {
+    return { month, incomeMinor: null, expenseMinor: null, marginMinor: null, marginPercent: null };
+  }
+  const monthTotals = totals(doc, month);
+  const incomeMinor = monthTotals.incomeMinor[currency] ?? 0;
+  const expenseMinor = monthTotals.expenseAccrualMinor[currency] ?? 0;
+  const marginMinor = incomeMinor - expenseMinor;
+  return { month, incomeMinor, expenseMinor, marginMinor, marginPercent: incomeMinor > 0 ? (marginMinor / incomeMinor) * 100 : null };
+});
+
+export const incomeSourceConcentration = (
+  doc: ProfileDocument,
+  anchorMonth: string,
+  months = 12,
+  currency = "PEN",
+  maxRows = 7
+): IncomeSourceConcentrationPoint[] => {
+  const firstMonth = monthKeyOf(addMonths(`${anchorMonth}-01`, -months + 1));
+  const sums = new Map<string, Minor>();
+  for (const movement of liveMovements(doc)) {
+    if (movement.kind !== "income" || movementCurrency(doc, movement) !== currency) continue;
+    const month = financialMonthKeyOf(movement.date, doc.preferences.startDayOfMonth ?? 1);
+    if (compareISO(month, firstMonth) < 0 || compareISO(month, anchorMonth) > 0) continue;
+    sums.set(movement.sourceId, (sums.get(movement.sourceId) ?? 0) + movement.amountMinor);
+  }
+  let ranked = [...sums.entries()].map(([sourceId, amountMinor]) => ({ sourceId, amountMinor })).filter((row) => row.amountMinor > 0).sort((a, b) => b.amountMinor - a.amountMinor);
+  if (maxRows > 1 && ranked.length > maxRows) ranked = [
+    ...ranked.slice(0, maxRows - 1),
+    { sourceId: "__other__", amountMinor: ranked.slice(maxRows - 1).reduce((sum, row) => sum + row.amountMinor, 0) }
+  ];
+  const totalMinor = ranked.reduce((sum, row) => sum + row.amountMinor, 0);
+  let cumulativeMinor = 0;
+  return ranked.map((row, index) => {
+    cumulativeMinor += row.amountMinor;
+    return { ...row, sharePercent: totalMinor > 0 ? (row.amountMinor / totalMinor) * 100 : 0, cumulativePercent: index === ranked.length - 1 ? 100 : (cumulativeMinor / totalMinor) * 100 };
+  });
+};
+
+// Aggregate timing profile across completed financial months. Day 1 means the
+// first day of the user's configured cycle, not necessarily the calendar month.
+export const incomeTimingProfile = (
+  doc: ProfileDocument,
+  anchorMonth: string,
+  months = 6,
+  currency = "PEN",
+  today = todayISO()
+): IncomeTimingPoint[] => {
+  const daily = new Array<Minor>(31).fill(0);
+  for (let index = months - 1; index >= 0; index--) {
+    const month = monthKeyOf(addMonths(`${anchorMonth}-01`, -index));
+    const period = financialMonthRange(month, doc.preferences.startDayOfMonth ?? 1);
+    if (compareISO(period.endDate, today) >= 0) continue;
+    const dates = datesInRange(period.startDate, period.endDate);
+    const position = new Map(dates.map((date, dayIndex) => [date, dayIndex]));
+    for (const movement of movementsForMonth(doc, month)) {
+      if (movement.kind !== "income" || movementCurrency(doc, movement) !== currency) continue;
+      const dayIndex = position.get(movement.date);
+      if (dayIndex != null) daily[dayIndex] += movement.amountMinor;
+    }
+  }
+  const totalMinor = daily.reduce((sum, amount) => sum + amount, 0);
+  let cumulativeMinor = 0;
+  return daily.map((incomeMinor, index) => {
+    cumulativeMinor += incomeMinor;
+    return { cycleDay: index + 1, incomeMinor, cumulativePercent: totalMinor > 0 ? (cumulativeMinor / totalMinor) * 100 : 0 };
+  });
+};
+
+const observedCompletedCycles = (doc: ProfileDocument, anchorMonth: string, months: number, currency: string, today: string) =>
+  Array.from({ length: months }, (_, index) => monthKeyOf(addMonths(`${anchorMonth}-01`, index - months + 1)))
+    .map((month) => ({ month, range: financialMonthRange(month, doc.preferences.startDayOfMonth ?? 1) }))
+    .filter(({ month, range }) => compareISO(range.endDate, today) < 0 && movementsForMonth(doc, month).some((movement) =>
+      movement.kind !== "transfer" && movementCurrency(doc, movement) === currency
+    ));
+
+// Expense pressure by week of financial cycle and actual weekday. Amounts are
+// net of refunds; cells are descriptive totals over completed observed cycles.
+export const spendingPressureMatrix = (
+  doc: ProfileDocument,
+  anchorMonth: string,
+  months = 6,
+  currency = "PEN",
+  today = todayISO()
+): SpendingPressureCell[] => {
+  const cycles = observedCompletedCycles(doc, anchorMonth, months, currency, today);
+  const cells = Array.from({ length: 35 }, (_, index) => ({
+    weekIndex: Math.floor(index / 7),
+    weekdayIndex: index % 7,
+    amountMinor: 0,
+    movementCount: 0,
+    observedMonths: cycles.length
+  }));
+  for (const { month, range } of cycles) {
+    const positions = new Map(datesInRange(range.startDate, range.endDate).map((date, index) => [date, index]));
+    for (const movement of movementsForMonth(doc, month)) {
+      if (movement.kind !== "expense" || movementCurrency(doc, movement) !== currency) continue;
+      const dayIndex = positions.get(movement.date);
+      if (dayIndex == null) continue;
+      const weekIndex = Math.min(4, Math.floor(dayIndex / 7));
+      const weekdayIndex = (localNoon(movement.date).getDay() + 6) % 7;
+      const cell = cells[weekIndex * 7 + weekdayIndex];
+      cell.amountMinor += movement.amountMinor * expenseSign(movement);
+      cell.movementCount += 1;
+    }
+  }
+  return cells;
+};
+
+// Average recorded sources and uses for each week of completed observed cycles.
+// Week 5 includes every day after day 28, including short/long cycle differences.
+export const weeklyCashFlowProfile = (
+  doc: ProfileDocument,
+  anchorMonth: string,
+  months = 6,
+  currency = "PEN",
+  today = todayISO()
+): WeeklyCashFlowPoint[] => {
+  const cycles = observedCompletedCycles(doc, anchorMonth, months, currency, today);
+  const rows = Array.from({ length: 5 }, (_, weekIndex) => ({ weekIndex, incomeMinor: 0, expenseMinor: 0 }));
+  for (const { month, range } of cycles) {
+    const positions = new Map(datesInRange(range.startDate, range.endDate).map((date, index) => [date, index]));
+    for (const movement of movementsForMonth(doc, month)) {
+      if (movement.kind === "transfer" || movementCurrency(doc, movement) !== currency) continue;
+      const dayIndex = positions.get(movement.date);
+      if (dayIndex == null) continue;
+      const row = rows[Math.min(4, Math.floor(dayIndex / 7))];
+      if (movement.kind === "income") row.incomeMinor += movement.amountMinor;
+      else row.expenseMinor += movement.amountMinor * expenseSign(movement);
+    }
+  }
+  const divisor = Math.max(1, cycles.length);
+  return rows.map((row) => {
+    const averageIncomeMinor = Math.round(row.incomeMinor / divisor);
+    const averageExpenseMinor = Math.round(row.expenseMinor / divisor);
+    return { weekIndex: row.weekIndex, averageIncomeMinor, averageExpenseMinor, averageMarginMinor: averageIncomeMinor - averageExpenseMinor, observedMonths: cycles.length };
+  });
+};
+
+// Pareto-ready spending days across an anchored window. This shows lumpiness
+// without declaring any day abnormal or assigning a behavioral explanation.
+export const spendingDayConcentration = (
+  doc: ProfileDocument,
+  anchorMonth: string,
+  months = 6,
+  currency = "PEN",
+  maxRows = 7,
+  today = todayISO()
+): SpendingDayConcentrationPoint[] => {
+  const firstMonth = monthKeyOf(addMonths(`${anchorMonth}-01`, -months + 1));
+  const startDate = financialMonthRange(firstMonth, doc.preferences.startDayOfMonth ?? 1).startDate;
+  const anchorEnd = financialMonthRange(anchorMonth, doc.preferences.startDayOfMonth ?? 1).endDate;
+  const endDate = compareISO(anchorEnd, today) < 0 ? anchorEnd : today;
+  const sums = new Map<string, Minor>();
+  for (const movement of liveMovements(doc)) {
+    if (movement.kind !== "expense" || movementCurrency(doc, movement) !== currency || !isWithinRange(movement.date, { startDate, endDate })) continue;
+    sums.set(movement.date, (sums.get(movement.date) ?? 0) + movement.amountMinor * expenseSign(movement));
+  }
+  let ranked = [...sums.entries()].map(([date, amountMinor]) => ({ date, amountMinor })).filter((row) => row.amountMinor > 0).sort((a, b) => b.amountMinor - a.amountMinor || compareISO(a.date, b.date));
+  if (maxRows > 1 && ranked.length > maxRows) ranked = [
+    ...ranked.slice(0, maxRows - 1),
+    { date: "__other__", amountMinor: ranked.slice(maxRows - 1).reduce((sum, row) => sum + row.amountMinor, 0) }
+  ];
+  const totalMinor = ranked.reduce((sum, row) => sum + row.amountMinor, 0);
+  let cumulativeMinor = 0;
+  return ranked.map((row, index) => {
+    cumulativeMinor += row.amountMinor;
+    return { ...row, sharePercent: totalMinor > 0 ? (row.amountMinor / totalMinor) * 100 : 0, cumulativePercent: index === ranked.length - 1 ? 100 : (cumulativeMinor / totalMinor) * 100 };
+  });
+};
+
+// Credit-card facts by financial month. Charges are purchase accruals and payments
+// are transfers into a card; neither is inferred from the other. Every result stays
+// in one currency lane, while debt is the ledger balance at that month's visible end.
+export const monthlyCardFlow = (
+  doc: ProfileDocument,
+  anchorMonth: string,
+  months = 12,
+  currency = "PEN",
+  today = todayISO()
+): MonthlyCardFlowPoint[] => Array.from({ length: months }, (_, index) => {
+  const month = monthKeyOf(addMonths(`${anchorMonth}-01`, index - months + 1));
+  const period = financialMonthRange(month, doc.preferences.startDayOfMonth ?? 1);
+  const asOf = compareISO(period.endDate, today) < 0 ? period.endDate : today;
+  let chargesMinor = 0;
+  let paymentsMinor = 0;
+  for (const movement of movementsForMonth(doc, month)) {
+    if (compareISO(movement.date, asOf) > 0) continue;
+    if (movement.kind === "expense" && movement.paymentMethod === "credit" && movementCurrency(doc, movement) === currency) {
+      chargesMinor += movement.amountMinor * expenseSign(movement);
+    } else if (movement.kind === "transfer" && movement.to.kind === "card" && ledgerCurrency(doc, movement.to) === currency) {
+      paymentsMinor += movement.amountToMinor ?? movement.amountMinor;
+    }
+  }
+  const debtMinor = doc.creditCards
+    .filter(isLive)
+    .reduce((sum, card) => sum + cardDebt(doc, card.id, asOf, currency), 0);
+  return { month, chargesMinor, paymentsMinor, debtMinor };
+});
+
+const goalFundingForPeriod = (
+  doc: ProfileDocument,
+  goalId: string,
+  range: { startDate: string; endDate: string }
+): { contributedMinor: Minor; releasedMinor: Minor } => {
+  const goal = goalById(doc, goalId);
+  if (!goal) return { contributedMinor: 0, releasedMinor: 0 };
+  let contributedMinor = 0;
+  let releasedMinor = 0;
+  if (goal.funding === "earmark") {
+    for (const allocation of doc.savingsAllocations.filter(isLive)) {
+      if (allocation.goalId !== goalId || !isWithinRange(allocation.date, range)) continue;
+      if (allocation.amountMinor >= 0) contributedMinor += allocation.amountMinor;
+      else releasedMinor += -allocation.amountMinor;
+    }
+  } else {
+    for (const movement of liveMovements(doc)) {
+      if (movement.kind !== "transfer" || !isWithinRange(movement.date, range)) continue;
+      if (legIs(movement.to, "savings", goalId, doc)) contributedMinor += movement.amountToMinor ?? movement.amountMinor;
+      if (legIs(movement.from, "savings", goalId, doc)) releasedMinor += movement.amountMinor;
+    }
+  }
+  return { contributedMinor, releasedMinor };
+};
+
+// Historical goal funding remains distinct from cash margin: it includes explicit
+// savings allocations/transfers only. Releases are visible instead of being hidden
+// inside a net number, and the running reserve is evaluated at each month end.
+export const monthlyGoalFunding = (
+  doc: ProfileDocument,
+  anchorMonth: string,
+  months = 12,
+  currency = "PEN",
+  today = todayISO()
+): MonthlyGoalFundingPoint[] => Array.from({ length: months }, (_, index) => {
+  const month = monthKeyOf(addMonths(`${anchorMonth}-01`, index - months + 1));
+  const period = financialMonthRange(month, doc.preferences.startDayOfMonth ?? 1);
+  const asOf = compareISO(period.endDate, today) < 0 ? period.endDate : today;
+  const visibleRange = { startDate: period.startDate, endDate: asOf };
+  let contributedMinor = 0;
+  let releasedMinor = 0;
+  let reservedMinor = 0;
+  for (const goal of doc.savingsGoals.filter((item) => isLive(item) && item.currency === currency)) {
+    const funding = goalFundingForPeriod(doc, goal.id, visibleRange);
+    contributedMinor += funding.contributedMinor;
+    releasedMinor += funding.releasedMinor;
+    reservedMinor += goalReserved(doc, goal.id, asOf);
+  }
+  return { month, contributedMinor, releasedMinor, reservedMinor };
+});
+
+// Pace is an arithmetic comparison, not a return forecast: the recent value is
+// explicit net funding averaged over the last N financial months; the required
+// value is today's remaining target divided by calendar months to the saved date.
+export const goalFundingPace = (
+  doc: ProfileDocument,
+  today = todayISO(),
+  currency = "PEN",
+  sampleMonths = 3
+): GoalFundingPacePoint[] => {
+  const anchorMonth = financialMonthKeyOf(today, doc.preferences.startDayOfMonth ?? 1);
+  const sample = Math.max(1, sampleMonths);
+  return doc.savingsGoals
+    .filter((goal) => isLive(goal) && goal.currency === currency && Boolean(goal.targetDate))
+    .flatMap((goal) => {
+      const progress = goalProgress(doc, goal.id);
+      if (!progress || !goal.targetDate || progress.targetMinor <= 0) return [];
+      let netFundingMinor = 0;
+      for (let index = sample - 1; index >= 0; index--) {
+        const month = monthKeyOf(addMonths(`${anchorMonth}-01`, -index));
+        const period = financialMonthRange(month, doc.preferences.startDayOfMonth ?? 1);
+        const endDate = compareISO(period.endDate, today) < 0 ? period.endDate : today;
+        const funding = goalFundingForPeriod(doc, goal.id, { startDate: period.startDate, endDate });
+        netFundingMinor += funding.contributedMinor - funding.releasedMinor;
+      }
+      const remainingMinor = Math.max(0, progress.targetMinor - progress.reservedMinor);
+      const [todayYear, todayMonth] = today.split("-").map(Number);
+      const [targetYear, targetMonth] = goal.targetDate.split("-").map(Number);
+      const monthsRemaining = Math.max(1, (targetYear - todayYear) * 12 + targetMonth - todayMonth);
+      return [{
+        goalId: goal.id,
+        recentAverageMinor: Math.round(netFundingMinor / sample),
+        requiredMonthlyMinor: remainingMinor > 0 ? Math.round(remainingMinor / monthsRemaining) : 0,
+        reservedMinor: progress.reservedMinor,
+        targetMinor: progress.targetMinor,
+        remainingMinor,
+        targetDate: goal.targetDate,
+        overdue: compareISO(goal.targetDate, today) < 0 && remainingMinor > 0,
+        sampleMonths: sample
+      }];
+    });
+};
+
+// Month-end cash can hide a difficult week. This reconstructs every visible day
+// from liquid account ledgers, preserving the person's financial-month boundary.
+// Drawdown means the largest fall from a prior intramonth high; it is descriptive.
+export const monthlyCashLowPoints = (
+  doc: ProfileDocument,
+  anchorMonth: string,
+  months = 12,
+  currency = "PEN",
+  today = todayISO()
+): MonthlyCashLowPoint[] => Array.from({ length: months }, (_, index) => {
+  const month = monthKeyOf(addMonths(`${anchorMonth}-01`, index - months + 1));
+  const period = financialMonthRange(month, doc.preferences.startDayOfMonth ?? 1);
+  const visibleEndDate = compareISO(period.endDate, today) < 0 ? period.endDate : today;
+  const openingMinor = liquidBalancesByCurrency(doc, addDays(period.startDate, -1))[currency] ?? 0;
+  const dates = compareISO(visibleEndDate, period.startDate) < 0 ? [] : datesInRange(period.startDate, visibleEndDate);
+  let minimumMinor = openingMinor;
+  let minimumDate = period.startDate;
+  let peakMinor = openingMinor;
+  let maxDrawdownMinor = 0;
+  let negativeDays = 0;
+  let daysBelowOpening = 0;
+  let closingMinor = openingMinor;
+  for (const date of dates) {
+    const balanceMinor = liquidBalancesByCurrency(doc, date)[currency] ?? 0;
+    closingMinor = balanceMinor;
+    peakMinor = Math.max(peakMinor, balanceMinor);
+    maxDrawdownMinor = Math.max(maxDrawdownMinor, peakMinor - balanceMinor);
+    if (balanceMinor < minimumMinor) {
+      minimumMinor = balanceMinor;
+      minimumDate = date;
+    }
+    if (balanceMinor < 0) negativeDays += 1;
+    if (balanceMinor < openingMinor) daysBelowOpening += 1;
+  }
+  return { month, openingMinor, minimumMinor, closingMinor, maxDrawdownMinor, negativeDays, daysBelowOpening, minimumDate };
+});
+
+const medianMinor = (sorted: Minor[]): Minor => {
+  if (!sorted.length) return 0;
+  const middle = Math.floor(sorted.length / 2);
+  return sorted.length % 2 === 1 ? sorted[middle] : Math.round((sorted[middle - 1] + sorted[middle]) / 2);
+};
+
+// Purchase frequency and ticket size by financial month. Refunds remain separate
+// from purchases so a returned item cannot masquerade as a tiny new purchase.
+// Percentile 90 uses the nearest-rank definition over the person's own purchases.
+export const monthlyExpenseActivity = (
+  doc: ProfileDocument,
+  anchorMonth: string,
+  months = 12,
+  currency = "PEN",
+  today = todayISO()
+): MonthlyExpenseActivityPoint[] => Array.from({ length: months }, (_, index) => {
+  const month = monthKeyOf(addMonths(`${anchorMonth}-01`, index - months + 1));
+  const period = financialMonthRange(month, doc.preferences.startDayOfMonth ?? 1);
+  const visibleEndDate = compareISO(period.endDate, today) < 0 ? period.endDate : today;
+  const expenses = compareISO(visibleEndDate, period.startDate) < 0
+    ? []
+    : movementsForMonth(doc, month).filter((movement): movement is ExpenseMovement =>
+      movement.kind === "expense"
+      && movementCurrency(doc, movement) === currency
+      && compareISO(movement.date, visibleEndDate) <= 0
+    );
+  const purchases = expenses.filter((movement) => !movement.refundOf).map((movement) => movement.amountMinor).sort((a, b) => a - b);
+  const refundMinor = expenses.filter((movement) => Boolean(movement.refundOf)).reduce((sum, movement) => sum + movement.amountMinor, 0);
+  const grossPurchaseMinor = purchases.reduce((sum, amount) => sum + amount, 0);
+  const purchaseCount = purchases.length;
+  const activeDays = new Set(expenses.filter((movement) => !movement.refundOf).map((movement) => movement.date)).size;
+  const percentileIndex = purchaseCount ? Math.max(0, Math.ceil(purchaseCount * 0.9) - 1) : 0;
+  return {
+    month,
+    purchaseCount,
+    activeDays,
+    grossPurchaseMinor,
+    refundMinor,
+    netExpenseMinor: grossPurchaseMinor - refundMinor,
+    averagePurchaseMinor: purchaseCount ? Math.round(grossPurchaseMinor / purchaseCount) : 0,
+    medianPurchaseMinor: medianMinor(purchases),
+    percentile90Minor: purchases[percentileIndex] ?? 0,
+    largestPurchaseMinor: purchases.at(-1) ?? 0
+  };
+});
+
 export interface BudgetLine {
   id: string;
   usedMinor: Minor;
@@ -365,14 +1169,14 @@ export interface BudgetLine {
   percent: number;
   over: boolean;
 }
-export const budgetPulse = (doc: ProfileDocument, monthKey: string): BudgetLine[] => {
-  const used = new Map(byCategory(doc, monthKey).map((s) => [s.categoryId, s.amountMinor]));
+export const budgetPulse = (doc: ProfileDocument, monthKey: string, currency = "PEN"): BudgetLine[] => {
+  const used = new Map(byCategory(doc, monthKey).filter((slice) => slice.currency === currency).map((s) => [s.categoryId, s.amountMinor]));
   return doc.categories
     .filter((c) => isLive(c) && (c.budgetMinor ?? 0) > 0)
     .map((c) => budgetLine(c.id, used.get(c.id) ?? 0, c.budgetMinor ?? 0));
 };
-export const budgetPulseByGroup = (doc: ProfileDocument, monthKey: string): BudgetLine[] => {
-  const used = new Map(byGroup(doc, monthKey).map((s) => [s.groupId, s.amountMinor]));
+export const budgetPulseByGroup = (doc: ProfileDocument, monthKey: string, currency = "PEN"): BudgetLine[] => {
+  const used = new Map(byGroup(doc, monthKey).filter((slice) => slice.currency === currency).map((s) => [s.groupId, s.amountMinor]));
   return doc.categoryGroups
     .filter((g) => isLive(g) && (g.budgetMinor ?? 0) > 0)
     .map((g) => budgetLine(g.id, used.get(g.id) ?? 0, g.budgetMinor ?? 0));
@@ -394,8 +1198,10 @@ const budgetLine = (id: string, usedMinor: Minor, budgetMinor: Minor): BudgetLin
 export const netWorthByCurrency = (doc: ProfileDocument, asOf?: string): CurrencyTotals => {
   const totals: CurrencyTotals = {};
   for (const acc of doc.accounts.filter(isLive)) addToTotals(totals, acc.currency, accountBalance(doc, acc.id, asOf));
-  for (const g of doc.savingsGoals.filter(isLive)) if (g.funding === "backed") addToTotals(totals, g.currency, goalReserved(doc, g.id));
-  for (const card of doc.creditCards.filter(isLive)) addToTotals(totals, card.currency, -cardDebt(doc, card.id, asOf));
+  for (const g of doc.savingsGoals.filter(isLive)) if (g.funding === "backed") addToTotals(totals, g.currency, goalReserved(doc, g.id, asOf));
+  for (const card of doc.creditCards.filter(isLive)) {
+    for (const currency of cardCurrencies(card)) addToTotals(totals, currency, -cardDebt(doc, card.id, asOf, currency));
+  }
   return totals;
 };
 
@@ -411,10 +1217,8 @@ export const cashFlowForecast = (doc: ProfileDocument, fromDate: string, horizon
   const to = addDays(fromDate, horizonDays);
   const out: ForecastItem[] = [];
   for (const r of doc.recurringRules.filter(isLive)) {
-    if (r.dueDay == null || r.cadence !== "monthly") continue;
-    for (let mo = 0; mo <= monthsBetween(fromDate, to) + 1; mo++) {
-      const date = dayInMonthOf(addMonths(fromDate, mo), r.dueDay);
-      if (compareISO(date, fromDate) >= 0 && compareISO(date, to) <= 0) {
+    for (const date of recurringOccurrenceDates(r, to)) {
+      if (compareISO(date, fromDate) >= 0) {
         out.push({ date, label: r.label, amountMinor: r.amountMinor, kind: r.type });
       }
     }
@@ -430,8 +1234,8 @@ export interface DebtRow {
   cardId: string;
   dueDate?: string;
   currentMinor: Minor;
-  utilization: number;
-  availableMinor: Minor;
+  utilization: number | null;
+  availableMinor: Minor | null;
 }
 export const debtSchedule = (doc: ProfileDocument, today = todayISO()): DebtRow[] =>
   doc.creditCards.filter(isLive).map((card) => ({
@@ -468,7 +1272,7 @@ export const combinedTotal = (totals: CurrencyTotals, prefs: Preferences): Combi
 // ---- shared helpers ------------------------------------------------------------
 
 export const activeMonths = (doc: ProfileDocument): string[] =>
-  [...new Set(liveMovements(doc).map((m) => monthKeyOf(m.date)))].sort();
+  [...new Set(liveMovements(doc).map((movement) => financialMonthKeyOf(movement.date, doc.preferences.startDayOfMonth ?? 1)))].sort();
 
 // Average monthly accrual expense per currency, over the months that have data.
 export const averageMonthlyExpense = (doc: ProfileDocument): CurrencyTotals => {
@@ -485,13 +1289,6 @@ export const averageMonthlyExpense = (doc: ProfileDocument): CurrencyTotals => {
   for (const [cur, total] of Object.entries(sum)) avg[cur] = Math.round(total / divisor);
   return avg;
 };
-
-// months spanned by [a, b], used only to bound the forecast occurrence loop
-function monthsBetween(a: string, b: string): number {
-  const [ay, am] = a.split("-").map(Number);
-  const [by, bm] = b.split("-").map(Number);
-  return (by - ay) * 12 + (bm - am);
-}
 
 // Fixed (committed) expenses this month by category — the base for a "subscription
 // audit": each has a monthly figure that annualizes to ×12.
@@ -525,6 +1322,142 @@ export interface TrendValue {
   minor: Minor;
 }
 
+export interface NetWorthCompositionPoint {
+  month: string;
+  holdingsMinor: Minor;
+  debtMinor: Minor;
+  netWorthMinor: Minor;
+}
+
+export interface ExpenseCoveragePoint {
+  month: string;
+  liquidMinor: Minor;
+  averageExpenseMinor: Minor;
+  coverageMonths: number | null;
+  baselineMonths: number;
+}
+
+const analyticalMonthAsOf = (doc: ProfileDocument, month: string, today: string): string => {
+  const period = financialMonthRange(month, doc.preferences.startDayOfMonth ?? 1);
+  return compareISO(period.endDate, today) < 0 ? period.endDate : today;
+};
+
+// A personal balance sheet through time: what is held in accounts and backed
+// savings, what is owed on cards, and the difference between both. Debt remains a
+// positive amount in the data contract; the chart may plot it below zero for legibility.
+export const netWorthCompositionTrend = (
+  doc: ProfileDocument,
+  anchorMonth: string,
+  months = 12,
+  currency = "PEN",
+  today = todayISO()
+): NetWorthCompositionPoint[] => Array.from({ length: months }, (_, index) => {
+  const month = monthKeyOf(addMonths(`${anchorMonth}-01`, index - months + 1));
+  const asOf = analyticalMonthAsOf(doc, month, today);
+  const accountMinor = balancesByCurrency(doc, asOf)[currency] ?? 0;
+  const backedSavingsMinor = doc.savingsGoals
+    .filter((goal) => isLive(goal) && goal.funding === "backed" && goal.currency === currency)
+    .reduce((sum, goal) => sum + goalReserved(doc, goal.id, asOf), 0);
+  const debtMinor = doc.creditCards
+    .filter(isLive)
+    .reduce((sum, card) => sum + cardDebt(doc, card.id, asOf, currency), 0);
+  const holdingsMinor = accountMinor + backedSavingsMinor;
+  return { month, holdingsMinor, debtMinor, netWorthMinor: holdingsMinor - debtMinor };
+});
+
+// Historical liquidity coverage. Each point divides spendable accounts by the
+// average of up to three observed financial months. The current incomplete month
+// is excluded from its own baseline so month-to-date spending cannot inflate the
+// apparent runway. This is descriptive, not a universal emergency-fund target.
+export const expenseCoverageTrend = (
+  doc: ProfileDocument,
+  anchorMonth: string,
+  months = 12,
+  currency = "PEN",
+  today = todayISO()
+): ExpenseCoveragePoint[] => Array.from({ length: months }, (_, index) => {
+  const month = monthKeyOf(addMonths(`${anchorMonth}-01`, index - months + 1));
+  const period = financialMonthRange(month, doc.preferences.startDayOfMonth ?? 1);
+  const incomplete = compareISO(period.endDate, today) >= 0;
+  const baselineAnchor = incomplete ? monthKeyOf(addMonths(`${month}-01`, -1)) : month;
+  const samples = Array.from({ length: 3 }, (_, sampleIndex) => {
+    const sampleMonth = monthKeyOf(addMonths(`${baselineAnchor}-01`, sampleIndex - 2));
+    return totals(doc, sampleMonth).expenseAccrualMinor[currency] ?? 0;
+  }).filter((value) => value > 0);
+  const averageExpenseMinor = samples.length
+    ? Math.round(samples.reduce((sum, value) => sum + value, 0) / samples.length)
+    : 0;
+  const liquidMinor = liquidBalancesByCurrency(doc, analyticalMonthAsOf(doc, month, today))[currency] ?? 0;
+  return {
+    month,
+    liquidMinor,
+    averageExpenseMinor,
+    coverageMonths: averageExpenseMinor > 0 ? Math.max(0, liquidMinor / averageExpenseMinor) : null,
+    baselineMonths: samples.length
+  };
+});
+
+export interface KnownCashEvent {
+  id: string;
+  date: string;
+  label: string;
+  amountMinor: Minor;
+  kind: "income" | "expense" | "cardDue";
+}
+
+export interface KnownCashForecastPoint {
+  date: string;
+  balanceMinor: Minor;
+  incomeMinor: Minor;
+  outflowMinor: Minor;
+  eventCount: number;
+}
+
+export interface KnownCashForecast {
+  fromDate: string;
+  toDate: string;
+  openingBalanceMinor: Minor;
+  points: KnownCashForecastPoint[];
+  events: KnownCashEvent[];
+}
+
+// A deliberately conservative cash projection: only already-closed card
+// statements are included while recurrence remains unpublished. It does not
+// guess flexible spending, exchange rates, future card purchases, or investment returns.
+export const knownCashForecast = (
+  doc: ProfileDocument,
+  fromDate = todayISO(),
+  horizonDays = 30,
+  currency = "PEN"
+): KnownCashForecast => {
+  const toDate = addDays(fromDate, horizonDays);
+  const events: KnownCashEvent[] = [];
+
+  for (const card of doc.creditCards.filter(isLive)) {
+    const dueDate = nextDueDate(doc, card.id, fromDate);
+    if (!dueDate || compareISO(dueDate, fromDate) <= 0 || compareISO(dueDate, toDate) > 0) continue;
+    const amountMinor = currentStatementBalance(doc, card.id, fromDate, currency);
+    if (amountMinor > 0) events.push({ id: `card:${card.id}:${dueDate}:${currency}`, date: dueDate, label: `Pago ${card.name}`, amountMinor, kind: "cardDue" });
+  }
+
+  events.sort((a, b) => compareISO(a.date, b.date) || a.label.localeCompare(b.label, "es"));
+  const eventsByDate = new Map<string, KnownCashEvent[]>();
+  for (const event of events) eventsByDate.set(event.date, [...(eventsByDate.get(event.date) ?? []), event]);
+
+  const openingBalanceMinor = liquidBalancesByCurrency(doc, fromDate)[currency] ?? 0;
+  let balanceMinor = openingBalanceMinor;
+  const points: KnownCashForecastPoint[] = [{ date: fromDate, balanceMinor, incomeMinor: 0, outflowMinor: 0, eventCount: 0 }];
+  for (const date of datesInRange(addDays(fromDate, 1), toDate)) {
+    const dateEvents = eventsByDate.get(date) ?? [];
+    const incomeMinor = dateEvents.filter((event) => event.kind === "income").reduce((sum, event) => sum + event.amountMinor, 0);
+    const outflowMinor = dateEvents.filter((event) => event.kind !== "income").reduce((sum, event) => sum + event.amountMinor, 0);
+    balanceMinor += incomeMinor - outflowMinor;
+    points.push({ date, balanceMinor, incomeMinor, outflowMinor, eventCount: dateEvents.length });
+  }
+
+  return { fromDate, toDate, openingBalanceMinor, points, events };
+};
+
 // Net worth at each month end for the last `months` (current month uses today).
 export const netWorthTrend = (doc: ProfileDocument, months = 6, currency = "PEN", today = todayISO()): TrendValue[] => {
   const out: TrendValue[] = [];
@@ -537,12 +1470,12 @@ export const netWorthTrend = (doc: ProfileDocument, months = 6, currency = "PEN"
 };
 
 // Card debt at each month end for the last `months` (current month uses today).
-export const cardDebtTrend = (doc: ProfileDocument, cardId: string, months = 6, today = todayISO()): TrendValue[] => {
+export const cardDebtTrend = (doc: ProfileDocument, cardId: string, months = 6, today = todayISO(), currency?: string): TrendValue[] => {
   const out: TrendValue[] = [];
   for (let i = months - 1; i >= 0; i--) {
     const monthDate = addMonths(today, -i);
     const asOf = i === 0 ? today : dayInMonthOf(monthDate, 31);
-    out.push({ month: monthKeyOf(monthDate), minor: cardDebt(doc, cardId, asOf) });
+    out.push({ month: monthKeyOf(monthDate), minor: cardDebt(doc, cardId, asOf, currency) });
   }
   return out;
 };
@@ -558,22 +1491,23 @@ export interface SpendingPace {
 
 // Spending pace + projected close for a month, vs. the user's average monthly spend.
 export const spendingPace = (doc: ProfileDocument, monthKey: string, currency = "PEN", today = todayISO()): SpendingPace => {
+  const period = financialMonthToDate(monthKey, doc.preferences.startDayOfMonth ?? 1, today);
   const spent = totals(doc, monthKey).expenseAccrualMinor[currency] ?? 0;
-  const daysInMonth = Number(dayInMonthOf(`${monthKey}-01`, 31).slice(8, 10));
-  const isCurrent = monthKeyOf(today) === monthKey;
-  const daysElapsed = isCurrent ? Math.max(1, dayOfMonth(today)) : daysInMonth;
-  const projected = Math.round((spent / daysElapsed) * daysInMonth);
+  const daysInMonth = datesInRange(period.startDate, period.endDate).length;
+  const daysElapsed = period.hasStarted ? datesInRange(period.startDate, period.visibleEndDate).length : 0;
+  const projected = daysElapsed > 0 ? Math.round((spent / daysElapsed) * daysInMonth) : 0;
   const average = averageMonthlyExpense(doc)[currency] ?? 0;
   return { spentMinor: spent, projectedMinor: projected, averageMinor: average, pacePercent: average > 0 ? Math.round((projected / average) * 100) : 0, daysElapsed, daysInMonth };
 };
 
 // Expense amount per hour of day (0..23), for a month or all-time. Only movements
 // that carry a `time` are counted; the rest surface as "sin hora" upstream.
-export const expensesByHour = (doc: ProfileDocument, monthKey?: string): Minor[] => {
+export const expensesByHour = (doc: ProfileDocument, monthKey?: string, currency = "PEN"): Minor[] => {
   const buckets = new Array<Minor>(24).fill(0);
-  for (const m of liveMovements(doc)) {
+  const movements = monthKey ? movementsForMonth(doc, monthKey) : liveMovements(doc);
+  for (const m of movements) {
     if (m.kind !== "expense" || !m.time) continue;
-    if (monthKey && monthKeyOf(m.date) !== monthKey) continue;
+    if (movementCurrency(doc, m) !== currency) continue;
     const hour = Number(m.time.slice(0, 2));
     if (Number.isInteger(hour) && hour >= 0 && hour < 24) buckets[hour] += m.amountMinor * expenseSign(m);
   }

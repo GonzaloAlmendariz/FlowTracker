@@ -26,8 +26,8 @@ import {
 } from "../data/model";
 import { bootstrap, freshProfileDocument, type QuarantineItem } from "../data/migrate";
 import { LocalStorageAdapter, Repository, type StorageAdapter } from "../data/repository";
-import { validateMovement, type MovementInput } from "../data/validate";
-import { accountBalance, cardDebt, earmarkedForAccount } from "../data/selectors";
+import { validateAccountHolders, validateDocumentIntegrity, validateMovement, validateProfileAccountHolders, type MovementInput } from "../data/validate";
+import { availableReal, cardCurrencies, cardDebt, goalReserved } from "../data/selectors";
 import { todayISO } from "../data/dates";
 import { mergeDocuments } from "../sync/merge";
 
@@ -60,6 +60,7 @@ const makeChannel = (): BroadcastChannel | null => {
 interface CommitOpts {
   registry?: Registry;
   pushUndo?: boolean;
+  clearUndo?: boolean;
   notice?: StoreNotice | null;
 }
 
@@ -78,7 +79,12 @@ export class FlowStore {
       document: boot.document,
       migratedFromV1: boot.migratedFromV1,
       quarantine: boot.quarantine,
-      notice: boot.quarantine.length ? { kind: "quarantine", message: `${boot.quarantine.length} registro(s) no se pudieron importar y quedaron en cuarentena.` } : null,
+      notice: boot.quarantine.length ? {
+        kind: "quarantine",
+        message: boot.quarantine.length === 1
+          ? "1 registro no se pudo importar y quedó en cuarentena."
+          : `${boot.quarantine.length} registros no se pudieron importar y quedaron en cuarentena.`
+      } : null,
       canUndo: false
     };
     this.channel = makeChannel();
@@ -115,21 +121,46 @@ export class FlowStore {
     this.emit();
   }
 
-  private commit(document: ProfileDocument, opts: CommitOpts = {}) {
+  private writeFailureNotice(write: { ok: boolean; quota?: boolean }): StoreNotice {
+    return {
+      kind: "quota",
+      message: write.quota
+        ? "No hay espacio de almacenamiento; los cambios no se guardaron."
+        : "No se pudo guardar en este navegador."
+    };
+  }
+
+  // Failure changes only the immediately-readable notice. It deliberately does not
+  // emit: subscribers, undo state and the broadcast channel must not observe a commit.
+  private reportWriteFailure(write: { ok: boolean; quota?: boolean }): false {
+    this.snapshot = { ...this.snapshot, notice: this.writeFailureNotice(write) };
+    return false;
+  }
+
+  private commit(document: ProfileDocument, opts: CommitOpts = {}): boolean {
     const registry = opts.registry ?? this.snapshot.registry;
     const stamped: ProfileDocument = { ...document, meta: { updatedAt: now(), schemaVersion: SCHEMA_VERSION } };
-    if (opts.pushUndo !== false) {
+    const write = this.repo.saveProfile(stamped);
+    if (!write.ok) return this.reportWriteFailure(write);
+
+    if (opts.registry !== undefined && registry !== this.snapshot.registry) {
+      const registryWrite = this.repo.saveRegistry(registry);
+      if (!registryWrite.ok) {
+        if (stamped.profileId === this.snapshot.document.profileId) this.repo.saveProfile(this.snapshot.document);
+        else this.repo.removeProfile(stamped.profileId);
+        return this.reportWriteFailure(registryWrite);
+      }
+    }
+
+    if (opts.clearUndo) this.undoStack = [];
+    else if (opts.pushUndo !== false) {
       this.undoStack.push(this.snapshot.document);
       if (this.undoStack.length > 25) this.undoStack.shift();
     }
-    const write = this.repo.saveProfile(stamped);
-    this.repo.saveRegistry(registry);
     const notice: StoreNotice | null =
       opts.notice !== undefined
         ? opts.notice
-        : write.ok
-          ? null
-          : { kind: "quota", message: write.quota ? "No hay espacio de almacenamiento; los cambios no se guardaron." : "No se pudo guardar en este navegador." };
+        : null;
     this.snapshot = {
       registry,
       document: stamped,
@@ -140,6 +171,7 @@ export class FlowStore {
     };
     this.emit();
     this.broadcast(stamped.profileId, stamped.meta.updatedAt);
+    return true;
   }
 
   private setNotice(notice: StoreNotice | null) {
@@ -150,13 +182,16 @@ export class FlowStore {
     if (this.snapshot.notice) this.setNotice(null);
   }
 
-  undo() {
-    const prev = this.undoStack.pop();
-    if (!prev) return;
-    this.repo.saveProfile(prev);
+  undo(): boolean {
+    const prev = this.undoStack.at(-1);
+    if (!prev) return false;
+    const write = this.repo.saveProfile(prev);
+    if (!write.ok) return this.reportWriteFailure(write);
+    this.undoStack.pop();
     this.snapshot = { ...this.snapshot, document: prev, notice: null, canUndo: this.undoStack.length > 0 };
     this.emit();
     this.broadcast(prev.profileId, prev.meta.updatedAt);
+    return true;
   }
 
   // ---- movements ----
@@ -164,45 +199,62 @@ export class FlowStore {
     const res = validateMovement(input, this.snapshot.document);
     if (!res.ok) return this.reject(res.errors[0]);
     const t = now();
-    const movement = { ...input, id: uid("mov"), createdAt: t, updatedAt: t } as Movement;
     const doc = this.snapshot.document;
-    this.commit({ ...doc, movements: [movement, ...doc.movements] });
-    return true;
+    const movement = { ...input, id: uid("mov"), createdAt: t, updatedAt: t } as Movement;
+    return this.commit({ ...doc, movements: [movement, ...doc.movements] });
   }
 
   editMovement(id: string, input: MovementInput): boolean {
     const doc = this.snapshot.document;
     const existing = doc.movements.find((m) => m.id === id);
     if (!existing) return false;
-    const res = validateMovement(input, doc);
+    const res = validateMovement(input, doc, { movementId: id });
     if (!res.ok) return this.reject(res.errors[0]);
     const movement = { ...input, id, createdAt: existing.createdAt, updatedAt: now(), deletedAt: existing.deletedAt } as Movement;
-    this.commit({ ...doc, movements: doc.movements.map((m) => (m.id === id ? movement : m)) });
-    return true;
+    const prospectiveDocument = { ...doc, movements: doc.movements.map((candidate) => (candidate.id === id ? movement : candidate)) };
+    const dependentRefunds = prospectiveDocument.movements.filter((candidate) => candidate.deletedAt == null && candidate.kind === "expense" && candidate.refundOf === id);
+    for (const refund of dependentRefunds) {
+      const dependentResult = validateMovement(refund, prospectiveDocument, { movementId: refund.id });
+      if (!dependentResult.ok) return this.reject(`No puedes editar este gasto porque invalidaría un reembolso asociado: ${dependentResult.errors[0]}`, "blocked");
+    }
+    return this.commit(prospectiveDocument);
   }
 
-  removeMovement(id: string) {
+  removeMovement(id: string): boolean {
     const doc = this.snapshot.document;
-    this.commit({ ...doc, movements: tombstone(doc.movements, id) });
+    const hasLiveRefunds = doc.movements.some((movement) => movement.deletedAt == null && movement.kind === "expense" && movement.refundOf === id);
+    if (hasLiveRefunds) return this.reject("Retira primero los reembolsos asociados a este gasto.", "blocked");
+    return this.commit({ ...doc, movements: tombstone(doc.movements, id) });
   }
 
-  restoreMovement(id: string) {
+  restoreMovement(id: string): boolean {
     const doc = this.snapshot.document;
-    this.commit({ ...doc, movements: doc.movements.map((m) => (m.id === id ? { ...m, deletedAt: undefined, updatedAt: now() } : m)) });
+    const prospective = { ...doc, movements: doc.movements.map((m) => (m.id === id ? { ...m, deletedAt: undefined, updatedAt: now() } : m)) };
+    const prepared = prepareDocument(prospective, doc.profileId, this.snapshot.registry);
+    if (prepared.error) return this.reject(prepared.error, "blocked");
+    return this.commit(prepared.document);
   }
 
   // ---- accounts ----
-  upsertAccount(account: Partial<Account> & { name: string; currency: string; id?: string }): void {
+  upsertAccount(account: Partial<Account> & { name: string; currency: string; id?: string }): boolean {
     const doc = this.snapshot.document;
+    const profile = this.snapshot.registry.profiles.find((candidate) => candidate.id === doc.profileId);
+    if (!profile) return this.reject("El perfil activo no existe.", "blocked");
+    const existing = account.id ? doc.accounts.find((candidate) => candidate.id === account.id) : undefined;
+    const holderProfileIds = profile.kind === "shared"
+      ? [...new Set(account.holderProfileIds ?? existing?.holderProfileIds ?? [])]
+      : undefined;
+    const holderValidation = validateAccountHolders({ name: account.name.trim(), holderProfileIds }, profile, this.snapshot.registry.profiles);
+    if (!holderValidation.ok) return this.reject(holderValidation.errors[0], "blocked");
     const t = now();
-    if (account.id && doc.accounts.some((a) => a.id === account.id)) {
-      this.commit({ ...doc, accounts: doc.accounts.map((a) => (a.id === account.id ? { ...a, ...account, name: account.name.trim(), updatedAt: t } : a)) });
-      return;
+    if (account.id && existing) {
+      return this.commit({ ...doc, accounts: doc.accounts.map((a) => (a.id === account.id ? { ...a, ...account, holderProfileIds, name: account.name.trim(), updatedAt: t } : a)) });
     }
     const created: Account = {
       id: account.id ?? uid("acc"),
       name: account.name.trim(),
       bankName: account.bankName,
+      holderProfileIds,
       kind: account.kind ?? "bank",
       liquidity: account.liquidity,
       currency: account.currency,
@@ -213,62 +265,69 @@ export class FlowStore {
       emoji: account.emoji,
       updatedAt: t
     };
-    this.commit({ ...doc, accounts: [...doc.accounts, created] });
+    return this.commit({ ...doc, accounts: [...doc.accounts, created] });
   }
 
   // Accounts referenced by any live movement are archive-only, never hard-deleted.
-  removeAccount(id: string) {
+  removeAccount(id: string): boolean {
     const doc = this.snapshot.document;
     if (accountInUse(doc, id)) {
-      this.commit({ ...doc, accounts: doc.accounts.map((a) => (a.id === id ? { ...a, archived: true, updatedAt: now() } : a)) }, { notice: { kind: "blocked", message: "La cuenta tiene movimientos: se archivó en vez de borrarse." } });
-      return;
+      return this.commit({ ...doc, accounts: doc.accounts.map((a) => (a.id === id ? { ...a, archived: true, updatedAt: now() } : a)) }, { notice: { kind: "blocked", message: "La cuenta tiene movimientos: se archivó en vez de borrarse." } });
     }
-    this.commit({ ...doc, accounts: tombstone(doc.accounts, id) });
+    return this.commit({ ...doc, accounts: tombstone(doc.accounts, id) });
   }
 
   // ---- credit cards ----
-  upsertCard(card: Partial<CreditCard> & { name: string; currency: string; id?: string }): void {
+  upsertCard(card: Partial<CreditCard> & { name: string; currency: string; id?: string }): boolean {
     const doc = this.snapshot.document;
     const t = now();
     if (card.id && doc.creditCards.some((c) => c.id === card.id)) {
-      this.commit({ ...doc, creditCards: doc.creditCards.map((c) => (c.id === card.id ? { ...c, ...card, name: card.name.trim(), updatedAt: t } : c)) });
-      return;
+      return this.commit({ ...doc, creditCards: doc.creditCards.map((c) => (c.id === card.id ? { ...c, ...card, name: card.name.trim(), updatedAt: t } : c)) });
     }
     const created: CreditCard = {
       id: card.id ?? uid("card"),
       name: card.name.trim(),
       issuerName: card.issuerName,
       currency: card.currency,
+      currencies: card.currencies,
+      creditLineCurrency: card.creditLineCurrency,
       creditLimitMinor: card.creditLimitMinor ?? 0,
+      creditLimitsMinor: card.creditLimitsMinor,
       closingDay: card.closingDay ?? 1,
       dueDay: card.dueDay ?? 15,
       openingDebtMinor: card.openingDebtMinor ?? 0,
+      openingDebtMinorByCurrency: card.openingDebtMinorByCurrency,
       openingAsOf: card.openingAsOf ?? todayISO(),
       colorRole: card.colorRole ?? "debt",
       iconKey: card.iconKey ?? "card",
       emoji: card.emoji,
       updatedAt: t
     };
-    this.commit({ ...doc, creditCards: [...doc.creditCards, created] });
+    return this.commit({ ...doc, creditCards: [...doc.creditCards, created] });
   }
 
   // A card with non-zero debt cannot be deleted (its debt would silently vanish).
   removeCard(id: string): boolean {
     const doc = this.snapshot.document;
-    if (cardDebt(doc, id) !== 0) return this.reject("La tarjeta tiene deuda distinta de cero; salda la deuda antes de borrarla.", "blocked");
-    this.commit({ ...doc, creditCards: tombstone(doc.creditCards, id) });
-    return true;
+    const card = doc.creditCards.find((candidate) => candidate.id === id);
+    if (card && cardCurrencies(card).some((currency) => cardDebt(doc, id, undefined, currency) !== 0)) return this.reject("La tarjeta tiene deuda distinta de cero; salda la deuda en cada moneda antes de borrarla.", "blocked");
+    return this.commit({ ...doc, creditCards: tombstone(doc.creditCards, id) });
   }
 
   // ---- savings ----
-  upsertGoal(goal: Partial<SavingsGoal> & { name: string; currency: string; id?: string }): void {
+  upsertGoal(goal: Partial<SavingsGoal> & { name: string; currency: string; id?: string }): boolean {
     const doc = this.snapshot.document;
     const t = now();
-    if (goal.id && doc.savingsGoals.some((g) => g.id === goal.id)) {
-      this.commit({ ...doc, savingsGoals: doc.savingsGoals.map((g) => (g.id === goal.id ? { ...g, ...goal, name: goal.name.trim(), updatedAt: t } : g)) });
-      return;
+    const existing = goal.id ? doc.savingsGoals.find((candidate) => candidate.id === goal.id) : undefined;
+    if (existing) {
+      const updated = normalizeGoalOwnership({ ...existing, ...goal, name: goal.name.trim(), updatedAt: t }, doc.profileId);
+      const integrityError = goalBackingIntegrityError(updated, doc);
+      if (integrityError) {
+        return this.reject(integrityError, "blocked");
+      }
+      return this.commit({ ...doc, savingsGoals: doc.savingsGoals.map((candidate) => (candidate.id === goal.id ? updated : candidate)) });
     }
-    const created: SavingsGoal = {
+    const created = normalizeGoalOwnership({
       id: goal.id ?? uid("goal"),
       name: goal.name.trim(),
       currency: goal.currency,
@@ -285,37 +344,88 @@ export class FlowStore {
       iconKey: goal.iconKey ?? "goal",
       emoji: goal.emoji,
       updatedAt: t
-    };
-    this.commit({ ...doc, savingsGoals: [...doc.savingsGoals, created] });
+    }, doc.profileId);
+    const integrityError = goalBackingIntegrityError(created, doc);
+    if (integrityError) {
+      return this.reject(integrityError, "blocked");
+    }
+    return this.commit({ ...doc, savingsGoals: [...doc.savingsGoals, created] });
   }
 
-  // Earmark reservation can't exceed the backing account's real balance.
+  // Earmark reservations stay in the account, but consume only its real available
+  // money and record the source account on every allocation for provenance.
   allocateSavings(goalId: string, amountMinor: number, date: string): boolean {
     const doc = this.snapshot.document;
     const goal = doc.savingsGoals.find((g) => g.id === goalId && g.deletedAt == null);
     if (!goal) return false;
-    if (goal.funding === "earmark" && amountMinor > 0 && goal.backingAccountId) {
-      const already = earmarkedForAccount(doc, goal.backingAccountId);
-      const balance = accountBalance(doc, goal.backingAccountId);
-      if (already + amountMinor > balance) return this.reject("La reserva supera el saldo real de la cuenta.", "blocked");
+    if (!Number.isInteger(amountMinor) || amountMinor === 0) return this.reject("El monto de la reserva debe ser un entero de céntimos distinto de cero.");
+    if (goal.funding !== "earmark") return this.reject("Las metas respaldadas reciben aportes mediante una transferencia.");
+    if (!goal.backingAccountId) return this.reject("La reserva necesita una cuenta de respaldo.", "blocked");
+    const backingAccount = doc.accounts.find((account) => account.id === goal.backingAccountId && account.deletedAt == null && !account.archived);
+    if (!backingAccount) return this.reject("La cuenta de respaldo no existe o está archivada.", "blocked");
+    if (backingAccount.currency !== goal.currency) return this.reject("La meta y su cuenta de respaldo deben usar la misma moneda.", "blocked");
+    if (amountMinor < 0 && Math.abs(amountMinor) > goalReserved(doc, goalId)) return this.reject("No puedes liberar más de lo reservado.", "blocked");
+    if (amountMinor > 0 && amountMinor > availableReal(doc, goal.backingAccountId)) {
+      return this.reject("La reserva supera el dinero disponible real de la cuenta de origen.", "blocked");
     }
-    const alloc: SavingsAllocation = { id: uid("alloc"), goalId, amountMinor, date, updatedAt: now() };
-    this.commit({ ...doc, savingsAllocations: [alloc, ...doc.savingsAllocations] });
-    return true;
+    const alloc: SavingsAllocation = { id: uid("alloc"), goalId, accountId: goal.backingAccountId, amountMinor, date, updatedAt: now() };
+    return this.commit({ ...doc, savingsAllocations: [alloc, ...doc.savingsAllocations] });
   }
 
-  removeGoal(id: string) {
+  removeGoal(id: string, options: { forceUntraceable?: boolean } = {}): boolean {
     const doc = this.snapshot.document;
-    this.commit({ ...doc, savingsGoals: tombstone(doc.savingsGoals, id) });
+    const goal = doc.savingsGoals.find((candidate) => candidate.id === id && candidate.deletedAt == null);
+    if (!goal) return false;
+    const reservedMinor = goalReserved(doc, id);
+    if (reservedMinor < 0) return this.reject("La meta tiene un saldo inconsistente; no se puede retirar automáticamente.", "blocked");
+
+    let savingsAllocations = doc.savingsAllocations;
+    let movements = doc.movements;
+    if (reservedMinor > 0 && goal.funding === "earmark") {
+      if (!goal.backingAccountId) return this.reject("No se puede identificar la cuenta de origen de esta reserva.", "blocked");
+      const release: SavingsAllocation = {
+        id: uid("alloc"),
+        goalId: id,
+        accountId: goal.backingAccountId,
+        amountMinor: -reservedMinor,
+        date: todayISO(),
+        updatedAt: now()
+      };
+      savingsAllocations = [release, ...savingsAllocations];
+    } else if (reservedMinor > 0) {
+      const returns = goalReturnPlan(doc, id, reservedMinor, goal.backingAccountId);
+      if (!returns.length) {
+        if (!options.forceUntraceable) return this.reject("No se puede identificar una cuenta real a la cual devolver el aporte.", "blocked");
+        return this.commit(
+          { ...doc, savingsGoals: tombstone(doc.savingsGoals, id) },
+          { notice: { kind: "info", message: `Se retiró ${goal.name}; su saldo antiguo no tenía una cuenta de origen trazable y no se inventó una devolución.` } }
+        );
+      }
+      const t = now();
+      const returnMovements: Movement[] = returns.map(({ accountId, amountMinor }) => ({
+        kind: "transfer",
+        id: uid("mov"),
+        amountMinor,
+        date: todayISO(),
+        note: `Devolución al retirar meta: ${goal.name}`,
+        from: { kind: "savings", id },
+        to: { kind: "account", id: accountId },
+        goalId: id,
+        createdAt: t,
+        updatedAt: t
+      }));
+      movements = [...returnMovements, ...movements];
+    }
+
+    return this.commit({ ...doc, movements, savingsAllocations, savingsGoals: tombstone(doc.savingsGoals, id) });
   }
 
   // ---- categories & groups ----
-  upsertCategory(category: Partial<Category> & { name: string; id?: string }): void {
+  upsertCategory(category: Partial<Category> & { name: string; id?: string }): boolean {
     const doc = this.snapshot.document;
     const t = now();
     if (category.id && doc.categories.some((c) => c.id === category.id)) {
-      this.commit({ ...doc, categories: doc.categories.map((c) => (c.id === category.id ? { ...c, ...category, name: category.name.trim(), updatedAt: t } : c)) });
-      return;
+      return this.commit({ ...doc, categories: doc.categories.map((c) => (c.id === category.id ? { ...c, ...category, name: category.name.trim(), updatedAt: t } : c)) });
     }
     const created: Category = {
       id: category.id ?? uid("cat"),
@@ -328,22 +438,20 @@ export class FlowStore {
       sortOrder: category.sortOrder,
       updatedAt: t
     };
-    this.commit({ ...doc, categories: [...doc.categories, created] });
+    return this.commit({ ...doc, categories: [...doc.categories, created] });
   }
 
   removeCategory(id: string): boolean {
     const doc = this.snapshot.document;
     if (categoryInUse(doc, id)) return this.reject("La categoría tiene movimientos; reasígnalos o archívala.", "blocked");
-    this.commit({ ...doc, categories: tombstone(doc.categories, id) });
-    return true;
+    return this.commit({ ...doc, categories: tombstone(doc.categories, id) });
   }
 
-  upsertCategoryGroup(group: Partial<CategoryGroup> & { name: string; id?: string }): void {
+  upsertCategoryGroup(group: Partial<CategoryGroup> & { name: string; id?: string }): boolean {
     const doc = this.snapshot.document;
     const t = now();
     if (group.id && doc.categoryGroups.some((g) => g.id === group.id)) {
-      this.commit({ ...doc, categoryGroups: doc.categoryGroups.map((g) => (g.id === group.id ? { ...g, ...group, name: group.name.trim(), updatedAt: t } : g)) });
-      return;
+      return this.commit({ ...doc, categoryGroups: doc.categoryGroups.map((g) => (g.id === group.id ? { ...g, ...group, name: group.name.trim(), updatedAt: t } : g)) });
     }
     const created: CategoryGroup = {
       id: group.id ?? uid("grp"),
@@ -354,34 +462,47 @@ export class FlowStore {
       sortOrder: group.sortOrder,
       updatedAt: t
     };
-    this.commit({ ...doc, categoryGroups: [...doc.categoryGroups, created] });
+    return this.commit({ ...doc, categoryGroups: [...doc.categoryGroups, created] });
   }
 
   // Tombstone a group; its categories keep their groupId (they surface as ungrouped).
-  removeCategoryGroup(id: string) {
+  removeCategoryGroup(id: string): boolean {
     const doc = this.snapshot.document;
-    this.commit({ ...doc, categoryGroups: tombstone(doc.categoryGroups, id) });
+    if (doc.categories.some((category) => category.deletedAt == null && category.groupId === id)) {
+      return this.reject("La categoría contiene subcategorías; reasígnalas antes de retirarla.", "blocked");
+    }
+    return this.commit({ ...doc, categoryGroups: tombstone(doc.categoryGroups, id) });
   }
 
   // ---- income sources ----
-  upsertIncomeSource(source: Partial<IncomeSource> & { name: string; id?: string }): void {
+  upsertIncomeSource(source: Partial<IncomeSource> & { name: string; id?: string }): boolean {
     const doc = this.snapshot.document;
     const t = now();
     if (source.id && doc.incomeSources.some((s) => s.id === source.id)) {
-      this.commit({ ...doc, incomeSources: doc.incomeSources.map((s) => (s.id === source.id ? { ...s, ...source, name: source.name.trim(), updatedAt: t } : s)) });
-      return;
+      return this.commit({ ...doc, incomeSources: doc.incomeSources.map((s) => (s.id === source.id ? { ...s, ...source, name: source.name.trim(), updatedAt: t } : s)) });
     }
-    const created: IncomeSource = { id: source.id ?? uid("src"), name: source.name.trim(), colorRole: source.colorRole, iconKey: source.iconKey, emoji: source.emoji, updatedAt: t };
-    this.commit({ ...doc, incomeSources: [...doc.incomeSources, created] });
+    const created: IncomeSource = { id: source.id ?? uid("src"), name: source.name.trim(), parentId: source.parentId, colorRole: source.colorRole, iconKey: source.iconKey, emoji: source.emoji, updatedAt: t };
+    return this.commit({ ...doc, incomeSources: [...doc.incomeSources, created] });
+  }
+
+  removeIncomeSource(id: string): boolean {
+    const doc = this.snapshot.document;
+    if (doc.incomeSources.some((source) => source.deletedAt == null && source.parentId === id)) {
+      return this.reject("La categoría contiene subcategorías; reasígnalas antes de retirarla.", "blocked");
+    }
+    if (doc.movements.some((movement) => movement.deletedAt == null && movement.kind === "income" && movement.sourceId === id)
+      || doc.recurringRules.some((rule) => rule.deletedAt == null && rule.sourceId === id)) {
+      return this.reject("La categoría de ingreso está en uso; reasigna sus movimientos o recurrencias antes de retirarla.", "blocked");
+    }
+    return this.commit({ ...doc, incomeSources: tombstone(doc.incomeSources, id) });
   }
 
   // ---- recurring rules ----
-  upsertRecurringRule(rule: Partial<RecurringRule> & { label: string; type: RecurringRule["type"]; id?: string }): void {
+  upsertRecurringRule(rule: Partial<RecurringRule> & { label: string; type: RecurringRule["type"]; id?: string }): boolean {
     const doc = this.snapshot.document;
     const t = now();
     if (rule.id && doc.recurringRules.some((r) => r.id === rule.id)) {
-      this.commit({ ...doc, recurringRules: doc.recurringRules.map((r) => (r.id === rule.id ? { ...r, ...rule, label: rule.label.trim(), updatedAt: t } : r)) });
-      return;
+      return this.commit({ ...doc, recurringRules: doc.recurringRules.map((r) => (r.id === rule.id ? { ...r, ...rule, label: rule.label.trim(), updatedAt: t } : r)) });
     }
     const created: RecurringRule = {
       id: rule.id ?? uid("rule"),
@@ -393,75 +514,116 @@ export class FlowStore {
       categoryId: rule.categoryId,
       sourceId: rule.sourceId,
       paymentMethod: rule.paymentMethod,
+      paymentMedium: rule.paymentMedium,
       accountId: rule.accountId,
       cardId: rule.cardId,
       behavior: rule.behavior,
+      time: rule.time,
+      autoPost: rule.autoPost,
       startDate: rule.startDate ?? todayISO(),
       endDate: rule.endDate,
       updatedAt: t
     };
-    this.commit({ ...doc, recurringRules: [...doc.recurringRules, created] });
+    return this.commit({ ...doc, recurringRules: [...doc.recurringRules, created] });
   }
 
-  removeRecurringRule(id: string) {
+  removeRecurringRule(id: string): boolean {
     const doc = this.snapshot.document;
-    this.commit({ ...doc, recurringRules: tombstone(doc.recurringRules, id) });
+    return this.commit({ ...doc, recurringRules: tombstone(doc.recurringRules, id) });
   }
 
   // ---- preferences ----
-  setPreference<K extends keyof Omit<Preferences, "updatedAt">>(key: K, value: Preferences[K]): void {
+  setPreference<K extends keyof Omit<Preferences, "updatedAt">>(key: K, value: Preferences[K]): boolean {
     const doc = this.snapshot.document;
-    this.commit({ ...doc, preferences: { ...doc.preferences, [key]: value, updatedAt: now() } }, { pushUndo: false });
+    return this.commit({ ...doc, preferences: { ...doc.preferences, [key]: value, updatedAt: now() } }, { pushUndo: false });
   }
 
   // ---- profiles ----
-  createProfile(name: string, kind: ProfileKind = "personal"): Profile {
-    const { profile, document } = freshProfileDocument(now(), todayISO(), name.trim() || "Nuevo perfil", kind);
-    this.repo.saveProfile(document);
+  createProfile(name: string, kind: ProfileKind = "personal", linkedProfileIds?: string[]): Profile | null {
+    const members = [...new Set(linkedProfileIds ?? [])];
+    if (kind === "shared") {
+      const personalProfileIds = new Set(this.snapshot.registry.profiles.filter((profile) => profile.kind === "personal").map((profile) => profile.id));
+      if (members.length < 2 || members.some((id) => !personalProfileIds.has(id))) {
+        this.reject("Selecciona al menos dos perfiles personales.", "blocked");
+        return null;
+      }
+    }
+    const { profile: freshProfile, document: freshDocument } = freshProfileDocument(now(), todayISO(), name.trim() || "Nuevo perfil", kind);
+    const id = this.snapshot.registry.profiles.some((profile) => profile.id === freshProfile.id) ? uid("p") : freshProfile.id;
+    const profile: Profile = { ...freshProfile, id, linkedProfileIds: kind === "shared" ? members : undefined };
+    const document: ProfileDocument = { ...freshDocument, profileId: id, accounts: kind === "shared" ? [] : freshDocument.accounts };
     const registry: Registry = { ...this.snapshot.registry, activeProfileId: profile.id, profiles: [...this.snapshot.registry.profiles, profile] };
-    this.undoStack = [];
-    this.commit(document, { registry, pushUndo: false });
-    return profile;
+    return this.commit(document, { registry, pushUndo: false, clearUndo: true }) ? profile : null;
   }
 
-  switchProfile(id: string): void {
-    if (id === this.snapshot.registry.activeProfileId) return;
+  switchProfile(id: string): boolean {
+    if (id === this.snapshot.registry.activeProfileId) return true;
     const doc = this.repo.loadProfile(id);
-    if (!doc) return;
+    if (!doc) return false;
     const registry: Registry = { ...this.snapshot.registry, activeProfileId: id };
-    this.repo.saveRegistry(registry);
+    const write = this.repo.saveRegistry(registry);
+    if (!write.ok) return this.reportWriteFailure(write);
     this.undoStack = [];
     this.snapshot = { ...this.snapshot, registry, document: doc, notice: null, canUndo: false };
     this.emit();
+    return true;
   }
 
-  upsertProfile(patch: Partial<Profile> & { id: string }): void {
+  upsertProfile(patch: Partial<Profile> & { id: string }): boolean {
     const registry: Registry = { ...this.snapshot.registry, profiles: this.snapshot.registry.profiles.map((p) => (p.id === patch.id ? { ...p, ...patch, updatedAt: now() } : p)) };
-    this.repo.saveRegistry(registry);
+    const write = this.repo.saveRegistry(registry);
+    if (!write.ok) return this.reportWriteFailure(write);
     this.snapshot = { ...this.snapshot, registry };
     this.emit();
+    return true;
   }
 
   // ---- sync integration ----
-  mergeRemote(remote: ProfileDocument): void {
+  mergeRemote(remote: ProfileDocument): boolean {
     const merged = mergeDocuments(this.snapshot.document, remote);
-    this.commit(merged);
+    const prepared = prepareDocument(merged, this.snapshot.document.profileId, this.snapshot.registry);
+    if (prepared.error) return this.reject(prepared.error, "blocked");
+    return this.commit(prepared.document);
   }
 
-  replaceActive(document: ProfileDocument): void {
-    this.commit({ ...document, profileId: this.snapshot.document.profileId });
+  // A phone-capture device has authority over movements only. Validate the merged ledger
+  // with the same per-movement boundary used for local capture, while preserving every
+  // desktop-owned collection byte-for-byte. Full-document merge remains stricter above.
+  mergeRemoteMovements(remote: ProfileDocument): boolean {
+    const local = this.snapshot.document;
+    if (remote.meta.schemaVersion !== local.meta.schemaVersion) return this.reject("La captura usa una versión de datos incompatible.", "blocked");
+    const movementRemote: ProfileDocument = { ...local, movements: remote.movements, meta: remote.meta };
+    const merged = mergeDocuments(local, movementRemote);
+    for (const movement of merged.movements) {
+      if (movement.deletedAt != null) continue;
+      const result = validateMovement(movement, merged, {
+        movementId: movement.id,
+        allowHistoricalReferences: true,
+        enforceCurrentFunds: false
+      });
+      if (!result.ok) return this.reject(`El movimiento recibido no es válido: ${result.errors[0]}`, "blocked");
+      if (movement.kind === "expense" && movement.recurringRuleId != null
+        && !merged.recurringRules.some((rule) => rule.id === movement.recurringRuleId)) {
+        return this.reject("El movimiento recibido apunta a una recurrencia inexistente.", "blocked");
+      }
+    }
+    return this.commit({ ...local, movements: merged.movements }, { pushUndo: false });
+  }
+
+  replaceActive(document: ProfileDocument): boolean {
+    const prepared = prepareDocument({ ...document, profileId: this.snapshot.document.profileId }, this.snapshot.document.profileId, this.snapshot.registry);
+    if (prepared.error) return this.reject(prepared.error, "blocked");
+    return this.commit(prepared.document);
   }
 
   // Reset the active profile to a fresh seeded document (demo / start over).
-  resetActiveToSeed(): void {
-    this.undoStack = [];
-    this.commit(seedDocument(this.snapshot.document.profileId, now(), todayISO()), { pushUndo: false });
+  resetActiveToSeed(): boolean {
+    return this.commit(seedDocument(this.snapshot.document.profileId, now(), todayISO()), { pushUndo: false, clearUndo: true });
   }
 
   // Explicit only: replaces the active profile with rich fictional data for review.
-  loadDemoData(): void {
-    this.undoStack = [];
-    this.commit(demoDocument(this.snapshot.document.profileId, now(), todayISO()), { pushUndo: false });
+  loadDemoData(): boolean {
+    return this.commit(demoDocument(this.snapshot.document.profileId, now(), todayISO()), { pushUndo: false, clearUndo: true });
   }
 
   // ---- helper: reject an action with a notice, return false ----
@@ -476,6 +638,73 @@ export class FlowStore {
 function tombstone<T extends { id: string; updatedAt: number; deletedAt?: number }>(list: T[], id: string): T[] {
   const t = now();
   return list.map((r) => (r.id === id ? { ...r, deletedAt: t, updatedAt: t } : r));
+}
+
+function normalizeGoalOwnership(goal: SavingsGoal, profileId: string): SavingsGoal {
+  if (!goal.shared) {
+    return { ...goal, shared: undefined, ownerProfileId: undefined, participantProfileIds: undefined };
+  }
+  const participantProfileIds = [...new Set([profileId, ...(goal.participantProfileIds ?? [])].filter(Boolean))];
+  return { ...goal, shared: true, ownerProfileId: profileId, participantProfileIds };
+}
+
+function goalBackingIntegrityError(goal: SavingsGoal, doc: ProfileDocument): string | undefined {
+  if (!goal.backingAccountId) return undefined;
+  const backingAccount = doc.accounts.find((account) => account.id === goal.backingAccountId && account.deletedAt == null && !account.archived);
+  if (!backingAccount) return "La cuenta de respaldo no existe o está archivada.";
+  if (backingAccount.currency !== goal.currency) return "La meta y su cuenta de respaldo deben usar la misma moneda.";
+  return undefined;
+}
+
+function goalReturnPlan(doc: ProfileDocument, goalId: string, reservedMinor: number, fallbackAccountId?: string): Array<{ accountId: string; amountMinor: number }> {
+  const liveAccountIds = new Set(doc.accounts.filter((account) => account.deletedAt == null && !account.archived).map((account) => account.id));
+  const byAccount = new Map<string, number>();
+  for (const movement of doc.movements) {
+    if (movement.deletedAt != null || movement.kind !== "transfer") continue;
+    if (movement.to.kind === "savings" && movement.to.id === goalId && movement.from.kind === "account" && liveAccountIds.has(movement.from.id)) {
+      byAccount.set(movement.from.id, (byAccount.get(movement.from.id) ?? 0) + (movement.amountToMinor ?? movement.amountMinor));
+    }
+    if (movement.from.kind === "savings" && movement.from.id === goalId && movement.to.kind === "account") {
+      byAccount.set(movement.to.id, Math.max(0, (byAccount.get(movement.to.id) ?? 0) - (movement.amountToMinor ?? movement.amountMinor)));
+    }
+  }
+
+  let remaining = reservedMinor;
+  const plan: Array<{ accountId: string; amountMinor: number }> = [];
+  for (const [accountId, tracedMinor] of byAccount) {
+    if (remaining <= 0 || tracedMinor <= 0) continue;
+    const amountMinor = Math.min(tracedMinor, remaining);
+    plan.push({ accountId, amountMinor });
+    remaining -= amountMinor;
+  }
+  if (remaining > 0 && fallbackAccountId && liveAccountIds.has(fallbackAccountId)) {
+    const fallback = plan.find((item) => item.accountId === fallbackAccountId);
+    if (fallback) fallback.amountMinor += remaining;
+    else plan.push({ accountId: fallbackAccountId, amountMinor: remaining });
+    remaining = 0;
+  }
+  return remaining === 0 ? plan : [];
+}
+
+function prepareDocument(document: ProfileDocument, profileId: string, registry: Registry): { document: ProfileDocument; error?: string } {
+  const profile = registry.profiles.find((candidate) => candidate.id === profileId);
+  const sharedMembers = profile?.kind === "shared" ? [...new Set(profile.linkedProfileIds ?? [])] : [];
+  const normalized: ProfileDocument = {
+    ...document,
+    profileId,
+    accounts: document.accounts.map((account) => ({
+      ...account,
+      holderProfileIds: profile?.kind === "shared"
+        ? [...new Set(account.holderProfileIds?.length ? account.holderProfileIds : sharedMembers)]
+        : undefined
+    })),
+    savingsGoals: document.savingsGoals.map((goal) => normalizeGoalOwnership(goal, profileId))
+  };
+  const validation = validateDocumentIntegrity(normalized);
+  if (!validation.ok) return { document: normalized, error: validation.errors[0] };
+  const holderValidation = validateProfileAccountHolders(normalized, registry);
+  if (!holderValidation.ok) return { document: normalized, error: holderValidation.errors[0] };
+  return { document: normalized };
 }
 
 function accountInUse(doc: ProfileDocument, accountId: string): boolean {

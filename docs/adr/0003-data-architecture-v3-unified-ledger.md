@@ -87,8 +87,10 @@ optional literal `emoji?` (see §6). Arrays live in `ProfileDocument`:
 - **`Account`** (asset): `name`, `bankName?`, `kind` (`bank|wallet|cash`),
   `accountType`/`liquidity` (`sueldo|cts|detracciones|ahorro|wallet|efectivo`), `currency`,
   `openingBalance`, `openingAsOf`, `colorRole`, `iconKey`, `emoji?`.
-- **`CreditCard`** (liability): `name`, `issuerName?`, `currency`, `creditLimit`, `closingDay`,
-  `dueDay`, `openingDebt`, `openingAsOf`.
+- **`CreditCard`** (liability): `name`, `issuerName?`, consumption `currency`/`currencies`, one
+  shared `creditLineCurrency` + `creditLimit`, `closingDay`, `dueDay`, and opening debt per
+  currency. Charges, statements, and payments remain in the currency consumed; only shared-line
+  utilization converts the independent debt lanes through the user's dated manual FX rate.
 - **`SavingsGoal`**: `name`, `currency`, `targetAmount`, `targetMode` (`fixed|monthsOfExpenses`),
   `targetDate?`, `funding` (`earmark|backed`), `backingAccountId?`, `shared?`,
   `ownerProfileId?`, `participantProfileIds?`, `colorRole`, `iconKey`, `emoji?`.

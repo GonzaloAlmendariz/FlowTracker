@@ -1,0 +1,245 @@
+// Governed financial calendar shared by Inicio and its Living Kit specimen. It surfaces
+// credit due dates, strong-spend days and income days for the selected month. Peru
+// wall-clock today. Presentational and accessible (roving grid + exact text summary).
+
+import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
+import { motion } from "motion/react";
+import { EASE_OUT, MOTION_DURATION, useMotionReduced } from "./Motion";
+import { cardViews } from "../state/views";
+import { currency, displayCategories, displayTransactions } from "../state/display";
+import { addDays, compareISO, datesInRange, dayInMonthOf, dayOfMonth, financialMonthToDate, isWithinRange, localNoon, monthKeyOf, todayISO } from "../data/dates";
+import { dayMonthLabel } from "../data/format";
+import type { ProfileDocument } from "../data/model";
+import { KIT_CALENDAR_GEOMETRY } from "../visual-kit/foundations";
+import { IconCard, IconInflow, IconOutflow } from "../visual-kit/icons";
+import { DomainPanel, PanelHeading } from "./ProductPrimitives";
+
+const WEEKDAYS = ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"];
+const fullDateFmt = new Intl.DateTimeFormat("es-PE", { weekday: "long", day: "numeric", month: "long" });
+const compactNumber = new Intl.NumberFormat("es-PE", { maximumFractionDigits: 1 });
+const shortMoney = (value: number): string => value >= 1000 ? `S/ ${compactNumber.format(value / 1000)} mil` : `S/ ${compactNumber.format(value)}`;
+const sentenceCase = (value: string): string => value.charAt(0).toUpperCase() + value.slice(1);
+
+const gridForRange = (startDate: string, endDate: string): string[] => {
+  const start = localNoon(startDate);
+  const mondayOffset = (start.getDay() + 6) % 7;
+  const gridStart = addDays(startDate, -mondayOffset);
+  // Preserve the established six-week calendar geometry. A financial period is
+  // at most 31 days, so its complete range always fits inside these 42 cells.
+  return datesInRange(gridStart, addDays(gridStart, 41));
+};
+
+export function FinancialCalendar({ doc, monthKey, expanded = false }: { doc: ProfileDocument; monthKey: string; expanded?: boolean }) {
+  const today = todayISO();
+  const period = financialMonthToDate(monthKey, doc.preferences.startDayOfMonth ?? 1, today);
+  const defaultFocusDay = isWithinRange(today, period) ? today : period.startDate;
+  const [hover, setHover] = useState<string | null>(null);
+  const [selectedDay, setSelectedDay] = useState(defaultFocusDay);
+  const [focusDay, setFocusDay] = useState(defaultFocusDay);
+  const dayRefs = useRef(new Map<string, HTMLButtonElement>());
+  const reduced = useMotionReduced();
+  useEffect(() => {
+    setHover(null);
+    setSelectedDay(defaultFocusDay);
+    setFocusDay(defaultFocusDay);
+  }, [defaultFocusDay]);
+  const txs = displayTransactions(doc).filter((transaction) => transaction.currency === "PEN" && isWithinRange(transaction.date, period));
+  const categoryById = new Map(displayCategories(doc).map((category) => [category.id, category.name]));
+  const spendByDay = new Map<string, number>();
+  const incomeByDay = new Map<string, number>();
+  txs.forEach((t) => {
+    if (t.type === "expense") spendByDay.set(t.date, (spendByDay.get(t.date) ?? 0) + t.amount);
+    else if (t.type === "income") incomeByDay.set(t.date, (incomeByDay.get(t.date) ?? 0) + t.amount);
+  });
+  const spends = [...spendByDay.values()];
+  const avg = spends.length ? spends.reduce((a, b) => a + b, 0) / spends.length : 0;
+  const maxSpend = Math.max(...spends, 1);
+  // "desfase": a day that spends more than a full day's budget allowance
+  // (monthly budget ÷ days in the financial period). Falls back to 1.8× its daily average.
+  const monthlyBudget = (doc.preferences.monthlyExpenseBudgetMinor ?? 0) / 100;
+  const periodDates = datesInRange(period.startDate, period.endDate);
+  const daysInMonth = periodDates.length;
+  const dailyAllowance = monthlyBudget > 0 ? monthlyBudget / daysInMonth : 0;
+  const strong = dailyAllowance > 0 ? dailyAllowance : avg * 1.8;
+  const strongBasis = dailyAllowance > 0 ? "sobre el ritmo del presupuesto" : "muy sobre el promedio del mes";
+
+  // Credit-card due days across every calendar month touched by this financial period.
+  const due = new Map<string, string[]>();
+  const calendarMonths = [...new Set(periodDates.map(monthKeyOf))];
+  cardViews(doc).forEach((c) => {
+    calendarMonths.forEach((calendarMonth) => {
+      const date = dayInMonthOf(`${calendarMonth}-01`, c.dueDay);
+      if (isWithinRange(date, period)) due.set(date, [...(due.get(date) ?? []), c.name]);
+    });
+  });
+
+  const grid = gridForRange(period.startDate, period.endDate);
+  const inMonthDays = periodDates;
+  const strongDays = [...spendByDay.entries()].filter(([, v]) => v >= strong && v > 0);
+  const heat = (v: number) => 0.12 + 0.62 * Math.min(1, v / maxSpend);
+  const inspectedDay = hover ?? selectedDay;
+  const inspectedTransactions = txs.filter((transaction) => transaction.date === inspectedDay);
+  const inspectedSpend = spendByDay.get(inspectedDay) ?? 0;
+  const inspectedIncome = incomeByDay.get(inspectedDay) ?? 0;
+  const inspectedBalance = inspectedIncome - inspectedSpend;
+  const inspectedDue = due.get(inspectedDay) ?? [];
+
+  const moveFocus = (iso: string, delta: number | "first" | "last") => {
+    const current = inMonthDays.indexOf(iso);
+    const targetIndex = delta === "first" ? 0 : delta === "last" ? inMonthDays.length - 1 : current + delta;
+    const target = inMonthDays[targetIndex];
+    if (!target) return;
+    setFocusDay(target);
+    setSelectedDay(target);
+    queueMicrotask(() => dayRefs.current.get(target)?.focus());
+  };
+
+  const onDayKeyDown = (event: KeyboardEvent<HTMLButtonElement>, iso: string) => {
+    const moves: Partial<Record<string, number | "first" | "last">> = {
+      ArrowLeft: -1,
+      ArrowRight: 1,
+      ArrowUp: -7,
+      ArrowDown: 7,
+      Home: "first",
+      End: "last"
+    };
+    const move = moves[event.key];
+    if (move == null) return;
+    event.preventDefault();
+    moveFocus(iso, move);
+  };
+
+  const dayAria = (iso: string): string => {
+    const parts: string[] = [dayOfMonth(iso).toString()];
+    if (spendByDay.get(iso)) parts.push(`gasto ${currency.format(spendByDay.get(iso)!)}${spendByDay.get(iso)! >= strong ? " (fuerte)" : ""}`);
+    if (incomeByDay.get(iso)) parts.push(`ingreso ${currency.format(incomeByDay.get(iso)!)}`);
+    if (due.get(iso)) parts.push(`pago de ${due.get(iso)!.join(", ")}`);
+    if (iso === today) parts.push("hoy");
+    return parts.join(", ");
+  };
+
+  return (
+    <div className={`ov-calendar ${expanded ? "is-expanded" : ""}`}>
+      <div className="ov-cal-weekdays" aria-hidden="true">{WEEKDAYS.map((w, i) => <span key={i}>{w}</span>)}</div>
+      <motion.div className="ov-cal-grid" role="grid" aria-label="Días clave del mes" key={monthKey} initial={reduced ? false : { opacity: 0, y: KIT_CALENDAR_GEOMETRY.revealOffset }} animate={{ opacity: 1, y: 0 }} transition={{ duration: MOTION_DURATION.panel, ease: EASE_OUT }}>
+        {grid.map((iso) => {
+          const inMonth = isWithinRange(iso, period);
+          const isFuture = compareISO(iso, today) > 0;
+          const spend = spendByDay.get(iso) ?? 0;
+          const isStrong = spend >= strong && spend > 0;
+          const hasDue = due.has(iso);
+          const hasIncome = incomeByDay.has(iso);
+          const contents = <>
+              <span className="ov-cal-day-head">
+                <span className="ov-cal-num">{dayOfMonth(iso)}</span>
+                {iso === today && <span className="ov-cal-today">Hoy</span>}
+              </span>
+              {inMonth && (spend > 0 || hasIncome || hasDue) && (
+                <span className="ov-cal-values" aria-hidden="true">
+                  {hasIncome && <span className="is-income">+ {shortMoney(incomeByDay.get(iso)!)}</span>}
+                  {spend > 0 && <span className="is-expense">− {shortMoney(spend)}</span>}
+                  {hasDue && <span className="is-due">Pago</span>}
+                </span>
+              )}
+              <span className="ov-cal-dots" aria-hidden="true">
+                {hasDue && <span className="ov-dot dot-due" title={`Pago: ${due.get(iso)!.join(", ")}`} />}
+                {hasIncome && <span className="ov-dot dot-income" />}
+                {isStrong && <span className="ov-dot dot-strong" />}
+              </span>
+            </>;
+          if (!inMonth) return <span key={iso} role="gridcell" className="ov-cal-day muted" aria-hidden="true">{contents}</span>;
+          return (
+            <button
+              key={iso}
+              ref={(node) => { if (node) dayRefs.current.set(iso, node); else dayRefs.current.delete(iso); }}
+              type="button"
+              role="gridcell"
+              tabIndex={focusDay === iso ? 0 : -1}
+              aria-label={dayAria(iso)}
+              aria-selected={selectedDay === iso}
+              className={`ov-cal-day ${iso === today ? "today" : ""} ${isFuture ? "future" : ""} ${spend > 0 ? "has-spend" : ""} ${isStrong ? "strong" : ""} ${hover === iso ? "is-hover" : ""} ${selectedDay === iso ? "selected" : ""}`}
+              style={spend ? ({ "--day-intensity": heat(spend) } as CSSProperties) : undefined}
+              onFocus={() => { setFocusDay(iso); setSelectedDay(iso); }}
+              onClick={() => setSelectedDay(iso)}
+              onKeyDown={(event) => onDayKeyDown(event, iso)}
+              onMouseEnter={() => setHover(iso)}
+              onMouseLeave={() => setHover(null)}
+            >{contents}</button>
+          );
+        })}
+      </motion.div>
+      <ul className="ov-cal-legend" aria-label="Señales del calendario">
+        <li><span className="ov-dot dot-due" aria-hidden="true" /> Pago de tarjeta</li>
+        <li><span className="ov-dot dot-strong" aria-hidden="true" /> Gasto fuerte</li>
+        <li><span className="ov-dot dot-income" aria-hidden="true" /> Ingreso</li>
+      </ul>
+
+      <aside className="ov-cal-inspector" aria-label={`Detalle del ${fullDateFmt.format(localNoon(inspectedDay))}`}>
+        <header className="ov-cal-inspector-head">
+          <div>
+            <span className="eyebrow">LECTURA DEL DÍA</span>
+            <h3>{sentenceCase(fullDateFmt.format(localNoon(inspectedDay)))}</h3>
+          </div>
+          <span>{inspectedTransactions.length} mov.</span>
+        </header>
+
+        <dl className="ov-cal-day-totals">
+          <div><dt>Entradas</dt><dd className="is-income">{currency.format(inspectedIncome)}</dd></div>
+          <div><dt>Gastos</dt><dd className="is-expense">{currency.format(inspectedSpend)}</dd></div>
+          <div data-flow={inspectedBalance > 0 ? "positive" : inspectedBalance < 0 ? "negative" : "neutral"}><dt>Balance del día</dt><dd>{currency.format(inspectedBalance)}</dd></div>
+        </dl>
+
+        <ul className="ov-cal-ledger" aria-label="Movimientos y pagos del día">
+          {inspectedTransactions.slice(0, 4).map((transaction) => {
+            const MovementIcon = transaction.type === "income" ? IconInflow : IconOutflow;
+            return (
+              <li key={transaction.id}>
+                <span className="ov-cal-ledger-icon" data-kind={transaction.type}><MovementIcon size={15} aria-hidden="true" /></span>
+                <span className="ov-cal-ledger-copy"><strong>{transaction.description}</strong><small>{categoryById.get(transaction.categoryId) ?? (transaction.type === "income" ? "Ingreso" : "Gasto")}</small></span>
+                <strong className={`ov-cal-ledger-amount ${transaction.type === "income" ? "is-income" : "is-expense"}`}>{transaction.type === "income" ? "+" : "−"}{currency.format(transaction.amount)}</strong>
+              </li>
+            );
+          })}
+          {inspectedDue.map((cardName) => (
+            <li key={`due-${cardName}`}>
+              <span className="ov-cal-ledger-icon is-due"><IconCard size={15} aria-hidden="true" /></span>
+              <span className="ov-cal-ledger-copy"><strong>Pago de tarjeta</strong><small>{cardName}</small></span>
+              <span className="ov-cal-ledger-status">Programado</span>
+            </li>
+          ))}
+          {inspectedTransactions.length === 0 && inspectedDue.length === 0 && <li className="is-empty">Sin movimientos registrados.</li>}
+          {inspectedTransactions.length > 4 && <li className="is-more">+{inspectedTransactions.length - 4} movimientos más</li>}
+        </ul>
+
+        <p className="ov-cal-summary" aria-live="polite">
+          <strong>{dayMonthLabel(inspectedDay)}</strong> · {[
+            inspectedSpend ? `gasto ${currency.format(inspectedSpend)}${inspectedSpend >= strong ? " · fuerte" : ""}` : "",
+            inspectedIncome ? `ingreso ${currency.format(inspectedIncome)}` : "",
+            inspectedDue.length ? `pago ${inspectedDue.join(", ")}` : ""
+          ].filter(Boolean).join(" · ") || "sin movimientos"}
+        </p>
+        {dailyAllowance > 0 && <p className="ov-cal-note">Gasto fuerte = {strongBasis} · presupuesto {currency.format(dailyAllowance)}/día.</p>}
+      </aside>
+      <ul className="sr-only">
+        {[...due.entries()].map(([iso, names]) => <li key={`d${iso}`}>{dayOfMonth(iso)}: pago de {names.join(", ")}</li>)}
+        {strongDays.map(([iso, v]) => <li key={`s${iso}`}>{dayOfMonth(iso)}: gasto fuerte {currency.format(v)}</li>)}
+      </ul>
+    </div>
+  );
+}
+
+/** Exact professional calendar surface consumed by Inicio and reviewed in the Visual Kit. */
+export function FinancialCalendarInstrument({ doc, monthKey, movementCount }: { doc: ProfileDocument; monthKey: string; movementCount: number }) {
+  const period = financialMonthToDate(monthKey, doc.preferences.startDayOfMonth ?? 1);
+  const activeDays = new Set(displayTransactions(doc).filter((movement) => isWithinRange(movement.date, period)).map((movement) => movement.date)).size;
+  return (
+    <DomainPanel className="financial-calendar-instrument" aria-label="Calendario financiero del mes">
+      <PanelHeading eyebrow="CALENDARIO FINANCIERO" title="El mes, día a día">
+        <span className="financial-calendar-count">{movementCount} movimiento{movementCount === 1 ? "" : "s"} · {activeDays} días activos</span>
+      </PanelHeading>
+      <div className="financial-calendar-body">
+        <FinancialCalendar doc={doc} monthKey={monthKey} expanded />
+      </div>
+    </DomainPanel>
+  );
+}

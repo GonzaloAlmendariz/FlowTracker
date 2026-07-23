@@ -1,4 +1,4 @@
-import { IconInflow, IconOutflow } from "../lib/icons";
+import { IconInflow, IconOutflow } from "../visual-kit/icons";
 import { compactCurrency, currency, type DisplayCategory, type DisplayTx, type TrendPoint } from "../state/display";
 
 interface DonutChartProps {
@@ -8,14 +8,14 @@ interface DonutChartProps {
 
 export function DonutChart({ transactions, categories }: DonutChartProps) {
   const expenseTransactions = transactions.filter((item) => item.type === "expense");
-  const total = expenseTransactions.reduce((sum, item) => sum + item.amount, 0);
+  const total = expenseTransactions.reduce((sum, item) => sum + (item.refund ? -item.amount : item.amount), 0);
   const segments = categories
     .filter((category) => !category.isIncome)
     .map((category) => ({
       ...category,
       value: expenseTransactions
         .filter((item) => item.categoryId === category.id)
-        .reduce((sum, item) => sum + item.amount, 0)
+        .reduce((sum, item) => sum + (item.refund ? -item.amount : item.amount), 0)
     }))
     .filter((item) => item.value > 0)
     .sort((a, b) => b.value - a.value)
@@ -68,7 +68,7 @@ export function DonutChart({ transactions, categories }: DonutChartProps) {
           })}
         </svg>
         <div className="donut-total" aria-hidden="true">
-          <span>salió</span>
+          <span>gastos</span>
           <strong>{compactCurrency.format(total)}</strong>
         </div>
       </div>

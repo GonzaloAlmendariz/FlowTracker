@@ -14,16 +14,17 @@ describe("guidance layer (factual, not advice)", () => {
   });
   const items = guidance(doc, "2026-07");
 
-  it("emits KPI items, each with a value and a factual detail", () => {
+  it("emits KPI items, each with a value, factual detail and derivation", () => {
     expect(items.length).toBeGreaterThan(0);
     for (const item of items) {
       expect(item.value).toBeTruthy();
       expect(item.detail).toBeTruthy();
+      expect(item.formula).toBeTruthy();
     }
   });
 
   it("never uses advisory or investment language (blacklist)", () => {
-    const blob = [GUIDANCE_DISCLAIMER, ...items.flatMap((i) => [i.label, i.value, i.detail])].join(" ").toLowerCase();
+    const blob = [GUIDANCE_DISCLAIMER, ...items.flatMap((i) => [i.label, i.value, i.detail, i.formula])].join(" ").toLowerCase();
     for (const word of ADVICE_BLACKLIST) expect(blob).not.toContain(word);
   });
 

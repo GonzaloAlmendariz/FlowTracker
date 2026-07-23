@@ -5,157 +5,443 @@ import fs from "node:fs";
 
 const baseUrl = process.argv[2] || "http://127.0.0.1:4173";
 const browser = await chromium.launch({ headless: true });
-const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, acceptDownloads: true });
 const page = await context.newPage();
 const checks = [];
-const record = (id, passed, evidence) => checks.push({ id, passed, evidence });
+const record = (id, passed, evidence) => checks.push({ id, passed: Boolean(passed), evidence });
 
-await page.goto(`${baseUrl}/#overview`, { waitUntil: "networkidle" });
-await page.getByRole("button", { name: "Buscar movimientos" }).click();
-record("global-search", page.url().endsWith("#transactions") && await page.locator("#transaction-search").evaluate((node) => node === document.activeElement), "The global search command opens the movement register and focuses its search field.");
-await page.goto(`${baseUrl}/#overview`, { waitUntil: "networkidle" });
-await page.getByRole("button", { name: "Añadir movimiento" }).click();
-await page.getByPlaceholder("Ej. mercado semanal").fill("Compra de prueba automatizada");
-await page.getByLabel("Monto en soles").fill("123.45");
-await page.getByRole("button", { name: "Transporte" }).click();
-await page.getByRole("button", { name: "Guardar salida" }).click();
+const readActive = () => page.evaluate(() => {
+  const registry = JSON.parse(localStorage.getItem("flowtracker.v3.registry") || "null");
+  const document = registry
+    ? JSON.parse(localStorage.getItem(`flowtracker.v3.profile.${registry.activeProfileId}`) || "null")
+    : null;
+  return { registry, document };
+});
 
-record("movement-success", await page.getByRole("status").filter({ hasText: "Salida agregada" }).count() === 1, "Successful expense creates a non-blocking status confirmation.");
+try {
+  await page.goto(`${baseUrl}/#lab/data`, { waitUntil: "networkidle" });
+  await page.getByRole("button", { name: /Cargar demo completa/ }).click();
+  await page.getByRole("button", { name: "Cargar demo", exact: true }).click();
+  await page.getByRole("status").filter({ hasText: "Demo completa cargada" }).waitFor();
+  const demo = await readActive();
+  record(
+    "v3-demo-fixture",
+    demo.registry?.schemaVersion === 3 && demo.document?.meta?.schemaVersion === 3 && demo.document.movements.length > 20,
+    { registryVersion: demo.registry?.schemaVersion, documentVersion: demo.document?.meta?.schemaVersion, movements: demo.document?.movements?.length }
+  );
 
-await page.getByRole("link", { name: /Movimientos/ }).first().click();
-record("movement-visible", await page.getByText("Compra de prueba automatizada").count() === 1, "New expense appears in the movement register without reload.");
+  await page.goto(`${baseUrl}/#inicio/tarjetas`, { waitUntil: "networkidle" });
+  const homeArchitecture = await page.evaluate(() => ({
+    route: window.location.hash,
+    carousels: document.querySelectorAll(".home-view .card-carousel").length,
+    budgets: document.querySelectorAll('.home-view .budget-pulse[aria-label="Pulso del presupuesto"]').length,
+    recent: document.querySelectorAll('.home-view .recent-section[aria-label="Actividad reciente"]').length,
+    budgetRows: document.querySelectorAll(".home-view .budget-item").length,
+    recentRows: document.querySelectorAll(".home-view .recent-section .transaction-row").length,
+    metricBands: document.querySelectorAll(".home-view .metrics-strip").length,
+    overviewKpis: document.querySelectorAll(".home-view .overview-kpis").length,
+    selectedHomeTabs: document.querySelectorAll('[aria-label="Vistas de Inicio"] [role="tab"][aria-selected="true"]').length
+  }));
+  record("home-executive-architecture", homeArchitecture.route === "#inicio/tarjetas"
+    && homeArchitecture.carousels === 1
+    && homeArchitecture.budgets === 1
+    && homeArchitecture.recent === 1
+    && homeArchitecture.budgetRows === 3
+    && homeArchitecture.recentRows === 5
+    && homeArchitecture.metricBands === 0
+    && homeArchitecture.overviewKpis === 0
+    && homeArchitecture.selectedHomeTabs === 2, homeArchitecture);
+  await page.getByRole("button", { name: "Buscar gastos" }).click();
+  await page.waitForURL(/#gastos\/movimientos$/);
+  const search = page.locator("#transaction-search");
+  record("expense-search-focus", await search.evaluate((node) => node === document.activeElement), "La acción global abre Gastos y enfoca el buscador real.");
 
-const persisted = await page.evaluate(() => JSON.parse(localStorage.getItem("flow-catcher.transactions") || "[]"));
-record("local-persistence", persisted.some((item) => item.description === "Compra de prueba automatizada" && item.amount === 123.45), "The movement is serialized in local browser storage.");
+  await search.fill("cafe");
+  await page.getByText("Café camino al trabajo", { exact: true }).waitFor();
+  const accentRows = await page.locator(".search-results .transaction-row").count();
+  record(
+    "expense-search-accent",
+    accentRows === 1 && await page.locator("#expense-search-summary").getByText(/^1 de /).count() === 1,
+    { rows: accentRows, summary: await page.locator("#expense-search-summary").textContent() }
+  );
 
-await page.getByRole("button", { name: "Editar Compra de prueba automatizada" }).click();
-const editPrefill = {
-  description: await page.getByPlaceholder("Ej. mercado semanal").inputValue(),
-  amount: await page.getByLabel("Monto en soles").inputValue(),
-  title: await page.getByRole("heading", { name: "Editar salida" }).count()
-};
-record("movement-edit-prefill", editPrefill.description === "Compra de prueba automatizada" && editPrefill.amount === "123.45" && editPrefill.title === 1, editPrefill);
-await page.getByPlaceholder("Ej. mercado semanal").fill("Compra corregida automatizada");
-await page.getByLabel("Monto en soles").fill("100.25");
-await page.getByRole("button", { name: "Fijo" }).click();
-await page.getByRole("button", { name: "Salud" }).click();
-await page.getByRole("button", { name: "Guardar cambios" }).click();
-await page.waitForTimeout(50);
-const editedMovement = await page.evaluate(() => JSON.parse(localStorage.getItem("flow-catcher.transactions") || "[]"));
-record("movement-edit-persistence", editedMovement.some((item) => item.description === "Compra corregida automatizada" && item.amount === 100.25 && item.behavior === "fixed" && item.categoryId === "health") && !editedMovement.some((item) => item.description === "Compra de prueba automatizada"), "Editing replaces the persisted movement and recalculates its governed fields without creating a duplicate.");
+  await search.fill("plin");
+  await page.getByText("Taxi de regreso", { exact: true }).waitFor();
+  record("expense-search-medium", await page.locator(".search-results .transaction-row").count() === 1, "La búsqueda incluye el medio de pago, no sólo la descripción.");
 
-await page.getByRole("button", { name: "Eliminar Compra corregida automatizada" }).click();
-record("movement-delete-safeguard", await page.getByRole("button", { name: "Conservar" }).evaluate((node) => node === document.activeElement), "Destructive confirmation appears inline and initially focuses the safe action.");
-await page.getByRole("button", { name: "Conservar" }).click();
-await page.waitForFunction(() => document.activeElement?.getAttribute("aria-label") === "Eliminar Compra corregida automatizada");
-record("movement-delete-cancel", await page.getByText("Compra corregida automatizada").count() === 1 && await page.getByRole("button", { name: "Eliminar Compra corregida automatizada" }).evaluate((node) => node === document.activeElement), "Cancelling deletion preserves the movement and returns focus to its trigger.");
-await page.getByRole("button", { name: "Eliminar Compra corregida automatizada" }).click();
-await page.getByRole("button", { name: "Confirmar eliminación" }).click();
-await page.waitForTimeout(50);
-const afterMovementRemoval = await page.evaluate(() => JSON.parse(localStorage.getItem("flow-catcher.transactions") || "[]"));
-record("movement-delete-persistence", !afterMovementRemoval.some((item) => item.description === "Compra corregida automatizada") && await page.getByText("Compra corregida automatizada").count() === 0 && await page.locator("#transaction-search").evaluate((node) => node === document.activeElement), "Confirmed deletion removes the movement from UI and local persistence, then restores focus to the register search.");
+  await page.getByRole("button", { name: "Limpiar búsqueda" }).click();
+  record("expense-search-clear", await search.inputValue() === "" && await page.locator(".expense-group:not(.search-results)").count() === 2, "Al limpiar reaparece la organización Fijo/Flexible.");
 
-await page.getByRole("button", { name: "Salidas" }).click();
-const visibleIncome = await page.getByText("Sueldo mensual").count();
-record("transaction-filter", visibleIncome === 0, "Expense filter removes income rows from the rendered register.");
+  await page.getByRole("button", { name: /Añadir gasto/ }).click();
+  const dialog = page.getByRole("dialog");
+  const movementDescription = dialog.getByPlaceholder("Ej. mercado semanal");
+  await movementDescription.evaluate((node) => { node.dataset.stabilityProbe = "mounted"; });
+  const movementGeometryBeforeTyping = await page.evaluate(() => {
+    const surface = document.querySelector(".movement-dialog");
+    const body = document.querySelector(".dialog-body");
+    const actions = document.querySelector(".dialog-actions");
+    const rect = surface?.getBoundingClientRect();
+    return {
+      top: rect?.top ?? -1,
+      height: rect?.height ?? -1,
+      transform: surface ? getComputedStyle(surface).transform : "missing",
+      surfaceOverflow: surface ? getComputedStyle(surface).overflowY : "missing",
+      bodyOverflow: body ? getComputedStyle(body).overflowY : "missing",
+      actionsBottom: actions?.getBoundingClientRect().bottom ?? Number.POSITIVE_INFINITY,
+      viewportHeight: window.innerHeight
+    };
+  });
+  await movementDescription.pressSequentially("Mercado", { delay: 18 });
+  const movementGeometryAfterTyping = await page.evaluate(() => {
+    const surface = document.querySelector(".movement-dialog");
+    const input = document.querySelector('input[placeholder="Ej. mercado semanal"]');
+    const rect = surface?.getBoundingClientRect();
+    return {
+      top: rect?.top ?? -1,
+      height: rect?.height ?? -1,
+      active: document.activeElement === input,
+      probe: input?.getAttribute("data-stability-probe"),
+      dialogs: document.querySelectorAll('[role="dialog"]').length
+    };
+  });
+  record(
+    "movement-dialog-typing-stability",
+    movementGeometryBeforeTyping.transform === "none"
+      && movementGeometryBeforeTyping.surfaceOverflow === "hidden"
+      && movementGeometryBeforeTyping.bodyOverflow === "auto"
+      && movementGeometryBeforeTyping.actionsBottom <= movementGeometryBeforeTyping.viewportHeight
+      && Math.abs(movementGeometryAfterTyping.top - movementGeometryBeforeTyping.top) < 0.25
+      && Math.abs(movementGeometryAfterTyping.height - movementGeometryBeforeTyping.height) < 0.25
+      && movementGeometryAfterTyping.active
+      && movementGeometryAfterTyping.probe === "mounted"
+      && movementGeometryAfterTyping.dialogs === 1,
+    { before: movementGeometryBeforeTyping, after: movementGeometryAfterTyping }
+  );
+  const initialCategoryGroup = dialog.locator('.category-group-grid [role="radio"][aria-checked="true"]');
+  const initialCategoryGroupLabel = await initialCategoryGroup.getAttribute("aria-label");
+  await dialog.getByRole("radio", { name: /^Estilo de vida,/ }).click();
+  const categoryTransition = await page.evaluate(() => {
+    const panel = document.querySelector(".subcategory-panel");
+    const animations = panel?.getAnimations().map((animation) => Number(animation.effect?.getComputedTiming().duration ?? 0)) ?? [];
+    return {
+      group: panel?.getAttribute("data-category-group"),
+      mode: panel?.getAttribute("data-transition"),
+      options: [...document.querySelectorAll('.subcategory-grid [role="radio"]')].map((node) => node.textContent?.trim()),
+      selected: document.querySelectorAll('.subcategory-grid [role="radio"][aria-checked="true"]').length,
+      animationCount: animations.length,
+      maxDuration: Math.max(0, ...animations)
+    };
+  });
+  record(
+    "movement-category-hierarchy",
+    initialCategoryGroupLabel?.startsWith("Esenciales,")
+      && categoryTransition.group === "g-lifestyle"
+      && categoryTransition.mode === "pointer"
+      && categoryTransition.options.length === 2
+      && categoryTransition.options.some((label) => label?.includes("Tiempo libre"))
+      && categoryTransition.options.some((label) => label?.includes("Regalos"))
+      && categoryTransition.selected === 0
+      && categoryTransition.animationCount > 0
+      && categoryTransition.maxDuration <= 220,
+    { initialCategoryGroupLabel, ...categoryTransition }
+  );
+  await dialog.getByRole("radio", { name: /^Esenciales,/ }).click();
+  await movementDescription.fill("Compra de prueba automatizada");
+  await dialog.getByLabel("Monto en soles").fill("123.45");
+  await dialog.getByRole("radio", { name: "Transporte", exact: true }).click();
+  await dialog.getByRole("button", { name: "Guardar gasto" }).click();
+  await page.waitForTimeout(150);
+  const created = await readActive();
+  const createdMovements = created.document.movements.filter((movement) => movement.note === "Compra de prueba automatizada");
+  if (createdMovements.length !== 1) {
+    const debug = {
+      dialogs: await page.getByRole("dialog").count(),
+      alerts: await page.getByRole("alert").allTextContents(),
+      statuses: await page.getByRole("status").allTextContents()
+    };
+    throw new Error(`No se persistió el gasto de prueba: ${JSON.stringify(debug)}`);
+  }
+  record(
+    "movement-create-v3",
+    createdMovements[0].kind === "expense" && createdMovements[0].amountMinor === 12345 && createdMovements[0].categoryId === "transport" && await page.getByRole("status").filter({ hasText: "Gasto agregado" }).count() === 1,
+    createdMovements[0]
+  );
 
-await page.getByRole("link", { name: /Plan/ }).first().click();
-await page.getByRole("button", { name: "Nueva categoría" }).click();
-await page.getByPlaceholder("Ej. Mascotas").fill("Mascotas");
-await page.locator(".inline-category-form").getByPlaceholder("0").fill("260");
-await page.getByRole("button", { name: "Crear categoría" }).click();
-record("category-personalization", await page.getByText("Mascotas", { exact: true }).count() === 1, "A custom category with a monthly plan is added to the governed icon list.");
-await page.waitForTimeout(50);
-await page.reload({ waitUntil: "networkidle" });
-const storedCategories = await page.evaluate(() => JSON.parse(localStorage.getItem("flow-catcher.categories.v1") || "[]"));
-record("category-persistence", storedCategories.some((item) => item.name === "Mascotas" && item.budget === 260) && await page.getByText("Mascotas", { exact: true }).count() === 1, "The custom category is serialized safely and restored after a full reload.");
+  await page.getByRole("button", { name: "Editar Compra de prueba automatizada" }).click();
+  const editDialog = page.getByRole("dialog");
+  const editPrefill = {
+    description: await editDialog.getByPlaceholder("Ej. mercado semanal").inputValue(),
+    amount: await editDialog.getByLabel("Monto en soles").inputValue(),
+    title: await editDialog.getByRole("heading", { name: "Editar gasto" }).count(),
+    categoryGroup: (await editDialog.locator('.category-group-grid [aria-checked="true"]').innerText()).trim(),
+    subcategory: (await editDialog.locator('.subcategory-grid [aria-checked="true"]').innerText()).trim()
+  };
+  record(
+    "movement-edit-prefill",
+    editPrefill.description === "Compra de prueba automatizada" &&
+      editPrefill.amount === "123.45" &&
+      editPrefill.title === 1 &&
+      editPrefill.categoryGroup.includes("Esenciales") &&
+      editPrefill.subcategory.includes("Transporte"),
+    editPrefill
+  );
+  await editDialog.getByPlaceholder("Ej. mercado semanal").fill("Compra corregida automatizada");
+  await editDialog.getByLabel("Monto en soles").fill("100.25");
+  await editDialog.getByRole("radio", { name: "Fijo", exact: true }).click();
+  await editDialog.getByRole("radio", { name: "Salud", exact: true }).click();
+  await editDialog.getByRole("button", { name: "Guardar cambios" }).click();
+  await page.getByRole("status").filter({ hasText: "Movimiento actualizado" }).waitFor();
+  const edited = await readActive();
+  const editedMovements = edited.document.movements.filter((movement) => movement.note === "Compra corregida automatizada");
+  record(
+    "movement-edit-v3",
+    editedMovements.length === 1 && editedMovements[0].amountMinor === 10025 && editedMovements[0].behavior === "fixed" && editedMovements[0].categoryId === "health" && !edited.document.movements.some((movement) => movement.note === "Compra de prueba automatizada"),
+    editedMovements[0]
+  );
 
-await page.getByRole("button", { name: "Editar Mascotas" }).click();
-await page.getByLabel("Nombre de Mascotas").fill("Mascotas y cuidado");
-await page.getByLabel("Plan mensual para Mascotas").fill("320");
-await page.getByRole("button", { name: "Guardar cambios" }).click();
-await page.waitForTimeout(50);
-await page.reload({ waitUntil: "networkidle" });
-const editedCustom = await page.evaluate(() => JSON.parse(localStorage.getItem("flow-catcher.categories.v1") || "[]"));
-record("custom-category-edit", editedCustom.some((item) => item.name === "Mascotas y cuidado" && item.budget === 320) && await page.getByText("Mascotas y cuidado", { exact: true }).count() === 1, "A custom category name and budget survive reload after editing.");
+  await page.getByRole("button", { name: "Eliminar Compra corregida automatizada" }).click();
+  const preserve = page.getByRole("button", { name: "Conservar" });
+  record("movement-delete-safe-focus", await preserve.evaluate((node) => node === document.activeElement), "La confirmación destructiva enfoca primero la acción segura.");
+  await preserve.click();
+  const deleteTrigger = page.getByRole("button", { name: "Eliminar Compra corregida automatizada" });
+  await page.waitForFunction(() => document.activeElement?.getAttribute("aria-label") === "Eliminar Compra corregida automatizada");
+  record("movement-delete-cancel", await deleteTrigger.count() === 1 && await deleteTrigger.evaluate((node) => node === document.activeElement), "Cancelar preserva el dato y devuelve el foco al disparador.");
+  await deleteTrigger.click();
+  await page.getByRole("button", { name: "Confirmar eliminación" }).click();
+  await page.getByRole("status").filter({ hasText: "Movimiento eliminado" }).waitFor();
+  await page.waitForFunction(() => document.activeElement !== document.body && Boolean(document.querySelector("main")?.contains(document.activeElement)));
+  const deleted = await readActive();
+  const tombstone = deleted.document.movements.find((movement) => movement.note === "Compra corregida automatizada");
+  const deleteFocusRecovered = await page.evaluate(() => document.activeElement !== document.body && Boolean(document.querySelector("main")?.contains(document.activeElement)));
+  record(
+    "movement-delete-tombstone",
+    typeof tombstone?.deletedAt === "number" && await page.getByText("Compra corregida automatizada", { exact: true }).count() === 0 && deleteFocusRecovered,
+    { deletedAt: tombstone?.deletedAt, deleteFocusRecovered }
+  );
 
-await page.getByRole("button", { name: "Editar Vivienda" }).click();
-await page.getByLabel("Nombre de Vivienda").fill("Hogar");
-await page.getByLabel("Plan mensual para Vivienda").fill("2000");
-await page.getByRole("button", { name: "Guardar cambios" }).click();
-await page.waitForTimeout(50);
-await page.reload({ waitUntil: "networkidle" });
-const editedDefault = await page.evaluate(() => JSON.parse(localStorage.getItem("flow-catcher.categories.v1") || "[]"));
-record("default-category-override", editedDefault.some((item) => item.id === "housing" && item.name === "Hogar" && item.budget === 2000) && await page.getByText("Hogar", { exact: true }).count() === 1, "A predetermined category can be renamed and re-budgeted without replacing its governed icon.");
+  await page.getByRole("tab", { name: "Categorías" }).first().click();
+  await page.getByRole("button", { name: "Nueva subcategoría" }).click();
+  const categoryForm = page.locator(".inline-category-form");
+  await categoryForm.getByPlaceholder("Ej. Mascotas").fill("Mascotas");
+  await categoryForm.getByRole("combobox", { name: "Categoría padre" }).click();
+  await page.getByRole("option", { name: "Estilo de vida" }).click();
+  await categoryForm.getByRole("button", { name: "Crear subcategoría" }).click();
+  await page.getByText("Mascotas", { exact: true }).waitFor();
+  await page.getByRole("tab", { name: "Presupuesto" }).first().click();
+  const budgetHierarchy = await page.evaluate(() => {
+    const general = document.querySelector('.budget-level[data-level="general"]');
+    const allocation = document.querySelector(".budget-allocation");
+    const distribution = document.querySelector(".budget-distribution");
+    const generalTop = general?.getBoundingClientRect().top ?? Number.POSITIVE_INFINITY;
+    const allocationTop = allocation?.getBoundingClientRect().top ?? Number.POSITIVE_INFINITY;
+    const distributionTop = distribution?.getBoundingClientRect().top ?? Number.POSITIVE_INFINITY;
+    return {
+      monthlyOverviews: document.querySelectorAll(".budget-monthly-overview").length,
+      allocationMaps: document.querySelectorAll(".budget-allocation").length,
+      distributions: document.querySelectorAll(".budget-distribution").length,
+      categories: document.querySelectorAll('.budget-level[data-level="category"]').length,
+      subcategories: document.querySelectorAll('.budget-level[data-level="subcategory"]').length,
+      allocationLabel: document.querySelector(".budget-allocation-track")?.getAttribute("aria-label") ?? "",
+      ordered: generalTop < allocationTop && allocationTop < distributionTop
+    };
+  });
+  record(
+    "expense-budget-visual-hierarchy",
+    budgetHierarchy.monthlyOverviews === 1
+      && budgetHierarchy.allocationMaps === 1
+      && budgetHierarchy.distributions === 1
+      && budgetHierarchy.categories > 0
+      && budgetHierarchy.subcategories > 0
+      && budgetHierarchy.allocationLabel.includes("asignados a categorías")
+      && budgetHierarchy.ordered,
+    budgetHierarchy
+  );
+  const categoryBudgetRow = page.locator('.budget-level[data-level="subcategory"]', { hasText: "Mascotas" });
+  await categoryBudgetRow.getByRole("button", { name: "Editar presupuesto de Mascotas" }).click();
+  await categoryBudgetRow.getByLabel("Monto mensual").fill("260");
+  await categoryBudgetRow.getByRole("button", { name: "Guardar" }).click();
+  const categorized = await readActive();
+  const customCategory = categorized.document.categories.find((category) => category.name === "Mascotas");
+  record("category-create-v3", customCategory?.id.startsWith("cat-") && customCategory.groupId === "g-lifestyle" && customCategory.budgetMinor === 26000 && customCategory.colorRole === "custom", customCategory);
 
-await page.getByRole("button", { name: "Editar Mascotas y cuidado" }).click();
-await page.getByRole("button", { name: "Retirar" }).click();
-await page.getByRole("button", { name: "Confirmar retiro" }).click();
-await page.waitForTimeout(50);
-const afterRemoval = await page.evaluate(() => JSON.parse(localStorage.getItem("flow-catcher.categories.v1") || "[]"));
-record("custom-category-removal", !afterRemoval.some((item) => item.id?.startsWith("custom-")) && await page.getByText("Mascotas y cuidado", { exact: true }).count() === 0, "An unused custom category is removed only after an explicit confirmation step.");
+  await page.getByRole("button", { name: "Buscar gastos" }).click();
+  await search.waitFor({ state: "visible" });
+  await page.waitForFunction(() => document.activeElement?.id === "transaction-search");
+  record(
+    "search-from-category-editor",
+    await search.isVisible() && await search.evaluate((node) => node === document.activeElement),
+    "Buscar gastos cierra el editor de categorías antes de enfocar la consulta."
+  );
 
-await page.getByRole("link", { name: /Reportes/ }).first().click();
-const [download] = await Promise.all([
-  page.waitForEvent("download"),
-  page.getByRole("button", { name: /Exportar lectura mensual/ }).click()
-]);
-record("report-export", download.suggestedFilename() === "flow-catcher-julio-2026.csv", { filename: download.suggestedFilename() });
+  await page.getByRole("link", { name: "Análisis", exact: true }).click();
+  await page.getByRole("tab", { name: "Reportes" }).click();
+  const [csvDownload] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByRole("button", { name: /Exportar CSV/ }).click()
+  ]);
+  const csvPath = await csvDownload.path();
+  const csv = csvPath ? fs.readFileSync(csvPath, "utf8") : "";
+  record("analysis-export", /^flowtracker-reporte-\d{4}-\d{2}\.csv$/.test(csvDownload.suggestedFilename()) && csv.includes('"fecha","descripcion","tipo"'), { filename: csvDownload.suggestedFilename(), bytes: csv.length });
 
-await page.getByRole("link", { name: /Ajustes/ }).first().click();
-await page.getByRole("switch", { name: "Activar movimiento" }).click();
-await page.getByRole("switch", { name: "Activar vista compacta" }).click();
-const preferences = await page.evaluate(() => ({ motion: document.documentElement.dataset.motion, density: document.documentElement.dataset.density }));
-record("functional-preferences", preferences.motion === "off" && preferences.density === "compact", preferences);
-await page.reload({ waitUntil: "networkidle" });
-const restoredPreferences = await page.evaluate(() => ({ motion: document.documentElement.dataset.motion, density: document.documentElement.dataset.density, storedMotion: localStorage.getItem("flow-catcher.motion"), storedDensity: localStorage.getItem("flow-catcher.density") }));
-record("preference-persistence", restoredPreferences.motion === "off" && restoredPreferences.density === "compact" && restoredPreferences.storedMotion === "off" && restoredPreferences.storedDensity === "compact", restoredPreferences);
+  await page.getByRole("link", { name: "Ajustes", exact: true }).click();
+  await page.getByRole("switch", { name: "Activar tema oscuro" }).click();
+  await page.getByRole("switch", { name: "Activar movimiento" }).click();
+  await page.getByRole("switch", { name: "Activar vista compacta" }).click();
+  const preferences = await readActive();
+  const preferenceDom = await page.evaluate(() => ({ theme: document.documentElement.dataset.theme, motion: document.documentElement.dataset.motion, density: document.documentElement.dataset.density }));
+  record(
+    "functional-preferences-v3",
+    preferences.document.preferences.theme === "dark" && preferences.document.preferences.motion === false && preferences.document.preferences.compact === true && preferenceDom.theme === "dark" && preferenceDom.motion === "off" && preferenceDom.density === "compact",
+    { stored: preferences.document.preferences, dom: preferenceDom }
+  );
+  await page.reload({ waitUntil: "networkidle" });
+  const restoredPreferenceDom = await page.evaluate(() => ({ theme: document.documentElement.dataset.theme, motion: document.documentElement.dataset.motion, density: document.documentElement.dataset.density }));
+  record("preference-persistence", restoredPreferenceDom.theme === "dark" && restoredPreferenceDom.motion === "off" && restoredPreferenceDom.density === "compact", restoredPreferenceDom);
 
-const [backupDownload] = await Promise.all([
-  page.waitForEvent("download"),
-  page.getByRole("button", { name: "Exportar respaldo" }).click()
-]);
-const backupPath = await backupDownload.path();
-const backupDocument = JSON.parse(fs.readFileSync(backupPath, "utf8"));
-record("backup-export", backupDownload.suggestedFilename() === "flow-catcher-respaldo-2026-07-16.json" && backupDocument.schema === "flow-catcher.local-backup" && backupDocument.schemaVersion === 1 && backupDocument.identity.version === "1.1.0" && backupDocument.identity.manifestHash === "sha256:7dc104fa814e7f4221fa3b21ea3804e21a384a7cf4e8b762c16c8ab2ce3ac9cf" && backupDocument.data.transactions.length === 10 && backupDocument.data.preferences.motion === false && backupDocument.data.preferences.compact === true, { filename: backupDownload.suggestedFilename(), schema: backupDocument.schema, identity: backupDocument.identity, transactions: backupDocument.data.transactions.length });
+  await page.getByRole("tab", { name: "Teléfono y respaldo" }).click();
 
-await page.getByRole("button", { name: /Restablecer datos locales/ }).click();
-await page.waitForTimeout(50);
-await page.getByLabel("Seleccionar respaldo JSON").setInputFiles(backupPath);
-const preserveCurrent = page.getByRole("button", { name: "Conservar datos actuales" });
-await preserveCurrent.waitFor();
-record("backup-restore-safeguard", await preserveCurrent.evaluate((node) => node === document.activeElement) && await page.getByText(/10 movimientos · 9 categorías/).count() === 1, "A valid backup is summarized before replacement and initially focuses the safe action.");
-await preserveCurrent.click();
-await page.waitForFunction(() => document.activeElement?.id === "backup-import-trigger");
-const afterBackupCancel = await page.evaluate(() => ({ motion: localStorage.getItem("flow-catcher.motion"), density: localStorage.getItem("flow-catcher.density"), categories: JSON.parse(localStorage.getItem("flow-catcher.categories.v1") || "[]") }));
-record("backup-restore-cancel", afterBackupCancel.motion === "on" && afterBackupCancel.density === "comfortable" && afterBackupCancel.categories.length === 0, "Cancelling restoration preserves current local data and returns focus to the import trigger.");
+  const [backupDownload] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByRole("button", { name: "Exportar respaldo" }).click()
+  ]);
+  const backupPath = await backupDownload.path();
+  const backupDocument = JSON.parse(fs.readFileSync(backupPath, "utf8"));
+  record(
+    "backup-export-v3",
+    backupDownload.suggestedFilename() === "flowtracker-respaldo.json" && backupDocument.schema === "flowtracker.local-backup" && backupDocument.schemaVersion === 3 && backupDocument.data.meta.schemaVersion === 3 && backupDocument.data.categories.some((category) => category.name === "Mascotas"),
+    { filename: backupDownload.suggestedFilename(), schema: backupDocument.schema, schemaVersion: backupDocument.schemaVersion }
+  );
 
-await page.getByLabel("Seleccionar respaldo JSON").setInputFiles(backupPath);
-await page.getByRole("button", { name: "Restaurar datos" }).click();
-await page.waitForTimeout(50);
-const restoredBackup = await page.evaluate(() => ({ transactions: JSON.parse(localStorage.getItem("flow-catcher.transactions") || "[]"), categories: JSON.parse(localStorage.getItem("flow-catcher.categories.v1") || "[]"), motion: localStorage.getItem("flow-catcher.motion"), density: localStorage.getItem("flow-catcher.density") }));
-record("backup-restore-persistence", restoredBackup.transactions.length === 10 && restoredBackup.categories.some((item) => item.id === "housing" && item.name === "Hogar" && item.budget === 2000) && restoredBackup.motion === "off" && restoredBackup.density === "compact" && await page.getByRole("status").filter({ hasText: "Respaldo restaurado" }).count() === 1, { transactions: restoredBackup.transactions.length, categories: restoredBackup.categories, motion: restoredBackup.motion, density: restoredBackup.density });
+  await page.getByRole("button", { name: /Restablecer datos locales/ }).click();
+  await page.getByRole("button", { name: "Restablecer perfil", exact: true }).click();
+  await page.getByRole("status").filter({ hasText: "Datos y preferencias restablecidos" }).waitFor();
+  await page.getByLabel("Seleccionar respaldo JSON").setInputFiles(backupPath);
+  const keepCurrent = page.getByRole("button", { name: "Conservar datos actuales" });
+  await keepCurrent.waitFor();
+  record("backup-restore-safe-focus", await keepCurrent.evaluate((node) => node === document.activeElement), "Un respaldo válido se resume antes de reemplazar y enfoca primero Conservar.");
+  await keepCurrent.click();
+  await page.waitForFunction(() => document.activeElement?.id === "backup-import-trigger");
+  record("backup-restore-cancel-focus", await page.locator("#backup-import-trigger").evaluate((node) => node === document.activeElement), "Cancelar vuelve al disparador de importación.");
 
-await page.getByLabel("Seleccionar respaldo JSON").setInputFiles({ name: "respaldo-invalido.json", mimeType: "application/json", buffer: Buffer.from("{esto no es json") });
-await page.getByRole("alert").waitFor();
-record("backup-import-error", await page.getByRole("alert").filter({ hasText: "El archivo no contiene JSON válido" }).count() === 1, "Malformed backup data produces a recoverable, named alert without replacing local state.");
-await page.getByRole("button", { name: "Cerrar aviso" }).click();
+  await page.getByLabel("Seleccionar respaldo JSON").setInputFiles(backupPath);
+  await page.getByRole("button", { name: "Restaurar datos" }).click();
+  await page.getByRole("status").filter({ hasText: "Respaldo restaurado" }).waitFor();
+  const restoredBackup = await readActive();
+  record(
+    "backup-restore-v3",
+    restoredBackup.document.categories.some((category) => category.name === "Mascotas") && restoredBackup.document.preferences.theme === "dark" && restoredBackup.document.preferences.motion === false && restoredBackup.document.preferences.compact === true,
+    { categories: restoredBackup.document.categories.length, preferences: restoredBackup.document.preferences }
+  );
 
-await page.getByRole("button", { name: /Restablecer datos locales/ }).click();
-await page.waitForTimeout(50);
-const restored = await page.evaluate(() => JSON.parse(localStorage.getItem("flow-catcher.transactions") || "[]"));
-const resetState = await page.evaluate(() => ({ categories: JSON.parse(localStorage.getItem("flow-catcher.categories.v1") || "[]"), motion: localStorage.getItem("flow-catcher.motion"), density: localStorage.getItem("flow-catcher.density") }));
-record("reset-local-data", restored.length === 10 && !restored.some((item) => item.description === "Compra de prueba automatizada") && resetState.categories.length === 0 && resetState.motion === "on" && resetState.density === "comfortable", { transactions: restored.length, ...resetState });
+  await page.getByLabel("Seleccionar respaldo JSON").setInputFiles({ name: "respaldo-invalido.json", mimeType: "application/json", buffer: Buffer.from("{esto no es json") });
+  const importAlert = page.getByRole("alert").filter({ hasText: "El archivo no contiene JSON válido" });
+  await importAlert.waitFor();
+  record("backup-import-error", await importAlert.count() === 1, "El JSON inválido produce un error recuperable y nombrado.");
+  await page.getByRole("button", { name: "Cerrar aviso" }).click();
 
-await page.goto(`${baseUrl}/?state=error#overview`, { waitUntil: "networkidle" });
-await page.getByRole("button", { name: "Reintentar" }).click();
-await page.waitForLoadState("networkidle");
-record("error-recovery", !page.url().includes("state=error") && await page.getByRole("alert").count() === 0, "Retry removes the recoverable error fixture and restores the default overview.");
+  const routeAliases = [];
+  for (const [alias, canonical, heading] of [
+    ["overview", "inicio/tarjetas", "Tu mes, a primera vista"],
+    ["inicio", "inicio/tarjetas", "Tu mes, a primera vista"],
+    ["tarjetas", "credito", "Tu crédito"]
+  ]) {
+    await page.goto(`${baseUrl}/#${alias}`, { waitUntil: "networkidle" });
+    await page.waitForURL(new RegExp(`#${canonical.replace("/", "\\/")}$`));
+    routeAliases.push({ alias, expected: canonical, canonical: page.url().split("#")[1], rendered: await page.getByRole("heading", { name: heading }).count() >= 1 });
+  }
+  record("navigation-route-alias", routeAliases.every((item) => item.canonical === item.expected && item.rendered), routeAliases);
 
-await page.getByRole("button", { name: /Julio 2026/ }).click();
-record("month-scope", await page.getByRole("menuitem", { name: /Junio 2026/ }).isDisabled(), "Months outside the preview data scope are explicitly disabled.");
+  await page.goto(`${baseUrl}/#analisis/presupuesto`, { waitUntil: "networkidle" });
+  await page.waitForURL(/#analisis\/plan$/);
+  await page.getByRole("tabpanel", { name: "Presupuesto de Análisis" }).waitFor();
+  record("navigation-tab-alias", await page.locator('[role="tab"][aria-selected="true"]', { hasText: "Presupuesto" }).count() === 2, page.url());
 
-await browser.close();
+  await page.goto(`${baseUrl}/#gastos/categorias-planes`, { waitUntil: "networkidle" });
+  await page.reload({ waitUntil: "networkidle" });
+  record("navigation-deep-link-refresh", page.url().endsWith("#gastos/categorias") && await page.getByRole("tabpanel", { name: "Categorías de Gastos" }).count() === 1, page.url());
+  await page.getByRole("link", { name: "Inicio", exact: true }).click();
+  await page.getByRole("link", { name: "Gastos", exact: true }).click();
+  await page.getByRole("tabpanel", { name: "Categorías de Gastos" }).waitFor();
+  record("navigation-tab-memory", page.url().endsWith("#gastos/categorias") && await page.locator('[role="tab"][aria-selected="true"]', { hasText: "Categorías" }).count() === 2, page.url());
+
+  await page.evaluate(() => { window.location.hash = "credito"; });
+  await page.waitForURL(/#credito$/);
+  await page.goBack();
+  await page.waitForURL(/#gastos\/categorias$/);
+  record("navigation-history", await page.getByRole("tabpanel", { name: "Categorías de Gastos" }).count() === 1, page.url());
+
+  await page.goto(`${baseUrl}/?state=error#inicio/tarjetas`, { waitUntil: "networkidle" });
+  await page.getByRole("button", { name: "Reintentar" }).click();
+  await page.waitForLoadState("networkidle");
+  record("error-recovery", !page.url().includes("state=error") && await page.getByRole("alert").count() === 0, page.url());
+
+  const originalProfileState = await readActive();
+  const originalProfileName = originalProfileState.registry.profiles.find((profile) => profile.id === originalProfileState.registry.activeProfileId)?.name;
+  await page.locator("#profile-hub-trigger").click();
+  await page.getByRole("heading", { name: "Elige un espacio" }).waitFor();
+  record("profile-hub-selection-only", await page.locator(".profile-hub form").count() === 0 && await page.getByRole("button", { name: /Crear/ }).count() === 0,
+    "The account gate contains only centered profile choices.");
+  await page.keyboard.press("Escape");
+  await page.goto(`${baseUrl}/#settings/perfiles`, { waitUntil: "networkidle" });
+  await page.getByRole("button", { name: "Nuevo perfil" }).click();
+  await page.getByRole("dialog", { name: "Crear perfil" }).waitFor();
+  const newSpaceName = "Proyecto QA";
+  await page.getByLabel("Nombre del perfil").fill(newSpaceName);
+  await page.getByRole("button", { name: "Crear perfil" }).click();
+  await page.waitForFunction(() => !document.querySelector(".profile-create-popover"));
+  const createdProfileState = await readActive();
+  record("profile-hub-create-switch", createdProfileState.registry.profiles.length === 2
+    && createdProfileState.registry.profiles.find((profile) => profile.id === createdProfileState.registry.activeProfileId)?.name === newSpaceName,
+  { active: createdProfileState.registry.activeProfileId, profiles: createdProfileState.registry.profiles.map((profile) => profile.name) });
+
+  await page.getByRole("button", { name: "Nuevo perfil" }).click();
+  const sharedProfileDialog = page.getByRole("dialog", { name: "Crear perfil" });
+  await sharedProfileDialog.getByLabel("Nombre del perfil").fill("Hogar QA");
+  await sharedProfileDialog.getByLabel("Compartido").check();
+  const memberChoices = sharedProfileDialog.getByRole("group", { name: "Integrantes" }).getByRole("checkbox");
+  record("shared-profile-members", await memberChoices.count() === 2 && await memberChoices.evaluateAll((nodes) => nodes.every((node) => node.checked)), "El perfil compartido propone como integrantes los perfiles personales disponibles.");
+  await sharedProfileDialog.getByRole("button", { name: "Crear perfil" }).click();
+  await page.waitForFunction(() => !document.querySelector(".profile-create-popover"));
+  const sharedProfileState = await readActive();
+  const sharedProfile = sharedProfileState.registry.profiles.find((profile) => profile.id === sharedProfileState.registry.activeProfileId);
+  record("shared-profile-create", sharedProfile?.kind === "shared" && sharedProfile.linkedProfileIds?.length === 2 && sharedProfileState.document.accounts.length === 0,
+    { profile: sharedProfile, accounts: sharedProfileState.document.accounts.length });
+
+  await page.goto(`${baseUrl}/#cuentas`, { waitUntil: "networkidle" });
+  await page.getByRole("button", { name: "Nueva cuenta" }).click();
+  const holderGroup = page.getByRole("group", { name: "Titulares" });
+  const holderChoices = holderGroup.getByRole("checkbox");
+  await holderChoices.first().uncheck();
+  await page.getByLabel("Nombre", { exact: true }).fill("Cuenta mancomunada QA");
+  await page.getByRole("button", { name: "Crear cuenta" }).click();
+  const sharedAccountState = await readActive();
+  const sharedAccount = sharedAccountState.document.accounts.find((account) => account.name === "Cuenta mancomunada QA");
+  record("shared-account-holder-assignment", sharedAccount?.holderProfileIds?.length === 1
+    && sharedProfile?.linkedProfileIds?.includes(sharedAccount.holderProfileIds[0]),
+  { account: sharedAccount, visibleHolder: await page.getByText(/^Titular:/).textContent() });
+
+  await page.reload({ waitUntil: "networkidle" });
+  const activeSpace = page.locator('.profile-hub-account[aria-current="true"]');
+  await activeSpace.waitFor();
+  record("profile-hub-multi-profile-entry", await activeSpace.evaluate((node) => node === document.activeElement) && await page.locator(".profile-hub-account").count() === 3,
+    "A reload with more than one local space opens the selector and focuses the active choice.");
+  await page.locator(".profile-hub-account").filter({ has: page.getByText(originalProfileName, { exact: true }) }).click();
+  await page.waitForFunction(() => !document.querySelector(".profile-hub"));
+  const restoredProfileState = await readActive();
+  record("profile-hub-select-existing", restoredProfileState.registry.profiles.find((profile) => profile.id === restoredProfileState.registry.activeProfileId)?.name === originalProfileName,
+    { active: restoredProfileState.registry.activeProfileId, originalProfileName });
+
+  const reopenedProfileTrigger = page.locator("#profile-hub-trigger");
+  await reopenedProfileTrigger.click();
+  await page.keyboard.press("Escape");
+  await page.waitForFunction(() => !document.querySelector(".profile-hub"));
+  record("profile-hub-reopen-focus-return", await reopenedProfileTrigger.evaluate((node) => node === document.activeElement), "The persistent rail entry reopens the hub and receives focus again after Escape.");
+} catch (error) {
+  record("fatal", false, error instanceof Error ? error.stack ?? error.message : String(error));
+} finally {
+  await browser.close();
+}
+
 const report = { result: checks.every((check) => check.passed) ? "passed" : "failed", checks };
 console.log(JSON.stringify(report, null, 2));
 if (report.result !== "passed") process.exitCode = 1;

@@ -1,14 +1,10 @@
-import type { SVGProps } from "react";
+import type { HTMLAttributes } from "react";
 
-export function CatchMark({ className, ...props }: SVGProps<SVGSVGElement>) {
-  return (
-    <svg className={className} viewBox="0 0 32 32" aria-hidden="true" {...props}>
-      <path className="mark-in" d="M4 22 L12 14 L17 19 L28 8 M22 8 H28 V14" />
-      <path className="mark-out" d="M4 9 L11 16 L16 11 L28 23 M22 23 H28 V17" />
-      <circle className="mark-catch" cx="16" cy="15" r="2.5" />
-      <circle className="mark-core" cx="16" cy="15" r="0.8" />
-    </svg>
-  );
+// FT monogram. The compiled asset (`/generated/ft-mark.png`, from identity.json
+// logo-assets) is a single-color alpha silhouette used as a CSS mask, so the mark
+// recolors to `currentColor` / the active section hue — never multi-ink.
+export function FtMark({ className = "", ...props }: HTMLAttributes<HTMLSpanElement>) {
+  return <span className={`ft-mark ${className}`.trim()} role="img" aria-label="FlowTracker" {...props} />;
 }
 
 export function FlowSculpture({ className }: { className?: string }) {

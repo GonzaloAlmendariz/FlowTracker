@@ -1,0 +1,136 @@
+// Month period selector. Flow views (Inicio · Ingresos · Gastos · Análisis) are
+// scoped to the selected month; this steps ‹ prev / next › and jumps via a Radix
+// popover grid. "Hoy" returns to the current Peru month. Token-styled.
+
+import { useEffect, useId, useRef, useState } from "react";
+import * as Popover from "@radix-ui/react-popover";
+import { IconContinue, IconPeriod } from "../visual-kit/icons";
+import { addMonths, monthKeyOf, todayISO } from "../data/dates";
+import { monthLabelLong, monthLabelShort } from "../data/format";
+
+const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+const MONTHS_ABBR = Array.from({ length: 12 }, (_, i) => cap(monthLabelShort(`2000-${String(i + 1).padStart(2, "0")}`)));
+const label = (key: string) => cap(monthLabelLong(key));
+
+export function MonthSelector({ monthKey, onChange }: { monthKey: string; onChange: (key: string) => void }) {
+  const [open, setOpen] = useState(false);
+  const [year, setYear] = useState(Number(monthKey.slice(0, 4)));
+  const [focusMonth, setFocusMonth] = useState(Number(monthKey.slice(5, 7)));
+  const gridRef = useRef<HTMLDivElement>(null);
+  const focusGridAfterChange = useRef(false);
+  const yearLabelId = useId();
+  const nowMonth = monthKeyOf(todayISO());
+  const [selY, selM] = [monthKey.slice(0, 4), Number(monthKey.slice(5, 7))];
+  const previousMonth = monthKeyOf(addMonths(`${monthKey}-01`, -1));
+  const nextMonth = monthKeyOf(addMonths(`${monthKey}-01`, 1));
+  const step = (delta: number) => onChange(delta < 0 ? previousMonth : nextMonth);
+  const pick = (m: number) => { onChange(`${year}-${String(m).padStart(2, "0")}`); setOpen(false); };
+
+  useEffect(() => {
+    if (!open || !focusGridAfterChange.current) return;
+    focusGridAfterChange.current = false;
+    (gridRef.current?.querySelector(`[data-month="${focusMonth}"]`) as HTMLElement | null)?.focus();
+  }, [focusMonth, open, year]);
+
+  const handleOpenChange = (nextOpen: boolean) => {
+    if (nextOpen) {
+      setYear(Number(selY));
+      setFocusMonth(selM);
+    }
+    setOpen(nextOpen);
+  };
+
+  const moveGridFocus = (delta: number) => {
+    let nextFocus = focusMonth + delta;
+    let nextYear = year;
+    while (nextFocus < 1) { nextFocus += 12; nextYear -= 1; }
+    while (nextFocus > 12) { nextFocus -= 12; nextYear += 1; }
+    focusGridAfterChange.current = true;
+    setYear(nextYear);
+    setFocusMonth(nextFocus);
+  };
+
+  const onGridKeyDown = (event: React.KeyboardEvent) => {
+    if (event.key === "ArrowRight") moveGridFocus(1);
+    else if (event.key === "ArrowLeft") moveGridFocus(-1);
+    else if (event.key === "ArrowDown") moveGridFocus(4);
+    else if (event.key === "ArrowUp") moveGridFocus(-4);
+    else if (event.key === "Home") moveGridFocus(-((focusMonth - 1) % 4));
+    else if (event.key === "End") moveGridFocus(3 - ((focusMonth - 1) % 4));
+    else if (event.key === "PageDown") {
+      focusGridAfterChange.current = true;
+      setYear((current) => current + 1);
+    } else if (event.key === "PageUp") {
+      focusGridAfterChange.current = true;
+      setYear((current) => current - 1);
+    } else if (event.key === "Enter" || event.key === " ") pick(focusMonth);
+    else if (event.key === "Escape") setOpen(false);
+    else return;
+    event.preventDefault();
+  };
+
+  return (
+    <div className="month-selector" role="group" aria-label="Periodo">
+      <button type="button" className="month-step" aria-label={`Mes anterior: ${label(previousMonth)}`} onClick={() => step(-1)}>
+        <IconContinue size={15} style={{ transform: "rotate(180deg)" }} aria-hidden="true" />
+      </button>
+      <Popover.Root open={open} onOpenChange={handleOpenChange}>
+        <Popover.Trigger asChild>
+          <button type="button" className="month-label" aria-label={`Mes: ${label(monthKey)}. Elegir otro`}>
+            <IconPeriod size={15} aria-hidden="true" />
+            <span>{label(monthKey)}</span>
+          </button>
+        </Popover.Trigger>
+        <Popover.Portal>
+          <Popover.Content
+            className="month-pop"
+            align="center"
+            sideOffset={6}
+            role="dialog"
+            aria-label="Elegir mes"
+            onOpenAutoFocus={(event) => {
+              event.preventDefault();
+              (gridRef.current?.querySelector(`[data-month="${focusMonth}"]`) as HTMLElement | null)?.focus();
+            }}
+          >
+            <div className="month-pop-head">
+              <button type="button" className="row-action" aria-label={`Año anterior: ${year - 1}`} onClick={() => setYear((current) => current - 1)}>‹</button>
+              <strong id={yearLabelId} aria-live="polite">{year}</strong>
+              <button type="button" className="row-action" aria-label={`Año siguiente: ${year + 1}`} onClick={() => setYear((current) => current + 1)}>›</button>
+            </div>
+            <div className="month-grid" role="grid" aria-labelledby={yearLabelId} ref={gridRef} onKeyDown={onGridKeyDown}>
+              {MONTHS_ABBR.map((mn, i) => {
+                const m = i + 1;
+                const key = `${year}-${String(m).padStart(2, "0")}`;
+                const isSel = String(year) === selY && m === selM;
+                const isNow = key === nowMonth;
+                return (
+                  <button
+                    key={mn}
+                    type="button"
+                    role="gridcell"
+                    data-month={m}
+                    tabIndex={m === focusMonth ? 0 : -1}
+                    className={`month-cell ${isSel ? "selected" : ""} ${isNow ? "now" : ""}`}
+                    aria-label={label(key)}
+                    aria-selected={isSel}
+                    aria-current={isNow ? "date" : undefined}
+                    onClick={() => pick(m)}
+                  >
+                    {mn}
+                  </button>
+                );
+              })}
+            </div>
+          </Popover.Content>
+        </Popover.Portal>
+      </Popover.Root>
+      <button type="button" className="month-step" aria-label={`Mes siguiente: ${label(nextMonth)}`} onClick={() => step(1)}>
+        <IconContinue size={15} aria-hidden="true" />
+      </button>
+      {monthKey !== nowMonth && (
+        <button type="button" className="month-today" aria-label={`Ir a ${label(nowMonth)}`} onClick={() => onChange(nowMonth)}>Hoy</button>
+      )}
+    </div>
+  );
+}

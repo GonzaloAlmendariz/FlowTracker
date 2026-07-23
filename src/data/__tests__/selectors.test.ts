@@ -1,10 +1,17 @@
 import { describe, expect, it } from "vitest";
 import {
   accountBalance,
+  availableCredit,
+  availableReal,
   balancesByCurrency,
+  budgetPulse,
+  budgetPulseByGroup,
   cardDebt,
+  cardDebtByCurrency,
+  cardDebtInLineCurrency,
   cardLedger,
   combinedTotal,
+  currentStatementBalance,
   netWorthByCurrency,
   overcommittedSavings,
   statementCloseOf,
@@ -131,6 +138,11 @@ describe("earmark integrity", () => {
     expect(flags).toHaveLength(1);
     expect(flags[0]).toMatchObject({ accountId: "a1", earmarkedMinor: 110_000, realBalanceMinor: 100_000 });
   });
+
+  it("does not flag a negative account when it has no earmarked money", () => {
+    const doc = emptyDoc({ accounts: [account("a1", "PEN", -10_000)] });
+    expect(overcommittedSavings(doc)).toEqual([]);
+  });
 });
 
 describe("per-currency: never sum PEN and USD", () => {
@@ -152,6 +164,25 @@ describe("per-currency: never sum PEN and USD", () => {
     const prefs = { ...doc.preferences, manualFxRate: { base: "PEN", rates: { USD: 3.7 }, asOf: "2026-07-01" } };
     const combined = combinedTotal(balancesByCurrency(doc), prefs);
     expect(combined).toEqual({ minor: 100_000 + Math.round(50_000 * 3.7), base: "PEN", estimated: true });
+  });
+});
+
+describe("budget hierarchy uses the same split-aware, single-currency truth", () => {
+  it("distributes splits and excludes USD from PEN budgets", () => {
+    const doc = emptyDoc({
+      accounts: [account("pen", "PEN"), account("usd", "USD")],
+      categories: [
+        { id: "food", name: "Comida", groupId: "essential", colorRole: "food", iconKey: "food", budgetMinor: 10_000, updatedAt: 1 },
+        { id: "services", name: "Servicios", groupId: "essential", colorRole: "services", iconKey: "services", budgetMinor: 10_000, updatedAt: 1 }
+      ],
+      categoryGroups: [{ id: "essential", name: "Esenciales", colorRole: "housing", budgetMinor: 20_000, updatedAt: 1 }],
+      movements: [
+        expense({ id: "split", amountMinor: 10_000, accountId: "pen", categoryId: "food", splits: [{ categoryId: "food", amountMinor: 6_000 }, { categoryId: "services", amountMinor: 4_000 }] }),
+        expense({ id: "usd", amountMinor: 9_000, accountId: "usd", categoryId: "food" })
+      ]
+    });
+    expect(budgetPulse(doc, "2026-07").map((line) => [line.id, line.usedMinor])).toEqual([["food", 6_000], ["services", 4_000]]);
+    expect(budgetPulseByGroup(doc, "2026-07")[0].usedMinor).toBe(10_000);
   });
 });
 
@@ -178,6 +209,63 @@ describe("card ledger connects Gastos (charges) + Cuentas (payments)", () => {
   });
 });
 
+describe("multi-currency card lanes", () => {
+  const doc = emptyDoc({
+    accounts: [account("pen", "PEN", 100_000), account("usd", "USD", 100_000)],
+    creditCards: [card("multi", {
+      currencies: ["PEN", "USD"],
+      creditLineCurrency: "USD",
+      creditLimitMinor: 55_000,
+      openingDebtMinorByCurrency: { PEN: 0, USD: 0 }
+    })],
+    preferences: { motion: true, compact: false, startDayOfMonth: 1, manualFxRate: { base: "PEN", rates: { USD: 3.75 }, asOf: "2026-07-19" }, updatedAt: 1_700_000_000_000 },
+    movements: [
+      expense({ id: "charge-pen", amountMinor: 80_000, paymentMethod: "credit", cardId: "multi", cardCurrency: "PEN" }),
+      expense({ id: "charge-usd", amountMinor: 30_000, paymentMethod: "credit", cardId: "multi", cardCurrency: "USD" }),
+      transfer({ id: "payment-pen", amountMinor: 20_000, from: ref("account", "pen"), to: { kind: "card", id: "multi", currency: "PEN" } }),
+      transfer({ id: "payment-usd", amountMinor: 10_000, from: ref("account", "usd"), to: { kind: "card", id: "multi", currency: "USD" } })
+    ]
+  });
+
+  it("keeps PEN and USD debt independent on one physical card", () => {
+    expect(cardDebtByCurrency(doc, "multi")).toEqual({ PEN: 60_000, USD: 20_000 });
+    expect(cardDebt(doc, "multi", undefined, "PEN")).toBe(60_000);
+    expect(cardDebt(doc, "multi", undefined, "USD")).toBe(20_000);
+  });
+
+  it("uses one USD line shared by both debt lanes", () => {
+    expect(cardDebtInLineCurrency(doc, "multi")).toBe(36_000);
+    expect(availableCredit(doc, "multi")).toBe(19_000);
+    expect(utilization(doc, "multi")).toBeCloseTo(36_000 / 55_000);
+  });
+
+  it("does not invent shared availability when the required FX rate is missing", () => {
+    const withoutFx = { ...doc, preferences: { ...doc.preferences, manualFxRate: undefined } };
+    expect(cardDebtInLineCurrency(withoutFx, "multi")).toBeNull();
+    expect(availableCredit(withoutFx, "multi")).toBeNull();
+    expect(utilization(withoutFx, "multi")).toBeNull();
+  });
+
+  it("treats an opening balance in each lane as payable in the current statement", () => {
+    const withOpeningDebt = { ...doc, creditCards: [card("multi", { currencies: ["PEN", "USD"], openingDebtMinorByCurrency: { PEN: 12_000, USD: 7_000 } })], movements: [] };
+    expect(cardDebtByCurrency(withOpeningDebt, "multi")).toEqual({ PEN: 12_000, USD: 7_000 });
+    expect(currentStatementBalance(withOpeningDebt, "multi", "2026-07-31", "PEN")).toBe(12_000);
+    expect(currentStatementBalance(withOpeningDebt, "multi", "2026-07-31", "USD")).toBe(7_000);
+  });
+
+  it("keeps each ledger entry labeled with its real currency", () => {
+    expect(cardLedger(doc, "multi").map((entry) => [entry.id, entry.currency])).toEqual(expect.arrayContaining([
+      ["charge-pen", "PEN"], ["charge-usd", "USD"], ["payment-pen", "PEN"], ["payment-usd", "USD"]
+    ]));
+  });
+
+  it("keeps accrual and cash-out totals separated by currency", () => {
+    const month = totals(doc, "2026-07");
+    expect(month.expenseAccrualMinor).toMatchObject({ PEN: 80_000, USD: 30_000 });
+    expect(month.cashOutMinor).toMatchObject({ PEN: 20_000, USD: 10_000 });
+  });
+});
+
 describe("net worth (no double count of backed savings)", () => {
   it("accounts + backed held − debt, per currency", () => {
     const doc = emptyDoc({
@@ -192,5 +280,25 @@ describe("net worth (no double count of backed savings)", () => {
     // account = 100000 − 20000 = 80000; backed held = 20000; debt = 30000 → 70000
     expect(accountBalance(doc, "a1")).toBe(80_000);
     expect(netWorthByCurrency(doc).PEN).toBe(70_000);
+  });
+
+  it("does not include future backed contributions in a past net-worth cut", () => {
+    const doc = emptyDoc({
+      accounts: [account("a1", "PEN", 100_000)],
+      savingsGoals: [goal("g1", { funding: "backed", backingAccountId: "a1" })],
+      movements: [transfer({ amountMinor: 20_000, date: "2026-07-02", from: ref("account", "a1"), to: ref("savings", "g1"), goalId: "g1" })]
+    });
+    expect(netWorthByCurrency(doc, "2026-06-30").PEN).toBe(100_000);
+    expect(netWorthByCurrency(doc, "2026-07-31").PEN).toBe(100_000);
+  });
+});
+
+describe("available real", () => {
+  it("keeps legally restricted liquidity out of spendable money", () => {
+    const cts = { ...account("cts", "PEN", 100_000), liquidity: "cts" as const };
+    const detracciones = { ...account("det", "PEN", 80_000), liquidity: "detracciones" as const };
+    const doc = emptyDoc({ accounts: [cts, detracciones] });
+    expect(availableReal(doc, "cts", "2026-07-10")).toBe(0);
+    expect(availableReal(doc, "det", "2026-07-10")).toBe(0);
   });
 });

@@ -34,7 +34,7 @@ Core jobs:
 
 ## Experience promise
 
-"Track the shape of your money — on every screen you own." Precise, composed, quietly
+"Track the shape of your money — across the computers you own." Precise, composed, quietly
 confident, trustworthy. Not punitive, not childish, not bank-corporate, not an Apple imitation.
 
 ## Personality
@@ -52,7 +52,8 @@ handing your financial life to a bank or an ad platform**. Cross-device continui
 
 ## Constraints
 
-- Responsive React web app, desktop-first, with a complete ~390px compact adaptation.
+- Desktop-only React web app. Runtime acceptance uses exactly two logical viewports:
+  **1440×932** (15-inch MacBook Air) and **1366×641** (compact-height desktop).
 - Adopt the ecosystem **macOS-like house-taste CONSTANTS** (4px grid, native type scale,
   cold six-level shadow, motion physics ≤420ms with reduced-motion, chrome economy,
   KPI discipline, five-layer mini-app anatomy). The revamp changes **brand variables**
@@ -104,10 +105,17 @@ KPIs, one simple movement on top of correct double-entry underneath).
    numbers for budget/cash-flow/debt reading, under a **persistent "no es asesoría licenciada"
    disclaimer**, indicative (not imperative) phrasing, and **zero investment recommendations**.
    Boundary and guardrails in ADR-0004.
-4. **Shared profile — single-owner view.** The "shared" profile is another profile the user
-   manages; joint goals surface via `linkedProfileIds` and the single user writes cross
-   contributions. Real multi-user (two people, one dataset) stays **designed but deferred** —
-   this does **not** reopen the ADR-0002 sync-scope gate.
+4. **Multi-user workspaces — supersedes the single-owner shared view (2026-07-19).** Each
+   installation may hold the person's own profile, explicitly shared personal profiles, and a
+   common workspace co-owned by two people for joint accounts, savings, expenses, contributions
+   and settlements. Person, device, workspace and membership are separate identities; each
+   workspace is a distinct privacy and encryption boundary. ADR-0005 governs this amendment and
+   reopens the ADR-0002 sync-scope gate.
+5. **Desktop primary + capture companion — supersedes blanket mobile exclusion (2026-07-19).**
+   Professional analysis and administration remain governed at 1440×932 and 1366×641. A narrowly
+   scoped phone surface may capture encrypted, idempotent drafts offline and send them to an
+   explicitly selected personal or shared workspace. This does not approve a full mobile version
+   of FlowTracker; broader compact/mobile navigation requires another scope decision.
 
 **Still out of scope (boundary held):** investment/securities/crypto/returns advice or market
 prediction; personalized tax optimization, credit scoring, product ranking; bank
@@ -117,12 +125,12 @@ integration/scraping; childish gamification. Bank integration remains a hard exc
 
 1. A first-time user identifies current balance and adds a transaction within 30 seconds.
 2. The new mark/wordmark is recognizable at 24px, in monochrome, and across all routes.
-3. Dashboard, transactions, plan, reports, settings, empty/error/loading, and compact
-   layouts share one coherent new identity.
+3. Dashboard, transactions, plan, reports, settings, empty/error/loading, and both approved
+   desktop windows share one coherent new identity.
 4. Multi-month data and at least one additional profile work, with a clear, honest sync
    trust model and a working v1→v2 data migration.
-5. The runtime passes the desktop/compact viewport matrix, 320% text zoom, keyboard use,
-   and reduced motion with no blocking finding, and an independent audit permits release.
+5. The runtime passes 1440×932 and 1366×641, text zoom, keyboard use, and reduced motion
+   with no blocking finding, and an independent audit permits release.
 
 ## Evidence and uncertainty
 
@@ -131,8 +139,13 @@ integration/scraping; childish gamification. Bank integration remains a hard exc
   architecture; add profiles + cross-device sync (explicitly "evaluate the possibility").
 - User decisions (2026-07-18, accountant-validated redesign): **clean data rebuild**
   authorized (delete legacy `src/types.ts` + `src/data.ts`); 6 financial domains; unified
-  ledger with transfers; and the four scope amendments above (emoji, manual FX, guidance,
-  single-owner shared profile). See ADR-0003 / ADR-0004.
-- Open (non-blocking) questions: exact sync backend/trust model (resolved in the sync ADR
-  and the sync-scope gate); whether households (multi-user) or only one person's devices
-  (multi-device) — brief assumes multi-device-first, multi-user as a later option.
+  ledger with transfers; and the original scope amendments (emoji, manual FX, guidance and the
+  now-superseded single-owner shared profile). See ADR-0003 / ADR-0004 / ADR-0005.
+- User decision (2026-07-19): FlowTracker is desktop-only; validate only a 15-inch MacBook Air
+  logical viewport (1440×932) and 1366×641.
+- User decision (2026-07-19, later amendment): real multi-user collaboration and a constrained
+  phone capture companion are in scope; this supersedes the single-owner and blanket-mobile
+  statements above where they conflict.
+- Sync platform decision (2026-07-19): Cloudflare Worker + D1 as an E2E ciphertext relay for two
+  people and up to 30 sync sessions/day; both are co-owners, phone submissions begin as drafts and
+  recovery combines a recovery envelope with a second device. See ADR-0005 and ADR-0006.

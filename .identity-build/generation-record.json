@@ -1,8 +1,8 @@
 {
   "artifacts": [
     {
-      "byte_size": 6820,
-      "content_digest": "sha256:6ff65cfac4aa21e41eaa3dfaa5da766ddd7fe6eb52c256f3e6b02a81c1166333",
+      "byte_size": 7468,
+      "content_digest": "sha256:1c7dde3507c97a48e1a2bb2625bf1718f04c002ca787ba1dbe5afc2c53e9e019",
       "dependencies": [],
       "id": "docs-generated-identity-reference-md",
       "media_type": "text/markdown",
@@ -16,47 +16,60 @@
         "verification.acceptance_rules"
       ],
       "target_id": "identity-reference",
-      "transformation_version": "1.1.0",
+      "transformation_version": "2.0.0",
       "validation": "generated-and-parsed-as-utf8"
     },
     {
-      "byte_size": 902,
-      "content_digest": "sha256:98619a7819996e1a5301444d10768003a7b8452b26af833e5538b2a94d5f2b57",
+      "byte_size": 1871,
+      "content_digest": "sha256:bc425650b71635a6c538257f8211ba12f2d456079e4a8471af231a69359da3e6",
       "dependencies": [],
-      "id": "public-generated-flow-catcher-lockup-svg",
+      "id": "public-generated-flowtracker-lockup-svg",
       "media_type": "image/svg+xml",
       "ownership": "generated",
-      "path": "public/generated/flow-catcher-lockup.svg",
+      "path": "public/generated/flowtracker-lockup.svg",
       "source_fields": [
         "systems.brand",
-        "extensions.flow-catcher.canonical-logo-geometry",
-        "foundations.color",
+        "extensions.flowtracker.logo-assets",
         "foundations.typography"
       ],
       "target_id": "brand-assets",
-      "transformation_version": "1.1.0",
+      "transformation_version": "2.0.0",
       "validation": "generated-and-parsed-as-utf8"
     },
     {
-      "byte_size": 691,
-      "content_digest": "sha256:8e6d9e3ac68b2f80acf0506ab4e355be07207ad2471a5a19c7331b289b573d01",
+      "byte_size": 1660,
+      "content_digest": "sha256:6cdbb99f3f825853a8703ec4206484518f15db1e962d240e68ec9afadfa2abfa",
       "dependencies": [],
-      "id": "public-generated-flow-catcher-mark-svg",
+      "id": "public-generated-flowtracker-mark-svg",
       "media_type": "image/svg+xml",
       "ownership": "generated",
-      "path": "public/generated/flow-catcher-mark.svg",
+      "path": "public/generated/flowtracker-mark.svg",
       "source_fields": [
         "systems.brand",
-        "extensions.flow-catcher.canonical-logo-geometry",
-        "foundations.color"
+        "extensions.flowtracker.logo-assets"
       ],
       "target_id": "brand-assets",
-      "transformation_version": "1.1.0",
+      "transformation_version": "2.0.0",
       "validation": "generated-and-parsed-as-utf8"
     },
     {
-      "byte_size": 4181,
-      "content_digest": "sha256:00526fc24c2c6d99fe8ff320628bf368f6702cee729b64d02fa3d0b7be9e170a",
+      "byte_size": 1480,
+      "content_digest": "sha256:729c1f7ace147eac0e71fbb8feb89bb00046c54df5d793e765627fe9b34d3b2f",
+      "dependencies": [],
+      "id": "public-generated-ft-mark-svg",
+      "media_type": "image/svg+xml",
+      "ownership": "generated",
+      "path": "public/generated/ft-mark.svg",
+      "source_fields": [
+        "extensions.flowtracker.logo-assets"
+      ],
+      "target_id": "brand-assets",
+      "transformation_version": "2.0.0",
+      "validation": "generated-and-parsed-as-utf8"
+    },
+    {
+      "byte_size": 4306,
+      "content_digest": "sha256:6761e6fb6b80fff6b2de4fadcc99fee0ce71eddf63b859b2bd115a4255a56a37",
       "dependencies": [],
       "id": "src-generated-tokens-css",
       "media_type": "text/css",
@@ -69,14 +82,15 @@
         "foundations.geometry",
         "foundations.focus",
         "systems.motion",
-        "architecture.layouts"
+        "architecture.layouts",
+        "extensions.flowtracker.house-taste"
       ],
       "target_id": "web-tokens",
-      "transformation_version": "1.1.0",
+      "transformation_version": "2.0.0",
       "validation": "generated-and-parsed-as-utf8"
     }
   ],
-  "canonical_input_digest": "sha256:9ee7f2ab24be0e4d7215283ee5d9581f4462bd081268d6ba61d2ee3cc5a3ca5b",
+  "canonical_input_digest": "sha256:6daa5bf3a41e31942a3aec689d2a00f2a3389242b658b3f13adee89a6c65eea3",
   "canonical_manifest": "identity.json",
   "contract_version": "1.0.0",
   "control_files": [
@@ -87,14 +101,14 @@
   ],
   "generator": {
     "contract": "1.0.0",
-    "name": "flow-catcher-identity-compiler",
-    "version": "1.1.0"
+    "name": "flowtracker-identity-compiler",
+    "version": "2.0.0"
   },
   "identity": {
-    "id": "flow-catcher",
-    "manifest_hash": "sha256:7dc104fa814e7f4221fa3b21ea3804e21a384a7cf4e8b762c16c8ab2ce3ac9cf",
+    "id": "flowtracker",
+    "manifest_hash": "sha256:0640e6562e2fc8aed6abd9b7e311343b40ca4efe6bb4963913282ae1fbc083d8",
     "status": "approved",
-    "version": "1.1.1"
+    "version": "2.3.1"
   },
   "invocation": "node scripts/compile-identity.mjs [output-root]",
   "output_root_policy": "project-relative paths; root provided as optional first argument",

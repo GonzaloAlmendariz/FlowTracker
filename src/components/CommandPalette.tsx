@@ -1,0 +1,99 @@
+// ⌘K command palette — the global doorway to product routes, actions and the governed Visual Kit.
+
+import { Command } from "cmdk";
+import { NAVIGATION, type RouteId } from "../navigation";
+import {
+  IconOverview, IconInflow, IconOutflow, IconBalance, IconDebt, IconPlan,
+  IconReports, IconSettings, IconSearch, IconKit
+} from "../visual-kit/icons";
+
+export type CommandRoute = RouteId;
+
+const ROUTE_ICONS: Record<RouteId, typeof IconOverview> = {
+  overview: IconOverview,
+  ingresos: IconInflow,
+  gastos: IconOutflow,
+  cuentas: IconBalance,
+  tarjetas: IconDebt,
+  metas: IconPlan,
+  analisis: IconReports,
+  settings: IconSettings
+};
+
+const ROUTE_KEYWORDS: Record<RouteId, string> = {
+  overview: "inicio resumen home dashboard tarjetas calendario forma del mes",
+  ingresos: "ingresos sueldo income",
+  gastos: "gastos expense compras",
+  cuentas: "saldo banco accounts patrimonio",
+  tarjetas: "credito crédito tarjetas deuda credit card",
+  metas: "ahorros ahorro meta goal savings reserva",
+  analisis: "reportes tendencias analytics lectura indicadores presupuesto patrones plan",
+  settings: "preferencias settings perfil respaldo datos apariencia"
+};
+
+const ROUTES = NAVIGATION.map((route) => ({
+  id: route.id,
+  label: route.label,
+  icon: ROUTE_ICONS[route.id],
+  keywords: ROUTE_KEYWORDS[route.id]
+}));
+
+interface Props {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onNavigate: (route: CommandRoute) => void;
+  onAdd: (type: "income" | "expense") => void;
+  onSearch: () => void;
+  onOpenKit: () => void;
+}
+
+export function CommandPalette({ open, onOpenChange, onNavigate, onAdd, onSearch, onOpenKit }: Props) {
+  const run = (fn: () => void) => { onOpenChange(false); fn(); };
+  return (
+    <Command.Dialog
+      open={open}
+      onOpenChange={onOpenChange}
+      label="Paleta de comandos"
+      overlayClassName="cmdk-overlay"
+      contentClassName="cmdk-content"
+      loop
+    >
+      <div className="cmdk-inputwrap">
+        <IconSearch size={17} aria-hidden="true" />
+        <Command.Input className="cmdk-input" placeholder="Salta a una sección o ejecuta una acción…" autoFocus />
+      </div>
+      <Command.List className="cmdk-list">
+        <Command.Empty className="cmdk-empty">Sin coincidencias.</Command.Empty>
+        <Command.Group heading="Ir a" className="cmdk-group">
+          {ROUTES.map((r) => {
+            const Icon = r.icon;
+            return (
+              <Command.Item key={r.id} value={`${r.label} ${r.keywords}`} className="cmdk-item" onSelect={() => run(() => onNavigate(r.id))}>
+                <Icon size={16} aria-hidden="true" /><span>{r.label}</span>
+              </Command.Item>
+            );
+          })}
+        </Command.Group>
+        <Command.Group heading="Acciones" className="cmdk-group">
+          <Command.Item value="Añadir ingreso nuevo" className="cmdk-item" onSelect={() => run(() => onAdd("income"))}>
+            <IconInflow size={16} aria-hidden="true" /><span>Añadir ingreso</span>
+          </Command.Item>
+          <Command.Item value="Añadir gasto nuevo" className="cmdk-item" onSelect={() => run(() => onAdd("expense"))}>
+            <IconOutflow size={16} aria-hidden="true" /><span>Añadir gasto</span>
+          </Command.Item>
+          <Command.Item value="Buscar gasto compra" className="cmdk-item" onSelect={() => run(onSearch)}>
+            <IconSearch size={16} aria-hidden="true" /><span>Buscar gastos</span>
+          </Command.Item>
+          <Command.Item value="Abrir Kit Visual biblioteca componentes diseño revisar" className="cmdk-item" onSelect={() => run(onOpenKit)}>
+            <IconKit size={16} aria-hidden="true" /><span>Abrir Kit Visual</span>
+          </Command.Item>
+        </Command.Group>
+      </Command.List>
+      <footer className="cmdk-foot" aria-hidden="true">
+        <span><kbd>↑</kbd><kbd>↓</kbd> navegar</span>
+        <span><kbd>↵</kbd> abrir</span>
+        <span><kbd>esc</kbd> cerrar</span>
+      </footer>
+    </Command.Dialog>
+  );
+}

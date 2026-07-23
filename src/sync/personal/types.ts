@@ -1,0 +1,74 @@
+import type { RelayCapabilities } from "../../collaboration/capabilities";
+import type { CollaborationDirectory, EncryptedWorkspaceEvent, LogicalStamp } from "../../collaboration/model";
+import type { SerializedEventLogCheckpoint } from "../../collaboration/eventLog";
+import type { ProfileDocument } from "../../data/model";
+
+export type PersonalDeviceRole = "desktop" | "phone-capture";
+
+export interface PersonalSnapshotPayload {
+  protocol: 1;
+  profileId: string;
+  document: ProfileDocument;
+}
+
+export interface PersonalPairingBundle {
+  protocol: 1;
+  relayUrl: string;
+  logicalProfileId: string;
+  profileName: string;
+  personId: string;
+  phoneDeviceId: string;
+  capabilities: RelayCapabilities;
+  rawWorkspaceKey: string;
+  signingPrivateJwk: JsonWebKey;
+  signingPublicJwks: Record<string, JsonWebKey>;
+  directory: CollaborationDirectory;
+  deviceRoles: Record<string, PersonalDeviceRole>;
+}
+
+export interface PersonalSyncConfig {
+  id: "active";
+  protocol: 1;
+  relayUrl: string;
+  logicalProfileId: string;
+  profileName: string;
+  personId: string;
+  deviceId: string;
+  role: PersonalDeviceRole;
+  capabilities: RelayCapabilities;
+  workspaceKey: CryptoKey;
+  signingPrivateKey: CryptoKey;
+  signingPublicJwks: Record<string, JsonWebKey>;
+  directory: CollaborationDirectory;
+  deviceRoles: Record<string, PersonalDeviceRole>;
+  /** Retained only until the first signed phone event proves that pairing completed. */
+  pairingBundle?: string;
+}
+
+export interface PersonalReplicaRecord {
+  id: string;
+  workspaceId: string;
+  cursor: number;
+  checkpoint: SerializedEventLogCheckpoint;
+  outbox: EncryptedWorkspaceEvent[];
+  clock: LogicalStamp;
+  nextDeviceSequence: number;
+  previousDeviceEventId?: string;
+  lastQueuedUpdatedAt: number;
+  hydrated: boolean;
+  lastSyncedAt?: number;
+}
+
+export type PersonalSyncPhase = "disabled" | "pairing" | "ready" | "syncing" | "offline" | "error";
+
+export interface PersonalSyncSnapshot {
+  phase: PersonalSyncPhase;
+  configured: boolean;
+  role?: PersonalDeviceRole;
+  profileName?: string;
+  pending: number;
+  hydrated: boolean;
+  lastSyncedAt?: number;
+  message?: string;
+  pairingLink?: string;
+}

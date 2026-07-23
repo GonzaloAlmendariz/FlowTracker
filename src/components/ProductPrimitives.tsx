@@ -1,0 +1,90 @@
+import type { ComponentPropsWithoutRef, ComponentType, ReactNode } from "react";
+import { IconContinue, IconInflow, IconOutflow } from "../visual-kit/icons";
+import { AnimatedNumber } from "./Motion";
+import { MonthSelector } from "./MonthSelector";
+
+export interface PageIntroProps {
+  eyebrow: string;
+  title: string;
+  subtitle: string;
+  monthScoped: boolean;
+  monthKey: string;
+  onMonth: (key: string) => void;
+}
+
+/** Canonical route heading shared by every product surface and its Kit specimen. */
+export function PageIntro({ eyebrow, title, subtitle, monthScoped, monthKey, onMonth }: PageIntroProps) {
+  return (
+    <header className="page-intro page-frame-header">
+      <div><span className="eyebrow">{eyebrow}</span><h1>{title}</h1></div>
+      {monthScoped ? <MonthSelector monthKey={monthKey} onChange={onMonth} /> : <p>{subtitle}</p>}
+    </header>
+  );
+}
+
+/** Route-level loading state; copy and busy semantics stay identical across consumers. */
+export function LoadingView({ label = "Cargando el flujo del mes" }: { label?: string }) {
+  return (
+    <div className="loading-layout" role="status" aria-busy="true" aria-label={label}>
+      <div className="skeleton skeleton-hero" />
+      <div className="skeleton-grid"><div className="skeleton" /><div className="skeleton" /><div className="skeleton" /></div>
+      <span className="sr-only">{label}</span>
+    </div>
+  );
+}
+
+export interface MoneyMetricProps {
+  label: string;
+  value: number;
+  direction?: "up" | "down";
+  detail: string;
+  formatValue: (value: number) => string;
+}
+
+/** Compact financial metric used for the month-at-a-glance strip. */
+export function MoneyMetric({ label, value, direction, detail, formatValue }: MoneyMetricProps) {
+  return (
+    <article className={`metric ${direction ?? ""}`}>
+      <div><span>{label}</span>{direction === "up" ? <IconInflow aria-hidden="true" /> : direction === "down" ? <IconOutflow aria-hidden="true" /> : <span className="metric-rule" />}</div>
+      <strong><AnimatedNumber value={value} format={formatValue} /></strong>
+      <small>{detail}</small>
+    </article>
+  );
+}
+
+/** Canonical heading for financial panels and settings sections. */
+export function SectionHeading({ eyebrow, title, action, onAction }: { eyebrow: string; title: string; action?: string; onAction?: () => void }) {
+  return (
+    <header className="section-heading">
+      <div><span className="eyebrow">{eyebrow}</span><h2>{title}</h2></div>
+      {action && <button onClick={onAction}>{action} <IconContinue size={15} aria-hidden="true" /></button>}
+    </header>
+  );
+}
+
+/** Canonical bordered surface for financial ledgers and analytical instruments. */
+export function DomainPanel({ className = "", ...props }: ComponentPropsWithoutRef<"section">) {
+  return <section className={`domain-panel ${className}`.trim()} {...props} />;
+}
+
+/** Header rail owned by DomainPanel; its trailing slot accepts actions or temporal controls. */
+export function PanelHeading({ eyebrow, title, children, className = "" }: { eyebrow?: string; title: ReactNode; children?: ReactNode; className?: string }) {
+  return (
+    <header className={`panel-head ${className}`.trim()}>
+      <div>{eyebrow && <span className="eyebrow">{eyebrow}</span>}<h2>{title}</h2></div>
+      {children}
+    </header>
+  );
+}
+
+type SemanticIcon = ComponentType<{ className?: string; size?: number; "aria-hidden"?: boolean }>;
+
+/** Settings row whose icon, copy and trailing control preserve one governed alignment. */
+export function SettingRow({ icon: Icon, title, detail, children }: { icon: SemanticIcon; title: string; detail: string; children: ReactNode }) {
+  return <div className="setting-row"><span className="setting-icon"><Icon aria-hidden={true} /></span><div><strong>{title}</strong><span>{detail}</span></div>{children}</div>;
+}
+
+/** Accessible binary control used by preferences and the Living Kit. */
+export function Toggle({ checked, onChange, label, disabled = false }: { checked: boolean; onChange: (value: boolean) => void; label: string; disabled?: boolean }) {
+  return <button className={`toggle ${checked ? "on" : ""}`} type="button" role="switch" aria-checked={checked} aria-label={label} disabled={disabled} onClick={() => onChange(!checked)}><span /></button>;
+}

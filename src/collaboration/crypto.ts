@@ -1,0 +1,326 @@
+import type {
+  EncryptedWorkspaceEvent,
+  VerifiedWorkspaceEvent,
+  WorkspaceEventBase,
+  WorkspaceEventType
+} from "./model";
+import {
+  base64UrlToBytes,
+  bytesToBase64Url,
+  canonicalBytes,
+  concatBytes,
+  randomBase64Url,
+  randomBytes,
+  sha256,
+  text,
+  utf8
+} from "./encoding";
+
+const EVENT_PROTOCOL = 1;
+const AES_IV_BYTES = 12;
+const WORKSPACE_KEY_BYTES = 32;
+const PBKDF2_ITERATIONS = 600_000;
+const RECOVERY_MAGIC = "FTRK1";
+const RECOVERY_CODE = /^FTRK1-[A-Za-z0-9_-]{43}$/;
+const EVENT_TYPES = new Set<WorkspaceEventType>([
+  "entity.create", "entity.amend", "entity.reverse",
+  "capture.submit", "capture.accept", "capture.reject",
+  "membership.add", "membership.role", "membership.revoke",
+  "key.rotate", "workspace.close"
+]);
+
+export interface DeviceKeyMaterial {
+  signingPrivateKey: CryptoKey;
+  signingPublicKey: CryptoKey;
+  signingPublicJwk: JsonWebKey;
+  agreementPrivateKey: CryptoKey;
+  agreementPublicKey: CryptoKey;
+  agreementPublicJwk: JsonWebKey;
+}
+
+export interface SealedWorkspaceKeyForDevice {
+  version: 1;
+  workspaceId: string;
+  keyVersion: number;
+  recipientDeviceId: string;
+  ephemeralPublicJwk: JsonWebKey;
+  salt: string;
+  iv: string;
+  ciphertext: string;
+}
+
+export interface RecoveryEnvelope {
+  magic: typeof RECOVERY_MAGIC;
+  workspaceId: string;
+  keyVersion: number;
+  kdf: "PBKDF2-SHA256";
+  iterations: number;
+  salt: string;
+  iv: string;
+  ciphertext: string;
+}
+
+const eventAad = (event: WorkspaceEventBase) => ({
+  protocol: EVENT_PROTOCOL,
+  eventId: event.eventId,
+  workspaceId: event.workspaceId,
+  deviceId: event.deviceId,
+  stamp: event.stamp,
+  deviceSequence: event.deviceSequence,
+  previousDeviceEventId: event.previousDeviceEventId ?? null,
+  keyVersion: event.keyVersion
+});
+
+const signableEnvelope = (event: EncryptedWorkspaceEvent) => ({
+  ...eventAad(event),
+  ciphertext: event.ciphertext,
+  contentHash: event.contentHash
+});
+
+export async function generateDeviceKeyMaterial(): Promise<DeviceKeyMaterial> {
+  const signingGenerated = await crypto.subtle.generateKey(
+    { name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]
+  ) as CryptoKeyPair;
+  const agreementGenerated = await crypto.subtle.generateKey(
+    { name: "ECDH", namedCurve: "P-256" }, true, ["deriveBits"]
+  ) as CryptoKeyPair;
+  const [signingPublicJwk, signingPrivateJwk, agreementPublicJwk, agreementPrivateJwk] = await Promise.all([
+    crypto.subtle.exportKey("jwk", signingGenerated.publicKey),
+    crypto.subtle.exportKey("jwk", signingGenerated.privateKey),
+    crypto.subtle.exportKey("jwk", agreementGenerated.publicKey),
+    crypto.subtle.exportKey("jwk", agreementGenerated.privateKey)
+  ]);
+  const [signingPublicKey, signingPrivateKey, agreementPublicKey, agreementPrivateKey] = await Promise.all([
+    importSigningPublicKey(signingPublicJwk),
+    crypto.subtle.importKey("jwk", signingPrivateJwk, { name: "ECDSA", namedCurve: "P-256" }, false, ["sign"]),
+    importAgreementPublicKey(agreementPublicJwk),
+    crypto.subtle.importKey("jwk", agreementPrivateJwk, { name: "ECDH", namedCurve: "P-256" }, false, ["deriveBits"])
+  ]);
+  return { signingPrivateKey, signingPublicKey, signingPublicJwk, agreementPrivateKey, agreementPublicKey, agreementPublicJwk };
+}
+
+export const importSigningPublicKey = (jwk: JsonWebKey): Promise<CryptoKey> =>
+  crypto.subtle.importKey("jwk", jwk, { name: "ECDSA", namedCurve: "P-256" }, true, ["verify"]);
+
+export const importAgreementPublicKey = (jwk: JsonWebKey): Promise<CryptoKey> =>
+  crypto.subtle.importKey("jwk", jwk, { name: "ECDH", namedCurve: "P-256" }, true, []);
+
+export const generateWorkspaceKeyBytes = (): Uint8Array<ArrayBuffer> => randomBytes(WORKSPACE_KEY_BYTES);
+
+export const importWorkspaceKey = (raw: Uint8Array): Promise<CryptoKey> =>
+  crypto.subtle.importKey("raw", raw as BufferSource, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
+
+export function clearSensitiveBytes(bytes: Uint8Array): void {
+  bytes.fill(0);
+}
+
+export async function encryptWorkspaceEvent<T>(
+  event: WorkspaceEventBase & { actorPersonId: string; type: WorkspaceEventType; payload: T },
+  workspaceKey: CryptoKey,
+  signingPrivateKey: CryptoKey
+): Promise<EncryptedWorkspaceEvent> {
+  if (!EVENT_TYPES.has(event.type)) throw new Error("Tipo de evento de colaboración desconocido.");
+  const iv = randomBytes(AES_IV_BYTES);
+  const aad = canonicalBytes(eventAad(event));
+  const plaintext = canonicalBytes({ type: event.type, actorPersonId: event.actorPersonId, payload: event.payload });
+  const encrypted = new Uint8Array(await crypto.subtle.encrypt(
+    { name: "AES-GCM", iv, additionalData: aad, tagLength: 128 }, workspaceKey, plaintext
+  ));
+  const packed = concatBytes(iv, encrypted);
+  const unsigned: EncryptedWorkspaceEvent = {
+    eventId: event.eventId,
+    workspaceId: event.workspaceId,
+    deviceId: event.deviceId,
+    stamp: event.stamp,
+    deviceSequence: event.deviceSequence,
+    ...(event.previousDeviceEventId ? { previousDeviceEventId: event.previousDeviceEventId } : {}),
+    keyVersion: event.keyVersion,
+    ciphertext: bytesToBase64Url(packed),
+    contentHash: await sha256(packed),
+    signature: ""
+  };
+  const signature = await crypto.subtle.sign(
+    { name: "ECDSA", hash: "SHA-256" }, signingPrivateKey, canonicalBytes(signableEnvelope(unsigned))
+  );
+  return { ...unsigned, signature: bytesToBase64Url(new Uint8Array(signature)) };
+}
+
+export async function verifyAndDecryptWorkspaceEvent<T = unknown>(
+  encrypted: EncryptedWorkspaceEvent,
+  workspaceKey: CryptoKey,
+  signingPublicKey: CryptoKey
+): Promise<VerifiedWorkspaceEvent<T>> {
+  const packed = base64UrlToBytes(encrypted.ciphertext);
+  if ((await sha256(packed)) !== encrypted.contentHash) throw new Error("El ciphertext no coincide con su hash.");
+  const signatureOk = await crypto.subtle.verify(
+    { name: "ECDSA", hash: "SHA-256" }, signingPublicKey,
+    base64UrlToBytes(encrypted.signature), canonicalBytes(signableEnvelope(encrypted))
+  );
+  if (!signatureOk) throw new Error("La firma del evento no es válida.");
+  if (packed.byteLength <= AES_IV_BYTES) throw new Error("Ciphertext truncado.");
+  const iv = packed.slice(0, AES_IV_BYTES);
+  const ciphertext = packed.slice(AES_IV_BYTES);
+  let decrypted: ArrayBuffer;
+  try {
+    decrypted = await crypto.subtle.decrypt(
+      { name: "AES-GCM", iv, additionalData: canonicalBytes(eventAad(encrypted)), tagLength: 128 },
+      workspaceKey,
+      ciphertext
+    );
+  } catch {
+    throw new Error("No se pudo autenticar o descifrar el evento.");
+  }
+  const decoded = JSON.parse(text(decrypted)) as { type?: WorkspaceEventType; actorPersonId?: string; payload?: T };
+  if (!decoded.type || !EVENT_TYPES.has(decoded.type) || !decoded.actorPersonId || !("payload" in decoded)) throw new Error("Payload de evento inválido.");
+  return {
+    eventId: encrypted.eventId,
+    workspaceId: encrypted.workspaceId,
+    actorPersonId: decoded.actorPersonId,
+    deviceId: encrypted.deviceId,
+    type: decoded.type,
+    stamp: encrypted.stamp,
+    deviceSequence: encrypted.deviceSequence,
+    ...(encrypted.previousDeviceEventId ? { previousDeviceEventId: encrypted.previousDeviceEventId } : {}),
+    keyVersion: encrypted.keyVersion,
+    payload: decoded.payload as T,
+    signatureVerified: true
+  };
+}
+
+async function deriveAgreementKey(
+  privateKey: CryptoKey,
+  publicKey: CryptoKey,
+  salt: Uint8Array,
+  workspaceId: string,
+  keyVersion: number
+): Promise<CryptoKey> {
+  const shared = await crypto.subtle.deriveBits({ name: "ECDH", public: publicKey }, privateKey, 256);
+  const hkdfKey = await crypto.subtle.importKey("raw", shared, "HKDF", false, ["deriveKey"]);
+  return crypto.subtle.deriveKey(
+    { name: "HKDF", hash: "SHA-256", salt: salt as BufferSource, info: utf8(`flowtracker-workspace-wrap-v1:${workspaceId}:${keyVersion}`) },
+    hkdfKey,
+    { name: "AES-GCM", length: 256 },
+    false,
+    ["encrypt", "decrypt"]
+  );
+}
+
+export async function sealWorkspaceKeyForDevice(
+  rawWorkspaceKey: Uint8Array,
+  workspaceId: string,
+  keyVersion: number,
+  recipientDeviceId: string,
+  recipientAgreementPublicJwk: JsonWebKey
+): Promise<SealedWorkspaceKeyForDevice> {
+  if (rawWorkspaceKey.byteLength !== WORKSPACE_KEY_BYTES) throw new Error("La clave de workspace debe tener 256 bits.");
+  const recipientPublicKey = await importAgreementPublicKey(recipientAgreementPublicJwk);
+  const ephemeral = await crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, true, ["deriveBits"]) as CryptoKeyPair;
+  const ephemeralPublicJwk = await crypto.subtle.exportKey("jwk", ephemeral.publicKey);
+  const salt = randomBytes(16);
+  const iv = randomBytes(AES_IV_BYTES);
+  const wrappingKey = await deriveAgreementKey(ephemeral.privateKey, recipientPublicKey, salt, workspaceId, keyVersion);
+  const aad = canonicalBytes({ version: 1, workspaceId, keyVersion, recipientDeviceId, ephemeralPublicJwk });
+  const ciphertext = await crypto.subtle.encrypt(
+    { name: "AES-GCM", iv, additionalData: aad }, wrappingKey, rawWorkspaceKey as BufferSource
+  );
+  return {
+    version: 1,
+    workspaceId,
+    keyVersion,
+    recipientDeviceId,
+    ephemeralPublicJwk,
+    salt: bytesToBase64Url(salt),
+    iv: bytesToBase64Url(iv),
+    ciphertext: bytesToBase64Url(new Uint8Array(ciphertext))
+  };
+}
+
+export async function openWorkspaceKeyForDevice(
+  sealed: SealedWorkspaceKeyForDevice,
+  recipientDeviceId: string,
+  recipientAgreementPrivateKey: CryptoKey
+): Promise<Uint8Array<ArrayBuffer>> {
+  if (sealed.version !== 1 || sealed.recipientDeviceId !== recipientDeviceId) throw new Error("La clave sellada pertenece a otro dispositivo.");
+  const ephemeralPublicKey = await importAgreementPublicKey(sealed.ephemeralPublicJwk);
+  const wrappingKey = await deriveAgreementKey(
+    recipientAgreementPrivateKey,
+    ephemeralPublicKey,
+    base64UrlToBytes(sealed.salt),
+    sealed.workspaceId,
+    sealed.keyVersion
+  );
+  const aad = canonicalBytes({
+    version: sealed.version,
+    workspaceId: sealed.workspaceId,
+    keyVersion: sealed.keyVersion,
+    recipientDeviceId: sealed.recipientDeviceId,
+    ephemeralPublicJwk: sealed.ephemeralPublicJwk
+  });
+  try {
+    const raw = new Uint8Array(await crypto.subtle.decrypt(
+      { name: "AES-GCM", iv: base64UrlToBytes(sealed.iv), additionalData: aad },
+      wrappingKey,
+      base64UrlToBytes(sealed.ciphertext)
+    ));
+    if (raw.byteLength !== WORKSPACE_KEY_BYTES) throw new Error("longitud");
+    return raw;
+  } catch {
+    throw new Error("No se pudo abrir la clave para este dispositivo.");
+  }
+}
+
+/** 256-bit printable secret; UI must show it once and encourage an offline copy. */
+export const generateRecoveryCode = (): string => `${RECOVERY_MAGIC}-${randomBase64Url(32)}`;
+
+async function recoveryKey(recoveryCode: string, salt: Uint8Array, iterations: number): Promise<CryptoKey> {
+  if (!RECOVERY_CODE.test(recoveryCode)) throw new Error("El código de recuperación no tiene el formato seguro esperado.");
+  const material = await crypto.subtle.importKey("raw", utf8(recoveryCode), "PBKDF2", false, ["deriveKey"]);
+  return crypto.subtle.deriveKey(
+    { name: "PBKDF2", hash: "SHA-256", salt: salt as BufferSource, iterations },
+    material,
+    { name: "AES-GCM", length: 256 },
+    false,
+    ["encrypt", "decrypt"]
+  );
+}
+
+export async function createRecoveryEnvelope(
+  rawWorkspaceKey: Uint8Array,
+  recoveryCode: string,
+  workspaceId: string,
+  keyVersion: number
+): Promise<RecoveryEnvelope> {
+  const salt = randomBytes(16);
+  const iv = randomBytes(AES_IV_BYTES);
+  const metadata = { magic: RECOVERY_MAGIC, workspaceId, keyVersion, kdf: "PBKDF2-SHA256" as const, iterations: PBKDF2_ITERATIONS } as const;
+  const key = await recoveryKey(recoveryCode, salt, PBKDF2_ITERATIONS);
+  const ciphertext = await crypto.subtle.encrypt(
+    { name: "AES-GCM", iv, additionalData: canonicalBytes(metadata) }, key, rawWorkspaceKey as BufferSource
+  );
+  return { ...metadata, salt: bytesToBase64Url(salt), iv: bytesToBase64Url(iv), ciphertext: bytesToBase64Url(new Uint8Array(ciphertext)) };
+}
+
+export async function openRecoveryEnvelope(envelope: RecoveryEnvelope, recoveryCode: string): Promise<Uint8Array<ArrayBuffer>> {
+  if (envelope.magic !== RECOVERY_MAGIC || envelope.kdf !== "PBKDF2-SHA256" || envelope.iterations < PBKDF2_ITERATIONS) {
+    throw new Error("Formato de recuperación no reconocido o demasiado débil.");
+  }
+  const metadata = {
+    magic: envelope.magic,
+    workspaceId: envelope.workspaceId,
+    keyVersion: envelope.keyVersion,
+    kdf: envelope.kdf,
+    iterations: envelope.iterations
+  };
+  const key = await recoveryKey(recoveryCode, base64UrlToBytes(envelope.salt), envelope.iterations);
+  try {
+    const raw = new Uint8Array(await crypto.subtle.decrypt(
+      { name: "AES-GCM", iv: base64UrlToBytes(envelope.iv), additionalData: canonicalBytes(metadata) },
+      key,
+      base64UrlToBytes(envelope.ciphertext)
+    ));
+    if (raw.byteLength !== WORKSPACE_KEY_BYTES) throw new Error("longitud");
+    return raw;
+  } catch {
+    throw new Error("No se pudo recuperar la clave: código incorrecto o envelope alterado.");
+  }
+}

@@ -108,11 +108,12 @@ availableReal(doc, accountId): Minor
 **Cards (credit)**
 ```ts
 statementCloseOf(dateISO, closingDay): string   // cycle id; a charge after the cut → NEXT statement
-cardDebt(doc, cardId, asOf?): Minor              // accumulated debt
+cardDebt(doc, cardId, asOf?, currency?): Minor   // accumulated debt in the consumed currency
+cardDebtInLineCurrency(doc, cardId, asOf?): Minor | null // estimated combined debt in shared-line currency
 currentStatementBalance(doc, cardId, today): Minor   // "pago de este mes"
 nextStatementAccruing(doc, cardId, today): Minor     // "pago del próximo"
-utilization(doc, cardId): number                 // debt / creditLimit  (0..1+)
-availableCredit(doc, cardId): Minor
+utilization(doc, cardId): number | null          // converted debt / one shared creditLimit (0..1+)
+availableCredit(doc, cardId): Minor | null       // shared availability; null when manual FX is missing
 nextDueDate(doc, cardId, today): string
 ```
 *Advances need no new entity:* a `Movement{transfer}` payment dated before the due date lowers

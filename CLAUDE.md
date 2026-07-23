@@ -2,19 +2,20 @@
 
 FlowTracker is a **local-first personal-finance web app** (React 19 + Vite + TypeScript,
 `es-PE` / PEN). It records income and expenses, distinguishes fixed vs. flexible spending,
-personalizes categories/budgets, and shows composition and trends — without being
-accounting software, a bank dashboard, or an Apple imitation. No server today; data lives
-in the browser. A **profiles + cross-device sync** capability is being added (local-first,
-privacy-preserving — see the ADRs).
+personalizes categories/budgets, and shows balances, debt, goals, composition and reports —
+without being accounting software, a bank dashboard, or an Apple imitation. No server today;
+data lives in the browser. Profiles are local; cross-device sync remains designed but is not a
+published product destination (see the ADRs).
 
 ## Current state
 
-- Shipped identity: **Flow Catcher v1.1.0** (olive/cream), frozen and audited PASS.
-- In progress: a **full v2 revamp** — new brand direction, **rename → FlowTracker**,
-  rebuilt data architecture, and cross-device sync. Governing docs:
+- Current identity: **FlowTracker 2.3.1**, approved and deterministically compiled. Release-grade
+  human freeze remains an explicit gate; the previous Flow Catcher v1.1.0 is historical provenance.
+- The v2 revamp has shipped its brand direction, FlowTracker rename, v3 data foundation and
+  canonical desktop navigation. Sync remains a gated follow-on. Governing docs:
   - `docs/program-contract-v2.md` — orchestration contract (phases, gates, lanes)
   - `docs/product-brief-v2.md` — approved-direction brief (+ "Scope amendments")
-  - `docs/territories-v2.md` — creative territories (territory gate **open**: awaiting selection)
+  - `docs/territories-v2.md` — creative-territory history; selected direction is encoded in `identity.json`
   - `docs/adr/0001` (superseded), `0002-profiles-and-sync`, **`0003-data-architecture-v3-unified-ledger`**
     (unified ledger), **`0004-guidance-layer-and-disclaimer`**; `docs/execution-plan-v3.md`,
     `docs/redesign-note-accountant-validated-v2.md`.
@@ -26,18 +27,20 @@ privacy-preserving — see the ADRs).
     available-real, accrual-vs-cash, forecast, integrity), boundary validation, best-effort
     importer **with quarantine**. `src/sync/` LWW merge generalized over all arrays + schema
     guard. **37+ unit tests (vitest, `npm test`).**
-  - **UI (`src/`)**: 6-domain nav — Resumen · **Ingresos · Gastos** · Cuentas · Crédito ·
-    Ahorros · Análisis · Ajustes. View-models in `src/state/display.ts` + `src/state/views.ts`;
-    domain sections in `src/components/Domains.tsx` (Cuentas/Crédito/Ahorros), `Flows.tsx`
+  - **UI (`src/`)**: 8 stable top-level routes — Inicio · Ingresos · Gastos · Cuentas · Crédito ·
+    Metas · Análisis · Ajustes. Inicio (`Tarjetas` / `Calendario`), Gastos, Análisis and Ajustes have canonical nested hashes and legacy
+    aliases. View-models live in `src/state/display.ts` + `src/state/views.ts`; domain sections in
+    `src/components/Domains.tsx` (Cuentas/Crédito/Metas), `Flows.tsx`
     (Ingresos/Gastos), `Planner.tsx` (categorías+macrogrupos); shared `TransactionList.tsx`
     with payment badges (Débito {cuenta} / Crédito {tarjeta}); viz primitives in `KpiTile.tsx`
     (KpiTile/Sparkline/HourHeatMap/ProgressRing); emoji picker (`EmojiField.tsx`); guidance
     layer `src/lib/guidance.ts` (factual, disclaimer, no investment); profiles (single-owner
     shared view). **Crédito** shows each card's ledger — consumos (from Gastos, by statement)
     + pagos/adelantos (from Cuentas). Sections cross-reference by design.
-  - **Still deferred:** identity **freeze** + emoji-rule ratification (via `create-app-identity`);
-    the v1.1.0 `qa:behavior`/`qa:a11y` smokes still assert legacy storage/seed/backup and need a
-    v3 rewrite; real multi-user sync stays designed-not-built (ADR-0002 gate not reopened).
+  - **Still deferred:** release-grade human identity freeze, first-click/findability sessions,
+    reconciliation/recurrence/month-close data contracts, and real multi-user sync. Emoji
+    personalization is ratified and accessible. Unit, behavior, accessibility, Kit, house and
+    desktop visual gates are current for schema v3.
 
 ## Agentic OS — skills
 
@@ -55,6 +58,7 @@ OS validator + schema are in `.claude/scripts/` and `.claude/schema/`). Read a s
 | `frontend-design` | Producing distinctive, production-grade frontend/UI. |
 | `emil-design-eng` | UI polish, component design, animation/interaction craft. |
 | `visual-ui-inspector` | Browser-based visual QA of the rendered UI (screenshots, real DOM). |
+| `govern-visual-harmony` | Compositional-geometry **authority** over both builders. Mode A **directs** — authors the Harmony Contract + token directives (`create-app-identity` encodes) + implementation brief (`build-branded-react-app` implements): grid, spacing scale, alignment, proximity, repetition, Gestalt, balance, hierarchy, tokens, Swiss style. Mode B **audits** conformance → verdict. Directs via binding contract, never edits identity.json/CSS. Complements `audit-app-identity` (brand/semantics) and `qa:house` (runtime pins). |
 
 Excluded on purpose (other domains / other product): the Prosecnur, flonat/LaTeX, survey,
 Loops-email, and AI-Q skills — do not use them here.
@@ -76,6 +80,9 @@ cd .claude/skills/create-app-identity && node ../../scripts/validate-identity.mj
 - Keep the App Identity OS phase boundaries: only `create-app-identity` sets identity
   direction; only `compile-app-identity` declares artifacts reproducible; only
   `build-branded-react-app` edits app UI; only `audit-app-identity` issues the verdict.
+  `govern-visual-harmony` owns the **composition-geometry contract** (grid/spacing/harmony)
+  and directs both builders through it, but ratifies no token and edits no file itself —
+  `create-app-identity` still encodes + human-approves geometry token values.
 - Data stores **semantic keys** (`colorRole`/`iconKey`), never raw hex — a rebrand must not
   rewrite stored data.
 - No new runtime dependencies without cause (the design system is dependency-free CSS/JS).

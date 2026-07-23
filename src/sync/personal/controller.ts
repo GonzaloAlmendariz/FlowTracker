@@ -1,0 +1,580 @@
+import { capabilityHashes, generateRelayCapabilities } from "../../collaboration/capabilities";
+import { tickStamp } from "../../collaboration/clock";
+import {
+  encryptWorkspaceEvent,
+  importSigningPublicKey,
+  importWorkspaceKey,
+  verifyAndDecryptWorkspaceEvent
+} from "../../collaboration/crypto";
+import { base64UrlToBytes, bytesToBase64Url, randomBase64Url } from "../../collaboration/encoding";
+import { deserializeCheckpoint, ingestVerifiedEvents, serializeCheckpoint } from "../../collaboration/eventLog";
+import type { CollaborationDirectory, EncryptedWorkspaceEvent, VerifiedWorkspaceEvent } from "../../collaboration/model";
+import { CloudflareD1Transport, RelayHttpError } from "../../collaboration/cloudflareTransport";
+import type { RemoteCommit, SyncReplicaPersistence, SyncReplicaState } from "../../collaboration/syncEngine";
+import { CollaborationSyncEngine } from "../../collaboration/syncEngine";
+import { isValidDocumentShape } from "../../data/schema";
+import type { Profile, ProfileDocument } from "../../data/model";
+import { mergeDocuments } from "../merge";
+import { store } from "../../state/useStore";
+import {
+  clearPersonalSync,
+  loadPersonalConfig,
+  loadPersonalReplica,
+  savePersonalConfig,
+  savePersonalReplica,
+  updatePersonalReplica
+} from "./persistence";
+import {
+  createPairingLink,
+  decodePairingBundle,
+  encodePairingBundle,
+  pairingTokenFromHash,
+  projectPhoneDocument,
+  resolveRelayUrl
+} from "./pure";
+import type {
+  PersonalDeviceRole,
+  PersonalPairingBundle,
+  PersonalReplicaRecord,
+  PersonalSnapshotPayload,
+  PersonalSyncConfig,
+  PersonalSyncSnapshot
+} from "./types";
+
+const INITIAL_SNAPSHOT: PersonalSyncSnapshot = {
+  phase: "disabled",
+  configured: false,
+  pending: 0,
+  hydrated: false
+};
+
+interface SerializableSigningKeys {
+  privateKey: CryptoKey;
+  privateJwk: JsonWebKey;
+  publicJwk: JsonWebKey;
+}
+
+async function generateSerializableSigningKeys(): Promise<SerializableSigningKeys> {
+  const pair = await crypto.subtle.generateKey(
+    { name: "ECDSA", namedCurve: "P-256" },
+    true,
+    ["sign", "verify"]
+  ) as CryptoKeyPair;
+  const [privateJwk, publicJwk] = await Promise.all([
+    crypto.subtle.exportKey("jwk", pair.privateKey),
+    crypto.subtle.exportKey("jwk", pair.publicKey)
+  ]);
+  const privateKey = await crypto.subtle.importKey(
+    "jwk",
+    privateJwk,
+    { name: "ECDSA", namedCurve: "P-256" },
+    false,
+    ["sign"]
+  );
+  return { privateKey, privateJwk, publicJwk };
+}
+
+async function importSigningPrivateKey(jwk: JsonWebKey): Promise<CryptoKey> {
+  return crypto.subtle.importKey(
+    "jwk",
+    jwk,
+    { name: "ECDSA", namedCurve: "P-256" },
+    false,
+    ["sign"]
+  );
+}
+
+function emptyReplica(config: Pick<PersonalSyncConfig, "capabilities" | "deviceId">, hydrated: boolean): PersonalReplicaRecord {
+  return {
+    id: config.capabilities.workspaceId,
+    workspaceId: config.capabilities.workspaceId,
+    cursor: 0,
+    checkpoint: { acceptedEventIds: [], deviceHeads: {} },
+    outbox: [],
+    clock: { wallTime: 0, counter: 0, deviceId: config.deviceId },
+    nextDeviceSequence: 1,
+    lastQueuedUpdatedAt: 0,
+    hydrated
+  };
+}
+
+function safeRelayUrl(value: string): string {
+  return resolveRelayUrl(value, {
+    pageOrigin: window.location.origin,
+    pageHref: window.location.href,
+    desktop: window.flowTrackerDesktop?.isElectron === true,
+    configuredSyncOrigin: __FLOWTRACKER_SYNC_ORIGIN__
+  });
+}
+
+function comparableDocument(document: ProfileDocument): string {
+  return JSON.stringify({ ...document, meta: { ...document.meta, updatedAt: 0 } });
+}
+
+class PersonalReplicaPersistence implements SyncReplicaPersistence {
+  constructor(
+    private readonly config: PersonalSyncConfig,
+    private readonly applyRemote: (events: VerifiedWorkspaceEvent[]) => Promise<{ changed: boolean; sawPhone: boolean }>
+  ) {}
+
+  async load(workspaceId: string): Promise<SyncReplicaState> {
+    const record = await loadPersonalReplica(workspaceId);
+    if (!record) throw new Error("No existe una réplica local para este perfil.");
+    return record;
+  }
+
+  async removeOutbox(workspaceId: string, eventIds: string[]): Promise<void> {
+    await updatePersonalReplica(workspaceId, (record) => ({
+      ...record,
+      outbox: record.outbox.filter((event) => !eventIds.includes(event.eventId))
+    }));
+  }
+
+  async commitRemote(commit: RemoteCommit): Promise<void> {
+    const beforeRecord = await loadPersonalReplica(commit.workspaceId);
+    if (!beforeRecord || beforeRecord.cursor !== commit.expectedCursor) throw new Error("La réplica cambió durante la sincronización.");
+    const beforeDocumentUpdatedAt = store.getSnapshot().document.meta.updatedAt;
+    const hadUnqueuedLocalChange = beforeDocumentUpdatedAt > beforeRecord.lastQueuedUpdatedAt;
+    const applied = await this.applyRemote(commit.accepted);
+    const afterDocumentUpdatedAt = store.getSnapshot().document.meta.updatedAt;
+
+    await updatePersonalReplica(commit.workspaceId, (record) => {
+      if (record.cursor !== commit.expectedCursor) throw new Error("La réplica cambió durante la sincronización.");
+      return {
+        ...record,
+        cursor: commit.cursor,
+        checkpoint: commit.checkpoint,
+        hydrated: record.hydrated || (this.config.role === "phone-capture" && applied.changed),
+        lastQueuedUpdatedAt: applied.changed && !hadUnqueuedLocalChange
+          ? Math.max(record.lastQueuedUpdatedAt, afterDocumentUpdatedAt)
+          : record.lastQueuedUpdatedAt
+      };
+    });
+
+    if (applied.sawPhone && this.config.role === "desktop" && this.config.pairingBundle) {
+      this.config.pairingBundle = undefined;
+      await savePersonalConfig(this.config);
+    }
+  }
+}
+
+export class PersonalSyncController {
+  private snapshot: PersonalSyncSnapshot = INITIAL_SNAPSHOT;
+  private listeners = new Set<() => void>();
+  private initialized = false;
+  private initialization: Promise<void> | null = null;
+  private activeSync: Promise<void> | null = null;
+  private setupInProgress = false;
+  private interval?: number;
+
+  subscribe = (listener: () => void): (() => void) => {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  };
+
+  getSnapshot = (): PersonalSyncSnapshot => this.snapshot;
+
+  private setSnapshot(next: PersonalSyncSnapshot) {
+    this.snapshot = next;
+    for (const listener of this.listeners) listener();
+  }
+
+  private async refresh(phase?: PersonalSyncSnapshot["phase"], message?: string) {
+    if (this.setupInProgress) {
+      this.setSnapshot({
+        phase: phase ?? "pairing",
+        configured: false,
+        pending: 0,
+        hydrated: false,
+        message
+      });
+      return;
+    }
+    const config = await loadPersonalConfig();
+    if (config?.pairingBundle && !config.pairingBundle.startsWith("z")) {
+      try {
+        config.pairingBundle = await encodePairingBundle(await decodePairingBundle(config.pairingBundle));
+        await savePersonalConfig(config);
+      } catch {
+        // Keep the prior private link available as a copyable fallback if a
+        // legacy bundle cannot be compacted on this runtime.
+      }
+    }
+    const replica = config ? await loadPersonalReplica(config.capabilities.workspaceId) : undefined;
+    this.setSnapshot(config ? {
+      phase: phase ?? (navigator.onLine === false ? "offline" : "ready"),
+      configured: true,
+      role: config.role,
+      profileName: config.profileName,
+      pending: replica?.outbox.length ?? 0,
+      hydrated: replica?.hydrated ?? false,
+      lastSyncedAt: replica?.lastSyncedAt,
+      message,
+      pairingLink: config.pairingBundle ? createPairingLink(config.relayUrl, config.pairingBundle) : undefined
+    } : INITIAL_SNAPSHOT);
+  }
+
+  async init(): Promise<void> {
+    if (this.initialized) return;
+    if (this.initialization) return this.initialization;
+    const initialize = (async () => {
+      await this.refresh();
+      window.addEventListener("online", this.handleOnline);
+      document.addEventListener("visibilitychange", this.handleVisibility);
+      this.interval = window.setInterval(() => {
+        if (document.visibilityState === "visible" && navigator.onLine !== false) void this.syncNow().catch(() => {});
+      }, 30_000);
+      this.initialized = true;
+      if (await loadPersonalConfig()) void this.syncNow().catch(() => {});
+    })();
+    this.initialization = initialize;
+    try {
+      await initialize;
+    } finally {
+      if (this.initialization === initialize) this.initialization = null;
+    }
+  }
+
+  dispose(): void {
+    window.removeEventListener("online", this.handleOnline);
+    document.removeEventListener("visibilitychange", this.handleVisibility);
+    if (this.interval) window.clearInterval(this.interval);
+    this.initialized = false;
+    this.initialization = null;
+  }
+
+  private handleOnline = () => { void this.syncNow().catch(() => {}); };
+  private handleVisibility = () => {
+    if (document.visibilityState === "visible" && navigator.onLine !== false) void this.syncNow().catch(() => {});
+  };
+
+  async setupDesktop(profile: Profile, document: ProfileDocument, relayInput: string, provisioningSecret = ""): Promise<void> {
+    if (profile.kind !== "personal") throw new Error("La captura móvil solo puede activarse para un perfil personal.");
+    const relayUrl = safeRelayUrl(relayInput);
+    this.setupInProgress = true;
+    try {
+      await this.refresh("pairing", "Preparando un espacio cifrado…");
+
+      const createdAt = Date.now();
+      const personId = randomBase64Url(24);
+      const desktopDeviceId = randomBase64Url(24);
+      const phoneDeviceId = randomBase64Url(24);
+      const [desktopKeys, phoneKeys] = await Promise.all([
+        generateSerializableSigningKeys(),
+        generateSerializableSigningKeys()
+      ]);
+      const rawWorkspaceKey = crypto.getRandomValues(new Uint8Array(32));
+      const workspaceKey = await importWorkspaceKey(rawWorkspaceKey);
+      const capabilities = generateRelayCapabilities();
+      const phoneCapabilities = { ...capabilities, adminToken: randomBase64Url(32) };
+      const directory: CollaborationDirectory = {
+        people: [{
+          id: personId,
+          displayName: profile.name,
+          signingPublicKey: JSON.stringify(desktopKeys.publicJwk),
+          createdAt
+        }],
+        devices: [
+          {
+            id: desktopDeviceId,
+            personId,
+            label: "Laptop personal",
+            signingPublicKey: JSON.stringify(desktopKeys.publicJwk),
+            encryptionPublicKey: "personal-sync-v1",
+            authorizedAt: createdAt
+          },
+          {
+            id: phoneDeviceId,
+            personId,
+            label: "Teléfono · captura",
+            signingPublicKey: JSON.stringify(phoneKeys.publicJwk),
+            encryptionPublicKey: "personal-sync-v1",
+            authorizedAt: createdAt
+          }
+        ],
+        workspaces: [{
+          id: capabilities.workspaceId,
+          name: profile.name,
+          kind: "personal",
+          lifecycle: "active",
+          currency: profile.currency,
+          keyVersion: 1,
+          createdAt,
+          updatedAt: createdAt,
+          memberships: [{ personId, role: "owner", addedAt: createdAt, addedByPersonId: personId }]
+        }]
+      };
+      const signingPublicJwks = {
+        [desktopDeviceId]: desktopKeys.publicJwk,
+        [phoneDeviceId]: phoneKeys.publicJwk
+      };
+      const deviceRoles: Record<string, PersonalDeviceRole> = {
+        [desktopDeviceId]: "desktop",
+        [phoneDeviceId]: "phone-capture"
+      };
+      const bundle: PersonalPairingBundle = {
+        protocol: 1,
+        relayUrl,
+        logicalProfileId: document.profileId,
+        profileName: profile.name,
+        personId,
+        phoneDeviceId,
+        capabilities: phoneCapabilities,
+        rawWorkspaceKey: bytesToBase64Url(rawWorkspaceKey),
+        signingPrivateJwk: phoneKeys.privateJwk,
+        signingPublicJwks,
+        directory,
+        deviceRoles
+      };
+      const config: PersonalSyncConfig = {
+        id: "active",
+        protocol: 1,
+        relayUrl,
+        logicalProfileId: document.profileId,
+        profileName: profile.name,
+        personId,
+        deviceId: desktopDeviceId,
+        role: "desktop",
+        capabilities,
+        workspaceKey,
+        signingPrivateKey: desktopKeys.privateKey,
+        signingPublicJwks,
+        directory,
+        deviceRoles,
+        pairingBundle: await encodePairingBundle(bundle)
+      };
+
+      const transport = new CloudflareD1Transport(relayUrl, capabilities);
+      const hashes = await capabilityHashes(capabilities);
+      const desktopProvision = window.flowTrackerDesktop?.provisionPersonalSync;
+      if (desktopProvision) {
+        const result = await desktopProvision({ relayUrl, workspace: hashes });
+        if (!result.ok) throw new RelayHttpError(result.status, result.code, result.message);
+      } else {
+        if (!provisioningSecret.trim()) throw new Error("Ingresa el código de activación avanzada.");
+        await transport.provision(hashes, provisioningSecret.trim());
+      }
+      await savePersonalConfig(config);
+      await savePersonalReplica(emptyReplica(config, true));
+      await this.queueCurrentDocument(config, true);
+      await this.runSync(config);
+      this.setupInProgress = false;
+      await this.refresh("ready", "Sincronización móvil activada.");
+    } catch (error) {
+      this.setupInProgress = false;
+      throw error;
+    }
+  }
+
+  async acceptPairingHash(hash = window.location.hash): Promise<boolean> {
+    const token = pairingTokenFromHash(hash);
+    if (!token) return false;
+    await this.refresh("pairing", "Emparejando este teléfono…");
+    const bundle = await decodePairingBundle(token);
+    const relayUrl = safeRelayUrl(bundle.relayUrl);
+    const workspaceKey = await importWorkspaceKey(base64UrlToBytes(bundle.rawWorkspaceKey));
+    const signingPrivateKey = await importSigningPrivateKey(bundle.signingPrivateJwk);
+    const config: PersonalSyncConfig = {
+      id: "active",
+      protocol: 1,
+      relayUrl,
+      logicalProfileId: bundle.logicalProfileId,
+      profileName: bundle.profileName,
+      personId: bundle.personId,
+      deviceId: bundle.phoneDeviceId,
+      role: "phone-capture",
+      capabilities: bundle.capabilities,
+      workspaceKey,
+      signingPrivateKey,
+      signingPublicJwks: bundle.signingPublicJwks,
+      directory: bundle.directory,
+      deviceRoles: bundle.deviceRoles
+    };
+    await savePersonalConfig(config);
+    await savePersonalReplica(emptyReplica(config, false));
+    window.history.replaceState(null, "", `${window.location.pathname}${window.location.search}#captura`);
+    await this.syncNow();
+    return true;
+  }
+
+  async syncNow(): Promise<void> {
+    if (this.activeSync) return this.activeSync;
+    const run = this.executeSync().finally(() => {
+      if (this.activeSync === run) this.activeSync = null;
+    });
+    this.activeSync = run;
+    return run;
+  }
+
+  private async executeSync(): Promise<void> {
+    const config = await loadPersonalConfig();
+    if (!config) {
+      await this.refresh();
+      return;
+    }
+    let replica = await loadPersonalReplica(config.capabilities.workspaceId);
+    if (!replica) throw new Error("No existe la réplica local del perfil.");
+    // Queue first, even offline. This makes a phone save visibly pending and protects it
+    // in the encrypted outbox before any network retry is attempted.
+    if (config.role === "desktop" || replica.hydrated) await this.queueCurrentDocument(config);
+    if (navigator.onLine === false) {
+      await this.refresh("offline", "Sin conexión. Los cambios quedan pendientes en este teléfono.");
+      return;
+    }
+    await this.refresh("syncing", "Sincronizando cambios cifrados…");
+    try {
+      await this.runSync(config);
+      replica = await loadPersonalReplica(config.capabilities.workspaceId);
+      if (config.role === "phone-capture" && replica?.hydrated && replica.nextDeviceSequence === 1) {
+        await this.queueCurrentDocument(config, true);
+        await this.runSync(config);
+      }
+      await updatePersonalReplica(config.capabilities.workspaceId, (record) => ({ ...record, lastSyncedAt: Date.now() }));
+      await this.refresh("ready", "Cambios al día.");
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "No se pudo sincronizar.";
+      await this.refresh("error", message);
+      throw error;
+    }
+  }
+
+  private async queueCurrentDocument(config: PersonalSyncConfig, force = false): Promise<void> {
+    const current = store.getSnapshot();
+    const activeProfile = current.registry.profiles.find((profile) => profile.id === current.registry.activeProfileId);
+    if (config.role === "desktop" && current.document.profileId !== config.logicalProfileId) {
+      throw new Error(`Abre el perfil ${config.profileName} para sincronizarlo.`);
+    }
+    if (activeProfile?.kind === "shared") throw new Error("La captura móvil no sincroniza perfiles compartidos.");
+    const replica = await loadPersonalReplica(config.capabilities.workspaceId);
+    if (!replica) throw new Error("No existe la réplica local del perfil.");
+    if (!force && current.document.meta.updatedAt <= replica.lastQueuedUpdatedAt) return;
+
+    const stamp = tickStamp(replica.clock, Date.now());
+    const eventId = randomBase64Url(24);
+    const document: ProfileDocument = { ...current.document, profileId: config.logicalProfileId };
+    const payload: PersonalSnapshotPayload = { protocol: 1, profileId: config.logicalProfileId, document };
+    const encrypted = await encryptWorkspaceEvent({
+      eventId,
+      workspaceId: config.capabilities.workspaceId,
+      deviceId: config.deviceId,
+      stamp,
+      deviceSequence: replica.nextDeviceSequence,
+      ...(replica.previousDeviceEventId ? { previousDeviceEventId: replica.previousDeviceEventId } : {}),
+      keyVersion: config.capabilities.currentKeyVersion,
+      actorPersonId: config.personId,
+      type: "entity.amend",
+      payload
+    }, config.workspaceKey, config.signingPrivateKey);
+
+    await updatePersonalReplica(config.capabilities.workspaceId, (record) => ({
+      ...record,
+      outbox: [...record.outbox, encrypted],
+      clock: stamp,
+      nextDeviceSequence: record.nextDeviceSequence + 1,
+      previousDeviceEventId: eventId,
+      lastQueuedUpdatedAt: current.document.meta.updatedAt
+    }));
+    await this.refresh(this.snapshot.phase);
+  }
+
+  private async runSync(config: PersonalSyncConfig): Promise<void> {
+    const transport = new CloudflareD1Transport(config.relayUrl, config.capabilities);
+    const publicKeys = new Map<string, CryptoKey>();
+    const signingKey = async (deviceId: string): Promise<CryptoKey | null> => {
+      const cached = publicKeys.get(deviceId);
+      if (cached) return cached;
+      const jwk = config.signingPublicJwks[deviceId];
+      if (!jwk) return null;
+      const imported = await importSigningPublicKey(jwk);
+      publicKeys.set(deviceId, imported);
+      return imported;
+    };
+    const persistence = new PersonalReplicaPersistence(config, (events) => this.applyRemoteEvents(config, events));
+    const engine = new CollaborationSyncEngine(
+      config.capabilities.workspaceId,
+      config.deviceId,
+      transport,
+      persistence,
+      () => config.directory,
+      {
+        signingKey,
+        workspaceKey: async (keyVersion) => keyVersion === config.capabilities.currentKeyVersion ? config.workspaceKey : null
+      }
+    );
+    await engine.run();
+  }
+
+  private async applyRemoteEvents(
+    config: PersonalSyncConfig,
+    events: VerifiedWorkspaceEvent[]
+  ): Promise<{ changed: boolean; sawPhone: boolean }> {
+    let changed = false;
+    let sawPhone = false;
+    for (const event of events) {
+      if (event.deviceId === config.deviceId || event.type !== "entity.amend") continue;
+      const role = config.deviceRoles[event.deviceId];
+      if (!role) continue;
+      if (role === "phone-capture") sawPhone = true;
+      const payload = event.payload as Partial<PersonalSnapshotPayload>;
+      if (payload.protocol !== 1 || payload.profileId !== config.logicalProfileId || !isValidDocumentShape(payload.document)) continue;
+
+      const local = store.getSnapshot().document;
+      let remote = { ...payload.document, profileId: local.profileId };
+      if (role === "phone-capture") remote = projectPhoneDocument(local, remote);
+      const replica = await loadPersonalReplica(config.capabilities.workspaceId);
+      if (config.role === "phone-capture" && !replica?.hydrated && role === "desktop") {
+        if (!store.replaceActive(remote)) throw new Error(store.getSnapshot().notice?.message ?? "No se pudo preparar el perfil en el teléfono.");
+        changed = true;
+        continue;
+      }
+      const merged = mergeDocuments(local, remote);
+      if (comparableDocument(merged) === comparableDocument(local)) continue;
+      const applied = role === "phone-capture" ? store.mergeRemoteMovements(remote) : store.mergeRemote(remote);
+      if (!applied) throw new Error(store.getSnapshot().notice?.message ?? "No se pudo aplicar un cambio remoto.");
+      changed = true;
+    }
+    return { changed, sawPhone };
+  }
+
+  async revokeRemoteAndDisable(): Promise<void> {
+    const config = await loadPersonalConfig();
+    if (!config) {
+      await this.refresh();
+      return;
+    }
+    if (config.role !== "desktop") throw new Error("Solo la laptop propietaria puede revocar la sincronización.");
+    if (navigator.onLine === false) {
+      throw new Error("Conéctate a Internet para confirmar el borrado remoto antes de retirar las claves locales.");
+    }
+
+    await this.refresh("syncing", "Revocando el teléfono y borrando la copia cifrada remota…");
+    try {
+      await new CloudflareD1Transport(config.relayUrl, config.capabilities).deleteRemote();
+    } catch (error) {
+      if (!(error instanceof RelayHttpError && error.status === 404)) {
+        const message = error instanceof Error ? error.message : "No se pudo borrar el workspace remoto.";
+        await this.refresh("error", `${message} Las claves locales se conservaron.`);
+        throw error;
+      }
+    }
+
+    await clearPersonalSync();
+    await this.refresh();
+  }
+
+  /** Test-only helper for authenticated envelopes without exposing stored secrets. */
+  async inspectEnvelope(event: EncryptedWorkspaceEvent): Promise<PersonalSnapshotPayload | null> {
+    const config = await loadPersonalConfig();
+    if (!config) return null;
+    const jwk = config.signingPublicJwks[event.deviceId];
+    if (!jwk) return null;
+    const verified = await verifyAndDecryptWorkspaceEvent<PersonalSnapshotPayload>(
+      event,
+      config.workspaceKey,
+      await importSigningPublicKey(jwk)
+    );
+    return verified.payload;
+  }
+}
+
+export const personalSync = new PersonalSyncController();
