@@ -302,7 +302,7 @@ export function AnalysisFinancialHealthInstrument({
           {netWorthChart}
           <AnalysisInsightBand ariaLabel="Balance personal actual" items={[
             { id: "holdings", icon: IconWallet, label: "Lo que tienes", value: holdingsLabel, detail: "cuentas y ahorro respaldado" },
-            { id: "debt", icon: IconDebt, label: "Lo que debes", value: debtLabel, detail: "deuda vigente de tarjetas" },
+            { id: "debt", icon: IconDebt, label: "Lo que debes", value: debtLabel, detail: "deuda vigente de tarjetas y préstamos" },
             { id: "net-worth", icon: IconBalance, label: "Patrimonio neto", value: netWorthLabel, detail: "tenencias menos deuda" }
           ]} />
         </div>

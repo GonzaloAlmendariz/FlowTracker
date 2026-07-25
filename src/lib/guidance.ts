@@ -43,8 +43,8 @@ export function guidance(doc: ProfileDocument, monthKey: string, currency = "PEN
     id: "net-worth",
     label: "Patrimonio neto",
     value: formatMoney(netWorth, currency),
-    detail: "Cuentas y ahorros respaldados, menos deuda de tarjetas.",
-    formula: "Cuentas + ahorros respaldados − deuda vigente de tarjetas."
+    detail: "Cuentas y ahorros respaldados, menos deuda de tarjetas y préstamos.",
+    formula: "Cuentas + ahorros respaldados − deuda de tarjetas − saldo de préstamos."
   });
 
   // Savings rate
