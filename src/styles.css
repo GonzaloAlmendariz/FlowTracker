@@ -4417,8 +4417,11 @@ html[data-text-zoom="high"] .dialog-actions > span { grid-column: 1; }
    rows breathe into the space instead of a panel stretching around a void. */
 .settings-grid { align-items: stretch; }
 .settings-main > .paper-section:last-child { flex: 1 1 auto; display: flex; flex-direction: column; }
-.settings-main > .paper-section:last-child > .setting-list,
-.settings-main > .paper-section:last-child > :last-child { flex: 1 1 auto; }
+/* The PANEL fills the window; a settings ROW keeps its natural height. Stretching the
+   last child indiscriminately inflated single rows to 472px and left their content
+   floating in the middle of nothing. */
+.settings-main > .paper-section:last-child > .setting-list { flex: 1 1 auto; }
+.settings-main > .paper-section:last-child > :last-child:not(.setting-row):not(form) { flex: 1 1 auto; }
 .settings-main .setting-row { align-content: center; }
 
 .home-calendar-view { min-height: 100%; display: flex; flex-direction: column; gap: var(--grid-gutter-y); }
