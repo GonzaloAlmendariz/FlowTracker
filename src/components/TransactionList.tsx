@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type CSSProperties } from "react";
 import { IconAdd, IconDelete, IconEdit, IconIncomeCategory, IconNoResults, IconRecurring, IconTransactions, IconVariable } from "../visual-kit/icons";
 import { dateLabel, type DisplayCategory, type DisplayTx } from "../state/display";
 import { formatMoney } from "../data/money";
@@ -79,13 +79,13 @@ export function TransactionList({ transactions, categories, emptyAction, emptyLa
         const distinctMedium = transaction.mediumLabel && transaction.mediumLabel !== transaction.paymentLabel ? transaction.mediumLabel : undefined;
         return (
           <div className="transaction-group" key={transaction.id}>
-            <article className={`transaction-row ${actionable ? "actionable" : ""}`}>
+            <article className={`transaction-row ${actionable ? "actionable" : ""}`} style={{ ["--row-hue" as string]: category?.color } as CSSProperties}>
               {showDate && <time dateTime={transaction.date}>{dateLabel.format(new Date(`${transaction.date}T12:00:00`))}</time>}
               <span className="transaction-icon" style={{ color: category?.color }}>{category?.emoji ? <span aria-hidden="true">{category.emoji}</span> : Icon ? <Icon aria-hidden="true" /> : null}</span>
               <div className="transaction-copy">
                 <strong>{transaction.description}</strong>
                 <span>
-                  {category?.name}
+                  <span className="tx-category">{category?.name}</span>
                   {transaction.behavior && <> · <em>{transaction.behavior === "fixed" ? "Fijo" : "Flexible"}</em></>}
                   {transaction.paymentLabel && <> · <span className="pay-badge">{paymentPrefix}{transaction.paymentLabel}</span></>}
                   {distinctMedium && <> · <span className="pay-badge medium">{distinctMedium}</span></>}
