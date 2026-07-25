@@ -22,11 +22,13 @@ interface TransactionDialogProps {
   onSubmit: (form: MovementForm) => string | null;
 }
 
-type FieldErrorKey = "description" | "amount" | "date" | "category" | "funding";
+type FieldErrorKey = "description" | "amount" | "date" | "category" | "funding" | "installments";
 type FormErrors = Partial<Record<FieldErrorKey, string>>;
 type CategoryTransition = "none" | "pointer" | "keyboard";
 
 const UNGROUPED_CATEGORY_GROUP_ID = "__ungrouped";
+// Plans issuers actually offer here; "sin intereses" promos are usually 3, 6 or 12.
+const INSTALLMENT_CHOICES = [2, 3, 6, 9, 12, 18, 24, 36] as const;
 export function TransactionDialog({ open, categories, categoryGroups, accounts, cards, initialType, initialMovement, onClose, onSubmit }: TransactionDialogProps) {
   const titleId = useId();
   const descriptionRef = useRef<HTMLInputElement>(null);
@@ -49,6 +51,8 @@ export function TransactionDialog({ open, categories, categoryGroups, accounts, 
   const [cardId, setCardId] = useState("");
   const [cardCurrency, setCardCurrency] = useState("");
   const [medium, setMedium] = useState<PaymentMedium | "">("");
+  const [installmentCount, setInstallmentCount] = useState(1);
+  const [installmentInterest, setInstallmentInterest] = useState("");
   const [incomeKind, setIncomeKind] = useState<IncomeKind>("sueldo");
   const [date, setDate] = useState(todayISO());
   const [time, setTime] = useState("");
@@ -112,6 +116,8 @@ export function TransactionDialog({ open, categories, categoryGroups, accounts, 
     setCardId(initialMovement?.cardId ?? cards[0]?.id ?? "");
     setCardCurrency(initialMovement?.currency ?? cards[0]?.currency ?? "PEN");
     setMedium(initialMovement?.medium ?? "");
+    setInstallmentCount(initialMovement?.installmentCount ?? 1);
+    setInstallmentInterest(initialMovement?.installmentInterestAmount != null ? String(initialMovement.installmentInterestAmount) : "");
     setIncomeKind(initialMovement?.incomeKind ?? "sueldo");
     setDate(initialMovement?.date ?? todayISO());
     setTime(initialMovement?.time ?? "");
@@ -266,12 +272,17 @@ export function TransactionDialog({ open, categories, categoryGroups, accounts, 
     if (type === "income" && !selectedAccountId) nextErrors.funding = "Elige la cuenta de destino.";
     if (type === "expense" && paymentMethod === "debit" && !selectedAccountId) nextErrors.funding = "Elige la cuenta de débito.";
     if (type === "expense" && paymentMethod === "credit" && !selectedCardId) nextErrors.funding = "Elige la tarjeta de crédito.";
+    if (type === "expense" && paymentMethod === "credit" && installmentCount >= 2 && installmentInterest.trim()) {
+      // Empty stays valid on purpose — that is how "sin intereses" is expressed.
+      const parsedInterest = parseMoneyToMinor(installmentInterest, selectedCurrency);
+      if (parsedInterest == null || parsedInterest < 0) nextErrors.installments = "Ingresa un interés válido, o déjalo vacío si son cuotas sin intereses.";
+    }
     setErrors(nextErrors);
     if (Object.keys(nextErrors).length) {
       focusFirstInvalid(formRef.current);
       return;
     }
-    const saveError = onSubmit({ description: description.trim(), amount, type, behavior, categoryId: selectedCategory, date, time: time || undefined, paymentMethod, accountId: selectedAccountId, cardId: selectedCardId, cardCurrency: paymentMethod === "credit" ? selectedCardCurrency : undefined, medium: medium || undefined, incomeKind: type === "income" ? incomeKind : undefined, extraordinary: type === "income" ? isExtraordinaryKind(incomeKind) : undefined, refundOf: initialMovement?.refundOf, recurrence: "none", recurringRuleId: initialMovement?.recurringRuleId });
+    const saveError = onSubmit({ description: description.trim(), amount, type, behavior, categoryId: selectedCategory, date, time: time || undefined, paymentMethod, accountId: selectedAccountId, cardId: selectedCardId, cardCurrency: paymentMethod === "credit" ? selectedCardCurrency : undefined, medium: medium || undefined, incomeKind: type === "income" ? incomeKind : undefined, extraordinary: type === "income" ? isExtraordinaryKind(incomeKind) : undefined, refundOf: initialMovement?.refundOf, recurrence: "none", recurringRuleId: initialMovement?.recurringRuleId, installmentCount: type === "expense" && paymentMethod === "credit" ? installmentCount : undefined, installmentInterest: type === "expense" && paymentMethod === "credit" ? installmentInterest : undefined });
     if (saveError) {
       setSubmissionError(saveError);
       window.requestAnimationFrame(() => submissionErrorRef.current?.focus());
@@ -354,13 +365,44 @@ export function TransactionDialog({ open, categories, categoryGroups, accounts, 
               <span>Pagado con</span>
               <Select
                 value={paymentMethod === "credit" ? `card:${encodeURIComponent(selectedCardId)}:${selectedCardCurrency}` : `acc:${selectedAccountId}`}
-                onChange={(value) => { clearError("funding"); if (value.startsWith("card:")) { const separator = value.lastIndexOf(":"); setPaymentMethod("credit"); setCardId(decodeURIComponent(value.slice(5, separator))); setCardCurrency(value.slice(separator + 1)); } else { setPaymentMethod("debit"); setAccountId(value.slice(4)); } }}
+                onChange={(value) => { clearError("funding"); if (value.startsWith("card:")) { const separator = value.lastIndexOf(":"); setPaymentMethod("credit"); setCardId(decodeURIComponent(value.slice(5, separator))); setCardCurrency(value.slice(separator + 1)); } else { setPaymentMethod("debit"); setAccountId(value.slice(4)); /* Debit money leaves the account once: drop any plan picked while a card was selected. */ setInstallmentCount(1); setInstallmentInterest(""); clearError("installments"); } }}
                 ariaLabel="Pagado con"
                 groups={paymentSourceGroups}
                 invalid={Boolean(errors.funding)}
                 describedBy={errors.funding ? `${titleId}-funding-error` : undefined}
               />
               <FieldError id={`${titleId}-funding-error`}>{errors.funding}</FieldError>
+            </div>
+          )}
+
+          {type === "expense" && paymentMethod === "credit" && (
+            <div className="field">
+              <span>Cuotas</span>
+              <Select
+                value={String(installmentCount)}
+                onChange={(value) => { setInstallmentCount(Number(value)); clearError("installments"); }}
+                ariaLabel="Número de cuotas"
+                options={[{ value: "1", label: "Sin cuotas (un solo cargo)" }, ...INSTALLMENT_CHOICES.map((count) => ({ value: String(count), label: `${count} cuotas` }))]}
+              />
+            </div>
+          )}
+
+          {type === "expense" && paymentMethod === "credit" && installmentCount >= 2 && (
+            <div className={`field ${errors.installments ? "is-error" : ""}`}>
+              <span>Interés total <small>vacío = sin intereses</small></span>
+              <span className="input-affix">
+                <b>{selectedCurrency === "USD" ? "$" : "S/"}</b>
+                <input
+                  inputMode="decimal"
+                  value={installmentInterest}
+                  onChange={(event) => { setInstallmentInterest(event.target.value); clearError("installments"); }}
+                  placeholder="0.00"
+                  aria-label="Interés total del financiamiento en cuotas"
+                  aria-invalid={Boolean(errors.installments)}
+                  aria-describedby={errors.installments ? `${titleId}-installments-error` : undefined}
+                />
+              </span>
+              <FieldError id={`${titleId}-installments-error`}>{errors.installments}</FieldError>
             </div>
           )}
 

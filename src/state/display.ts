@@ -5,8 +5,8 @@
 // are shown in major units (display only); the store keeps integer-minor truth.
 
 import { colorVar, iconComponentFor } from "../visual-kit/categoryVisual";
-import type { Cadence, Category, CategoryGroup, IncomeKind, IncomeSource, PaymentMedium, ProfileDocument } from "../data/model";
-import { cardCurrencies, dailyTrend, movementCurrency, monthlyTrend as monthlyTrendSelector, totals as totalsSelector } from "../data/selectors";
+import type { Cadence, Category, CategoryGroup, IncomeKind, IncomeSource, Installments, PaymentMedium, ProfileDocument } from "../data/model";
+import { cardCurrencies, dailyTrend, movementCurrency, monthlyTrend as monthlyTrendSelector, statementCloseOf, totals as totalsSelector } from "../data/selectors";
 import { addMonths, datesInRange, financialMonthToDate, todayISO } from "../data/dates";
 import { parseMoneyToMinor, toMajor } from "../data/money";
 import type { MovementInput } from "../data/validate";
@@ -95,6 +95,9 @@ export interface DisplayTx {
   refundOf?: string;
   recurringRuleId?: string;
   recurringCadence?: Cadence;
+  installmentCount?: number;
+  /** Major units, for the edit form. Absent on cuotas sin intereses. */
+  installmentInterestAmount?: number;
 }
 
 export interface TrendPoint {
@@ -172,7 +175,7 @@ export const displayTransactions = (doc: ProfileDocument): DisplayTx[] => {
       const movementCur = movementCurrency(doc, m) ?? CUR;
       const paymentLabel = m.paymentMethod === "credit" ? cardName.get(m.cardId ?? "") ?? "Tarjeta" : accName.get(m.accountId ?? "") ?? "Cuenta";
       const paymentMedium = m.paymentMethod === "debit" ? m.paymentMedium : undefined;
-      out.push({ id: m.id, description: m.note ?? catName.get(m.categoryId) ?? "Gasto", amount: toMajor(m.amountMinor, movementCur), currency: movementCur, type: "expense", behavior: m.behavior, categoryId: m.categoryId, date: m.date, note: m.note, time: m.time, paymentMethod: m.paymentMethod, accountId: m.accountId, cardId: m.cardId, medium: paymentMedium, paymentLabel, mediumLabel: mediumLabel(paymentMedium), refund: Boolean(m.refundOf), refundOf: m.refundOf, recurringRuleId: m.recurringRuleId, recurringCadence: m.recurringRuleId ? recurringRule.get(m.recurringRuleId)?.cadence : undefined });
+      out.push({ id: m.id, description: m.note ?? catName.get(m.categoryId) ?? "Gasto", amount: toMajor(m.amountMinor, movementCur), currency: movementCur, type: "expense", behavior: m.behavior, categoryId: m.categoryId, date: m.date, note: m.note, time: m.time, paymentMethod: m.paymentMethod, accountId: m.accountId, cardId: m.cardId, medium: paymentMedium, paymentLabel, mediumLabel: mediumLabel(paymentMedium), refund: Boolean(m.refundOf), refundOf: m.refundOf, recurringRuleId: m.recurringRuleId, recurringCadence: m.recurringRuleId ? recurringRule.get(m.recurringRuleId)?.cadence : undefined, installmentCount: m.installments?.count, installmentInterestAmount: m.installments?.interestMinor != null ? toMajor(m.installments.interestMinor, movementCur) : undefined });
     }
   }
   return out.sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
@@ -281,6 +284,11 @@ export interface MovementForm {
   refundOf?: string;
   recurrence: "none" | Cadence;
   recurringRuleId?: string;
+  /** Credit expenses only. 0/1 means a single charge; ≥2 splits it into quotas. */
+  installmentCount?: number;
+  /** Raw user string. Empty means CUOTAS SIN INTERESES — the common promo here — not
+   *  a missing value: the quotas then add up exactly to the purchase amount. */
+  installmentInterest?: string;
 }
 
 // Build a store MovementInput from the dialog form. Expenses can be debit (from an
@@ -300,7 +308,22 @@ export const buildMovementInput = (form: MovementForm, doc: ProfileDocument): Mo
   }
   if (form.paymentMethod === "credit") {
     if (!form.cardId) return { error: "Elige la tarjeta de crédito." };
-    return { kind: "expense", amountMinor, date: form.date, time, note, paymentMethod: "credit", cardId: form.cardId, cardCurrency: form.cardCurrency, categoryId: form.categoryId, behavior: form.behavior, refundOf: form.refundOf, recurringRuleId: form.recurringRuleId };
+    const card = doc.creditCards.find((candidate) => candidate.id === form.cardId);
+    let installments: Installments | undefined;
+    if (form.installmentCount != null && form.installmentCount >= 2) {
+      // An empty interest field means "cuotas sin intereses": the quotas add up to the
+      // purchase amount and nothing extra is owed.
+      const raw = form.installmentInterest?.trim();
+      const interestMinor = raw ? parseMoneyToMinor(raw, selectedCurrency ?? CUR) : 0;
+      if (interestMinor == null || interestMinor < 0) return { error: "Ingresa un interés válido, o déjalo vacío si son cuotas sin intereses." };
+      installments = {
+        count: form.installmentCount,
+        // The plan starts billing in the statement that first charges this purchase.
+        startMonth: (card ? statementCloseOf(form.date, card.closingDay) : form.date).slice(0, 7),
+        interestMinor: interestMinor > 0 ? interestMinor : undefined
+      };
+    }
+    return { kind: "expense", amountMinor, date: form.date, time, note, paymentMethod: "credit", cardId: form.cardId, cardCurrency: form.cardCurrency, categoryId: form.categoryId, behavior: form.behavior, installments, refundOf: form.refundOf, recurringRuleId: form.recurringRuleId };
   }
   if (!form.accountId) return { error: "Elige la cuenta de débito." };
   return { kind: "expense", amountMinor, date: form.date, time, note, paymentMethod: "debit", accountId: form.accountId, categoryId: form.categoryId, behavior: form.behavior, paymentMedium: medium, refundOf: form.refundOf, recurringRuleId: form.recurringRuleId };

@@ -11,7 +11,8 @@ import {
   installmentOutlook,
   nextStatementAccruing
 } from "../selectors";
-import { card, emptyDoc, expense, ref, transfer } from "./helpers";
+import { validateMovement } from "../validate";
+import { account, card, emptyDoc, expense, ref, transfer } from "./helpers";
 
 describe("splitMinor", () => {
   it("splits into equal shares that sum back exactly", () => {
@@ -195,5 +196,91 @@ describe("installmentOutlook", () => {
       movements: [expense({ amountMinor: 5_000, date: "2026-04-02", paymentMethod: "credit", cardId: "visa" })]
     });
     expect(installmentOutlook(doc, "2026-04", 12, TODAY)).toMatchObject({ plans: [], byMonth: [], committedMinorByCurrency: {} });
+  });
+});
+
+describe("cuotas sin intereses", () => {
+  // The common promo here: N quotas that add up EXACTLY to the purchase price.
+  const freeDoc = () =>
+    emptyDoc({
+      creditCards: [card("visa", { closingDay: 15, creditLimitMinor: 1_000_000 })],
+      movements: [
+        expense({
+          id: "mov-tv",
+          amountMinor: 120_000,
+          date: "2026-01-10",
+          paymentMethod: "credit",
+          cardId: "visa",
+          note: "Televisor",
+          installments: { count: 12, startMonth: "2026-02" }
+        })
+      ]
+    });
+
+  it("charges no more than the purchase price", () => {
+    expect(cardDebt(freeDoc(), "visa")).toBe(120_000);
+  });
+
+  it("splits the price evenly with nothing added", () => {
+    const charges = cardCharges(freeDoc(), "visa");
+    expect(charges).toHaveLength(12);
+    expect(charges.every((charge) => charge.amountMinor === 10_000)).toBe(true);
+    expect(charges.reduce((sum, charge) => sum + charge.amountMinor, 0)).toBe(120_000);
+  });
+
+  it("reports zero pending interest", () => {
+    const outlook = installmentOutlook(freeDoc(), "2026-04", 12, TODAY);
+    expect(outlook.interestMinorByCurrency).toEqual({ PEN: 0 });
+    expect(outlook.plans[0]).toMatchObject({ interestMinor: 0, count: 12, paidCount: 3 });
+  });
+
+  it("still reconciles the three parts of the debt", () => {
+    const doc = freeDoc();
+    const parts =
+      currentStatementBalance(doc, "visa", TODAY) +
+      nextStatementAccruing(doc, "visa", TODAY) +
+      futureInstallmentBalance(doc, "visa", TODAY);
+    expect(parts).toBe(cardDebt(doc, "visa"));
+  });
+
+  it("keeps an interest-free plan out of the revolving balance all the same", () => {
+    // The quotas are not revolving credit even though they cost nothing extra.
+    const doc = freeDoc();
+    expect(futureInstallmentBalance(doc, "visa", TODAY)).toBe(80_000); // 8 quotas after the next close
+  });
+});
+
+describe("installments belong to credit only", () => {
+  const doc = () =>
+    emptyDoc({
+      accounts: [account("acc-bank")],
+      creditCards: [card("visa", { closingDay: 15 })],
+      categories: [{ id: "food", name: "Alimentación", colorRole: "food", iconKey: "food", updatedAt: 0 }]
+    });
+
+  it("rejects a debit expense paid in quotas", () => {
+    // Debit money leaves the account once — there is no statement to split it across.
+    const res = validateMovement(
+      { kind: "expense", amountMinor: 120_000, date: "2026-01-10", paymentMethod: "debit", accountId: "acc-bank", categoryId: "food", behavior: "flexible", installments: { count: 12, startMonth: "2026-02" } },
+      doc()
+    );
+    expect(res.ok).toBe(false);
+    expect(res.ok === false && res.errors[0]).toBe("Solo un gasto con tarjeta de crédito puede pagarse en cuotas.");
+  });
+
+  it("accepts the same plan on a credit card", () => {
+    const res = validateMovement(
+      { kind: "expense", amountMinor: 120_000, date: "2026-01-10", paymentMethod: "credit", cardId: "visa", categoryId: "food", behavior: "flexible", installments: { count: 12, startMonth: "2026-02" } },
+      doc()
+    );
+    expect(res.ok).toBe(true);
+  });
+
+  it("rejects negative agreed interest", () => {
+    const res = validateMovement(
+      { kind: "expense", amountMinor: 120_000, date: "2026-01-10", paymentMethod: "credit", cardId: "visa", categoryId: "food", behavior: "flexible", installments: { count: 6, startMonth: "2026-02", interestMinor: -100 } },
+      doc()
+    );
+    expect(res.ok).toBe(false);
   });
 });

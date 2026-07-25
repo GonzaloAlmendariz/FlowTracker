@@ -433,7 +433,7 @@ function CreditCommitmentsView({ doc }: { doc: ProfileDocument }) {
         <KpiTile
           label="Interés pendiente"
           value={interest?.label ?? formatMoney(0, lane)}
-          detail="Parte de las cuotas por facturar que es interés pactado"
+          detail={lanePlans.length && !interest ? "Todas tus cuotas son sin intereses" : "Parte de las cuotas por facturar que es interés pactado"}
         />
         <KpiTile label="Compras en cuotas" value={String(lanePlans.length)} detail={`Planes vigentes en ${lane}`} />
       </div>
@@ -571,7 +571,7 @@ function InstallmentPlanRow({ plan }: { plan: InstallmentPlanView }) {
         <span>{plan.perInstallmentLabel} al mes</span>
         {plan.nextDueLabel && <span>Próxima: {plan.nextDueLabel}</span>}
         <span className="plan-card">{plan.cardName}</span>
-        {plan.interestLabel && <span>Interés {plan.interestLabel}</span>}
+        {plan.interestFree ? <span className="plan-free">Sin intereses</span> : plan.interestLabel && <span>Interés {plan.interestLabel}</span>}
       </footer>
     </article>
   );
