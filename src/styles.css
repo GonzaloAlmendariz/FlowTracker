@@ -4353,9 +4353,17 @@ html[data-text-zoom="high"] .dialog-actions > span { grid-column: 1; }
 
 /* Inicio band 3: the ledger and the plan are one row, so they end on one baseline
    instead of leaving the shorter panel floating above dead canvas. */
+/* The band-2 wrappers stretch to the row, but their panels were still sized by
+   content — which is why the route reported a full grid and still showed bare
+   canvas under both panels. The panels fill their wrapper. Safe now that the row
+   floors at min-content: the wrapper can never be shorter than the panel it holds,
+   so this cannot clip at the 641px window the way a bare 1fr did. */
 .overview-grid.route-grid > .overview-main,
 .overview-grid.route-grid > .analysis-stack { align-self: stretch; }
-.overview-grid.route-grid > .analysis-stack > .budget-pulse { flex: 1 1 auto; }
+.overview-grid.route-grid > .overview-main { display: flex; flex-direction: column; }
+.overview-grid.route-grid > .overview-main > .recent-section { flex: 1 0 auto; }
+.overview-grid.route-grid > .analysis-stack { grid-auto-rows: minmax(min-content, 1fr); }
+.overview-grid.route-grid > .analysis-stack > .budget-pulse { align-self: stretch; }
 
 /* Settings and the calendar were the two worst offenders (29% and 63% of the
    canvas used). Their content is genuinely short, so the section grows and its
