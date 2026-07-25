@@ -8,6 +8,7 @@ import { store } from "../state/useStore";
 import { formatMoney, parseMoneyToMinor } from "../data/money";
 import { todayISO } from "../data/dates";
 import { recurringOccurrenceDates } from "../data/recurrenceSchedule";
+import { accountViews } from "../state/views";
 import type { Cadence, ProfileDocument, RecurringRule, RecurringType } from "../data/model";
 import { IconAdd, IconDelete } from "../visual-kit/icons";
 import { KpiTile } from "./KpiTile";
@@ -30,6 +31,11 @@ const monthlyEquivalentMinor = (rule: RecurringRule): number =>
     : rule.cadence === "yearly" ? Math.round(rule.amountMinor / 12)
       : rule.amountMinor;
 
+// A rule inherits the currency of the account it moves; without an account there is no
+// cash line to project and the forecast cannot use it.
+const ruleCurrency = (doc: ProfileDocument, rule: RecurringRule): string | undefined =>
+  doc.accounts.find((account) => account.id === rule.accountId)?.currency;
+
 const nextOccurrence = (rule: RecurringRule, today: string): string | undefined => {
   // Look one year ahead: enough to catch a yearly rule's next date.
   const horizon = `${Number(today.slice(0, 4)) + 1}${today.slice(4)}`;
@@ -43,19 +49,24 @@ export function RecurrencesView({ doc, type }: { doc: ProfileDocument; type: Rec
   const domainLabel = type === "income" ? "ingreso" : "gasto";
   const panelId = type === "income" ? "income-panel" : "expenses-panel";
 
-  const monthlyTotal = rules.reduce((sum, rule) => sum + monthlyEquivalentMinor(rule), 0);
-  const dated = rules.filter((rule) => nextOccurrence(rule, today));
+  // Sum only one currency: rules in different accounts must not be added together.
+  const summaryCurrency = ruleCurrency(doc, rules.find((rule) => ruleCurrency(doc, rule))!) ?? "PEN";
+  const monthlyTotal = rules
+    .filter((rule) => (ruleCurrency(doc, rule) ?? summaryCurrency) === summaryCurrency)
+    .reduce((sum, rule) => sum + monthlyEquivalentMinor(rule), 0);
+  // Only a dated rule WITH an account reaches knownCashForecast.
+  const forecastable = rules.filter((rule) => nextOccurrence(rule, today) && ruleCurrency(doc, rule));
 
   return (
     <div className="domain-view" id={panelId} role="tabpanel" aria-label={`Recurrentes de ${type === "income" ? "Ingresos" : "Gastos"}`}>
       <div className="domain-kpis">
         <KpiTile
           label={`${type === "income" ? "Ingreso" : "Gasto"} recurrente`}
-          value={formatMoney(monthlyTotal, "PEN")}
+          value={formatMoney(monthlyTotal, summaryCurrency)}
           detail="Equivalente mensual de todas tus reglas"
         />
         <KpiTile label="Reglas activas" value={String(rules.length)} detail={`Se repiten sin que las registres`} />
-        <KpiTile label="Con fecha" value={String(dated.length)} detail="Entran al pronóstico de caja" />
+        <KpiTile label="En el pronóstico" value={String(forecastable.length)} detail="Con fecha y cuenta declarada" />
       </div>
 
       <DomainPanel>
@@ -87,6 +98,7 @@ export function RecurrencesView({ doc, type }: { doc: ProfileDocument; type: Rec
 function RuleRow({ rule, doc, today }: { rule: RecurringRule; doc: ProfileDocument; today: string }) {
   const [confirming, setConfirming] = useState(false);
   const next = nextOccurrence(rule, today);
+  const accountName = doc.accounts.find((account) => account.id === rule.accountId)?.name;
   const categoryName = rule.type === "expense"
     ? doc.categories.find((category) => category.id === rule.categoryId)?.name
     : doc.incomeSources.find((source) => source.id === rule.sourceId)?.name;
@@ -95,7 +107,7 @@ function RuleRow({ rule, doc, today }: { rule: RecurringRule; doc: ProfileDocume
     <article className="rule-row">
       <header>
         <strong>{rule.label}</strong>
-        <span className="rule-amount">{formatMoney(rule.amountMinor, "PEN")}</span>
+        <span className="rule-amount">{formatMoney(rule.amountMinor, ruleCurrency(doc, rule) ?? "PEN")}</span>
       </header>
       <footer className="rule-meta">
         <span>{CADENCE_LABEL[rule.cadence]}</span>
@@ -103,6 +115,9 @@ function RuleRow({ rule, doc, today }: { rule: RecurringRule; doc: ProfileDocume
           ? <span>Próxima: {nextDateLabel.format(new Date(`${next}T12:00:00`))}</span>
           : <span className="rule-undated">Sin fecha</span>}
         {categoryName && <span className="rule-category">{categoryName}</span>}
+        {accountName
+          ? <span>{rule.type === "income" ? "Entra a" : "Sale de"} {accountName}</span>
+          : <span className="rule-undated">Sin cuenta · fuera del pronóstico</span>}
         <button
           id={`remove-rule-${rule.id}`}
           className="row-action"
@@ -137,6 +152,8 @@ function RuleForm({ doc, type, onDone }: { doc: ProfileDocument; type: Recurring
   const [cadence, setCadence] = useState<Cadence>("monthly");
   const [dueDay, setDueDay] = useState("");
   const [targetId, setTargetId] = useState(type === "income" ? sources[0]?.id ?? "" : categories[0]?.id ?? "");
+  const accounts = accountViews(doc);
+  const [accountId, setAccountId] = useState(accounts[0]?.id ?? "");
   const [startDate, setStartDate] = useState(todayISO());
   const [errors, setErrors] = useState<{ label?: string; amount?: string; dueDay?: string }>({});
 
@@ -164,6 +181,9 @@ function RuleForm({ doc, type, onDone }: { doc: ProfileDocument; type: Recurring
       dueDay: cadence === "monthly" ? day : undefined,
       categoryId: type === "expense" ? targetId : undefined,
       sourceId: type === "income" ? targetId : undefined,
+      // The account is what makes the rule projectable: the forecast follows real cash.
+      accountId: accountId || undefined,
+      paymentMethod: type === "expense" ? "debit" : undefined,
       behavior: type === "expense" ? "fixed" : undefined,
       startDate
     });
@@ -230,6 +250,15 @@ function RuleForm({ doc, type, onDone }: { doc: ProfileDocument; type: Recurring
           onChange={setTargetId}
           ariaLabel={type === "income" ? "Fuente del ingreso recurrente" : "Categoría del gasto recurrente"}
           options={(type === "income" ? sources : categories).map((item) => ({ value: item.id, label: item.name, emoji: item.emoji }))}
+        />
+      </label>
+      <label className="field">
+        <span>{type === "income" ? "Entra a" : "Sale de"}</span>
+        <Select
+          value={accountId}
+          onChange={setAccountId}
+          ariaLabel={type === "income" ? "Cuenta donde entra el ingreso recurrente" : "Cuenta de la que sale el gasto recurrente"}
+          options={accounts.map((account) => ({ value: account.id, label: `${account.name} · ${account.currency}`, emoji: account.emoji }))}
         />
       </label>
       <div className="field">
