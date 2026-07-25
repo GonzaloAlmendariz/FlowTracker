@@ -5,7 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import process from "node:process";
 
-const generator = { name: "flowtracker-identity-compiler", version: "2.0.0", contract: "1.0.0" };
+const generator = { name: "flowtracker-identity-compiler", version: "3.0.0", contract: "1.0.0" };
 const NS = "flowtracker";
 const projectRoot = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
 const outputRoot = path.resolve(process.argv[2] || projectRoot);
@@ -39,6 +39,7 @@ const write = (relativePath, content) => {
   };
 };
 
+const geometry = manifest.extensions[NS]["house-taste"].geometry;
 const colorTokens = Object.fromEntries(manifest.foundations.color.tokens.map(({ name, value }) => [name, value]));
 const cssColors = Object.entries(colorTokens)
   .sort(([a], [b]) => a.localeCompare(b))
@@ -59,13 +60,17 @@ ${cssSpacing}
 ${cssType}
   --font-display: "Montserrat", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
   --font-body: "Montserrat", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
-  --font-data: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
-  --radius-control: 10px;
-  --radius-card: 14px;
-  --radius-panel: 16px;
-  --radius-overlay: 20px;
+  /* Financial figures ride the interface family with tabular numerals; monospace is
+     reserved for identifiers and technical metadata (identity 3.0.0 typography). */
+  --font-data: "Montserrat", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  --font-code: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  --radius-control: ${geometry["radius-control"]};
+  --radius-card: ${geometry["radius-card"]};
+  --radius-panel: ${geometry["radius-panel"]};
+  --radius-overlay: ${geometry["radius-overlay"]};
+  --radius-hero: ${geometry["radius-hero"]};
   --radius-surface: var(--radius-card);
-  --radius-round: 999px;
+  --radius-round: ${geometry["radius-chip"]};
   --control-height: 28px;
   --toolbar-height: 36px;
   --switch-width: 44px;
@@ -85,6 +90,8 @@ ${cssType}
   --material-chrome: color-mix(in srgb, white 74%, transparent);
   --material-border: color-mix(in srgb, var(--color-accent-olive) 18%, var(--color-line-subtle));
   --material-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.72), 0 10px 30px rgba(83, 97, 59, 0.08);
+  --gradient-rail: linear-gradient(180deg, var(--color-rail-top) 0%, var(--color-rail-bottom) 100%);
+  --gradient-field: linear-gradient(90deg, var(--color-surface-field) 0%, var(--color-surface-canvas) 38%);
   --focus-outline: 2px solid var(--color-ink-primary);
   --focus-halo: 0 0 0 4px color-mix(in srgb, var(--color-accent-olive) 15%, transparent);
   --motion-instant: 1ms;
@@ -103,10 +110,16 @@ ${cssType}
   --ease-productive: cubic-bezier(0.16, 1, 0.3, 1);
   --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
   --ease-settle: var(--ease-out);
-  --shell-nav-width: ${manifest.extensions[NS]["house-taste"].geometry["rail-width"]};
-  --shell-nav-collapsed: ${manifest.extensions[NS]["house-taste"].geometry["rail-collapsed"]};
+  --shell-nav-width: ${geometry["rail-width"]};
+  --shell-nav-collapsed: ${geometry["rail-collapsed"]};
   --analysis-rail-width: 320px;
   --content-max: 1480px;
+  --grid-columns: ${geometry["grid-columns"]};
+  --grid-gutter-x: ${geometry["grid-gutter-x"]};
+  --grid-gutter-y: ${geometry["grid-gutter-y"]};
+  --grid-collapse-8: ${geometry["grid-collapse-8"]};
+  --grid-collapse-4: ${geometry["grid-collapse-4"]};
+  --grid-collapse-1: ${geometry["grid-collapse-1"]};
 }
 
 :root[data-platform="windows"] {
