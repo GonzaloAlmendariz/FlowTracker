@@ -429,8 +429,8 @@ export function Gallery({ doc }: { doc: ProfileDocument }) {
           </Cell>
         </Family>
 
-        <Family id="overview" title="Inicio · instrumentos reales" note="Actividad reciente y pulso presupuestal nacen aquí y se consumen sin markup paralelo en Inicio · Tarjetas.">
-          <Cell label="Actividad reciente + pulso del presupuesto" wide>
+        <Family id="overview" title="Inicio · instrumentos reales" note="Actividad reciente y consumo del presupuesto nacen aquí y se consumen sin markup paralelo en Inicio · Tarjetas.">
+          <Cell label="Actividad reciente + consumo del mes" wide>
             <div className="overview-grid kit-overview-instruments lab-full">
               <div className="overview-main">
                 <OverviewRecentActivity transactions={kitTransactions} categories={kitCategories} onOpenExpenses={() => undefined} onAddExpense={() => setDialogDemoOpen(true)} />
@@ -460,7 +460,7 @@ export function Gallery({ doc }: { doc: ProfileDocument }) {
           </Cell>
           <Cell label="Tabla exacta" wide>
             <DomainPanel className="trend-detail-panel lab-full" aria-label="Ejemplo de detalle mensual">
-              <PanelHeading eyebrow="DATOS EXACTOS · JULIO" title="El saldo día a día"><span className="trend-detail-count">31 días</span></PanelHeading>
+              <PanelHeading eyebrow="DATOS EXACTOS · JULIO" title="Saldo diario"><span className="trend-detail-count">31 días</span></PanelHeading>
               <AnalysisExactTable
                 ariaLabel="Ingresos, gastos y saldo acumulado por día"
                 periodLabel="Día"

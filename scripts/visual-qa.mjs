@@ -842,7 +842,7 @@ async function runIteration({ id, name, viewport, route = "overview", query = ""
     const overviewInstrumentStructure = (() => {
       const scope = window.location.hash === "#lab/kit-overview" ? document.querySelector("#kit-overview") : document.querySelector(".home-view");
       if (!scope) return null;
-      const budgetInstruments = [...scope.querySelectorAll('.budget-pulse[aria-label="Pulso del presupuesto"]')].filter(visible);
+      const budgetInstruments = [...scope.querySelectorAll('.budget-pulse[aria-label="Consumo del mes"]')].filter(visible);
       const recentInstruments = [...scope.querySelectorAll('.recent-section[aria-label="Actividad reciente"]')].filter(visible);
       if (!budgetInstruments.length && !recentInstruments.length) return null;
       const surfaces = [...budgetInstruments, ...recentInstruments];

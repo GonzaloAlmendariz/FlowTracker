@@ -297,7 +297,7 @@ export function AnalysisFinancialHealthInstrument({
   return (
     <section className="analysis-health-grid" aria-label="Panorama financiero de largo plazo y próximos pagos">
       <DomainPanel className="analysis-health-networth">
-        <PanelHeading eyebrow="BALANCE PERSONAL · 12 MESES" title="Lo que tienes menos lo que debes" />
+        <PanelHeading eyebrow="BALANCE PERSONAL · 12 MESES" title="Patrimonio neto" />
         <div className="panel-body analysis-health-chart-body">
           {netWorthChart}
           <AnalysisInsightBand ariaLabel="Balance personal actual" items={[
@@ -378,7 +378,7 @@ export function AnalysisIncomeMarginInstrument({ marginChart, rateChart, sourceC
   return (
     <section className="analysis-health-grid analysis-income-grid" aria-label="Margen e ingresos registrados a lo largo del tiempo">
       <DomainPanel className="analysis-income-margin">
-        <PanelHeading eyebrow="MARGEN · 12 MESES" title="Lo que quedó después de gastar" />
+        <PanelHeading eyebrow="MARGEN · 12 MESES" title="Saldo tras gastos" />
         <div className="panel-body analysis-health-chart-body">
           {marginChart}
           <p className="chart-note">Ingreso menos gasto registrado. Es margen disponible; no afirma que ese dinero se haya ahorrado.</p>
@@ -399,7 +399,7 @@ export function AnalysisIncomeMarginInstrument({ marginChart, rateChart, sourceC
         </div>
       </DomainPanel>
       <DomainPanel className="analysis-income-timing">
-        <PanelHeading eyebrow="MOMENTO · 6 MESES" title="Cuándo llegó el ingreso en tu ciclo" />
+        <PanelHeading eyebrow="MOMENTO · 6 MESES" title="Ingresos por semana del ciclo" />
         <div className="panel-body analysis-health-chart-body">
           {timingChart}
           <p className="chart-note">Día 1 es el inicio configurado de tu mes financiero. La curva agrega solo ciclos ya completos.</p>
@@ -427,21 +427,21 @@ export function AnalysisDebtSavingsInstrument({ debtChart, cardFlowChart, goalHi
   return (
     <section className="analysis-health-grid analysis-debt-savings-grid" aria-label="Historial de deuda y avance de metas">
       <DomainPanel className="analysis-debt-history">
-        <PanelHeading eyebrow="DEUDA · 12 MESES · PEN" title="Cómo cambió lo que debes" />
+        <PanelHeading eyebrow="DEUDA · 12 MESES · PEN" title="Evolución de la deuda" />
         <div className="panel-body analysis-health-chart-body">
           {debtChart}
           <p className="chart-note">Suma el saldo registrado de tarjetas en PEN al cierre de cada mes; el mes actual termina hoy. No convierte otras monedas.</p>
         </div>
       </DomainPanel>
       <DomainPanel className="analysis-card-flow">
-        <PanelHeading eyebrow="TARJETAS · 12 MESES · PEN" title="Compras nuevas frente a pagos" />
+        <PanelHeading eyebrow="TARJETAS · 12 MESES · PEN" title="Compras frente a pagos" />
         <div className="panel-body analysis-health-chart-body">
           {cardFlowChart}
           <p className="chart-note">Las compras aumentan deuda y los pagos la reducen. Un pago puede corresponder a deuda abierta antes del periodo visible.</p>
         </div>
       </DomainPanel>
       <DomainPanel className="analysis-goal-history">
-        <PanelHeading eyebrow="METAS · 12 MESES · PEN" title="Cómo se movió lo reservado" />
+        <PanelHeading eyebrow="METAS · 12 MESES · PEN" title="Evolución de lo reservado" />
         <div className="panel-body analysis-health-chart-body">
           {goalHistoryChart}
           <p className="chart-note">Solo cuenta aportes, reservas y liberaciones explícitas. El margen mensual no se trata automáticamente como ahorro.</p>
@@ -463,7 +463,7 @@ export function AnalysisCashLowInstrument({ minimumChart, openingLowChart, drawd
   return (
     <section className="analysis-health-grid analysis-cash-low-grid" aria-label="Mínimos de caja y presión dentro del mes">
       <DomainPanel className="analysis-cash-minimum">
-        <PanelHeading eyebrow="CAJA MÍNIMA · 12 MESES · PEN" title="El punto más bajo de cada mes" />
+        <PanelHeading eyebrow="CAJA MÍNIMA · 12 MESES · PEN" title="Saldo mínimo por mes" />
         <div className="panel-body analysis-health-chart-body">
           {minimumChart}
           <p className="chart-note">Usa solo cuentas líquidas y conserva saldos negativos. El mes actual se corta hoy.</p>
@@ -477,14 +477,14 @@ export function AnalysisCashLowInstrument({ minimumChart, openingLowChart, drawd
         </div>
       </DomainPanel>
       <DomainPanel className="analysis-cash-drawdown">
-        <PanelHeading eyebrow="CAÍDA MÁXIMA · 12 MESES · PEN" title="Mayor baja desde un pico del mes" />
+        <PanelHeading eyebrow="CAÍDA MÁXIMA · 12 MESES · PEN" title="Caída máxima intramensual" />
         <div className="panel-body analysis-health-chart-body">
           {drawdownChart}
           <p className="chart-note">Mide la mayor diferencia entre un saldo alto previo y un saldo posterior dentro del mismo mes financiero.</p>
         </div>
       </DomainPanel>
       <DomainPanel className="analysis-cash-pressure-days">
-        <PanelHeading eyebrow="DÍAS DE PRESIÓN · 12 MESES" title="Cuántos días bajaste del saldo inicial" />
+        <PanelHeading eyebrow="DÍAS DE PRESIÓN · 12 MESES" title="Días bajo el saldo inicial" />
         <div className="panel-body analysis-health-chart-body">
           {pressureDaysChart}
           <p className="chart-note">“En negativo” es un conteo real de días con caja líquida menor que cero; no presume sobregiro disponible.</p>
@@ -513,14 +513,14 @@ export function AnalysisExpenseActivityInstrument({ frequencyChart, ticketChart,
         </div>
       </DomainPanel>
       <DomainPanel className="analysis-expense-refunds">
-        <PanelHeading eyebrow="DEVOLUCIONES · 12 MESES · PEN" title="Compras brutas y dinero devuelto" />
+        <PanelHeading eyebrow="DEVOLUCIONES · 12 MESES · PEN" title="Compras y devoluciones" />
         <div className="panel-body analysis-health-chart-body">
           {refundsChart}
           <p className="chart-note">Mantiene las devoluciones visibles y separadas. El gasto neto del mes es compras brutas menos devoluciones registradas.</p>
         </div>
       </DomainPanel>
       <DomainPanel className="analysis-expense-upper-range">
-        <PanelHeading eyebrow="RANGO ALTO · 12 MESES · PEN" title="Hasta cuánto llegó el 90% de tus compras" />
+        <PanelHeading eyebrow="RANGO ALTO · 12 MESES · PEN" title="Percentil 90 de compras" />
         <div className="panel-body analysis-health-chart-body">
           {upperRangeChart}
           <p className="chart-note">El percentil 90 es el importe que deja 90% de las compras en o por debajo. La compra mayor se muestra aparte, sin llamarla anormal.</p>
@@ -810,7 +810,7 @@ export function AnalysisPatternsInstrument({
           )}
           {concentrationChart && (
             <DomainPanel className="analysis-pattern-concentration">
-              <PanelHeading eyebrow="CONCENTRACIÓN · 6 MESES" title="Cuánto explican tus principales categorías" />
+              <PanelHeading eyebrow="CONCENTRACIÓN · 6 MESES" title="Concentración por categoría" />
               <div className="panel-body">
                 {concentrationChart}
                 <p className="chart-note">La línea suma la participación de izquierda a derecha. “Otros” agrupa la cola; no es una categoría guardada.</p>
@@ -837,7 +837,7 @@ export function AnalysisTemporalPressureInstrument({ pressureMap, weeklyChart, u
   return (
     <section className="analysis-health-grid analysis-temporal-grid" aria-label="Presión temporal de gastos y obligaciones">
       <DomainPanel className="analysis-temporal-pressure">
-        <PanelHeading eyebrow="RITMO · 6 CICLOS" title="Dónde se concentra el gasto en tu ciclo" />
+        <PanelHeading eyebrow="RITMO · 6 CICLOS" title="Gasto por semana del ciclo" />
         <div className="panel-body analysis-health-chart-body">
           {pressureMap}
           <p className="chart-note">S1–S5 son semanas de tu mes financiero; L–D son días reales. Agrega gasto neto de ciclos completos.</p>
@@ -851,7 +851,7 @@ export function AnalysisTemporalPressureInstrument({ pressureMap, weeklyChart, u
         </div>
       </DomainPanel>
       <DomainPanel className="analysis-temporal-upcoming">
-        <PanelHeading eyebrow="FECHAS CONOCIDAS · 30 DÍAS" title="Cuándo saldrán los próximos pagos" />
+        <PanelHeading eyebrow="FECHAS CONOCIDAS · 30 DÍAS" title="Próximos pagos" />
         <div className="panel-body analysis-health-chart-body">
           {upcomingChart}
           <p className="chart-note">Solo incluye reglas de débito y estados de tarjeta cerrados. No estima compras ni gasto flexible.</p>
@@ -933,7 +933,7 @@ export function AnalysisReportInstrument({
 }) {
   return (
     <DomainPanel className="report-panel analysis-report-instrument">
-      <PanelHeading eyebrow="REPORTE MENSUAL" title="Movimientos listos para exportar">
+      <PanelHeading eyebrow="REPORTE MENSUAL" title="Movimientos para exportar">
         <button className="button-primary report-download" onClick={onExport} disabled={exportDisabled ?? !rows.length}>
           <IconExport aria-hidden="true" /> {exportLabel}
         </button>

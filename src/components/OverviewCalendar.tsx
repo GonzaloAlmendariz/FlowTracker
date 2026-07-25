@@ -234,7 +234,7 @@ export function FinancialCalendarInstrument({ doc, monthKey, movementCount }: { 
   const activeDays = new Set(displayTransactions(doc).filter((movement) => isWithinRange(movement.date, period)).map((movement) => movement.date)).size;
   return (
     <DomainPanel className="financial-calendar-instrument" aria-label="Calendario financiero del mes">
-      <PanelHeading eyebrow="CALENDARIO FINANCIERO" title="El mes, día a día">
+      <PanelHeading eyebrow="CALENDARIO FINANCIERO" title="Detalle diario">
         <span className="financial-calendar-count">{movementCount} movimiento{movementCount === 1 ? "" : "s"} · {activeDays} días activos</span>
       </PanelHeading>
       <div className="financial-calendar-body">

@@ -97,7 +97,7 @@ async function inspect({ id, name, route, viewport, reducedMotion = false, house
     const navLabel = pick(".sidebar nav a span");
     const homeOverview = pick(".home-view") ? {
       carousels: document.querySelectorAll(".home-view .card-carousel").length,
-      budgets: document.querySelectorAll('.home-view .budget-pulse[aria-label="Pulso del presupuesto"]').length,
+      budgets: document.querySelectorAll('.home-view .budget-pulse[aria-label="Consumo del mes"]').length,
       recent: document.querySelectorAll('.home-view .recent-section[aria-label="Actividad reciente"]').length,
       budgetRows: document.querySelectorAll(".home-view .budget-item").length,
       recentRows: document.querySelectorAll(".home-view .recent-section .transaction-row").length,

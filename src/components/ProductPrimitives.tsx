@@ -16,7 +16,9 @@ export interface PageIntroProps {
 export function PageIntro({ eyebrow, title, subtitle, monthScoped, monthKey, onMonth }: PageIntroProps) {
   return (
     <header className="page-intro page-frame-header">
-      <div><span className="eyebrow">{eyebrow}</span><h1>{title}</h1></div>
+      {/* No eyebrow: it repeated the active rail item verbatim on every route. The
+          rail already states where you are; the header states what you are looking at. */}
+      <div><h1>{title}</h1></div>
       {monthScoped ? <MonthSelector monthKey={monthKey} onChange={onMonth} /> : <p>{subtitle}</p>}
     </header>
   );
