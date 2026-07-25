@@ -1703,30 +1703,6 @@ export const netWorthByCurrency = (doc: ProfileDocument, asOf?: string): Currenc
   return totals;
 };
 
-export interface ForecastItem {
-  date: string;
-  label: string;
-  amountMinor: Minor;
-  kind: "income" | "expense" | "cardDue";
-}
-// Upcoming dated obligations within the horizon: recurring rules with a due day, plus
-// each card's next due date. "Esto se te viene."
-export const cashFlowForecast = (doc: ProfileDocument, fromDate: string, horizonDays: number): ForecastItem[] => {
-  const to = addDays(fromDate, horizonDays);
-  const out: ForecastItem[] = [];
-  for (const r of doc.recurringRules.filter(isLive)) {
-    for (const date of recurringOccurrenceDates(r, to)) {
-      if (compareISO(date, fromDate) >= 0) {
-        out.push({ date, label: r.label, amountMinor: r.amountMinor, kind: r.type });
-      }
-    }
-  }
-  for (const card of doc.creditCards.filter(isLive)) {
-    const due = nextDueDate(doc, card.id, fromDate);
-    if (due && compareISO(due, to) <= 0) out.push({ date: due, label: `Pago ${card.name}`, amountMinor: currentStatementBalance(doc, card.id, fromDate), kind: "cardDue" });
-  }
-  return out.sort((a, b) => compareISO(a.date, b.date));
-};
 
 export interface DebtRow {
   cardId: string;
@@ -1861,9 +1837,15 @@ export const netWorthCompositionTrend = (
   const backedSavingsMinor = doc.savingsGoals
     .filter((goal) => isLive(goal) && goal.funding === "backed" && goal.currency === currency)
     .reduce((sum, goal) => sum + goalReserved(doc, goal.id, asOf), 0);
-  const debtMinor = doc.creditCards
+  // "Lo que debes" is ALL debt, cards and loans alike. Counting only cards here made
+  // this series contradict the Patrimonio neto KPI on the very same screen.
+  const cardDebtMinor = doc.creditCards
     .filter(isLive)
     .reduce((sum, card) => sum + cardDebt(doc, card.id, asOf, currency), 0);
+  const loanDebtMinor = (doc.loans ?? [])
+    .filter((loan) => isLive(loan) && loan.currency === currency)
+    .reduce((sum, loan) => sum + loanBalance(doc, loan.id, asOf), 0);
+  const debtMinor = cardDebtMinor + loanDebtMinor;
   const holdingsMinor = accountMinor + backedSavingsMinor;
   return { month, holdingsMinor, debtMinor, netWorthMinor: holdingsMinor - debtMinor };
 });

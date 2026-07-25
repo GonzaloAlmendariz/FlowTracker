@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { MemoryAdapter } from "../repository";
 import { materializeDueRecurringExpenses, recurringOccurrenceDates } from "../recurrence";
-import { accountBalance, availableReal, cashFlowForecast } from "../selectors";
+import { accountBalance, availableReal, knownCashForecast } from "../selectors";
 import { FlowStore } from "../../state/store";
 
 describe("recurring expense schedule", () => {
@@ -92,7 +92,7 @@ describe("recurring expense compatibility engine", () => {
     });
     const document = store.getSnapshot().document;
 
-    expect(cashFlowForecast(document, "2026-07-05", 10).map((item) => item.date))
+    expect(knownCashForecast(document, "2026-07-05", 10).events.map((item) => item.date))
       .toEqual(["2026-07-08", "2026-07-15"]);
     expect(availableReal(document, "acc-bank", "2026-07-05"))
       .toBe(accountBalance(document, "acc-bank"));
