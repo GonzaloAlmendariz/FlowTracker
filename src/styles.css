@@ -4421,3 +4421,18 @@ html[data-text-zoom="high"] .dialog-actions > span { grid-column: 1; }
    which is the worst of the three). Bands together with the surplus trailing below
    is the only one that reads as a deliberate composition. */
 .overview-grid.route-grid { grid-template-rows: min-content min-content; }
+
+/* The row metadata was one undifferentiated dot-chain, so the category — the only
+   part a person scans for — carried no more weight than the funding label. It
+   becomes a tinted chip in its own governed hue; everything after it stays muted
+   supporting copy. */
+.transaction-row { --row-hue: var(--color-data-other); }
+.tx-category {
+  display: inline-block;
+  padding: 1px var(--space-2);
+  border-radius: var(--radius-round);
+  background: color-mix(in srgb, var(--row-hue) 16%, transparent);
+  color: var(--color-ink-primary);
+  font-weight: 600;
+}
+.transaction-copy > span { display: flex; align-items: center; gap: var(--space-1); flex-wrap: wrap; }
