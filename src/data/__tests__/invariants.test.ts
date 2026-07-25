@@ -15,6 +15,7 @@ import {
   liquidBalancesByCurrency,
   loanBalance,
   netWorthByCurrency,
+  netWorthCompositionTrend,
   nextStatementAccruing,
   totals,
   availableReal
@@ -295,6 +296,25 @@ describe("accounting invariants over 200 generated scenarios", () => {
         0
       );
       expect(forecast.points.at(-1)?.balanceMinor).toBe(forecast.openingBalanceMinor + net);
+    }
+  });
+
+  it("I11 · the net-worth SERIES agrees with the net-worth KPI for the current month", () => {
+    // These are two different code paths onto the same concept. When they disagree the
+    // app contradicts itself on screen, which is exactly what happened with loans.
+    for (const { doc, today } of SCENARIOS) {
+      const series = netWorthCompositionTrend(doc, today.slice(0, 7), 3, "PEN", today);
+      const current = series.at(-1);
+      expect(current?.netWorthMinor).toBe(netWorthByCurrency(doc, today).PEN ?? 0);
+    }
+  });
+
+  it("I12 · every debt the balance sheet knows appears in the series' debt figure", () => {
+    for (const { doc, today } of SCENARIOS) {
+      const expected =
+        doc.creditCards.filter((card) => card.deletedAt == null).reduce((sum, card) => sum + cardDebt(doc, card.id, today, "PEN"), 0) +
+        doc.loans.filter((loan) => loan.deletedAt == null && loan.currency === "PEN").reduce((sum, loan) => sum + loanBalance(doc, loan.id, today), 0);
+      expect(netWorthCompositionTrend(doc, today.slice(0, 7), 3, "PEN", today).at(-1)?.debtMinor).toBe(expected);
     }
   });
 
