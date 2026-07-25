@@ -48,6 +48,10 @@ export function DesktopRail<TId extends string>({
 }: DesktopRailProps<TId>) {
   const settingsItem = items.find((item) => String(item.id) === "settings");
   const primaryItems = settingsItem ? items.filter((item) => item !== settingsItem) : items;
+  /* Visual grouping only — the routes, their order and their hashes are unchanged.
+     Labels render as siblings of .nav-item so top-level links stay direct children
+     of <nav> for the navigation probes. */
+  const RAIL_GROUPS: Record<string, string> = { ingresos: "Flujo", cuentas: "Patrimonio", analisis: "Lectura" };
 
   const renderRailItem = (item: DesktopRailItem<TId>, showContext = true) => {
     const Icon = item.icon;
@@ -92,7 +96,12 @@ export function DesktopRail<TId extends string>({
         </button>
       </div>
       <nav className="sidebar-primary-nav" aria-label="Navegación principal">
-        {primaryItems.map((item) => renderRailItem(item))}
+        {primaryItems.map((item) => {
+          const group = RAIL_GROUPS[String(item.id)];
+          return group
+            ? [<p className="nav-group-label" key={`${item.id}-group`} aria-hidden="true">{group}</p>, renderRailItem(item)]
+            : renderRailItem(item);
+        })}
       </nav>
       <div className="sidebar-foot">
         <button className="add-command sidebar-add" type="button" aria-label="Añadir movimiento" title={collapsed ? "Añadir movimiento" : undefined} onClick={onAdd}><IconAdd size={16} aria-hidden="true" /><span>Añadir movimiento</span></button>
