@@ -343,7 +343,7 @@ try {
   for (const [alias, canonical, heading] of [
     ["overview", "inicio/tarjetas", "Resumen del mes"],
     ["inicio", "inicio/tarjetas", "Resumen del mes"],
-    ["tarjetas", "credito", "Crédito"]
+    ["tarjetas", "credito/resumen", "Crédito"]
   ]) {
     await page.goto(`${baseUrl}/#${alias}`, { waitUntil: "networkidle" });
     await page.waitForURL(new RegExp(`#${canonical.replace("/", "\\/")}$`));
@@ -365,7 +365,7 @@ try {
   record("navigation-tab-memory", page.url().endsWith("#gastos/categorias") && await page.locator('[role="tab"][aria-selected="true"]', { hasText: "Categorías" }).count() === 2, page.url());
 
   await page.evaluate(() => { window.location.hash = "credito"; });
-  await page.waitForURL(/#credito$/);
+  await page.waitForURL(/#credito\/resumen$/);
   await page.goBack();
   await page.waitForURL(/#gastos\/categorias$/);
   record("navigation-history", await page.getByRole("tabpanel", { name: "Categorías de Gastos" }).count() === 1, page.url());

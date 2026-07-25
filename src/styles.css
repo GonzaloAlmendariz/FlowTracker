@@ -3131,6 +3131,27 @@ html[data-motion="off"] .ring-value { transition: none; }
 .ledger-out { color: var(--color-data-outflow); }
 .ledger-in { color: var(--color-data-income); }
 
+/* Crédito › Compromisos — the forward view of already-agreed installments.
+   Both panels stretch so the section owns its canvas instead of leaving dead space
+   under a short chart. */
+.commitments-cols { flex: 1 1 auto; align-items: stretch; min-height: 0; }
+.commitments-cols > .domain-panel { min-height: 0; }
+.commitments-panel > .panel-body { display: grid; align-content: start; gap: var(--space-4); }
+.commitments-plans > .panel-body { align-content: start; }
+.commitment-months { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-1); border-top: 1px solid var(--color-line-subtle); padding-top: var(--space-3); }
+.commitment-months li { display: grid; grid-template-columns: var(--kit-data-rail) 1fr auto; gap: var(--space-3); align-items: baseline; padding: var(--space-1) 0; }
+.commitment-month { color: var(--color-ink-muted); font-size: var(--text-micro); text-transform: uppercase; letter-spacing: .05em; }
+.commitment-count { color: var(--color-ink-muted); font-size: var(--text-foot); }
+.commitment-months strong { font: 600 var(--text-foot) var(--font-display); font-variant-numeric: tabular-nums; }
+.plan-list { display: grid; gap: var(--space-4); }
+.plan-row { display: grid; gap: var(--space-2); padding-bottom: var(--space-4); border-bottom: 1px solid var(--color-line-subtle); }
+.plan-list > .plan-row:last-child { padding-bottom: 0; border-bottom: none; }
+.plan-row > header { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); }
+.plan-row > header strong { font-size: var(--text-foot); }
+.plan-remaining { font: 600 var(--text-note) var(--font-data); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.plan-meta { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); color: var(--color-ink-muted); font-size: var(--text-micro); }
+.plan-card { color: var(--color-ink-primary); }
+
 /* Flows — Ingresos / Gastos */
 .source-breakdown { display: grid; gap: var(--space-2); margin: var(--space-2) 0 var(--space-5); }
 .source-row { display: grid; grid-template-columns: var(--space-6) minmax(0, 1fr) calc(var(--kit-module-row-height) + var(--space-4)) auto; gap: var(--space-3); align-items: center; }

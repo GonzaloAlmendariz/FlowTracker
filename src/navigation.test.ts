@@ -15,8 +15,10 @@ describe("navigation contract", () => {
     ["#gastos/presupuesto", "gastos", "presupuesto", "#gastos/presupuesto"],
     ["#cuentas", "cuentas", "resumen", "#cuentas/resumen"],
     ["#cuentas/movimientos", "cuentas", "movimientos", "#cuentas/movimientos"],
-    ["#credito", "tarjetas", "", "#credito"],
-    ["#tarjetas", "tarjetas", "", "#credito"],
+    ["#credito", "tarjetas", "resumen", "#credito/resumen"],
+    ["#tarjetas", "tarjetas", "resumen", "#credito/resumen"],
+    ["#credito/compromisos", "tarjetas", "compromisos", "#credito/compromisos"],
+    ["#credito/cuotas", "tarjetas", "compromisos", "#credito/compromisos"],
     ["#ahorros", "metas", "", "#metas"],
     ["#analisis/lectura", "analisis", "indicadores", "#analisis/indicadores"],
     ["#analisis/flujo", "analisis", "tendencias", "#analisis/tendencias"],
@@ -38,7 +40,8 @@ describe("navigation contract", () => {
     expect(serializeNavigation("gastos", "categorias-planes")).toBe("#gastos/categorias");
     expect(serializeNavigation("overview", "calendario")).toBe("#inicio/calendario");
     expect(serializeNavigation("cuentas", "movimientos")).toBe("#cuentas/movimientos");
-    expect(serializeNavigation("tarjetas")).toBe("#credito");
+    expect(serializeNavigation("tarjetas")).toBe("#credito/resumen");
+    expect(serializeNavigation("tarjetas", "compromisos")).toBe("#credito/compromisos");
     expect(serializeNavigation("analisis", "inexistente")).toBe("#analisis/indicadores");
     expect(defaultTabForRoute("settings")).toBe("apariencia");
   });
@@ -50,6 +53,8 @@ describe("navigation contract", () => {
     expect(isMonthScoped("gastos", "categorias")).toBe(false);
     expect(isMonthScoped("gastos", "presupuesto")).toBe(true);
     expect(isMonthScoped("analisis", "reportes")).toBe(true);
-    expect(isMonthScoped("tarjetas", "")).toBe(false);
+    // Crédito reads from today forward, not from the selected month.
+    expect(isMonthScoped("tarjetas", "resumen")).toBe(false);
+    expect(isMonthScoped("tarjetas", "compromisos")).toBe(false);
   });
 });

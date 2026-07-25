@@ -15,7 +15,7 @@ import type {
   ProfileDocument,
   SavingsGoal
 } from "./model";
-import { addToTotals, type CurrencyTotals, type Minor } from "./money";
+import { addToTotals, splitMinor, type CurrencyTotals, type Minor } from "./money";
 import { addDays, addMonths, compareISO, datesInRange, dayInMonthOf, dayOfMonth, financialMonthKeyOf, financialMonthRange, financialMonthToDate, isWithinRange, localNoon, monthKeyOf, todayISO } from "./dates";
 import { recurringOccurrenceDates } from "./recurrenceSchedule";
 
@@ -163,7 +163,79 @@ export const statementCloseOf = (dateISO: string, closingDay: number): string =>
   return day <= closingDay ? dayInMonthOf(dateISO, closingDay) : dayInMonthOf(addMonths(dateISO, 1), closingDay);
 };
 
-// Accumulated debt: opening + credit charges − payments (transfers to the card), at `asOf`.
+// The dated close that bills the statement of a given financial month (YYYY-MM).
+const statementCloseOfMonth = (monthKey: string, closingDay: number): string => dayInMonthOf(`${monthKey}-01`, closingDay);
+
+const shiftMonthKey = (monthKey: string, months: number): string => monthKeyOf(addMonths(`${monthKey}-01`, months));
+
+// What the card is actually owed for a purchase: the amount plus any agreed
+// installment interest. The interest is part of the debt from the moment the plan is
+// agreed — it is not a future event.
+const financedAmountOf = (m: ExpenseMovement): Minor => m.amountMinor + (m.installments?.interestMinor ?? 0);
+
+// One billable line on a card statement. A plain purchase bills ONCE, at the close of
+// its own cycle. An installment purchase bills once per quota, at the close of each
+// quota's month — which is what the bank actually charges, even though the whole
+// purchase consumed the credit line on day one. That distinction is the reason
+// "pago de este mes" and "deuda total" are different numbers.
+export interface CardCharge {
+  movementId: string;
+  label: string;
+  purchaseDate: string;
+  billedOn: string; // ISO date of the statement close that bills this line
+  amountMinor: Minor; // signed: refunds are negative
+  currency: string;
+  installment?: { index: number; count: number };
+}
+
+const chargeLabelOf = (doc: ProfileDocument, m: ExpenseMovement, catName: Map<string, string>): string =>
+  m.note?.trim() || catName.get(m.categoryId) || "Consumo";
+
+// Every billable line of a card, in billing order. The single source of truth for the
+// statement split (current / next / future) and for the installment schedule.
+export const cardCharges = (doc: ProfileDocument, cardId: string, currency?: string): CardCharge[] => {
+  const card = cardById(doc, cardId);
+  if (!card) return [];
+  const catName = new Map(doc.categories.map((c) => [c.id, c.name]));
+  const out: CardCharge[] = [];
+  for (const m of liveMovements(doc)) {
+    if (m.kind !== "expense" || m.paymentMethod !== "credit" || m.cardId !== cardId) continue;
+    const lane = movementCurrency(doc, m) ?? card.currency;
+    if (currency != null && lane !== currency) continue;
+    const label = chargeLabelOf(doc, m, catName);
+    const sign = expenseSign(m);
+    const plan = m.installments;
+    if (plan && plan.count > 1) {
+      const shares = splitMinor(financedAmountOf(m), plan.count);
+      shares.forEach((share, index) => {
+        out.push({
+          movementId: m.id,
+          label,
+          purchaseDate: m.date,
+          billedOn: statementCloseOfMonth(shiftMonthKey(plan.startMonth, index), card.closingDay),
+          amountMinor: share * sign,
+          currency: lane,
+          installment: { index: index + 1, count: plan.count }
+        });
+      });
+    } else {
+      out.push({
+        movementId: m.id,
+        label,
+        purchaseDate: m.date,
+        billedOn: statementCloseOf(m.date, card.closingDay),
+        amountMinor: financedAmountOf(m) * sign,
+        currency: lane
+      });
+    }
+  }
+  return out.sort((a, b) => compareISO(a.billedOn, b.billedOn) || compareISO(a.purchaseDate, b.purchaseDate));
+};
+
+// Accumulated debt: opening + financed credit charges − payments (transfers to the
+// card), at `asOf`. An installment purchase consumes the whole line on its purchase
+// date (that is how the issuer reserves it), so debt is NOT amortized here — only the
+// statement split below is.
 export const cardDebt = (doc: ProfileDocument, cardId: string, asOf?: string, currency?: string): Minor => {
   const card = cardById(doc, cardId);
   if (!card) return 0;
@@ -173,7 +245,7 @@ export const cardDebt = (doc: ProfileDocument, cardId: string, asOf?: string, cu
   let debt = cardOpeningDebtForCurrency(card, lane);
   for (const m of liveMovements(doc)) {
     if (!within(m.date)) continue;
-    if (m.kind === "expense" && m.paymentMethod === "credit" && m.cardId === cardId && movementCurrency(doc, m) === lane) debt += m.amountMinor * expenseSign(m);
+    if (m.kind === "expense" && m.paymentMethod === "credit" && m.cardId === cardId && movementCurrency(doc, m) === lane) debt += financedAmountOf(m) * expenseSign(m);
     else if (m.kind === "transfer" && legIs(m.to, "card", cardId, doc) && ledgerCurrency(doc, m.to) === lane) debt -= m.amountToMinor ?? m.amountMinor;
   }
   return debt;
@@ -220,11 +292,12 @@ export const currentStatementBalance = (doc: ProfileDocument, cardId: string, to
   if (!card) return 0;
   const lane = currency ?? card.currency;
   let closedCharges = compareISO(card.openingAsOf, today) <= 0 ? cardOpeningDebtForCurrency(card, lane) : 0;
+  for (const charge of cardCharges(doc, cardId, lane)) {
+    if (compareISO(charge.billedOn, today) <= 0) closedCharges += charge.amountMinor;
+  }
   let payments = 0;
   for (const m of liveMovements(doc)) {
-    if (m.kind === "expense" && m.paymentMethod === "credit" && m.cardId === cardId && movementCurrency(doc, m) === lane) {
-      if (compareISO(statementCloseOf(m.date, card.closingDay), today) <= 0) closedCharges += m.amountMinor * expenseSign(m);
-    } else if (m.kind === "transfer" && legIs(m.to, "card", cardId, doc) && ledgerCurrency(doc, m.to) === lane && compareISO(m.date, today) <= 0) {
+    if (m.kind === "transfer" && legIs(m.to, "card", cardId, doc) && ledgerCurrency(doc, m.to) === lane && compareISO(m.date, today) <= 0) {
       payments += m.amountToMinor ?? m.amountMinor;
     }
   }
@@ -232,12 +305,32 @@ export const currentStatementBalance = (doc: ProfileDocument, cardId: string, to
   return Math.max(0, Math.min(closedCharges - payments, debt));
 };
 
-// "Pago del próximo": debt still accruing in the open (not-yet-closed) statement.
+// "Cuotas futuras": already-agreed installments that bill AFTER the next close — the
+// part of the debt that no statement has claimed yet. This is what makes the card's
+// arithmetic complete: debt = this month + next statement + future installments.
+export const futureInstallmentBalance = (doc: ProfileDocument, cardId: string, today = todayISO(), currency?: string): Minor => {
+  const card = cardById(doc, cardId);
+  if (!card) return 0;
+  const lane = currency ?? card.currency;
+  const nextClose = statementCloseOf(today, card.closingDay);
+  let future = 0;
+  for (const charge of cardCharges(doc, cardId, lane)) {
+    if (compareISO(charge.billedOn, nextClose) > 0) future += charge.amountMinor;
+  }
+  const headroom = cardDebt(doc, cardId, undefined, lane) - currentStatementBalance(doc, cardId, today, lane);
+  return Math.max(0, Math.min(future, headroom));
+};
+
+// "Pago del próximo": debt billing at the next close — the open statement. Derived by
+// difference so the three parts always reconcile exactly to the total debt.
 export const nextStatementAccruing = (doc: ProfileDocument, cardId: string, today = todayISO(), currency?: string): Minor => {
   const card = cardById(doc, cardId);
   const lane = currency ?? card?.currency;
   if (!lane) return 0;
-  return Math.max(0, cardDebt(doc, cardId, undefined, lane) - currentStatementBalance(doc, cardId, today, lane));
+  const debt = cardDebt(doc, cardId, undefined, lane);
+  const current = currentStatementBalance(doc, cardId, today, lane);
+  const future = futureInstallmentBalance(doc, cardId, today, lane);
+  return Math.max(0, debt - current - future);
 };
 
 export const nextDueDate = (doc: ProfileDocument, cardId: string, today = todayISO()): string | undefined => {
@@ -257,23 +350,131 @@ export interface CardEntry {
   amountMinor: Minor;
   currency: string;
   type: "charge" | "payment";
-  statement: "current" | "next";
+  statement: "current" | "next" | "future";
   installments?: number;
+  installmentIndex?: number;
 }
 export const cardLedger = (doc: ProfileDocument, cardId: string, today = todayISO()): CardEntry[] => {
   const card = cardById(doc, cardId);
   if (!card) return [];
-  const catName = new Map(doc.categories.map((c) => [c.id, c.name]));
-  const out: CardEntry[] = [];
+  const nextClose = statementCloseOf(today, card.closingDay);
+  const out: CardEntry[] = cardCharges(doc, cardId).map((charge) => ({
+    id: charge.installment ? `${charge.movementId}:${charge.installment.index}` : charge.movementId,
+    date: charge.purchaseDate,
+    label: charge.label,
+    amountMinor: charge.amountMinor,
+    currency: charge.currency,
+    type: "charge",
+    statement: compareISO(charge.billedOn, today) <= 0 ? "current" : compareISO(charge.billedOn, nextClose) <= 0 ? "next" : "future",
+    installments: charge.installment?.count,
+    installmentIndex: charge.installment?.index
+  }));
   for (const m of liveMovements(doc)) {
-    if (m.kind === "expense" && m.paymentMethod === "credit" && m.cardId === cardId) {
-      const closed = compareISO(statementCloseOf(m.date, card.closingDay), today) <= 0;
-      out.push({ id: m.id, date: m.date, label: m.note?.trim() || catName.get(m.categoryId) || "Consumo", amountMinor: m.amountMinor * expenseSign(m), currency: movementCurrency(doc, m) ?? card.currency, type: "charge", statement: closed ? "current" : "next", installments: m.installments?.count });
-    } else if (m.kind === "transfer" && legIs(m.to, "card", cardId, doc)) {
+    if (m.kind === "transfer" && legIs(m.to, "card", cardId, doc)) {
       out.push({ id: m.id, date: m.date, label: "Pago / adelanto", amountMinor: m.amountToMinor ?? m.amountMinor, currency: ledgerCurrency(doc, m.to) ?? card.currency, type: "payment", statement: "current" });
     }
   }
   return out.sort((a, b) => compareISO(b.date, a.date));
+};
+
+// ---- installment commitments ---------------------------------------------------
+
+// One agreed installment plan, with how much of it is already behind you.
+export interface InstallmentPlan {
+  movementId: string;
+  cardId: string;
+  cardName: string;
+  label: string;
+  currency: string;
+  purchaseDate: string;
+  count: number;
+  paidCount: number; // quotas whose statement has already closed
+  perInstallmentMinor: Minor; // the recurring quota (the last one may differ by cents)
+  financedMinor: Minor; // principal + agreed interest
+  interestMinor: Minor;
+  remainingMinor: Minor; // still to be billed
+  nextDueMonth?: string; // YYYY-MM of the next quota, if any
+}
+
+// What already-agreed installments will bill, month by month.
+export interface InstallmentMonth {
+  month: string; // YYYY-MM
+  currency: string;
+  amountMinor: Minor;
+  planCount: number;
+}
+
+export interface InstallmentOutlook {
+  plans: InstallmentPlan[];
+  byMonth: InstallmentMonth[];
+  committedMinorByCurrency: CurrencyTotals; // everything not yet billed
+  interestMinorByCurrency: CurrencyTotals; // agreed interest still to be billed
+}
+
+// The forward view of credit that the card summary cannot give: for every purchase
+// split into quotas, what remains and when it lands. Horizon-bounded for the chart,
+// but the committed totals count EVERY pending quota, however far out.
+export const installmentOutlook = (
+  doc: ProfileDocument,
+  fromMonth: string,
+  months = 12,
+  today = todayISO()
+): InstallmentOutlook => {
+  const plans: InstallmentPlan[] = [];
+  const monthTotals = new Map<string, InstallmentMonth>();
+  const committedMinorByCurrency: CurrencyTotals = {};
+  const interestMinorByCurrency: CurrencyTotals = {};
+  const horizonEnd = shiftMonthKey(fromMonth, months - 1);
+
+  for (const card of doc.creditCards.filter(isLive)) {
+    const chargesByMovement = new Map<string, CardCharge[]>();
+    for (const charge of cardCharges(doc, card.id)) {
+      if (!charge.installment) continue;
+      chargesByMovement.set(charge.movementId, [...(chargesByMovement.get(charge.movementId) ?? []), charge]);
+    }
+    for (const [movementId, charges] of chargesByMovement) {
+      const movement = doc.movements.find((m) => m.id === movementId);
+      if (!movement || movement.kind !== "expense" || !movement.installments) continue;
+      const currency = charges[0]!.currency;
+      const pending = charges.filter((charge) => compareISO(charge.billedOn, today) > 0);
+      const remainingMinor = pending.reduce((sum, charge) => sum + charge.amountMinor, 0);
+      const interestMinor = movement.installments.interestMinor ?? 0;
+      plans.push({
+        movementId,
+        cardId: card.id,
+        cardName: card.name,
+        label: charges[0]!.label,
+        currency,
+        purchaseDate: movement.date,
+        count: movement.installments.count,
+        paidCount: charges.length - pending.length,
+        perInstallmentMinor: charges[0]!.amountMinor,
+        financedMinor: charges.reduce((sum, charge) => sum + charge.amountMinor, 0),
+        interestMinor,
+        remainingMinor,
+        nextDueMonth: pending[0] ? monthKeyOf(pending[0].billedOn) : undefined
+      });
+      if (remainingMinor !== 0) addToTotals(committedMinorByCurrency, currency, remainingMinor);
+      if (pending.length) addToTotals(interestMinorByCurrency, currency, Math.round((interestMinor * pending.length) / charges.length));
+
+      for (const charge of pending) {
+        const month = monthKeyOf(charge.billedOn);
+        if (compareISO(month, fromMonth) < 0 || compareISO(month, horizonEnd) > 0) continue;
+        const key = `${month}|${charge.currency}`;
+        const entry = monthTotals.get(key) ?? { month, currency: charge.currency, amountMinor: 0, planCount: 0 };
+        entry.amountMinor += charge.amountMinor;
+        entry.planCount += 1;
+        monthTotals.set(key, entry);
+      }
+    }
+  }
+
+  return {
+    plans: plans.sort((a, b) => b.remainingMinor - a.remainingMinor || compareISO(b.purchaseDate, a.purchaseDate)),
+    byMonth: [...monthTotals.values()].sort((a, b) => compareISO(a.month, b.month) || a.currency.localeCompare(b.currency)),
+    committedMinorByCurrency,
+    interestMinorByCurrency
+  };
 };
 
 // ---- savings -------------------------------------------------------------------

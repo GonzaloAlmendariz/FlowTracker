@@ -50,7 +50,15 @@ export const NAVIGATION: readonly RouteDefinition[] = [
       { id: "movimientos", label: "Movimientos" }
     ]
   },
-  { id: "tarjetas", path: "credito", label: "Crédito" },
+  {
+    id: "tarjetas",
+    path: "credito",
+    label: "Crédito",
+    tabs: [
+      { id: "resumen", label: "Resumen", aliases: ["tarjetas"] },
+      { id: "compromisos", label: "Compromisos", aliases: ["cuotas"] }
+    ]
+  },
   { id: "metas", label: "Metas", aliases: ["ahorros"] },
   {
     id: "analisis",
@@ -83,7 +91,7 @@ export const ROUTE_TITLES: Record<RouteId, { eyebrow: string; title: string; sub
   ingresos: { eyebrow: "INGRESOS", title: "Ingresos", subtitle: "Movimientos, categorías y fuentes del mes." },
   gastos: { eyebrow: "GASTOS", title: "Gastos", subtitle: "Movimientos, categorías y presupuesto mensual." },
   cuentas: { eyebrow: "CUENTAS", title: "Cuentas", subtitle: "Saldos, disponible real y patrimonio neto." },
-  tarjetas: { eyebrow: "CRÉDITO", title: "Crédito", subtitle: "Deuda, utilización y pagos, sin duplicar el gasto." },
+  tarjetas: { eyebrow: "CRÉDITO", title: "Crédito", subtitle: "Deuda, utilización, cuotas y pagos, sin duplicar el gasto." },
   metas: { eyebrow: "METAS", title: "Metas", subtitle: "Dinero reservado y apartado por objetivo." },
   analisis: { eyebrow: "ANÁLISIS", title: "Análisis", subtitle: "Tendencias, composición y proyección." },
   settings: { eyebrow: "PREFERENCIAS", title: "Ajustes", subtitle: "Apariencia, perfiles, teléfono y respaldos." }
