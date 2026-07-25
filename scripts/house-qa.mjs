@@ -249,9 +249,9 @@ async function inspect({ id, name, route, viewport, reducedMotion = false, house
 
   if (route === "credito") {
     Object.assign(assertions, {
-      canonicalCreditDestination: measurements.route === "credito"
+      canonicalCreditDestination: measurements.route === "credito/resumen"
         && measurements.publicNavigation.currentLabel === "Crédito"
-        && measurements.publicNavigation.currentHref === "#credito"
+        && measurements.publicNavigation.currentHref === "#credito/resumen"
         && !measurements.publicNavigation.labels.includes("Tarjetas")
     });
   }
@@ -307,6 +307,8 @@ await inspect({ id: "01", name: "inicio-tarjetas-macbook-air-15", route: "inicio
 await inspect({ id: "01b", name: "inicio-tarjetas-1366x641", route: "inicio/tarjetas", viewport: DESKTOP_COMPACT_HEIGHT, houseChecks: true });
 await inspect({ id: "01c", name: "credito-macbook-air-15", route: "credito", viewport: MACBOOK_AIR_15 });
 await inspect({ id: "01d", name: "credito-1366x641", route: "credito", viewport: DESKTOP_COMPACT_HEIGHT });
+await inspect({ id: "01e", name: "credito-compromisos-macbook-air-15", route: "credito/compromisos", viewport: MACBOOK_AIR_15 });
+await inspect({ id: "01f", name: "credito-compromisos-1366x641", route: "credito/compromisos", viewport: DESKTOP_COMPACT_HEIGHT });
 await inspect({ id: "02", name: "inicio-tarjetas-collapsed-1366x641", route: "inicio/tarjetas", viewport: DESKTOP_COMPACT_HEIGHT, collapseRail: true });
 await inspect({ id: "03", name: "gastos-macbook-air-15", route: "gastos", viewport: MACBOOK_AIR_15 });
 await inspect({ id: "04", name: "analisis-tendencias-1366x641", route: "analisis", viewport: DESKTOP_COMPACT_HEIGHT, tab: "Flujo de caja" });

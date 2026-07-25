@@ -63,6 +63,19 @@ export const parseMoneyToMinor = (input: string, currency: string): Minor | null
 // Integer-safe sum. Caller guarantees a single currency.
 export const sumMinor = (values: Minor[]): Minor => values.reduce((a, b) => a + b, 0);
 
+// Split an amount into `parts` integer shares that sum back EXACTLY to the original.
+// The first parts−1 shares are equal and the last absorbs the remainder — the way a
+// bank amortizes an installment purchase, where the final quota settles the céntimos.
+// Never loses or invents a minor unit, which is what makes the installment schedule
+// reconcile against the card debt.
+export const splitMinor = (total: Minor, parts: number): Minor[] => {
+  if (!Number.isInteger(parts) || parts < 1) return [];
+  const base = Math.trunc(total / parts);
+  const shares = new Array<Minor>(parts).fill(base);
+  shares[parts - 1] = total - base * (parts - 1);
+  return shares;
+};
+
 // Per-currency totals: currency → summed minor. NEVER flatten across currencies
 // except through an explicit, dated manual rate (see selectors.combinedTotal).
 export type CurrencyTotals = Record<string, Minor>;

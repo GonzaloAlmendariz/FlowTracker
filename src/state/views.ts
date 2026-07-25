@@ -17,6 +17,8 @@ import {
   cardDebtTrend,
   cardLineCurrency,
   currentStatementBalance,
+  futureInstallmentBalance,
+  installmentOutlook,
   netWorthByCurrency,
   nextDueDate,
   nextStatementAccruing,
@@ -255,6 +257,7 @@ export interface CardView {
   debtMinor: Minor;
   currentMinor: Minor;
   nextMinor: Minor;
+  futureMinor: Minor;
   availableMinor: Minor | null;
   limitMinor: Minor;
   lineCurrency: string;
@@ -270,6 +273,7 @@ export interface CardView {
   debtLabel: string;
   currentLabel: string;
   nextLabel: string;
+  futureLabel: string;
   availableLabel: string;
   limitLabel: string;
   currencyLanes: CardCurrencyView[];
@@ -280,10 +284,12 @@ export interface CardCurrencyView {
   debtMinor: Minor;
   currentMinor: Minor;
   nextMinor: Minor;
+  futureMinor: Minor;
   debtTrend: Minor[];
   debtLabel: string;
   currentLabel: string;
   nextLabel: string;
+  futureLabel: string;
 }
 
 export const cardViews = (doc: ProfileDocument, today = todayISO()): CardView[] =>
@@ -292,15 +298,18 @@ export const cardViews = (doc: ProfileDocument, today = todayISO()): CardView[] 
       const debtMinor = cardDebt(doc, c.id, undefined, currency);
       const currentMinor = currentStatementBalance(doc, c.id, today, currency);
       const nextMinor = nextStatementAccruing(doc, c.id, today, currency);
+      const futureMinor = futureInstallmentBalance(doc, c.id, today, currency);
       return {
         currency,
         debtMinor,
         currentMinor,
         nextMinor,
+        futureMinor,
         debtTrend: cardDebtTrend(doc, c.id, 6, today, currency).map((v) => v.minor),
         debtLabel: formatMoney(debtMinor, currency),
         currentLabel: formatMoney(currentMinor, currency),
-        nextLabel: formatMoney(nextMinor, currency)
+        nextLabel: formatMoney(nextMinor, currency),
+        futureLabel: formatMoney(futureMinor, currency)
       };
     });
     const primary = currencyLanes.find((lane) => lane.currency === c.currency) ?? currencyLanes[0];
@@ -322,6 +331,7 @@ export const cardViews = (doc: ProfileDocument, today = todayISO()): CardView[] 
       debtMinor,
       currentMinor: primary?.currentMinor ?? 0,
       nextMinor: primary?.nextMinor ?? 0,
+      futureMinor: primary?.futureMinor ?? 0,
       availableMinor,
       limitMinor: c.creditLimitMinor,
       lineCurrency,
@@ -337,11 +347,95 @@ export const cardViews = (doc: ProfileDocument, today = todayISO()): CardView[] 
       debtLabel: currencyLanes.map((lane) => lane.debtLabel).join(" · "),
       currentLabel: currencyLanes.map((lane) => lane.currentLabel).join(" · "),
       nextLabel: currencyLanes.map((lane) => lane.nextLabel).join(" · "),
+      futureLabel: currencyLanes.map((lane) => lane.futureLabel).join(" · "),
       availableLabel: availableMinor == null ? "Falta tipo de cambio" : formatMoney(availableMinor, lineCurrency),
       limitLabel: formatMoney(c.creditLimitMinor, lineCurrency),
       currencyLanes
     };
   });
+
+// ---- Crédito › Compromisos -----------------------------------------------------
+
+export interface InstallmentPlanView {
+  movementId: string;
+  cardName: string;
+  label: string;
+  currency: string;
+  progressLabel: string; // "3 de 6 cuotas"
+  paidCount: number;
+  count: number;
+  percent: number; // 0..100 of quotas already billed
+  perInstallmentLabel: string;
+  remainingMinor: Minor;
+  remainingLabel: string;
+  financedLabel: string;
+  interestLabel?: string;
+  nextDueLabel?: string;
+}
+
+export interface InstallmentMonthView {
+  month: string;
+  monthLabel: string;
+  currency: string;
+  amountMinor: Minor;
+  amountLabel: string;
+  planCount: number;
+}
+
+export interface CommitmentsView {
+  committed: CurrencyAmount[]; // every quota not yet billed
+  interest: CurrencyAmount[]; // agreed interest still to be billed
+  nextMonth: CurrencyAmount[]; // what the next month's quotas add up to
+  plans: InstallmentPlanView[];
+  byMonth: InstallmentMonthView[];
+  months: string[]; // the plotted horizon, in order
+}
+
+const commitmentMonthLabel = new Intl.DateTimeFormat("es-PE", { month: "short", year: "2-digit" });
+const monthLabelOf = (monthKey: string): string =>
+  commitmentMonthLabel.format(new Date(`${monthKey}-01T12:00:00`)).replace(".", "");
+
+export const commitmentsView = (doc: ProfileDocument, horizonMonths = 12, today = todayISO()): CommitmentsView => {
+  const fromMonth = today.slice(0, 7);
+  const outlook = installmentOutlook(doc, fromMonth, horizonMonths, today);
+  const months = [...new Set(outlook.byMonth.map((entry) => entry.month))].sort();
+  const nextMonthKey = months[0];
+  const nextMonthTotals: Record<string, Minor> = {};
+  for (const entry of outlook.byMonth) {
+    if (entry.month === nextMonthKey) nextMonthTotals[entry.currency] = (nextMonthTotals[entry.currency] ?? 0) + entry.amountMinor;
+  }
+
+  return {
+    committed: asCurrencyAmounts(outlook.committedMinorByCurrency),
+    interest: asCurrencyAmounts(outlook.interestMinorByCurrency),
+    nextMonth: asCurrencyAmounts(nextMonthTotals),
+    months,
+    byMonth: outlook.byMonth.map((entry) => ({
+      month: entry.month,
+      monthLabel: monthLabelOf(entry.month),
+      currency: entry.currency,
+      amountMinor: entry.amountMinor,
+      amountLabel: formatMoney(entry.amountMinor, entry.currency),
+      planCount: entry.planCount
+    })),
+    plans: outlook.plans.map((plan) => ({
+      movementId: plan.movementId,
+      cardName: plan.cardName,
+      label: plan.label,
+      currency: plan.currency,
+      progressLabel: `${plan.paidCount} de ${plan.count} cuotas`,
+      paidCount: plan.paidCount,
+      count: plan.count,
+      percent: plan.count > 0 ? Math.round((plan.paidCount / plan.count) * 100) : 0,
+      perInstallmentLabel: formatMoney(plan.perInstallmentMinor, plan.currency),
+      remainingMinor: plan.remainingMinor,
+      remainingLabel: formatMoney(plan.remainingMinor, plan.currency),
+      financedLabel: formatMoney(plan.financedMinor, plan.currency),
+      interestLabel: plan.interestMinor > 0 ? formatMoney(plan.interestMinor, plan.currency) : undefined,
+      nextDueLabel: plan.nextDueMonth ? monthLabelOf(plan.nextDueMonth) : undefined
+    }))
+  };
+};
 
 // ---- Ahorros -------------------------------------------------------------------
 

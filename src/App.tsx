@@ -116,6 +116,7 @@ const sectionTabs: Partial<Record<RouteId, readonly SectionTabDefinition[]>> = {
   ingresos: withIcons("ingresos", [IconTransactions, IconFilter]),
   gastos: withIcons("gastos", [IconTransactions, IconFilter, IconPlan]),
   cuentas: withIcons("cuentas", [IconOverview, IconTransactions]),
+  tarjetas: withIcons("tarjetas", [IconOverview, IconPlan]),
   analisis: ANALYSIS_TABS,
   settings: withIcons("settings", [IconOverview, IconWallet, IconRestore])
 };
@@ -124,6 +125,7 @@ const sectionPanelIds: Partial<Record<RouteId, string>> = {
   ingresos: "income-panel",
   gastos: "expenses-panel",
   cuentas: "accounts-panel",
+  tarjetas: "credit-panel",
   analisis: "analysis-panel",
   settings: "settings-panel"
 };
@@ -464,7 +466,7 @@ export default function App() {
             {route === "ingresos" && <IncomeView tab={subTab} doc={doc} monthKey={monthKey} transactions={visibleTransactions} categories={categories} onAdd={openMovement} onEdit={editMovement} onDelete={deleteMovement} />}
             {route === "gastos" && <ExpensesView tab={subTab} doc={doc} monthKey={monthKey} transactions={visibleTransactions} categories={categories} onAdd={openMovement} onEdit={editMovement} onDelete={deleteMovement} searchRequest={expenseSearchRequest} />}
             {route === "cuentas" && <AccountsView tab={subTab} doc={doc} profile={snapshot.registry.profiles.find((profile) => profile.id === snapshot.registry.activeProfileId)} profiles={snapshot.registry.profiles} />}
-            {route === "tarjetas" && <CreditView doc={doc} />}
+            {route === "tarjetas" && <CreditView doc={doc} tab={subTab} />}
             {route === "metas" && <SavingsView doc={doc} />}
             {route === "analisis" && <AnalysisView tab={subTab} doc={doc} monthKey={monthKey} transactions={visibleTransactions} categories={categories} netWorth={netWorth} accrual={accrual} guidanceItems={guidanceItems} />}
             {route === "settings" && <SettingsView tab={subTab} document={doc} motion={motion} compact={compact} theme={theme} startDayOfMonth={startDayOfMonth} setTheme={setTheme} setMotion={setMotion} setCompact={setCompact} setStartDayOfMonth={setStartDayOfMonth} onExport={exportBackup} onRestore={restoreBackup} onReset={() => { const reset = store.resetActiveToSeed(); setToast({ message: reset ? "Datos y preferencias restablecidos al conjunto inicial." : store.getSnapshot().notice?.message ?? "No se pudieron restablecer los datos.", tone: reset ? "success" : "error" }); return reset; }} profiles={snapshot.registry.profiles} activeProfileId={snapshot.registry.activeProfileId} />}

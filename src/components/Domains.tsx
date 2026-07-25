@@ -1,6 +1,6 @@
-import { useId, useState, type CSSProperties } from "react";
+import { Suspense, lazy, useId, useState, type CSSProperties } from "react";
 import { store } from "../state/useStore";
-import { accountActivityViews, accountLiquidityViews, accountViews, cardViews, goalCurrencySummaries, goalViews, netWorthView, overcommitViews, type AccountActivityView } from "../state/views";
+import { accountActivityViews, accountLiquidityViews, accountViews, cardViews, commitmentsView, goalCurrencySummaries, goalViews, netWorthView, overcommitViews, type AccountActivityView, type InstallmentPlanView } from "../state/views";
 import { cardLedger, netWorthTrend, type CardEntry } from "../data/selectors";
 import { formatMoney, parseMoneyToMinor } from "../data/money";
 import { dateLabel } from "../state/display";
@@ -14,8 +14,10 @@ import { DateField } from "./DateField";
 import { InlineDeleteConfirmation } from "./InlineDeleteConfirmation";
 import { FieldError, focusFirstInvalid } from "./FormFeedback";
 import { ProgressTrack } from "./ProgressTrack";
-import { StatusBanner } from "./FeedbackPrimitives";
+import { ChartLoading, StatusBanner } from "./FeedbackPrimitives";
 import { DomainPanel, PanelHeading } from "./ProductPrimitives";
+
+const BarChart = lazy(() => import("../visual-kit/charts").then((m) => ({ default: m.BarChart })));
 
 const accountSelectOptions = (accounts: { id: string; name: string; currency?: string }[]) => accounts.map((a) => ({ value: a.id, label: a.currency ? `${a.name} · ${a.currency}` : a.name }));
 const goalDateLabel = new Intl.DateTimeFormat("es-PE", { day: "numeric", month: "short", year: "numeric" });
@@ -391,7 +393,138 @@ function MoveMoneyForm({ doc, onDone }: { doc: ProfileDocument; onDone: () => vo
 
 // ---- Crédito -------------------------------------------------------------------
 
-export function CreditView({ doc }: { doc: ProfileDocument }) {
+export function CreditView({ doc, tab = "resumen" }: { doc: ProfileDocument; tab?: string }) {
+  return tab === "compromisos" ? <CreditCommitmentsView doc={doc} /> : <CreditSummaryView doc={doc} />;
+}
+
+// Crédito › Compromisos — the forward half of the section. Resumen answers "what do I
+// owe today"; this answers "what do I already owe from here on", which the statement
+// balance cannot show: an installment purchase consumes the line on day one but bills
+// one quota at a time.
+function CreditCommitmentsView({ doc }: { doc: ProfileDocument }) {
+  const view = commitmentsView(doc);
+  const [currency, setCurrency] = useState<string | null>(null);
+  const currencies = [...new Set(view.byMonth.map((entry) => entry.currency))];
+  const lane = currency && currencies.includes(currency) ? currency : currencies[0] ?? "PEN";
+  const laneMonths = view.byMonth.filter((entry) => entry.currency === lane);
+  const lanePlans = view.plans.filter((plan) => plan.currency === lane);
+  const hasPlans = view.plans.length > 0;
+
+  const committed = view.committed.find((amount) => amount.currency === lane);
+  const nextMonth = view.nextMonth.find((amount) => amount.currency === lane);
+  const interest = view.interest.find((amount) => amount.currency === lane);
+
+  return (
+    <div className="domain-view" id="credit-panel" role="tabpanel" aria-label="Compromisos de Crédito">
+      <div className="domain-kpis">
+        <KpiTile
+          label={`Ya comprometido · ${lane}`}
+          value={committed?.label ?? formatMoney(0, lane)}
+          detail={hasPlans ? "Cuotas pactadas que aún no se facturan" : "Sin compras en cuotas activas"}
+        />
+        <KpiTile
+          label="Cuota del próximo mes"
+          value={nextMonth?.label ?? formatMoney(0, lane)}
+          detail={laneMonths[0] ? `${laneMonths[0].monthLabel} · ${laneMonths[0].planCount} ${laneMonths[0].planCount === 1 ? "cuota" : "cuotas"}` : "Nada pendiente por facturar"}
+        />
+        <KpiTile
+          label="Interés pendiente"
+          value={interest?.label ?? formatMoney(0, lane)}
+          detail="Parte de las cuotas por facturar que es interés pactado"
+        />
+        <KpiTile label="Compras en cuotas" value={String(lanePlans.length)} detail={`Planes vigentes en ${lane}`} />
+      </div>
+
+      <div className="domain-cols with-rail commitments-cols">
+        <DomainPanel className="commitments-panel">
+          <PanelHeading title="Lo que ya debes, mes a mes">
+            {currencies.length > 1 && (
+              <div className="panel-actions">
+                <Select
+                  value={lane}
+                  onChange={setCurrency}
+                  ariaLabel="Moneda del calendario de cuotas"
+                  options={currencies.map((code) => ({ value: code, label: code }))}
+                />
+              </div>
+            )}
+          </PanelHeading>
+          <div className="panel-body">
+            {laneMonths.length ? (
+              <>
+                <Suspense fallback={<ChartLoading label="Cargando el calendario de cuotas…" />}>
+                  <BarChart
+                    values={laneMonths.map((entry) => entry.amountMinor / 100)}
+                    labels={laneMonths.map((entry) => entry.monthLabel)}
+                    label="Cuotas por mes"
+                    unit={lane === "USD" ? "$" : "S/"}
+                    color={colorVar("debt")}
+                  />
+                </Suspense>
+                <ol className="commitment-months">
+                  {laneMonths.map((entry) => (
+                    <li key={entry.month}>
+                      <span className="commitment-month">{entry.monthLabel}</span>
+                      <span className="commitment-count">{entry.planCount} {entry.planCount === 1 ? "cuota" : "cuotas"}</span>
+                      <strong>{entry.amountLabel}</strong>
+                    </li>
+                  ))}
+                </ol>
+              </>
+            ) : (
+              <div className="panel-empty">
+                <strong>Sin cuotas pendientes</strong>
+                <span>Cuando registres un gasto a crédito en cuotas, aquí verás cuánto cae cada mes antes de gastar nada nuevo.</span>
+              </div>
+            )}
+          </div>
+        </DomainPanel>
+
+        <DomainPanel className="commitments-plans">
+          <PanelHeading title="Compras en cuotas" />
+          <div className="panel-body">
+            {lanePlans.length ? (
+              <div className="plan-list">
+                {lanePlans.map((plan) => <InstallmentPlanRow key={plan.movementId} plan={plan} />)}
+              </div>
+            ) : (
+              <div className="panel-empty">
+                <strong>Aún no hay compras en cuotas</strong>
+                <span>Registra un gasto a crédito con cuotas para seguir su avance aquí.</span>
+              </div>
+            )}
+          </div>
+        </DomainPanel>
+      </div>
+    </div>
+  );
+}
+
+function InstallmentPlanRow({ plan }: { plan: InstallmentPlanView }) {
+  return (
+    <article className="plan-row">
+      <header>
+        <strong>{plan.label}</strong>
+        <span className="plan-remaining">{plan.remainingLabel}</span>
+      </header>
+      <ProgressTrack
+        label={`Avance de ${plan.label}`}
+        percent={plan.percent}
+        color={colorVar("debt")}
+        valueText={`${plan.progressLabel} pagadas`}
+      />
+      <footer className="plan-meta">
+        <span>{plan.progressLabel}</span>
+        <span>{plan.perInstallmentLabel} al mes</span>
+        {plan.nextDueLabel && <span>Próxima: {plan.nextDueLabel}</span>}
+        <span className="plan-card">{plan.cardName}</span>
+        {plan.interestLabel && <span>Interés {plan.interestLabel}</span>}
+      </footer>
+    </article>
+  );
+}
+
+function CreditSummaryView({ doc }: { doc: ProfileDocument }) {
   const cards = cardViews(doc);
   const [adding, setAdding] = useState(false);
   const [name, setName] = useState("");
@@ -451,13 +584,15 @@ export function CreditView({ doc }: { doc: ProfileDocument }) {
   if (!currencies.length) currencies.push("PEN");
 
   return (
-    <div className="domain-view">
+    <div className="domain-view" id="credit-panel" role="tabpanel" aria-label="Resumen de Crédito">
       <div className="domain-kpis">
         {currencies.flatMap((currency) => {
           const lanes = cards.flatMap((card) => card.currencyLanes).filter((lane) => lane.currency === currency);
+          const futureMinor = lanes.reduce((sum, lane) => sum + lane.futureMinor, 0);
           return [
             <KpiTile key={`debt-${currency}`} label={`Deuda total · ${currency}`} value={formatMoney(lanes.reduce((sum, lane) => sum + lane.debtMinor, 0), currency)} detail={`Saldos de tus tarjetas en ${currency}`} />,
-            <KpiTile key={`current-${currency}`} label={`Pago de este mes · ${currency}`} value={formatMoney(lanes.reduce((sum, lane) => sum + lane.currentMinor, 0), currency)} detail="Lo que vence en el ciclo actual" />
+            <KpiTile key={`current-${currency}`} label={`Pago de este mes · ${currency}`} value={formatMoney(lanes.reduce((sum, lane) => sum + lane.currentMinor, 0), currency)} detail="Lo que vence en el ciclo actual" />,
+            <KpiTile key={`future-${currency}`} label={`Cuotas futuras · ${currency}`} value={formatMoney(futureMinor, currency)} detail={futureMinor > 0 ? "Pactadas, aún sin facturar" : "Sin cuotas pendientes"} />
           ];
         })}
         <KpiTile label="Tarjetas" value={String(cards.length)} detail="Activas en tu perfil" />
@@ -503,7 +638,7 @@ function LedgerGroup({ title, entries, positive }: { title: string; entries: Car
       {entries.map((e) => (
         <div className="card-ledger-row" key={e.id}>
           <time dateTime={e.date}>{dateLabel.format(new Date(`${e.date}T12:00:00`))}</time>
-          <span>{e.label}{e.installments ? ` · ${e.installments} cuotas` : ""}</span>
+          <span>{e.label}{e.installments ? ` · cuota ${e.installmentIndex} de ${e.installments}` : ""}</span>
           <strong className={positive ? "ledger-in" : "ledger-out"}>{positive ? "−" : "+"}{formatMoney(e.amountMinor, e.currency)}</strong>
         </div>
       ))}
@@ -534,6 +669,7 @@ function CreditCardRow({ doc, card }: { doc: ProfileDocument; card: ReturnType<t
   const ledger = cardLedger(doc, card.id);
   const currentCharges = ledger.filter((e) => e.type === "charge" && e.statement === "current");
   const nextCharges = ledger.filter((e) => e.type === "charge" && e.statement === "next");
+  const futureCharges = ledger.filter((e) => e.type === "charge" && e.statement === "future");
   const payments = ledger.filter((e) => e.type === "payment");
   const missingCurrency = card.currencyLanes.length === 1 ? (card.currencyLanes[0].currency === "PEN" ? "USD" : "PEN") : undefined;
   const enableCurrency = (event: React.FormEvent<HTMLFormElement>) => {
@@ -664,6 +800,7 @@ function CreditCardRow({ doc, card }: { doc: ProfileDocument; card: ReturnType<t
                 <div><span>Deuda actual</span><strong>{lane.debtLabel}</strong></div>
                 <div><span>Pago de este mes</span><strong>{lane.currentLabel}</strong></div>
                 <div><span>Pago del próximo</span><strong>{lane.nextLabel}</strong></div>
+                {lane.futureMinor > 0 && <div><span>Cuotas futuras</span><strong>{lane.futureLabel}</strong></div>}
               </div>
               {lane.debtTrend.some((value) => value > 0) && <div className="credit-sparkline"><span className="kpi-label">Evolución · 6 meses</span><Sparkline values={lane.debtTrend} label={`Deuda en ${lane.currency} de ${card.name} en los últimos 6 meses`} /></div>}
             </section>
@@ -714,7 +851,7 @@ function CreditCardRow({ doc, card }: { doc: ProfileDocument; card: ReturnType<t
           {ledger.length === 0
             ? <p className="card-ledger-empty">Aún no hay consumos ni pagos. Registra un gasto a crédito en esta tarjeta desde Gastos.</p>
             : <>
-                {card.currencyLanes.map((lane) => <div className="card-ledger-currency" key={lane.currency}><span className="currency-badge">{lane.currency}</span><LedgerGroup title="Consumos · pago de este mes" entries={currentCharges.filter((entry) => entry.currency === lane.currency)} /><LedgerGroup title="Consumos · pago del próximo" entries={nextCharges.filter((entry) => entry.currency === lane.currency)} /><LedgerGroup title="Pagos y adelantos" entries={payments.filter((entry) => entry.currency === lane.currency)} positive /></div>)}
+                {card.currencyLanes.map((lane) => <div className="card-ledger-currency" key={lane.currency}><span className="currency-badge">{lane.currency}</span><LedgerGroup title="Consumos · pago de este mes" entries={currentCharges.filter((entry) => entry.currency === lane.currency)} /><LedgerGroup title="Consumos · pago del próximo" entries={nextCharges.filter((entry) => entry.currency === lane.currency)} /><LedgerGroup title="Cuotas por facturar" entries={futureCharges.filter((entry) => entry.currency === lane.currency)} /><LedgerGroup title="Pagos y adelantos" entries={payments.filter((entry) => entry.currency === lane.currency)} positive /></div>)}
               </>}
         </div>
       )}
