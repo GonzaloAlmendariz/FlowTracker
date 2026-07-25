@@ -4117,18 +4117,18 @@ html[data-text-zoom="high"] .dialog-actions > span { grid-column: 1; }
    Standing product rule (and v2 §16): a section owns its vertical canvas. The
    dominant region grows into the remaining height instead of leaving the lower
    half of the viewport as dead canvas. */
-/* Never shrink: with flex-shrink enabled and min-height:0 this region collapses to
-   zero height whenever a sibling overflows the route, and its panels then paint over
-   each other.
+/* The dominant region owns the route's vertical canvas: a panel that stops at 38%
+   of the window and leaves the rest bare is the defect being fixed here. A sparse
+   ledger therefore renders its rows at the top of a full-height panel, the way any
+   mail or ledger surface does.
 
-   Nor stretch. Forcing the dominant region to absorb the whole canvas traded dead
-   background for a worse defect: a two-row ledger rendered inside a 700px empty box.
-   Regions size to their content above a tokenized floor, so a sparse route ends
-   where its content ends and a dense one still fills the window. */
+   It grows but NEVER shrinks: with flex-shrink enabled and min-height:0 this region
+   collapses to zero height whenever a sibling overflows the route, and its panels
+   then paint over each other. */
 .domain-view > .domain-cols {
-  flex: 0 0 auto;
-  align-items: start;
+  flex: 1 0 auto;
 }
+.domain-view > .domain-cols:not(.with-rail) { align-items: stretch; }
 .domain-view > .domain-cols > .domain-panel,
 .domain-view > .domain-panel { min-height: var(--kit-empty-state-height); }
 
@@ -4149,10 +4149,11 @@ html[data-text-zoom="high"] .dialog-actions > span { grid-column: 1; }
 
 /* Settings: §V3.7 places the active section as the dominant 8-column region beside
    its 4-column aside. Sections keep their intrinsic height above the same floor. */
-.settings-grid { grid-template-columns: minmax(0, 8fr) minmax(0, 4fr); gap: var(--grid-gutter-x); align-items: start; }
+.settings-grid { grid-template-columns: minmax(0, 8fr) minmax(0, 4fr); gap: var(--grid-gutter-x); align-items: stretch; min-height: 100%; }
 .settings-grid > .settings-main:only-child { grid-column: 1 / -1; }
-.settings-main { display: flex; flex-direction: column; gap: var(--space-5); }
+.settings-main { display: flex; flex-direction: column; gap: var(--space-5); min-height: 100%; }
 .settings-main > .paper-section { min-height: var(--kit-empty-surface-height); }
+.settings-main > .paper-section:last-child { flex: 1 0 auto; }
 @media (max-width: 1180px) { .settings-grid { grid-template-columns: minmax(0, 1fr); } }
 
 /* On the deep rail the primary action keeps the shared material, so it needs a
@@ -4349,3 +4350,55 @@ html[data-text-zoom="high"] .dialog-actions > span { grid-column: 1; }
    its label needs and gives every route label more room, without moving the
    governed 208px rail width or the content offset. */
 .sidebar { padding-inline: var(--space-3); }
+
+/* Inicio band 3: the ledger and the plan are one row, so they end on one baseline
+   instead of leaving the shorter panel floating above dead canvas. */
+.overview-grid.route-grid > .overview-main,
+.overview-grid.route-grid > .analysis-stack { align-self: stretch; }
+.overview-grid.route-grid > .analysis-stack > .budget-pulse { flex: 1 1 auto; }
+
+/* Settings and the calendar were the two worst offenders (29% and 63% of the
+   canvas used). Their content is genuinely short, so the section grows and its
+   rows breathe into the space instead of a panel stretching around a void. */
+.settings-grid { align-items: stretch; }
+.settings-main > .paper-section:last-child { flex: 1 1 auto; display: flex; flex-direction: column; }
+.settings-main > .paper-section:last-child > .setting-list,
+.settings-main > .paper-section:last-child > :last-child { flex: 1 1 auto; }
+.settings-main .setting-row { align-content: center; }
+
+.home-calendar-view { min-height: 100%; display: flex; flex-direction: column; gap: var(--grid-gutter-y); }
+.home-calendar-view > .financial-calendar-instrument { flex: 1 0 auto; }
+/* .home-view is the tabpanel wrapper: it must itself fill and be a flex column,
+   otherwise min-height:100% on its child resolves against an auto-height parent
+   and the calendar never grows. */
+.home-view { height: 100%; min-height: 100%; display: flex; flex-direction: column; }
+.home-view > .home-calendar-view,
+.home-view > .overview-grid { flex: 1 0 auto; }
+.overview-grid.route-grid { min-height: 100%; }
+/* Two bands: the carousel keeps its intrinsic height, the ledger/plan row takes
+   the rest of the canvas. */
+/* Row 2 takes the remaining canvas but never drops below its own content: a bare
+   1fr squashed the ledger to 98px at the 641px window and clipped it. */
+.overview-grid.route-grid { align-content: stretch; grid-template-rows: min-content minmax(min-content, 1fr); }
+.overview-grid.route-grid > .overview-main,
+.overview-grid.route-grid > .analysis-stack { align-self: stretch; }
+
+
+/* Metas owns its canvas like every other route: its panel is a direct child of
+   .domain-view rather than of a .domain-cols region, so it needs the growth rule
+   stated for that position. */
+.domain-view > .domain-panel:last-child,
+.domain-view > .savings-panel { flex: 1 0 auto; }
+.savings-view { min-height: 100%; display: flex; flex-direction: column; gap: var(--grid-gutter-y); }
+
+/* Calendario and Metas were the two subtabs whose content sat in the top third of
+   a full-height panel. Their grids now distribute into the space they own: the
+   month grid drops the square-cell cap and grows its rows, and the goal list
+   spreads its rows instead of stacking them at the top. */
+.home-calendar-view .ov-cal-grid { flex: 1 1 auto; min-height: 0; grid-auto-rows: minmax(var(--space-9), 1fr); }
+.home-calendar-view .ov-cal-day { aspect-ratio: auto; min-height: var(--space-9); }
+.home-calendar-view .financial-calendar-instrument > .panel-body { display: flex; flex-direction: column; }
+
+.savings-panel > .panel-body { display: flex; flex-direction: column; }
+.savings-panel .savings-workspace { flex: 1 1 auto; min-height: 0; align-content: start; }
+.savings-panel .goal-list { display: flex; flex-direction: column; gap: var(--space-3); }
