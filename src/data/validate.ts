@@ -130,7 +130,14 @@ export function validateMovement(input: MovementInput, doc: ProfileDocument, con
       if (sum !== input.amountMinor) errors.push("La suma de los splits debe igualar el monto del movimiento.");
       for (const s of input.splits) if (!referencedCategory(s.categoryId)) errors.push("Un split apunta a una categoría inexistente o archivada.");
     }
-    if (input.installments && (!Number.isInteger(input.installments.count) || input.installments.count < 1)) errors.push("Las cuotas deben ser un número entero ≥ 1.");
+    if (input.installments) {
+      // Installments are a CREDIT instrument: a debit expense leaves the account once,
+      // so there is nothing to split across statements. The dialog already hides the
+      // field; this keeps an import or a future caller from creating the impossible.
+      if (input.paymentMethod !== "credit") errors.push("Solo un gasto con tarjeta de crédito puede pagarse en cuotas.");
+      if (!Number.isInteger(input.installments.count) || input.installments.count < 1) errors.push("Las cuotas deben ser un número entero ≥ 1.");
+      if (input.installments.interestMinor != null && input.installments.interestMinor < 0) errors.push("El interés de las cuotas no puede ser negativo.");
+    }
     if (input.refundOf) {
       const original = doc.movements.find((movement): movement is ExpenseMovement => movement.id === input.refundOf && movement.deletedAt == null && movement.kind === "expense");
       if (!original) errors.push("El gasto original del reembolso no existe o fue retirado.");

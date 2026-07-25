@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { cardOptions, displayTransactions, displayTrendWindow, mediumKeyLabel, mediumLabel } from "../display";
+import { buildMovementInput, cardOptions, displayTransactions, displayTrendWindow, mediumKeyLabel, mediumLabel } from "../display";
+import type { Installments } from "../../data/model";
 import { account, card, emptyDoc, expense, income } from "../../data/__tests__/helpers";
 import { demoDocument } from "../../data/model";
 
@@ -117,5 +118,66 @@ describe("monthly cash journey", () => {
     expect(window.points[0].income).toBe(6_800);
     expect(window.points[1]).toMatchObject({ income: 900, expense: 284.6 });
     expect(endingBalance).toBe(5_348);
+  });
+});
+
+describe("installments from the movement form", () => {
+  const doc = emptyDoc({
+    creditCards: [card("visa", { closingDay: 15, currency: "PEN" })],
+    categories: []
+  });
+  const baseForm = {
+    description: "Monitor",
+    amount: "1350",
+    type: "expense" as const,
+    behavior: "flexible" as const,
+    categoryId: "food",
+    date: "2026-01-10",
+    paymentMethod: "credit" as const,
+    accountId: "",
+    cardId: "visa",
+    cardCurrency: "PEN",
+    recurrence: "none" as const
+  };
+
+  it("records a plain credit purchase with no plan", () => {
+    const input = buildMovementInput({ ...baseForm, installmentCount: 1 }, doc);
+    expect("error" in input).toBe(false);
+    expect((input as { installments?: unknown }).installments).toBeUndefined();
+  });
+
+  it("records CUOTAS SIN INTERESES when the interest field is left empty", () => {
+    const input = buildMovementInput({ ...baseForm, installmentCount: 6, installmentInterest: "" }, doc);
+    expect((input as { installments?: Installments }).installments).toEqual({
+      count: 6,
+      startMonth: "2026-01", // purchase on the 10th, statement closes on the 15th
+      interestMinor: undefined
+    });
+  });
+
+  it("records agreed interest when it is stated", () => {
+    const input = buildMovementInput({ ...baseForm, installmentCount: 6, installmentInterest: "110" }, doc);
+    expect((input as { installments?: Installments }).installments).toMatchObject({ count: 6, interestMinor: 11_000 });
+  });
+
+  it("starts the plan in the statement that first bills the purchase", () => {
+    // Bought on the 20th, after the 15th close → the first quota bills in February.
+    const input = buildMovementInput({ ...baseForm, date: "2026-01-20", installmentCount: 3 }, doc);
+    expect((input as { installments?: Installments }).installments?.startMonth).toBe("2026-02");
+  });
+
+  it("rejects an unparseable interest instead of silently dropping it", () => {
+    const input = buildMovementInput({ ...baseForm, installmentCount: 6, installmentInterest: "abc" }, doc);
+    expect(input).toHaveProperty("error");
+  });
+
+  it("round-trips a plan back into the edit form", () => {
+    const withPlan = emptyDoc({
+      creditCards: [card("visa", { closingDay: 15 })],
+      movements: [expense({ amountMinor: 135_000, date: "2026-01-10", paymentMethod: "credit", cardId: "visa", installments: { count: 6, startMonth: "2026-01" } })]
+    });
+    const [tx] = displayTransactions(withPlan);
+    expect(tx?.installmentCount).toBe(6);
+    expect(tx?.installmentInterestAmount).toBeUndefined(); // sin intereses stays empty in the form
   });
 });

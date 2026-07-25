@@ -167,6 +167,52 @@ try {
     createdMovements[0]
   );
 
+  // Cuotas sin intereses: the common promo here. The quotas must add up to exactly the
+  // purchase price, bill one per statement, and surface in Crédito › Compromisos.
+  await page.getByRole("button", { name: /Añadir gasto/ }).click();
+  const planDialog = page.getByRole("dialog");
+  await planDialog.getByPlaceholder("Ej. mercado semanal").fill("Televisor en cuotas");
+  await planDialog.getByLabel("Monto en soles").fill("1200");
+  await planDialog.getByRole("combobox", { name: "Pagado con" }).click();
+  await page.getByRole("option", { name: /Visa Signature/ }).first().click();
+  await planDialog.getByRole("combobox", { name: "Número de cuotas" }).click();
+  await page.getByRole("option", { name: "12 cuotas", exact: true }).click();
+  const interestFieldVisible = await planDialog.getByLabel("Interés total del financiamiento en cuotas").count() === 1;
+  await planDialog.getByRole("radio", { name: /^Esenciales,/ }).click();
+  await planDialog.getByRole("radio", { name: "Transporte", exact: true }).click();
+  await planDialog.getByRole("button", { name: "Guardar gasto" }).click();
+  await page.waitForTimeout(150);
+  const withPlan = await readActive();
+  const planMovement = withPlan.document.movements.find((movement) => movement.note === "Televisor en cuotas");
+  record(
+    "movement-create-interest-free-installments",
+    interestFieldVisible
+      && planMovement?.installments?.count === 12
+      // Left empty on purpose: no interest is invented for a sin-intereses plan.
+      && planMovement?.installments?.interestMinor === undefined
+      && planMovement?.amountMinor === 120000,
+    { interestFieldVisible, installments: planMovement?.installments, amountMinor: planMovement?.amountMinor }
+  );
+
+  await page.goto(`${baseUrl}/#credito/compromisos`, { waitUntil: "networkidle" });
+  const commitments = await page.evaluate(() => ({
+    freeBadges: [...document.querySelectorAll(".plan-free")].map((node) => node.textContent?.trim()),
+    planRows: document.querySelectorAll(".plan-row").length,
+    monthRows: document.querySelectorAll(".commitment-months li").length,
+    committedKpi: document.querySelector(".domain-kpis .kpi-tile .kpi-value")?.textContent?.trim() ?? ""
+  }));
+  record(
+    "credit-commitments-surface-interest-free",
+    commitments.freeBadges.includes("Sin intereses")
+      && commitments.planRows >= 1
+      && commitments.monthRows >= 1
+      && commitments.committedKpi.length > 0,
+    commitments
+  );
+
+  // Back to the expense list: the checks below continue from there.
+  await page.goto(`${baseUrl}/#gastos/movimientos`, { waitUntil: "networkidle" });
+
   await page.getByRole("button", { name: "Editar Compra de prueba automatizada" }).click();
   const editDialog = page.getByRole("dialog");
   const editPrefill = {
