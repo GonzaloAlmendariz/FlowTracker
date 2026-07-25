@@ -400,6 +400,7 @@ export default function App() {
   );
 
   const activeProfileName = snapshot.registry.profiles.find((profile) => profile.id === snapshot.registry.activeProfileId)?.name.trim() || "Personal";
+  const activeProfileCurrency = snapshot.registry.profiles.find((profile) => profile.id === snapshot.registry.activeProfileId)?.currency ?? "PEN";
   const activeProfileInitials = activeProfileName
     .split(/\s+/)
     .slice(0, 2)
@@ -468,7 +469,7 @@ export default function App() {
             {route === "cuentas" && <AccountsView tab={subTab} doc={doc} profile={snapshot.registry.profiles.find((profile) => profile.id === snapshot.registry.activeProfileId)} profiles={snapshot.registry.profiles} />}
             {route === "tarjetas" && <CreditView doc={doc} tab={subTab} />}
             {route === "metas" && <SavingsView doc={doc} />}
-            {route === "analisis" && <AnalysisView tab={subTab} doc={doc} monthKey={monthKey} transactions={visibleTransactions} categories={categories} netWorth={netWorth} accrual={accrual} />}
+            {route === "analisis" && <AnalysisView tab={subTab} doc={doc} monthKey={monthKey} transactions={visibleTransactions} categories={categories} netWorth={netWorth} accrual={accrual} baseCurrency={activeProfileCurrency} />}
             {route === "settings" && <SettingsView tab={subTab} document={doc} motion={motion} compact={compact} theme={theme} startDayOfMonth={startDayOfMonth} setTheme={setTheme} setMotion={setMotion} setCompact={setCompact} setStartDayOfMonth={setStartDayOfMonth} onExport={exportBackup} onRestore={restoreBackup} onReset={() => { const reset = store.resetActiveToSeed(); setToast({ message: reset ? "Datos y preferencias restablecidos al conjunto inicial." : store.getSnapshot().notice?.message ?? "No se pudieron restablecer los datos.", tone: reset ? "success" : "error" }); return reset; }} profiles={snapshot.registry.profiles} activeProfileId={snapshot.registry.activeProfileId} />}
           </fx.div>
         )}
@@ -553,7 +554,7 @@ function composicionSegments(transactions: DisplayTx[], categories: DisplayCateg
 
 const MEDIUM_CHART_COLORS = KIT_MEDIUM_CHART_COLORS;
 
-function AnalysisView({ tab, doc, monthKey, transactions, categories, netWorth, accrual }: { tab: string; doc: ProfileDocument; monthKey: string; transactions: DisplayTx[]; categories: DisplayCategory[]; netWorth: CurrencyAmount[]; accrual: AccrualCashView[] }) {
+function AnalysisView({ tab, doc, monthKey, transactions, categories, netWorth, accrual, baseCurrency }: { tab: string; doc: ProfileDocument; monthKey: string; transactions: DisplayTx[]; categories: DisplayCategory[]; netWorth: CurrencyAmount[]; accrual: AccrualCashView[]; baseCurrency: string }) {
   const [trendHorizon, setTrendHorizon] = useState<TrendHorizon>("month");
   // Análisis reads ONE currency at a time: mixing PEN and USD into a single figure
   // would need an exchange rate the app refuses to invent (ADR-0003).
@@ -562,8 +563,10 @@ function AnalysisView({ tab, doc, monthKey, transactions, categories, netWorth, 
   const analysisCurrency = chosenCurrency && currencies.includes(chosenCurrency) ? chosenCurrency : currencies[0] ?? "PEN";
   const guidanceItems = guidance(doc, monthKey, analysisCurrency);
   const netWorthForCurrency = netWorth.find((amount) => amount.currency === analysisCurrency);
+  const unitSymbol = analysisCurrency === "USD" ? "$" : analysisCurrency === "PEN" ? "S/" : analysisCurrency;
+  const baseFormat = useMemo(() => new Intl.NumberFormat("es-PE", { style: "currency", currency: baseCurrency }), [baseCurrency]);
   const analysisFormat = useMemo(() => new Intl.NumberFormat("es-PE", { style: "currency", currency: analysisCurrency }), [analysisCurrency]);
-  const trendWindow = displayTrendWindow(doc, monthKey, trendHorizon);
+  const trendWindow = displayTrendWindow(doc, monthKey, trendHorizon, undefined, analysisCurrency);
   const rangeTrend = trendWindow.points;
   const rangeTransactions = rangeTrend.length === 0 ? [] : displayTransactions(doc).filter((transaction) => transaction.currency === analysisCurrency && transaction.date >= trendWindow.startDate && transaction.date <= trendWindow.endDate);
   const rangeIncome = rangeTrend.reduce((sum, point) => sum + point.income, 0);
@@ -607,9 +610,9 @@ function AnalysisView({ tab, doc, monthKey, transactions, categories, netWorth, 
   const indicatorCoverageMonths = indicatorAverageMinor > 0 && indicatorBalanceMinor > 0 ? indicatorBalanceMinor / indicatorAverageMinor : 0;
   const indicatorCoverageDays = indicatorAverageMinor > 0 && indicatorBalanceMinor > 0 ? Math.floor(indicatorBalanceMinor / (indicatorAverageMinor / 30)) : 0;
   const hourBuckets = expensesByHour(doc, monthKey, analysisCurrency);
-  const groupBudgets = budgetPulseByGroup(doc, monthKey, analysisCurrency);
+  const groupBudgets = budgetPulseByGroup(doc, monthKey, baseCurrency);
   const budgetTotalMinor = doc.preferences.monthlyExpenseBudgetMinor ?? 0;
-  const budgetUsedMinor = selectedMonthTotals.expenseAccrualMinor[analysisCurrency] ?? 0;
+  const budgetUsedMinor = selectedMonthTotals.expenseAccrualMinor[baseCurrency] ?? 0;
   const budgetRemainingMinor = budgetTotalMinor - budgetUsedMinor;
   const budgetPercent = budgetTotalMinor > 0 ? Math.round((budgetUsedMinor / budgetTotalMinor) * 100) : 0;
   const budgetsOver = groupBudgets.filter((budget) => budget.over).length;
@@ -652,6 +655,9 @@ function AnalysisView({ tab, doc, monthKey, transactions, categories, netWorth, 
   const nwLast = nwTrend[nwTrend.length - 1]?.minor ?? 0;
   const nwUp = nwLast >= nwFirst;
   const paceOver = pace.pacePercent > 110;
+  // The report lists the currency being read; mixing currencies in one table would
+  // stack amounts that cannot be added.
+  const reportTransactions = transactions.filter((transaction) => transaction.currency === analysisCurrency);
   const reportIncome = transactions.filter((transaction) => transaction.type === "income" && transaction.currency === analysisCurrency).reduce((sum, transaction) => sum + transaction.amount, 0);
   const reportExpense = transactions.filter((transaction) => transaction.type === "expense" && transaction.currency === analysisCurrency).reduce((sum, transaction) => sum + expenseEffect(transaction), 0);
   const reportBalance = reportIncome - reportExpense;
@@ -738,6 +744,7 @@ function AnalysisView({ tab, doc, monthKey, transactions, categories, netWorth, 
             <Suspense fallback={<ChartLoading label="Cargando panorama financiero…" />}>
               <AnalysisFinancialHealthInstrument
                 netWorthChart={<NetWorthHistoryChart
+                unit={unitSymbol}
                   holdings={netWorthHistory.map((point) => point.holdingsMinor / 100)}
                   debt={netWorthHistory.map((point) => point.debtMinor / 100)}
                   netWorth={netWorthHistory.map((point) => point.netWorthMinor / 100)}
@@ -770,6 +777,7 @@ function AnalysisView({ tab, doc, monthKey, transactions, categories, netWorth, 
                   unavailable: card.utilizationPercent == null
                 }))}
                 forecastChart={<KnownCashForecastChart
+                unit={unitSymbol}
                   values={cashForecast.points.map((point) => point.balanceMinor / 100)}
                   labels={cashForecast.points.map((point, index) => index === 0 ? "Hoy" : dayMonthLabel(point.date))}
                 />}
@@ -798,6 +806,7 @@ function AnalysisView({ tab, doc, monthKey, transactions, categories, netWorth, 
           primaryChart={<Suspense fallback={<ChartLoading label="Cargando recorrido…" />}>
             {trendHorizon === "month" ? <>
               <BalanceTrajectoryChart
+                unit={unitSymbol}
                 balance={cashBalanceSeries}
                 expense={cashExpenseSeries}
                 labels={cashDateLabels}
@@ -805,6 +814,7 @@ function AnalysisView({ tab, doc, monthKey, transactions, categories, netWorth, 
               />
               <p className="chart-note">El saldo refleja cuentas líquidas. El gasto incluye compras con tarjeta desde el día de compra; por eso ambas líneas pueden moverse en fechas distintas.</p>
             </> : <LineDuo
+                unit={unitSymbol}
               a={rangeTrend.map((point) => point.income)}
               b={rangeTrend.map((point) => point.expense)}
               labels={rangeTrend.map((point) => point.month)}
@@ -824,7 +834,8 @@ function AnalysisView({ tab, doc, monthKey, transactions, categories, netWorth, 
           ]}
           cumulativeEyebrow={`${trendHorizon === "month" ? "RECORRIDO" : "MARGEN"} · ${horizonLabel}`}
           cumulativeTitle={trendHorizon === "month" ? "Variación neta del mes" : "Cómo se acumula"}
-          cumulativeChart={<AreaChart values={cumulativeMargin} labels={rangeTrend.map((point) => point.month)} label={trendHorizon === "month" ? "Saldo acumulado por día" : "Margen acumulado"} color={rangeMargin < 0 ? "var(--color-data-outflow)" : "var(--color-data-inicio)"} curve={trendHorizon === "month" ? "step" : "smooth"} description={trendHorizon === "month" ? `Saldo acumulado del mes. Empieza en ${analysisFormat.format(cumulativeMargin[0] ?? 0)} y termina en ${analysisFormat.format(rangeMargin)}.` : undefined} />}
+          cumulativeChart={<AreaChart
+                unit={unitSymbol} values={cumulativeMargin} labels={rangeTrend.map((point) => point.month)} label={trendHorizon === "month" ? "Saldo acumulado por día" : "Margen acumulado"} color={rangeMargin < 0 ? "var(--color-data-outflow)" : "var(--color-data-inicio)"} curve={trendHorizon === "month" ? "step" : "smooth"} description={trendHorizon === "month" ? `Saldo acumulado del mes. Empieza en ${analysisFormat.format(cumulativeMargin[0] ?? 0)} y termina en ${analysisFormat.format(rangeMargin)}.` : undefined} />}
           compositionEyebrow={`COMPOSICIÓN · ${horizonLabel}`}
           compositionTitle="En qué se fue"
           compositionChart={<DonutKit label={`En qué se fue · ${horizonLabel.toLowerCase()}`} segments={composicionSegments(rangeTransactions, categories)} />}
@@ -842,6 +853,7 @@ function AnalysisView({ tab, doc, monthKey, transactions, categories, netWorth, 
         />
         <AnalysisCashLowInstrument
           minimumChart={<AreaChart
+                unit={unitSymbol}
             values={cashLowHistory.map((point) => point.minimumMinor / 100)}
             labels={cashLowHistory.map((point) => monthLabelShort(point.month))}
             label="Saldo mínimo"
@@ -850,6 +862,7 @@ function AnalysisView({ tab, doc, monthKey, transactions, categories, netWorth, 
             description="Menor saldo líquido diario registrado dentro de cada mes financiero."
           />}
           openingLowChart={<BarDuo
+                unit={unitSymbol}
             a={cashLowHistory.map((point) => point.openingMinor / 100)}
             b={cashLowHistory.map((point) => point.minimumMinor / 100)}
             labels={cashLowHistory.map((point) => monthLabelShort(point.month))}
@@ -861,6 +874,7 @@ function AnalysisView({ tab, doc, monthKey, transactions, categories, netWorth, 
             bClass="lg-plan"
           />}
           drawdownChart={<BarChart
+                unit={unitSymbol}
             values={cashLowHistory.map((point) => point.maxDrawdownMinor / 100)}
             labels={cashLowHistory.map((point) => monthLabelShort(point.month))}
             label="Caída máxima intrames"
@@ -895,6 +909,7 @@ function AnalysisView({ tab, doc, monthKey, transactions, categories, netWorth, 
           <Suspense fallback={<ChartLoading label="Cargando historial de ingresos…" />}>
             <AnalysisIncomeMarginInstrument
               marginChart={<MarginHistoryChart
+                unit={unitSymbol}
                 values={marginHistory.map((point) => point.marginMinor == null ? null : point.marginMinor / 100)}
                 labels={marginHistory.map((point) => monthLabelShort(point.month))}
                 incomeLabels={marginHistory.map((point) => point.incomeMinor == null ? "—" : formatMoney(point.incomeMinor, analysisCurrency))}
@@ -918,6 +933,7 @@ function AnalysisView({ tab, doc, monthKey, transactions, categories, netWorth, 
               />}
             />
             <AnalysisIncomeStructurePanel chart={<StackedBarDuo
+                unit={unitSymbol}
               a={incomeStructure.map((point) => point.habitualMinor / 100)}
               b={incomeStructure.map((point) => point.extraordinaryMinor / 100)}
               labels={incomeStructure.map((point) => monthLabelLong(point.month).slice(0, 3))}
@@ -937,9 +953,9 @@ function AnalysisView({ tab, doc, monthKey, transactions, categories, netWorth, 
           ariaLabel="Presupuesto mensual y comparación real"
           className="analysis-plan-workspace"
           kpis={<>
-            <KpiTile label="Presupuesto mensual" value={formatMoney(budgetTotalMinor, analysisCurrency)} detail={`${groupBudgets.length} categoría${groupBudgets.length === 1 ? "" : "s"} con presupuesto`} />
-            <KpiTile label="Consumido" value={`${budgetPercent}%`} trend={budgetTotalMinor > 0 ? { direction: budgetPercent > 100 ? "up" : "flat", text: budgetsOver ? `${budgetsOver} sobre el presupuesto` : "dentro del presupuesto", status: budgetsOver === 0 ? "success" : "danger" } : undefined} detail={formatMoney(budgetUsedMinor, analysisCurrency)} />
-            <KpiTile label="Disponible" value={formatMoney(budgetRemainingMinor, analysisCurrency)} trend={budgetTotalMinor > 0 ? { direction: budgetRemainingMinor < 0 ? "down" : "flat", text: budgetRemainingMinor < 0 ? "exceso acumulado" : "por asignar", status: budgetRemainingMinor >= 0 ? "success" : "danger" } : undefined} />
+            <KpiTile label="Presupuesto mensual" value={formatMoney(budgetTotalMinor, baseCurrency)} detail={`${groupBudgets.length} categoría${groupBudgets.length === 1 ? "" : "s"} con presupuesto`} />
+            <KpiTile label="Consumido" value={`${budgetPercent}%`} trend={budgetTotalMinor > 0 ? { direction: budgetPercent > 100 ? "up" : "flat", text: budgetsOver ? `${budgetsOver} sobre el presupuesto` : "dentro del presupuesto", status: budgetsOver === 0 ? "success" : "danger" } : undefined} detail={formatMoney(budgetUsedMinor, baseCurrency)} />
+            <KpiTile label="Disponible" value={formatMoney(budgetRemainingMinor, baseCurrency)} trend={budgetTotalMinor > 0 ? { direction: budgetRemainingMinor < 0 ? "down" : "flat", text: budgetRemainingMinor < 0 ? "exceso acumulado" : "por asignar", status: budgetRemainingMinor >= 0 ? "success" : "danger" } : undefined} />
           </>}
         >
           <div className="domain-cols with-rail">
@@ -947,15 +963,16 @@ function AnalysisView({ tab, doc, monthKey, transactions, categories, netWorth, 
               rows={groupBudgets.map((budget) => ({
                 id: budget.id,
                 label: groupName.get(budget.id) ?? "Grupo",
-                usedLabel: formatMoney(budget.usedMinor, analysisCurrency),
-                budgetLabel: formatMoney(budget.budgetMinor, analysisCurrency),
+                usedLabel: formatMoney(budget.usedMinor, baseCurrency),
+                budgetLabel: formatMoney(budget.budgetMinor, baseCurrency),
                 percent: budget.percent,
                 over: budget.over,
-                status: budget.over ? `${formatMoney(budget.usedMinor - budget.budgetMinor, analysisCurrency)} sobre el presupuesto` : `${budget.percent}% utilizado · ${formatMoney(budget.budgetMinor - budget.usedMinor, analysisCurrency)} disponible`
+                status: budget.over ? `${formatMoney(budget.usedMinor - budget.budgetMinor, baseCurrency)} sobre el presupuesto` : `${budget.percent}% utilizado · ${formatMoney(budget.budgetMinor - budget.usedMinor, baseCurrency)} disponible`
               }))}
               chart={groupBudgets.length ? (
                 <Suspense fallback={<ChartLoading label="Cargando comparación…" />}>
-                  <BarDuo a={groupBudgets.map((budget) => budget.usedMinor / 100)} b={groupBudgets.map((budget) => budget.budgetMinor / 100)} labels={groupBudgets.map((budget) => groupName.get(budget.id) ?? "Grupo")} />
+                  <BarDuo
+                unit={unitSymbol} a={groupBudgets.map((budget) => budget.usedMinor / 100)} b={groupBudgets.map((budget) => budget.budgetMinor / 100)} labels={groupBudgets.map((budget) => groupName.get(budget.id) ?? "Grupo")} />
                 </Suspense>
               ) : undefined}
             />
@@ -967,14 +984,14 @@ function AnalysisView({ tab, doc, monthKey, transactions, categories, netWorth, 
                   return {
                     id: commitment.categoryId,
                     label,
-                    monthlyLabel: formatMoney(commitment.monthlyMinor, analysisCurrency),
-                    annualLabel: formatMoney(commitment.monthlyMinor * 12, analysisCurrency),
+                    monthlyLabel: formatMoney(commitment.monthlyMinor, baseCurrency),
+                    annualLabel: formatMoney(commitment.monthlyMinor * 12, baseCurrency),
                     share,
                     color: catColor.get(commitment.categoryId) ?? "var(--color-data-other)"
                   };
                 })}
-                monthlyTotal={formatMoney(fixedMonthlyTotal, analysisCurrency)}
-                annualTotal={formatMoney(fixedMonthlyTotal * 12, analysisCurrency)}
+                monthlyTotal={formatMoney(fixedMonthlyTotal, baseCurrency)}
+                annualTotal={formatMoney(fixedMonthlyTotal * 12, baseCurrency)}
               />
             </div>
           </div>
@@ -982,8 +999,8 @@ function AnalysisView({ tab, doc, monthKey, transactions, categories, netWorth, 
             <AnalysisCommitmentBurdenPanel chart={<CommitmentBurdenChart
               values={commitmentBurden.map((point) => point.burdenPercent)}
               labels={commitmentBurden.map((point) => monthLabelLong(point.month).slice(0, 3))}
-              fixedLabels={commitmentBurden.map((point) => point.fixedMinor == null ? "—" : formatMoney(point.fixedMinor, analysisCurrency))}
-              incomeLabels={commitmentBurden.map((point) => point.incomeMinor == null ? "—" : formatMoney(point.incomeMinor, analysisCurrency))}
+              fixedLabels={commitmentBurden.map((point) => point.fixedMinor == null ? "—" : formatMoney(point.fixedMinor, baseCurrency))}
+              incomeLabels={commitmentBurden.map((point) => point.incomeMinor == null ? "—" : formatMoney(point.incomeMinor, baseCurrency))}
             />} />
           </Suspense>
         </AnalysisKpiWorkspace>
@@ -1002,7 +1019,8 @@ function AnalysisView({ tab, doc, monthKey, transactions, categories, netWorth, 
           <AnalysisPatternsInstrument
             hourChart={(
                 <Suspense fallback={<ChartLoading label="Cargando ritmo diario…" />}>
-                  <BarChart values={hourBands.map((amount) => amount / 100)} labels={hourBandLabels} highlight={peakHour >= 0 ? Math.floor(peakHour / 3) : undefined} label="Gasto por franja horaria" color="var(--color-data-outflow)" />
+                  <BarChart
+                unit={unitSymbol} values={hourBands.map((amount) => amount / 100)} labels={hourBandLabels} highlight={peakHour >= 0 ? Math.floor(peakHour / 3) : undefined} label="Gasto por franja horaria" color="var(--color-data-outflow)" />
                 </Suspense>
             )}
             hourBuckets={hourBuckets}
@@ -1015,6 +1033,7 @@ function AnalysisView({ tab, doc, monthKey, transactions, categories, netWorth, 
             structureChart={(
               <Suspense fallback={<ChartLoading label="Cargando estructura mensual…" />}>
                 <StackedBarDuo
+                unit={unitSymbol}
                   a={expenseStructure.map((point) => point.fixedMinor / 100)}
                   b={expenseStructure.map((point) => point.flexibleMinor / 100)}
                   labels={expenseStructure.map((point) => monthLabelLong(point.month).slice(0, 3))}
@@ -1024,6 +1043,7 @@ function AnalysisView({ tab, doc, monthKey, transactions, categories, netWorth, 
             spendingDeviationChart={(
               <Suspense fallback={<ChartLoading label="Cargando desviación mensual…" />}>
                 <SpendingDeviationChart
+                unit={unitSymbol}
                   values={spendingDeviation.map((point) => point.deviationMinor == null ? null : point.deviationMinor / 100)}
                   labels={spendingDeviation.map((point) => monthLabelLong(point.month).slice(0, 3))}
                 />
@@ -1067,6 +1087,7 @@ function AnalysisView({ tab, doc, monthKey, transactions, categories, netWorth, 
               bClass="lg-fixed"
             /></Suspense>}
             ticketChart={<Suspense fallback={<ChartLoading label="Cargando importe típico…" />}><BarDuo
+                unit={unitSymbol}
               a={expenseActivity.map((point) => point.averagePurchaseMinor / 100)}
               b={expenseActivity.map((point) => point.medianPurchaseMinor / 100)}
               labels={expenseActivity.map((point) => monthLabelShort(point.month))}
@@ -1078,6 +1099,7 @@ function AnalysisView({ tab, doc, monthKey, transactions, categories, netWorth, 
               bClass="lg-plan"
             /></Suspense>}
             refundsChart={<Suspense fallback={<ChartLoading label="Cargando compras y devoluciones…" />}><BarDuo
+                unit={unitSymbol}
               a={expenseActivity.map((point) => point.grossPurchaseMinor / 100)}
               b={expenseActivity.map((point) => point.refundMinor / 100)}
               labels={expenseActivity.map((point) => monthLabelShort(point.month))}
@@ -1089,6 +1111,7 @@ function AnalysisView({ tab, doc, monthKey, transactions, categories, netWorth, 
               bClass="lg-weekly-income"
             /></Suspense>}
             upperRangeChart={<Suspense fallback={<ChartLoading label="Cargando rango alto…" />}><BarDuo
+                unit={unitSymbol}
               a={expenseActivity.map((point) => point.percentile90Minor / 100)}
               b={expenseActivity.map((point) => point.largestPurchaseMinor / 100)}
               labels={expenseActivity.map((point) => monthLabelShort(point.month))}
@@ -1125,6 +1148,7 @@ function AnalysisView({ tab, doc, monthKey, transactions, categories, netWorth, 
             weeklyChart={(
               <Suspense fallback={<ChartLoading label="Cargando flujo semanal…" />}>
                 <BarDuo
+                unit={unitSymbol}
                   a={weeklyCashFlow.map((point) => point.averageIncomeMinor / 100)}
                   b={weeklyCashFlow.map((point) => point.averageExpenseMinor / 100)}
                   labels={weeklyCashFlow.map((point) => `S${point.weekIndex + 1}`)}
@@ -1140,6 +1164,7 @@ function AnalysisView({ tab, doc, monthKey, transactions, categories, netWorth, 
             upcomingChart={(
               <Suspense fallback={<ChartLoading label="Cargando próximos pagos…" />}>
                 <UpcomingOutflowChart
+                unit={unitSymbol}
                   values={cashForecast.points.map((point) => point.outflowMinor / 100)}
                   labels={cashForecast.points.map((point, index) => index === 0 ? "Hoy" : dayMonthLabel(point.date))}
                 />
@@ -1175,6 +1200,7 @@ function AnalysisView({ tab, doc, monthKey, transactions, categories, netWorth, 
           <Suspense fallback={<ChartLoading label="Cargando historial de crédito y metas…" />}>
             <AnalysisDebtSavingsInstrument
               debtChart={<AreaChart
+                unit={unitSymbol}
                 values={cardFlowHistory.map((point) => point.debtMinor / 100)}
                 labels={cardFlowHistory.map((point) => monthLabelShort(point.month))}
                 label="Deuda total"
@@ -1183,6 +1209,7 @@ function AnalysisView({ tab, doc, monthKey, transactions, categories, netWorth, 
                 description="Saldo total registrado de tarjetas en PEN al cierre visible de cada mes."
               />}
               cardFlowChart={<BarDuo
+                unit={unitSymbol}
                 a={cardFlowHistory.map((point) => point.chargesMinor / 100)}
                 b={cardFlowHistory.map((point) => point.paymentsMinor / 100)}
                 labels={cardFlowHistory.map((point) => monthLabelShort(point.month))}
@@ -1194,12 +1221,14 @@ function AnalysisView({ tab, doc, monthKey, transactions, categories, netWorth, 
                 bClass="lg-weekly-income"
               />}
               goalHistoryChart={<GoalFundingHistoryChart
+                unit={unitSymbol}
                 contributions={goalFundingHistory.map((point) => point.contributedMinor / 100)}
                 releases={goalFundingHistory.map((point) => point.releasedMinor / 100)}
                 reserved={goalFundingHistory.map((point) => point.reservedMinor / 100)}
                 labels={goalFundingHistory.map((point) => monthLabelShort(point.month))}
               />}
               goalPaceChart={<BarDuo
+                unit={unitSymbol}
                 a={goalPaces.map((point) => point.recentAverageMinor / 100)}
                 b={goalPaces.map((point) => point.requiredMonthlyMinor / 100)}
                 labels={goalPaces.map((point) => goalName.get(point.goalId) ?? "Meta")}
@@ -1221,7 +1250,7 @@ function AnalysisView({ tab, doc, monthKey, transactions, categories, netWorth, 
           ariaLabel="Reporte mensual y resumen del periodo"
           className="analysis-report-workspace"
           kpis={<>
-            <KpiTile label="Periodo" value={monthLabelLong(monthKey)} detail={`${transactions.length} movimiento${transactions.length === 1 ? "" : "s"} en el reporte`} />
+            <KpiTile label="Periodo" value={monthLabelLong(monthKey)} detail={`${reportTransactions.length} movimiento${reportTransactions.length === 1 ? "" : "s"} en el reporte`} />
             <KpiTile label="Ingresos" value={analysisFormat.format(reportIncome)} detail="Ingresos del mes seleccionado" />
             <KpiTile label="Gastos" value={analysisFormat.format(reportExpense)} detail="Gastos netos del mes seleccionado" />
             <KpiTile label="Balance" value={analysisFormat.format(reportBalance)} trend={{ direction: reportBalance < 0 ? "down" : "up", text: reportBalance < 0 ? "saldo negativo" : "saldo positivo", status: reportBalance >= 0 ? "success" : "danger" }} />
@@ -1230,7 +1259,7 @@ function AnalysisView({ tab, doc, monthKey, transactions, categories, netWorth, 
           <AnalysisReportInstrument
             ariaLabel={`Vista previa del reporte de ${monthLabelLong(monthKey)}`}
             scope={<>Incluye los ingresos y gastos visibles de {monthLabelLong(monthKey)}. Los KPIs permanecen en PEN; las filas y el CSV conservan su moneda original. Las columnas exportadas son fecha, descripción, tipo, categoría, comportamiento, moneda e importe neto.</>}
-            rows={transactions.map((transaction) => ({
+            rows={reportTransactions.map((transaction) => ({
               id: transaction.id,
               date: transaction.date,
               description: transaction.description,

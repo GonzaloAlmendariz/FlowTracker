@@ -199,14 +199,14 @@ export const displayTrend = (doc: ProfileDocument): TrendPoint[] => displayTrend
 // Selected-month anchored analytical window. Unlike the legacy trend selector,
 // this preserves zero-value days/months so the chart does not visually compress
 // time and every Mes / Semestre / Año summary describes the range on screen.
-export const displayTrendWindow = (doc: ProfileDocument, anchorMonth: string, horizon: TrendHorizon, today = todayISO()): TrendWindow => {
+export const displayTrendWindow = (doc: ProfileDocument, anchorMonth: string, horizon: TrendHorizon, today = todayISO(), currency = CUR): TrendWindow => {
   const startDay = doc.preferences.startDayOfMonth ?? 1;
   const anchorPeriod = financialMonthToDate(anchorMonth, startDay, today);
 
   if (horizon === "month") {
     const cells = new Map(
       dailyTrend(doc, anchorMonth)
-        .filter((point) => point.currency === CUR)
+        .filter((point) => point.currency === currency)
         .map((point) => [point.date, point] as const)
     );
     const visibleDates = datesInRange(anchorPeriod.startDate, anchorPeriod.visibleEndDate);
@@ -219,8 +219,8 @@ export const displayTrendWindow = (doc: ProfileDocument, anchorMonth: string, ho
         return {
           month: startDay === 1 ? String(day) : showMonth ? datedLabel : String(day),
           detail: startDay === 1 ? undefined : datedLabel,
-          income: toMajor(point?.incomeMinor ?? 0, CUR),
-          expense: toMajor(point?.expenseMinor ?? 0, CUR)
+          income: toMajor(point?.incomeMinor ?? 0, currency),
+          expense: toMajor(point?.expenseMinor ?? 0, currency)
         };
       }),
       startDate: anchorPeriod.startDate,
@@ -240,8 +240,8 @@ export const displayTrendWindow = (doc: ProfileDocument, anchorMonth: string, ho
       const short = monthLabel(key);
       return {
         month: horizon === "year" ? `${short} ${key.slice(2, 4)}` : short,
-        income: toMajor(monthTotals.incomeMinor[CUR] ?? 0, CUR),
-        expense: toMajor(monthTotals.expenseAccrualMinor[CUR] ?? 0, CUR)
+        income: toMajor(monthTotals.incomeMinor[currency] ?? 0, currency),
+        expense: toMajor(monthTotals.expenseAccrualMinor[currency] ?? 0, currency)
       };
     }),
     startDate: firstPeriod.startDate,

@@ -30,7 +30,7 @@ describe("knownCashForecast with recurrences", () => {
   it("sees an income rule the ledger has not recorded yet", () => {
     const doc = emptyDoc({
       accounts: [account("acc", "PEN", 100_000)],
-      recurringRules: [rule({ label: "Sueldo", type: "income", amountMinor: 450_000, dueDay: 15 })]
+      recurringRules: [rule({ label: "Sueldo", type: "income", amountMinor: 450_000, dueDay: 15, accountId: "acc" })]
     });
     const forecast = knownCashForecast(doc, FROM, 30);
     expect(forecast.events).toHaveLength(1);
@@ -76,10 +76,27 @@ describe("knownCashForecast with recurrences", () => {
     expect(knownCashForecast(doc, FROM, 30).events).toHaveLength(0);
   });
 
+  it("ignores a rule with no account: there is no cash line to project", () => {
+    const doc = emptyDoc({
+      accounts: [account("acc", "PEN", 100_000)],
+      recurringRules: [rule({ label: "Sin cuenta", type: "expense", amountMinor: 5_000, dueDay: 10, paymentMethod: "debit" })]
+    });
+    expect(knownCashForecast(doc, FROM, 30).events).toHaveLength(0);
+  });
+
+  it("keeps a rule out of a currency that is not its account's", () => {
+    const doc = emptyDoc({
+      accounts: [account("pen", "PEN", 100_000), account("usd", "USD", 50_000)],
+      recurringRules: [rule({ label: "Alquiler", type: "expense", amountMinor: 180_000, dueDay: 5, paymentMethod: "debit", accountId: "pen" })]
+    });
+    expect(knownCashForecast(doc, FROM, 30, "USD").events).toHaveLength(0);
+    expect(knownCashForecast(doc, FROM, 30, "PEN").events).toHaveLength(1);
+  });
+
   it("ignores a tombstoned rule", () => {
     const doc = emptyDoc({
       accounts: [account("acc", "PEN", 100_000)],
-      recurringRules: [rule({ label: "Viejo", type: "income", amountMinor: 90_000, dueDay: 12, deletedAt: 1 })]
+      recurringRules: [rule({ label: "Viejo", type: "income", amountMinor: 90_000, dueDay: 12, accountId: "acc", deletedAt: 1 })]
     });
     expect(knownCashForecast(doc, FROM, 30).events).toHaveLength(0);
   });
@@ -88,7 +105,7 @@ describe("knownCashForecast with recurrences", () => {
     const doc = emptyDoc({
       accounts: [account("acc", "PEN", 500_000)],
       creditCards: [card("visa", { closingDay: 15, dueDay: 5, openingDebtMinor: 60_000, openingAsOf: "2026-01-01" })],
-      recurringRules: [rule({ label: "Sueldo", type: "income", amountMinor: 450_000, dueDay: 15 })]
+      recurringRules: [rule({ label: "Sueldo", type: "income", amountMinor: 450_000, dueDay: 15, accountId: "acc" })]
     });
     const forecast = knownCashForecast(doc, FROM, 30);
     expect(forecast.events.map((event) => [event.date, event.kind])).toEqual([

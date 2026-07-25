@@ -1952,6 +1952,10 @@ export const knownCashForecast = (
   for (const rule of doc.recurringRules.filter(isLive)) {
     if (rule.amountMinor <= 0) continue;
     if (rule.type === "expense" && rule.paymentMethod === "credit") continue;
+    // A rule has no currency of its own: it inherits the account it moves money
+    // through. Without an account there is no cash line to project, and including it
+    // in every currency made a soles rule show up as dollars.
+    if (accountById(doc, rule.accountId ?? "")?.currency !== currency) continue;
     for (const date of recurringOccurrenceDates(rule, toDate)) {
       if (compareISO(date, fromDate) <= 0) continue;
       events.push({ id: `rule:${rule.id}:${date}`, date, label: rule.label, amountMinor: rule.amountMinor, kind: rule.type });

@@ -274,6 +274,7 @@ export interface Category extends Versioned {
   colorRole: ColorRole;
   iconKey: IconKey;
   emoji?: string;
+  /** Denominated in the PROFILE'S BASE CURRENCY: a budget has no currency of its own. */
   budgetMinor?: Minor;
   sortOrder?: number;
   archived?: boolean;
