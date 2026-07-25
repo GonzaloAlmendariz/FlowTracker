@@ -116,7 +116,7 @@ const sectionTabs: Partial<Record<RouteId, readonly SectionTabDefinition[]>> = {
   ingresos: withIcons("ingresos", [IconTransactions, IconFilter, IconPeriod]),
   gastos: withIcons("gastos", [IconTransactions, IconFilter, IconPlan, IconPeriod]),
   cuentas: withIcons("cuentas", [IconOverview, IconTransactions]),
-  tarjetas: withIcons("tarjetas", [IconOverview, IconPlan]),
+  tarjetas: withIcons("tarjetas", [IconOverview, IconPlan, IconDebt]),
   analisis: ANALYSIS_TABS,
   settings: withIcons("settings", [IconOverview, IconWallet, IconRestore])
 };

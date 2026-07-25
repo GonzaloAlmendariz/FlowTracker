@@ -10,6 +10,7 @@ import type {
   CreditCard,
   ExpenseMovement,
   LedgerRef,
+  Loan,
   Movement,
   Preferences,
   ProfileDocument,
@@ -73,6 +74,7 @@ export const movementCurrency = (doc: ProfileDocument, m: Movement): string | un
 export const ledgerCurrency = (doc: ProfileDocument, ref: LedgerRef): string | undefined => {
   if (ref.kind === "account") return accountById(doc, ref.id)?.currency;
   if (ref.kind === "card") return ref.currency ?? cardById(doc, ref.id)?.currency;
+  if (ref.kind === "loan") return doc.loans?.find((l) => l.id === ref.id)?.currency;
   return goalById(doc, ref.id)?.currency;
 };
 
@@ -474,6 +476,126 @@ export const installmentOutlook = (
     byMonth: [...monthTotals.values()].sort((a, b) => compareISO(a.month, b.month) || a.currency.localeCompare(b.currency)),
     committedMinorByCurrency,
     interestMinorByCurrency
+  };
+};
+
+// ---- loans (ADR-0008) ----------------------------------------------------------
+
+const loanById = (doc: ProfileDocument, id: string): Loan | undefined => doc.loans?.find((l) => l.id === id);
+
+const paymentsToLoan = (doc: ProfileDocument, loanId: string): { date: string; amountMinor: Minor }[] => {
+  const out: { date: string; amountMinor: Minor }[] = [];
+  for (const m of liveMovements(doc)) {
+    if (m.kind === "transfer" && legIs(m.to, "loan", loanId, doc)) {
+      out.push({ date: m.date, amountMinor: m.amountToMinor ?? m.amountMinor });
+    }
+  }
+  return out.sort((a, b) => compareISO(a.date, b.date));
+};
+
+// Outstanding balance, DERIVED (never stored): walk month by month from the opening
+// anchor, accruing interest on the running balance and subtracting the payments
+// actually recorded that month. Interest accrues on the BALANCE, not on a schedule —
+// so a missed payment grows the debt, which is the honest behaviour.
+export const loanBalance = (doc: ProfileDocument, loanId: string, asOf = todayISO()): Minor => {
+  const loan = loanById(doc, loanId);
+  if (!loan) return 0;
+  if (compareISO(asOf, loan.openingAsOf) < 0) return 0;
+  const monthlyRate = loan.annualRatePercent != null && loan.annualRatePercent > 0
+    ? monthlyRateFromAnnual(loan.annualRatePercent)
+    : 0;
+  const payments = paymentsToLoan(doc, loanId).filter((p) => compareISO(p.date, asOf) <= 0);
+
+  let balance = loan.openingBalanceMinor;
+  let cursor = loan.openingAsOf;
+  let paid = 0;
+  // Cap the walk: 100 years of months is far beyond any real loan, and guards a
+  // corrupt opening date from spinning forever.
+  for (let step = 0; step < 1200 && compareISO(cursor, asOf) < 0; step++) {
+    const nextCursor = compareISO(addMonths(cursor, 1), asOf) > 0 ? asOf : addMonths(cursor, 1);
+    if (monthlyRate > 0 && balance > 0) balance += Math.round(balance * monthlyRate);
+    while (paid < payments.length && compareISO(payments[paid]!.date, nextCursor) <= 0) {
+      balance -= payments[paid]!.amountMinor;
+      paid += 1;
+    }
+    cursor = nextCursor;
+  }
+  // Any payment dated exactly at the anchor still counts.
+  while (paid < payments.length) {
+    balance -= payments[paid]!.amountMinor;
+    paid += 1;
+  }
+  return Math.max(0, balance);
+};
+
+export const loanBalancesByCurrency = (doc: ProfileDocument, asOf?: string): CurrencyTotals => {
+  const totals: CurrencyTotals = {};
+  for (const loan of (doc.loans ?? []).filter(isLive)) {
+    addToTotals(totals, loan.currency, loanBalance(doc, loan.id, asOf));
+  }
+  return totals;
+};
+
+export const nextLoanDueDate = (doc: ProfileDocument, loanId: string, today = todayISO()): string | undefined => {
+  const loan = loanById(doc, loanId);
+  if (!loan) return undefined;
+  const thisMonth = dayInMonthOf(today, loan.dueDay);
+  return compareISO(thisMonth, today) >= 0 ? thisMonth : dayInMonthOf(addMonths(today, 1), loan.dueDay);
+};
+
+export interface LoanReading {
+  loanId: string;
+  currency: string;
+  balanceMinor: Minor;
+  paidMinor: Minor; // recorded payments so far
+  installmentMinor: Minor;
+  nextDueDate?: string;
+  annualRatePercent?: number;
+  /** Months left at the agreed installment; null when it never amortizes or is unknown. */
+  monthsRemaining: number | null;
+  /** Progress 0..1 against the opening anchor, for a track. */
+  progress: number;
+}
+
+export const loanReading = (doc: ProfileDocument, loanId: string, today = todayISO()): LoanReading | null => {
+  const loan = loanById(doc, loanId);
+  if (!loan) return null;
+  const balanceMinor = loanBalance(doc, loanId, today);
+  const paidMinor = paymentsToLoan(doc, loanId)
+    .filter((p) => compareISO(p.date, today) <= 0)
+    .reduce((sum, p) => sum + p.amountMinor, 0);
+  const monthlyRate = loan.annualRatePercent != null && loan.annualRatePercent > 0
+    ? monthlyRateFromAnnual(loan.annualRatePercent)
+    : 0;
+
+  let monthsRemaining: number | null = null;
+  if (balanceMinor <= 0) monthsRemaining = 0;
+  else if (loan.installmentMinor > 0) {
+    let running = balanceMinor;
+    let months = 0;
+    while (months < 1200) {
+      const interest = Math.round(running * monthlyRate);
+      // The installment must beat the interest, or the balance never falls.
+      if (loan.installmentMinor <= interest) { months = -1; break; }
+      running = running + interest - loan.installmentMinor;
+      months += 1;
+      if (running <= 0) break;
+    }
+    monthsRemaining = months >= 0 && months < 1200 ? months : null;
+  }
+
+  return {
+    loanId,
+    currency: loan.currency,
+    balanceMinor,
+    paidMinor,
+    installmentMinor: loan.installmentMinor,
+    nextDueDate: balanceMinor > 0 ? nextLoanDueDate(doc, loanId, today) : undefined,
+    annualRatePercent: loan.annualRatePercent,
+    monthsRemaining,
+    progress: loan.openingBalanceMinor > 0
+      ? Math.min(1, Math.max(0, 1 - balanceMinor / loan.openingBalanceMinor))
+      : 0
   };
 };
 
@@ -1547,6 +1669,11 @@ export const netWorthByCurrency = (doc: ProfileDocument, asOf?: string): Currenc
   for (const card of doc.creditCards.filter(isLive)) {
     for (const currency of cardCurrencies(card)) addToTotals(totals, currency, -cardDebt(doc, card.id, asOf, currency));
   }
+  // Non-card debt counts too (ADR-0008); without this a loan holder's net worth is
+  // silently overstated.
+  for (const loan of (doc.loans ?? []).filter(isLive)) {
+    addToTotals(totals, loan.currency, -loanBalance(doc, loan.id, asOf));
+  }
   return totals;
 };
 
@@ -1784,6 +1911,16 @@ export const knownCashForecast = (
     if (!dueDate || compareISO(dueDate, fromDate) <= 0 || compareISO(dueDate, toDate) > 0) continue;
     const amountMinor = currentStatementBalance(doc, card.id, fromDate, currency);
     if (amountMinor > 0) events.push({ id: `card:${card.id}:${dueDate}:${currency}`, date: dueDate, label: `Pago ${card.name}`, amountMinor, kind: "cardDue" });
+  }
+
+  // Loan installments: dated, agreed, and not optional.
+  for (const loan of (doc.loans ?? []).filter(isLive)) {
+    if (loan.currency !== currency || loan.installmentMinor <= 0) continue;
+    const balance = loanBalance(doc, loan.id, fromDate);
+    if (balance <= 0) continue;
+    const due = nextLoanDueDate(doc, loan.id, fromDate);
+    if (!due || compareISO(due, fromDate) <= 0 || compareISO(due, toDate) > 0) continue;
+    events.push({ id: `loan:${loan.id}:${due}`, date: due, label: `Cuota ${loan.name}`, amountMinor: Math.min(loan.installmentMinor, balance), kind: "expense" });
   }
 
   // Recurring rules. An expense rule paid by CARD is skipped: its money leaves the

@@ -58,7 +58,8 @@ export const NAVIGATION: readonly RouteDefinition[] = [
     label: "Crédito",
     tabs: [
       { id: "resumen", label: "Resumen", aliases: ["tarjetas"] },
-      { id: "compromisos", label: "Compromisos", aliases: ["cuotas"] }
+      { id: "compromisos", label: "Compromisos", aliases: ["cuotas"] },
+      { id: "prestamos", label: "Préstamos", aliases: ["deudas"] }
     ]
   },
   { id: "metas", label: "Metas", aliases: ["ahorros"] },

@@ -57,7 +57,7 @@ export interface Versioned {
 
 // ---- ledger references ---------------------------------------------------------
 
-export type LedgerRefKind = "account" | "card" | "savings";
+export type LedgerRefKind = "account" | "card" | "savings" | "loan";
 
 // A transfer leg points at one ledger. `profileId` is set only for cross-profile
 // (shared) legs; omitted means "this profile".
@@ -182,6 +182,26 @@ export interface CreditCard extends Versioned {
   archived?: boolean;
 }
 
+// Non-card debt (ADR-0008): vehicle, mortgage, personal loan, money owed to a
+// relative. Amortizing, not revolving — a fixed installment and a declining balance,
+// with no credit line and no statement cycle. The balance is DERIVED from the opening
+// anchor, accrued interest and the payments actually recorded (see selectors).
+export interface Loan extends Versioned {
+  name: string;
+  lenderName?: string;
+  currency: string;
+  openingBalanceMinor: Minor; // outstanding at openingAsOf; >= 0
+  openingAsOf: string;
+  annualRatePercent?: number; // TEA; without it no interest accrues
+  installmentMinor: Minor; // agreed monthly payment
+  dueDay: number; // 1..31
+  termMonths?: number; // omitted for open-ended debt
+  colorRole: ColorRole;
+  iconKey: IconKey;
+  emoji?: string;
+  archived?: boolean;
+}
+
 export interface SavingsGoal extends Versioned {
   name: string;
   currency: string;
@@ -298,6 +318,7 @@ export interface ProfileDocument {
   movements: Movement[];
   accounts: Account[];
   creditCards: CreditCard[];
+  loans: Loan[];
   savingsGoals: SavingsGoal[];
   savingsAllocations: SavingsAllocation[];
   incomeSources: IncomeSource[];
@@ -314,6 +335,7 @@ export const SYNC_ARRAYS = [
   "movements",
   "accounts",
   "creditCards",
+  "loans",
   "savingsGoals",
   "savingsAllocations",
   "incomeSources",
@@ -391,6 +413,7 @@ export const seedDocument = (profileId: string, now: number, today: string): Pro
   movements: [],
   accounts: seedAccounts(now, today),
   creditCards: [],
+  loans: [],
   savingsGoals: [],
   savingsAllocations: [],
   incomeSources: seedIncomeSources(now),
@@ -429,6 +452,10 @@ export const demoDocument = (profileId: string, now: number, today: string): Pro
   const creditCards: CreditCard[] = [
     record(date(-150), { id: "card-visa", name: "Visa Signature", issuerName: "BCP", currency: "PEN", creditLimitMinor: pen(12_000), closingDay: 15, dueDay: 5, openingDebtMinor: pen(640), openingAsOf: date(-150), colorRole: "debt", iconKey: "card", emoji: "💳" }),
     record(date(-150), { id: "card-amex", name: "American Express", issuerName: "Interbank", currency: "PEN", creditLimitMinor: pen(8_000), closingDay: 22, dueDay: 12, openingDebtMinor: 0, openingAsOf: date(-150), colorRole: "leisure", iconKey: "card", emoji: "🪪" })
+  ];
+
+  const loans: Loan[] = [
+    record(date(-150), { id: "loan-auto", name: "Préstamo vehicular", lenderName: "BCP", currency: "PEN", openingBalanceMinor: pen(18_000), openingAsOf: date(-150), annualRatePercent: 14.5, installmentMinor: pen(720), dueDay: 10, termMonths: 36, colorRole: "transport", iconKey: "transport", emoji: "🚗" })
   ];
 
   const categoryGroups: CategoryGroup[] = [
@@ -510,6 +537,7 @@ export const demoDocument = (profileId: string, now: number, today: string): Pro
     movements,
     accounts,
     creditCards,
+    loans,
     savingsGoals,
     savingsAllocations,
     incomeSources,

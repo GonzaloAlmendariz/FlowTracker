@@ -12,7 +12,7 @@ const minor = z.number().int();
 const posMinor = z.number().int().positive();
 const iso = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "fecha ISO YYYY-MM-DD");
 
-const ledgerRef = z.looseObject({ kind: z.enum(["account", "card", "savings"]), id, profileId: z.string().optional(), currency: z.string().optional() });
+const ledgerRef = z.looseObject({ kind: z.enum(["account", "card", "savings", "loan"]), id, profileId: z.string().optional(), currency: z.string().optional() });
 
 const incomeMv = z.looseObject({ kind: z.literal("income"), id, amountMinor: posMinor, date: iso, accountId: id, sourceId: id });
 const expenseMv = z.looseObject({ kind: z.literal("expense"), id, amountMinor: posMinor, date: iso, paymentMethod: z.enum(["debit", "credit"]), cardCurrency: z.string().optional(), categoryId: id, behavior: z.enum(["fixed", "flexible"]) });
@@ -44,6 +44,18 @@ const creditCard = z.looseObject({
   minimumPaymentPercent: z.number().positive().max(100).optional(),
   updatedAt: z.number()
 });
+const loan = z.looseObject({
+  id,
+  name: z.string(),
+  currency: z.string(),
+  openingBalanceMinor: minor.nonnegative(),
+  openingAsOf: iso,
+  annualRatePercent: z.number().nonnegative().optional(),
+  installmentMinor: minor.nonnegative(),
+  dueDay: z.number().int(),
+  termMonths: z.number().int().positive().optional(),
+  updatedAt: z.number()
+});
 const recurringRule = z.looseObject({
   id,
   label: z.string().min(1),
@@ -65,6 +77,7 @@ export const documentSchema = z.looseObject({
   movements: z.array(movementSchema),
   accounts: z.array(account),
   creditCards: z.array(creditCard),
+  loans: z.array(loan).optional().default([]),
   savingsGoals: z.array(versioned),
   savingsAllocations: z.array(z.looseObject({ id, goalId: id, accountId: id.optional(), amountMinor: minor, date: iso, updatedAt: z.number() })),
   incomeSources: z.array(incomeSource),

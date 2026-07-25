@@ -71,6 +71,7 @@ export function validateProfileAccountHolders(doc: ProfileDocument, registry: Re
 }
 
 const liveAccount = (doc: ProfileDocument, id?: string) => doc.accounts.find((a) => a.id === id && a.deletedAt == null && !a.archived);
+const liveLoan = (doc: ProfileDocument, id?: string) => (doc.loans ?? []).find((l) => l.id === id && l.deletedAt == null && !l.archived);
 const liveCard = (doc: ProfileDocument, id?: string) => doc.creditCards.find((c) => c.id === id && c.deletedAt == null && !c.archived);
 const liveCategory = (doc: ProfileDocument, id?: string) => doc.categories.find((c) => c.id === id && c.deletedAt == null && !c.archived);
 const liveSource = (doc: ProfileDocument, id?: string) => doc.incomeSources.find((s) => s.id === id && s.deletedAt == null && !s.archived);
@@ -86,6 +87,7 @@ const refExists = (doc: ProfileDocument, ref: { kind: string; id: string; profil
   if (ref.kind === "account") return allowHistorical ? doc.accounts.some((item) => item.id === ref.id) : !!liveAccount(doc, ref.id);
   if (ref.kind === "card") return allowHistorical ? doc.creditCards.some((item) => item.id === ref.id) : !!liveCard(doc, ref.id);
   if (ref.kind === "savings") return allowHistorical ? doc.savingsGoals.some((item) => item.id === ref.id) : !!liveGoal(doc, ref.id);
+  if (ref.kind === "loan") return allowHistorical ? (doc.loans ?? []).some((item) => item.id === ref.id) : !!liveLoan(doc, ref.id);
   return false;
 };
 

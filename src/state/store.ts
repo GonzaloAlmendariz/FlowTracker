@@ -19,6 +19,7 @@ import {
   type Profile,
   type ProfileKind,
   type ProfileDocument,
+  type Loan,
   type RecurringRule,
   type Registry,
   type SavingsAllocation,
@@ -27,7 +28,7 @@ import {
 import { bootstrap, freshProfileDocument, type QuarantineItem } from "../data/migrate";
 import { LocalStorageAdapter, Repository, type StorageAdapter } from "../data/repository";
 import { validateAccountHolders, validateDocumentIntegrity, validateMovement, validateProfileAccountHolders, type MovementInput } from "../data/validate";
-import { availableReal, cardCurrencies, cardDebt, goalReserved } from "../data/selectors";
+import { availableReal, cardCurrencies, cardDebt, goalReserved, loanBalance } from "../data/selectors";
 import { todayISO } from "../data/dates";
 import { mergeDocuments } from "../sync/merge";
 
@@ -306,6 +307,40 @@ export class FlowStore {
       updatedAt: t
     };
     return this.commit({ ...doc, creditCards: [...doc.creditCards, created] });
+  }
+
+  // ---- loans (ADR-0008) ----
+  upsertLoan(loan: Partial<Loan> & { name: string; currency: string; id?: string }): boolean {
+    const doc = this.snapshot.document;
+    const t = now();
+    const loans = doc.loans ?? [];
+    if (loan.id && loans.some((l) => l.id === loan.id)) {
+      return this.commit({ ...doc, loans: loans.map((l) => (l.id === loan.id ? { ...l, ...loan, name: loan.name.trim(), updatedAt: t } : l)) });
+    }
+    const created: Loan = {
+      id: loan.id ?? uid("loan"),
+      name: loan.name.trim(),
+      lenderName: loan.lenderName,
+      currency: loan.currency,
+      openingBalanceMinor: loan.openingBalanceMinor ?? 0,
+      openingAsOf: loan.openingAsOf ?? todayISO(),
+      annualRatePercent: loan.annualRatePercent,
+      installmentMinor: loan.installmentMinor ?? 0,
+      dueDay: loan.dueDay ?? 1,
+      termMonths: loan.termMonths,
+      colorRole: loan.colorRole ?? "debt",
+      iconKey: loan.iconKey ?? "other",
+      emoji: loan.emoji,
+      updatedAt: t
+    };
+    return this.commit({ ...doc, loans: [...loans, created] });
+  }
+
+  // Mirrors the card rule: an outstanding balance may not silently vanish from net worth.
+  removeLoan(id: string): boolean {
+    const doc = this.snapshot.document;
+    if (loanBalance(doc, id) > 0) return this.reject("Este préstamo aún tiene saldo. Registra los pagos antes de retirarlo.");
+    return this.commit({ ...doc, loans: tombstone(doc.loans ?? [], id) });
   }
 
   // A card with non-zero debt cannot be deleted (its debt would silently vanish).

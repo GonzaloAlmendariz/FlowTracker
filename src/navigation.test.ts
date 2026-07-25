@@ -22,6 +22,8 @@ describe("navigation contract", () => {
     ["#tarjetas", "tarjetas", "resumen", "#credito/resumen"],
     ["#credito/compromisos", "tarjetas", "compromisos", "#credito/compromisos"],
     ["#credito/cuotas", "tarjetas", "compromisos", "#credito/compromisos"],
+    ["#credito/prestamos", "tarjetas", "prestamos", "#credito/prestamos"],
+    ["#credito/deudas", "tarjetas", "prestamos", "#credito/prestamos"],
     ["#ahorros", "metas", "", "#metas"],
     ["#analisis/lectura", "analisis", "indicadores", "#analisis/indicadores"],
     ["#analisis/flujo", "analisis", "tendencias", "#analisis/tendencias"],
