@@ -56,6 +56,10 @@ published product destination (see the ADRs).
     bank and not an account. `instrumentOf()` resolves by `instrumentId`, falling back to the
     legacy `paymentMedium` key, so old movements keep working with no rewrite; `backfillDocument`
     seeds instruments into documents saved before they existed.
+  - **Análisis reads ONE currency at a time** (`activeCurrencies` + a switch that only
+    appears when the profile holds more than one). Every selector there receives the chosen
+    currency; mixing PEN and USD into a single figure would need a rate the app refuses to
+    invent (ADR-0003).
   - **Math is pinned by invariants** (`src/data/__tests__/invariants.test.ts`): 200 generated
     scenarios assert balance arithmetic, transfer conservation, the card-debt split, net worth,
     category sums, cash-out and forecast closure.

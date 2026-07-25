@@ -4516,3 +4516,8 @@ html[data-text-zoom="high"] .dialog-actions > span { grid-column: 1; }
 .instrument-meta .row-action:first-of-type { margin-left: auto; }
 .instrument-account { color: var(--color-data-income); }
 .instrument-unlinked { color: var(--color-ink-muted); font-style: italic; }
+
+/* Análisis reads one currency at a time; the switch only appears when there is a choice. */
+.analysis-currency { flex-shrink: 0; display: flex; gap: var(--space-1); align-self: flex-start; padding: var(--space-1); border: 1px solid var(--color-line-subtle); border-radius: var(--radius-round); background: var(--color-surface-mist); }
+.analysis-currency button { padding: var(--space-1) var(--space-3); border: none; border-radius: var(--radius-round); background: transparent; color: var(--color-ink-muted); font: 600 var(--text-micro) var(--font-data); letter-spacing: .05em; cursor: pointer; }
+.analysis-currency button.selected { background: var(--color-surface-canvas); color: var(--color-ink-primary); }

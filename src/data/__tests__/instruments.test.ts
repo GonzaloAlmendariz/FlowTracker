@@ -3,7 +3,7 @@
 // an account either; what makes it useful is the declared relation to the account it
 // draws from.
 import { describe, expect, it } from "vitest";
-import { instrumentAccount, instrumentOf, spendingByMedium } from "../selectors";
+import { activeCurrencies, instrumentAccount, instrumentOf, spendingByMedium } from "../selectors";
 import { backfillDocument } from "../migrate";
 import { seedPaymentInstruments, type PaymentInstrument } from "../model";
 import { account, emptyDoc, expense } from "./helpers";
@@ -147,5 +147,30 @@ describe("backfill for documents saved before instruments existed", () => {
     };
     const filled = backfillDocument(legacy, 123);
     expect(instrumentOf(filled, filled.movements[0]!)?.name).toBe("Plin");
+  });
+});
+
+describe("activeCurrencies", () => {
+  it("collects every currency the profile holds or owes in", () => {
+    const doc = emptyDoc({
+      accounts: [account("pen", "PEN"), account("usd", "USD")],
+      creditCards: [{ id: "visa", name: "Visa", currency: "PEN", currencies: ["PEN", "EUR"], creditLimitMinor: 0, closingDay: 15, dueDay: 5, openingDebtMinor: 0, openingAsOf: "2026-01-01", colorRole: "debt", iconKey: "card", updatedAt: 0 }]
+    });
+    expect(activeCurrencies(doc)).toEqual(["EUR", "PEN", "USD"]);
+  });
+
+  it("includes a loan's currency even with no account in it", () => {
+    const doc = emptyDoc({
+      accounts: [account("pen", "PEN")],
+      loans: [{ id: "l", name: "l", currency: "USD", openingBalanceMinor: 100, openingAsOf: "2026-01-01", installmentMinor: 10, dueDay: 1, colorRole: "debt", iconKey: "other", updatedAt: 0 }]
+    });
+    expect(activeCurrencies(doc)).toEqual(["PEN", "USD"]);
+  });
+
+  it("ignores archived and tombstoned holders", () => {
+    const doc = emptyDoc({
+      accounts: [account("pen", "PEN"), { ...account("old", "EUR"), deletedAt: 1 }]
+    });
+    expect(activeCurrencies(doc)).toEqual(["PEN"]);
   });
 });
