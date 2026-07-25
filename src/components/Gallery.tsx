@@ -670,7 +670,7 @@ export function Gallery({ doc }: { doc: ProfileDocument }) {
                 coverageDays: 408
               }}
               items={[
-                { id: "net-worth", label: "Patrimonio neto", value: "S/ 23,578.00", detail: "Cuentas y ahorros respaldados, menos deuda de tarjetas.", formula: "Cuentas + ahorros respaldados − deuda vigente de tarjetas." },
+                { id: "net-worth", label: "Patrimonio neto", value: "S/ 23,578.00", detail: "Cuentas y ahorros respaldados, menos deuda de tarjetas y préstamos.", formula: "Cuentas + ahorros respaldados − deuda de tarjetas − saldo de préstamos." },
                 { id: "savings-rate", label: "Tasa de ahorro", value: "65%", detail: "Quedan S/ 4,448.00 de S/ 6,800.00 ingresados.", formula: "Máx(ingreso − gasto devengado, 0) ÷ ingreso × 100." },
                 { id: "fixed-ratio", label: "Gasto fijo / ingreso", value: "8%", detail: "Parte del ingreso destinada a gastos fijos.", formula: "Gasto fijo del mes ÷ ingreso del mes × 100." },
                 { id: "runway", label: "Cobertura de tu saldo", value: "~408 días", detail: "Basado en un gasto promedio de S/ 2,352.00 al mes.", formula: "Saldo líquido ÷ (gasto promedio mensual ÷ 30)." },
