@@ -988,7 +988,11 @@ export interface MonthlyCardFlowPoint {
   month: string;
   chargesMinor: Minor;
   paymentsMinor: Minor;
+  /** Card debt only. `totalDebtMinor` is the figure to show when the question is
+   *  "how much do I owe" — a loan holder's debt is not just their cards. */
   debtMinor: Minor;
+  loanDebtMinor: Minor;
+  totalDebtMinor: Minor;
 }
 
 export interface MonthlyGoalFundingPoint {
@@ -1476,7 +1480,18 @@ export const monthlyCardFlow = (
   const debtMinor = doc.creditCards
     .filter(isLive)
     .reduce((sum, card) => sum + cardDebt(doc, card.id, asOf, currency), 0);
-  return { month, chargesMinor, paymentsMinor, debtMinor };
+  const loanDebtMinor = (doc.loans ?? [])
+    .filter((loan) => isLive(loan) && loan.currency === currency)
+    .reduce((sum, loan) => sum + loanBalance(doc, loan.id, asOf), 0);
+  // A loan payment also leaves your pocket to service debt, so it belongs in the
+  // payments bar next to the card payments.
+  for (const movement of movementsForMonth(doc, month)) {
+    if (compareISO(movement.date, asOf) > 0) continue;
+    if (movement.kind === "transfer" && movement.to.kind === "loan" && ledgerCurrency(doc, movement.to) === currency) {
+      paymentsMinor += movement.amountToMinor ?? movement.amountMinor;
+    }
+  }
+  return { month, chargesMinor, paymentsMinor, debtMinor, loanDebtMinor, totalDebtMinor: debtMinor + loanDebtMinor };
 });
 
 const goalFundingForPeriod = (

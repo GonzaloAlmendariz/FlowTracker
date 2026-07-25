@@ -636,6 +636,10 @@ function AnalysisView({ tab, doc, monthKey, transactions, categories, netWorth, 
   const weeklyCashFlow = weeklyCashFlowProfile(doc, monthKey, 6, analysisCurrency, analysisToday);
   const highSpendDays = spendingDayConcentration(doc, monthKey, 6, analysisCurrency, 7, analysisToday);
   const cardFlowHistory = monthlyCardFlow(doc, monthKey, 12, analysisCurrency, analysisToday);
+  const lastDebt = cardFlowHistory.at(-1);
+  const debtSplitDetail = (lastDebt?.loanDebtMinor ?? 0) > 0
+    ? `${formatMoney(lastDebt!.debtMinor, analysisCurrency)} en tarjetas · ${formatMoney(lastDebt!.loanDebtMinor, analysisCurrency)} en préstamos`
+    : "tarjetas y préstamos al cierre visible";
   const goalFundingHistory = monthlyGoalFunding(doc, monthKey, 12, analysisCurrency, analysisToday);
   const goalPaces = goalFundingPace(doc, analysisToday, analysisCurrency, 3);
   const cashLowHistory = monthlyCashLowPoints(doc, monthKey, 12, analysisCurrency, analysisToday);
@@ -852,6 +856,7 @@ function AnalysisView({ tab, doc, monthKey, transactions, categories, netWorth, 
           })}
         />
         <AnalysisCashLowInstrument
+              currency={analysisCurrency}
           minimumChart={<AreaChart
                 unit={unitSymbol}
             values={cashLowHistory.map((point) => point.minimumMinor / 100)}
@@ -1074,6 +1079,7 @@ function AnalysisView({ tab, doc, monthKey, transactions, categories, netWorth, 
           </>}
         >
           <AnalysisExpenseActivityInstrument
+              currency={analysisCurrency}
             frequencyChart={<Suspense fallback={<ChartLoading label="Cargando frecuencia de compras…" />}><BarDuo
               a={expenseActivity.map((point) => point.purchaseCount)}
               b={expenseActivity.map((point) => point.activeDays)}
@@ -1192,29 +1198,30 @@ function AnalysisView({ tab, doc, monthKey, transactions, categories, netWorth, 
           ariaLabel="Evolución de deuda y financiación de metas"
           className="analysis-debt-savings-workspace"
           kpis={<>
-            <KpiTile label="Deuda registrada" value={formatMoney(cardFlowHistory.at(-1)?.debtMinor ?? 0, analysisCurrency)} detail="tarjetas en PEN al cierre visible" />
+            <KpiTile label="Deuda registrada" value={formatMoney(cardFlowHistory.at(-1)?.totalDebtMinor ?? 0, analysisCurrency)} detail={debtSplitDetail} />
             <KpiTile label="Reservado en metas" value={formatMoney(goalFundingHistory.at(-1)?.reservedMinor ?? 0, analysisCurrency)} detail="saldo explícitamente reservado" />
             <KpiTile label="Metas con ritmo" value={String(goalPaces.length)} detail="con fecha y monto objetivo comparables" />
           </>}
         >
           <Suspense fallback={<ChartLoading label="Cargando historial de crédito y metas…" />}>
             <AnalysisDebtSavingsInstrument
+              currency={analysisCurrency}
               debtChart={<AreaChart
                 unit={unitSymbol}
-                values={cardFlowHistory.map((point) => point.debtMinor / 100)}
+                values={cardFlowHistory.map((point) => point.totalDebtMinor / 100)}
                 labels={cardFlowHistory.map((point) => monthLabelShort(point.month))}
                 label="Deuda total"
                 color="var(--color-data-outflow)"
                 curve="step"
-                description="Saldo total registrado de tarjetas en PEN al cierre visible de cada mes."
+                description="Saldo total registrado de tarjetas y préstamos al cierre visible de cada mes."
               />}
               cardFlowChart={<BarDuo
                 unit={unitSymbol}
                 a={cardFlowHistory.map((point) => point.chargesMinor / 100)}
                 b={cardFlowHistory.map((point) => point.paymentsMinor / 100)}
                 labels={cardFlowHistory.map((point) => monthLabelShort(point.month))}
-                aLabel="Compras nuevas"
-                bLabel="Pagos"
+                aLabel="Consumos nuevos"
+                bLabel="Pagos de deuda"
                 aColor="var(--color-data-outflow)"
                 bColor="var(--color-data-income)"
                 aClass="lg-weekly-expense"

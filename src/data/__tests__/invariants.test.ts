@@ -14,6 +14,7 @@ import {
   knownCashForecast,
   liquidBalancesByCurrency,
   loanBalance,
+  monthlyCardFlow,
   netWorthByCurrency,
   netWorthCompositionTrend,
   nextStatementAccruing,
@@ -315,6 +316,17 @@ describe("accounting invariants over 200 generated scenarios", () => {
         doc.creditCards.filter((card) => card.deletedAt == null).reduce((sum, card) => sum + cardDebt(doc, card.id, today, "PEN"), 0) +
         doc.loans.filter((loan) => loan.deletedAt == null && loan.currency === "PEN").reduce((sum, loan) => sum + loanBalance(doc, loan.id, today), 0);
       expect(netWorthCompositionTrend(doc, today.slice(0, 7), 3, "PEN", today).at(-1)?.debtMinor).toBe(expected);
+    }
+  });
+
+  it("I13 · the debt series agrees with the balance sheet's debt for the current month", () => {
+    // Third path onto "how much do I owe". Cards-only here is what made Análisis
+    // disagree with Cuentas; this keeps all three readings tied together.
+    for (const { doc, today } of SCENARIOS) {
+      const flow = monthlyCardFlow(doc, today.slice(0, 7), 2, "PEN", today).at(-1);
+      const series = netWorthCompositionTrend(doc, today.slice(0, 7), 2, "PEN", today).at(-1);
+      expect(flow?.totalDebtMinor).toBe(series?.debtMinor);
+      expect(flow?.totalDebtMinor).toBe((flow?.debtMinor ?? 0) + (flow?.loanDebtMinor ?? 0));
     }
   });
 
