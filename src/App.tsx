@@ -78,7 +78,7 @@ import {
   type TrendPoint
 } from "./state/display";
 import { accrualVsCash, cardViews, netWorthView, type AccrualCashView, type CurrencyAmount } from "./state/views";
-import { activeCurrencies, averageMonthlyExpense, budgetPulseByGroup, cashTrajectory, categoryConcentration, expenseCoverageTrend, expensesByHour, fixedCommitments, goalFundingPace, incomeSourceConcentration, incomeTimingProfile, knownCashForecast, liquidBalancesByCurrency, monthComparison, monthlyCardFlow, monthlyCashLowPoints, monthlyCommitmentBurden, monthlyExpenseActivity, monthlyExpenseStructure, monthlyGoalFunding, monthlyIncomeStructure, monthlyMarginTrend, monthlySpendingDeviation, netWorthCompositionTrend, netWorthTrend, spendingByMedium, spendingDayConcentration, spendingPace, spendingPressureMatrix, totals as ledgerTotals, weeklyCashFlowProfile } from "./data/selectors";
+import { activeCurrencies, averageMonthlyExpense, convertDocumentTo, budgetPulseByGroup, cashTrajectory, categoryConcentration, expenseCoverageTrend, expensesByHour, fixedCommitments, goalFundingPace, incomeSourceConcentration, incomeTimingProfile, knownCashForecast, liquidBalancesByCurrency, monthComparison, monthlyCardFlow, monthlyCashLowPoints, monthlyCommitmentBurden, monthlyExpenseActivity, monthlyExpenseStructure, monthlyGoalFunding, monthlyIncomeStructure, monthlyMarginTrend, monthlySpendingDeviation, netWorthCompositionTrend, netWorthTrend, spendingByMedium, spendingDayConcentration, spendingPace, spendingPressureMatrix, totals as ledgerTotals, weeklyCashFlowProfile } from "./data/selectors";
 import { formatMoney, parseMoneyToMinor } from "./data/money";
 import { financialMonthKeyOf, financialMonthRange, isWithinRange, localNoon, todayISO } from "./data/dates";
 import { dayMonthLabel, monthLabelLong, monthLabelShort } from "./data/format";
@@ -219,6 +219,14 @@ export default function App() {
   const setCompact = useCallback((value: boolean) => savePreference("compact", value), [savePreference]);
   const setTheme = useCallback((value: "light" | "dark") => savePreference("theme", value), [savePreference]);
   // Manual, dated FX (ADR-0003): the user states the rate, the app never fetches one.
+  const setCurrencyView = useCallback((value: string) => {
+    if (value === "__combined__") {
+      savePreference("combinedCurrencyView", true);
+      return;
+    }
+    savePreference("combinedCurrencyView", false);
+    savePreference("preferredCurrency", value);
+  }, [savePreference]);
   const setManualFxRate = useCallback((rate: ManualFxRate | undefined) => savePreference("manualFxRate", rate), [savePreference]);
   const setStartDayOfMonth = useCallback((value: number) => {
     if (savePreference("startDayOfMonth", value)) {
@@ -474,7 +482,7 @@ export default function App() {
             {route === "tarjetas" && <CreditView doc={doc} tab={subTab} />}
             {route === "metas" && <SavingsView doc={doc} />}
             {route === "analisis" && <AnalysisView tab={subTab} doc={doc} monthKey={monthKey} transactions={visibleTransactions} categories={categories} netWorth={netWorth} accrual={accrual} baseCurrency={activeProfileCurrency} />}
-            {route === "settings" && <SettingsView tab={subTab} document={doc} motion={motion} compact={compact} theme={theme} startDayOfMonth={startDayOfMonth} manualFxRate={doc.preferences.manualFxRate} setManualFxRate={setManualFxRate} setTheme={setTheme} setMotion={setMotion} setCompact={setCompact} setStartDayOfMonth={setStartDayOfMonth} onExport={exportBackup} onRestore={restoreBackup} onReset={() => { const reset = store.resetActiveToSeed(); setToast({ message: reset ? "Datos y preferencias restablecidos al conjunto inicial." : store.getSnapshot().notice?.message ?? "No se pudieron restablecer los datos.", tone: reset ? "success" : "error" }); return reset; }} profiles={snapshot.registry.profiles} activeProfileId={snapshot.registry.activeProfileId} />}
+            {route === "settings" && <SettingsView tab={subTab} document={doc} motion={motion} compact={compact} theme={theme} startDayOfMonth={startDayOfMonth} manualFxRate={doc.preferences.manualFxRate} setManualFxRate={setManualFxRate} currencies={activeCurrencies(doc)} currencyView={doc.preferences.combinedCurrencyView ? "__combined__" : doc.preferences.preferredCurrency ?? activeProfileCurrency} setCurrencyView={setCurrencyView} canCombine={Boolean(doc.preferences.manualFxRate)} setTheme={setTheme} setMotion={setMotion} setCompact={setCompact} setStartDayOfMonth={setStartDayOfMonth} onExport={exportBackup} onRestore={restoreBackup} onReset={() => { const reset = store.resetActiveToSeed(); setToast({ message: reset ? "Datos y preferencias restablecidos al conjunto inicial." : store.getSnapshot().notice?.message ?? "No se pudieron restablecer los datos.", tone: reset ? "success" : "error" }); return reset; }} profiles={snapshot.registry.profiles} activeProfileId={snapshot.registry.activeProfileId} />}
           </fx.div>
         )}
       </main>
@@ -563,16 +571,37 @@ function AnalysisView({ tab, doc, monthKey, transactions, categories, netWorth, 
   // Análisis reads ONE currency at a time: mixing PEN and USD into a single figure
   // would need an exchange rate the app refuses to invent (ADR-0003).
   const currencies = activeCurrencies(doc);
-  const [chosenCurrency, setChosenCurrency] = useState<string | null>(null);
-  const analysisCurrency = chosenCurrency && currencies.includes(chosenCurrency) ? chosenCurrency : currencies[0] ?? "PEN";
-  const guidanceItems = guidance(doc, monthKey, analysisCurrency);
-  const netWorthForCurrency = netWorth.find((amount) => amount.currency === analysisCurrency);
+  // "Todo en {base}" restates the whole document at the declared rate, so the answer to
+  // "¿cuánto gasté?" covers every currency at once. Offered only when a rate exists and
+  // it can convert everything — a partial conversion would be worse than none.
+  const combinedDoc = currencies.length > 1 ? convertDocumentTo(doc, baseCurrency) : null;
+  // How money reads is a SETTING, not a per-visit choice: you decide once in Ajustes
+  // that your dollars should show up in soles, and every screen honours it.
+  const isCombined = doc.preferences.combinedCurrencyView === true && combinedDoc != null;
+  const preferred = doc.preferences.preferredCurrency;
+  const analysisCurrency = isCombined
+    ? baseCurrency
+    : preferred && currencies.includes(preferred) ? preferred : currencies[0] ?? "PEN";
+  // Every selector below reads THIS document; combining is a property of the source,
+  // not something each reading has to know about.
+  const doc_ = isCombined ? combinedDoc! : doc;
+  // Props arriving from the shell were derived from the ORIGINAL document, so in
+  // combined mode they must be re-derived — otherwise the page would mix converted
+  // figures with unconverted ones.
+  const netWorth_ = isCombined ? netWorthView(doc_) : netWorth;
+  const accrual_ = isCombined ? accrualVsCash(doc_, monthKey) : accrual;
+  const period_ = financialMonthRange(monthKey, doc_.preferences.startDayOfMonth ?? 1);
+  const transactions_ = isCombined
+    ? displayTransactions(doc_).filter((movement) => isWithinRange(movement.date, period_))
+    : transactions;
+  const guidanceItems = guidance(doc_, monthKey, analysisCurrency);
+  const netWorthForCurrency = netWorth_.find((amount) => amount.currency === analysisCurrency);
   const unitSymbol = analysisCurrency === "USD" ? "$" : analysisCurrency === "PEN" ? "S/" : analysisCurrency;
   const baseFormat = useMemo(() => new Intl.NumberFormat("es-PE", { style: "currency", currency: baseCurrency }), [baseCurrency]);
   const analysisFormat = useMemo(() => new Intl.NumberFormat("es-PE", { style: "currency", currency: analysisCurrency }), [analysisCurrency]);
-  const trendWindow = displayTrendWindow(doc, monthKey, trendHorizon, undefined, analysisCurrency);
+  const trendWindow = displayTrendWindow(doc_, monthKey, trendHorizon, undefined, analysisCurrency);
   const rangeTrend = trendWindow.points;
-  const rangeTransactions = rangeTrend.length === 0 ? [] : displayTransactions(doc).filter((transaction) => transaction.currency === analysisCurrency && transaction.date >= trendWindow.startDate && transaction.date <= trendWindow.endDate);
+  const rangeTransactions = rangeTrend.length === 0 ? [] : displayTransactions(doc_).filter((transaction) => transaction.currency === analysisCurrency && transaction.date >= trendWindow.startDate && transaction.date <= trendWindow.endDate);
   const rangeIncome = rangeTrend.reduce((sum, point) => sum + point.income, 0);
   const rangeExpense = rangeTrend.reduce((sum, point) => sum + point.expense, 0);
   const rangeMargin = rangeIncome - rangeExpense;
@@ -582,7 +611,7 @@ function AnalysisView({ tab, doc, monthKey, transactions, categories, netWorth, 
     series.push((series.at(-1) ?? 0) + point.income - point.expense);
     return series;
   }, []);
-  const cashHistory = cashTrajectory(doc, monthKey, analysisCurrency);
+  const cashHistory = cashTrajectory(doc_, monthKey, analysisCurrency);
   const cashOpening = cashHistory.openingBalanceMinor / 100;
   const cashClosing = (cashHistory.points.at(-1)?.liquidBalanceMinor ?? cashHistory.openingBalanceMinor) / 100;
   const cashExpense = (cashHistory.points.at(-1)?.cumulativeExpenseMinor ?? 0) / 100;
@@ -592,61 +621,61 @@ function AnalysisView({ tab, doc, monthKey, transactions, categories, netWorth, 
   const cashDateLabels = ["Inicio", ...cashHistory.points.map((point) => String(Number(point.date.slice(8, 10))))];
   const horizonLabel = trendHorizon === "month" ? "MES" : trendHorizon === "semester" ? "SEMESTRE" : "AÑO";
   const grainLabel = trendWindow.grain === "day" ? "día" : "mes";
-  const nwTrend = netWorthTrend(doc, 6, analysisCurrency);
+  const nwTrend = netWorthTrend(doc_, 6, analysisCurrency);
   const analysisToday = todayISO();
-  const netWorthHistory = netWorthCompositionTrend(doc, monthKey, 12, analysisCurrency, analysisToday);
+  const netWorthHistory = netWorthCompositionTrend(doc_, monthKey, 12, analysisCurrency, analysisToday);
   const currentNetWorth = netWorthHistory.at(-1) ?? { holdingsMinor: 0, debtMinor: 0, netWorthMinor: 0 };
-  const coverageHistory = expenseCoverageTrend(doc, monthKey, 12, analysisCurrency, analysisToday);
+  const coverageHistory = expenseCoverageTrend(doc_, monthKey, 12, analysisCurrency, analysisToday);
   const currentCoverage = coverageHistory.at(-1);
-  const cashForecast = knownCashForecast(doc, analysisToday, 30, analysisCurrency);
+  const cashForecast = knownCashForecast(doc_, analysisToday, 30, analysisCurrency);
   const cashForecastClosing = cashForecast.points.at(-1)?.balanceMinor ?? cashForecast.openingBalanceMinor;
-  const cards = cardViews(doc, analysisToday);
-  const pace = spendingPace(doc, monthKey, analysisCurrency);
-  const cmp = monthComparison(doc, monthKey, analysisCurrency);
-  const selectedMonthTotals = ledgerTotals(doc, monthKey);
+  const cards = cardViews(doc_, analysisToday);
+  const pace = spendingPace(doc_, monthKey, analysisCurrency);
+  const cmp = monthComparison(doc_, monthKey, analysisCurrency);
+  const selectedMonthTotals = ledgerTotals(doc_, monthKey);
   const indicatorIncomeMinor = selectedMonthTotals.incomeMinor[analysisCurrency] ?? 0;
   const indicatorExpenseMinor = selectedMonthTotals.expenseAccrualMinor[analysisCurrency] ?? 0;
   const indicatorAvailableMinor = indicatorIncomeMinor - indicatorExpenseMinor;
-  const indicatorBalanceMinor = liquidBalancesByCurrency(doc)[analysisCurrency] ?? 0;
-  const indicatorAverageMinor = averageMonthlyExpense(doc)[analysisCurrency] ?? 0;
+  const indicatorBalanceMinor = liquidBalancesByCurrency(doc_)[analysisCurrency] ?? 0;
+  const indicatorAverageMinor = averageMonthlyExpense(doc_)[analysisCurrency] ?? 0;
   const indicatorExpensePercent = indicatorIncomeMinor > 0 ? Math.round((indicatorExpenseMinor / indicatorIncomeMinor) * 100) : 0;
   const indicatorSavingsPercent = indicatorIncomeMinor > 0 ? Math.round((Math.max(0, indicatorAvailableMinor) / indicatorIncomeMinor) * 100) : 0;
   const indicatorCoverageMonths = indicatorAverageMinor > 0 && indicatorBalanceMinor > 0 ? indicatorBalanceMinor / indicatorAverageMinor : 0;
   const indicatorCoverageDays = indicatorAverageMinor > 0 && indicatorBalanceMinor > 0 ? Math.floor(indicatorBalanceMinor / (indicatorAverageMinor / 30)) : 0;
-  const hourBuckets = expensesByHour(doc, monthKey, analysisCurrency);
-  const groupBudgets = budgetPulseByGroup(doc, monthKey, baseCurrency);
+  const hourBuckets = expensesByHour(doc_, monthKey, analysisCurrency);
+  const groupBudgets = budgetPulseByGroup(doc_, monthKey, baseCurrency);
   const budgetTotalMinor = doc.preferences.monthlyExpenseBudgetMinor ?? 0;
   const budgetUsedMinor = selectedMonthTotals.expenseAccrualMinor[baseCurrency] ?? 0;
   const budgetRemainingMinor = budgetTotalMinor - budgetUsedMinor;
   const budgetPercent = budgetTotalMinor > 0 ? Math.round((budgetUsedMinor / budgetTotalMinor) * 100) : 0;
   const budgetsOver = groupBudgets.filter((budget) => budget.over).length;
   const groupName = new Map(doc.categoryGroups.map((g) => [g.id, g.name]));
-  const fixed = fixedCommitments(doc, monthKey, analysisCurrency);
+  const fixed = fixedCommitments(doc_, monthKey, analysisCurrency);
   const fixedMonthlyTotal = fixed.reduce((s, f) => s + f.monthlyMinor, 0);
   const catName = new Map(categories.map((c) => [c.id, c.name]));
   const catColor = new Map(categories.map((c) => [c.id, c.color]));
-  const byMedium = spendingByMedium(doc, monthKey, analysisCurrency);
-  const expenseStructure = monthlyExpenseStructure(doc, monthKey, 6, analysisCurrency);
-  const incomeStructure = monthlyIncomeStructure(doc, monthKey, 12, analysisCurrency);
-  const spendingDeviation = monthlySpendingDeviation(doc, monthKey, 12, analysisCurrency, analysisToday);
-  const expenseActivity = monthlyExpenseActivity(doc, monthKey, 12, analysisCurrency, analysisToday);
-  const concentration = categoryConcentration(doc, monthKey, 6, analysisCurrency);
-  const commitmentBurden = monthlyCommitmentBurden(doc, monthKey, 12, analysisCurrency, analysisToday);
-  const marginHistory = monthlyMarginTrend(doc, monthKey, 12, analysisCurrency, analysisToday);
-  const incomeSources = incomeSourceConcentration(doc, monthKey, 12, analysisCurrency);
-  const incomeTiming = incomeTimingProfile(doc, monthKey, 6, analysisCurrency, analysisToday);
+  const byMedium = spendingByMedium(doc_, monthKey, analysisCurrency);
+  const expenseStructure = monthlyExpenseStructure(doc_, monthKey, 6, analysisCurrency);
+  const incomeStructure = monthlyIncomeStructure(doc_, monthKey, 12, analysisCurrency);
+  const spendingDeviation = monthlySpendingDeviation(doc_, monthKey, 12, analysisCurrency, analysisToday);
+  const expenseActivity = monthlyExpenseActivity(doc_, monthKey, 12, analysisCurrency, analysisToday);
+  const concentration = categoryConcentration(doc_, monthKey, 6, analysisCurrency);
+  const commitmentBurden = monthlyCommitmentBurden(doc_, monthKey, 12, analysisCurrency, analysisToday);
+  const marginHistory = monthlyMarginTrend(doc_, monthKey, 12, analysisCurrency, analysisToday);
+  const incomeSources = incomeSourceConcentration(doc_, monthKey, 12, analysisCurrency);
+  const incomeTiming = incomeTimingProfile(doc_, monthKey, 6, analysisCurrency, analysisToday);
   const sourceName = new Map(doc.incomeSources.map((source) => [source.id, source.name]));
-  const pressureMatrix = spendingPressureMatrix(doc, monthKey, 6, analysisCurrency, analysisToday);
-  const weeklyCashFlow = weeklyCashFlowProfile(doc, monthKey, 6, analysisCurrency, analysisToday);
-  const highSpendDays = spendingDayConcentration(doc, monthKey, 6, analysisCurrency, 7, analysisToday);
-  const cardFlowHistory = monthlyCardFlow(doc, monthKey, 12, analysisCurrency, analysisToday);
+  const pressureMatrix = spendingPressureMatrix(doc_, monthKey, 6, analysisCurrency, analysisToday);
+  const weeklyCashFlow = weeklyCashFlowProfile(doc_, monthKey, 6, analysisCurrency, analysisToday);
+  const highSpendDays = spendingDayConcentration(doc_, monthKey, 6, analysisCurrency, 7, analysisToday);
+  const cardFlowHistory = monthlyCardFlow(doc_, monthKey, 12, analysisCurrency, analysisToday);
   const lastDebt = cardFlowHistory.at(-1);
   const debtSplitDetail = (lastDebt?.loanDebtMinor ?? 0) > 0
     ? `${formatMoney(lastDebt!.debtMinor, analysisCurrency)} en tarjetas · ${formatMoney(lastDebt!.loanDebtMinor, analysisCurrency)} en préstamos`
     : "tarjetas y préstamos al cierre visible";
-  const goalFundingHistory = monthlyGoalFunding(doc, monthKey, 12, analysisCurrency, analysisToday);
-  const goalPaces = goalFundingPace(doc, analysisToday, analysisCurrency, 3);
-  const cashLowHistory = monthlyCashLowPoints(doc, monthKey, 12, analysisCurrency, analysisToday);
+  const goalFundingHistory = monthlyGoalFunding(doc_, monthKey, 12, analysisCurrency, analysisToday);
+  const goalPaces = goalFundingPace(doc_, analysisToday, analysisCurrency, 3);
+  const cashLowHistory = monthlyCashLowPoints(doc_, monthKey, 12, analysisCurrency, analysisToday);
   const goalName = new Map(doc.savingsGoals.map((goal) => [goal.id, goal.name]));
   const positiveByMedium = byMedium.filter((medium) => medium.amountMinor > 0);
   const byMediumTotal = positiveByMedium.reduce((sum, medium) => sum + medium.amountMinor, 0);
@@ -658,19 +687,22 @@ function AnalysisView({ tab, doc, monthKey, transactions, categories, netWorth, 
   const peakHour = peakHourAmount > 0 ? hourBuckets.indexOf(peakHourAmount) : -1;
   const hourBands = Array.from({ length: 8 }, (_, index) => hourBuckets.slice(index * 3, index * 3 + 3).reduce((sum, amount) => sum + amount, 0));
   const hourBandLabels = Array.from({ length: 8 }, (_, index) => `${String(index * 3).padStart(2, "0")}h`);
-  const expenseMovements = transactions.filter((transaction) => transaction.type === "expense").length;
+  const expenseMovements = transactions_.filter((transaction) => transaction.type === "expense").length;
   const nwFirst = nwTrend[0]?.minor ?? 0;
   const nwLast = nwTrend[nwTrend.length - 1]?.minor ?? 0;
   const nwUp = nwLast >= nwFirst;
   const paceOver = pace.pacePercent > 110;
   // The report lists the currency being read; mixing currencies in one table would
   // stack amounts that cannot be added.
-  const reportTransactions = transactions.filter((transaction) => transaction.currency === analysisCurrency);
-  const reportIncome = transactions.filter((transaction) => transaction.type === "income" && transaction.currency === analysisCurrency).reduce((sum, transaction) => sum + transaction.amount, 0);
-  const reportExpense = transactions.filter((transaction) => transaction.type === "expense" && transaction.currency === analysisCurrency).reduce((sum, transaction) => sum + expenseEffect(transaction), 0);
+  const reportTransactions = transactions_.filter((transaction) => transaction.currency === analysisCurrency);
+  const reportIncome = transactions_.filter((transaction) => transaction.type === "income" && transaction.currency === analysisCurrency).reduce((sum, transaction) => sum + transaction.amount, 0);
+  const reportExpense = transactions_.filter((transaction) => transaction.type === "expense" && transaction.currency === analysisCurrency).reduce((sum, transaction) => sum + expenseEffect(transaction), 0);
   const reportBalance = reportIncome - reportExpense;
   const exportCsv = () => {
     const header = ["fecha", "descripcion", "tipo", "categoria", "comportamiento", "moneda", "monto"];
+    // The export carries the ORIGINAL amounts in their own currency — never the
+    // combined-view estimate. A file that silently held converted figures would
+    // lose the only record of what was actually spent.
     const rows = transactions.map((transaction) => [
       transaction.date,
       transaction.description,
@@ -696,18 +728,10 @@ function AnalysisView({ tab, doc, monthKey, transactions, categories, netWorth, 
       role="tabpanel"
       aria-label={`${ANALYSIS_TABS.find((item) => item.id === active)?.label ?? "Indicadores"} de Análisis`}
     >
-      {currencies.length > 1 && (
-        <div className="analysis-currency" role="group" aria-label="Moneda del análisis">
-          {currencies.map((code) => (
-            <button
-              key={code}
-              type="button"
-              className={code === analysisCurrency ? "selected" : ""}
-              aria-pressed={code === analysisCurrency}
-              onClick={() => setChosenCurrency(code)}
-            >{code}</button>
-          ))}
-        </div>
+      {isCombined && (
+        <p className="analysis-combined-note" role="note">
+          Cifras convertidas a {baseCurrency} con tu tipo de cambio del {doc.preferences.manualFxRate?.asOf}. Es una estimación: aplica una tasa de hoy a meses anteriores.
+        </p>
       )}
       {active === "indicadores" && (
         <AnalysisIndicatorsInstrument
@@ -731,7 +755,7 @@ function AnalysisView({ tab, doc, monthKey, transactions, categories, netWorth, 
               trend={cmp.lastMonthMinor > 0 ? { direction: cmp.deltaPercent > 0 ? "up" : "down", text: cmp.deltaPercent > 0 ? "más que el mes pasado" : "menos que el mes pasado", status: cmp.deltaPercent <= 0 ? "success" : "danger" } : undefined}
               detail={`Mes pasado ${formatMoney(cmp.lastMonthMinor, analysisCurrency)} · promedio ${formatMoney(cmp.averageMinor, analysisCurrency)}`}
             />
-            {accrual.map((a) => (
+            {accrual_.map((a) => (
               <KpiTile key={`ac-${a.currency}`} label={`Devengado vs. caja ${a.currency}`} value={a.accrualLabel} detail={`Caja: ${a.cashLabel} · ingreso: ${a.incomeLabel}`} />
             ))}
           </>}
@@ -1355,7 +1379,7 @@ function ExchangeRateRow({ rate, onChange }: { rate?: ManualFxRate; onChange: (r
   );
 }
 
-function SettingsView({ tab, document, motion, compact, theme, startDayOfMonth, manualFxRate, setManualFxRate, setTheme, setMotion, setCompact, setStartDayOfMonth, onExport, onRestore, onReset, profiles, activeProfileId }: { tab: string; document: ProfileDocument; motion: boolean; compact: boolean; theme: "light" | "dark"; startDayOfMonth: number; manualFxRate?: ManualFxRate; setManualFxRate: (rate: ManualFxRate | undefined) => void; setTheme: (value: "light" | "dark") => void; setMotion: (value: boolean) => void; setCompact: (value: boolean) => void; setStartDayOfMonth: (value: number) => void; onExport: () => void; onRestore: (data: ProfileDocument) => boolean; onReset: () => boolean; profiles: Profile[]; activeProfileId: string }) {
+function SettingsView({ tab, document, motion, compact, theme, startDayOfMonth, manualFxRate, setManualFxRate, currencies, currencyView, setCurrencyView, canCombine, setTheme, setMotion, setCompact, setStartDayOfMonth, onExport, onRestore, onReset, profiles, activeProfileId }: { tab: string; document: ProfileDocument; motion: boolean; compact: boolean; theme: "light" | "dark"; startDayOfMonth: number; manualFxRate?: ManualFxRate; setManualFxRate: (rate: ManualFxRate | undefined) => void; currencies: string[]; currencyView: string; setCurrencyView: (value: string) => void; canCombine: boolean; setTheme: (value: "light" | "dark") => void; setMotion: (value: boolean) => void; setCompact: (value: boolean) => void; setStartDayOfMonth: (value: number) => void; onExport: () => void; onRestore: (data: ProfileDocument) => boolean; onReset: () => boolean; profiles: Profile[]; activeProfileId: string }) {
   const previewKey = financialMonthKeyOf(todayISO(), startDayOfMonth);
   const previewRange = financialMonthRange(previewKey, startDayOfMonth);
   const preview = `${monthLabelLong(previewKey)}: ${dateLabel.format(localNoon(previewRange.startDate))} – ${dateLabel.format(localNoon(previewRange.endDate))}`;
@@ -1381,6 +1405,27 @@ function SettingsView({ tab, document, motion, compact, theme, startDayOfMonth, 
           <SectionHeading eyebrow="FORMATO LOCAL" title="Reglas del perfil" />
           <SettingRow icon={IconBalance} title="Moneda" detail="Sol peruano, configuración local del producto"><span className="setting-value">PEN</span></SettingRow>
           <ExchangeRateRow rate={manualFxRate} onChange={setManualFxRate} />
+          {currencies.length > 1 && (
+            <SettingRow
+              icon={IconBalance}
+              title="Cómo ver tus montos"
+              detail={currencyView === "__combined__"
+                ? `Todo convertido a ${manualFxRate?.base ?? "PEN"} con tu tipo de cambio`
+                : `Solo los movimientos en ${currencyView}; las otras monedas se leen aparte`}
+            >
+              <div className="setting-period-select">
+                <Select
+                  value={currencyView}
+                  onChange={setCurrencyView}
+                  ariaLabel="Cómo ver tus montos"
+                  options={[
+                    ...(canCombine ? [{ value: "__combined__", label: `Todo en ${manualFxRate?.base ?? "PEN"}` }] : []),
+                    ...currencies.map((code) => ({ value: code, label: `Solo ${code}` }))
+                  ]}
+                />
+              </div>
+            </SettingRow>
+          )}
           <SettingRow icon={IconPeriod} title="Inicio del mes financiero" detail={preview}>
             <div className="setting-period-select">
               <Select

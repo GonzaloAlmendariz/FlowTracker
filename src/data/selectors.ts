@@ -1735,6 +1735,104 @@ export const debtSchedule = (doc: ProfileDocument, today = todayISO()): DebtRow[
     availableMinor: availableCredit(doc, card.id)
   }));
 
+// ---- normalising the whole document into one currency ---------------------------
+
+// Restate EVERY holding, debt and movement in one currency, using the user's manual
+// rate. Doing it once, here, means the 26 selectors downstream need no notion of
+// conversion: they keep reading a single-currency document, which is the only thing
+// they were ever designed for.
+//
+// The result is an ESTIMATE and must be labelled as one wherever it is shown: it
+// applies today's declared rate to history, so past months are restated at a rate
+// that was not in force then. Returns null when any rate is missing — no half-
+// converted document ever reaches a screen.
+export const convertDocumentTo = (doc: ProfileDocument, target: string): ProfileDocument | null => {
+  const currencies = activeCurrencies(doc);
+  if (currencies.length <= 1 && currencies[0] === target) return doc;
+  const convert = (minor: Minor, from: string): Minor | null => convertMinor(minor, from, target, doc.preferences);
+  let failed = false;
+  const need = (minor: Minor, from: string): Minor => {
+    const value = convert(minor, from);
+    if (value == null) { failed = true; return 0; }
+    return value;
+  };
+
+  const accountCurrency = new Map(doc.accounts.map((account) => [account.id, account.currency]));
+  const cardById = new Map(doc.creditCards.map((card) => [card.id, card]));
+  const loanCurrency = new Map((doc.loans ?? []).map((loan) => [loan.id, loan.currency]));
+  const goalCurrency = new Map(doc.savingsGoals.map((goal) => [goal.id, goal.currency]));
+
+  const ledgerCurrencyOf = (ref: LedgerRef): string | undefined => {
+    if (ref.kind === "account") return accountCurrency.get(ref.id);
+    if (ref.kind === "card") return ref.currency ?? cardById.get(ref.id)?.currency;
+    if (ref.kind === "loan") return loanCurrency.get(ref.id);
+    return goalCurrency.get(ref.id);
+  };
+
+  const converted: ProfileDocument = {
+    ...doc,
+    accounts: doc.accounts.map((account) => ({
+      ...account,
+      currency: target,
+      openingBalanceMinor: need(account.openingBalanceMinor, account.currency)
+    })),
+    creditCards: doc.creditCards.map((card) => ({
+      ...card,
+      currency: target,
+      currencies: undefined,
+      creditLineCurrency: target,
+      creditLimitMinor: need(card.creditLimitMinor, cardLineCurrency(card)),
+      creditLimitsMinor: undefined,
+      openingDebtMinor: cardCurrencies(card).reduce((sum, currency) => sum + need(cardOpeningDebtForCurrency(card, currency), currency), 0),
+      openingDebtMinorByCurrency: undefined
+    })),
+    loans: (doc.loans ?? []).map((loan) => ({
+      ...loan,
+      currency: target,
+      openingBalanceMinor: need(loan.openingBalanceMinor, loan.currency),
+      installmentMinor: need(loan.installmentMinor, loan.currency)
+    })),
+    savingsGoals: doc.savingsGoals.map((goal) => ({
+      ...goal,
+      currency: target,
+      targetAmountMinor: need(goal.targetAmountMinor, goal.currency)
+    })),
+    savingsAllocations: doc.savingsAllocations.map((allocation) => ({
+      ...allocation,
+      amountMinor: need(allocation.amountMinor, goalCurrency.get(allocation.goalId) ?? target)
+    })),
+    movements: doc.movements.map((movement) => {
+      const from = movement.kind === "transfer"
+        ? ledgerCurrencyOf(movement.from) ?? target
+        : movementCurrency(doc, movement) ?? target;
+      const base = { ...movement, amountMinor: need(movement.amountMinor, from) };
+      if (movement.kind === "transfer") {
+        const toCurrency = ledgerCurrencyOf(movement.to) ?? target;
+        return {
+          ...base,
+          from: { ...movement.from, currency: movement.from.currency ? target : undefined },
+          to: { ...movement.to, currency: movement.to.currency ? target : undefined },
+          // A cross-currency transfer collapses into one currency, so the separate
+          // received amount is no longer a different number.
+          amountToMinor: movement.amountToMinor != null ? need(movement.amountToMinor, toCurrency) : undefined
+        } as Movement;
+      }
+      if (movement.kind === "expense") {
+        return {
+          ...base,
+          cardCurrency: movement.cardCurrency ? target : undefined,
+          installments: movement.installments
+            ? { ...movement.installments, interestMinor: movement.installments.interestMinor != null ? need(movement.installments.interestMinor, from) : undefined }
+            : undefined
+        } as Movement;
+      }
+      return base as Movement;
+    })
+  };
+
+  return failed ? null : converted;
+};
+
 // ---- multi-currency combined view (manual FX only) -----------------------------
 
 export interface CombinedTotal {

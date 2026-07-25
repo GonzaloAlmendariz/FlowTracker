@@ -336,7 +336,11 @@ export interface Preferences {
   theme?: "light" | "dark"; // interface theme; defaults to light
   startDayOfMonth: number; // 1..31; short months clamp to their final real day
   manualFxRate?: ManualFxRate;
+  /** Read every figure converted into the base currency instead of one lane at a time.
+   *  Requires manualFxRate; without it the app falls back to a single currency. */
   combinedCurrencyView?: boolean;
+  /** Which currency to read when NOT combining. Defaults to the first one held. */
+  preferredCurrency?: string;
   /** Optional monthly expense ceiling in the profile base currency (PEN today). */
   monthlyExpenseBudgetMinor?: Minor;
   updatedAt: number;
