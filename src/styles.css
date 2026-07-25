@@ -4524,3 +4524,5 @@ html[data-text-zoom="high"] .dialog-actions > span { grid-column: 1; }
 
 /* Manual exchange rate (Ajustes › Apariencia). */
 .fx-form { margin-top: var(--space-2); }
+.analysis-currency button[aria-pressed="true"].selected { background: var(--color-surface-canvas); }
+.analysis-combined-note { flex-shrink: 0; margin: 0; color: var(--color-ink-muted); font-size: var(--text-micro); }
