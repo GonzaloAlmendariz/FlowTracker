@@ -1,0 +1,242 @@
+// Recurrencias: the EXPECTATION layer, separate from the fact. A rule states what
+// repeats — sueldo, alquiler, recibos — so the cash forecast stops being blind to
+// everything except card statements. Rules post no movements on their own; they are
+// what you expect, and the ledger stays what happened.
+
+import { useId, useState } from "react";
+import { store } from "../state/useStore";
+import { formatMoney, parseMoneyToMinor } from "../data/money";
+import { todayISO } from "../data/dates";
+import { recurringOccurrenceDates } from "../data/recurrenceSchedule";
+import type { Cadence, ProfileDocument, RecurringRule, RecurringType } from "../data/model";
+import { IconAdd, IconDelete } from "../visual-kit/icons";
+import { KpiTile } from "./KpiTile";
+import { Select } from "./Select";
+import { DateField } from "./DateField";
+import { FieldError, focusFirstInvalid } from "./FormFeedback";
+import { InlineDeleteConfirmation } from "./InlineDeleteConfirmation";
+import { DomainPanel, PanelHeading } from "./ProductPrimitives";
+
+const live = <T extends { deletedAt?: number }>(record: T) => record.deletedAt == null;
+
+const CADENCE_LABEL: Record<Cadence, string> = { weekly: "Cada semana", monthly: "Cada mes", yearly: "Cada año" };
+const CADENCE_OPTIONS = (Object.keys(CADENCE_LABEL) as Cadence[]).map((value) => ({ value, label: CADENCE_LABEL[value] }));
+
+const nextDateLabel = new Intl.DateTimeFormat("es-PE", { day: "numeric", month: "short" });
+
+// Monthly equivalent, so weekly and yearly rules can be compared and summed honestly.
+const monthlyEquivalentMinor = (rule: RecurringRule): number =>
+  rule.cadence === "weekly" ? Math.round((rule.amountMinor * 52) / 12)
+    : rule.cadence === "yearly" ? Math.round(rule.amountMinor / 12)
+      : rule.amountMinor;
+
+const nextOccurrence = (rule: RecurringRule, today: string): string | undefined => {
+  // Look one year ahead: enough to catch a yearly rule's next date.
+  const horizon = `${Number(today.slice(0, 4)) + 1}${today.slice(4)}`;
+  return recurringOccurrenceDates(rule, horizon).find((date) => date >= today);
+};
+
+export function RecurrencesView({ doc, type }: { doc: ProfileDocument; type: RecurringType }) {
+  const today = todayISO();
+  const rules = doc.recurringRules.filter(live).filter((rule) => rule.type === type);
+  const [adding, setAdding] = useState(false);
+  const domainLabel = type === "income" ? "ingreso" : "gasto";
+  const panelId = type === "income" ? "income-panel" : "expenses-panel";
+
+  const monthlyTotal = rules.reduce((sum, rule) => sum + monthlyEquivalentMinor(rule), 0);
+  const dated = rules.filter((rule) => nextOccurrence(rule, today));
+
+  return (
+    <div className="domain-view" id={panelId} role="tabpanel" aria-label={`Recurrentes de ${type === "income" ? "Ingresos" : "Gastos"}`}>
+      <div className="domain-kpis">
+        <KpiTile
+          label={`${type === "income" ? "Ingreso" : "Gasto"} recurrente`}
+          value={formatMoney(monthlyTotal, "PEN")}
+          detail="Equivalente mensual de todas tus reglas"
+        />
+        <KpiTile label="Reglas activas" value={String(rules.length)} detail={`Se repiten sin que las registres`} />
+        <KpiTile label="Con fecha" value={String(dated.length)} detail="Entran al pronóstico de caja" />
+      </div>
+
+      <DomainPanel>
+        <PanelHeading title={`Lo que se repite cada mes`}>
+          <div className="panel-actions">
+            <button id={`new-rule-${type}`} className={`pill-button ${adding ? "" : "primary"}`} onClick={() => setAdding(!adding)}>
+              {adding ? "Cerrar" : <><IconAdd size={15} /> Nueva regla</>}
+            </button>
+          </div>
+        </PanelHeading>
+        {adding && <RuleForm doc={doc} type={type} onDone={() => setAdding(false)} />}
+        <div className="panel-body">
+          {rules.length ? (
+            <div className="rule-list">
+              {rules.map((rule) => <RuleRow key={rule.id} rule={rule} doc={doc} today={today} />)}
+            </div>
+          ) : (
+            <div className="panel-empty">
+              <strong>Aún no hay {domainLabel}s recurrentes</strong>
+              <span>Registra tu {type === "income" ? "sueldo" : "alquiler, recibos o suscripciones"} para que el pronóstico sepa lo que viene.</span>
+            </div>
+          )}
+        </div>
+      </DomainPanel>
+    </div>
+  );
+}
+
+function RuleRow({ rule, doc, today }: { rule: RecurringRule; doc: ProfileDocument; today: string }) {
+  const [confirming, setConfirming] = useState(false);
+  const next = nextOccurrence(rule, today);
+  const categoryName = rule.type === "expense"
+    ? doc.categories.find((category) => category.id === rule.categoryId)?.name
+    : doc.incomeSources.find((source) => source.id === rule.sourceId)?.name;
+
+  return (
+    <article className="rule-row">
+      <header>
+        <strong>{rule.label}</strong>
+        <span className="rule-amount">{formatMoney(rule.amountMinor, "PEN")}</span>
+      </header>
+      <footer className="rule-meta">
+        <span>{CADENCE_LABEL[rule.cadence]}</span>
+        {next
+          ? <span>Próxima: {nextDateLabel.format(new Date(`${next}T12:00:00`))}</span>
+          : <span className="rule-undated">Sin fecha</span>}
+        {categoryName && <span className="rule-category">{categoryName}</span>}
+        <button
+          id={`remove-rule-${rule.id}`}
+          className="row-action"
+          onClick={() => setConfirming(true)}
+          aria-label={`Retirar ${rule.label}`}
+        ><IconDelete size={15} /></button>
+      </footer>
+      {confirming && (
+        <InlineDeleteConfirmation
+          ariaLabel={`Confirmar retiro de ${rule.label}`}
+          title="¿Retirar esta regla?"
+          detail="Los movimientos ya registrados se conservan; solo deja de esperarse a futuro."
+          confirmLabel="Retirar regla"
+          onCancel={() => { setConfirming(false); window.requestAnimationFrame(() => document.getElementById(`remove-rule-${rule.id}`)?.focus()); }}
+          onConfirm={() => {
+            const removed = store.removeRecurringRule(rule.id);
+            if (removed) setConfirming(false);
+            window.requestAnimationFrame(() => document.getElementById(removed ? `new-rule-${rule.type}` : `remove-rule-${rule.id}`)?.focus());
+          }}
+        />
+      )}
+    </article>
+  );
+}
+
+function RuleForm({ doc, type, onDone }: { doc: ProfileDocument; type: RecurringType; onDone: () => void }) {
+  const formId = useId();
+  const categories = doc.categories.filter(live);
+  const sources = doc.incomeSources.filter(live);
+  const [label, setLabel] = useState("");
+  const [amount, setAmount] = useState("");
+  const [cadence, setCadence] = useState<Cadence>("monthly");
+  const [dueDay, setDueDay] = useState("");
+  const [targetId, setTargetId] = useState(type === "income" ? sources[0]?.id ?? "" : categories[0]?.id ?? "");
+  const [startDate, setStartDate] = useState(todayISO());
+  const [errors, setErrors] = useState<{ label?: string; amount?: string; dueDay?: string }>({});
+
+  const submit = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const amountMinor = parseMoneyToMinor(amount, "PEN");
+    // A due day is what puts the rule on the calendar; monthly rules without one are
+    // still a commitment, just without a slot.
+    const day = dueDay.trim() ? Number(dueDay) : undefined;
+    const next = {
+      label: label.trim() ? undefined : "Escribe un nombre para la regla.",
+      amount: amountMinor != null && amountMinor > 0 ? undefined : "Ingresa un monto mayor que cero.",
+      dueDay: day == null || (Number.isInteger(day) && day >= 1 && day <= 31) ? undefined : "Usa un día del 1 al 31."
+    };
+    if (Object.values(next).some(Boolean)) {
+      setErrors(next);
+      focusFirstInvalid(event.currentTarget);
+      return;
+    }
+    const saved = store.upsertRecurringRule({
+      label: label.trim(),
+      type,
+      amountMinor: amountMinor ?? 0,
+      cadence,
+      dueDay: cadence === "monthly" ? day : undefined,
+      categoryId: type === "expense" ? targetId : undefined,
+      sourceId: type === "income" ? targetId : undefined,
+      behavior: type === "expense" ? "fixed" : undefined,
+      startDate
+    });
+    if (!saved) {
+      setErrors({ label: store.getSnapshot().notice?.message ?? "No se pudo guardar la regla." });
+      return;
+    }
+    setLabel(""); setAmount(""); setDueDay(""); setErrors({}); onDone();
+  };
+
+  return (
+    <form className="inline-category-form panel-form rule-form" onSubmit={submit}>
+      <label className={`field ${errors.label ? "is-error" : ""}`}>
+        <span>Nombre</span>
+        <input
+          autoFocus
+          value={label}
+          onChange={(event) => { setLabel(event.target.value); setErrors((current) => ({ ...current, label: undefined })); }}
+          placeholder={type === "income" ? "Ej. Sueldo" : "Ej. Alquiler"}
+          aria-invalid={Boolean(errors.label)}
+          aria-describedby={errors.label ? `${formId}-label-error` : undefined}
+        />
+        <FieldError id={`${formId}-label-error`}>{errors.label}</FieldError>
+      </label>
+      <label className={`field ${errors.amount ? "is-error" : ""}`}>
+        <span>Monto</span>
+        <span className="input-affix">
+          <b>S/</b>
+          <input
+            inputMode="decimal"
+            value={amount}
+            onChange={(event) => { setAmount(event.target.value); setErrors((current) => ({ ...current, amount: undefined })); }}
+            placeholder="0.00"
+            aria-label="Monto de la regla recurrente"
+            aria-invalid={Boolean(errors.amount)}
+            aria-describedby={errors.amount ? `${formId}-amount-error` : undefined}
+          />
+        </span>
+        <FieldError id={`${formId}-amount-error`}>{errors.amount}</FieldError>
+      </label>
+      <label className="field">
+        <span>Frecuencia</span>
+        <Select value={cadence} onChange={(value) => setCadence(value as Cadence)} ariaLabel="Frecuencia de la regla" options={CADENCE_OPTIONS} />
+      </label>
+      {cadence === "monthly" && (
+        <label className={`field ${errors.dueDay ? "is-error" : ""}`}>
+          <span>Día del mes <small>opcional</small></span>
+          <input
+            inputMode="numeric"
+            value={dueDay}
+            onChange={(event) => { setDueDay(event.target.value); setErrors((current) => ({ ...current, dueDay: undefined })); }}
+            placeholder="15"
+            aria-label="Día del mes en que se repite"
+            aria-invalid={Boolean(errors.dueDay)}
+            aria-describedby={errors.dueDay ? `${formId}-dueday-error` : undefined}
+          />
+          <FieldError id={`${formId}-dueday-error`}>{errors.dueDay}</FieldError>
+        </label>
+      )}
+      <label className="field">
+        <span>{type === "income" ? "Fuente" : "Categoría"}</span>
+        <Select
+          value={targetId}
+          onChange={setTargetId}
+          ariaLabel={type === "income" ? "Fuente del ingreso recurrente" : "Categoría del gasto recurrente"}
+          options={(type === "income" ? sources : categories).map((item) => ({ value: item.id, label: item.name, emoji: item.emoji }))}
+        />
+      </label>
+      <div className="field">
+        <span>Desde</span>
+        <DateField value={startDate} onChange={setStartDate} ariaLabel="Fecha desde la que aplica la regla" />
+      </div>
+      <button className="button-primary" type="submit">Crear regla</button>
+    </form>
+  );
+}

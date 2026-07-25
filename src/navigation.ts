@@ -30,7 +30,8 @@ export const NAVIGATION: readonly RouteDefinition[] = [
     label: "Ingresos",
     tabs: [
       { id: "movimientos", label: "Movimientos" },
-      { id: "categorias", label: "Categorías" }
+      { id: "categorias", label: "Categorías" },
+      { id: "recurrentes", label: "Recurrentes", aliases: ["recurrencias"] }
     ]
   },
   {
@@ -39,7 +40,8 @@ export const NAVIGATION: readonly RouteDefinition[] = [
     tabs: [
       { id: "movimientos", label: "Movimientos" },
       { id: "categorias", label: "Categorías", aliases: ["categorias-planes", "categorias-y-planes"] },
-      { id: "presupuesto", label: "Presupuesto", aliases: ["plan", "planes"] }
+      { id: "presupuesto", label: "Presupuesto", aliases: ["plan", "planes"] },
+      { id: "recurrentes", label: "Recurrentes", aliases: ["recurrencias"] }
     ]
   },
   {

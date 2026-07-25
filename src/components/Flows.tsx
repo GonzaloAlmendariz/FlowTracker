@@ -15,6 +15,7 @@ import { FlowSearch } from "./FlowSearch";
 import { FieldError, focusFirstInvalid } from "./FormFeedback";
 import { InlineDeleteConfirmation } from "./InlineDeleteConfirmation";
 import { DomainPanel, PanelHeading } from "./ProductPrimitives";
+import { RecurrencesView } from "./Recurrences";
 
 const live = <T extends { deletedAt?: number; archived?: boolean }>(r: T): boolean => r.deletedAt == null && !r.archived;
 
@@ -57,6 +58,7 @@ export function IncomeView({ tab, doc, monthKey, transactions, categories, onAdd
   const sourceRows = [...bySrc.entries()].map(([id, amt]) => ({ id, source: srcMap.get(id), amt })).sort((a, b) => b.amt - a.amt);
 
   if (tab === "categorias") return <FlowTaxonomyWorkspace domain="Ingresos"><SourceEditor doc={doc} /></FlowTaxonomyWorkspace>;
+  if (tab === "recurrentes") return <RecurrencesView doc={doc} type="income" />;
 
   return (
     <div className="domain-view" id="income-panel" role="tabpanel" aria-label="Movimientos de Ingresos">
@@ -188,6 +190,7 @@ function SourceRow({ source, sources, child = false }: { source: IncomeSource; s
 export function ExpensesView({ tab, ...props }: ExpenseFlowProps) {
   if (tab === "categorias") return <FlowTaxonomyWorkspace domain="Gastos"><ExpenseCategories doc={props.doc} /></FlowTaxonomyWorkspace>;
   if (tab === "presupuesto") return <ExpenseBudgetPlanner doc={props.doc} monthKey={props.monthKey} />;
+  if (tab === "recurrentes") return <RecurrencesView doc={props.doc} type="expense" />;
 
   return <ExpenseMovements {...props} />;
 }
