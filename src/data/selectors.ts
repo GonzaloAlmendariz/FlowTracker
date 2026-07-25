@@ -477,6 +477,97 @@ export const installmentOutlook = (
   };
 };
 
+// ---- cost of credit ------------------------------------------------------------
+
+// Effective monthly rate from a contractual TEA: (1 + TEA)^(1/12) − 1. Peruvian cards
+// quote TEA, so compounding the annual figure — not dividing it by 12 — is the honest
+// conversion.
+export const monthlyRateFromAnnual = (annualRatePercent: number): number =>
+  (1 + annualRatePercent / 100) ** (1 / 12) - 1;
+
+export interface CreditPayoff {
+  months: number;
+  totalInterestMinor: Minor;
+  totalPaidMinor: Minor;
+  /** False when the minimum payment never covers the monthly interest: the balance grows. */
+  amortizes: boolean;
+}
+
+export interface CreditCostReading {
+  cardId: string;
+  currency: string;
+  annualRatePercent?: number;
+  monthlyRatePercent?: number;
+  /** Balance that would carry interest if the statement is not paid in full: total debt
+   *  minus the installments already agreed (those carry their own pactado interest). */
+  revolvingMinor: Minor;
+  monthlyInterestMinor?: Minor;
+  minimumPaymentMinor?: Minor;
+  payoff?: CreditPayoff;
+}
+
+const PAYOFF_MONTH_CAP = 600; // 50 years — a runaway guard, not a real horizon
+
+// Simulate clearing `balance` paying ONLY the minimum each month. Deliberately narrow:
+// it assumes no new purchases, no fees/insurance/ITF, and a minimum quoted as a flat
+// percent of the balance. Those exclusions are stated in the UI, not hidden here.
+export const simulatePayoff = (balanceMinor: Minor, monthlyRate: number, minimumPercent: number): CreditPayoff => {
+  if (balanceMinor <= 0) return { months: 0, totalInterestMinor: 0, totalPaidMinor: 0, amortizes: true };
+
+  // Whether the minimum outruns the interest is STRUCTURAL, not a matter of how long
+  // you wait: both the payment and the interest scale with the balance, so the ratio
+  // is the same every month. Deciding it here keeps rounding noise from masquerading
+  // as a debt that never clears.
+  if ((1 + monthlyRate) * (minimumPercent / 100) <= monthlyRate) {
+    return { months: PAYOFF_MONTH_CAP, totalInterestMinor: 0, totalPaidMinor: 0, amortizes: false };
+  }
+
+  let balance = balanceMinor;
+  let totalInterest = 0;
+  let totalPaid = 0;
+  for (let month = 1; month <= PAYOFF_MONTH_CAP; month++) {
+    const interest = Math.round(balance * monthlyRate);
+    const owed = balance + interest;
+    const nominalPayment = Math.round(owed * (minimumPercent / 100));
+    // Settle the remainder once the rounded minimum stops reducing the balance —
+    // otherwise integer rounding leaves a few céntimos circling forever.
+    const payment = nominalPayment >= owed || nominalPayment <= interest ? owed : nominalPayment;
+    totalInterest += interest;
+    totalPaid += payment;
+    balance = owed - payment;
+    if (balance <= 0) return { months: month, totalInterestMinor: totalInterest, totalPaidMinor: totalPaid, amortizes: true };
+  }
+  return { months: PAYOFF_MONTH_CAP, totalInterestMinor: totalInterest, totalPaidMinor: totalPaid, amortizes: false };
+};
+
+// What carrying this card costs, per currency lane. Every field that depends on a rate
+// the user has not entered stays undefined — the reading degrades to "no consta",
+// never to a guessed rate.
+export const creditCostReading = (
+  doc: ProfileDocument,
+  cardId: string,
+  currency?: string,
+  today = todayISO()
+): CreditCostReading | null => {
+  const card = cardById(doc, cardId);
+  if (!card) return null;
+  const lane = currency ?? card.currency;
+  const revolvingMinor = Math.max(0, cardDebt(doc, cardId, undefined, lane) - futureInstallmentBalance(doc, cardId, today, lane));
+  const reading: CreditCostReading = { cardId, currency: lane, revolvingMinor };
+
+  if (card.annualRatePercent != null && card.annualRatePercent > 0) {
+    const monthlyRate = monthlyRateFromAnnual(card.annualRatePercent);
+    reading.annualRatePercent = card.annualRatePercent;
+    reading.monthlyRatePercent = monthlyRate * 100;
+    reading.monthlyInterestMinor = Math.round(revolvingMinor * monthlyRate);
+    if (card.minimumPaymentPercent != null && card.minimumPaymentPercent > 0) {
+      reading.minimumPaymentMinor = Math.round(revolvingMinor * (card.minimumPaymentPercent / 100));
+      reading.payoff = simulatePayoff(revolvingMinor, monthlyRate, card.minimumPaymentPercent);
+    }
+  }
+  return reading;
+};
+
 // ---- savings -------------------------------------------------------------------
 
 // Reserved/held toward a goal. earmark: sum of allocations (moves no money). backed:

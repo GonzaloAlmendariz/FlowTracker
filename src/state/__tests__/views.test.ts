@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { demoDocument } from "../../data/model";
-import { accountActivityViews, accountLiquidityViews, accountViews, cardViews, goalCurrencySummaries, goalViews } from "../views";
+import { accountActivityViews, accountLiquidityViews, accountViews, cardViews, creditCostViews, goalCurrencySummaries, goalViews, payoffDurationLabel } from "../views";
 
 describe("carousel color metadata", () => {
   it("exposes the persisted semantic color for cards and accounts", () => {
@@ -93,5 +93,42 @@ describe("goal currency summaries", () => {
       monthlyNeededMinor: 2_500,
       percent: 50
     });
+  });
+});
+
+describe("credit cost views", () => {
+  const docWithRate = (annualRatePercent?: number, minimumPaymentPercent?: number) => {
+    const doc = demoDocument("profile-test", Date.UTC(2026, 6, 19), "2026-07-19");
+    const visa = doc.creditCards.find((card) => card.id === "card-visa")!;
+    visa.annualRatePercent = annualRatePercent;
+    visa.minimumPaymentPercent = minimumPaymentPercent;
+    return doc;
+  };
+
+  it("stops at the balance when no rate is on file", () => {
+    const view = creditCostViews(docWithRate(), "2026-07-19").find((cost) => cost.cardId === "card-visa");
+    expect(view?.rateStated).toBe(false);
+    expect(view?.rateLabel).toBeUndefined();
+    expect(view?.revolvingMinor).toBeGreaterThan(0);
+  });
+
+  it("states the annual and derived monthly rate together", () => {
+    const view = creditCostViews(docWithRate(89.9, 8), "2026-07-19").find((cost) => cost.cardId === "card-visa");
+    expect(view?.rateStated).toBe(true);
+    expect(view?.rateLabel).toBe("89.9% TEA · 5.49% mensual");
+  });
+
+  it("pluralises the payoff horizon in Spanish", () => {
+    // 1 month, <12 months, exact years, and years + months all read naturally.
+    for (const [months, expected] of [[1, "1 mes"], [7, "7 meses"], [24, "2 años"], [13, "1 año y 1 mes"], [272, "22 años y 8 meses"]] as const) {
+      expect(payoffDurationLabel(months)).toBe(expected);
+    }
+  });
+
+  it("reports a minimum that never clears the balance", () => {
+    const view = creditCostViews(docWithRate(89.9, 3), "2026-07-19").find((cost) => cost.cardId === "card-visa");
+    expect(view?.amortizes).toBe(false);
+    expect(view?.payoffLabel).toBe("No se amortiza");
+    expect(view?.payoffInterestLabel).toBeUndefined();
   });
 });

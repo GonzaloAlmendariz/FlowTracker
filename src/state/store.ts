@@ -298,6 +298,8 @@ export class FlowStore {
       openingDebtMinor: card.openingDebtMinor ?? 0,
       openingDebtMinorByCurrency: card.openingDebtMinorByCurrency,
       openingAsOf: card.openingAsOf ?? todayISO(),
+      annualRatePercent: card.annualRatePercent,
+      minimumPaymentPercent: card.minimumPaymentPercent,
       colorRole: card.colorRole ?? "debt",
       iconKey: card.iconKey ?? "card",
       emoji: card.emoji,

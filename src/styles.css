@@ -3143,6 +3143,19 @@ html[data-motion="off"] .ring-value { transition: none; }
 .commitment-month { color: var(--color-ink-muted); font-size: var(--text-micro); text-transform: uppercase; letter-spacing: .05em; }
 .commitment-count { color: var(--color-ink-muted); font-size: var(--text-foot); }
 .commitment-months strong { font: 600 var(--text-foot) var(--font-display); font-variant-numeric: tabular-nums; }
+.commitments-rail { display: grid; grid-template-rows: auto 1fr; gap: var(--space-4); min-height: 0; }
+.commitments-rail > .domain-panel { min-height: 0; }
+.cost-list { display: grid; gap: var(--space-4); }
+.cost-row { display: grid; gap: var(--space-2); }
+.cost-row > header { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); }
+.cost-row > header strong { font-size: var(--text-foot); }
+.cost-balance { font: 600 var(--text-note) var(--font-data); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.cost-figures { margin: 0; display: grid; gap: var(--space-1); }
+.cost-figures > div { display: flex; justify-content: space-between; gap: var(--space-3); align-items: baseline; }
+.cost-figures dt { color: var(--color-ink-muted); font-size: var(--text-micro); }
+.cost-figures dd { margin: 0; font: 600 var(--text-foot) var(--font-data); font-variant-numeric: tabular-nums; text-align: right; }
+.cost-warning { color: var(--color-data-outflow); }
+.cost-missing { margin: 0; color: var(--color-ink-muted); font-size: var(--text-micro); }
 .plan-list { display: grid; gap: var(--space-4); }
 .plan-row { display: grid; gap: var(--space-2); padding-bottom: var(--space-4); border-bottom: 1px solid var(--color-line-subtle); }
 .plan-list > .plan-row:last-child { padding-bottom: 0; border-bottom: none; }

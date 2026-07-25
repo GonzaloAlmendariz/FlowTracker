@@ -1,6 +1,6 @@
 import { Suspense, lazy, useId, useState, type CSSProperties } from "react";
 import { store } from "../state/useStore";
-import { accountActivityViews, accountLiquidityViews, accountViews, cardViews, commitmentsView, goalCurrencySummaries, goalViews, netWorthView, overcommitViews, type AccountActivityView, type InstallmentPlanView } from "../state/views";
+import { accountActivityViews, accountLiquidityViews, accountViews, cardViews, commitmentsView, creditCostViews, goalCurrencySummaries, goalViews, netWorthView, overcommitViews, type AccountActivityView, type CreditCostView, type InstallmentPlanView } from "../state/views";
 import { cardLedger, netWorthTrend, type CardEntry } from "../data/selectors";
 import { formatMoney, parseMoneyToMinor } from "../data/money";
 import { dateLabel } from "../state/display";
@@ -15,6 +15,7 @@ import { InlineDeleteConfirmation } from "./InlineDeleteConfirmation";
 import { FieldError, focusFirstInvalid } from "./FormFeedback";
 import { ProgressTrack } from "./ProgressTrack";
 import { ChartLoading, StatusBanner } from "./FeedbackPrimitives";
+import { GUIDANCE_DISCLAIMER } from "../lib/guidance";
 import { DomainPanel, PanelHeading } from "./ProductPrimitives";
 
 const BarChart = lazy(() => import("../visual-kit/charts").then((m) => ({ default: m.BarChart })));
@@ -403,11 +404,13 @@ export function CreditView({ doc, tab = "resumen" }: { doc: ProfileDocument; tab
 // one quota at a time.
 function CreditCommitmentsView({ doc }: { doc: ProfileDocument }) {
   const view = commitmentsView(doc);
+  const costs = creditCostViews(doc);
   const [currency, setCurrency] = useState<string | null>(null);
-  const currencies = [...new Set(view.byMonth.map((entry) => entry.currency))];
+  const currencies = [...new Set([...view.byMonth, ...costs].map((entry) => entry.currency))];
   const lane = currency && currencies.includes(currency) ? currency : currencies[0] ?? "PEN";
   const laneMonths = view.byMonth.filter((entry) => entry.currency === lane);
   const lanePlans = view.plans.filter((plan) => plan.currency === lane);
+  const laneCosts = costs.filter((cost) => cost.currency === lane);
   const hasPlans = view.plans.length > 0;
 
   const committed = view.committed.find((amount) => amount.currency === lane);
@@ -480,23 +483,73 @@ function CreditCommitmentsView({ doc }: { doc: ProfileDocument }) {
           </div>
         </DomainPanel>
 
-        <DomainPanel className="commitments-plans">
-          <PanelHeading title="Compras en cuotas" />
-          <div className="panel-body">
-            {lanePlans.length ? (
-              <div className="plan-list">
-                {lanePlans.map((plan) => <InstallmentPlanRow key={plan.movementId} plan={plan} />)}
-              </div>
-            ) : (
-              <div className="panel-empty">
-                <strong>Aún no hay compras en cuotas</strong>
-                <span>Registra un gasto a crédito con cuotas para seguir su avance aquí.</span>
-              </div>
-            )}
-          </div>
-        </DomainPanel>
+        <div className="commitments-rail">
+          <DomainPanel className="commitments-cost">
+            <PanelHeading title="Costo de tu crédito" />
+            <div className="panel-body">
+              {laneCosts.length ? (
+                <>
+                  <div className="cost-list">
+                    {laneCosts.map((cost) => <CreditCostRow key={`${cost.cardId}-${cost.currency}`} cost={cost} />)}
+                  </div>
+                  <p className="guidance-disclaimer" role="note">{GUIDANCE_DISCLAIMER}</p>
+                </>
+              ) : (
+                <div className="panel-empty">
+                  <strong>Sin saldo que financiar</strong>
+                  <span>Cuando una tarjeta tenga saldo por revolver, aquí verás cuánto costaría mantenerlo.</span>
+                </div>
+              )}
+            </div>
+          </DomainPanel>
+
+          <DomainPanel className="commitments-plans">
+            <PanelHeading title="Compras en cuotas" />
+            <div className="panel-body">
+              {lanePlans.length ? (
+                <div className="plan-list">
+                  {lanePlans.map((plan) => <InstallmentPlanRow key={plan.movementId} plan={plan} />)}
+                </div>
+              ) : (
+                <div className="panel-empty">
+                  <strong>Aún no hay compras en cuotas</strong>
+                  <span>Registra un gasto a crédito con cuotas para seguir su avance aquí.</span>
+                </div>
+              )}
+            </div>
+          </DomainPanel>
+        </div>
       </div>
     </div>
+  );
+}
+
+function CreditCostRow({ cost }: { cost: CreditCostView }) {
+  return (
+    <article className="cost-row">
+      <header>
+        <strong>{cost.cardName}</strong>
+        <span className="cost-balance">{cost.revolvingLabel}</span>
+      </header>
+      {cost.rateStated ? (
+        <dl className="cost-figures">
+          <div><dt>Tasa</dt><dd>{cost.rateLabel}</dd></div>
+          <div><dt>Interés de un mes</dt><dd>{cost.monthlyInterestLabel}</dd></div>
+          {cost.minimumLabel && <div><dt>Pago mínimo</dt><dd>{cost.minimumLabel}</dd></div>}
+          {cost.payoffLabel && (
+            <div>
+              <dt>Pagando solo el mínimo</dt>
+              <dd className={cost.amortizes ? undefined : "cost-warning"}>{cost.amortizes ? cost.payoffLabel : "No baja"}</dd>
+            </div>
+          )}
+          {cost.amortizes && cost.payoffInterestLabel && (
+            <div><dt>Interés total de esa ruta</dt><dd className="cost-warning">{cost.payoffInterestLabel}</dd></div>
+          )}
+        </dl>
+      ) : (
+        <p className="cost-missing">Agrega la TEA de esta tarjeta en “Personalizar” para ver cuánto cuesta financiarla.</p>
+      )}
+    </article>
   );
 }
 
@@ -655,6 +708,9 @@ function CreditCardRow({ doc, card }: { doc: ProfileDocument; card: ReturnType<t
   const [addingCurrency, setAddingCurrency] = useState(false);
   const [newCurrencyDebt, setNewCurrencyDebt] = useState("");
   const [editingLine, setEditingLine] = useState(false);
+  const [annualRate, setAnnualRate] = useState("");
+  const [minimumPercent, setMinimumPercent] = useState("");
+  const [rateError, setRateError] = useState<string | undefined>(undefined);
   const [sharedLineCurrency, setSharedLineCurrency] = useState(card.lineCurrency);
   const [sharedLineAmount, setSharedLineAmount] = useState((card.limitMinor / 100).toFixed(2));
   const [showLedger, setShowLedger] = useState(false);
@@ -701,8 +757,12 @@ function CreditCardRow({ doc, card }: { doc: ProfileDocument; card: ReturnType<t
     setNewCurrencyDebt(""); setCurrencyDebtError(undefined); setAddingCurrency(false);
   };
   const openLineEditor = () => {
+    const source = doc.creditCards.find((candidate) => candidate.id === card.id);
     setSharedLineCurrency(card.lineCurrency);
     setSharedLineAmount((card.limitMinor / 100).toFixed(2));
+    setAnnualRate(source?.annualRatePercent != null ? String(source.annualRatePercent) : "");
+    setMinimumPercent(source?.minimumPaymentPercent != null ? String(source.minimumPaymentPercent) : "");
+    setRateError(undefined);
     setSharedLineError(undefined);
     setEditingLine((current) => !current);
   };
@@ -716,13 +776,29 @@ function CreditCardRow({ doc, card }: { doc: ProfileDocument; card: ReturnType<t
     }
     const source = doc.creditCards.find((candidate) => candidate.id === card.id);
     if (!source) return;
+    // Both figures are optional: an empty field clears the reading rather than
+    // holding a stale rate.
+    const rate = annualRate.trim() === "" ? undefined : Number(annualRate.replace(",", "."));
+    const minimum = minimumPercent.trim() === "" ? undefined : Number(minimumPercent.replace(",", "."));
+    if (rate != null && (!Number.isFinite(rate) || rate < 0)) {
+      setRateError("Ingresa una TEA válida, por ejemplo 89.9.");
+      focusFirstInvalid(event.currentTarget);
+      return;
+    }
+    if (minimum != null && (!Number.isFinite(minimum) || minimum <= 0 || minimum > 100)) {
+      setRateError("El pago mínimo debe ser un porcentaje entre 0 y 100.");
+      focusFirstInvalid(event.currentTarget);
+      return;
+    }
     const saved = store.upsertCard({
       id: source.id,
       name: source.name,
       currency: source.currency,
       creditLineCurrency: sharedLineCurrency,
       creditLimitMinor: limitMinor,
-      creditLimitsMinor: undefined
+      creditLimitsMinor: undefined,
+      annualRatePercent: rate,
+      minimumPaymentPercent: minimum
     });
     if (!saved) {
       setSharedLineError(store.getSnapshot().notice?.message ?? "No se pudo guardar la línea compartida.");
@@ -788,6 +864,8 @@ function CreditCardRow({ doc, card }: { doc: ProfileDocument; card: ReturnType<t
           <div className="field field-wide"><span>Contrato de la tarjeta</span><p className="card-ledger-hint">Define una sola línea. Cambiar su moneda no cambia la moneda de consumos, deudas ni pagos registrados.</p></div>
           <label className="field"><span>Moneda de la línea</span><Select value={sharedLineCurrency} onChange={(value) => { setSharedLineCurrency(value); setSharedLineError(undefined); }} ariaLabel={`Moneda de la línea compartida de ${card.name}`} options={[{ value: "USD", label: "Dólares (USD)" }, { value: "PEN", label: "Soles (PEN)" }]} /></label>
           <label className={`field ${sharedLineError ? "is-error" : ""}`}><span>Monto de la línea · {sharedLineCurrency}</span><span className="input-affix"><b>{sharedLineCurrency === "USD" ? "$" : "S/"}</b><input inputMode="decimal" value={sharedLineAmount} onChange={(event) => { setSharedLineAmount(event.target.value); setSharedLineError(undefined); }} placeholder="0.00" aria-invalid={Boolean(sharedLineError)} aria-describedby={sharedLineError ? `${paymentFormId}-shared-line-error` : undefined} /></span><FieldError id={`${paymentFormId}-shared-line-error`}>{sharedLineError}</FieldError></label>
+          <label className="field"><span>TEA <small>opcional</small></span><span className="input-affix"><input inputMode="decimal" value={annualRate} onChange={(event) => { setAnnualRate(event.target.value); setRateError(undefined); }} placeholder="89.9" aria-label={`Tasa efectiva anual de ${card.name}`} /><b>%</b></span></label>
+          <label className={`field ${rateError ? "is-error" : ""}`}><span>Pago mínimo <small>opcional</small></span><span className="input-affix"><input inputMode="decimal" value={minimumPercent} onChange={(event) => { setMinimumPercent(event.target.value); setRateError(undefined); }} placeholder="5" aria-label={`Pago mínimo de ${card.name} como porcentaje`} aria-invalid={Boolean(rateError)} aria-describedby={rateError ? `${paymentFormId}-rate-error` : undefined} /><b>%</b></span><FieldError id={`${paymentFormId}-rate-error`}>{rateError}</FieldError></label>
           <button className="button-primary" type="submit">Guardar línea compartida</button>
         </form>
       )}
