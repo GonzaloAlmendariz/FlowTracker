@@ -22,6 +22,7 @@ export const emptyDoc = (over: Partial<ProfileDocument> = {}): ProfileDocument =
   movements: [],
   accounts: [],
   creditCards: [],
+  loans: [],
   savingsGoals: [],
   savingsAllocations: [],
   incomeSources: [],

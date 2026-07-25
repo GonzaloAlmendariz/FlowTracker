@@ -16,6 +16,7 @@ import { FieldError, focusFirstInvalid } from "./FormFeedback";
 import { ProgressTrack } from "./ProgressTrack";
 import { ChartLoading, StatusBanner } from "./FeedbackPrimitives";
 import { GUIDANCE_DISCLAIMER } from "../lib/guidance";
+import { LoansView } from "./Loans";
 import { DomainPanel, PanelHeading } from "./ProductPrimitives";
 
 const BarChart = lazy(() => import("../visual-kit/charts").then((m) => ({ default: m.BarChart })));
@@ -408,7 +409,9 @@ function MoveMoneyForm({ doc, onDone }: { doc: ProfileDocument; onDone: () => vo
 // ---- Crédito -------------------------------------------------------------------
 
 export function CreditView({ doc, tab = "resumen" }: { doc: ProfileDocument; tab?: string }) {
-  return tab === "compromisos" ? <CreditCommitmentsView doc={doc} /> : <CreditSummaryView doc={doc} />;
+  if (tab === "compromisos") return <CreditCommitmentsView doc={doc} />;
+  if (tab === "prestamos") return <LoansView doc={doc} />;
+  return <CreditSummaryView doc={doc} />;
 }
 
 // Crédito › Compromisos — the forward half of the section. Resumen answers "what do I

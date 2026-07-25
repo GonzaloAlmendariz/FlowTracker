@@ -17,7 +17,7 @@ published product destination (see the ADRs).
   - `docs/product-brief-v2.md` — approved-direction brief (+ "Scope amendments")
   - `docs/territories-v2.md` — creative-territory history; selected direction is encoded in `identity.json`
   - `docs/adr/0001` (superseded), `0002-profiles-and-sync`, **`0003-data-architecture-v3-unified-ledger`**
-    (unified ledger), **`0004-guidance-layer-and-disclaimer`**; `docs/execution-plan-v3.md`,
+    (unified ledger), **`0004-guidance-layer-and-disclaimer`**, **`0008-loans-and-non-card-debt`**; `docs/execution-plan-v3.md`,
     `docs/redesign-note-accountant-validated-v2.md`.
 - **v3 data rebuild — shipped on branch `feat/v3-data-foundation` (Phases A–F).** The UI now
   runs on a single clean data layer (`useSyncExternalStore`); the legacy `src/types.ts` +
@@ -29,7 +29,7 @@ published product destination (see the ADRs).
     guard. **37+ unit tests (vitest, `npm test`).**
   - **UI (`src/`)**: 8 stable top-level routes — Inicio · Ingresos · Gastos · Cuentas · Crédito ·
     Metas · Análisis · Ajustes. Inicio (`Tarjetas` / `Calendario`), Ingresos and Gastos (both with
-    `Recurrentes`), Cuentas, Crédito (`Resumen` / `Compromisos`), Análisis and Ajustes have canonical nested hashes and legacy
+    `Recurrentes`), Cuentas, Crédito (`Resumen` / `Compromisos` / `Préstamos`), Análisis and Ajustes have canonical nested hashes and legacy
     aliases. View-models live in `src/state/display.ts` + `src/state/views.ts`; domain sections in
     `src/components/Domains.tsx` (Cuentas/Crédito/Metas), `Flows.tsx`
     (Ingresos/Gastos), `Planner.tsx` (categorías+macrogrupos); shared `TransactionList.tsx`
@@ -44,6 +44,12 @@ published product destination (see the ADRs).
     Recurrentes** publish the EXPECTATION layer (`RecurringRule`): rules post no movements,
     they state what repeats, and dated ones feed `knownCashForecast` — a card-paid expense rule
     is skipped there so its sol is not spent twice. Sections cross-reference by design.
+  - **Crédito › Préstamos** (ADR-0008) covers non-card debt: a `Loan` is amortizing, its balance
+    is DERIVED (opening anchor + accrued interest − recorded payments, never stored), it is paid by
+    an ordinary transfer, and it is **subtracted from net worth** — without it a loan holder's net
+    worth was silently overstated. `SCHEMA_VERSION` stays 3 (`loans` is optional, no migration).
+    **Cuentas › Resumen** also surfaces `reimbursable` ("me lo deben") as *Por cobrar*, deliberately
+    informational and never added to net worth.
   - **Still deferred:** release-grade human identity freeze, first-click/findability sessions,
     auto-posting of recurrences (`materializeDueRecurringExpenses` is tested but unwired),
     reconciliation/month-close data contracts, and real multi-user sync. Emoji

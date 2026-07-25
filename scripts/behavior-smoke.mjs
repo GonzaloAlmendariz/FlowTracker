@@ -210,6 +210,40 @@ try {
     commitments
   );
 
+  // Préstamos (ADR-0008): non-card debt must reach net worth and accept a payment.
+  await page.goto(`${baseUrl}/#credito/prestamos`, { waitUntil: "networkidle" });
+  const loanSurface = await page.evaluate(() => ({
+    rows: document.querySelectorAll(".loan-row").length,
+    balance: document.querySelector(".loan-balance")?.textContent?.trim() ?? "",
+    kpi: document.querySelector(".domain-kpis .kpi-value")?.textContent?.trim() ?? ""
+  }));
+  const beforeLoanPayment = await readActive();
+  const loanBefore = beforeLoanPayment.document.loans?.[0];
+  await page.getByRole("button", { name: "Registrar pago" }).first().click();
+  await page.getByLabel(/^Monto del pago de/).fill("720");
+  await page.getByRole("button", { name: "Registrar pago", exact: true }).last().click();
+  await page.waitForTimeout(150);
+  const afterLoanPayment = await readActive();
+  const loanTransfer = afterLoanPayment.document.movements.find(
+    (movement) => movement.kind === "transfer" && movement.to?.kind === "loan"
+  );
+  record(
+    "loan-payment-is-a-transfer",
+    loanSurface.rows === 1
+      && Boolean(loanBefore)
+      && loanTransfer?.amountMinor === 72000
+      && loanTransfer?.to?.id === loanBefore?.id,
+    { loanSurface, transfer: loanTransfer }
+  );
+
+  await page.goto(`${baseUrl}/#cuentas/resumen`, { waitUntil: "networkidle" });
+  const netWorthText = await page.evaluate(() =>
+    [...document.querySelectorAll(".kpi-tile")]
+      .filter((tile) => tile.textContent?.includes("Patrimonio neto"))
+      .map((tile) => tile.textContent?.trim() ?? "")
+  );
+  record("loan-counts-in-net-worth", netWorthText.length > 0 && !netWorthText[0].includes("S/ 23,468.00"), netWorthText);
+
   // Recurrencias: the expectation layer. A dated rule must reach the cash forecast,
   // which before this could only see card statements.
   await page.goto(`${baseUrl}/#gastos/recurrentes`, { waitUntil: "networkidle" });

@@ -4489,3 +4489,18 @@ html[data-text-zoom="high"] .dialog-actions > span { grid-column: 1; }
 .reimbursable-field { display: grid; gap: var(--space-2); }
 .reimbursable-toggle { justify-self: start; display: inline-flex; align-items: center; gap: var(--space-1); padding: var(--space-2) var(--space-3); border: 1px solid var(--color-line-strong); border-radius: var(--radius-round); background: var(--color-surface-mist); color: var(--color-ink-muted); font-size: var(--text-foot); cursor: pointer; }
 .reimbursable-toggle.is-on { border-color: var(--color-accent-primary); background: var(--color-surface-olive-tint); color: var(--color-ink-primary); }
+
+/* Crédito › Préstamos (ADR-0008) — amortizing, non-card debt. */
+.loan-list { display: grid; gap: var(--space-5); }
+.loan-row { display: grid; gap: var(--space-3); padding-bottom: var(--space-5); border-bottom: 1px solid var(--color-line-subtle); }
+.loan-list > .loan-row:last-child { padding-bottom: 0; border-bottom: none; }
+.loan-row > header { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); }
+.loan-row > header strong { font-size: var(--text-note); }
+.loan-row > header small { display: block; color: var(--color-ink-muted); font-size: var(--text-micro); }
+.loan-balance { font: 600 var(--text-section) var(--font-display); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.loan-figures { margin: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(var(--kit-card-track), 1fr)); gap: var(--space-2) var(--space-4); }
+.loan-figures dt { color: var(--color-ink-muted); font-size: var(--text-micro); text-transform: uppercase; letter-spacing: .05em; }
+.loan-figures dd { margin: 0; font: 600 var(--text-foot) var(--font-data); font-variant-numeric: tabular-nums; }
+.loan-warning { color: var(--color-data-outflow); }
+.loan-actions { display: flex; align-items: center; gap: var(--space-2); }
+.loan-actions .row-action { margin-left: auto; }
