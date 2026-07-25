@@ -4117,15 +4117,20 @@ html[data-text-zoom="high"] .dialog-actions > span { grid-column: 1; }
    Standing product rule (and v2 §16): a section owns its vertical canvas. The
    dominant region grows into the remaining height instead of leaving the lower
    half of the viewport as dead canvas. */
-/* Grow into the remaining canvas but NEVER shrink: with flex-shrink enabled and
-   min-height:0 this region collapses to zero height whenever a sibling region
-   overflows the route, and its panels then paint over each other. */
+/* Never shrink: with flex-shrink enabled and min-height:0 this region collapses to
+   zero height whenever a sibling overflows the route, and its panels then paint over
+   each other.
+
+   Nor stretch. Forcing the dominant region to absorb the whole canvas traded dead
+   background for a worse defect: a two-row ledger rendered inside a 700px empty box.
+   Regions size to their content above a tokenized floor, so a sparse route ends
+   where its content ends and a dense one still fills the window. */
 .domain-view > .domain-cols {
-  flex: 1 0 auto;
+  flex: 0 0 auto;
+  align-items: start;
 }
-/* Only a single-column region stretches its panel. A region with a context rail
-   keeps intrinsic sizing — its chart hosts measure their own parent. */
-.domain-view > .domain-cols:not(.with-rail) { align-items: stretch; }
+.domain-view > .domain-cols > .domain-panel,
+.domain-view > .domain-panel { min-height: var(--kit-empty-state-height); }
 
 /* A two-tile band is still a hierarchy: the headline metric takes the dominant
    seven columns so the route has one clear rank-1 region (§V3.1 MUST 2). */
@@ -4143,17 +4148,11 @@ html[data-text-zoom="high"] .dialog-actions > span { grid-column: 1; }
 .domain-kpis:has(> :nth-child(2):last-child) > :first-child .metric-value { font-size: var(--text-hero); }
 
 /* Settings: §V3.7 places the active section as the dominant 8-column region beside
-   its 4-column aside, and the route owns its vertical canvas like every other.
-   The last section in a column absorbs the remaining height, so a short settings
-   page reads as a generous panel rather than an abandoned page on empty canvas. */
-.settings-grid { grid-template-columns: minmax(0, 8fr) minmax(0, 4fr); gap: var(--grid-gutter-x); align-items: stretch; }
+   its 4-column aside. Sections keep their intrinsic height above the same floor. */
+.settings-grid { grid-template-columns: minmax(0, 8fr) minmax(0, 4fr); gap: var(--grid-gutter-x); align-items: start; }
 .settings-grid > .settings-main:only-child { grid-column: 1 / -1; }
-.home-view,
-.settings-grid,
-.domain-view,
-.savings-view { min-height: 100%; }
 .settings-main { display: flex; flex-direction: column; gap: var(--space-5); }
-.settings-main > :last-child { flex: 1 1 auto; }
+.settings-main > .paper-section { min-height: var(--kit-empty-surface-height); }
 @media (max-width: 1180px) { .settings-grid { grid-template-columns: minmax(0, 1fr); } }
 
 /* On the deep rail the primary action keeps the shared material, so it needs a
