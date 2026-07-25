@@ -423,32 +423,32 @@ export function AnalysisIncomeStructurePanel({ chart }: { chart: ReactNode }) {
 }
 
 /** Recorded debt and goal-funding history, kept in one currency lane. */
-export function AnalysisDebtSavingsInstrument({ debtChart, cardFlowChart, goalHistoryChart, goalPaceChart }: { debtChart: ReactNode; cardFlowChart: ReactNode; goalHistoryChart: ReactNode; goalPaceChart: ReactNode }) {
+export function AnalysisDebtSavingsInstrument({ debtChart, cardFlowChart, goalHistoryChart, goalPaceChart, currency = "PEN" }: { debtChart: ReactNode; cardFlowChart: ReactNode; goalHistoryChart: ReactNode; goalPaceChart: ReactNode; currency?: string }) {
   return (
     <section className="analysis-health-grid analysis-debt-savings-grid" aria-label="Historial de deuda y avance de metas">
       <DomainPanel className="analysis-debt-history">
-        <PanelHeading eyebrow="DEUDA · 12 MESES · PEN" title="Evolución de la deuda" />
+        <PanelHeading eyebrow={`DEUDA · 12 MESES · ${currency}`} title="Evolución de la deuda" />
         <div className="panel-body analysis-health-chart-body">
           {debtChart}
-          <p className="chart-note">Suma el saldo registrado de tarjetas en PEN al cierre de cada mes; el mes actual termina hoy. No convierte otras monedas.</p>
+          <p className="chart-note">Suma el saldo registrado de tarjetas y préstamos al cierre de cada mes; el mes actual termina hoy. No convierte otras monedas.</p>
         </div>
       </DomainPanel>
       <DomainPanel className="analysis-card-flow">
-        <PanelHeading eyebrow="TARJETAS · 12 MESES · PEN" title="Compras frente a pagos" />
+        <PanelHeading eyebrow={`DEUDA · 12 MESES · ${currency}`} title="Consumos frente a pagos" />
         <div className="panel-body analysis-health-chart-body">
           {cardFlowChart}
-          <p className="chart-note">Las compras aumentan deuda y los pagos la reducen. Un pago puede corresponder a deuda abierta antes del periodo visible.</p>
+          <p className="chart-note">Los consumos con tarjeta aumentan la deuda; los pagos —de tarjeta y de préstamo— la reducen. Un pago puede corresponder a deuda abierta antes del periodo visible.</p>
         </div>
       </DomainPanel>
       <DomainPanel className="analysis-goal-history">
-        <PanelHeading eyebrow="METAS · 12 MESES · PEN" title="Evolución de lo reservado" />
+        <PanelHeading eyebrow={`METAS · 12 MESES · ${currency}`} title="Evolución de lo reservado" />
         <div className="panel-body analysis-health-chart-body">
           {goalHistoryChart}
           <p className="chart-note">Solo cuenta aportes, reservas y liberaciones explícitas. El margen mensual no se trata automáticamente como ahorro.</p>
         </div>
       </DomainPanel>
       <DomainPanel className="analysis-goal-pace">
-        <PanelHeading eyebrow="RITMO DE METAS · HOY · PEN" title="Ritmo reciente frente al necesario" />
+        <PanelHeading eyebrow={`RITMO DE METAS · HOY · ${currency}`} title="Ritmo reciente frente al necesario" />
         <div className="panel-body analysis-health-chart-body">
           {goalPaceChart}
           <p className="chart-note">Compara el promedio neto registrado de 3 meses con saldo pendiente ÷ meses hasta la fecha. Es aritmética de planificación, no una predicción.</p>
@@ -459,25 +459,25 @@ export function AnalysisDebtSavingsInstrument({ debtChart, cardFlowChart, goalHi
 }
 
 /** Intramonth liquid-cash lows that month-end snapshots otherwise hide. */
-export function AnalysisCashLowInstrument({ minimumChart, openingLowChart, drawdownChart, pressureDaysChart }: { minimumChart: ReactNode; openingLowChart: ReactNode; drawdownChart: ReactNode; pressureDaysChart: ReactNode }) {
+export function AnalysisCashLowInstrument({ minimumChart, openingLowChart, drawdownChart, pressureDaysChart, currency = "PEN" }: { minimumChart: ReactNode; openingLowChart: ReactNode; drawdownChart: ReactNode; pressureDaysChart: ReactNode; currency?: string }) {
   return (
     <section className="analysis-health-grid analysis-cash-low-grid" aria-label="Mínimos de caja y presión dentro del mes">
       <DomainPanel className="analysis-cash-minimum">
-        <PanelHeading eyebrow="CAJA MÍNIMA · 12 MESES · PEN" title="Saldo mínimo por mes" />
+        <PanelHeading eyebrow={`CAJA MÍNIMA · 12 MESES · ${currency}`} title="Saldo mínimo por mes" />
         <div className="panel-body analysis-health-chart-body">
           {minimumChart}
           <p className="chart-note">Usa solo cuentas líquidas y conserva saldos negativos. El mes actual se corta hoy.</p>
         </div>
       </DomainPanel>
       <DomainPanel className="analysis-cash-opening-low">
-        <PanelHeading eyebrow="RECORRIDO · 12 MESES · PEN" title="Saldo inicial frente al mínimo" />
+        <PanelHeading eyebrow={`RECORRIDO · 12 MESES · ${currency}`} title="Saldo inicial frente al mínimo" />
         <div className="panel-body analysis-health-chart-body">
           {openingLowChart}
           <p className="chart-note">Compara el efectivo líquido al iniciar cada ciclo con su menor saldo diario; no usa deuda disponible como caja.</p>
         </div>
       </DomainPanel>
       <DomainPanel className="analysis-cash-drawdown">
-        <PanelHeading eyebrow="CAÍDA MÁXIMA · 12 MESES · PEN" title="Caída máxima intramensual" />
+        <PanelHeading eyebrow={`CAÍDA MÁXIMA · 12 MESES · ${currency}`} title="Caída máxima intramensual" />
         <div className="panel-body analysis-health-chart-body">
           {drawdownChart}
           <p className="chart-note">Mide la mayor diferencia entre un saldo alto previo y un saldo posterior dentro del mismo mes financiero.</p>
@@ -495,7 +495,7 @@ export function AnalysisCashLowInstrument({ minimumChart, openingLowChart, drawd
 }
 
 /** Purchase frequency and ticket-size history without behavioral inference. */
-export function AnalysisExpenseActivityInstrument({ frequencyChart, ticketChart, refundsChart, upperRangeChart }: { frequencyChart: ReactNode; ticketChart: ReactNode; refundsChart: ReactNode; upperRangeChart: ReactNode }) {
+export function AnalysisExpenseActivityInstrument({ frequencyChart, ticketChart, refundsChart, upperRangeChart, currency = "PEN" }: { frequencyChart: ReactNode; ticketChart: ReactNode; refundsChart: ReactNode; upperRangeChart: ReactNode; currency?: string }) {
   return (
     <section className="analysis-health-grid analysis-expense-activity-grid" aria-label="Frecuencia y tamaño de compras registradas">
       <DomainPanel className="analysis-expense-frequency">
@@ -506,21 +506,21 @@ export function AnalysisExpenseActivityInstrument({ frequencyChart, ticketChart,
         </div>
       </DomainPanel>
       <DomainPanel className="analysis-expense-ticket">
-        <PanelHeading eyebrow="IMPORTE TÍPICO · 12 MESES · PEN" title="Mediana frente al promedio" />
+        <PanelHeading eyebrow={`IMPORTE TÍPICO · 12 MESES · ${currency}`} title="Mediana frente al promedio" />
         <div className="panel-body analysis-health-chart-body">
           {ticketChart}
           <p className="chart-note">La mediana deja la mitad de compras por debajo y la mitad por encima; el promedio sí cambia mucho con compras grandes.</p>
         </div>
       </DomainPanel>
       <DomainPanel className="analysis-expense-refunds">
-        <PanelHeading eyebrow="DEVOLUCIONES · 12 MESES · PEN" title="Compras y devoluciones" />
+        <PanelHeading eyebrow={`DEVOLUCIONES · 12 MESES · ${currency}`} title="Compras y devoluciones" />
         <div className="panel-body analysis-health-chart-body">
           {refundsChart}
           <p className="chart-note">Mantiene las devoluciones visibles y separadas. El gasto neto del mes es compras brutas menos devoluciones registradas.</p>
         </div>
       </DomainPanel>
       <DomainPanel className="analysis-expense-upper-range">
-        <PanelHeading eyebrow="RANGO ALTO · 12 MESES · PEN" title="Percentil 90 de compras" />
+        <PanelHeading eyebrow={`RANGO ALTO · 12 MESES · ${currency}`} title="Percentil 90 de compras" />
         <div className="panel-body analysis-health-chart-body">
           {upperRangeChart}
           <p className="chart-note">El percentil 90 es el importe que deja 90% de las compras en o por debajo. La compra mayor se muestra aparte, sin llamarla anormal.</p>
