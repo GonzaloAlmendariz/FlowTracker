@@ -12,6 +12,7 @@ import type {
   LedgerRef,
   Loan,
   Movement,
+  PaymentInstrument,
   Preferences,
   ProfileDocument,
   SavingsGoal
@@ -479,6 +480,28 @@ export const installmentOutlook = (
   };
 };
 
+// ---- payment instruments -------------------------------------------------------
+
+// Resolve the instrument a movement was paid with. New movements carry `instrumentId`;
+// older ones only have the legacy `paymentMedium` key, so it falls back to whichever
+// instrument declares that key. Reading through ONE function means every surface —
+// lists, breakdowns, charts — agrees on what "paid with" means.
+export const instrumentOf = (doc: ProfileDocument, m: Movement): PaymentInstrument | undefined => {
+  if (m.kind === "transfer") return undefined;
+  const instruments = doc.paymentInstruments ?? [];
+  if (m.instrumentId) return instruments.find((i) => i.id === m.instrumentId);
+  if (m.paymentMedium) return instruments.filter(isLive).find((i) => i.legacyMedium === m.paymentMedium);
+  return undefined;
+};
+
+// The account an instrument draws from, when the user has declared it. This is the
+// relation that makes "¿cuánto gasté por Yape?" answerable against real money.
+export const instrumentAccount = (doc: ProfileDocument, instrumentId?: string): Account | undefined => {
+  if (!instrumentId) return undefined;
+  const instrument = (doc.paymentInstruments ?? []).find((i) => i.id === instrumentId);
+  return instrument?.accountId ? accountById(doc, instrument.accountId) : undefined;
+};
+
 // ---- loans (ADR-0008) ----------------------------------------------------------
 
 const loanById = (doc: ProfileDocument, id: string): Loan | undefined => doc.loans?.find((l) => l.id === id);
@@ -812,8 +835,11 @@ export const totals = (doc: ProfileDocument, monthKey: string): MonthTotals => {
       addToTotals(m.behavior === "fixed" ? t.fixedMinor : t.flexibleMinor, cur, signed);
       if (m.paymentMethod === "debit") addToTotals(t.cashOutMinor, cur, signed);
     } else {
-      // transfer: cash leaves your accounts when paying a card or funding savings.
-      if (m.from.kind === "account" && (m.to.kind === "card" || m.to.kind === "savings")) {
+      // transfer: cash leaves your accounts whenever it lands anywhere that is NOT
+      // another account of yours — paying a card, funding a goal, paying a loan.
+      // Enumerating the destinations instead silently dropped loan payments, so this
+      // asks the only question that matters: did the money stay in your accounts?
+      if (m.from.kind === "account" && m.to.kind !== "account") {
         addToTotals(t.cashOutMinor, cur, m.amountMinor);
       }
     }
@@ -1776,15 +1802,20 @@ export const fixedCommitments = (doc: ProfileDocument, monthKey: string, currenc
 
 // Expense by payment medium this month: credit (card), or the debit instrument
 // (Yape/Plin/transfer/debit-card) or plain debit. Answers "how much via Yape?".
-export const spendingByMedium = (doc: ProfileDocument, monthKey: string, currency = "PEN"): { key: string; amountMinor: Minor }[] => {
-  const sums = new Map<string, Minor>();
+export const spendingByMedium = (doc: ProfileDocument, monthKey: string, currency = "PEN"): { key: string; label?: string; amountMinor: Minor }[] => {
+  const sums = new Map<string, { label?: string; amountMinor: Minor }>();
   for (const m of movementsForMonth(doc, monthKey)) {
     if (m.kind !== "expense") continue;
     if (movementCurrency(doc, m) !== currency) continue;
-    const key = m.paymentMethod === "credit" ? "credit" : m.paymentMedium ?? "debit";
-    sums.set(key, (sums.get(key) ?? 0) + m.amountMinor * expenseSign(m));
+    const instrument = instrumentOf(doc, m);
+    // Credit stays its own bucket: the card IS the instrument there, and mixing it
+    // with the wallet you happened to tap would double-tell the same story.
+    const key = m.paymentMethod === "credit" ? "credit" : instrument?.id ?? m.paymentMedium ?? "debit";
+    const entry = sums.get(key) ?? { label: m.paymentMethod === "credit" ? undefined : instrument?.name, amountMinor: 0 };
+    entry.amountMinor += m.amountMinor * expenseSign(m);
+    sums.set(key, entry);
   }
-  return [...sums.entries()].map(([key, amountMinor]) => ({ key, amountMinor })).sort((a, b) => b.amountMinor - a.amountMinor);
+  return [...sums.entries()].map(([key, entry]) => ({ key, label: entry.label, amountMinor: entry.amountMinor })).sort((a, b) => b.amountMinor - a.amountMinor);
 };
 
 // ---- time series (visualizations) ----------------------------------------------

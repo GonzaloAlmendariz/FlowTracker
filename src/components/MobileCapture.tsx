@@ -8,6 +8,7 @@ import {
   displayCategories,
   displayCategoryGroups,
   displayTransactions,
+  instrumentOptions,
   type DisplayTx,
   type MovementForm
 } from "../state/display";
@@ -167,7 +168,7 @@ export function MobileCapture() {
 
       <footer className="mobile-capture-foot"><IconOffline aria-hidden="true" /> Tus datos permanecen cifrados y disponibles sin conexión.</footer>
 
-      <TransactionDialog open={dialogOpen} categories={categories} categoryGroups={groups} accounts={accounts} cards={[]} initialType={dialogType} initialMovement={editing} onClose={() => { setDialogOpen(false); setEditing(null); }} onSubmit={submitMovement} />
+      <TransactionDialog open={dialogOpen} categories={categories} categoryGroups={groups} accounts={accounts} cards={[]} instruments={instrumentOptions(doc)} initialType={dialogType} initialMovement={editing} onClose={() => { setDialogOpen(false); setEditing(null); }} onSubmit={submitMovement} />
       <TransferDialog open={transferOpen} accounts={accounts} initial={editingTransfer} onClose={() => { setTransferOpen(false); setEditingTransfer(null); }} onSaved={(message) => { setTransferOpen(false); setEditingTransfer(null); setToast(message); syncAfterChange(); }} />
       {toast && <ToastNotice message={toast} onDismiss={() => setToast(undefined)} />}
     </main>

@@ -50,6 +50,15 @@ published product destination (see the ADRs).
     worth was silently overstated. `SCHEMA_VERSION` stays 3 (`loans` is optional, no migration).
     **Cuentas › Resumen** also surfaces `reimbursable` ("me lo deben") as *Por cobrar*, deliberately
     informational and never added to net worth.
+  - **Cuentas › Medios** — `PaymentInstrument` is a CONFIGURABLE entity, not a fixed enum: the
+    user declares each instrument (Yape, Plin, Llave…), its kind, and **which account it draws
+    from**, so "Yape sale de mi cuenta BCP" is data rather than an assumption. A wallet is not a
+    bank and not an account. `instrumentOf()` resolves by `instrumentId`, falling back to the
+    legacy `paymentMedium` key, so old movements keep working with no rewrite; `backfillDocument`
+    seeds instruments into documents saved before they existed.
+  - **Math is pinned by invariants** (`src/data/__tests__/invariants.test.ts`): 200 generated
+    scenarios assert balance arithmetic, transfer conservation, the card-debt split, net worth,
+    category sums, cash-out and forecast closure.
   - **Still deferred:** release-grade human identity freeze, first-click/findability sessions,
     auto-posting of recurrences (`materializeDueRecurringExpenses` is tested but unwired),
     reconciliation/month-close data contracts, and real multi-user sync. Emoji

@@ -1,0 +1,323 @@
+// Accounting invariants over GENERATED scenarios. Instead of asserting one number in
+// one hand-built case, these build hundreds of random-but-deterministic documents and
+// assert the identities that must hold for ANY of them. A break here is a real
+// modelling error, not a formatting slip.
+import { describe, expect, it } from "vitest";
+import {
+  accountBalance,
+  balancesByCurrency,
+  byCategory,
+  cardDebt,
+  currentStatementBalance,
+  futureInstallmentBalance,
+  goalReserved,
+  knownCashForecast,
+  liquidBalancesByCurrency,
+  loanBalance,
+  netWorthByCurrency,
+  nextStatementAccruing,
+  totals,
+  availableReal
+} from "../selectors";
+import { SCHEMA_VERSION, type Loan, type Movement, type ProfileDocument } from "../model";
+import { T0 } from "./helpers";
+
+// ---- deterministic scenario generator ------------------------------------------
+
+// Reproducible PRNG (mulberry32): same seed → same scenario, so a failure is debuggable.
+const rng = (seed: number) => () => {
+  seed |= 0;
+  seed = (seed + 0x6d2b79f5) | 0;
+  let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+};
+
+const CURRENCIES = ["PEN", "USD"] as const;
+
+interface Scenario {
+  doc: ProfileDocument;
+  today: string;
+}
+
+function buildScenario(seed: number): Scenario {
+  const rand = rng(seed);
+  const pick = <T,>(items: readonly T[]): T => items[Math.floor(rand() * items.length)]!;
+  const int = (min: number, max: number) => min + Math.floor(rand() * (max - min + 1));
+  const day = (n: number) => `2026-${String(Math.floor(n / 28) + 1).padStart(2, "0")}-${String((n % 28) + 1).padStart(2, "0")}`;
+
+  const accounts = Array.from({ length: int(1, 3) }, (_, i) => ({
+    id: `acc${i}`,
+    name: `acc${i}`,
+    kind: "bank" as const,
+    liquidity: pick(["sueldo", "cts", "ahorro", "efectivo"] as const),
+    currency: pick(CURRENCIES),
+    openingBalanceMinor: int(0, 500_000),
+    openingAsOf: "2026-01-01",
+    colorRole: "other" as const,
+    iconKey: "bank" as const,
+    updatedAt: T0
+  }));
+
+  const creditCards = Array.from({ length: int(0, 2) }, (_, i) => ({
+    id: `card${i}`,
+    name: `card${i}`,
+    currency: pick(CURRENCIES),
+    creditLimitMinor: int(100_000, 2_000_000),
+    closingDay: int(1, 28),
+    dueDay: int(1, 28),
+    openingDebtMinor: int(0, 200_000),
+    openingAsOf: "2026-01-01",
+    colorRole: "debt" as const,
+    iconKey: "card" as const,
+    updatedAt: T0
+  }));
+
+  const loans: Loan[] = Array.from({ length: int(0, 2) }, (_, i) => ({
+    id: `loan${i}`,
+    name: `loan${i}`,
+    currency: pick(CURRENCIES),
+    openingBalanceMinor: int(0, 3_000_000),
+    openingAsOf: "2026-01-01",
+    annualRatePercent: rand() < 0.5 ? undefined : int(5, 90),
+    installmentMinor: int(10_000, 100_000),
+    dueDay: int(1, 28),
+    colorRole: "debt",
+    iconKey: "other",
+    updatedAt: T0
+  }));
+
+  const savingsGoals = Array.from({ length: int(0, 2) }, (_, i) => ({
+    id: `goal${i}`,
+    name: `goal${i}`,
+    currency: pick(CURRENCIES),
+    targetAmountMinor: 1_000_000,
+    targetMode: "fixed" as const,
+    funding: pick(["earmark", "backed"] as const),
+    backingAccountId: accounts[0]!.id,
+    colorRole: "savings" as const,
+    iconKey: "goal" as const,
+    updatedAt: T0
+  }));
+
+  const categories = [
+    { id: "food", name: "food", colorRole: "food" as const, iconKey: "food" as const, updatedAt: T0 },
+    { id: "rent", name: "rent", colorRole: "housing" as const, iconKey: "housing" as const, updatedAt: T0 }
+  ];
+
+  const movements: Movement[] = [];
+  const count = int(0, 25);
+  for (let i = 0; i < count; i++) {
+    const date = day(int(0, 200));
+    const roll = rand();
+    if (roll < 0.3) {
+      movements.push({
+        kind: "income", id: `m${i}`, amountMinor: int(1_000, 400_000), date,
+        accountId: pick(accounts).id, sourceId: "src", createdAt: T0, updatedAt: T0
+      });
+    } else if (roll < 0.6) {
+      movements.push({
+        kind: "expense", id: `m${i}`, amountMinor: int(1_000, 150_000), date,
+        paymentMethod: "debit", accountId: pick(accounts).id,
+        categoryId: pick(categories).id, behavior: pick(["fixed", "flexible"] as const),
+        createdAt: T0, updatedAt: T0
+      });
+    } else if (roll < 0.8 && creditCards.length) {
+      const card = pick(creditCards);
+      const inCuotas = rand() < 0.4;
+      movements.push({
+        kind: "expense", id: `m${i}`, amountMinor: int(1_000, 150_000), date,
+        paymentMethod: "credit", cardId: card.id, cardCurrency: card.currency,
+        categoryId: pick(categories).id, behavior: pick(["fixed", "flexible"] as const),
+        installments: inCuotas ? { count: int(2, 12), startMonth: date.slice(0, 7), interestMinor: rand() < 0.5 ? int(0, 20_000) : undefined } : undefined,
+        createdAt: T0, updatedAt: T0
+      });
+    } else {
+      // transfer: account → account / card / savings / loan, same currency only
+      const from = pick(accounts);
+      const targets: { kind: "account" | "card" | "savings" | "loan"; id: string }[] = [
+        ...accounts.filter((a) => a.id !== from.id && a.currency === from.currency).map((a) => ({ kind: "account" as const, id: a.id })),
+        ...creditCards.filter((c) => c.currency === from.currency).map((c) => ({ kind: "card" as const, id: c.id })),
+        ...savingsGoals.filter((g) => g.currency === from.currency && g.funding === "backed").map((g) => ({ kind: "savings" as const, id: g.id })),
+        ...loans.filter((l) => l.currency === from.currency).map((l) => ({ kind: "loan" as const, id: l.id }))
+      ];
+      if (!targets.length) continue;
+      movements.push({
+        kind: "transfer", id: `m${i}`, amountMinor: int(1_000, 120_000), date,
+        from: { kind: "account", id: from.id }, to: pick(targets),
+        createdAt: T0, updatedAt: T0
+      });
+    }
+  }
+
+  return {
+    doc: {
+      profileId: "p",
+      movements,
+      accounts,
+      creditCards,
+      loans,
+      paymentInstruments: [],
+      savingsGoals,
+      savingsAllocations: [],
+      incomeSources: [{ id: "src", name: "src", updatedAt: T0 }],
+      categories,
+      categoryGroups: [],
+      recurringRules: [],
+      preferences: { motion: true, compact: false, startDayOfMonth: 1, updatedAt: T0 },
+      meta: { updatedAt: T0, schemaVersion: SCHEMA_VERSION }
+    },
+    today: "2026-07-15"
+  };
+}
+
+const SCENARIOS = Array.from({ length: 200 }, (_, i) => buildScenario(i + 1));
+
+// ---- invariants -----------------------------------------------------------------
+
+describe("accounting invariants over 200 generated scenarios", () => {
+  it("I1 · an account balance equals its own ledger arithmetic", () => {
+    for (const { doc } of SCENARIOS) {
+      for (const account of doc.accounts) {
+        let expected = account.openingBalanceMinor;
+        for (const m of doc.movements) {
+          if (m.kind === "income" && m.accountId === account.id) expected += m.amountMinor;
+          else if (m.kind === "expense" && m.paymentMethod === "debit" && m.accountId === account.id) expected -= m.amountMinor;
+          else if (m.kind === "transfer") {
+            if (m.from.kind === "account" && m.from.id === account.id) expected -= m.amountMinor;
+            if (m.to.kind === "account" && m.to.id === account.id) expected += m.amountToMinor ?? m.amountMinor;
+          }
+        }
+        expect(accountBalance(doc, account.id)).toBe(expected);
+      }
+    }
+  });
+
+  it("I2 · a transfer between accounts neither creates nor destroys money", () => {
+    for (const { doc } of SCENARIOS) {
+      const before = balancesByCurrency(doc);
+      const [from, to] = doc.accounts.filter((a) => a.currency === doc.accounts[0]?.currency);
+      if (!from || !to || from.id === to.id) continue;
+      const moved: Movement = {
+        kind: "transfer", id: "probe", amountMinor: 12_345, date: "2026-06-01",
+        from: { kind: "account", id: from.id }, to: { kind: "account", id: to.id },
+        createdAt: T0, updatedAt: T0
+      };
+      const after = balancesByCurrency({ ...doc, movements: [...doc.movements, moved] });
+      expect(after[from.currency]).toBe(before[from.currency]);
+    }
+  });
+
+  it("I3 · card debt splits exactly into this month + next statement + future quotas", () => {
+    for (const { doc, today } of SCENARIOS) {
+      for (const card of doc.creditCards) {
+        const debt = cardDebt(doc, card.id, undefined, card.currency);
+        const parts =
+          currentStatementBalance(doc, card.id, today, card.currency) +
+          nextStatementAccruing(doc, card.id, today, card.currency) +
+          futureInstallmentBalance(doc, card.id, today, card.currency);
+        // Overpaying leaves a NEGATIVE debt — a credit in your favour. You then owe
+        // nothing, so all three parts are zero and the identity does not apply.
+        if (debt < 0) expect(parts).toBe(0);
+        else expect(parts).toBe(debt);
+      }
+    }
+  });
+
+  it("I4 · net worth equals holdings minus every debt, per currency", () => {
+    for (const { doc } of SCENARIOS) {
+      const expected: Record<string, number> = {};
+      const add = (currency: string, minor: number) => { expected[currency] = (expected[currency] ?? 0) + minor; };
+      for (const account of doc.accounts) add(account.currency, accountBalance(doc, account.id));
+      for (const goal of doc.savingsGoals) if (goal.funding === "backed") add(goal.currency, goalReserved(doc, goal.id));
+      for (const card of doc.creditCards) add(card.currency, -cardDebt(doc, card.id, undefined, card.currency));
+      for (const loan of doc.loans) add(loan.currency, -loanBalance(doc, loan.id));
+      expect(netWorthByCurrency(doc)).toEqual(expected);
+    }
+  });
+
+  it("I5 · paying a card reduces its debt by exactly the payment", () => {
+    for (const { doc } of SCENARIOS) {
+      for (const card of doc.creditCards) {
+        const before = cardDebt(doc, card.id, undefined, card.currency);
+        const account = doc.accounts.find((a) => a.currency === card.currency);
+        if (!account) continue;
+        const payment: Movement = {
+          kind: "transfer", id: "pay-probe", amountMinor: 5_000, date: "2026-06-15",
+          from: { kind: "account", id: account.id }, to: { kind: "card", id: card.id, currency: card.currency },
+          createdAt: T0, updatedAt: T0
+        };
+        const after = cardDebt({ ...doc, movements: [...doc.movements, payment] }, card.id, undefined, card.currency);
+        expect(after).toBe(before - 5_000);
+      }
+    }
+  });
+
+  it("I6 · category breakdown sums to the month's accrual expense", () => {
+    for (const { doc } of SCENARIOS) {
+      for (const monthKey of ["2026-03", "2026-05", "2026-07"]) {
+        const perCategory = byCategory(doc, monthKey)
+          .filter((slice) => slice.currency === "PEN")
+          .reduce((sum, slice) => sum + slice.amountMinor, 0);
+        expect(perCategory).toBe(totals(doc, monthKey).expenseAccrualMinor.PEN ?? 0);
+      }
+    }
+  });
+
+  it("I7 · available-real never exceeds the account balance", () => {
+    for (const { doc, today } of SCENARIOS) {
+      for (const account of doc.accounts) {
+        // An overdrawn account has NOTHING available — not a negative amount.
+        expect(availableReal(doc, account.id, today)).toBeLessThanOrEqual(Math.max(0, accountBalance(doc, account.id)));
+      }
+    }
+  });
+
+  it("I8 · liquid balances are exactly the spendable subset of all balances", () => {
+    // Stated as an identity, not an inequality: an overdrawn CTS account makes the
+    // liquid total legitimately exceed the grand total, so "liquid <= total" is false.
+    for (const { doc } of SCENARIOS) {
+      const liquid = liquidBalancesByCurrency(doc);
+      const expected: Record<string, number> = {};
+      for (const account of doc.accounts) {
+        if (account.liquidity === "cts" || account.liquidity === "detracciones") continue;
+        expected[account.currency] = (expected[account.currency] ?? 0) + accountBalance(doc, account.id);
+      }
+      for (const [currency, minor] of Object.entries(liquid)) expect(minor).toBe(expected[currency] ?? 0);
+    }
+  });
+
+  it("I9 · the forecast's closing balance equals opening plus its own events", () => {
+    for (const { doc, today } of SCENARIOS) {
+      const forecast = knownCashForecast(doc, today, 30, "PEN");
+      const net = forecast.events.reduce(
+        (sum, event) => sum + (event.kind === "income" ? event.amountMinor : -event.amountMinor),
+        0
+      );
+      expect(forecast.points.at(-1)?.balanceMinor).toBe(forecast.openingBalanceMinor + net);
+    }
+  });
+
+  it("I10 · every cash movement out of an account is counted as cash out", () => {
+    for (const { doc } of SCENARIOS) {
+      for (const monthKey of ["2026-03", "2026-05", "2026-07"]) {
+        const expected: Record<string, number> = {};
+        for (const m of doc.movements) {
+          if (m.date.slice(0, 7) !== monthKey) continue;
+          if (m.kind === "expense" && m.paymentMethod === "debit") {
+            const account = doc.accounts.find((a) => a.id === m.accountId);
+            if (account) expected[account.currency] = (expected[account.currency] ?? 0) + m.amountMinor;
+          } else if (m.kind === "transfer" && m.from.kind === "account" && m.to.kind !== "account") {
+            // Paying a card, funding a goal, or paying a LOAN: all of it leaves your cash.
+            const account = doc.accounts.find((a) => a.id === m.from.id);
+            if (account) expected[account.currency] = (expected[account.currency] ?? 0) + m.amountMinor;
+          }
+        }
+        const actual = totals(doc, monthKey).cashOutMinor;
+        for (const [currency, minor] of Object.entries(expected)) {
+          expect(actual[currency] ?? 0).toBe(minor);
+        }
+      }
+    }
+  });
+});

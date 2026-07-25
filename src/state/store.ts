@@ -20,6 +20,7 @@ import {
   type ProfileKind,
   type ProfileDocument,
   type Loan,
+  type PaymentInstrument,
   type RecurringRule,
   type Registry,
   type SavingsAllocation,
@@ -307,6 +308,38 @@ export class FlowStore {
       updatedAt: t
     };
     return this.commit({ ...doc, creditCards: [...doc.creditCards, created] });
+  }
+
+  // ---- payment instruments ----
+  upsertInstrument(instrument: Partial<PaymentInstrument> & { name: string; id?: string }): boolean {
+    const doc = this.snapshot.document;
+    const t = now();
+    const list = doc.paymentInstruments ?? [];
+    if (instrument.id && list.some((i) => i.id === instrument.id)) {
+      return this.commit({ ...doc, paymentInstruments: list.map((i) => (i.id === instrument.id ? { ...i, ...instrument, name: instrument.name.trim(), updatedAt: t } : i)) });
+    }
+    const created: PaymentInstrument = {
+      id: instrument.id ?? uid("inst"),
+      name: instrument.name.trim(),
+      kind: instrument.kind ?? "other",
+      accountId: instrument.accountId,
+      issuerName: instrument.issuerName,
+      legacyMedium: instrument.legacyMedium,
+      colorRole: instrument.colorRole ?? "other",
+      iconKey: instrument.iconKey ?? "wallet",
+      emoji: instrument.emoji,
+      updatedAt: t
+    };
+    return this.commit({ ...doc, paymentInstruments: [...list, created] });
+  }
+
+  // An instrument still used by a movement is archive-only: deleting it would orphan
+  // the "paid with" of movements already recorded.
+  removeInstrument(id: string): boolean {
+    const doc = this.snapshot.document;
+    const used = doc.movements.some((m) => m.deletedAt == null && m.kind !== "transfer" && m.instrumentId === id);
+    if (used) return this.reject("Este medio ya tiene movimientos. Renómbralo o archívalo en vez de retirarlo.");
+    return this.commit({ ...doc, paymentInstruments: tombstone(doc.paymentInstruments ?? [], id) });
   }
 
   // ---- loans (ADR-0008) ----

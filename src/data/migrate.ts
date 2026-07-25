@@ -10,6 +10,7 @@ import {
   V1_KEYS,
   V2_KEYS,
   seedDocument,
+  seedPaymentInstruments,
   type Account,
   type ExpenseMovement,
   type IncomeMovement,
@@ -169,12 +170,25 @@ export function freshProfileDocument(now: number, today: string, name = "Persona
   return { profile, document };
 }
 
+// Fill in arrays a document predates. Additive only: never rewrites what is already
+// there, so a profile saved before payment instruments existed gains the seeds and its
+// legacy `paymentMedium` movements resolve through them (see selectors.instrumentOf).
+export function backfillDocument(doc: ProfileDocument, now: number): ProfileDocument {
+  const needsInstruments = !doc.paymentInstruments?.length;
+  if (!needsInstruments && doc.loans) return doc;
+  return {
+    ...doc,
+    loans: doc.loans ?? [],
+    paymentInstruments: needsInstruments ? seedPaymentInstruments(now) : doc.paymentInstruments
+  };
+}
+
 // Boot entry point: load existing v3, else import v1/v2, else fresh seed.
 export function bootstrap(repo: Repository, now: number, today: string): BootResult {
   const existing = repo.loadRegistry();
   if (existing) {
     const doc = repo.loadProfile(existing.activeProfileId);
-    if (doc) return { registry: existing, document: doc, migratedFromV1: false, quarantine: [] };
+    if (doc) return { registry: existing, document: backfillDocument(doc, now), migratedFromV1: false, quarantine: [] };
   }
   const legacy = readLegacy(repo);
   if (legacy) {

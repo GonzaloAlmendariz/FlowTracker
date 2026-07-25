@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { IconClose, IconConfirmed, IconInflow, IconOutflow } from "../visual-kit/icons";
 import { todayISO } from "../data/dates";
-import { INCOME_KIND_OPTIONS, isExtraordinaryKind, MEDIUM_OPTIONS, type DisplayCategory, type DisplayCategoryGroup, type DisplayTx, type LedgerOption, type MovementForm } from "../state/display";
+import { INCOME_KIND_OPTIONS, isExtraordinaryKind, type DisplayCategory, type DisplayCategoryGroup, type DisplayTx, type LedgerOption, type MovementForm } from "../state/display";
 import type { IncomeKind, PaymentMedium } from "../data/model";
 import { Select, type SelectGroup } from "./Select";
 import { FieldError, focusFirstInvalid } from "./FormFeedback";
@@ -15,6 +15,7 @@ interface TransactionDialogProps {
   categoryGroups: DisplayCategoryGroup[];
   accounts: LedgerOption[];
   cards: LedgerOption[];
+  instruments: { value: string; label: string; emoji?: string }[];
   initialType: "income" | "expense";
   initialMovement?: DisplayTx | null;
   onClose: () => void;
@@ -29,7 +30,7 @@ type CategoryTransition = "none" | "pointer" | "keyboard";
 const UNGROUPED_CATEGORY_GROUP_ID = "__ungrouped";
 // Plans issuers actually offer here; "sin intereses" promos are usually 3, 6 or 12.
 const INSTALLMENT_CHOICES = [2, 3, 6, 9, 12, 18, 24, 36] as const;
-export function TransactionDialog({ open, categories, categoryGroups, accounts, cards, initialType, initialMovement, onClose, onSubmit }: TransactionDialogProps) {
+export function TransactionDialog({ open, categories, categoryGroups, accounts, cards, instruments, initialType, initialMovement, onClose, onSubmit }: TransactionDialogProps) {
   const titleId = useId();
   const descriptionRef = useRef<HTMLInputElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
@@ -51,6 +52,7 @@ export function TransactionDialog({ open, categories, categoryGroups, accounts, 
   const [cardId, setCardId] = useState("");
   const [cardCurrency, setCardCurrency] = useState("");
   const [medium, setMedium] = useState<PaymentMedium | "">("");
+  const [instrumentId, setInstrumentId] = useState("");
   const [installmentCount, setInstallmentCount] = useState(1);
   const [installmentInterest, setInstallmentInterest] = useState("");
   const [reimbursable, setReimbursable] = useState(false);
@@ -117,6 +119,7 @@ export function TransactionDialog({ open, categories, categoryGroups, accounts, 
     setCardId(initialMovement?.cardId ?? cards[0]?.id ?? "");
     setCardCurrency(initialMovement?.currency ?? cards[0]?.currency ?? "PEN");
     setMedium(initialMovement?.medium ?? "");
+    setInstrumentId(initialMovement?.instrumentId ?? "");
     setInstallmentCount(initialMovement?.installmentCount ?? 1);
     setInstallmentInterest(initialMovement?.installmentInterestAmount != null ? String(initialMovement.installmentInterestAmount) : "");
     setReimbursable(initialMovement?.reimbursable ?? false);
@@ -284,7 +287,7 @@ export function TransactionDialog({ open, categories, categoryGroups, accounts, 
       focusFirstInvalid(formRef.current);
       return;
     }
-    const saveError = onSubmit({ description: description.trim(), amount, type, behavior, categoryId: selectedCategory, date, time: time || undefined, paymentMethod, accountId: selectedAccountId, cardId: selectedCardId, cardCurrency: paymentMethod === "credit" ? selectedCardCurrency : undefined, medium: medium || undefined, incomeKind: type === "income" ? incomeKind : undefined, extraordinary: type === "income" ? isExtraordinaryKind(incomeKind) : undefined, refundOf: initialMovement?.refundOf, recurrence: "none", recurringRuleId: initialMovement?.recurringRuleId, installmentCount: type === "expense" && paymentMethod === "credit" ? installmentCount : undefined, installmentInterest: type === "expense" && paymentMethod === "credit" ? installmentInterest : undefined, reimbursable: type === "expense" ? reimbursable : undefined });
+    const saveError = onSubmit({ description: description.trim(), amount, type, behavior, categoryId: selectedCategory, date, time: time || undefined, paymentMethod, accountId: selectedAccountId, cardId: selectedCardId, cardCurrency: paymentMethod === "credit" ? selectedCardCurrency : undefined, medium: medium || undefined, instrumentId: instrumentId || undefined, incomeKind: type === "income" ? incomeKind : undefined, extraordinary: type === "income" ? isExtraordinaryKind(incomeKind) : undefined, refundOf: initialMovement?.refundOf, recurrence: "none", recurringRuleId: initialMovement?.recurringRuleId, installmentCount: type === "expense" && paymentMethod === "credit" ? installmentCount : undefined, installmentInterest: type === "expense" && paymentMethod === "credit" ? installmentInterest : undefined, reimbursable: type === "expense" ? reimbursable : undefined });
     if (saveError) {
       setSubmissionError(saveError);
       window.requestAnimationFrame(() => submissionErrorRef.current?.focus());
@@ -411,7 +414,7 @@ export function TransactionDialog({ open, categories, categoryGroups, accounts, 
           {(type === "income" || (type === "expense" && paymentMethod === "debit")) && (
             <div className="field">
               <span>Medio de pago <small>independiente de la cuenta</small></span>
-              <Select value={medium} onChange={(v) => setMedium(v as PaymentMedium | "")} ariaLabel="Medio de pago" options={[{ value: "", label: "Sin especificar" }, ...MEDIUM_OPTIONS.map((o) => ({ value: o.value, label: o.label, emoji: o.emoji }))]} />
+              <Select value={instrumentId} onChange={setInstrumentId} ariaLabel="Medio de pago" options={[{ value: "", label: "Sin especificar" }, ...instruments]} />
             </div>
           )}
 

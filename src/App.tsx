@@ -58,7 +58,7 @@ import {
 import type { SectionTabDefinition } from "./visual-kit/components";
 import { store, useStore } from "./state/useStore";
 import {
-  accountOptions,
+  accountOptions, instrumentOptions,
   buildMovementInput,
   cardOptions,
   currency,
@@ -115,7 +115,7 @@ const sectionTabs: Partial<Record<RouteId, readonly SectionTabDefinition[]>> = {
   overview: withIcons("overview", [IconCard, IconPeriod]),
   ingresos: withIcons("ingresos", [IconTransactions, IconFilter, IconPeriod]),
   gastos: withIcons("gastos", [IconTransactions, IconFilter, IconPlan, IconPeriod]),
-  cuentas: withIcons("cuentas", [IconOverview, IconTransactions]),
+  cuentas: withIcons("cuentas", [IconOverview, IconTransactions, IconWallet]),
   tarjetas: withIcons("tarjetas", [IconOverview, IconPlan, IconDebt]),
   analisis: ANALYSIS_TABS,
   settings: withIcons("settings", [IconOverview, IconWallet, IconRestore])
@@ -183,6 +183,7 @@ export default function App() {
   const categories = useMemo(() => displayCategories(doc), [doc]);
   const categoryGroups = useMemo(() => displayCategoryGroups(doc), [doc]);
   const accountOpts = useMemo<LedgerOption[]>(() => accountOptions(doc), [doc]);
+  const instrumentOpts = useMemo(() => instrumentOptions(doc), [doc]);
   const cardOpts = useMemo<LedgerOption[]>(() => cardOptions(doc), [doc]);
   const startDayOfMonth = doc.preferences.startDayOfMonth ?? 1;
   const [monthKey, setMonthKey] = useState(() => financialMonthKeyOf(todayISO(), startDayOfMonth));
@@ -475,7 +476,7 @@ export default function App() {
       </main>
 
       <CommandPalette open={cmdOpen} onOpenChange={handleCommandOpenChange} onNavigate={navigate} onAdd={openMovement} onSearch={openSearch} onOpenKit={() => { window.location.hash = "lab"; }} />
-      <TransactionDialog open={dialogOpen} categories={categories} categoryGroups={categoryGroups} accounts={accountOpts} cards={cardOpts} initialType={dialogType} initialMovement={editing} onClose={closeMovement} onSubmit={submitMovement} />
+      <TransactionDialog open={dialogOpen} categories={categories} categoryGroups={categoryGroups} accounts={accountOpts} cards={cardOpts} instruments={instrumentOpts} initialType={dialogType} initialMovement={editing} onClose={closeMovement} onSubmit={submitMovement} />
       {toast && (
         <ToastNotice
           message={toast.message}
@@ -632,7 +633,7 @@ function AnalysisView({ tab, doc, monthKey, transactions, categories, netWorth, 
   const positiveByMedium = byMedium.filter((medium) => medium.amountMinor > 0);
   const byMediumTotal = positiveByMedium.reduce((sum, medium) => sum + medium.amountMinor, 0);
   const mediumRefundOffsets = Math.abs(byMedium.filter((medium) => medium.amountMinor < 0).reduce((sum, medium) => sum + medium.amountMinor, 0));
-  const mediumSegments = positiveByMedium.map((medium, index) => ({ label: mediumKeyLabel(medium.key), value: medium.amountMinor / 100, color: MEDIUM_CHART_COLORS[index % MEDIUM_CHART_COLORS.length] }));
+  const mediumSegments = positiveByMedium.map((medium, index) => ({ label: mediumKeyLabel(medium.key, medium.label), value: medium.amountMinor / 100, color: MEDIUM_CHART_COLORS[index % MEDIUM_CHART_COLORS.length] }));
   const leadMedium = positiveByMedium[0];
   const leadMediumShare = leadMedium && byMediumTotal > 0 ? Math.round((leadMedium.amountMinor / byMediumTotal) * 100) : 0;
   const peakHourAmount = Math.max(...hourBuckets, 0);
@@ -974,7 +975,7 @@ function AnalysisView({ tab, doc, monthKey, transactions, categories, netWorth, 
           className="analysis-patterns-workspace"
           kpis={<>
             <KpiTile label="Hora de mayor gasto" value={peakHour >= 0 ? `${String(peakHour).padStart(2, "0")}:00` : "—"} detail={peakHour >= 0 ? formatMoney(peakHourAmount, "PEN") : "Aún sin horas registradas"} />
-            <KpiTile label="Medio principal" value={leadMedium ? mediumKeyLabel(leadMedium.key) : "—"} detail={leadMedium ? `${leadMediumShare}% · ${formatMoney(leadMedium.amountMinor, "PEN")}` : "Aún sin medios registrados"} />
+            <KpiTile label="Medio principal" value={leadMedium ? mediumKeyLabel(leadMedium.key, leadMedium.label) : "—"} detail={leadMedium ? `${leadMediumShare}% · ${formatMoney(leadMedium.amountMinor, "PEN")}` : "Aún sin medios registrados"} />
             <KpiTile label="Movimientos de gasto" value={String(expenseMovements)} detail={`en ${monthLabelLong(monthKey)}`} />
           </>}
         >

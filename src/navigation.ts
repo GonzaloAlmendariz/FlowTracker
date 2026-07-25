@@ -49,7 +49,8 @@ export const NAVIGATION: readonly RouteDefinition[] = [
     label: "Cuentas",
     tabs: [
       { id: "resumen", label: "Resumen" },
-      { id: "movimientos", label: "Movimientos" }
+      { id: "movimientos", label: "Movimientos" },
+      { id: "medios", label: "Medios", aliases: ["instrumentos"] }
     ]
   },
   {

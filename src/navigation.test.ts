@@ -18,6 +18,8 @@ describe("navigation contract", () => {
     ["#ingresos/recurrentes", "ingresos", "recurrentes", "#ingresos/recurrentes"],
     ["#cuentas", "cuentas", "resumen", "#cuentas/resumen"],
     ["#cuentas/movimientos", "cuentas", "movimientos", "#cuentas/movimientos"],
+    ["#cuentas/medios", "cuentas", "medios", "#cuentas/medios"],
+    ["#cuentas/instrumentos", "cuentas", "medios", "#cuentas/medios"],
     ["#credito", "tarjetas", "resumen", "#credito/resumen"],
     ["#tarjetas", "tarjetas", "resumen", "#credito/resumen"],
     ["#credito/compromisos", "tarjetas", "compromisos", "#credito/compromisos"],
