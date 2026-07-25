@@ -1,0 +1,354 @@
+# FlowTracker Harmony Contract v3 — dashboard composition
+
+```
+Contract: FlowTracker Harmony Contract
+Version:  3.0.0                 Supersedes: 2.2.57 (briefs §8/§9 only)
+Owner:    govern-visual-harmony        Ratified-by (tokens): create-app-identity + human gate
+Baseline: identity 2.3.1 · sha256:0640e656…3d8 · tokens.css verified 2026-07-24
+Status:   Mode A — directed 2026-07-24. Mode B pending the v3 build.
+Mode:     A (direct)
+```
+
+## §0. What this contract does and does not change
+
+Contract 2.2.57 reached **Mode B PASS** on every geometry metric it holds
+(spacing-scale adherence 100%, tokenization 100%, type-scale adherence 100%, zero
+magic values). That result is the reason this contract is an **evolution and not a
+rewrite**: the base-4 ladder, the `--kit-layer-*` stacking ladder, the §7 governed
+exceptions and every behavioural addendum (§11–§69 of v2) **remain in force
+verbatim** and are inherited here by reference.
+
+The diagnosis that motivates v3 is not geometric drift. It is **compositional
+uniformity**: a perfectly tokenized system in which every region resolves to the
+same rectangle, at the same elevation, at the same type weight, on a single content
+column. Adherence was measured; hierarchy was not. v3 adds the missing dimension.
+
+| Layer | v2 status | v3 action |
+| --- | --- | --- |
+| Spacing ladder 0–48 | PASS, 100% | KEEP; add one page-level step |
+| Stacking ladder | PASS | KEEP verbatim |
+| Governed exceptions §7 | PASS | KEEP; two promotions to ladder |
+| Behavioural addenda §11–§69 | PASS | KEEP verbatim, all still binding |
+| **Content grid** | single column | **REPLACE — 12-column dashboard grid** |
+| **Type ceiling** | 28px display | **EXTEND — two dominant steps above it** |
+| **Surface nesting** | undirected | **NEW — three-tier depth rule** |
+| **Density regimes** | undirected | **NEW — two named regimes** |
+| **Page composition** | undirected | **NEW — per-route skeletons (§V3.7)** |
+
+Approved direction under which v3 is authored (human gate, Gonzalo, 2026-07-24):
+**"dashboard cálido con color"** — the PDF's INICIO board governs the composition;
+the eight PDF hexes are a fixed brand seed. Colour meaning stays with
+`create-app-identity`; this contract governs geometry only.
+
+---
+
+## §V3.1 Grid contract — the twelve-column dashboard
+
+**Root cause of the "grid of identical boxes" reading:** the v2 grid declares a
+single content column with `auto-fit` KPI tracks. `auto-fit` cannot express
+dominance — every child negotiates the same track width, so no region can be more
+important than another. A dashboard requires *authored* spans.
+
+| Element | Directive value | Rationale |
+| --- | --- | --- |
+| Base unit | `4px` | unchanged from v2 |
+| Reference module | `8px`; major module `72px` | unchanged |
+| **Content columns** | **12** | the smallest count divisible by 2, 3, 4 and 6 — every span in §V3.7 resolves without a fractional track |
+| **Column gutter** | `--space-6` (24px) | one step below the section gutter, so columns read as *within* a section and sections as *between* |
+| **Row gutter** | `--space-7` (32px) | preserves the v2 section-to-section rhythm |
+| Content gutter (page edge) | `--space-7` (32px) | unchanged from v2 §1 |
+| Content max | `--content-max: 1480px` | unchanged |
+| Fixed rail — nav expanded | `--shell-nav-width: 208px` | unchanged, ratified v1.1.1 |
+| Fixed rail — nav collapsed | `--shell-nav-collapsed: 64px` | unchanged |
+| Fixed rail — analysis context | `--analysis-rail-width: 320px` | unchanged |
+| **Grid collapse — 1180px** | 12 → 8 columns; every `span > 8` becomes full width | keeps a two-up composition alive on the compact desktop window |
+| **Grid collapse — 900px** | 8 → 4 columns; hero spans stay full width | last two-up threshold |
+| **Grid collapse — 640px** | 4 → 1 column, source order | v2 compact rules govern below this point |
+| Approved windows | `1440×932` · `1366×641` | unchanged; both release windows must hold the 12-column grid |
+
+**MUST:**
+
+1. Every route region declares an **explicit span** on the 12-column grid. `auto-fit`
+   and `auto-fill` are prohibited for page-level composition. They remain permitted
+   *inside* a single region for homogeneous repeating children (a chip row, a legend).
+2. Each screen has exactly **one dominant region** — a span of `≥ 7` columns, or a
+   full-width hero — and it is the region that answers the screen's question.
+   A screen with no dominant region is non-conformant.
+3. No screen may place **more than three regions of equal span in sequence**. Three
+   equal thirds is a governed pattern; four or more equal blocks is the uniformity
+   failure this contract exists to remove.
+4. Column edges resolve to a stable x-coordinate set. A region's span may change
+   between breakpoints; its left edge may not drift off the column rail.
+
+## §V3.2 Spacing scale — one page-level step added
+
+The ladder is correct and stays. Dashboard composition needs one step above 48px to
+separate *page regions* from *sections within a region*, without which the hero band
+and the following content collapse into the same rhythm.
+
+| Token | Value | Direct its use for |
+| --- | --- | --- |
+| `--space-1` … `--space-9` | 4 … 48 | **unchanged from v2 §2, all uses verbatim** |
+| **`--space-10`** | **64px** | **[ADD]** page-region separation: hero band → content grid, and the top inset of the first region under the route header |
+
+`64px` is already a v2 §7 governed exception (`16×4 = 8×8`, module-commensurate) used
+for `--shell-nav-collapsed`. This directive **promotes it from exception to ladder
+step**; it is not a new proportion entering the system.
+
+**MUST:** no spacing value outside `--space-0..10` except the inherited §7 exceptions.
+
+## §V3.3 Type scale — extend the ceiling, retire mono for money
+
+Two failures, one cause. The scale tops out at `--text-display: 28px`, only 1.27×
+above `--text-title: 22px`. A KPI value and a section heading therefore land within
+one step of each other, and no figure on any screen can carry a screen. Separately,
+financial values render in `--font-data` (monospace), which reads as a terminal
+rather than as a consumer product.
+
+| Token | Value | Direct its use for |
+| --- | --- | --- |
+| **`--text-hero`** | **46px** | **[ADD]** the single dominant figure per screen: carousel card balance, route-level headline metric. At most **one** per viewport. |
+| **`--text-metric`** | **36px** | **[ADD]** primary KPI values in the hero band and dominant region |
+| `--text-display` | 28px | KEEP — secondary metric values, route titles |
+| `--text-title` | 22px | KEEP — panel titles, dialog titles |
+| `--text-section` | 17px | KEEP — section headings, list-row emphasis |
+| `--text-body` / `-medium` | 15px | KEEP |
+| `--text-note` | 13px | KEEP — row metadata |
+| `--text-foot` | 12px | KEEP — labels above values |
+| `--text-micro` | 11px | KEEP — axis, eyebrow, legal |
+
+Ratios: `11 · 12 · 13 · 15 · 17 · 22 · 28 · 36 · 46` — the added steps continue the
+existing ~1.28 progression above 22px rather than inventing a second scale.
+
+**MUST:**
+
+1. Exactly **one** `--text-hero` occurrence per viewport. Two hero figures on one
+   screen is a hierarchy failure, not a design choice.
+2. A KPI **value** and its **label** are always separated by at least **three** scale
+   steps (`--text-metric` / `--text-foot` = five steps; `--text-display` /
+   `--text-foot` = four). Value and label within two steps is non-conformant.
+3. Financial figures use the **interface family with `font-variant-numeric:
+   tabular-nums`**, never the monospace family. `--font-data` is retained for
+   identifiers, hashes, codes and technical metadata only.
+4. Type steps only on `--text-*`. No literal font-size at any call site.
+
+## §V3.4 Surface and depth — three tiers, strict nesting
+
+**Root cause of "everything is the same box":** the app has surface tokens but no
+rule stating which surface may contain which, so every region independently chose
+`surface-paper` + `1px` border. Depth is a composition property; it is governed here.
+
+| Tier | Role | Depth treatment | May contain |
+| --- | --- | --- | --- |
+| **T0 — canvas** | the page field | no border, no shadow; carries the background layering of §V3.5 | T1 only |
+| **T1 — region** | a page region: hero band, section shell, panel | one structural surface + `--shadow-soft`; hairline border optional, never both a heavy border and a shadow | T2 and bare content |
+| **T2 — object** | a discrete object inside a region: KPI tile, bank card, list row, chart host | tone or tint contrast against T1 + at most `--shadow-low`; a T2 that needs a border does not also carry a shadow | bare content only |
+
+**MUST:**
+
+1. **Maximum nesting depth is T2.** A card inside a card inside a card is prohibited.
+   Where the content demands a third level, it is expressed by **space and tone**, not
+   by a fourth framed surface.
+2. A T1 region and the T2 objects inside it **may not share the same fill**. If they
+   do, the border is doing all the work and the composition reads flat — the failure
+   diagnosed in the 2.3.1 runtime.
+3. `--shadow-medium`, `--shadow-high`, `--shadow-popover` are reserved for genuinely
+   overlapping layers (dialog, popover, dragged card). A resting region may not use
+   them. Inherited verbatim from the identity's elevation principle.
+4. Hover lift stays at `translateY(-1px)` with `--shadow-medium`, returning in
+   `--motion-fast`. Inherited from v2.
+
+**Radius ladder — regraduated for the dashboard register.** The reference board's
+surfaces are visibly softer than the current 14/16px pair, and the ASPECTO note is
+explicit ("todos los bordes redondeados"). Radius is geometry and is directed here:
+
+| Token | v2 value | v3 directive | Applies to |
+| --- | ---: | ---: | --- |
+| `--radius-control` | 10px | **10px — KEEP** | inputs, buttons, chips, nav items |
+| `--radius-card` | 14px | **16px — CHANGE** | T2 objects: KPI tile, list-row host, chart host |
+| `--radius-panel` | 16px | **20px — CHANGE** | T1 regions: section shells, panels |
+| `--radius-overlay` | 20px | **24px — CHANGE** | dialogs, popovers, command panel |
+| **`--radius-hero`** | — | **28px — ADD** | the bank card and the hero band only |
+| `--radius-round` | 999px | KEEP | pills, avatars, round targets |
+
+The ladder stays strictly ascending with T-tier: control < card(T2) < panel(T1) <
+overlay < hero. A surface's radius now *encodes* its tier, which is the repetition
+principle doing structural work.
+
+## §V3.5 Background — the ASPECTO layering
+
+The PDF's ASPECTO board directs "un degradado de claro a oscuro desde el lateral
+izquierdo, una vista sutil". The 2.3.1 canvas is a single flat fill. Directed
+composition (values are `create-app-identity`'s to ratify; the **layering geometry**
+is directed here):
+
+1. **Layer 0 — field.** The canvas token, full bleed.
+2. **Layer 1 — lateral gradient.** A horizontal gradient anchored to the **left**
+   edge, resolving to transparent by **`38%`** of the content width. It is a *field*
+   effect: it must never coincide with a region boundary, and no region edge may be
+   readable from the gradient alone.
+3. **Layer 2 — rail material.** The navigation rail carries its own light→dark
+   vertical gradient (v2 §8 `--gradient-rail`), distinct from layer 1 and not
+   continuous with it.
+4. **Layer 3 — regions.** T1 surfaces per §V3.4.
+
+**MUST:** the background carries **no** structural information — no content edge, no
+grouping, no state. Removing layers 1–2 entirely must leave the composition fully
+legible. Total background contrast range stays within **6%** luminance so the field
+never competes with T1 surfaces.
+
+## §V3.6 Density regimes
+
+Uniform padding across regions of different information density is the third cause of
+the flat reading. Two named regimes, both drawn from the ladder:
+
+| Regime | Region padding | Object padding | Row padding | Object gap | Direct it for |
+| --- | --- | --- | --- | --- | --- |
+| **Presentation** | `--space-7` | `--space-6` | `--space-4` | `--space-6` | hero band, dominant region, empty states, Metas, Inicio |
+| **Working** | `--space-6` | `--space-4` | `--space-3` | `--space-4` | ledgers, tables, Gastos/Ingresos/Cuentas lists, Análisis instruments, Ajustes |
+
+**MUST:**
+
+1. A regime is chosen **per region** and applies to every descendant of that region.
+   Two regimes may not interleave inside one region.
+2. The v2 proximity rule survives inside both: between-group gap ÷ within-group gap
+   `≥ 1.5`, both ladder tokens.
+3. The v2 ordering survives inside both: region padding > object padding > row padding.
+
+## §V3.7 Per-route composition skeletons
+
+Binding page composition for the eight routes. Spans are 12-column; navigation and
+route structure are **out of scope and unchanged**. `H` marks the dominant region.
+
+| Route | Band 1 | Band 2 | Band 3 | Regime |
+| --- | --- | --- | --- | --- |
+| **Inicio · Tarjetas** | `H` bank-card carousel **7** + card detail **5** | KPI trio **4·4·4** | recent movements **7** + budget pulse **5** | Presentation |
+| **Inicio · Calendario** | month calendar `H` **8** + selected-day detail **4** | day legend + key dates **12** | — | Presentation |
+| **Ingresos** | `H` entered-vs-projected hero **12** (headline figure + inline trend) | source composition **5** + ledger **7** | — | Working |
+| **Gastos** | KPI trio **4·4·4** | `H` ledger **8** + fixed-vs-flexible composition **4** | — | Working |
+| **Cuentas** | `H` net-worth hero **7** + currency split **5** | account list **8** + liquidity close **4** | — | Working |
+| **Crédito** | `H` card carousel **7** + cycle state **5** | statement consumos **7** + payments **5** | — | Presentation |
+| **Metas** | `H` aggregate progress hero **12** | goal cards **4·4·4** (wrapping) | — | Presentation |
+| **Análisis** | KPI band **3·3·3·3** | `H` primary instrument **8** + context rail **4** | secondary instruments **6·6** | Working |
+| **Ajustes** | section index **4** + `H` active section **8** | — | — | Working |
+
+**MUST:**
+
+1. Every band's spans sum to 12 at the desktop windows.
+2. The dominant region is the **first** meaningful region in DOM order on every route
+   except Gastos and Análisis, where a KPI band legitimately precedes it.
+3. Band 1 of every route sits `--space-10` below the route header; bands are separated
+   by `--space-7`.
+4. A route with a single band must fill its vertical canvas (standing user rule: every
+   section fills the window; the v2 §16 intrinsic-height rules remain binding).
+
+## §V3.8 Composition rules — inherited, with three additions
+
+Principles 3–8 as directed in v2 §3 remain binding verbatim. Additions:
+
+- **Alignment (3) +** column edges are the primary rail. A region's inner content
+  aligns to its own left edge; a region may not visually align to a *neighbouring*
+  region's inner content across a gutter.
+- **Repetition (5) +** radius now encodes tier (§V3.4). Two surfaces at the same tier
+  with different radii is non-conformant, and a radius may not be chosen for effect.
+- **Hierarchy (8) +** each screen ranks its regions **1-2-3** by span × type step ×
+  tier. If two regions tie for rank 1, the screen has no dominant region and fails §V3.1.
+
+## §V3.9 Metrics Mode B will hold
+
+| Metric | Target |
+| --- | --- |
+| Spacing-scale adherence | 100% (no regression from v2) |
+| Tokenization rate | 100% (no regression from v2) |
+| Type-scale adherence | 100% |
+| Distinct magic values | 0 |
+| `auto-fit`/`auto-fill` at page level | 0 occurrences |
+| Routes with exactly one dominant region | 8 / 8 |
+| Maximum surface nesting depth | ≤ T2 on every route |
+| `--text-hero` occurrences per viewport | ≤ 1 |
+| Regions where value/label type gap < 3 steps | 0 |
+| Monospace on a financial figure | 0 occurrences |
+
+---
+
+## §V3.10 Builder brief A → `create-app-identity` (token directives)
+
+```
+KEEP  --space-0..9          0,4,8,12,16,20,24,32,40,48    ladder correct; every recipe draws from it
+KEEP  --shell-nav-width 208 · --shell-nav-collapsed 64 · --analysis-rail-width 320 · --content-max 1480
+KEEP  --radius-control 10 · --radius-round 999
+KEEP  --text-display 28 · --text-title 22 · --text-section 17 · --text-body 15
+      · --text-note 13 · --text-foot 12 · --text-micro 11
+KEEP  every --kit-layer-* stacking value and every v2 §7 governed exception
+
+ADD   --space-10          64px    §V3.2 page-region separation; = 16×4 = 8×8;
+                                   promotes the existing module exception to a ladder step
+                                   audit-hook: hero band → content grid gap measures 64px
+
+ADD   --text-metric       36px    §V3.3 primary KPI value; continues the 1.28 progression above 28
+                                   audit-hook: KPI value/label gap ≥ 3 scale steps on every route
+ADD   --text-hero         46px    §V3.3 the single dominant figure per screen
+                                   audit-hook: ≤ 1 occurrence per viewport
+
+CHANGE --radius-card      14px → 16px    §V3.4 T2 objects
+CHANGE --radius-panel     16px → 20px    §V3.4 T1 regions
+CHANGE --radius-overlay   20px → 24px    §V3.4 overlays
+ADD    --radius-hero      28px           §V3.4 bank card and hero band only
+                                   audit-hook: radius ascends strictly control<card<panel<overlay<hero
+
+ADD   --grid-columns      12      §V3.1 content grid column count
+ADD   --grid-gutter-x     var(--space-6)   §V3.1 column gutter
+ADD   --grid-gutter-y     var(--space-7)   §V3.1 row gutter
+                                   audit-hook: zero page-level auto-fit/auto-fill
+```
+
+Directives below are **filed for coordination only** — colour, material and
+typographic *meaning* are `create-app-identity`'s jurisdiction, not this contract's:
+
+```
+TYPOGRAPHY  route financial figures to the interface family + tabular-nums;
+            restrict --font-data to identifiers and technical metadata (§V3.3 MUST 3)
+SURFACE     the three-tier surface set of §V3.4 needs distinct fills for T1 and T2
+            in both themes; a shared fill breaks the depth rule
+BACKGROUND  --gradient-lateral: left-anchored horizontal field gradient, resolving by
+            38% of content width, ≤6% luminance range (§V3.5 layer 1)
+BACKGROUND  --gradient-rail: retained from v2 §8, vertical, rail-only (§V3.5 layer 2)
+COLOUR      the eight PDF hexes are a fixed seed; derived tints/shades/state ramps and
+            the dark-theme mapping are create-app-identity's to author and approve
+```
+
+## §V3.11 Builder brief B → `build-branded-react-app` (implementation brief)
+
+```
+1.  Consume tokens only. Zero literals equal to a token value at any call site. The v2
+    100%/100%/100% census may not regress; §V3.9 is measured against it.
+
+2.  Replace page-level auto-fit/auto-fill with the §V3.1 twelve-column grid. Author the
+    §V3.7 spans per route. Every band sums to 12; collapses at 1180 / 900 / 640.
+
+3.  Hold §V3.4 surface tiers. Maximum nesting T2. A T1 region and its T2 children never
+    share a fill. Radius encodes tier. Retire every resting use of --shadow-medium+.
+
+4.  Apply §V3.6 density regimes per region — Presentation on Inicio/Crédito/Metas,
+    Working on Ingresos/Gastos/Cuentas/Análisis/Ajustes. One regime per region.
+
+5.  Implement the §V3.3 type contract: exactly one --text-hero per viewport, KPI
+    value/label ≥ 3 scale steps, and no monospace on a financial figure anywhere.
+
+6.  Implement §V3.5 background layering as a pure field effect. The composition must
+    read identically with layers 1–2 removed.
+
+7.  Every v2 addendum §11–§69 remains binding: calendar semantics, chart geometry pins,
+    destructive-confirmation family, field validation, overlay depth ladder, month
+    picker, command-palette priority, emoji picker, theme continuity, route-scroll
+    reset, intrinsic Overview height. This is a visual rebuild, not a behavioural one —
+    a regression in any of them is a v3 failure.
+
+8.  Navigation is out of scope. src/navigation.ts, the eight routes, their nested hashes
+    and their aliases are frozen for this contract.
+
+9.  Extend the living catalog at #lab with the new tier/grid/type specimens so Mode B
+    can audit them directly.
+
+10. Deliver at contract 3.0.0. Mode B audits this build against §V3.9.
+```
