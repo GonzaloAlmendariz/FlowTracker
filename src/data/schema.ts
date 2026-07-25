@@ -40,6 +40,8 @@ const creditCard = z.looseObject({
   openingDebtMinorByCurrency: z.record(z.string(), minor.nonnegative()).optional(),
   closingDay: z.number().int(),
   dueDay: z.number().int(),
+  annualRatePercent: z.number().nonnegative().optional(),
+  minimumPaymentPercent: z.number().positive().max(100).optional(),
   updatedAt: z.number()
 });
 const recurringRule = z.looseObject({

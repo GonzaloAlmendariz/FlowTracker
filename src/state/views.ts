@@ -16,6 +16,7 @@ import {
   cardDebtInLineCurrency,
   cardDebtTrend,
   cardLineCurrency,
+  creditCostReading,
   currentStatementBalance,
   futureInstallmentBalance,
   installmentOutlook,
@@ -435,6 +436,62 @@ export const commitmentsView = (doc: ProfileDocument, horizonMonths = 12, today 
       nextDueLabel: plan.nextDueMonth ? monthLabelOf(plan.nextDueMonth) : undefined
     }))
   };
+};
+
+// ---- Crédito › costo de financiamiento -----------------------------------------
+
+export interface CreditCostView {
+  cardId: string;
+  cardName: string;
+  currency: string;
+  revolvingMinor: Minor;
+  revolvingLabel: string;
+  /** False when the card has no TEA on file: the reading stops at the balance. */
+  rateStated: boolean;
+  rateLabel?: string;
+  monthlyInterestLabel?: string;
+  minimumLabel?: string;
+  payoffMonths?: number;
+  payoffLabel?: string;
+  payoffInterestLabel?: string;
+  amortizes?: boolean;
+}
+
+export const payoffDurationLabel = (months: number): string => {
+  if (months < 12) return `${months} ${months === 1 ? "mes" : "meses"}`;
+  const years = Math.floor(months / 12);
+  const rest = months % 12;
+  const yearPart = `${years} ${years === 1 ? "año" : "años"}`;
+  return rest === 0 ? yearPart : `${yearPart} y ${rest} ${rest === 1 ? "mes" : "meses"}`;
+};
+
+export const creditCostViews = (doc: ProfileDocument, today = todayISO()): CreditCostView[] => {
+  const out: CreditCostView[] = [];
+  for (const card of doc.creditCards.filter(live)) {
+    for (const currency of cardCurrencies(card)) {
+      const reading = creditCostReading(doc, card.id, currency, today);
+      if (!reading || reading.revolvingMinor <= 0) continue;
+      const payoff = reading.payoff;
+      out.push({
+        cardId: card.id,
+        cardName: card.name,
+        currency,
+        revolvingMinor: reading.revolvingMinor,
+        revolvingLabel: formatMoney(reading.revolvingMinor, currency),
+        rateStated: reading.annualRatePercent != null,
+        rateLabel: reading.annualRatePercent != null
+          ? `${reading.annualRatePercent}% TEA · ${reading.monthlyRatePercent!.toFixed(2)}% mensual`
+          : undefined,
+        monthlyInterestLabel: reading.monthlyInterestMinor != null ? formatMoney(reading.monthlyInterestMinor, currency) : undefined,
+        minimumLabel: reading.minimumPaymentMinor != null ? formatMoney(reading.minimumPaymentMinor, currency) : undefined,
+        payoffMonths: payoff?.amortizes ? payoff.months : undefined,
+        payoffLabel: payoff ? (payoff.amortizes ? payoffDurationLabel(payoff.months) : "No se amortiza") : undefined,
+        payoffInterestLabel: payoff?.amortizes ? formatMoney(payoff.totalInterestMinor, currency) : undefined,
+        amortizes: payoff?.amortizes
+      });
+    }
+  }
+  return out.sort((a, b) => b.revolvingMinor - a.revolvingMinor);
 };
 
 // ---- Ahorros -------------------------------------------------------------------

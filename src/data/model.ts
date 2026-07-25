@@ -171,6 +171,11 @@ export interface CreditCard extends Versioned {
   openingDebtMinor: Minor; // >= 0
   openingDebtMinorByCurrency?: Record<string, Minor>;
   openingAsOf: string;
+  /** Contractual TEA (tasa efectiva anual) as a percent, e.g. 89.9. Optional: every
+   *  cost reading degrades to "not stated" without it, never to a guessed rate. */
+  annualRatePercent?: number;
+  /** Minimum payment as a percent of the statement balance, e.g. 5. */
+  minimumPaymentPercent?: number;
   colorRole: ColorRole;
   iconKey: IconKey;
   emoji?: string;

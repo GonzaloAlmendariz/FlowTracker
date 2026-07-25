@@ -28,15 +28,19 @@ published product destination (see the ADRs).
     importer **with quarantine**. `src/sync/` LWW merge generalized over all arrays + schema
     guard. **37+ unit tests (vitest, `npm test`).**
   - **UI (`src/`)**: 8 stable top-level routes — Inicio · Ingresos · Gastos · Cuentas · Crédito ·
-    Metas · Análisis · Ajustes. Inicio (`Tarjetas` / `Calendario`), Gastos, Análisis and Ajustes have canonical nested hashes and legacy
+    Metas · Análisis · Ajustes. Inicio (`Tarjetas` / `Calendario`), Gastos, Cuentas,
+    Crédito (`Resumen` / `Compromisos`), Análisis and Ajustes have canonical nested hashes and legacy
     aliases. View-models live in `src/state/display.ts` + `src/state/views.ts`; domain sections in
     `src/components/Domains.tsx` (Cuentas/Crédito/Metas), `Flows.tsx`
     (Ingresos/Gastos), `Planner.tsx` (categorías+macrogrupos); shared `TransactionList.tsx`
     with payment badges (Débito {cuenta} / Crédito {tarjeta}); viz primitives in `KpiTile.tsx`
     (KpiTile/Sparkline/HourHeatMap/ProgressRing); emoji picker (`EmojiField.tsx`); guidance
     layer `src/lib/guidance.ts` (factual, disclaimer, no investment); profiles (single-owner
-    shared view). **Crédito** shows each card's ledger — consumos (from Gastos, by statement)
-    + pagos/adelantos (from Cuentas). Sections cross-reference by design.
+    shared view). **Crédito › Resumen** shows each card's ledger — consumos (from Gastos, by
+    statement) + pagos/adelantos (from Cuentas). **Crédito › Compromisos** is the forward half:
+    installments are amortized one quota per statement (`cardCharges`), so
+    `deuda = pago de este mes + próximo estado + cuotas futuras` reconciles exactly, plus the
+    cost of revolving from each card's optional TEA / pago mínimo. Sections cross-reference by design.
   - **Still deferred:** release-grade human identity freeze, first-click/findability sessions,
     reconciliation/recurrence/month-close data contracts, and real multi-user sync. Emoji
     personalization is ratified and accessible. Unit, behavior, accessibility, Kit, house and
