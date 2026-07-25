@@ -53,7 +53,9 @@ import {
   StatusBanner, ToastNotice, ChartLoading, ProfileSelectionHub, ProfilesInstrument, DataResilienceWorkspace,
   OverviewBudgetInstrument, OverviewRecentActivity,
   AnalysisTrendsInstrument, AnalysisBudgetInstrument, AnalysisFixedCommitments, AnalysisPatternsInstrument, AnalysisTemporalPressureInstrument,
-  AnalysisFinancialHealthInstrument, AnalysisIncomeMarginInstrument, AnalysisIncomeStructurePanel, AnalysisDebtSavingsInstrument, AnalysisCashLowInstrument, AnalysisExpenseActivityInstrument, AnalysisCommitmentBurdenPanel, AnalysisReportInstrument, AnalysisIndicatorsInstrument, AnalysisKpiWorkspace, KIT_IDENTITY_VERSION
+  AnalysisFinancialHealthInstrument, AnalysisIncomeMarginInstrument, AnalysisIncomeStructurePanel, AnalysisDebtSavingsInstrument, AnalysisCashLowInstrument, AnalysisExpenseActivityInstrument, AnalysisCommitmentBurdenPanel, AnalysisReportInstrument, AnalysisIndicatorsInstrument, AnalysisKpiWorkspace, KIT_IDENTITY_VERSION,
+  DateField,
+  FieldError
 } from "./visual-kit/components";
 import type { SectionTabDefinition } from "./visual-kit/components";
 import { store, useStore } from "./state/useStore";
@@ -81,7 +83,7 @@ import { formatMoney, parseMoneyToMinor } from "./data/money";
 import { financialMonthKeyOf, financialMonthRange, isWithinRange, localNoon, todayISO } from "./data/dates";
 import { dayMonthLabel, monthLabelLong, monthLabelShort } from "./data/format";
 import { guidance, GUIDANCE_DISCLAIMER, type GuidanceItem } from "./lib/guidance";
-import type { Profile, ProfileDocument } from "./data/model";
+import type { ManualFxRate, Profile, ProfileDocument } from "./data/model";
 import { parseBackup } from "./data/schema";
 import {
   NAVIGATION,
@@ -216,6 +218,8 @@ export default function App() {
   const setMotion = useCallback((value: boolean) => savePreference("motion", value), [savePreference]);
   const setCompact = useCallback((value: boolean) => savePreference("compact", value), [savePreference]);
   const setTheme = useCallback((value: "light" | "dark") => savePreference("theme", value), [savePreference]);
+  // Manual, dated FX (ADR-0003): the user states the rate, the app never fetches one.
+  const setManualFxRate = useCallback((rate: ManualFxRate | undefined) => savePreference("manualFxRate", rate), [savePreference]);
   const setStartDayOfMonth = useCallback((value: number) => {
     if (savePreference("startDayOfMonth", value)) {
       setMonthKey(financialMonthKeyOf(todayISO(), value));
@@ -470,7 +474,7 @@ export default function App() {
             {route === "tarjetas" && <CreditView doc={doc} tab={subTab} />}
             {route === "metas" && <SavingsView doc={doc} />}
             {route === "analisis" && <AnalysisView tab={subTab} doc={doc} monthKey={monthKey} transactions={visibleTransactions} categories={categories} netWorth={netWorth} accrual={accrual} baseCurrency={activeProfileCurrency} />}
-            {route === "settings" && <SettingsView tab={subTab} document={doc} motion={motion} compact={compact} theme={theme} startDayOfMonth={startDayOfMonth} setTheme={setTheme} setMotion={setMotion} setCompact={setCompact} setStartDayOfMonth={setStartDayOfMonth} onExport={exportBackup} onRestore={restoreBackup} onReset={() => { const reset = store.resetActiveToSeed(); setToast({ message: reset ? "Datos y preferencias restablecidos al conjunto inicial." : store.getSnapshot().notice?.message ?? "No se pudieron restablecer los datos.", tone: reset ? "success" : "error" }); return reset; }} profiles={snapshot.registry.profiles} activeProfileId={snapshot.registry.activeProfileId} />}
+            {route === "settings" && <SettingsView tab={subTab} document={doc} motion={motion} compact={compact} theme={theme} startDayOfMonth={startDayOfMonth} manualFxRate={doc.preferences.manualFxRate} setManualFxRate={setManualFxRate} setTheme={setTheme} setMotion={setMotion} setCompact={setCompact} setStartDayOfMonth={setStartDayOfMonth} onExport={exportBackup} onRestore={restoreBackup} onReset={() => { const reset = store.resetActiveToSeed(); setToast({ message: reset ? "Datos y preferencias restablecidos al conjunto inicial." : store.getSnapshot().notice?.message ?? "No se pudieron restablecer los datos.", tone: reset ? "success" : "error" }); return reset; }} profiles={snapshot.registry.profiles} activeProfileId={snapshot.registry.activeProfileId} />}
           </fx.div>
         )}
       </main>
@@ -1282,7 +1286,76 @@ function AnalysisView({ tab, doc, monthKey, transactions, categories, netWorth, 
   );
 }
 
-function SettingsView({ tab, document, motion, compact, theme, startDayOfMonth, setTheme, setMotion, setCompact, setStartDayOfMonth, onExport, onRestore, onReset, profiles, activeProfileId }: { tab: string; document: ProfileDocument; motion: boolean; compact: boolean; theme: "light" | "dark"; startDayOfMonth: number; setTheme: (value: "light" | "dark") => void; setMotion: (value: boolean) => void; setCompact: (value: boolean) => void; setStartDayOfMonth: (value: number) => void; onExport: () => void; onRestore: (data: ProfileDocument) => boolean; onReset: () => boolean; profiles: Profile[]; activeProfileId: string }) {
+// Manual, dated exchange rate (ADR-0003). The app NEVER fetches a rate: the user
+// states what they are using, and every figure derived from it is labelled estimated
+// with its date, so a stale rate can never pass for a fact.
+function ExchangeRateRow({ rate, onChange }: { rate?: ManualFxRate; onChange: (rate: ManualFxRate | undefined) => void }) {
+  const [editing, setEditing] = useState(false);
+  const [value, setValue] = useState(rate?.rates.USD != null ? String(rate.rates.USD) : "");
+  const [asOf, setAsOf] = useState(rate?.asOf ?? todayISO());
+  const [error, setError] = useState<string | undefined>(undefined);
+
+  const save = () => {
+    const parsed = Number(value.replace(",", "."));
+    if (!Number.isFinite(parsed) || parsed <= 0) {
+      setError("Ingresa un tipo de cambio mayor que cero, por ejemplo 3.75.");
+      return;
+    }
+    onChange({ base: "PEN", rates: { USD: parsed }, asOf });
+    setError(undefined);
+    setEditing(false);
+  };
+
+  const detail = rate?.rates.USD != null
+    ? `1 USD = S/ ${rate.rates.USD} · declarado el ${rate.asOf}`
+    : "Sin definir: los totales en dólares no se convierten";
+
+  return (
+    <>
+      <SettingRow icon={IconBalance} title="Tipo de cambio manual" detail={detail}>
+        <button className="button-secondary" type="button" onClick={() => setEditing(!editing)} aria-expanded={editing}>
+          {editing ? "Cerrar" : rate ? "Cambiar" : "Definir"}
+        </button>
+      </SettingRow>
+      {editing && (
+        <form
+          className="inline-category-form panel-form fx-form"
+          onSubmit={(event) => { event.preventDefault(); save(); }}
+        >
+          <label className={`field ${error ? "is-error" : ""}`}>
+            <span>1 USD equivale a</span>
+            <span className="input-affix">
+              <b>S/</b>
+              <input
+                inputMode="decimal"
+                value={value}
+                onChange={(event) => { setValue(event.target.value); setError(undefined); }}
+                placeholder="3.75"
+                aria-label="Soles por cada dólar"
+                aria-invalid={Boolean(error)}
+              />
+            </span>
+            <FieldError id="fx-rate-error">{error}</FieldError>
+          </label>
+          <div className="field">
+            <span>Vigente desde</span>
+            <DateField value={asOf} onChange={setAsOf} ariaLabel="Fecha del tipo de cambio" />
+          </div>
+          <button className="button-primary" type="submit">Guardar tipo de cambio</button>
+          {rate && (
+            <button
+              className="button-secondary"
+              type="button"
+              onClick={() => { onChange(undefined); setValue(""); setEditing(false); }}
+            >Quitar</button>
+          )}
+        </form>
+      )}
+    </>
+  );
+}
+
+function SettingsView({ tab, document, motion, compact, theme, startDayOfMonth, manualFxRate, setManualFxRate, setTheme, setMotion, setCompact, setStartDayOfMonth, onExport, onRestore, onReset, profiles, activeProfileId }: { tab: string; document: ProfileDocument; motion: boolean; compact: boolean; theme: "light" | "dark"; startDayOfMonth: number; manualFxRate?: ManualFxRate; setManualFxRate: (rate: ManualFxRate | undefined) => void; setTheme: (value: "light" | "dark") => void; setMotion: (value: boolean) => void; setCompact: (value: boolean) => void; setStartDayOfMonth: (value: number) => void; onExport: () => void; onRestore: (data: ProfileDocument) => boolean; onReset: () => boolean; profiles: Profile[]; activeProfileId: string }) {
   const previewKey = financialMonthKeyOf(todayISO(), startDayOfMonth);
   const previewRange = financialMonthRange(previewKey, startDayOfMonth);
   const preview = `${monthLabelLong(previewKey)}: ${dateLabel.format(localNoon(previewRange.startDate))} – ${dateLabel.format(localNoon(previewRange.endDate))}`;
@@ -1307,6 +1380,7 @@ function SettingsView({ tab, document, motion, compact, theme, startDayOfMonth, 
         <section className="paper-section route-surface settings-section">
           <SectionHeading eyebrow="FORMATO LOCAL" title="Reglas del perfil" />
           <SettingRow icon={IconBalance} title="Moneda" detail="Sol peruano, configuración local del producto"><span className="setting-value">PEN</span></SettingRow>
+          <ExchangeRateRow rate={manualFxRate} onChange={setManualFxRate} />
           <SettingRow icon={IconPeriod} title="Inicio del mes financiero" detail={preview}>
             <div className="setting-period-select">
               <Select
