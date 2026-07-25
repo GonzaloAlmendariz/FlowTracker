@@ -17,6 +17,7 @@ import { ProgressTrack } from "./ProgressTrack";
 import { ChartLoading, StatusBanner } from "./FeedbackPrimitives";
 import { GUIDANCE_DISCLAIMER } from "../lib/guidance";
 import { LoansView } from "./Loans";
+import { InstrumentsView } from "./Instruments";
 import { DomainPanel, PanelHeading } from "./ProductPrimitives";
 
 const BarChart = lazy(() => import("../visual-kit/charts").then((m) => ({ default: m.BarChart })));
@@ -151,6 +152,8 @@ export function AccountsView({ doc, profile, profiles = [], tab = "resumen" }: {
     }
     setName(""); setBankName(""); setOpening(""); setKind("bank"); setHolderProfileIds([]); setAccountErrors({}); setAdding(false);
   };
+
+  if (active === "medios") return <InstrumentsView doc={doc} />;
 
   return (
     <div className="domain-view" id="accounts-panel" role="tabpanel" aria-label={active === "movimientos" ? "Movimientos de Cuentas" : "Resumen de Cuentas"}>

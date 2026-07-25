@@ -21,7 +21,15 @@ export type ExpenseBehavior = "fixed" | "flexible";
 export type PaymentMethod = "debit" | "credit"; // accounting split: draws from account vs raises card debt
 // The INSTRUMENT used, INDEPENDENT of the funding account. e.g. an expense funded by
 // the BCP soles account but paid via Yape → accountId = BCP, paymentMedium = "yape".
+/** LEGACY (pre-instrument) medium key. Retained so old documents keep importing; new
+ *  movements carry `instrumentId` instead. See PaymentInstrument. */
 export type PaymentMedium = "transfer" | "debit-card" | "yape" | "plin" | "cash" | "other";
+
+// How an instrument moves money. A WALLET (Yape, Llave) is an app that may hold its own
+// balance or draw from its bank account; a TRANSFER rail (Plin, interbancaria) always
+// moves money straight out of the account you use it from. Neither is a bank, and
+// neither is an account: they are the INSTRUMENT, not the store of value.
+export type InstrumentKind = "wallet" | "transfer" | "card" | "cash" | "other";
 export type IncomeKind = "sueldo" | "grati" | "cts" | "utilidades" | "bono" | "otro";
 
 export type AccountKind = "bank" | "wallet" | "cash";
@@ -103,7 +111,8 @@ export interface IncomeMovement extends MovementBase {
   accountId: string;
   sourceId: string;
   categoryId?: string;
-  paymentMedium?: PaymentMedium; // how it arrived (transfer, Yape, cash…), independent of accountId
+  paymentMedium?: PaymentMedium; // LEGACY; superseded by instrumentId
+  instrumentId?: string; // how it arrived (transfer, Yape, cash…), independent of accountId
   incomeKind?: IncomeKind;
   extraordinary?: boolean; // grati/CTS/utilidades — de-seasonalizes the average
   grossAmountMinor?: Minor; // independents: gross before withholding (metadata)
@@ -116,7 +125,8 @@ export interface ExpenseMovement extends MovementBase {
   accountId?: string; // required when paymentMethod === "debit" — the FUNDING account
   cardId?: string; // required when paymentMethod === "credit"
   cardCurrency?: string; // required for new purchases on a multi-currency card
-  paymentMedium?: PaymentMedium; // the INSTRUMENT (Yape/Plin/débito/efectivo…), independent of accountId
+  paymentMedium?: PaymentMedium; // LEGACY; superseded by instrumentId
+  instrumentId?: string; // the INSTRUMENT (Yape/Plin/débito/efectivo…), independent of accountId
   categoryId: string;
   behavior: ExpenseBehavior;
   recurringRuleId?: string;
@@ -186,6 +196,26 @@ export interface CreditCard extends Versioned {
 // relative. Amortizing, not revolving — a fixed installment and a declining balance,
 // with no credit line and no statement cycle. The balance is DERIVED from the opening
 // anchor, accrued interest and the payments actually recorded (see selectors).
+// A payment instrument the user configures — never a hardcoded list. This is what
+// lets "Yape → mi cuenta BCP" and "Plin → mi cuenta Interbank" be FACTS about this
+// user's setup instead of assumptions baked into the app. `accountId` is the relation
+// that makes an instrument's spending traceable to the money that funded it.
+export interface PaymentInstrument extends Versioned {
+  name: string;
+  kind: InstrumentKind;
+  /** The account whose money this instrument moves. Optional: an instrument can be
+   *  declared before deciding which account funds it. */
+  accountId?: string;
+  /** Who operates it (BCP, Interbank…) — informative when no account is linked. */
+  issuerName?: string;
+  /** Legacy medium this instrument replaces, so old movements resolve to it. */
+  legacyMedium?: PaymentMedium;
+  colorRole: ColorRole;
+  iconKey: IconKey;
+  emoji?: string;
+  archived?: boolean;
+}
+
 export interface Loan extends Versioned {
   name: string;
   lenderName?: string;
@@ -319,6 +349,7 @@ export interface ProfileDocument {
   accounts: Account[];
   creditCards: CreditCard[];
   loans: Loan[];
+  paymentInstruments: PaymentInstrument[];
   savingsGoals: SavingsGoal[];
   savingsAllocations: SavingsAllocation[];
   incomeSources: IncomeSource[];
@@ -336,6 +367,7 @@ export const SYNC_ARRAYS = [
   "accounts",
   "creditCards",
   "loans",
+  "paymentInstruments",
   "savingsGoals",
   "savingsAllocations",
   "incomeSources",
@@ -399,6 +431,19 @@ export const seedIncomeSources = (now: number): IncomeSource[] => [
   { id: "src-freelance", name: "Freelance", colorRole: "income", iconKey: "income", emoji: "🧑‍💻", updatedAt: now }
 ];
 
+// Seed instruments. These are STARTING POINTS the user renames, relinks or deletes —
+// not a fixed catalogue. Which bank operates which wallet is a fact about the user's
+// own setup (Yape → su cuenta BCP, Plin → su cuenta Interbank), so the app ships them
+// unlinked and lets the user declare the relation instead of guessing it.
+export const seedPaymentInstruments = (now: number): PaymentInstrument[] => [
+  { id: "inst-transfer", name: "Transferencia", kind: "transfer", legacyMedium: "transfer", colorRole: "other", iconKey: "bank", emoji: "🏦", updatedAt: now },
+  { id: "inst-debit-card", name: "Tarjeta de débito", kind: "card", legacyMedium: "debit-card", colorRole: "transport", iconKey: "card", emoji: "💳", updatedAt: now },
+  { id: "inst-yape", name: "Yape", kind: "wallet", legacyMedium: "yape", colorRole: "health", iconKey: "wallet", emoji: "📲", updatedAt: now },
+  { id: "inst-plin", name: "Plin", kind: "transfer", legacyMedium: "plin", colorRole: "leisure", iconKey: "wallet", emoji: "📲", updatedAt: now },
+  { id: "inst-cash", name: "Efectivo", kind: "cash", legacyMedium: "cash", colorRole: "food", iconKey: "cash", emoji: "💵", updatedAt: now },
+  { id: "inst-other", name: "Otro", kind: "other", legacyMedium: "other", colorRole: "other", iconKey: "other", emoji: "•", updatedAt: now }
+];
+
 // Only real money stores are accounts. Yape/Plin are payment MEDIA (they hold no
 // balance of their own — the money is in the funding bank account), so they live in
 // MEDIUM_OPTIONS, never here.
@@ -414,6 +459,7 @@ export const seedDocument = (profileId: string, now: number, today: string): Pro
   accounts: seedAccounts(now, today),
   creditCards: [],
   loans: [],
+  paymentInstruments: seedPaymentInstruments(now),
   savingsGoals: [],
   savingsAllocations: [],
   incomeSources: seedIncomeSources(now),
@@ -452,6 +498,17 @@ export const demoDocument = (profileId: string, now: number, today: string): Pro
   const creditCards: CreditCard[] = [
     record(date(-150), { id: "card-visa", name: "Visa Signature", issuerName: "BCP", currency: "PEN", creditLimitMinor: pen(12_000), closingDay: 15, dueDay: 5, openingDebtMinor: pen(640), openingAsOf: date(-150), colorRole: "debt", iconKey: "card", emoji: "💳" }),
     record(date(-150), { id: "card-amex", name: "American Express", issuerName: "Interbank", currency: "PEN", creditLimitMinor: pen(8_000), closingDay: 22, dueDay: 12, openingDebtMinor: 0, openingAsOf: date(-150), colorRole: "leisure", iconKey: "card", emoji: "🪪" })
+  ];
+
+  // The demo declares the relation explicitly: Yape moves money from the BCP account,
+  // Plin from the same one. Nothing about this is hardcoded in the app — it is data.
+  const paymentInstruments: PaymentInstrument[] = [
+    record(date(-150), { id: "inst-transfer", name: "Transferencia", kind: "transfer", accountId: "acc-bank", issuerName: "BCP", legacyMedium: "transfer", colorRole: "other", iconKey: "bank", emoji: "🏦" }),
+    record(date(-150), { id: "inst-debit-card", name: "Tarjeta de débito", kind: "card", accountId: "acc-bank", issuerName: "BCP", legacyMedium: "debit-card", colorRole: "transport", iconKey: "card", emoji: "💳" }),
+    record(date(-150), { id: "inst-yape", name: "Yape", kind: "wallet", accountId: "acc-wallet", issuerName: "BCP", legacyMedium: "yape", colorRole: "health", iconKey: "wallet", emoji: "📲" }),
+    record(date(-150), { id: "inst-plin", name: "Plin", kind: "transfer", accountId: "acc-bank", issuerName: "Interbank", legacyMedium: "plin", colorRole: "leisure", iconKey: "wallet", emoji: "📲" }),
+    record(date(-150), { id: "inst-cash", name: "Efectivo", kind: "cash", accountId: "acc-cash", legacyMedium: "cash", colorRole: "food", iconKey: "cash", emoji: "💵" }),
+    record(date(-150), { id: "inst-other", name: "Otro", kind: "other", legacyMedium: "other", colorRole: "other", iconKey: "other", emoji: "•" })
   ];
 
   const loans: Loan[] = [
@@ -538,6 +595,7 @@ export const demoDocument = (profileId: string, now: number, today: string): Pro
     accounts,
     creditCards,
     loans,
+    paymentInstruments,
     savingsGoals,
     savingsAllocations,
     incomeSources,

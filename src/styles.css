@@ -4504,3 +4504,15 @@ html[data-text-zoom="high"] .dialog-actions > span { grid-column: 1; }
 .loan-warning { color: var(--color-data-outflow); }
 .loan-actions { display: flex; align-items: center; gap: var(--space-2); }
 .loan-actions .row-action { margin-left: auto; }
+
+/* Cuentas › Medios — payment instruments and the account each one draws from. */
+.instrument-list { display: grid; gap: var(--space-3); }
+.instrument-row { display: grid; gap: var(--space-1); padding-bottom: var(--space-3); border-bottom: 1px solid var(--color-line-subtle); }
+.instrument-list > .instrument-row:last-child { padding-bottom: 0; border-bottom: none; }
+.instrument-row > header { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); }
+.instrument-name strong { font-size: var(--text-foot); }
+.instrument-kind { color: var(--color-ink-muted); font-size: var(--text-micro); text-transform: uppercase; letter-spacing: .05em; }
+.instrument-meta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-3); color: var(--color-ink-muted); font-size: var(--text-micro); }
+.instrument-meta .row-action:first-of-type { margin-left: auto; }
+.instrument-account { color: var(--color-data-income); }
+.instrument-unlinked { color: var(--color-ink-muted); font-style: italic; }

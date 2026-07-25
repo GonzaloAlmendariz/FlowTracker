@@ -883,6 +883,7 @@ export function Gallery({ doc }: { doc: ProfileDocument }) {
         open={dialogDemoOpen}
         categories={kitCategories}
         categoryGroups={kitCategoryGroups}
+        instruments={[]}
         accounts={kitAccounts}
         cards={kitCards}
         initialType="expense"

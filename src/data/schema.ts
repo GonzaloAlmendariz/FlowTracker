@@ -56,6 +56,15 @@ const loan = z.looseObject({
   termMonths: z.number().int().positive().optional(),
   updatedAt: z.number()
 });
+const paymentInstrument = z.looseObject({
+  id,
+  name: z.string().min(1),
+  kind: z.enum(["wallet", "transfer", "card", "cash", "other"]),
+  accountId: id.optional(),
+  issuerName: z.string().optional(),
+  legacyMedium: z.enum(["transfer", "debit-card", "yape", "plin", "cash", "other"]).optional(),
+  updatedAt: z.number()
+});
 const recurringRule = z.looseObject({
   id,
   label: z.string().min(1),
@@ -78,6 +87,7 @@ export const documentSchema = z.looseObject({
   accounts: z.array(account),
   creditCards: z.array(creditCard),
   loans: z.array(loan).optional().default([]),
+  paymentInstruments: z.array(paymentInstrument).optional().default([]),
   savingsGoals: z.array(versioned),
   savingsAllocations: z.array(z.looseObject({ id, goalId: id, accountId: id.optional(), amountMinor: minor, date: iso, updatedAt: z.number() })),
   incomeSources: z.array(incomeSource),

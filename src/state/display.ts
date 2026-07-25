@@ -6,7 +6,7 @@
 
 import { colorVar, iconComponentFor } from "../visual-kit/categoryVisual";
 import type { Cadence, Category, CategoryGroup, IncomeKind, IncomeSource, Installments, PaymentMedium, ProfileDocument } from "../data/model";
-import { cardCurrencies, dailyTrend, movementCurrency, monthlyTrend as monthlyTrendSelector, statementCloseOf, totals as totalsSelector } from "../data/selectors";
+import { cardCurrencies, dailyTrend, instrumentOf, movementCurrency, monthlyTrend as monthlyTrendSelector, statementCloseOf, totals as totalsSelector } from "../data/selectors";
 import { addMonths, datesInRange, financialMonthToDate, todayISO } from "../data/dates";
 import { parseMoneyToMinor, toMajor } from "../data/money";
 import type { MovementInput } from "../data/validate";
@@ -47,9 +47,11 @@ export const incomeKindLabel = (k?: IncomeKind): string | undefined => (k ? INCO
 export const isExtraordinaryKind = (k?: IncomeKind): boolean => INCOME_KIND_OPTIONS.find((o) => o.value === k)?.extraordinary ?? false;
 
 // Label for a spending-by-medium key (from selectors.spendingByMedium).
-export const mediumKeyLabel = (key: string): string => {
+export const mediumKeyLabel = (key: string, resolvedLabel?: string): string => {
   if (key === "credit") return "Crédito (tarjeta)";
   if (key === "debit") return "Débito (cuenta)";
+  // A configured instrument brings its own name (including one the user invented).
+  if (resolvedLabel) return resolvedLabel;
   if (key === "cash") return "Efectivo";
   return mediumLabel(key as PaymentMedium) ?? key;
 };
@@ -96,6 +98,8 @@ export interface DisplayTx {
   recurringRuleId?: string;
   recurringCadence?: Cadence;
   reimbursable?: boolean;
+  instrumentId?: string;
+  instrumentLabel?: string;
   installmentCount?: number;
   /** Major units, for the edit form. Absent on cuotas sin intereses. */
   installmentInterestAmount?: number;
@@ -171,12 +175,12 @@ export const displayTransactions = (doc: ProfileDocument): DisplayTx[] => {
     if (m.deletedAt != null || m.kind === "transfer") continue;
     if (m.kind === "income") {
       const movementCur = movementCurrency(doc, m) ?? CUR;
-      out.push({ id: m.id, description: m.note ?? srcName.get(m.sourceId) ?? "Ingreso", amount: toMajor(m.amountMinor, movementCur), currency: movementCur, type: "income", categoryId: m.sourceId, date: m.date, note: m.note, time: m.time, accountId: m.accountId, medium: m.paymentMedium, paymentLabel: accName.get(m.accountId), mediumLabel: mediumLabel(m.paymentMedium), incomeKind: m.incomeKind, extraordinary: m.extraordinary });
+      out.push({ id: m.id, description: m.note ?? srcName.get(m.sourceId) ?? "Ingreso", amount: toMajor(m.amountMinor, movementCur), currency: movementCur, type: "income", categoryId: m.sourceId, date: m.date, note: m.note, time: m.time, accountId: m.accountId, medium: m.paymentMedium, paymentLabel: accName.get(m.accountId), mediumLabel: instrumentOf(doc, m)?.name ?? mediumLabel(m.paymentMedium), instrumentId: m.instrumentId, instrumentLabel: instrumentOf(doc, m)?.name, incomeKind: m.incomeKind, extraordinary: m.extraordinary });
     } else {
       const movementCur = movementCurrency(doc, m) ?? CUR;
       const paymentLabel = m.paymentMethod === "credit" ? cardName.get(m.cardId ?? "") ?? "Tarjeta" : accName.get(m.accountId ?? "") ?? "Cuenta";
       const paymentMedium = m.paymentMethod === "debit" ? m.paymentMedium : undefined;
-      out.push({ id: m.id, description: m.note ?? catName.get(m.categoryId) ?? "Gasto", amount: toMajor(m.amountMinor, movementCur), currency: movementCur, type: "expense", behavior: m.behavior, categoryId: m.categoryId, date: m.date, note: m.note, time: m.time, paymentMethod: m.paymentMethod, accountId: m.accountId, cardId: m.cardId, medium: paymentMedium, paymentLabel, mediumLabel: mediumLabel(paymentMedium), refund: Boolean(m.refundOf), refundOf: m.refundOf, reimbursable: m.reimbursable, recurringRuleId: m.recurringRuleId, recurringCadence: m.recurringRuleId ? recurringRule.get(m.recurringRuleId)?.cadence : undefined, installmentCount: m.installments?.count, installmentInterestAmount: m.installments?.interestMinor != null ? toMajor(m.installments.interestMinor, movementCur) : undefined });
+      out.push({ id: m.id, description: m.note ?? catName.get(m.categoryId) ?? "Gasto", amount: toMajor(m.amountMinor, movementCur), currency: movementCur, type: "expense", behavior: m.behavior, categoryId: m.categoryId, date: m.date, note: m.note, time: m.time, paymentMethod: m.paymentMethod, accountId: m.accountId, cardId: m.cardId, medium: paymentMedium, paymentLabel, mediumLabel: instrumentOf(doc, m)?.name ?? mediumLabel(paymentMedium), instrumentId: m.instrumentId, instrumentLabel: instrumentOf(doc, m)?.name, refund: Boolean(m.refundOf), refundOf: m.refundOf, reimbursable: m.reimbursable, recurringRuleId: m.recurringRuleId, recurringCadence: m.recurringRuleId ? recurringRule.get(m.recurringRuleId)?.cadence : undefined, installmentCount: m.installments?.count, installmentInterestAmount: m.installments?.interestMinor != null ? toMajor(m.installments.interestMinor, movementCur) : undefined });
     }
   }
   return out.sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
@@ -260,6 +264,13 @@ export interface LedgerOption {
   emoji?: string;
   currency: string;
 }
+// Instrument options come from the DOCUMENT, so a user-defined "Llave" appears in
+// every picker without a code change.
+export const instrumentOptions = (doc: ProfileDocument): { value: string; label: string; emoji?: string }[] =>
+  (doc.paymentInstruments ?? [])
+    .filter((instrument) => instrument.deletedAt == null && !instrument.archived)
+    .map((instrument) => ({ value: instrument.id, label: instrument.name, emoji: instrument.emoji }));
+
 export const accountOptions = (doc: ProfileDocument): LedgerOption[] =>
   doc.accounts.filter(liveVisible).map((a) => ({ id: a.id, name: a.bankName ? `${a.name} · ${a.bankName}` : a.name, emoji: a.emoji, currency: a.currency }));
 export const cardOptions = (doc: ProfileDocument): LedgerOption[] =>
@@ -279,7 +290,8 @@ export interface MovementForm {
   accountId: string; // income destination, or expense debit account
   cardId: string; // expense credit card
   cardCurrency?: string; // currency lane inside a multi-currency card
-  medium?: PaymentMedium; // instrument, independent of the account
+  medium?: PaymentMedium; // LEGACY medium key
+  instrumentId?: string; // configured instrument, independent of the account
   incomeKind?: IncomeKind; // income only
   extraordinary?: boolean; // income only (grati/CTS/…)
   refundOf?: string;
@@ -307,7 +319,7 @@ export const buildMovementInput = (form: MovementForm, doc: ProfileDocument): Mo
   const medium = form.medium || undefined;
   if (form.type === "income") {
     if (!form.accountId) return { error: "Elige la cuenta de destino." };
-    return { kind: "income", amountMinor, date: form.date, time, note, accountId: form.accountId, sourceId: form.categoryId, paymentMedium: medium, incomeKind: form.incomeKind, extraordinary: form.extraordinary || undefined };
+    return { kind: "income", amountMinor, date: form.date, time, note, accountId: form.accountId, sourceId: form.categoryId, paymentMedium: medium, instrumentId: form.instrumentId || undefined, incomeKind: form.incomeKind, extraordinary: form.extraordinary || undefined };
   }
   if (form.paymentMethod === "credit") {
     if (!form.cardId) return { error: "Elige la tarjeta de crédito." };
@@ -329,5 +341,5 @@ export const buildMovementInput = (form: MovementForm, doc: ProfileDocument): Mo
     return { kind: "expense", amountMinor, date: form.date, time, note, paymentMethod: "credit", cardId: form.cardId, cardCurrency: form.cardCurrency, categoryId: form.categoryId, behavior: form.behavior, installments, reimbursable: form.reimbursable || undefined, refundOf: form.refundOf, recurringRuleId: form.recurringRuleId };
   }
   if (!form.accountId) return { error: "Elige la cuenta de débito." };
-  return { kind: "expense", amountMinor, date: form.date, time, note, paymentMethod: "debit", accountId: form.accountId, categoryId: form.categoryId, behavior: form.behavior, paymentMedium: medium, reimbursable: form.reimbursable || undefined, refundOf: form.refundOf, recurringRuleId: form.recurringRuleId };
+  return { kind: "expense", amountMinor, date: form.date, time, note, paymentMethod: "debit", accountId: form.accountId, categoryId: form.categoryId, behavior: form.behavior, paymentMedium: medium, instrumentId: form.instrumentId || undefined, reimbursable: form.reimbursable || undefined, refundOf: form.refundOf, recurringRuleId: form.recurringRuleId };
 };
