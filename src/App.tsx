@@ -515,13 +515,14 @@ function Overview({ tab, doc, monthKey, transactions, categories, totals, onAdd,
   return (
     <div className="home-view" id="home-panel" role="tabpanel" aria-label={`${active === "calendario" ? "Calendario" : "Tarjetas"} de Inicio`}>
       {active === "tarjetas" && (
-        <div className="overview-grid">
-          <div className="overview-main">
+        <div className="overview-grid route-grid">
+          <div className="span-12">
             <CardCarousel doc={doc} onAdd={onAdd} />
+          </div>
+          <div className="overview-main span-7">
             <OverviewRecentActivity transactions={transactions} categories={categories} onOpenExpenses={() => onNavigate("gastos")} onAddExpense={() => onAdd("expense")} />
           </div>
-
-          <aside className="analysis-stack">
+          <aside className="analysis-stack span-5">
             <OverviewBudgetInstrument rows={budgetRows} />
           </aside>
         </div>
