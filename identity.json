@@ -5,8 +5,8 @@
     "name": "FlowTracker",
     "mode": "evolution",
     "status": "approved",
-    "version": "2.3.1",
-    "manifest_hash": "sha256:0640e6562e2fc8aed6abd9b7e311343b40ca4efe6bb4963913282ae1fbc083d8",
+    "version": "3.0.0",
+    "manifest_hash": "sha256:f38f59fbd4bea61b86c9213b9ecfdf29c53df906349fa64522a7c885beb8ddc8",
     "owners": [
       "User / product owner"
     ]
@@ -374,6 +374,23 @@
         "Do not publish Reconciliation, Recurring, Month close, or Synchronization as empty or preview-only destinations.",
         "This approval changes product meaning and navigation contracts only; color, typography, brand geometry, motion, and financial ledger semantics remain unchanged."
       ]
+    },
+    {
+      "id": "decision-flowtracker-visual-rebuild-v3",
+      "gate": "territory",
+      "owner": "User / product owner",
+      "timestamp": "2026-07-24T00:00:00-05:00",
+      "rationale": "The product owner judged the shipped 2.3.1 surface amateur and requested a complete visual restructure. Three aesthetic registers were presented against the identity PDF and its reference images: the warm colour dashboard of the INICIO board, the editorial quiet-luxury of the ASPECTO board, and a dense financial-grade register. The owner selected the INICIO dashboard as the governing direction, with the eight PDF hexes fixed as a brand seed from which a full system is derived, and scoped the change to the visual layer plus per-screen composition with navigation untouched.",
+      "status": "approved",
+      "evidence_ids": [
+        "evidence-user-brief"
+      ],
+      "conditions": [
+        "The eight PDF hexes are immutable; only derived strong/fill/tint values may be authored on top of them",
+        "Navigation, route architecture and nested hashes stay frozen for this change",
+        "Every behavioural addendum of Harmony Contract 2.2.57 (§11–§69) remains binding; a regression in any of them fails the rebuild",
+        "Release-grade human identity freeze remains deferred; the manifest stays at approved"
+      ]
     }
   ],
   "territories": [
@@ -464,17 +481,32 @@
       "tokens": [
         {
           "name": "surface-canvas",
-          "value": "#F2F0E6",
+          "value": "#EFEDE1",
+          "role": "structural"
+        },
+        {
+          "name": "surface-field",
+          "value": "#E5E6DC",
           "role": "structural"
         },
         {
           "name": "surface-paper",
-          "value": "#FFFDF7",
+          "value": "#FFFDF8",
           "role": "structural"
         },
         {
-          "name": "surface-olive-tint",
-          "value": "#E7EADB",
+          "name": "surface-raised",
+          "value": "#FFFFFF",
+          "role": "structural"
+        },
+        {
+          "name": "surface-sunken",
+          "value": "#F5F2E5",
+          "role": "structural"
+        },
+        {
+          "name": "surface-deep",
+          "value": "#E4E8DA",
           "role": "structural"
         },
         {
@@ -488,8 +520,8 @@
           "role": "structural"
         },
         {
-          "name": "surface-deep",
-          "value": "#E4E8DA",
+          "name": "surface-olive-tint",
+          "value": "#E7EADB",
           "role": "structural"
         },
         {
@@ -503,6 +535,11 @@
           "role": "structural"
         },
         {
+          "name": "ink-subtle",
+          "value": "#6E7768",
+          "role": "structural"
+        },
+        {
           "name": "line-subtle",
           "value": "#D7D9CD",
           "role": "structural"
@@ -511,6 +548,36 @@
           "name": "line-strong",
           "value": "#BBC2AE",
           "role": "structural"
+        },
+        {
+          "name": "rail-top",
+          "value": "#4F5F36",
+          "role": "structural"
+        },
+        {
+          "name": "rail-bottom",
+          "value": "#2D371F",
+          "role": "structural"
+        },
+        {
+          "name": "rail-ink",
+          "value": "#FFFFFF",
+          "role": "structural"
+        },
+        {
+          "name": "rail-ink-muted",
+          "value": "#CED2C7",
+          "role": "structural"
+        },
+        {
+          "name": "rail-line",
+          "value": "#6F7C5A",
+          "role": "structural"
+        },
+        {
+          "name": "accent-primary",
+          "value": "#839BA4",
+          "role": "accent"
         },
         {
           "name": "accent-olive",
@@ -528,23 +595,18 @@
           "role": "accent"
         },
         {
-          "name": "accent-primary",
-          "value": "#839BA4",
-          "role": "accent"
-        },
-        {
           "name": "status-success",
           "value": "#426B46",
           "role": "semantic"
         },
         {
-          "name": "status-warning",
-          "value": "#8B6426",
+          "name": "status-danger",
+          "value": "#9A493C",
           "role": "semantic"
         },
         {
-          "name": "status-danger",
-          "value": "#9A493C",
+          "name": "status-warning",
+          "value": "#8B6426",
           "role": "semantic"
         },
         {
@@ -558,8 +620,48 @@
           "role": "data"
         },
         {
+          "name": "data-inicio-strong",
+          "value": "#65777E",
+          "role": "data"
+        },
+        {
+          "name": "data-inicio-fill",
+          "value": "#667980",
+          "role": "data"
+        },
+        {
+          "name": "data-inicio-tint",
+          "value": "#EEEFEC",
+          "role": "data"
+        },
+        {
+          "name": "data-inicio-tint-strong",
+          "value": "#DFE4E2",
+          "role": "data"
+        },
+        {
           "name": "data-income",
           "value": "#657A45",
+          "role": "data"
+        },
+        {
+          "name": "data-income-strong",
+          "value": "#657A45",
+          "role": "data"
+        },
+        {
+          "name": "data-income-fill",
+          "value": "#657A45",
+          "role": "data"
+        },
+        {
+          "name": "data-income-tint",
+          "value": "#E9EBDF",
+          "role": "data"
+        },
+        {
+          "name": "data-income-tint-strong",
+          "value": "#D7DBC9",
           "role": "data"
         },
         {
@@ -568,8 +670,48 @@
           "role": "data"
         },
         {
+          "name": "data-outflow-strong",
+          "value": "#AD533F",
+          "role": "data"
+        },
+        {
+          "name": "data-outflow-fill",
+          "value": "#AD533F",
+          "role": "data"
+        },
+        {
+          "name": "data-outflow-tint",
+          "value": "#F4E5DE",
+          "role": "data"
+        },
+        {
+          "name": "data-outflow-tint-strong",
+          "value": "#EAD1C8",
+          "role": "data"
+        },
+        {
           "name": "data-housing",
           "value": "#D5C96A",
+          "role": "data"
+        },
+        {
+          "name": "data-housing-strong",
+          "value": "#7C753D",
+          "role": "data"
+        },
+        {
+          "name": "data-housing-fill",
+          "value": "#7E773F",
+          "role": "data"
+        },
+        {
+          "name": "data-housing-tint",
+          "value": "#F9F6E4",
+          "role": "data"
+        },
+        {
+          "name": "data-housing-tint-strong",
+          "value": "#F4EFD3",
           "role": "data"
         },
         {
@@ -578,8 +720,48 @@
           "role": "data"
         },
         {
+          "name": "data-food-strong",
+          "value": "#8F6F3C",
+          "role": "data"
+        },
+        {
+          "name": "data-food-fill",
+          "value": "#91713D",
+          "role": "data"
+        },
+        {
+          "name": "data-food-tint",
+          "value": "#F8F0E1",
+          "role": "data"
+        },
+        {
+          "name": "data-food-tint-strong",
+          "value": "#F1E4CE",
+          "role": "data"
+        },
+        {
           "name": "data-transport",
           "value": "#627E89",
+          "role": "data"
+        },
+        {
+          "name": "data-transport-strong",
+          "value": "#5E7984",
+          "role": "data"
+        },
+        {
+          "name": "data-transport-fill",
+          "value": "#5F7A85",
+          "role": "data"
+        },
+        {
+          "name": "data-transport-tint",
+          "value": "#E9EBE8",
+          "role": "data"
+        },
+        {
+          "name": "data-transport-tint-strong",
+          "value": "#D6DCDB",
           "role": "data"
         },
         {
@@ -588,28 +770,79 @@
           "role": "data"
         },
         {
+          "name": "data-leisure-strong",
+          "value": "#8A6C80",
+          "role": "data"
+        },
+        {
+          "name": "data-leisure-fill",
+          "value": "#8A6C80",
+          "role": "data"
+        },
+        {
+          "name": "data-leisure-tint",
+          "value": "#EFE9E7",
+          "role": "data"
+        },
+        {
+          "name": "data-leisure-tint-strong",
+          "value": "#E1D7D9",
+          "role": "data"
+        },
+        {
           "name": "data-other",
           "value": "#9A927F",
+          "role": "data"
+        },
+        {
+          "name": "data-other-strong",
+          "value": "#7B7566",
+          "role": "data"
+        },
+        {
+          "name": "data-other-fill",
+          "value": "#7D7667",
+          "role": "data"
+        },
+        {
+          "name": "data-other-tint",
+          "value": "#F1EEE7",
+          "role": "data"
+        },
+        {
+          "name": "data-other-tint-strong",
+          "value": "#E5E1D9",
           "role": "data"
         }
       ],
       "usage_rules": [
-        "Olive-derived cream surfaces follow a five-step native material ladder; paper remains solid for dense data and forms and none of the structural surfaces is used as a status color",
-        "Deep ink on canvas or paper is the default text pair; muted ink is reserved for supporting copy and must not be used below AA contrast",
-        "Olive is brand structure and positive directional emphasis but status success retains a separate token and label",
-        "Outflow coral is always paired with a minus sign, down arrow, or explicit expense label",
-        "Data-series colors never substitute for success, warning, danger, or information states",
-        "The 60/30/10 balance is surfaces first, olive structure second, and signal accents last; module or brand accent is injected through variables rather than hardcoded component rules",
-        "The INICIO base hue (data-inicio) colors the home/summary domain; the eight domain hues (inicio + seven categories) each tint their section at low alpha over surface-paper and ink their own data series — a domain hue never doubles as a status color and a status color never tints a domain section."
+        "Surfaces form three tiers: canvas (T0) is the page field, paper and raised (T1) are page regions, and sunken (T2) is a discrete object inside a region; a T1 region and its T2 children never share a fill, and nesting never exceeds T2.",
+        "Deep ink on canvas, paper, raised or sunken is the default text pair; muted ink is reserved for supporting copy; subtle ink is an iconography, divider and disabled-mark token and is never used for body text on canvas.",
+        "Each of the eight governed domain hues carries a five-value ramp: base is the mark, chart series and full-strength card fill; strong is the AA-safe value for a hue-coloured figure on paper; fill guarantees AA for white text on a filled badge or icon tile; tint and tint-strong are the section surface and its hover state.",
+        "On a hue tint surface, text is ink and the hue appears only as the mark; a hue is never rendered as text on its own tint.",
+        "Olive is brand structure and positive directional emphasis but status success retains a separate token and label.",
+        "Outflow coral is always paired with a minus sign, down arrow, or explicit expense label.",
+        "Data-series colors never substitute for success, warning, danger, or information states, and a status color never tints a domain section.",
+        "The navigation rail owns its own material: a light-to-dark vertical gradient from rail-top to rail-bottom, with rail-ink for active labels and rail-ink-muted for resting labels, both verified against the lightest gradient stop.",
+        "The lateral field gradient runs from surface-field at the left edge to surface-canvas by 38% of the content width; it carries no structural information and its total luminance range stays within 6%.",
+        "The 60/30/10 balance is surfaces first, olive structure second, and signal accents last; module or brand accent is injected through variables rather than hardcoded component rules."
       ]
     },
     "typography": {
       "families": [
         "Interface, display, and controls: \"Montserrat\", -apple-system, BlinkMacSystemFont, \"Segoe UI\", system-ui, sans-serif (variable weight 100–900, bundled woff/ttf, OFL)",
-        "Data and metadata: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace",
-        "Numbers: the data family with tabular-nums enabled; mono is not used for general headings or long body copy"
+        "Financial figures: the interface family with font-variant-numeric: tabular-nums; monospace is prohibited on any monetary value",
+        "Identifiers and technical metadata only: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace — hashes, codes, and machine identifiers, never headings, body copy, or money"
       ],
       "scale": [
+        {
+          "name": "text-hero",
+          "value": "46px"
+        },
+        {
+          "name": "text-metric",
+          "value": "36px"
+        },
         {
           "name": "text-display",
           "value": "28px"
@@ -656,26 +889,32 @@
         24,
         32,
         40,
-        48
+        48,
+        64
       ]
     },
     "geometry": {
-      "principle": "A fixed macOS-like radius and control ladder makes the product feel native while FlowTracker's straight rules and one controlled diagonal preserve brand recognition.",
+      "principle": "Semantic radius encodes surface tier and an authored twelve-column content grid encodes importance; a native control ladder keeps the product familiar while FlowTracker's straight rules and one controlled diagonal preserve brand recognition.",
       "rules": [
-        "Use semantic radius slots only: control 10px, card 14px, panel 16px, large overlay 20px, and chip or switch 999px",
+        "Use semantic radius slots only, ascending with surface tier: control 10px, card 16px (T2 objects), panel 20px (T1 regions), large overlay 24px, hero 28px (bank card and hero band only), and chip or switch 999px",
+        "Page composition uses an authored twelve-column grid with a 24px column gutter and a 32px row gutter; auto-fit and auto-fill are prohibited at page level and permitted only for homogeneous repeating children inside a single region",
+        "Every route declares exactly one dominant region spanning at least seven columns or the full width; no route places more than three regions of equal span in sequence",
+        "The grid collapses twelve to eight columns at 1180px, eight to four at 900px, and four to one at 640px; a region's span may change across those thresholds but its left edge stays on the column rail",
         "Default controls are 28px high, toolbar and primary CTAs are 36px, checkboxes are 16px, and the master switch is 44×24 with an 18px knob traveling left 2→22",
-        "The primary desktop rail is 240px; the workbench preserves its navigation, command and data rails at both governed desktop windows",
+        "The primary desktop rail is 208px expanded and 64px collapsed; the workbench preserves its navigation, command and data rails at both governed desktop windows",
         "Use 1px structural rules and 2px signature strokes; interface icons use 1.5px strokes at 16, 18, or 20px with round caps",
         "A composition may use one diagonal or intersecting line event per major region",
         "Decorative geometry remains pointer-inert, aria-hidden, and outside reading order"
       ]
     },
     "elevation": {
-      "principle": "Cold olive-tinted shadows describe a six-level native hierarchy; black shadows and indiscriminate floating cards are prohibited.",
+      "principle": "Depth is a composition property: three surface tiers describe the hierarchy, cold olive-tinted shadows describe the transitions, and black shadows or indiscriminate floating cards are prohibited.",
       "rules": [
+        "T0 canvas carries no border and no shadow; T1 regions carry one structural surface plus soft depth; T2 objects carry tone or tint contrast plus at most low depth",
+        "A surface never carries both a heavy border and a shadow; where a T2 object needs a border it does not also take a shadow",
         "Low uses 0 1px 2px rgba(83,97,59,.04), soft uses 0 6px 18px rgba(83,97,59,.06), and medium uses 0 14px 30px rgba(83,97,59,.08)",
         "High uses 0 24px 60px rgba(83,97,59,.14); raised uses a 1px and 10px slate pair; popover uses a 22px and 4px slate pair",
-        "Only overlapping layers use high or popover elevation; data rows and dense solid surfaces rely on borders, tone, and low or soft depth",
+        "Medium, high and popover elevation are reserved for genuinely overlapping layers; a resting region may not use them",
         "Hover lift is at most translateY(-1px) with the medium shadow and returns in 160ms using the canonical exit easing"
       ]
     },
@@ -864,8 +1103,8 @@
           "path": "src/generated/tokens.css",
           "ownership": "generated",
           "status": "verified",
-          "identity_version": "2.3.1",
-          "manifest_hash": "sha256:0640e6562e2fc8aed6abd9b7e311343b40ca4efe6bb4963913282ae1fbc083d8"
+          "identity_version": "3.0.0",
+          "manifest_hash": "sha256:f38f59fbd4bea61b86c9213b9ecfdf29c53df906349fa64522a7c885beb8ddc8"
         },
         {
           "id": "brand-asset-mirror",
@@ -873,8 +1112,8 @@
           "path": "public/generated/flowtracker-mark.svg",
           "ownership": "generated",
           "status": "verified",
-          "identity_version": "2.3.1",
-          "manifest_hash": "sha256:0640e6562e2fc8aed6abd9b7e311343b40ca4efe6bb4963913282ae1fbc083d8"
+          "identity_version": "3.0.0",
+          "manifest_hash": "sha256:f38f59fbd4bea61b86c9213b9ecfdf29c53df906349fa64522a7c885beb8ddc8"
         },
         {
           "id": "identity-reference-mirror",
@@ -882,8 +1121,8 @@
           "path": "docs/generated/identity-reference.md",
           "ownership": "generated",
           "status": "verified",
-          "identity_version": "2.3.1",
-          "manifest_hash": "sha256:0640e6562e2fc8aed6abd9b7e311343b40ca4efe6bb4963913282ae1fbc083d8"
+          "identity_version": "3.0.0",
+          "manifest_hash": "sha256:f38f59fbd4bea61b86c9213b9ecfdf29c53df906349fa64522a7c885beb8ddc8"
         },
         {
           "id": "generation-record-mirror",
@@ -891,8 +1130,8 @@
           "path": ".identity-build/generation-record.json",
           "ownership": "generated",
           "status": "verified",
-          "identity_version": "2.3.1",
-          "manifest_hash": "sha256:0640e6562e2fc8aed6abd9b7e311343b40ca4efe6bb4963913282ae1fbc083d8"
+          "identity_version": "3.0.0",
+          "manifest_hash": "sha256:f38f59fbd4bea61b86c9213b9ecfdf29c53df906349fa64522a7c885beb8ddc8"
         }
       ]
     },
@@ -988,8 +1227,8 @@
       "path": "src/generated/tokens.css",
       "ownership": "generated",
       "status": "verified",
-      "identity_version": "2.3.1",
-      "manifest_hash": "sha256:0640e6562e2fc8aed6abd9b7e311343b40ca4efe6bb4963913282ae1fbc083d8"
+      "identity_version": "3.0.0",
+      "manifest_hash": "sha256:f38f59fbd4bea61b86c9213b9ecfdf29c53df906349fa64522a7c885beb8ddc8"
     },
     {
       "id": "brand-mark",
@@ -997,8 +1236,8 @@
       "path": "public/generated/flowtracker-mark.svg",
       "ownership": "generated",
       "status": "verified",
-      "identity_version": "2.3.1",
-      "manifest_hash": "sha256:0640e6562e2fc8aed6abd9b7e311343b40ca4efe6bb4963913282ae1fbc083d8"
+      "identity_version": "3.0.0",
+      "manifest_hash": "sha256:f38f59fbd4bea61b86c9213b9ecfdf29c53df906349fa64522a7c885beb8ddc8"
     },
     {
       "id": "brand-wordmark",
@@ -1006,8 +1245,8 @@
       "path": "public/generated/flowtracker-lockup.svg",
       "ownership": "generated",
       "status": "verified",
-      "identity_version": "2.3.1",
-      "manifest_hash": "sha256:0640e6562e2fc8aed6abd9b7e311343b40ca4efe6bb4963913282ae1fbc083d8"
+      "identity_version": "3.0.0",
+      "manifest_hash": "sha256:f38f59fbd4bea61b86c9213b9ecfdf29c53df906349fa64522a7c885beb8ddc8"
     },
     {
       "id": "identity-reference",
@@ -1015,8 +1254,8 @@
       "path": "docs/generated/identity-reference.md",
       "ownership": "generated",
       "status": "verified",
-      "identity_version": "2.3.1",
-      "manifest_hash": "sha256:0640e6562e2fc8aed6abd9b7e311343b40ca4efe6bb4963913282ae1fbc083d8"
+      "identity_version": "3.0.0",
+      "manifest_hash": "sha256:f38f59fbd4bea61b86c9213b9ecfdf29c53df906349fa64522a7c885beb8ddc8"
     },
     {
       "id": "generation-record",
@@ -1024,8 +1263,8 @@
       "path": ".identity-build/generation-record.json",
       "ownership": "generated",
       "status": "verified",
-      "identity_version": "2.3.1",
-      "manifest_hash": "sha256:0640e6562e2fc8aed6abd9b7e311343b40ca4efe6bb4963913282ae1fbc083d8"
+      "identity_version": "3.0.0",
+      "manifest_hash": "sha256:f38f59fbd4bea61b86c9213b9ecfdf29c53df906349fa64522a7c885beb8ddc8"
     }
   ],
   "extensions": {
@@ -1072,20 +1311,29 @@
         "baseline": "app-identity-os-macos-like-v1.2",
         "geometry": {
           "radius-control": "10px",
-          "radius-card": "14px",
-          "radius-panel": "16px",
-          "radius-overlay": "20px",
+          "radius-card": "16px",
+          "radius-panel": "20px",
+          "radius-overlay": "24px",
           "radius-chip": "999px",
           "control-height": "28px",
           "toolbar-height": "36px",
           "switch": "44x24 knob 18 left 2 to 22",
           "rail-width": "208px",
-          "rail-collapsed": "64px"
+          "rail-collapsed": "64px",
+          "radius-hero": "28px",
+          "grid-columns": "12",
+          "grid-gutter-x": "24px",
+          "grid-gutter-y": "32px",
+          "grid-collapse-8": "1180px",
+          "grid-collapse-4": "900px",
+          "grid-collapse-1": "640px"
         },
         "materials": {
           "base": "surface at 82 percent with white gradient, blur 10px, saturate 1.08",
           "strong": "surface at 92 percent with white gradient, blur 14px, saturate 1.08",
-          "chrome": "white at 74 percent with white gradient, blur 18px, saturate 1.08"
+          "chrome": "white at 74 percent with white gradient, blur 18px, saturate 1.08",
+          "rail": "vertical gradient from rail-top to rail-bottom across the navigation rail; carries the active-item wash, never data surfaces",
+          "field": "horizontal gradient from surface-field at the left content edge to surface-canvas by 38 percent of content width; pure field effect, no structural information, luminance range within 6 percent"
         },
         "motion-tokens": {
           "press": "120ms",
