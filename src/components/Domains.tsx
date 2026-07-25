@@ -1,7 +1,7 @@
 import { Suspense, lazy, useId, useState, type CSSProperties } from "react";
 import { store } from "../state/useStore";
 import { accountActivityViews, accountLiquidityViews, accountViews, cardViews, commitmentsView, creditCostViews, goalCurrencySummaries, goalViews, netWorthView, overcommitViews, type AccountActivityView, type CreditCostView, type InstallmentPlanView } from "../state/views";
-import { cardLedger, netWorthTrend, pendingReceivablesByCurrency, receivables, type CardEntry } from "../data/selectors";
+import { cardLedger, combinedTotal, netWorthByCurrency, netWorthTrend, pendingReceivablesByCurrency, receivables, type CardEntry } from "../data/selectors";
 import { formatMoney, parseMoneyToMinor } from "../data/money";
 import { dateLabel } from "../state/display";
 import { todayISO } from "../data/dates";
@@ -83,6 +83,12 @@ export function AccountsView({ doc, profile, profiles = [], tab = "resumen" }: {
   // "Me lo deben": informational only — the money already left the account, so it is
   // never added to net worth.
   const openReceivables = receivables(doc).filter((item) => item.pendingMinor > 0);
+  // One combined figure only when the user declared a rate, and always labelled as
+  // an estimate with its date (ADR-0003): the app never invents an exchange rate.
+  const netWorthTotals = netWorthByCurrency(doc);
+  const combinedNetWorth = Object.keys(netWorthTotals).length > 1
+    ? combinedTotal(netWorthTotals, doc.preferences)
+    : null;
   const pendingReceivables = Object.entries(pendingReceivablesByCurrency(doc))
     .map(([currency, minor]) => ({ currency, minor, label: formatMoney(minor, currency) }));
   const nwUp = (nwTrend[nwTrend.length - 1]?.minor ?? 0) >= (nwTrend[0]?.minor ?? 0);
@@ -169,6 +175,13 @@ export function AccountsView({ doc, profile, profiles = [], tab = "resumen" }: {
           />
         )) : <KpiTile label="Patrimonio neto" value="—" />}
         <KpiTile label="Cuentas activas" value={String(accounts.length)} detail="Bancos, efectivo y billeteras con saldo propio" />
+        {combinedNetWorth && (
+          <KpiTile
+            label={`Patrimonio neto · todo en ${combinedNetWorth.base}`}
+            value={formatMoney(combinedNetWorth.minor, combinedNetWorth.base)}
+            detail={`Estimado con tu tipo de cambio del ${doc.preferences.manualFxRate?.asOf}`}
+          />
+        )}
         {pendingReceivables.map((amount) => (
           <KpiTile
             key={`receivable-${amount.currency}`}
