@@ -4410,3 +4410,14 @@ html[data-text-zoom="high"] .dialog-actions > span { grid-column: 1; }
 .savings-panel > .panel-body { display: flex; flex-direction: column; }
 .savings-panel .savings-workspace { flex: 1 1 auto; min-height: 0; align-content: start; }
 .savings-panel .goal-list { display: flex; flex-direction: column; gap: var(--space-3); }
+
+/* Inicio keeps its two bands contiguous at content height.
+
+   Three alternatives were built and measured against this one at a 1400px window:
+   stretching the ledger rows to fill (five rows across 860px reads as a layout
+   error and the budget rows drift into islands), stretching the panels (two 860px
+   boxes, half empty), and letting the hero row absorb the surplus (the carousel
+   has a ratified fixed height, so the space reopened as a void between the bands,
+   which is the worst of the three). Bands together with the surplus trailing below
+   is the only one that reads as a deliberate composition. */
+.overview-grid.route-grid { grid-template-rows: min-content min-content; }
