@@ -91,6 +91,7 @@ export function TransactionList({ transactions, categories, emptyAction, emptyLa
                   {distinctMedium && <> · <span className="pay-badge medium">{distinctMedium}</span></>}
                   {transaction.extraordinary && <> · <span className="pay-badge extra">Extraordinario</span></>}
                   {transaction.refund && <> · <span className="pay-badge refund">Reembolso</span></>}
+                  {transaction.reimbursable && <> · <span className="pay-badge receivable">Me lo deben</span></>}
                 </span>
               </div>
               <strong className={`signed-amount ${positiveAmount ? "income" : "expense"}`}>{positiveAmount ? "+" : "−"}{formatMoney(Math.round(transaction.amount * 100), transaction.currency).replace("-", "")}</strong>

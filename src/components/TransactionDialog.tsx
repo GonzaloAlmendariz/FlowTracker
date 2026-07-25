@@ -53,6 +53,7 @@ export function TransactionDialog({ open, categories, categoryGroups, accounts, 
   const [medium, setMedium] = useState<PaymentMedium | "">("");
   const [installmentCount, setInstallmentCount] = useState(1);
   const [installmentInterest, setInstallmentInterest] = useState("");
+  const [reimbursable, setReimbursable] = useState(false);
   const [incomeKind, setIncomeKind] = useState<IncomeKind>("sueldo");
   const [date, setDate] = useState(todayISO());
   const [time, setTime] = useState("");
@@ -118,6 +119,7 @@ export function TransactionDialog({ open, categories, categoryGroups, accounts, 
     setMedium(initialMovement?.medium ?? "");
     setInstallmentCount(initialMovement?.installmentCount ?? 1);
     setInstallmentInterest(initialMovement?.installmentInterestAmount != null ? String(initialMovement.installmentInterestAmount) : "");
+    setReimbursable(initialMovement?.reimbursable ?? false);
     setIncomeKind(initialMovement?.incomeKind ?? "sueldo");
     setDate(initialMovement?.date ?? todayISO());
     setTime(initialMovement?.time ?? "");
@@ -282,7 +284,7 @@ export function TransactionDialog({ open, categories, categoryGroups, accounts, 
       focusFirstInvalid(formRef.current);
       return;
     }
-    const saveError = onSubmit({ description: description.trim(), amount, type, behavior, categoryId: selectedCategory, date, time: time || undefined, paymentMethod, accountId: selectedAccountId, cardId: selectedCardId, cardCurrency: paymentMethod === "credit" ? selectedCardCurrency : undefined, medium: medium || undefined, incomeKind: type === "income" ? incomeKind : undefined, extraordinary: type === "income" ? isExtraordinaryKind(incomeKind) : undefined, refundOf: initialMovement?.refundOf, recurrence: "none", recurringRuleId: initialMovement?.recurringRuleId, installmentCount: type === "expense" && paymentMethod === "credit" ? installmentCount : undefined, installmentInterest: type === "expense" && paymentMethod === "credit" ? installmentInterest : undefined });
+    const saveError = onSubmit({ description: description.trim(), amount, type, behavior, categoryId: selectedCategory, date, time: time || undefined, paymentMethod, accountId: selectedAccountId, cardId: selectedCardId, cardCurrency: paymentMethod === "credit" ? selectedCardCurrency : undefined, medium: medium || undefined, incomeKind: type === "income" ? incomeKind : undefined, extraordinary: type === "income" ? isExtraordinaryKind(incomeKind) : undefined, refundOf: initialMovement?.refundOf, recurrence: "none", recurringRuleId: initialMovement?.recurringRuleId, installmentCount: type === "expense" && paymentMethod === "credit" ? installmentCount : undefined, installmentInterest: type === "expense" && paymentMethod === "credit" ? installmentInterest : undefined, reimbursable: type === "expense" ? reimbursable : undefined });
     if (saveError) {
       setSubmissionError(saveError);
       window.requestAnimationFrame(() => submissionErrorRef.current?.focus());
@@ -424,6 +426,21 @@ export function TransactionDialog({ open, categories, categoryGroups, accounts, 
                 ))}
               </div>
             </fieldset>
+          )}
+
+          {type === "expense" && (
+            <div className="field reimbursable-field">
+              <span>¿Te lo deben?</span>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={reimbursable}
+                className={`reimbursable-toggle ${reimbursable ? "is-on" : ""}`}
+                onClick={() => setReimbursable((current) => !current)}
+              >
+                {reimbursable && <IconConfirmed size={14} />} Me lo deben
+              </button>
+            </div>
           )}
 
 

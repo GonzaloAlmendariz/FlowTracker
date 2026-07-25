@@ -4483,3 +4483,9 @@ html[data-text-zoom="high"] .dialog-actions > span { grid-column: 1; }
   font-weight: 600;
 }
 .transaction-copy > span { display: flex; align-items: center; gap: var(--space-1); flex-wrap: wrap; }
+
+/* "Me lo deben" — a receivable, informational only (never added to net worth). */
+.pay-badge.receivable { color: var(--color-data-income); }
+.reimbursable-field { display: grid; gap: var(--space-2); }
+.reimbursable-toggle { justify-self: start; display: inline-flex; align-items: center; gap: var(--space-1); padding: var(--space-2) var(--space-3); border: 1px solid var(--color-line-strong); border-radius: var(--radius-round); background: var(--color-surface-mist); color: var(--color-ink-muted); font-size: var(--text-foot); cursor: pointer; }
+.reimbursable-toggle.is-on { border-color: var(--color-accent-primary); background: var(--color-surface-olive-tint); color: var(--color-ink-primary); }

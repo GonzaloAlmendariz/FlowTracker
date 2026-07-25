@@ -477,6 +477,59 @@ export const installmentOutlook = (
   };
 };
 
+// ---- receivables ("me lo deben") -----------------------------------------------
+
+// A reimbursable expense you fronted for someone else. It left your account, so it is
+// real spend today; what is pending is the part nobody has paid back yet. Refunds
+// pointing at it (refundOf) are the repayment.
+export interface Receivable {
+  movementId: string;
+  date: string;
+  label: string;
+  currency: string;
+  amountMinor: Minor; // what you fronted
+  repaidMinor: Minor; // refunds already received against it
+  pendingMinor: Minor;
+}
+
+export const receivables = (doc: ProfileDocument): Receivable[] => {
+  const catName = new Map(doc.categories.map((c) => [c.id, c.name]));
+  const repaidByMovement = new Map<string, Minor>();
+  for (const m of liveMovements(doc)) {
+    if (m.kind === "expense" && m.refundOf) {
+      repaidByMovement.set(m.refundOf, (repaidByMovement.get(m.refundOf) ?? 0) + m.amountMinor);
+    }
+  }
+  const out: Receivable[] = [];
+  for (const m of liveMovements(doc)) {
+    if (m.kind !== "expense" || !m.reimbursable || m.refundOf) continue;
+    const currency = movementCurrency(doc, m);
+    if (!currency) continue;
+    const repaidMinor = repaidByMovement.get(m.id) ?? 0;
+    const pendingMinor = Math.max(0, m.amountMinor - repaidMinor);
+    out.push({
+      movementId: m.id,
+      date: m.date,
+      label: m.note?.trim() || catName.get(m.categoryId) || "Gasto",
+      currency,
+      amountMinor: m.amountMinor,
+      repaidMinor,
+      pendingMinor
+    });
+  }
+  return out.sort((a, b) => compareISO(b.date, a.date));
+};
+
+// Still-owed totals per currency. Informational: a receivable is NOT added to net
+// worth — the money is out of the account and repayment is not guaranteed.
+export const pendingReceivablesByCurrency = (doc: ProfileDocument): CurrencyTotals => {
+  const totals: CurrencyTotals = {};
+  for (const item of receivables(doc)) {
+    if (item.pendingMinor > 0) addToTotals(totals, item.currency, item.pendingMinor);
+  }
+  return totals;
+};
+
 // ---- cost of credit ------------------------------------------------------------
 
 // Effective monthly rate from a contractual TEA: (1 + TEA)^(1/12) − 1. Peruvian cards
