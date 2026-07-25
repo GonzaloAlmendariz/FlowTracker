@@ -95,6 +95,7 @@ export interface DisplayTx {
   refundOf?: string;
   recurringRuleId?: string;
   recurringCadence?: Cadence;
+  reimbursable?: boolean;
   installmentCount?: number;
   /** Major units, for the edit form. Absent on cuotas sin intereses. */
   installmentInterestAmount?: number;
@@ -175,7 +176,7 @@ export const displayTransactions = (doc: ProfileDocument): DisplayTx[] => {
       const movementCur = movementCurrency(doc, m) ?? CUR;
       const paymentLabel = m.paymentMethod === "credit" ? cardName.get(m.cardId ?? "") ?? "Tarjeta" : accName.get(m.accountId ?? "") ?? "Cuenta";
       const paymentMedium = m.paymentMethod === "debit" ? m.paymentMedium : undefined;
-      out.push({ id: m.id, description: m.note ?? catName.get(m.categoryId) ?? "Gasto", amount: toMajor(m.amountMinor, movementCur), currency: movementCur, type: "expense", behavior: m.behavior, categoryId: m.categoryId, date: m.date, note: m.note, time: m.time, paymentMethod: m.paymentMethod, accountId: m.accountId, cardId: m.cardId, medium: paymentMedium, paymentLabel, mediumLabel: mediumLabel(paymentMedium), refund: Boolean(m.refundOf), refundOf: m.refundOf, recurringRuleId: m.recurringRuleId, recurringCadence: m.recurringRuleId ? recurringRule.get(m.recurringRuleId)?.cadence : undefined, installmentCount: m.installments?.count, installmentInterestAmount: m.installments?.interestMinor != null ? toMajor(m.installments.interestMinor, movementCur) : undefined });
+      out.push({ id: m.id, description: m.note ?? catName.get(m.categoryId) ?? "Gasto", amount: toMajor(m.amountMinor, movementCur), currency: movementCur, type: "expense", behavior: m.behavior, categoryId: m.categoryId, date: m.date, note: m.note, time: m.time, paymentMethod: m.paymentMethod, accountId: m.accountId, cardId: m.cardId, medium: paymentMedium, paymentLabel, mediumLabel: mediumLabel(paymentMedium), refund: Boolean(m.refundOf), refundOf: m.refundOf, reimbursable: m.reimbursable, recurringRuleId: m.recurringRuleId, recurringCadence: m.recurringRuleId ? recurringRule.get(m.recurringRuleId)?.cadence : undefined, installmentCount: m.installments?.count, installmentInterestAmount: m.installments?.interestMinor != null ? toMajor(m.installments.interestMinor, movementCur) : undefined });
     }
   }
   return out.sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
@@ -282,6 +283,8 @@ export interface MovementForm {
   incomeKind?: IncomeKind; // income only
   extraordinary?: boolean; // income only (grati/CTS/…)
   refundOf?: string;
+  /** Expenses only: money you fronted for someone else and expect back. */
+  reimbursable?: boolean;
   recurrence: "none" | Cadence;
   recurringRuleId?: string;
   /** Credit expenses only. 0/1 means a single charge; ≥2 splits it into quotas. */
@@ -323,8 +326,8 @@ export const buildMovementInput = (form: MovementForm, doc: ProfileDocument): Mo
         interestMinor: interestMinor > 0 ? interestMinor : undefined
       };
     }
-    return { kind: "expense", amountMinor, date: form.date, time, note, paymentMethod: "credit", cardId: form.cardId, cardCurrency: form.cardCurrency, categoryId: form.categoryId, behavior: form.behavior, installments, refundOf: form.refundOf, recurringRuleId: form.recurringRuleId };
+    return { kind: "expense", amountMinor, date: form.date, time, note, paymentMethod: "credit", cardId: form.cardId, cardCurrency: form.cardCurrency, categoryId: form.categoryId, behavior: form.behavior, installments, reimbursable: form.reimbursable || undefined, refundOf: form.refundOf, recurringRuleId: form.recurringRuleId };
   }
   if (!form.accountId) return { error: "Elige la cuenta de débito." };
-  return { kind: "expense", amountMinor, date: form.date, time, note, paymentMethod: "debit", accountId: form.accountId, categoryId: form.categoryId, behavior: form.behavior, paymentMedium: medium, refundOf: form.refundOf, recurringRuleId: form.recurringRuleId };
+  return { kind: "expense", amountMinor, date: form.date, time, note, paymentMethod: "debit", accountId: form.accountId, categoryId: form.categoryId, behavior: form.behavior, paymentMedium: medium, reimbursable: form.reimbursable || undefined, refundOf: form.refundOf, recurringRuleId: form.recurringRuleId };
 };

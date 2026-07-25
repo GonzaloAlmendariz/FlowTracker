@@ -1,7 +1,7 @@
 import { Suspense, lazy, useId, useState, type CSSProperties } from "react";
 import { store } from "../state/useStore";
 import { accountActivityViews, accountLiquidityViews, accountViews, cardViews, commitmentsView, creditCostViews, goalCurrencySummaries, goalViews, netWorthView, overcommitViews, type AccountActivityView, type CreditCostView, type InstallmentPlanView } from "../state/views";
-import { cardLedger, netWorthTrend, type CardEntry } from "../data/selectors";
+import { cardLedger, netWorthTrend, pendingReceivablesByCurrency, receivables, type CardEntry } from "../data/selectors";
 import { formatMoney, parseMoneyToMinor } from "../data/money";
 import { dateLabel } from "../state/display";
 import { todayISO } from "../data/dates";
@@ -78,6 +78,11 @@ export function AccountsView({ doc, profile, profiles = [], tab = "resumen" }: {
   const liquidity = accountLiquidityViews(doc);
   const netWorth = netWorthView(doc);
   const nwTrend = netWorthTrend(doc, 6);
+  // "Me lo deben": informational only — the money already left the account, so it is
+  // never added to net worth.
+  const openReceivables = receivables(doc).filter((item) => item.pendingMinor > 0);
+  const pendingReceivables = Object.entries(pendingReceivablesByCurrency(doc))
+    .map(([currency, minor]) => ({ currency, minor, label: formatMoney(minor, currency) }));
   const nwUp = (nwTrend[nwTrend.length - 1]?.minor ?? 0) >= (nwTrend[0]?.minor ?? 0);
   const [adding, setAdding] = useState(false);
   const [moving, setMoving] = useState(false);
@@ -160,6 +165,14 @@ export function AccountsView({ doc, profile, profiles = [], tab = "resumen" }: {
           />
         )) : <KpiTile label="Patrimonio neto" value="—" />}
         <KpiTile label="Cuentas activas" value={String(accounts.length)} detail="Bancos, efectivo y billeteras con saldo propio" />
+        {pendingReceivables.map((amount) => (
+          <KpiTile
+            key={`receivable-${amount.currency}`}
+            label={`Por cobrar · ${amount.currency}`}
+            value={amount.label}
+            detail={`${openReceivables.length} ${openReceivables.length === 1 ? "gasto marcado" : "gastos marcados"} “me lo deben”`}
+          />
+        ))}
       </div>}
       {active === "resumen" && <DomainPanel className="accounts-panel">
         <PanelHeading title="Cuentas y billeteras">
