@@ -1745,6 +1745,16 @@ export const combinedTotal = (totals: CurrencyTotals, prefs: Preferences): Combi
 
 // ---- shared helpers ------------------------------------------------------------
 
+// Currencies this profile actually holds or owes in. Drives the Análisis currency
+// switch: with a single currency there is nothing to choose and no control appears.
+export const activeCurrencies = (doc: ProfileDocument): string[] => {
+  const set = new Set<string>();
+  for (const account of doc.accounts.filter(isLive)) set.add(account.currency);
+  for (const card of doc.creditCards.filter(isLive)) for (const currency of cardCurrencies(card)) set.add(currency);
+  for (const loan of (doc.loans ?? []).filter(isLive)) set.add(loan.currency);
+  return [...set].sort();
+};
+
 export const activeMonths = (doc: ProfileDocument): string[] =>
   [...new Set(liveMovements(doc).map((movement) => financialMonthKeyOf(movement.date, doc.preferences.startDayOfMonth ?? 1)))].sort();
 
