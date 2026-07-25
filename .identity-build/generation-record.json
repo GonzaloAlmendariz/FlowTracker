@@ -1,8 +1,8 @@
 {
   "artifacts": [
     {
-      "byte_size": 7468,
-      "content_digest": "sha256:1c7dde3507c97a48e1a2bb2625bf1718f04c002ca787ba1dbe5afc2c53e9e019",
+      "byte_size": 9285,
+      "content_digest": "sha256:4f068b81344ff160dca6924f902429c49423861da4f78653947b5ab16188407c",
       "dependencies": [],
       "id": "docs-generated-identity-reference-md",
       "media_type": "text/markdown",
@@ -16,7 +16,7 @@
         "verification.acceptance_rules"
       ],
       "target_id": "identity-reference",
-      "transformation_version": "2.0.0",
+      "transformation_version": "3.0.0",
       "validation": "generated-and-parsed-as-utf8"
     },
     {
@@ -33,7 +33,7 @@
         "foundations.typography"
       ],
       "target_id": "brand-assets",
-      "transformation_version": "2.0.0",
+      "transformation_version": "3.0.0",
       "validation": "generated-and-parsed-as-utf8"
     },
     {
@@ -49,7 +49,7 @@
         "extensions.flowtracker.logo-assets"
       ],
       "target_id": "brand-assets",
-      "transformation_version": "2.0.0",
+      "transformation_version": "3.0.0",
       "validation": "generated-and-parsed-as-utf8"
     },
     {
@@ -64,12 +64,12 @@
         "extensions.flowtracker.logo-assets"
       ],
       "target_id": "brand-assets",
-      "transformation_version": "2.0.0",
+      "transformation_version": "3.0.0",
       "validation": "generated-and-parsed-as-utf8"
     },
     {
-      "byte_size": 4306,
-      "content_digest": "sha256:6761e6fb6b80fff6b2de4fadcc99fee0ce71eddf63b859b2bd115a4255a56a37",
+      "byte_size": 6586,
+      "content_digest": "sha256:04cf9c69b5ea5e89cf7015420ab970c0b6368a15bca48f91c4770f7f87b12e3e",
       "dependencies": [],
       "id": "src-generated-tokens-css",
       "media_type": "text/css",
@@ -86,11 +86,11 @@
         "extensions.flowtracker.house-taste"
       ],
       "target_id": "web-tokens",
-      "transformation_version": "2.0.0",
+      "transformation_version": "3.0.0",
       "validation": "generated-and-parsed-as-utf8"
     }
   ],
-  "canonical_input_digest": "sha256:6daa5bf3a41e31942a3aec689d2a00f2a3389242b658b3f13adee89a6c65eea3",
+  "canonical_input_digest": "sha256:ef53e26c050847fc72031134e722ea821001532c4d57b5141de6e3677ec45f35",
   "canonical_manifest": "identity.json",
   "contract_version": "1.0.0",
   "control_files": [
@@ -102,13 +102,13 @@
   "generator": {
     "contract": "1.0.0",
     "name": "flowtracker-identity-compiler",
-    "version": "2.0.0"
+    "version": "3.0.0"
   },
   "identity": {
     "id": "flowtracker",
-    "manifest_hash": "sha256:0640e6562e2fc8aed6abd9b7e311343b40ca4efe6bb4963913282ae1fbc083d8",
+    "manifest_hash": "sha256:f38f59fbd4bea61b86c9213b9ecfdf29c53df906349fa64522a7c885beb8ddc8",
     "status": "approved",
-    "version": "2.3.1"
+    "version": "3.0.0"
   },
   "invocation": "node scripts/compile-identity.mjs [output-root]",
   "output_root_policy": "project-relative paths; root provided as optional first argument",
