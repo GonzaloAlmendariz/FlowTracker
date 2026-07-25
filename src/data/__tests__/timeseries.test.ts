@@ -68,7 +68,7 @@ describe("time-series & pace selectors", () => {
     });
   });
 
-  it("projects only known cash events and excludes future credit purchases", () => {
+  it("projects known cash events — dated rules and card dues — and excludes future credit purchases", () => {
     const forecastDoc = emptyDoc({
       accounts: [account("cash", "PEN", 500_000)],
       creditCards: [card("card", { openingDebtMinor: 50_000, dueDay: 25 })],
@@ -80,12 +80,17 @@ describe("time-series & pace selectors", () => {
     });
 
     const forecast = knownCashForecast(forecastDoc, "2026-07-19", 12);
+    // Rent and salary are declared and dated, so they belong. "Streaming" is charged to
+    // the card: its cash leaves through the statement above, and counting it here too
+    // would spend the same sol twice.
     expect(forecast.events.map((event) => [event.date, event.label, event.kind, event.amountMinor])).toEqual([
-      ["2026-07-25", "Pago card", "cardDue", 50_000]
+      ["2026-07-22", "Alquiler", "expense", 30_000],
+      ["2026-07-25", "Pago card", "cardDue", 50_000],
+      ["2026-07-28", "Sueldo", "income", 100_000]
     ]);
-    expect(forecast.points.find((point) => point.date === "2026-07-22")?.balanceMinor).toBe(500_000);
-    expect(forecast.points.find((point) => point.date === "2026-07-25")?.balanceMinor).toBe(450_000);
-    expect(forecast.points.at(-1)?.balanceMinor).toBe(450_000);
+    expect(forecast.points.find((point) => point.date === "2026-07-22")?.balanceMinor).toBe(470_000);
+    expect(forecast.points.find((point) => point.date === "2026-07-25")?.balanceMinor).toBe(420_000);
+    expect(forecast.points.at(-1)?.balanceMinor).toBe(520_000);
   });
 
   it("expensesByHour buckets accrual spend (debit + credit) by hour of day", () => {

@@ -113,8 +113,8 @@ const navItems = NAVIGATION.map((item) => ({ ...item, icon: routeIcons[item.id] 
 const withIcons = (route: RouteId, icons: readonly (typeof IconOverview)[]) => tabsForRoute(route).map((tab, index) => ({ ...tab, icon: icons[index] ?? IconOverview }));
 const sectionTabs: Partial<Record<RouteId, readonly SectionTabDefinition[]>> = {
   overview: withIcons("overview", [IconCard, IconPeriod]),
-  ingresos: withIcons("ingresos", [IconTransactions, IconFilter]),
-  gastos: withIcons("gastos", [IconTransactions, IconFilter, IconPlan]),
+  ingresos: withIcons("ingresos", [IconTransactions, IconFilter, IconPeriod]),
+  gastos: withIcons("gastos", [IconTransactions, IconFilter, IconPlan, IconPeriod]),
   cuentas: withIcons("cuentas", [IconOverview, IconTransactions]),
   tarjetas: withIcons("tarjetas", [IconOverview, IconPlan]),
   analisis: ANALYSIS_TABS,

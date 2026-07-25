@@ -1713,9 +1713,10 @@ export interface KnownCashForecast {
   events: KnownCashEvent[];
 }
 
-// A deliberately conservative cash projection: only already-closed card
-// statements are included while recurrence remains unpublished. It does not
-// guess flexible spending, exchange rates, future card purchases, or investment returns.
+// A deliberately conservative cash projection: closed card statements plus the DATED
+// recurring rules the user has declared (sueldo, alquiler, recibos). It does not guess
+// flexible spending, exchange rates, future card purchases, or investment returns —
+// only money whose date and amount are already known.
 export const knownCashForecast = (
   doc: ProfileDocument,
   fromDate = todayISO(),
@@ -1730,6 +1731,18 @@ export const knownCashForecast = (
     if (!dueDate || compareISO(dueDate, fromDate) <= 0 || compareISO(dueDate, toDate) > 0) continue;
     const amountMinor = currentStatementBalance(doc, card.id, fromDate, currency);
     if (amountMinor > 0) events.push({ id: `card:${card.id}:${dueDate}:${currency}`, date: dueDate, label: `Pago ${card.name}`, amountMinor, kind: "cardDue" });
+  }
+
+  // Recurring rules. An expense rule paid by CARD is skipped: its money leaves the
+  // account through the card's statement, which is already an event above, and
+  // counting both would double-charge the same sol.
+  for (const rule of doc.recurringRules.filter(isLive)) {
+    if (rule.amountMinor <= 0) continue;
+    if (rule.type === "expense" && rule.paymentMethod === "credit") continue;
+    for (const date of recurringOccurrenceDates(rule, toDate)) {
+      if (compareISO(date, fromDate) <= 0) continue;
+      events.push({ id: `rule:${rule.id}:${date}`, date, label: rule.label, amountMinor: rule.amountMinor, kind: rule.type });
+    }
   }
 
   events.sort((a, b) => compareISO(a.date, b.date) || a.label.localeCompare(b.label, "es"));

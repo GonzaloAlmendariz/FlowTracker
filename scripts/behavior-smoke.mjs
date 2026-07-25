@@ -210,6 +210,45 @@ try {
     commitments
   );
 
+  // Recurrencias: the expectation layer. A dated rule must reach the cash forecast,
+  // which before this could only see card statements.
+  await page.goto(`${baseUrl}/#gastos/recurrentes`, { waitUntil: "networkidle" });
+  const beforeRule = await page.evaluate(() => document.querySelectorAll(".rule-row").length);
+  await page.getByRole("button", { name: /Nueva regla/ }).click();
+  await page.getByPlaceholder("Ej. Alquiler").fill("Regla automatizada");
+  await page.getByLabel("Monto de la regla recurrente").fill("250");
+  await page.getByLabel("Día del mes en que se repite").fill("20");
+  await page.getByRole("button", { name: "Crear regla" }).click();
+  await page.waitForTimeout(150);
+  const ruleState = await readActive();
+  const createdRule = ruleState.document.recurringRules.find((rule) => rule.label === "Regla automatizada");
+  record(
+    "recurring-rule-create",
+    createdRule?.type === "expense"
+      && createdRule?.amountMinor === 25000
+      && createdRule?.cadence === "monthly"
+      && createdRule?.dueDay === 20
+      && await page.evaluate(() => document.querySelectorAll(".rule-row").length) === beforeRule + 1,
+    createdRule
+  );
+
+  const forecastWithRule = await page.evaluate(() => {
+    const tiles = [...document.querySelectorAll(".kpi-tile")];
+    return tiles.map((tile) => tile.textContent?.trim() ?? "");
+  });
+  record("recurring-rule-visible-kpis", forecastWithRule.some((text) => text.includes("Reglas activas")), forecastWithRule.slice(0, 3));
+
+  await page.goto(`${baseUrl}/#gastos/recurrentes`, { waitUntil: "networkidle" });
+  await page.getByRole("button", { name: "Retirar Regla automatizada" }).click();
+  await page.getByRole("button", { name: "Retirar regla", exact: true }).click();
+  await page.waitForTimeout(150);
+  const afterRemoval = await readActive();
+  record(
+    "recurring-rule-remove",
+    afterRemoval.document.recurringRules.find((rule) => rule.label === "Regla automatizada")?.deletedAt != null,
+    { rules: afterRemoval.document.recurringRules.length }
+  );
+
   // Back to the expense list: the checks below continue from there.
   await page.goto(`${baseUrl}/#gastos/movimientos`, { waitUntil: "networkidle" });
 
