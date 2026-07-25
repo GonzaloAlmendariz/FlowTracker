@@ -151,7 +151,8 @@ async function inspect({ id, name, route, viewport, reducedMotion = false, house
         width: sidebarRect.width,
         right: sidebarRect.right,
         borderRadius: sidebarStyle?.borderRadius,
-        backdropFilter: sidebarStyle?.backdropFilter || sidebarStyle?.webkitBackdropFilter
+        backdropFilter: sidebarStyle?.backdropFilter || sidebarStyle?.webkitBackdropFilter,
+        backgroundImage: sidebarStyle?.backgroundImage
       },
       mainMarginLeft: main?.marginLeft ?? null,
       railCollapsed: pick(".app-shell")?.classList.contains("rail-collapsed") ?? false,
@@ -196,11 +197,15 @@ async function inspect({ id, name, route, viewport, reducedMotion = false, house
 
   if (houseChecks) {
     Object.assign(assertions, {
+      // identity 3.0.0 · house-taste materials.rail: the navigation rail is a solid
+      // deep-olive slab carrying its own light-to-dark gradient (ASPECTO board),
+      // not translucent chrome. The v2 backdrop-filter pin no longer applies; the
+      // rail geometry and its --radius-overlay (24px) remain governed.
       materialRail: measurements.sidebar?.x === 12
         && measurements.sidebar?.width === 184
         && measurements.sidebar?.right === 196
-        && measurements.sidebar?.borderRadius === "20px"
-        && measurements.sidebar?.backdropFilter !== "none",
+        && measurements.sidebar?.borderRadius === "24px"
+        && /linear-gradient/.test(measurements.sidebar?.backgroundImage ?? ""),
       contentOffset208: measurements.mainMarginLeft === "208px",
       governedMonthControl: measurements.month?.height === 34
         && measurements.month.width >= 152
