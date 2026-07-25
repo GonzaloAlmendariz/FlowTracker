@@ -20,8 +20,8 @@ interface OverviewBudgetInstrumentProps {
 
 export function OverviewBudgetInstrument({ rows }: OverviewBudgetInstrumentProps) {
   return (
-    <section className="paper-section budget-pulse" aria-label="Pulso del presupuesto">
-      <SectionHeading eyebrow="PRESUPUESTO" title="Pulso del presupuesto" />
+    <section className="paper-section budget-pulse" aria-label="Consumo del mes">
+      <SectionHeading eyebrow="PRESUPUESTO" title="Consumo del mes" />
       <div className="budget-items">
         {rows.length ? rows.map((row) => (
           <div className="budget-item" key={row.id}>
@@ -46,7 +46,7 @@ interface OverviewRecentActivityProps {
 export function OverviewRecentActivity({ transactions, categories, onOpenExpenses, onAddExpense, limit = 5 }: OverviewRecentActivityProps) {
   return (
     <section className="paper-section recent-section" aria-label="Actividad reciente">
-      <SectionHeading eyebrow="ÚLTIMOS MOVIMIENTOS" title="El pulso reciente" action="Ver gastos" onAction={onOpenExpenses} />
+      <SectionHeading eyebrow="MOVIMIENTOS" title="Actividad reciente" action="Ver gastos" onAction={onOpenExpenses} />
       <TransactionList transactions={transactions.slice(0, limit)} categories={categories} emptyAction={onAddExpense} emptyActionLabel="Añadir gasto" />
     </section>
   );

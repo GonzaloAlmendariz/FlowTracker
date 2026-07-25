@@ -883,7 +883,7 @@ record("desktop-compact-height-shell", mobileMetrics.scrollWidth <= mobileMetric
   && mobileMetrics.desktopAddVisible && mobileMetrics.analysisNavVisible && mobileMetrics.mainVisible, mobileMetrics);
 await mobilePage.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
 await mobilePage.evaluate(() => { window.location.hash = "credito"; });
-await mobilePage.waitForFunction(() => document.querySelector(".page-intro h1")?.textContent === "Tu crédito");
+await mobilePage.waitForFunction(() => document.querySelector(".page-intro h1")?.textContent === "Crédito");
 await mobilePage.waitForTimeout(50);
 const mobileRouteOrigin = await mobilePage.evaluate(() => ({
   scrollY: window.scrollY,

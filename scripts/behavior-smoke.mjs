@@ -34,7 +34,7 @@ try {
   const homeArchitecture = await page.evaluate(() => ({
     route: window.location.hash,
     carousels: document.querySelectorAll(".home-view .card-carousel").length,
-    budgets: document.querySelectorAll('.home-view .budget-pulse[aria-label="Pulso del presupuesto"]').length,
+    budgets: document.querySelectorAll('.home-view .budget-pulse[aria-label="Consumo del mes"]').length,
     recent: document.querySelectorAll('.home-view .recent-section[aria-label="Actividad reciente"]').length,
     budgetRows: document.querySelectorAll(".home-view .budget-item").length,
     recentRows: document.querySelectorAll(".home-view .recent-section .transaction-row").length,
@@ -341,9 +341,9 @@ try {
 
   const routeAliases = [];
   for (const [alias, canonical, heading] of [
-    ["overview", "inicio/tarjetas", "Tu mes, a primera vista"],
-    ["inicio", "inicio/tarjetas", "Tu mes, a primera vista"],
-    ["tarjetas", "credito", "Tu crédito"]
+    ["overview", "inicio/tarjetas", "Resumen del mes"],
+    ["inicio", "inicio/tarjetas", "Resumen del mes"],
+    ["tarjetas", "credito", "Crédito"]
   ]) {
     await page.goto(`${baseUrl}/#${alias}`, { waitUntil: "networkidle" });
     await page.waitForURL(new RegExp(`#${canonical.replace("/", "\\/")}$`));

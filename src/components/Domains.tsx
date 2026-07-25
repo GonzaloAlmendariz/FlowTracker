@@ -159,7 +159,7 @@ export function AccountsView({ doc, profile, profiles = [], tab = "resumen" }: {
         <KpiTile label="Cuentas activas" value={String(accounts.length)} detail="Bancos, efectivo y billeteras con saldo propio" />
       </div>}
       {active === "resumen" && <DomainPanel className="accounts-panel">
-        <PanelHeading title="Tus cuentas">
+        <PanelHeading title="Cuentas y billeteras">
           <div className="panel-actions">
             <button id="new-account" className={`pill-button ${adding ? "" : "primary"}`} onClick={toggleAccountForm}>{adding ? "Cerrar" : <><IconAdd size={15} /> Nueva cuenta</>}</button>
           </div>
@@ -791,7 +791,7 @@ export function SavingsView({ doc }: { doc: ProfileDocument }) {
         <StatusBanner tone="error" icon={IconOutflow}>Reservaste más de lo que hay en {overcommits.map((o) => `${o.accountName} (${o.earmarkedLabel} sobre ${o.realLabel})`).join(", ")}.</StatusBanner>
       )}
       <DomainPanel className="savings-panel">
-        <PanelHeading title="Tus metas">
+        <PanelHeading title="Metas activas">
           <div className="panel-actions">
             <button id="new-goal" className={`pill-button ${adding ? "" : "primary"}`} onClick={() => setAdding(!adding)}>{adding ? "Cerrar" : <><IconAdd size={15} /> Nueva meta</>}</button>
           </div>

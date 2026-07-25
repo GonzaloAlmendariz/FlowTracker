@@ -505,7 +505,7 @@ function Overview({ tab, doc, monthKey, transactions, categories, totals, onAdd,
     };
   });
   const calendarMetrics = (
-    <section className="metrics-strip" aria-label="Pulso del mes">
+    <section className="metrics-strip" aria-label="Resumen del mes">
       <MoneyMetric label="Ingresos" value={totals.income} direction="up" detail={totals.income ? "ingresos del periodo" : "sin fuentes todavía"} formatValue={(value) => currency.format(value)} />
       <MoneyMetric label="Gastos" value={totals.expense} direction="down" detail={totals.expense ? (totals.income > 0 ? `${Math.round((totals.expense / totals.income) * 100)}% de los ingresos` : "sin ingresos este mes") : "sin gastos todavía"} formatValue={(value) => currency.format(value)} />
       <MoneyMetric label="Fijo" value={totals.fixed} detail={totals.expense ? `${Math.round((totals.fixed / Math.max(totals.expense, 1)) * 100)}% del gasto` : "sin compromisos"} formatValue={(value) => currency.format(value)} />
