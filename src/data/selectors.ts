@@ -747,6 +747,35 @@ export const householdMonth = (
   };
 };
 
+export interface HouseholdCoverage {
+  currency: string;
+  dueOn?: string; // when the card must be paid
+  dueMinor: Minor; // what it asks for on that date
+  availableMinor: Minor; // what the common account holds by then
+  shortfallMinor: Minor; // 0 when the money is there
+  covered: boolean;
+}
+
+// The month's real question for a house that charges to one card and settles from a
+// common account: when the statement falls due, is the money there? Every piece of this
+// already exists -- this only crosses them, so this answer and the Credito section can
+// never disagree with each other. `dueMinor` is the closed-statement debt seen from
+// `today`, so ask BEFORE recording the payment: once the payment is in the ledger both
+// sides are zero, which is correct and not very useful.
+export const householdCoverage = (
+  doc: ProfileDocument,
+  cardId: string,
+  commonAccountId: string,
+  today = todayISO(),
+  currency = "PEN"
+): HouseholdCoverage => {
+  const dueOn = nextDueDate(doc, cardId, today);
+  const dueMinor = currentStatementBalance(doc, cardId, today, currency);
+  const availableMinor = accountBalance(doc, commonAccountId, dueOn ?? today);
+  const shortfallMinor = Math.max(0, dueMinor - availableMinor);
+  return { currency, dueOn, dueMinor, availableMinor, shortfallMinor, covered: shortfallMinor === 0 };
+};
+
 // Still-owed totals per currency. Informational: a receivable is NOT added to net
 // worth — the money is out of the account and repayment is not guaranteed.
 export const pendingReceivablesByCurrency = (doc: ProfileDocument): CurrencyTotals => {
