@@ -4,7 +4,7 @@
 // error a household ledger may never make. The generated block at the bottom pins it
 // the way invariants.test.ts pins the rest of the arithmetic.
 import { describe, expect, it } from "vitest";
-import { householdCoverage, householdMonth } from "../selectors";
+import { householdCardId, householdCommonAccountId, householdCoverage, householdMonth } from "../selectors";
 import type { Movement } from "../model";
 import { account, card, emptyDoc, expense, income } from "./helpers";
 
@@ -148,6 +148,51 @@ describe("household coverage", () => {
       shortfallMinor: 236_900,
       covered: false
     });
+  });
+});
+
+// The band needs to know WHICH account and WHICH card the house uses. Both are read
+// from the data instead of configured again, so they can never drift from it.
+describe("household account and card resolution", () => {
+  it("finds the account whose holders cover every member", () => {
+    const doc = emptyDoc({ accounts: [
+      { ...account("mia", "PEN", 0), holderProfileIds: [ME] },
+      { ...account("comun", "PEN", 0), holderProfileIds: [ME, YOU] }
+    ] });
+
+    expect(householdCommonAccountId(doc, MEMBERS)).toBe("comun");
+  });
+
+  it("returns nothing when no single account is held by all of them", () => {
+    const doc = emptyDoc({ accounts: [
+      { ...account("mia", "PEN", 0), holderProfileIds: [ME] },
+      { ...account("tuya", "PEN", 0), holderProfileIds: [YOU] }
+    ] });
+
+    expect(householdCommonAccountId(doc, MEMBERS)).toBeUndefined();
+  });
+
+  it("picks the card the month actually went on, not merely one that exists", () => {
+    const doc = emptyDoc({
+      accounts: [account("a1", "PEN", 0)],
+      creditCards: [card("visa"), card("amex")],
+      movements: [
+        expense({ amountMinor: 20_000, date: "2026-07-04", paymentMethod: "credit", cardId: "amex", paidBy: ME }),
+        expense({ amountMinor: 90_000, date: "2026-07-05", paymentMethod: "credit", cardId: "visa", paidBy: ME })
+      ]
+    });
+
+    expect(householdCardId(doc, "2026-07", MEMBERS)).toBe("visa");
+  });
+
+  it("ignores charges nobody attributed, so a personal card is not adopted as the house's", () => {
+    const doc = emptyDoc({
+      accounts: [account("a1", "PEN", 0)],
+      creditCards: [card("visa")],
+      movements: [expense({ amountMinor: 90_000, date: "2026-07-05", paymentMethod: "credit", cardId: "visa" })]
+    });
+
+    expect(householdCardId(doc, "2026-07", MEMBERS)).toBeUndefined();
   });
 });
 

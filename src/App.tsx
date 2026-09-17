@@ -51,7 +51,7 @@ import {
   AccountsView, CreditView, SavingsView, IncomeView, ExpensesView,
   PageIntro, LoadingView, MoneyMetric, SectionHeading, SettingRow, Toggle,
   StatusBanner, ToastNotice, ChartLoading, ProfileSelectionHub, ProfilesInstrument, DataResilienceWorkspace,
-  OverviewBudgetInstrument, OverviewRecentActivity,
+  HouseholdBand, OverviewBudgetInstrument, OverviewRecentActivity,
   AnalysisTrendsInstrument, AnalysisBudgetInstrument, AnalysisFixedCommitments, AnalysisPatternsInstrument, AnalysisTemporalPressureInstrument,
   AnalysisFinancialHealthInstrument, AnalysisIncomeMarginInstrument, AnalysisIncomeStructurePanel, AnalysisDebtSavingsInstrument, AnalysisCashLowInstrument, AnalysisExpenseActivityInstrument, AnalysisCommitmentBurdenPanel, AnalysisReportInstrument, AnalysisIndicatorsInstrument, AnalysisKpiWorkspace, KIT_IDENTITY_VERSION,
   DateField,
@@ -80,6 +80,7 @@ import {
 import { accrualVsCash, cardViews, netWorthView, type AccrualCashView, type CurrencyAmount } from "./state/views";
 import { activeCurrencies, averageMonthlyExpense, convertDocumentTo, budgetPulseByGroup, cashTrajectory, categoryConcentration, expenseCoverageTrend, expensesByHour, fixedCommitments, goalFundingPace, incomeSourceConcentration, incomeTimingProfile, knownCashForecast, liquidBalancesByCurrency, monthComparison, monthlyCardFlow, monthlyCashLowPoints, monthlyCommitmentBurden, monthlyExpenseActivity, monthlyExpenseStructure, monthlyGoalFunding, monthlyIncomeStructure, monthlyMarginTrend, monthlySpendingDeviation, netWorthCompositionTrend, netWorthTrend, spendingByMedium, spendingDayConcentration, spendingPace, spendingPressureMatrix, totals as ledgerTotals, weeklyCashFlowProfile } from "./data/selectors";
 import { formatMoney, parseMoneyToMinor } from "./data/money";
+import { householdCardId, householdCommonAccountId, householdCoverage, householdMonth } from "./data/selectors";
 import { financialMonthKeyOf, financialMonthRange, isWithinRange, localNoon, todayISO } from "./data/dates";
 import { dayMonthLabel, monthLabelLong, monthLabelShort } from "./data/format";
 import { guidance, GUIDANCE_DISCLAIMER, type GuidanceItem } from "./lib/guidance";
@@ -485,7 +486,7 @@ export default function App() {
             animate={{ opacity: 1, y: 0 }}
             transition={routeMotionReduced ? { duration: 0 } : { duration: MOTION_DURATION.routeBody, ease: EASE_OUT }}
           >
-            {route === "overview" && <Overview tab={subTab} doc={doc} monthKey={monthKey} transactions={visibleTransactions} categories={categories} totals={totals} onAdd={openMovement} onNavigate={navigate} />}
+            {route === "overview" && <Overview tab={subTab} doc={doc} monthKey={monthKey} transactions={visibleTransactions} categories={categories} totals={totals} members={householdMembers} onAdd={openMovement} onNavigate={navigate} />}
             {route === "ingresos" && <IncomeView tab={subTab} doc={doc} monthKey={monthKey} transactions={visibleTransactions} categories={categories} onAdd={openMovement} onEdit={editMovement} onDelete={deleteMovement} />}
             {route === "gastos" && <ExpensesView tab={subTab} doc={doc} monthKey={monthKey} transactions={visibleTransactions} categories={categories} onAdd={openMovement} onEdit={editMovement} onDelete={deleteMovement} searchRequest={expenseSearchRequest} />}
             {route === "cuentas" && <AccountsView tab={subTab} doc={doc} profile={snapshot.registry.profiles.find((profile) => profile.id === snapshot.registry.activeProfileId)} profiles={snapshot.registry.profiles} />}
@@ -512,7 +513,7 @@ export default function App() {
   );
 }
 
-function Overview({ tab, doc, monthKey, transactions, categories, totals, onAdd, onNavigate }: { tab: string; doc: ProfileDocument; monthKey: string; transactions: DisplayTx[]; categories: DisplayCategory[]; totals: Totals; onAdd: (type: MovementType) => void; onNavigate: (route: RouteId) => void }) {
+function Overview({ tab, doc, monthKey, transactions, categories, totals, members, onAdd, onNavigate }: { tab: string; doc: ProfileDocument; monthKey: string; transactions: DisplayTx[]; categories: DisplayCategory[]; totals: Totals; members: { id: string; name: string }[]; onAdd: (type: MovementType) => void; onNavigate: (route: RouteId) => void }) {
   const active = tab || "tarjetas";
   const groups = new Map(doc.categoryGroups.filter((group) => group.deletedAt == null).map((group) => [group.id, group]));
   const budgetRows = budgetPulseByGroup(doc, monthKey).slice(0, 3).map((line) => {
@@ -529,6 +530,38 @@ function Overview({ tab, doc, monthKey, transactions, categories, totals, onAdd,
       valueText: `${line.percent}% utilizado${line.over ? ", sobre el presupuesto" : ""}`
     };
   });
+  // Harmony contract v3.1 §V3.12. Every figure comes from a selector: a number
+  // recomputed here could disagree with Crédito, which is what they exist to prevent.
+  const householdBand = (() => {
+    if (members.length === 0) return null;
+    const ids = members.map((member) => member.id);
+    const month = householdMonth(doc, monthKey, ids);
+    const cardId = householdCardId(doc, monthKey, ids);
+    const commonAccountId = householdCommonAccountId(doc, ids);
+    const coverage = cardId && commonAccountId ? householdCoverage(doc, cardId, commonAccountId) : undefined;
+    const name = new Map(members.map((member) => [member.id, member.name]));
+    return (
+      <HouseholdBand
+        costLabel={formatMoney(month.sharedMinor, month.currency)}
+        unattributedLabel={month.unattributedMinor > 0 ? formatMoney(month.unattributedMinor, month.currency) : undefined}
+        members={month.members.map((position: { profileId: string; paidMinor: number; shareMinor: number; netMinor: number }) => ({
+          id: position.profileId,
+          name: name.get(position.profileId) ?? "Perfil",
+          paidLabel: formatMoney(position.paidMinor, month.currency),
+          shareLabel: formatMoney(position.shareMinor, month.currency),
+          netLabel: formatMoney(Math.abs(position.netMinor), month.currency),
+          netMinor: position.netMinor
+        }))}
+        coverage={coverage?.dueOn ? {
+          dueOn: dayMonthLabel(coverage.dueOn),
+          dueLabel: formatMoney(coverage.dueMinor, coverage.currency),
+          covered: coverage.covered,
+          shortfallLabel: formatMoney(coverage.shortfallMinor, coverage.currency)
+        } : undefined}
+      />
+    );
+  })();
+
   const calendarMetrics = (
     <section className="metrics-strip" aria-label="Resumen del mes">
       <MoneyMetric label="Ingresos" value={totals.income} direction="up" detail={totals.income ? "ingresos del periodo" : "sin fuentes todavía"} formatValue={(value) => currency.format(value)} />
@@ -541,6 +574,7 @@ function Overview({ tab, doc, monthKey, transactions, categories, totals, onAdd,
     <div className="home-view" id="home-panel" role="tabpanel" aria-label={`${active === "calendario" ? "Calendario" : "Tarjetas"} de Inicio`}>
       {active === "tarjetas" && (
         <div className="overview-grid route-grid">
+          {householdBand && <div className="span-12">{householdBand}</div>}
           <div className="span-12">
             <CardCarousel doc={doc} onAdd={onAdd} />
           </div>
