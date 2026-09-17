@@ -525,13 +525,13 @@ const monthsUntil = (targetDate: string, today: string): number => {
   return Math.max(1, (gy - ty) * 12 + (gm - tm));
 };
 
-export const goalViews = (doc: ProfileDocument): GoalView[] =>
+export const goalViews = (doc: ProfileDocument, today = todayISO()): GoalView[] =>
   doc.savingsGoals.filter(live).map((g) => {
     const p = goalProgress(doc, g.id);
     const reservedMinor = p?.reservedMinor ?? 0;
     const targetMinor = p?.targetMinor ?? 0;
     const remaining = Math.max(0, targetMinor - reservedMinor);
-    const monthlyNeededMinor = g.targetDate && remaining > 0 ? Math.round(remaining / monthsUntil(g.targetDate, todayISO())) : undefined;
+    const monthlyNeededMinor = g.targetDate && remaining > 0 ? Math.round(remaining / monthsUntil(g.targetDate, today)) : undefined;
     const monthlyNeededLabel = monthlyNeededMinor == null ? undefined : formatMoney(monthlyNeededMinor, g.currency);
     return {
       id: g.id,

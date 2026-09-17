@@ -83,7 +83,7 @@ describe("goal currency summaries", () => {
     doc.savingsGoals.push({ id: "goal-usd", name: "Meta USD", currency: "USD", targetAmountMinor: 10_000, targetMode: "fixed", targetDate: "2026-09-19", funding: "earmark", backingAccountId: "acc-goal-usd", colorRole: "savings", iconKey: "goal", updatedAt: Date.UTC(2026, 6, 19) });
     doc.savingsAllocations.push({ id: "alloc-usd", goalId: "goal-usd", amountMinor: 5_000, date: "2026-07-19", updatedAt: Date.UTC(2026, 6, 19) });
 
-    const summaries = goalCurrencySummaries(goalViews(doc));
+    const summaries = goalCurrencySummaries(goalViews(doc, "2026-07-19"));
     expect(summaries.map((summary) => summary.currency)).toEqual(["PEN", "USD"]);
     expect(summaries.find((summary) => summary.currency === "USD")).toMatchObject({
       goals: 1,
