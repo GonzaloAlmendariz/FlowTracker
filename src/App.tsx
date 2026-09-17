@@ -413,6 +413,16 @@ export default function App() {
 
   const activeProfileName = snapshot.registry.profiles.find((profile) => profile.id === snapshot.registry.activeProfileId)?.name.trim() || "Personal";
   const activeProfileCurrency = snapshot.registry.profiles.find((profile) => profile.id === snapshot.registry.activeProfileId)?.currency ?? "PEN";
+  // Who shares this ledger. Empty on a personal profile, which is what keeps the
+  // "who paid / how it divides" question out of a dialog where it means nothing.
+  const householdMembers = (() => {
+    const active = snapshot.registry.profiles.find((profile) => profile.id === snapshot.registry.activeProfileId);
+    if (active?.kind !== "shared") return [];
+    return (active.linkedProfileIds ?? [])
+      .map((id) => snapshot.registry.profiles.find((profile) => profile.id === id))
+      .filter((profile): profile is Profile => Boolean(profile))
+      .map((profile) => ({ id: profile.id, name: profile.name.trim() || "Perfil" }));
+  })();
   const activeProfileInitials = activeProfileName
     .split(/\s+/)
     .slice(0, 2)
@@ -488,7 +498,7 @@ export default function App() {
       </main>
 
       <CommandPalette open={cmdOpen} onOpenChange={handleCommandOpenChange} onNavigate={navigate} onAdd={openMovement} onSearch={openSearch} onOpenKit={() => { window.location.hash = "lab"; }} />
-      <TransactionDialog open={dialogOpen} categories={categories} categoryGroups={categoryGroups} accounts={accountOpts} cards={cardOpts} instruments={instrumentOpts} initialType={dialogType} initialMovement={editing} onClose={closeMovement} onSubmit={submitMovement} />
+      <TransactionDialog open={dialogOpen} categories={categories} categoryGroups={categoryGroups} accounts={accountOpts} cards={cardOpts} instruments={instrumentOpts} members={householdMembers} initialType={dialogType} initialMovement={editing} onClose={closeMovement} onSubmit={submitMovement} />
       {toast && (
         <ToastNotice
           message={toast.message}

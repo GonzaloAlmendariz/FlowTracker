@@ -16,6 +16,9 @@ interface TransactionDialogProps {
   accounts: LedgerOption[];
   cards: LedgerOption[];
   instruments: { value: string; label: string; emoji?: string }[];
+  /** Members of a shared profile. Empty on a personal profile, which hides the whole
+   *  "who paid / how it divides" block: a house question has no meaning on one. */
+  members?: { id: string; name: string }[];
   initialType: "income" | "expense";
   initialMovement?: DisplayTx | null;
   onClose: () => void;
@@ -30,7 +33,7 @@ type CategoryTransition = "none" | "pointer" | "keyboard";
 const UNGROUPED_CATEGORY_GROUP_ID = "__ungrouped";
 // Plans issuers actually offer here; "sin intereses" promos are usually 3, 6 or 12.
 const INSTALLMENT_CHOICES = [2, 3, 6, 9, 12, 18, 24, 36] as const;
-export function TransactionDialog({ open, categories, categoryGroups, accounts, cards, instruments, initialType, initialMovement, onClose, onSubmit }: TransactionDialogProps) {
+export function TransactionDialog({ open, categories, categoryGroups, accounts, cards, instruments, members = [], initialType, initialMovement, onClose, onSubmit }: TransactionDialogProps) {
   const titleId = useId();
   const descriptionRef = useRef<HTMLInputElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
@@ -56,6 +59,11 @@ export function TransactionDialog({ open, categories, categoryGroups, accounts, 
   const [installmentCount, setInstallmentCount] = useState(1);
   const [installmentInterest, setInstallmentInterest] = useState("");
   const [reimbursable, setReimbursable] = useState(false);
+  const [paidBy, setPaidBy] = useState("");
+  const [splitMode, setSplitMode] = useState<"even" | "custom">("even");
+  const [splitAmounts, setSplitAmounts] = useState<Record<string, string>>({});
+  const payerRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const splitModeRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const [incomeKind, setIncomeKind] = useState<IncomeKind>("sueldo");
   const [date, setDate] = useState(todayISO());
   const [time, setTime] = useState("");
@@ -123,6 +131,9 @@ export function TransactionDialog({ open, categories, categoryGroups, accounts, 
     setInstallmentCount(initialMovement?.installmentCount ?? 1);
     setInstallmentInterest(initialMovement?.installmentInterestAmount != null ? String(initialMovement.installmentInterestAmount) : "");
     setReimbursable(initialMovement?.reimbursable ?? false);
+    setPaidBy("");
+    setSplitMode("even");
+    setSplitAmounts({});
     setIncomeKind(initialMovement?.incomeKind ?? "sueldo");
     setDate(initialMovement?.date ?? todayISO());
     setTime(initialMovement?.time ?? "");
@@ -266,6 +277,33 @@ export function TransactionDialog({ open, categories, categoryGroups, accounts, 
     behaviorRefs.current[nextIndex]?.focus();
   };
 
+  // Same roving-focus contract as the other radiogroups here: arrows move and choose,
+  // Home/End jump to the ends. Clicking the chosen payer again clears it, because "nobody
+  // said who paid" is a real answer and the house ledger reports it apart.
+  const choosePayer = (id: string) => setPaidBy((current) => (current === id ? "" : id));
+  const handlePayerKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>, index: number) => {
+    let nextIndex: number | undefined;
+    if (["ArrowRight", "ArrowDown"].includes(event.key)) nextIndex = (index + 1) % members.length;
+    if (["ArrowLeft", "ArrowUp"].includes(event.key)) nextIndex = (index - 1 + members.length) % members.length;
+    if (event.key === "Home") nextIndex = 0;
+    if (event.key === "End") nextIndex = members.length - 1;
+    if (nextIndex === undefined) return;
+    event.preventDefault();
+    setPaidBy(members[nextIndex].id);
+    payerRefs.current[nextIndex]?.focus();
+  };
+
+  const handleSplitModeKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>, index: number) => {
+    let nextIndex: number | undefined;
+    if (["ArrowRight", "ArrowDown", "ArrowLeft", "ArrowUp"].includes(event.key)) nextIndex = (index + 1) % 2;
+    if (event.key === "Home") nextIndex = 0;
+    if (event.key === "End") nextIndex = 1;
+    if (nextIndex === undefined) return;
+    event.preventDefault();
+    setSplitMode(nextIndex === 0 ? "even" : "custom");
+    splitModeRefs.current[nextIndex]?.focus();
+  };
+
   const submit = (event: React.FormEvent) => {
     event.preventDefault();
     const nextErrors: FormErrors = {};
@@ -287,7 +325,7 @@ export function TransactionDialog({ open, categories, categoryGroups, accounts, 
       focusFirstInvalid(formRef.current);
       return;
     }
-    const saveError = onSubmit({ description: description.trim(), amount, type, behavior, categoryId: selectedCategory, date, time: time || undefined, paymentMethod, accountId: selectedAccountId, cardId: selectedCardId, cardCurrency: paymentMethod === "credit" ? selectedCardCurrency : undefined, medium: medium || undefined, instrumentId: instrumentId || undefined, incomeKind: type === "income" ? incomeKind : undefined, extraordinary: type === "income" ? isExtraordinaryKind(incomeKind) : undefined, refundOf: initialMovement?.refundOf, recurrence: "none", recurringRuleId: initialMovement?.recurringRuleId, installmentCount: type === "expense" && paymentMethod === "credit" ? installmentCount : undefined, installmentInterest: type === "expense" && paymentMethod === "credit" ? installmentInterest : undefined, reimbursable: type === "expense" ? reimbursable : undefined });
+    const saveError = onSubmit({ description: description.trim(), amount, type, behavior, categoryId: selectedCategory, date, time: time || undefined, paymentMethod, accountId: selectedAccountId, cardId: selectedCardId, cardCurrency: paymentMethod === "credit" ? selectedCardCurrency : undefined, medium: medium || undefined, instrumentId: instrumentId || undefined, incomeKind: type === "income" ? incomeKind : undefined, extraordinary: type === "income" ? isExtraordinaryKind(incomeKind) : undefined, refundOf: initialMovement?.refundOf, recurrence: "none", recurringRuleId: initialMovement?.recurringRuleId, installmentCount: type === "expense" && paymentMethod === "credit" ? installmentCount : undefined, installmentInterest: type === "expense" && paymentMethod === "credit" ? installmentInterest : undefined, reimbursable: type === "expense" ? reimbursable : undefined, paidBy: type === "expense" ? paidBy || undefined : undefined, splitMode: type === "expense" && paidBy ? splitMode : undefined, splitAmounts: type === "expense" && paidBy && splitMode === "custom" ? splitAmounts : undefined });
     if (saveError) {
       setSubmissionError(saveError);
       window.requestAnimationFrame(() => submissionErrorRef.current?.focus());
@@ -444,6 +482,65 @@ export function TransactionDialog({ open, categories, categoryGroups, accounts, 
                 {reimbursable && <IconConfirmed size={14} />} Me lo deben
               </button>
             </div>
+          )}
+
+          {type === "expense" && members.length > 0 && (
+            <fieldset className="behavior-field household-field">
+              <legend id={`${titleId}-payer-label`}>¿Quién lo pagó?</legend>
+              <div className="behavior-options" role="radiogroup" aria-labelledby={`${titleId}-payer-label`}>
+                {members.map((member, index) => (
+                  <button
+                    ref={(node) => { payerRefs.current[index] = node; }}
+                    type="button"
+                    role="radio"
+                    key={member.id}
+                    tabIndex={paidBy === member.id || (!paidBy && index === 0) ? 0 : -1}
+                    className={paidBy === member.id ? "selected" : ""}
+                    aria-checked={paidBy === member.id}
+                    onClick={() => choosePayer(member.id)}
+                    onKeyDown={(event) => handlePayerKeyDown(event, index)}
+                  >
+                    {paidBy === member.id && <IconConfirmed size={14} />} {member.name}
+                  </button>
+                ))}
+              </div>
+              {paidBy && (
+                <>
+                  <div className="behavior-options" role="radiogroup" aria-label="Cómo se reparte">
+                    {(["even", "custom"] as const).map((mode, index) => (
+                      <button
+                        ref={(node) => { splitModeRefs.current[index] = node; }}
+                        type="button"
+                        role="radio"
+                        key={mode}
+                        tabIndex={splitMode === mode ? 0 : -1}
+                        className={splitMode === mode ? "selected" : ""}
+                        aria-checked={splitMode === mode}
+                        onClick={() => setSplitMode(mode)}
+                        onKeyDown={(event) => handleSplitModeKeyDown(event, index)}
+                      >
+                        {splitMode === mode && <IconConfirmed size={14} />} {mode === "even" ? "Por partes iguales" : "Por montos"}
+                      </button>
+                    ))}
+                  </div>
+                  {splitMode === "custom" && (
+                    <div className="household-shares">
+                      {members.map((member) => (
+                        <label className="field" key={member.id}>
+                          <span>{member.name}</span>
+                          <input
+                            type="text"
+                            inputMode="decimal"
+                            value={splitAmounts[member.id] ?? ""}
+                            onChange={(event) => setSplitAmounts((current) => ({ ...current, [member.id]: event.target.value }))}
+                          />
+                        </label>
+                      ))}
+                    </div>
+                  )}
+                </>
+              )}
+            </fieldset>
           )}
 
 
