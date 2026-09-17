@@ -5,10 +5,10 @@
 // are shown in major units (display only); the store keeps integer-minor truth.
 
 import { colorVar, iconComponentFor } from "../visual-kit/categoryVisual";
-import type { Cadence, Category, CategoryGroup, IncomeKind, IncomeSource, Installments, PaymentMedium, ProfileDocument } from "../data/model";
+import type { Cadence, Category, CategoryGroup, IncomeKind, IncomeSource, Installments, PaymentMedium, ProfileDocument, Split } from "../data/model";
 import { cardCurrencies, dailyTrend, instrumentOf, movementCurrency, monthlyTrend as monthlyTrendSelector, statementCloseOf, totals as totalsSelector } from "../data/selectors";
 import { addMonths, datesInRange, financialMonthToDate, todayISO } from "../data/dates";
-import { parseMoneyToMinor, toMajor } from "../data/money";
+import { parseMoneyToMinor, toMajor, type Minor } from "../data/money";
 import type { MovementInput } from "../data/validate";
 
 const CUR = "PEN";
@@ -304,7 +304,39 @@ export interface MovementForm {
   /** Raw user string. Empty means CUOTAS SIN INTERESES — the common promo here — not
    *  a missing value: the quotas then add up exactly to the purchase amount. */
   installmentInterest?: string;
+  /** Shared profile only: which member put the money in. Empty means nobody said, and
+   *  the house ledger then reports it apart instead of splitting it by assumption. */
+  paidBy?: string;
+  /** Shared profile only: "even" divides among every member. "custom" uses the amounts
+   *  typed per member, which must add up to the expense — see `splitAmounts`. */
+  splitMode?: "even" | "custom";
+  /** Raw user strings by profile id, in the profile's currency. Only read when
+   *  `splitMode` is "custom". */
+  splitAmounts?: Record<string, string>;
 }
+
+// A shared expense carries who advanced the money and how it divides. The weights are
+// stored in the SAME minor unit as the money: dividing a weight expressed in soles
+// loses cents (1869:500 over 2369 pays out 1869.04 / 499.96), and a house ledger that
+// loses cents stops adding up between two people.
+const buildSplit = (form: MovementForm, amountMinor: Minor, currency: string): Split | { error: string } | undefined => {
+  if (!form.paidBy) return undefined;
+  if (form.splitMode !== "custom") return { mode: "even" };
+  const shares: Record<string, number> = {};
+  let declared = 0;
+  for (const [profileId, raw] of Object.entries(form.splitAmounts ?? {})) {
+    if (!raw?.trim()) continue;
+    const minor = parseMoneyToMinor(raw, currency);
+    if (minor == null || minor < 0) return { error: "Revisa los montos del reparto." };
+    if (minor === 0) continue;
+    shares[profileId] = minor;
+    declared += minor;
+  }
+  if (declared !== amountMinor) {
+    return { error: "Los montos del reparto tienen que sumar el total del gasto." };
+  }
+  return { mode: "custom", shares };
+};
 
 // Build a store MovementInput from the dialog form. Expenses can be debit (from an
 // account) or credit (raising a card's debt); income lands in the chosen account.
@@ -338,8 +370,12 @@ export const buildMovementInput = (form: MovementForm, doc: ProfileDocument): Mo
         interestMinor: interestMinor > 0 ? interestMinor : undefined
       };
     }
-    return { kind: "expense", amountMinor, date: form.date, time, note, paymentMethod: "credit", cardId: form.cardId, cardCurrency: form.cardCurrency, categoryId: form.categoryId, behavior: form.behavior, installments, reimbursable: form.reimbursable || undefined, refundOf: form.refundOf, recurringRuleId: form.recurringRuleId };
+    const creditSplit = buildSplit(form, amountMinor, selectedCurrency ?? CUR);
+    if (creditSplit && "error" in creditSplit) return creditSplit;
+    return { kind: "expense", amountMinor, date: form.date, time, note, paymentMethod: "credit", cardId: form.cardId, cardCurrency: form.cardCurrency, categoryId: form.categoryId, behavior: form.behavior, installments, reimbursable: form.reimbursable || undefined, refundOf: form.refundOf, recurringRuleId: form.recurringRuleId, paidBy: form.paidBy || undefined, split: creditSplit };
   }
   if (!form.accountId) return { error: "Elige la cuenta de débito." };
-  return { kind: "expense", amountMinor, date: form.date, time, note, paymentMethod: "debit", accountId: form.accountId, categoryId: form.categoryId, behavior: form.behavior, paymentMedium: medium, instrumentId: form.instrumentId || undefined, reimbursable: form.reimbursable || undefined, refundOf: form.refundOf, recurringRuleId: form.recurringRuleId };
+  const debitSplit = buildSplit(form, amountMinor, selectedCurrency ?? CUR);
+  if (debitSplit && "error" in debitSplit) return debitSplit;
+  return { kind: "expense", amountMinor, date: form.date, time, note, paymentMethod: "debit", accountId: form.accountId, categoryId: form.categoryId, behavior: form.behavior, paymentMedium: medium, instrumentId: form.instrumentId || undefined, reimbursable: form.reimbursable || undefined, refundOf: form.refundOf, recurringRuleId: form.recurringRuleId, paidBy: form.paidBy || undefined, split: debitSplit };
 };
