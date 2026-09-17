@@ -846,6 +846,22 @@ html[data-text-zoom="high"] .ov-calendar.is-expanded .ov-cal-inspector { grid-co
    them; the amounts sit in a grid that stays legible from two members up. */
 .household-field { gap: var(--space-3); }
 .household-shares { display: grid; grid-template-columns: repeat(auto-fit, minmax(calc(var(--space-9) * 2), 1fr)); gap: var(--space-3); }
+/* Harmony contract v3.1 §V3.12 — the shared-profile household band. Three readings,
+   ranked so they cannot tie: the cost owns the headline step, the net is the only signed
+   figure. The member row is the single overflow owner: it wraps at --space-4 and the
+   band's outer box never grows, so the frame is identical from two members to many. */
+.household-band { display: grid; gap: var(--space-4); }
+.household-cost { margin: 0; font: 600 var(--text-display) var(--font-display); font-variant-numeric: tabular-nums; color: var(--color-ink-primary); }
+.household-unattributed { margin: 0; color: var(--color-ink-muted); font: 500 var(--text-note) var(--font-display); }
+.household-members { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(auto-fit, minmax(calc(var(--space-10) * 3), 1fr)); gap: var(--space-4); }
+.household-members li { min-width: 0; display: grid; gap: var(--space-1); }
+.household-members strong { font: 600 var(--text-note) var(--font-display); }
+.household-paid { font: 600 var(--text-title) var(--font-display); font-variant-numeric: tabular-nums; }
+.household-members small { color: var(--color-ink-muted); font: 500 var(--text-micro) var(--font-display); }
+.household-net { font: 600 var(--text-micro) var(--font-display); font-variant-numeric: tabular-nums; }
+.household-net.is-owed { color: var(--color-accent-olive); }
+.household-net.is-owing { color: var(--color-ink-muted); }
+.household-coverage { margin: 0; padding: var(--space-3); border-left: var(--stroke-signature) solid var(--color-accent-olive); border-radius: var(--radius-control); background: var(--color-surface-olive-tint); color: var(--color-ink-muted); font: 500 var(--text-note) var(--font-display); line-height: 1.45; }
 .recurrence-field { margin-top: var(--space-3); padding: var(--space-3); border-left: var(--stroke-signature) solid var(--color-accent-olive); border-radius: var(--radius-control); background: var(--color-surface-olive-tint); }
 .recurrence-hint { color: var(--color-ink-muted); font: 500 var(--text-micro) var(--font-display); line-height: 1.45; }
 .recurrence-note { margin: var(--space-3) 0 0; padding: var(--space-3); border-left: var(--stroke-signature) solid var(--color-accent-olive); border-radius: var(--radius-control); background: var(--color-surface-olive-tint); color: var(--color-ink-muted); font: 500 var(--text-note) var(--font-display); line-height: 1.45; }

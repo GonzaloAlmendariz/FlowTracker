@@ -371,7 +371,13 @@ nada.»** Everything below exists to make that measurable.
 The personal-profile skeleton of §V3.7 is **unchanged**. This row applies only while the
 active profile is `shared`; the household band is then Band 1 and the dominant region,
 satisfying §V3.7 MUST 2 (dominant region first in DOM order — Inicio has no exception).
-The carousel keeps its 7+5 split and simply moves to Band 2.
+Every existing band keeps its spans and moves down one place.
+
+**Recorded drift, not introduced here:** §V3.7 describes Inicio · Tarjetas as
+`carousel 7 + card detail 5`, but the shipped route renders the carousel at **span 12**,
+with the 7+5 split belonging to `recent movements + budget pulse`. The row above states
+the route as it actually is. Reconciling §V3.7 with the shipped composition is a separate
+correction and is deliberately NOT bundled into E4.
 
 ### The three readings, in rank order
 
