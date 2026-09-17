@@ -1,0 +1,138 @@
+// The shared-profile ledger: who put the money in, and whose spending it was.
+// The identity that matters is that the net positions add to exactly zero — if they
+// do not, the app is inventing or losing money between two people, which is the one
+// error a household ledger may never make. The generated block at the bottom pins it
+// the way invariants.test.ts pins the rest of the arithmetic.
+import { describe, expect, it } from "vitest";
+import { householdMonth } from "../selectors";
+import { account, emptyDoc, expense } from "./helpers";
+
+const ME = "profile-me";
+const YOU = "profile-you";
+const MEMBERS = [ME, YOU];
+const base = { accounts: [account("a1", "PEN", 1_000_000)] };
+
+describe("household month", () => {
+  it("splits evenly when nobody declared a split, and states who is owed", () => {
+    const doc = emptyDoc({ ...base, movements: [
+      expense({ amountMinor: 20_000, date: "2026-07-05", accountId: "a1", paidBy: ME })
+    ] });
+
+    const month = householdMonth(doc, "2026-07", MEMBERS);
+
+    expect(month.sharedMinor).toBe(20_000);
+    expect(month.members).toEqual([
+      { profileId: ME, paidMinor: 20_000, shareMinor: 10_000, netMinor: 10_000 },
+      { profileId: YOU, paidMinor: 0, shareMinor: 10_000, netMinor: -10_000 }
+    ]);
+  });
+
+  it("honours declared weights instead of dividing evenly", () => {
+    const doc = emptyDoc({ ...base, movements: [
+      expense({ amountMinor: 10_000, date: "2026-07-05", accountId: "a1", paidBy: YOU,
+        split: { mode: "custom", shares: { [ME]: 70, [YOU]: 30 } } })
+    ] });
+
+    const month = householdMonth(doc, "2026-07", MEMBERS);
+
+    expect(month.members.find((m) => m.profileId === ME)?.shareMinor).toBe(7_000);
+    expect(month.members.find((m) => m.profileId === YOU)?.netMinor).toBe(7_000);
+  });
+
+  it("never loses a cent when the amount does not divide", () => {
+    const doc = emptyDoc({ ...base, movements: [
+      expense({ amountMinor: 10_001, date: "2026-07-05", accountId: "a1", paidBy: ME })
+    ] });
+
+    const month = householdMonth(doc, "2026-07", MEMBERS);
+    const shares = month.members.map((m) => m.shareMinor);
+
+    expect(shares).toEqual([5_001, 5_000]);
+    expect(shares.reduce((a, b) => a + b, 0)).toBe(10_001);
+  });
+
+  it("reports an expense that does not say who paid instead of splitting it", () => {
+    const doc = emptyDoc({ ...base, movements: [
+      expense({ amountMinor: 30_000, date: "2026-07-05", accountId: "a1" })
+    ] });
+
+    const month = householdMonth(doc, "2026-07", MEMBERS);
+
+    expect(month.unattributedMinor).toBe(30_000);
+    expect(month.sharedMinor).toBe(0);
+    expect(month.members.every((m) => m.netMinor === 0)).toBe(true);
+  });
+
+  it("treats a payer who is not a member as unattributed rather than guessing", () => {
+    const doc = emptyDoc({ ...base, movements: [
+      expense({ amountMinor: 30_000, date: "2026-07-05", accountId: "a1", paidBy: "profile-withdrawn" })
+    ] });
+
+    expect(householdMonth(doc, "2026-07", MEMBERS).unattributedMinor).toBe(30_000);
+  });
+
+  it("lets a refund give the money back to whoever received it", () => {
+    const doc = emptyDoc({ ...base, movements: [
+      expense({ id: "e1", amountMinor: 20_000, date: "2026-07-05", accountId: "a1", paidBy: ME }),
+      expense({ amountMinor: 8_000, date: "2026-07-09", accountId: "a1", paidBy: ME, refundOf: "e1" })
+    ] });
+
+    const month = householdMonth(doc, "2026-07", MEMBERS);
+
+    expect(month.sharedMinor).toBe(12_000);
+    expect(month.members.find((m) => m.profileId === ME)?.netMinor).toBe(6_000);
+  });
+
+  it("stays inside one currency lane", () => {
+    const doc = emptyDoc({
+      accounts: [account("pen", "PEN", 100_000), account("usd", "USD", 100_000)],
+      movements: [
+        expense({ amountMinor: 20_000, date: "2026-07-05", accountId: "pen", paidBy: ME }),
+        expense({ amountMinor: 50_000, date: "2026-07-06", accountId: "usd", paidBy: YOU })
+      ]
+    });
+
+    expect(householdMonth(doc, "2026-07", MEMBERS).sharedMinor).toBe(20_000);
+    expect(householdMonth(doc, "2026-07", MEMBERS, "USD").sharedMinor).toBe(50_000);
+  });
+});
+
+// Same technique as invariants.test.ts: a reproducible PRNG builds hundreds of
+// random-but-deterministic households, and the identity is asserted on all of them.
+const rng = (seed: number) => () => {
+  seed |= 0;
+  seed = (seed + 0x6d2b79f5) | 0;
+  let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+};
+
+describe("household invariants over generated scenarios", () => {
+  it("net positions always add to exactly zero, and shares always add to what was shared", () => {
+    for (let seed = 1; seed <= 200; seed += 1) {
+      const random = rng(seed);
+      const people = Array.from({ length: 2 + Math.floor(random() * 3) }, (_, i) => `p${i}`);
+      const movements = Array.from({ length: 1 + Math.floor(random() * 8) }, (_, i) => {
+        const payer = people[Math.floor(random() * people.length)];
+        const custom = random() < 0.5;
+        return expense({
+          id: `e${i}`,
+          amountMinor: 1 + Math.floor(random() * 500_000),
+          date: `2026-07-${String(1 + Math.floor(random() * 27)).padStart(2, "0")}`,
+          accountId: "a1",
+          paidBy: random() < 0.85 ? payer : undefined,
+          split: custom
+            ? { mode: "custom" as const, shares: Object.fromEntries(people.map((id) => [id, Math.floor(random() * 5)])) }
+            : { mode: "even" as const }
+        });
+      });
+
+      const month = householdMonth(emptyDoc({ ...base, movements }), "2026-07", people);
+      const net = month.members.reduce((sum, m) => sum + m.netMinor, 0);
+      const shared = month.members.reduce((sum, m) => sum + m.shareMinor, 0);
+
+      expect({ seed, net }).toEqual({ seed, net: 0 });
+      expect({ seed, shared }).toEqual({ seed, shared: month.sharedMinor });
+    }
+  });
+});
