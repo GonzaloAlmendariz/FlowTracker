@@ -4,8 +4,9 @@
 // error a household ledger may never make. The generated block at the bottom pins it
 // the way invariants.test.ts pins the rest of the arithmetic.
 import { describe, expect, it } from "vitest";
-import { householdMonth } from "../selectors";
-import { account, emptyDoc, expense } from "./helpers";
+import { householdCoverage, householdMonth } from "../selectors";
+import type { Movement } from "../model";
+import { account, card, emptyDoc, expense, income } from "./helpers";
 
 const ME = "profile-me";
 const YOU = "profile-you";
@@ -94,6 +95,59 @@ describe("household month", () => {
 
     expect(householdMonth(doc, "2026-07", MEMBERS).sharedMinor).toBe(20_000);
     expect(householdMonth(doc, "2026-07", MEMBERS, "USD").sharedMinor).toBe(50_000);
+  });
+});
+
+// The house charges to one card during the month and settles it from the common
+// account on the due date. These pin the question "when it falls due, is it there?".
+describe("household coverage", () => {
+  const house = (movements: Movement[]) => emptyDoc({
+    accounts: [account("comun", "PEN", 0)],
+    creditCards: [card("visa", { closingDay: 15, dueDay: 5 })],
+    movements
+  });
+
+  it("says covered when the deposit landed before the due date", () => {
+    const doc = house([
+      expense({ amountMinor: 236_900, date: "2026-07-04", paymentMethod: "credit", cardId: "visa", paidBy: ME }),
+      income({ amountMinor: 236_900, date: "2026-07-30", accountId: "comun", sourceId: "aporte" })
+    ]);
+
+    expect(householdCoverage(doc, "visa", "comun", "2026-07-31")).toEqual({
+      currency: "PEN",
+      dueOn: "2026-08-05",
+      dueMinor: 236_900,
+      availableMinor: 236_900,
+      shortfallMinor: 0,
+      covered: true
+    });
+  });
+
+  it("names the gap when the common account falls short", () => {
+    const doc = house([
+      expense({ amountMinor: 236_900, date: "2026-07-04", paymentMethod: "credit", cardId: "visa", paidBy: ME }),
+      income({ amountMinor: 200_000, date: "2026-07-30", accountId: "comun", sourceId: "aporte" })
+    ]);
+
+    expect(householdCoverage(doc, "visa", "comun", "2026-07-31")).toMatchObject({
+      dueMinor: 236_900,
+      availableMinor: 200_000,
+      shortfallMinor: 36_900,
+      covered: false
+    });
+  });
+
+  it("does not count a deposit that lands after the card is due", () => {
+    const doc = house([
+      expense({ amountMinor: 236_900, date: "2026-07-04", paymentMethod: "credit", cardId: "visa", paidBy: ME }),
+      income({ amountMinor: 236_900, date: "2026-08-30", accountId: "comun", sourceId: "aporte" })
+    ]);
+
+    expect(householdCoverage(doc, "visa", "comun", "2026-07-31")).toMatchObject({
+      availableMinor: 0,
+      shortfallMinor: 236_900,
+      covered: false
+    });
   });
 });
 
