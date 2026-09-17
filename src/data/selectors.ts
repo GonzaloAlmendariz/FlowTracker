@@ -665,6 +665,88 @@ export const receivables = (doc: ProfileDocument): Receivable[] => {
   return out.sort((a, b) => compareISO(b.date, a.date));
 };
 
+// ---- household (shared profile) -------------------------------------------------
+
+export interface HouseholdMemberPosition {
+  profileId: string;
+  paidMinor: Minor; // what this person actually put in
+  shareMinor: Minor; // what the split says was theirs to pay
+  netMinor: Minor; // paid - share: positive means the house owes them
+}
+
+export interface HouseholdMonth {
+  month: string;
+  currency: string;
+  sharedMinor: Minor; // expenses that name who paid, and therefore split
+  unattributedMinor: Minor; // expenses with no `paidBy`: reported apart, never split by assumption
+  members: HouseholdMemberPosition[];
+}
+
+// Integer split that loses no cent: floor by weight, then hand the remaining cents out
+// one at a time in member order. The parts always add back to `totalMinor`, which is
+// what keeps the net positions summing to exactly zero.
+const shareOut = (totalMinor: Minor, weights: number[]): Minor[] => {
+  const total = weights.reduce((sum, weight) => sum + weight, 0);
+  if (total <= 0 || weights.length === 0) return weights.map(() => 0);
+  const sign = totalMinor < 0 ? -1 : 1;
+  const absolute = Math.abs(totalMinor);
+  const parts = weights.map((weight) => Math.floor((absolute * weight) / total));
+  let rest = absolute - parts.reduce((sum, part) => sum + part, 0);
+  for (let index = 0; rest > 0; index = (index + 1) % parts.length) {
+    parts[index] += 1;
+    rest -= 1;
+  }
+  return parts.map((part) => part * sign);
+};
+
+// A shared profile answers one question: who put the money in, and whose spending was it.
+// Only expenses naming `paidBy` take part; one that does not say who paid cannot be
+// attributed, so it is reported apart instead of being split by assumption. An expense
+// with `paidBy` and no `split` divides evenly, which is what a shared profile means by
+// default (ADR-0005, "Semantica mancomunada"). A refund inverts its sign, like everywhere
+// else. Settlements are transfers, not expenses, so they do not appear here: this is the
+// month's spending position, not the running balance after paying each other back.
+export const householdMonth = (
+  doc: ProfileDocument,
+  monthKey: string,
+  members: string[],
+  currency = "PEN"
+): HouseholdMonth => {
+  const paid = new Map<string, Minor>(members.map((id) => [id, 0]));
+  const share = new Map<string, Minor>(members.map((id) => [id, 0]));
+  let sharedMinor = 0;
+  let unattributedMinor = 0;
+
+  for (const m of movementsForMonth(doc, monthKey)) {
+    if (m.kind !== "expense" || movementCurrency(doc, m) !== currency) continue;
+    const amountMinor = m.refundOf ? -m.amountMinor : m.amountMinor;
+    if (!m.paidBy || !paid.has(m.paidBy)) {
+      unattributedMinor += amountMinor;
+      continue;
+    }
+    sharedMinor += amountMinor;
+    paid.set(m.paidBy, (paid.get(m.paidBy) ?? 0) + amountMinor);
+    const declared = m.split?.mode === "custom"
+      ? members.map((id) => Math.max(0, m.split?.shares?.[id] ?? 0))
+      : members.map(() => 1);
+    const weights = declared.some((weight) => weight > 0) ? declared : members.map(() => 1);
+    const parts = shareOut(amountMinor, weights);
+    members.forEach((id, index) => share.set(id, (share.get(id) ?? 0) + parts[index]));
+  }
+
+  return {
+    month: monthKey,
+    currency,
+    sharedMinor,
+    unattributedMinor,
+    members: members.map((profileId) => {
+      const paidMinor = paid.get(profileId) ?? 0;
+      const shareMinor = share.get(profileId) ?? 0;
+      return { profileId, paidMinor, shareMinor, netMinor: paidMinor - shareMinor };
+    })
+  };
+};
+
 // Still-owed totals per currency. Informational: a receivable is NOT added to net
 // worth — the money is out of the account and repayment is not guaranteed.
 export const pendingReceivablesByCurrency = (doc: ProfileDocument): CurrencyTotals => {

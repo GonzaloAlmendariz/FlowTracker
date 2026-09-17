@@ -116,6 +116,8 @@ export const expense = (o: Partial<ExpenseMovement> & { amountMinor: number }): 
   splits: o.splits,
   refundOf: o.refundOf,
   reimbursable: o.reimbursable,
+  paidBy: o.paidBy,
+  split: o.split,
   createdAt: T0,
   updatedAt: o.updatedAt ?? T0,
   deletedAt: o.deletedAt
