@@ -352,3 +352,85 @@ COLOUR      the eight PDF hexes are a fixed seed; derived tints/shades/state ram
 
 10. Deliver at contract 3.0.0. Mode B audits this build against §V3.9.
 ```
+
+## §V3.12 Amendment — the shared-profile household band (contract v3.1)
+
+A shared profile answers a different question than a personal one. On a personal
+profile Inicio asks *what do I hold and what did I spend*; on a shared one the first
+question is *what did the house cost, who put it in, and is it covered*. The standing
+user rule for this region is a legibility bar, quoted: **«Mi pareja abre la app y en 10
+segundos entiende en qué se fue la plata de la casa este mes, sin que yo le explique
+nada.»** Everything below exists to make that measurable.
+
+### Composition
+
+| Route | Band 1 | Band 2 | Band 3 | Band 4 | Regime |
+| --- | --- | --- | --- | --- | --- |
+| **Inicio · Tarjetas · perfil `shared`** | `H` household band **12** | bank-card carousel **7** + card detail **5** | KPI trio **4·4·4** | recent movements **7** + budget pulse **5** | Presentation |
+
+The personal-profile skeleton of §V3.7 is **unchanged**. This row applies only while the
+active profile is `shared`; the household band is then Band 1 and the dominant region,
+satisfying §V3.7 MUST 2 (dominant region first in DOM order — Inicio has no exception).
+The carousel keeps its 7+5 split and simply moves to Band 2.
+
+### The three readings, in rank order
+
+Rank is span × type step × tier (§V3.8 Hierarchy 8+). The band carries exactly three
+readings and ranks them, so a tie for rank 1 inside the band is non-conformant:
+
+1. **What the house cost this month** — one headline figure at the band's top type step.
+   It is the only figure at that step inside the band.
+2. **Who put it in** — one cell per member: what they paid, what the split made theirs,
+   and the net. The net is the only signed figure in the band.
+3. **Whether the card is covered** — the due date and either "covered" or the exact gap.
+
+### Capacity and cardinality
+
+| Fixture | Members | Required behaviour |
+| --- | --- | --- |
+| `0` | profile not `shared` | The band is **not rendered**. No empty state, no placeholder: a house question on a personal profile is noise, not an empty value. |
+| `1` | unreachable by construction | `SettingsPrimitives` requires ≥2 linked profiles to create a `shared` profile. The band must still render without error if data is hand-edited. |
+| `few` | 2–4 | Member cells share one governed axis: equal widths, `--space-4` between them. This is the designed case. |
+| `many` | ≥5 | The band's **outer frame does not grow or shift**. The member row is the single overflow owner and wraps to further lines at `--space-4` row gap; every member stays reachable without horizontal scroll. |
+
+Governed axis: the band's outer box (full 12 span, intrinsic height). Intrinsic axes:
+each member cell's height. Tolerance: 0 px on the outer axis across all four fixtures.
+
+### MUST
+
+1. Band 1 sits `--space-10` below the route header and is separated from Band 2 by
+   `--space-7`, per §V3.7 MUST 3. No new spacing value is introduced.
+2. Every value comes from the existing ladder (§V3.2) and grid (§V3.1). **This amendment
+   requires no new token** — see the directive below.
+3. The band is one surface at a single tier (§V3.4); member cells are not nested
+   surfaces, so the strict-nesting rule is not engaged.
+4. An uncovered month states the gap as a figure. "No alcanza" without the number is
+   non-conformant: the bar is understanding, not alarm.
+5. Money that nobody attributed is shown as its own line, never folded into a member's
+   share — the composition must not imply an attribution the data does not carry.
+
+### Builder brief A → `create-app-identity`
+
+**No token directive.** The 12-column grid, the `--space-*` ladder and the type steps
+already express this band. Introducing a household-specific spacing or width token would
+add a governed value with no second use, which §V3.2 forbids. `identity.json` needs no
+change for E4; the human-approval gate is therefore not engaged by this amendment.
+
+### Builder brief B → `build-branded-react-app`
+
+1. Render the band only when the active profile is `shared`; derive members from
+   `linkedProfileIds` (already wired for the movement dialog in commit `6a5c468`).
+2. Read `householdMonth` and `householdCoverage` from `src/data/selectors.ts`. **Compute
+   nothing in the component**: any figure recomputed in the view can drift from Crédito,
+   which is exactly what those selectors were composed to prevent.
+3. Place it as Band 1 of `.overview-main`, above the carousel, at full width.
+4. Satisfy the four cardinality fixtures above; the member row owns the overflow.
+5. Verify at the desktop windows and at the §V3.1 collapse breakpoints (1180 / 900 /
+   640), and at `data-text-zoom="high"`, where §V3.7's stacking already applies.
+
+### Metrics Mode B will hold
+
+- Outer-frame delta across `0/1/few/many`: **0 px**.
+- Spacing values off the ladder inside the band: **0**.
+- Regions tied for rank 1 inside the band: **0**.
+- Exterior void inside the band with no owner: **0 px**.
