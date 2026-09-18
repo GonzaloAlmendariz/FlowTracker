@@ -17,7 +17,9 @@ published product destination (see the ADRs).
   - `docs/product-brief-v2.md` — approved-direction brief (+ "Scope amendments")
   - `docs/territories-v2.md` — creative-territory history; selected direction is encoded in `identity.json`
   - `docs/adr/0001` (superseded), `0002-profiles-and-sync`, **`0003-data-architecture-v3-unified-ledger`**
-    (unified ledger), **`0004-guidance-layer-and-disclaimer`**, **`0008-loans-and-non-card-debt`**; `docs/execution-plan-v3.md`,
+    (unified ledger), **`0004-guidance-layer-and-disclaimer`**, **`0008-loans-and-non-card-debt`**,
+    **`0009-household-member-advances`** (the cash box, the opaque `profileId` handle, the
+    cumulative position and its identity); `docs/execution-plan-v3.md`,
     `docs/redesign-note-accountant-validated-v2.md`.
 - **v3 data rebuild — shipped on branch `feat/v3-data-foundation` (Phases A–F).** The UI now
   runs on a single clean data layer (`useSyncExternalStore`); the legacy `src/types.ts` +
@@ -50,6 +52,16 @@ published product destination (see the ADRs).
     worth was silently overstated. `SCHEMA_VERSION` stays 3 (`loans` is optional, no migration).
     **Cuentas › Resumen** also surfaces `reimbursable` ("me lo deben") as *Por cobrar*, deliberately
     informational and never added to net worth.
+  - **El hogar (ADR-0009)** — un perfil `shared` gana la ruta **Hogar** (identidad 3.1.0,
+    novena ruta, sólo con perfil compartido). Un gasto de la casa adelantado por alguien se
+    ancla en una **caja** (`liquidity: "caja"`, saldo siempre 0) y toda pierna escrita en el
+    libro compartido nombra un `profileId`, **nunca** una cuenta ajena. La pierna privada es
+    asimétrica a propósito: débito/Yape/Plin es transferencia (la plata salió hoy), tarjeta es
+    gasto `credit` con `advanceFor` (subió la deuda, no salió nada). La posición entre miembros
+    es **acumulada** y cierra contra la identidad `Σ posiciones = cuenta común + caja`. El
+    reparto vive en `Preferences.householdSplitRule` con **tope opcional** (techo, no cuota).
+    Los tres actos —gasto de la casa, aporte, devolución— se registran desde el perfil
+    **personal**, porque es el único libro que conoce el medio del pagador.
   - **Cuentas › Medios** — `PaymentInstrument` is a CONFIGURABLE entity, not a fixed enum: the
     user declares each instrument (Yape, Plin, Llave…), its kind, and **which account it draws
     from**, so "Yape sale de mi cuenta BCP" is data rather than an assumption. A wallet is not a
