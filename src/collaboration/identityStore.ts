@@ -36,6 +36,32 @@ export const loadOwnKeys = (): Promise<StoredIdentityKeys | undefined> => db.key
 export const saveOwnKeys = (personId: string, deviceId: string, keys: DeviceKeyMaterial): Promise<string> =>
   db.keys.put({ id: "self", personId, deviceId, signingPrivateKey: keys.signingPrivateKey, agreementPrivateKey: keys.agreementPrivateKey });
 
+/** Claim this device's identity, or find out somebody already did.
+ *
+ *  `add` rather than `put`, and that single word is the whole point: two tabs starting
+ *  at the same moment both find no keys, both mint, and with `put` the second silently
+ *  replaces the first — leaving a directory with two people of the same name, one of
+ *  whom can no longer sign anything. `add` fails on the second, and the loser adopts the
+ *  winner's identity instead of inventing a rival. IndexedDB arbitrates because it is
+ *  the one thing both tabs share. */
+export async function claimOwnKeys(personId: string, deviceId: string, keys: DeviceKeyMaterial): Promise<StoredIdentityKeys> {
+  const mine: StoredIdentityKeys = {
+    id: "self",
+    personId,
+    deviceId,
+    signingPrivateKey: keys.signingPrivateKey,
+    agreementPrivateKey: keys.agreementPrivateKey
+  };
+  try {
+    await db.keys.add(mine);
+    return mine;
+  } catch {
+    const winner = await db.keys.get("self");
+    if (!winner) throw new Error("No se pudo guardar la identidad de este equipo.");
+    return winner;
+  }
+}
+
 /** Forgetting who you are on this device. Deliberate and explicit: nothing calls this on
  *  its own, because losing the signing key means every event you ever signed stops being
  *  verifiably yours. */
