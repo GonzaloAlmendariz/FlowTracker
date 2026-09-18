@@ -14,6 +14,7 @@
 import type { Repository, WriteResult } from "../data/repository";
 import type { SerializedEventLogCheckpoint } from "./eventLog";
 import type { EncryptedWorkspaceEvent, LogicalStamp } from "./model";
+import type { ProjectionConflict } from "./projection";
 import type { RemoteCommit, SyncQuarantineItem, SyncReplicaPersistence, SyncReplicaState } from "./syncEngine";
 
 /** How many refused envelopes are kept per workspace. Each one carries ciphertext, and
@@ -29,6 +30,11 @@ export interface WorkspaceReplicaRecord extends SyncReplicaState {
   previousDeviceEventId?: string;
   quarantine: SyncQuarantineItem[];
   quarantineDropped: number;
+  /** Concurrent edits and refused amendments, kept next to the quarantine: both are
+   *  reasons a commit did not do what it looked like, and splitting them across two
+   *  places is how one of the two ends up with nowhere to be shown. */
+  conflicts: ProjectionConflict[];
+  conflictsDropped: number;
   lastSyncedAt?: number;
 }
 
@@ -40,7 +46,9 @@ export const emptyReplica = (workspaceId: string, deviceId: string): WorkspaceRe
   clock: { wallTime: 0, counter: 0, deviceId },
   nextDeviceSequence: 1,
   quarantine: [],
-  quarantineDropped: 0
+  quarantineDropped: 0,
+  conflicts: [],
+  conflictsDropped: 0
 });
 
 const looksLikeReplica = (value: unknown): value is WorkspaceReplicaRecord => {
@@ -72,6 +80,12 @@ function failIfUnwritten(result: WriteResult): void {
     : "No se pudo guardar la réplica de esta casa.");
 }
 
+/** Keep the newest, count the rest. The tail is what explains a problem. */
+const capped = <T,>(items: T[]): { kept: T[]; dropped: number } => {
+  const dropped = Math.max(0, items.length - QUARANTINE_LIMIT);
+  return { kept: dropped ? items.slice(dropped) : items, dropped };
+};
+
 export class WorkspaceReplicaStore {
   constructor(private readonly repository: Repository) {}
 
@@ -82,7 +96,13 @@ export class WorkspaceReplicaStore {
     if (stored.workspaceId !== workspaceId) throw new ReplicaShapeError(workspaceId);
     // Defaults AFTER the spread: a record written before the quarantine existed carries
     // `undefined` for these, and letting that through would crash the first commit.
-    return { ...stored, quarantine: stored.quarantine ?? [], quarantineDropped: stored.quarantineDropped ?? 0 };
+    return {
+      ...stored,
+      quarantine: stored.quarantine ?? [],
+      quarantineDropped: stored.quarantineDropped ?? 0,
+      conflicts: stored.conflicts ?? [],
+      conflictsDropped: stored.conflictsDropped ?? 0
+    };
   }
 
   write(record: WorkspaceReplicaRecord): WriteResult {
@@ -112,7 +132,7 @@ export class WorkspaceReplicaStore {
 /** Projection is injected rather than imported: V3 owns where the replica lives, V4 owns
  *  what a remote event does to the document, and keeping the seam explicit is what lets
  *  V4 change the second without touching the first. */
-export type ApplyRemoteEvents = (commit: RemoteCommit) => Promise<void> | void;
+export type ApplyRemoteEvents = (commit: RemoteCommit) => ProjectionConflict[] | void | Promise<ProjectionConflict[] | void>;
 
 export class RepositoryReplicaPersistence implements SyncReplicaPersistence {
   constructor(
@@ -146,18 +166,20 @@ export class RepositoryReplicaPersistence implements SyncReplicaPersistence {
     // Projection first, cursor second. If projection throws, nothing advances and the
     // page is pulled again; if the cursor were written first, a failed projection would
     // lose those events for good.
-    await this.applyRemote(commit);
+    const projected = (await this.applyRemote(commit)) ?? [];
 
     this.replicas.update(commit.workspaceId, (record) => {
       if (record.cursor !== commit.expectedCursor) throw new Error("La réplica cambió durante la sincronización.");
-      const quarantine = [...record.quarantine, ...commit.quarantined];
-      const overflow = Math.max(0, quarantine.length - QUARANTINE_LIMIT);
+      const quarantine = capped([...record.quarantine, ...commit.quarantined]);
+      const conflicts = capped([...record.conflicts, ...projected]);
       return {
         ...record,
         cursor: commit.cursor,
         checkpoint: commit.checkpoint,
-        quarantine: overflow ? quarantine.slice(overflow) : quarantine,
-        quarantineDropped: record.quarantineDropped + overflow
+        quarantine: quarantine.kept,
+        quarantineDropped: record.quarantineDropped + quarantine.dropped,
+        conflicts: conflicts.kept,
+        conflictsDropped: record.conflictsDropped + conflicts.dropped
       };
     });
   }

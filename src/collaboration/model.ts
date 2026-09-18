@@ -46,6 +46,14 @@ export interface WorkspaceDescriptor {
   memberships: Membership[];
   /** Content-key epoch. Revocation rotates this value. */
   keyVersion: number;
+  /** Which local `ProfileDocument` this workspace projects into.
+   *
+   *  The link lives HERE, on v4's own state, and not as a `workspaceId` on `Profile`:
+   *  putting it on the profile would make the v4 directory depend on the v3 registry,
+   *  which is the dependency the clean start removed. It is optional because a
+   *  workspace exists from the moment it is created and is bound to a document
+   *  afterwards — and because a workspace somebody else owns may never be bound here. */
+  documentProfileId?: string;
   createdAt: number;
   updatedAt: number;
 }
