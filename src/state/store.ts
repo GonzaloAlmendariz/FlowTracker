@@ -216,49 +216,63 @@ export class FlowStore {
   // it costs no new field. The whole data layer was already built for this (LedgerRef
   // .profileId in the type and the zod schema, `refExists` trusting a foreign leg,
   // `legIs` keeping it out of local balances); only this writer was missing.
-  addContribution(input: { amountMinor: Minor; date: string; fromAccountId: string; toProfileId: string; toAccountId: string; note?: string }): boolean {
-    const doc = this.snapshot.document;
-    if (input.toProfileId === doc.profileId) return this.reject("Un aporte va hacia otro perfil, no hacia este mismo.");
-    const target = this.repo.loadProfile(input.toProfileId);
+  addContribution(input: { amountMinor: Minor; date: string; fromAccountId: string; toProfileId: string; toAccountId: string; note?: string; fromProfileId?: string }): boolean {
+    const active = this.snapshot.document;
+    const payerProfileId = input.fromProfileId ?? active.profileId;
+    if (input.toProfileId === payerProfileId) return this.reject("Un aporte va hacia otro perfil, no hacia este mismo.");
+    const target = active.profileId === input.toProfileId ? active : this.repo.loadProfile(input.toProfileId);
     if (!target) return this.reject("No se encontró el perfil que recibe el aporte.");
+    // The payer's book may not live on this device: with two people, only its owner
+    // writes it. The shared leg alone already credits them correctly.
+    const payerBase = active.profileId === payerProfileId ? active : this.repo.loadProfile(payerProfileId);
 
-    const id = uid("mov");
+    const linkId = uid("lnk");
     const t = now();
-    const localLeg: MovementInput = {
-      kind: "transfer",
-      amountMinor: input.amountMinor,
-      date: input.date,
-      note: input.note,
-      from: { kind: "account", id: input.fromAccountId },
-      to: { kind: "account", id: input.toAccountId, profileId: input.toProfileId }
-    };
+    const stamp = <T extends object>(movement: T): Movement => ({ ...movement, id: uid("mov"), linkId, createdAt: t, updatedAt: t } as unknown as Movement);
+
+    // The shared leg names the member by `profileId`, never by the account the money
+    // left: ADR-0005 L46 forbids a shared event from referencing a personal account, and
+    // L49-50 says the shared book learns the contributor and the amount, nothing else.
     const sharedLeg: MovementInput = {
-      kind: "transfer",
-      amountMinor: input.amountMinor,
-      date: input.date,
-      note: input.note,
-      from: { kind: "account", id: input.fromAccountId, profileId: doc.profileId },
+      kind: "transfer", amountMinor: input.amountMinor, date: input.date, note: input.note,
+      from: { kind: "account", id: payerProfileId, profileId: payerProfileId },
       to: { kind: "account", id: input.toAccountId }
     };
-
-    const localCheck = validateMovement(localLeg, doc);
-    if (!localCheck.ok) return this.reject(localCheck.errors[0]);
     const sharedCheck = validateMovement(sharedLeg, target);
     if (!sharedCheck.ok) return this.reject(sharedCheck.errors[0]);
 
-    // The shared book first: if the private commit then fails, the shared leg is removed
-    // again, so the pair is never left half-written in someone else's ledger.
-    const sharedDocument: ProfileDocument = {
-      ...target,
-      movements: [{ ...sharedLeg, id, createdAt: t, updatedAt: t } as Movement, ...target.movements],
-      meta: { updatedAt: t, schemaVersion: SCHEMA_VERSION }
-    };
-    const sharedWrite = this.repo.saveProfile(sharedDocument);
-    if (!sharedWrite.ok) return this.reportWriteFailure(sharedWrite);
+    let privateLeg: MovementInput | undefined;
+    if (payerBase) {
+      privateLeg = {
+        kind: "transfer", amountMinor: input.amountMinor, date: input.date, note: input.note,
+        from: { kind: "account", id: input.fromAccountId },
+        to: { kind: "account", id: input.toAccountId, profileId: input.toProfileId }
+      };
+      const privateCheck = validateMovement(privateLeg, payerBase);
+      if (!privateCheck.ok) return this.reject(privateCheck.errors[0]);
+    }
 
-    const committed = this.commit({ ...doc, movements: [{ ...localLeg, id, createdAt: t, updatedAt: t } as Movement, ...doc.movements] });
-    if (!committed) this.repo.saveProfile(target);
-    return committed;
+    const sharedDocument: ProfileDocument = { ...target, movements: [stamp(sharedLeg), ...target.movements] };
+    const privateDocument = payerBase && privateLeg
+      ? { ...payerBase, movements: [stamp(privateLeg), ...payerBase.movements] }
+      : undefined;
+
+    // Commit the active book last, so a failure there can still undo the other one.
+    if (active.profileId === payerProfileId) {
+      const write = this.repo.saveProfile({ ...sharedDocument, meta: { updatedAt: t, schemaVersion: SCHEMA_VERSION } });
+      if (!write.ok) return this.reportWriteFailure(write);
+      const committed = privateDocument ? this.commit(privateDocument) : true;
+      if (!committed) this.repo.saveProfile(target);
+      return committed;
+    }
+    if (privateDocument) {
+      const write = this.repo.saveProfile({ ...privateDocument, meta: { updatedAt: t, schemaVersion: SCHEMA_VERSION } });
+      if (!write.ok) return this.reportWriteFailure(write);
+      const committed = this.commit(sharedDocument);
+      if (!committed && payerBase) this.repo.saveProfile(payerBase);
+      return committed;
+    }
+    return this.commit(sharedDocument);
   }
 
   // The household cash box: the anchor a member-advanced expense is charged against.
