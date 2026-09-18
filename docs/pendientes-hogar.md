@@ -69,9 +69,12 @@ Gates al cerrar: `npm test` **582/582** · `qa:house` · `qa:a11y` · `qa:behavi
       bien (40/40 medido en navegador); el test comprobaba el foco en el instante del
       desmontaje y la app lo restaura en el frame siguiente. Ahora espera la propiedad, y
       comprobé que sigue dando rojo si quito la restauración de foco de verdad.
-- [ ] **Cuatro fechas clavadas encontradas, puede haber más.** `goalViews`, la
-      comprobación del calendario, el mes de la galería y su fecha de ejemplo. Una barrida
-      buscando constantes con forma de fecha valdría la pena.
+- [x] **Barrida de fechas clavadas** — hecha (2026-09-18) y el resultado es que ya no
+      queda ninguna en la app: `goalViews` recibe `today`, como los 31 selectores que lo
+      necesitan; el mes de la galería sigue el reloj del fixture; la comprobación del
+      calendario dejó de estar pinchada. Las únicas literales que quedan son la copia del
+      espécimen del Kit («1 jul», etiquetas de los gráficos) y los `compatibility_date` de
+      Cloudflare, que son fijos a propósito. Se cierra por medición, sin código nuevo.
 
 ## D · Lo que está fuera de alcance a propósito
 
