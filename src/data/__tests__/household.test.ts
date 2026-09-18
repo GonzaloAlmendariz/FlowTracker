@@ -4,7 +4,7 @@
 // error a household ledger may never make. The generated block at the bottom pins it
 // the way invariants.test.ts pins the rest of the arithmetic.
 import { describe, expect, it } from "vitest";
-import { accountBalance, householdCardId, householdCommonAccountId, householdCashBoxId, householdCommonAccountId as commonId, householdContributions, householdCoverage, householdMonth, householdPositions, householdSettlementCoverage, householdShares, totals } from "../selectors";
+import { accountBalance, householdCardId, householdCommonAccountId, householdCashBoxId, householdCommonAccountId as commonId, householdContributions, householdCoverage, householdMonth, householdPositions, houseIncomeNotice, householdSettlementCoverage, householdShares, totals } from "../selectors";
 import type { Movement } from "../model";
 import { account, card, emptyDoc, expense, income, ref, transfer } from "./helpers";
 
@@ -482,5 +482,42 @@ describe("household invariants over generated scenarios", () => {
       expect({ seed, net }).toEqual({ seed, net: 0 });
       expect({ seed, shared }).toEqual({ seed, shared: month.sharedMinor });
     }
+  });
+});
+
+// The one silent failure left. A contribution recorded as ordinary income into the
+// joint account lowers what everybody has to put in — possibly to zero — and the screen
+// then says, calmly and wrongly, that nobody owes anything.
+describe("income landing in the house", () => {
+  const comun = { ...account("comun", "PEN", 0), holderProfileIds: MEMBERS };
+
+  it("names it, with its amount, so somebody can decide", () => {
+    const doc = emptyDoc({ accounts: [comun], movements: [
+      income({ id: "i1", amountMinor: 186_900, date: "2026-07-30", accountId: "comun", sourceId: "s1" })
+    ] });
+
+    expect(houseIncomeNotice(doc, "2026-07")).toMatchObject({ amountMinor: 186_900, count: 1, movementIds: ["i1"] });
+  });
+
+  it("says nothing when the month has none", () => {
+    expect(houseIncomeNotice(emptyDoc({ accounts: [comun] }), "2026-07")).toMatchObject({ amountMinor: 0, count: 0 });
+  });
+
+  it("shows why it matters: the same sol written as income drops everybody's share to zero", () => {
+    const spent = [expense({ amountMinor: 100_000, date: "2026-07-05", accountId: "comun" })];
+    const asIncome = emptyDoc({ accounts: [comun], movements: [
+      ...spent, income({ amountMinor: 100_000, date: "2026-07-30", accountId: "comun", sourceId: "s1" })
+    ] });
+    const asContribution = emptyDoc({ accounts: [comun], movements: [
+      ...spent,
+      { ...transfer({ amountMinor: 100_000, date: "2026-07-30", from: ref("account", "x"), to: ref("account", "comun") }),
+        from: { kind: "account", id: ME, profileId: ME } } as Movement
+    ] });
+
+    // Written as income the house "cost" nothing, so nobody owes anything.
+    expect(householdPositions(asIncome, MEMBERS).every((p) => p.shareMinor === 0)).toBe(true);
+    // Written as the contribution it was, each still owes their half.
+    expect(householdPositions(asContribution, MEMBERS).map((p) => p.shareMinor)).toEqual([50_000, 50_000]);
+    expect(houseIncomeNotice(asIncome, "2026-07").amountMinor).toBe(100_000);
   });
 });
