@@ -4,9 +4,9 @@
 // error a household ledger may never make. The generated block at the bottom pins it
 // the way invariants.test.ts pins the rest of the arithmetic.
 import { describe, expect, it } from "vitest";
-import { householdCardId, householdCommonAccountId, householdCoverage, householdMonth } from "../selectors";
+import { householdCardId, householdCommonAccountId, householdCoverage, householdMonth, totals } from "../selectors";
 import type { Movement } from "../model";
-import { account, card, emptyDoc, expense, income } from "./helpers";
+import { account, card, emptyDoc, expense, income, ref, transfer } from "./helpers";
 
 const ME = "profile-me";
 const YOU = "profile-you";
@@ -238,6 +238,28 @@ describe("household split fairness", () => {
     // Averaged over 100 months the bias must be under a cent; positional handout drifts
     // by roughly fifteen cents a month and would fail this by two orders of magnitude.
     expect(Math.abs(signedTotal / 100)).toBeLessThan(1);
+  });
+});
+
+// The contribution leaves the private account for good: the joint account it lands in
+// belongs to another profile's book, so from here the money is gone. Cash-out has to say
+// so, or the month looks like it still has the biggest outflow of all sitting in it.
+describe("a contribution counts as money leaving", () => {
+  const withLeg = (to: { kind: "account"; id: string; profileId?: string }) => emptyDoc({
+    accounts: [account("mia", "PEN", 500_000), account("otra-mia", "PEN", 0)],
+    movements: [transfer({ amountMinor: 186_900, date: "2026-07-30", from: ref("account", "mia"), to })]
+  });
+
+  it("counts a leg pointing at another profile's account as cash out", () => {
+    const doc = withLeg({ kind: "account", id: "acc-comun", profileId: "p-casa" });
+
+    expect(totals(doc, "2026-07").cashOutMinor.PEN).toBe(186_900);
+  });
+
+  it("still does not count money moved between two accounts of your own", () => {
+    const doc = withLeg({ kind: "account", id: "otra-mia" });
+
+    expect(totals(doc, "2026-07").cashOutMinor.PEN ?? 0).toBe(0);
   });
 });
 
