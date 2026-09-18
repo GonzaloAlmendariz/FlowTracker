@@ -440,3 +440,83 @@ change for E4; the human-approval gate is therefore not engaged by this amendmen
 - Spacing values off the ladder inside the band: **0**.
 - Regions tied for rank 1 inside the band: **0**.
 - Exterior void inside the band with no owner: **0 px**.
+
+## §V3.13 Amendment — the Household route (contract v3.2)
+
+Identity 3.1.0 makes Household a destination of its own, present only while a shared
+profile is active. The product owner's reason is quoted because it is the acceptance
+test: **«aún no se siente como su propio elemento o feature»**. A band hanging off
+another route cannot carry a feature; a destination with its own bands can.
+
+### What happens to §V3.12
+
+**The household band MOVES.** It is no longer Band 1 of Inicio; it becomes Band 1 of
+Hogar · Resumen, unchanged in its three ranked readings, its cardinality fixtures and
+its metrics. Inicio returns to the §V3.7 personal skeleton on every profile.
+
+This is not tidiness. Identity 3.1.0's navigation principle forbids duplicating a
+navigation level, and leaving the same three readings on Inicio while a destination
+exists for them is exactly that duplication: two places claiming the same answer, free
+to disagree. §V3.12 therefore stays binding as the **recipe** for the band and is
+superseded only in its **placement**.
+
+### Composition
+
+| Route | Band 1 | Band 2 | Band 3 | Regime |
+| --- | --- | --- | --- | --- |
+| **Hogar · Resumen** | `H` household band **12** (the §V3.12 region, moved intact) | coverage detail **7** + the month's house spending **5** | — | Presentation |
+| **Hogar · Reparto** | `H` per-member ledger **8** + the split in force **4** | attributed against unattributed **12** | — | Working |
+| **Hogar · Aportes** | `H` contributions ledger **8** + agreed against actual **4** | — | — | Working |
+
+### MUST
+
+1. §V3.7 MUST 1–4 apply verbatim: spans sum to 12, the dominant region is first in DOM
+   order, Band 1 sits `--space-10` below the route header with `--space-7` between
+   bands, and **Aportes, having a single band, fills its vertical canvas** — the
+   standing user rule that every section fills the window is binding here.
+2. Each tab has exactly one rank-1 region. Three tabs that each led with the same
+   headline figure would be three copies of one screen; only Resumen carries the
+   month's cost at the headline type step.
+3. Hogar introduces **no new surface tier, no new radius and no new spacing value**.
+   Like §V3.12, it composes from the existing ladder and the 12-column grid.
+4. No region of Hogar may offer a task another route owns (identity 3.1.0 navigation
+   rule). Concretely: no movement form, no account balance list, no statement
+   mechanics. Aportes may *record a contribution*, because no other route can — the
+   cross-profile leg is its own act, not an expense.
+5. The route is absent, not empty, on a personal profile — same rule as §V3.12's `0`
+   fixture, now applied to the whole destination.
+
+### Cardinality
+
+Inherits §V3.12's `0/1/few/many` table for the member row. Two additions:
+
+| Fixture | Condition | Required behaviour |
+| --- | --- | --- |
+| `0` contributions | nobody has deposited yet | Aportes states the agreed contribution and that nothing is recorded yet. It does not show an empty table frame, and it does not invent a zero as if it were measured. |
+| `0` attributed spending | a month where no expense names who paid | Resumen shows the cost and says plainly that nothing is attributed yet, instead of a split of zeros that reads as agreement. |
+
+### Builder brief A → `create-app-identity`
+
+**No token directive.** Identity 3.1.0 already carries the destination, its order, its
+hash and its tabs. Geometry needs nothing new; a Household-only spacing or width token
+would be a governed value with a single use, which §V3.2 forbids.
+
+### Builder brief B → `build-branded-react-app`
+
+1. Add the route and its three tabs to `src/navigation.ts`, present only while the
+   active profile is `shared`, canonical hash `hogar`.
+2. Move the `HouseholdBand` render out of `Overview` into Hogar · Resumen. Delete the
+   Inicio placement rather than hiding it behind a flag: two placements is the
+   duplication rule 4 forbids.
+3. Keep reading `householdMonth`, `householdCoverage`, `householdCardId` and
+   `householdCommonAccountId`; compute nothing in the components.
+4. Aportes calls `store.addContribution()`; it is the only screen that may.
+5. Verify each tab at the §V3.1 collapse breakpoints and at `data-text-zoom="high"`,
+   and verify the route is absent on a personal profile.
+
+### Metrics Mode B will hold
+
+- Routes rendering the household band: **exactly 1**.
+- Tabs with more than one rank-1 region: **0**.
+- New spacing, radius or tier values introduced by Hogar: **0**.
+- Outer-frame delta of the band across `0/1/few/many`: **0 px**, as §V3.12.
