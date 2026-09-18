@@ -19,6 +19,15 @@
         "preview"
       ],
       "port": 4174
+    },
+    {
+      "name": "qa",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "run",
+        "preview"
+      ],
+      "port": 4173
     }
   ]
 }

@@ -109,7 +109,13 @@ const secondCalendarDay = calendarDays.nth(1);
 await firstCalendarDay.focus();
 await page.keyboard.press("ArrowRight");
 const calendarSummary = (await page.locator(".ov-cal-summary").innerText()).trim();
-record("home-calendar-keyboard", await secondCalendarDay.evaluate((node) => node === document.activeElement && node.getAttribute("aria-selected") === "true") && calendarSummary.startsWith("2 jul"), { calendarSummary, selectedLabel: await secondCalendarDay.getAttribute("aria-label") });
+// The month is NOT hardcoded on purpose: this read "2 jul" and started failing the
+// moment the calendar stopped opening on July, reporting a broken keyboard when the
+// keyboard was fine. What the check is about is that arrowing lands on day 2 and that
+// the summary follows the selection — so it asserts exactly that, in any month.
+const selectedCalendarLabel = await secondCalendarDay.getAttribute("aria-label");
+record("home-calendar-keyboard", await secondCalendarDay.evaluate((node) => node === document.activeElement && node.getAttribute("aria-selected") === "true")
+  && /^2\s/.test(calendarSummary) && /^2,/.test(selectedCalendarLabel ?? ""), { calendarSummary, selectedLabel: selectedCalendarLabel });
 const calendarStructure = await page.evaluate(() => ({
   instruments: document.querySelectorAll(".financial-calendar-instrument").length,
   gridCells: document.querySelectorAll('.financial-calendar-instrument [role="gridcell"]').length,
