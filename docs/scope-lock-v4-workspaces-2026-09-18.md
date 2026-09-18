@@ -77,8 +77,18 @@ funcione, porque eso es el camino corto disfrazado y él eligió el largo a sabi
 - ~~**V0 — respaldo completo**~~ hecho (`19e7bb8`); ya no bloquea, y sólo falta su botón.
 - **V1 — el directorio v4 como estado propio**: personas, dispositivos, workspaces y
   membresías, sin derivarlo de v3 y sin leerlo. Arranque limpio.
-- **V2 — identidad por persona**: claves de firma propias; el emparejamiento deja de
-  entregar la privada. Es la diferencia entre «otro dispositivo mío» y «otra persona».
+- **V2 — identidad por persona.** Medido el 2026-09-18, y más preciso de lo que decía
+  este documento al abrirse: existen DOS generadores de llaves.
+  `generateDeviceKeyMaterial` (`collaboration/crypto.ts`) ya devuelve la privada como
+  **no exportable** y sólo entrega el JWK público — ahí no hay fuga. La que viaja sale de
+  `generateSerializableSigningKeys()`, un generador aparte que usa el emparejamiento
+  personal, y el escritorio **acuña la identidad del otro dispositivo y le envía su llave
+  privada**. Los dos dispositivos son distintos, pero comparten `personId`: correcto para
+  dos equipos de una persona, equivocado para dos personas.
+  Lo que V2 tiene que construir, entonces, no es «dejar de entregar la privada» sino
+  **invertir quién acuña**: la persona que se une genera sus llaves EN SU EQUIPO con
+  `generateDeviceKeyMaterial`, y lo que viaja de vuelta es su clave PÚBLICA más su
+  identidad. El dueño la añade como membresía. Ninguna privada cruza nunca.
 - **V3 — adaptadores** `SyncReplicaPersistence` y `SyncKeyResolver` sobre el `Repository`.
 - **V4 — proyección y conflictos**, con las invariantes del hogar como red.
 - **V5 — membresías y revocación**, con su rotación de clave.
