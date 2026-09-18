@@ -4,7 +4,7 @@
 // error a household ledger may never make. The generated block at the bottom pins it
 // the way invariants.test.ts pins the rest of the arithmetic.
 import { describe, expect, it } from "vitest";
-import { householdCardId, householdCommonAccountId, householdCashBoxId, householdCommonAccountId as commonId, householdContributions, householdCoverage, householdMonth, householdShares, totals } from "../selectors";
+import { accountBalance, householdCardId, householdCommonAccountId, householdCashBoxId, householdCommonAccountId as commonId, householdContributions, householdCoverage, householdMonth, householdPositions, householdSettlementCoverage, householdShares, totals } from "../selectors";
 import type { Movement } from "../model";
 import { account, card, emptyDoc, expense, income, ref, transfer } from "./helpers";
 
@@ -378,6 +378,67 @@ describe("household split rule with an optional cap", () => {
     expect(month.members.find((m) => m.profileId === YOU)?.shareMinor).toBe(50_000);
     expect(month.members.find((m) => m.profileId === ME)?.shareMinor).toBe(196_900);
     expect(month.members.reduce((sum, m) => sum + m.netMinor, 0)).toBe(0);
+  });
+});
+
+// The accounting identity of a shared book, and the strongest claim in this whole
+// design: what the house holds is exactly what it owes its members, or is owed by them.
+//   Σ positions === joint account balance + cash box balance   (and the box is 0)
+// If this ever breaks, money is being invented or lost between two people.
+describe("household positions close against the money the house holds", () => {
+  const caja = { ...account("caja", "PEN", 0), liquidity: "caja" as const, holderProfileIds: MEMBERS };
+  const comun = { ...account("comun", "PEN", 0), holderProfileIds: MEMBERS };
+  const fromMember = (id: string) => ({ kind: "account" as const, id, profileId: id });
+
+  const rng = (seed: number) => () => {
+    seed |= 0; seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+
+  it("closes over generated runs of advances, contributions, house payments and settlements", () => {
+    for (let seed = 1; seed <= 150; seed += 1) {
+      const random = rng(seed);
+      const movements: Movement[] = [];
+      for (let i = 0; i < 1 + Math.floor(random() * 10); i += 1) {
+        const who = MEMBERS[Math.floor(random() * MEMBERS.length)];
+        const amountMinor = 1 + Math.floor(random() * 90_000);
+        const date = `2026-07-${String(1 + Math.floor(random() * 27)).padStart(2, "0")}`;
+        const roll = random();
+        if (roll < 0.4) {
+          // an advance: the expense against the box, plus the leg that refills it
+          movements.push(expense({ id: `a${i}`, amountMinor, date, accountId: "caja", paidBy: who }));
+          movements.push({ ...transfer({ id: `r${i}`, amountMinor, date, from: ref("account", "x"), to: ref("account", "caja") }), from: fromMember(who) } as Movement);
+        } else if (roll < 0.65) {
+          movements.push({ ...transfer({ id: `c${i}`, amountMinor, date, from: ref("account", "x"), to: ref("account", "comun") }), from: fromMember(who) } as Movement);
+        } else if (roll < 0.85) {
+          movements.push(expense({ id: `h${i}`, amountMinor, date, accountId: "comun" }));
+        } else {
+          movements.push({ ...transfer({ id: `s${i}`, amountMinor, date, from: ref("account", "comun"), to: ref("account", "z") }), to: { kind: "account", id: who, profileId: who } } as Movement);
+        }
+      }
+      const doc = emptyDoc({ accounts: [caja, comun], movements });
+
+      const positions = householdPositions(doc, MEMBERS).reduce((sum, p) => sum + p.positionMinor, 0);
+      const held = accountBalance(doc, "comun") + accountBalance(doc, "caja");
+
+      expect({ seed, positions }).toEqual({ seed, positions: held });
+      expect({ seed, caja: accountBalance(doc, "caja") }).toEqual({ seed, caja: 0 });
+    }
+  });
+
+  it("says the house is short by the exact gap, counting cash and Yape the same as a card", () => {
+    const doc = emptyDoc({ accounts: [caja, comun], movements: [
+      expense({ id: "e1", amountMinor: 200_000, date: "2026-07-05", accountId: "caja", paidBy: ME }),
+      { ...transfer({ id: "r1", amountMinor: 200_000, date: "2026-07-05", from: ref("account", "x"), to: ref("account", "caja") }), from: fromMember(ME) } as Movement,
+      { ...transfer({ id: "c1", amountMinor: 60_000, date: "2026-07-30", from: ref("account", "y"), to: ref("account", "comun") }), from: fromMember(YOU) } as Movement
+    ] });
+
+    // ME fronted 200_000, owes 100_000 → the house owes them 100_000; it holds 60_000.
+    expect(householdSettlementCoverage(doc, MEMBERS)).toMatchObject({
+      owedMinor: 100_000, availableMinor: 60_000, shortfallMinor: 40_000, covered: false
+    });
   });
 });
 

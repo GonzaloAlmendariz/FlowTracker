@@ -818,6 +818,10 @@ export interface HouseholdCoverage {
 // never disagree with each other. `dueMinor` is the closed-statement debt seen from
 // `today`, so ask BEFORE recording the payment: once the payment is in the ledger both
 // sides are zero, which is correct and not very useful.
+/** @deprecated Asks only about a credit card declared inside the shared profile, so it
+ *  ignores every sol of house spending paid in cash, Yape or Plin — most of it, in the
+ *  household this was built for. Kept as a fallback for documents already created that
+ *  way, so their band does not go mute. Use `householdSettlementCoverage`. */
 export const householdCoverage = (
   doc: ProfileDocument,
   cardId: string,
@@ -855,6 +859,8 @@ export const householdCashBoxId = (doc: ProfileDocument): string | undefined =>
 // Which card the house charges to: the one carrying the most attributed household
 // spending this month. A house can hold several cards; the one that matters for "is it
 // covered" is the one the month actually went on. Undefined when nothing was charged.
+/** @deprecated Looks for credit expenses inside the shared book, which this model no
+ *  longer produces: a member's card lives in their own book. Fallback only. */
 export const householdCardId = (doc: ProfileDocument, monthKey: string, members: string[], currency = "PEN"): string | undefined => {
   const byCard = new Map<string, Minor>();
   for (const m of movementsForMonth(doc, monthKey)) {
@@ -905,6 +911,109 @@ export const householdContributions = (doc: ProfileDocument, monthKey: string, m
     });
   }
   return out.sort((a, b) => compareISO(b.date, a.date));
+};
+
+export interface HouseholdPosition {
+  profileId: string;
+  advancedMinor: Minor;    // house spending they fronted with their own money
+  contributedMinor: Minor; // money they put into the joint account
+  shareMinor: Minor;       // their part of everything the house spent
+  settledMinor: Minor;     // what the house has already paid them back
+  positionMinor: Minor;    // positive: the house owes them
+}
+
+// What each member stands at, CUMULATIVELY — not per month. Their cycle crosses the
+// month end (July's spending is settled with August's due date) and settlements arrive
+// late and partial, so a monthly position would show a phantom debt every 31st and
+// forget the remainder in silence. The running balance is the only one that reconciles.
+//
+// The identity this has to satisfy, and the reason `shareMinor` covers spending paid
+// from the JOINT account too rather than only advances:
+//     Σ positionMinor === balance of the joint account + balance of the cash box
+// The cash box is always zero, so: what the house holds is exactly what it owes, or is
+// owed. Leaving joint-paid spending out of the share breaks that identity immediately.
+export const householdPositions = (
+  doc: ProfileDocument,
+  members: string[],
+  asOf?: string,
+  currency = "PEN"
+): HouseholdPosition[] => {
+  const within = (date: string) => !asOf || compareISO(date, asOf) <= 0;
+  const cashBoxId = householdCashBoxId(doc);
+  const advanced = new Map<string, Minor>(members.map((id) => [id, 0]));
+  const contributed = new Map<string, Minor>(members.map((id) => [id, 0]));
+  const settled = new Map<string, Minor>(members.map((id) => [id, 0]));
+  let houseSpendMinor = 0;
+
+  for (const m of liveMovements(doc)) {
+    if (!within(m.date)) continue;
+    if (m.kind === "expense") {
+      if (movementCurrency(doc, m) !== currency) continue;
+      const amountMinor = m.refundOf ? -m.amountMinor : m.amountMinor;
+      houseSpendMinor += amountMinor;
+      if (cashBoxId && m.accountId === cashBoxId && m.paidBy && advanced.has(m.paidBy)) {
+        advanced.set(m.paidBy, (advanced.get(m.paidBy) ?? 0) + amountMinor);
+      }
+      continue;
+    }
+    if (m.kind !== "transfer") continue;
+    // Money arriving from a member's own profile: a contribution when it lands in a real
+    // house account, and merely the leg that refills the cash box when it lands there.
+    const from = m.from;
+    if (from.profileId != null && from.profileId !== doc.profileId && contributed.has(from.profileId)
+      && m.to.kind === "account" && m.to.id !== cashBoxId && ledgerCurrency(doc, m.to) === currency) {
+      contributed.set(from.profileId, (contributed.get(from.profileId) ?? 0) + (m.amountToMinor ?? m.amountMinor));
+    }
+    // Money leaving the house towards a member: the house paying back what it owed.
+    const to = m.to;
+    if (to.profileId != null && to.profileId !== doc.profileId && settled.has(to.profileId)
+      && from.kind === "account" && from.profileId == null && ledgerCurrency(doc, from) === currency) {
+      settled.set(to.profileId, (settled.get(to.profileId) ?? 0) + m.amountMinor);
+    }
+  }
+
+  const shares = householdShares(houseSpendMinor, members, doc.preferences.householdSplitRule);
+  return members.map((profileId) => {
+    const advancedMinor = advanced.get(profileId) ?? 0;
+    const contributedMinor = contributed.get(profileId) ?? 0;
+    const shareMinor = shares.get(profileId) ?? 0;
+    const settledMinor = settled.get(profileId) ?? 0;
+    return {
+      profileId,
+      advancedMinor,
+      contributedMinor,
+      shareMinor,
+      settledMinor,
+      positionMinor: advancedMinor + contributedMinor - shareMinor - settledMinor
+    };
+  });
+};
+
+export interface HouseholdSettlementCoverage {
+  currency: string;
+  owedMinor: Minor;      // what the house owes its members, all instruments included
+  availableMinor: Minor; // what the joint account holds
+  shortfallMinor: Minor;
+  covered: boolean;
+}
+
+// The question the shared book can answer on its own: when it is time to pay everyone
+// back, is the money there? This replaces `householdCoverage`, which asked only about a
+// credit card and therefore ignored every sol paid in cash, Yape or Plin — most of this
+// household's spending. What a member then does with the money, including paying their
+// own card, belongs to their private book.
+export const householdSettlementCoverage = (
+  doc: ProfileDocument,
+  members: string[],
+  asOf?: string,
+  currency = "PEN"
+): HouseholdSettlementCoverage => {
+  const owedMinor = householdPositions(doc, members, asOf, currency)
+    .reduce((sum, position) => sum + Math.max(0, position.positionMinor), 0);
+  const commonAccountId = householdCommonAccountId(doc, members);
+  const availableMinor = commonAccountId ? accountBalance(doc, commonAccountId, asOf) : 0;
+  const shortfallMinor = Math.max(0, owedMinor - availableMinor);
+  return { currency, owedMinor, availableMinor, shortfallMinor, covered: shortfallMinor === 0 };
 };
 
 // Still-owed totals per currency. Informational: a receivable is NOT added to net
