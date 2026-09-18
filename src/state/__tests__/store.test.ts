@@ -501,11 +501,32 @@ describe("contribution to a shared profile", () => {
     expect(store.switchProfile(casa)).toBe(true);
     const sharedDoc = store.getSnapshot().document;
     const sharedLeg = sharedDoc.movements[0];
-    expect(sharedLeg.id).toBe(privateLeg.id);
+    expect(sharedLeg.linkId).toBe(privateLeg.linkId);
     expect(sharedLeg.kind === "transfer" && sharedLeg.from.profileId).toBe(mine);
+    // The opaque handle: the house learns WHO contributed, never from which account.
+    expect(sharedLeg.kind === "transfer" && sharedLeg.from.id).toBe(mine);
+    expect(sharedLeg.kind === "transfer" && sharedLeg.from.id).not.toBe(from);
     // The joint account received it; the private account is foreign here and untouched.
     expect(accountBalance(sharedDoc, comun)).toBe(186_900);
     expect(accountBalance(sharedDoc, from)).toBe(0);
+  });
+
+  it("can be recorded from the house's own book, for the other member", () => {
+    const { store, mine, casa, comun } = setup();
+    const renzo = store.getSnapshot().registry.profiles.find((p) => p.name === "Renzo")!.id;
+    expect(store.switchProfile(renzo)).toBe(true);
+    const renzoAccount = store.getSnapshot().document.accounts[0].id;
+    expect(store.switchProfile(casa)).toBe(true);
+
+    expect(store.addContribution({
+      amountMinor: 50_000, date: "2026-09-30", fromAccountId: renzoAccount,
+      fromProfileId: renzo, toProfileId: casa, toAccountId: comun
+    })).toBe(true);
+
+    const shared = store.getSnapshot().document;
+    expect(accountBalance(shared, comun)).toBe(50_000);
+    expect(shared.movements[0].kind === "transfer" && shared.movements[0].from.id).toBe(renzo);
+    expect(mine).not.toBe(renzo);
   });
 
   it("takes the money out of the private account without the shared book seeing it", () => {
