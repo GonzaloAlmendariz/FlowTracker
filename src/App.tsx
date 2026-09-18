@@ -51,7 +51,7 @@ import {
   AccountsView, CreditView, SavingsView, IncomeView, ExpensesView,
   PageIntro, LoadingView, MoneyMetric, SectionHeading, SettingRow, Toggle,
   StatusBanner, ToastNotice, ChartLoading, ProfileSelectionHub, ProfilesInstrument, DataResilienceWorkspace,
-  HouseholdBand, HouseholdComposition, HouseholdContributions, HouseholdSplit, PersonalMarginBand, OverviewBudgetInstrument, OverviewRecentActivity,
+  HouseholdBand, HouseholdComposition, HouseholdContributions, HouseholdDues, HouseholdSplit, PersonalMarginBand, OverviewBudgetInstrument, OverviewRecentActivity,
   AnalysisTrendsInstrument, AnalysisBudgetInstrument, AnalysisFixedCommitments, AnalysisPatternsInstrument, AnalysisTemporalPressureInstrument,
   AnalysisFinancialHealthInstrument, AnalysisIncomeMarginInstrument, AnalysisIncomeStructurePanel, AnalysisDebtSavingsInstrument, AnalysisCashLowInstrument, AnalysisExpenseActivityInstrument, AnalysisCommitmentBurdenPanel, AnalysisReportInstrument, AnalysisIndicatorsInstrument, AnalysisKpiWorkspace, KIT_IDENTITY_VERSION,
   DateField,
@@ -81,7 +81,7 @@ import { accrualVsCash, cardViews, netWorthView, type AccrualCashView, type Curr
 import { activeCurrencies, averageMonthlyExpense, convertDocumentTo, budgetPulseByGroup, cashTrajectory, categoryConcentration, expenseCoverageTrend, expensesByHour, fixedCommitments, goalFundingPace, incomeSourceConcentration, incomeTimingProfile, knownCashForecast, liquidBalancesByCurrency, monthComparison, monthlyCardFlow, monthlyCashLowPoints, monthlyCommitmentBurden, monthlyExpenseActivity, monthlyExpenseStructure, monthlyGoalFunding, monthlyIncomeStructure, monthlyMarginTrend, monthlySpendingDeviation, netWorthCompositionTrend, netWorthTrend, spendingByMedium, spendingDayConcentration, spendingPace, spendingPressureMatrix, totals as ledgerTotals, weeklyCashFlowProfile } from "./data/selectors";
 import { formatMoney, parseMoneyToMinor } from "./data/money";
 import { colorVar } from "./visual-kit/categoryVisual";
-import { byCategory, householdContributions, personalMargin, householdMonth, householdPositions, householdSettlementCoverage } from "./data/selectors";
+import { byCategory, householdContributions, personalMargin, upcomingHouseholdDues, householdMonth, householdPositions, householdSettlementCoverage } from "./data/selectors";
 import { financialMonthKeyOf, financialMonthRange, isWithinRange, localNoon, todayISO } from "./data/dates";
 import { dayMonthLabel, monthLabelLong, monthLabelShort } from "./data/format";
 import { guidance, GUIDANCE_DISCLAIMER, type GuidanceItem } from "./lib/guidance";
@@ -605,6 +605,7 @@ function Household({ tab, doc, monthKey, members }: { tab: string; doc: ProfileD
   const coverage = householdSettlementCoverage(doc, ids);
   const positions = householdPositions(doc, ids);
   const contributions = householdContributions(doc, monthKey, ids);
+  const dues = upcomingHouseholdDues(doc);
   const categoryName = new Map(doc.categories.map((category) => [category.id, category.name]));
   const composition = byCategory(doc, monthKey)
     .filter((slice) => slice.currency === month.currency && slice.amountMinor > 0)
@@ -670,6 +671,20 @@ function Household({ tab, doc, monthKey, members }: { tab: string; doc: ProfileD
                 shortfallLabel: formatMoney(coverage.shortfallMinor, coverage.currency),
                 covered: coverage.covered
               } : undefined}
+            />
+          </div>
+          <div className="span-12">
+            <HouseholdDues
+              householdName="la casa"
+              rows={dues.map((due) => ({
+                id: due.ruleId,
+                label: due.label,
+                amountLabel: formatMoney(due.amountMinor, month.currency),
+                whenLabel: due.overdue
+                  ? `venció el ${dayMonthLabel(due.dueOn)} y no hay nada registrado`
+                  : due.daysAway === 0 ? "vence hoy" : due.daysAway === 1 ? "vence mañana" : `vence en ${due.daysAway} días · ${dayMonthLabel(due.dueOn)}`,
+                overdue: due.overdue
+              }))}
             />
           </div>
           <div className="span-12">

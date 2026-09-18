@@ -1073,6 +1073,53 @@ export const personalMargin = (doc: ProfileDocument, monthKey: string, currency 
   };
 };
 
+export interface UpcomingDue {
+  ruleId: string;
+  label: string;
+  dueOn: string;
+  amountMinor: Minor;
+  daysAway: number; // negative when the date already passed
+  overdue: boolean; // past its date and nothing recorded against it
+}
+
+// What the house has coming up, and what already passed without anybody recording it.
+// Built on `RecurringRule`, which is the expectation layer and posts nothing on its own:
+// the rule says what repeats, so nothing here invents a calendar or a movement.
+// A rule counts as met when a movement of the same kind and amount exists within the
+// window around its date — deliberately loose, because somebody paying the rent a day
+// early should not be nagged, and a wrong "unpaid" is worse than a missing one.
+export const upcomingHouseholdDues = (
+  doc: ProfileDocument,
+  today = todayISO(),
+  daysAhead = 7,
+  graceDays = 3,
+  overdueDays = 14
+): UpcomingDue[] => {
+  const horizon = addDays(today, daysAhead);
+  const out: UpcomingDue[] = [];
+  for (const rule of (doc.recurringRules ?? []).filter(isLive)) {
+    if (rule.type !== "expense") continue;
+    const dates = recurringOccurrenceDates(rule, horizon);
+    const dueOn = dates.at(-1);
+    if (!dueOn) continue;
+    // Without a floor this reaches back to LAST cycle's date and reports a bill that was
+    // paid a month ago as pending. Past `overdueDays` we stay quiet on purpose: something
+    // three weeks late was either handled outside the app or matched loosely and missed,
+    // and a wrong "sin pagar" costs more trust than a missing reminder.
+    if (compareISO(dueOn, addDays(today, -overdueDays)) < 0) continue;
+    const from = addDays(dueOn, -graceDays);
+    const to = addDays(dueOn, graceDays);
+    const met = liveMovements(doc).some((m) => m.kind === "expense"
+      && m.amountMinor === rule.amountMinor
+      && compareISO(m.date, from) >= 0 && compareISO(m.date, to) <= 0);
+    if (met) continue;
+    const daysAway = Math.round((localNoon(dueOn).getTime() - localNoon(today).getTime()) / 86_400_000);
+    if (daysAway > daysAhead) continue;
+    out.push({ ruleId: rule.id, label: rule.label, dueOn, amountMinor: rule.amountMinor, daysAway, overdue: daysAway < 0 });
+  }
+  return out.sort((a, b) => compareISO(a.dueOn, b.dueOn));
+};
+
 // Still-owed totals per currency. Informational: a receivable is NOT added to net
 // worth — the money is out of the account and repayment is not guaranteed.
 export const pendingReceivablesByCurrency = (doc: ProfileDocument): CurrencyTotals => {
