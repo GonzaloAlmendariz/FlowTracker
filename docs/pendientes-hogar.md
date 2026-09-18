@@ -59,6 +59,10 @@ Gates al cerrar: `npm test` **423/423** · `qa:house` · `qa:a11y` · `qa:behavi
 - [ ] **`householdCoverage` y `householdCardId` quedan deprecadas y vivas** como respaldo
       de documentos creados con una tarjeta dentro del perfil compartido. Borrarlas cuando
       ya no pueda existir tal documento.
+- [ ] **`qa:behavior` tiene un check intermitente.** `profile-hub-reopen-focus-return`
+      falla 2 de cada 3 corridas con el mismo código, medido el 2026-09-18. No lo
+      introdujo el trabajo de v4 (nada de `src/collaboration/` entra en el bundle de la
+      app todavía). Un gate que falla al azar deja de ser un gate.
 - [ ] **Cuatro fechas clavadas encontradas, puede haber más.** `goalViews`, la
       comprobación del calendario, el mes de la galería y su fecha de ejemplo. Una barrida
       buscando constantes con forma de fecha valdría la pena.
