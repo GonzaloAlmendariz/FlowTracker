@@ -48,46 +48,59 @@ Con eso sobre la mesa, la propiedad de seguridad no es opcional.
 5. **Revocación**: rotación de clave de contenido, y decirle al usuario lo que el ADR ya
    admite — revocar impide datos futuros, no retira copias ya descargadas.
 
-## Propiedad de seguridad, no negociable
+## Propiedad de seguridad — REVISADA el 2026-09-18
 
-**La migración es ADITIVA y no destructiva.** v4 escribe bajo claves nuevas
-(`flowtracker.v4.*`) y **no toca ni borra** ninguna clave `flowtracker.v3.*`. Consecuencias
-buscadas:
+El dueño del producto, el mismo día y después de abrir la puerta: **«no me importan los
+datos de ahora, voy a empezar limpio y de cero»**.
 
-- La vuelta atrás es cambiar de lector, no restaurar un respaldo.
-- Un fallo a mitad de migración deja los datos v3 intactos y legibles.
-- Se puede correr la migración en seco y comparar antes de conmutar.
+Eso disuelve el riesgo que este documento existía para contener. Toda la propiedad de
+seguridad anterior —migración aditiva, claves v4 junto a v3, vuelta atrás cambiando de
+lector, corrida en seco y comparación— protegía datos que él acaba de declarar
+prescindibles. Mantenerla sería tender una red para una caída que ya no puede ocurrir, y
+el costo no es sólo trabajo: sostener dos lecturas del disco complica cada etapa siguiente.
 
-No se borra nada de v3 **hasta que él lo pida explícitamente**, y nunca en el mismo paso que
-la migración.
+**Lo que queda en su lugar, mucho más simple:**
+
+- v4 es el esquema, sin convivir con v3. **No hay migración de datos**: un arranque sin
+  estado v4 crea estado v4 nuevo.
+- Los datos v3 que existan **se dejan en disco, intactos y sin leer**. No se borran —eso
+  es suyo y de nadie más— pero tampoco se convierten.
+- El respaldo completo (`exportEverything` / `restoreEverything`, commit `19e7bb8`) **deja
+  de ser prerrequisito** y pasa a valer por lo que siempre valió: que alguien pueda
+  guardar lo suyo. Su superficie sigue pendiente.
+
+Lo que esto NO cambia: sigue sin entregarse la llave privada de firma para que algo
+funcione, porque eso es el camino corto disfrazado y él eligió el largo a sabiendas.
 
 ## Orden de trabajo
 
-- **V0 — respaldo completo primero.** Exportar e importar el estado ENTERO (registro + todos
-  los perfiles). Es prerrequisito de todo lo demás y vale por sí solo, exista v4 o no.
-- **V1 — directorio v4 junto al registro v3**, derivado y sólo de lectura: una persona, un
-  dispositivo, un workspace por perfil. Sin cambiar comportamiento.
+- ~~**V0 — respaldo completo**~~ hecho (`19e7bb8`); ya no bloquea, y sólo falta su botón.
+- **V1 — el directorio v4 como estado propio**: personas, dispositivos, workspaces y
+  membresías, sin derivarlo de v3 y sin leerlo. Arranque limpio.
 - **V2 — identidad por persona**: claves de firma propias; el emparejamiento deja de
-  entregar la privada.
-- **V3 — adaptadores** de persistencia y llaves sobre el `Repository`.
-- **V4 — proyección y conflictos** con las invariantes del hogar como red.
+  entregar la privada. Es la diferencia entre «otro dispositivo mío» y «otra persona».
+- **V3 — adaptadores** `SyncReplicaPersistence` y `SyncKeyResolver` sobre el `Repository`.
+- **V4 — proyección y conflictos**, con las invariantes del hogar como red.
 - **V5 — membresías y revocación**, con su rotación de clave.
-- **V6 — conmutar el lector** a v4, con v3 todavía en disco.
+- **V6 — el arranque limpio**: la app crea estado v4 desde cero, sin conmutación ni
+  lectura doble, que era lo que la convivencia con v3 obligaba.
 
 Cada etapa cierra con los seis gates en verde y con las invariantes del hogar intactas,
 en particular `Σ posiciones = cuenta común + caja`.
 
 ## Reglas de parada
 
-- Si una etapa exige reescribir datos v3, **para y pregunta**: viola la propiedad de
-  seguridad y no es una decisión técnica.
+- Si una etapa exige LEER o convertir datos v3, **para y pregunta**: el arranque es
+  limpio por decisión suya, y volver a depender de v3 reintroduce lo que esta revisión
+  acaba de quitar.
 - Si una invariante del hogar se rompe, para: significa que la proyección perdió semántica.
 - Si aparece la tentación de entregar la llave privada de firma para que algo funcione,
   para: eso es volver al camino corto sin decirlo.
 
 ## Fuera de alcance
 
-- Borrar los datos v3.
+- Borrar los datos v3. Se quedan en disco, intactos y sin leer; borrarlos es suyo.
+- Convertir datos v3 a v4. Empieza limpio, por decisión suya del 2026-09-18.
 - Publicar el destino `Sincronización` en la interfaz, que ADR-0005 mantiene cerrado hasta
   aprobar plataforma, recuperación y threat model.
 - Deduplicación entre dos personas que anoten el mismo gasto.
