@@ -14,6 +14,7 @@
 import type { Repository, WriteResult } from "../data/repository";
 import type { SerializedEventLogCheckpoint } from "./eventLog";
 import type { EncryptedWorkspaceEvent, LogicalStamp } from "./model";
+import type { EntityChange } from "./diff";
 import type { ProjectionConflict } from "./projection";
 import type { RemoteCommit, SyncQuarantineItem, SyncReplicaPersistence, SyncReplicaState } from "./syncEngine";
 
@@ -35,6 +36,17 @@ export interface WorkspaceReplicaRecord extends SyncReplicaState {
    *  places is how one of the two ends up with nowhere to be shown. */
   conflicts: ProjectionConflict[];
   conflictsDropped: number;
+  /** Changes noticed on save but not yet encrypted into the outbox.
+   *
+   *  It exists because saving is synchronous and encrypting is not. Without it, a save
+   *  whose encryption failed would be gone from the event stream for good: the next
+   *  save diffs against what is now on disk, so that change would never be noticed
+   *  again. Here the save records the fact synchronously and a pump turns it into an
+   *  event afterwards; a failed pump simply leaves it pending.
+   *
+   *  Plaintext, like the document it came from and in the same storage. It never
+   *  travels: only the encrypted outbox does. */
+  pending: EntityChange[];
   lastSyncedAt?: number;
 }
 
@@ -48,7 +60,8 @@ export const emptyReplica = (workspaceId: string, deviceId: string): WorkspaceRe
   quarantine: [],
   quarantineDropped: 0,
   conflicts: [],
-  conflictsDropped: 0
+  conflictsDropped: 0,
+  pending: []
 });
 
 const looksLikeReplica = (value: unknown): value is WorkspaceReplicaRecord => {
@@ -101,7 +114,8 @@ export class WorkspaceReplicaStore {
       quarantine: stored.quarantine ?? [],
       quarantineDropped: stored.quarantineDropped ?? 0,
       conflicts: stored.conflicts ?? [],
-      conflictsDropped: stored.conflictsDropped ?? 0
+      conflictsDropped: stored.conflictsDropped ?? 0,
+      pending: stored.pending ?? []
     };
   }
 
@@ -183,6 +197,28 @@ export class RepositoryReplicaPersistence implements SyncReplicaPersistence {
       };
     });
   }
+}
+
+/** Record changes to be published, in the same breath as the save that produced them.
+ *  Synchronous on purpose: this is the durable half of a publish. */
+export function appendPending(
+  replicas: WorkspaceReplicaStore,
+  workspaceId: string,
+  changes: EntityChange[]
+): WorkspaceReplicaRecord {
+  return replicas.update(workspaceId, (record) => ({ ...record, pending: [...record.pending, ...changes] }));
+}
+
+/** Drop the first `count` pending changes, after they became events.
+ *
+ *  By count and from the front, never by identity: the pump publishes in order, and
+ *  anything queued while it ran must stay queued. */
+export function dropPending(
+  replicas: WorkspaceReplicaStore,
+  workspaceId: string,
+  count: number
+): WorkspaceReplicaRecord {
+  return replicas.update(workspaceId, (record) => ({ ...record, pending: record.pending.slice(count) }));
 }
 
 /** Putting an outgoing event in the outbox, with the clock bookkeeping that makes the
