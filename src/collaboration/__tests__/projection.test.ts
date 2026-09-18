@@ -141,6 +141,19 @@ describe("projecting entity events", () => {
     expect(result.conflicts[0]).toMatchObject({ reason: "edicion-concurrente", applied: false, actorPersonId: YOU });
   });
 
+  it("records an amendment that lost without being concurrent", () => {
+    const base = emptyDoc({ accounts: [account("a1", "PEN", 1_000_000)], movements: [groceries({ updatedAt: T0 + 900 })] });
+    // Written against exactly the version on disk, so nothing looks concurrent — and yet
+    // it loses the total order because its own stamp is older. Silence here was a real
+    // gap: the amendment simply vanished.
+    const older = { ...groceries(), amountMinor: 1, updatedAt: T0 + 5 };
+
+    const result = projectEvents(base, [movementEvent("entity.amend", older, { basedOnUpdatedAt: T0 + 900 })], NOW);
+
+    expect((result.document.movements[0] as { amountMinor: number }).amountMinor).toBe(12_000);
+    expect(result.conflicts[0]).toMatchObject({ reason: "enmienda-descartada", applied: false });
+  });
+
   it("says nothing about an amendment that was not concurrent", () => {
     const base = emptyDoc({ accounts: [account("a1", "PEN", 1_000_000)], movements: [groceries()] });
     const next = { ...groceries(), amountMinor: 13_000, updatedAt: T0 + 20 };

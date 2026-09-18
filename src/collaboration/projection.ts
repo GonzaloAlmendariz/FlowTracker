@@ -42,7 +42,8 @@ export type ProjectionConflictReason =
   | "payload-no-reconocible"
   | "coleccion-desconocida"
   | "enmienda-sin-entidad"
-  | "edicion-concurrente";
+  | "edicion-concurrente"
+  | "enmienda-descartada";
 
 export interface ProjectionConflict {
   eventId: string;
@@ -174,8 +175,13 @@ export function projectEvents(
       collection.set(incoming.id, winner);
       changed += 1;
     }
-    // Recorded whether it won or lost. Losing silently is the failure this guards.
+    // Recorded whether it won or lost. Losing silently is the failure this guards — and
+    // it is not only the concurrent case: an amendment written against the version that
+    // IS on disk can still lose the total order, if the clock behind it moved backwards.
+    // That one looked unremarkable and disappeared without a word until a round-trip
+    // test caught it.
     if (concurrent) note("edicion-concurrente", applied, payload.entity, incoming.id);
+    else if (!applied) note("enmienda-descartada", false, payload.entity, incoming.id);
   }
 
   // A page of events this device already has changes nothing, and must therefore leave
