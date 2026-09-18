@@ -48,9 +48,10 @@ Gates al cerrar: `npm test` **423/423** · `qa:house` · `qa:a11y` · `qa:behavi
 - [ ] **Metas compartidas.** ADR-0005 caso 5 las contempla (meta y cuenta de respaldo del
       workspace, cada aporte conserva autoría) y hoy Metas en un hogar es la vista
       personal sin más.
-- [ ] **Gastos dice «débito + consumos a crédito»** en un hogar, donde no hay tarjetas.
-      (La barrida de voz no lo cazó porque no usa «tu»: es una afirmación falsa, no un
-      pronombre. Siguiente.)
+- [x] **Gastos dice «débito + consumos a crédito»** — hecho (`f2e549f`), y con él otras
+      tres afirmaciones falsas sobre tarjetas que la misma barrida encontró en Análisis.
+      Anotado aparte y sin tocar: «Tarjetas y cuentas» en Inicio, donde «Tarjetas» es el
+      nombre de la pestaña (fichas), no plásticos — ambigüedad anterior y no del hogar.
 
 ## C · Deuda técnica que dejé anotada
 
