@@ -85,7 +85,7 @@ import { byCategory, householdContributions, householdMonth, householdPositions,
 import { financialMonthKeyOf, financialMonthRange, isWithinRange, localNoon, todayISO } from "./data/dates";
 import { dayMonthLabel, monthLabelLong, monthLabelShort } from "./data/format";
 import { guidance, GUIDANCE_DISCLAIMER, type GuidanceItem } from "./lib/guidance";
-import type { ManualFxRate, Profile, ProfileDocument } from "./data/model";
+import type { ManualFxRate, Profile, ProfileDocument, Registry } from "./data/model";
 import { parseBackup } from "./data/schema";
 import {
   NAVIGATION,
@@ -136,6 +136,26 @@ const sectionPanelIds: Partial<Record<RouteId, string>> = {
   tarjetas: "credit-panel",
   analisis: "analysis-panel",
   settings: "settings-panel"
+};
+
+export interface OwnHousehold { id: string; name: string; members: { id: string; name: string }[] }
+
+// The household this person belongs to, seen from their OWN profile. An advance is
+// recorded here and not in the shared book: you know your own Yape, your own card and
+// your own account — the house does not, and under ADR-0005 L46 must not.
+const householdOf = (registry: Registry): OwnHousehold | undefined => {
+  const active = registry.profiles.find((profile) => profile.id === registry.activeProfileId);
+  if (active?.kind !== "personal") return undefined;
+  const shared = registry.profiles.find((profile) => profile.kind === "shared" && (profile.linkedProfileIds ?? []).includes(active.id));
+  if (!shared) return undefined;
+  return {
+    id: shared.id,
+    name: shared.name.trim() || "la casa",
+    members: (shared.linkedProfileIds ?? [])
+      .map((id) => registry.profiles.find((profile) => profile.id === id))
+      .filter((profile): profile is Profile => Boolean(profile))
+      .map((profile) => ({ id: profile.id, name: profile.name.trim() || "Perfil" }))
+  };
 };
 
 interface Totals { income: number; expense: number; fixed: number; flexible: number; balance: number }
@@ -271,6 +291,15 @@ export default function App() {
     return () => window.removeEventListener("hashchange", onHash);
   }, []);
 
+  // A route that exists only for a shared profile has to disappear when you leave that
+  // profile, hash and all. Hiding it from the rail is not enough: the hash survives the
+  // switch and would leave you standing in an empty shell of a route that no longer is.
+  useEffect(() => {
+    const active = snapshot.registry.profiles.find((profile) => profile.id === snapshot.registry.activeProfileId);
+    if (!SHARED_PROFILE_ROUTES.includes(route) || active?.kind === "shared") return;
+    window.location.hash = serializeNavigation("overview", tabMemory.current.overview);
+  }, [route, snapshot.registry]);
+
   useEffect(() => {
     const frame = window.requestAnimationFrame(() => {
       window.scrollTo({ top: 0, left: 0, behavior: "auto" });
@@ -327,6 +356,38 @@ export default function App() {
   }, []);
 
   const submitMovement = useCallback((form: MovementForm) => {
+    // A house expense paid with your own money is not an ordinary movement: it is one
+    // act with three legs (ADR-0005 case 3), so it goes to its own writer.
+    const household = householdOf(store.getSnapshot().registry);
+    if (!editing && form.type === "expense" && form.forHousehold && household) {
+      const currency = snapshot.registry.profiles.find((profile) => profile.id === snapshot.registry.activeProfileId)?.currency ?? "PEN";
+      const amountMinor = parseMoneyToMinor(form.amount, currency);
+      if (amountMinor == null || amountMinor <= 0) return "Ingresa un monto mayor que cero.";
+      const shares: Record<string, number> = {};
+      for (const [profileId, raw] of Object.entries(form.splitAmounts ?? {})) {
+        const minor = raw?.trim() ? parseMoneyToMinor(raw, currency) : null;
+        if (minor != null && minor > 0) shares[profileId] = minor;
+      }
+      const advanced = store.addHouseholdAdvance({
+        sharedProfileId: household.id,
+        payerProfileId: store.getSnapshot().registry.activeProfileId,
+        amountMinor,
+        date: form.date,
+        time: form.time,
+        note: form.description.trim() || undefined,
+        sharedCategoryId: form.categoryId,
+        behavior: form.behavior,
+        split: form.splitMode === "custom" && Object.keys(shares).length ? { mode: "custom", shares } : undefined,
+        instrument: form.paymentMethod === "credit"
+          ? { method: "credit", cardId: form.cardId, cardCurrency: form.cardCurrency }
+          : { method: "debit", accountId: form.accountId }
+      });
+      if (!advanced) return store.getSnapshot().notice?.message ?? "No se pudo guardar el gasto de la casa.";
+      setDialogOpen(false);
+      setEditing(null);
+      setToast({ message: `Gasto de ${household.name} agregado. Queda anotado que lo adelantaste tú.` });
+      return null;
+    }
     const input = buildMovementInput(form, doc);
     if ("error" in input) return input.error;
     const ok = editing ? store.editMovement(editing.id, input) : store.addMovement(input);
@@ -421,6 +482,8 @@ export default function App() {
   const activeProfileCurrency = snapshot.registry.profiles.find((profile) => profile.id === snapshot.registry.activeProfileId)?.currency ?? "PEN";
   // Who shares this ledger. Empty on a personal profile, which is what keeps the
   // "who paid / how it divides" question out of a dialog where it means nothing.
+  const ownHousehold = householdOf(snapshot.registry);
+
   const householdMembers = (() => {
     const active = snapshot.registry.profiles.find((profile) => profile.id === snapshot.registry.activeProfileId);
     if (active?.kind !== "shared") return [];
@@ -505,7 +568,7 @@ export default function App() {
       </main>
 
       <CommandPalette open={cmdOpen} onOpenChange={handleCommandOpenChange} onNavigate={navigate} onAdd={openMovement} onSearch={openSearch} onOpenKit={() => { window.location.hash = "lab"; }} />
-      <TransactionDialog open={dialogOpen} categories={categories} categoryGroups={categoryGroups} accounts={accountOpts} cards={cardOpts} instruments={instrumentOpts} members={householdMembers} initialType={dialogType} initialMovement={editing} onClose={closeMovement} onSubmit={submitMovement} />
+      <TransactionDialog open={dialogOpen} categories={categories} categoryGroups={categoryGroups} accounts={accountOpts} cards={cardOpts} instruments={instrumentOpts} household={ownHousehold} initialType={dialogType} initialMovement={editing} onClose={closeMovement} onSubmit={submitMovement} />
       {toast && (
         <ToastNotice
           message={toast.message}

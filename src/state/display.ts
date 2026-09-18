@@ -313,6 +313,9 @@ export interface MovementForm {
   /** Raw user strings by profile id, in the profile's currency. Only read when
    *  `splitMode` is "custom". */
   splitAmounts?: Record<string, string>;
+  /** Personal profile only: this expense is the house's, paid with your own money. It
+   *  routes to `store.addHouseholdAdvance` instead of becoming an ordinary movement. */
+  forHousehold?: boolean;
 }
 
 // A shared expense carries who advanced the money and how it divides. The weights are
