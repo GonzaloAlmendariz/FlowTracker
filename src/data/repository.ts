@@ -1,8 +1,9 @@
 // Persistence seam (ADR-0001). All storage goes through StorageAdapter so sync
 // transports (ADR-0002) and tests can swap the backend without touching the UI.
 
-import { DIRECTORY_KEY_V4, REGISTRY_KEY, profileKey, type ProfileDocument, type Registry } from "./model";
+import { DIRECTORY_KEY_V4, REGISTRY_KEY, profileKey, replicaKeyV4, workspaceKeysKeyV4, type ProfileDocument, type Registry } from "./model";
 import type { CollaborationDirectory } from "../collaboration/model";
+import type { SealedWorkspaceKeyForDevice } from "../collaboration/crypto";
 
 // A write may fail on quota; the caller surfaces that instead of losing data silently.
 export interface WriteResult {
@@ -109,6 +110,43 @@ export class Repository {
 
   saveDirectory(directory: CollaborationDirectory): WriteResult {
     return this.adapter.write(DIRECTORY_KEY_V4, JSON.stringify(directory));
+  }
+
+  // The sync replica of a workspace. Parsed but not validated here: the shape rules
+  // belong to `WorkspaceReplicaStore`, which knows what a usable replica is.
+  loadReplica(workspaceId: string): unknown {
+    const raw = this.adapter.read(replicaKeyV4(workspaceId));
+    if (!raw) return null;
+    try {
+      return JSON.parse(raw) as unknown;
+    } catch {
+      return { corrupt: true };
+    }
+  }
+
+  saveReplica(workspaceId: string, record: unknown): WriteResult {
+    return this.adapter.write(replicaKeyV4(workspaceId), JSON.stringify(record));
+  }
+
+  removeReplica(workspaceId: string): WriteResult {
+    return this.adapter.remove(replicaKeyV4(workspaceId));
+  }
+
+  // Content keys, each one sealed to this device. Nothing readable without the agreement
+  // private key in IndexedDB, so this is plain storage on purpose.
+  loadSealedWorkspaceKeys(workspaceId: string): SealedWorkspaceKeyForDevice[] {
+    const raw = this.adapter.read(workspaceKeysKeyV4(workspaceId));
+    if (!raw) return [];
+    try {
+      const parsed = JSON.parse(raw) as unknown;
+      return Array.isArray(parsed) ? parsed as SealedWorkspaceKeyForDevice[] : [];
+    } catch {
+      return [];
+    }
+  }
+
+  saveSealedWorkspaceKeys(workspaceId: string, sealed: SealedWorkspaceKeyForDevice[]): WriteResult {
+    return this.adapter.write(workspaceKeysKeyV4(workspaceId), JSON.stringify(sealed));
   }
 
   loadProfile(id: string): ProfileDocument | null {

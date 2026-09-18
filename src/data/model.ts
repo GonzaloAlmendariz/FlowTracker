@@ -418,6 +418,15 @@ export const profileKey = (id: string): string => `flowtracker.v3.profile.${id}`
 // this code's. See docs/scope-lock-v4-workspaces-2026-09-18.md.
 export const DIRECTORY_KEY_V4 = "flowtracker.v4.directory";
 
+// One replica per workspace: cursor, checkpoint and the encrypted outbox. Keyed by
+// workspace so two houses never share a cursor.
+export const replicaKeyV4 = (workspaceId: string): string => `flowtracker.v4.replica.${workspaceId}`;
+
+// The workspace content key, SEALED to this device. Safe in localStorage precisely
+// because it is sealed: opening it needs the agreement private key, which lives
+// non-extractable in IndexedDB and never leaves it.
+export const workspaceKeysKeyV4 = (workspaceId: string): string => `flowtracker.v4.keys.${workspaceId}`;
+
 // Prior-schema keys — READ ONLY, for the best-effort importer (migrate.ts).
 export const V1_KEYS = {
   transactions: "flow-catcher.transactions",
