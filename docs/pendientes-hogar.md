@@ -10,8 +10,10 @@ Gates al cerrar: `npm test` **423/423** · `qa:house` · `qa:a11y` · `qa:behavi
 
 ## A · Esperan una decisión tuya (nadie puede avanzarlos sin ti)
 
-- [ ] **Sincronización entre dispositivos.** Es lo que pediste el primer día y sigue sin
-      empezar. Necesita la **migración v4** del esquema, que ADR-0005 declara requisito
+- [x] **Puerta v4 ABIERTA** (2026-09-18). Scope lock en
+      `docs/scope-lock-v4-workspaces-2026-09-18.md`; la migración será aditiva y no
+      destructiva. Primera etapa: respaldo del estado completo.
+- [ ] **Sincronización entre dispositivos.** Es lo que pediste el primer día y ya empezó. Necesita la **migración v4** del esquema, que ADR-0005 declara requisito
       previo, y esa es una puerta humana: la apruebas tú. La infraestructura ya existe
       (relay Cloudflare, D1, tres e2e escritos). El modelo del hogar se diseñó para
       aguantarla sin rehacerse.
