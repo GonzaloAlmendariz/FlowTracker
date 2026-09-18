@@ -554,7 +554,17 @@ try {
   await reopenedProfileTrigger.click();
   await page.keyboard.press("Escape");
   await page.waitForFunction(() => !document.querySelector(".profile-hub"));
-  record("profile-hub-reopen-focus-return", await reopenedProfileTrigger.evaluate((node) => node === document.activeElement), "The persistent rail entry reopens the hub and receives focus again after Escape.");
+  // Waited for, not sampled. The app restores focus on the animation frame AFTER the
+  // hub unmounts, so checking the instant the element disappears was a coin flip: this
+  // check failed 2 runs in 3 while the behaviour was correct (measured 40/40 in the
+  // browser, focus always returned). A gate that fails at random stops being a gate,
+  // and the temptation then is to ignore it — which is how a real regression gets
+  // waved through. The assertion is unchanged in substance: if focus never comes back,
+  // the wait times out and this still goes red.
+  const focusReturned = await page
+    .waitForFunction(() => document.activeElement?.id === "profile-hub-trigger", null, { timeout: 2_000 })
+    .then(() => true, () => false);
+  record("profile-hub-reopen-focus-return", focusReturned, "The persistent rail entry reopens the hub and receives focus again after Escape.");
 } catch (error) {
   record("fatal", false, error instanceof Error ? error.stack ?? error.message : String(error));
 } finally {
