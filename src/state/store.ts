@@ -402,6 +402,80 @@ export class FlowStore {
     return this.commit(sharedDocument);
   }
 
+  // ADR-0005 case 4, "liquidación": «una transferencia común que reduce la posición
+  // interpersonal; no es un gasto nuevo». Paying a member back is not the house spending
+  // money — the house already spent it when they fronted it, and counting it again would
+  // double the month. So it is a transfer with two legs, never an expense.
+  // For this household that single act IS "pagamos la tarjeta con lo de la cuenta común":
+  // the shared leg empties the joint account towards him, the private leg lands on his
+  // card and `cardDebt` subtracts it, so his debt falls without inventing an income.
+  addHouseholdSettlement(input: {
+    sharedProfileId: string;
+    memberProfileId: string;
+    amountMinor: Minor;
+    date: string;
+    note?: string;
+    fromAccountId: string;
+    target: { kind: "account"; id: string } | { kind: "card"; id: string; currency?: string };
+  }): boolean {
+    const active = this.snapshot.document;
+    if (input.sharedProfileId === input.memberProfileId) return this.reject("Una liquidación va de la casa hacia una persona.");
+    const sharedProfile = this.snapshot.registry.profiles.find((candidate) => candidate.id === input.sharedProfileId);
+    if (sharedProfile?.kind !== "shared") return this.reject("El perfil que liquida no es un perfil compartido.");
+    if (!(sharedProfile.linkedProfileIds ?? []).includes(input.memberProfileId)) return this.reject("A quien se le liquida no es miembro de este hogar.");
+
+    const sharedBase = active.profileId === input.sharedProfileId ? active : this.repo.loadProfile(input.sharedProfileId);
+    if (!sharedBase) return this.reject("No se encontró el libro de la casa.");
+    if (sharedBase.accounts.find((account) => account.id === input.fromAccountId)?.liquidity === "caja") {
+      return this.reject("La caja de la casa no liquida nada: siempre está en cero. Usa la cuenta común.");
+    }
+    const privateBase = active.profileId === input.memberProfileId ? active : this.repo.loadProfile(input.memberProfileId);
+
+    const linkId = uid("lnk");
+    const t = now();
+    const stamp = <T extends object>(movement: T): Movement => ({ ...movement, id: uid("mov"), linkId, createdAt: t, updatedAt: t } as unknown as Movement);
+
+    const sharedLeg: MovementInput = {
+      kind: "transfer", amountMinor: input.amountMinor, date: input.date, note: input.note,
+      from: { kind: "account", id: input.fromAccountId },
+      to: { ...input.target, profileId: input.memberProfileId }
+    };
+    const sharedCheck = validateMovement(sharedLeg, sharedBase);
+    if (!sharedCheck.ok) return this.reject(sharedCheck.errors[0]);
+
+    let privateLeg: MovementInput | undefined;
+    if (privateBase) {
+      privateLeg = {
+        kind: "transfer", amountMinor: input.amountMinor, date: input.date, note: input.note,
+        from: { kind: "account", id: input.fromAccountId, profileId: input.sharedProfileId },
+        to: input.target
+      };
+      const privateCheck = validateMovement(privateLeg, privateBase);
+      if (!privateCheck.ok) return this.reject(privateCheck.errors[0]);
+    }
+
+    const sharedDocument: ProfileDocument = { ...sharedBase, movements: [stamp(sharedLeg), ...sharedBase.movements] };
+    const privateDocument = privateBase && privateLeg
+      ? { ...privateBase, movements: [stamp(privateLeg), ...privateBase.movements] }
+      : undefined;
+
+    if (active.profileId === input.memberProfileId) {
+      const write = this.repo.saveProfile({ ...sharedDocument, meta: { updatedAt: t, schemaVersion: SCHEMA_VERSION } });
+      if (!write.ok) return this.reportWriteFailure(write);
+      const committed = privateDocument ? this.commit(privateDocument) : true;
+      if (!committed) this.repo.saveProfile(sharedBase);
+      return committed;
+    }
+    if (privateDocument) {
+      const write = this.repo.saveProfile({ ...privateDocument, meta: { updatedAt: t, schemaVersion: SCHEMA_VERSION } });
+      if (!write.ok) return this.reportWriteFailure(write);
+      const committed = this.commit(sharedDocument);
+      if (!committed && privateBase) this.repo.saveProfile(privateBase);
+      return committed;
+    }
+    return this.commit(sharedDocument);
+  }
+
   editMovement(id: string, input: MovementInput): boolean {
     const doc = this.snapshot.document;
     const existing = doc.movements.find((m) => m.id === id);

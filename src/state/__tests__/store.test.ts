@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { FlowStore } from "../store";
 import { MemoryAdapter, type StorageAdapter, type WriteResult } from "../../data/repository";
-import { accountBalance, availableReal, cardDebt, goalReserved } from "../../data/selectors";
+import { accountBalance, availableReal, cardDebt, goalReserved, totals } from "../../data/selectors";
 import { profileKey, type ProfileDocument } from "../../data/model";
 
 // A fresh store boots on a seeded document (accounts: acc-bank; categories: food;
@@ -631,5 +631,69 @@ describe("household advance", () => {
     const box = cashBoxOf(shared)!;
     expect(accountBalance(shared, box.id)).toBe(0);
     expect(accountBalance(shared, box.id, "2026-09-07")).toBe(0);
+  });
+});
+
+// ADR-0005 case 4. Paying somebody back is not the house spending money again: it
+// already spent it when they fronted it. So it is a transfer, and the month's spending
+// must not move at all.
+describe("household settlement", () => {
+  const setup = () => {
+    const store = freshStore();
+    const mine = store.getSnapshot().registry.activeProfileId;
+    store.createProfile("Renzo", "personal");
+    const renzo = store.getSnapshot().registry.profiles.find((p) => p.name === "Renzo")!.id;
+    store.createProfile("Casa", "shared", [mine, renzo]);
+    const casa = store.getSnapshot().registry.profiles.find((p) => p.name === "Casa")!.id;
+    expect(store.switchProfile(casa)).toBe(true);
+    expect(store.upsertAccount({ name: "Cuenta común", currency: "PEN", holderProfileIds: [mine, renzo], openingBalanceMinor: 400_000, openingAsOf: "2026-09-01" })).toBe(true);
+    const comun = store.getSnapshot().document.accounts.find((a) => a.name === "Cuenta común")!.id;
+    expect(store.switchProfile(mine)).toBe(true);
+    expect(store.upsertCard({ name: "Visa", currency: "PEN", creditLimitMinor: 800_000, closingDay: 15, dueDay: 5, openingDebtMinor: 200_000, openingAsOf: "2026-09-01" })).toBe(true);
+    const card = store.getSnapshot().document.creditCards[0].id;
+    return { store, mine, casa, comun, card };
+  };
+
+  it("pays his card from the joint account as ONE act, and his debt falls", () => {
+    const { store, mine, casa, comun, card } = setup();
+
+    expect(store.addHouseholdSettlement({
+      sharedProfileId: casa, memberProfileId: mine, amountMinor: 150_000,
+      date: "2026-10-05", fromAccountId: comun, target: { kind: "card", id: card }
+    })).toBe(true);
+
+    expect(cardDebt(store.getSnapshot().document, card)).toBe(50_000);
+    const privateLeg = store.getSnapshot().document.movements[0];
+
+    expect(store.switchProfile(casa)).toBe(true);
+    const shared = store.getSnapshot().document;
+    expect(accountBalance(shared, comun)).toBe(250_000);
+    expect(shared.movements[0].linkId).toBe(privateLeg.linkId);
+    // Settling is not spending: the house's month must not move.
+    expect(totals(shared, "2026-10").expenseAccrualMinor.PEN ?? 0).toBe(0);
+  });
+
+  it("refuses to settle out of the cash box, which is always zero", () => {
+    const { store, mine, casa, card } = setup();
+    expect(store.addHouseholdAdvance({
+      sharedProfileId: casa, payerProfileId: mine, amountMinor: 10_000, date: "2026-09-10",
+      sharedCategoryId: "food", behavior: "flexible", instrument: { method: "credit", cardId: card }
+    })).toBe(true);
+    expect(store.switchProfile(casa)).toBe(true);
+    const box = store.getSnapshot().document.accounts.find((a) => a.liquidity === "caja")!.id;
+    expect(store.switchProfile(mine)).toBe(true);
+
+    expect(store.addHouseholdSettlement({
+      sharedProfileId: casa, memberProfileId: mine, amountMinor: 1_000,
+      date: "2026-10-05", fromAccountId: box, target: { kind: "card", id: card }
+    })).toBe(false);
+  });
+
+  it("refuses to pay somebody who is not a member", () => {
+    const { store, casa, comun, card } = setup();
+    expect(store.addHouseholdSettlement({
+      sharedProfileId: casa, memberProfileId: "p-ajeno", amountMinor: 1_000,
+      date: "2026-10-05", fromAccountId: comun, target: { kind: "card", id: card }
+    })).toBe(false);
   });
 });
