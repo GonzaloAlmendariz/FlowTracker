@@ -1,7 +1,8 @@
 // Persistence seam (ADR-0001). All storage goes through StorageAdapter so sync
 // transports (ADR-0002) and tests can swap the backend without touching the UI.
 
-import { REGISTRY_KEY, profileKey, type ProfileDocument, type Registry } from "./model";
+import { DIRECTORY_KEY_V4, REGISTRY_KEY, profileKey, type ProfileDocument, type Registry } from "./model";
+import type { CollaborationDirectory } from "../collaboration/model";
 
 // A write may fail on quota; the caller surfaces that instead of losing data silently.
 export interface WriteResult {
@@ -87,6 +88,27 @@ export class Repository {
 
   saveRegistry(registry: Registry): WriteResult {
     return this.adapter.write(REGISTRY_KEY, JSON.stringify(registry));
+  }
+
+  // The v4 collaboration directory: who the people are, which devices they authorised,
+  // which workspaces exist and who belongs to them. Stored apart from the v3 registry and
+  // never derived from it.
+  loadDirectory(): CollaborationDirectory | null {
+    const raw = this.adapter.read(DIRECTORY_KEY_V4);
+    if (!raw) return null;
+    try {
+      const parsed = JSON.parse(raw) as CollaborationDirectory;
+      // A directory that cannot name its people is not a directory. Returning null lets
+      // the caller create a fresh one rather than run on a shape nobody can trust.
+      if (!Array.isArray(parsed?.people) || !Array.isArray(parsed?.devices) || !Array.isArray(parsed?.workspaces)) return null;
+      return parsed;
+    } catch {
+      return null;
+    }
+  }
+
+  saveDirectory(directory: CollaborationDirectory): WriteResult {
+    return this.adapter.write(DIRECTORY_KEY_V4, JSON.stringify(directory));
   }
 
   loadProfile(id: string): ProfileDocument | null {
