@@ -2619,6 +2619,14 @@ export interface SpendingPace {
   pacePercent: number; // projected / average * 100 (100 = on your usual pace)
   daysElapsed: number;
   daysInMonth: number;
+  /** Months OTHER than this one that the baseline rests on. */
+  baselineMonths: number;
+  /** False when there is no earlier month, which makes `pacePercent` a comparison of
+   *  the month against itself: the average IS this month's spend, so the projection
+   *  beats it simply because the month has not finished. That produced "167% over the
+   *  house's pace" on a ledger one week old — not a missing number, a confident wrong
+   *  one, which is worse. A newly created household is ALWAYS in this state. */
+  comparable: boolean;
 }
 
 // Spending pace + projected close for a month, vs. the user's average monthly spend.
@@ -2629,7 +2637,17 @@ export const spendingPace = (doc: ProfileDocument, monthKey: string, currency = 
   const daysElapsed = period.hasStarted ? datesInRange(period.startDate, period.visibleEndDate).length : 0;
   const projected = daysElapsed > 0 ? Math.round((spent / daysElapsed) * daysInMonth) : 0;
   const average = averageMonthlyExpense(doc)[currency] ?? 0;
-  return { spentMinor: spent, projectedMinor: projected, averageMinor: average, pacePercent: average > 0 ? Math.round((projected / average) * 100) : 0, daysElapsed, daysInMonth };
+  const baselineMonths = activeMonths(doc).filter((key) => key !== monthKey).length;
+  return {
+    spentMinor: spent,
+    projectedMinor: projected,
+    averageMinor: average,
+    pacePercent: average > 0 ? Math.round((projected / average) * 100) : 0,
+    daysElapsed,
+    daysInMonth,
+    baselineMonths,
+    comparable: baselineMonths > 0 && average > 0
+  };
 };
 
 // Expense amount per hour of day (0..23), for a month or all-time. Only movements
@@ -2652,6 +2670,13 @@ export interface MonthComparison {
   lastMonthMinor: Minor;
   averageMinor: Minor;
   deltaPercent: number; // this vs last, signed
+  /** Whether there WAS a previous month at all.
+   *
+   *  Without it, "last month S/ 0" reads as "you spent nothing last month" when the
+   *  truth is that there was no last month. The first is a fact about their spending;
+   *  the second is a fact about the app, and confusing the two is how a tool tells a
+   *  small lie on its very first screen. */
+  hasPreviousMonth: boolean;
 }
 
 // This month's expense vs. last month vs. the running average, per base currency.
@@ -2661,5 +2686,12 @@ export const monthComparison = (doc: ProfileDocument, monthKey: string, currency
   const lastMonth = totals(doc, prevKey).expenseAccrualMinor[currency] ?? 0;
   const average = averageMonthlyExpense(doc)[currency] ?? 0;
   const deltaPercent = lastMonth > 0 ? Math.round(((thisMonth - lastMonth) / lastMonth) * 100) : 0;
-  return { currency, thisMonthMinor: thisMonth, lastMonthMinor: lastMonth, averageMinor: average, deltaPercent };
+  return {
+    currency,
+    thisMonthMinor: thisMonth,
+    lastMonthMinor: lastMonth,
+    averageMinor: average,
+    deltaPercent,
+    hasPreviousMonth: activeMonths(doc).some((key) => key < monthKey)
+  };
 };
