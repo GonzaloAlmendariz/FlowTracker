@@ -469,3 +469,66 @@ describe("store integrity guards", () => {
     }
   });
 });
+
+// ADR-0005 case 2. The point of the two legs is a privacy boundary, not bookkeeping
+// convenience: the shared book must learn who contributed and how much, and nothing
+// about the private account the money left.
+describe("contribution to a shared profile", () => {
+  const setup = () => {
+    const store = freshStore();
+    const mine = store.getSnapshot().registry.activeProfileId;
+    const renzo = store.getSnapshot().registry.profiles.find((p) => p.name === "Renzo")?.id
+      ?? (store.createProfile("Renzo", "personal"), store.getSnapshot().registry.profiles.find((p) => p.name === "Renzo")!.id);
+    store.createProfile("Casa", "shared", [mine, renzo]);
+    const casa = store.getSnapshot().registry.profiles.find((p) => p.name === "Casa")!.id;
+    expect(store.switchProfile(casa)).toBe(true);
+    expect(store.upsertAccount({ name: "Cuenta común", currency: "PEN", holderProfileIds: [mine, renzo] })).toBe(true);
+    const comun = store.getSnapshot().document.accounts.find((a) => a.name === "Cuenta común")!.id;
+    expect(store.switchProfile(mine)).toBe(true);
+    return { store, mine, casa, comun };
+  };
+
+  it("writes both legs under one id, and the shared leg never names the private account's balance", () => {
+    const { store, mine, casa, comun } = setup();
+    const from = store.getSnapshot().document.accounts[0].id;
+
+    expect(store.addContribution({ amountMinor: 186_900, date: "2026-09-30", fromAccountId: from, toProfileId: casa, toAccountId: comun })).toBe(true);
+
+    const privateLeg = store.getSnapshot().document.movements[0];
+    expect(privateLeg.kind).toBe("transfer");
+    expect(privateLeg.kind === "transfer" && privateLeg.to.profileId).toBe(casa);
+
+    expect(store.switchProfile(casa)).toBe(true);
+    const sharedDoc = store.getSnapshot().document;
+    const sharedLeg = sharedDoc.movements[0];
+    expect(sharedLeg.id).toBe(privateLeg.id);
+    expect(sharedLeg.kind === "transfer" && sharedLeg.from.profileId).toBe(mine);
+    // The joint account received it; the private account is foreign here and untouched.
+    expect(accountBalance(sharedDoc, comun)).toBe(186_900);
+    expect(accountBalance(sharedDoc, from)).toBe(0);
+  });
+
+  it("takes the money out of the private account without the shared book seeing it", () => {
+    const { store, casa, comun } = setup();
+    const from = store.getSnapshot().document.accounts[0].id;
+    const before = accountBalance(store.getSnapshot().document, from);
+
+    expect(store.addContribution({ amountMinor: 50_000, date: "2026-09-30", fromAccountId: from, toProfileId: casa, toAccountId: comun })).toBe(true);
+
+    expect(accountBalance(store.getSnapshot().document, from)).toBe(before - 50_000);
+  });
+
+  it("refuses a contribution aimed at the profile it is standing in", () => {
+    const { store, mine, comun } = setup();
+    const from = store.getSnapshot().document.accounts[0].id;
+
+    expect(store.addContribution({ amountMinor: 1_000, date: "2026-09-30", fromAccountId: from, toProfileId: mine, toAccountId: comun })).toBe(false);
+  });
+
+  it("refuses when the receiving profile does not exist", () => {
+    const { store, comun } = setup();
+    const from = store.getSnapshot().document.accounts[0].id;
+
+    expect(store.addContribution({ amountMinor: 1_000, date: "2026-09-30", fromAccountId: from, toProfileId: "p-inexistente", toAccountId: comun })).toBe(false);
+  });
+});
