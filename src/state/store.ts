@@ -28,7 +28,7 @@ import {
   type SavingsGoal,
   type Split
 } from "../data/model";
-import { bootstrap, freshProfileDocument, type QuarantineItem } from "../data/migrate";
+import { backfillDocument, bootstrap, freshProfileDocument, type QuarantineItem } from "../data/migrate";
 import { LocalStorageAdapter, Repository, type StorageAdapter } from "../data/repository";
 import { validateAccountHolders, validateDocumentIntegrity, validateMovement, validateProfileAccountHolders, type MovementInput } from "../data/validate";
 import { availableReal, cardCurrencies, cardDebt, goalReserved, householdCommonAccountId, loanBalance } from "../data/selectors";
@@ -51,6 +51,16 @@ export interface StoreSnapshot {
 }
 
 const now = () => Date.now();
+export const FULL_BACKUP_SCHEMA = "flowtracker.full-backup";
+
+export interface FullBackup {
+  schema: typeof FULL_BACKUP_SCHEMA;
+  schemaVersion: number;
+  exportedAt: string;
+  registry: Registry;
+  profiles: Record<string, ProfileDocument>;
+}
+
 const uid = (p: string) => `${p}-${now().toString(36)}-${Math.floor(Math.random() * 1e6).toString(36)}`;
 
 const makeChannel = (): BroadcastChannel | null => {
@@ -216,6 +226,67 @@ export class FlowStore {
   // it costs no new field. The whole data layer was already built for this (LedgerRef
   // .profileId in the type and the zod schema, `refExists` trusting a foreign leg,
   // `legIs` keeping it out of local balances); only this writer was missing.
+  // The whole of it: the registry and every profile document. Until now a backup held
+  // ONE document, so somebody with three profiles could only save a third of their data
+  // and had no way to put it all back. That gap is also what makes any migration
+  // dangerous, which is why this comes before the v4 work rather than after it
+  // (docs/scope-lock-v4-workspaces-2026-09-18.md).
+  exportEverything(): FullBackup {
+    const registry = this.snapshot.registry;
+    const profiles: Record<string, ProfileDocument> = {};
+    for (const profile of registry.profiles) {
+      const document = profile.id === this.snapshot.document.profileId
+        ? this.snapshot.document
+        : this.repo.loadProfile(profile.id);
+      if (document) profiles[profile.id] = document;
+    }
+    return { schema: FULL_BACKUP_SCHEMA, schemaVersion: SCHEMA_VERSION, exportedAt: new Date().toISOString(), registry, profiles };
+  }
+
+  // Restoring replaces everything, so it validates everything FIRST and writes nothing
+  // until every document has passed. A half-restored state is worse than a refused one:
+  // the user would be left with some profiles from the backup and some from before, with
+  // no way to tell which is which.
+  restoreEverything(backup: FullBackup): boolean {
+    if (backup?.schema !== FULL_BACKUP_SCHEMA) return this.reject("Ese archivo no es un respaldo completo de FlowTracker.");
+    const profiles = backup.registry?.profiles ?? [];
+    if (!profiles.length) return this.reject("El respaldo no contiene ningún perfil.");
+    const documents: ProfileDocument[] = [];
+    for (const profile of profiles) {
+      const document = backup.profiles?.[profile.id];
+      if (!document) return this.reject(`El respaldo no trae los datos de “${profile.name}”.`);
+      const prepared = prepareDocument(backfillDocument(document, now()), profile.id, backup.registry);
+      if (prepared.error) return this.reject(`“${profile.name}”: ${prepared.error}`);
+      const check = validateDocumentIntegrity(prepared.document);
+      if (!check.ok) return this.reject(`“${profile.name}”: ${check.errors[0]}`);
+      documents.push(prepared.document);
+    }
+
+    const written: string[] = [];
+    for (const document of documents) {
+      const write = this.repo.saveProfile({ ...document, meta: { updatedAt: now(), schemaVersion: SCHEMA_VERSION } });
+      if (!write.ok) {
+        // Undo what this restore already wrote, so a failure halfway leaves the previous
+        // state rather than a mixture of two.
+        for (const id of written) {
+          const previous = this.repo.loadProfile(id);
+          if (previous) this.repo.saveProfile(previous);
+        }
+        return this.reportWriteFailure(write);
+      }
+      written.push(document.profileId);
+    }
+    const registryWrite = this.repo.saveRegistry(backup.registry);
+    if (!registryWrite.ok) return this.reportWriteFailure(registryWrite);
+
+    const active = backup.registry.activeProfileId;
+    const document = documents.find((candidate) => candidate.profileId === active) ?? documents[0];
+    this.snapshot = { ...this.snapshot, registry: backup.registry, document, notice: null };
+    this.undoStack = [];
+    this.emit();
+    return true;
+  }
+
   addContribution(input: { amountMinor: Minor; date: string; fromAccountId: string; toProfileId: string; toAccountId?: string; note?: string; fromProfileId?: string }): boolean {
     const active = this.snapshot.document;
     const payerProfileId = input.fromProfileId ?? active.profileId;

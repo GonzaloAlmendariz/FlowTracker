@@ -769,3 +769,61 @@ describe("a shared profile is born as a house, not as a person", () => {
     expect(personal.categories.map((category) => category.name)).toContain("Salud");
   });
 });
+
+// A backup that saves one profile out of three is not a backup. This is also the
+// prerequisite for the v4 migration: without a way to put everything back, a migration
+// that touches stored data has no way home
+// (docs/scope-lock-v4-workspaces-2026-09-18.md).
+describe("whole-state backup", () => {
+  const withThreeProfiles = () => {
+    const store = freshStore();
+    const mine = store.getSnapshot().registry.activeProfileId;
+    store.createProfile("Renzo", "personal");
+    const renzo = store.getSnapshot().registry.profiles.find((p) => p.name === "Renzo")!.id;
+    store.createProfile("Casa", "shared", [mine, renzo]);
+    expect(store.switchProfile(mine)).toBe(true);
+    expect(store.addMovement({ kind: "income", amountMinor: 310_000, date: "2026-09-05", accountId: store.getSnapshot().document.accounts[0].id, sourceId: "src-salary" })).toBe(true);
+    return { store, mine, renzo };
+  };
+
+  it("carries every profile, not just the open one", () => {
+    const { store, mine, renzo } = withThreeProfiles();
+
+    const backup = store.exportEverything();
+
+    expect(backup.registry.profiles).toHaveLength(3);
+    expect(Object.keys(backup.profiles).sort()).toEqual([...backup.registry.profiles.map((p) => p.id)].sort());
+    expect(backup.profiles[mine].movements).toHaveLength(1);
+    expect(backup.profiles[renzo].movements).toHaveLength(0);
+  });
+
+  it("puts all of it back, including which profile was open", () => {
+    const { store, mine } = withThreeProfiles();
+    const backup = store.exportEverything();
+    store.removeMovement(store.getSnapshot().document.movements[0].id);
+    expect(store.getSnapshot().document.movements.filter((m) => m.deletedAt == null)).toHaveLength(0);
+
+    expect(store.restoreEverything(backup)).toBe(true);
+
+    expect(store.getSnapshot().registry.activeProfileId).toBe(mine);
+    expect(store.getSnapshot().document.movements.filter((m) => m.deletedAt == null)).toHaveLength(1);
+    expect(store.getSnapshot().registry.profiles).toHaveLength(3);
+  });
+
+  it("refuses a file that is not one of ours, instead of half-applying it", () => {
+    const { store } = withThreeProfiles();
+    const before = store.getSnapshot().registry.profiles.length;
+
+    expect(store.restoreEverything({ schema: "otra-cosa" } as never)).toBe(false);
+    expect(store.getSnapshot().registry.profiles).toHaveLength(before);
+  });
+
+  it("refuses a backup missing one profile's data rather than restoring the rest", () => {
+    const { store, renzo } = withThreeProfiles();
+    const backup = store.exportEverything();
+    delete backup.profiles[renzo];
+
+    expect(store.restoreEverything(backup)).toBe(false);
+    expect(store.getSnapshot().document.movements.filter((m) => m.deletedAt == null)).toHaveLength(1);
+  });
+});
