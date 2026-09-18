@@ -59,8 +59,9 @@ Gates al cerrar: `npm test` **582/582** · `qa:house` · `qa:a11y` · `qa:behavi
       Ahora que los avisos de vencimiento existen, cierra un círculo natural.
 - [ ] **Sin pruebas de accesibilidad propias del hogar.** Los gates pasan, pero ninguna
       comprobación mira específicamente las pantallas nuevas.
-- [ ] **El aviso de ingreso no ofrece convertirlo.** Nombra el problema y explica qué
-      conviene, pero no hay un botón que lo arregle.
+- [x] **El aviso de ingreso ya ofrece convertirlo** — hecho (`b8eef3c` dominio, `49c0b59`
+      interfaz). Un botón por abono y por miembro, porque la app no puede saber de quién
+      fue y un solo «convertirlo» sobre el total decidiría por ustedes.
 - [ ] **`householdCoverage` y `householdCardId` quedan deprecadas y vivas** como respaldo
       de documentos creados con una tarjeta dentro del perfil compartido. Borrarlas cuando
       ya no pueda existir tal documento.
