@@ -412,6 +412,12 @@ export interface Registry {
 export const REGISTRY_KEY = "flowtracker.v3.registry";
 export const profileKey = (id: string): string => `flowtracker.v3.profile.${id}`;
 
+// v4 keeps its own keys and never reads the v3 ones. The product owner chose to start
+// clean (2026-09-18), so there is no migration: an install with no v4 state creates v4
+// state. The v3 keys stay on disk, untouched and unread — deleting them is his call, not
+// this code's. See docs/scope-lock-v4-workspaces-2026-09-18.md.
+export const DIRECTORY_KEY_V4 = "flowtracker.v4.directory";
+
 // Prior-schema keys — READ ONLY, for the best-effort importer (migrate.ts).
 export const V1_KEYS = {
   transactions: "flow-catcher.transactions",
