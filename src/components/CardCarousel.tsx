@@ -61,7 +61,7 @@ function buildItems(doc: ProfileDocument): Item[] {
   return [...cards, ...accounts];
 }
 
-export function CardCarousel({ doc, onAdd }: { doc: ProfileDocument; onAdd: (t: "income" | "expense") => void }) {
+export function CardCarousel({ doc, onAdd, shared = false }: { doc: ProfileDocument; onAdd: (t: "income" | "expense") => void; shared?: boolean }) {
   const reduced = useMotionReduced();
   const items = buildItems(doc);
   const [active, setActive] = useState(0);
@@ -215,7 +215,7 @@ export function CardCarousel({ doc, onAdd }: { doc: ProfileDocument; onAdd: (t: 
           <article className="health-tile" style={{ ["--tile-hue" as keyof CSSProperties]: "var(--color-data-food)" } as CSSProperties}>
             <span className="health-tile-label">AHORRADO (CUENTAS META)</span>
             <strong className="health-tile-value">S/ <AnimatedNumber value={savingsMinor / 100} format={(n) => new Intl.NumberFormat("es-PE").format(Math.round(n))} /></strong>
-            <small className="health-tile-detail">Suma de tus cuentas de ahorro en soles</small>
+            <small className="health-tile-detail">{shared ? "Suma de las cuentas de ahorro de la casa en soles" : "Suma de tus cuentas de ahorro en soles"}</small>
           </article>
         </div>
       </div>

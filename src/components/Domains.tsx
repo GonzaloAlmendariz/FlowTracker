@@ -528,10 +528,10 @@ function MoveMoneyForm({ doc, onDone }: { doc: ProfileDocument; onDone: () => vo
 
 // ---- Crédito -------------------------------------------------------------------
 
-export function CreditView({ doc, tab = "resumen" }: { doc: ProfileDocument; tab?: string }) {
+export function CreditView({ doc, tab = "resumen", shared = false }: { doc: ProfileDocument; tab?: string; shared?: boolean }) {
   if (tab === "compromisos") return <CreditCommitmentsView doc={doc} />;
   if (tab === "prestamos") return <LoansView doc={doc} />;
-  return <CreditSummaryView doc={doc} />;
+  return <CreditSummaryView doc={doc} shared={shared} />;
 }
 
 // Crédito › Compromisos — the forward half of the section. Resumen answers "what do I
@@ -713,7 +713,7 @@ function InstallmentPlanRow({ plan }: { plan: InstallmentPlanView }) {
   );
 }
 
-function CreditSummaryView({ doc }: { doc: ProfileDocument }) {
+function CreditSummaryView({ doc, shared = false }: { doc: ProfileDocument; shared?: boolean }) {
   const cards = cardViews(doc);
   const [adding, setAdding] = useState(false);
   const [name, setName] = useState("");
@@ -779,15 +779,15 @@ function CreditSummaryView({ doc }: { doc: ProfileDocument }) {
           const lanes = cards.flatMap((card) => card.currencyLanes).filter((lane) => lane.currency === currency);
           const futureMinor = lanes.reduce((sum, lane) => sum + lane.futureMinor, 0);
           return [
-            <KpiTile key={`debt-${currency}`} label={`Deuda total · ${currency}`} value={formatMoney(lanes.reduce((sum, lane) => sum + lane.debtMinor, 0), currency)} detail={`Saldos de tus tarjetas en ${currency}`} />,
+            <KpiTile key={`debt-${currency}`} label={`Deuda total · ${currency}`} value={formatMoney(lanes.reduce((sum, lane) => sum + lane.debtMinor, 0), currency)} detail={shared ? `Saldos de las tarjetas de sus miembros en ${currency}` : `Saldos de tus tarjetas en ${currency}`} />,
             <KpiTile key={`current-${currency}`} label={`Pago de este mes · ${currency}`} value={formatMoney(lanes.reduce((sum, lane) => sum + lane.currentMinor, 0), currency)} detail="Lo que vence en el ciclo actual" />,
             <KpiTile key={`future-${currency}`} label={`Cuotas futuras · ${currency}`} value={formatMoney(futureMinor, currency)} detail={futureMinor > 0 ? "Pactadas, aún sin facturar" : "Sin cuotas pendientes"} />
           ];
         })}
-        <KpiTile label="Tarjetas" value={String(cards.length)} detail="Activas en tu perfil" />
+        <KpiTile label="Tarjetas" value={String(cards.length)} detail={shared ? "Las tarjetas viven en el libro de cada miembro" : "Activas en tu perfil"} />
       </div>
       <DomainPanel>
-        <PanelHeading title="Tus tarjetas">
+        <PanelHeading title={shared ? "Tarjetas" : "Tus tarjetas"}>
           <div className="panel-actions">
             <button id="new-card" className={`pill-button ${adding ? "" : "primary"}`} onClick={() => setAdding(!adding)}>{adding ? "Cerrar" : <><IconAdd size={15} /> Nueva tarjeta</>}</button>
           </div>
@@ -812,7 +812,7 @@ function CreditSummaryView({ doc }: { doc: ProfileDocument }) {
             <div className="card-list">
               {cards.map((card) => <CreditCardRow key={card.id} doc={doc} card={card} />)}
             </div>
-          ) : <div className="panel-empty"><strong>Aún no hay tarjetas</strong><span>Agrega una tarjeta para seguir tu deuda, utilización y pagos sin duplicar el gasto.</span></div>}
+          ) : <div className="panel-empty"><strong>Aún no hay tarjetas</strong><span>{shared ? "Una casa no tiene tarjetas propias: cada miembro las lleva en su libro y aquí sólo se ve lo que aportó." : "Agrega una tarjeta para seguir tu deuda, utilización y pagos sin duplicar el gasto."}</span></div>}
         </div>
       </DomainPanel>
     </div>

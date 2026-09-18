@@ -84,7 +84,7 @@ import { colorVar } from "./visual-kit/categoryVisual";
 import { byCategory, houseIncomeNotice, householdContributions, personalMargin, upcomingHouseholdDues, householdMonth, householdPositions, householdSettlementCoverage } from "./data/selectors";
 import { financialMonthKeyOf, financialMonthRange, isWithinRange, localNoon, todayISO } from "./data/dates";
 import { dayMonthLabel, monthLabelLong, monthLabelShort } from "./data/format";
-import { guidance, GUIDANCE_DISCLAIMER, type GuidanceItem } from "./lib/guidance";
+import { guidance, disclaimerFor, GUIDANCE_DISCLAIMER, type GuidanceItem } from "./lib/guidance";
 import type { ManualFxRate, Profile, ProfileDocument, Registry } from "./data/model";
 import { parseBackup } from "./data/schema";
 import {
@@ -554,11 +554,11 @@ export default function App() {
             transition={routeMotionReduced ? { duration: 0 } : { duration: MOTION_DURATION.routeBody, ease: EASE_OUT }}
           >
             {route === "hogar" && <Household tab={subTab} doc={doc} monthKey={monthKey} members={householdMembers} />}
-            {route === "overview" && <Overview tab={subTab} doc={doc} monthKey={monthKey} transactions={visibleTransactions} categories={categories} totals={totals} household={ownHousehold} onAdd={openMovement} onNavigate={navigate} />}
+            {route === "overview" && <Overview tab={subTab} doc={doc} monthKey={monthKey} transactions={visibleTransactions} categories={categories} totals={totals} household={ownHousehold} onAdd={openMovement} onNavigate={navigate} isSharedProfile={householdMembers.length > 0} />}
             {route === "ingresos" && <IncomeView tab={subTab} doc={doc} monthKey={monthKey} transactions={visibleTransactions} categories={categories} onAdd={openMovement} onEdit={editMovement} onDelete={deleteMovement} />}
             {route === "gastos" && <ExpensesView tab={subTab} doc={doc} monthKey={monthKey} transactions={visibleTransactions} categories={categories} onAdd={openMovement} onEdit={editMovement} onDelete={deleteMovement} searchRequest={expenseSearchRequest} />}
             {route === "cuentas" && <AccountsView tab={subTab} doc={doc} profile={snapshot.registry.profiles.find((profile) => profile.id === snapshot.registry.activeProfileId)} profiles={snapshot.registry.profiles} household={ownHousehold} />}
-            {route === "tarjetas" && <CreditView doc={doc} tab={subTab} />}
+            {route === "tarjetas" && <CreditView doc={doc} tab={subTab} shared={householdMembers.length > 0} />}
             {route === "metas" && <SavingsView doc={doc} />}
             {route === "analisis" && <AnalysisView tab={subTab} doc={doc} monthKey={monthKey} transactions={visibleTransactions} categories={categories} netWorth={netWorth} accrual={accrual} baseCurrency={activeProfileCurrency} isSharedProfile={householdMembers.length > 0} />}
             {route === "settings" && <SettingsView tab={subTab} document={doc} motion={motion} compact={compact} theme={theme} startDayOfMonth={startDayOfMonth} manualFxRate={doc.preferences.manualFxRate} setManualFxRate={setManualFxRate} currencies={activeCurrencies(doc)} currencyView={doc.preferences.combinedCurrencyView ? "__combined__" : doc.preferences.preferredCurrency ?? activeProfileCurrency} setCurrencyView={setCurrencyView} canCombine={Boolean(doc.preferences.manualFxRate)} setTheme={setTheme} setMotion={setMotion} setCompact={setCompact} setStartDayOfMonth={setStartDayOfMonth} onExport={exportBackup} onRestore={restoreBackup} onReset={() => { const reset = store.resetActiveToSeed(); setToast({ message: reset ? "Datos y preferencias restablecidos al conjunto inicial." : store.getSnapshot().notice?.message ?? "No se pudieron restablecer los datos.", tone: reset ? "success" : "error" }); return reset; }} profiles={snapshot.registry.profiles} activeProfileId={snapshot.registry.activeProfileId} />}
@@ -706,7 +706,7 @@ function Household({ tab, doc, monthKey, members }: { tab: string; doc: ProfileD
   );
 }
 
-function Overview({ tab, doc, monthKey, transactions, categories, totals, household, onAdd, onNavigate }: { tab: string; doc: ProfileDocument; monthKey: string; transactions: DisplayTx[]; categories: DisplayCategory[]; totals: Totals; household?: OwnHousehold; onAdd: (type: MovementType) => void; onNavigate: (route: RouteId) => void }) {
+function Overview({ tab, doc, monthKey, transactions, categories, totals, household, onAdd, onNavigate, isSharedProfile = false }: { tab: string; doc: ProfileDocument; monthKey: string; transactions: DisplayTx[]; categories: DisplayCategory[]; totals: Totals; household?: OwnHousehold; onAdd: (type: MovementType) => void; onNavigate: (route: RouteId) => void; isSharedProfile?: boolean }) {
   const active = tab || "tarjetas";
   const groups = new Map(doc.categoryGroups.filter((group) => group.deletedAt == null).map((group) => [group.id, group]));
   const budgetRows = budgetPulseByGroup(doc, monthKey).slice(0, 3).map((line) => {
@@ -754,7 +754,7 @@ function Overview({ tab, doc, monthKey, transactions, categories, totals, househ
         <div className="overview-grid route-grid">
           {marginBand && <div className="span-12">{marginBand}</div>}
           <div className="span-12">
-            <CardCarousel doc={doc} onAdd={onAdd} />
+            <CardCarousel doc={doc} onAdd={onAdd} shared={isSharedProfile} />
           </div>
           <div className="overview-main span-7">
             <OverviewRecentActivity transactions={transactions} categories={categories} onOpenExpenses={() => onNavigate("gastos")} onAddExpense={() => onAdd("expense")} />
@@ -816,7 +816,7 @@ function AnalysisView({ tab, doc, monthKey, transactions, categories, netWorth, 
   const transactions_ = isCombined
     ? displayTransactions(doc_).filter((movement) => isWithinRange(movement.date, period_))
     : transactions;
-  const guidanceItems = guidance(doc_, monthKey, analysisCurrency);
+  const guidanceItems = guidance(doc_, monthKey, analysisCurrency, isSharedProfile);
   const netWorthForCurrency = netWorth_.find((amount) => amount.currency === analysisCurrency);
   const unitSymbol = analysisCurrency === "USD" ? "$" : analysisCurrency === "PEN" ? "S/" : analysisCurrency;
   const baseFormat = useMemo(() => new Intl.NumberFormat("es-PE", { style: "currency", currency: baseCurrency }), [baseCurrency]);
@@ -986,7 +986,8 @@ function AnalysisView({ tab, doc, monthKey, transactions, categories, netWorth, 
               <KpiTile key={`ac-${a.currency}`} label={`Devengado vs. caja ${a.currency}`} value={a.accrualLabel} detail={`Caja: ${a.cashLabel} · ingreso: ${a.incomeLabel}`} />
             ))}
           </>}
-          disclaimer={GUIDANCE_DISCLAIMER}
+          disclaimer={disclaimerFor(isSharedProfile)}
+          shared={isSharedProfile}
           items={guidanceItems}
           snapshot={{
             incomeLabel: formatMoney(indicatorIncomeMinor, analysisCurrency),
@@ -1009,6 +1010,7 @@ function AnalysisView({ tab, doc, monthKey, transactions, categories, netWorth, 
                   debt={netWorthHistory.map((point) => point.debtMinor / 100)}
                   netWorth={netWorthHistory.map((point) => point.netWorthMinor / 100)}
                   labels={netWorthHistory.map((point) => monthLabelShort(point.month))}
+                  shared={isSharedProfile}
                 />}
                 holdingsLabel={formatMoney(currentNetWorth.holdingsMinor, analysisCurrency)}
                 debtLabel={formatMoney(currentNetWorth.debtMinor, analysisCurrency)}
