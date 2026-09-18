@@ -2,7 +2,7 @@
 // The property under test is not "we do not send the private key" but "the private key
 // cannot be sent" — a promise you can break, versus a shape that cannot carry it.
 import { describe, expect, it } from "vitest";
-import { joinOfferOf, mintPersonIdentity, offerIsCoherent, withIdentity } from "../identity";
+import { acceptJoin, createHouseholdWorkspace, joinOfferOf, mintPersonIdentity, offerIsCoherent, withIdentity } from "../identity";
 
 const NOW = 1_800_000_000_000;
 
@@ -107,5 +107,96 @@ describe("putting an identity into the directory", () => {
     const impostor = { person: a.person, device: { ...a.device, personId: "otra-persona" } };
 
     expect(offerIsCoherent(impostor)).toBe(false);
+  });
+});
+
+// The join, end to end and without a wire: Rocco mints his own identity, hands over only
+// what is public, and Gonzalo accepts it. This is the shape ADR-0005 asked for and the
+// reason the product owner chose v4 over the short path.
+describe("joining a house", () => {
+  const house = async () => {
+    const owner = await mintPersonIdentity("Gonzalo", "Mac", NOW);
+    const workspace = createHouseholdWorkspace("Casa", "PEN", owner.person.id, NOW, "ws-casa");
+    const directory = { ...withIdentity(null, joinOfferOf(owner)), workspaces: [workspace] };
+    return { owner, directory };
+  };
+
+  it("starts waiting for the other person, not pretending to be shared already", async () => {
+    const { directory } = await house();
+
+    expect(directory.workspaces[0].lifecycle).toBe("provisioning");
+    expect(directory.workspaces[0].memberships).toHaveLength(1);
+  });
+
+  it("becomes a real shared house when the second co-owner is in", async () => {
+    const { owner, directory } = await house();
+    const joiner = await mintPersonIdentity("Rocco", "Laptop", NOW);
+
+    const result = acceptJoin(directory, "ws-casa", joinOfferOf(joiner), owner.person.id, NOW + 1);
+
+    expect(result.errors).toEqual([]);
+    expect(result.directory.workspaces[0].lifecycle).toBe("active");
+    expect(result.directory.people).toHaveLength(2);
+    expect(result.directory.workspaces[0].memberships.map((m) => m.role)).toEqual(["owner", "owner"]);
+  });
+
+  it("refuses somebody who is not an owner trying to let people in", async () => {
+    const { owner, directory } = await house();
+    const joiner = await mintPersonIdentity("Rocco", "Laptop", NOW);
+    const stranger = await mintPersonIdentity("Ajeno", "Otro", NOW);
+
+    const result = acceptJoin(directory, "ws-casa", joinOfferOf(joiner), stranger.person.id, NOW + 1);
+
+    expect(result.errors[0]).toMatch(/propietario/);
+    expect(result.directory).toBe(directory);
+    expect(owner.person.id).not.toBe(stranger.person.id);
+  });
+
+  it("refuses an incoherent offer and writes nothing", async () => {
+    const { owner, directory } = await house();
+    const a = await mintPersonIdentity("Rocco", "Laptop", NOW);
+    const b = await mintPersonIdentity("Otro", "Otro", NOW);
+
+    const result = acceptJoin(directory, "ws-casa", { person: a.person, device: b.device }, owner.person.id, NOW + 1);
+
+    expect(result.errors[0]).toMatch(/no pertenece/);
+    expect(result.directory.people).toHaveLength(1);
+  });
+
+  it("refuses to add the same person twice", async () => {
+    const { owner, directory } = await house();
+    const joiner = await mintPersonIdentity("Rocco", "Laptop", NOW);
+    const once = acceptJoin(directory, "ws-casa", joinOfferOf(joiner), owner.person.id, NOW + 1);
+
+    const twice = acceptJoin(once.directory, "ws-casa", joinOfferOf(joiner), owner.person.id, NOW + 2);
+
+    expect(twice.errors[0]).toMatch(/ya pertenece/);
+    expect(twice.directory.workspaces[0].memberships).toHaveLength(2);
+  });
+
+  it("never carries a private key into the directory", async () => {
+    const { owner, directory } = await house();
+    const joiner = await mintPersonIdentity("Rocco", "Laptop", NOW);
+
+    const result = acceptJoin(directory, "ws-casa", joinOfferOf(joiner), owner.person.id, NOW + 1);
+
+    expect(JSON.stringify(result.directory)).not.toContain('"d"');
+  });
+});
+
+describe("a house is shared when it has two owners, not when somebody joins", () => {
+  it("stays waiting if the person joins as an editor", async () => {
+    const owner = await mintPersonIdentity("Gonzalo", "Mac", NOW);
+    const workspace = createHouseholdWorkspace("Casa", "PEN", owner.person.id, NOW, "ws-casa");
+    const directory = { ...withIdentity(null, joinOfferOf(owner)), workspaces: [workspace] };
+    const helper = await mintPersonIdentity("Alguien", "Equipo", NOW);
+
+    const result = acceptJoin(directory, "ws-casa", joinOfferOf(helper), owner.person.id, NOW + 1, "editor");
+
+    // One owner and one editor: somebody is in, but it is not yet a shared house, and
+    // saying otherwise would break the policy the moment anything validated it.
+    expect(result.errors).toEqual([]);
+    expect(result.directory.workspaces[0].lifecycle).toBe("provisioning");
+    expect(result.directory.workspaces[0].memberships.map((m) => m.role)).toEqual(["owner", "editor"]);
   });
 });
