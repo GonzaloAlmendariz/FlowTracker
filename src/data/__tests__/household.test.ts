@@ -4,7 +4,7 @@
 // error a household ledger may never make. The generated block at the bottom pins it
 // the way invariants.test.ts pins the rest of the arithmetic.
 import { describe, expect, it } from "vitest";
-import { householdCardId, householdCommonAccountId, householdCashBoxId, householdCommonAccountId as commonId, householdContributions, householdCoverage, householdMonth, totals } from "../selectors";
+import { householdCardId, householdCommonAccountId, householdCashBoxId, householdCommonAccountId as commonId, householdContributions, householdCoverage, householdMonth, householdShares, totals } from "../selectors";
 import type { Movement } from "../model";
 import { account, card, emptyDoc, expense, income, ref, transfer } from "./helpers";
 
@@ -315,6 +315,69 @@ describe("the cash box is not the joint account", () => {
     ] });
 
     expect(householdContributions(d, "2026-07", MEMBERS)).toMatchObject([{ accountId: "comun", amountMinor: 50_000 }]);
+  });
+});
+
+// Their real agreement: «Rocco pone 500 y yo el resto». That is a rule about the MONTH,
+// not about each purchase, and applying it purchase by purchase is what made the cents
+// drift. The cap is a CEILING, not a quota — he asked for it «por si alguno no puede
+// más», which is protection, so a cheap month must never charge somebody their cap.
+describe("household split rule with an optional cap", () => {
+  const rule = [{ profileId: YOU, capMinor: 50_000 }];
+
+  it("charges the cap when the even share is above it: their real month, exactly", () => {
+    const shares = householdShares(236_900, MEMBERS, rule);
+
+    expect(shares.get(YOU)).toBe(50_000);
+    expect(shares.get(ME)).toBe(186_900);
+  });
+
+  it("charges only the even share when the month is cheap: a ceiling, not a quota", () => {
+    const shares = householdShares(80_000, MEMBERS, rule);
+
+    expect(shares.get(YOU)).toBe(40_000);
+    expect(shares.get(ME)).toBe(40_000);
+  });
+
+  it("divides evenly when nobody set a cap", () => {
+    expect(householdShares(10_000, MEMBERS)).toEqual(new Map([[ME, 5_000], [YOU, 5_000]]));
+  });
+
+  it("frees one member at a time, because capping one raises what the others owe", () => {
+    // Even would be 1000 each, so only C is capped at first; that lifts the rest to
+    // 1250 each, which now pushes B over its own 1200 cap. One pass would miss it.
+    const three = ["a", "b", "c"];
+    const shares = householdShares(300_000, three, [{ profileId: "b", capMinor: 120_000 }, { profileId: "c", capMinor: 50_000 }]);
+
+    expect(shares.get("c")).toBe(50_000);
+    expect(shares.get("b")).toBe(120_000);
+    expect(shares.get("a")).toBe(130_000);
+  });
+
+  it("never drops money when every cap together falls short", () => {
+    const shares = householdShares(300_000, MEMBERS, [{ profileId: ME, capMinor: 10_000 }, { profileId: YOU, capMinor: 10_000 }]);
+
+    expect((shares.get(ME) ?? 0) + (shares.get(YOU) ?? 0)).toBe(300_000);
+  });
+
+  it("applies the rule to the month, so an expense with its own split still wins", () => {
+    const doc = emptyDoc({
+      accounts: [account("a1", "PEN", 1_000_000)],
+      preferences: { ...emptyDoc().preferences, householdSplitRule: rule },
+      movements: [
+        expense({ amountMinor: 200_000, date: "2026-07-05", accountId: "a1", paidBy: ME }),
+        expense({ amountMinor: 36_900, date: "2026-07-06", accountId: "a1", paidBy: ME }),
+        expense({ amountMinor: 10_000, date: "2026-07-07", accountId: "a1", paidBy: ME,
+          split: { mode: "custom", shares: { [ME]: 10_000, [YOU]: 0 } } })
+      ]
+    });
+
+    const month = householdMonth(doc, "2026-07", MEMBERS);
+
+    // 236_900 under the rule → 50_000 for YOU; the 10_000 with its own split is all ME.
+    expect(month.members.find((m) => m.profileId === YOU)?.shareMinor).toBe(50_000);
+    expect(month.members.find((m) => m.profileId === ME)?.shareMinor).toBe(196_900);
+    expect(month.members.reduce((sum, m) => sum + m.netMinor, 0)).toBe(0);
   });
 });
 

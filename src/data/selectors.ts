@@ -707,6 +707,42 @@ const shareOut = (totalMinor: Minor, weights: number[]): Minor[] => {
   return parts.map((part) => part * sign);
 };
 
+// Divide the month by the household rule. A capped member pays the lesser of their even
+// share and their cap, and whoever is left covers the rest — which needs a loop, not one
+// pass: freeing one member raises everybody else's share, which can push a second member
+// over their own cap. Water-filling settles that in at most one round per member.
+// If every member is capped and the caps still do not cover the month, the caps cannot
+// hold: the excess is divided evenly rather than silently dropped, because money that
+// was really spent has to land on somebody.
+export const householdShares = (totalMinor: Minor, members: string[], rule?: { profileId: string; capMinor?: Minor }[]): Map<string, Minor> => {
+  const shares = new Map<string, Minor>(members.map((id) => [id, 0]));
+  if (members.length === 0 || totalMinor === 0) return shares;
+  const capOf = new Map((rule ?? []).filter((entry) => entry.capMinor != null).map((entry) => [entry.profileId, entry.capMinor as Minor]));
+  const sign = totalMinor < 0 ? -1 : 1;
+  let rest = Math.abs(totalMinor);
+  let free = [...members];
+
+  // A cap only means anything on money going out; a refunded month runs even.
+  if (sign > 0) {
+    for (let pass = 0; pass < members.length && free.length > 0; pass += 1) {
+      const even = Math.floor(rest / free.length);
+      const capped = free.filter((id) => capOf.has(id) && (capOf.get(id) as Minor) <= even);
+      if (capped.length === 0) break;
+      for (const id of capped) {
+        const cap = capOf.get(id) as Minor;
+        shares.set(id, cap);
+        rest -= cap;
+      }
+      free = free.filter((id) => !capped.includes(id));
+    }
+  }
+
+  const receivers = free.length > 0 ? free : members;
+  const parts = shareOut(rest, receivers.map(() => 1));
+  receivers.forEach((id, index) => shares.set(id, (shares.get(id) ?? 0) + parts[index]));
+  return new Map([...shares].map(([id, value]) => [id, value * sign]));
+};
+
 // A shared profile answers one question: who put the money in, and whose spending was it.
 // Only expenses naming `paidBy` take part; one that does not say who paid cannot be
 // attributed, so it is reported apart instead of being split by assumption. An expense
@@ -724,6 +760,7 @@ export const householdMonth = (
   const share = new Map<string, Minor>(members.map((id) => [id, 0]));
   let sharedMinor = 0;
   let unattributedMinor = 0;
+  let ruledMinor = 0;
 
   for (const m of movementsForMonth(doc, monthKey)) {
     if (m.kind !== "expense" || movementCurrency(doc, m) !== currency) continue;
@@ -734,12 +771,23 @@ export const householdMonth = (
     }
     sharedMinor += amountMinor;
     paid.set(m.paidBy, (paid.get(m.paidBy) ?? 0) + amountMinor);
-    const declared = m.split?.mode === "custom"
+    if (!m.split) {
+      // No split declared: this one obeys the household rule, and the rule reads the
+      // MONTH. Their agreement is "you put 500 and I cover the rest" — a monthly
+      // arrangement. Applying it expense by expense is what made the cents drift.
+      ruledMinor += amountMinor;
+      continue;
+    }
+    const declared = m.split.mode === "custom"
       ? members.map((id) => Math.max(0, m.split?.shares?.[id] ?? 0))
       : members.map(() => 1);
     const weights = declared.some((weight) => weight > 0) ? declared : members.map(() => 1);
     const parts = shareOut(amountMinor, weights);
     members.forEach((id, index) => share.set(id, (share.get(id) ?? 0) + parts[index]));
+  }
+
+  for (const [id, part] of householdShares(ruledMinor, members, doc.preferences.householdSplitRule)) {
+    share.set(id, (share.get(id) ?? 0) + part);
   }
 
   return {
