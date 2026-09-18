@@ -157,7 +157,7 @@ export function GuidanceDisclosure({ item, defaultOpen = false }: { item: Analys
   );
 }
 
-function AnalysisFinancialPulse({ snapshot }: { snapshot: AnalysisIndicatorsSnapshot }) {
+function AnalysisFinancialPulse({ snapshot, shared = false }: { snapshot: AnalysisIndicatorsSnapshot; shared?: boolean }) {
   const hasIncome = snapshot.expensePercent > 0 || snapshot.savingsPercent > 0;
   const flowRows = [
     { id: "income", label: "Ingreso del mes", value: snapshot.incomeLabel, percent: hasIncome ? 100 : 0 },
@@ -184,12 +184,12 @@ function AnalysisFinancialPulse({ snapshot }: { snapshot: AnalysisIndicatorsSnap
             </div>
           ))}
         </div>
-        <p>{hasIncome ? "Las barras comparan gastos y saldo con tus ingresos." : "Agrega movimientos para ver la comparación."}</p>
+        <p>{hasIncome ? (shared ? "Las barras comparan gastos y saldo con lo que entra a la casa." : "Las barras comparan gastos y saldo con tus ingresos.") : "Agrega movimientos para ver la comparación."}</p>
       </article>
 
       <article className="guidance-visual-card guidance-coverage-card">
         <header className="guidance-visual-head">
-          <div><span className="eyebrow">COBERTURA</span><h3>Tu saldo cubre</h3></div>
+          <div><span className="eyebrow">COBERTURA</span><h3>{shared ? "El saldo de la casa cubre" : "Tu saldo cubre"}</h3></div>
           <span className="guidance-icon is-large" aria-hidden="true"><IconWallet size={18} /></span>
         </header>
         <div className="guidance-coverage-value">
@@ -209,11 +209,11 @@ function AnalysisFinancialPulse({ snapshot }: { snapshot: AnalysisIndicatorsSnap
 }
 
 /** Complete factual-reading content shared by Lectura and its exact Kit specimen. */
-export function AnalysisGuidance({ disclaimer, items, snapshot, defaultOpenId }: { disclaimer: string; items: AnalysisGuidanceItem[]; snapshot: AnalysisIndicatorsSnapshot; defaultOpenId?: string }) {
+export function AnalysisGuidance({ disclaimer, items, snapshot, defaultOpenId, shared = false }: { disclaimer: string; items: AnalysisGuidanceItem[]; snapshot: AnalysisIndicatorsSnapshot; defaultOpenId?: string; shared?: boolean }) {
   return (
     <div className="panel-body analysis-guidance-body">
       <p className="guidance-disclaimer" role="note">{disclaimer}</p>
-      <AnalysisFinancialPulse snapshot={snapshot} />
+      <AnalysisFinancialPulse snapshot={snapshot} shared={shared} />
       <header className="guidance-detail-heading">
         <h3>Detalle</h3>
         <span>{items.length} {items.length === 1 ? "indicador" : "indicadores"}</span>
@@ -243,7 +243,8 @@ export function AnalysisIndicatorsInstrument({
   snapshot,
   defaultOpenId,
   analytics,
-  className = ""
+  className = "",
+  shared = false
 }: {
   kpis: ReactNode;
   disclaimer: string;
@@ -252,12 +253,13 @@ export function AnalysisIndicatorsInstrument({
   defaultOpenId?: string;
   analytics?: ReactNode;
   className?: string;
+  shared?: boolean;
 }) {
   return (
     <AnalysisKpiWorkspace ariaLabel="Indicadores financieros y lectura verificable" kpis={kpis} className={`analysis-indicators-instrument ${className}`.trim()}>
       <DomainPanel className="analysis-guidance-panel">
-        <PanelHeading eyebrow="INDICADORES" title="Tus números del mes" />
-        <AnalysisGuidance disclaimer={disclaimer} items={items} snapshot={snapshot} defaultOpenId={defaultOpenId} />
+        <PanelHeading eyebrow="INDICADORES" title={shared ? "Los números de la casa este mes" : "Tus números del mes"} />
+        <AnalysisGuidance disclaimer={disclaimer} items={items} snapshot={snapshot} defaultOpenId={defaultOpenId} shared={shared} />
       </DomainPanel>
       {analytics}
     </AnalysisKpiWorkspace>

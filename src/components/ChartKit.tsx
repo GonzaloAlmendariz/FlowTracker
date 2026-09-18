@@ -394,19 +394,24 @@ export function NetWorthHistoryChart({
   debt,
   netWorth,
   labels,
-  unit = "S/"
+  unit = "S/",
+  shared = false
 }: {
   holdings: number[];
   debt: number[];
   netWorth: number[];
   labels?: string[];
   unit?: string;
+  shared?: boolean;
 }) {
   // Holdings and debt are TWO SIDES OF ONE MONTH, so they share a column: positive
   // above the zero line, negative below. Side-by-side bars put them in different
   // columns and the relation between what you have and what you owe stops reading.
-  const holdingsLabel = "Lo que tienes";
-  const debtLabel = "Lo que debes";
+  // In a house these read as accusations —"lo que debes"— which is exactly the
+  // vocabulary the product owner asked this app to stay out of: the arrangement is
+  // about contributing to the home, not about who owes whom.
+  const holdingsLabel = shared ? "Lo que la casa tiene" : "Lo que tienes";
+  const debtLabel = shared ? "Lo que la casa debe" : "Lo que debes";
   const netWorthLabel = "Patrimonio neto";
   const data = holdings.map((value, index) => ({
     x: labels?.[index] ?? String(index + 1),
@@ -423,11 +428,11 @@ export function NetWorthHistoryChart({
     ...(netWorthVisible ? netWorth : [])
   ]);
   const animate = useChartMotion();
-  if (!data.length) return <Frame label="Patrimonio histórico. Sin datos."><EmptyChart message="Registra cuentas o tarjetas para construir tu balance personal." /></Frame>;
+  if (!data.length) return <Frame label="Patrimonio histórico. Sin datos."><EmptyChart message={shared ? "Registra cuentas para construir el balance de la casa." : "Registra cuentas o tarjetas para construir tu balance personal."} /></Frame>;
 
   return (
     <Frame
-      label="Lo que tienes, lo que debes y patrimonio neto por mes."
+      label={`${holdingsLabel}, ${debtLabel.toLowerCase()} y ${shared ? "lo que queda" : "patrimonio neto"} por mes.`}
       legend={<MultiSeriesLegend items={[
         { label: holdingsLabel, colorClass: "lg-holdings", visible: holdingsVisible, onToggle: () => setHoldingsVisible((visible) => !visible) },
         { label: debtLabel, colorClass: "lg-debt", visible: debtVisible, onToggle: () => setDebtVisible((visible) => !visible) },

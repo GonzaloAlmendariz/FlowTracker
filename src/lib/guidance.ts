@@ -11,6 +11,13 @@ import { averageMonthlyExpense, balancesByCurrency, currentStatementBalance, net
 
 export const GUIDANCE_DISCLAIMER = "Guía informativa basada en tus propios datos. No es asesoría financiera licenciada.";
 
+/** The same statement in the house's voice. A shared book has no "your" data in it —
+ *  it has theirs — and a tool that says "tus propios datos" to two people is talking to
+ *  one of them. */
+export const HOUSEHOLD_GUIDANCE_DISCLAIMER = "Guía informativa basada en los datos de la casa. No es asesoría financiera licenciada.";
+
+export const disclaimerFor = (shared: boolean): string => (shared ? HOUSEHOLD_GUIDANCE_DISCLAIMER : GUIDANCE_DISCLAIMER);
+
 // Phrasings that would turn a factual reading into (regulated) advice. The templates
 // below never use these; the test suite asserts no emitted string contains them.
 export const ADVICE_BLACKLIST = ["deberías", "deberias", "te conviene", "invierte", "invertir", "inversión", "recomiendo", "recomendamos", "recomendable", "cripto", "acciones", "rendimiento"];
@@ -27,7 +34,7 @@ const pct = (part: Minor, whole: Minor): number => (whole > 0 ? Math.round((part
 
 // Guidance for the profile's base currency (multi-currency guidance stays per-currency
 // elsewhere; the panel focuses on the primary currency to stay legible).
-export function guidance(doc: ProfileDocument, monthKey: string, currency = "PEN"): GuidanceItem[] {
+export function guidance(doc: ProfileDocument, monthKey: string, currency = "PEN", shared = false): GuidanceItem[] {
   const items: GuidanceItem[] = [];
   const t = totals(doc, monthKey);
   const income = t.incomeMinor[currency] ?? 0;
@@ -77,7 +84,7 @@ export function guidance(doc: ProfileDocument, monthKey: string, currency = "PEN
     const runwayDays = balance > 0 ? Math.floor(balance / dailyBurn) : 0;
     items.push({
       id: "runway",
-      label: "Cobertura de tu saldo",
+      label: shared ? "Cobertura del saldo de la casa" : "Cobertura de tu saldo",
       value: `~${runwayDays} días`,
       detail: `Basado en un gasto promedio de ${formatMoney(avgMonthly, currency)} al mes.`,
       formula: "Saldo líquido ÷ (gasto promedio mensual ÷ 30)."
