@@ -1028,6 +1028,30 @@ export const householdSettlementCoverage = (
   return { currency, owedMinor, availableMinor, shortfallMinor, covered: shortfallMinor === 0 };
 };
 
+export interface HouseIncomeNotice {
+  currency: string;
+  amountMinor: Minor;
+  count: number;
+  movementIds: string[];
+}
+
+// Income landing in a house account, which is almost always a contribution somebody
+// recorded the ordinary way. It matters because it is the one silent failure left: the
+// house's own income lowers what everybody has to put in, so a contribution written as
+// income quietly drops each member's share — possibly to zero — and the screen simply
+// says nobody owes anything. Nothing here decides it is wrong; it surfaces it so a
+// person can. A house CAN genuinely be paid (a refund, a deposit returned).
+export const houseIncomeNotice = (doc: ProfileDocument, monthKey: string, currency = "PEN"): HouseIncomeNotice => {
+  const movementIds: string[] = [];
+  let amountMinor = 0;
+  for (const m of movementsForMonth(doc, monthKey)) {
+    if (m.kind !== "income" || movementCurrency(doc, m) !== currency) continue;
+    movementIds.push(m.id);
+    amountMinor += m.amountMinor;
+  }
+  return { currency, amountMinor, count: movementIds.length, movementIds };
+};
+
 export interface PersonalMargin {
   currency: string;
   incomeMinor: Minor;

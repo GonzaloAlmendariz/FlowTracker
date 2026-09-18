@@ -155,10 +155,17 @@ export interface HouseholdContributionRow {
 // Aportes: what actually arrived from each member's own profile. With nothing recorded
 // the section says so in words (§V3.13): an empty table frame, or a zero drawn as if it
 // had been measured, would both read as "nobody put anything in" — which is a claim.
-export function HouseholdContributions({ rows, totalLabel }: { rows: readonly HouseholdContributionRow[]; totalLabel: string }) {
+export function HouseholdContributions({ rows, totalLabel, incomeNotice }: { rows: readonly HouseholdContributionRow[]; totalLabel: string; incomeNotice?: string }) {
   return (
     <section className="paper-section household-contributions" aria-label="Aportes del hogar">
       <SectionHeading eyebrow="APORTES" title="Lo que entró a la cuenta común" />
+      {incomeNotice && (
+        <p className="household-notice">
+          Este mes entraron {incomeNotice} a la cuenta común como ingreso, no como aporte.
+          Si fue el abono de alguno, conviene registrarlo como aporte: mientras figure como
+          ingreso de la casa, baja lo que a cada quien le toca poner.
+        </p>
+      )}
       {rows.length === 0 ? (
         <p className="household-empty">
           Todavía no hay ningún aporte registrado este mes. Un aporte es la plata que sale

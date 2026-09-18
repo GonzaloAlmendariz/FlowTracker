@@ -81,7 +81,7 @@ import { accrualVsCash, cardViews, netWorthView, type AccrualCashView, type Curr
 import { activeCurrencies, averageMonthlyExpense, convertDocumentTo, budgetPulseByGroup, cashTrajectory, categoryConcentration, expenseCoverageTrend, expensesByHour, fixedCommitments, goalFundingPace, incomeSourceConcentration, incomeTimingProfile, knownCashForecast, liquidBalancesByCurrency, monthComparison, monthlyCardFlow, monthlyCashLowPoints, monthlyCommitmentBurden, monthlyExpenseActivity, monthlyExpenseStructure, monthlyGoalFunding, monthlyIncomeStructure, monthlyMarginTrend, monthlySpendingDeviation, netWorthCompositionTrend, netWorthTrend, spendingByMedium, spendingDayConcentration, spendingPace, spendingPressureMatrix, totals as ledgerTotals, weeklyCashFlowProfile } from "./data/selectors";
 import { formatMoney, parseMoneyToMinor } from "./data/money";
 import { colorVar } from "./visual-kit/categoryVisual";
-import { byCategory, householdContributions, personalMargin, upcomingHouseholdDues, householdMonth, householdPositions, householdSettlementCoverage } from "./data/selectors";
+import { byCategory, houseIncomeNotice, householdContributions, personalMargin, upcomingHouseholdDues, householdMonth, householdPositions, householdSettlementCoverage } from "./data/selectors";
 import { financialMonthKeyOf, financialMonthRange, isWithinRange, localNoon, todayISO } from "./data/dates";
 import { dayMonthLabel, monthLabelLong, monthLabelShort } from "./data/format";
 import { guidance, GUIDANCE_DISCLAIMER, type GuidanceItem } from "./lib/guidance";
@@ -606,6 +606,7 @@ function Household({ tab, doc, monthKey, members }: { tab: string; doc: ProfileD
   const positions = householdPositions(doc, ids);
   const contributions = householdContributions(doc, monthKey, ids);
   const dues = upcomingHouseholdDues(doc);
+  const houseIncome = houseIncomeNotice(doc, monthKey);
   const categoryName = new Map(doc.categories.map((category) => [category.id, category.name]));
   const composition = byCategory(doc, monthKey)
     .filter((slice) => slice.currency === month.currency && slice.amountMinor > 0)
@@ -639,6 +640,7 @@ function Household({ tab, doc, monthKey, members }: { tab: string; doc: ProfileD
         <div className="overview-grid route-grid">
           <div className="span-12">
             <HouseholdContributions
+              incomeNotice={houseIncome.amountMinor > 0 ? formatMoney(houseIncome.amountMinor, houseIncome.currency) : undefined}
               totalLabel={formatMoney(contributions.reduce((sum, item) => sum + item.amountMinor, 0), month.currency)}
               rows={contributions.map((item) => ({
                 id: item.movementId,

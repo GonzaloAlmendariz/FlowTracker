@@ -895,6 +895,7 @@ html[data-text-zoom="high"] .ov-calendar.is-expanded .ov-cal-inspector { grid-co
 .dues-list strong { font: 600 var(--text-note) var(--font-display); }
 .dues-list span { font: 600 var(--text-note) var(--font-display); font-variant-numeric: tabular-nums; }
 .dues-list small { grid-column: 1 / -1; color: var(--color-ink-muted); font: 500 var(--text-micro) var(--font-display); }
+.household-notice { margin: 0; padding: var(--space-3); border-left: var(--stroke-signature) solid var(--color-line-strong); border-radius: var(--radius-control); background: var(--color-surface-mist); color: var(--color-ink-muted); font: 500 var(--text-note) var(--font-display); line-height: 1.5; }
 .recurrence-field { margin-top: var(--space-3); padding: var(--space-3); border-left: var(--stroke-signature) solid var(--color-accent-olive); border-radius: var(--radius-control); background: var(--color-surface-olive-tint); }
 .recurrence-hint { color: var(--color-ink-muted); font: 500 var(--text-micro) var(--font-display); line-height: 1.45; }
 .recurrence-note { margin: var(--space-3) 0 0; padding: var(--space-3); border-left: var(--stroke-signature) solid var(--color-accent-olive); border-radius: var(--radius-control); background: var(--color-surface-olive-tint); color: var(--color-ink-muted); font: 500 var(--text-note) var(--font-display); line-height: 1.45; }
