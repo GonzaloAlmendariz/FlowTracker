@@ -3,8 +3,8 @@
 // because the contribution to the house and the washing-machine quota both leave and
 // neither of them is consumption.
 import { describe, expect, it } from "vitest";
-import { personalMargin } from "../selectors";
-import { account, card, emptyDoc, income, ref, transfer } from "./helpers";
+import { byCategory, cardDebt, personalMargin, totals } from "../selectors";
+import { account, card, emptyDoc, expense, income, ref, transfer } from "./helpers";
 import type { Movement } from "../model";
 
 const sol = (n: number) => Math.round(n * 100);
@@ -61,5 +61,31 @@ describe("personal margin", () => {
     expect(margin.toHouseholdMinor).toBe(sol(1369));
     // 3100 out 1869, back 500 → 1731 left in the account, and that is the margin.
     expect(margin.marginMinor).toBe(sol(1731));
+  });
+});
+
+// A house expense you advanced with YOUR card is your outflow but not your consumption.
+// It has to stay out of "what did I spend on" while staying fully present in "what do I
+// owe": the debt is real, the spending is the house's.
+describe("an advance is your debt, not your spending", () => {
+  const advance = { ...expense({ id: "adv", amountMinor: sol(300), date: "2026-09-10", paymentMethod: "credit", cardId: "visa", categoryId: "food" }), advanceFor: CASA } as Movement;
+  const own = expense({ id: "mio", amountMinor: sol(120), date: "2026-09-11", paymentMethod: "credit", cardId: "visa", categoryId: "food" });
+
+  it("keeps it out of the month's spending, and keeps your own in", () => {
+    const doc = base([advance, own]);
+
+    expect(totals(doc, "2026-09").expenseAccrualMinor.PEN).toBe(sol(120));
+  });
+
+  it("keeps it out of what you spent on each category", () => {
+    const doc = base([advance, own]);
+
+    expect(byCategory(doc, "2026-09").find((slice) => slice.categoryId === "food")?.amountMinor).toBe(sol(120));
+  });
+
+  it("still counts it as debt on your card, because it is", () => {
+    const doc = base([advance, own]);
+
+    expect(cardDebt(doc, "visa")).toBe(sol(2340) + sol(300) + sol(120));
   });
 });

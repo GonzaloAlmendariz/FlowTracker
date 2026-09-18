@@ -60,6 +60,13 @@ const cardOpeningDebtForCurrency = (card: CreditCard, currency: string): Minor =
 // A refund expense returns money: it inverts sign everywhere (balance, debt, composition).
 const expenseSign = (m: ExpenseMovement): 1 | -1 => (m.refundOf ? -1 : 1);
 
+// An expense advanced for a shared profile is YOUR outflow but not YOUR consumption:
+// the house owes it back, and its own book already counts it. So it stays out of your
+// spending analysis, while remaining fully present where it is real — your card's debt,
+// your account's balance, your cash out. Anything that answers "what did I spend on"
+// has to ask this; anything that answers "what do I owe or hold" must not.
+export const isOwnSpend = (m: ExpenseMovement): boolean => m.advanceFor == null;
+
 // A transfer leg belongs to this profile when it has no explicit foreign profileId.
 const legIs = (ref: LedgerRef, kind: LedgerRef["kind"], id: string, doc: ProfileDocument): boolean =>
   ref.kind === kind && ref.id === id && (ref.profileId == null || ref.profileId === doc.profileId);
@@ -1310,8 +1317,14 @@ export const totals = (doc: ProfileDocument, monthKey: string): MonthTotals => {
       addToTotals(t.incomeMinor, cur, m.amountMinor);
     } else if (m.kind === "expense") {
       const signed = m.amountMinor * expenseSign(m);
-      addToTotals(t.expenseAccrualMinor, cur, signed);
-      addToTotals(m.behavior === "fixed" ? t.fixedMinor : t.flexibleMinor, cur, signed);
+      if (isOwnSpend(m)) {
+        addToTotals(t.expenseAccrualMinor, cur, signed);
+        addToTotals(m.behavior === "fixed" ? t.fixedMinor : t.flexibleMinor, cur, signed);
+      }
+      // Cash out stays unconditional, and measurably so: `advanceFor` only ever lands on
+      // a CREDIT expense, because an advance paid by debit is written as a transfer and
+      // never reaches this branch. Guarding here would be dead code pretending to be a
+      // rule — a mutation that adds the guard kills no test, which is how we know.
       if (m.paymentMethod === "debit") addToTotals(t.cashOutMinor, cur, signed);
     } else {
       // transfer: cash leaves your accounts whenever it lands anywhere that is NOT
@@ -1346,7 +1359,7 @@ export const byCategory = (doc: ProfileDocument, monthKey: string): CategorySlic
     sums.set(key, cur);
   };
   for (const m of movementsForMonth(doc, monthKey)) {
-    if (m.kind !== "expense") continue;
+    if (m.kind !== "expense" || !isOwnSpend(m)) continue;
     const currency = movementCurrency(doc, m);
     if (!currency) continue;
     const sign = expenseSign(m);
@@ -2130,6 +2143,7 @@ export const monthlyExpenseActivity = (
     ? []
     : movementsForMonth(doc, month).filter((movement): movement is ExpenseMovement =>
       movement.kind === "expense"
+      && isOwnSpend(movement)
       && movementCurrency(doc, movement) === currency
       && compareISO(movement.date, visibleEndDate) <= 0
     );
