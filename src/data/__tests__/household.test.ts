@@ -196,6 +196,51 @@ describe("household account and card resolution", () => {
   });
 });
 
+// The leftover cent is not a rounding detail: whoever keeps getting it pays more, every
+// month, forever. These pin that it goes to whoever the division shortchanged most, and
+// that no member accumulates it systematically.
+describe("household split fairness", () => {
+  it("gives the leftover cent to the larger shortfall, not to whoever is listed first", () => {
+    const doc = emptyDoc({ ...base, movements: [
+      expense({ amountMinor: 10, date: "2026-07-05", accountId: "a1", paidBy: ME,
+        split: { mode: "custom", shares: { [ME]: 1, [YOU]: 2 } } })
+    ] });
+
+    // exact shares are 3.33 and 6.67; the cent belongs to the .67, not to position 0
+    expect(householdMonth(doc, "2026-07", MEMBERS).members.map((m) => m.shareMinor)).toEqual([3, 7]);
+  });
+
+  it("does not let one member absorb the rounding month after month", () => {
+    const rng = (seed: number) => () => {
+      seed |= 0;
+      seed = (seed + 0x6d2b79f5) | 0;
+      let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+    const MINE = 186_900;
+    let signedTotal = 0;
+    for (let seed = 1; seed <= 100; seed += 1) {
+      const random = rng(seed);
+      const movements = Array.from({ length: 30 }, (_, index) => expense({
+        id: `e${index}`,
+        amountMinor: 1 + Math.floor(random() * 20_000),
+        date: "2026-07-05",
+        accountId: "a1",
+        paidBy: ME,
+        split: { mode: "custom", shares: { [ME]: MINE, [YOU]: 50_000 } }
+      }));
+      const month = householdMonth(emptyDoc({ ...base, movements }), "2026-07", MEMBERS);
+      const mine = month.members.find((m) => m.profileId === ME)!.shareMinor;
+      const fair = (month.sharedMinor * MINE) / (MINE + 50_000);
+      signedTotal += mine - fair;
+    }
+    // Averaged over 100 months the bias must be under a cent; positional handout drifts
+    // by roughly fifteen cents a month and would fail this by two orders of magnitude.
+    expect(Math.abs(signedTotal / 100)).toBeLessThan(1);
+  });
+});
+
 // Same technique as invariants.test.ts: a reproducible PRNG builds hundreds of
 // random-but-deterministic households, and the identity is asserted on all of them.
 const rng = (seed: number) => () => {

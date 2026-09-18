@@ -682,18 +682,26 @@ export interface HouseholdMonth {
   members: HouseholdMemberPosition[];
 }
 
-// Integer split that loses no cent: floor by weight, then hand the remaining cents out
-// one at a time in member order. The parts always add back to `totalMinor`, which is
-// what keeps the net positions summing to exactly zero.
+// Integer split that loses no cent: floor by weight, then hand the remaining cents to
+// whoever the division shortchanged most — the largest-remainder method. Handing them
+// out in member order instead would be simpler and quietly unfair: the first person
+// listed would absorb the leftover cent of EVERY expense, which over a month of thirty
+// is a real and always one-sided difference. Ties break by position only after the
+// remainders are compared, so the result stays deterministic. The parts always add back
+// to `totalMinor`, which is what keeps the net positions summing to exactly zero.
 const shareOut = (totalMinor: Minor, weights: number[]): Minor[] => {
   const total = weights.reduce((sum, weight) => sum + weight, 0);
   if (total <= 0 || weights.length === 0) return weights.map(() => 0);
   const sign = totalMinor < 0 ? -1 : 1;
   const absolute = Math.abs(totalMinor);
-  const parts = weights.map((weight) => Math.floor((absolute * weight) / total));
+  const exact = weights.map((weight) => (absolute * weight) / total);
+  const parts = exact.map((value) => Math.floor(value));
   let rest = absolute - parts.reduce((sum, part) => sum + part, 0);
-  for (let index = 0; rest > 0; index = (index + 1) % parts.length) {
-    parts[index] += 1;
+  const byRemainder = exact
+    .map((value, index) => ({ index, remainder: value - Math.floor(value) }))
+    .sort((a, b) => b.remainder - a.remainder || a.index - b.index);
+  for (let cursor = 0; rest > 0; cursor += 1) {
+    parts[byRemainder[cursor % byRemainder.length].index] += 1;
     rest -= 1;
   }
   return parts.map((part) => part * sign);
