@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { FlowStore } from "../store";
 import { MemoryAdapter, type StorageAdapter, type WriteResult } from "../../data/repository";
-import { accountBalance, availableReal, goalReserved } from "../../data/selectors";
+import { accountBalance, availableReal, cardDebt, goalReserved } from "../../data/selectors";
 import { profileKey, type ProfileDocument } from "../../data/model";
 
 // A fresh store boots on a seeded document (accounts: acc-bank; categories: food;
@@ -530,5 +530,106 @@ describe("contribution to a shared profile", () => {
     const from = store.getSnapshot().document.accounts[0].id;
 
     expect(store.addContribution({ amountMinor: 1_000, date: "2026-09-30", fromAccountId: from, toProfileId: "p-inexistente", toAccountId: comun })).toBe(false);
+  });
+});
+
+// ADR-0005 case 3. A house expense someone advanced with their own money: the shared
+// book learns who is owed and nothing about how they paid; the payer's own book learns
+// what really happened to their money, which is not the same thing for a card as for cash.
+describe("household advance", () => {
+  const setup = () => {
+    const store = freshStore();
+    const mine = store.getSnapshot().registry.activeProfileId;
+    store.createProfile("Rocco", "personal");
+    const rocco = store.getSnapshot().registry.profiles.find((p) => p.name === "Rocco")!.id;
+    store.createProfile("Casa", "shared", [mine, rocco]);
+    const casa = store.getSnapshot().registry.profiles.find((p) => p.name === "Casa")!.id;
+    expect(store.switchProfile(mine)).toBe(true);
+    const myAccount = store.getSnapshot().document.accounts[0].id;
+    return { store, mine, rocco, casa, myAccount };
+  };
+  const cashBoxOf = (doc: ProfileDocument) => doc.accounts.find((a) => a.liquidity === "caja");
+
+  it("leaves the cash box at zero and says who the house owes, without naming the account", () => {
+    const { store, mine, casa, myAccount } = setup();
+
+    expect(store.addHouseholdAdvance({
+      sharedProfileId: casa, payerProfileId: mine, amountMinor: 30_000, date: "2026-09-10",
+      sharedCategoryId: "food", behavior: "flexible", instrument: { method: "debit", accountId: myAccount }
+    })).toBe(true);
+
+    expect(store.switchProfile(casa)).toBe(true);
+    const shared = store.getSnapshot().document;
+    const box = cashBoxOf(shared)!;
+    expect(accountBalance(shared, box.id)).toBe(0);
+
+    const replenish = shared.movements.find((m) => m.kind === "transfer")!;
+    expect(replenish.kind === "transfer" && replenish.from.id).toBe(mine);       // the member, not their account
+    expect(replenish.kind === "transfer" && replenish.from.profileId).toBe(mine);
+    const expense = shared.movements.find((m) => m.kind === "expense")!;
+    expect(expense.paidBy).toBe(mine);
+    expect(expense.kind === "expense" && expense.accountId).toBe(box.id);
+    expect(expense.linkId).toBe(replenish.linkId);
+  });
+
+  it("takes the money out of the payer's account today when it was debit", () => {
+    const { store, mine, casa, myAccount } = setup();
+    const before = accountBalance(store.getSnapshot().document, myAccount);
+
+    store.addHouseholdAdvance({
+      sharedProfileId: casa, payerProfileId: mine, amountMinor: 30_000, date: "2026-09-10",
+      sharedCategoryId: "food", behavior: "flexible", instrument: { method: "debit", accountId: myAccount }
+    });
+
+    expect(accountBalance(store.getSnapshot().document, myAccount)).toBe(before - 30_000);
+  });
+
+  it("raises the card's debt instead, when it was credit: nothing left the account", () => {
+    const { store, mine, casa, myAccount } = setup();
+    expect(store.upsertCard({ name: "Visa", currency: "PEN", creditLimitMinor: 800_000, closingDay: 15, dueDay: 5, openingDebtMinor: 0, openingAsOf: "2026-09-01" })).toBe(true);
+    const card = store.getSnapshot().document.creditCards[0].id;
+    const before = accountBalance(store.getSnapshot().document, myAccount);
+
+    store.addHouseholdAdvance({
+      sharedProfileId: casa, payerProfileId: mine, amountMinor: 30_000, date: "2026-09-10",
+      sharedCategoryId: "food", behavior: "flexible", instrument: { method: "credit", cardId: card }
+    });
+
+    const mineDoc = store.getSnapshot().document;
+    expect(accountBalance(mineDoc, myAccount)).toBe(before);
+    expect(cardDebt(mineDoc, card)).toBe(30_000);
+    expect(mineDoc.movements.find((m) => m.kind === "expense" && m.advanceFor === casa)).toBeTruthy();
+  });
+
+  it("refuses an advance from somebody who is not a member of the house", () => {
+    const { store, casa, myAccount } = setup();
+    expect(store.addHouseholdAdvance({
+      sharedProfileId: casa, payerProfileId: "p-ajeno", amountMinor: 1_000, date: "2026-09-10",
+      sharedCategoryId: "food", behavior: "flexible", instrument: { method: "debit", accountId: myAccount }
+    })).toBe(false);
+  });
+
+  it("refuses to aim an advance at a personal profile", () => {
+    const { store, mine, rocco, myAccount } = setup();
+    expect(store.addHouseholdAdvance({
+      sharedProfileId: rocco, payerProfileId: mine, amountMinor: 1_000, date: "2026-09-10",
+      sharedCategoryId: "food", behavior: "flexible", instrument: { method: "debit", accountId: myAccount }
+    })).toBe(false);
+  });
+
+  it("keeps the cash box at zero over a run of advances, which is its whole job", () => {
+    const { store, mine, casa, myAccount } = setup();
+    for (let i = 1; i <= 12; i += 1) {
+      store.addHouseholdAdvance({
+        sharedProfileId: casa, payerProfileId: mine, amountMinor: i * 733, date: `2026-09-${String(i).padStart(2, "0")}`,
+        sharedCategoryId: "food", behavior: "flexible", instrument: { method: "debit", accountId: myAccount }
+      });
+    }
+
+    store.switchProfile(casa);
+    const shared = store.getSnapshot().document;
+    const box = cashBoxOf(shared)!;
+    expect(accountBalance(shared, box.id)).toBe(0);
+    expect(accountBalance(shared, box.id, "2026-09-07")).toBe(0);
   });
 });

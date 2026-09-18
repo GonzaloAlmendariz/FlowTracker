@@ -13,6 +13,7 @@ import {
   type Category,
   type CategoryGroup,
   type CreditCard,
+  type ExpenseBehavior,
   type IncomeSource,
   type Movement,
   type Preferences,
@@ -24,7 +25,8 @@ import {
   type RecurringRule,
   type Registry,
   type SavingsAllocation,
-  type SavingsGoal
+  type SavingsGoal,
+  type Split
 } from "../data/model";
 import { bootstrap, freshProfileDocument, type QuarantineItem } from "../data/migrate";
 import { LocalStorageAdapter, Repository, type StorageAdapter } from "../data/repository";
@@ -257,6 +259,147 @@ export class FlowStore {
     const committed = this.commit({ ...doc, movements: [{ ...localLeg, id, createdAt: t, updatedAt: t } as Movement, ...doc.movements] });
     if (!committed) this.repo.saveProfile(target);
     return committed;
+  }
+
+  // The household cash box: the anchor a member-advanced expense is charged against.
+  // Created on first use so nobody has to know it should exist. Every member is a
+  // holder because `validateAccountHolders` requires holders on a shared profile, and
+  // because the box belongs to the house rather than to any of them.
+  private ensureHouseholdCashBox(doc: ProfileDocument, profile: Profile): { document: ProfileDocument; cashBoxId: string } | null {
+    const existing = doc.accounts.find((account) => account.deletedAt == null && account.liquidity === "caja");
+    if (existing) return { document: doc, cashBoxId: existing.id };
+    const holders = [...new Set(profile.linkedProfileIds ?? [])];
+    if (!holders.length) return null;
+    const t = now();
+    const cashBox: Account = {
+      id: uid("acc"),
+      name: "Caja de la casa",
+      kind: "cash",
+      liquidity: "caja",
+      currency: profile.currency,
+      openingBalanceMinor: 0,
+      openingAsOf: todayISO(),
+      holderProfileIds: holders,
+      colorRole: "other",
+      iconKey: "wallet",
+      updatedAt: t
+    };
+    return { document: { ...doc, accounts: [...doc.accounts, cashBox] }, cashBoxId: cashBox.id };
+  }
+
+  // ADR-0005 case 3, "gasto común pagado por una persona". One act, three legs:
+  //   · shared  — the expense, charged against the cash box, carrying who advanced it;
+  //   · shared  — the leg that replenishes the box, so the box always reads zero;
+  //   · private — what actually happened to the payer's own money.
+  // The replenishing leg names the member by `profileId`, never by account: an opaque
+  // handle that satisfies ADR-0005 L46 ("una cuenta personal nunca se referencia desde
+  // un evento compartido") while still saying who is owed.
+  // The private leg is ASYMMETRIC on purpose, because the economic fact is: cash, Yape,
+  // Plin and debit LEFT the payer's account today, so they are a transfer and the balance
+  // drops now; a credit card took nothing out — it raised a debt — so it stays an
+  // ordinary credit expense, which is the only shape `cardDebt` and `cardCharges` can
+  // read without being rewritten.
+  addHouseholdAdvance(input: {
+    sharedProfileId: string;
+    payerProfileId: string;
+    amountMinor: Minor;
+    date: string;
+    time?: string;
+    note?: string;
+    sharedCategoryId: string;
+    behavior: ExpenseBehavior;
+    split?: Split;
+    privateCategoryId?: string;
+    instrument:
+      | { method: "debit"; accountId: string; instrumentId?: string }
+      | { method: "credit"; cardId: string; cardCurrency?: string };
+  }): boolean {
+    const active = this.snapshot.document;
+    if (input.sharedProfileId === input.payerProfileId) return this.reject("Un adelanto va de una persona hacia la casa, no hacia sí misma.");
+    const sharedProfile = this.snapshot.registry.profiles.find((candidate) => candidate.id === input.sharedProfileId);
+    if (sharedProfile?.kind !== "shared") return this.reject("El perfil que recibe el adelanto no es un perfil compartido.");
+    if (!(sharedProfile.linkedProfileIds ?? []).includes(input.payerProfileId)) return this.reject("Quien adelanta no es miembro de este hogar.");
+
+    const sharedBase = active.profileId === input.sharedProfileId ? active : this.repo.loadProfile(input.sharedProfileId);
+    if (!sharedBase) return this.reject("No se encontró el libro de la casa.");
+    const prepared = this.ensureHouseholdCashBox(sharedBase, sharedProfile);
+    if (!prepared) return this.reject("El perfil compartido todavía no tiene miembros.");
+    const { cashBoxId } = prepared;
+    const cashBox = prepared.document.accounts.find((account) => account.id === cashBoxId);
+
+    // The payer's book may simply not live on this device: with two people, only its
+    // owner writes it. The shared pair alone already makes their position correct.
+    const privateBase = active.profileId === input.payerProfileId ? active : this.repo.loadProfile(input.payerProfileId);
+
+    const instrument = input.instrument;
+    if (privateBase && cashBox) {
+      const source = instrument.method === "debit"
+        ? privateBase.accounts.find((account) => account.id === instrument.accountId)?.currency
+        : instrument.cardCurrency ?? privateBase.creditCards.find((card) => card.id === instrument.cardId)?.currency;
+      // `validateMovement` cannot catch this: for a foreign leg `ledgerCurrency` returns
+      // undefined and its cross-currency guard is skipped entirely.
+      if (source && source !== cashBox.currency) return this.reject("Por ahora un adelanto tiene que estar en la misma moneda que la casa.");
+    }
+
+    const linkId = uid("lnk");
+    const t = now();
+    const stamp = <T extends object>(movement: T): Movement => ({ ...movement, id: uid("mov"), linkId, createdAt: t, updatedAt: t } as unknown as Movement);
+
+    const sharedExpense: MovementInput = {
+      kind: "expense", amountMinor: input.amountMinor, date: input.date, time: input.time, note: input.note,
+      paymentMethod: "debit", accountId: cashBoxId, categoryId: input.sharedCategoryId, behavior: input.behavior,
+      paidBy: input.payerProfileId, split: input.split
+    };
+    const replenish: MovementInput = {
+      kind: "transfer", amountMinor: input.amountMinor, date: input.date, note: input.note,
+      from: { kind: "account", id: input.payerProfileId, profileId: input.payerProfileId },
+      to: { kind: "account", id: cashBoxId }
+    };
+    const sharedCheck = [sharedExpense, replenish].map((movement) => validateMovement(movement, prepared.document)).find((result) => !result.ok);
+    if (sharedCheck && !sharedCheck.ok) return this.reject(sharedCheck.errors[0]);
+
+    let privateLeg: MovementInput | undefined;
+    if (privateBase) {
+      privateLeg = instrument.method === "debit"
+        ? {
+            kind: "transfer", amountMinor: input.amountMinor, date: input.date, note: input.note,
+            from: { kind: "account", id: instrument.accountId },
+            to: { kind: "account", id: cashBoxId, profileId: input.sharedProfileId }
+          }
+        : {
+            kind: "expense", amountMinor: input.amountMinor, date: input.date, time: input.time, note: input.note,
+            paymentMethod: "credit", cardId: instrument.cardId, cardCurrency: instrument.cardCurrency,
+            categoryId: input.privateCategoryId ?? input.sharedCategoryId, behavior: input.behavior,
+            advanceFor: input.sharedProfileId
+          };
+      const privateCheck = validateMovement(privateLeg, privateBase);
+      if (!privateCheck.ok) return this.reject(privateCheck.errors[0]);
+    }
+
+    const sharedDocument: ProfileDocument = {
+      ...prepared.document,
+      movements: [stamp(sharedExpense), stamp(replenish), ...prepared.document.movements]
+    };
+    const privateDocument = privateBase && privateLeg
+      ? { ...privateBase, movements: [stamp(privateLeg), ...privateBase.movements] }
+      : undefined;
+
+    // Commit the active book last, so a failure there can still undo the other one.
+    if (active.profileId === input.payerProfileId) {
+      const write = this.repo.saveProfile({ ...sharedDocument, meta: { updatedAt: t, schemaVersion: SCHEMA_VERSION } });
+      if (!write.ok) return this.reportWriteFailure(write);
+      const committed = privateDocument ? this.commit(privateDocument) : true;
+      if (!committed) this.repo.saveProfile(sharedBase);
+      return committed;
+    }
+    if (privateDocument) {
+      const write = this.repo.saveProfile({ ...privateDocument, meta: { updatedAt: t, schemaVersion: SCHEMA_VERSION } });
+      if (!write.ok) return this.reportWriteFailure(write);
+      const committed = this.commit(sharedDocument);
+      if (!committed && privateBase) this.repo.saveProfile(privateBase);
+      return committed;
+    }
+    return this.commit(sharedDocument);
   }
 
   editMovement(id: string, input: MovementInput): boolean {
