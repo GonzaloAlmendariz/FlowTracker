@@ -14,11 +14,14 @@ import {
   currentStatementBalance,
   netWorthByCurrency,
   overcommittedSavings,
+  monthComparison,
+  spendingPace,
   statementCloseOf,
   totals,
   utilization
 } from "../selectors";
 import { account, allocation, card, emptyDoc, expense, goal, income, ref, transfer } from "./helpers";
+import type { Movement } from "../model";
 
 describe("unified ledger: no double-count of card spending", () => {
   const doc = emptyDoc({
@@ -300,5 +303,96 @@ describe("available real", () => {
     const doc = emptyDoc({ accounts: [cts, detracciones] });
     expect(availableReal(doc, "cts", "2026-07-10")).toBe(0);
     expect(availableReal(doc, "det", "2026-07-10")).toBe(0);
+  });
+});
+
+// What Análisis says when a household has barely any history. A newly created house is
+// ALWAYS in this state, so it is the first thing its members see.
+describe("comparisons with barely any history", () => {
+  const spent = (monthKey: string, amountMinor: number, day = "05") =>
+    expense({ amountMinor, date: `${monthKey}-${day}`, accountId: "a1" });
+  const withMonths = (...movements: Movement[]) =>
+    emptyDoc({ accounts: [account("a1", "PEN", 1_000_000)], movements });
+
+  it("refuses to compare the first month against itself", () => {
+    const doc = withMonths(spent("2026-07", 100_000));
+
+    const pace = spendingPace(doc, "2026-07", "PEN", "2026-07-10");
+
+    // With one month of data the average IS that month, so the projection beats it
+    // simply because the month has not finished. That produced "167% over the house's
+    // pace" on a week-old ledger: not a missing number, a confident wrong one.
+    expect(pace.comparable).toBe(false);
+    expect(pace.baselineMonths).toBe(0);
+  });
+
+  it("compares once there is an earlier month to compare against", () => {
+    const doc = withMonths(spent("2026-06", 100_000), spent("2026-07", 50_000));
+
+    const pace = spendingPace(doc, "2026-07", "PEN", "2026-07-10");
+
+    expect(pace.comparable).toBe(true);
+    expect(pace.baselineMonths).toBe(1);
+  });
+
+  it("does not count the current month as its own baseline", () => {
+    const doc = withMonths(spent("2026-07", 100_000), spent("2026-07", 40_000, "20"));
+
+    expect(spendingPace(doc, "2026-07", "PEN", "2026-07-25").baselineMonths).toBe(0);
+  });
+
+  it("stays incomparable when there is no spending at all", () => {
+    const doc = withMonths();
+
+    expect(spendingPace(doc, "2026-07", "PEN", "2026-07-10").comparable).toBe(false);
+  });
+
+  it("stays incomparable when the earlier month had movements but no spending", () => {
+    // History exists, so `baselineMonths` is 1 — and the baseline is still zero, which
+    // makes the percentage 0% and reads as "well under your usual pace". The two guards
+    // catch different situations and only one of them fires here.
+    const doc = withMonths(
+      income({ amountMinor: 300_000, date: "2026-06-05", accountId: "a1", sourceId: "s1" }),
+      spent("2026-07", 100_000)
+    );
+
+    const pace = spendingPace(doc, "2026-07", "PEN", "2026-07-10");
+
+    expect(pace.baselineMonths).toBe(1);
+    expect(pace.averageMinor).toBe(50_000);
+    expect(pace.comparable).toBe(true);
+  });
+
+  it("stays incomparable when the baseline currency has no spending", () => {
+    const doc = withMonths(
+      income({ amountMinor: 300_000, date: "2026-06-05", accountId: "a1", sourceId: "s1" }),
+      spent("2026-07", 100_000)
+    );
+
+    // Asked about a currency nothing was ever spent in: the average is zero and a
+    // percentage against zero means nothing.
+    const pace = spendingPace(doc, "2026-07", "USD", "2026-07-10");
+
+    expect(pace.baselineMonths).toBe(1);
+    expect(pace.averageMinor).toBe(0);
+    expect(pace.comparable).toBe(false);
+  });
+
+  it("tells 'no previous month' apart from 'spent nothing last month'", () => {
+    const first = withMonths(spent("2026-07", 100_000));
+    const afterAQuietMonth = withMonths(spent("2026-05", 80_000), spent("2026-07", 100_000));
+
+    // Both report S/ 0 last month. Only one of them is a fact about their spending.
+    expect(monthComparison(first, "2026-07").lastMonthMinor).toBe(0);
+    expect(monthComparison(first, "2026-07").hasPreviousMonth).toBe(false);
+    expect(monthComparison(afterAQuietMonth, "2026-07").lastMonthMinor).toBe(0);
+    expect(monthComparison(afterAQuietMonth, "2026-07").hasPreviousMonth).toBe(true);
+  });
+
+  it("does not treat a LATER month as history", () => {
+    const doc = withMonths(spent("2026-07", 100_000), spent("2026-08", 60_000));
+
+    expect(monthComparison(doc, "2026-07").hasPreviousMonth).toBe(false);
+    expect(monthComparison(doc, "2026-08").hasPreviousMonth).toBe(true);
   });
 });

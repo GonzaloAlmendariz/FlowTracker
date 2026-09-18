@@ -968,15 +968,19 @@ function AnalysisView({ tab, doc, monthKey, transactions, categories, netWorth, 
             />
             <KpiTile
               label="Ritmo de gasto"
-              value={`${pace.pacePercent}%`}
-              trend={pace.averageMinor > 0 ? { direction: paceOver ? "up" : "down", text: paceOver ? (isSharedProfile ? "sobre el ritmo de la casa" : "sobre tu ritmo") : (isSharedProfile ? "bajo el ritmo de la casa" : "bajo tu ritmo"), status: paceOver ? "danger" : "success" } : undefined}
-              detail={`Proyección de cierre ${formatMoney(pace.projectedMinor, analysisCurrency)} · promedio ${formatMoney(pace.averageMinor, analysisCurrency)}`}
+              value={pace.comparable ? `${pace.pacePercent}%` : "—"}
+              trend={pace.comparable ? { direction: paceOver ? "up" : "down", text: paceOver ? (isSharedProfile ? "sobre el ritmo de la casa" : "sobre tu ritmo") : (isSharedProfile ? "bajo el ritmo de la casa" : "bajo tu ritmo"), status: paceOver ? "danger" : "success" } : undefined}
+              detail={pace.comparable
+                ? `Proyección de cierre ${formatMoney(pace.projectedMinor, analysisCurrency)} · promedio ${formatMoney(pace.averageMinor, analysisCurrency)}`
+                : `Proyección de cierre ${formatMoney(pace.projectedMinor, analysisCurrency)} · ${isSharedProfile ? "la casa necesita" : "hace falta"} un mes cerrado para tener con qué comparar`}
             />
             <KpiTile
               label="Gasto vs. mes pasado"
-              value={cmp.deltaPercent === 0 ? "—" : `${cmp.deltaPercent > 0 ? "+" : ""}${cmp.deltaPercent}%`}
-              trend={cmp.lastMonthMinor > 0 ? { direction: cmp.deltaPercent > 0 ? "up" : "down", text: cmp.deltaPercent > 0 ? "más que el mes pasado" : "menos que el mes pasado", status: cmp.deltaPercent <= 0 ? "success" : "danger" } : undefined}
-              detail={`Mes pasado ${formatMoney(cmp.lastMonthMinor, analysisCurrency)} · promedio ${formatMoney(cmp.averageMinor, analysisCurrency)}`}
+              value={!cmp.hasPreviousMonth || cmp.deltaPercent === 0 ? "—" : `${cmp.deltaPercent > 0 ? "+" : ""}${cmp.deltaPercent}%`}
+              trend={cmp.hasPreviousMonth && cmp.lastMonthMinor > 0 ? { direction: cmp.deltaPercent > 0 ? "up" : "down", text: cmp.deltaPercent > 0 ? "más que el mes pasado" : "menos que el mes pasado", status: cmp.deltaPercent <= 0 ? "success" : "danger" } : undefined}
+              detail={cmp.hasPreviousMonth
+                ? `Mes pasado ${formatMoney(cmp.lastMonthMinor, analysisCurrency)} · promedio ${formatMoney(cmp.averageMinor, analysisCurrency)}`
+                : "Este es el primer mes registrado, así que todavía no hay un mes pasado con qué compararlo"}
             />
             {accrual_.map((a) => (
               <KpiTile key={`ac-${a.currency}`} label={`Devengado vs. caja ${a.currency}`} value={a.accrualLabel} detail={`Caja: ${a.cashLabel} · ingreso: ${a.incomeLabel}`} />
