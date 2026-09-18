@@ -95,8 +95,15 @@ funcione, porque eso es el camino corto disfrazado y él eligió el largo a sabi
   corre ANTES de avanzar el cursor y se inyecta como dependencia, y la revocación la sigue
   juzgando el log por la hora del evento —no el resolutor de llaves—, porque negar la llave
   de un revocado convertiría todo lo que firmó antes en «firma rota».
-- **V4 — proyección y conflictos**, con las invariantes del hogar como red.
-- **V5 — membresías y revocación**, con su rotación de clave.
+- ~~**V4 — proyección y conflictos**~~ hecha (`1e20f55`, `214ebaa`, `d2ff66a`, `92efdf0`,
+  `bb0603b`, `6a713b6`): proyección por entidad, vínculo casa↔libro, emisor firmado,
+  clave de contenido sellada, lectura del guardado como eventos y el decorador que
+  publica. Dos pérdidas silenciosas encontradas y cerradas por el camino: una enmienda
+  que pierde el orden total sin ser concurrente, y un `bind` que sembraba encima de un
+  libro existente.
+- ~~**V5 — membresías y revocación**~~ hecha (`0910ca4`): revocar y rotar son un acto;
+  una rotación fallida no escribe la revocación; la versión vieja de la clave se
+  conserva para que el libro siga abriéndose.
 - **V6 — el arranque limpio**: la app crea estado v4 desde cero, sin conmutación ni
   lectura doble, que era lo que la convivencia con v3 obligaba.
 
