@@ -3,8 +3,8 @@
 Todo lo que queda abierto del trabajo de household, honesto y sin maquillar. Lo que está
 entregado no aparece aquí; para eso está el historial de `git log`.
 
-Gates al cerrar: `npm test` **423/423** · `qa:house` · `qa:a11y` · `qa:behavior` ·
-`qa:kit` · `qa:visual`, los seis en verde.
+Gates al cerrar: `npm test` **582/582** · `qa:house` · `qa:a11y` · `qa:behavior` ·
+`qa:kit` · `qa:visual`, los seis en verde (2026-09-18).
 
 ---
 
@@ -64,10 +64,10 @@ Gates al cerrar: `npm test` **423/423** · `qa:house` · `qa:a11y` · `qa:behavi
 - [ ] **`householdCoverage` y `householdCardId` quedan deprecadas y vivas** como respaldo
       de documentos creados con una tarjeta dentro del perfil compartido. Borrarlas cuando
       ya no pueda existir tal documento.
-- [ ] **`qa:behavior` tiene un check intermitente.** `profile-hub-reopen-focus-return`
-      falla 2 de cada 3 corridas con el mismo código, medido el 2026-09-18. No lo
-      introdujo el trabajo de v4 (nada de `src/collaboration/` entra en el bundle de la
-      app todavía). Un gate que falla al azar deja de ser un gate.
+- [x] **`qa:behavior` tenía un check intermitente** — hecho (`38ef16e`). El app estaba
+      bien (40/40 medido en navegador); el test comprobaba el foco en el instante del
+      desmontaje y la app lo restaura en el frame siguiente. Ahora espera la propiedad, y
+      comprobé que sigue dando rojo si quito la restauración de foco de verdad.
 - [ ] **Cuatro fechas clavadas encontradas, puede haber más.** `goalViews`, la
       comprobación del calendario, el mes de la galería y su fecha de ejemplo. Una barrida
       buscando constantes con forma de fecha valdría la pena.
