@@ -329,8 +329,7 @@ export default function App() {
   }, [toast]);
 
   useEffect(() => {
-    if (snapshot.migratedFromV1) setToast({ message: "Importamos tus datos anteriores al nuevo modelo.", tone: "info" });
-  }, [snapshot.migratedFromV1]);
+  }, []);
 
   const openMovement = useCallback((type: MovementType = "expense") => {
     setEditing(null);

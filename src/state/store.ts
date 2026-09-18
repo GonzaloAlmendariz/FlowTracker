@@ -28,7 +28,7 @@ import {
   type SavingsGoal,
   type Split
 } from "../data/model";
-import { backfillDocument, bootstrap, freshProfileDocument, type QuarantineItem } from "../data/migrate";
+import { backfillDocument, bootstrap, freshProfileDocument } from "../data/migrate";
 import { LocalStorageAdapter, Repository, type StorageAdapter } from "../data/repository";
 import { validateAccountHolders, validateDocumentIntegrity, validateMovement, validateProfileAccountHolders, type MovementInput } from "../data/validate";
 import { availableReal, cardCurrencies, cardDebt, goalReserved, householdCommonAccountId, loanBalance } from "../data/selectors";
@@ -44,8 +44,6 @@ export interface StoreNotice {
 export interface StoreSnapshot {
   registry: Registry;
   document: ProfileDocument;
-  migratedFromV1: boolean;
-  quarantine: QuarantineItem[];
   notice: StoreNotice | null;
   canUndo: boolean;
 }
@@ -92,14 +90,7 @@ export class FlowStore {
     this.snapshot = {
       registry: boot.registry,
       document: boot.document,
-      migratedFromV1: boot.migratedFromV1,
-      quarantine: boot.quarantine,
-      notice: boot.quarantine.length ? {
-        kind: "quarantine",
-        message: boot.quarantine.length === 1
-          ? "1 registro no se pudo importar y quedó en cuarentena."
-          : `${boot.quarantine.length} registros no se pudieron importar y quedaron en cuarentena.`
-      } : null,
+      notice: null,
       canUndo: false
     };
     this.channel = makeChannel();
@@ -179,8 +170,6 @@ export class FlowStore {
     this.snapshot = {
       registry,
       document: stamped,
-      migratedFromV1: false,
-      quarantine: this.snapshot.quarantine,
       notice,
       canUndo: this.undoStack.length > 0
     };
