@@ -75,9 +75,9 @@ funcione, porque eso es el camino corto disfrazado y él eligió el largo a sabi
 ## Orden de trabajo
 
 - ~~**V0 — respaldo completo**~~ hecho (`19e7bb8`); ya no bloquea, y sólo falta su botón.
-- **V1 — el directorio v4 como estado propio**: personas, dispositivos, workspaces y
+- ~~**V1 — el directorio v4 como estado propio**~~ hecho (`5282b47`): personas, dispositivos, workspaces y
   membresías, sin derivarlo de v3 y sin leerlo. Arranque limpio.
-- **V2 — identidad por persona.** Medido el 2026-09-18, y más preciso de lo que decía
+- ~~**V2 — identidad por persona**~~ hecha (`72a21a4`, `0a87416`, `7467be2`). Medido el 2026-09-18, y más preciso de lo que decía
   este documento al abrirse: existen DOS generadores de llaves.
   `generateDeviceKeyMaterial` (`collaboration/crypto.ts`) ya devuelve la privada como
   **no exportable** y sólo entrega el JWK público — ahí no hay fuga. La que viaja sale de
@@ -89,7 +89,12 @@ funcione, porque eso es el camino corto disfrazado y él eligió el largo a sabi
   **invertir quién acuña**: la persona que se une genera sus llaves EN SU EQUIPO con
   `generateDeviceKeyMaterial`, y lo que viaja de vuelta es su clave PÚBLICA más su
   identidad. El dueño la añade como membresía. Ninguna privada cruza nunca.
-- **V3 — adaptadores** `SyncReplicaPersistence` y `SyncKeyResolver` sobre el `Repository`.
+- ~~**V3 — adaptadores**~~ hecho (`7d18aff`): `RepositoryReplicaPersistence` y
+  `DirectoryKeyResolver` sobre el `Repository`. Tres cosas que quedaron fijadas y que las
+  etapas siguientes heredan: la cuarentena se guarda en vez de descartarse, la proyección
+  corre ANTES de avanzar el cursor y se inyecta como dependencia, y la revocación la sigue
+  juzgando el log por la hora del evento —no el resolutor de llaves—, porque negar la llave
+  de un revocado convertiría todo lo que firmó antes en «firma rota».
 - **V4 — proyección y conflictos**, con las invariantes del hogar como red.
 - **V5 — membresías y revocación**, con su rotación de clave.
 - **V6 — el arranque limpio**: la app crea estado v4 desde cero, sin conmutación ni
