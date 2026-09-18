@@ -356,6 +356,12 @@ export interface Preferences {
   preferredCurrency?: string;
   /** Optional monthly expense ceiling in the profile base currency (PEN today). */
   monthlyExpenseBudgetMinor?: Minor;
+  /** Shared profile only: how the month's house spending divides by default. A member
+   *  with `capMinor` pays the LESSER of their even share and that cap — it is a ceiling
+   *  («aporto hasta X», protection for a month somebody cannot give more), not a quota,
+   *  so a cheap month never charges them the cap. Whoever has no cap covers the rest.
+   *  A per-movement `split` still wins: the rule is the default, not the only way. */
+  householdSplitRule?: { profileId: string; capMinor?: Minor }[];
   updatedAt: number;
 }
 
