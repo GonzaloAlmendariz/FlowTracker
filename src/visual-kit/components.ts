@@ -22,7 +22,7 @@ export { InlineDeleteConfirmation } from "../components/InlineDeleteConfirmation
 export { ProgressTrack } from "../components/ProgressTrack";
 export { CardCarousel } from "../components/CardCarousel";
 export { FinancialCalendar, FinancialCalendarInstrument } from "../components/OverviewCalendar";
-export { HouseholdBand, OverviewBudgetInstrument, OverviewRecentActivity } from "../components/OverviewPrimitives";
+export { HouseholdBand, HouseholdContributions, HouseholdSplit, OverviewBudgetInstrument, OverviewRecentActivity } from "../components/OverviewPrimitives";
 export type { OverviewBudgetRow } from "../components/OverviewPrimitives";
 export { CommandPalette } from "../components/CommandPalette";
 export type { CommandRoute } from "../components/CommandPalette";

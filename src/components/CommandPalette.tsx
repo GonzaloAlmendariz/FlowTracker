@@ -4,13 +4,14 @@ import { Command } from "cmdk";
 import { NAVIGATION, type RouteId } from "../navigation";
 import {
   IconOverview, IconInflow, IconOutflow, IconBalance, IconDebt, IconPlan,
-  IconReports, IconSettings, IconSearch, IconKit
+  IconReports, IconSettings, IconSearch, IconKit, IconHousingCategory
 } from "../visual-kit/icons";
 
 export type CommandRoute = RouteId;
 
 const ROUTE_ICONS: Record<RouteId, typeof IconOverview> = {
   overview: IconOverview,
+  hogar: IconHousingCategory,
   ingresos: IconInflow,
   gastos: IconOutflow,
   cuentas: IconBalance,
@@ -22,6 +23,7 @@ const ROUTE_ICONS: Record<RouteId, typeof IconOverview> = {
 
 const ROUTE_KEYWORDS: Record<RouteId, string> = {
   overview: "inicio resumen home dashboard tarjetas calendario forma del mes",
+  hogar: "hogar casa household compartido pareja reparto aporte quien pago",
   ingresos: "ingresos sueldo income",
   gastos: "gastos expense compras",
   cuentas: "saldo banco accounts patrimonio",

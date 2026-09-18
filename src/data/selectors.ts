@@ -813,6 +813,39 @@ export const householdCardId = (doc: ProfileDocument, monthKey: string, members:
   return best?.id;
 };
 
+export interface HouseholdContribution {
+  movementId: string;
+  date: string;
+  profileId: string; // who deposited
+  amountMinor: Minor;
+  accountId: string; // the joint account it landed in
+}
+
+// What each member actually deposited into the house's accounts this month. A
+// contribution is a transfer leg arriving from ANOTHER profile — that is precisely what
+// `addContribution` writes, and the only thing the shared book is allowed to know about
+// it (ADR-0005: the private account it left never appears here). Ordinary income into a
+// joint account is NOT a contribution: somebody could be paid there.
+export const householdContributions = (doc: ProfileDocument, monthKey: string, members: string[], currency = "PEN"): HouseholdContribution[] => {
+  const out: HouseholdContribution[] = [];
+  for (const m of movementsForMonth(doc, monthKey)) {
+    if (m.kind !== "transfer") continue;
+    const from = m.from;
+    if (from.profileId == null || from.profileId === doc.profileId) continue;
+    if (!members.includes(from.profileId)) continue;
+    if (m.to.kind !== "account") continue;
+    if (ledgerCurrency(doc, m.to) !== currency) continue;
+    out.push({
+      movementId: m.id,
+      date: m.date,
+      profileId: from.profileId,
+      amountMinor: m.amountToMinor ?? m.amountMinor,
+      accountId: m.to.id
+    });
+  }
+  return out.sort((a, b) => compareISO(b.date, a.date));
+};
+
 // Still-owed totals per currency. Informational: a receivable is NOT added to net
 // worth — the money is out of the account and repayment is not guaranteed.
 export const pendingReceivablesByCurrency = (doc: ProfileDocument): CurrencyTotals => {

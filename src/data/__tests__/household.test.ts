@@ -4,7 +4,7 @@
 // error a household ledger may never make. The generated block at the bottom pins it
 // the way invariants.test.ts pins the rest of the arithmetic.
 import { describe, expect, it } from "vitest";
-import { householdCardId, householdCommonAccountId, householdCoverage, householdMonth, totals } from "../selectors";
+import { householdCardId, householdCommonAccountId, householdContributions, householdCoverage, householdMonth, totals } from "../selectors";
 import type { Movement } from "../model";
 import { account, card, emptyDoc, expense, income, ref, transfer } from "./helpers";
 
@@ -260,6 +260,35 @@ describe("a contribution counts as money leaving", () => {
     const doc = withLeg({ kind: "account", id: "otra-mia" });
 
     expect(totals(doc, "2026-07").cashOutMinor.PEN ?? 0).toBe(0);
+  });
+});
+
+// A contribution is what arrives from another profile. Income paid into the joint
+// account is not one: somebody could simply be paid there, and calling that a
+// contribution would credit them for money they never put in.
+describe("household contributions", () => {
+  const doc = (movements: Movement[]) => emptyDoc({ accounts: [account("comun", "PEN", 0)], movements });
+
+  it("counts a leg arriving from a member's own profile", () => {
+    const d = doc([
+      { ...transfer({ amountMinor: 186_900, date: "2026-07-30", from: ref("account", "mia"), to: ref("account", "comun") }), from: { kind: "account", id: "mia", profileId: ME } } as Movement
+    ]);
+
+    expect(householdContributions(d, "2026-07", MEMBERS)).toMatchObject([{ profileId: ME, amountMinor: 186_900, accountId: "comun" }]);
+  });
+
+  it("does not count income paid into the joint account as a contribution", () => {
+    const d = doc([income({ amountMinor: 50_000, date: "2026-07-30", accountId: "comun", sourceId: "s1" })]);
+
+    expect(householdContributions(d, "2026-07", MEMBERS)).toEqual([]);
+  });
+
+  it("ignores a leg from somebody who is not a member", () => {
+    const d = doc([
+      { ...transfer({ amountMinor: 10_000, date: "2026-07-30", from: ref("account", "x"), to: ref("account", "comun") }), from: { kind: "account", id: "x", profileId: "p-ajeno" } } as Movement
+    ]);
+
+    expect(householdContributions(d, "2026-07", MEMBERS)).toEqual([]);
   });
 });
 

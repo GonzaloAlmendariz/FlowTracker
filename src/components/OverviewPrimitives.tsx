@@ -101,3 +101,80 @@ export function HouseholdBand({ costLabel, members, unattributedLabel, coverage 
     </section>
   );
 }
+
+export interface HouseholdSplitRow {
+  id: string;
+  name: string;
+  paidLabel: string;
+  shareLabel: string;
+  netLabel: string;
+  netMinor: number;
+}
+
+// Reparto: the same arithmetic as the band, read row by row instead of at a glance.
+// The unattributed line is never folded into a member (§V3.12 MUST 5): money nobody
+// claimed is its own fact, and saying so is the whole point.
+export function HouseholdSplit({ rows, unattributedLabel, ruleLabel }: { rows: readonly HouseholdSplitRow[]; unattributedLabel?: string; ruleLabel: string }) {
+  return (
+    <section className="paper-section household-split" aria-label="Reparto del hogar">
+      <SectionHeading eyebrow="REPARTO" title="Quién puso qué" />
+      <p className="household-rule">{ruleLabel}</p>
+      <table className="household-table">
+        <thead>
+          <tr><th scope="col">Miembro</th><th scope="col">Puso</th><th scope="col">Le tocaba</th><th scope="col">Saldo</th></tr>
+        </thead>
+        <tbody>
+          {rows.map((row) => (
+            <tr key={row.id}>
+              <th scope="row">{row.name}</th>
+              <td>{row.paidLabel}</td>
+              <td>{row.shareLabel}</td>
+              <td className={row.netMinor > 0 ? "is-owed" : row.netMinor < 0 ? "is-owing" : ""}>
+                {row.netMinor === 0 ? "a mano" : row.netMinor > 0 ? `le deben ${row.netLabel}` : `debe ${row.netLabel}`}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {unattributedLabel && <p className="household-unattributed">{unattributedLabel} del mes no dice quién pagó, así que no se reparte.</p>}
+    </section>
+  );
+}
+
+export interface HouseholdContributionRow {
+  id: string;
+  dateLabel: string;
+  name: string;
+  amountLabel: string;
+}
+
+// Aportes: what actually arrived from each member's own profile. With nothing recorded
+// the section says so in words (§V3.13): an empty table frame, or a zero drawn as if it
+// had been measured, would both read as "nobody put anything in" — which is a claim.
+export function HouseholdContributions({ rows, totalLabel }: { rows: readonly HouseholdContributionRow[]; totalLabel: string }) {
+  return (
+    <section className="paper-section household-contributions" aria-label="Aportes del hogar">
+      <SectionHeading eyebrow="APORTES" title="Lo que entró a la cuenta común" />
+      {rows.length === 0 ? (
+        <p className="household-empty">
+          Todavía no hay ningún aporte registrado este mes. Un aporte es la plata que sale
+          de la cuenta de alguien y entra a la cuenta común; hasta que se registre, la casa
+          no sabe que llegó.
+        </p>
+      ) : (
+        <>
+          <p className="household-cost">{totalLabel}</p>
+          <ul className="household-contribution-list">
+            {rows.map((row) => (
+              <li key={row.id}>
+                <strong>{row.name}</strong>
+                <span>{row.amountLabel}</span>
+                <small>{row.dateLabel}</small>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </section>
+  );
+}

@@ -1,4 +1,8 @@
-export type RouteId = "overview" | "ingresos" | "gastos" | "cuentas" | "tarjetas" | "metas" | "analisis" | "settings";
+export type RouteId = "overview" | "hogar" | "ingresos" | "gastos" | "cuentas" | "tarjetas" | "metas" | "analisis" | "settings";
+
+/** Identity 3.1.0: eight stable routes, plus one that exists only while a shared
+ *  profile is active. On a personal profile the stable eight stay exactly eight. */
+export const SHARED_PROFILE_ROUTES: readonly RouteId[] = ["hogar"];
 
 export interface NavigationTab {
   id: string;
@@ -23,6 +27,15 @@ export const NAVIGATION: readonly RouteDefinition[] = [
     tabs: [
       { id: "tarjetas", label: "Tarjetas" },
       { id: "calendario", label: "Calendario" }
+    ]
+  },
+  {
+    id: "hogar",
+    label: "Hogar",
+    tabs: [
+      { id: "resumen", label: "Resumen" },
+      { id: "reparto", label: "Reparto" },
+      { id: "aportes", label: "Aportes" }
     ]
   },
   {
@@ -92,6 +105,7 @@ export const NAVIGATION: readonly RouteDefinition[] = [
 
 export const ROUTE_TITLES: Record<RouteId, { eyebrow: string; title: string; subtitle: string }> = {
   overview: { eyebrow: "INICIO", title: "Resumen del mes", subtitle: "Tarjetas, saldos y calendario del mes." },
+  hogar: { eyebrow: "HOGAR", title: "La casa", subtitle: "Qué costó la casa, quién la puso y si está cubierta." },
   ingresos: { eyebrow: "INGRESOS", title: "Ingresos", subtitle: "Movimientos, categorías y fuentes del mes." },
   gastos: { eyebrow: "GASTOS", title: "Gastos", subtitle: "Movimientos, categorías y presupuesto mensual." },
   cuentas: { eyebrow: "CUENTAS", title: "Cuentas", subtitle: "Saldos, disponible real y patrimonio neto." },
