@@ -984,10 +984,14 @@ export const totals = (doc: ProfileDocument, monthKey: string): MonthTotals => {
       if (m.paymentMethod === "debit") addToTotals(t.cashOutMinor, cur, signed);
     } else {
       // transfer: cash leaves your accounts whenever it lands anywhere that is NOT
-      // another account of yours — paying a card, funding a goal, paying a loan.
-      // Enumerating the destinations instead silently dropped loan payments, so this
-      // asks the only question that matters: did the money stay in your accounts?
-      if (m.from.kind === "account" && m.to.kind !== "account") {
+      // another account of yours — paying a card, funding a goal, paying a loan, or
+      // contributing to a shared profile's joint account. Enumerating the destinations
+      // instead silently dropped loan payments, so this asks the only question that
+      // matters: did the money stay in your accounts? "Yours" has to include the
+      // profile: a leg pointing at another profile's account is money gone, even though
+      // its kind is still "account".
+      const staysWithYou = m.to.kind === "account" && (m.to.profileId == null || m.to.profileId === doc.profileId);
+      if (m.from.kind === "account" && (m.from.profileId == null || m.from.profileId === doc.profileId) && !staysWithYou) {
         addToTotals(t.cashOutMinor, cur, m.amountMinor);
       }
     }
