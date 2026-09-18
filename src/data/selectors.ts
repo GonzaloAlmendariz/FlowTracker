@@ -1035,11 +1035,22 @@ export const householdSettlementCoverage = (
   return { currency, owedMinor, availableMinor, shortfallMinor, covered: shortfallMinor === 0 };
 };
 
+export interface HouseIncomeItem {
+  id: string;
+  amountMinor: Minor;
+  date: string;
+  note?: string;
+}
+
 export interface HouseIncomeNotice {
   currency: string;
   amountMinor: Minor;
   count: number;
   movementIds: string[];
+  /** One entry per deposit, not just the total. Fixing this needs to say WHOSE each one
+   *  was, and two deposits in a month may well be from different people — a single
+   *  "convert it" acting on the sum would be guessing on their behalf. */
+  items: HouseIncomeItem[];
 }
 
 // Income landing in a house account, which is almost always a contribution somebody
@@ -1049,14 +1060,14 @@ export interface HouseIncomeNotice {
 // says nobody owes anything. Nothing here decides it is wrong; it surfaces it so a
 // person can. A house CAN genuinely be paid (a refund, a deposit returned).
 export const houseIncomeNotice = (doc: ProfileDocument, monthKey: string, currency = "PEN"): HouseIncomeNotice => {
-  const movementIds: string[] = [];
+  const items: HouseIncomeItem[] = [];
   let amountMinor = 0;
   for (const m of movementsForMonth(doc, monthKey)) {
     if (m.kind !== "income" || movementCurrency(doc, m) !== currency) continue;
-    movementIds.push(m.id);
+    items.push({ id: m.id, amountMinor: m.amountMinor, date: m.date, note: m.note });
     amountMinor += m.amountMinor;
   }
-  return { currency, amountMinor, count: movementIds.length, movementIds };
+  return { currency, amountMinor, count: items.length, movementIds: items.map((item) => item.id), items };
 };
 
 export interface PersonalMargin {

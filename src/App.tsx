@@ -640,6 +640,13 @@ function Household({ tab, doc, monthKey, members }: { tab: string; doc: ProfileD
           <div className="span-12">
             <HouseholdContributions
               incomeNotice={houseIncome.amountMinor > 0 ? formatMoney(houseIncome.amountMinor, houseIncome.currency) : undefined}
+              incomeRows={houseIncome.items.map((item) => ({
+                id: item.id,
+                amountLabel: formatMoney(item.amountMinor, houseIncome.currency),
+                dateLabel: dayMonthLabel(item.date)
+              }))}
+              members={members}
+              onReclassify={(movementId, profileId) => store.reclassifyHouseIncomeAsContribution({ movementId, fromProfileId: profileId })}
               totalLabel={formatMoney(contributions.reduce((sum, item) => sum + item.amountMinor, 0), month.currency)}
               rows={contributions.map((item) => ({
                 id: item.movementId,

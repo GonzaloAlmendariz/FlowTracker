@@ -155,16 +155,65 @@ export interface HouseholdContributionRow {
 // Aportes: what actually arrived from each member's own profile. With nothing recorded
 // the section says so in words (§V3.13): an empty table frame, or a zero drawn as if it
 // had been measured, would both read as "nobody put anything in" — which is a claim.
-export function HouseholdContributions({ rows, totalLabel, incomeNotice }: { rows: readonly HouseholdContributionRow[]; totalLabel: string; incomeNotice?: string }) {
+export interface HouseIncomeRow {
+  id: string;
+  amountLabel: string;
+  dateLabel: string;
+}
+
+/** Naming the problem and leaving the person to solve it elsewhere is half a feature.
+ *  The fix is offered here, per deposit and per member, because the app cannot know
+ *  whose money it was — and a single "convert it" over the month's total would be
+ *  deciding that for them. */
+export function HouseholdContributions({
+  rows,
+  totalLabel,
+  incomeNotice,
+  incomeRows = [],
+  members = [],
+  onReclassify
+}: {
+  rows: readonly HouseholdContributionRow[];
+  totalLabel: string;
+  incomeNotice?: string;
+  incomeRows?: readonly HouseIncomeRow[];
+  members?: readonly { id: string; name: string }[];
+  onReclassify?: (movementId: string, profileId: string) => void;
+}) {
   return (
     <section className="paper-section household-contributions" aria-label="Aportes del hogar">
       <SectionHeading eyebrow="APORTES" title="Lo que entró a la cuenta común" />
       {incomeNotice && (
-        <p className="household-notice">
-          Este mes entraron {incomeNotice} a la cuenta común como ingreso, no como aporte.
-          Si fue el abono de alguno, conviene registrarlo como aporte: mientras figure como
-          ingreso de la casa, baja lo que a cada quien le toca poner.
-        </p>
+        <div className="household-notice">
+          <p>
+            Este mes entraron {incomeNotice} a la cuenta común como ingreso, no como aporte.
+            Si fue el abono de alguno, conviene registrarlo como aporte: mientras figure como
+            ingreso de la casa, baja lo que a cada quien le toca poner.
+          </p>
+          {onReclassify && members.length > 0 && incomeRows.length > 0 && (
+            <ul className="household-income-fix">
+              {incomeRows.map((item) => (
+                <li key={item.id}>
+                  <span className="household-income-fix-label">{item.dateLabel} · {item.amountLabel}</span>
+                  {members.map((member) => (
+                    <button
+                      key={member.id}
+                      type="button"
+                      className="ghost-button"
+                      // Two deposits in a month would otherwise give four buttons with
+                      // the same name, and a screen reader would read them as the same
+                      // choice offered twice.
+                      aria-label={`Registrar el ingreso del ${item.dateLabel} por ${item.amountLabel} como aporte de ${member.name}`}
+                      onClick={() => onReclassify(item.id, member.id)}
+                    >
+                      Fue aporte de {member.name}
+                    </button>
+                  ))}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
       )}
       {rows.length === 0 ? (
         <p className="household-empty">
