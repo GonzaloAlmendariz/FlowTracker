@@ -41,13 +41,16 @@ Gates al cerrar: `npm test` **423/423** · `qa:house` · `qa:a11y` · `qa:behavi
       `spendingPace` gana `baselineMonths`/`comparable` y `monthComparison` gana
       `hasPreviousMonth`; la pantalla dice «—» y explica qué falta en vez de comparar el
       mes contra sí mismo. Verificado en el navegador con un hogar de una semana.
-- [ ] **Barrer el resto de la voz personal** en superficies compartidas. Corregí las que
-      encontré; falta pasar por todas las pantallas del perfil compartido buscando «tu»,
-      «tus», «tuyo».
+- [x] **Barrer el resto de la voz personal** — hecho (`8606c3e`). No por grep: recorrí las
+      nueve rutas y sus pestañas en el navegador con un hogar sembrado. Quince apariciones,
+      once cadenas. Incluía «Lo que debes» en la tabla de patrimonio histórico, que es el
+      vocabulario que pediste evitar. La barrida ahora da cero.
 - [ ] **Metas compartidas.** ADR-0005 caso 5 las contempla (meta y cuenta de respaldo del
       workspace, cada aporte conserva autoría) y hoy Metas en un hogar es la vista
       personal sin más.
 - [ ] **Gastos dice «débito + consumos a crédito»** en un hogar, donde no hay tarjetas.
+      (La barrida de voz no lo cazó porque no usa «tu»: es una afirmación falsa, no un
+      pronombre. Siguiente.)
 
 ## C · Deuda técnica que dejé anotada
 
