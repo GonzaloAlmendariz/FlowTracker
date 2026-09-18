@@ -7,7 +7,7 @@
 // be sent". That is what makes revoking somebody later a fact instead of a courtesy.
 import { generateDeviceKeyMaterial, type DeviceKeyMaterial } from "./crypto";
 import { randomBase64Url } from "./encoding";
-import type { DeviceIdentity, PersonIdentity } from "./model";
+import type { CollaborationDirectory, DeviceIdentity, PersonIdentity } from "./model";
 
 export interface MintedIdentity {
   person: PersonIdentity;
@@ -43,3 +43,26 @@ export interface JoinOffer {
 }
 
 export const joinOfferOf = (minted: MintedIdentity): JoinOffer => ({ person: minted.person, device: minted.device });
+
+const emptyDirectory = (): CollaborationDirectory => ({ people: [], devices: [], workspaces: [] });
+
+/** Put a minted identity, or one somebody handed us, into the directory. Idempotent by
+ *  id: joining twice from the same device must not create a second you, because two
+ *  entries for one person is how a split identity starts. */
+export function withIdentity(directory: CollaborationDirectory | null, offer: JoinOffer): CollaborationDirectory {
+  const base = directory ?? emptyDirectory();
+  const people = base.people.some((person) => person.id === offer.person.id)
+    ? base.people.map((person) => (person.id === offer.person.id ? offer.person : person))
+    : [...base.people, offer.person];
+  const devices = base.devices.some((device) => device.id === offer.device.id)
+    ? base.devices.map((device) => (device.id === offer.device.id ? offer.device : device))
+    : [...base.devices, offer.device];
+  return { ...base, people, devices };
+}
+
+/** Refuse an offer whose device does not belong to the person it arrived with. Without
+ *  this check a join could attach somebody else's device to your name, which is the one
+ *  lie the directory has no other way to catch. */
+export const offerIsCoherent = (offer: JoinOffer): boolean =>
+  Boolean(offer?.person?.id) && offer.device?.personId === offer.person.id
+  && Boolean(offer.person.signingPublicKey) && offer.device.signingPublicKey === offer.person.signingPublicKey;

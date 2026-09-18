@@ -2,7 +2,7 @@
 // The property under test is not "we do not send the private key" but "the private key
 // cannot be sent" — a promise you can break, versus a shape that cannot carry it.
 import { describe, expect, it } from "vitest";
-import { joinOfferOf, mintPersonIdentity } from "../identity";
+import { joinOfferOf, mintPersonIdentity, offerIsCoherent, withIdentity } from "../identity";
 
 const NOW = 1_800_000_000_000;
 
@@ -56,5 +56,56 @@ describe("minting a person", () => {
 
     expect(minted.person.displayName).toBe("Alguien");
     expect(minted.device.label).toBe("Este equipo");
+  });
+});
+
+describe("putting an identity into the directory", () => {
+  it("adds the person and the device to an empty directory", async () => {
+    const minted = await mintPersonIdentity("Gonzalo", "Mac", NOW);
+
+    const directory = withIdentity(null, joinOfferOf(minted));
+
+    expect(directory.people).toHaveLength(1);
+    expect(directory.devices[0].personId).toBe(directory.people[0].id);
+    expect(directory.workspaces).toEqual([]);
+  });
+
+  it("joining twice from the same device does not create a second you", async () => {
+    const minted = await mintPersonIdentity("Gonzalo", "Mac", NOW);
+    const offer = joinOfferOf(minted);
+
+    const directory = withIdentity(withIdentity(null, offer), offer);
+
+    expect(directory.people).toHaveLength(1);
+    expect(directory.devices).toHaveLength(1);
+  });
+
+  it("keeps two people apart", async () => {
+    const [a, b] = await Promise.all([mintPersonIdentity("Gonzalo", "Mac", NOW), mintPersonIdentity("Rocco", "Laptop", NOW)]);
+
+    const directory = withIdentity(withIdentity(null, joinOfferOf(a)), joinOfferOf(b));
+
+    expect(directory.people.map((p) => p.displayName).sort()).toEqual(["Gonzalo", "Rocco"]);
+    expect(directory.devices).toHaveLength(2);
+  });
+
+  it("refuses an offer whose device belongs to somebody else", async () => {
+    const [a, b] = await Promise.all([mintPersonIdentity("Gonzalo", "Mac", NOW), mintPersonIdentity("Rocco", "Laptop", NOW)]);
+
+    expect(offerIsCoherent(joinOfferOf(a))).toBe(true);
+    // Rocco's device, attached to Gonzalo's name: the one lie the directory cannot
+    // otherwise catch, because both halves are individually well formed.
+    expect(offerIsCoherent({ person: a.person, device: b.device })).toBe(false);
+  });
+
+  it("refuses a device that carries the right key under the wrong owner", async () => {
+    const a = await mintPersonIdentity("Gonzalo", "Mac", NOW);
+
+    // Same signing key as Gonzalo's, so the key check alone would wave it through: only
+    // the ownership check catches it. Without this case the check could be deleted and
+    // every test would still pass.
+    const impostor = { person: a.person, device: { ...a.device, personId: "otra-persona" } };
+
+    expect(offerIsCoherent(impostor)).toBe(false);
   });
 });
