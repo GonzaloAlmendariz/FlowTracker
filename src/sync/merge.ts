@@ -11,7 +11,11 @@ import { SYNC_ARRAYS, type Preferences, type ProfileDocument, type Versioned } f
 // Total order over two versions of the same record: newer updatedAt wins; on a tie a
 // delete wins over a live edit; on a further tie the larger JSON serialization wins
 // (arbitrary but stable and order-independent).
-function better<T extends Versioned>(x: T, y: T): T {
+//
+// Exported because the v4 event projection needs the SAME order: an event log replayed
+// in a different order on another device must land on the same record, and reproving
+// that property for a second comparator would be reproving it badly.
+export function better<T extends Versioned>(x: T, y: T): T {
   if (x.updatedAt !== y.updatedAt) return x.updatedAt > y.updatedAt ? x : y;
   const xDel = x.deletedAt != null;
   const yDel = y.deletedAt != null;
