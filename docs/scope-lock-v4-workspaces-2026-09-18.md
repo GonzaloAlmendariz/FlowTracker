@@ -104,8 +104,13 @@ funcione, porque eso es el camino corto disfrazado y él eligió el largo a sabi
 - ~~**V5 — membresías y revocación**~~ hecha (`0910ca4`): revocar y rotar son un acto;
   una rotación fallida no escribe la revocación; la versión vieja de la clave se
   conserva para que el libro siga abriéndose.
-- **V6 — el arranque limpio**: la app crea estado v4 desde cero, sin conmutación ni
-  lectura doble, que era lo que la convivencia con v3 obligaba.
+- ~~**V6 — el arranque limpio**~~ hecho (`13cb733`): la app crea estado v4 desde cero, sin
+  conmutación ni lectura doble. Con una línea que este documento no trazaba: lo que crea
+  es una IDENTIDAD, no una casa. Una casa son dos personas que acuerdan compartirla.
+
+**Orden de trabajo completo (V0–V6) el 2026-09-18.** El dominio v4 está entero y probado.
+Lo que falta para usarlo es la interfaz, y eso sigue fuera de alcance hasta la puerta
+humana de ADR-0005 (plataforma, recuperación, threat model).
 
 Cada etapa cierra con los seis gates en verde y con las invariantes del hogar intactas,
 en particular `Σ posiciones = cuenta común + caja`.
