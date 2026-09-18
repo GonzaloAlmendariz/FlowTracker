@@ -58,7 +58,9 @@ export interface HouseholdMemberReading {
   paidLabel: string;
   shareLabel: string;
   netLabel: string;
-  /** Positive means the house owes this person; it is the only signed figure here. */
+  /** Positive: they put in more than their share. This household asked for the whole
+   *  reading to be about contributing, never about debt — «nuestro ambiente es tranqui
+   *  y pacífico» — so the sign is phrased as ahead/still to give, not owed/owing. */
   netMinor: number;
 }
 
@@ -86,9 +88,9 @@ export function HouseholdBand({ costLabel, members, unattributedLabel, coverage 
           <li key={member.id}>
             <strong>{member.name}</strong>
             <span className="household-paid">{member.paidLabel}</span>
-            <small>le tocaba {member.shareLabel}</small>
+            <small>su aporte: {member.shareLabel}</small>
             <span className={`household-net ${member.netMinor > 0 ? "is-owed" : member.netMinor < 0 ? "is-owing" : ""}`}>
-              {member.netMinor === 0 ? "a mano" : member.netMinor > 0 ? `le deben ${member.netLabel}` : `debe ${member.netLabel}`}
+              {member.netMinor === 0 ? "al día" : member.netMinor > 0 ? `adelantó ${member.netLabel}` : `por aportar ${member.netLabel}`}
             </span>
           </li>
         ))}
@@ -96,8 +98,8 @@ export function HouseholdBand({ costLabel, members, unattributedLabel, coverage 
       {coverage && (
         <p className="household-coverage">
           {coverage.covered
-            ? `La casa debe ${coverage.owedLabel} y la cuenta común tiene ${coverage.availableLabel}: alcanza.`
-            : `La casa debe ${coverage.owedLabel} y la cuenta común tiene ${coverage.availableLabel}: faltan ${coverage.shortfallLabel}.`}
+            ? `Queda por devolver ${coverage.owedLabel} de lo adelantado, y la cuenta común tiene ${coverage.availableLabel}: alcanza.`
+            : `Queda por devolver ${coverage.owedLabel} de lo adelantado, y la cuenta común tiene ${coverage.availableLabel}: faltan ${coverage.shortfallLabel}.`}
         </p>
       )}
     </section>
@@ -123,7 +125,7 @@ export function HouseholdSplit({ rows, unattributedLabel, ruleLabel }: { rows: r
       <p className="household-rule">{ruleLabel}</p>
       <table className="household-table">
         <thead>
-          <tr><th scope="col">Miembro</th><th scope="col">Puso</th><th scope="col">Le tocaba</th><th scope="col">Saldo</th></tr>
+          <tr><th scope="col">Quién</th><th scope="col">Aportó</th><th scope="col">Su aporte</th><th scope="col">Estado</th></tr>
         </thead>
         <tbody>
           {rows.map((row) => (
@@ -132,7 +134,7 @@ export function HouseholdSplit({ rows, unattributedLabel, ruleLabel }: { rows: r
               <td>{row.paidLabel}</td>
               <td>{row.shareLabel}</td>
               <td className={row.netMinor > 0 ? "is-owed" : row.netMinor < 0 ? "is-owing" : ""}>
-                {row.netMinor === 0 ? "a mano" : row.netMinor > 0 ? `le deben ${row.netLabel}` : `debe ${row.netLabel}`}
+                {row.netMinor === 0 ? "al día" : row.netMinor > 0 ? `adelantó ${row.netLabel}` : `por aportar ${row.netLabel}`}
               </td>
             </tr>
           ))}

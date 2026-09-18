@@ -593,13 +593,13 @@ function Household({ tab, doc, monthKey, members }: { tab: string; doc: ProfileD
             <HouseholdBand
               costLabel={formatMoney(month.sharedMinor, month.currency)}
               unattributedLabel={month.unattributedMinor > 0 ? formatMoney(month.unattributedMinor, month.currency) : undefined}
-              members={month.members.map((position) => ({
+              members={positions.map((position) => ({
                 id: position.profileId,
                 name: nameOf.get(position.profileId) ?? "Perfil",
-                paidLabel: formatMoney(position.paidMinor, month.currency),
+                paidLabel: formatMoney(position.advancedMinor + position.contributedMinor, month.currency),
                 shareLabel: formatMoney(position.shareMinor, month.currency),
-                netLabel: formatMoney(Math.abs(position.netMinor), month.currency),
-                netMinor: position.netMinor
+                netLabel: formatMoney(Math.abs(position.positionMinor), month.currency),
+                netMinor: position.positionMinor
               }))}
               coverage={coverage.owedMinor > 0 ? {
                 owedLabel: formatMoney(coverage.owedMinor, coverage.currency),
