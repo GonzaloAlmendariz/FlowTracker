@@ -1028,6 +1028,51 @@ export const householdSettlementCoverage = (
   return { currency, owedMinor, availableMinor, shortfallMinor, covered: shortfallMinor === 0 };
 };
 
+export interface PersonalMargin {
+  currency: string;
+  incomeMinor: Minor;
+  toHouseholdMinor: Minor;  // what left towards the shared profile this month
+  otherCashOutMinor: Minor; // everything else that left: card payments, quotas, own spending
+  marginMinor: Minor;       // what is actually left, not what looks left
+}
+
+// Read from a PERSONAL profile: how much of this month's income is already spoken for,
+// and what is genuinely left. His own words for the gap this closes: the app showed
+// 1.231 when the real room was «como 400», because the contribution to the house and the
+// washing-machine quota both leave and neither is consumption.
+// Money coming back FROM the house (a refund of what he advanced) nets against what went
+// out, so a month that settles does not read as if he had given twice.
+export const personalMargin = (doc: ProfileDocument, monthKey: string, currency = "PEN"): PersonalMargin => {
+  const t = totals(doc, monthKey);
+  const incomeMinor = t.incomeMinor[currency] ?? 0;
+  const cashOutMinor = t.cashOutMinor[currency] ?? 0;
+  let grossToHouseholdMinor = 0;
+  let backFromHouseholdMinor = 0;
+  for (const m of movementsForMonth(doc, monthKey)) {
+    if (m.kind !== "transfer") continue;
+    if (m.to.profileId != null && m.to.profileId !== doc.profileId
+      && m.from.kind === "account" && m.from.profileId == null && ledgerCurrency(doc, m.from) === currency) {
+      grossToHouseholdMinor += m.amountMinor;
+    }
+    if (m.from.profileId != null && m.from.profileId !== doc.profileId
+      && m.to.kind === "account" && m.to.profileId == null && ledgerCurrency(doc, m.to) === currency) {
+      backFromHouseholdMinor += m.amountToMinor ?? m.amountMinor;
+    }
+  }
+  // `cashOutMinor` only knows about money leaving. Money arriving from the house is a
+  // transfer too, and ignoring it would read a month that settled as if he had given
+  // twice — so the margin is income less what stayed away, not less everything that left.
+  const otherCashOutMinor = cashOutMinor - grossToHouseholdMinor;
+  const toHouseholdMinor = grossToHouseholdMinor - backFromHouseholdMinor;
+  return {
+    currency,
+    incomeMinor,
+    toHouseholdMinor,
+    otherCashOutMinor,
+    marginMinor: incomeMinor - otherCashOutMinor - toHouseholdMinor
+  };
+};
+
 // Still-owed totals per currency. Informational: a receivable is NOT added to net
 // worth — the money is out of the account and repayment is not guaranteed.
 export const pendingReceivablesByCurrency = (doc: ProfileDocument): CurrencyTotals => {
