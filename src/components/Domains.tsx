@@ -73,7 +73,7 @@ function EntityColorPicker({ id, entity, name, value, onChange }: { id: string; 
 }
 // ---- Cuentas -------------------------------------------------------------------
 
-export function AccountsView({ doc, profile, profiles = [], tab = "resumen" }: { doc: ProfileDocument; profile?: Profile; profiles?: readonly Profile[]; tab?: string }) {
+export function AccountsView({ doc, profile, profiles = [], household, tab = "resumen" }: { doc: ProfileDocument; profile?: Profile; profiles?: readonly Profile[]; household?: { id: string; name: string }; tab?: string }) {
   const active = tab || "resumen";
   const accounts = accountViews(doc);
   const activity = accountActivityViews(doc);
@@ -94,6 +94,7 @@ export function AccountsView({ doc, profile, profiles = [], tab = "resumen" }: {
   const nwUp = (nwTrend[nwTrend.length - 1]?.minor ?? 0) >= (nwTrend[0]?.minor ?? 0);
   const [adding, setAdding] = useState(false);
   const [moving, setMoving] = useState(false);
+  const [contributing, setContributing] = useState(false);
   const [name, setName] = useState("");
   const [bankName, setBankName] = useState("");
   const [kind, setKind] = useState<"bank" | "wallet" | "cash">("bank");
@@ -295,8 +296,10 @@ export function AccountsView({ doc, profile, profiles = [], tab = "resumen" }: {
       {active === "movimientos" && (
         <DomainPanel className="accounts-panel account-movements-panel">
           <PanelHeading title="Movimientos de tus cuentas">
-            {accounts.length >= 2 && <button className={`pill-button ${moving ? "primary" : ""}`} onClick={() => { setMoving(!moving); setAdding(false); }}>{moving ? "Cerrar" : "Mover dinero"}</button>}
+            {household && accounts.length >= 1 && <button className={`pill-button ${contributing ? "primary" : ""}`} onClick={() => { setContributing(!contributing); setMoving(false); setAdding(false); }}>{contributing ? "Cerrar" : `Aportar a ${household.name}`}</button>}
+            {accounts.length >= 2 && <button className={`pill-button ${moving ? "primary" : ""}`} onClick={() => { setMoving(!moving); setAdding(false); setContributing(false); }}>{moving ? "Cerrar" : "Mover dinero"}</button>}
           </PanelHeading>
+          {contributing && household && <ContributeForm doc={doc} household={household} onDone={() => setContributing(false)} />}
           {moving && <MoveMoneyForm doc={doc} onDone={() => setMoving(false)} />}
           <div className="panel-body">
             <AccountActivity
@@ -373,6 +376,47 @@ function AccountActivityRow({ item }: { item: AccountActivityView }) {
         ))}
       </div>
     </article>
+  );
+}
+
+// Depositing into the joint account is not an ordinary transfer: it is one act with two
+// legs (ADR-0005 case 2). It is recorded HERE, from your own book, because choosing the
+// account it leaves from requires knowing your accounts — and the house must not.
+function ContributeForm({ doc, household, onDone }: { doc: ProfileDocument; household: { id: string; name: string }; onDone: () => void }) {
+  const accounts = accountViews(doc);
+  const [from, setFrom] = useState(accounts[0]?.id ?? "");
+  const [amount, setAmount] = useState("");
+  const [error, setError] = useState<string | undefined>();
+  const formId = useId();
+  const fromAccount = accounts.find((account) => account.id === from);
+
+  const submit = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const minor = parseMoneyToMinor(amount, fromAccount?.currency ?? "PEN");
+    if (!minor || minor <= 0) { setError("Ingresa un monto mayor que cero."); focusFirstInvalid(event.currentTarget); return; }
+    const saved = store.addContribution({
+      amountMinor: minor, date: todayISO(), fromAccountId: from,
+      toProfileId: household.id, note: `Aporte a ${household.name}`
+    });
+    if (!saved) { setError(store.getSnapshot().notice?.message ?? "No se pudo registrar el aporte."); return; }
+    setAmount(""); setError(undefined); onDone();
+  };
+
+  return (
+    <form className="inline-category-form panel-form transfer-form" onSubmit={submit}>
+      <div className={`field ${error ? "is-error" : ""}`}>
+        <span>Sale de</span>
+        <Select value={from} onChange={setFrom} ariaLabel="Cuenta de origen del aporte"
+          options={accounts.map((account) => ({ value: account.id, label: `${account.name} · ${account.currency}` }))} />
+      </div>
+      <div className={`field ${error ? "is-error" : ""}`} aria-invalid={Boolean(error)}>
+        <span>Monto</span>
+        <input id={`${formId}-amount`} type="text" inputMode="decimal" value={amount} onChange={(event) => { setAmount(event.target.value); setError(undefined); }} placeholder="0.00" />
+        <FieldError id={`${formId}-amount-error`}>{error}</FieldError>
+      </div>
+      <p className="household-rule">Queda anotado en {household.name} que aportaste tú, sin decir de qué cuenta salió.</p>
+      <div className="form-actions"><button type="submit" className="button-primary">Registrar aporte</button></div>
+    </form>
   );
 }
 
