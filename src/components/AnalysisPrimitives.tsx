@@ -278,7 +278,8 @@ export function AnalysisFinancialHealthInstrument({
   forecastChart,
   forecastRows,
   forecastOpeningLabel,
-  forecastClosingLabel
+  forecastClosingLabel,
+  shared = false
 }: {
   netWorthChart: ReactNode;
   holdingsLabel: ReactNode;
@@ -293,17 +294,20 @@ export function AnalysisFinancialHealthInstrument({
   forecastRows: AnalysisForecastEventRow[];
   forecastOpeningLabel: ReactNode;
   forecastClosingLabel: ReactNode;
+  /** A house owns nothing: by ADR-0009 everything it holds belongs to its members, so
+   *  "patrimonio neto" is the wrong words there — it holds, it does not own. */
+  shared?: boolean;
 }) {
   return (
     <section className="analysis-health-grid" aria-label="Panorama financiero de largo plazo y próximos pagos">
       <DomainPanel className="analysis-health-networth">
-        <PanelHeading eyebrow="BALANCE PERSONAL · 12 MESES" title="Patrimonio neto" />
+        <PanelHeading eyebrow={shared ? "BALANCE DE LA CASA · 12 MESES" : "BALANCE PERSONAL · 12 MESES"} title={shared ? "Lo que la casa tiene" : "Patrimonio neto"} />
         <div className="panel-body analysis-health-chart-body">
           {netWorthChart}
-          <AnalysisInsightBand ariaLabel="Balance personal actual" items={[
-            { id: "holdings", icon: IconWallet, label: "Lo que tienes", value: holdingsLabel, detail: "cuentas y ahorro respaldado" },
-            { id: "debt", icon: IconDebt, label: "Lo que debes", value: debtLabel, detail: "deuda vigente de tarjetas y préstamos" },
-            { id: "net-worth", icon: IconBalance, label: "Patrimonio neto", value: netWorthLabel, detail: "tenencias menos deuda" }
+          <AnalysisInsightBand ariaLabel={shared ? "Balance actual de la casa" : "Balance personal actual"} items={[
+            { id: "holdings", icon: IconWallet, label: shared ? "Lo que la casa tiene" : "Lo que tienes", value: holdingsLabel, detail: shared ? "en sus cuentas" : "cuentas y ahorro respaldado" },
+            { id: "debt", icon: IconDebt, label: shared ? "Lo que la casa debe" : "Lo que debes", value: debtLabel, detail: shared ? "deuda a nombre de la casa" : "deuda vigente de tarjetas y préstamos" },
+            { id: "net-worth", icon: IconBalance, label: shared ? "Queda" : "Patrimonio neto", value: netWorthLabel, detail: shared ? "y es de sus miembros, no de la casa" : "tenencias menos deuda" }
           ]} />
         </div>
       </DomainPanel>
