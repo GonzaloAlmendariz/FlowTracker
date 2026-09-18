@@ -236,3 +236,36 @@ export function PersonalMarginBand({ householdName, incomeLabel, toHouseholdLabe
     </section>
   );
 }
+
+export interface DueRow {
+  id: string;
+  label: string;
+  amountLabel: string;
+  whenLabel: string;
+  overdue: boolean;
+}
+
+// What is about to fall due, and what passed with nothing recorded. The voice is
+// factual on purpose (see src/lib/guidance.ts): it says what and when, and does not
+// advise, scold or dramatise. The limit is stated out loud rather than implied — an
+// alert that only exists while the app is open has to admit it.
+export function HouseholdDues({ rows, householdName }: { rows: readonly DueRow[]; householdName: string }) {
+  if (rows.length === 0) return null;
+  return (
+    <section className="paper-section household-dues" aria-label={`Pagos de ${householdName}`}>
+      <SectionHeading eyebrow="FECHAS" title="Lo que viene" />
+      <ul className="dues-list">
+        {rows.map((row) => (
+          <li key={row.id} className={row.overdue ? "is-overdue" : ""}>
+            <strong>{row.label}</strong>
+            <span>{row.amountLabel}</span>
+            <small>{row.whenLabel}</small>
+          </li>
+        ))}
+      </ul>
+      <p className="household-empty">
+        Esto aparece cuando abres FlowTracker; la app no te avisa por su cuenta si está cerrada.
+      </p>
+    </section>
+  );
+}
