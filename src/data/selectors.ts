@@ -944,9 +944,17 @@ export const householdPositions = (
   const contributed = new Map<string, Minor>(members.map((id) => [id, 0]));
   const settled = new Map<string, Minor>(members.map((id) => [id, 0]));
   let houseSpendMinor = 0;
+  let houseIncomeMinor = 0;
 
   for (const m of liveMovements(doc)) {
     if (!within(m.date)) continue;
+    if (m.kind === "income") {
+      // Money the house receives that nobody contributed still belongs to its members,
+      // so it lowers what they owe. Without this the identity below fails by exactly
+      // the income: the house would hold money nobody is credited for.
+      if (movementCurrency(doc, m) === currency) houseIncomeMinor += m.amountMinor;
+      continue;
+    }
     if (m.kind === "expense") {
       if (movementCurrency(doc, m) !== currency) continue;
       const amountMinor = m.refundOf ? -m.amountMinor : m.amountMinor;
@@ -972,7 +980,11 @@ export const householdPositions = (
     }
   }
 
-  const shares = householdShares(houseSpendMinor, members, doc.preferences.householdSplitRule);
+  // The rule divides what the house actually COST: spending net of its own income. A cap
+  // is about how much somebody can put in, so it applies to the net. A surplus (income
+  // above spending) divides evenly, because a ceiling on paying says nothing about
+  // sharing a windfall.
+  const shares = householdShares(houseSpendMinor - houseIncomeMinor, members, doc.preferences.householdSplitRule);
   return members.map((profileId) => {
     const advancedMinor = advanced.get(profileId) ?? 0;
     const contributedMinor = contributed.get(profileId) ?? 0;

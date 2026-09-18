@@ -51,7 +51,7 @@ import {
   AccountsView, CreditView, SavingsView, IncomeView, ExpensesView,
   PageIntro, LoadingView, MoneyMetric, SectionHeading, SettingRow, Toggle,
   StatusBanner, ToastNotice, ChartLoading, ProfileSelectionHub, ProfilesInstrument, DataResilienceWorkspace,
-  HouseholdBand, HouseholdContributions, HouseholdSplit, OverviewBudgetInstrument, OverviewRecentActivity,
+  HouseholdBand, HouseholdComposition, HouseholdContributions, HouseholdSplit, OverviewBudgetInstrument, OverviewRecentActivity,
   AnalysisTrendsInstrument, AnalysisBudgetInstrument, AnalysisFixedCommitments, AnalysisPatternsInstrument, AnalysisTemporalPressureInstrument,
   AnalysisFinancialHealthInstrument, AnalysisIncomeMarginInstrument, AnalysisIncomeStructurePanel, AnalysisDebtSavingsInstrument, AnalysisCashLowInstrument, AnalysisExpenseActivityInstrument, AnalysisCommitmentBurdenPanel, AnalysisReportInstrument, AnalysisIndicatorsInstrument, AnalysisKpiWorkspace, KIT_IDENTITY_VERSION,
   DateField,
@@ -80,7 +80,8 @@ import {
 import { accrualVsCash, cardViews, netWorthView, type AccrualCashView, type CurrencyAmount } from "./state/views";
 import { activeCurrencies, averageMonthlyExpense, convertDocumentTo, budgetPulseByGroup, cashTrajectory, categoryConcentration, expenseCoverageTrend, expensesByHour, fixedCommitments, goalFundingPace, incomeSourceConcentration, incomeTimingProfile, knownCashForecast, liquidBalancesByCurrency, monthComparison, monthlyCardFlow, monthlyCashLowPoints, monthlyCommitmentBurden, monthlyExpenseActivity, monthlyExpenseStructure, monthlyGoalFunding, monthlyIncomeStructure, monthlyMarginTrend, monthlySpendingDeviation, netWorthCompositionTrend, netWorthTrend, spendingByMedium, spendingDayConcentration, spendingPace, spendingPressureMatrix, totals as ledgerTotals, weeklyCashFlowProfile } from "./data/selectors";
 import { formatMoney, parseMoneyToMinor } from "./data/money";
-import { householdCardId, householdCommonAccountId, householdContributions, householdCoverage, householdMonth } from "./data/selectors";
+import { colorVar } from "./visual-kit/categoryVisual";
+import { byCategory, householdContributions, householdMonth, householdPositions, householdSettlementCoverage } from "./data/selectors";
 import { financialMonthKeyOf, financialMonthRange, isWithinRange, localNoon, todayISO } from "./data/dates";
 import { dayMonthLabel, monthLabelLong, monthLabelShort } from "./data/format";
 import { guidance, GUIDANCE_DISCLAIMER, type GuidanceItem } from "./lib/guidance";
@@ -518,16 +519,34 @@ export default function App() {
   );
 }
 
+// The rule in force, said in words. A cap is a ceiling and not a quota, so the sentence
+// has to say "hasta" — reading it as a fixed quota is exactly the misunderstanding this
+// household asked us to avoid.
+function splitRuleLabel(doc: ProfileDocument, members: { id: string; name: string }[], currency: string): string {
+  if (members.length === 0) return "Este perfil todavía no tiene miembros.";
+  const rule = doc.preferences.householdSplitRule ?? [];
+  const capped = rule.filter((entry) => entry.capMinor != null);
+  if (capped.length === 0) return "Sin tope acordado: el gasto de la casa se divide en partes iguales.";
+  const nameOf = new Map(members.map((member) => [member.id, member.name]));
+  const parts = capped.map((entry) => `${nameOf.get(entry.profileId) ?? "Perfil"} aporta hasta ${formatMoney(entry.capMinor ?? 0, currency)}`);
+  const rest = members.filter((member) => !capped.some((entry) => entry.profileId === member.id)).map((member) => member.name);
+  return rest.length ? `${parts.join(" y ")}; ${rest.join(" y ")} cubre el resto.` : `${parts.join(" y ")}.`;
+}
+
 // Harmony contract v3.2 §V3.13. Three tabs, one rank-1 region each: Resumen carries the
 // month's cost, Reparto the per-member ledger, Aportes the record. Every figure comes
 // from a selector — a number recomputed here could disagree with Crédito.
 function Household({ tab, doc, monthKey, members }: { tab: string; doc: ProfileDocument; monthKey: string; members: { id: string; name: string }[] }) {
   const ids = members.map((member) => member.id);
   const month = householdMonth(doc, monthKey, ids);
-  const cardId = householdCardId(doc, monthKey, ids);
-  const commonAccountId = householdCommonAccountId(doc, ids);
-  const coverage = cardId && commonAccountId ? householdCoverage(doc, cardId, commonAccountId) : undefined;
+  const coverage = householdSettlementCoverage(doc, ids);
+  const positions = householdPositions(doc, ids);
   const contributions = householdContributions(doc, monthKey, ids);
+  const categoryName = new Map(doc.categories.map((category) => [category.id, category.name]));
+  const composition = byCategory(doc, monthKey)
+    .filter((slice) => slice.currency === month.currency && slice.amountMinor > 0)
+    .sort((a, b) => b.amountMinor - a.amountMinor);
+  const compositionTotal = composition.reduce((sum, slice) => sum + slice.amountMinor, 0);
   const nameOf = new Map(members.map((member) => [member.id, member.name]));
   const active = tab === "reparto" || tab === "aportes" ? tab : "resumen";
 
@@ -537,14 +556,14 @@ function Household({ tab, doc, monthKey, members }: { tab: string; doc: ProfileD
         <div className="overview-grid route-grid">
           <div className="span-12">
             <HouseholdSplit
-              ruleLabel={month.members.length === 0 ? "Este perfil todavía no tiene miembros." : `El reparto en uso divide cada gasto según lo que cada quien declaró al registrarlo.`}
-              rows={month.members.map((position) => ({
+              ruleLabel={splitRuleLabel(doc, members, month.currency)}
+              rows={positions.map((position) => ({
                 id: position.profileId,
                 name: nameOf.get(position.profileId) ?? "Perfil",
-                paidLabel: formatMoney(position.paidMinor, month.currency),
+                paidLabel: formatMoney(position.advancedMinor + position.contributedMinor, month.currency),
                 shareLabel: formatMoney(position.shareMinor, month.currency),
-                netLabel: formatMoney(Math.abs(position.netMinor), month.currency),
-                netMinor: position.netMinor
+                netLabel: formatMoney(Math.abs(position.positionMinor), month.currency),
+                netMinor: position.positionMinor
               }))}
               unattributedLabel={month.unattributedMinor > 0 ? formatMoney(month.unattributedMinor, month.currency) : undefined}
             />
@@ -582,12 +601,24 @@ function Household({ tab, doc, monthKey, members }: { tab: string; doc: ProfileD
                 netLabel: formatMoney(Math.abs(position.netMinor), month.currency),
                 netMinor: position.netMinor
               }))}
-              coverage={coverage?.dueOn ? {
-                dueOn: dayMonthLabel(coverage.dueOn),
-                dueLabel: formatMoney(coverage.dueMinor, coverage.currency),
-                covered: coverage.covered,
-                shortfallLabel: formatMoney(coverage.shortfallMinor, coverage.currency)
+              coverage={coverage.owedMinor > 0 ? {
+                owedLabel: formatMoney(coverage.owedMinor, coverage.currency),
+                availableLabel: formatMoney(coverage.availableMinor, coverage.currency),
+                shortfallLabel: formatMoney(coverage.shortfallMinor, coverage.currency),
+                covered: coverage.covered
               } : undefined}
+            />
+          </div>
+          <div className="span-12">
+            <HouseholdComposition
+              emptyLabel="Todavía no hay gastos de la casa registrados este mes."
+              rows={composition.map((slice) => ({
+                id: slice.categoryId,
+                name: categoryName.get(slice.categoryId) ?? "Otros",
+                amountLabel: formatMoney(slice.amountMinor, slice.currency),
+                percent: compositionTotal > 0 ? Math.round((slice.amountMinor / compositionTotal) * 100) : 0,
+                color: colorVar(doc.categories.find((category) => category.id === slice.categoryId)?.colorRole ?? "other")
+              }))}
             />
           </div>
         </div>

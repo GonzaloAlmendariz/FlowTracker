@@ -412,8 +412,11 @@ describe("household positions close against the money the house holds", () => {
           movements.push({ ...transfer({ id: `r${i}`, amountMinor, date, from: ref("account", "x"), to: ref("account", "caja") }), from: fromMember(who) } as Movement);
         } else if (roll < 0.65) {
           movements.push({ ...transfer({ id: `c${i}`, amountMinor, date, from: ref("account", "x"), to: ref("account", "comun") }), from: fromMember(who) } as Movement);
-        } else if (roll < 0.85) {
+        } else if (roll < 0.78) {
           movements.push(expense({ id: `h${i}`, amountMinor, date, accountId: "comun" }));
+        } else if (roll < 0.85) {
+          // money the house receives on its own: it still belongs to the members
+          movements.push(income({ id: `i${i}`, amountMinor, date, accountId: "comun", sourceId: "s1" }));
         } else {
           movements.push({ ...transfer({ id: `s${i}`, amountMinor, date, from: ref("account", "comun"), to: ref("account", "z") }), to: { kind: "account", id: who, profileId: who } } as Movement);
         }

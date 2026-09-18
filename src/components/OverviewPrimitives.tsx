@@ -67,7 +67,9 @@ export interface HouseholdBandProps {
   members: readonly HouseholdMemberReading[];
   /** Money nobody attributed. Its own line, never folded into a member's share. */
   unattributedLabel?: string;
-  coverage?: { dueOn: string; dueLabel: string; covered: boolean; shortfallLabel: string };
+  /** What the house owes its members against what the joint account holds. Not a card
+   *  statement: cash, Yape and Plin are most of this household's spending. */
+  coverage?: { owedLabel: string; availableLabel: string; shortfallLabel: string; covered: boolean };
 }
 
 // The first thing a shared profile has to answer: what the house cost, who put it in,
@@ -94,8 +96,8 @@ export function HouseholdBand({ costLabel, members, unattributedLabel, coverage 
       {coverage && (
         <p className="household-coverage">
           {coverage.covered
-            ? `La tarjeta vence el ${coverage.dueOn} y la cuenta común ya tiene los ${coverage.dueLabel}.`
-            : `La tarjeta vence el ${coverage.dueOn}: pide ${coverage.dueLabel} y faltan ${coverage.shortfallLabel}.`}
+            ? `La casa debe ${coverage.owedLabel} y la cuenta común tiene ${coverage.availableLabel}: alcanza.`
+            : `La casa debe ${coverage.owedLabel} y la cuenta común tiene ${coverage.availableLabel}: faltan ${coverage.shortfallLabel}.`}
         </p>
       )}
     </section>
@@ -174,6 +176,34 @@ export function HouseholdContributions({ rows, totalLabel }: { rows: readonly Ho
             ))}
           </ul>
         </>
+      )}
+    </section>
+  );
+}
+
+export interface HouseholdCategoryRow {
+  id: string;
+  name: string;
+  amountLabel: string;
+  percent: number;
+  color: string;
+}
+
+// What the house spent on, not just how much. Their categories are their own — the cat,
+// the cleaning, the rent — because a shared profile keeps its own editable set.
+export function HouseholdComposition({ rows, emptyLabel }: { rows: readonly HouseholdCategoryRow[]; emptyLabel: string }) {
+  return (
+    <section className="paper-section household-composition" aria-label="En qué gastó la casa">
+      <SectionHeading eyebrow="EN QUÉ" title="El gasto de la casa" />
+      {rows.length === 0 ? <p className="household-empty">{emptyLabel}</p> : (
+        <ul className="household-categories">
+          {rows.map((row) => (
+            <li key={row.id}>
+              <div><strong>{row.name}</strong><span>{row.amountLabel}</span></div>
+              <ProgressTrack label={`Parte de ${row.name}`} percent={row.percent} color={row.color} valueText={`${row.percent}% del gasto de la casa`} />
+            </li>
+          ))}
+        </ul>
       )}
     </section>
   );
