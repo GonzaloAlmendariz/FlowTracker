@@ -210,3 +210,29 @@ export function HouseholdComposition({ rows, emptyLabel }: { rows: readonly Hous
     </section>
   );
 }
+
+export interface PersonalMarginProps {
+  householdName: string;
+  incomeLabel: string;
+  toHouseholdLabel: string;
+  otherLabel: string;
+  marginLabel: string;
+  negative: boolean;
+}
+
+// What is actually left of your month. The salary alone reads higher than the truth:
+// the contribution to the house and your own quotas both leave, and neither is
+// consumption, so neither shows up as spending. This says the three parts out loud.
+export function PersonalMarginBand({ householdName, incomeLabel, toHouseholdLabel, otherLabel, marginLabel, negative }: PersonalMarginProps) {
+  return (
+    <section className="paper-section personal-margin" aria-label="Lo que te queda del mes">
+      <SectionHeading eyebrow="TU MES" title="Lo que te queda" />
+      <p className={`household-cost ${negative ? "is-negative" : ""}`}>{marginLabel}</p>
+      <ul className="margin-parts">
+        <li><span>Entró</span><strong>{incomeLabel}</strong></li>
+        <li><span>Se fue a {householdName}</span><strong>{toHouseholdLabel}</strong></li>
+        <li><span>Lo demás que salió</span><strong>{otherLabel}</strong></li>
+      </ul>
+    </section>
+  );
+}

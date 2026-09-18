@@ -51,7 +51,7 @@ import {
   AccountsView, CreditView, SavingsView, IncomeView, ExpensesView,
   PageIntro, LoadingView, MoneyMetric, SectionHeading, SettingRow, Toggle,
   StatusBanner, ToastNotice, ChartLoading, ProfileSelectionHub, ProfilesInstrument, DataResilienceWorkspace,
-  HouseholdBand, HouseholdComposition, HouseholdContributions, HouseholdSplit, OverviewBudgetInstrument, OverviewRecentActivity,
+  HouseholdBand, HouseholdComposition, HouseholdContributions, HouseholdSplit, PersonalMarginBand, OverviewBudgetInstrument, OverviewRecentActivity,
   AnalysisTrendsInstrument, AnalysisBudgetInstrument, AnalysisFixedCommitments, AnalysisPatternsInstrument, AnalysisTemporalPressureInstrument,
   AnalysisFinancialHealthInstrument, AnalysisIncomeMarginInstrument, AnalysisIncomeStructurePanel, AnalysisDebtSavingsInstrument, AnalysisCashLowInstrument, AnalysisExpenseActivityInstrument, AnalysisCommitmentBurdenPanel, AnalysisReportInstrument, AnalysisIndicatorsInstrument, AnalysisKpiWorkspace, KIT_IDENTITY_VERSION,
   DateField,
@@ -81,7 +81,7 @@ import { accrualVsCash, cardViews, netWorthView, type AccrualCashView, type Curr
 import { activeCurrencies, averageMonthlyExpense, convertDocumentTo, budgetPulseByGroup, cashTrajectory, categoryConcentration, expenseCoverageTrend, expensesByHour, fixedCommitments, goalFundingPace, incomeSourceConcentration, incomeTimingProfile, knownCashForecast, liquidBalancesByCurrency, monthComparison, monthlyCardFlow, monthlyCashLowPoints, monthlyCommitmentBurden, monthlyExpenseActivity, monthlyExpenseStructure, monthlyGoalFunding, monthlyIncomeStructure, monthlyMarginTrend, monthlySpendingDeviation, netWorthCompositionTrend, netWorthTrend, spendingByMedium, spendingDayConcentration, spendingPace, spendingPressureMatrix, totals as ledgerTotals, weeklyCashFlowProfile } from "./data/selectors";
 import { formatMoney, parseMoneyToMinor } from "./data/money";
 import { colorVar } from "./visual-kit/categoryVisual";
-import { byCategory, householdContributions, householdMonth, householdPositions, householdSettlementCoverage } from "./data/selectors";
+import { byCategory, householdContributions, personalMargin, householdMonth, householdPositions, householdSettlementCoverage } from "./data/selectors";
 import { financialMonthKeyOf, financialMonthRange, isWithinRange, localNoon, todayISO } from "./data/dates";
 import { dayMonthLabel, monthLabelLong, monthLabelShort } from "./data/format";
 import { guidance, GUIDANCE_DISCLAIMER, type GuidanceItem } from "./lib/guidance";
@@ -555,7 +555,7 @@ export default function App() {
             transition={routeMotionReduced ? { duration: 0 } : { duration: MOTION_DURATION.routeBody, ease: EASE_OUT }}
           >
             {route === "hogar" && <Household tab={subTab} doc={doc} monthKey={monthKey} members={householdMembers} />}
-            {route === "overview" && <Overview tab={subTab} doc={doc} monthKey={monthKey} transactions={visibleTransactions} categories={categories} totals={totals} onAdd={openMovement} onNavigate={navigate} />}
+            {route === "overview" && <Overview tab={subTab} doc={doc} monthKey={monthKey} transactions={visibleTransactions} categories={categories} totals={totals} household={ownHousehold} onAdd={openMovement} onNavigate={navigate} />}
             {route === "ingresos" && <IncomeView tab={subTab} doc={doc} monthKey={monthKey} transactions={visibleTransactions} categories={categories} onAdd={openMovement} onEdit={editMovement} onDelete={deleteMovement} />}
             {route === "gastos" && <ExpensesView tab={subTab} doc={doc} monthKey={monthKey} transactions={visibleTransactions} categories={categories} onAdd={openMovement} onEdit={editMovement} onDelete={deleteMovement} searchRequest={expenseSearchRequest} />}
             {route === "cuentas" && <AccountsView tab={subTab} doc={doc} profile={snapshot.registry.profiles.find((profile) => profile.id === snapshot.registry.activeProfileId)} profiles={snapshot.registry.profiles} household={ownHousehold} />}
@@ -690,7 +690,7 @@ function Household({ tab, doc, monthKey, members }: { tab: string; doc: ProfileD
   );
 }
 
-function Overview({ tab, doc, monthKey, transactions, categories, totals, onAdd, onNavigate }: { tab: string; doc: ProfileDocument; monthKey: string; transactions: DisplayTx[]; categories: DisplayCategory[]; totals: Totals; onAdd: (type: MovementType) => void; onNavigate: (route: RouteId) => void }) {
+function Overview({ tab, doc, monthKey, transactions, categories, totals, household, onAdd, onNavigate }: { tab: string; doc: ProfileDocument; monthKey: string; transactions: DisplayTx[]; categories: DisplayCategory[]; totals: Totals; household?: OwnHousehold; onAdd: (type: MovementType) => void; onNavigate: (route: RouteId) => void }) {
   const active = tab || "tarjetas";
   const groups = new Map(doc.categoryGroups.filter((group) => group.deletedAt == null).map((group) => [group.id, group]));
   const budgetRows = budgetPulseByGroup(doc, monthKey).slice(0, 3).map((line) => {
@@ -707,6 +707,23 @@ function Overview({ tab, doc, monthKey, transactions, categories, totals, onAdd,
       valueText: `${line.percent}% utilizado${line.over ? ", sobre el presupuesto" : ""}`
     };
   });
+  // Only worth showing to somebody who shares a house: without a household the salary
+  // already reads true, and a band restating it would be noise.
+  const marginBand = (() => {
+    if (!household) return null;
+    const margin = personalMargin(doc, monthKey);
+    return (
+      <PersonalMarginBand
+        householdName={household.name}
+        incomeLabel={formatMoney(margin.incomeMinor, margin.currency)}
+        toHouseholdLabel={formatMoney(margin.toHouseholdMinor, margin.currency)}
+        otherLabel={formatMoney(margin.otherCashOutMinor, margin.currency)}
+        marginLabel={formatMoney(margin.marginMinor, margin.currency)}
+        negative={margin.marginMinor < 0}
+      />
+    );
+  })();
+
   const calendarMetrics = (
     <section className="metrics-strip" aria-label="Resumen del mes">
       <MoneyMetric label="Ingresos" value={totals.income} direction="up" detail={totals.income ? "ingresos del periodo" : "sin fuentes todavía"} formatValue={(value) => currency.format(value)} />
@@ -719,6 +736,7 @@ function Overview({ tab, doc, monthKey, transactions, categories, totals, onAdd,
     <div className="home-view" id="home-panel" role="tabpanel" aria-label={`${active === "calendario" ? "Calendario" : "Tarjetas"} de Inicio`}>
       {active === "tarjetas" && (
         <div className="overview-grid route-grid">
+          {marginBand && <div className="span-12">{marginBand}</div>}
           <div className="span-12">
             <CardCarousel doc={doc} onAdd={onAdd} />
           </div>
