@@ -27,6 +27,7 @@ import {
 } from "../visual-kit";
 import { accountOptions, cardOptions, displayCategories, displayCategoryGroups, displayTransactions, type TrendHorizon } from "../state/display";
 import type { ProfileDocument } from "../data/model";
+import { monthKeyOf, todayISO } from "../data/dates";
 import { GUIDANCE_DISCLAIMER } from "../lib/guidance";
 
 // The eight governed domain hues (identity.json data-* / PDF paleta). `on` is the
@@ -57,7 +58,7 @@ function Cell({ label, children, wide }: { label: string; children: ReactNode; w
 
 export function Gallery({ doc }: { doc: ProfileDocument }) {
   const [sel, setSel] = useState("personal");
-  const [date, setDate] = useState("2026-07-18");
+  const [date, setDate] = useState(() => todayISO());
   const [time, setTime] = useState("09:30");
   const [emoji, setEmoji] = useState("🍔");
   const [tOn, setTOn] = useState(true);
@@ -65,7 +66,11 @@ export function Gallery({ doc }: { doc: ProfileDocument }) {
   const [cOn, setCOn] = useState(true);
   const [cOff, setCOff] = useState(false);
   const [bal, setBal] = useState(16238);
-  const [demoMonth, setDemoMonth] = useState("2026-07");
+  // The demo document dates its movements RELATIVE to today, so a month pinned here
+  // empties the catalogue as time passes: by September the "recent activity" cell showed
+  // 2 rows where July showed 5, and the visual gate read that as a regression. The
+  // catalogue has to follow the same clock as the fixture it displays.
+  const [demoMonth, setDemoMonth] = useState(() => monthKeyOf(todayISO()));
   const [rng, setRng] = useState<TrendHorizon>("semester");
   const [flowQuery, setFlowQuery] = useState("");
   const [analysisTab, setAnalysisTab] = useState<AnalysisTabId>("tendencias");
