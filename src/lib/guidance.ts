@@ -50,7 +50,7 @@ export function guidance(doc: ProfileDocument, monthKey: string, currency = "PEN
     id: "net-worth",
     label: "Patrimonio neto",
     value: formatMoney(netWorth, currency),
-    detail: "Cuentas y ahorros respaldados, menos deuda de tarjetas y préstamos.",
+    detail: shared ? "Cuentas y ahorros de la casa. Las tarjetas de cada quien no entran: viven en su propio libro." : "Cuentas y ahorros respaldados, menos deuda de tarjetas y préstamos.",
     formula: "Cuentas + ahorros respaldados − deuda de tarjetas − saldo de préstamos."
   });
 

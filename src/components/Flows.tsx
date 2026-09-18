@@ -27,6 +27,7 @@ interface FlowProps {
   onAdd: (type: "income" | "expense") => void;
   onEdit: (tx: DisplayTx) => void;
   onDelete: (id: string) => boolean;
+  shared?: boolean;
 }
 
 interface ExpenseFlowProps extends FlowProps {
@@ -195,7 +196,7 @@ export function ExpensesView({ tab, ...props }: ExpenseFlowProps) {
   return <ExpenseMovements {...props} />;
 }
 
-function ExpenseMovements({ doc, monthKey, transactions, categories, onAdd, onEdit, onDelete, searchRequest = 0 }: FlowProps & { searchRequest?: number }) {
+function ExpenseMovements({ doc, monthKey, transactions, categories, onAdd, onEdit, onDelete, searchRequest = 0, shared = false }: FlowProps & { searchRequest?: number }) {
   const t = totals(doc, monthKey);
   const accrual = t.expenseAccrualMinor.PEN ?? 0;
   const fixed = t.fixedMinor.PEN ?? 0;
@@ -228,7 +229,7 @@ function ExpenseMovements({ doc, monthKey, transactions, categories, onAdd, onEd
   return (
     <div className="domain-view" id="expenses-panel" role="tabpanel" aria-label="Movimientos de Gastos">
       <div className="domain-kpis">
-        <KpiTile label="Gasto del mes (devengado)" value={formatMoney(accrual, "PEN")} detail="débito + consumos a crédito" />
+        <KpiTile label="Gasto del mes (devengado)" value={formatMoney(accrual, "PEN")} detail={shared ? "todo lo que gastó la casa, lo pagara quien lo pagara" : "débito + consumos a crédito"} />
         <KpiTile label="Fijo vs. flexible" value={`${accrual ? Math.round((fixed / accrual) * 100) : 0}% fijo`} detail={`${formatMoney(fixed, "PEN")} fijo · ${formatMoney(flexible, "PEN")} flexible`} />
         <KpiTile label="Movimientos" value={String(expenses.length)} detail="Gastos registrados este mes" />
       </div>
