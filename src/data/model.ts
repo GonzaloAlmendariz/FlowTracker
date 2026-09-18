@@ -439,6 +439,18 @@ export const seedCategoryGroups = (now: number): CategoryGroup[] => [
   { id: "g-finance", name: "Finanzas", colorRole: "savings", emoji: "💳", sortOrder: 2, updatedAt: now }
 ];
 
+// What a shared home actually spends on. Deliberately shorter than the personal set and
+// without its personal corners (Salud, Educación, Transporte belong to a person, not to
+// a house), and every one of them stays editable like any other category.
+export const seedHouseholdCategories = (now: number): Category[] => [
+  { id: "housing", name: "Vivienda", groupId: "g-essentials", colorRole: "housing", iconKey: "housing", emoji: "🏠", sortOrder: 0, updatedAt: now },
+  { id: "food", name: "Alimentación", groupId: "g-essentials", colorRole: "food", iconKey: "food", emoji: "🍽️", sortOrder: 1, updatedAt: now },
+  { id: "utilities", name: "Recibos", groupId: "g-essentials", colorRole: "services", iconKey: "services", emoji: "🧾", sortOrder: 2, updatedAt: now },
+  { id: "cleaning", name: "Limpieza", groupId: "g-essentials", colorRole: "services", iconKey: "services", emoji: "🧽", sortOrder: 3, updatedAt: now },
+  { id: "pets", name: "Mascota", groupId: "g-essentials", colorRole: "other", iconKey: "other", emoji: "🐾", sortOrder: 4, updatedAt: now },
+  { id: "other", name: "Otros", groupId: "g-flexible", colorRole: "other", iconKey: "other", emoji: "•", sortOrder: 5, updatedAt: now }
+];
+
 export const seedCategories = (now: number): Category[] => [
   { id: "housing", name: "Vivienda", groupId: "g-essentials", colorRole: "housing", iconKey: "housing", emoji: "🏠", budgetMinor: toMinor(1900, "PEN"), sortOrder: 0, updatedAt: now },
   { id: "food", name: "Alimentación", groupId: "g-essentials", colorRole: "food", iconKey: "food", emoji: "🍽️", budgetMinor: toMinor(780, "PEN"), sortOrder: 1, updatedAt: now },
@@ -477,6 +489,21 @@ export const seedAccounts = (now: number, today: string): Account[] => [
 ];
 
 // A complete, empty-but-usable document (fresh start; no prior data).
+// A house is not a person with roommates, and it must not be furnished like one.
+// It earns no salary, so it has no income sources: what arrives is a contribution from a
+// member, which is a transfer and never income (recording one as income silently zeroes
+// everybody's share — see `houseIncomeNotice`). It pays with nothing personal either:
+// under ADR-0009 a member's Yape, Plin or card lives in THEIR book and the house never
+// names it, so seeding those instruments here would invite exactly the entry the model
+// forbids. What it does need is somewhere to put the things a house spends on.
+export const seedHouseholdDocument = (profileId: string, now: number, today: string): ProfileDocument => ({
+  ...seedDocument(profileId, now, today),
+  accounts: [],
+  incomeSources: [],
+  paymentInstruments: [],
+  categories: seedHouseholdCategories(now)
+});
+
 export const seedDocument = (profileId: string, now: number, today: string): ProfileDocument => ({
   profileId,
   movements: [],

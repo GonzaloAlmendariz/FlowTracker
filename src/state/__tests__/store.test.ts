@@ -722,3 +722,50 @@ describe("household settlement", () => {
     })).toBe(false);
   });
 });
+
+// "El perfil del hogar es sustancialmente diferente a los perfiles personales" — the
+// product owner, 2026-09-18. A house is not a person with roommates, and being born
+// furnished like one is not a cosmetic problem: it invites exactly the entries the
+// household model forbids.
+describe("a shared profile is born as a house, not as a person", () => {
+  const shared = () => {
+    const store = freshStore();
+    const mine = store.getSnapshot().registry.activeProfileId;
+    store.createProfile("Renzo", "personal");
+    const renzo = store.getSnapshot().registry.profiles.find((p) => p.name === "Renzo")!.id;
+    store.createProfile("Casa", "shared", [mine, renzo]);
+    const casa = store.getSnapshot().registry.profiles.find((p) => p.name === "Casa")!.id;
+    expect(store.switchProfile(casa)).toBe(true);
+    return store.getSnapshot().document;
+  };
+
+  it("has no income sources, because a house earns no salary", () => {
+    // What arrives is a contribution, which is a transfer. Seeding "Sueldo" here is an
+    // invitation to record one as income, which silently zeroes everybody's share.
+    expect(shared().incomeSources).toEqual([]);
+  });
+
+  it("has no payment instruments, because it never pays with anybody's Yape", () => {
+    // Under ADR-0009 a member's instruments live in THEIR book and the shared one may
+    // not name them. Offering Yape here would offer an entry the model forbids.
+    expect(shared().paymentInstruments).toEqual([]);
+  });
+
+  it("has categories a home spends on, without the personal ones", () => {
+    const names = shared().categories.map((category) => category.name);
+
+    expect(names).toContain("Limpieza");
+    expect(names).toContain("Mascota");
+    expect(names).not.toContain("Salud");
+    expect(names).not.toContain("Educación");
+  });
+
+  it("leaves a personal profile exactly as it was", () => {
+    const store = freshStore();
+    const personal = store.getSnapshot().document;
+
+    expect(personal.incomeSources.map((source) => source.name)).toEqual(["Sueldo", "Freelance"]);
+    expect(personal.paymentInstruments.length).toBeGreaterThan(0);
+    expect(personal.categories.map((category) => category.name)).toContain("Salud");
+  });
+});

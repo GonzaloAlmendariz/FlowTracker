@@ -10,6 +10,7 @@ import {
   V1_KEYS,
   V2_KEYS,
   seedDocument,
+  seedHouseholdDocument,
   seedPaymentInstruments,
   type Account,
   type ExpenseMovement,
@@ -166,7 +167,7 @@ function importLegacy(legacy: LegacyRead, now: number, today: string): BootResul
 export function freshProfileDocument(now: number, today: string, name = "Personal", kind: ProfileKind = "personal"): { profile: Profile; document: ProfileDocument } {
   const id = `p-${now}`;
   const profile: Profile = { id, name, kind, currency: "PEN", locale: "es-PE", createdAt: now, updatedAt: now };
-  const document = seedDocument(id, now, today);
+  const document = kind === "shared" ? seedHouseholdDocument(id, now, today) : seedDocument(id, now, today);
   return { profile, document };
 }
 
