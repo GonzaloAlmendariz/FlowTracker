@@ -31,7 +31,7 @@ import {
 import { bootstrap, freshProfileDocument, type QuarantineItem } from "../data/migrate";
 import { LocalStorageAdapter, Repository, type StorageAdapter } from "../data/repository";
 import { validateAccountHolders, validateDocumentIntegrity, validateMovement, validateProfileAccountHolders, type MovementInput } from "../data/validate";
-import { availableReal, cardCurrencies, cardDebt, goalReserved, loanBalance } from "../data/selectors";
+import { availableReal, cardCurrencies, cardDebt, goalReserved, householdCommonAccountId, loanBalance } from "../data/selectors";
 import { todayISO } from "../data/dates";
 import type { Minor } from "../data/money";
 import { mergeDocuments } from "../sync/merge";
@@ -216,7 +216,7 @@ export class FlowStore {
   // it costs no new field. The whole data layer was already built for this (LedgerRef
   // .profileId in the type and the zod schema, `refExists` trusting a foreign leg,
   // `legIs` keeping it out of local balances); only this writer was missing.
-  addContribution(input: { amountMinor: Minor; date: string; fromAccountId: string; toProfileId: string; toAccountId: string; note?: string; fromProfileId?: string }): boolean {
+  addContribution(input: { amountMinor: Minor; date: string; fromAccountId: string; toProfileId: string; toAccountId?: string; note?: string; fromProfileId?: string }): boolean {
     const active = this.snapshot.document;
     const payerProfileId = input.fromProfileId ?? active.profileId;
     if (input.toProfileId === payerProfileId) return this.reject("Un aporte va hacia otro perfil, no hacia este mismo.");
@@ -225,6 +225,13 @@ export class FlowStore {
     // The payer's book may not live on this device: with two people, only its owner
     // writes it. The shared leg alone already credits them correctly.
     const payerBase = active.profileId === payerProfileId ? active : this.repo.loadProfile(payerProfileId);
+
+    // The caller need not know which account is the joint one — only this side has the
+    // house's book open, so it resolves it rather than making every screen carry it.
+    const targetProfile = this.snapshot.registry.profiles.find((candidate) => candidate.id === input.toProfileId);
+    const toAccountId = input.toAccountId
+      ?? householdCommonAccountId(target, [...new Set(targetProfile?.linkedProfileIds ?? [])]);
+    if (!toAccountId) return this.reject("La casa todavía no tiene una cuenta común con todos sus miembros como titulares.");
 
     const linkId = uid("lnk");
     const t = now();
@@ -236,7 +243,7 @@ export class FlowStore {
     const sharedLeg: MovementInput = {
       kind: "transfer", amountMinor: input.amountMinor, date: input.date, note: input.note,
       from: { kind: "account", id: payerProfileId, profileId: payerProfileId },
-      to: { kind: "account", id: input.toAccountId }
+      to: { kind: "account", id: toAccountId }
     };
     const sharedCheck = validateMovement(sharedLeg, target);
     if (!sharedCheck.ok) return this.reject(sharedCheck.errors[0]);
@@ -246,7 +253,7 @@ export class FlowStore {
       privateLeg = {
         kind: "transfer", amountMinor: input.amountMinor, date: input.date, note: input.note,
         from: { kind: "account", id: input.fromAccountId },
-        to: { kind: "account", id: input.toAccountId, profileId: input.toProfileId }
+        to: { kind: "account", id: toAccountId, profileId: input.toProfileId }
       };
       const privateCheck = validateMovement(privateLeg, payerBase);
       if (!privateCheck.ok) return this.reject(privateCheck.errors[0]);

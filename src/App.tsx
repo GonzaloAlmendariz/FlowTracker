@@ -558,7 +558,7 @@ export default function App() {
             {route === "overview" && <Overview tab={subTab} doc={doc} monthKey={monthKey} transactions={visibleTransactions} categories={categories} totals={totals} onAdd={openMovement} onNavigate={navigate} />}
             {route === "ingresos" && <IncomeView tab={subTab} doc={doc} monthKey={monthKey} transactions={visibleTransactions} categories={categories} onAdd={openMovement} onEdit={editMovement} onDelete={deleteMovement} />}
             {route === "gastos" && <ExpensesView tab={subTab} doc={doc} monthKey={monthKey} transactions={visibleTransactions} categories={categories} onAdd={openMovement} onEdit={editMovement} onDelete={deleteMovement} searchRequest={expenseSearchRequest} />}
-            {route === "cuentas" && <AccountsView tab={subTab} doc={doc} profile={snapshot.registry.profiles.find((profile) => profile.id === snapshot.registry.activeProfileId)} profiles={snapshot.registry.profiles} />}
+            {route === "cuentas" && <AccountsView tab={subTab} doc={doc} profile={snapshot.registry.profiles.find((profile) => profile.id === snapshot.registry.activeProfileId)} profiles={snapshot.registry.profiles} household={ownHousehold} />}
             {route === "tarjetas" && <CreditView doc={doc} tab={subTab} />}
             {route === "metas" && <SavingsView doc={doc} />}
             {route === "analisis" && <AnalysisView tab={subTab} doc={doc} monthKey={monthKey} transactions={visibleTransactions} categories={categories} netWorth={netWorth} accrual={accrual} baseCurrency={activeProfileCurrency} />}
