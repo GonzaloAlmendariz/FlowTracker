@@ -64,7 +64,13 @@ record("profile-hub-initial-focus", await activeProfileChoice.evaluate((node) =>
 record("profile-hub-selection-only", await page.locator(".profile-hub form").count() === 0 && await page.getByRole("button", { name: /Crear/ }).count() === 0, "The entry hub exposes only profile choices; creation belongs to Settings.");
 await page.keyboard.press("Escape");
 await page.waitForFunction(() => !document.querySelector(".profile-hub"));
-record("profile-hub-focus-return", await profileHubTrigger.evaluate((node) => node === document.activeElement), "Escape closes the hub and returns focus to its rail trigger.");
+// Waiting for the hub to vanish is not waiting for focus to come back: the app restores
+// it on the next frame, so checking right here is a coin flip and this assertion failed
+// about half the time. Opening already waits for focus (above); closing has to as well.
+// A real regression still fails loudly — the wait times out instead of passing by luck.
+const focusReturned = await page.waitForFunction(() => document.activeElement?.id === "profile-hub-trigger", null, { timeout: 2_000 })
+  .then(() => true, () => false);
+record("profile-hub-focus-return", focusReturned && await profileHubTrigger.evaluate((node) => node === document.activeElement), "Escape closes the hub and returns focus to its rail trigger.");
 const redundantEmojiImages = await page.locator('.transaction-icon [role="img"], .goal-row [role="img"]').count();
 const hiddenInlineEmoji = await page.locator('.transaction-icon [aria-hidden="true"]').count();
 record("decorative-inline-emoji", redundantEmojiImages === 0 && hiddenInlineEmoji > 0, { redundantEmojiImages, hiddenInlineEmoji });
