@@ -31,6 +31,7 @@ import { LocalStorageAdapter, Repository, type StorageAdapter } from "../data/re
 import { validateAccountHolders, validateDocumentIntegrity, validateMovement, validateProfileAccountHolders, type MovementInput } from "../data/validate";
 import { availableReal, cardCurrencies, cardDebt, goalReserved, loanBalance } from "../data/selectors";
 import { todayISO } from "../data/dates";
+import type { Minor } from "../data/money";
 import { mergeDocuments } from "../sync/merge";
 
 export interface StoreNotice {
@@ -204,6 +205,58 @@ export class FlowStore {
     const doc = this.snapshot.document;
     const movement = { ...input, id: uid("mov"), createdAt: t, updatedAt: t } as Movement;
     return this.commit({ ...doc, movements: [movement, ...doc.movements] });
+  }
+
+  // ADR-0005 case 2, "aporte personal": money moving from someone's own account into
+  // the joint one is ONE fact with two legs. The private leg knows which account it left
+  // and never tells the shared book; the shared leg knows only who contributed and how
+  // much. Both carry the SAME movement id — that is the opaque link the ADR asks for, and
+  // it costs no new field. The whole data layer was already built for this (LedgerRef
+  // .profileId in the type and the zod schema, `refExists` trusting a foreign leg,
+  // `legIs` keeping it out of local balances); only this writer was missing.
+  addContribution(input: { amountMinor: Minor; date: string; fromAccountId: string; toProfileId: string; toAccountId: string; note?: string }): boolean {
+    const doc = this.snapshot.document;
+    if (input.toProfileId === doc.profileId) return this.reject("Un aporte va hacia otro perfil, no hacia este mismo.");
+    const target = this.repo.loadProfile(input.toProfileId);
+    if (!target) return this.reject("No se encontró el perfil que recibe el aporte.");
+
+    const id = uid("mov");
+    const t = now();
+    const localLeg: MovementInput = {
+      kind: "transfer",
+      amountMinor: input.amountMinor,
+      date: input.date,
+      note: input.note,
+      from: { kind: "account", id: input.fromAccountId },
+      to: { kind: "account", id: input.toAccountId, profileId: input.toProfileId }
+    };
+    const sharedLeg: MovementInput = {
+      kind: "transfer",
+      amountMinor: input.amountMinor,
+      date: input.date,
+      note: input.note,
+      from: { kind: "account", id: input.fromAccountId, profileId: doc.profileId },
+      to: { kind: "account", id: input.toAccountId }
+    };
+
+    const localCheck = validateMovement(localLeg, doc);
+    if (!localCheck.ok) return this.reject(localCheck.errors[0]);
+    const sharedCheck = validateMovement(sharedLeg, target);
+    if (!sharedCheck.ok) return this.reject(sharedCheck.errors[0]);
+
+    // The shared book first: if the private commit then fails, the shared leg is removed
+    // again, so the pair is never left half-written in someone else's ledger.
+    const sharedDocument: ProfileDocument = {
+      ...target,
+      movements: [{ ...sharedLeg, id, createdAt: t, updatedAt: t } as Movement, ...target.movements],
+      meta: { updatedAt: t, schemaVersion: SCHEMA_VERSION }
+    };
+    const sharedWrite = this.repo.saveProfile(sharedDocument);
+    if (!sharedWrite.ok) return this.reportWriteFailure(sharedWrite);
+
+    const committed = this.commit({ ...doc, movements: [{ ...localLeg, id, createdAt: t, updatedAt: t } as Movement, ...doc.movements] });
+    if (!committed) this.repo.saveProfile(target);
+    return committed;
   }
 
   editMovement(id: string, input: MovementInput): boolean {
