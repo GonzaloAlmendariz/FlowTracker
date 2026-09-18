@@ -37,9 +37,10 @@ Gates al cerrar: `npm test` **423/423** · `qa:house` · `qa:a11y` · `qa:behavi
 - [x] La semilla: un perfil compartido ya nace sin fuentes de ingreso, sin medios de pago
       y con categorías de casa.
 - [x] El patrimonio neto ya no se presenta como patrimonio en un hogar.
-- [ ] **Análisis con poca historia dice cosas sin sentido.** Con un mes de datos muestra
-      «167% sobre el ritmo de la casa» y «mes pasado S/ 0». Un hogar recién creado SIEMPRE
-      está en ese estado. Revisar qué hace Análisis cuando no hay con qué comparar.
+- [x] **Análisis con poca historia dice cosas sin sentido** — hecho (`7681cc8`).
+      `spendingPace` gana `baselineMonths`/`comparable` y `monthComparison` gana
+      `hasPreviousMonth`; la pantalla dice «—» y explica qué falta en vez de comparar el
+      mes contra sí mismo. Verificado en el navegador con un hogar de una semana.
 - [ ] **Barrer el resto de la voz personal** en superficies compartidas. Corregí las que
       encontré; falta pasar por todas las pantallas del perfil compartido buscando «tu»,
       «tus», «tuyo».
