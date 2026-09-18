@@ -1,0 +1,70 @@
+# Pendientes del hogar — al 2026-09-18
+
+Todo lo que queda abierto del trabajo de household, honesto y sin maquillar. Lo que está
+entregado no aparece aquí; para eso está el historial de `git log`.
+
+Gates al cerrar: `npm test` **423/423** · `qa:house` · `qa:a11y` · `qa:behavior` ·
+`qa:kit` · `qa:visual`, los seis en verde.
+
+---
+
+## A · Esperan una decisión tuya (nadie puede avanzarlos sin ti)
+
+- [ ] **Sincronización entre dispositivos.** Es lo que pediste el primer día y sigue sin
+      empezar. Necesita la **migración v4** del esquema, que ADR-0005 declara requisito
+      previo, y esa es una puerta humana: la apruebas tú. La infraestructura ya existe
+      (relay Cloudflare, D1, tres e2e escritos). El modelo del hogar se diseñó para
+      aguantarla sin rehacerse.
+- [ ] **¿Ocultar Crédito en un perfil compartido?** Hoy muestra ceros: por diseño las
+      tarjetas viven en el libro de cada miembro. Ocultarla cambia
+      `architecture.navigation` → pasa por `create-app-identity` y por ti.
+- [ ] **¿Ocultar Ingresos en un perfil compartido?** Una casa no cobra sueldo; lo que le
+      entra son aportes, que ya tienen su sitio en Hogar. Mismo caso: toca la identidad.
+- [ ] **El `manifest_hash` de `identity.json` no es reproducible.** Probé cinco recetas
+      contra el hash declarado y ninguna lo reproduce. Se puede comprobar que artefactos y
+      manifiesto digan lo mismo, pero no que ese valor describa el contenido. Decidir si
+      se fija una receta o se acepta como sello manual.
+- [ ] **Devolverte `out/`.** Lo aparté a `../FlowTracker-out-temporal` porque Vite lo
+      escaneaba entero (297 MB, un Chromium dentro) y el arranque pasaba de 124 ms a 9 s.
+      O te lo devuelvo, o lo excluyo en `vite.config.ts` y te lo devuelvo sin costo.
+- [ ] **Tus dos cambios en `src/styles.css`** siguen sin commitear, como corresponde. Son
+      del panel del teléfono, no míos.
+
+## B · Separar la casa de la persona (tu instrucción de hoy, a medias)
+
+- [x] La semilla: un perfil compartido ya nace sin fuentes de ingreso, sin medios de pago
+      y con categorías de casa.
+- [x] El patrimonio neto ya no se presenta como patrimonio en un hogar.
+- [ ] **Análisis con poca historia dice cosas sin sentido.** Con un mes de datos muestra
+      «167% sobre el ritmo de la casa» y «mes pasado S/ 0». Un hogar recién creado SIEMPRE
+      está en ese estado. Revisar qué hace Análisis cuando no hay con qué comparar.
+- [ ] **Barrer el resto de la voz personal** en superficies compartidas. Corregí las que
+      encontré; falta pasar por todas las pantallas del perfil compartido buscando «tu»,
+      «tus», «tuyo».
+- [ ] **Metas compartidas.** ADR-0005 caso 5 las contempla (meta y cuenta de respaldo del
+      workspace, cada aporte conserva autoría) y hoy Metas en un hogar es la vista
+      personal sin más.
+- [ ] **Gastos dice «débito + consumos a crédito»** en un hogar, donde no hay tarjetas.
+
+## C · Deuda técnica que dejé anotada
+
+- [ ] **`materializeDueRecurringExpenses` está probado pero sin cablear** (venía de antes).
+      Ahora que los avisos de vencimiento existen, cierra un círculo natural.
+- [ ] **Sin pruebas de accesibilidad propias del hogar.** Los gates pasan, pero ninguna
+      comprobación mira específicamente las pantallas nuevas.
+- [ ] **El aviso de ingreso no ofrece convertirlo.** Nombra el problema y explica qué
+      conviene, pero no hay un botón que lo arregle.
+- [ ] **`householdCoverage` y `householdCardId` quedan deprecadas y vivas** como respaldo
+      de documentos creados con una tarjeta dentro del perfil compartido. Borrarlas cuando
+      ya no pueda existir tal documento.
+- [ ] **Cuatro fechas clavadas encontradas, puede haber más.** `goalViews`, la
+      comprobación del calendario, el mes de la galería y su fecha de ejemplo. Una barrida
+      buscando constantes con forma de fecha valdría la pena.
+
+## D · Lo que está fuera de alcance a propósito
+
+- **Notificaciones del sistema.** Los avisos viven dentro de la app y la interfaz lo dice:
+  si no la abres, no llega nada. Un service worker con permisos es otra etapa.
+- **Que Rocco registre desde su equipo.** Depende de A·1.
+- **Deduplicación** cuando los dos anoten el mismo gasto. Se resuelve con idempotencia por
+  `linkId` cuando haya dos dispositivos; hoy es inalcanzable.
