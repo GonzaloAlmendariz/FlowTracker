@@ -1,30 +1,24 @@
-// Best-effort importer (ADR-0003). Since the v3 rebuild was authorized, migration no
-// longer conditions the design: we read prior v1 (Flow Catcher) / v2 (FlowTracker)
-// data and map it to the unified ledger under a synthetic "General" account on debit.
-// Anything that does not map cleanly is QUARANTINED (reported), never dropped silently
-// — the correct model wins over preserving old data, but nothing vanishes without a
-// trace. Prior keys are READ ONLY, so a rollback keeps working.
+// Boot: load what is on disk, or seed a first profile.
+//
+// It used to also import v1 (Flow Catcher) and v2 data, and this comment still said so
+// long after `ab72b69` removed it, on the product owner's instruction to start clean.
+// A header describing behaviour the file does not have is worse than no header: it is
+// the first thing somebody reads and the last thing they doubt.
+//
+// Nothing here reads prior-schema keys any more. They stay on disk, untouched and
+// unread — deleting them is his call. See docs/scope-lock-v4-workspaces-2026-09-18.md.
 
 import {
   SCHEMA_VERSION,
-  V1_KEYS,
-  V2_KEYS,
   seedDocument,
   seedHouseholdDocument,
   seedPaymentInstruments,
-  type Account,
-  type ExpenseMovement,
-  type IncomeMovement,
-  type IncomeSource,
-  type Movement,
   type Profile,
   type ProfileDocument,
   type ProfileKind,
   type Registry
 } from "./model";
 import type { Repository } from "./repository";
-import { toMinor } from "./money";
-import { isValidISODate } from "./dates";
 
 export interface BootResult {
   registry: Registry;
@@ -51,7 +45,7 @@ export function backfillDocument(doc: ProfileDocument, now: number): ProfileDocu
   };
 }
 
-// Boot entry point: load existing v3, else import v1/v2, else fresh seed.
+// Boot entry point: load what exists, else seed a fresh profile.
 export function bootstrap(repo: Repository, now: number, today: string): BootResult {
   const existing = repo.loadRegistry();
   if (existing) {
