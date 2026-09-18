@@ -35,7 +35,12 @@ export type IncomeKind = "sueldo" | "grati" | "cts" | "utilidades" | "bono" | "o
 export type AccountKind = "bank" | "wallet" | "cash";
 // Liquidity restricts what counts toward "available real": CTS is intangible,
 // detracciones are frozen, so they inform net worth but not spendable cash.
-export type Liquidity = "sueldo" | "cts" | "detracciones" | "ahorro" | "wallet" | "efectivo";
+// `caja` is the household cash box: not money anybody holds, but the anchor a shared
+// expense is charged against when a member advanced it. It lives in `liquidity` and not
+// in `kind` on purpose — `kind` is a closed zod enum (schema.ts) and a new value there
+// would make every older build reject documents it cannot read; `liquidity` is not in
+// the schema at all, so this costs no migration.
+export type Liquidity = "sueldo" | "cts" | "detracciones" | "ahorro" | "wallet" | "efectivo" | "caja";
 
 export type GoalFunding = "earmark" | "backed";
 export type GoalTargetMode = "fixed" | "monthsOfExpenses";
@@ -103,6 +108,10 @@ interface MovementBase extends Versioned {
   note?: string;
   paidBy?: string; // shared profile: profileId of who paid
   split?: Split; // shared profile: how it splits
+  /** The opaque identifier ADR-0005 asks for: every leg of ONE fact carries the same
+   *  `linkId`, across documents and across kinds. Ids cannot serve for this, because two
+   *  legs of an advance live in the same document and must stay distinct. */
+  linkId?: string;
   createdAt: number;
 }
 
@@ -134,6 +143,10 @@ export interface ExpenseMovement extends MovementBase {
   splits?: CategorySplit[];
   refundOf?: string; // nets against the original expense id; NOT income
   reimbursable?: boolean; // "me lo deben" — a receivable, not net spend until repaid
+  /** PRIVATE book only: this expense was advanced for the named shared profile. It is
+   *  the payer's own outflow, but not their own consumption, so the personal analysis
+   *  can net it out without guessing. Never written into a shared document. */
+  advanceFor?: string;
 }
 
 export interface TransferMovement extends MovementBase {

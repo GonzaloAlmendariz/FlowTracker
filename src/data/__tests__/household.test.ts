@@ -4,7 +4,7 @@
 // error a household ledger may never make. The generated block at the bottom pins it
 // the way invariants.test.ts pins the rest of the arithmetic.
 import { describe, expect, it } from "vitest";
-import { householdCardId, householdCommonAccountId, householdContributions, householdCoverage, householdMonth, totals } from "../selectors";
+import { householdCardId, householdCommonAccountId, householdCashBoxId, householdCommonAccountId as commonId, householdContributions, householdCoverage, householdMonth, totals } from "../selectors";
 import type { Movement } from "../model";
 import { account, card, emptyDoc, expense, income, ref, transfer } from "./helpers";
 
@@ -289,6 +289,32 @@ describe("household contributions", () => {
     ]);
 
     expect(householdContributions(d, "2026-07", MEMBERS)).toEqual([]);
+  });
+});
+
+// The cash box lists every member as a holder, exactly like the joint account does, so
+// the two are one careless `.find` apart. These pin them apart.
+describe("the cash box is not the joint account", () => {
+  const caja = { ...account("caja", "PEN", 0), liquidity: "caja" as const, holderProfileIds: MEMBERS };
+  const comun = { ...account("comun", "PEN", 0), holderProfileIds: MEMBERS };
+
+  it("never picks the cash box as the joint account, whichever comes first", () => {
+    expect(commonId(emptyDoc({ accounts: [caja, comun] }), MEMBERS)).toBe("comun");
+    expect(commonId(emptyDoc({ accounts: [comun, caja] }), MEMBERS)).toBe("comun");
+  });
+
+  it("finds the cash box by its liquidity, not by its name", () => {
+    expect(householdCashBoxId(emptyDoc({ accounts: [comun, caja] }))).toBe("caja");
+    expect(householdCashBoxId(emptyDoc({ accounts: [comun] }))).toBeUndefined();
+  });
+
+  it("does not count money replenishing the cash box as a contribution", () => {
+    const d = emptyDoc({ accounts: [caja, comun], movements: [
+      { ...transfer({ amountMinor: 30_000, date: "2026-07-10", from: ref("account", "x"), to: ref("account", "caja") }), from: { kind: "account", id: ME, profileId: ME } } as Movement,
+      { ...transfer({ amountMinor: 50_000, date: "2026-07-30", from: ref("account", "y"), to: ref("account", "comun") }), from: { kind: "account", id: ME, profileId: ME } } as Movement
+    ] });
+
+    expect(householdContributions(d, "2026-07", MEMBERS)).toMatchObject([{ accountId: "comun", amountMinor: 50_000 }]);
   });
 });
 

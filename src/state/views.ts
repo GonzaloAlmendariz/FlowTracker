@@ -50,6 +50,7 @@ const LIQUIDITY_LABEL: Record<Liquidity, string> = {
   detracciones: "Detracciones",
   ahorro: "Ahorro",
   wallet: "Billetera",
+  caja: "Adelantos de la casa",
   efectivo: "Efectivo"
 };
 

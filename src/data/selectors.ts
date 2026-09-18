@@ -790,10 +790,19 @@ export const householdCoverage = (
 export const householdCommonAccountId = (doc: ProfileDocument, members: string[]): string | undefined => {
   if (members.length === 0) return undefined;
   return doc.accounts.filter(isLive).find((account) => {
+    // The cash box also lists every member as a holder, so without this it would be
+    // picked as the joint account on day one — and every settlement would be aimed at
+    // the one account that must always read zero.
+    if (account.liquidity === "caja") return false;
     const holders = account.holderProfileIds ?? [];
     return members.every((member) => holders.includes(member));
   })?.id;
 };
+
+// The household cash box: the anchor a member-advanced expense is charged against. It is
+// replenished by the advance leg in the same breath, so its balance is always zero.
+export const householdCashBoxId = (doc: ProfileDocument): string | undefined =>
+  doc.accounts.filter(isLive).find((account) => account.liquidity === "caja")?.id;
 
 // Which card the house charges to: the one carrying the most attributed household
 // spending this month. A house can hold several cards; the one that matters for "is it
@@ -834,6 +843,10 @@ export const householdContributions = (doc: ProfileDocument, monthKey: string, m
     if (from.profileId == null || from.profileId === doc.profileId) continue;
     if (!members.includes(from.profileId)) continue;
     if (m.to.kind !== "account") continue;
+    // A leg landing in the cash box is an ADVANCE, not a contribution: it reimburses a
+    // member for money they already spent on the house. Counting it here would credit
+    // every advance twice — once as spending they fronted, once as money they put in.
+    if (doc.accounts.find((account) => account.id === m.to.id)?.liquidity === "caja") continue;
     if (ledgerCurrency(doc, m.to) !== currency) continue;
     out.push({
       movementId: m.id,
