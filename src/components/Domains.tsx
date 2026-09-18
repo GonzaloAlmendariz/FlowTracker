@@ -95,6 +95,7 @@ export function AccountsView({ doc, profile, profiles = [], household, tab = "re
   const [adding, setAdding] = useState(false);
   const [moving, setMoving] = useState(false);
   const [contributing, setContributing] = useState(false);
+  const [refunding, setRefunding] = useState(false);
   const [name, setName] = useState("");
   const [bankName, setBankName] = useState("");
   const [kind, setKind] = useState<"bank" | "wallet" | "cash">("bank");
@@ -296,10 +297,12 @@ export function AccountsView({ doc, profile, profiles = [], household, tab = "re
       {active === "movimientos" && (
         <DomainPanel className="accounts-panel account-movements-panel">
           <PanelHeading title="Movimientos de tus cuentas">
-            {household && accounts.length >= 1 && <button className={`pill-button ${contributing ? "primary" : ""}`} onClick={() => { setContributing(!contributing); setMoving(false); setAdding(false); }}>{contributing ? "Cerrar" : `Aportar a ${household.name}`}</button>}
+            {household && accounts.length >= 1 && <button className={`pill-button ${contributing ? "primary" : ""}`} onClick={() => { setContributing(!contributing); setMoving(false); setAdding(false); setRefunding(false); }}>{contributing ? "Cerrar" : `Aportar a ${household.name}`}</button>}
+            {household && accounts.length >= 1 && <button className={`pill-button ${refunding ? "primary" : ""}`} onClick={() => { setRefunding(!refunding); setMoving(false); setAdding(false); setContributing(false); }}>{refunding ? "Cerrar" : "Me devolvieron lo adelantado"}</button>}
             {accounts.length >= 2 && <button className={`pill-button ${moving ? "primary" : ""}`} onClick={() => { setMoving(!moving); setAdding(false); setContributing(false); }}>{moving ? "Cerrar" : "Mover dinero"}</button>}
           </PanelHeading>
           {contributing && household && <ContributeForm doc={doc} household={household} onDone={() => setContributing(false)} />}
+          {refunding && household && profile && <RefundForm doc={doc} household={household} memberProfileId={profile.id} onDone={() => setRefunding(false)} />}
           {moving && <MoveMoneyForm doc={doc} onDone={() => setMoving(false)} />}
           <div className="panel-body">
             <AccountActivity
@@ -416,6 +419,56 @@ function ContributeForm({ doc, household, onDone }: { doc: ProfileDocument; hous
       </div>
       <p className="household-rule">Queda anotado en {household.name} que aportaste tú, sin decir de qué cuenta salió.</p>
       <div className="form-actions"><button type="submit" className="button-primary">Registrar aporte</button></div>
+    </form>
+  );
+}
+
+// ADR-0005 case 4, from the side of the person being paid back. The house is the one
+// acting — the money leaves the joint account — but the destination is a card or an
+// account of theirs, which only their own book knows. So it is recorded here, and the
+// writer resolves the joint account on its own.
+// The word is "devolver", never "pagar la deuda": this household counts everything as
+// contribution, and naming it a debt turns a shared account into a claim.
+function RefundForm({ doc, household, memberProfileId, onDone }: { doc: ProfileDocument; household: { id: string; name: string }; memberProfileId: string; onDone: () => void }) {
+  const accounts = accountViews(doc);
+  const cards = doc.creditCards.filter((card) => card.deletedAt == null);
+  const targets = [
+    ...cards.map((card) => ({ value: `card:${card.id}`, label: `${card.name} · tarjeta` })),
+    ...accounts.map((account) => ({ value: `account:${account.id}`, label: `${account.name} · ${account.currency}` }))
+  ];
+  const [target, setTarget] = useState(targets[0]?.value ?? "");
+  const [amount, setAmount] = useState("");
+  const [error, setError] = useState<string | undefined>();
+  const formId = useId();
+
+  const submit = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const minor = parseMoneyToMinor(amount, "PEN");
+    if (!minor || minor <= 0) { setError("Ingresa un monto mayor que cero."); focusFirstInvalid(event.currentTarget); return; }
+    const [kind, id] = target.split(":");
+    const saved = store.addHouseholdSettlement({
+      sharedProfileId: household.id, memberProfileId, amountMinor: minor, date: todayISO(),
+      note: `Devolución de ${household.name}`,
+      target: kind === "card" ? { kind: "card", id } : { kind: "account", id }
+    });
+    if (!saved) { setError(store.getSnapshot().notice?.message ?? "No se pudo registrar la devolución."); return; }
+    setAmount(""); setError(undefined); onDone();
+  };
+
+  if (targets.length === 0) return null;
+  return (
+    <form className="inline-category-form panel-form transfer-form" onSubmit={submit}>
+      <div className="field">
+        <span>Entra a</span>
+        <Select value={target} onChange={setTarget} ariaLabel="Destino de la devolución" options={targets} />
+      </div>
+      <div className={`field ${error ? "is-error" : ""}`} aria-invalid={Boolean(error)}>
+        <span>Monto</span>
+        <input id={`${formId}-amount`} type="text" inputMode="decimal" value={amount} onChange={(event) => { setAmount(event.target.value); setError(undefined); }} placeholder="0.00" />
+        <FieldError id={`${formId}-amount-error`}>{error}</FieldError>
+      </div>
+      <p className="household-rule">Sale de la cuenta común de {household.name} y baja lo que queda por devolverte. No es un gasto nuevo de la casa.</p>
+      <div className="form-actions"><button type="submit" className="button-primary">Registrar devolución</button></div>
     </form>
   );
 }

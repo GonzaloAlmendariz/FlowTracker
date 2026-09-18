@@ -436,7 +436,7 @@ export class FlowStore {
     amountMinor: Minor;
     date: string;
     note?: string;
-    fromAccountId: string;
+    fromAccountId?: string;
     target: { kind: "account"; id: string } | { kind: "card"; id: string; currency?: string };
   }): boolean {
     const active = this.snapshot.document;
@@ -447,8 +447,13 @@ export class FlowStore {
 
     const sharedBase = active.profileId === input.sharedProfileId ? active : this.repo.loadProfile(input.sharedProfileId);
     if (!sharedBase) return this.reject("No se encontró el libro de la casa.");
-    if (sharedBase.accounts.find((account) => account.id === input.fromAccountId)?.liquidity === "caja") {
-      return this.reject("La caja de la casa no liquida nada: siempre está en cero. Usa la cuenta común.");
+    // Same as `addContribution`: only this side has the house's book open, so it
+    // resolves the joint account instead of making every screen carry it.
+    const fromAccountId = input.fromAccountId
+      ?? householdCommonAccountId(sharedBase, [...new Set(sharedProfile.linkedProfileIds ?? [])]);
+    if (!fromAccountId) return this.reject("La casa todavía no tiene una cuenta común con todos sus miembros como titulares.");
+    if (sharedBase.accounts.find((account) => account.id === fromAccountId)?.liquidity === "caja") {
+      return this.reject("La caja de la casa no devuelve nada: siempre está en cero. Sale de la cuenta común.");
     }
     const privateBase = active.profileId === input.memberProfileId ? active : this.repo.loadProfile(input.memberProfileId);
 
@@ -456,10 +461,13 @@ export class FlowStore {
     const t = now();
     const stamp = <T extends object>(movement: T): Movement => ({ ...movement, id: uid("mov"), linkId, createdAt: t, updatedAt: t } as unknown as Movement);
 
+    // The shared leg names the MEMBER, not the card or account the money lands on: that
+    // destination is theirs, and ADR-0005 L46 keeps a personal account out of a shared
+    // event. The house's book needs to know who was paid back and how much, nothing more.
     const sharedLeg: MovementInput = {
       kind: "transfer", amountMinor: input.amountMinor, date: input.date, note: input.note,
-      from: { kind: "account", id: input.fromAccountId },
-      to: { ...input.target, profileId: input.memberProfileId }
+      from: { kind: "account", id: fromAccountId },
+      to: { kind: "account", id: input.memberProfileId, profileId: input.memberProfileId }
     };
     const sharedCheck = validateMovement(sharedLeg, sharedBase);
     if (!sharedCheck.ok) return this.reject(sharedCheck.errors[0]);
@@ -468,7 +476,7 @@ export class FlowStore {
     if (privateBase) {
       privateLeg = {
         kind: "transfer", amountMinor: input.amountMinor, date: input.date, note: input.note,
-        from: { kind: "account", id: input.fromAccountId, profileId: input.sharedProfileId },
+        from: { kind: "account", id: fromAccountId, profileId: input.sharedProfileId },
         to: input.target
       };
       const privateCheck = validateMovement(privateLeg, privateBase);

@@ -690,6 +690,10 @@ describe("household settlement", () => {
     const shared = store.getSnapshot().document;
     expect(accountBalance(shared, comun)).toBe(250_000);
     expect(shared.movements[0].linkId).toBe(privateLeg.linkId);
+    // The house learns WHO was paid back, never onto which card it landed.
+    const sharedLeg = shared.movements[0];
+    expect(sharedLeg.kind === "transfer" && sharedLeg.to.id).toBe(mine);
+    expect(sharedLeg.kind === "transfer" && sharedLeg.to.id).not.toBe(card);
     // Settling is not spending: the house's month must not move.
     expect(totals(shared, "2026-10").expenseAccrualMinor.PEN ?? 0).toBe(0);
   });
