@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { FlowStore } from "../store";
 import { MemoryAdapter, type StorageAdapter, type WriteResult } from "../../data/repository";
-import { accountBalance, availableReal, cardDebt, goalReserved, totals } from "../../data/selectors";
+import { accountBalance, availableReal, cardDebt, goalReserved, householdPositions, totals } from "../../data/selectors";
 import { profileKey, type ProfileDocument } from "../../data/model";
 
 // A fresh store boots on a seeded document (accounts: acc-bank; categories: food;
@@ -825,5 +825,143 @@ describe("whole-state backup", () => {
 
     expect(store.restoreEverything(backup)).toBe(false);
     expect(store.getSnapshot().document.movements.filter((m) => m.deletedAt == null)).toHaveLength(1);
+  });
+});
+
+// A deposit filed as income of the house is not a cosmetic mistake: while it sits there
+// it lowers what each member is asked to put in, so money one of them alone put up
+// quietly credits both. The notice named that; this is the act that fixes it.
+describe("reclassifying an income of the house as somebody's contribution", () => {
+  const house = () => {
+    const store = freshStore();
+    const mine = store.getSnapshot().registry.activeProfileId;
+    store.createProfile("Rocco", "personal");
+    const rocco = store.getSnapshot().registry.profiles.find((p) => p.name === "Rocco")!.id;
+    store.createProfile("Casa", "shared", [mine, rocco]);
+    const casa = store.getSnapshot().registry.profiles.find((p) => p.name === "Casa")!.id;
+    expect(store.switchProfile(casa)).toBe(true);
+    expect(store.upsertAccount({ name: "Cuenta común", currency: "PEN", holderProfileIds: [mine, rocco] })).toBe(true);
+    const comun = store.getSnapshot().document.accounts.find((a) => a.name === "Cuenta común")!.id;
+    expect(store.upsertIncomeSource({ name: "Abono" })).toBe(true);
+    const source = store.getSnapshot().document.incomeSources[0]!.id;
+    expect(store.addMovement({ kind: "income", amountMinor: 50_000, date: "2026-09-30", accountId: comun, sourceId: source })).toBe(true);
+    const income = store.getSnapshot().document.movements.find((m) => m.kind === "income")!;
+    return { store, mine, rocco, casa, comun, income };
+  };
+
+  it("replaces the income with a contribution from that member, in one act", () => {
+    const { store, rocco, comun, income } = house();
+
+    expect(store.reclassifyHouseIncomeAsContribution({ movementId: income.id, fromProfileId: rocco })).toBe(true);
+
+    const doc = store.getSnapshot().document;
+    const live = doc.movements.filter((m) => m.deletedAt == null);
+    expect(live).toHaveLength(1);
+    expect(live[0]!.kind).toBe("transfer");
+    expect(live[0]!.kind === "transfer" && live[0]!.from.id).toBe(rocco);
+    // The money arrived once and still counts once: the account balance does not move.
+    expect(accountBalance(doc, comun)).toBe(50_000);
+  });
+
+  it("leaves the trace instead of erasing the income", () => {
+    const { store, rocco, income } = house();
+
+    store.reclassifyHouseIncomeAsContribution({ movementId: income.id, fromProfileId: rocco });
+
+    const doc = store.getSnapshot().document;
+    const tombstoned = doc.movements.find((m) => m.id === income.id)!;
+    expect(tombstoned.deletedAt).toBeTruthy();
+    // Linked, so somebody reading the book later can see what became of it.
+    expect(tombstoned.linkId).toBe(doc.movements.find((m) => m.kind === "transfer")!.linkId);
+  });
+
+  it("changes what each member is asked to put in, which is the whole point", () => {
+    const { store, mine, rocco, comun, income } = house();
+    expect(store.addMovement({ kind: "expense", amountMinor: 100_000, date: "2026-09-10", paymentMethod: "debit", accountId: comun, categoryId: store.getSnapshot().document.categories[0]!.id, behavior: "flexible" })).toBe(true);
+    const positionOf = (id: string) => householdPositions(store.getSnapshot().document, [mine, rocco])
+      .find((entry) => entry.profileId === id)!.positionMinor;
+    const before = { mine: positionOf(mine), rocco: positionOf(rocco) };
+
+    store.reclassifyHouseIncomeAsContribution({ movementId: income.id, fromProfileId: rocco });
+    const after = { mine: positionOf(mine), rocco: positionOf(rocco) };
+
+    // The claim the notice makes, measured where it is actually implemented
+    // (`householdPositions`, not `householdMonth`, which never looks at income): as
+    // income of the house the deposit improved BOTH positions; as Rocco's contribution
+    // it is credited to Rocco alone.
+    expect(before.mine).toBe(before.rocco);
+    expect(after.rocco).toBeGreaterThan(after.mine);
+    expect(after.rocco - before.rocco).toBe(before.mine - after.mine);
+  });
+
+  it("refuses a person who is not in the house", () => {
+    const { store, income } = house();
+
+    expect(store.reclassifyHouseIncomeAsContribution({ movementId: income.id, fromProfileId: "alguien-mas" })).toBe(false);
+    expect(store.getSnapshot().document.movements.filter((m) => m.deletedAt == null)).toHaveLength(1);
+  });
+
+  it("refuses to do it twice", () => {
+    const { store, rocco, income } = house();
+    expect(store.reclassifyHouseIncomeAsContribution({ movementId: income.id, fromProfileId: rocco })).toBe(true);
+
+    expect(store.reclassifyHouseIncomeAsContribution({ movementId: income.id, fromProfileId: rocco })).toBe(false);
+    expect(store.getSnapshot().document.movements.filter((m) => m.kind === "transfer")).toHaveLength(1);
+  });
+
+  it("refuses a movement that is alive but is not an income", () => {
+    const { store, rocco, comun } = house();
+    expect(store.addMovement({ kind: "expense", amountMinor: 30_000, date: "2026-09-11", paymentMethod: "debit", accountId: comun, categoryId: store.getSnapshot().document.categories[0]!.id, behavior: "flexible" })).toBe(true);
+    const spend = store.getSnapshot().document.movements.find((m) => m.kind === "expense")!;
+
+    // Not covered by "already reclassified": that one is refused for being tombstoned.
+    // A live expense reaches the kind check and nothing else.
+    expect(store.reclassifyHouseIncomeAsContribution({ movementId: spend.id, fromProfileId: rocco })).toBe(false);
+    expect(store.getSnapshot().document.movements.find((m) => m.id === spend.id)?.deletedAt).toBeUndefined();
+  });
+
+  // Kept although a mutant survives it: removing the `kind === "shared"` precondition
+  // does not turn any of these green, because the member check refuses first. Recorded
+  // in the store next to the guard rather than quietly deleted or claimed as covered.
+  it("refuses a personal book that a stored registry wrongly marked with members", () => {
+    // Unreachable through `createProfile`, which drops `linkedProfileIds` on a personal
+    // profile — but the registry is JSON on disk, so a restored or hand-edited backup
+    // can present exactly this. Without the kind check, that book would start writing
+    // contributions to people it has no house with.
+    const adapter = new MemoryAdapter();
+    const seeded = new FlowStore(adapter);
+    const mine = seeded.getSnapshot().registry.activeProfileId;
+    seeded.createProfile("Rocco", "personal");
+    const rocco = seeded.getSnapshot().registry.profiles.find((p) => p.name === "Rocco")!.id;
+    seeded.upsertIncomeSource({ name: "Sueldo" });
+    const own = seeded.getSnapshot().document.accounts[0]!.id;
+    seeded.addMovement({ kind: "income", amountMinor: 400_000, date: "2026-09-30", accountId: own, sourceId: seeded.getSnapshot().document.incomeSources[0]!.id });
+    const registry = JSON.parse(adapter.read("flowtracker.v3.registry")!);
+    // `createProfile` switches the active profile, so the income above landed in the
+    // book that is active NOW — that is the one the stored registry has to mislabel.
+    const activeId = registry.activeProfileId as string;
+    registry.profiles = registry.profiles.map((profile: { id: string }) =>
+      (profile.id === activeId ? { ...profile, linkedProfileIds: [mine, rocco] } : profile));
+    adapter.write("flowtracker.v3.registry", JSON.stringify(registry));
+
+    const store = new FlowStore(adapter);
+    const myIncome = store.getSnapshot().document.movements.find((m) => m.kind === "income")!;
+
+    expect(store.reclassifyHouseIncomeAsContribution({ movementId: myIncome.id, fromProfileId: rocco })).toBe(false);
+    expect(store.getSnapshot().document.movements.find((m) => m.id === myIncome.id)?.deletedAt).toBeUndefined();
+  });
+
+  it("refuses from a personal book that has an income of its own", () => {
+    const { store, mine, rocco } = house();
+    expect(store.switchProfile(mine)).toBe(true);
+    expect(store.upsertIncomeSource({ name: "Sueldo" })).toBe(true);
+    const own = store.getSnapshot().document.accounts[0]!.id;
+    expect(store.addMovement({ kind: "income", amountMinor: 400_000, date: "2026-09-30", accountId: own, sourceId: store.getSnapshot().document.incomeSources[0]!.id })).toBe(true);
+    const myIncome = store.getSnapshot().document.movements.find((m) => m.kind === "income")!;
+
+    // The income EXISTS here, so only the shared-profile check can refuse it. A salary
+    // is not a contribution to a house, and this book has no members to credit.
+    expect(store.reclassifyHouseIncomeAsContribution({ movementId: myIncome.id, fromProfileId: rocco })).toBe(false);
+    expect(store.getSnapshot().document.movements.find((m) => m.id === myIncome.id)?.deletedAt).toBeUndefined();
   });
 });

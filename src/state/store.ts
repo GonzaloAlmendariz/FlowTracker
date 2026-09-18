@@ -342,6 +342,61 @@ export class FlowStore {
     return this.commit(sharedDocument);
   }
 
+  /** Turn an income of the house into what it actually was: somebody's contribution.
+   *
+   *  The notice that offers this exists because the difference is not cosmetic. While the
+   *  deposit sits there as income of the house, it lowers what each member is asked to
+   *  put in — so a contribution filed as income quietly credits BOTH of them for money
+   *  one of them alone put up.
+   *
+   *  It touches only the shared book, and that is deliberate rather than lazy. The
+   *  private leg says the money left somebody's own account, and this device cannot know
+   *  whether that already happened in their book; writing it on a guess would take the
+   *  amount out of their balance twice. `addContribution` already treats the private leg
+   *  as optional for the same reason — the shared leg alone credits the member correctly.
+   *
+   *  One save, not two. Tombstoning the income and adding the transfer in separate
+   *  commits would leave a window where the house has the money twice, or not at all.
+   *  The `linkId` ties the tombstone to its replacement so the change stays legible. */
+  reclassifyHouseIncomeAsContribution(input: { movementId: string; fromProfileId: string }): boolean {
+    const active = this.snapshot.document;
+    const profile = this.snapshot.registry.profiles.find((candidate) => candidate.id === active.profileId);
+    // A stated precondition, and honestly a redundant one: I tried three ways to make
+    // this the refusal that fires and could not — the member check below catches the
+    // same cases first, because a personal profile carries no members. It stays for the
+    // message, which is the true one from a personal book, and it is recorded here as
+    // unproven rather than left looking load-bearing.
+    if (profile?.kind !== "shared") return this.reject("Esto solo aplica al libro de una casa.");
+    const members = [...new Set(profile.linkedProfileIds ?? [])];
+    if (!members.includes(input.fromProfileId)) return this.reject("Esa persona no es miembro de la casa.");
+
+    const income = active.movements.find((movement) => movement.id === input.movementId && movement.deletedAt == null);
+    if (!income || income.kind !== "income") return this.reject("Ese ingreso ya no está en el libro de la casa.");
+
+    const toAccountId = income.accountId ?? householdCommonAccountId(active, members);
+    if (!toAccountId) return this.reject("La casa todavía no tiene una cuenta común con todos sus miembros como titulares.");
+
+    const linkId = income.linkId ?? uid("lnk");
+    const t = now();
+    const contribution: MovementInput = {
+      kind: "transfer", amountMinor: income.amountMinor, date: income.date, note: income.note,
+      from: { kind: "account", id: input.fromProfileId, profileId: input.fromProfileId },
+      to: { kind: "account", id: toAccountId }
+    };
+    const check = validateMovement(contribution, active);
+    if (!check.ok) return this.reject(check.errors[0]);
+
+    return this.commit({
+      ...active,
+      movements: [
+        { ...contribution, id: uid("mov"), linkId, createdAt: t, updatedAt: t } as unknown as Movement,
+        ...active.movements.map((movement) => (movement.id === income.id
+          ? { ...movement, linkId, deletedAt: t, updatedAt: t }
+          : movement))
+      ]
+    });
+  }
+
   // The household cash box: the anchor a member-advanced expense is charged against.
   // Created on first use so nobody has to know it should exist. Every member is a
   // holder because `validateAccountHolders` requires holders on a shared profile, and
