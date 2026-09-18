@@ -2,7 +2,7 @@
   "artifacts": [
     {
       "byte_size": 9285,
-      "content_digest": "sha256:4f068b81344ff160dca6924f902429c49423861da4f78653947b5ab16188407c",
+      "content_digest": "sha256:f2e07a85bfb37c7817b1a0852f18a4e3a386bc98abcb1323abcb830f5c5fc1fb",
       "dependencies": [],
       "id": "docs-generated-identity-reference-md",
       "media_type": "text/markdown",
@@ -69,7 +69,7 @@
     },
     {
       "byte_size": 6586,
-      "content_digest": "sha256:04cf9c69b5ea5e89cf7015420ab970c0b6368a15bca48f91c4770f7f87b12e3e",
+      "content_digest": "sha256:2171a15854013f34bb7e21d2995ad5d75acf2b66c1bcfa3b3cf143b3746aadbb",
       "dependencies": [],
       "id": "src-generated-tokens-css",
       "media_type": "text/css",
@@ -90,7 +90,7 @@
       "validation": "generated-and-parsed-as-utf8"
     }
   ],
-  "canonical_input_digest": "sha256:ef53e26c050847fc72031134e722ea821001532c4d57b5141de6e3677ec45f35",
+  "canonical_input_digest": "sha256:b3ee60457408c4448b232b355d0ff9ea7bdb62e56d20d780fbf502bd53b1ba68",
   "canonical_manifest": "identity.json",
   "contract_version": "1.0.0",
   "control_files": [
@@ -108,7 +108,7 @@
     "id": "flowtracker",
     "manifest_hash": "sha256:f38f59fbd4bea61b86c9213b9ecfdf29c53df906349fa64522a7c885beb8ddc8",
     "status": "approved",
-    "version": "3.0.0"
+    "version": "3.1.0"
   },
   "invocation": "node scripts/compile-identity.mjs [output-root]",
   "output_root_policy": "project-relative paths; root provided as optional first argument",

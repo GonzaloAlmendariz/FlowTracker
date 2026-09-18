@@ -5,7 +5,7 @@
     "name": "FlowTracker",
     "mode": "evolution",
     "status": "approved",
-    "version": "3.0.0",
+    "version": "3.1.0",
     "manifest_hash": "sha256:f38f59fbd4bea61b86c9213b9ecfdf29c53df906349fa64522a7c885beb8ddc8",
     "owners": [
       "User / product owner"
@@ -190,6 +190,18 @@
         "Flow remains the entry model, while the effective product scope includes balances, card debt, goals, net worth, explainable analysis, profiles, backup, and future private continuity.",
         "The approved immediate IA keeps the eight top-level domains in their current order, renames Credit to Cards and Savings to Goals, and adds task-specific nested navigation to Expenses, Analysis, and Settings.",
         "Future reconciliation, recurrence, month-close, and synchronization destinations must remain unpublished until their data, safety, and recovery contracts are complete."
+      ]
+    },
+    {
+      "id": "evidence-household-feature-request-2026-09-18",
+      "type": "brief",
+      "location": "Conversation with the product owner, 2026-09-18",
+      "confidence": "canonical",
+      "findings": [
+        "The product owner said the household expenses element still needs a large reinforcement and does not yet feel like its own element or feature",
+        "Offered a destination of its own in the rail, a full screen inside Overview, or reinforcement where it already lives, he chose the destination, having been told it changes the eight-route principle and needs the identity gate",
+        "He states the household flow as: both deposit into a joint account, the house is charged to a credit card that is usually his, and the card is settled at the start of the next month from what was deposited on the 30th",
+        "He states that a shared profile draws on a personal profile's accounts, and that a personal account can fund a shared account living in the shared profile"
       ]
     }
   ],
@@ -390,6 +402,21 @@
         "Navigation, route architecture and nested hashes stay frozen for this change",
         "Every behavioural addendum of Harmony Contract 2.2.57 (§11–§69) remains binding; a regression in any of them fails the rebuild",
         "Release-grade human identity freeze remains deferred; the manifest stays at approved"
+      ]
+    },
+    {
+      "id": "decision-household-destination",
+      "gate": "system",
+      "owner": "User / product owner",
+      "timestamp": "2026-09-18T00:00:00-05:00",
+      "rationale": "Asked how much weight the household should carry, the product owner chose a destination of its own in the rail over a screen inside Overview, having been told it changes the eight-route principle and needs this gate. His words: the household still does not feel like its own element or feature. A band hanging off Overview cannot carry a feature, so the route exists; it stays absent on a personal profile so the stable eight remain stable for one person.",
+      "status": "approved",
+      "evidence_ids": [
+        "evidence-household-feature-request-2026-09-18"
+      ],
+      "conditions": [
+        "compile-app-identity must regenerate the manifest hash and every mirrored artifact before this version is called reproducible",
+        "Household must not become a second place to do what Expenses, Accounts, or Cards already own"
       ]
     }
   ],
@@ -1001,10 +1028,12 @@
   },
   "architecture": {
     "navigation": {
-      "principle": "A governed 208px expandable app rail owns eight stable top-level routes while contextual tabs own task-specific second levels; canonical hashes preserve location, aliases preserve continuity, and no navigation level is duplicated.",
+      "principle": "A governed 208px expandable app rail owns eight stable top-level routes, plus a ninth that exists only while a shared profile is active; contextual tabs own task-specific second levels; canonical hashes preserve location, aliases preserve continuity, and no navigation level is duplicated.",
       "rules": [
-        "Desktop top-level order is Overview, Income, Expenses, Accounts, Cards, Goals, Analysis, and Settings; the current route uses its governed domain hue with icon and text",
+        "Desktop top-level order is Overview, Income, Expenses, Accounts, Cards, Goals, Analysis, and Settings; a shared profile inserts Household in second position, directly after Overview; the current route uses its governed domain hue with icon and text",
         "Expenses owns Movements plus Categories and plans; Analysis owns Indicators, Trends, Plan versus actual, Spending patterns, and Reports; Settings owns Appearance, Profiles, and Data and backup",
+        "Household exists only while the active profile is shared and is absent from a personal profile, so the eight-route promise holds unchanged for a single person; it owns Summary, Split, and Contributions, and its canonical hash is hogar",
+        "Household never duplicates a task another route owns: entering a movement stays with Add movement and Expenses, account balances stay with Accounts, and statement mechanics stay with Cards; Household answers only what the house cost, who put it in, and whether it is covered",
         "The active domain may expose the same contextual tabs in the expanded rail and in a compact in-workbench tablist, but both representations share one selected state and one controlled panel",
         "Canonical hashes use tarjetas, metas, indicadores, plan, and patrones-gasto; legacy credito, ahorros, lectura, presupuesto, and patrones hashes resolve to the same task for at least one major application version",
         "Month context is decided by route and subtab: expense movements are monthly, while global Categories and plans never display or calculate an implicit hidden period",
@@ -1103,7 +1132,7 @@
           "path": "src/generated/tokens.css",
           "ownership": "generated",
           "status": "verified",
-          "identity_version": "3.0.0",
+          "identity_version": "3.1.0",
           "manifest_hash": "sha256:f38f59fbd4bea61b86c9213b9ecfdf29c53df906349fa64522a7c885beb8ddc8"
         },
         {
@@ -1112,7 +1141,7 @@
           "path": "public/generated/flowtracker-mark.svg",
           "ownership": "generated",
           "status": "verified",
-          "identity_version": "3.0.0",
+          "identity_version": "3.1.0",
           "manifest_hash": "sha256:f38f59fbd4bea61b86c9213b9ecfdf29c53df906349fa64522a7c885beb8ddc8"
         },
         {
@@ -1121,7 +1150,7 @@
           "path": "docs/generated/identity-reference.md",
           "ownership": "generated",
           "status": "verified",
-          "identity_version": "3.0.0",
+          "identity_version": "3.1.0",
           "manifest_hash": "sha256:f38f59fbd4bea61b86c9213b9ecfdf29c53df906349fa64522a7c885beb8ddc8"
         },
         {
@@ -1130,7 +1159,7 @@
           "path": ".identity-build/generation-record.json",
           "ownership": "generated",
           "status": "verified",
-          "identity_version": "3.0.0",
+          "identity_version": "3.1.0",
           "manifest_hash": "sha256:f38f59fbd4bea61b86c9213b9ecfdf29c53df906349fa64522a7c885beb8ddc8"
         }
       ]
@@ -1227,7 +1256,7 @@
       "path": "src/generated/tokens.css",
       "ownership": "generated",
       "status": "verified",
-      "identity_version": "3.0.0",
+      "identity_version": "3.1.0",
       "manifest_hash": "sha256:f38f59fbd4bea61b86c9213b9ecfdf29c53df906349fa64522a7c885beb8ddc8"
     },
     {
@@ -1236,7 +1265,7 @@
       "path": "public/generated/flowtracker-mark.svg",
       "ownership": "generated",
       "status": "verified",
-      "identity_version": "3.0.0",
+      "identity_version": "3.1.0",
       "manifest_hash": "sha256:f38f59fbd4bea61b86c9213b9ecfdf29c53df906349fa64522a7c885beb8ddc8"
     },
     {
@@ -1245,7 +1274,7 @@
       "path": "public/generated/flowtracker-lockup.svg",
       "ownership": "generated",
       "status": "verified",
-      "identity_version": "3.0.0",
+      "identity_version": "3.1.0",
       "manifest_hash": "sha256:f38f59fbd4bea61b86c9213b9ecfdf29c53df906349fa64522a7c885beb8ddc8"
     },
     {
@@ -1254,7 +1283,7 @@
       "path": "docs/generated/identity-reference.md",
       "ownership": "generated",
       "status": "verified",
-      "identity_version": "3.0.0",
+      "identity_version": "3.1.0",
       "manifest_hash": "sha256:f38f59fbd4bea61b86c9213b9ecfdf29c53df906349fa64522a7c885beb8ddc8"
     },
     {
@@ -1263,7 +1292,7 @@
       "path": ".identity-build/generation-record.json",
       "ownership": "generated",
       "status": "verified",
-      "identity_version": "3.0.0",
+      "identity_version": "3.1.0",
       "manifest_hash": "sha256:f38f59fbd4bea61b86c9213b9ecfdf29c53df906349fa64522a7c885beb8ddc8"
     }
   ],
