@@ -675,7 +675,7 @@ function Household({ tab, doc, monthKey, members }: { tab: string; doc: ProfileD
               } : undefined}
             />
           </div>
-          <div className="span-12">
+          <div className="span-7">
             <HouseholdDues
               householdName="la casa"
               rows={dues.map((due) => ({
@@ -689,7 +689,7 @@ function Household({ tab, doc, monthKey, members }: { tab: string; doc: ProfileD
               }))}
             />
           </div>
-          <div className="span-12">
+          <aside className="span-5">
             <HouseholdComposition
               emptyLabel="Todavía no hay gastos de la casa registrados este mes."
               rows={composition.map((slice) => ({
@@ -700,7 +700,7 @@ function Household({ tab, doc, monthKey, members }: { tab: string; doc: ProfileD
                 color: colorVar(doc.categories.find((category) => category.id === slice.categoryId)?.colorRole ?? "other")
               }))}
             />
-          </div>
+          </aside>
         </div>
       )}
     </div>

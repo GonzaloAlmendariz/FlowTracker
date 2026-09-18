@@ -520,3 +520,57 @@ would be a governed value with a single use, which §V3.2 forbids.
 - Tabs with more than one rank-1 region: **0**.
 - New spacing, radius or tier values introduced by Hogar: **0**.
 - Outer-frame delta of the band across `0/1/few/many`: **0 px**, as §V3.12.
+
+## §V3.14 Amendment — the personal margin band, and two notices (contract v3.3)
+
+Three regions shipped after §V3.13 and need declaring. Two of them are *notices*, a shape
+this contract had not governed before, and the rule they need is mostly about restraint.
+
+### The personal margin band — Inicio, personal profile
+
+| Route | Band 1 | Band 2 | Band 3 | Regime |
+| --- | --- | --- | --- | --- |
+| **Inicio · Tarjetas · personal profile that shares a house** | `H` margin band **12** | bank-card carousel **12** | recent movements **7** + budget pulse **5** | Presentation |
+
+It is Band 1 and the dominant region for the same reason the household band is on a shared
+profile: for somebody who shares a house, what is left after the house is the first honest
+figure of the month, and the salary alone reads higher than the truth.
+
+**MUST:** it renders **only** when the profile belongs to a household. On a personal profile
+with no house the salary already reads true, and a band restating it is noise, not reassurance.
+Its three parts (in, to the house, everything else) are one governed row that wraps; the
+headline figure is the only one at the display step, exactly as §V3.12 rules the household band.
+
+### Notices — a governed shape, deliberately quiet
+
+A notice is a single paragraph inside the section it concerns. Two exist: the house-income
+warning in Hogar · Aportes, and the reach limit under the due dates.
+
+**MUST:**
+
+1. A notice is **never its own band and never its own surface**. It lives inside the region it
+   is about, because a notice that needs its own place in the composition is not a notice — it
+   is a feature that has not been designed yet.
+2. At most **one** notice per region. A second one means the region is doing two jobs.
+3. A notice states what happened, why it matters, and what could be done, in that order, and
+   **does not decide** that anything is wrong. The house-income one exists precisely because a
+   house can genuinely be paid.
+4. It carries **no colour of alarm**. Both use the neutral surface and the muted ink; the
+   overdue marker in the dues list is a rule and a weight, never red.
+5. A limit the product cannot escape is stated **in the interface**, not only in the docs — the
+   alerts say that nothing arrives while the app is closed.
+
+### Metrics Mode B will hold
+
+- Notices rendered as their own band or surface: **0**.
+- Notices per region: **≤ 1**.
+- Margin bands on a profile with no household: **0**.
+- New spacing, radius or tier values introduced by any of the three: **0**.
+
+### Drift corrected while writing this
+
+§V3.13 declares Band 2 of Hogar · Resumen as `coverage detail 7 + the month's house spending 5`.
+The implementation had stacked three full-width regions instead, which pushes the month's
+composition below the fold and works against the ten-second bar. The code was brought back to
+the contract rather than the contract to the code: measured at the desktop window, Band 1 spans
+953 px and Band 2 sits as 546 + 383 on one line, with no horizontal scroll.
