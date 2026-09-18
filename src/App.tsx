@@ -556,7 +556,7 @@ export default function App() {
             {route === "hogar" && <Household tab={subTab} doc={doc} monthKey={monthKey} members={householdMembers} />}
             {route === "overview" && <Overview tab={subTab} doc={doc} monthKey={monthKey} transactions={visibleTransactions} categories={categories} totals={totals} household={ownHousehold} onAdd={openMovement} onNavigate={navigate} isSharedProfile={householdMembers.length > 0} />}
             {route === "ingresos" && <IncomeView tab={subTab} doc={doc} monthKey={monthKey} transactions={visibleTransactions} categories={categories} onAdd={openMovement} onEdit={editMovement} onDelete={deleteMovement} />}
-            {route === "gastos" && <ExpensesView tab={subTab} doc={doc} monthKey={monthKey} transactions={visibleTransactions} categories={categories} onAdd={openMovement} onEdit={editMovement} onDelete={deleteMovement} searchRequest={expenseSearchRequest} />}
+            {route === "gastos" && <ExpensesView tab={subTab} doc={doc} monthKey={monthKey} transactions={visibleTransactions} categories={categories} onAdd={openMovement} onEdit={editMovement} onDelete={deleteMovement} searchRequest={expenseSearchRequest} shared={householdMembers.length > 0} />}
             {route === "cuentas" && <AccountsView tab={subTab} doc={doc} profile={snapshot.registry.profiles.find((profile) => profile.id === snapshot.registry.activeProfileId)} profiles={snapshot.registry.profiles} household={ownHousehold} />}
             {route === "tarjetas" && <CreditView doc={doc} tab={subTab} shared={householdMembers.length > 0} />}
             {route === "metas" && <SavingsView doc={doc} />}

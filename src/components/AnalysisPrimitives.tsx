@@ -343,7 +343,7 @@ export function AnalysisFinancialHealthInstrument({
                 </article>
               ))}
             </div>
-          ) : <div className="panel-empty"><strong>Sin tarjetas activas</strong><span>Cuando registres una tarjeta, verás aquí su línea ocupada y próximo vencimiento.</span></div>}
+          ) : <div className="panel-empty"><strong>{shared ? "La casa no tiene tarjetas" : "Sin tarjetas activas"}</strong><span>{shared ? "Cada miembro lleva las suyas en su propio libro; aquí sólo se ve lo que aportó a la casa." : "Cuando registres una tarjeta, verás aquí su línea ocupada y próximo vencimiento."}</span></div>}
         </div>
       </DomainPanel>
 
@@ -370,7 +370,7 @@ export function AnalysisFinancialHealthInstrument({
                   </li>
                 ))}
               </ol>
-            ) : <div className="panel-empty"><strong>Sin fechas próximas</strong><span>No hay reglas de caja ni pagos de tarjeta conocidos en los próximos 30 días.</span></div>}
+            ) : <div className="panel-empty"><strong>Sin fechas próximas</strong><span>{shared ? "No hay pagos de la casa con fecha conocida en los próximos 30 días." : "No hay reglas de caja ni pagos de tarjeta conocidos en los próximos 30 días."}</span></div>}
             {forecastRows.length > 8 && <small className="analysis-forecast-more">+{forecastRows.length - 8} eventos adicionales incluidos en el gráfico</small>}
           </div>
         </div>
