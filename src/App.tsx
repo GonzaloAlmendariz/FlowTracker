@@ -561,7 +561,7 @@ export default function App() {
             {route === "cuentas" && <AccountsView tab={subTab} doc={doc} profile={snapshot.registry.profiles.find((profile) => profile.id === snapshot.registry.activeProfileId)} profiles={snapshot.registry.profiles} household={ownHousehold} />}
             {route === "tarjetas" && <CreditView doc={doc} tab={subTab} />}
             {route === "metas" && <SavingsView doc={doc} />}
-            {route === "analisis" && <AnalysisView tab={subTab} doc={doc} monthKey={monthKey} transactions={visibleTransactions} categories={categories} netWorth={netWorth} accrual={accrual} baseCurrency={activeProfileCurrency} />}
+            {route === "analisis" && <AnalysisView tab={subTab} doc={doc} monthKey={monthKey} transactions={visibleTransactions} categories={categories} netWorth={netWorth} accrual={accrual} baseCurrency={activeProfileCurrency} isSharedProfile={householdMembers.length > 0} />}
             {route === "settings" && <SettingsView tab={subTab} document={doc} motion={motion} compact={compact} theme={theme} startDayOfMonth={startDayOfMonth} manualFxRate={doc.preferences.manualFxRate} setManualFxRate={setManualFxRate} currencies={activeCurrencies(doc)} currencyView={doc.preferences.combinedCurrencyView ? "__combined__" : doc.preferences.preferredCurrency ?? activeProfileCurrency} setCurrencyView={setCurrencyView} canCombine={Boolean(doc.preferences.manualFxRate)} setTheme={setTheme} setMotion={setMotion} setCompact={setCompact} setStartDayOfMonth={setStartDayOfMonth} onExport={exportBackup} onRestore={restoreBackup} onReset={() => { const reset = store.resetActiveToSeed(); setToast({ message: reset ? "Datos y preferencias restablecidos al conjunto inicial." : store.getSnapshot().notice?.message ?? "No se pudieron restablecer los datos.", tone: reset ? "success" : "error" }); return reset; }} profiles={snapshot.registry.profiles} activeProfileId={snapshot.registry.activeProfileId} />}
           </fx.div>
         )}
@@ -789,7 +789,7 @@ function composicionSegments(transactions: DisplayTx[], categories: DisplayCateg
 
 const MEDIUM_CHART_COLORS = KIT_MEDIUM_CHART_COLORS;
 
-function AnalysisView({ tab, doc, monthKey, transactions, categories, netWorth, accrual, baseCurrency }: { tab: string; doc: ProfileDocument; monthKey: string; transactions: DisplayTx[]; categories: DisplayCategory[]; netWorth: CurrencyAmount[]; accrual: AccrualCashView[]; baseCurrency: string }) {
+function AnalysisView({ tab, doc, monthKey, transactions, categories, netWorth, accrual, baseCurrency, isSharedProfile }: { tab: string; doc: ProfileDocument; monthKey: string; transactions: DisplayTx[]; categories: DisplayCategory[]; netWorth: CurrencyAmount[]; accrual: AccrualCashView[]; baseCurrency: string; isSharedProfile: boolean }) {
   const [trendHorizon, setTrendHorizon] = useState<TrendHorizon>("month");
   // Análisis reads ONE currency at a time: mixing PEN and USD into a single figure
   // would need an exchange rate the app refuses to invent (ADR-0003).
@@ -960,16 +960,17 @@ function AnalysisView({ tab, doc, monthKey, transactions, categories, netWorth, 
         <AnalysisIndicatorsInstrument
           kpis={<>
             <KpiTile
-              label="Patrimonio neto"
+              label={isSharedProfile ? "Lo que la casa tiene" : "Patrimonio neto"}
               value={netWorthForCurrency?.label ?? analysisFormat.format(0)}
-              trend={nwTrend.length >= 2 ? { direction: nwUp ? "up" : "down", text: nwUp ? "en alza" : "a la baja", status: nwUp ? "success" : "danger" } : undefined}
-              spark={nwTrend.map((t) => t.minor)}
+              detail={isSharedProfile ? "Es de sus miembros, no de la casa" : undefined}
+              trend={!isSharedProfile && nwTrend.length >= 2 ? { direction: nwUp ? "up" : "down", text: nwUp ? "en alza" : "a la baja", status: nwUp ? "success" : "danger" } : undefined}
+              spark={isSharedProfile ? undefined : nwTrend.map((t) => t.minor)}
               sparkSummary="Patrimonio neto de los últimos 6 meses"
             />
             <KpiTile
               label="Ritmo de gasto"
               value={`${pace.pacePercent}%`}
-              trend={pace.averageMinor > 0 ? { direction: paceOver ? "up" : "down", text: paceOver ? "sobre tu ritmo" : "bajo tu ritmo", status: paceOver ? "danger" : "success" } : undefined}
+              trend={pace.averageMinor > 0 ? { direction: paceOver ? "up" : "down", text: paceOver ? (isSharedProfile ? "sobre el ritmo de la casa" : "sobre tu ritmo") : (isSharedProfile ? "bajo el ritmo de la casa" : "bajo tu ritmo"), status: paceOver ? "danger" : "success" } : undefined}
               detail={`Proyección de cierre ${formatMoney(pace.projectedMinor, analysisCurrency)} · promedio ${formatMoney(pace.averageMinor, analysisCurrency)}`}
             />
             <KpiTile
@@ -998,6 +999,7 @@ function AnalysisView({ tab, doc, monthKey, transactions, categories, netWorth, 
           analytics={(
             <Suspense fallback={<ChartLoading label="Cargando panorama financiero…" />}>
               <AnalysisFinancialHealthInstrument
+              shared={isSharedProfile}
                 netWorthChart={<NetWorthHistoryChart
                 unit={unitSymbol}
                   holdings={netWorthHistory.map((point) => point.holdingsMinor / 100)}

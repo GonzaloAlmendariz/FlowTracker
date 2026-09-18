@@ -80,6 +80,7 @@ export function AccountsView({ doc, profile, profiles = [], household, tab = "re
   const liquidity = accountLiquidityViews(doc);
   const netWorth = netWorthView(doc);
   const nwTrend = netWorthTrend(doc, 6);
+  const isShared = profile?.kind === "shared";
   // "Me lo deben": informational only — the money already left the account, so it is
   // never added to net worth.
   const openReceivables = receivables(doc).filter((item) => item.pendingMinor > 0);
@@ -166,16 +167,22 @@ export function AccountsView({ doc, profile, profiles = [], household, tab = "re
   return (
     <div className="domain-view" id="accounts-panel" role="tabpanel" aria-label={active === "movimientos" ? "Movimientos de Cuentas" : "Resumen de Cuentas"}>
       {active === "resumen" && <div className="domain-kpis">
+        {/* A house owns nothing. By the identity in ADR-0009 everything it holds belongs
+            to its members — Σ positions = joint account + cash box — so its own net worth
+            is zero by construction. Calling the joint balance "patrimonio neto · en alza"
+            celebrates somebody else's money, and a rising trend on it is worse: it reads
+            as the house getting richer when it is only holding more of theirs. */}
         {netWorth.length ? netWorth.map((n, i) => (
           <KpiTile
             key={n.currency}
-            label={`Patrimonio neto · ${n.currency}`}
+            label={isShared ? `Lo que la casa tiene · ${n.currency}` : `Patrimonio neto · ${n.currency}`}
             value={n.label}
-            trend={i === 0 && nwTrend.some((t) => t.minor !== 0) ? { direction: nwUp ? "up" : "down", text: nwUp ? "en alza" : "a la baja", status: nwUp ? "success" : "danger" } : undefined}
-            spark={i === 0 && nwTrend.some((t) => t.minor !== 0) ? nwTrend.map((t) => t.minor) : undefined}
+            detail={isShared ? "Es de sus miembros, no de la casa" : undefined}
+            trend={!isShared && i === 0 && nwTrend.some((t) => t.minor !== 0) ? { direction: nwUp ? "up" : "down", text: nwUp ? "en alza" : "a la baja", status: nwUp ? "success" : "danger" } : undefined}
+            spark={!isShared && i === 0 && nwTrend.some((t) => t.minor !== 0) ? nwTrend.map((t) => t.minor) : undefined}
             sparkSummary="Patrimonio neto de los últimos 6 meses"
           />
-        )) : <KpiTile label="Patrimonio neto" value="—" />}
+        )) : <KpiTile label={isShared ? "Lo que la casa tiene" : "Patrimonio neto"} value="—" />}
         <KpiTile label="Cuentas activas" value={String(accounts.length)} detail="Bancos, efectivo y billeteras con saldo propio" />
         {combinedNetWorth && (
           <KpiTile
