@@ -749,7 +749,54 @@ export class FlowStore {
     const doc = this.snapshot.document;
     const hasLiveRefunds = doc.movements.some((movement) => movement.deletedAt == null && movement.kind === "expense" && movement.refundOf === id);
     if (hasLiveRefunds) return this.reject("Retira primero los reembolsos asociados a este gasto.", "blocked");
-    return this.commit({ ...doc, movements: tombstone(doc.movements, id) });
+
+    /* Un adelanto de la casa NO es un movimiento: son tres piernas que describen un
+     * solo hecho —el gasto contra la caja, la reposición que la deja en cero, y lo
+     * que salió del bolsillo de quien puso la plata— unidas por `linkId`. Borrar una
+     * sola dejaba la caja con el adelanto y sin el gasto, rompiendo el invariante
+     * madre del ADR-0009 (la caja vale CERO en toda fecha), y dejaba a quien pagó
+     * figurando como acreedor de algo que la casa ya no reconoce. Medido en el
+     * navegador el 2026-09-19, con el aviso diciendo «el balance y los reportes
+     * fueron recalculados»: tranquilizador y falso.
+     *
+     * Se borra el hecho entero o no se borra nada. */
+    const target = doc.movements.find((movement) => movement.id === id);
+    const linkId = target?.linkId;
+    if (!linkId) return this.commit({ ...doc, movements: tombstone(doc.movements, id) });
+
+    const t = now();
+    const drop = (list: Movement[]): Movement[] => list.map((movement) =>
+      movement.linkId === linkId && movement.deletedAt == null ? { ...movement, deletedAt: t, updatedAt: t } : movement);
+
+    // La pierna del otro libro: la del miembro que adelantó, o la de la casa.
+    const otherId = this.linkedProfileIdFor(doc, linkId);
+    const other = otherId ? this.repo.loadProfile(otherId) : undefined;
+    if (other && other.movements.some((movement) => movement.linkId === linkId && movement.deletedAt == null)) {
+      const write = this.repo.saveProfile({ ...other, movements: drop(other.movements), meta: { updatedAt: t, schemaVersion: SCHEMA_VERSION } });
+      if (!write.ok) return this.reportWriteFailure(write);
+      const committed = this.commit({ ...doc, movements: drop(doc.movements) });
+      // Si la propia falla tras haber escrito la ajena, se revierte la ajena: mejor
+      // ninguna borrada que media.
+      if (!committed) this.repo.saveProfile(other);
+      else this.broadcast(other.profileId, t);
+      return committed;
+    }
+    return this.commit({ ...doc, movements: drop(doc.movements) });
+  }
+
+  /** El perfil al otro lado de un `linkId`: la casa nombra al miembro en la pierna de
+   *  reposición, y el libro del miembro nombra a la casa en su propia pierna. */
+  private linkedProfileIdFor(doc: ProfileDocument, linkId: string): string | undefined {
+    for (const movement of doc.movements) {
+      if (movement.linkId !== linkId) continue;
+      if (movement.kind === "expense" && movement.advanceFor) return movement.advanceFor;
+      if (movement.kind === "expense" && movement.forHousehold) return movement.forHousehold.profileId;
+      if (movement.kind === "transfer") {
+        const side = movement.from.profileId ?? movement.to.profileId;
+        if (side && side !== doc.profileId) return side;
+      }
+    }
+    return undefined;
   }
 
   restoreMovement(id: string): boolean {
