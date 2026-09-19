@@ -587,7 +587,24 @@ try {
     .then(() => true, () => false);
   record("profile-hub-reopen-focus-return", focusReturned, "The persistent rail entry reopens the hub and receives focus again after Escape.");
 } catch (error) {
-  record("fatal", false, error instanceof Error ? error.stack ?? error.message : String(error));
+  // A stack alone says WHERE it died, never WHY. This run crashes about one time in
+  // three and the stack alone kept sending us after the wrong causes: a stray modal
+  // blocking the page, a row remounting, the window being too small, Chromium
+  // throttling animation frames — four hypotheses, all refuted by measurement, three of
+  // them only AFTER the evidence below existed. So the page state goes in the report
+  // and the next crash argues for itself.
+  const pageState = await page.evaluate(() => ({
+    backdrop: Boolean(document.querySelector(".dialog-backdrop")),
+    openDialog: document.querySelector('[role="dialog"]')?.getAttribute("aria-label")
+      ?? document.querySelector(".movement-dialog") ? "movement-dialog" : null,
+    profileHub: Boolean(document.querySelector(".profile-hub")),
+    activeElement: document.activeElement?.getAttribute("aria-label") ?? document.activeElement?.tagName ?? null,
+    hash: location.hash
+  })).catch(() => null);
+  record("fatal", false, {
+    error: error instanceof Error ? error.stack ?? error.message : String(error),
+    pageState
+  });
 } finally {
   await browser.close();
 }
