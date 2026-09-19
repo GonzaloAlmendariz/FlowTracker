@@ -130,10 +130,18 @@ como `toHouseholdMinor` para poder responder «cuánto de mi sueldo se fue a la 
 su pregunta del 2026-09-17, la de «me quedan como 400». Si pasa a ser un gasto normal,
 se mezcla con su consumo propio y esa lectura se rompe.
 
-**Y hay una trampa peor que evitar:** si la pierna privada llevara `categoryId` de casa,
-esa categoría entraría en el `byCategory` de su libro personal. Su «Comida» personal
-sumaría la comida de la casa, que ya está contada en el libro de la casa. Dos libros
-contando el mismo plato.
+**Corrección a lo que escribí primero aquí:** dije que poner la categoría de la casa en
+la pierna privada duplicaría su «Comida» personal. **Es falso** y conviene que quede
+dicho: `byCategory` ya excluye los adelantos mediante `isOwnSpend`, y además sólo lee
+gastos, no transferencias. La razón de verdad para un campo descriptivo es otra, y es
+la misma que la de `paidWith.label`: **un id de categoría de la casa no se puede
+resolver desde el libro personal**, porque cada perfil tiene sus propias categorías.
+Mostrarlo daría un hueco o un id crudo.
+
+**Y midiendo esto apareció un fallo real, ya arreglado (`476ef79`):** un adelanto con
+TARJETA y una categoría que sólo existe en la casa —«Limpieza», «Mascota», o cualquiera
+que ellos creen— se rechazaba entero, porque esa pierna se valida contra el libro
+personal. Era su flujo más común.
 
 **Lo que sí hay que hacer:** un campo DESCRIPTIVO en la pierna privada —para qué casa
 es y de qué tipo de gasto se trató— que la pantalla pueda mostrar y que NINGÚN selector
