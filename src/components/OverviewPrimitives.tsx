@@ -1,3 +1,4 @@
+import { useState } from "react";
 import type { DisplayCategory, DisplayTx } from "../state/display";
 import { ProgressTrack } from "./ProgressTrack";
 import { SectionHeading } from "./ProductPrimitives";
@@ -311,13 +312,32 @@ export interface DueRow {
   amountLabel: string;
   whenLabel: string;
   overdue: boolean;
+  /** The expected amount, as a plain editable string ("320.00"). A recurring rule
+   *  states what usually repeats, not what was actually charged: the water bill is
+   *  never the same twice. */
+  amountDraft: string;
+  /** Present only when this due CAN be recorded from here: the rule must name a
+   *  category and a payment method, or `postRecurrence` refuses it. */
+  postable: boolean;
 }
 
 // What is about to fall due, and what passed with nothing recorded. The voice is
 // factual on purpose (see src/lib/guidance.ts): it says what and when, and does not
 // advise, scold or dramatise. The limit is stated out loud rather than implied — an
 // alert that only exists while the app is open has to admit it.
-export function HouseholdDues({ rows, householdName }: { rows: readonly DueRow[]; householdName: string }) {
+export function HouseholdDues({ rows, householdName, onPost }: {
+  rows: readonly DueRow[];
+  householdName: string;
+  /** Records the due and returns nothing, or returns why it could not — the amount
+   *  did not parse, or the store refused it. The message belongs beside the field
+   *  that produced it, not in a notice somewhere else on the page. */
+  onPost?: (ruleId: string, amount: string) => string | undefined;
+}) {
+  /* Drafts live here and not in the row, because a row is recomputed from the
+   * document on every keystroke: keeping the typed amount in the data would make it
+   * vanish as you type. Keyed by rule id, and only the edited ones are held. */
+  const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const [errors, setErrors] = useState<Record<string, string>>({});
   if (rows.length === 0) return null;
   return (
     <section className="paper-section household-dues" aria-label={`Pagos de ${householdName}`}>
@@ -328,6 +348,33 @@ export function HouseholdDues({ rows, householdName }: { rows: readonly DueRow[]
             <strong>{row.label}</strong>
             <span>{row.amountLabel}</span>
             <small>{row.whenLabel}</small>
+            {onPost && row.postable && (
+              <div className="due-post">
+                {/* The amount is editable because a rule states what REPEATS, not what
+                    was charged. Posting the expected figure when the bill came in
+                    higher would put a number nobody saw into the ledger. */}
+                <label className="input-affix">
+                  <span className="sr-only">Monto de {row.label}</span>
+                  <b>S/</b>
+                  <input
+                    inputMode="decimal"
+                    value={drafts[row.id] ?? row.amountDraft}
+                    onChange={(event) => { setDrafts((current) => ({ ...current, [row.id]: event.target.value })); setErrors((current) => { const next = { ...current }; delete next[row.id]; return next; }); }}
+                    placeholder="0.00"
+                    aria-invalid={Boolean(errors[row.id])}
+                  />
+                </label>
+                {/* `button-secondary` y no `.chip`: un chip es un relleno rápido, y esto
+                    escribe plata en el libro. El tamaño del control dice qué pesa. */}
+                <button type="button" className="button-secondary" onClick={() => {
+                  const failure = onPost(row.id, drafts[row.id] ?? row.amountDraft);
+                  if (failure) { setErrors((current) => ({ ...current, [row.id]: failure })); return; }
+                  setErrors((current) => { const next = { ...current }; delete next[row.id]; return next; });
+                  setDrafts((current) => { const next = { ...current }; delete next[row.id]; return next; });
+                }}>Registrar este gasto</button>
+                {errors[row.id] && <small className="due-post-error" role="alert">{errors[row.id]}</small>}
+              </div>
+            )}
           </li>
         ))}
       </ul>

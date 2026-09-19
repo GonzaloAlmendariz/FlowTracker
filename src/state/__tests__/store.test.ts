@@ -1267,6 +1267,20 @@ describe("registrar un vencimiento previsto", () => {
     expect(store.getSnapshot().document.movements[0]!.amountMinor).toBe(14_350);
   });
 
+  /* Medido en el navegador el 2026-09-19: con el monto editado, la propuesta seguía
+   * en la lista. `upcomingHouseholdDues` comparaba contra el monto ESPERADO, y el
+   * agua nunca llega dos veces igual — que es la razón de que el campo sea editable.
+   * El vínculo con la regla es prueba explícita; el monto era una coincidencia. */
+  it("deja de proponerlo aunque el monto registrado no sea el esperado", () => {
+    const { store, rule } = setup();
+    const before = upcomingHouseholdDues(store.getSnapshot().document, "2026-09-20").some((due) => due.ruleId === rule.id);
+
+    store.postRecurrence({ ruleId: rule.id, date: "2026-09-20", amountMinor: 14_350 });
+
+    const after = upcomingHouseholdDues(store.getSnapshot().document, "2026-09-20").some((due) => due.ruleId === rule.id);
+    expect([before, after]).toEqual([true, false]);
+  });
+
   it("no registra dos veces el mismo vencimiento", () => {
     const { store, rule } = setup();
     expect(store.postRecurrence({ ruleId: rule.id, date: "2026-09-20" })).toBe(true);
@@ -1298,5 +1312,29 @@ describe("registrar un vencimiento previsto", () => {
 
     expect(store.postRecurrence({ ruleId: rule.id, date: "2026-09-20", amountMinor: 0 })).toBe(false);
     expect(store.postRecurrence({ ruleId: rule.id, date: "2026-09-20", amountMinor: -500 })).toBe(false);
+  });
+
+  /* La pantalla decide si muestra el botón con `rule.categoryId && rule.paymentMethod`.
+   * Si ese predicado y lo que el store rechaza se separan, el botón aparece y falla
+   * —o se esconde donde habría funcionado—. Estas dos pruebas atan el par. */
+  it("rechaza una regla sin categoría, que es cuando la pantalla esconde el botón", () => {
+    const store = freshStore();
+    const account = store.getSnapshot().document.accounts[0]!.id;
+    expect(store.upsertRecurringRule({
+      type: "expense", label: "Agua", amountMinor: 8_000, cadence: "monthly", dueDay: 20,
+      paymentMethod: "debit", accountId: account
+    })).toBe(true);
+    const rule = store.getSnapshot().document.recurringRules[0]!;
+
+    expect(Boolean(rule.categoryId && rule.paymentMethod)).toBe(false);
+    expect(store.postRecurrence({ ruleId: rule.id, date: "2026-09-20" })).toBe(false);
+    expect(store.getSnapshot().notice?.message).toMatch(/categoría o medio de pago/);
+  });
+
+  it("acepta la regla completa, que es cuando la pantalla sí muestra el botón", () => {
+    const { store, rule } = setup();
+
+    expect(Boolean(rule.categoryId && rule.paymentMethod)).toBe(true);
+    expect(store.postRecurrence({ ruleId: rule.id, date: "2026-09-20" })).toBe(true);
   });
 });

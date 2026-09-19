@@ -701,15 +701,33 @@ function Household({ tab, doc, monthKey, members }: { tab: string; doc: ProfileD
           <div className="span-7">
             <HouseholdDues
               householdName="la casa"
-              rows={dues.map((due) => ({
-                id: due.ruleId,
-                label: due.label,
-                amountLabel: formatMoney(due.amountMinor, month.currency),
-                whenLabel: due.overdue
-                  ? `venció el ${dayMonthLabel(due.dueOn)} y no hay nada registrado`
-                  : due.daysAway === 0 ? "vence hoy" : due.daysAway === 1 ? "vence mañana" : `vence en ${due.daysAway} días · ${dayMonthLabel(due.dueOn)}`,
-                overdue: due.overdue
-              }))}
+              /* Nada se postea solo. Lo que vence es una PROPUESTA con su botón y su
+                 monto editable — la decisión de Gonzalo del 2026-09-19 sobre el punto 5:
+                 se gana el círculo cerrado sin ganar un libro que se escribe solo. */
+              onPost={(ruleId, amount) => {
+                const due = dues.find((candidate) => candidate.ruleId === ruleId);
+                if (!due) return "Ese vencimiento ya no está en la lista.";
+                const minor = parseMoneyToMinor(amount, month.currency);
+                if (!minor || minor <= 0) return "Escribe un monto mayor que cero.";
+                if (store.postRecurrence({ ruleId, date: due.dueOn, amountMinor: minor })) return undefined;
+                return store.getSnapshot().notice?.message ?? "No se pudo registrar el gasto.";
+              }}
+              rows={dues.map((due) => {
+                const rule = doc.recurringRules.find((candidate) => candidate.id === due.ruleId);
+                return {
+                  id: due.ruleId,
+                  label: due.label,
+                  amountLabel: formatMoney(due.amountMinor, month.currency),
+                  amountDraft: (due.amountMinor / 100).toFixed(2),
+                  // `postRecurrence` rechaza una regla sin categoría o sin medio de pago.
+                  // El botón no aparece para prometer algo que el store va a negar.
+                  postable: Boolean(rule?.categoryId && rule?.paymentMethod),
+                  whenLabel: due.overdue
+                    ? `venció el ${dayMonthLabel(due.dueOn)} y no hay nada registrado`
+                    : due.daysAway === 0 ? "vence hoy" : due.daysAway === 1 ? "vence mañana" : `vence en ${due.daysAway} días · ${dayMonthLabel(due.dueOn)}`,
+                  overdue: due.overdue
+                };
+              })}
             />
           </div>
           )}
