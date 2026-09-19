@@ -683,3 +683,48 @@ revisar los siete envoltorios `span-*` de `App.tsx`, no sólo el reparado.
 - Rieles derechos por región: **1**.
 - Región dominante de cada ruta compartida: responde una pregunta sobre la relación.
 - Ningún componente cuyo tema sea un instrumento en posición dominante.
+
+---
+
+## §V3.16 — MUST 2 cumplido, y la regla que lo mantiene (2026-09-19)
+
+El MUST 2 de §V3.15 («ninguna sección afirma un cero sobre la nada») está
+**cumplido y medido** en toda la app, no sólo en el hogar.
+
+| Población | Antes | Después |
+| --- | --- | --- |
+| Perfil personal vacío · 7 rutas + 9 pestañas de Análisis | 101 | **0** |
+| Perfil compartido vacío · 8 rutas + 9 pestañas | 16 | **0** |
+| Demo completa · 7 rutas + 9 pestañas | 3 | **3** (ciertos) |
+
+Los tres restantes son de una tarjeta real sin deuda en el ciclo: la tarjeta
+existe, y cero es su valor cierto. **Ése es exactamente el límite de la regla.**
+
+### La regla, enunciada para poder auditarla
+
+> **Una cifra afirma un hecho.** Cuando el hecho no existe —no hay cuenta, no hay
+> registro, no hay un mes cerrado con que comparar— la pantalla lo dice con `—` y
+> explica qué falta. Cuando el hecho existe y su valor es cero, se imprime el cero.
+
+Dos formas de aplicarla, y la elección no es de gusto:
+
+1. **Por celda** — la cifra se vuelve `—` y el detalle dice qué falta. Se usa
+   cuando el resto de la sección sí tiene algo que decir. Un día sin movimientos
+   pero con saldo arrastrado raya sus flujos y **conserva** su saldo.
+2. **Por sección** — la sección no se renderiza (cardinalidad 0, §V3.12) o se
+   reemplaza por su estado vacío. Se usa cuando la sección entera no afirma nada:
+   una tabla cuyos periodos están todos vacíos imprimiría sólo su propio eje.
+
+La convención vive en `src/data/money.ts` como `factOr(existe, cifra)` y `NO_FIGURE`,
+junto a `formatMoney`, porque la raya es **cómo se muestra una cifra ausente**.
+
+### Cómo se audita (Modo B)
+
+Contar, en cada ruta y con perfil vacío, los nodos de texto **visibles** que
+coincidan con `/S\/\s*0[.,]00/`, excluyendo los subárboles `.sr-only`. La
+exclusión no es cosmética: la tabla accesible de un gráfico es su equivalente
+textual, y si el gráfico se dibuja, la tabla dice la verdad al decir cero. Contar
+sin excluirla da 446 donde hay 87, y manda a reparar lo que no está roto.
+
+El umbral es **0 en perfil vacío**. Un cero superviviente debe estar justificado
+por escrito como el de la tarjeta sin deuda: el hecho existe y cero es su valor.
