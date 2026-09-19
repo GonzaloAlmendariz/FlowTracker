@@ -574,3 +574,112 @@ The implementation had stacked three full-width regions instead, which pushes th
 composition below the fold and works against the ten-second bar. The code was brought back to
 the contract rather than the contract to the code: measured at the desktop window, Band 1 spans
 953 px and Band 2 sits as 546 + 383 on one line, with no horizontal scroll.
+
+---
+
+## §V3.15 Enmienda — el perfil compartido es complementario, no una variante (contrato v3.2)
+
+- Estado: **dirección de Modo A, pendiente de la puerta humana** de
+  `create-app-identity` para lo que toca `architecture.navigation`.
+- Origen: dirección del dueño del producto, 2026-09-19, textual — «en el perfil de la
+  casa las protagonistas no son las tarjetas… hay que repensar por completo el perfil
+  de hogar para que sea un perfil **complementario que se comunica** con los perfiles
+  asociados a ella».
+
+### El principio que ordena el resto
+
+Un perfil personal responde **«cuánto tengo y en qué se me va»**. La casa no es esa
+pregunta con otros datos: su materia prima es **la relación entre los perfiles
+asociados**. Todo lo que se descubrió por separado ya lo dice —Crédito ahí es «con qué
+medio de quién se pagó»; el patrimonio «es de sus miembros, no de la casa»; los
+aportes, las posiciones y el reparto sólo existen porque hay dos personas—, así que
+esto no introduce una idea nueva: la nombra y la vuelve exigible.
+
+**Regla de protagonista (vinculante).** En un perfil compartido, la región dominante
+de cada ruta debe responder una pregunta **sobre la relación**, no sobre un
+instrumento. Un componente cuyo tema es un instrumento —una tarjeta, una cuenta— no
+puede ocupar la posición dominante.
+
+**Evidencia que la motiva, medida el 2026-09-19:** el carrusel de Inicio en el perfil
+compartido muestra **un (1) elemento** («1 / 1»), con flechas de anterior y siguiente
+que no llevan a ninguna parte, y presenta la cuenta común vestida de tarjeta de
+plástico («DÉBITO · •••• •••• •••• 0001»). Un componente para hojear varios
+instrumentos, mostrando uno, con la metáfora equivocada.
+
+### Catálogo de elementos del perfil compartido
+
+Anclado en los selectores que existen hoy, para que ningún esqueleto pida un dato que
+la casa no puede producir:
+
+| Elemento | Lectura que lo sostiene | Pregunta que responde |
+| --- | --- | --- |
+| Posiciones | `householdPositions` | quién está arriba y quién abajo, acumulado |
+| Reparto del mes | `householdMonth` + `householdShares` | qué le toca poner a cada uno |
+| Aportes | `householdContributions` | qué entró de verdad a la cuenta común |
+| Cobertura | `householdSettlementCoverage` | si la casa puede devolver lo adelantado |
+| Medios | `householdMedia` | con qué se pagó y de quién es |
+| Vencimientos | `upcomingHouseholdDues` | qué viene y qué venció sin registrar |
+| Composición | `byCategory` | en qué se fue la plata de la casa |
+| Aviso de ingreso | `houseIncomeNotice` | un abono mal clasificado como ingreso |
+
+### Esqueletos por ruta — perfil compartido
+
+Sustituyen a §V3.7 **sólo cuando el perfil activo es `shared`**. `H` marca la región
+dominante.
+
+| Ruta | Banda 1 | Banda 2 | Regime |
+| --- | --- | --- | --- |
+| **Inicio** | `H` posiciones de los miembros **12** | vencimientos **7** + composición **5** | Presentation |
+| **Hogar · Resumen** | `H` banda de la casa **12** | cobertura **7** + composición **5** | Presentation |
+| **Hogar · Reparto** | `H` reparto con su regla **12** | — | Working |
+| **Hogar · Aportes** | `H` aportes del mes **7** + aviso/acciones **5** | — | Working |
+| **Ingresos** | `H` abonos a la cuenta común **12** | — | Working |
+| **Gastos** | `H` libro de la casa **8** + composición **4** | — | Working |
+| **Cuentas** | `H` la cuenta común **7** + por cobrar **5** | — | Working |
+| **Crédito** | `H` medios usados este mes **7** + quién cobra **5** | — | Presentation |
+| **Metas** | `H` progreso conjunto **12** | metas **4·4·4** | Presentation |
+
+**MUST añadidos:**
+
+1. **Ningún carrusel de instrumentos en posición dominante** en un perfil compartido.
+   Inicio no hojea cuentas: muestra cómo están entre ellos.
+2. **Una casa no rellena con ceros.** Donde la casa no tiene el dato, la región se
+   sustituye por su pregunta equivalente o se retira; no se muestra la casilla en cero.
+3. **Cardinalidad 0, regla general** (elevada desde §V3.12, que sólo la exigía para la
+   banda): **un hijo de rejilla no se renderiza cuando su contenido no se renderiza.**
+   Cuando una pareja pierde un miembro, el superviviente toma la fila. Métrica: cero
+   celdas de rejilla vacías en todas las rutas, en los cuatro fixtures.
+
+### Decisión que NO tomo aquí y le corresponde a él
+
+Con las posiciones como protagonista de **Inicio**, la pestaña **Hogar · Resumen**
+pasa a responder casi lo mismo. Las salidas son tres y ninguna es técnica:
+
+- **(a)** Inicio queda como la vista de la casa y las tres pestañas de Hogar se
+  absorben en ella;
+- **(b)** Inicio da la lectura de diez segundos y Hogar conserva el detalle;
+- **(c)** en un perfil compartido no hay Inicio, y Hogar es la entrada.
+
+Requiere cambiar `architecture.navigation`, así que va a `create-app-identity` con su
+puerta humana. **No se improvisa desde la implementación.**
+
+### Builder brief A → `create-app-identity`
+
+Ningún token nuevo. Lo que se pide encoder es de navegación, no de geometría: que
+`architecture.navigation` admita **destinos y títulos dependientes del `kind` del
+perfil**, que hoy son únicos —el subtítulo «Deuda, utilización, cuotas y pagos» se lee
+igual en la casa— y son el primer bloqueo para que las rutas hablen como la casa.
+
+### Builder brief B → `build-branded-react-app`
+
+Implementar los esqueletos de la tabla bajo el `kind` del perfil activo, respetando
+los tres MUST. Reusar los componentes existentes de Hogar; no crear primitivas nuevas
+mientras una existente satisfaga la lectura. La regla de cardinalidad 0 es general:
+revisar los siete envoltorios `span-*` de `App.tsx`, no sólo el reparado.
+
+### Métricas que Modo B sostendrá
+
+- Celdas de rejilla vacías: **0**, en todas las rutas y los cuatro fixtures.
+- Rieles derechos por región: **1**.
+- Región dominante de cada ruta compartida: responde una pregunta sobre la relación.
+- Ningún componente cuyo tema sea un instrumento en posición dominante.
