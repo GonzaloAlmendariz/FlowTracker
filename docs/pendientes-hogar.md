@@ -71,9 +71,14 @@ Gates al cerrar: `npm test` **582/582** · `qa:house` · `qa:a11y` · `qa:behavi
       cumplidas— y el registro se colgaba en `performing click action`, que es el clic
       sin CPU, no un defecto de interfaz. Cinco hipótesis sobre la app, todas refutadas.
       Nada que arreglar en el proyecto; lo que queda es la instrumentación del `catch`.
-- [ ] **`householdCoverage` y `householdCardId` quedan deprecadas y vivas** como respaldo
-      de documentos creados con una tarjeta dentro del perfil compartido. Borrarlas cuando
-      ya no pueda existir tal documento.
+- [x] **`householdCoverage` y `householdCardId`** — borradas (`9194b2b`). No eran
+      respaldo de nada: medido, ningún código las llamaba; sólo sus propias pruebas.
+- [ ] **Una casa todavía puede recibir una tarjeta de crédito.** Hallazgo del
+      2026-09-19: el store no lo impide y Crédito ofrece «Nueva tarjeta» en un perfil
+      compartido, pese a que ADR-0009 dice que las tarjetas viven en el libro de cada
+      miembro. No lo bloqueé por mi cuenta porque es la misma decisión que ya te espera
+      («¿Ocultar Crédito en un perfil compartido?»): o se oculta la sección, o se impide
+      crear la tarjeta, o se acepta el caso y alguien tiene que calcular su cobertura.
 - [x] **`qa:behavior` tenía un check intermitente** — hecho (`38ef16e`). El app estaba
       bien (40/40 medido en navegador); el test comprobaba el foco en el instante del
       desmontaje y la app lo restaura en el frame siguiente. Ahora espera la propiedad, y
