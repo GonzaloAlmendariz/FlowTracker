@@ -89,3 +89,10 @@ export const addToTotals = (totals: CurrencyTotals, currency: string, minor: Min
 // currency's own digits, so stored integers stay authoritative.
 export const formatMoney = (minor: Minor, currency: string, locale = "es-PE"): string =>
   new Intl.NumberFormat(locale, { style: "currency", currency }).format(toMajor(minor, currency));
+
+// The absent figure. A number states a fact, and formatMoney will happily state one
+// about nothing: with no account there is no balance of zero, there is no balance.
+// When the fact does not exist the screen says so with a dash — the convention
+// Cuentas, Metas and "Ritmo de gasto" already used before it had a name.
+export const NO_FIGURE = "—";
+export const factOr = <T,>(exists: boolean, figure: T): T | string => exists ? figure : NO_FIGURE;

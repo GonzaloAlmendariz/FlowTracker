@@ -2,7 +2,7 @@ import { Suspense, lazy, useId, useState, type CSSProperties } from "react";
 import { store } from "../state/useStore";
 import { accountActivityViews, accountLiquidityViews, accountViews, cardViews, commitmentsView, creditCostViews, goalCurrencySummaries, goalViews, netWorthView, overcommitViews, type AccountActivityView, type CreditCostView, type InstallmentPlanView } from "../state/views";
 import { cardLedger, combinedTotal, householdMedia, netWorthByCurrency, netWorthTrend, pendingReceivablesByCurrency, receivables, type CardEntry } from "../data/selectors";
-import { formatMoney, parseMoneyToMinor } from "../data/money";
+import { factOr, formatMoney, parseMoneyToMinor } from "../data/money";
 import { dateLabel } from "../state/display";
 import { todayISO } from "../data/dates";
 import type { ColorRole, Profile, ProfileDocument } from "../data/model";
@@ -784,15 +784,18 @@ function CreditSummaryView({ doc, shared = false, monthKey, members = [] }: { do
             his original complaint. They are replaced by the figures the house can
             actually answer: what was put on each medium, and by whom. */}
         {shared ? [
-          <KpiTile key="media-total" label="Pagado con medios de sus miembros" value={formatMoney(media.reduce((sum, medium) => sum + medium.amountMinor, 0), "PEN")} detail={media.length ? `${media.length} ${media.length === 1 ? "medio" : "medios"} este mes` : "Nadie anotó con qué pagó todavía"} />,
+          <KpiTile key="media-total" label="Pagado con medios de sus miembros" value={factOr(media.length > 0, formatMoney(media.reduce((sum, medium) => sum + medium.amountMinor, 0), "PEN"))} detail={media.length ? `${media.length} ${media.length === 1 ? "medio" : "medios"} este mes` : "Nadie anotó con qué pagó todavía"} />,
           <KpiTile key="media-count" label="Gastos con medio anotado" value={String(media.reduce((sum, medium) => sum + medium.count, 0))} detail="Anotarlo es opcional" />
         ] : currencies.flatMap((currency) => {
           const lanes = cards.flatMap((card) => card.currencyLanes).filter((lane) => lane.currency === currency);
           const futureMinor = lanes.reduce((sum, lane) => sum + lane.futureMinor, 0);
+          // Without a card there is no debt of zero: there is no debt, and no cycle to
+          // owe anything in. The three tiles keep their place and say so.
+          const hasCards = lanes.length > 0;
           return [
-            <KpiTile key={`debt-${currency}`} label={`Deuda total · ${currency}`} value={formatMoney(lanes.reduce((sum, lane) => sum + lane.debtMinor, 0), currency)} detail={shared ? `Saldos de las tarjetas de sus miembros en ${currency}` : `Saldos de tus tarjetas en ${currency}`} />,
-            <KpiTile key={`current-${currency}`} label={`Pago de este mes · ${currency}`} value={formatMoney(lanes.reduce((sum, lane) => sum + lane.currentMinor, 0), currency)} detail="Lo que vence en el ciclo actual" />,
-            <KpiTile key={`future-${currency}`} label={`Cuotas futuras · ${currency}`} value={formatMoney(futureMinor, currency)} detail={futureMinor > 0 ? "Pactadas, aún sin facturar" : "Sin cuotas pendientes"} />
+            <KpiTile key={`debt-${currency}`} label={`Deuda total · ${currency}`} value={factOr(hasCards, formatMoney(lanes.reduce((sum, lane) => sum + lane.debtMinor, 0), currency))} detail={hasCards ? (shared ? `Saldos de las tarjetas de sus miembros en ${currency}` : `Saldos de tus tarjetas en ${currency}`) : "Aún no registras ninguna tarjeta"} />,
+            <KpiTile key={`current-${currency}`} label={`Pago de este mes · ${currency}`} value={factOr(hasCards, formatMoney(lanes.reduce((sum, lane) => sum + lane.currentMinor, 0), currency))} detail={hasCards ? "Lo que vence en el ciclo actual" : "Sin tarjetas no hay ciclo que vencer"} />,
+            <KpiTile key={`future-${currency}`} label={`Cuotas futuras · ${currency}`} value={factOr(futureMinor > 0, formatMoney(futureMinor, currency))} detail={futureMinor > 0 ? "Pactadas, aún sin facturar" : "Sin cuotas pendientes"} />
           ];
         })}
         {!shared && <KpiTile label="Tarjetas" value={String(cards.length)} detail="Activas en tu perfil" />}
