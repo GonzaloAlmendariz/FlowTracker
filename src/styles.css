@@ -620,7 +620,13 @@ html[data-text-zoom="high"] .ov-calendar.is-expanded .ov-cal-inspector { grid-co
 .metric > strong { display: block; margin: var(--space-3) 0 var(--space-1); overflow: hidden; text-overflow: ellipsis; font: 600 clamp(var(--text-section), 1.7vw, var(--text-title)) var(--font-display); letter-spacing: -.05em; font-variant-numeric: tabular-nums; }
 .metric > small { color: var(--color-ink-muted); font-size: var(--text-micro); }
 
-.paper-section { background: var(--color-surface-paper); border: var(--border-structural); }
+/* Medido el 2026-09-19 con su queja delante: el contenido de TODA `.paper-section`
+   arrancaba a 1 px del borde — el rótulo, las filas y la nota, en los cuatro lados.
+   No era gusto: era que esta familia nunca recibió el interior que el resto de la
+   app ya tenía. `.domain-panel` (Cuentas, Gastos, Crédito) lleva 16/20 en su cabeza
+   y su cuerpo, y por eso esas rutas se leen y éstas no. Mismo interior, misma
+   escala: `--space-4` vertical, `--space-5` horizontal. */
+.paper-section { background: var(--color-surface-paper); border: var(--border-structural); padding: var(--space-4) var(--space-5); }
 .recent-section { padding: var(--space-6) var(--space-6) var(--space-3); }
 .section-heading { display: flex; align-items: end; justify-content: space-between; gap: var(--space-4); padding-bottom: var(--space-4); border-bottom: 1px solid var(--color-line-subtle); }
 .section-heading h2 { margin: var(--space-1) 0 0; font: 600 var(--text-section)/1.1 var(--font-display); letter-spacing: -.035em; }
@@ -887,6 +893,14 @@ html[data-text-zoom="high"] .ov-calendar.is-expanded .ov-cal-inspector { grid-co
   flex-direction: column;
 }
 .household-view > .route-grid > :first-child > .paper-section > :last-child { flex: 1 1 auto; }
+
+/* Dos paneles en la misma fila arrancaban juntos y cerraban 206 px separados
+   (medido el 2026-09-19 en 1440x932: `span-7` hasta 908, `span-5` hasta 702).
+   `.route-grid` ancla arriba por contrato, y para una pareja eso deja un escalón
+   donde §V3.8 pide un riel. Inicio ya resuelve esto estirando sus dos regiones
+   (`.overview-main` / `.analysis-stack`); Hogar hace lo mismo con las suyas. */
+.household-view > .route-grid > :not(:first-child) { align-self: stretch; }
+.household-view > .route-grid > :not(:first-child) > .paper-section { height: 100%; }
 .household-split, .household-contributions { display: grid; gap: var(--space-4); align-content: start; }
 .household-rule { margin: 0; color: var(--color-ink-muted); font: 500 var(--text-note) var(--font-display); }
 .household-table { width: 100%; border-collapse: collapse; font: 500 var(--text-note) var(--font-display); }
@@ -922,7 +936,9 @@ html[data-text-zoom="high"] .ov-calendar.is-expanded .ov-cal-inspector { grid-co
    regla, y fijar un número aquí los desalinearía en cuanto esa cambie. Dos
    controles que se pulsan juntos comparten la altura de la fila. */
 .dues-list .due-post { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: stretch; gap: var(--space-2); margin-top: var(--space-1); }
-.dues-list .due-post .input-affix { flex: 0 1 calc(var(--space-10) + var(--space-7)); align-items: center; }
+/* El `S/` ocupa `--space-8` de sangría izquierda, así que un campo estrecho deja
+   al número sin sitio. 64+48 da 112 px: el prefijo, cinco cifras y los céntimos. */
+.dues-list .due-post .due-post-field { flex: 0 1 calc(var(--space-10) + var(--space-9)); }
 .dues-list .due-post input { width: 100%; min-width: 0; }
 .dues-list .due-post-error { flex: 1 0 100%; margin: 0; color: var(--color-status-danger); }
 .household-notice { margin: 0; padding: var(--space-3); border-left: var(--stroke-signature) solid var(--color-line-strong); border-radius: var(--radius-control); background: var(--color-surface-mist); color: var(--color-ink-muted); font: 500 var(--text-note) var(--font-display); line-height: 1.5; }
