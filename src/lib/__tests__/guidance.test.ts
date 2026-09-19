@@ -36,3 +36,20 @@ describe("guidance layer (factual, not advice)", () => {
     expect(GUIDANCE_DISCLAIMER.toLowerCase()).toContain("no es asesoría");
   });
 });
+
+describe("a figure states a fact, and an absent fact reads as a dash", () => {
+  it("states net worth as a figure when the balance sheet holds something", () => {
+    const withHoldings = guidance(emptyDoc({ accounts: [account("a1", "PEN", 200_000)] }), "2026-07");
+    expect(withHoldings.find((item) => item.id === "net-worth")?.value).toContain("2,000");
+  });
+
+  it('reads "—" for net worth when there is no account, card or loan to stand on', () => {
+    const bare = guidance(emptyDoc({}), "2026-07");
+    expect(bare.find((item) => item.id === "net-worth")?.value).toBe("—");
+  });
+
+  it("still counts a profile that only holds debt as having a balance sheet", () => {
+    const onlyCard = guidance(emptyDoc({ creditCards: [card("c1")] }), "2026-07");
+    expect(onlyCard.find((item) => item.id === "net-worth")?.value).not.toBe("—");
+  });
+});

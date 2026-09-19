@@ -46,6 +46,12 @@ export interface AnalysisExactRow {
   outflow: ReactNode;
   result: ReactNode;
   negative?: boolean;
+  /** The period states nothing at all: nothing came in, nothing went out, and the
+   *  result it carries is zero. It marks the row as quiet, and a table whose rows are
+   *  ALL empty is replaced by its empty state instead of printing an axis of zeros.
+   *  Whether a single cell reads "—" is the caller's call, cell by cell: a day with no
+   *  movement but a live balance dashes its flows and keeps its balance. */
+  empty?: boolean;
 }
 
 export interface AnalysisReportRow {
@@ -201,7 +207,7 @@ function AnalysisFinancialPulse({ snapshot, shared = false }: { snapshot: Analys
         </div>
         <dl className="guidance-coverage-facts">
           <div><dt>Saldo líquido</dt><dd>{snapshot.liquidBalanceLabel}</dd></div>
-          <div><dt>Gasto promedio</dt><dd>{snapshot.averageExpenseLabel}/mes</dd></div>
+          <div><dt>Gasto promedio</dt><dd>{snapshot.averageExpenseLabel === "—" ? "—" : `${snapshot.averageExpenseLabel}/mes`}</dd></div>
         </dl>
       </article>
     </div>
@@ -550,7 +556,30 @@ export function AnalysisCommitmentBurdenPanel({ chart }: { chart: ReactNode }) {
 }
 
 /** Visible pointer-independent equivalent for the selected analytical window. */
-export function AnalysisExactTable({ ariaLabel, periodLabel, resultLabel, rows }: { ariaLabel: string; periodLabel: string; resultLabel: string; rows: AnalysisExactRow[] }) {
+export function AnalysisExactTable({
+  ariaLabel,
+  periodLabel,
+  resultLabel,
+  rows,
+  emptyTitle = "Sin movimientos en este periodo",
+  emptyDetail = "Cuando registres un ingreso o un gasto, cada periodo aparecerá aquí con sus cifras exactas."
+}: {
+  ariaLabel: string;
+  periodLabel: string;
+  resultLabel: string;
+  rows: AnalysisExactRow[];
+  emptyTitle?: ReactNode;
+  emptyDetail?: ReactNode;
+}) {
+  /* A table of periods where every period is empty states nothing except its own axis.
+   * It is replaced by what is actually true: there is nothing recorded yet. */
+  if (rows.length === 0 || rows.every((row) => row.empty)) {
+    return (
+      <div className="panel-body trend-detail-rows is-empty" role="table" aria-label={ariaLabel}>
+        <div className="panel-empty"><strong>{emptyTitle}</strong><span>{emptyDetail}</span></div>
+      </div>
+    );
+  }
   return (
     <div className="panel-body pad-0 trend-detail-rows" role="table" aria-label={ariaLabel}>
       <div className="trend-detail-row trend-detail-head" role="row">
@@ -559,8 +588,8 @@ export function AnalysisExactTable({ ariaLabel, periodLabel, resultLabel, rows }
         <span role="columnheader">Gastos</span>
         <span role="columnheader">{resultLabel}</span>
       </div>
-      {rows.map(({ id, period, income, outflow, result, negative }) => (
-        <div className="trend-detail-row" role="row" key={id}>
+      {rows.map(({ id, period, income, outflow, result, negative, empty }) => (
+        <div className={empty ? "trend-detail-row is-quiet" : "trend-detail-row"} role="row" key={id}>
           <strong role="rowheader">{period}</strong>
           <span role="cell">{income}</span>
           <span role="cell">{outflow}</span>

@@ -160,6 +160,11 @@ const householdOf = (registry: Registry): OwnHousehold | undefined => {
 
 interface Totals { income: number; expense: number; fixed: number; flexible: number; balance: number }
 const expenseEffect = (transaction: DisplayTx): number => transaction.refund ? -transaction.amount : transaction.amount;
+
+/* A figure states a fact. When the fact does not exist yet — no records, no accounts,
+ * no closed month — the screen says so with a dash instead of claiming a zero, which
+ * is the convention already used by Cuentas, Metas and "Ritmo de gasto". */
+const factOr = <T,>(exists: boolean, figure: T): T | string => exists ? figure : "—";
 interface ToastState { message: string; tone?: "success" | "error" | "info"; action?: { label: string; run: () => void } }
 
 async function readBackupFile(file: File): Promise<ProfileDocument> {
@@ -740,7 +745,7 @@ function Overview({ tab, doc, monthKey, transactions, categories, totals, househ
     return {
       id: line.id,
       label: group?.name ?? "Categoría",
-      usedLabel: formatMoney(line.usedMinor, "PEN"),
+      usedLabel: factOr(line.usedMinor !== 0, formatMoney(line.usedMinor, "PEN")),
       budgetLabel: formatMoney(line.budgetMinor, "PEN"),
       percent: line.percent,
       color,
@@ -862,6 +867,9 @@ function AnalysisView({ tab, doc, monthKey, transactions, categories, netWorth, 
     : transactions;
   const guidanceItems = guidance(doc_, monthKey, analysisCurrency, isSharedProfile);
   const netWorthForCurrency = netWorth_.find((amount) => amount.currency === analysisCurrency);
+  // A balance sheet only exists once something is on it. With no account, card or
+  // loan there is no zero to report — there is nothing to report.
+  const hasHoldings = doc_.accounts.length > 0 || doc_.creditCards.length > 0 || doc_.loans.length > 0;
   const unitSymbol = analysisCurrency === "USD" ? "$" : analysisCurrency === "PEN" ? "S/" : analysisCurrency;
   const baseFormat = useMemo(() => new Intl.NumberFormat("es-PE", { style: "currency", currency: baseCurrency }), [baseCurrency]);
   const analysisFormat = useMemo(() => new Intl.NumberFormat("es-PE", { style: "currency", currency: analysisCurrency }), [analysisCurrency]);
@@ -902,6 +910,9 @@ function AnalysisView({ tab, doc, monthKey, transactions, categories, netWorth, 
   const indicatorIncomeMinor = selectedMonthTotals.incomeMinor[analysisCurrency] ?? 0;
   const indicatorExpenseMinor = selectedMonthTotals.expenseAccrualMinor[analysisCurrency] ?? 0;
   const indicatorAvailableMinor = indicatorIncomeMinor - indicatorExpenseMinor;
+  // A margin is the difference between two things that happened. With neither, there
+  // is no margin of zero — there is no margin.
+  const hasMonthFlow = indicatorIncomeMinor > 0 || indicatorExpenseMinor > 0;
   const indicatorBalanceMinor = liquidBalancesByCurrency(doc_)[analysisCurrency] ?? 0;
   const indicatorAverageMinor = averageMonthlyExpense(doc_)[analysisCurrency] ?? 0;
   const indicatorExpensePercent = indicatorIncomeMinor > 0 ? Math.round((indicatorExpenseMinor / indicatorIncomeMinor) * 100) : 0;
@@ -1010,8 +1021,8 @@ function AnalysisView({ tab, doc, monthKey, transactions, categories, netWorth, 
           kpis={<>
             <KpiTile
               label={isSharedProfile ? "Lo que la casa tiene" : "Patrimonio neto"}
-              value={netWorthForCurrency?.label ?? analysisFormat.format(0)}
-              detail={isSharedProfile ? "Es de sus miembros, no de la casa" : undefined}
+              value={factOr(hasHoldings, netWorthForCurrency?.label ?? analysisFormat.format(0))}
+              detail={!hasHoldings ? (isSharedProfile ? "La casa aún no registra ninguna cuenta" : "Aún no registras ninguna cuenta, tarjeta ni préstamo") : isSharedProfile ? "Es de sus miembros, no de la casa" : undefined}
               trend={!isSharedProfile && nwTrend.length >= 2 && nwHasTrend ? { direction: nwUp ? "up" : "down", text: nwUp ? "en alza" : "a la baja", status: nwUp ? "success" : "danger" } : undefined}
               spark={isSharedProfile ? undefined : nwTrend.map((t) => t.minor)}
               sparkSummary="Patrimonio neto de los últimos 6 meses"
@@ -1022,7 +1033,7 @@ function AnalysisView({ tab, doc, monthKey, transactions, categories, netWorth, 
               trend={pace.comparable ? { direction: paceOver ? "up" : "down", text: paceOver ? (isSharedProfile ? "sobre el ritmo de la casa" : "sobre tu ritmo") : (isSharedProfile ? "bajo el ritmo de la casa" : "bajo tu ritmo"), status: paceOver ? "danger" : "success" } : undefined}
               detail={pace.comparable
                 ? `Proyección de cierre ${formatMoney(pace.projectedMinor, analysisCurrency)} · promedio ${formatMoney(pace.averageMinor, analysisCurrency)}`
-                : `Proyección de cierre ${formatMoney(pace.projectedMinor, analysisCurrency)} · ${isSharedProfile ? "la casa necesita" : "hace falta"} un mes cerrado para tener con qué comparar`}
+                : `${isSharedProfile ? "La casa necesita" : "Hace falta"} un mes cerrado para tener con qué comparar el ritmo`}
             />
             <KpiTile
               label="Gasto vs. mes pasado"
@@ -1040,11 +1051,11 @@ function AnalysisView({ tab, doc, monthKey, transactions, categories, netWorth, 
           shared={isSharedProfile}
           items={guidanceItems}
           snapshot={{
-            incomeLabel: formatMoney(indicatorIncomeMinor, analysisCurrency),
-            expenseLabel: formatMoney(indicatorExpenseMinor, analysisCurrency),
-            availableLabel: formatMoney(indicatorAvailableMinor, analysisCurrency),
-            liquidBalanceLabel: formatMoney(indicatorBalanceMinor, analysisCurrency),
-            averageExpenseLabel: formatMoney(indicatorAverageMinor, analysisCurrency),
+            incomeLabel: factOr(indicatorIncomeMinor > 0, formatMoney(indicatorIncomeMinor, analysisCurrency)),
+            expenseLabel: factOr(indicatorExpenseMinor !== 0, formatMoney(indicatorExpenseMinor, analysisCurrency)),
+            availableLabel: factOr(hasMonthFlow, formatMoney(indicatorAvailableMinor, analysisCurrency)),
+            liquidBalanceLabel: factOr(hasHoldings, formatMoney(indicatorBalanceMinor, analysisCurrency)),
+            averageExpenseLabel: factOr(indicatorAverageMinor > 0, formatMoney(indicatorAverageMinor, analysisCurrency)),
             expensePercent: indicatorExpensePercent,
             savingsPercent: indicatorSavingsPercent,
             coverageMonths: indicatorCoverageMonths,
@@ -1062,9 +1073,9 @@ function AnalysisView({ tab, doc, monthKey, transactions, categories, netWorth, 
                   labels={netWorthHistory.map((point) => monthLabelShort(point.month))}
                   shared={isSharedProfile}
                 />}
-                holdingsLabel={formatMoney(currentNetWorth.holdingsMinor, analysisCurrency)}
-                debtLabel={formatMoney(currentNetWorth.debtMinor, analysisCurrency)}
-                netWorthLabel={formatMoney(currentNetWorth.netWorthMinor, analysisCurrency)}
+                holdingsLabel={factOr(hasHoldings, formatMoney(currentNetWorth.holdingsMinor, analysisCurrency))}
+                debtLabel={factOr(hasHoldings, formatMoney(currentNetWorth.debtMinor, analysisCurrency))}
+                netWorthLabel={factOr(hasHoldings, formatMoney(currentNetWorth.netWorthMinor, analysisCurrency))}
                 coverageChart={<CoverageHistoryChart
                   values={coverageHistory.map((point) => point.coverageMonths)}
                   labels={coverageHistory.map((point) => monthLabelShort(point.month))}
@@ -1101,8 +1112,8 @@ function AnalysisView({ tab, doc, monthKey, transactions, categories, netWorth, 
                   amountLabel: formatMoney(event.amountMinor, analysisCurrency),
                   income: event.kind === "income"
                 }))}
-                forecastOpeningLabel={formatMoney(cashForecast.openingBalanceMinor, analysisCurrency)}
-                forecastClosingLabel={formatMoney(cashForecastClosing, analysisCurrency)}
+                forecastOpeningLabel={factOr(hasHoldings, formatMoney(cashForecast.openingBalanceMinor, analysisCurrency))}
+                forecastClosingLabel={factOr(hasHoldings, formatMoney(cashForecastClosing, analysisCurrency))}
               />
             </Suspense>
           )}
@@ -1136,13 +1147,13 @@ function AnalysisView({ tab, doc, monthKey, transactions, categories, netWorth, 
           </Suspense>}
           insightAriaLabel={trendHorizon === "month" ? "Recorrido financiero del mes" : `Resumen del ${horizonLabel.toLowerCase()}`}
           insightItems={trendHorizon === "month" ? [
-            { id: "opening-cash", icon: IconWallet, label: "Saldo inicial", value: <AnimatedNumber value={cashOpening} format={(value) => analysisFormat.format(value)} />, detail: "cuentas líquidas al iniciar el periodo", negative: cashOpening < 0 },
-            { id: "closing-cash", icon: IconBalance, label: "Saldo al cierre", value: <AnimatedNumber value={cashClosing} format={(value) => analysisFormat.format(value)} />, detail: `${cashDelta >= 0 ? "+" : ""}${analysisFormat.format(cashDelta)} durante el periodo`, negative: cashClosing < 0 },
-            { id: "spent", icon: IconOutflow, label: "Gasto acumulado", value: <AnimatedNumber value={cashExpense} format={(value) => analysisFormat.format(value)} />, detail: rangeIncome > 0 ? `${Math.round((cashExpense / rangeIncome) * 100)}% de los ingresos` : "incluye débito y crédito" }
+            { id: "opening-cash", icon: IconWallet, label: "Saldo inicial", value: factOr(hasHoldings, <AnimatedNumber value={cashOpening} format={(value) => analysisFormat.format(value)} />), detail: hasHoldings ? "cuentas líquidas al iniciar el periodo" : "aún no registras ninguna cuenta", negative: cashOpening < 0 },
+            { id: "closing-cash", icon: IconBalance, label: "Saldo al cierre", value: factOr(hasHoldings, <AnimatedNumber value={cashClosing} format={(value) => analysisFormat.format(value)} />), detail: hasHoldings ? `${cashDelta >= 0 ? "+" : ""}${analysisFormat.format(cashDelta)} durante el periodo` : "sin cuentas no hay saldo que seguir", negative: cashClosing < 0 },
+            { id: "spent", icon: IconOutflow, label: "Gasto acumulado", value: factOr(cashExpense !== 0, <AnimatedNumber value={cashExpense} format={(value) => analysisFormat.format(value)} />), detail: cashExpense === 0 ? "sin gastos registrados en el periodo" : rangeIncome > 0 ? `${Math.round((cashExpense / rangeIncome) * 100)}% de los ingresos` : "incluye débito y crédito" }
           ] : [
-            { id: "income", icon: IconInflow, label: "Ingresos", value: <AnimatedNumber value={rangeIncome} format={(value) => analysisFormat.format(value)} />, detail: rangeExpense > 0 ? `${Math.round((rangeIncome / rangeExpense) * 100)}% de los gastos` : "sin gastos en el periodo" },
-            { id: "margin", icon: IconBalance, label: "Margen", value: <AnimatedNumber value={rangeMargin} format={(value) => analysisFormat.format(value)} />, detail: rangeIncome > 0 ? `${rangeSavingsRate}% de los ingresos` : "aún sin ingresos", negative: rangeMargin < 0 },
-            { id: "peak-expense", icon: IconOutflow, label: "Pico de gasto", value: <AnimatedNumber value={peakExpense?.expense ?? 0} format={(value) => analysisFormat.format(value)} />, detail: peakExpense?.expense ? `${grainLabel} ${peakExpense.detail ?? peakExpense.month}` : "sin gastos en el periodo" }
+            { id: "income", icon: IconInflow, label: "Ingresos", value: factOr(rangeIncome > 0, <AnimatedNumber value={rangeIncome} format={(value) => analysisFormat.format(value)} />), detail: rangeIncome === 0 ? "sin ingresos en el periodo" : rangeExpense > 0 ? `${Math.round((rangeIncome / rangeExpense) * 100)}% de los gastos` : "sin gastos en el periodo" },
+            { id: "margin", icon: IconBalance, label: "Margen", value: factOr(rangeIncome > 0 || rangeExpense > 0, <AnimatedNumber value={rangeMargin} format={(value) => analysisFormat.format(value)} />), detail: rangeIncome > 0 ? `${rangeSavingsRate}% de los ingresos` : rangeExpense > 0 ? "aún sin ingresos" : "sin movimientos en el periodo", negative: rangeMargin < 0 },
+            { id: "peak-expense", icon: IconOutflow, label: "Pico de gasto", value: factOr(Boolean(peakExpense?.expense), <AnimatedNumber value={peakExpense?.expense ?? 0} format={(value) => analysisFormat.format(value)} />), detail: peakExpense?.expense ? `${grainLabel} ${peakExpense.detail ?? peakExpense.month}` : "sin gastos en el periodo" }
           ]}
           cumulativeEyebrow={`${trendHorizon === "month" ? "RECORRIDO" : "MARGEN"} · ${horizonLabel}`}
           cumulativeTitle={trendHorizon === "month" ? "Variación neta del mes" : "Cómo se acumula"}
@@ -1160,7 +1171,9 @@ function AnalysisView({ tab, doc, monthKey, transactions, categories, netWorth, 
           resultLabel={trendHorizon === "month" ? "Saldo" : "Margen"}
           detailRows={rangeTrend.map((point, index) => {
             const result = trendHorizon === "month" ? (cashHistory.points[index]?.liquidBalanceMinor ?? 0) / 100 : point.income - point.expense;
-            return { id: point.detail ?? point.month, period: point.detail ?? point.month, income: analysisFormat.format(point.income), outflow: analysisFormat.format(point.expense), result: analysisFormat.format(result), negative: result < 0 };
+            // Nothing came in is not "zero came in": the cell dashes. The result keeps
+            // its number, because a balance carried through a quiet day is still a fact.
+            return { id: point.detail ?? point.month, period: point.detail ?? point.month, income: factOr(point.income !== 0, analysisFormat.format(point.income)), outflow: factOr(point.expense !== 0, analysisFormat.format(point.expense)), result: factOr(point.income !== 0 || point.expense !== 0 || result !== 0, analysisFormat.format(result)), negative: result < 0, empty: point.income === 0 && point.expense === 0 && result === 0 };
           })}
         />
         <AnalysisCashLowInstrument
@@ -1214,8 +1227,8 @@ function AnalysisView({ tab, doc, monthKey, transactions, categories, netWorth, 
           ariaLabel="Ingresos, margen y procedencia registrada"
           className="analysis-income-workspace"
           kpis={<>
-            <KpiTile label="Ingresos del mes" value={formatMoney(indicatorIncomeMinor, analysisCurrency)} detail={monthLabelLong(monthKey)} />
-            <KpiTile label="Margen del mes" value={formatMoney(indicatorAvailableMinor, analysisCurrency)} trend={{ direction: indicatorAvailableMinor < 0 ? "down" : "up", text: indicatorAvailableMinor < 0 ? "margen negativo" : "margen positivo", status: indicatorAvailableMinor >= 0 ? "success" : "danger" }} />
+            <KpiTile label="Ingresos del mes" value={factOr(indicatorIncomeMinor > 0, formatMoney(indicatorIncomeMinor, analysisCurrency))} detail={indicatorIncomeMinor > 0 ? monthLabelLong(monthKey) : `Sin ingresos registrados en ${monthLabelLong(monthKey)}`} />
+            <KpiTile label="Margen del mes" value={factOr(hasMonthFlow, formatMoney(indicatorAvailableMinor, analysisCurrency))} trend={hasMonthFlow ? { direction: indicatorAvailableMinor < 0 ? "down" : "up", text: indicatorAvailableMinor < 0 ? "margen negativo" : "margen positivo", status: indicatorAvailableMinor >= 0 ? "success" : "danger" } : undefined} detail={hasMonthFlow ? undefined : "Aún no hay ingresos ni gastos este mes"} />
             <KpiTile label="Parte disponible" value={indicatorIncomeMinor > 0 ? `${Math.round((indicatorAvailableMinor / indicatorIncomeMinor) * 100)}%` : "—"} detail="ingreso menos gasto registrado" />
           </>}
         >
@@ -1266,9 +1279,9 @@ function AnalysisView({ tab, doc, monthKey, transactions, categories, netWorth, 
           ariaLabel="Presupuesto mensual y comparación real"
           className="analysis-plan-workspace"
           kpis={<>
-            <KpiTile label="Presupuesto mensual" value={formatMoney(budgetTotalMinor, baseCurrency)} detail={`${groupBudgets.length} categoría${groupBudgets.length === 1 ? "" : "s"} con presupuesto`} />
-            <KpiTile label="Consumido" value={`${budgetPercent}%`} trend={budgetTotalMinor > 0 ? { direction: budgetPercent > 100 ? "up" : "flat", text: budgetsOver ? `${budgetsOver} sobre el presupuesto` : "dentro del presupuesto", status: budgetsOver === 0 ? "success" : "danger" } : undefined} detail={formatMoney(budgetUsedMinor, baseCurrency)} />
-            <KpiTile label="Disponible" value={formatMoney(budgetRemainingMinor, baseCurrency)} trend={budgetTotalMinor > 0 ? { direction: budgetRemainingMinor < 0 ? "down" : "flat", text: budgetRemainingMinor < 0 ? "exceso acumulado" : "por asignar", status: budgetRemainingMinor >= 0 ? "success" : "danger" } : undefined} />
+            <KpiTile label="Presupuesto mensual" value={factOr(groupBudgets.length > 0, formatMoney(budgetTotalMinor, baseCurrency))} detail={groupBudgets.length > 0 ? `${groupBudgets.length} categoría${groupBudgets.length === 1 ? "" : "s"} con presupuesto` : "Aún no asignas presupuesto a ninguna categoría"} />
+            <KpiTile label="Consumido" value={factOr(groupBudgets.length > 0, `${budgetPercent}%`)} trend={budgetTotalMinor > 0 ? { direction: budgetPercent > 100 ? "up" : "flat", text: budgetsOver ? `${budgetsOver} sobre el presupuesto` : "dentro del presupuesto", status: budgetsOver === 0 ? "success" : "danger" } : undefined} detail={groupBudgets.length > 0 ? formatMoney(budgetUsedMinor, baseCurrency) : "Sin presupuesto no hay nada que consumir"} />
+            <KpiTile label="Disponible" value={factOr(groupBudgets.length > 0, formatMoney(budgetRemainingMinor, baseCurrency))} trend={budgetTotalMinor > 0 ? { direction: budgetRemainingMinor < 0 ? "down" : "flat", text: budgetRemainingMinor < 0 ? "exceso acumulado" : "por asignar", status: budgetRemainingMinor >= 0 ? "success" : "danger" } : undefined} />
           </>}
         >
           <div className="domain-cols with-rail">
@@ -1276,7 +1289,7 @@ function AnalysisView({ tab, doc, monthKey, transactions, categories, netWorth, 
               rows={groupBudgets.map((budget) => ({
                 id: budget.id,
                 label: groupName.get(budget.id) ?? "Grupo",
-                usedLabel: formatMoney(budget.usedMinor, baseCurrency),
+                usedLabel: factOr(budget.usedMinor !== 0, formatMoney(budget.usedMinor, baseCurrency)),
                 budgetLabel: formatMoney(budget.budgetMinor, baseCurrency),
                 percent: budget.percent,
                 over: budget.over,
@@ -1382,8 +1395,8 @@ function AnalysisView({ tab, doc, monthKey, transactions, categories, netWorth, 
           className="analysis-purchases-workspace"
           kpis={<>
             <KpiTile label="Compras del mes" value={String(expenseActivity.at(-1)?.purchaseCount ?? 0)} detail={`${expenseActivity.at(-1)?.activeDays ?? 0} días con gasto`} />
-            <KpiTile label="Compra mediana" value={formatMoney(expenseActivity.at(-1)?.medianPurchaseMinor ?? 0, analysisCurrency)} detail="la mitad quedó por debajo y la mitad por encima" />
-            <KpiTile label="Devoluciones" value={formatMoney(expenseActivity.at(-1)?.refundMinor ?? 0, analysisCurrency)} detail="dinero devuelto registrado en el mes" />
+            <KpiTile label="Compra mediana" value={factOr((expenseActivity.at(-1)?.purchaseCount ?? 0) > 0, formatMoney(expenseActivity.at(-1)?.medianPurchaseMinor ?? 0, analysisCurrency))} detail={(expenseActivity.at(-1)?.purchaseCount ?? 0) > 0 ? "la mitad quedó por debajo y la mitad por encima" : "Aún no hay compras registradas este mes"} />
+            <KpiTile label="Devoluciones" value={factOr((expenseActivity.at(-1)?.refundMinor ?? 0) > 0, formatMoney(expenseActivity.at(-1)?.refundMinor ?? 0, analysisCurrency))} detail={(expenseActivity.at(-1)?.refundMinor ?? 0) > 0 ? "dinero devuelto registrado en el mes" : "No registraste devoluciones este mes"} />
           </>}
         >
           <AnalysisExpenseActivityInstrument
@@ -1446,7 +1459,11 @@ function AnalysisView({ tab, doc, monthKey, transactions, categories, netWorth, 
           className="analysis-temporal-workspace"
           kpis={<>
             <KpiTile label="Ciclos observados" value={String(pressureMatrix[0]?.observedMonths ?? 0)} detail="ciclos completos en el mapa" />
-            <KpiTile label="Próximas salidas" value={formatMoney(cashForecast.events.filter((event) => event.kind !== "income").reduce((sum, event) => sum + event.amountMinor, 0), analysisCurrency)} detail="fechas conocidas en 30 días" />
+            {(() => {
+              const outflowEvents = cashForecast.events.filter((event) => event.kind !== "income");
+              const outflowMinor = outflowEvents.reduce((sum, event) => sum + event.amountMinor, 0);
+              return <KpiTile label="Próximas salidas" value={factOr(outflowEvents.length > 0, formatMoney(outflowMinor, analysisCurrency))} detail={outflowEvents.length > 0 ? "fechas conocidas en 30 días" : "No hay salidas con fecha conocida en 30 días"} />;
+            })()}
             <KpiTile label="Fechas de mayor gasto" value={String(highSpendDays.filter((point) => point.date !== "__other__").length)} detail="fechas visibles en la concentración" />
           </>}
         >
@@ -1506,8 +1523,8 @@ function AnalysisView({ tab, doc, monthKey, transactions, categories, netWorth, 
           ariaLabel="Evolución de deuda y financiación de metas"
           className="analysis-debt-savings-workspace"
           kpis={<>
-            <KpiTile label="Deuda registrada" value={formatMoney(cardFlowHistory.at(-1)?.totalDebtMinor ?? 0, analysisCurrency)} detail={debtSplitDetail} />
-            <KpiTile label="Reservado en metas" value={formatMoney(goalFundingHistory.at(-1)?.reservedMinor ?? 0, analysisCurrency)} detail="saldo explícitamente reservado" />
+            <KpiTile label="Deuda registrada" value={factOr(doc_.creditCards.length > 0 || doc_.loans.length > 0, formatMoney(cardFlowHistory.at(-1)?.totalDebtMinor ?? 0, analysisCurrency))} detail={doc_.creditCards.length > 0 || doc_.loans.length > 0 ? debtSplitDetail : "Sin tarjetas ni préstamos registrados"} />
+            <KpiTile label="Reservado en metas" value={factOr(doc_.savingsGoals.length > 0, formatMoney(goalFundingHistory.at(-1)?.reservedMinor ?? 0, analysisCurrency))} detail={doc_.savingsGoals.length > 0 ? "saldo explícitamente reservado" : "Aún no defines ninguna meta"} />
             <KpiTile label="Metas con ritmo" value={String(goalPaces.length)} detail="con fecha y monto objetivo comparables" />
           </>}
         >
@@ -1566,9 +1583,9 @@ function AnalysisView({ tab, doc, monthKey, transactions, categories, netWorth, 
           className="analysis-report-workspace"
           kpis={<>
             <KpiTile label="Periodo" value={monthLabelLong(monthKey)} detail={`${reportTransactions.length} movimiento${reportTransactions.length === 1 ? "" : "s"} en el reporte`} />
-            <KpiTile label="Ingresos" value={analysisFormat.format(reportIncome)} detail="Ingresos del mes seleccionado" />
-            <KpiTile label="Gastos" value={analysisFormat.format(reportExpense)} detail="Gastos netos del mes seleccionado" />
-            <KpiTile label="Balance" value={analysisFormat.format(reportBalance)} trend={{ direction: reportBalance < 0 ? "down" : "up", text: reportBalance < 0 ? "saldo negativo" : "saldo positivo", status: reportBalance >= 0 ? "success" : "danger" }} />
+            <KpiTile label="Ingresos" value={factOr(reportIncome > 0, analysisFormat.format(reportIncome))} detail={reportIncome > 0 ? "Ingresos del mes seleccionado" : "Sin ingresos en el mes seleccionado"} />
+            <KpiTile label="Gastos" value={factOr(reportExpense !== 0, analysisFormat.format(reportExpense))} detail={reportExpense !== 0 ? "Gastos netos del mes seleccionado" : "Sin gastos en el mes seleccionado"} />
+            <KpiTile label="Balance" value={factOr(reportTransactions.length > 0, analysisFormat.format(reportBalance))} trend={reportTransactions.length > 0 ? { direction: reportBalance < 0 ? "down" : "up", text: reportBalance < 0 ? "saldo negativo" : "saldo positivo", status: reportBalance >= 0 ? "success" : "danger" } : undefined} detail={reportTransactions.length > 0 ? undefined : "No hay movimientos que balancear"} />
           </>}
         >
           <AnalysisReportInstrument

@@ -3598,6 +3598,8 @@ html[data-motion="off"] .select-button > svg { transition: none; }
 .trend-detail-rows { flex: 1 0 auto; display: grid; grid-auto-rows: minmax(var(--toolbar-height), auto); align-content: stretch; }
 .trend-detail-row { min-width: 0; display: grid; grid-template-columns: minmax(0, .7fr) repeat(3, minmax(0, 1fr)); align-items: center; gap: var(--space-3); padding: 0 var(--space-4); border-bottom: 1px solid var(--color-line-subtle); }
 .trend-detail-row:last-child { border-bottom: 0; }
+.trend-detail-rows.is-empty { display: grid; align-content: stretch; }
+.trend-detail-row.is-quiet > :not(:first-child) { color: var(--color-ink-muted); }
 .trend-detail-row > :not(:first-child) { overflow: hidden; text-align: right; text-overflow: ellipsis; white-space: nowrap; }
 .trend-detail-row span, .trend-detail-row strong { font: var(--text-foot) var(--font-data); font-variant-numeric: tabular-nums; }
 .trend-detail-row strong { font-weight: 600; }
