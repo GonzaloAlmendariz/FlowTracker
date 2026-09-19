@@ -4,7 +4,7 @@
 // error a household ledger may never make. The generated block at the bottom pins it
 // the way invariants.test.ts pins the rest of the arithmetic.
 import { describe, expect, it } from "vitest";
-import { accountBalance, householdCommonAccountId, householdCashBoxId, householdCommonAccountId as commonId, householdContributions, householdMonth, householdPositions, houseIncomeNotice, householdSettlementCoverage, householdShares, totals } from "../selectors";
+import { accountBalance, householdMedia, householdCommonAccountId, householdCashBoxId, householdCommonAccountId as commonId, householdContributions, householdMonth, householdPositions, houseIncomeNotice, householdSettlementCoverage, householdShares, totals } from "../selectors";
 import type { Movement } from "../model";
 import { account, card, emptyDoc, expense, income, ref, transfer } from "./helpers";
 
@@ -447,5 +447,73 @@ describe("income landing in the house", () => {
     // Written as the contribution it was, each still owes their half.
     expect(householdPositions(asContribution, MEMBERS).map((p) => p.shareMinor)).toEqual([50_000, 50_000]);
     expect(houseIncomeNotice(asIncome, "2026-07").amountMinor).toBe(100_000);
+  });
+});
+
+// ADR-0005 Enmienda 1 (2026-09-19). La casa puede nombrar el MEDIO con el que se pagó
+// algo suyo y de quién era — nunca su saldo. Es la pregunta de fin de mes: qué tarjeta
+// hay que pagar con el fondo común, y a quién le vuelve esa plata.
+describe("con qué se pagó lo de la casa", () => {
+  // `expense()` builds a fixed shape and drops anything it does not know, so the new
+  // field is attached afterwards rather than passed in.
+  const paid = (amountMinor: number, owner: string, label: string, kind: "card" | "wallet" | "account" | "cash" = "card", over = {}) => ({
+    ...expense({ amountMinor, date: "2026-07-05", accountId: "caja", paidBy: owner, ...over }),
+    paidWith: { ownerProfileId: owner, label, kind }
+  } as Movement);
+  const casa = (movements: Movement[]) => emptyDoc({ accounts: [account("caja", "PEN", 0)], movements });
+
+  it("agrupa por medio y dice de quién es", () => {
+    const doc = casa([
+      paid(150_000, ME, "Visa"),
+      paid(32_000, ME, "Visa"),
+      paid(28_000, YOU, "Yape", "wallet")
+    ]);
+
+    const media = householdMedia(doc, "2026-07", MEMBERS);
+
+    expect(media.map((m) => [m.label, m.ownerProfileId, m.amountMinor, m.count]))
+      .toEqual([["Visa", ME, 182_000, 2], ["Yape", YOU, 28_000, 1]]);
+  });
+
+  it("no confunde dos medios con el mismo nombre de personas distintas", () => {
+    const doc = casa([paid(50_000, ME, "Visa"), paid(70_000, YOU, "Visa")]);
+
+    const media = householdMedia(doc, "2026-07", MEMBERS);
+
+    // Las dos se llaman Visa y son tarjetas distintas: pagarlas es pagar a dos personas.
+    expect(media).toHaveLength(2);
+    expect(media.map((m) => m.ownerProfileId).sort()).toEqual([ME, YOU].sort());
+  });
+
+  it("deja fuera el gasto que no nombra medio, en vez de inventarle uno", () => {
+    const doc = casa([
+      paid(50_000, ME, "Visa"),
+      expense({ amountMinor: 90_000, date: "2026-07-06", accountId: "caja", paidBy: YOU })
+    ]);
+
+    // Nombrar el medio es OPCIONAL por el ADR: su ausencia es una decisión de alguien,
+    // no un hueco que rellenar con «desconocido».
+    expect(householdMedia(doc, "2026-07", MEMBERS).map((m) => m.label)).toEqual(["Visa"]);
+  });
+
+  it("resta una devolución del medio con el que se pagó", () => {
+    const doc = casa([
+      paid(150_000, ME, "Visa"),
+      paid(20_000, ME, "Visa", "card", { refundOf: "algo", date: "2026-07-20" })
+    ]);
+
+    expect(householdMedia(doc, "2026-07", MEMBERS)[0]!.amountMinor).toBe(130_000);
+  });
+
+  it("ignora un medio de alguien que no es de la casa", () => {
+    const doc = casa([paid(50_000, ME, "Visa"), paid(80_000, "un-tercero", "Amex")]);
+
+    expect(householdMedia(doc, "2026-07", MEMBERS).map((m) => m.label)).toEqual(["Visa"]);
+  });
+
+  it("no mira otros meses", () => {
+    const doc = casa([paid(50_000, ME, "Visa"), paid(90_000, ME, "Visa", "card", { date: "2026-08-03" })]);
+
+    expect(householdMedia(doc, "2026-07", MEMBERS)[0]!.amountMinor).toBe(50_000);
   });
 });
