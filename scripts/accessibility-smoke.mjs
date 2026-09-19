@@ -995,6 +995,95 @@ record("movement-category-radiogroup", initialCategory !== nextCategory
   && await mobilePage.locator('.category-grid[role="radiogroup"]').getAttribute("aria-labelledby") !== null, { initialCategory, nextCategory });
 await mobile.close();
 
+// ---- El hogar ------------------------------------------------------------------
+// 104 checks above and not one of them touched the household, which is where most of
+// the recent work went. A screen nobody checks is a screen that regresses quietly.
+const houseContext = await browser.newContext({ viewport: { width: 1366, height: 641 } });
+const house = await houseContext.newPage();
+// Seeded rather than clicked through. Creating the profiles by hand is a flow the
+// behaviour gate already covers, and driving it here only made this check depend on a
+// dialog fitting the viewport. What is under test is the household SCREENS.
+await house.addInitScript(() => {
+  const now = Date.now();
+  const month = new Date().toISOString().slice(0, 7);
+  const profile = (id, name, kind, linked) => ({ id, name, kind, currency: "PEN", locale: "es-PE", linkedProfileIds: linked, createdAt: now, updatedAt: now });
+  const blank = (id) => ({
+    profileId: id, movements: [], accounts: [], creditCards: [], loans: [], paymentInstruments: [],
+    savingsGoals: [], savingsAllocations: [], incomeSources: [], categories: [], categoryGroups: [],
+    recurringRules: [], preferences: { motion: true, compact: false, startDayOfMonth: 1, updatedAt: now },
+    meta: { updatedAt: now, schemaVersion: 3 }
+  });
+  localStorage.setItem("flowtracker.v3.registry", JSON.stringify({
+    schemaVersion: 3,
+    activeProfileId: "a11y-casa",
+    profiles: [
+      profile("a11y-yo", "Gonzalo A11Y", "personal"),
+      profile("a11y-renzo", "Renzo A11Y", "personal"),
+      profile("a11y-casa", "Casa A11Y", "shared", ["a11y-yo", "a11y-renzo"])
+    ]
+  }));
+  localStorage.setItem("flowtracker.v3.profile.a11y-yo", JSON.stringify(blank("a11y-yo")));
+  localStorage.setItem("flowtracker.v3.profile.a11y-renzo", JSON.stringify(blank("a11y-renzo")));
+  localStorage.setItem("flowtracker.v3.profile.a11y-casa", JSON.stringify({
+    ...blank("a11y-casa"),
+    accounts: [{ id: "a11y-comun", name: "Cuenta común", kind: "cash", currency: "PEN", openingBalanceMinor: 0, colorRole: "accounts", iconKey: "account", holderProfileIds: ["a11y-yo", "a11y-renzo"], updatedAt: now }],
+    incomeSources: [{ id: "a11y-src", name: "Abono", updatedAt: now }],
+    categories: [{ id: "a11y-cat", name: "Casa", kind: "expense", colorRole: "expense", iconKey: "home", updatedAt: now }],
+    // Two deposits on purpose: one would not reveal duplicate button names.
+    movements: [
+      { kind: "income", id: "a11y-inc-1", amountMinor: 50000, date: `${month}-10`, accountId: "a11y-comun", sourceId: "a11y-src", createdAt: now, updatedAt: now },
+      { kind: "income", id: "a11y-inc-2", amountMinor: 30000, date: `${month}-20`, accountId: "a11y-comun", sourceId: "a11y-src", createdAt: now, updatedAt: now }
+    ]
+  }));
+});
+
+// With more than one local space the app opens on the chooser, by design. Getting past
+// it is part of reaching the household at all.
+const enterHouse = async (hash) => {
+  await house.goto(`${baseUrl}/${hash}`, { waitUntil: "networkidle" });
+  const choose = house.getByRole("button", { name: /Continuar con Casa A11Y/ });
+  if (await choose.count() > 0) {
+    // Dispatched rather than clicked: the chooser sits inside the app's
+    // overflow-hidden shell and Playwright's actionability check never settles on
+    // "scrolled into view". Whether that button is clickable is the hub's own concern
+    // and has its own checks; here it is only the door to the screens under test.
+    await choose.first().evaluate((node) => node.click());
+    await house.waitForFunction(() => !document.querySelector(".profile-hub"));
+    await house.goto(`${baseUrl}/${hash}`, { waitUntil: "networkidle" });
+  }
+};
+await enterHouse("#hogar/resumen");
+const houseTabs = ["Resumen", "Reparto", "Aportes"];
+const houseTabsPresent = [];
+for (const name of houseTabs) houseTabsPresent.push(await house.getByRole("tab", { name }).count() === 1);
+record("household-tabs-exposed", houseTabsPresent.every(Boolean),
+  { tabs: houseTabs, present: houseTabsPresent });
+
+// Each tab has to own a panel and say so, or a screen-reader user lands in a region
+// with no name and no idea which of the three they are in.
+for (const name of houseTabs) {
+  await house.getByRole("tab", { name }).click();
+  await house.waitForTimeout(60);
+  const panel = house.locator('[role="tabpanel"]#household-panel');
+  const labelled = await panel.evaluate((node) => Boolean(node.getAttribute("aria-label")?.trim()));
+  const selected = await house.getByRole("tab", { name }).getAttribute("aria-selected");
+  record(`household-tab-panel-${name.toLowerCase()}`, labelled && selected === "true",
+    { name, labelled, selected });
+}
+
+// The reclassification offer: two deposits would otherwise render four buttons with the
+// same visible text, and a screen reader would read them as one choice offered twice.
+await enterHouse("#hogar/aportes");
+await house.locator(".household-income-fix button").first().waitFor();
+const fixNames = await house.locator(".household-income-fix button").evaluateAll((nodes) =>
+  nodes.map((node) => node.getAttribute("aria-label") ?? node.textContent.trim()));
+record("household-income-fix-distinct-names", fixNames.length >= 4 && new Set(fixNames).size === fixNames.length,
+  { count: fixNames.length, unique: new Set(fixNames).size, sample: fixNames.slice(0, 2) });
+record("household-income-fix-reachable-by-keyboard",
+  await house.locator(".household-income-fix button").first().evaluate((node) => node.tabIndex >= 0 && !node.disabled),
+  "Every offer to fix a deposit is a real button, reachable without a mouse.");
+await houseContext.close();
+
 const reduced = await browser.newContext({ viewport: { width: 1366, height: 641 }, reducedMotion: "reduce" });
 const reducedPage = await reduced.newPage();
 await reducedPage.goto(`${baseUrl}/#inicio/tarjetas`, { waitUntil: "networkidle" });
