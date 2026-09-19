@@ -670,6 +670,51 @@ describe("household advance", () => {
     expect(accountBalance(store.getSnapshot().document, myAccount)).toBe(before);
   });
 
+  /* El hermano del borrado: `editMovement` reemplaza el movimiento por el input y
+   * no mira `linkId`. Editar el gasto de la casa podía dejar la otra pierna con el
+   * monto viejo —caja descuadrada— y de paso perder el vínculo y a quién pagó. */
+  it("editar sin tocar el monto conserva quién puso la plata y el vínculo", () => {
+    const { store, mine, casa, myAccount } = setup();
+    store.addHouseholdAdvance({
+      sharedProfileId: casa, payerProfileId: mine, amountMinor: 5_500, date: "2026-09-10",
+      sharedCategoryId: "food", behavior: "flexible", instrument: { method: "debit", accountId: myAccount }
+    });
+    expect(store.switchProfile(casa)).toBe(true);
+    const box = store.getSnapshot().document.accounts.find((a) => a.liquidity === "caja")!;
+    const spend = store.getSnapshot().document.movements.find((m) => m.kind === "expense")!;
+
+    expect(store.editMovement(spend.id, {
+      kind: "expense", amountMinor: 5_500, date: spend.date, note: "Mercado, corregido",
+      paymentMethod: "debit", accountId: box.id, categoryId: "food", behavior: "fixed"
+    })).toBe(true);
+
+    const edited = store.getSnapshot().document.movements.find((m) => m.id === spend.id)!;
+    expect(edited.note).toBe("Mercado, corregido");
+    expect(edited.kind === "expense" && edited.behavior).toBe("fixed");
+    expect(edited.kind === "expense" && edited.paidBy).toBe(mine);
+    expect(edited.linkId).toBe(spend.linkId);
+    expect(accountBalance(store.getSnapshot().document, box.id)).toBe(0);
+  });
+
+  it("no deja cambiar el monto de una sola pierna, y dice por dónde ir", () => {
+    const { store, mine, casa, myAccount } = setup();
+    store.addHouseholdAdvance({
+      sharedProfileId: casa, payerProfileId: mine, amountMinor: 5_500, date: "2026-09-10",
+      sharedCategoryId: "food", behavior: "flexible", instrument: { method: "debit", accountId: myAccount }
+    });
+    expect(store.switchProfile(casa)).toBe(true);
+    const box = store.getSnapshot().document.accounts.find((a) => a.liquidity === "caja")!;
+    const spend = store.getSnapshot().document.movements.find((m) => m.kind === "expense")!;
+
+    expect(store.editMovement(spend.id, {
+      kind: "expense", amountMinor: 9_900, date: spend.date,
+      paymentMethod: "debit", accountId: box.id, categoryId: "food", behavior: "flexible"
+    })).toBe(false);
+
+    expect(store.getSnapshot().notice?.message).toMatch(/dos libros/);
+    expect(accountBalance(store.getSnapshot().document, box.id)).toBe(0);
+  });
+
   it("rechaza una categoría que no existe en NINGUNO de los dos libros", () => {
     const { store, mine, casa, myAccount } = setup();
 
