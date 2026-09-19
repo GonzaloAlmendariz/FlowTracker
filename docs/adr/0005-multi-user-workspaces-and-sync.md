@@ -1,6 +1,6 @@
 # ADR-0005 — Workspaces multiusuario, privacidad y réplica por eventos
 
-- Estado: **aceptado; plataforma y trust model resueltos por ADR-0006**.
+- Estado: **aceptado; plataforma y trust model resueltos por ADR-0006; enmendado el 2026-09-19 (Enmienda 1)**.
 - Fecha: 2026-07-19.
 - Decisión humana que lo origina: cada instalación puede alojar el perfil propio, perfiles
   personales compartidos por otras personas y un perfil común para ahorros, cuentas y gastos
@@ -48,6 +48,7 @@ no convierte a la instalación en propietaria de ellos.
   la pierna privada conoce la cuenta personal; la compartida conoce aportante, monto y cuenta común.
 - Un gasto común pagado personalmente registra en el workspace compartido quién adelantó el dinero
   y cómo se divide, pero no revela su tarjeta, banco o saldo personal.
+  **Enmendado el 2026-09-19 — ver «Enmienda 1» al final.**
 - Revocar acceso impide datos futuros mediante rotación de clave; no puede retirar copias históricas
   ya descargadas y la UI debe decirlo.
 
@@ -117,3 +118,54 @@ después si los miembros con rol editor publican directamente o requieren acepta
 
 Crear recursos reales, migrar la persistencia v3 o publicar UI siguen siendo gates de ejecución
 separados, no decisiones arquitectónicas pendientes.
+
+
+## Enmienda 1 (2026-09-19) — la casa puede nombrar el medio, no el saldo
+
+- Estado: **aceptada**.
+- Decisión humana que la origina, textual: «Crédito en casa es para mapear en función de LA
+  CASA, es decir registrar en qué tarjeta se pagó algo de la casa y de quién fue la tarjeta»
+  y «la casa no registra tarjetas, registra sólo una cuenta bancaria compartida como fondo y
+  además es capaz de registrar las fuentes de ambos perfiles (o sea sus cuentas y tarjetas)».
+
+### Qué cambia
+
+La regla original decía que un gasto común pagado personalmente **no revela su tarjeta ni su
+banco**. A partir de esta enmienda, en un workspace compartido **sí puede nombrarse el MEDIO
+con el que se pagó y a quién pertenece**: «esto lo pagó la Visa de Gonzalo».
+
+### Por qué
+
+La cláusula original se escribió para el caso general: dos personas que reparten gastos sin
+querer enseñarse los bancos. No es el caso que este producto sirve hoy. En una casa de dos
+personas que ya se cuentan con qué pagaron, ocultarlo no protege a nadie y sí impide
+responder la pregunta que de verdad se hacen a fin de mes: **qué tarjeta hay que pagar con el
+fondo común, y de quién es**. Una app que no puede responder eso obliga a llevar la cuenta
+por fuera, que es exactamente de lo que veníamos.
+
+### Qué NO cambia
+
+- **El saldo personal sigue fuera.** Nombrar la Visa de alguien no es decir cuánto debe en
+  ella, ni su línea, ni su utilización. El libro compartido aprende la etiqueta del medio,
+  no su estado.
+- **La casa sigue sin tener tarjetas propias.** Lo que gana es REFERENCIAR las de sus
+  miembros. El fondo de la casa es una única cuenta bancaria compartida.
+- **Las dos piernas del aporte siguen igual** (L47-48): la privada conoce la cuenta personal,
+  la compartida conoce aportante, monto y cuenta común.
+- **Compartir un perfil personal sigue siendo una concesión explícita** y no se deduce de
+  pertenecer juntos a una casa.
+
+### Lo que se pierde, dicho para que conste
+
+El libro compartido deja de ser opaco respecto a los medios de cada quien. Hoy la casa son
+dos personas que ya lo saben todo; si alguna vez entra una tercera, **verá esos medios en el
+historial**, y rotar la clave no retira lo ya descargado (L52). Por eso:
+
+- La interfaz debe decirlo **antes del primer registro con medio**, no después.
+- Registrar el medio es **opcional**: un gasto de la casa sigue pudiendo decir sólo quién
+  adelantó, como hasta ahora.
+
+### Consecuencia sobre G3 y el resto
+
+Ninguna. Esta enmienda toca la frontera de privacidad entre miembros de un mismo workspace,
+no el modelo de workspaces, ni la réplica, ni la revocación, ni el relay.
