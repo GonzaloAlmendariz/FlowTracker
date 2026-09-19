@@ -631,6 +631,45 @@ describe("household advance", () => {
     expect(store.getSnapshot().notice?.message).toMatch(/categoría/i);
   });
 
+  /* Medido en el navegador el 2026-09-19: borrar el gasto de la casa desde el libro
+   * compartido deja viva su pierna de reposición y la pierna del que adelantó. La
+   * caja —cuyo invariante madre es valer CERO en toda fecha (ADR-0009)— se queda
+   * con el adelanto sin el gasto que lo justificaba, y quien puso la plata sigue
+   * figurando como que adelantó algo que la casa ya no reconoce. El aviso dice
+   * «el balance y los reportes fueron recalculados», que es tranquilizador y falso. */
+  it("borrar el gasto borra el hecho entero y la caja sigue en cero", () => {
+    const { store, mine, casa, myAccount } = setup();
+    expect(store.addHouseholdAdvance({
+      sharedProfileId: casa, payerProfileId: mine, amountMinor: 5_500, date: "2026-09-10",
+      sharedCategoryId: "food", behavior: "flexible", instrument: { method: "debit", accountId: myAccount }
+    })).toBe(true);
+    expect(store.switchProfile(casa)).toBe(true);
+    const box = store.getSnapshot().document.accounts.find((a) => a.liquidity === "caja")!;
+    const spend = store.getSnapshot().document.movements.find((m) => m.kind === "expense")!;
+
+    expect(store.removeMovement(spend.id)).toBe(true);
+
+    const after = store.getSnapshot().document;
+    expect(after.movements.filter((m) => m.deletedAt == null)).toHaveLength(0);
+    expect(accountBalance(after, box.id)).toBe(0);
+  });
+
+  it("y devuelve su plata a quien la puso, en su propio libro", () => {
+    const { store, mine, casa, myAccount } = setup();
+    const before = accountBalance(store.getSnapshot().document, myAccount);
+    store.addHouseholdAdvance({
+      sharedProfileId: casa, payerProfileId: mine, amountMinor: 5_500, date: "2026-09-10",
+      sharedCategoryId: "food", behavior: "flexible", instrument: { method: "debit", accountId: myAccount }
+    });
+    expect(store.switchProfile(casa)).toBe(true);
+    const spend = store.getSnapshot().document.movements.find((m) => m.kind === "expense")!;
+    store.removeMovement(spend.id);
+
+    expect(store.switchProfile(mine)).toBe(true);
+    // Si su pierna sobreviviera, habría pagado 55 que la casa ya no reconoce.
+    expect(accountBalance(store.getSnapshot().document, myAccount)).toBe(before);
+  });
+
   it("rechaza una categoría que no existe en NINGUNO de los dos libros", () => {
     const { store, mine, casa, myAccount } = setup();
 
