@@ -696,6 +696,31 @@ describe("household advance", () => {
     expect(accountBalance(store.getSnapshot().document, box.id)).toBe(0);
   });
 
+  /* El camino REAL del formulario, que mi primera reparación no cubría:
+   * `buildMovementInput` emite `paidBy: form.paidBy || undefined`, así que la
+   * clave llega presente y en `undefined`. Un spread la tomaba por buena y
+   * borraba el valor. La prueba de arriba pasaba porque omitía la clave. */
+  it("un `paidBy: undefined` del formulario no borra a quién puso la plata", () => {
+    const { store, mine, casa, myAccount } = setup();
+    store.addHouseholdAdvance({
+      sharedProfileId: casa, payerProfileId: mine, amountMinor: 5_500, date: "2026-09-10",
+      sharedCategoryId: "food", behavior: "flexible", instrument: { method: "debit", accountId: myAccount }
+    });
+    expect(store.switchProfile(casa)).toBe(true);
+    const box = store.getSnapshot().document.accounts.find((a) => a.liquidity === "caja")!;
+    const spend = store.getSnapshot().document.movements.find((m) => m.kind === "expense")!;
+
+    expect(store.editMovement(spend.id, {
+      kind: "expense", amountMinor: 5_500, date: spend.date, note: "Con nota",
+      paymentMethod: "debit", accountId: box.id, categoryId: "food", behavior: "flexible",
+      paidBy: undefined, split: undefined
+    })).toBe(true);
+
+    const edited = store.getSnapshot().document.movements.find((m) => m.id === spend.id)!;
+    expect(edited.kind === "expense" && edited.paidBy).toBe(mine);
+    expect(edited.linkId).toBe(spend.linkId);
+  });
+
   it("no deja cambiar el monto de una sola pierna, y dice por dónde ir", () => {
     const { store, mine, casa, myAccount } = setup();
     store.addHouseholdAdvance({
