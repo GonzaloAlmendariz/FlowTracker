@@ -4,7 +4,7 @@
 // error a household ledger may never make. The generated block at the bottom pins it
 // the way invariants.test.ts pins the rest of the arithmetic.
 import { describe, expect, it } from "vitest";
-import { accountBalance, householdCardId, householdCommonAccountId, householdCashBoxId, householdCommonAccountId as commonId, householdContributions, householdCoverage, householdMonth, householdPositions, houseIncomeNotice, householdSettlementCoverage, householdShares, totals } from "../selectors";
+import { accountBalance, householdCommonAccountId, householdCashBoxId, householdCommonAccountId as commonId, householdContributions, householdMonth, householdPositions, houseIncomeNotice, householdSettlementCoverage, householdShares, totals } from "../selectors";
 import type { Movement } from "../model";
 import { account, card, emptyDoc, expense, income, ref, transfer } from "./helpers";
 
@@ -98,62 +98,12 @@ describe("household month", () => {
   });
 });
 
-// The house charges to one card during the month and settles it from the common
-// account on the due date. These pin the question "when it falls due, is it there?".
-describe("household coverage", () => {
-  const house = (movements: Movement[]) => emptyDoc({
-    accounts: [account("comun", "PEN", 0)],
-    creditCards: [card("visa", { closingDay: 15, dueDay: 5 })],
-    movements
-  });
-
-  it("says covered when the deposit landed before the due date", () => {
-    const doc = house([
-      expense({ amountMinor: 236_900, date: "2026-07-04", paymentMethod: "credit", cardId: "visa", paidBy: ME }),
-      income({ amountMinor: 236_900, date: "2026-07-30", accountId: "comun", sourceId: "aporte" })
-    ]);
-
-    expect(householdCoverage(doc, "visa", "comun", "2026-07-31")).toEqual({
-      currency: "PEN",
-      dueOn: "2026-08-05",
-      dueMinor: 236_900,
-      availableMinor: 236_900,
-      shortfallMinor: 0,
-      covered: true
-    });
-  });
-
-  it("names the gap when the common account falls short", () => {
-    const doc = house([
-      expense({ amountMinor: 236_900, date: "2026-07-04", paymentMethod: "credit", cardId: "visa", paidBy: ME }),
-      income({ amountMinor: 200_000, date: "2026-07-30", accountId: "comun", sourceId: "aporte" })
-    ]);
-
-    expect(householdCoverage(doc, "visa", "comun", "2026-07-31")).toMatchObject({
-      dueMinor: 236_900,
-      availableMinor: 200_000,
-      shortfallMinor: 36_900,
-      covered: false
-    });
-  });
-
-  it("does not count a deposit that lands after the card is due", () => {
-    const doc = house([
-      expense({ amountMinor: 236_900, date: "2026-07-04", paymentMethod: "credit", cardId: "visa", paidBy: ME }),
-      income({ amountMinor: 236_900, date: "2026-08-30", accountId: "comun", sourceId: "aporte" })
-    ]);
-
-    expect(householdCoverage(doc, "visa", "comun", "2026-07-31")).toMatchObject({
-      availableMinor: 0,
-      shortfallMinor: 236_900,
-      covered: false
-    });
-  });
-});
-
-// The band needs to know WHICH account and WHICH card the house uses. Both are read
-// from the data instead of configured again, so they can never drift from it.
-describe("household account and card resolution", () => {
+// The band needs to know WHICH account the house uses, read from the data instead of
+// configured again, so the two can never drift apart. The card half of this used to
+// live here too; it went with the selectors that asked which card the house charges to,
+// because a house does not have one — each member's cards stay in their own book
+// (ADR-0009).
+describe("household account resolution", () => {
   it("finds the account whose holders cover every member", () => {
     const doc = emptyDoc({ accounts: [
       { ...account("mia", "PEN", 0), holderProfileIds: [ME] },
@@ -172,28 +122,6 @@ describe("household account and card resolution", () => {
     expect(householdCommonAccountId(doc, MEMBERS)).toBeUndefined();
   });
 
-  it("picks the card the month actually went on, not merely one that exists", () => {
-    const doc = emptyDoc({
-      accounts: [account("a1", "PEN", 0)],
-      creditCards: [card("visa"), card("amex")],
-      movements: [
-        expense({ amountMinor: 20_000, date: "2026-07-04", paymentMethod: "credit", cardId: "amex", paidBy: ME }),
-        expense({ amountMinor: 90_000, date: "2026-07-05", paymentMethod: "credit", cardId: "visa", paidBy: ME })
-      ]
-    });
-
-    expect(householdCardId(doc, "2026-07", MEMBERS)).toBe("visa");
-  });
-
-  it("ignores charges nobody attributed, so a personal card is not adopted as the house's", () => {
-    const doc = emptyDoc({
-      accounts: [account("a1", "PEN", 0)],
-      creditCards: [card("visa")],
-      movements: [expense({ amountMinor: 90_000, date: "2026-07-05", paymentMethod: "credit", cardId: "visa" })]
-    });
-
-    expect(householdCardId(doc, "2026-07", MEMBERS)).toBeUndefined();
-  });
 });
 
 // The leftover cent is not a rounding detail: whoever keeps getting it pays more, every
