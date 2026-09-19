@@ -115,7 +115,11 @@ export function TransactionDialog({ open, categories, categoryGroups, accounts, 
 
   useEffect(() => {
     if (!open) return;
-    const startType = initialMovement?.type ?? initialType;
+    // A household leg never reaches this dialog (App refuses to open it), but the type
+    // is widened now and the fallback has to be honest rather than a cast: if one ever
+    // did, it opens as the expense it economically is.
+    const startType: "income" | "expense" =
+      initialMovement?.type === "household" ? "expense" : initialMovement?.type ?? initialType;
     setType(startType);
     setBehavior(initialMovement?.behavior ?? "flexible");
     setPaymentMethod(initialMovement?.paymentMethod ?? "debit");

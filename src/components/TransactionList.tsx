@@ -70,10 +70,21 @@ export function TransactionList({ transactions, categories, emptyAction, emptyLa
   return (
     <div className="transaction-list">
       {transactions.map((transaction) => {
-        const category = categories.find((item) => item.id === transaction.categoryId) ?? categories.at(-1)!;
+        // A household leg has no category of THIS book — its kind lives in the house's
+        // categories, and the fallback would have pinned somebody else's name and
+        // colour on it.
+        const household = transaction.type === "household";
+        const category = household
+          ? undefined
+          : categories.find((item) => item.id === transaction.categoryId) ?? categories.at(-1)!;
         const Icon = category?.icon;
         const pendingDelete = pendingDeleteId === transaction.id;
-        const actionable = Boolean(onEdit && onDelete);
+        // No editing and no deleting a household leg from here. Editing is already
+        // refused upstream, and a button that does nothing is worse than none; deleting
+        // would remove THIS side of an act that also lives in the house's book, leaving
+        // the two saying different things. Undoing a house expense has to undo all of
+        // it, and that door is not built yet — better no door than a trapdoor.
+        const actionable = Boolean(onEdit && onDelete) && !household;
         const positiveAmount = transaction.type === "income" || transaction.refund;
         const paymentPrefix = transaction.paymentMethod === "credit" ? "Crédito · " : transaction.type === "income" ? "→ " : "";
         const distinctMedium = transaction.mediumLabel && transaction.mediumLabel !== transaction.paymentLabel ? transaction.mediumLabel : undefined;
@@ -85,7 +96,8 @@ export function TransactionList({ transactions, categories, emptyAction, emptyLa
               <div className="transaction-copy">
                 <strong>{transaction.description}</strong>
                 <span>
-                  <span className="tx-category">{category?.name}</span>
+                  <span className="tx-category">{household ? transaction.householdLabel : category?.name}</span>
+                  {household && <> · <span className="pay-badge household">Para la casa</span></>}
                   {transaction.behavior && <> · <em>{transaction.behavior === "fixed" ? "Fijo" : "Flexible"}</em></>}
                   {transaction.paymentLabel && <> · <span className="pay-badge">{paymentPrefix}{transaction.paymentLabel}</span></>}
                   {distinctMedium && <> · <span className="pay-badge medium">{distinctMedium}</span></>}
