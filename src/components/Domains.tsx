@@ -1,7 +1,7 @@
 import { Suspense, lazy, useId, useState, type CSSProperties } from "react";
 import { store } from "../state/useStore";
 import { accountActivityViews, accountLiquidityViews, accountViews, cardViews, commitmentsView, creditCostViews, goalCurrencySummaries, goalViews, netWorthView, overcommitViews, type AccountActivityView, type CreditCostView, type InstallmentPlanView } from "../state/views";
-import { cardLedger, combinedTotal, netWorthByCurrency, netWorthTrend, pendingReceivablesByCurrency, receivables, type CardEntry } from "../data/selectors";
+import { cardLedger, combinedTotal, householdMedia, netWorthByCurrency, netWorthTrend, pendingReceivablesByCurrency, receivables, type CardEntry } from "../data/selectors";
 import { formatMoney, parseMoneyToMinor } from "../data/money";
 import { dateLabel } from "../state/display";
 import { todayISO } from "../data/dates";
@@ -528,10 +528,10 @@ function MoveMoneyForm({ doc, onDone }: { doc: ProfileDocument; onDone: () => vo
 
 // ---- Crédito -------------------------------------------------------------------
 
-export function CreditView({ doc, tab = "resumen", shared = false }: { doc: ProfileDocument; tab?: string; shared?: boolean }) {
+export function CreditView({ doc, tab = "resumen", shared = false, monthKey, members = [] }: { doc: ProfileDocument; tab?: string; shared?: boolean; monthKey?: string; members?: { id: string; name: string }[] }) {
   if (tab === "compromisos") return <CreditCommitmentsView doc={doc} />;
   if (tab === "prestamos") return <LoansView doc={doc} />;
-  return <CreditSummaryView doc={doc} shared={shared} />;
+  return <CreditSummaryView doc={doc} shared={shared} monthKey={monthKey} members={members} />;
 }
 
 // Crédito › Compromisos — the forward half of the section. Resumen answers "what do I
@@ -713,8 +713,13 @@ function InstallmentPlanRow({ plan }: { plan: InstallmentPlanView }) {
   );
 }
 
-function CreditSummaryView({ doc, shared = false }: { doc: ProfileDocument; shared?: boolean }) {
+function CreditSummaryView({ doc, shared = false, monthKey, members = [] }: { doc: ProfileDocument; shared?: boolean; monthKey?: string; members?: { id: string; name: string }[] }) {
   const cards = cardViews(doc);
+  // What Crédito answers in a house (ADR-0005 Enmienda 1): with which medium the
+  // month's house spending was paid and whose it was — the question that decides which
+  // card gets paid out of the common fund, and to whom that money goes back.
+  const media = shared && monthKey ? householdMedia(doc, monthKey, members.map((member) => member.id)) : [];
+  const nameOf = new Map(members.map((member) => [member.id, member.name]));
   const [adding, setAdding] = useState(false);
   const [name, setName] = useState("");
   const [issuer, setIssuer] = useState("");
@@ -775,7 +780,13 @@ function CreditSummaryView({ doc, shared = false }: { doc: ProfileDocument; shar
   return (
     <div className="domain-view" id="credit-panel" role="tabpanel" aria-label="Resumen de Crédito">
       <div className="domain-kpis">
-        {currencies.flatMap((currency) => {
+        {/* In a house those four tiles were four zeros about cards it cannot have —
+            his original complaint. They are replaced by the figures the house can
+            actually answer: what was put on each medium, and by whom. */}
+        {shared ? [
+          <KpiTile key="media-total" label="Pagado con medios de sus miembros" value={formatMoney(media.reduce((sum, medium) => sum + medium.amountMinor, 0), "PEN")} detail={media.length ? `${media.length} ${media.length === 1 ? "medio" : "medios"} este mes` : "Nadie anotó con qué pagó todavía"} />,
+          <KpiTile key="media-count" label="Gastos con medio anotado" value={String(media.reduce((sum, medium) => sum + medium.count, 0))} detail="Anotarlo es opcional" />
+        ] : currencies.flatMap((currency) => {
           const lanes = cards.flatMap((card) => card.currencyLanes).filter((lane) => lane.currency === currency);
           const futureMinor = lanes.reduce((sum, lane) => sum + lane.futureMinor, 0);
           return [
@@ -784,8 +795,31 @@ function CreditSummaryView({ doc, shared = false }: { doc: ProfileDocument; shar
             <KpiTile key={`future-${currency}`} label={`Cuotas futuras · ${currency}`} value={formatMoney(futureMinor, currency)} detail={futureMinor > 0 ? "Pactadas, aún sin facturar" : "Sin cuotas pendientes"} />
           ];
         })}
-        <KpiTile label="Tarjetas" value={String(cards.length)} detail={shared ? "Las tarjetas viven en el libro de cada miembro" : "Activas en tu perfil"} />
+        {!shared && <KpiTile label="Tarjetas" value={String(cards.length)} detail="Activas en tu perfil" />}
       </div>
+      {shared && (
+        <DomainPanel>
+          <PanelHeading eyebrow="ESTE MES" title="Con qué se pagó lo de la casa" />
+          {media.length === 0 ? (
+            <p className="household-empty">
+              Todavía nadie anotó con qué medio pagó algo de la casa este mes. Es opcional:
+              un gasto de la casa puede decir sólo quién lo adelantó. Cuando se anota, aquí
+              se ve qué tarjeta o cuenta hay que devolverle a quién.
+            </p>
+          ) : (
+            <ul className="household-contribution-list">
+              {media.map((medium) => (
+                <li key={medium.key}>
+                  <span>{medium.label} · {nameOf.get(medium.ownerProfileId) ?? "Perfil"}</span>
+                  <strong>{formatMoney(medium.amountMinor, "PEN")}</strong>
+                  <small>{medium.count} {medium.count === 1 ? "gasto" : "gastos"}</small>
+                </li>
+              ))}
+            </ul>
+          )}
+        </DomainPanel>
+      )}
+      {(!shared || cards.length > 0) && (
       <DomainPanel>
         <PanelHeading title={shared ? "Tarjetas" : "Tus tarjetas"}>
           <div className="panel-actions">
@@ -815,6 +849,7 @@ function CreditSummaryView({ doc, shared = false }: { doc: ProfileDocument; shar
           ) : <div className="panel-empty"><strong>Aún no hay tarjetas</strong><span>{shared ? "Una casa no tiene tarjetas propias: cada miembro las lleva en su libro y aquí sólo se ve lo que aportó." : "Agrega una tarjeta para seguir tu deuda, utilización y pagos sin duplicar el gasto."}</span></div>}
         </div>
       </DomainPanel>
+      )}
     </div>
   );
 }
