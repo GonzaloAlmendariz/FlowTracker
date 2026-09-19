@@ -376,9 +376,30 @@ try {
     budgetHierarchy
   );
   const categoryBudgetRow = page.locator('.budget-level[data-level="subcategory"]', { hasText: "Mascotas" });
-  await categoryBudgetRow.getByRole("button", { name: "Editar presupuesto de Mascotas" }).click();
-  await categoryBudgetRow.getByLabel("Monto mensual").fill("260");
-  await categoryBudgetRow.getByRole("button", { name: "Guardar" }).click();
+  // This step used to kill the whole run about one time in three, with nothing but a
+  // Playwright stack to show for it. A harness that dies instead of reporting turns a
+  // reproducible defect into a mystery, so the failure is captured here WITH the state
+  // that explains it. It still goes red — it just says why.
+  const inlineEdit = await (async () => {
+    const toggle = categoryBudgetRow.getByRole("button", { name: "Editar presupuesto de Mascotas" });
+    const rowCount = await categoryBudgetRow.count();
+    if (rowCount !== 1) return { opened: false, rowCount, reason: "la fila de Mascotas no está" };
+    await toggle.click();
+    const amount = categoryBudgetRow.getByLabel("Monto mensual");
+    const opened = await amount.waitFor({ state: "visible", timeout: 4_000 }).then(() => true, () => false);
+    if (!opened) {
+      return {
+        opened: false,
+        rowCount,
+        expanded: await toggle.getAttribute("aria-expanded"),
+        reason: "el editor en línea no se abrió tras pulsar el lápiz"
+      };
+    }
+    await amount.fill("260");
+    await categoryBudgetRow.getByRole("button", { name: "Guardar" }).click();
+    return { opened: true, rowCount };
+  })();
+  record("category-budget-inline-edit", inlineEdit.opened, inlineEdit);
   const categorized = await readActive();
   const customCategory = categorized.document.categories.find((category) => category.name === "Mascotas");
   record("category-create-v3", customCategory?.id.startsWith("cat-") && customCategory.groupId === "g-lifestyle" && customCategory.budgetMinor === 26000 && customCategory.colorRole === "custom", customCategory);
