@@ -1075,7 +1075,7 @@ function CreditCardRow({ doc, card }: { doc: ProfileDocument; card: ReturnType<t
 
 // ---- Ahorros -------------------------------------------------------------------
 
-export function SavingsView({ doc }: { doc: ProfileDocument }) {
+export function SavingsView({ doc, shared = false }: { doc: ProfileDocument; shared?: boolean }) {
   const goals = goalViews(doc);
   const overcommits = overcommitViews(doc);
   const accounts = accountViews(doc);
@@ -1132,8 +1132,8 @@ export function SavingsView({ doc }: { doc: ProfileDocument }) {
         {currencySummaries.flatMap((summary) => {
           const showCurrency = currencySummaries.length > 1;
           return [
-            <KpiTile key={`reserved-${summary.currency}`} label={`Reservado / apartado${showCurrency ? ` · ${summary.currency}` : ""}`} value={formatMoney(summary.reservedMinor, summary.currency)} detail={`${summary.percent}% de ${summary.goals} ${summary.goals === 1 ? "meta" : "metas"}`} />,
-            <KpiTile key={`target-${summary.currency}`} label={`Meta total${showCurrency ? ` · ${summary.currency}` : ""}`} value={formatMoney(summary.targetMinor, summary.currency)} detail={`Suma de tus metas en ${summary.currency}`} />
+            <KpiTile key={`reserved-${summary.currency}`} label={`Reservado / apartado${showCurrency ? ` · ${summary.currency}` : ""}`} value={formatMoney(summary.reservedMinor, summary.currency)} detail={`${summary.percent}% de ${summary.goals} ${summary.goals === 1 ? "meta" : "metas"}${shared ? " · apartado en la cuenta común, así que sigue siendo de sus miembros" : ""}`} />,
+            <KpiTile key={`target-${summary.currency}`} label={`Meta total${showCurrency ? ` · ${summary.currency}` : ""}`} value={formatMoney(summary.targetMinor, summary.currency)} detail={shared ? `Suma de las metas de la casa en ${summary.currency}` : `Suma de tus metas en ${summary.currency}`} />
           ];
         })}
         <KpiTile label="Metas activas" value={String(goals.length)} detail="En curso ahora" />
@@ -1161,7 +1161,7 @@ export function SavingsView({ doc }: { doc: ProfileDocument }) {
           {goals.length ? (
             <>
               <div className="category-plan-list">
-                {goals.map((goal) => <GoalRow key={goal.id} goal={goal} accounts={accounts} />)}
+                {goals.map((goal) => <GoalRow key={goal.id} goal={goal} accounts={accounts} shared={shared} />)}
               </div>
               <section className="portfolio-summary goal-portfolio-summary" aria-label="Síntesis de tus metas">
                 <header className="portfolio-summary-head">
@@ -1200,7 +1200,7 @@ export function SavingsView({ doc }: { doc: ProfileDocument }) {
   );
 }
 
-function GoalRow({ goal, accounts }: { goal: ReturnType<typeof goalViews>[number]; accounts: ReturnType<typeof accountViews> }) {
+function GoalRow({ goal, accounts, shared = false }: { goal: ReturnType<typeof goalViews>[number]; accounts: ReturnType<typeof accountViews>; shared?: boolean }) {
   const eligibleAccounts = accounts.filter((account) => account.currency === goal.currency);
   const sourceAccounts = goal.funding === "earmark"
     ? eligibleAccounts.filter((account) => account.id === goal.backingAccountId)
@@ -1244,7 +1244,7 @@ function GoalRow({ goal, accounts }: { goal: ReturnType<typeof goalViews>[number
     <div className="category-plan-group">
       <article className="category-plan-row goal-row">
         <span className="goal-ring"><ProgressRing percent={goal.percent} size={40} color={goal.color} label={`${goal.percent}% de ${goal.name}`} /></span>
-        <div><strong>{goal.emoji && <span aria-hidden="true">{goal.emoji}</span>} {goal.name}</strong><span>{goal.funding === "earmark" ? "Reserva" : "Respaldada"}{goal.monthlyNeededLabel && goal.targetDate ? ` · necesitas ${goal.monthlyNeededLabel}/mes para el ${formatGoalDate(goal.targetDate)}` : ""}</span></div>
+        <div><strong>{goal.emoji && <span aria-hidden="true">{goal.emoji}</span>} {goal.name}</strong><span>{goal.funding === "earmark" ? "Reserva" : "Respaldada"}{goal.monthlyNeededLabel && goal.targetDate ? ` · ${shared ? "hacen falta" : "necesitas"} ${goal.monthlyNeededLabel}/mes para el ${formatGoalDate(goal.targetDate)}` : ""}</span></div>
         <ProgressTrack
           label={`Progreso de ${goal.name}`}
           percent={goal.percent}
