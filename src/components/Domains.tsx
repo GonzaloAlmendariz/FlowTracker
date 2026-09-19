@@ -789,7 +789,7 @@ function CreditSummaryView({ doc, shared = false }: { doc: ProfileDocument; shar
       <DomainPanel>
         <PanelHeading title={shared ? "Tarjetas" : "Tus tarjetas"}>
           <div className="panel-actions">
-            <button id="new-card" className={`pill-button ${adding ? "" : "primary"}`} onClick={() => setAdding(!adding)}>{adding ? "Cerrar" : <><IconAdd size={15} /> Nueva tarjeta</>}</button>
+            {!shared && <button id="new-card" className={`pill-button ${adding ? "" : "primary"}`} onClick={() => setAdding(!adding)}>{adding ? "Cerrar" : <><IconAdd size={15} /> Nueva tarjeta</>}</button>}
           </div>
         </PanelHeading>
         {adding && (

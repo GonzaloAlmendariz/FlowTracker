@@ -694,9 +694,25 @@ export class FlowStore {
   }
 
   // ---- credit cards ----
+  private activeProfileKind(): ProfileKind | undefined {
+    return this.snapshot.registry.profiles.find((profile) => profile.id === this.snapshot.registry.activeProfileId)?.kind;
+  }
+
   upsertCard(card: Partial<CreditCard> & { name: string; currency: string; id?: string }): boolean {
     const doc = this.snapshot.document;
     const t = now();
+    // A house has no cards of its own. Gonzalo, 2026-09-19: «la casa no registra
+    // tarjetas, registra sólo una cuenta bancaria compartida como fondo». What it can
+    // do is name WHOSE card paid for something of the house — a reference to a member's
+    // instrument, not a card living in the shared book.
+    //
+    // Editing an existing one is still allowed: a shared profile created before this
+    // rule may already hold cards, and refusing to let anybody fix their name or close
+    // them would trap the data instead of protecting it.
+    const isNewCard = !card.id || !doc.creditCards.some((candidate) => candidate.id === card.id);
+    if (isNewCard && this.activeProfileKind() === "shared") {
+      return this.reject("Una casa no tiene tarjetas propias: cada quien lleva las suyas en su libro, y aquí se registra cuál de ellas pagó.");
+    }
     if (card.id && doc.creditCards.some((c) => c.id === card.id)) {
       return this.commit({ ...doc, creditCards: doc.creditCards.map((c) => (c.id === card.id ? { ...c, ...card, name: card.name.trim(), updatedAt: t } : c)) });
     }
