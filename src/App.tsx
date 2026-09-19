@@ -381,9 +381,13 @@ export default function App() {
         sharedCategoryId: form.categoryId,
         behavior: form.behavior,
         split: form.splitMode === "custom" && Object.keys(shares).length ? { mode: "custom", shares } : undefined,
+        shareMedium: form.shareMedium,
         instrument: form.paymentMethod === "credit"
           ? { method: "credit", cardId: form.cardId, cardCurrency: form.cardCurrency }
-          : { method: "debit", accountId: form.accountId }
+          // The instrument the person picked travels too. Without it the medium
+          // resolves to the account behind it: «BCP» where they said «Yape», and the
+          // private leg loses which rail the money actually took.
+          : { method: "debit", accountId: form.accountId, instrumentId: form.instrumentId }
       });
       if (!advanced) return store.getSnapshot().notice?.message ?? "No se pudo guardar el gasto de la casa.";
       setDialogOpen(false);

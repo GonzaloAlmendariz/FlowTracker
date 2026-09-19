@@ -355,6 +355,8 @@ export interface MovementForm {
   /** Personal profile only: this expense is the house's, paid with your own money. It
    *  routes to `store.addHouseholdAdvance` instead of becoming an ordinary movement. */
   forHousehold?: boolean;
+  /** Name the payer's medium in the shared book. Opt-in per ADR-0005 Enmienda 1. */
+  shareMedium?: boolean;
 }
 
 // A shared expense carries who advanced the money and how it divides. The weights are

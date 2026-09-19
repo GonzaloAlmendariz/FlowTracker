@@ -62,6 +62,7 @@ export function TransactionDialog({ open, categories, categoryGroups, accounts, 
   const [installmentInterest, setInstallmentInterest] = useState("");
   const [reimbursable, setReimbursable] = useState(false);
   const [forHousehold, setForHousehold] = useState(false);
+  const [shareMedium, setShareMedium] = useState(false);
   const [splitMode, setSplitMode] = useState<"even" | "custom">("even");
   const [splitAmounts, setSplitAmounts] = useState<Record<string, string>>({});
 
@@ -315,7 +316,7 @@ export function TransactionDialog({ open, categories, categoryGroups, accounts, 
       focusFirstInvalid(formRef.current);
       return;
     }
-    const saveError = onSubmit({ description: description.trim(), amount, type, behavior, categoryId: selectedCategory, date, time: time || undefined, paymentMethod, accountId: selectedAccountId, cardId: selectedCardId, cardCurrency: paymentMethod === "credit" ? selectedCardCurrency : undefined, medium: medium || undefined, instrumentId: instrumentId || undefined, incomeKind: type === "income" ? incomeKind : undefined, extraordinary: type === "income" ? isExtraordinaryKind(incomeKind) : undefined, refundOf: initialMovement?.refundOf, recurrence: "none", recurringRuleId: initialMovement?.recurringRuleId, installmentCount: type === "expense" && paymentMethod === "credit" ? installmentCount : undefined, installmentInterest: type === "expense" && paymentMethod === "credit" ? installmentInterest : undefined, reimbursable: type === "expense" ? reimbursable : undefined, forHousehold: type === "expense" ? forHousehold : undefined, splitMode: type === "expense" && forHousehold ? splitMode : undefined, splitAmounts: type === "expense" && forHousehold && splitMode === "custom" ? splitAmounts : undefined });
+    const saveError = onSubmit({ description: description.trim(), amount, type, behavior, categoryId: selectedCategory, date, time: time || undefined, paymentMethod, accountId: selectedAccountId, cardId: selectedCardId, cardCurrency: paymentMethod === "credit" ? selectedCardCurrency : undefined, medium: medium || undefined, instrumentId: instrumentId || undefined, incomeKind: type === "income" ? incomeKind : undefined, extraordinary: type === "income" ? isExtraordinaryKind(incomeKind) : undefined, refundOf: initialMovement?.refundOf, recurrence: "none", recurringRuleId: initialMovement?.recurringRuleId, installmentCount: type === "expense" && paymentMethod === "credit" ? installmentCount : undefined, installmentInterest: type === "expense" && paymentMethod === "credit" ? installmentInterest : undefined, reimbursable: type === "expense" ? reimbursable : undefined, forHousehold: type === "expense" ? forHousehold : undefined, shareMedium: type === "expense" && forHousehold ? shareMedium : undefined, splitMode: type === "expense" && forHousehold ? splitMode : undefined, splitAmounts: type === "expense" && forHousehold && splitMode === "custom" ? splitAmounts : undefined });
     if (saveError) {
       setSubmissionError(saveError);
       window.requestAnimationFrame(() => submissionErrorRef.current?.focus());
@@ -491,6 +492,28 @@ export function TransactionDialog({ open, categories, categoryGroups, accounts, 
               </div>
               {forHousehold && (
                 <>
+                  <div className="field reimbursable-field">
+                    <span>Decir con qué pagaste</span>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={shareMedium}
+                      aria-describedby={`${titleId}-medium-note`}
+                      className={`reimbursable-toggle ${shareMedium ? "is-on" : ""}`}
+                      onClick={() => setShareMedium((current) => !current)}
+                    >
+                      {shareMedium && <IconConfirmed size={14} />} Anotar el medio
+                    </button>
+                  </div>
+                  {/* The disclosure ADR-0005 Enmienda 1 demands, shown where the choice
+                      is made rather than once at the start: the shared book stops being
+                      opaque about each person's instruments, and rotating a key does not
+                      retract what somebody already downloaded. */}
+                  <p id={`${titleId}-medium-note`} className="household-notice">
+                    {shareMedium
+                      ? `El libro de ${household.name} guardará de qué tarjeta o cuenta salió y de quién es —nunca su saldo—. Sirve para saber a fin de mes qué hay que pagar y a quién devolverle. Si alguna vez entra otra persona a la casa, lo verá.`
+                      : `Sin esto, ${household.name} sólo sabrá que lo adelantaste tú y cuánto. Es opcional.`}
+                  </p>
                   <div className="behavior-options" role="radiogroup" aria-label="Cómo se reparte">
                     {(["even", "custom"] as const).map((mode, index) => (
                       <button
