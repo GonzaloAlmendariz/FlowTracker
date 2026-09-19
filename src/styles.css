@@ -3856,7 +3856,10 @@ html[data-text-zoom="high"] .dialog-actions > span { grid-column: 1; }
 
 /* Personal phone connection — a guided owner task, not infrastructure setup. */
 .settings-grid > .personal-sync-settings { grid-column: 1 / -1; }
-.personal-sync-settings { display: grid; gap: var(--space-5); padding-bottom: var(--space-6); overflow: hidden; }
+/* `overflow: hidden` zeroes the automatic minimum size, so the settings grid was
+   free to compress this row and clip the pairing panel — the QR and the copy-link
+   button disappeared exactly when they matter. The floor keeps the section whole. */
+.personal-sync-settings { display: grid; gap: var(--space-5); padding-bottom: var(--space-6); overflow: hidden; min-height: max-content; }
 .personal-sync-steps { position: relative; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
 .personal-sync-steps::before { content: ""; position: absolute; top: calc(var(--space-7) / 2); left: calc(16.66% + var(--space-3)); right: calc(16.66% + var(--space-3)); height: 1px; background: var(--color-line-strong); }
 .personal-sync-steps li { position: relative; min-width: 0; display: grid; grid-template-columns: var(--space-7) minmax(0, 1fr); align-items: center; gap: var(--space-2); padding: var(--space-2); border: 1px solid transparent; border-radius: var(--radius-card); color: var(--color-ink-muted); background: var(--color-surface-paper); }
@@ -4252,6 +4255,11 @@ html[data-text-zoom="high"] .dialog-actions > span { grid-column: 1; }
 /* Settings: §V3.7 places the active section as the dominant 8-column region beside
    its 4-column aside. Sections keep their intrinsic height above the same floor. */
 .settings-grid { grid-template-columns: minmax(0, 8fr) minmax(0, 4fr); gap: var(--grid-gutter-x); align-items: stretch; min-height: 100%; }
+/* The phone panel is the one settings row that can outgrow the window: with the QR
+   open it needs more height than the tab has. Flooring the rows at max-content keeps
+   the row from being compressed onto the one below it — it still stretches to fill
+   the tab whenever the content does fit. */
+.settings-grid:has(> .personal-sync-settings) { grid-auto-rows: minmax(max-content, auto); }
 .settings-grid > .settings-main:only-child { grid-column: 1 / -1; }
 .settings-main { display: flex; flex-direction: column; gap: var(--space-5); min-height: 100%; }
 .settings-main > .paper-section { min-height: var(--kit-empty-surface-height); }
