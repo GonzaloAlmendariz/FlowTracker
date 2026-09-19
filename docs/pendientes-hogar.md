@@ -60,11 +60,21 @@ Gates al cerrar: `npm test` **582/582** · `qa:house` · `qa:a11y` · `qa:behavi
 - [x] **Pruebas de accesibilidad propias del hogar** — hechas (`4b04462`). Trece nuevas
       (117 en total): las tres pestañas de Hogar, sus paneles con nombre, y los botones
       de «fue aporte de…» con nombres accesibles distintos entre sí.
-- [ ] **`qa:behavior` se CAE (no falla: se cae) 2 de cada 5 corridas**, medido el
-      2026-09-18 y distinto del check intermitente ya cerrado. Timeouts de clic en sitios
-      sin relación entre sí (Guardar gasto, retirar una regla recurrente), siempre con
-      «locator resolved» y un clic que no asienta — el mismo síntoma que el shell con
-      `overflow: hidden` provocó en el gate de accesibilidad. Mirarlo con calma.
+- [ ] **`qa:behavior` se CAE (no falla: se cae) ~1 de cada 3 corridas.** Medido el
+      2026-09-18, distinto del check intermitente ya cerrado, y **no** es carga de la
+      máquina: 1 caída en 3 corridas limpias, 2 en 5 bajo carga. Tres puntos distintos
+      hasta ahora: «Guardar gasto», «Retirar Regla automatizada» y
+      `behavior-smoke.mjs:380` (rellenar «Monto mensual» de la subcategoría Mascotas).
+      **Descartado que sea la interfaz por tamaño:** a 1366×641 el diálogo de gasto cabe
+      entero (104–616 de 641), «Guardar gasto» queda dentro y nada se recorta.
+      **Traza más avanzada:** el guion pulsa «Editar presupuesto de Mascotas» y luego
+      rellena el campo, que a veces no aparece nunca. El conmutador es un `editing` local
+      de la fila (`Planner.tsx:229`), así que si la fila se vuelve a montar —la lista se
+      reordena al crear la subcategoría— el editor se cierra solo. Para una persona eso
+      es «pulsé el lápiz y no pasó nada», de vez en cuando.
+      **NO comprobado todavía:** que el remontaje sea de verdad la causa. Medirlo antes
+      de arreglar; si lo es, el arreglo es que la fila no se remonte o que `editing` viva
+      en el padre con la clave de la categoría.
 - [x] **El aviso de ingreso ya ofrece convertirlo** — hecho (`b8eef3c` dominio, `49c0b59`
       interfaz). Un botón por abono y por miembro, porque la app no puede saber de quién
       fue y un solo «convertirlo» sobre el total decidiría por ustedes.
