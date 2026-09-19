@@ -121,6 +121,26 @@ patrimonio bajara, apartar destruiría riqueza. Ninguna de las dos pasa.
 
 ---
 
+## Borrar un adelanto · tres piernas, un solo hecho
+
+Un adelanto vive en dos libros y tiene tres piernas unidas por `linkId`. Borrar el
+gasto desde la casa borraba sólo una:
+
+| | antes de reparar | después |
+| --- | --- | --- |
+| Caja de la casa | **5.500** (debía ser 0) | 0 |
+| Reposición en la casa | viva, sin su gasto | borrada |
+| Pierna de quien pagó | viva, su plata fuera | borrada, saldo restituido |
+
+El aviso decía «el balance y los reportes fueron recalculados». Reparado en
+`4e802ff`: se borra el hecho entero o no se borra nada.
+
+**Nota de método, la quinta de la sesión:** midiendo esto vi la caja en −2.384 y
+estuve a punto de reportarlo. Era mi propio sembrado —gastos escritos contra la
+caja por script, saltándome `addHouseholdAdvance`, sin reposición—. El defecto
+real eran los +55 huérfanos. Sembrar por la puerta de atrás produce estados que
+la app nunca crearía, y confundirlos con defectos cuesta credibilidad.
+
 # Resumen del método
 
 Cinco flujos recorridos en el navegador el 2026-09-19, con datos divergentes y
@@ -130,6 +150,7 @@ invisibles para las 624 pruebas y los cinco gates:**
 1. Un gasto de la casa con débito era imposible de registrar (`5587526`).
 2. Con tarjeta se perdía el tipo de gasto de la casa (`9785e5c`).
 3. Dos cifras de cuotas con la misma frase, una de ellas falsa (`5c51233`).
+4. Borrar un adelanto rompía la caja y dejaba sin su plata a quien la puso (`4e802ff`).
 
 Los tres son de la misma familia: **cifras correctas que se explican mal, o flujos
 que sólo se rompen cuando los datos dejan de parecerse a los de una prueba.**
