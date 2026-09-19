@@ -57,8 +57,14 @@ Gates al cerrar: `npm test` **582/582** · `qa:house` · `qa:a11y` · `qa:behavi
 
 - [ ] **`materializeDueRecurringExpenses` está probado pero sin cablear** (venía de antes).
       Ahora que los avisos de vencimiento existen, cierra un círculo natural.
-- [ ] **Sin pruebas de accesibilidad propias del hogar.** Los gates pasan, pero ninguna
-      comprobación mira específicamente las pantallas nuevas.
+- [x] **Pruebas de accesibilidad propias del hogar** — hechas (`4b04462`). Trece nuevas
+      (117 en total): las tres pestañas de Hogar, sus paneles con nombre, y los botones
+      de «fue aporte de…» con nombres accesibles distintos entre sí.
+- [ ] **`qa:behavior` se CAE (no falla: se cae) 2 de cada 5 corridas**, medido el
+      2026-09-18 y distinto del check intermitente ya cerrado. Timeouts de clic en sitios
+      sin relación entre sí (Guardar gasto, retirar una regla recurrente), siempre con
+      «locator resolved» y un clic que no asienta — el mismo síntoma que el shell con
+      `overflow: hidden` provocó en el gate de accesibilidad. Mirarlo con calma.
 - [x] **El aviso de ingreso ya ofrece convertirlo** — hecho (`b8eef3c` dominio, `49c0b59`
       interfaz). Un botón por abono y por miembro, porque la app no puede saber de quién
       fue y un solo «convertirlo» sobre el total decidiría por ustedes.
