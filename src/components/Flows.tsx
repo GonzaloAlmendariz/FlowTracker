@@ -6,7 +6,7 @@ import { EmojiField } from "./EmojiField";
 import { Select } from "./Select";
 import { KpiTile } from "./KpiTile";
 import { totals } from "../data/selectors";
-import { formatMoney } from "../data/money";
+import { factOr, formatMoney } from "../data/money";
 import { colorVar, iconComponentFor } from "../visual-kit/categoryVisual";
 import type { DisplayCategory, DisplayTx } from "../state/display";
 import type { IncomeSource, ProfileDocument } from "../data/model";
@@ -64,7 +64,7 @@ export function IncomeView({ tab, doc, monthKey, transactions, categories, onAdd
   return (
     <div className="domain-view" id="income-panel" role="tabpanel" aria-label="Movimientos de Ingresos">
       <div className="domain-kpis">
-        <KpiTile label="Ingreso del mes" value={formatMoney(incomeTotal, "PEN")} detail={`${sourceRows.length} ${sourceRows.length === 1 ? "fuente" : "fuentes"} con movimiento`} />
+        <KpiTile label="Ingreso del mes" value={factOr(incomeTotal !== 0, formatMoney(incomeTotal, "PEN"))} detail={sourceRows.length ? `${sourceRows.length} ${sourceRows.length === 1 ? "fuente" : "fuentes"} con movimiento` : "Aún no registras ningún ingreso este mes"} />
         <KpiTile label="Fuentes activas" value={String(doc.incomeSources.filter(live).length)} detail="Sueldo, freelance, extras…" />
       </div>
       <div className="domain-cols">
@@ -232,8 +232,8 @@ function ExpenseMovements({ doc, monthKey, transactions, categories, onAdd, onEd
   return (
     <div className="domain-view" id="expenses-panel" role="tabpanel" aria-label="Movimientos de Gastos">
       <div className="domain-kpis">
-        <KpiTile label="Gasto del mes (devengado)" value={formatMoney(accrual, "PEN")} detail={shared ? "todo lo que gastó la casa, lo pagara quien lo pagara" : "débito + consumos a crédito"} />
-        <KpiTile label="Fijo vs. flexible" value={`${accrual ? Math.round((fixed / accrual) * 100) : 0}% fijo`} detail={`${formatMoney(fixed, "PEN")} fijo · ${formatMoney(flexible, "PEN")} flexible`} />
+        <KpiTile label="Gasto del mes (devengado)" value={factOr(accrual !== 0, formatMoney(accrual, "PEN"))} detail={accrual !== 0 ? (shared ? "todo lo que gastó la casa, lo pagara quien lo pagara" : "débito + consumos a crédito") : (shared ? "La casa aún no registra ningún gasto este mes" : "Aún no registras ningún gasto este mes")} />
+        <KpiTile label="Fijo vs. flexible" value={factOr(accrual !== 0, `${accrual ? Math.round((fixed / accrual) * 100) : 0}% fijo`)} detail={accrual !== 0 ? `${formatMoney(fixed, "PEN")} fijo · ${formatMoney(flexible, "PEN")} flexible` : "Sin gastos no hay proporción que repartir"} />
         <KpiTile label="Movimientos" value={String(expenses.length)} detail="Gastos registrados este mes" />
       </div>
       <DomainPanel>

@@ -6,7 +6,7 @@
 // computes nothing that isn't already derivable, and it stores nothing.
 
 import type { ProfileDocument } from "../data/model";
-import { formatMoney, type Minor } from "../data/money";
+import { factOr, formatMoney, type Minor } from "../data/money";
 import { averageMonthlyExpense, balancesByCurrency, currentStatementBalance, netWorthByCurrency, totals } from "../data/selectors";
 
 export const GUIDANCE_DISCLAIMER = "Guía informativa basada en tus propios datos. No es asesoría financiera licenciada.";
@@ -51,7 +51,7 @@ export function guidance(doc: ProfileDocument, monthKey: string, currency = "PEN
   items.push({
     id: "net-worth",
     label: "Patrimonio neto",
-    value: hasHoldings ? formatMoney(netWorth, currency) : "—",
+    value: factOr(hasHoldings, formatMoney(netWorth, currency)),
     detail: shared ? "Cuentas y ahorros de la casa. Las tarjetas de cada quien no entran: viven en su propio libro." : "Cuentas y ahorros respaldados, menos deuda de tarjetas y préstamos.",
     formula: "Cuentas + ahorros respaldados − deuda de tarjetas − saldo de préstamos."
   });

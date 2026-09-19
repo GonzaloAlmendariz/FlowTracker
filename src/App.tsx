@@ -79,7 +79,7 @@ import {
 } from "./state/display";
 import { accrualVsCash, cardViews, netWorthView, type AccrualCashView, type CurrencyAmount } from "./state/views";
 import { activeCurrencies, averageMonthlyExpense, convertDocumentTo, budgetPulseByGroup, cashTrajectory, categoryConcentration, expenseCoverageTrend, expensesByHour, fixedCommitments, goalFundingPace, incomeSourceConcentration, incomeTimingProfile, knownCashForecast, liquidBalancesByCurrency, monthComparison, monthlyCardFlow, monthlyCashLowPoints, monthlyCommitmentBurden, monthlyExpenseActivity, monthlyExpenseStructure, monthlyGoalFunding, monthlyIncomeStructure, monthlyMarginTrend, monthlySpendingDeviation, netWorthCompositionTrend, netWorthTrend, spendingByMedium, spendingDayConcentration, spendingPace, spendingPressureMatrix, totals as ledgerTotals, weeklyCashFlowProfile } from "./data/selectors";
-import { formatMoney, parseMoneyToMinor } from "./data/money";
+import { factOr, formatMoney, parseMoneyToMinor } from "./data/money";
 import { colorVar } from "./visual-kit/categoryVisual";
 import { byCategory, houseIncomeNotice, householdContributions, personalMargin, upcomingHouseholdDues, householdMonth, householdPositions, householdSettlementCoverage } from "./data/selectors";
 import { financialMonthKeyOf, financialMonthRange, isWithinRange, localNoon, todayISO } from "./data/dates";
@@ -161,10 +161,6 @@ const householdOf = (registry: Registry): OwnHousehold | undefined => {
 interface Totals { income: number; expense: number; fixed: number; flexible: number; balance: number }
 const expenseEffect = (transaction: DisplayTx): number => transaction.refund ? -transaction.amount : transaction.amount;
 
-/* A figure states a fact. When the fact does not exist yet — no records, no accounts,
- * no closed month — the screen says so with a dash instead of claiming a zero, which
- * is the convention already used by Cuentas, Metas and "Ritmo de gasto". */
-const factOr = <T,>(exists: boolean, figure: T): T | string => exists ? figure : "—";
 interface ToastState { message: string; tone?: "success" | "error" | "info"; action?: { label: string; run: () => void } }
 
 async function readBackupFile(file: File): Promise<ProfileDocument> {
@@ -676,6 +672,9 @@ function Household({ tab, doc, monthKey, members }: { tab: string; doc: ProfileD
         <div className="overview-grid route-grid">
           <div className="span-12">
             <HouseholdBand
+              emptyReason={month.sharedMinor === 0 && positions.every((position) => position.advancedMinor === 0 && position.contributedMinor === 0)
+                ? "Cuando alguno registre un gasto de la casa, aquí aparecerá cuánto costó, quién lo puso y cómo queda el reparto."
+                : undefined}
               costLabel={formatMoney(month.sharedMinor, month.currency)}
               unattributedLabel={month.unattributedMinor > 0 ? formatMoney(month.unattributedMinor, month.currency) : undefined}
               members={positions.map((position) => ({
@@ -758,12 +757,16 @@ function Overview({ tab, doc, monthKey, transactions, categories, totals, househ
   const marginBand = (() => {
     if (!household) return null;
     const margin = personalMargin(doc, monthKey);
+    // Nothing entered and nothing left: there is no margin to report, and a band
+    // announcing "te queda S/ 0.00" would be a claim about a month that has not
+    // happened yet. It does not render, as cardinality 0 requires.
+    if (margin.incomeMinor === 0 && margin.toHouseholdMinor === 0 && margin.otherCashOutMinor === 0) return null;
     return (
       <PersonalMarginBand
         householdName={household.name}
-        incomeLabel={formatMoney(margin.incomeMinor, margin.currency)}
-        toHouseholdLabel={formatMoney(margin.toHouseholdMinor, margin.currency)}
-        otherLabel={formatMoney(margin.otherCashOutMinor, margin.currency)}
+        incomeLabel={factOr(margin.incomeMinor !== 0, formatMoney(margin.incomeMinor, margin.currency))}
+        toHouseholdLabel={factOr(margin.toHouseholdMinor !== 0, formatMoney(margin.toHouseholdMinor, margin.currency))}
+        otherLabel={factOr(margin.otherCashOutMinor !== 0, formatMoney(margin.otherCashOutMinor, margin.currency))}
         marginLabel={formatMoney(margin.marginMinor, margin.currency)}
         negative={margin.marginMinor < 0}
       />
@@ -792,17 +795,25 @@ function Overview({ tab, doc, monthKey, transactions, categories, totals, househ
                 cuenta como fondo; no hay cartera que hojear. Lo que sí tiene, y es
                 lo que abre la app, es cómo están entre ellos. */}
             {isSharedProfile
-              ? <HouseholdBand
-                  costLabel={formatMoney(householdMonth(doc, monthKey, members.map((member) => member.id)).sharedMinor, "PEN")}
-                  members={householdPositions(doc, members.map((member) => member.id)).map((position) => ({
-                    id: position.profileId,
-                    name: members.find((member) => member.id === position.profileId)?.name ?? "Perfil",
-                    paidLabel: formatMoney(position.advancedMinor + position.contributedMinor, "PEN"),
-                    shareLabel: formatMoney(position.shareMinor, "PEN"),
-                    netLabel: formatMoney(Math.abs(position.positionMinor), "PEN"),
-                    netMinor: position.positionMinor
-                  }))}
-                />
+              ? (() => {
+                  const memberIds = members.map((member) => member.id);
+                  const homeMonth = householdMonth(doc, monthKey, memberIds);
+                  const homePositions = householdPositions(doc, memberIds);
+                  return <HouseholdBand
+                    emptyReason={homeMonth.sharedMinor === 0 && homePositions.every((position) => position.advancedMinor === 0 && position.contributedMinor === 0)
+                      ? "Cuando alguno registre un gasto de la casa, aquí aparecerá cuánto costó, quién lo puso y cómo queda el reparto."
+                      : undefined}
+                    costLabel={formatMoney(homeMonth.sharedMinor, "PEN")}
+                    members={homePositions.map((position) => ({
+                      id: position.profileId,
+                      name: members.find((member) => member.id === position.profileId)?.name ?? "Perfil",
+                      paidLabel: formatMoney(position.advancedMinor + position.contributedMinor, "PEN"),
+                      shareLabel: formatMoney(position.shareMinor, "PEN"),
+                      netLabel: formatMoney(Math.abs(position.positionMinor), "PEN"),
+                      netMinor: position.positionMinor
+                    }))}
+                  />;
+                })()
               : <CardCarousel doc={doc} onAdd={onAdd} shared={isSharedProfile} />}
           </div>
           <div className="overview-main span-7">

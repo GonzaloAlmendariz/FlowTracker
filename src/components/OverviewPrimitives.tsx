@@ -72,12 +72,24 @@ export interface HouseholdBandProps {
   /** What the house owes its members against what the joint account holds. Not a card
    *  statement: cash, Yape and Plin are most of this household's spending. */
   coverage?: { owedLabel: string; availableLabel: string; shortfallLabel: string; covered: boolean };
+  /** The house has spent nothing and nobody has put anything in. Members at
+   *  "S/ 0.00 · al día" would be a settlement of an account that was never opened,
+   *  so the band keeps its place and says what is missing instead. */
+  emptyReason?: string;
 }
 
 // The first thing a shared profile has to answer: what the house cost, who put it in,
 // and whether the card is covered. Ranked so the three readings cannot tie — the cost
 // is the only figure at the headline step, the net the only signed one.
-export function HouseholdBand({ costLabel, members, unattributedLabel, coverage }: HouseholdBandProps) {
+export function HouseholdBand({ costLabel, members, unattributedLabel, coverage, emptyReason }: HouseholdBandProps) {
+  if (emptyReason) {
+    return (
+      <section className="paper-section household-band is-empty" aria-label="La casa este mes">
+        <SectionHeading eyebrow="LA CASA" title="Este mes" />
+        <div className="panel-empty"><strong>La casa aún no gastó nada este mes</strong><span>{emptyReason}</span></div>
+      </section>
+    );
+  }
   return (
     <section className="paper-section household-band" aria-label="La casa este mes">
       <SectionHeading eyebrow="LA CASA" title="Este mes" />
