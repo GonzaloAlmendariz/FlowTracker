@@ -86,7 +86,24 @@ en una cuenta y confundí «cuentas» con «cuentas y ahorro respaldado»—. Co
 contra los totales que la propia app desglosa por moneda, y no contra una suma
 casera, es lo que permitió cerrar la verificación en vez de reportar un fantasma.
 
+## Cuotas de tarjeta · la identidad de reconciliación
+
+`deuda = pago de este mes + próximo estado + cuotas futuras`, en la Visa:
+
+    675,66 + 331,33 + 730,01 = 1.737,00  ✓ al céntimo
+
+Lo que sí apareció: **dos cifras de cuotas pendientes con la misma frase.**
+
+| Pestaña | Cifra | Decía | Corta en |
+| --- | --- | --- | --- |
+| Resumen · Cuotas futuras | 730,01 | «Pactadas, aún sin facturar» | el próximo CIERRE |
+| Compromisos · Ya comprometido | 973,34 | «Cuotas pactadas que aún no se facturan» | HOY |
+
+Las dos son correctas y responden preguntas distintas, pero con la misma frase la
+mayor era literalmente falsa: incluye la cuota de octubre, que sí se factura en el
+próximo cierre. La diferencia es exactamente una cuota (243,33). Reparado en
+`5c51233`, con una prueba que fija `comprometido = futuras + cuota del próximo`.
+
 ## Pendientes de recorrer con este método
 
-Cuotas de tarjeta (comprar en 12 y seguir `cardCharges` mes a mes) y metas (crear,
-reservar, cumplir).
+Metas: crear, reservar, cumplir.
