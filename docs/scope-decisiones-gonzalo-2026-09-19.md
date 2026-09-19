@@ -101,10 +101,32 @@ gate, o lo quito. Un hash falso es peor que ningún hash.
 «El sidebar y sus elementos para el perfil compartido deben ser diferentes a los de un
 perfil personal, ya que tienen naturalezas distintas.»
 
+Reforzado el mismo día: «los paneles de Hogar son sustancialmente diferentes pero
+relacionados a los de los perfiles personales».
+
 Es la misma idea que 2, 3 y 4 llevadas a la navegación entera, y encaja con lo que ya
 se fue descubriendo por partes: una casa no cobra sueldo, no tiene tarjetas propias, no
 tiene patrimonio. Toca `architecture.navigation` en `identity.json`, así que pasa por
 `create-app-identity` y por él.
+
+**«Diferentes pero relacionados» es la restricción de diseño, y conviene leerla bien.**
+No son dos apps: son dos naturalezas del mismo libro. Lo que ya se ha hecho por partes
+sugiere la forma que esto debería tomar, y conviene hacerla explícita antes de tocar la
+navegación:
+
+- **Mismo esqueleto, distinto contenido.** Crédito no desaparece en la casa: cambia de
+  pregunta —de «cuánto debo» a «con qué se pagó y de quién es»—. Eso ya está hecho
+  (`5f67202`) y es el patrón a repetir, no una excepción.
+- **Cada sección conserva su sitio y su nombre cuando ambos existen**, para que pasar
+  de un perfil a otro no obligue a reaprender dónde está nada.
+- **Lo que una casa no tiene, no se rellena con ceros**: o se sustituye por la pregunta
+  equivalente, o se va.
+
+**Inventario de lo que falta para que la navegación sea coherente** (medido, no
+supuesto): el subtítulo de cada ruta vive en `src/navigation.ts` y hoy es único para
+los dos perfiles — «Deuda, utilización, cuotas y pagos» se lee igual en la casa. Los
+títulos y subtítulos son, por tanto, lo primero que hay que hacer variar por perfil, y
+es lo que obliga a pasar por `identity.json`.
 
 ---
 
