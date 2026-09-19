@@ -8,6 +8,7 @@ import { store } from "../state/useStore";
 import { formatMoney, parseMoneyToMinor } from "../data/money";
 import { todayISO } from "../data/dates";
 import { recurringOccurrenceDates } from "../data/recurrenceSchedule";
+import { upcomingDues } from "../data/selectors";
 import { accountViews } from "../state/views";
 import type { Cadence, ProfileDocument, RecurringRule, RecurringType } from "../data/model";
 import { IconAdd, IconDelete } from "../visual-kit/icons";
@@ -17,6 +18,7 @@ import { DateField } from "./DateField";
 import { FieldError, focusFirstInvalid } from "./FormFeedback";
 import { InlineDeleteConfirmation } from "./InlineDeleteConfirmation";
 import { DomainPanel, PanelHeading } from "./ProductPrimitives";
+import { UpcomingDues } from "./OverviewPrimitives";
 
 const live = <T extends { deletedAt?: number }>(record: T) => record.deletedAt == null;
 
@@ -24,6 +26,7 @@ const CADENCE_LABEL: Record<Cadence, string> = { weekly: "Cada semana", monthly:
 const CADENCE_OPTIONS = (Object.keys(CADENCE_LABEL) as Cadence[]).map((value) => ({ value, label: CADENCE_LABEL[value] }));
 
 const nextDateLabel = new Intl.DateTimeFormat("es-PE", { day: "numeric", month: "short" });
+const dayMonth = (iso: string) => nextDateLabel.format(new Date(`${iso}T12:00:00`));
 
 // Monthly equivalent, so weekly and yearly rules can be compared and summed honestly.
 const monthlyEquivalentMinor = (rule: RecurringRule): number =>
@@ -56,6 +59,13 @@ export function RecurrencesView({ doc, type }: { doc: ProfileDocument; type: Rec
     .reduce((sum, rule) => sum + monthlyEquivalentMinor(rule), 0);
   // Only a dated rule WITH an account reaches knownCashForecast.
   const forecastable = rules.filter((rule) => nextOccurrence(rule, today) && ruleCurrency(doc, rule));
+  /* What is DUE now, which is a different question from what repeats. The same
+   * proposal the house already had: a rule states the expectation, and closing it
+   * is an act somebody takes. `postRecurrence` only handles expenses, so Ingresos
+   * keeps its rules and gets no button — promising one there would be a lie. */
+  const dues = type === "expense"
+    ? upcomingDues(doc).filter((due) => rules.some((rule) => rule.id === due.ruleId))
+    : [];
 
   return (
     <div className="domain-view" id={panelId} role="tabpanel" aria-label={`Recurrentes de ${type === "income" ? "Ingresos" : "Gastos"}`}>
@@ -68,6 +78,34 @@ export function RecurrencesView({ doc, type }: { doc: ProfileDocument; type: Rec
         <KpiTile label="Reglas activas" value={String(rules.length)} detail={`Se repiten sin que las registres`} />
         <KpiTile label="En el pronóstico" value={String(forecastable.length)} detail="Con fecha y cuenta declarada" />
       </div>
+
+      <UpcomingDues
+        ariaLabel="Tus pagos"
+        onPost={(ruleId, amount) => {
+          const due = dues.find((candidate) => candidate.ruleId === ruleId);
+          if (!due) return "Ese vencimiento ya no está en la lista.";
+          const rule = rules.find((candidate) => candidate.id === ruleId);
+          const minor = parseMoneyToMinor(amount, ruleCurrency(doc, rule!) ?? "PEN");
+          if (!minor || minor <= 0) return "Escribe un monto mayor que cero.";
+          if (store.postRecurrence({ ruleId, date: due.dueOn, amountMinor: minor })) return undefined;
+          return store.getSnapshot().notice?.message ?? "No se pudo registrar el gasto.";
+        }}
+        rows={dues.map((due) => {
+          const rule = rules.find((candidate) => candidate.id === due.ruleId);
+          const currency = (rule && ruleCurrency(doc, rule)) ?? "PEN";
+          return {
+            id: due.ruleId,
+            label: due.label,
+            amountLabel: formatMoney(due.amountMinor, currency),
+            amountDraft: (due.amountMinor / 100).toFixed(2),
+            postable: Boolean(rule?.categoryId && rule?.paymentMethod),
+            whenLabel: due.overdue
+              ? `venció el ${dayMonth(due.dueOn)} y no hay nada registrado`
+              : due.daysAway === 0 ? "vence hoy" : due.daysAway === 1 ? "vence mañana" : `vence en ${due.daysAway} días · ${dayMonth(due.dueOn)}`,
+            overdue: due.overdue
+          };
+        })}
+      />
 
       <DomainPanel>
         <PanelHeading title={`Lo que se repite cada mes`}>
