@@ -382,8 +382,29 @@ try {
   // that explains it. It still goes red — it just says why.
   const inlineEdit = await (async () => {
     const toggle = categoryBudgetRow.getByRole("button", { name: "Editar presupuesto de Mascotas" });
+    // Waited for explicitly, so a missing row becomes the evidence below instead of a
+    // 30-second hang inside `click()` that reports nothing.
+    await categoryBudgetRow.first().waitFor({ state: "visible", timeout: 5_000 }).catch(() => undefined);
     const rowCount = await categoryBudgetRow.count();
-    if (rowCount !== 1) return { opened: false, rowCount, reason: "la fila de Mascotas no está" };
+    if (rowCount !== 1) {
+      // A missing row is not the same fact as a missing category. The budget tab only
+      // renders a group's subcategories when that GROUP has a budget, so a Mascotas
+      // that landed in the wrong parent is invisible here while still existing — and
+      // the earlier `getByText("Mascotas")` on the categories tab would have passed.
+      const stored = await page.evaluate(() => {
+        const registry = JSON.parse(localStorage.getItem("flowtracker.v3.registry") ?? "null");
+        const document_ = JSON.parse(localStorage.getItem(`flowtracker.v3.profile.${registry?.activeProfileId}`) ?? "null");
+        const mascotas = document_?.categories?.find((category) => category.name === "Mascotas");
+        const parent = document_?.categoryGroups?.find((group) => group.id === mascotas?.groupId);
+        return {
+          exists: Boolean(mascotas),
+          groupId: mascotas?.groupId ?? null,
+          parentBudgetMinor: parent?.budgetMinor ?? null,
+          generalBudgetMinor: document_?.preferences?.monthlyExpenseBudgetMinor ?? null
+        };
+      }).catch(() => null);
+      return { opened: false, rowCount, stored, reason: "la fila de Mascotas no está en el presupuesto" };
+    }
     await toggle.click();
     const amount = categoryBudgetRow.getByLabel("Monto mensual");
     const opened = await amount.waitFor({ state: "visible", timeout: 4_000 }).then(() => true, () => false);
@@ -593,14 +614,35 @@ try {
   // throttling animation frames — four hypotheses, all refuted by measurement, three of
   // them only AFTER the evidence below existed. So the page state goes in the report
   // and the next crash argues for itself.
-  const pageState = await page.evaluate(() => ({
-    backdrop: Boolean(document.querySelector(".dialog-backdrop")),
-    openDialog: document.querySelector('[role="dialog"]')?.getAttribute("aria-label")
-      ?? document.querySelector(".movement-dialog") ? "movement-dialog" : null,
-    profileHub: Boolean(document.querySelector(".profile-hub")),
-    activeElement: document.activeElement?.getAttribute("aria-label") ?? document.activeElement?.tagName ?? null,
-    hash: location.hash
-  })).catch(() => null);
+  const pageState = await page.evaluate(() => {
+    // Playwright will not click until an element is visible, stable, enabled and able
+    // to receive pointer events. Reporting all four for the element it was waiting on
+    // settles in one crash what four rounds of guessing did not.
+    const describe = (el) => {
+      if (!el) return null;
+      const r = el.getBoundingClientRect();
+      const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      return {
+        box: { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height) },
+        inViewport: r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth,
+        disabled: el.disabled === true || el.getAttribute("aria-disabled") === "true",
+        visibility: getComputedStyle(el).visibility,
+        pointerEvents: getComputedStyle(el).pointerEvents,
+        hitsSelf: el === top || el.contains(top),
+        topAtCentre: top ? `${top.tagName}.${(top.className || "").toString().slice(0, 30)}` : null
+      };
+    };
+    const save = [...document.querySelectorAll("button[type=submit]")].find((b) => /^Guardar/.test(b.textContent ?? ""));
+    return {
+      backdrop: Boolean(document.querySelector(".dialog-backdrop")),
+      dialogCount: document.querySelectorAll('[role="dialog"], .movement-dialog').length,
+      profileHub: Boolean(document.querySelector(".profile-hub")),
+      activeElement: document.activeElement?.getAttribute("aria-label") ?? document.activeElement?.tagName ?? null,
+      hash: location.hash,
+      saveButton: describe(save),
+      runningAnimations: document.getAnimations().filter((a) => a.playState === "running").length
+    };
+  }).catch(() => null);
   record("fatal", false, {
     error: error instanceof Error ? error.stack ?? error.message : String(error),
     pageState
