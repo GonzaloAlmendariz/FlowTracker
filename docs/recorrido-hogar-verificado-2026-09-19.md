@@ -141,6 +141,38 @@ caja por script, saltándome `addHouseholdAdvance`, sin reposición—. El defec
 real eran los +55 huérfanos. Sembrar por la puerta de atrás produce estados que
 la app nunca crearía, y confundirlos con defectos cuesta credibilidad.
 
+## Editar un gasto le cambiaba la cuenta de pago · CERRADO
+
+El más grave de la sesión, y no era del hogar. Un gasto con `paymentMedium` —el
+medio heredado, o sea **todos los movimientos anteriores a `PaymentInstrument`**—
+abría su edición mostrando la primera cuenta de la lista, y al guardar cualquier
+cambio quedaba en ella. Dos saldos falseados sin aviso.
+
+La traza que cerró el diagnóstico, instrumentando el efecto y el `onChange`:
+
+    ["efecto", true, "acc-cash"]   el efecto siembra bien
+    ["pagado-con", ""]             el Select avisa de un cambio a cadena vacía
+    ["pagado-con", ""]             y lo hace dos veces
+                                   → setAccountId("".slice(4)) = ""
+
+Radix avisa de un cambio a `""` al montarse, y ese aviso no lo hizo nadie:
+**ninguna opción vale cadena vacía**. La reparación va en `Select`, no en el
+diálogo: un cambio a un valor que el control no ofrece no es una elección, y se
+calla. Protege a todos sus usos, no sólo a éste.
+
+Verificado: la traza queda limpia, el control muestra «💵 Efectivo», editar sólo
+la nota conserva `acc-cash`, y **cambiar la cuenta a propósito sigue funcionando**
+(a «Ahorros Meta», guardado correcto).
+
+### Lo que costó llegar
+
+Cuatro hipótesis descartadas con medición —el dato sí llega a la pantalla, la
+opción sí está, no es la vista combinada, no es el `<select>` oculto— y una
+afirmación mía que hubo que corregir: dije «cualquier gasto de débito» cuando la
+condición real era «con `paymentMedium`». Dos rondas de instrumentación, y la
+segunda sólo después de que la primera dejara claro que razonar sobre el código
+no bastaba.
+
 # Resumen del método
 
 Cinco flujos recorridos en el navegador el 2026-09-19, con datos divergentes y
@@ -151,6 +183,8 @@ invisibles para las 624 pruebas y los cinco gates:**
 2. Con tarjeta se perdía el tipo de gasto de la casa (`9785e5c`).
 3. Dos cifras de cuotas con la misma frase, una de ellas falsa (`5c51233`).
 4. Borrar un adelanto rompía la caja y dejaba sin su plata a quien la puso (`4e802ff`).
+5. Editar un adelanto perdía a quién pagó y desataba sus piernas (`322b050`, `d3408f1`).
+6. Editar un gasto con medio heredado le cambiaba la cuenta de pago (`Select`).
 
 Los tres son de la misma familia: **cifras correctas que se explican mal, o flujos
 que sólo se rompen cuando los datos dejan de parecerse a los de una prueba.**

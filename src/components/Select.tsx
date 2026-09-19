@@ -42,8 +42,21 @@ function Item({ opt }: { opt: SelectOption }) {
 }
 
 export function Select({ value, onChange, options, groups, ariaLabel, placeholder, invalid, describedBy, triggerRef }: SelectProps) {
+  /* Radix avisa de un cambio a "" al montarse —dos veces, medido el 2026-09-19—
+   * y ese aviso no lo hizo nadie: ninguna opción vale cadena vacía. Propagarlo
+   * borraba el estado de quien escucha. En el diálogo de movimientos eso vaciaba
+   * la cuenta recién sembrada y, al guardar, cambiaba la cuenta de pago del gasto
+   * a la primera de la lista: dos saldos falseados sin aviso.
+   *
+   * Un cambio a un valor que este control no ofrece no es una elección: se calla. */
+  const emit = (next: string) => {
+    if (next === value) return;
+    const known = groups ? groups.some((group) => group.options.some((option) => option.value === next)) : (options ?? []).some((option) => option.value === next);
+    if (!known) return;
+    onChange(next);
+  };
   return (
-    <RSelect.Root value={value} onValueChange={onChange}>
+    <RSelect.Root value={value} onValueChange={emit}>
       <RSelect.Trigger ref={triggerRef} className="select-button" aria-label={ariaLabel} aria-invalid={invalid || undefined} aria-describedby={describedBy}>
         <span className="select-value">
           <RSelect.Value placeholder={<span className="select-placeholder">{placeholder ?? "Elegir…"}</span>} />
