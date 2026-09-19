@@ -328,10 +328,12 @@ export interface DueRow {
 //
 // Named for what it shows and not for who owns it: a recurring rule is not a
 // household idea. The same list answers "what does the house owe this week" and
-// "what do I owe this week", and `ownerLabel` is the only difference.
-export function UpcomingDues({ rows, ownerLabel, onPost }: {
+// "what do I owe this week", and the label is the only difference.
+export function UpcomingDues({ rows, ariaLabel, onPost }: {
   rows: readonly DueRow[];
-  ownerLabel: string;
+  /** Whose payments these are, said in full ("Pagos de la casa", "Tus pagos"):
+   *  "Pagos de " + a name does not compose in Spanish for the first person. */
+  ariaLabel: string;
   /** Records the due and returns nothing, or returns why it could not — the amount
    *  did not parse, or the store refused it. The message belongs beside the field
    *  that produced it, not in a notice somewhere else on the page. */
@@ -344,7 +346,7 @@ export function UpcomingDues({ rows, ownerLabel, onPost }: {
   const [errors, setErrors] = useState<Record<string, string>>({});
   if (rows.length === 0) return null;
   return (
-    <section className="paper-section household-dues" aria-label={`Pagos de ${ownerLabel}`}>
+    <section className="paper-section household-dues" aria-label={ariaLabel}>
       <SectionHeading eyebrow="FECHAS" title="Lo que viene" />
       <ul className="dues-list">
         {rows.map((row) => (
@@ -357,16 +359,21 @@ export function UpcomingDues({ rows, ownerLabel, onPost }: {
                 {/* The amount is editable because a rule states what REPEATS, not what
                     was charged. Posting the expected figure when the bill came in
                     higher would put a number nobody saw into the ledger. */}
-                <label className="input-affix">
+                {/* `field` + `input-affix` anidado, que es el patrón de la casa: todo
+                    el estilado de campos cuelga de `.field`, y sin esa clase el
+                    navegador dibuja su propio control con borde `inset` y fondo gris. */}
+                <label className="field due-post-field">
                   <span className="sr-only">Monto de {row.label}</span>
-                  <b>S/</b>
-                  <input
-                    inputMode="decimal"
-                    value={drafts[row.id] ?? row.amountDraft}
-                    onChange={(event) => { setDrafts((current) => ({ ...current, [row.id]: event.target.value })); setErrors((current) => { const next = { ...current }; delete next[row.id]; return next; }); }}
-                    placeholder="0.00"
-                    aria-invalid={Boolean(errors[row.id])}
-                  />
+                  <span className="input-affix">
+                    <b>S/</b>
+                    <input
+                      inputMode="decimal"
+                      value={drafts[row.id] ?? row.amountDraft}
+                      onChange={(event) => { setDrafts((current) => ({ ...current, [row.id]: event.target.value })); setErrors((current) => { const next = { ...current }; delete next[row.id]; return next; }); }}
+                      placeholder="0.00"
+                      aria-invalid={Boolean(errors[row.id])}
+                    />
+                  </span>
                 </label>
                 {/* `button-secondary` y no `.chip`: un chip es un relleno rápido, y esto
                     escribe plata en el libro. El tamaño del control dice qué pesa. */}

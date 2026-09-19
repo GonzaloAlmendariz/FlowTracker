@@ -700,7 +700,7 @@ function Household({ tab, doc, monthKey, members }: { tab: string; doc: ProfileD
           {dues.length > 0 && (
           <div className="span-7">
             <UpcomingDues
-              ownerLabel="la casa"
+              ariaLabel="Pagos de la casa"
               /* Nada se postea solo. Lo que vence es una PROPUESTA con su botón y su
                  monto editable — la decisión de Gonzalo del 2026-09-19 sobre el punto 5:
                  se gana el círculo cerrado sin ganar un libro que se escribe solo. */
