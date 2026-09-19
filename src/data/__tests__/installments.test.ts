@@ -84,6 +84,21 @@ describe("installment billing", () => {
     expect(futureInstallmentBalance(doc, "visa", TODAY)).toBe(48_668);
   });
 
+  /* Crédito enseña DOS cifras de cuotas pendientes en dos pestañas, y son
+   * distintas a propósito: «Cuotas futuras» (Resumen) corta en el próximo CIERRE
+   * y «Ya comprometido» (Compromisos) corta HOY, así que incluye la cuota que cae
+   * en el próximo estado. Hasta el 2026-09-19 las dos se describían igual —«aún
+   * sin facturar»—, lo que hacía la más grande literalmente falsa. Esta prueba
+   * fija la relación entre ambas para que la diferencia siga siendo explicable. */
+  it("lo comprometido incluye exactamente una cuota más que las cuotas futuras", () => {
+    const doc = installmentDoc();
+    const committed = installmentOutlook(doc, TODAY.slice(0, 7), 12, TODAY).committedMinorByCurrency.PEN ?? 0;
+    const future = futureInstallmentBalance(doc, "visa", TODAY);
+    const nextQuota = nextStatementAccruing(doc, "visa", TODAY);
+
+    expect(committed).toBe(future + nextQuota);
+  });
+
   it("reconciles: debt = this month + next statement + future quotas", () => {
     const doc = installmentDoc();
     for (const today of ["2026-01-20", "2026-02-20", "2026-04-20", "2026-06-01", "2026-08-01"]) {
