@@ -957,6 +957,12 @@ function AnalysisView({ tab, doc, monthKey, transactions, categories, netWorth, 
   const nwFirst = nwTrend[0]?.minor ?? 0;
   const nwLast = nwTrend[nwTrend.length - 1]?.minor ?? 0;
   const nwUp = nwLast >= nwFirst;
+  // `netWorthTrend` always returns six months, so a brand-new profile has six zeros
+  // and `nwLast >= nwFirst` reads "en alza" over a flat nothing. Measured on an empty
+  // profile: «PATRIMONIO NETO · en alza · S/ 0.00». Same defect I fixed in the pace
+  // and the month comparison, in a third place I had not looked: a claim stated with
+  // confidence on no evidence. A trend needs two points that actually differ.
+  const nwHasTrend = nwTrend.some((point) => point.minor !== nwFirst);
   const paceOver = pace.pacePercent > 110;
   // The report lists the currency being read; mixing currencies in one table would
   // stack amounts that cannot be added.
@@ -1006,7 +1012,7 @@ function AnalysisView({ tab, doc, monthKey, transactions, categories, netWorth, 
               label={isSharedProfile ? "Lo que la casa tiene" : "Patrimonio neto"}
               value={netWorthForCurrency?.label ?? analysisFormat.format(0)}
               detail={isSharedProfile ? "Es de sus miembros, no de la casa" : undefined}
-              trend={!isSharedProfile && nwTrend.length >= 2 ? { direction: nwUp ? "up" : "down", text: nwUp ? "en alza" : "a la baja", status: nwUp ? "success" : "danger" } : undefined}
+              trend={!isSharedProfile && nwTrend.length >= 2 && nwHasTrend ? { direction: nwUp ? "up" : "down", text: nwUp ? "en alza" : "a la baja", status: nwUp ? "success" : "danger" } : undefined}
               spark={isSharedProfile ? undefined : nwTrend.map((t) => t.minor)}
               sparkSummary="Patrimonio neto de los últimos 6 meses"
             />
