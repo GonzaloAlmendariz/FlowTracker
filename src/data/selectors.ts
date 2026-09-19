@@ -1145,8 +1145,13 @@ export const upcomingHouseholdDues = (
     if (compareISO(dueOn, addDays(today, -overdueDays)) < 0) continue;
     const from = addDays(dueOn, -graceDays);
     const to = addDays(dueOn, graceDays);
+    // Dos pruebas de que ya se pagó, y la primera es la buena: un gasto ATADO a la
+    // regla lo dice explícitamente, cualquiera sea su monto. Comparar sólo contra el
+    // monto esperado dejaba la propuesta en pantalla justo en el caso para el que el
+    // campo es editable — el agua nunca llega dos veces igual (medido el 2026-09-19).
+    // La segunda sigue existiendo para el pago que alguien anotó a mano, sin vínculo.
     const met = liveMovements(doc).some((m) => m.kind === "expense"
-      && m.amountMinor === rule.amountMinor
+      && (m.recurringRuleId === rule.id || m.amountMinor === rule.amountMinor)
       && compareISO(m.date, from) >= 0 && compareISO(m.date, to) <= 0);
     if (met) continue;
     const daysAway = Math.round((localNoon(dueOn).getTime() - localNoon(today).getTime()) / 86_400_000);
