@@ -1,0 +1,107 @@
+# Decisiones de Gonzalo — 2026-09-19
+
+Sus respuestas a la lista de decisiones pendientes, y lo que cada una implica. Escrito
+antes de tocar código porque dos de ellas cambian un ADR y una tercera cambia el
+comportamiento de la app con dinero.
+
+---
+
+## 1 · Sincronización: «Te doy mi consentimiento»
+
+La puerta queda abierta. Lo que **no** doy por aprobado, porque él no lo vio y ADR-0005
+lo exige por separado: **plataforma, recuperación y threat model**. Su consentimiento
+abre el trabajo; esos tres documentos son parte del trabajo, no un trámite que el
+consentimiento salta. Se los presento para que los lea antes de que nada salga del
+equipo.
+
+Concretamente, lo primero es escribirlos, no cablear el relay:
+
+- **Plataforma:** qué corre dónde (Cloudflare Workers + D1), qué ve el relay
+  (sobres cifrados y nada más) y qué pasa si el relay desaparece.
+- **Recuperación:** qué ocurre si pierde el equipo. Hoy la llave privada es no
+  exportable y vive sólo en ese equipo: perderlo es perder la identidad. Hay
+  `createRecoveryEnvelope` escrito y sin usar. Esto hay que resolverlo ANTES de que
+  dependan de la sincronización, no después.
+- **Threat model:** contra quién protege y contra quién no.
+
+## 2 + 3 · Crédito y Cuentas en la casa — CHOCAN CON ADR-0005, y él manda
+
+Sus palabras: Crédito en la casa es «registrar en qué tarjeta se pagó algo de la casa y
+**de quién fue la tarjeta**», y la casa «no registra tarjetas, registra sólo una cuenta
+bancaria compartida como fondo y además es capaz de registrar las fuentes de ambos
+perfiles (sus cuentas y tarjetas)».
+
+**El choque, dicho antes de programarlo.** ADR-0005 L46 y L49-50:
+
+> «Una cuenta personal nunca se referencia desde un evento compartido.»
+> «Un gasto común pagado personalmente registra quién adelantó el dinero y cómo se
+> divide, **pero no revela su tarjeta, banco o saldo personal**.»
+
+Lo que pide es exactamente lo que esa cláusula prohíbe. No es un malentendido suyo: esa
+cláusula se escribió para un producto multiusuario genérico, donde dos personas pueden
+compartir gastos sin querer enseñarse los bancos. Su casa no es ese caso — son dos
+personas que ya se cuentan en qué tarjeta pagaron.
+
+**Resolución:** la cláusula no se ignora en silencio, se **enmienda** con su nombre y su
+fecha, y la enmienda dice qué se gana y qué se pierde:
+
+- Se gana: la casa puede responder «esto lo pagó la Visa de Gonzalo», que es la
+  pregunta real cuando a fin de mes hay que decidir qué tarjeta se paga con el fondo.
+- Se pierde: el libro compartido deja de ser opaco sobre los medios de cada uno. Si
+  algún día alguien más entra a la casa, verá esos medios. **Hay que decirlo en la
+  interfaz antes de que se registre el primero, no después.**
+
+**Lo que NO cambia:** el saldo personal sigue fuera. Registrar «fue la Visa de Gonzalo»
+no es registrar cuánto tiene Gonzalo en la Visa.
+
+**Consecuencia sobre el hallazgo abierto:** la casa deja de poder crear tarjetas propias
+(él lo dice explícito), así que eso sí se bloquea. Lo que la casa gana es poder
+REFERENCIAR las de sus miembros.
+
+## 4 · Ingresos en la casa → los abonos a la cuenta mancomunada
+
+De acuerdo con él. No se oculta: se renombra y se reenfoca a lo que de verdad entra a la
+cuenta común. Toca `architecture.navigation`, así que pasa por `create-app-identity`.
+
+## 5 · Cablear las recurrencias — implicancias, que fue lo que pidió
+
+`materializeDueRecurringExpenses` está probado y sin conectar. Cablearlo significa que
+**la app escribe movimientos de dinero sin que nadie los teclee**. Implicancias reales:
+
+1. **Un gasto que aparece solo es un gasto que nadie revisó.** El alquiler se registra
+   el día 4 aunque ese mes no se haya pagado todavía, o se haya pagado otro monto.
+2. **Cambia el saldo y el reparto del hogar.** Un movimiento auto-generado entra en
+   `householdMonth` como cualquier otro: mueve lo que a cada uno le toca poner.
+3. **Sólo ocurre si alguien abre la app.** Si nadie la abre en dos meses, los dos meses
+   se materializan de golpe al abrirla.
+4. **Deshacerlo es trabajo manual** si se materializó algo que no correspondía.
+
+**Mi recomendación, que es lo que voy a implementar salvo que digas otra cosa:** que
+NO poste solo. Que lo que vence aparezca como una propuesta con un botón —«registrar
+este gasto»— con su monto editable. Se gana el círculo cerrado que él quería y no se
+gana un libro que se escribe solo. Si prefiere el automático puro, lo cambio.
+
+## 6 · `out/` — decido yo
+
+Se lo devuelvo y lo excluyo en `vite.config.ts`. No hay razón para que Vite escanee
+297 MB con un Chromium dentro, y así recupera su carpeta sin pagar los 9 s de arranque.
+
+## 7 · Sus dos cambios en `src/styles.css` — hecho
+
+Commiteados como suyos (`2ca3fff`), con su explicación tal cual.
+
+## 8 · `manifest_hash` — decido yo
+
+Se fija una receta y se recalcula. Un sello que nadie puede reproducir no prueba nada;
+peor, aparenta que sí. Lo dejo comprobable por `identity:compile` y verificado por el
+gate, o lo quito. Un hash falso es peor que ningún hash.
+
+## 9 · El sidebar del perfil compartido (instrucción aparte, del mismo día)
+
+«El sidebar y sus elementos para el perfil compartido deben ser diferentes a los de un
+perfil personal, ya que tienen naturalezas distintas.»
+
+Es la misma idea que 2, 3 y 4 llevadas a la navegación entera, y encaja con lo que ya
+se fue descubriendo por partes: una casa no cobra sueldo, no tiene tarjetas propias, no
+tiene patrimonio. Toca `architecture.navigation` en `identity.json`, así que pasa por
+`create-app-identity` y por él.
