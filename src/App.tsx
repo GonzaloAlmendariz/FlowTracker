@@ -689,6 +689,11 @@ function Household({ tab, doc, monthKey, members }: { tab: string; doc: ProfileD
               } : undefined}
             />
           </div>
+          {/* The wrapper follows its content. `HouseholdDues` renders nothing without
+              due dates — §V3.12 asks for exactly that at cardinality 0 — but the cell
+              used to render anyway, reserving a seven-column row of nothing and
+              pushing its neighbour onto a rail nobody else uses. */}
+          {dues.length > 0 && (
           <div className="span-7">
             <HouseholdDues
               householdName="la casa"
@@ -703,7 +708,12 @@ function Household({ tab, doc, monthKey, members }: { tab: string; doc: ProfileD
               }))}
             />
           </div>
-          <aside className="span-5">
+          )}
+          {/* When its pair is absent the survivor takes the row. A secondary region
+              left at its narrow span with five columns of nothing beside it is an
+              exterior void nobody owns — and it reads worse than the empty cell this
+              replaced. Capacity, not decoration: the composition follows the data. */}
+          <aside className={dues.length > 0 ? "span-5" : "span-12"}>
             <HouseholdComposition
               emptyLabel="Todavía no hay gastos de la casa registrados este mes."
               rows={composition.map((slice) => ({
