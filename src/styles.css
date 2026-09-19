@@ -866,12 +866,23 @@ html[data-text-zoom="high"] .ov-calendar.is-expanded .ov-cal-inspector { grid-co
 .household-cost { margin: 0; font: 600 var(--text-display) var(--font-display); font-variant-numeric: tabular-nums; color: var(--color-ink-primary); }
 .household-unattributed { margin: 0; color: var(--color-ink-muted); font: 500 var(--text-note) var(--font-display); }
 .household-members { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(auto-fit, minmax(calc(var(--space-10) * 3), 1fr)); gap: var(--space-4); }
-.household-members li { min-width: 0; display: grid; gap: var(--space-1); }
+/* La lista puede crecer con el marco; sus filas NO. Sin `align-content: start`
+   el crecimiento repartía el sobrante entre las cuatro filas de cada miembro y
+   «Gonzalo» ocupaba 41 px para una línea de 18 (medido el 2026-09-19). El bloque
+   ocupa el sitio; el contenido conserva su forma y se ancla arriba. */
+.household-members { align-content: start; }
+.household-members li { min-width: 0; display: grid; gap: var(--space-1); align-content: start; }
 .household-members strong { font: 600 var(--text-note) var(--font-display); }
 .household-paid { font: 600 var(--text-title) var(--font-display); font-variant-numeric: tabular-nums; }
 .household-members small { color: var(--color-ink-muted); font: 500 var(--text-micro) var(--font-display); }
 .household-net { font: 600 var(--text-micro) var(--font-display); font-variant-numeric: tabular-nums; }
-.household-net.is-owed { color: var(--color-accent-olive); }
+/* `--color-accent-olive` da 2.41 : 1 sobre el panel oscuro, y este texto mide
+   11 px: WCAG AA pide 4.5. La fila ya distingue por PALABRA («adelantó» frente a
+   «por aportar»), así que el color nunca fue el único canal y puede ser el que
+   se lee. Quien adelantó plata se lee fuerte, que además es lo que importa.
+   El contraste de la paleta de acento entera es un asunto de tokens y va por
+   `create-app-identity`; esto no lo resuelve, lo esquiva donde duele. */
+.household-net.is-owed { color: var(--color-ink-primary); }
 .household-net.is-owing { color: var(--color-ink-muted); }
 .household-coverage { margin: 0; padding: var(--space-3); border-left: var(--stroke-signature) solid var(--color-accent-olive); border-radius: var(--radius-control); background: var(--color-surface-olive-tint); color: var(--color-ink-muted); font: 500 var(--text-note) var(--font-display); line-height: 1.45; }
 /* Harmony contract v3.2 §V3.13 — Hogar. Reparto reads the band's arithmetic row by
@@ -898,7 +909,15 @@ html[data-text-zoom="high"] .ov-calendar.is-expanded .ov-cal-inspector { grid-co
   display: flex;
   flex-direction: column;
 }
-.household-view > .route-grid > :first-child > .paper-section > :last-child { flex: 1 1 auto; }
+/* Crece el CONTENIDO, no el último por posición. La regla anterior daba el
+   sobrante al último hijo, y en esta banda el último hijo es una nota de una
+   línea: 179 px de caja para un renglón (medido el 2026-09-19). Lo que crece es
+   la región que varía con los datos —la lista de miembros, la de fechas— y el
+   pie se queda en su altura. */
+.household-view > .route-grid > :first-child > .paper-section > .household-members,
+.household-view > .route-grid > :first-child > .paper-section > .dues-list,
+.household-view > .route-grid > :first-child > .paper-section > .household-table,
+.household-view > .route-grid > :first-child > .paper-section > .panel-empty { flex: 1 1 auto; }
 
 /* Dos paneles en la misma fila arrancaban juntos y cerraban 206 px separados
    (medido el 2026-09-19 en 1440x932: `span-7` hasta 908, `span-5` hasta 702).
@@ -921,6 +940,18 @@ html[data-text-zoom="high"] .ov-calendar.is-expanded .ov-cal-inspector { grid-co
 .household-contribution-list strong { font: 600 var(--text-note) var(--font-display); }
 .household-contribution-list span { font: 600 var(--text-note) var(--font-display); font-variant-numeric: tabular-nums; }
 .household-contribution-list small { grid-column: 1 / -1; color: var(--color-ink-muted); font: 500 var(--text-micro) var(--font-display); }
+
+/* «En qué gastó la casa». El componente se construyó sin una sola regla, así que
+   el nombre y el monto salían pegados —«AlquilerS/ 1,200.00»— y la barra de
+   proporción quedaba suelta. Misma estructura que la lista de aportes, que ya
+   resuelve exactamente este par: rótulo a la izquierda, cifra a la derecha,
+   y lo que ocupa el ancho debajo. */
+.household-categories { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--space-3); }
+.household-categories li { display: grid; gap: var(--space-2); }
+.household-categories li > div { display: grid; grid-template-columns: 1fr auto; gap: var(--space-3); align-items: baseline; }
+.household-categories strong { font: 600 var(--text-note) var(--font-display); }
+.household-categories span { font: 600 var(--text-note) var(--font-display); font-variant-numeric: tabular-nums; }
+.household-composition { display: grid; gap: var(--space-4); align-content: start; }
 /* What is left of your month, once the house and your own quotas are out. */
 .personal-margin { display: grid; gap: var(--space-4); }
 .personal-margin .household-cost.is-negative { color: var(--color-accent-clay, var(--color-ink-primary)); }
