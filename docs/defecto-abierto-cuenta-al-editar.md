@@ -31,14 +31,36 @@ saca además el gasto de la caja y rompe su invariante de valer cero.
 | Es la vista combinada de monedas | **Descartada.** Falla igual con la vista apagada. |
 | El `<select>` nativo oculto engaña a la medición | **Descartada.** El control visible muestra «Cuenta sueldo» y el dato guardado lo confirma. |
 
+## Acotado con el render instrumentado (2026-09-19, segunda ronda)
+
+**La condición es más estrecha de lo que dije primero.** No es «cualquier gasto de
+débito»: es **un gasto que trae `paymentMedium`**, el medio heredado. Un gasto en
+efectivo creado hoy desde el diálogo —que no lleva `paymentMedium`— se edita bien
+y conserva su cuenta. El mismo gasto con `paymentMedium: "cash"` la pierde.
+
+Eso incluye **todos los movimientos anteriores a `PaymentInstrument`**, que son
+los que ya están en cualquier libro con historia.
+
+Instrumentando el efecto y el render por separado:
+
+| Punto de medida | `accountId` |
+| --- | --- |
+| Dentro del `useEffect` que siembra | `"acc-cash"` — correcto |
+| En el render siguiente | **`""`** — vacío |
+| `selectedAccountId` derivado | `"acc-bank"` — la primera de la lista |
+
+Así que el efecto siembra bien y **algo vacía el estado entre el efecto y el
+render**. Sólo hay un `useEffect` en todo el componente, así que no es otro
+efecto: queda el `onChange` del `Select` de «Pagado con» (línea ~410), cuyo
+`setAccountId(value.slice(4))` produce exactamente `""` si llega con un valor
+vacío. Esa es la hipótesis a falsar primero.
+
 ## Dónde seguir
 
-`TransactionDialog` siembra el estado en un `useEffect` con
-`setAccountId(initialMovement?.accountId ?? accounts[0]?.id ?? "")`, y sólo hay
-tres sitios que escriben `accountId` — ninguno lo pisa después. `selectedAccountId`
-cae en `accounts[0]` cuando el id no está en la lista, pero la lista sí lo tiene.
-Algo entre el `DisplayTx` que llega y el estado sembrado no cuadra, y ahí es donde
-hay que mirar con un render instrumentado, no con mediciones desde la consola.
+Comprobar si el `Select` de «Pagado con» emite `onChange` al montarse —o al
+sembrarse el medio— con un valor vacío. Si lo hace, `setAccountId("".slice(4))`
+deja el estado en `""` y todo lo demás se explica. La reparación no sería añadir
+una defensa en el diálogo sino que ese control no emita un cambio que nadie hizo.
 
 ## Por qué no se reparó a ciegas
 
