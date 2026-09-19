@@ -45,9 +45,11 @@ Gates al cerrar: `npm test` **582/582** · `qa:house` · `qa:a11y` · `qa:behavi
       nueve rutas y sus pestañas en el navegador con un hogar sembrado. Quince apariciones,
       once cadenas. Incluía «Lo que debes» en la tabla de patrimonio histórico, que es el
       vocabulario que pediste evitar. La barrida ahora da cero.
-- [ ] **Metas compartidas.** ADR-0005 caso 5 las contempla (meta y cuenta de respaldo del
-      workspace, cada aporte conserva autoría) y hoy Metas en un hogar es la vista
-      personal sin más.
+- [x] **Metas compartidas** — hecho (`af11400`). Resultó ser de lectura, no de datos: la
+      autoría de cada aporte ya la preservan las dos piernas del aporte, así que añadir
+      autoría por reserva habría contado lo mismo dos veces. Lo que faltaba era la voz de
+      la casa y decir que lo apartado sale de la cuenta común y sigue siendo de sus
+      miembros.
 - [x] **Gastos dice «débito + consumos a crédito»** — hecho (`f2e549f`), y con él otras
       tres afirmaciones falsas sobre tarjetas que la misma barrida encontró en Análisis.
       Anotado aparte y sin tocar: «Tarjetas y cuentas» en Inicio, donde «Tarjetas» es el
@@ -60,23 +62,15 @@ Gates al cerrar: `npm test` **582/582** · `qa:house` · `qa:a11y` · `qa:behavi
 - [x] **Pruebas de accesibilidad propias del hogar** — hechas (`4b04462`). Trece nuevas
       (117 en total): las tres pestañas de Hogar, sus paneles con nombre, y los botones
       de «fue aporte de…» con nombres accesibles distintos entre sí.
-- [ ] **Los gates de navegador se caen a veces, y la evidencia apunta a la MÁQUINA, no
-      a la app.** Medido el 2026-09-18/19 sobre `qa:behavior` y también `qa:visual`.
-      **El dato que lo reencuadra todo:** el registro de Playwright llega a
-      `performing click action` — o sea que *visible, enabled y stable* ya pasaron y el
-      scroll también— y se cuelga AHÍ. No es accionabilidad: es que el clic no vuelve,
-      que es lo que pasa cuando el renderizador no tiene CPU.
-      **Corrección honesta:** yo había descartado «es la carga» con «1 caída en 3
-      corridas limpias». Esa refutación no valía: la máquina llevaba horas saturada en
-      todas ellas. Medido después: carga media 5,71 / 9,71 / 9,00 con todos los procesos
-      al 0% de CPU. Parte de esa carga la generé yo encadenando gates.
-      **Descartado sobre la app** (cinco hipótesis, todas medidas): remontaje de fila,
-      que la interfaz no quepa, un modal tapando, el frenado de animation frames de
-      Chromium, y el botón deshabilitado. Además: cero `longtask` en ocho cambios de
-      ruta, o sea que el hilo principal de la app no bloquea.
-      **Qué falta:** correrlos con la máquina descansada para confirmarlo. Si se
-      confirma, no hay nada que arreglar en el proyecto y esto se cierra como
-      condición del entorno.
+- [x] **Los gates de navegador se caían a veces: era la MÁQUINA** — confirmado el
+      2026-09-19 con la máquina descansada. Con carga media ~9,7 se caían ~1 de cada 3;
+      con carga ~3,9 corrieron **los seis en verde**, incluido `qa:behavior` cuatro veces
+      seguidas y `qa:visual`, que antes ni terminaba. La evidencia decisiva ya estaba en
+      el reporte: el `saveButton` salía *visible, enabled, `pointerEvents: auto`,
+      `hitsSelf: true` y dentro del viewport* —las cuatro condiciones de Playwright
+      cumplidas— y el registro se colgaba en `performing click action`, que es el clic
+      sin CPU, no un defecto de interfaz. Cinco hipótesis sobre la app, todas refutadas.
+      Nada que arreglar en el proyecto; lo que queda es la instrumentación del `catch`.
 - [ ] **`householdCoverage` y `householdCardId` quedan deprecadas y vivas** como respaldo
       de documentos creados con una tarjeta dentro del perfil compartido. Borrarlas cuando
       ya no pueda existir tal documento.
