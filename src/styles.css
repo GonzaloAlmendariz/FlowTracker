@@ -866,6 +866,27 @@ html[data-text-zoom="high"] .ov-calendar.is-expanded .ov-cal-inspector { grid-co
    row; Aportes lists what actually arrived. No new spacing, radius or tier: both compose
    from the existing ladder, as the contract requires. */
 .household-view { min-height: 100%; display: grid; }
+
+/* Hogar dejaba hasta 675 px de vacío bajo su contenido (medido el 2026-09-19 en
+   1440x932, perfil compartido sin datos: Aportes 675, Reparto 581, Resumen 434),
+   mientras Cuentas y Metas —el mismo caso de un panel sin datos— llenaban el marco
+   con 16 px de holgura. La diferencia no era el contenido: era la envoltura. Sus
+   paneles crecen dentro de un contenedor flex; los de Hogar viven en una rejilla
+   con `align-content: start`, que ancla arriba y deja el resto muerto.
+   La primera región absorbe el marco y las demás conservan su altura propia, que
+   es la jerarquía que el contrato ya pide (§V3.8) y lo que Cuentas ya hace. */
+.household-view > .route-grid { align-content: stretch; grid-template-rows: 1fr; }
+.household-view > .route-grid > * + * { grid-row: auto; }
+.household-view > .route-grid > :first-child { align-self: stretch; }
+/* Al crecer, la sección repartía el sobrante entre TODAS sus filas y el encabezado
+   se quedaba con 275 px para 45 de texto: el rótulo flotaba a un cuarto del panel.
+   El encabezado nunca absorbe sobrante; lo absorbe lo que viene debajo. */
+.household-view > .route-grid > :first-child > .paper-section {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+.household-view > .route-grid > :first-child > .paper-section > :last-child { flex: 1 1 auto; }
 .household-split, .household-contributions { display: grid; gap: var(--space-4); align-content: start; }
 .household-rule { margin: 0; color: var(--color-ink-muted); font: 500 var(--text-note) var(--font-display); }
 .household-table { width: 100%; border-collapse: collapse; font: 500 var(--text-note) var(--font-display); }
@@ -4506,14 +4527,14 @@ html[data-text-zoom="high"] .dialog-actions > span { grid-column: 1; }
 .home-view { height: 100%; min-height: 100%; display: flex; flex-direction: column; }
 .home-view > .home-calendar-view,
 .home-view > .overview-grid { flex: 1 0 auto; }
-.overview-grid.route-grid { min-height: 100%; }
+.home-view > .overview-grid.route-grid { min-height: 100%; }
 /* Two bands: the carousel keeps its intrinsic height, the ledger/plan row takes
    the rest of the canvas. */
 /* Row 2 takes the remaining canvas but never drops below its own content: a bare
    1fr squashed the ledger to 98px at the 641px window and clipped it. */
-.overview-grid.route-grid { align-content: stretch; grid-template-rows: min-content minmax(min-content, 1fr); }
-.overview-grid.route-grid > .overview-main,
-.overview-grid.route-grid > .analysis-stack { align-self: stretch; }
+.home-view > .overview-grid.route-grid { align-content: stretch; grid-template-rows: min-content minmax(min-content, 1fr); }
+.home-view > .overview-grid.route-grid > .overview-main,
+.home-view > .overview-grid.route-grid > .analysis-stack { align-self: stretch; }
 
 
 /* Metas owns its canvas like every other route: its panel is a direct child of
@@ -4544,7 +4565,12 @@ html[data-text-zoom="high"] .dialog-actions > span { grid-column: 1; }
    has a ratified fixed height, so the space reopened as a void between the bands,
    which is the worst of the three). Bands together with the surplus trailing below
    is the only one that reads as a deliberate composition. */
-.overview-grid.route-grid { grid-template-rows: min-content min-content; }
+/* Scoped to Inicio on 2026-09-19. The decision below is Inicio's, argued and
+   measured for Inicio's two bands — but the selector was class-based, so it also
+   governed Hogar, whose three routes it pinned to content height and left with up
+   to 675 px of dead canvas. Where a rule's comment names one route, its selector
+   should too. */
+.home-view > .overview-grid.route-grid { grid-template-rows: min-content min-content; }
 
 /* The row metadata was one undifferentiated dot-chain, so the category — the only
    part a person scans for — carried no more weight than the funding label. It
