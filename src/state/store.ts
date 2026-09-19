@@ -507,6 +507,27 @@ export class FlowStore {
     const sharedCheck = [sharedExpense, replenish].map((movement) => validateMovement(movement, prepared.document)).find((result) => !result.ok);
     if (sharedCheck && !sharedCheck.ok) return this.reject(sharedCheck.errors[0]);
 
+    // The card leg lives in the PAYER's book, and ADR-0003 asks every expense to name
+    // a live category OF THAT BOOK. The house's categories are not in it: «Limpieza»,
+    // «Mascota» and anything else they invent for the house are ids that exist only
+    // there. Until now that rejected the whole advance with «La categoría no existe»,
+    // which is true and useless — and it hit the most common way this house pays.
+    //
+    // The category on this leg is a label, not a total: `isOwnSpend` already keeps
+    // advances out of the payer's own category figures. So the fallback anchors it on
+    // one personal category named for what the row actually is, created once.
+    let privateCategories = privateBase?.categories;
+    const privateCategoryId = (() => {
+      if (!privateBase) return undefined;
+      const live = (id?: string) => id != null && privateBase.categories.some((c) => c.id === id && c.deletedAt == null && !c.archived);
+      if (live(input.privateCategoryId)) return input.privateCategoryId as string;
+      if (live(input.sharedCategoryId)) return input.sharedCategoryId;
+      const existing = privateBase.categories.find((c) => c.id === HOUSEHOLD_ADVANCE_CATEGORY_ID && c.deletedAt == null);
+      if (existing) return existing.id;
+      privateCategories = [...privateBase.categories, householdAdvanceCategory(t)];
+      return HOUSEHOLD_ADVANCE_CATEGORY_ID;
+    })();
+
     let privateLeg: MovementInput | undefined;
     if (privateBase) {
       privateLeg = instrument.method === "debit"
@@ -518,10 +539,10 @@ export class FlowStore {
         : {
             kind: "expense", amountMinor: input.amountMinor, date: input.date, time: input.time, note: input.note,
             paymentMethod: "credit", cardId: instrument.cardId, cardCurrency: instrument.cardCurrency,
-            categoryId: input.privateCategoryId ?? input.sharedCategoryId, behavior: input.behavior,
+            categoryId: privateCategoryId as string, behavior: input.behavior,
             advanceFor: input.sharedProfileId
           };
-      const privateCheck = validateMovement(privateLeg, privateBase);
+      const privateCheck = validateMovement(privateLeg, { ...privateBase, categories: privateCategories ?? privateBase.categories });
       if (!privateCheck.ok) return this.reject(privateCheck.errors[0]);
     }
 
@@ -530,7 +551,7 @@ export class FlowStore {
       movements: [stamp(sharedExpense), stamp(replenish), ...prepared.document.movements]
     };
     const privateDocument = privateBase && privateLeg
-      ? { ...privateBase, movements: [stamp(privateLeg), ...privateBase.movements] }
+      ? { ...privateBase, categories: privateCategories ?? privateBase.categories, movements: [stamp(privateLeg), ...privateBase.movements] }
       : undefined;
 
     // Commit the active book last, so a failure there can still undo the other one.
@@ -1173,6 +1194,19 @@ function mediumOf(
   const account = payerBase.accounts.find((candidate) => candidate.id === instrument.accountId && candidate.deletedAt == null);
   return account ? { ownerProfileId, label: account.name, kind: "account", ref: account.id } : undefined;
 }
+
+/** The one personal category a card advance can always anchor on. Named for what the
+ *  row is — money this person put up for the house — so their own book reads true even
+ *  though `isOwnSpend` keeps it out of their category totals. */
+const HOUSEHOLD_ADVANCE_CATEGORY_ID = "para-la-casa";
+const householdAdvanceCategory = (at: number): Category => ({
+  id: HOUSEHOLD_ADVANCE_CATEGORY_ID,
+  name: "Para la casa",
+  colorRole: "other",
+  iconKey: "housing",
+  emoji: "🏠",
+  updatedAt: at
+});
 
 function normalizeGoalOwnership(goal: SavingsGoal, profileId: string): SavingsGoal {
   if (!goal.shared) {
