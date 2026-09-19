@@ -20,6 +20,10 @@ interface TransactionDialogProps {
    *  profile: you record a house expense from your own book, with your own account or
    *  card, because that is the only book that knows them. */
   household?: { id: string; name: string; members: { id: string; name: string }[] };
+  /** Las categorías del libro de la CASA. Un gasto de la casa se clasifica allí, no
+   *  aquí: ofrecer las personales mandaba al libro compartido un id que no existe
+   *  en él, y el adelanto se rechazaba entero. Se piden sólo cuando hacen falta. */
+  householdCategories?: DisplayCategory[];
   initialType: "income" | "expense";
   initialMovement?: DisplayTx | null;
   onClose: () => void;
@@ -34,7 +38,7 @@ type CategoryTransition = "none" | "pointer" | "keyboard";
 const UNGROUPED_CATEGORY_GROUP_ID = "__ungrouped";
 // Plans issuers actually offer here; "sin intereses" promos are usually 3, 6 or 12.
 const INSTALLMENT_CHOICES = [2, 3, 6, 9, 12, 18, 24, 36] as const;
-export function TransactionDialog({ open, categories, categoryGroups, accounts, cards, instruments, household, initialType, initialMovement, onClose, onSubmit }: TransactionDialogProps) {
+export function TransactionDialog({ open, categories, categoryGroups, accounts, cards, instruments, household, householdCategories, initialType, initialMovement, onClose, onSubmit }: TransactionDialogProps) {
   const members = household?.members ?? [];
   const titleId = useId();
   const descriptionRef = useRef<HTMLInputElement>(null);
@@ -82,7 +86,11 @@ export function TransactionDialog({ open, categories, categoryGroups, accounts, 
   const currencySymbol = selectedCurrency === "USD" ? "$" : selectedCurrency === "PEN" ? "S/" : selectedCurrency;
 
   const incomeCategories = categories.filter((category) => category.isIncome);
-  const expenseCategories = categories.filter((category) => !category.isIncome);
+  /* Un gasto de la casa se clasifica en el libro de la casa: mientras el conmutador
+   * esté encendido, las categorías que se ofrecen son las de ella. Sin esto la
+   * pantalla mandaba un id del libro personal y el adelanto entero se rechazaba. */
+  const houseCategoriesOn = forHousehold && (householdCategories?.length ?? 0) > 0;
+  const expenseCategories = (houseCategoriesOn ? householdCategories! : categories).filter((category) => !category.isIncome);
   const declaredGroupIds = new Set(categoryGroups.map((group) => group.id));
   const ungroupedCategories = expenseCategories.filter((category) => !category.groupId || !declaredGroupIds.has(category.groupId));
   const selectableCategoryGroups: DisplayCategoryGroup[] = [

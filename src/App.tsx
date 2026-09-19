@@ -210,6 +210,20 @@ export default function App() {
 
   const transactions = useMemo(() => displayTransactions(doc), [doc]);
   const categories = useMemo(() => displayCategories(doc), [doc]);
+  /* Las categorías con las que se clasifica un gasto de la casa viven en SU libro.
+   * Va aquí arriba y no junto a `ownHousehold`, que es donde lo puse primero: allí
+   * queda por debajo de tres `return` tempranos (captura, lab/data, lab), así que
+   * el hook se ejecutaba en unos renders y no en otros y React tumbaba la app
+   * entera con el error #300. Un hook no vive detrás de un return.
+   *
+   * Sólo categorías: ningún saldo ni cuenta ajena cruza, así que no abre nada
+   * que ADR-0005 cierre. */
+  const sharedProfileForCategories = snapshot.registry.profiles.find((profile) =>
+    profile.kind === "shared" && (profile.linkedProfileIds ?? []).includes(snapshot.registry.activeProfileId))?.id;
+  const householdCategoryOptions = useMemo(
+    () => (sharedProfileForCategories ? displayCategories({ ...doc, categories: store.householdCategories(sharedProfileForCategories) }) : undefined),
+    [sharedProfileForCategories, doc]
+  );
   const categoryGroups = useMemo(() => displayCategoryGroups(doc), [doc]);
   const accountOpts = useMemo<LedgerOption[]>(() => accountOptions(doc), [doc]);
   const instrumentOpts = useMemo(() => instrumentOptions(doc), [doc]);
@@ -576,7 +590,7 @@ export default function App() {
       </main>
 
       <CommandPalette open={cmdOpen} onOpenChange={handleCommandOpenChange} onNavigate={navigate} onAdd={openMovement} onSearch={openSearch} onOpenKit={() => { window.location.hash = "lab"; }} />
-      <TransactionDialog open={dialogOpen} categories={categories} categoryGroups={categoryGroups} accounts={accountOpts} cards={cardOpts} instruments={instrumentOpts} household={ownHousehold} initialType={dialogType} initialMovement={editing} onClose={closeMovement} onSubmit={submitMovement} />
+      <TransactionDialog open={dialogOpen} categories={categories} householdCategories={householdCategoryOptions} categoryGroups={categoryGroups} accounts={accountOpts} cards={cardOpts} instruments={instrumentOpts} household={ownHousehold} initialType={dialogType} initialMovement={editing} onClose={closeMovement} onSubmit={submitMovement} />
       {toast && (
         <ToastNotice
           message={toast.message}

@@ -593,6 +593,53 @@ describe("household advance", () => {
     expect(expense.linkId).toBe(replenish.linkId);
   });
 
+  /* Las pruebas de arriba pasan porque un perfil recién creado trae las MISMAS
+   * categorías semilla en los dos libros, así que "food" existe en ambos. En cuanto
+   * la casa crea las suyas —«Antonia», «Limpieza», que es lo que el producto le
+   * ofrece hacer— los ids dejan de coincidir, y ahí es donde esto se rompía.
+   * Medido en el navegador el 2026-09-19: el gasto de la casa pagado con débito era
+   * IMPOSIBLE de registrar, con «La categoría no existe o está archivada». */
+  it("acepta una categoría que sólo existe en el libro de la casa", () => {
+    const { store, mine, casa, myAccount } = setup();
+    expect(store.switchProfile(casa)).toBe(true);
+    expect(store.upsertCategory({ name: "Antonia", colorRole: "other", iconKey: "other" })).toBe(true);
+    const houseOnly = store.getSnapshot().document.categories.find((c) => c.name === "Antonia")!.id;
+    expect(store.switchProfile(mine)).toBe(true);
+    expect(store.getSnapshot().document.categories.some((c) => c.id === houseOnly)).toBe(false);
+
+    expect(store.addHouseholdAdvance({
+      sharedProfileId: casa, payerProfileId: mine, amountMinor: 8_800, date: "2026-09-10",
+      sharedCategoryId: houseOnly, behavior: "flexible", instrument: { method: "debit", accountId: myAccount }
+    })).toBe(true);
+  });
+
+  /* EL CASO REAL, y el que rompía: la pantalla ofrece MIS categorías porque estoy en
+   * mi perfil, y manda ese id como categoría de la casa. Si la casa tiene las suyas,
+   * el id no existe allí y el adelanto entero se rechaza. */
+  it("una categoría que existe SÓLO en mi libro no puede clasificar el gasto de la casa", () => {
+    const { store, mine, casa, myAccount } = setup();
+    expect(store.upsertCategory({ name: "Mi hobby", colorRole: "other", iconKey: "other" })).toBe(true);
+    const mineOnly = store.getSnapshot().document.categories.find((c) => c.name === "Mi hobby")!.id;
+    expect(store.switchProfile(casa)).toBe(true);
+    expect(store.getSnapshot().document.categories.some((c) => c.id === mineOnly)).toBe(false);
+    expect(store.switchProfile(mine)).toBe(true);
+
+    expect(store.addHouseholdAdvance({
+      sharedProfileId: casa, payerProfileId: mine, amountMinor: 8_800, date: "2026-09-10",
+      sharedCategoryId: mineOnly, behavior: "flexible", instrument: { method: "debit", accountId: myAccount }
+    })).toBe(false);
+    expect(store.getSnapshot().notice?.message).toMatch(/categoría/i);
+  });
+
+  it("rechaza una categoría que no existe en NINGUNO de los dos libros", () => {
+    const { store, mine, casa, myAccount } = setup();
+
+    expect(store.addHouseholdAdvance({
+      sharedProfileId: casa, payerProfileId: mine, amountMinor: 8_800, date: "2026-09-10",
+      sharedCategoryId: "no-existe-en-ningun-lado", behavior: "flexible", instrument: { method: "debit", accountId: myAccount }
+    })).toBe(false);
+  });
+
   it("takes the money out of the payer's account today when it was debit", () => {
     const { store, mine, casa, myAccount } = setup();
     const before = accountBalance(store.getSnapshot().document, myAccount);

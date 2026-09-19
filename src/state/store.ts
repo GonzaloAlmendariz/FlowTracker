@@ -187,6 +187,26 @@ export class FlowStore {
     if (this.snapshot.notice) this.setNotice(null);
   }
 
+  /** Las categorías vivas del libro de la casa, leídas desde un perfil personal.
+   *
+   *  Un gasto de la casa se clasifica en el libro de la CASA, y ahí viven sus
+   *  categorías: «Antonia», «Limpieza», las que ellos inventen. La pantalla
+   *  ofrecía las del perfil personal porque es donde uno está parado, y mandaba
+   *  ese id al libro compartido: en cuanto los dos libros dejaban de compartir
+   *  ids semilla, el adelanto se rechazaba entero con «La categoría no existe».
+   *  Medido en el navegador el 2026-09-19 — era imposible registrar un gasto de
+   *  la casa pagado con débito.
+   *
+   *  Sólo lectura y sólo categorías: no expone saldos, cuentas ni movimientos
+   *  ajenos, así que no abre nada que ADR-0005 cierre. */
+  householdCategories(sharedProfileId: string): Category[] {
+    if (this.snapshot.document.profileId === sharedProfileId) {
+      return this.snapshot.document.categories.filter((c) => c.deletedAt == null && !c.archived);
+    }
+    const shared = this.repo.loadProfile(sharedProfileId);
+    return shared ? shared.categories.filter((c) => c.deletedAt == null && !c.archived) : [];
+  }
+
   undo(): boolean {
     const prev = this.undoStack.at(-1);
     if (!prev) return false;
