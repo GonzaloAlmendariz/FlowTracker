@@ -918,7 +918,10 @@ export function AnalysisReportPreview({
   emptyDetail?: ReactNode;
 }) {
   return (
-    <div className="analysis-report-preview">
+    /* `panel-body` es donde vive el interior de un panel y también su crecimiento:
+       colgando suelto, esta vista previa quedaba pegada al borde y, con la tabla
+       larga, el panel la recortaba en 351 px sobre 450 de contenido. */
+    <div className="panel-body analysis-report-preview">
       <p className="report-scope" role="note">{scope}</p>
       {rows.length ? (
         <div className="report-table-wrap">
