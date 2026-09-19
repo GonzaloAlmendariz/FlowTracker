@@ -104,6 +104,32 @@ mayor era literalmente falsa: incluye la cuota de octubre, que sí se factura en
 próximo cierre. La diferencia es exactamente una cuota (243,33). Reparado en
 `5c51233`, con una prueba que fija `comprometido = futuras + cuota del próximo`.
 
-## Pendientes de recorrer con este método
+## Metas · reservar no es gastar
 
-Metas: crear, reservar, cumplir.
+Reservando 300 en el Fondo de emergencia, las tres cifras que tienen que moverse
+distinto:
+
+| | antes | después |
+| --- | --- | --- |
+| Saldo de Ahorros Meta | 2.500,00 | **2.500,00** — no se mueve |
+| Disponible real de esa cuenta | 700,00 | **400,00** — baja los 300 |
+| Patrimonio neto · PEN | 4.092,26 | **4.092,26** — no se mueve |
+
+La plata sigue en la cuenta y sigue siendo suya; lo único que cambia es cuánto
+puede usar sin tocar lo apartado. Si el saldo bajara, reservar sería gastar; si el
+patrimonio bajara, apartar destruiría riqueza. Ninguna de las dos pasa.
+
+---
+
+# Resumen del método
+
+Cinco flujos recorridos en el navegador el 2026-09-19, con datos divergentes y
+comprobando la aritmética a cada paso. **Tres defectos encontrados, los tres
+invisibles para las 624 pruebas y los cinco gates:**
+
+1. Un gasto de la casa con débito era imposible de registrar (`5587526`).
+2. Con tarjeta se perdía el tipo de gasto de la casa (`9785e5c`).
+3. Dos cifras de cuotas con la misma frase, una de ellas falsa (`5c51233`).
+
+Los tres son de la misma familia: **cifras correctas que se explican mal, o flujos
+que sólo se rompen cuando los datos dejan de parecerse a los de una prueba.**
