@@ -5,7 +5,7 @@
 
 import { useId, useState } from "react";
 import { store } from "../state/useStore";
-import { formatMoney, parseMoneyToMinor } from "../data/money";
+import { factOr, formatMoney, parseMoneyToMinor } from "../data/money";
 import { todayISO } from "../data/dates";
 import { recurringOccurrenceDates } from "../data/recurrenceSchedule";
 import { upcomingDues } from "../data/selectors";
@@ -17,7 +17,7 @@ import { Select } from "./Select";
 import { DateField } from "./DateField";
 import { FieldError, focusFirstInvalid } from "./FormFeedback";
 import { InlineDeleteConfirmation } from "./InlineDeleteConfirmation";
-import { DomainPanel, PanelHeading } from "./ProductPrimitives";
+import { DomainPanel, PanelEmpty, PanelHeading } from "./ProductPrimitives";
 import { UpcomingDues } from "./OverviewPrimitives";
 
 const live = <T extends { deletedAt?: number }>(record: T) => record.deletedAt == null;
@@ -72,8 +72,8 @@ export function RecurrencesView({ doc, type }: { doc: ProfileDocument; type: Rec
       <div className="domain-kpis">
         <KpiTile
           label={`${type === "income" ? "Ingreso" : "Gasto"} recurrente`}
-          value={formatMoney(monthlyTotal, summaryCurrency)}
-          detail="Equivalente mensual de todas tus reglas"
+          value={factOr(rules.length > 0, formatMoney(monthlyTotal, summaryCurrency))}
+          detail={rules.length ? "Equivalente mensual de todas tus reglas" : "Sin reglas no hay equivalente que calcular"}
         />
         <KpiTile label="Reglas activas" value={String(rules.length)} detail={`Se repiten sin que las registres`} />
         <KpiTile label="En el pronóstico" value={String(forecastable.length)} detail="Con fecha y cuenta declarada" />
@@ -122,10 +122,12 @@ export function RecurrencesView({ doc, type }: { doc: ProfileDocument; type: Rec
               {rules.map((rule) => <RuleRow key={rule.id} rule={rule} doc={doc} today={today} />)}
             </div>
           ) : (
-            <div className="panel-empty">
-              <strong>Aún no hay {domainLabel}s recurrentes</strong>
-              <span>Registra tu {type === "income" ? "sueldo" : "alquiler, recibos o suscripciones"} para que el pronóstico sepa lo que viene.</span>
-            </div>
+            <PanelEmpty
+              title={`Aún no hay ${domainLabel}s recurrentes`}
+              detail={`Registra tu ${type === "income" ? "sueldo" : "alquiler, recibos o suscripciones"} para que el pronóstico sepa lo que viene.`}
+              actionLabel={`Crear mi primera regla de ${domainLabel}`}
+              onAction={() => setAdding(true)}
+            />
           )}
         </div>
       </DomainPanel>

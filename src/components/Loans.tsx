@@ -5,7 +5,7 @@
 
 import { useId, useState } from "react";
 import { store } from "../state/useStore";
-import { formatMoney, parseMoneyToMinor } from "../data/money";
+import { formatMoney, parseMoneyToMinor, NO_FIGURE } from "../data/money";
 import { todayISO } from "../data/dates";
 import { dateLabel } from "../state/display";
 import { loanReading } from "../data/selectors";
@@ -52,7 +52,7 @@ export function LoansView({ doc }: { doc: ProfileDocument }) {
             <KpiTile key={`bal-${currency}`} label={`Deuda en préstamos · ${currency}`} value={formatMoney(balance, currency)} detail="Resta de tu patrimonio neto" />,
             <KpiTile key={`ins-${currency}`} label={`Cuotas del mes · ${currency}`} value={formatMoney(installment, currency)} detail="Suma de las cuotas pactadas" />
           ];
-        }).flat() : <KpiTile label="Deuda en préstamos" value={formatMoney(0, "PEN")} detail="Sin préstamos registrados" />}
+        }).flat() : <KpiTile label="Deuda en préstamos" value={NO_FIGURE} detail="Sin préstamos registrados" />}
         <KpiTile label="Préstamos" value={String(loans.length)} detail="Vehicular, hipotecario, personal…" />
       </div>
 
