@@ -776,7 +776,13 @@ html[data-text-zoom="high"] .ov-calendar.is-expanded .ov-cal-inspector { grid-co
 .report-download { min-height: var(--kit-touch-target); display: inline-flex; align-items: center; gap: var(--space-2); }
 .report-download svg { width: var(--kit-icon-sm); }
 .report-scope { max-width: var(--kit-reading-wide); margin: 0; padding: var(--space-5); color: var(--color-ink-muted); font-size: var(--text-note); }
-.report-table-wrap { overflow-x: auto; border-top: 1px solid var(--color-line-subtle); }
+/* Sólo scrolleaba en X. Con muchas filas, la tabla no tenía dónde ir en vertical
+   y el panel la recortaba con `overflow: hidden` — 371 px sobre 454 de contenido,
+   medido el 2026-09-19 en el perfil compartido: las últimas filas no se perdían de
+   vista, se perdían. El envoltorio toma el alto disponible y scrollea, como el
+   cuerpo del diálogo y la lista de comandos ya hacen. */
+.report-table-wrap { overflow: auto; min-height: 0; flex: 1 1 auto; border-top: 1px solid var(--color-line-subtle); }
+.analysis-report-preview { display: flex; flex-direction: column; min-height: 0; }
 .report-table { width: 100%; border-collapse: collapse; font-size: var(--text-note); }
 .report-table th, .report-table td { padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--color-line-subtle); text-align: left; white-space: nowrap; }
 .report-table thead th { color: var(--color-ink-muted); background: var(--color-surface-mist); font: 600 var(--text-micro) var(--font-display); letter-spacing: .04em; text-transform: uppercase; }
@@ -3130,6 +3136,11 @@ html[data-text-zoom="high"] .analysis-debt-list dl { grid-template-columns: minm
 /* T1 region (Harmony v3 §V3.4): one structural surface plus soft depth, panel radius. */
 .domain-panel { min-height: 0; display: flex; flex-direction: column; border: var(--border-structural); border-radius: var(--radius-panel); background: var(--color-surface-paper); box-shadow: var(--shadow-soft); overflow: hidden; }
 .domain-view > .domain-panel { flex: 1 1 auto; }
+/* Una sección de papel dentro de una ruta de dominio conserva su altura: es una
+   lista de hechos, no un panel elástico. Sin esto el flex la comprimía a 141 px
+   sobre 591 de contenido y `overflow: hidden` se comía la lista entera, dejando
+   sólo el rótulo (medido el 2026-09-19 en Gastos › Recurrentes). */
+.domain-view > .paper-section { flex: 0 0 auto; }
 .domain-view > .budget-panel { flex: 1 0 auto; }
 .panel-head { flex-shrink: 0; display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-4) var(--space-5); border-bottom: 1px solid var(--color-line-subtle); }
 .panel-head h2 { margin: 0; font: 600 var(--text-section)/1.1 var(--font-display); letter-spacing: -.03em; }

@@ -803,6 +803,9 @@ function CreditSummaryView({ doc, shared = false, monthKey, members = [] }: { do
       {shared && (
         <DomainPanel>
           <PanelHeading eyebrow="ESTE MES" title="Con qué se pagó lo de la casa" />
+          {/* `panel-body` y no el contenido suelto: el interior de un panel vive en
+              esa clase, y sin ella el texto salía a 1 px del borde izquierdo. */}
+          <div className="panel-body">
           {media.length === 0 ? (
             <p className="household-empty">
               Todavía nadie anotó con qué medio pagó algo de la casa este mes. Es opcional:
@@ -820,6 +823,7 @@ function CreditSummaryView({ doc, shared = false, monthKey, members = [] }: { do
               ))}
             </ul>
           )}
+          </div>
         </DomainPanel>
       )}
       {(!shared || cards.length > 0) && (
