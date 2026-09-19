@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { FlowStore } from "../store";
 import { MemoryAdapter, type StorageAdapter, type WriteResult } from "../../data/repository";
-import { accountBalance, availableReal, byCategory, cardDebt, goalReserved, householdPositions, personalMargin, totals } from "../../data/selectors";
+import { accountBalance, availableReal, byCategory, cardDebt, goalReserved, householdPositions, personalMargin, totals, upcomingHouseholdDues } from "../../data/selectors";
 import { profileKey, type ProfileDocument } from "../../data/model";
 
 // A fresh store boots on a seeded document (accounts: acc-bank; categories: food;
@@ -1231,5 +1231,72 @@ describe("desde el libro personal se ve para qué casa fue y de qué tipo", () =
       accountId: myAccount, categoryId: store.getSnapshot().document.categories[0]!.id, behavior: "flexible" })).toBe(true);
 
     expect(store.getSnapshot().document.movements[0]!.forHousehold).toBeUndefined();
+  });
+});
+
+// Su punto 5: cerrar el círculo de las recurrencias. La app PROPONE, una persona
+// confirma. Le di las implicancias de que posteara sola y ésta es la mitad segura.
+describe("registrar un vencimiento previsto", () => {
+  const setup = () => {
+    const store = freshStore();
+    const account = store.getSnapshot().document.accounts[0]!.id;
+    const category = store.getSnapshot().document.categories[0]!.id;
+    expect(store.upsertRecurringRule({
+      type: "expense", label: "Internet", amountMinor: 12_000, cadence: "monthly", dueDay: 20,
+      categoryId: category, paymentMethod: "debit", accountId: account
+    })).toBe(true);
+    const rule = store.getSnapshot().document.recurringRules[0]!;
+    return { store, rule };
+  };
+
+  it("registra el gasto cuando alguien lo confirma", () => {
+    const { store, rule } = setup();
+
+    expect(store.postRecurrence({ ruleId: rule.id, date: "2026-09-20" })).toBe(true);
+
+    const posted = store.getSnapshot().document.movements.find((m) => m.kind === "expense")!;
+    expect(posted.amountMinor).toBe(12_000);
+    expect(posted.kind === "expense" && posted.recurringRuleId).toBe(rule.id);
+  });
+
+  it("acepta un monto distinto, que es el caso normal del agua y la luz", () => {
+    const { store, rule } = setup();
+
+    expect(store.postRecurrence({ ruleId: rule.id, date: "2026-09-20", amountMinor: 14_350 })).toBe(true);
+
+    expect(store.getSnapshot().document.movements[0]!.amountMinor).toBe(14_350);
+  });
+
+  it("no registra dos veces el mismo vencimiento", () => {
+    const { store, rule } = setup();
+    expect(store.postRecurrence({ ruleId: rule.id, date: "2026-09-20" })).toBe(true);
+
+    expect(store.postRecurrence({ ruleId: rule.id, date: "2026-09-20" })).toBe(false);
+    expect(store.getSnapshot().document.movements.filter((m) => m.kind === "expense")).toHaveLength(1);
+    expect(store.getSnapshot().notice?.message).toMatch(/ya está registrado/);
+  });
+
+  it("sí registra el mes siguiente", () => {
+    const { store, rule } = setup();
+    store.postRecurrence({ ruleId: rule.id, date: "2026-09-20" });
+
+    expect(store.postRecurrence({ ruleId: rule.id, date: "2026-10-20" })).toBe(true);
+    expect(store.getSnapshot().document.movements.filter((m) => m.kind === "expense")).toHaveLength(2);
+  });
+
+  it("deja de proponerlo, porque el movimiento queda atado a la regla", () => {
+    const { store, rule } = setup();
+    const before = upcomingHouseholdDues(store.getSnapshot().document, "2026-09-20").some((due) => due.ruleId === rule.id);
+    store.postRecurrence({ ruleId: rule.id, date: "2026-09-20" });
+
+    const after = upcomingHouseholdDues(store.getSnapshot().document, "2026-09-20").some((due) => due.ruleId === rule.id);
+    expect([before, after]).toEqual([true, false]);
+  });
+
+  it("rechaza un monto que no es plata", () => {
+    const { store, rule } = setup();
+
+    expect(store.postRecurrence({ ruleId: rule.id, date: "2026-09-20", amountMinor: 0 })).toBe(false);
+    expect(store.postRecurrence({ ruleId: rule.id, date: "2026-09-20", amountMinor: -500 })).toBe(false);
   });
 });

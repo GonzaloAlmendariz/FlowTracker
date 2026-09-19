@@ -398,6 +398,52 @@ export class FlowStore {
     });
   }
 
+  /** Record one occurrence of a recurring rule, because somebody said so.
+   *
+   *  He asked for the circle to close and I offered the implications: an app that posts
+   *  money on its own posts a bill nobody checked, on a month it may not have been paid
+   *  or was paid for another amount, and two months away it would post both at once on
+   *  the next open. So this is the half that is safe — the app proposes, a person
+   *  confirms, and the amount can be corrected before it lands.
+   *
+   *  `recurringRuleId` on the movement is what stops the same date being proposed twice.
+   *  `amountMinor` overrides the rule's when the real bill came in different, which is
+   *  the ordinary case for water and electricity. */
+  postRecurrence(input: { ruleId: string; date: string; amountMinor?: Minor }): boolean {
+    const doc = this.snapshot.document;
+    const rule = doc.recurringRules.find((candidate) => candidate.id === input.ruleId && candidate.deletedAt == null);
+    if (!rule) return this.reject("Esa regla ya no existe.");
+    if (rule.type !== "expense") return this.reject("Por ahora solo se registran así los gastos previstos.");
+    if (!rule.categoryId || !rule.paymentMethod) return this.reject("Esa regla no dice categoría o medio de pago, así que no puede registrarse sola.");
+    // No amount guard here: `validateMovement` already rejects anything that is not a
+    // positive integer of cents, with this very wording. A second copy would be a check
+    // no test could tell apart from the first.
+    const amountMinor = input.amountMinor ?? rule.amountMinor;
+    if (doc.movements.some((m) => m.kind === "expense" && m.recurringRuleId === rule.id && m.date === input.date && m.deletedAt == null)) {
+      return this.reject("Ese vencimiento ya está registrado.");
+    }
+
+    const movement: MovementInput = {
+      kind: "expense",
+      amountMinor,
+      date: input.date,
+      time: rule.time,
+      note: rule.label,
+      paymentMethod: rule.paymentMethod,
+      accountId: rule.paymentMethod === "debit" ? rule.accountId : undefined,
+      cardId: rule.paymentMethod === "credit" ? rule.cardId : undefined,
+      cardCurrency: rule.paymentMethod === "credit" ? rule.cardCurrency : undefined,
+      paymentMedium: rule.paymentMethod === "debit" ? rule.paymentMedium : undefined,
+      categoryId: rule.categoryId,
+      behavior: "fixed",
+      recurringRuleId: rule.id
+    };
+    const check = validateMovement(movement, doc);
+    if (!check.ok) return this.reject(check.errors[0]);
+    const t = now();
+    return this.commit({ ...doc, movements: [{ ...movement, id: uid("mov"), createdAt: t, updatedAt: t } as unknown as Movement, ...doc.movements] });
+  }
+
   // The household cash box: the anchor a member-advanced expense is charged against.
   // Created on first use so nobody has to know it should exist. Every member is a
   // holder because `validateAccountHolders` requires holders on a shared profile, and
