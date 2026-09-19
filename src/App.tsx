@@ -51,7 +51,7 @@ import {
   AccountsView, CreditView, SavingsView, IncomeView, ExpensesView,
   PageIntro, LoadingView, MoneyMetric, SectionHeading, SettingRow, Toggle,
   StatusBanner, ToastNotice, ChartLoading, ProfileSelectionHub, ProfilesInstrument, DataResilienceWorkspace,
-  HouseholdBand, HouseholdComposition, HouseholdContributions, HouseholdDues, HouseholdSplit, PersonalMarginBand, OverviewBudgetInstrument, OverviewRecentActivity,
+  HouseholdBand, HouseholdComposition, HouseholdContributions, UpcomingDues, HouseholdSplit, PersonalMarginBand, OverviewBudgetInstrument, OverviewRecentActivity,
   AnalysisTrendsInstrument, AnalysisBudgetInstrument, AnalysisFixedCommitments, AnalysisPatternsInstrument, AnalysisTemporalPressureInstrument,
   AnalysisFinancialHealthInstrument, AnalysisIncomeMarginInstrument, AnalysisIncomeStructurePanel, AnalysisDebtSavingsInstrument, AnalysisCashLowInstrument, AnalysisExpenseActivityInstrument, AnalysisCommitmentBurdenPanel, AnalysisReportInstrument, AnalysisIndicatorsInstrument, AnalysisKpiWorkspace, KIT_IDENTITY_VERSION,
   DateField,
@@ -81,7 +81,7 @@ import { accrualVsCash, cardViews, netWorthView, type AccrualCashView, type Curr
 import { activeCurrencies, averageMonthlyExpense, convertDocumentTo, budgetPulseByGroup, cashTrajectory, categoryConcentration, expenseCoverageTrend, expensesByHour, fixedCommitments, goalFundingPace, incomeSourceConcentration, incomeTimingProfile, knownCashForecast, liquidBalancesByCurrency, monthComparison, monthlyCardFlow, monthlyCashLowPoints, monthlyCommitmentBurden, monthlyExpenseActivity, monthlyExpenseStructure, monthlyGoalFunding, monthlyIncomeStructure, monthlyMarginTrend, monthlySpendingDeviation, netWorthCompositionTrend, netWorthTrend, spendingByMedium, spendingDayConcentration, spendingPace, spendingPressureMatrix, totals as ledgerTotals, weeklyCashFlowProfile } from "./data/selectors";
 import { factOr, formatMoney, parseMoneyToMinor } from "./data/money";
 import { colorVar } from "./visual-kit/categoryVisual";
-import { byCategory, houseIncomeNotice, householdContributions, personalMargin, upcomingHouseholdDues, householdMonth, householdPositions, householdSettlementCoverage } from "./data/selectors";
+import { byCategory, houseIncomeNotice, householdContributions, personalMargin, upcomingDues, householdMonth, householdPositions, householdSettlementCoverage } from "./data/selectors";
 import { financialMonthKeyOf, financialMonthRange, isWithinRange, localNoon, todayISO } from "./data/dates";
 import { dayMonthLabel, monthLabelLong, monthLabelShort } from "./data/format";
 import { guidance, disclaimerFor, GUIDANCE_DISCLAIMER, type GuidanceItem } from "./lib/guidance";
@@ -613,7 +613,7 @@ function Household({ tab, doc, monthKey, members }: { tab: string; doc: ProfileD
   const coverage = householdSettlementCoverage(doc, ids);
   const positions = householdPositions(doc, ids);
   const contributions = householdContributions(doc, monthKey, ids);
-  const dues = upcomingHouseholdDues(doc);
+  const dues = upcomingDues(doc);
   const houseIncome = houseIncomeNotice(doc, monthKey);
   const categoryName = new Map(doc.categories.map((category) => [category.id, category.name]));
   const composition = byCategory(doc, monthKey)
@@ -693,14 +693,14 @@ function Household({ tab, doc, monthKey, members }: { tab: string; doc: ProfileD
               } : undefined}
             />
           </div>
-          {/* The wrapper follows its content. `HouseholdDues` renders nothing without
+          {/* The wrapper follows its content. `UpcomingDues` renders nothing without
               due dates — §V3.12 asks for exactly that at cardinality 0 — but the cell
               used to render anyway, reserving a seven-column row of nothing and
               pushing its neighbour onto a rail nobody else uses. */}
           {dues.length > 0 && (
           <div className="span-7">
-            <HouseholdDues
-              householdName="la casa"
+            <UpcomingDues
+              ownerLabel="la casa"
               /* Nada se postea solo. Lo que vence es una PROPUESTA con su botón y su
                  monto editable — la decisión de Gonzalo del 2026-09-19 sobre el punto 5:
                  se gana el círculo cerrado sin ganar un libro que se escribe solo. */

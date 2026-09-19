@@ -325,9 +325,13 @@ export interface DueRow {
 // factual on purpose (see src/lib/guidance.ts): it says what and when, and does not
 // advise, scold or dramatise. The limit is stated out loud rather than implied — an
 // alert that only exists while the app is open has to admit it.
-export function HouseholdDues({ rows, householdName, onPost }: {
+//
+// Named for what it shows and not for who owns it: a recurring rule is not a
+// household idea. The same list answers "what does the house owe this week" and
+// "what do I owe this week", and `ownerLabel` is the only difference.
+export function UpcomingDues({ rows, ownerLabel, onPost }: {
   rows: readonly DueRow[];
-  householdName: string;
+  ownerLabel: string;
   /** Records the due and returns nothing, or returns why it could not — the amount
    *  did not parse, or the store refused it. The message belongs beside the field
    *  that produced it, not in a notice somewhere else on the page. */
@@ -340,7 +344,7 @@ export function HouseholdDues({ rows, householdName, onPost }: {
   const [errors, setErrors] = useState<Record<string, string>>({});
   if (rows.length === 0) return null;
   return (
-    <section className="paper-section household-dues" aria-label={`Pagos de ${householdName}`}>
+    <section className="paper-section household-dues" aria-label={`Pagos de ${ownerLabel}`}>
       <SectionHeading eyebrow="FECHAS" title="Lo que viene" />
       <ul className="dues-list">
         {rows.map((row) => (

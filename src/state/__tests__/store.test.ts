@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { FlowStore } from "../store";
 import { MemoryAdapter, type StorageAdapter, type WriteResult } from "../../data/repository";
-import { accountBalance, availableReal, byCategory, cardDebt, goalReserved, householdPositions, personalMargin, totals, upcomingHouseholdDues } from "../../data/selectors";
+import { accountBalance, availableReal, byCategory, cardDebt, goalReserved, householdPositions, personalMargin, totals, upcomingDues } from "../../data/selectors";
 import { profileKey, type ProfileDocument } from "../../data/model";
 
 // A fresh store boots on a seeded document (accounts: acc-bank; categories: food;
@@ -1268,16 +1268,16 @@ describe("registrar un vencimiento previsto", () => {
   });
 
   /* Medido en el navegador el 2026-09-19: con el monto editado, la propuesta seguía
-   * en la lista. `upcomingHouseholdDues` comparaba contra el monto ESPERADO, y el
+   * en la lista. `upcomingDues` comparaba contra el monto ESPERADO, y el
    * agua nunca llega dos veces igual — que es la razón de que el campo sea editable.
    * El vínculo con la regla es prueba explícita; el monto era una coincidencia. */
   it("deja de proponerlo aunque el monto registrado no sea el esperado", () => {
     const { store, rule } = setup();
-    const before = upcomingHouseholdDues(store.getSnapshot().document, "2026-09-20").some((due) => due.ruleId === rule.id);
+    const before = upcomingDues(store.getSnapshot().document, "2026-09-20").some((due) => due.ruleId === rule.id);
 
     store.postRecurrence({ ruleId: rule.id, date: "2026-09-20", amountMinor: 14_350 });
 
-    const after = upcomingHouseholdDues(store.getSnapshot().document, "2026-09-20").some((due) => due.ruleId === rule.id);
+    const after = upcomingDues(store.getSnapshot().document, "2026-09-20").some((due) => due.ruleId === rule.id);
     expect([before, after]).toEqual([true, false]);
   });
 
@@ -1300,10 +1300,10 @@ describe("registrar un vencimiento previsto", () => {
 
   it("deja de proponerlo, porque el movimiento queda atado a la regla", () => {
     const { store, rule } = setup();
-    const before = upcomingHouseholdDues(store.getSnapshot().document, "2026-09-20").some((due) => due.ruleId === rule.id);
+    const before = upcomingDues(store.getSnapshot().document, "2026-09-20").some((due) => due.ruleId === rule.id);
     store.postRecurrence({ ruleId: rule.id, date: "2026-09-20" });
 
-    const after = upcomingHouseholdDues(store.getSnapshot().document, "2026-09-20").some((due) => due.ruleId === rule.id);
+    const after = upcomingDues(store.getSnapshot().document, "2026-09-20").some((due) => due.ruleId === rule.id);
     expect([before, after]).toEqual([true, false]);
   });
 

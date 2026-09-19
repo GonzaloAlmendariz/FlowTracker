@@ -1124,7 +1124,7 @@ export interface UpcomingDue {
 // A rule counts as met when a movement of the same kind and amount exists within the
 // window around its date — deliberately loose, because somebody paying the rent a day
 // early should not be nagged, and a wrong "unpaid" is worse than a missing one.
-export const upcomingHouseholdDues = (
+export const upcomingDues = (
   doc: ProfileDocument,
   today = todayISO(),
   daysAhead = 7,
