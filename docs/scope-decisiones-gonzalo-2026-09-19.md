@@ -105,3 +105,37 @@ Es la misma idea que 2, 3 y 4 llevadas a la navegación entera, y encaja con lo 
 se fue descubriendo por partes: una casa no cobra sueldo, no tiene tarjetas propias, no
 tiene patrimonio. Toca `architecture.navigation` en `identity.json`, así que pasa por
 `create-app-identity` y por él.
+
+---
+
+## 10 · Verlo desde el perfil personal (aclaración suya, mismo día)
+
+Textual: «si desde HOGAR registro un gasto, ese gasto debe verse en perfil personal y
+saber cuál fuente fue; o sea, desde el personal debe verse como un gasto para la casa,
+el tipo de gasto de la casa, y de qué cuenta o tarjeta salió».
+
+**Medido: hoy depende de con qué se pagó, y sólo la mitad cumple.**
+
+- **Con tarjeta** ya funciona: la pierna privada es un gasto con categoría, con
+  `advanceFor` apuntando a la casa y con el `cardId` real. Se lee «comida, para la
+  casa, con la Visa».
+- **Con débito, Yape o efectivo NO**: la pierna privada es una TRANSFERENCIA a la caja
+  de la casa. Sale la plata y sale de la cuenta correcta, pero no dice de qué tipo de
+  gasto se trataba. Se lee «moví 320 a la casa», no «compré comida para la casa desde
+  el BCP».
+
+**Por qué era una transferencia y por qué NO la voy a convertir en gasto.** La forma se
+eligió a propósito: con débito la plata salió hoy, y `personalMargin` cuenta esa pierna
+como `toHouseholdMinor` para poder responder «cuánto de mi sueldo se fue a la casa» —
+su pregunta del 2026-09-17, la de «me quedan como 400». Si pasa a ser un gasto normal,
+se mezcla con su consumo propio y esa lectura se rompe.
+
+**Y hay una trampa peor que evitar:** si la pierna privada llevara `categoryId` de casa,
+esa categoría entraría en el `byCategory` de su libro personal. Su «Comida» personal
+sumaría la comida de la casa, que ya está contada en el libro de la casa. Dos libros
+contando el mismo plato.
+
+**Lo que sí hay que hacer:** un campo DESCRIPTIVO en la pierna privada —para qué casa
+es y de qué tipo de gasto se trató— que la pantalla pueda mostrar y que NINGÚN selector
+de agregación lea. Se gana lo que pidió (verlo, con su tipo y su fuente) sin romper el
+margen personal ni duplicar la categoría.
