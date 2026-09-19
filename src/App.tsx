@@ -562,7 +562,7 @@ export default function App() {
             transition={routeMotionReduced ? { duration: 0 } : { duration: MOTION_DURATION.routeBody, ease: EASE_OUT }}
           >
             {route === "hogar" && <Household tab={subTab} doc={doc} monthKey={monthKey} members={householdMembers} />}
-            {route === "overview" && <Overview tab={subTab} doc={doc} monthKey={monthKey} transactions={visibleTransactions} categories={categories} totals={totals} household={ownHousehold} onAdd={openMovement} onNavigate={navigate} isSharedProfile={householdMembers.length > 0} />}
+            {route === "overview" && <Overview tab={subTab} doc={doc} monthKey={monthKey} transactions={visibleTransactions} categories={categories} totals={totals} household={ownHousehold} onAdd={openMovement} onNavigate={navigate} isSharedProfile={householdMembers.length > 0} members={householdMembers} />}
             {route === "ingresos" && <IncomeView tab={subTab} doc={doc} monthKey={monthKey} transactions={visibleTransactions} categories={categories} onAdd={openMovement} onEdit={editMovement} onDelete={deleteMovement} />}
             {route === "gastos" && <ExpensesView tab={subTab} doc={doc} monthKey={monthKey} transactions={visibleTransactions} categories={categories} onAdd={openMovement} onEdit={editMovement} onDelete={deleteMovement} searchRequest={expenseSearchRequest} shared={householdMembers.length > 0} />}
             {route === "cuentas" && <AccountsView tab={subTab} doc={doc} profile={snapshot.registry.profiles.find((profile) => profile.id === snapshot.registry.activeProfileId)} profiles={snapshot.registry.profiles} household={ownHousehold} />}
@@ -731,7 +731,7 @@ function Household({ tab, doc, monthKey, members }: { tab: string; doc: ProfileD
   );
 }
 
-function Overview({ tab, doc, monthKey, transactions, categories, totals, household, onAdd, onNavigate, isSharedProfile = false }: { tab: string; doc: ProfileDocument; monthKey: string; transactions: DisplayTx[]; categories: DisplayCategory[]; totals: Totals; household?: OwnHousehold; onAdd: (type: MovementType) => void; onNavigate: (route: RouteId) => void; isSharedProfile?: boolean }) {
+function Overview({ tab, doc, monthKey, transactions, categories, totals, household, members = [], onAdd, onNavigate, isSharedProfile = false }: { tab: string; doc: ProfileDocument; monthKey: string; transactions: DisplayTx[]; categories: DisplayCategory[]; totals: Totals; household?: OwnHousehold; members?: { id: string; name: string }[]; onAdd: (type: MovementType) => void; onNavigate: (route: RouteId) => void; isSharedProfile?: boolean }) {
   const active = tab || "tarjetas";
   const groups = new Map(doc.categoryGroups.filter((group) => group.deletedAt == null).map((group) => [group.id, group]));
   const budgetRows = budgetPulseByGroup(doc, monthKey).slice(0, 3).map((line) => {
@@ -779,7 +779,26 @@ function Overview({ tab, doc, monthKey, transactions, categories, totals, househ
         <div className="overview-grid route-grid">
           {marginBand && <div className="span-12">{marginBand}</div>}
           <div className="span-12">
-            <CardCarousel doc={doc} onAdd={onAdd} shared={isSharedProfile} />
+            {/* §V3.15, regla de protagonista: en un perfil compartido la región
+                dominante responde una pregunta SOBRE LA RELACIÓN, no sobre un
+                instrumento. Medido el 2026-09-19, el carrusel mostraba aquí un solo
+                elemento —«1 / 1», con flechas que no llevaban a ninguna parte— y
+                vestía la cuenta común de tarjeta de plástico. Una casa tiene UNA
+                cuenta como fondo; no hay cartera que hojear. Lo que sí tiene, y es
+                lo que abre la app, es cómo están entre ellos. */}
+            {isSharedProfile
+              ? <HouseholdBand
+                  costLabel={formatMoney(householdMonth(doc, monthKey, members.map((member) => member.id)).sharedMinor, "PEN")}
+                  members={householdPositions(doc, members.map((member) => member.id)).map((position) => ({
+                    id: position.profileId,
+                    name: members.find((member) => member.id === position.profileId)?.name ?? "Perfil",
+                    paidLabel: formatMoney(position.advancedMinor + position.contributedMinor, "PEN"),
+                    shareLabel: formatMoney(position.shareMinor, "PEN"),
+                    netLabel: formatMoney(Math.abs(position.positionMinor), "PEN"),
+                    netMinor: position.positionMinor
+                  }))}
+                />
+              : <CardCarousel doc={doc} onAdd={onAdd} shared={isSharedProfile} />}
           </div>
           <div className="overview-main span-7">
             <OverviewRecentActivity transactions={transactions} categories={categories} onOpenExpenses={() => onNavigate("gastos")} onAddExpense={() => onAdd("expense")} />
