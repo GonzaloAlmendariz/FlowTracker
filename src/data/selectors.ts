@@ -810,38 +810,6 @@ export const householdMonth = (
   };
 };
 
-export interface HouseholdCoverage {
-  currency: string;
-  dueOn?: string; // when the card must be paid
-  dueMinor: Minor; // what it asks for on that date
-  availableMinor: Minor; // what the common account holds by then
-  shortfallMinor: Minor; // 0 when the money is there
-  covered: boolean;
-}
-
-// The month's real question for a house that charges to one card and settles from a
-// common account: when the statement falls due, is the money there? Every piece of this
-// already exists -- this only crosses them, so this answer and the Credito section can
-// never disagree with each other. `dueMinor` is the closed-statement debt seen from
-// `today`, so ask BEFORE recording the payment: once the payment is in the ledger both
-// sides are zero, which is correct and not very useful.
-/** @deprecated Asks only about a credit card declared inside the shared profile, so it
- *  ignores every sol of house spending paid in cash, Yape or Plin — most of it, in the
- *  household this was built for. Kept as a fallback for documents already created that
- *  way, so their band does not go mute. Use `householdSettlementCoverage`. */
-export const householdCoverage = (
-  doc: ProfileDocument,
-  cardId: string,
-  commonAccountId: string,
-  today = todayISO(),
-  currency = "PEN"
-): HouseholdCoverage => {
-  const dueOn = nextDueDate(doc, cardId, today);
-  const dueMinor = currentStatementBalance(doc, cardId, today, currency);
-  const availableMinor = accountBalance(doc, commonAccountId, dueOn ?? today);
-  const shortfallMinor = Math.max(0, dueMinor - availableMinor);
-  return { currency, dueOn, dueMinor, availableMinor, shortfallMinor, covered: shortfallMinor === 0 };
-};
 
 // Which account the house settles from: the one whose declared holders cover every
 // member. That is what a joint account IS, so it is read from the data rather than
@@ -863,25 +831,6 @@ export const householdCommonAccountId = (doc: ProfileDocument, members: string[]
 export const householdCashBoxId = (doc: ProfileDocument): string | undefined =>
   doc.accounts.filter(isLive).find((account) => account.liquidity === "caja")?.id;
 
-// Which card the house charges to: the one carrying the most attributed household
-// spending this month. A house can hold several cards; the one that matters for "is it
-// covered" is the one the month actually went on. Undefined when nothing was charged.
-/** @deprecated Looks for credit expenses inside the shared book, which this model no
- *  longer produces: a member's card lives in their own book. Fallback only. */
-export const householdCardId = (doc: ProfileDocument, monthKey: string, members: string[], currency = "PEN"): string | undefined => {
-  const byCard = new Map<string, Minor>();
-  for (const m of movementsForMonth(doc, monthKey)) {
-    if (m.kind !== "expense" || m.paymentMethod !== "credit" || !m.cardId) continue;
-    if (!m.paidBy || !members.includes(m.paidBy)) continue;
-    if (movementCurrency(doc, m) !== currency) continue;
-    byCard.set(m.cardId, (byCard.get(m.cardId) ?? 0) + (m.refundOf ? -m.amountMinor : m.amountMinor));
-  }
-  let best: { id: string; amount: Minor } | undefined;
-  for (const [id, amount] of byCard) {
-    if (amount > 0 && (!best || amount > best.amount)) best = { id, amount };
-  }
-  return best?.id;
-};
 
 export interface HouseholdContribution {
   movementId: string;
