@@ -4147,10 +4147,19 @@ html[data-text-zoom="high"] .dialog-actions > span { grid-column: 1; }
 .route-grid > .span-8  { grid-column: span 8; min-width: 0; }
 .route-grid > .span-12 { grid-column: 1 / -1; min-width: 0; }
 
-/* 12 -> 8 columns: spans wider than 8 become full width, the two-up composition lives on */
+/* 12 -> 8 columns.
+   The comment here used to promise that "the two-up composition lives on", and the
+   rule below it only collapsed `span-12`. A 7+5 pair kept both spans, summed 12 on a
+   grid of 8, and wrapped: measured on 2026-09-19 as three different right rails on
+   #hogar/resumen (1031 / 928 / 721) where the contract allows one per region, with
+   both panels full of content. The promise was not implemented.
+   The pair is RE-PROPORTIONED rather than collapsed, so the dominant region stays
+   dominant: 7+5 becomes 5+3, which is the two-up composition of an 8-column grid. */
 @media (max-width: 1180px) {
   .route-grid { --grid-columns: 8; }
   .route-grid > .span-12 { grid-column: 1 / -1; }
+  .route-grid > .span-7 { grid-column: span 5; }
+  .route-grid > .span-5 { grid-column: span 3; }
 }
 /* 8 -> 4 columns */
 @media (max-width: 900px) {
@@ -4606,8 +4615,8 @@ html[data-text-zoom="high"] .dialog-actions > span { grid-column: 1; }
    cambia, que es lo que los gates visuales tienen fijado.
    ============================================================================ */
 .ghost-button {
-  min-height: 34px;
-  padding-block: var(--space-2xs, 6px);
+  min-height: var(--space-7);
+  padding-block: var(--space-1);
 }
 
 @media (hover: none), (pointer: coarse) {
