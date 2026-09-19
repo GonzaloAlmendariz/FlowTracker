@@ -1013,3 +1013,80 @@ describe("a house has no cards of its own", () => {
     expect(store.getSnapshot().document.creditCards[0]!.name).toBe("Heredada (cerrada)");
   });
 });
+
+// ADR-0005 Enmienda 1. La casa puede nombrar el medio — y sólo si se lo piden.
+describe("nombrar el medio en el libro de la casa", () => {
+  const setup = () => {
+    const store = freshStore();
+    const mine = store.getSnapshot().registry.activeProfileId;
+    store.createProfile("Renzo", "personal");
+    const renzo = store.getSnapshot().registry.profiles.find((p) => p.name === "Renzo")!.id;
+    store.createProfile("Casa", "shared", [mine, renzo]);
+    const casa = store.getSnapshot().registry.profiles.find((p) => p.name === "Casa")!.id;
+    expect(store.switchProfile(mine)).toBe(true);
+    const myAccount = store.getSnapshot().document.accounts[0]!.id;
+    expect(store.upsertCard({ name: "Visa", currency: "PEN" })).toBe(true);
+    const myCard = store.getSnapshot().document.creditCards[0]!.id;
+    return { store, mine, renzo, casa, myAccount, myCard };
+  };
+  const sharedExpense = (store: ReturnType<typeof freshStore>, casa: string) => {
+    expect(store.switchProfile(casa)).toBe(true);
+    return store.getSnapshot().document.movements.find((m) => m.kind === "expense")!;
+  };
+
+  it("no dice con qué se pagó si nadie lo pidió", () => {
+    const { store, mine, casa, myAccount } = setup();
+
+    expect(store.addHouseholdAdvance({
+      sharedProfileId: casa, payerProfileId: mine, amountMinor: 30_000, date: "2026-09-10",
+      sharedCategoryId: "food", behavior: "flexible", instrument: { method: "debit", accountId: myAccount }
+    })).toBe(true);
+
+    // El ADR deja nombrarlo OPCIONAL y exige avisar antes del primero. Un valor por
+    // defecto activo haría que ese primer aviso llegara tarde.
+    expect(sharedExpense(store, casa).paidWith).toBeUndefined();
+  });
+
+  it("nombra la tarjeta cuando se lo piden, y nunca su saldo", () => {
+    const { store, mine, casa, myCard } = setup();
+
+    expect(store.addHouseholdAdvance({
+      sharedProfileId: casa, payerProfileId: mine, amountMinor: 30_000, date: "2026-09-10",
+      sharedCategoryId: "food", behavior: "flexible", shareMedium: true,
+      instrument: { method: "credit", cardId: myCard }
+    })).toBe(true);
+
+    const paidWith = sharedExpense(store, casa).paidWith!;
+    expect(paidWith).toMatchObject({ ownerProfileId: mine, label: "Visa", kind: "card", ref: myCard });
+    // Lo que el libro compartido NO aprende: cuánto se debe en esa tarjeta.
+    expect(JSON.stringify(sharedExpense(store, casa))).not.toContain("creditLimit");
+  });
+
+  it("nombra la cuenta cuando se pagó con débito", () => {
+    const { store, mine, casa, myAccount } = setup();
+    const accountName = store.getSnapshot().document.accounts.find((a) => a.id === myAccount)!.name;
+
+    expect(store.addHouseholdAdvance({
+      sharedProfileId: casa, payerProfileId: mine, amountMinor: 30_000, date: "2026-09-10",
+      sharedCategoryId: "food", behavior: "flexible", shareMedium: true,
+      instrument: { method: "debit", accountId: myAccount }
+    })).toBe(true);
+
+    expect(sharedExpense(store, casa).paidWith).toMatchObject({ label: accountName, kind: "account" });
+  });
+
+  it("prefiere el instrumento declarado a la cuenta de la que sale", () => {
+    const { store, mine, casa, myAccount } = setup();
+    expect(store.upsertInstrument({ name: "Yape", kind: "wallet", accountId: myAccount })).toBe(true);
+    const yape = store.getSnapshot().document.paymentInstruments.find((i) => i.name === "Yape")!.id;
+
+    expect(store.addHouseholdAdvance({
+      sharedProfileId: casa, payerProfileId: mine, amountMinor: 30_000, date: "2026-09-10",
+      sharedCategoryId: "food", behavior: "flexible", shareMedium: true,
+      instrument: { method: "debit", accountId: myAccount, instrumentId: yape }
+    })).toBe(true);
+
+    // «Lo pagué con Yape» es lo que él diría; «salió del BCP» es la plomería.
+    expect(sharedExpense(store, casa).paidWith).toMatchObject({ label: "Yape", kind: "wallet" });
+  });
+});

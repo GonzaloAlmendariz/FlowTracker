@@ -16,6 +16,7 @@ import {
   type ExpenseBehavior,
   type IncomeSource,
   type Movement,
+  type PaidWith,
   type Preferences,
   type Profile,
   type ProfileKind,
@@ -449,6 +450,14 @@ export class FlowStore {
     instrument:
       | { method: "debit"; accountId: string; instrumentId?: string }
       | { method: "credit"; cardId: string; cardCurrency?: string };
+    /** Name the medium in the SHARED book: «esto lo pagó la Visa de Gonzalo».
+     *
+     *  Off unless asked, and that is the ADR's rule, not caution on my part.
+     *  Enmienda 1 of ADR-0005 allows naming the medium and keeps it OPTIONAL, and it
+     *  requires the interface to say — before the first one is recorded — that the
+     *  shared book stops being opaque about each person's instruments. A default of
+     *  `true` would make that first disclosure happen before anybody was told. */
+    shareMedium?: boolean;
   }): boolean {
     const active = this.snapshot.document;
     if (input.sharedProfileId === input.payerProfileId) return this.reject("Un adelanto va de una persona hacia la casa, no hacia sí misma.");
@@ -481,10 +490,14 @@ export class FlowStore {
     const t = now();
     const stamp = <T extends object>(movement: T): Movement => ({ ...movement, id: uid("mov"), linkId, createdAt: t, updatedAt: t } as unknown as Movement);
 
+    // Resolved from the PAYER's own book, which is the only place the medium has a
+    // name. With that book absent — her phone recording what he paid — there is no
+    // label to state, and inventing one would be worse than saying nothing.
+    const paidWith = input.shareMedium ? mediumOf(input.instrument, input.payerProfileId, privateBase) : undefined;
     const sharedExpense: MovementInput = {
       kind: "expense", amountMinor: input.amountMinor, date: input.date, time: input.time, note: input.note,
       paymentMethod: "debit", accountId: cashBoxId, categoryId: input.sharedCategoryId, behavior: input.behavior,
-      paidBy: input.payerProfileId, split: input.split
+      paidBy: input.payerProfileId, split: input.split, ...(paidWith ? { paidWith } : {})
     };
     const replenish: MovementInput = {
       kind: "transfer", amountMinor: input.amountMinor, date: input.date, note: input.note,
@@ -1138,6 +1151,27 @@ export class FlowStore {
 function tombstone<T extends { id: string; updatedAt: number; deletedAt?: number }>(list: T[], id: string): T[] {
   const t = now();
   return list.map((r) => (r.id === id ? { ...r, deletedAt: t, updatedAt: t } : r));
+}
+
+/** The medium a payer used, as the shared book can honestly hold it: a label and a
+ *  kind, never a balance. Returns undefined when the payer's book is not on this
+ *  device, because then there is no name to state. */
+function mediumOf(
+  instrument: { method: "debit"; accountId: string; instrumentId?: string } | { method: "credit"; cardId: string; cardCurrency?: string },
+  ownerProfileId: string,
+  payerBase: ProfileDocument | null | undefined
+): PaidWith | undefined {
+  if (!payerBase) return undefined;
+  if (instrument.method === "credit") {
+    const card = payerBase.creditCards.find((candidate) => candidate.id === instrument.cardId && candidate.deletedAt == null);
+    return card ? { ownerProfileId, label: card.name, kind: "card", ref: card.id } : undefined;
+  }
+  const declared = instrument.instrumentId
+    ? payerBase.paymentInstruments.find((candidate) => candidate.id === instrument.instrumentId && candidate.deletedAt == null)
+    : undefined;
+  if (declared) return { ownerProfileId, label: declared.name, kind: declared.kind === "cash" ? "cash" : "wallet", ref: declared.id };
+  const account = payerBase.accounts.find((candidate) => candidate.id === instrument.accountId && candidate.deletedAt == null);
+  return account ? { ownerProfileId, label: account.name, kind: "account", ref: account.id } : undefined;
 }
 
 function normalizeGoalOwnership(goal: SavingsGoal, profileId: string): SavingsGoal {
