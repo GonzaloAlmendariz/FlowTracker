@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { FlowStore } from "../store";
 import { MemoryAdapter, type StorageAdapter, type WriteResult } from "../../data/repository";
-import { accountBalance, availableReal, cardDebt, goalReserved, householdPositions, totals } from "../../data/selectors";
+import { accountBalance, availableReal, byCategory, cardDebt, goalReserved, householdPositions, totals } from "../../data/selectors";
 import { profileKey, type ProfileDocument } from "../../data/model";
 
 // A fresh store boots on a seeded document (accounts: acc-bank; categories: food;
@@ -1088,5 +1088,77 @@ describe("nombrar el medio en el libro de la casa", () => {
 
     // «Lo pagué con Yape» es lo que él diría; «salió del BCP» es la plomería.
     expect(sharedExpense(store, casa).paidWith).toMatchObject({ label: "Yape", kind: "wallet" });
+  });
+});
+
+// El flujo más común de esta casa: pagar algo suyo con la tarjeta de uno. Estaba roto
+// para casi toda categoría de la casa, y el solapamiento de las semillas lo tapaba.
+describe("adelantar con tarjeta una categoría que sólo existe en la casa", () => {
+  const setup = () => {
+    const store = freshStore();
+    const mine = store.getSnapshot().registry.activeProfileId;
+    store.createProfile("Rocco", "personal");
+    const rocco = store.getSnapshot().registry.profiles.find((p) => p.name === "Rocco")!.id;
+    store.createProfile("Casa", "shared", [mine, rocco]);
+    const casa = store.getSnapshot().registry.profiles.find((p) => p.name === "Casa")!.id;
+    expect(store.switchProfile(casa)).toBe(true);
+    const houseIds = store.getSnapshot().document.categories.map((c) => c.id);
+    expect(store.switchProfile(mine)).toBe(true);
+    const myIds = store.getSnapshot().document.categories.map((c) => c.id);
+    const houseOnly = houseIds.find((id) => !myIds.includes(id))!;
+    expect(store.upsertCard({ name: "Visa", currency: "PEN" })).toBe(true);
+    const card = store.getSnapshot().document.creditCards[0]!.id;
+    return { store, mine, casa, card, houseOnly };
+  };
+
+  it("ya no rechaza el adelanto entero", () => {
+    const { store, mine, casa, card, houseOnly } = setup();
+
+    expect(store.addHouseholdAdvance({
+      sharedProfileId: casa, payerProfileId: mine, amountMinor: 30_000, date: "2026-09-10",
+      sharedCategoryId: houseOnly, behavior: "flexible", instrument: { method: "credit", cardId: card }
+    })).toBe(true);
+  });
+
+  it("ancla su lado en una categoría que su libro sí tiene, y la nombra por lo que es", () => {
+    const { store, mine, casa, card, houseOnly } = setup();
+    store.addHouseholdAdvance({
+      sharedProfileId: casa, payerProfileId: mine, amountMinor: 30_000, date: "2026-09-10",
+      sharedCategoryId: houseOnly, behavior: "flexible", instrument: { method: "credit", cardId: card }
+    });
+
+    const doc = store.getSnapshot().document;
+    const leg = doc.movements.find((m) => m.kind === "expense" && m.advanceFor === casa)!;
+    const anchor = doc.categories.find((c) => c.id === (leg as { categoryId: string }).categoryId)!;
+    expect(anchor.name).toBe("Para la casa");
+    // Y no ensucia sus propias cifras por categoría: `isOwnSpend` deja fuera los adelantos.
+    expect(byCategory(doc, "2026-09").some((slice) => slice.categoryId === anchor.id)).toBe(false);
+  });
+
+  it("crea esa categoría UNA vez, no una por adelanto", () => {
+    const { store, mine, casa, card, houseOnly } = setup();
+    for (const date of ["2026-09-10", "2026-09-11", "2026-09-12"]) {
+      store.addHouseholdAdvance({
+        sharedProfileId: casa, payerProfileId: mine, amountMinor: 10_000, date,
+        sharedCategoryId: houseOnly, behavior: "flexible", instrument: { method: "credit", cardId: card }
+      });
+    }
+
+    expect(store.getSnapshot().document.categories.filter((c) => c.name === "Para la casa")).toHaveLength(1);
+  });
+
+  it("respeta la categoría personal cuando quien registra elige una", () => {
+    const { store, mine, casa, card, houseOnly } = setup();
+    const mineFood = store.getSnapshot().document.categories[0]!.id;
+
+    store.addHouseholdAdvance({
+      sharedProfileId: casa, payerProfileId: mine, amountMinor: 30_000, date: "2026-09-10",
+      sharedCategoryId: houseOnly, privateCategoryId: mineFood, behavior: "flexible",
+      instrument: { method: "credit", cardId: card }
+    });
+
+    const leg = store.getSnapshot().document.movements.find((m) => m.kind === "expense" && m.advanceFor === casa)!;
+    expect((leg as { categoryId: string }).categoryId).toBe(mineFood);
+    expect(store.getSnapshot().document.categories.some((c) => c.name === "Para la casa")).toBe(false);
   });
 });
