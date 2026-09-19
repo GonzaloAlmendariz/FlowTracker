@@ -60,21 +60,21 @@ Gates al cerrar: `npm test` **582/582** · `qa:house` · `qa:a11y` · `qa:behavi
 - [x] **Pruebas de accesibilidad propias del hogar** — hechas (`4b04462`). Trece nuevas
       (117 en total): las tres pestañas de Hogar, sus paneles con nombre, y los botones
       de «fue aporte de…» con nombres accesibles distintos entre sí.
-- [ ] **`qa:behavior` se CAE (no falla: se cae) ~1 de cada 3 corridas.** Medido el
-      2026-09-18, distinto del check intermitente ya cerrado, y **no** es carga de la
-      máquina: 1 caída en 3 corridas limpias, 2 en 5 bajo carga. Tres puntos distintos
-      hasta ahora: «Guardar gasto», «Retirar Regla automatizada» y
-      `behavior-smoke.mjs:380` (rellenar «Monto mensual» de la subcategoría Mascotas).
-      **Descartado que sea la interfaz por tamaño:** a 1366×641 el diálogo de gasto cabe
-      entero (104–616 de 641), «Guardar gasto» queda dentro y nada se recorta.
-      **Traza más avanzada:** el guion pulsa «Editar presupuesto de Mascotas» y luego
-      rellena el campo, que a veces no aparece nunca. El conmutador es un `editing` local
-      de la fila (`Planner.tsx:229`), así que si la fila se vuelve a montar —la lista se
-      reordena al crear la subcategoría— el editor se cierra solo. Para una persona eso
-      es «pulsé el lápiz y no pasó nada», de vez en cuando.
-      **NO comprobado todavía:** que el remontaje sea de verdad la causa. Medirlo antes
-      de arreglar; si lo es, el arreglo es que la fila no se remonte o que `editing` viva
-      en el padre con la clave de la categoría.
+- [ ] **`qa:behavior` se CAE (no falla: se cae) ~1 de cada 4 corridas.** Medido el
+      2026-09-18/19, distinto del check intermitente ya cerrado. **Cinco caídas, cinco
+      sitios distintos** —«Guardar gasto», «Retirar Regla automatizada», el monto del
+      presupuesto, la pestaña «Reportes»— todas con la MISMA forma: Playwright resuelve
+      el elemento y el clic nunca asienta.
+      **Descartado por medición, no por intuición:** (a) que la interfaz no quepa —a
+      1366×641 el diálogo de gasto entra entero, 104–616 de 641, y nada se recorta;
+      (b) la carga de la máquina —1 caída en 3 corridas limpias; (c) un remontaje de la
+      fila —la clave de React es `category.id` y la demo siempre da presupuesto a
+      «Estilo de vida», así que la subcategoría se renderiza siempre.
+      **Pista viva, medida:** 5,5 s después de cargar Inicio quedan SEIS animaciones en
+      estado `running` con duración 160–280 ms y una sola iteración. Una animación de
+      160 ms no debería seguir corriendo, y la comprobación de estabilidad de Playwright
+      es exactamente lo que eso rompería, en cualquier sitio. Seguir por ahí.
+      **Ya hecho:** el paso del presupuesto reporta en vez de morirse (`ceda3fe`).
 - [x] **El aviso de ingreso ya ofrece convertirlo** — hecho (`b8eef3c` dominio, `49c0b59`
       interfaz). Un botón por abono y por miembro, porque la app no puede saber de quién
       fue y un solo «convertirlo» sobre el total decidiría por ustedes.
