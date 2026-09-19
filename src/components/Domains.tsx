@@ -561,7 +561,13 @@ function CreditCommitmentsView({ doc }: { doc: ProfileDocument }) {
         <KpiTile
           label={`Ya comprometido · ${lane}`}
           value={committed?.label ?? NO_FIGURE}
-          detail={hasPlans ? "Cuotas pactadas que aún no se facturan" : "Sin compras en cuotas activas"}
+          /* Decía «aún no se facturan» y no era cierto de todo: este corte es
+             `billedOn > hoy`, así que incluye la cuota que cae en el próximo
+             estado. La de Resumen («Cuotas futuras») corta en el próximo cierre,
+             y las dos decían la misma frase con cifras distintas — medido el
+             2026-09-19: 973,34 aquí frente a 730,01 allá, que es una cuota de
+             diferencia. Cada una dice ahora dónde corta. */
+          detail={hasPlans ? "Todo lo pactado que aún no vence, incluida la del próximo estado" : "Sin compras en cuotas activas"}
         />
         <KpiTile
           label="Cuota del próximo mes"
@@ -797,7 +803,7 @@ function CreditSummaryView({ doc, shared = false, monthKey, members = [] }: { do
           return [
             <KpiTile key={`debt-${currency}`} label={`Deuda total · ${currency}`} value={factOr(hasCards, formatMoney(lanes.reduce((sum, lane) => sum + lane.debtMinor, 0), currency))} detail={hasCards ? (shared ? `Saldos de las tarjetas de sus miembros en ${currency}` : `Saldos de tus tarjetas en ${currency}`) : "Aún no registras ninguna tarjeta"} />,
             <KpiTile key={`current-${currency}`} label={`Pago de este mes · ${currency}`} value={factOr(hasCards, formatMoney(lanes.reduce((sum, lane) => sum + lane.currentMinor, 0), currency))} detail={hasCards ? "Lo que vence en el ciclo actual" : "Sin tarjetas no hay ciclo que vencer"} />,
-            <KpiTile key={`future-${currency}`} label={`Cuotas futuras · ${currency}`} value={factOr(futureMinor > 0, formatMoney(futureMinor, currency))} detail={futureMinor > 0 ? "Pactadas, aún sin facturar" : "Sin cuotas pendientes"} />
+            <KpiTile key={`future-${currency}`} label={`Cuotas futuras · ${currency}`} value={factOr(futureMinor > 0, formatMoney(futureMinor, currency))} detail={futureMinor > 0 ? "Caen después del próximo estado de cuenta" : "Sin cuotas pendientes"} />
           ];
         })}
         {!shared && <KpiTile label="Tarjetas" value={String(cards.length)} detail="Activas en tu perfil" />}
