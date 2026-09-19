@@ -44,7 +44,11 @@ export default defineConfig({
     __FLOWTRACKER_IDENTITY_HASH__: JSON.stringify(identityManifest.identity.manifest_hash),
     __FLOWTRACKER_SYNC_ORIGIN__: JSON.stringify(syncOrigin)
   },
-  server: { host: "127.0.0.1", port },
+  // `out/` holds the packaged desktop builds — 297 MB with a whole Chromium inside.
+  // Vite's dev server watches the project root, so it was walking all of it and
+  // startup went from 124 ms to 9 s. It is already git-ignored; this keeps the
+  // watcher out of it so the folder can live where its owner wants it.
+  server: { host: "127.0.0.1", port, watch: { ignored: ["**/out/**"] } },
   preview: { host: "127.0.0.1", port },
   // Keep the unprefixed backdrop-filter in production CSS. The default CSS
   // optimizer collapsed the governed material recipe to the WebKit prefix,
