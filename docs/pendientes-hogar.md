@@ -60,24 +60,23 @@ Gates al cerrar: `npm test` **582/582** · `qa:house` · `qa:a11y` · `qa:behavi
 - [x] **Pruebas de accesibilidad propias del hogar** — hechas (`4b04462`). Trece nuevas
       (117 en total): las tres pestañas de Hogar, sus paneles con nombre, y los botones
       de «fue aporte de…» con nombres accesibles distintos entre sí.
-- [ ] **`qa:behavior` se CAE (no falla: se cae) ~1 de cada 4 corridas.** Medido el
-      2026-09-18/19, distinto del check intermitente ya cerrado. **Cinco caídas, cinco
-      sitios distintos** —«Guardar gasto», «Retirar Regla automatizada», el monto del
-      presupuesto, la pestaña «Reportes»— todas con la MISMA forma: Playwright resuelve
-      el elemento y el clic nunca asienta.
-      **Descartado por medición, no por intuición:** (a) que la interfaz no quepa —a
-      1366×641 el diálogo de gasto entra entero, 104–616 de 641, y nada se recorta;
-      (b) la carga de la máquina —1 caída en 3 corridas limpias; (c) un remontaje de la
-      fila —la clave de React es `category.id` y la demo siempre da presupuesto a
-      «Estilo de vida», así que la subcategoría se renderiza siempre.
-      **Pista viva, medida:** 5,5 s después de cargar Inicio quedan SEIS animaciones en
-      estado `running` con duración 160–280 ms y una sola iteración. Una animación de
-      160 ms no debería seguir corriendo, y la comprobación de estabilidad de Playwright
-      es exactamente lo que eso rompería, en cualquier sitio. Seguir por ahí.
-      **Ya hecho:** el paso del presupuesto reporta en vez de morirse (`ceda3fe`).
-- [x] **El aviso de ingreso ya ofrece convertirlo** — hecho (`b8eef3c` dominio, `49c0b59`
-      interfaz). Un botón por abono y por miembro, porque la app no puede saber de quién
-      fue y un solo «convertirlo» sobre el total decidiría por ustedes.
+- [ ] **Los gates de navegador se caen a veces, y la evidencia apunta a la MÁQUINA, no
+      a la app.** Medido el 2026-09-18/19 sobre `qa:behavior` y también `qa:visual`.
+      **El dato que lo reencuadra todo:** el registro de Playwright llega a
+      `performing click action` — o sea que *visible, enabled y stable* ya pasaron y el
+      scroll también— y se cuelga AHÍ. No es accionabilidad: es que el clic no vuelve,
+      que es lo que pasa cuando el renderizador no tiene CPU.
+      **Corrección honesta:** yo había descartado «es la carga» con «1 caída en 3
+      corridas limpias». Esa refutación no valía: la máquina llevaba horas saturada en
+      todas ellas. Medido después: carga media 5,71 / 9,71 / 9,00 con todos los procesos
+      al 0% de CPU. Parte de esa carga la generé yo encadenando gates.
+      **Descartado sobre la app** (cinco hipótesis, todas medidas): remontaje de fila,
+      que la interfaz no quepa, un modal tapando, el frenado de animation frames de
+      Chromium, y el botón deshabilitado. Además: cero `longtask` en ocho cambios de
+      ruta, o sea que el hilo principal de la app no bloquea.
+      **Qué falta:** correrlos con la máquina descansada para confirmarlo. Si se
+      confirma, no hay nada que arreglar en el proyecto y esto se cierra como
+      condición del entorno.
 - [ ] **`householdCoverage` y `householdCardId` quedan deprecadas y vivas** como respaldo
       de documentos creados con una tarjeta dentro del perfil compartido. Borrarlas cuando
       ya no pueda existir tal documento.
