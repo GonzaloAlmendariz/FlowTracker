@@ -735,7 +735,34 @@ export class FlowStore {
     if (!existing) return false;
     const res = validateMovement(input, doc, { movementId: id });
     if (!res.ok) return this.reject(res.errors[0]);
-    const movement = { ...input, id, createdAt: existing.createdAt, updatedAt: now(), deletedAt: existing.deletedAt } as Movement;
+    /* Los campos que describen el HECHO, no el movimiento, sobreviven a la edición:
+     * el formulario no los conoce y `{ ...input }` los borraba. Perder `paidBy`
+     * dejaba a la casa sin saber quién puso la plata —y el reparto entero mal— y
+     * perder `linkId` desataba las tres piernas, dejando el adelanto imposible de
+     * borrar entero después. Medido el 2026-09-19: editar un gasto de la casa
+     * perdía los dos y dejaba la caja en −4.400. */
+    const movement = {
+      linkId: existing.linkId,
+      ...(existing.kind === "expense" ? {
+        paidBy: existing.paidBy,
+        split: existing.split,
+        advanceFor: existing.advanceFor,
+        forHousehold: existing.forHousehold
+      } : {}),
+      ...input,
+      id,
+      createdAt: existing.createdAt,
+      updatedAt: now(),
+      deletedAt: existing.deletedAt
+    } as Movement;
+
+    /* Una pierna de un hecho de varias no se edita sola: cambiar aquí el monto
+     * dejaba a las otras con el viejo y la caja descuadrada. Borrar el adelanto
+     * entero y registrarlo de nuevo sí es un camino completo, y desde `4e802ff`
+     * funciona en los dos libros. */
+    if (existing.linkId && input.amountMinor !== existing.amountMinor) {
+      return this.reject("Un gasto de la casa se registra en dos libros a la vez: bórralo y regístralo con el monto correcto.", "blocked");
+    }
     const prospectiveDocument = { ...doc, movements: doc.movements.map((candidate) => (candidate.id === id ? movement : candidate)) };
     const dependentRefunds = prospectiveDocument.movements.filter((candidate) => candidate.deletedAt == null && candidate.kind === "expense" && candidate.refundOf === id);
     for (const refund of dependentRefunds) {
