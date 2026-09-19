@@ -338,6 +338,10 @@ export default function App() {
   }, []);
 
   const editMovement = useCallback((transaction: DisplayTx) => {
+    // A household leg is one third of a single act that spans two books. Opening it in
+    // the ordinary dialog would let somebody change this side alone and leave the
+    // house's side saying something else.
+    if (transaction.type === "household") return;
     setEditing(transaction);
     setDialogType(transaction.type);
     setDialogOpen(true);

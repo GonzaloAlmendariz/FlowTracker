@@ -139,8 +139,12 @@ export function MobileCapture() {
               <div><strong>{transaction.description}</strong><small>{transaction.date} · {transaction.paymentLabel ?? "Perfil personal"}</small></div>
               <strong className={transaction.type}>{transaction.type === "income" ? "+" : "−"}{formatMoney(Math.round(transaction.amount * 100), transaction.currency).replace("-", "")}</strong>
               <div className="mobile-row-actions">
-                <button type="button" onClick={() => { setEditing(transaction); setDialogType(transaction.type); setDialogOpen(true); }} aria-label={`Editar ${transaction.description}`}><IconEdit /></button>
-                <button type="button" onClick={() => setPendingDelete(transaction.id)} aria-label={`Eliminar ${transaction.description}`}><IconDelete /></button>
+                {transaction.type !== "household" && (
+                  <button type="button" onClick={() => { setEditing(transaction); setDialogType(transaction.type === "income" ? "income" : "expense"); setDialogOpen(true); }} aria-label={`Editar ${transaction.description}`}><IconEdit /></button>
+                )}
+                {transaction.type !== "household" && (
+                  <button type="button" onClick={() => setPendingDelete(transaction.id)} aria-label={`Eliminar ${transaction.description}`}><IconDelete /></button>
+                )}
               </div>
               {pendingDelete === transaction.id && <InlineDeleteConfirmation ariaLabel={`Confirmar eliminación de ${transaction.description}`} title="¿Eliminar movimiento?" detail="Se sincronizará como una eliminación y podrás continuar trabajando offline." confirmLabel="Eliminar" onCancel={() => setPendingDelete(null)} onConfirm={() => remove(transaction.id)} />}
             </article>

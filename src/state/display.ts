@@ -6,7 +6,7 @@
 
 import { colorVar, iconComponentFor } from "../visual-kit/categoryVisual";
 import type { Cadence, Category, CategoryGroup, IncomeKind, IncomeSource, Installments, PaymentMedium, ProfileDocument, Split } from "../data/model";
-import { cardCurrencies, dailyTrend, instrumentOf, movementCurrency, monthlyTrend as monthlyTrendSelector, statementCloseOf, totals as totalsSelector } from "../data/selectors";
+import { cardCurrencies, dailyTrend, instrumentOf, ledgerCurrency, movementCurrency, monthlyTrend as monthlyTrendSelector, statementCloseOf, totals as totalsSelector } from "../data/selectors";
 import { addMonths, datesInRange, financialMonthToDate, todayISO } from "../data/dates";
 import { parseMoneyToMinor, toMajor, type Minor } from "../data/money";
 import type { MovementInput } from "../data/validate";
@@ -79,7 +79,15 @@ export interface DisplayTx {
   description: string;
   amount: number; // major, positive
   currency: string;
-  type: "income" | "expense";
+  /** `household` is money this person put up for a house, paid with debit, a wallet
+   *  or cash. It is a leg that must be SEEN — he asked for it — and must not be added
+   *  to his spending: it is not his consumption, it is what left towards the house,
+   *  and `personalMargin` counts it separately.
+   *
+   *  A third value rather than a flag on `expense`, on purpose: every existing
+   *  `type === "expense"` filter — including the two that total his month — excludes
+   *  it by itself, with nobody having to remember. */
+  type: "income" | "expense" | "household";
   behavior?: "fixed" | "flexible";
   categoryId: string; // expense category id, or income source id
   date: string;
@@ -100,6 +108,8 @@ export interface DisplayTx {
   reimbursable?: boolean;
   instrumentId?: string;
   instrumentLabel?: string;
+  /** The kind of house expense this leg paid for, as the house calls it. */
+  householdLabel?: string;
   installmentCount?: number;
   /** Major units, for the edit form. Absent on cuotas sin intereses. */
   installmentInterestAmount?: number;
@@ -172,7 +182,26 @@ export const displayTransactions = (doc: ProfileDocument): DisplayTx[] => {
   const recurringRule = new Map(doc.recurringRules.filter((rule) => rule.deletedAt == null).map((rule) => [rule.id, rule]));
   const out: DisplayTx[] = [];
   for (const m of doc.movements) {
-    if (m.deletedAt != null || m.kind === "transfer") continue;
+    if (m.deletedAt != null) continue;
+    if (m.kind === "transfer") {
+      // Only the legs that ARE a house expense somebody paid. An ordinary transfer
+      // between his own accounts is plumbing and stays out of the list, as before.
+      if (!m.forHousehold) continue;
+      const movementCur = ledgerCurrency(doc, m.from) ?? CUR;
+      out.push({
+        id: m.id,
+        description: m.note ?? m.forHousehold.categoryLabel,
+        amount: toMajor(m.amountMinor, movementCur),
+        currency: movementCur,
+        type: "household",
+        categoryId: "",
+        date: m.date,
+        note: m.note,
+        paymentLabel: m.from.kind === "account" ? accName.get(m.from.id) : undefined,
+        householdLabel: m.forHousehold.categoryLabel
+      });
+      continue;
+    }
     if (m.kind === "income") {
       const movementCur = movementCurrency(doc, m) ?? CUR;
       out.push({ id: m.id, description: m.note ?? srcName.get(m.sourceId) ?? "Ingreso", amount: toMajor(m.amountMinor, movementCur), currency: movementCur, type: "income", categoryId: m.sourceId, date: m.date, note: m.note, time: m.time, accountId: m.accountId, medium: m.paymentMedium, paymentLabel: accName.get(m.accountId), mediumLabel: instrumentOf(doc, m)?.name ?? mediumLabel(m.paymentMedium), instrumentId: m.instrumentId, instrumentLabel: instrumentOf(doc, m)?.name, incomeKind: m.incomeKind, extraordinary: m.extraordinary });
@@ -281,7 +310,15 @@ export const goalOptions = (doc: ProfileDocument): LedgerOption[] =>
 export interface MovementForm {
   description: string;
   amount: string; // raw user string
-  type: "income" | "expense";
+  /** `household` is money this person put up for a house, paid with debit, a wallet
+   *  or cash. It is a leg that must be SEEN — he asked for it — and must not be added
+   *  to his spending: it is not his consumption, it is what left towards the house,
+   *  and `personalMargin` counts it separately.
+   *
+   *  A third value rather than a flag on `expense`, on purpose: every existing
+   *  `type === "expense"` filter — including the two that total his month — excludes
+   *  it by itself, with nobody having to remember. */
+  type: "income" | "expense" | "household";
   behavior: "fixed" | "flexible";
   categoryId: string; // expense category id, or income source id
   date: string;
@@ -300,6 +337,8 @@ export interface MovementForm {
   recurrence: "none" | Cadence;
   recurringRuleId?: string;
   /** Credit expenses only. 0/1 means a single charge; ≥2 splits it into quotas. */
+  /** The kind of house expense this leg paid for, as the house calls it. */
+  householdLabel?: string;
   installmentCount?: number;
   /** Raw user string. Empty means CUOTAS SIN INTERESES — the common promo here — not
    *  a missing value: the quotas then add up exactly to the purchase amount. */

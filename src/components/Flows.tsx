@@ -201,7 +201,10 @@ function ExpenseMovements({ doc, monthKey, transactions, categories, onAdd, onEd
   const accrual = t.expenseAccrualMinor.PEN ?? 0;
   const fixed = t.fixedMinor.PEN ?? 0;
   const flexible = t.flexibleMinor.PEN ?? 0;
-  const expenses = transactions.filter((x) => x.type === "expense");
+  // Gastos shows what went out of his pocket, and money he put up for the house did
+  // go out — he asked to see it here. It carries its own type, so the two places that
+  // TOTAL this month still exclude it: seeing it and counting it are different things.
+  const expenses = transactions.filter((x) => x.type === "expense" || x.type === "household");
   const fijos = expenses.filter((x) => x.behavior === "fixed");
   const flexibles = expenses.filter((x) => x.behavior !== "fixed");
   const [query, setQuery] = useState("");
