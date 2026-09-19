@@ -965,3 +965,51 @@ describe("reclassifying an income of the house as somebody's contribution", () =
     expect(store.getSnapshot().document.movements.find((m) => m.id === myIncome.id)?.deletedAt).toBeUndefined();
   });
 });
+
+// Gonzalo, 2026-09-19: «la casa no registra tarjetas, registra sólo una cuenta
+// bancaria compartida como fondo». Lo que la casa sí puede es nombrar de QUIÉN era la
+// tarjeta que pagó algo suyo — una referencia al medio de un miembro, no una tarjeta
+// viviendo en el libro compartido.
+describe("a house has no cards of its own", () => {
+  const house = () => {
+    const store = freshStore();
+    const mine = store.getSnapshot().registry.activeProfileId;
+    store.createProfile("Rocco", "personal");
+    const rocco = store.getSnapshot().registry.profiles.find((p) => p.name === "Rocco")!.id;
+    store.createProfile("Casa", "shared", [mine, rocco]);
+    const casa = store.getSnapshot().registry.profiles.find((p) => p.name === "Casa")!.id;
+    expect(store.switchProfile(casa)).toBe(true);
+    return { store, mine, casa };
+  };
+
+  it("refuses a new card in a shared profile, and says why", () => {
+    const { store } = house();
+
+    expect(store.upsertCard({ name: "Visa de la casa", currency: "PEN" })).toBe(false);
+    expect(store.getSnapshot().document.creditCards).toHaveLength(0);
+    expect(store.getSnapshot().notice?.message).toMatch(/no tiene tarjetas propias/);
+  });
+
+  it("still lets a personal profile add one", () => {
+    const { store, mine } = house();
+    expect(store.switchProfile(mine)).toBe(true);
+
+    expect(store.upsertCard({ name: "Visa", currency: "PEN" })).toBe(true);
+    expect(store.getSnapshot().document.creditCards).toHaveLength(1);
+  });
+
+  it("lets a house that already had one keep editing it, instead of trapping the data", () => {
+    const { store, mine, casa } = house();
+    // A shared profile created before this rule can already hold cards. Refusing every
+    // write would leave somebody unable to rename or close what is already there.
+    expect(store.switchProfile(mine)).toBe(true);
+    expect(store.upsertCard({ name: "Heredada", currency: "PEN" })).toBe(true);
+    const inherited = store.getSnapshot().document.creditCards[0]!;
+    const personal = store.getSnapshot().document;
+    expect(store.switchProfile(casa)).toBe(true);
+    expect(store.replaceActive({ ...store.getSnapshot().document, creditCards: personal.creditCards })).toBe(true);
+
+    expect(store.upsertCard({ id: inherited.id, name: "Heredada (cerrada)", currency: "PEN" })).toBe(true);
+    expect(store.getSnapshot().document.creditCards[0]!.name).toBe("Heredada (cerrada)");
+  });
+});
