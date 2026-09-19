@@ -101,12 +101,34 @@ export interface Split {
   shares?: Record<string, number>; // profileId → weight (custom mode)
 }
 
+/** The medium a house expense was paid with, as the shared book can honestly hold it. */
+export interface PaidWith {
+  ownerProfileId: string;
+  label: string; // «Visa», «Yape», «BCP» — what its owner calls it
+  kind: "card" | "account" | "wallet" | "cash";
+  /** The instrument/card id in its OWNER's book. Unresolvable from here by design. */
+  ref?: string;
+}
+
 interface MovementBase extends Versioned {
   amountMinor: Minor; // integer > 0; the sign is implied by `kind`/leg
   date: string; // YYYY-MM-DD
   time?: string; // HH:MM — enables the hour heatmap
   note?: string;
   paidBy?: string; // shared profile: profileId of who paid
+  /** Shared profile: WHICH instrument paid, and whose it was.
+   *
+   *  Authorised by ADR-0005 Enmienda 1 (2026-09-19), which lifted the clause forbidding
+   *  a shared event from naming somebody's card — and only that clause. The balance
+   *  stays private: this says «la Visa de Gonzalo», never how much is owed on it.
+   *
+   *  It carries a LABEL, not just a reference, because the shared book cannot resolve
+   *  an id that lives in another person's document — on her phone, his card is not a
+   *  row she can look up. The `ref` is kept for the day both books are present and
+   *  something wants to reconcile them; the label is what the house can always say.
+   *
+   *  Optional on purpose: a house expense may still record only who advanced it. */
+  paidWith?: PaidWith;
   split?: Split; // shared profile: how it splits
   /** The opaque identifier ADR-0005 asks for: every leg of ONE fact carries the same
    *  `linkId`, across documents and across kinds. Ids cannot serve for this, because two

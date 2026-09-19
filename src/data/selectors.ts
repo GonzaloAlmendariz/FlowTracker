@@ -12,6 +12,7 @@ import type {
   LedgerRef,
   Loan,
   Movement,
+  PaidWith,
   PaymentInstrument,
   Preferences,
   ProfileDocument,
@@ -845,6 +846,50 @@ export interface HouseholdContribution {
 // `addContribution` writes, and the only thing the shared book is allowed to know about
 // it (ADR-0005: the private account it left never appears here). Ordinary income into a
 // joint account is NOT a contribution: somebody could be paid there.
+export interface HouseholdMedium {
+  key: string;          // owner + label, which is what makes two media the same one
+  ownerProfileId: string;
+  label: string;
+  kind: PaidWith["kind"];
+  amountMinor: Minor;
+  count: number;
+}
+
+// What Crédito answers in a house, after ADR-0005 Enmienda 1: with WHICH medium the
+// month's house spending was paid, and whose it was. Its purpose is the decision they
+// actually make at the end of the month — which card has to be paid out of the common
+// fund, and to whom that money goes back.
+//
+// Grouped by owner+label rather than by `ref`, because the ref is an id in somebody
+// else's book and may be absent here; the label is what this book can always state.
+// Expenses that name no medium are left out entirely rather than bucketed as
+// "unknown": ADR-0005 keeps naming the medium OPTIONAL, so their absence is a choice
+// somebody made, not a gap to fill in.
+export const householdMedia = (
+  doc: ProfileDocument,
+  monthKey: string,
+  members: string[],
+  currency = "PEN"
+): HouseholdMedium[] => {
+  const byKey = new Map<string, HouseholdMedium>();
+  for (const m of movementsForMonth(doc, monthKey)) {
+    if (m.kind !== "expense" || !m.paidWith) continue;
+    if (movementCurrency(doc, m) !== currency) continue;
+    if (!members.includes(m.paidWith.ownerProfileId)) continue;
+    const { ownerProfileId, label, kind } = m.paidWith;
+    const key = `${ownerProfileId}|${label}`;
+    const amountMinor = m.refundOf ? -m.amountMinor : m.amountMinor;
+    const seen = byKey.get(key);
+    if (seen) {
+      seen.amountMinor += amountMinor;
+      seen.count += 1;
+      continue;
+    }
+    byKey.set(key, { key, ownerProfileId, label, kind, amountMinor, count: 1 });
+  }
+  return [...byKey.values()].sort((a, b) => b.amountMinor - a.amountMinor || a.label.localeCompare(b.label));
+};
+
 export const householdContributions = (doc: ProfileDocument, monthKey: string, members: string[], currency = "PEN"): HouseholdContribution[] => {
   const out: HouseholdContribution[] = [];
   for (const m of movementsForMonth(doc, monthKey)) {
