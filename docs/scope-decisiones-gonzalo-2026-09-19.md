@@ -169,3 +169,42 @@ personal. Era su flujo más común.
 es y de qué tipo de gasto se trató— que la pantalla pueda mostrar y que NINGÚN selector
 de agregación lea. Se gana lo que pidió (verlo, con su tipo y su fuente) sin romper el
 margen personal ni duplicar la categoría.
+
+---
+
+## 11 · Repensar el perfil del hogar entero (dirección suya, 2026-09-19)
+
+Textual: «además, en el perfil de la casa las protagonistas no son las tarjetas (en
+referencia al scroll de tarjetas deslizable del inicio, que funciona muy bien en el
+perfil personal pero no en éste). Por eso te digo que hay que repensar por completo el
+perfil de hogar para que sea un perfil complementario que se comunica con los perfiles
+asociados a ella».
+
+**Medido en el navegador, y le da la razón con números:** el carrusel de Inicio en el
+perfil compartido muestra **un (1) elemento** — «1 / 1» — con flechas de anterior y
+siguiente que no llevan a ninguna parte, y presenta la cuenta común **vestida de
+tarjeta de plástico**: «DÉBITO · •••• •••• •••• 0001». Un componente diseñado para
+hojear varios instrumentos mostrando uno solo, y con la metáfora equivocada: la casa
+tiene UNA cuenta bancaria compartida como fondo (su punto 3), no una cartera de
+tarjetas que hojear.
+
+**La frase que ordena todo lo demás es «complementario que se comunica».** Un perfil
+personal responde «cuánto tengo y en qué se me va». La casa no es una versión de eso
+con otros datos: su materia prima es **la relación entre los perfiles asociados**.
+Todo lo que se ha ido descubriendo por partes encaja con eso, y conviene leerlo junto:
+
+- Crédito en la casa no es «mis tarjetas» sino «con qué medio de quién se pagó»
+  (`5f67202`).
+- Ingresos en la casa no es sueldo sino abonos a la cuenta mancomunada (su punto 4).
+- El patrimonio de la casa «es de sus miembros, no de la casa».
+- Los aportes, las posiciones y el reparto sólo existen porque hay dos personas.
+
+**Consecuencia para Inicio:** el protagonista del hogar no puede ser un carrusel de
+instrumentos. Los candidatos que la propia data ya sostiene son la posición de cada
+miembro, lo que la casa debe y a quién, y lo que falta aportar este mes.
+
+**A quién le toca.** Esto ya no es una reparación: es rehacer los esqueletos de
+composición del perfil compartido (§V3.7) y la navegación. Va por
+`govern-visual-harmony` en Modo A —que autoriza los esqueletos y la jerarquía— y por
+`create-app-identity` para `architecture.navigation`, con su puerta humana. No se
+improvisa desde el rol de implementador.
