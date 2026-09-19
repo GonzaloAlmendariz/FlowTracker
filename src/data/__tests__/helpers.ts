@@ -118,6 +118,11 @@ export const expense = (o: Partial<ExpenseMovement> & { amountMinor: number }): 
   reimbursable: o.reimbursable,
   paidBy: o.paidBy,
   split: o.split,
+  // El helper los descartaba, así que cualquier prueba sobre un adelanto medía un
+  // gasto SIN los campos del adelanto y pasaba por la razón equivocada.
+  advanceFor: o.advanceFor,
+  forHousehold: o.forHousehold,
+  linkId: o.linkId,
   createdAt: T0,
   updatedAt: o.updatedAt ?? T0,
   deletedAt: o.deletedAt

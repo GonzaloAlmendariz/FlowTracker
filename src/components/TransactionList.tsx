@@ -73,7 +73,11 @@ export function TransactionList({ transactions, categories, emptyAction, emptyLa
         // A household leg has no category of THIS book — its kind lives in the house's
         // categories, and the fallback would have pinned somebody else's name and
         // colour on it.
-        const household = transaction.type === "household";
+        /* «Es de la casa» no es un tipo de fila, es una propiedad del movimiento:
+         * la pierna de débito llega como transferencia y la de tarjeta como gasto
+         * propio, y las dos deben leerse igual. Mirar sólo el tipo dejaba a la
+         * mitad de los adelantos sin su etiqueta ni su insignia. */
+        const household = transaction.type === "household" || Boolean(transaction.householdLabel);
         const category = household
           ? undefined
           : categories.find((item) => item.id === transaction.categoryId) ?? categories.at(-1)!;

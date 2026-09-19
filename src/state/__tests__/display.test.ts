@@ -83,6 +83,30 @@ describe("presentation labels", () => {
     expect(transaction.mediumLabel).toBeUndefined();
   });
 
+  /* El punto 10 de Gonzalo: desde su libro personal, un gasto de la casa debe decir
+   * de qué tipo fue. El dato viaja en `forHousehold.categoryLabel` para los DOS
+   * medios, pero la fila sólo lo mostraba cuando la pierna era una transferencia
+   * (débito). Con tarjeta la pierna es un gasto propio y la etiqueta se perdía,
+   * dejando a la vista la categoría de respaldo «Para la casa». */
+  it("lleva el tipo de gasto de la casa también cuando la pierna es un gasto con tarjeta", () => {
+    const [transaction] = displayTransactions(emptyDoc({
+      creditCards: [card("card-1")],
+      categories: [{ id: "para-la-casa", name: "Para la casa", colorRole: "other", iconKey: "other", updatedAt: 1 }],
+      movements: [expense({
+        amountMinor: 8_800, paymentMethod: "credit", cardId: "card-1", categoryId: "para-la-casa",
+        advanceFor: "casa", forHousehold: { profileId: "casa", categoryLabel: "Antonia" }
+      })]
+    }));
+    expect(transaction.householdLabel).toBe("Antonia");
+  });
+
+  it("no inventa etiqueta de casa en un gasto que no es de la casa", () => {
+    const [transaction] = displayTransactions(emptyDoc({
+      movements: [expense({ amountMinor: 5_000, paymentMethod: "debit", accountId: "a1" })]
+    }));
+    expect(transaction.householdLabel).toBeUndefined();
+  });
+
   it("keeps refunds positive in the display layer", () => {
     const [transaction] = displayTransactions(emptyDoc({
       movements: [expense({ amountMinor: 3_500, refundOf: "original" })]
