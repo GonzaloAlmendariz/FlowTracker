@@ -4592,3 +4592,40 @@ html[data-text-zoom="high"] .dialog-actions > span { grid-column: 1; }
 .fx-form { margin-top: var(--space-2); }
 .analysis-currency button[aria-pressed="true"].selected { background: var(--color-surface-canvas); }
 .analysis-combined-note { flex-shrink: 0; margin: 0; color: var(--color-ink-muted); font-size: var(--text-micro); }
+
+/* ============================================================================
+   Blancos táctiles — medido el 2026-09-19 a 375×812
+
+   Diecinueve controles quedaban por debajo de 44×44 en un teléfono: los pasos de
+   mes (28×32), las acciones de fila (36×36), las flechas del carrusel (40×32) y
+   —el peor— los botones de «Fue aporte de…» con 26 px de alto, que añadí yo.
+   La vara de este trabajo es que su pareja abra la app EN SU TELÉFONO y entienda
+   el mes en diez segundos; un objetivo de 26 px la obliga a apuntar.
+
+   El área crece sólo donde se toca con el dedo. En un puntero fino el tamaño no
+   cambia, que es lo que los gates visuales tienen fijado.
+   ============================================================================ */
+.ghost-button {
+  min-height: 34px;
+  padding-block: var(--space-2xs, 6px);
+}
+
+@media (hover: none), (pointer: coarse) {
+  main :is(button, a[href], [role="tab"], select),
+  .app-shell :is(.month-step, .month-label, .carousel-arrow, .row-action) {
+    min-height: 44px;
+  }
+  /* Los cuadrados de icono necesitan también el ancho, o se estiran en una tira. */
+  main :is(.row-action, .carousel-arrow, .month-step) {
+    min-width: 44px;
+  }
+  /* El buscador, aparte: 28 px de alto y 13 px de fuente. El alto lo hace difícil
+     de acertar, y una fuente por debajo de 16 px hace que iOS haga zoom al
+     enfocarlo y deje la pantalla descuadrada — un salto que el usuario no pidió y
+     que luego tiene que deshacer a mano. No se tocan TODOS los campos: en un
+     formulario denso eso desmonta la composición. */
+  .flow-searchbar input {
+    min-height: 44px;
+    font-size: 16px;
+  }
+}
