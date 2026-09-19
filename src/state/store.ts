@@ -741,16 +741,24 @@ export class FlowStore {
      * perder `linkId` desataba las tres piernas, dejando el adelanto imposible de
      * borrar entero después. Medido el 2026-09-19: editar un gasto de la casa
      * perdía los dos y dejaba la caja en −4.400. */
+    /* DESPUÉS del spread, y no antes: `buildMovementInput` emite
+     * `paidBy: form.paidBy || undefined`, así que la clave EXISTE con valor
+     * `undefined` y `...input` pisaba el valor preservado. `linkId` sobrevivía de
+     * casualidad, sólo porque el formulario no lo emite. Un `undefined` del
+     * formulario significa «no lo sé», no «bórralo»: quien lo sabe es el
+     * movimiento que ya estaba. */
+    const keep = <T,>(fromInput: T | undefined, fromExisting: T | undefined): T | undefined =>
+      fromInput !== undefined ? fromInput : fromExisting;
     const movement = {
-      linkId: existing.linkId,
-      ...(existing.kind === "expense" ? {
-        paidBy: existing.paidBy,
-        split: existing.split,
-        advanceFor: existing.advanceFor,
-        forHousehold: existing.forHousehold
-      } : {}),
       ...input,
       id,
+      linkId: keep((input as { linkId?: string }).linkId, existing.linkId),
+      ...(existing.kind === "expense" && input.kind === "expense" ? {
+        paidBy: keep(input.paidBy, existing.paidBy),
+        split: keep(input.split, existing.split),
+        advanceFor: keep(input.advanceFor, existing.advanceFor),
+        forHousehold: keep(input.forHousehold, existing.forHousehold)
+      } : {}),
       createdAt: existing.createdAt,
       updatedAt: now(),
       deletedAt: existing.deletedAt

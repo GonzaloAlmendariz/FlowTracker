@@ -205,3 +205,17 @@ describe("installments from the movement form", () => {
     expect(tx?.installmentInterestAmount).toBeUndefined(); // sin intereses stays empty in the form
   });
 });
+
+/* Medido el 2026-09-19: al abrir la edición de un gasto pagado en efectivo, el
+ * diálogo mostraba «Cuenta sueldo» —la primera de la lista— y al guardar le
+ * cambiaba la cuenta. Esta prueba separa dónde se pierde el dato: si pasa, el
+ * gasto llega a la pantalla con su cuenta y el fallo es del diálogo. */
+describe("un gasto de débito llega a la pantalla con su cuenta", () => {
+  it("conserva accountId", () => {
+    const [transaction] = displayTransactions(emptyDoc({
+      accounts: [account("acc-bank"), account("acc-cash")],
+      movements: [expense({ amountMinor: 8_500, paymentMethod: "debit", accountId: "acc-cash" })]
+    }));
+    expect(transaction.accountId).toBe("acc-cash");
+  });
+});
