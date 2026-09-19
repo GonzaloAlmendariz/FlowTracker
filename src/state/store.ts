@@ -528,19 +528,28 @@ export class FlowStore {
       return HOUSEHOLD_ADVANCE_CATEGORY_ID;
     })();
 
+    // What his own book should be able to say about this row: that it was for the
+    // house, and of what kind. Read from the SHARED book, which is where that category
+    // has a name.
+    const houseCategoryLabel = prepared.document.categories.find((c) => c.id === input.sharedCategoryId)?.name;
+    const forHousehold = houseCategoryLabel
+      ? { profileId: input.sharedProfileId, categoryLabel: houseCategoryLabel }
+      : undefined;
+
     let privateLeg: MovementInput | undefined;
     if (privateBase) {
       privateLeg = instrument.method === "debit"
         ? {
             kind: "transfer", amountMinor: input.amountMinor, date: input.date, note: input.note,
             from: { kind: "account", id: instrument.accountId },
-            to: { kind: "account", id: cashBoxId, profileId: input.sharedProfileId }
+            to: { kind: "account", id: cashBoxId, profileId: input.sharedProfileId },
+            ...(forHousehold ? { forHousehold } : {})
           }
         : {
             kind: "expense", amountMinor: input.amountMinor, date: input.date, time: input.time, note: input.note,
             paymentMethod: "credit", cardId: instrument.cardId, cardCurrency: instrument.cardCurrency,
             categoryId: privateCategoryId as string, behavior: input.behavior,
-            advanceFor: input.sharedProfileId
+            advanceFor: input.sharedProfileId, ...(forHousehold ? { forHousehold } : {})
           };
       const privateCheck = validateMovement(privateLeg, { ...privateBase, categories: privateCategories ?? privateBase.categories });
       if (!privateCheck.ok) return this.reject(privateCheck.errors[0]);

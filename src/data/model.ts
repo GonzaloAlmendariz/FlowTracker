@@ -129,6 +129,23 @@ interface MovementBase extends Versioned {
    *
    *  Optional on purpose: a house expense may still record only who advanced it. */
   paidWith?: PaidWith;
+  /** PRIVATE book: this leg is money put up for a house, and what kind of house
+   *  expense it was.
+   *
+   *  Descriptive, never aggregated. Gonzalo, 2026-09-19: «desde el personal debe verse
+   *  como un gasto para la casa, el tipo de gasto de la casa, y de qué cuenta o tarjeta
+   *  salió». With a card that already reads well; paying with debit, Yape or cash
+   *  leaves a TRANSFER to the house's cash box, which says the money left and from
+   *  where, but not what it was for.
+   *
+   *  It carries the category's NAME and not its id for the same reason `paidWith` does:
+   *  each profile owns its categories, so the house's id resolves to nothing here.
+   *
+   *  The leg's SHAPE is deliberately untouched. A debit advance stays a transfer
+   *  because `personalMargin` counts it as money that went to the house — the answer
+   *  to «cuánto de mi sueldo se fue a la casa». Turning it into an ordinary expense
+   *  would fold it into his own consumption and lose that reading. */
+  forHousehold?: { profileId: string; categoryLabel: string };
   split?: Split; // shared profile: how it splits
   /** The opaque identifier ADR-0005 asks for: every leg of ONE fact carries the same
    *  `linkId`, across documents and across kinds. Ids cannot serve for this, because two

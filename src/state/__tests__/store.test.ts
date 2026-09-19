@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { FlowStore } from "../store";
 import { MemoryAdapter, type StorageAdapter, type WriteResult } from "../../data/repository";
-import { accountBalance, availableReal, byCategory, cardDebt, goalReserved, householdPositions, totals } from "../../data/selectors";
+import { accountBalance, availableReal, byCategory, cardDebt, goalReserved, householdPositions, personalMargin, totals } from "../../data/selectors";
 import { profileKey, type ProfileDocument } from "../../data/model";
 
 // A fresh store boots on a seeded document (accounts: acc-bank; categories: food;
@@ -1160,5 +1160,76 @@ describe("adelantar con tarjeta una categoría que sólo existe en la casa", () 
     const leg = store.getSnapshot().document.movements.find((m) => m.kind === "expense" && m.advanceFor === casa)!;
     expect((leg as { categoryId: string }).categoryId).toBe(mineFood);
     expect(store.getSnapshot().document.categories.some((c) => c.name === "Para la casa")).toBe(false);
+  });
+});
+
+// Su aclaración del 2026-09-19: «desde el personal debe verse como un gasto para la
+// casa, el tipo de gasto de la casa, y de qué cuenta o tarjeta salió».
+describe("desde el libro personal se ve para qué casa fue y de qué tipo", () => {
+  const setup = () => {
+    const store = freshStore();
+    const mine = store.getSnapshot().registry.activeProfileId;
+    store.createProfile("Rocco", "personal");
+    const rocco = store.getSnapshot().registry.profiles.find((p) => p.name === "Rocco")!.id;
+    store.createProfile("Casa", "shared", [mine, rocco]);
+    const casa = store.getSnapshot().registry.profiles.find((p) => p.name === "Casa")!.id;
+    expect(store.switchProfile(casa)).toBe(true);
+    const limpieza = store.getSnapshot().document.categories.find((c) => c.name === "Limpieza")!.id;
+    expect(store.switchProfile(mine)).toBe(true);
+    const myAccount = store.getSnapshot().document.accounts[0]!.id;
+    expect(store.upsertCard({ name: "Visa", currency: "PEN" })).toBe(true);
+    const card = store.getSnapshot().document.creditCards[0]!.id;
+    return { store, mine, casa, limpieza, myAccount, card };
+  };
+
+  it("con débito, la transferencia dice de qué tipo de gasto de la casa fue", () => {
+    const { store, mine, casa, limpieza, myAccount } = setup();
+
+    expect(store.addHouseholdAdvance({
+      sharedProfileId: casa, payerProfileId: mine, amountMinor: 32_000, date: "2026-09-10",
+      sharedCategoryId: limpieza, behavior: "flexible", instrument: { method: "debit", accountId: myAccount }
+    })).toBe(true);
+
+    const leg = store.getSnapshot().document.movements[0]!;
+    // Antes se leía «moví 320 a la casa» y nada más.
+    expect(leg.forHousehold).toEqual({ profileId: casa, categoryLabel: "Limpieza" });
+    // Y sigue SIENDO una transferencia: es lo que hace que `personalMargin` la cuente
+    // como plata que se fue a la casa y no como consumo propio.
+    expect(leg.kind).toBe("transfer");
+    expect(leg.kind === "transfer" && leg.from.id).toBe(myAccount);
+  });
+
+  it("con tarjeta también, y conserva la tarjeta de la que salió", () => {
+    const { store, mine, casa, limpieza, card } = setup();
+
+    expect(store.addHouseholdAdvance({
+      sharedProfileId: casa, payerProfileId: mine, amountMinor: 32_000, date: "2026-09-10",
+      sharedCategoryId: limpieza, behavior: "flexible", instrument: { method: "credit", cardId: card }
+    })).toBe(true);
+
+    const leg = store.getSnapshot().document.movements.find((m) => m.kind === "expense")!;
+    expect(leg.forHousehold).toEqual({ profileId: casa, categoryLabel: "Limpieza" });
+    expect(leg.kind === "expense" && leg.cardId).toBe(card);
+  });
+
+  it("el margen personal lo sigue contando como plata que se fue a la casa", () => {
+    const { store, mine, casa, limpieza, myAccount } = setup();
+    store.addHouseholdAdvance({
+      sharedProfileId: casa, payerProfileId: mine, amountMinor: 32_000, date: "2026-09-10",
+      sharedCategoryId: limpieza, behavior: "flexible", instrument: { method: "debit", accountId: myAccount }
+    });
+
+    // La razón de no convertirla en gasto: esta lectura es su «me quedan como 400».
+    expect(personalMargin(store.getSnapshot().document, "2026-09").toHouseholdMinor).toBe(32_000);
+  });
+
+  it("no marca nada cuando el movimiento no es para una casa", () => {
+    const { store, mine, myAccount } = setup();
+    expect(store.switchProfile(mine)).toBe(true);
+
+    expect(store.addMovement({ kind: "expense", amountMinor: 5_000, date: "2026-09-10", paymentMethod: "debit",
+      accountId: myAccount, categoryId: store.getSnapshot().document.categories[0]!.id, behavior: "flexible" })).toBe(true);
+
+    expect(store.getSnapshot().document.movements[0]!.forHousehold).toBeUndefined();
   });
 });
