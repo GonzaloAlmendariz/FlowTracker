@@ -2330,7 +2330,12 @@ html[data-text-zoom="high"] .entity-color-row { align-items: flex-start; flex-di
 .budget-level-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-4); }
 .budget-level-identity { min-width: 0; display: grid; grid-template-columns: var(--space-8) minmax(0, 1fr); align-items: start; gap: var(--space-3); }
 .budget-level-identity > div { min-width: 0; display: grid; gap: var(--space-1); }
-.budget-level-index { width: var(--space-8); height: var(--space-8); display: grid; place-items: center; border: 1px solid color-mix(in srgb, var(--budget-accent) 56%, var(--color-line-subtle)); border-radius: var(--radius-control); color: var(--budget-accent); font: 600 var(--text-micro) var(--font-data); font-variant-numeric: tabular-nums; }
+/* El acento de la categoría vive en el BORDE, no en la cifra. Como color de
+   texto daba 1.67 : 1 en tema claro para las categorías de tono amarillo
+   (medido el 2026-09-19): un tono de datos está calibrado para rellenos, no
+   para tipografía de 11 px. El recuadro sigue llevando el color, así que no se
+   pierde ningún canal. */
+.budget-level-index { width: var(--space-8); height: var(--space-8); display: grid; place-items: center; border: 1px solid color-mix(in srgb, var(--budget-accent) 56%, var(--color-line-subtle)); border-radius: var(--radius-control); color: var(--color-ink-primary); font: 600 var(--text-micro) var(--font-data); font-variant-numeric: tabular-nums; }
 .budget-level[data-level="general"] .budget-level-index { border-color: var(--color-accent-olive); background: var(--color-accent-olive); color: var(--color-surface-paper); }
 .budget-level[data-level="subcategory"] .budget-level-identity { grid-template-columns: var(--space-7) minmax(0, 1fr); }
 .budget-level[data-level="subcategory"] .budget-level-index { width: var(--space-7); height: var(--space-7); border-color: var(--color-line-subtle); color: var(--color-ink-muted); }
