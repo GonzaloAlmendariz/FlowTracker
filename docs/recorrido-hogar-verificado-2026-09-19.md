@@ -49,3 +49,44 @@ tarjetas, que es lo correcto cuando el adelanto las cargó.
 El tope se respeta en todos los pasos (Renzo nunca pasa de 500), la suma de
 posiciones cierra contra la caja y la cuenta común, y la voz es la correcta: la
 casa debe a sus miembros, nunca un miembro al otro.
+
+---
+
+# Otros flujos recorridos el mismo día
+
+## Préstamos · la invariante que nadie mira
+
+ADR-0008 dice que un préstamo se resta del patrimonio neto. Comprobado, y con la
+prueba que de verdad importa: **pagar deuda no crea ni destruye patrimonio.**
+
+| | tiene | debe | patrimonio |
+| --- | --- | --- | --- |
+| antes | 29.287,90 | 20.829,64 | **8.458,26** |
+| tras pagar 720 de la cuota | 28.567,90 | 20.109,64 | **8.458,26** |
+
+Los 720 salen de la cuenta y bajan la deuda en la misma cifra. Si esa simetría se
+rompiera, cada pago de cuota movería el patrimonio en falso y nadie lo notaría:
+son dos cifras que hay que restar a mano para darse cuenta.
+
+## Multi-moneda · la conversión combinada
+
+Cuenta en USD, tasa manual de 3,70 con fecha 2026-09-18, vista «Todo en PEN»:
+
+    Patrimonio · PEN          S/ 4.092,26
+    Patrimonio · USD          USD 1.180,00
+    Patrimonio · TODO EN PEN  S/ 8.458,26   ← 4.092,26 + 1.180 × 3,70 = 8.458,26 ✓
+
+Exacto, y la cifra combinada viene etiquetada «Estimado con tu tipo de cambio del
+2026-09-18», que es lo que el contrato exige: una conversión siempre dice que es
+estimación y con qué fecha.
+
+**Nota de método:** al verificar esto calculé los saldos a mano y me salió una
+diferencia de 970 contra la app. Era mi cálculo el que estaba mal —me faltaban 70
+en una cuenta y confundí «cuentas» con «cuentas y ahorro respaldado»—. Comparar
+contra los totales que la propia app desglosa por moneda, y no contra una suma
+casera, es lo que permitió cerrar la verificación en vez de reportar un fantasma.
+
+## Pendientes de recorrer con este método
+
+Cuotas de tarjeta (comprar en 12 y seguir `cardCharges` mes a mes) y metas (crear,
+reservar, cumplir).
