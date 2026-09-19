@@ -1,7 +1,7 @@
 import { useId, useMemo, useState, type CSSProperties } from "react";
 import { store } from "../state/useStore";
 import { colorVar, iconComponentFor } from "../visual-kit/categoryVisual";
-import { formatMoney, parseMoneyToMinor } from "../data/money";
+import { factOr, formatMoney, parseMoneyToMinor } from "../data/money";
 import { monthLabelLong } from "../data/format";
 import { byCategory } from "../data/selectors";
 import type { Category, CategoryGroup, ProfileDocument } from "../data/model";
@@ -227,7 +227,7 @@ function BudgetRow({ label, level, ordinal, description, assignedMinor, usedMino
   return (
     <article className="budget-level" data-level={level} data-over={remainingMinor < 0 || parentOver || (childDelta != null && childDelta < 0) ? "true" : undefined} style={{ "--budget-accent": color } as CSSProperties}>
       <header className="budget-level-head"><div className="budget-level-identity"><span className="budget-level-index" aria-hidden="true">{ordinal}</span><div><span className="card-ledger-title">{level === "general" ? "Presupuesto general" : level === "category" ? "Categoría" : "Subcategoría"}</span>{title}{description && <p>{description}</p>}</div></div><button className="row-action" onClick={() => { setValue(assignedMinor > 0 ? String(assignedMinor / 100) : ""); setEditing(!editing); }} aria-label={`Editar presupuesto de ${label}`} aria-expanded={editing}><IconTune /></button></header>
-      <dl className="budget-facts"><div><dt>{level === "general" ? "Presupuesto mensual" : "Asignado"}</dt><dd>{formatMoney(assignedMinor, "PEN")}</dd></div><div><dt>Gastado</dt><dd>{formatMoney(usedMinor, "PEN")}</dd></div><div><dt>{remainingMinor < 0 ? "Exceso" : "Disponible"}</dt><dd>{formatMoney(Math.abs(remainingMinor), "PEN")}</dd></div><div><dt>Uso</dt><dd>{percentLabel}</dd></div></dl>
+      <dl className="budget-facts"><div><dt>{level === "general" ? "Presupuesto mensual" : "Asignado"}</dt><dd>{factOr(assignedMinor !== 0, formatMoney(assignedMinor, "PEN"))}</dd></div><div><dt>Gastado</dt><dd>{factOr(usedMinor !== 0, formatMoney(usedMinor, "PEN"))}</dd></div><div><dt>{remainingMinor < 0 ? "Exceso" : "Disponible"}</dt><dd>{factOr(assignedMinor !== 0 || usedMinor !== 0, formatMoney(Math.abs(remainingMinor), "PEN"))}</dd></div><div><dt>Uso</dt><dd>{percentLabel}</dd></div></dl>
       <ProgressTrack label={`Uso del presupuesto de ${label}`} percent={percent} over={remainingMinor < 0 || parentOver || (childDelta != null && childDelta < 0)} color={remainingMinor < 0 ? "var(--color-data-outflow)" : color} valueText={hasZeroBaseOverrun ? `${formatMoney(usedMinor, "PEN")} gastado sin presupuesto asignado` : `${percent}% utilizado${remainingMinor < 0 ? `; excedido por ${formatMoney(Math.abs(remainingMinor), "PEN")}` : ""}`} />
       {childDelta != null && <p className="budget-reconciliation" data-over={childDelta < 0 ? "true" : undefined}>{childDelta < 0 ? `Excede el presupuesto por ${formatMoney(Math.abs(childDelta), "PEN")}` : childDelta === 0 ? "Todo asignado" : `Sin asignar: ${formatMoney(childDelta, "PEN")}`}</p>}
       {parentOver && <p className="budget-reconciliation" data-over="true">Excede {level === "subcategory" ? "el presupuesto de la categoría" : "el presupuesto general"} por {formatMoney(assignedMinor - (parentMinor ?? 0), "PEN")}</p>}
@@ -261,7 +261,10 @@ function BudgetAllocationMap({ ceilingMinor, allocations }: { ceilingMinor: numb
       </div>
       <ul className="budget-allocation-legend" aria-label="Detalle de asignación por categoría">
         {allocations.map((allocation) => <li key={allocation.id} data-zero={allocation.amountMinor === 0 ? "true" : undefined}><span className="budget-allocation-swatch" style={{ "--budget-segment-color": allocation.color } as CSSProperties} aria-hidden="true" /><strong>{allocation.label}</strong><span>{formatMoney(allocation.amountMinor, "PEN")}</span></li>)}
-        <li className="budget-allocation-balance" data-over={deltaMinor < 0 ? "true" : undefined}><span className="budget-allocation-swatch" aria-hidden="true" /><strong>{deltaMinor < 0 ? "Excede el presupuesto" : "Sin asignar"}</strong><span>{formatMoney(Math.abs(deltaMinor), "PEN")}</span></li>
+        {/* Con el delta en cero la leyenda decía «Sin asignar S/ 0.00» mientras la
+            reconciliación, dos bloques más abajo, decía «Todo asignado»: dos voces
+            para el mismo hecho, y una de ellas un cero. Manda la que no lo es. */}
+        <li className="budget-allocation-balance" data-over={deltaMinor < 0 ? "true" : undefined}><span className="budget-allocation-swatch" aria-hidden="true" /><strong>{deltaMinor < 0 ? "Excede el presupuesto" : deltaMinor === 0 ? "Todo asignado" : "Sin asignar"}</strong><span>{factOr(deltaMinor !== 0, formatMoney(Math.abs(deltaMinor), "PEN"))}</span></li>
       </ul>
     </figure>
   );

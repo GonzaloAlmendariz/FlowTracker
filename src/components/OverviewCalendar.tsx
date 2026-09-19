@@ -6,6 +6,7 @@ import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent } f
 import { motion } from "motion/react";
 import { EASE_OUT, MOTION_DURATION, useMotionReduced } from "./Motion";
 import { cardViews } from "../state/views";
+import { factOr } from "../data/money";
 import { currency, displayCategories, displayTransactions } from "../state/display";
 import { addDays, compareISO, datesInRange, dayInMonthOf, dayOfMonth, financialMonthToDate, isWithinRange, localNoon, monthKeyOf, todayISO } from "../data/dates";
 import { dayMonthLabel } from "../data/format";
@@ -183,10 +184,12 @@ export function FinancialCalendar({ doc, monthKey, expanded = false }: { doc: Pr
           <span>{inspectedTransactions.length} mov.</span>
         </header>
 
+        {/* Un día sin movimientos no tuvo entradas de cero: no tuvo entradas.
+            La raya lo dice y el cero lo disfraza de dato (§V3.16). */}
         <dl className="ov-cal-day-totals">
-          <div><dt>Entradas</dt><dd className="is-income">{currency.format(inspectedIncome)}</dd></div>
-          <div><dt>Gastos</dt><dd className="is-expense">{currency.format(inspectedSpend)}</dd></div>
-          <div data-flow={inspectedBalance > 0 ? "positive" : inspectedBalance < 0 ? "negative" : "neutral"}><dt>Balance del día</dt><dd>{currency.format(inspectedBalance)}</dd></div>
+          <div><dt>Entradas</dt><dd className="is-income">{factOr(inspectedIncome !== 0, currency.format(inspectedIncome))}</dd></div>
+          <div><dt>Gastos</dt><dd className="is-expense">{factOr(inspectedSpend !== 0, currency.format(inspectedSpend))}</dd></div>
+          <div data-flow={inspectedBalance > 0 ? "positive" : inspectedBalance < 0 ? "negative" : "neutral"}><dt>Balance del día</dt><dd>{factOr(inspectedTransactions.length > 0, currency.format(inspectedBalance))}</dd></div>
         </dl>
 
         <ul className="ov-cal-ledger" aria-label="Movimientos y pagos del día">

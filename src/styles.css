@@ -3207,6 +3207,9 @@ html[data-text-zoom="high"] .analysis-debt-list dl { grid-template-columns: minm
 .domain-rail > .domain-panel { flex: none; }
 .panel-empty { display: grid; place-content: center; justify-items: center; gap: var(--space-2); height: 100%; min-height: var(--kit-empty-surface-height); text-align: center; color: var(--color-ink-muted); padding: var(--space-6); }
 .panel-empty strong { font: 600 var(--text-body) var(--font-display); color: var(--color-ink-primary); }
+/* La salida, cuando la hay. Separada del texto por un paso completo de la escala
+   para que se lea como acción y no como una tercera línea de copia. */
+.panel-empty-action { margin-top: var(--space-2); }
 @media (max-width: 900px) { .domain-cols.with-rail { grid-template-columns: minmax(0, 1fr); } .domain-view { height: auto; } .domain-panel { max-height: none; } }
 
 .progress-ring { display: block; }

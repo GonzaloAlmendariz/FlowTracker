@@ -2,7 +2,7 @@ import { Suspense, lazy, useId, useState, type CSSProperties } from "react";
 import { store } from "../state/useStore";
 import { accountActivityViews, accountLiquidityViews, accountViews, cardViews, commitmentsView, creditCostViews, goalCurrencySummaries, goalViews, netWorthView, overcommitViews, type AccountActivityView, type CreditCostView, type InstallmentPlanView } from "../state/views";
 import { cardLedger, combinedTotal, householdMedia, netWorthByCurrency, netWorthTrend, pendingReceivablesByCurrency, receivables, type CardEntry } from "../data/selectors";
-import { factOr, formatMoney, parseMoneyToMinor } from "../data/money";
+import { NO_FIGURE, factOr, formatMoney, parseMoneyToMinor } from "../data/money";
 import { dateLabel } from "../state/display";
 import { todayISO } from "../data/dates";
 import type { ColorRole, Profile, ProfileDocument } from "../data/model";
@@ -18,7 +18,7 @@ import { ChartLoading, StatusBanner } from "./FeedbackPrimitives";
 import { GUIDANCE_DISCLAIMER } from "../lib/guidance";
 import { LoansView } from "./Loans";
 import { InstrumentsView } from "./Instruments";
-import { DomainPanel, PanelHeading } from "./ProductPrimitives";
+import { DomainPanel, PanelEmpty, PanelHeading } from "./ProductPrimitives";
 
 const BarChart = lazy(() => import("../visual-kit/charts").then((m) => ({ default: m.BarChart })));
 
@@ -298,7 +298,7 @@ export function AccountsView({ doc, profile, profiles = [], household, tab = "re
                 </dl>
               </section>
             </>
-          ) : <div className="panel-empty"><strong>Aún no tienes cuentas</strong><span>Crea la primera para registrar movimientos.</span></div>}
+          ) : <PanelEmpty title="Aún no tienes cuentas" detail="Una cuenta es de dónde sale y a dónde entra tu plata. Sin ninguna no hay movimientos que registrar." actionLabel="Crear mi primera cuenta" onAction={toggleAccountForm} />}
         </div>
       </DomainPanel>}
       {active === "movimientos" && (
@@ -556,19 +556,21 @@ function CreditCommitmentsView({ doc }: { doc: ProfileDocument }) {
   return (
     <div className="domain-view" id="credit-panel" role="tabpanel" aria-label="Compromisos de Crédito">
       <div className="domain-kpis">
+        {/* `?? formatMoney(0)` era un cero fabricado donde el selector dice que no
+            hay nada: sin cuotas no hay comprometido de cero, no hay comprometido. */}
         <KpiTile
           label={`Ya comprometido · ${lane}`}
-          value={committed?.label ?? formatMoney(0, lane)}
+          value={committed?.label ?? NO_FIGURE}
           detail={hasPlans ? "Cuotas pactadas que aún no se facturan" : "Sin compras en cuotas activas"}
         />
         <KpiTile
           label="Cuota del próximo mes"
-          value={nextMonth?.label ?? formatMoney(0, lane)}
+          value={nextMonth?.label ?? NO_FIGURE}
           detail={laneMonths[0] ? `${laneMonths[0].monthLabel} · ${laneMonths[0].planCount} ${laneMonths[0].planCount === 1 ? "cuota" : "cuotas"}` : "Nada pendiente por facturar"}
         />
         <KpiTile
           label="Interés pendiente"
-          value={interest?.label ?? formatMoney(0, lane)}
+          value={interest?.label ?? NO_FIGURE}
           detail={lanePlans.length && !interest ? "Todas tus cuotas son sin intereses" : "Parte de las cuotas por facturar que es interés pactado"}
         />
         <KpiTile label="Compras en cuotas" value={String(lanePlans.length)} detail={`Planes vigentes en ${lane}`} />
@@ -853,7 +855,14 @@ function CreditSummaryView({ doc, shared = false, monthKey, members = [] }: { do
             <div className="card-list">
               {cards.map((card) => <CreditCardRow key={card.id} doc={doc} card={card} />)}
             </div>
-          ) : <div className="panel-empty"><strong>Aún no hay tarjetas</strong><span>{shared ? "Una casa no tiene tarjetas propias: cada miembro las lleva en su libro y aquí sólo se ve lo que aportó." : "Agrega una tarjeta para seguir tu deuda, utilización y pagos sin duplicar el gasto."}</span></div>}
+          ) : <PanelEmpty
+              title="Aún no hay tarjetas"
+              detail={shared ? "Una casa no tiene tarjetas propias: cada miembro las lleva en su libro y aquí sólo se ve lo que aportó." : "Agrega una tarjeta para seguir tu deuda, utilización y pagos sin duplicar el gasto."}
+              /* En la casa no hay botón porque no hay nada que crear: la casa no
+                 puede tener tarjetas, y ofrecerlo sería prometer lo que no existe. */
+              actionLabel={shared ? undefined : "Agregar mi primera tarjeta"}
+              onAction={shared ? undefined : () => setAdding(true)}
+            />}
         </div>
       </DomainPanel>
       )}
@@ -1235,7 +1244,7 @@ export function SavingsView({ doc, shared = false }: { doc: ProfileDocument; sha
                 </dl>
               </section>
             </>
-          ) : <div className="panel-empty"><strong>Aún no hay metas</strong><span>Crea una meta para reservar o apartar dinero hacia algo concreto.</span></div>}
+          ) : <PanelEmpty title="Aún no hay metas" detail="Una meta aparta dinero hacia algo concreto sin sacarlo de tu cuenta." actionLabel="Crear mi primera meta" onAction={() => setAdding(true)} />}
         </div>
       </DomainPanel>
     </div>

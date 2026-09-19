@@ -2,6 +2,7 @@ import type { ComponentPropsWithoutRef, ComponentType, ReactNode } from "react";
 import { IconContinue, IconInflow, IconOutflow } from "../visual-kit/icons";
 import { AnimatedNumber } from "./Motion";
 import { MonthSelector } from "./MonthSelector";
+import { NO_FIGURE } from "../data/money";
 
 export interface PageIntroProps {
   eyebrow: string;
@@ -43,12 +44,15 @@ export interface MoneyMetricProps {
   formatValue: (value: number) => string;
 }
 
-/** Compact financial metric used for the month-at-a-glance strip. */
+/** Compact financial metric used for the month-at-a-glance strip.
+ *
+ *  A zero here is a claim about a month that has not happened: with nothing
+ *  recorded the figure reads "—" and the detail says what is missing (§V3.16). */
 export function MoneyMetric({ label, value, direction, detail, formatValue }: MoneyMetricProps) {
   return (
     <article className={`metric ${direction ?? ""}`}>
       <div><span>{label}</span>{direction === "up" ? <IconInflow aria-hidden="true" /> : direction === "down" ? <IconOutflow aria-hidden="true" /> : <span className="metric-rule" />}</div>
-      <strong><AnimatedNumber value={value} format={formatValue} /></strong>
+      <strong>{value === 0 ? NO_FIGURE : <AnimatedNumber value={value} format={formatValue} />}</strong>
       <small>{detail}</small>
     </article>
   );
@@ -76,6 +80,34 @@ export function PanelHeading({ eyebrow, title, children, className = "" }: { eye
       <div>{eyebrow && <span className="eyebrow">{eyebrow}</span>}<h2>{title}</h2></div>
       {children}
     </header>
+  );
+}
+
+/** The empty state of a bounded region.
+ *
+ *  Censadas el 2026-09-19: 17 superficies vacías en la app, y NINGUNA ofrecía una
+ *  salida. Todas decían «Crea la primera», «Agrega una tarjeta», «Registra un
+ *  gasto» — le dicen a alguien qué hacer y le esconden con qué, aunque el botón
+ *  exista en la cabecera del mismo panel. Quien abre la app por primera vez tiene
+ *  que ponerse a buscar, que es exactamente lo contrario de la vara.
+ *
+ *  `action` es opcional a propósito: un vacío que NO se puede llenar —«una casa no
+ *  tiene tarjetas propias», «sin cuotas pendientes»— explica y no ofrece nada,
+ *  porque un botón ahí sería una promesa falsa. */
+export function PanelEmpty({ title, detail, actionLabel, onAction }: {
+  title: ReactNode;
+  detail: ReactNode;
+  actionLabel?: string;
+  onAction?: () => void;
+}) {
+  return (
+    <div className="panel-empty">
+      <strong>{title}</strong>
+      <span>{detail}</span>
+      {actionLabel && onAction && (
+        <button type="button" className="button-primary panel-empty-action" onClick={onAction}>{actionLabel}</button>
+      )}
+    </div>
   );
 }
 
