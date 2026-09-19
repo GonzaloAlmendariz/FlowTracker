@@ -45,11 +45,13 @@ export function guidance(doc: ProfileDocument, monthKey: string, currency = "PEN
   const avgMonthly = averageMonthlyExpense(doc)[currency] ?? 0;
   const netWorth = netWorthByCurrency(doc)[currency] ?? 0;
 
-  // Net worth (always)
+  // Net worth (always). A balance sheet with nothing on it has no figure to state:
+  // it reads "—", the same convention Cuentas and Metas already use.
+  const hasHoldings = doc.accounts.length > 0 || doc.creditCards.length > 0 || doc.loans.length > 0;
   items.push({
     id: "net-worth",
     label: "Patrimonio neto",
-    value: formatMoney(netWorth, currency),
+    value: hasHoldings ? formatMoney(netWorth, currency) : "—",
     detail: shared ? "Cuentas y ahorros de la casa. Las tarjetas de cada quien no entran: viven en su propio libro." : "Cuentas y ahorros respaldados, menos deuda de tarjetas y préstamos.",
     formula: "Cuentas + ahorros respaldados − deuda de tarjetas − saldo de préstamos."
   });
