@@ -181,7 +181,7 @@ try {
 
   // 3 · Gonzalo lo admite y le devuelve la respuesta.
   await gonzalo.locator(".household-sync-invite textarea").fill(codigoPeticion);
-  await gonzalo.getByRole("button", { name: "Admitir" }).click();
+  await gonzalo.getByRole("button", { name: "Sumar a la casa" }).click();
   const respuesta = gonzalo.locator(".household-sync-invite .recovery-code code");
   await respuesta.waitFor({ state: "visible", timeout: 15000 });
   const codigoRespuesta = (await respuesta.innerText()).trim();

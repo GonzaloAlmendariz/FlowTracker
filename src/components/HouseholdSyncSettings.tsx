@@ -106,8 +106,8 @@ export function HouseholdSyncSettings({ profile, document, profiles }: { profile
           </form>
 
           <div className="household-sync-alt">
-            <h3>O entrar a una casa que ya existe</h3>
-            <p>Genera tu código y pásaselo a quien creó el espacio. Tus claves nacen en este aparato y la privada no sale de aquí.</p>
+            <h3>O unirte al espacio que ya creó la otra persona</h3>
+            <p>Genera tu código y pásaselo. Tus claves nacen en este aparato y la privada no sale de aquí.</p>
             <button className="button-secondary" type="button" disabled={busy || !nombre.trim() || !miPerfil}
               onClick={() => void hacer(async () => { await householdSync.createJoinCode(nombre, "Este aparato"); })}>
               Generar mi código para entrar
@@ -119,7 +119,7 @@ export function HouseholdSyncSettings({ profile, document, profiles }: { profile
       {sync.code && (
         <div className="household-sync-code">
           <h3>Tu código para entrar</h3>
-          <p>Pásaselo a quien lleva la casa y espera su respuesta.</p>
+          <p>Pásaselo a quien creó el espacio y espera su respuesta.</p>
           <p className="recovery-code"><code>{sync.code}</code></p>
           <div className="panel-actions">
             <button type="button" className="button-secondary" onClick={() => copiar(sync.code ?? "")}>Copiar</button>
@@ -133,13 +133,13 @@ export function HouseholdSyncSettings({ profile, document, profiles }: { profile
 
       {sync.phase !== "disabled" && sync.role === "host" && (
         <div className="household-sync-invite">
-          <h3>Admitir a alguien</h3>
+          <h3>Sumar a quien comparte la casa</h3>
           <p>Pega aquí el código que te pase, y devuélvele la respuesta que salga.</p>
           <form onSubmit={(event) => { event.preventDefault(); void hacer(async () => {
             setRespuesta(await householdSync.grantFromJoinCode(pegado)); setPegado("");
           }); }}>
             <label>Su código<textarea value={pegado} onChange={(e) => setPegado(e.target.value)} rows={3} /></label>
-            <button className="button-primary" type="submit" disabled={busy || !pegado.trim()}>Admitir</button>
+            <button className="button-primary" type="submit" disabled={busy || !pegado.trim()}>Sumar a la casa</button>
           </form>
           {respuesta && (
             <>
