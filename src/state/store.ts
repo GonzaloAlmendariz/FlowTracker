@@ -12,6 +12,7 @@ import {
   type Account,
   type Category,
   type CategoryGroup,
+  type HouseholdPlanLine,
   type CreditCard,
   type ExpenseBehavior,
   type IncomeSource,
@@ -222,6 +223,44 @@ export class FlowStore {
     if (this.snapshot.document.profileId === sharedProfileId) return live(this.snapshot.document.categoryGroups);
     const shared = this.repo.loadProfile(sharedProfileId);
     return shared ? live(shared.categoryGroups) : [];
+  }
+
+  /** Materializa una línea del plan del ciclo.
+   *
+   *  `householdCyclePlan` devuelve siempre un borrador y no escribe nada al
+   *  leerse: la app propone, la persona confirma. Esto es la confirmación —se
+   *  llama cuando alguien toca una línea, no al abrir la pantalla— y por eso el
+   *  `label` se congela aquí: renombrar la regla después no reescribe lo que ya
+   *  se pactó para ese ciclo. */
+  setPlanLine(line: Partial<HouseholdPlanLine> & { cycle: string; label: string; plannedMinor: Minor; included: boolean }): boolean {
+    const doc = this.snapshot.document;
+    const t = now();
+    const plan = doc.householdPlan ?? [];
+    const existing = line.id
+      ? plan.find((item) => item.id === line.id)
+      : line.ruleId
+        ? plan.find((item) => item.deletedAt == null && item.cycle === line.cycle && item.ruleId === line.ruleId)
+        : undefined;
+    if (existing) {
+      return this.commit({ ...doc, householdPlan: plan.map((item) => (item.id === existing.id ? { ...item, ...line, id: existing.id, updatedAt: t } : item)) });
+    }
+    const created: HouseholdPlanLine = {
+      id: line.id ?? uid("plan"),
+      cycle: line.cycle,
+      ruleId: line.ruleId,
+      label: line.label.trim(),
+      categoryId: line.categoryId,
+      plannedMinor: line.plannedMinor,
+      included: line.included,
+      channel: line.channel,
+      updatedAt: t
+    };
+    return this.commit({ ...doc, householdPlan: [...plan, created] });
+  }
+
+  removePlanLine(id: string): boolean {
+    const doc = this.snapshot.document;
+    return this.commit({ ...doc, householdPlan: tombstone(doc.householdPlan ?? [], id) });
   }
 
   /** Retirar sin borrar: deja de ofrecerse al registrar y no toca el historial.
