@@ -135,12 +135,15 @@ export class HouseholdSyncController {
   }
 
   /** Acto 1 · El anfitrión crea el espacio de la casa. */
-  async startHousehold(profile: Profile, document: ProfileDocument, relayUrl: string, provisioningSecret: string): Promise<string> {
+  async startHousehold(profile: Profile, document: ProfileDocument, relayUrl: string, provisioningSecret: string, displayName: string): Promise<string> {
     if (profile.kind !== "shared") throw new Error("Este espacio es para el libro de la casa, y este perfil no es compartido.");
+    if (!displayName.trim()) throw new Error("Escribe tu nombre: es el que va a ver la otra persona.");
     const now = Date.now();
     this.emit({ phase: "inviting", message: "Preparando el espacio de la casa…" });
 
-    const host = await mintPersonIdentity(profile.name, "Este equipo", now);
+    /* El nombre de la PERSONA, no el del espacio. Usar `profile.name` dejaba a
+       los dos miembros llamándose «La casa» en la lista de quién está dentro. */
+    const host = await mintPersonIdentity(displayName, "Este equipo", now);
     const rawWorkspaceKey = generateWorkspaceKeyBytes();
     const workspaceKey = await importWorkspaceKey(rawWorkspaceKey);
     const capabilities = generateRelayCapabilities();
@@ -231,7 +234,7 @@ export class HouseholdSyncController {
   }
 
   /** Acto 4 · Quien entra abre la respuesta con la clave que nunca salió de aquí. */
-  async acceptGrantCode(grantCode: string): Promise<void> {
+  async acceptGrantCode(grantCode: string, localSharedProfileId: string): Promise<void> {
     if (!this.pendingJoin) throw new Error("Genera primero tu código para entrar, en este mismo aparato.");
     const envelope = await decodeGrantCode(grantCode);
     const rawWorkspaceKey = await openHouseholdGrant(envelope.grant, this.pendingJoin.deviceId, this.pendingJoin.keys);
@@ -244,7 +247,12 @@ export class HouseholdSyncController {
       id: "active",
       protocol: 1,
       relayUrl: envelope.grant.relayUrl,
-      sharedProfileId: envelope.sharedProfileId,
+      /* EL PERFIL LOCAL, no el del anfitrión. Cada aparato tiene su propio
+         identificador para la misma casa —son documentos distintos que se
+         fusionan—, y guardar el ajeno hacía que todo lo que llegaba se
+         descartara en silencio por no coincidir. Es el defecto que dejaba a
+         Renzo con la casa vacía después de entrar sin un solo error. */
+      sharedProfileId: localSharedProfileId,
       workspaceName: envelope.grant.workspaceName,
       personId: this.pendingJoin.personId,
       deviceId: this.pendingJoin.deviceId,

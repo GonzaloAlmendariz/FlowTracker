@@ -107,6 +107,7 @@ import {
 } from "./navigation";
 import { usePersonalSync } from "./sync/personal/usePersonalSync";
 import { MobileCapture, PersonalSyncSettings } from "./sync/personal/surfaces";
+import { HouseholdSyncSettings } from "./sync/household/surfaces";
 
 type MovementType = "income" | "expense";
 
@@ -1906,6 +1907,10 @@ function SettingsView({ tab, document, motion, compact, theme, startDayOfMonth, 
       {tab === "datos-respaldo" && (
         <>
           <PersonalSyncSettings profile={profiles.find((profile) => profile.id === activeProfileId)} document={document} />
+          {/* Debajo de la personal y sólo con la casa activa: son dos espacios
+              con dos claves distintas, y verlos juntos es lo que deja clara la
+              diferencia entre conectar TU teléfono y compartir el libro. */}
+          <HouseholdSyncSettings profile={profiles.find((profile) => profile.id === activeProfileId)} document={document} />
           <DataResilienceWorkspace
             onExport={onExport}
             onInspectBackup={async (file) => {
