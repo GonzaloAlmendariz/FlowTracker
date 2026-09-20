@@ -498,16 +498,34 @@ export const seedCategoryGroups = (now: number): CategoryGroup[] => [
   { id: "g-finance", name: "Finanzas", colorRole: "savings", emoji: "💳", sortOrder: 2, updatedAt: now }
 ];
 
+/* Los macrogrupos DE LA CASA, con los nombres que le puso su dueño el
+ * 2026-09-20. Propios y no heredados: una casa no tiene «Estilo de vida» ni
+ * «Finanzas», y heredarlos dejaba dos cajones vacíos para siempre.
+ *
+ * Ids con prefijo `hg-`/`h-` a propósito: hasta hoy los dos libros nacían con
+ * los MISMOS ids semilla (`housing`, `food`, `g-essentials`…), y esa
+ * coincidencia enmascaró durante meses que el diálogo ofrecía categorías de la
+ * casa con macrogrupos del libro personal. Compartir ids entre libros no es una
+ * comodidad: es un fallo esperando a que alguien renombre algo. */
+export const seedHouseholdCategoryGroups = (now: number): CategoryGroup[] => [
+  { id: "hg-vivienda", name: "Vivienda y servicios", colorRole: "housing", emoji: "🏠", sortOrder: 0, updatedAt: now },
+  { id: "hg-alimentacion", name: "Alimentación", colorRole: "food", emoji: "🍽️", sortOrder: 1, updatedAt: now },
+  { id: "hg-aseo", name: "Aseo y limpieza", colorRole: "services", emoji: "🧽", sortOrder: 2, updatedAt: now },
+  { id: "hg-antonia", name: "Antonia", colorRole: "other", emoji: "🐈", sortOrder: 3, updatedAt: now }
+];
+
 // What a shared home actually spends on. Deliberately shorter than the personal set and
 // without its personal corners (Salud, Educación, Transporte belong to a person, not to
 // a house), and every one of them stays editable like any other category.
 export const seedHouseholdCategories = (now: number): Category[] => [
-  { id: "housing", name: "Vivienda", groupId: "g-essentials", colorRole: "housing", iconKey: "housing", emoji: "🏠", sortOrder: 0, updatedAt: now },
-  { id: "food", name: "Alimentación", groupId: "g-essentials", colorRole: "food", iconKey: "food", emoji: "🍽️", sortOrder: 1, updatedAt: now },
-  { id: "utilities", name: "Recibos", groupId: "g-essentials", colorRole: "services", iconKey: "services", emoji: "🧾", sortOrder: 2, updatedAt: now },
-  { id: "cleaning", name: "Limpieza", groupId: "g-essentials", colorRole: "services", iconKey: "services", emoji: "🧽", sortOrder: 3, updatedAt: now },
-  { id: "pets", name: "Mascota", groupId: "g-essentials", colorRole: "other", iconKey: "other", emoji: "🐾", sortOrder: 4, updatedAt: now },
-  { id: "other", name: "Otros", groupId: "g-flexible", colorRole: "other", iconKey: "other", emoji: "•", sortOrder: 5, updatedAt: now }
+  { id: "h-alquiler", name: "Alquiler", groupId: "hg-vivienda", colorRole: "housing", iconKey: "housing", emoji: "🏠", sortOrder: 0, updatedAt: now },
+  { id: "h-servicios", name: "Luz, agua e internet", groupId: "hg-vivienda", colorRole: "services", iconKey: "services", emoji: "🧾", sortOrder: 1, updatedAt: now },
+  { id: "h-mercado", name: "Mercado", groupId: "hg-alimentacion", colorRole: "food", iconKey: "food", emoji: "🥕", sortOrder: 2, updatedAt: now },
+  { id: "h-despensa", name: "Despensa", groupId: "hg-alimentacion", colorRole: "food", iconKey: "food", emoji: "🍽️", sortOrder: 3, updatedAt: now },
+  { id: "h-limpieza", name: "Limpieza", groupId: "hg-aseo", colorRole: "services", iconKey: "services", emoji: "🧽", sortOrder: 4, updatedAt: now },
+  { id: "h-aseo", name: "Aseo personal", groupId: "hg-aseo", colorRole: "health", iconKey: "health", emoji: "🧴", sortOrder: 5, updatedAt: now },
+  { id: "h-antonia", name: "Comida de Antonia", groupId: "hg-antonia", colorRole: "other", iconKey: "other", emoji: "🐈", sortOrder: 6, updatedAt: now },
+  { id: "h-veterinario", name: "Veterinario", groupId: "hg-antonia", colorRole: "health", iconKey: "health", emoji: "🩺", sortOrder: 7, updatedAt: now }
 ];
 
 export const seedCategories = (now: number): Category[] => [
@@ -560,7 +578,10 @@ export const seedHouseholdDocument = (profileId: string, now: number, today: str
   accounts: [],
   incomeSources: [],
   paymentInstruments: [],
-  categories: seedHouseholdCategories(now)
+  categories: seedHouseholdCategories(now),
+  // Declarados, no heredados: el spread traía los tres macrogrupos personales y
+  // dos de ellos —Estilo de vida, Finanzas— se quedaban vacíos para siempre.
+  categoryGroups: seedHouseholdCategoryGroups(now)
 });
 
 export const seedDocument = (profileId: string, now: number, today: string): ProfileDocument => ({

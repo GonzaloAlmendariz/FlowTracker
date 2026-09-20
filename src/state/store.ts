@@ -207,6 +207,40 @@ export class FlowStore {
     return shared ? shared.categories.filter((c) => c.deletedAt == null && !c.archived) : [];
   }
 
+  /** Los macrogrupos vivos del libro de la casa, leídos desde un perfil personal.
+   *
+   *  Espejo exacto de `householdCategories`, y por la misma razón un nivel más
+   *  arriba: el diálogo ofrecía las categorías de la casa agrupadas bajo los
+   *  macrogrupos del libro PERSONAL. Funcionaba de milagro porque ambos libros
+   *  nacían con los mismos ids semilla; en cuanto alguien renombrara o recreara
+   *  un macrogrupo, todas las categorías de la casa caían al cajón «Otros».
+   *
+   *  Sólo lectura y sólo grupos: no expone saldos, cuentas ni movimientos
+   *  ajenos, así que no abre nada que ADR-0005 cierre. */
+  householdCategoryGroups(sharedProfileId: string): CategoryGroup[] {
+    const live = (groups: CategoryGroup[]) => groups.filter((g) => g.deletedAt == null && !g.archived);
+    if (this.snapshot.document.profileId === sharedProfileId) return live(this.snapshot.document.categoryGroups);
+    const shared = this.repo.loadProfile(sharedProfileId);
+    return shared ? live(shared.categoryGroups) : [];
+  }
+
+  /** Retirar sin borrar: deja de ofrecerse al registrar y no toca el historial.
+   *
+   *  El campo existía desde siempre y TODAS las lecturas ya lo respetaban, pero
+   *  nada lo escribía — y mientras tanto `removeCategory` te decía «reasígnalos
+   *  o archívala» ofreciendo una salida que no estaba en ninguna pantalla. */
+  setCategoryArchived(id: string, archived: boolean): boolean {
+    const doc = this.snapshot.document;
+    if (!doc.categories.some((c) => c.id === id && c.deletedAt == null)) return this.reject("Esa categoría ya no existe.");
+    return this.commit({ ...doc, categories: doc.categories.map((c) => (c.id === id ? { ...c, archived, updatedAt: now() } : c)) });
+  }
+
+  setCategoryGroupArchived(id: string, archived: boolean): boolean {
+    const doc = this.snapshot.document;
+    if (!doc.categoryGroups.some((g) => g.id === id && g.deletedAt == null)) return this.reject("Esa categoría ya no existe.");
+    return this.commit({ ...doc, categoryGroups: doc.categoryGroups.map((g) => (g.id === id ? { ...g, archived, updatedAt: now() } : g)) });
+  }
+
   undo(): boolean {
     const prev = this.undoStack.at(-1);
     if (!prev) return false;
@@ -1127,6 +1161,7 @@ export class FlowStore {
       emoji: category.emoji,
       budgetMinor: category.budgetMinor,
       sortOrder: category.sortOrder,
+      archived: category.archived,
       updatedAt: t
     };
     return this.commit({ ...doc, categories: [...doc.categories, created] });
