@@ -44,7 +44,10 @@ export function mergeDocuments(local: ProfileDocument, remote: ProfileDocument):
   const merged: ProfileDocument = { ...local };
   const mergedArrays = merged as unknown as Record<string, unknown>;
   for (const key of SYNC_ARRAYS) {
-    mergedArrays[key] = mergeById(local[key] as Versioned[], remote[key] as Versioned[]);
+    // `?? []`: una clave de SYNC_ARRAYS puede faltar en un documento que viene
+    // de otro dispositivo con una versión anterior de la app. Sin esto la fusión
+    // entera muere con «local is not iterable» y el sync se para en seco.
+    mergedArrays[key] = mergeById((local[key] ?? []) as Versioned[], (remote[key] ?? []) as Versioned[]);
   }
   const preferences: Preferences = remote.preferences.updatedAt > local.preferences.updatedAt ? remote.preferences : local.preferences;
   return {
@@ -62,7 +65,7 @@ export function pruneTombstones(doc: ProfileDocument, now: number, ttlMs = 1000 
   const pruned: ProfileDocument = { ...doc };
   const prunedArrays = pruned as unknown as Record<string, unknown>;
   for (const key of SYNC_ARRAYS) {
-    prunedArrays[key] = (doc[key] as Versioned[]).filter(fresh);
+    prunedArrays[key] = ((doc[key] ?? []) as Versioned[]).filter(fresh);
   }
   return pruned;
 }

@@ -90,3 +90,92 @@ describe("el plan del ciclo se fusiona por línea, no por ciclo", () => {
     expect(mergeDocuments(viva, retirada).householdPlan[0].deletedAt).toBe(5);
   });
 });
+
+/* El acuerdo de la casa vive en `preferences`, y `preferences` se fusiona como
+ * UN objeto entero por `updatedAt`. Es justo el campo que dos personas editan a
+ * la vez, porque es el acuerdo ENTRE ellas: uno pone el día en que abre el
+ * ciclo y el otro el tope de lo que puede poner. Con la fusión actual, el que
+ * guarda primero pierde su edición sin que nada lo diga.
+ *
+ * Esta prueba deja el hecho medido. Se escribe con el resultado REAL, no con el
+ * deseado: convertirla en `toBe(26)` la haría fallar y no arreglaría nada. */
+describe("el acuerdo del hogar y la fusión de preferencias", () => {
+  const conPrefs = (prefs: Record<string, unknown>) => ({
+    ...emptyDoc({}),
+    preferences: { motion: true, compact: false, ...prefs }
+  } as unknown as ProfileDocument);
+
+  /* El defecto, tal como se midió antes de repararlo: con el acuerdo DENTRO de
+     `preferences`, el día de inicio que puso Gonzalo desaparecía. Se deja escrito
+     porque es lo que justifica que el acuerdo sea un array. */
+  it("con el acuerdo dentro de preferences, una de las dos ediciones se perdía", () => {
+    const gonzalo = conPrefs({ startDayOfMonth: 26, householdSplitRule: [{ profileId: "rocco", capMinor: 50_000 }], updatedAt: 100 });
+    const rocco = conPrefs({ startDayOfMonth: 1, householdSplitRule: [{ profileId: "rocco", capMinor: 70_000 }], updatedAt: 200 });
+
+    const merged = mergeDocuments(gonzalo, rocco);
+
+    expect(merged.preferences.householdSplitRule?.[0].capMinor).toBe(70_000);
+    expect(merged.preferences.startDayOfMonth).toBe(1); // la edición de Gonzalo, evaporada
+  });
+
+  it("como fila sincronizable, las dos ediciones llegan", () => {
+    const base = emptyDoc({});
+    // Gonzalo mueve el inicio del ciclo; su preferencia es más vieja y pierde…
+    const gonzalo: ProfileDocument = { ...base,
+      preferences: { ...base.preferences, startDayOfMonth: 26, updatedAt: 300 },
+      householdAgreements: [{ id: "ag-rocco", profileId: "rocco", capMinor: 50_000, updatedAt: 100 }]
+    } as unknown as ProfileDocument;
+    // …y Rocco, sin sincronizar, sube su tope.
+    const rocco: ProfileDocument = { ...base,
+      preferences: { ...base.preferences, startDayOfMonth: 1, updatedAt: 200 },
+      householdAgreements: [{ id: "ag-rocco", profileId: "rocco", capMinor: 70_000, updatedAt: 400 }]
+    } as unknown as ProfileDocument;
+
+    const merged = mergeDocuments(gonzalo, rocco);
+
+    expect(merged.householdAgreements?.[0].capMinor).toBe(70_000); // lo último de Rocco
+    expect(merged.preferences.startDayOfMonth).toBe(26);           // y el ciclo de Gonzalo, intacto
+    expect(mergeDocuments(rocco, gonzalo)).toEqual(merged);        // y da igual quién sincronice primero
+  });
+
+  /* El caso que de verdad ocurre en un sync entre dos personas: el otro equipo
+     todavía corre una versión de la app que no conocía este array, así que su
+     documento no trae la clave. Sin tolerarlo, la fusión ENTERA muere con
+     «local is not iterable» y el sync se para en seco — no en esta clave: en
+     todas. Por eso el guardia vive en el recorrido genérico. */
+  it("no se rompe si el otro documento ni siquiera trae la clave", () => {
+    const base = emptyDoc({});
+    const nuevo: ProfileDocument = { ...base, householdAgreements: [
+      { id: "ag-rocco", profileId: "rocco", capMinor: 50_000, updatedAt: 200 }
+    ] } as unknown as ProfileDocument;
+    const viejo = { ...base } as Record<string, unknown>;
+    delete viejo.householdAgreements;
+
+    expect(mergeDocuments(nuevo, viejo as unknown as ProfileDocument).householdAgreements).toHaveLength(1);
+    expect(mergeDocuments(viejo as unknown as ProfileDocument, nuevo).householdAgreements).toHaveLength(1);
+  });
+
+  it("y el acuerdo de cada quien es una fila distinta, así que no compiten", () => {
+    const base = emptyDoc({});
+    const gonzalo: ProfileDocument = { ...base, householdAgreements: [
+      { id: "ag-yo", profileId: "yo", contributionDay: 5, updatedAt: 100 }
+    ] } as unknown as ProfileDocument;
+    const rocco: ProfileDocument = { ...base, householdAgreements: [
+      { id: "ag-rocco", profileId: "rocco", capMinor: 50_000, contributionDay: 30, updatedAt: 200 }
+    ] } as unknown as ProfileDocument;
+
+    expect(mergeDocuments(gonzalo, rocco).householdAgreements).toHaveLength(2);
+  });
+
+  it("en cambio el plan del ciclo, que es un array, conserva las dos ediciones", () => {
+    const base = emptyDoc({});
+    const gonzalo: ProfileDocument = { ...base, householdPlan: [
+      { id: "l1", cycle: "2026-09", label: "Alquiler", plannedMinor: 150_000, included: true, updatedAt: 100 }
+    ] } as unknown as ProfileDocument;
+    const rocco: ProfileDocument = { ...base, householdPlan: [
+      { id: "l2", cycle: "2026-09", label: "Antonia", plannedMinor: 8_900, included: false, updatedAt: 200 }
+    ] } as unknown as ProfileDocument;
+
+    expect(mergeDocuments(gonzalo, rocco).householdPlan).toHaveLength(2);
+  });
+});

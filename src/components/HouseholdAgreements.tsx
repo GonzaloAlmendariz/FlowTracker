@@ -17,6 +17,7 @@ import { useId, useState } from "react";
 import { store } from "../state/useStore";
 import { formatMoney, parseMoneyToMinor } from "../data/money";
 import { financialMonthLabel } from "../data/format";
+import { householdAgreementsOf } from "../data/selectors";
 import { financialMonthKeyOf } from "../data/dates";
 import { todayISO } from "../data/dates";
 import { Select } from "./Select";
@@ -90,7 +91,7 @@ export function HouseholdAgreements({ doc, members, currency, plan, cycleLabel }
 }
 
 function MemberAgreement({ doc, member, currency }: { doc: ProfileDocument; member: { id: string; name: string }; currency: string }) {
-  const rule = doc.preferences.householdSplitRule ?? [];
+  const rule = householdAgreementsOf(doc);
   const mine = rule.find((entry) => entry.profileId === member.id);
   const [editing, setEditing] = useState(false);
   const [cap, setCap] = useState(mine?.capMinor != null ? String(mine.capMinor / 100) : "");
@@ -107,11 +108,7 @@ function MemberAgreement({ doc, member, currency }: { doc: ProfileDocument; memb
       day: dayNumber != null && !(Number.isInteger(dayNumber) && dayNumber >= 1 && dayNumber <= 31) ? "Usa un día del 1 al 31." : undefined
     };
     if (Object.values(next).some(Boolean)) { setErrors(next); focusFirstInvalid(event.currentTarget); return; }
-    const rest = rule.filter((entry) => entry.profileId !== member.id);
-    // Sin tope y sin día no hay acuerdo que guardar: la entrada se retira en vez
-    // de quedarse como un registro vacío que luego nadie entiende.
-    const entry = capMinor == null && dayNumber == null ? [] : [{ profileId: member.id, capMinor: capMinor ?? undefined, contributionDay: dayNumber }];
-    store.setPreference("householdSplitRule", [...rest, ...entry]);
+    store.setHouseholdAgreement(member.id, { capMinor: capMinor ?? undefined, contributionDay: dayNumber });
     setErrors({}); setEditing(false);
   };
 

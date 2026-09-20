@@ -12,6 +12,7 @@ import {
   type Account,
   type Category,
   type CategoryGroup,
+  type HouseholdAgreement,
   type HouseholdPlanLine,
   type CreditCard,
   type ExpenseBehavior,
@@ -261,6 +262,39 @@ export class FlowStore {
   removePlanLine(id: string): boolean {
     const doc = this.snapshot.document;
     return this.commit({ ...doc, householdPlan: tombstone(doc.householdPlan ?? [], id) });
+  }
+
+  /** El acuerdo de una persona: su tope y el día en que abona.
+   *
+   *  Escribe una FILA, no un campo de `preferences`. Ahí vivía antes, y
+   *  `preferences` se fusiona como un objeto entero por `updatedAt`: si Gonzalo
+   *  movía el inicio del ciclo mientras Rocco subía su tope, una de las dos
+   *  ediciones desaparecía sin decir nada. Con una fila por persona la fusión
+   *  por id las conserva las dos.
+   *
+   *  Sin tope y sin día no hay acuerdo que guardar: la fila se marca borrada en
+   *  vez de quedarse vacía, y así el borrado también viaja. */
+  setHouseholdAgreement(profileId: string, agreement: { capMinor?: Minor; contributionDay?: number }): boolean {
+    const doc = this.snapshot.document;
+    const t = now();
+    const rows = doc.householdAgreements ?? [];
+    const legacy = doc.preferences.householdSplitRule ?? [];
+    /* La primera escritura arrastra lo que hubiera en el campo viejo, porque si
+       no el resolutor dejaría de mirarlo en cuanto exista una sola fila y los
+       acuerdos de los demás se perderían de vista. */
+    const base: HouseholdAgreement[] = rows.length > 0 ? rows : legacy.map((entry) => ({
+      id: uid("agree"), profileId: entry.profileId, capMinor: entry.capMinor, contributionDay: entry.contributionDay, updatedAt: t
+    }));
+    const existing = base.find((row) => row.profileId === profileId && row.deletedAt == null);
+    const empty = agreement.capMinor == null && agreement.contributionDay == null;
+    if (existing) {
+      const next = base.map((row) => (row.id === existing.id
+        ? { ...row, ...agreement, ...(empty ? { deletedAt: t } : { deletedAt: undefined }), updatedAt: t }
+        : row));
+      return this.commit({ ...doc, householdAgreements: next });
+    }
+    if (empty) return this.commit({ ...doc, householdAgreements: base });
+    return this.commit({ ...doc, householdAgreements: [...base, { id: uid("agree"), profileId, ...agreement, updatedAt: t }] });
   }
 
   /** Retirar sin borrar: deja de ofrecerse al registrar y no toca el historial.
