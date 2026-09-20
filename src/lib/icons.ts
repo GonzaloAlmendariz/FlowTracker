@@ -10,6 +10,7 @@ export {
   CalendarDays as IconPeriod,
   CalendarClock as IconRecurring,
   CreditCard as IconCard,
+  Ellipsis as IconMore,
   Check as IconConfirmed,
   ChevronDown as IconDisclosure,
   ChevronsLeft as IconCollapseRail,

@@ -43,7 +43,7 @@ const StackedBarDuo = lazy(() => import("./visual-kit/charts").then((m) => ({ de
 const UpcomingOutflowChart = lazy(() => import("./visual-kit/charts").then((m) => ({ default: m.UpcomingOutflowChart })));
 const Gallery = lazy(() => import("./visual-kit/gallery").then((m) => ({ default: m.Gallery })));
 import {
-  FtMark, TransactionDialog, DesktopRail, DesktopAccessibilityToolbar,
+  FtMark, TransactionDialog, DesktopRail, DesktopAccessibilityToolbar, MobileTabBar,
   motion as fx, AnimatedNumber, EASE_OUT, MOTION_DURATION, MotionConfig, useMotionReduced,
   CardCarousel, CommandPalette, FinancialCalendarInstrument, TrendRangeControl,
   ANALYSIS_TABS, SectionTabs, Select,
@@ -90,6 +90,7 @@ import { parseBackup } from "./data/schema";
 import {
   NAVIGATION,
   SHARED_PROFILE_ROUTES,
+  TOUCH_PRIMARY_ROUTES,
   ROUTE_TITLES,
   defaultTabForRoute,
   isMonthScoped,
@@ -535,11 +536,18 @@ export default function App() {
     </MotionConfig>
   );
 
+  /* Un solo mapa de rutas para las dos navegaciones. El riel y la barra táctil
+     nunca se muestran a la vez —el riel se oculta por debajo de 760px— así que
+     no duplican nada: son la misma lista dicha en dos composiciones. */
+  const availableNavItems = navItems
+    .filter((item) => !SHARED_PROFILE_ROUTES.includes(item.id) || householdMembers.length > 0)
+    .map((item) => ({ ...item, href: serializeNavigation(item.id, tabMemory.current[item.id]), tabs: sectionTabs[item.id], panelId: sectionPanelIds[item.id] }));
+
   return (
     <MotionConfig reducedMotion="user" skipAnimations={!motion}>
       <div className={`app-shell ${railCollapsed ? "rail-collapsed" : ""}`} data-domain={route}>
       <DesktopRail
-        items={navItems.filter((item) => !SHARED_PROFILE_ROUTES.includes(item.id) || householdMembers.length > 0).map((item) => ({ ...item, href: serializeNavigation(item.id, tabMemory.current[item.id]), tabs: sectionTabs[item.id], panelId: sectionPanelIds[item.id] }))}
+        items={availableNavItems}
         activeId={route}
         activeTab={subTab}
         collapsed={railCollapsed}
@@ -553,6 +561,8 @@ export default function App() {
         onSearch={openSearch}
         onOpenProfiles={openProfileHub}
       />
+
+      <MobileTabBar items={availableNavItems} primaryIds={TOUCH_PRIMARY_ROUTES} activeId={route} onNavigate={navigate} />
 
       <DesktopAccessibilityToolbar profileInitials={activeProfileInitials} profileName={activeProfileName} onHome={() => navigate("overview")} onOpenCommand={() => setCmdOpen(true)} onAdd={() => openMovement("expense")} onOpenProfiles={openProfileHub} />
 
