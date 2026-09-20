@@ -49,9 +49,12 @@ const seed = () => {
 };
 
 const PHONES = [320, 390, 430]; // SE, 15, 15 Pro Max
-const ROUTES = ["#inicio/tarjetas", "#inicio/calendario", "#ingresos/movimientos", "#gastos/movimientos",
-  "#cuentas/resumen", "#credito/resumen", "#credito/compromisos", "#metas", "#analisis/indicadores",
-  "#hogar/resumen", "#hogar/reparto", "#hogar/aportes", "#settings/perfiles"];
+/* Las trece de antes más las dos de Recurrentes, que faltaban y escondían una
+   pantalla en blanco: la semilla de aquí —cuentas declaradas, ninguna regla— es
+   justo la condición que la provocaba. */
+const ROUTES = ["#inicio/tarjetas", "#inicio/calendario", "#ingresos/movimientos", "#ingresos/recurrentes",
+  "#gastos/movimientos", "#gastos/recurrentes", "#cuentas/resumen", "#credito/resumen", "#credito/compromisos",
+  "#metas", "#analisis/indicadores", "#hogar/resumen", "#hogar/reparto", "#hogar/aportes", "#settings/perfiles"];
 
 const browser = await chromium.launch({ headless: true });
 const runtimeErrors = [];

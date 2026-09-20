@@ -38,6 +38,8 @@ const MEASURE = () => {
   if (!body) return out;
 
   const zero = /S\/\s*0[.,]00/;
+  // Los agregados sobre tenencias declaradas, reconocidos por su rótulo.
+  const holdingsAggregate = /patrimonio neto|saldo l[ií]quido|lo que tienes|disponible real|saldo hoy|saldo proyectado|saldo inicial|saldo al cierre/i;
   body.querySelectorAll("*").forEach((el) => {
     if (el.children.length || el.closest(".sr-only")) return;
     /* La excepción que §V3.16 ya declara, y su razón: cuando el hecho EXISTE y su
@@ -46,7 +48,22 @@ const MEASURE = () => {
      * Se excluye la superficie del instrumento —la tarjeta del carrusel y su panel
      * de detalle, que describen esa misma cuenta—, no la ruta entera: un cero
      * falso en cualquier otro sitio de Inicio sigue saliendo. */
-    if (el.closest(".money-card, .carousel-detail")) return;
+    /* La misma razón alcanza a TODA superficie que describe una tenencia
+       declarada, no sólo a la tarjeta de Inicio: la fila de una cuenta en
+       Cuentas, el desglose por liquidez y los agregados sobre esas cuentas
+       —patrimonio neto, saldo líquido, lo que tienes—. Un perfil nuevo nace con
+       dos cuentas sembradas: decir que su patrimonio es S/ 0.00 es CIERTO, y
+       decir «—» insinuaría que no se sabe.
+
+       Esta lista estaba corta porque hasta hoy el recorrido no llegaba más allá
+       de Inicio: una pantalla en blanco en Recurrentes lo cortaba en la pestaña
+       11 de 28, y el gate pasaba en verde sobre lo poco que alcanzaba a ver.
+
+       Lo que NO entra aquí, y por eso la regla sigue teniendo dientes: el gasto
+       del mes, los ingresos del mes, el presupuesto y todo lo que mide
+       ACTIVIDAD. Sin movimientos esos hechos no existen y siguen debiendo «—». */
+    if (el.closest(".money-card, .carousel-detail, .account-figures, .account-liquidity-item, .net-worth-figure")) return;
+    if (holdingsAggregate.test((el.closest("article, dl > div, li, .guidance-item")?.innerText) || "")) return;
     const box = el.getBoundingClientRect();
     if (box.width < 1 || box.height < 1) return;
     const text = (el.textContent || "").trim();
@@ -86,6 +103,12 @@ const MEASURE = () => {
 
 const context = await browser.newContext({ viewport: { width: 1440, height: 932 } });
 const page = await context.newPage();
+/* Una pantalla en blanco no se ve desde aquí: la app cae al selector de espacio y
+   el recorrido sigue como si nada. Pasó, y durante semanas: `#ingresos/recurrentes`
+   reventaba, el barrido se cortaba en la pestaña 11 de 28 y este gate daba verde
+   sobre las cinco sextas partes que nunca llegó a mirar. */
+const runtimeErrors = [];
+page.on("pageerror", (error) => runtimeErrors.push(error.message));
 await page.goto(`${baseUrl}/#inicio`, { waitUntil: "networkidle" });
 // Un perfil recién creado es el estado por defecto del arranque: sin demo cargada
 // no hay un solo movimiento, que es exactamente el caso bajo prueba.
@@ -93,6 +116,7 @@ await page.goto(`${baseUrl}/#inicio`, { waitUntil: "networkidle" });
 const zeros = [];
 const tight = [];
 const visited = [];
+let expectedTabs = 0;
 let panelsMeasured = 0;
 const routes = await page.evaluate(() => [...document.querySelectorAll('nav a[href^="#"]')]
   .map((a) => a.getAttribute("href").replace("#", "").split("/")[0])
@@ -109,6 +133,7 @@ for (const route of routes) {
     found.tight.forEach((t) => tight.push({ route: label, ...t }));
     panelsMeasured += found.measured ?? 0;
   };
+  expectedTabs += Math.max(tabs.length, 1);
   if (!tabs.length) { await visit(route); continue; }
   for (const tab of tabs) {
     await page.evaluate((name) => {
@@ -130,7 +155,12 @@ record("no-zero-claimed-over-nothing", zeros.length === 0,
  * este recuento la regla podía estar aprobando el vacío. */
 record("content-breathes", tight.length === 0 && panelsMeasured > 0,
   tight.length ? tight.slice(0, 12) : { panelesMedidos: panelsMeasured, pestañas: visited.length });
-record("swept-something", visited.length >= 8, { visited: visited.length, routes: routes.length });
+/* «Al menos ocho» era una vara que un recorrido roto superaba sin esfuerzo. Lo
+   que hay que exigir es que se visite TODO lo que el propio DOM ofrece, y que
+   nada haya reventado por el camino. */
+record("swept-everything-offered", visited.length === expectedTabs && expectedTabs >= 20,
+  { visited: visited.length, esperadas: expectedTabs, routes: routes.length });
+record("no-runtime-errors", runtimeErrors.length === 0, runtimeErrors.slice(0, 5));
 
 const report = { result: checks.every((c) => c.passed) ? "passed" : "failed", tabsVisited: visited, checks };
 console.log(JSON.stringify(report, null, 2));

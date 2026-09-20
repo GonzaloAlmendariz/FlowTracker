@@ -165,6 +165,35 @@ export function MobileTabBar<TId extends string>({ items, primaryIds, activeId, 
   const overflow = items.filter((item) => !primary.includes(item));
   const overflowHoldsActive = overflow.some((item) => item.id === activeId);
 
+  /* Safari de iOS ancla `position: fixed` al visor de DISEÑO, no al que se ve.
+   * Con la barra dinámica del navegador desplegada, o con el teclado abierto, el
+   * visor visible es más bajo y la barra queda tapada —o flotando a media
+   * pantalla, encima del contenido—. `visualViewport` dice cuánto se come el
+   * navegador por abajo; la barra se apoya en ese borde real.
+   *
+   * Y con el teclado abierto la barra estorba: se retira mientras se escribe. */
+  useEffect(() => {
+    const viewport = window.visualViewport;
+    if (preview || !viewport) return;
+    const root = document.documentElement;
+    const sync = () => {
+      const hidden = Math.max(0, Math.round(window.innerHeight - viewport.height - viewport.offsetTop));
+      root.style.setProperty("--visual-bottom", `${hidden}px`);
+      // Un recorte grande sólo lo produce el teclado; la barra del navegador es
+      // mucho más baja que esto.
+      root.dataset.keyboard = hidden > 150 ? "open" : "closed";
+    };
+    sync();
+    viewport.addEventListener("resize", sync);
+    viewport.addEventListener("scroll", sync);
+    return () => {
+      viewport.removeEventListener("resize", sync);
+      viewport.removeEventListener("scroll", sync);
+      root.style.removeProperty("--visual-bottom");
+      delete root.dataset.keyboard;
+    };
+  }, [preview]);
+
   useEffect(() => {
     if (!moreOpen) return;
     const onKey = (event: KeyboardEvent) => { if (event.key === "Escape") setMoreOpen(false); };

@@ -923,6 +923,13 @@ function AnalysisView({ tab, doc, monthKey, transactions, categories, netWorth, 
   // A balance sheet only exists once something is on it. With no account, card or
   // loan there is no zero to report — there is nothing to report.
   const hasHoldings = doc_.accounts.length > 0 || doc_.creditCards.length > 0 || doc_.loans.length > 0;
+  /* «Lo que tienes» y «lo que debes» son dos hechos distintos y se condicionan por
+     separado. Con cuentas y sin tarjetas, `hasHoldings` era cierto y la deuda
+     imprimía S/ 0.00: un cero afirmado sobre algo que no existe (§V3.16). El
+     patrimonio neto sí se queda con `hasHoldings`: basta con que exista uno de
+     los dos lados para que la resta sea un hecho. */
+  const hasAccounts = doc_.accounts.length > 0;
+  const hasDebtInstruments = doc_.creditCards.length > 0 || doc_.loans.length > 0;
   const unitSymbol = analysisCurrency === "USD" ? "$" : analysisCurrency === "PEN" ? "S/" : analysisCurrency;
   const baseFormat = useMemo(() => new Intl.NumberFormat("es-PE", { style: "currency", currency: baseCurrency }), [baseCurrency]);
   const analysisFormat = useMemo(() => new Intl.NumberFormat("es-PE", { style: "currency", currency: analysisCurrency }), [analysisCurrency]);
@@ -1126,8 +1133,8 @@ function AnalysisView({ tab, doc, monthKey, transactions, categories, netWorth, 
                   labels={netWorthHistory.map((point) => monthLabelShort(point.month))}
                   shared={isSharedProfile}
                 />}
-                holdingsLabel={factOr(hasHoldings, formatMoney(currentNetWorth.holdingsMinor, analysisCurrency))}
-                debtLabel={factOr(hasHoldings, formatMoney(currentNetWorth.debtMinor, analysisCurrency))}
+                holdingsLabel={factOr(hasAccounts, formatMoney(currentNetWorth.holdingsMinor, analysisCurrency))}
+                debtLabel={factOr(hasDebtInstruments, formatMoney(currentNetWorth.debtMinor, analysisCurrency))}
                 netWorthLabel={factOr(hasHoldings, formatMoney(currentNetWorth.netWorthMinor, analysisCurrency))}
                 coverageChart={<CoverageHistoryChart
                   values={coverageHistory.map((point) => point.coverageMonths)}
