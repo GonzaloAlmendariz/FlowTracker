@@ -5,8 +5,8 @@
     "name": "FlowTracker",
     "mode": "evolution",
     "status": "approved",
-    "version": "3.3.0",
-    "manifest_hash": "sha256:7a765384ab7c1dfd267101cedaf107e1d6586d49e693c2c40a92d1bb77221aae",
+    "version": "3.4.0",
+    "manifest_hash": "sha256:582547b8caa9668704043c9759e562b3c7eeab57d58f45ff24a11fd1b0198f23",
     "owners": [
       "User / product owner"
     ]
@@ -226,6 +226,19 @@
         "Using the five-slot bar on his phone, the product owner asked for the destinations to be swipeable along the bar itself rather than restricted behind an overflow control",
         "He states the same for the second-level tabs, which wrap into a block that takes half the screen before any content is visible",
         "His words: modificar menu de opciones para que sea deslizables en la barra inferior no restringidas bajo un mas; ademas los subgrupos ocupan la mitad de la pantalla"
+      ]
+    },
+    {
+      "id": "evidence-house-is-not-a-person-2026-09-19",
+      "type": "brief",
+      "location": "Conversation with the product owner, 2026-09-19, plus a route-by-route survey of what a shared profile is shown",
+      "confidence": "canonical",
+      "findings": [
+        "The product owner states that the household cannot be a profile with the same components as a personal one, that it has its own functionality, connected but different in essence",
+        "The data layer already agrees and says so in the source: a household document is seeded with no accounts, no income sources and no payment instruments, because the house earns no salary and pays with nothing personal of its own",
+        "A survey of the shared profile confirmed the navigation never followed: it inherited all nine destinations, and one of them crashed because it offered a personal notion the house has no use for",
+        "Of the nine destinations, the owner approved five for the house: Household, Expenses, the common account, a trimmed Analysis, and Settings",
+        "He approved dropping Income (the house receives contributions, not salary, and those already live in their own tab), Credit (cards are personal under ADR-0009), Goals, and payment media (the model forbids them in the shared book)"
       ]
     }
   ],
@@ -475,6 +488,23 @@
         "The swipe is the overflow owner: every top-level route stays reachable by dragging the bar, with no destination behind a named control",
         "The active destination is always brought into view, so the row never opens on a position that hides where the person is",
         "A bounded row that scrolls must show that it continues: an edge treatment, never a silent cut"
+      ]
+    },
+    {
+      "id": "decision-shared-profile-owns-its-destinations",
+      "gate": "system",
+      "owner": "User / product owner",
+      "timestamp": "2026-09-19T00:00:00-05:00",
+      "rationale": "Household arrived as a ninth destination added to a personal shell, which made the house a person with roommates: it was offered income sources it cannot have, cards that belong to its members, payment media the model forbids it, and goals nobody had asked it to keep. The shared profile now carries its OWN destinations rather than inheriting the personal ones, and Household is its home. This is not a reduction for the sake of fewer screens: each destination that leaves is one the house cannot answer without lying, and each that stays is one whose question the house owns. The personal profile is untouched: its stable eight remain exactly eight.",
+      "status": "approved",
+      "evidence_ids": [
+        "evidence-house-is-not-a-person-2026-09-19"
+      ],
+      "conditions": [
+        "compile-app-identity must regenerate the manifest hash and every mirrored artifact before this version is called reproducible",
+        "A destination absent from the shared profile must be unreachable there by hash as well as by tap: leaving one reachable would strand somebody in a route the house cannot fill",
+        "The shared profile must never be offered a notion the shared book forbids: income sources, cards, loans or payment instruments of its own",
+        "The personal profile keeps its eight stable destinations unchanged"
       ]
     }
   ],
@@ -1086,11 +1116,12 @@
   },
   "architecture": {
     "navigation": {
-      "principle": "A governed 208px expandable app rail owns eight stable top-level routes, plus a ninth that exists only while a shared profile is active; where the rail cannot be shown — the touch surface below 760 pixels — one swipeable bottom row carries the same routes, with the drag itself as the overflow owner, never both at once; contextual tabs own task-specific second levels; canonical hashes preserve location, aliases preserve continuity, and no navigation level is duplicated.",
+      "principle": "A governed 208px expandable app rail owns eight stable top-level routes for a personal profile; a shared profile does not inherit them but carries its own five, with Household as its home; where the rail cannot be shown — the touch surface below 760 pixels — one swipeable bottom row carries whichever set applies, with the drag itself as the overflow owner, never both at once; contextual tabs own task-specific second levels; canonical hashes preserve location, aliases preserve continuity, and no navigation level is duplicated.",
       "rules": [
         "Desktop top-level order is Overview, Income, Expenses, Accounts, Cards, Goals, Analysis, and Settings; a shared profile inserts Household in second position, directly after Overview; the current route uses its governed domain hue with icon and text",
         "Expenses owns Movements plus Categories and plans; Analysis owns Indicators, Trends, Plan versus actual, Spending patterns, and Reports; Settings owns Appearance, Profiles, and Data and backup",
-        "Household exists only while the active profile is shared and is absent from a personal profile, so the eight-route promise holds unchanged for a single person; it owns Summary, Split, and Contributions, and its canonical hash is hogar",
+        "Household exists only while the active profile is shared and is absent from a personal profile, so the eight-route promise holds unchanged for a single person; it owns Summary, Split, and Contributions, its canonical hash is hogar, and it is the shared profile's home",
+        "A shared profile carries its own five destinations and inherits none: Household, Expenses with the house's own categories, the common account under that name and without payment media, a trimmed Analysis that drops what the house has no notion of, and Settings; Income, Credit and Goals are absent because a house receives contributions rather than a salary, its members' cards are theirs, and a destination the house cannot answer without lying must not be offered — absent means unreachable by hash as well as by tap",
         "Household never duplicates a task another route owns: entering a movement stays with Add movement and Expenses, account balances stay with Accounts, and statement mechanics stay with Cards; Household answers only what the house cost, who put it in, and whether it is covered",
         "The active domain may expose the same contextual tabs in the expanded rail and in a compact in-workbench tablist, but both representations share one selected state and one controlled panel",
         "Canonical hashes use tarjetas, metas, indicadores, plan, and patrones-gasto; legacy credito, ahorros, lectura, presupuesto, and patrones hashes resolve to the same task for at least one major application version",
@@ -1193,8 +1224,8 @@
           "path": "src/generated/tokens.css",
           "ownership": "generated",
           "status": "verified",
-          "identity_version": "3.3.0",
-          "manifest_hash": "sha256:7a765384ab7c1dfd267101cedaf107e1d6586d49e693c2c40a92d1bb77221aae"
+          "identity_version": "3.4.0",
+          "manifest_hash": "sha256:582547b8caa9668704043c9759e562b3c7eeab57d58f45ff24a11fd1b0198f23"
         },
         {
           "id": "brand-asset-mirror",
@@ -1202,8 +1233,8 @@
           "path": "public/generated/flowtracker-mark.svg",
           "ownership": "generated",
           "status": "verified",
-          "identity_version": "3.3.0",
-          "manifest_hash": "sha256:7a765384ab7c1dfd267101cedaf107e1d6586d49e693c2c40a92d1bb77221aae"
+          "identity_version": "3.4.0",
+          "manifest_hash": "sha256:582547b8caa9668704043c9759e562b3c7eeab57d58f45ff24a11fd1b0198f23"
         },
         {
           "id": "identity-reference-mirror",
@@ -1211,8 +1242,8 @@
           "path": "docs/generated/identity-reference.md",
           "ownership": "generated",
           "status": "verified",
-          "identity_version": "3.3.0",
-          "manifest_hash": "sha256:7a765384ab7c1dfd267101cedaf107e1d6586d49e693c2c40a92d1bb77221aae"
+          "identity_version": "3.4.0",
+          "manifest_hash": "sha256:582547b8caa9668704043c9759e562b3c7eeab57d58f45ff24a11fd1b0198f23"
         },
         {
           "id": "generation-record-mirror",
@@ -1220,8 +1251,8 @@
           "path": ".identity-build/generation-record.json",
           "ownership": "generated",
           "status": "verified",
-          "identity_version": "3.3.0",
-          "manifest_hash": "sha256:7a765384ab7c1dfd267101cedaf107e1d6586d49e693c2c40a92d1bb77221aae"
+          "identity_version": "3.4.0",
+          "manifest_hash": "sha256:582547b8caa9668704043c9759e562b3c7eeab57d58f45ff24a11fd1b0198f23"
         }
       ]
     },
@@ -1317,8 +1348,8 @@
       "path": "src/generated/tokens.css",
       "ownership": "generated",
       "status": "verified",
-      "identity_version": "3.3.0",
-      "manifest_hash": "sha256:7a765384ab7c1dfd267101cedaf107e1d6586d49e693c2c40a92d1bb77221aae"
+      "identity_version": "3.4.0",
+      "manifest_hash": "sha256:582547b8caa9668704043c9759e562b3c7eeab57d58f45ff24a11fd1b0198f23"
     },
     {
       "id": "brand-mark",
@@ -1326,8 +1357,8 @@
       "path": "public/generated/flowtracker-mark.svg",
       "ownership": "generated",
       "status": "verified",
-      "identity_version": "3.3.0",
-      "manifest_hash": "sha256:7a765384ab7c1dfd267101cedaf107e1d6586d49e693c2c40a92d1bb77221aae"
+      "identity_version": "3.4.0",
+      "manifest_hash": "sha256:582547b8caa9668704043c9759e562b3c7eeab57d58f45ff24a11fd1b0198f23"
     },
     {
       "id": "brand-wordmark",
@@ -1335,8 +1366,8 @@
       "path": "public/generated/flowtracker-lockup.svg",
       "ownership": "generated",
       "status": "verified",
-      "identity_version": "3.3.0",
-      "manifest_hash": "sha256:7a765384ab7c1dfd267101cedaf107e1d6586d49e693c2c40a92d1bb77221aae"
+      "identity_version": "3.4.0",
+      "manifest_hash": "sha256:582547b8caa9668704043c9759e562b3c7eeab57d58f45ff24a11fd1b0198f23"
     },
     {
       "id": "identity-reference",
@@ -1344,8 +1375,8 @@
       "path": "docs/generated/identity-reference.md",
       "ownership": "generated",
       "status": "verified",
-      "identity_version": "3.3.0",
-      "manifest_hash": "sha256:7a765384ab7c1dfd267101cedaf107e1d6586d49e693c2c40a92d1bb77221aae"
+      "identity_version": "3.4.0",
+      "manifest_hash": "sha256:582547b8caa9668704043c9759e562b3c7eeab57d58f45ff24a11fd1b0198f23"
     },
     {
       "id": "generation-record",
@@ -1353,8 +1384,8 @@
       "path": ".identity-build/generation-record.json",
       "ownership": "generated",
       "status": "verified",
-      "identity_version": "3.3.0",
-      "manifest_hash": "sha256:7a765384ab7c1dfd267101cedaf107e1d6586d49e693c2c40a92d1bb77221aae"
+      "identity_version": "3.4.0",
+      "manifest_hash": "sha256:582547b8caa9668704043c9759e562b3c7eeab57d58f45ff24a11fd1b0198f23"
     }
   ],
   "extensions": {
