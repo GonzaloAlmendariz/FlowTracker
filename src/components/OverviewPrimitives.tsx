@@ -189,11 +189,16 @@ export function HouseholdSplit({ rows, ruleLabel, targetLabel, missingLabel, fun
         </thead>
         <tbody>
           {rows.map((row) => (
+            /* `data-col` no es decorativo: a 320 px la tabla mide 308 dentro
+               de un panel de 288 con `overflow: hidden`, así que la columna
+               «Pendiente» —la cifra que más importa— quedaba recortada y sin
+               manera de alcanzarla. En el teléfono cada fila se apila y estos
+               rótulos son los que sustituyen a los encabezados. */
             <tr key={row.id}>
               <th scope="row">{row.name}</th>
-              <td>{row.dueLabel}</td>
-              <td>{row.depositedLabel}</td>
-              <td className={row.missingMinor > 0 ? "is-owing" : ""}>
+              <td data-col="Le corresponde">{row.dueLabel}</td>
+              <td data-col="Aportado">{row.depositedLabel}</td>
+              <td data-col="Pendiente" className={row.missingMinor > 0 ? "is-owing" : ""}>
                 {row.missingMinor === 0 ? "Al día" : row.missingLabel}
               </td>
             </tr>

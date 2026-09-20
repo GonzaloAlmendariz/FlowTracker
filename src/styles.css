@@ -5111,3 +5111,18 @@ html[data-text-zoom="high"] .dialog-actions > span { grid-column: 1; }
 .crash-actions { display: flex; flex-wrap: wrap; gap: var(--space-3); }
 .crash-actions button { min-height: var(--kit-touch-target); padding-inline: var(--space-5); }
 .crash-foot { color: var(--color-ink-muted); font: var(--text-foot) var(--font-body); }
+
+/* La tabla del reparto, en el teléfono, deja de ser una tabla.
+   A 320 px sus cuatro columnas medían 308 dentro de un panel de 288 con
+   `overflow: hidden`: «Pendiente» quedaba recortada y sin manera de llegar a
+   ella. Apilada, cada integrante es un bloque con sus tres cifras rotuladas,
+   que además es como se lee con el pulgar. */
+@media (max-width: 480px) {
+  .household-table thead { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .household-table, .household-table tbody, .household-table tr, .household-table th, .household-table td { display: block; width: auto; }
+  .household-table tr { padding: var(--space-3) 0; border-bottom: 1px solid var(--color-line-subtle); }
+  .household-table tr:last-child { border-bottom: 0; }
+  .household-table th[scope="row"] { padding: 0 0 var(--space-2); color: var(--color-ink-primary); font: 600 var(--text-note) var(--font-display); text-align: left; }
+  .household-table td { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); padding: var(--space-1) 0; text-align: right; }
+  .household-table td::before { content: attr(data-col); color: var(--color-ink-muted); font: var(--text-foot) var(--font-body); text-align: left; }
+}
