@@ -5142,3 +5142,10 @@ html[data-text-zoom="high"] .dialog-actions > span { grid-column: 1; }
 .household-sync-state dd { margin: 0; color: var(--color-ink-primary); font: 600 var(--text-note) var(--font-display); }
 .household-sync-limit, .household-sync-note { margin-top: var(--space-4); color: var(--color-ink-muted); font: var(--text-foot) var(--font-body); }
 .household-sync-name { margin-top: var(--space-4); }
+
+/* Mudar todo a otro navegador. Debajo del respaldo de un solo perfil y
+   separado por una línea: son dos actos distintos y confundirlos deja a
+   alguien creyendo que se llevó la casa cuando se llevó un perfil. */
+.backup-full { display: grid; gap: var(--space-2); margin-top: var(--space-5); padding-top: var(--space-5); border-top: 1px solid var(--color-line-subtle); }
+.backup-full h3 { margin: 0; color: var(--color-ink-primary); font: 600 var(--text-note) var(--font-display); }
+.backup-full p { margin: 0; color: var(--color-ink-secondary); font: var(--text-foot) var(--font-body); }

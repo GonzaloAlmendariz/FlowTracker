@@ -868,6 +868,8 @@ export function Gallery({ doc }: { doc: ProfileDocument }) {
             <div className="settings-grid lab-full kit-data-resilience">
               <DataResilienceWorkspace
                 onExport={() => undefined}
+                  onExportEverything={() => undefined}
+                  onRestoreEverything={() => undefined}
                 onInspectBackup={async () => ({ data: doc, movementCount: 23 })}
                 onRestore={() => true}
                 onReset={() => true}
