@@ -793,7 +793,6 @@ export function Gallery({ doc }: { doc: ProfileDocument }) {
             <div className="lab-full kit-touch-bar-specimen">
               <MobileTabBar
                 items={kitRailItems}
-                primaryIds={["overview", "gastos", "analisis", "cuentas"]}
                 activeId={kitTouchRoute}
                 onNavigate={(id) => setKitTouchRoute(id)}
                 preview

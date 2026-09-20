@@ -5,8 +5,8 @@
     "name": "FlowTracker",
     "mode": "evolution",
     "status": "approved",
-    "version": "3.2.0",
-    "manifest_hash": "sha256:f3f05a70c434da3610af1e6d54d70cefc43ee63a9e9ac841532786c37ee81fa4",
+    "version": "3.3.0",
+    "manifest_hash": "sha256:7a765384ab7c1dfd267101cedaf107e1d6586d49e693c2c40a92d1bb77221aae",
     "owners": [
       "User / product owner"
     ]
@@ -215,6 +215,17 @@
         "He states his worry as: the web version they open on their phones may not show the information they need",
         "Measurement contradicts the worry about content and confirms a worse one about access: all thirteen routes render at 390 CSS pixels with no horizontal overflow and no runtime errors, while zero top-level destinations are reachable by tapping, because the rail hides below 760 pixels and the only entry point is a control labelled with a keyboard shortcut whose tap raises the on-screen keyboard over the destination list",
         "Offered a bottom bar of four destinations plus an overflow, a sheet opened from the top bar, or only relabelling the command palette, he chose the bottom bar, having been told it amends the rule that forbids bottom navigation and needs this gate"
+      ]
+    },
+    {
+      "id": "evidence-touch-bar-swipe-2026-09-19",
+      "type": "brief",
+      "location": "Conversation with the product owner, 2026-09-19, testing the built app on his own iPhone",
+      "confidence": "canonical",
+      "findings": [
+        "Using the five-slot bar on his phone, the product owner asked for the destinations to be swipeable along the bar itself rather than restricted behind an overflow control",
+        "He states the same for the second-level tabs, which wrap into a block that takes half the screen before any content is visible",
+        "His words: modificar menu de opciones para que sea deslizables en la barra inferior no restringidas bajo un mas; ademas los subgrupos ocupan la mitad de la pantalla"
       ]
     }
   ],
@@ -447,6 +458,23 @@
         "The touch bar carries at most five slots and never becomes a second rail: it exposes the daily destinations plus one overflow owner that reaches every remaining route, and it appears only where the rail is hidden",
         "The touch bar never duplicates a level the contextual tabs already own, and it never becomes a place to do what Add movement owns",
         "Switching local space stays reachable on the touch surface, because without the rail it is the only door between a personal book and the shared one"
+      ]
+    },
+    {
+      "id": "decision-touch-bar-is-swipeable",
+      "gate": "system",
+      "owner": "User / product owner",
+      "timestamp": "2026-09-19T00:00:00-05:00",
+      "rationale": "The five-slot bar with a single overflow owner was decided before anyone had used it on a phone. Using it, the owner found the overflow a restriction rather than a convenience: four destinations were visible and five were hidden behind a control that says nothing about what it holds. The bar becomes one swipeable row carrying every top-level route, and the swipe is itself the overflow: the region is bounded, what exceeds it is reachable by dragging, and nothing is hidden behind a name. The same applies to the second-level tabs, which wrapped into a block that pushed the content off the screen before it could be read. What the swipe costs is discoverability, and that is paid back explicitly: the active destination is scrolled into view, the row snaps, and the edge fades so the row reads as continuing.",
+      "status": "approved",
+      "evidence_ids": [
+        "evidence-touch-bar-swipe-2026-09-19"
+      ],
+      "conditions": [
+        "compile-app-identity must regenerate the manifest hash and every mirrored artifact before this version is called reproducible",
+        "The swipe is the overflow owner: every top-level route stays reachable by dragging the bar, with no destination behind a named control",
+        "The active destination is always brought into view, so the row never opens on a position that hides where the person is",
+        "A bounded row that scrolls must show that it continues: an edge treatment, never a silent cut"
       ]
     }
   ],
@@ -1058,7 +1086,7 @@
   },
   "architecture": {
     "navigation": {
-      "principle": "A governed 208px expandable app rail owns eight stable top-level routes, plus a ninth that exists only while a shared profile is active; where the rail cannot be shown — the touch surface below 760 pixels — a five-slot bottom bar owns the same routes through four daily destinations and one overflow owner, never both at once; contextual tabs own task-specific second levels; canonical hashes preserve location, aliases preserve continuity, and no navigation level is duplicated.",
+      "principle": "A governed 208px expandable app rail owns eight stable top-level routes, plus a ninth that exists only while a shared profile is active; where the rail cannot be shown — the touch surface below 760 pixels — one swipeable bottom row carries the same routes, with the drag itself as the overflow owner, never both at once; contextual tabs own task-specific second levels; canonical hashes preserve location, aliases preserve continuity, and no navigation level is duplicated.",
       "rules": [
         "Desktop top-level order is Overview, Income, Expenses, Accounts, Cards, Goals, Analysis, and Settings; a shared profile inserts Household in second position, directly after Overview; the current route uses its governed domain hue with icon and text",
         "Expenses owns Movements plus Categories and plans; Analysis owns Indicators, Trends, Plan versus actual, Spending patterns, and Reports; Settings owns Appearance, Profiles, and Data and backup",
@@ -1069,7 +1097,7 @@
         "Month context is decided by route and subtab: expense movements are monthly, while global Categories and plans never display or calculate an implicit hidden period",
         "Add movement remains the primary global command and uses separate income and expense modes inside its dialog",
         "Both approved pointer windows retain the desktop rail and desktop Add command, and no bottom navigation duplicates top-level routes there; the prohibition binds the rail's own windows and does not reach the touch surface, where the rail is hidden and there is nothing to duplicate",
-        "Below 760 pixels the rail is replaced, not merely hidden: a bottom bar exposes four daily destinations — Overview, Household when the profile is shared, Expenses, and Analysis — plus one overflow owner that reaches every remaining top-level route, and the active local space stays switchable from the top bar because without the rail it is the only door between a personal book and the shared one",
+        "Below 760 pixels the rail is replaced, not merely hidden: one bottom row carries every top-level route in the rail's own order, scrolled horizontally rather than hidden behind a named control, with the active destination brought into view and the row's edge showing that it continues; the second-level tabs follow the same rule instead of wrapping into a block that displaces the content; and the active local space stays switchable from the top bar because without the rail it is the only door between a personal book and the shared one",
         "Route and tab changes preserve selected month and user data state, support reload plus browser back and forward, and expose one accessible current destination"
       ]
     },
@@ -1131,7 +1159,7 @@
         "Dense tables preserve their columns and exact values at both desktop widths; vertical overflow belongs to the page rather than an internal table scroller",
         "At 1366x641 analytical panels use vertical economy and document order without collapsing into a mobile navigation or touch composition",
         "The same Windows-safe CSS runs cross-platform: no real vibrancy, network-fetched font, OS-private icon, or platform-only blur is required; the bundled Montserrat files and system fallbacks travel with the build",
-        "Below 760 pixels the composition is touch-first: the rail gives way to a five-slot bottom bar, every chrome control answers a 44px target, and bounded surfaces measure themselves against the dynamic viewport so a browser's own bars never cover a primary action"
+        "Below 760 pixels the composition is touch-first: the rail gives way to one swipeable bottom row, bounded rows of peers scroll rather than wrap, every chrome control answers a 44px target, and bounded surfaces measure themselves against the VISUAL viewport so neither the browser's own bars nor the on-screen keyboard can cover a primary action"
       ],
       "status": "verified"
     }
@@ -1165,8 +1193,8 @@
           "path": "src/generated/tokens.css",
           "ownership": "generated",
           "status": "verified",
-          "identity_version": "3.2.0",
-          "manifest_hash": "sha256:f3f05a70c434da3610af1e6d54d70cefc43ee63a9e9ac841532786c37ee81fa4"
+          "identity_version": "3.3.0",
+          "manifest_hash": "sha256:7a765384ab7c1dfd267101cedaf107e1d6586d49e693c2c40a92d1bb77221aae"
         },
         {
           "id": "brand-asset-mirror",
@@ -1174,8 +1202,8 @@
           "path": "public/generated/flowtracker-mark.svg",
           "ownership": "generated",
           "status": "verified",
-          "identity_version": "3.2.0",
-          "manifest_hash": "sha256:f3f05a70c434da3610af1e6d54d70cefc43ee63a9e9ac841532786c37ee81fa4"
+          "identity_version": "3.3.0",
+          "manifest_hash": "sha256:7a765384ab7c1dfd267101cedaf107e1d6586d49e693c2c40a92d1bb77221aae"
         },
         {
           "id": "identity-reference-mirror",
@@ -1183,8 +1211,8 @@
           "path": "docs/generated/identity-reference.md",
           "ownership": "generated",
           "status": "verified",
-          "identity_version": "3.2.0",
-          "manifest_hash": "sha256:f3f05a70c434da3610af1e6d54d70cefc43ee63a9e9ac841532786c37ee81fa4"
+          "identity_version": "3.3.0",
+          "manifest_hash": "sha256:7a765384ab7c1dfd267101cedaf107e1d6586d49e693c2c40a92d1bb77221aae"
         },
         {
           "id": "generation-record-mirror",
@@ -1192,8 +1220,8 @@
           "path": ".identity-build/generation-record.json",
           "ownership": "generated",
           "status": "verified",
-          "identity_version": "3.2.0",
-          "manifest_hash": "sha256:f3f05a70c434da3610af1e6d54d70cefc43ee63a9e9ac841532786c37ee81fa4"
+          "identity_version": "3.3.0",
+          "manifest_hash": "sha256:7a765384ab7c1dfd267101cedaf107e1d6586d49e693c2c40a92d1bb77221aae"
         }
       ]
     },
@@ -1289,8 +1317,8 @@
       "path": "src/generated/tokens.css",
       "ownership": "generated",
       "status": "verified",
-      "identity_version": "3.2.0",
-      "manifest_hash": "sha256:f3f05a70c434da3610af1e6d54d70cefc43ee63a9e9ac841532786c37ee81fa4"
+      "identity_version": "3.3.0",
+      "manifest_hash": "sha256:7a765384ab7c1dfd267101cedaf107e1d6586d49e693c2c40a92d1bb77221aae"
     },
     {
       "id": "brand-mark",
@@ -1298,8 +1326,8 @@
       "path": "public/generated/flowtracker-mark.svg",
       "ownership": "generated",
       "status": "verified",
-      "identity_version": "3.2.0",
-      "manifest_hash": "sha256:f3f05a70c434da3610af1e6d54d70cefc43ee63a9e9ac841532786c37ee81fa4"
+      "identity_version": "3.3.0",
+      "manifest_hash": "sha256:7a765384ab7c1dfd267101cedaf107e1d6586d49e693c2c40a92d1bb77221aae"
     },
     {
       "id": "brand-wordmark",
@@ -1307,8 +1335,8 @@
       "path": "public/generated/flowtracker-lockup.svg",
       "ownership": "generated",
       "status": "verified",
-      "identity_version": "3.2.0",
-      "manifest_hash": "sha256:f3f05a70c434da3610af1e6d54d70cefc43ee63a9e9ac841532786c37ee81fa4"
+      "identity_version": "3.3.0",
+      "manifest_hash": "sha256:7a765384ab7c1dfd267101cedaf107e1d6586d49e693c2c40a92d1bb77221aae"
     },
     {
       "id": "identity-reference",
@@ -1316,8 +1344,8 @@
       "path": "docs/generated/identity-reference.md",
       "ownership": "generated",
       "status": "verified",
-      "identity_version": "3.2.0",
-      "manifest_hash": "sha256:f3f05a70c434da3610af1e6d54d70cefc43ee63a9e9ac841532786c37ee81fa4"
+      "identity_version": "3.3.0",
+      "manifest_hash": "sha256:7a765384ab7c1dfd267101cedaf107e1d6586d49e693c2c40a92d1bb77221aae"
     },
     {
       "id": "generation-record",
@@ -1325,8 +1353,8 @@
       "path": ".identity-build/generation-record.json",
       "ownership": "generated",
       "status": "verified",
-      "identity_version": "3.2.0",
-      "manifest_hash": "sha256:f3f05a70c434da3610af1e6d54d70cefc43ee63a9e9ac841532786c37ee81fa4"
+      "identity_version": "3.3.0",
+      "manifest_hash": "sha256:7a765384ab7c1dfd267101cedaf107e1d6586d49e693c2c40a92d1bb77221aae"
     }
   ],
   "extensions": {

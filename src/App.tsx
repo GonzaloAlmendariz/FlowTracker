@@ -90,7 +90,6 @@ import { parseBackup } from "./data/schema";
 import {
   NAVIGATION,
   SHARED_PROFILE_ROUTES,
-  TOUCH_PRIMARY_ROUTES,
   ROUTE_TITLES,
   defaultTabForRoute,
   isMonthScoped,
@@ -562,7 +561,7 @@ export default function App() {
         onOpenProfiles={openProfileHub}
       />
 
-      <MobileTabBar items={availableNavItems} primaryIds={TOUCH_PRIMARY_ROUTES} activeId={route} onNavigate={navigate} />
+      <MobileTabBar items={availableNavItems} activeId={route} onNavigate={navigate} />
 
       <DesktopAccessibilityToolbar profileInitials={activeProfileInitials} profileName={activeProfileName} onHome={() => navigate("overview")} onOpenCommand={() => setCmdOpen(true)} onAdd={() => openMovement("expense")} onOpenProfiles={openProfileHub} />
 

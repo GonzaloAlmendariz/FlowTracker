@@ -36,8 +36,8 @@
   --kit-kpi-label-size: var(--text-foot);
   --kit-kpi-value-size: var(--text-display);
   --kit-touch-target: 44px;
+  --kit-touch-bar-slot: 76px;
   --kit-touch-specimen-width: 390px;
-  --kit-touch-specimen-sheet: 220px;
   --kit-module-row-height: 72px;
   --kit-chrome-height: 58px;
   --kit-chrome-compact-height: 52px;
@@ -159,8 +159,7 @@
     var(--material-chrome);
 }
 
-:root[data-theme="dark"] .bottom-nav a.current,
-:root[data-theme="dark"] .bottom-nav .mobile-more.current {
+:root[data-theme="dark"] .bottom-nav a.current {
   color: var(--color-ink-primary);
   background: color-mix(in srgb, var(--color-accent-olive) 18%, transparent);
 }
@@ -1026,30 +1025,17 @@ html[data-text-zoom="high"] .ov-calendar.is-expanded .ov-cal-inspector { grid-co
 .bottom-nav { display: none; }
 /* Mientras el teclado está abierto la barra se retira: apilada sobre el teclado
    sólo tapa el formulario que se está llenando. */
-:root[data-keyboard="open"] .bottom-nav,
-:root[data-keyboard="open"] .mobile-more-sheet,
-:root[data-keyboard="open"] .mobile-more-scrim { display: none; }
+:root[data-keyboard="open"] .bottom-nav { display: none; }
 
 /* Espécimen del Kit: la barra táctil vive fijada al borde inferior del visor,
    así que fuera de su medio hay que traerla al flujo para poder enseñarla. */
-.kit-touch-bar-specimen { position: relative; width: min(100%, var(--kit-touch-specimen-width)); min-height: calc(var(--kit-touch-specimen-sheet) + var(--kit-module-row-height)); margin-inline: auto; overflow: hidden; border: 1px solid var(--color-line-subtle); border-radius: var(--radius-panel); background: var(--color-surface-canvas); display: flex; flex-direction: column; justify-content: flex-end; }
-.bottom-nav.kit-touch-bar-preview { position: static; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); min-height: var(--kit-module-row-height); padding: var(--space-1) var(--space-2); border: 0; border-top: 1px solid var(--color-line-subtle); background: var(--color-surface-paper); align-items: stretch; }
-.bottom-nav.kit-touch-bar-preview a,
-.bottom-nav.kit-touch-bar-preview .mobile-more { min-width: 0; min-height: var(--kit-touch-target); padding: var(--space-2) var(--space-1) var(--space-1); border: 0; border-top: var(--stroke-signature) solid transparent; background: transparent; color: var(--color-ink-muted); display: grid; justify-items: center; align-content: center; gap: var(--space-1); font: 600 var(--text-micro) var(--font-body); text-align: center; cursor: pointer; }
-.bottom-nav.kit-touch-bar-preview a svg,
-.bottom-nav.kit-touch-bar-preview .mobile-more svg { width: var(--kit-icon-md); height: var(--kit-icon-md); }
-.bottom-nav.kit-touch-bar-preview a.current,
-.bottom-nav.kit-touch-bar-preview .mobile-more.current { border-top-color: var(--color-accent-olive); color: var(--color-ink-primary); background: var(--color-surface-olive-tint); }
-/* La estructura interna de la hoja vive fuera de la consulta de medios: la
-   necesitan por igual el teléfono y el espécimen del Kit, que se enseña a
-   anchura de escritorio. Dentro del @media queda sólo dónde se coloca. */
-.mobile-more-head { min-height: var(--kit-touch-target); display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); margin-bottom: var(--space-3); }
-.mobile-more-head p { margin: 0; font: 650 var(--text-micro) var(--font-display); letter-spacing: .06em; text-transform: uppercase; color: var(--color-ink-muted); }
-.mobile-more-list { display: grid; gap: var(--space-1); }
-.mobile-more-list a { min-height: var(--kit-touch-target); padding: var(--space-2) var(--space-3); border-radius: var(--radius-control); display: grid; grid-template-columns: var(--space-6) minmax(0, 1fr); align-items: center; gap: var(--space-3); color: var(--color-ink-primary); font: var(--text-body) var(--font-body); }
-.mobile-more-list a svg { width: var(--kit-icon-md); height: var(--kit-icon-md); }
-.mobile-more-list a.current { background: var(--color-surface-olive-tint); font-weight: 650; }
-.mobile-more-sheet.kit-touch-sheet-preview { position: absolute; inset: auto 0 var(--kit-module-row-height) 0; max-height: var(--kit-touch-specimen-sheet); overflow-y: auto; padding: var(--space-4); border-top: 1px solid var(--color-line-subtle); background: var(--color-surface-paper); box-shadow: none; }
+.kit-touch-bar-specimen { position: relative; width: min(100%, var(--kit-touch-specimen-width)); margin-inline: auto; overflow: hidden; border: 1px solid var(--color-line-subtle); border-radius: var(--radius-panel); background: var(--color-surface-canvas); }
+.bottom-nav.kit-touch-bar-preview { position: static; display: flex; gap: var(--space-1); min-height: var(--kit-module-row-height); padding: var(--space-1) var(--space-2); border: 0; border-top: 1px solid var(--color-line-subtle); background: var(--color-surface-paper); align-items: stretch; overflow-x: auto; scrollbar-width: none; mask-image: linear-gradient(to right, transparent 0, #000 var(--space-4), #000 calc(100% - var(--space-4)), transparent 100%); }
+.bottom-nav.kit-touch-bar-preview::-webkit-scrollbar { display: none; }
+.bottom-nav.kit-touch-bar-preview a { flex: 0 0 auto; min-width: var(--kit-touch-bar-slot); min-height: var(--kit-touch-target); padding: var(--space-2) var(--space-2) var(--space-1); border: 0; border-radius: var(--radius-control); background: transparent; color: var(--color-ink-muted); display: grid; justify-items: center; align-content: center; gap: var(--space-1); font: 600 var(--text-micro) var(--font-body); text-align: center; cursor: pointer; }
+.bottom-nav.kit-touch-bar-preview a svg { width: var(--kit-icon-md); height: var(--kit-icon-md); }
+.bottom-nav.kit-touch-bar-preview a.current { color: var(--color-ink-primary); background: var(--color-surface-olive-tint); box-shadow: inset 0 var(--stroke-signature) 0 var(--color-accent-olive); }
+
 .compact-subtabs {
   display: none;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -1165,23 +1151,20 @@ html[data-text-zoom="high"] .ov-calendar.is-expanded .ov-cal-inspector { grid-co
   .settings-grid, .plan-grid { min-height: 0; align-items: start; }
   .backup-actions > button { flex: 1 1 var(--kit-kpi-track); }
   .backup-error, .backup-confirm { grid-template-columns: 1fr; }.backup-error strong, .backup-error span, .backup-error button, .backup-confirm > * { grid-column: 1; grid-row: auto; }.backup-error button { justify-self: start; }.backup-confirm > button { width: 100%; white-space: normal; }
-  /* Barra táctil (identidad 3.2.0). Sustituye al riel, no convive con él.
-     Los huecos se reparten solos: cinco con perfil compartido, cuatro sin él. */
-  .bottom-nav { position: fixed; z-index: var(--kit-layer-bottom-navigation); inset: auto 0 var(--visual-bottom, 0px) 0; min-height: var(--kit-module-row-height); padding: var(--space-1) max(var(--space-2), env(safe-area-inset-right)) max(var(--space-1), env(safe-area-inset-bottom)) max(var(--space-2), env(safe-area-inset-left)); border-top: 1px solid var(--color-line-subtle); background: var(--color-surface-paper); display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); align-items: stretch; }
-  .bottom-nav a,
-  .bottom-nav .mobile-more { min-width: 0; min-height: var(--kit-touch-target); padding: var(--space-2) var(--space-1) var(--space-1); border: 0; border-top: var(--stroke-signature) solid transparent; border-radius: 0; background: transparent; color: var(--color-ink-muted); display: grid; justify-items: center; align-content: center; gap: var(--space-1); font: var(--text-micro) var(--font-display); text-align: center; cursor: pointer; }
-  .bottom-nav a svg,
-  .bottom-nav .mobile-more svg { width: var(--kit-icon-md); height: var(--kit-icon-md); }
-  .bottom-nav a > span,
-  .bottom-nav .mobile-more > span { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  /* La marca de «dónde estoy» es el borde superior de la propia celda: un
-     rasgo de la rejilla, no una pieza flotante colocada a ojo. */
-  .bottom-nav a.current,
-  .bottom-nav .mobile-more.current { border-top-color: var(--color-accent-olive); color: var(--color-ink-primary); background: var(--color-surface-olive-tint); }
+  /* Barra táctil (identidad 3.3.0). Sustituye al riel, no convive con él.
+     Lleva TODAS las rutas en una fila que se desliza: el arrastre es el
+     desbordamiento, y nada queda detrás de un «Más» que no dice qué guarda.
+     El velo de los bordes es lo que cuenta que la fila continúa. */
+  .bottom-nav { position: fixed; z-index: var(--kit-layer-bottom-navigation); inset: auto 0 var(--visual-bottom, 0px) 0; min-height: var(--kit-module-row-height); padding: var(--space-1) max(var(--space-2), env(safe-area-inset-right)) max(var(--space-1), env(safe-area-inset-bottom)) max(var(--space-2), env(safe-area-inset-left)); border-top: 1px solid var(--color-line-subtle); background: var(--color-surface-paper); display: flex; gap: var(--space-1); align-items: stretch; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x proximity; scroll-padding-inline: var(--space-4); scrollbar-width: none; -webkit-overflow-scrolling: touch; mask-image: linear-gradient(to right, transparent 0, #000 var(--space-4), #000 calc(100% - var(--space-4)), transparent 100%); }
+  .bottom-nav::-webkit-scrollbar { display: none; }
+  .bottom-nav a { flex: 0 0 auto; min-width: var(--kit-touch-bar-slot); min-height: var(--kit-touch-target); padding: var(--space-2) var(--space-2) var(--space-1); border: 0; border-radius: var(--radius-control); background: transparent; color: var(--color-ink-muted); display: grid; justify-items: center; align-content: center; gap: var(--space-1); font: var(--text-micro) var(--font-display); text-align: center; scroll-snap-align: center; cursor: pointer; }
+  .bottom-nav a svg { width: var(--kit-icon-md); height: var(--kit-icon-md); }
+  .bottom-nav a > span { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* La celda activa es una pastilla con el radio de la escala, no un bloque de
+     esquinas rectas: la identidad redondea, y un resaltado cuadrado se lee como
+     algo que se olvidó de redondear. */
+  .bottom-nav a.current { color: var(--color-ink-primary); background: var(--color-surface-olive-tint); box-shadow: inset 0 var(--stroke-signature) 0 var(--color-accent-olive); }
 
-  /* El dueño del desbordamiento: una hoja con el resto de las secciones. */
-  .mobile-more-scrim { position: fixed; z-index: var(--kit-layer-bottom-navigation); inset: 0; width: 100%; padding: 0; border: 0; background: color-mix(in srgb, var(--color-ink-primary) 38%, transparent); cursor: pointer; }
-  .mobile-more-sheet { position: fixed; z-index: calc(var(--kit-layer-bottom-navigation) + 1); inset: auto 0 calc(var(--visual-bottom, 0px) + var(--kit-module-row-height) + max(var(--space-0), env(safe-area-inset-bottom))) 0; max-height: 60dvh; overflow-y: auto; padding: var(--space-4) max(var(--space-4), env(safe-area-inset-left)) var(--space-4) max(var(--space-4), env(safe-area-inset-right)); border-top: var(--border-structural); background: var(--color-surface-paper); box-shadow: var(--shadow-floating); animation: sheet-in var(--motion-panel) var(--ease-out) both; }
   .dialog-backdrop { padding: 0; align-items: end; }.movement-dialog { width: 100%; max-height: calc(100dvh - var(--space-6)); border-bottom: 0; animation-name: dialog-in; }.dialog-actions { grid-template-columns: 1fr 1fr; }.dialog-actions > span { grid-column: 1 / -1; }.dialog-actions .button-primary, .dialog-actions .button-secondary { width: 100%; }
   .toast { right: var(--space-3); bottom: calc(var(--kit-module-row-height) + var(--space-4)); width: calc(100vw - var(--space-6)); }
 }
@@ -2145,25 +2128,30 @@ button svg,
     backdrop-filter: blur(var(--kit-material-blur)) saturate(1.08);
   }
   .bottom-nav a,
-  .bottom-nav .mobile-more { font: 600 var(--text-micro) var(--font-body); }
   /* Esta capa material sólo cambia el ACABADO. El marcador de ruta activa
      sigue siendo el borde superior de la celda, que es lo que la hace legible
      de un vistazo; pintar sólo el fondo lo perdía. */
   .bottom-nav a.current,
-  .bottom-nav .mobile-more.current { border-top-color: var(--color-accent-olive); color: var(--color-accent-olive); background: color-mix(in srgb, var(--color-accent-olive) 8%, transparent); }
   .movement-dialog { border-radius: var(--radius-overlay) var(--radius-overlay) 0 0; }
-  /* Las pestañas envuelven, y el último renglón se reparte lo que queda: con
-     tres pestañas la tercera ocupa su fila entera en vez de quedar huérfana
-     centrada a media anchura, que es lo que se veía en Hogar y en Crédito. */
+  /* Los subgrupos siguen la misma regla que la barra: UNA fila que se desliza.
+     Envueltas, las nueve pestañas de Análisis ocupaban media pantalla antes de
+     que se leyera una sola cifra. */
   .compact-subtabs {
     display: flex;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x proximity;
+    scroll-padding-inline: var(--space-3);
+    scrollbar-width: none;
+    mask-image: linear-gradient(to right, transparent 0, #000 var(--space-3), #000 calc(100% - var(--space-3)), transparent 100%);
   }
-  .compact-subtabs button { flex: 1 1 calc(25% - var(--space-1)); }
+  .compact-subtabs::-webkit-scrollbar { display: none; }
+  .compact-subtabs button { flex: 0 0 auto; scroll-snap-align: center; white-space: nowrap; }
 }
 
 @media (max-width: 520px) {
-  .compact-subtabs button { flex-basis: calc(50% - var(--space-1)); }
+  .compact-subtabs { scroll-padding-inline: var(--space-2); }
   .overview-grid { gap: var(--space-3); }
   .page-intro .month-selector { width: auto; max-width: 58vw; margin-left: auto; font-size: inherit; }
   .page-intro .month-step { flex: 0 0 var(--control-height); width: var(--control-height); }

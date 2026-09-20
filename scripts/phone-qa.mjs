@@ -159,37 +159,56 @@ for (const width of PHONES) {
   await context.close();
 }
 
-// 5 · Toda ruta de primer nivel se alcanza TOCANDO: en la barra táctil o tras
-//     su único dueño de desbordamiento. Sin escribir la URL y sin idioma de
-//     teclado. Es la invariante que identidad 3.2.0 declara para esta
-//     plataforma, y antes de la barra el número era cero.
+// 5 · Toda ruta de primer nivel está EN la barra, sin nada detrás de un nombre,
+//     y lo que no cabe se alcanza arrastrando. Identidad 3.3.0: el deslizamiento
+//     es el dueño del desbordamiento. Antes de la barra el número era cero; con
+//     un «Más» eran cuatro a la vista y cinco escondidas.
 {
   const { context, page } = await open(390);
   await enter(page, "#inicio/tarjetas");
   const bar = page.getByRole("navigation", { name: "Navegación del teléfono" });
   const direct = await bar.locator('a[href^="#"]').evaluateAll((nodes) => nodes.map((node) => node.getAttribute("href")));
-  const moreButton = page.getByRole("button", { name: "Más" });
-  let behindOverflow = [];
-  let sheet = { opens: false, closesWithEscape: false };
-  if (await moreButton.count() > 0) {
-    await moreButton.click();
-    const panel = page.getByRole("dialog", { name: "Las demás secciones" });
-    sheet.opens = await panel.count() > 0;
-    behindOverflow = await panel.locator('a[href^="#"]').evaluateAll((nodes) => nodes.map((node) => node.getAttribute("href")));
-    await page.keyboard.press("Escape");
-    await page.waitForTimeout(150);
-    sheet.closesWithEscape = await page.getByRole("dialog", { name: "Las demás secciones" }).count() === 0;
-  }
   // Lo que el riel ofrecería en este mismo perfil es la vara de medir.
   const expected = await page.evaluate(() => [...document.querySelectorAll(".sidebar-primary-nav a, .sidebar-settings-nav a")]
     .map((node) => node.getAttribute("href")?.split("/")[0]).filter(Boolean));
-  const reachable = new Set([...direct, ...behindOverflow].map((href) => href.split("/")[0]));
+  const reachable = new Set(direct.map((href) => href.split("/")[0]));
   const missing = expected.filter((href) => !reachable.has(href));
-  record("phone-every-route-reachable-by-tap", missing.length === 0 && sheet.opens && sheet.closesWithEscape,
-    { direct, behindOverflow, missing, sheet, expected });
-  // La barra no se convierte en un segundo riel: cinco huecos como mucho.
-  const slots = await bar.locator("a, button").count();
-  record("phone-touch-bar-at-most-five-slots", slots > 0 && slots <= 5, { slots });
+  const escondidas = await bar.locator("button").count();
+  record("phone-every-route-in-the-bar", missing.length === 0 && escondidas === 0,
+    { direct, missing, controlesQueEsconden: escondidas, expected });
+
+  // Se desliza de verdad, y el borde cuenta que continúa.
+  const fila = await bar.evaluate((node) => {
+    const style = getComputedStyle(node);
+    return { desborda: node.scrollWidth > node.clientWidth + 2, overflowX: style.overflowX,
+      velo: style.maskImage !== "none" || style.webkitMaskImage !== "none", snap: style.scrollSnapType };
+  });
+  record("phone-touch-bar-scrolls", fila.desborda && /auto|scroll/.test(fila.overflowX) && fila.velo, fila);
+
+  // Y se abre mostrando dónde estás, no un tramo cualquiera.
+  await page.goto(`${baseUrl}/#settings/apariencia`, { waitUntil: "networkidle" });
+  await page.waitForTimeout(350);
+  const activa = await page.evaluate(() => {
+    const nav = document.querySelector(".bottom-nav");
+    const current = nav?.querySelector("a.current");
+    if (!nav || !current) return { visible: false };
+    const n = nav.getBoundingClientRect(); const c = current.getBoundingClientRect();
+    return { visible: c.left >= n.left - 1 && c.right <= n.right + 1, etiqueta: current.textContent.trim() };
+  });
+  record("phone-active-destination-in-view", activa.visible, activa);
+
+  // Los subgrupos, la misma regla: una fila que se desliza, no un bloque que
+  // desplaza el contenido antes de que se lea una cifra.
+  await page.goto(`${baseUrl}/#analisis/indicadores`, { waitUntil: "networkidle" });
+  await page.waitForTimeout(350);
+  const sub = await page.evaluate(() => {
+    const tabs = document.querySelector(".compact-subtabs");
+    if (!tabs) return { hay: false };
+    const style = getComputedStyle(tabs);
+    return { hay: true, alto: Math.round(tabs.getBoundingClientRect().height), porcentajeDePantalla: Math.round((tabs.getBoundingClientRect().height / innerHeight) * 100),
+      wrap: style.flexWrap, overflowX: style.overflowX };
+  });
+  record("phone-subtabs-are-one-row", sub.hay && sub.wrap === "nowrap" && /auto|scroll/.test(sub.overflowX) && sub.porcentajeDePantalla <= 15, sub);
   await context.close();
 }
 
