@@ -1,6 +1,6 @@
 # Publicar FlowTracker en Cloudflare
 
-Validado el 2026-09-19 hasta donde llega sin credenciales: el despliegue en seco
+Validado el 2026-09-20 hasta donde llega sin credenciales: el despliegue en seco
 pasa limpio y los tres bindings se resuelven. Lo que falta es autenticarse, y eso
 es de Gonzalo.
 
@@ -53,13 +53,48 @@ el equipo de siempre, y **Restaurar respaldo** en el navegador nuevo.
 
 ## Lo que publicar NO resuelve
 
-Que tu teléfono y el de Renzo compartan el libro de la casa. Eso no es hosting:
-el sync actual **rechaza los perfiles compartidos** por diseño
-(`controller.ts:252` y `:447`) y sólo conoce los roles `desktop` y
-`phone-capture` de una misma persona. Los cimientos existen —directorio de
-personas y dispositivos, membresías con roles, `sealWorkspaceKeyForDevice` para
-entregar la clave a otro— pero falta el controlador que los use y la interfaz
-para invitar. Es trabajo de producto y va aparte.
+Nada de lo que hoy falte. Esta sección decía, hasta el 2026-09-20, que el libro
+de la casa no podía cruzar entre dos teléfonos. Ya cruza: ver abajo.
+
+## La casa en los dos teléfonos
+
+Es una función aparte del emparejamiento personal, y tiene que serlo. El sobre
+de emparejamiento personal entrega la clave del espacio **y una clave privada
+de firma**: sirve para conectar tu propio teléfono contigo mismo, y dárselo a
+otra persona la vuelve indistinguible de ti, sin revocación posible. Por eso
+`controller.ts` sigue rechazando los perfiles compartidos, y ese rechazo se
+queda.
+
+La casa usa el mismo motor de sincronización y otro modo de entrar
+(`src/sync/household/`):
+
+1. Quien crea el espacio lo hace desde **Ajustes › Teléfono y respaldo**, con
+   la casa activa. Da su nombre, dice cuál de sus perfiles es él, y escribe el
+   código de activación avanzada. Sale un código de recuperación que se enseña
+   una sola vez.
+2. Quien entra genera su código desde su propio teléfono. Sus claves nacen ahí
+   y la privada no sale: es un `CryptoKey` no exportable. El código que pasa
+   sólo lleva mitades públicas.
+3. Quien creó el espacio pega ese código y devuelve la respuesta. Lleva la
+   clave de la casa **sellada contra ese teléfono** —reenviarla a otro no
+   sirve— y los tokens del relay cifrados bajo esa misma clave.
+4. Quien entra la pega y ya comparte el libro.
+
+El intercambio va de mano en mano y no por el relay, a propósito: añadirle
+endpoints de saludo al Worker era el coste grande y no hace falta para dos
+personas que se ven todos los días.
+
+**Lo que NO se comparte** es el libro personal de cada quien, y no por una
+regla que alguien pueda cambiar: es que no viaja. Sólo se sincroniza el espacio
+de la casa (ADR-0005 L46).
+
+Verificado de punta a punta con dos navegadores y el relay de verdad:
+`npm run qa:hogar-sync`.
+
+**Un límite que conviene saber**: la casa se pone al día mientras la estás
+mirando. Si registras algo en tu libro personal, sale la próxima vez que abras
+la casa. Es el mismo límite que ya tiene el sync personal y la pantalla lo
+dice.
 
 ## Antes de activar la sincronización
 

@@ -3,9 +3,11 @@
 FlowTracker is a **local-first personal-finance web app** (React 19 + Vite + TypeScript,
 `es-PE` / PEN). It records income and expenses, distinguishes fixed vs. flexible spending,
 personalizes categories/budgets, and shows balances, debt, goals, composition and reports —
-without being accounting software, a bank dashboard, or an Apple imitation. No server today;
-data lives in the browser. Profiles are local; cross-device sync remains designed but is not a
-published product destination (see the ADRs).
+without being accounting software, a bank dashboard, or an Apple imitation. Data lives in the
+browser; the Cloudflare Worker serves the app and an end-to-end-encrypted relay. Personal sync
+(one person, their own devices) and **household sync** (two people sharing the house ledger,
+`src/sync/household/`) both work; the personal pairing bundle still refuses shared profiles by
+design, and that refusal stays (see `docs/sync/04-publicar.md`).
 
 ## Current state
 
@@ -78,11 +80,18 @@ published product destination (see the ADRs).
   - **Math is pinned by invariants** (`src/data/__tests__/invariants.test.ts`): 200 generated
     scenarios assert balance arithmetic, transfer conservation, the card-debt split, net worth,
     category sums, cash-out and forecast closure.
+  - **El libro de la casa cruza entre dos teléfonos** (`src/sync/household/`): mismo motor de
+    sincronización, otro modo de entrar. Dos códigos de mano en mano —el primero sólo con
+    mitades públicas, el segundo con la clave sellada contra el dispositivo que entra y los
+    tokens del relay cifrados bajo ella—, y una traducción persona ↔ perfil local en la
+    frontera, porque el libro nombraba a cada quien con identificadores que sólo existen en su
+    aparato. Verificado con dos navegadores y el relay real: `npm run qa:hogar-sync`.
   - **Still deferred:** release-grade human identity freeze, first-click/findability sessions,
     auto-posting of recurrences (`materializeDueRecurringExpenses` is tested but unwired),
-    reconciliation/month-close data contracts, and real multi-user sync. Emoji
-    personalization is ratified and accessible. Unit, behavior, accessibility, Kit, house and
-    desktop visual gates are current for schema v3.
+    reconciliation/month-close data contracts, and household sync for more than two people
+    (the person↔profile matching asks per member, but nothing has exercised three). Emoji
+    personalization is ratified and accessible. Unit, behavior, accessibility, Kit, house,
+    phone, Safari, corrupt-data and desktop visual gates are current for schema v3.
 
 ## Agentic OS — skills
 
@@ -111,7 +120,9 @@ Loops-email, and AI-Q skills — do not use them here.
 npm run dev            # Vite dev server
 npm run build          # tsc -b && vite build
 npm run identity:compile   # regenerate identity artifacts
-npm run qa:visual | qa:house | qa:a11y | qa:behavior
+npm run qa:visual | qa:house | qa:a11y | qa:behavior | qa:kit | qa:empty
+npm run qa:phone | qa:safari | qa:corrupto | qa:hogar | qa:ciclo
+npm run qa:hogar-sync   # dos navegadores + relay real: el libro de la casa cruza
 
 # Validate the identity manifest against the vendored schema:
 cd .claude/skills/create-app-identity && node ../../scripts/validate-identity.mjs "$PWD/../../../identity.json"
