@@ -82,7 +82,7 @@ import { accrualVsCash, cardViews, netWorthView, type AccrualCashView, type Curr
 import { activeCurrencies, averageMonthlyExpense, convertDocumentTo, budgetPulseByGroup, cashTrajectory, categoryConcentration, expenseCoverageTrend, expensesByHour, fixedCommitments, goalFundingPace, incomeSourceConcentration, incomeTimingProfile, knownCashForecast, liquidBalancesByCurrency, monthComparison, monthlyCardFlow, monthlyCashLowPoints, monthlyCommitmentBurden, monthlyExpenseActivity, monthlyExpenseStructure, monthlyGoalFunding, monthlyIncomeStructure, monthlyMarginTrend, monthlySpendingDeviation, netWorthCompositionTrend, netWorthTrend, spendingByMedium, spendingDayConcentration, spendingPace, spendingPressureMatrix, totals as ledgerTotals, weeklyCashFlowProfile } from "./data/selectors";
 import { factOr, formatMoney, parseMoneyToMinor } from "./data/money";
 import { colorVar } from "./visual-kit/categoryVisual";
-import { byCategory, houseIncomeNotice, householdContributions, householdContributionDues, householdCyclePlan, personalMargin, upcomingDues, householdMonth, householdPositions, householdSettlementCoverage } from "./data/selectors";
+import { byCategory, houseIncomeNotice, householdContributions, householdContributionDues, householdCyclePlan, householdFund, householdFunding, personalMargin, upcomingDues, householdMonth, householdPositions, householdSettlementCoverage } from "./data/selectors";
 import { financialMonthKeyOf, financialMonthRange, isWithinRange, localNoon, todayISO } from "./data/dates";
 import { dayMonthLabel, financialMonthLabel, monthLabelLong, monthLabelShort } from "./data/format";
 import { guidance, disclaimerFor, GUIDANCE_DISCLAIMER, type GuidanceItem } from "./lib/guidance";
@@ -688,24 +688,28 @@ function Household({ tab, doc, monthKey, members }: { tab: string; doc: ProfileD
     .sort((a, b) => b.amountMinor - a.amountMinor);
   const compositionTotal = composition.reduce((sum, slice) => sum + slice.amountMinor, 0);
   const nameOf = new Map(members.map((member) => [member.id, member.name]));
+  const funding = householdFunding(doc, monthKey, ids, month.currency);
+  const fund = householdFund(doc, monthKey, ids, todayISO(), month.currency);
   const active = tab === "reparto" || tab === "aportes" || tab === "acuerdos" ? tab : "resumen";
 
   return (
-    <div className="household-view" id="household-panel" role="tabpanel" aria-label={`${active === "reparto" ? "Reparto" : active === "aportes" ? "Aportes" : active === "acuerdos" ? "Acuerdos" : "Resumen"} del hogar`}>
+    <div className="household-view" id="household-panel" role="tabpanel" aria-label={`${active === "reparto" ? "Fondeo" : active === "aportes" ? "Aportes" : active === "acuerdos" ? "Acuerdos" : "Resumen"} del hogar`}>
       {active === "reparto" && (
         <div className="overview-grid route-grid">
           <div className="span-12">
             <HouseholdSplit
               ruleLabel={splitRuleLabel(doc, members, month.currency)}
-              rows={positions.map((position) => ({
-                id: position.profileId,
-                name: nameOf.get(position.profileId) ?? "Perfil",
-                paidLabel: formatMoney(position.advancedMinor + position.contributedMinor, month.currency),
-                shareLabel: formatMoney(position.shareMinor, month.currency),
-                netLabel: formatMoney(Math.abs(position.positionMinor), month.currency),
-                netMinor: position.positionMinor
+              targetLabel={factOr(funding.targetMinor > 0, formatMoney(funding.targetMinor, month.currency))}
+              missingLabel={funding.missingMinor > 0 ? formatMoney(funding.missingMinor, month.currency) : "nada"}
+              fundLabel={fund.fundMinor > 0 ? formatMoney(fund.fundMinor, month.currency) : undefined}
+              rows={funding.members.map((row) => ({
+                id: row.profileId,
+                name: nameOf.get(row.profileId) ?? "Perfil",
+                dueLabel: formatMoney(row.dueMinor, month.currency),
+                depositedLabel: formatMoney(row.depositedMinor, month.currency),
+                missingLabel: formatMoney(row.missingMinor, month.currency),
+                missingMinor: row.missingMinor
               }))}
-              unattributedLabel={month.unattributedMinor > 0 ? formatMoney(month.unattributedMinor, month.currency) : undefined}
             />
           </div>
         </div>

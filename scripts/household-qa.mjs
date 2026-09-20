@@ -254,6 +254,37 @@ record("household-plan-excluding-changes-the-total",
   && Math.abs(soles(antesDelPlan.planeado) - soles(montoPrimera) - soles(trasExcluir.planeado)) < 0.01,
   { antes: antesDelPlan.planeado, quitado: montoPrimera, despues: trasExcluir.planeado, ...trasExcluir });
 
+/* 10 · El fondeo dice cuánto pone cada uno, y NO dice que nadie deba nada.
+ *      Es la pantalla que más cerca estaba del modelo que Gonzalo rechazó:
+ *      antes se llamaba «Reparto» y hablaba de «adelantó» y «por aportar». */
+await enter("#hogar/reparto");
+const fondeo = await page.evaluate(() => {
+  const main = document.querySelector(".main-content");
+  const texto = main.innerText;
+  const encabezados = [...main.querySelectorAll("thead th")].map((th) => th.textContent.trim());
+  const totales = [...main.querySelectorAll(".household-funding-totals dt")].map((dt) => dt.textContent.trim());
+  return { texto, encabezados, totales };
+});
+const prohibidas = /adelant|te deben|por aportar|posici[oó]n|liquidar|devolver/i;
+record("household-funding-asks-who-puts-in-not-who-owes",
+  fondeo.encabezados.join("|") === "Quién|Le toca poner|Ya puso|Falta"
+  && fondeo.totales.includes("El ciclo necesita")
+  && !prohibidas.test(fondeo.texto),
+  { encabezados: fondeo.encabezados, totales: fondeo.totales, palabraProhibida: (fondeo.texto.match(prohibidas) ?? [])[0] ?? null });
+
+/* Y los números cuadran entre sí: lo que falta es la suma de lo que le falta a
+ * cada uno, ni más ni menos. */
+const cuadre = await page.evaluate(() => {
+  const dd = [...document.querySelectorAll(".household-funding-totals div")]
+    .map((div) => ({ label: div.querySelector("dt")?.textContent?.trim(), value: div.querySelector("dd")?.textContent?.trim() }));
+  const filas = [...document.querySelectorAll(".household-table tbody tr")]
+    .map((tr) => [...tr.querySelectorAll("td")].map((td) => td.textContent.trim()));
+  return { dd, filas };
+});
+const faltaTotal = soles(cuadre.dd.find((item) => item.label === "Falta poner")?.value);
+const faltaFilas = cuadre.filas.reduce((total, row) => total + soles(row[2]), 0);
+record("household-funding-adds-up", Math.abs(faltaTotal - faltaFilas) < 0.01, { faltaTotal, faltaFilas, filas: cuadre.filas });
+
 record("household-runtime-errors", runtimeErrors.length === 0, runtimeErrors.slice(0, 4));
 
 await browser.close();

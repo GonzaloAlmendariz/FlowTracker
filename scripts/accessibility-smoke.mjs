@@ -1053,7 +1053,8 @@ const enterHouse = async (hash) => {
   }
 };
 await enterHouse("#hogar/resumen");
-const houseTabs = ["Resumen", "Reparto", "Aportes"];
+// «Reparto» pasó a «Fondeo» y la casa ganó «Acuerdos» (identidad 3.5.0).
+const houseTabs = ["Resumen", "Fondeo", "Aportes", "Acuerdos"];
 const houseTabsPresent = [];
 for (const name of houseTabs) houseTabsPresent.push(await house.getByRole("tab", { name }).count() === 1);
 record("household-tabs-exposed", houseTabsPresent.every(Boolean),

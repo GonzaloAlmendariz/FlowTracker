@@ -1008,6 +1008,109 @@ export const householdCyclePlan = (
   };
 };
 
+export interface HouseholdFundingMember {
+  profileId: string;
+  /** Lo que le toca poner este ciclo, ya con su tope aplicado. */
+  dueMinor: Minor;
+  depositedMinor: Minor;
+  missingMinor: Minor;
+}
+
+export interface HouseholdFunding {
+  cycle: string;
+  currency: string;
+  /** Lo que hay que fondear: lo planeado, o lo real si se pasó. */
+  targetMinor: Minor;
+  plannedMinor: Minor;
+  actualMinor: Minor;
+  members: HouseholdFundingMember[];
+  depositedMinor: Minor;
+  missingMinor: Minor;
+  /** Lo que este ciclo se puso de más. No es de nadie: se queda en la casa. */
+  surplusMinor: Minor;
+}
+
+/** Cuánto pone cada uno este ciclo, y cuánto falta.
+ *
+ *  Sale del PLAN, no de lo que alguien adelantó: «envisionamos el gasto, y a
+ *  partir de allí Renzo da 500 y yo doy lo que falta». Nadie le debe nada a
+ *  nadie — hay un número que falta, y una regla que dice de quién.
+ *
+ *  Cuando lo real supera lo planeado el objetivo sube a lo real: es un `max`,
+ *  no una regla nueva, y el exceso cae solo en quien no tiene tope porque eso
+ *  es lo que `householdShares` ya hace. Renzo con tope 500 sigue en 500 aunque
+ *  la casa se pase, que es la razón de ser del tope.
+ *
+ *  Al revés no se compensa: si se gastó menos, el objetivo sigue siendo el
+ *  plan. Bajar lo que falta poner porque un mes salió barato vaciaría el fondo
+ *  antes de que exista. */
+export const householdFunding = (
+  doc: ProfileDocument,
+  cycle: string,
+  members: string[],
+  currency = "PEN"
+): HouseholdFunding => {
+  const plan = householdCyclePlan(doc, cycle, currency);
+  const targetMinor = Math.max(plan.plannedMinor, plan.actualMinor);
+  const due = householdShares(targetMinor, members, doc.preferences.householdSplitRule);
+
+  const depositedBy = new Map<string, Minor>(members.map((id) => [id, 0]));
+  for (const contribution of householdContributions(doc, cycle, members, currency)) {
+    depositedBy.set(contribution.profileId, (depositedBy.get(contribution.profileId) ?? 0) + contribution.amountMinor);
+  }
+
+  const rows: HouseholdFundingMember[] = members.map((profileId) => {
+    const dueMinor = due.get(profileId) ?? 0;
+    const depositedMinor = depositedBy.get(profileId) ?? 0;
+    return { profileId, dueMinor, depositedMinor, missingMinor: Math.max(0, dueMinor - depositedMinor) };
+  });
+
+  const depositedMinor = rows.reduce((total, row) => total + row.depositedMinor, 0);
+  return {
+    cycle,
+    currency,
+    targetMinor,
+    plannedMinor: plan.plannedMinor,
+    actualMinor: plan.actualMinor,
+    members: rows,
+    depositedMinor,
+    missingMinor: rows.reduce((total, row) => total + row.missingMinor, 0),
+    surplusMinor: Math.max(0, depositedMinor - plan.actualMinor)
+  };
+};
+
+/** Lo que la casa ha ahorrado: el saldo de la cuenta común que ya no le debe
+ *  nada a nadie.
+ *
+ *  «A veces declaramos un monto y termina siendo menor en la práctica, eso
+ *  queda normalmente como un fondo de ahorro en la cuenta». Por eso no se lee
+ *  «sobra plata» y por eso no hay ninguna devolución: es de la casa y se queda
+ *  ahí a propósito.
+ *
+ *  Se descuenta lo que todavía está por pagar de este ciclo, porque un saldo
+ *  que ya tiene dueño no es ahorro. */
+export const householdFund = (
+  doc: ProfileDocument,
+  cycle: string,
+  members: string[],
+  asOf = todayISO(),
+  currency = "PEN"
+): { balanceMinor: Minor; pendingMinor: Minor; fundMinor: Minor } => {
+  const commonId = householdCommonAccountId(doc, members);
+  const balanceMinor = commonId ? accountBalance(doc, commonId, asOf) : 0;
+  const plan = householdCyclePlan(doc, cycle, currency);
+  /* Lo que queda por pagar son DOS cosas, y olvidar la segunda hacía que la
+     pantalla dijera «la casa ha ahorrado S/ 200» cuando esos 200 eran justo lo
+     que hacía falta para cubrir lo que alguien puso de su bolsillo.
+     La posición entre miembros no se muestra en ninguna parte —es el modelo que
+     él rechazó— pero por dentro sigue siendo el único sitio donde consta lo que
+     la casa todavía no ha devuelto a un canal de pago. */
+  const frontedMinor = householdPositions(doc, members, asOf, currency)
+    .reduce((total, position) => total + Math.max(0, position.advancedMinor - position.settledMinor), 0);
+  const pendingMinor = Math.max(0, plan.plannedMinor - plan.actualMinor) + frontedMinor;
+  return { balanceMinor, pendingMinor, fundMinor: Math.max(0, balanceMinor - pendingMinor) };
+};
+
 /** Los abonos que la casa espera, y si llegaron.
  *
  *  Una casa no discute el pasado: discute si llegó lo que se acordó. Sin un día

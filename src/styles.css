@@ -5061,3 +5061,9 @@ html[data-text-zoom="high"] .dialog-actions > span { grid-column: 1; }
   .household-plan-line-form { grid-template-columns: minmax(0, 1fr); margin-left: 0; }
   .household-plan-line-detail { margin-left: 0; }
 }
+
+/* Los tres números del fondeo, antes de la tabla: qué necesita el ciclo, qué
+   falta, y qué ha ahorrado la casa. El tercero sólo aparece cuando existe. */
+.household-funding-totals { margin: 0 0 var(--space-5); padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(var(--kit-kpi-track), 1fr)); gap: var(--space-4); }
+.household-funding-totals dt { color: var(--color-ink-muted); font: 650 var(--text-micro) var(--font-display); letter-spacing: .06em; text-transform: uppercase; }
+.household-funding-totals dd { margin: var(--space-1) 0 0; font: 650 var(--text-section) var(--font-display); }
