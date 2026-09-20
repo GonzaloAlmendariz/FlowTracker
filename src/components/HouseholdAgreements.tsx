@@ -70,9 +70,9 @@ export function HouseholdAgreements({ doc, members, currency, plan, cycleLabel }
       {plan && <HouseholdPlanSurface plan={plan} currency={currency} rangeLabel={cycleLabel ?? ""} />}
 
       <section className="paper-section" aria-label="El aporte de cada integrante">
-        <SectionHeading eyebrow="EL ACUERDO" title="Quién pone cuánto, y qué día" />
+        <SectionHeading eyebrow="EL ACUERDO" title="El aporte de cada integrante" />
         <p className="household-agreements-note">
-          Un tope es un techo, no una cuota: quien lo tiene pone lo menor entre su parte pareja y su tope, y el resto lo cubren los demás.
+          El tope limita el aporte: quien lo declara aporta lo menor entre su parte proporcional y ese tope. El resto lo cubren los demás integrantes.
           El día es cuando se espera ese abono; sin él la casa no puede decirte que no llegó.
         </p>
         <ul className="household-agreement-list">

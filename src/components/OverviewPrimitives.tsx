@@ -110,13 +110,13 @@ export function HouseholdBand({ costLabel, members, unattributedLabel, fromCommo
           <li key={member.id}>
             <strong>{member.name}</strong>
             <span className="household-paid">{member.paidLabel}</span>
-            <small>le toca poner: {member.shareLabel}</small>
+            <small>Le corresponde: {member.shareLabel}</small>
             {/* Cuando todavía no ha puesto nada, «le falta poner X» repite
                 palabra por palabra el «le toca poner X» de la línea de arriba.
                 Dos veces la misma cifra no informa: informa el cero de al lado. */}
             {!(member.netMinor < 0 && member.paidMinor === 0) && (
               <span className={`household-net ${member.netMinor > 0 ? "is-owed" : member.netMinor < 0 ? "is-owing" : ""}`}>
-                {member.netMinor === 0 ? "al día" : member.netMinor > 0 ? `puso ${member.netLabel} de más` : `le falta poner ${member.netLabel}`}
+                {member.netMinor === 0 ? "Al día" : member.netMinor > 0 ? `Aportó ${member.netLabel} de más` : `Pendiente ${member.netLabel}`}
               </span>
             )}
           </li>
@@ -136,7 +136,7 @@ export function HouseholdBand({ costLabel, members, unattributedLabel, fromCommo
 export interface HouseholdSplitRow {
   id: string;
   name: string;
-  /** Lo que le toca poner este ciclo, ya con su tope aplicado. */
+  /** Lo que le corresponde aportar este ciclo, ya con su tope aplicado. */
   dueLabel: string;
   depositedLabel: string;
   missingLabel: string;
@@ -162,8 +162,8 @@ export function HouseholdSplit({ rows, ruleLabel, targetLabel, missingLabel, fun
   unassignedLabel?: string;
 }) {
   return (
-    <section className="paper-section household-split" aria-label="Quién pone en la casa">
-      <SectionHeading eyebrow="QUIÉN PONE" title="Quién pone cuánto" />
+    <section className="paper-section household-split" aria-label="Reparto del hogar">
+      <SectionHeading eyebrow="REPARTO" title="Reparto del ciclo" />
       <p className="household-rule">{ruleLabel}</p>
       {/* Sin esto la pantalla dice «falta poner S/ 1.745» mientras 500 de ese
           dinero ya están en la cuenta común, sólo que entraron como ingreso y
@@ -171,21 +171,21 @@ export function HouseholdSplit({ rows, ruleLabel, targetLabel, missingLabel, fun
           que es justo donde no estás mirando cuando lees lo que falta. */}
       {unassignedLabel && (
         <p className="household-rule is-pending">
-          Hay {unassignedLabel} en la cuenta común que no dice quién lo puso. Mientras siga así,
-          no baja lo que le falta a nadie: se dice de quién fue en Aportes.
+          Hay {unassignedLabel} en la cuenta común sin aportante declarado. Mientras siga así no
+          reduce el pendiente de nadie; se declara en Aportes.
         </p>
       )}
       <dl className="household-funding-totals">
-        <div><dt>El ciclo necesita</dt><dd>{targetLabel}</dd></div>
-        <div><dt>Falta poner</dt><dd>{missingLabel}</dd></div>
+        <div><dt>Presupuesto del ciclo</dt><dd>{targetLabel}</dd></div>
+        <div><dt>Pendiente de aportar</dt><dd>{missingLabel}</dd></div>
         {/* «La casa ha ahorrado» junto a «falta poner S/ 1,745» se lee como una
             contradicción: la plata estaba ahí de antes, nadie ahorró nada este
             ciclo. Se dice el hecho y ya. */}
-        {fundLabel && <div><dt>Queda en la cuenta común</dt><dd>{fundLabel}</dd></div>}
+        {fundLabel && <div><dt>Saldo de la cuenta común</dt><dd>{fundLabel}</dd></div>}
       </dl>
       <table className="household-table">
         <thead>
-          <tr><th scope="col">Quién</th><th scope="col">Le toca poner</th><th scope="col">Ya puso</th><th scope="col">Falta</th></tr>
+          <tr><th scope="col">Quién</th><th scope="col">Le corresponde</th><th scope="col">Aportado</th><th scope="col">Pendiente</th></tr>
         </thead>
         <tbody>
           {rows.map((row) => (
@@ -194,7 +194,7 @@ export function HouseholdSplit({ rows, ruleLabel, targetLabel, missingLabel, fun
               <td>{row.dueLabel}</td>
               <td>{row.depositedLabel}</td>
               <td className={row.missingMinor > 0 ? "is-owing" : ""}>
-                {row.missingMinor === 0 ? "al día" : row.missingLabel}
+                {row.missingMinor === 0 ? "Al día" : row.missingLabel}
               </td>
             </tr>
           ))}

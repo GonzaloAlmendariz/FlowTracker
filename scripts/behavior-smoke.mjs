@@ -239,7 +239,7 @@ try {
   await page.goto(`${baseUrl}/#cuentas/resumen`, { waitUntil: "networkidle" });
   const netWorthText = await page.evaluate(() =>
     [...document.querySelectorAll(".kpi-tile")]
-      .filter((tile) => tile.textContent?.includes("Lo que tienes"))
+      .filter((tile) => tile.textContent?.includes("Patrimonio neto"))
       .map((tile) => tile.textContent?.trim() ?? "")
   );
   record("loan-counts-in-net-worth", netWorthText.length > 0 && !netWorthText[0].includes("S/ 23,468.00"), netWorthText);

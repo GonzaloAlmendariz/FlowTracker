@@ -232,8 +232,8 @@ function ExpenseMovements({ doc, monthKey, transactions, categories, onAdd, onEd
   return (
     <div className="domain-view" id="expenses-panel" role="tabpanel" aria-label="Movimientos de Gastos">
       <div className="domain-kpis">
-        <KpiTile label="Gastado este mes" value={factOr(accrual !== 0, formatMoney(accrual, "PEN"))} detail={accrual !== 0 ? (shared ? "todo lo que gastó la casa, lo pagara quien lo pagara" : "débito + consumos a crédito") : (shared ? "La casa aún no registra ningún gasto este mes" : "Aún no registras ningún gasto este mes")} />
-        <KpiTile label="Fijo y flexible" value={factOr(accrual !== 0, `${accrual ? Math.round((fixed / accrual) * 100) : 0}% fijo`)} detail={accrual !== 0 ? `${formatMoney(fixed, "PEN")} fijo · ${formatMoney(flexible, "PEN")} flexible` : "Sin gastos no hay proporción que repartir"} />
+        <KpiTile label="Gasto del mes (devengado)" value={factOr(accrual !== 0, formatMoney(accrual, "PEN"))} detail={accrual !== 0 ? (shared ? "todo lo que gastó la casa, lo pagara quien lo pagara" : "débito + consumos a crédito") : (shared ? "La casa aún no registra ningún gasto este mes" : "Aún no registras ningún gasto este mes")} />
+        <KpiTile label="Fijo vs. flexible" value={factOr(accrual !== 0, `${accrual ? Math.round((fixed / accrual) * 100) : 0}% fijo`)} detail={accrual !== 0 ? `${formatMoney(fixed, "PEN")} fijo · ${formatMoney(flexible, "PEN")} flexible` : "Sin gastos no hay proporción que repartir"} />
         <KpiTile label="Movimientos" value={String(expenses.length)} detail="Gastos registrados este mes" />
       </div>
       <DomainPanel>

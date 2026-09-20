@@ -175,18 +175,18 @@ export function AccountsView({ doc, profile, profiles = [], household, tab = "re
         {netWorth.length ? netWorth.map((n, i) => (
           <KpiTile
             key={n.currency}
-            label={isShared ? `Lo que la casa tiene · ${n.currency}` : `Lo que tienes · ${n.currency}`}
+            label={isShared ? `Lo que la casa tiene · ${n.currency}` : `Patrimonio neto · ${n.currency}`}
             value={n.label}
-            detail={isShared ? "Es de sus miembros, no de la casa" : undefined}
+            detail={isShared ? "Pertenece a sus integrantes" : undefined}
             trend={!isShared && i === 0 && nwTrend.some((t) => t.minor !== 0) ? { direction: nwUp ? "up" : "down", text: nwUp ? "en alza" : "a la baja", status: nwUp ? "success" : "danger" } : undefined}
             spark={!isShared && i === 0 && nwTrend.some((t) => t.minor !== 0) ? nwTrend.map((t) => t.minor) : undefined}
-            sparkSummary="Lo que tienes, mes a mes, en los últimos seis"
+            sparkSummary="Patrimonio neto de los últimos 6 meses"
           />
-        )) : <KpiTile label={isShared ? "Lo que la casa tiene" : "Lo que tienes"} value="—" />}
+        )) : <KpiTile label={isShared ? "Lo que la casa tiene" : "Patrimonio neto"} value="—" />}
         <KpiTile label="Cuentas activas" value={String(accounts.length)} detail="Bancos, efectivo y billeteras con saldo propio" />
         {combinedNetWorth && (
           <KpiTile
-            label={`Lo que tienes · todo en ${combinedNetWorth.base}`}
+            label={`Patrimonio neto · todo en ${combinedNetWorth.base}`}
             value={formatMoney(combinedNetWorth.minor, combinedNetWorth.base)}
             detail={`Estimado con tu tipo de cambio del ${doc.preferences.manualFxRate?.asOf}`}
           />
@@ -250,7 +250,7 @@ export function AccountsView({ doc, profile, profiles = [], household, tab = "re
                     <article className="category-plan-row account-entity-row">
                       <span className="transaction-icon" style={{ color: account.color }}>{account.emoji ? <span aria-hidden="true">{account.emoji}</span> : <Icon />}</span>
                       <div><strong>{account.name}</strong><span>{[account.bankName, account.kindLabel, account.liquidityLabel].filter(Boolean).join(" · ")}</span>{account.holderProfileIds?.length ? <small>{account.holderProfileIds.length === 1 ? "Titular" : "Titulares"}: {account.holderProfileIds.map((id) => profileNameById.get(id) ?? "Perfil retirado").join(" y ")}</small> : null}</div>
-                      <div className="account-figures"><strong>{account.balanceLabel}</strong><small>Puedes usar {account.availableLabel}</small></div>
+                      <div className="account-figures"><strong>{account.balanceLabel}</strong><small>Disponible real {account.availableLabel}</small></div>
                       <div className="entity-row-actions">
                         <button className="row-action" onClick={() => setCustomizingAccountId(customizingAccountId === account.id ? null : account.id)} aria-label={`Personalizar color de ${account.name}`} aria-expanded={customizingAccountId === account.id} aria-controls={`account-color-${account.id}`}><IconTune /></button>
                         <button id={`archive-account-${account.id}`} className="row-action danger" onClick={() => setPendingRemovalId(pendingRemoval ? null : account.id)} aria-label={`Archivar ${account.name}`} aria-expanded={pendingRemoval}><IconDelete /></button>
@@ -282,7 +282,7 @@ export function AccountsView({ doc, profile, profiles = [], household, tab = "re
                       <dt><strong>{item.currency}</strong><span>{item.accounts} {item.accounts === 1 ? "cuenta" : "cuentas"}</span></dt>
                       <dd>
                         <div className="account-liquidity-values">
-                          <span>Puedes usar <strong>{item.availableLabel}</strong></span>
+                          <span>Disponible real <strong>{item.availableLabel}</strong></span>
                           <span>Saldo <strong>{item.balanceLabel}</strong></span>
                         </div>
                         <ProgressTrack
@@ -1043,12 +1043,12 @@ function CreditCardRow({ doc, card }: { doc: ProfileDocument; card: ReturnType<t
           <button className="button-secondary" type="button" onClick={openLineEditor} aria-expanded={editingLine}>{editingLine ? "Cerrar" : "Configurar línea"}</button>
         </header>
         <div className="shared-credit-line-values">
-          <div><span>Todo en la moneda de la línea</span><strong>{card.lineDebtMinor == null ? "No disponible" : formatMoney(card.lineDebtMinor, card.lineCurrency)}</strong></div>
+          <div><span>Deuda equivalente</span><strong>{card.lineDebtMinor == null ? "No disponible" : formatMoney(card.lineDebtMinor, card.lineCurrency)}</strong></div>
           <div><span>{card.estimatedSharedLine ? "Disponible estimado" : "Disponible"}</span><strong>{card.availableLabel}</strong></div>
-          <div><span>Cuánto usas de la línea</span><strong>{card.utilizationPercent == null ? "—" : `${card.utilizationPercent}%`}</strong></div>
+          <div><span>Utilización total</span><strong>{card.utilizationPercent == null ? "—" : `${card.utilizationPercent}%`}</strong></div>
         </div>
         {card.utilizationPercent != null
-          ? <ProgressTrack label={`Cuánto usas de la línea compartida de ${card.name}`} percent={card.utilizationPercent} color={(card.utilization ?? 0) > 1 ? "var(--color-data-outflow)" : card.color} valueText={`${card.utilizationPercent}% de la línea compartida utilizado${(card.utilization ?? 0) > 1 ? ", sobre la línea" : ""}`} />
+          ? <ProgressTrack label={`Utilización de la línea compartida de ${card.name}`} percent={card.utilizationPercent} color={(card.utilization ?? 0) > 1 ? "var(--color-data-outflow)" : card.color} valueText={`${card.utilizationPercent}% de la línea compartida utilizado${(card.utilization ?? 0) > 1 ? ", sobre la línea" : ""}`} />
           : <p className="shared-credit-line-note is-warning">Configura en Ajustes un tipo de cambio manual para calcular cuánto de la línea compartida queda disponible.</p>}
         {card.estimatedSharedLine && card.fxAsOf && <p className="shared-credit-line-note">Equivalencia estimada con el tipo de cambio manual del {card.fxAsOf}. Las deudas no se mezclan.</p>}
       </section>

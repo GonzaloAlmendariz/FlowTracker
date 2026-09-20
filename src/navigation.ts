@@ -88,7 +88,7 @@ export const NAVIGATION: readonly RouteDefinition[] = [
     label: "Hogar",
     tabs: [
       { id: "resumen", label: "Resumen" },
-      { id: "reparto", label: "Quién pone" },
+      { id: "reparto", label: "Reparto" },
       { id: "aportes", label: "Aportes" },
       { id: "acuerdos", label: "Acuerdos" }
     ]
@@ -164,7 +164,7 @@ export const SHARED_ROUTE_TITLES: Partial<Record<RouteId, { eyebrow: string; tit
   cuentas: { eyebrow: "CUENTA COMÚN", title: "La cuenta de la casa", subtitle: "Saldo de la cuenta mancomunada y su caja." },
   gastos: { eyebrow: "GASTOS", title: "Gastos de la casa", subtitle: "Movimientos y categorías propias de la casa." },
   analisis: { eyebrow: "ANÁLISIS", title: "Análisis de la casa", subtitle: "En qué se fue y a qué ritmo." },
-  settings: { eyebrow: "PREFERENCIAS", title: "Ajustes", subtitle: "Perfiles, integrantes y respaldos." }
+  settings: { eyebrow: "PREFERENCIAS", title: "Ajustes", subtitle: "Reparto, integrantes y respaldos." }
 };
 
 export const ROUTE_TITLES: Record<RouteId, { eyebrow: string; title: string; subtitle: string }> = {
@@ -173,8 +173,8 @@ export const ROUTE_TITLES: Record<RouteId, { eyebrow: string; title: string; sub
   ingresos: { eyebrow: "INGRESOS", title: "Ingresos", subtitle: "Movimientos, categorías y fuentes del mes." },
   gastos: { eyebrow: "GASTOS", title: "Gastos", subtitle: "Movimientos, categorías y presupuesto mensual." },
   cuentas: { eyebrow: "CUENTAS", title: "Cuentas", subtitle: "Saldos, disponible real y patrimonio neto." }, // un perfil compartido lo reencuadra en la propia vista
-  tarjetas: { eyebrow: "CRÉDITO", title: "Crédito", subtitle: "Lo que debes en tus tarjetas, cuándo se paga y qué queda en cuotas." },
-  metas: { eyebrow: "METAS", title: "Metas", subtitle: "Dinero apartado para algo concreto." },
+  tarjetas: { eyebrow: "CRÉDITO", title: "Crédito", subtitle: "Deuda, utilización, cuotas y pagos, sin duplicar el gasto." },
+  metas: { eyebrow: "METAS", title: "Metas", subtitle: "Dinero reservado y apartado por objetivo." },
   analisis: { eyebrow: "ANÁLISIS", title: "Análisis", subtitle: "Tendencias, composición y proyección." },
   settings: { eyebrow: "PREFERENCIAS", title: "Ajustes", subtitle: "Apariencia, perfiles, teléfono y respaldos." }
 };

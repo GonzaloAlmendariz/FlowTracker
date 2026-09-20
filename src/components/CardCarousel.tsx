@@ -54,7 +54,7 @@ function buildItems(doc: ProfileDocument): Item[] {
       hue: a.color, ...tone, digits: a.id.replace(/\D/g, "").slice(-4).padStart(4, "0"),
       metrics: [
         { label: "Saldo (libro mayor)", value: a.balanceLabel },
-        { label: "Puedes usar", value: a.availableLabel }
+        { label: "Disponible real", value: a.availableLabel }
       ]
     };
   });

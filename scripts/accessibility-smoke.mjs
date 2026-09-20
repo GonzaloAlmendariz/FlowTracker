@@ -632,13 +632,13 @@ await page.keyboard.press("Enter");
 const financialHealth = page.locator(".analysis-health-grid:not(.analysis-income-grid):not(.analysis-debt-savings-grid):not(.analysis-cash-low-grid)");
 await financialHealth.locator("table.sr-only").nth(3).waitFor({ state: "attached" });
 const netWorthControls = financialHealth.locator(".analysis-health-networth").getByRole("group", { name: "Series visibles" });
-const hideHoldings = netWorthControls.getByRole("button", { name: "Ocultar serie Cuentas y ahorros" });
+const hideHoldings = netWorthControls.getByRole("button", { name: "Ocultar serie Lo que tienes" });
 await hideHoldings.focus();
 await page.keyboard.press("Space");
 const debtToggle = netWorthControls.getByRole("button").nth(1);
 await debtToggle.focus();
 await page.keyboard.press("Space");
-const remainingNetWorth = netWorthControls.getByRole("button", { name: /Serie Lo que tienes visible/ });
+const remainingNetWorth = netWorthControls.getByRole("button", { name: /Serie Patrimonio neto visible/ });
 record("analysis-financial-health-instruments",
   await netWorthControls.getByRole("button").count() === 3
     && await netWorthControls.locator('button[aria-pressed="true"]').count() === 1
@@ -651,7 +651,7 @@ record("analysis-financial-health-instruments",
     && await financialHealth.locator(".analysis-forecast-events li").count() > 0,
   "Long-horizon charts retain exact tables and keyboard series controls without allowing every series to disappear.");
 await page.keyboard.press("Space");
-await netWorthControls.getByRole("button", { name: "Mostrar serie Cuentas y ahorros" }).focus();
+await netWorthControls.getByRole("button", { name: "Mostrar serie Lo que tienes" }).focus();
 await page.keyboard.press("Space");
 await page.goto(`${baseUrl}/#analisis/ingresos-margen`, { waitUntil: "networkidle" });
 const incomeMargin = page.locator(".analysis-income-grid");
@@ -1053,8 +1053,8 @@ const enterHouse = async (hash) => {
   }
 };
 await enterHouse("#hogar/resumen");
-// «Reparto» pasó a «Quién pone» y la casa ganó «Acuerdos» (identidad 3.5.0).
-const houseTabs = ["Resumen", "Quién pone", "Aportes", "Acuerdos"];
+// La casa ganó «Acuerdos» (identidad 3.5.0).
+const houseTabs = ["Resumen", "Reparto", "Aportes", "Acuerdos"];
 const houseTabsPresent = [];
 for (const name of houseTabs) houseTabsPresent.push(await house.getByRole("tab", { name }).count() === 1);
 record("household-tabs-exposed", houseTabsPresent.every(Boolean),
