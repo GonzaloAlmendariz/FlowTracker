@@ -45,3 +45,31 @@ describe("Zod boundary schema", () => {
     expect(parseBackup(envelope({ ...seed, accounts: [{ ...sharedAccount, holderProfileIds: ["p1", 2] }] })).ok).toBe(false);
   });
 });
+
+/* La meta se describía como `versioned` a secas —id y `updatedAt`—, así que una
+ * fila sin moneda ni objetivo cruzaba la frontera. Guardada, apagaba las nueve
+ * rutas al siguiente arranque. Aquí sí se rechaza en vez de rellenar: una fila
+ * sin nombre, sin moneda y sin objetivo no es una meta incompleta, es que no
+ * hay meta, y rellenarla sería inventar el objetivo de alguien. */
+describe("la frontera describe la meta entera", () => {
+  const doc = (savingsGoals: unknown[]) => ({
+    profileId: "p1", movements: [], accounts: [], creditCards: [], savingsAllocations: [],
+    incomeSources: [], categories: [], categoryGroups: [], recurringRules: [], savingsGoals,
+    preferences: { updatedAt: 1 }, meta: { updatedAt: 1, schemaVersion: 3 }
+  });
+  const entera = { id: "g1", name: "Viaje", currency: "PEN", targetAmountMinor: 500_000,
+    targetMode: "fixed", funding: "earmark", updatedAt: 1 };
+
+  it("rechaza una meta que sólo trae id y updatedAt", () => {
+    expect(isValidDocumentShape(doc([{ id: "g1", updatedAt: 1 }]))).toBe(false);
+  });
+
+  it("rechaza una meta sin moneda, que es la que apagaba la aplicación", () => {
+    const { currency: _quitada, ...sinMoneda } = entera;
+    expect(isValidDocumentShape(doc([sinMoneda]))).toBe(false);
+  });
+
+  it("y acepta la meta completa", () => {
+    expect(isValidDocumentShape(doc([entera]))).toBe(true);
+  });
+});

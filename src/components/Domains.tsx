@@ -1190,7 +1190,11 @@ export function SavingsView({ doc, shared = false }: { doc: ProfileDocument; sha
           const showCurrency = currencySummaries.length > 1;
           return [
             <KpiTile key={`reserved-${summary.currency}`} label={`Reservado / apartado${showCurrency ? ` · ${summary.currency}` : ""}`} value={formatMoney(summary.reservedMinor, summary.currency)} detail={`${summary.percent}% de ${summary.goals} ${summary.goals === 1 ? "meta" : "metas"}${shared ? " · apartado en la cuenta común, así que sigue siendo de sus miembros" : ""}`} />,
-            <KpiTile key={`target-${summary.currency}`} label={`Meta total${showCurrency ? ` · ${summary.currency}` : ""}`} value={formatMoney(summary.targetMinor, summary.currency)} detail={shared ? `Suma de las metas de la casa en ${summary.currency}` : `Suma de tus metas en ${summary.currency}`} />
+            <KpiTile key={`target-${summary.currency}`} label={`Meta total${showCurrency ? ` · ${summary.currency}` : ""}`} value={formatMoney(summary.targetMinor, summary.currency)} detail={summary.currency
+              // Una meta guardada sin moneda imprimía «Suma de tus metas en
+              // undefined». Sin el dato, la frase se dice sin él.
+              ? (shared ? `Suma de las metas de la casa en ${summary.currency}` : `Suma de tus metas en ${summary.currency}`)
+              : (shared ? "Suma de las metas de la casa" : "Suma de tus metas")} />
           ];
         })}
         <KpiTile label="Metas activas" value={String(goals.length)} detail="En curso ahora" />

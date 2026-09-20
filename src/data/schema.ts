@@ -85,6 +85,25 @@ const recurringRule = z.looseObject({
   updatedAt: z.number()
 });
 
+/* La meta se describía como `versioned` a secas —id y `updatedAt`— y nada más.
+   Una meta sin moneda ni objetivo cruzaba la frontera y apagaba la aplicación
+   entera. Aquí sí se EXIGE en vez de rellenar: una fila sin nombre, sin moneda
+   y sin objetivo no es una meta a la que le falte un dato, es que no hay meta;
+   rellenarla inventaría el objetivo de alguien. Va a cuarentena, que es el
+   camino que el importador ya tiene y que además se lo dice. */
+const savingsGoal = z.looseObject({
+  id,
+  name: z.string().min(1),
+  currency: z.string(),
+  targetAmountMinor: minor.nonnegative(),
+  targetMode: z.enum(["fixed", "monthsOfExpenses"]),
+  monthsOfExpenses: z.number().positive().optional(),
+  targetDate: iso.optional(),
+  funding: z.enum(["earmark", "backed"]),
+  backingAccountId: id.optional(),
+  updatedAt: z.number()
+});
+
 const householdAgreement = z.looseObject({
   id,
   profileId: id,
@@ -113,7 +132,7 @@ export const documentSchema = z.looseObject({
   creditCards: z.array(creditCard),
   loans: z.array(loan).optional().default([]),
   paymentInstruments: z.array(paymentInstrument).optional().default([]),
-  savingsGoals: z.array(versioned),
+  savingsGoals: z.array(savingsGoal),
   savingsAllocations: z.array(z.looseObject({ id, goalId: id, accountId: id.optional(), amountMinor: minor, date: iso, updatedAt: z.number() })),
   incomeSources: z.array(incomeSource),
   categories: z.array(category),
