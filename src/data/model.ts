@@ -433,11 +433,31 @@ export interface Preferences {
    *  su parte pareja y su tope, y los demás cubren el resto.
    *  `contributionDay` es el día del mes en que ese abono se espera. Sin él nada
    *  puede decir que no llegó, que es justo lo que una casa necesita saber. */
+  /** @deprecated Se conserva SÓLO para leer documentos escritos antes de que el
+   *  acuerdo fuera un array sincronizable. `householdAgreementsOf()` prefiere
+   *  `householdAgreements` y cae aquí si aún no existe; nada nuevo lo escribe.
+   *  Vivía aquí y `preferences` se fusiona como UN objeto entero por
+   *  `updatedAt`: dos personas tocando el acuerdo a la vez —que es justo lo que
+   *  hacen, porque el acuerdo es ENTRE ellas— perdían una edición en silencio. */
   householdSplitRule?: { profileId: string; capMinor?: Minor; contributionDay?: number }[];
   updatedAt: number;
 }
 
 // ---- profile document ----------------------------------------------------------
+
+/** El acuerdo de la casa con UNA FILA POR PERSONA, para que la fusión por id lo
+ *  resuelva como resuelve todo lo demás: si Gonzalo cambia el día en que abre el
+ *  ciclo y Renzo su tope, las dos ediciones llegan. Antes vivía dentro de
+ *  `preferences`, que se fusiona entera y se comía una de las dos.
+ *
+ *  `capMinor` es un TECHO, no una cuota: quien lo tiene pone lo menor entre su
+ *  parte pareja y su tope, y los demás cubren el resto. `contributionDay` es el
+ *  día en que se espera ese abono; sin él nada puede decir que no llegó. */
+export interface HouseholdAgreement extends Versioned {
+  profileId: string;
+  capMinor?: Minor;
+  contributionDay?: number;
+}
 
 export interface ProfileDocument {
   profileId: string;
@@ -453,6 +473,13 @@ export interface ProfileDocument {
   categoryGroups: CategoryGroup[];
   recurringRules: RecurringRule[];
   householdPlan: HouseholdPlanLine[];
+  /** Obligatorio en el tipo y rellenado por `backfillDocument`, como `loans`: la
+   *  fusión y la poda recorren `SYNC_ARRAYS` suponiendo que cada clave ES un
+   *  array, y una clave opcional las rompe con «local is not iterable».
+   *  `SCHEMA_VERSION` se queda en 3 —el esquema lo acepta ausente con
+   *  `.default([])`—: subirla pararía el sync en silencio, porque
+   *  `mergeDocuments` devuelve `local` cuando las versiones difieren. */
+  householdAgreements: HouseholdAgreement[];
   preferences: Preferences;
   meta: { updatedAt: number; schemaVersion: typeof SCHEMA_VERSION };
 }
@@ -473,7 +500,8 @@ export const SYNC_ARRAYS = [
   "recurringRules",
   // Añadirlo aquí basta: `mergeDocuments`, `pruneTombstones`, `collaboration/diff`
   // y `collaboration/projection` iteran sobre esta lista, no sobre campos sueltos.
-  "householdPlan"
+  "householdPlan",
+  "householdAgreements"
 ] as const;
 export type SyncArrayKey = (typeof SYNC_ARRAYS)[number];
 
@@ -644,6 +672,7 @@ export const seedDocument = (profileId: string, now: number, today: string): Pro
   categoryGroups: seedCategoryGroups(now),
   recurringRules: [],
   householdPlan: [],
+  householdAgreements: [],
   preferences: defaultPreferences(now),
   meta: { updatedAt: now, schemaVersion: SCHEMA_VERSION }
 });
@@ -781,6 +810,7 @@ export const demoDocument = (profileId: string, now: number, today: string): Pro
     categoryGroups,
     recurringRules,
     householdPlan: [],
+    householdAgreements: [],
     preferences: {
       ...defaultPreferences(now),
       startDayOfMonth: 1,

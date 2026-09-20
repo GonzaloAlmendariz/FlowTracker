@@ -144,9 +144,15 @@ await page.waitForTimeout(250);
 await fila.locator("input").nth(1).fill("30");
 await fila.getByRole("button", { name: "Guardar" }).click();
 await page.waitForTimeout(500);
+/* Se lee del array sincronizable, que es donde vive el acuerdo desde que dejó de
+   ser un campo de `preferences` —ahí una edición concurrente se perdía en
+   silencio—. Y se comprueba además que la PRIMERA escritura arrastró lo que
+   había en el campo viejo: si no, declarar el día de Renzo le habría borrado el
+   tope que ya tenía. */
 const guardado = await page.evaluate(() => {
   const doc = JSON.parse(localStorage.getItem("flowtracker.v3.profile.casa"));
-  return (doc.preferences.householdSplitRule ?? []).find((entry) => entry.profileId === "renzo") ?? null;
+  const fila = (doc.householdAgreements ?? []).find((entry) => entry.profileId === "renzo" && entry.deletedAt == null);
+  return fila ?? (doc.preferences.householdSplitRule ?? []).find((entry) => entry.profileId === "renzo") ?? null;
 });
 record("household-agreement-is-declarable", guardado?.contributionDay === 30 && guardado?.capMinor === 50000, guardado);
 

@@ -84,6 +84,14 @@ const recurringRule = z.looseObject({
   updatedAt: z.number()
 });
 
+const householdAgreement = z.looseObject({
+  id,
+  profileId: id,
+  capMinor: minor.nonnegative().optional(),
+  contributionDay: z.number().int().min(1).max(31).optional(),
+  updatedAt: z.number()
+});
+
 const householdPlanLine = z.looseObject({
   id,
   cycle: z.string().regex(/^\d{4}-\d{2}$/),
@@ -116,6 +124,7 @@ export const documentSchema = z.looseObject({
      mergear entre versiones distintas, así que un salto de versión pararía el
      sync con el teléfono del otro en silencio hasta que ambos actualicen. */
   householdPlan: z.array(householdPlanLine).optional().default([]),
+  householdAgreements: z.array(householdAgreement).optional().default([]),
   preferences,
   meta: z.looseObject({ updatedAt: z.number(), schemaVersion: z.literal(SCHEMA_VERSION) })
 });

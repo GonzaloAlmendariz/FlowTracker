@@ -1580,3 +1580,45 @@ describe("las categorías personales bajo el reparto nuevo", () => {
     expect(doc.categoryGroups.some((group) => group.id === categoria?.groupId)).toBe(true);
   });
 });
+
+/* El acuerdo pasó de ser un campo de `preferences` a una fila por persona,
+ * porque `preferences` se fusiona como un objeto entero y dos personas tocando
+ * el acuerdo a la vez —que es justo lo que hacen— perdían una edición en
+ * silencio. La mudanza tiene un filo: en cuanto existe UNA fila, el resolutor
+ * deja de mirar el campo viejo. Si al declarar el día de Renzo no se arrastra
+ * lo que había, el acuerdo de Gonzalo desaparece sin que nadie lo borre. */
+describe("mudar el acuerdo del hogar sin perder el de nadie", () => {
+  const conAcuerdoViejo = () => {
+    const store = freshStore();
+    const doc = store.getSnapshot().document;
+    store.replaceActive({ ...doc, householdAgreements: [], preferences: { ...doc.preferences,
+      householdSplitRule: [
+        { profileId: "renzo", capMinor: 50_000 },
+        { profileId: "yo", contributionDay: 5 }
+      ] } });
+    return store;
+  };
+
+  it("declarar el de uno arrastra el del otro a la lista nueva", async () => {
+    const { householdAgreementsOf } = await import("../../data/selectors");
+    const store = conAcuerdoViejo();
+
+    store.setHouseholdAgreement("renzo", { capMinor: 50_000, contributionDay: 30 });
+
+    const acuerdos = householdAgreementsOf(store.getSnapshot().document);
+    expect(acuerdos.find((a) => a.profileId === "renzo")).toMatchObject({ capMinor: 50_000, contributionDay: 30 });
+    expect(acuerdos.find((a) => a.profileId === "yo")).toMatchObject({ contributionDay: 5 });
+  });
+
+  it("y vaciar el de alguien lo retira sin tocar el de los demás", async () => {
+    const { householdAgreementsOf } = await import("../../data/selectors");
+    const store = conAcuerdoViejo();
+    store.setHouseholdAgreement("renzo", { capMinor: 50_000, contributionDay: 30 });
+
+    store.setHouseholdAgreement("renzo", {});
+
+    const acuerdos = householdAgreementsOf(store.getSnapshot().document);
+    expect(acuerdos.some((a) => a.profileId === "renzo")).toBe(false);
+    expect(acuerdos.find((a) => a.profileId === "yo")).toMatchObject({ contributionDay: 5 });
+  });
+});

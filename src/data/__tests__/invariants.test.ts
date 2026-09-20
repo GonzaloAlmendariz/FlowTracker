@@ -166,7 +166,7 @@ function buildScenario(seed: number): Scenario {
       categories,
       categoryGroups: [],
       recurringRules: [],
-  householdPlan: [],
+  householdPlan: [], householdAgreements: [],
       preferences: { motion: true, compact: false, startDayOfMonth: 1, updatedAt: T0 },
       meta: { updatedAt: T0, schemaVersion: SCHEMA_VERSION }
     },

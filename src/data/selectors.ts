@@ -729,6 +729,19 @@ const shareOut = (totalMinor: Minor, weights: number[]): Minor[] => {
 // If every member is capped and the caps still do not cover the month, the caps cannot
 // hold: the excess is divided evenly rather than silently dropped, because money that
 // was really spent has to land on somebody.
+/** El acuerdo de la casa, venga de donde venga.
+ *
+ *  Prefiere el array sincronizable `householdAgreements` —una fila por persona,
+ *  que la fusión por id resuelve sin comerse ninguna edición— y cae al viejo
+ *  `preferences.householdSplitRule` para los documentos escritos antes de que
+ *  existiera. Sin migración: reescribir el documento de alguien en silencio es
+ *  justo lo que este producto no hace. */
+export const householdAgreementsOf = (doc: ProfileDocument): { profileId: string; capMinor?: Minor; contributionDay?: number }[] => {
+  const rows = (doc.householdAgreements ?? []).filter(isLive);
+  if (rows.length > 0) return rows.map(({ profileId, capMinor, contributionDay }) => ({ profileId, capMinor, contributionDay }));
+  return doc.preferences.householdSplitRule ?? [];
+};
+
 export const householdShares = (totalMinor: Minor, members: string[], rule?: { profileId: string; capMinor?: Minor }[]): Map<string, Minor> => {
   const shares = new Map<string, Minor>(members.map((id) => [id, 0]));
   if (members.length === 0 || totalMinor === 0) return shares;
@@ -806,7 +819,7 @@ export const householdMonth = (
     members.forEach((id, index) => share.set(id, (share.get(id) ?? 0) + parts[index]));
   }
 
-  for (const [id, part] of householdShares(ruledMinor, members, doc.preferences.householdSplitRule)) {
+  for (const [id, part] of householdShares(ruledMinor, members, householdAgreementsOf(doc))) {
     share.set(id, (share.get(id) ?? 0) + part);
   }
 
@@ -1126,7 +1139,7 @@ export const householdFunding = (
 ): HouseholdFunding => {
   const plan = householdCyclePlan(doc, cycle, currency);
   const targetMinor = Math.max(plan.plannedMinor, plan.actualMinor);
-  const due = householdShares(targetMinor, members, doc.preferences.householdSplitRule);
+  const due = householdShares(targetMinor, members, householdAgreementsOf(doc));
 
   const depositedBy = new Map<string, Minor>(members.map((id) => [id, 0]));
   for (const contribution of householdContributions(doc, cycle, members, currency)) {
@@ -1206,7 +1219,7 @@ export const householdContributionDues = (
   overdueDays = 21,
   currency = "PEN"
 ): HouseholdContributionDue[] => {
-  const rule = doc.preferences.householdSplitRule ?? [];
+  const rule = householdAgreementsOf(doc);
   const startDay = doc.preferences.startDayOfMonth ?? 1;
   const out: HouseholdContributionDue[] = [];
 
@@ -1358,7 +1371,7 @@ export const householdPositions = (
   // is about how much somebody can put in, so it applies to the net. A surplus (income
   // above spending) divides evenly, because a ceiling on paying says nothing about
   // sharing a windfall.
-  const shares = householdShares(houseSpendMinor - houseIncomeMinor, members, doc.preferences.householdSplitRule);
+  const shares = householdShares(houseSpendMinor - houseIncomeMinor, members, householdAgreementsOf(doc));
   return members.map((profileId) => {
     const advancedMinor = advanced.get(profileId) ?? 0;
     const contributedMinor = contributed.get(profileId) ?? 0;
