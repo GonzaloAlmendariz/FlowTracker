@@ -9,9 +9,14 @@ import { hydrateFromDexie } from "./data/dexie";
 async function boot() {
   await hydrateFromDexie();
   const { default: App } = await import("./App");
+  const { ErrorBoundary } = await import("./components/ErrorBoundary");
   createRoot(document.getElementById("root")!).render(
     <StrictMode>
-      <App />
+      {/* Un render que lanza desmonta el árbol entero, así que sin esto un solo
+          dato a medio escribir deja TODAS las rutas en blanco y sin salida. */}
+      <ErrorBoundary>
+        <App />
+      </ErrorBoundary>
     </StrictMode>
   );
 }

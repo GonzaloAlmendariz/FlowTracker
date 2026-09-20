@@ -6,6 +6,7 @@ import { colorVar, iconComponentFor } from "../visual-kit/categoryVisual";
 import type { AccountKind, ColorRole, LedgerRef, Liquidity, ProfileDocument } from "../data/model";
 import { formatMoney, type Minor } from "../data/money";
 import { todayISO } from "../data/dates";
+import { withDate } from "../data/format";
 import {
   accountBalance,
   availableCredit,
@@ -397,7 +398,7 @@ export interface CommitmentsView {
 
 const commitmentMonthLabel = new Intl.DateTimeFormat("es-PE", { month: "short", year: "2-digit" });
 const monthLabelOf = (monthKey: string): string =>
-  commitmentMonthLabel.format(new Date(`${monthKey}-01T12:00:00`)).replace(".", "");
+  withDate(commitmentMonthLabel, `${monthKey}-01`).replace(".", "");
 
 export const commitmentsView = (doc: ProfileDocument, horizonMonths = 12, today = todayISO()): CommitmentsView => {
   const fromMonth = today.slice(0, 7);

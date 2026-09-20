@@ -97,6 +97,10 @@ export const addToTotals = (totals: CurrencyTotals, currency: string, minor: Min
  * sin saber la moneda no hay cifra que afirmar. */
 export const NO_FIGURE = "—";
 export const formatMoney = (minor: Minor, currency: string, locale = "es-PE"): string => {
+  // Un importe que no es un número imprimía «S/ NaN». Es el mismo caso que la
+  // moneda ausente y la fecha ausente: no hay cifra que afirmar, y el guión lo
+  // dice sin mentir.
+  if (!Number.isFinite(minor)) return NO_FIGURE;
   try {
     return new Intl.NumberFormat(locale, { style: "currency", currency }).format(toMajor(minor, currency));
   } catch {

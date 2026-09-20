@@ -19,6 +19,7 @@ import { GUIDANCE_DISCLAIMER } from "../lib/guidance";
 import { LoansView } from "./Loans";
 import { InstrumentsView } from "./Instruments";
 import { DomainPanel, PanelEmpty, PanelHeading } from "./ProductPrimitives";
+import { withDate } from "../data/format";
 
 const BarChart = lazy(() => import("../visual-kit/charts").then((m) => ({ default: m.BarChart })));
 
@@ -370,7 +371,7 @@ function AccountActivityRow({ item }: { item: AccountActivityView }) {
   const kindLabel = item.kind === "income" ? "Ingreso" : item.kind === "expense" ? "Salida" : "Transferencia";
   return (
     <article className="account-activity-row" data-kind={item.kind} role="listitem">
-      <time dateTime={item.date}>{dateLabel.format(new Date(`${item.date}T12:00:00`))}</time>
+      <time dateTime={item.date}>{withDate(dateLabel, item.date)}</time>
       <span className="account-activity-icon" aria-hidden="true"><Icon size={16} /></span>
       <div className="account-activity-copy">
         <span>{kindLabel}{item.time ? ` · ${item.time}` : ""}</span>
@@ -883,7 +884,7 @@ function LedgerGroup({ title, entries, positive }: { title: string; entries: Car
       <span className="card-ledger-title">{title}</span>
       {entries.map((e) => (
         <div className="card-ledger-row" key={e.id}>
-          <time dateTime={e.date}>{dateLabel.format(new Date(`${e.date}T12:00:00`))}</time>
+          <time dateTime={e.date}>{withDate(dateLabel, e.date)}</time>
           <span>{e.label}{e.installments ? ` · cuota ${e.installmentIndex} de ${e.installments}` : ""}</span>
           <strong className={positive ? "ledger-in" : "ledger-out"}>{positive ? "−" : "+"}{formatMoney(e.amountMinor, e.currency)}</strong>
         </div>
@@ -1033,7 +1034,7 @@ function CreditCardRow({ doc, card }: { doc: ProfileDocument; card: ReturnType<t
     <article className="credit-card">
       <header className="credit-card-head">
         <span className="transaction-icon" style={{ color: card.color }}>{card.emoji ? <span aria-hidden="true">{card.emoji}</span> : <card.icon />}</span>
-        <div><strong>{card.name}</strong><span>{[card.issuerName, `Cierra ${card.closingDay}`, card.dueDate ? `Paga ${dateLabel.format(new Date(`${card.dueDate}T12:00:00`))}` : null].filter(Boolean).join(" · ")}</span></div>
+        <div><strong>{card.name}</strong><span>{[card.issuerName, `Cierra ${card.closingDay}`, card.dueDate ? `Paga ${withDate(dateLabel, card.dueDate)}` : null].filter(Boolean).join(" · ")}</span></div>
         <div className="account-figures"><strong>{card.debtLabel}</strong><small>deuda por moneda</small></div>
       </header>
       {customizing && <EntityColorPicker id={`card-color-${card.id}`} entity="tarjeta" name={card.name} value={card.colorRole} onChange={(colorRole) => store.upsertCard({ id: card.id, name: card.name, currency: card.currency, colorRole })} />}

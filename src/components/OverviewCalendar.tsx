@@ -6,7 +6,7 @@ import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent } f
 import { motion } from "motion/react";
 import { EASE_OUT, MOTION_DURATION, useMotionReduced } from "./Motion";
 import { cardViews } from "../state/views";
-import { factOr } from "../data/money";
+import { factOr, NO_FIGURE } from "../data/money";
 import { currency, displayCategories, displayTransactions } from "../state/display";
 import { addDays, compareISO, datesInRange, dayInMonthOf, dayOfMonth, financialMonthToDate, isWithinRange, localNoon, monthKeyOf, todayISO } from "../data/dates";
 import { dayMonthLabel } from "../data/format";
@@ -18,7 +18,13 @@ import { DomainPanel, PanelHeading } from "./ProductPrimitives";
 const WEEKDAYS = ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"];
 const fullDateFmt = new Intl.DateTimeFormat("es-PE", { weekday: "long", day: "numeric", month: "long" });
 const compactNumber = new Intl.NumberFormat("es-PE", { maximumFractionDigits: 1 });
-const shortMoney = (value: number): string => value >= 1000 ? `S/ ${compactNumber.format(value / 1000)} mil` : `S/ ${compactNumber.format(value)}`;
+// El único sitio que arma la cifra a mano en vez de pasar por `formatMoney`, y
+// por eso el único que seguía imprimiendo «S/ NaN» con un movimiento sin
+// importe. Mismo guión que el resto.
+const shortMoney = (value: number): string => {
+  if (!Number.isFinite(value)) return NO_FIGURE;
+  return value >= 1000 ? `S/ ${compactNumber.format(value / 1000)} mil` : `S/ ${compactNumber.format(value)}`;
+};
 const sentenceCase = (value: string): string => value.charAt(0).toUpperCase() + value.slice(1);
 
 const gridForRange = (startDate: string, endDate: string): string[] => {

@@ -8,7 +8,7 @@ import { colorVar, iconComponentFor } from "../visual-kit/categoryVisual";
 import type { Cadence, Category, CategoryGroup, IncomeKind, IncomeSource, Installments, PaymentMedium, ProfileDocument, Split } from "../data/model";
 import { cardCurrencies, dailyTrend, instrumentOf, ledgerCurrency, movementCurrency, monthlyTrend as monthlyTrendSelector, statementCloseOf, totals as totalsSelector } from "../data/selectors";
 import { addMonths, datesInRange, financialMonthToDate, todayISO } from "../data/dates";
-import { parseMoneyToMinor, toMajor, type Minor } from "../data/money";
+import { parseMoneyToMinor, toMajor, type Minor, NO_FIGURE } from "../data/money";
 import type { MovementInput } from "../data/validate";
 
 const CUR = "PEN";
@@ -287,8 +287,16 @@ export const displayTrendWindow = (doc: ProfileDocument, anchorMonth: string, ho
 
 // ---- formatters (es-PE / PEN) --------------------------------------------------
 
-export const currency = new Intl.NumberFormat("es-PE", { style: "currency", currency: "PEN" });
-export const compactCurrency = new Intl.NumberFormat("es-PE", { style: "currency", currency: "PEN", notation: "compact", maximumFractionDigits: 1 });
+/* Estos dos se usan con `.format(n)` directo en diecinueve sitios, sin pasar
+   por `formatMoney`, y por eso seguían imprimiendo «S/ NaN» con un importe que
+   no es un número. Se exponen envueltos: misma llamada en los diecinueve
+   sitios, mismo guión que el resto cuando no hay cifra que afirmar. */
+const guardado = (fmt: Intl.NumberFormat): { format: (value: number) => string } => ({
+  format: (value: number) => (Number.isFinite(value) ? fmt.format(value) : NO_FIGURE)
+});
+
+export const currency = guardado(new Intl.NumberFormat("es-PE", { style: "currency", currency: "PEN" }));
+export const compactCurrency = guardado(new Intl.NumberFormat("es-PE", { style: "currency", currency: "PEN", notation: "compact", maximumFractionDigits: 1 }));
 export const dateLabel = new Intl.DateTimeFormat("es-PE", { day: "2-digit", month: "short" });
 
 // ---- form → store input --------------------------------------------------------

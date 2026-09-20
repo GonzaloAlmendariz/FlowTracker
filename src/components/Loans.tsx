@@ -20,6 +20,7 @@ import { InlineDeleteConfirmation } from "./InlineDeleteConfirmation";
 import { ProgressTrack } from "./ProgressTrack";
 import { DomainPanel, PanelHeading } from "./ProductPrimitives";
 import { colorVar } from "../visual-kit/categoryVisual";
+import { withDate } from "../data/format";
 
 const live = <T extends { deletedAt?: number; archived?: boolean }>(r: T) => r.deletedAt == null && !r.archived;
 
@@ -104,7 +105,7 @@ function LoanRow({ doc, loan, reading }: { doc: ProfileDocument; loan: NonNullab
       />
       <dl className="loan-figures">
         <div><dt>Cuota</dt><dd>{formatMoney(reading.installmentMinor, loan.currency)}</dd></div>
-        {reading.nextDueDate && <div><dt>Próximo pago</dt><dd>{dateLabel.format(new Date(`${reading.nextDueDate}T12:00:00`))}</dd></div>}
+        {reading.nextDueDate && <div><dt>Próximo pago</dt><dd>{withDate(dateLabel, reading.nextDueDate)}</dd></div>}
         <div><dt>Falta</dt><dd className={reading.monthsRemaining == null ? "loan-warning" : undefined}>{monthsLabel(reading.monthsRemaining)}</dd></div>
         {reading.annualRatePercent != null && <div><dt>Tasa</dt><dd>{reading.annualRatePercent}% TEA</dd></div>}
         <div><dt>Pagado</dt><dd>{formatMoney(reading.paidMinor, loan.currency)}</dd></div>
