@@ -6,7 +6,7 @@
     "mode": "evolution",
     "status": "approved",
     "version": "3.1.0",
-    "manifest_hash": "sha256:f38f59fbd4bea61b86c9213b9ecfdf29c53df906349fa64522a7c885beb8ddc8",
+    "manifest_hash": "sha256:272ff867d60c45df0c709ec009cb872cf1c5f8f92baab777b27fd9c363abafae",
     "owners": [
       "User / product owner"
     ]
@@ -1133,7 +1133,7 @@
           "ownership": "generated",
           "status": "verified",
           "identity_version": "3.1.0",
-          "manifest_hash": "sha256:f38f59fbd4bea61b86c9213b9ecfdf29c53df906349fa64522a7c885beb8ddc8"
+          "manifest_hash": "sha256:272ff867d60c45df0c709ec009cb872cf1c5f8f92baab777b27fd9c363abafae"
         },
         {
           "id": "brand-asset-mirror",
@@ -1142,7 +1142,7 @@
           "ownership": "generated",
           "status": "verified",
           "identity_version": "3.1.0",
-          "manifest_hash": "sha256:f38f59fbd4bea61b86c9213b9ecfdf29c53df906349fa64522a7c885beb8ddc8"
+          "manifest_hash": "sha256:272ff867d60c45df0c709ec009cb872cf1c5f8f92baab777b27fd9c363abafae"
         },
         {
           "id": "identity-reference-mirror",
@@ -1151,7 +1151,7 @@
           "ownership": "generated",
           "status": "verified",
           "identity_version": "3.1.0",
-          "manifest_hash": "sha256:f38f59fbd4bea61b86c9213b9ecfdf29c53df906349fa64522a7c885beb8ddc8"
+          "manifest_hash": "sha256:272ff867d60c45df0c709ec009cb872cf1c5f8f92baab777b27fd9c363abafae"
         },
         {
           "id": "generation-record-mirror",
@@ -1160,7 +1160,7 @@
           "ownership": "generated",
           "status": "verified",
           "identity_version": "3.1.0",
-          "manifest_hash": "sha256:f38f59fbd4bea61b86c9213b9ecfdf29c53df906349fa64522a7c885beb8ddc8"
+          "manifest_hash": "sha256:272ff867d60c45df0c709ec009cb872cf1c5f8f92baab777b27fd9c363abafae"
         }
       ]
     },
@@ -1257,7 +1257,7 @@
       "ownership": "generated",
       "status": "verified",
       "identity_version": "3.1.0",
-      "manifest_hash": "sha256:f38f59fbd4bea61b86c9213b9ecfdf29c53df906349fa64522a7c885beb8ddc8"
+      "manifest_hash": "sha256:272ff867d60c45df0c709ec009cb872cf1c5f8f92baab777b27fd9c363abafae"
     },
     {
       "id": "brand-mark",
@@ -1266,7 +1266,7 @@
       "ownership": "generated",
       "status": "verified",
       "identity_version": "3.1.0",
-      "manifest_hash": "sha256:f38f59fbd4bea61b86c9213b9ecfdf29c53df906349fa64522a7c885beb8ddc8"
+      "manifest_hash": "sha256:272ff867d60c45df0c709ec009cb872cf1c5f8f92baab777b27fd9c363abafae"
     },
     {
       "id": "brand-wordmark",
@@ -1275,7 +1275,7 @@
       "ownership": "generated",
       "status": "verified",
       "identity_version": "3.1.0",
-      "manifest_hash": "sha256:f38f59fbd4bea61b86c9213b9ecfdf29c53df906349fa64522a7c885beb8ddc8"
+      "manifest_hash": "sha256:272ff867d60c45df0c709ec009cb872cf1c5f8f92baab777b27fd9c363abafae"
     },
     {
       "id": "identity-reference",
@@ -1284,7 +1284,7 @@
       "ownership": "generated",
       "status": "verified",
       "identity_version": "3.1.0",
-      "manifest_hash": "sha256:f38f59fbd4bea61b86c9213b9ecfdf29c53df906349fa64522a7c885beb8ddc8"
+      "manifest_hash": "sha256:272ff867d60c45df0c709ec009cb872cf1c5f8f92baab777b27fd9c363abafae"
     },
     {
       "id": "generation-record",
@@ -1293,7 +1293,7 @@
       "ownership": "generated",
       "status": "verified",
       "identity_version": "3.1.0",
-      "manifest_hash": "sha256:f38f59fbd4bea61b86c9213b9ecfdf29c53df906349fa64522a7c885beb8ddc8"
+      "manifest_hash": "sha256:272ff867d60c45df0c709ec009cb872cf1c5f8f92baab777b27fd9c363abafae"
     }
   ],
   "extensions": {

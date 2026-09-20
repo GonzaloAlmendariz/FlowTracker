@@ -2,7 +2,7 @@
   "artifacts": [
     {
       "byte_size": 9285,
-      "content_digest": "sha256:f2e07a85bfb37c7817b1a0852f18a4e3a386bc98abcb1323abcb830f5c5fc1fb",
+      "content_digest": "sha256:3e8a8bd41ada12f94f28a71831c0a882b006f75340a1637992d03ac8be7aea7c",
       "dependencies": [],
       "id": "docs-generated-identity-reference-md",
       "media_type": "text/markdown",
@@ -69,7 +69,7 @@
     },
     {
       "byte_size": 6586,
-      "content_digest": "sha256:2171a15854013f34bb7e21d2995ad5d75acf2b66c1bcfa3b3cf143b3746aadbb",
+      "content_digest": "sha256:fe8fb0e93eb1ea80f0c2160aff07b8547eaeb0008ec6d80da465bdf08640f260",
       "dependencies": [],
       "id": "src-generated-tokens-css",
       "media_type": "text/css",
@@ -90,7 +90,7 @@
       "validation": "generated-and-parsed-as-utf8"
     }
   ],
-  "canonical_input_digest": "sha256:b3ee60457408c4448b232b355d0ff9ea7bdb62e56d20d780fbf502bd53b1ba68",
+  "canonical_input_digest": "sha256:22a04aab565fab7ff9b2535187033492f25595387ca7ee0b0a183671ce6a50f8",
   "canonical_manifest": "identity.json",
   "contract_version": "1.0.0",
   "control_files": [
@@ -106,7 +106,7 @@
   },
   "identity": {
     "id": "flowtracker",
-    "manifest_hash": "sha256:f38f59fbd4bea61b86c9213b9ecfdf29c53df906349fa64522a7c885beb8ddc8",
+    "manifest_hash": "sha256:272ff867d60c45df0c709ec009cb872cf1c5f8f92baab777b27fd9c363abafae",
     "status": "approved",
     "version": "3.1.0"
   },
