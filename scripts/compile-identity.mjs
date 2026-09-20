@@ -26,6 +26,42 @@ const stable = (value) => {
   return value;
 };
 const canonicalInputDigest = sha256(JSON.stringify(stable(manifest)));
+
+/* La receta del sello, fijada el 2026-09-19 porque hasta entonces NO HABÍA.
+ *
+ * `manifest_hash` era un literal escrito a mano: este compilador lo copiaba a los
+ * artefactos y el validador sólo comprobaba que todos llevaran el mismo string.
+ * Nadie verificaba nunca que fuese el sha256 de nada. Un sello que nadie puede
+ * recalcular no prueba que el manifiesto no haya cambiado; sólo lo aparenta, que
+ * es peor que no llevar sello.
+ *
+ * Un hash no puede incluirse a sí mismo, así que se calcula sobre el manifiesto
+ * canonicalizado —claves ordenadas— con TODOS sus campos `manifest_hash`
+ * suprimidos: el del documento y los de sus espejos. Cualquiera puede repetirlo:
+ *
+ *   sha256( JSON.stringify( stable( sinSellos(identity.json) ) ) )
+ */
+const withoutHashes = (value) => {
+  if (Array.isArray(value)) return value.map(withoutHashes);
+  if (value && typeof value === "object") {
+    return Object.fromEntries(
+      Object.entries(value).filter(([key]) => key !== "manifest_hash").map(([key, inner]) => [key, withoutHashes(inner)])
+    );
+  }
+  return value;
+};
+export const manifestHashOf = (document) => sha256(JSON.stringify(stable(withoutHashes(document))));
+
+const computedManifestHash = manifestHashOf(manifest);
+if (manifest.identity.manifest_hash !== computedManifestHash) {
+  throw new Error(
+    `El manifest_hash de identity.json no corresponde a su contenido.\n` +
+    `  declarado: ${manifest.identity.manifest_hash}\n` +
+    `  calculado: ${computedManifestHash}\n` +
+    `Actualiza identity.json y sus espejos con el calculado. El sello es un derivado, ` +
+    `no una decisión: si no se puede recalcular, no prueba nada.`
+  );
+}
 const write = (relativePath, content) => {
   const absolutePath = path.join(outputRoot, relativePath);
   fs.mkdirSync(path.dirname(absolutePath), { recursive: true });

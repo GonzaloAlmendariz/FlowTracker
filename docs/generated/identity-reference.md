@@ -3,7 +3,7 @@
 
 - Identity: FlowTracker 3.1.0
 - Status: approved (preview-grade; freeze is pending)
-- Manifest hash: `sha256:f38f59fbd4bea61b86c9213b9ecfdf29c53df906349fa64522a7c885beb8ddc8`
+- Manifest hash: `sha256:272ff867d60c45df0c709ec009cb872cf1c5f8f92baab777b27fd9c363abafae`
 - Selected territory: flow-sculpture-house
 
 ## Thesis
