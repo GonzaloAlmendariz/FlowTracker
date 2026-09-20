@@ -122,38 +122,55 @@ export function HouseholdBand({ costLabel, members, unattributedLabel, coverage,
 export interface HouseholdSplitRow {
   id: string;
   name: string;
-  paidLabel: string;
-  shareLabel: string;
-  netLabel: string;
-  netMinor: number;
+  /** Lo que le toca poner este ciclo, ya con su tope aplicado. */
+  dueLabel: string;
+  depositedLabel: string;
+  missingLabel: string;
+  missingMinor: number;
 }
 
-// Reparto: the same arithmetic as the band, read row by row instead of at a glance.
-// The unattributed line is never folded into a member (§V3.12 MUST 5): money nobody
-// claimed is its own fact, and saying so is the whole point.
-export function HouseholdSplit({ rows, unattributedLabel, ruleLabel }: { rows: readonly HouseholdSplitRow[]; unattributedLabel?: string; ruleLabel: string }) {
+/** Fondeo: de dónde sale «Rocco pone 500 y yo el resto».
+ *
+ *  Antes esta pantalla se llamaba «Reparto» y respondía quién le debe a quién:
+ *  «adelantó X», «por aportar X», una posición entre personas. Ese no es el
+ *  modelo — «eso de que la casa me debe o Rocco me debe no me gusta ese
+ *  concepto». Ahora dice lo único que hace falta saber: cuánto le toca poner a
+ *  cada uno según el plan, cuánto lleva puesto, y cuánto falta. Nadie debe: hay
+ *  un número que falta. */
+export function HouseholdSplit({ rows, ruleLabel, targetLabel, missingLabel, fundLabel }: {
+  rows: readonly HouseholdSplitRow[];
+  ruleLabel: string;
+  targetLabel: string;
+  missingLabel: string;
+  /** Lo que la casa ha ahorrado. Se queda ahí a propósito. */
+  fundLabel?: string;
+}) {
   return (
-    <section className="paper-section household-split" aria-label="Reparto del hogar">
-      <SectionHeading eyebrow="REPARTO" title="Quién puso qué" />
+    <section className="paper-section household-split" aria-label="Fondeo del hogar">
+      <SectionHeading eyebrow="FONDEO" title="Quién pone cuánto" />
       <p className="household-rule">{ruleLabel}</p>
+      <dl className="household-funding-totals">
+        <div><dt>El ciclo necesita</dt><dd>{targetLabel}</dd></div>
+        <div><dt>Falta poner</dt><dd>{missingLabel}</dd></div>
+        {fundLabel && <div><dt>La casa ha ahorrado</dt><dd>{fundLabel}</dd></div>}
+      </dl>
       <table className="household-table">
         <thead>
-          <tr><th scope="col">Quién</th><th scope="col">Aportó</th><th scope="col">Su aporte</th><th scope="col">Estado</th></tr>
+          <tr><th scope="col">Quién</th><th scope="col">Le toca poner</th><th scope="col">Ya puso</th><th scope="col">Falta</th></tr>
         </thead>
         <tbody>
           {rows.map((row) => (
             <tr key={row.id}>
               <th scope="row">{row.name}</th>
-              <td>{row.paidLabel}</td>
-              <td>{row.shareLabel}</td>
-              <td className={row.netMinor > 0 ? "is-owed" : row.netMinor < 0 ? "is-owing" : ""}>
-                {row.netMinor === 0 ? "al día" : row.netMinor > 0 ? `adelantó ${row.netLabel}` : `por aportar ${row.netLabel}`}
+              <td>{row.dueLabel}</td>
+              <td>{row.depositedLabel}</td>
+              <td className={row.missingMinor > 0 ? "is-owing" : ""}>
+                {row.missingMinor === 0 ? "al día" : row.missingLabel}
               </td>
             </tr>
           ))}
         </tbody>
       </table>
-      {unattributedLabel && <p className="household-unattributed">{unattributedLabel} del mes no dice quién pagó, así que no se reparte.</p>}
     </section>
   );
 }
