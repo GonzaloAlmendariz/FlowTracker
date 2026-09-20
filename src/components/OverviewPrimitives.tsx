@@ -103,7 +103,7 @@ export function HouseholdBand({ costLabel, members, unattributedLabel, coverage,
             <span className="household-paid">{member.paidLabel}</span>
             <small>su aporte: {member.shareLabel}</small>
             <span className={`household-net ${member.netMinor > 0 ? "is-owed" : member.netMinor < 0 ? "is-owing" : ""}`}>
-              {member.netMinor === 0 ? "al día" : member.netMinor > 0 ? `adelantó ${member.netLabel}` : `por aportar ${member.netLabel}`}
+              {member.netMinor === 0 ? "al día" : member.netMinor > 0 ? `puso ${member.netLabel} de más` : `le falta poner ${member.netLabel}`}
             </span>
           </li>
         ))}
@@ -111,8 +111,8 @@ export function HouseholdBand({ costLabel, members, unattributedLabel, coverage,
       {coverage && (
         <p className="household-coverage">
           {coverage.covered
-            ? `Queda por devolver ${coverage.owedLabel} de lo adelantado, y la cuenta común tiene ${coverage.availableLabel}: alcanza.`
-            : `Queda por devolver ${coverage.owedLabel} de lo adelantado, y la cuenta común tiene ${coverage.availableLabel}: faltan ${coverage.shortfallLabel}.`}
+            ? `Queda por pagar ${coverage.owedLabel}, y la cuenta común tiene ${coverage.availableLabel}: alcanza.`
+            : `Queda por pagar ${coverage.owedLabel}, y la cuenta común tiene ${coverage.availableLabel}: faltan ${coverage.shortfallLabel}.`}
         </p>
       )}
     </section>
@@ -438,6 +438,51 @@ export function HouseholdDeposits({ rows }: { rows: HouseholdDepositRow[] }) {
             <strong>{row.name}</strong>
             {row.amountLabel && <span className="household-deposit-amount">{row.amountLabel}</span>}
             <small>{row.whenLabel}</small>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+export interface HouseholdCardChannelRow {
+  id: string;
+  label: string;
+  ownerName: string;
+  pendingLabel: string;
+  spentLabel: string;
+  pendingMinor: number;
+}
+
+/** Lo que la casa tiene pendiente en cada tarjeta.
+ *
+ *  La tarjeta no es un préstamo de una persona a la casa: es un canal de pago
+ *  de la casa que pasa por un plástico personal. Por eso esto no dice «le debes
+ *  a Gonzalo» sino «la casa tiene esto pendiente en su Visa», y se cierra
+ *  pagándola desde la cuenta común. Nadie debe: hay una tarjeta por pagar. */
+export function HouseholdCardChannels({ rows, onPay }: {
+  rows: readonly HouseholdCardChannelRow[];
+  onPay?: (id: string) => void;
+}) {
+  const pendientes = rows.filter((row) => row.pendingMinor > 0);
+  if (pendientes.length === 0) return null;
+  return (
+    <section className="paper-section household-channels" aria-label="Tarjetas por pagar">
+      <SectionHeading eyebrow="POR PAGAR" title="Lo que la casa gastó por tarjeta" />
+      <ul className="household-channel-list">
+        {pendientes.map((row) => (
+          <li key={row.id}>
+            <div className="household-channel-head">
+              <strong>{row.label}</strong>
+              <span className="household-channel-owner">de {row.ownerName}</span>
+              <span className="household-channel-amount">{row.pendingLabel}</span>
+            </div>
+            <p>La casa gastó {row.spentLabel} por ahí. Se cierra cuando la cuenta común paga esa tarjeta.</p>
+            {onPay && (
+              <button type="button" className="button-secondary" onClick={() => onPay(row.id)}>
+                Pagar desde la cuenta común
+              </button>
+            )}
           </li>
         ))}
       </ul>

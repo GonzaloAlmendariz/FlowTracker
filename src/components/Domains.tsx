@@ -305,7 +305,7 @@ export function AccountsView({ doc, profile, profiles = [], household, tab = "re
         <DomainPanel className="accounts-panel account-movements-panel">
           <PanelHeading title="Movimientos de tus cuentas">
             {household && accounts.length >= 1 && <button className={`pill-button ${contributing ? "primary" : ""}`} onClick={() => { setContributing(!contributing); setMoving(false); setAdding(false); setRefunding(false); }}>{contributing ? "Cerrar" : `Aportar a ${household.name}`}</button>}
-            {household && accounts.length >= 1 && <button className={`pill-button ${refunding ? "primary" : ""}`} onClick={() => { setRefunding(!refunding); setMoving(false); setAdding(false); setContributing(false); }}>{refunding ? "Cerrar" : "Me devolvieron lo adelantado"}</button>}
+            {household && accounts.length >= 1 && <button className={`pill-button ${refunding ? "primary" : ""}`} onClick={() => { setRefunding(!refunding); setMoving(false); setAdding(false); setContributing(false); }}>{refunding ? "Cerrar" : "La casa pagó mi tarjeta"}</button>}
             {accounts.length >= 2 && <button className={`pill-button ${moving ? "primary" : ""}`} onClick={() => { setMoving(!moving); setAdding(false); setContributing(false); }}>{moving ? "Cerrar" : "Mover dinero"}</button>}
           </PanelHeading>
           {contributing && household && <ContributeForm doc={doc} household={household} onDone={() => setContributing(false)} />}
@@ -817,7 +817,7 @@ function CreditSummaryView({ doc, shared = false, monthKey, members = [] }: { do
           {media.length === 0 ? (
             <p className="household-empty">
               Todavía nadie anotó con qué medio pagó algo de la casa este mes. Es opcional:
-              un gasto de la casa puede decir sólo quién lo adelantó. Cuando se anota, aquí
+              un gasto de la casa puede no decir por dónde se pagó. Cuando se anota, aquí
               se ve qué tarjeta o cuenta hay que devolverle a quién.
             </p>
           ) : (

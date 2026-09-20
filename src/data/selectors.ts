@@ -892,6 +892,69 @@ export const householdMedia = (
   return [...byKey.values()].sort((a, b) => b.amountMinor - a.amountMinor || a.label.localeCompare(b.label));
 };
 
+export interface HouseholdCardChannel {
+  key: string;
+  ownerProfileId: string;
+  label: string;
+  /** Lo que la casa gastó por ese plástico. */
+  spentMinor: Minor;
+  /** Lo que la cuenta común ya le pagó. */
+  paidMinor: Minor;
+  pendingMinor: Minor;
+}
+
+/** Lo que la casa tiene pendiente en cada tarjeta.
+ *
+ *  «Las tarjetas de crédito se usan en las personales pero ambos depositamos en
+ *  la mancomunada y desde esa cuenta se pagan las tarjetas.» La tarjeta no es un
+ *  préstamo de una persona a la casa: es un CANAL de pago de la casa que pasa
+ *  por un plástico personal. Así que lo pendiente no se le debe a Gonzalo, se le
+ *  debe a su Visa — y se cierra cuando la común la paga.
+ *
+ *  Acumulativo, no por ciclo: una compra con tarjeta se paga uno o dos meses
+ *  después, y cortarlo por ciclo dejaría el pendiente huérfano en cuanto
+ *  cambiara el mes.
+ *
+ *  Un gasto que no nombra su medio no entra: ADR-0005 mantiene nombrarlo
+ *  OPCIONAL, así que su ausencia es una decisión de alguien, no un hueco que
+ *  rellenar adivinando. */
+export const householdCardChannels = (
+  doc: ProfileDocument,
+  members: string[],
+  asOf = todayISO(),
+  currency = "PEN"
+): HouseholdCardChannel[] => {
+  const byKey = new Map<string, HouseholdCardChannel>();
+  const touch = (ownerProfileId: string, label: string) => {
+    const key = `${ownerProfileId}|${label}`;
+    const seen = byKey.get(key);
+    if (seen) return seen;
+    const fresh: HouseholdCardChannel = { key, ownerProfileId, label, spentMinor: 0, paidMinor: 0, pendingMinor: 0 };
+    byKey.set(key, fresh);
+    return fresh;
+  };
+
+  for (const m of liveMovements(doc)) {
+    if (compareISO(m.date, asOf) > 0) continue;
+    const paidWith = m.paidWith;
+    if (!paidWith || paidWith.kind !== "card") continue;
+    if (!members.includes(paidWith.ownerProfileId)) continue;
+    if (m.kind === "expense") {
+      if (movementCurrency(doc, m) !== currency) continue;
+      touch(paidWith.ownerProfileId, paidWith.label).spentMinor += m.refundOf ? -m.amountMinor : m.amountMinor;
+    } else if (m.kind === "transfer" && m.from.profileId == null) {
+      // La pierna compartida de una liquidación: sale de la casa hacia el
+      // miembro, y su etiqueta dice a qué plástico fue.
+      touch(paidWith.ownerProfileId, paidWith.label).paidMinor += m.amountMinor;
+    }
+  }
+
+  return [...byKey.values()]
+    .map((channel) => ({ ...channel, pendingMinor: channel.spentMinor - channel.paidMinor }))
+    .filter((channel) => channel.spentMinor !== 0 || channel.paidMinor !== 0)
+    .sort((a, b) => b.pendingMinor - a.pendingMinor || a.label.localeCompare(b.label));
+};
+
 export interface HouseholdContributionDue {
   profileId: string;
   /** El día del mes acordado, tal cual se declaró. */

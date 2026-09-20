@@ -735,6 +735,9 @@ export class FlowStore {
     note?: string;
     fromAccountId?: string;
     target: { kind: "account"; id: string } | { kind: "card"; id: string; currency?: string };
+    /** Cómo se llama la tarjeta en el libro de la casa. Si no se pasa y el libro
+     *  del miembro está en este equipo, se toma de ahí. */
+    targetLabel?: string;
   }): boolean {
     const active = this.snapshot.document;
     if (input.sharedProfileId === input.memberProfileId) return this.reject("Una liquidación va de la casa hacia una persona.");
@@ -761,10 +764,20 @@ export class FlowStore {
     // The shared leg names the MEMBER, not the card or account the money lands on: that
     // destination is theirs, and ADR-0005 L46 keeps a personal account out of a shared
     // event. The house's book needs to know who was paid back and how much, nothing more.
+    /* Cuando lo que se paga es una tarjeta, la pierna compartida lleva su
+       ETIQUETA. Sin ella, un miembro con dos tarjetas deja el cierre ambiguo y
+       habría que inventar un FIFO para adivinar cuál se pagó. Es etiqueta y
+       dueño, nunca un `LedgerRef` a una tarjeta ajena: ADR-0005 L46 intacto, y
+       `paidWith` vive en `MovementBase`, así que una transferencia puede
+       llevarlo sin tocar el modelo. */
+    const targetLabel = input.target.kind === "card"
+      ? input.targetLabel ?? privateBase?.creditCards.find((card) => card.id === input.target.id)?.name
+      : undefined;
     const sharedLeg: MovementInput = {
       kind: "transfer", amountMinor: input.amountMinor, date: input.date, note: input.note,
       from: { kind: "account", id: fromAccountId },
-      to: { kind: "account", id: input.memberProfileId, profileId: input.memberProfileId }
+      to: { kind: "account", id: input.memberProfileId, profileId: input.memberProfileId },
+      ...(targetLabel ? { paidWith: { ownerProfileId: input.memberProfileId, label: targetLabel, kind: "card" as const } } : {})
     };
     const sharedCheck = validateMovement(sharedLeg, sharedBase);
     if (!sharedCheck.ok) return this.reject(sharedCheck.errors[0]);
