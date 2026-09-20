@@ -15,8 +15,12 @@ import { ProgressTrack } from "./ProgressTrack";
 
 const live = <T extends { deletedAt?: number; archived?: boolean }>(record: T) => record.deletedAt == null && !record.archived;
 const bySort = (a: { sortOrder?: number }, b: { sortOrder?: number }) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0);
+/* «Sin categoría» es una opción, no un hueco por llenar. El modelo ya admite
+   subcategorías sueltas —el planificador las agrupa bajo ese mismo nombre— y
+   «Otros» es justo eso: lo que no entra en ninguna. Pedir un padre dejaba esa
+   fila atrapada, sin poder ni renombrarse. */
 const parentOptions = (groups: { id: string; name: string }[]) => [
-  { value: "", label: "Elige una categoría" },
+  { value: "", label: "Sin categoría" },
   ...groups.map((group) => ({ value: group.id, label: group.name }))
 ];
 const amountError = (value: string, parsed: number | null | undefined) => value.trim() && (parsed == null || parsed < 0)
@@ -157,13 +161,12 @@ function ExpenseSubcategoryRow({ category, groups }: { category: Category; group
   const Icon = iconComponentFor(category.iconKey);
   const save = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!name.trim() || !groupId) {
-      setError(!name.trim() ? "Escribe un nombre para la subcategoría." : undefined);
-      setGroupError(!groupId ? "Elige la categoría que contendrá esta subcategoría." : undefined);
+    if (!name.trim()) {
+      setError("Escribe un nombre para la subcategoría.");
       focusFirstInvalid(event.currentTarget);
       return;
     }
-    if (!store.upsertCategory({ id: category.id, name: name.trim(), emoji: emoji || undefined, groupId })) {
+    if (!store.upsertCategory({ id: category.id, name: name.trim(), emoji: emoji || undefined, groupId: groupId || undefined })) {
       setError(store.getSnapshot().notice?.message ?? "No se pudo guardar la subcategoría.");
       return;
     }

@@ -217,7 +217,11 @@ export function MobileTabBar<TId extends string>({ items, activeId, onNavigate, 
    * estás, que es la única forma real de perderse en una barra que se desliza. */
   useEffect(() => {
     const current = barRef.current?.querySelector<HTMLElement>("a.current");
-    current?.scrollIntoView({ inline: "center", block: "nearest", behavior: "auto" });
+    /* `start`, no `center` ni `nearest`. Centrar dejaba media palabra cortada en
+       los dos bordes; `nearest` hacía el mínimo movimiento y dejaba el propio
+       destino activo cortado por la derecha. Alinearlo al principio es lo único
+       que garantiza verlo entero. */
+    current?.scrollIntoView({ inline: "start", block: "nearest", behavior: "auto" });
   }, [activeId, items.length]);
 
   return (
