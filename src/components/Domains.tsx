@@ -1043,12 +1043,12 @@ function CreditCardRow({ doc, card }: { doc: ProfileDocument; card: ReturnType<t
           <button className="button-secondary" type="button" onClick={openLineEditor} aria-expanded={editingLine}>{editingLine ? "Cerrar" : "Configurar línea"}</button>
         </header>
         <div className="shared-credit-line-values">
-          <div><span>Deuda equivalente</span><strong>{card.lineDebtMinor == null ? "No disponible" : formatMoney(card.lineDebtMinor, card.lineCurrency)}</strong></div>
+          <div><span>Todo en la moneda de la línea</span><strong>{card.lineDebtMinor == null ? "No disponible" : formatMoney(card.lineDebtMinor, card.lineCurrency)}</strong></div>
           <div><span>{card.estimatedSharedLine ? "Disponible estimado" : "Disponible"}</span><strong>{card.availableLabel}</strong></div>
-          <div><span>Utilización total</span><strong>{card.utilizationPercent == null ? "—" : `${card.utilizationPercent}%`}</strong></div>
+          <div><span>Cuánto usas de la línea</span><strong>{card.utilizationPercent == null ? "—" : `${card.utilizationPercent}%`}</strong></div>
         </div>
         {card.utilizationPercent != null
-          ? <ProgressTrack label={`Utilización de la línea compartida de ${card.name}`} percent={card.utilizationPercent} color={(card.utilization ?? 0) > 1 ? "var(--color-data-outflow)" : card.color} valueText={`${card.utilizationPercent}% de la línea compartida utilizado${(card.utilization ?? 0) > 1 ? ", sobre la línea" : ""}`} />
+          ? <ProgressTrack label={`Cuánto usas de la línea compartida de ${card.name}`} percent={card.utilizationPercent} color={(card.utilization ?? 0) > 1 ? "var(--color-data-outflow)" : card.color} valueText={`${card.utilizationPercent}% de la línea compartida utilizado${(card.utilization ?? 0) > 1 ? ", sobre la línea" : ""}`} />
           : <p className="shared-credit-line-note is-warning">Configura en Ajustes un tipo de cambio manual para calcular cuánto de la línea compartida queda disponible.</p>}
         {card.estimatedSharedLine && card.fxAsOf && <p className="shared-credit-line-note">Equivalencia estimada con el tipo de cambio manual del {card.fxAsOf}. Las deudas no se mezclan.</p>}
       </section>

@@ -1794,7 +1794,7 @@ function ExchangeRateRow({ rate, onChange }: { rate?: ManualFxRate; onChange: (r
 
   const detail = rate?.rates.USD != null
     ? `1 USD = S/ ${rate.rates.USD} · declarado el ${rate.asOf}`
-    : "Sin definir: los totales en dólares no se convierten";
+    : "Aún no lo pones, así que los totales en dólares no se convierten";
 
   return (
     <>
@@ -1844,14 +1844,17 @@ function ExchangeRateRow({ rate, onChange }: { rate?: ManualFxRate; onChange: (r
 function SettingsView({ tab, document, motion, compact, theme, startDayOfMonth, manualFxRate, setManualFxRate, currencies, currencyView, setCurrencyView, canCombine, setTheme, setMotion, setCompact, setStartDayOfMonth, onExport, onRestore, onReset, profiles, activeProfileId }: { tab: string; document: ProfileDocument; motion: boolean; compact: boolean; theme: "light" | "dark"; startDayOfMonth: number; manualFxRate?: ManualFxRate; setManualFxRate: (rate: ManualFxRate | undefined) => void; currencies: string[]; currencyView: string; setCurrencyView: (value: string) => void; canCombine: boolean; setTheme: (value: "light" | "dark") => void; setMotion: (value: boolean) => void; setCompact: (value: boolean) => void; setStartDayOfMonth: (value: number) => void; onExport: () => void; onRestore: (data: ProfileDocument) => boolean; onReset: () => boolean; profiles: Profile[]; activeProfileId: string }) {
   const previewKey = financialMonthKeyOf(todayISO(), startDayOfMonth);
   const previewRange = financialMonthRange(previewKey, startDayOfMonth);
-  const preview = `${monthLabelLong(previewKey)}: ${dateLabel.format(localNoon(previewRange.startDate))} – ${dateLabel.format(localNoon(previewRange.endDate))}`;
+  /* El mismo rango que dibuja el selector de mes, con el mismo formato. Aquí
+     salía «septiembre 2026: 26-ago. – 25-set.» y arriba «26 ago – 25 sep»: dos
+     maneras de escribir la misma fecha en la misma pantalla. */
+  const preview = `${monthLabelLong(previewKey)}: ${financialMonthLabel(previewKey, startDayOfMonth)}`;
   return (
     <div className="settings-grid" id="settings-panel" role="tabpanel" aria-label={`${tabsForRoute("settings").find((item) => item.id === tab)?.label ?? "Apariencia"} de Ajustes`}>
       {tab === "apariencia" && <div className="settings-main">
         <section className="paper-section route-surface settings-section">
-          <SectionHeading eyebrow="EXPERIENCIA" title="Vista y movimiento" />
+          <SectionHeading eyebrow="CÓMO SE VE" title="Tema, movimiento y densidad" />
           <SettingRow icon={IconOverview} title="Tema oscuro" detail="Cambia entre claro y oscuro"><Toggle checked={theme === "dark"} onChange={(v) => setTheme(v ? "dark" : "light")} label="Activar tema oscuro" /></SettingRow>
-          <SettingRow icon={IconSettings} title="Movimiento funcional" detail="Reduce trazos y transiciones si lo necesitas"><Toggle checked={motion} onChange={setMotion} label="Activar movimiento" /></SettingRow>
+          <SettingRow icon={IconSettings} title="Menos animación" detail="Reduce trazos y transiciones"><Toggle checked={motion} onChange={setMotion} label="Activar movimiento" /></SettingRow>
           <SettingRow icon={IconFilter} title="Densidad compacta" detail="Muestra más movimientos por pantalla"><Toggle checked={compact} onChange={setCompact} label="Activar vista compacta" /></SettingRow>
         </section>
       </div>}
@@ -1864,8 +1867,8 @@ function SettingsView({ tab, document, motion, compact, theme, startDayOfMonth, 
           onRename={(profileId, name) => store.upsertProfile({ id: profileId, name })}
         />
         <section className="paper-section route-surface settings-section">
-          <SectionHeading eyebrow="FORMATO LOCAL" title="Reglas del perfil" />
-          <SettingRow icon={IconBalance} title="Moneda" detail="Sol peruano, configuración local del producto"><span className="setting-value">PEN</span></SettingRow>
+          <SectionHeading eyebrow="TU MONEDA" title="Cómo se cuenta tu plata" />
+          <SettingRow icon={IconBalance} title="Moneda" detail="Sol peruano, la moneda de este perfil"><span className="setting-value">PEN</span></SettingRow>
           <ExchangeRateRow rate={manualFxRate} onChange={setManualFxRate} />
           {currencies.length > 1 && (
             <SettingRow

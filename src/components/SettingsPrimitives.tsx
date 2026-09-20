@@ -211,7 +211,7 @@ export function ProfilesInstrument({ profiles, activeProfileId, onCreate, onSwit
     <section className={`paper-section route-surface profiles-section profiles-instrument ${className}`.trim()} aria-label="Perfiles locales">
       <Popover.Root open={adding} onOpenChange={handleCreateOpenChange}>
         <header className="section-heading">
-          <div><span className="eyebrow">PERFILES LOCALES</span><h2>Espacios financieros</h2></div>
+          <div><span className="eyebrow">PERFILES</span><h2>Tus perfiles</h2></div>
           <Popover.Trigger asChild>
             <button type="button" aria-haspopup="dialog" aria-expanded={adding}><IconAdd aria-hidden="true" /> Nuevo perfil</button>
           </Popover.Trigger>
@@ -356,7 +356,7 @@ export function DataResilienceWorkspace<T>({ onExport, onInspectBackup, onRestor
     <div className="data-resilience-workspace">
       <div className="settings-main">
         <section className="paper-section route-surface backup-section">
-          <SectionHeading eyebrow="RESGUARDO LOCAL" title="Respaldo en archivo" />
+          <SectionHeading eyebrow="TU COPIA" title="Respaldo en archivo" />
           <p className="backup-copy">Descarga una copia manual o restaura un archivo compatible. Esta sección no conecta el teléfono ni envía el respaldo fuera del dispositivo.</p>
           <div className="backup-actions">
             <button className="button-secondary" type="button" onClick={onExport}><IconExport aria-hidden="true" /> Exportar respaldo</button>
