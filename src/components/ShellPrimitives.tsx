@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import type { IconOverview } from "../visual-kit/icons";
 import { IconAdd, IconCollapseRail, IconExpandRail, IconSearch } from "../visual-kit/icons";
 import { FtMark } from "./Brand";
@@ -131,6 +131,31 @@ export function DesktopRail<TId extends string>({
 }
 
 
+
+/** El velo de un borde sólo tiene sentido cuando hay algo escondido detrás.
+ *
+ *  Aplicado siempre, recorta el primer elemento cuando la fila está al principio
+ *  y el último cuando está al final, que es justo cuando no hay nada que velar.
+ *  Publica `data-edge` con lo que de verdad sobresale, y el CSS elige. */
+export function useEdgeFade(ref: RefObject<HTMLElement | null>) {
+  useEffect(() => {
+    const node = ref.current;
+    if (!node) return;
+    const sync = () => {
+      const max = node.scrollWidth - node.clientWidth;
+      if (max <= 1) { node.dataset.edge = "none"; return; }
+      const haciaLaIzquierda = node.scrollLeft > 1;
+      const haciaLaDerecha = node.scrollLeft < max - 1;
+      node.dataset.edge = haciaLaIzquierda && haciaLaDerecha ? "both" : haciaLaIzquierda ? "left" : "right";
+    };
+    sync();
+    node.addEventListener("scroll", sync, { passive: true });
+    const observer = new ResizeObserver(sync);
+    observer.observe(node);
+    return () => { node.removeEventListener("scroll", sync); observer.disconnect(); };
+  }, [ref]);
+}
+
 export interface MobileTabBarProps<TId extends string = string> {
   /** Las mismas rutas que recibe el riel, ya filtradas por perfil. Van TODAS. */
   items: readonly DesktopRailItem<TId>[];
@@ -157,6 +182,7 @@ export interface MobileTabBarProps<TId extends string = string> {
  *  las pestañas contextuales, ni ofrece registrar: eso es del botón de añadir. */
 export function MobileTabBar<TId extends string>({ items, activeId, onNavigate, preview = false }: MobileTabBarProps<TId>) {
   const barRef = useRef<HTMLElement>(null);
+  useEdgeFade(barRef);
 
   /* Safari de iOS ancla `position: fixed` al visor de DISEÑO, no al que se ve.
    * Con la barra dinámica del navegador desplegada, o con el teclado abierto, el
@@ -220,6 +246,9 @@ export function MobileTabBar<TId extends string>({ items, activeId, onNavigate, 
 }
 
 export interface DesktopAccessibilityToolbarProps {
+  /** Los destinos, en el hueco central. En el teléfono es donde viven ahora;
+   *  en escritorio el hueco sigue vacío porque los tiene el riel. */
+  destinations?: ReactNode;
   profileInitials: string;
   profileName: string;
   onHome: () => void;
@@ -230,10 +259,11 @@ export interface DesktopAccessibilityToolbarProps {
 }
 
 /** High-text desktop toolbar; hidden in the standard two-window composition. */
-export function DesktopAccessibilityToolbar({ profileInitials, profileName, onHome, onOpenCommand, onAdd, onOpenProfiles, preview = false }: DesktopAccessibilityToolbarProps) {
+export function DesktopAccessibilityToolbar({ destinations, profileInitials, profileName, onHome, onOpenCommand, onAdd, onOpenProfiles, preview = false }: DesktopAccessibilityToolbarProps) {
   return (
     <header className={`topbar page-frame-toolbar ${preview ? "kit-toolbar-preview" : ""}`.trim()} aria-label={preview ? "Espécimen de herramientas de accesibilidad" : "Herramientas de accesibilidad"}>
       <button className="compact-brand" type="button" onClick={onHome} aria-label="Ir a Inicio"><FtMark /><span>FLOWTRACKER</span></button>
+      {destinations}
       <div className="top-actions command-actions">
         <button className="icon-button" type="button" aria-label="Abrir paleta de comandos (⌘K)" onClick={onOpenCommand}><IconSearch size={18} aria-hidden="true" /></button>
         <button className="command-add add-command" type="button" aria-label="Añadir movimiento" onClick={onAdd}><IconAdd size={16} aria-hidden="true" /><span>Añadir movimiento</span></button>

@@ -37,6 +37,7 @@
   --kit-kpi-value-size: var(--text-display);
   --kit-touch-target: 44px;
   --kit-touch-bar-slot: 76px;
+  --kit-touch-subtabs-height: 60px;
   --kit-touch-specimen-width: 390px;
   --kit-module-row-height: 72px;
   --kit-chrome-height: 58px;
@@ -79,7 +80,7 @@
   --kit-toast-width: 390px;
   --kit-skeleton-hero-height: 256px;
   --kit-reading-wide: 620px;
-  --kit-mobile-content-reserve: calc(var(--kit-module-row-height) + var(--space-7));
+  --kit-mobile-content-reserve: calc(var(--kit-touch-subtabs-height) + var(--space-7));
   /* Governed stacking ladder. Portaled field pickers must clear modal scrims while
      staying below transient system feedback such as toasts. */
   --kit-layer-content: 1;
@@ -150,7 +151,7 @@
     var(--material-chrome);
 }
 
-:root[data-theme="dark"] .bottom-nav {
+:root[data-theme="dark"] .main-content > .compact-subtabs {
   border-color: var(--color-line-strong);
   background:
     linear-gradient(180deg,
@@ -1062,9 +1063,18 @@ html[data-text-zoom="high"] .ov-calendar.is-expanded .ov-cal-inspector { grid-co
 .loading-layout { display: grid; gap: var(--space-5); }.skeleton { min-height: var(--kit-empty-surface-height); overflow: hidden; border: 1px solid var(--color-line-subtle); border-radius: var(--radius-card); background: linear-gradient(100deg, var(--color-surface-paper) 20%, var(--color-surface-olive-tint) 40%, var(--color-surface-paper) 60%) 0 0 / 240% 100%; animation: shimmer var(--motion-slow) infinite linear; }.skeleton-hero { min-height: var(--kit-skeleton-hero-height); }.skeleton-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--space-5); }.skeleton-grid .skeleton { min-height: var(--kit-kpi-track-lg); }
 
 .bottom-nav { display: none; }
+
+/* El velo, sólo del lado donde de verdad hay algo escondido. Aplicado siempre,
+   recortaba el primer destino al principio de la fila y el último al final —que
+   es exactamente cuando no hay nada que velar—. */
+.bottom-nav[data-edge="none"], .compact-subtabs[data-edge="none"] { mask-image: none; }
+.bottom-nav[data-edge="left"], .compact-subtabs[data-edge="left"] { mask-image: linear-gradient(to right, transparent 0, #000 var(--space-4), #000 100%); }
+.bottom-nav[data-edge="right"], .compact-subtabs[data-edge="right"] { mask-image: linear-gradient(to right, #000 0, #000 calc(100% - var(--space-4)), transparent 100%); }
+.bottom-nav[data-edge="both"], .compact-subtabs[data-edge="both"] { mask-image: linear-gradient(to right, transparent 0, #000 var(--space-4), #000 calc(100% - var(--space-4)), transparent 100%); }
+
 /* Mientras el teclado está abierto la barra se retira: apilada sobre el teclado
    sólo tapa el formulario que se está llenando. */
-:root[data-keyboard="open"] .bottom-nav { display: none; }
+:root[data-keyboard="open"]   .main-content > .compact-subtabs { display: none; }
 
 /* Espécimen del Kit: la barra táctil vive fijada al borde inferior del visor,
    así que fuera de su medio hay que traerla al flujo para poder enseñarla. */
@@ -1173,7 +1183,8 @@ html[data-text-zoom="high"] .ov-calendar.is-expanded .ov-cal-inspector { grid-co
   .compact-brand { border: 0; padding: 0; background: transparent; display: flex; align-items: center; gap: var(--space-2); font: 650 var(--text-micro) var(--font-display); letter-spacing: .06em; cursor: pointer; }.compact-brand svg { width: var(--kit-brand-mark-compact); }
   .month-selector { margin-left: auto; }.top-actions { margin-left: var(--space-1); }.top-actions .icon-button { display: none; }.avatar { width: var(--space-7); height: var(--space-7); }
   .month-menu { left: auto; right: var(--space-9); top: var(--kit-chrome-compact-height); }
-  .main-content { margin-left: 0; padding: var(--space-5) var(--space-4) var(--kit-mobile-content-reserve); height: auto; overflow: visible; display: block; }
+  .main-content { margin-left: 0; padding: var(--space-5) var(--space-4) var(--space-7); height: auto; overflow: visible; display: block; }
+  .app-shell[data-subtabs="true"] .main-content { padding-bottom: var(--kit-mobile-content-reserve); }
   .app-shell { height: auto; overflow: visible; }
   .page-intro { min-height: var(--shell-nav-collapsed); margin-bottom: var(--space-4); padding-bottom: var(--space-3); }.page-intro p { display: none; }.page-intro h1 { font-size: var(--text-title); }
   .balance-field { min-height: var(--kit-hero-mobile-height); padding: var(--space-6); }.balance-copy strong { font-size: var(--text-display); }.balance-actions { gap: var(--space-2); }.balance-actions button { padding: 0 var(--space-2); font-size: var(--text-micro); }
@@ -1193,19 +1204,31 @@ html[data-text-zoom="high"] .ov-calendar.is-expanded .ov-cal-inspector { grid-co
   .settings-grid, .plan-grid { min-height: 0; align-items: start; }
   .backup-actions > button { flex: 1 1 var(--kit-kpi-track); }
   .backup-error, .backup-confirm { grid-template-columns: 1fr; }.backup-error strong, .backup-error span, .backup-error button, .backup-confirm > * { grid-column: 1; grid-row: auto; }.backup-error button { justify-self: start; }.backup-confirm > button { width: 100%; white-space: normal; }
-  /* Barra táctil (identidad 3.3.0). Sustituye al riel, no convive con él.
-     Lleva TODAS las rutas en una fila que se desliza: el arrastre es el
-     desbordamiento, y nada queda detrás de un «Más» que no dice qué guarda.
-     El velo de los bordes es lo que cuenta que la fila continúa. */
-  .bottom-nav { position: fixed; z-index: var(--kit-layer-bottom-navigation); inset: auto 0 var(--visual-bottom, 0px) 0; min-height: var(--kit-module-row-height); padding: var(--space-1) max(var(--space-2), env(safe-area-inset-right)) max(var(--space-1), env(safe-area-inset-bottom)) max(var(--space-2), env(safe-area-inset-left)); border-top: 1px solid var(--color-line-subtle); background: var(--color-surface-paper); display: flex; gap: var(--space-1); align-items: stretch; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x proximity; scroll-padding-inline: var(--space-4); scrollbar-width: none; -webkit-overflow-scrolling: touch; mask-image: linear-gradient(to right, transparent 0, #000 var(--space-4), #000 calc(100% - var(--space-4)), transparent 100%); }
+  /* Los destinos viven en el HUECO de la barra superior (identidad 3.5.0). Ese
+     hueco era un vacío de ~600 px entre la marca y los tres botones; ahora lo
+     llena lo único que compite por estar siempre a mano. La fila se desliza:
+     el arrastre es el desbordamiento, nada detrás de un nombre. */
+  .bottom-nav { position: static; min-width: 0; display: flex; gap: var(--space-1); align-items: stretch; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x proximity; scroll-padding-inline: var(--space-3); scrollbar-width: none; -webkit-overflow-scrolling: touch; mask-image: linear-gradient(to right, transparent 0, #000 var(--space-3), #000 calc(100% - var(--space-3)), transparent 100%); }
   .bottom-nav::-webkit-scrollbar { display: none; }
-  .bottom-nav a { flex: 0 0 auto; min-width: var(--kit-touch-bar-slot); min-height: var(--kit-touch-target); padding: var(--space-2) var(--space-2) var(--space-1); border: 0; border-radius: var(--radius-control); background: transparent; color: var(--color-ink-muted); display: grid; justify-items: center; align-content: center; gap: var(--space-1); font: var(--text-micro) var(--font-display); text-align: center; scroll-snap-align: center; cursor: pointer; }
-  .bottom-nav a svg { width: var(--kit-icon-md); height: var(--kit-icon-md); }
-  .bottom-nav a > span { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  /* La celda activa es una pastilla con el radio de la escala, no un bloque de
-     esquinas rectas: la identidad redondea, y un resaltado cuadrado se lee como
-     algo que se olvidó de redondear. */
-  .bottom-nav a.current { color: var(--color-ink-primary); background: var(--color-surface-olive-tint); box-shadow: inset 0 var(--stroke-signature) 0 var(--color-accent-olive); }
+  .bottom-nav a { flex: 0 0 auto; min-height: var(--kit-touch-target); padding: 0 var(--space-3); border: 0; border-radius: var(--radius-control); background: transparent; color: var(--color-ink-muted); display: inline-flex; align-items: center; gap: var(--space-2); font: 600 var(--text-micro) var(--font-display); white-space: nowrap; scroll-snap-align: center; cursor: pointer; }
+  .bottom-nav a svg { flex: 0 0 auto; width: var(--kit-icon-md); height: var(--kit-icon-md); }
+  .bottom-nav a.current { color: var(--color-ink-primary); background: var(--color-surface-olive-tint); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-accent-olive) 34%, transparent); }
+
+  /* Los subgrupos bajan a la zona del pulgar, que es lo que de verdad se cambia
+     dentro de una tarea. Es el MISMO tablist de siempre —uno solo en el DOM—;
+     `position: fixed` no necesita que el elemento cuelgue de otro sitio, y
+     duplicarlo habría dejado tres listas de pestañas para un mismo panel.
+     Regla: los iconos son de los destinos; los subgrupos van sin icono,
+     centrados, y se leen como una pieza de chrome, no como botones sueltos. */
+  .main-content > .compact-subtabs { position: fixed; z-index: var(--kit-layer-bottom-navigation); inset: auto 0 var(--visual-bottom, 0px) 0; min-height: var(--kit-touch-subtabs-height); margin: 0; padding: var(--space-2) max(var(--space-3), env(safe-area-inset-right)) max(var(--space-2), env(safe-area-inset-bottom)) max(var(--space-3), env(safe-area-inset-left)); border: 0; border-top: 1px solid var(--material-border); border-radius: 0; background: var(--color-surface-paper); display: flex; flex-wrap: nowrap; gap: var(--space-2); align-items: center; justify-content: safe center; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x proximity; scrollbar-width: none; }
+  .main-content > .compact-subtabs::-webkit-scrollbar { display: none; }
+  .main-content > .compact-subtabs button { flex: 0 0 auto; min-width: 0; min-height: var(--kit-touch-target); padding: 0 var(--space-4); border: 0; border-radius: var(--radius-control); background: transparent; color: var(--color-ink-muted); display: inline-flex; align-items: center; justify-content: center; gap: 0; font: 600 var(--text-micro) var(--font-display); white-space: nowrap; scroll-snap-align: center; cursor: pointer; }
+  /* Sin icono: el icono distingue destinos, que son pocos y fijos. En un
+     subgrupo sólo añade ruido a una palabra que ya se lee sola. */
+  .main-content > .compact-subtabs button svg { display: none; }
+  .main-content > .compact-subtabs button.current,
+  .main-content > .compact-subtabs button[aria-selected="true"] { color: var(--color-ink-primary); background: var(--color-surface-olive-tint); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-accent-olive) 34%, transparent); }
+
 
   .dialog-backdrop { padding: 0; align-items: end; }.movement-dialog { width: 100%; max-height: calc(100dvh - var(--space-6)); border-bottom: 0; animation-name: dialog-in; }.dialog-actions { grid-template-columns: 1fr 1fr; }.dialog-actions > span { grid-column: 1 / -1; }.dialog-actions .button-primary, .dialog-actions .button-secondary { width: 100%; }
   .toast { right: var(--space-3); bottom: calc(var(--kit-module-row-height) + var(--space-4)); width: calc(100vw - var(--space-6)); }
@@ -2143,7 +2166,6 @@ button svg,
      puerta entre el libro personal y el de la casa. El sitio lo hace el botón
      de añadir, que pasa a ser cuadrado como ya hace `.command-row`. */
   .command-actions .command-add > span { display: none; }
-  .command-actions .command-add { width: var(--kit-touch-target); padding: 0; justify-content: center; }
   .command-actions .command-add svg { margin: 0; }
   /* El pulgar no acierta en 34px. La casa ya exige 44 dentro del diálogo
      (`mobile-registration-qa`); la barra superior nunca se midió. Cabe: el
@@ -2153,8 +2175,15 @@ button svg,
   .topbar .avatar { min-width: var(--kit-touch-target); min-height: var(--kit-touch-target); }
   .period-pillbar { min-width: 0; max-width: 100%; }
   .period-pill.current { max-width: 100%; padding-inline: var(--space-3); white-space: nowrap; }
-  .command-actions { gap: var(--space-1); }
-  .command-actions .icon-button { display: grid; }
+  /* La lupa abría la paleta, cuyo trabajo en el teléfono era saltar a una
+     sección. Con los destinos a la vista en esta misma barra ya no es un atajo:
+     es un botón que le roba sitio a lo que sustituye. Buscar gastos sigue en
+     Gastos › Movimientos, con su propio campo. */
+  .command-actions { gap: var(--space-2); margin-left: var(--space-2); }
+  .command-actions .icon-button { display: none; }
+  /* Dos círculos del mismo tamaño: el acto principal y el espacio activo. Eran
+     tres formas distintas —cuadrado con borde, cuadrado relleno y círculo—
+     apretadas una contra otra, y la identidad no tiene esa mezcla. */
   .command-actions .command-add {
     width: var(--kit-touch-target);
     height: var(--kit-touch-target);
@@ -2162,11 +2191,13 @@ button svg,
     padding: 0;
     display: grid;
     place-items: center;
-    border-radius: var(--radius-control);
+    border-radius: var(--radius-round);
   }
   .command-actions .command-add span { display: none; }
+  .command-actions .avatar { width: var(--kit-touch-target); height: var(--kit-touch-target); }
   .month-menu { top: var(--space-9); left: 50%; right: auto; }
-  .main-content { width: 100%; max-width: none; margin-left: 0; padding: var(--space-5) var(--space-4) var(--kit-mobile-content-reserve); height: auto; overflow: visible; display: block; }
+  .main-content { width: 100%; max-width: none; margin-left: 0; padding: var(--space-5) var(--space-4) var(--space-7); height: auto; overflow: visible; display: block; }
+  .app-shell[data-subtabs="true"] .main-content { padding-bottom: var(--kit-mobile-content-reserve); }
   .app-shell { height: auto; overflow: visible; }
   /* En el teléfono la PÁGINA es la que scrollea. `.page-frame-body` es un
      scroller interno de la composición de escritorio, donde la ventana es fija;
@@ -2182,22 +2213,20 @@ button svg,
   .balance-copy strong { font-size: var(--text-display); }
   .metrics-strip { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); overflow: visible; }
   .metric { min-width: 0; }
-  .bottom-nav {
-    min-height: var(--kit-module-row-height);
-    padding: var(--space-1) max(var(--space-2), env(safe-area-inset-right)) max(var(--space-1), env(safe-area-inset-bottom)) max(var(--space-2), env(safe-area-inset-left));
-    border: 1px solid var(--material-border);
-    border-radius: var(--radius-panel) var(--radius-panel) 0 0;
+  /* El acabado material es ahora de los SUBGRUPOS, que son los que viven
+     apoyados en el borde de abajo. Los destinos se mudaron al hueco de la barra
+     superior y heredan su material, así que aquí no llevan chrome propio. */
+  .main-content > .compact-subtabs {
+    border: 0;
+    border-top: 1px solid var(--material-border);
+    border-radius: 0;
     background:
       linear-gradient(180deg, color-mix(in srgb, white 92%, transparent), color-mix(in srgb, var(--color-surface-ice) 88%, transparent)),
       var(--material-chrome);
     box-shadow: 0 calc(-1 * var(--space-2)) var(--space-6) color-mix(in srgb, var(--color-accent-olive) 8%, transparent);
     backdrop-filter: blur(var(--kit-material-blur)) saturate(1.08);
   }
-  .bottom-nav a,
-  /* Esta capa material sólo cambia el ACABADO. El marcador de ruta activa
-     sigue siendo el borde superior de la celda, que es lo que la hace legible
-     de un vistazo; pintar sólo el fondo lo perdía. */
-  .bottom-nav a.current,
+  .bottom-nav { background: transparent; }
   .movement-dialog { border-radius: var(--radius-overlay) var(--radius-overlay) 0 0; }
   /* Los subgrupos siguen la misma regla que la barra: UNA fila que se desliza.
      Envueltas, las nueve pestañas de Análisis ocupaban media pantalla antes de
