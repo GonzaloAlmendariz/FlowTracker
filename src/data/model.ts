@@ -382,6 +382,34 @@ export interface ManualFxRate {
   asOf: string; // YYYY-MM-DD
 }
 
+/** Una línea del plan de un ciclo de la casa.
+ *
+ *  El catálogo de fijos son las `RecurringRule` del libro compartido: dicen qué
+ *  se repite. Lo que NO decían es qué toca ESTE ciclo — la comida de Antonia
+ *  dura mes y medio o dos, y el acuerdo de la casa es «al abrir el ciclo
+ *  seleccionamos qué entra y qué no».
+ *
+ *  Una fila por línea y no un registro por ciclo, a propósito: el merge es LWW
+ *  por registro, así que con un solo objeto por ciclo Renzo marcando Antonia y
+ *  Gonzalo ajustando el alquiler a la vez perderían un edit EN SILENCIO.
+ *
+ *  `label` se congela al seleccionar: renombrar la regla después no reescribe
+ *  lo que se pactó. Y `included` es explícito porque la ausencia no distingue
+ *  «este ciclo no toca» de «todavía no lo hemos mirado», que es justo la
+ *  distinción que la comida de Antonia obliga a hacer. */
+export interface HouseholdPlanLine extends Versioned {
+  /** Clave de mes FINANCIERO del libro de la casa, no del calendario. */
+  cycle: string;
+  /** De qué fijo salió. Ausente = línea suelta, sólo de este ciclo. */
+  ruleId?: string;
+  label: string;
+  categoryId?: string;
+  plannedMinor: Minor;
+  included: boolean;
+  /** Por dónde se espera pagarlo. Descriptivo: no mueve un sol por su cuenta. */
+  channel?: "comun" | "tarjeta";
+}
+
 export interface Preferences {
   motion: boolean;
   compact: boolean;
@@ -424,6 +452,7 @@ export interface ProfileDocument {
   categories: Category[];
   categoryGroups: CategoryGroup[];
   recurringRules: RecurringRule[];
+  householdPlan: HouseholdPlanLine[];
   preferences: Preferences;
   meta: { updatedAt: number; schemaVersion: typeof SCHEMA_VERSION };
 }
@@ -441,7 +470,10 @@ export const SYNC_ARRAYS = [
   "incomeSources",
   "categories",
   "categoryGroups",
-  "recurringRules"
+  "recurringRules",
+  // Añadirlo aquí basta: `mergeDocuments`, `pruneTombstones`, `collaboration/diff`
+  // y `collaboration/projection` iteran sobre esta lista, no sobre campos sueltos.
+  "householdPlan"
 ] as const;
 export type SyncArrayKey = (typeof SYNC_ARRAYS)[number];
 
@@ -597,6 +629,7 @@ export const seedDocument = (profileId: string, now: number, today: string): Pro
   categories: seedCategories(now),
   categoryGroups: seedCategoryGroups(now),
   recurringRules: [],
+  householdPlan: [],
   preferences: defaultPreferences(now),
   meta: { updatedAt: now, schemaVersion: SCHEMA_VERSION }
 });
@@ -733,6 +766,7 @@ export const demoDocument = (profileId: string, now: number, today: string): Pro
     categories,
     categoryGroups,
     recurringRules,
+    householdPlan: [],
     preferences: {
       ...defaultPreferences(now),
       startDayOfMonth: 1,

@@ -1,0 +1,132 @@
+import { describe, expect, it } from "vitest";
+import { householdCyclePlan } from "../selectors";
+import type { ProfileDocument } from "../model";
+
+const now = 1;
+
+const casa = (over: Partial<ProfileDocument> = {}, startDay = 1): ProfileDocument => ({
+  profileId: "casa", creditCards: [], loans: [], paymentInstruments: [], savingsGoals: [],
+  savingsAllocations: [], incomeSources: [], categoryGroups: [], movements: [],
+  recurringRules: [], householdPlan: [],
+  categories: [{ id: "h-alq", name: "Alquiler", colorRole: "housing", iconKey: "housing", updatedAt: now }],
+  accounts: [{ id: "comun", name: "Común", kind: "bank", liquidity: "sueldo", currency: "PEN", openingBalanceMinor: 0, openingAsOf: "2026-01-01", colorRole: "savings", iconKey: "bank", holderProfileIds: ["yo"], updatedAt: now }],
+  preferences: { motion: true, compact: false, startDayOfMonth: startDay, updatedAt: now },
+  meta: { updatedAt: now, schemaVersion: 3 },
+  ...over
+} as unknown as ProfileDocument);
+
+const regla = (id: string, label: string, amountMinor: number, dueDay?: number) => ({
+  id, label, type: "expense" as const, amountMinor, cadence: "monthly" as const, dueDay,
+  categoryId: "h-alq", accountId: "comun", paymentMethod: "debit" as const, behavior: "fixed" as const,
+  startDate: "2026-01-01", updatedAt: now
+});
+
+const linea = (over: Record<string, unknown>) => ({
+  id: `pl-${Math.random().toString(36).slice(2, 8)}`, cycle: "2026-09", label: "x",
+  plannedMinor: 0, included: true, updatedAt: now, ...over
+});
+
+const gasto = (id: string, amountMinor: number, date: string, recurringRuleId?: string) => ({
+  kind: "expense" as const, id, amountMinor, date, paymentMethod: "debit" as const, accountId: "comun",
+  categoryId: "h-alq", behavior: "fixed" as const, recurringRuleId, createdAt: now, updatedAt: now
+});
+
+describe("el plan del ciclo", () => {
+  /* El catálogo de fijos ya existe. Lo que el plan añade es proponerlos sin
+     escribir nada: la app propone, la persona confirma. */
+  it("propone cada fijo sin haber escrito una sola línea", () => {
+    const doc = casa({ recurringRules: [regla("r-alq", "Alquiler", 150000, 4), regla("r-luz", "Luz", 12000, 20)] });
+    const plan = householdCyclePlan(doc, "2026-09");
+
+    expect(plan.lines.map((line) => line.label)).toEqual(["Alquiler", "Luz"]);
+    expect(plan.lines.every((line) => line.draft)).toBe(true);
+    expect(plan.plannedMinor).toBe(162000);
+    expect(doc.householdPlan).toEqual([]);
+  });
+
+  /* «La comida de Antonia dura mes y medio o dos meses»: lo que se excluyó un
+     ciclo sigue excluido al siguiente, o habría que volver a decirlo cada mes. */
+  it("hereda del ciclo anterior lo que se decidió, incluido lo excluido", () => {
+    const doc = casa({
+      recurringRules: [regla("r-ant", "Antonia", 8900)],
+      householdPlan: [linea({ cycle: "2026-08", ruleId: "r-ant", label: "Antonia", plannedMinor: 8900, included: false })]
+    });
+    const plan = householdCyclePlan(doc, "2026-09");
+
+    expect(plan.lines[0]).toMatchObject({ label: "Antonia", included: false, draft: true });
+    expect(plan.plannedMinor).toBe(0);
+  });
+
+  /* Y el monto ajustado a mano también: el agua nunca llega dos veces igual, y
+     volver al monto de la regla borraría ese trabajo cada ciclo. */
+  it("hereda el monto ajustado, no el de la regla", () => {
+    const doc = casa({
+      recurringRules: [regla("r-agua", "Agua", 6000)],
+      householdPlan: [linea({ cycle: "2026-08", ruleId: "r-agua", label: "Agua", plannedMinor: 7350, included: true })]
+    });
+    expect(householdCyclePlan(doc, "2026-09").plannedMinor).toBe(7350);
+  });
+
+  it("una línea decidida en ESTE ciclo gana sobre la propuesta", () => {
+    const doc = casa({
+      recurringRules: [regla("r-alq", "Alquiler", 150000)],
+      householdPlan: [linea({ cycle: "2026-09", ruleId: "r-alq", label: "Alquiler", plannedMinor: 155000 })]
+    });
+    const plan = householdCyclePlan(doc, "2026-09");
+
+    expect(plan.lines).toHaveLength(1);
+    expect(plan.lines[0]).toMatchObject({ plannedMinor: 155000, draft: false });
+  });
+
+  it("una línea retirada deja de contar", () => {
+    const doc = casa({
+      householdPlan: [linea({ cycle: "2026-09", label: "Algo", plannedMinor: 5000, deletedAt: 2 })]
+    });
+    expect(householdCyclePlan(doc, "2026-09")).toMatchObject({ lines: [], plannedMinor: 0 });
+  });
+
+  /* Lo real se empareja por la regla, que es lo que `postRecurrence` escribe.
+     Lo que nadie reclama es gasto no planeado, y se dice como tal. */
+  it("separa lo que una línea reclama de lo que nadie reclama", () => {
+    const doc = casa({
+      recurringRules: [regla("r-alq", "Alquiler", 150000)],
+      movements: [gasto("g1", 150000, "2026-09-04", "r-alq"), gasto("g2", 24500, "2026-09-12")]
+    });
+    const plan = householdCyclePlan(doc, "2026-09");
+
+    expect(plan.lines[0].actualMinor).toBe(150000);
+    expect(plan.actualMinor).toBe(174500);
+    expect(plan.unplannedMinor).toBe(24500);
+    expect(plan.varianceMinor).toBe(24500);
+  });
+
+  /* El ciclo del 26: el anterior es el que cierra el 25, no el mes calendario
+     de antes. Si esto se equivoca, la herencia lee el ciclo que no es. */
+  it("hereda del ciclo anterior REAL cuando el ciclo no empieza el 1", () => {
+    const doc = casa({
+      recurringRules: [regla("r-ant", "Antonia", 8900)],
+      householdPlan: [linea({ cycle: "2026-09", ruleId: "r-ant", label: "Antonia", plannedMinor: 8900, included: false })]
+    }, 26);
+    const plan = householdCyclePlan(doc, "2026-10");
+
+    expect(plan.range).toEqual({ monthKey: "2026-10", startDate: "2026-09-26", endDate: "2026-10-25" });
+    expect(plan.lines[0]).toMatchObject({ included: false, draft: true });
+  });
+});
+
+/* Que un documento viejo siga entrando es lo que permite NO subir
+ * `SCHEMA_VERSION`, y no subirla importa: `mergeDocuments` deja de mergear
+ * entre versiones distintas, así que el salto pararía el sync con el teléfono
+ * del otro en silencio hasta que ambos actualicen. */
+describe("un documento guardado antes del plan sigue entrando", () => {
+  it("se importa sin `householdPlan` y se rellena vacío", async () => {
+    const { parseBackup } = await import("../schema");
+    const { seedDocument } = await import("../model");
+    const doc = { ...seedDocument("p", 1, "2026-01-01") } as unknown as Record<string, unknown>;
+    delete doc.householdPlan;
+
+    const parsed = parseBackup({ schema: "flowtracker.local-backup", schemaVersion: 3, data: doc });
+    expect(parsed.ok).toBe(true);
+    expect(parsed.ok && parsed.data.householdPlan).toEqual([]);
+  });
+});

@@ -84,6 +84,19 @@ const recurringRule = z.looseObject({
   updatedAt: z.number()
 });
 
+const householdPlanLine = z.looseObject({
+  id,
+  cycle: z.string().regex(/^\d{4}-\d{2}$/),
+  ruleId: id.optional(),
+  label: z.string(),
+  categoryId: id.optional(),
+  plannedMinor: minor,
+  included: z.boolean(),
+  channel: z.enum(["comun", "tarjeta"]).optional(),
+  updatedAt: z.number(),
+  deletedAt: z.number().optional()
+});
+
 export const documentSchema = z.looseObject({
   profileId: id,
   movements: z.array(movementSchema),
@@ -97,6 +110,12 @@ export const documentSchema = z.looseObject({
   categories: z.array(category),
   categoryGroups: z.array(categoryGroup),
   recurringRules: z.array(recurringRule),
+  /* Opcional con default: un documento guardado antes de que el plan existiera
+     tiene que seguir importando y sincronizando. Es también lo que permite NO
+     subir `SCHEMA_VERSION`, y no subirla importa: `mergeDocuments` deja de
+     mergear entre versiones distintas, así que un salto de versión pararía el
+     sync con el teléfono del otro en silencio hasta que ambos actualicen. */
+  householdPlan: z.array(householdPlanLine).optional().default([]),
   preferences,
   meta: z.looseObject({ updatedAt: z.number(), schemaVersion: z.literal(SCHEMA_VERSION) })
 });
