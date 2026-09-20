@@ -198,7 +198,7 @@ export default function App() {
   const [dialogType, setDialogType] = useState<MovementType>("expense");
   const [editing, setEditing] = useState<DisplayTx | null>(null);
   const [toast, setToast] = useState<ToastState | null>(null);
-  const [profileHubOpen, setProfileHubOpen] = useState(() => snapshot.registry.profiles.length > 1);
+  const [profileHubOpen, setProfileHubOpen] = useState(() => snapshot.registry.profiles.filter((profile) => !profile.remote).length > 1);
   const [cmdOpen, setCmdOpen] = useState(false);
   const cmdOpenRef = useRef(false);
   const commandReturnFocus = useRef<HTMLElement | null>(null);
@@ -586,7 +586,10 @@ export default function App() {
   if (profileHubOpen) return (
     <MotionConfig reducedMotion="user" skipAnimations={!motion}>
       <ProfileSelectionHub
-        profiles={snapshot.registry.profiles}
+        /* Sin los perfiles ajenos: existen para que el libro de la casa pueda
+           decir «esto lo pagó Gonzalo», no para que puedas abrir su libro —que
+           además está vacío aquí, porque vive en su teléfono. */
+        profiles={snapshot.registry.profiles.filter((profile) => !profile.remote)}
         activeProfileId={snapshot.registry.activeProfileId}
         onSelect={(profileId) => store.switchProfile(profileId)}
         onExit={closeProfileHub}

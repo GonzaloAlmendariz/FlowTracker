@@ -93,7 +93,7 @@ const semilla = (conGasto) => {
     householdPlan: [], householdAgreements: [],
     accounts: [{ id: `comun-${sufijo}`, name: "Cuenta común", kind: "bank", liquidity: "sueldo", currency: "PEN",
       openingBalanceMinor: 250000, openingAsOf: hoy, colorRole: "savings", iconKey: "bank",
-      holderProfileIds: [`yo-${sufijo}`, `otro-${sufijo}`], updatedAt: now }],
+      holderProfileIds: [`yo-${sufijo}`], updatedAt: now }],
     categories: [{ id: `cat-${sufijo}`, name: "Mercado", colorRole: "food", iconKey: "food", updatedAt: now }],
     preferences: { motion: true, compact: false, startDayOfMonth: 1, updatedAt: now },
     meta: { updatedAt: now, schemaVersion: 3 }
@@ -111,18 +111,23 @@ const semilla = (conGasto) => {
      como está de verdad, y es lo que hace visible que los identificadores son
      LOCALES —los de Gonzalo no existen en el aparato de Rocco—. */
   const persona = (id, name) => ({ id, name, kind: "personal", currency: "PEN", locale: "es-PE", createdAt: now, updatedAt: now });
-  localStorage.setItem("flowtracker.v3.registry", JSON.stringify({ schemaVersion: 3, activeProfileId: `casa-${sufijo}`,
-    profiles: [
-      persona(yo, conGasto ? "Gonzalo" : "Rocco"),
-      persona(otro, conGasto ? "Rocco" : "Gonzalo"),
-      { id: `casa-${sufijo}`, name: "La casa", kind: "shared", currency: "PEN", locale: "es-PE",
-        linkedProfileIds: [yo, otro], createdAt: now, updatedAt: now }
-    ] }));
-  for (const id of [yo, otro]) {
-    localStorage.setItem(`flowtracker.v3.profile.${id}`, JSON.stringify({
-      ...doc, profileId: id, movements: [], accounts: [], categories: [], householdAgreements: [], householdPlan: []
-    }));
-  }
+  /* El modelo real, tal como lo describió el 2026-09-20: cada uno en su propio
+     aparato con SU perfil personal. Gonzalo creó la casa y está solo dentro;
+     Rocco tiene únicamente su perfil y entra por la invitación. Antes esta
+     semilla le daba a Rocco una casa ya hecha y un perfil de Gonzalo, que es
+     justo lo que él dijo que no es el uso — y con eso el ensayo no ejercía ni
+     la creación de la casa al entrar ni la sección desde un perfil personal. */
+  const perfiles = conGasto
+    ? [persona(yo, "Gonzalo"),
+       { id: `casa-${sufijo}`, name: "La casa", kind: "shared", currency: "PEN", locale: "es-PE",
+         linkedProfileIds: [yo], createdAt: now, updatedAt: now }]
+    : [persona(yo, "Rocco")];
+  localStorage.setItem("flowtracker.v3.registry", JSON.stringify({ schemaVersion: 3,
+    activeProfileId: conGasto ? `casa-${sufijo}` : yo, profiles: perfiles }));
+  localStorage.setItem(`flowtracker.v3.profile.${yo}`, JSON.stringify({
+    ...doc, profileId: yo, movements: [], accounts: [], categories: [], householdAgreements: [], householdPlan: []
+  }));
+  if (!conGasto) return;
   localStorage.setItem(`flowtracker.v3.profile.casa-${sufijo}`, JSON.stringify(doc));
 };
 
@@ -145,12 +150,17 @@ const record = (id, passed, evidence) => checks.push({ id, passed: Boolean(passe
    descartarlo antes de llegar a Ajustes. */
 const abrir = async (page) => {
   await page.goto(`${origin}/#settings/telefono`, { waitUntil: "networkidle" });
-  const elegir = page.getByRole("button", { name: /Continuar con La casa/ });
+  const elegir = page.getByRole("button", { name: /Continuar con (La casa|Rocco)/ });
   if (await elegir.count()) {
     await elegir.first().evaluate((node) => node.click());
     await page.waitForFunction(() => !document.querySelector(".profile-hub"));
     await page.evaluate(() => { location.hash = "settings/telefono"; });
   }
+  const vista = await page.evaluate(() => ({ hub: !!document.querySelector(".profile-hub"), hash: location.hash,
+    activo: JSON.parse(localStorage.getItem("flowtracker.v3.registry")).activeProfileId,
+    secciones: [...document.querySelectorAll("section[aria-label]")].map((n) => n.getAttribute("aria-label")).slice(0, 8),
+    main: document.querySelector(".main-content")?.innerText.replace(/\n+/g, " | ").slice(0, 120) }));
+  console.log("   AL ABRIR:", JSON.stringify(vista));
   await page.locator(".household-sync").waitFor({ state: "visible", timeout: 15000 });
 };
 
@@ -170,6 +180,8 @@ try {
 
   // 2 · Rocco genera su código desde su teléfono.
   await abrir(rocco);
+  const invita = rocco.getByRole("button", { name: "Tengo una invitación" });
+  if (await invita.count()) await invita.click();
   await rocco.getByLabel("Tu nombre").fill("Rocco");
   await rocco.getByLabel("Cuál de tus perfiles eres tú").selectOption({ label: "Rocco" });
   await rocco.getByRole("button", { name: "Generar mi código para entrar" }).click();
@@ -227,6 +239,20 @@ try {
   await rocco.evaluate(() => { location.hash = "settings/telefono"; });
   await rocco.waitForTimeout(700);
   const ambos = await rocco.evaluate(() => document.querySelector(".household-sync-state")?.innerText ?? "");
+  /* Lo que él pidió explícitamente: «cada uno en su propio teléfono». Gonzalo
+     tiene que existir en el aparato de Rocco para que el libro pueda decir
+     quién pagó, pero NO como un espacio que Rocco pueda abrir: su libro está
+     en su teléfono y aquí estaría vacío. */
+  const espacios = await rocco.evaluate(() => {
+    const registro = JSON.parse(localStorage.getItem("flowtracker.v3.registry"));
+    return {
+      todos: registro.profiles.map((p) => `${p.name}${p.remote ? " (ajeno)" : ""}`),
+      abribles: registro.profiles.filter((p) => !p.remote).map((p) => p.name)
+    };
+  });
+  record("household-e2e-the-other-book-is-not-offered",
+    espacios.todos.includes("Gonzalo (ajeno)") && !espacios.abribles.includes("Gonzalo"), espacios);
+
   record("household-e2e-both-are-listed", /Gonzalo/.test(ambos) && /Rocco/.test(ambos), { estado: ambos.replace(/\n+/g, " | ").slice(0, 200) });
 
   console.log("RELAY:", JSON.stringify({ espacios: [...relay.workspaces.keys()], eventos: [...relay.events.values()].flat().length }));
