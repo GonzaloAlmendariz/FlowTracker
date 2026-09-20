@@ -1135,7 +1135,7 @@ html[data-text-zoom="high"] .ov-calendar.is-expanded .ov-cal-inspector { grid-co
   .backup-error, .backup-confirm { grid-template-columns: 1fr; }.backup-error strong, .backup-error span, .backup-error button, .backup-confirm > * { grid-column: 1; grid-row: auto; }.backup-error button { justify-self: start; }.backup-confirm > button { width: 100%; white-space: normal; }
   .bottom-nav { position: fixed; z-index: var(--kit-layer-bottom-navigation); inset: auto 0 0; height: var(--kit-module-row-height); padding: var(--space-1) max(var(--space-2), env(safe-area-inset-right)) max(var(--space-1), env(safe-area-inset-bottom)) max(var(--space-2), env(safe-area-inset-left)); border-top: 1px solid var(--color-line-subtle); background: var(--color-surface-paper); display: grid; grid-template-columns: repeat(5, 1fr); align-items: center; }.bottom-nav a { min-width: 0; height: var(--kit-chrome-height); padding-top: var(--space-1); display: grid; justify-items: center; align-content: center; gap: var(--space-1); color: var(--color-ink-muted); font: var(--text-micro) var(--font-display); }.bottom-nav a svg { width: var(--kit-icon-md); }.bottom-nav a.current { color: var(--color-ink-primary); background: var(--color-surface-olive-tint); }.bottom-nav a.current::before { content: ""; position: absolute; width: var(--kit-icon-md); height: var(--stroke-signature); transform: translateY(-25px); background: var(--color-accent-olive); }
   .mobile-add { position: absolute; right: var(--space-4); bottom: calc(var(--kit-module-row-height) + var(--space-3)); width: var(--space-9); height: var(--space-9); border: 1px solid color-mix(in srgb, var(--color-ink-primary) 22%, transparent); background: var(--color-accent-olive); color: var(--color-surface-paper); display: grid; place-items: center; clip-path: polygon(0 0, calc(100% - var(--space-3)) 0, 100% var(--space-3), 100% 100%, 0 100%); box-shadow: var(--space-1) var(--space-1) 0 var(--color-accent-citron); }.mobile-add svg { width: var(--kit-icon-lg); }
-  .dialog-backdrop { padding: 0; align-items: end; }.movement-dialog { width: 100%; max-height: calc(100vh - var(--space-6)); border-bottom: 0; animation-name: dialog-in; }.dialog-actions { grid-template-columns: 1fr 1fr; }.dialog-actions > span { grid-column: 1 / -1; }.dialog-actions .button-primary, .dialog-actions .button-secondary { width: 100%; }
+  .dialog-backdrop { padding: 0; align-items: end; }.movement-dialog { width: 100%; max-height: calc(100dvh - var(--space-6)); border-bottom: 0; animation-name: dialog-in; }.dialog-actions { grid-template-columns: 1fr 1fr; }.dialog-actions > span { grid-column: 1 / -1; }.dialog-actions .button-primary, .dialog-actions .button-secondary { width: 100%; }
   .toast { right: var(--space-3); bottom: calc(var(--kit-module-row-height) + var(--space-4)); width: calc(100vw - var(--space-6)); }
 }
 
@@ -2049,8 +2049,20 @@ button svg,
   .compact-brand svg { width: var(--control-height); }
   .compact-brand > span:not(.ft-mark),
   .command-context,
-  .period-pill:not(.current),
-  .command-actions .avatar { display: none; }
+  .period-pill:not(.current) { display: none; }
+  /* El conmutador de espacio NO se oculta aquí. Ocultarlo dejaba el teléfono
+     encerrado en el perfil que estuviera activo: sin riel lateral, no hay otra
+     puerta entre el libro personal y el de la casa. El sitio lo hace el botón
+     de añadir, que pasa a ser cuadrado como ya hace `.command-row`. */
+  .command-actions .command-add > span { display: none; }
+  .command-actions .command-add { width: var(--kit-touch-target); padding: 0; justify-content: center; }
+  .command-actions .command-add svg { margin: 0; }
+  /* El pulgar no acierta en 34px. La casa ya exige 44 dentro del diálogo
+     (`mobile-registration-qa`); la barra superior nunca se midió. Cabe: el
+     alto compacto es 52 y el relleno de la barra deja exactamente 44. */
+  .topbar button,
+  .topbar .compact-brand,
+  .topbar .avatar { min-width: var(--kit-touch-target); min-height: var(--kit-touch-target); }
   .period-pillbar { min-width: 0; max-width: 100%; }
   .period-pill.current { max-width: 100%; padding-inline: var(--space-3); white-space: nowrap; }
   .command-actions { gap: var(--space-1); }
@@ -4670,7 +4682,7 @@ html[data-text-zoom="high"] .dialog-actions > span { grid-column: 1; }
 /* "Me lo deben" — a receivable, informational only (never added to net worth). */
 .pay-badge.receivable { color: var(--color-data-income); }
 .reimbursable-field { display: grid; gap: var(--space-2); }
-.reimbursable-toggle { justify-self: start; display: inline-flex; align-items: center; gap: var(--space-1); padding: var(--space-2) var(--space-3); border: 1px solid var(--color-line-strong); border-radius: var(--radius-round); background: var(--color-surface-mist); color: var(--color-ink-muted); font-size: var(--text-foot); cursor: pointer; }
+.reimbursable-toggle { justify-self: start; min-height: var(--kit-touch-target); display: inline-flex; align-items: center; gap: var(--space-1); padding: var(--space-2) var(--space-3); border: 1px solid var(--color-line-strong); border-radius: var(--radius-round); background: var(--color-surface-mist); color: var(--color-ink-muted); font-size: var(--text-foot); cursor: pointer; }
 .reimbursable-toggle.is-on { border-color: var(--color-accent-primary); background: var(--color-surface-olive-tint); color: var(--color-ink-primary); }
 
 /* Crédito › Préstamos (ADR-0008) — amortizing, non-card debt. */

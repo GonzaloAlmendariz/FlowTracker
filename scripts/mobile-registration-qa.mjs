@@ -69,6 +69,15 @@ try {
   await dialog.getByRole("button", { name: "Guardar gasto" }).click();
   const saveAlert = dialog.locator(".submission-error");
   await saveAlert.waitFor();
+  // El aviso se hace visible un frame antes de recibir el foco (la app lo mueve
+  // dentro de un requestAnimationFrame), así que leerlo al instante era una
+  // carrera: ganaba o perdía según la máquina. Esperarlo sigue fallando si el
+  // foco nunca llega, que es lo que esta comprobación existe para vigilar.
+  await saveAlert.evaluate((node) => new Promise((resolve, reject) => {
+    if (node === document.activeElement) return resolve();
+    const timer = setTimeout(() => reject(new Error("el aviso de guardado nunca recibió el foco")), 2000);
+    node.addEventListener("focus", () => { clearTimeout(timer); resolve(); }, { once: true });
+  })).catch(() => {});
   const failure = {
     dialogOpen: await dialog.isVisible(),
     description: await dialog.getByPlaceholder("Ej. mercado semanal").inputValue(),
