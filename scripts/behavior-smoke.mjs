@@ -607,6 +607,63 @@ try {
     .waitForFunction(() => document.activeElement?.id === "profile-hub-trigger", null, { timeout: 2_000 })
     .then(() => true, () => false);
   record("profile-hub-reopen-focus-return", focusReturned, "The persistent rail entry reopens the hub and receives focus again after Escape.");
+
+  /* Editar un gasto no le cambia la cuenta de pago.
+   *
+   * Un `Select` avisaba de un cambio a cadena vacía al montarse —dos veces— y el
+   * diálogo lo tomaba por una elección: `setAccountId("".slice(4))` vaciaba la
+   * cuenta recién sembrada y al guardar el gasto se iba a la primera de la lista.
+   * Editar la nota de un gasto en efectivo lo convertía en un gasto de la cuenta
+   * sueldo, con dos saldos falseados y sin aviso (2026-09-19).
+   *
+   * Va aquí y no en la suite porque hacía falta un navegador de verdad: con el
+   * guardarraíl quitado, las 630 pruebas y los cinco gates seguían en verde. Un
+   * arreglo de esta consecuencia no puede quedar sin nada que lo sujete. */
+  await page.goto(`${baseUrl}/#lab/data`, { waitUntil: "networkidle" });
+  await page.getByRole("button", { name: /Cargar demo completa/ }).click();
+  await page.getByRole("button", { name: "Cargar demo", exact: true }).click();
+  await page.getByRole("status").filter({ hasText: "Demo completa cargada" }).waitFor();
+  // Un movimiento con el medio HEREDADO (`paymentMedium`, sin `instrumentId`), que
+  // es la condición bajo la que fallaba: son los que ya viven en cualquier libro.
+  const seeded = await page.evaluate(() => {
+    // El perfil ACTIVO, no el primero que aparezca: con varios perfiles sembrados,
+    // elegir por prefijo escribe en el libro equivocado y la fila nunca sale.
+    const registry = JSON.parse(localStorage.getItem("flowtracker.v3.registry"));
+    const key = `flowtracker.v3.profile.${registry.activeProfileId}`;
+    const doc = JSON.parse(localStorage.getItem(key));
+    const cash = doc.accounts.find((a) => a.kind === "cash") ?? doc.accounts[doc.accounts.length - 1];
+    if (!cash || doc.accounts[0].id === cash.id) return null; // hace falta que NO sea la primera
+    const t = Date.now();
+    doc.movements.unshift({ id: "m-gate-medio", kind: "expense", amountMinor: 1_700, date: new Date().toISOString().slice(0, 10),
+      paymentMethod: "debit", accountId: cash.id, paymentMedium: "cash", categoryId: doc.categories[0].id,
+      behavior: "flexible", note: "GATE medio heredado", createdAt: t, updatedAt: t });
+    doc.meta = { ...doc.meta, updatedAt: t };
+    localStorage.setItem(key, JSON.stringify(doc));
+    return { key, accountId: cash.id };
+  });
+  if (!seeded) {
+    record("edit-keeps-payment-account", false, "No se pudo sembrar el caso: hace falta una cuenta que no sea la primera de la lista.");
+  } else {
+    // `reload`, no `goto` a otro hash: la app ya está viva con su documento en
+    // memoria y un cambio de ruta no vuelve a leer el almacenamiento, así que la
+    // fila sembrada no existiría todavía.
+    await page.goto(`${baseUrl}/#gastos/movimientos`, { waitUntil: "networkidle" });
+    await page.reload({ waitUntil: "networkidle" });
+    // Tras recargar, la app puede abrir en el selector de espacios: entrar al activo.
+    const hub = page.locator(".profile-hub button", { hasText: "Continuar" });
+    if (await hub.count()) await hub.first().click();
+    await page.getByRole("button", { name: "Editar GATE medio heredado" }).click();
+    const description = page.locator(".movement-dialog input").first();
+    await description.fill("GATE medio heredado · editado");
+    await page.locator(".movement-dialog button", { hasText: /Guardar/ }).first().click();
+    await page.waitForFunction(() => !document.querySelector(".movement-dialog"), null, { timeout: 4_000 }).catch(() => {});
+    const after = await page.evaluate((info) => {
+      const doc = JSON.parse(localStorage.getItem(info.key));
+      return doc.movements.find((m) => m.note === "GATE medio heredado · editado")?.accountId ?? null;
+    }, seeded);
+    record("edit-keeps-payment-account", after === seeded.accountId,
+      { expected: seeded.accountId, got: after, why: "Editar la descripción no puede mover el gasto a otra cuenta." });
+  }
 } catch (error) {
   // A stack alone says WHERE it died, never WHY. This run crashes about one time in
   // three and the stack alone kept sending us after the wrong causes: a stray modal
