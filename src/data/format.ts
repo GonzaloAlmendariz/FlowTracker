@@ -6,12 +6,28 @@ import { format } from "date-fns";
 import { es } from "date-fns/locale";
 import { financialMonthRange, localNoon } from "./dates";
 
-const monthNoon = (monthKey: string) => localNoon(`${monthKey}-01`);
+/** La fecha que no se puede afirmar, con el mismo guión que el dinero.
+ *
+ *  Un movimiento guardado sin fecha hacía lanzar a `DateTimeFormat` DURANTE el
+ *  render, y React desmonta el árbol: las doce rutas en blanco por un campo
+ *  (medido el 2026-09-20). El `ErrorBoundary` ya impide la catástrofe; esto
+ *  impide llegar hasta él por algo que se puede decir con un guión. */
+export const NO_DATE = "—";
 
-export const monthLabelLong = (monthKey: string) => format(monthNoon(monthKey), "LLLL yyyy", { locale: es });
-export const monthLabelShort = (monthKey: string) => format(monthNoon(monthKey), "LLL", { locale: es });
-export const dayMonthLabel = (iso: string) => format(localNoon(iso), "d MMM", { locale: es });
-export const dateLong = (iso: string) => format(localNoon(iso), "d 'de' MMMM 'de' yyyy", { locale: es });
+const conFecha = (iso: string, escribir: (fecha: Date) => string): string => {
+  const fecha = localNoon(iso);
+  return Number.isNaN(fecha.getTime()) ? NO_DATE : escribir(fecha);
+};
+
+export const monthLabelLong = (monthKey: string) => conFecha(`${monthKey}-01`, (d) => format(d, "LLLL yyyy", { locale: es }));
+export const monthLabelShort = (monthKey: string) => conFecha(`${monthKey}-01`, (d) => format(d, "LLL", { locale: es }));
+export const dayMonthLabel = (iso: string) => conFecha(iso, (d) => format(d, "d MMM", { locale: es }));
+export const dateLong = (iso: string) => conFecha(iso, (d) => format(d, "d 'de' MMMM 'de' yyyy", { locale: es }));
+
+/** Los seis sitios que formatean con un `Intl.DateTimeFormat` propio pasan por
+ *  aquí para que una fecha ausente no los tumbe tampoco a ellos. */
+export const withDate = (formatter: Intl.DateTimeFormat, iso: string): string =>
+  conFecha(iso, (d) => formatter.format(d));
 
 /** El rango real de un ciclo financiero: «26 set – 25 oct».
  *

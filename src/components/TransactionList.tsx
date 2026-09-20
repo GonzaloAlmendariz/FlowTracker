@@ -3,6 +3,7 @@ import { IconAdd, IconDelete, IconEdit, IconIncomeCategory, IconNoResults, IconR
 import { dateLabel, type DisplayCategory, type DisplayTx } from "../state/display";
 import { formatMoney } from "../data/money";
 import { InlineDeleteConfirmation } from "./InlineDeleteConfirmation";
+import { withDate } from "../data/format";
 
 interface TransactionListProps {
   transactions: DisplayTx[];
@@ -95,7 +96,7 @@ export function TransactionList({ transactions, categories, emptyAction, emptyLa
         return (
           <div className="transaction-group" key={transaction.id}>
             <article className={`transaction-row ${actionable ? "actionable" : ""}`} style={{ ["--row-hue" as string]: category?.color } as CSSProperties}>
-              {showDate && <time dateTime={transaction.date}>{dateLabel.format(new Date(`${transaction.date}T12:00:00`))}</time>}
+              {showDate && <time dateTime={transaction.date}>{withDate(dateLabel, transaction.date)}</time>}
               <span className="transaction-icon" style={{ color: category?.color }}>{category?.emoji ? <span aria-hidden="true">{category.emoji}</span> : Icon ? <Icon aria-hidden="true" /> : null}</span>
               <div className="transaction-copy">
                 <strong>{transaction.description}</strong>
