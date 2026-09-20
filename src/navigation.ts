@@ -233,6 +233,12 @@ export function defaultTabForRoute(route: RouteId): string {
 
 export function isMonthScoped(route: RouteId, subTab: string): boolean {
   if (route === "overview") return true;
+  /* La casa decía «Este mes» sin dejar mirar atrás, y el cierre de ciclo es
+     justo cuando se quiere. Con un plan por ciclo deja de ser opcional: sin
+     selector no hay forma de ver qué se planeó el ciclo pasado ni cómo cerró.
+     Aportes queda fuera a propósito: es una lista de lo que entró, y su propia
+     pantalla ya la acota. */
+  if (route === "hogar") return subTab === "resumen" || subTab === "reparto" || subTab === "acuerdos";
   if (route === "ingresos") return subTab === "movimientos";
   if (route === "gastos") return subTab === "movimientos" || subTab === "presupuesto";
   if (route === "analisis") return true;

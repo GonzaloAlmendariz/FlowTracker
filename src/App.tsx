@@ -82,9 +82,9 @@ import { accrualVsCash, cardViews, netWorthView, type AccrualCashView, type Curr
 import { activeCurrencies, averageMonthlyExpense, convertDocumentTo, budgetPulseByGroup, cashTrajectory, categoryConcentration, expenseCoverageTrend, expensesByHour, fixedCommitments, goalFundingPace, incomeSourceConcentration, incomeTimingProfile, knownCashForecast, liquidBalancesByCurrency, monthComparison, monthlyCardFlow, monthlyCashLowPoints, monthlyCommitmentBurden, monthlyExpenseActivity, monthlyExpenseStructure, monthlyGoalFunding, monthlyIncomeStructure, monthlyMarginTrend, monthlySpendingDeviation, netWorthCompositionTrend, netWorthTrend, spendingByMedium, spendingDayConcentration, spendingPace, spendingPressureMatrix, totals as ledgerTotals, weeklyCashFlowProfile } from "./data/selectors";
 import { factOr, formatMoney, parseMoneyToMinor } from "./data/money";
 import { colorVar } from "./visual-kit/categoryVisual";
-import { byCategory, houseIncomeNotice, householdContributions, householdContributionDues, personalMargin, upcomingDues, householdMonth, householdPositions, householdSettlementCoverage } from "./data/selectors";
+import { byCategory, houseIncomeNotice, householdContributions, householdContributionDues, householdCyclePlan, personalMargin, upcomingDues, householdMonth, householdPositions, householdSettlementCoverage } from "./data/selectors";
 import { financialMonthKeyOf, financialMonthRange, isWithinRange, localNoon, todayISO } from "./data/dates";
-import { dayMonthLabel, monthLabelLong, monthLabelShort } from "./data/format";
+import { dayMonthLabel, financialMonthLabel, monthLabelLong, monthLabelShort } from "./data/format";
 import { guidance, disclaimerFor, GUIDANCE_DISCLAIMER, type GuidanceItem } from "./lib/guidance";
 import type { ManualFxRate, Profile, ProfileDocument, Registry } from "./data/model";
 import { parseBackup } from "./data/schema";
@@ -738,7 +738,7 @@ function Household({ tab, doc, monthKey, members }: { tab: string; doc: ProfileD
       {active === "acuerdos" && (
         <div className="overview-grid route-grid">
           <div className="span-12">
-            <HouseholdAgreements doc={doc} members={members} currency={month.currency} />
+            <HouseholdAgreements doc={doc} members={members} currency={month.currency} plan={householdCyclePlan(doc, monthKey, month.currency)} cycleLabel={financialMonthLabel(monthKey, doc.preferences.startDayOfMonth ?? 1)} />
           </div>
         </div>
       )}

@@ -21,17 +21,24 @@ import { financialMonthKeyOf } from "../data/dates";
 import { todayISO } from "../data/dates";
 import { Select } from "./Select";
 import { RecurrencesView } from "./Recurrences";
+import { HouseholdPlanSurface } from "./HouseholdPlan";
 import { SectionHeading } from "./ProductPrimitives";
 import { FieldError, focusFirstInvalid } from "./FormFeedback";
 import type { ProfileDocument } from "../data/model";
+import type { HouseholdCyclePlan } from "../data/selectors";
 
 export interface HouseholdAgreementsProps {
   doc: ProfileDocument;
   members: { id: string; name: string }[];
   currency: string;
+  /** El plan del ciclo vive aquí, junto al catálogo del que sale: se declara el
+   *  alquiler y justo debajo se decide si entra este ciclo. Decisión de Gonzalo
+   *  el 2026-09-20, sobre darle una quinta pestaña. */
+  plan?: HouseholdCyclePlan;
+  cycleLabel?: string;
 }
 
-export function HouseholdAgreements({ doc, members, currency }: HouseholdAgreementsProps) {
+export function HouseholdAgreements({ doc, members, currency, plan, cycleLabel }: HouseholdAgreementsProps) {
   return (
     <div className="household-agreements">
       {/* El día en que abre el ciclo es lo primero que hay que acordar: de él
@@ -50,9 +57,16 @@ export function HouseholdAgreements({ doc, members, currency }: HouseholdAgreeme
               options={Array.from({ length: 31 }, (_, index) => ({ value: String(index + 1), label: `Día ${String(index + 1).padStart(2, "0")}` }))}
             />
           </label>
-          <p>El ciclo en curso va del {financialMonthLabel(financialMonthKeyOf(todayISO(), doc.preferences.startDayOfMonth ?? 1), doc.preferences.startDayOfMonth ?? 1)}.</p>
+          {/* Con apertura el 1 el ciclo ES un mes y se nombra así; con
+              cualquier otro día es un rango y hay que decirlo entero, o
+              «octubre» significaría algo que empieza en setiembre. */}
+          <p>{(doc.preferences.startDayOfMonth ?? 1) === 1
+            ? `El ciclo en curso es ${financialMonthLabel(financialMonthKeyOf(todayISO(), 1), 1)}.`
+            : `El ciclo en curso va del ${financialMonthLabel(financialMonthKeyOf(todayISO(), doc.preferences.startDayOfMonth ?? 1), doc.preferences.startDayOfMonth ?? 1)}.`}</p>
         </div>
       </section>
+
+      {plan && <HouseholdPlanSurface plan={plan} currency={currency} rangeLabel={cycleLabel ?? ""} />}
 
       <section className="paper-section" aria-label="El aporte de cada integrante">
         <SectionHeading eyebrow="EL ACUERDO" title="Quién pone cuánto, y qué día" />

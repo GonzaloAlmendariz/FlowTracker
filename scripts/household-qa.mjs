@@ -217,6 +217,43 @@ record("household-dialog-offers-the-house-macrogroups",
   gruposOfrecidos);
 await personal.close();
 
+/* 9 · El plan del ciclo: se decide, y lo decidido cambia el total. Nada se
+ *     escribe al abrir —la app propone— así que la prueba es tocar una
+ *     partida y ver que el planeado baja exactamente su monto. */
+await enter("#hogar/acuerdos");
+const antesDelPlan = await page.evaluate(() => {
+  const totals = document.querySelector(".household-plan-totals");
+  const lineas = [...document.querySelectorAll(".household-plan-line")];
+  return {
+    hayPlan: Boolean(totals),
+    planeado: totals?.querySelector("dd")?.textContent?.trim() ?? null,
+    partidas: lineas.length,
+    todasBorrador: lineas.length > 0 && lineas.every((li) => li.dataset.draft === "true"),
+    escritoEnDisco: JSON.parse(localStorage.getItem("flowtracker.v3.profile.casa")).householdPlan?.length ?? 0
+  };
+});
+record("household-plan-proposes-without-writing",
+  antesDelPlan.hayPlan && antesDelPlan.partidas > 0 && antesDelPlan.todasBorrador && antesDelPlan.escritoEnDisco === 0,
+  antesDelPlan);
+
+const primera = page.locator(".household-plan-line").first();
+const montoPrimera = await primera.locator(".household-plan-amount").innerText();
+await primera.getByRole("switch").click();
+await page.waitForTimeout(500);
+const trasExcluir = await page.evaluate(() => {
+  const totals = document.querySelector(".household-plan-totals");
+  const guardado = JSON.parse(localStorage.getItem("flowtracker.v3.profile.casa")).householdPlan ?? [];
+  return {
+    planeado: totals?.querySelector("dd")?.textContent?.trim() ?? null,
+    lineasGuardadas: guardado.length,
+    excluida: guardado.some((line) => line.included === false)
+  };
+});
+record("household-plan-excluding-changes-the-total",
+  trasExcluir.lineasGuardadas === 1 && trasExcluir.excluida
+  && Math.abs(soles(antesDelPlan.planeado) - soles(montoPrimera) - soles(trasExcluir.planeado)) < 0.01,
+  { antes: antesDelPlan.planeado, quitado: montoPrimera, despues: trasExcluir.planeado, ...trasExcluir });
+
 record("household-runtime-errors", runtimeErrors.length === 0, runtimeErrors.slice(0, 4));
 
 await browser.close();
