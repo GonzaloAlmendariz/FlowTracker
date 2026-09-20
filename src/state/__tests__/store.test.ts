@@ -105,7 +105,11 @@ describe("shared profiles and account holders", () => {
   it("rejects non-members and invalid shared-profile membership", () => {
     const s = freshStore();
     const first = s.getSnapshot().registry.profiles[0];
-    expect(s.createProfile("Incompleto", "shared", [first.id])).toBeNull();
+    /* Un integrante que no es un perfil personal de ESTE aparato sigue estando
+       prohibido: el libro compartido nombra a la gente con identificadores
+       locales y uno inventado no resuelve a nadie. Lo que dejó de estar
+       prohibido es una casa con un solo integrante. */
+    expect(s.createProfile("Inventado", "shared", [first.id, "no-existe"])).toBeNull();
 
     const second = s.createProfile("Alex", "personal")!;
     const outsider = s.createProfile("Sam", "personal")!;
@@ -114,6 +118,21 @@ describe("shared profiles and account holders", () => {
     expect(s.upsertAccount({ name: "Cuenta inválida", currency: "PEN", holderProfileIds: [outsider.id] })).toBe(false);
     expect(s.getSnapshot().document.accounts).toHaveLength(0);
     expect(s.getSnapshot().notice?.message).toContain("no pertenece");
+  });
+
+  /* La casa nace contigo dentro y gana integrantes cuando alguien entra por
+     invitación: su libro vive en su teléfono, no en el tuyo. Antes había que
+     crear aquí un perfil «Rocco» que nunca se abriría, sólo para poder crear
+     la casa (Gonzalo, 2026-09-20). */
+  it("una casa se crea con un solo integrante, que eres tú", () => {
+    const s = freshStore();
+    const yo = s.getSnapshot().registry.profiles[0];
+
+    const casa = s.createProfile("La casa", "shared", [yo.id]);
+
+    expect(casa).not.toBeNull();
+    expect(casa?.linkedProfileIds).toEqual([yo.id]);
+    expect(s.getSnapshot().registry.profiles.filter((profile) => profile.kind === "personal")).toHaveLength(1);
   });
 
   it("strips holder metadata from personal accounts and rejects invalid restored ownership", () => {

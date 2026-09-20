@@ -175,8 +175,8 @@ export function ProfilesInstrument({ profiles, activeProfileId, onCreate, onSwit
       focusFirstInvalid(event.currentTarget);
       return;
     }
-    if (kind === "shared" && linkedProfileIds.length < 2) {
-      setMembersError("Selecciona al menos dos perfiles personales.");
+    if (kind === "shared" && linkedProfileIds.length < 1) {
+      setMembersError("Elige al menos tu propio perfil.");
       focusFirstInvalid(event.currentTarget);
       return;
     }
@@ -258,7 +258,11 @@ export function ProfilesInstrument({ profiles, activeProfileId, onCreate, onSwit
                       </label>
                     ))}
                   </div>
-                  {personalProfiles.length < 2 && <small>Crea primero otro perfil personal.</small>}
+                  {/* Decía «crea primero otro perfil personal», que pedía un
+                      libro de la otra persona en TU aparato. Su libro vive en
+                      el suyo: la casa nace contigo y gana integrantes cuando
+                      alguien entra por invitación. */}
+                  <small>Marca tu propio perfil. La otra persona entra después, con una invitación.</small>
                   <FieldError id={`${createFormId}-members-error`}>{membersError}</FieldError>
                 </fieldset>
               )}

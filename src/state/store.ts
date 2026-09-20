@@ -1366,9 +1366,22 @@ export class FlowStore {
   createProfile(name: string, kind: ProfileKind = "personal", linkedProfileIds?: string[]): Profile | null {
     const members = [...new Set(linkedProfileIds ?? [])];
     if (kind === "shared") {
+      /* UNO basta, y ése eres tú.
+       *
+       *  Exigir dos obligaba a crear en TU teléfono un perfil «Rocco» que nunca
+       *  vas a abrir, sólo para poder crear la casa, y lo dejaba colgado en tu
+       *  selector como si fuera su libro. No lo es: su libro vive en su
+       *  teléfono. Gonzalo, 2026-09-20: «funciona como una cuenta compartida
+       *  solo conmigo hasta que le envío una invitación a Rocco y él desde su
+       *  navegador la abre».
+       *
+       *  La casa nace contigo dentro y gana integrantes cuando alguien entra.
+       *  Lo que sigue siendo cierto es que un integrante tiene que ser un
+       *  perfil personal de este aparato: el libro compartido nombra a la
+       *  gente con identificadores locales, y el sync los traduce. */
       const personalProfileIds = new Set(this.snapshot.registry.profiles.filter((profile) => profile.kind === "personal").map((profile) => profile.id));
-      if (members.length < 2 || members.some((id) => !personalProfileIds.has(id))) {
-        this.reject("Selecciona al menos dos perfiles personales.", "blocked");
+      if (members.length < 1 || members.some((id) => !personalProfileIds.has(id))) {
+        this.reject("Elige al menos tu propio perfil personal.", "blocked");
         return null;
       }
     }
