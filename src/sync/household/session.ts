@@ -116,6 +116,22 @@ export class HouseholdSyncController {
    *  exactamente las personas que la comparten. Se rehace cada vez que el
    *  directorio cambia —al admitir a alguien, al entrar— porque un mapa viejo
    *  es peor que ninguno: atribuye. */
+  /** Le da cuerpo local a las personas de la casa que este aparato no conoce.
+   *
+   *  Sin esto, un gasto que Gonzalo pagó llega al teléfono de Renzo nombrando
+   *  a una persona que allí no existe, y la casa lo cuenta como si nadie lo
+   *  hubiera pagado. El perfil que se crea está marcado `remote`: es el cuerpo
+   *  que el libro necesita, no un libro que se pueda abrir, y los
+   *  conmutadores de espacio lo saltan. */
+  private adoptPeople(unmatched: { id: string; displayName: string }[], sharedProfileId: string): PersonMap {
+    const añadido: PersonMap = {};
+    for (const person of unmatched) {
+      const creado = store.createRemotePerson(person.displayName, sharedProfileId);
+      if (creado) añadido[creado] = person.id;
+    }
+    return añadido;
+  }
+
   private buildPersonMap(directory: CollaborationDirectory, sharedProfileId: string) {
     const registry = store.getSnapshot().registry;
     const casa = registry.profiles.find((profile) => profile.id === sharedProfileId);
@@ -248,15 +264,17 @@ export class HouseholdSyncController {
     // El directorio con la persona nueva es ahora el bueno también aquí: si no
     // se guarda, este aparato no reconocerá lo que el otro firme.
     const emparejado = this.buildPersonMap(grant.directory, config.sharedProfileId);
+    const ajenos = emparejado.unmatched.filter((person) => person.id !== config.personId);
+    const adoptados = this.adoptPeople(ajenos, config.sharedProfileId);
     await saveHouseholdConfig({
       ...config,
       directory: grant.directory,
       // El mapa propio se conserva: el emparejamiento por nombre puede fallar
       // con el tuyo y perderlo sería dejar de reconocerte a ti mismo.
-      personMap: { ...emparejado.map, ...config.personMap },
-      unmatchedPeople: emparejado.unmatched.filter((person) => person.id !== config.personId)
+      personMap: { ...emparejado.map, ...adoptados, ...config.personMap },
+      unmatchedPeople: []
     });
-    this.emit({ members: this.membersOf(grant.directory, config.capabilities.workspaceId), unmatchedPeople: emparejado.unmatched.filter((person) => person.id !== config.personId) });
+    this.emit({ members: this.membersOf(grant.directory, config.capabilities.workspaceId), unmatchedPeople: [] });
     /* El documento que salió al crear el espacio viajó antes de conocer a
        nadie, así que nombraba a la otra persona con un identificador de este
        aparato. Ahora que el mapa la conoce, se vuelve a empujar traducido.
@@ -269,9 +287,23 @@ export class HouseholdSyncController {
   }
 
   /** Acto 4 · Quien entra abre la respuesta con la clave que nunca salió de aquí. */
-  async acceptGrantCode(grantCode: string, localSharedProfileId: string, myProfileId: string): Promise<void> {
+  async acceptGrantCode(grantCode: string, localSharedProfileId: string | undefined, myProfileId: string): Promise<void> {
     if (!this.pendingJoin) throw new Error("Genera primero tu código para entrar, en este mismo aparato.");
     const envelope = await decodeGrantCode(grantCode);
+
+    /* Quien entra NO tiene por qué haber creado la casa antes. Exigírselo
+       invertía el sentido de la invitación: la casa ya existe, la creó el
+       otro, y lo que hace éste es entrar. Gonzalo, 2026-09-20: «él desde su
+       navegador lo abre y además de su perfil personal tiene el compartido
+       también». Si no hay casa local, se crea aquí con el nombre que trae la
+       invitación y con él dentro; su integrante es él mismo, y el otro
+       aparece por el directorio. */
+    let casaLocal = localSharedProfileId;
+    if (!casaLocal) {
+      const creada = store.createProfile(envelope.grant.workspaceName, "shared", [myProfileId]);
+      if (!creada) throw new Error(store.getSnapshot().notice?.message ?? "No se pudo crear la casa en este aparato.");
+      casaLocal = creada.id;
+    }
     const rawWorkspaceKey = await openHouseholdGrant(envelope.grant, this.pendingJoin.deviceId, this.pendingJoin.keys);
     const workspaceKey = await importWorkspaceKey(rawWorkspaceKey);
     const capabilities = await openWithWorkspaceKey<RelayCapabilities>(
@@ -287,7 +319,7 @@ export class HouseholdSyncController {
          fusionan—, y guardar el ajeno hacía que todo lo que llegaba se
          descartara en silencio por no coincidir. Es el defecto que dejaba a
          Renzo con la casa vacía después de entrar sin un solo error. */
-      sharedProfileId: localSharedProfileId,
+      sharedProfileId: casaLocal,
       workspaceName: envelope.grant.workspaceName,
       personId: this.pendingJoin.personId,
       deviceId: this.pendingJoin.deviceId,
@@ -302,9 +334,10 @@ export class HouseholdSyncController {
     };
     /* El mapa se arma DESPUÉS del config porque necesita el directorio que
        acaba de llegar: sin él no se sabe a quién emparejar. */
-    const emparejado = this.buildPersonMap(config.directory, localSharedProfileId);
-    config.personMap = { ...emparejado.map, [config.personId]: config.personId, ...{ [myProfileId]: this.pendingJoin.personId } };
-    config.unmatchedPeople = emparejado.unmatched.filter((person) => person.id !== this.pendingJoin?.personId);
+    const emparejado = this.buildPersonMap(config.directory, casaLocal);
+    const ajenos = emparejado.unmatched.filter((person) => person.id !== this.pendingJoin?.personId);
+    config.personMap = { ...emparejado.map, ...this.adoptPeople(ajenos, casaLocal), [myProfileId]: this.pendingJoin.personId };
+    config.unmatchedPeople = [];
 
     await saveHouseholdConfig(config);
     await saveHouseholdReplica(emptyReplica(capabilities.workspaceId, config.deviceId));

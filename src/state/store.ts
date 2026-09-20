@@ -1393,6 +1393,38 @@ export class FlowStore {
     return this.commit(document, { registry, pushUndo: false, clearUndo: true }) ? profile : null;
   }
 
+  /** Una persona de la casa cuyo libro vive en OTRO aparato.
+   *
+   *  Nace de una invitación, no de una pantalla: cuando alguien entra a la
+   *  casa, el otro aparato necesita un identificador local para poder decir
+   *  «esto lo pagó Gonzalo». Va marcada `remote`, así que los conmutadores de
+   *  espacio la saltan y nadie intenta abrir un libro que no está aquí.
+   *
+   *  Devuelve el id del perfil, o el del que ya existía con ese nombre: una
+   *  segunda sincronización no puede ir dejando gente duplicada. */
+  createRemotePerson(displayName: string, sharedProfileId: string): string | null {
+    const name = displayName.trim() || "Alguien";
+    const existente = this.snapshot.registry.profiles.find(
+      (profile) => profile.remote && profile.name.toLocaleLowerCase("es-PE") === name.toLocaleLowerCase("es-PE")
+    );
+    if (existente) return existente.id;
+    const casa = this.snapshot.registry.profiles.find((profile) => profile.id === sharedProfileId);
+    if (casa?.kind !== "shared") return null;
+    const t = now();
+    const profile: Profile = { id: uid("p"), name, kind: "personal", remote: true, currency: casa.currency, locale: casa.locale, createdAt: t, updatedAt: t };
+    const registry: Registry = {
+      ...this.snapshot.registry,
+      profiles: this.snapshot.registry.profiles.map((candidate) => (candidate.id === sharedProfileId
+        ? { ...candidate, linkedProfileIds: [...new Set([...(candidate.linkedProfileIds ?? []), profile.id])], updatedAt: t }
+        : candidate)).concat(profile)
+    };
+    /* Su documento nace vacío y se queda vacío: es un cuerpo para el
+       identificador, no un libro. El libro está en su teléfono. */
+    const documento = freshProfileDocument(t, todayISO(), name, "personal").document;
+    if (!this.repo.saveProfile({ ...documento, profileId: profile.id }).ok) return null;
+    return this.commit(this.snapshot.document, { registry, pushUndo: false }) ? profile.id : null;
+  }
+
   switchProfile(id: string): boolean {
     if (id === this.snapshot.registry.activeProfileId) return true;
     const doc = this.repo.loadProfile(id);

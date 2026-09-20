@@ -24,6 +24,7 @@ export function HouseholdSyncSettings({ profile, document, profiles }: { profile
   );
   const [nombre, setNombre] = useState("");
   const [miPerfil, setMiPerfil] = useState("");
+  const [invitado, setInvitado] = useState(false);
   const [relayUrl, setRelayUrl] = useState(window.location.origin);
   const [secret, setSecret] = useState("");
   const [pegado, setPegado] = useState("");
@@ -34,13 +35,34 @@ export function HouseholdSyncSettings({ profile, document, profiles }: { profile
 
   useEffect(() => { void householdSync.load(); }, []);
 
-  if (profile?.kind !== "shared") return null;
+  /* Se ve también desde un perfil PERSONAL, y ahí sólo con la mitad de entrar.
+     Quien recibe una invitación todavía no tiene casa —la creó el otro—, así
+     que exigirle una casa activa para poder entrar cerraba la puerta desde
+     dentro: no podía ni empezar. */
+  if (!profile) return null;
+  if (profile.kind !== "shared" && sync.phase === "disabled" && !sync.code && !invitado) {
+    return (
+      <section className="paper-section route-surface settings-section household-sync" aria-label="Entrar a una casa compartida">
+        <SectionHeading eyebrow="LA CASA COMPARTIDA" title="¿Te invitaron a una casa?" />
+        <p>
+          Si alguien creó la casa y te pasó una invitación, entra desde aquí. Tus claves nacen en
+          este aparato y la privada no sale. Tu libro personal se queda donde está.
+        </p>
+        <div className="panel-actions">
+          <button className="button-secondary" type="button" onClick={() => setInvitado(true)}>Tengo una invitación</button>
+        </div>
+      </section>
+    );
+  }
 
-  /* Los perfiles que esta casa enlaza: son exactamente las personas que la
-     comparten, así que son los candidatos a «quién eres tú». */
-  const miembros = (profile.linkedProfileIds ?? [])
-    .map((id) => profiles.find((candidato) => candidato.id === id))
-    .filter((candidato): candidato is Profile => Boolean(candidato));
+  /* Los perfiles que esta casa enlaza son las personas que la comparten, así
+     que son los candidatos a «quién eres tú». En un perfil personal el único
+     candidato es él mismo. */
+  const miembros = profile.kind === "shared"
+    ? (profile.linkedProfileIds ?? [])
+        .map((id) => profiles.find((candidato) => candidato.id === id))
+        .filter((candidato): candidato is Profile => Boolean(candidato))
+    : [profile];
 
   const hacer = async (accion: () => Promise<void>) => {
     if (busy) return;
@@ -95,6 +117,9 @@ export function HouseholdSyncSettings({ profile, document, profiles }: { profile
               {miembros.map((miembro) => <option key={miembro.id} value={miembro.id}>{miembro.name}</option>)}
             </select>
           </label>
+          {/* Crear la casa sólo tiene sentido desde la casa. Desde un perfil
+              personal lo único que cabe es entrar a una que ya existe. */}
+          {profile.kind === "shared" && (
           <form className="household-sync-form" onSubmit={(event) => { event.preventDefault(); void hacer(async () => {
             const code = await householdSync.startHousehold(profile, document, relayUrl, secret, nombre, miPerfil);
             setRecoveryCode(code); setSecret("");
@@ -104,9 +129,10 @@ export function HouseholdSyncSettings({ profile, document, profiles }: { profile
             <label>Código de activación avanzada<input value={secret} onChange={(e) => setSecret(e.target.value)} type="password" autoComplete="off" /></label>
             <button className="button-primary" type="submit" disabled={busy || !nombre.trim() || !miPerfil}>{busy ? "Preparando…" : "Crear el espacio"}</button>
           </form>
+          )}
 
           <div className="household-sync-alt">
-            <h3>O unirte al espacio que ya creó la otra persona</h3>
+            <h3>{profile.kind === "shared" ? "O unirte al espacio que ya creó la otra persona" : "Entrar a la casa que ya creó la otra persona"}</h3>
             <p>Genera tu código y pásaselo. Tus claves nacen en este aparato y la privada no sale de aquí.</p>
             <button className="button-secondary" type="button" disabled={busy || !nombre.trim() || !miPerfil}
               onClick={() => void hacer(async () => { await householdSync.createJoinCode(nombre, "Este aparato"); })}>
@@ -124,7 +150,7 @@ export function HouseholdSyncSettings({ profile, document, profiles }: { profile
           <div className="panel-actions">
             <button type="button" className="button-secondary" onClick={() => copiar(sync.code ?? "")}>Copiar</button>
           </div>
-          <form onSubmit={(event) => { event.preventDefault(); void hacer(async () => { await householdSync.acceptGrantCode(pegado, document.profileId, miPerfil); setPegado(""); }); }}>
+          <form onSubmit={(event) => { event.preventDefault(); void hacer(async () => { await householdSync.acceptGrantCode(pegado, profile.kind === "shared" ? document.profileId : undefined, miPerfil); setPegado(""); }); }}>
             <label>La respuesta que te devuelvan<textarea value={pegado} onChange={(e) => setPegado(e.target.value)} rows={3} /></label>
             <button className="button-primary" type="submit" disabled={busy || !pegado.trim()}>Entrar a la casa</button>
           </form>

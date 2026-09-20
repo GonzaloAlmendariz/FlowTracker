@@ -369,6 +369,15 @@ export interface Profile {
   name: string;
   kind: ProfileKind;
   linkedProfileIds?: string[];
+  /** Una persona de la casa cuyo libro NO vive en este aparato.
+   *
+   *  El libro compartido nombra a la gente con identificadores de perfil, así
+   *  que para poder decir «esto lo pagó Gonzalo» hace falta un perfil de
+   *  Gonzalo también en el teléfono de Renzo. Lo que NO hace falta —y era la
+   *  queja: «cada uno en su propio teléfono»— es que ese perfil se ofrezca
+   *  como un libro que puedas abrir. Lo crea la invitación, no una persona, y
+   *  los conmutadores de espacio lo saltan. */
+  remote?: boolean;
   currency: string; // base/display currency
   locale: string;
   createdAt: number;
