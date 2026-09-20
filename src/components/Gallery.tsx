@@ -251,7 +251,7 @@ export function Gallery({ doc }: { doc: ProfileDocument }) {
           </Cell>
         </Family>
 
-        <Family id="brand" title="Marca" note="Monograma FT (SVG vectorial, recoloreable por máscara): una sola tinta gobernada a la vez, nunca multi-ink.">
+        <Family id="brand" title="Marca" note="Monograma FT (SVG vectorial, recoloreable por máscara): una sola tinta gobernada a la vez.">
           {HUES.map((h) => (
             <Cell key={h.token} label={h.role}><FtMark className="kit-mark-lg" style={{ color: `var(--color-${h.token})` }} /></Cell>
           ))}
@@ -289,7 +289,7 @@ export function Gallery({ doc }: { doc: ProfileDocument }) {
           <Cell label="Chip · activo"><button type="button" className="chip is-on">Pago del mes</button></Cell>
         </Family>
 
-        <Family id="fields" title="Campos" note="Texto, búsqueda y validación gobernada. Error y confirmación usan mensaje adyacente, no sólo color; el formulario real adopta el mismo estado.">
+        <Family id="fields" title="Campos" note="Texto, búsqueda y validación gobernada. Error y confirmación usan mensaje adyacente además del color; el formulario real adopta el mismo estado.">
           <Cell label="Texto"><label className="field"><span>Nombre</span><input placeholder="Ej. Alquiler" /></label></Cell>
           <Cell label="Con foco (teclea)"><label className="field"><span>Nombre</span><input placeholder="Escribe aquí" /></label></Cell>
           <Cell label="Monto (S/)"><label className="field money-input"><span>Monto</span><span className="input-affix"><b>S/</b><input inputMode="decimal" placeholder="0.00" aria-label="Monto en soles" /></span></label></Cell>
@@ -633,7 +633,7 @@ export function Gallery({ doc }: { doc: ProfileDocument }) {
           </Cell>
         </Family>
 
-        <Family id="analysis-report" title="Reporte analítico · sistema real" note="La vista previa y su estado vacío pertenecen al Kit; Reportes aporta datos y exportación, no una tabla paralela.">
+        <Family id="analysis-report" title="Reporte analítico · sistema real" note="La vista previa y su estado vacío pertenecen al Kit; Reportes aporta los datos y la exportación.">
           <Cell label="Reporte y exportación" wide>
             <AnalysisKpiWorkspace
               ariaLabel="Reporte mensual y resumen del periodo"

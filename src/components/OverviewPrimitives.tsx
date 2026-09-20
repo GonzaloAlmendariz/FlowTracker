@@ -245,9 +245,9 @@ export function HouseholdContributions({
       {incomeNotice && (
         <div className="household-notice">
           <p>
-            Este mes entraron {incomeNotice} a la cuenta común como ingreso, no como aporte.
-            Si fue el abono de alguno, conviene registrarlo como aporte: mientras figure como
-            ingreso de la casa, baja lo que a cada quien le toca poner.
+            Este mes entraron {incomeNotice} a la cuenta común registrados como ingreso de la
+            casa. Si fue el abono de alguno de ustedes, conviene declararlo como aporte suyo:
+            mientras siga registrado así, reduce el pendiente de todos por igual.
           </p>
           {onReclassify && members.length > 0 && incomeRows.length > 0 && (
             <ul className="household-income-fix">
