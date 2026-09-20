@@ -11,16 +11,17 @@ export interface PageIntroProps {
   monthScoped: boolean;
   monthKey: string;
   onMonth: (key: string) => void;
+  cycleStartDay?: number;
 }
 
 /** Canonical route heading shared by every product surface and its Kit specimen. */
-export function PageIntro({ eyebrow, title, subtitle, monthScoped, monthKey, onMonth }: PageIntroProps) {
+export function PageIntro({ eyebrow, title, subtitle, monthScoped, monthKey, onMonth, cycleStartDay }: PageIntroProps) {
   return (
     <header className="page-intro page-frame-header">
       {/* No eyebrow: it repeated the active rail item verbatim on every route. The
           rail already states where you are; the header states what you are looking at. */}
       <div><h1>{title}</h1></div>
-      {monthScoped ? <MonthSelector monthKey={monthKey} onChange={onMonth} /> : <p>{subtitle}</p>}
+      {monthScoped ? <MonthSelector monthKey={monthKey} onChange={onMonth} cycleStartDay={cycleStartDay} /> : <p>{subtitle}</p>}
     </header>
   );
 }

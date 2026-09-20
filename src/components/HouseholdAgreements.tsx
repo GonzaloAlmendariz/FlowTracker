@@ -16,6 +16,10 @@
 import { useId, useState } from "react";
 import { store } from "../state/useStore";
 import { formatMoney, parseMoneyToMinor } from "../data/money";
+import { financialMonthLabel } from "../data/format";
+import { financialMonthKeyOf } from "../data/dates";
+import { todayISO } from "../data/dates";
+import { Select } from "./Select";
 import { RecurrencesView } from "./Recurrences";
 import { SectionHeading } from "./ProductPrimitives";
 import { FieldError, focusFirstInvalid } from "./FormFeedback";
@@ -30,6 +34,26 @@ export interface HouseholdAgreementsProps {
 export function HouseholdAgreements({ doc, members, currency }: HouseholdAgreementsProps) {
   return (
     <div className="household-agreements">
+      {/* El día en que abre el ciclo es lo primero que hay que acordar: de él
+          depende qué gastos entran, cuándo se espera cada abono y qué mes es
+          «este mes». Vivía en Ajustes, entre las preferencias de visualización,
+          como si fuera una cuestión de formato. Para una casa es un pacto. */}
+      <section className="paper-section" aria-label="El ciclo de la casa">
+        <SectionHeading eyebrow="EL CICLO" title="Cuándo empieza el mes de la casa" />
+        <div className="household-cycle-row">
+          <label className="field">
+            <span>Abre el día</span>
+            <Select
+              value={String(doc.preferences.startDayOfMonth ?? 1)}
+              onChange={(value) => store.setPreference("startDayOfMonth", Number(value))}
+              ariaLabel="Día en que abre el ciclo de la casa"
+              options={Array.from({ length: 31 }, (_, index) => ({ value: String(index + 1), label: `Día ${String(index + 1).padStart(2, "0")}` }))}
+            />
+          </label>
+          <p>El ciclo en curso va del {financialMonthLabel(financialMonthKeyOf(todayISO(), doc.preferences.startDayOfMonth ?? 1), doc.preferences.startDayOfMonth ?? 1)}.</p>
+        </div>
+      </section>
+
       <section className="paper-section" aria-label="El aporte de cada integrante">
         <SectionHeading eyebrow="EL ACUERDO" title="Quién pone cuánto, y qué día" />
         <p className="household-agreements-note">

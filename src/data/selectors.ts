@@ -897,7 +897,7 @@ export interface HouseholdContributionDue {
   day: number;
   dueOn: string;
   expectedMinor?: Minor;
-  /** Lo que ya entró de esa persona a la cuenta común en el mes del vencimiento. */
+  /** Lo que ya entró de esa persona a la cuenta común en el CICLO del vencimiento. */
   arrivedMinor: Minor;
   state: "pendiente" | "llegó" | "no llegó";
 }
@@ -924,32 +924,54 @@ export const householdContributionDues = (
   currency = "PEN"
 ): HouseholdContributionDue[] => {
   const rule = doc.preferences.householdSplitRule ?? [];
+  const startDay = doc.preferences.startDayOfMonth ?? 1;
   const out: HouseholdContributionDue[] = [];
+
+  /* El vencimiento vive dentro del CICLO, no dentro del mes del calendario.
+     El ciclo de esta casa puede empezar el 26, y entonces «2026-10» es del 26 de
+     setiembre al 25 de octubre: un abono del día 30 cae ahí dentro aunque su
+     fecha diga setiembre. Buscarlo con el mes de su fecha —lo que hacía esta
+     función— lo buscaba en una ventana que ya había cerrado el día 25, así que
+     no aparecía nunca y la casa decía «no llegó» para siempre. */
+  const dueInCycle = (cycleKey: string, day: number): string => {
+    const range = financialMonthRange(cycleKey, startDay);
+    const inRange = (date: string) => compareISO(date, range.startDate) >= 0 && compareISO(date, range.endDate) <= 0;
+    const opening = dayInMonthOf(range.startDate, day);
+    if (inRange(opening)) return opening;
+    const closing = dayInMonthOf(range.endDate, day);
+    // Un día que el ciclo no contiene —un 31 en un ciclo que salta de 30 a 30—
+    // se ancla en su cierre: es la última fecha en que todavía es de este ciclo.
+    return inRange(closing) ? closing : range.endDate;
+  };
+  const nextCycleOf = (cycleKey: string) => financialMonthKeyOf(
+    addDays(financialMonthRange(cycleKey, startDay).endDate, 1), startDay);
+
   for (const entry of rule) {
     if (entry.contributionDay == null) continue;
     if (!members.includes(entry.profileId)) continue;
     const day = Math.min(Math.max(Math.trunc(entry.contributionDay), 1), 31);
-    const llegadoEn = (dueOn: string) => householdContributions(doc, dueOn.slice(0, 7), members, currency)
+    const llegadoEn = (cycleKey: string) => householdContributions(doc, cycleKey, members, currency)
       .filter((contribution) => contribution.profileId === entry.profileId)
       .reduce((total, contribution) => total + contribution.amountMinor, 0);
 
-    /* El del mes en curso manda mientras siga sin resolverse. Pasar al siguiente
-       en cuanto vence la gracia escondía justo el caso que da sentido al día:
-       el abono que NO llegó. Sólo se mira al mes que viene cuando el de éste ya
-       entró. Y pasado el mes la casa se calla, por la misma razón que los pagos
-       fijos: un «no llegó» de hace tres semanas o se arregló fuera de la app o
-       no se va a arreglar leyendo una alerta, y equivocarse ahí cuesta más
-       confianza que callar. */
-    const thisMonth = dayInMonthOf(`${today.slice(0, 7)}-01`, day);
-    const arrivedThisMonth = llegadoEn(thisMonth);
-    const vencido = compareISO(today, addDays(thisMonth, graceDays)) > 0;
-    const olvidado = compareISO(today, addDays(thisMonth, overdueDays)) > 0;
-    const dueOn = (arrivedThisMonth > 0 || olvidado) && vencido
-      ? dayInMonthOf(addMonths(`${today.slice(0, 7)}-01`, 1), day)
-      : thisMonth;
+    /* El del ciclo en curso manda mientras siga sin resolverse. Pasar al
+       siguiente en cuanto vence la gracia escondía justo el caso que da sentido
+       al día: el abono que NO llegó. Sólo se mira al que viene cuando el de éste
+       ya entró. Y pasado el plazo largo la casa se calla, por la misma razón que
+       los pagos fijos: un «no llegó» de hace tres semanas o se arregló fuera de
+       la app o no se va a arreglar leyendo una alerta, y equivocarse ahí cuesta
+       más confianza que callar. */
+    const cycleKey = financialMonthKeyOf(today, startDay);
+    const thisCycleDue = dueInCycle(cycleKey, day);
+    const arrivedThisCycle = llegadoEn(cycleKey);
+    const vencido = compareISO(today, addDays(thisCycleDue, graceDays)) > 0;
+    const olvidado = compareISO(today, addDays(thisCycleDue, overdueDays)) > 0;
+    const rueda = (arrivedThisCycle > 0 || olvidado) && vencido;
+    const dueCycle = rueda ? nextCycleOf(cycleKey) : cycleKey;
+    const dueOn = rueda ? dueInCycle(dueCycle, day) : thisCycleDue;
     if (compareISO(dueOn, addDays(today, daysAhead)) > 0) continue;
 
-    const arrivedMinor = dueOn === thisMonth ? arrivedThisMonth : llegadoEn(dueOn);
+    const arrivedMinor = rueda ? llegadoEn(dueCycle) : arrivedThisCycle;
     const state = arrivedMinor > 0 ? "llegó"
       : compareISO(today, addDays(dueOn, graceDays)) > 0 ? "no llegó"
         : "pendiente";
