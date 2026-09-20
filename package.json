@@ -28,6 +28,7 @@
     "qa:a11y": "node scripts/accessibility-smoke.mjs",
     "qa:contrast": "node scripts/contrast-qa.mjs",
     "qa:empty": "node scripts/empty-profile-qa.mjs",
+    "qa:phone": "node scripts/phone-qa.mjs",
     "qa:behavior": "node scripts/behavior-smoke.mjs",
     "qa:deep": "node scripts/deep-functional-audit.mjs",
     "qa:kit": "node scripts/visual-kit-qa.mjs",

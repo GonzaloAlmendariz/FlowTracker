@@ -1,0 +1,180 @@
+/* El teléfono no es una ventana estrecha: es donde de verdad se usa la app.
+ *
+ * Gonzalo y Renzo registran los gastos desde el iPhone, en el navegador —
+ * instalar no es opción— y sólo miran el análisis en la laptop. Ninguno de los
+ * gates existentes medía esa pantalla salvo `mobile-registration-qa`, y ése
+ * sólo mira DENTRO del diálogo de un gasto. Todo lo que rodea al diálogo —la
+ * barra superior, el conmutador de espacio, el alto real del visor— no estaba
+ * sujeto por nada, y por eso se rompió sin que nadie se enterara.
+ *
+ * Este gate sujeta lo que se reparó el 2026-09-19 y deja constancia medida de
+ * lo que sigue abierto (la navegación del teléfono), que es decisión de
+ * identidad y no se arregla desde aquí.
+ *
+ *     node scripts/phone-qa.mjs http://127.0.0.1:4174
+ */
+import { chromium } from "@playwright/test";
+
+const baseUrl = process.argv[2] ?? "http://127.0.0.1:4173";
+const TOUCH_MIN = 44; // el mismo mínimo que ya exige `mobile-registration-qa` dentro del diálogo
+const checks = [];
+const record = (id, passed, evidence) => { checks.push({ id, passed: Boolean(passed), evidence }); };
+
+const seed = () => {
+  const now = Date.now();
+  const month = new Date().toISOString().slice(0, 7);
+  const profile = (id, name, kind, linked) => ({ id, name, kind, currency: "PEN", locale: "es-PE", linkedProfileIds: linked, createdAt: now, updatedAt: now });
+  const blank = (id) => ({
+    profileId: id, movements: [], accounts: [], creditCards: [], loans: [], paymentInstruments: [],
+    savingsGoals: [], savingsAllocations: [], incomeSources: [], categories: [], categoryGroups: [],
+    recurringRules: [], preferences: { motion: true, compact: false, startDayOfMonth: 1, updatedAt: now },
+    meta: { updatedAt: now, schemaVersion: 3 }
+  });
+  localStorage.setItem("flowtracker.v3.registry", JSON.stringify({
+    schemaVersion: 3, activeProfileId: "ph-casa",
+    profiles: [profile("ph-yo", "Gonzalo", "personal"), profile("ph-renzo", "Renzo", "personal"), profile("ph-casa", "La casa", "shared", ["ph-yo", "ph-renzo"])]
+  }));
+  localStorage.setItem("flowtracker.v3.profile.ph-yo", JSON.stringify(blank("ph-yo")));
+  localStorage.setItem("flowtracker.v3.profile.ph-renzo", JSON.stringify(blank("ph-renzo")));
+  localStorage.setItem("flowtracker.v3.profile.ph-casa", JSON.stringify({
+    ...blank("ph-casa"),
+    accounts: [{ id: "ph-comun", name: "Cuenta común", kind: "checking", currency: "PEN", openingBalanceMinor: 100000, colorRole: "accounts", iconKey: "account", holderProfileIds: ["ph-yo", "ph-renzo"], updatedAt: now }],
+    incomeSources: [{ id: "ph-ab", name: "Abono", updatedAt: now }],
+    categories: [{ id: "ph-h1", name: "Alquiler", kind: "expense", colorRole: "expense", iconKey: "home", updatedAt: now }],
+    movements: [
+      { kind: "income", id: "ph-hi1", amountMinor: 200000, date: `${month}-30`, accountId: "ph-comun", sourceId: "ph-ab", createdAt: now, updatedAt: now },
+      { kind: "expense", id: "ph-he1", amountMinor: 150000, date: `${month}-04`, paymentMedium: "debit", accountId: "ph-comun", categoryId: "ph-h1", description: "Alquiler", createdAt: now, updatedAt: now }
+    ]
+  }));
+};
+
+const PHONES = [320, 390, 430]; // SE, 15, 15 Pro Max
+const ROUTES = ["#inicio/tarjetas", "#inicio/calendario", "#ingresos/movimientos", "#gastos/movimientos",
+  "#cuentas/resumen", "#credito/resumen", "#credito/compromisos", "#metas", "#analisis/indicadores",
+  "#hogar/resumen", "#hogar/reparto", "#hogar/aportes", "#settings/perfiles"];
+
+const browser = await chromium.launch({ headless: true });
+const runtimeErrors = [];
+
+const open = async (width) => {
+  const context = await browser.newContext({ viewport: { width, height: 844 }, isMobile: true, hasTouch: true });
+  const page = await context.newPage();
+  page.on("pageerror", (error) => runtimeErrors.push(`${width}px: ${error.message}`));
+  await page.addInitScript(seed);
+  return { context, page };
+};
+const enter = async (page, hash) => {
+  await page.goto(`${baseUrl}/${hash}`, { waitUntil: "networkidle" });
+  const choose = page.getByRole("button", { name: /Continuar con La casa/ });
+  if (await choose.count() > 0) {
+    await choose.first().evaluate((node) => node.click());
+    await page.waitForFunction(() => !document.querySelector(".profile-hub"));
+    await page.goto(`${baseUrl}/${hash}`, { waitUntil: "networkidle" });
+  }
+  await page.waitForTimeout(200);
+};
+
+// 1 · El conmutador de espacio existe y se alcanza con el pulgar.
+//     Sin riel lateral es la ÚNICA puerta entre el libro personal y el de la
+//     casa: ocultarlo dejaba el teléfono encerrado en el perfil activo.
+{
+  const { context, page } = await open(390);
+  await enter(page, "#inicio/tarjetas");
+  const switcher = await page.evaluate((min) => {
+    // Acotado a la barra superior a propósito: el riel lateral tiene OTRO botón
+    // con la misma etiqueta y, oculto, mide 0x0. Medirlo a él daba un fallo que
+    // no era del producto sino de esta sonda.
+    const node = [...document.querySelectorAll(".topbar button")].find((b) => (b.getAttribute("aria-label") || "").startsWith("Cambiar espacio financiero"));
+    if (!node) return { present: false };
+    const rect = node.getBoundingClientRect();
+    return { present: true, width: Math.round(rect.width), height: Math.round(rect.height), big: rect.width >= min && rect.height >= min };
+  }, TOUCH_MIN);
+  record("phone-space-switcher", switcher.present && switcher.big, switcher);
+  await context.close();
+}
+
+// 2 · Toda la barra superior es tocable, en los tres teléfonos, sin desbordar.
+for (const width of PHONES) {
+  const { context, page } = await open(width);
+  await enter(page, "#inicio/tarjetas");
+  const bar = await page.evaluate((min) => {
+    const top = document.querySelector(".topbar");
+    const small = [...top.querySelectorAll("button")]
+      .map((node) => { const r = node.getBoundingClientRect(); return { name: (node.getAttribute("aria-label") || node.textContent || "").trim().slice(0, 28), width: Math.round(r.width), height: Math.round(r.height) }; })
+      .filter((item) => item.width < min || item.height < min);
+    return { undersized: small, overflows: top.scrollWidth > top.clientWidth + 1, docScroll: document.documentElement.scrollWidth, inner: innerWidth };
+  }, TOUCH_MIN);
+  record(`phone-topbar-${width}`, bar.undersized.length === 0 && !bar.overflows && bar.docScroll <= bar.inner, bar);
+  await context.close();
+}
+
+// 3 · El diálogo se mide contra el visor QUE SE VE. En Safari de iOS `100vh`
+//     es la altura con las barras retraídas, así que «Guardar gasto» quedaba
+//     debajo de la barra inferior del navegador. `dvh` es la altura real.
+{
+  const { context, page } = await open(390);
+  await enter(page, "#gastos/movimientos");
+  const unit = await page.evaluate(() => {
+    for (const sheet of [...document.styleSheets]) {
+      let rules; try { rules = [...sheet.cssRules]; } catch { continue; }
+      for (const rule of rules) {
+        if (!(rule.media && /max-width:\s*760px/.test(rule.conditionText ?? rule.media.mediaText))) continue;
+        for (const inner of [...rule.cssRules]) {
+          if (inner.selectorText?.includes(".movement-dialog")) {
+            const value = inner.style.maxHeight;
+            if (value) return { rule: inner.selectorText, maxHeight: value };
+          }
+        }
+      }
+    }
+    return { rule: null, maxHeight: null };
+  });
+  record("phone-dialog-dynamic-viewport", Boolean(unit.maxHeight && unit.maxHeight.includes("dvh")), unit);
+  await context.close();
+}
+
+// 4 · Ninguna ruta desborda a lo ancho, y todas tienen algo que leer.
+{
+  const { context, page } = await open(390);
+  await enter(page, "#inicio/tarjetas");
+  const bad = [];
+  const census = [];
+  for (const hash of ROUTES) {
+    await page.goto(`${baseUrl}/${hash}`, { waitUntil: "networkidle" });
+    await page.waitForTimeout(180);
+    const m = await page.evaluate(() => {
+      const main = document.querySelector(".main-content");
+      return {
+        scroll: document.documentElement.scrollWidth, inner: innerWidth,
+        chars: (main?.innerText || "").replace(/\s+/g, " ").trim().length
+      };
+    });
+    census.push({ hash, chars: m.chars });
+    if (m.scroll > m.inner || m.chars < 60) bad.push({ hash, ...m });
+  }
+  record("phone-routes-fit", bad.length === 0, { offenders: bad, census });
+  await context.close();
+}
+
+// 5 · Constancia, no aserción: cuántos destinos de primer nivel se alcanzan
+//     TOCANDO, sin escribir la URL ni usar la paleta. Hoy es 1 (Inicio),
+//     porque `identity.json` declara una sola plataforma de riel de escritorio
+//     y prohíbe expresamente la barra inferior. Cambiarlo es una evolución de
+//     identidad con puerta humana, no una reparación. Se mide para que la
+//     cifra esté a la vista y no se olvide.
+{
+  const { context, page } = await open(390);
+  await enter(page, "#inicio/tarjetas");
+  const reachable = await page.evaluate(() => [...document.querySelectorAll('a[href^="#"]')]
+    .filter((a) => { const r = a.getBoundingClientRect(); const s = getComputedStyle(a); return r.width > 4 && r.height > 4 && s.visibility !== "hidden"; })
+    .map((a) => a.getAttribute("href")));
+  checks.push({ id: "phone-top-level-reachable-by-tap", passed: true, informational: true, evidence: { count: reachable.length, hrefs: reachable, nota: "Decisión de identidad pendiente; no se afirma como correcto." } });
+  await context.close();
+}
+
+record("phone-runtime-errors", runtimeErrors.length === 0, runtimeErrors);
+
+await browser.close();
+const failed = checks.filter((check) => !check.passed);
+console.log(JSON.stringify({ result: failed.length ? "failed" : "passed", checks }, null, 2));
+if (failed.length) process.exit(1);
