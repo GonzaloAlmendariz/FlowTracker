@@ -1,0 +1,375 @@
+/* El libro de la casa, en los dos teléfonos.
+ *
+ * El motor no se escribe aquí: `CollaborationSyncEngine` ya es genérico y esta
+ * clase sólo lo cablea, igual que hace `PersonalSyncController`. Lo que cambia
+ * es CÓMO se entra al espacio, y por eso existe este archivo en vez de una
+ * bandera en el otro.
+ *
+ * El emparejamiento personal entrega un sobre con `rawWorkspaceKey` Y
+ * `signingPrivateJwk`: la clave del espacio en claro y una clave privada de
+ * firma. Está bien para que alguien empareje su propio teléfono consigo mismo.
+ * Dárselo a otra persona la vuelve indistinguible de ti, firmando como tú, sin
+ * revocación posible. Aquí cada quien nace con SU par de claves, la privada es
+ * un `CryptoKey` no exportable que no sale de su aparato, y lo único que viaja
+ * sellado —contra la clave pública de ESE dispositivo— es la clave del espacio.
+ *
+ * Límite conocido de esta primera versión: la sincronización actúa sobre el
+ * documento ACTIVO, así que el libro de la casa se pone al día cuando estás
+ * mirando la casa. Es el mismo límite que ya tiene el sync personal y se dice
+ * en pantalla en vez de disimularlo.
+ */
+
+import { CollaborationSyncEngine, type RemoteCommit, type SyncReplicaPersistence, type SyncReplicaState } from "../../collaboration/syncEngine";
+import { CloudflareD1Transport } from "../../collaboration/cloudflareTransport";
+import { capabilityHashes, generateRelayCapabilities, type RelayCapabilities } from "../../collaboration/capabilities";
+import {
+  createRecoveryEnvelope,
+  encryptWorkspaceEvent,
+  generateRecoveryCode,
+  generateWorkspaceKeyBytes,
+  importSigningPublicKey,
+  importWorkspaceKey,
+  openWithWorkspaceKey,
+  sealWithWorkspaceKey
+} from "../../collaboration/crypto";
+import { base64UrlToBytes, bytesToBase64Url, randomBase64Url } from "../../collaboration/encoding";
+import { createHouseholdWorkspace, mintPersonIdentity } from "../../collaboration/identity";
+import { tickStamp } from "../../collaboration/clock";
+import type { CollaborationDirectory, VerifiedWorkspaceEvent } from "../../collaboration/model";
+import { isValidDocumentShape } from "../../data/schema";
+import type { Profile, ProfileDocument } from "../../data/model";
+import { store } from "../../state/useStore";
+import { createJoinRequest, grantHouseholdAccess, openHouseholdGrant } from "./invitation";
+import { decodeGrantCode, decodeJoinCode, encodeGrantCode, encodeJoinCode } from "./pure";
+import {
+  loadHouseholdConfig,
+  loadHouseholdReplica,
+  saveHouseholdConfig,
+  saveHouseholdReplica,
+  updateHouseholdReplica
+} from "./persistence";
+import type { HouseholdSnapshotPayload, HouseholdSyncConfig, HouseholdSyncSnapshot } from "./types";
+
+const CAPABILITIES_PURPOSE = "relay-capabilities";
+
+const emptyReplica = (workspaceId: string, deviceId: string) => ({
+  id: workspaceId,
+  workspaceId,
+  cursor: 0,
+  checkpoint: { acceptedEventIds: [], deviceHeads: {} },
+  outbox: [],
+  clock: { wallTime: 0, counter: 0, deviceId },
+  nextDeviceSequence: 1,
+  lastQueuedUpdatedAt: 0
+});
+
+class HouseholdReplicaPersistence implements SyncReplicaPersistence {
+  constructor(private readonly applyRemote: (events: VerifiedWorkspaceEvent[]) => Promise<boolean>) {}
+
+  async load(workspaceId: string): Promise<SyncReplicaState> {
+    const record = await loadHouseholdReplica(workspaceId);
+    if (!record) throw new Error("No existe una réplica local de la casa.");
+    return record;
+  }
+
+  async removeOutbox(workspaceId: string, eventIds: string[]): Promise<void> {
+    await updateHouseholdReplica(workspaceId, (record) => ({
+      ...record,
+      outbox: record.outbox.filter((event) => !eventIds.includes(event.eventId))
+    }));
+  }
+
+  async commitRemote(commit: RemoteCommit): Promise<void> {
+    const before = await loadHouseholdReplica(commit.workspaceId);
+    if (!before || before.cursor !== commit.expectedCursor) throw new Error("La réplica de la casa cambió durante la sincronización.");
+    await this.applyRemote(commit.accepted);
+    await updateHouseholdReplica(commit.workspaceId, (record) => {
+      if (record.cursor !== commit.expectedCursor) throw new Error("La réplica de la casa cambió durante la sincronización.");
+      return { ...record, cursor: commit.cursor, checkpoint: commit.checkpoint };
+    });
+  }
+}
+
+export class HouseholdSyncController {
+  private listeners = new Set<(snapshot: HouseholdSyncSnapshot) => void>();
+  private snapshot: HouseholdSyncSnapshot = { phase: "disabled" };
+  /** Las claves de quien está entrando, entre que pide y le contestan. */
+  private pendingJoin?: Awaited<ReturnType<typeof createJoinRequest>>;
+  private activeSync: Promise<void> | null = null;
+
+  subscribe(listener: (snapshot: HouseholdSyncSnapshot) => void): () => void {
+    this.listeners.add(listener);
+    return () => { this.listeners.delete(listener); };
+  }
+
+  getSnapshot(): HouseholdSyncSnapshot { return this.snapshot; }
+
+  private emit(next: Partial<HouseholdSyncSnapshot>): void {
+    this.snapshot = { ...this.snapshot, ...next };
+    for (const listener of this.listeners) listener(this.snapshot);
+  }
+
+  private membersOf(directory: CollaborationDirectory, workspaceId: string) {
+    const workspace = directory.workspaces.find((w) => w.id === workspaceId);
+    return (workspace?.memberships ?? [])
+      .filter((membership) => membership.revokedAt == null)
+      .map((membership) => ({
+        personId: membership.personId,
+        displayName: directory.people.find((person) => person.id === membership.personId)?.displayName ?? "Alguien",
+        role: membership.role
+      }));
+  }
+
+  async load(): Promise<HouseholdSyncSnapshot> {
+    const config = await loadHouseholdConfig();
+    if (!config) { this.emit({ phase: "disabled", message: undefined }); return this.snapshot; }
+    const replica = await loadHouseholdReplica(config.capabilities.workspaceId);
+    this.emit({
+      phase: "ready",
+      role: config.role,
+      workspaceName: config.workspaceName,
+      members: this.membersOf(config.directory, config.capabilities.workspaceId),
+      lastSyncedAt: replica?.lastSyncedAt
+    });
+    return this.snapshot;
+  }
+
+  /** Acto 1 · El anfitrión crea el espacio de la casa. */
+  async startHousehold(profile: Profile, document: ProfileDocument, relayUrl: string, provisioningSecret: string): Promise<string> {
+    if (profile.kind !== "shared") throw new Error("Este espacio es para el libro de la casa, y este perfil no es compartido.");
+    const now = Date.now();
+    this.emit({ phase: "inviting", message: "Preparando el espacio de la casa…" });
+
+    const host = await mintPersonIdentity(profile.name, "Este equipo", now);
+    const rawWorkspaceKey = generateWorkspaceKeyBytes();
+    const workspaceKey = await importWorkspaceKey(rawWorkspaceKey);
+    const capabilities = generateRelayCapabilities();
+    const workspace = createHouseholdWorkspace(profile.name, profile.currency, host.person.id, now, capabilities.workspaceId);
+    // Nace con la clave de recuperación, no después: un espacio que ya tiene
+    // eventos no se puede dotar de recuperación retroactivamente.
+    const recoveryCode = generateRecoveryCode();
+    const recoveryEnvelope = await createRecoveryEnvelope(rawWorkspaceKey, recoveryCode, capabilities.workspaceId, 1);
+
+    const config: HouseholdSyncConfig = {
+      id: "active",
+      protocol: 1,
+      relayUrl,
+      sharedProfileId: document.profileId,
+      workspaceName: profile.name,
+      personId: host.person.id,
+      deviceId: host.device.id,
+      role: "host",
+      capabilities,
+      workspaceKey,
+      signingPrivateKey: host.keys.signingPrivateKey,
+      agreementPrivateKey: host.keys.agreementPrivateKey,
+      directory: { people: [host.person], devices: [host.device], workspaces: [workspace] },
+      rawWorkspaceKey: bytesToBase64Url(rawWorkspaceKey),
+      recoveryEnvelope,
+      createdAt: now
+    };
+
+    const transport = new CloudflareD1Transport(relayUrl, capabilities);
+    if (!provisioningSecret.trim()) throw new Error("Ingresa el código de activación avanzada.");
+    await transport.provision(await capabilityHashes(capabilities), provisioningSecret.trim());
+
+    await saveHouseholdConfig(config);
+    await saveHouseholdReplica(emptyReplica(capabilities.workspaceId, host.device.id));
+    await this.queueCurrentDocument(config, true);
+    await this.syncNow();
+    this.emit({ phase: "ready", role: "host", workspaceName: profile.name, members: this.membersOf(config.directory, capabilities.workspaceId), message: "La casa ya tiene su espacio cifrado." });
+    return recoveryCode;
+  }
+
+  /** Acto 2 · Quien entra genera su código. Sus claves nacen aquí y la privada
+   *  no sale de este aparato ni queriendo: es un `CryptoKey` no exportable. */
+  async createJoinCode(displayName: string, deviceLabel: string): Promise<string> {
+    this.emit({ phase: "joining", message: "Generando tu código…" });
+    this.pendingJoin = await createJoinRequest(displayName, deviceLabel, Date.now());
+    const code = await encodeJoinCode({ protocol: 1, request: this.pendingJoin.request });
+    this.emit({ code, message: "Pásale este código a quien lleva la casa." });
+    return code;
+  }
+
+  /** Acto 3 · El anfitrión admite a quien pidió entrar y le sella la clave. */
+  async grantFromJoinCode(joinCode: string): Promise<string> {
+    const config = await loadHouseholdConfig();
+    if (!config || config.role !== "host") throw new Error("Sólo quien creó el espacio de la casa puede admitir a alguien.");
+    if (!config.rawWorkspaceKey) throw new Error("Este aparato no guarda la clave con la que sellar la invitación.");
+    const { request } = await decodeJoinCode(joinCode);
+    const now = Date.now();
+
+    const grant = await grantHouseholdAccess({
+      request,
+      directory: config.directory,
+      workspaceId: config.capabilities.workspaceId,
+      workspaceName: config.workspaceName,
+      relayUrl: config.relayUrl,
+      rawWorkspaceKey: base64UrlToBytes(config.rawWorkspaceKey),
+      keyVersion: config.capabilities.currentKeyVersion,
+      hostPersonId: config.personId,
+      now
+    });
+
+    /* Los tokens del relay van cifrados bajo la clave del espacio: quien no
+       pueda abrir la clave —o sea, cualquiera menos ese teléfono— tampoco los
+       abre. En claro, interceptar el código bastaría para bajarse el cifrado
+       del relay y empujarle basura. */
+    const sealedCapabilities = await sealWithWorkspaceKey(
+      config.workspaceKey,
+      config.capabilities,
+      CAPABILITIES_PURPOSE,
+      config.capabilities.workspaceId,
+      config.capabilities.currentKeyVersion
+    );
+
+    // El directorio con la persona nueva es ahora el bueno también aquí: si no
+    // se guarda, este aparato no reconocerá lo que el otro firme.
+    await saveHouseholdConfig({ ...config, directory: grant.directory });
+    this.emit({ members: this.membersOf(grant.directory, config.capabilities.workspaceId) });
+    return encodeGrantCode({ grant, sealedCapabilities, sharedProfileId: config.sharedProfileId });
+  }
+
+  /** Acto 4 · Quien entra abre la respuesta con la clave que nunca salió de aquí. */
+  async acceptGrantCode(grantCode: string): Promise<void> {
+    if (!this.pendingJoin) throw new Error("Genera primero tu código para entrar, en este mismo aparato.");
+    const envelope = await decodeGrantCode(grantCode);
+    const rawWorkspaceKey = await openHouseholdGrant(envelope.grant, this.pendingJoin.deviceId, this.pendingJoin.keys);
+    const workspaceKey = await importWorkspaceKey(rawWorkspaceKey);
+    const capabilities = await openWithWorkspaceKey<RelayCapabilities>(
+      workspaceKey, envelope.sealedCapabilities, CAPABILITIES_PURPOSE, envelope.grant.workspaceId
+    );
+
+    const config: HouseholdSyncConfig = {
+      id: "active",
+      protocol: 1,
+      relayUrl: envelope.grant.relayUrl,
+      sharedProfileId: envelope.sharedProfileId,
+      workspaceName: envelope.grant.workspaceName,
+      personId: this.pendingJoin.personId,
+      deviceId: this.pendingJoin.deviceId,
+      role: "member",
+      capabilities,
+      workspaceKey,
+      signingPrivateKey: this.pendingJoin.keys.signingPrivateKey,
+      agreementPrivateKey: this.pendingJoin.keys.agreementPrivateKey,
+      directory: envelope.grant.directory,
+      createdAt: Date.now()
+    };
+
+    await saveHouseholdConfig(config);
+    await saveHouseholdReplica(emptyReplica(capabilities.workspaceId, config.deviceId));
+    this.pendingJoin = undefined;
+    this.emit({ phase: "ready", role: "member", workspaceName: config.workspaceName, code: undefined, members: this.membersOf(config.directory, capabilities.workspaceId) });
+    await this.syncNow();
+  }
+
+  async syncNow(): Promise<void> {
+    if (this.activeSync) return this.activeSync;
+    const run = this.execute().finally(() => { if (this.activeSync === run) this.activeSync = null; });
+    this.activeSync = run;
+    return run;
+  }
+
+  private async execute(): Promise<void> {
+    const config = await loadHouseholdConfig();
+    if (!config) return;
+    if (navigator.onLine === false) {
+      this.emit({ phase: "offline", message: "Sin conexión. Lo registrado aquí sale en cuanto vuelva." });
+      return;
+    }
+    this.emit({ phase: "syncing", message: "Poniendo la casa al día…" });
+    try {
+      await this.queueCurrentDocument(config);
+      await this.runEngine(config);
+      const replica = await updateHouseholdReplica(config.capabilities.workspaceId, (record) => ({ ...record, lastSyncedAt: Date.now() }));
+      this.emit({ phase: "ready", message: "La casa está al día.", lastSyncedAt: replica.lastSyncedAt });
+    } catch (error) {
+      this.emit({ phase: "error", message: error instanceof Error ? error.message : "No se pudo sincronizar la casa." });
+      throw error;
+    }
+  }
+
+  private async queueCurrentDocument(config: HouseholdSyncConfig, force = false): Promise<void> {
+    const current = store.getSnapshot().document;
+    /* Se sincroniza el documento ACTIVO, así que la casa se pone al día cuando
+       estás mirando la casa. No se falsea: si estás en tu libro personal, no
+       hay nada que empujar y se dice. */
+    if (current.profileId !== config.sharedProfileId) return;
+    const replica = await loadHouseholdReplica(config.capabilities.workspaceId);
+    if (!replica) throw new Error("No existe una réplica local de la casa.");
+    if (!force && current.meta.updatedAt <= replica.lastQueuedUpdatedAt) return;
+
+    const stamp = tickStamp(replica.clock, Date.now());
+    const eventId = randomBase64Url(24);
+    const payload: HouseholdSnapshotPayload = { protocol: 1, profileId: config.sharedProfileId, document: current };
+    const encrypted = await encryptWorkspaceEvent({
+      eventId,
+      workspaceId: config.capabilities.workspaceId,
+      deviceId: config.deviceId,
+      stamp,
+      deviceSequence: replica.nextDeviceSequence,
+      ...(replica.previousDeviceEventId ? { previousDeviceEventId: replica.previousDeviceEventId } : {}),
+      keyVersion: config.capabilities.currentKeyVersion,
+      actorPersonId: config.personId,
+      type: "entity.amend",
+      payload
+    }, config.workspaceKey, config.signingPrivateKey);
+
+    await updateHouseholdReplica(config.capabilities.workspaceId, (record) => ({
+      ...record,
+      clock: stamp,
+      outbox: [...record.outbox, encrypted],
+      nextDeviceSequence: record.nextDeviceSequence + 1,
+      previousDeviceEventId: eventId,
+      lastQueuedUpdatedAt: current.meta.updatedAt
+    }));
+  }
+
+  private async runEngine(config: HouseholdSyncConfig): Promise<void> {
+    const transport = new CloudflareD1Transport(config.relayUrl, config.capabilities);
+    const publicKeys = new Map<string, CryptoKey>();
+    const signingKey = async (deviceId: string): Promise<CryptoKey | null> => {
+      const cached = publicKeys.get(deviceId);
+      if (cached) return cached;
+      const device = config.directory.devices.find((candidate) => candidate.id === deviceId);
+      if (!device) return null;
+      const imported = await importSigningPublicKey(JSON.parse(device.signingPublicKey) as JsonWebKey);
+      publicKeys.set(deviceId, imported);
+      return imported;
+    };
+    const persistence = new HouseholdReplicaPersistence((events) => this.applyRemoteEvents(config, events));
+    const engine = new CollaborationSyncEngine(
+      config.capabilities.workspaceId,
+      config.deviceId,
+      transport,
+      persistence,
+      () => config.directory,
+      {
+        signingKey,
+        workspaceKey: async (keyVersion) => keyVersion === config.capabilities.currentKeyVersion ? config.workspaceKey : null
+      }
+    );
+    await engine.run();
+  }
+
+  private async applyRemoteEvents(config: HouseholdSyncConfig, events: VerifiedWorkspaceEvent[]): Promise<boolean> {
+    let changed = false;
+    for (const event of events) {
+      if (event.deviceId === config.deviceId || event.type !== "entity.amend") continue;
+      const payload = event.payload as Partial<HouseholdSnapshotPayload>;
+      if (payload.protocol !== 1 || !isValidDocumentShape(payload.document)) continue;
+      const local = store.getSnapshot().document;
+      if (local.profileId !== config.sharedProfileId) continue;
+      // El `profileId` local manda: cada casa tiene su propio identificador en
+      // cada aparato, y el del otro no significa nada aquí.
+      if (!store.mergeRemote({ ...payload.document, profileId: local.profileId })) {
+        throw new Error(store.getSnapshot().notice?.message ?? "No se pudo aplicar un cambio de la casa.");
+      }
+      changed = true;
+    }
+    return changed;
+  }
+}
+
+export const householdSync = new HouseholdSyncController();

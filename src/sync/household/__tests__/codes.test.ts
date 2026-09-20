@@ -71,18 +71,18 @@ describe("los tokens del relay viajan cifrados bajo la clave del espacio", () =>
   it("quien abre la clave abre los tokens", async () => {
     const raw = generateWorkspaceKeyBytes();
     const key = await importWorkspaceKey(raw);
-    const capabilities = { workspaceId: "ws-casa", readerToken: "r", writerToken: "w", adminToken: "a", currentKeyVersion: 1 };
+    const capabilities = { workspaceId: "ws-casa", readToken: "r", writeToken: "w", adminToken: "a", capabilityEpoch: 1, currentKeyVersion: 1 };
 
     const sealed = await sealWithWorkspaceKey(key, capabilities, "relay-capabilities", "ws-casa", 1);
 
-    expect(JSON.stringify(sealed)).not.toContain("readerToken");
-    await expect(openWithWorkspaceKey(key, sealed, "relay-capabilities", "ws-casa")).resolves.toMatchObject({ readerToken: "r" });
+    expect(JSON.stringify(sealed)).not.toContain("readToken");
+    await expect(openWithWorkspaceKey(key, sealed, "relay-capabilities", "ws-casa")).resolves.toMatchObject({ readToken: "r" });
   });
 
   it("y con otra clave, o con otro propósito, no se abre", async () => {
     const key = await importWorkspaceKey(generateWorkspaceKeyBytes());
     const otra = await importWorkspaceKey(generateWorkspaceKeyBytes());
-    const sealed = await sealWithWorkspaceKey(key, { readerToken: "r" }, "relay-capabilities", "ws-casa", 1);
+    const sealed = await sealWithWorkspaceKey(key, { readToken: "r" }, "relay-capabilities", "ws-casa", 1);
 
     await expect(openWithWorkspaceKey(otra, sealed, "relay-capabilities", "ws-casa")).rejects.toThrow();
     await expect(openWithWorkspaceKey(key, sealed, "otra-cosa", "ws-casa")).rejects.toThrow(/no es el que se esperaba/i);
