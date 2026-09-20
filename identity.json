@@ -5,8 +5,8 @@
     "name": "FlowTracker",
     "mode": "evolution",
     "status": "approved",
-    "version": "3.4.0",
-    "manifest_hash": "sha256:582547b8caa9668704043c9759e562b3c7eeab57d58f45ff24a11fd1b0198f23",
+    "version": "3.5.0",
+    "manifest_hash": "sha256:a93c8d6446df786cf71023e58e2b3b4fcebfc82e07c7e05d8f688ebba6fb33fb",
     "owners": [
       "User / product owner"
     ]
@@ -239,6 +239,19 @@
         "A survey of the shared profile confirmed the navigation never followed: it inherited all nine destinations, and one of them crashed because it offered a personal notion the house has no use for",
         "Of the nine destinations, the owner approved five for the house: Household, Expenses, the common account, a trimmed Analysis, and Settings",
         "He approved dropping Income (the house receives contributions, not salary, and those already live in their own tab), Credit (cards are personal under ADR-0009), Goals, and payment media (the model forbids them in the shared book)"
+      ]
+    },
+    {
+      "id": "evidence-household-agreement-layer-2026-09-20",
+      "type": "brief",
+      "location": "Conversation with the product owner, 2026-09-20",
+      "confidence": "canonical",
+      "findings": [
+        "The product owner states the household is not finished: there is nowhere to configure the days its fixed bills fall due, nor the day each member deposits their contribution",
+        "Inspection confirms it: the split rule is read by the selectors and rendered as a sentence, but no surface writes it, so the agreement only exists if the stored data is edited by hand",
+        "The model has no notion of a contribution day at all, so nothing can tell a member their deposit has not arrived",
+        "Offered a fourth Household tab, an editor inside Split, or the profile settings, he chose the fourth tab",
+        "He also asked for an alert when an expected deposit has not landed; the other two he named — what leaves his salary for the house, and a per-category household budget — already exist and were verified"
       ]
     }
   ],
@@ -505,6 +518,23 @@
         "A destination absent from the shared profile must be unreachable there by hash as well as by tap: leaving one reachable would strand somebody in a route the house cannot fill",
         "The shared profile must never be offered a notion the shared book forbids: income sources, cards, loans or payment instruments of its own",
         "The personal profile keeps its eight stable destinations unchanged"
+      ]
+    },
+    {
+      "id": "decision-household-owns-its-agreement",
+      "gate": "system",
+      "owner": "User / product owner",
+      "timestamp": "2026-09-20T00:00:00-05:00",
+      "rationale": "Household's three tabs all answer what already happened: what it cost, how it split, what came in. What two people sharing a house argue about is not the past but the agreement — who puts how much and on what day, and what the house owes and when. That question had no home, so the agreement lived only in stored data nobody could edit and in a rent day nobody could declare. A fourth tab holds it, and keeping it apart from the three is the point: a pact is not a result, and mixing them makes it impossible to tell what was agreed from what actually happened.",
+      "status": "approved",
+      "evidence_ids": [
+        "evidence-household-agreement-layer-2026-09-20"
+      ],
+      "conditions": [
+        "compile-app-identity must regenerate the manifest hash and every mirrored artifact before this version is called reproducible",
+        "Agreements declares only what is pacted — each member's contribution with its cap and its day, and the house's fixed payments with theirs; it never becomes a second place to record a movement",
+        "An expected deposit that has not arrived is stated as a fact with its date, never as a judgement about the person who owes it",
+        "The tab exists only for a shared profile, like the rest of Household"
       ]
     }
   ],
@@ -1120,7 +1150,8 @@
       "rules": [
         "Desktop top-level order is Overview, Income, Expenses, Accounts, Cards, Goals, Analysis, and Settings; a shared profile inserts Household in second position, directly after Overview; the current route uses its governed domain hue with icon and text",
         "Expenses owns Movements plus Categories and plans; Analysis owns Indicators, Trends, Plan versus actual, Spending patterns, and Reports; Settings owns Appearance, Profiles, and Data and backup",
-        "Household exists only while the active profile is shared and is absent from a personal profile, so the eight-route promise holds unchanged for a single person; it owns Summary, Split, and Contributions, its canonical hash is hogar, and it is the shared profile's home",
+        "Household exists only while the active profile is shared and is absent from a personal profile, so the eight-route promise holds unchanged for a single person; it owns Summary, Split, Contributions and Agreements, its canonical hash is hogar, and it is the shared profile's home",
+        "Agreements is the only Household tab that speaks about the future rather than the past: it declares each member's contribution with its cap and the day it arrives, and the house's fixed payments with the day they fall due; it records no movement and duplicates no task Expenses already owns, and an expected deposit that has not arrived is stated as a dated fact, never as a judgement",
         "A shared profile carries its own five destinations and inherits none: Household, Expenses with the house's own categories, the common account under that name and without payment media, a trimmed Analysis that drops what the house has no notion of, and Settings; Income, Credit and Goals are absent because a house receives contributions rather than a salary, its members' cards are theirs, and a destination the house cannot answer without lying must not be offered — absent means unreachable by hash as well as by tap",
         "Household never duplicates a task another route owns: entering a movement stays with Add movement and Expenses, account balances stay with Accounts, and statement mechanics stay with Cards; Household answers only what the house cost, who put it in, and whether it is covered",
         "The active domain may expose the same contextual tabs in the expanded rail and in a compact in-workbench tablist, but both representations share one selected state and one controlled panel",
@@ -1224,8 +1255,8 @@
           "path": "src/generated/tokens.css",
           "ownership": "generated",
           "status": "verified",
-          "identity_version": "3.4.0",
-          "manifest_hash": "sha256:582547b8caa9668704043c9759e562b3c7eeab57d58f45ff24a11fd1b0198f23"
+          "identity_version": "3.5.0",
+          "manifest_hash": "sha256:a93c8d6446df786cf71023e58e2b3b4fcebfc82e07c7e05d8f688ebba6fb33fb"
         },
         {
           "id": "brand-asset-mirror",
@@ -1233,8 +1264,8 @@
           "path": "public/generated/flowtracker-mark.svg",
           "ownership": "generated",
           "status": "verified",
-          "identity_version": "3.4.0",
-          "manifest_hash": "sha256:582547b8caa9668704043c9759e562b3c7eeab57d58f45ff24a11fd1b0198f23"
+          "identity_version": "3.5.0",
+          "manifest_hash": "sha256:a93c8d6446df786cf71023e58e2b3b4fcebfc82e07c7e05d8f688ebba6fb33fb"
         },
         {
           "id": "identity-reference-mirror",
@@ -1242,8 +1273,8 @@
           "path": "docs/generated/identity-reference.md",
           "ownership": "generated",
           "status": "verified",
-          "identity_version": "3.4.0",
-          "manifest_hash": "sha256:582547b8caa9668704043c9759e562b3c7eeab57d58f45ff24a11fd1b0198f23"
+          "identity_version": "3.5.0",
+          "manifest_hash": "sha256:a93c8d6446df786cf71023e58e2b3b4fcebfc82e07c7e05d8f688ebba6fb33fb"
         },
         {
           "id": "generation-record-mirror",
@@ -1251,8 +1282,8 @@
           "path": ".identity-build/generation-record.json",
           "ownership": "generated",
           "status": "verified",
-          "identity_version": "3.4.0",
-          "manifest_hash": "sha256:582547b8caa9668704043c9759e562b3c7eeab57d58f45ff24a11fd1b0198f23"
+          "identity_version": "3.5.0",
+          "manifest_hash": "sha256:a93c8d6446df786cf71023e58e2b3b4fcebfc82e07c7e05d8f688ebba6fb33fb"
         }
       ]
     },
@@ -1348,8 +1379,8 @@
       "path": "src/generated/tokens.css",
       "ownership": "generated",
       "status": "verified",
-      "identity_version": "3.4.0",
-      "manifest_hash": "sha256:582547b8caa9668704043c9759e562b3c7eeab57d58f45ff24a11fd1b0198f23"
+      "identity_version": "3.5.0",
+      "manifest_hash": "sha256:a93c8d6446df786cf71023e58e2b3b4fcebfc82e07c7e05d8f688ebba6fb33fb"
     },
     {
       "id": "brand-mark",
@@ -1357,8 +1388,8 @@
       "path": "public/generated/flowtracker-mark.svg",
       "ownership": "generated",
       "status": "verified",
-      "identity_version": "3.4.0",
-      "manifest_hash": "sha256:582547b8caa9668704043c9759e562b3c7eeab57d58f45ff24a11fd1b0198f23"
+      "identity_version": "3.5.0",
+      "manifest_hash": "sha256:a93c8d6446df786cf71023e58e2b3b4fcebfc82e07c7e05d8f688ebba6fb33fb"
     },
     {
       "id": "brand-wordmark",
@@ -1366,8 +1397,8 @@
       "path": "public/generated/flowtracker-lockup.svg",
       "ownership": "generated",
       "status": "verified",
-      "identity_version": "3.4.0",
-      "manifest_hash": "sha256:582547b8caa9668704043c9759e562b3c7eeab57d58f45ff24a11fd1b0198f23"
+      "identity_version": "3.5.0",
+      "manifest_hash": "sha256:a93c8d6446df786cf71023e58e2b3b4fcebfc82e07c7e05d8f688ebba6fb33fb"
     },
     {
       "id": "identity-reference",
@@ -1375,8 +1406,8 @@
       "path": "docs/generated/identity-reference.md",
       "ownership": "generated",
       "status": "verified",
-      "identity_version": "3.4.0",
-      "manifest_hash": "sha256:582547b8caa9668704043c9759e562b3c7eeab57d58f45ff24a11fd1b0198f23"
+      "identity_version": "3.5.0",
+      "manifest_hash": "sha256:a93c8d6446df786cf71023e58e2b3b4fcebfc82e07c7e05d8f688ebba6fb33fb"
     },
     {
       "id": "generation-record",
@@ -1384,8 +1415,8 @@
       "path": ".identity-build/generation-record.json",
       "ownership": "generated",
       "status": "verified",
-      "identity_version": "3.4.0",
-      "manifest_hash": "sha256:582547b8caa9668704043c9759e562b3c7eeab57d58f45ff24a11fd1b0198f23"
+      "identity_version": "3.5.0",
+      "manifest_hash": "sha256:a93c8d6446df786cf71023e58e2b3b4fcebfc82e07c7e05d8f688ebba6fb33fb"
     }
   ],
   "extensions": {

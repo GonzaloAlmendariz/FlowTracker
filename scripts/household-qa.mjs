@@ -127,6 +127,39 @@ const vencimientos = await page.evaluate(() => {
 });
 record("household-dues-are-shown-with-their-limit", vencimientos.hay && vencimientos.limite, vencimientos);
 
+// 5 · El acuerdo se puede DECLARAR, que es lo que no existía: la regla se leía
+//     y se pintaba como frase, pero ninguna superficie la escribía.
+await enter("#hogar/acuerdos");
+const fila = page.locator(".household-agreement").filter({ hasText: "Renzo" });
+await fila.getByRole("button", { name: "Cambiar" }).click();
+await page.waitForTimeout(250);
+await fila.locator("input").nth(1).fill("30");
+await fila.getByRole("button", { name: "Guardar" }).click();
+await page.waitForTimeout(500);
+const guardado = await page.evaluate(() => {
+  const doc = JSON.parse(localStorage.getItem("flowtracker.v3.profile.casa"));
+  return (doc.preferences.householdSplitRule ?? []).find((entry) => entry.profileId === "renzo") ?? null;
+});
+record("household-agreement-is-declarable", guardado?.contributionDay === 30 && guardado?.capMinor === 50000, guardado);
+
+// 6 · Y una vez declarado, la casa dice si llegó — como hecho con su fecha, no
+//     como reproche a quien debe.
+await enter("#hogar/resumen");
+const abonos = await page.evaluate(() => {
+  const list = document.querySelector(".household-deposit-list");
+  if (!list) return { hay: false };
+  return { hay: true, texto: list.innerText.replace(/\s+/g, " ").trim(),
+    estados: [...list.querySelectorAll("li")].map((li) => li.dataset.state) };
+});
+record("household-deposits-are-shown", abonos.hay && abonos.estados.length > 0
+  && !/no pag|debe|incumpl/i.test(abonos.texto), abonos);
+
+// 7 · Un solo editor de lo que se repite: en la casa vive en Acuerdos, así que
+//     Gastos no lo ofrece otra vez.
+await enter("#gastos/movimientos");
+const pestañasGasto = await page.evaluate(() => [...new Set([...document.querySelectorAll('[role="tab"]')].map((tab) => tab.textContent.trim()))]);
+record("household-has-one-recurrence-editor", !pestañasGasto.includes("Recurrentes"), { pestañasGasto });
+
 record("household-runtime-errors", runtimeErrors.length === 0, runtimeErrors.slice(0, 4));
 
 await browser.close();

@@ -1400,7 +1400,7 @@ async function runIteration({ id, name, viewport, route = "overview", query = ""
     visualKitCatalogPassed: !visualKitCatalogScenarios.has(name) || Boolean(metrics.visualKitCatalog
       && metrics.visualKitCatalog.identityVersion === identity.version
       && metrics.visualKitCatalog.headerVersionText.includes(`v${identity.version}`)
-      && metrics.visualKitCatalog.entries === 77 && metrics.visualKitCatalog.groups === 7
+      && metrics.visualKitCatalog.entries === 78 && metrics.visualKitCatalog.groups === 7
       && metrics.visualKitCatalog.searchNamed && metrics.visualKitCatalog.uniqueTargets >= 15
       && metrics.visualKitCatalog.specimenLinks === metrics.visualKitCatalog.entries
       && metrics.visualKitCatalog.allTargetsExist

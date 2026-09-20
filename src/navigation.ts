@@ -26,7 +26,10 @@ export interface SharedRouteShape {
 
 export const SHARED_NAVIGATION: readonly SharedRouteShape[] = [
   { id: "hogar" },
-  { id: "gastos" },
+  // Sin «Recurrentes»: en la casa lo que se repite es el ACUERDO, y vive en
+  // Hogar › Acuerdos. Tenerlo en los dos sitios sería dos editores para una
+  // misma cosa, que es justo lo que la identidad prohíbe.
+  { id: "gastos", tabs: ["movimientos", "categorias", "presupuesto"] },
   // Una sola cuenta, nombrada por lo que es. Sin «Medios»: bajo ADR-0009 el Yape
   // o la tarjeta de quien paga viven en SU libro y la casa nunca los nombra.
   { id: "cuentas", label: "Cuenta común", tabs: ["resumen", "movimientos"] },
@@ -86,7 +89,8 @@ export const NAVIGATION: readonly RouteDefinition[] = [
     tabs: [
       { id: "resumen", label: "Resumen" },
       { id: "reparto", label: "Reparto" },
-      { id: "aportes", label: "Aportes" }
+      { id: "aportes", label: "Aportes" },
+      { id: "acuerdos", label: "Acuerdos" }
     ]
   },
   {

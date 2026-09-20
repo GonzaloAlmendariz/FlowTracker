@@ -14,7 +14,7 @@ import {
   Reveal, Stagger, staggerItem, AnimatedNumber, motion as fx,
   MonthSelector, TrendRangeControl, FlowSearch, FieldError,
   AnalysisTabs, ANALYSIS_TABS, InlineDeleteConfirmation, ProgressTrack,
-  CardCarousel, FinancialCalendarInstrument, CommandPalette, TransactionDialog, DesktopRail, DesktopAccessibilityToolbar, MobileTabBar,
+  CardCarousel, FinancialCalendarInstrument, CommandPalette, TransactionDialog, DesktopRail, DesktopAccessibilityToolbar, MobileTabBar, HouseholdAgreements,
   OverviewBudgetInstrument, OverviewRecentActivity,
   PageIntro, LoadingView, MoneyMetric, SectionHeading, DomainPanel, PanelHeading, SettingRow, Toggle,
   FlowTaxonomyWorkspace, ExpenseBudgetPlanner,
@@ -401,6 +401,14 @@ export function Gallery({ doc }: { doc: ProfileDocument }) {
         </Family>
 
         <Family id="domain-workspaces" title="Workspaces financieros ejecutables" note="Los specimens son los mismos dueños React que consume el producto; aquí no se sustituyen por markup parecido ni por una clase CSS privada.">
+          {/* El acuerdo del hogar, con el mismo dueño React que consume Hogar ›
+              Acuerdos. Dos integrantes de mentira bastan: lo que el espécimen
+              tiene que enseñar es la forma de la fila y su editor, no un caso. */}
+          <Cell label="Hogar · acuerdos" wide>
+            <div className="lab-full">
+              <HouseholdAgreements doc={doc} members={[{ id: "kit-a", name: "Gonzalo" }, { id: "kit-b", name: "Renzo" }]} currency="PEN" />
+            </div>
+          </Cell>
           <Cell label="Ingresos · movimientos" wide><div className="lab-full"><IncomeView tab="movimientos" doc={doc} monthKey={demoMonth} transactions={kitTransactions} categories={kitCategories} onAdd={() => undefined} onEdit={() => undefined} onDelete={() => false} /></div></Cell>
           <Cell label="Ingresos · categorías" wide><div className="lab-full"><IncomeView tab="categorias" doc={doc} monthKey={demoMonth} transactions={kitTransactions} categories={kitCategories} onAdd={() => undefined} onEdit={() => undefined} onDelete={() => false} /></div></Cell>
           <Cell label="Gastos · movimientos" wide><div className="lab-full"><ExpensesView tab="movimientos" doc={doc} monthKey={demoMonth} transactions={kitTransactions} categories={kitCategories} onAdd={() => undefined} onEdit={() => undefined} onDelete={() => false} /></div></Cell>

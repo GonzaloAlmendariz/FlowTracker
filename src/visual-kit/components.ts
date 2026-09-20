@@ -22,11 +22,12 @@ export { InlineDeleteConfirmation } from "../components/InlineDeleteConfirmation
 export { ProgressTrack } from "../components/ProgressTrack";
 export { CardCarousel } from "../components/CardCarousel";
 export { FinancialCalendar, FinancialCalendarInstrument } from "../components/OverviewCalendar";
-export { HouseholdBand, HouseholdComposition, UpcomingDues, PersonalMarginBand, HouseholdContributions, HouseholdSplit, OverviewBudgetInstrument, OverviewRecentActivity } from "../components/OverviewPrimitives";
+export { HouseholdBand, HouseholdComposition, HouseholdDeposits, UpcomingDues, PersonalMarginBand, HouseholdContributions, HouseholdSplit, OverviewBudgetInstrument, OverviewRecentActivity } from "../components/OverviewPrimitives";
 export type { OverviewBudgetRow } from "../components/OverviewPrimitives";
 export { CommandPalette } from "../components/CommandPalette";
 export type { CommandRoute } from "../components/CommandPalette";
 export { DesktopRail, DesktopAccessibilityToolbar, MobileTabBar } from "../components/ShellPrimitives";
+export { HouseholdAgreements } from "../components/HouseholdAgreements";
 export type { DesktopRailItem, DesktopRailProps, DesktopAccessibilityToolbarProps, MobileTabBarProps } from "../components/ShellPrimitives";
 export { TransactionDialog } from "../components/TransactionDialog";
 export { AccountsView, CreditView, SavingsView } from "../components/Domains";
