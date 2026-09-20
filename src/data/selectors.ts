@@ -891,6 +891,73 @@ export const householdMedia = (
   return [...byKey.values()].sort((a, b) => b.amountMinor - a.amountMinor || a.label.localeCompare(b.label));
 };
 
+export interface HouseholdContributionDue {
+  profileId: string;
+  /** El día del mes acordado, tal cual se declaró. */
+  day: number;
+  dueOn: string;
+  expectedMinor?: Minor;
+  /** Lo que ya entró de esa persona a la cuenta común en el mes del vencimiento. */
+  arrivedMinor: Minor;
+  state: "pendiente" | "llegó" | "no llegó";
+}
+
+/** Los abonos que la casa espera, y si llegaron.
+ *
+ *  Una casa no discute el pasado: discute si llegó lo que se acordó. Sin un día
+ *  declarado esto no se puede ni preguntar, que es por lo que el acuerdo
+ *  necesitaba `contributionDay`.
+ *
+ *  Lo que se compara es lo que ENTRÓ a la cuenta común de esa persona en el mes,
+ *  no un movimiento concreto: un abono puede llegar partido en dos, o un día
+ *  antes, y exigir coincidencia exacta convertiría un dato útil en un reproche
+ *  equivocado. Por la misma razón hay días de gracia antes de decir que no
+ *  llegó, y pasado el mes la casa se calla: a estas alturas o se arregló fuera
+ *  de la app o nadie lo va a resolver leyendo una alerta. */
+export const householdContributionDues = (
+  doc: ProfileDocument,
+  members: string[],
+  today = todayISO(),
+  daysAhead = 7,
+  graceDays = 2,
+  overdueDays = 21,
+  currency = "PEN"
+): HouseholdContributionDue[] => {
+  const rule = doc.preferences.householdSplitRule ?? [];
+  const out: HouseholdContributionDue[] = [];
+  for (const entry of rule) {
+    if (entry.contributionDay == null) continue;
+    if (!members.includes(entry.profileId)) continue;
+    const day = Math.min(Math.max(Math.trunc(entry.contributionDay), 1), 31);
+    const llegadoEn = (dueOn: string) => householdContributions(doc, dueOn.slice(0, 7), members, currency)
+      .filter((contribution) => contribution.profileId === entry.profileId)
+      .reduce((total, contribution) => total + contribution.amountMinor, 0);
+
+    /* El del mes en curso manda mientras siga sin resolverse. Pasar al siguiente
+       en cuanto vence la gracia escondía justo el caso que da sentido al día:
+       el abono que NO llegó. Sólo se mira al mes que viene cuando el de éste ya
+       entró. Y pasado el mes la casa se calla, por la misma razón que los pagos
+       fijos: un «no llegó» de hace tres semanas o se arregló fuera de la app o
+       no se va a arreglar leyendo una alerta, y equivocarse ahí cuesta más
+       confianza que callar. */
+    const thisMonth = dayInMonthOf(`${today.slice(0, 7)}-01`, day);
+    const arrivedThisMonth = llegadoEn(thisMonth);
+    const vencido = compareISO(today, addDays(thisMonth, graceDays)) > 0;
+    const olvidado = compareISO(today, addDays(thisMonth, overdueDays)) > 0;
+    const dueOn = (arrivedThisMonth > 0 || olvidado) && vencido
+      ? dayInMonthOf(addMonths(`${today.slice(0, 7)}-01`, 1), day)
+      : thisMonth;
+    if (compareISO(dueOn, addDays(today, daysAhead)) > 0) continue;
+
+    const arrivedMinor = dueOn === thisMonth ? arrivedThisMonth : llegadoEn(dueOn);
+    const state = arrivedMinor > 0 ? "llegó"
+      : compareISO(today, addDays(dueOn, graceDays)) > 0 ? "no llegó"
+        : "pendiente";
+    out.push({ profileId: entry.profileId, day, dueOn, expectedMinor: entry.capMinor, arrivedMinor, state });
+  }
+  return out.sort((a, b) => compareISO(a.dueOn, b.dueOn));
+};
+
 export const householdContributions = (doc: ProfileDocument, monthKey: string, members: string[], currency = "PEN"): HouseholdContribution[] => {
   const out: HouseholdContribution[] = [];
   for (const m of movementsForMonth(doc, monthKey)) {

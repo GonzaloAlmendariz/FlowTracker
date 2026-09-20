@@ -36,7 +36,7 @@ const galleryFamilyIds = [...gallery.matchAll(/<Family id="([^"]+)"/g)].map((mat
 const checks = [];
 const record = (id, passed, evidence) => checks.push({ id, passed: Boolean(passed), evidence });
 
-record("catalog-size", entryIds.length === 77, { entries: entryIds.length, governedBaseline: 77 });
+record("catalog-size", entryIds.length === 78, { entries: entryIds.length, governedBaseline: 78 });
 record("catalog-ids-unique", new Set(entryIds).size === entryIds.length, { unique: new Set(entryIds).size, entries: entryIds.length });
 record("catalog-specimens-exist", specimenIds.every((id) => galleryFamilyIds.includes(id)), {
   specimenIds: [...new Set(specimenIds)],

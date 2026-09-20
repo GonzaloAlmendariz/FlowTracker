@@ -400,7 +400,12 @@ export interface Preferences {
    *  («aporto hasta X», protection for a month somebody cannot give more), not a quota,
    *  so a cheap month never charges them the cap. Whoever has no cap covers the rest.
    *  A per-movement `split` still wins: the rule is the default, not the only way. */
-  householdSplitRule?: { profileId: string; capMinor?: Minor }[];
+  /* El acuerdo de la casa: cuánto pone cada quien y QUÉ DÍA llega.
+   *  `capMinor` es un techo, no una cuota: quien lo tiene aporta lo menor entre
+   *  su parte pareja y su tope, y los demás cubren el resto.
+   *  `contributionDay` es el día del mes en que ese abono se espera. Sin él nada
+   *  puede decir que no llegó, que es justo lo que una casa necesita saber. */
+  householdSplitRule?: { profileId: string; capMinor?: Minor; contributionDay?: number }[];
   updatedAt: number;
 }
 

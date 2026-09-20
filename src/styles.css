@@ -5000,3 +5000,30 @@ html[data-text-zoom="high"] .dialog-actions > span { grid-column: 1; }
     font-size: 16px;
   }
 }
+
+/* Hogar › Acuerdos: lo que se pactó, que no es lo que pasó. */
+.household-agreements { display: grid; gap: var(--space-5); }
+.household-agreements-note { margin: 0 0 var(--space-4); max-width: var(--kit-reading-width); color: var(--color-ink-muted); font: var(--text-note) var(--font-body); }
+.household-agreement-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); }
+.household-agreement { padding: var(--space-3) 0; border-bottom: 1px solid var(--color-line-subtle); }
+.household-agreement:last-child { border-bottom: 0; }
+.household-agreement-head { display: grid; grid-template-columns: minmax(0, auto) minmax(0, 1fr) auto; align-items: center; gap: var(--space-3); min-height: var(--kit-touch-target); }
+.household-agreement-head strong { font: 650 var(--text-body) var(--font-display); }
+.household-agreement-head span { min-width: 0; color: var(--color-ink-muted); font: var(--text-note) var(--font-body); }
+.household-agreement-form { margin-top: var(--space-3); display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; align-items: end; gap: var(--space-3); }
+
+/* Los abonos que la casa espera. El estado tiñe el borde, no el texto: la
+   diferencia entre «no ha entrado» y «no pagaste» es de quién habla la frase. */
+.household-deposit-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-1); }
+.household-deposit-list li { min-height: var(--kit-touch-target); padding: var(--space-2) var(--space-3); border-left: var(--stroke-signature) solid var(--color-line-subtle); display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: var(--space-3); }
+.household-deposit-list li[data-state="llegó"] { border-left-color: var(--color-accent-olive); }
+.household-deposit-list li[data-state="no llegó"] { border-left-color: var(--color-data-outflow); }
+.household-deposit-list strong { font: 650 var(--text-note) var(--font-display); }
+.household-deposit-amount { font: var(--text-note) var(--font-body); }
+.household-deposit-list small { grid-column: 1 / -1; color: var(--color-ink-muted); font: var(--text-micro) var(--font-body); }
+
+@media (max-width: 760px) {
+  .household-agreement-head { grid-template-columns: minmax(0, 1fr) auto; }
+  .household-agreement-head span { grid-column: 1 / -1; }
+  .household-agreement-form { grid-template-columns: minmax(0, 1fr); }
+}

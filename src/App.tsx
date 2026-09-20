@@ -13,6 +13,7 @@ import {
   IconOverview,
   IconPeriod,
   IconPlan,
+  IconRecurring,
   IconReports,
   IconRestore,
   IconSettings,
@@ -51,7 +52,7 @@ import {
   AccountsView, CreditView, SavingsView, IncomeView, ExpensesView,
   PageIntro, LoadingView, MoneyMetric, SectionHeading, SettingRow, Toggle,
   StatusBanner, ToastNotice, ChartLoading, ProfileSelectionHub, ProfilesInstrument, DataResilienceWorkspace,
-  HouseholdBand, HouseholdComposition, HouseholdContributions, UpcomingDues, HouseholdSplit, PersonalMarginBand, OverviewBudgetInstrument, OverviewRecentActivity,
+  HouseholdAgreements, HouseholdBand, HouseholdComposition, HouseholdContributions, HouseholdDeposits, UpcomingDues, HouseholdSplit, PersonalMarginBand, OverviewBudgetInstrument, OverviewRecentActivity,
   AnalysisTrendsInstrument, AnalysisBudgetInstrument, AnalysisFixedCommitments, AnalysisPatternsInstrument, AnalysisTemporalPressureInstrument,
   AnalysisFinancialHealthInstrument, AnalysisIncomeMarginInstrument, AnalysisIncomeStructurePanel, AnalysisDebtSavingsInstrument, AnalysisCashLowInstrument, AnalysisExpenseActivityInstrument, AnalysisCommitmentBurdenPanel, AnalysisReportInstrument, AnalysisIndicatorsInstrument, AnalysisKpiWorkspace, KIT_IDENTITY_VERSION,
   DateField,
@@ -81,7 +82,7 @@ import { accrualVsCash, cardViews, netWorthView, type AccrualCashView, type Curr
 import { activeCurrencies, averageMonthlyExpense, convertDocumentTo, budgetPulseByGroup, cashTrajectory, categoryConcentration, expenseCoverageTrend, expensesByHour, fixedCommitments, goalFundingPace, incomeSourceConcentration, incomeTimingProfile, knownCashForecast, liquidBalancesByCurrency, monthComparison, monthlyCardFlow, monthlyCashLowPoints, monthlyCommitmentBurden, monthlyExpenseActivity, monthlyExpenseStructure, monthlyGoalFunding, monthlyIncomeStructure, monthlyMarginTrend, monthlySpendingDeviation, netWorthCompositionTrend, netWorthTrend, spendingByMedium, spendingDayConcentration, spendingPace, spendingPressureMatrix, totals as ledgerTotals, weeklyCashFlowProfile } from "./data/selectors";
 import { factOr, formatMoney, parseMoneyToMinor } from "./data/money";
 import { colorVar } from "./visual-kit/categoryVisual";
-import { byCategory, houseIncomeNotice, householdContributions, personalMargin, upcomingDues, householdMonth, householdPositions, householdSettlementCoverage } from "./data/selectors";
+import { byCategory, houseIncomeNotice, householdContributions, householdContributionDues, personalMargin, upcomingDues, householdMonth, householdPositions, householdSettlementCoverage } from "./data/selectors";
 import { financialMonthKeyOf, financialMonthRange, isWithinRange, localNoon, todayISO } from "./data/dates";
 import { dayMonthLabel, monthLabelLong, monthLabelShort } from "./data/format";
 import { guidance, disclaimerFor, GUIDANCE_DISCLAIMER, type GuidanceItem } from "./lib/guidance";
@@ -125,7 +126,7 @@ const navItems = NAVIGATION.map((item) => ({ ...item, icon: routeIcons[item.id] 
 const withIcons = (route: RouteId, icons: readonly (typeof IconOverview)[]) => tabsForRoute(route).map((tab, index) => ({ ...tab, icon: icons[index] ?? IconOverview }));
 const sectionTabs: Partial<Record<RouteId, readonly SectionTabDefinition[]>> = {
   overview: withIcons("overview", [IconCard, IconPeriod]),
-  hogar: withIcons("hogar", [IconOverview, IconBalance, IconInflow]),
+  hogar: withIcons("hogar", [IconOverview, IconBalance, IconInflow, IconRecurring]),
   ingresos: withIcons("ingresos", [IconTransactions, IconFilter, IconPeriod]),
   gastos: withIcons("gastos", [IconTransactions, IconFilter, IconPlan, IconPeriod]),
   cuentas: withIcons("cuentas", [IconOverview, IconTransactions, IconWallet]),
@@ -668,6 +669,11 @@ function Household({ tab, doc, monthKey, members }: { tab: string; doc: ProfileD
   const positions = householdPositions(doc, ids);
   const contributions = householdContributions(doc, monthKey, ids);
   const dues = upcomingDues(doc);
+  /* Horizonte de un mes entero, no de una semana. Un pago fijo se avisa cuando
+     se acerca; un abono acordado es el ACUERDO, y se quiere ver desde el día 1
+     aunque caiga el 30. Con siete días sólo aparecía la última semana, que es
+     cuando ya no sirve para organizarse. */
+  const depositDues = householdContributionDues(doc, ids, todayISO(), 31);
   const houseIncome = houseIncomeNotice(doc, monthKey);
   const categoryName = new Map(doc.categories.map((category) => [category.id, category.name]));
   const composition = byCategory(doc, monthKey)
@@ -675,10 +681,10 @@ function Household({ tab, doc, monthKey, members }: { tab: string; doc: ProfileD
     .sort((a, b) => b.amountMinor - a.amountMinor);
   const compositionTotal = composition.reduce((sum, slice) => sum + slice.amountMinor, 0);
   const nameOf = new Map(members.map((member) => [member.id, member.name]));
-  const active = tab === "reparto" || tab === "aportes" ? tab : "resumen";
+  const active = tab === "reparto" || tab === "aportes" || tab === "acuerdos" ? tab : "resumen";
 
   return (
-    <div className="household-view" id="household-panel" role="tabpanel" aria-label={`${active === "reparto" ? "Reparto" : active === "aportes" ? "Aportes" : "Resumen"} del hogar`}>
+    <div className="household-view" id="household-panel" role="tabpanel" aria-label={`${active === "reparto" ? "Reparto" : active === "aportes" ? "Aportes" : active === "acuerdos" ? "Acuerdos" : "Resumen"} del hogar`}>
       {active === "reparto" && (
         <div className="overview-grid route-grid">
           <div className="span-12">
@@ -722,6 +728,14 @@ function Household({ tab, doc, monthKey, members }: { tab: string; doc: ProfileD
         </div>
       )}
 
+      {active === "acuerdos" && (
+        <div className="overview-grid route-grid">
+          <div className="span-12">
+            <HouseholdAgreements doc={doc} members={members} currency={month.currency} />
+          </div>
+        </div>
+      )}
+
       {active === "resumen" && (
         <div className="overview-grid route-grid">
           <div className="span-12">
@@ -756,6 +770,22 @@ function Household({ tab, doc, monthKey, members }: { tab: string; doc: ProfileD
               due dates — §V3.12 asks for exactly that at cardinality 0 — but the cell
               used to render anyway, reserving a seven-column row of nothing and
               pushing its neighbour onto a rail nobody else uses. */}
+          {depositDues.length > 0 && (
+            <div className="span-5">
+              <HouseholdDeposits rows={depositDues.map((due) => ({
+                id: due.profileId,
+                name: nameOf.get(due.profileId) ?? "Perfil",
+                amountLabel: due.expectedMinor != null ? formatMoney(due.expectedMinor, month.currency) : undefined,
+                state: due.state,
+                whenLabel: due.state === "llegó"
+                  ? `ya entró ${formatMoney(due.arrivedMinor, month.currency)} este mes`
+                  : due.state === "no llegó"
+                    ? `se esperaba el ${dayMonthLabel(due.dueOn)} y todavía no ha entrado nada`
+                    : `se espera el ${dayMonthLabel(due.dueOn)}`
+              }))} />
+            </div>
+          )}
+
           {dues.length > 0 && (
           <div className="span-7">
             <UpcomingDues

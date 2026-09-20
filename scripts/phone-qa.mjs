@@ -296,7 +296,7 @@ for (const width of PHONES) {
   await page.goto(`${baseUrl}/#hogar/resumen`, { waitUntil: "networkidle" });
   await page.waitForTimeout(300);
   const conTabs = await page.evaluate(() => document.querySelectorAll(".main-content > .compact-subtabs button").length);
-  record("phone-subtabs-only-when-there-are-any", conTabs === 3, { enHogar: conTabs });
+  record("phone-subtabs-only-when-there-are-any", conTabs === 4, { enHogar: conTabs });
   await context.close();
 }
 

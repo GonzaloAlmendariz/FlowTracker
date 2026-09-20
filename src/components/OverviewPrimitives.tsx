@@ -395,3 +395,35 @@ export function UpcomingDues({ rows, ariaLabel, onPost }: {
     </section>
   );
 }
+
+export interface HouseholdDepositRow {
+  id: string;
+  name: string;
+  amountLabel?: string;
+  whenLabel: string;
+  state: "pendiente" | "llegó" | "no llegó";
+}
+
+/** Los abonos que la casa espera.
+ *
+ *  Se dice como un hecho con su fecha, nunca como un juicio sobre quien debe:
+ *  «no ha entrado nada» describe la cuenta, «Rocco no pagó» acusa a una persona,
+ *  y esta app se lee entre dos que viven juntos. Es condición de la decisión que
+ *  creó esta pestaña, no una preferencia de redacción. */
+export function HouseholdDeposits({ rows }: { rows: HouseholdDepositRow[] }) {
+  if (!rows.length) return null;
+  return (
+    <section className="paper-section household-deposits" aria-label="Abonos esperados">
+      <SectionHeading eyebrow="ABONOS" title="Lo que la casa espera" />
+      <ul className="household-deposit-list">
+        {rows.map((row) => (
+          <li key={row.id} data-state={row.state}>
+            <strong>{row.name}</strong>
+            {row.amountLabel && <span className="household-deposit-amount">{row.amountLabel}</span>}
+            <small>{row.whenLabel}</small>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
