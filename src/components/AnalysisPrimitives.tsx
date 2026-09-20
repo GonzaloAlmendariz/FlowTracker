@@ -167,7 +167,7 @@ function AnalysisFinancialPulse({ snapshot, shared = false }: { snapshot: Analys
   const hasIncome = snapshot.expensePercent > 0 || snapshot.savingsPercent > 0;
   const flowRows = [
     { id: "income", label: "Ingreso del mes", value: snapshot.incomeLabel, percent: hasIncome ? 100 : 0 },
-    { id: "expense", label: "Gasto devengado", value: snapshot.expenseLabel, percent: snapshot.expensePercent },
+    { id: "expense", label: "Lo gastado", value: snapshot.expenseLabel, percent: snapshot.expensePercent },
     { id: "available", label: "Saldo del mes", value: snapshot.availableLabel, percent: snapshot.savingsPercent }
   ];
   const visibleCoverageMonths = Math.min(12, Math.max(1, Math.ceil(snapshot.coverageMonths)));
@@ -315,7 +315,7 @@ export function AnalysisFinancialHealthInstrument({
           <AnalysisInsightBand ariaLabel={shared ? "Balance actual de la casa" : "Balance personal actual"} items={[
             { id: "holdings", icon: IconWallet, label: shared ? "Lo que la casa tiene" : "Lo que tienes", value: holdingsLabel, detail: shared ? "en sus cuentas" : "cuentas y ahorro respaldado" },
             { id: "debt", icon: IconDebt, label: shared ? "Lo que la casa debe" : "Lo que debes", value: debtLabel, detail: shared ? "deuda a nombre de la casa" : "deuda vigente de tarjetas y préstamos" },
-            { id: "net-worth", icon: IconBalance, label: shared ? "Queda" : "Patrimonio neto", value: netWorthLabel, detail: shared ? "y es de sus miembros, no de la casa" : "tenencias menos deuda" }
+            { id: "net-worth", icon: IconBalance, label: shared ? "Queda" : "Lo que tienes", value: netWorthLabel, detail: shared ? "y es de sus miembros, no de la casa" : "tenencias menos deuda" }
           ]} />
         </div>
       </DomainPanel>
@@ -845,7 +845,7 @@ export function AnalysisPatternsInstrument({
           )}
           {concentrationChart && (
             <DomainPanel className="analysis-pattern-concentration">
-              <PanelHeading eyebrow="CONCENTRACIÓN · 6 MESES" title="Concentración por categoría" />
+              <PanelHeading eyebrow="DÓNDE SE JUNTA · 6 MESES" title="Dónde se junta el gasto" />
               <div className="panel-body">
                 {concentrationChart}
                 <p className="chart-note">La línea suma la participación de izquierda a derecha. “Otros” agrupa la cola; no es una categoría guardada.</p>

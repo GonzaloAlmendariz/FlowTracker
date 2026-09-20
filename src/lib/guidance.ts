@@ -50,7 +50,7 @@ export function guidance(doc: ProfileDocument, monthKey: string, currency = "PEN
   const hasHoldings = doc.accounts.length > 0 || doc.creditCards.length > 0 || doc.loans.length > 0;
   items.push({
     id: "net-worth",
-    label: "Patrimonio neto",
+    label: "Lo que tienes",
     value: factOr(hasHoldings, formatMoney(netWorth, currency)),
     detail: shared ? "Cuentas y ahorros de la casa. Las tarjetas de cada quien no entran: viven en su propio libro." : "Cuentas y ahorros respaldados, menos deuda de tarjetas y préstamos.",
     formula: "Cuentas + ahorros respaldados − deuda de tarjetas − saldo de préstamos."
@@ -67,7 +67,7 @@ export function guidance(doc: ProfileDocument, monthKey: string, currency = "PEN
       detail: surplus >= 0
         ? `Quedan ${formatMoney(surplus, currency)} de ${formatMoney(income, currency)} ingresados.`
         : `Los gastos superan los ingresos por ${formatMoney(-surplus, currency)}.`,
-      formula: "Máx(ingreso − gasto devengado, 0) ÷ ingreso × 100."
+      formula: "Máx(ingreso − gasto del mes, 0) ÷ ingreso × 100."
     });
 
     // Fixed / income ratio
@@ -111,7 +111,7 @@ export function guidance(doc: ProfileDocument, monthKey: string, currency = "PEN
       label: "Gasto a crédito sin pagar",
       value: formatMoney(gap, currency),
       detail: "Gastos a crédito que aún no salieron de tus cuentas.",
-      formula: "Gasto devengado del mes − gasto pagado desde cuentas del mes."
+      formula: "Gasto del mes − lo que ya salió de las cuentas este mes."
     });
   }
 

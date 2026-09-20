@@ -88,7 +88,7 @@ export const NAVIGATION: readonly RouteDefinition[] = [
     label: "Hogar",
     tabs: [
       { id: "resumen", label: "Resumen" },
-      { id: "reparto", label: "Fondeo" },
+      { id: "reparto", label: "Quién pone" },
       { id: "aportes", label: "Aportes" },
       { id: "acuerdos", label: "Acuerdos" }
     ]
