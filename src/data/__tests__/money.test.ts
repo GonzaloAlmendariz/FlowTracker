@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatMoney, isPositiveMinor, parseMoneyToMinor, sumMinor, toMajor, toMinor } from "../money";
+import { NO_FIGURE, formatMoney, isPositiveMinor, parseMoneyToMinor, sumMinor, toMajor, toMinor } from "../money";
 
 describe("integer money", () => {
   it("converts major to integer minor without float drift", () => {
@@ -35,5 +35,23 @@ describe("integer money", () => {
     const s = formatMoney(123_450, "PEN");
     expect(typeof s).toBe("string");
     expect(s).toMatch(/1.?234/); // grouping separator is locale-dependent
+  });
+});
+
+/* Un registro sin moneda hacía reventar a `Intl.NumberFormat` DURANTE el
+ * render, y React desmonta el árbol entero: una sola meta a medio escribir
+ * dejaba las nueve rutas en blanco, sin vuelta atrás salvo borrar el
+ * almacenamiento. La causa se ataja en el esquema; esto es la segunda capa. */
+describe("una moneda que no lo es no puede apagar la aplicación", () => {
+  it("devuelve el guión en vez de lanzar", () => {
+    expect(formatMoney(150_000, undefined as unknown as string)).toBe(NO_FIGURE);
+    expect(formatMoney(150_000, "")).toBe(NO_FIGURE);
+    expect(formatMoney(150_000, "soles")).toBe(NO_FIGURE);
+    expect(formatMoney(150_000, 3 as unknown as string)).toBe(NO_FIGURE);
+  });
+
+  it("y sigue formateando lo que sí es una moneda", () => {
+    expect(formatMoney(150_000, "PEN")).toContain("1,500.00");
+    expect(formatMoney(150_000, "USD")).toContain("1,500.00");
   });
 });

@@ -87,12 +87,29 @@ export const addToTotals = (totals: CurrencyTotals, currency: string, minor: Min
 
 // Locale-aware currency display. Division is display-only float; Intl rounds to the
 // currency's own digits, so stored integers stay authoritative.
-export const formatMoney = (minor: Minor, currency: string, locale = "es-PE"): string =>
-  new Intl.NumberFormat(locale, { style: "currency", currency }).format(toMajor(minor, currency));
+/* Un registro sin moneda hacía reventar a `Intl.NumberFormat` durante el
+ * render, y React desmonta el árbol entero: una sola meta a medio escribir
+ * dejaba las NUEVE rutas en blanco, sin manera de volver salvo borrar el
+ * almacenamiento (medido el 2026-09-20). La causa se ataja en la frontera —el
+ * esquema ya describe la meta entera—, pero que un campo ausente pueda apagar
+ * la aplicación es desproporcionado, así que aquí se degrada al guión que este
+ * mismo archivo define para el dato que no existe. Decir «—» es honesto:
+ * sin saber la moneda no hay cifra que afirmar. */
+export const NO_FIGURE = "—";
+export const formatMoney = (minor: Minor, currency: string, locale = "es-PE"): string => {
+  try {
+    return new Intl.NumberFormat(locale, { style: "currency", currency }).format(toMajor(minor, currency));
+  } catch {
+    // `Intl` ya rechaza lo que no es un código de moneda, así que comprobarlo
+    // antes no añadía nada: el mutante que quitaba esa comprobación pasaba
+    // verde. Basta con no dejar que la excepción llegue al render.
+    return NO_FIGURE;
+  }
+};
 
 // The absent figure. A number states a fact, and formatMoney will happily state one
 // about nothing: with no account there is no balance of zero, there is no balance.
 // When the fact does not exist the screen says so with a dash — the convention
 // Cuentas, Metas and "Ritmo de gasto" already used before it had a name.
-export const NO_FIGURE = "—";
+
 export const factOr = <T,>(exists: boolean, figure: T): T | string => exists ? figure : NO_FIGURE;
