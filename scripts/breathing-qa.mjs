@@ -110,6 +110,28 @@ for (const w of [390, 1280]) {
             }
           }
         }
+        /* Y la segunda clase, que la primera no ve: hermanas de una misma
+           lista que no arrancan en la misma vertical. Las filas de «Fechas
+           que vienen» empezaban unas a 21 px del panel y otras a 9, porque un
+           margen negativo sacaba del aire a las marcadas. El texto de dentro
+           sí respiraba, así que medir sólo texto lo dejaba pasar. */
+        for (const lista of document.querySelectorAll("ol, ul, tbody")) {
+          const hijos = [...lista.children].filter((n) => {
+            const r = n.getBoundingClientRect(); const cs = getComputedStyle(n);
+            return r.width > 0 && r.height > 0 && cs.display !== "none";
+          });
+          if (hijos.length < 2) continue;
+          const izquierdas = new Set(hijos.map((n) => Math.round(n.getBoundingClientRect().left)));
+          const derechas = new Set(hijos.map((n) => Math.round(n.getBoundingClientRect().right)));
+          // Una lista horizontal o en rejilla tiene hijos en distintas x por
+          // diseño: sólo se juzgan las que apilan en vertical.
+          const enColumna = hijos.length > 1 && Math.round(hijos[0].getBoundingClientRect().top) !== Math.round(hijos[1].getBoundingClientRect().top);
+          if (!enColumna) continue;
+          if (izquierdas.size > 1 || derechas.size > 1) {
+            out.push({ panel: lista.className.toString().split(" ").slice(0, 2).join(" ") || lista.tagName.toLowerCase(),
+              txt: "(hermanas desalineadas)", izq: Math.min(...izquierdas), der: Math.max(...derechas), vara: -1 });
+          }
+        }
         return out;
       });
       for (const m of malos) apretados.push({ w, espacio, ruta, ...m });
