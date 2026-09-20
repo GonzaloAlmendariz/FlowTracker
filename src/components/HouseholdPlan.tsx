@@ -29,7 +29,7 @@ export function HouseholdPlanSurface({ plan, currency, rangeLabel }: HouseholdPl
     <section className="paper-section household-plan" aria-label="El plan de este ciclo">
       <SectionHeading eyebrow="EL PLAN" title="Qué esperamos que cueste este ciclo" />
       <p className="household-plan-note">
-        {rangeLabel}. Marca lo que entra y ajusta el monto si ya sabes que va a ser otro.
+        Ciclo {rangeLabel}. Marca lo que entra y ajusta el monto si ya sabes que va a ser otro.
         Lo que decidas se hereda al ciclo siguiente, así que esto se toca una vez y se corrige cuando cambia.
       </p>
 
