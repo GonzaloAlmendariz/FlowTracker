@@ -27,6 +27,7 @@ const preferences = z.looseObject({
   startDayOfMonth: z.number().int().min(1).max(31).optional(),
   monthlyExpenseBudgetMinor: minor.nonnegative().optional(),
   householdSplitRule: z.array(z.looseObject({ profileId: id, capMinor: minor.nonnegative().optional(), contributionDay: z.number().int().min(1).max(31).optional() })).optional(),
+  fieldUpdatedAt: z.record(z.string(), z.number()).optional(),
   combinedCurrencyView: z.boolean().optional(),
   preferredCurrency: z.string().optional(),
   updatedAt: z.number()
