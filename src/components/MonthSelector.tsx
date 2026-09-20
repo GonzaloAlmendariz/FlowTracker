@@ -6,13 +6,16 @@ import { useEffect, useId, useRef, useState } from "react";
 import * as Popover from "@radix-ui/react-popover";
 import { IconContinue, IconPeriod } from "../visual-kit/icons";
 import { addMonths, monthKeyOf, todayISO } from "../data/dates";
-import { monthLabelLong, monthLabelShort } from "../data/format";
+import { financialMonthLabel, monthLabelLong, monthLabelShort } from "../data/format";
 
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const MONTHS_ABBR = Array.from({ length: 12 }, (_, i) => cap(monthLabelShort(`2000-${String(i + 1).padStart(2, "0")}`)));
 const label = (key: string) => cap(monthLabelLong(key));
 
-export function MonthSelector({ monthKey, onChange }: { monthKey: string; onChange: (key: string) => void }) {
+/* `cycleStartDay` no es cosmético: cuando el ciclo empieza el 26, «octubre» es
+   del 26 de setiembre al 25 de octubre. Decir «octubre» a secas es cierto y
+   engañoso a la vez, y quien lee la cifra del mes necesita saber qué mes es. */
+export function MonthSelector({ monthKey, onChange, cycleStartDay = 1 }: { monthKey: string; onChange: (key: string) => void; cycleStartDay?: number }) {
   const [open, setOpen] = useState(false);
   const [year, setYear] = useState(Number(monthKey.slice(0, 4)));
   const [focusMonth, setFocusMonth] = useState(Number(monthKey.slice(5, 7)));
@@ -76,9 +79,10 @@ export function MonthSelector({ monthKey, onChange }: { monthKey: string; onChan
       </button>
       <Popover.Root open={open} onOpenChange={handleOpenChange}>
         <Popover.Trigger asChild>
-          <button type="button" className="month-label" aria-label={`Mes: ${label(monthKey)}. Elegir otro`}>
+          <button type="button" className="month-label" aria-label={`${cycleStartDay === 1 ? "Mes" : "Ciclo"}: ${cycleStartDay === 1 ? label(monthKey) : financialMonthLabel(monthKey, cycleStartDay)}. Elegir otro`}>
             <IconPeriod size={15} aria-hidden="true" />
             <span>{label(monthKey)}</span>
+            {cycleStartDay !== 1 && <small className="month-label-range">{financialMonthLabel(monthKey, cycleStartDay)}</small>}
           </button>
         </Popover.Trigger>
         <Popover.Portal>

@@ -5027,3 +5027,10 @@ html[data-text-zoom="high"] .dialog-actions > span { grid-column: 1; }
   .household-agreement-head span { grid-column: 1 / -1; }
   .household-agreement-form { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* El rango del ciclo, bajo su nombre. Sólo aparece cuando el ciclo no empieza
+   el 1, porque entonces el nombre del mes ya lo dice todo. */
+.month-label-range { display: block; color: var(--color-ink-muted); font: var(--text-micro) var(--font-body); letter-spacing: 0; }
+.household-cycle-row { display: grid; grid-template-columns: minmax(0, var(--kit-field-track-sm)) minmax(0, 1fr); align-items: end; gap: var(--space-4); }
+.household-cycle-row p { margin: 0 0 var(--space-2); color: var(--color-ink-muted); font: var(--text-note) var(--font-body); }
+@media (max-width: 760px) { .household-cycle-row { grid-template-columns: minmax(0, 1fr); align-items: start; } }

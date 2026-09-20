@@ -72,3 +72,16 @@ accesibilidad se rompa.
 - Armonía compositiva de punta a punta (Modo B) y veredicto.
 
 **Verificación:** los ocho gates, las pruebas, y un veredicto de armonía.
+
+---
+
+## Anotado durante la fase 0
+
+- **Hogar no está acotado por ciclo y no ofrece selector.** Dice «Este mes» y no
+  deja mirar el ciclo pasado de la casa. `isMonthScoped` no incluye `hogar`. Es
+  un hueco real —el cierre de ciclo es justo cuando quieres mirar atrás— y no
+  entra en la fase 0 porque no bloquea nada. Candidato claro para la fase 2,
+  donde el plan por ciclo lo vuelve necesario.
+- El reencuadre al ciclo siguiente es **muy indulgente**: enmascaró mi primer
+  mutante. Cualquier prueba sobre `householdContributionDues` tiene que elegir
+  fechas donde el reencuadre no pueda rescatar el resultado, o no prueba nada.
