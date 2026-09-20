@@ -175,18 +175,18 @@ export function AccountsView({ doc, profile, profiles = [], household, tab = "re
         {netWorth.length ? netWorth.map((n, i) => (
           <KpiTile
             key={n.currency}
-            label={isShared ? `Lo que la casa tiene · ${n.currency}` : `Patrimonio neto · ${n.currency}`}
+            label={isShared ? `Lo que la casa tiene · ${n.currency}` : `Lo que tienes · ${n.currency}`}
             value={n.label}
             detail={isShared ? "Es de sus miembros, no de la casa" : undefined}
             trend={!isShared && i === 0 && nwTrend.some((t) => t.minor !== 0) ? { direction: nwUp ? "up" : "down", text: nwUp ? "en alza" : "a la baja", status: nwUp ? "success" : "danger" } : undefined}
             spark={!isShared && i === 0 && nwTrend.some((t) => t.minor !== 0) ? nwTrend.map((t) => t.minor) : undefined}
-            sparkSummary="Patrimonio neto de los últimos 6 meses"
+            sparkSummary="Lo que tienes, mes a mes, en los últimos seis"
           />
-        )) : <KpiTile label={isShared ? "Lo que la casa tiene" : "Patrimonio neto"} value="—" />}
+        )) : <KpiTile label={isShared ? "Lo que la casa tiene" : "Lo que tienes"} value="—" />}
         <KpiTile label="Cuentas activas" value={String(accounts.length)} detail="Bancos, efectivo y billeteras con saldo propio" />
         {combinedNetWorth && (
           <KpiTile
-            label={`Patrimonio neto · todo en ${combinedNetWorth.base}`}
+            label={`Lo que tienes · todo en ${combinedNetWorth.base}`}
             value={formatMoney(combinedNetWorth.minor, combinedNetWorth.base)}
             detail={`Estimado con tu tipo de cambio del ${doc.preferences.manualFxRate?.asOf}`}
           />
@@ -250,7 +250,7 @@ export function AccountsView({ doc, profile, profiles = [], household, tab = "re
                     <article className="category-plan-row account-entity-row">
                       <span className="transaction-icon" style={{ color: account.color }}>{account.emoji ? <span aria-hidden="true">{account.emoji}</span> : <Icon />}</span>
                       <div><strong>{account.name}</strong><span>{[account.bankName, account.kindLabel, account.liquidityLabel].filter(Boolean).join(" · ")}</span>{account.holderProfileIds?.length ? <small>{account.holderProfileIds.length === 1 ? "Titular" : "Titulares"}: {account.holderProfileIds.map((id) => profileNameById.get(id) ?? "Perfil retirado").join(" y ")}</small> : null}</div>
-                      <div className="account-figures"><strong>{account.balanceLabel}</strong><small>Disponible real {account.availableLabel}</small></div>
+                      <div className="account-figures"><strong>{account.balanceLabel}</strong><small>Puedes usar {account.availableLabel}</small></div>
                       <div className="entity-row-actions">
                         <button className="row-action" onClick={() => setCustomizingAccountId(customizingAccountId === account.id ? null : account.id)} aria-label={`Personalizar color de ${account.name}`} aria-expanded={customizingAccountId === account.id} aria-controls={`account-color-${account.id}`}><IconTune /></button>
                         <button id={`archive-account-${account.id}`} className="row-action danger" onClick={() => setPendingRemovalId(pendingRemoval ? null : account.id)} aria-label={`Archivar ${account.name}`} aria-expanded={pendingRemoval}><IconDelete /></button>
@@ -282,7 +282,7 @@ export function AccountsView({ doc, profile, profiles = [], household, tab = "re
                       <dt><strong>{item.currency}</strong><span>{item.accounts} {item.accounts === 1 ? "cuenta" : "cuentas"}</span></dt>
                       <dd>
                         <div className="account-liquidity-values">
-                          <span>Disponible real <strong>{item.availableLabel}</strong></span>
+                          <span>Puedes usar <strong>{item.availableLabel}</strong></span>
                           <span>Saldo <strong>{item.balanceLabel}</strong></span>
                         </div>
                         <ProgressTrack

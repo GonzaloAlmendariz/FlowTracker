@@ -153,7 +153,7 @@ export function HouseholdSplit({ rows, ruleLabel, targetLabel, missingLabel, fun
   fundLabel?: string;
 }) {
   return (
-    <section className="paper-section household-split" aria-label="Fondeo del hogar">
+    <section className="paper-section household-split" aria-label="Quién pone en la casa">
       <SectionHeading eyebrow="FONDEO" title="Quién pone cuánto" />
       <p className="household-rule">{ruleLabel}</p>
       <dl className="household-funding-totals">

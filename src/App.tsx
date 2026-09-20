@@ -694,7 +694,7 @@ function Household({ tab, doc, monthKey, members }: { tab: string; doc: ProfileD
   const active = tab === "reparto" || tab === "aportes" || tab === "acuerdos" ? tab : "resumen";
 
   return (
-    <div className="household-view" id="household-panel" role="tabpanel" aria-label={`${active === "reparto" ? "Fondeo" : active === "aportes" ? "Aportes" : active === "acuerdos" ? "Acuerdos" : "Resumen"} del hogar`}>
+    <div className="household-view" id="household-panel" role="tabpanel" aria-label={`${active === "reparto" ? "Quién pone" : active === "aportes" ? "Aportes" : active === "acuerdos" ? "Acuerdos" : "Resumen"} del hogar`}>
       {active === "reparto" && (
         <div className="overview-grid route-grid">
           <div className="span-12">
@@ -1175,12 +1175,12 @@ function AnalysisView({ tab, doc, monthKey, transactions, categories, netWorth, 
         <AnalysisIndicatorsInstrument
           kpis={<>
             <KpiTile
-              label={isSharedProfile ? "Lo que la casa tiene" : "Patrimonio neto"}
+              label={isSharedProfile ? "Lo que la casa tiene" : "Lo que tienes"}
               value={factOr(hasHoldings, netWorthForCurrency?.label ?? analysisFormat.format(0))}
               detail={!hasHoldings ? (isSharedProfile ? "La casa aún no registra ninguna cuenta" : "Aún no registras ninguna cuenta, tarjeta ni préstamo") : isSharedProfile ? "Es de sus miembros, no de la casa" : undefined}
               trend={!isSharedProfile && nwTrend.length >= 2 && nwHasTrend ? { direction: nwUp ? "up" : "down", text: nwUp ? "en alza" : "a la baja", status: nwUp ? "success" : "danger" } : undefined}
               spark={isSharedProfile ? undefined : nwTrend.map((t) => t.minor)}
-              sparkSummary="Patrimonio neto de los últimos 6 meses"
+              sparkSummary="Lo que tienes, mes a mes, en los últimos seis"
             />
             <KpiTile
               label="Ritmo de gasto"
@@ -1199,7 +1199,7 @@ function AnalysisView({ tab, doc, monthKey, transactions, categories, netWorth, 
                 : "Este es el primer mes registrado, así que todavía no hay un mes pasado con qué compararlo"}
             />
             {accrual_.map((a) => (
-              <KpiTile key={`ac-${a.currency}`} label={`Devengado vs. caja ${a.currency}`} value={a.accrualLabel} detail={`Caja: ${a.cashLabel} · ingreso: ${a.incomeLabel}`} />
+              <KpiTile key={`ac-${a.currency}`} label={`Gastado vs. pagado ${a.currency}`} value={a.accrualLabel} detail={`Ya salió: ${a.cashLabel} · entró: ${a.incomeLabel}`} />
             ))}
           </>}
           disclaimer={disclaimerFor(isSharedProfile)}
@@ -1358,7 +1358,7 @@ function AnalysisView({ tab, doc, monthKey, transactions, categories, netWorth, 
                 unit={unitSymbol}
             values={cashLowHistory.map((point) => point.maxDrawdownMinor / 100)}
             labels={cashLowHistory.map((point) => monthLabelShort(point.month))}
-            label="Caída máxima intrames"
+            label="Lo más bajo del mes"
             color="var(--color-data-outflow)"
           />}
           pressureDaysChart={<BarDuo
@@ -1402,7 +1402,7 @@ function AnalysisView({ tab, doc, monthKey, transactions, categories, netWorth, 
                 cumulative={incomeSources.map((point) => point.cumulativePercent)}
                 labels={incomeSources.map((point) => point.sourceId === "__other__" ? "Otros" : sourceName.get(point.sourceId) ?? "Fuente")}
                 amountLabels={incomeSources.map((point) => formatMoney(point.amountMinor, analysisCurrency))}
-                caption="Concentración por fuente de ingreso"
+                caption="De dónde viene la mayor parte"
                 itemLabel="Fuente"
                 description="Participación y participación acumulada del ingreso por fuente registrada."
                 shareLabel="Parte del ingreso"
@@ -1613,7 +1613,7 @@ function AnalysisView({ tab, doc, monthKey, transactions, categories, netWorth, 
           ariaLabel="Ritmo temporal y fechas financieras conocidas"
           className="analysis-temporal-workspace"
           kpis={<>
-            <KpiTile label="Ciclos observados" value={String(pressureMatrix[0]?.observedMonths ?? 0)} detail="ciclos completos en el mapa" />
+            <KpiTile label="Ciclos con datos" value={String(pressureMatrix[0]?.observedMonths ?? 0)} detail="ciclos completos en el mapa" />
             {(() => {
               const outflowEvents = cashForecast.events.filter((event) => event.kind !== "income");
               const outflowMinor = outflowEvents.reduce((sum, event) => sum + event.amountMinor, 0);
@@ -1663,7 +1663,7 @@ function AnalysisView({ tab, doc, monthKey, transactions, categories, netWorth, 
                   cumulative={highSpendDays.map((point) => point.cumulativePercent)}
                   labels={highSpendDays.map((point) => point.date === "__other__" ? "Otros días" : dayMonthLabel(point.date))}
                   amountLabels={highSpendDays.map((point) => formatMoney(point.amountMinor, analysisCurrency))}
-                  caption="Concentración del gasto por fecha"
+                  caption="Los días que más pesan"
                   itemLabel="Fecha"
                   description="Participación y participación acumulada del gasto por fecha registrada."
                 />

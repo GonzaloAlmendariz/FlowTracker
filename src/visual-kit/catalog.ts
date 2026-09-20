@@ -152,7 +152,7 @@ export const VISUAL_KIT_CATALOG: readonly VisualKitEntry[] = [
   { id: "expense-budget-cascade", label: "Presupuesto por niveles", family: "Superficies de producto", kind: "instrumento", source: "Planner.tsx · ExpenseBudgetPlanner", specimen: "flow-domains", appUse: "Gastos · Presupuesto" },
   { id: "account-ledger", label: "Libro de cuentas", family: "Superficies de producto", kind: "instrumento", source: "Domains.tsx · AccountsView", specimen: "domain-workspaces", appUse: "Cuentas" },
   { id: "account-transfer", label: "Transferencia entre cuentas", family: "Superficies de producto", kind: "compuesto", source: "Domains.tsx · AccountsView", specimen: "domain-workspaces", appUse: "Cuentas" },
-  { id: "account-liquidity", label: "Liquidez por moneda", family: "Superficies de producto", kind: "instrumento", source: "Domains.tsx · AccountsView", specimen: "domain-workspaces", appUse: "Cuentas" },
+  { id: "account-liquidity", label: "Dónde está la plata", family: "Superficies de producto", kind: "instrumento", source: "Domains.tsx · AccountsView", specimen: "domain-workspaces", appUse: "Cuentas" },
   { id: "credit-ledger", label: "Resumen de tarjetas", family: "Superficies de producto", kind: "instrumento", source: "Domains.tsx · CreditView", specimen: "domain-workspaces", appUse: "Crédito" },
   { id: "credit-utilization", label: "Utilización de crédito", family: "Superficies de producto", kind: "instrumento", source: "Domains.tsx · ProgressTrack", specimen: "micro-data", appUse: "Crédito" },
   { id: "credit-payment", label: "Pago de tarjeta", family: "Superficies de producto", kind: "compuesto", source: "Domains.tsx · CreditView", specimen: "domain-workspaces", appUse: "Crédito" },

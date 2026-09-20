@@ -410,9 +410,9 @@ export function NetWorthHistoryChart({
   // In a house these read as accusations —"lo que debes"— which is exactly the
   // vocabulary the product owner asked this app to stay out of: the arrangement is
   // about contributing to the home, not about who owes whom.
-  const holdingsLabel = shared ? "Lo que la casa tiene" : "Lo que tienes";
+  const holdingsLabel = shared ? "Cuentas de la casa" : "Cuentas y ahorros";
   const debtLabel = shared ? "Lo que la casa debe" : "Lo que debes";
-  const netWorthLabel = "Patrimonio neto";
+  const netWorthLabel = shared ? "Lo que la casa tiene" : "Lo que tienes";
   const data = holdings.map((value, index) => ({
     x: labels?.[index] ?? String(index + 1),
     [holdingsLabel]: value,
@@ -428,11 +428,11 @@ export function NetWorthHistoryChart({
     ...(netWorthVisible ? netWorth : [])
   ]);
   const animate = useChartMotion();
-  if (!data.length) return <Frame label="Patrimonio histórico. Sin datos."><EmptyChart message={shared ? "Registra cuentas para construir el balance de la casa." : "Registra cuentas o tarjetas para construir tu balance personal."} /></Frame>;
+  if (!data.length) return <Frame label="Lo que tienes, mes a mes. Sin datos."><EmptyChart message={shared ? "Registra cuentas para construir el balance de la casa." : "Registra cuentas o tarjetas para construir tu balance personal."} /></Frame>;
 
   return (
     <Frame
-      label={`${holdingsLabel}, ${debtLabel.toLowerCase()} y ${shared ? "lo que queda" : "patrimonio neto"} por mes.`}
+      label={`${holdingsLabel}, ${debtLabel.toLowerCase()} y ${netWorthLabel.toLowerCase()} por mes.`}
       legend={<MultiSeriesLegend items={[
         { label: holdingsLabel, colorClass: "lg-holdings", visible: holdingsVisible, onToggle: () => setHoldingsVisible((visible) => !visible) },
         { label: debtLabel, colorClass: "lg-debt", visible: debtVisible, onToggle: () => setDebtVisible((visible) => !visible) },
@@ -451,7 +451,7 @@ export function NetWorthHistoryChart({
           <Line type="monotone" dataKey={netWorthLabel} name={netWorthLabel} stroke="var(--color-data-inicio)" strokeWidth={CHART_GEOMETRY.seriesStroke} dot={false} activeDot={{ r: CHART_GEOMETRY.activeDotRadius }} hide={!netWorthVisible} isAnimationActive={animate} animationBegin={CHART_GEOMETRY.animationBeginMs} animationDuration={CHART_GEOMETRY.animationMs} />
         </RComposedChart>
       </ResponsiveContainer>
-      <SrTable caption="Patrimonio histórico" cols={["Mes", holdingsLabel, debtLabel, netWorthLabel]} rows={data.map((row, index) => [row.x, `${unit} ${fmtValue(Number(row[holdingsLabel]))}`, `${unit} ${fmtValue(debt[index] ?? 0)}`, `${unit} ${fmtValue(Number(row[netWorthLabel]))}`])} />
+      <SrTable caption="Lo que tienes, mes a mes" cols={["Mes", holdingsLabel, debtLabel, netWorthLabel]} rows={data.map((row, index) => [row.x, `${unit} ${fmtValue(Number(row[holdingsLabel]))}`, `${unit} ${fmtValue(debt[index] ?? 0)}`, `${unit} ${fmtValue(Number(row[netWorthLabel]))}`])} />
     </Frame>
   );
 }
@@ -509,7 +509,7 @@ export function CoverageHistoryChart({ values, labels }: { values: Array<number 
   const data = values.map((value, index) => ({ x: labels?.[index] ?? String(index + 1), value }));
   const numeric = values.filter((value): value is number => value != null);
   const animate = useChartMotion();
-  if (!numeric.length) return <Frame label="Cobertura histórica. Sin datos."><EmptyChart message="Se necesitan gastos recientes para calcular la cobertura." /></Frame>;
+  if (!numeric.length) return <Frame label="Cuántos meses aguantas. Sin datos."><EmptyChart message="Se necesitan gastos recientes para calcular la cobertura." /></Frame>;
   return (
     <Frame label="Meses de gasto reciente cubiertos por el saldo líquido.">
       <ResponsiveContainer width="100%" height={CHART_GEOMETRY.height}>
@@ -521,7 +521,7 @@ export function CoverageHistoryChart({ values, labels }: { values: Array<number 
           <Line type="monotone" dataKey="value" name="Meses de cobertura" stroke="var(--color-accent-olive)" strokeWidth={CHART_GEOMETRY.seriesStroke} dot={{ r: 2, fill: "var(--color-surface-paper)" }} connectNulls={false} activeDot={{ r: CHART_GEOMETRY.activeDotRadius }} isAnimationActive={animate} animationBegin={CHART_GEOMETRY.animationBeginMs} animationDuration={CHART_GEOMETRY.animationMs} />
         </RLineChart>
       </ResponsiveContainer>
-      <SrTable caption="Cobertura histórica" cols={["Mes", "Meses de cobertura"]} rows={data.map((row) => [row.x, row.value == null ? "Sin base" : `${fmtValue(row.value)} meses`])} />
+      <SrTable caption="Cuántos meses aguantas" cols={["Mes", "Meses de cobertura"]} rows={data.map((row) => [row.x, row.value == null ? "Sin base" : `${fmtValue(row.value)} meses`])} />
     </Frame>
   );
 }
@@ -617,12 +617,12 @@ export function SpendingDeviationChart({ values, labels, unit = "S/" }: { values
 }
 
 // ——— Category share plus cumulative share on one honest percentage scale ———
-export function CategoryConcentrationChart({ shares, cumulative, labels, amountLabels, caption = "Concentración por categoría", itemLabel = "Categoría", description = "Participación y participación acumulada del gasto por categoría.", shareLabel = "Parte del gasto", cumulativeLabel = "Parte acumulada" }: { shares: number[]; cumulative: number[]; labels: string[]; amountLabels?: string[]; caption?: string; itemLabel?: string; description?: string; shareLabel?: string; cumulativeLabel?: string }) {
+export function CategoryConcentrationChart({ shares, cumulative, labels, amountLabels, caption = "Dónde se junta el gasto", itemLabel = "Categoría", description = "Participación y participación acumulada del gasto por categoría.", shareLabel = "Parte del gasto", cumulativeLabel = "Parte acumulada" }: { shares: number[]; cumulative: number[]; labels: string[]; amountLabels?: string[]; caption?: string; itemLabel?: string; description?: string; shareLabel?: string; cumulativeLabel?: string }) {
   const data = shares.map((share, index) => ({ x: labels[index] ?? String(index + 1), [shareLabel]: share, [cumulativeLabel]: cumulative[index] ?? 0 }));
   const [shareVisible, setShareVisible] = useState(true);
   const [cumulativeVisible, setCumulativeVisible] = useState(true);
   const animate = useChartMotion();
-  if (!data.length) return <Frame label="Concentración por categoría. Sin datos."><EmptyChart message="Registra gastos con categoría para construir la concentración." /></Frame>;
+  if (!data.length) return <Frame label="Dónde se junta el gasto. Sin datos."><EmptyChart message="Registra gastos con categoría para construir la concentración." /></Frame>;
   return (
     <Frame label={description} legend={<SeriesLegend aLabel={shareLabel} bLabel={cumulativeLabel} aClass="lg-share" bClass="lg-cumulative" aVisible={shareVisible} bVisible={cumulativeVisible} onToggleA={() => setShareVisible((visible) => !visible)} onToggleB={() => setCumulativeVisible((visible) => !visible)} />}>
       <ResponsiveContainer width="100%" height={CHART_GEOMETRY.height}>
