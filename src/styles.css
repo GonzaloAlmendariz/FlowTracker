@@ -5034,3 +5034,30 @@ html[data-text-zoom="high"] .dialog-actions > span { grid-column: 1; }
 .household-cycle-row { display: grid; grid-template-columns: minmax(0, var(--kit-field-track-sm)) minmax(0, 1fr); align-items: end; gap: var(--space-4); }
 .household-cycle-row p { margin: 0 0 var(--space-2); color: var(--color-ink-muted); font: var(--text-note) var(--font-body); }
 @media (max-width: 760px) { .household-cycle-row { grid-template-columns: minmax(0, 1fr); align-items: start; } }
+
+/* El plan del ciclo. Una fila por partida: entra o no entra, cuánto, y cómo va.
+   Las tres cosas en una línea, porque decidirlas es un solo gesto. */
+.household-plan-note { margin: 0 0 var(--space-4); max-width: var(--kit-reading-width); color: var(--color-ink-muted); font: var(--text-note) var(--font-body); }
+.household-plan-totals { margin: 0 0 var(--space-5); padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-4); }
+.household-plan-totals dt { color: var(--color-ink-muted); font: 650 var(--text-micro) var(--font-display); letter-spacing: .06em; text-transform: uppercase; }
+.household-plan-totals dd { margin: var(--space-1) 0 0; font: 650 var(--text-section) var(--font-display); }
+.household-plan-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-1); }
+.household-plan-line { padding: var(--space-3) 0; border-bottom: 1px solid var(--color-line-subtle); }
+.household-plan-line:last-child { border-bottom: 0; }
+.household-plan-line[data-included="false"] .household-plan-amount,
+.household-plan-line[data-included="false"] strong { color: var(--color-ink-muted); }
+.household-plan-line-head { display: grid; grid-template-columns: var(--kit-touch-target) minmax(0, 1fr) auto auto; align-items: center; gap: var(--space-3); min-height: var(--kit-touch-target); }
+.household-plan-toggle { width: var(--kit-touch-target); height: var(--kit-touch-target); border: 1px solid var(--color-line-subtle); border-radius: var(--radius-control); background: transparent; display: grid; place-items: center; font: 650 var(--text-note) var(--font-display); cursor: pointer; }
+.household-plan-line[data-included="true"] .household-plan-toggle { border-color: transparent; background: var(--color-surface-olive-tint); color: var(--color-accent-olive); }
+.household-plan-amount { font: var(--text-note) var(--font-body); }
+.household-plan-line-detail { margin: var(--space-1) 0 0 calc(var(--kit-touch-target) + var(--space-3)); color: var(--color-ink-muted); font: var(--text-micro) var(--font-body); }
+.household-plan-line-form { margin: var(--space-3) 0 0 calc(var(--kit-touch-target) + var(--space-3)); display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: var(--space-3); }
+.household-plan-unplanned { margin: var(--space-4) 0 0; color: var(--color-ink-muted); font: var(--text-note) var(--font-body); }
+
+@media (max-width: 760px) {
+  .household-plan-totals { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); }
+  .household-plan-line-head { grid-template-columns: var(--kit-touch-target) minmax(0, 1fr) auto; }
+  .household-plan-line-head > button:last-child { grid-column: 2 / -1; justify-self: start; }
+  .household-plan-line-form { grid-template-columns: minmax(0, 1fr); margin-left: 0; }
+  .household-plan-line-detail { margin-left: 0; }
+}
