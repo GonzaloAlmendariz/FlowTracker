@@ -38,11 +38,19 @@ const seed = () => {
       { id: "comun", name: "Cuenta común", kind: "bank", liquidity: "sueldo", currency: "PEN", openingBalanceMinor: 0, openingAsOf: d(1), colorRole: "savings", iconKey: "bank", holderProfileIds: ["yo", "rocco"], updatedAt: now },
       { id: "caja", name: "Caja de la casa", kind: "cash", liquidity: "caja", currency: "PEN", openingBalanceMinor: 0, openingAsOf: d(1), colorRole: "other", iconKey: "cash", holderProfileIds: ["yo", "rocco"], updatedAt: now }
     ],
+    // Con sus macrogrupos propios, como nace una casa desde F1. Sin ellos todas
+    // las categorías caían al cajón «Otros» y el check del diálogo no medía nada.
+    categoryGroups: [
+      { id: "hg-vivienda", name: "Vivienda y servicios", colorRole: "housing", emoji: "\u{1F3E0}", sortOrder: 0, updatedAt: now },
+      { id: "hg-alimentacion", name: "Alimentación", colorRole: "food", emoji: "\u{1F37D}", sortOrder: 1, updatedAt: now },
+      { id: "hg-aseo", name: "Aseo y limpieza", colorRole: "services", emoji: "\u{1F9F9}", sortOrder: 2, updatedAt: now },
+      { id: "hg-antonia", name: "Antonia", colorRole: "other", emoji: "\u{1F408}", sortOrder: 3, updatedAt: now }
+    ],
     categories: [
-      { id: "h-alq", name: "Alquiler", kind: "expense", colorRole: "housing", iconKey: "housing", emoji: "\u{1F3E0}", updatedAt: now },
-      { id: "h-ant", name: "Antonia", kind: "expense", colorRole: "other", iconKey: "other", emoji: "\u{1F408}", updatedAt: now },
-      { id: "h-com", name: "Comida", kind: "expense", colorRole: "food", iconKey: "food", emoji: "\u{1F37D}", updatedAt: now },
-      { id: "h-lim", name: "Limpieza", kind: "expense", colorRole: "services", iconKey: "services", emoji: "\u{1F9F9}", updatedAt: now }
+      { groupId: "hg-vivienda", id: "h-alq", name: "Alquiler", kind: "expense", colorRole: "housing", iconKey: "housing", emoji: "\u{1F3E0}", updatedAt: now },
+      { groupId: "hg-antonia", id: "h-ant", name: "Antonia", kind: "expense", colorRole: "other", iconKey: "other", emoji: "\u{1F408}", updatedAt: now },
+      { groupId: "hg-alimentacion", id: "h-com", name: "Comida", kind: "expense", colorRole: "food", iconKey: "food", emoji: "\u{1F37D}", updatedAt: now },
+      { groupId: "hg-aseo", id: "h-lim", name: "Limpieza", kind: "expense", colorRole: "services", iconKey: "services", emoji: "\u{1F9F9}", updatedAt: now }
     ],
     recurringRules: [
       { id: "r-alq", label: "Alquiler", type: "expense", amountMinor: 150000, cadence: "monthly", dueDay: 4, categoryId: "h-alq", accountId: "comun", paymentMethod: "debit", behavior: "fixed", startDate: d(1), updatedAt: now },
@@ -159,6 +167,55 @@ record("household-deposits-are-shown", abonos.hay && abonos.estados.length > 0
 await enter("#gastos/movimientos");
 const pestañasGasto = await page.evaluate(() => [...new Set([...document.querySelectorAll('[role="tab"]')].map((tab) => tab.textContent.trim()))]);
 record("household-has-one-recurrence-editor", !pestañasGasto.includes("Recurrentes"), { pestañasGasto });
+
+/* 8 · Al registrar un gasto de la casa DESDE el perfil personal, los
+ *     macrogrupos ofrecidos son los de la casa. Hasta F1 se ofrecían sus
+ *     categorías bajo los macrogrupos del libro personal, y funcionaba de
+ *     milagro porque los dos libros nacían con los mismos ids semilla: en
+ *     cuanto alguien renombrara uno, todas las categorías de la casa caían al
+ *     cajón «Otros». Mismo fallo que se arregló un nivel más abajo.
+ *
+ *     Contexto propio: `addInitScript` corre en CADA navegación, así que
+ *     cambiar el perfil activo por `localStorage` y navegar lo deshace. La
+ *     segunda semilla se encadena después de la primera y sí sobrevive. */
+const personal = await browser.newContext({ viewport: { width: 1366, height: 900 } });
+const paginaPersonal = await personal.newPage();
+paginaPersonal.on("pageerror", (error) => runtimeErrors.push(error.message));
+await paginaPersonal.addInitScript(seed);
+await paginaPersonal.addInitScript(() => {
+  const registry = JSON.parse(localStorage.getItem("flowtracker.v3.registry"));
+  registry.activeProfileId = "yo";
+  localStorage.setItem("flowtracker.v3.registry", JSON.stringify(registry));
+});
+await paginaPersonal.goto(`${baseUrl}/#gastos/movimientos`, { waitUntil: "networkidle" });
+const elegirYo = paginaPersonal.locator(".profile-hub button").filter({ hasText: "Gonzalo" });
+if (await elegirYo.count() > 0) {
+  await elegirYo.first().evaluate((node) => node.click());
+  await paginaPersonal.waitForFunction(() => !document.querySelector(".profile-hub"));
+  await paginaPersonal.goto(`${baseUrl}/#gastos/movimientos`, { waitUntil: "networkidle" });
+}
+await paginaPersonal.waitForTimeout(400);
+await paginaPersonal.getByRole("button", { name: "Añadir gasto" }).click();
+await paginaPersonal.getByRole("dialog").waitFor();
+const interruptor = paginaPersonal.getByRole("switch", { name: /es de la casa/i });
+const gruposOfrecidos = await (async () => {
+  if (await interruptor.count() === 0) return { hayInterruptor: false, motivo: "el perfil personal no ve casa" };
+  await interruptor.first().click();
+  await paginaPersonal.waitForTimeout(350);
+  return {
+    hayInterruptor: true,
+    grupos: await paginaPersonal.evaluate(() => [...document.querySelectorAll('.category-group-grid [role="radio"]')]
+      .map((node) => node.textContent.replace(/\s+/g, " ").trim()))
+  };
+})();
+const deLaCasa = ["Vivienda y servicios", "Alimentación", "Aseo y limpieza", "Antonia"];
+const personales = ["Esenciales", "Estilo de vida", "Finanzas"];
+record("household-dialog-offers-the-house-macrogroups",
+  gruposOfrecidos.hayInterruptor
+  && deLaCasa.some((name) => (gruposOfrecidos.grupos ?? []).some((offered) => offered.includes(name)))
+  && !personales.some((name) => (gruposOfrecidos.grupos ?? []).some((offered) => offered.includes(name))),
+  gruposOfrecidos);
+await personal.close();
 
 record("household-runtime-errors", runtimeErrors.length === 0, runtimeErrors.slice(0, 4));
 

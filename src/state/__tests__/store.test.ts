@@ -567,16 +567,23 @@ describe("household advance", () => {
     const casa = store.getSnapshot().registry.profiles.find((p) => p.name === "Casa")!.id;
     expect(store.switchProfile(mine)).toBe(true);
     const myAccount = store.getSnapshot().document.accounts[0].id;
-    return { store, mine, rocco, casa, myAccount };
+    /* La categoría de la casa se resuelve POR NOMBRE desde el libro de la casa,
+       no con un id semilla escrito a mano. Hasta el 2026-09-20 los dos libros
+       nacían con los mismos ids (`food`, `housing`…) y estas pruebas pasaban un
+       id personal al libro compartido sin enterarse — exactamente el
+       acoplamiento que escondía el fallo que arregla F1. Resolverlo por nombre
+       las hace fieles y ya no se rompen cuando los ids cambian. */
+    const casaCategory = (name: string) => store.householdCategories(casa).find((c) => c.name === name)!.id;
+    return { store, mine, rocco, casa, myAccount, casaCategory };
   };
   const cashBoxOf = (doc: ProfileDocument) => doc.accounts.find((a) => a.liquidity === "caja");
 
   it("leaves the cash box at zero and says who the house owes, without naming the account", () => {
-    const { store, mine, casa, myAccount } = setup();
+    const { store, mine, casa, myAccount, casaCategory } = setup();
 
     expect(store.addHouseholdAdvance({
       sharedProfileId: casa, payerProfileId: mine, amountMinor: 30_000, date: "2026-09-10",
-      sharedCategoryId: "food", behavior: "flexible", instrument: { method: "debit", accountId: myAccount }
+      sharedCategoryId: casaCategory("Mercado"), behavior: "flexible", instrument: { method: "debit", accountId: myAccount }
     })).toBe(true);
 
     expect(store.switchProfile(casa)).toBe(true);
@@ -600,7 +607,7 @@ describe("household advance", () => {
    * Medido en el navegador el 2026-09-19: el gasto de la casa pagado con débito era
    * IMPOSIBLE de registrar, con «La categoría no existe o está archivada». */
   it("acepta una categoría que sólo existe en el libro de la casa", () => {
-    const { store, mine, casa, myAccount } = setup();
+    const { store, mine, casa, myAccount, casaCategory } = setup();
     expect(store.switchProfile(casa)).toBe(true);
     expect(store.upsertCategory({ name: "Antonia", colorRole: "other", iconKey: "other" })).toBe(true);
     const houseOnly = store.getSnapshot().document.categories.find((c) => c.name === "Antonia")!.id;
@@ -617,7 +624,7 @@ describe("household advance", () => {
    * mi perfil, y manda ese id como categoría de la casa. Si la casa tiene las suyas,
    * el id no existe allí y el adelanto entero se rechaza. */
   it("una categoría que existe SÓLO en mi libro no puede clasificar el gasto de la casa", () => {
-    const { store, mine, casa, myAccount } = setup();
+    const { store, mine, casa, myAccount, casaCategory } = setup();
     expect(store.upsertCategory({ name: "Mi hobby", colorRole: "other", iconKey: "other" })).toBe(true);
     const mineOnly = store.getSnapshot().document.categories.find((c) => c.name === "Mi hobby")!.id;
     expect(store.switchProfile(casa)).toBe(true);
@@ -638,10 +645,10 @@ describe("household advance", () => {
    * figurando como que adelantó algo que la casa ya no reconoce. El aviso dice
    * «el balance y los reportes fueron recalculados», que es tranquilizador y falso. */
   it("borrar el gasto borra el hecho entero y la caja sigue en cero", () => {
-    const { store, mine, casa, myAccount } = setup();
+    const { store, mine, casa, myAccount, casaCategory } = setup();
     expect(store.addHouseholdAdvance({
       sharedProfileId: casa, payerProfileId: mine, amountMinor: 5_500, date: "2026-09-10",
-      sharedCategoryId: "food", behavior: "flexible", instrument: { method: "debit", accountId: myAccount }
+      sharedCategoryId: casaCategory("Mercado"), behavior: "flexible", instrument: { method: "debit", accountId: myAccount }
     })).toBe(true);
     expect(store.switchProfile(casa)).toBe(true);
     const box = store.getSnapshot().document.accounts.find((a) => a.liquidity === "caja")!;
@@ -655,11 +662,11 @@ describe("household advance", () => {
   });
 
   it("y devuelve su plata a quien la puso, en su propio libro", () => {
-    const { store, mine, casa, myAccount } = setup();
+    const { store, mine, casa, myAccount, casaCategory } = setup();
     const before = accountBalance(store.getSnapshot().document, myAccount);
     store.addHouseholdAdvance({
       sharedProfileId: casa, payerProfileId: mine, amountMinor: 5_500, date: "2026-09-10",
-      sharedCategoryId: "food", behavior: "flexible", instrument: { method: "debit", accountId: myAccount }
+      sharedCategoryId: casaCategory("Mercado"), behavior: "flexible", instrument: { method: "debit", accountId: myAccount }
     });
     expect(store.switchProfile(casa)).toBe(true);
     const spend = store.getSnapshot().document.movements.find((m) => m.kind === "expense")!;
@@ -674,10 +681,10 @@ describe("household advance", () => {
    * no mira `linkId`. Editar el gasto de la casa podía dejar la otra pierna con el
    * monto viejo —caja descuadrada— y de paso perder el vínculo y a quién pagó. */
   it("editar sin tocar el monto conserva quién puso la plata y el vínculo", () => {
-    const { store, mine, casa, myAccount } = setup();
+    const { store, mine, casa, myAccount, casaCategory } = setup();
     store.addHouseholdAdvance({
       sharedProfileId: casa, payerProfileId: mine, amountMinor: 5_500, date: "2026-09-10",
-      sharedCategoryId: "food", behavior: "flexible", instrument: { method: "debit", accountId: myAccount }
+      sharedCategoryId: casaCategory("Mercado"), behavior: "flexible", instrument: { method: "debit", accountId: myAccount }
     });
     expect(store.switchProfile(casa)).toBe(true);
     const box = store.getSnapshot().document.accounts.find((a) => a.liquidity === "caja")!;
@@ -685,7 +692,7 @@ describe("household advance", () => {
 
     expect(store.editMovement(spend.id, {
       kind: "expense", amountMinor: 5_500, date: spend.date, note: "Mercado, corregido",
-      paymentMethod: "debit", accountId: box.id, categoryId: "food", behavior: "fixed"
+      paymentMethod: "debit", accountId: box.id, categoryId: casaCategory("Mercado"), behavior: "fixed"
     })).toBe(true);
 
     const edited = store.getSnapshot().document.movements.find((m) => m.id === spend.id)!;
@@ -701,10 +708,10 @@ describe("household advance", () => {
    * clave llega presente y en `undefined`. Un spread la tomaba por buena y
    * borraba el valor. La prueba de arriba pasaba porque omitía la clave. */
   it("un `paidBy: undefined` del formulario no borra a quién puso la plata", () => {
-    const { store, mine, casa, myAccount } = setup();
+    const { store, mine, casa, myAccount, casaCategory } = setup();
     store.addHouseholdAdvance({
       sharedProfileId: casa, payerProfileId: mine, amountMinor: 5_500, date: "2026-09-10",
-      sharedCategoryId: "food", behavior: "flexible", instrument: { method: "debit", accountId: myAccount }
+      sharedCategoryId: casaCategory("Mercado"), behavior: "flexible", instrument: { method: "debit", accountId: myAccount }
     });
     expect(store.switchProfile(casa)).toBe(true);
     const box = store.getSnapshot().document.accounts.find((a) => a.liquidity === "caja")!;
@@ -712,7 +719,7 @@ describe("household advance", () => {
 
     expect(store.editMovement(spend.id, {
       kind: "expense", amountMinor: 5_500, date: spend.date, note: "Con nota",
-      paymentMethod: "debit", accountId: box.id, categoryId: "food", behavior: "flexible",
+      paymentMethod: "debit", accountId: box.id, categoryId: casaCategory("Mercado"), behavior: "flexible",
       paidBy: undefined, split: undefined
     })).toBe(true);
 
@@ -722,10 +729,10 @@ describe("household advance", () => {
   });
 
   it("no deja cambiar el monto de una sola pierna, y dice por dónde ir", () => {
-    const { store, mine, casa, myAccount } = setup();
+    const { store, mine, casa, myAccount, casaCategory } = setup();
     store.addHouseholdAdvance({
       sharedProfileId: casa, payerProfileId: mine, amountMinor: 5_500, date: "2026-09-10",
-      sharedCategoryId: "food", behavior: "flexible", instrument: { method: "debit", accountId: myAccount }
+      sharedCategoryId: casaCategory("Mercado"), behavior: "flexible", instrument: { method: "debit", accountId: myAccount }
     });
     expect(store.switchProfile(casa)).toBe(true);
     const box = store.getSnapshot().document.accounts.find((a) => a.liquidity === "caja")!;
@@ -733,7 +740,7 @@ describe("household advance", () => {
 
     expect(store.editMovement(spend.id, {
       kind: "expense", amountMinor: 9_900, date: spend.date,
-      paymentMethod: "debit", accountId: box.id, categoryId: "food", behavior: "flexible"
+      paymentMethod: "debit", accountId: box.id, categoryId: casaCategory("Mercado"), behavior: "flexible"
     })).toBe(false);
 
     expect(store.getSnapshot().notice?.message).toMatch(/dos libros/);
@@ -741,7 +748,7 @@ describe("household advance", () => {
   });
 
   it("rechaza una categoría que no existe en NINGUNO de los dos libros", () => {
-    const { store, mine, casa, myAccount } = setup();
+    const { store, mine, casa, myAccount, casaCategory } = setup();
 
     expect(store.addHouseholdAdvance({
       sharedProfileId: casa, payerProfileId: mine, amountMinor: 8_800, date: "2026-09-10",
@@ -750,26 +757,26 @@ describe("household advance", () => {
   });
 
   it("takes the money out of the payer's account today when it was debit", () => {
-    const { store, mine, casa, myAccount } = setup();
+    const { store, mine, casa, myAccount, casaCategory } = setup();
     const before = accountBalance(store.getSnapshot().document, myAccount);
 
     store.addHouseholdAdvance({
       sharedProfileId: casa, payerProfileId: mine, amountMinor: 30_000, date: "2026-09-10",
-      sharedCategoryId: "food", behavior: "flexible", instrument: { method: "debit", accountId: myAccount }
+      sharedCategoryId: casaCategory("Mercado"), behavior: "flexible", instrument: { method: "debit", accountId: myAccount }
     });
 
     expect(accountBalance(store.getSnapshot().document, myAccount)).toBe(before - 30_000);
   });
 
   it("raises the card's debt instead, when it was credit: nothing left the account", () => {
-    const { store, mine, casa, myAccount } = setup();
+    const { store, mine, casa, myAccount, casaCategory } = setup();
     expect(store.upsertCard({ name: "Visa", currency: "PEN", creditLimitMinor: 800_000, closingDay: 15, dueDay: 5, openingDebtMinor: 0, openingAsOf: "2026-09-01" })).toBe(true);
     const card = store.getSnapshot().document.creditCards[0].id;
     const before = accountBalance(store.getSnapshot().document, myAccount);
 
     store.addHouseholdAdvance({
       sharedProfileId: casa, payerProfileId: mine, amountMinor: 30_000, date: "2026-09-10",
-      sharedCategoryId: "food", behavior: "flexible", instrument: { method: "credit", cardId: card }
+      sharedCategoryId: casaCategory("Mercado"), behavior: "flexible", instrument: { method: "credit", cardId: card }
     });
 
     const mineDoc = store.getSnapshot().document;
@@ -779,27 +786,27 @@ describe("household advance", () => {
   });
 
   it("refuses an advance from somebody who is not a member of the house", () => {
-    const { store, casa, myAccount } = setup();
+    const { store, casa, myAccount, casaCategory } = setup();
     expect(store.addHouseholdAdvance({
       sharedProfileId: casa, payerProfileId: "p-ajeno", amountMinor: 1_000, date: "2026-09-10",
-      sharedCategoryId: "food", behavior: "flexible", instrument: { method: "debit", accountId: myAccount }
+      sharedCategoryId: casaCategory("Mercado"), behavior: "flexible", instrument: { method: "debit", accountId: myAccount }
     })).toBe(false);
   });
 
   it("refuses to aim an advance at a personal profile", () => {
-    const { store, mine, rocco, myAccount } = setup();
+    const { store, mine, rocco, myAccount, casaCategory } = setup();
     expect(store.addHouseholdAdvance({
       sharedProfileId: rocco, payerProfileId: mine, amountMinor: 1_000, date: "2026-09-10",
-      sharedCategoryId: "food", behavior: "flexible", instrument: { method: "debit", accountId: myAccount }
+      sharedCategoryId: casaCategory("Mercado"), behavior: "flexible", instrument: { method: "debit", accountId: myAccount }
     })).toBe(false);
   });
 
   it("keeps the cash box at zero over a run of advances, which is its whole job", () => {
-    const { store, mine, casa, myAccount } = setup();
+    const { store, mine, casa, myAccount, casaCategory } = setup();
     for (let i = 1; i <= 12; i += 1) {
       store.addHouseholdAdvance({
         sharedProfileId: casa, payerProfileId: mine, amountMinor: i * 733, date: `2026-09-${String(i).padStart(2, "0")}`,
-        sharedCategoryId: "food", behavior: "flexible", instrument: { method: "debit", accountId: myAccount }
+        sharedCategoryId: casaCategory("Mercado"), behavior: "flexible", instrument: { method: "debit", accountId: myAccount }
       });
     }
 
@@ -828,7 +835,8 @@ describe("household settlement", () => {
     expect(store.switchProfile(mine)).toBe(true);
     expect(store.upsertCard({ name: "Visa", currency: "PEN", creditLimitMinor: 800_000, closingDay: 15, dueDay: 5, openingDebtMinor: 200_000, openingAsOf: "2026-09-01" })).toBe(true);
     const card = store.getSnapshot().document.creditCards[0].id;
-    return { store, mine, casa, comun, card };
+    const casaCategory = (name: string) => store.householdCategories(casa).find((c) => c.name === name)!.id;
+    return { store, mine, casa, comun, card, casaCategory };
   };
 
   it("pays his card from the joint account as ONE act, and his debt falls", () => {
@@ -855,10 +863,10 @@ describe("household settlement", () => {
   });
 
   it("refuses to settle out of the cash box, which is always zero", () => {
-    const { store, mine, casa, card } = setup();
+    const { store, mine, casa, card, casaCategory } = setup();
     expect(store.addHouseholdAdvance({
       sharedProfileId: casa, payerProfileId: mine, amountMinor: 10_000, date: "2026-09-10",
-      sharedCategoryId: "food", behavior: "flexible", instrument: { method: "credit", cardId: card }
+      sharedCategoryId: casaCategory("Mercado"), behavior: "flexible", instrument: { method: "credit", cardId: card }
     })).toBe(true);
     expect(store.switchProfile(casa)).toBe(true);
     const box = store.getSnapshot().document.accounts.find((a) => a.liquidity === "caja")!.id;
@@ -911,9 +919,34 @@ describe("a shared profile is born as a house, not as a person", () => {
     const names = shared().categories.map((category) => category.name);
 
     expect(names).toContain("Limpieza");
-    expect(names).toContain("Mascota");
+    expect(names).toContain("Comida de Antonia");
     expect(names).not.toContain("Salud");
     expect(names).not.toContain("Educación");
+  });
+
+  /* Los macrogrupos también son suyos. Antes hacía spread del documento
+     personal y heredaba «Estilo de vida» y «Finanzas», que en una casa no se
+     llenan nunca. Y «Otros» apuntaba a un `g-flexible` que no existía en
+     ninguna parte, así que caía al cajón de las huérfanas. */
+  it("has its own macrogroups, and none of them is empty or dangling", () => {
+    const doc = shared();
+    const groupNames = doc.categoryGroups.map((group) => group.name);
+    expect(groupNames).toEqual(["Vivienda y servicios", "Alimentación", "Aseo y limpieza", "Antonia"]);
+
+    const declared = new Set(doc.categoryGroups.map((group) => group.id));
+    expect(doc.categories.filter((category) => category.groupId && !declared.has(category.groupId))).toEqual([]);
+    expect(doc.categoryGroups.filter((group) => !doc.categories.some((category) => category.groupId === group.id))).toEqual([]);
+  });
+
+  /* Y los dos libros dejan de compartir ids semilla: esa coincidencia es lo que
+     enmascaró durante meses que el diálogo ofrecía categorías de la casa bajo
+     macrogrupos del libro personal. */
+  it("shares no seed id with a personal book", () => {
+    const personal = freshStore().getSnapshot().document;
+    const casa = shared();
+    const cruce = casa.categories.map((c) => c.id).filter((id) => personal.categories.some((c) => c.id === id));
+    const cruceGrupos = casa.categoryGroups.map((g) => g.id).filter((id) => personal.categoryGroups.some((g) => g.id === id));
+    expect({ cruce, cruceGrupos }).toEqual({ cruce: [], cruceGrupos: [] });
   });
 
   it("leaves a personal profile exactly as it was", () => {
@@ -1183,7 +1216,8 @@ describe("nombrar el medio en el libro de la casa", () => {
     const myAccount = store.getSnapshot().document.accounts[0]!.id;
     expect(store.upsertCard({ name: "Visa", currency: "PEN" })).toBe(true);
     const myCard = store.getSnapshot().document.creditCards[0]!.id;
-    return { store, mine, rocco, casa, myAccount, myCard };
+    const casaCategory = (name: string) => store.householdCategories(casa).find((c) => c.name === name)!.id;
+    return { store, mine, rocco, casa, myAccount, myCard, casaCategory };
   };
   const sharedExpense = (store: ReturnType<typeof freshStore>, casa: string) => {
     expect(store.switchProfile(casa)).toBe(true);
@@ -1191,11 +1225,11 @@ describe("nombrar el medio en el libro de la casa", () => {
   };
 
   it("no dice con qué se pagó si nadie lo pidió", () => {
-    const { store, mine, casa, myAccount } = setup();
+    const { store, mine, casa, myAccount, casaCategory } = setup();
 
     expect(store.addHouseholdAdvance({
       sharedProfileId: casa, payerProfileId: mine, amountMinor: 30_000, date: "2026-09-10",
-      sharedCategoryId: "food", behavior: "flexible", instrument: { method: "debit", accountId: myAccount }
+      sharedCategoryId: casaCategory("Mercado"), behavior: "flexible", instrument: { method: "debit", accountId: myAccount }
     })).toBe(true);
 
     // El ADR deja nombrarlo OPCIONAL y exige avisar antes del primero. Un valor por
@@ -1204,11 +1238,11 @@ describe("nombrar el medio en el libro de la casa", () => {
   });
 
   it("nombra la tarjeta cuando se lo piden, y nunca su saldo", () => {
-    const { store, mine, casa, myCard } = setup();
+    const { store, mine, casa, myCard, casaCategory } = setup();
 
     expect(store.addHouseholdAdvance({
       sharedProfileId: casa, payerProfileId: mine, amountMinor: 30_000, date: "2026-09-10",
-      sharedCategoryId: "food", behavior: "flexible", shareMedium: true,
+      sharedCategoryId: casaCategory("Mercado"), behavior: "flexible", shareMedium: true,
       instrument: { method: "credit", cardId: myCard }
     })).toBe(true);
 
@@ -1219,12 +1253,12 @@ describe("nombrar el medio en el libro de la casa", () => {
   });
 
   it("nombra la cuenta cuando se pagó con débito", () => {
-    const { store, mine, casa, myAccount } = setup();
+    const { store, mine, casa, myAccount, casaCategory } = setup();
     const accountName = store.getSnapshot().document.accounts.find((a) => a.id === myAccount)!.name;
 
     expect(store.addHouseholdAdvance({
       sharedProfileId: casa, payerProfileId: mine, amountMinor: 30_000, date: "2026-09-10",
-      sharedCategoryId: "food", behavior: "flexible", shareMedium: true,
+      sharedCategoryId: casaCategory("Mercado"), behavior: "flexible", shareMedium: true,
       instrument: { method: "debit", accountId: myAccount }
     })).toBe(true);
 
@@ -1232,13 +1266,13 @@ describe("nombrar el medio en el libro de la casa", () => {
   });
 
   it("prefiere el instrumento declarado a la cuenta de la que sale", () => {
-    const { store, mine, casa, myAccount } = setup();
+    const { store, mine, casa, myAccount, casaCategory } = setup();
     expect(store.upsertInstrument({ name: "Yape", kind: "wallet", accountId: myAccount })).toBe(true);
     const yape = store.getSnapshot().document.paymentInstruments.find((i) => i.name === "Yape")!.id;
 
     expect(store.addHouseholdAdvance({
       sharedProfileId: casa, payerProfileId: mine, amountMinor: 30_000, date: "2026-09-10",
-      sharedCategoryId: "food", behavior: "flexible", shareMedium: true,
+      sharedCategoryId: casaCategory("Mercado"), behavior: "flexible", shareMedium: true,
       instrument: { method: "debit", accountId: myAccount, instrumentId: yape }
     })).toBe(true);
 

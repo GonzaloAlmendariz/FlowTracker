@@ -231,6 +231,13 @@ export default function App() {
     () => (sharedProfileForCategories ? displayCategories({ ...doc, categories: store.householdCategories(sharedProfileForCategories) }) : undefined),
     [sharedProfileForCategories, doc]
   );
+  /* Los macrogrupos de la casa, por la misma razón un nivel más arriba: ofrecer
+     sus categorías bajo los grupos del libro personal funcionaba sólo mientras
+     los dos libros compartieran ids semilla. */
+  const householdCategoryGroupOptions = useMemo(
+    () => (sharedProfileForCategories ? displayCategoryGroups({ ...doc, categoryGroups: store.householdCategoryGroups(sharedProfileForCategories) }) : undefined),
+    [sharedProfileForCategories, doc]
+  );
   const categoryGroups = useMemo(() => displayCategoryGroups(doc), [doc]);
   const accountOpts = useMemo<LedgerOption[]>(() => accountOptions(doc), [doc]);
   const instrumentOpts = useMemo(() => instrumentOptions(doc), [doc]);
@@ -631,7 +638,7 @@ export default function App() {
       </main>
 
       <CommandPalette open={cmdOpen} onOpenChange={handleCommandOpenChange} onNavigate={navigate} onAdd={openMovement} onSearch={openSearch} onOpenKit={() => { window.location.hash = "lab"; }} />
-      <TransactionDialog open={dialogOpen} categories={categories} householdCategories={householdCategoryOptions} categoryGroups={categoryGroups} accounts={accountOpts} cards={cardOpts} instruments={instrumentOpts} household={ownHousehold} initialType={dialogType} initialMovement={editing} onClose={closeMovement} onSubmit={submitMovement} />
+      <TransactionDialog open={dialogOpen} categories={categories} householdCategories={householdCategoryOptions} householdCategoryGroups={householdCategoryGroupOptions} categoryGroups={categoryGroups} accounts={accountOpts} cards={cardOpts} instruments={instrumentOpts} household={ownHousehold} initialType={dialogType} initialMovement={editing} onClose={closeMovement} onSubmit={submitMovement} />
       {toast && (
         <ToastNotice
           message={toast.message}

@@ -24,6 +24,7 @@ interface TransactionDialogProps {
    *  aquí: ofrecer las personales mandaba al libro compartido un id que no existe
    *  en él, y el adelanto se rechazaba entero. Se piden sólo cuando hacen falta. */
   householdCategories?: DisplayCategory[];
+  householdCategoryGroups?: DisplayCategoryGroup[];
   initialType: "income" | "expense";
   initialMovement?: DisplayTx | null;
   onClose: () => void;
@@ -38,7 +39,7 @@ type CategoryTransition = "none" | "pointer" | "keyboard";
 const UNGROUPED_CATEGORY_GROUP_ID = "__ungrouped";
 // Plans issuers actually offer here; "sin intereses" promos are usually 3, 6 or 12.
 const INSTALLMENT_CHOICES = [2, 3, 6, 9, 12, 18, 24, 36] as const;
-export function TransactionDialog({ open, categories, categoryGroups, accounts, cards, instruments, household, householdCategories, initialType, initialMovement, onClose, onSubmit }: TransactionDialogProps) {
+export function TransactionDialog({ open, categories, categoryGroups, accounts, cards, instruments, household, householdCategories, householdCategoryGroups, initialType, initialMovement, onClose, onSubmit }: TransactionDialogProps) {
   const members = household?.members ?? [];
   const titleId = useId();
   const descriptionRef = useRef<HTMLInputElement>(null);
@@ -91,10 +92,18 @@ export function TransactionDialog({ open, categories, categoryGroups, accounts, 
    * pantalla mandaba un id del libro personal y el adelanto entero se rechazaba. */
   const houseCategoriesOn = forHousehold && (householdCategories?.length ?? 0) > 0;
   const expenseCategories = (houseCategoriesOn ? householdCategories! : categories).filter((category) => !category.isIncome);
-  const declaredGroupIds = new Set(categoryGroups.map((group) => group.id));
+  /* Y los MACROGRUPOS también son los de la casa. Ofrecer sus categorías bajo
+   * los grupos del libro personal funcionaba de milagro, porque los dos libros
+   * nacían con los mismos ids semilla; en cuanto uno se renombrara, todas las
+   * categorías de la casa caerían al cajón «Otros». Es el mismo fallo que se
+   * arregló un nivel más abajo, vivo un nivel más arriba. */
+  const selectableGroupSource = houseCategoriesOn && (householdCategoryGroups?.length ?? 0) > 0
+    ? householdCategoryGroups!
+    : categoryGroups;
+  const declaredGroupIds = new Set(selectableGroupSource.map((group) => group.id));
   const ungroupedCategories = expenseCategories.filter((category) => !category.groupId || !declaredGroupIds.has(category.groupId));
   const selectableCategoryGroups: DisplayCategoryGroup[] = [
-    ...categoryGroups.filter((group) => expenseCategories.some((category) => category.groupId === group.id)),
+    ...selectableGroupSource.filter((group) => expenseCategories.some((category) => category.groupId === group.id)),
     ...(ungroupedCategories.length > 0
       ? [{ id: UNGROUPED_CATEGORY_GROUP_ID, name: "Otros", color: ungroupedCategories[0]?.color ?? "var(--color-data-other)", emoji: "•" }]
       : [])
