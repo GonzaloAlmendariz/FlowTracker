@@ -67,7 +67,12 @@ export function TransactionDialog({ open, categories, categoryGroups, accounts, 
   const [installmentInterest, setInstallmentInterest] = useState("");
   const [reimbursable, setReimbursable] = useState(false);
   const [forHousehold, setForHousehold] = useState(false);
-  const [shareMedium, setShareMedium] = useState(false);
+  /* Encendido por defecto. Sin el medio, la casa no puede decir QUÉ tarjeta
+     tiene pendiente y la única lectura posible vuelve a ser «Gonzalo adelantó»
+     — el modelo que su dueño rechazó. La divulgación que exige ADR-0005
+     Enmienda 1 se mantiene intacta: se dice aquí mismo, antes de guardar, y se
+     puede apagar. Lo que cambia es el valor inicial, no el consentimiento. */
+  const [shareMedium, setShareMedium] = useState(true);
   const [splitMode, setSplitMode] = useState<"even" | "custom">("even");
   const [splitAmounts, setSplitAmounts] = useState<Record<string, string>>({});
 
@@ -528,8 +533,8 @@ export function TransactionDialog({ open, categories, categoryGroups, accounts, 
                       retract what somebody already downloaded. */}
                   <p id={`${titleId}-medium-note`} className="household-notice">
                     {shareMedium
-                      ? `El libro de ${household.name} guardará de qué tarjeta o cuenta salió y de quién es —nunca su saldo—. Sirve para saber a fin de mes qué hay que pagar y a quién devolverle. Si alguna vez entra otra persona a la casa, lo verá.`
-                      : `Sin esto, ${household.name} sólo sabrá que lo adelantaste tú y cuánto. Es opcional.`}
+                      ? `El libro de ${household.name} guardará de qué tarjeta o cuenta salió y de quién es —nunca su saldo—. Es lo que permite decir «la casa tiene esto pendiente en tu Visa» y pagarla desde la cuenta común. Si alguna vez entra otra persona a la casa, lo verá.`
+                      : `Sin esto, ${household.name} sabrá cuánto se gastó pero no por dónde, así que no podrá decirte qué tarjeta hay que pagar. Se puede apagar.`}
                   </p>
                   <div className="behavior-options" role="radiogroup" aria-label="Cómo se reparte">
                     {(["even", "custom"] as const).map((mode, index) => (
@@ -563,7 +568,7 @@ export function TransactionDialog({ open, categories, categoryGroups, accounts, 
                       ))}
                     </div>
                   ) : (
-                    <p className="household-rule">Se reparte con el acuerdo de {household.name}, y queda anotado que lo adelantaste tú.</p>
+                    <p className="household-rule">Entra en el gasto de {household.name}, y queda anotado por dónde se pagó.</p>
                   )}
                 </>
               )}

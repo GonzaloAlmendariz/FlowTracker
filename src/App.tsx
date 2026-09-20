@@ -52,7 +52,7 @@ import {
   AccountsView, CreditView, SavingsView, IncomeView, ExpensesView,
   PageIntro, LoadingView, MoneyMetric, SectionHeading, SettingRow, Toggle,
   StatusBanner, ToastNotice, ChartLoading, ProfileSelectionHub, ProfilesInstrument, DataResilienceWorkspace,
-  HouseholdAgreements, HouseholdBand, HouseholdComposition, HouseholdContributions, HouseholdDeposits, UpcomingDues, HouseholdSplit, PersonalMarginBand, OverviewBudgetInstrument, OverviewRecentActivity,
+  HouseholdAgreements, HouseholdBand, HouseholdCardChannels, HouseholdComposition, HouseholdContributions, HouseholdDeposits, UpcomingDues, HouseholdSplit, PersonalMarginBand, OverviewBudgetInstrument, OverviewRecentActivity,
   AnalysisTrendsInstrument, AnalysisBudgetInstrument, AnalysisFixedCommitments, AnalysisPatternsInstrument, AnalysisTemporalPressureInstrument,
   AnalysisFinancialHealthInstrument, AnalysisIncomeMarginInstrument, AnalysisIncomeStructurePanel, AnalysisDebtSavingsInstrument, AnalysisCashLowInstrument, AnalysisExpenseActivityInstrument, AnalysisCommitmentBurdenPanel, AnalysisReportInstrument, AnalysisIndicatorsInstrument, AnalysisKpiWorkspace, KIT_IDENTITY_VERSION,
   DateField,
@@ -82,7 +82,7 @@ import { accrualVsCash, cardViews, netWorthView, type AccrualCashView, type Curr
 import { activeCurrencies, averageMonthlyExpense, convertDocumentTo, budgetPulseByGroup, cashTrajectory, categoryConcentration, expenseCoverageTrend, expensesByHour, fixedCommitments, goalFundingPace, incomeSourceConcentration, incomeTimingProfile, knownCashForecast, liquidBalancesByCurrency, monthComparison, monthlyCardFlow, monthlyCashLowPoints, monthlyCommitmentBurden, monthlyExpenseActivity, monthlyExpenseStructure, monthlyGoalFunding, monthlyIncomeStructure, monthlyMarginTrend, monthlySpendingDeviation, netWorthCompositionTrend, netWorthTrend, spendingByMedium, spendingDayConcentration, spendingPace, spendingPressureMatrix, totals as ledgerTotals, weeklyCashFlowProfile } from "./data/selectors";
 import { factOr, formatMoney, parseMoneyToMinor } from "./data/money";
 import { colorVar } from "./visual-kit/categoryVisual";
-import { byCategory, houseIncomeNotice, householdContributions, householdContributionDues, householdCyclePlan, householdFund, householdFunding, personalMargin, upcomingDues, householdMonth, householdPositions, householdSettlementCoverage } from "./data/selectors";
+import { byCategory, houseIncomeNotice, householdContributions, householdCardChannels, householdContributionDues, householdCyclePlan, householdFund, householdFunding, personalMargin, upcomingDues, householdMonth, householdPositions, householdSettlementCoverage } from "./data/selectors";
 import { financialMonthKeyOf, financialMonthRange, isWithinRange, localNoon, todayISO } from "./data/dates";
 import { dayMonthLabel, financialMonthLabel, monthLabelLong, monthLabelShort } from "./data/format";
 import { guidance, disclaimerFor, GUIDANCE_DISCLAIMER, type GuidanceItem } from "./lib/guidance";
@@ -431,7 +431,7 @@ export default function App() {
       if (!advanced) return store.getSnapshot().notice?.message ?? "No se pudo guardar el gasto de la casa.";
       setDialogOpen(false);
       setEditing(null);
-      setToast({ message: `Gasto de ${household.name} agregado. Queda anotado que lo adelantaste tú.` });
+      setToast({ message: `Gasto de ${household.name} agregado. Queda anotado por dónde se pagó.` });
       return null;
     }
     const input = buildMovementInput(form, doc);
@@ -689,6 +689,7 @@ function Household({ tab, doc, monthKey, members }: { tab: string; doc: ProfileD
   const compositionTotal = composition.reduce((sum, slice) => sum + slice.amountMinor, 0);
   const nameOf = new Map(members.map((member) => [member.id, member.name]));
   const funding = householdFunding(doc, monthKey, ids, month.currency);
+  const cardChannels = householdCardChannels(doc, ids, todayISO(), month.currency);
   const fund = householdFund(doc, monthKey, ids, todayISO(), month.currency);
   const active = tab === "reparto" || tab === "aportes" || tab === "acuerdos" ? tab : "resumen";
 
@@ -781,6 +782,21 @@ function Household({ tab, doc, monthKey, members }: { tab: string; doc: ProfileD
               due dates — §V3.12 asks for exactly that at cardinality 0 — but the cell
               used to render anyway, reserving a seven-column row of nothing and
               pushing its neighbour onto a rail nobody else uses. */}
+          {cardChannels.some((channel) => channel.pendingMinor > 0) && (
+            <div className="span-7">
+              <HouseholdCardChannels
+                rows={cardChannels.map((channel) => ({
+                  id: channel.key,
+                  label: channel.label,
+                  ownerName: nameOf.get(channel.ownerProfileId) ?? "un integrante",
+                  pendingLabel: formatMoney(channel.pendingMinor, month.currency),
+                  spentLabel: formatMoney(channel.spentMinor, month.currency),
+                  pendingMinor: channel.pendingMinor
+                }))}
+              />
+            </div>
+          )}
+
           {depositDues.length > 0 && (
             <div className="span-5">
               <HouseholdDeposits rows={depositDues.map((due) => ({

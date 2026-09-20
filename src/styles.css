@@ -5067,3 +5067,14 @@ html[data-text-zoom="high"] .dialog-actions > span { grid-column: 1; }
 .household-funding-totals { margin: 0 0 var(--space-5); padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(var(--kit-kpi-track), 1fr)); gap: var(--space-4); }
 .household-funding-totals dt { color: var(--color-ink-muted); font: 650 var(--text-micro) var(--font-display); letter-spacing: .06em; text-transform: uppercase; }
 .household-funding-totals dd { margin: var(--space-1) 0 0; font: 650 var(--text-section) var(--font-display); }
+
+/* Las tarjetas que la casa tiene por pagar. Una por plástico, con su dueño
+   nombrado por etiqueta y nunca por id: el saldo de esa tarjeta no es de la casa. */
+.household-channel-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-3); }
+.household-channel-list li { padding: var(--space-3) 0; border-bottom: 1px solid var(--color-line-subtle); }
+.household-channel-list li:last-child { border-bottom: 0; }
+.household-channel-head { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: baseline; gap: var(--space-2); }
+.household-channel-head strong { font: 650 var(--text-body) var(--font-display); }
+.household-channel-owner { color: var(--color-ink-muted); font: var(--text-note) var(--font-body); }
+.household-channel-amount { font: 650 var(--text-section) var(--font-display); }
+.household-channel-list p { margin: var(--space-1) 0 var(--space-3); color: var(--color-ink-muted); font: var(--text-note) var(--font-body); }
