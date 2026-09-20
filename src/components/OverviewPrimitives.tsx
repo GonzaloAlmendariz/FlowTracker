@@ -95,7 +95,7 @@ export function HouseholdBand({ costLabel, members, unattributedLabel, coverage,
     <section className="paper-section household-band" aria-label="La casa este mes">
       <SectionHeading eyebrow="LA CASA" title="Este mes" />
       <p className="household-cost">{costLabel}</p>
-      {unattributedLabel && <p className="household-unattributed">{unattributedLabel} sin decir quién pagó</p>}
+      {unattributedLabel && <p className="household-unattributed">de eso, {unattributedLabel} sin decir quién pagó</p>}
       <ul className="household-members">
         {members.map((member) => (
           <li key={member.id}>
