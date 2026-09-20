@@ -34,6 +34,38 @@ export function mergeById<T extends Versioned>(local: T[], remote: T[]): T[] {
   return [...winner.values()];
 }
 
+/** Preferencias que NO viajan: son de este aparato, no del documento.
+ *
+ *  El tema, la animación y la densidad se leen del documento ACTIVO
+ *  (`App.tsx:257-267`). En un libro compartido eso significa que si Rocco pone
+ *  tema oscuro en la casa, se lo cambia a Gonzalo — y en un libro personal, que
+ *  el teléfono en la oscuridad le impone su tema a la laptop al sol. Cómo se lee
+ *  la plata (combinar monedas, cuál mirar) es lo mismo: es una lente, no un
+ *  hecho de la casa.
+ *
+ *  Hoy el documento compartido todavía no se sincroniza entre dos personas, así
+ *  que esto es una fuga que aún no ha ocurrido. Se cierra ANTES porque después
+ *  sería una migración: el tema de uno ya estaría escrito en el libro del otro. */
+const DEVICE_LOCAL_PREFERENCES = ["motion", "compact", "theme", "combinedCurrencyView", "preferredCurrency"] as const;
+
+/** El objeto entero gana por `updatedAt` —no hay marca de tiempo por campo— y
+ *  luego este aparato recupera lo suyo.
+ *
+ *  Esto ROMPE a propósito la conmutatividad que promete la cabecera de este
+ *  archivo, y sólo en estas claves: el estado compartido tiene que converger,
+ *  el estado de cada aparato tiene que NO converger. Que `merge(a,b)` y
+ *  `merge(b,a)` difieran en el tema es exactamente lo que se quiere. */
+export function mergePreferences(local: Preferences, remote: Preferences): Preferences {
+  const winner = remote.updatedAt > local.updatedAt ? remote : local;
+  const preferences: Record<string, unknown> = { ...winner };
+  const mine = local as unknown as Record<string, unknown>;
+  // Asignar `undefined` cuando este aparato no ha elegido nada es lo correcto:
+  // lo que no se debe heredar es el valor del otro, y un `undefined` no
+  // sobrevive a `JSON.stringify`, que es como el documento viaja y se guarda.
+  for (const key of DEVICE_LOCAL_PREFERENCES) preferences[key] = mine[key];
+  return preferences as unknown as Preferences;
+}
+
 // Merge two profile documents. Guards: different profiles never merge (local wins);
 // a schemaVersion mismatch is NOT blind-merged (that would drop fields the other
 // schema doesn't know) — local is kept and the caller migrates first.
@@ -49,7 +81,7 @@ export function mergeDocuments(local: ProfileDocument, remote: ProfileDocument):
     // entera muere con «local is not iterable» y el sync se para en seco.
     mergedArrays[key] = mergeById((local[key] ?? []) as Versioned[], (remote[key] ?? []) as Versioned[]);
   }
-  const preferences: Preferences = remote.preferences.updatedAt > local.preferences.updatedAt ? remote.preferences : local.preferences;
+  const preferences = mergePreferences(local.preferences, remote.preferences);
   return {
     ...merged,
     preferences,

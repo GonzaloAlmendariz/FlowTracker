@@ -99,6 +99,54 @@ describe("el plan del ciclo se fusiona por línea, no por ciclo", () => {
  *
  * Esta prueba deja el hecho medido. Se escribe con el resultado REAL, no con el
  * deseado: convertirla en `toBe(26)` la haría fallar y no arreglaría nada. */
+/* Lo que se ve es de cada aparato; lo que se acuerda es de la casa. */
+describe("el tema y la densidad no viajan", () => {
+  const conPrefs = (prefs: Record<string, unknown>) => ({
+    ...emptyDoc({}),
+    preferences: { motion: true, compact: false, startDayOfMonth: 1, ...prefs }
+  } as unknown as ProfileDocument);
+
+  it("la laptop conserva su tema aunque gane el documento del teléfono", () => {
+    const laptop = conPrefs({ theme: "light", compact: false, startDayOfMonth: 26, updatedAt: 100 });
+    const telefono = conPrefs({ theme: "dark", compact: true, startDayOfMonth: 1, updatedAt: 200 });
+
+    const merged = mergeDocuments(laptop, telefono);
+
+    expect(merged.preferences.theme).toBe("light");   // lo mío se queda
+    expect(merged.preferences.compact).toBe(false);
+    expect(merged.preferences.startDayOfMonth).toBe(1); // y lo compartido sí gana
+  });
+
+  it("y por eso fusionar en un sentido y en el otro NO da lo mismo, a propósito", () => {
+    const laptop = conPrefs({ theme: "light", updatedAt: 100 });
+    const telefono = conPrefs({ theme: "dark", updatedAt: 200 });
+
+    expect(mergeDocuments(laptop, telefono).preferences.theme).toBe("light");
+    expect(mergeDocuments(telefono, laptop).preferences.theme).toBe("dark");
+  });
+
+  it("si este aparato no ha elegido tema, no hereda el del otro", () => {
+    const sinTema = conPrefs({ updatedAt: 100 });
+    const conTema = conPrefs({ theme: "dark", updatedAt: 200 });
+
+    const merged = mergeDocuments(sinTema, conTema);
+
+    expect(merged.preferences.theme).toBeUndefined();
+    // Y no queda como clave fantasma en lo que se guarda y se envía.
+    expect(JSON.parse(JSON.stringify(merged.preferences))).not.toHaveProperty("theme");
+  });
+
+  it("cómo se leen los montos tampoco viaja: es una lente, no un hecho", () => {
+    const mio = conPrefs({ combinedCurrencyView: false, preferredCurrency: "PEN", updatedAt: 100 });
+    const suyo = conPrefs({ combinedCurrencyView: true, preferredCurrency: "USD", updatedAt: 200 });
+
+    const merged = mergeDocuments(mio, suyo);
+
+    expect(merged.preferences.combinedCurrencyView).toBe(false);
+    expect(merged.preferences.preferredCurrency).toBe("PEN");
+  });
+});
+
 describe("el acuerdo del hogar y la fusión de preferencias", () => {
   const conPrefs = (prefs: Record<string, unknown>) => ({
     ...emptyDoc({}),
@@ -107,7 +155,12 @@ describe("el acuerdo del hogar y la fusión de preferencias", () => {
 
   /* El defecto, tal como se midió antes de repararlo: con el acuerdo DENTRO de
      `preferences`, el día de inicio que puso Gonzalo desaparecía. Se deja escrito
-     porque es lo que justifica que el acuerdo sea un array. */
+     porque es lo que justifica que el acuerdo sea un array.
+     Y SIGUE VIVO para lo que queda en el objeto: quitadas las claves de cada
+     aparato, la fusión por objeto entero todavía arbitra `startDayOfMonth`
+     —el ciclo de la casa—, `monthlyExpenseBudgetMinor` y `manualFxRate`. Los
+     dos primeros son acuerdos entre dos personas y merecen el mismo trato que
+     el tope: una fila propia. Pendiente anotado, no reparado aquí. */
   it("con el acuerdo dentro de preferences, una de las dos ediciones se perdía", () => {
     const gonzalo = conPrefs({ startDayOfMonth: 26, householdSplitRule: [{ profileId: "rocco", capMinor: 50_000 }], updatedAt: 100 });
     const rocco = conPrefs({ startDayOfMonth: 1, householdSplitRule: [{ profileId: "rocco", capMinor: 70_000 }], updatedAt: 200 });
