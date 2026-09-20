@@ -20,6 +20,7 @@ import type {
   SavingsGoal
 } from "./model";
 import { addToTotals, splitMinor, type CurrencyTotals, type Minor } from "./money";
+import type { FinancialMonthRange } from "./dates";
 import { addDays, addMonths, compareISO, datesInRange, dayInMonthOf, dayOfMonth, financialMonthKeyOf, financialMonthRange, financialMonthToDate, isWithinRange, localNoon, monthKeyOf, todayISO } from "./dates";
 import { recurringOccurrenceDates } from "./recurrenceSchedule";
 
@@ -901,6 +902,111 @@ export interface HouseholdContributionDue {
   arrivedMinor: Minor;
   state: "pendiente" | "llegó" | "no llegó";
 }
+
+export interface HouseholdPlanReading {
+  /** La línea guardada, si ya se decidió algo sobre ella en este ciclo. */
+  lineId?: string;
+  ruleId?: string;
+  label: string;
+  categoryId?: string;
+  plannedMinor: Minor;
+  included: boolean;
+  /** Lo que de verdad se gastó contra esa regla en el ciclo. */
+  actualMinor: Minor;
+  dueOn?: string;
+  /** `true` mientras nadie haya tocado la línea: es propuesta, no decisión. */
+  draft: boolean;
+}
+
+export interface HouseholdCyclePlan {
+  cycle: string;
+  range: FinancialMonthRange;
+  lines: HouseholdPlanReading[];
+  plannedMinor: Minor;
+  actualMinor: Minor;
+  /** Gasto real del ciclo que ninguna línea reclama. */
+  unplannedMinor: Minor;
+  varianceMinor: Minor;
+}
+
+/** El plan de un ciclo de la casa: qué esperamos gastar, cosa por cosa.
+ *
+ *  El catálogo de fijos ya existe —las `RecurringRule` del libro compartido— y
+ *  no se duplica. Lo que faltaba era decir QUÉ TOCA este ciclo, porque «la
+ *  comida de Antonia dura mes y medio o dos meses» y una cadencia mensual
+ *  miente la mitad de las veces.
+ *
+ *  Devuelve SIEMPRE un borrador: cada regla viva sin línea propia en este ciclo
+ *  se propone heredando lo que se decidió en el ciclo anterior, y si no hubo,
+ *  lo que dice la regla. **No escribe nada al leerse** — la misma regla que ya
+ *  gobierna los vencimientos: la app propone, la persona confirma.
+ *
+ *  Lo real se empareja por `recurringRuleId`, que es lo que `postRecurrence`
+ *  escribe. Lo que no lo trae cae en `unplannedMinor`: emparejar por categoría
+ *  sería una invención con cara de dato, porque una categoría tiene muchos
+ *  gastos y ninguno dice de qué compromiso viene. */
+export const householdCyclePlan = (
+  doc: ProfileDocument,
+  cycle: string,
+  currency = "PEN"
+): HouseholdCyclePlan => {
+  const startDay = doc.preferences.startDayOfMonth ?? 1;
+  const range = financialMonthRange(cycle, startDay);
+  const saved = (doc.householdPlan ?? []).filter(isLive).filter((line) => line.cycle === cycle);
+  const previousCycle = financialMonthKeyOf(addDays(range.startDate, -1), startDay);
+  const previous = (doc.householdPlan ?? []).filter(isLive).filter((line) => line.cycle === previousCycle);
+
+  const spentByRule = new Map<string, Minor>();
+  let spentMinor = 0;
+  for (const m of movementsForMonth(doc, cycle)) {
+    if (m.kind !== "expense" || movementCurrency(doc, m) !== currency) continue;
+    const amountMinor = m.refundOf ? -m.amountMinor : m.amountMinor;
+    spentMinor += amountMinor;
+    if (m.recurringRuleId) spentByRule.set(m.recurringRuleId, (spentByRule.get(m.recurringRuleId) ?? 0) + amountMinor);
+  }
+
+  const lines: HouseholdPlanReading[] = saved.map((line) => ({
+    lineId: line.id,
+    ruleId: line.ruleId,
+    label: line.label,
+    categoryId: line.categoryId,
+    plannedMinor: line.plannedMinor,
+    included: line.included,
+    actualMinor: line.ruleId ? spentByRule.get(line.ruleId) ?? 0 : 0,
+    draft: false
+  }));
+
+  const decided = new Set(saved.map((line) => line.ruleId).filter(Boolean));
+  for (const rule of (doc.recurringRules ?? []).filter(isLive)) {
+    if (rule.type !== "expense" || decided.has(rule.id)) continue;
+    const before = previous.find((line) => line.ruleId === rule.id);
+    lines.push({
+      ruleId: rule.id,
+      label: rule.label,
+      categoryId: rule.categoryId,
+      // Lo decidido el ciclo pasado manda sobre lo que diga la regla: si
+      // ajustaron el agua a mano, volver al monto de la regla borraría ese
+      // trabajo cada mes.
+      plannedMinor: before?.plannedMinor ?? rule.amountMinor,
+      included: before?.included ?? true,
+      actualMinor: spentByRule.get(rule.id) ?? 0,
+      dueOn: rule.dueDay != null ? dayInMonthOf(range.startDate, rule.dueDay) : undefined,
+      draft: true
+    });
+  }
+
+  const plannedMinor = lines.filter((line) => line.included).reduce((total, line) => total + line.plannedMinor, 0);
+  const reclamado = lines.reduce((total, line) => total + line.actualMinor, 0);
+  return {
+    cycle,
+    range,
+    lines,
+    plannedMinor,
+    actualMinor: spentMinor,
+    unplannedMinor: Math.max(0, spentMinor - reclamado),
+    varianceMinor: spentMinor - plannedMinor
+  };
+};
 
 /** Los abonos que la casa espera, y si llegaron.
  *
