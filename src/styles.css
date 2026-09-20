@@ -5160,7 +5160,12 @@ html[data-text-zoom="high"] .dialog-actions > span { grid-column: 1; }
 /* Fechas que vienen. Tres columnas fijas —cuándo · qué · cuánto— para que dos
    tarjetas se comparen leyendo hacia abajo y no cruzando la vista. El pago
    pesa más que el cierre porque uno es una obligación y el otro un aviso. */
-.credit-date-list { display: grid; gap: 0; margin: 0; padding: 0; list-style: none; }
+/* El mismo aire que la cabecera del panel, que lleva 20 px. Sin esto la lista
+   iba de borde a borde: la fecha a 1 px del filo izquierdo, la cifra a 1 px
+   del derecho, y las líneas de separación corriendo por debajo de la esquina
+   redondeada —el panel tiene `overflow: hidden` y radio de 20—, que es lo que
+   se ve como «los bordes no cierran». Medido el 2026-09-20. */
+.credit-date-list { display: grid; gap: 0; margin: 0; padding: 0 var(--space-5) var(--space-2); list-style: none; }
 .credit-date { display: grid; grid-template-columns: minmax(5.5rem, auto) minmax(0, 1fr) auto; align-items: center; gap: var(--space-3); min-height: var(--kit-touch-target); padding-block: var(--space-2); border-bottom: 1px solid var(--color-line-subtle); }
 .credit-date:last-child { border-bottom: 0; }
 .credit-date-when, .credit-date-what { display: grid; gap: 2px; min-width: 0; }
@@ -5169,7 +5174,10 @@ html[data-text-zoom="high"] .dialog-actions > span { grid-column: 1; }
 .credit-date small { color: var(--color-ink-muted); font: var(--text-foot) var(--font-body); }
 .credit-date-amount { color: var(--color-ink-secondary); font: 600 var(--text-note) var(--font-display); text-align: right; white-space: nowrap; }
 .credit-date.is-due .credit-date-amount, .credit-date.is-due .credit-date-when strong { color: var(--color-ink-primary); }
-.credit-date.is-due { border-left: 2px solid var(--color-data-outflow); padding-left: var(--space-3); }
+/* El filo del pago va PEGADO a la fila, no al panel: marcar la fila es lo que
+   se quiere, y sacarlo al borde lo convertía en una raya suelta junto al
+   contorno del panel. */
+.credit-date.is-due { box-shadow: inset 2px 0 0 0 var(--color-data-outflow); padding-left: var(--space-3); margin-left: calc(var(--space-3) * -1); padding-right: var(--space-3); margin-right: calc(var(--space-3) * -1); }
 .credit-date.is-today .credit-date-when small { color: var(--color-ink-primary); font-weight: 600; }
 @media (max-width: 480px) {
   /* A 390 px las tres columnas dejan el nombre de la tarjeta en dos letras.
