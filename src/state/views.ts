@@ -5,8 +5,8 @@
 import { colorVar, iconComponentFor } from "../visual-kit/categoryVisual";
 import type { AccountKind, ColorRole, LedgerRef, Liquidity, ProfileDocument } from "../data/model";
 import { formatMoney, type Minor } from "../data/money";
-import { todayISO } from "../data/dates";
-import { withDate } from "../data/format";
+import { compareISO, daysBetween, todayISO } from "../data/dates";
+import { dayMonthLabel, withDate } from "../data/format";
 import {
   accountBalance,
   availableCredit,
@@ -27,7 +27,8 @@ import {
   overcommittedSavings,
   goalProgress,
   totals,
-  utilization
+  utilization,
+  statementCloseOf
 } from "../data/selectors";
 
 const live = <T extends { deletedAt?: number; archived?: boolean }>(r: T): boolean => r.deletedAt == null && !r.archived;
@@ -356,6 +357,65 @@ export const cardViews = (doc: ProfileDocument, today = todayISO()): CardView[] 
       currencyLanes
     };
   });
+
+/* Las fechas clave de todas las tarjetas, en una sola línea de tiempo.
+ *
+ * Con una tarjeta, «Cierra 20 · Paga 05-oct.» basta. Con dos que cierran y
+ * vencen en días distintos, ese formato obliga a hacer la cuenta mental cada
+ * vez y a acordarse de qué número era de cuál. Gonzalo, 2026-09-20: «ahora que
+ * tengo dos tarjetas con diferentes fechas de facturación y pago no me quiero
+ * confundir».
+ *
+ * Aquí las fechas se calculan una vez, se dicen como FECHA y no como número de
+ * día, y se ordenan entre sí: lo que importa no es el ciclo de cada tarjeta por
+ * separado, es cuál es la próxima fecha que te toca a ti.
+ */
+export type CreditDateKind = "cierre" | "pago";
+
+export interface CreditKeyDate {
+  cardId: string;
+  cardName: string;
+  colorRole: ColorRole;
+  kind: CreditDateKind;
+  date: string;
+  dateLabel: string;
+  /** Días desde hoy: negativo si ya pasó, 0 si es hoy. */
+  inDays: number;
+  /** Lo que se factura ese día, o lo que hay que pagar. Sin cifra cuando no la hay. */
+  amountLabel?: string;
+  amountMinor?: Minor;
+}
+
+export interface CreditCalendarView {
+  dates: CreditKeyDate[];
+  /** La próxima obligación real: un pago, no un cierre. */
+  nextDue?: CreditKeyDate;
+}
+
+export const creditCalendarView = (doc: ProfileDocument, today = todayISO()): CreditCalendarView => {
+  const dates: CreditKeyDate[] = [];
+  for (const card of doc.creditCards.filter(live)) {
+    const cierre = statementCloseOf(today, card.closingDay);
+    const pago = nextDueDate(doc, card.id, today);
+    const lane = card.currency;
+    const comun = { cardId: card.id, cardName: card.name, colorRole: card.colorRole };
+    /* El cierre lleva lo que va acumulado hacia ese estado; el pago, lo que el
+       estado ya cerrado exige. Son dos cifras distintas y confundirlas es
+       justo el error que esta pantalla existe para evitar. */
+    const haciaElCierre = nextStatementAccruing(doc, card.id, today, lane);
+    const porPagar = currentStatementBalance(doc, card.id, today, lane);
+    dates.push({ ...comun, kind: "cierre", date: cierre, dateLabel: dayMonthLabel(cierre),
+      inDays: daysBetween(today, cierre),
+      ...(haciaElCierre > 0 ? { amountMinor: haciaElCierre, amountLabel: formatMoney(haciaElCierre, lane) } : {}) });
+    if (pago) {
+      dates.push({ ...comun, kind: "pago", date: pago, dateLabel: dayMonthLabel(pago),
+        inDays: daysBetween(today, pago),
+        ...(porPagar > 0 ? { amountMinor: porPagar, amountLabel: formatMoney(porPagar, lane) } : {}) });
+    }
+  }
+  dates.sort((a, b) => compareISO(a.date, b.date) || a.cardName.localeCompare(b.cardName, "es-PE"));
+  return { dates, nextDue: dates.find((entry) => entry.kind === "pago" && entry.inDays >= 0) };
+};
 
 // ---- Crédito › Compromisos -----------------------------------------------------
 

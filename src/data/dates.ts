@@ -63,6 +63,14 @@ export const dayInMonthOf = (iso: string, day: number): string => {
 
 export const compareISO = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
+/** Días entre dos fechas ISO, negativo si la segunda ya pasó.
+ *
+ *  Va por mediodía local, como todo lo demás en este archivo: restar
+ *  medianoches UTC se equivoca por un día en los cambios de horario, y aquí un
+ *  día de diferencia es la diferencia entre «paga mañana» y «venció ayer». */
+export const daysBetween = (fromISO: string, toISO: string): number =>
+  Math.round((localNoon(toISO).getTime() - localNoon(fromISO).getTime()) / 86_400_000);
+
 export interface FinancialMonthRange {
   /** Month shown in the selector. A July cycle can begin in June. */
   monthKey: string;

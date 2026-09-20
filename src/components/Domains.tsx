@@ -1,6 +1,6 @@
 import { Suspense, lazy, useId, useState, type CSSProperties } from "react";
 import { store } from "../state/useStore";
-import { accountActivityViews, accountLiquidityViews, accountViews, cardViews, commitmentsView, creditCostViews, goalCurrencySummaries, goalViews, netWorthView, overcommitViews, type AccountActivityView, type CreditCostView, type InstallmentPlanView } from "../state/views";
+import { accountActivityViews, accountLiquidityViews, accountViews, cardViews, commitmentsView, creditCostViews, goalCurrencySummaries, goalViews, netWorthView, overcommitViews, type AccountActivityView, type CreditCostView, type InstallmentPlanView, creditCalendarView} from "../state/views";
 import { cardLedger, combinedTotal, householdMedia, netWorthByCurrency, netWorthTrend, pendingReceivablesByCurrency, receivables, type CardEntry } from "../data/selectors";
 import { NO_FIGURE, factOr, formatMoney, parseMoneyToMinor } from "../data/money";
 import { dateLabel } from "../state/display";
@@ -724,6 +724,7 @@ function InstallmentPlanRow({ plan }: { plan: InstallmentPlanView }) {
 
 function CreditSummaryView({ doc, shared = false, monthKey, members = [] }: { doc: ProfileDocument; shared?: boolean; monthKey?: string; members?: { id: string; name: string }[] }) {
   const cards = cardViews(doc);
+  const calendario = creditCalendarView(doc);
   // What Crédito answers in a house (ADR-0005 Enmienda 1): with which medium the
   // month's house spending was paid and whose it was — the question that decides which
   // card gets paid out of the common fund, and to whom that money goes back.
@@ -788,6 +789,39 @@ function CreditSummaryView({ doc, shared = false, monthKey, members = [] }: { do
 
   return (
     <div className="domain-view" id="credit-panel" role="tabpanel" aria-label="Resumen de Crédito">
+      {/* Va ANTES de los indicadores, al revés que en los demás dominios. En
+          Cuentas o Metas la pregunta es cuánto hay; aquí es cuándo toca, y
+          dejarla debajo de cuatro tarjetas obligaba a bajar una pantalla
+          entera en el teléfono para ver lo que más se mira.
+          Con dos tarjetas de ciclos distintos, la pregunta deja de ser «¿cómo
+          va esta tarjeta?» y pasa a ser «¿qué me toca primero?». Por eso las
+          fechas van MEZCLADAS y en orden, no agrupadas por tarjeta: agrupadas
+          obligan a comparar dos columnas de números de día en la cabeza, que
+          es exactamente donde uno se confunde. */}
+      {!shared && calendario.dates.length > 0 && (
+        <DomainPanel className="credit-dates">
+          <PanelHeading title="Fechas que vienen" />
+          <ol className="credit-date-list">
+            {calendario.dates.map((fecha) => (
+              <li key={`${fecha.cardId}-${fecha.kind}`}
+                className={`credit-date ${fecha.kind === "pago" ? "is-due" : ""} ${fecha.inDays === 0 ? "is-today" : ""}`}
+                data-card={fecha.cardId}>
+                <span className="credit-date-when">
+                  <strong>{fecha.dateLabel}</strong>
+                  <small>{fecha.inDays === 0 ? "hoy" : fecha.inDays === 1 ? "mañana" : `en ${fecha.inDays} días`}</small>
+                </span>
+                <span className="credit-date-what">
+                  <strong>{fecha.cardName}</strong>
+                  <small>{fecha.kind === "pago" ? "vence el pago" : "cierra el estado"}</small>
+                </span>
+                {/* Sin cifra no se dibuja un cero: la del cierre y la del pago
+                    son dos cosas distintas y un cero fabricado confunde más. */}
+                <span className="credit-date-amount">{fecha.amountLabel ?? NO_FIGURE}</span>
+              </li>
+            ))}
+          </ol>
+        </DomainPanel>
+      )}
       <div className="domain-kpis">
         {/* In a house those four tiles were four zeros about cards it cannot have —
             his original complaint. They are replaced by the figures the house can
