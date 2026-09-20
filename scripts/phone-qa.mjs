@@ -156,6 +156,54 @@ for (const width of PHONES) {
     if (m.scroll > m.inner || m.chars < 60) bad.push({ hash, ...m });
   }
   record("phone-routes-fit", bad.length === 0, { offenders: bad, census });
+
+  /* En el teléfono la PÁGINA posee el scroll. Un scroller anidado deja contenido
+     que sólo se alcanza con un gesto aparte, y cuando el de fuera ya terminó el
+     dedo no lo da: se lee como «hasta aquí llega la app». */
+  const anidados = [];
+  for (const hash of ROUTES) {
+    await page.goto(`${baseUrl}/${hash}`, { waitUntil: "networkidle" });
+    await page.waitForTimeout(180);
+    const found = await page.evaluate(() => [...document.querySelectorAll(".main-content, .main-content *")]
+      .filter((el) => { const s = getComputedStyle(el); return /auto|scroll/.test(s.overflowY) && el.scrollHeight > el.clientHeight + 2; })
+      .map((el) => ({ cls: (el.className || "").toString().slice(0, 40), oculto: el.scrollHeight - el.clientHeight })));
+    found.forEach((item) => anidados.push({ hash, ...item }));
+  }
+  record("phone-page-owns-the-scroll", anidados.length === 0, anidados.slice(0, 8));
+
+  /* En una pantalla táctil no hay puntero que se retire: el hover se queda
+     pegado desde que tocas hasta que tocas otra cosa. Toda regla `:hover` debe
+     vivir tras `(hover: hover) and (pointer: fine)`. Eran 67 sueltas. */
+  const hoverSuelto = await page.evaluate(() => {
+    const out = [];
+    const fallos = [];
+    let examinadas = 0;
+    const capaz = (cond) => /hover:\s*hover/.test(cond);
+    // `[...]` en CADA nivel: una CSSRuleList no siempre es iterable, y recorrerla
+    // cruda lanzaba dentro del try, que se tragaba el recorrido entero y dejaba
+    // la comprobación pasando en vacío.
+    const walk = (rules, protegido) => {
+      for (const rule of [...rules]) {
+        const anidadas = rule.cssRules ? [...rule.cssRules] : null;
+        if (anidadas) {
+          const cond = rule.conditionText ?? rule.media?.mediaText ?? "";
+          walk(anidadas, protegido || capaz(cond));
+        }
+        if (rule.selectorText?.includes(":hover")) {
+          examinadas += 1;
+          if (!protegido) out.push(rule.selectorText.slice(0, 70));
+        }
+      }
+    };
+    for (const sheet of [...document.styleSheets]) {
+      try { walk([...sheet.cssRules], false); } catch (error) { fallos.push(String(error).slice(0, 80)); }
+    }
+    return { sueltas: out.slice(0, 8), examinadas, fallos };
+  });
+  // Un verde sobre cero reglas examinadas no es un verde.
+  record("phone-no-sticky-hover",
+    hoverSuelto.sueltas.length === 0 && hoverSuelto.fallos.length === 0 && hoverSuelto.examinadas >= 40,
+    hoverSuelto);
   await context.close();
 }
 
