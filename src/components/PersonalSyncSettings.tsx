@@ -59,6 +59,10 @@ export function PersonalSyncSettings({ profile, document }: { profile?: Profile;
   const [copied, setCopied] = useState(false);
   const [busy, setBusy] = useState(false);
   const [confirmingRemoval, setConfirmingRemoval] = useState(false);
+  /* Se enseña una vez y no vuelve: no está guardado en ninguna parte, que es
+     justo lo que hace que el sobre cifrado sirva de algo. */
+  const [recoveryCode, setRecoveryCode] = useState("");
+  const [recoveryAcknowledged, setRecoveryAcknowledged] = useState(false);
   const advancedId = useId();
 
   const activate = async (event: FormEvent) => {
@@ -68,8 +72,10 @@ export function PersonalSyncSettings({ profile, document }: { profile?: Profile;
     setError("");
     setErrorDetail("");
     try {
-      await personalSync.setupDesktop(profile, document, relayUrl, provisioningSecret);
+      const code = await personalSync.setupDesktop(profile, document, relayUrl, provisioningSecret);
       setProvisioningSecret("");
+      setRecoveryCode(code);
+      setRecoveryAcknowledged(false);
     } catch (cause) {
       const next = activationMessage(cause);
       setError(next.message);
@@ -111,6 +117,34 @@ export function PersonalSyncSettings({ profile, document }: { profile?: Profile;
     <section className="paper-section route-surface settings-section personal-sync-settings">
       <SectionHeading eyebrow="CAPTURA MÓVIL" title="Solo para perfiles personales" />
       <p>La captura desde teléfono no modifica espacios compartidos ni sus movimientos.</p>
+    </section>
+  );
+
+  /* Antes que nada, y sin nada más en pantalla que distraiga: este código es la
+     única forma de volver si se pierde el equipo. La clave del espacio es no
+     exportable, así que después de este momento ya no existe manera de
+     generarlo otra vez (docs/sync/02-recuperacion.md). */
+  if (recoveryCode && !recoveryAcknowledged) return (
+    <section className="paper-section route-surface personal-sync-settings" aria-label="Código de recuperación">
+      <SectionHeading eyebrow="GUÁRDALO AHORA" title="Tu código de recuperación" />
+      <p>
+        Si pierdes esta laptop y no tienes este código, <strong>no hay forma de recuperar lo
+        sincronizado</strong>. Ni yo, ni el servidor, ni nadie: lo que está guardado queda cifrado
+        para siempre. No se muestra otra vez.
+      </p>
+      <p className="recovery-code" role="note"><code>{recoveryCode}</code></p>
+      <div className="panel-actions">
+        <button type="button" className="button-secondary" onClick={() => navigator.clipboard?.writeText(recoveryCode)}>
+          Copiar el código
+        </button>
+        <button type="button" className="button-primary" onClick={() => { setRecoveryCode(""); setRecoveryAcknowledged(true); }}>
+          Ya lo guardé fuera de la laptop
+        </button>
+      </div>
+      <p className="recovery-hint">
+        Guárdalo donde no dependa de este equipo: en papel, en tu gestor de contraseñas o
+        donde guardas lo importante. Un archivo en esta misma laptop no sirve de nada.
+      </p>
     </section>
   );
 

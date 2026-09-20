@@ -76,6 +76,34 @@ describe("workspace key distribution and recovery", () => {
     await expect(openWorkspaceKeyForDevice(sealed, "another_device_12345", recipient.agreementPrivateKey)).rejects.toThrow(/otro dispositivo/);
   });
 
+  /* El ciclo completo que le importa a una persona: pierdo el equipo, tengo el
+   * código apuntado, y con él vuelvo a LEER MIS DATOS. Probar que el sobre abre
+   * "unos bytes" no basta: si alguien lo generase con una clave distinta de la
+   * que cifra los eventos —un error de una línea en `setupDesktop`— la
+   * recuperación devolvería una clave que no descifra nada, y el fallo sería
+   * silencioso hasta el día en que hiciera falta. */
+  it("la clave recuperada con el código descifra los eventos de verdad", async () => {
+    const device = await generateDeviceKeyMaterial();
+    const raw = generateWorkspaceKeyBytes();
+    const workspaceKey = await importWorkspaceKey(raw);
+    const recoveryCode = generateRecoveryCode();
+    const envelope = await createRecoveryEnvelope(raw, recoveryCode, "workspace_1234567890", 1);
+
+    const encrypted = await encryptWorkspaceEvent({
+      ...header(),
+      actorPersonId: "person-a",
+      type: "entity.create",
+      payload: { entity: "movement", amountMinor: 243_900, note: "Mercado de la semana" }
+    }, workspaceKey, device.signingPrivateKey);
+
+    // El equipo se perdió: sólo quedan el sobre, el código y lo que hay en el relay.
+    const recoveredRaw = await openRecoveryEnvelope(envelope, recoveryCode);
+    const recoveredKey = await importWorkspaceKey(recoveredRaw);
+    const verified = await verifyAndDecryptWorkspaceEvent(encrypted, recoveredKey, device.signingPublicKey);
+
+    expect(verified.payload).toEqual({ entity: "movement", amountMinor: 243_900, note: "Mercado de la semana" });
+  });
+
   it("creates a 256-bit recovery-code envelope and rejects weak or wrong codes", async () => {
     const raw = generateWorkspaceKeyBytes();
     const recoveryCode = generateRecoveryCode();

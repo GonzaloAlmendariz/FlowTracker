@@ -1,4 +1,5 @@
 import type { RelayCapabilities } from "../../collaboration/capabilities";
+import type { RecoveryEnvelope } from "../../collaboration/crypto";
 import type { CollaborationDirectory, EncryptedWorkspaceEvent, LogicalStamp } from "../../collaboration/model";
 import type { SerializedEventLogCheckpoint } from "../../collaboration/eventLog";
 import type { ProfileDocument } from "../../data/model";
@@ -41,6 +42,10 @@ export interface PersonalSyncConfig {
   signingPublicJwks: Record<string, JsonWebKey>;
   directory: CollaborationDirectory;
   deviceRoles: Record<string, PersonalDeviceRole>;
+  /** La clave del espacio cifrada bajo el código de recuperación. Guardarla aquí es
+   *  seguro y es el punto: sin el código —que no se persiste en ningún sitio— este
+   *  sobre no abre nada, y con él se recupera un espacio desde un equipo nuevo. */
+  recoveryEnvelope?: RecoveryEnvelope;
   /** Retained only until the first signed phone event proves that pairing completed. */
   pairingBundle?: string;
 }
