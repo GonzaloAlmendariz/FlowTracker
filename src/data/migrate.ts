@@ -37,10 +37,25 @@ export function freshProfileDocument(now: number, today: string, name = "Persona
 // legacy `paymentMedium` movements resolve through them (see selectors.instrumentOf).
 export function backfillDocument(doc: ProfileDocument, now: number): ProfileDocument {
   const needsInstruments = !doc.paymentInstruments?.length;
-  if (!needsInstruments && doc.loans) return doc;
+  const needsCardAnchors = (doc.creditCards ?? []).some((card) => !Number.isFinite(card.openingDebtMinor) || !card.openingAsOf);
+  if (!needsInstruments && doc.loans && !needsCardAnchors) return doc;
   return {
     ...doc,
     loans: doc.loans ?? [],
+    /* `openingDebtMinor` y `openingAsOf` son obligatorios en el tipo pero el
+       esquema de entrada nunca los exigió (`schema.ts`, a diferencia de cuentas
+       y préstamos). Una tarjeta escrita sin ellos —un export viejo, un sobre de
+       sync a medio escribir— atravesaba la frontera y toda su aritmética daba
+       NaN: cinco «S/ NaN» en la pantalla de Crédito. Antes que rechazar la
+       tarjeta y perderla, se le pone el ancla neutra: cero deuda declarada
+       desde hoy, que es lo único que se puede afirmar sin inventar. */
+    creditCards: needsCardAnchors
+      ? doc.creditCards.map((card) => ({
+          ...card,
+          openingDebtMinor: Number.isFinite(card.openingDebtMinor) ? card.openingDebtMinor : 0,
+          openingAsOf: card.openingAsOf ?? new Date(now).toISOString().slice(0, 10)
+        }))
+      : doc.creditCards,
     paymentInstruments: needsInstruments ? seedPaymentInstruments(now) : doc.paymentInstruments
   };
 }

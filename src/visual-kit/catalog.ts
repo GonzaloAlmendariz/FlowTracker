@@ -154,7 +154,7 @@ export const VISUAL_KIT_CATALOG: readonly VisualKitEntry[] = [
   { id: "account-transfer", label: "Transferencia entre cuentas", family: "Superficies de producto", kind: "compuesto", source: "Domains.tsx · AccountsView", specimen: "domain-workspaces", appUse: "Cuentas" },
   { id: "account-liquidity", label: "Dónde está la plata", family: "Superficies de producto", kind: "instrumento", source: "Domains.tsx · AccountsView", specimen: "domain-workspaces", appUse: "Cuentas" },
   { id: "credit-ledger", label: "Resumen de tarjetas", family: "Superficies de producto", kind: "instrumento", source: "Domains.tsx · CreditView", specimen: "domain-workspaces", appUse: "Crédito" },
-  { id: "credit-utilization", label: "Utilización de crédito", family: "Superficies de producto", kind: "instrumento", source: "Domains.tsx · ProgressTrack", specimen: "micro-data", appUse: "Crédito" },
+  { id: "credit-utilization", label: "Cuánto usas de la línea", family: "Superficies de producto", kind: "instrumento", source: "Domains.tsx · ProgressTrack", specimen: "micro-data", appUse: "Crédito" },
   { id: "credit-payment", label: "Pago de tarjeta", family: "Superficies de producto", kind: "compuesto", source: "Domains.tsx · CreditView", specimen: "domain-workspaces", appUse: "Crédito" },
   { id: "saving-goal", label: "Meta de ahorro", family: "Superficies de producto", kind: "instrumento", source: "Domains.tsx · SavingsView", specimen: "domain-workspaces", appUse: "Metas" },
   { id: "saving-summary", label: "Síntesis de metas", family: "Superficies de producto", kind: "instrumento", source: "Domains.tsx · SavingsView", specimen: "domain-workspaces", appUse: "Metas" },
