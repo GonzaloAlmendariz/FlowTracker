@@ -324,3 +324,59 @@ export async function openRecoveryEnvelope(envelope: RecoveryEnvelope, recoveryC
     throw new Error("No se pudo recuperar la clave: código incorrecto o envelope alterado.");
   }
 }
+
+/** Un sobre pequeño cifrado CON la clave del espacio, para lo que acompaña a la
+ *  clave y no es la clave.
+ *
+ *  La invitación a la casa viaja copiada y pegada, y además de la clave —que va
+ *  sellada contra el dispositivo de quien entra— tiene que llevar los tokens
+ *  del relay, sin los cuales no puede ni leer ni escribir. En claro dentro del
+ *  código de invitación, cualquiera que lo interceptara podría descargar el
+ *  cifrado del relay y empujarle basura; no descifrar nada, pero tampoco hace
+ *  falta que pueda hacer eso.
+ *
+ *  `sealWorkspaceKeyForDevice` no sirve aquí: exige exactamente 256 bits, y esa
+ *  restricción es la que impide confundir un sobre con otro. Éste lleva su
+ *  `purpose` dentro del AAD por la misma razón: un sobre de tokens no se puede
+ *  hacer pasar por otra cosa.
+ */
+export interface WorkspaceSealedPayload {
+  version: 1;
+  purpose: string;
+  keyVersion: number;
+  iv: string;
+  ciphertext: string;
+}
+
+export async function sealWithWorkspaceKey(
+  workspaceKey: CryptoKey,
+  payload: unknown,
+  purpose: string,
+  workspaceId: string,
+  keyVersion: number
+): Promise<WorkspaceSealedPayload> {
+  const iv = randomBytes(AES_IV_BYTES);
+  const aad = canonicalBytes({ version: 1, purpose, workspaceId, keyVersion });
+  const ciphertext = await crypto.subtle.encrypt(
+    { name: "AES-GCM", iv, additionalData: aad as BufferSource },
+    workspaceKey,
+    canonicalBytes(payload) as BufferSource
+  );
+  return { version: 1, purpose, keyVersion, iv: bytesToBase64Url(iv), ciphertext: bytesToBase64Url(new Uint8Array(ciphertext)) };
+}
+
+export async function openWithWorkspaceKey<T>(
+  workspaceKey: CryptoKey,
+  sealed: WorkspaceSealedPayload,
+  purpose: string,
+  workspaceId: string
+): Promise<T> {
+  if (sealed.version !== 1 || sealed.purpose !== purpose) throw new Error("El sobre no es el que se esperaba.");
+  const aad = canonicalBytes({ version: 1, purpose, workspaceId, keyVersion: sealed.keyVersion });
+  const plain = await crypto.subtle.decrypt(
+    { name: "AES-GCM", iv: base64UrlToBytes(sealed.iv) as BufferSource, additionalData: aad as BufferSource },
+    workspaceKey,
+    base64UrlToBytes(sealed.ciphertext) as BufferSource
+  );
+  return JSON.parse(text(plain)) as T;
+}
