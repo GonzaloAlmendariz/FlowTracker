@@ -42,6 +42,9 @@ export interface BackupInspection<T> {
 
 export interface DataResilienceWorkspaceProps<T> {
   onExport: () => void;
+  /** Todos los perfiles y cómo se enlazan, en un archivo. */
+  onExportEverything: () => void;
+  onRestoreEverything: (file: File) => void;
   onInspectBackup: (file: File) => Promise<BackupInspection<T>>;
   onRestore: (data: T) => boolean;
   onReset: () => boolean;
@@ -307,8 +310,9 @@ export function ProfilesInstrument({ profiles, activeProfileId, onCreate, onSwit
 }
 
 /** Complete local data-resilience workspace: export, inspected restore and safe reset. */
-export function DataResilienceWorkspace<T>({ onExport, onInspectBackup, onRestore, onReset, initialPreview }: DataResilienceWorkspaceProps<T>) {
+export function DataResilienceWorkspace<T>({ onExport, onExportEverything, onRestoreEverything, onInspectBackup, onRestore, onReset, initialPreview }: DataResilienceWorkspaceProps<T>) {
   const importInput = useRef<HTMLInputElement>(null);
+  const fullInput = useRef<HTMLInputElement>(null);
   const importTrigger = useRef<HTMLButtonElement>(null);
   const resetTrigger = useRef<HTMLButtonElement>(null);
   const [pendingBackup, setPendingBackup] = useState<BackupInspection<T> | null>(initialPreview?.kind === "restore" ? initialPreview.inspection : null);
@@ -370,6 +374,22 @@ export function DataResilienceWorkspace<T>({ onExport, onInspectBackup, onRestor
               <button type="button" onClick={() => { setImportError(null); returnFocus(importTrigger.current); }}>Cerrar aviso</button>
             </div>
           )}
+          {/* El respaldo de arriba se lleva SÓLO el perfil abierto, y eso basta
+              para volver de un accidente. Mudarse a otro navegador es otra
+              cosa: sin los demás perfiles ni cómo se enlazan, la casa llega sin
+              sus integrantes y hay que rehacerlos a mano. El acto ya existía en
+              el store, probado, y no tenía botón. */}
+          <div className="backup-full">
+            <h3>Mudar todo a otro navegador</h3>
+            <p>Un archivo con los tres perfiles y cómo se enlazan, para abrir FlowTracker en otra dirección sin rehacer nada.</p>
+            <div className="backup-actions">
+              <button className="button-secondary" type="button" onClick={onExportEverything}><IconExport aria-hidden="true" /> Exportar todos los perfiles</button>
+              <input ref={fullInput} className="sr-only" type="file" accept="application/json,.json"
+                onChange={(event) => { const file = event.target.files?.[0]; if (file) onRestoreEverything(file); event.target.value = ""; }}
+                aria-label="Seleccionar respaldo completo JSON" />
+              <button className="button-secondary" type="button" onClick={() => fullInput.current?.click()}><IconRestore aria-hidden="true" /> Restaurar todos los perfiles</button>
+            </div>
+          </div>
           {pendingBackup && (
             <div className="backup-confirm" role="group" aria-label="Confirmar restauración del respaldo">
               <p><strong>Respaldo listo para restaurar</strong><span>{pendingBackup.movementCount} movimientos · reemplazará los datos actuales.</span></p>

@@ -1456,7 +1456,10 @@ async function runIteration({ id, name, viewport, route = "overview", query = ""
       && metrics.dataResilienceStructure.headings === 1
       && metrics.dataResilienceStructure.exportButtons === 1
       && metrics.dataResilienceStructure.restoreTriggers === 1
-      && metrics.dataResilienceStructure.fileInputs === 1
+      // Dos desde el 2026-09-20: el respaldo de un perfil y el de TODOS los
+      // perfiles con sus enlaces, que es lo que hace falta para mudarse de
+      // navegador sin rehacer la casa a mano.
+      && metrics.dataResilienceStructure.fileInputs === 2
       && metrics.dataResilienceStructure.restoreConfirmations === 1
       && metrics.dataResilienceStructure.safeRestoreActions === 1
       && metrics.dataResilienceStructure.restoreActions === 1
@@ -1470,7 +1473,10 @@ async function runIteration({ id, name, viewport, route = "overview", query = ""
       && metrics.dataResilienceStructure.headings === 1
       && metrics.dataResilienceStructure.exportButtons === 1
       && metrics.dataResilienceStructure.restoreTriggers === 1
-      && metrics.dataResilienceStructure.fileInputs === 1
+      // Dos desde el 2026-09-20: el respaldo de un perfil y el de TODOS los
+      // perfiles con sus enlaces, que es lo que hace falta para mudarse de
+      // navegador sin rehacer la casa a mano.
+      && metrics.dataResilienceStructure.fileInputs === 2
       && metrics.dataResilienceStructure.restoreConfirmations === 0
       && metrics.dataResilienceStructure.errors === 0
       && metrics.dataResilienceStructure.resetTriggers === 1
