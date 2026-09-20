@@ -1,7 +1,9 @@
 import { capabilityHashes, generateRelayCapabilities } from "../../collaboration/capabilities";
 import { tickStamp } from "../../collaboration/clock";
 import {
+  createRecoveryEnvelope,
   encryptWorkspaceEvent,
+  generateRecoveryCode,
   importSigningPublicKey,
   importWorkspaceKey,
   verifyAndDecryptWorkspaceEvent
@@ -248,7 +250,14 @@ export class PersonalSyncController {
     if (document.visibilityState === "visible" && navigator.onLine !== false) void this.syncNow().catch(() => {});
   };
 
-  async setupDesktop(profile: Profile, document: ProfileDocument, relayInput: string, provisioningSecret = ""): Promise<void> {
+  /** Devuelve el código de recuperación, UNA vez y sólo aquí.
+   *
+   *  La clave del espacio se importa no exportable, así que en cuanto nace no hay
+   *  forma de volver a leerla: perder el equipo sin este código es perder todo lo
+   *  que el relay guarda, para siempre (docs/sync/02-recuperacion.md). El código
+   *  no se persiste en ninguna parte —si viviera junto al sobre, el sobre no
+   *  protegería nada—: quien lo guarda es su dueño, fuera de la máquina. */
+  async setupDesktop(profile: Profile, document: ProfileDocument, relayInput: string, provisioningSecret = ""): Promise<string> {
     if (profile.kind !== "personal") throw new Error("La captura móvil solo puede activarse para un perfil personal.");
     const relayUrl = safeRelayUrl(relayInput);
     this.setupInProgress = true;
@@ -266,6 +275,10 @@ export class PersonalSyncController {
       const rawWorkspaceKey = crypto.getRandomValues(new Uint8Array(32));
       const workspaceKey = await importWorkspaceKey(rawWorkspaceKey);
       const capabilities = generateRelayCapabilities();
+      // Nace con la clave, no después: un espacio que ya tiene eventos no se puede
+      // dotar de recuperación retroactivamente.
+      const recoveryCode = generateRecoveryCode();
+      const recoveryEnvelope = await createRecoveryEnvelope(rawWorkspaceKey, recoveryCode, capabilities.workspaceId, 1);
       const phoneCapabilities = { ...capabilities, adminToken: randomBase64Url(32) };
       const directory: CollaborationDirectory = {
         people: [{
@@ -341,6 +354,7 @@ export class PersonalSyncController {
         signingPublicJwks,
         directory,
         deviceRoles,
+        recoveryEnvelope,
         pairingBundle: await encodePairingBundle(bundle)
       };
 
@@ -360,6 +374,7 @@ export class PersonalSyncController {
       await this.runSync(config);
       this.setupInProgress = false;
       await this.refresh("ready", "Sincronización móvil activada.");
+      return recoveryCode;
     } catch (error) {
       this.setupInProgress = false;
       throw error;
