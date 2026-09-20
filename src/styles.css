@@ -2309,7 +2309,14 @@ button svg,
   .metric { min-height: calc(var(--space-9) + var(--space-8)); }
   .balance-actions { flex-wrap: wrap; overflow: visible; }
   .balance-actions button { flex: 1 1 140px; justify-content: center; }
-  .panel-head { align-items: stretch; flex-direction: column; }
+  /* `.panel-head:not(#x)` sube la especificidad lo justo para ganarle a la
+     regla base, que se declara 1000 líneas más abajo. Sin eso el
+     `align-items: stretch` de aquí nunca se aplicaba —un `@media` no añade
+     especificidad— y en el teléfono TODOS los títulos de panel salían
+     centrados mientras en escritorio iban a la izquierda. Medido el
+     2026-09-20: «Tus tarjetas» a 131 px de su cabecera a 390, y a 20 px a
+     1280. */
+  .panel-head:not(#x) { align-items: stretch; flex-direction: column; }
   .panel-actions {
     width: 100%;
     display: grid;
@@ -5149,3 +5156,24 @@ html[data-text-zoom="high"] .dialog-actions > span { grid-column: 1; }
 .backup-full { display: grid; gap: var(--space-2); margin-top: var(--space-5); padding-top: var(--space-5); border-top: 1px solid var(--color-line-subtle); }
 .backup-full h3 { margin: 0; color: var(--color-ink-primary); font: 600 var(--text-note) var(--font-display); }
 .backup-full p { margin: 0; color: var(--color-ink-secondary); font: var(--text-foot) var(--font-body); }
+
+/* Fechas que vienen. Tres columnas fijas —cuándo · qué · cuánto— para que dos
+   tarjetas se comparen leyendo hacia abajo y no cruzando la vista. El pago
+   pesa más que el cierre porque uno es una obligación y el otro un aviso. */
+.credit-date-list { display: grid; gap: 0; margin: 0; padding: 0; list-style: none; }
+.credit-date { display: grid; grid-template-columns: minmax(5.5rem, auto) minmax(0, 1fr) auto; align-items: center; gap: var(--space-3); min-height: var(--kit-touch-target); padding-block: var(--space-2); border-bottom: 1px solid var(--color-line-subtle); }
+.credit-date:last-child { border-bottom: 0; }
+.credit-date-when, .credit-date-what { display: grid; gap: 2px; min-width: 0; }
+.credit-date-when strong { color: var(--color-ink-primary); font: 600 var(--text-note) var(--font-display); }
+.credit-date-what strong { min-width: 0; overflow: hidden; color: var(--color-ink-primary); font: 500 var(--text-note) var(--font-body); text-overflow: ellipsis; white-space: nowrap; }
+.credit-date small { color: var(--color-ink-muted); font: var(--text-foot) var(--font-body); }
+.credit-date-amount { color: var(--color-ink-secondary); font: 600 var(--text-note) var(--font-display); text-align: right; white-space: nowrap; }
+.credit-date.is-due .credit-date-amount, .credit-date.is-due .credit-date-when strong { color: var(--color-ink-primary); }
+.credit-date.is-due { border-left: 2px solid var(--color-data-outflow); padding-left: var(--space-3); }
+.credit-date.is-today .credit-date-when small { color: var(--color-ink-primary); font-weight: 600; }
+@media (max-width: 480px) {
+  /* A 390 px las tres columnas dejan el nombre de la tarjeta en dos letras.
+     Se apilan: la fecha manda, el resto va debajo. */
+  .credit-date { grid-template-columns: minmax(0, 1fr) auto; }
+  .credit-date-when { grid-column: 1 / -1; grid-auto-flow: column; justify-content: start; gap: var(--space-2); align-items: baseline; }
+}
