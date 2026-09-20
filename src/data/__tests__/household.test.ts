@@ -64,6 +64,24 @@ describe("household month", () => {
     expect(month.members.every((m) => m.netMinor === 0)).toBe(true);
   });
 
+  // El alquiler sale de la cuenta común y nadie escribe `paidBy`: es el caso NORMAL
+  // del modelo de plan y fondeo, no un dato que falte. Llamarlo «sin decir quién
+  // pagó» presentaba un hueco donde no hay ninguno (visto con sus datos, 2026-09-20).
+  it("separates what the joint account paid from what really has no payer", () => {
+    const comun = { ...account("comun", "PEN", 1_000_000), holderProfileIds: MEMBERS };
+    const mia = account("mia", "PEN", 500_000);
+    const doc = emptyDoc({ accounts: [comun, mia], movements: [
+      expense({ amountMinor: 150_000, date: "2026-07-05", accountId: "comun" }),
+      expense({ amountMinor: 30_000, date: "2026-07-06", accountId: "mia" })
+    ] });
+
+    const month = householdMonth(doc, "2026-07", MEMBERS);
+
+    expect(month.fromCommonMinor).toBe(150_000);
+    expect(month.unattributedMinor).toBe(30_000);
+    expect(month.sharedMinor).toBe(0);
+  });
+
   it("treats a payer who is not a member as unattributed rather than guessing", () => {
     const doc = emptyDoc({ ...base, movements: [
       expense({ amountMinor: 30_000, date: "2026-07-05", accountId: "a1", paidBy: "profile-withdrawn" })

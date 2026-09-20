@@ -70,6 +70,8 @@ export interface HouseholdBandProps {
   members: readonly HouseholdMemberReading[];
   /** Money nobody attributed. Its own line, never folded into a member's share. */
   unattributedLabel?: string;
+  /** Lo que pagó la casa desde su propia cuenta. No es un hueco. */
+  fromCommonLabel?: string;
   /** What the house owes its members against what the joint account holds. Not a card
    *  statement: cash, Yape and Plin are most of this household's spending. */
   coverage?: { owedLabel: string; availableLabel: string; shortfallLabel: string; covered: boolean };
@@ -82,7 +84,7 @@ export interface HouseholdBandProps {
 // The first thing a shared profile has to answer: what the house cost, who put it in,
 // and whether the card is covered. Ranked so the three readings cannot tie — the cost
 // is the only figure at the headline step, the net the only signed one.
-export function HouseholdBand({ costLabel, members, unattributedLabel, coverage, emptyReason }: HouseholdBandProps) {
+export function HouseholdBand({ costLabel, members, unattributedLabel, fromCommonLabel, coverage, emptyReason }: HouseholdBandProps) {
   if (emptyReason) {
     return (
       <section className="paper-section household-band is-empty" aria-label="La casa este mes">
@@ -95,13 +97,18 @@ export function HouseholdBand({ costLabel, members, unattributedLabel, coverage,
     <section className="paper-section household-band" aria-label="La casa este mes">
       <SectionHeading eyebrow="LA CASA" title="Este mes" />
       <p className="household-cost">{costLabel}</p>
-      {unattributedLabel && <p className="household-unattributed">de eso, {unattributedLabel} sin decir quién pagó</p>}
+      {/* Dos hechos distintos, y confundirlos hacía que lo normal pareciera un
+          error: lo que sale de la cuenta común lo pagó la casa —y en el modelo
+          de plan y fondeo ése es el caso corriente—; lo que no dice de dónde
+          salió sí es un dato que falta. */}
+      {fromCommonLabel && <p className="household-unattributed">de eso, {fromCommonLabel} salió de la cuenta común</p>}
+      {unattributedLabel && <p className="household-unattributed">y {unattributedLabel} no dice por dónde se pagó</p>}
       <ul className="household-members">
         {members.map((member) => (
           <li key={member.id}>
             <strong>{member.name}</strong>
             <span className="household-paid">{member.paidLabel}</span>
-            <small>su aporte: {member.shareLabel}</small>
+            <small>le toca poner: {member.shareLabel}</small>
             <span className={`household-net ${member.netMinor > 0 ? "is-owed" : member.netMinor < 0 ? "is-owing" : ""}`}>
               {member.netMinor === 0 ? "al día" : member.netMinor > 0 ? `puso ${member.netLabel} de más` : `le falta poner ${member.netLabel}`}
             </span>

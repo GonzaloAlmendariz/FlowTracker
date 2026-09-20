@@ -58,3 +58,45 @@ describe("el ciclo de la casa no es el mes del calendario", () => {
     expect(dues[0]).toMatchObject({ dueOn: "2026-09-30", state: "llegó", arrivedMinor: 50000 });
   });
 });
+
+/* Salió del escenario real de Gonzalo: la comida de Antonia estaba registrada
+ * el día 3 y su regla vencía el 10, así que la ventana de ±3 días no la veía y
+ * la pantalla decía «venció y no hay nada registrado» justo al lado de la misma
+ * cifra ya registrada. Decir algo falso cuesta más confianza que no avisar. */
+describe("un vencimiento no se anuncia si ya está registrado en el ciclo", () => {
+  const conRegla = (movements: unknown[], startDay = 1) => ({
+    profileId: "casa", creditCards: [], loans: [], paymentInstruments: [], savingsGoals: [],
+    savingsAllocations: [], incomeSources: [], categoryGroups: [], householdPlan: [],
+    categories: [{ id: "h-antonia", name: "Comida de Antonia", colorRole: "other", iconKey: "other", updatedAt: now }],
+    accounts: [{ id: "comun", name: "Común", kind: "bank", liquidity: "sueldo", currency: "PEN", openingBalanceMinor: 0, openingAsOf: "2026-01-01", colorRole: "savings", iconKey: "bank", holderProfileIds: ["yo"], updatedAt: now }],
+    recurringRules: [{ id: "r-antonia", label: "Comida de Antonia", type: "expense", amountMinor: 8900,
+      cadence: "monthly", dueDay: 10, categoryId: "h-antonia", accountId: "comun",
+      paymentMethod: "debit", behavior: "fixed", startDate: "2026-01-01", updatedAt: now }],
+    movements,
+    preferences: { motion: true, compact: false, startDayOfMonth: startDay, updatedAt: now },
+    meta: { updatedAt: now, schemaVersion: 3 }
+  } as unknown as ProfileDocument);
+
+  const gastoAntonia = (date: string, amountMinor = 8900) => ({
+    kind: "expense", id: `g-${date}`, amountMinor, date, paymentMethod: "debit", accountId: "comun",
+    categoryId: "h-antonia", behavior: "fixed", createdAt: now, updatedAt: now
+  });
+
+  it("lo da por pagado aunque el gasto caiga lejos del día acordado", async () => {
+    const { upcomingDues } = await import("../selectors");
+    expect(upcomingDues(conRegla([gastoAntonia("2026-09-03")]), "2026-09-14")).toEqual([]);
+  });
+
+  it("y sigue avisando cuando de verdad no hay nada registrado", async () => {
+    const { upcomingDues } = await import("../selectors");
+    const dues = upcomingDues(conRegla([]), "2026-09-14");
+    expect(dues).toHaveLength(1);
+    expect(dues[0]).toMatchObject({ label: "Comida de Antonia", overdue: true });
+  });
+
+  it("un gasto de otra categoría con el mismo monto no lo da por pagado", async () => {
+    const { upcomingDues } = await import("../selectors");
+    const otra = { ...gastoAntonia("2026-09-03"), categoryId: "h-otra" };
+    expect(upcomingDues(conRegla([otra]), "2026-09-14")).toHaveLength(1);
+  });
+});
