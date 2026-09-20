@@ -17,12 +17,13 @@ import type { Profile, ProfileDocument } from "../data/model";
 
 const copiar = (value: string) => { void navigator.clipboard?.writeText(value); };
 
-export function HouseholdSyncSettings({ profile, document }: { profile?: Profile; document: ProfileDocument }) {
+export function HouseholdSyncSettings({ profile, document, profiles }: { profile?: Profile; document: ProfileDocument; profiles: Profile[] }) {
   const sync = useSyncExternalStore(
     useCallback((listener: () => void) => householdSync.subscribe(() => listener()), []),
     useCallback(() => householdSync.getSnapshot(), [])
   );
   const [nombre, setNombre] = useState("");
+  const [miPerfil, setMiPerfil] = useState("");
   const [relayUrl, setRelayUrl] = useState(window.location.origin);
   const [secret, setSecret] = useState("");
   const [pegado, setPegado] = useState("");
@@ -34,6 +35,12 @@ export function HouseholdSyncSettings({ profile, document }: { profile?: Profile
   useEffect(() => { void householdSync.load(); }, []);
 
   if (profile?.kind !== "shared") return null;
+
+  /* Los perfiles que esta casa enlaza: son exactamente las personas que la
+     comparten, así que son los candidatos a «quién eres tú». */
+  const miembros = (profile.linkedProfileIds ?? [])
+    .map((id) => profiles.find((candidato) => candidato.id === id))
+    .filter((candidato): candidato is Profile => Boolean(candidato));
 
   const hacer = async (accion: () => Promise<void>) => {
     if (busy) return;
@@ -71,27 +78,37 @@ export function HouseholdSyncSettings({ profile, document }: { profile?: Profile
             El libro de la casa viaja cifrado de punta a punta. Los libros personales de cada
             quien se quedan donde están: sólo este espacio se sincroniza.
           </p>
-          {/* Una sola vez y arriba: la pregunta es la misma para los dos
-              caminos, y repetirla obligaba a elegir cuál de los dos campos
-              rellenar antes de saber qué camino tomas. */}
+          {/* Una sola vez y arriba: las dos preguntas son las mismas para los
+              dos caminos, y repetirlas obligaba a elegir qué campo rellenar
+              antes de saber qué camino tomas. */}
           <label className="household-sync-name">
             Tu nombre
             <input value={nombre} onChange={(e) => setNombre(e.target.value)} autoComplete="off" placeholder="Cómo te va a ver la otra persona" />
           </label>
+          {/* Sin esto el libro no sabe que los gastos que dicen «los pagó este
+              perfil» los pagaste tú, y en el otro aparato quedarían atribuidos
+              a una referencia que allá no existe. */}
+          <label className="household-sync-name">
+            Cuál de tus perfiles eres tú
+            <select value={miPerfil} onChange={(e) => setMiPerfil(e.target.value)}>
+              <option value="">Elige un perfil</option>
+              {miembros.map((miembro) => <option key={miembro.id} value={miembro.id}>{miembro.name}</option>)}
+            </select>
+          </label>
           <form className="household-sync-form" onSubmit={(event) => { event.preventDefault(); void hacer(async () => {
-            const code = await householdSync.startHousehold(profile, document, relayUrl, secret, nombre);
+            const code = await householdSync.startHousehold(profile, document, relayUrl, secret, nombre, miPerfil);
             setRecoveryCode(code); setSecret("");
           }); }}>
             <h3>Crear el espacio de la casa</h3>
             <label>Dirección del servidor<input value={relayUrl} onChange={(e) => setRelayUrl(e.target.value)} autoComplete="off" /></label>
             <label>Código de activación avanzada<input value={secret} onChange={(e) => setSecret(e.target.value)} type="password" autoComplete="off" /></label>
-            <button className="button-primary" type="submit" disabled={busy || !nombre.trim()}>{busy ? "Preparando…" : "Crear el espacio"}</button>
+            <button className="button-primary" type="submit" disabled={busy || !nombre.trim() || !miPerfil}>{busy ? "Preparando…" : "Crear el espacio"}</button>
           </form>
 
           <div className="household-sync-alt">
             <h3>O entrar a una casa que ya existe</h3>
             <p>Genera tu código y pásaselo a quien creó el espacio. Tus claves nacen en este aparato y la privada no sale de aquí.</p>
-            <button className="button-secondary" type="button" disabled={busy || !nombre.trim()}
+            <button className="button-secondary" type="button" disabled={busy || !nombre.trim() || !miPerfil}
               onClick={() => void hacer(async () => { await householdSync.createJoinCode(nombre, "Este aparato"); })}>
               Generar mi código para entrar
             </button>
@@ -107,7 +124,7 @@ export function HouseholdSyncSettings({ profile, document }: { profile?: Profile
           <div className="panel-actions">
             <button type="button" className="button-secondary" onClick={() => copiar(sync.code ?? "")}>Copiar</button>
           </div>
-          <form onSubmit={(event) => { event.preventDefault(); void hacer(async () => { await householdSync.acceptGrantCode(pegado, document.profileId); setPegado(""); }); }}>
+          <form onSubmit={(event) => { event.preventDefault(); void hacer(async () => { await householdSync.acceptGrantCode(pegado, document.profileId, miPerfil); setPegado(""); }); }}>
             <label>La respuesta que te devuelvan<textarea value={pegado} onChange={(e) => setPegado(e.target.value)} rows={3} /></label>
             <button className="button-primary" type="submit" disabled={busy || !pegado.trim()}>Entrar a la casa</button>
           </form>
@@ -158,6 +175,12 @@ export function HouseholdSyncSettings({ profile, document }: { profile?: Profile
         </>
       )}
 
+      {(sync.unmatchedPeople?.length ?? 0) > 0 && (
+        <p className="form-error" role="alert">
+          No se pudo asociar a {sync.unmatchedPeople?.map((person) => person.displayName).join(" y ")} con
+          ninguno de tus perfiles. Sus gastos van a llegar sin nombre hasta que coincidan.
+        </p>
+      )}
       {(error || sync.phase === "error") && <p className="form-error" role="alert">{error || sync.message}</p>}
       {!error && sync.message && sync.phase !== "error" && <p className="household-sync-note">{sync.message}</p>}
     </section>

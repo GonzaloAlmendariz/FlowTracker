@@ -41,6 +41,7 @@ import type { Profile, ProfileDocument } from "../../data/model";
 import { store } from "../../state/useStore";
 import { createJoinRequest, grantHouseholdAccess, openHouseholdGrant } from "./invitation";
 import { decodeGrantCode, decodeJoinCode, encodeGrantCode, encodeJoinCode } from "./pure";
+import { matchPeopleByName, toLocalProfiles, toPeople, type PersonMap } from "./people";
 import {
   loadHouseholdConfig,
   loadHouseholdReplica,
@@ -109,6 +110,22 @@ export class HouseholdSyncController {
     for (const listener of this.listeners) listener(this.snapshot);
   }
 
+  /** Empareja a las personas de la casa con los perfiles de ESTE aparato.
+   *
+   *  Los perfiles candidatos son los que la casa local enlaza, que son
+   *  exactamente las personas que la comparten. Se rehace cada vez que el
+   *  directorio cambia —al admitir a alguien, al entrar— porque un mapa viejo
+   *  es peor que ninguno: atribuye. */
+  private buildPersonMap(directory: CollaborationDirectory, sharedProfileId: string) {
+    const registry = store.getSnapshot().registry;
+    const casa = registry.profiles.find((profile) => profile.id === sharedProfileId);
+    const locales = (casa?.linkedProfileIds ?? [])
+      .map((id) => registry.profiles.find((profile) => profile.id === id))
+      .filter((profile): profile is NonNullable<typeof profile> => Boolean(profile))
+      .map((profile) => ({ id: profile.id, name: profile.name }));
+    return matchPeopleByName(directory.people.map((person) => ({ id: person.id, displayName: person.displayName })), locales);
+  }
+
   private membersOf(directory: CollaborationDirectory, workspaceId: string) {
     const workspace = directory.workspaces.find((w) => w.id === workspaceId);
     return (workspace?.memberships ?? [])
@@ -135,9 +152,10 @@ export class HouseholdSyncController {
   }
 
   /** Acto 1 · El anfitrión crea el espacio de la casa. */
-  async startHousehold(profile: Profile, document: ProfileDocument, relayUrl: string, provisioningSecret: string, displayName: string): Promise<string> {
+  async startHousehold(profile: Profile, document: ProfileDocument, relayUrl: string, provisioningSecret: string, displayName: string, myProfileId: string): Promise<string> {
     if (profile.kind !== "shared") throw new Error("Este espacio es para el libro de la casa, y este perfil no es compartido.");
     if (!displayName.trim()) throw new Error("Escribe tu nombre: es el que va a ver la otra persona.");
+    if (!myProfileId) throw new Error("Elige cuál de tus perfiles eres tú en esta casa.");
     const now = Date.now();
     this.emit({ phase: "inviting", message: "Preparando el espacio de la casa…" });
 
@@ -167,6 +185,7 @@ export class HouseholdSyncController {
       signingPrivateKey: host.keys.signingPrivateKey,
       agreementPrivateKey: host.keys.agreementPrivateKey,
       directory: { people: [host.person], devices: [host.device], workspaces: [workspace] },
+      personMap: { [myProfileId]: host.person.id },
       rawWorkspaceKey: bytesToBase64Url(rawWorkspaceKey),
       recoveryEnvelope,
       createdAt: now
@@ -228,13 +247,29 @@ export class HouseholdSyncController {
 
     // El directorio con la persona nueva es ahora el bueno también aquí: si no
     // se guarda, este aparato no reconocerá lo que el otro firme.
-    await saveHouseholdConfig({ ...config, directory: grant.directory });
-    this.emit({ members: this.membersOf(grant.directory, config.capabilities.workspaceId) });
+    const emparejado = this.buildPersonMap(grant.directory, config.sharedProfileId);
+    await saveHouseholdConfig({
+      ...config,
+      directory: grant.directory,
+      // El mapa propio se conserva: el emparejamiento por nombre puede fallar
+      // con el tuyo y perderlo sería dejar de reconocerte a ti mismo.
+      personMap: { ...emparejado.map, ...config.personMap },
+      unmatchedPeople: emparejado.unmatched.filter((person) => person.id !== config.personId)
+    });
+    this.emit({ members: this.membersOf(grant.directory, config.capabilities.workspaceId), unmatchedPeople: emparejado.unmatched.filter((person) => person.id !== config.personId) });
+    /* El documento que salió al crear el espacio viajó antes de conocer a
+       nadie, así que nombraba a la otra persona con un identificador de este
+       aparato. Ahora que el mapa la conoce, se vuelve a empujar traducido.
+       Estuvo a punto de irse por no matarlo ningún mutante; el mutante nunca
+       se llegó a aplicar. Quitarlo de verdad deja la cuenta común con un
+       titular que el otro aparato rechaza, y el sync se para. */
+    const actualizado = await loadHouseholdConfig();
+    if (actualizado) { await this.queueCurrentDocument(actualizado, true); await this.syncNow(); }
     return encodeGrantCode({ grant, sealedCapabilities, sharedProfileId: config.sharedProfileId });
   }
 
   /** Acto 4 · Quien entra abre la respuesta con la clave que nunca salió de aquí. */
-  async acceptGrantCode(grantCode: string, localSharedProfileId: string): Promise<void> {
+  async acceptGrantCode(grantCode: string, localSharedProfileId: string, myProfileId: string): Promise<void> {
     if (!this.pendingJoin) throw new Error("Genera primero tu código para entrar, en este mismo aparato.");
     const envelope = await decodeGrantCode(grantCode);
     const rawWorkspaceKey = await openHouseholdGrant(envelope.grant, this.pendingJoin.deviceId, this.pendingJoin.keys);
@@ -262,8 +297,14 @@ export class HouseholdSyncController {
       signingPrivateKey: this.pendingJoin.keys.signingPrivateKey,
       agreementPrivateKey: this.pendingJoin.keys.agreementPrivateKey,
       directory: envelope.grant.directory,
+      personMap: {},
       createdAt: Date.now()
     };
+    /* El mapa se arma DESPUÉS del config porque necesita el directorio que
+       acaba de llegar: sin él no se sabe a quién emparejar. */
+    const emparejado = this.buildPersonMap(config.directory, localSharedProfileId);
+    config.personMap = { ...emparejado.map, [config.personId]: config.personId, ...{ [myProfileId]: this.pendingJoin.personId } };
+    config.unmatchedPeople = emparejado.unmatched.filter((person) => person.id !== this.pendingJoin?.personId);
 
     await saveHouseholdConfig(config);
     await saveHouseholdReplica(emptyReplica(capabilities.workspaceId, config.deviceId));
@@ -310,7 +351,8 @@ export class HouseholdSyncController {
 
     const stamp = tickStamp(replica.clock, Date.now());
     const eventId = randomBase64Url(24);
-    const payload: HouseholdSnapshotPayload = { protocol: 1, profileId: config.sharedProfileId, document: current };
+    // Sale con las personas de la casa, nunca con perfiles de este aparato.
+    const payload: HouseholdSnapshotPayload = { protocol: 1, profileId: config.sharedProfileId, document: toPeople(current, config.personMap) };
     const encrypted = await encryptWorkspaceEvent({
       eventId,
       workspaceId: config.capabilities.workspaceId,
@@ -371,7 +413,11 @@ export class HouseholdSyncController {
       if (local.profileId !== config.sharedProfileId) continue;
       // El `profileId` local manda: cada casa tiene su propio identificador en
       // cada aparato, y el del otro no significa nada aquí.
-      if (!store.mergeRemote({ ...payload.document, profileId: local.profileId })) {
+      // Y entra traducido a los perfiles de ESTE aparato.
+      const miembrosLocales = store.getSnapshot().registry.profiles
+        .find((profile) => profile.id === config.sharedProfileId)?.linkedProfileIds ?? [];
+      const traducido = toLocalProfiles(payload.document as ProfileDocument, config.personMap, miembrosLocales);
+      if (!store.mergeRemote({ ...traducido, profileId: local.profileId })) {
         throw new Error(store.getSnapshot().notice?.message ?? "No se pudo aplicar un cambio de la casa.");
       }
       changed = true;

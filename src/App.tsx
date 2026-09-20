@@ -1910,7 +1910,7 @@ function SettingsView({ tab, document, motion, compact, theme, startDayOfMonth, 
           {/* Debajo de la personal y sólo con la casa activa: son dos espacios
               con dos claves distintas, y verlos juntos es lo que deja clara la
               diferencia entre conectar TU teléfono y compartir el libro. */}
-          <HouseholdSyncSettings profile={profiles.find((profile) => profile.id === activeProfileId)} document={document} />
+          <HouseholdSyncSettings profile={profiles.find((profile) => profile.id === activeProfileId)} document={document} profiles={profiles} />
           <DataResilienceWorkspace
             onExport={onExport}
             onInspectBackup={async (file) => {
