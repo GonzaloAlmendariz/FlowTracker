@@ -1,0 +1,165 @@
+/* Invitar a la casa, y entrar a una.
+ *
+ * Va debajo de la conexión personal y sólo con la casa activa, porque completa
+ * el par: arriba se conecta tu propio teléfono con tu laptop, aquí se conecta
+ * el libro de la casa con quien la comparte. Son dos espacios distintos, con
+ * dos claves distintas, y verlos juntos es lo que deja clara la diferencia.
+ *
+ * El intercambio va por dos códigos que se pasan de mano en mano. El primero
+ * sólo lleva mitades públicas; el segundo lleva la clave de la casa sellada
+ * contra el teléfono que la pidió, así que reenviarlo no le sirve a nadie más.
+ */
+
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import { SectionHeading } from "./ProductPrimitives";
+import { householdSync } from "../sync/household/session";
+import type { Profile, ProfileDocument } from "../data/model";
+
+const copiar = (value: string) => { void navigator.clipboard?.writeText(value); };
+
+export function HouseholdSyncSettings({ profile, document }: { profile?: Profile; document: ProfileDocument }) {
+  const sync = useSyncExternalStore(
+    useCallback((listener: () => void) => householdSync.subscribe(() => listener()), []),
+    useCallback(() => householdSync.getSnapshot(), [])
+  );
+  const [nombre, setNombre] = useState("");
+  const [relayUrl, setRelayUrl] = useState(window.location.origin);
+  const [secret, setSecret] = useState("");
+  const [pegado, setPegado] = useState("");
+  const [recoveryCode, setRecoveryCode] = useState("");
+  const [respuesta, setRespuesta] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  useEffect(() => { void householdSync.load(); }, []);
+
+  if (profile?.kind !== "shared") return null;
+
+  const hacer = async (accion: () => Promise<void>) => {
+    if (busy) return;
+    setBusy(true); setError("");
+    try { await accion(); }
+    catch (cause) { setError(cause instanceof Error ? cause.message : "No se pudo completar el paso."); }
+    finally { setBusy(false); }
+  };
+
+  /* Antes que nada y sin nada más en pantalla: la clave del espacio es no
+     exportable, así que después de este momento no hay manera de volver a
+     generar este código (docs/sync/02-recuperacion.md). */
+  if (recoveryCode) return (
+    <section className="paper-section route-surface settings-section" aria-label="Código de recuperación de la casa">
+      <SectionHeading eyebrow="GUÁRDALO AHORA" title="El código de recuperación de la casa" />
+      <p>
+        Si los dos pierden sus equipos y nadie tiene este código, <strong>lo sincronizado queda
+        cifrado para siempre</strong>. No se muestra otra vez.
+      </p>
+      <p className="recovery-code" role="note"><code>{recoveryCode}</code></p>
+      <div className="panel-actions">
+        <button type="button" className="button-secondary" onClick={() => copiar(recoveryCode)}>Copiar el código</button>
+        <button type="button" className="button-primary" onClick={() => setRecoveryCode("")}>Ya lo guardé fuera del equipo</button>
+      </div>
+    </section>
+  );
+
+  return (
+    <section className="paper-section route-surface settings-section household-sync" aria-label="La casa en los dos teléfonos" aria-busy={busy}>
+      <SectionHeading eyebrow="LA CASA COMPARTIDA" title="El mismo libro en los dos teléfonos" />
+
+      {sync.phase === "disabled" && (
+        <>
+          <p>
+            El libro de la casa viaja cifrado de punta a punta. Los libros personales de cada
+            quien se quedan donde están: sólo este espacio se sincroniza.
+          </p>
+          {/* Una sola vez y arriba: la pregunta es la misma para los dos
+              caminos, y repetirla obligaba a elegir cuál de los dos campos
+              rellenar antes de saber qué camino tomas. */}
+          <label className="household-sync-name">
+            Tu nombre
+            <input value={nombre} onChange={(e) => setNombre(e.target.value)} autoComplete="off" placeholder="Cómo te va a ver la otra persona" />
+          </label>
+          <form className="household-sync-form" onSubmit={(event) => { event.preventDefault(); void hacer(async () => {
+            const code = await householdSync.startHousehold(profile, document, relayUrl, secret, nombre);
+            setRecoveryCode(code); setSecret("");
+          }); }}>
+            <h3>Crear el espacio de la casa</h3>
+            <label>Dirección del servidor<input value={relayUrl} onChange={(e) => setRelayUrl(e.target.value)} autoComplete="off" /></label>
+            <label>Código de activación avanzada<input value={secret} onChange={(e) => setSecret(e.target.value)} type="password" autoComplete="off" /></label>
+            <button className="button-primary" type="submit" disabled={busy || !nombre.trim()}>{busy ? "Preparando…" : "Crear el espacio"}</button>
+          </form>
+
+          <div className="household-sync-alt">
+            <h3>O entrar a una casa que ya existe</h3>
+            <p>Genera tu código y pásaselo a quien creó el espacio. Tus claves nacen en este aparato y la privada no sale de aquí.</p>
+            <button className="button-secondary" type="button" disabled={busy || !nombre.trim()}
+              onClick={() => void hacer(async () => { await householdSync.createJoinCode(nombre, "Este aparato"); })}>
+              Generar mi código para entrar
+            </button>
+          </div>
+        </>
+      )}
+
+      {sync.code && (
+        <div className="household-sync-code">
+          <h3>Tu código para entrar</h3>
+          <p>Pásaselo a quien lleva la casa y espera su respuesta.</p>
+          <p className="recovery-code"><code>{sync.code}</code></p>
+          <div className="panel-actions">
+            <button type="button" className="button-secondary" onClick={() => copiar(sync.code ?? "")}>Copiar</button>
+          </div>
+          <form onSubmit={(event) => { event.preventDefault(); void hacer(async () => { await householdSync.acceptGrantCode(pegado, document.profileId); setPegado(""); }); }}>
+            <label>La respuesta que te devuelvan<textarea value={pegado} onChange={(e) => setPegado(e.target.value)} rows={3} /></label>
+            <button className="button-primary" type="submit" disabled={busy || !pegado.trim()}>Entrar a la casa</button>
+          </form>
+        </div>
+      )}
+
+      {sync.phase !== "disabled" && sync.role === "host" && (
+        <div className="household-sync-invite">
+          <h3>Admitir a alguien</h3>
+          <p>Pega aquí el código que te pase, y devuélvele la respuesta que salga.</p>
+          <form onSubmit={(event) => { event.preventDefault(); void hacer(async () => {
+            setRespuesta(await householdSync.grantFromJoinCode(pegado)); setPegado("");
+          }); }}>
+            <label>Su código<textarea value={pegado} onChange={(e) => setPegado(e.target.value)} rows={3} /></label>
+            <button className="button-primary" type="submit" disabled={busy || !pegado.trim()}>Admitir</button>
+          </form>
+          {respuesta && (
+            <>
+              <p>Devuélvele esto. Sólo su teléfono puede abrirlo.</p>
+              <p className="recovery-code"><code>{respuesta}</code></p>
+              <div className="panel-actions">
+                <button type="button" className="button-secondary" onClick={() => copiar(respuesta)}>Copiar la respuesta</button>
+              </div>
+            </>
+          )}
+        </div>
+      )}
+
+      {sync.phase !== "disabled" && (sync.members?.length ?? 0) > 0 && (
+        <dl className="household-sync-state">
+          <div><dt>En la casa</dt><dd>{sync.members?.map((member) => member.displayName).join(" y ")}</dd></div>
+          <div><dt>Última puesta al día</dt><dd>{sync.lastSyncedAt ? new Date(sync.lastSyncedAt).toLocaleString("es-PE") : "Todavía ninguna"}</dd></div>
+        </dl>
+      )}
+
+      {sync.phase !== "disabled" && (
+        <>
+          <p className="household-sync-limit">
+            La casa se pone al día mientras la estás mirando. Si registras algo en tu libro
+            personal, sale la próxima vez que abras la casa.
+          </p>
+          <div className="panel-actions">
+            <button type="button" className="button-secondary" disabled={busy}
+              onClick={() => void hacer(() => householdSync.syncNow())}>
+              {sync.phase === "syncing" ? "Poniendo al día…" : "Poner al día ahora"}
+            </button>
+          </div>
+        </>
+      )}
+
+      {(error || sync.phase === "error") && <p className="form-error" role="alert">{error || sync.message}</p>}
+      {!error && sync.message && sync.phase !== "error" && <p className="household-sync-note">{sync.message}</p>}
+    </section>
+  );
+}
