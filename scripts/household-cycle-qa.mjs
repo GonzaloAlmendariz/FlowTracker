@@ -54,7 +54,13 @@ const seed = () => {
     movements: [
       // Dos hechos a caballo del borde: uno el día 2 del ciclo y otro pasado el 30.
       { kind: "expense", id: "g1", amountMinor: 150000, date: masDias(abre, 2), paymentMethod: "debit", paymentMedium: "debit", accountId: "comun", categoryId: "h-alq", description: "Alquiler", createdAt: now, updatedAt: now },
-      { kind: "transfer", id: "a1", amountMinor: 50000, date: masDias(abre, 5), from: { kind: "account", id: "rocco", profileId: "rocco" }, to: { kind: "account", id: "comun" }, createdAt: now, updatedAt: now }
+      { kind: "transfer", id: "a1", amountMinor: 50000, date: masDias(abre, 5), from: { kind: "account", id: "rocco", profileId: "rocco" }, to: { kind: "account", id: "comun" }, createdAt: now, updatedAt: now },
+      /* Un gasto de la común FUERA del plan y sin `paidBy`. Es el caso corriente
+         —la casa paga lo suyo— y es el que separa las dos lecturas: el plan sube
+         a 1.745 mientras la posición acumulada sigue midiendo otra cosa. Sin él
+         las dos pestañas coincidían por casualidad y el mutante del check 5
+         sobrevivía. */
+      { kind: "expense", id: "g2", amountMinor: 24500, date: masDias(abre, 8), paymentMethod: "debit", paymentMedium: "debit", accountId: "comun", categoryId: "h-alq", description: "Mercado", createdAt: now, updatedAt: now }
     ]
   }));
 };
@@ -92,7 +98,9 @@ record("cycle-is-named-by-its-range", /^Ciclo:/.test(etiqueta.aria) && /–/.tes
 //     caería fuera la mitad de los días del año.
 await enter("#hogar/resumen");
 const resumen = await page.evaluate(() => document.querySelector(".main-content").innerText);
-record("cycle-counts-its-own-spending", /1[.,]500[.,]00/.test(resumen), { resumen: resumen.slice(0, 200) });
+// 1.745 = el alquiler del día 2 MÁS el mercado del día 8: los dos dentro del
+// ciclo. Con el mes calendario, el del día 2 caería fuera.
+record("cycle-counts-its-own-spending", /1[.,]745[.,]00/.test(resumen), { resumen: resumen.slice(0, 200) });
 
 // 3 · El abono del día 30 se encuentra. Es el defecto que este gate existe para
 //     vigilar: se buscaba en una ventana que ya había cerrado el 25.
@@ -117,6 +125,55 @@ const acuerdo = await page.evaluate(() => {
     enCurso: /El ciclo en curso va del/.test(texto) };
 });
 record("cycle-is-an-agreement", acuerdo.dice && acuerdo.enCurso && /26/.test(acuerdo.control ?? ""), acuerdo);
+
+/* 5 · Y las dos pestañas contestan la MISMA pregunta con la misma cifra.
+ *
+ *     Resumen se alimentaba de `householdPositions` —la posición acumulada
+ *     entre personas, el modelo que el dueño del producto rechazó— y «Quién
+ *     pone» de `householdFunding` sobre el plan. Resultado: «le toca poner
+ *     S/ 622,50» en una pestaña y S/ 872,50 en la de al lado, el mismo ciclo y
+ *     la misma gente. Aquí no se mira de dónde sale cada número: se mira que
+ *     coincidan en pantalla, que es lo único que ve quien lee. */
+/*     Va en un contexto SIN tope, y esto no es un detalle: con el tope de Rocco
+ *     los dos modelos coinciden por construcción —Rocco se queda en 500 y el
+ *     otro absorbe el resto— y el mutante sobrevivía verde. La discrepancia sólo
+ *     asoma con reparto a partes iguales. */
+const contextoIgual = await browser.newContext({ viewport: { width: 1366, height: 900 } });
+const paginaIgual = await contextoIgual.newPage();
+paginaIgual.on("pageerror", (error) => runtimeErrors.push(error.message));
+await paginaIgual.addInitScript(seed);
+await paginaIgual.addInitScript(() => {
+  const doc = JSON.parse(localStorage.getItem("flowtracker.v3.profile.casa"));
+  delete doc.preferences.householdSplitRule;
+  /* Y una entrada registrada como INGRESO a la común, no como aporte. Es lo que
+     hace de verdad una persona —«entró plata»— y es lo que separaba las dos
+     lecturas: la posición acumulada se la descontaba del reparto y el plan no.
+     Sin esta línea el mutante también sobrevivía. */
+  doc.movements.push({ kind: "income", id: "ing1", amountMinor: 50000, date: doc.movements[1].date,
+    accountId: "comun", paidBy: "rocco", createdAt: Date.now(), updatedAt: Date.now() });
+  localStorage.setItem("flowtracker.v3.profile.casa", JSON.stringify(doc));
+});
+const entrarIgual = async (hash) => {
+  await paginaIgual.goto(`${baseUrl}/${hash}`, { waitUntil: "networkidle" });
+  const choose = paginaIgual.getByRole("button", { name: /Continuar con La casa/ });
+  if (await choose.count() > 0) {
+    await choose.first().evaluate((node) => node.click());
+    await paginaIgual.waitForFunction(() => !document.querySelector(".profile-hub"));
+    await paginaIgual.goto(`${baseUrl}/${hash}`, { waitUntil: "networkidle" });
+  }
+  await paginaIgual.waitForTimeout(400);
+};
+await entrarIgual("#hogar/resumen");
+const enResumen = await paginaIgual.evaluate(() => [...document.querySelectorAll(".household-members li")]
+  .map((li) => ({ quien: li.querySelector("strong")?.textContent?.trim(),
+    toca: (li.querySelector("small")?.textContent ?? "").replace(/^le toca poner:\s*/, "").trim() })));
+await entrarIgual("#hogar/reparto");
+const enQuienPone = await paginaIgual.evaluate(() => [...document.querySelectorAll(".household-table tbody tr")]
+  .map((tr) => ({ quien: tr.querySelector("th")?.textContent?.trim(), toca: tr.querySelectorAll("td")[0]?.textContent?.trim() })));
+await contextoIgual.close();
+const cuadran = enResumen.length > 0 && enResumen.length === enQuienPone.length
+  && enResumen.every((fila) => enQuienPone.some((otra) => otra.quien === fila.quien && otra.toca === fila.toca));
+record("cycle-both-tabs-give-one-answer", cuadran, { enResumen, enQuienPone });
 
 record("cycle-runtime-errors", runtimeErrors.length === 0, runtimeErrors.slice(0, 4));
 

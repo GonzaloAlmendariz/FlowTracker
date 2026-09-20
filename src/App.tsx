@@ -703,6 +703,7 @@ function Household({ tab, doc, monthKey, members }: { tab: string; doc: ProfileD
               targetLabel={factOr(funding.targetMinor > 0, formatMoney(funding.targetMinor, month.currency))}
               missingLabel={funding.missingMinor > 0 ? formatMoney(funding.missingMinor, month.currency) : "nada"}
               fundLabel={fund.fundMinor > 0 ? formatMoney(fund.fundMinor, month.currency) : undefined}
+              unassignedLabel={houseIncome.amountMinor > 0 && funding.missingMinor > 0 ? formatMoney(houseIncome.amountMinor, houseIncome.currency) : undefined}
               rows={funding.members.map((row) => ({
                 id: row.profileId,
                 name: nameOf.get(row.profileId) ?? "Perfil",
@@ -763,13 +764,20 @@ function Household({ tab, doc, monthKey, members }: { tab: string; doc: ProfileD
               costLabel={formatMoney(month.sharedMinor + month.unattributedMinor + month.fromCommonMinor, month.currency)}
               unattributedLabel={month.unattributedMinor > 0 ? formatMoney(month.unattributedMinor, month.currency) : undefined}
               fromCommonLabel={month.fromCommonMinor > 0 ? formatMoney(month.fromCommonMinor, month.currency) : undefined}
-              members={positions.map((position) => ({
-                id: position.profileId,
-                name: nameOf.get(position.profileId) ?? "Perfil",
-                paidLabel: formatMoney(position.advancedMinor + position.contributedMinor, month.currency),
-                shareLabel: formatMoney(position.shareMinor, month.currency),
-                netLabel: formatMoney(Math.abs(position.positionMinor), month.currency),
-                netMinor: position.positionMinor
+              /* La misma fuente que la pestaña «Quién pone»: `householdFunding`
+                 sobre el plan del ciclo. Con `householdPositions` esta banda
+                 respondía con la posición ACUMULADA entre personas —el modelo
+                 que él rechazó— y daba otra cifra que la pestaña de al lado
+                 para la misma pregunta: «le toca poner 622,50» aquí y 872,50
+                 allá, el mismo ciclo y la misma gente. */
+              members={funding.members.map((row) => ({
+                id: row.profileId,
+                name: nameOf.get(row.profileId) ?? "Perfil",
+                paidLabel: formatMoney(row.depositedMinor, month.currency),
+                paidMinor: row.depositedMinor,
+                shareLabel: formatMoney(row.dueMinor, month.currency),
+                netLabel: formatMoney(Math.abs(row.depositedMinor - row.dueMinor), month.currency),
+                netMinor: row.depositedMinor - row.dueMinor
               }))}
               coverage={coverage.owedMinor > 0 ? {
                 owedLabel: formatMoney(coverage.owedMinor, coverage.currency),
@@ -934,6 +942,7 @@ function Overview({ tab, doc, monthKey, transactions, categories, totals, househ
                   const memberIds = members.map((member) => member.id);
                   const homeMonth = householdMonth(doc, monthKey, memberIds);
                   const homePositions = householdPositions(doc, memberIds);
+                  const homeFunding = householdFunding(doc, monthKey, memberIds, "PEN");
                   return <HouseholdBand
                     emptyReason={homeMonth.sharedMinor + homeMonth.unattributedMinor + homeMonth.fromCommonMinor === 0 && homePositions.every((position) => position.advancedMinor === 0 && position.contributedMinor === 0)
                       ? "Cuando alguno registre un gasto de la casa, aquí aparecerá cuánto costó, quién lo puso y cómo queda el reparto."
@@ -941,13 +950,14 @@ function Overview({ tab, doc, monthKey, transactions, categories, totals, househ
                     costLabel={formatMoney(homeMonth.sharedMinor + homeMonth.unattributedMinor + homeMonth.fromCommonMinor, "PEN")}
                     fromCommonLabel={homeMonth.fromCommonMinor > 0 ? formatMoney(homeMonth.fromCommonMinor, "PEN") : undefined}
                     unattributedLabel={homeMonth.unattributedMinor > 0 ? formatMoney(homeMonth.unattributedMinor, "PEN") : undefined}
-                    members={homePositions.map((position) => ({
-                      id: position.profileId,
-                      name: members.find((member) => member.id === position.profileId)?.name ?? "Perfil",
-                      paidLabel: formatMoney(position.advancedMinor + position.contributedMinor, "PEN"),
-                      shareLabel: formatMoney(position.shareMinor, "PEN"),
-                      netLabel: formatMoney(Math.abs(position.positionMinor), "PEN"),
-                      netMinor: position.positionMinor
+                    members={homeFunding.members.map((row) => ({
+                      id: row.profileId,
+                      name: members.find((member) => member.id === row.profileId)?.name ?? "Perfil",
+                      paidLabel: formatMoney(row.depositedMinor, "PEN"),
+                      paidMinor: row.depositedMinor,
+                      shareLabel: formatMoney(row.dueMinor, "PEN"),
+                      netLabel: formatMoney(Math.abs(row.depositedMinor - row.dueMinor), "PEN"),
+                      netMinor: row.depositedMinor - row.dueMinor
                     }))}
                   />;
                 })()

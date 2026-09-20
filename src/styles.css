@@ -965,6 +965,7 @@ html[data-text-zoom="high"] .ov-calendar.is-expanded .ov-cal-inspector { grid-co
 .household-view > .route-grid > :not(:first-child) > .paper-section { height: 100%; }
 .household-split, .household-contributions { display: grid; gap: var(--space-4); align-content: start; }
 .household-rule { margin: 0; color: var(--color-ink-muted); font: 500 var(--text-note) var(--font-display); }
+.household-rule.is-pending { color: var(--color-ink-primary); }
 .household-table { width: 100%; border-collapse: collapse; font: 500 var(--text-note) var(--font-display); }
 .household-table th, .household-table td { padding: var(--space-3) var(--space-2); text-align: right; border-bottom: 1px solid var(--color-line-subtle); font-variant-numeric: tabular-nums; }
 .household-table thead th { color: var(--color-ink-muted); font: 600 var(--text-micro) var(--font-display); }

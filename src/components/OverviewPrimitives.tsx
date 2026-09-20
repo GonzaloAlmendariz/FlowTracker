@@ -57,6 +57,8 @@ export interface HouseholdMemberReading {
   id: string;
   name: string;
   paidLabel: string;
+  /** Lo puesto, en crudo: decide si la línea del saldo aporta algo o repite. */
+  paidMinor: number;
   shareLabel: string;
   netLabel: string;
   /** Positive: they put in more than their share. This household asked for the whole
@@ -109,9 +111,14 @@ export function HouseholdBand({ costLabel, members, unattributedLabel, fromCommo
             <strong>{member.name}</strong>
             <span className="household-paid">{member.paidLabel}</span>
             <small>le toca poner: {member.shareLabel}</small>
-            <span className={`household-net ${member.netMinor > 0 ? "is-owed" : member.netMinor < 0 ? "is-owing" : ""}`}>
-              {member.netMinor === 0 ? "al día" : member.netMinor > 0 ? `puso ${member.netLabel} de más` : `le falta poner ${member.netLabel}`}
-            </span>
+            {/* Cuando todavía no ha puesto nada, «le falta poner X» repite
+                palabra por palabra el «le toca poner X» de la línea de arriba.
+                Dos veces la misma cifra no informa: informa el cero de al lado. */}
+            {!(member.netMinor < 0 && member.paidMinor === 0) && (
+              <span className={`household-net ${member.netMinor > 0 ? "is-owed" : member.netMinor < 0 ? "is-owing" : ""}`}>
+                {member.netMinor === 0 ? "al día" : member.netMinor > 0 ? `puso ${member.netLabel} de más` : `le falta poner ${member.netLabel}`}
+              </span>
+            )}
           </li>
         ))}
       </ul>
@@ -144,22 +151,37 @@ export interface HouseholdSplitRow {
  *  concepto». Ahora dice lo único que hace falta saber: cuánto le toca poner a
  *  cada uno según el plan, cuánto lleva puesto, y cuánto falta. Nadie debe: hay
  *  un número que falta. */
-export function HouseholdSplit({ rows, ruleLabel, targetLabel, missingLabel, fundLabel }: {
+export function HouseholdSplit({ rows, ruleLabel, targetLabel, missingLabel, fundLabel, unassignedLabel }: {
   rows: readonly HouseholdSplitRow[];
   ruleLabel: string;
   targetLabel: string;
   missingLabel: string;
   /** Lo que la casa ha ahorrado. Se queda ahí a propósito. */
   fundLabel?: string;
+  /** Plata que entró a la común como ingreso y no como aporte de nadie. */
+  unassignedLabel?: string;
 }) {
   return (
     <section className="paper-section household-split" aria-label="Quién pone en la casa">
-      <SectionHeading eyebrow="FONDEO" title="Quién pone cuánto" />
+      <SectionHeading eyebrow="QUIÉN PONE" title="Quién pone cuánto" />
       <p className="household-rule">{ruleLabel}</p>
+      {/* Sin esto la pantalla dice «falta poner S/ 1.745» mientras 500 de ese
+          dinero ya están en la cuenta común, sólo que entraron como ingreso y
+          nadie ha dicho de quién eran. El aviso vivía en la pestaña Aportes,
+          que es justo donde no estás mirando cuando lees lo que falta. */}
+      {unassignedLabel && (
+        <p className="household-rule is-pending">
+          Hay {unassignedLabel} en la cuenta común que no dice quién lo puso. Mientras siga así,
+          no baja lo que le falta a nadie: se dice de quién fue en Aportes.
+        </p>
+      )}
       <dl className="household-funding-totals">
         <div><dt>El ciclo necesita</dt><dd>{targetLabel}</dd></div>
         <div><dt>Falta poner</dt><dd>{missingLabel}</dd></div>
-        {fundLabel && <div><dt>La casa ha ahorrado</dt><dd>{fundLabel}</dd></div>}
+        {/* «La casa ha ahorrado» junto a «falta poner S/ 1,745» se lee como una
+            contradicción: la plata estaba ahí de antes, nadie ahorró nada este
+            ciclo. Se dice el hecho y ya. */}
+        {fundLabel && <div><dt>Queda en la cuenta común</dt><dd>{fundLabel}</dd></div>}
       </dl>
       <table className="household-table">
         <thead>
