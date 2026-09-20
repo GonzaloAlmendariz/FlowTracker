@@ -4,6 +4,7 @@ import type { CollaborationDirectory, EncryptedWorkspaceEvent, LogicalStamp } fr
 import type { SerializedEventLogCheckpoint } from "../../collaboration/eventLog";
 import type { ProfileDocument } from "../../data/model";
 import type { HouseholdInvitationGrant, HouseholdJoinRequest } from "./invitation";
+import type { PersonMap } from "./people";
 
 /** Quién eres en la casa para efectos del sync.
  *
@@ -39,6 +40,11 @@ export interface HouseholdSyncConfig {
   signingPrivateKey: CryptoKey;
   agreementPrivateKey: CryptoKey;
   directory: CollaborationDirectory;
+  /** Perfil local → persona de la casa. Sin esto, los identificadores de un
+   *  aparato llegan al otro sin significar nada (ver `people.ts`). */
+  personMap: PersonMap;
+  /** Personas de la casa que ningún perfil local reconoce: se preguntan. */
+  unmatchedPeople?: { id: string; displayName: string }[];
   /** Sólo el anfitrión: sin esto no puede sellarle la clave a nadie más. */
   rawWorkspaceKey?: string;
   recoveryEnvelope?: RecoveryEnvelope;
@@ -79,4 +85,6 @@ export interface HouseholdSyncSnapshot {
   lastSyncedAt?: number;
   /** El código que hay que entregarle a la otra persona, cuando toca. */
   code?: string;
+  /** Si hay alguien a quien este aparato no sabe asociar a un perfil suyo. */
+  unmatchedPeople?: { id: string; displayName: string }[];
 }

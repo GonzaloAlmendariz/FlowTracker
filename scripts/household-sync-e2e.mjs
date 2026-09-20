@@ -85,6 +85,8 @@ const semilla = (conGasto) => {
   const now = Date.now();
   const hoy = new Date().toISOString().slice(0, 10);
   const sufijo = conGasto ? "g" : "r";
+  const yo = `yo-${sufijo}`;
+  const otro = `otro-${sufijo}`;
   const doc = {
     profileId: `casa-${sufijo}`, movements: [], creditCards: [], loans: [], paymentInstruments: [],
     savingsGoals: [], savingsAllocations: [], incomeSources: [], categoryGroups: [], recurringRules: [],
@@ -97,15 +99,17 @@ const semilla = (conGasto) => {
     meta: { updatedAt: now, schemaVersion: 3 }
   };
   if (conGasto) {
+    /* `paidBy` es lo que de verdad ejerce la traducción de personas: sin él,
+       el único identificador local que cruza es el de los titulares, y el
+       saneamiento del receptor lo tapa. Con él, si la traducción falla, Renzo
+       ve el gasto atribuido a alguien que en su aparato no existe. */
     doc.movements.push({ kind: "expense", id: "gasto-de-la-casa", amountMinor: 24500, date: hoy,
       paymentMethod: "debit", behavior: "flexible", accountId: `comun-${sufijo}`, categoryId: `cat-${sufijo}`,
-      description: "Mercado de la casa", createdAt: now, updatedAt: now });
+      paidBy: yo, description: "Mercado de la casa", createdAt: now, updatedAt: now });
   }
   /* Cada aparato con sus propios perfiles, y la casa enlazando a los dos: es
      como está de verdad, y es lo que hace visible que los identificadores son
      LOCALES —los de Gonzalo no existen en el aparato de Renzo—. */
-  const yo = `yo-${sufijo}`;
-  const otro = `otro-${sufijo}`;
   const persona = (id, name) => ({ id, name, kind: "personal", currency: "PEN", locale: "es-PE", createdAt: now, updatedAt: now });
   localStorage.setItem("flowtracker.v3.registry", JSON.stringify({ schemaVersion: 3, activeProfileId: `casa-${sufijo}`,
     profiles: [
@@ -154,6 +158,7 @@ try {
   // 1 · Gonzalo crea el espacio de la casa.
   await abrir(gonzalo);
   await gonzalo.getByLabel("Tu nombre").fill("Gonzalo");
+  await gonzalo.getByLabel("Cuál de tus perfiles eres tú").selectOption({ label: "Gonzalo" });
   await gonzalo.getByLabel("Dirección del servidor").fill(origin);
   await gonzalo.getByLabel("Código de activación avanzada").fill(provisioningSecret);
   await gonzalo.getByRole("button", { name: "Crear el espacio" }).click();
@@ -166,6 +171,7 @@ try {
   // 2 · Renzo genera su código desde su teléfono.
   await abrir(renzo);
   await renzo.getByLabel("Tu nombre").fill("Renzo");
+  await renzo.getByLabel("Cuál de tus perfiles eres tú").selectOption({ label: "Renzo" });
   await renzo.getByRole("button", { name: "Generar mi código para entrar" }).click();
   const suCodigo = renzo.locator(".household-sync-code .recovery-code code");
   await suCodigo.waitFor({ state: "visible", timeout: 15000 });
@@ -199,11 +205,29 @@ try {
   await renzo.evaluate(() => { location.hash = "gastos/movimientos"; });
   await renzo.waitForTimeout(900);
   const loQueVeRenzo = await renzo.evaluate(() => document.querySelector(".main-content")?.innerText ?? "");
-  record("household-e2e-renzo-sees-the-house-expense",
-    /Mercado de la casa/.test(loQueVeRenzo), { extracto: loQueVeRenzo.replace(/\n+/g, " | ").slice(0, 240) });
+  /* Se afirma sobre lo que la pantalla de Renzo dibuja de verdad: el importe,
+     la cuenta de la que salió y que haya UN gasto. La descripción no aparece
+     en esa lista —manda el nombre de la categoría—, así que comprobarla era
+     comprobar otra cosa. */
+  await renzo.evaluate(() => { location.hash = "hogar/resumen"; });
+  await renzo.waitForTimeout(800);
+  const enLaCasa = await renzo.evaluate(() => document.querySelector(".main-content")?.innerText ?? "");
+  /* La prueba de que la traducción de personas sirve: el gasto lo pagó el
+     perfil `yo-g` de Gonzalo, que en el aparato de Renzo no existe. Si llega
+     sin traducir, la casa no sabe quién pagó y lo cuenta como no atribuido. */
+  record("household-e2e-renzo-knows-gonzalo-paid",
+    /Gonzalo/.test(enLaCasa) && !/no dice por dónde se pagó/.test(enLaCasa),
+    { extracto: enLaCasa.replace(/\n+/g, " | ").slice(0, 320) });
 
+  record("household-e2e-renzo-sees-the-house-expense",
+    /−S\/\s*245[.,]00/.test(loQueVeRenzo) && /Cuenta común/.test(loQueVeRenzo) && /1 gasto/.test(loQueVeRenzo),
+    { extracto: loQueVeRenzo.replace(/\n+/g, " | ").slice(0, 700) });
+
+  // El estado de la casa vive en Ajustes, que es donde hay que leerlo.
+  await renzo.evaluate(() => { location.hash = "settings/telefono"; });
+  await renzo.waitForTimeout(700);
   const ambos = await renzo.evaluate(() => document.querySelector(".household-sync-state")?.innerText ?? "");
-  record("household-e2e-both-are-listed", /La casa/.test(ambos) || ambos.length > 0, { estado: ambos.replace(/\n+/g, " | ").slice(0, 160) });
+  record("household-e2e-both-are-listed", /Gonzalo/.test(ambos) && /Renzo/.test(ambos), { estado: ambos.replace(/\n+/g, " | ").slice(0, 200) });
 
   console.log("RELAY:", JSON.stringify({ espacios: [...relay.workspaces.keys()], eventos: [...relay.events.values()].flat().length }));
   console.log("REPLICA RENZO:", await renzo.evaluate(async () => {
