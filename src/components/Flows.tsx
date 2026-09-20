@@ -247,7 +247,7 @@ function ExpenseMovements({ doc, monthKey, transactions, categories, onAdd, onEd
             id="transaction-search"
             value={query}
             onChange={setQuery}
-            resultText={normalizedQuery ? `${filteredExpenses.length} de ${expenses.length}` : `${expenses.length} gastos`}
+            resultText={normalizedQuery ? `${filteredExpenses.length} de ${expenses.length}` : `${expenses.length} ${expenses.length === 1 ? "gasto" : "gastos"}`}
             summaryId="expense-search-summary"
           />
           {normalizedQuery ? (

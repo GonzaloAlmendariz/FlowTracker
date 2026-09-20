@@ -8,7 +8,7 @@ import { store } from "../state/useStore";
 import { factOr, formatMoney, parseMoneyToMinor } from "../data/money";
 import { todayISO } from "../data/dates";
 import { recurringOccurrenceDates } from "../data/recurrenceSchedule";
-import { upcomingDues } from "../data/selectors";
+import { recurringRuleCurrency, summaryCurrencyOf, upcomingDues } from "../data/selectors";
 import { accountViews } from "../state/views";
 import type { Cadence, ProfileDocument, RecurringRule, RecurringType } from "../data/model";
 import { IconAdd, IconDelete } from "../visual-kit/icons";
@@ -34,10 +34,9 @@ const monthlyEquivalentMinor = (rule: RecurringRule): number =>
     : rule.cadence === "yearly" ? Math.round(rule.amountMinor / 12)
       : rule.amountMinor;
 
-// A rule inherits the currency of the account it moves; without an account there is no
-// cash line to project and the forecast cannot use it.
-const ruleCurrency = (doc: ProfileDocument, rule: RecurringRule): string | undefined =>
-  doc.accounts.find((account) => account.id === rule.accountId)?.currency;
+// La moneda de una regla y la del resumen viven en `selectors`: son preguntas de
+// dominio, puras, y allí se pueden sujetar con pruebas sin arrastrar React.
+const ruleCurrency = recurringRuleCurrency;
 
 const nextOccurrence = (rule: RecurringRule, today: string): string | undefined => {
   // Look one year ahead: enough to catch a yearly rule's next date.
@@ -53,7 +52,7 @@ export function RecurrencesView({ doc, type }: { doc: ProfileDocument; type: Rec
   const panelId = type === "income" ? "income-panel" : "expenses-panel";
 
   // Sum only one currency: rules in different accounts must not be added together.
-  const summaryCurrency = ruleCurrency(doc, rules.find((rule) => ruleCurrency(doc, rule))!) ?? "PEN";
+  const summaryCurrency = summaryCurrencyOf(doc, rules);
   const monthlyTotal = rules
     .filter((rule) => (ruleCurrency(doc, rule) ?? summaryCurrency) === summaryCurrency)
     .reduce((sum, rule) => sum + monthlyEquivalentMinor(rule), 0);
@@ -85,7 +84,7 @@ export function RecurrencesView({ doc, type }: { doc: ProfileDocument; type: Rec
           const due = dues.find((candidate) => candidate.ruleId === ruleId);
           if (!due) return "Ese vencimiento ya no está en la lista.";
           const rule = rules.find((candidate) => candidate.id === ruleId);
-          const minor = parseMoneyToMinor(amount, ruleCurrency(doc, rule!) ?? "PEN");
+          const minor = parseMoneyToMinor(amount, (rule && ruleCurrency(doc, rule)) ?? "PEN");
           if (!minor || minor <= 0) return "Escribe un monto mayor que cero.";
           if (store.postRecurrence({ ruleId, date: due.dueOn, amountMinor: minor })) return undefined;
           return store.getSnapshot().notice?.message ?? "No se pudo registrar el gasto.";

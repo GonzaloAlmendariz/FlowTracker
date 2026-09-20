@@ -16,6 +16,7 @@ import type {
   PaymentInstrument,
   Preferences,
   ProfileDocument,
+  RecurringRule,
   SavingsGoal
 } from "./model";
 import { addToTotals, splitMinor, type CurrencyTotals, type Minor } from "./money";
@@ -2704,4 +2705,22 @@ export const monthComparison = (doc: ProfileDocument, monthKey: string, currency
     deltaPercent,
     hasPreviousMonth: activeMonths(doc).some((key) => key < monthKey)
   };
+};
+
+/** La moneda de una regla recurrente: la de la cuenta que mueve. Sin cuenta viva
+ *  no hay línea de caja que proyectar, y la regla no entra en el pronóstico. */
+export const recurringRuleCurrency = (doc: ProfileDocument, rule: RecurringRule): string | undefined =>
+  doc.accounts.find((account) => account.id === rule.accountId)?.currency;
+
+/** La moneda en la que se suma el resumen de Recurrentes: la de la primera regla
+ *  que declara cuenta, y PEN cuando no hay ninguna.
+ *
+ *  Vivía en línea en la vista, con un `!` que afirmaba que siempre hay una regla
+ *  con cuenta. No la hay: un perfil CON cuentas y SIN reglas —el estado de
+ *  cualquiera antes de crear la primera— hacía que `find` devolviera `undefined`
+ *  y la pantalla se quedaba en blanco. Sin cuentas no se caía, porque el `find`
+ *  interno no llegaba a ejecutar su callback: por eso ningún gate lo vio. */
+export const summaryCurrencyOf = (doc: ProfileDocument, rules: readonly RecurringRule[]): string => {
+  const withAccount = rules.find((rule) => recurringRuleCurrency(doc, rule));
+  return (withAccount && recurringRuleCurrency(doc, withAccount)) ?? "PEN";
 };
