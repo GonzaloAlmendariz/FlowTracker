@@ -171,6 +171,59 @@ describe("el acuerdo del hogar y la fusión de preferencias", () => {
     expect(merged.preferences.startDayOfMonth).toBe(1); // la edición de Gonzalo, evaporada
   });
 
+  /* La reparación general: cada preferencia lleva su propia marca, así que dos
+     ediciones de campos DISTINTOS ya no compiten. El caso que abre este bloque
+     —el ciclo de la casa contra el tope— era sólo el más visible. */
+  it("dos preferencias distintas, editadas a la vez, llegan las dos", () => {
+    // Gonzalo mueve el inicio del ciclo al 26, y su documento es el más viejo.
+    const gonzalo = conPrefs({ startDayOfMonth: 26, monthlyExpenseBudgetMinor: 650_000,
+      fieldUpdatedAt: { startDayOfMonth: 300 }, updatedAt: 300 });
+    // Rocco, sin sincronizar, sube el presupuesto del mes.
+    const rocco = conPrefs({ startDayOfMonth: 1, monthlyExpenseBudgetMinor: 900_000,
+      fieldUpdatedAt: { monthlyExpenseBudgetMinor: 400 }, updatedAt: 400 });
+
+    const merged = mergeDocuments(gonzalo, rocco);
+
+    expect(merged.preferences.startDayOfMonth).toBe(26);
+    expect(merged.preferences.monthlyExpenseBudgetMinor).toBe(900_000);
+    expect(mergeDocuments(rocco, gonzalo).preferences).toEqual(merged.preferences);
+  });
+
+  it("si los dos tocan el MISMO campo, gana el último, que es la regla de siempre", () => {
+    const antes = conPrefs({ startDayOfMonth: 26, fieldUpdatedAt: { startDayOfMonth: 300 }, updatedAt: 300 });
+    const despues = conPrefs({ startDayOfMonth: 15, fieldUpdatedAt: { startDayOfMonth: 400 }, updatedAt: 400 });
+
+    expect(mergeDocuments(antes, despues).preferences.startDayOfMonth).toBe(15);
+    expect(mergeDocuments(despues, antes).preferences.startDayOfMonth).toBe(15);
+  });
+
+  /* El empate al milisegundo es raro y por eso mismo tiene que ser
+     determinista: si se resolviera «el mío gana», los dos aparatos quedarían
+     con valores distintos para siempre, cada uno convencido de tener razón, y
+     ninguna sincronización posterior los volvería a juntar. */
+  it("con la misma marca al milisegundo, los dos aparatos acaban igual", () => {
+    const uno = conPrefs({ startDayOfMonth: 26, fieldUpdatedAt: { startDayOfMonth: 500 }, updatedAt: 500 });
+    const otro = conPrefs({ startDayOfMonth: 15, fieldUpdatedAt: { startDayOfMonth: 500 }, updatedAt: 500 });
+
+    expect(mergeDocuments(uno, otro).preferences.startDayOfMonth)
+      .toBe(mergeDocuments(otro, uno).preferences.startDayOfMonth);
+  });
+
+  it("un documento sin marcas por clave se fusiona como antes", () => {
+    const viejo = conPrefs({ startDayOfMonth: 26, updatedAt: 100 });
+    const nuevo = conPrefs({ startDayOfMonth: 15, updatedAt: 200 });
+
+    expect(mergeDocuments(viejo, nuevo).preferences.startDayOfMonth).toBe(15);
+  });
+
+  it("y la marca de una clave es la más alta de las dos, para que no retroceda", () => {
+    const uno = conPrefs({ startDayOfMonth: 26, fieldUpdatedAt: { startDayOfMonth: 300 }, updatedAt: 300 });
+    const otro = conPrefs({ startDayOfMonth: 26, fieldUpdatedAt: { startDayOfMonth: 500 }, updatedAt: 500 });
+
+    expect(mergeDocuments(uno, otro).preferences.fieldUpdatedAt?.startDayOfMonth).toBe(500);
+    expect(mergeDocuments(otro, uno).preferences.fieldUpdatedAt?.startDayOfMonth).toBe(500);
+  });
+
   it("como fila sincronizable, las dos ediciones llegan", () => {
     const base = emptyDoc({});
     // Gonzalo mueve el inicio del ciclo; su preferencia es más vieja y pierde…

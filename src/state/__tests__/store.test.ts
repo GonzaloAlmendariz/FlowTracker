@@ -1622,3 +1622,37 @@ describe("mudar el acuerdo del hogar sin perder el de nadie", () => {
     expect(acuerdos.find((a) => a.profileId === "yo")).toMatchObject({ contributionDay: 5 });
   });
 });
+
+/* De punta a punta por el escritor de verdad. La fusión por clave puede estar
+ * perfecta y no servir de nada si `setPreference` no deja la marca: el
+ * mecanismo entero vive o muere en esa línea, y sin esta prueba nada lo dice. */
+describe("dos aparatos cambiando preferencias distintas", () => {
+  it("las dos ediciones sobreviven a la fusión", async () => {
+    const { mergeDocuments } = await import("../../sync/merge");
+    const laptop = freshStore();
+    const telefono = freshStore();
+    // Mismo perfil lógico en los dos: la fusión no cruza perfiles distintos.
+    telefono.replaceActive({ ...telefono.getSnapshot().document, profileId: laptop.getSnapshot().document.profileId });
+
+    laptop.setPreference("startDayOfMonth", 26);
+    telefono.setPreference("monthlyExpenseBudgetMinor", 900_000);
+
+    const merged = mergeDocuments(laptop.getSnapshot().document, telefono.getSnapshot().document);
+
+    expect(merged.preferences.startDayOfMonth).toBe(26);
+    expect(merged.preferences.monthlyExpenseBudgetMinor).toBe(900_000);
+  });
+
+  it("y tocando la misma, gana la última que se escribió", async () => {
+    const { mergeDocuments } = await import("../../sync/merge");
+    const laptop = freshStore();
+    const telefono = freshStore();
+    telefono.replaceActive({ ...telefono.getSnapshot().document, profileId: laptop.getSnapshot().document.profileId });
+
+    laptop.setPreference("startDayOfMonth", 26);
+    await new Promise((resolve) => setTimeout(resolve, 2));
+    telefono.setPreference("startDayOfMonth", 15);
+
+    expect(mergeDocuments(laptop.getSnapshot().document, telefono.getSnapshot().document).preferences.startDayOfMonth).toBe(15);
+  });
+});

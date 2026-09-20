@@ -1351,7 +1351,15 @@ export class FlowStore {
   // ---- preferences ----
   setPreference<K extends keyof Omit<Preferences, "updatedAt">>(key: K, value: Preferences[K]): boolean {
     const doc = this.snapshot.document;
-    return this.commit({ ...doc, preferences: { ...doc.preferences, [key]: value, updatedAt: now() } }, { pushUndo: false });
+    const t = now();
+    // La marca por clave es lo que permite que dos ediciones simultáneas de
+    // campos distintos lleguen las dos al fusionar (ver `mergePreferences`).
+    return this.commit({ ...doc, preferences: {
+      ...doc.preferences,
+      [key]: value,
+      fieldUpdatedAt: { ...doc.preferences.fieldUpdatedAt, [key]: t },
+      updatedAt: t
+    } }, { pushUndo: false });
   }
 
   // ---- profiles ----

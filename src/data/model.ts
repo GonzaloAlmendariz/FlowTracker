@@ -440,6 +440,18 @@ export interface Preferences {
    *  `updatedAt`: dos personas tocando el acuerdo a la vez —que es justo lo que
    *  hacen, porque el acuerdo es ENTRE ellas— perdían una edición en silencio. */
   householdSplitRule?: { profileId: string; capMinor?: Minor; contributionDay?: number }[];
+  /** Marca de tiempo POR CLAVE.
+   *
+   *  `preferences` se fusionaba como un objeto entero por `updatedAt`: si dos
+   *  personas —o dos aparatos— tocaban campos distintos antes de sincronizar,
+   *  la edición más vieja desaparecía sin conflicto y sin aviso, aunque no
+   *  hubiera colisión real. Con la marca por clave cada campo se resuelve
+   *  solo.
+   *
+   *  Opcional y sin migración: una clave sin marca cae a `updatedAt`, que es
+   *  exactamente el comportamiento anterior. Por eso `SCHEMA_VERSION` se queda
+   *  en 3. */
+  fieldUpdatedAt?: Record<string, number>;
   updatedAt: number;
 }
 

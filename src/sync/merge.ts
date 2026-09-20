@@ -56,14 +56,50 @@ const DEVICE_LOCAL_PREFERENCES = ["motion", "compact", "theme", "combinedCurrenc
  *  el estado de cada aparato tiene que NO converger. Que `merge(a,b)` y
  *  `merge(b,a)` difieran en el tema es exactamente lo que se quiere. */
 export function mergePreferences(local: Preferences, remote: Preferences): Preferences {
-  const winner = remote.updatedAt > local.updatedAt ? remote : local;
-  const preferences: Record<string, unknown> = { ...winner };
   const mine = local as unknown as Record<string, unknown>;
+  const theirs = remote as unknown as Record<string, unknown>;
+  /* Cada clave se resuelve por su propia marca; sin marca cae a la del objeto,
+     que es el comportamiento que había. Así dos ediciones simultáneas de campos
+     DISTINTOS llegan las dos, y el empate se rompe igual que en `better`: por
+     la serialización mayor, que es arbitraria pero estable y no depende del
+     orden. La colisión real —los dos tocando el MISMO campo— sigue siendo
+     último-en-escribir-gana, que es lo que este producto ya decidió. */
+  /* El respaldo importa tanto como la marca. Si una clave sin marca cayera a
+     `updatedAt`, cualquier escritura en OTRO campo le reclamaría frescura a
+     todo lo que este documento nunca tocó, y volvería el defecto entero. Un
+     documento que ya trae marcas fue escrito por un build que las pone, así
+     que lo que sigue sin marca es que nadie lo tocó: no tiene nada que
+     reclamar. Un documento sin ninguna marca viene de un build anterior y cae
+     a `updatedAt`, que es el comportamiento que tenía. */
+  const stampOf = (preferences: Preferences, key: string): number => {
+    const stamp = preferences.fieldUpdatedAt?.[key];
+    if (stamp != null) return stamp;
+    return preferences.fieldUpdatedAt ? 0 : preferences.updatedAt;
+  };
+
+  const merged: Record<string, unknown> = {};
+  const keys = new Set([...Object.keys(mine), ...Object.keys(theirs)]);
+  keys.delete("updatedAt");
+  keys.delete("fieldUpdatedAt");
+  for (const key of keys) {
+    const a = stampOf(local, key);
+    const b = stampOf(remote, key);
+    if (a !== b) merged[key] = a > b ? mine[key] : theirs[key];
+    else merged[key] = JSON.stringify(mine[key] ?? null) >= JSON.stringify(theirs[key] ?? null) ? mine[key] : theirs[key];
+  }
+
+  const fieldUpdatedAt: Record<string, number> = { ...remote.fieldUpdatedAt, ...local.fieldUpdatedAt };
+  for (const [key, stamp] of Object.entries(remote.fieldUpdatedAt ?? {})) {
+    fieldUpdatedAt[key] = Math.max(stamp, fieldUpdatedAt[key] ?? 0);
+  }
+  merged.updatedAt = Math.max(local.updatedAt, remote.updatedAt);
+  if (Object.keys(fieldUpdatedAt).length > 0) merged.fieldUpdatedAt = fieldUpdatedAt;
+
   // Asignar `undefined` cuando este aparato no ha elegido nada es lo correcto:
   // lo que no se debe heredar es el valor del otro, y un `undefined` no
   // sobrevive a `JSON.stringify`, que es como el documento viaja y se guarda.
-  for (const key of DEVICE_LOCAL_PREFERENCES) preferences[key] = mine[key];
-  return preferences as unknown as Preferences;
+  for (const key of DEVICE_LOCAL_PREFERENCES) merged[key] = mine[key];
+  return merged as unknown as Preferences;
 }
 
 // Merge two profile documents. Guards: different profiles never merge (local wins);
