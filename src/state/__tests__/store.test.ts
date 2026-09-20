@@ -1528,3 +1528,55 @@ describe("registrar un vencimiento previsto", () => {
     expect(store.postRecurrence({ ruleId: rule.id, date: "2026-09-20" })).toBe(true);
   });
 });
+
+/* F5: la taxonomía personal después de que la casa se llevara lo suyo. Lo que
+ * se prueba no son los nombres —esos cambian— sino las dos promesas que los
+ * sostienen: que ningún grupo nace vacío, y que renombrar no toca el historial. */
+describe("las categorías personales bajo el reparto nuevo", () => {
+  it("ningún macrogrupo personal nace vacío ni colgante", () => {
+    const doc = freshStore().getSnapshot().document;
+    const declarados = new Set(doc.categoryGroups.map((group) => group.id));
+
+    expect(doc.categories.filter((category) => category.groupId && !declarados.has(category.groupId))).toEqual([]);
+    expect(doc.categoryGroups.filter((group) => !doc.categories.some((category) => category.groupId === group.id))).toEqual([]);
+  });
+
+  /* El id es la clave semántica: «Alimentación» pasó a «Comer fuera» y todo lo
+     registrado antes sigue resolviendo a la misma categoría. Si esto se rompe,
+     un rebrand reescribiría movimientos históricos. */
+  it("renombrar una categoría no toca el movimiento que la usa", () => {
+    const store = freshStore();
+    const account = store.getSnapshot().document.accounts[0].id;
+    expect(store.addMovement({ kind: "expense", amountMinor: 5_000, date: "2026-09-10", paymentMethod: "debit", accountId: account, categoryId: "food", behavior: "flexible" })).toBe(true);
+
+    expect(store.upsertCategory({ id: "food", name: "Comer en la calle" })).toBe(true);
+    const movement = store.getSnapshot().document.movements.find((m) => m.kind === "expense");
+
+    expect(movement && "categoryId" in movement && movement.categoryId).toBe("food");
+    expect(store.getSnapshot().document.categories.find((c) => c.id === "food")?.name).toBe("Comer en la calle");
+  });
+
+  /* «Para la casa» deja de ser un cajón suelto: lo que sale de tu bolsillo hacia
+     la casa es una clase de gasto propia, y se crea con su grupo. */
+  it("el primer gasto de la casa crea «Para la casa» dentro de su propio grupo", () => {
+    const store = freshStore();
+    const mine = store.getSnapshot().registry.activeProfileId;
+    store.createProfile("Renzo", "personal");
+    const renzo = store.getSnapshot().registry.profiles.find((p) => p.name === "Renzo")!.id;
+    store.createProfile("Casa", "shared", [mine, renzo]);
+    const casa = store.getSnapshot().registry.profiles.find((p) => p.name === "Casa")!.id;
+    store.switchProfile(mine);
+    const myAccount = store.getSnapshot().document.accounts[0].id;
+    const casaCategory = store.householdCategories(casa).find((c) => c.name === "Mercado")!.id;
+
+    expect(store.addHouseholdAdvance({
+      sharedProfileId: casa, payerProfileId: mine, amountMinor: 24_500, date: "2026-09-10",
+      sharedCategoryId: casaCategory, behavior: "flexible", instrument: { method: "debit", accountId: myAccount }
+    })).toBe(true);
+
+    const doc = store.getSnapshot().document;
+    const categoria = doc.categories.find((c) => c.name === "Para la casa");
+    expect(categoria?.groupId).toBeTruthy();
+    expect(doc.categoryGroups.some((group) => group.id === categoria?.groupId)).toBe(true);
+  });
+});

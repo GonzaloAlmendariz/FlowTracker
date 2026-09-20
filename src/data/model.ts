@@ -524,10 +524,18 @@ export const defaultPreferences = (now: number): Preferences => ({
   updatedAt: now
 });
 
+/* Los macrogrupos de una PERSONA, después de que la casa se llevara lo suyo.
+ *
+ * «Esenciales / Estilo de vida / Finanzas» describía a alguien que paga su
+ * propia vivienda y sus propios recibos. Desde que eso lo paga la casa, media
+ * taxonomía quedaba vacía y «Alimentación» ya sólo significaba comer fuera.
+ * Estos cuatro agrupan por lo que la plata HACE por ti, que es lo que queda
+ * cuando lo compartido se va a otro libro. */
 export const seedCategoryGroups = (now: number): CategoryGroup[] => [
-  { id: "g-essentials", name: "Esenciales", colorRole: "housing", emoji: "🏠", sortOrder: 0, updatedAt: now },
-  { id: "g-lifestyle", name: "Estilo de vida", colorRole: "leisure", emoji: "✨", sortOrder: 1, updatedAt: now },
-  { id: "g-finance", name: "Finanzas", colorRole: "savings", emoji: "💳", sortOrder: 2, updatedAt: now }
+  { id: "pg-yo", name: "Yo", colorRole: "health", emoji: "🧍", sortOrder: 0, updatedAt: now },
+  { id: "pg-moverme", name: "Moverme", colorRole: "transport", emoji: "🚌", sortOrder: 1, updatedAt: now },
+  { id: "pg-disfrutar", name: "Disfrutar", colorRole: "leisure", emoji: "🎉", sortOrder: 2, updatedAt: now },
+  { id: "pg-plata", name: "Mi plata", colorRole: "savings", emoji: "💳", sortOrder: 3, updatedAt: now }
 ];
 
 /* Los macrogrupos DE LA CASA, con los nombres que le puso su dueño el
@@ -560,15 +568,21 @@ export const seedHouseholdCategories = (now: number): Category[] => [
   { id: "h-veterinario", name: "Veterinario", groupId: "hg-antonia", colorRole: "health", iconKey: "health", emoji: "🩺", sortOrder: 7, updatedAt: now }
 ];
 
+/* Los ids se conservan aunque el nombre y el grupo cambien: lo guardado es una
+ * clave semántica y renombrar NUNCA debe reescribir un movimiento histórico.
+ * «Alimentación» pasa a «Comer fuera» porque eso es lo que de verdad significa
+ * desde que la comida de la casa vive en el otro libro; el id sigue siendo
+ * `food` y todo lo registrado antes sigue resolviendo. */
 export const seedCategories = (now: number): Category[] => [
-  { id: "housing", name: "Vivienda", groupId: "g-essentials", colorRole: "housing", iconKey: "housing", emoji: "🏠", budgetMinor: toMinor(1900, "PEN"), sortOrder: 0, updatedAt: now },
-  { id: "food", name: "Alimentación", groupId: "g-essentials", colorRole: "food", iconKey: "food", emoji: "🍽️", budgetMinor: toMinor(780, "PEN"), sortOrder: 1, updatedAt: now },
-  { id: "utilities", name: "Recibos", groupId: "g-essentials", colorRole: "services", iconKey: "services", emoji: "🧾", budgetMinor: toMinor(380, "PEN"), sortOrder: 2, updatedAt: now },
-  { id: "transport", name: "Transporte", groupId: "g-essentials", colorRole: "transport", iconKey: "transport", emoji: "🚌", budgetMinor: toMinor(420, "PEN"), sortOrder: 3, updatedAt: now },
-  { id: "health", name: "Salud", groupId: "g-essentials", colorRole: "health", iconKey: "health", emoji: "❤️", budgetMinor: toMinor(340, "PEN"), sortOrder: 4, updatedAt: now },
-  { id: "leisure", name: "Tiempo libre", groupId: "g-lifestyle", colorRole: "leisure", iconKey: "leisure", emoji: "🎉", budgetMinor: toMinor(460, "PEN"), sortOrder: 5, updatedAt: now },
-  { id: "education", name: "Educación", groupId: "g-lifestyle", colorRole: "education", iconKey: "education", emoji: "📚", budgetMinor: toMinor(300, "PEN"), sortOrder: 6, updatedAt: now },
-  { id: "other", name: "Otros", colorRole: "other", iconKey: "other", emoji: "•", budgetMinor: toMinor(240, "PEN"), sortOrder: 7, updatedAt: now }
+  { id: "health", name: "Salud", groupId: "pg-yo", colorRole: "health", iconKey: "health", emoji: "❤️", budgetMinor: toMinor(340, "PEN"), sortOrder: 0, updatedAt: now },
+  { id: "care", name: "Ropa y cuidado", groupId: "pg-yo", colorRole: "other", iconKey: "other", emoji: "👕", budgetMinor: toMinor(220, "PEN"), sortOrder: 1, updatedAt: now },
+  { id: "education", name: "Educación", groupId: "pg-yo", colorRole: "education", iconKey: "education", emoji: "📚", budgetMinor: toMinor(300, "PEN"), sortOrder: 2, updatedAt: now },
+  { id: "transport", name: "Transporte", groupId: "pg-moverme", colorRole: "transport", iconKey: "transport", emoji: "🚌", budgetMinor: toMinor(420, "PEN"), sortOrder: 3, updatedAt: now },
+  { id: "food", name: "Comer fuera", groupId: "pg-disfrutar", colorRole: "food", iconKey: "food", emoji: "🍽️", budgetMinor: toMinor(380, "PEN"), sortOrder: 4, updatedAt: now },
+  { id: "leisure", name: "Salidas", groupId: "pg-disfrutar", colorRole: "leisure", iconKey: "leisure", emoji: "🎉", budgetMinor: toMinor(460, "PEN"), sortOrder: 5, updatedAt: now },
+  { id: "subscriptions", name: "Suscripciones", groupId: "pg-disfrutar", colorRole: "services", iconKey: "services", emoji: "📺", budgetMinor: toMinor(120, "PEN"), sortOrder: 6, updatedAt: now },
+  { id: "fees", name: "Deudas y comisiones", groupId: "pg-plata", colorRole: "debt", iconKey: "card", emoji: "💳", budgetMinor: toMinor(180, "PEN"), sortOrder: 7, updatedAt: now },
+  { id: "other", name: "Otros", groupId: "pg-plata", colorRole: "other", iconKey: "other", emoji: "•", budgetMinor: toMinor(240, "PEN"), sortOrder: 8, updatedAt: now }
 ];
 
 export const seedIncomeSources = (now: number): IncomeSource[] => [
