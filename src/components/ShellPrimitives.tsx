@@ -1,6 +1,6 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { IconOverview } from "../visual-kit/icons";
-import { IconAdd, IconClose, IconCollapseRail, IconExpandRail, IconMore, IconSearch } from "../visual-kit/icons";
+import { IconAdd, IconCollapseRail, IconExpandRail, IconSearch } from "../visual-kit/icons";
 import { FtMark } from "./Brand";
 import { SectionTabs, type SectionTabDefinition } from "./SectionTabs";
 
@@ -132,10 +132,8 @@ export function DesktopRail<TId extends string>({
 
 
 export interface MobileTabBarProps<TId extends string = string> {
-  /** Las mismas rutas que recibe el riel, ya filtradas por perfil. */
+  /** Las mismas rutas que recibe el riel, ya filtradas por perfil. Van TODAS. */
   items: readonly DesktopRailItem<TId>[];
-  /** Los destinos diarios, en orden. El resto pasa al desbordamiento. */
-  primaryIds: readonly TId[];
   activeId: TId;
   onNavigate: (id: TId) => void;
   /** Espécimen del Kit: se muestra a cualquier anchura y sin fijarse al visor. */
@@ -144,26 +142,21 @@ export interface MobileTabBarProps<TId extends string = string> {
 
 /** Barra táctil: la navegación del teléfono, donde el riel no cabe.
  *
- *  Identidad 3.2.0 la introduce y acota su alcance: cinco huecos como mucho,
- *  cuatro destinos diarios y UN dueño de desbordamiento que alcanza todo lo
- *  demás. No duplica el riel —no coexisten, el riel está oculto aquí— ni el
- *  nivel de las pestañas contextuales, ni ofrece registrar un movimiento, que
- *  sigue siendo del botón de añadir en la barra superior.
+ *  Identidad 3.3.0. La primera versión repartía cinco huecos —cuatro destinos y
+ *  un «Más»— y al usarla en el teléfono el dueño del producto encontró que el
+ *  «Más» era una restricción, no una comodidad: cuatro destinos a la vista y
+ *  cinco escondidos tras un control que no dice qué guarda. Ahora la fila lleva
+ *  todas las rutas y **el deslizamiento es el desbordamiento**: lo que excede el
+ *  ancho se alcanza arrastrando, y nada queda detrás de un nombre.
  *
- *  Antes de esto el teléfono no tenía NINGÚN destino alcanzable tocando: todo
- *  pasaba por un control rotulado «⌘K», un idioma de teclado en una pantalla
- *  sin teclado, que además levantaba el teclado virtual sobre la lista. */
-export function MobileTabBar<TId extends string>({ items, primaryIds, activeId, onNavigate, preview = false }: MobileTabBarProps<TId>) {
-  const [moreOpen, setMoreOpen] = useState(false);
-  const moreButtonRef = useRef<HTMLButtonElement>(null);
-  const sheetRef = useRef<HTMLDivElement>(null);
-  const sheetId = useId();
-
-  const primary = primaryIds
-    .map((id) => items.find((item) => item.id === id))
-    .filter((item): item is DesktopRailItem<TId> => Boolean(item));
-  const overflow = items.filter((item) => !primary.includes(item));
-  const overflowHoldsActive = overflow.some((item) => item.id === activeId);
+ *  Lo que un deslizamiento cuesta es que no se vea que hay más, y eso se paga
+ *  aquí mismo: el destino activo se trae a la vista, la fila encaja por celdas y
+ *  el borde se desvanece para que se lea que continúa.
+ *
+ *  No duplica el riel —no conviven, el riel está oculto aquí—, ni el nivel de
+ *  las pestañas contextuales, ni ofrece registrar: eso es del botón de añadir. */
+export function MobileTabBar<TId extends string>({ items, activeId, onNavigate, preview = false }: MobileTabBarProps<TId>) {
+  const barRef = useRef<HTMLElement>(null);
 
   /* Safari de iOS ancla `position: fixed` al visor de DISEÑO, no al que se ve.
    * Con la barra dinámica del navegador desplegada, o con el teclado abierto, el
@@ -194,74 +187,35 @@ export function MobileTabBar<TId extends string>({ items, primaryIds, activeId, 
     };
   }, [preview]);
 
+  /* Sin esto la fila puede abrirse mostrando un tramo que no contiene dónde
+   * estás, que es la única forma real de perderse en una barra que se desliza. */
   useEffect(() => {
-    if (!moreOpen) return;
-    const onKey = (event: KeyboardEvent) => { if (event.key === "Escape") setMoreOpen(false); };
-    document.addEventListener("keydown", onKey);
-    // El foco entra en la hoja para que quien navega con lector o teclado no
-    // se quede detrás de ella.
-    sheetRef.current?.focus();
-    return () => document.removeEventListener("keydown", onKey);
-  }, [moreOpen]);
-
-  const close = () => { setMoreOpen(false); moreButtonRef.current?.focus(); };
-
-  const renderLink = (item: DesktopRailItem<TId>, inSheet: boolean) => {
-    const Icon = item.icon;
-    const current = item.id === activeId;
-    return (
-      <a
-        key={item.id}
-        href={item.href}
-        className={current ? "current" : undefined}
-        aria-current={current ? "page" : undefined}
-        onClick={() => { onNavigate(item.id); if (inSheet) setMoreOpen(false); }}
-      >
-        <Icon aria-hidden="true" /><span>{item.label}</span>
-      </a>
-    );
-  };
+    const current = barRef.current?.querySelector<HTMLElement>("a.current");
+    current?.scrollIntoView({ inline: "center", block: "nearest", behavior: "auto" });
+  }, [activeId, items.length]);
 
   return (
-    <>
-      <nav className={`bottom-nav ${preview ? "kit-touch-bar-preview" : ""}`.trim()} aria-label={preview ? "Espécimen de la barra táctil" : "Navegación del teléfono"}>
-        {primary.map((item) => renderLink(item, false))}
-        {overflow.length > 0 && (
-          <button
-            ref={moreButtonRef}
-            type="button"
-            className={`mobile-more ${overflowHoldsActive ? "current" : ""}`.trim()}
-            aria-expanded={moreOpen}
-            aria-controls={sheetId}
-            onClick={() => setMoreOpen((open) => !open)}
+    <nav
+      ref={barRef}
+      className={`bottom-nav ${preview ? "kit-touch-bar-preview" : ""}`.trim()}
+      aria-label={preview ? "Espécimen de la barra táctil" : "Navegación del teléfono"}
+    >
+      {items.map((item) => {
+        const Icon = item.icon;
+        const current = item.id === activeId;
+        return (
+          <a
+            key={item.id}
+            href={item.href}
+            className={current ? "current" : undefined}
+            aria-current={current ? "page" : undefined}
+            onClick={() => onNavigate(item.id)}
           >
-            <IconMore aria-hidden="true" /><span>Más</span>
-          </button>
-        )}
-      </nav>
-      {moreOpen && overflow.length > 0 && (
-        <>
-          {!preview && <button type="button" className="mobile-more-scrim" aria-label="Cerrar las demás secciones" onClick={close} />}
-          <div
-            id={sheetId}
-            ref={sheetRef}
-            className={`mobile-more-sheet ${preview ? "kit-touch-sheet-preview" : ""}`.trim()}
-            role="dialog"
-            aria-modal="true"
-            aria-label="Las demás secciones"
-            tabIndex={-1}
-          >
-            <div className="mobile-more-head">
-              <p>Las demás secciones</p>
-              <button type="button" className="icon-button" aria-label="Cerrar" onClick={close}><IconClose size={16} aria-hidden="true" /></button>
-            </div>
-            <div className="mobile-more-list">
-              {overflow.map((item) => renderLink(item, true))}
-            </div>
-          </div>
-        </>
-      )}
-    </>
+            <Icon aria-hidden="true" /><span>{item.label}</span>
+          </a>
+        );
+      })}
+    </nav>
   );
 }
 
