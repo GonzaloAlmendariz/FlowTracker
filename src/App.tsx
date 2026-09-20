@@ -694,7 +694,7 @@ function Household({ tab, doc, monthKey, members }: { tab: string; doc: ProfileD
   const active = tab === "reparto" || tab === "aportes" || tab === "acuerdos" ? tab : "resumen";
 
   return (
-    <div className="household-view" id="household-panel" role="tabpanel" aria-label={`${active === "reparto" ? "Quién pone" : active === "aportes" ? "Aportes" : active === "acuerdos" ? "Acuerdos" : "Resumen"} del hogar`}>
+    <div className="household-view" id="household-panel" role="tabpanel" aria-label={`${active === "reparto" ? "Reparto" : active === "aportes" ? "Aportes" : active === "acuerdos" ? "Acuerdos" : "Resumen"} del hogar`}>
       {active === "reparto" && (
         <div className="overview-grid route-grid">
           <div className="span-12">
@@ -1185,12 +1185,12 @@ function AnalysisView({ tab, doc, monthKey, transactions, categories, netWorth, 
         <AnalysisIndicatorsInstrument
           kpis={<>
             <KpiTile
-              label={isSharedProfile ? "Lo que la casa tiene" : "Lo que tienes"}
+              label={isSharedProfile ? "Lo que la casa tiene" : "Patrimonio neto"}
               value={factOr(hasHoldings, netWorthForCurrency?.label ?? analysisFormat.format(0))}
-              detail={!hasHoldings ? (isSharedProfile ? "La casa aún no registra ninguna cuenta" : "Aún no registras ninguna cuenta, tarjeta ni préstamo") : isSharedProfile ? "Es de sus miembros, no de la casa" : undefined}
+              detail={!hasHoldings ? (isSharedProfile ? "La casa aún no registra ninguna cuenta" : "Aún no registras ninguna cuenta, tarjeta ni préstamo") : isSharedProfile ? "Pertenece a sus integrantes" : undefined}
               trend={!isSharedProfile && nwTrend.length >= 2 && nwHasTrend ? { direction: nwUp ? "up" : "down", text: nwUp ? "en alza" : "a la baja", status: nwUp ? "success" : "danger" } : undefined}
               spark={isSharedProfile ? undefined : nwTrend.map((t) => t.minor)}
-              sparkSummary="Lo que tienes, mes a mes, en los últimos seis"
+              sparkSummary="Patrimonio neto de los últimos 6 meses"
             />
             <KpiTile
               label="Ritmo de gasto"
@@ -1209,7 +1209,7 @@ function AnalysisView({ tab, doc, monthKey, transactions, categories, netWorth, 
                 : "Este es el primer mes registrado, así que todavía no hay un mes pasado con qué compararlo"}
             />
             {accrual_.map((a) => (
-              <KpiTile key={`ac-${a.currency}`} label={`Gastado vs. pagado ${a.currency}`} value={a.accrualLabel} detail={`Ya salió: ${a.cashLabel} · entró: ${a.incomeLabel}`} />
+              <KpiTile key={`ac-${a.currency}`} label={`Devengado vs. caja ${a.currency}`} value={a.accrualLabel} detail={`Caja: ${a.cashLabel} · ingreso: ${a.incomeLabel}`} />
             ))}
           </>}
           disclaimer={disclaimerFor(isSharedProfile)}
@@ -1368,7 +1368,7 @@ function AnalysisView({ tab, doc, monthKey, transactions, categories, netWorth, 
                 unit={unitSymbol}
             values={cashLowHistory.map((point) => point.maxDrawdownMinor / 100)}
             labels={cashLowHistory.map((point) => monthLabelShort(point.month))}
-            label="Lo más bajo del mes"
+            label="Caída máxima intrames"
             color="var(--color-data-outflow)"
           />}
           pressureDaysChart={<BarDuo
@@ -1412,7 +1412,7 @@ function AnalysisView({ tab, doc, monthKey, transactions, categories, netWorth, 
                 cumulative={incomeSources.map((point) => point.cumulativePercent)}
                 labels={incomeSources.map((point) => point.sourceId === "__other__" ? "Otros" : sourceName.get(point.sourceId) ?? "Fuente")}
                 amountLabels={incomeSources.map((point) => formatMoney(point.amountMinor, analysisCurrency))}
-                caption="De dónde viene la mayor parte"
+                caption="Concentración por fuente de ingreso"
                 itemLabel="Fuente"
                 description="Participación y participación acumulada del ingreso por fuente registrada."
                 shareLabel="Parte del ingreso"
@@ -1623,7 +1623,7 @@ function AnalysisView({ tab, doc, monthKey, transactions, categories, netWorth, 
           ariaLabel="Ritmo temporal y fechas financieras conocidas"
           className="analysis-temporal-workspace"
           kpis={<>
-            <KpiTile label="Ciclos con datos" value={String(pressureMatrix[0]?.observedMonths ?? 0)} detail="ciclos completos en el mapa" />
+            <KpiTile label="Ciclos observados" value={String(pressureMatrix[0]?.observedMonths ?? 0)} detail="ciclos completos en el mapa" />
             {(() => {
               const outflowEvents = cashForecast.events.filter((event) => event.kind !== "income");
               const outflowMinor = outflowEvents.reduce((sum, event) => sum + event.amountMinor, 0);
@@ -1673,7 +1673,7 @@ function AnalysisView({ tab, doc, monthKey, transactions, categories, netWorth, 
                   cumulative={highSpendDays.map((point) => point.cumulativePercent)}
                   labels={highSpendDays.map((point) => point.date === "__other__" ? "Otros días" : dayMonthLabel(point.date))}
                   amountLabels={highSpendDays.map((point) => formatMoney(point.amountMinor, analysisCurrency))}
-                  caption="Los días que más pesan"
+                  caption="Concentración del gasto por fecha"
                   itemLabel="Fecha"
                   description="Participación y participación acumulada del gasto por fecha registrada."
                 />
@@ -1794,7 +1794,7 @@ function ExchangeRateRow({ rate, onChange }: { rate?: ManualFxRate; onChange: (r
 
   const detail = rate?.rates.USD != null
     ? `1 USD = S/ ${rate.rates.USD} · declarado el ${rate.asOf}`
-    : "Aún no lo pones, así que los totales en dólares no se convierten";
+    : "Sin definir: los totales en dólares no se convierten";
 
   return (
     <>
@@ -1852,9 +1852,9 @@ function SettingsView({ tab, document, motion, compact, theme, startDayOfMonth, 
     <div className="settings-grid" id="settings-panel" role="tabpanel" aria-label={`${tabsForRoute("settings").find((item) => item.id === tab)?.label ?? "Apariencia"} de Ajustes`}>
       {tab === "apariencia" && <div className="settings-main">
         <section className="paper-section route-surface settings-section">
-          <SectionHeading eyebrow="CÓMO SE VE" title="Tema, movimiento y densidad" />
+          <SectionHeading eyebrow="EXPERIENCIA" title="Vista y movimiento" />
           <SettingRow icon={IconOverview} title="Tema oscuro" detail="Cambia entre claro y oscuro"><Toggle checked={theme === "dark"} onChange={(v) => setTheme(v ? "dark" : "light")} label="Activar tema oscuro" /></SettingRow>
-          <SettingRow icon={IconSettings} title="Menos animación" detail="Reduce trazos y transiciones"><Toggle checked={motion} onChange={setMotion} label="Activar movimiento" /></SettingRow>
+          <SettingRow icon={IconSettings} title="Movimiento funcional" detail="Reduce trazos y transiciones si lo necesitas"><Toggle checked={motion} onChange={setMotion} label="Activar movimiento" /></SettingRow>
           <SettingRow icon={IconFilter} title="Densidad compacta" detail="Muestra más movimientos por pantalla"><Toggle checked={compact} onChange={setCompact} label="Activar vista compacta" /></SettingRow>
         </section>
       </div>}
@@ -1867,8 +1867,8 @@ function SettingsView({ tab, document, motion, compact, theme, startDayOfMonth, 
           onRename={(profileId, name) => store.upsertProfile({ id: profileId, name })}
         />
         <section className="paper-section route-surface settings-section">
-          <SectionHeading eyebrow="TU MONEDA" title="Cómo se cuenta tu plata" />
-          <SettingRow icon={IconBalance} title="Moneda" detail="Sol peruano, la moneda de este perfil"><span className="setting-value">PEN</span></SettingRow>
+          <SectionHeading eyebrow="FORMATO LOCAL" title="Reglas del perfil" />
+          <SettingRow icon={IconBalance} title="Moneda" detail="Sol peruano, configuración local del producto"><span className="setting-value">PEN</span></SettingRow>
           <ExchangeRateRow rate={manualFxRate} onChange={setManualFxRate} />
           {currencies.length > 1 && (
             <SettingRow

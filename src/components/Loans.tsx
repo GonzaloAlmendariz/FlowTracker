@@ -73,7 +73,7 @@ export function LoansView({ doc }: { doc: ProfileDocument }) {
           ) : (
             <div className="panel-empty">
               <strong>Aún no hay préstamos</strong>
-              <span>Registra un préstamo vehicular, hipotecario o personal para que se descuente de lo que tienes.</span>
+              <span>Registra un préstamo vehicular, hipotecario o personal para que tu patrimonio neto lo descuente.</span>
             </div>
           )}
         </div>

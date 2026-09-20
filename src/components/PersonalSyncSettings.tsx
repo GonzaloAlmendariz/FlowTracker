@@ -115,7 +115,7 @@ export function PersonalSyncSettings({ profile, document }: { profile?: Profile;
 
   if (profile?.kind === "shared") return (
     <section className="paper-section route-surface settings-section personal-sync-settings">
-      <SectionHeading eyebrow="DESDE EL TELÉFONO" title="Solo para perfiles personales" />
+      <SectionHeading eyebrow="CAPTURA MÓVIL" title="Solo para perfiles personales" />
       <p>La captura desde teléfono no modifica espacios compartidos ni sus movimientos.</p>
     </section>
   );

@@ -407,7 +407,7 @@ export class FlowStore {
   addContribution(input: { amountMinor: Minor; date: string; fromAccountId: string; toProfileId: string; toAccountId?: string; note?: string; fromProfileId?: string }): boolean {
     const active = this.snapshot.document;
     const payerProfileId = input.fromProfileId ?? active.profileId;
-    if (input.toProfileId === payerProfileId) return this.reject("Un aporte va hacia otro perfil, no hacia este mismo.");
+    if (input.toProfileId === payerProfileId) return this.reject("Un aporte debe dirigirse a otro perfil.");
     const target = active.profileId === input.toProfileId ? active : this.repo.loadProfile(input.toProfileId);
     if (!target) return this.reject("No se encontró el perfil que recibe el aporte.");
     // The payer's book may not live on this device: with two people, only its owner
@@ -633,7 +633,7 @@ export class FlowStore {
     shareMedium?: boolean;
   }): boolean {
     const active = this.snapshot.document;
-    if (input.sharedProfileId === input.payerProfileId) return this.reject("Un adelanto va de una persona hacia la casa, no hacia sí misma.");
+    if (input.sharedProfileId === input.payerProfileId) return this.reject("Un adelanto debe dirigirse a la casa.");
     const sharedProfile = this.snapshot.registry.profiles.find((candidate) => candidate.id === input.sharedProfileId);
     if (sharedProfile?.kind !== "shared") return this.reject("El perfil que recibe el adelanto no es un perfil compartido.");
     if (!(sharedProfile.linkedProfileIds ?? []).includes(input.payerProfileId)) return this.reject("Quien adelanta no es miembro de este hogar.");

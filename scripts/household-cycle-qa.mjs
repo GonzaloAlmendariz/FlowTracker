@@ -166,7 +166,7 @@ const entrarIgual = async (hash) => {
 await entrarIgual("#hogar/resumen");
 const enResumen = await paginaIgual.evaluate(() => [...document.querySelectorAll(".household-members li")]
   .map((li) => ({ quien: li.querySelector("strong")?.textContent?.trim(),
-    toca: (li.querySelector("small")?.textContent ?? "").replace(/^le toca poner:\s*/, "").trim() })));
+    toca: (li.querySelector("small")?.textContent ?? "").replace(/^Le corresponde:\s*/, "").trim() })));
 await entrarIgual("#hogar/reparto");
 const enQuienPone = await paginaIgual.evaluate(() => [...document.querySelectorAll(".household-table tbody tr")]
   .map((tr) => ({ quien: tr.querySelector("th")?.textContent?.trim(), toca: tr.querySelectorAll("td")[0]?.textContent?.trim() })));
