@@ -102,8 +102,11 @@ for (const width of PHONES) {
   await enter(page, "#inicio/tarjetas");
   const bar = await page.evaluate((min) => {
     const top = document.querySelector(".topbar");
-    const small = [...top.querySelectorAll("button")]
+    const small = [...top.querySelectorAll("button, a")]
       .map((node) => { const r = node.getBoundingClientRect(); return { name: (node.getAttribute("aria-label") || node.textContent || "").trim().slice(0, 28), width: Math.round(r.width), height: Math.round(r.height) }; })
+      // Lo que no se ve no es un objetivo táctil: un control oculto mide 0x0 y
+      // medirlo sólo produce un rojo que no le importa a ningún pulgar.
+      .filter((item) => item.width > 0 && item.height > 0)
       .filter((item) => item.width < min || item.height < min);
     return { undersized: small, overflows: top.scrollWidth > top.clientWidth + 1, docScroll: document.documentElement.scrollWidth, inner: innerWidth };
   }, TOUCH_MIN);
@@ -225,6 +228,15 @@ for (const width of PHONES) {
   record("phone-every-route-in-the-bar", missing.length === 0 && escondidas === 0,
     { direct, missing, controlesQueEsconden: escondidas, expected });
 
+  // Identidad 3.5.0: los destinos viven en el hueco de la barra superior, que
+  // era un vacío; el pulgar se queda con los subgrupos, que es lo que de verdad
+  // se cambia dentro de una tarea.
+  const dondeViven = await page.evaluate(() => {
+    const nav = document.querySelector(".bottom-nav");
+    return { enLaSuperior: Boolean(nav?.closest(".topbar")), posicion: nav ? getComputedStyle(nav).position : null };
+  });
+  record("phone-destinations-live-in-the-topbar", dondeViven.enLaSuperior && dondeViven.posicion === "static", dondeViven);
+
   // Se desliza de verdad, y el borde cuenta que continúa.
   const fila = await bar.evaluate((node) => {
     const style = getComputedStyle(node);
@@ -245,18 +257,33 @@ for (const width of PHONES) {
   });
   record("phone-active-destination-in-view", activa.visible, activa);
 
-  // Los subgrupos, la misma regla: una fila que se desliza, no un bloque que
-  // desplaza el contenido antes de que se lea una cifra.
+  // Los subgrupos, en la zona del pulgar: una fila que se desliza, no un bloque
+  // dentro del contenido que empujaba la primera cifra fuera de la pantalla.
   await page.goto(`${baseUrl}/#analisis/indicadores`, { waitUntil: "networkidle" });
   await page.waitForTimeout(350);
   const sub = await page.evaluate(() => {
-    const tabs = document.querySelector(".compact-subtabs");
+    const tabs = document.querySelector(".main-content > .compact-subtabs");
     if (!tabs) return { hay: false };
     const style = getComputedStyle(tabs);
-    return { hay: true, alto: Math.round(tabs.getBoundingClientRect().height), porcentajeDePantalla: Math.round((tabs.getBoundingClientRect().height / innerHeight) * 100),
-      wrap: style.flexWrap, overflowX: style.overflowX };
+    const rect = tabs.getBoundingClientRect();
+    const conIcono = [...tabs.querySelectorAll("button svg")].filter((svg) => getComputedStyle(svg).display !== "none").length;
+    return { hay: true, conIcono, centrado: style.justifyContent.includes("center"), alto: Math.round(rect.height),
+      porcentajeDePantalla: Math.round((rect.height / innerHeight) * 100),
+      abajo: Math.round(rect.bottom) >= innerHeight - 1, fijo: style.position === "fixed",
+      desliza: tabs.scrollWidth > tabs.clientWidth + 2 || tabs.children.length > 0,
+      overflowX: style.overflowX };
   });
-  record("phone-subtabs-are-one-row", sub.hay && sub.wrap === "nowrap" && /auto|scroll/.test(sub.overflowX) && sub.porcentajeDePantalla <= 15, sub);
+  record("phone-subtabs-in-the-thumb-zone",
+    sub.hay && sub.abajo && sub.fijo && /auto|scroll/.test(sub.overflowX) && sub.porcentajeDePantalla <= 12
+    // Regla del dueño del producto: los iconos son de los destinos; los
+    // subgrupos van sin icono y centrados.
+    && sub.conIcono === 0 && sub.centrado, sub);
+
+  // Y no aparecen donde no hay ninguno: una barra vacía es una barra que miente.
+  await page.goto(`${baseUrl}/#hogar/resumen`, { waitUntil: "networkidle" });
+  await page.waitForTimeout(300);
+  const conTabs = await page.evaluate(() => document.querySelectorAll(".main-content > .compact-subtabs button").length);
+  record("phone-subtabs-only-when-there-are-any", conTabs === 3, { enHogar: conTabs });
   await context.close();
 }
 

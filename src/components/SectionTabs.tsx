@@ -1,4 +1,5 @@
 import { useRef, type KeyboardEvent } from "react";
+import { useEdgeFade } from "./ShellPrimitives";
 import type { IconOverview } from "../visual-kit/icons";
 
 export type SectionTabsVariant = "compact" | "rail";
@@ -29,6 +30,8 @@ export function SectionTabs<TId extends string>({
   variant = "compact"
 }: SectionTabsProps<TId>) {
   const refs = useRef<Array<HTMLButtonElement | null>>([]);
+  const listRef = useRef<HTMLDivElement>(null);
+  useEdgeFade(listRef);
   const selectedIndex = tabs.findIndex((tab) => tab.id === value);
   const rovingIndex = selectedIndex >= 0 ? selectedIndex : 0;
 
@@ -53,6 +56,7 @@ export function SectionTabs<TId extends string>({
 
   return (
     <div
+      ref={listRef}
       className={rootClass}
       role="tablist"
       aria-label={ariaLabel}

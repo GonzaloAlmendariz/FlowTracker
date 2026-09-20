@@ -577,7 +577,7 @@ export default function App() {
 
   return (
     <MotionConfig reducedMotion="user" skipAnimations={!motion}>
-      <div className={`app-shell ${railCollapsed ? "rail-collapsed" : ""}`} data-domain={route}>
+      <div className={`app-shell ${railCollapsed ? "rail-collapsed" : ""}`} data-domain={route} data-subtabs={visibleSectionTabs(route)?.length ? "true" : undefined}>
       <DesktopRail
         items={availableNavItems}
         activeId={route}
@@ -594,9 +594,7 @@ export default function App() {
         onOpenProfiles={openProfileHub}
       />
 
-      <MobileTabBar items={availableNavItems} activeId={route} onNavigate={navigate} />
-
-      <DesktopAccessibilityToolbar profileInitials={activeProfileInitials} profileName={activeProfileName} onHome={() => navigate(isSharedProfile ? SHARED_HOME : "overview")} onOpenCommand={() => setCmdOpen(true)} onAdd={() => openMovement("expense")} onOpenProfiles={openProfileHub} />
+      <DesktopAccessibilityToolbar destinations={<MobileTabBar items={availableNavItems} activeId={route} onNavigate={navigate} />} profileInitials={activeProfileInitials} profileName={activeProfileName} onHome={() => navigate(isSharedProfile ? SHARED_HOME : "overview")} onOpenCommand={() => setCmdOpen(true)} onAdd={() => openMovement("expense")} onOpenProfiles={openProfileHub} />
 
       <main className="main-content" id="main-content">
         {snapshot.notice && (
