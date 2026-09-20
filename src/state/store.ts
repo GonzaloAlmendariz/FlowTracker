@@ -656,6 +656,7 @@ export class FlowStore {
     // advances out of the payer's own category figures. So the fallback anchors it on
     // one personal category named for what the row actually is, created once.
     let privateCategories = privateBase?.categories;
+    let privateGroups = privateBase?.categoryGroups;
     const privateCategoryId = (() => {
       if (!privateBase) return undefined;
       const live = (id?: string) => id != null && privateBase.categories.some((c) => c.id === id && c.deletedAt == null && !c.archived);
@@ -664,6 +665,9 @@ export class FlowStore {
       const existing = privateBase.categories.find((c) => c.id === HOUSEHOLD_ADVANCE_CATEGORY_ID && c.deletedAt == null);
       if (existing) return existing.id;
       privateCategories = [...privateBase.categories, householdAdvanceCategory(t)];
+      if (!privateBase.categoryGroups.some((group) => group.id === HOUSEHOLD_ADVANCE_GROUP_ID && group.deletedAt == null)) {
+        privateGroups = [...privateBase.categoryGroups, householdAdvanceGroup(t)];
+      }
       return HOUSEHOLD_ADVANCE_CATEGORY_ID;
     })();
 
@@ -699,7 +703,7 @@ export class FlowStore {
       movements: [stamp(sharedExpense), stamp(replenish), ...prepared.document.movements]
     };
     const privateDocument = privateBase && privateLeg
-      ? { ...privateBase, categories: privateCategories ?? privateBase.categories, movements: [stamp(privateLeg), ...privateBase.movements] }
+      ? { ...privateBase, categories: privateCategories ?? privateBase.categories, categoryGroups: privateGroups ?? privateBase.categoryGroups, movements: [stamp(privateLeg), ...privateBase.movements] }
       : undefined;
 
     // Commit the active book last, so a failure there can still undo the other one.
@@ -1443,9 +1447,24 @@ function mediumOf(
  *  row is — money this person put up for the house — so their own book reads true even
  *  though `isOwnSpend` keeps it out of their category totals. */
 const HOUSEHOLD_ADVANCE_CATEGORY_ID = "para-la-casa";
+/* Su propio macrogrupo, y no un cajón suelto: lo que sale de tu bolsillo hacia
+ * la casa es una clase de gasto distinta de las tuyas, y ponerla bajo «Sin
+ * categoría» la escondía justo donde más importa mirarla. Se crean los dos a la
+ * vez porque un grupo sin categoría es el mismo defecto que se acaba de
+ * arreglar en el libro de la casa. */
+const HOUSEHOLD_ADVANCE_GROUP_ID = "pg-casa";
+const householdAdvanceGroup = (at: number): CategoryGroup => ({
+  id: HOUSEHOLD_ADVANCE_GROUP_ID,
+  name: "Casa",
+  colorRole: "housing",
+  emoji: "🏠",
+  sortOrder: -1,
+  updatedAt: at
+});
 const householdAdvanceCategory = (at: number): Category => ({
   id: HOUSEHOLD_ADVANCE_CATEGORY_ID,
   name: "Para la casa",
+  groupId: HOUSEHOLD_ADVANCE_GROUP_ID,
   colorRole: "other",
   iconKey: "housing",
   emoji: "🏠",
