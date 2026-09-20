@@ -216,7 +216,7 @@ export class HouseholdSyncController {
   /** Acto 3 · El anfitrión admite a quien pidió entrar y le sella la clave. */
   async grantFromJoinCode(joinCode: string): Promise<string> {
     const config = await loadHouseholdConfig();
-    if (!config || config.role !== "host") throw new Error("Sólo quien creó el espacio de la casa puede admitir a alguien.");
+    if (!config || config.role !== "host") throw new Error("Sólo desde el aparato donde se creó el espacio se puede sumar a alguien.");
     if (!config.rawWorkspaceKey) throw new Error("Este aparato no guarda la clave con la que sellar la invitación.");
     const { request } = await decodeJoinCode(joinCode);
     const now = Date.now();
