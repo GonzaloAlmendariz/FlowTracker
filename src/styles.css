@@ -2297,6 +2297,11 @@ button svg,
      con el tope de 34vw se salía 2 px de su propio borde. Estos topes dan lo
      que mide «Septiembre 2026» a 390 px; a 320 el nombre cede con puntos
      suspensivos y el rango de abajo sigue diciendo la verdad entera. */
+  /* Con el dedo, 44 px: el día de inicio del ciclo se quedaba en 36. El botón
+     del mes lleva su propia regla al final del archivo, porque aquí empataría
+     en especificidad con `.month-label:has(.month-label-range)` y perdería por
+     estar declarada antes — un `@media` no añade especificidad. */
+  .setting-period-select .select-button { min-height: var(--kit-touch-target); }
   .page-intro .month-selector:has(.month-label-range) { max-width: 68vw; }
   .page-intro .month-label:has(.month-label-range) { max-width: 46vw; }
   .metrics-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -5037,6 +5042,14 @@ html[data-text-zoom="high"] .dialog-actions > span { grid-column: 1; }
    el 1, porque entonces el nombre del mes ya lo dice todo. */
 .month-label-text { display: flex; flex-direction: column; align-items: center; justify-content: center; min-width: 0; line-height: 1.2; }
 .month-label:has(.month-label-range) { height: auto; min-height: var(--kit-period-pill-height); padding-block: var(--space-1); }
+
+/* Tiene que ir DESPUÉS de la regla de arriba, con la que empata en
+   especificidad: en el teléfono el botón del mes es un objetivo táctil y 34 px
+   (o 40 con el rango) están por debajo del mínimo que el producto ya exige
+   dentro del diálogo de un gasto. */
+@media (max-width: 760px) {
+  .page-intro .month-label { min-height: var(--kit-touch-target); }
+}
 .month-label-range { display: block; color: var(--color-ink-muted); font: var(--text-micro) var(--font-body); letter-spacing: 0; text-transform: none; white-space: nowrap; }
 .household-cycle-row { display: grid; grid-template-columns: minmax(0, var(--kit-field-track-sm)) minmax(0, 1fr); align-items: end; gap: var(--space-4); }
 .household-cycle-row p { margin: 0 0 var(--space-2); color: var(--color-ink-muted); font: var(--text-note) var(--font-body); }

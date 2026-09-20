@@ -29,6 +29,7 @@
     "qa:contrast": "node scripts/contrast-qa.mjs",
     "qa:empty": "node scripts/empty-profile-qa.mjs",
     "qa:phone": "node scripts/phone-qa.mjs",
+    "qa:safari": "node scripts/safari-qa.mjs",
     "qa:hogar": "node scripts/household-qa.mjs",
     "qa:ciclo": "node scripts/household-cycle-qa.mjs",
     "qa:behavior": "node scripts/behavior-smoke.mjs",
