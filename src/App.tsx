@@ -757,11 +757,12 @@ function Household({ tab, doc, monthKey, members }: { tab: string; doc: ProfileD
                  mientras la composición justo debajo sumaba 1.834, porque lo
                  pagado desde la cuenta común no lleva `paidBy` y caía fuera. Dos
                  números para la misma pregunta en una pantalla. */
-              emptyReason={month.sharedMinor + month.unattributedMinor === 0 && positions.every((position) => position.advancedMinor === 0 && position.contributedMinor === 0)
+              emptyReason={month.sharedMinor + month.unattributedMinor + month.fromCommonMinor === 0 && positions.every((position) => position.advancedMinor === 0 && position.contributedMinor === 0)
                 ? "Cuando alguno registre un gasto de la casa, aquí aparecerá cuánto costó, quién lo puso y cómo queda el reparto."
                 : undefined}
-              costLabel={formatMoney(month.sharedMinor + month.unattributedMinor, month.currency)}
+              costLabel={formatMoney(month.sharedMinor + month.unattributedMinor + month.fromCommonMinor, month.currency)}
               unattributedLabel={month.unattributedMinor > 0 ? formatMoney(month.unattributedMinor, month.currency) : undefined}
+              fromCommonLabel={month.fromCommonMinor > 0 ? formatMoney(month.fromCommonMinor, month.currency) : undefined}
               members={positions.map((position) => ({
                 id: position.profileId,
                 name: nameOf.get(position.profileId) ?? "Perfil",
@@ -934,10 +935,12 @@ function Overview({ tab, doc, monthKey, transactions, categories, totals, househ
                   const homeMonth = householdMonth(doc, monthKey, memberIds);
                   const homePositions = householdPositions(doc, memberIds);
                   return <HouseholdBand
-                    emptyReason={homeMonth.sharedMinor + homeMonth.unattributedMinor === 0 && homePositions.every((position) => position.advancedMinor === 0 && position.contributedMinor === 0)
+                    emptyReason={homeMonth.sharedMinor + homeMonth.unattributedMinor + homeMonth.fromCommonMinor === 0 && homePositions.every((position) => position.advancedMinor === 0 && position.contributedMinor === 0)
                       ? "Cuando alguno registre un gasto de la casa, aquí aparecerá cuánto costó, quién lo puso y cómo queda el reparto."
                       : undefined}
-                    costLabel={formatMoney(homeMonth.sharedMinor + homeMonth.unattributedMinor, "PEN")}
+                    costLabel={formatMoney(homeMonth.sharedMinor + homeMonth.unattributedMinor + homeMonth.fromCommonMinor, "PEN")}
+                    fromCommonLabel={homeMonth.fromCommonMinor > 0 ? formatMoney(homeMonth.fromCommonMinor, "PEN") : undefined}
+                    unattributedLabel={homeMonth.unattributedMinor > 0 ? formatMoney(homeMonth.unattributedMinor, "PEN") : undefined}
                     members={homePositions.map((position) => ({
                       id: position.profileId,
                       name: members.find((member) => member.id === position.profileId)?.name ?? "Perfil",
