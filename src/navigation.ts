@@ -4,6 +4,56 @@ export type RouteId = "overview" | "hogar" | "ingresos" | "gastos" | "cuentas" |
  *  profile is active. On a personal profile the stable eight stay exactly eight. */
 export const SHARED_PROFILE_ROUTES: readonly RouteId[] = ["hogar"];
 
+/** Identidad 3.4.0: un perfil compartido NO hereda los destinos personales.
+ *
+ *  La casa llegó como una novena ruta colgada de una carcasa personal, y eso la
+ *  convirtió en una persona con compañeros de piso: se le ofrecían fuentes de
+ *  ingreso que no puede tener, tarjetas que son de sus miembros, medios de pago
+ *  que el modelo le prohíbe y metas que nadie le pidió guardar. La capa de datos
+ *  ya lo decía —`seedHouseholdDocument` nace sin cuentas, sin fuentes y sin
+ *  medios—; la navegación no se había enterado.
+ *
+ *  Cada destino que se va es uno que la casa no puede contestar sin mentir. Cada
+ *  uno que se queda es uno cuya pregunta le pertenece. El perfil personal no se
+ *  toca: sus ocho siguen siendo ocho. */
+export interface SharedRouteShape {
+  id: RouteId;
+  /** Cuando la casa llama distinto a lo mismo. */
+  label?: string;
+  /** Subconjunto de pestañas, en este orden. Sin esto, van todas. */
+  tabs?: readonly string[];
+}
+
+export const SHARED_NAVIGATION: readonly SharedRouteShape[] = [
+  { id: "hogar" },
+  { id: "gastos" },
+  // Una sola cuenta, nombrada por lo que es. Sin «Medios»: bajo ADR-0009 el Yape
+  // o la tarjeta de quien paga viven en SU libro y la casa nunca los nombra.
+  { id: "cuentas", label: "Cuenta común", tabs: ["resumen", "movimientos"] },
+  // Recortado a lo que la casa tiene noción de contestar: fuera Ingresos (recibe
+  // aportes, no sueldo), Compras, Crédito y metas, y Presupuesto —que vive en
+  // Gastos y aquí sólo repetía el nombre de otro destino—.
+  { id: "analisis", tabs: ["indicadores", "tendencias", "patrones-gasto", "ritmo-fechas", "reportes"] },
+  { id: "settings" }
+];
+
+/** La casa abre en la casa. `overview` es el inicio de una persona. */
+export const SHARED_HOME: RouteId = "hogar";
+
+const sharedById = new Map<RouteId, SharedRouteShape>(SHARED_NAVIGATION.map((item) => [item.id, item]));
+
+export const isSharedDestination = (route: RouteId): boolean => sharedById.has(route);
+
+/** Cómo se llama un destino en la casa. */
+export const sharedLabelFor = (route: RouteId, fallback: string): string => sharedById.get(route)?.label ?? fallback;
+
+/** Qué pestañas ve la casa en un destino, en el orden que ella declara. */
+export const sharedTabsFor = <T extends { id: string }>(route: RouteId, tabs: readonly T[]): readonly T[] => {
+  const allowed = sharedById.get(route)?.tabs;
+  if (!allowed) return tabs;
+  return allowed.map((id) => tabs.find((tab) => tab.id === id)).filter((tab): tab is T => Boolean(tab));
+};
+
 
 export interface NavigationTab {
   id: string;
@@ -103,6 +153,15 @@ export const NAVIGATION: readonly RouteDefinition[] = [
     ]
   }
 ] as const;
+
+/** Lo que la casa llama distinto. Lo que no está aquí se lee igual que en un
+ *  perfil personal, porque la pregunta es la misma. */
+export const SHARED_ROUTE_TITLES: Partial<Record<RouteId, { eyebrow: string; title: string; subtitle: string }>> = {
+  cuentas: { eyebrow: "CUENTA COMÚN", title: "La cuenta de la casa", subtitle: "Saldo de la cuenta mancomunada y su caja." },
+  gastos: { eyebrow: "GASTOS", title: "Gastos de la casa", subtitle: "Movimientos y categorías propias de la casa." },
+  analisis: { eyebrow: "ANÁLISIS", title: "Análisis de la casa", subtitle: "En qué se fue y a qué ritmo." },
+  settings: { eyebrow: "PREFERENCIAS", title: "Ajustes", subtitle: "Reparto, integrantes y respaldos." }
+};
 
 export const ROUTE_TITLES: Record<RouteId, { eyebrow: string; title: string; subtitle: string }> = {
   overview: { eyebrow: "INICIO", title: "Resumen del mes", subtitle: "Tarjetas, saldos y calendario del mes." },

@@ -90,7 +90,13 @@ import { parseBackup } from "./data/schema";
 import {
   NAVIGATION,
   SHARED_PROFILE_ROUTES,
+  SHARED_HOME,
+  SHARED_NAVIGATION,
+  SHARED_ROUTE_TITLES,
   ROUTE_TITLES,
+  isSharedDestination,
+  sharedLabelFor,
+  sharedTabsFor,
   defaultTabForRoute,
   isMonthScoped,
   parseNavigationHash,
@@ -311,8 +317,18 @@ export default function App() {
   // switch and would leave you standing in an empty shell of a route that no longer is.
   useEffect(() => {
     const active = snapshot.registry.profiles.find((profile) => profile.id === snapshot.registry.activeProfileId);
-    if (!SHARED_PROFILE_ROUTES.includes(route) || active?.kind === "shared") return;
-    window.location.hash = serializeNavigation("overview", tabMemory.current.overview);
+    const shared = active?.kind === "shared";
+    /* Identidad 3.4.0: la casa no hereda los destinos personales, así que el
+       corte va en los dos sentidos. Ausente significa inalcanzable TAMBIÉN por
+       hash: dejar uno accesible planta a alguien en una ruta que la casa no
+       puede llenar. */
+    if (shared && !isSharedDestination(route)) {
+      window.location.hash = serializeNavigation(SHARED_HOME, tabMemory.current[SHARED_HOME]);
+      return;
+    }
+    if (!shared && SHARED_PROFILE_ROUTES.includes(route)) {
+      window.location.hash = serializeNavigation("overview", tabMemory.current.overview);
+    }
   }, [route, snapshot.registry]);
 
   useEffect(() => {
@@ -500,7 +516,8 @@ export default function App() {
     </MotionConfig>
   );
 
-  const activeProfileName = snapshot.registry.profiles.find((profile) => profile.id === snapshot.registry.activeProfileId)?.name.trim() || "Personal";
+  const activeProfile = snapshot.registry.profiles.find((profile) => profile.id === snapshot.registry.activeProfileId);
+  const activeProfileName = activeProfile?.name.trim() || "Personal";
   const activeProfileCurrency = snapshot.registry.profiles.find((profile) => profile.id === snapshot.registry.activeProfileId)?.currency ?? "PEN";
   // Who shares this ledger. Empty on a personal profile, which is what keeps the
   // "who paid / how it divides" question out of a dialog where it means nothing.
@@ -520,9 +537,16 @@ export default function App() {
     .map((part) => part[0] ?? "")
     .join("")
     .toLocaleUpperCase("es-PE") || "P";
+  const isSharedProfile = activeProfile?.kind === "shared";
+  const visibleSectionTabs = (id: RouteId) => {
+    const tabs = sectionTabs[id];
+    if (!tabs) return tabs;
+    return isSharedProfile ? sharedTabsFor(id, tabs) : tabs;
+  };
+  const baseRouteTitle = (isSharedProfile && SHARED_ROUTE_TITLES[route]) || ROUTE_TITLES[route];
   const routeTitle = route === "cuentas" && subTab === "movimientos"
-    ? { ...ROUTE_TITLES.cuentas, subtitle: "Entradas, salidas y transferencias entre tus cuentas." }
-    : ROUTE_TITLES[route];
+    ? { ...baseRouteTitle, subtitle: isSharedProfile ? "Entradas y salidas de la cuenta de la casa." : "Entradas, salidas y transferencias entre tus cuentas." }
+    : baseRouteTitle;
 
   if (profileHubOpen) return (
     <MotionConfig reducedMotion="user" skipAnimations={!motion}>
@@ -538,9 +562,18 @@ export default function App() {
   /* Un solo mapa de rutas para las dos navegaciones. El riel y la barra táctil
      nunca se muestran a la vez —el riel se oculta por debajo de 760px— así que
      no duplican nada: son la misma lista dicha en dos composiciones. */
-  const availableNavItems = navItems
-    .filter((item) => !SHARED_PROFILE_ROUTES.includes(item.id) || householdMembers.length > 0)
-    .map((item) => ({ ...item, href: serializeNavigation(item.id, tabMemory.current[item.id]), tabs: sectionTabs[item.id], panelId: sectionPanelIds[item.id] }));
+  /* En la casa la lista la declara SHARED_NAVIGATION, en su propio orden; en un
+     perfil personal siguen siendo los ocho de siempre. */
+  const availableNavItems = (isSharedProfile
+    ? SHARED_NAVIGATION.map((shape) => navItems.find((item) => item.id === shape.id)).filter((item): item is typeof navItems[number] => Boolean(item))
+    : navItems.filter((item) => !SHARED_PROFILE_ROUTES.includes(item.id))
+  ).map((item) => ({
+    ...item,
+    label: isSharedProfile ? sharedLabelFor(item.id, item.label) : item.label,
+    href: serializeNavigation(item.id, tabMemory.current[item.id]),
+    tabs: visibleSectionTabs(item.id),
+    panelId: sectionPanelIds[item.id]
+  }));
 
   return (
     <MotionConfig reducedMotion="user" skipAnimations={!motion}>
@@ -550,7 +583,7 @@ export default function App() {
         activeId={route}
         activeTab={subTab}
         collapsed={railCollapsed}
-        homeHref={serializeNavigation("overview", "tarjetas")}
+        homeHref={serializeNavigation(isSharedProfile ? SHARED_HOME : "overview", isSharedProfile ? undefined : "tarjetas")}
         profileName={activeProfileName}
         profileInitials={activeProfileInitials}
         onNavigate={navigate}
@@ -563,7 +596,7 @@ export default function App() {
 
       <MobileTabBar items={availableNavItems} activeId={route} onNavigate={navigate} />
 
-      <DesktopAccessibilityToolbar profileInitials={activeProfileInitials} profileName={activeProfileName} onHome={() => navigate("overview")} onOpenCommand={() => setCmdOpen(true)} onAdd={() => openMovement("expense")} onOpenProfiles={openProfileHub} />
+      <DesktopAccessibilityToolbar profileInitials={activeProfileInitials} profileName={activeProfileName} onHome={() => navigate(isSharedProfile ? SHARED_HOME : "overview")} onOpenCommand={() => setCmdOpen(true)} onAdd={() => openMovement("expense")} onOpenProfiles={openProfileHub} />
 
       <main className="main-content" id="main-content">
         {snapshot.notice && (
@@ -576,7 +609,7 @@ export default function App() {
         {queryState === "offline" && <StatusBanner tone="info" icon={IconOffline}>Sin conexión. Estás viendo los datos guardados en este navegador.</StatusBanner>}
         {queryState === "error" && <StatusBanner tone="error" action={{ label: "Reintentar", onAction: recoverFromFixtureError }}>No pudimos actualizar una fuente. Tus datos guardados siguen disponibles.</StatusBanner>}
         <PageIntro {...routeTitle} monthScoped={isMonthScoped(route, subTab)} monthKey={monthKey} onMonth={setMonthKey} />
-        {sectionTabs[route] && <SectionTabs tabs={sectionTabs[route]!} value={subTab} onChange={navigateSectionTab} panelId={sectionPanelIds[route] ?? `${route}-panel`} ariaLabel={`Vistas de ${NAVIGATION.find((item) => item.id === route)?.label ?? route}`} />}
+        {visibleSectionTabs(route) && <SectionTabs tabs={visibleSectionTabs(route)!} value={subTab} onChange={navigateSectionTab} panelId={sectionPanelIds[route] ?? `${route}-panel`} ariaLabel={`Vistas de ${NAVIGATION.find((item) => item.id === route)?.label ?? route}`} />}
         {isLoading ? <LoadingView /> : (
           <fx.div
             className="page-frame-body"
