@@ -81,8 +81,14 @@ export function MonthSelector({ monthKey, onChange, cycleStartDay = 1 }: { month
         <Popover.Trigger asChild>
           <button type="button" className="month-label" aria-label={`${cycleStartDay === 1 ? "Mes" : "Ciclo"}: ${cycleStartDay === 1 ? label(monthKey) : financialMonthLabel(monthKey, cycleStartDay)}. Elegir otro`}>
             <IconPeriod size={15} aria-hidden="true" />
-            <span>{label(monthKey)}</span>
-            {cycleStartDay !== 1 && <small className="month-label-range">{financialMonthLabel(monthKey, cycleStartDay)}</small>}
+            {/* Apilados, no uno al lado del otro: el botón es un flex y el rango se
+                sentaba junto al nombre, que entonces se cortaba en «Septie…». El
+                nombre es el asa con la que reconoces el periodo; el rango, la
+                precisión de cuándo empieza y acaba. */}
+            <span className="month-label-text">
+              <span className="month-name">{label(monthKey)}</span>
+              {cycleStartDay !== 1 && <small className="month-label-range">{financialMonthLabel(monthKey, cycleStartDay)}</small>}
+            </span>
           </button>
         </Popover.Trigger>
         <Popover.Portal>
