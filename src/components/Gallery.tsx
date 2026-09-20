@@ -14,7 +14,7 @@ import {
   Reveal, Stagger, staggerItem, AnimatedNumber, motion as fx,
   MonthSelector, TrendRangeControl, FlowSearch, FieldError,
   AnalysisTabs, ANALYSIS_TABS, InlineDeleteConfirmation, ProgressTrack,
-  CardCarousel, FinancialCalendarInstrument, CommandPalette, TransactionDialog, DesktopRail, DesktopAccessibilityToolbar,
+  CardCarousel, FinancialCalendarInstrument, CommandPalette, TransactionDialog, DesktopRail, DesktopAccessibilityToolbar, MobileTabBar,
   OverviewBudgetInstrument, OverviewRecentActivity,
   PageIntro, LoadingView, MoneyMetric, SectionHeading, DomainPanel, PanelHeading, SettingRow, Toggle,
   FlowTaxonomyWorkspace, ExpenseBudgetPlanner,
@@ -108,6 +108,7 @@ export function Gallery({ doc }: { doc: ProfileDocument }) {
   const kitTransactions = displayTransactions(doc).filter((movement) => movement.date.startsWith(demoMonth));
   const kitAccounts = accountOptions(doc);
   const kitCards = cardOptions(doc);
+  const [kitTouchRoute, setKitTouchRoute] = useState<string>("overview");
   const kitRailItems = [
     { id: "overview", label: "Inicio", href: "#inicio/tarjetas", icon: IconOverview },
     { id: "ingresos", label: "Ingresos", href: "#ingresos", icon: IconInflow },
@@ -782,6 +783,21 @@ export function Gallery({ doc }: { doc: ProfileDocument }) {
           <Cell label="DesktopAccessibilityToolbar · reflujo de texto" wide>
             <div className="lab-full kit-toolbar-specimen">
               <DesktopAccessibilityToolbar profileInitials="GA" profileName="Gonzalo Almendariz" onHome={() => undefined} onOpenCommand={() => setPaletteDemoOpen(true)} onAdd={() => setDialogDemoOpen(true)} onOpenProfiles={() => undefined} preview />
+            </div>
+          </Cell>
+          <Cell label="MobileTabBar · la navegación del teléfono" wide>
+            {/* El espécimen se encierra en un marco de ancho de teléfono porque
+                la barra se fija al borde inferior del visor: fuera de un marco
+                que la contenga, se pegaría al final de la galería y no se vería
+                como se ve en la mano. */}
+            <div className="lab-full kit-touch-bar-specimen">
+              <MobileTabBar
+                items={kitRailItems}
+                primaryIds={["overview", "gastos", "analisis", "cuentas"]}
+                activeId={kitTouchRoute}
+                onNavigate={(id) => setKitTouchRoute(id)}
+                preview
+              />
             </div>
           </Cell>
           <Cell label="Rutas gobernadas" wide>

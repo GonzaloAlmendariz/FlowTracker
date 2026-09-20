@@ -156,19 +156,37 @@ for (const width of PHONES) {
   await context.close();
 }
 
-// 5 · Constancia, no aserción: cuántos destinos de primer nivel se alcanzan
-//     TOCANDO, sin escribir la URL ni usar la paleta. Hoy es 1 (Inicio),
-//     porque `identity.json` declara una sola plataforma de riel de escritorio
-//     y prohíbe expresamente la barra inferior. Cambiarlo es una evolución de
-//     identidad con puerta humana, no una reparación. Se mide para que la
-//     cifra esté a la vista y no se olvide.
+// 5 · Toda ruta de primer nivel se alcanza TOCANDO: en la barra táctil o tras
+//     su único dueño de desbordamiento. Sin escribir la URL y sin idioma de
+//     teclado. Es la invariante que identidad 3.2.0 declara para esta
+//     plataforma, y antes de la barra el número era cero.
 {
   const { context, page } = await open(390);
   await enter(page, "#inicio/tarjetas");
-  const reachable = await page.evaluate(() => [...document.querySelectorAll('a[href^="#"]')]
-    .filter((a) => { const r = a.getBoundingClientRect(); const s = getComputedStyle(a); return r.width > 4 && r.height > 4 && s.visibility !== "hidden"; })
-    .map((a) => a.getAttribute("href")));
-  checks.push({ id: "phone-top-level-reachable-by-tap", passed: true, informational: true, evidence: { count: reachable.length, hrefs: reachable, nota: "Decisión de identidad pendiente; no se afirma como correcto." } });
+  const bar = page.getByRole("navigation", { name: "Navegación del teléfono" });
+  const direct = await bar.locator('a[href^="#"]').evaluateAll((nodes) => nodes.map((node) => node.getAttribute("href")));
+  const moreButton = page.getByRole("button", { name: "Más" });
+  let behindOverflow = [];
+  let sheet = { opens: false, closesWithEscape: false };
+  if (await moreButton.count() > 0) {
+    await moreButton.click();
+    const panel = page.getByRole("dialog", { name: "Las demás secciones" });
+    sheet.opens = await panel.count() > 0;
+    behindOverflow = await panel.locator('a[href^="#"]').evaluateAll((nodes) => nodes.map((node) => node.getAttribute("href")));
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(150);
+    sheet.closesWithEscape = await page.getByRole("dialog", { name: "Las demás secciones" }).count() === 0;
+  }
+  // Lo que el riel ofrecería en este mismo perfil es la vara de medir.
+  const expected = await page.evaluate(() => [...document.querySelectorAll(".sidebar-primary-nav a, .sidebar-settings-nav a")]
+    .map((node) => node.getAttribute("href")?.split("/")[0]).filter(Boolean));
+  const reachable = new Set([...direct, ...behindOverflow].map((href) => href.split("/")[0]));
+  const missing = expected.filter((href) => !reachable.has(href));
+  record("phone-every-route-reachable-by-tap", missing.length === 0 && sheet.opens && sheet.closesWithEscape,
+    { direct, behindOverflow, missing, sheet, expected });
+  // La barra no se convierte en un segundo riel: cinco huecos como mucho.
+  const slots = await bar.locator("a, button").count();
+  record("phone-touch-bar-at-most-five-slots", slots > 0 && slots <= 5, { slots });
   await context.close();
 }
 

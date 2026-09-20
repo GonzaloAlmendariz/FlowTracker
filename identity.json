@@ -5,8 +5,8 @@
     "name": "FlowTracker",
     "mode": "evolution",
     "status": "approved",
-    "version": "3.1.0",
-    "manifest_hash": "sha256:272ff867d60c45df0c709ec009cb872cf1c5f8f92baab777b27fd9c363abafae",
+    "version": "3.2.0",
+    "manifest_hash": "sha256:f3f05a70c434da3610af1e6d54d70cefc43ee63a9e9ac841532786c37ee81fa4",
     "owners": [
       "User / product owner"
     ]
@@ -202,6 +202,19 @@
         "Offered a destination of its own in the rail, a full screen inside Overview, or reinforcement where it already lives, he chose the destination, having been told it changes the eight-route principle and needs the identity gate",
         "He states the household flow as: both deposit into a joint account, the house is charged to a credit card that is usually his, and the card is settled at the start of the next month from what was deposited on the 30th",
         "He states that a shared profile draws on a personal profile's accounts, and that a personal account can fund a shared account living in the shared profile"
+      ]
+    },
+    {
+      "id": "evidence-phone-is-the-real-surface-2026-09-19",
+      "type": "brief",
+      "location": "Conversation with the product owner, 2026-09-19, plus measurement of the served build at 320, 390 and 430 CSS pixels",
+      "confidence": "canonical",
+      "findings": [
+        "The product owner states that both members enter expenses and do day-to-day management on their iPhones, in the browser, and that installing an app is not an option for them",
+        "He states that the laptops — his Mac and his partner's Windows PC — are for reading the analysis, not for entering movements",
+        "He states his worry as: the web version they open on their phones may not show the information they need",
+        "Measurement contradicts the worry about content and confirms a worse one about access: all thirteen routes render at 390 CSS pixels with no horizontal overflow and no runtime errors, while zero top-level destinations are reachable by tapping, because the rail hides below 760 pixels and the only entry point is a control labelled with a keyboard shortcut whose tap raises the on-screen keyboard over the destination list",
+        "Offered a bottom bar of four destinations plus an overflow, a sheet opened from the top bar, or only relabelling the command palette, he chose the bottom bar, having been told it amends the rule that forbids bottom navigation and needs this gate"
       ]
     }
   ],
@@ -417,6 +430,23 @@
       "conditions": [
         "compile-app-identity must regenerate the manifest hash and every mirrored artifact before this version is called reproducible",
         "Household must not become a second place to do what Expenses, Accounts, or Cards already own"
+      ]
+    },
+    {
+      "id": "decision-touch-bottom-navigation",
+      "gate": "system",
+      "owner": "User / product owner",
+      "timestamp": "2026-09-19T00:00:00-05:00",
+      "rationale": "The approved identity declared one pointer platform and forbade bottom navigation outright, which was coherent while the product was read on two desktop windows. It stopped being coherent once the owner stated that the phone is where movements are actually entered: below 760 pixels the rail hides and nothing replaces it, so the touch surface had no navigation at all. Offered a bottom bar, a sheet from the top bar, or only relabelling the command palette, he chose the bottom bar for the daily destinations. The prohibition is therefore narrowed rather than deleted: it still binds the two approved pointer windows, where a bottom bar would duplicate the rail, and it stops binding the touch composition, where there is no rail to duplicate.",
+      "status": "approved",
+      "evidence_ids": [
+        "evidence-phone-is-the-real-surface-2026-09-19"
+      ],
+      "conditions": [
+        "compile-app-identity must regenerate the manifest hash and every mirrored artifact before this version is called reproducible",
+        "The touch bar carries at most five slots and never becomes a second rail: it exposes the daily destinations plus one overflow owner that reaches every remaining route, and it appears only where the rail is hidden",
+        "The touch bar never duplicates a level the contextual tabs already own, and it never becomes a place to do what Add movement owns",
+        "Switching local space stays reachable on the touch surface, because without the rail it is the only door between a personal book and the shared one"
       ]
     }
   ],
@@ -1028,7 +1058,7 @@
   },
   "architecture": {
     "navigation": {
-      "principle": "A governed 208px expandable app rail owns eight stable top-level routes, plus a ninth that exists only while a shared profile is active; contextual tabs own task-specific second levels; canonical hashes preserve location, aliases preserve continuity, and no navigation level is duplicated.",
+      "principle": "A governed 208px expandable app rail owns eight stable top-level routes, plus a ninth that exists only while a shared profile is active; where the rail cannot be shown — the touch surface below 760 pixels — a five-slot bottom bar owns the same routes through four daily destinations and one overflow owner, never both at once; contextual tabs own task-specific second levels; canonical hashes preserve location, aliases preserve continuity, and no navigation level is duplicated.",
       "rules": [
         "Desktop top-level order is Overview, Income, Expenses, Accounts, Cards, Goals, Analysis, and Settings; a shared profile inserts Household in second position, directly after Overview; the current route uses its governed domain hue with icon and text",
         "Expenses owns Movements plus Categories and plans; Analysis owns Indicators, Trends, Plan versus actual, Spending patterns, and Reports; Settings owns Appearance, Profiles, and Data and backup",
@@ -1038,7 +1068,8 @@
         "Canonical hashes use tarjetas, metas, indicadores, plan, and patrones-gasto; legacy credito, ahorros, lectura, presupuesto, and patrones hashes resolve to the same task for at least one major application version",
         "Month context is decided by route and subtab: expense movements are monthly, while global Categories and plans never display or calculate an implicit hidden period",
         "Add movement remains the primary global command and uses separate income and expense modes inside its dialog",
-        "Both approved windows retain the desktop rail and desktop Add command; no bottom navigation duplicates top-level routes",
+        "Both approved pointer windows retain the desktop rail and desktop Add command, and no bottom navigation duplicates top-level routes there; the prohibition binds the rail's own windows and does not reach the touch surface, where the rail is hidden and there is nothing to duplicate",
+        "Below 760 pixels the rail is replaced, not merely hidden: a bottom bar exposes four daily destinations — Overview, Household when the profile is shared, Expenses, and Analysis — plus one overflow owner that reaches every remaining top-level route, and the active local space stays switchable from the top bar because without the rail it is the only door between a personal book and the shared one",
         "Route and tab changes preserve selected month and user data state, support reload plus browser back and forward, and expose one accessible current destination"
       ]
     },
@@ -1092,13 +1123,15 @@
       "invariants": [
         "Semantic tokens, locally bundled Montserrat with system fallbacks, semantic radius slots, portable material chrome, the FT mark, directional labels, professional line icons, and non-judgmental voice remain consistent",
         "Primary flows are fully keyboard operable and essential chart values have text equivalents",
-        "Local data state persists in the browser without a required account"
+        "Local data state persists in the browser without a required account",
+        "The phone browser is a declared destination, not a narrow desktop: every top-level route is reachable by tapping, without typing a URL and without a keyboard idiom"
       ],
       "adaptations": [
         "Pointer layouts use hover enhancement, the governed app rail, 28–36px controls, and a material command bar at both approved windows",
         "Dense tables preserve their columns and exact values at both desktop widths; vertical overflow belongs to the page rather than an internal table scroller",
         "At 1366x641 analytical panels use vertical economy and document order without collapsing into a mobile navigation or touch composition",
-        "The same Windows-safe CSS runs cross-platform: no real vibrancy, network-fetched font, OS-private icon, or platform-only blur is required; the bundled Montserrat files and system fallbacks travel with the build"
+        "The same Windows-safe CSS runs cross-platform: no real vibrancy, network-fetched font, OS-private icon, or platform-only blur is required; the bundled Montserrat files and system fallbacks travel with the build",
+        "Below 760 pixels the composition is touch-first: the rail gives way to a five-slot bottom bar, every chrome control answers a 44px target, and bounded surfaces measure themselves against the dynamic viewport so a browser's own bars never cover a primary action"
       ],
       "status": "verified"
     }
@@ -1132,8 +1165,8 @@
           "path": "src/generated/tokens.css",
           "ownership": "generated",
           "status": "verified",
-          "identity_version": "3.1.0",
-          "manifest_hash": "sha256:272ff867d60c45df0c709ec009cb872cf1c5f8f92baab777b27fd9c363abafae"
+          "identity_version": "3.2.0",
+          "manifest_hash": "sha256:f3f05a70c434da3610af1e6d54d70cefc43ee63a9e9ac841532786c37ee81fa4"
         },
         {
           "id": "brand-asset-mirror",
@@ -1141,8 +1174,8 @@
           "path": "public/generated/flowtracker-mark.svg",
           "ownership": "generated",
           "status": "verified",
-          "identity_version": "3.1.0",
-          "manifest_hash": "sha256:272ff867d60c45df0c709ec009cb872cf1c5f8f92baab777b27fd9c363abafae"
+          "identity_version": "3.2.0",
+          "manifest_hash": "sha256:f3f05a70c434da3610af1e6d54d70cefc43ee63a9e9ac841532786c37ee81fa4"
         },
         {
           "id": "identity-reference-mirror",
@@ -1150,8 +1183,8 @@
           "path": "docs/generated/identity-reference.md",
           "ownership": "generated",
           "status": "verified",
-          "identity_version": "3.1.0",
-          "manifest_hash": "sha256:272ff867d60c45df0c709ec009cb872cf1c5f8f92baab777b27fd9c363abafae"
+          "identity_version": "3.2.0",
+          "manifest_hash": "sha256:f3f05a70c434da3610af1e6d54d70cefc43ee63a9e9ac841532786c37ee81fa4"
         },
         {
           "id": "generation-record-mirror",
@@ -1159,8 +1192,8 @@
           "path": ".identity-build/generation-record.json",
           "ownership": "generated",
           "status": "verified",
-          "identity_version": "3.1.0",
-          "manifest_hash": "sha256:272ff867d60c45df0c709ec009cb872cf1c5f8f92baab777b27fd9c363abafae"
+          "identity_version": "3.2.0",
+          "manifest_hash": "sha256:f3f05a70c434da3610af1e6d54d70cefc43ee63a9e9ac841532786c37ee81fa4"
         }
       ]
     },
@@ -1256,8 +1289,8 @@
       "path": "src/generated/tokens.css",
       "ownership": "generated",
       "status": "verified",
-      "identity_version": "3.1.0",
-      "manifest_hash": "sha256:272ff867d60c45df0c709ec009cb872cf1c5f8f92baab777b27fd9c363abafae"
+      "identity_version": "3.2.0",
+      "manifest_hash": "sha256:f3f05a70c434da3610af1e6d54d70cefc43ee63a9e9ac841532786c37ee81fa4"
     },
     {
       "id": "brand-mark",
@@ -1265,8 +1298,8 @@
       "path": "public/generated/flowtracker-mark.svg",
       "ownership": "generated",
       "status": "verified",
-      "identity_version": "3.1.0",
-      "manifest_hash": "sha256:272ff867d60c45df0c709ec009cb872cf1c5f8f92baab777b27fd9c363abafae"
+      "identity_version": "3.2.0",
+      "manifest_hash": "sha256:f3f05a70c434da3610af1e6d54d70cefc43ee63a9e9ac841532786c37ee81fa4"
     },
     {
       "id": "brand-wordmark",
@@ -1274,8 +1307,8 @@
       "path": "public/generated/flowtracker-lockup.svg",
       "ownership": "generated",
       "status": "verified",
-      "identity_version": "3.1.0",
-      "manifest_hash": "sha256:272ff867d60c45df0c709ec009cb872cf1c5f8f92baab777b27fd9c363abafae"
+      "identity_version": "3.2.0",
+      "manifest_hash": "sha256:f3f05a70c434da3610af1e6d54d70cefc43ee63a9e9ac841532786c37ee81fa4"
     },
     {
       "id": "identity-reference",
@@ -1283,8 +1316,8 @@
       "path": "docs/generated/identity-reference.md",
       "ownership": "generated",
       "status": "verified",
-      "identity_version": "3.1.0",
-      "manifest_hash": "sha256:272ff867d60c45df0c709ec009cb872cf1c5f8f92baab777b27fd9c363abafae"
+      "identity_version": "3.2.0",
+      "manifest_hash": "sha256:f3f05a70c434da3610af1e6d54d70cefc43ee63a9e9ac841532786c37ee81fa4"
     },
     {
       "id": "generation-record",
@@ -1292,8 +1325,8 @@
       "path": ".identity-build/generation-record.json",
       "ownership": "generated",
       "status": "verified",
-      "identity_version": "3.1.0",
-      "manifest_hash": "sha256:272ff867d60c45df0c709ec009cb872cf1c5f8f92baab777b27fd9c363abafae"
+      "identity_version": "3.2.0",
+      "manifest_hash": "sha256:f3f05a70c434da3610af1e6d54d70cefc43ee63a9e9ac841532786c37ee81fa4"
     }
   ],
   "extensions": {

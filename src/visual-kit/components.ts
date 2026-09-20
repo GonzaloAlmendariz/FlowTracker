@@ -26,8 +26,8 @@ export { HouseholdBand, HouseholdComposition, UpcomingDues, PersonalMarginBand, 
 export type { OverviewBudgetRow } from "../components/OverviewPrimitives";
 export { CommandPalette } from "../components/CommandPalette";
 export type { CommandRoute } from "../components/CommandPalette";
-export { DesktopRail, DesktopAccessibilityToolbar } from "../components/ShellPrimitives";
-export type { DesktopRailItem, DesktopRailProps, DesktopAccessibilityToolbarProps } from "../components/ShellPrimitives";
+export { DesktopRail, DesktopAccessibilityToolbar, MobileTabBar } from "../components/ShellPrimitives";
+export type { DesktopRailItem, DesktopRailProps, DesktopAccessibilityToolbarProps, MobileTabBarProps } from "../components/ShellPrimitives";
 export { TransactionDialog } from "../components/TransactionDialog";
 export { AccountsView, CreditView, SavingsView } from "../components/Domains";
 export { IncomeView, ExpensesView } from "../components/Flows";

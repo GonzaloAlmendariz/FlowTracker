@@ -4,6 +4,13 @@ export type RouteId = "overview" | "hogar" | "ingresos" | "gastos" | "cuentas" |
  *  profile is active. On a personal profile the stable eight stay exactly eight. */
 export const SHARED_PROFILE_ROUTES: readonly RouteId[] = ["hogar"];
 
+/** Identidad 3.2.0: por debajo de 760px el riel no se oculta, se SUSTITUYE.
+ *  Estos son los destinos diarios que la barra táctil expone directamente —los
+ *  que se tocan para registrar y para entender—; el resto vive tras un único
+ *  dueño de desbordamiento. `hogar` sólo aparece con perfil compartido, igual
+ *  que en el riel, así que en un perfil personal la barra trae cuatro huecos. */
+export const TOUCH_PRIMARY_ROUTES: readonly RouteId[] = ["overview", "hogar", "gastos", "analisis"];
+
 export interface NavigationTab {
   id: string;
   label: string;
