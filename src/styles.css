@@ -37,6 +37,7 @@
   --kit-kpi-value-size: var(--text-display);
   --kit-touch-target: 44px;
   --kit-touch-bar-slot: 76px;
+  --kit-action-visual: 36px;
   --kit-touch-subtabs-height: 60px;
   --kit-touch-specimen-width: 390px;
   --kit-module-row-height: 72px;
@@ -1068,9 +1069,9 @@ html[data-text-zoom="high"] .ov-calendar.is-expanded .ov-cal-inspector { grid-co
    recortaba el primer destino al principio de la fila y el último al final —que
    es exactamente cuando no hay nada que velar—. */
 .bottom-nav[data-edge="none"], .compact-subtabs[data-edge="none"] { mask-image: none; }
-.bottom-nav[data-edge="left"], .compact-subtabs[data-edge="left"] { mask-image: linear-gradient(to right, transparent 0, #000 var(--space-4), #000 100%); }
-.bottom-nav[data-edge="right"], .compact-subtabs[data-edge="right"] { mask-image: linear-gradient(to right, #000 0, #000 calc(100% - var(--space-4)), transparent 100%); }
-.bottom-nav[data-edge="both"], .compact-subtabs[data-edge="both"] { mask-image: linear-gradient(to right, transparent 0, #000 var(--space-4), #000 calc(100% - var(--space-4)), transparent 100%); }
+.bottom-nav[data-edge="left"], .compact-subtabs[data-edge="left"] { mask-image: linear-gradient(to right, transparent 0, #000 var(--space-6), #000 100%); }
+.bottom-nav[data-edge="right"], .compact-subtabs[data-edge="right"] { mask-image: linear-gradient(to right, #000 0, #000 calc(100% - var(--space-6)), transparent 100%); }
+.bottom-nav[data-edge="both"], .compact-subtabs[data-edge="both"] { mask-image: linear-gradient(to right, transparent 0, #000 var(--space-6), #000 calc(100% - var(--space-6)), transparent 100%); }
 
 /* Mientras el teclado está abierto la barra se retira: apilada sobre el teclado
    sólo tapa el formulario que se está llenando. */
@@ -1079,7 +1080,7 @@ html[data-text-zoom="high"] .ov-calendar.is-expanded .ov-cal-inspector { grid-co
 /* Espécimen del Kit: la barra táctil vive fijada al borde inferior del visor,
    así que fuera de su medio hay que traerla al flujo para poder enseñarla. */
 .kit-touch-bar-specimen { position: relative; width: min(100%, var(--kit-touch-specimen-width)); margin-inline: auto; overflow: hidden; border: 1px solid var(--color-line-subtle); border-radius: var(--radius-panel); background: var(--color-surface-canvas); }
-.bottom-nav.kit-touch-bar-preview { position: static; display: flex; gap: var(--space-1); min-height: var(--kit-module-row-height); padding: var(--space-1) var(--space-2); border: 0; border-top: 1px solid var(--color-line-subtle); background: var(--color-surface-paper); align-items: stretch; overflow-x: auto; scrollbar-width: none; mask-image: linear-gradient(to right, transparent 0, #000 var(--space-4), #000 calc(100% - var(--space-4)), transparent 100%); }
+.bottom-nav.kit-touch-bar-preview { position: static; display: flex; gap: var(--space-1); min-height: var(--kit-module-row-height); padding: var(--space-1) var(--space-2); border: 0; border-top: 1px solid var(--color-line-subtle); background: var(--color-surface-paper); align-items: stretch; overflow-x: auto; scrollbar-width: none; mask-image: linear-gradient(to right, transparent 0, #000 var(--space-6), #000 calc(100% - var(--space-6)), transparent 100%); }
 .bottom-nav.kit-touch-bar-preview::-webkit-scrollbar { display: none; }
 .bottom-nav.kit-touch-bar-preview a { flex: 0 0 auto; min-width: var(--kit-touch-bar-slot); min-height: var(--kit-touch-target); padding: var(--space-2) var(--space-2) var(--space-1); border: 0; border-radius: var(--radius-control); background: transparent; color: var(--color-ink-muted); display: grid; justify-items: center; align-content: center; gap: var(--space-1); font: 600 var(--text-micro) var(--font-body); text-align: center; cursor: pointer; }
 .bottom-nav.kit-touch-bar-preview a svg { width: var(--kit-icon-md); height: var(--kit-icon-md); }
@@ -1208,9 +1209,13 @@ html[data-text-zoom="high"] .ov-calendar.is-expanded .ov-cal-inspector { grid-co
      hueco era un vacío de ~600 px entre la marca y los tres botones; ahora lo
      llena lo único que compite por estar siempre a mano. La fila se desliza:
      el arrastre es el desbordamiento, nada detrás de un nombre. */
-  .bottom-nav { position: static; min-width: 0; display: flex; gap: var(--space-1); align-items: stretch; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x proximity; scroll-padding-inline: var(--space-3); scrollbar-width: none; -webkit-overflow-scrolling: touch; mask-image: linear-gradient(to right, transparent 0, #000 var(--space-3), #000 calc(100% - var(--space-3)), transparent 100%); }
+  /* Un colchón propio para que ningún destino descanse bajo el velo —era lo que
+     recortaba la «C» de Crédito contra la marca— y sendas divisorias finas que
+     separan las tres zonas: identidad · destinos · acciones. Sin ellas la barra
+     era una cápsula con cosas dentro, no una pieza con estructura. */
+  .bottom-nav { position: static; min-width: 0; padding-inline: var(--space-1); scroll-padding-inline: var(--space-2); display: flex; gap: var(--space-1); align-items: stretch; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; scroll-padding-inline: var(--space-3); scrollbar-width: none; -webkit-overflow-scrolling: touch; mask-image: linear-gradient(to right, transparent 0, #000 var(--space-3), #000 calc(100% - var(--space-3)), transparent 100%); }
   .bottom-nav::-webkit-scrollbar { display: none; }
-  .bottom-nav a { flex: 0 0 auto; min-height: var(--kit-touch-target); padding: 0 var(--space-3); border: 0; border-radius: var(--radius-control); background: transparent; color: var(--color-ink-muted); display: inline-flex; align-items: center; gap: var(--space-2); font: 600 var(--text-micro) var(--font-display); white-space: nowrap; scroll-snap-align: center; cursor: pointer; }
+  .bottom-nav a { flex: 0 0 auto; min-height: var(--kit-touch-target); padding: 0 var(--space-3); border: 0; border-radius: var(--radius-card); background: transparent; color: var(--color-ink-muted); display: inline-flex; align-items: center; gap: var(--space-2); font: 600 var(--text-micro) var(--font-display); white-space: nowrap; scroll-snap-align: start; cursor: pointer; }
   .bottom-nav a svg { flex: 0 0 auto; width: var(--kit-icon-md); height: var(--kit-icon-md); }
   .bottom-nav a.current { color: var(--color-ink-primary); background: var(--color-surface-olive-tint); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-accent-olive) 34%, transparent); }
 
@@ -1222,7 +1227,7 @@ html[data-text-zoom="high"] .ov-calendar.is-expanded .ov-cal-inspector { grid-co
      centrados, y se leen como una pieza de chrome, no como botones sueltos. */
   .main-content > .compact-subtabs { position: fixed; z-index: var(--kit-layer-bottom-navigation); inset: auto 0 var(--visual-bottom, 0px) 0; min-height: var(--kit-touch-subtabs-height); margin: 0; padding: var(--space-2) max(var(--space-3), env(safe-area-inset-right)) max(var(--space-2), env(safe-area-inset-bottom)) max(var(--space-3), env(safe-area-inset-left)); border: 0; border-top: 1px solid var(--material-border); border-radius: 0; background: var(--color-surface-paper); display: flex; flex-wrap: nowrap; gap: var(--space-2); align-items: center; justify-content: safe center; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x proximity; scrollbar-width: none; }
   .main-content > .compact-subtabs::-webkit-scrollbar { display: none; }
-  .main-content > .compact-subtabs button { flex: 0 0 auto; min-width: 0; min-height: var(--kit-touch-target); padding: 0 var(--space-4); border: 0; border-radius: var(--radius-control); background: transparent; color: var(--color-ink-muted); display: inline-flex; align-items: center; justify-content: center; gap: 0; font: 600 var(--text-micro) var(--font-display); white-space: nowrap; scroll-snap-align: center; cursor: pointer; }
+  .main-content > .compact-subtabs button { flex: 0 0 auto; min-width: 0; min-height: var(--kit-touch-target); padding: 0 var(--space-4); border: 0; border-radius: var(--radius-control); background: transparent; color: var(--color-ink-muted); display: inline-flex; align-items: center; justify-content: center; gap: 0; font: 600 var(--text-micro) var(--font-display); white-space: nowrap; scroll-snap-align: start; cursor: pointer; }
   /* Sin icono: el icono distingue destinos, que son pocos y fijos. En un
      subgrupo sólo añade ruido a una palabra que ya se lee sola. */
   .main-content > .compact-subtabs button svg { display: none; }
@@ -2156,7 +2161,7 @@ button svg,
     gap: var(--space-1);
     border-radius: var(--radius-panel);
   }
-  .compact-brand { display: flex; min-width: var(--space-8); padding: 0 var(--space-2); }
+  .compact-brand { display: flex; min-width: var(--space-8); padding: 0 var(--space-2); margin-right: var(--space-2); }
   .compact-brand svg { width: var(--control-height); }
   .compact-brand > span:not(.ft-mark),
   .command-context,
@@ -2179,22 +2184,58 @@ button svg,
      sección. Con los destinos a la vista en esta misma barra ya no es un atajo:
      es un botón que le roba sitio a lo que sustituye. Buscar gastos sigue en
      Gastos › Movimientos, con su propio campo. */
+  /* Sin rayas divisorias: separar con aire en vez de con líneas. Una raya
+     vertical dentro de una cápsula la parte en trozos; el espacio hace el mismo
+     trabajo sin añadir un trazo que no dice nada.
+     El aire es --space-2 y no --space-3: con el texto al 400%% en 320 px, esos
+     cuatro píxeles de más sacaban el documento un píxel fuera de la ventana. */
   .command-actions { gap: var(--space-2); margin-left: var(--space-2); }
   .command-actions .icon-button { display: none; }
-  /* Dos círculos del mismo tamaño: el acto principal y el espacio activo. Eran
-     tres formas distintas —cuadrado con borde, cuadrado relleno y círculo—
-     apretadas una contra otra, y la identidad no tiene esa mezcla. */
-  .command-actions .command-add {
+  /* Una sola familia de forma en toda la barra. Dos discos rellenos eran lo
+     único circular de una app que habla en rectángulos suaves —10, 16, 20— y
+     pesaban más que la marca y que el propio destino activo. Ahora comparten el
+     radio de control con la pastilla del destino: el acento sigue marcando cuál
+     es el acto principal, pero sin gritar. */
+  /* Esquinas CONCÉNTRICAS, no elegidas a ojo: la barra tiene radio 20 y un
+     colchón de 4, así que lo de dentro va a 20 − 4 = 16 (`--radius-card`). Con
+     10 la curva interior era más cerrada que la del contenedor y las piezas no
+     acoplaban. Misma cuenta para la pastilla del destino activo. */
+  /* Se ven de 36, se tocan de 44. Dos bloques de 44 pesaban más que la marca y
+     que el destino activo, pero encogerlos a secas rompía el mínimo táctil de
+     la casa. La caja sigue midiendo 44 —el dedo no nota la diferencia— y lo que
+     encoge es la superficie PINTADA, con el radio concéntrico que le toca:
+     la barra tiene 20 y el colchón acumulado es 8, así que 12, y el escalón más
+     cercano de la escala es `--radius-control`.
+     Se hace hacia dentro y no extendiendo la zona sensible hacia fuera, porque
+     sobresalir cuatro píxeles empujaba el documento un píxel fuera de la
+     ventana a 320 px con el texto al 400%. */
+  .command-actions .command-add,
+  .command-actions .avatar {
+    position: relative;
     width: var(--kit-touch-target);
     height: var(--kit-touch-target);
     min-height: var(--kit-touch-target);
     padding: 0;
     display: grid;
     place-items: center;
-    border-radius: var(--radius-round);
+    border: 0;
+    border-radius: var(--radius-card);
+    background: transparent;
+    box-shadow: none;
   }
+  .command-actions .command-add::before,
+  .command-actions .avatar::before {
+    content: "";
+    position: absolute;
+    inset: calc((var(--kit-touch-target) - var(--kit-action-visual)) / 2);
+    border-radius: var(--radius-control);
+  }
+  .command-actions .command-add::before { background: var(--btn-hue); box-shadow: inset 0 1px 0 color-mix(in srgb, white 24%, transparent); }
+  .command-actions .avatar::before { background: var(--color-surface-olive-tint); }
+  .command-actions .command-add > svg,
+  .command-actions .avatar > * { position: relative; }
   .command-actions .command-add span { display: none; }
-  .command-actions .avatar { width: var(--kit-touch-target); height: var(--kit-touch-target); }
+  .command-actions .avatar { color: var(--color-ink-primary); }
   .month-menu { top: var(--space-9); left: 50%; right: auto; }
   .main-content { width: 100%; max-width: none; margin-left: 0; padding: var(--space-5) var(--space-4) var(--space-7); height: auto; overflow: visible; display: block; }
   .app-shell[data-subtabs="true"] .main-content { padding-bottom: var(--kit-mobile-content-reserve); }

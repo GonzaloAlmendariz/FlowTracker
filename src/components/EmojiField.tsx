@@ -4,6 +4,7 @@
 
 import { useId, useRef, useState } from "react";
 import * as Popover from "@radix-ui/react-popover";
+import { IconClose } from "../visual-kit/icons";
 
 interface EmojiGroup { id: string; name: string; icon: string; emojis: string[] }
 
@@ -28,12 +29,6 @@ interface EmojiFieldProps {
   onChange: (value: string) => void;
   label?: string;
 }
-
-const emojiSegmenter = new Intl.Segmenter("es", { granularity: "grapheme" });
-const oneEmoji = (input: string): string => {
-  const first = [...emojiSegmenter.segment(input.trim())][0]?.segment ?? "";
-  return /(?:\p{Extended_Pictographic}|\p{Regional_Indicator})/u.test(first) ? first : "";
-};
 
 export function EmojiField({ value, onChange, label = "Emoji" }: EmojiFieldProps) {
   const [open, setOpen] = useState(false);
@@ -109,13 +104,31 @@ export function EmojiField({ value, onChange, label = "Emoji" }: EmojiFieldProps
       <div className="emoji-field">
         <div className="field">
           <span id={labelId}>{label} <small>opcional</small></span>
+          {/* Un solo control. Antes había un campo de texto libre al lado del
+              selector: lo que escribías ahí se filtraba a un único emoji y
+              cualquier letra desaparecía en silencio, así que ofrecía escribir
+              algo que nunca se podía guardar. Con un selector al lado, el campo
+              sobra: el recuadro ES el valor, y se toca para cambiarlo. */}
           <span className="emoji-field-row">
-            <input value={value} onChange={(event) => onChange(oneEmoji(event.target.value))} maxLength={16} placeholder="🙂" aria-labelledby={labelId} aria-description="Un solo emoji" />
             <Popover.Trigger asChild>
-              <button type="button" className="emoji-trigger" aria-label={`Elegir ${label.toLocaleLowerCase("es-PE")}`}>
-                <span aria-hidden="true">{value || "😀"}</span> Elegir
+              {/* El nombre accesible no cambia con el valor: un control que se
+                  renombra solo obliga a reaprenderlo en cada estado. Lo elegido
+                  se dice aparte, en la descripción. */}
+              <button
+                type="button"
+                className="emoji-trigger"
+                aria-label={`Elegir ${label.toLocaleLowerCase("es-PE")}`}
+                aria-description={value ? `Actualmente ${value}` : "Sin elegir"}
+              >
+                <span className="emoji-trigger-glyph" aria-hidden="true">{value || "😀"}</span>
+                <span>{value ? "Cambiar" : "Elegir"}</span>
               </button>
             </Popover.Trigger>
+            {value && (
+              <button type="button" className="row-action" onClick={() => onChange("")} aria-label={`Quitar ${label.toLocaleLowerCase("es-PE")}`}>
+                <IconClose size={15} aria-hidden="true" />
+              </button>
+            )}
           </span>
         </div>
       </div>

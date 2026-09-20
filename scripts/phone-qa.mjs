@@ -90,7 +90,10 @@ const enter = async (page, hash) => {
     const node = [...document.querySelectorAll(".topbar button")].find((b) => (b.getAttribute("aria-label") || "").startsWith("Cambiar espacio financiero"));
     if (!node) return { present: false };
     const rect = node.getBoundingClientRect();
-    return { present: true, width: Math.round(rect.width), height: Math.round(rect.height), big: rect.width >= min && rect.height >= min };
+    const after = getComputedStyle(node, "::after");
+    const crece = after.content && after.content !== "none" ? Math.max(0, -parseFloat(after.insetBlockStart || "0") || 0) : 0;
+    const width = rect.width + crece * 2, height = rect.height + crece * 2;
+    return { present: true, pintado: `${Math.round(rect.width)}x${Math.round(rect.height)}`, width: Math.round(width), height: Math.round(height), big: width >= min && height >= min };
   }, TOUCH_MIN);
   record("phone-space-switcher", switcher.present && switcher.big, switcher);
   await context.close();
@@ -102,12 +105,22 @@ for (const width of PHONES) {
   await enter(page, "#inicio/tarjetas");
   const bar = await page.evaluate((min) => {
     const top = document.querySelector(".topbar");
+    /* Se mide la zona TÁCTIL, no la caja pintada: un control puede verse de 36 y
+       extenderla a 44 con un pseudo-elemento de `inset` negativo, que es lo que
+       hacen las dos acciones de la barra. (Probarlo con `elementFromPoint` daba
+       falsos rojos: los destinos que el deslizador tiene fuera de vista no
+       responden a un punto que cae fuera de su recorte.) */
+    const zona = (node) => {
+      const r = node.getBoundingClientRect();
+      const after = getComputedStyle(node, "::after");
+      const crece = after.content && after.content !== "none" ? Math.max(0, -parseFloat(after.insetBlockStart || "0") || 0) : 0;
+      return { width: r.width + crece * 2, height: r.height + crece * 2 };
+    };
     const small = [...top.querySelectorAll("button, a")]
-      .map((node) => { const r = node.getBoundingClientRect(); return { name: (node.getAttribute("aria-label") || node.textContent || "").trim().slice(0, 28), width: Math.round(r.width), height: Math.round(r.height) }; })
-      // Lo que no se ve no es un objetivo táctil: un control oculto mide 0x0 y
-      // medirlo sólo produce un rojo que no le importa a ningún pulgar.
-      .filter((item) => item.width > 0 && item.height > 0)
-      .filter((item) => item.width < min || item.height < min);
+      // Lo que no se ve no es un objetivo táctil: un control oculto mide 0x0.
+      .filter((node) => { const r = node.getBoundingClientRect(); return r.width > 0 && r.height > 0; })
+      .filter((node) => { const z = zona(node); return z.width < min || z.height < min; })
+      .map((node) => { const z = zona(node); return { name: (node.getAttribute("aria-label") || node.textContent || "").trim().slice(0, 28), width: Math.round(z.width), height: Math.round(z.height) }; });
     return { undersized: small, overflows: top.scrollWidth > top.clientWidth + 1, docScroll: document.documentElement.scrollWidth, inner: innerWidth };
   }, TOUCH_MIN);
   record(`phone-topbar-${width}`, bar.undersized.length === 0 && !bar.overflows && bar.docScroll <= bar.inner, bar);
