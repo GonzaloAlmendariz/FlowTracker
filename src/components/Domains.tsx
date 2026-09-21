@@ -87,7 +87,8 @@ export function AccountsView({ doc, profile, profiles = [], household, tab = "re
   const openReceivables = receivables(doc).filter((item) => item.pendingMinor > 0);
   // One combined figure only when the user declared a rate, and always labelled as
   // an estimate with its date (ADR-0003): the app never invents an exchange rate.
-  const netWorthTotals = netWorthByCurrency(doc);
+  // A hoy: un movimiento con fecha futura no es patrimonio de hoy.
+  const netWorthTotals = netWorthByCurrency(doc, todayISO());
   const combinedNetWorth = Object.keys(netWorthTotals).length > 1
     ? combinedTotal(netWorthTotals, doc.preferences)
     : null;

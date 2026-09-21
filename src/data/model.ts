@@ -689,8 +689,13 @@ export const seedPaymentInstruments = (now: number): PaymentInstrument[] => [
 // Only real money stores are accounts. Yape/Plin are payment MEDIA (they hold no
 // balance of their own — the money is in the funding bank account), so they live in
 // MEDIUM_OPTIONS, never here.
+/* La cuenta sembrada NO inventa un banco ni un nombre que alguien vaya a
+   usar de verdad. Se llamaba «Cuenta sueldo» en «BCP», y a Gonzalo le pasó
+   lo predecible: creó su cuenta real con ese mismo nombre, quedaron dos
+   iguales en el selector y su sueldo terminó registrado en la sembrada. Un
+   nombre que se lee como marcador de posición no compite con el suyo. */
 export const seedAccounts = (now: number, today: string): Account[] => [
-  { id: "acc-bank", name: "Cuenta sueldo", bankName: "BCP", kind: "bank", liquidity: "sueldo", currency: "PEN", openingBalanceMinor: 0, openingAsOf: today, colorRole: "income", iconKey: "bank", emoji: "🏦", updatedAt: now },
+  { id: "acc-bank", name: "Mi cuenta", kind: "bank", liquidity: "sueldo", currency: "PEN", openingBalanceMinor: 0, openingAsOf: today, colorRole: "income", iconKey: "bank", emoji: "🏦", updatedAt: now },
   { id: "acc-cash", name: "Efectivo", kind: "cash", liquidity: "efectivo", currency: "PEN", openingBalanceMinor: 0, openingAsOf: today, colorRole: "other", iconKey: "cash", emoji: "💵", updatedAt: now }
 ];
 
