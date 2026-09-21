@@ -21,6 +21,8 @@ export interface DesktopRailProps<TId extends string = string> {
   homeHref: string;
   profileName: string;
   profileInitials: string;
+  /** La foto del espacio activo, si la hay. Sin ella queda la inicial. */
+  profileAvatar?: string;
   onNavigate: (id: TId) => void;
   onTabChange: (tabId: string) => void;
   onToggle: () => void;
@@ -39,6 +41,7 @@ export function DesktopRail<TId extends string>({
   homeHref,
   profileName,
   profileInitials,
+  profileAvatar,
   onNavigate,
   onTabChange,
   onToggle,
@@ -121,7 +124,7 @@ export function DesktopRail<TId extends string>({
             aria-label={`Cambiar espacio financiero. Activo: ${profileName}`}
             data-rail-tooltip={`Perfil: ${profileName}`}
           >
-            <span className="avatar" role="img" aria-label={`Perfil local ${profileInitials}`}>{profileInitials}</span>
+            <span className="avatar" role="img" aria-label={`Perfil local ${profileName}`}>{profileAvatar ? <img src={profileAvatar} alt="" /> : profileInitials}</span>
             <span className="sidebar-profile-name" aria-hidden="true"><span>ESPACIO ACTIVO</span><strong>{profileName}</strong></span>
           </button>
         </div>
@@ -254,6 +257,8 @@ export interface DesktopAccessibilityToolbarProps {
    *  en escritorio el hueco sigue vacío porque los tiene el riel. */
   destinations?: ReactNode;
   profileInitials: string;
+  /** La foto del espacio activo, si la hay. Sin ella queda la inicial. */
+  profileAvatar?: string;
   profileName: string;
   onHome: () => void;
   onOpenCommand: () => void;
@@ -263,7 +268,7 @@ export interface DesktopAccessibilityToolbarProps {
 }
 
 /** High-text desktop toolbar; hidden in the standard two-window composition. */
-export function DesktopAccessibilityToolbar({ destinations, profileInitials, profileName, onHome, onOpenCommand, onAdd, onOpenProfiles, preview = false }: DesktopAccessibilityToolbarProps) {
+export function DesktopAccessibilityToolbar({ destinations, profileInitials, profileAvatar, profileName, onHome, onOpenCommand, onAdd, onOpenProfiles, preview = false }: DesktopAccessibilityToolbarProps) {
   return (
     <header className={`topbar page-frame-toolbar ${preview ? "kit-toolbar-preview" : ""}`.trim()} aria-label={preview ? "Espécimen de herramientas de accesibilidad" : "Herramientas de accesibilidad"}>
       <button className="compact-brand" type="button" onClick={onHome} aria-label="Ir a Inicio"><FtMark /><span>FLOWTRACKER</span></button>
@@ -271,7 +276,7 @@ export function DesktopAccessibilityToolbar({ destinations, profileInitials, pro
       <div className="top-actions command-actions">
         <button className="icon-button" type="button" aria-label="Abrir paleta de comandos (⌘K)" onClick={onOpenCommand}><IconSearch size={18} aria-hidden="true" /></button>
         <button className="command-add add-command" type="button" aria-label="Añadir movimiento" onClick={onAdd}><IconAdd size={16} aria-hidden="true" /><span>Añadir movimiento</span></button>
-        <button className="avatar profile-avatar-button" type="button" onClick={onOpenProfiles} aria-label={`Cambiar espacio financiero. Activo: ${profileName}`}><span role="img" aria-label={`Perfil local ${profileInitials}`}>{profileInitials}</span></button>
+        <button className="avatar profile-avatar-button" type="button" onClick={onOpenProfiles} aria-label={`Cambiar espacio financiero. Activo: ${profileName}`}><span role="img" aria-label={`Perfil local ${profileName}`}>{profileAvatar ? <img src={profileAvatar} alt="" /> : profileInitials}</span></button>
       </div>
     </header>
   );

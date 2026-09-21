@@ -623,7 +623,7 @@ export default function App() {
         collapsed={railCollapsed}
         homeHref={serializeNavigation(isSharedProfile ? SHARED_HOME : "overview", isSharedProfile ? undefined : "tarjetas")}
         profileName={activeProfileName}
-        profileInitials={activeProfileInitials}
+        profileInitials={activeProfileInitials} profileAvatar={activeProfile?.avatar}
         onNavigate={navigate}
         onTabChange={navigateSectionTab}
         onToggle={toggleRail}
@@ -632,7 +632,7 @@ export default function App() {
         onOpenProfiles={openProfileHub}
       />
 
-      <DesktopAccessibilityToolbar destinations={<MobileTabBar items={availableNavItems} activeId={route} onNavigate={navigate} />} profileInitials={activeProfileInitials} profileName={activeProfileName} onHome={() => navigate(isSharedProfile ? SHARED_HOME : "overview")} onOpenCommand={() => setCmdOpen(true)} onAdd={() => openMovement("expense")} onOpenProfiles={openProfileHub} />
+      <DesktopAccessibilityToolbar destinations={<MobileTabBar items={availableNavItems} activeId={route} onNavigate={navigate} />} profileInitials={activeProfileInitials} profileAvatar={activeProfile?.avatar} profileName={activeProfileName} onHome={() => navigate(isSharedProfile ? SHARED_HOME : "overview")} onOpenCommand={() => setCmdOpen(true)} onAdd={() => openMovement("expense")} onOpenProfiles={openProfileHub} />
 
       <main className="main-content" id="main-content">
         {snapshot.notice && (
@@ -1895,6 +1895,7 @@ function SettingsView({ tab, document, motion, compact, theme, startDayOfMonth, 
           onCreate={(name, kind, linkedProfileIds) => Boolean(store.createProfile(name, kind, linkedProfileIds))}
           onSwitch={(profileId) => store.switchProfile(profileId)}
           onRename={(profileId, name) => store.upsertProfile({ id: profileId, name })}
+          onSetAvatar={(profileId, avatar) => store.setProfileAvatar(profileId, avatar)}
         />
         <section className="paper-section route-surface settings-section">
           <SectionHeading eyebrow="FORMATO LOCAL" title="Reglas del perfil" />

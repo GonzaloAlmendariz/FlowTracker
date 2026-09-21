@@ -2824,7 +2824,19 @@ html[data-text-zoom="high"] .analysis-debt-list dl { grid-template-columns: minm
 
 /* Phase F — profiles + shared goals */
 .profile-list { display: grid; gap: var(--space-2); margin-top: var(--space-2); }
-.profile-row { display: grid; grid-template-columns: 1fr auto var(--space-7); align-items: center; gap: var(--space-3); padding: var(--space-3) 0; border-bottom: 1px solid var(--color-line-subtle); }
+/* Cuatro columnas desde que la fila lleva foto: la foto, el nombre, la acción
+   y el ajuste. Con tres, la foto se comía el ancho de «Usar» y lo dejaba en
+   34 px, por debajo del mínimo táctil — lo cazó `safari-qa`. */
+.profile-row { display: grid; grid-template-columns: var(--kit-touch-target) minmax(0, 1fr) auto var(--space-7); align-items: center; gap: var(--space-3); padding: var(--space-3) 0; border-bottom: 1px solid var(--color-line-subtle); }
+.profile-row > .button-secondary, .profile-row > .profile-active { white-space: nowrap; }
+@media (max-width: 480px) {
+  /* A 390 el nombre y la acción no caben en la misma línea sin estrujar el
+     botón: el nombre ocupa su propia fila y los controles quedan debajo. */
+  .profile-row { grid-template-columns: var(--kit-touch-target) minmax(0, 1fr) var(--space-7); }
+  .profile-row > div { grid-column: 2 / -1; }
+  .profile-row > .button-secondary, .profile-row > .profile-active { grid-column: 2 / 3; grid-row: 2; justify-self: start; }
+  .profile-row > .row-action { grid-row: 2; }
+}
 .profile-row > div { display: grid; gap: 2px; }
 .profile-row > div strong { font-size: var(--text-note); }
 .profile-row > div span { color: var(--color-ink-muted); font-size: var(--text-micro); }
@@ -5199,3 +5211,38 @@ html[data-text-zoom="high"] .dialog-actions > span { grid-column: 1; }
   .credit-date { grid-template-columns: minmax(0, 1fr) auto; }
   .credit-date-when { grid-column: 1 / -1; grid-auto-flow: column; justify-content: start; gap: var(--space-2); align-items: baseline; }
 }
+
+/* La foto del espacio. Hereda el diálogo del resto de la app —mismo fondo,
+   misma cabecera, mismos botones— y sólo añade el visor: un círculo, porque
+   el avatar es un círculo y recortar en cuadrado obliga a adivinar qué se
+   pierde por los lados. */
+.avatar-dialog { width: min(26rem, 100%); max-height: calc(100dvh - var(--space-8)); display: flex; flex-direction: column; border: var(--border-structural); border-radius: var(--radius-panel); background: var(--color-surface-paper); box-shadow: var(--shadow-floating); overflow: hidden; }
+.avatar-dialog-body { display: grid; justify-items: center; gap: var(--space-4); padding: var(--space-5); overflow-y: auto; }
+.avatar-stage { position: relative; display: grid; place-items: center; border-radius: 50%; border: 1px solid var(--color-line-strong); background: var(--color-surface-olive-tint); overflow: hidden; touch-action: none; }
+.avatar-stage.has-image { cursor: grab; }
+.avatar-stage.has-image:active { cursor: grabbing; }
+.avatar-stage > img { position: absolute; top: 50%; left: 50%; max-width: none; user-select: none; }
+.avatar-stage-current { width: 100%; height: 100%; object-fit: cover; transform: translate(-50%, -50%); }
+.avatar-stage-empty { color: var(--color-ink-muted); font: 720 var(--text-display) var(--font-display); }
+.avatar-zoom { width: 100%; display: grid; gap: var(--space-2); color: var(--color-ink-secondary); font: var(--text-foot) var(--font-body); }
+.avatar-zoom input { width: 100%; accent-color: var(--color-accent-primary); }
+.avatar-hint { margin: 0; color: var(--color-ink-muted); font: var(--text-foot) var(--font-body); text-align: center; }
+.avatar-dialog-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-3); padding: var(--space-4) var(--space-5); border-top: 1px solid var(--color-line-subtle); }
+.avatar-dialog-actions button { min-height: var(--kit-touch-target); }
+/* La foto, donde antes iba la inicial. `cover` y no `contain`: un círculo con
+   franjas vacías a los lados se lee como un fallo de carga. */
+.avatar img, .profile-hub-avatar img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; display: block; }
+.profile-hub-avatar:has(img) { display: block; overflow: hidden; border-radius: 50%; }
+@media (max-width: 480px) {
+  .avatar-dialog-actions { flex-direction: column-reverse; }
+  .avatar-dialog-actions button { width: 100%; }
+}
+/* La foto en la lista de perfiles: el mismo círculo que en el conmutador, y
+   pulsable porque es donde uno la busca. */
+.profile-row-avatar { width: var(--kit-touch-target); height: var(--kit-touch-target); flex: 0 0 auto; display: grid; place-items: center; padding: 0; border: 1px solid var(--color-line-subtle); border-radius: 50%; background: var(--color-surface-olive-tint); color: var(--color-ink-secondary); font: 650 var(--text-note) var(--font-display); cursor: pointer; overflow: hidden; transition: border-color var(--motion-fast); }
+/* Guardado tras `hover: hover` como los demás: en táctil el estado se queda
+   pegado después de tocar, y `phone-qa` lo caza — me lo cazó. */
+@media (hover: hover) and (pointer: fine) {
+  .profile-row-avatar:hover { border-color: var(--color-line-strong); }
+}
+.profile-row-avatar img { width: 100%; height: 100%; object-fit: cover; display: block; }
