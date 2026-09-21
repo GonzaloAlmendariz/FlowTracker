@@ -369,6 +369,14 @@ export interface Profile {
   name: string;
   kind: ProfileKind;
   linkedProfileIds?: string[];
+  /** La foto del espacio, como `data:` URL ya recortada y reducida.
+   *
+   *  Vive en el REGISTRO, que es local y no viaja: cada aparato pone la suya.
+   *  Se guarda pequeña a propósito —el registro se reescribe en cada cambio de
+   *  perfil y `localStorage` no es un disco— y por eso la carga la recorta a
+   *  un cuadrado antes de guardarla. Sin foto queda la inicial, que es el
+   *  comportamiento de siempre. */
+  avatar?: string;
   /** Una persona de la casa cuyo libro NO vive en este aparato.
    *
    *  El libro compartido nombra a la gente con identificadores de perfil, así

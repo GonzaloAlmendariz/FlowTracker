@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import * as Popover from "@radix-ui/react-popover";
 import { IconAdd, IconContinue, IconDelete, IconExport, IconOffline, IconRestore, IconTune } from "../visual-kit/icons";
+import { AvatarPicker } from "./AvatarPicker";
 import { FtMark } from "./Brand";
 import { FieldError, focusFirstInvalid } from "./FormFeedback";
 import { InlineDeleteConfirmation } from "./InlineDeleteConfirmation";
@@ -11,11 +12,15 @@ export interface ProfileInstrumentItem {
   name: string;
   kind: "personal" | "shared";
   linkedProfileIds?: string[];
+  /** La foto del espacio, si su dueño puso una. Local a este aparato. */
+  avatar?: string;
 }
 
 export interface ProfileHubItem extends ProfileInstrumentItem {
   currency: string;
   updatedAt: number;
+  /** La foto del espacio, si su dueño puso una. */
+  avatar?: string;
 }
 
 export interface ProfileSelectionHubProps {
@@ -32,6 +37,8 @@ export interface ProfilesInstrumentProps {
   onCreate: (name: string, kind: ProfileInstrumentItem["kind"], linkedProfileIds?: string[]) => boolean;
   onSwitch: (profileId: string) => boolean;
   onRename: (profileId: string, name: string) => boolean;
+  /** `undefined` quita la foto. Vive sólo en este aparato. */
+  onSetAvatar: (profileId: string, avatar: string | undefined) => boolean;
   className?: string;
 }
 
@@ -118,7 +125,11 @@ export function ProfileSelectionHub({ profiles, activeProfileId, onSelect, onExi
                       aria-label={`${active ? "Continuar con" : "Abrir"} ${profile.name}. Espacio local en ${profile.currency}`}
                       onClick={() => enter(profile.id)}
                     >
-                      <span className="profile-hub-avatar" role="img" aria-label={`Perfil local ${initials}`}>{initials}</span>
+                      {/* La foto si la hay, y la inicial si no: el defecto no
+                          cambia, sólo deja de ser la única opción. */}
+                      <span className="profile-hub-avatar" role="img" aria-label={`Perfil local ${profile.name}`}>
+                        {profile.avatar ? <img src={profile.avatar} alt="" /> : initials}
+                      </span>
                       <span className="profile-hub-account-copy">
                         <strong>{profile.name}</strong>
                         {active && profiles.length > 1 && <span className="profile-hub-current">Actual</span>}
@@ -143,7 +154,7 @@ export function ProfileSelectionHub({ profiles, activeProfileId, onSelect, onExi
 }
 
 /** Exact local-profile manager shared by Settings and its interactive Kit specimen. */
-export function ProfilesInstrument({ profiles, activeProfileId, onCreate, onSwitch, onRename, className = "" }: ProfilesInstrumentProps) {
+export function ProfilesInstrument({ profiles, activeProfileId, onCreate, onSwitch, onRename, onSetAvatar, className = "" }: ProfilesInstrumentProps) {
   const [adding, setAdding] = useState(false);
   const [name, setName] = useState("");
   const [kind, setKind] = useState<ProfileInstrumentItem["kind"]>("personal");
@@ -152,6 +163,7 @@ export function ProfilesInstrument({ profiles, activeProfileId, onCreate, onSwit
   const [editName, setEditName] = useState("");
   const createFormId = useId();
   const renameFormId = useId();
+  const [photoId, setPhotoId] = useState<string | null>(null);
   const [createError, setCreateError] = useState<string>();
   const [membersError, setMembersError] = useState<string>();
   const [renameError, setRenameError] = useState<string>();
@@ -210,8 +222,19 @@ export function ProfilesInstrument({ profiles, activeProfileId, onCreate, onSwit
     setEditingId(null);
   };
 
+  const enFoto = profiles.find((profile) => profile.id === photoId);
+
   return (
     <section className={`paper-section route-surface profiles-section profiles-instrument ${className}`.trim()} aria-label="Perfiles locales">
+      {enFoto && (
+        <AvatarPicker
+          name={enFoto.name}
+          current={enFoto.avatar}
+          onSave={(dataUrl) => { if (onSetAvatar(enFoto.id, dataUrl)) setPhotoId(null); }}
+          onRemove={() => { if (onSetAvatar(enFoto.id, undefined)) setPhotoId(null); }}
+          onClose={() => setPhotoId(null)}
+        />
+      )}
       <Popover.Root open={adding} onOpenChange={handleCreateOpenChange}>
         <header className="section-heading">
           <div><span className="eyebrow">PERFILES LOCALES</span><h2>Espacios financieros</h2></div>
@@ -279,6 +302,18 @@ export function ProfilesInstrument({ profiles, activeProfileId, onCreate, onSwit
         {switchError && <p className="field-message error" role="alert">{switchError}</p>}
         {profiles.map((profile) => (
           <div className="profile-row" key={profile.id}>
+            {/* La foto se cambia desde donde se ve, que es el propio espacio
+                de la lista: un ajuste aparte obligaría a recordar dónde está. */}
+            <button
+              className="profile-row-avatar"
+              type="button"
+              onClick={() => setPhotoId(profile.id)}
+              aria-label={profile.avatar ? `Cambiar la foto de ${profile.name}` : `Poner una foto a ${profile.name}`}
+            >
+              {profile.avatar
+                ? <img src={profile.avatar} alt="" />
+                : <span aria-hidden="true">{profile.name.trim().charAt(0).toLocaleUpperCase("es-PE") || "P"}</span>}
+            </button>
             <div><strong>{profile.name}</strong><span>{profile.kind === "shared" ? `Compartido · ${(profile.linkedProfileIds ?? []).map((id) => profileNameById.get(id)).filter(Boolean).join(" y ") || "sin integrantes"}` : "Personal · local"}</span></div>
             {profile.id === activeProfileId
               ? <span className="profile-active">Activo</span>

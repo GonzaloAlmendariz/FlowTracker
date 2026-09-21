@@ -1675,3 +1675,50 @@ describe("dos aparatos cambiando preferencias distintas", () => {
     expect(mergeDocuments(laptop.getSnapshot().document, telefono.getSnapshot().document).preferences.startDayOfMonth).toBe(15);
   });
 });
+
+/* La foto de un espacio vive en el REGISTRO, que es local y no viaja: cada
+ * aparato pone la suya. Y se valida el tamaño aquí y no en la pantalla,
+ * porque el registro se reescribe en cada cambio de perfil y una foto sin
+ * reducir lo llena y hace fallar escrituras que no tienen que ver con ella. */
+describe("la foto de un espacio", () => {
+  const png = "data:image/jpeg;base64,/9j/4AAQSkZJRg==";
+
+  it("se guarda y se quita", () => {
+    const s = freshStore();
+    const yo = s.getSnapshot().registry.profiles[0];
+
+    expect(s.setProfileAvatar(yo.id, png)).toBe(true);
+    expect(s.getSnapshot().registry.profiles[0].avatar).toBe(png);
+
+    expect(s.setProfileAvatar(yo.id, undefined)).toBe(true);
+    expect(s.getSnapshot().registry.profiles[0].avatar).toBeUndefined();
+  });
+
+  it("rechaza lo que no es una imagen", () => {
+    const s = freshStore();
+    const yo = s.getSnapshot().registry.profiles[0];
+
+    expect(s.setProfileAvatar(yo.id, "https://ejemplo.com/foto.jpg")).toBe(false);
+    expect(s.getSnapshot().registry.profiles[0].avatar).toBeUndefined();
+  });
+
+  /* El límite no es decorativo: sin él, una foto del carrete entra entera en
+     el registro y la siguiente escritura de CUALQUIER cosa falla por cuota. */
+  it("rechaza una foto que no se redujo", () => {
+    const s = freshStore();
+    const yo = s.getSnapshot().registry.profiles[0];
+
+    expect(s.setProfileAvatar(yo.id, `data:image/jpeg;base64,${"A".repeat(60_000)}`)).toBe(false);
+    expect(s.getSnapshot().notice?.message).toMatch(/demasiado grande/i);
+  });
+
+  it("y no toca a los demás espacios", () => {
+    const s = freshStore();
+    const yo = s.getSnapshot().registry.profiles[0];
+    const otro = s.createProfile("Rocco", "personal")!;
+
+    s.setProfileAvatar(yo.id, png);
+
+    expect(s.getSnapshot().registry.profiles.find((p) => p.id === otro.id)?.avatar).toBeUndefined();
+  });
+});

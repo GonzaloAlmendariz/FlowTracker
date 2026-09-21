@@ -858,7 +858,8 @@ export function Gallery({ doc }: { doc: ProfileDocument }) {
                 onCreate={(name, kind, linkedProfileIds) => { setKitProfiles((current) => [...current, { id: `kit-profile-${current.length + 1}`, name, kind, linkedProfileIds, currency: "PEN", updatedAt: Date.UTC(2026, 6, 20) }]); return true; }}
                 onSwitch={(profileId) => { setKitActiveProfileId(profileId); return true; }}
                 onRename={(profileId, name) => { setKitProfiles((current) => current.map((profile) => profile.id === profileId ? { ...profile, name } : profile)); return true; }}
-              />
+                onSetAvatar={() => true}
+                />
             </div>
           </Cell>
         </Family>

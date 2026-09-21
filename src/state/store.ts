@@ -52,6 +52,10 @@ export interface StoreSnapshot {
 }
 
 const now = () => Date.now();
+/* ~48 KB de `data:` URL: una foto cuadrada de 128 px en JPEG cabe de sobra, y
+   el registro completo sigue siendo pequeño con varios espacios. */
+const AVATAR_MAX_CHARS = 48_000;
+
 export const FULL_BACKUP_SCHEMA = "flowtracker.full-backup";
 
 export interface FullBackup {
@@ -1423,6 +1427,28 @@ export class FlowStore {
     const documento = freshProfileDocument(t, todayISO(), name, "personal").document;
     if (!this.repo.saveProfile({ ...documento, profileId: profile.id }).ok) return null;
     return this.commit(this.snapshot.document, { registry, pushUndo: false }) ? profile.id : null;
+  }
+
+  /** La foto de un espacio. `undefined` la quita.
+   *
+   *  Se valida el tamaño aquí y no en la pantalla: el registro se reescribe en
+   *  cada cambio de perfil, y una foto sin recortar lo llena y hace fallar
+   *  escrituras que no tienen nada que ver con ella. */
+  setProfileAvatar(id: string, avatar: string | undefined): boolean {
+    const profile = this.snapshot.registry.profiles.find((candidate) => candidate.id === id);
+    if (!profile) return this.reject("Ese espacio ya no existe.");
+    if (avatar != null) {
+      if (!avatar.startsWith("data:image/")) return this.reject("Eso no es una imagen.");
+      if (avatar.length > AVATAR_MAX_CHARS) return this.reject("La foto es demasiado grande incluso después de reducirla.");
+    }
+    const t = now();
+    const registry: Registry = {
+      ...this.snapshot.registry,
+      profiles: this.snapshot.registry.profiles.map((candidate) => (candidate.id === id
+        ? { ...candidate, ...(avatar ? { avatar } : { avatar: undefined }), updatedAt: t }
+        : candidate))
+    };
+    return this.commit(this.snapshot.document, { registry, pushUndo: false });
   }
 
   switchProfile(id: string): boolean {
