@@ -1,0 +1,218 @@
+/* Una cuenta, dos navegadores: el recorrido que ADR-0010 promete.
+ *
+ * Contesta la pregunta que motivó todo: «¿qué pasa si se borran los datos de
+ * mi navegador?». Aquí se borran A PROPÓSITO y se comprueba que volver a
+ * entrar los devuelve.
+ *
+ * El correo de reposición se captura con un servidor de mentira, porque lo
+ * que importa no es que un proveedor externo funcione sino que el enlace que
+ * mandamos sirva exactamente una vez.
+ *
+ *     npm run build && node scripts/accounts-e2e.mjs
+ */
+const correosEnviados = [];
+let correoPuerto = 0;
+const correoUrl = () => `http://127.0.0.1:${correoPuerto}`;
+
+import { createServer } from "node:http";
+import { readFile, stat } from "node:fs/promises";
+import path from "node:path";
+import { chromium } from "@playwright/test";
+import { handleSyncRequest, isSyncPath } from "../worker/relay/protocol.js";
+import { MemoryRelayStore } from "../worker/relay/memory-store.js";
+
+const root = process.cwd();
+const dist = path.join(root, "dist");
+const relay = new MemoryRelayStore();
+const provisioningSecret = "flowtracker-accounts-e2e-secret";
+const mime = new Map([
+  [".html", "text/html; charset=utf-8"], [".js", "text/javascript; charset=utf-8"],
+  [".css", "text/css; charset=utf-8"], [".json", "application/json; charset=utf-8"],
+  [".webmanifest", "application/manifest+json"], [".svg", "image/svg+xml"],
+  [".png", "image/png"], [".woff2", "font/woff2"]
+]);
+
+const bodyOf = async (request) => {
+  const chunks = [];
+  for await (const chunk of request) chunks.push(chunk);
+  return chunks.length ? Buffer.concat(chunks) : undefined;
+};
+
+const server = createServer(async (incoming, outgoing) => {
+  try {
+    const origin = `http://${incoming.headers.host}`;
+    const url = new URL(incoming.url ?? "/", origin);
+    if (isSyncPath(url.pathname)) {
+      const body = await bodyOf(incoming);
+      const request = new Request(url, {
+        method: incoming.method,
+        headers: incoming.headers,
+        ...(body ? { body, duplex: "half" } : {})
+      });
+      const response = await handleSyncRequest(request, {
+        SYNC_PROVISIONING_SECRET: provisioningSecret,
+        SYNC_ALLOWED_ORIGINS: origin,
+        MAIL_API_KEY: "prueba", MAIL_FROM: "hola@flowtracker.test", MAIL_API_URL: `${correoUrl()}/emails`
+      }, relay);
+      outgoing.writeHead(response.status, Object.fromEntries(response.headers.entries()));
+      outgoing.end(Buffer.from(await response.arrayBuffer()));
+      return;
+    }
+
+    const relative = decodeURIComponent(url.pathname === "/" ? "/index.html" : url.pathname);
+    let target = path.resolve(dist, `.${relative}`);
+    if (!target.startsWith(`${dist}${path.sep}`)) throw new Error("path-outside-dist");
+    try {
+      if (!(await stat(target)).isFile()) throw new Error("not-file");
+    } catch {
+      target = path.join(dist, "index.html");
+    }
+    outgoing.writeHead(200, {
+      "Content-Type": mime.get(path.extname(target)) ?? "application/octet-stream",
+      "Cache-Control": "no-store"
+    });
+    outgoing.end(await readFile(target));
+  } catch (error) {
+    outgoing.writeHead(500, { "Content-Type": "text/plain; charset=utf-8" });
+    outgoing.end(error instanceof Error ? error.message : "server-error");
+  }
+});
+
+await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+const address = server.address();
+if (!address || typeof address === "string") throw new Error("No se pudo iniciar el relay local.");
+const origin = `http://127.0.0.1:${address.port}`;
+
+/* El buzón de mentira: recoge lo que el relay intenta enviar. */
+const buzon = createServer(async (incoming, outgoing) => {
+  const chunks = [];
+  for await (const chunk of incoming) chunks.push(chunk);
+  correosEnviados.push(JSON.parse(Buffer.concat(chunks).toString() || "{}"));
+  outgoing.writeHead(200, { "Content-Type": "application/json" });
+  outgoing.end("{}");
+});
+await new Promise((resolve) => buzon.listen(0, "127.0.0.1", resolve));
+correoPuerto = buzon.address().port;
+
+const browser = await chromium.launch({ headless: true });
+const checks = [];
+const record = (id, passed, evidence) => checks.push({ id, passed: Boolean(passed), evidence });
+
+const abrirCuenta = async (page) => {
+  await page.goto(`${origin}/#settings/cuenta`, { waitUntil: "networkidle" });
+  const hub = page.getByRole("button", { name: /Continuar con/ });
+  if (await hub.count()) { await hub.first().evaluate((n) => n.click()); await page.waitForFunction(() => !document.querySelector(".profile-hub")); await page.evaluate(() => { location.hash = "settings/cuenta"; }); }
+  await page.locator(".account-settings").waitFor({ state: "visible", timeout: 15000 });
+};
+const registrarGasto = async (page, descripcion, monto) => {
+  await page.evaluate(() => { location.hash = "gastos/movimientos"; });
+  await page.waitForTimeout(500);
+  await page.getByRole("button", { name: /Añadir gasto|Gasto Dinero que sale/ }).first().click();
+  const dialogo = page.getByRole("dialog");
+  await dialogo.getByPlaceholder("Ej. mercado semanal").fill(descripcion);
+  await dialogo.getByLabel("Monto en soles").fill(monto);
+  await dialogo.getByRole("button", { name: /Guardar gasto/ }).click();
+  await page.waitForTimeout(700);
+};
+
+try {
+  // 1 · Gonzalo crea su cuenta en su Safari y registra algo.
+  const safari = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  const suyo = await safari.newPage();
+  const errores = [];
+  suyo.on("pageerror", (e) => errores.push(e.message));
+  await abrirCuenta(suyo);
+  await suyo.getByRole("button", { name: "Crear una cuenta" }).click();
+  await suyo.getByLabel("Correo").fill("gonzalo@ejemplo.pe");
+  await suyo.getByLabel("Contraseña").fill("una-clave-bien-larga");
+  await suyo.getByRole("button", { name: "Crear cuenta" }).click();
+  await suyo.waitForTimeout(2500);
+  const entrado = await suyo.evaluate(() => document.querySelector(".account-settings")?.innerText ?? "");
+  record("accounts-e2e-registro-deja-sesion", /gonzalo@ejemplo\.pe/.test(entrado), { extracto: entrado.replace(/\n+/g, " | ").slice(0, 160) });
+
+  await registrarGasto(suyo, "Cena de prueba", "38,90");
+  await suyo.evaluate(() => { location.hash = "settings/cuenta"; });
+  await suyo.waitForTimeout(400);
+  await suyo.getByRole("button", { name: "Sincronizar ahora" }).click();
+  await suyo.waitForTimeout(2000);
+
+
+  // 2 · El caso que motivó todo: se borra el navegador.
+  await safari.clearCookies();
+  /* Borrar sólo `localStorage` NO es borrar el navegador: `hydrateFromDexie`
+     repone desde IndexedDB al arrancar, así que la prueba pasaba en verde
+     leyendo su propia copia local y nunca llegó a preguntarle nada al
+     servidor. El espejo de Dexie se borra también. */
+  await suyo.evaluate(async () => {
+    localStorage.clear();
+    const bases = (await indexedDB.databases?.()) ?? [];
+    await Promise.all(bases.map((b) => b.name && new Promise((listo) => {
+      const p = indexedDB.deleteDatabase(b.name);
+      p.onsuccess = p.onerror = p.onblocked = () => listo(undefined);
+    })));
+  });
+  await suyo.reload({ waitUntil: "networkidle" });
+  await suyo.waitForTimeout(800);
+  const vacio = await suyo.evaluate(() => (document.querySelector(".main-content")?.innerText ?? "").includes("Cena de prueba"));
+  record("accounts-e2e-borrado-deja-el-navegador-vacio", vacio === false, { veiaElGasto: vacio });
+
+  // 3 · Entra de nuevo y sus datos vuelven.
+  await abrirCuenta(suyo);
+  await suyo.getByLabel("Correo").fill("gonzalo@ejemplo.pe");
+  await suyo.getByLabel("Contraseña").fill("una-clave-bien-larga");
+  await suyo.getByRole("button", { name: "Entrar" }).click();
+  await suyo.waitForTimeout(3000);
+  await suyo.evaluate(() => { location.hash = "gastos/movimientos"; });
+  await suyo.waitForTimeout(900);
+  const recuperado = await suyo.evaluate(() => document.querySelector(".main-content")?.innerText ?? "");
+  record("accounts-e2e-volver-a-entrar-devuelve-los-datos", /Cena de prueba/.test(recuperado), { extracto: recuperado.replace(/\n+/g, " | ").slice(0, 240) });
+
+
+  // 4 · Y desde OTRO navegador, los mismos datos.
+  const windows = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  const otro = await windows.newPage();
+  otro.on("pageerror", (e) => errores.push(e.message));
+  await abrirCuenta(otro);
+  await otro.getByLabel("Correo").fill("gonzalo@ejemplo.pe");
+  await otro.getByLabel("Contraseña").fill("una-clave-bien-larga");
+  await otro.getByRole("button", { name: "Entrar" }).click();
+  await otro.waitForTimeout(3000);
+  await otro.evaluate(() => { location.hash = "gastos/movimientos"; });
+  await otro.waitForTimeout(900);
+  const enElOtro = await otro.evaluate(() => document.querySelector(".main-content")?.innerText ?? "");
+  record("accounts-e2e-otro-navegador-ve-lo-mismo", /Cena de prueba/.test(enElOtro), { extracto: enElOtro.replace(/\n+/g, " | ").slice(0, 200) });
+
+  // 5 · Y la reposición por correo, que es lo que él eligió.
+  await otro.evaluate(() => { location.hash = "settings/cuenta"; });
+  await otro.waitForTimeout(600);
+  await otro.getByRole("button", { name: "Cerrar sesión" }).click();
+  await otro.waitForTimeout(800);
+  await otro.getByRole("button", { name: "Olvidé mi contraseña" }).click();
+  await otro.getByLabel("Correo").fill("gonzalo@ejemplo.pe");
+  await otro.getByRole("button", { name: "Enviarme el enlace" }).click();
+  await otro.waitForTimeout(1500);
+  const enlace = (correosEnviados.at(-1)?.text ?? "").match(/#cuenta\/nueva-clave\/[A-Za-z0-9_-]+/)?.[0];
+  record("accounts-e2e-el-correo-lleva-un-enlace", Boolean(enlace), { enviados: correosEnviados.length, enlace: enlace?.slice(0, 40) });
+
+  if (enlace) {
+    await otro.goto(`${origin}/${enlace}`, { waitUntil: "networkidle" });
+    await otro.waitForTimeout(900);
+    await otro.getByRole("textbox", { name: "Contraseña nueva" }).fill("otra-clave-bien-larga");
+    await otro.getByRole("button", { name: "Guardar y entrar" }).click();
+    await otro.waitForTimeout(2500);
+    await otro.evaluate(() => { location.hash = "gastos/movimientos"; });
+    await otro.waitForTimeout(900);
+    const trasReponer = await otro.evaluate(() => document.querySelector(".main-content")?.innerText ?? "");
+    record("accounts-e2e-tras-reponer-los-datos-siguen", /Cena de prueba/.test(trasReponer), { extracto: trasReponer.replace(/\n+/g, " | ").slice(0, 200) });
+  }
+
+  record("accounts-e2e-sin-errores", errores.length === 0, [...new Set(errores)].slice(0, 3));
+} finally {
+  await browser.close();
+  server.close();
+  buzon.close();
+}
+
+const failed = checks.filter((c) => !c.passed);
+console.log(JSON.stringify({ result: failed.length ? "failed" : "passed", checks }, null, 2));
+if (failed.length) process.exit(1);

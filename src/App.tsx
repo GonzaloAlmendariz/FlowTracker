@@ -108,6 +108,7 @@ import {
 import { usePersonalSync } from "./sync/personal/usePersonalSync";
 import { MobileCapture, PersonalSyncSettings } from "./sync/personal/surfaces";
 import { HouseholdSyncSettings } from "./sync/household/surfaces";
+import { AccountSettings } from "./account/surfaces";
 
 type MovementType = "income" | "expense";
 
@@ -1880,6 +1881,7 @@ function SettingsView({ tab, document, motion, compact, theme, startDayOfMonth, 
   const preview = `${monthLabelLong(previewKey)}: ${financialMonthLabel(previewKey, startDayOfMonth)}`;
   return (
     <div className="settings-grid" id="settings-panel" role="tabpanel" aria-label={`${tabsForRoute("settings").find((item) => item.id === tab)?.label ?? "Apariencia"} de Ajustes`}>
+      {tab === "cuenta" && <div className="settings-main"><AccountSettings /></div>}
       {tab === "apariencia" && <div className="settings-main">
         <section className="paper-section route-surface settings-section">
           <SectionHeading eyebrow="EXPERIENCIA" title="Vista y movimiento" />

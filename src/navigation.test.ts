@@ -36,7 +36,7 @@ describe("navigation contract", () => {
     ["#analisis/ritmo", "analisis", "ritmo-fechas", "#analisis/ritmo-fechas"],
     ["#analisis/credito", "analisis", "credito-metas", "#analisis/credito-metas"],
     ["#analisis/reportes", "analisis", "reportes", "#analisis/reportes"],
-    ["#settings", "settings", "apariencia", "#settings/apariencia"],
+    ["#settings", "settings", "cuenta", "#settings/cuenta"],
     ["#settings/respaldo", "settings", "datos-respaldo", "#settings/datos-respaldo"],
     ["#desconocido/lo-que-sea", "overview", "tarjetas", "#inicio/tarjetas"]
   ])("parses %s to its canonical destination", (hash, route, subTab, canonicalHash) => {
@@ -50,7 +50,7 @@ describe("navigation contract", () => {
     expect(serializeNavigation("tarjetas")).toBe("#credito/resumen");
     expect(serializeNavigation("tarjetas", "compromisos")).toBe("#credito/compromisos");
     expect(serializeNavigation("analisis", "inexistente")).toBe("#analisis/indicadores");
-    expect(defaultTabForRoute("settings")).toBe("apariencia");
+    expect(defaultTabForRoute("settings")).toBe("cuenta");
   });
 
   it("scopes the month by task rather than by top-level route", () => {

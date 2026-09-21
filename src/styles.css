@@ -5246,3 +5246,20 @@ html[data-text-zoom="high"] .dialog-actions > span { grid-column: 1; }
   .profile-row-avatar:hover { border-color: var(--color-line-strong); }
 }
 .profile-row-avatar img { width: 100%; height: 100%; object-fit: cover; display: block; }
+
+/* Tu cuenta. Mismo panel y mismos controles que el resto de Ajustes: es una
+   función nueva, no un lenguaje nuevo. */
+.account-form { display: grid; gap: var(--space-3); margin-block: var(--space-4); }
+.account-form label { display: grid; gap: var(--space-2); color: var(--color-ink-secondary); font: var(--text-foot) var(--font-body); }
+.account-form input { min-height: var(--kit-touch-target); padding: var(--space-2) var(--space-3); border: 1px solid var(--color-line-subtle); border-radius: var(--radius-control); background: var(--color-surface-canvas); color: var(--color-ink-primary); font: var(--text-note) var(--font-body); }
+.account-form button { min-height: var(--kit-touch-target); }
+.account-note { margin: 0; color: var(--color-ink-muted); font: var(--text-foot) var(--font-body); }
+.account-state { display: grid; gap: var(--space-2); margin-block: var(--space-4); }
+.account-state div { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); }
+.account-state dt { color: var(--color-ink-muted); font: var(--text-foot) var(--font-body); }
+.account-state dd { margin: 0; color: var(--color-ink-primary); font: 600 var(--text-note) var(--font-display); }
+/* Los tres caminos alternativos, como texto y no como botones: son salidas de
+   esta pantalla, no la acción principal, y darles peso de botón competiría
+   con la que sí lo es. */
+.account-switch { display: flex; flex-wrap: wrap; gap: var(--space-3); margin-top: var(--space-4); padding-top: var(--space-4); border-top: 1px solid var(--color-line-subtle); }
+.account-switch button { min-height: var(--kit-touch-target); padding-inline: var(--space-2); color: var(--color-ink-secondary); font: var(--text-foot) var(--font-body); text-decoration: underline; text-underline-offset: 3px; }

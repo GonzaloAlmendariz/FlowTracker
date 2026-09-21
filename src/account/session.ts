@@ -34,6 +34,49 @@ export interface RemoteData {
 
 const base = () => `${window.location.origin}/api/sync/v1/accounts`;
 
+const CLAVE_RESET = "flowtracker.v3.account.reset";
+
+/** Recoge el código del enlace del correo y lo saca de la barra.
+ *
+ *  El enlace apunta a `#cuenta/nueva-clave/<código>`, que no es una ruta de
+ *  la app: si no se recoge al arrancar, el enrutador lo descarta y la
+ *  pantalla de contraseña nueva no llega a montarse nunca. Se guarda en
+ *  `sessionStorage` —muere al cerrar la pestaña— y se limpia la barra, porque
+ *  un código de un solo uso no debe quedarse en el historial. */
+export const RESET_EVENT = "flowtracker:reset-token";
+
+const recoger = (): boolean => {
+  const m = /#cuenta\/nueva-clave\/([A-Za-z0-9_-]+)/.exec(window.location.hash);
+  if (!m) return false;
+  try { sessionStorage.setItem(CLAVE_RESET, m[1]); } catch { /* sin sitio: se pierde el código y se pide otro */ }
+  window.history.replaceState(null, "", `${window.location.pathname}${window.location.search}#settings/cuenta`);
+  return true;
+};
+
+export function captureResetToken(): void {
+  recoger();
+  /* Y también al cambiar el hash. Si la app YA está abierta en esa pestaña,
+     abrir el enlace del correo no recarga nada: sólo cambia el hash, el
+     módulo no se vuelve a evaluar y el código se perdía sin decir nada. Pasa
+     de verdad, no sólo en la prueba: basta tener la pestaña abierta. */
+  window.addEventListener("hashchange", () => {
+    if (recoger()) window.dispatchEvent(new CustomEvent(RESET_EVENT));
+  });
+}
+
+export function takeResetToken(): string {
+  try {
+    const token = sessionStorage.getItem(CLAVE_RESET) ?? "";
+    return token;
+  } catch {
+    return "";
+  }
+}
+
+export function clearResetToken(): void {
+  try { sessionStorage.removeItem(CLAVE_RESET); } catch { /* nada que limpiar */ }
+}
+
 export function loadSession(): AccountSession | undefined {
   try {
     const raw = localStorage.getItem(CLAVE_SESION);
