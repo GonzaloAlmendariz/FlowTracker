@@ -1735,33 +1735,28 @@ describe("la foto de un espacio", () => {
 describe("adoptar lo que baja de la cuenta (ADR-0010)", () => {
   /* Un aparato estrenado arranca con SU perfil sembrado. Al entrar a la cuenta
      baja otro perfil, que es el bueno. Estas dos pruebas fijan lo que costó
-     medir en el navegador: el documento no basta con guardarlo, y un reparo
-     de posición financiera no puede impedir la adopción. */
+     medir en el navegador: guardar el documento no basta, y un reparo de
+     posición financiera no puede impedir la adopción. */
 
-  const otroPerfil = (store: FlowStore) => {
-    const base = store.getSnapshot().document;
-    return {
-      ...base,
-      profileId: "p-de-la-cuenta",
-      movements: [{
-        id: "m-cuenta", kind: "expense" as const, amountMinor: 3890, currency: "PEN",
-        date: "2026-09-20", note: "Cena de prueba", categoryId: "food",
-        paymentMethod: "debit" as const, accountId: "acc-bank", updatedAt: 1
-      }]
-    } as ProfileDocument;
+  /** El documento de la cuenta: uno real, con un gasto, bajo otro perfil. */
+  const documentoDeLaCuenta = (): ProfileDocument => {
+    const fuente = freshStore();
+    expect(fuente.addMovement({
+      kind: "expense", amountMinor: 3890, date: "2026-09-20", note: "Cena de prueba",
+      categoryId: "food", behavior: "flexible", paymentMethod: "debit", accountId: "acc-bank"
+    })).toBe(true);
+    return { ...fuente.getSnapshot().document, profileId: "p-de-la-cuenta" };
   };
 
   it("abre el perfil que el registro remoto declara activo", () => {
     const store = freshStore();
-    const local = store.getSnapshot().registry;
-    const entrante = otroPerfil(store);
     const registro = {
-      ...local,
+      ...store.getSnapshot().registry,
       activeProfileId: "p-de-la-cuenta",
-      profiles: [{ id: "p-de-la-cuenta", name: "Gonzalo", kind: "personal" as const, updatedAt: 1 }]
+      profiles: [{ ...store.getSnapshot().registry.profiles[0], id: "p-de-la-cuenta", name: "Gonzalo" }]
     };
 
-    expect(store.adoptRemoteDocument("p-de-la-cuenta", entrante, registro)).toBe(true);
+    expect(store.adoptRemoteDocument("p-de-la-cuenta", documentoDeLaCuenta(), registro)).toBe(true);
     // Guardarlo no basta: la pantalla lee `snapshot.document`, y dejarlo en el
     // perfil sembrado enseña una app vacía con los datos de la cuenta detrás.
     expect(store.getSnapshot().document.profileId).toBe("p-de-la-cuenta");
@@ -1769,17 +1764,27 @@ describe("adoptar lo que baja de la cuenta (ADR-0010)", () => {
   });
 
   it("acepta un documento cuyas reservas superan el saldo", () => {
+    // Reservar de más y después gastar es un estado normal de cualquier
+    // persona, y la app lo deja escribir sin objetar. Si al volver de la cuenta
+    // se rechazara, el sync se detendría con los datos aún en el aparato.
+    const fuente = freshStore();
+    fuente.addMovement({ kind: "income", amountMinor: 100_000, date: "2026-09-01", accountId: "acc-bank", sourceId: "src-salary" });
+    fuente.upsertGoal({ name: "Viaje", currency: "PEN", funding: "earmark", backingAccountId: "acc-bank" });
+    const meta = fuente.getSnapshot().document.savingsGoals[0];
+    expect(fuente.allocateSavings(meta.id, 90_000, "2026-09-01")).toBe(true);
+    /* Y ahora gasta. `allocateSavings` no deja reservar por encima del saldo,
+       pero gastar lo ya reservado SÍ se permite —y así es como cualquiera
+       llega a este estado—. */
+    expect(fuente.addMovement({
+      kind: "expense", amountMinor: 50_000, date: "2026-09-20", categoryId: "food",
+      behavior: "flexible", paymentMethod: "debit", accountId: "acc-bank"
+    })).toBe(true);
+    const conReserva = fuente.getSnapshot().document;
+    expect(goalReserved(conReserva, meta.id)).toBeGreaterThan(accountBalance(conReserva, "acc-bank"));
+
     const store = freshStore();
-    // Reservar de más y gastar es un estado normal de cualquier persona, y la
-    // app lo deja escribir. Si al volver de la cuenta se rechazara, el sync se
-    // detendría con los datos todavía en el aparato.
-    const doc = store.getSnapshot().document;
-    const conReserva: ProfileDocument = {
-      ...doc,
-      savingsGoals: [{ id: "g-1", name: "Viaje", currency: "PEN", targetMinor: 100_000, funding: "earmark", backingAccountId: "acc-bank", updatedAt: 1 } as ProfileDocument["savingsGoals"][number]],
-      savingsAllocations: [{ id: "al-1", goalId: "g-1", accountId: "acc-bank", amountMinor: 99_999_00, date: "2026-09-20", updatedAt: 1 }]
-    };
-    expect(store.adoptRemoteDocument(doc.profileId, conReserva)).toBe(true);
+    const id = store.getSnapshot().document.profileId;
+    expect(store.adoptRemoteDocument(id, { ...conReserva, profileId: id })).toBe(true);
     expect(store.getSnapshot().document.savingsAllocations).toHaveLength(1);
   });
 });

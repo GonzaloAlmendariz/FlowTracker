@@ -3,6 +3,7 @@
 import { chromium } from "@playwright/test";
 import fs from "node:fs";
 import path from "node:path";
+import { sembrarSesion } from "./lib/qa-session.mjs";
 
 const baseUrl = process.argv[2] || "http://127.0.0.1:4173";
 const outputRoot = path.resolve(process.argv[3] || ".identity-build/qa-house-preview");
@@ -22,6 +23,7 @@ const iterations = [];
 
 async function inspect({ id, name, route, viewport, reducedMotion = false, houseChecks = false, collapseRail = false, tab, searchChecks = false }) {
   const context = await browser.newContext({ viewport, reducedMotion: reducedMotion ? "reduce" : "no-preference" });
+  await sembrarSesion(context);
   const page = await context.newPage();
   const runtimeErrors = [];
   page.on("pageerror", (error) => runtimeErrors.push(error.message));
@@ -72,7 +74,8 @@ async function inspect({ id, name, route, viewport, reducedMotion = false, house
         state: node.getAttribute("aria-checked"),
         width: node.getBoundingClientRect().width,
         height: node.getBoundingClientRect().height,
-        knobLeft: knob ? Number.parseFloat(getComputedStyle(knob).left) : null
+        knobLeft: knob ? Number.parseFloat(getComputedStyle(knob).left) : null,
+        knobSize: knob ? knob.getBoundingClientRect().width : null
       };
     });
     const mobileAddRect = rect(".command-actions .command-add") ?? rect(".mobile-add");
@@ -238,12 +241,26 @@ async function inspect({ id, name, route, viewport, reducedMotion = false, house
     });
   }
 
-  if (route === "settings") {
+  /* `startsWith` y no `===`: al nombrar la pestaña (`settings/apariencia`)
+     la comparación exacta dejó de entrar y las dos aserciones de abajo
+     desaparecieron del informe. El gate seguía en verde sin medir nada. */
+  if (route.startsWith("settings")) {
     Object.assign(assertions, {
       masterSwitchGeometry: measurements.toggles.length === 3
         && measurements.toggles.every((item) => item.width === 44 && item.height === 24),
-      masterSwitchStatePosition: measurements.toggles.some((item) => item.state === "true" && item.knobLeft === 22)
-        && measurements.toggles.some((item) => item.state === "false" && item.knobLeft === 2)
+      /* La posición del pulgar se pina por su SIMETRÍA, no por dos números.
+         Clavados en 22 y 2, el pin decía que estaba bien un pulgar con 2 px
+         arriba y 4 abajo dentro de la pista, y habría bloqueado el arreglo
+         en vez de detectarlo. Lo que debe cumplirse es que el hueco sea el
+         mismo a los dos lados, apagado y encendido. */
+      masterSwitchStatePosition: (() => {
+        const hueco = (item) => (item.height - item.knobSize) / 2;
+        const apagado = measurements.toggles.find((item) => item.state === "false");
+        const encendido = measurements.toggles.find((item) => item.state === "true");
+        if (!apagado || !encendido) return false;
+        return apagado.knobLeft === hueco(apagado)
+          && encendido.knobLeft === encendido.width - encendido.knobSize - hueco(encendido);
+      })()
     });
   }
 
@@ -314,7 +331,9 @@ await inspect({ id: "03", name: "gastos-macbook-air-15", route: "gastos", viewpo
 await inspect({ id: "04", name: "analisis-tendencias-1366x641", route: "analisis", viewport: DESKTOP_COMPACT_HEIGHT, tab: "Flujo de caja" });
 await inspect({ id: "05", name: "cuentas-macbook-air-15", route: "cuentas", viewport: MACBOOK_AIR_15 });
 await inspect({ id: "06", name: "gastos-search-1366x641", route: "gastos", viewport: DESKTOP_COMPACT_HEIGHT, searchChecks: true });
-await inspect({ id: "07", name: "settings-switches-macbook-air-15", route: "settings", viewport: MACBOOK_AIR_15 });
+/* La pestaña se nombra: Ajustes ya no abre en Apariencia desde que existe
+   Cuenta, y el pin contaba cero interruptores sin que eso fuera un defecto. */
+await inspect({ id: "07", name: "settings-switches-macbook-air-15", route: "settings/apariencia", viewport: MACBOOK_AIR_15 });
 await inspect({ id: "08", name: "reduced-motion-1366x641", route: "inicio/tarjetas", viewport: DESKTOP_COMPACT_HEIGHT, reducedMotion: true });
 await inspect({ id: "09", name: "inicio-calendario-macbook-air-15", route: "inicio/calendario", viewport: MACBOOK_AIR_15 });
 await inspect({ id: "10", name: "inicio-calendario-1366x641", route: "inicio/calendario", viewport: DESKTOP_COMPACT_HEIGHT });

@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 
 import { chromium } from "@playwright/test";
+import { sembrarSesion } from "./lib/qa-session.mjs";
 
 const baseUrl = process.argv[2] || "http://127.0.0.1:4173";
 const browser = await chromium.launch({ headless: true });
@@ -8,6 +9,7 @@ const checks = [];
 const record = (id, passed, evidence) => checks.push({ id, passed, evidence });
 
 const context = await browser.newContext({ viewport: { width: 1440, height: 932 } });
+await sembrarSesion(context);
 const page = await context.newPage();
 const recordInvalidFocus = async (id, field, message) => {
   await page.waitForFunction(() => document.activeElement?.getAttribute("aria-invalid") === "true");
@@ -871,6 +873,7 @@ record("text-zoom-320", zoomMetrics.every((item) => item.rootFontSize === "51.2p
 await context.close();
 
 const mobile = await browser.newContext({ viewport: { width: 1366, height: 641 } });
+await sembrarSesion(mobile);
 const mobilePage = await mobile.newPage();
 await mobilePage.goto(`${baseUrl}/#analisis`, { waitUntil: "networkidle" });
 const mobileMetrics = await mobilePage.evaluate(() => {
@@ -999,6 +1002,7 @@ await mobile.close();
 // 104 checks above and not one of them touched the household, which is where most of
 // the recent work went. A screen nobody checks is a screen that regresses quietly.
 const houseContext = await browser.newContext({ viewport: { width: 1366, height: 641 } });
+await sembrarSesion(houseContext);
 const house = await houseContext.newPage();
 // Seeded rather than clicked through. Creating the profiles by hand is a flow the
 // behaviour gate already covers, and driving it here only made this check depend on a
@@ -1086,6 +1090,7 @@ record("household-income-fix-reachable-by-keyboard",
 await houseContext.close();
 
 const reduced = await browser.newContext({ viewport: { width: 1366, height: 641 }, reducedMotion: "reduce" });
+await sembrarSesion(reduced);
 const reducedPage = await reduced.newPage();
 await reducedPage.goto(`${baseUrl}/#inicio/tarjetas`, { waitUntil: "networkidle" });
 await reducedPage.waitForTimeout(20);

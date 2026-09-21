@@ -98,10 +98,14 @@ const browser = await chromium.launch({ headless: true });
 const checks = [];
 const record = (id, passed, evidence) => checks.push({ id, passed: Boolean(passed), evidence });
 
-const abrirCuenta = async (page) => {
-  await page.goto(`${origin}/#settings/cuenta`, { waitUntil: "networkidle" });
-  const hub = page.getByRole("button", { name: /Continuar con/ });
-  if (await hub.count()) { await hub.first().evaluate((n) => n.click()); await page.waitForFunction(() => !document.querySelector(".profile-hub")); await page.evaluate(() => { location.hash = "settings/cuenta"; }); }
+/** La puerta: sin sesión es lo único que existe (ADR-0010). */
+const abrirLaPuerta = async (page) => {
+  await page.goto(`${origin}/`, { waitUntil: "networkidle" });
+  await page.locator(".account-gate").waitFor({ state: "visible", timeout: 15000 });
+};
+/** Ajustes › Cuenta, que ya sólo se alcanza estando dentro. */
+const abrirAjustesDeCuenta = async (page) => {
+  await page.evaluate(() => { location.hash = "settings/cuenta"; });
   await page.locator(".account-settings").waitFor({ state: "visible", timeout: 15000 });
 };
 const registrarGasto = async (page, descripcion, monto) => {
@@ -121,12 +125,24 @@ try {
   const suyo = await safari.newPage();
   const errores = [];
   suyo.on("pageerror", (e) => errores.push(e.message));
-  await abrirCuenta(suyo);
+  await abrirLaPuerta(suyo);
+  /* Lo que él pidió con todas las letras: «no deberías tener nada al alcance
+     disponible hasta que no te registres». Se comprueba por hash, que es el
+     camino por el que alguien llegaría sin querer. */
+  await suyo.evaluate(() => { location.hash = "gastos/movimientos"; });
+  await suyo.waitForTimeout(500);
+  const sinEntrar = await suyo.evaluate(() => ({
+    puerta: Boolean(document.querySelector(".account-gate")),
+    producto: Boolean(document.querySelector(".app-shell") || document.querySelector(".main-content"))
+  }));
+  record("accounts-e2e-sin-sesion-no-hay-app", sinEntrar.puerta && !sinEntrar.producto, sinEntrar);
+
   await suyo.getByRole("button", { name: "Crear una cuenta" }).click();
   await suyo.getByLabel("Correo").fill("gonzalo@ejemplo.pe");
   await suyo.getByLabel("Contraseña").fill("una-clave-bien-larga");
   await suyo.getByRole("button", { name: "Crear cuenta" }).click();
   await suyo.waitForTimeout(2500);
+  await abrirAjustesDeCuenta(suyo);
   const entrado = await suyo.evaluate(() => document.querySelector(".account-settings")?.innerText ?? "");
   record("accounts-e2e-registro-deja-sesion", /gonzalo@ejemplo\.pe/.test(entrado), { extracto: entrado.replace(/\n+/g, " | ").slice(0, 160) });
 
@@ -153,11 +169,14 @@ try {
   });
   await suyo.reload({ waitUntil: "networkidle" });
   await suyo.waitForTimeout(800);
-  const vacio = await suyo.evaluate(() => (document.querySelector(".main-content")?.innerText ?? "").includes("Cena de prueba"));
-  record("accounts-e2e-borrado-deja-el-navegador-vacio", vacio === false, { veiaElGasto: vacio });
+  const trasBorrar = await suyo.evaluate(() => ({
+    veiaElGasto: (document.querySelector(".main-content")?.innerText ?? "").includes("Cena de prueba"),
+    puerta: Boolean(document.querySelector(".account-gate"))
+  }));
+  record("accounts-e2e-borrado-deja-el-navegador-vacio", trasBorrar.veiaElGasto === false && trasBorrar.puerta, trasBorrar);
 
   // 3 · Entra de nuevo y sus datos vuelven.
-  await abrirCuenta(suyo);
+  await abrirLaPuerta(suyo);
   await suyo.getByLabel("Correo").fill("gonzalo@ejemplo.pe");
   await suyo.getByLabel("Contraseña").fill("una-clave-bien-larga");
   await suyo.getByRole("button", { name: "Entrar" }).click();
@@ -172,7 +191,7 @@ try {
   const windows = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   const otro = await windows.newPage();
   otro.on("pageerror", (e) => errores.push(e.message));
-  await abrirCuenta(otro);
+  await abrirLaPuerta(otro);
   await otro.getByLabel("Correo").fill("gonzalo@ejemplo.pe");
   await otro.getByLabel("Contraseña").fill("una-clave-bien-larga");
   await otro.getByRole("button", { name: "Entrar" }).click();

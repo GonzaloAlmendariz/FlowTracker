@@ -15,6 +15,7 @@
  *     node scripts/breathing-qa.mjs http://127.0.0.1:8788
  */
 import { webkit } from "@playwright/test";
+import { sembrarSesion } from "./lib/qa-session.mjs";
 const baseUrl = process.argv[2]; const out = process.argv[3];
 /* Su escenario, completo: sus tres tarjetas con ciclos distintos, la casa con
  * él dentro, cuentas, categorías y movimientos en los dos libros. */
@@ -61,6 +62,7 @@ const browser = await webkit.launch({ headless: true });
 const apretados = [];
 for (const w of [390, 1280]) {
   const ctx = await browser.newContext({ viewport: { width: w, height: w < 500 ? 844 : 900 }, isMobile: w < 500, hasTouch: w < 500 });
+  await sembrarSesion(ctx);
   await ctx.addInitScript(seed);
   const page = await ctx.newPage();
   for (const [espacio, rutas] of RUTAS) {

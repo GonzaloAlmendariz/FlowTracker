@@ -22,6 +22,7 @@
  */
 
 import { chromium } from "@playwright/test";
+import { sembrarSesion } from "./lib/qa-session.mjs";
 
 const baseUrl = process.argv[2] || "http://127.0.0.1:4173";
 const browser = await chromium.launch({ headless: true });
@@ -131,6 +132,7 @@ const sweep = async (page, label) => {
 };
 
 const context = await browser.newContext({ viewport: { width: 1440, height: 932 } });
+await sembrarSesion(context);
 const page = await context.newPage();
 await page.goto(`${baseUrl}/#lab/data`, { waitUntil: "networkidle" });
 await page.getByRole("button", { name: /Cargar demo completa/ }).click();

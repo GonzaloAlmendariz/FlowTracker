@@ -15,6 +15,7 @@
  *     node scripts/safari-qa.mjs http://127.0.0.1:4174
  */
 import { webkit } from "@playwright/test";
+import { sembrarSesion } from "./lib/qa-session.mjs";
 
 const baseUrl = process.argv[2] ?? "http://127.0.0.1:4173";
 const TOUCH_MIN = 44;
@@ -74,6 +75,7 @@ const dvhPorTema = {};
 
 for (const theme of ["dark", "light"]) {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true, colorScheme: theme });
+  await sembrarSesion(context);
   await context.addInitScript(seed);
   const page = await context.newPage();
   page.on("pageerror", (error) => runtimeErrors.push({ theme, message: error.message }));

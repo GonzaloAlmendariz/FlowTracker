@@ -1,8 +1,10 @@
 import { chromium } from "@playwright/test";
+import { sembrarSesion } from "./lib/qa-session.mjs";
 
 const baseUrl = process.argv[2] ?? "http://127.0.0.1:4173";
 const browser = await chromium.launch({ headless: true });
 const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+await sembrarSesion(context);
 
 await context.addInitScript(async () => {
   if (!globalThis.crypto?.subtle || location.protocol === "about:" || sessionStorage.getItem("flowtracker.mobileQaSeeded") === "1") return;

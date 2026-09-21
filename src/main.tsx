@@ -15,17 +15,18 @@ captureResetToken();
 // then mount. If IndexedDB is unavailable the app still boots on localStorage alone.
 async function boot() {
   await hydrateFromDexie();
-  const { default: App } = await import("./App");
+  const { Root } = await import("./Root");
   const { ErrorBoundary } = await import("./components/ErrorBoundary");
-  /* La cuenta se pone al día en segundo plano: la app tiene que dibujarse
-     igual sin red y sin sesión, así que esto no se espera (ADR-0010). */
+  /* La cuenta se pone al día en segundo plano. No se espera: quién entra ya
+     está decidido por la sesión guardada, que es una lectura local, y el
+     producto tiene que abrir sin red (ADR-0010). */
   void import("./account/controller").then(({ account }) => account.boot()).catch(() => {});
   createRoot(document.getElementById("root")!).render(
     <StrictMode>
       {/* Un render que lanza desmonta el árbol entero, así que sin esto un solo
           dato a medio escribir deja TODAS las rutas en blanco y sin salida. */}
       <ErrorBoundary>
-        <App />
+        <Root />
       </ErrorBoundary>
     </StrictMode>
   );
