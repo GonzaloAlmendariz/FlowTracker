@@ -1,6 +1,10 @@
 # ADR-0006 — Relay E2E de bajo volumen con Cloudflare Worker + D1
 
-- Estado: **aceptado (2026-07-19)**.
+- Estado: **aceptado (2026-07-19); ampliado por ADR-0010 el 2026-09-20**.
+- **El título dice «E2E» y desde ADR-0010 ya no describe todo el relay.** El mismo Worker
+  y la misma D1 sirven ahora dos caminos con modelos de confianza distintos: los envelopes
+  cifrados de aquí, y los documentos legibles de una cuenta con correo. No se mezclan: viven
+  en tablas separadas (`account_*`) y se resuelven antes que las rutas de workspace.
 - Alcance: dos personas, varios dispositivos y hasta 30 sesiones de sincronización diarias.
 - Depende de: ADR-0005.
 - Sustituye en plataforma: FileSync como destino principal y la recomendación provisional de
