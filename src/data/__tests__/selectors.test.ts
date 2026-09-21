@@ -12,6 +12,7 @@ import {
   cardLedger,
   combinedTotal,
   currentStatementBalance,
+  installmentOutlook,
   nextStatementAccruing,
   futureInstallmentBalance,
   netWorthByCurrency,
@@ -518,5 +519,36 @@ describe("cuotas que ya venían con la tarjeta", () => {
     });
     expect(cardDebt(dos, "platinum", undefined, "PEN")).toBe(3 * 75_967);
     expect(cardDebt(dos, "platinum", undefined, "USD")).toBe(2 * 10_000);
+  });
+});
+
+describe("una cuota declarada al abrir la tarjeta también es un compromiso", () => {
+  /* Gonzalo: declaró su lavadora y Compromisos seguía diciendo «sin cuotas
+     pendientes» con 0 compras en cuotas. El resumen de la tarjeta sí la veía;
+     esta pantalla exigía un movimiento y descartaba los planes de apertura. */
+  const doc = emptyDoc({
+    creditCards: [card("plat", {
+      currency: "PEN", closingDay: 4, dueDay: 1, openingDebtMinor: 13_079, openingAsOf: "2026-09-20",
+      openingInstallments: [{ id: "lav", label: "Lavadora", currency: "PEN", amountMinor: 75_967, count: 3, startMonth: "2026-10" }]
+    })]
+  });
+
+  it("aparece como plan, con sus cuotas pendientes", () => {
+    const outlook = installmentOutlook(doc, "2026-09", 12, "2026-09-20");
+    expect(outlook.plans).toHaveLength(1);
+    const plan = outlook.plans[0];
+    expect(plan.label).toBe("Lavadora");
+    expect(plan.count).toBe(3);
+    expect(plan.paidCount).toBe(0);
+    expect(plan.perInstallmentMinor).toBe(75_967);
+    expect(plan.remainingMinor).toBe(3 * 75_967);
+    expect(plan.nextDueMonth).toBe("2026-10");
+  });
+
+  it("y suma al total comprometido, mes a mes", () => {
+    const outlook = installmentOutlook(doc, "2026-09", 12, "2026-09-20");
+    expect(outlook.committedMinorByCurrency.PEN).toBe(3 * 75_967);
+    // Una cuota por estado de cuenta: octubre, noviembre y diciembre.
+    expect(outlook.byMonth.filter((m) => m.amountMinor > 0).map((m) => m.month)).toEqual(["2026-10", "2026-11", "2026-12"]);
   });
 });

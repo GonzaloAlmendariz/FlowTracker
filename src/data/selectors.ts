@@ -482,20 +482,33 @@ export const installmentOutlook = (
       chargesByMovement.set(charge.movementId, [...(chargesByMovement.get(charge.movementId) ?? []), charge]);
     }
     for (const [movementId, charges] of chargesByMovement) {
+      /* Una compra en cuotas puede venir de un movimiento registrado aquí o
+         de un plan declarado al abrir la tarjeta (`openingInstallments`).
+         Antes esto exigía un movimiento y descartaba los segundos en
+         silencio: la lavadora de Gonzalo existía en el resumen de la tarjeta
+         y Compromisos decía «sin cuotas pendientes». */
       const movement = doc.movements.find((m) => m.id === movementId);
-      if (!movement || movement.kind !== "expense" || !movement.installments) continue;
+      const apertura = movementId.startsWith("apertura:")
+        ? (card.openingInstallments ?? []).find((plan) => `apertura:${plan.id}` === movementId)
+        : undefined;
+      const declarado = movement?.kind === "expense" && movement.installments
+        ? { date: movement.date, count: movement.installments.count, interestMinor: movement.installments.interestMinor ?? 0 }
+        : apertura
+          ? { date: card.openingAsOf, count: apertura.count, interestMinor: 0 }
+          : undefined;
+      if (!declarado) continue;
       const currency = charges[0]!.currency;
       const pending = charges.filter((charge) => compareISO(charge.billedOn, today) > 0);
       const remainingMinor = pending.reduce((sum, charge) => sum + charge.amountMinor, 0);
-      const interestMinor = movement.installments.interestMinor ?? 0;
+      const interestMinor = declarado.interestMinor;
       plans.push({
         movementId,
         cardId: card.id,
         cardName: card.name,
         label: charges[0]!.label,
         currency,
-        purchaseDate: movement.date,
-        count: movement.installments.count,
+        purchaseDate: declarado.date,
+        count: declarado.count,
         paidCount: charges.length - pending.length,
         perInstallmentMinor: charges[0]!.amountMinor,
         financedMinor: charges.reduce((sum, charge) => sum + charge.amountMinor, 0),

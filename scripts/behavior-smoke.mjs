@@ -299,6 +299,16 @@ try {
     monthRows: document.querySelectorAll(".commitment-months li").length,
     committedKpi: document.querySelector(".domain-kpis .kpi-tile .kpi-value")?.textContent?.trim() ?? ""
   }));
+  /* Y la lavadora declarada al abrir la tarjeta tiene que estar AQUÍ también.
+     Estaba en el resumen de la tarjeta y esta pantalla decía «sin cuotas
+     pendientes» con 0 compras en cuotas, porque exigía un movimiento y los
+     planes de apertura no tienen uno. */
+  const aperturaEnCompromisos = await page.evaluate(() => {
+    const texto = document.querySelector(".main-content")?.innerText?.replace(/\n+/g, " | ") ?? "";
+    return { nombraLaCompra: /Lavadora/i.test(texto), textoCorto: texto.slice(0, 200) };
+  });
+  record("credit-commitments-include-opening-installments", aperturaEnCompromisos.nombraLaCompra, aperturaEnCompromisos);
+
   record(
     "credit-commitments-surface-interest-free",
     commitments.freeBadges.includes("Sin intereses")
