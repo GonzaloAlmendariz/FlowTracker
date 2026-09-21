@@ -1,0 +1,74 @@
+/* Cuentas: identidad, sesiones y reposición de contraseña (ADR-0010).
+ *
+ * Lo que este módulo NO hace, y es deliberado: guardar la contraseña. Guarda
+ * un verificador derivado con PBKDF2-SHA256, su sal y las iteraciones usadas.
+ * Las iteraciones van en la fila y no en una constante para poder subir el
+ * coste el día que haga falta sin invalidar lo ya guardado.
+ *
+ * Y lo que tampoco hace: contar intentos por IP. Una IP compartida castigaría
+ * a inocentes y no protege la cuenta que se quiere proteger; el contador va
+ * por correo.
+ */
+
+import { bytesToBase64Url, base64UrlToBytes, secureEqual } from "./util.js";
+
+export const PBKDF2_ITERATIONS = 210_000;
+const SESSION_DAYS = 45;
+const RESET_MINUTES = 30;
+const MAX_FAILURES = 8;
+const BLOCK_MINUTES = 15;
+
+const randomToken = (bytes = 32) => bytesToBase64Url(crypto.getRandomValues(new Uint8Array(bytes)));
+
+/** El correo es la identidad, así que sólo puede haber una forma de escribirlo. */
+export const normalizeEmail = (value) => String(value ?? "").trim().toLocaleLowerCase("en-US");
+
+export const emailIsValid = (value) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(value) && value.length <= 254;
+
+/** Ocho caracteres es poco, y por eso el verificador es caro y hay bloqueo por
+ *  intentos. Pedir símbolos obligatorios empuja a la gente a `Password1!`, que
+ *  es peor que una frase larga. */
+export const passwordIsValid = (value) => typeof value === "string" && value.length >= 8 && value.length <= 400;
+
+export async function derivePassword(password, saltB64, iterations) {
+  const salt = saltB64 ? base64UrlToBytes(saltB64) : crypto.getRandomValues(new Uint8Array(16));
+  const rounds = iterations ?? PBKDF2_ITERATIONS;
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(password), "PBKDF2", false, ["deriveBits"]);
+  const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt, iterations: rounds }, key, 256);
+  return { hash: bytesToBase64Url(new Uint8Array(bits)), salt: bytesToBase64Url(salt), iterations: rounds };
+}
+
+export const hashToken = async (token) => {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token));
+  return bytesToBase64Url(new Uint8Array(digest));
+};
+
+/** ¿Está esta cuenta frenada por intentos fallidos? */
+export function isBlocked(attempt, now) {
+  return Boolean(attempt?.blockedUntil && attempt.blockedUntil > now);
+}
+
+export function nextAttempt(attempt, now, ok) {
+  if (ok) return { failures: 0, blockedUntil: null };
+  const failures = (attempt?.failures ?? 0) + 1;
+  return {
+    failures,
+    blockedUntil: failures >= MAX_FAILURES ? now + BLOCK_MINUTES * 60_000 : null
+  };
+}
+
+export const newSession = async (now) => {
+  const token = randomToken();
+  return { token, tokenHash: await hashToken(token), createdAt: now, expiresAt: now + SESSION_DAYS * 86_400_000 };
+};
+
+export const newReset = async (now) => {
+  const token = randomToken();
+  return { token, tokenHash: await hashToken(token), createdAt: now, expiresAt: now + RESET_MINUTES * 60_000 };
+};
+
+/** Comprueba una contraseña contra lo guardado, en tiempo constante. */
+export async function passwordMatches(password, account) {
+  const derived = await derivePassword(password, account.passwordSalt, account.passwordIterations);
+  return secureEqual(derived.hash, account.passwordHash);
+}

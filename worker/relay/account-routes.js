@@ -1,0 +1,165 @@
+/* Los caminos de una cuenta: alta, entrada, salida, documentos y reposición.
+ *
+ * Tres decisiones que se notan leyendo y conviene justificar:
+ *
+ * 1. **Alta y reposición contestan lo mismo exista o no el correo.** Si «ese
+ *    correo no está registrado» fuera una respuesta distinta, cualquiera
+ *    podría averiguar quién usa esto probando direcciones.
+ * 2. **Cambiar la contraseña cierra todas las sesiones.** Si alguien entró con
+ *    la vieja, cambiarla tiene que echarlo; si no, cambiarla no sirve de nada
+ *    justo cuando más falta hace.
+ * 3. **El documento se guarda si es más nuevo que el guardado**, comparando el
+ *    `updatedAt` del propio documento y no el reloj del servidor. Dos aparatos
+ *    con relojes distintos son la norma, no la excepción.
+ */
+
+import { emptyResponse, jsonResponse, readJson, bearerToken } from "./util.js";
+import {
+  derivePassword, emailIsValid, hashToken, isBlocked, newReset, newSession,
+  nextAttempt, normalizeEmail, passwordIsValid, passwordMatches
+} from "./accounts.js";
+import { sendResetEmail } from "./mail.js";
+
+const fallo = (status, code, message) => Object.assign(new Error(message), { status, code });
+const idNuevo = () => crypto.randomUUID().replace(/-/g, "");
+const ahora = () => Date.now();
+
+/** El documento entero cabe de sobra en el límite de petición que ya existe,
+ *  pero se comprueba aquí para dar un motivo que se entienda. */
+const MAX_DOC_CHARS = 900_000;
+
+async function sesionDe(request, store) {
+  const token = bearerToken(request);
+  if (!token) throw fallo(401, "missing-session", "Hace falta iniciar sesión.");
+  const sesion = await store.sessionByHash(await hashToken(token), ahora());
+  if (!sesion) throw fallo(401, "invalid-session", "La sesión venció o no es válida.");
+  return sesion;
+}
+
+async function registrar(request, env, store) {
+  const body = await readJson(request);
+  const email = normalizeEmail(body.email);
+  if (!emailIsValid(email)) throw fallo(400, "invalid-email", "Ese correo no parece válido.");
+  if (!passwordIsValid(body.password)) throw fallo(400, "weak-password", "La contraseña necesita al menos 8 caracteres.");
+
+  const derived = await derivePassword(body.password);
+  const accountId = idNuevo();
+  const creada = await store.createAccount({
+    accountId, email, passwordHash: derived.hash, passwordSalt: derived.salt,
+    passwordIterations: derived.iterations, createdAt: ahora()
+  });
+  /* Mismo cuerpo exista o no la cuenta: distinguirlos convierte el alta en un
+     detector de quién está registrado. Quien ya tiene cuenta lo descubre al
+     entrar, que es donde corresponde. */
+  if (!creada) return jsonResponse(request, env, { ok: true, existing: true }, 200);
+
+  const sesion = await newSession(ahora());
+  await store.createSession(accountId, sesion);
+  return jsonResponse(request, env, { token: sesion.token, email, expiresAt: sesion.expiresAt }, 201);
+}
+
+async function entrar(request, env, store) {
+  const body = await readJson(request);
+  const email = normalizeEmail(body.email);
+  const intento = await store.attempt(email);
+  if (isBlocked(intento, ahora())) throw fallo(429, "too-many-attempts", "Demasiados intentos. Espera unos minutos.");
+
+  const cuenta = await store.accountByEmail(email);
+  const ok = Boolean(cuenta) && typeof body.password === "string" && await passwordMatches(body.password, cuenta);
+  await store.saveAttempt(email, nextAttempt(intento, ahora(), ok));
+  if (!ok) throw fallo(401, "invalid-credentials", "Correo o contraseña incorrectos.");
+
+  const sesion = await newSession(ahora());
+  await store.createSession(cuenta.accountId, sesion);
+  return jsonResponse(request, env, { token: sesion.token, email, expiresAt: sesion.expiresAt });
+}
+
+async function salir(request, env, store) {
+  const token = bearerToken(request);
+  if (token) await store.deleteSession(await hashToken(token));
+  return emptyResponse(request, env);
+}
+
+async function quienSoy(request, env, store) {
+  const sesion = await sesionDe(request, store);
+  const cuenta = await store.accountById(sesion.accountId);
+  if (!cuenta) throw fallo(401, "invalid-session", "La sesión venció o no es válida.");
+  return jsonResponse(request, env, { email: cuenta.email, expiresAt: sesion.expiresAt });
+}
+
+async function bajar(request, env, store) {
+  const sesion = await sesionDe(request, store);
+  const [documentos, registro] = await Promise.all([store.documents(sesion.accountId), store.registry(sesion.accountId)]);
+  return jsonResponse(request, env, {
+    registry: registro ? JSON.parse(registro.payload) : null,
+    documents: documentos.map((d) => ({ profileId: d.profileId, document: JSON.parse(d.payload), updatedAt: d.documentUpdatedAt, revision: d.revision }))
+  });
+}
+
+async function subir(request, env, store) {
+  const sesion = await sesionDe(request, store);
+  const body = await readJson(request);
+  if (!Array.isArray(body.documents)) throw fallo(400, "invalid-payload", "Falta la lista de documentos.");
+
+  const guardados = [];
+  for (const entrada of body.documents) {
+    if (typeof entrada?.profileId !== "string" || !entrada.profileId) throw fallo(400, "invalid-payload", "Un documento no dice de qué perfil es.");
+    const texto = JSON.stringify(entrada.document ?? null);
+    if (texto === "null") throw fallo(400, "invalid-payload", "Un documento llegó vacío.");
+    if (texto.length > MAX_DOC_CHARS) throw fallo(413, "document-too-large", "Ese perfil es demasiado grande para subirlo de una vez.");
+    const updatedAt = Number(entrada.updatedAt ?? 0);
+    if (!Number.isFinite(updatedAt)) throw fallo(400, "invalid-payload", "Un documento no dice cuándo se actualizó.");
+    const revision = await store.putDocument(sesion.accountId, entrada.profileId, texto, updatedAt, ahora());
+    guardados.push({ profileId: entrada.profileId, revision });
+  }
+  if (body.registry) await store.putRegistry(sesion.accountId, JSON.stringify(body.registry), ahora());
+  return jsonResponse(request, env, { saved: guardados });
+}
+
+async function pedirReposicion(request, env, store) {
+  const body = await readJson(request);
+  const email = normalizeEmail(body.email);
+  const cuenta = emailIsValid(email) ? await store.accountByEmail(email) : null;
+  if (cuenta) {
+    const reset = await newReset(ahora());
+    await store.createReset(cuenta.accountId, reset);
+    const base = String(body.origin ?? "").trim() || new URL(request.url).origin;
+    await sendResetEmail(env, { to: email, link: `${base}/#cuenta/nueva-clave/${reset.token}` });
+  }
+  /* Misma respuesta exista o no la cuenta, por lo mismo que en el alta. El
+     coste es que quien se equivoque de correo espera un mensaje que no llega;
+     la alternativa es regalar la lista de quién usa esto. */
+  return jsonResponse(request, env, { ok: true });
+}
+
+async function cambiarClave(request, env, store) {
+  const body = await readJson(request);
+  if (!passwordIsValid(body.password)) throw fallo(400, "weak-password", "La contraseña necesita al menos 8 caracteres.");
+  if (typeof body.token !== "string" || !body.token) throw fallo(400, "invalid-token", "Falta el código del enlace.");
+  const reset = await store.consumeReset(await hashToken(body.token), ahora());
+  if (!reset) throw fallo(400, "invalid-token", "Ese enlace ya se usó o venció. Pide otro.");
+
+  await store.setPassword(reset.accountId, await derivePassword(body.password), ahora());
+  // Quien tuviera sesión con la contraseña vieja se cae: es el sentido de cambiarla.
+  await store.deleteSessionsOf(reset.accountId);
+  const cuenta = await store.accountById(reset.accountId);
+  await store.saveAttempt(cuenta.email, { failures: 0, blockedUntil: null });
+  const sesion = await newSession(ahora());
+  await store.createSession(reset.accountId, sesion);
+  return jsonResponse(request, env, { token: sesion.token, email: cuenta.email, expiresAt: sesion.expiresAt });
+}
+
+/** Devuelve la respuesta, o `null` si la ruta no es de cuentas. */
+export async function handleAccountRoute(request, env, store, parts) {
+  if (parts[0] !== "accounts") return null;
+  const m = request.method;
+  if (m === "POST" && parts[1] === "register" && parts.length === 2) return await registrar(request, env, store);
+  if (m === "POST" && parts[1] === "login" && parts.length === 2) return await entrar(request, env, store);
+  if (m === "POST" && parts[1] === "logout" && parts.length === 2) return await salir(request, env, store);
+  if (m === "GET" && parts[1] === "me" && parts.length === 2) return await quienSoy(request, env, store);
+  if (m === "GET" && parts[1] === "data" && parts.length === 2) return await bajar(request, env, store);
+  if (m === "POST" && parts[1] === "data" && parts.length === 2) return await subir(request, env, store);
+  if (m === "POST" && parts[1] === "reset" && parts.length === 2) return await pedirReposicion(request, env, store);
+  if (m === "POST" && parts[1] === "reset" && parts[2] === "confirm" && parts.length === 3) return await cambiarClave(request, env, store);
+  return null;
+}

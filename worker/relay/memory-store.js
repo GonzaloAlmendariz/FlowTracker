@@ -78,3 +78,64 @@ export class MemoryRelayStore {
     for (const key of [...this.acks.keys()]) if (key.startsWith(`${workspaceId}:`)) this.acks.delete(key);
   }
 }
+
+/* El mismo contrato de cuentas, en memoria: es lo que permite probar el
+ * recorrido entero sin wrangler ni base, como ya hace el e2e del hogar. */
+Object.assign(MemoryRelayStore.prototype, {
+  cuentas() { return (this._accounts ??= new Map()); },
+  sesiones() { return (this._sessions ??= new Map()); },
+  reposiciones() { return (this._resets ??= new Map()); },
+  intentos() { return (this._attempts ??= new Map()); },
+  docs() { return (this._documents ??= new Map()); },
+  registros() { return (this._registries ??= new Map()); },
+
+  async createAccount(record) {
+    for (const cuenta of this.cuentas().values()) if (cuenta.email === record.email) return false;
+    this.cuentas().set(record.accountId, { ...record });
+    return true;
+  },
+  async accountByEmail(email) {
+    for (const cuenta of this.cuentas().values()) if (cuenta.email === email) return { ...cuenta };
+    return null;
+  },
+  async accountById(accountId) {
+    const cuenta = this.cuentas().get(accountId);
+    return cuenta ? { ...cuenta } : null;
+  },
+  async setPassword(accountId, derived) {
+    const cuenta = this.cuentas().get(accountId);
+    if (cuenta) Object.assign(cuenta, { passwordHash: derived.hash, passwordSalt: derived.salt, passwordIterations: derived.iterations });
+  },
+  async attempt(email) { return this.intentos().get(email) ?? null; },
+  async saveAttempt(email, next) { this.intentos().set(email, next); },
+  async createSession(accountId, session) { this.sesiones().set(session.tokenHash, { accountId, expiresAt: session.expiresAt }); },
+  async sessionByHash(tokenHash, now) {
+    const s = this.sesiones().get(tokenHash);
+    return s && s.expiresAt > now ? { ...s } : null;
+  },
+  async deleteSession(tokenHash) { this.sesiones().delete(tokenHash); },
+  async deleteSessionsOf(accountId) {
+    for (const [hash, s] of this.sesiones()) if (s.accountId === accountId) this.sesiones().delete(hash);
+  },
+  async createReset(accountId, reset) { this.reposiciones().set(reset.tokenHash, { accountId, expiresAt: reset.expiresAt, usedAt: null }); },
+  async consumeReset(tokenHash, now) {
+    const r = this.reposiciones().get(tokenHash);
+    if (!r || r.usedAt || r.expiresAt <= now) return null;
+    r.usedAt = now;
+    return { accountId: r.accountId };
+  },
+  async putDocument(accountId, profileId, payload, documentUpdatedAt, now) {
+    const clave = `${accountId}::${profileId}`;
+    const previo = this.docs().get(clave);
+    const revision = (previo?.revision ?? 0) + 1;
+    this.docs().set(clave, { profileId, payload, documentUpdatedAt, revision, storedAt: now });
+    return revision;
+  },
+  async documents(accountId) {
+    return [...this.docs().entries()]
+      .filter(([clave]) => clave.startsWith(`${accountId}::`))
+      .map(([, valor]) => ({ profileId: valor.profileId, payload: valor.payload, documentUpdatedAt: valor.documentUpdatedAt, revision: valor.revision }));
+  },
+  async putRegistry(accountId, payload, now) { this.registros().set(accountId, { payload, updatedAt: now }); },
+  async registry(accountId) { const r = this.registros().get(accountId); return r ? { ...r } : null; }
+});
