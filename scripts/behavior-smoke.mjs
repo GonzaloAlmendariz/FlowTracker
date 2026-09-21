@@ -229,38 +229,68 @@ try {
       const m = new RegExp(`${rotulo}\\s*\\|\\s*S/\\s*([\\d,]+\\.\\d{2})`, "i").exec(texto);
       return m ? Math.round(Number(m[1].replace(/,/g, "")) * 100) : 0;
     };
-    return { deuda: cifra("DEUDA ACTUAL"), proximo: cifra("PAGO DEL PRÓXIMO"), futuras: cifra("CUOTAS FUTURAS") };
+    return { deuda: cifra("DEUDA ACTUAL"), esteMes: cifra("PAGO DE ESTE MES"), proximo: cifra("PAGO DEL PRÓXIMO"), futuras: cifra("CUOTAS FUTURAS") };
   });
+  const sueltoPEN = () => page.getByLabel(/^Deuda inicial de .* en PEN$/);
+  const CUOTA = 75967;
+
+  /* Su situación exacta: primero se carga la deuda TOTAL que dice el estado
+     de cuenta —el orden en que la gente lo hace— y después se declara qué
+     parte de ella son cuotas. */
+  await page.getByRole("button", { name: /Personalizar/ }).first().click();
+  await sueltoPEN().fill("2409.80");
+  await page.getByRole("button", { name: "Guardar deuda inicial" }).first().click();
+  await page.waitForTimeout(600);
   const carrilAntes = await leerCarril();
+
   await page.getByRole("button", { name: /Personalizar/ }).first().click();
   await page.getByLabel("Nombre de la compra en cuotas").fill("Lavadora");
   await page.getByLabel("Monto de cada cuota").fill("759.67");
   await page.getByLabel("Cuántas cuotas faltan").fill("3");
+  const sueltoAntes = await sueltoPEN().inputValue();
   await page.getByRole("button", { name: "Añadir cuotas" }).click();
+  await page.waitForTimeout(300);
+  /* Declarar cuotas DESCUENTA su total de la parte suelta. Sin esto, quien
+     carga la deuda total y después dice «de eso, tanto son cuotas» termina
+     debiendo el doble: le pasó con 2 409.80 + 2 279.01 = 4 688.81. */
+  const sueltoDespues = await sueltoPEN().inputValue();
+
+  /* Y la otra rama: si lo suelto NO cubre las cuotas, no se toca —descontarlo
+     dejaría un negativo— y se avisa en vez de callar. */
+  await page.getByLabel("Nombre de la compra en cuotas").fill("Algo enorme");
+  await page.getByLabel("Monto de cada cuota").fill("9999.00");
+  await page.getByLabel("Cuántas cuotas faltan").fill("2");
+  await page.getByRole("button", { name: "Añadir cuotas" }).click();
+  await page.waitForTimeout(300);
+  const sinCubrir = await page.evaluate(() => ({
+    suelto: document.querySelector('.card-opening-form input[aria-label^="Deuda inicial"]')?.value,
+    aviso: [...document.querySelectorAll(".card-opening-form [role='status']")].map((n) => n.textContent).join(" ")
+  }));
+  await page.getByRole("button", { name: /^Quitar Algo enorme$/ }).click();
+  await page.waitForTimeout(200);
+
+  record("credit-opening-installments-discount-the-loose-part",
+    Math.round(Number(sueltoAntes) * 100) - Math.round(Number(sueltoDespues) * 100) === 3 * CUOTA
+      && sinCubrir.suelto === sueltoDespues
+      && /no cubre/i.test(sinCubrir.aviso),
+    { sueltoAntes, sueltoDespues, sinCubrir });
+
   await page.getByRole("button", { name: "Guardar deuda inicial" }).first().click();
   await page.waitForTimeout(600);
-  const cuotas = await page.evaluate(() => {
-    const doc = JSON.parse(localStorage.getItem(`flowtracker.v3.profile.${JSON.parse(localStorage.getItem("flowtracker.v3.registry")).activeProfileId}`));
-    const card = doc.creditCards[0];
-    const lane = document.querySelector(".credit-currency-lane");
-    return {
-      plan: card.openingInstallments?.[0],
-      // La deuda sube por las tres cuotas, pero el pago siguiente no.
-      lane: lane?.innerText?.replace(/\n+/g, " | "),
-    };
-  });
   const carrilDespues = await leerCarril();
-  /* Se miden DIFERENCIAS, no totales: la demo ya trae compras en cuotas y un
-     umbral absoluto se cumplía igual con el plan sin repartir. Y no se fija
-     en cuántas cuotas caen en cada casilla —eso depende del día de cierre—
-     sino en la propiedad que importa: la deuda sube por las TRES cuotas, y
-     el próximo pago por UNA como mucho. Sin repartir, subiría por las tres. */
-  const CUOTA = 75967;
+  const plan = await page.evaluate(() => JSON.parse(localStorage.getItem(`flowtracker.v3.profile.${JSON.parse(localStorage.getItem("flowtracker.v3.registry")).activeProfileId}`)).creditCards[0].openingInstallments?.[0]);
+
+  /* Lo que se pina es la propiedad, no las casillas: decir que parte de una
+     deuda ya cargada son cuotas NO cambia CUÁNTO se debe, sólo CUÁNDO, y
+     saca de lo exigible ya al menos una cuota. En qué casilla cae cada una
+     depende del día de cierre de la tarjeta, así que eso no se afirma.
+     Sin el reparto, la deuda no se mueve de sitio y `futuras` no crece. */
   record("credit-opening-installments-declarable",
-    cuotas.plan?.count === 3 && cuotas.plan?.amountMinor === CUOTA
-      && carrilDespues.deuda - carrilAntes.deuda === 3 * CUOTA
-      && carrilDespues.proximo - carrilAntes.proximo <= CUOTA,
-    { carrilAntes, carrilDespues, plan: cuotas.plan });
+    plan?.count === 3 && plan?.amountMinor === CUOTA
+      && carrilDespues.deuda === carrilAntes.deuda
+      && carrilDespues.futuras - carrilAntes.futuras >= CUOTA
+      && (carrilDespues.esteMes + carrilDespues.proximo) <= (carrilAntes.esteMes + carrilAntes.proximo) - CUOTA,
+    { carrilAntes, carrilDespues, plan });
 
   await page.goto(`${baseUrl}/#credito/compromisos`, { waitUntil: "networkidle" });
   const commitments = await page.evaluate(() => ({
