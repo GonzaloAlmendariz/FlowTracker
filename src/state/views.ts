@@ -7,7 +7,7 @@ import type { AccountKind, ColorRole, LedgerRef, Liquidity, ProfileDocument } fr
 import { formatMoney, type Minor } from "../data/money";
 import { compareISO, daysBetween, todayISO } from "../data/dates";
 import { dayMonthLabel, withDate } from "../data/format";
-import {
+import { cardOpeningDebtForCurrency,
   accountBalance,
   availableCredit,
   availableReal,
@@ -271,6 +271,8 @@ export interface CardView {
   estimatedSharedLine: boolean;
   fxAsOf?: string;
   closingDay: number;
+  /** La fecha de la deuda de apertura: decide en qué estado de cuenta cae. */
+  openingAsOf: string;
   dueDay: number;
   dueDate?: string;
   debtTrend: Minor[];
@@ -286,6 +288,10 @@ export interface CardView {
 export interface CardCurrencyView {
   currency: string;
   debtMinor: Minor;
+  /** La deuda con la que se abrió la tarjeta, en ESTA moneda. Se expone para
+   *  poder corregirla: sólo se podía escribir al crear la tarjeta, y un saldo
+   *  de arranque es justo lo que uno afina un par de veces. */
+  openingMinor: Minor;
   currentMinor: Minor;
   nextMinor: Minor;
   futureMinor: Minor;
@@ -306,6 +312,7 @@ export const cardViews = (doc: ProfileDocument, today = todayISO()): CardView[] 
       return {
         currency,
         debtMinor,
+        openingMinor: cardOpeningDebtForCurrency(c, currency),
         currentMinor,
         nextMinor,
         futureMinor,
@@ -346,6 +353,8 @@ export const cardViews = (doc: ProfileDocument, today = todayISO()): CardView[] 
       fxAsOf: estimatedSharedLine ? doc.preferences.manualFxRate?.asOf : undefined,
       closingDay: c.closingDay,
       dueDay: c.dueDay,
+      // La fecha de la deuda de apertura decide en qué estado de cuenta cae.
+      openingAsOf: c.openingAsOf,
       dueDate: nextDueDate(doc, c.id, today),
       debtTrend: primary?.debtTrend ?? [],
       debtLabel: currencyLanes.map((lane) => lane.debtLabel).join(" · "),

@@ -57,7 +57,7 @@ export const convertMinor = (minor: Minor, from: string, to: string, preferences
 export const cardLimitForCurrency = (card: CreditCard, currency: string): Minor =>
   currency === cardLineCurrency(card) ? card.creditLimitMinor : 0;
 
-const cardOpeningDebtForCurrency = (card: CreditCard, currency: string): Minor =>
+export const cardOpeningDebtForCurrency = (card: CreditCard, currency: string): Minor =>
   card.openingDebtMinorByCurrency?.[currency] ?? (currency === card.currency ? card.openingDebtMinor : 0);
 
 // A refund expense returns money: it inverts sign everywhere (balance, debt, composition).

@@ -3366,8 +3366,13 @@ html[data-text-zoom="high"] .analysis-debt-list dl { grid-template-columns: minm
 .transfer-form { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) var(--kit-field-track-md) auto; }
 .card-payment-form { grid-template-columns: minmax(0, 1fr) var(--kit-field-track-md) auto auto; }
 .card-currency-form, .card-line-form { grid-template-columns: minmax(0, 1fr) repeat(2, var(--kit-field-track-md)) auto; }
+/* El editor de la deuda de apertura: una columna por moneda más la fecha, y
+   el texto explicativo a todo el ancho. */
+.card-opening-form { grid-template-columns: repeat(auto-fit, minmax(var(--kit-field-track-md), 1fr)); }
+.card-opening-form .field-wide { grid-column: 1 / -1; }
 @media (max-width: 900px) {
   .transfer-form, .card-payment-form, .card-currency-form, .card-line-form { grid-template-columns: minmax(0, 1fr) var(--kit-inline-field-track); }
+  .card-opening-form { grid-template-columns: minmax(0, 1fr); }
   .transfer-form > .button-primary, .card-payment-form > .button-primary, .card-payment-form > .pay-chips, .card-currency-form > .button-primary, .card-line-form > .button-primary { grid-column: 1 / -1; }
 }
 @media (max-width: 520px) {
