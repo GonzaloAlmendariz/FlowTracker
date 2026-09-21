@@ -13,6 +13,19 @@
 import { bytesToBase64Url, base64UrlToBytes, secureEqual } from "./util.js";
 
 export const PBKDF2_ITERATIONS = 210_000;
+/* Cloudflare Workers RECHAZA un `deriveBits` con más de 100 000 iteraciones:
+   «Pbkdf2 failed: iteration counts above 100000 are not supported». No es una
+   recomendación, es un error, y sólo aparece en el borde —`wrangler dev
+   --local` no lo aplica, así que las 18 pruebas del relay y el e2e completo
+   pasaban en verde mientras el alta devolvía 500 en producción.
+
+   El coste declarado en ADR-0010 no baja por un límite de la plataforma: se
+   satisface en tramos encadenados, cada uno dentro de lo permitido, pasando
+   la salida de uno como entrada del siguiente. El trabajo que tiene que hacer
+   quien ataque sigue siendo la suma de los tramos. Las iteraciones TOTALES se
+   siguen guardando en la fila, así que verificar reproduce el mismo troceado
+   y una cuenta creada con otro coste se sigue validando. */
+const PBKDF2_MAX_POR_TRAMO = 100_000;
 const SESSION_DAYS = 45;
 const RESET_MINUTES = 30;
 const MAX_FAILURES = 8;
@@ -33,9 +46,14 @@ export const passwordIsValid = (value) => typeof value === "string" && value.len
 export async function derivePassword(password, saltB64, iterations) {
   const salt = saltB64 ? base64UrlToBytes(saltB64) : crypto.getRandomValues(new Uint8Array(16));
   const rounds = iterations ?? PBKDF2_ITERATIONS;
-  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(password), "PBKDF2", false, ["deriveBits"]);
-  const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt, iterations: rounds }, key, 256);
-  return { hash: bytesToBase64Url(new Uint8Array(bits)), salt: bytesToBase64Url(salt), iterations: rounds };
+  let material = new TextEncoder().encode(password);
+  for (let restantes = rounds; restantes > 0; restantes -= PBKDF2_MAX_POR_TRAMO) {
+    const tramo = Math.min(restantes, PBKDF2_MAX_POR_TRAMO);
+    const key = await crypto.subtle.importKey("raw", material, "PBKDF2", false, ["deriveBits"]);
+    const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt, iterations: tramo }, key, 256);
+    material = new Uint8Array(bits);
+  }
+  return { hash: bytesToBase64Url(material), salt: bytesToBase64Url(salt), iterations: rounds };
 }
 
 export const hashToken = async (token) => {
