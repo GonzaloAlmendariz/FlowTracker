@@ -1,14 +1,19 @@
 # ADR-0005 — Workspaces multiusuario, privacidad y réplica por eventos
 
-- Estado: **aceptado; plataforma y trust model resueltos por ADR-0006; enmendado el 2026-09-19 (Enmienda 1)**.
+- Estado: **aceptado; plataforma y trust model resueltos por ADR-0006; enmendado el 2026-09-19
+  (Enmienda 1); el trust model, superado por ADR-0010 el 2026-09-20**.
 - Fecha: 2026-07-19.
 - Decisión humana que lo origina: cada instalación puede alojar el perfil propio, perfiles
   personales compartidos por otras personas y un perfil común para ahorros, cuentas y gastos
   mancomunados. El teléfono debe poder aportar información.
 - Supersede en este alcance: la vista compartida de propietario único de
   `docs/product-brief-v2.md` y el supuesto multi-device-only de ADR-0002.
-- Mantiene: local-first, importes enteros, saldos derivados, datos financieros cifrados fuera
-  del dispositivo y ausencia de integración bancaria.
+- Mantiene: local-first, importes enteros, saldos derivados y ausencia de integración bancaria.
+  **Ya NO mantiene** «datos financieros cifrados fuera del dispositivo»: con una cuenta,
+  ADR-0010 guarda los documentos legibles por el servidor. Fue el precio que Gonzalo aceptó
+  a cambio de poder reponer una contraseña olvidada por correo, y está dicho en la propia
+  pantalla de la cuenta. El sync entre aparatos de ADR-0005/0006 sigue cifrado; lo que cambia
+  es que la cuenta es otro camino, y ése no lo está.
 
 ## Problema
 

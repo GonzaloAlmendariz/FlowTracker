@@ -21,7 +21,9 @@ design, and that refusal stays (see `docs/sync/04-publicar.md`).
   - `docs/adr/0001` (superseded), `0002-profiles-and-sync`, **`0003-data-architecture-v3-unified-ledger`**
     (unified ledger), **`0004-guidance-layer-and-disclaimer`**, **`0008-loans-and-non-card-debt`**,
     **`0009-household-member-advances`** (the cash box, the opaque `profileId` handle, the
-    cumulative position and its identity); `docs/execution-plan-v3.md`,
+    cumulative position and its identity), **`0010-cuentas-con-correo-y-datos-en-servidor`**
+    (propuesto: cuenta con correo y contraseña, documentos legibles en el servidor,
+    reposición por correo); `docs/execution-plan-v3.md`,
     `docs/redesign-note-accountant-validated-v2.md`.
 - **v3 data rebuild — shipped on branch `feat/v3-data-foundation` (Phases A–F).** The UI now
   runs on a single clean data layer (`useSyncExternalStore`); the legacy `src/types.ts` +
@@ -139,4 +141,8 @@ cd .claude/skills/create-app-identity && node ../../scripts/validate-identity.mj
 - Data stores **semantic keys** (`colorRole`/`iconKey`), never raw hex — a rebrand must not
   rewrite stored data.
 - No new runtime dependencies without cause (the design system is dependency-free CSS/JS).
-- Privacy: no plaintext financial data leaves the device by default; sync payloads are E2E-encrypted.
+- Privacy: **two paths, two trust models, and the difference is deliberate.** Device-to-device
+  sync (ADR-0005/0006) is E2E-encrypted and the relay never sees plaintext. An **account**
+  (ADR-0010) stores the documents readable on the server — Gonzalo accepted that price in
+  exchange for recovering a forgotten password by email, and the account screen says so
+  before he types anything. Do not "restore" E2E on the account path without his decision.
