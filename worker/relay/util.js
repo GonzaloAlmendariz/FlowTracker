@@ -109,6 +109,15 @@ export const errorResponse = (request, env, error) => {
   const safeStatus = status >= 400 && status <= 599 ? status : 500;
   const code = typeof error?.code === "string" ? error.code : safeStatus === 500 ? "internal-error" : "request-failed";
   const message = safeStatus === 500 ? "No se pudo completar la operación de sincronización." : String(error?.message ?? "Solicitud rechazada.");
+  /* El 500 se OCULTA a quien llama —un mensaje interno puede delatar la
+     forma de la base— pero se ANOTA en el servidor. Sin esto, un fallo en
+     producción llega como «no se pudo completar» y no queda rastro de qué
+     pasó ni en `wrangler tail`: costó una hora de bisección a ciegas sobre
+     un alta que fallaba. Sólo los 500; un 401 o un 400 son respuestas
+     normales y llenarían el registro de ruido. */
+  if (safeStatus === 500) {
+    console.error("relay 500", new URL(request.url).pathname, String(error?.stack ?? error?.message ?? error));
+  }
   try {
     return jsonResponse(request, env, { error: { code, message } }, safeStatus);
   } catch {

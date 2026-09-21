@@ -7,6 +7,7 @@
  */
 import { describe, expect, it, vi } from "vitest";
 import { MemoryRelayStore } from "../memory-store.js";
+import { PBKDF2_ITERATIONS, derivePassword, passwordMatches } from "../accounts.js";
 import { handleSyncRequest } from "../protocol.js";
 
 const origin = "https://flowtracker.example";
@@ -248,5 +249,47 @@ describe("cambiar la contraseña desde dentro", () => {
     await alta(store);
     const r = await handleSyncRequest(post("/accounts/password", { current: "una-clave-larga", password: "otra-clave-larga" }), env, store);
     expect(r.status).toBe(401);
+  });
+});
+
+describe("el coste de la contraseña, dentro de lo que la plataforma acepta", () => {
+  /* Cloudflare rechaza un `deriveBits` de más de 100 000 iteraciones, y sólo
+     lo rechaza en el borde: en local pasaba y en producción el alta devolvía
+     500. Esta prueba fija las dos mitades del arreglo. */
+
+  it("ningún `deriveBits` pide más de 100 000 iteraciones", async () => {
+    const real = crypto.subtle.deriveBits.bind(crypto.subtle);
+    const pedidas = [];
+    const espia = vi.spyOn(crypto.subtle, "deriveBits").mockImplementation((algo, key, bits) => {
+      pedidas.push(algo.iterations);
+      if (algo.iterations > 100_000) throw new Error(`Pbkdf2 failed: iteration counts above 100000 are not supported (requested ${algo.iterations}).`);
+      return real(algo, key, bits);
+    });
+    try {
+      const derivada = await derivePassword("una-clave-larga");
+      expect(derivada.iterations).toBe(PBKDF2_ITERATIONS);
+      expect(pedidas.every((n) => n <= 100_000)).toBe(true);
+      // Y el coste declarado se cumple entero, repartido en tramos.
+      expect(pedidas.reduce((a, b) => a + b, 0)).toBe(PBKDF2_ITERATIONS);
+    } finally {
+      espia.mockRestore();
+    }
+  });
+
+  it("la contraseña sigue verificándose contra lo guardado", async () => {
+    const derivada = await derivePassword("una-clave-larga");
+    const cuenta = { passwordHash: derivada.hash, passwordSalt: derivada.salt, passwordIterations: derivada.iterations };
+    expect(await passwordMatches("una-clave-larga", cuenta)).toBe(true);
+    expect(await passwordMatches("otra-clave-larga", cuenta)).toBe(false);
+  });
+
+  it("una cuenta guardada con otro coste se sigue validando", async () => {
+    // Las iteraciones viven en la fila justo para poder subirlas sin invalidar
+    // lo ya guardado; el troceado no puede romper eso.
+    const derivada = await derivePassword("una-clave-larga", undefined, 150_000);
+    expect(derivada.iterations).toBe(150_000);
+    expect(await passwordMatches("una-clave-larga", {
+      passwordHash: derivada.hash, passwordSalt: derivada.salt, passwordIterations: 150_000
+    })).toBe(true);
   });
 });
