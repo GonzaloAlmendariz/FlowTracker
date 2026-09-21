@@ -126,6 +126,11 @@ export const loginAccount = (email: string, password: string) =>
 
 export const logoutAccount = (token: string) => pedir<void>("/logout", { method: "POST" }, token);
 
+/** Cambiar la contraseña sabiendo la actual. Devuelve una sesión nueva:
+ *  el servidor echa a las demás, incluida la que hizo la petición. */
+export const changePassword = (token: string, current: string, password: string) =>
+  pedir<AccountSession>("/password", { method: "POST", body: JSON.stringify({ current, password }) }, token);
+
 export const requestPasswordReset = (email: string) =>
   pedir<{ ok: true }>("/reset", { method: "POST", body: JSON.stringify({ email, origin: window.location.origin }) });
 

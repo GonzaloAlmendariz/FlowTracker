@@ -1,4 +1,5 @@
 import { chromium } from "@playwright/test";
+import { sembrarSesion } from "./lib/qa-session.mjs";
 
 const baseUrl = process.argv[2] ?? "http://127.0.0.1:4173";
 const browser = await chromium.launch({ headless: true });
@@ -25,6 +26,7 @@ async function openExpense(page) {
 
 try {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  await sembrarSesion(context);
   const page = await context.newPage();
   const runtimeErrors = [];
   page.on("pageerror", (error) => runtimeErrors.push(error.message));
@@ -90,6 +92,7 @@ try {
   await context.close();
 
   const zoomContext = await browser.newContext({ viewport: { width: 320, height: 568 } });
+  await sembrarSesion(zoomContext);
   const zoomPage = await zoomContext.newPage();
   await loadDemo(zoomPage);
   await zoomPage.evaluate(() => {
@@ -112,6 +115,7 @@ try {
   await zoomContext.close();
 
   const darkContext = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  await sembrarSesion(darkContext);
   const darkPage = await darkContext.newPage();
   await loadDemo(darkPage);
   await darkPage.goto(`${baseUrl}/#settings/apariencia`, { waitUntil: "networkidle" });

@@ -17,7 +17,7 @@
 import { store } from "../state/useStore";
 import type { ProfileDocument, Registry } from "../data/model";
 import {
-  clearSession, fetchRemote, loadSession, loginAccount, logoutAccount,
+  changePassword as cambiarClaveEnElServidor, clearSession, fetchRemote, loadSession, loginAccount, logoutAccount,
   mergeRemoteIntoLocal, pushRemote, registerAccount, saveSession,
   type AccountSession
 } from "./session";
@@ -35,7 +35,14 @@ export interface AccountSnapshot {
 
 class AccountController {
   private listeners = new Set<() => void>();
-  private snapshot: AccountSnapshot = { phase: "anonymous" };
+  /* El estado inicial se decide con la sesión guardada, que es una lectura
+     síncrona de `localStorage`. Arrancar siempre en `anonymous` y corregirlo
+     desde `boot()` enseñaría la puerta un instante a quien ya está dentro,
+     en cada carga. */
+  private snapshot: AccountSnapshot = (() => {
+    const sesion = loadSession();
+    return sesion ? { phase: "working" as const, email: sesion.email } : { phase: "anonymous" as const };
+  })();
   private session?: AccountSession;
   private temporizador?: ReturnType<typeof setTimeout>;
   private enVuelo: Promise<void> | null = null;
@@ -85,6 +92,16 @@ class AccountController {
     this.emit({ phase: "working", email: sesion.email, message: "Trayendo tus datos…" });
     this.escuchar();
     await this.syncNow();
+  }
+
+  /** Cambia la contraseña y se queda con la sesión nueva que devuelve. */
+  async changePassword(current: string, password: string): Promise<void> {
+    const sesion = this.session;
+    if (!sesion) throw new Error("Primero entra a tu cuenta.");
+    const renovada = await cambiarClaveEnElServidor(sesion.token, current, password);
+    this.session = renovada;
+    saveSession(renovada);
+    this.emit({ phase: "ready", email: renovada.email, message: "Contraseña cambiada. Las demás sesiones se cerraron." });
   }
 
   async logout(): Promise<void> {

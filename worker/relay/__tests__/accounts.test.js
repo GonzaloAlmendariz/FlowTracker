@@ -199,3 +199,54 @@ describe("reponer la contraseña", () => {
     vi.unstubAllGlobals();
   });
 });
+
+describe("cambiar la contraseña desde dentro", () => {
+  const auth = (token) => ({ Authorization: `Bearer ${token}` });
+
+  it("la cambia, y la nueva es la que entra", async () => {
+    const store = new MemoryRelayStore();
+    const { body } = await alta(store);
+
+    const r = await handleSyncRequest(post("/accounts/password", { current: "una-clave-larga", password: "otra-clave-larga" }, auth(body.token)), env, store);
+    expect(r.status).toBe(200);
+
+    const vieja = await handleSyncRequest(post("/accounts/login", { email: "gonzalo@ejemplo.pe", password: "una-clave-larga" }), env, store);
+    expect(vieja.status).toBe(401);
+    const nueva = await handleSyncRequest(post("/accounts/login", { email: "gonzalo@ejemplo.pe", password: "otra-clave-larga" }), env, store);
+    expect(nueva.status).toBe(200);
+  });
+
+  /* Una sesión abierta en un aparato prestado no puede bastar para quedarse
+     con la cuenta: hay que saber la actual. */
+  it("no la cambia sin la actual", async () => {
+    const store = new MemoryRelayStore();
+    const { body } = await alta(store);
+
+    const r = await handleSyncRequest(post("/accounts/password", { current: "la-que-no-es", password: "otra-clave-larga" }, auth(body.token)), env, store);
+    expect(r.status).toBe(401);
+    expect((await handleSyncRequest(post("/accounts/login", { email: "gonzalo@ejemplo.pe", password: "una-clave-larga" }), env, store)).status).toBe(200);
+  });
+
+  /* Cambiarla echa a las demás sesiones —es el sentido de cambiarla— pero NO
+     a la que la cambió: auto-expulsarse deja a la persona fuera de su propia
+     cuenta justo después de hacer lo correcto. */
+  it("echa a las otras sesiones y renueva la propia", async () => {
+    const store = new MemoryRelayStore();
+    const { body } = await alta(store);
+    const otra = await handleSyncRequest(post("/accounts/login", { email: "gonzalo@ejemplo.pe", password: "una-clave-larga" }), env, store);
+    const otroToken = (await otra.json()).token;
+
+    const r = await handleSyncRequest(post("/accounts/password", { current: "una-clave-larga", password: "otra-clave-larga" }, auth(body.token)), env, store);
+    const renovada = await r.json();
+
+    expect((await handleSyncRequest(pedir("/accounts/me", { headers: auth(otroToken) }), env, store)).status).toBe(401);
+    expect((await handleSyncRequest(pedir("/accounts/me", { headers: auth(renovada.token) }), env, store)).status).toBe(200);
+  });
+
+  it("sin sesión no se puede", async () => {
+    const store = new MemoryRelayStore();
+    await alta(store);
+    const r = await handleSyncRequest(post("/accounts/password", { current: "una-clave-larga", password: "otra-clave-larga" }), env, store);
+    expect(r.status).toBe(401);
+  });
+});

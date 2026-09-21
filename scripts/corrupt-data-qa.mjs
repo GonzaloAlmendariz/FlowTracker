@@ -16,6 +16,7 @@
  *     node scripts/corrupt-data-qa.mjs http://127.0.0.1:4174
  */
 import { webkit } from "@playwright/test";
+import { sembrarSesion } from "./lib/qa-session.mjs";
 const baseUrl = process.argv[2] ?? "http://127.0.0.1:4173";
 /* Documento EN DISCO con campos obligatorios ausentes. El esquema no mira esto:
  * `repository.ts:156` hace `JSON.parse(raw) as ProfileDocument`. */
@@ -44,6 +45,7 @@ const RUTAS = ["#inicio/tarjetas", "#inicio/calendario", "#ingresos/movimientos"
   "#analisis/tendencias", "#analisis/composicion", "#settings/perfiles"];
 const browser = await webkit.launch({ headless: true });
 const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+await sembrarSesion(context);
 await context.addInitScript(seed);
 const page = await context.newPage();
 const errs = [];

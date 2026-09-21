@@ -149,6 +149,28 @@ async function cambiarClave(request, env, store) {
   return jsonResponse(request, env, { token: sesion.token, email: cuenta.email, expiresAt: sesion.expiresAt });
 }
 
+/** Cambiar la contraseña sabiendo la actual.
+ *
+ *  Es distinto de la reposición por correo: aquí la persona ya está dentro, y
+ *  pide la actual porque una sesión abierta en un aparato prestado no debe
+ *  bastar para quedarse con la cuenta. Igual que en la reposición, cambiarla
+ *  echa a todas las demás sesiones; ésta se renueva para no auto-expulsarse. */
+async function cambiarClaveDesdeDentro(request, env, store) {
+  const sesion = await sesionDe(request, store);
+  const body = await readJson(request);
+  if (!passwordIsValid(body.password)) throw fallo(400, "weak-password", "La contraseña necesita al menos 8 caracteres.");
+  const cuenta = await store.accountById(sesion.accountId);
+  if (!cuenta) throw fallo(401, "invalid-session", "La sesión venció o no es válida.");
+  if (typeof body.current !== "string" || !await passwordMatches(body.current, cuenta)) {
+    throw fallo(401, "invalid-credentials", "La contraseña actual no coincide.");
+  }
+  await store.setPassword(sesion.accountId, await derivePassword(body.password), ahora());
+  await store.deleteSessionsOf(sesion.accountId);
+  const nueva = await newSession(ahora());
+  await store.createSession(sesion.accountId, nueva);
+  return jsonResponse(request, env, { token: nueva.token, email: cuenta.email, expiresAt: nueva.expiresAt });
+}
+
 /** Devuelve la respuesta, o `null` si la ruta no es de cuentas. */
 export async function handleAccountRoute(request, env, store, parts) {
   if (parts[0] !== "accounts") return null;
@@ -159,6 +181,7 @@ export async function handleAccountRoute(request, env, store, parts) {
   if (m === "GET" && parts[1] === "me" && parts.length === 2) return await quienSoy(request, env, store);
   if (m === "GET" && parts[1] === "data" && parts.length === 2) return await bajar(request, env, store);
   if (m === "POST" && parts[1] === "data" && parts.length === 2) return await subir(request, env, store);
+  if (m === "POST" && parts[1] === "password" && parts.length === 2) return await cambiarClaveDesdeDentro(request, env, store);
   if (m === "POST" && parts[1] === "reset" && parts.length === 2) return await pedirReposicion(request, env, store);
   if (m === "POST" && parts[1] === "reset" && parts[2] === "confirm" && parts.length === 3) return await cambiarClave(request, env, store);
   return null;

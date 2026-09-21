@@ -26,6 +26,7 @@
  */
 
 import { chromium } from "@playwright/test";
+import { sembrarSesion } from "./lib/qa-session.mjs";
 
 const baseUrl = process.argv[2] || "http://127.0.0.1:4173";
 const browser = await chromium.launch({ headless: true });
@@ -102,6 +103,7 @@ const MEASURE = () => {
 };
 
 const context = await browser.newContext({ viewport: { width: 1440, height: 932 } });
+await sembrarSesion(context);
 const page = await context.newPage();
 /* Una pantalla en blanco no se ve desde aquí: la app cae al selector de espacio y
    el recorrido sigue como si nada. Pasó, y durante semanas: `#ingresos/recurrentes`

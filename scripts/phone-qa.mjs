@@ -14,6 +14,7 @@
  *     node scripts/phone-qa.mjs http://127.0.0.1:4174
  */
 import { chromium } from "@playwright/test";
+import { sembrarSesion } from "./lib/qa-session.mjs";
 
 const baseUrl = process.argv[2] ?? "http://127.0.0.1:4173";
 const TOUCH_MIN = 44; // el mismo mínimo que ya exige `mobile-registration-qa` dentro del diálogo
@@ -61,6 +62,7 @@ const runtimeErrors = [];
 
 const open = async (width) => {
   const context = await browser.newContext({ viewport: { width, height: 844 }, isMobile: true, hasTouch: true });
+  await sembrarSesion(context);
   const page = await context.newPage();
   page.on("pageerror", (error) => runtimeErrors.push(`${width}px: ${error.message}`));
   await page.addInitScript(seed);

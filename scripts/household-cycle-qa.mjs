@@ -17,6 +17,7 @@
  *     node scripts/household-cycle-qa.mjs http://127.0.0.1:4174
  */
 import { chromium } from "@playwright/test";
+import { sembrarSesion } from "./lib/qa-session.mjs";
 
 const baseUrl = process.argv[2] ?? "http://127.0.0.1:4173";
 const CYCLE_START = 26;
@@ -67,6 +68,7 @@ const seed = () => {
 
 const browser = await chromium.launch({ headless: true });
 const context = await browser.newContext({ viewport: { width: 1366, height: 900 } });
+await sembrarSesion(context);
 const page = await context.newPage();
 const runtimeErrors = [];
 page.on("pageerror", (error) => runtimeErrors.push(error.message));
@@ -139,6 +141,7 @@ record("cycle-is-an-agreement", acuerdo.dice && acuerdo.enCurso && /26/.test(acu
  *     otro absorbe el resto— y el mutante sobrevivía verde. La discrepancia sólo
  *     asoma con reparto a partes iguales. */
 const contextoIgual = await browser.newContext({ viewport: { width: 1366, height: 900 } });
+await sembrarSesion(contextoIgual);
 const paginaIgual = await contextoIgual.newPage();
 paginaIgual.on("pageerror", (error) => runtimeErrors.push(error.message));
 await paginaIgual.addInitScript(seed);

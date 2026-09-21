@@ -16,6 +16,7 @@ import path from "node:path";
 import { chromium } from "@playwright/test";
 import { handleSyncRequest, isSyncPath } from "../worker/relay/protocol.js";
 import { MemoryRelayStore } from "../worker/relay/memory-store.js";
+import { sembrarSesion } from "./lib/qa-session.mjs";
 
 const root = process.cwd();
 const dist = path.join(root, "dist");
@@ -133,7 +134,9 @@ const semilla = (conGasto) => {
 
 const browser = await chromium.launch({ headless: true });
 const equipoDeGonzalo = await browser.newContext({ viewport: { width: 1440, height: 932 } });
+await sembrarSesion(equipoDeGonzalo);
 const telefonoDeRenzo = await browser.newContext({ viewport: { width: 390, height: 844 } });
+await sembrarSesion(telefonoDeRenzo);
 await equipoDeGonzalo.addInitScript(semilla, true);
 await telefonoDeRenzo.addInitScript(semilla, false);
 const gonzalo = await equipoDeGonzalo.newPage();

@@ -3,6 +3,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { chromium, _electron as electron } from "playwright";
+import { sembrarSesion } from "./lib/qa-session.mjs";
 
 const root = process.cwd();
 const npx = process.platform === "win32" ? "npx.cmd" : "npx";
@@ -267,6 +268,7 @@ try {
 
   browser = await chromium.launch({ headless: true });
   const phone = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  await sembrarSesion(phone);
   const phonePage = await phone.newPage();
   const phoneErrors = [];
   phonePage.on("pageerror", (error) => phoneErrors.push(error.stack ?? error.message));

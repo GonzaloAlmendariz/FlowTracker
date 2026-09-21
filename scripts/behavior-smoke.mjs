@@ -2,10 +2,12 @@
 
 import { chromium } from "@playwright/test";
 import fs from "node:fs";
+import { sembrarSesion } from "./lib/qa-session.mjs";
 
 const baseUrl = process.argv[2] || "http://127.0.0.1:4173";
 const browser = await chromium.launch({ headless: true });
 const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, acceptDownloads: true });
+await sembrarSesion(context);
 const page = await context.newPage();
 const checks = [];
 const record = (id, passed, evidence) => checks.push({ id, passed: Boolean(passed), evidence });
@@ -445,6 +447,10 @@ try {
   record("analysis-export", /^flowtracker-reporte-\d{4}-\d{2}\.csv$/.test(csvDownload.suggestedFilename()) && csv.includes('"fecha","descripcion","tipo"'), { filename: csvDownload.suggestedFilename(), bytes: csv.length });
 
   await page.getByRole("link", { name: "Ajustes", exact: true }).click();
+  /* La pestaña que se quiere, dicha por su nombre. Depender de cuál abre
+     Ajustes por defecto ató este check a un orden que cambió al aparecer la
+     pestaña Cuenta, y el gate se cayó por una razón que no era un defecto. */
+  await page.evaluate(() => { location.hash = "settings/apariencia"; });
   await page.getByRole("switch", { name: "Activar tema oscuro" }).click();
   await page.getByRole("switch", { name: "Activar movimiento" }).click();
   await page.getByRole("switch", { name: "Activar vista compacta" }).click();

@@ -4,6 +4,7 @@ import path from "node:path";
 import { chromium } from "@playwright/test";
 import { handleSyncRequest, isSyncPath } from "../worker/relay/protocol.js";
 import { MemoryRelayStore } from "../worker/relay/memory-store.js";
+import { sembrarSesion } from "./lib/qa-session.mjs";
 
 const root = process.cwd();
 const dist = path.join(root, "dist");
@@ -67,7 +68,9 @@ if (!address || typeof address === "string") throw new Error("No se pudo iniciar
 const origin = `http://127.0.0.1:${address.port}`;
 const browser = await chromium.launch({ headless: true });
 const laptop = await browser.newContext({ viewport: { width: 1440, height: 932 } });
+await sembrarSesion(laptop);
 const phone = await browser.newContext({ viewport: { width: 390, height: 844 } });
+await sembrarSesion(phone);
 const laptopPage = await laptop.newPage();
 const phonePage = await phone.newPage();
 const runtimeErrors = [];

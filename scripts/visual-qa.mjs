@@ -3,6 +3,7 @@
 import { chromium } from "@playwright/test";
 import fs from "node:fs";
 import path from "node:path";
+import { sembrarSesion } from "./lib/qa-session.mjs";
 
 const baseUrl = process.argv[2] || "http://127.0.0.1:4173";
 const outputRoot = path.resolve(process.argv[3] || ".identity-build/qa");
@@ -60,6 +61,9 @@ const visualKitCatalogScenarios = new Set(["visual-kit-catalog-macbook-air-15", 
 const visualKitIconScenarios = new Set(["visual-kit-icons-macbook-air-15", "visual-kit-icons-1366x641"]);
 const visualKitProductPrimitiveScenarios = new Set(["visual-kit-product-primitives-macbook-air-15", "visual-kit-product-primitives-1366x641"]);
 const productPrimitiveOverviewScenarios = new Set(["kit-primitives-consumer-overview-macbook-air-15", "kit-primitives-consumer-overview-1366x641"]);
+/* Estos dos miden las filas e interruptores de Apariencia. La ruta se nombra
+   en la iteración: Ajustes abre en Cuenta desde ADR-0010, y sin nombrarla el
+   check contaba 0 filas y 0 interruptores sin que hubiera defecto alguno. */
 const productPrimitiveSettingsScenarios = new Set(["kit-primitives-consumer-settings-macbook-air-15", "kit-primitives-consumer-settings-1366x641"]);
 const profilesInstrumentConsumerScenarios = new Set(["profiles-instrument-consumer-macbook-air-15", "profiles-instrument-consumer-1366x641"]);
 const visualKitProfilesScenarios = new Set(["visual-kit-profiles-macbook-air-15", "visual-kit-profiles-1366x641"]);
@@ -136,6 +140,7 @@ async function runIteration({ id, name, viewport, route = "overview", query = ""
   if (onlyScenario && name !== onlyScenario && reportName !== onlyScenario) return;
   viewport = viewport.width === MACBOOK_AIR_15.width ? MACBOOK_AIR_15 : DESKTOP_COMPACT_HEIGHT;
   const context = await browser.newContext({ viewport, reducedMotion: reducedMotion ? "reduce" : "no-preference", acceptDownloads: true });
+  await sembrarSesion(context);
   const page = await context.newPage();
   const runtimeErrors = [];
   page.on("pageerror", (error) => runtimeErrors.push(error.message));
@@ -148,7 +153,9 @@ async function runIteration({ id, name, viewport, route = "overview", query = ""
     await page.getByRole("status").filter({ hasText: "Demo completa cargada" }).waitFor();
   }
   if (darkMode) {
-    await page.goto(`${baseUrl}/#settings`, { waitUntil: "networkidle" });
+    /* La pestaña se nombra: Ajustes abre en Cuenta desde ADR-0010 y el
+       interruptor del tema vive en Apariencia. */
+    await page.goto(`${baseUrl}/#settings/apariencia`, { waitUntil: "networkidle" });
     const themeToggle = page.getByRole("switch", { name: "Activar tema oscuro" });
     if (await themeToggle.getAttribute("aria-checked") !== "true") await themeToggle.click();
     await page.waitForFunction(() => document.documentElement.dataset.theme === "dark");
@@ -2269,8 +2276,8 @@ await runIteration({ id: "14g", name: "visual-kit-product-primitives-macbook-air
 await runIteration({ id: "14h", name: "visual-kit-product-primitives-1366x641", viewport: { width: 1366, height: 641 }, route: "lab/kit-product-primitives", demo: false });
 await runIteration({ id: "14i", name: "kit-primitives-consumer-overview-macbook-air-15", viewport: { width: 1440, height: 932 }, route: "overview" });
 await runIteration({ id: "14j", name: "kit-primitives-consumer-overview-1366x641", viewport: { width: 1366, height: 641 }, route: "overview" });
-await runIteration({ id: "14k", name: "kit-primitives-consumer-settings-macbook-air-15", viewport: { width: 1440, height: 932 }, route: "settings" });
-await runIteration({ id: "14l", name: "kit-primitives-consumer-settings-1366x641", viewport: { width: 1366, height: 641 }, route: "settings" });
+await runIteration({ id: "14k", name: "kit-primitives-consumer-settings-macbook-air-15", viewport: { width: 1440, height: 932 }, route: "settings/apariencia" });
+await runIteration({ id: "14l", name: "kit-primitives-consumer-settings-1366x641", viewport: { width: 1366, height: 641 }, route: "settings/apariencia" });
 await runIteration({ id: "14la", name: "profiles-instrument-consumer-macbook-air-15", viewport: { width: 1440, height: 932 }, route: "settings/perfiles" });
 await runIteration({ id: "14lb", name: "profiles-instrument-consumer-1366x641", viewport: { width: 1366, height: 641 }, route: "settings/perfiles" });
 await runIteration({ id: "14lc", name: "visual-kit-profiles-macbook-air-15", viewport: { width: 1440, height: 932 }, route: "lab/kit-settings-profiles", demo: false });

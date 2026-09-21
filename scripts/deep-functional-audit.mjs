@@ -2,10 +2,12 @@
 
 import { chromium } from "@playwright/test";
 import fs from "node:fs";
+import { sembrarSesion } from "./lib/qa-session.mjs";
 
 const baseUrl = process.argv[2] || "http://127.0.0.1:4173";
 const browser = await chromium.launch({ headless: true });
 const context = await browser.newContext({ viewport: { width: 1440, height: 932 }, acceptDownloads: true });
+await sembrarSesion(context);
 const page = await context.newPage();
 const checks = [];
 const mutations = [];
@@ -62,7 +64,18 @@ try {
   await page.goto(`${baseUrl}/#gastos/presupuesto`, { waitUntil: "networkidle" });
   const monthControlLabel = await page.getByRole("button", { name: /Mes:/ }).getAttribute("aria-label");
   const budgetOverviewLabel = await page.locator(".budget-monthly-overview").getAttribute("aria-label");
-  record("budget-month-visible", await page.getByRole("button", { name: /Mes:/ }).count() === 1 && /julio.*2026/i.test(`${monthControlLabel} ${budgetOverviewLabel}`), { monthControl: monthControlLabel, overview: budgetOverviewLabel });
+  /* El mes NO se clava ni se reconstruye. Estaba escrito «julio 2026» y el
+     check se ponía rojo cada mes que no fuera julio; reconstruirlo con
+     `toLocaleDateString("es-PE")` tampoco sirve, porque devuelve «setiembre»
+     y la app escribe «septiembre» —las dos correctas—. Lo que se comprueba
+     es la relación: el control dice un mes, y el resumen del presupuesto
+     dice ESE mes. Eso es lo que el check existe para cuidar. */
+  const mesDelControl = /Mes:\s*(.+?)\.\s*Elegir/i.exec(monthControlLabel ?? "")?.[1]?.trim() ?? "";
+  record("budget-month-visible",
+    await page.getByRole("button", { name: /Mes:/ }).count() === 1
+      && mesDelControl.length > 0
+      && (budgetOverviewLabel ?? "").toLowerCase().includes(mesDelControl.toLowerCase()),
+    { mesDelControl, monthControl: monthControlLabel, overview: budgetOverviewLabel });
 
   // Cross-currency transfers require both factual legs and persist both integers.
   await page.goto(`${baseUrl}/#cuentas/movimientos`, { waitUntil: "networkidle" });
