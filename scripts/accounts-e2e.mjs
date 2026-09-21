@@ -211,6 +211,50 @@ try {
   await otro.getByRole("button", { name: "Enviarme el enlace" }).click();
   await otro.waitForTimeout(1500);
   const enlace = (correosEnviados.at(-1)?.text ?? "").match(/#cuenta\/nueva-clave\/[A-Za-z0-9_-]+/)?.[0];
+  /* 4b · El caso que le toca a ÉL el día que esto se publique: su navegador
+     YA tiene datos —los de antes de que existiera la cuenta— y ahora se
+     encuentra la puerta. Crear la cuenta tiene que SUBIR lo que ya había, no
+     empezar de cero: la primera sincronización baja (vacío), funde y sube.
+     Si esto se rompiera, alguien pierde su historial justo al registrarse. */
+  const viejo = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  const conDatos = await viejo.newPage();
+  conDatos.on("pageerror", (e) => errores.push(e.message));
+  await conDatos.goto(`${origin}/`, { waitUntil: "networkidle" });
+  await conDatos.evaluate(() => {
+    const t = Date.now();
+    const doc = {
+      profileId: "p-viejo", movements: [{ kind: "expense", id: "mov-viejo", amountMinor: 12300, currency: "PEN",
+        date: new Date().toISOString().slice(0, 10), note: "Gasto de antes", categoryId: "c-viejo",
+        behavior: "flexible", paymentMethod: "debit", accountId: "a-viejo", createdAt: t, updatedAt: t }],
+      accounts: [{ id: "a-viejo", name: "Cuenta de antes", kind: "checking", currency: "PEN", openingBalanceMinor: 50000, colorRole: "accounts", iconKey: "account", updatedAt: t }],
+      creditCards: [], loans: [], paymentInstruments: [], savingsGoals: [], savingsAllocations: [],
+      incomeSources: [], categories: [{ id: "c-viejo", name: "Antes", kind: "expense", colorRole: "expense", iconKey: "home", updatedAt: t }],
+      categoryGroups: [], recurringRules: [],
+      preferences: { motion: true, compact: false, startDayOfMonth: 1, updatedAt: t },
+      meta: { updatedAt: t, schemaVersion: 3 }
+    };
+    localStorage.setItem("flowtracker.v3.registry", JSON.stringify({ schemaVersion: 3, activeProfileId: "p-viejo",
+      profiles: [{ id: "p-viejo", name: "Yo de antes", kind: "personal", currency: "PEN", locale: "es-PE", createdAt: t, updatedAt: t }] }));
+    localStorage.setItem("flowtracker.v3.profile.p-viejo", JSON.stringify(doc));
+  });
+  await conDatos.reload({ waitUntil: "networkidle" });
+  await conDatos.locator(".account-gate").waitFor({ state: "visible", timeout: 15000 });
+  await conDatos.getByRole("button", { name: "Crear una cuenta" }).click();
+  await conDatos.getByLabel("Correo").fill("rocco@ejemplo.pe");
+  await conDatos.getByLabel("Contraseña").fill("su-clave-bien-larga");
+  await conDatos.getByRole("button", { name: "Crear cuenta" }).click();
+  await conDatos.waitForTimeout(3000);
+  const subioLoViejo = await conDatos.evaluate(async () => {
+    const s = JSON.parse(localStorage.getItem("flowtracker.v3.account") ?? "null");
+    const j = await (await fetch("/api/sync/v1/accounts/data", { headers: { Authorization: `Bearer ${s?.token}` } })).json();
+    return {
+      enPantalla: (document.querySelector(".main-content")?.innerText ?? "").includes("Gasto de antes"),
+      enElServidor: (j.documents ?? []).some((d) => (d.document?.movements ?? []).some((m) => m.note === "Gasto de antes"))
+    };
+  });
+  record("accounts-e2e-al-registrarte-sube-lo-que-ya-tenias", subioLoViejo.enPantalla && subioLoViejo.enElServidor, subioLoViejo);
+  await viejo.close();
+
   record("accounts-e2e-el-correo-lleva-un-enlace", Boolean(enlace), { enviados: correosEnviados.length, enlace: enlace?.slice(0, 40) });
 
   if (enlace) {
