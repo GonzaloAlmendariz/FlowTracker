@@ -15,6 +15,7 @@
  */
 
 import { store } from "../state/useStore";
+import { mergeRegistries } from "../sync/merge";
 import type { ProfileDocument, Registry } from "../data/model";
 import {
   changePassword as cambiarClaveEnElServidor, clearSession, fetchRemote, loadSession, loginAccount, logoutAccount,
@@ -106,6 +107,16 @@ class AccountController {
 
   async logout(): Promise<void> {
     const sesion = this.session;
+    /* Lo pendiente sube ANTES de soltar la sesión. La subida va con retardo
+       para no mandar una petición por tecla; cerrar sesión dentro de esa
+       ventana tiraba el cambio a la basura sin decir nada, y es exactamente
+       lo que pasó al renombrar un perfil y salir enseguida. Si la red falla,
+       se sale igual: quedarse dentro por no poder subir sería peor. */
+    if (sesion && this.temporizador) {
+      clearTimeout(this.temporizador);
+      this.temporizador = undefined;
+      await this.syncNow().catch(() => {});
+    }
     this.desuscribir?.();
     this.desuscribir = undefined;
     this.session = undefined;
@@ -151,8 +162,15 @@ class AccountController {
         if (documento) locales.set(perfil.id, documento);
       }
       const fundidos = mergeRemoteIntoLocal(locales, remoto.documents);
+      /* El registro se FUNDE, no se impone. Reemplazarlo entero borraba en
+         silencio cualquier cambio de este aparato que no hubiera subido
+         todavía —el nombre de un perfil, su foto— y así fue como «Gonzalo»
+         volvió a llamarse «Personal» al reentrar. */
+      const registroFundido = remoto.registry
+        ? mergeRegistries(store.getSnapshot().registry, remoto.registry)
+        : undefined;
       for (const { profileId, document } of fundidos) {
-        if (!store.adoptRemoteDocument(profileId, document, remoto.registry ?? undefined)) {
+        if (!store.adoptRemoteDocument(profileId, document, registroFundido)) {
           /* Si lo que bajó no se puede aplicar, NO se sube nada: subir sobre un
              documento que no se aceptó es la forma de perder datos. Y el aviso
              tiene que decir lo que de verdad pasa —que lo de este aparato sigue
@@ -164,6 +182,11 @@ class AccountController {
         }
       }
 
+
+      /* Y si la cuenta trae registro pero ningún documento, hay que aplicarlo
+         igual: el bucle de arriba no se ejecuta y el nombre nuevo se quedaría
+         sin entrar. */
+      if (registroFundido && fundidos.length === 0) store.adoptRegistry(registroFundido);
 
       // 2 · Subir lo que hay ahora, ya fundido.
       const registro: Registry = store.getSnapshot().registry;

@@ -201,6 +201,54 @@ try {
   const enElOtro = await otro.evaluate(() => document.querySelector(".main-content")?.innerText ?? "");
   record("accounts-e2e-otro-navegador-ve-lo-mismo", /Cena de prueba/.test(enElOtro), { extracto: enElOtro.replace(/\n+/g, " | ").slice(0, 200) });
 
+  /* 4c · Lo que reportó Gonzalo el 2026-09-20: «cambié mi perfil y le puse
+     Gonzalo, cerré sesión y cuando volví a entrar volvió a ser Personal».
+     Dos causas: la subida va con retardo y cerrar sesión no la vaciaba, y el
+     registro de perfiles se reemplazaba entero en vez de fundirse. Se hace
+     por la interfaz real y SIN esperar el retardo, que es donde estaba el
+     agujero. */
+  await suyo.evaluate(() => { location.hash = "settings/perfiles"; });
+  await suyo.waitForTimeout(700);
+  await suyo.getByRole("button", { name: /^Renombrar / }).first().click();
+  const campo = suyo.getByRole("textbox", { name: /^Nuevo nombre de / });
+  await campo.fill("Gonzalo");
+  await campo.press("Enter");
+  await suyo.waitForTimeout(400);
+  await abrirAjustesDeCuenta(suyo);
+  await suyo.getByRole("button", { name: "Cerrar sesión" }).click();
+  await suyo.locator(".account-gate").waitFor({ state: "visible", timeout: 15000 });
+  /* En el servidor, JUSTO al salir y antes de volver a entrar. Es lo único
+     que sujeta el vaciado de lo pendiente: la subida va con retardo de 4 s,
+     y sin vaciarla al cerrar sesión el nombre nuevo se queda en este aparato
+     y nunca llega a la cuenta. Medido después de reentrar no se distingue,
+     porque al entrar se sube el registro fundido y tapa el agujero. */
+  const cuentas = [...relay.cuentas().values()];
+  const registroAlSalir = cuentas.length === 1 ? await relay.registry(cuentas[0].accountId) : null;
+  const nombresAlSalir = registroAlSalir ? JSON.parse(registroAlSalir.payload).profiles.map((p) => p.name) : [];
+  record("accounts-e2e-cerrar-sesion-sube-lo-pendiente", nombresAlSalir.includes("Gonzalo"), { nombresAlSalir });
+
+  await suyo.getByLabel("Correo").fill("gonzalo@ejemplo.pe");
+  await suyo.getByLabel("Contraseña").fill("una-clave-bien-larga");
+  await suyo.getByRole("button", { name: "Entrar" }).click();
+  await suyo.waitForTimeout(3000);
+  await suyo.evaluate(() => { location.hash = "settings/perfiles"; });
+  await suyo.waitForTimeout(900);
+  const trasVolver = await suyo.evaluate(async () => {
+    const sesion = JSON.parse(localStorage.getItem("flowtracker.v3.account") ?? "null");
+    const j = await (await fetch("/api/sync/v1/accounts/data", { headers: { Authorization: `Bearer ${sesion?.token}` } })).json();
+    return {
+      enPantalla: document.querySelector(".profiles-instrument")?.innerText?.includes("Gonzalo") ?? false,
+      enElRegistro: (JSON.parse(localStorage.getItem("flowtracker.v3.registry") ?? "null")?.profiles ?? []).map((p) => p.name),
+      // Y EN LA CUENTA. Sin esto, la fusión sola dejaba el check en verde
+      // aunque el nombre nunca subiera: el otro aparato seguiría viendo
+      // «Personal» y nada lo diría.
+      enLaCuenta: (j.registry?.profiles ?? []).map((p) => p.name)
+    };
+  });
+  record("accounts-e2e-el-nombre-del-perfil-sobrevive-a-cerrar-sesion",
+    trasVolver.enPantalla && trasVolver.enElRegistro.includes("Gonzalo") && trasVolver.enLaCuenta.includes("Gonzalo"),
+    trasVolver);
+
   // 5 · Y la reposición por correo, que es lo que él eligió.
   await otro.evaluate(() => { location.hash = "settings/cuenta"; });
   await otro.waitForTimeout(600);
