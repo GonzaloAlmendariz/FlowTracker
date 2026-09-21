@@ -1498,6 +1498,24 @@ export class FlowStore {
     return true;
   }
 
+  /** Adopta un registro sin tocar ningún documento.
+   *
+   *  Hace falta porque una cuenta puede traer registro y ningún documento
+   *  —recién creada, o con todo ya al día— y entonces el camino que adopta
+   *  documentos no se recorre y el registro no llegaría a aplicarse nunca. */
+  adoptRegistry(registry: Registry): boolean {
+    const write = this.repo.saveRegistry(registry);
+    if (!write.ok) return this.reportWriteFailure(write);
+    const activo = registry.activeProfileId === this.snapshot.document.profileId
+      ? this.snapshot.document
+      : this.repo.loadProfile(registry.activeProfileId);
+    this.snapshot = activo
+      ? { ...this.snapshot, registry, document: activo }
+      : { ...this.snapshot, registry };
+    this.emit();
+    return true;
+  }
+
   switchProfile(id: string): boolean {
     if (id === this.snapshot.registry.activeProfileId) return true;
     const doc = this.repo.loadProfile(id);

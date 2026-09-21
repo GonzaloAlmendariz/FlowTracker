@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { mergeById, mergeDocuments, pruneTombstones } from "../merge";
+import { mergeById, mergeDocuments, pruneTombstones, mergeRegistries } from "../merge";
 import { emptyDoc, expense } from "../../data/__tests__/helpers";
-import type { ProfileDocument, Versioned } from "../../data/model";
+import type { Profile, ProfileDocument, Registry, Versioned } from "../../data/model";
 
 describe("LWW mergeById", () => {
   it("newest updatedAt wins", () => {
@@ -283,5 +283,49 @@ describe("el acuerdo del hogar y la fusión de preferencias", () => {
     ] } as unknown as ProfileDocument;
 
     expect(mergeDocuments(gonzalo, renzo).householdPlan).toHaveLength(2);
+  });
+});
+
+describe("el registro de perfiles también se funde", () => {
+  const perfil = (id: string, name: string, updatedAt: number): Profile =>
+    ({ id, name, kind: "personal", currency: "PEN", locale: "es-PE", createdAt: 1, updatedAt });
+  const registro = (activeProfileId: string, profiles: Profile[]): Registry =>
+    ({ schemaVersion: 3, activeProfileId, profiles });
+
+  it("el nombre más nuevo gana, venga de donde venga", () => {
+    // El caso que reportó Gonzalo: renombró, cerró sesión y al volver era
+    // «Personal» otra vez, porque el registro de la cuenta se imponía entero.
+    const local = registro("p1", [perfil("p1", "Gonzalo", 200)]);
+    const remoto = registro("p1", [perfil("p1", "Personal", 100)]);
+    expect(mergeRegistries(local, remoto).profiles[0].name).toBe("Gonzalo");
+    // Y al revés: si el cambio se hizo en el otro aparato, gana el otro.
+    expect(mergeRegistries(registro("p1", [perfil("p1", "Personal", 100)]),
+                           registro("p1", [perfil("p1", "Gonzalo", 200)])).profiles[0].name).toBe("Gonzalo");
+  });
+
+  it("un navegador estrenado toma los perfiles de la cuenta y no aporta el suyo vacío", () => {
+    const local = registro("sembrado", [perfil("sembrado", "Personal", 100)]);
+    const remoto = registro("p-cuenta", [perfil("p-cuenta", "Gonzalo", 100)]);
+    const fundido = mergeRegistries(local, remoto);
+    expect(fundido.profiles.map((p) => p.id)).toEqual(["p-cuenta"]);
+    // Y se abre el de la cuenta: el sembrado no sobrevive, así que manda el remoto.
+    expect(fundido.activeProfileId).toBe("p-cuenta");
+  });
+
+  it("un aparato que ya pertenece a la cuenta sí aporta un perfil nuevo suyo", () => {
+    const local = registro("p2", [perfil("p1", "Gonzalo", 100), perfil("p2", "Hogar", 300)]);
+    const remoto = registro("p1", [perfil("p1", "Gonzalo", 100)]);
+    const fundido = mergeRegistries(local, remoto);
+    expect(fundido.profiles.map((p) => p.id).sort()).toEqual(["p1", "p2"]);
+    // Y conserva el espacio que este aparato tenía abierto.
+    expect(fundido.activeProfileId).toBe("p2");
+  });
+
+  it("con la cuenta vacía se conserva todo lo local", () => {
+    // Registrarse con datos ya en el navegador: no hay nada que fundir.
+    const local = registro("p1", [perfil("p1", "Gonzalo", 100), perfil("p2", "Hogar", 100)]);
+    const fundido = mergeRegistries(local, registro("", []));
+    expect(fundido.profiles).toHaveLength(2);
+    expect(fundido.activeProfileId).toBe("p1");
   });
 });

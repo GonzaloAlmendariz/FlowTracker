@@ -6,7 +6,7 @@
 // regardless of who syncs first. (Automerge/Yjs is the documented upgrade path if true
 // concurrent multi-user editing is ever approved.)
 
-import { SYNC_ARRAYS, type Preferences, type ProfileDocument, type Versioned } from "../data/model";
+import { SYNC_ARRAYS, type Preferences, type Profile, type ProfileDocument, type Registry, type Versioned } from "../data/model";
 
 // Total order over two versions of the same record: newer updatedAt wins; on a tie a
 // delete wins over a live edit; on a further tie the larger JSON serialization wins
@@ -136,4 +136,53 @@ export function pruneTombstones(doc: ProfileDocument, now: number, ttlMs = 1000 
     prunedArrays[key] = ((doc[key] ?? []) as Versioned[]).filter(fresh);
   }
   return pruned;
+}
+
+/** Funde el REGISTRO de perfiles, que hasta ahora no se fundía nunca.
+ *
+ *  Los documentos se funden campo a campo desde ADR-0003, pero el registro
+ *  —donde vive el NOMBRE de cada espacio y su foto— se reemplazaba entero por
+ *  el de la cuenta. Consecuencia real, y la reportó Gonzalo: renombró su
+ *  perfil a «Gonzalo», volvió a entrar y se llamaba «Personal» otra vez. Un
+ *  `Profile` tiene `updatedAt` desde siempre; sólo faltaba usarlo.
+ *
+ *  La regla para los perfiles que sólo existen de un lado no es simétrica, y
+ *  tiene que serlo así:
+ *
+ *  - Los que sólo están en la cuenta entran: es un aparato estrenado bajando
+ *    lo suyo.
+ *  - Los que sólo están en este aparato entran **únicamente si este aparato
+ *    ya pertenece a la cuenta**, y eso se sabe sin guardar nada nuevo: si
+ *    comparten aunque sea un perfil, ya han sincronizado antes. Sin esa
+ *    condición, cada navegador nuevo sumaría a la cuenta el perfil vacío que
+ *    se siembra al arrancar, y la lista de espacios crecería con basura.
+ *  - Con la cuenta todavía vacía —alguien que se registra con datos ya en su
+ *    navegador— no hay nada que fundir y lo local se conserva entero.
+ *
+ *  El perfil ACTIVO es una elección de este aparato, no de la cuenta: se
+ *  respeta si sobrevive a la fusión. Si no sobrevive (navegador estrenado,
+ *  cuyo perfil sembrado no es de la cuenta) manda el de la cuenta, porque si
+ *  no se quedaría mirando un espacio vacío con sus datos detrás.
+ */
+export function mergeRegistries(local: Registry, remote: Registry): Registry {
+  const conocidos = new Set(remote.profiles.map((profile) => profile.id));
+  const mismoAparato = local.profiles.some((profile) => conocidos.has(profile.id));
+  const cuentaVacia = remote.profiles.length === 0;
+
+  const porId = new Map<string, Profile>();
+  for (const profile of local.profiles) {
+    if (conocidos.has(profile.id) || mismoAparato || cuentaVacia) porId.set(profile.id, profile);
+  }
+  for (const profile of remote.profiles) {
+    const mio = porId.get(profile.id);
+    if (!mio || (profile.updatedAt ?? 0) > (mio.updatedAt ?? 0)) porId.set(profile.id, profile);
+  }
+
+  const profiles = [...porId.values()];
+  const sobrevive = profiles.some((profile) => profile.id === local.activeProfileId);
+  return {
+    schemaVersion: local.schemaVersion,
+    activeProfileId: sobrevive ? local.activeProfileId : remote.activeProfileId,
+    profiles
+  };
 }
