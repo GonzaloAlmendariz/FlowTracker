@@ -1,0 +1,91 @@
+# ADR-0010 — Cuentas con correo y contraseña, y datos en el servidor
+
+- Estado: **propuesto**. Pendiente de la puerta humana que lo acepta y del plan de ejecución.
+- Fecha: 2026-09-20.
+- Decisión humana que lo origina: Gonzalo, 2026-09-20. Primero el problema:
+  «¿qué pasa si se borran los datos de mi navegador? Podría perder toda mi
+  información». Después la forma: «tener una cuenta de correo y una contraseña
+  es más práctico a nivel de Safari… que la información se suba a la nube o a
+  algún servidor serviría para que esa información no dependa del dispositivo,
+  sino dependa de mi cuenta… puedo entrar a mi Mac, a mi Windows, a cualquier
+  dispositivo y tener la misma información». Y, preguntado explícitamente por
+  el olvido de contraseña con la consecuencia dicha, eligió **poder
+  recuperarla por correo**.
+- **Supersede** el modelo de confianza de ADR-0005 y ADR-0006 en lo que sigue.
+
+## Lo que cambia, dicho sin rodeos
+
+Hasta hoy el producto prometía que **el servidor no puede leer las finanzas de
+nadie**: la clave del espacio nace no exportable en el navegador, los eventos
+viajan cifrados de punta a punta, y el relay guarda sobres que no sabe abrir.
+`CLAUDE.md` lo dice como regla de la casa: «no plaintext financial data leaves
+the device by default; sync payloads are E2E-encrypted».
+
+Recuperar una contraseña por correo es incompatible con eso, y no por una
+limitación de implementación: si el servidor puede volver a cifrar los datos
+con la clave nueva de alguien que olvidó la vieja, es porque puede abrirlos.
+No hay una versión ingeniosa que evite el intercambio.
+
+**La decisión es aceptar ese precio a cambio de que los datos dejen de
+depender del aparato.** Queda escrito para que sea una elección y no una
+deriva.
+
+## Por qué la alternativa no servía
+
+El código de recuperación de un solo uso mantiene al servidor ciego, y el
+producto ya lo genera y lo enseña una vez (ADR-0006, `docs/sync/02-recuperacion.md`).
+Falla por dos motivos distintos, y el segundo es el grave:
+
+1. **Es mala interfaz.** Un código que aparece una vez y hay que guardar fuera
+   compite con un gestor de contraseñas que el usuario ya tiene y en el que ya
+   confía. Safari guarda contraseñas; no guarda códigos de recuperación.
+2. **Hoy no protege del caso que motivó la pregunta.** El sobre que ese código
+   descifra vive en el mismo navegador que se quiere proteger
+   (`sync/personal/types.ts`, `HouseholdSyncConfig.recoveryEnvelope`). Si
+   Safari borra el almacenamiento, el código queda sin nada que abrir. Los
+   pasos 3 y 4 de `02-recuperacion.md` —subir el sobre y un camino de vuelta—
+   nunca se construyeron.
+
+## Consecuencias, para que nadie las descubra después
+
+- **El servidor pasa a ser un depositario de datos financieros legibles.** Eso
+  cambia qué significa perderlo o que lo comprometan, y obliga a decisiones que
+  antes no existían: en qué jurisdicción vive, quién puede leer sus registros,
+  qué se registra de cada petición, y qué se borra cuando alguien se va.
+- **Hace falta enviar correo**, que hoy no es una capacidad del sistema. El
+  Worker de Cloudflare puede recibir correo, no enviarlo a cualquier
+  destinatario: entra un servicio externo, con su coste y su dependencia.
+- **La maquinaria de claves selladas del hogar deja de ser necesaria.** Con
+  cuentas, invitar a alguien es mandarle un correo, y el intercambio de dos
+  códigos que se construyó hoy (`sync/household/`) sobra. Es la parte agradable
+  de esta decisión: el «link de invitación» que Gonzalo pedía se vuelve
+  trivial.
+- **ADR-0005 L46 pierde su sostén.** «El libro personal del otro no viaja» era
+  cierto por construcción, no por permiso. Con datos legibles en el servidor,
+  vuelve a ser una regla que alguien puede cambiar, y hay que escribirla y
+  hacerla cumplir.
+- **Lo ya sincronizado con el modelo viejo no se migra solo.** Un espacio
+  creado con clave no exportable no se puede reabrir para volver a cifrarlo:
+  o se exporta y se vuelve a subir desde un aparato que todavía tenga la
+  clave, o se pierde.
+
+## Lo que hay que construir
+
+1. Cuentas en el relay: alta, entrada, sesiones, y límite de intentos.
+   Contraseña guardada como verificador derivado, nunca en claro.
+2. Reposición por correo: token de un solo uso, caducidad corta, y el servicio
+   de envío.
+3. Documentos por cuenta en el servidor, con su resolución de conflictos.
+4. En el cliente: pantallas de entrada y alta, sesión, y la sincronización
+   contra la cuenta.
+5. Compartir por correo, que sustituye al intercambio de códigos.
+6. Actualizar `CLAUDE.md`, ADR-0005 y ADR-0006 para que ninguno siga
+   prometiendo lo que dejó de ser cierto.
+
+## Lo que NO cambia
+
+- Local-first sigue siendo el modo de trabajo: se registra sin conexión y la
+  nube es una copia, no la fuente.
+- Importes enteros, saldos derivados, sin integración bancaria.
+- El respaldo en archivo se queda: es la única copia que no depende ni del
+  aparato ni del servidor.
