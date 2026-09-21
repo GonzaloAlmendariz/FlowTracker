@@ -12,6 +12,8 @@ import {
   cardLedger,
   combinedTotal,
   currentStatementBalance,
+  nextStatementAccruing,
+  futureInstallmentBalance,
   netWorthByCurrency,
   overcommittedSavings,
   monthComparison,
@@ -20,7 +22,7 @@ import {
   totals,
   utilization
 } from "../selectors";
-import { account, allocation, card, emptyDoc, expense, goal, income, ref, transfer } from "./helpers";
+import { T0, account, allocation, card, emptyDoc, expense, goal, income, ref, transfer } from "./helpers";
 import type { Movement } from "../model";
 
 describe("unified ledger: no double-count of card spending", () => {
@@ -394,5 +396,71 @@ describe("comparisons with barely any history", () => {
 
     expect(monthComparison(doc, "2026-07").hasPreviousMonth).toBe(false);
     expect(monthComparison(doc, "2026-08").hasPreviousMonth).toBe(true);
+  });
+});
+
+describe("la deuda de apertura se factura en su cierre, no por ser pasada", () => {
+  /* El caso de la Visa Oro de Gonzalo, 2026-09-20: cierra el 4, paga el 1.
+     Anota su deuda hoy, y esa deuda la cobra el estado de cuenta que cierra
+     el 4 de octubre —vence el 1 de noviembre—, no el que ya cerró el 4 de
+     setiembre y él ya pagó. La app lo ponía todo en «pago de este mes». */
+  const oro = (over = {}) => emptyDoc({
+    creditCards: [card("oro", {
+      currency: "PEN", closingDay: 4, dueDay: 1,
+      openingDebtMinor: 27_374, openingAsOf: "2026-09-20", ...over
+    })]
+  });
+
+  it("una deuda anotada después del cierre vence en el estado siguiente", () => {
+    const doc = oro();
+    expect(currentStatementBalance(doc, "oro", "2026-09-20")).toBe(0);
+    expect(nextStatementAccruing(doc, "oro", "2026-09-20")).toBe(27_374);
+    expect(cardDebt(doc, "oro")).toBe(27_374);
+  });
+
+  it("una deuda anotada antes del cierre sí es de este mes", () => {
+    // Si la anota el 2, el cierre del 4 ya la cobró: ésa sí vence ahora.
+    const doc = oro({ openingAsOf: "2026-09-02" });
+    expect(currentStatementBalance(doc, "oro", "2026-09-20")).toBe(27_374);
+    expect(nextStatementAccruing(doc, "oro", "2026-09-20")).toBe(0);
+  });
+
+  it("las tres partes siguen sumando la deuda, en los dos casos", () => {
+    for (const asOf of ["2026-09-02", "2026-09-20"]) {
+      const doc = oro({ openingAsOf: asOf });
+      const total = currentStatementBalance(doc, "oro", "2026-09-20")
+        + nextStatementAccruing(doc, "oro", "2026-09-20")
+        + futureInstallmentBalance(doc, "oro", "2026-09-20");
+      expect(total).toBe(cardDebt(doc, "oro"));
+    }
+  });
+});
+
+describe("una compra en cuotas ya en curso, sobre la deuda de la tarjeta", () => {
+  /* Gonzalo, 2026-09-20: «gasté en una lavadora en tres cuotas sin intereses
+     y recién el 1 de noviembre voy a pagar la primera cuota». Hoy eso NO se
+     puede declarar desde el formulario de la tarjeta, pero sí se registra
+     como un gasto a crédito con su plan, y la aritmética sale correcta. Esta
+     prueba fija esa forma, que es la que se le recomienda. */
+  const conLavadora = emptyDoc({
+    creditCards: [card("oro", { currency: "PEN", closingDay: 4, dueDay: 1, openingDebtMinor: 0, openingAsOf: "2026-09-01" })],
+    categories: [{ id: "casa", name: "Casa", colorRole: "housing", iconKey: "housing", updatedAt: T0 }],
+    movements: [expense({
+      id: "lavadora", amountMinor: 90_000, date: "2026-09-18", categoryId: "casa",
+      paymentMethod: "credit", cardId: "oro",
+      // El plan arranca en el estado que CIERRA en octubre, que es el que se
+      // paga el 1 de noviembre.
+      installments: { count: 3, startMonth: "2026-10" }
+    })]
+  });
+
+  it("no cae nada en el pago de este mes", () => {
+    expect(currentStatementBalance(conLavadora, "oro", "2026-09-20")).toBe(0);
+  });
+
+  it("la primera cuota vence el 1 de noviembre y las otras dos quedan por facturar", () => {
+    expect(nextStatementAccruing(conLavadora, "oro", "2026-09-20")).toBe(30_000);
+    expect(futureInstallmentBalance(conLavadora, "oro", "2026-09-20")).toBe(60_000);
+    expect(cardDebt(conLavadora, "oro")).toBe(90_000);
   });
 });

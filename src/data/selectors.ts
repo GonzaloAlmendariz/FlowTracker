@@ -304,7 +304,17 @@ export const currentStatementBalance = (doc: ProfileDocument, cardId: string, to
   const card = cardById(doc, cardId);
   if (!card) return 0;
   const lane = currency ?? card.currency;
-  let closedCharges = compareISO(card.openingAsOf, today) <= 0 ? cardOpeningDebtForCurrency(card, lane) : 0;
+  /* La deuda de apertura se factura en SU cierre, igual que cualquier
+     consumo. Antes bastaba con que su fecha no fuera futura para darla por
+     facturada, y eso es una regla distinta de la del resto de la tarjeta:
+     con cierre el 4, una deuda anotada el 20 de setiembre no la cobra el
+     estado de cuenta que cerró el 4 —ya cerrado— sino el del 4 de octubre,
+     que vence el 1 de noviembre. Lo reportó Gonzalo con su Visa Oro: la app
+     ponía todo en «pago de este mes» y cero en el próximo, justo al revés
+     de lo que el banco le va a cobrar. */
+  let closedCharges = compareISO(statementCloseOf(card.openingAsOf, card.closingDay), today) <= 0
+    ? cardOpeningDebtForCurrency(card, lane)
+    : 0;
   for (const charge of cardCharges(doc, cardId, lane)) {
     if (compareISO(charge.billedOn, today) <= 0) closedCharges += charge.amountMinor;
   }
