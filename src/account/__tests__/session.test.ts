@@ -1,0 +1,94 @@
+/* La fusión de lo que baja de la cuenta con lo que ya hay en el aparato.
+ *
+ * La nube es una copia, no la fuente. Si bajar pisara lo local, abrir la app
+ * en el teléfono después de registrar algo sin conexión borraría lo
+ * registrado — y eso es exactamente lo que nadie perdona.
+ */
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { mergeRemoteIntoLocal, loadSession, saveSession, clearSession } from "../session";
+import { emptyDoc, expense } from "../../data/__tests__/helpers";
+import type { ProfileDocument } from "../../data/model";
+
+const doc = (movs: unknown[] = [], updatedAt = 10): ProfileDocument =>
+  ({ ...emptyDoc({ movements: movs } as Partial<ProfileDocument>), profileId: "p1", meta: { updatedAt, schemaVersion: 3 } }) as ProfileDocument;
+
+describe("bajar de la cuenta sin perder lo de aquí", () => {
+  it("un perfil que sólo está en la nube entra tal cual", () => {
+    const salida = mergeRemoteIntoLocal(new Map(), [{ profileId: "p1", document: doc([expense({ id: "a", amountMinor: 100, date: "2026-09-01" })]), updatedAt: 10, revision: 1 }]);
+
+    expect(salida).toHaveLength(1);
+    expect(salida[0].document.movements).toHaveLength(1);
+  });
+
+  /* El caso que de verdad importa: registraste algo en el teléfono sin
+     conexión y la nube todavía no lo tiene. Bajar no puede borrarlo. */
+  it("lo registrado aquí sobrevive a lo que baja", () => {
+    const aqui = doc([expense({ id: "local", amountMinor: 500, date: "2026-09-10" })], 50);
+    const nube = doc([expense({ id: "remoto", amountMinor: 300, date: "2026-09-09" })], 40);
+
+    const [fundido] = mergeRemoteIntoLocal(new Map([["p1", aqui]]), [{ profileId: "p1", document: nube, updatedAt: 40, revision: 3 }]);
+
+    const ids = fundido.document.movements.map((m) => m.id);
+    expect(ids).toContain("local");
+    expect(ids).toContain("remoto");
+  });
+
+  it("y da igual cuál de los dos tenga la marca más alta", () => {
+    const aqui = doc([expense({ id: "local", amountMinor: 500, date: "2026-09-10" })], 10);
+    const nube = doc([expense({ id: "remoto", amountMinor: 300, date: "2026-09-09" })], 999);
+
+    const [fundido] = mergeRemoteIntoLocal(new Map([["p1", aqui]]), [{ profileId: "p1", document: nube, updatedAt: 999, revision: 3 }]);
+
+    expect(fundido.document.movements.map((m) => m.id).sort()).toEqual(["local", "remoto"]);
+  });
+});
+
+/* El `localStorage` de Node existe pero sus métodos lanzan, así que aquí hace
+   falta un almacén de mentira. Lo que se prueba no es el almacén —ése es del
+   navegador— sino la lógica de alrededor: que una sesión vencida se lea como
+   si no hubiera, y que basura guardada no rompa el arranque. */
+const almacenDeMentira = () => {
+  const datos = new Map<string, string>();
+  return {
+    getItem: (k: string) => datos.get(k) ?? null,
+    setItem: (k: string, v: string) => { datos.set(k, v); },
+    removeItem: (k: string) => { datos.delete(k); },
+    clear: () => datos.clear(),
+    key: (i: number) => [...datos.keys()][i] ?? null,
+    get length() { return datos.size; }
+  };
+};
+
+describe("la sesión guardada", () => {
+  beforeEach(() => { vi.stubGlobal("localStorage", almacenDeMentira()); });
+  it("va y vuelve", () => {
+    clearSession();
+    saveSession({ token: "t", email: "a@b.pe", expiresAt: Date.now() + 10_000 });
+    expect(loadSession()?.email).toBe("a@b.pe");
+  });
+
+  /* Una sesión vencida es peor que ninguna: deja la app creyendo que hay
+     cuenta y fallando en cada petición sin decir por qué. */
+  it("una sesión vencida se lee como si no hubiera", () => {
+    clearSession();
+    saveSession({ token: "t", email: "a@b.pe", expiresAt: Date.now() - 1 });
+    expect(loadSession()).toBeUndefined();
+  });
+
+  it("y basura guardada no rompe el arranque", () => {
+    localStorage.setItem("flowtracker.v3.account", "{no es json");
+    expect(loadSession()).toBeUndefined();
+    clearSession();
+  });
+
+  /* Safari en navegación privada, o con el almacenamiento lleno, hace que
+     `setItem` lance. La app tiene que seguir de pie sin sesión guardada, no
+     caerse al arrancar. */
+  it("y un almacenamiento que lanza deja la app sin sesión, no rota", () => {
+    vi.stubGlobal("localStorage", { getItem: () => { throw new Error("denegado"); }, setItem: () => { throw new Error("denegado"); }, removeItem: () => { throw new Error("denegado"); } });
+
+    expect(() => saveSession({ token: "t", email: "a@b.pe", expiresAt: Date.now() + 1000 })).not.toThrow();
+    expect(loadSession()).toBeUndefined();
+    expect(() => clearSession()).not.toThrow();
+  });
+});
