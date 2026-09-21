@@ -4,8 +4,8 @@ import { accountActivityViews, accountLiquidityViews, accountViews, cardViews, c
 import { cardLedger, combinedTotal, householdMedia, netWorthByCurrency, netWorthTrend, pendingReceivablesByCurrency, receivables, statementCloseOf, type CardEntry } from "../data/selectors";
 import { NO_FIGURE, factOr, formatMoney, parseMoneyToMinor } from "../data/money";
 import { dateLabel } from "../state/display";
-import { addMonths, compareISO, dayInMonthOf, dayOfMonth, todayISO } from "../data/dates";
-import type { ColorRole, Profile, ProfileDocument } from "../data/model";
+import { addMonths, compareISO, dayInMonthOf, dayOfMonth, statementMonthForDue, todayISO } from "../data/dates";
+import type { ColorRole, OpeningInstallmentPlan, Profile, ProfileDocument } from "../data/model";
 import { IconAdd, IconContinue, IconDelete, IconInflow, IconOutflow, IconTransactions, IconTune } from "../visual-kit/icons";
 import { colorVar } from "../visual-kit/categoryVisual";
 import { KpiTile, ProgressRing, Sparkline } from "./KpiTile";
@@ -950,6 +950,13 @@ function CreditCardRow({ doc, card }: { doc: ProfileDocument; card: ReturnType<t
   const [openingDrafts, setOpeningDrafts] = useState<Record<string, string>>({});
   const [openingDate, setOpeningDate] = useState(card.openingAsOf);
   const [openingError, setOpeningError] = useState<string>();
+  const [planes, setPlanes] = useState<OpeningInstallmentPlan[]>([]);
+  const [planLabel, setPlanLabel] = useState("");
+  const [planCuota, setPlanCuota] = useState("");
+  const [planCount, setPlanCount] = useState("3");
+  const [planCurrency, setPlanCurrency] = useState(card.currency);
+  const [planPrimerPago, setPlanPrimerPago] = useState(todayISO());
+  const [planError, setPlanError] = useState<string>();
   const [confirmingRemoval, setConfirmingRemoval] = useState(false);
   /* Qué estado de cuenta cobra esa deuda, dicho antes de guardar. Es la misma
      regla que usa el cálculo (`statementCloseOf`), no una explicación aparte
@@ -958,6 +965,15 @@ function CreditCardRow({ doc, card }: { doc: ProfileDocument; card: ReturnType<t
   const vencimientoDeLaApertura = dayOfMonth(cierreDeLaApertura) < card.dueDay
     ? dayInMonthOf(cierreDeLaApertura, card.dueDay)
     : dayInMonthOf(addMonths(cierreDeLaApertura, 1), card.dueDay);
+  /* Lo declarado, sumado, para poder cuadrarlo contra el estado del banco
+     antes de guardar: la parte suelta más lo que suman los planes. */
+  const totalDeclarado = card.currencyLanes.map((lane) => {
+    const suelto = parseMoneyToMinor(openingDrafts[lane.currency] || "0", lane.currency) ?? 0;
+    const enCuotas = planes.filter((plan) => plan.currency === lane.currency)
+      .reduce((sum, plan) => sum + plan.amountMinor * plan.count, 0);
+    return `${formatMoney(suelto + enCuotas, lane.currency)}`;
+  }).join(" · ");
+  const totalDeclaradoHint = `Con esto la tarjeta debe ${totalDeclarado}. Compáralo con tu estado de cuenta antes de guardar.`;
   const openingStatementHint = compareISO(cierreDeLaApertura, todayISO()) <= 0
     ? `Con cierre el ${card.closingDay}, esa deuda ya la cobró el estado del ${withDate(dateLabel, cierreDeLaApertura)} y aparece en el pago de este mes`
     : `Con cierre el ${card.closingDay}, esa deuda la cobra el estado que cierra el ${withDate(dateLabel, cierreDeLaApertura)} y vence el ${withDate(dateLabel, vencimientoDeLaApertura)}`;
@@ -1102,7 +1118,8 @@ function CreditCardRow({ doc, card }: { doc: ProfileDocument; card: ReturnType<t
             id: card.id, name: card.name, currency: card.currency,
             openingDebtMinor: porMoneda[card.currency] ?? 0,
             openingDebtMinorByCurrency: porMoneda,
-            openingAsOf: openingDate
+            openingAsOf: openingDate,
+            openingInstallments: planes
           });
           if (!guardado) { setOpeningError(store.getSnapshot().notice?.message ?? "No se pudo guardar la deuda inicial."); return; }
           setOpeningError(undefined);
@@ -1111,8 +1128,8 @@ function CreditCardRow({ doc, card }: { doc: ProfileDocument; card: ReturnType<t
           <div className="field field-wide">
             <span>Deuda con la que empezó</span>
             <p className="card-ledger-hint">
-              Es lo que debías antes de registrar consumos aquí. Si parte de esa deuda es una compra en cuotas,
-              descuéntala y regístrala como un gasto a crédito con su plan: así la app reparte las cuotas sola.
+              Es lo que debías antes de registrar consumos aquí. Pon acá sólo la parte suelta: las compras en
+              cuotas se declaran abajo, porque no vencen de golpe.
             </p>
           </div>
           {card.currencyLanes.map((lane) => (
@@ -1133,6 +1150,50 @@ function CreditCardRow({ doc, card }: { doc: ProfileDocument; card: ReturnType<t
           {/* La consecuencia, dicha: la fecha decide en qué estado de cuenta
               cae, y esa es exactamente la confusión que costó encontrar. */}
           <div className="field field-wide"><p className="card-ledger-hint">{openingStatementHint}</p></div>
+          <div className="field field-wide">
+            <span>Compras en cuotas que ya venían</span>
+            <p className="card-ledger-hint">
+              Una compra en cuotas no vence de golpe. Decláralas aparte y la deuda de arriba
+              queda sólo con lo suelto: la app cobra una cuota por estado de cuenta.
+            </p>
+          </div>
+          {planes.length > 0 && (
+            <ul className="opening-plan-list field-wide">
+              {planes.map((plan) => (
+                <li key={plan.id}>
+                  <span><strong>{plan.label}</strong> · {plan.count} × {formatMoney(plan.amountMinor, plan.currency)} · total {formatMoney(plan.amountMinor * plan.count, plan.currency)}</span>
+                  <button type="button" className="row-action danger" aria-label={`Quitar ${plan.label}`}
+                    onClick={() => setPlanes((current) => current.filter((candidate) => candidate.id !== plan.id))}><IconDelete /></button>
+                </li>
+              ))}
+            </ul>
+          )}
+          <label className="field"><span>Qué compraste</span><input value={planLabel} placeholder="Lavadora" aria-label="Nombre de la compra en cuotas" onChange={(event) => { setPlanLabel(event.target.value); setPlanError(undefined); }} /></label>
+          <label className="field"><span>Cada cuota · {planCurrency}</span><span className="input-affix"><b>{planCurrency === "USD" ? "$" : "S/"}</b><input inputMode="decimal" value={planCuota} placeholder="759.67" aria-label="Monto de cada cuota" onChange={(event) => { setPlanCuota(event.target.value); setPlanError(undefined); }} /></span></label>
+          <label className="field"><span>Cuotas que faltan</span><input inputMode="numeric" value={planCount} aria-label="Cuántas cuotas faltan" onChange={(event) => { setPlanCount(event.target.value); setPlanError(undefined); }} /></label>
+          {card.currencyLanes.length > 1 && <label className="field"><span>Moneda</span><Select value={planCurrency} onChange={setPlanCurrency} ariaLabel="Moneda de la compra en cuotas" options={card.currencyLanes.map((lane) => ({ value: lane.currency, label: lane.currency }))} /></label>}
+          <div className="field">
+            {/* Se pregunta cuándo PAGA, que es lo que la persona sabe; el mes
+                del estado que la cobra se deriva con la regla de la tarjeta. */}
+            <span>Cuándo pagas la primera</span>
+            <DateField value={planPrimerPago} onChange={(value) => { setPlanPrimerPago(value); setPlanError(undefined); }} ariaLabel="Fecha de pago de la primera cuota pendiente" />
+          </div>
+          <div className="field">
+            <button type="button" className="button-secondary" onClick={() => {
+              const cuota = parseMoneyToMinor(planCuota || "0", planCurrency);
+              const cuantas = Number.parseInt(planCount, 10);
+              if (!planLabel.trim()) { setPlanError("Dile un nombre a esa compra."); return; }
+              if (cuota == null || cuota <= 0) { setPlanError("Ingresa el monto de cada cuota."); return; }
+              if (!Number.isFinite(cuantas) || cuantas < 1) { setPlanError("Ingresa cuántas cuotas faltan."); return; }
+              setPlanes((current) => [...current, {
+                id: `oi-${Date.now().toString(36)}`, label: planLabel.trim(), currency: planCurrency,
+                amountMinor: cuota, count: cuantas, startMonth: statementMonthForDue(planPrimerPago, card.closingDay)
+              }]);
+              setPlanLabel(""); setPlanCuota(""); setPlanCount("3"); setPlanError(undefined);
+            }}>Añadir cuotas</button>
+          </div>
+          <FieldError id={`card-opening-${card.id}-plan-error`}>{planError}</FieldError>
+          <div className="field field-wide"><p className="card-ledger-hint">{totalDeclaradoHint}</p></div>
           <FieldError id={`card-opening-${card.id}-error`}>{openingError}</FieldError>
           <button className="button-primary" type="submit">Guardar deuda inicial</button>
         </form>
@@ -1185,7 +1246,9 @@ function CreditCardRow({ doc, card }: { doc: ProfileDocument; card: ReturnType<t
             if (!customizing) {
               setOpeningDrafts(Object.fromEntries(card.currencyLanes.map((lane) => [lane.currency, (lane.openingMinor / 100).toFixed(2)])));
               setOpeningDate(card.openingAsOf);
+              setPlanes(card.openingInstallments ?? []);
               setOpeningError(undefined);
+              setPlanError(undefined);
             }
             setCustomizing(!customizing);
           }} aria-expanded={customizing} aria-controls={`card-color-${card.id}`}><IconTune size={15} aria-hidden="true" /> {customizing ? "Cerrar color" : "Personalizar"}</button>

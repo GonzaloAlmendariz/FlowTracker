@@ -3370,6 +3370,9 @@ html[data-text-zoom="high"] .analysis-debt-list dl { grid-template-columns: minm
    el texto explicativo a todo el ancho. */
 .card-opening-form { grid-template-columns: repeat(auto-fit, minmax(var(--kit-field-track-md), 1fr)); }
 .card-opening-form .field-wide { grid-column: 1 / -1; }
+.opening-plan-list { display: grid; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
+.opening-plan-list li { min-height: var(--kit-touch-target); display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-2) var(--space-3); border: 1px solid var(--color-line-subtle); border-radius: var(--radius-control); background: var(--color-surface-canvas); color: var(--color-ink-secondary); font: var(--text-foot) var(--font-body); }
+.opening-plan-list li strong { color: var(--color-ink-primary); }
 @media (max-width: 900px) {
   .transfer-form, .card-payment-form, .card-currency-form, .card-line-form { grid-template-columns: minmax(0, 1fr) var(--kit-inline-field-track); }
   .card-opening-form { grid-template-columns: minmax(0, 1fr); }

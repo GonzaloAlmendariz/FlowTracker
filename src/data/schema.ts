@@ -46,6 +46,16 @@ const creditCard = z.looseObject({
   dueDay: z.number().int(),
   annualRatePercent: z.number().nonnegative().optional(),
   minimumPaymentPercent: z.number().positive().max(100).optional(),
+  /* Cuotas que ya venían con la tarjeta. Opcional: un documento anterior a
+     esto sigue siendo válido y `SCHEMA_VERSION` se queda en 3. */
+  openingInstallments: z.array(z.looseObject({
+    id,
+    label: z.string(),
+    currency: z.string(),
+    amountMinor: minor.nonnegative(),
+    count: z.number().int().positive(),
+    startMonth: z.string().regex(/^\d{4}-\d{2}$/)
+  })).optional(),
   updatedAt: z.number()
 });
 const loan = z.looseObject({

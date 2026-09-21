@@ -63,6 +63,17 @@ export const dayInMonthOf = (iso: string, day: number): string => {
 
 export const compareISO = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
+/** El mes del ESTADO DE CUENTA que se paga en una fecha dada.
+ *
+ *  La gente sabe cuándo paga («la primera cuota el 1 de noviembre»), no en
+ *  qué mes cierra el estado que la cobra. El estado que se paga en una fecha
+ *  es el último que cerró ANTES de ella. */
+export const statementMonthForDue = (dueISO: string, closingDay: number): string => {
+  const mismoMes = dayInMonthOf(dueISO, closingDay);
+  const cierre = compareISO(mismoMes, dueISO) < 0 ? mismoMes : dayInMonthOf(addMonths(dueISO, -1), closingDay);
+  return cierre.slice(0, 7);
+};
+
 /** Días entre dos fechas ISO, negativo si la segunda ya pasó.
  *
  *  Va por mediodía local, como todo lo demás en este archivo: restar

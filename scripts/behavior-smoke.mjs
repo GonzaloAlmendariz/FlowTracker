@@ -218,6 +218,50 @@ try {
   record("credit-opening-debt-editable", apertura.guardado === 50000 && apertura.formularioCerrado,
     { aperturaAntes, ...apertura });
 
+  /* Y la parte que le faltaba: declarar que parte de esa deuda son cuotas.
+     Sin esto, una lavadora en 3×759.67 se leía como 2 279.01 venciendo de
+     golpe en el siguiente pago, que es justo lo que el banco no cobra. */
+  /* `innerText` devuelve el texto YA transformado por la hoja de estilo, que
+     pone estos rótulos en mayúsculas. */
+  const leerCarril = () => page.evaluate(() => {
+    const texto = document.querySelector(".credit-currency-lane")?.innerText?.replace(/\n+/g, " | ") ?? "";
+    const cifra = (rotulo) => {
+      const m = new RegExp(`${rotulo}\\s*\\|\\s*S/\\s*([\\d,]+\\.\\d{2})`, "i").exec(texto);
+      return m ? Math.round(Number(m[1].replace(/,/g, "")) * 100) : 0;
+    };
+    return { deuda: cifra("DEUDA ACTUAL"), proximo: cifra("PAGO DEL PRÓXIMO"), futuras: cifra("CUOTAS FUTURAS") };
+  });
+  const carrilAntes = await leerCarril();
+  await page.getByRole("button", { name: /Personalizar/ }).first().click();
+  await page.getByLabel("Nombre de la compra en cuotas").fill("Lavadora");
+  await page.getByLabel("Monto de cada cuota").fill("759.67");
+  await page.getByLabel("Cuántas cuotas faltan").fill("3");
+  await page.getByRole("button", { name: "Añadir cuotas" }).click();
+  await page.getByRole("button", { name: "Guardar deuda inicial" }).first().click();
+  await page.waitForTimeout(600);
+  const cuotas = await page.evaluate(() => {
+    const doc = JSON.parse(localStorage.getItem(`flowtracker.v3.profile.${JSON.parse(localStorage.getItem("flowtracker.v3.registry")).activeProfileId}`));
+    const card = doc.creditCards[0];
+    const lane = document.querySelector(".credit-currency-lane");
+    return {
+      plan: card.openingInstallments?.[0],
+      // La deuda sube por las tres cuotas, pero el pago siguiente no.
+      lane: lane?.innerText?.replace(/\n+/g, " | "),
+    };
+  });
+  const carrilDespues = await leerCarril();
+  /* Se miden DIFERENCIAS, no totales: la demo ya trae compras en cuotas y un
+     umbral absoluto se cumplía igual con el plan sin repartir. Y no se fija
+     en cuántas cuotas caen en cada casilla —eso depende del día de cierre—
+     sino en la propiedad que importa: la deuda sube por las TRES cuotas, y
+     el próximo pago por UNA como mucho. Sin repartir, subiría por las tres. */
+  const CUOTA = 75967;
+  record("credit-opening-installments-declarable",
+    cuotas.plan?.count === 3 && cuotas.plan?.amountMinor === CUOTA
+      && carrilDespues.deuda - carrilAntes.deuda === 3 * CUOTA
+      && carrilDespues.proximo - carrilAntes.proximo <= CUOTA,
+    { carrilAntes, carrilDespues, plan: cuotas.plan });
+
   await page.goto(`${baseUrl}/#credito/compromisos`, { waitUntil: "networkidle" });
   const commitments = await page.evaluate(() => ({
     freeBadges: [...document.querySelectorAll(".plan-free")].map((node) => node.textContent?.trim()),
