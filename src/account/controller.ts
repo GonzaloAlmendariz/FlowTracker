@@ -1,0 +1,175 @@
+/* La cuenta y el store, atados (ADR-0010).
+ *
+ * Dos reglas gobiernan todo lo de aquí, y las dos existen porque romperlas se
+ * paga con datos de alguien:
+ *
+ * 1. **Al entrar se BAJA y se FUNDE antes de subir nada.** Subir primero
+ *    convertiría un aparato recién estrenado —con su perfil vacío de
+ *    arranque— en la versión buena, y borraría lo de la nube.
+ * 2. **Subir va con retardo y nunca en mitad de una escritura.** El store
+ *    avisa en cada cambio; mandar una petición por tecla pulsada sería
+ *    absurdo y además llenaría el relay de revisiones inútiles.
+ *
+ * La app sigue funcionando sin cuenta. Eso no es una concesión: es lo que
+ * permite registrar en el metro sin señal, y ADR-0010 lo mantiene explícito.
+ */
+
+import { store } from "../state/useStore";
+import type { ProfileDocument, Registry } from "../data/model";
+import {
+  clearSession, fetchRemote, loadSession, loginAccount, logoutAccount,
+  mergeRemoteIntoLocal, pushRemote, registerAccount, saveSession,
+  type AccountSession
+} from "./session";
+
+const RETARDO_SUBIDA = 4_000;
+
+export type AccountPhase = "anonymous" | "working" | "ready" | "offline" | "error";
+
+export interface AccountSnapshot {
+  phase: AccountPhase;
+  email?: string;
+  message?: string;
+  lastSyncedAt?: number;
+}
+
+class AccountController {
+  private listeners = new Set<() => void>();
+  private snapshot: AccountSnapshot = { phase: "anonymous" };
+  private session?: AccountSession;
+  private temporizador?: ReturnType<typeof setTimeout>;
+  private enVuelo: Promise<void> | null = null;
+  private desuscribir?: () => void;
+
+  subscribe = (listener: () => void): (() => void) => {
+    this.listeners.add(listener);
+    return () => { this.listeners.delete(listener); };
+  };
+
+  getSnapshot = (): AccountSnapshot => this.snapshot;
+
+  private emit(next: Partial<AccountSnapshot>): void {
+    this.snapshot = { ...this.snapshot, ...next };
+    for (const listener of this.listeners) listener();
+  }
+
+  /** Al arrancar: si hay sesión guardada y válida, se pone al día. */
+  async boot(): Promise<void> {
+    const sesion = loadSession();
+    if (!sesion) { this.emit({ phase: "anonymous", email: undefined }); return; }
+    this.session = sesion;
+    this.emit({ phase: "working", email: sesion.email, message: "Poniendo tus datos al día…" });
+    this.escuchar();
+    await this.syncNow();
+  }
+
+  async register(email: string, password: string): Promise<void> {
+    const respuesta = await registerAccount(email, password);
+    if ((respuesta as { existing?: boolean }).existing) {
+      /* El relay contesta igual exista o no el correo, para no delatar quién
+         tiene cuenta. Aquí sí se puede decir la verdad útil: el correo ya
+         tiene cuenta, entra en vez de crearla. */
+      throw new Error("Ese correo ya tiene una cuenta. Entra con tu contraseña.");
+    }
+    await this.adoptar(respuesta);
+  }
+
+  async login(email: string, password: string): Promise<void> {
+    await this.adoptar(await loginAccount(email, password));
+  }
+
+  /** Estrena una sesión: guardar, escuchar, y ponerse al día. */
+  async adoptar(sesion: AccountSession): Promise<void> {
+    this.session = sesion;
+    saveSession(sesion);
+    this.emit({ phase: "working", email: sesion.email, message: "Trayendo tus datos…" });
+    this.escuchar();
+    await this.syncNow();
+  }
+
+  async logout(): Promise<void> {
+    const sesion = this.session;
+    this.desuscribir?.();
+    this.desuscribir = undefined;
+    this.session = undefined;
+    clearSession();
+    this.emit({ phase: "anonymous", email: undefined, message: undefined, lastSyncedAt: undefined });
+    // Se avisa al servidor después de soltar la sesión local: si la red falla,
+    // aquí ya estás fuera, que es lo que pediste.
+    if (sesion) await logoutAccount(sesion.token).catch(() => {});
+  }
+
+  private escuchar(): void {
+    this.desuscribir?.();
+    this.desuscribir = store.subscribe(() => this.programarSubida());
+  }
+
+  private programarSubida(): void {
+    if (!this.session) return;
+    if (this.temporizador) clearTimeout(this.temporizador);
+    this.temporizador = setTimeout(() => { void this.syncNow(); }, RETARDO_SUBIDA);
+  }
+
+  async syncNow(): Promise<void> {
+    if (this.enVuelo) return this.enVuelo;
+    const corrida = this.ejecutar().finally(() => { if (this.enVuelo === corrida) this.enVuelo = null; });
+    this.enVuelo = corrida;
+    return corrida;
+  }
+
+  private async ejecutar(): Promise<void> {
+    const sesion = this.session;
+    if (!sesion) return;
+    if (navigator.onLine === false) {
+      this.emit({ phase: "offline", message: "Sin conexión. Lo registrado aquí sube en cuanto vuelva." });
+      return;
+    }
+    this.emit({ phase: "working", message: "Sincronizando…" });
+    try {
+      // 1 · Bajar y fundir. Siempre antes de subir.
+      const remoto = await fetchRemote(sesion.token);
+      const locales = new Map<string, ProfileDocument>();
+      for (const perfil of store.getSnapshot().registry.profiles) {
+        const documento = store.documentOf(perfil.id);
+        if (documento) locales.set(perfil.id, documento);
+      }
+      const fundidos = mergeRemoteIntoLocal(locales, remoto.documents);
+      for (const { profileId, document } of fundidos) {
+        if (!store.adoptRemoteDocument(profileId, document, remoto.registry ?? undefined)) {
+          /* Si lo que bajó no se puede aplicar, NO se sube nada: subir sobre un
+             documento que no se aceptó es la forma de perder datos. Y el aviso
+             tiene que decir lo que de verdad pasa —que lo de este aparato sigue
+             aquí y sin subir—, porque antes se enseñaba el reparo técnico solo
+             («las reservas superan el saldo») y parecía una nota de presupuesto
+             mientras el sync llevaba horas detenido. */
+          const reparo = store.getSnapshot().notice?.message;
+          throw new Error(`Lo que bajó de tu cuenta no se pudo aplicar, así que no se subió nada: lo de este aparato sigue aquí.${reparo ? ` El motivo: ${reparo}` : ""}`);
+        }
+      }
+
+
+      // 2 · Subir lo que hay ahora, ya fundido.
+      const registro: Registry = store.getSnapshot().registry;
+      const documentos = registro.profiles
+        .map((perfil) => ({ perfil, documento: store.documentOf(perfil.id) }))
+        .filter((entrada): entrada is { perfil: typeof registro.profiles[number]; documento: ProfileDocument } => Boolean(entrada.documento))
+        .map(({ perfil, documento }) => ({ profileId: perfil.id, document: documento, updatedAt: documento.meta.updatedAt }));
+      await pushRemote(sesion.token, { registry: registro, documents: documentos });
+
+      this.emit({ phase: "ready", message: "Tus datos están al día.", lastSyncedAt: Date.now() });
+    } catch (error) {
+      const mensaje = error instanceof Error ? error.message : "No se pudo sincronizar.";
+      /* Una sesión caducada no es un error que el usuario pueda arreglar
+         reintentando: se sale y se le pide entrar otra vez. */
+      if (/sesión/i.test(mensaje)) {
+        clearSession();
+        this.session = undefined;
+        this.emit({ phase: "anonymous", email: undefined, message: "Tu sesión venció. Entra otra vez." });
+        return;
+      }
+      this.emit({ phase: "error", message: mensaje });
+    }
+  }
+}
+
+export const account = new AccountController();

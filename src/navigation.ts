@@ -151,6 +151,10 @@ export const NAVIGATION: readonly RouteDefinition[] = [
     id: "settings",
     label: "Ajustes",
     tabs: [
+      /* La cuenta va primera: es de donde cuelga todo lo demás desde
+         ADR-0010, y es lo que alguien busca al abrir Ajustes en un
+         navegador nuevo. */
+      { id: "cuenta", label: "Cuenta", aliases: ["account"] },
       { id: "apariencia", label: "Apariencia" },
       { id: "perfiles", label: "Perfiles" },
       { id: "datos-respaldo", label: "Teléfono y respaldo", aliases: ["datos", "respaldo", "telefono"] }

@@ -29,6 +29,8 @@ export type MovementInput = IncomeInput | ExpenseInput | TransferInput;
 export interface ValidationResult {
   ok: boolean;
   errors: string[];
+  /** Hallazgos que NO invalidan el documento: ver `validateDocumentIntegrity`. */
+  warnings?: string[];
 }
 
 interface MovementValidationContext {
@@ -236,8 +238,23 @@ const validateRecurringRule = (rule: RecurringRule, doc: ProfileDocument): strin
 // Semantic validation for an already shape-checked prospective restore/merge document.
 // Historical movements may refer to archived/tombstoned entities, but never to missing
 // records; live goals and recurring rules must still point at usable backing entities.
+/** Revisa el documento entero y separa DOS cosas que no son lo mismo.
+ *
+ *  `errors` son referencias rotas: una meta que apunta a una cuenta que no
+ *  existe, un movimiento con una categoría muerta, una reserva sin fecha
+ *  válida. Un documento así está roto y no se adopta.
+ *
+ *  `warnings` son POSICIONES, no defectos: las reservas quedaron por encima
+ *  del saldo, la tarjeta terminó sobrepagada. Son estados a los que llega
+ *  cualquier persona gastando —y a los que la app deja llegar sin objetar,
+ *  porque `commit` no valida nada—, así que tratarlos como errores hacía que
+ *  el documento del propio usuario fuera rechazado al volver de su cuenta y
+ *  **el sync se detuviera en silencio con los datos aún en el aparato**. La
+ *  regla que lo evita: la ruta que lee no puede ser más estricta que la que
+ *  escribe. */
 export function validateDocumentIntegrity(doc: ProfileDocument): ValidationResult {
   const errors: string[] = [];
+  const warnings: string[] = [];
 
   for (const goal of doc.savingsGoals) {
     if (goal.deletedAt != null || goal.archived || !goal.backingAccountId) continue;
@@ -290,11 +307,11 @@ export function validateDocumentIntegrity(doc: ProfileDocument): ValidationResul
         return goal && (allocation.accountId ?? goal.backingAccountId) === account.id;
       })
       .reduce((sum, allocation) => sum + allocation.amountMinor, 0);
-    if (reserved > accountBalance(doc, account.id)) errors.push(`Las reservas superan el saldo real de la cuenta “${account.name}”.`);
+    if (reserved > accountBalance(doc, account.id)) warnings.push(`Las reservas superan el saldo real de la cuenta “${account.name}”.`);
   }
   for (const card of doc.creditCards.filter((candidate) => candidate.deletedAt == null && !candidate.archived)) {
     for (const currency of cardCurrencies(card)) {
-      if (cardDebt(doc, card.id, undefined, currency) < 0) errors.push(`La tarjeta “${card.name}” tiene un pago mayor que su deuda en ${currency}.`);
+      if (cardDebt(doc, card.id, undefined, currency) < 0) warnings.push(`La tarjeta “${card.name}” tiene un pago mayor que su deuda en ${currency}.`);
     }
   }
   for (const rule of doc.recurringRules) {
@@ -303,5 +320,5 @@ export function validateDocumentIntegrity(doc: ProfileDocument): ValidationResul
     if (error) errors.push(`El documento contiene ${error}.`);
   }
 
-  return errors.length ? fail(errors) : ok;
+  return { ok: errors.length === 0, errors, warnings };
 }

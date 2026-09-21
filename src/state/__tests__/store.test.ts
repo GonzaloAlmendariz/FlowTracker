@@ -1668,11 +1668,20 @@ describe("dos aparatos cambiando preferencias distintas", () => {
     const telefono = freshStore();
     telefono.replaceActive({ ...telefono.getSnapshot().document, profileId: laptop.getSnapshot().document.profileId });
 
+    /* Las dos escrituras pueden caer en el mismo milisegundo y entonces
+       decide el desempate, que es determinista pero arbitrario: la prueba
+       era floja y fallaba una de cada tantas. Se separan las marcas a mano,
+       que es lo que la prueba quiere decir —«la última gana»— sin depender
+       de cuánto tarde la máquina. */
     laptop.setPreference("startDayOfMonth", 26);
-    await new Promise((resolve) => setTimeout(resolve, 2));
     telefono.setPreference("startDayOfMonth", 15);
+    const suyo = telefono.getSnapshot().document;
+    const despues: ProfileDocument = { ...suyo, preferences: {
+      ...suyo.preferences,
+      fieldUpdatedAt: { ...suyo.preferences.fieldUpdatedAt, startDayOfMonth: (laptop.getSnapshot().document.preferences.fieldUpdatedAt?.startDayOfMonth ?? 0) + 1 }
+    } };
 
-    expect(mergeDocuments(laptop.getSnapshot().document, telefono.getSnapshot().document).preferences.startDayOfMonth).toBe(15);
+    expect(mergeDocuments(laptop.getSnapshot().document, despues).preferences.startDayOfMonth).toBe(15);
   });
 });
 
@@ -1720,5 +1729,57 @@ describe("la foto de un espacio", () => {
     s.setProfileAvatar(yo.id, png);
 
     expect(s.getSnapshot().registry.profiles.find((p) => p.id === otro.id)?.avatar).toBeUndefined();
+  });
+});
+
+describe("adoptar lo que baja de la cuenta (ADR-0010)", () => {
+  /* Un aparato estrenado arranca con SU perfil sembrado. Al entrar a la cuenta
+     baja otro perfil, que es el bueno. Estas dos pruebas fijan lo que costó
+     medir en el navegador: el documento no basta con guardarlo, y un reparo
+     de posición financiera no puede impedir la adopción. */
+
+  const otroPerfil = (store: FlowStore) => {
+    const base = store.getSnapshot().document;
+    return {
+      ...base,
+      profileId: "p-de-la-cuenta",
+      movements: [{
+        id: "m-cuenta", kind: "expense" as const, amountMinor: 3890, currency: "PEN",
+        date: "2026-09-20", note: "Cena de prueba", categoryId: "food",
+        paymentMethod: "debit" as const, accountId: "acc-bank", updatedAt: 1
+      }]
+    } as ProfileDocument;
+  };
+
+  it("abre el perfil que el registro remoto declara activo", () => {
+    const store = freshStore();
+    const local = store.getSnapshot().registry;
+    const entrante = otroPerfil(store);
+    const registro = {
+      ...local,
+      activeProfileId: "p-de-la-cuenta",
+      profiles: [{ id: "p-de-la-cuenta", name: "Gonzalo", kind: "personal" as const, updatedAt: 1 }]
+    };
+
+    expect(store.adoptRemoteDocument("p-de-la-cuenta", entrante, registro)).toBe(true);
+    // Guardarlo no basta: la pantalla lee `snapshot.document`, y dejarlo en el
+    // perfil sembrado enseña una app vacía con los datos de la cuenta detrás.
+    expect(store.getSnapshot().document.profileId).toBe("p-de-la-cuenta");
+    expect(store.getSnapshot().document.movements.map((m) => m.note)).toContain("Cena de prueba");
+  });
+
+  it("acepta un documento cuyas reservas superan el saldo", () => {
+    const store = freshStore();
+    // Reservar de más y gastar es un estado normal de cualquier persona, y la
+    // app lo deja escribir. Si al volver de la cuenta se rechazara, el sync se
+    // detendría con los datos todavía en el aparato.
+    const doc = store.getSnapshot().document;
+    const conReserva: ProfileDocument = {
+      ...doc,
+      savingsGoals: [{ id: "g-1", name: "Viaje", currency: "PEN", targetMinor: 100_000, funding: "earmark", backingAccountId: "acc-bank", updatedAt: 1 } as ProfileDocument["savingsGoals"][number]],
+      savingsAllocations: [{ id: "al-1", goalId: "g-1", accountId: "acc-bank", amountMinor: 99_999_00, date: "2026-09-20", updatedAt: 1 }]
+    };
+    expect(store.adoptRemoteDocument(doc.profileId, conReserva)).toBe(true);
+    expect(store.getSnapshot().document.savingsAllocations).toHaveLength(1);
   });
 });

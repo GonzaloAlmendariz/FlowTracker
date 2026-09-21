@@ -1451,6 +1451,53 @@ export class FlowStore {
     return this.commit(this.snapshot.document, { registry, pushUndo: false });
   }
 
+  /** El documento de un perfil, sea o no el activo.
+   *
+   *  La cuenta sincroniza TODOS los perfiles, no sólo el abierto: si sólo
+   *  subiera el activo, la casa se quedaría atrás cada vez que mires tu libro
+   *  personal (ADR-0010). */
+  documentOf(profileId: string): ProfileDocument | null {
+    if (profileId === this.snapshot.document.profileId) return this.snapshot.document;
+    return this.repo.loadProfile(profileId);
+  }
+
+  /** Aplica un documento que llegó de la cuenta, ya fundido con el local.
+   *
+   *  Si es el perfil abierto pasa por la misma validación que cualquier
+   *  escritura —un documento remoto no tiene más derecho que uno local—; si
+   *  no lo es, se escribe directo, porque no hay pantalla que pueda quedar
+   *  incoherente con él. */
+  adoptRemoteDocument(profileId: string, document: ProfileDocument, registry?: Registry): boolean {
+    const entrante: ProfileDocument = { ...document, profileId };
+    if (profileId === this.snapshot.document.profileId) {
+      const prepared = prepareDocument(entrante, profileId, registry ?? this.snapshot.registry);
+      if (prepared.error) return this.reject(prepared.error, "blocked");
+      return this.commit(prepared.document, registry ? { registry } : undefined);
+    }
+    if (!this.repo.saveProfile(entrante).ok) return this.reject("No se pudo guardar lo que bajó de tu cuenta.");
+    if (registry) {
+      const write = this.repo.saveRegistry(registry);
+      if (!write.ok) return this.reject("No se pudo guardar la lista de perfiles de tu cuenta.");
+      /* El registro que llega dice cuál es el perfil activo, y casi nunca es el
+         que este aparato abrió solo: un navegador estrenado arranca con SU
+         perfil sembrado. Hay que abrir el que el registro nombra en el mismo
+         acto, porque `snapshot.registry` y `snapshot.document` tienen que
+         hablar del mismo perfil. Dejarlos desacoplados no daba ningún error:
+         daba la pantalla de un perfil vacío con los datos de la cuenta ya
+         descargados detrás, y `switchProfile` se negaba a arreglarlo porque
+         el id del registro YA era el bueno. */
+      const activo = registry.activeProfileId === entrante.profileId
+        ? entrante
+        : this.repo.loadProfile(registry.activeProfileId);
+      this.snapshot = activo
+        ? { ...this.snapshot, registry, document: activo, notice: null, canUndo: false }
+        : { ...this.snapshot, registry };
+      if (activo) this.undoStack = [];
+      this.emit();
+    }
+    return true;
+  }
+
   switchProfile(id: string): boolean {
     if (id === this.snapshot.registry.activeProfileId) return true;
     const doc = this.repo.loadProfile(id);

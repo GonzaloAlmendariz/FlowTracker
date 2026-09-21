@@ -3,6 +3,13 @@ import { createRoot } from "react-dom/client";
 import "./generated/tokens.css";
 import "./styles.css";
 import { hydrateFromDexie } from "./data/dexie";
+import { captureResetToken } from "./account/session";
+
+/* LO PRIMERO, antes de cualquier espera: el enlace del correo apunta a
+   `#cuenta/nueva-clave/<código>`, que no es una ruta de la app. Si se recoge
+   después de un `await`, el enrutador ya normalizó el hash a su destino por
+   defecto y el código se perdió sin decir nada. */
+captureResetToken();
 
 // Recover/seed localStorage from the durable Dexie mirror before the store reads it,
 // then mount. If IndexedDB is unavailable the app still boots on localStorage alone.
@@ -10,6 +17,9 @@ async function boot() {
   await hydrateFromDexie();
   const { default: App } = await import("./App");
   const { ErrorBoundary } = await import("./components/ErrorBoundary");
+  /* La cuenta se pone al día en segundo plano: la app tiene que dibujarse
+     igual sin red y sin sesión, así que esto no se espera (ADR-0010). */
+  void import("./account/controller").then(({ account }) => account.boot()).catch(() => {});
   createRoot(document.getElementById("root")!).render(
     <StrictMode>
       {/* Un render que lanza desmonta el árbol entero, así que sin esto un solo
