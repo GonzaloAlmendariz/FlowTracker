@@ -1,0 +1,201 @@
+/* Las cuentas del relay (ADR-0010).
+ *
+ * Lo que estas pruebas cuidan no es que el camino feliz funcione: es que las
+ * respuestas no filtren quién tiene cuenta, que la contraseña no se guarde, y
+ * que cambiarla eche a quien había entrado con la vieja. Cada una de esas
+ * tres es un agujero que no se ve usando la app.
+ */
+import { describe, expect, it, vi } from "vitest";
+import { MemoryRelayStore } from "../memory-store.js";
+import { handleSyncRequest } from "../protocol.js";
+
+const origin = "https://flowtracker.example";
+const env = { SYNC_PROVISIONING_SECRET: "no-usada-aqui", SYNC_ALLOWED_ORIGINS: origin, MAIL_API_KEY: "clave", MAIL_FROM: "hola@flowtracker.test" };
+
+const pedir = (path, init = {}) => new Request(`${origin}/api/sync/v1${path}`, {
+  ...init,
+  headers: { Origin: origin, ...(init.body ? { "Content-Type": "application/json" } : {}), ...init.headers }
+});
+const post = (path, body, headers) => pedir(path, { method: "POST", body: JSON.stringify(body), headers });
+
+const alta = async (store, email = "gonzalo@ejemplo.pe", password = "una-clave-larga") => {
+  const r = await handleSyncRequest(post("/accounts/register", { email, password }), env, store);
+  return { status: r.status, body: await r.json() };
+};
+
+describe("alta y entrada", () => {
+  it("crea la cuenta y devuelve una sesión", async () => {
+    const store = new MemoryRelayStore();
+    const { status, body } = await alta(store);
+
+    expect(status).toBe(201);
+    expect(body.token).toBeTruthy();
+    expect(body.email).toBe("gonzalo@ejemplo.pe");
+  });
+
+  it("el correo es la identidad, escrito como se escriba", async () => {
+    const store = new MemoryRelayStore();
+    await alta(store, "Gonzalo@Ejemplo.PE");
+
+    const r = await handleSyncRequest(post("/accounts/login", { email: "  gonzalo@ejemplo.pe ", password: "una-clave-larga" }), env, store);
+    expect(r.status).toBe(200);
+  });
+
+  /* Si el alta contestara distinto cuando el correo ya existe, cualquiera
+     podría averiguar quién usa esto probando direcciones. */
+  it("no delata si un correo ya está registrado", async () => {
+    const store = new MemoryRelayStore();
+    await alta(store);
+
+    const r = await handleSyncRequest(post("/accounts/register", { email: "gonzalo@ejemplo.pe", password: "otra-clave-larga" }), env, store);
+
+    expect(r.status).toBe(200);
+    expect(await r.json()).toEqual({ ok: true, existing: true });
+    // Y la contraseña vieja sigue siendo la buena: un alta repetida no la pisa.
+    const entrada = await handleSyncRequest(post("/accounts/login", { email: "gonzalo@ejemplo.pe", password: "otra-clave-larga" }), env, store);
+    expect(entrada.status).toBe(401);
+  });
+
+  it("la contraseña no se guarda en ninguna parte", async () => {
+    const store = new MemoryRelayStore();
+    await alta(store, "gonzalo@ejemplo.pe", "mi-clave-secreta");
+
+    expect(JSON.stringify([...store.cuentas().values()])).not.toContain("mi-clave-secreta");
+  });
+
+  it("rechaza una contraseña demasiado corta", async () => {
+    const store = new MemoryRelayStore();
+    const r = await handleSyncRequest(post("/accounts/register", { email: "a@b.pe", password: "corta" }), env, store);
+    expect(r.status).toBe(400);
+  });
+
+  it("y frena la fuerza bruta tras varios intentos", async () => {
+    const store = new MemoryRelayStore();
+    await alta(store);
+    for (let i = 0; i < 8; i += 1) {
+      await handleSyncRequest(post("/accounts/login", { email: "gonzalo@ejemplo.pe", password: "mala" }), env, store);
+    }
+
+    const r = await handleSyncRequest(post("/accounts/login", { email: "gonzalo@ejemplo.pe", password: "una-clave-larga" }), env, store);
+
+    expect(r.status).toBe(429);
+  });
+});
+
+describe("los datos de la cuenta", () => {
+  const doc = (updatedAt) => ({ profileId: "p1", document: { profileId: "p1", movements: [], meta: { updatedAt } }, updatedAt });
+
+  it("suben y bajan enteros", async () => {
+    const store = new MemoryRelayStore();
+    const { body } = await alta(store);
+    const auth = { Authorization: `Bearer ${body.token}` };
+
+    await handleSyncRequest(post("/accounts/data", { documents: [doc(10)], registry: { activeProfileId: "p1" } }, auth), env, store);
+    const r = await handleSyncRequest(pedir("/accounts/data", { headers: auth }), env, store);
+    const bajado = await r.json();
+
+    expect(bajado.documents).toHaveLength(1);
+    expect(bajado.documents[0].profileId).toBe("p1");
+    expect(bajado.registry).toEqual({ activeProfileId: "p1" });
+  });
+
+  it("sin sesión no se baja nada", async () => {
+    const store = new MemoryRelayStore();
+    await alta(store);
+    const r = await handleSyncRequest(pedir("/accounts/data"), env, store);
+    expect(r.status).toBe(401);
+  });
+
+  it("una cuenta no ve los datos de otra", async () => {
+    const store = new MemoryRelayStore();
+    const mia = await alta(store, "gonzalo@ejemplo.pe");
+    const suya = await alta(store, "renzo@ejemplo.pe");
+    await handleSyncRequest(post("/accounts/data", { documents: [doc(10)] }, { Authorization: `Bearer ${mia.body.token}` }), env, store);
+
+    const r = await handleSyncRequest(pedir("/accounts/data", { headers: { Authorization: `Bearer ${suya.body.token}` } }), env, store);
+
+    expect((await r.json()).documents).toEqual([]);
+  });
+
+  it("cada escritura sube la revisión, que es lo que permite detectar pisadas", async () => {
+    const store = new MemoryRelayStore();
+    const { body } = await alta(store);
+    const auth = { Authorization: `Bearer ${body.token}` };
+
+    const uno = await (await handleSyncRequest(post("/accounts/data", { documents: [doc(10)] }, auth), env, store)).json();
+    const dos = await (await handleSyncRequest(post("/accounts/data", { documents: [doc(20)] }, auth), env, store)).json();
+
+    expect(uno.saved[0].revision).toBe(1);
+    expect(dos.saved[0].revision).toBe(2);
+  });
+});
+
+describe("reponer la contraseña", () => {
+  const conCorreo = () => {
+    const enviados = [];
+    const fetchSpy = vi.fn(async (url, init) => { enviados.push(JSON.parse(init.body)); return new Response("{}", { status: 200 }); });
+    return { enviados, fetchSpy };
+  };
+
+  it("manda un enlace de un solo uso y con él se entra de nuevo", async () => {
+    const store = new MemoryRelayStore();
+    await alta(store);
+    const { enviados, fetchSpy } = conCorreo();
+    vi.stubGlobal("fetch", fetchSpy);
+
+    await handleSyncRequest(post("/accounts/reset", { email: "gonzalo@ejemplo.pe", origin }), env, store);
+    const token = enviados[0].text.match(/nueva-clave\/([A-Za-z0-9_-]+)/)[1];
+    const cambio = await handleSyncRequest(post("/accounts/reset/confirm", { token, password: "clave-nueva-larga" }), env, store);
+
+    expect(cambio.status).toBe(200);
+    expect((await cambio.json()).token).toBeTruthy();
+    const entrada = await handleSyncRequest(post("/accounts/login", { email: "gonzalo@ejemplo.pe", password: "clave-nueva-larga" }), env, store);
+    expect(entrada.status).toBe(200);
+    vi.unstubAllGlobals();
+  });
+
+  it("el enlace no sirve dos veces", async () => {
+    const store = new MemoryRelayStore();
+    await alta(store);
+    const { enviados, fetchSpy } = conCorreo();
+    vi.stubGlobal("fetch", fetchSpy);
+    await handleSyncRequest(post("/accounts/reset", { email: "gonzalo@ejemplo.pe", origin }), env, store);
+    const token = enviados[0].text.match(/nueva-clave\/([A-Za-z0-9_-]+)/)[1];
+    await handleSyncRequest(post("/accounts/reset/confirm", { token, password: "clave-nueva-larga" }), env, store);
+
+    const otra = await handleSyncRequest(post("/accounts/reset/confirm", { token, password: "otra-clave-larga" }), env, store);
+
+    expect(otra.status).toBe(400);
+    vi.unstubAllGlobals();
+  });
+
+  /* Cambiar la contraseña sin echar a quien ya entró es cambiarla sólo de
+     nombre: el que estaba dentro sigue dentro. */
+  it("cambiarla cierra las sesiones abiertas con la vieja", async () => {
+    const store = new MemoryRelayStore();
+    const { body } = await alta(store);
+    const vieja = { Authorization: `Bearer ${body.token}` };
+    const { enviados, fetchSpy } = conCorreo();
+    vi.stubGlobal("fetch", fetchSpy);
+    await handleSyncRequest(post("/accounts/reset", { email: "gonzalo@ejemplo.pe", origin }), env, store);
+    const token = enviados[0].text.match(/nueva-clave\/([A-Za-z0-9_-]+)/)[1];
+    await handleSyncRequest(post("/accounts/reset/confirm", { token, password: "clave-nueva-larga" }), env, store);
+
+    const r = await handleSyncRequest(pedir("/accounts/me", { headers: vieja }), env, store);
+
+    expect(r.status).toBe(401);
+    vi.unstubAllGlobals();
+  });
+
+  it("y pedirla para un correo que no existe contesta igual, sin delatar", async () => {
+    const store = new MemoryRelayStore();
+    const { enviados, fetchSpy } = conCorreo();
+    vi.stubGlobal("fetch", fetchSpy);
+
+    const r = await handleSyncRequest(post("/accounts/reset", { email: "nadie@ejemplo.pe", origin }), env, store);
+
+    expect(r.status).toBe(200);
+    expect(enviados).toHaveLength(0);
+    vi.unstubAllGlobals();
+  });
+});

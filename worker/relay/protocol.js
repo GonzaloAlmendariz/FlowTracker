@@ -13,6 +13,7 @@ import {
   secureEqual
 } from "./util.js";
 import { validatePublicEnvelope } from "./rules.js";
+import { handleAccountRoute } from "./account-routes.js";
 
 export const SYNC_BASE_PATH = "/api/sync/v1";
 export const isSyncPath = (pathname) => pathname === SYNC_BASE_PATH || pathname.startsWith(`${SYNC_BASE_PATH}/`);
@@ -138,6 +139,11 @@ export async function handleSyncRequest(request, env, store) {
     if (request.method === "GET" && parts.length === 1 && parts[0] === "health") {
       return jsonResponse(request, env, { status: "ok", protocol: 1 });
     }
+    /* Las cuentas (ADR-0010) cuelgan del mismo prefijo y del mismo CORS. Se
+       resuelven antes que los workspaces porque no comparten nada con ellos:
+       ni capability, ni ruta, ni modelo de confianza. */
+    const deCuenta = await handleAccountRoute(request, env, store, parts);
+    if (deCuenta) return deCuenta;
     if (request.method === "POST" && parts.length === 1 && parts[0] === "workspaces") return await provision(request, env, store);
     if (parts[0] !== "workspaces" || !opaqueIdIsValid(parts[1])) throw requestError(404, "route-not-found", "Ruta de sincronización desconocida.");
     const workspaceId = parts[1];

@@ -156,3 +156,114 @@ export class D1RelayStore {
     ]);
   }
 }
+
+/* Cuentas (ADR-0010). Va en el mismo store porque comparte la base y la
+ * conexión, y separarlo obligaría a pasar dos objetos por todas partes sin
+ * ganar nada. */
+const accountRow = (row) => row ? {
+  accountId: row.account_id,
+  email: row.email,
+  passwordHash: row.password_hash,
+  passwordSalt: row.password_salt,
+  passwordIterations: row.password_iterations
+} : null;
+
+Object.assign(D1RelayStore.prototype, {
+  async createAccount(record) {
+    try {
+      await this.db.prepare(`INSERT INTO accounts
+        (account_id, email, password_hash, password_salt, password_iterations, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?)`)
+        .bind(record.accountId, record.email, record.passwordHash, record.passwordSalt, record.passwordIterations, record.createdAt, record.createdAt)
+        .run();
+      return true;
+    } catch (error) {
+      // Un correo repetido es una respuesta, no una caída.
+      if (String(error?.message ?? error).toLowerCase().includes("unique")) return false;
+      throw error;
+    }
+  },
+
+  async accountByEmail(email) {
+    return accountRow(await this.db.prepare("SELECT * FROM accounts WHERE email = ?").bind(email).first());
+  },
+
+  async accountById(accountId) {
+    return accountRow(await this.db.prepare("SELECT * FROM accounts WHERE account_id = ?").bind(accountId).first());
+  },
+
+  async setPassword(accountId, derived, now) {
+    await this.db.prepare("UPDATE accounts SET password_hash = ?, password_salt = ?, password_iterations = ?, updated_at = ? WHERE account_id = ?")
+      .bind(derived.hash, derived.salt, derived.iterations, now, accountId).run();
+  },
+
+  async attempt(email) {
+    const row = await this.db.prepare("SELECT * FROM account_attempts WHERE email = ?").bind(email).first();
+    return row ? { failures: row.failures, blockedUntil: row.blocked_until } : null;
+  },
+
+  async saveAttempt(email, next) {
+    await this.db.prepare(`INSERT INTO account_attempts (email, failures, blocked_until) VALUES (?, ?, ?)
+      ON CONFLICT(email) DO UPDATE SET failures = excluded.failures, blocked_until = excluded.blocked_until`)
+      .bind(email, next.failures, next.blockedUntil).run();
+  },
+
+  async createSession(accountId, session) {
+    await this.db.prepare("INSERT INTO account_sessions (token_hash, account_id, created_at, expires_at) VALUES (?, ?, ?, ?)")
+      .bind(session.tokenHash, accountId, session.createdAt, session.expiresAt).run();
+  },
+
+  async sessionByHash(tokenHash, now) {
+    const row = await this.db.prepare("SELECT * FROM account_sessions WHERE token_hash = ? AND expires_at > ?").bind(tokenHash, now).first();
+    return row ? { accountId: row.account_id, expiresAt: row.expires_at } : null;
+  },
+
+  async deleteSession(tokenHash) {
+    await this.db.prepare("DELETE FROM account_sessions WHERE token_hash = ?").bind(tokenHash).run();
+  },
+
+  /** Al cambiar la contraseña caen TODAS las sesiones: si alguien entró con la
+   *  vieja, cambiarla tiene que echarlo. */
+  async deleteSessionsOf(accountId) {
+    await this.db.prepare("DELETE FROM account_sessions WHERE account_id = ?").bind(accountId).run();
+  },
+
+  async createReset(accountId, reset) {
+    await this.db.prepare("INSERT INTO account_resets (token_hash, account_id, created_at, expires_at) VALUES (?, ?, ?, ?)")
+      .bind(reset.tokenHash, accountId, reset.createdAt, reset.expiresAt).run();
+  },
+
+  async consumeReset(tokenHash, now) {
+    const row = await this.db.prepare("SELECT * FROM account_resets WHERE token_hash = ? AND expires_at > ? AND used_at IS NULL").bind(tokenHash, now).first();
+    if (!row) return null;
+    await this.db.prepare("UPDATE account_resets SET used_at = ? WHERE token_hash = ?").bind(now, tokenHash).run();
+    return { accountId: row.account_id };
+  },
+
+  async putDocument(accountId, profileId, payload, documentUpdatedAt, now) {
+    await this.db.prepare(`INSERT INTO account_documents (account_id, profile_id, payload, document_updated_at, revision, stored_at)
+      VALUES (?, ?, ?, ?, 1, ?)
+      ON CONFLICT(account_id, profile_id) DO UPDATE SET
+        payload = excluded.payload, document_updated_at = excluded.document_updated_at,
+        revision = account_documents.revision + 1, stored_at = excluded.stored_at`)
+      .bind(accountId, profileId, payload, documentUpdatedAt, now).run();
+    const row = await this.db.prepare("SELECT revision FROM account_documents WHERE account_id = ? AND profile_id = ?").bind(accountId, profileId).first();
+    return row?.revision ?? 1;
+  },
+
+  async documents(accountId) {
+    const { results } = await this.db.prepare("SELECT profile_id, payload, document_updated_at, revision FROM account_documents WHERE account_id = ?").bind(accountId).all();
+    return (results ?? []).map((row) => ({ profileId: row.profile_id, payload: row.payload, documentUpdatedAt: row.document_updated_at, revision: row.revision }));
+  },
+
+  async putRegistry(accountId, payload, now) {
+    await this.db.prepare(`INSERT INTO account_registry (account_id, payload, updated_at) VALUES (?, ?, ?)
+      ON CONFLICT(account_id) DO UPDATE SET payload = excluded.payload, updated_at = excluded.updated_at`)
+      .bind(accountId, payload, now).run();
+  },
+
+  async registry(accountId) {
+    const row = await this.db.prepare("SELECT payload, updated_at FROM account_registry WHERE account_id = ?").bind(accountId).first();
+    return row ? { payload: row.payload, updatedAt: row.updated_at } : null;
+  }
+});
