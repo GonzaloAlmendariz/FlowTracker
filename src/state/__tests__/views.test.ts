@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { demoDocument } from "../../data/model";
-import { accountActivityViews, accountLiquidityViews, accountViews, cardViews, creditCostViews, goalCurrencySummaries, goalViews, payoffDurationLabel } from "../views";
+import { T0, account, emptyDoc, income } from "../../data/__tests__/helpers";
+import { accountActivityViews, accountLiquidityViews, accountViews, cardViews, creditCostViews, goalCurrencySummaries, goalViews, netWorthView, payoffDurationLabel } from "../views";
 
 describe("carousel color metadata", () => {
   it("exposes the persisted semantic color for cards and accounts", () => {
@@ -130,5 +131,30 @@ describe("credit cost views", () => {
     expect(view?.amortizes).toBe(false);
     expect(view?.payoffLabel).toBe("No se amortiza");
     expect(view?.payoffInterestLabel).toBeUndefined();
+  });
+});
+
+describe("el saldo de hoy es lo que hay hoy", () => {
+  /* 2026-09-20: un sueldo de S/ 2,900 estaba fechado el 25 y la app
+     ya lo sumaba al saldo de hoy. Decía S/ 3,015.20 líquidos cuando tenía
+     S/ 115.20. Un movimiento con fecha adelante todavía no ocurrió; lo que
+     va a entrar lo proyecta la recurrente, que para eso existe. */
+  const doc = emptyDoc({
+    accounts: [account("acc-bank", "PEN", 11_520)],
+    incomeSources: [{ id: "src-salary", name: "Sueldo", updatedAt: T0 }],
+    movements: [income({ id: "mov-futuro", amountMinor: 290_000, date: "2026-09-25", accountId: "acc-bank", sourceId: "src-salary" })]
+  });
+
+  it("no cuenta un ingreso fechado adelante", () => {
+    expect(accountViews(doc, "2026-09-20").find((a) => a.id === "acc-bank")?.balanceMinor).toBe(11_520);
+  });
+
+  it("y lo cuenta el día que llega", () => {
+    expect(accountViews(doc, "2026-09-25").find((a) => a.id === "acc-bank")?.balanceMinor).toBe(301_520);
+  });
+
+  it("el patrimonio se lee con la misma fecha", () => {
+    expect(netWorthView(doc, "2026-09-20")[0]?.minor).toBe(11_520);
+    expect(netWorthView(doc, "2026-09-25")[0]?.minor).toBe(301_520);
   });
 });

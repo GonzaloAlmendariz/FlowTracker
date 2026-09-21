@@ -77,7 +77,11 @@ export interface AccountView {
 
 export const accountViews = (doc: ProfileDocument, today = todayISO()): AccountView[] =>
   doc.accounts.filter(live).map((a) => {
-    const balanceMinor = accountBalance(doc, a.id);
+    /* A HOY, como `availableReal` justo debajo. Sin la fecha, un movimiento
+       fechado adelante —un sueldo que entra el 25— ya sumaba al saldo de
+       hoy: la app decía S/ 3,015.20 cuando había S/ 115.20. El saldo de hoy
+       es lo que hay hoy; lo que llega el 25 lo proyecta la recurrente. */
+    const balanceMinor = accountBalance(doc, a.id, today);
     const availableMinor = availableReal(doc, a.id, today);
     return {
       id: a.id,
@@ -244,7 +248,7 @@ export const accountActivityViews = (doc: ProfileDocument): AccountActivityView[
     .sort((a, b) => `${b.date}T${b.time ?? "23:59"}`.localeCompare(`${a.date}T${a.time ?? "23:59"}`));
 };
 
-export const netWorthView = (doc: ProfileDocument): CurrencyAmount[] => asCurrencyAmounts(netWorthByCurrency(doc));
+export const netWorthView = (doc: ProfileDocument, today = todayISO()): CurrencyAmount[] => asCurrencyAmounts(netWorthByCurrency(doc, today));
 export const balancesView = (doc: ProfileDocument): CurrencyAmount[] => asCurrencyAmounts(balancesByCurrency(doc));
 
 // ---- Crédito -------------------------------------------------------------------

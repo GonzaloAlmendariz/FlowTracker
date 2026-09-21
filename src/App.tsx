@@ -1109,7 +1109,8 @@ function AnalysisView({ tab, doc, monthKey, transactions, categories, netWorth, 
   // A margin is the difference between two things that happened. With neither, there
   // is no margin of zero — there is no margin.
   const hasMonthFlow = indicatorIncomeMinor > 0 || indicatorExpenseMinor > 0;
-  const indicatorBalanceMinor = liquidBalancesByCurrency(doc_)[analysisCurrency] ?? 0;
+  // A hoy, por lo mismo que en Cuentas: lo fechado adelante todavía no está.
+  const indicatorBalanceMinor = liquidBalancesByCurrency(doc_, todayISO())[analysisCurrency] ?? 0;
   const indicatorAverageMinor = averageMonthlyExpense(doc_)[analysisCurrency] ?? 0;
   const indicatorExpensePercent = indicatorIncomeMinor > 0 ? Math.round((indicatorExpenseMinor / indicatorIncomeMinor) * 100) : 0;
   const indicatorSavingsPercent = indicatorIncomeMinor > 0 ? Math.round((Math.max(0, indicatorAvailableMinor) / indicatorIncomeMinor) * 100) : 0;
