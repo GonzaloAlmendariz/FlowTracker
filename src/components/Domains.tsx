@@ -1,10 +1,10 @@
 import { Suspense, lazy, useId, useState, type CSSProperties } from "react";
 import { store } from "../state/useStore";
 import { accountActivityViews, accountLiquidityViews, accountViews, cardViews, commitmentsView, creditCostViews, goalCurrencySummaries, goalViews, netWorthView, overcommitViews, type AccountActivityView, type CreditCostView, type InstallmentPlanView, creditCalendarView} from "../state/views";
-import { cardLedger, combinedTotal, householdMedia, netWorthByCurrency, netWorthTrend, pendingReceivablesByCurrency, receivables, type CardEntry } from "../data/selectors";
+import { cardLedger, combinedTotal, householdMedia, netWorthByCurrency, netWorthTrend, pendingReceivablesByCurrency, receivables, statementCloseOf, type CardEntry } from "../data/selectors";
 import { NO_FIGURE, factOr, formatMoney, parseMoneyToMinor } from "../data/money";
 import { dateLabel } from "../state/display";
-import { todayISO } from "../data/dates";
+import { addMonths, compareISO, dayInMonthOf, dayOfMonth, todayISO } from "../data/dates";
 import type { ColorRole, Profile, ProfileDocument } from "../data/model";
 import { IconAdd, IconContinue, IconDelete, IconInflow, IconOutflow, IconTransactions, IconTune } from "../visual-kit/icons";
 import { colorVar } from "../visual-kit/categoryVisual";
@@ -943,7 +943,24 @@ function CreditCardRow({ doc, card }: { doc: ProfileDocument; card: ReturnType<t
   const [sharedLineAmount, setSharedLineAmount] = useState((card.limitMinor / 100).toFixed(2));
   const [showLedger, setShowLedger] = useState(false);
   const [customizing, setCustomizing] = useState(false);
+  /* La deuda de apertura sólo se podía escribir al crear la tarjeta. Es el
+     dato que uno afina un par de veces —separar una compra en cuotas, cuadrar
+     con el estado del banco— y dejarlo inmutable obligaba a borrar la tarjeta
+     y volver a crearla. */
+  const [openingDrafts, setOpeningDrafts] = useState<Record<string, string>>({});
+  const [openingDate, setOpeningDate] = useState(card.openingAsOf);
+  const [openingError, setOpeningError] = useState<string>();
   const [confirmingRemoval, setConfirmingRemoval] = useState(false);
+  /* Qué estado de cuenta cobra esa deuda, dicho antes de guardar. Es la misma
+     regla que usa el cálculo (`statementCloseOf`), no una explicación aparte
+     que pueda quedar desfasada. */
+  const cierreDeLaApertura = statementCloseOf(openingDate, card.closingDay);
+  const vencimientoDeLaApertura = dayOfMonth(cierreDeLaApertura) < card.dueDay
+    ? dayInMonthOf(cierreDeLaApertura, card.dueDay)
+    : dayInMonthOf(addMonths(cierreDeLaApertura, 1), card.dueDay);
+  const openingStatementHint = compareISO(cierreDeLaApertura, todayISO()) <= 0
+    ? `Con cierre el ${card.closingDay}, esa deuda ya la cobró el estado del ${withDate(dateLabel, cierreDeLaApertura)} y aparece en el pago de este mes`
+    : `Con cierre el ${card.closingDay}, esa deuda la cobra el estado que cierra el ${withDate(dateLabel, cierreDeLaApertura)} y vence el ${withDate(dateLabel, vencimientoDeLaApertura)}`;
   const [fromId, setFromId] = useState(accounts[0]?.id ?? "");
   const [amount, setAmount] = useState("");
   const paymentFormId = useId();
@@ -1072,6 +1089,54 @@ function CreditCardRow({ doc, card }: { doc: ProfileDocument; card: ReturnType<t
         <div className="account-figures"><strong>{card.debtLabel}</strong><small>deuda por moneda</small></div>
       </header>
       {customizing && <EntityColorPicker id={`card-color-${card.id}`} entity="tarjeta" name={card.name} value={card.colorRole} onChange={(colorRole) => store.upsertCard({ id: card.id, name: card.name, currency: card.currency, colorRole })} />}
+      {customizing && (
+        <form className="inline-category-form card-opening-form" onSubmit={(event) => {
+          event.preventDefault();
+          const porMoneda: Record<string, number> = {};
+          for (const lane of card.currencyLanes) {
+            const minor = parseMoneyToMinor(openingDrafts[lane.currency] || "0", lane.currency);
+            if (minor == null || minor < 0) { setOpeningError(`Ingresa una deuda inicial válida en ${lane.currency}.`); return; }
+            porMoneda[lane.currency] = minor;
+          }
+          const guardado = store.upsertCard({
+            id: card.id, name: card.name, currency: card.currency,
+            openingDebtMinor: porMoneda[card.currency] ?? 0,
+            openingDebtMinorByCurrency: porMoneda,
+            openingAsOf: openingDate
+          });
+          if (!guardado) { setOpeningError(store.getSnapshot().notice?.message ?? "No se pudo guardar la deuda inicial."); return; }
+          setOpeningError(undefined);
+          setCustomizing(false);
+        }}>
+          <div className="field field-wide">
+            <span>Deuda con la que empezó</span>
+            <p className="card-ledger-hint">
+              Es lo que debías antes de registrar consumos aquí. Si parte de esa deuda es una compra en cuotas,
+              descuéntala y regístrala como un gasto a crédito con su plan: así la app reparte las cuotas sola.
+            </p>
+          </div>
+          {card.currencyLanes.map((lane) => (
+            <label className="field" key={lane.currency}>
+              <span>Deuda inicial · {lane.currency}</span>
+              <span className="input-affix">
+                <b>{lane.currency === "USD" ? "$" : "S/"}</b>
+                <input inputMode="decimal" value={openingDrafts[lane.currency] ?? ""} placeholder="0.00"
+                  aria-label={`Deuda inicial de ${card.name} en ${lane.currency}`}
+                  onChange={(event) => { setOpeningDrafts((current) => ({ ...current, [lane.currency]: event.target.value })); setOpeningError(undefined); }} />
+              </span>
+            </label>
+          ))}
+          <div className="field">
+            <span>Fecha de esa deuda</span>
+            <DateField value={openingDate} onChange={(value) => { setOpeningDate(value); setOpeningError(undefined); }} ariaLabel={`Fecha de la deuda inicial de ${card.name}`} />
+          </div>
+          {/* La consecuencia, dicha: la fecha decide en qué estado de cuenta
+              cae, y esa es exactamente la confusión que costó encontrar. */}
+          <div className="field field-wide"><p className="card-ledger-hint">{openingStatementHint}</p></div>
+          <FieldError id={`card-opening-${card.id}-error`}>{openingError}</FieldError>
+          <button className="button-primary" type="submit">Guardar deuda inicial</button>
+        </form>
+      )}
       <section className="shared-credit-line" aria-label={`Línea de crédito compartida de ${card.name}`}>
         <header>
           <div><span>LÍNEA COMPARTIDA · {card.lineCurrency}</span><strong>{card.limitLabel}</strong></div>
@@ -1116,7 +1181,14 @@ function CreditCardRow({ doc, card }: { doc: ProfileDocument; card: ReturnType<t
       <div className="credit-card-foot">
         <small>Cada consumo y pago conserva su moneda; solo la línea disponible es compartida.</small>
         <div className="credit-actions">
-          <button className="button-secondary" onClick={() => setCustomizing(!customizing)} aria-expanded={customizing} aria-controls={`card-color-${card.id}`}><IconTune size={15} aria-hidden="true" /> {customizing ? "Cerrar color" : "Personalizar"}</button>
+          <button className="button-secondary" onClick={() => {
+            if (!customizing) {
+              setOpeningDrafts(Object.fromEntries(card.currencyLanes.map((lane) => [lane.currency, (lane.openingMinor / 100).toFixed(2)])));
+              setOpeningDate(card.openingAsOf);
+              setOpeningError(undefined);
+            }
+            setCustomizing(!customizing);
+          }} aria-expanded={customizing} aria-controls={`card-color-${card.id}`}><IconTune size={15} aria-hidden="true" /> {customizing ? "Cerrar color" : "Personalizar"}</button>
           <button className="button-secondary" onClick={() => setShowLedger(!showLedger)} aria-expanded={showLedger}>{showLedger ? "Ocultar" : `Consumos y pagos (${ledger.length})`}</button>
           <button className="button-secondary" onClick={() => setPaying(!paying)} disabled={!allAccounts.some((account) => card.currencyLanes.some((lane) => lane.currency === account.currency))}>{paying ? "Cerrar" : "Pagar tarjeta"}</button>
           {missingCurrency && <button className="button-secondary" onClick={() => setAddingCurrency(!addingCurrency)} aria-expanded={addingCurrency}>{addingCurrency ? "Cerrar" : `Habilitar ${missingCurrency}`}</button>}

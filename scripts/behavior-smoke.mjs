@@ -196,6 +196,28 @@ try {
     { interestFieldVisible, installments: planMovement?.installments, amountMinor: planMovement?.amountMinor }
   );
 
+  /* La deuda con la que empezó una tarjeta se podía escribir al crearla y
+     nunca más. Es el dato que uno afina —separar una compra en cuotas,
+     cuadrar con el estado del banco— y su FECHA es la que decide en qué
+     estado de cuenta cae, que era justo lo que no se podía declarar. */
+  await page.goto(`${baseUrl}/#credito/resumen`, { waitUntil: "networkidle" });
+  await page.getByRole("button", { name: /Personalizar/ }).first().click();
+  const campoApertura = page.getByLabel(/^Deuda inicial de .* en PEN$/).first();
+  const aperturaAntes = await campoApertura.inputValue();
+  await campoApertura.fill("500.00");
+  await page.getByRole("button", { name: "Guardar deuda inicial" }).first().click();
+  await page.waitForTimeout(600);
+  const apertura = await page.evaluate(() => {
+    const card = JSON.parse(localStorage.getItem(`flowtracker.v3.profile.${JSON.parse(localStorage.getItem("flowtracker.v3.registry")).activeProfileId}`)).creditCards[0];
+    return {
+      guardado: card.openingDebtMinorByCurrency?.PEN ?? card.openingDebtMinor,
+      fecha: card.openingAsOf,
+      formularioCerrado: !document.querySelector(".card-opening-form")
+    };
+  });
+  record("credit-opening-debt-editable", apertura.guardado === 50000 && apertura.formularioCerrado,
+    { aperturaAntes, ...apertura });
+
   await page.goto(`${baseUrl}/#credito/compromisos`, { waitUntil: "networkidle" });
   const commitments = await page.evaluate(() => ({
     freeBadges: [...document.querySelectorAll(".plan-free")].map((node) => node.textContent?.trim()),
