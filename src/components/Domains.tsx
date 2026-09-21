@@ -957,6 +957,7 @@ function CreditCardRow({ doc, card }: { doc: ProfileDocument; card: ReturnType<t
   const [planCurrency, setPlanCurrency] = useState(card.currency);
   const [planPrimerPago, setPlanPrimerPago] = useState(todayISO());
   const [planError, setPlanError] = useState<string>();
+  const [planAviso, setPlanAviso] = useState<string>();
   const [confirmingRemoval, setConfirmingRemoval] = useState(false);
   /* Qué estado de cuenta cobra esa deuda, dicho antes de guardar. Es la misma
      regla que usa el cálculo (`statementCloseOf`), no una explicación aparte
@@ -1189,10 +1190,26 @@ function CreditCardRow({ doc, card }: { doc: ProfileDocument; card: ReturnType<t
                 id: `oi-${Date.now().toString(36)}`, label: planLabel.trim(), currency: planCurrency,
                 amountMinor: cuota, count: cuantas, startMonth: statementMonthForDue(planPrimerPago, card.closingDay)
               }]);
+              /* Y se DESCUENTA de la parte suelta. Casi todo el mundo carga
+                 primero la deuda total que dice su estado de cuenta y después
+                 dice «de eso, tanto son cuotas»; sin descontarlo, lo declarado
+                 se sumaba encima y la tarjeta pasaba a deber el doble. Le pasó
+                 a Gonzalo con la Platinum: 1 951.30 + 1 837.05 = 3 788.35, y el
+                 aviso del total no alcanzó para que lo notara.
+                 Si lo suelto no da para cubrirlo, NO se toca y se dice. */
+              const total = cuota * cuantas;
+              const sueltoActual = parseMoneyToMinor(openingDrafts[planCurrency] || "0", planCurrency) ?? 0;
+              if (sueltoActual >= total) {
+                setOpeningDrafts((current) => ({ ...current, [planCurrency]: ((sueltoActual - total) / 100).toFixed(2) }));
+                setPlanAviso(`Se descontaron ${formatMoney(total, planCurrency)} de la deuda suelta: ahora queda ${formatMoney(sueltoActual - total, planCurrency)}.`);
+              } else {
+                setPlanAviso(`La deuda suelta no cubre esas cuotas, así que se dejó como estaba. Revisa que el total de abajo coincida con tu estado de cuenta.`);
+              }
               setPlanLabel(""); setPlanCuota(""); setPlanCount("3"); setPlanError(undefined);
             }}>Añadir cuotas</button>
           </div>
           <FieldError id={`card-opening-${card.id}-plan-error`}>{planError}</FieldError>
+          {planAviso && <div className="field field-wide"><p className="card-ledger-hint" role="status">{planAviso}</p></div>}
           <div className="field field-wide"><p className="card-ledger-hint">{totalDeclaradoHint}</p></div>
           <FieldError id={`card-opening-${card.id}-error`}>{openingError}</FieldError>
           <button className="button-primary" type="submit">Guardar deuda inicial</button>
@@ -1249,6 +1266,7 @@ function CreditCardRow({ doc, card }: { doc: ProfileDocument; card: ReturnType<t
               setPlanes(card.openingInstallments ?? []);
               setOpeningError(undefined);
               setPlanError(undefined);
+              setPlanAviso(undefined);
             }
             setCustomizing(!customizing);
           }} aria-expanded={customizing} aria-controls={`card-color-${card.id}`}><IconTune size={15} aria-hidden="true" /> {customizing ? "Cerrar color" : "Personalizar"}</button>
