@@ -3,7 +3,7 @@
 // are computed here from the store document — nothing is stored.
 
 import { colorVar, iconComponentFor } from "../visual-kit/categoryVisual";
-import type { AccountKind, ColorRole, LedgerRef, Liquidity, ProfileDocument } from "../data/model";
+import type { AccountKind, ColorRole, LedgerRef, Liquidity, OpeningInstallmentPlan, ProfileDocument } from "../data/model";
 import { formatMoney, type Minor } from "../data/money";
 import { compareISO, daysBetween, todayISO } from "../data/dates";
 import { dayMonthLabel, withDate } from "../data/format";
@@ -273,6 +273,8 @@ export interface CardView {
   closingDay: number;
   /** La fecha de la deuda de apertura: decide en qué estado de cuenta cae. */
   openingAsOf: string;
+  /** Compras en cuotas que ya venían con la tarjeta. */
+  openingInstallments: OpeningInstallmentPlan[];
   dueDay: number;
   dueDate?: string;
   debtTrend: Minor[];
@@ -355,6 +357,7 @@ export const cardViews = (doc: ProfileDocument, today = todayISO()): CardView[] 
       dueDay: c.dueDay,
       // La fecha de la deuda de apertura decide en qué estado de cuenta cae.
       openingAsOf: c.openingAsOf,
+      openingInstallments: c.openingInstallments ?? [],
       dueDate: nextDueDate(doc, c.id, today),
       debtTrend: primary?.debtTrend ?? [],
       debtLabel: currencyLanes.map((lane) => lane.debtLabel).join(" · "),

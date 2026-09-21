@@ -57,6 +57,12 @@ export const convertMinor = (minor: Minor, from: string, to: string, preferences
 export const cardLimitForCurrency = (card: CreditCard, currency: string): Minor =>
   currency === cardLineCurrency(card) ? card.creditLimitMinor : 0;
 
+/** Lo que suman las cuotas pendientes declaradas al abrir la tarjeta. */
+export const openingInstallmentsTotal = (card: CreditCard, currency: string): Minor =>
+  (card.openingInstallments ?? [])
+    .filter((plan) => plan.currency === currency)
+    .reduce((sum, plan) => sum + plan.amountMinor * plan.count, 0);
+
 export const cardOpeningDebtForCurrency = (card: CreditCard, currency: string): Minor =>
   card.openingDebtMinorByCurrency?.[currency] ?? (currency === card.currency ? card.openingDebtMinor : 0);
 
@@ -211,6 +217,24 @@ export const cardCharges = (doc: ProfileDocument, cardId: string, currency?: str
   if (!card) return [];
   const catName = new Map(doc.categories.map((c) => [c.id, c.name]));
   const out: CardCharge[] = [];
+  /* Las cuotas que ya venían con la tarjeta se facturan con la MISMA regla
+     que las de una compra registrada aquí: una por estado de cuenta, desde el
+     mes que el plan declara. Entran como líneas normales para que el reparto
+     current/next/future no tenga que saber de dónde salieron. */
+  for (const plan of card.openingInstallments ?? []) {
+    if (currency != null && plan.currency !== currency) continue;
+    for (let index = 0; index < plan.count; index += 1) {
+      out.push({
+        movementId: `apertura:${plan.id}`,
+        label: plan.label,
+        purchaseDate: card.openingAsOf,
+        billedOn: statementCloseOfMonth(shiftMonthKey(plan.startMonth, index), card.closingDay),
+        amountMinor: plan.amountMinor,
+        currency: plan.currency,
+        installment: { index: index + 1, count: plan.count }
+      });
+    }
+  }
   for (const m of liveMovements(doc)) {
     if (m.kind !== "expense" || m.paymentMethod !== "credit" || m.cardId !== cardId) continue;
     const lane = movementCurrency(doc, m) ?? card.currency;
@@ -255,7 +279,7 @@ export const cardDebt = (doc: ProfileDocument, cardId: string, asOf?: string, cu
   if (asOf && compareISO(asOf, card.openingAsOf) < 0) return 0;
   const lane = currency ?? card.currency;
   const within = upTo(asOf);
-  let debt = cardOpeningDebtForCurrency(card, lane);
+  let debt = cardOpeningDebtForCurrency(card, lane) + openingInstallmentsTotal(card, lane);
   for (const m of liveMovements(doc)) {
     if (!within(m.date)) continue;
     if (m.kind === "expense" && m.paymentMethod === "credit" && m.cardId === cardId && movementCurrency(doc, m) === lane) debt += financedAmountOf(m) * expenseSign(m);
@@ -312,6 +336,8 @@ export const currentStatementBalance = (doc: ProfileDocument, cardId: string, to
      que vence el 1 de noviembre. Lo reportó Gonzalo con su Visa Oro: la app
      ponía todo en «pago de este mes» y cero en el próximo, justo al revés
      de lo que el banco le va a cobrar. */
+  /* Sólo la parte SUELTA de la apertura: las cuotas declaradas ya entran por
+     `cardCharges`, cada una con su cierre, y contarlas aquí las duplicaría. */
   let closedCharges = compareISO(statementCloseOf(card.openingAsOf, card.closingDay), today) <= 0
     ? cardOpeningDebtForCurrency(card, lane)
     : 0;

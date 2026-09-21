@@ -83,6 +83,25 @@ export interface LedgerRef {
 
 // ---- movement (unified ledger) -------------------------------------------------
 
+/** Un plan de cuotas en curso al abrir la tarjeta.
+ *
+ *  Se declara por lo que FALTA, no por lo contratado: «me quedan 3 de 612.35
+ *  y la primera la pago el 1 de noviembre». Quien ya pagó dos de seis anota
+ *  cuatro, sin tener que reconstruir un historial que no llevaba. */
+export interface OpeningInstallmentPlan {
+  id: string;
+  label: string;
+  currency: string;
+  /** Lo que se paga en CADA cuota. */
+  amountMinor: Minor;
+  /** Cuántas cuotas faltan, incluida la primera que aún no se cobra. */
+  count: number;
+  /** Mes del ESTADO DE CUENTA que cobra la primera cuota pendiente (YYYY-MM).
+   *  Es el mes del CIERRE, no el del pago: con cierre el 4 y pago el 1, una
+   *  cuota que se paga el 1 de noviembre la cobra el estado de octubre. */
+  startMonth: string;
+}
+
 export interface Installments {
   count: number;
   startMonth: string; // YYYY-MM
@@ -233,6 +252,13 @@ export interface CreditCard extends Versioned {
   openingDebtMinor: Minor; // >= 0
   openingDebtMinorByCurrency?: Record<string, Minor>;
   openingAsOf: string;
+  /** Compras en cuotas que YA venían con la tarjeta cuando se empezó a
+   *  registrarla. Son parte de la deuda de apertura, pero no vencen de golpe:
+   *  sin declararlas, una lavadora en 3×612.35 se leía como 1 837.05 a pagar
+   *  el 1 de noviembre, que es exactamente lo que el banco NO va a cobrar.
+   *  No se registran como gasto porque no son gasto de un mes que se haya
+   *  llevado en la app: son la forma que tiene la deuda con la que se empieza. */
+  openingInstallments?: OpeningInstallmentPlan[];
   /** Contractual TEA (tasa efectiva anual) as a percent, e.g. 89.9. Optional: every
    *  cost reading degrades to "not stated" without it, never to a guessed rate. */
   annualRatePercent?: number;

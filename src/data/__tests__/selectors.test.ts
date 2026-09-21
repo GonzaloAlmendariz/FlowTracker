@@ -464,3 +464,59 @@ describe("una compra en cuotas ya en curso, sobre la deuda de la tarjeta", () =>
     expect(cardDebt(conLavadora, "oro")).toBe(90_000);
   });
 });
+
+describe("cuotas que ya venían con la tarjeta", () => {
+  /* Gonzalo, 2026-09-20, con su Mastercard Platinum (cierra 4, paga 1):
+     «esa deuda en realidad gran parte es de una compra en tres cuotas de una
+     lavadora a 3×612.35, por lo que al pedir esa deuda sin decirme el tipo de
+     la misma asumió que debo todo eso y debo pagarlo el 1 de noviembre,
+     cuando en realidad no es así». */
+  const platinum = emptyDoc({
+    creditCards: [card("platinum", {
+      currency: "PEN", closingDay: 4, dueDay: 1,
+      openingDebtMinor: 11_425, openingAsOf: "2026-09-20",
+      openingInstallments: [{
+        id: "lavadora", label: "Lavadora", currency: "PEN",
+        amountMinor: 61_235, count: 3,
+        // La primera se paga el 1 de noviembre: la cobra el cierre de octubre.
+        startMonth: "2026-10"
+      }]
+    })]
+  });
+  const hoy = "2026-09-20";
+
+  it("la deuda total sigue siendo la que el banco dice", () => {
+    // 114.25 sueltos + 3 × 612.35 = 1 951.30, que es lo que tenía cargado.
+    expect(cardDebt(platinum, "platinum")).toBe(195_130);
+  });
+
+  it("sólo UNA cuota vence el 1 de noviembre, no las tres", () => {
+    expect(currentStatementBalance(platinum, "platinum", hoy)).toBe(0);
+    // El estado que cierra el 4 de octubre: la parte suelta más una cuota.
+    expect(nextStatementAccruing(platinum, "platinum", hoy)).toBe(11_425 + 61_235);
+    // Y las otras dos quedan por facturar.
+    expect(futureInstallmentBalance(platinum, "platinum", hoy)).toBe(2 * 61_235);
+  });
+
+  it("las tres partes siguen sumando la deuda exacta", () => {
+    const total = currentStatementBalance(platinum, "platinum", hoy)
+      + nextStatementAccruing(platinum, "platinum", hoy)
+      + futureInstallmentBalance(platinum, "platinum", hoy);
+    expect(total).toBe(cardDebt(platinum, "platinum"));
+  });
+
+  it("un plan en otra moneda no se mezcla con el de soles", () => {
+    const dos = emptyDoc({
+      creditCards: [card("platinum", {
+        currency: "PEN", currencies: ["PEN", "USD"], closingDay: 4, dueDay: 1,
+        openingDebtMinor: 0, openingAsOf: "2026-09-20",
+        openingInstallments: [
+          { id: "a", label: "Lavadora", currency: "PEN", amountMinor: 61_235, count: 3, startMonth: "2026-10" },
+          { id: "b", label: "Vuelo", currency: "USD", amountMinor: 10_000, count: 2, startMonth: "2026-10" }
+        ]
+      })]
+    });
+    expect(cardDebt(dos, "platinum", undefined, "PEN")).toBe(3 * 61_235);
+    expect(cardDebt(dos, "platinum", undefined, "USD")).toBe(2 * 10_000);
+  });
+});
