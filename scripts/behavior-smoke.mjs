@@ -927,6 +927,20 @@ try {
   const csv = csvPath ? fs.readFileSync(csvPath, "utf8") : "";
   record("analysis-export", /^flowtracker-reporte-\d{4}-\d{2}\.csv$/.test(csvDownload.suggestedFilename()) && csv.includes('"fecha","descripcion","tipo"'), { filename: csvDownload.suggestedFilename(), bytes: csv.length });
 
+  /* Y el archivo que SALE de la app habla el idioma de la app.
+     El CSV escribía `expense`, `income` y `fixed` —las claves internas del
+     modelo— en un archivo que se abre en Excel, mientras la vista previa de
+     la misma pantalla decía «Gasto», «Ingreso» y «Fijo». Dentro de la misma
+     celda una rama estaba traducida y la otra no. El gasto de Gonzalo es
+     `flexible`, que se escribe igual en los dos idiomas, así que sus datos
+     escondían la mitad del defecto: se comprueba contra la demo, que tiene
+     gastos fijos. */
+  const celdasDelCsv = csv.split("\n").slice(1).flatMap((linea) => linea.split(",").map((celda) => celda.replace(/^"|"$/g, "")));
+  const clavesInternas = celdasDelCsv.filter((celda) => ["expense", "income", "transfer", "fixed", "flexible", "refund"].includes(celda));
+  const tiposEnEspanol = celdasDelCsv.filter((celda) => ["Gasto", "Ingreso", "Reembolso"].includes(celda));
+  record("csv-speaks-the-app-language", clavesInternas.length === 0 && tiposEnEspanol.length > 0,
+    { clavesInternas: clavesInternas.slice(0, 6), tiposEnEspanol: tiposEnEspanol.length, filas: csv.split("\n").length - 1 });
+
   await page.getByRole("link", { name: "Ajustes", exact: true }).click();
   /* La pestaña que se quiere, dicha por su nombre. Depender de cuál abre
      Ajustes por defecto ató este check a un orden que cambió al aparecer la
