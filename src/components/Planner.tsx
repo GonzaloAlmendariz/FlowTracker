@@ -3,7 +3,7 @@ import { store } from "../state/useStore";
 import { colorVar, iconComponentFor } from "../visual-kit/categoryVisual";
 import { factOr, formatMoney, parseMoneyToMinor } from "../data/money";
 import { monthLabelLong } from "../data/format";
-import { byCategory } from "../data/selectors";
+import { byCategory, categoryUsageCounts } from "../data/selectors";
 import type { Category, CategoryGroup, ProfileDocument } from "../data/model";
 import { IconAdd, IconDelete, IconTune } from "../visual-kit/icons";
 import { EmojiField } from "./EmojiField";
@@ -45,6 +45,10 @@ export function ExpenseCategories({ doc }: { doc: ProfileDocument }) {
   const categories = doc.categories.filter(live).sort(bySort);
   const groupIds = new Set(groups.map((group) => group.id));
   const ungrouped = categories.filter((category) => !category.groupId || !groupIds.has(category.groupId));
+  /* Cuántos movimientos usa cada subcategoría. Se calcula UNA vez por
+     documento y baja por props: cada fila llamando al selector recorrería el
+     libro entero por subcategoría. */
+  const usos = useMemo(() => categoryUsageCounts(doc), [doc]);
   const [addingGroup, setAddingGroup] = useState(false);
   const [addingCategory, setAddingCategory] = useState(false);
   const [groupName, setGroupName] = useState("");
@@ -108,13 +112,13 @@ export function ExpenseCategories({ doc }: { doc: ProfileDocument }) {
           <button className="button-primary" type="submit">Crear subcategoría</button>
         </form>
       )}
-      {groups.map((group) => <ExpenseCategoryGroup key={group.id} group={group} groups={groups} categories={categories.filter((category) => category.groupId === group.id)} />)}
-      {ungrouped.length > 0 && <div className="planner-group"><header className="planner-group-head"><strong>Sin categoría</strong></header><div className="category-plan-list">{ungrouped.map((category) => <ExpenseSubcategoryRow key={category.id} category={category} groups={groups} />)}</div></div>}
+      {groups.map((group) => <ExpenseCategoryGroup key={group.id} group={group} groups={groups} categories={categories.filter((category) => category.groupId === group.id)} usos={usos} />)}
+      {ungrouped.length > 0 && <div className="planner-group"><header className="planner-group-head"><strong>Sin categoría</strong></header><div className="category-plan-list">{ungrouped.map((category) => <ExpenseSubcategoryRow key={category.id} category={category} groups={groups} usos={usos.get(category.id) ?? 0} />)}</div></div>}
     </div>
   );
 }
 
-function ExpenseCategoryGroup({ group, groups, categories }: { group: CategoryGroup; groups: CategoryGroup[]; categories: Category[] }) {
+function ExpenseCategoryGroup({ group, groups, categories, usos }: { group: CategoryGroup; groups: CategoryGroup[]; categories: Category[]; usos: Map<string, number> }) {
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState(group.name);
   const [emoji, setEmoji] = useState(group.emoji ?? "");
@@ -144,12 +148,20 @@ function ExpenseCategoryGroup({ group, groups, categories }: { group: CategoryGr
       <header className="planner-group-head"><span className="planner-group-emoji" aria-hidden="true">{group.emoji ?? "•"}</span><strong>{group.name}</strong><span className="planner-group-budget">{categories.length} {categories.length === 1 ? "subcategoría" : "subcategorías"}</span><button className="row-action" onClick={() => setEditing(!editing)} aria-label={`Editar categoría ${group.name}`} aria-expanded={editing}><IconTune /></button></header>
       {editing && <form className="category-edit-form taxonomy-edit-form" onSubmit={save}><label className={`field ${error ? "is-error" : ""}`}><span>Nombre</span><input autoFocus value={name} onChange={(event) => { setName(event.target.value); setError(undefined); }} aria-invalid={Boolean(error)} aria-describedby={error ? `${formId}-name-error` : undefined} /><FieldError id={`${formId}-name-error`}>{error}</FieldError></label><EmojiField value={emoji} onChange={setEmoji} /><div className="category-edit-actions"><button className="button-secondary" type="button" onClick={() => setEditing(false)}>Cancelar</button><button className="button-primary" type="submit">Guardar</button><button className="button-secondary" type="button" onClick={() => { store.setCategoryGroupArchived(group.id, true); setEditing(false); }}>Archivar</button><button id={`remove-group-${group.id}`} className="button-danger" type="button" onClick={() => setPendingRemoval(!pendingRemoval)} aria-expanded={pendingRemoval}><IconDelete /> Retirar</button></div></form>}
       {pendingRemoval && <InlineDeleteConfirmation ariaLabel={`Confirmar eliminación de la categoría ${group.name}`} title="¿Retirar esta categoría?" detail="Solo puede retirarse cuando sus subcategorías hayan sido reasignadas." confirmLabel="Retirar categoría" onCancel={cancelRemoval} onConfirm={confirmRemoval} />}
-      <div className="category-plan-list">{categories.map((category) => <ExpenseSubcategoryRow key={category.id} category={category} groups={groups} />)}</div>
+      <div className="category-plan-list">{categories.map((category) => <ExpenseSubcategoryRow key={category.id} category={category} groups={groups} usos={usos.get(category.id) ?? 0} />)}</div>
     </div>
   );
 }
 
-function ExpenseSubcategoryRow({ category, groups }: { category: Category; groups: CategoryGroup[] }) {
+/* La línea secundaria dice SI LA SUBCATEGORÍA SE USA, no de qué tipo es.
+ *
+ * Decía «Subcategoría de gasto» en las nueve filas del libro de Gonzalo: un
+ * texto constante, en la única línea que cada fila tiene para decir algo, y
+ * que además repetía lo que la sangría y el «3 subcategorías» del grupo ya
+ * decían. El hecho que sí gobierna qué se puede hacer con una subcategoría es
+ * cuántos movimientos la usan —retirarla exige que no tenga ninguno— y hasta
+ * ahora sólo se descubría intentando retirarla y leyendo el rechazo. */
+function ExpenseSubcategoryRow({ category, groups, usos }: { category: Category; groups: CategoryGroup[]; usos: number }) {
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState(category.name);
   const [emoji, setEmoji] = useState(category.emoji ?? "");
@@ -183,7 +195,7 @@ function ExpenseSubcategoryRow({ category, groups }: { category: Category; group
   };
   return (
     <div className="category-plan-group">
-      <article className="category-plan-row taxonomy-row"><span className="transaction-icon" style={{ color: colorVar(category.colorRole) }}>{category.emoji ? <span aria-hidden="true">{category.emoji}</span> : <Icon />}</span><div><strong>{category.name}</strong><span>Subcategoría de gasto</span></div><button className="row-action" onClick={() => setEditing(!editing)} aria-label={`Editar subcategoría ${category.name}`} aria-expanded={editing}><IconTune /></button></article>
+      <article className="category-plan-row taxonomy-row"><span className="transaction-icon" style={{ color: colorVar(category.colorRole) }}>{category.emoji ? <span aria-hidden="true">{category.emoji}</span> : <Icon />}</span><div><strong>{category.name}</strong><span>{usos === 0 ? "Sin movimientos todavía" : `${usos} ${usos === 1 ? "movimiento" : "movimientos"}`}</span></div><button className="row-action" onClick={() => setEditing(!editing)} aria-label={`Editar subcategoría ${category.name}`} aria-expanded={editing}><IconTune /></button></article>
       {editing && <form className="category-edit-form taxonomy-subcategory-form" onSubmit={save}><label className={`field ${error ? "is-error" : ""}`}><span>Nombre</span><input autoFocus value={name} onChange={(event) => { setName(event.target.value); setError(undefined); }} aria-invalid={Boolean(error)} aria-describedby={error ? `${formId}-name-error` : undefined} /><FieldError id={`${formId}-name-error`}>{error}</FieldError></label><EmojiField value={emoji} onChange={setEmoji} /><label className={`field ${groupError ? "is-error" : ""}`}><span>Categoría</span><Select value={groupId} onChange={(value) => { setGroupId(value); setGroupError(undefined); }} ariaLabel="Categoría padre" options={parentOptions(groups)} invalid={Boolean(groupError)} describedBy={groupError ? `${formId}-parent-error` : undefined} /><FieldError id={`${formId}-parent-error`}>{groupError}</FieldError></label><div className="category-edit-actions"><button className="button-secondary" type="button" onClick={() => setEditing(false)}>Cancelar</button><button className="button-primary" type="submit">Guardar</button><button className="button-secondary" type="button" onClick={() => { store.setCategoryArchived(category.id, true); setEditing(false); }}>Archivar</button>{category.id.startsWith("cat-") && <button id={`remove-category-${category.id}`} className="button-danger" type="button" onClick={() => setPendingRemoval(!pendingRemoval)} aria-expanded={pendingRemoval}><IconDelete /> Retirar</button>}</div></form>}
       {pendingRemoval && <InlineDeleteConfirmation ariaLabel={`Confirmar eliminación de la subcategoría ${category.name}`} title="¿Retirar esta subcategoría?" detail="Solo se puede retirar si no tiene movimientos asociados." confirmLabel="Retirar subcategoría" onCancel={cancelRemoval} onConfirm={confirmRemoval} />}
     </div>

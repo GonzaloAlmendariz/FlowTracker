@@ -1864,6 +1864,29 @@ export const byCategory = (doc: ProfileDocument, monthKey: string): CategorySlic
     .sort((a, b) => b.amountMinor - a.amountMinor);
 };
 
+/* Cuántos movimientos usan cada subcategoría, en TODO el libro.
+ *
+ * Deliberadamente SIN mes. La pantalla de categorías no elige periodo, así
+ * que una cifra mensual citaría un rango que la propia pantalla no nombra —
+ * el mismo defecto que se cerró en Crédito con «pago del próximo». Lo que sí
+ * es cierto sin fecha es si la subcategoría se usa, y es justo el hecho que
+ * gobierna lo que se puede hacer con ella: retirarla exige no tener
+ * movimientos asociados, y hasta ahora sólo se descubría intentándolo.
+ *
+ * Se cuentan los repartos uno a uno: un gasto dividido entre dos
+ * subcategorías usa las dos. Y se deja fuera lo adelantado por la casa, cuya
+ * categoría vive en el libro compartido y no en éste. */
+export const categoryUsageCounts = (doc: ProfileDocument): Map<string, number> => {
+  const counts = new Map<string, number>();
+  const add = (categoryId: string) => { if (categoryId) counts.set(categoryId, (counts.get(categoryId) ?? 0) + 1); };
+  for (const m of liveMovements(doc)) {
+    if (m.kind !== "expense" || !isOwnSpend(m)) continue;
+    if (m.splits && m.splits.length) for (const s of m.splits) add(s.categoryId);
+    else add(m.categoryId);
+  }
+  return counts;
+};
+
 export interface GroupSlice {
   groupId: string;
   amountMinor: Minor;
