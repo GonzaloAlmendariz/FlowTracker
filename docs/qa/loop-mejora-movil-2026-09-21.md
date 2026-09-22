@@ -63,7 +63,7 @@ nada sale como «arreglado» sin que quitarlo ponga algo en rojo.
 | E14 `viewport-fit=cover` | ☑ `9a626d6` — sin él las zonas seguras valían 0 |
 | E8 Panorama desalineado | ☐ no reproducido |
 | E9 «Pago del próximo» sin fecha | ☑ `c0dfca0` — cada casilla dice su fecha; «Más adelante» |
-| E10 Barrido de pulido, ruta por ruta | **◐ EN CURSO** — 35 rutas, la última `a9e7ae1` |
+| E10 Barrido de pulido, ruta por ruta | **◐ EN CURSO** — 35 rutas + limpieza `090b3d3` |
 
 ## SIGUIENTE: E10 — barrido de pulido, una ruta por tick
 
@@ -372,8 +372,16 @@ diálogo pedía la cuenta aparte y el rótulo decía que el medio era
 «independiente de la cuenta». Ahora el medio mueve la cuenta que declara.
 
 **La lección, tercera vez que aparece:** un selector exportado, probado y
-sin llamadas es una feature que no existe. Vale un `grep` de cada selector
-público contra `src/` fuera de `__tests__`.
+sin llamadas es una feature que no existe.
+
+**BARRIDO HECHO en `090b3d3`:** salieron otros SEIS sin una sola llamada
+—`cardLimitForCurrency`, `debtSchedule`, `balancesView`, `incomeKindLabel`,
+`displayTrend`, `goalOptions`—. Se revisó uno por uno: ninguno era una
+feature sin puerta como `instrumentAccount`, sino superficie superada, así
+que se borraron. **El barrido cuenta las apariciones dentro del archivo Y
+fuera, excluyendo pruebas**; escrito sin contar el propio archivo daba
+veinte falsos positivos, porque muchos helpers sólo se usan donde se
+definen.
 
 **Y el check no comprobaba nada a la primera:** la cuenta ya era la que el
 medio declara, así que no distinguía «la movió» de «ya estaba». Cuando un
