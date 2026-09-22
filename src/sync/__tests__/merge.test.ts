@@ -329,3 +329,41 @@ describe("el registro de perfiles también se funde", () => {
     expect(fundido.activeProfileId).toBe("p1");
   });
 });
+
+/* Un empate no es neutral: una ausencia le ganaba a un valor.
+ *
+ * Lo destapó una prueba intermitente. `mergePreferences` desempata por
+ * serialización —estable y sin depender del orden—, pero es ciega:
+ * `"null" >= "900000"` es cierto, así que un aparato que NUNCA tocó el
+ * presupuesto le ganaba al que acababa de ponerlo y la cifra se perdía sin
+ * decir nada. Dos aparatos escribiendo campos distintos en el mismo
+ * milisegundo es raro y posible; perder un dato frente a la nada no es
+ * «último en escribir gana», es borrar. */
+describe("un empate de marcas no borra un valor con una ausencia", () => {
+  const conPreferencias = (over: Record<string, unknown>): ProfileDocument =>
+    ({ ...emptyDoc({}), preferences: { motion: true, compact: false, startDayOfMonth: 1, updatedAt: 10, ...over } } as unknown as ProfileDocument);
+
+  it("con la misma marca, el que tiene la cifra gana en los dos sentidos", () => {
+    const puesto = conPreferencias({ monthlyExpenseBudgetMinor: 900_000, fieldUpdatedAt: { monthlyExpenseBudgetMinor: 2_000 } });
+    const vacío = conPreferencias({ fieldUpdatedAt: { monthlyExpenseBudgetMinor: 2_000 } });
+
+    expect(mergeDocuments(puesto, vacío).preferences.monthlyExpenseBudgetMinor).toBe(900_000);
+    expect(mergeDocuments(vacío, puesto).preferences.monthlyExpenseBudgetMinor).toBe(900_000);
+  });
+
+  it("con los dos definidos y la misma marca, el desempate sigue siendo estable", () => {
+    const uno = conPreferencias({ monthlyExpenseBudgetMinor: 900_000, fieldUpdatedAt: { monthlyExpenseBudgetMinor: 2_000 } });
+    const otro = conPreferencias({ monthlyExpenseBudgetMinor: 100_000, fieldUpdatedAt: { monthlyExpenseBudgetMinor: 2_000 } });
+
+    const ida = mergeDocuments(uno, otro).preferences.monthlyExpenseBudgetMinor;
+    const vuelta = mergeDocuments(otro, uno).preferences.monthlyExpenseBudgetMinor;
+    expect(ida).toBe(vuelta);
+  });
+
+  it("una marca mayor sigue mandando sobre el valor presente", () => {
+    const viejoConCifra = conPreferencias({ monthlyExpenseBudgetMinor: 900_000, fieldUpdatedAt: { monthlyExpenseBudgetMinor: 1_000 } });
+    const nuevoSinCifra = conPreferencias({ fieldUpdatedAt: { monthlyExpenseBudgetMinor: 5_000 } });
+
+    expect(mergeDocuments(nuevoSinCifra, viejoConCifra).preferences.monthlyExpenseBudgetMinor).toBeUndefined();
+  });
+});
