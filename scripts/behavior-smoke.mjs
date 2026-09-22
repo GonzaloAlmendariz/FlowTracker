@@ -432,6 +432,23 @@ try {
       && /un solo gasto/i.test(conUno.hora.detalle ?? "") && /un solo gasto/i.test(conUno.medio.detalle ?? ""),
     { conVarios, conUno });
 
+  /* «Día de mayor gasto» dice una FECHA, no cuántas filas dibuja el gráfico.
+     Contaba las filas que `spendingDayConcentration` decide mostrar —corta
+     en siete y mete el resto en un cajón—, así que con siete o más días de
+     gasto la casilla habría dicho «6» para siempre. Una cifra que depende de
+     la configuración del gráfico de abajo no es un hecho sobre nadie. */
+  await page.goto(`${baseUrl}/#analisis/ritmo-fechas`, { waitUntil: "networkidle" });
+  await page.waitForTimeout(500);
+  const diaMayor = await page.evaluate(() => {
+    const tile = [...document.querySelectorAll(".kpi-tile")].find((t) => /Día de mayor gasto/i.test(t.querySelector(".kpi-label")?.textContent ?? ""));
+    const filas = document.querySelectorAll(".main-content table tbody tr").length;
+    return { valor: tile?.querySelector(".kpi-value")?.textContent?.trim(), detalle: tile?.querySelector(".kpi-detail")?.textContent?.trim(), filas };
+  });
+  record("peak-day-tile-states-a-date",
+    Boolean(diaMayor.valor) && !/^\d+$/.test(diaMayor.valor)
+      && (/\d/.test(diaMayor.valor) ? /% del gasto/.test(diaMayor.detalle ?? "") : /no hay días que comparar|Aún no hay días/.test(diaMayor.detalle ?? "")),
+    diaMayor);
+
   await page.goto(`${baseUrl}/#cuentas/resumen`, { waitUntil: "networkidle" });
   await page.waitForTimeout(400);
   const antesDelAncla = await page.evaluate(() => {

@@ -1728,7 +1728,26 @@ function AnalysisView({ tab, doc, monthKey, transactions, categories, netWorth, 
               const outflowMinor = outflowEvents.reduce((sum, event) => sum + event.amountMinor, 0);
               return <KpiTile label="Próximas salidas" value={factOr(outflowEvents.length > 0, formatMoney(outflowMinor, analysisCurrency))} detail={outflowEvents.length > 0 ? "fechas conocidas en 30 días" : "No hay salidas con fecha conocida en 30 días"} />;
             })()}
-            <KpiTile label="Fechas de mayor gasto" value={String(highSpendDays.filter((point) => point.date !== "__other__").length)} detail="fechas visibles en la concentración" />
+            {/* Contaba las FILAS QUE EL GRÁFICO decidió dibujar, no algo de su
+                dinero: `spendingDayConcentration` corta en siete y mete el
+                resto en un cajón, así que con siete o más días de gasto esta
+                casilla habría dicho «6» para siempre, y con el libro de prueba de
+                la demo decía «1». Una cifra que depende de la configuración
+                del gráfico de abajo no es un hecho sobre nadie.
+
+                En su lugar, el hecho que el panel existe para dar: cuál fue
+                el día más caro y qué parte del gasto se fue ahí. Y la misma
+                regla que en «hora de mayor gasto»: con un solo día no hay
+                días que comparar. */}
+            {(() => {
+              const diasConGasto = highSpendDays.filter((point) => point.date !== "__other__");
+              const masCaro = diasConGasto[0];
+              return <KpiTile label="Día de mayor gasto"
+                value={diasConGasto.length >= 2 && masCaro ? dayMonthLabel(masCaro.date) : "—"}
+                detail={diasConGasto.length === 0 ? "Aún no hay días con gasto en el periodo"
+                  : diasConGasto.length < 2 ? "Con un solo día de gasto no hay días que comparar"
+                  : `${formatMoney(masCaro.amountMinor, analysisCurrency)} · ${Math.round(masCaro.sharePercent)}% del gasto de 6 meses`} />;
+            })()}
           </>}
         >
           <AnalysisTemporalPressureInstrument
