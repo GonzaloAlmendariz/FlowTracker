@@ -18,6 +18,15 @@ const AXIS_FORMAT = new Intl.NumberFormat("es-PE", { notation: "compact", maximu
 const VALUE_FORMAT = new Intl.NumberFormat("es-PE", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const fmtAxis = (n: number) => AXIS_FORMAT.format(n);
 const fmtValue = (n: number) => VALUE_FORMAT.format(n);
+/* Un conteo no tiene céntimos. `fmtValue` lleva dos decimales porque casi
+   toda serie es dinero, y así la tabla para lector de pantalla y el globo
+   decían «11.00 compras» y «9.00 días con gasto». Una serie sin unidad y sin
+   sufijo es un conteo; con «%» o « meses» los decimales sí dicen algo, y por
+   eso el sufijo entra en la condición. Un valor no entero conserva sus
+   decimales en vez de redondearse a escondidas. */
+const COUNT_FORMAT = new Intl.NumberFormat("es-PE", { maximumFractionDigits: 0 });
+const fmtSerie = (n: number, unit: string, suffix = "") =>
+  unit === "" && suffix === "" && Number.isInteger(n) ? COUNT_FORMAT.format(n) : `${unit ? `${unit} ` : ""}${fmtValue(n)}${suffix}`;
 const AXIS = { fill: "var(--color-ink-muted)", fontFamily: "var(--font-data)", fontSize: "var(--text-micro)" } as const;
 const GRID = "var(--color-line-subtle)";
 // Governed ChartKit geometry pins (Harmony Contract 2.2 §4/§7). Recharts numeric
@@ -64,7 +73,7 @@ function ChartTip({ active, payload, label, unit = "S/", suffix = "", absoluteNa
       {payload.map((p, i) => (
         <span key={i} className="chart-tt-row">
           <i style={{ background: p.color ?? p.stroke ?? p.payload?.fill ?? "var(--color-accent-primary)" }} />
-          {p.name ? `${p.name}: ` : ""}{unit ? `${unit} ` : ""}{fmtValue(absoluteNames.includes(p.name ?? "") ? Math.abs(Number(p.value ?? 0)) : Number(p.value ?? 0))}{suffix}
+          {p.name ? `${p.name}: ` : ""}{fmtSerie(absoluteNames.includes(p.name ?? "") ? Math.abs(Number(p.value ?? 0)) : Number(p.value ?? 0), unit, suffix)}
         </span>
       ))}
     </div>
@@ -191,7 +200,7 @@ export function AreaChart({ values, labels, color = "var(--color-accent-primary)
           <Area type={curve === "step" ? "stepAfter" : "monotone"} dataKey="value" name={label} stroke={color} strokeWidth={CHART_GEOMETRY.seriesStroke} fill={`url(#${gid})`} dot={false} activeDot={{ r: CHART_GEOMETRY.activeDotRadius, strokeWidth: CHART_GEOMETRY.activeDotStroke, stroke: "var(--color-surface-paper)" }} isAnimationActive={animate} animationBegin={CHART_GEOMETRY.animationBeginMs} animationDuration={CHART_GEOMETRY.animationMs} />
         </RAreaChart>
       </ResponsiveContainer>
-      <SrTable caption={label} cols={["Punto", label]} rows={data.map((d) => [d.x, d.value == null ? "Sin dato" : `${unit} ${fmtValue(d.value)}`])} />
+      <SrTable caption={label} cols={["Punto", label]} rows={data.map((d) => [d.x, d.value == null ? "Sin dato" : fmtSerie(d.value, unit)])} />
     </Frame>
   );
 }
@@ -216,7 +225,7 @@ export function BarChart({ values, labels, highlight, color = "var(--color-accen
           </Bar>
         </RBarChart>
       </ResponsiveContainer>
-      <SrTable caption={label} cols={["Barra", label]} rows={data.map((d) => [d.x, d.value == null ? "Sin dato" : `${unit} ${fmtValue(d.value)}`])} />
+      <SrTable caption={label} cols={["Barra", label]} rows={data.map((d) => [d.x, d.value == null ? "Sin dato" : fmtSerie(d.value, unit)])} />
     </Frame>
   );
 }
@@ -224,7 +233,7 @@ export function BarChart({ values, labels, highlight, color = "var(--color-accen
 /** Una celda de serie: «Sin dato» cuando el punto no existe, y nunca un cero
  *  que el lector tomaría por una medición. */
 const celdaDeSerie = (valor: unknown, unit: string): string =>
-  valor == null ? "Sin dato" : `${unit} ${fmtValue(Number(valor))}`;
+  valor == null ? "Sin dato" : fmtSerie(Number(valor), unit);
 
 // ——— Grouped bars (actual vs plan / two comparable measures) ———
 export function BarDuo({ a, b, labels, aLabel = "Usado", bLabel = "Presupuesto", unit = "S/", aColor = "var(--color-data-outflow)", bColor = "var(--color-data-inicio)", aClass = "lg-used", bClass = "lg-plan", emptyMessage = "Define un presupuesto para construir la comparación." }: { a: Array<number | null>; b: Array<number | null>; labels?: string[]; aLabel?: string; bLabel?: string; unit?: string; aColor?: string; bColor?: string; aClass?: string; bClass?: string; emptyMessage?: string }) {

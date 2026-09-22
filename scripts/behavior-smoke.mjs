@@ -921,6 +921,13 @@ try {
   await page.evaluate(([clave, original]) => localStorage.setItem(clave, original), [claveCompras, libroCompras]);
   await page.reload({ waitUntil: "networkidle" });
   await page.waitForTimeout(400);
+  /* De paso, los conteos sin céntimos: «11.00 compras» y «9.00 días con
+     gasto» los imprimía `fmtValue`, que lleva dos decimales porque casi toda
+     serie es dinero. */
+  record("counts-are-printed-without-cents",
+    sinNoticia[0]?.ultimos?.every((celda) => /^\d+ \| \d+$/.test(celda)) ?? false,
+    sinNoticia[0]?.ultimos);
+
   record("months-before-the-book-are-not-months-without-purchases",
     recorte.movimientos > 0 && sinNoticia.length === 4
       && sinNoticia.every((t) => t.filas === 12 && t.columnas === 2)
