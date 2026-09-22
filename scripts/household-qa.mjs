@@ -133,7 +133,11 @@ record("household-cap-is-exact", aportes.length === 2 && aportes.some((row) => r
 await enter("#hogar/resumen");
 const vencimientos = await page.evaluate(() => {
   const texto = document.querySelector(".main-content").innerText;
-  return { hay: /vence/.test(texto), limite: /la app no te avisa por su cuenta si está cerrada/.test(texto) };
+  /* «venc» y no «vence»: el mismo vencimiento se lee «vence el 20 sep» antes
+     de la fecha y «venció el 20 sep» después, así que este check pasaba hasta
+     el día 20 y se caía solo el 21 — por el calendario, no por un defecto.
+     Un check que depende de qué día se corre no comprueba el producto. */
+  return { hay: /venc/i.test(texto), limite: /la app no te avisa por su cuenta si está cerrada/.test(texto) };
 });
 record("household-dues-are-shown-with-their-limit", vencimientos.hay && vencimientos.limite, vencimientos);
 
@@ -279,7 +283,10 @@ const repartoDelCiclo = await page.evaluate(() => {
 const prohibidas = /adelant|te deben|por aportar|posici[oó]n|liquidar|devolver/i;
 record("household-funding-asks-who-puts-in-not-who-owes",
   repartoDelCiclo.encabezados.join("|") === "Quién|Le corresponde|Aportado|Pendiente"
-  && repartoDelCiclo.totales.includes("Presupuesto del ciclo")
+  /* El título de esa cifra ya no es fijo: lo decide quién la fija, y eso lo
+     vigila `household-cycle-figure-is-named-by-what-sets-it`. Aquí sólo se
+     exige que la primera casilla NOMBRE el ciclo. */
+  && repartoDelCiclo.totales.some((titulo) => /del ciclo$/.test(titulo))
   && !prohibidas.test(repartoDelCiclo.texto),
   { encabezados: repartoDelCiclo.encabezados, totales: repartoDelCiclo.totales, palabraProhibida: (repartoDelCiclo.texto.match(prohibidas) ?? [])[0] ?? null });
 
@@ -295,6 +302,27 @@ const cuadre = await page.evaluate(() => {
 const faltaTotal = soles(cuadre.dd.find((item) => item.label === "Pendiente de aportar")?.value ?? "");
 const faltaFilas = cuadre.filas.reduce((total, row) => total + soles(row[2]), 0);
 record("household-funding-adds-up", Math.abs(faltaTotal - faltaFilas) < 0.01, { faltaTotal, faltaFilas, filas: cuadre.filas });
+
+/* La cifra que se reparte se llama por QUIEN LA FIJA, y la pantalla lo
+ * muestra. La DECISIÓN se prueba en `cycle-figure-naming.test.ts`, pura: este
+ * gate resiembra `localStorage` en cada carga —`addInitScript`— así que toda
+ * mutación para forzar un estado se borra sola y los tres lados medirían lo
+ * mismo. Aquí se comprueba lo que sí depende del navegador: que el título
+ * RENDERIZADO concuerde con las cifras renderizadas. */
+await enter("#hogar/reparto");
+const cicloDeLaCasa = await page.evaluate(() => {
+  const fila = [...document.querySelectorAll(".household-funding-totals > div")][0];
+  return {
+    titulo: fila?.querySelector("dt")?.textContent?.trim(),
+    valor: fila?.querySelector("dd")?.firstChild?.textContent?.trim(),
+    nota: fila?.querySelector(".household-target-note")?.textContent?.trim() ?? null
+  };
+});
+/* La semilla gasta más de lo que sus dos reglas planean (1 834 contra 1 620),
+ * así que el estado esperado es el del plan rebasado. */
+record("household-cycle-figure-is-named-by-what-sets-it",
+  cicloDeLaCasa.titulo === "Gasto del ciclo" && /^se pasó del plan de S\//.test(cicloDeLaCasa.nota ?? ""),
+  cicloDeLaCasa);
 
 record("household-runtime-errors", runtimeErrors.length === 0, runtimeErrors.slice(0, 4));
 

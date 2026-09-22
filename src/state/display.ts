@@ -437,3 +437,31 @@ export const buildMovementInput = (form: MovementForm, doc: ProfileDocument): Mo
   if (debitSplit && "error" in debitSplit) return debitSplit;
   return { kind: "expense", amountMinor, date: form.date, time, note, paymentMethod: "debit", accountId: form.accountId, categoryId: form.categoryId, behavior: form.behavior, paymentMedium: medium, instrumentId: form.instrumentId || undefined, reimbursable: form.reimbursable || undefined, refundOf: form.refundOf, recurringRuleId: form.recurringRuleId, paidBy: form.paidBy || undefined, split: debitSplit };
 };
+
+/* Cómo se llama la cifra que la casa reparte en un ciclo.
+ *
+ * El objetivo es `max(planeado, gastado)`: cuando no hay plan —que es el
+ * estado de hoy, porque planear el ciclo todavía no existe— o cuando el ciclo
+ * se pasó, quien fija la cifra es el GASTO, y titularla «Presupuesto del
+ * ciclo» nombra un plan que no la gobierna. Planear el gasto de la casa es
+ * justo lo que Gonzalo pidió y no tiene; que la pantalla diga que ya hay un
+ * presupuesto lo tapa.
+ *
+ * Es una función pura porque la sonda de navegador no puede sembrar los tres
+ * estados: el gate del hogar resiembra `localStorage` en cada carga y toda
+ * mutación se borra sola. La decisión se prueba aquí y la pantalla sólo la
+ * muestra. */
+export interface CycleFigureNaming {
+  title: string;
+  note?: string;
+}
+export const cycleFigureNaming = (
+  plannedMinor: number,
+  actualMinor: number,
+  formatMoney: (minor: number) => string
+): CycleFigureNaming => {
+  if (plannedMinor > 0 && plannedMinor >= actualMinor) return { title: "Presupuesto del ciclo" };
+  if (plannedMinor > 0) return { title: "Gasto del ciclo", note: `se pasó del plan de ${formatMoney(plannedMinor)}` };
+  if (actualMinor > 0) return { title: "Gasto del ciclo", note: "todavía sin plan: se reparte lo que costó" };
+  return { title: "Gasto del ciclo" };
+};

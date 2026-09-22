@@ -5224,6 +5224,9 @@ html[data-text-zoom="high"] .dialog-actions > span { grid-column: 1; }
    falta, y qué ha ahorrado la casa. El tercero sólo aparece cuando existe. */
 .household-funding-totals { margin: 0 0 var(--space-5); padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(var(--kit-kpi-track), 1fr)); gap: var(--space-4); }
 .household-funding-totals dt { color: var(--color-ink-muted); font: 650 var(--text-micro) var(--font-display); letter-spacing: .06em; text-transform: uppercase; }
+/* Por qué la cifra del ciclo es la que es: sin plan manda el gasto, y con
+   plan rebasado también. Va debajo del número, no en su rótulo. */
+.household-target-note { display: block; margin-top: var(--space-1); color: var(--color-ink-muted); font-size: var(--text-foot); font-weight: 400; }
 .household-funding-totals dd { margin: var(--space-1) 0 0; font: 650 var(--text-section) var(--font-display); }
 
 /* Las tarjetas que la casa tiene por pagar. Una por plástico, con su dueño
