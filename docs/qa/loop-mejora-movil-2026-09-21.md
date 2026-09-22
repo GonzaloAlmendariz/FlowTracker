@@ -63,7 +63,7 @@ nada sale como «arreglado» sin que quitarlo ponga algo en rojo.
 | E14 `viewport-fit=cover` | ☑ `9a626d6` — sin él las zonas seguras valían 0 |
 | E8 Panorama desalineado | ☐ no reproducido |
 | E9 «Pago del próximo» sin fecha | ☑ `c0dfca0` — cada casilla dice su fecha; «Más adelante» |
-| E10 Barrido de pulido, ruta por ruta | **◐ EN CURSO** — `22683e1` movimientos, `dc6131e` categorías |
+| E10 Barrido de pulido, ruta por ruta | **◐ EN CURSO** — `22683e1`, `dc6131e`, `1adb9fb` (3 rutas) |
 
 ## SIGUIENTE: E10 — barrido de pulido, una ruta por tick
 
@@ -71,7 +71,7 @@ Ya no quedan defectos reportados sin cerrar. El encargo pasa a pulido, en
 este orden, UNA ruta por tick y con datos REALES suyos:
 
 ~~`#gastos/movimientos`~~ ☑ `22683e1` · ~~`#gastos/categorias`~~ ☑ `dc6131e` ·
-**`#gastos/presupuesto` ← SIGUIENTE** · `#ingresos/movimientos` · `#ingresos/recurrentes` ·
+~~`#gastos/presupuesto`~~ ☑ `1adb9fb` · **`#ingresos/movimientos` ← SIGUIENTE** · `#ingresos/movimientos` · `#ingresos/recurrentes` ·
 `#cuentas/resumen` · `#cuentas/medios` · `#metas` · `#credito/compromisos` ·
 `#credito/prestamos` · `#analisis/*` · `#settings/*`
 
@@ -134,6 +134,22 @@ aserción sobre una sola fila la pasaría un texto constante—.
 defecto medible, no una impresión. La cifra es «cuántos valores distintos
 hay en esa línea»: si es 1 con nueve filas, esa línea no está diciendo nada.
 Vale la pena buscarlo en cada ruta del barrido.
+
+### `#gastos/presupuesto` — CERRADA, `1adb9fb`, NO LA REHAGAS
+
+Sin presupuesto, la pantalla decía «Sin presupuesto» en Uso y «Todo asignado»
+dos líneas más abajo. Cero menos cero da cero y la fila leía ese cero como un
+plan terminado. Reparado en `BudgetRow` y en la leyenda de
+`BudgetAllocationMap`; los dos estados CON plan siguen iguales (repartido
+entero «Todo asignado», a medias «Sin asignar: S/ 1,500.00»).
+
+**La lección, y hay que buscarla en el resto del barrido:** §V3.16 prohíbe la
+cifra falsa —«S/ 0.00» sobre la nada— pero la MISMA mentira sin número pasaba
+sin que la viera nadie. `no-completeness-claimed-over-nothing` en
+`scripts/empty-profile-qa.mjs` la caza por la palabra sobre las 29 pestañas de
+un perfil vacío: «Todo asignado», «Todo cubierto», «Todo al día», «Completo»,
+«Nada pendiente». Si una ruta nueva inventa otra fórmula de completitud, hay
+que añadirla a esa expresión.
 
 **Queda anotado, sin cerrar:** esa ruta abre con un párrafo de instrucciones
 («Organiza primero categorías amplias y, dentro de ellas…», `taxonomy-intro`
@@ -219,7 +235,7 @@ npx --yes wrangler@4.113.0 d1 execute flowtracker-sync --remote \
 - Cadena de paddings a 390 en Crédito: 16 + 24 + 16 + 16 = **72 por lado**.
 - Tira de subpestañas en Análisis a 390: **449 → 390**; su contenido mide 939.
 - Suites: **822 unitarias** en 65 archivos, **39 del relay**. `qa:phone` **22
-  checks**, `qa:behavior` **54**, `qa:empty` 4, `qa:respiro` 1.
+  checks**, `qa:behavior` **54**, `qa:empty` **5**, `qa:respiro` 1.
 - `#gastos/movimientos` a 402 con su documento real: primer gasto y=1065 →
   **765**; cabecera 412 → 253; grupo vacío 210 → 69.
 - Botón deshabilitado, contraste compuesto: **1.0 en claro** y 15.86 en oscuro
