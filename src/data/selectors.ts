@@ -1231,6 +1231,14 @@ export const householdCyclePlan = (
     plannedMinor: line.plannedMinor,
     included: line.included,
     actualMinor: line.ruleId ? spentByRule.get(line.ruleId) ?? 0 : 0,
+    /* La fecha sale de la REGLA, igual que en un borrador. Sin esto, tocar una
+       partida —que es lo que la guarda— le borraba la fecha de pago: «Luz · se
+       paga el 20 set.» pasaba a «Sin fecha declarada» por haberla apagado. La
+       decisión de si entra no tiene nada que ver con cuándo se paga. */
+    dueOn: (() => {
+      const regla = line.ruleId ? (doc.recurringRules ?? []).filter(isLive).find((r) => r.id === line.ruleId) : undefined;
+      return regla?.dueDay != null ? dayInMonthOf(range.startDate, regla.dueDay) : undefined;
+    })(),
     draft: false
   }));
 
@@ -1252,6 +1260,19 @@ export const householdCyclePlan = (
       draft: true
     });
   }
+
+  /* ORDEN ESTABLE, y no «primero lo guardado y luego los borradores».
+     Tocar una partida la guarda, así que la fila SALTABA de sitio justo bajo
+     el dedo que la acababa de tocar: apagar «Luz» la mandaba encima de
+     «Alquiler». El orden lo fija la regla —su `sortOrder`, y a igualdad su
+     etiqueta— que no cambia por haber decidido nada. */
+  const ordenDeRegla = new Map((doc.recurringRules ?? []).filter(isLive)
+    .map((rule, indice) => [rule.id, indice] as const));
+  lines.sort((a, b) => {
+    const oa = a.ruleId ? ordenDeRegla.get(a.ruleId) ?? Number.MAX_SAFE_INTEGER : Number.MAX_SAFE_INTEGER;
+    const ob = b.ruleId ? ordenDeRegla.get(b.ruleId) ?? Number.MAX_SAFE_INTEGER : Number.MAX_SAFE_INTEGER;
+    return oa !== ob ? oa - ob : a.label.localeCompare(b.label, "es-PE");
+  });
 
   const plannedMinor = lines.filter((line) => line.included).reduce((total, line) => total + line.plannedMinor, 0);
   const reclamado = lines.reduce((total, line) => total + line.actualMinor, 0);
