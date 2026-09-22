@@ -1266,8 +1266,16 @@ function CreditCardRow({ doc, card }: { doc: ProfileDocument; card: ReturnType<t
                   —con cierre el 21 y pago el 15, dos deudas con dos días de
                   diferencia se pagan en meses distintos— y sin la fecha las
                   dos se leían igual. */}
+              {/* «Deuda actual» salía aquí con EXACTAMENTE la misma cifra que
+                  la cabecera del carril, treinta píxeles más arriba: «Deuda
+                  en dólares USD 96.30» y debajo «DEUDA ACTUAL USD 96.30».
+                  Un número repetido no es el único daño: metida en medio del
+                  desglose, la fila no sumaba nada —218.45 no es 218.45 + 0 +
+                  218.45— y el desglose existe precisamente para descomponer
+                  la deuda. Sin ella, las casillas SUMAN la cabecera, que es
+                  la identidad que el producto promete: deuda = pago de este
+                  mes + próximo estado + lo de más adelante. */}
               <div className="credit-figures">
-                <div><span>Deuda actual</span><strong>{lane.debtLabel}</strong></div>
                 <div>
                   <span>Pago de este mes</span><strong>{lane.currentLabel}</strong>
                   {lane.currentMinor > 0 && <small>se paga el {withDate(dateLabel, card.dueOfCurrent)}</small>}
