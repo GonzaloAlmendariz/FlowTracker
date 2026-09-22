@@ -967,6 +967,26 @@ try {
       && /Alimentación/.test(reparto.linea ?? "") && /S\/\s*49[.,]00/.test(reparto.linea ?? ""),
     reparto);
 
+  /* El aviso de restablecer dice CUÁNTO se pierde.
+     El de RESTAURAR ya decía «{n} movimientos · reemplazará los datos
+     actuales». El de restablecer —que es más destructivo, porque no hay
+     archivo del que volver— decía sólo «se sustituirán sus datos y
+     preferencias por el conjunto inicial». La asimetría iba al revés: más
+     información en el acto menos peligroso. */
+  await page.goto(`${baseUrl}/#settings/datos-respaldo`, { waitUntil: "networkidle" });
+  await page.waitForTimeout(600);
+  const conteoReal = (await readActive()).document.movements.filter((movement) => movement.deletedAt == null).length;
+  await page.locator("#reset-local-data").click();
+  await page.waitForTimeout(300);
+  const avisoReset = await page.evaluate(() => document.querySelector(".inline-delete-confirm")?.innerText.replace(/\n/g, " · ").trim() ?? null);
+  await page.getByRole("button", { name: /Conservar|Cancelar/ }).first().click();
+  await page.waitForTimeout(200);
+  record("the-reset-warning-names-what-is-lost",
+    conteoReal > 0
+    && new RegExp(`sus ${conteoReal} movimientos`).test(avisoReset ?? "")
+    && /Exporta un respaldo antes/.test(avisoReset ?? ""),
+    { conteoReal, avisoReset });
+
   /* El efectivo no cuenta entre los medios que deben decir su cuenta.
      Medido con el libro de prueba de la demo: «CON CUENTA ASOCIADA · 2 de 6», con
      el Efectivo entre esos seis. La plata en la mano no sale de ninguna

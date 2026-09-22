@@ -869,6 +869,7 @@ export function Gallery({ doc }: { doc: ProfileDocument }) {
           <Cell label="DataResilienceWorkspace · restauración inspeccionada" wide>
             <div className="settings-grid lab-full kit-data-resilience">
               <DataResilienceWorkspace
+                movementCount={24}
                 onExport={() => undefined}
                   onExportEverything={() => undefined}
                   onRestoreEverything={() => undefined}
