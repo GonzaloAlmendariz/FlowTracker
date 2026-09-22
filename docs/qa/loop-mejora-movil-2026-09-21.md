@@ -63,7 +63,7 @@ nada sale como «arreglado» sin que quitarlo ponga algo en rojo.
 | E14 `viewport-fit=cover` | ☑ `9a626d6` — sin él las zonas seguras valían 0 |
 | E8 Panorama desalineado | ☐ no reproducido |
 | E9 «Pago del próximo» sin fecha | ☑ `c0dfca0` — cada casilla dice su fecha; «Más adelante» |
-| E10 Barrido de pulido, ruta por ruta | **◐ EN CURSO** — 25 rutas, la última `cb4a0d1` |
+| E10 Barrido de pulido, ruta por ruta | **◐ EN CURSO** — 26 rutas, la última `8090d43` |
 
 ## SIGUIENTE: E10 — barrido de pulido, una ruta por tick
 
@@ -362,6 +362,23 @@ gana `observed` desde el ancla más temprana de cuentas, tarjetas O préstamos
 —una tarjeta basta para que haya balance—. Con esto, ninguna serie de
 Análisis presenta ya como cero los meses en que la app no sabía nada.
 
+### `#settings/perfiles` — CERRADA, `8090d43`, NO LA REHAGAS
+
+«1 USD = S/ 3.5 · declarado el 2026-09-20»: el número interpolado crudo y la
+fecha en formato de almacenamiento, dos fugas del modelo en una línea. La
+misma fecha salía en ISO en Cuentas y en Crédito. Ahora las tres usan el
+mismo formateador y la tasa lleva de dos a cuatro decimales.
+
+**Se deja en ISO a propósito** la vista previa del reporte en
+`#analisis/reportes`: esa tabla muestra lo que llevará el CSV, y
+castellanizarla sería mentir sobre el archivo. El check lo excluye
+explícitamente.
+
+**La lección:** el barrido del medio centavo NO cazó «S/ 3.7» durante un tick
+entero, sólo porque `settings/perfiles` no estaba en su lista de rutas. **Un
+barrido vale lo que vale su lista.** Al escribir uno, enumerar las rutas a
+conciencia y revisarlas cuando aparezca una superficie nueva.
+
 ### `#settings/cuenta` — CERRADA, `cb4a0d1`, NO LA REHAGAS
 
 Mostraba «t is not iterable» —nombre de variable ya minificado— como estado
@@ -541,7 +558,7 @@ npx --yes wrangler@4.113.0 d1 execute flowtracker-sync --remote \
 - Cadena de paddings a 390 en Crédito: 16 + 24 + 16 + 16 = **72 por lado**.
 - Tira de subpestañas en Análisis a 390: **449 → 390**; su contenido mide 939.
 - Suites: **860 unitarias** en 71 archivos, **39 del relay**. `qa:phone` **23
-  checks**, `qa:behavior` **69**, `qa:kit` **31**, `qa:a11y` **118**, `qa:empty` **5**, `qa:respiro` 1.
+  checks**, `qa:behavior` **70**, `qa:kit` **31**, `qa:a11y` **118**, `qa:empty` **5**, `qa:respiro` 1.
 - `#gastos/movimientos` a 402 con su documento real: primer gasto y=1065 →
   **765**; cabecera 412 → 253; grupo vacío 210 → 69.
 - Botón deshabilitado, contraste compuesto: **1.0 en claro** y 15.86 en oscuro
