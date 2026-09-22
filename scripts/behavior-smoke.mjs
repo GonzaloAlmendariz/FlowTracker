@@ -258,7 +258,7 @@ try {
       const m = new RegExp(`${rotulo}\\s*\\|\\s*S/\\s*([\\d,]+\\.\\d{2})`, "i").exec(texto);
       return m ? Math.round(Number(m[1].replace(/,/g, "")) * 100) : 0;
     };
-    return { deuda: cifra("DEUDA ACTUAL"), esteMes: cifra("PAGO DE ESTE MES"), proximo: cifra("PAGO DEL PRÓXIMO"), futuras: cifra("CUOTAS FUTURAS") };
+    return { deuda: cifra("DEUDA ACTUAL"), esteMes: cifra("PAGO DE ESTE MES"), proximo: cifra("PAGO DEL PRÓXIMO"), futuras: cifra("ADELANTE") };
   });
   const sueltoPEN = () => page.getByLabel(/^Deuda inicial de .* en PEN$/);
   const CUOTA = 75967;

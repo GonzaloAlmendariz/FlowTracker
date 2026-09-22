@@ -366,6 +366,15 @@ export const futureInstallmentBalance = (doc: ProfileDocument, cardId: string, t
   for (const charge of cardCharges(doc, cardId, lane)) {
     if (compareISO(charge.billedOn, nextClose) > 0) future += charge.amountMinor;
   }
+  /* La parte SUELTA de la apertura también puede caer después del siguiente
+     cierre, y no es un cargo de `cardCharges`. Sin esto se quedaba en el
+     residuo de «pago del próximo» y una deuda que se paga dentro de dos
+     meses aparecía junto a la que se paga el mes que viene. Medido con su
+     Visa Clásica (cierra 21, paga 15): una deuda del 22 de setiembre la
+     cobra el cierre del 21 de OCTUBRE y se paga el 15 de noviembre. */
+  if (compareISO(statementCloseOf(card.openingAsOf, card.closingDay), nextClose) > 0) {
+    future += cardOpeningDebtForCurrency(card, lane);
+  }
   const headroom = cardDebt(doc, cardId, undefined, lane) - currentStatementBalance(doc, cardId, today, lane);
   return Math.max(0, Math.min(future, headroom));
 };
@@ -380,6 +389,28 @@ export const nextStatementAccruing = (doc: ProfileDocument, cardId: string, toda
   const current = currentStatementBalance(doc, cardId, today, lane);
   const future = futureInstallmentBalance(doc, cardId, today, lane);
   return Math.max(0, debt - current - future);
+};
+
+/** Cuándo se paga el estado de cuenta que cerró en una fecha dada.
+ *
+ *  Es el primer día de pago ESTRICTAMENTE posterior al cierre. Hacía falta
+ *  como función propia porque cada casilla de la tarjeta se paga en una
+ *  fecha distinta y hasta ahora ninguna la decía: «pago de este mes» y «pago
+ *  del próximo» se leían como si fueran el mismo mes corrido, cuando pueden
+ *  estar separadas por uno entero. */
+export const dueDateForClose = (closeISO: string, dueDay: number): string => {
+  const mismoMes = dayInMonthOf(closeISO, dueDay);
+  return compareISO(mismoMes, closeISO) > 0 ? mismoMes : dayInMonthOf(addMonths(closeISO, 1), dueDay);
+};
+
+/** El último cierre que YA ocurrió: el que facturó lo que está por pagarse.
+ *
+ *  Cuando hoy ES el día de cierre, ese cierre ya cuenta. Restar un mes sin
+ *  mirarlo daba una fecha de pago PASADA —«se paga el 15-set.» un 21 de
+ *  setiembre— justo en las tarjetas que cierran hoy. */
+export const lastStatementClose = (today: string, closingDay: number): string => {
+  const proximo = statementCloseOf(today, closingDay);
+  return compareISO(proximo, today) <= 0 ? proximo : addMonths(proximo, -1);
 };
 
 export const nextDueDate = (doc: ProfileDocument, cardId: string, today = todayISO()): string | undefined => {
