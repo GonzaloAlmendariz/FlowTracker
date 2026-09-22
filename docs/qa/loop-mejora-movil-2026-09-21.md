@@ -63,7 +63,7 @@ nada sale como «arreglado» sin que quitarlo ponga algo en rojo.
 | E14 `viewport-fit=cover` | ☑ `9a626d6` — sin él las zonas seguras valían 0 |
 | E8 Panorama desalineado | ☐ no reproducido |
 | E9 «Pago del próximo» sin fecha | ☑ `c0dfca0` — cada casilla dice su fecha; «Más adelante» |
-| E10 Barrido de pulido, ruta por ruta | **◐ EN CURSO** — 4 rutas: `22683e1` `dc6131e` `1adb9fb` `4472922` |
+| E10 Barrido de pulido, ruta por ruta | **◐ EN CURSO** — 5 rutas: `22683e1` `dc6131e` `1adb9fb` `4472922` `0e7c5dd` |
 
 ## SIGUIENTE: E10 — barrido de pulido, una ruta por tick
 
@@ -165,6 +165,19 @@ src/components/*.tsx` los encontró los cuatro de una vez. Cualquier renglón
 que acompañe a un número y no salga del documento es decorado con forma de
 dato.
 
+### `#cuentas/resumen` — CERRADA, `0e7c5dd`, NO LA REHAGAS
+
+La banda de cifras medía 441 de 874 y la primera cuenta caía en y=747. El
+arreglo del primer tick no llegaba: `.domain-kpis:has(> :nth-child(4))` vale
+(0,2,0) y `.domain-kpis` (0,1,0), así que las bandas de CUATRO seguían
+apiladas mientras las de tres ya iban en dos columnas. Alcanzó a cinco rutas.
+
+**La lección, y es la trampa vieja con otra cara:** el arreglo se escribió
+con el nombre a secas y la regla que lo vencía usaba `:has()`. No basta
+comprobar la ruta donde se encontró el defecto — hay que BARRER todas las
+rutas midiendo la propiedad, que es lo que destapó que `#analisis/indicadores`
+y `#credito/resumen` (siete casillas apiladas) tenían el mismo problema.
+
 **Queda anotado, sin cerrar:** esa ruta abre con un párrafo de instrucciones
 («Organiza primero categorías amplias y, dentro de ellas…», `taxonomy-intro`
 en `Planner.tsx:91`). Es un bloque de consejo, y su estándar los prohíbe.
@@ -248,7 +261,7 @@ npx --yes wrangler@4.113.0 d1 execute flowtracker-sync --remote \
 
 - Cadena de paddings a 390 en Crédito: 16 + 24 + 16 + 16 = **72 por lado**.
 - Tira de subpestañas en Análisis a 390: **449 → 390**; su contenido mide 939.
-- Suites: **827 unitarias** en 66 archivos, **39 del relay**. `qa:phone` **22
+- Suites: **827 unitarias** en 66 archivos, **39 del relay**. `qa:phone` **23
   checks**, `qa:behavior` **55**, `qa:empty` **5**, `qa:respiro` 1.
 - `#gastos/movimientos` a 402 con su documento real: primer gasto y=1065 →
   **765**; cabecera 412 → 253; grupo vacío 210 → 69.
