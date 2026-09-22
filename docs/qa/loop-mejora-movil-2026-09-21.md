@@ -453,13 +453,16 @@ hacer"»), 2026-09-22. Estado:
 4. Cuenta detrás de «Transferencia» y «Tarjeta de débito» — **dato suyo**.
 5. Metas — **acto suyo**.
 6. Medio en sus gastos — **dato suyo**.
-7. **Crear un gasto repartido entre categorías ← SIGUIENTE.**
-   `buildMovementInput` nunca escribe `splits`; sólo llegan por la demo y el
-   importador.
+7. ~~Crear un gasto repartido entre categorías~~ ☑ `6553ddd`. El diálogo
+   abre filas con categoría, monto y papelera, con la resta en vivo, DEBAJO de
+   la clasificación. De paso cayó una prueba floja que dependía del reloj.
 8. Postear una recurrencia — OJO: «nada se postea solo» es decisión suya del
    2026-09-19. Como mucho, una acción «registrarla ahora»; NO automático.
-9. Editar o borrar un gasto de la casa desde la lista
-   (`TransactionList.tsx:103`, `!household`).
+9. **Editar o borrar un gasto de la casa desde la lista ← SIGUIENTE**
+   (`TransactionList.tsx:103`, `!household`). OJO: el comentario de ahí
+   explica por qué está cerrado —borrar una pierna dejaría las dos mitades del
+   acto diciendo cosas distintas—, así que hay que deshacer el acto ENTERO por
+   su `linkId`, en los dos libros, o no tocarlo.
 
 **RESTO DE SU MENSAJE 1:** la CUOTA todavía no entra
 al presupuesto del ciclo de la casa. El libro compartido registra la lavadora
