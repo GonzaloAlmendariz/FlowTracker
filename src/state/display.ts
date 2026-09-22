@@ -5,7 +5,7 @@
 // are shown in major units (display only); the store keeps integer-minor truth.
 
 import { colorVar, iconComponentFor } from "../visual-kit/categoryVisual";
-import type { Cadence, Category, CategoryGroup, CreditCard, IncomeKind, IncomeSource, Installments, PaymentMedium, Profile, ProfileDocument, Registry, Split } from "../data/model";
+import type { Cadence, Category, CategoryGroup, CategorySplit, CreditCard, IncomeKind, IncomeSource, Installments, PaymentMedium, Profile, ProfileDocument, Registry, Split } from "../data/model";
 import { cardCurrencies, dailyTrend, instrumentOf, ledgerCurrency, movementCurrency, monthlyTrend as monthlyTrendSelector, statementCloseOf, totals as totalsSelector } from "../data/selectors";
 import { addMonths, datesInRange, financialMonthToDate, todayISO } from "../data/dates";
 import { parseMoneyToMinor, toMajor, type Minor, NO_FIGURE } from "../data/money";
@@ -380,6 +380,10 @@ export interface MovementForm {
   /** Raw user strings by profile id, in the profile's currency. Only read when
    *  `splitMode` is "custom". */
   splitAmounts?: Record<string, string>;
+  /** Una línea dividida entre CATEGORÍAS: en qué se gastó, no quién lo paga.
+   *  Con menos de dos filas con monto no hay reparto y el gasto va entero a su
+   *  categoría. */
+  categorySplits?: Array<{ categoryId: string; amount: string }>;
   /** Personal profile only: this expense is the house's, paid with your own money. It
    *  routes to `store.addHouseholdAdvance` instead of becoming an ordinary movement. */
   forHousehold?: boolean;
@@ -391,6 +395,34 @@ export interface MovementForm {
 // stored in the SAME minor unit as the money: dividing a weight expressed in soles
 // loses cents (1869:500 over 2369 pays out 1869.04 / 499.96), and a house ledger that
 // loses cents stops adding up between two people.
+/* El reparto de UNA línea entre varias categorías. Es otra cosa que el reparto
+ * de la casa entre personas —`buildSplit`, justo debajo— y por eso vive
+ * aparte: aquí se divide en QUÉ se gastó, allí en QUIÉN lo paga.
+ *
+ * El modelo lo soportaba desde ADR-0003, los selectores de análisis lo
+ * repartían y la fila ya lo dice desde `f20867c`, pero NADIE podía crear uno:
+ * llegaban sólo por la demo y por el importador de extractos. Una función con
+ * datos, con lectura y sin puerta de entrada. */
+const buildCategorySplits = (form: MovementForm, amountMinor: Minor, currency: string): CategorySplit[] | { error: string } | undefined => {
+  const rows = (form.categorySplits ?? []).filter((row) => row.categoryId && row.amount.trim());
+  if (rows.length < 2) return undefined;
+  const splits: CategorySplit[] = [];
+  let declared = 0;
+  for (const row of rows) {
+    const minor = parseMoneyToMinor(row.amount, currency);
+    if (minor == null || minor <= 0) return { error: "Revisa los montos del reparto entre categorías." };
+    splits.push({ categoryId: row.categoryId, amountMinor: minor });
+    declared += minor;
+  }
+  if (new Set(splits.map((split) => split.categoryId)).size !== splits.length) {
+    return { error: "Una categoría no puede aparecer dos veces en el reparto." };
+  }
+  if (declared !== amountMinor) {
+    return { error: "El reparto entre categorías tiene que sumar el total del gasto." };
+  }
+  return splits;
+};
+
 const buildSplit = (form: MovementForm, amountMinor: Minor, currency: string): Split | { error: string } | undefined => {
   if (!form.paidBy) return undefined;
   if (form.splitMode !== "custom") return { mode: "even" };
@@ -457,12 +489,16 @@ export const buildMovementInput = (form: MovementForm, doc: ProfileDocument): Mo
     const installments = planned;
     const creditSplit = buildSplit(form, amountMinor, selectedCurrency ?? CUR);
     if (creditSplit && "error" in creditSplit) return creditSplit;
-    return { kind: "expense", amountMinor, date: form.date, time, note, paymentMethod: "credit", cardId: form.cardId, cardCurrency: form.cardCurrency, categoryId: form.categoryId, behavior: form.behavior, installments, reimbursable: form.reimbursable || undefined, refundOf: form.refundOf, recurringRuleId: form.recurringRuleId, paidBy: form.paidBy || undefined, split: creditSplit };
+    const creditCategories = buildCategorySplits(form, amountMinor, selectedCurrency ?? CUR);
+    if (creditCategories && "error" in creditCategories) return creditCategories;
+    return { kind: "expense", amountMinor, date: form.date, time, note, paymentMethod: "credit", cardId: form.cardId, cardCurrency: form.cardCurrency, categoryId: form.categoryId, behavior: form.behavior, installments, splits: creditCategories, reimbursable: form.reimbursable || undefined, refundOf: form.refundOf, recurringRuleId: form.recurringRuleId, paidBy: form.paidBy || undefined, split: creditSplit };
   }
   if (!form.accountId) return { error: "Elige la cuenta de débito." };
   const debitSplit = buildSplit(form, amountMinor, selectedCurrency ?? CUR);
   if (debitSplit && "error" in debitSplit) return debitSplit;
-  return { kind: "expense", amountMinor, date: form.date, time, note, paymentMethod: "debit", accountId: form.accountId, categoryId: form.categoryId, behavior: form.behavior, paymentMedium: medium, instrumentId: form.instrumentId || undefined, reimbursable: form.reimbursable || undefined, refundOf: form.refundOf, recurringRuleId: form.recurringRuleId, paidBy: form.paidBy || undefined, split: debitSplit };
+  const debitCategories = buildCategorySplits(form, amountMinor, selectedCurrency ?? CUR);
+  if (debitCategories && "error" in debitCategories) return debitCategories;
+  return { kind: "expense", amountMinor, date: form.date, time, note, paymentMethod: "debit", accountId: form.accountId, categoryId: form.categoryId, behavior: form.behavior, paymentMedium: medium, instrumentId: form.instrumentId || undefined, splits: debitCategories, reimbursable: form.reimbursable || undefined, refundOf: form.refundOf, recurringRuleId: form.recurringRuleId, paidBy: form.paidBy || undefined, split: debitSplit };
 };
 
 /* Cómo se llama la cifra que la casa reparte en un ciclo.
