@@ -1647,7 +1647,11 @@ function AnalysisView({ tab, doc, monthKey, transactions, categories, netWorth, 
             hourChart={(
                 <Suspense fallback={<ChartLoading label="Cargando ritmo diario…" />}>
                   <BarChart
-                unit={unitSymbol} values={hourBands.map((amount) => amount / 100)} labels={hourBandLabels} highlight={peakHour >= 0 ? Math.floor(peakHour / 3) : undefined} label="Gasto por franja horaria" color="var(--color-data-outflow)" />
+                unit={unitSymbol} values={hourBands.map((amount) => amount / 100)} labels={hourBandLabels} highlight={peakHour >= 0 ? Math.floor(peakHour / 3) : undefined} label="Gasto por franja horaria" color="var(--color-data-outflow)"
+                /* La hora es un campo OPCIONAL al registrar, así que 24 franjas
+                   en cero no significan que no se gastó: significan que nadie
+                   anotó la hora. El renglón dice eso, que es lo accionable. */
+                emptyMessage="Ningún gasto de este ciclo tiene hora anotada. La hora es opcional al registrar; con ella, aquí aparece a qué horas se gasta." />
                 </Suspense>
             )}
             hourBuckets={hourBuckets}
