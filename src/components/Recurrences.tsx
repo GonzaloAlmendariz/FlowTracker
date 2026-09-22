@@ -71,7 +71,14 @@ export function RecurrencesView({ doc, type }: { doc: ProfileDocument; type: Rec
             : resumen.countedRules === resumen.totalRules ? "Equivalente mensual de todas tus reglas"
             : `Equivalente mensual de ${resumen.countedRules} de ${resumen.totalRules} reglas; sólo las de ${summaryCurrency}`}
         />
-        <KpiTile label="Reglas activas" value={String(rules.length)} detail={`Se repiten sin que las registres`} />
+        {/* «Se repiten sin que las registres» prometía que la app postea
+            sola, y NO lo hace: `materializeDueRecurringExpenses` existe y
+            está probada, pero no la llama nadie. La misma pantalla lo
+            desmiente dos paneles más abajo, donde hay un botón «Registrar
+            este gasto» y la frase «la app no te avisa por su cuenta si está
+            cerrada». Una regla dice QUÉ se repite; registrarlo sigue siendo
+            un acto de alguien, que es la decisión del producto. */}
+        <KpiTile label="Reglas activas" value={String(rules.length)} detail="Dicen qué se repite; registrar cada una sigue siendo tuyo" />
         <KpiTile label="En el pronóstico" value={String(forecastable.length)} detail="Con fecha y cuenta declarada" />
       </div>
 
@@ -135,6 +142,7 @@ function RuleRow({ rule, doc, today }: { rule: RecurringRule; doc: ProfileDocume
   const [confirming, setConfirming] = useState(false);
   const next = nextOccurrence(rule, today);
   const accountName = doc.accounts.find((account) => account.id === rule.accountId)?.name;
+  const cardName = doc.creditCards.find((card) => card.id === rule.cardId)?.name;
   const categoryName = rule.type === "expense"
     ? doc.categories.find((category) => category.id === rule.categoryId)?.name
     : doc.incomeSources.find((source) => source.id === rule.sourceId)?.name;
@@ -151,9 +159,16 @@ function RuleRow({ rule, doc, today }: { rule: RecurringRule; doc: ProfileDocume
           ? <span>Próxima: {nextDateLabel.format(new Date(`${next}T12:00:00`))}</span>
           : <span className="rule-undated">Sin fecha</span>}
         {categoryName && <span className="rule-category">{categoryName}</span>}
+        {/* Una regla pagada con TARJETA no tiene cuenta y está completa: el
+            sol sale cuando se paga el estado de cuenta, no cuando se
+            consume, y por eso el pronóstico de caja la salta —contarla
+            aquí y en el pago de la tarjeta gastaría el mismo sol dos
+            veces—. Decirle «Sin cuenta» la trataba de mal configurada. */}
         {accountName
           ? <span>{rule.type === "income" ? "Entra a" : "Sale de"} {accountName}</span>
-          : <span className="rule-undated">Sin cuenta · fuera del pronóstico</span>}
+          : cardName
+            ? <span>Se paga con {cardName} · la caja la mueve el estado de cuenta</span>
+            : <span className="rule-undated">Sin cuenta · fuera del pronóstico</span>}
         <button
           id={`remove-rule-${rule.id}`}
           className="row-action"
