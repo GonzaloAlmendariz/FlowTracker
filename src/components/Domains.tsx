@@ -333,7 +333,17 @@ function AccountActivity({ activity, accounts, accountId, onAccountChange }: {
   accountId: string;
   onAccountChange: (accountId: string) => void;
 }) {
-  const filtered = accountId === "all" ? activity : activity.filter((item) => item.accountIds.includes(accountId));
+  /* Filtrar por una cuenta también RECORTA LAS PIERNAS a las de esa cuenta.
+     Antes la fila enseñaba las dos: con «Efectivo» elegido, una
+     transferencia de Efectivo a Cuenta soles mostraba «Salida · Efectivo
+     −S/ 200.00» y debajo «Ingreso · Cuenta soles +S/ 200.00». Esa segunda
+     pierna no le pasó a Efectivo, y en una vista que se titula con el
+     nombre de una cuenta uno suma lo que ve: las cifras a la vista daban
+     +S/ 500.00 cuando Efectivo se movió +S/ 300.00. El encabezado de la
+     fila sigue diciendo el recorrido completo —«Efectivo → Cuenta
+     soles»—, así que no se pierde de dónde a dónde fue. */
+  const filtered = (accountId === "all" ? activity : activity.filter((item) => item.accountIds.includes(accountId)))
+    .map((item) => accountId === "all" ? item : { ...item, legs: item.legs.filter((leg) => leg.accountId === accountId) });
   const selectedAccount = accounts.find((account) => account.id === accountId);
   return (
     <section className="account-activity" aria-labelledby="account-activity-title">
