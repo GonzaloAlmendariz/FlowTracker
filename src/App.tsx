@@ -81,11 +81,11 @@ import {
 } from "./state/display";
 import { accrualVsCash, cardViews, netWorthView, type AccrualCashView, type CurrencyAmount } from "./state/views";
 import { activeCurrencies, averageMonthlyExpense, convertDocumentTo, budgetPulseByGroup, cashTrajectory, categoryConcentration, expenseCoverageTrend, expensesByHour, fixedCommitments, goalFundingPace, incomeSourceConcentration, incomeTimingProfile, knownCashEventKindLabel, knownCashForecast, liquidBalancesByCurrency, monthComparison, monthlyCardFlow, monthlyCashLowPoints, monthlyCommitmentBurden, monthlyExpenseActivity, monthlyExpenseStructure, monthlyGoalFunding, monthlyIncomeStructure, monthlyMarginTrend, monthlySpendingDeviation, netWorthCompositionTrend, netWorthTrend, spendingByMedium, spendingDayConcentration, spendingPace, spendingPressureMatrix, totals as ledgerTotals, weeklyCashFlowProfile } from "./data/selectors";
-import { factOr, formatMoney, parseMoneyToMinor } from "./data/money";
+import { NO_FIGURE, factOr, formatMoney, parseMoneyToMinor } from "./data/money";
 import { colorVar } from "./visual-kit/categoryVisual";
 import { byCategory, houseIncomeNotice, householdAgreementsOf, householdContributions, householdCardChannels, householdContributionDues, householdCyclePlan, householdFund, householdFunding, personalMargin, upcomingDues, householdMonth, householdPositions, householdSettlementCoverage } from "./data/selectors";
 import { financialMonthKeyOf, financialMonthRange, isWithinRange, localNoon, todayISO } from "./data/dates";
-import { dateLong, dayMonthLabel, financialMonthLabel, monthLabelLong, monthLabelShort } from "./data/format";
+import { dateLong, dayMonthLabel, financialMonthLabel, monthLabelLong, monthLabelShort, sharePercentLabel } from "./data/format";
 import { guidance, disclaimerFor, GUIDANCE_DISCLAIMER, type GuidanceItem } from "./lib/guidance";
 import type { ManualFxRate, Profile, ProfileDocument, Registry } from "./data/model";
 import { parseBackup } from "./data/schema";
@@ -977,11 +977,11 @@ function Overview({ tab, doc, monthKey, transactions, categories, totals, househ
   const calendarMetrics = (
     <section className="metrics-strip" aria-label="Resumen del mes">
       <MoneyMetric label="Ingresos" value={totals.income} direction="up" detail={totals.income ? "ingresos del periodo" : "sin fuentes todavía"} formatValue={(value) => currency.format(value)} />
-      <MoneyMetric label="Gastos" value={totals.expense} direction="down" detail={totals.expense ? (totals.income > 0 ? `${Math.round((totals.expense / totals.income) * 100)}% de los ingresos` : "sin ingresos este mes") : "sin gastos todavía"} formatValue={(value) => currency.format(value)} />
+      <MoneyMetric label="Gastos" value={totals.expense} direction="down" detail={totals.expense ? (totals.income > 0 ? `${sharePercentLabel((totals.expense / totals.income) * 100)} de los ingresos` : "sin ingresos este mes") : "sin gastos todavía"} formatValue={(value) => currency.format(value)} />
       {/* Con gasto registrado, «cuánto de eso es fijo» es un hecho que
           existe, y su valor puede ser cero: ahí el cero se imprime. Sin
           ningún gasto no hay reparto del que hablar y vuelve el «—». */}
-      <MoneyMetric label="Fijo" value={totals.fixed} zeroIsReal={totals.expense > 0} detail={totals.expense ? `${Math.round((totals.fixed / Math.max(totals.expense, 1)) * 100)}% del gasto` : "sin compromisos"} formatValue={(value) => currency.format(value)} />
+      <MoneyMetric label="Fijo" value={totals.fixed} zeroIsReal={totals.expense > 0} detail={totals.expense ? `${sharePercentLabel((totals.fixed / Math.max(totals.expense, 1)) * 100)} del gasto` : "sin compromisos"} formatValue={(value) => currency.format(value)} />
       <MoneyMetric label="Flexible" value={totals.flexible} zeroIsReal={totals.expense > 0} detail={totals.flexible ? "aún en movimiento" : "sin gasto flexible"} formatValue={(value) => currency.format(value)} />
     </section>
   );
@@ -1105,7 +1105,7 @@ function AnalysisView({ tab, doc, monthKey, transactions, categories, netWorth, 
   const rangeIncome = rangeTrend.reduce((sum, point) => sum + point.income, 0);
   const rangeExpense = rangeTrend.reduce((sum, point) => sum + point.expense, 0);
   const rangeMargin = rangeIncome - rangeExpense;
-  const rangeSavingsRate = rangeIncome > 0 ? Math.round((rangeMargin / rangeIncome) * 100) : 0;
+  const rangeSavingsRate = rangeIncome > 0 ? sharePercentLabel((rangeMargin / rangeIncome) * 100) : NO_FIGURE;
   const peakExpense = rangeTrend.reduce<TrendPoint | null>((peak, point) => !peak || point.expense > peak.expense ? point : peak, null);
   const cumulativeMargin = rangeTrend.reduce<number[]>((series, point) => {
     series.push((series.at(-1) ?? 0) + point.income - point.expense);
@@ -1203,7 +1203,7 @@ function AnalysisView({ tab, doc, monthKey, transactions, categories, netWorth, 
   const mediumRefundOffsets = Math.abs(byMedium.filter((medium) => medium.amountMinor < 0).reduce((sum, medium) => sum + medium.amountMinor, 0));
   const mediumSegments = positiveByMedium.map((medium, index) => ({ label: mediumKeyLabel(medium.key, medium.label), value: medium.amountMinor / 100, color: MEDIUM_CHART_COLORS[index % MEDIUM_CHART_COLORS.length] }));
   const leadMedium = positiveByMedium[0];
-  const leadMediumShare = leadMedium && byMediumTotal > 0 ? Math.round((leadMedium.amountMinor / byMediumTotal) * 100) : 0;
+  const leadMediumShare = leadMedium && byMediumTotal > 0 ? sharePercentLabel((leadMedium.amountMinor / byMediumTotal) * 100) : NO_FIGURE;
   const peakHourAmount = Math.max(...hourBuckets, 0);
   const peakHour = peakHourAmount > 0 ? hourBuckets.indexOf(peakHourAmount) : -1;
   const hourBands = Array.from({ length: 8 }, (_, index) => hourBuckets.slice(index * 3, index * 3 + 3).reduce((sum, amount) => sum + amount, 0));
@@ -1408,10 +1408,10 @@ function AnalysisView({ tab, doc, monthKey, transactions, categories, netWorth, 
           insightItems={trendHorizon === "month" ? [
             { id: "opening-cash", icon: IconWallet, label: "Saldo inicial", value: factOr(hasHoldings, <AnimatedNumber value={cashOpening} format={(value) => analysisFormat.format(value)} />), detail: hasHoldings ? "cuentas líquidas al iniciar el periodo" : "aún no registras ninguna cuenta", negative: cashOpening < 0 },
             { id: "closing-cash", icon: IconBalance, label: "Saldo al cierre", value: factOr(hasHoldings, <AnimatedNumber value={cashClosing} format={(value) => analysisFormat.format(value)} />), detail: hasHoldings ? `${cashDelta >= 0 ? "+" : ""}${analysisFormat.format(cashDelta)} durante el periodo` : "sin cuentas no hay saldo que seguir", negative: cashClosing < 0 },
-            { id: "spent", icon: IconOutflow, label: "Gasto acumulado", value: factOr(cashExpense !== 0, <AnimatedNumber value={cashExpense} format={(value) => analysisFormat.format(value)} />), detail: cashExpense === 0 ? "sin gastos registrados en el periodo" : rangeIncome > 0 ? `${Math.round((cashExpense / rangeIncome) * 100)}% de los ingresos` : "incluye débito y crédito" }
+            { id: "spent", icon: IconOutflow, label: "Gasto acumulado", value: factOr(cashExpense !== 0, <AnimatedNumber value={cashExpense} format={(value) => analysisFormat.format(value)} />), detail: cashExpense === 0 ? "sin gastos registrados en el periodo" : rangeIncome > 0 ? `${sharePercentLabel((cashExpense / rangeIncome) * 100)} de los ingresos` : "incluye débito y crédito" }
           ] : [
-            { id: "income", icon: IconInflow, label: "Ingresos", value: factOr(rangeIncome > 0, <AnimatedNumber value={rangeIncome} format={(value) => analysisFormat.format(value)} />), detail: rangeIncome === 0 ? "sin ingresos en el periodo" : rangeExpense > 0 ? `${Math.round((rangeIncome / rangeExpense) * 100)}% de los gastos` : "sin gastos en el periodo" },
-            { id: "margin", icon: IconBalance, label: "Margen", value: factOr(rangeIncome > 0 || rangeExpense > 0, <AnimatedNumber value={rangeMargin} format={(value) => analysisFormat.format(value)} />), detail: rangeIncome > 0 ? `${rangeSavingsRate}% de los ingresos` : rangeExpense > 0 ? "aún sin ingresos" : "sin movimientos en el periodo", negative: rangeMargin < 0 },
+            { id: "income", icon: IconInflow, label: "Ingresos", value: factOr(rangeIncome > 0, <AnimatedNumber value={rangeIncome} format={(value) => analysisFormat.format(value)} />), detail: rangeIncome === 0 ? "sin ingresos en el periodo" : rangeExpense > 0 ? `${sharePercentLabel((rangeIncome / rangeExpense) * 100)} de los gastos` : "sin gastos en el periodo" },
+            { id: "margin", icon: IconBalance, label: "Margen", value: factOr(rangeIncome > 0 || rangeExpense > 0, <AnimatedNumber value={rangeMargin} format={(value) => analysisFormat.format(value)} />), detail: rangeIncome > 0 ? `${rangeSavingsRate} de los ingresos` : rangeExpense > 0 ? "aún sin ingresos" : "sin movimientos en el periodo", negative: rangeMargin < 0 },
             { id: "peak-expense", icon: IconOutflow, label: "Pico de gasto", value: factOr(Boolean(peakExpense?.expense), <AnimatedNumber value={peakExpense?.expense ?? 0} format={(value) => analysisFormat.format(value)} />), detail: peakExpense?.expense ? `${grainLabel} ${peakExpense.detail ?? peakExpense.month}` : "sin gastos en el periodo" }
           ]}
           cumulativeEyebrow={`${trendHorizon === "month" ? "RECORRIDO" : "MARGEN"} · ${horizonLabel}`}
@@ -1618,7 +1618,7 @@ function AnalysisView({ tab, doc, monthKey, transactions, categories, netWorth, 
               value={expenseMovements >= 2 && leadMedium ? mediumKeyLabel(leadMedium.key, leadMedium.label) : "—"}
               detail={expenseMovements === 0 ? "Aún sin medios registrados"
                 : expenseMovements < 2 ? "Con un solo gasto no hay medios que comparar"
-                : leadMedium ? `${leadMediumShare}% · ${formatMoney(leadMedium.amountMinor, analysisCurrency)}` : "Aún sin medios registrados"} />
+                : leadMedium ? `${leadMediumShare} · ${formatMoney(leadMedium.amountMinor, analysisCurrency)}` : "Aún sin medios registrados"} />
             <KpiTile label="Movimientos de gasto" value={String(expenseMovements)} detail={`en ${monthLabelLong(monthKey)}`} />
           </>}
         >
@@ -1780,7 +1780,7 @@ function AnalysisView({ tab, doc, monthKey, transactions, categories, netWorth, 
                 value={diasConGasto.length >= 2 && masCaro ? dayMonthLabel(masCaro.date) : "—"}
                 detail={diasConGasto.length === 0 ? "Aún no hay días con gasto en el periodo"
                   : diasConGasto.length < 2 ? "Con un solo día de gasto no hay días que comparar"
-                  : `${formatMoney(masCaro.amountMinor, analysisCurrency)} · ${Math.round(masCaro.sharePercent)}% del gasto de 6 meses`} />;
+                  : `${formatMoney(masCaro.amountMinor, analysisCurrency)} · ${sharePercentLabel(masCaro.sharePercent)} del gasto de 6 meses`} />;
             })()}
           </>}
         >

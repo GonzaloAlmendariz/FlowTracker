@@ -5,6 +5,7 @@
 import { format } from "date-fns";
 import { es } from "date-fns/locale";
 import { financialMonthRange, localNoon, todayISO } from "./dates";
+import { NO_FIGURE } from "./money";
 
 /** La fecha que no se puede afirmar, con el mismo guión que el dinero.
  *
@@ -80,4 +81,27 @@ export const namesOfCounted = (names: string[], whenEmpty: string): string => {
   if (!named.length) return whenEmpty;
   const shown = named.slice(0, 3).join(" · ");
   return named.length > 3 ? `${shown} · +${named.length - 3} más` : shown;
+};
+
+/* La PARTE de un total, redondeada sin afirmar un absoluto.
+ *
+ * Con siete meses cerrados de gasto, la composición del año imprimía
+ * «Transporte · S/ 6.70 · 0%»: una categoría con gasto declarada como cero
+ * por ciento, con su propio monto impreso al lado contradiciéndola. Y las
+ * cuatro partes sumaban 99 %. El otro extremo es igual de falso: una parte de
+ * 99,6 % se imprime «100%» y convierte a la categoría en el gasto entero
+ * aunque debajo haya otras tres listadas.
+ *
+ * «Cero» y «cien» no son cifras redondeadas, son afirmaciones: nada y todo.
+ * El redondeo no tiene permiso para hacerlas cuando el valor no las cumple.
+ * En esos dos bordes la etiqueta lleva el signo de desigualdad, que es
+ * exactamente lo que se sabe. En el resto del recorrido redondear es correcto
+ * y se redondea. */
+export const sharePercentLabel = (sharePercent: number): string => {
+  if (!Number.isFinite(sharePercent)) return NO_FIGURE;
+  const rounded = Math.round(sharePercent);
+  if (rounded === 0 && sharePercent !== 0) return sharePercent > 0 ? "<1%" : ">-1%";
+  if (rounded === 100 && sharePercent < 100) return ">99%";
+  if (rounded === -100 && sharePercent > -100) return "<-99%";
+  return `${rounded}%`;
 };

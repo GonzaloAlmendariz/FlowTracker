@@ -869,6 +869,59 @@ try {
       && sinGasto.valor === "—" && /sin compromisos/.test(sinGasto.detalle ?? ""),
     { conGasto, sinGasto });
 
+  /* Una parte con monto nunca se imprime como cero por ciento.
+     Con siete meses cerrados de su libro, la composición del año decía
+     «Transporte · S/ 6.70 · 0%»: el monto impreso al lado desmentía al
+     porcentaje, y las cuatro partes sumaban 99 %. Cero y cien no son cifras
+     redondeadas, son afirmaciones —nada y todo— y el redondeo no tiene
+     permiso para hacerlas. La demo no ejerce el estado: todas sus categorías
+     pesan lo suficiente, así que hay que sembrarle una minúscula. */
+  await page.goto(`${baseUrl}/#analisis/tendencias`, { waitUntil: "networkidle" });
+  await page.waitForTimeout(500);
+  const claveParte = await page.evaluate(() => "flowtracker.v3.profile." + JSON.parse(localStorage.getItem("flowtracker.v3.registry")).activeProfileId);
+  const libroParte = await page.evaluate((clave) => localStorage.getItem(clave), claveParte);
+  const sembroParte = await page.evaluate((clave) => {
+    const doc = JSON.parse(localStorage.getItem(clave));
+    const gasto = doc.movements.find((m) => m.kind === "expense" && m.accountId);
+    if (!gasto) return null;
+    /* La dona agrupa de la quinta categoría en adelante en «Otros», así que
+       una migaja entre muchas categorías se esconde ahí y el estado no se
+       ejerce. El libro de Gonzalo tiene cuatro categorías y la cuarta es la
+       migaja: se reproduce dejando el libro con dos gastos grandes. */
+    const grandes = doc.movements.filter((m) => m.kind === "expense").sort((a, b) => b.amountMinor - a.amountMinor);
+    const primera = grandes[0];
+    const segunda = grandes.find((m) => m.categoryId && m.categoryId !== primera?.categoryId);
+    if (!primera || !segunda) return null;
+    const conservados = new Set([primera.id, segunda.id]);
+    doc.movements = doc.movements.filter((m) => m.kind !== "expense" || conservados.has(m.id));
+    const t = Date.now();
+    doc.categories.push({ id: "cat-migaja", name: "Migaja", colorRole: "gasto", iconKey: "outflow", createdAt: t, updatedAt: t });
+    doc.movements.push({ ...gasto, id: "gasto-migaja", amountMinor: 5, categoryId: "cat-migaja", note: "Migaja" });
+    localStorage.setItem(clave, JSON.stringify(doc));
+    return true;
+  }, claveParte);
+  let partes = { saltado: "el libro de la demo no tiene un gasto con cuenta" };
+  if (sembroParte) {
+    await page.reload({ waitUntil: "networkidle" });
+    await page.waitForTimeout(700);
+    await page.goto(`${baseUrl}/#analisis/tendencias`, { waitUntil: "networkidle" });
+    await page.waitForTimeout(700);
+    partes = await page.evaluate(() => {
+      const filas = [...document.querySelectorAll(".donut-legend-button")].map((n) => {
+        const t = n.innerText.split("\n").map((x) => x.trim()).filter(Boolean);
+        return { nombre: t[0], monto: t[1], parte: t[2] };
+      });
+      const conMonto = filas.filter((f) => /\d/.test(f.monto ?? "") && !/^S\/\s*0[.,]00$/.test(f.monto ?? ""));
+      return { filas, ceroConMonto: conMonto.filter((f) => f.parte === "0%"), migaja: filas.find((f) => f.nombre === "Migaja") };
+    });
+  }
+  await page.evaluate(([clave, original]) => localStorage.setItem(clave, original), [claveParte, libroParte]);
+  await page.reload({ waitUntil: "networkidle" });
+  await page.waitForTimeout(400);
+  record("a-share-with-money-in-it-is-never-printed-as-zero-percent",
+    Array.isArray(partes.filas) && partes.filas.length > 1 && partes.ceroConMonto.length === 0 && partes.migaja?.parte === "<1%",
+    { ceroConMonto: partes.ceroConMonto, migaja: partes.migaja, filas: partes.filas });
+
   await page.goto(`${baseUrl}/#cuentas/movimientos`, { waitUntil: "networkidle" });
   await page.waitForTimeout(500);
   const claveMov = await page.evaluate(() => "flowtracker.v3.profile." + JSON.parse(localStorage.getItem("flowtracker.v3.registry")).activeProfileId);

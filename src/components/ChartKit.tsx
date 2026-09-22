@@ -12,6 +12,7 @@ import {
   LineChart as RLineChart, Line, ComposedChart as RComposedChart, PieChart, Pie,
   XAxis, YAxis, CartesianGrid, Tooltip, ReferenceLine
 } from "recharts";
+import { sharePercentLabel } from "../data/format";
 
 const AXIS_FORMAT = new Intl.NumberFormat("es-PE", { notation: "compact", maximumFractionDigits: 1 });
 const VALUE_FORMAT = new Intl.NumberFormat("es-PE", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -840,9 +841,9 @@ export function DonutKit({ segments, unit = "S/", label = "Composición" }: { se
   const selectedAvailable = selectedSegment && segments.some((segment) => segment.label === selectedSegment) ? selectedSegment : null;
   const activeLabel = previewSegment ?? selectedAvailable;
   const activeSegment = activeLabel ? segments.find((segment) => segment.label === activeLabel) : undefined;
-  const activePercent = activeSegment ? Math.round((activeSegment.value / total) * 100) : null;
+  const activePercent = activeSegment ? sharePercentLabel((activeSegment.value / total) * 100) : null;
   return (
-    <Frame label={`${label}. Total ${unit} ${fmtValue(total)}. Principal ${lead?.label} ${Math.round((lead?.value / total) * 100)}%.`}>
+    <Frame label={`${label}. Total ${unit} ${fmtValue(total)}. Principal ${lead?.label} ${sharePercentLabel((lead?.value / total) * 100)}.`}>
       <div className="donut-layout">
         <div className="donut-wrap" style={{ width: CHART_GEOMETRY.donutSize, height: CHART_GEOMETRY.donutSize }}>
           <svg className="donut-track-layer" viewBox={`0 0 ${CHART_GEOMETRY.donutSize} ${CHART_GEOMETRY.donutSize}`} aria-hidden="true">
@@ -876,7 +877,7 @@ export function DonutKit({ segments, unit = "S/", label = "Composición" }: { se
                 EJES, S/ 6.70 se imprimía «S/ 6.7». Un eje puede abreviar
                 porque es una escala; una cifra no. */}
             <strong>{unit} {fmtValue(activeSegment?.value ?? total)}</strong>
-            {activePercent != null && <small>{activePercent}%</small>}
+            {activePercent != null && <small>{activePercent}</small>}
           </div>
         </div>
         <ol className="chart-legend donut-legend" aria-label={`Inspeccionar ${label.toLocaleLowerCase("es-PE")}`}>
@@ -886,7 +887,7 @@ export function DonutKit({ segments, unit = "S/", label = "Composición" }: { se
                 type="button"
                 className="donut-legend-button"
                 aria-pressed={selectedAvailable === s.label}
-                aria-label={`${selectedAvailable === s.label ? "Quitar destaque de" : "Destacar"} ${s.label}: ${unit} ${fmtValue(s.value)}, ${Math.round((s.value / total) * 100)}%`}
+                aria-label={`${selectedAvailable === s.label ? "Quitar destaque de" : "Destacar"} ${s.label}: ${unit} ${fmtValue(s.value)}, ${sharePercentLabel((s.value / total) * 100)}`}
                 onClick={() => setSelectedSegment((current) => current === s.label ? null : s.label)}
                 onPointerEnter={() => setPreviewSegment(s.label)}
                 onPointerLeave={() => setPreviewSegment(null)}
@@ -896,13 +897,13 @@ export function DonutKit({ segments, unit = "S/", label = "Composición" }: { se
                 <span className="legend-line" style={{ background: s.color }} aria-hidden="true" />
                 <span>{s.label}</span>
                 <strong>{unit} {fmtValue(s.value)}</strong>
-                <small>{Math.round((s.value / total) * 100)}%</small>
+                <small>{sharePercentLabel((s.value / total) * 100)}</small>
               </button>
             </li>
           ))}
         </ol>
       </div>
-      <SrTable caption={label} cols={["Categoría", "Monto", "%"]} rows={segments.map((s) => [s.label, `${unit} ${fmtValue(s.value)}`, `${Math.round((s.value / total) * 100)}%`])} />
+      <SrTable caption={label} cols={["Categoría", "Monto", "%"]} rows={segments.map((s) => [s.label, `${unit} ${fmtValue(s.value)}`, sharePercentLabel((s.value / total) * 100)])} />
     </Frame>
   );
 }

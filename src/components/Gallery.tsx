@@ -28,6 +28,7 @@ import {
 import { accountOptions, cardOptions, displayCategories, displayCategoryGroups, displayTransactions, type TrendHorizon } from "../state/display";
 import type { ProfileDocument } from "../data/model";
 import { monthKeyOf, todayISO } from "../data/dates";
+import { sharePercentLabel } from "../data/format";
 import { GUIDANCE_DISCLAIMER } from "../lib/guidance";
 
 // The eight governed domain hues (identity.json data-* / PDF paleta). `on` is the
@@ -504,10 +505,10 @@ export function Gallery({ doc }: { doc: ProfileDocument }) {
               insightItems={rng === "month" ? [
                 { id: "kit-opening", icon: IconBalance, label: "Saldo inicial", value: KIT_MONEY.format(kitCashBalance[0]), detail: "cuentas líquidas al iniciar" },
                 { id: "kit-closing", icon: IconBalance, label: "Saldo al cierre", value: KIT_MONEY.format(kitCashBalance.at(-1) ?? 0), detail: "saldo líquido registrado" },
-                { id: "kit-spent", icon: IconOutflow, label: "Gasto acumulado", value: KIT_MONEY.format(kitTrendExpense), detail: `${Math.round((kitTrendExpense / kitTrendIncome) * 100)}% de los ingresos` }
+                { id: "kit-spent", icon: IconOutflow, label: "Gasto acumulado", value: KIT_MONEY.format(kitTrendExpense), detail: `${sharePercentLabel((kitTrendExpense / kitTrendIncome) * 100)} de los ingresos` }
               ] : [
-                { id: "kit-income", icon: IconInflow, label: "Ingresos", value: KIT_MONEY.format(kitTrendIncome), detail: `${Math.round((kitTrendIncome / kitTrendExpense) * 100)}% de los gastos` },
-                { id: "kit-margin", icon: IconBalance, label: "Margen", value: KIT_MONEY.format(kitTrendMargin), detail: `${Math.round((kitTrendMargin / kitTrendIncome) * 100)}% de los ingresos`, negative: kitTrendMargin < 0 },
+                { id: "kit-income", icon: IconInflow, label: "Ingresos", value: KIT_MONEY.format(kitTrendIncome), detail: `${sharePercentLabel((kitTrendIncome / kitTrendExpense) * 100)} de los gastos` },
+                { id: "kit-margin", icon: IconBalance, label: "Margen", value: KIT_MONEY.format(kitTrendMargin), detail: `${sharePercentLabel((kitTrendMargin / kitTrendIncome) * 100)} de los ingresos`, negative: kitTrendMargin < 0 },
                 { id: "kit-peak", icon: IconOutflow, label: "Pico de gasto", value: KIT_MONEY.format(kitPeakExpense), detail: `${kitTrendGrain.toLowerCase()} ${horizonSeries.labels[kitPeakIndex]}` }
               ]}
               cumulativeEyebrow={`${rng === "month" ? "RECORRIDO" : "MARGEN"} · ${kitTrendHorizon}`}
