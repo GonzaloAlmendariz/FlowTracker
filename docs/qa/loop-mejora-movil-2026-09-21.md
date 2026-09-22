@@ -63,7 +63,7 @@ nada sale como «arreglado» sin que quitarlo ponga algo en rojo.
 | E14 `viewport-fit=cover` | ☑ `9a626d6` — sin él las zonas seguras valían 0 |
 | E8 Panorama desalineado | ☐ no reproducido |
 | E9 «Pago del próximo» sin fecha | ☑ `c0dfca0` — cada casilla dice su fecha; «Más adelante» |
-| E10 Barrido de pulido, ruta por ruta | **◐ EN CURSO** — 38 rutas, la última `bdd26e0` |
+| E10 Barrido de pulido, ruta por ruta | **◐ EN CURSO** — 39 rutas, la última `ae33e80` |
 
 ## SIGUIENTE: E10 — barrido de pulido, una ruta por tick
 
@@ -361,6 +361,16 @@ derrumbe y era el día en que empezó a registrar. `netWorthCompositionTrend`
 gana `observed` desde el ancla más temprana de cuentas, tarjetas O préstamos
 —una tarjeta basta para que haya balance—. Con esto, ninguna serie de
 Análisis presenta ya como cero los meses en que la app no sabía nada.
+
+### `#ingresos/recurrentes` sembrado — CERRADA, `ae33e80`, NO LA REHAGAS
+
+Una regla ANUAL decía «Próxima: 1 feb.» para una fecha de 2027: estando en
+setiembre de 2026 se lee como el febrero que ya pasó. `dayMonthMaybeYear`
+añade el año sólo cuando no es el de hoy.
+
+**El resto hereda bien los arreglos del lado de gastos** —la casilla ya no
+promete automatismo, el equivalente mensual declara «3 de 4 reglas; sólo las
+de PEN»— y la ausencia del botón de registro en Ingresos es deliberada.
 
 ### `#metas` con metas sembradas — CERRADA, `ab72f66`, NO LA REHAGAS
 
@@ -752,8 +762,8 @@ npx --yes wrangler@4.113.0 d1 execute flowtracker-sync --remote \
 
 - Cadena de paddings a 390 en Crédito: 16 + 24 + 16 + 16 = **72 por lado**.
 - Tira de subpestañas en Análisis a 390: **449 → 390**; su contenido mide 939.
-- Suites: **890 unitarias** en 78 archivos, **39 del relay**. `qa:phone` **23
-  checks**, `qa:behavior` **75**, `qa:hogar` **15**, `qa:ciclo` **6**, `qa:safari` **8**, `qa:corrupto` **4**, `qa:kit` **31**, `qa:a11y` **118**, `qa:empty` **5**, `qa:respiro` 1.
+- Suites: **894 unitarias** en 79 archivos, **39 del relay**. `qa:phone` **23
+  checks**, `qa:behavior` **76**, `qa:hogar` **15**, `qa:ciclo` **6**, `qa:safari` **8**, `qa:corrupto` **4**, `qa:kit` **31**, `qa:a11y` **118**, `qa:empty` **5**, `qa:respiro` 1.
 - `#gastos/movimientos` a 402 con su documento real: primer gasto y=1065 →
   **765**; cabecera 412 → 253; grupo vacío 210 → 69.
 - Botón deshabilitado, contraste compuesto: **1.0 en claro** y 15.86 en oscuro
