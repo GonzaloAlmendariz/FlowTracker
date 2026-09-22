@@ -2009,7 +2009,15 @@ function SettingsView({ tab, document, motion, compact, theme, startDayOfMonth, 
         <section className="paper-section route-surface settings-section">
           <SectionHeading eyebrow="EXPERIENCIA" title="Vista y movimiento" />
           <SettingRow icon={IconOverview} title="Tema oscuro" detail="Cambia entre claro y oscuro"><Toggle checked={theme === "dark"} onChange={(v) => setTheme(v ? "dark" : "light")} label="Activar tema oscuro" /></SettingRow>
-          <SettingRow icon={IconSettings} title="Movimiento funcional" detail="Reduce trazos y transiciones si lo necesitas"><Toggle checked={motion} onChange={setMotion} label="Activar movimiento" /></SettingRow>
+          {/* La descripción decía «Reduce trazos y transiciones si lo
+              necesitas», que es lo que pasa al APAGAR el interruptor, no al
+              encenderlo: el control está encendido cuando hay movimiento. Su
+              vecina de abajo describe el estado encendido —«Muestra más
+              movimientos por pantalla»— y su vecina de arriba es neutral, así
+              que ésta era la única que explicaba la posición contraria a la
+              que el interruptor muestra. Se dice lo que da encendido y, en la
+              misma frase, qué se gana apagándolo. */}
+          <SettingRow icon={IconSettings} title="Movimiento funcional" detail="Anima los cambios de pantalla; apágalo para una interfaz quieta"><Toggle checked={motion} onChange={setMotion} label="Activar movimiento" /></SettingRow>
           <SettingRow icon={IconFilter} title="Densidad compacta" detail="Muestra más movimientos por pantalla"><Toggle checked={compact} onChange={setCompact} label="Activar vista compacta" /></SettingRow>
         </section>
       </div>}
