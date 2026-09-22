@@ -63,7 +63,7 @@ nada sale como «arreglado» sin que quitarlo ponga algo en rojo.
 | E14 `viewport-fit=cover` | ☑ `9a626d6` — sin él las zonas seguras valían 0 |
 | E8 Panorama desalineado | ☐ no reproducido |
 | E9 «Pago del próximo» sin fecha | ☑ `c0dfca0` — cada casilla dice su fecha; «Más adelante» |
-| E10 Barrido de pulido, ruta por ruta | **◐ EN CURSO** — 28 rutas, la última `4a3a987` |
+| E10 Barrido de pulido, ruta por ruta | **◐ EN CURSO** — 29 rutas, la última `bfb9791` |
 
 ## SIGUIENTE: E10 — barrido de pulido, una ruta por tick
 
@@ -362,6 +362,26 @@ gana `observed` desde el ancla más temprana de cuentas, tarjetas O préstamos
 —una tarjeta basta para que haya balance—. Con esto, ninguna serie de
 Análisis presenta ya como cero los meses en que la app no sabía nada.
 
+### `#hogar/acuerdos` — CERRADA, `bfb9791`, NO LA REHAGAS
+
+Dos paneles uno encima del otro contestaban distinto a «¿el alquiler ya se
+registró?»: el de fechas lo daba por pagado y el plan decía «Todavía sin
+registrar». El panel de fechas acepta tres pruebas de pago; el plan miraba
+sólo `recurringRuleId`, que únicamente escribe `postRecurrence` — y como
+nada se postea solo, registrar a mano dejaba la regla eternamente sin
+registrar y el plan declaraba el 100% del gasto sin partida. Ahora las dos
+primeras pruebas viven en `movementsMeetingRule`, compartida.
+
+**TERCERA VEZ en este loop que dos varas para un mismo hecho acaban
+discrepando** (cobertura, carriles de tarjeta, y esto). Cuando dos
+superficies contesten la misma pregunta, la respuesta se escribe UNA vez.
+
+**Y el helper de pruebas volvió a morder igual:** descartaba
+`recurringRuleId` como antes descartaba `advanceFor`, así que la primera
+prueba medía un gasto suelto y pasaba por la razón equivocada. Al escribir
+una prueba sobre un campo poco usado, comprobar primero que el helper lo
+conserva.
+
 ### `#hogar/reparto` — CERRADA, `4a3a987`, NO LA REHAGAS
 
 Titulaba «Presupuesto del ciclo» una cifra que es `max(planeado, gastado)`:
@@ -593,7 +613,7 @@ npx --yes wrangler@4.113.0 d1 execute flowtracker-sync --remote \
 
 - Cadena de paddings a 390 en Crédito: 16 + 24 + 16 + 16 = **72 por lado**.
 - Tira de subpestañas en Análisis a 390: **449 → 390**; su contenido mide 939.
-- Suites: **865 unitarias** en 72 archivos, **39 del relay**. `qa:phone` **23
+- Suites: **870 unitarias** en 73 archivos, **39 del relay**. `qa:phone` **23
   checks**, `qa:behavior` **71**, `qa:hogar` **14**, `qa:kit` **31**, `qa:a11y` **118**, `qa:empty` **5**, `qa:respiro` 1.
 - `#gastos/movimientos` a 402 con su documento real: primer gasto y=1065 →
   **765**; cabecera 412 → 253; grupo vacío 210 → 69.
