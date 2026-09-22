@@ -77,7 +77,8 @@ import {
   type MovementForm,
   type TrendHorizon,
   type TrendPoint,
-  cycleFigureNaming
+  cycleFigureNaming,
+  installmentPlanOf
 } from "./state/display";
 import { accrualVsCash, cardViews, netWorthView, type AccrualCashView, type CurrencyAmount } from "./state/views";
 import { activeCurrencies, averageMonthlyExpense, convertDocumentTo, budgetPulseByGroup, cashTrajectory, categoryConcentration, expenseCoverageTrend, expensesByHour, fixedCommitments, goalFundingPace, incomeSourceConcentration, incomeTimingProfile, knownCashEventKindLabel, knownCashForecast, liquidBalancesByCurrency, monthComparison, monthlyCardFlow, monthlyCashLowPoints, monthlyCommitmentBurden, monthlyExpenseActivity, monthlyExpenseStructure, monthlyGoalFunding, monthlyIncomeStructure, monthlyMarginTrend, monthlySpendingDeviation, netWorthCompositionTrend, netWorthTrend, spendingByMedium, spendingDayConcentration, spendingPace, spendingPressureMatrix, totals as ledgerTotals, weeklyCashFlowProfile } from "./data/selectors";
@@ -87,7 +88,7 @@ import { byCategory, houseIncomeNotice, householdAgreementsOf, householdContribu
 import { financialMonthKeyOf, financialMonthRange, isWithinRange, localNoon, todayISO } from "./data/dates";
 import { dateLong, dayMonthLabel, financialMonthLabel, monthLabelLong, monthLabelShort, sharePercentLabel } from "./data/format";
 import { guidance, disclaimerFor, GUIDANCE_DISCLAIMER, type GuidanceItem } from "./lib/guidance";
-import type { ManualFxRate, Profile, ProfileDocument, Registry } from "./data/model";
+import type { Installments, ManualFxRate, Profile, ProfileDocument, Registry } from "./data/model";
 import { parseBackup } from "./data/schema";
 import {
   NAVIGATION,
@@ -414,6 +415,16 @@ export default function App() {
         const minor = raw?.trim() ? parseMoneyToMinor(raw, currency) : null;
         if (minor != null && minor > 0) shares[profileId] = minor;
       }
+      /* La lavadora de la casa se paga en doce igual que cualquier compra.
+         El plan se arma con la misma función que un gasto ordinario, contra
+         la tarjeta de SU libro: es su banco el que reparte los cargos. */
+      let planCuotas: Installments | undefined;
+      if (form.paymentMethod === "credit") {
+        const tarjeta = store.getSnapshot().document.creditCards.find((card) => card.id === form.cardId);
+        const planeado = installmentPlanOf(form, tarjeta, form.cardCurrency ?? tarjeta?.currency ?? currency);
+        if (planeado && "error" in planeado) return planeado.error;
+        planCuotas = planeado;
+      }
       const advanced = store.addHouseholdAdvance({
         sharedProfileId: household.id,
         payerProfileId: store.getSnapshot().registry.activeProfileId,
@@ -425,6 +436,7 @@ export default function App() {
         behavior: form.behavior,
         split: form.splitMode === "custom" && Object.keys(shares).length ? { mode: "custom", shares } : undefined,
         shareMedium: form.shareMedium,
+        installments: planCuotas,
         instrument: form.paymentMethod === "credit"
           ? { method: "credit", cardId: form.cardId, cardCurrency: form.cardCurrency }
           // The instrument the person picked travels too. Without it the medium
