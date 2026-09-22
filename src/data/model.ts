@@ -96,6 +96,20 @@ export interface OpeningInstallmentPlan {
   amountMinor: Minor;
   /** Cuántas cuotas faltan, incluida la primera que aún no se cobra. */
   count: number;
+  /** Declarado como gasto de la casa: estas cuotas las paga la casa, aunque la
+   *  tarjeta sea de una persona.
+   *
+   *  La lavadora de Gonzalo llegó por esta puerta y no por la del gasto nuevo:
+   *  cuando empezó a registrar, la compra ya estaba hecha y la declaró como
+   *  cuotas de apertura. Una cuota de apertura es DEUDA pura —sin categoría y
+   *  sin vínculo con ningún libro— así que no había forma de decir que era de
+   *  la casa.
+   *
+   *  Declararlo NO escribe nada en el libro privado: la deuda ya está en la
+   *  tarjeta y volver a anotarla la contaría dos veces. Lo que se escribe está
+   *  en el libro COMPARTIDO, y esta marca guarda su `linkId` para no poder
+   *  declararlo dos veces. */
+  forHousehold?: { profileId: string; categoryLabel: string; linkId: string; declaredAt: number };
   /** Mes del ESTADO DE CUENTA que cobra la primera cuota pendiente (YYYY-MM).
    *  Es el mes del CIERRE, no el del pago: con cierre el 4 y pago el 1, una
    *  cuota que se paga el 1 de noviembre la cobra el estado de octubre. */

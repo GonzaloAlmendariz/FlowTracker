@@ -78,7 +78,9 @@ import {
   type TrendHorizon,
   type TrendPoint,
   cycleFigureNaming,
-  installmentPlanOf
+  householdOf,
+  installmentPlanOf,
+  type OwnHousehold
 } from "./state/display";
 import { accrualVsCash, cardViews, netWorthView, type AccrualCashView, type CurrencyAmount } from "./state/views";
 import { activeCurrencies, averageMonthlyExpense, convertDocumentTo, budgetPulseByGroup, cashTrajectory, categoryConcentration, expenseCoverageTrend, expensesByHour, fixedCommitments, goalFundingPace, incomeSourceConcentration, incomeTimingProfile, knownCashEventKindLabel, knownCashForecast, liquidBalancesByCurrency, monthComparison, monthlyCardFlow, monthlyCashLowPoints, monthlyCommitmentBurden, monthlyExpenseActivity, monthlyExpenseStructure, monthlyGoalFunding, monthlyIncomeStructure, monthlyMarginTrend, monthlySpendingDeviation, netWorthCompositionTrend, netWorthTrend, spendingByMedium, spendingDayConcentration, spendingPace, spendingPressureMatrix, totals as ledgerTotals, weeklyCashFlowProfile } from "./data/selectors";
@@ -148,26 +150,6 @@ const sectionPanelIds: Partial<Record<RouteId, string>> = {
   tarjetas: "credit-panel",
   analisis: "analysis-panel",
   settings: "settings-panel"
-};
-
-export interface OwnHousehold { id: string; name: string; members: { id: string; name: string }[] }
-
-// The household this person belongs to, seen from their OWN profile. An advance is
-// recorded here and not in the shared book: you know your own Yape, your own card and
-// your own account — the house does not, and under ADR-0005 L46 must not.
-const householdOf = (registry: Registry): OwnHousehold | undefined => {
-  const active = registry.profiles.find((profile) => profile.id === registry.activeProfileId);
-  if (active?.kind !== "personal") return undefined;
-  const shared = registry.profiles.find((profile) => profile.kind === "shared" && (profile.linkedProfileIds ?? []).includes(active.id));
-  if (!shared) return undefined;
-  return {
-    id: shared.id,
-    name: shared.name.trim() || "la casa",
-    members: (shared.linkedProfileIds ?? [])
-      .map((id) => registry.profiles.find((profile) => profile.id === id))
-      .filter((profile): profile is Profile => Boolean(profile))
-      .map((profile) => ({ id: profile.id, name: profile.name.trim() || "Perfil" }))
-  };
 };
 
 interface Totals { income: number; expense: number; fixed: number; flexible: number; balance: number }

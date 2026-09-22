@@ -1802,3 +1802,92 @@ describe("adoptar lo que baja de la cuenta (ADR-0010)", () => {
     expect(store.getSnapshot().document.savingsAllocations).toHaveLength(1);
   });
 });
+
+/* Unas cuotas que YA venían con la tarjeta, declaradas como gasto de la casa.
+ *
+ * Es la puerta por la que entró el caso real: cuando Gonzalo empezó a
+ * registrar, la lavadora ya estaba comprada y la declaró como cuotas de
+ * apertura de su Mastercard, 3 × S/ 612.35 desde octubre. Una cuota de
+ * apertura es deuda pura —sin categoría y sin vínculo con ningún libro— así
+ * que no había forma de decir que era de la casa. */
+describe("unas cuotas de apertura se declaran de la casa", () => {
+  const setup = () => {
+    const store = freshStore();
+    const mine = store.getSnapshot().registry.activeProfileId;
+    store.createProfile("Rocco", "personal");
+    const rocco = store.getSnapshot().registry.profiles.find((p) => p.name === "Rocco")!.id;
+    store.createProfile("Casa", "shared", [mine, rocco]);
+    const casa = store.getSnapshot().registry.profiles.find((p) => p.name === "Casa")!.id;
+    expect(store.switchProfile(mine)).toBe(true);
+    expect(store.upsertCard({
+      name: "Mastercard", currency: "PEN", creditLimitMinor: 1_100_00, closingDay: 4, dueDay: 1,
+      openingDebtMinor: 183_705, openingAsOf: "2026-09-20",
+      openingInstallments: [{ id: "oi-lav", label: "Lavadora", currency: "PEN", amountMinor: 61_235, count: 3, startMonth: "2026-10" }]
+    })).toBe(true);
+    const card = store.getSnapshot().document.creditCards.find((c) => c.name === "Mastercard")!.id;
+    const casaCategory = (name: string) => store.householdCategories(casa).find((c) => c.name === name)!.id;
+    return { store, mine, casa, card, casaCategory };
+  };
+
+  it("escribe el par de la casa por lo que FALTA, repartido en tantos ciclos como cuotas", () => {
+    const { store, mine, casa, card, casaCategory } = setup();
+
+    expect(store.declareOpeningInstallmentsForHousehold({
+      cardId: card, planId: "oi-lav", sharedProfileId: casa, payerProfileId: mine,
+      sharedCategoryId: casaCategory("Mercado"), behavior: "flexible"
+    })).toBe(true);
+
+    expect(store.switchProfile(casa)).toBe(true);
+    const enLaCasa = store.getSnapshot().document.movements;
+    const gasto = enLaCasa.find((m) => m.kind === "expense")!;
+    const reintegro = enLaCasa.find((m) => m.kind === "transfer")!;
+    expect(gasto.amountMinor).toBe(183_705);
+    expect(gasto.kind === "expense" && gasto.householdSpread).toEqual({ count: 3, startCycle: "2026-10" });
+    expect(reintegro.amountMinor).toBe(183_705);
+    expect(reintegro.linkId).toBe(gasto.linkId);
+  });
+
+  it("NO toca el libro privado con un gasto nuevo: la deuda ya está en la tarjeta", () => {
+    const { store, mine, casa, card, casaCategory } = setup();
+    const antes = store.getSnapshot().document.movements.length;
+
+    expect(store.declareOpeningInstallmentsForHousehold({
+      cardId: card, planId: "oi-lav", sharedProfileId: casa, payerProfileId: mine,
+      sharedCategoryId: casaCategory("Mercado"), behavior: "flexible"
+    })).toBe(true);
+
+    expect(store.getSnapshot().document.movements).toHaveLength(antes);
+    const plan = store.getSnapshot().document.creditCards.find((c) => c.id === card)!.openingInstallments![0];
+    expect(plan.forHousehold?.profileId).toBe(casa);
+    expect(plan.forHousehold?.categoryLabel).toBe("Mercado");
+  });
+
+  /* Y el plan sobrevive a la creación de la tarjeta, que es donde se perdía:
+     `upsertCard` enumera campo por campo y éste se había quedado fuera, así
+     que una tarjeta creada con su plan nacía sin él. La rama de EDICIÓN hace
+     `...card` y no tenía el fallo — por ahí pasó el libro real, y por eso
+     nadie lo vio. */
+  it("una tarjeta creada con su plan de cuotas lo conserva", () => {
+    const store = freshStore();
+    expect(store.upsertCard({
+      name: "Visa", currency: "PEN", creditLimitMinor: 500_000, closingDay: 4, dueDay: 1,
+      openingDebtMinor: 100_000, openingAsOf: "2026-09-20",
+      openingInstallments: [{ id: "oi-x", label: "Lavadora", currency: "PEN", amountMinor: 61_235, count: 3, startMonth: "2026-10" }]
+    })).toBe(true);
+    const creada = store.getSnapshot().document.creditCards.find((c) => c.name === "Visa")!;
+    expect(creada.openingInstallments).toEqual([
+      { id: "oi-x", label: "Lavadora", currency: "PEN", amountMinor: 61_235, count: 3, startMonth: "2026-10" }
+    ]);
+  });
+
+  it("no se puede declarar dos veces", () => {
+    const { store, mine, casa, card, casaCategory } = setup();
+    const declarar = () => store.declareOpeningInstallmentsForHousehold({
+      cardId: card, planId: "oi-lav", sharedProfileId: casa, payerProfileId: mine,
+      sharedCategoryId: casaCategory("Mercado"), behavior: "flexible"
+    });
+    expect(declarar()).toBe(true);
+    expect(declarar()).toBe(false);
+    expect(store.getSnapshot().notice?.message).toMatch(/ya están declaradas/);
+  });
+});

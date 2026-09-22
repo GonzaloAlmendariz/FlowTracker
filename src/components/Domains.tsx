@@ -3,7 +3,7 @@ import { store } from "../state/useStore";
 import { accountActivityViews, accountLiquidityViews, accountViews, cardViews, commitmentsView, creditCostViews, goalCurrencySummaries, goalViews, netWorthView, overcommitViews, type AccountActivityView, type CreditCostView, type InstallmentPlanView, creditCalendarView} from "../state/views";
 import { averageMonthlyExpense, cardLedger, combinedTotal, householdMedia, netWorthByCurrency, netWorthTrend, pendingReceivablesByCurrency, receivables, statementCloseOf, type CardEntry } from "../data/selectors";
 import { NO_FIGURE, factOr, formatMoney, parseMoneyToMinor } from "../data/money";
-import { dateLabel } from "../state/display";
+import { dateLabel, householdOf } from "../state/display";
 import { addMonths, compareISO, dayInMonthOf, dayOfMonth, statementMonthForDue, todayISO } from "../data/dates";
 import type { ColorRole, OpeningInstallmentPlan, Profile, ProfileDocument } from "../data/model";
 import { IconAdd, IconContinue, IconDelete, IconInflow, IconOutflow, IconTransactions, IconTune } from "../visual-kit/icons";
@@ -550,8 +550,24 @@ export function CreditView({ doc, tab = "resumen", shared = false, monthKey, mem
 // owe today"; this answers "what do I already owe from here on", which the statement
 // balance cannot show: an installment purchase consumes the line on day one but bills
 // one quota at a time.
+/* Lo que hace falta para declarar unas cuotas de la casa: sus categorías —que
+ * viven en el libro compartido, no en éste— y el acto. Ausente cuando no hay
+ * casa, y entonces la fila no ofrece nada. */
+interface HouseholdDeclaration {
+  categories: { id: string; name: string }[];
+  declare: (cardId: string, planId: string, categoryId: string) => boolean;
+}
+
 function CreditCommitmentsView({ doc }: { doc: ProfileDocument }) {
   const view = commitmentsView(doc);
+  const casa = householdOf(store.getSnapshot().registry);
+  const household: HouseholdDeclaration | undefined = casa ? {
+    categories: store.householdCategories(casa.id).map((category) => ({ id: category.id, name: category.name })),
+    declare: (cardId, planId, categoryId) => store.declareOpeningInstallmentsForHousehold({
+      cardId, planId, sharedProfileId: casa.id, payerProfileId: store.getSnapshot().registry.activeProfileId,
+      sharedCategoryId: categoryId, behavior: "flexible"
+    })
+  } : undefined;
   const costs = creditCostViews(doc);
   const [currency, setCurrency] = useState<string | null>(null);
   const currencies = [...new Set([...view.byMonth, ...costs].map((entry) => entry.currency))];
@@ -667,7 +683,7 @@ function CreditCommitmentsView({ doc }: { doc: ProfileDocument }) {
             <div className="panel-body">
               {lanePlans.length ? (
                 <div className="plan-list">
-                  {lanePlans.map((plan) => <InstallmentPlanRow key={plan.movementId} plan={plan} />)}
+                  {lanePlans.map((plan) => <InstallmentPlanRow key={plan.movementId} plan={plan} household={household} />)}
                 </div>
               ) : (
                 <div className="panel-empty">
@@ -728,11 +744,19 @@ function CreditCostRow({ cost }: { cost: CreditCostView }) {
   );
 }
 
-function InstallmentPlanRow({ plan }: { plan: InstallmentPlanView }) {
+/* Unas cuotas que YA venían con la tarjeta pueden ser de la casa, y hasta hoy
+ * no había forma de decirlo: una cuota de apertura es deuda pura, sin
+ * categoría y sin vínculo con ningún libro. Es la puerta por la que entró el
+ * caso real —la lavadora ya estaba comprada cuando empezó a registrar— y la
+ * única que el camino del gasto nuevo no alcanza. */
+function InstallmentPlanRow({ plan, household }: { plan: InstallmentPlanView; household?: HouseholdDeclaration }) {
+  const [eligiendo, setEligiendo] = useState(false);
+  const puedeDeclarar = Boolean(plan.openingPlan && household && !plan.householdLabel);
   return (
     <article className="plan-row">
       <header>
         <strong>{plan.label}</strong>
+        {plan.householdLabel && <span className="pay-badge household">Para la casa · {plan.householdLabel}</span>}
         <span className="plan-remaining">{plan.remainingLabel}</span>
       </header>
       <ProgressTrack
@@ -753,6 +777,28 @@ function InstallmentPlanRow({ plan }: { plan: InstallmentPlanView }) {
         <span className="plan-card">{plan.cardName}</span>
         {plan.interestFree ? <span className="plan-free">Sin intereses</span> : plan.interestLabel && <span>Interés {plan.interestLabel}</span>}
       </footer>
+      {puedeDeclarar && !eligiendo && (
+        <button type="button" className="button-secondary" onClick={() => setEligiendo(true)}>Es de la casa</button>
+      )}
+      {puedeDeclarar && eligiendo && household && (
+        <form className="plan-household-form" onSubmit={(event) => {
+          event.preventDefault();
+          const categoryId = new FormData(event.currentTarget).get("categoria");
+          if (typeof categoryId !== "string" || !categoryId) return;
+          if (household.declare(plan.openingPlan!.cardId, plan.openingPlan!.planId, categoryId)) setEligiendo(false);
+        }}>
+          <label className="field">
+            <span>Qué gasto de la casa es</span>
+            <select name="categoria" defaultValue={household.categories[0]?.id ?? ""} aria-label="Categoría de la casa">
+              {household.categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}
+            </select>
+          </label>
+          <div className="plan-household-actions">
+            <button type="button" className="button-secondary" onClick={() => setEligiendo(false)}>Cancelar</button>
+            <button type="submit" className="button-primary">Declararlo</button>
+          </div>
+        </form>
+      )}
     </article>
   );
 }

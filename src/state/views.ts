@@ -466,6 +466,12 @@ export interface InstallmentPlanView {
   interestLabel?: string;
   /** True for a "cuotas sin intereses" plan: the quotas add up to the purchase price. */
   interestFree: boolean;
+  /** Cuando estas cuotas ya venían con la tarjeta: el plan y la tarjeta, para
+   *  poder declararlas de la casa. Una compra registrada aquí no lo necesita:
+   *  ésa ya se declara al registrarla. */
+  openingPlan?: { cardId: string; planId: string };
+  /** Declarado gasto de la casa: el tipo de gasto, como lo llama la casa. */
+  householdLabel?: string;
   nextDueLabel?: string;
   /** Cuándo se PAGA esa cuota, en ISO. La pantalla lo formatea con el mismo
    *  `dateLabel` que las demás fechas de Crédito, para que la misma fecha no
@@ -537,9 +543,24 @@ export const commitmentsView = (doc: ProfileDocument, horizonMonths = 12, today 
       interestLabel: plan.interestMinor > 0 ? formatMoney(plan.interestMinor, plan.currency) : undefined,
       interestFree: plan.interestMinor === 0,
       nextDueLabel: plan.nextDueMonth ? monthLabelOf(plan.nextDueMonth) : undefined,
+      ...planDeApertura(doc, plan.movementId),
       nextPaidOn: plan.nextPaidOn
     }))
   };
+};
+
+/* Un plan que YA venía con la tarjeta se identifica por su `movementId`:
+ * `cardCharges` lo emite como «apertura:<id del plan>» y no hay movimiento
+ * detrás, porque no lo hay — es deuda que la tarjeta ya traía. De ahí salen la
+ * tarjeta, el plan y, si se declaró, el tipo de gasto de la casa. */
+const planDeApertura = (doc: ProfileDocument, movementId: string): { openingPlan?: { cardId: string; planId: string }; householdLabel?: string } => {
+  if (!movementId.startsWith("apertura:")) return {};
+  const planId = movementId.slice("apertura:".length);
+  for (const card of doc.creditCards.filter(live)) {
+    const plan = (card.openingInstallments ?? []).find((candidate) => candidate.id === planId);
+    if (plan) return { openingPlan: { cardId: card.id, planId }, householdLabel: plan.forHousehold?.categoryLabel };
+  }
+  return {};
 };
 
 // ---- Crédito › costo de financiamiento -----------------------------------------
