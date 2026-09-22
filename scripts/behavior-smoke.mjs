@@ -1237,6 +1237,31 @@ try {
   await page.getByRole("switch", { name: "Activar tema oscuro" }).click();
   await page.getByRole("switch", { name: "Activar movimiento" }).click();
   await page.getByRole("switch", { name: "Activar vista compacta" }).click();
+  /* Cada interruptor describe SU POSICIÓN ENCENDIDA, y lo que describe se
+     cumple. «Movimiento funcional» decía «Reduce trazos y transiciones si lo
+     necesitas», que es lo que pasa al APAGARLO: el control está encendido
+     cuando hay movimiento, y su vecina de abajo sí describe el estado
+     encendido. Era la única que explicaba la posición contraria a la que
+     muestra.
+
+     Se comprueba lo que se puede comprobar: con los tres encendidos, el
+     documento y el DOM tienen que estar en el estado que las descripciones
+     prometen. Una descripción al revés se nota porque el estado no casa. */
+  await page.evaluate(() => { location.hash = "settings/apariencia"; });
+  await page.waitForTimeout(400);
+  const interruptores = await page.evaluate(() => [...document.querySelectorAll(".setting-row")].map((fila) => ({
+    titulo: fila.querySelector("h3, strong, .setting-row-title")?.textContent?.trim() ?? fila.innerText.split("\n")[0].trim(),
+    detalle: fila.innerText.split("\n").slice(1).join(" ").trim(),
+    encendido: fila.querySelector('[role="switch"]')?.getAttribute("aria-checked") === "true"
+  })).filter((fila) => fila.detalle));
+  const movimiento = interruptores.find((fila) => /Movimiento/i.test(fila.titulo));
+  record("appearance-switch-describes-its-on-position",
+    interruptores.length === 3 && Boolean(movimiento)
+      // Describe lo que hace encendido, y si nombra la reducción la atribuye a apagarlo.
+      && /anima|movimiento|transicion/i.test(movimiento.detalle)
+      && (!/reduc|quiet/i.test(movimiento.detalle) || /ap[áa]g|desactiv/i.test(movimiento.detalle)),
+    interruptores);
+
   const preferences = await readActive();
   const preferenceDom = await page.evaluate(() => ({ theme: document.documentElement.dataset.theme, motion: document.documentElement.dataset.motion, density: document.documentElement.dataset.density }));
   record(
