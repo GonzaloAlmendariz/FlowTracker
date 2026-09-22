@@ -41,7 +41,12 @@ const seed = () => {
     /* Su tarjeta, porque la lavadora de la casa la paga con ella: sin una
        tarjeta en su libro el selector de cuotas no aparece y el check 8b no
        tiene qué medir. */
-    creditCards: [{ id: "visa", name: "Visa", currency: "PEN", creditLimitMinor: 800000, closingDay: 20, dueDay: 5, openingDebtMinor: 0, openingAsOf: d(1), colorRole: "other", iconKey: "card", updatedAt: now }],
+    creditCards: [{ id: "visa", name: "Visa", currency: "PEN", creditLimitMinor: 800000, closingDay: 20, dueDay: 5,
+      /* Y unas cuotas que YA venían con ella, que es como entró el caso real:
+         cuando empezó a registrar, la compra ya estaba hecha. */
+      openingDebtMinor: 227901, openingAsOf: d(1),
+      openingInstallments: [{ id: "oi-refri", label: "Refrigeradora", currency: "PEN", amountMinor: 75967, count: 3, startMonth: month }],
+      colorRole: "other", iconKey: "card", updatedAt: now }],
     movements: [{ kind: "income", id: "i1", amountMinor: 450000, date: d(1), accountId: "bcp", sourceId: "sueldo", createdAt: now, updatedAt: now }] }));
   localStorage.setItem("flowtracker.v3.profile.casa", JSON.stringify({ ...blank("casa"),
     accounts: [
@@ -325,6 +330,57 @@ record("a-house-expense-in-installments-keeps-its-plan",
   && cuotasDeLaCasa.piernasEnLaCasa === 2 && cuotasDeLaCasa.montoEnLaCasa === 180000
   && cuotasDeLaCasa.cuotasEnLaCasa === false,
   cuotasDeLaCasa);
+/* 8c · Unas cuotas que YA venían con la tarjeta se declaran de la casa.
+ *      Es la puerta por la que entró su caso y la única que el camino del
+ *      gasto nuevo no alcanza: cuando empezó a registrar, la compra ya estaba
+ *      hecha y la declaró como cuotas de apertura. Una cuota de apertura es
+ *      DEUDA pura —sin categoría y sin vínculo con ningún libro—, así que no
+ *      había forma de decir que era de la casa.
+ *      Declararlo NO escribe nada en el libro privado: la deuda ya está en la
+ *      tarjeta y anotarla otra vez la contaría dos veces. */
+const cuotasDeApertura = await (async () => {
+  await paginaPersonal.evaluate(() => { window.location.hash = "#credito/compromisos"; });
+  await paginaPersonal.waitForTimeout(900);
+  const antes = await paginaPersonal.evaluate(() => {
+    const fila = [...document.querySelectorAll(".plan-row")].find((f) => f.innerText.includes("Refrigeradora"));
+    return { fila: fila?.innerText.replace(/\n/g, " · ").trim() ?? null,
+      movimientosSuyos: JSON.parse(localStorage.getItem("flowtracker.v3.profile.yo")).movements.length };
+  });
+  const boton = paginaPersonal.getByRole("button", { name: "Es de la casa" });
+  if (await boton.count() === 0) return { antes, sinBoton: true };
+  await boton.first().click();
+  await paginaPersonal.waitForTimeout(400);
+  await paginaPersonal.getByRole("button", { name: "Declararlo" }).click();
+  await paginaPersonal.waitForTimeout(900);
+  return {
+    antes,
+    ...await paginaPersonal.evaluate(() => {
+      const fila = [...document.querySelectorAll(".plan-row")].find((f) => f.innerText.includes("Refrigeradora"));
+      const casa = JSON.parse(localStorage.getItem("flowtracker.v3.profile.casa"));
+      const suyo = JSON.parse(localStorage.getItem("flowtracker.v3.profile.yo"));
+      const enLaCasa = casa.movements.filter((m) => m.note === "Refrigeradora");
+      return {
+        fila: fila?.innerText.replace(/\n/g, " · ").trim() ?? null,
+        sigueElBoton: Boolean([...document.querySelectorAll(".plan-row button")].some((b) => b.textContent.includes("Es de la casa"))),
+        enLaCasa: enLaCasa.map((m) => ({ kind: m.kind, monto: m.amountMinor, reparto: m.householdSpread })),
+        movimientosSuyos: suyo.movements.length,
+        marcado: suyo.creditCards.find((c) => c.id === "visa").openingInstallments[0].forHousehold?.categoryLabel ?? null
+      };
+    })
+  };
+})();
+record("opening-installments-can-be-declared-the-house-s",
+  /Es de la casa/.test(cuotasDeApertura.antes?.fila ?? "")
+  && /Para la casa/.test(cuotasDeApertura.fila ?? "")
+  && cuotasDeApertura.sigueElBoton === false
+  && cuotasDeApertura.marcado != null
+  // El par de la casa: el gasto repartido en tres y su reintegro.
+  && cuotasDeApertura.enLaCasa?.length === 2
+  && cuotasDeApertura.enLaCasa.some((m) => m.kind === "expense" && m.monto === 227901 && m.reparto?.count === 3)
+  // Y NADA nuevo en su libro: la deuda ya estaba en la tarjeta.
+  && cuotasDeApertura.movimientosSuyos === cuotasDeApertura.antes.movimientosSuyos,
+  cuotasDeApertura);
+
 await personal.close();
 
 /* 9 · El plan del ciclo: se decide, y lo decidido cambia el total. Nada se

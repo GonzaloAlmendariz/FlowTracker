@@ -5,7 +5,7 @@
 // are shown in major units (display only); the store keeps integer-minor truth.
 
 import { colorVar, iconComponentFor } from "../visual-kit/categoryVisual";
-import type { Cadence, Category, CategoryGroup, CreditCard, IncomeKind, IncomeSource, Installments, PaymentMedium, ProfileDocument, Split } from "../data/model";
+import type { Cadence, Category, CategoryGroup, CreditCard, IncomeKind, IncomeSource, Installments, PaymentMedium, Profile, ProfileDocument, Registry, Split } from "../data/model";
 import { cardCurrencies, dailyTrend, instrumentOf, ledgerCurrency, movementCurrency, monthlyTrend as monthlyTrendSelector, statementCloseOf, totals as totalsSelector } from "../data/selectors";
 import { addMonths, datesInRange, financialMonthToDate, todayISO } from "../data/dates";
 import { parseMoneyToMinor, toMajor, type Minor, NO_FIGURE } from "../data/money";
@@ -506,4 +506,24 @@ export const cycleFigureNaming = (
   }
   if (actualMinor > 0) return { title: "Gasto del ciclo", note: "todavía sin plan: se reparte lo que costó" };
   return { title: "Gasto del ciclo" };
+};
+
+export interface OwnHousehold { id: string; name: string; members: { id: string; name: string }[] }
+
+// The household this person belongs to, seen from their OWN profile. An advance is
+// recorded here and not in the shared book: you know your own Yape, your own card and
+// your own account — the house does not, and under ADR-0005 L46 must not.
+export const householdOf = (registry: Registry): OwnHousehold | undefined => {
+  const active = registry.profiles.find((profile) => profile.id === registry.activeProfileId);
+  if (active?.kind !== "personal") return undefined;
+  const shared = registry.profiles.find((profile) => profile.kind === "shared" && (profile.linkedProfileIds ?? []).includes(active.id));
+  if (!shared) return undefined;
+  return {
+    id: shared.id,
+    name: shared.name.trim() || "la casa",
+    members: (shared.linkedProfileIds ?? [])
+      .map((id) => registry.profiles.find((profile) => profile.id === id))
+      .filter((profile): profile is Profile => Boolean(profile))
+      .map((profile) => ({ id: profile.id, name: profile.name.trim() || "Perfil" }))
+  };
 };

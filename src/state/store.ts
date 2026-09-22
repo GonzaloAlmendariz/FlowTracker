@@ -780,6 +780,108 @@ export class FlowStore {
     return this.commit(sharedDocument);
   }
 
+  /* Declarar que unas cuotas de apertura son de la casa.
+   *
+   * Es la otra puerta por la que entra un gasto de la casa pagado en cuotas, y
+   * la que el caso real de Gonzalo usó: cuando empezó a registrar, la lavadora
+   * ya estaba comprada y la declaró como `openingInstallments` de su
+   * Mastercard —3 × S/ 759.67 desde octubre—. Una cuota de apertura es DEUDA
+   * pura, sin categoría y sin vínculo con ningún libro, así que no había forma
+   * de decir que era de la casa.
+   *
+   * NO se escribe nada en el libro privado: la deuda YA está en la tarjeta y
+   * volver a anotarla como gasto la contaría dos veces. Lo que se escribe es
+   * el par del libro compartido —el gasto contra la caja, repartido en tantos
+   * ciclos como cuotas, y el reintegro que lo ancla a quien lo puso— que es lo
+   * mismo que hace un adelanto normal.
+   */
+  declareOpeningInstallmentsForHousehold(input: {
+    cardId: string;
+    planId: string;
+    sharedProfileId: string;
+    payerProfileId: string;
+    sharedCategoryId: string;
+    behavior: ExpenseBehavior;
+  }): boolean {
+    const active = this.snapshot.document;
+    if (input.sharedProfileId === input.payerProfileId) return this.reject("Un gasto de la casa debe dirigirse a la casa.");
+    const sharedProfile = this.snapshot.registry.profiles.find((candidate) => candidate.id === input.sharedProfileId);
+    if (sharedProfile?.kind !== "shared") return this.reject("El perfil que recibe el gasto no es un perfil compartido.");
+    if (!(sharedProfile.linkedProfileIds ?? []).includes(input.payerProfileId)) return this.reject("Quien paga no es miembro de esta casa.");
+
+    const privateBase = active.profileId === input.payerProfileId ? active : this.repo.loadProfile(input.payerProfileId);
+    if (!privateBase) return this.reject("Para declararlo hace falta el libro de quien tiene la tarjeta.");
+    const card = privateBase.creditCards.find((candidate) => candidate.id === input.cardId && candidate.deletedAt == null);
+    if (!card) return this.reject("No se encontró esa tarjeta.");
+    const plan = (card.openingInstallments ?? []).find((candidate) => candidate.id === input.planId);
+    if (!plan) return this.reject("No se encontró ese plan de cuotas.");
+    if (plan.forHousehold) return this.reject("Esas cuotas ya están declaradas como gasto de la casa.");
+    if (plan.count < 1) return this.reject("Un plan sin cuotas pendientes no tiene nada que declarar.");
+
+    const sharedBase = active.profileId === input.sharedProfileId ? active : this.repo.loadProfile(input.sharedProfileId);
+    if (!sharedBase) return this.reject("No se encontró el libro de la casa.");
+    const prepared = this.ensureHouseholdCashBox(sharedBase, sharedProfile);
+    if (!prepared) return this.reject("El perfil compartido todavía no tiene miembros.");
+    const { cashBoxId } = prepared;
+    const cashBox = prepared.document.accounts.find((account) => account.id === cashBoxId);
+    if (cashBox && cashBox.currency !== plan.currency) return this.reject("Por ahora unas cuotas tienen que estar en la misma moneda que la casa.");
+
+    const houseCategory = prepared.document.categories.find((c) => c.id === input.sharedCategoryId && c.deletedAt == null);
+    if (!houseCategory) return this.reject("Elige una categoría de la casa.");
+
+    const linkId = uid("lnk");
+    const t = now();
+    const stamp = <T extends object>(movement: T): Movement => ({ ...movement, id: uid("mov"), linkId, createdAt: t, updatedAt: t } as unknown as Movement);
+    // Lo que falta por pagar, que es lo que la casa asume desde hoy.
+    const amountMinor = plan.amountMinor * plan.count;
+
+    const sharedExpense: MovementInput = {
+      kind: "expense", amountMinor, date: card.openingAsOf, note: plan.label,
+      paymentMethod: "debit", accountId: cashBoxId, categoryId: input.sharedCategoryId, behavior: input.behavior,
+      paidBy: input.payerProfileId,
+      /* Una cuota por ciclo, desde el mes que el plan declara. El libro de la
+         casa no sabe —ni debe— de qué tarjeta salen: sólo en cuántas partes las
+         paga. */
+      householdSpread: { count: plan.count, startCycle: plan.startMonth }
+    };
+    const replenish: MovementInput = {
+      kind: "transfer", amountMinor, date: card.openingAsOf, note: plan.label,
+      from: { kind: "account", id: input.payerProfileId, profileId: input.payerProfileId },
+      to: { kind: "account", id: cashBoxId }
+    };
+    const check = [sharedExpense, replenish].map((movement) => validateMovement(movement, prepared.document)).find((result) => !result.ok);
+    if (check && !check.ok) return this.reject(check.errors[0]);
+
+    const sharedDocument: ProfileDocument = {
+      ...prepared.document,
+      movements: [stamp(sharedExpense), stamp(replenish), ...prepared.document.movements]
+    };
+    const privateDocument: ProfileDocument = {
+      ...privateBase,
+      creditCards: privateBase.creditCards.map((candidate) => candidate.id !== card.id ? candidate : {
+        ...candidate,
+        openingInstallments: (candidate.openingInstallments ?? []).map((candidatePlan) => candidatePlan.id !== plan.id ? candidatePlan : {
+          ...candidatePlan,
+          forHousehold: { profileId: input.sharedProfileId, categoryLabel: houseCategory.name, linkId, declaredAt: t }
+        }),
+        updatedAt: t
+      })
+    };
+
+    if (active.profileId === input.payerProfileId) {
+      const write = this.repo.saveProfile({ ...sharedDocument, meta: { updatedAt: t, schemaVersion: SCHEMA_VERSION } });
+      if (!write.ok) return this.reportWriteFailure(write);
+      const committed = this.commit(privateDocument);
+      if (!committed) this.repo.saveProfile(sharedBase);
+      return committed;
+    }
+    const write = this.repo.saveProfile({ ...privateDocument, meta: { updatedAt: t, schemaVersion: SCHEMA_VERSION } });
+    if (!write.ok) return this.reportWriteFailure(write);
+    const committed = this.commit(sharedDocument);
+    if (!committed) this.repo.saveProfile(privateBase);
+    return committed;
+  }
+
   // ADR-0005 case 4, "liquidación": «una transferencia común que reduce la posición
   // interpersonal; no es un gasto nuevo». Paying a member back is not the house spending
   // money — the house already spent it when they fronted it, and counting it again would
@@ -1067,6 +1169,13 @@ export class FlowStore {
       openingDebtMinor: card.openingDebtMinor ?? 0,
       openingDebtMinorByCurrency: card.openingDebtMinorByCurrency,
       openingAsOf: card.openingAsOf ?? todayISO(),
+      /* Se perdían al CREAR. El objeto enumera campo por campo —a propósito,
+         para no dejar entrar basura— y éste se quedó fuera, así que una
+         tarjeta creada con su plan de cuotas nacía sin él y sólo sobrevivía
+         si después se editaba. La rama de edición hace `...card` y no tenía
+         el fallo, que es justo por donde pasó el libro real y por eso nadie
+         lo vio. */
+      openingInstallments: card.openingInstallments,
       annualRatePercent: card.annualRatePercent,
       minimumPaymentPercent: card.minimumPaymentPercent,
       colorRole: card.colorRole ?? "debt",
