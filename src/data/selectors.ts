@@ -116,6 +116,31 @@ export const accountBalance = (doc: ProfileDocument, accountId: string, asOf?: s
   return bal;
 };
 
+/* Movimientos fechados ANTES de que la cuenta declare que empieza.
+ *
+ * `accountBalance` devuelve 0 para cualquier fecha anterior al ancla, y es
+ * correcto: el saldo inicial ya resume todo lo de antes. Pero entonces un
+ * movimiento anterior al ancla no aparece en NINGÚN saldo fechado hasta que
+ * llega esa fecha, y la pantalla lo imprime igual en su columna de ingresos.
+ * En el libro real de Gonzalo, sus tres cuentas están ancladas al 20 de
+ * setiembre y tiene un ingreso de S/ 500.00 del día 10: la tabla del día a
+ * día decía «10 sep · Ingresos S/ 500.00 · Saldo S/ 0.00», y el saldo
+ * aparecía de la nada el día 20 sin ningún movimiento que lo explicara.
+ *
+ * La aritmética no cambia. Lo que faltaba era que la cuenta lo dijera, en la
+ * pantalla donde se puede corregir: o el ancla se mueve hacia atrás, o el
+ * movimiento se refecha. */
+export const movementsBeforeOpening = (doc: ProfileDocument, accountId: string): number => {
+  const account = accountById(doc, accountId);
+  if (!account) return 0;
+  return liveMovements(doc).filter((m) => {
+    if (compareISO(m.date, account.openingAsOf) >= 0) return false;
+    if (m.kind === "income") return m.accountId === accountId;
+    if (m.kind === "expense") return m.paymentMethod === "debit" && m.accountId === accountId;
+    return legIs(m.from, "account", accountId, doc) || legIs(m.to, "account", accountId, doc);
+  }).length;
+};
+
 export const balancesByCurrency = (doc: ProfileDocument, asOf?: string): CurrencyTotals => {
   const totals: CurrencyTotals = {};
   for (const acc of doc.accounts.filter(isLive)) addToTotals(totals, acc.currency, accountBalance(doc, acc.id, asOf));
