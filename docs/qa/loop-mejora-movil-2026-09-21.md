@@ -63,7 +63,7 @@ nada sale como «arreglado» sin que quitarlo ponga algo en rojo.
 | E14 `viewport-fit=cover` | ☑ `9a626d6` — sin él las zonas seguras valían 0 |
 | E8 Panorama desalineado | ☐ no reproducido |
 | E9 «Pago del próximo» sin fecha | ☑ `c0dfca0` — cada casilla dice su fecha; «Más adelante» |
-| E10 Barrido de pulido, ruta por ruta | **◐ EN CURSO** — 43 rutas, la última `ecfe4e4` |
+| E10 Barrido de pulido, ruta por ruta | **◐ EN CURSO** — 44 rutas, la última `b1ad531` |
 
 ## SIGUIENTE: E10 — barrido de pulido, una ruta por tick
 
@@ -361,6 +361,20 @@ derrumbe y era el día en que empezó a registrar. `netWorthCompositionTrend`
 gana `observed` desde el ancla más temprana de cuentas, tarjetas O préstamos
 —una tarjeta basta para que haya balance—. Con esto, ninguna serie de
 Análisis presenta ya como cero los meses en que la app no sabía nada.
+
+### `#cuentas/movimientos` con transferencias — CERRADA, `b1ad531`
+
+Eligiendo una cuenta, la transferencia mostraba sus DOS piernas: la de la
+cuenta elegida y la de la otra. En una vista titulada con el nombre de una
+cuenta uno suma lo que ve, y las cifras a la vista daban +S/ 500.00 cuando
+Efectivo se movió +S/ 300.00. Ahora la fila filtrada enseña sólo su pierna,
+y el encabezado sigue diciendo el recorrido completo. Sin filtro no cambia
+nada.
+
+**Barrido cerrado:** una fila rotulada que desaparece cuando falta su dato.
+Limpio — los dos casos omiten algo que de verdad no existe (el próximo pago
+de un préstamo saldado, el saldo de una cuenta común que no hay) y los dos
+están razonados.
 
 ### `#credito/resumen` con TEA declarada — CERRADA, `ecfe4e4`, NO LA REHAGAS
 
@@ -808,7 +822,7 @@ npx --yes wrangler@4.113.0 d1 execute flowtracker-sync --remote \
 - Cadena de paddings a 390 en Crédito: 16 + 24 + 16 + 16 = **72 por lado**.
 - Tira de subpestañas en Análisis a 390: **449 → 390**; su contenido mide 939.
 - Suites: **897 unitarias** en 80 archivos, **39 del relay**. `qa:phone` **23
-  checks**, `qa:behavior` **77**, `qa:hogar` **16**, `qa:ciclo` **6**, `qa:safari` **8**, `qa:corrupto` **4**, `qa:kit` **31**, `qa:a11y` **118**, `qa:empty` **5**, `qa:respiro` 1.
+  checks**, `qa:behavior` **78**, `qa:hogar` **16**, `qa:ciclo` **6**, `qa:safari` **8**, `qa:corrupto` **4**, `qa:kit` **31**, `qa:a11y` **118**, `qa:empty` **5**, `qa:respiro` 1.
 - `#gastos/movimientos` a 402 con su documento real: primer gasto y=1065 →
   **765**; cabecera 412 → 253; grupo vacío 210 → 69.
 - Botón deshabilitado, contraste compuesto: **1.0 en claro** y 15.86 en oscuro
