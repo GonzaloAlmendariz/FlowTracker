@@ -604,6 +604,10 @@ export interface GoalView {
   targetLabel: string;
   monthlyNeededMinor?: Minor; // to reach the target by targetDate
   monthlyNeededLabel?: string; // to reach the target by targetDate
+  /* Una meta atada al gasto no tiene un número pactado: su cifra SE MUEVE con
+     lo que gastes. La fila tiene que poder decirlo, o el objetivo parecería
+     una cantidad acordada que cambió sola. */
+  monthsOfExpenses?: number;
 }
 
 const monthsUntil = (targetDate: string, today: string): number => {
@@ -637,7 +641,8 @@ export const goalViews = (doc: ProfileDocument, today = todayISO()): GoalView[] 
       reservedLabel: formatMoney(reservedMinor, g.currency),
       targetLabel: formatMoney(targetMinor, g.currency),
       monthlyNeededMinor,
-      monthlyNeededLabel
+      monthlyNeededLabel,
+      monthsOfExpenses: g.targetMode === "monthsOfExpenses" ? g.monthsOfExpenses : undefined
     };
   });
 
