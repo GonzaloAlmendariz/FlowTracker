@@ -50,4 +50,15 @@ describe("lo que toca un borde reserva su franja", () => {
   it("las subpestañas del teléfono reservan la de abajo", () => {
     expect(reglasDe(".main-content > .compact-subtabs").some((regla) => /env\(safe-area-inset-bottom\)/.test(regla))).toBe(true);
   });
+
+  /* Y el texto no lo agranda el navegador por su cuenta. Safari de iPhone
+     INFLA el texto al girar a apaisado —su «text autosizing»— y el resultado
+     se ve igual que un zoom que nadie pidió. El manifiesto permite
+     `orientation: any`, así que girar es un uso normal. Invisible en Chromium:
+     ese motor no hace autosizing, así que ningún gate puede verlo. */
+  it("el texto no lo infla el navegador al girar el teléfono", () => {
+    expect(manifest.orientation).toBe("any");
+    expect(reglasDe("html {").some((regla) => /-webkit-text-size-adjust:\s*100%/.test(regla))).toBe(true);
+    expect(reglasDe("html {").some((regla) => /[^-]text-size-adjust:\s*100%/.test(regla))).toBe(true);
+  });
 });

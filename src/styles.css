@@ -186,6 +186,14 @@ html {
   overflow: hidden;
   color-scheme: light;
   scroll-behavior: auto;
+  /* Safari de iPhone INFLA el texto por su cuenta al girar a apaisado —su
+     «text autosizing»—, y el resultado se ve exactamente como un zoom que
+     nadie pidió: la maqueta se descuadra y la app parece recortada. El
+     manifiesto permite `orientation: any`, así que girar es un uso normal.
+     Con `100%` el texto mide lo que el CSS dice, en los dos sentidos.
+     Invisible en Chromium: ese motor no hace autosizing. */
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
 }
 
 body {
