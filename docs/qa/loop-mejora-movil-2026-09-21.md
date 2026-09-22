@@ -75,7 +75,7 @@ este orden, UNA ruta por tick y con datos REALES suyos:
 ~~`#gastos/movimientos` con reembolsos y repartos~~ ☑ `f20867c` ·
 ~~`#analisis/compras` con seis meses sembrados~~ ☑ `f1d535b` ·
 ~~los conteos impresos con decimales~~ ☑ `be3377d` ·
-**El hogar, con sus instrucciones de hoy ← EN CURSO** · `#settings/*` después
+**El hogar, con sus instrucciones de hoy ← EN CURSO** · `#settings/*` después · PUBLICADO el 2026-09-22 08:12 (versión f33079e0)
 
 En cada una, y en ese orden de importancia:
 
@@ -397,7 +397,23 @@ por debajo del exceso dice hasta dónde llega.
 **HECHO `2802773`** — la fila de la casa deja de salir con el disco gris
 vacío: el emoji de la categoría de la casa viaja con su etiqueta.
 
-**LO QUE FALTA DE SU MENSAJE 1, y es lo siguiente:** la CUOTA todavía no entra
+**HECHO `248288b`** — la cuota entra al ciclo. `householdSpread` en la pierna
+compartida declara en cuántas partes lo paga la casa, sin nombrar tarjeta
+ajena. Medido: el ciclo pasó de «se pasó en S/ 2,014» a «S/ 364».
+
+**HECHO `0a5ad26`** — **Hogar › Plan** es su propia pestaña, con la fecha de
+pago de cada partida (y «Sin fecha declarada» con el mismo peso), el abono que
+sale del plan al pie, y cada partida en una fila de 44 px.
+
+**HECHO `55eab6e`** — lo no previsto se nombra uno por uno, con su fecha y su
+cuota cuando va repartido, y se dice que sale de lo que ya está en la común.
+
+**PUBLICADO** el 2026-09-22 a pedido suyo: versión `f33079e0`, hash servido
+`index-9LcGPPxJ.js` comparado contra `dist/`. **Queda pendiente `0003_shared_profiles.sql`
+en la D1 remota** —dos tablas nuevas, aditivas, para el flujo de invitación—;
+sin ella la invitación a Rocco falla en el servidor. Esperando su visto bueno.
+
+**RESTO DE SU MENSAJE 1:** la CUOTA todavía no entra
 al presupuesto del ciclo de la casa. El libro compartido registra la lavadora
 entera el día de la compra, y el plan del ciclo no tiene una línea por la
 cuota. El problema de diseño a resolver: **el libro de la casa no puede leer
