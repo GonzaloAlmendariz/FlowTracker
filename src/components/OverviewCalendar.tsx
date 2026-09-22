@@ -244,7 +244,7 @@ export function FinancialCalendarInstrument({ doc, monthKey, movementCount }: { 
   return (
     <DomainPanel className="financial-calendar-instrument" aria-label="Calendario financiero del mes">
       <PanelHeading eyebrow="CALENDARIO FINANCIERO" title="Detalle diario">
-        <span className="financial-calendar-count">{movementCount} movimiento{movementCount === 1 ? "" : "s"} · {activeDays} días activos</span>
+        <span className="financial-calendar-count">{movementCount} movimiento{movementCount === 1 ? "" : "s"} · {activeDays} día{activeDays === 1 ? "" : "s"} activo{activeDays === 1 ? "" : "s"}</span>
       </PanelHeading>
       <div className="financial-calendar-body">
         <FinancialCalendar doc={doc} monthKey={monthKey} expanded />
