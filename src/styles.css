@@ -216,6 +216,10 @@ svg { display: block; }
   box-shadow: var(--focus-halo);
 }
 
+/* El mismo formulario, en línea: sin sombra de superposición ni ancho
+   flotante, porque ya no flota — ocupa su sitio en la página. */
+.profile-create-popover.is-inline { width: 100%; box-shadow: none; }
+
 /* Crear una subcategoría o una fuente sin salir del diálogo: la fila va
    debajo de la rejilla, con el mismo ancho, para que se lea como una opción
    más y no como un control aparte. */

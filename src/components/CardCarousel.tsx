@@ -12,33 +12,16 @@ import { cardViews, accountViews } from "../state/views";
 import { currency, displayCategories, displayTransactions } from "../state/display";
 import type { ColorRole, ProfileDocument } from "../data/model";
 import { KIT_CAROUSEL_MOTION } from "../visual-kit/foundations";
+import { useEsTelefono } from "../lib/viewport";
 
 const CAROUSEL_MOTION = KIT_CAROUSEL_MOTION;
 
-/** El carrusel se hojea de arriba abajo en escritorio y de IZQUIERDA A
- *  DERECHA en el teléfono.
- *
- *  No es una preferencia estética: en vertical las flechas van encima y
- *  debajo de la tarjeta, y entre las dos y los márgenes del visor se comían
- *  media pantalla de alto. Gonzalo lo pidió así —«esto ocupa mucho alto en el
- *  teléfono, las flechas deben estar arriba y las tarjetas verse de izquierda
- *  a derecha»— y además es el gesto que un teléfono espera de una fila de
- *  tarjetas. El eje del arrastre, el desplazamiento de las vecinas y la
- *  rotación de las flechas tienen que cambiar JUNTOS: dejar el arrastre en
- *  vertical con las flechas horizontales sería peor que no cambiar nada. */
-const usaEjeHorizontal = (): boolean => {
-  const [horizontal, setHorizontal] = useState(
-    () => typeof window !== "undefined" && window.matchMedia("(max-width: 520px)").matches
-  );
-  useEffect(() => {
-    const mq = window.matchMedia("(max-width: 520px)");
-    const alCambiar = () => setHorizontal(mq.matches);
-    alCambiar();
-    mq.addEventListener("change", alCambiar);
-    return () => mq.removeEventListener("change", alCambiar);
-  }, []);
-  return horizontal;
-};
+/* El carrusel se hojea de arriba abajo en escritorio y de IZQUIERDA A
+   DERECHA en el teléfono. No es estética: en vertical las flechas van encima
+   y debajo de la tarjeta y entre eso y los márgenes del visor se comían
+   media pantalla de alto. El eje del arrastre, el desplazamiento de las
+   vecinas y la rotación de las flechas cambian JUNTOS; dejar el arrastre
+   vertical con flechas horizontales sería peor que no cambiar nada. */
 
 const LIGHT_CARD_ROLES = new Set<ColorRole>(["housing", "food", "services", "other"]);
 const cardTone = (role: ColorRole) => LIGHT_CARD_ROLES.has(role)
@@ -88,7 +71,7 @@ function buildItems(doc: ProfileDocument): Item[] {
 
 export function CardCarousel({ doc, onAdd, shared = false }: { doc: ProfileDocument; onAdd: (t: "income" | "expense") => void; shared?: boolean }) {
   const reduced = useMotionReduced();
-  const horizontal = usaEjeHorizontal();
+  const horizontal = useEsTelefono();
   const items = buildItems(doc);
   const [active, setActive] = useState(0);
   const titleId = useId();

@@ -396,6 +396,40 @@ for (const width of PHONES) {
   await context.close();
 }
 
+/* Crear un perfil en el teléfono: el formulario va EN LÍNEA, no flotando.
+ *
+ * Un popover anclado se reposiciona al abrirse el teclado del iPhone y el
+ * formulario quedaba empujado fuera: sólo asomaban «Cancelar» y «Crear
+ * perfil». Gonzalo lo reportó intentando crear el compartido. No se puede
+ * simular el teclado aquí, así que se comprueba lo que lo evita por
+ * construcción: que no esté en un portal flotante y que quepa entero. */
+{
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  await sembrarSesion(context);
+  const page = await context.newPage();
+  page.on("pageerror", (error) => runtimeErrors.push(error.message));
+  await page.goto(`${baseUrl}/#settings/perfiles`, { waitUntil: "networkidle" });
+  await page.waitForTimeout(500);
+  await page.getByRole("button", { name: /Nuevo perfil/ }).click();
+  await page.waitForTimeout(350);
+  const alta = await page.evaluate(() => {
+    const f = document.querySelector(".profile-create-popover");
+    if (!f) return { ausente: true };
+    const r = f.getBoundingClientRect();
+    const campo = f.querySelector("input");
+    const cr = campo?.getBoundingClientRect();
+    return {
+      enLinea: f.classList.contains("is-inline"),
+      enPortalFlotante: Boolean(f.closest("[data-radix-popper-content-wrapper]")),
+      cabeEntero: r.top >= 0 && r.left >= -1 && r.right <= innerWidth + 1,
+      campoAlcanzable: Boolean(cr && cr.top >= 0 && cr.bottom <= innerHeight)
+    };
+  });
+  record("phone-profile-create-is-inline",
+    alta.enLinea === true && alta.enPortalFlotante === false && alta.cabeEntero && alta.campoAlcanzable, alta);
+  await context.close();
+}
+
 record("phone-runtime-errors", runtimeErrors.length === 0, runtimeErrors);
 
 await browser.close();
