@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import * as Popover from "@radix-ui/react-popover";
+import { useEsTelefono } from "../lib/viewport";
 import { IconAdd, IconContinue, IconDelete, IconExport, IconOffline, IconRestore, IconTune } from "../visual-kit/icons";
 import { AvatarPicker } from "./AvatarPicker";
 import { FtMark } from "./Brand";
@@ -155,6 +156,7 @@ export function ProfileSelectionHub({ profiles, activeProfileId, onSelect, onExi
 
 /** Exact local-profile manager shared by Settings and its interactive Kit specimen. */
 export function ProfilesInstrument({ profiles, activeProfileId, onCreate, onSwitch, onRename, onSetAvatar, className = "" }: ProfilesInstrumentProps) {
+  const esTelefono = useEsTelefono();
   const [adding, setAdding] = useState(false);
   const [name, setName] = useState("");
   const [kind, setKind] = useState<ProfileInstrumentItem["kind"]>("personal");
@@ -235,6 +237,76 @@ export function ProfilesInstrument({ profiles, activeProfileId, onCreate, onSwit
           onClose={() => setPhotoId(null)}
         />
       )}
+      {/* En el TELÉFONO el alta va en línea, no flotando.
+
+          Un popover anclado se reposiciona cuando se abre el teclado del
+          iPhone, y el formulario terminaba empujado fuera de la pantalla:
+          sólo quedaban «Cancelar» y «Crear perfil» asomando arriba. Lo
+          reportó Gonzalo intentando crear el perfil compartido. En línea el
+          navegador desplaza el campo enfocado a la vista por sí solo, que es
+          el comportamiento que ya funciona en el resto de la app. */}
+      {esTelefono ? (
+        <>
+          <header className="section-heading">
+            <div><span className="eyebrow">PERFILES LOCALES</span><h2>Espacios financieros</h2></div>
+            <button type="button" aria-expanded={adding} onClick={() => handleCreateOpenChange(!adding)}><IconAdd aria-hidden="true" /> {adding ? "Cerrar" : "Nuevo perfil"}</button>
+          </header>
+          {adding && (
+            <section className="profile-create-popover is-inline" role="group" aria-labelledby={`${createFormId}-title`}>
+      <div className="profile-create-popover-head">
+        <span className="profile-create-popover-mark" aria-hidden="true"><IconAdd /></span>
+        <div><span className="eyebrow">NUEVO PERFIL</span><h3 id={`${createFormId}-title`}>Crear perfil</h3></div>
+      </div>
+      <p>{kind === "shared" ? "Un espacio común para sus cuentas y movimientos." : "Un espacio financiero privado."}</p>
+      <form className="profile-create-form" onSubmit={create}>
+        <label className={`field ${createError ? "is-error" : ""}`}>
+          <span>Nombre del perfil</span>
+          <input autoFocus value={name} onChange={(event) => { setName(event.target.value); setCreateError(undefined); }} placeholder="Ej. Hogar" aria-invalid={Boolean(createError)} aria-describedby={createError ? `${createFormId}-name-error` : undefined} />
+          <FieldError id={`${createFormId}-name-error`}>{createError}</FieldError>
+        </label>
+        <fieldset className="profile-type-field">
+          <legend>Tipo</legend>
+          <div className="profile-type-options">
+            <label><input type="radio" name={`${createFormId}-kind`} value="personal" checked={kind === "personal"} onChange={() => { setKind("personal"); setMembersError(undefined); }} /><span><strong>Personal</strong><small>Solo tú</small></span></label>
+            <label><input type="radio" name={`${createFormId}-kind`} value="shared" checked={kind === "shared"} onChange={() => { setKind("shared"); setLinkedProfileIds(personalProfiles.map((profile) => profile.id)); setMembersError(undefined); }} /><span><strong>Compartido</strong><small>Dos o más personas</small></span></label>
+          </div>
+        </fieldset>
+        {kind === "shared" && (
+          <fieldset className={`profile-members-field ${membersError ? "is-error" : ""}`} aria-describedby={membersError ? `${createFormId}-members-error` : undefined}>
+            <legend>Integrantes</legend>
+            <div className="profile-member-options">
+              {personalProfiles.map((profile) => (
+                <label className="checkbox-field" key={profile.id}>
+            <input
+              type="checkbox"
+              checked={linkedProfileIds.includes(profile.id)}
+              onChange={(event) => {
+                setLinkedProfileIds((current) => event.target.checked ? [...new Set([...current, profile.id])] : current.filter((id) => id !== profile.id));
+                setMembersError(undefined);
+              }}
+              aria-invalid={Boolean(membersError)}
+            />
+            <span>{profile.name}</span>
+                </label>
+              ))}
+            </div>
+            {/* Decía «crea primero otro perfil personal», que pedía un
+                libro de la otra persona en TU aparato. Su libro vive en
+                el suyo: la casa nace contigo y gana integrantes cuando
+                alguien entra por invitación. */}
+            <small>Marca tu propio perfil. La otra persona entra después, con una invitación.</small>
+            <FieldError id={`${createFormId}-members-error`}>{membersError}</FieldError>
+          </fieldset>
+        )}
+        <div className="profile-create-actions">
+          <button className="button-secondary" type="button" onClick={() => handleCreateOpenChange(false)}>Cancelar</button>
+          <button className="button-primary" type="submit">Crear perfil</button>
+        </div>
+      </form>
+            </section>
+          )}
+        </>
+      ) : (
       <Popover.Root open={adding} onOpenChange={handleCreateOpenChange}>
         <header className="section-heading">
           <div><span className="eyebrow">PERFILES LOCALES</span><h2>Espacios financieros</h2></div>
@@ -298,6 +370,7 @@ export function ProfilesInstrument({ profiles, activeProfileId, onCreate, onSwit
           </Popover.Content>
         </Popover.Portal>
       </Popover.Root>
+      )}
       <div className="profile-list">
         {switchError && <p className="field-message error" role="alert">{switchError}</p>}
         {profiles.map((profile) => (
