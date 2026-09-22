@@ -63,7 +63,7 @@ nada sale como «arreglado» sin que quitarlo ponga algo en rojo.
 | E14 `viewport-fit=cover` | ☑ `9a626d6` — sin él las zonas seguras valían 0 |
 | E8 Panorama desalineado | ☐ no reproducido |
 | E9 «Pago del próximo» sin fecha | ☑ `c0dfca0` — cada casilla dice su fecha; «Más adelante» |
-| E10 Barrido de pulido, ruta por ruta | **◐ EN CURSO** — 21 rutas, la última `0ea9163` |
+| E10 Barrido de pulido, ruta por ruta | **◐ EN CURSO** — 22 rutas, la última `937d59c` |
 
 ## SIGUIENTE: E10 — barrido de pulido, una ruta por tick
 
@@ -362,6 +362,29 @@ gana `observed` desde el ancla más temprana de cuentas, tarjetas O préstamos
 —una tarjeta basta para que haya balance—. Con esto, ninguna serie de
 Análisis presenta ya como cero los meses en que la app no sabía nada.
 
+### `#inicio/calendario` — CERRADA, `937d59c`, NO LA REHAGAS
+
+S/ 6.70 salía «S/ 6.7» en la celda del calendario y en el centro de las donas
+de dos rutas de Análisis: dos formateadores compactos con el mismo recorte.
+La celda redondea ahora a soles enteros —mide unos 50 px— y el exacto vive en
+su nombre accesible y en la lectura del día; la dona usa el formato de cifra,
+no el de eje. Se conserva «S/ 6.8 mil», que es magnitud declarada.
+
+**DOS AFINADOS DE MEDICIÓN, los dos de método:**
+
+1. La primera versión del check marcaba «S/ 6.8 mil» como defecto. La señal
+   estaba mal escrita: se persigue el medio centavo que se hace pasar por
+   exacto, no la magnitud declarada.
+2. El mutante de la dona sobrevivió DOS veces. Primero porque las cifras de
+   la demo están en miles y nunca muestran decimal; después porque al
+   recortar el libro a un gasto de S/ 6.70, ese gasto conservaba su fecha y
+   caía en un mes anterior, así que la dona NO SE DIBUJABA. **Un barrido
+   sobre una pantalla que no se pintó no comprueba nada.** Al sembrar un
+   estado hay que verificar que la superficie bajo prueba exista.
+
+**Barrido cerrado:** cualquier cosa derivada de un `id` interno mostrada a una
+persona. Limpio; el número inventado del carrusel era el único caso.
+
 ### `#inicio/tarjetas` — CERRADA, `0ea9163`, NO LA REHAGAS
 
 La cara del carrusel mostraba «•••• •••• •••• 7371»: dígitos sacados de
@@ -479,7 +502,7 @@ npx --yes wrangler@4.113.0 d1 execute flowtracker-sync --remote \
 - Cadena de paddings a 390 en Crédito: 16 + 24 + 16 + 16 = **72 por lado**.
 - Tira de subpestañas en Análisis a 390: **449 → 390**; su contenido mide 939.
 - Suites: **853 unitarias** en 71 archivos, **39 del relay**. `qa:phone` **23
-  checks**, `qa:behavior` **66**, `qa:kit` **31**, `qa:a11y` **118**, `qa:empty` **5**, `qa:respiro` 1.
+  checks**, `qa:behavior` **67**, `qa:kit` **31**, `qa:a11y` **118**, `qa:empty` **5**, `qa:respiro` 1.
 - `#gastos/movimientos` a 402 con su documento real: primer gasto y=1065 →
   **765**; cabecera 412 → 253; grupo vacío 210 → 69.
 - Botón deshabilitado, contraste compuesto: **1.0 en claro** y 15.86 en oscuro
