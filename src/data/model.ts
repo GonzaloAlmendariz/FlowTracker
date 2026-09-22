@@ -164,7 +164,13 @@ interface MovementBase extends Versioned {
    *  because `personalMargin` counts it as money that went to the house — the answer
    *  to «cuánto de mi sueldo se fue a la casa». Turning it into an ordinary expense
    *  would fold it into his own consumption and lose that reading. */
-  forHousehold?: { profileId: string; categoryLabel: string };
+  /** El emoji de la categoría de la casa viaja con la etiqueta, y por la misma
+   *  razón: en el libro privado esa categoría no existe. Sin él la fila salía
+   *  con un disco gris vacío donde toda otra fila lleva su emoji, porque el
+   *  gasto de la casa no resuelve a ninguna categoría propia a propósito. Es
+   *  opcional: los gastos ya registrados no lo traen y caen al icono de la
+   *  casa. */
+  forHousehold?: { profileId: string; categoryLabel: string; categoryEmoji?: string };
   split?: Split; // shared profile: how it splits
   /** The opaque identifier ADR-0005 asks for: every leg of ONE fact carries the same
    *  `linkId`, across documents and across kinds. Ids cannot serve for this, because two

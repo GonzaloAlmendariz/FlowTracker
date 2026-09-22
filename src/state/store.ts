@@ -719,9 +719,10 @@ export class FlowStore {
     // What his own book should be able to say about this row: that it was for the
     // house, and of what kind. Read from the SHARED book, which is where that category
     // has a name.
-    const houseCategoryLabel = prepared.document.categories.find((c) => c.id === input.sharedCategoryId)?.name;
+    const houseCategory = prepared.document.categories.find((c) => c.id === input.sharedCategoryId);
+    const houseCategoryLabel = houseCategory?.name;
     const forHousehold = houseCategoryLabel
-      ? { profileId: input.sharedProfileId, categoryLabel: houseCategoryLabel }
+      ? { profileId: input.sharedProfileId, categoryLabel: houseCategoryLabel, ...(houseCategory?.emoji ? { categoryEmoji: houseCategory.emoji } : {}) }
       : undefined;
 
     let privateLeg: MovementInput | undefined;

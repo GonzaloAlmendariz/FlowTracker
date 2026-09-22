@@ -120,6 +120,9 @@ export interface DisplayTx {
   instrumentLabel?: string;
   /** The kind of house expense this leg paid for, as the house calls it. */
   householdLabel?: string;
+  /** El emoji de la categoría de la casa. La fila no resuelve ninguna categoría
+   *  propia a propósito, así que sin esto salía un disco gris vacío. */
+  householdEmoji?: string;
   installmentCount?: number;
   /** Major units, for the edit form. Absent on cuotas sin intereses. */
   installmentInterestAmount?: number;
@@ -208,7 +211,8 @@ export const displayTransactions = (doc: ProfileDocument): DisplayTx[] => {
         date: m.date,
         note: m.note,
         paymentLabel: m.from.kind === "account" ? accName.get(m.from.id) : undefined,
-        householdLabel: m.forHousehold.categoryLabel
+        householdLabel: m.forHousehold.categoryLabel,
+        householdEmoji: m.forHousehold.categoryEmoji
       });
       continue;
     }
@@ -225,7 +229,7 @@ export const displayTransactions = (doc: ProfileDocument): DisplayTx[] => {
          * mostraba la categoría de respaldo «Para la casa» donde el dato dice
          * «Antonia». El tipo de gasto de la casa se pierde justo en la mitad de
          * los casos (medido el 2026-09-19): el punto 10 pedía verlo siempre. */
-        householdLabel: m.forHousehold?.categoryLabel });
+        householdLabel: m.forHousehold?.categoryLabel, householdEmoji: m.forHousehold?.categoryEmoji });
     }
   }
   return out.sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));

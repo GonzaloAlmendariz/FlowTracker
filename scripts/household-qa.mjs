@@ -287,13 +287,22 @@ const enPantalla = gruposOfrecidos.hayInterruptor ? await (async () => {
   return await paginaPersonal.evaluate(() => {
     const fila = [...document.querySelectorAll(".transaction-row")].find((f) => f.innerText.includes("Lavadora"));
     const casillas = [...document.querySelectorAll(".domain-kpis .kpi-tile, .domain-kpis > *")].map((n) => n.innerText.replace(/\n/g, " · ").trim());
-    return { fila: fila?.innerText.replace(/\n/g, " ").replace(/\s+/g, " ").trim() ?? null, casillas };
+    const icono = fila?.querySelector(".transaction-icon");
+    return {
+      fila: fila?.innerText.replace(/\n/g, " ").replace(/\s+/g, " ").trim() ?? null,
+      casillas,
+      // Un disco gris vacío no es un icono: se mira que tenga glifo o svg.
+      icono: icono ? { texto: icono.textContent.trim(), svg: Boolean(icono.querySelector("svg")) } : null
+    };
   });
 })() : { saltado: true };
 record("the-installment-plan-is-visible-on-the-expense-row",
   /12 cuotas/.test(enPantalla.fila ?? "") && /Crédito · Visa/.test(enPantalla.fila ?? "")
   && /S\/ 1,800.00/.test(enPantalla.fila ?? ""),
   enPantalla.fila);
+record("a-house-row-is-not-an-empty-grey-disc",
+  Boolean(enPantalla.icono) && (enPantalla.icono.texto.length > 0 || enPantalla.icono.svg),
+  enPantalla.icono);
 record("the-month-tiles-do-not-deny-the-row-below-them",
   (enPantalla.casillas ?? []).some((t) => /1 gasto de la casa/.test(t))
   && !(enPantalla.casillas ?? []).some((t) => /Aún no registras ningún gasto/.test(t)),
