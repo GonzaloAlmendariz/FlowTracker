@@ -318,6 +318,21 @@ try {
     casillaMeses != null && panelMeses != null && casillaMeses === panelMeses,
     { ...cobertura, casillaMeses, panelMeses });
 
+  /* Y cada fecha conocida se llama por lo que es. La pantalla escribía
+     «Pago de tarjeta» a mano para TODOS los eventos: el sueldo de Gonzalo,
+     +S/ 3,100.00, salía rotulado así, mientras la línea siguiente del mismo
+     código ya miraba `kind === "income"` para pintarlo en verde. Se exige
+     que un evento de ENTRADA no se llame pago de tarjeta, y que la lista
+     use más de un rótulo. */
+  const fechas = await page.evaluate(() => [...document.querySelectorAll(".forecast-event, .known-event, li")]
+    .map((n) => (n.innerText ?? "").replace(/\n/g, " · "))
+    .filter((t) => /Pago de tarjeta|Ingreso previsto|Salida prevista/.test(t) && /S\//.test(t)));
+  record("known-date-named-by-its-kind",
+    fechas.length > 0
+      && fechas.every((t) => !(/\+\s*S\//.test(t) && /Pago de tarjeta/.test(t)))
+      && new Set(fechas.map((t) => (t.match(/Pago de tarjeta|Ingreso previsto|Salida prevista/) ?? [])[0])).size > 1,
+    fechas.slice(0, 6));
+
   await page.goto(`${baseUrl}/#credito/compromisos`, { waitUntil: "networkidle" });
   await page.waitForTimeout(400);
   const costo = await page.evaluate(() => {
