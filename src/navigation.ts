@@ -240,9 +240,14 @@ export function isMonthScoped(route: RouteId, subTab: string): boolean {
   /* La casa decía «Este mes» sin dejar mirar atrás, y el cierre de ciclo es
      justo cuando se quiere. Con un plan por ciclo deja de ser opcional: sin
      selector no hay forma de ver qué se planeó el ciclo pasado ni cómo cerró.
-     Aportes queda fuera a propósito: es una lista de lo que entró, y su propia
-     pantalla ya la acota. */
-  if (route === "hogar") return subTab === "resumen" || subTab === "reparto" || subTab === "acuerdos";
+
+     Aportes estaba fuera «porque su propia pantalla ya la acota», y no la
+     acotaba: mostraba «S/ 1,700.00» sin decir de cuándo, mientras el dato SÍ
+     seguía al mes elegido en las otras pestañas —`householdContributions`
+     recibe el mismo `monthKey`—. O sea que la cifra cambiaba al moverse de
+     mes en otra pestaña y aquí no había ni fecha ni forma de cambiarla. Las
+     cuatro pestañas del hogar hablan del mismo ciclo. */
+  if (route === "hogar") return true;
   if (route === "ingresos") return subTab === "movimientos";
   if (route === "gastos") return subTab === "movimientos" || subTab === "presupuesto";
   if (route === "analisis") return true;

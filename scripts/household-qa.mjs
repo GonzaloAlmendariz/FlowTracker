@@ -324,6 +324,25 @@ record("household-cycle-figure-is-named-by-what-sets-it",
   cicloDeLaCasa.titulo === "Gasto del ciclo" && /^se pasó del plan de S\//.test(cicloDeLaCasa.nota ?? ""),
   cicloDeLaCasa);
 
+/* Las CUATRO pestañas del hogar dicen de qué ciclo hablan.
+ *
+ * Aportes no lo decía y su cifra sí seguía al mes elegido en las otras
+ * —`householdContributions` recibe el mismo `monthKey`—, así que cambiaba al
+ * moverse de mes en Reparto y aquí no había ni fecha ni selector: una cifra
+ * sin periodo, que es el defecto que este barrido lleva encontrando toda la
+ * noche. Se comprueba en las cuatro, no sólo en la que falló. */
+const cicloVisible = [];
+for (const pestaña of ["resumen", "reparto", "aportes", "acuerdos"]) {
+  await enter(`#hogar/${pestaña}`);
+  cicloVisible.push({
+    pestaña,
+    intro: await page.evaluate(() => document.querySelector(".page-intro")?.innerText?.replace(/\n/g, " · ") ?? "")
+  });
+}
+record("household-every-tab-names-its-cycle",
+  cicloVisible.length === 4 && cicloVisible.every((t) => /\b(ene|feb|mar|abr|may|jun|jul|ago|sep|set|oct|nov|dic)/i.test(t.intro) && /\d{4}/.test(t.intro)),
+  cicloVisible);
+
 record("household-runtime-errors", runtimeErrors.length === 0, runtimeErrors.slice(0, 4));
 
 await browser.close();
