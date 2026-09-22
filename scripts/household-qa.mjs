@@ -348,6 +348,34 @@ record("household-every-tab-names-its-cycle",
   cicloVisible.length === 4 && cicloVisible.every((t) => /\b(ene|feb|mar|abr|may|jun|jul|ago|sep|set|oct|nov|dic)/i.test(t.intro) && /\d{4}/.test(t.intro)),
   cicloVisible);
 
+/* El resumen del mes no le pide a la casa que registre lo que ya registró.
+ *
+ * Decía «Agrega movimientos para ver la comparación» teniendo tres gastos y
+ * dos aportes: el panel sólo miraba si había INGRESO, y una casa no tiene
+ * ingreso propio —los aportes entran como transferencias desde la cuenta de
+ * cada integrante—, así que ese mensaje salía siempre y era falso siempre.
+ * Ahora nombra el motivo de verdad. */
+await enter("#analisis/indicadores");
+const resumenDelMes = await page.evaluate(() => {
+  const texto = document.querySelector(".main-content")?.innerText ?? "";
+  return {
+    pideRegistrar: /Agrega movimientos para ver la comparación/.test(texto),
+    nombraElMotivo: /aportes de sus integrantes/.test(texto) && /ingreso propio del mes es cero/.test(texto),
+    /* Sin clavar el monto: los checks anteriores de esta tanda editan el
+       libro, así que cualquier cifra concreta aquí mide otra cosa. Basta
+       con que la fila del gasto traiga una cifra y no el guion. */
+    hayGastoRegistrado: (() => {
+      const fila = [...document.querySelectorAll(".guidance-flow-row")]
+        .find((n) => /Gasto devengado/.test(n.innerText));
+      const valor = fila?.querySelector("strong")?.textContent?.trim() ?? "";
+      return /\d/.test(valor);
+    })()
+  };
+});
+record("household-month-summary-names-why-it-cannot-compare",
+  resumenDelMes.hayGastoRegistrado && !resumenDelMes.pideRegistrar && resumenDelMes.nombraElMotivo,
+  resumenDelMes);
+
 record("household-runtime-errors", runtimeErrors.length === 0, runtimeErrors.slice(0, 4));
 
 await browser.close();

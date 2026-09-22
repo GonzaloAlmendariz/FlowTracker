@@ -1,4 +1,5 @@
 import type { ComponentType, CSSProperties, ReactNode } from "react";
+import { NO_FIGURE } from "../data/money";
 import {
   IconBalance,
   IconContinue,
@@ -171,6 +172,7 @@ export function GuidanceDisclosure({ item, defaultOpen = false }: { item: Analys
 
 function AnalysisFinancialPulse({ snapshot, shared = false }: { snapshot: AnalysisIndicatorsSnapshot; shared?: boolean }) {
   const hasIncome = snapshot.expensePercent > 0 || snapshot.savingsPercent > 0;
+  const hayGasto = snapshot.expenseLabel !== NO_FIGURE;
   const flowRows = [
     { id: "income", label: "Ingreso del mes", value: snapshot.incomeLabel, percent: hasIncome ? 100 : 0 },
     { id: "expense", label: "Gasto devengado", value: snapshot.expenseLabel, percent: snapshot.expensePercent },
@@ -197,7 +199,19 @@ function AnalysisFinancialPulse({ snapshot, shared = false }: { snapshot: Analys
             </div>
           ))}
         </div>
-        <p>{hasIncome ? (shared ? "Las barras comparan gastos y saldo con lo que entra a la casa." : "Las barras comparan gastos y saldo con tus ingresos.") : "Agrega movimientos para ver la comparación."}</p>
+        {/* «Agrega movimientos» era falso justo donde más se nota: en el
+            libro de la casa, que tiene gastos y aportes pero NINGÚN ingreso
+            propio —los aportes entran como transferencias desde la cuenta de
+            cada integrante—, así que este panel pedía registrar lo que ya
+            estaba registrado. El motivo real es que el ingreso del mes es
+            cero, y en una casa eso es lo normal. */}
+        <p>{hasIncome
+          ? (shared ? "Las barras comparan gastos y saldo con lo que entra a la casa." : "Las barras comparan gastos y saldo con tus ingresos.")
+          : hayGasto
+            ? (shared
+              ? "A la casa el dinero le llega como aportes de sus integrantes, que se registran como transferencias; su ingreso propio del mes es cero, así que la barra se queda sin base."
+              : "Este mes tiene gasto registrado y el ingreso es cero, así que la barra se queda sin base.")
+            : "Agrega movimientos para ver la comparación."}</p>
       </article>
 
       <article className="guidance-visual-card guidance-coverage-card">
