@@ -180,3 +180,49 @@ describe("un gasto repartido pesa su cuota, no su total", () => {
     expect(householdCyclePlan(doc, "2026-10").actualMinor).toBe(0);
   });
 });
+
+/* Lo que pasó sin estar previsto se nombra, y cuadra con su total.
+ *
+ * «Algunos son gastos variados que no se tienen previstos y que pasan en el
+ * mes y se registran como gastos que no estaban previstos en el abono
+ * inicial» (2026-09-22). El total suelto no dejaba hacer nada con ellos. */
+describe("los gastos fuera del plan se nombran uno por uno", () => {
+  const conRegla = regla("r-alq", "Alquiler", 150000, 4);
+
+  it("los renglones suman exactamente el total fuera de plan", () => {
+    const doc = casa({
+      recurringRules: [conRegla],
+      householdPlan: [linea({ ruleId: "r-alq", label: "Alquiler", plannedMinor: 150000 })],
+      movements: [
+        gasto("g-alq", 150000, "2026-09-04", "r-alq"),
+        gasto("g-mercado", 24500, "2026-09-12"),
+        gasto("g-antonia", 8900, "2026-09-08")
+      ]
+    });
+    const plan = householdCyclePlan(doc, "2026-09");
+    expect(plan.unplanned.map((row) => row.amountMinor).reduce((total, x) => total + x, 0)).toBe(plan.unplannedMinor);
+    expect(plan.unplanned).toHaveLength(2);
+  });
+
+  it("lo que una regla reclama no aparece fuera del plan", () => {
+    const doc = casa({
+      recurringRules: [conRegla],
+      movements: [gasto("g-alq", 150000, "2026-09-04", "r-alq")]
+    });
+    expect(householdCyclePlan(doc, "2026-09").unplanned).toEqual([]);
+  });
+
+  it("un gasto repartido aparece por su cuota y dice de cuántas es", () => {
+    const doc = casa({
+      movements: [{
+        kind: "expense" as const, id: "lav", amountMinor: 180000, date: "2026-09-22",
+        paymentMethod: "debit" as const, accountId: "comun", categoryId: "h-alq",
+        behavior: "flexible" as const, note: "Lavadora",
+        householdSpread: { count: 12, startCycle: "2026-09" }, createdAt: now, updatedAt: now
+      }]
+    });
+    expect(householdCyclePlan(doc, "2026-10").unplanned).toEqual([
+      { movementId: "lav", label: "Lavadora", date: "2026-09-22", categoryId: "h-alq", amountMinor: 15000, spread: { index: 2, count: 12 } }
+    ]);
+  });
+});

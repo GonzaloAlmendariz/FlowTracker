@@ -364,6 +364,17 @@ record("the-cycle-plan-says-what-to-deposit",
   { rotulos: planEnSuPestaña.rotulosAbono, integrantes: planEnSuPestaña.integrantes });
 /* Una partida cabe en una fila con el dedo: el botón «Ajustar» flotaba en su
    propia línea bajo el nombre y estiraba cada partida a dos alturas. */
+/* Y lo no previsto se NOMBRA, no se resume en un total suelto. */
+const fueraDelPlan = await page.evaluate(() => {
+  const filas = [...document.querySelectorAll(".household-plan-unplanned-list li")].map((li) => li.innerText.replace(/\n/g, " · ").trim());
+  const nota = document.querySelector(".household-plan-unplanned .household-plan-note")?.textContent ?? "";
+  return { filas, nota };
+});
+record("unplanned-spend-is-named-one-by-one",
+  fueraDelPlan.filas.length >= 2 && fueraDelPlan.filas.every((f) => /S\/\s*[\d,.]+/.test(f) && /\d+ \w+\.?/.test(f))
+  && /Sale de lo que ya está en la cuenta común/.test(fueraDelPlan.nota),
+  fueraDelPlan);
+
 record("a-plan-line-fits-one-touch-row",
   planEnSuPestaña.partidas.length > 0 && planEnSuPestaña.partidas.every((p) => p.unaLinea),
   planEnSuPestaña.partidas.map((p) => p.unaLinea));

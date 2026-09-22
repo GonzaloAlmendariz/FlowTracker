@@ -1138,7 +1138,23 @@ export interface HouseholdCyclePlan {
   actualMinor: Minor;
   /** Gasto real del ciclo que ninguna línea reclama. */
   unplannedMinor: Minor;
+  /** Y CUÁLES son, con nombre y fecha. Un total suelto —«S/ 484.00 de lo
+   *  gastado no corresponde a ninguna partida»— no deja hacer nada: no se
+   *  sabe qué pasó ni si volverá a pasar. «Algunos son gastos variados que no
+   *  se tienen previstos y que pasan en el mes» (2026-09-22). */
+  unplanned: HouseholdUnplannedRow[];
   varianceMinor: Minor;
+}
+
+export interface HouseholdUnplannedRow {
+  movementId: string;
+  label: string;
+  date: string;
+  categoryId?: string;
+  /** Lo que pesa EN ESTE CICLO: la cuota si el gasto va repartido. */
+  amountMinor: Minor;
+  /** De cuántas partes es ésta, cuando la casa lo reparte. */
+  spread?: { index: number; count: number };
 }
 
 /** El plan de un ciclo de la casa: qué esperamos gastar, cosa por cosa.
@@ -1175,6 +1191,7 @@ export const householdCyclePlan = (
      por su monto entero —el libro no se parte—; lo que se reparte es esta
      lectura, igual que `cardCharges` reparte un consumo entre estados. */
   let spentMinor = 0;
+  const pesoDelCiclo = new Map<string, { amountMinor: Minor; spread?: { index: number; count: number } }>();
   for (const m of liveMovements(doc)) {
     if (m.kind !== "expense" || movementCurrency(doc, m) !== currency) continue;
     const signo = m.refundOf ? -1 : 1;
@@ -1182,11 +1199,14 @@ export const householdCyclePlan = (
     if (reparto && reparto.count >= 2) {
       const indice = monthsBetweenKeys(reparto.startCycle, cycle);
       if (indice < 0 || indice >= reparto.count) continue;
-      spentMinor += splitMinor(m.amountMinor, reparto.count)[indice] * signo;
+      const cuota = splitMinor(m.amountMinor, reparto.count)[indice] * signo;
+      spentMinor += cuota;
+      pesoDelCiclo.set(m.id, { amountMinor: cuota, spread: { index: indice + 1, count: reparto.count } });
       continue;
     }
     if (!isWithinRange(m.date, range)) continue;
     spentMinor += m.amountMinor * signo;
+    pesoDelCiclo.set(m.id, { amountMinor: m.amountMinor * signo });
   }
   /* Lo registrado por regla sale de `movementsMeetingRule`, la MISMA vara que
      usa el panel de fechas. Antes esto miraba sólo `recurringRuleId` y las
@@ -1194,11 +1214,12 @@ export const householdCyclePlan = (
      plan, justo encima, lo daba por registrar. Nada se postea solo, así que
      el vínculo sólo existe si el gasto se registró DESDE la recurrencia. */
   const spentByRule = new Map<string, Minor>();
+  const reclamados = new Set<string>();
   for (const rule of (doc.recurringRules ?? []).filter(isLive)) {
     if (rule.type !== "expense") continue;
-    const suma = movementsMeetingRule(doc, rule, range)
-      .filter((m) => movementCurrency(doc, m) === currency)
-      .reduce((total, m) => total + ((m as ExpenseMovement).refundOf ? -m.amountMinor : m.amountMinor), 0);
+    const suyos = movementsMeetingRule(doc, rule, range).filter((m) => movementCurrency(doc, m) === currency);
+    const suma = suyos.reduce((total, m) => total + ((m as ExpenseMovement).refundOf ? -m.amountMinor : m.amountMinor), 0);
+    for (const m of suyos) reclamados.add(m.id);
     if (suma !== 0) spentByRule.set(rule.id, suma);
   }
 
@@ -1234,6 +1255,28 @@ export const householdCyclePlan = (
 
   const plannedMinor = lines.filter((line) => line.included).reduce((total, line) => total + line.plannedMinor, 0);
   const reclamado = lines.reduce((total, line) => total + line.actualMinor, 0);
+
+  /* Y CUÁLES son los gastos que ninguna partida reclama. El total suelto no
+     dejaba hacer nada con ellos: «S/ 484.00 de lo gastado no corresponde a
+     ninguna partida» no dice qué pasó ni si volverá a pasar. Salen del mismo
+     peso por ciclo que ya se calculó arriba, así que un gasto repartido
+     aparece por su CUOTA y dice de cuántas es. */
+  const categoriaDeLaCasa = new Map((doc.categories ?? []).filter(isLive).map((c) => [c.id, c.name]));
+  const unplanned: HouseholdUnplannedRow[] = liveMovements(doc)
+    .filter((m): m is ExpenseMovement => m.kind === "expense" && !reclamados.has(m.id) && pesoDelCiclo.has(m.id))
+    .map((m) => {
+      const peso = pesoDelCiclo.get(m.id)!;
+      return {
+        movementId: m.id,
+        label: m.note?.trim() || categoriaDeLaCasa.get(m.categoryId) || "Gasto de la casa",
+        date: m.date,
+        categoryId: m.categoryId,
+        amountMinor: peso.amountMinor,
+        spread: peso.spread
+      };
+    })
+    .sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
+
   return {
     cycle,
     range,
@@ -1241,6 +1284,7 @@ export const householdCyclePlan = (
     plannedMinor,
     actualMinor: spentMinor,
     unplannedMinor: Math.max(0, spentMinor - reclamado),
+    unplanned,
     varianceMinor: spentMinor - plannedMinor
   };
 };

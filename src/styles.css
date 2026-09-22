@@ -5222,7 +5222,14 @@ html[data-text-zoom="high"] .dialog-actions > span { grid-column: 1; }
 .household-plan-amount { font: var(--text-note) var(--font-body); }
 .household-plan-line-detail { margin: var(--space-1) 0 0 calc(var(--kit-touch-target) + var(--space-3)); color: var(--color-ink-muted); font: var(--text-micro) var(--font-body); }
 .household-plan-line-form { margin: var(--space-3) 0 0 calc(var(--kit-touch-target) + var(--space-3)); display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: var(--space-3); }
-.household-plan-unplanned { margin: var(--space-4) 0 0; color: var(--color-ink-muted); font: var(--text-note) var(--font-body); }
+/* Lo que pasó sin estar previsto: misma forma de lista que las partidas, para
+   que se lean como lo que son —gastos de la casa— sin confundirse con el
+   plan, del que las separa su propia cabecera. */
+.household-plan-unplanned { margin-top: var(--space-6); padding-top: var(--space-5); border-top: 1px solid var(--color-line-subtle); }
+.household-plan-unplanned-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); }
+.household-plan-unplanned-list li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: var(--space-1) var(--space-3); padding-block: var(--space-2); border-top: 1px solid var(--color-line-subtle); }
+.household-plan-unplanned-list strong { font: 600 var(--text-note) var(--font-display); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.household-plan-unplanned-list small { grid-column: 1 / -1; color: var(--color-ink-muted); font-size: var(--text-micro); }
 
 @media (max-width: 760px) {
   .household-plan-totals { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); }
