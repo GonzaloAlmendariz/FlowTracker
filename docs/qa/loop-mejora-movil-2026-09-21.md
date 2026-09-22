@@ -63,7 +63,7 @@ nada sale como «arreglado» sin que quitarlo ponga algo en rojo.
 | E14 `viewport-fit=cover` | ☑ `9a626d6` — sin él las zonas seguras valían 0 |
 | E8 Panorama desalineado | ☐ no reproducido |
 | E9 «Pago del próximo» sin fecha | ☑ `c0dfca0` — cada casilla dice su fecha; «Más adelante» |
-| E10 Barrido de pulido, ruta por ruta | **◐ EN CURSO** — 6 rutas: `22683e1` `dc6131e` `1adb9fb` `4472922` `0e7c5dd` `37c876e` |
+| E10 Barrido de pulido, ruta por ruta | **◐ EN CURSO** — 7 rutas: `22683e1` `dc6131e` `1adb9fb` `4472922` `0e7c5dd` `37c876e` `3dbf0f9` |
 
 ## SIGUIENTE: E10 — barrido de pulido, una ruta por tick
 
@@ -194,6 +194,19 @@ enteras sin puerta de entrada. Un modo que el motor calcula y la interfaz no
 sabe crear no es una opción avanzada, es una promesa a medias. Vale la pena
 repetir la búsqueda por cada enum del modelo antes de cerrar el barrido.
 
+### `#credito/compromisos` — CERRADA, `3dbf0f9`, NO LA REHAGAS
+
+Bajo el título «Costo de tu crédito», cada tarjeta mostraba un número SIN
+rótulo y debajo «Agrega la TEA… para ver cuánto cuesta financiarla»: la cifra
+arriba y la confesión de que el costo no se puede calcular abajo. Ese número
+es el saldo que quedaría revolviendo, y ahora lo dice. La instrucción pasó de
+cuatro repeticiones a una en el pie del panel; la fila sin tasa declara
+«Tasa · Sin declarar» donde las otras declaran la suya.
+
+**La lección:** una cifra sin rótulo hereda el significado del título que
+tenga encima, y ese título casi nunca la describe. Buscar en cada ruta los
+números que no tienen `dt`, etiqueta ni nombre al lado.
+
 **Queda anotado, sin cerrar:** esa ruta abre con un párrafo de instrucciones
 («Organiza primero categorías amplias y, dentro de ellas…», `taxonomy-intro`
 en `Planner.tsx:91`). Es un bloque de consejo, y su estándar los prohíbe.
@@ -278,7 +291,7 @@ npx --yes wrangler@4.113.0 d1 execute flowtracker-sync --remote \
 - Cadena de paddings a 390 en Crédito: 16 + 24 + 16 + 16 = **72 por lado**.
 - Tira de subpestañas en Análisis a 390: **449 → 390**; su contenido mide 939.
 - Suites: **827 unitarias** en 66 archivos, **39 del relay**. `qa:phone` **23
-  checks**, `qa:behavior` **56**, `qa:a11y` **118**, `qa:empty` **5**, `qa:respiro` 1.
+  checks**, `qa:behavior` **57**, `qa:a11y` **118**, `qa:empty` **5**, `qa:respiro` 1.
 - `#gastos/movimientos` a 402 con su documento real: primer gasto y=1065 →
   **765**; cabecera 412 → 253; grupo vacío 210 → 69.
 - Botón deshabilitado, contraste compuesto: **1.0 en claro** y 15.86 en oscuro
