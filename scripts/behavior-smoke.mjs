@@ -869,6 +869,38 @@ try {
       && sinGasto.valor === "—" && /sin compromisos/.test(sinGasto.detalle ?? ""),
     { conGasto, sinGasto });
 
+  /* Una línea repartida entre categorías lo dice, y con sus cifras.
+     La demo trae «Mercado semanal», S/ 284.60 divididos en S/ 235.60 de
+     Alimentación y S/ 49.00 de Recibos. `categoryComposition` reparte el
+     movimiento, así que Análisis imputaba esos S/ 49.00 a Recibos mientras
+     la fila de Gastos decía «Alimentación · S/ 284.60»: los S/ 49.00 no
+     aparecían en NINGUNA fila de la lista y el gasto no tenía de dónde
+     venir. Dos superficies leyendo el mismo movimiento y discrepando en
+     S/ 49.00. */
+  await page.goto(`${baseUrl}/#gastos/movimientos`, { waitUntil: "networkidle" });
+  await page.waitForTimeout(600);
+  const reparto = await page.evaluate(() => {
+    const filas = [...document.querySelectorAll(".transaction-row")];
+    const conReparto = filas.find((f) => f.querySelector(".tx-split"));
+    if (!conReparto) return { hayFila: false, filas: filas.length };
+    const linea = conReparto.querySelector(".tx-split").innerText.trim();
+    const cifras = [...linea.matchAll(/S\/\s*([\d.,]+)/g)].map((m) => Number(m[1].replace(/,/g, "")));
+    const total = Number((conReparto.querySelector(".signed-amount")?.innerText ?? "").replace(/[^\d.]/g, ""));
+    return {
+      hayFila: true,
+      rotulo: conReparto.querySelector(".tx-category")?.innerText.trim(),
+      linea,
+      suma: Math.round(cifras.reduce((a, b) => a + b, 0) * 100),
+      total: Math.round(total * 100),
+      partes: cifras.length
+    };
+  });
+  record("a-split-row-names-every-category-it-divides-into",
+    reparto.hayFila && reparto.partes >= 2 && reparto.suma === reparto.total
+      && /^Repartido en \d+ categorías$/.test(reparto.rotulo ?? "")
+      && /Alimentación/.test(reparto.linea ?? "") && /S\/\s*49[.,]00/.test(reparto.linea ?? ""),
+    reparto);
+
   /* Una parte con monto nunca se imprime como cero por ciento.
      Con siete meses cerrados de su libro, la composición del año decía
      «Transporte · S/ 6.70 · 0%»: el monto impreso al lado desmentía al
