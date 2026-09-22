@@ -219,7 +219,17 @@ export function BarDuo({ a, b, labels, aLabel = "Usado", bLabel = "Presupuesto",
   const [bVisible, setBVisible] = useState(true);
   const axis = financialAxis([...(aVisible ? a : []), ...(bVisible ? b : [])]);
   const animate = useChartMotion();
-  if (!data.length) return <Frame label={`${aLabel} vs ${bLabel}. Sin datos.`}><EmptyChart message={emptyMessage} /></Frame>;
+  /* Doce barras en cero NO son una comparación.
+     Sólo se comprobaba `data.length`, así que una serie entera de ceros
+     dibujaba doce columnas vacías bajo un título que promete comparar dos
+     cosas. Medido en Análisis › Crédito y metas con el libro de prueba de
+     la demo: «Consumos frente a pagos» daba S/ 0.00 en los doce meses
+     mientras el gráfico de ARRIBA, en el mismo panel, mostraba la deuda
+     subiendo a S/ 3,210.40 en setiembre. Dos gráficos de este mismo archivo
+     —desviación del gasto y peso de compromisos— ya filtraban así; el
+     primitivo no. */
+  const sinNadaQueComparar = !data.length || [...a, ...b].every((value) => !Number.isFinite(value) || value === 0);
+  if (sinNadaQueComparar) return <Frame label={`${aLabel} vs ${bLabel}. Sin datos.`}><EmptyChart message={emptyMessage} /></Frame>;
   return (
     <Frame label={`${aLabel} vs ${bLabel} por grupo.`} legend={<SeriesLegend aLabel={aLabel} bLabel={bLabel} aClass={aClass} bClass={bClass} aVisible={aVisible} bVisible={bVisible} onToggleA={() => setAVisible((visible) => !visible)} onToggleB={() => setBVisible((visible) => !visible)} />}>
       <ResponsiveContainer width="100%" height={CHART_GEOMETRY.height}>

@@ -437,6 +437,41 @@ try {
      en siete y mete el resto en un cajón—, así que con siete o más días de
      gasto la casilla habría dicho «6» para siempre. Una cifra que depende de
      la configuración del gráfico de abajo no es un hecho sobre nadie. */
+  /* Un gráfico de comparación con TODO en cero se declara sin datos.
+     `BarDuo` sólo miraba si la serie tenía puntos, así que doce meses en
+     S/ 0.00 dibujaban doce columnas vacías bajo un título que promete
+     comparar dos cosas. Con el libro de prueba de la demo, «Consumos frente a
+     pagos» salía plano mientras el gráfico de ARRIBA, en el mismo panel,
+     mostraba la deuda subiendo a S/ 3,210.40: su deuda está declarada como
+     saldo inicial de las tarjetas y no hay consumo registrado que dibujar.
+     Se comprueban los dos lados — con la demo los gráficos se pintan, y
+     recortando el libro a cero consumos el panel se declara vacío. */
+  await page.goto(`${baseUrl}/#analisis/credito-metas`, { waitUntil: "networkidle" });
+  await page.waitForTimeout(500);
+  const conConsumos = await page.evaluate(() => ({
+    graficos: document.querySelectorAll(".main-content .recharts-responsive-container").length,
+    vacios: [...document.querySelectorAll(".main-content *")].filter((n) => !n.children.length && /Sin datos en este periodo/.test(n.textContent ?? "")).length
+  }));
+  const claveCredito = await page.evaluate(() => "flowtracker.v3.profile." + JSON.parse(localStorage.getItem("flowtracker.v3.registry")).activeProfileId);
+  const libroCredito = await page.evaluate((clave) => localStorage.getItem(clave), claveCredito);
+  await page.evaluate((clave) => {
+    const doc = JSON.parse(localStorage.getItem(clave));
+    // Sin consumos a crédito ni pagos de tarjeta: la deuda se queda sólo en los saldos declarados.
+    doc.movements = doc.movements.filter((m) => !(m.kind === "expense" && m.paymentMethod === "credit") && m.kind !== "transfer");
+    localStorage.setItem(clave, JSON.stringify(doc));
+  }, claveCredito);
+  await page.reload({ waitUntil: "networkidle" });
+  await page.waitForTimeout(700);
+  const sinConsumos = await page.evaluate(() => ({
+    dice: [...document.querySelectorAll(".main-content *")].filter((n) => !n.children.length && /saldo inicial de una tarjeta no es un consumo/.test(n.textContent ?? "")).length
+  }));
+  await page.evaluate(([clave, original]) => localStorage.setItem(clave, original), [claveCredito, libroCredito]);
+  await page.reload({ waitUntil: "networkidle" });
+  await page.waitForTimeout(400);
+  record("all-zero-comparison-declares-itself-empty",
+    conConsumos.graficos >= 3 && conConsumos.vacios === 0 && sinConsumos.dice === 1,
+    { conConsumos, sinConsumos });
+
   await page.goto(`${baseUrl}/#analisis/ritmo-fechas`, { waitUntil: "networkidle" });
   await page.waitForTimeout(500);
   const diaMayor = await page.evaluate(() => {
