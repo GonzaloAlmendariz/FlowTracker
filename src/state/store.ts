@@ -1498,6 +1498,34 @@ export class FlowStore {
     return true;
   }
 
+  /** Da de alta en ESTE aparato un espacio que llega por invitación.
+   *
+   *  Es el paso que se olvida y deja el trabajo a medias: el documento
+   *  compartido baja de la cuenta, se guarda, y no se ve en ningún sitio,
+   *  porque el registro local no conoce ese `profileId` y los selectores sólo
+   *  muestran lo que el registro nombra. `mergeRegistries` tampoco lo añade:
+   *  su regla sólo admite perfiles locales nuevos, y éste es ajeno.
+   *
+   *  El perfil entra como `shared` y sin integrantes locales: quién lo
+   *  comparte vive en otra cuenta, no en este aparato. */
+  adoptSharedProfile(profileId: string, name: string): boolean {
+    if (this.snapshot.registry.profiles.some((profile) => profile.id === profileId)) return true;
+    const t = now();
+    const profile: Profile = {
+      id: profileId, name: name.trim() || "Espacio compartido", kind: "shared",
+      // La moneda del espacio la hereda de quien lo adopta; el documento que
+      // baja trae la suya y manda.
+      currency: this.snapshot.registry.profiles[0]?.currency ?? "PEN", locale: "es-PE",
+      createdAt: t, updatedAt: t
+    };
+    const registry: Registry = { ...this.snapshot.registry, profiles: [...this.snapshot.registry.profiles, profile] };
+    const write = this.repo.saveRegistry(registry);
+    if (!write.ok) return this.reportWriteFailure(write);
+    this.snapshot = { ...this.snapshot, registry };
+    this.emit();
+    return true;
+  }
+
   /** Adopta un registro sin tocar ningún documento.
    *
    *  Hace falta porque una cuenta puede traer registro y ningún documento

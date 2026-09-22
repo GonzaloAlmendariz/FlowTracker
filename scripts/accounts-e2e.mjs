@@ -317,6 +317,66 @@ try {
     record("accounts-e2e-tras-reponer-los-datos-siguen", /Cena de prueba/.test(trasReponer), { extracto: trasReponer.replace(/\n+/g, " | ").slice(0, 200) });
   }
 
+  /* 6 · Renzo entra al espacio compartido por un enlace (ADR-0010 Enmienda 1).
+     Es la prueba de la que depende que Renzo exista en el producto: dos
+     cuentas distintas, dos navegadores distintos, y un enlace. */
+  const deGonzalo = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  const gonzalo = await deGonzalo.newPage();
+  gonzalo.on("pageerror", (e) => errores.push(e.message));
+  await abrirLaPuerta(gonzalo);
+  await gonzalo.getByLabel("Correo").fill("dueno@ejemplo.pe");
+  await gonzalo.getByLabel("Contraseña").fill("una-clave-bien-larga");
+  await gonzalo.getByRole("button", { name: "Crear cuenta" }).click().catch(async () => {
+    await gonzalo.getByRole("button", { name: "Crear una cuenta" }).click();
+    await gonzalo.getByLabel("Correo").fill("dueno@ejemplo.pe");
+    await gonzalo.getByLabel("Contraseña").fill("una-clave-bien-larga");
+    await gonzalo.getByRole("button", { name: "Crear cuenta" }).click();
+  });
+  await gonzalo.waitForTimeout(2500);
+
+  // Crea el espacio compartido y pide el enlace.
+  await gonzalo.evaluate(() => { location.hash = "settings/perfiles"; });
+  await gonzalo.waitForTimeout(700);
+  await gonzalo.getByRole("button", { name: /Nuevo perfil/ }).click();
+  await gonzalo.getByLabel(/Nombre/).first().fill("Hogar");
+  await gonzalo.getByRole("radio", { name: /Compartido/ }).click();
+  await gonzalo.getByRole("button", { name: "Crear perfil" }).click();
+  await gonzalo.waitForTimeout(1200);
+  await gonzalo.getByRole("button", { name: /^Invitar a alguien a Hogar$/ }).click();
+  await gonzalo.locator(".profile-invite input").waitFor({ state: "visible", timeout: 20000 });
+  const enlaceInvitacion = await gonzalo.locator(".profile-invite input").inputValue();
+  record("accounts-e2e-el-enlace-de-invitacion-existe", /#invitacion\/[A-Za-z0-9_-]+$/.test(enlaceInvitacion), { enlaceInvitacion: enlaceInvitacion.slice(-32) });
+
+  // Renzo, su propia cuenta en su propio navegador, abre el enlace.
+  const deRenzo = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  const renzo = await deRenzo.newPage();
+  renzo.on("pageerror", (e) => errores.push(e.message));
+  await renzo.goto(enlaceInvitacion, { waitUntil: "networkidle" });
+  await renzo.locator(".account-gate").waitFor({ state: "visible", timeout: 15000 });
+  await renzo.getByRole("button", { name: "Crear una cuenta" }).click();
+  await renzo.getByLabel("Correo").fill("invitado@ejemplo.pe");
+  await renzo.getByLabel("Contraseña").fill("la-clave-de-renzo");
+  await renzo.getByRole("button", { name: "Crear cuenta" }).click();
+  await renzo.waitForTimeout(3500);
+  await renzo.evaluate(() => { location.hash = "settings/perfiles"; });
+  /* Esperar al instrumento, no a un reloj: tras aceptar hay una
+     sincronización en vuelo y el panel se vuelve a dibujar. */
+  await renzo.locator(".profiles-instrument").waitFor({ state: "visible", timeout: 20000 }).catch(() => {});
+  await renzo.waitForTimeout(600);
+  const enCasaDeRenzo = await renzo.evaluate(() => {
+    const reg = JSON.parse(localStorage.getItem("flowtracker.v3.registry") ?? "null");
+    return {
+      perfiles: (reg?.profiles ?? []).map((p) => `${p.name}:${p.kind}`),
+      enPantalla: document.querySelector(".profiles-instrument")?.innerText?.includes("Hogar") ?? false,
+      hayInstrumento: Boolean(document.querySelector(".profiles-instrument")),
+      textoPantalla: (document.querySelector(".main-content")?.innerText ?? "").replace(/\n+/g, " | ").slice(0, 180)
+    };
+  });
+  record("accounts-e2e-el-invitado-ve-el-espacio-compartido",
+    enCasaDeRenzo.enPantalla && enCasaDeRenzo.perfiles.some((p) => p.startsWith("Hogar:shared")), enCasaDeRenzo);
+  await deGonzalo.close();
+  await deRenzo.close();
+
   record("accounts-e2e-sin-errores", errores.length === 0, [...new Set(errores)].slice(0, 3));
 } finally {
   await browser.close();

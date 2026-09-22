@@ -35,6 +35,7 @@ export interface RemoteData {
 const base = () => `${window.location.origin}/api/sync/v1/accounts`;
 
 const CLAVE_RESET = "flowtracker.v3.account.reset";
+const CLAVE_INVITACION = "flowtracker.v3.account.invitation";
 
 /** Recoge el código del enlace del correo y lo saca de la barra.
  *
@@ -45,13 +46,20 @@ const CLAVE_RESET = "flowtracker.v3.account.reset";
  *  un código de un solo uso no debe quedarse en el historial. */
 export const RESET_EVENT = "flowtracker:reset-token";
 
-const recoger = (): boolean => {
-  const m = /#cuenta\/nueva-clave\/([A-Za-z0-9_-]+)/.exec(window.location.hash);
+const recogerUno = (patron: RegExp, clave: string, destino: string): boolean => {
+  const m = patron.exec(window.location.hash);
   if (!m) return false;
-  try { sessionStorage.setItem(CLAVE_RESET, m[1]); } catch { /* sin sitio: se pierde el código y se pide otro */ }
-  window.history.replaceState(null, "", `${window.location.pathname}${window.location.search}#settings/cuenta`);
+  try { sessionStorage.setItem(clave, m[1]); } catch { /* sin sitio: se pierde el código y se pide otro */ }
+  window.history.replaceState(null, "", `${window.location.pathname}${window.location.search}${destino}`);
   return true;
 };
+
+const recoger = (): boolean =>
+  recogerUno(/#cuenta\/nueva-clave\/([A-Za-z0-9_-]+)/, CLAVE_RESET, "#settings/cuenta")
+  /* La invitación viaja por el mismo camino y tropieza con la misma piedra:
+     el hash no es una ruta de la app, así que si no se recoge al arrancar el
+     enrutador lo descarta y el enlace parece no hacer nada. */
+  || recogerUno(/#invitacion\/([A-Za-z0-9_-]+)/, CLAVE_INVITACION, "#settings/perfiles");
 
 export function captureResetToken(): void {
   recoger();
@@ -60,6 +68,8 @@ export function captureResetToken(): void {
      módulo no se vuelve a evaluar y el código se perdía sin decir nada. Pasa
      de verdad, no sólo en la prueba: basta tener la pestaña abierta. */
   window.addEventListener("hashchange", () => {
+    /* El mismo aviso sirve para los dos códigos —contraseña e invitación—:
+       lo que hay que comunicar es «llegó uno», y cada pantalla mira el suyo. */
     if (recoger()) window.dispatchEvent(new CustomEvent(RESET_EVENT));
   });
 }
@@ -136,6 +146,27 @@ export const requestPasswordReset = (email: string) =>
 
 export const confirmPasswordReset = (token: string, password: string) =>
   pedir<AccountSession>("/reset/confirm", { method: "POST", body: JSON.stringify({ token, password }) });
+
+// ---- invitar a un espacio compartido (ADR-0010 Enmienda 1) ---------------------
+
+export interface Invitacion { token: string; label: string; expiresAt: number }
+export interface InvitacionAceptada { profileId: string; label: string; sharedFrom?: string }
+
+export const createInvitation = (token: string, profileId: string, label: string) =>
+  pedir<Invitacion>("/invitations", { method: "POST", body: JSON.stringify({ profileId, label }) }, token);
+
+export const acceptInvitation = (token: string, invitation: string) =>
+  pedir<InvitacionAceptada>("/invitations/accept", { method: "POST", body: JSON.stringify({ token: invitation }) }, token);
+
+export const invitationLink = (token: string): string =>
+  `${window.location.origin}/#invitacion/${token}`;
+
+export function takeInvitationToken(): string {
+  try { return sessionStorage.getItem(CLAVE_INVITACION) ?? ""; } catch { return ""; }
+}
+export function clearInvitationToken(): void {
+  try { sessionStorage.removeItem(CLAVE_INVITACION); } catch { /* nada que limpiar */ }
+}
 
 export const fetchRemote = (token: string) => pedir<RemoteData>("/data", {}, token);
 

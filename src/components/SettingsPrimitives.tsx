@@ -40,6 +40,9 @@ export interface ProfilesInstrumentProps {
   onRename: (profileId: string, name: string) => boolean;
   /** `undefined` quita la foto. Vive sólo en este aparato. */
   onSetAvatar: (profileId: string, avatar: string | undefined) => boolean;
+  /** Crear el enlace con el que otra persona entra a un espacio compartido.
+   *  Ausente cuando no hay sesión de cuenta: sin cuenta no hay a qué invitar. */
+  onInvite?: (profileId: string, name: string) => Promise<string>;
   className?: string;
 }
 
@@ -155,8 +158,12 @@ export function ProfileSelectionHub({ profiles, activeProfileId, onSelect, onExi
 }
 
 /** Exact local-profile manager shared by Settings and its interactive Kit specimen. */
-export function ProfilesInstrument({ profiles, activeProfileId, onCreate, onSwitch, onRename, onSetAvatar, className = "" }: ProfilesInstrumentProps) {
+export function ProfilesInstrument({ profiles, activeProfileId, onCreate, onSwitch, onRename, onSetAvatar, onInvite, className = "" }: ProfilesInstrumentProps) {
   const esTelefono = useEsTelefono();
+  const [invitando, setInvitando] = useState<string | null>(null);
+  const [enlace, setEnlace] = useState("");
+  const [errorInvitacion, setErrorInvitacion] = useState<string | undefined>(undefined);
+  const [copiado, setCopiado] = useState(false);
   const [adding, setAdding] = useState(false);
   const [name, setName] = useState("");
   const [kind, setKind] = useState<ProfileInstrumentItem["kind"]>("personal");
@@ -407,6 +414,46 @@ export function ProfilesInstrument({ profiles, activeProfileId, onCreate, onSwit
             >
               <IconTune aria-hidden="true" />
             </button>
+            {/* Invitar sólo tiene sentido en un espacio COMPARTIDO y con
+                cuenta: sin cuenta no hay dónde alojar lo compartido. */}
+            {onInvite && profile.kind === "shared" && (
+              <button
+                type="button"
+                className="row-action"
+                aria-label={`Invitar a alguien a ${profile.name}`}
+                aria-expanded={invitando === profile.id}
+                onClick={async () => {
+                  if (invitando === profile.id) { setInvitando(null); return; }
+                  setInvitando(profile.id); setEnlace(""); setErrorInvitacion(undefined); setCopiado(false);
+                  try { setEnlace(await onInvite(profile.id, profile.name)); }
+                  catch (causa) { setErrorInvitacion(causa instanceof Error ? causa.message : "No se pudo crear la invitación."); }
+                }}
+              >
+                <IconAdd aria-hidden="true" />
+              </button>
+            )}
+            {invitando === profile.id && (
+              <div className="profile-invite">
+                <p className="card-ledger-hint">
+                  Quien abra este enlace y entre a su cuenta verá <strong>{profile.name}</strong> junto a sus
+                  propios espacios. Sirve una sola vez y vence en tres días.
+                </p>
+                {/* El enlace se ENSEÑA además de copiarse: en Safari el
+                    portapapeles falla sin gesto directo, y quedarse sin
+                    enlace visible sería peor que no tener botón. */}
+                {enlace && (
+                  <>
+                    <input readOnly value={enlace} aria-label={`Enlace de invitación a ${profile.name}`} onFocus={(event) => event.currentTarget.select()} />
+                    <button type="button" className="button-primary" onClick={async () => {
+                      try { await navigator.clipboard.writeText(enlace); setCopiado(true); }
+                      catch { setCopiado(false); setErrorInvitacion("No se pudo copiar. Selecciona el enlace y cópialo a mano."); }
+                    }}>{copiado ? "Copiado" : "Copiar enlace"}</button>
+                  </>
+                )}
+                {!enlace && !errorInvitacion && <p className="card-ledger-hint">Creando el enlace…</p>}
+                <FieldError id={`${renameFormId}-invite-error`}>{errorInvitacion}</FieldError>
+              </div>
+            )}
             {editingId === profile.id && (
               <form className="profile-rename" onSubmit={rename}>
                 <input value={editName} onChange={(event) => { setEditName(event.target.value); setRenameError(undefined); }} aria-label={`Nuevo nombre de ${profile.name}`} autoFocus aria-invalid={Boolean(renameError)} aria-describedby={renameError ? `${renameFormId}-name-error` : undefined} />

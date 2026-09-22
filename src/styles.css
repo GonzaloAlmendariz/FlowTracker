@@ -216,6 +216,10 @@ svg { display: block; }
   box-shadow: var(--focus-halo);
 }
 
+/* El enlace de invitación, bajo la fila del espacio compartido. */
+.profile-invite { grid-column: 1 / -1; margin-top: var(--space-2); display: grid; gap: var(--space-2); padding: var(--space-3); border: 1px solid var(--color-line-subtle); border-radius: var(--radius-control); background: var(--color-surface-canvas); }
+.profile-invite input { min-height: var(--kit-touch-target); padding: 0 var(--space-3); border: 1px solid var(--color-line-subtle); border-radius: var(--radius-control); background: var(--color-surface-paper); color: var(--color-ink-primary); font: var(--text-foot) var(--font-data); }
+
 /* El mismo formulario, en línea: sin sombra de superposición ni ancho
    flotante, porque ya no flota — ocupa su sitio en la página. */
 .profile-create-popover.is-inline { width: 100%; box-shadow: none; }
