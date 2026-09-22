@@ -123,6 +123,9 @@ export const expense = (o: Partial<ExpenseMovement> & { amountMinor: number }): 
   // El helper los descartaba, así que cualquier prueba sobre un adelanto medía un
   // gasto SIN los campos del adelanto y pasaba por la razón equivocada.
   advanceFor: o.advanceFor,
+  // Lo mismo con el vínculo a la regla recurrente: sin él, una prueba sobre
+  // «este gasto cumple la regla» medía un gasto suelto. Volvió a morder.
+  recurringRuleId: o.recurringRuleId,
   forHousehold: o.forHousehold,
   linkId: o.linkId,
   createdAt: T0,
