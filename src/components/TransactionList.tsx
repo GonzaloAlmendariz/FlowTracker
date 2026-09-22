@@ -83,6 +83,17 @@ export function TransactionList({ transactions, categories, emptyAction, emptyLa
           ? undefined
           : categories.find((item) => item.id === transaction.categoryId) ?? categories.at(-1)!;
         const Icon = category?.icon;
+        /* Una línea dividida entre categorías: el libro guarda el reparto y los
+         * selectores de análisis lo reparten —«Mercado semanal» ponía S/ 235.60
+         * en Alimentación y S/ 49.00 en Servicios—, pero la fila nombraba una
+         * sola categoría y el monto entero. Los S/ 49.00 no aparecían en
+         * ninguna fila de la lista: el gasto existía en Análisis y no tenía de
+         * dónde venir en Gastos. La fila dice el reparto con sus cifras, y el
+         * rótulo deja de atribuirle el total a una categoría. */
+        const splitParts = household ? undefined : (transaction.splits?.length ?? 0) >= 2 ? transaction.splits!.map((part) => ({
+          name: categories.find((item) => item.id === part.categoryId)?.name ?? "Sin categoría",
+          amount: formatMoney(part.amountMinor, transaction.currency)
+        })) : undefined;
         const pendingDelete = pendingDeleteId === transaction.id;
         // No editing and no deleting a household leg from here. Editing is already
         // refused upstream, and a button that does nothing is worse than none; deleting
@@ -101,7 +112,7 @@ export function TransactionList({ transactions, categories, emptyAction, emptyLa
               <div className="transaction-copy">
                 <strong>{transaction.description}</strong>
                 <span>
-                  <span className="tx-category">{household ? transaction.householdLabel : category?.name}</span>
+                  <span className="tx-category">{household ? transaction.householdLabel : splitParts ? `Repartido en ${splitParts.length} categorías` : category?.name}</span>
                   {household && <> · <span className="pay-badge household">Para la casa</span></>}
                   {transaction.behavior && <> · <em>{transaction.behavior === "fixed" ? "Fijo" : "Flexible"}</em></>}
                   {transaction.paymentLabel && <> · <span className="pay-badge">{paymentPrefix}{transaction.paymentLabel}</span></>}
@@ -110,6 +121,7 @@ export function TransactionList({ transactions, categories, emptyAction, emptyLa
                   {transaction.refund && <> · <span className="pay-badge refund">Reembolso</span></>}
                   {transaction.reimbursable && <> · <span className="pay-badge receivable">Me lo deben</span></>}
                 </span>
+                {splitParts && <span className="tx-split">{splitParts.map((part) => `${part.name} ${part.amount}`).join(" · ")}</span>}
               </div>
               <strong className={`signed-amount ${positiveAmount ? "income" : "expense"}`}>{positiveAmount ? "+" : "−"}{formatMoney(Math.round(transaction.amount * 100), transaction.currency).replace("-", "")}</strong>
               {actionable && (
