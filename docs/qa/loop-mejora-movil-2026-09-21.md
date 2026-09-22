@@ -63,7 +63,7 @@ nada sale como «arreglado» sin que quitarlo ponga algo en rojo.
 | E14 `viewport-fit=cover` | ☑ `9a626d6` — sin él las zonas seguras valían 0 |
 | E8 Panorama desalineado | ☐ no reproducido |
 | E9 «Pago del próximo» sin fecha | ☑ `c0dfca0` — cada casilla dice su fecha; «Más adelante» |
-| E10 Barrido de pulido, ruta por ruta | **◐ EN CURSO** — 45 rutas, la última `d930877` |
+| E10 Barrido de pulido, ruta por ruta | **◐ EN CURSO** — 46 rutas, la última `0ca7e7c` |
 
 ## SIGUIENTE: E10 — barrido de pulido, una ruta por tick
 
@@ -373,6 +373,18 @@ sin ella.
 **La lección:** §V3.16 se ha aplicado varias veces en este loop, y aquí se
 había aplicado DE MÁS. La regla tiene dos mitades y sólo se estaba usando
 una. Al invocar una regla del producto, leer su excepción.
+
+**BARRIDO HECHO en `0ca7e7c`:** de los catorce sitios que esconden un cero,
+había uno más con el mismo defecto —la fila de presupuesto decía «GASTADO —»
+mientras afirmaba «Disponible S/ 220.00» y «Uso 0%»—. Los otros doce están
+bien: un día sin ingreso, un mes sin gasto; ahí el hecho no existe.
+
+**Y UN TEST FLOJO MENOS, en el mismo commit:** «tocando la misma preferencia,
+gana la última» falló UNA vez en una corrida completa y no se reprodujo en
+siete más. Ya arrastraba un intento anterior de arreglo por lo mismo. Ahora
+las dos marcas se fijan a mano y se comprueba en los dos sentidos. **Un fallo
+que no se reproduce es peor que uno que sí**: si no se puede reproducir, se
+quita la dependencia entera en vez de adivinar cuál de las dos rutas falló.
 
 **Y dos trampas ya conocidas, otra vez:** el check buscaba «Fijo» cuando
 `innerText` devuelve «FIJO», y la demo tiene gasto fijo, así que el estado
