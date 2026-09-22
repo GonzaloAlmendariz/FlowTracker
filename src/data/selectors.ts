@@ -2997,6 +2997,9 @@ export interface NetWorthCompositionPoint {
   holdingsMinor: Minor;
   debtMinor: Minor;
   netWorthMinor: Minor;
+  /** `false` en los meses ANTERIORES a que existiera cuenta, tarjeta o
+   *  préstamo alguno: no es un patrimonio de cero, es un mes sin balance. */
+  observed: boolean;
 }
 
 export interface ExpenseCoveragePoint {
@@ -3038,7 +3041,23 @@ export const netWorthCompositionTrend = (
     .reduce((sum, loan) => sum + loanBalance(doc, loan.id, asOf), 0);
   const debtMinor = cardDebtMinor + loanDebtMinor;
   const holdingsMinor = accountMinor + backedSavingsMinor;
-  return { month, holdingsMinor, debtMinor, netWorthMinor: holdingsMinor - debtMinor };
+  /* Antes de que exista el primer instrumento no había un patrimonio de cero:
+     no había balance. Con el libro de prueba de la demo, cuyas cuentas y tarjetas
+     arrancan el 20 de setiembre, la serie dibujaba once meses planos en
+     S/ 0.00 y luego una caída a −2,670.25 — se leía como un derrumbe y era
+     el día en que empezó a registrar. */
+  const primerAncla = [
+    ...doc.accounts.filter((account) => isLive(account) && account.currency === currency).map((account) => account.openingAsOf),
+    ...doc.creditCards.filter(isLive).map((card) => card.openingAsOf),
+    ...(doc.loans ?? []).filter((loan) => isLive(loan) && loan.currency === currency).map((loan) => loan.openingAsOf)
+  ].filter(Boolean).sort(compareISO)[0];
+  return {
+    month,
+    holdingsMinor,
+    debtMinor,
+    netWorthMinor: holdingsMinor - debtMinor,
+    observed: primerAncla != null && compareISO(asOf, primerAncla) >= 0
+  };
 });
 
 // Historical liquidity coverage. Each point divides spendable accounts by the

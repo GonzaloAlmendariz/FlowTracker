@@ -423,9 +423,9 @@ export function NetWorthHistoryChart({
   unit = "S/",
   shared = false
 }: {
-  holdings: number[];
-  debt: number[];
-  netWorth: number[];
+  holdings: Array<number | null>;
+  debt: Array<number | null>;
+  netWorth: Array<number | null>;
   labels?: string[];
   unit?: string;
   shared?: boolean;
@@ -439,22 +439,26 @@ export function NetWorthHistoryChart({
   const holdingsLabel = shared ? "Lo que la casa tiene" : "Lo que tienes";
   const debtLabel = shared ? "Lo que la casa debe" : "Lo que debes";
   const netWorthLabel = "Patrimonio neto";
+  /* Un mes SIN balance no es un patrimonio de cero: se pasa como `null` y el
+     gráfico deja el hueco. Antes dibujaba once meses planos en cero y luego
+     una caída, que se lee como un derrumbe y era el día en que empezó a
+     registrar. */
   const data = holdings.map((value, index) => ({
     x: labels?.[index] ?? String(index + 1),
     [holdingsLabel]: value,
-    [debtLabel]: -(debt[index] ?? 0),
-    [netWorthLabel]: netWorth[index] ?? 0
+    [debtLabel]: debt[index] == null ? null : -(debt[index] as number),
+    [netWorthLabel]: netWorth[index] ?? null
   }));
   const [holdingsVisible, setHoldingsVisible] = useState(true);
   const [debtVisible, setDebtVisible] = useState(true);
   const [netWorthVisible, setNetWorthVisible] = useState(true);
   const axis = financialAxis([
     ...(holdingsVisible ? holdings : []),
-    ...(debtVisible ? debt.map((value) => -value) : []),
+    ...(debtVisible ? debt.map((value) => (value == null ? null : -value)) : []),
     ...(netWorthVisible ? netWorth : [])
-  ]);
+  ].filter((value): value is number => value != null));
   const animate = useChartMotion();
-  if (!data.length) return <Frame label="Patrimonio histórico. Sin datos."><EmptyChart message={shared ? "Registra cuentas para construir el balance de la casa." : "Registra cuentas o tarjetas para construir tu balance personal."} /></Frame>;
+  if (!holdings.some((value) => value != null)) return <Frame label="Patrimonio histórico. Sin datos."><EmptyChart message={shared ? "Registra cuentas para construir el balance de la casa." : "Registra cuentas o tarjetas para construir tu balance personal."} /></Frame>;
 
   return (
     <Frame
@@ -477,7 +481,7 @@ export function NetWorthHistoryChart({
           <Line type="monotone" dataKey={netWorthLabel} name={netWorthLabel} stroke="var(--color-data-inicio)" strokeWidth={CHART_GEOMETRY.seriesStroke} dot={false} activeDot={{ r: CHART_GEOMETRY.activeDotRadius }} hide={!netWorthVisible} isAnimationActive={animate} animationBegin={CHART_GEOMETRY.animationBeginMs} animationDuration={CHART_GEOMETRY.animationMs} />
         </RComposedChart>
       </ResponsiveContainer>
-      <SrTable caption="Patrimonio histórico" cols={["Mes", holdingsLabel, debtLabel, netWorthLabel]} rows={data.map((row, index) => [row.x, `${unit} ${fmtValue(Number(row[holdingsLabel]))}`, `${unit} ${fmtValue(debt[index] ?? 0)}`, `${unit} ${fmtValue(Number(row[netWorthLabel]))}`])} />
+      <SrTable caption="Patrimonio histórico" cols={["Mes", holdingsLabel, debtLabel, netWorthLabel]} rows={data.map((row, index) => [row.x, celdaDeSerie(row[holdingsLabel], unit), celdaDeSerie(debt[index], unit), celdaDeSerie(row[netWorthLabel], unit)])} />
     </Frame>
   );
 }

@@ -34,7 +34,9 @@ describe("time-series & pace selectors", () => {
       month: "2026-07",
       holdingsMinor: 500_000,
       debtMinor: 50_000,
-      netWorthMinor: 450_000
+      netWorthMinor: 450_000,
+      // El mes tiene instrumentos desde antes: sigue observado y sus cifras no cambian.
+      observed: true
     });
   });
 

@@ -1293,9 +1293,9 @@ function AnalysisView({ tab, doc, monthKey, transactions, categories, netWorth, 
               shared={isSharedProfile}
                 netWorthChart={<NetWorthHistoryChart
                 unit={unitSymbol}
-                  holdings={netWorthHistory.map((point) => point.holdingsMinor / 100)}
-                  debt={netWorthHistory.map((point) => point.debtMinor / 100)}
-                  netWorth={netWorthHistory.map((point) => point.netWorthMinor / 100)}
+                  holdings={netWorthHistory.map((point) => point.observed ? point.holdingsMinor / 100 : null)}
+                  debt={netWorthHistory.map((point) => point.observed ? point.debtMinor / 100 : null)}
+                  netWorth={netWorthHistory.map((point) => point.observed ? point.netWorthMinor / 100 : null)}
                   labels={netWorthHistory.map((point) => monthLabelShort(point.month))}
                   shared={isSharedProfile}
                 />}
