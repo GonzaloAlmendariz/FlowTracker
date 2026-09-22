@@ -559,6 +559,60 @@ for (const tema of ["light", "dark"]) {
   await context.close();
 }
 
+/* La tarjeta activa llena su hueco, y el montón no queda pegado a un lado.
+   Él lo vio en su teléfono antes que la sonda: «las tarjetas no se ven
+   centradas». `width: var(--kit-card-track)` de `.money-card` la clavaba en
+   300 px aunque su hueco diera 346, y el montón dejaba 50 px muertos a la
+   derecha. Se mide la holgura A CADA LADO del montón visible, no del
+   contenedor: es lo que el ojo lee como centrado. */
+{
+  const context = await browser.newContext({ viewport: { width: 402, height: 874 }, isMobile: true, hasTouch: true, deviceScaleFactor: 3 });
+  await sembrarSesion(context);
+  const page = await context.newPage();
+  /* Sin la demo cargada no hay tarjetas ni fechas que medir: el perfil nace
+     vacío y las dos comprobaciones medirían la nada. */
+  await page.goto(`${baseUrl}/#lab/data`, { waitUntil: "networkidle" });
+  await page.getByRole("button", { name: /Cargar demo completa/ }).click();
+  await page.getByRole("button", { name: "Cargar demo", exact: true }).click();
+  await page.waitForTimeout(900);
+  await enter(page, "#inicio/tarjetas");
+  const monton = await page.evaluate(() => {
+    const visor = document.querySelector(".carousel-viewport");
+    const activa = document.querySelector('.carousel-card[aria-hidden="false"]');
+    if (!visor || !activa) return { ausente: true };
+    const v = visor.getBoundingClientRect(), a = activa.getBoundingClientRect();
+    /* Se mide la ACTIVA contra su visor, no el montón entero: las vecinas
+       asoman a los dos lados y cuántas se ven depende del índice en que esté
+       el carrusel, así que un check sobre el montón mide otra cosa en cada
+       corrida. El defecto era que la activa NO usaba su hueco: 300 px de 370
+       con `width: var(--kit-card-track)` clavado. */
+    return { holguraIzq: Math.round(a.left - v.left), holguraDer: Math.round(v.right - a.right),
+      anchoActiva: Math.round(a.width), anchoVisor: Math.round(v.width),
+      usoDelHueco: Math.round((a.width / v.width) * 100) };
+  });
+  record("phone-the-active-card-fills-its-slot",
+    monton.ausente !== true && monton.usoDelHueco >= 90,
+    monton);
+
+  /* Y en las fechas de Crédito, la fecha está MÁS CERCA de su tarjeta que de
+     la fecha siguiente. Medido con su libro: 12 px dentro y 17 entre — casi
+     lo mismo, así que la lista se leía como un bloque continuo. */
+  await enter(page, "#credito/resumen");
+  const proximidad = await page.evaluate(() => {
+    const filas = [...document.querySelectorAll(".credit-date")];
+    if (filas.length < 2) return { ausente: true, filas: filas.length };
+    const r = (n) => n.getBoundingClientRect();
+    const dentro = filas.slice(0, 3).map((f) => Math.round(r(f.querySelector(".credit-date-what")).top - r(f.querySelector(".credit-date-when")).bottom));
+    const entre = filas.slice(1, 4).map((f, i) => Math.round(r(f.querySelector(".credit-date-when")).top - r(filas[i].querySelector(".credit-date-what")).bottom));
+    return { dentro, entre };
+  });
+  record("phone-a-date-sits-closer-to-its-card-than-to-the-next-date",
+    proximidad.ausente !== true
+    && proximidad.dentro.every((d, i) => proximidad.entre[i] === undefined || proximidad.entre[i] >= d * 2),
+    proximidad);
+  await context.close();
+}
+
 record("phone-runtime-errors", runtimeErrors.length === 0, runtimeErrors);
 
 await browser.close();
