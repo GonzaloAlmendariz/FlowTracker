@@ -33,7 +33,9 @@ Traducido a conducta, y es vinculante:
 
 ## `qa:contrast` — decisión suya, ahora con la cifra hecha
 
-Los **7 fallos** son todos la misma cosa: cifras de ingreso en verde
+Con el gate barriendo ya **los dos temas y los dos perfiles** —96 rutas, 5.678
+nodos de texto— los fallos son **11**, no 7: los 7 del perfil personal más
+**4 del libro de la casa**, en Cuentas › Movimientos. Todos la misma cosa: cifras de ingreso en verde
 `--color-data-income: #657A45` a **4.24** contra el mínimo **4.5** de AA, a
 12–13 px, en `demo:cuentas › Movimientos` y `demo:analisis › Panorama`.
 
@@ -50,7 +52,7 @@ toca desde aquí.
 **Propuesta lista para su gate:** `#5F7241` — el mismo tono y la misma
 saturación, con la luminosidad al **94 %** de la actual. Da **4.50** sobre el
 peor fondo de los tres. Es un oscurecimiento del 6 %: a ojo no se distingue, y
-las siete cifras pasan.
+las once cifras pasan.
 
 Lo otro que lo arreglaría sin tocar el token es poner esas cifras sobre
 `surface-paper`, pero viven en listas que van sobre el lienzo: sería mover la

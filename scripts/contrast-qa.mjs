@@ -106,6 +106,65 @@ const MEASURE = () => {
   return { measured, skipped, failures };
 };
 
+const seed = () => {
+  const now = Date.now();
+  const today = new Date().toISOString().slice(0, 10);
+  const month = today.slice(0, 7);
+  const d = (day) => `${month}-${String(day).padStart(2, "0")}`;
+  const profile = (id, name, kind, linked) => ({ id, name, kind, currency: "PEN", locale: "es-PE", linkedProfileIds: linked, createdAt: now, updatedAt: now });
+  const blank = (id) => ({ profileId: id, movements: [], accounts: [], creditCards: [], loans: [], paymentInstruments: [], savingsGoals: [], savingsAllocations: [], incomeSources: [], categories: [], categoryGroups: [], recurringRules: [], preferences: { motion: true, compact: false, startDayOfMonth: 1, updatedAt: now }, meta: { updatedAt: now, schemaVersion: 3 } });
+  localStorage.setItem("flowtracker.v3.registry", JSON.stringify({ schemaVersion: 3, activeProfileId: "casa",
+    profiles: [profile("yo", "Gonzalo", "personal"), profile("renzo", "Renzo", "personal"), profile("casa", "La casa", "shared", ["yo", "renzo"])] }));
+  localStorage.setItem("flowtracker.v3.profile.renzo", JSON.stringify(blank("renzo")));
+  localStorage.setItem("flowtracker.v3.profile.yo", JSON.stringify({ ...blank("yo"),
+    accounts: [{ id: "bcp", name: "Cuenta sueldo", bankName: "BCP", kind: "bank", liquidity: "sueldo", currency: "PEN", openingBalanceMinor: 320000, openingAsOf: d(1), colorRole: "income", iconKey: "bank", updatedAt: now }],
+    incomeSources: [{ id: "sueldo", name: "Sueldo", updatedAt: now }],
+    categories: [{ id: "c-comida", name: "Comida", kind: "expense", colorRole: "food", iconKey: "food", updatedAt: now }],
+    /* Su tarjeta, porque la lavadora de la casa la paga con ella: sin una
+       tarjeta en su libro el selector de cuotas no aparece y el check 8b no
+       tiene qué medir. */
+    creditCards: [{ id: "visa", name: "Visa", currency: "PEN", creditLimitMinor: 800000, closingDay: 20, dueDay: 5,
+      /* Y unas cuotas que YA venían con ella, que es como entró el caso real:
+         cuando empezó a registrar, la compra ya estaba hecha. */
+      openingDebtMinor: 227901, openingAsOf: d(1),
+      openingInstallments: [{ id: "oi-refri", label: "Refrigeradora", currency: "PEN", amountMinor: 75967, count: 3, startMonth: month }],
+      colorRole: "other", iconKey: "card", updatedAt: now }],
+    movements: [{ kind: "income", id: "i1", amountMinor: 450000, date: d(1), accountId: "bcp", sourceId: "sueldo", createdAt: now, updatedAt: now }] }));
+  localStorage.setItem("flowtracker.v3.profile.casa", JSON.stringify({ ...blank("casa"),
+    accounts: [
+      { id: "comun", name: "Cuenta común", kind: "bank", liquidity: "sueldo", currency: "PEN", openingBalanceMinor: 0, openingAsOf: d(1), colorRole: "savings", iconKey: "bank", holderProfileIds: ["yo", "renzo"], updatedAt: now },
+      { id: "caja", name: "Caja de la casa", kind: "cash", liquidity: "caja", currency: "PEN", openingBalanceMinor: 0, openingAsOf: d(1), colorRole: "other", iconKey: "cash", holderProfileIds: ["yo", "renzo"], updatedAt: now }
+    ],
+    // Con sus macrogrupos propios, como nace una casa desde F1. Sin ellos todas
+    // las categorías caían al cajón «Otros» y el check del diálogo no medía nada.
+    categoryGroups: [
+      { id: "hg-vivienda", name: "Vivienda y servicios", colorRole: "housing", emoji: "\u{1F3E0}", sortOrder: 0, updatedAt: now },
+      { id: "hg-alimentacion", name: "Alimentación", colorRole: "food", emoji: "\u{1F37D}", sortOrder: 1, updatedAt: now },
+      { id: "hg-aseo", name: "Aseo y limpieza", colorRole: "services", emoji: "\u{1F9F9}", sortOrder: 2, updatedAt: now },
+      { id: "hg-antonia", name: "Antonia", colorRole: "other", emoji: "\u{1F408}", sortOrder: 3, updatedAt: now }
+    ],
+    categories: [
+      { groupId: "hg-vivienda", id: "h-alq", name: "Alquiler", kind: "expense", colorRole: "housing", iconKey: "housing", emoji: "\u{1F3E0}", updatedAt: now },
+      { groupId: "hg-antonia", id: "h-ant", name: "Antonia", kind: "expense", colorRole: "other", iconKey: "other", emoji: "\u{1F408}", updatedAt: now },
+      { groupId: "hg-alimentacion", id: "h-com", name: "Comida", kind: "expense", colorRole: "food", iconKey: "food", emoji: "\u{1F37D}", updatedAt: now },
+      { groupId: "hg-aseo", id: "h-lim", name: "Limpieza", kind: "expense", colorRole: "services", iconKey: "services", emoji: "\u{1F9F9}", updatedAt: now }
+    ],
+    recurringRules: [
+      { id: "r-alq", label: "Alquiler", type: "expense", amountMinor: 150000, cadence: "monthly", dueDay: 4, categoryId: "h-alq", accountId: "comun", paymentMethod: "debit", behavior: "fixed", startDate: d(1), updatedAt: now },
+      { id: "r-luz", label: "Luz", type: "expense", amountMinor: 12000, cadence: "monthly", dueDay: 20, categoryId: "h-lim", accountId: "comun", paymentMethod: "debit", behavior: "fixed", startDate: d(1), updatedAt: now }
+    ],
+    preferences: { motion: true, compact: false, startDayOfMonth: 1, householdSplitRule: [{ profileId: "renzo", capMinor: 50000 }], updatedAt: now },
+    movements: [
+      { kind: "expense", id: "g1", amountMinor: 150000, date: d(4), paymentMethod: "debit", behavior: "fixed", accountId: "comun", categoryId: "h-alq", description: "Alquiler", createdAt: now, updatedAt: now },
+      { kind: "expense", id: "g2", amountMinor: 8900, date: d(8), paymentMethod: "debit", behavior: "flexible", accountId: "caja", categoryId: "h-ant", description: "Comida de Antonia", paidBy: "yo", linkId: "L1", createdAt: now, updatedAt: now },
+      { kind: "transfer", id: "g2b", amountMinor: 8900, date: d(8), from: { kind: "account", id: "yo", profileId: "yo" }, to: { kind: "account", id: "caja" }, linkId: "L1", createdAt: now, updatedAt: now },
+      { kind: "expense", id: "g3", amountMinor: 24500, date: d(12), paymentMethod: "debit", behavior: "flexible", accountId: "caja", categoryId: "h-com", description: "Mercado", paidBy: "yo", linkId: "L2", createdAt: now, updatedAt: now },
+      { kind: "transfer", id: "g3b", amountMinor: 24500, date: d(12), from: { kind: "account", id: "yo", profileId: "yo" }, to: { kind: "account", id: "caja" }, linkId: "L2", createdAt: now, updatedAt: now },
+      { kind: "transfer", id: "a1", amountMinor: 50000, date: d(3), from: { kind: "account", id: "renzo", profileId: "renzo" }, to: { kind: "account", id: "comun" }, createdAt: now, updatedAt: now },
+      { kind: "transfer", id: "a2", amountMinor: 120000, date: d(3), from: { kind: "account", id: "yo", profileId: "yo" }, to: { kind: "account", id: "comun" }, createdAt: now, updatedAt: now }
+    ] }));
+};
+
 const sweep = async (page, label) => {
   const out = [];
   const tops = await page.evaluate(() => [...document.querySelectorAll('nav a[href^="#"]')]
@@ -151,9 +210,31 @@ await page.evaluate(() => { document.documentElement.dataset.theme = "dark"; });
 await page.waitForTimeout(300);
 const pagesOscuro = await sweep(page, "oscuro");
 await context.close();
+
+/* Y LA CASA, en sus dos temas. El barrido anterior usa el perfil personal de
+   la demo, así que las cinco pestañas del hogar —y sus cifras, que son las que
+   Gonzalo y Renzo miran juntos— no se medían NUNCA, ni en claro. */
+const casa = await browser.newContext({ viewport: { width: 1440, height: 932 } });
+await sembrarSesion(casa);
+await casa.addInitScript(seed);
+const paginaCasa = await casa.newPage();
+await paginaCasa.goto(`${baseUrl}/#hogar/resumen`, { waitUntil: "networkidle" });
+await paginaCasa.waitForTimeout(600);
+const abrir = paginaCasa.locator(".profile-hub button").filter({ hasText: "La casa" });
+if (await abrir.count() > 0) {
+  await abrir.first().evaluate((n) => n.click());
+  await paginaCasa.waitForTimeout(500);
+  await paginaCasa.evaluate(() => { window.location.hash = "#hogar/resumen"; });
+}
+await paginaCasa.waitForTimeout(900);
+const pagesCasa = await sweep(paginaCasa, "casa");
+await paginaCasa.evaluate(() => { document.documentElement.dataset.theme = "dark"; });
+await paginaCasa.waitForTimeout(300);
+const pagesCasaOscuro = await sweep(paginaCasa, "casa-oscuro");
+await casa.close();
 await browser.close();
 
-const todas = [...pages, ...pagesOscuro];
+const todas = [...pages, ...pagesOscuro, ...pagesCasa, ...pagesCasaOscuro];
 const failures = todas.flatMap((p) => p.failures.map((f) => ({ route: p.route, ...f })));
 const unique = [...new Map(failures.map((f) => [`${f.route.split(":")[0]}|${f.selector}|${f.ratio}|${f.text}`, f])).values()];
 const measured = todas.reduce((sum, p) => sum + p.measured, 0);
@@ -164,6 +245,7 @@ const report = {
   standard: "WCAG 2.1 AA — 4.5:1, o 3:1 para texto grande (≥18.66px, o ≥14px en 700)",
   routesVisited: todas.length,
   temas: ["claro", "oscuro"],
+  perfiles: ["personal", "compartido"],
   textNodesMeasured: measured,
   // Un nodo se salta cuando su fondo es un degradado o nunca llega a una capa
   // opaca: ahí no hay UN color contra el que medir, y afirmar un número sería
