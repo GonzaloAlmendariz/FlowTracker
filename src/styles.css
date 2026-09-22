@@ -5087,6 +5087,10 @@ html[data-text-zoom="high"] .dialog-actions > span { grid-column: 1; }
 .loan-figures dt { color: var(--color-ink-muted); font-size: var(--text-micro); text-transform: uppercase; letter-spacing: .05em; }
 .loan-figures dd { margin: 0; font: 600 var(--text-foot) var(--font-data); font-variant-numeric: tabular-nums; }
 .loan-warning { color: var(--color-data-outflow); }
+/* El porqué de «No se amortiza» va en su propia línea, como la fecha bajo
+   cada cifra de una tarjeta: pegado al valor se leía «No se amortizael
+   interés de un mes es…». */
+.loan-figures dd small { display: block; margin-top: var(--space-1); color: var(--color-ink-muted); font-size: var(--text-foot); font-weight: 400; }
 .loan-actions { display: flex; align-items: center; gap: var(--space-2); }
 .loan-actions .row-action { margin-left: auto; }
 

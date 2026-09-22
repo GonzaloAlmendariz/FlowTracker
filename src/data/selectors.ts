@@ -691,6 +691,12 @@ export interface LoanReading {
   annualRatePercent?: number;
   /** Months left at the agreed installment; null when it never amortizes or is unknown. */
   monthsRemaining: number | null;
+  /* El interés de UN mes sobre el saldo de hoy. Se llena sólo cuando la
+     cuota no alcanza a cubrirlo, que es cuando la deuda no baja nunca: la
+     pantalla decía «No se amortiza» y se quedaba callada sobre el porqué,
+     teniendo el número a mano. Saber que el interés del mes es S/ 711 y la
+     cuota S/ 200 dice además cuánto hay que subirla. */
+  monthlyInterestMinor?: Minor;
   /** Progress 0..1 against the opening anchor, for a track. */
   progress: number;
 }
@@ -707,6 +713,7 @@ export const loanReading = (doc: ProfileDocument, loanId: string, today = todayI
     : 0;
 
   let monthsRemaining: number | null = null;
+  let monthlyInterestMinor: Minor | undefined;
   if (balanceMinor <= 0) monthsRemaining = 0;
   else if (loan.installmentMinor > 0) {
     let running = balanceMinor;
@@ -714,7 +721,7 @@ export const loanReading = (doc: ProfileDocument, loanId: string, today = todayI
     while (months < 1200) {
       const interest = Math.round(running * monthlyRate);
       // The installment must beat the interest, or the balance never falls.
-      if (loan.installmentMinor <= interest) { months = -1; break; }
+      if (loan.installmentMinor <= interest) { months = -1; monthlyInterestMinor = interest; break; }
       running = running + interest - loan.installmentMinor;
       months += 1;
       if (running <= 0) break;
@@ -731,6 +738,7 @@ export const loanReading = (doc: ProfileDocument, loanId: string, today = todayI
     nextDueDate: balanceMinor > 0 ? nextLoanDueDate(doc, loanId, today) : undefined,
     annualRatePercent: loan.annualRatePercent,
     monthsRemaining,
+    monthlyInterestMinor,
     progress: loan.openingBalanceMinor > 0
       ? Math.min(1, Math.max(0, 1 - balanceMinor / loan.openingBalanceMinor))
       : 0
