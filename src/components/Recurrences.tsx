@@ -8,7 +8,7 @@ import { store } from "../state/useStore";
 import { factOr, formatMoney, parseMoneyToMinor } from "../data/money";
 import { todayISO } from "../data/dates";
 import { recurringOccurrenceDates } from "../data/recurrenceSchedule";
-import { recurringRuleCurrency, summaryCurrencyOf, upcomingDues } from "../data/selectors";
+import { recurringMonthlySummary, recurringRuleCurrency, upcomingDues } from "../data/selectors";
 import { accountViews } from "../state/views";
 import type { Cadence, ProfileDocument, RecurringRule, RecurringType } from "../data/model";
 import { IconAdd, IconDelete } from "../visual-kit/icons";
@@ -28,12 +28,6 @@ const CADENCE_OPTIONS = (Object.keys(CADENCE_LABEL) as Cadence[]).map((value) =>
 const nextDateLabel = new Intl.DateTimeFormat("es-PE", { day: "numeric", month: "short" });
 const dayMonth = (iso: string) => nextDateLabel.format(new Date(`${iso}T12:00:00`));
 
-// Monthly equivalent, so weekly and yearly rules can be compared and summed honestly.
-const monthlyEquivalentMinor = (rule: RecurringRule): number =>
-  rule.cadence === "weekly" ? Math.round((rule.amountMinor * 52) / 12)
-    : rule.cadence === "yearly" ? Math.round(rule.amountMinor / 12)
-      : rule.amountMinor;
-
 // La moneda de una regla y la del resumen viven en `selectors`: son preguntas de
 // dominio, puras, y allí se pueden sujetar con pruebas sin arrastrar React.
 const ruleCurrency = recurringRuleCurrency;
@@ -51,11 +45,12 @@ export function RecurrencesView({ doc, type }: { doc: ProfileDocument; type: Rec
   const domainLabel = type === "income" ? "ingreso" : "gasto";
   const panelId = type === "income" ? "income-panel" : "expenses-panel";
 
-  // Sum only one currency: rules in different accounts must not be added together.
-  const summaryCurrency = summaryCurrencyOf(doc, rules);
-  const monthlyTotal = rules
-    .filter((rule) => (ruleCurrency(doc, rule) ?? summaryCurrency) === summaryCurrency)
-    .reduce((sum, rule) => sum + monthlyEquivalentMinor(rule), 0);
+  /* Una sola moneda en la cifra —dos no se suman— y la cuenta de sobre
+     cuántas reglas se calculó, que es lo que faltaba: la casilla decía «de
+     TODAS tus reglas» mientras dejaba fuera las de otra moneda. */
+  const resumen = recurringMonthlySummary(doc, rules);
+  const summaryCurrency = resumen.currency;
+  const monthlyTotal = resumen.monthlyMinor;
   // Only a dated rule WITH an account reaches knownCashForecast.
   const forecastable = rules.filter((rule) => nextOccurrence(rule, today) && ruleCurrency(doc, rule));
   /* What is DUE now, which is a different question from what repeats. The same
@@ -72,7 +67,9 @@ export function RecurrencesView({ doc, type }: { doc: ProfileDocument; type: Rec
         <KpiTile
           label={`${type === "income" ? "Ingreso" : "Gasto"} recurrente`}
           value={factOr(rules.length > 0, formatMoney(monthlyTotal, summaryCurrency))}
-          detail={rules.length ? "Equivalente mensual de todas tus reglas" : "Sin reglas no hay equivalente que calcular"}
+          detail={!rules.length ? "Sin reglas no hay equivalente que calcular"
+            : resumen.countedRules === resumen.totalRules ? "Equivalente mensual de todas tus reglas"
+            : `Equivalente mensual de ${resumen.countedRules} de ${resumen.totalRules} reglas; sólo las de ${summaryCurrency}`}
         />
         <KpiTile label="Reglas activas" value={String(rules.length)} detail={`Se repiten sin que las registres`} />
         <KpiTile label="En el pronóstico" value={String(forecastable.length)} detail="Con fecha y cuenta declarada" />
