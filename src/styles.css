@@ -118,7 +118,38 @@
 /* ── Dark theme — override only the structural surface/ink/line tokens; the governed
    domain hues, materials (paper-based color-mixes), and charts (CSS-var colours) all
    adapt automatically. ── */
+/* En claro, la tinta ES el color: definirlas aquí hace que las reglas de abajo
+   valgan igual en los dos temas y no haya que duplicarlas. */
+:root {
+  --color-data-outflow-ink: var(--color-data-outflow);
+  --color-data-income-ink: var(--color-data-income);
+  --color-accent-olive-ink: var(--color-accent-olive);
+}
+
 :root[data-theme="dark"] {
+  /* LAS TINTAS DE DATO, que este bloque nunca tuvo.
+   *
+   * Las superficies y las tintas sí tenían su versión oscura; el verde del
+   * ingreso y el rojo del gasto se quedaban con su valor CLARO sobre un
+   * lienzo oscuro. Medido con el gate de contraste, que hasta hoy sólo
+   * barría el tema claro: los importes de gasto daban 2.95 contra el mínimo
+   * 4.5 de AA, y el verde 3.40. Ilegibles, y nadie lo estaba mirando.
+   *
+   * Son TINTAS, no los colores base: redefinir `--color-data-outflow` entero
+   * aclaraba también los RELLENOS —el botón «Añadir gasto» se volvía salmón—,
+   * y eso es repintar la marca para arreglar una legibilidad. La variante
+   * `-ink` es el patrón que este archivo ya usa para «el tono oscurecido que
+   * sigue siendo AA como texto pequeño»; aquí es el aclarado, que es lo mismo
+   * al revés.
+   *
+   * Los tres conservan TONO Y SATURACIÓN y sólo suben de luminosidad hasta el
+   * primer valor que alcanza 4.5 sobre su fondo real. No se toca
+   * `identity.json` ni `tokens.css`: la paleta oscura vive aquí desde
+   * siempre y estas tintas faltaban. Ratificarlas como tokens de identidad es
+   * decisión suya. */
+  --color-data-outflow-ink: #C77765;   /* 2.95 → 4.51 */
+  --color-data-income-ink: #779051;    /* 3.40 → 4.53 */
+  --color-accent-olive-ink: #7A8F57;   /* 2.41 → 4.53 */
   --color-surface-canvas: #14161A;
   --color-surface-field: #191D23;
   --color-surface-paper: #1E2127;
@@ -2966,7 +2997,7 @@ html[data-text-zoom="high"] .guidance-items { grid-template-columns: minmax(0, 1
 .analysis-forecast-events li > div span { color: var(--color-ink-muted); font: var(--text-micro) var(--font-display); }
 .analysis-forecast-events li > strong { font: 600 var(--text-foot) var(--font-data); white-space: nowrap;  font-variant-numeric: tabular-nums;}
 .analysis-forecast-events .is-income { color: var(--color-data-income); }
-.analysis-forecast-events .is-outflow { color: var(--color-data-outflow); }
+.analysis-forecast-events .is-outflow { color: var(--color-data-outflow-ink); }
 .analysis-forecast-more { display: block; padding: var(--space-3) var(--space-4); color: var(--color-ink-muted); font: var(--text-foot) var(--font-display); }
 @media (max-width: 900px) {
   .analysis-health-grid { grid-template-columns: minmax(0, 1fr); }
@@ -3006,7 +3037,7 @@ html[data-text-zoom="high"] .analysis-debt-list dl { grid-template-columns: minm
 .profile-row > div { display: grid; gap: 2px; }
 .profile-row > div strong { font-size: var(--text-note); }
 .profile-row > div span { color: var(--color-ink-muted); font-size: var(--text-micro); }
-.profile-active { font: 600 var(--text-micro) var(--font-display); color: var(--color-accent-olive); text-transform: uppercase; letter-spacing: .05em; }
+.profile-active { font: 600 var(--text-micro) var(--font-display); color: var(--color-accent-olive-ink); text-transform: uppercase; letter-spacing: .05em; }
 .profile-rename { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr auto; gap: var(--space-2); margin-top: var(--space-2); }
 .profile-rename input { min-height: var(--space-8); padding: 0 var(--space-3); border: 1px solid var(--color-line-subtle); border-radius: var(--radius-control); background: var(--color-surface-paper); }
 .profile-rename .field-message { grid-column: 1 / -1; }
@@ -5139,7 +5170,7 @@ html[data-text-zoom="high"] .dialog-actions > span { grid-column: 1; }
 .transaction-copy > span { display: flex; align-items: center; gap: var(--space-1); flex-wrap: wrap; }
 
 /* "Me lo deben" — a receivable, informational only (never added to net worth). */
-.pay-badge.receivable { color: var(--color-data-income); }
+.pay-badge.receivable { color: var(--color-data-income-ink); }
 .reimbursable-field { display: grid; gap: var(--space-2); }
 .reimbursable-toggle { justify-self: start; min-height: var(--kit-touch-target); display: inline-flex; align-items: center; gap: var(--space-1); padding: var(--space-2) var(--space-3); border: 1px solid var(--color-line-strong); border-radius: var(--radius-round); background: var(--color-surface-mist); color: var(--color-ink-muted); font-size: var(--text-foot); cursor: pointer; }
 .reimbursable-toggle.is-on { border-color: var(--color-accent-primary); background: var(--color-surface-olive-tint); color: var(--color-ink-primary); }
@@ -5172,7 +5203,7 @@ html[data-text-zoom="high"] .dialog-actions > span { grid-column: 1; }
 .instrument-kind { color: var(--color-ink-muted); font-size: var(--text-micro); text-transform: uppercase; letter-spacing: .05em; }
 .instrument-meta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-3); color: var(--color-ink-muted); font-size: var(--text-micro); }
 .instrument-meta .row-action:first-of-type { margin-left: auto; }
-.instrument-account { color: var(--color-data-income); }
+.instrument-account { color: var(--color-data-income-ink); }
 .instrument-unlinked { color: var(--color-ink-muted); font-style: italic; }
 
 /* Análisis reads one currency at a time; the switch only appears when there is a choice. */
