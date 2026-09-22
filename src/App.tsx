@@ -290,7 +290,17 @@ export default function App() {
 
   useEffect(() => { document.documentElement.dataset.motion = motion ? "on" : "off"; }, [motion]);
   useEffect(() => { document.documentElement.dataset.density = compact ? "compact" : "comfortable"; }, [compact]);
-  useEffect(() => { document.documentElement.dataset.theme = theme; }, [theme]);
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    /* La franja de la barra de estado. Instalada en la pantalla de inicio, el
+       sistema pinta esa franja con `theme-color`, que estaba escrito a mano en
+       el HTML con el color claro: en tema oscuro quedaba una banda clara
+       encima de una app oscura. El tema es una preferencia de la APP, no del
+       sistema, así que una meta con `media` no bastaría: hay que seguir a lo
+       que la app tiene puesto. */
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute("content", theme === "dark" ? "#14161A" : "#F3EBD7");
+  }, [theme]);
 
   useEffect(() => {
     const onHash = () => {

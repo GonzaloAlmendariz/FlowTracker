@@ -12,6 +12,23 @@ const page = await context.newPage();
 const checks = [];
 const record = (id, passed, evidence) => checks.push({ id, passed: Boolean(passed), evidence });
 
+/* Ningún diálogo se queda abierto para el check siguiente.
+ *
+ * Un guardado que tarda un poco más deja el diálogo en pantalla, y su velo
+ * —`.dialog-backdrop`— intercepta el primer clic del check que viene detrás:
+ * el gate moría con un `fatal` a los trece checks de ochenta y nueve. Una
+ * intermitencia se llevaba por delante los setenta y seis restantes, que es
+ * mucho peor que el fallo que la causó. Se espera a que se cierre solo y, si
+ * no, se cierra: un gate tiene que fallar UN check, no todos. */
+const sinDialogo = async () => {
+  const dialogo = page.locator('[role="dialog"]');
+  await dialogo.waitFor({ state: "detached", timeout: 8000 }).catch(() => {});
+  if (await dialogo.count() > 0) {
+    await page.keyboard.press("Escape");
+    await dialogo.waitFor({ state: "detached", timeout: 4000 }).catch(() => {});
+  }
+};
+
 /* Las rutas que recorre el barrido de texto. Se escriben aquí y no se leen
    del DOM a propósito: una lista que se descubre sola se queda corta en
    silencio cuando una pestaña deja de pintarse, que es como un gate se vuelve
@@ -248,6 +265,7 @@ try {
   await dialog.getByLabel("Monto en soles").fill("123.45");
   await dialog.getByRole("radio", { name: "Transporte", exact: true }).click();
   await dialog.getByRole("button", { name: "Guardar gasto" }).click();
+  await sinDialogo();
   await page.waitForTimeout(150);
   const created = await readActive();
   const createdMovements = created.document.movements.filter((movement) => movement.note === "Compra de prueba automatizada");
@@ -279,6 +297,7 @@ try {
   await planDialog.getByRole("radio", { name: /^Esenciales,/ }).click();
   await planDialog.getByRole("radio", { name: "Transporte", exact: true }).click();
   await planDialog.getByRole("button", { name: "Guardar gasto" }).click();
+  await sinDialogo();
   await page.waitForTimeout(150);
   const withPlan = await readActive();
   const planMovement = withPlan.document.movements.find((movement) => movement.note === "Televisor en cuotas");
@@ -314,7 +333,16 @@ try {
     return { seleccionada: elegida?.textContent?.trim(), sigueElFormulario: Boolean(document.querySelector('[role="dialog"]')) };
   });
   await dialogo.getByRole("button", { name: /Guardar gasto/ }).click();
-  await page.waitForTimeout(700);
+  await sinDialogo();
+  /* Se espera al HECHO, no a que el diálogo se vaya: `sinDialogo` lo cierra si
+     hace falta, y entonces cerrarlo y guardarlo se confunden. Sin esto el
+     check fallaba una de cada seis corridas leyendo un libro que todavía no
+     tenía el movimiento. */
+  await page.waitForFunction(() => {
+    const registro = JSON.parse(localStorage.getItem("flowtracker.v3.registry"));
+    const doc = JSON.parse(localStorage.getItem(`flowtracker.v3.profile.${registro.activeProfileId}`));
+    return doc.movements.some((m) => m.note === "Comida de la gata");
+  }, { timeout: 6000 }).catch(() => {});
   const guardado = await page.evaluate(() => {
     const doc = JSON.parse(localStorage.getItem(`flowtracker.v3.profile.${JSON.parse(localStorage.getItem("flowtracker.v3.registry")).activeProfileId}`));
     const cat = doc.categories.find((c) => c.name === "Mascota");
@@ -967,6 +995,32 @@ try {
       && /Alimentación/.test(reparto.linea ?? "") && /S\/\s*49[.,]00/.test(reparto.linea ?? ""),
     reparto);
 
+  /* La franja de la barra de estado sigue al tema de la APP.
+     Instalada en la pantalla de inicio, el sistema pinta esa franja con
+     `theme-color`, que estaba escrito a mano en el HTML con el color claro:
+     en tema oscuro quedaba una banda clara encima de una app oscura. El tema
+     es una preferencia de la app y no del sistema, así que una meta con
+     `media` no bastaría. */
+  await page.goto(`${baseUrl}/#settings/apariencia`, { waitUntil: "networkidle" });
+  await page.waitForTimeout(500);
+  const leerFranja = () => page.evaluate(() => ({
+    tema: document.documentElement.dataset.theme,
+    color: document.querySelector('meta[name="theme-color"]')?.getAttribute("content")
+  }));
+  const franjaAntes = await leerFranja();
+  await page.getByRole("switch", { name: /oscuro/i }).first().click();
+  await page.waitForTimeout(400);
+  const franjaDespues = await leerFranja();
+  await page.getByRole("switch", { name: /oscuro/i }).first().click();
+  await page.waitForTimeout(400);
+  const franjaVuelta = await leerFranja();
+  record("the-status-bar-band-follows-the-app-s-theme",
+    franjaAntes.tema !== franjaDespues.tema
+    && franjaAntes.color !== franjaDespues.color
+    && franjaVuelta.color === franjaAntes.color
+    && /^#[0-9A-Fa-f]{6}$/.test(franjaDespues.color ?? ""),
+    { franjaAntes, franjaDespues, franjaVuelta });
+
   /* El aviso de restablecer dice CUÁNTO se pierde.
      El de RESTAURAR ya decía «{n} movimientos · reemplazará los datos
      actuales». El de restablecer —que es más destructivo, porque no hay
@@ -1058,6 +1112,7 @@ try {
   });
   await page.waitForTimeout(250);
   await repartoDialog.getByRole("button", { name: "Guardar gasto" }).click();
+  await sinDialogo();
   await page.waitForTimeout(400);
   const conReparto = await readActive();
   const repartido = conReparto.document.movements.find((movement) => movement.note === "Mercado repartido");
@@ -1662,6 +1717,7 @@ try {
   await editDialog.getByRole("radio", { name: "Fijo", exact: true }).click();
   await editDialog.getByRole("radio", { name: "Salud", exact: true }).click();
   await editDialog.getByRole("button", { name: "Guardar cambios" }).click();
+  await sinDialogo();
   await page.getByRole("status").filter({ hasText: "Movimiento actualizado" }).waitFor();
   const edited = await readActive();
   const editedMovements = edited.document.movements.filter((movement) => movement.note === "Compra corregida automatizada");
@@ -1771,6 +1827,7 @@ try {
     }
     await amount.fill("260");
     await categoryBudgetRow.getByRole("button", { name: "Guardar" }).click();
+    await sinDialogo();
     return { opened: true, rowCount };
   })();
   record("category-budget-inline-edit", inlineEdit.opened, inlineEdit);
