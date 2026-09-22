@@ -356,6 +356,71 @@ try {
      pantalla ofrece un botón «Registrar este gasto» y avisa de que «la app
      no te avisa por su cuenta si está cerrada». Se exige que la casilla no
      prometa automatismo mientras exista ese botón. */
+  /* Elegir el medio MUEVE la cuenta a la que ese medio declara.
+     Cuentas › Medios existe para que «Yape sale de mi cuenta BCP» sea un
+     dato y no una suposición; `instrumentAccount` resolvía esa relación,
+     estaba probada y no la llamaba ninguna pantalla. Al registrar, el
+     diálogo pedía la cuenta aparte y el rótulo decía que el medio era
+     «independiente de la cuenta»: el dato no alcanzaba al único acto para
+     el que se declaró. Se comprueban los DOS lados — con cuenta declarada
+     la mueve, sin ella no toca nada. */
+  await page.goto(`${baseUrl}/#gastos/movimientos`, { waitUntil: "networkidle" });
+  await page.waitForTimeout(400);
+  const medioDeclarado = await page.evaluate(() => {
+    const doc = JSON.parse(localStorage.getItem(`flowtracker.v3.profile.${JSON.parse(localStorage.getItem("flowtracker.v3.registry")).activeProfileId}`));
+    const vivos = (doc.paymentInstruments ?? []).filter((i) => i.deletedAt == null && !i.archived);
+    const con = vivos.find((i) => i.accountId && doc.accounts.some((a) => a.id === i.accountId && a.deletedAt == null));
+    const sin = vivos.find((i) => !i.accountId);
+    return { con: con && { nombre: con.name, cuenta: doc.accounts.find((a) => a.id === con.accountId)?.name }, sin: sin?.name };
+  });
+  let medioMueveCuenta = { saltado: "el libro no tiene un medio con cuenta declarada" };
+  if (medioDeclarado.con) {
+    await page.getByRole("button", { name: /Añadir gasto|Gasto Dinero que sale/ }).first().click();
+    await page.waitForTimeout(300);
+    const cuentaElegida = () => page.evaluate(() => document.querySelector('[role="dialog"] [aria-label="Pagado con"]')?.textContent?.trim() ?? "");
+    /* Primero se elige OTRA cuenta a mano. Sin esto, la cuenta ya era la que
+       el medio declara y el check pasaba sin comprobar nada: no distinguía
+       «la movió» de «ya estaba». */
+    await page.getByRole("dialog").getByLabel("Pagado con").click();
+    await page.waitForTimeout(200);
+    /* Se pulsa la opción en el DOM y no por nombre accesible: el rótulo
+       lleva emoji, banco y moneda pegados —«🌿Ahorros Meta · Interbank ·
+       PEN»— y la coincidencia exacta por nombre no la encuentra. */
+    const otra = await page.evaluate((cuenta) => {
+      const opcion = [...document.querySelectorAll('[role="option"]')]
+        .find((o) => !o.textContent.includes(cuenta) && !/Visa|Master|Tarjeta|Amex|American/i.test(o.textContent));
+      if (!opcion) return null;
+      opcion.click();
+      return opcion.textContent.trim();
+    }, medioDeclarado.con.cuenta);
+    if (!otra) await page.keyboard.press("Escape");
+    await page.waitForTimeout(300);
+    const antes = await cuentaElegida();
+    await page.getByRole("dialog").getByLabel("Medio de pago").click();
+    await page.waitForTimeout(200);
+    await page.evaluate((nombre) => [...document.querySelectorAll('[role="option"]')].find((o) => o.textContent.includes(nombre))?.click(), medioDeclarado.con.nombre);
+    await page.waitForTimeout(300);
+    const conCuenta = await cuentaElegida();
+    let sinCuenta = null;
+    if (medioDeclarado.sin) {
+      await page.getByRole("dialog").getByLabel("Medio de pago").click();
+      await page.waitForTimeout(200);
+      await page.evaluate((nombre) => [...document.querySelectorAll('[role="option"]')].find((o) => o.textContent.trim() === nombre)?.click(), medioDeclarado.sin);
+      await page.waitForTimeout(300);
+      sinCuenta = await cuentaElegida();
+    }
+    await page.getByRole("dialog").getByRole("button", { name: /Cerrar|Cancelar/ }).first().click().catch(() => {});
+    await page.keyboard.press("Escape").catch(() => {});
+    await page.waitForTimeout(300);
+    medioMueveCuenta = { antes, conCuenta, sinCuenta, ...medioDeclarado };
+  }
+  record("payment-medium-picks-the-account-it-declares",
+    Boolean(medioDeclarado.con)
+      && medioMueveCuenta.antes !== medioMueveCuenta.conCuenta
+      && medioMueveCuenta.conCuenta?.includes(medioDeclarado.con.cuenta)
+      && (medioMueveCuenta.sinCuenta == null || medioMueveCuenta.sinCuenta === medioMueveCuenta.conCuenta),
+    medioMueveCuenta);
+
   await page.goto(`${baseUrl}/#gastos/recurrentes`, { waitUntil: "networkidle" });
   await page.waitForTimeout(500);
   const recurrentes = await page.evaluate(() => {
