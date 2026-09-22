@@ -943,7 +943,9 @@ function Overview({ tab, doc, monthKey, transactions, categories, totals, househ
     return {
       id: line.id,
       label: group?.name ?? "Categoría",
-      usedLabel: factOr(line.usedMinor !== 0, formatMoney(line.usedMinor, "PEN")),
+      /* Con presupuesto puesto, un gasto de cero es un hecho y se imprime.
+         Ver la excepción de §V3.16 y el mismo arreglo en `BudgetRow`. */
+      usedLabel: factOr(line.usedMinor !== 0 || line.budgetMinor !== 0, formatMoney(line.usedMinor, "PEN")),
       budgetLabel: formatMoney(line.budgetMinor, "PEN"),
       percent: line.percent,
       color,

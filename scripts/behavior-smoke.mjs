@@ -787,6 +787,42 @@ try {
      · Cuenta soles +S/ 200.00». Esa segunda pierna no le pasó a Efectivo, y
      en una vista titulada con el nombre de una cuenta uno suma lo que ve.
      Se siembra una transferencia entre dos cuentas y se filtra por una. */
+  /* Y en el presupuesto, lo mismo: con un monto asignado y nada gastado
+     todavía, «Gastado» escondía el cero tras un guion mientras dos casillas
+     a la derecha afirmaba «Disponible S/ 220.00» y «Uso 0%», cifras que
+     sólo se calculan sabiendo que el gasto es cero. */
+  await page.goto(`${baseUrl}/#gastos/presupuesto`, { waitUntil: "networkidle" });
+  await page.waitForTimeout(500);
+  const clavePpto = await page.evaluate(() => "flowtracker.v3.profile." + JSON.parse(localStorage.getItem("flowtracker.v3.registry")).activeProfileId);
+  const libroPpto = await page.evaluate((clave) => localStorage.getItem(clave), clavePpto);
+  await page.evaluate((clave) => {
+    const doc = JSON.parse(localStorage.getItem(clave));
+    doc.preferences.monthlyExpenseBudgetMinor = 200000;
+    doc.categoryGroups = doc.categoryGroups.map((g, i) => i === 0 ? { ...g, budgetMinor: 100000 } : g);
+    // Sin gastos del mes: así el «gastado» de cada fila con presupuesto es un cero de verdad.
+    doc.movements = doc.movements.filter((m) => m.kind !== "expense");
+    localStorage.setItem(clave, JSON.stringify(doc));
+  }, clavePpto);
+  await page.reload({ waitUntil: "networkidle" });
+  await page.waitForTimeout(600);
+  await page.goto(`${baseUrl}/#gastos/presupuesto`, { waitUntil: "networkidle" });
+  await page.waitForTimeout(600);
+  const gastadoEnPpto = await page.evaluate(() => [...document.querySelectorAll(".budget-level")]
+    .map((fila) => {
+      const pares = [...fila.querySelectorAll(".budget-facts > div")].map((d) => [d.querySelector("dt")?.textContent?.trim(), d.querySelector("dd")?.textContent?.trim()]);
+      return {
+        asignado: pares.find(([k]) => /Asignado|Presupuesto mensual/.test(k ?? ""))?.[1],
+        gastado: pares.find(([k]) => /Gastado/.test(k ?? ""))?.[1]
+      };
+    })
+    .filter((f) => f.asignado && f.asignado !== "—"));
+  await page.evaluate(([clave, original]) => localStorage.setItem(clave, original), [clavePpto, libroPpto]);
+  await page.reload({ waitUntil: "networkidle" });
+  await page.waitForTimeout(400);
+  record("a-budgeted-row-prints-its-zero-spend",
+    gastadoEnPpto.length > 0 && gastadoEnPpto.every((f) => f.gastado && f.gastado !== "—"),
+    gastadoEnPpto.slice(0, 4));
+
   /* Con gasto registrado y ninguno fijo, la casilla dice S/ 0.00 y no «—».
      §V3.16 prohíbe la cifra sobre la NADA y tiene su excepción escrita:
      cuando el hecho EXISTE y vale cero, el cero es cierto. La tira del mes
