@@ -15,6 +15,7 @@ import { EmojiField } from "./EmojiField";
 import { FieldError, focusFirstInvalid } from "./FormFeedback";
 import { InlineDeleteConfirmation } from "./InlineDeleteConfirmation";
 import { DomainPanel, PanelHeading } from "./ProductPrimitives";
+import { namesOfCounted } from "../data/format";
 
 const live = <T extends { deletedAt?: number; archived?: boolean }>(r: T) => r.deletedAt == null && !r.archived;
 
@@ -32,13 +33,14 @@ export function InstrumentsView({ doc }: { doc: ProfileDocument }) {
   const accounts = accountViews(doc);
   const [adding, setAdding] = useState(false);
   const linked = instruments.filter((instrument) => instrument.accountId).length;
+  const billeteras = instruments.filter((instrument) => instrument.kind === "wallet");
 
   return (
     <div className="domain-view" id="accounts-panel" role="tabpanel" aria-label="Medios de pago de Cuentas">
       <div className="domain-kpis">
-        <KpiTile label="Medios activos" value={String(instruments.length)} detail="Billeteras, transferencias, efectivo…" />
+        <KpiTile label="Medios activos" value={String(instruments.length)} detail={namesOfCounted(instruments.map((instrument) => instrument.name), "Todavía no declaras ningún medio")} />
         <KpiTile label="Con cuenta asociada" value={`${linked} de ${instruments.length}`} detail="Saben de qué cuenta sale el dinero" />
-        <KpiTile label="Billeteras" value={String(instruments.filter((i) => i.kind === "wallet").length)} detail="Yape, Llave y similares" />
+        <KpiTile label="Billeteras" value={String(billeteras.length)} detail={namesOfCounted(billeteras.map((wallet) => wallet.name), "Todavía no declaras ninguna billetera")} />
       </div>
 
       <DomainPanel>

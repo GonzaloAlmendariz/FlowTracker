@@ -251,6 +251,29 @@ try {
       && taxonomia.filas.every((f) => f.dice && /movimiento|Sin movimientos/.test(f.dice)),
     { mascota: taxonomia.mascota, distintos: taxonomia.distintos, filas: taxonomia.filas.length, muestra: taxonomia.filas.slice(0, 4) });
 
+  /* Y la casilla que CUENTA algo nombra lo que contó, en vez de listar
+     ejemplos inventados. Tres decían «Sueldo, freelance, extras…»,
+     «Billeteras, transferencias, efectivo…» y «Vehicular, hipotecario,
+     personal…» justo debajo del número, o sea en el renglón donde caben los
+     nombres reales: tenía forma de dato y era decorado. Se comprueba contra
+     el documento, no contra un texto esperado — una lista inventada no puede
+     casar con lo que el libro declara. */
+  await page.goto(`${baseUrl}/#ingresos/movimientos`, { waitUntil: "networkidle" });
+  await page.waitForTimeout(300);
+  const casillaFuentes = await page.evaluate(() => {
+    const doc = JSON.parse(localStorage.getItem(`flowtracker.v3.profile.${JSON.parse(localStorage.getItem("flowtracker.v3.registry")).activeProfileId}`));
+    const tile = [...document.querySelectorAll(".kpi-tile")].find((t) => /Fuentes activas/i.test(t.innerText));
+    return {
+      detalle: tile?.querySelector(".kpi-detail")?.textContent?.trim(),
+      declaradas: doc.incomeSources.filter((s) => s.deletedAt == null && !s.archived).map((s) => s.name)
+    };
+  });
+  const trozos = (casillaFuentes.detalle ?? "").split(" · ");
+  record("count-tile-names-what-it-counts",
+    Boolean(casillaFuentes.detalle) && casillaFuentes.declaradas.length > 0
+      && trozos.every((trozo) => casillaFuentes.declaradas.includes(trozo) || /^\+\d+ más$/.test(trozo)),
+    casillaFuentes);
+
   await page.goto(`${baseUrl}/#credito/resumen`, { waitUntil: "networkidle" });
   await page.getByRole("button", { name: /Personalizar/ }).first().click();
   const campoApertura = page.getByLabel(/^Deuda inicial de .* en PEN$/).first();

@@ -20,7 +20,7 @@ import { InlineDeleteConfirmation } from "./InlineDeleteConfirmation";
 import { ProgressTrack } from "./ProgressTrack";
 import { DomainPanel, PanelHeading } from "./ProductPrimitives";
 import { colorVar } from "../visual-kit/categoryVisual";
-import { withDate } from "../data/format";
+import { namesOfCounted, withDate } from "../data/format";
 
 const live = <T extends { deletedAt?: number; archived?: boolean }>(r: T) => r.deletedAt == null && !r.archived;
 
@@ -54,7 +54,7 @@ export function LoansView({ doc }: { doc: ProfileDocument }) {
             <KpiTile key={`ins-${currency}`} label={`Cuotas del mes · ${currency}`} value={formatMoney(installment, currency)} detail="Suma de las cuotas pactadas" />
           ];
         }).flat() : <KpiTile label="Deuda en préstamos" value={NO_FIGURE} detail="Sin préstamos registrados" />}
-        <KpiTile label="Préstamos" value={String(loans.length)} detail="Vehicular, hipotecario, personal…" />
+        <KpiTile label="Préstamos" value={String(loans.length)} detail={namesOfCounted(loans.map((loan) => loan.name), "Todavía no registras ningún préstamo")} />
       </div>
 
       <DomainPanel>
