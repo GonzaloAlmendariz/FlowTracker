@@ -6,7 +6,7 @@
     "mode": "evolution",
     "status": "approved",
     "version": "3.5.0",
-    "manifest_hash": "sha256:a93c8d6446df786cf71023e58e2b3b4fcebfc82e07c7e05d8f688ebba6fb33fb",
+    "manifest_hash": "sha256:3001f190c2811dca51f57ee52d26d1ed2865d3bf804741e4238d116886eb1721",
     "owners": [
       "User / product owner"
     ]
@@ -164,7 +164,7 @@
       "confidence": "canonical",
       "findings": [
         "FT monogram was initially supplied in 8 governed hues plus black/white as 300x300 PNG with Affinity source; the canonical SVG vector was delivered and integrated on 2026-07-18.",
-        "Governed 8-color palette: INICIO #839BA4, INGRESOS #657A45, GASTOS #AD533F, VIVIENDA #D5C96A, ALIMENTACION #CA9D55, TRANSPORTE #627E89, TIEMPO LIBRE #8A6C80, OTROS #9A927F.",
+        "Governed 8-color palette: INICIO #839BA4, INGRESOS #5F7241, GASTOS #AD533F, VIVIENDA #D5C96A, ALIMENTACION #CA9D55, TRANSPORTE #627E89, TIEMPO LIBRE #8A6C80, OTROS #9A927F.",
         "INICIO board: card carousel (credit/debit summaries) plus a financial-health summary of top spend category and yearly savings.",
         "BARRA DE MENU board: expandable icon rail that reveals labels and sub-nav on hover.",
         "ASPECTO board: minimal solid colors, a light-to-dark gradient nav rail, rounded borders, and thin-line frames."
@@ -252,6 +252,19 @@
         "The model has no notion of a contribution day at all, so nothing can tell a member their deposit has not arrived",
         "Offered a fourth Household tab, an editor inside Split, or the profile settings, he chose the fourth tab",
         "He also asked for an alert when an expected deposit has not landed; the other two he named — what leaves his salary for the house, and a per-category household budget — already exist and were verified"
+      ]
+    },
+    {
+      "id": "evidence-income-green-contrast-2026-09-22",
+      "type": "runtime",
+      "location": "scripts/contrast-qa.mjs — 96 rutas, 5.678 nodos de texto, dos perfiles y dos temas, 2026-09-22",
+      "confidence": "canonical",
+      "findings": [
+        "El verde data-income #657A45 da 4.24 como texto pequeño (12–13 px) contra el 4.5 que exige WCAG 2.1 AA",
+        "Son once cifras y no una: seis en Cuentas › Movimientos y una en Análisis › Panorama del libro personal, más cuatro en Cuentas › Movimientos del libro de la casa",
+        "El mismo verde PASA sobre el papel #FBF9F2 (4.51) y falla sobre el lienzo #EFEDE1 (4.04) y la bruma #F5F3EA (4.27): el defecto es el color sobre las superficies donde de verdad se usa",
+        "No hay tono hermano al que cambiar: data-income, data-income-strong y data-income-fill eran el mismo valor",
+        "#5F7241 conserva tono y saturación con la luminosidad al 94 %, y da 4.50 sobre el peor de los tres fondos"
       ]
     }
   ],
@@ -536,6 +549,22 @@
         "An expected deposit that has not arrived is stated as a fact with its date, never as a judgement about the person who owes it",
         "The tab exists only for a shared profile, like the rest of Household"
       ]
+    },
+    {
+      "id": "decision-income-green-reaches-aa",
+      "gate": "system",
+      "owner": "User / product owner",
+      "timestamp": "2026-09-22T00:00:00-05:00",
+      "rationale": "El verde de los ingresos daba 4.24 contra el 4.5 de WCAG AA como texto pequeño, medido en once cifras de los dos perfiles: seis en Cuentas › Movimientos del libro personal, una en Análisis › Panorama y cuatro en el libro de la casa. El mismo verde PASA sobre el papel (#FBF9F2, 4.51) y falla sobre el lienzo (#EFEDE1, 4.04) y la bruma (#F5F3EA, 4.27), así que no era el color solo: era el color sobre las superficies donde de verdad se usa. No había tono hermano al que cambiar — data-income, -strong y -fill eran el MISMO color — así que se baja el valor. #5F7241 conserva tono y saturación y sólo lleva la luminosidad al 94 % de la anterior: 4.50 sobre el peor de los tres fondos. Es un oscurecimiento del 6 %, imperceptible a ojo, y las once cifras pasan. El tema oscuro se resolvió aparte y sin tocar identidad, con tintas -ink en el CSS de la app, porque allí el problema era el contrario y aclarar el token entero repintaba los rellenos.",
+      "status": "approved",
+      "evidence_ids": [
+        "evidence-income-green-contrast-2026-09-22"
+      ],
+      "conditions": [
+        "compile-app-identity regenera tokens.css y el hash del manifiesto; el valor no se edita a mano en src/generated",
+        "El tema oscuro NO se resuelve aquí: sus tintas -ink viven en styles.css porque allí el problema es el contrario y aclarar el token repintaría los rellenos",
+        "qa:contrast queda en cero para este defecto; si vuelve a rojo por el mismo verde, la decisión se reabre"
+      ]
     }
   ],
   "territories": [
@@ -786,17 +815,17 @@
         },
         {
           "name": "data-income",
-          "value": "#657A45",
+          "value": "#5F7241",
           "role": "data"
         },
         {
           "name": "data-income-strong",
-          "value": "#657A45",
+          "value": "#5F7241",
           "role": "data"
         },
         {
           "name": "data-income-fill",
-          "value": "#657A45",
+          "value": "#5F7241",
           "role": "data"
         },
         {
@@ -1256,7 +1285,7 @@
           "ownership": "generated",
           "status": "verified",
           "identity_version": "3.5.0",
-          "manifest_hash": "sha256:a93c8d6446df786cf71023e58e2b3b4fcebfc82e07c7e05d8f688ebba6fb33fb"
+          "manifest_hash": "sha256:3001f190c2811dca51f57ee52d26d1ed2865d3bf804741e4238d116886eb1721"
         },
         {
           "id": "brand-asset-mirror",
@@ -1265,7 +1294,7 @@
           "ownership": "generated",
           "status": "verified",
           "identity_version": "3.5.0",
-          "manifest_hash": "sha256:a93c8d6446df786cf71023e58e2b3b4fcebfc82e07c7e05d8f688ebba6fb33fb"
+          "manifest_hash": "sha256:3001f190c2811dca51f57ee52d26d1ed2865d3bf804741e4238d116886eb1721"
         },
         {
           "id": "identity-reference-mirror",
@@ -1274,7 +1303,7 @@
           "ownership": "generated",
           "status": "verified",
           "identity_version": "3.5.0",
-          "manifest_hash": "sha256:a93c8d6446df786cf71023e58e2b3b4fcebfc82e07c7e05d8f688ebba6fb33fb"
+          "manifest_hash": "sha256:3001f190c2811dca51f57ee52d26d1ed2865d3bf804741e4238d116886eb1721"
         },
         {
           "id": "generation-record-mirror",
@@ -1283,7 +1312,7 @@
           "ownership": "generated",
           "status": "verified",
           "identity_version": "3.5.0",
-          "manifest_hash": "sha256:a93c8d6446df786cf71023e58e2b3b4fcebfc82e07c7e05d8f688ebba6fb33fb"
+          "manifest_hash": "sha256:3001f190c2811dca51f57ee52d26d1ed2865d3bf804741e4238d116886eb1721"
         }
       ]
     },
@@ -1380,7 +1409,7 @@
       "ownership": "generated",
       "status": "verified",
       "identity_version": "3.5.0",
-      "manifest_hash": "sha256:a93c8d6446df786cf71023e58e2b3b4fcebfc82e07c7e05d8f688ebba6fb33fb"
+      "manifest_hash": "sha256:3001f190c2811dca51f57ee52d26d1ed2865d3bf804741e4238d116886eb1721"
     },
     {
       "id": "brand-mark",
@@ -1389,7 +1418,7 @@
       "ownership": "generated",
       "status": "verified",
       "identity_version": "3.5.0",
-      "manifest_hash": "sha256:a93c8d6446df786cf71023e58e2b3b4fcebfc82e07c7e05d8f688ebba6fb33fb"
+      "manifest_hash": "sha256:3001f190c2811dca51f57ee52d26d1ed2865d3bf804741e4238d116886eb1721"
     },
     {
       "id": "brand-wordmark",
@@ -1398,7 +1427,7 @@
       "ownership": "generated",
       "status": "verified",
       "identity_version": "3.5.0",
-      "manifest_hash": "sha256:a93c8d6446df786cf71023e58e2b3b4fcebfc82e07c7e05d8f688ebba6fb33fb"
+      "manifest_hash": "sha256:3001f190c2811dca51f57ee52d26d1ed2865d3bf804741e4238d116886eb1721"
     },
     {
       "id": "identity-reference",
@@ -1407,7 +1436,7 @@
       "ownership": "generated",
       "status": "verified",
       "identity_version": "3.5.0",
-      "manifest_hash": "sha256:a93c8d6446df786cf71023e58e2b3b4fcebfc82e07c7e05d8f688ebba6fb33fb"
+      "manifest_hash": "sha256:3001f190c2811dca51f57ee52d26d1ed2865d3bf804741e4238d116886eb1721"
     },
     {
       "id": "generation-record",
@@ -1416,7 +1445,7 @@
       "ownership": "generated",
       "status": "verified",
       "identity_version": "3.5.0",
-      "manifest_hash": "sha256:a93c8d6446df786cf71023e58e2b3b4fcebfc82e07c7e05d8f688ebba6fb33fb"
+      "manifest_hash": "sha256:3001f190c2811dca51f57ee52d26d1ed2865d3bf804741e4238d116886eb1721"
     }
   ],
   "extensions": {
