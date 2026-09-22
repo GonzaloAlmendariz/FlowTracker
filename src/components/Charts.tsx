@@ -1,5 +1,6 @@
 import { IconInflow, IconOutflow } from "../visual-kit/icons";
 import { compactCurrency, currency, type DisplayCategory, type DisplayTx, type TrendPoint } from "../state/display";
+import { sharePercentLabel } from "../data/format";
 
 interface DonutChartProps {
   transactions: DisplayTx[];
@@ -78,7 +79,7 @@ export function DonutChart({ transactions, categories }: DonutChartProps) {
             <span className="legend-line" style={{ background: segment.color }} aria-hidden="true" />
             <span>{segment.name}</span>
             <strong>{currency.format(segment.value)}</strong>
-            <small>{Math.round((segment.value / total) * 100)}%</small>
+            <small>{sharePercentLabel((segment.value / total) * 100)}</small>
           </li>
         ))}
       </ol>
