@@ -291,6 +291,33 @@ try {
      costo no se puede calcular abajo. Se exige el rótulo y que la
      instrucción de dónde declarar la tasa aparezca UNA vez, no una por
      fila. */
+  /* La cobertura del saldo no se contradice consigo misma.
+     En #analisis/indicadores, la casilla «Tu saldo cubre» se calculaba
+     contra `averageMonthlyExpense`, que promedia sobre los meses CON datos
+     —incluido el mes en curso—, mientras el panel de liquidez de la misma
+     pantalla usaba una base que excluye el mes incompleto. Con el libro real
+     de Gonzalo, un gasto de S/ 6.70 daba «92.9 meses · ≈ 2786 días» arriba y
+     «Cobertura actual · Sin base» abajo. Se exige que las dos digan lo
+     mismo: si una no tiene base, la otra tampoco anuncia una cifra. */
+  await page.goto(`${baseUrl}/#analisis/indicadores`, { waitUntil: "networkidle" });
+  await page.waitForTimeout(600);
+  const cobertura = await page.evaluate(() => {
+    const casilla = document.querySelector(".guidance-coverage-card .guidance-coverage-value")?.innerText?.replace(/\n/g, " ").trim();
+    const panel = [...document.querySelectorAll("dt, .liquidity-figure-label, span")]
+      .find((n) => /^Cobertura actual$/i.test(n.textContent?.trim() ?? ""));
+    const panelValor = panel?.parentElement?.innerText?.replace(/\n/g, " ").trim();
+    return { casilla, panelValor };
+  });
+  /* Se comparan las CIFRAS, no sólo si las dos dicen «sin base»: con datos
+     de sobra las dos tienen número, y un cálculo paralelo daría dos números
+     distintos sin que una igualdad de estados lo notara. */
+  const mesesDe = (texto) => { const m = (texto ?? "").match(/(\d+[.,]\d)\s*meses/); return m ? m[1].replace(",", ".") : /sin base/i.test(texto ?? "") ? "sin base" : null; };
+  const casillaMeses = mesesDe(cobertura.casilla);
+  const panelMeses = mesesDe(cobertura.panelValor);
+  record("coverage-agrees-with-its-own-baseline",
+    casillaMeses != null && panelMeses != null && casillaMeses === panelMeses,
+    { ...cobertura, casillaMeses, panelMeses });
+
   await page.goto(`${baseUrl}/#credito/compromisos`, { waitUntil: "networkidle" });
   await page.waitForTimeout(400);
   const costo = await page.evaluate(() => {

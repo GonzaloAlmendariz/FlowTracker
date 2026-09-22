@@ -2881,6 +2881,21 @@ export const activeCurrencies = (doc: ProfileDocument): string[] => {
 export const activeMonths = (doc: ProfileDocument): string[] =>
   [...new Set(liveMovements(doc).map((movement) => financialMonthKeyOf(movement.date, doc.preferences.startDayOfMonth ?? 1)))].sort();
 
+/* Los meses financieros CERRADOS que tienen gasto en esta moneda.
+ *
+ * Es la base sin la cual un promedio mensual no significa nada. El mes en
+ * curso no puede promediarse a sí mismo: con un solo gasto registrado el día
+ * 1, el «promedio mensual» es ese gasto, y una cobertura calculada contra él
+ * dice que el saldo dura años. `expenseCoverageTrend` ya excluye el mes
+ * incompleto de su propia base; esto enuncia la misma regla para que
+ * cualquiera pueda preguntarla antes de dividir. */
+export const closedExpenseMonths = (doc: ProfileDocument, currency = "PEN", today = todayISO()): string[] =>
+  activeMonths(doc).filter((month) => {
+    const period = financialMonthRange(month, doc.preferences.startDayOfMonth ?? 1);
+    if (compareISO(period.endDate, today) >= 0) return false;
+    return (totals(doc, month).expenseAccrualMinor[currency] ?? 0) > 0;
+  });
+
 // Average monthly accrual expense per currency, over the months that have data.
 export const averageMonthlyExpense = (doc: ProfileDocument): CurrencyTotals => {
   const months = activeMonths(doc);
