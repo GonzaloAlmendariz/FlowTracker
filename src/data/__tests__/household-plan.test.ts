@@ -226,3 +226,46 @@ describe("los gastos fuera del plan se nombran uno por uno", () => {
     ]);
   });
 });
+
+/* Decidir si una partida entra no puede moverla de sitio ni borrarle su fecha.
+ *
+ * Salió al capturar la pantalla para enseñársela: al apagar «Luz», la fila
+ * SALTABA encima de «Alquiler» —justo bajo el dedo que acababa de tocarla— y
+ * su renglón pasaba de «Se paga el 20 set.» a «Sin fecha declarada». Las dos
+ * cosas por lo mismo: tocar una partida la GUARDA, y una partida guardada
+ * salía por otra rama, sin fecha y en otro grupo. */
+describe("tocar una partida no la mueve ni le borra la fecha", () => {
+  const conDosReglas = (over: Partial<ProfileDocument> = {}) => casa({
+    recurringRules: [regla("r-alq", "Alquiler", 150000, 4), regla("r-luz", "Luz", 12000, 20)],
+    ...over
+  });
+
+  it("el orden no depende de si la partida ya se decidió", () => {
+    const antes = householdCyclePlan(conDosReglas(), "2026-09").lines.map((l) => l.label);
+    const despues = householdCyclePlan(conDosReglas({
+      householdPlan: [linea({ ruleId: "r-luz", label: "Luz", plannedMinor: 12000, included: false })]
+    }), "2026-09").lines.map((l) => l.label);
+
+    expect(antes).toEqual(["Alquiler", "Luz"]);
+    expect(despues).toEqual(antes);
+  });
+
+  it("una partida decidida conserva la fecha de su regla", () => {
+    const plan = householdCyclePlan(conDosReglas({
+      householdPlan: [linea({ ruleId: "r-luz", label: "Luz", plannedMinor: 12000, included: false })]
+    }), "2026-09");
+    const luz = plan.lines.find((l) => l.label === "Luz")!;
+
+    expect(luz.draft).toBe(false);
+    expect(luz.included).toBe(false);
+    expect(luz.dueOn).toBe("2026-09-20");
+  });
+
+  it("y una regla sin día sigue sin fecha, decidida o no", () => {
+    const sinDia = casa({
+      recurringRules: [regla("r-agua", "Agua", 9000)],
+      householdPlan: [linea({ ruleId: "r-agua", label: "Agua", plannedMinor: 9000 })]
+    });
+    expect(householdCyclePlan(sinDia, "2026-09").lines[0].dueOn).toBeUndefined();
+  });
+});
