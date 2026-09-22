@@ -84,7 +84,7 @@ import { factOr, formatMoney, parseMoneyToMinor } from "./data/money";
 import { colorVar } from "./visual-kit/categoryVisual";
 import { byCategory, houseIncomeNotice, householdAgreementsOf, householdContributions, householdCardChannels, householdContributionDues, householdCyclePlan, householdFund, householdFunding, personalMargin, upcomingDues, householdMonth, householdPositions, householdSettlementCoverage } from "./data/selectors";
 import { financialMonthKeyOf, financialMonthRange, isWithinRange, localNoon, todayISO } from "./data/dates";
-import { dayMonthLabel, financialMonthLabel, monthLabelLong, monthLabelShort } from "./data/format";
+import { dateLong, dayMonthLabel, financialMonthLabel, monthLabelLong, monthLabelShort } from "./data/format";
 import { guidance, disclaimerFor, GUIDANCE_DISCLAIMER, type GuidanceItem } from "./lib/guidance";
 import type { ManualFxRate, Profile, ProfileDocument, Registry } from "./data/model";
 import { parseBackup } from "./data/schema";
@@ -1254,7 +1254,7 @@ function AnalysisView({ tab, doc, monthKey, transactions, categories, netWorth, 
     >
       {isCombined && (
         <p className="analysis-combined-note" role="note">
-          Cifras convertidas a {baseCurrency} con tu tipo de cambio del {doc.preferences.manualFxRate?.asOf}. Es una estimación: aplica una tasa de hoy a meses anteriores.
+          Cifras convertidas a {baseCurrency} con tu tipo de cambio del {dateLong(doc.preferences.manualFxRate?.asOf ?? "")}. Es una estimación: aplica una tasa de hoy a meses anteriores.
         </p>
       )}
       {active === "indicadores" && (
@@ -1931,8 +1931,14 @@ function ExchangeRateRow({ rate, onChange }: { rate?: ManualFxRate; onChange: (r
     setEditing(false);
   };
 
+  /* La tasa se escribía interpolando el número crudo y la fecha en ISO:
+     «1 USD = S/ 3.5 · declarado el 2026-09-20». Dos fugas en una línea. El
+     precio lleva al menos dos decimales, como todo importe de la app, y
+     hasta cuatro, que es como se cotiza una tasa; la fecha se dice en el
+     mismo idioma que el resto. */
+  const tasa = new Intl.NumberFormat("es-PE", { minimumFractionDigits: 2, maximumFractionDigits: 4 });
   const detail = rate?.rates.USD != null
-    ? `1 USD = S/ ${rate.rates.USD} · declarado el ${rate.asOf}`
+    ? `1 USD = S/ ${tasa.format(rate.rates.USD)} · declarado el ${dateLong(rate.asOf)}`
     : "Sin definir: los totales en dólares no se convierten";
 
   return (

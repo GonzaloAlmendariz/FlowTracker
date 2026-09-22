@@ -53,8 +53,13 @@ try {
      La celda del calendario sigue compactando —caben unos 50 px— pero a
      soles enteros, y el importe exacto vive en su nombre accesible y en la
      lectura del día. Se barre sobre las rutas con dinero a la vista. */
+  /* Ajustes › Perfiles entra en la lista porque el tipo de cambio se
+     escribe con el prefijo «S/ » y se leía «S/ 3.7»: la regla del medio
+     centavo no lo vio durante un tick entero sólo porque esa ruta no estaba
+     en el recorrido. Un barrido vale lo que vale su lista de rutas. */
   const RUTAS_CON_DINERO = ["inicio/tarjetas", "inicio/calendario", "gastos/movimientos", "cuentas/resumen",
-    "credito/resumen", "credito/compromisos", "analisis/tendencias", "analisis/patrones-gasto", "analisis/reportes"];
+    "credito/resumen", "credito/compromisos", "analisis/tendencias", "analisis/patrones-gasto", "analisis/reportes",
+    "settings/perfiles"];
   const medioCentavo = [];
   for (const ruta of RUTAS_CON_DINERO) {
     await page.goto(`${baseUrl}/#${ruta}`, { waitUntil: "networkidle" });
@@ -556,6 +561,31 @@ try {
      campo ausente reventaba. Se recorren las rutas buscando la forma de
      esos mensajes; el estado de la cuenta se lee aunque falle, porque la
      sesión sembrada por el gate no es válida contra el servidor. */
+  /* Ninguna fecha se enseña en ISO.
+     «1 USD = S/ 3.5 · declarado el 2026-09-20» tenía dos fugas en una línea:
+     el número crudo sin sus centavos y la fecha en el formato del modelo. La
+     misma fecha salía en ISO en otras dos frases sobre el tipo de cambio.
+     Se EXCLUYE la vista previa del reporte: ahí la tabla muestra lo que
+     llevará el CSV, que es un archivo para abrir en otra herramienta, y
+     cambiarla sería mentir sobre el contenido del archivo. */
+  const enIso = [];
+  for (const ruta of ["settings/perfiles", "cuentas/resumen", "credito/resumen", "inicio/tarjetas", "metas"]) {
+    await page.goto(`${baseUrl}/#${ruta}`, { waitUntil: "networkidle" });
+    await page.waitForTimeout(400);
+    const hallados = await page.evaluate(() => {
+      const out = new Set();
+      for (const n of document.querySelectorAll(".main-content *")) {
+        if (n.children.length || n.closest(".report-preview, table")) continue;
+        const t = (n.textContent ?? "").trim();
+        if (/\b\d{4}-\d{2}-\d{2}\b/.test(t)) out.add(t.slice(0, 60));
+      }
+      return [...out];
+    });
+    for (const texto of hallados) enIso.push({ ruta, texto });
+  }
+  record("no-iso-date-on-screen", enIso.length === 0,
+    enIso.length ? enIso.slice(0, 6) : "Ninguna fecha en ISO a la vista en 5 rutas.");
+
   const MOTOR = /\b(is not (a function|iterable|defined)|undefined is not|cannot read (properties|property)|null is not|NaN|\[object Object\]|TypeError|ReferenceError)\b/i;
   const enIdiomaDeMaquina = [];
   for (const ruta of ["settings/cuenta", "settings/perfiles", "settings/apariencia", "inicio/tarjetas", "cuentas/resumen"]) {

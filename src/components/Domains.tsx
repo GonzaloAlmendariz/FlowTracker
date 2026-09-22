@@ -19,7 +19,7 @@ import { GUIDANCE_DISCLAIMER } from "../lib/guidance";
 import { LoansView } from "./Loans";
 import { InstrumentsView } from "./Instruments";
 import { DomainPanel, PanelEmpty, PanelHeading } from "./ProductPrimitives";
-import { namesOfCounted, withDate } from "../data/format";
+import { dateLong, namesOfCounted, withDate } from "../data/format";
 
 const BarChart = lazy(() => import("../visual-kit/charts").then((m) => ({ default: m.BarChart })));
 
@@ -190,7 +190,7 @@ export function AccountsView({ doc, profile, profiles = [], household, tab = "re
           <KpiTile
             label={`Patrimonio neto · todo en ${combinedNetWorth.base}`}
             value={formatMoney(combinedNetWorth.minor, combinedNetWorth.base)}
-            detail={`Estimado con tu tipo de cambio del ${doc.preferences.manualFxRate?.asOf}`}
+            detail={`Estimado con tu tipo de cambio del ${dateLong(doc.preferences.manualFxRate?.asOf ?? "")}`}
           />
         )}
         {pendingReceivables.map((amount) => (
@@ -1244,7 +1244,7 @@ function CreditCardRow({ doc, card }: { doc: ProfileDocument; card: ReturnType<t
         {card.utilizationPercent != null
           ? <ProgressTrack label={`Utilización de la línea compartida de ${card.name}`} percent={card.utilizationPercent} color={(card.utilization ?? 0) > 1 ? "var(--color-data-outflow)" : card.color} valueText={`${card.utilizationPercent}% de la línea compartida utilizado${(card.utilization ?? 0) > 1 ? ", sobre la línea" : ""}`} />
           : <p className="shared-credit-line-note is-warning">Configura en Ajustes un tipo de cambio manual para calcular cuánto de la línea compartida queda disponible.</p>}
-        {card.estimatedSharedLine && card.fxAsOf && <p className="shared-credit-line-note">Equivalencia estimada con el tipo de cambio manual del {card.fxAsOf}. Las deudas no se mezclan.</p>}
+        {card.estimatedSharedLine && card.fxAsOf && <p className="shared-credit-line-note">Equivalencia estimada con el tipo de cambio manual del {dateLong(card.fxAsOf)}. Las deudas no se mezclan.</p>}
       </section>
       {editingLine && (
         <form className="inline-category-form card-line-form" onSubmit={saveSharedLine}>
