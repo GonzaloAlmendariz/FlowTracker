@@ -871,7 +871,11 @@ export function DonutKit({ segments, unit = "S/", label = "Composición" }: { se
           </ResponsiveContainer>
           <div className="donut-total" aria-hidden="true">
             <span>{activeSegment?.label ?? "total"}</span>
-            <strong>{unit} {fmtAxis(activeSegment?.value ?? total)}</strong>
+            {/* El centro de la dona lleva la cifra de cabecera del panel y
+                tiene sitio para sus centavos: con el formato compacto de los
+                EJES, S/ 6.70 se imprimía «S/ 6.7». Un eje puede abreviar
+                porque es una escala; una cifra no. */}
+            <strong>{unit} {fmtValue(activeSegment?.value ?? total)}</strong>
             {activePercent != null && <small>{activePercent}%</small>}
           </div>
         </div>

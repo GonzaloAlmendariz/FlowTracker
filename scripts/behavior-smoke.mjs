@@ -46,6 +46,83 @@ try {
     { registryVersion: demo.registry?.schemaVersion, documentVersion: demo.document?.meta?.schemaVersion, movements: demo.document?.movements?.length }
   );
 
+  /* Ninguna cifra de dinero se imprime con MEDIO centavo.
+     Dos formateadores compactos recortaban a un decimal y S/ 6.70 salía
+     «S/ 6.7»: en las celdas del calendario y en el centro de las donas de
+     composición. Un eje puede abreviar porque es una escala; una cifra no.
+     La celda del calendario sigue compactando —caben unos 50 px— pero a
+     soles enteros, y el importe exacto vive en su nombre accesible y en la
+     lectura del día. Se barre sobre las rutas con dinero a la vista. */
+  const RUTAS_CON_DINERO = ["inicio/tarjetas", "inicio/calendario", "gastos/movimientos", "cuentas/resumen",
+    "credito/resumen", "credito/compromisos", "analisis/tendencias", "analisis/patrones-gasto", "analisis/reportes"];
+  const medioCentavo = [];
+  for (const ruta of RUTAS_CON_DINERO) {
+    await page.goto(`${baseUrl}/#${ruta}`, { waitUntil: "networkidle" });
+    await page.waitForTimeout(400);
+    const hallados = await page.evaluate(() => {
+      const out = new Set();
+      for (const n of document.querySelectorAll(".main-content *")) {
+        if (n.children.length) continue;
+        const t = (n.textContent ?? "").trim();
+        /* Un decimal seguido de «mil» NO es un centavo recortado: es
+           notación de magnitud, declarada y legible —«S/ 6.8 mil»—, y la
+           celda del calendario la usa a propósito. Lo que se persigue es el
+           medio centavo que se hace pasar por cifra exacta. */
+        if (/(S\/|USD)\s*[\d.,]*\d[.,]\d(?!\d)(?!\s*(mil|millon|M\b|K\b))/i.test(t)) out.add(t.slice(0, 40));
+      }
+      return [...out];
+    });
+    for (const texto of hallados) medioCentavo.push({ ruta, texto });
+  }
+  /* Y otra vez con un importe PEQUEÑO Y CON CENTAVOS.
+     Con las cifras de la demo, que están en miles, el centro de las donas
+     nunca llega a mostrar un decimal: el mutante que le devuelve el formato
+     de los ejes pasaba en verde. Se deja un único gasto de S/ 6.70 —el
+     importe real que destapó esto en el libro de Gonzalo— y se vuelve a
+     barrer. El documento se devuelve intacto. */
+  const claveCentavos = await page.evaluate(() => "flowtracker.v3.profile." + JSON.parse(localStorage.getItem("flowtracker.v3.registry")).activeProfileId);
+  const libroCentavos = await page.evaluate((clave) => localStorage.getItem(clave), claveCentavos);
+  await page.evaluate((clave) => {
+    const doc = JSON.parse(localStorage.getItem(clave));
+    let visto = false;
+    doc.movements = doc.movements.filter((m) => {
+      if (m.deletedAt != null) return false;
+      if (m.kind !== "expense") return true;
+      if (visto) return false;
+      visto = true;
+      m.amountMinor = 670;
+      m.paymentMethod = "debit";
+      /* Fechado HOY a propósito: con la fecha que traía, el gasto caía en un
+         mes anterior, el mes visible se quedaba sin composición y la dona
+         —que es justo lo que se quiere mirar— no llegaba a dibujarse. Un
+         barrido sobre una pantalla que no se pintó no comprueba nada. */
+      m.date = new Date().toISOString().slice(0, 10);
+      return true;
+    });
+    localStorage.setItem(clave, JSON.stringify(doc));
+  }, claveCentavos);
+  await page.reload({ waitUntil: "networkidle" });
+  await page.waitForTimeout(500);
+  for (const ruta of RUTAS_CON_DINERO) {
+    await page.goto(`${baseUrl}/#${ruta}`, { waitUntil: "networkidle" });
+    await page.waitForTimeout(400);
+    const hallados = await page.evaluate(() => {
+      const out = new Set();
+      for (const n of document.querySelectorAll(".main-content *")) {
+        if (n.children.length) continue;
+        const t = (n.textContent ?? "").trim();
+        if (/(S\/|USD)\s*[\d.,]*\d[.,]\d(?!\d)(?!\s*(mil|millon|M\b|K\b))/i.test(t)) out.add(t.slice(0, 40));
+      }
+      return [...out];
+    });
+    for (const texto of hallados) medioCentavo.push({ libro: "un gasto de S/ 6.70", ruta, texto });
+  }
+  await page.evaluate(([clave, original]) => localStorage.setItem(clave, original), [claveCentavos, libroCentavos]);
+  await page.reload({ waitUntil: "networkidle" });
+  await page.waitForTimeout(400);
+  record("money-never-shows-half-a-cent", medioCentavo.length === 0,
+    medioCentavo.length ? medioCentavo.slice(0, 8) : `Ninguna cifra con un solo decimal en ${RUTAS_CON_DINERO.length} rutas, con el libro completo y con un gasto de S/ 6.70.`);
+
   await page.goto(`${baseUrl}/#inicio/tarjetas`, { waitUntil: "networkidle" });
   const homeArchitecture = await page.evaluate(() => ({
     route: window.location.hash,

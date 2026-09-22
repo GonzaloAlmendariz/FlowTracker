@@ -17,13 +17,22 @@ import { DomainPanel, PanelHeading } from "./ProductPrimitives";
 
 const WEEKDAYS = ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"];
 const fullDateFmt = new Intl.DateTimeFormat("es-PE", { weekday: "long", day: "numeric", month: "long" });
-const compactNumber = new Intl.NumberFormat("es-PE", { maximumFractionDigits: 1 });
+/* La celda del calendario redondea a soles ENTEROS, no a un decimal.
+ *
+ * Con un decimal, S/ 6.70 se imprimía «S/ 6.7»: ni compacto ni correcto, y
+ * la única cifra de toda la app escrita con un solo centavo. Una celda de
+ * ~50 px no admite «S/ 500.00», así que la compactación hace falta; lo que
+ * no puede es recortar el centavo a la mitad. El importe EXACTO no se
+ * pierde: vive en el nombre accesible de la celda (`dayAria`) y en la
+ * lectura del día, que dice entradas, gastos y balance sin redondear. */
+const compactNumber = new Intl.NumberFormat("es-PE", { maximumFractionDigits: 0 });
+const compactThousands = new Intl.NumberFormat("es-PE", { maximumFractionDigits: 1 });
 // El único sitio que arma la cifra a mano en vez de pasar por `formatMoney`, y
 // por eso el único que seguía imprimiendo «S/ NaN» con un movimiento sin
 // importe. Mismo guión que el resto.
 const shortMoney = (value: number): string => {
   if (!Number.isFinite(value)) return NO_FIGURE;
-  return value >= 1000 ? `S/ ${compactNumber.format(value / 1000)} mil` : `S/ ${compactNumber.format(value)}`;
+  return value >= 1000 ? `S/ ${compactThousands.format(value / 1000)} mil` : `S/ ${compactNumber.format(value)}`;
 };
 const sentenceCase = (value: string): string => value.charAt(0).toUpperCase() + value.slice(1);
 
