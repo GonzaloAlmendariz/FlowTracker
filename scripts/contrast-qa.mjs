@@ -140,18 +140,30 @@ await page.getByRole("button", { name: "Cargar demo", exact: true }).click();
 await page.getByRole("status").filter({ hasText: "Demo completa cargada" }).waitFor();
 await page.goto(`${baseUrl}/#inicio`, { waitUntil: "networkidle" });
 const pages = await sweep(page, "demo");
+
+/* Y EL MISMO BARRIDO EN OSCURO. El tema oscuro no es el claro con otros
+   colores: resuelve sus contrastes por su cuenta, y este gate —como todos los
+   demás— sólo miraba el claro. Un texto que en papel llega a 4.6 puede
+   quedarse en 3.9 sobre el lienzo oscuro sin que nada lo diga.
+   Se reusa la misma pestaña con la demo ya cargada: recargarla costaría otro
+   minuto y no cambia lo que se mide. */
+await page.evaluate(() => { document.documentElement.dataset.theme = "dark"; });
+await page.waitForTimeout(300);
+const pagesOscuro = await sweep(page, "oscuro");
 await context.close();
 await browser.close();
 
-const failures = pages.flatMap((p) => p.failures.map((f) => ({ route: p.route, ...f })));
-const unique = [...new Map(failures.map((f) => [`${f.selector}|${f.ratio}|${f.text}`, f])).values()];
-const measured = pages.reduce((sum, p) => sum + p.measured, 0);
-const skipped = pages.reduce((sum, p) => sum + p.skipped, 0);
+const todas = [...pages, ...pagesOscuro];
+const failures = todas.flatMap((p) => p.failures.map((f) => ({ route: p.route, ...f })));
+const unique = [...new Map(failures.map((f) => [`${f.route.split(":")[0]}|${f.selector}|${f.ratio}|${f.text}`, f])).values()];
+const measured = todas.reduce((sum, p) => sum + p.measured, 0);
+const skipped = todas.reduce((sum, p) => sum + p.skipped, 0);
 
 const report = {
   result: unique.length === 0 ? "passed" : "failed",
   standard: "WCAG 2.1 AA — 4.5:1, o 3:1 para texto grande (≥18.66px, o ≥14px en 700)",
-  routesVisited: pages.length,
+  routesVisited: todas.length,
+  temas: ["claro", "oscuro"],
   textNodesMeasured: measured,
   // Un nodo se salta cuando su fondo es un degradado o nunca llega a una capa
   // opaca: ahí no hay UN color contra el que medir, y afirmar un número sería
