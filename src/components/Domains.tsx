@@ -19,7 +19,7 @@ import { GUIDANCE_DISCLAIMER } from "../lib/guidance";
 import { LoansView } from "./Loans";
 import { InstrumentsView } from "./Instruments";
 import { DomainPanel, PanelEmpty, PanelHeading } from "./ProductPrimitives";
-import { withDate } from "../data/format";
+import { namesOfCounted, withDate } from "../data/format";
 
 const BarChart = lazy(() => import("../visual-kit/charts").then((m) => ({ default: m.BarChart })));
 
@@ -185,7 +185,7 @@ export function AccountsView({ doc, profile, profiles = [], household, tab = "re
             sparkSummary="Patrimonio neto de los últimos 6 meses"
           />
         )) : <KpiTile label={isShared ? "Lo que la casa tiene" : "Patrimonio neto"} value="—" />}
-        <KpiTile label="Cuentas activas" value={String(accounts.length)} detail="Bancos, efectivo y billeteras con saldo propio" />
+        <KpiTile label="Cuentas activas" value={String(accounts.length)} detail={namesOfCounted(accounts.map((account) => account.name), "Todavía no declaras ninguna cuenta")} />
         {combinedNetWorth && (
           <KpiTile
             label={`Patrimonio neto · todo en ${combinedNetWorth.base}`}

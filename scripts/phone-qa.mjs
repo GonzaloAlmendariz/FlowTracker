@@ -464,6 +464,39 @@ for (const width of PHONES) {
   await context.close();
 }
 
+/* Una banda de TRES O MÁS cifras no se dibuja en una sola columna.
+ *
+ * Con una casilla por fila, cuatro cifras se comen media pantalla antes de
+ * que empiece el contenido: medido en #cuentas/resumen a 402 con el libro
+ * real de Gonzalo, la banda medía 441 px de los 874 del visor y la primera
+ * cuenta caía en y=747. El arreglo de la banda de tres no alcanzaba a las de
+ * cuatro por especificidad —`:has(> :nth-child(4))` vale (0,2,0) y
+ * `.domain-kpis` (0,1,0)—, así que en la misma pantalla convivían dos
+ * comportamientos.
+ *
+ * Se miden los bordes izquierdos y no `grid-template-columns`: una columna
+ * declarada que el contenido desborda seguiría leyéndose como dos. Y se
+ * cuenta cuántas bandas se midieron de verdad, porque un verde sobre cero
+ * bandas no es un verde. */
+{
+  const { context, page } = await open(390);
+  const bandas = [];
+  for (const hash of ROUTES) {
+    await enter(page, hash);
+    const medidas = await page.evaluate((r) => [...document.querySelectorAll(".main-content .domain-kpis, .main-content .kpi-row")]
+      .map((banda) => {
+        const hijos = [...banda.children].filter((h) => h.getBoundingClientRect().width > 20);
+        return { ruta: r, casillas: hijos.length, columnas: new Set(hijos.map((h) => Math.round(h.getBoundingClientRect().left))).size, alto: Math.round(banda.getBoundingClientRect().height) };
+      })
+      .filter((banda) => banda.casillas >= 3), hash);
+    bandas.push(...medidas);
+  }
+  record("phone-figure-band-not-a-column",
+    bandas.length > 0 && bandas.every((banda) => banda.columnas >= 2),
+    bandas.length ? bandas : "Ninguna banda de tres o más cifras en el recorrido: la regla no midió nada.");
+  await context.close();
+}
+
 /* Lo propio de la ruta EMPIEZA en la primera pantalla.
  *
  * En el teléfono se registra y se revisa; si para ver el primer movimiento
