@@ -63,7 +63,7 @@ nada sale como «arreglado» sin que quitarlo ponga algo en rojo.
 | E14 `viewport-fit=cover` | ☑ `9a626d6` — sin él las zonas seguras valían 0 |
 | E8 Panorama desalineado | ☐ no reproducido |
 | E9 «Pago del próximo» sin fecha | ☑ `c0dfca0` — cada casilla dice su fecha; «Más adelante» |
-| E10 Barrido de pulido, ruta por ruta | **◐ EN CURSO** — 30 rutas, la última `c033953` |
+| E10 Barrido de pulido, ruta por ruta | **◐ EN CURSO** — 31 rutas, la última `b883f3f` |
 
 ## SIGUIENTE: E10 — barrido de pulido, una ruta por tick
 
@@ -362,6 +362,18 @@ gana `observed` desde el ancla más temprana de cuentas, tarjetas O préstamos
 —una tarjeta basta para que haya balance—. Con esto, ninguna serie de
 Análisis presenta ya como cero los meses en que la app no sabía nada.
 
+### `#hogar/aportes` — CERRADA, `b883f3f`, NO LA REHAGAS
+
+Mostraba «S/ 1,700.00» sin decir de cuándo, única de las cuatro sin mes ni
+selector. El código decía que estaba excluida a propósito porque «su propia
+pantalla ya la acota» — y no la acotaba, mientras el dato sí seguía al
+`monthKey` de las otras pestañas. Para cerrar un ciclo no había forma de ver
+el anterior.
+
+**La lección:** un comentario que describe una garantía que el código NO da
+es peor que no tenerlo; fue lo que mantuvo esto en pie. Cuando un comentario
+justifique una excepción, comprobar que lo que promete a cambio existe.
+
 ### `#hogar/resumen` — CERRADA, `c033953`, NO LA REHAGAS
 
 El mismo vencimiento se leía «20 sep» aquí y «20 set.» en Acuerdos. La app
@@ -628,8 +640,8 @@ npx --yes wrangler@4.113.0 d1 execute flowtracker-sync --remote \
 
 - Cadena de paddings a 390 en Crédito: 16 + 24 + 16 + 16 = **72 por lado**.
 - Tira de subpestañas en Análisis a 390: **449 → 390**; su contenido mide 939.
-- Suites: **870 unitarias** en 73 archivos, **39 del relay**. `qa:phone` **23
-  checks**, `qa:behavior` **72**, `qa:hogar` **14**, `qa:kit` **31**, `qa:a11y` **118**, `qa:empty` **5**, `qa:respiro` 1.
+- Suites: **872 unitarias** en 74 archivos, **39 del relay**. `qa:phone` **23
+  checks**, `qa:behavior` **72**, `qa:hogar` **15**, `qa:kit` **31**, `qa:a11y` **118**, `qa:empty` **5**, `qa:respiro` 1.
 - `#gastos/movimientos` a 402 con su documento real: primer gasto y=1065 →
   **765**; cabecera 412 → 253; grupo vacío 210 → 69.
 - Botón deshabilitado, contraste compuesto: **1.0 en claro** y 15.86 en oscuro
