@@ -1834,6 +1834,11 @@ function AnalysisView({ tab, doc, monthKey, transactions, categories, netWorth, 
                 bColor="var(--color-data-income)"
                 aClass="lg-weekly-expense"
                 bClass="lg-weekly-income"
+                /* Nombra la causa real de que esto salga vacío teniendo deuda:
+                   una deuda declarada como saldo inicial de la tarjeta no es
+                   un consumo registrado, así que no tiene barra aquí aunque
+                   el gráfico de arriba la muestre subir. */
+                emptyMessage="No hay consumos ni pagos registrados en estos meses. Una deuda declarada como saldo inicial de una tarjeta no es un consumo registrado y no aparece aquí."
               />}
               goalHistoryChart={<GoalFundingHistoryChart
                 unit={unitSymbol}
