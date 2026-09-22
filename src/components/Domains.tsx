@@ -1430,9 +1430,14 @@ export function SavingsView({ doc, shared = false }: { doc: ProfileDocument; sha
   const currencySummaries = goalCurrencySummaries(goals);
   const monthlyGoals = goals.filter((goal) => goal.monthlyNeededMinor != null);
   const monthlyCurrencySummaries = currencySummaries.filter((summary) => summary.monthlyGoals > 0);
-  const nearestGoal = goals
-    .filter((goal) => goal.targetDate)
-    .sort((a, b) => (a.targetDate ?? "").localeCompare(b.targetDate ?? ""))[0];
+  /* «Próxima fecha» es la próxima de verdad: apuntaba a la más antigua
+     aunque ya hubiera pasado, así que con una meta vencida en julio la
+     pantalla anunciaba julio como lo que viene, estando en setiembre. Si
+     todas vencieron, se dice eso en vez de nombrar la más vieja. */
+  const hoyISO = todayISO();
+  const fechadas = goals.filter((goal) => goal.targetDate).sort((a, b) => (a.targetDate ?? "").localeCompare(b.targetDate ?? ""));
+  const nearestGoal = fechadas.find((goal) => (goal.targetDate ?? "") >= hoyISO);
+  const vencidas = fechadas.filter((goal) => (goal.targetDate ?? "") < hoyISO && goal.overdue);
   const mostAdvancedGoal = [...goals].sort((a, b) => b.percent - a.percent)[0];
 
   return (
@@ -1500,7 +1505,8 @@ export function SavingsView({ doc, shared = false }: { doc: ProfileDocument; sha
                     <dt>Próxima fecha</dt>
                     <dd>
                       <strong>{nearestGoal?.targetDate ? <time dateTime={nearestGoal.targetDate}>{formatGoalDate(nearestGoal.targetDate)}</time> : "Sin fecha"}</strong>
-                      <span>{nearestGoal?.name ?? "Ninguna meta fechada"}</span>
+                      <span>{nearestGoal?.name
+                        ?? (vencidas.length ? `Ninguna por venir; ${vencidas.length === 1 ? "una meta venció" : `${vencidas.length} metas vencieron`} sin completarse` : "Ninguna meta fechada")}</span>
                     </dd>
                   </div>
                   <div className="goal-summary-item">
@@ -1564,7 +1570,11 @@ function GoalRow({ goal, accounts, shared = false }: { goal: ReturnType<typeof g
     <div className="category-plan-group">
       <article className="category-plan-row goal-row">
         <span className="goal-ring"><ProgressRing percent={goal.percent} size={40} color={goal.color} label={`${goal.percent}% de ${goal.name}`} /></span>
-        <div><strong>{goal.emoji && <span aria-hidden="true">{goal.emoji}</span>} {goal.name}</strong><span>{goal.funding === "earmark" ? "Reserva" : "Respaldada"}{goal.monthsOfExpenses ? ` · ${goal.monthsOfExpenses} ${goal.monthsOfExpenses === 1 ? "mes" : "meses"} de gastos, así que se mueve con lo que gastes` : ""}{goal.monthlyNeededLabel && goal.targetDate ? ` · ${shared ? "hacen falta" : "necesitas"} ${goal.monthlyNeededLabel}/mes para el ${formatGoalDate(goal.targetDate)}` : ""}</span></div>
+        <div><strong>{goal.emoji && <span aria-hidden="true">{goal.emoji}</span>} {goal.name}</strong>{/* Con la fecha vencida no se propone una cuota mensual: repartir lo
+                que falta en «un mes» es lo que hacía leer un plazo perdido como
+                un plazo de treinta días. Se dice desde cuándo pasó y cuánto
+                falta, que es lo que hay. */}
+            <span>{goal.funding === "earmark" ? "Reserva" : "Respaldada"}{goal.monthsOfExpenses ? ` · ${goal.monthsOfExpenses} ${goal.monthsOfExpenses === 1 ? "mes" : "meses"} de gastos, así que se mueve con lo que gastes` : ""}{goal.overdue && goal.targetDate ? ` · la fecha pasó el ${formatGoalDate(goal.targetDate)} y ${shared ? "faltan" : "te faltan"} ${goal.remainingLabel}` : ""}{goal.monthlyNeededLabel && goal.targetDate ? ` · ${shared ? "hacen falta" : "necesitas"} ${goal.monthlyNeededLabel}/mes para el ${formatGoalDate(goal.targetDate)}` : ""}</span></div>
         <ProgressTrack
           label={`Progreso de ${goal.name}`}
           percent={goal.percent}
