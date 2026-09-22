@@ -26,10 +26,18 @@ export const MEDIUM_OPTIONS: { value: PaymentMedium; label: string; emoji: strin
   { value: "other", label: "Otro", emoji: "•" }
 ];
 const MEDIUM_LABEL = new Map(MEDIUM_OPTIONS.map((o) => [o.value, o.label]));
+/* Un medio que no reconocemos NO se imprime.
+ *
+ * Devolvía la clave tal cual, así que un documento con un valor fuera del
+ * enum —uno viejo, un respaldo editado a mano, un sync de otra versión—
+ * enseñaba «debit» en la lista de gastos, en inglés y en jerga del modelo.
+ * Se vio en el libro de la casa del gate, cuyos movimientos traen
+ * `paymentMedium: "debit"`, que el esquema ni siquiera admite. Si no
+ * sabemos cómo se llama, la fila se calla: la cuenta ya está al lado. */
 export const mediumLabel = (m?: PaymentMedium): string | undefined => {
   if (!m) return undefined;
   if (m === "cash") return "Efectivo";
-  return MEDIUM_LABEL.get(m) ?? m;
+  return MEDIUM_LABEL.get(m);
 };
 
 // Income kinds. grati/CTS/utilidades/bono are extraordinary (1–2×/year), so they
@@ -51,7 +59,8 @@ export const mediumKeyLabel = (key: string, resolvedLabel?: string): string => {
   // A configured instrument brings its own name (including one the user invented).
   if (resolvedLabel) return resolvedLabel;
   if (key === "cash") return "Efectivo";
-  return mediumLabel(key as PaymentMedium) ?? key;
+  // Igual que arriba: una clave desconocida no se enseña como si fuera su nombre.
+  return mediumLabel(key as PaymentMedium) ?? "Otro medio";
 };
 
 export interface DisplayCategory {
