@@ -430,6 +430,40 @@ for (const width of PHONES) {
   await context.close();
 }
 
+/* La tira de subpestañas cabe en la pantalla.
+ *
+ * Es un desplazador con degradado de borde para avisar de que sigue, pero
+ * su CUADRO medía 449 en una pantalla de 390: el degradado caía 59 px fuera
+ * y lo que se veía era un corte seco a media palabra. Gonzalo: «los
+ * elementos están cortados a la derecha». La señal correcta es el ancho de
+ * la tira, no si la página se desplaza —no se desplazaba ni antes ni
+ * después, y medir eso me hizo descartar el arreglo por un momento. */
+{
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  await sembrarSesion(context);
+  const page = await context.newPage();
+  page.on("pageerror", (error) => runtimeErrors.push(error.message));
+  await page.goto(`${baseUrl}/#lab/data`, { waitUntil: "networkidle" });
+  await page.getByRole("button", { name: /Cargar demo completa/ }).click();
+  await page.getByRole("button", { name: "Cargar demo", exact: true }).click();
+  await page.getByRole("status").filter({ hasText: "Demo completa cargada" }).waitFor();
+  const tiras = [];
+  for (const ruta of ["analisis/panorama", "credito/resumen", "gastos/movimientos"]) {
+    await page.goto(`${baseUrl}/#${ruta}`, { waitUntil: "networkidle" });
+    await page.waitForTimeout(400);
+    tiras.push(await page.evaluate((r) => {
+      const t = document.querySelector(".main-content > .compact-subtabs");
+      if (!t) return { ruta: r, ausente: true };
+      /*  del documento y no `innerWidth`: éste se infla cuando
+         algo desborda, y con él el umbral se cumplía solo. */
+      return { ruta: r, ancho: Math.round(t.getBoundingClientRect().width), visor: document.documentElement.clientWidth, desplazable: t.scrollWidth > t.clientWidth };
+    }, ruta));
+  }
+  record("phone-subtabs-fit-the-screen",
+    tiras.every((t) => t.ausente || t.ancho <= t.visor), tiras);
+  await context.close();
+}
+
 record("phone-runtime-errors", runtimeErrors.length === 0, runtimeErrors);
 
 await browser.close();
