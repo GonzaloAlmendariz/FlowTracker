@@ -216,6 +216,16 @@ svg { display: block; }
   box-shadow: var(--focus-halo);
 }
 
+/* El foco que NO es de teclado no pinta anillo.
+ *
+ * El gráfico tiene un `<g>` con `tabindex="-1"` para poder llevarle el foco
+ * desde el código, y al arrastrar el dedo el navegador le dibujaba SU anillo
+ * por defecto —azul en Safari— aunque `:focus-visible` no coincidiera.
+ * Gonzalo: «a veces cuando paso mi dedo sale este borde azul como si fuera
+ * un click». El anillo de teclado, que es el que importa para accesibilidad,
+ * lo sigue poniendo la regla de arriba. */
+:focus:not(:focus-visible) { outline: none; }
+
 .sr-only {
   position: absolute !important;
   width: 1px !important;

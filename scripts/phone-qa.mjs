@@ -352,6 +352,50 @@ for (const width of PHONES) {
   await context.close();
 }
 
+/* El anillo de foco del navegador no aparece al deslizar el dedo.
+ *
+ * El gráfico tiene un `<g>` con `tabindex="-1"` y al arrastrar recibía el
+ * foco: Safari le pintaba SU anillo azul. Gonzalo: «a veces cuando paso mi
+ * dedo sale este borde azul como si fuera un click». Lo que se comprueba es
+ * la consecuencia —que lo enfocado sin teclado no dibuje contorno—, no la
+ * regla CSS. */
+{
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  await sembrarSesion(context);
+  const page = await context.newPage();
+  page.on("pageerror", (error) => runtimeErrors.push(error.message));
+  await page.goto(`${baseUrl}/#lab/data`, { waitUntil: "networkidle" });
+  await page.getByRole("button", { name: /Cargar demo completa/ }).click();
+  await page.getByRole("button", { name: "Cargar demo", exact: true }).click();
+  await page.getByRole("status").filter({ hasText: "Demo completa cargada" }).waitFor();
+  await page.goto(`${baseUrl}/#analisis/tendencias`, { waitUntil: "networkidle" });
+  await page.waitForTimeout(1200);
+
+  const grafico = await page.evaluate(() => {
+    let mejor = null;
+    for (const n of document.querySelectorAll("svg")) {
+      const r = n.getBoundingClientRect();
+      if (r.width * r.height > (mejor?.area ?? 0)) mejor = { area: r.width * r.height, x: r.x, y: r.y, w: r.width, h: r.height };
+    }
+    return mejor;
+  });
+  let foco = { sinGrafico: true };
+  if (grafico && grafico.area > 1000) {
+    await page.mouse.move(grafico.x + 30, grafico.y + grafico.h / 2);
+    await page.mouse.down();
+    await page.mouse.move(grafico.x + grafico.w - 30, grafico.y + grafico.h / 2, { steps: 10 });
+    await page.mouse.up();
+    await page.waitForTimeout(250);
+    foco = await page.evaluate(() => {
+      const a = document.activeElement;
+      if (!a || a === document.body) return { nadaEnfocado: true, contorno: "none" };
+      return { etiqueta: a.tagName, porTeclado: a.matches?.(":focus-visible") ?? false, contorno: getComputedStyle(a).outlineStyle };
+    });
+  }
+  record("phone-no-focus-ring-on-touch", foco.sinGrafico === true || foco.nadaEnfocado === true || foco.porTeclado === true || foco.contorno === "none", foco);
+  await context.close();
+}
+
 record("phone-runtime-errors", runtimeErrors.length === 0, runtimeErrors);
 
 await browser.close();
