@@ -63,7 +63,7 @@ nada sale como «arreglado» sin que quitarlo ponga algo en rojo.
 | E14 `viewport-fit=cover` | ☑ `9a626d6` — sin él las zonas seguras valían 0 |
 | E8 Panorama desalineado | ☐ no reproducido |
 | E9 «Pago del próximo» sin fecha | ☑ `c0dfca0` — cada casilla dice su fecha; «Más adelante» |
-| E10 Barrido de pulido, ruta por ruta | **◐ EN CURSO** — 41 rutas, la última `f072dbd` |
+| E10 Barrido de pulido, ruta por ruta | **◐ EN CURSO** — 43 rutas, la última `ecfe4e4` |
 
 ## SIGUIENTE: E10 — barrido de pulido, una ruta por tick
 
@@ -361,6 +361,22 @@ derrumbe y era el día en que empezó a registrar. `netWorthCompositionTrend`
 gana `observed` desde el ancla más temprana de cuentas, tarjetas O préstamos
 —una tarjeta basta para que haya balance—. Con esto, ninguna serie de
 Análisis presenta ya como cero los meses en que la app no sabía nada.
+
+### `#credito/resumen` con TEA declarada — CERRADA, `ecfe4e4`, NO LA REHAGAS
+
+Con tasa declarada y sin pago mínimo, la fila de «Costo de tu crédito» perdía
+EN SILENCIO su línea más útil —«Pagando solo el mínimo»— sin decir qué
+faltaba, mientras la fila de arriba sí sabía decir «Tasa · Sin declarar».
+
+**Las cifras son exactas y se verificaron:** 89.9% TEA da 5.49% mensual, S/
+15.03 sobre S/ 273.74, un mínimo del 5% son S/ 13.69 —por debajo del
+interés— y por eso «No baja» en rojo.
+
+### `#gastos/presupuesto` con presupuesto puesto — REVISADA Y LIMPIA
+
+Con un plan por encima del límite y un gasto por encima del plan, los tres
+niveles cuadran: «Excede el presupuesto por S/ 500.00» sobre una base de
+2 000 con 2 500 asignados, un macrogrupo al 127% y una subcategoría al 559%.
 
 ### `#credito/compromisos` con cuotas sembradas — CERRADA, `f072dbd`
 
@@ -792,7 +808,7 @@ npx --yes wrangler@4.113.0 d1 execute flowtracker-sync --remote \
 - Cadena de paddings a 390 en Crédito: 16 + 24 + 16 + 16 = **72 por lado**.
 - Tira de subpestañas en Análisis a 390: **449 → 390**; su contenido mide 939.
 - Suites: **897 unitarias** en 80 archivos, **39 del relay**. `qa:phone` **23
-  checks**, `qa:behavior` **76**, `qa:hogar` **16**, `qa:ciclo` **6**, `qa:safari` **8**, `qa:corrupto` **4**, `qa:kit` **31**, `qa:a11y` **118**, `qa:empty` **5**, `qa:respiro` 1.
+  checks**, `qa:behavior` **77**, `qa:hogar` **16**, `qa:ciclo` **6**, `qa:safari` **8**, `qa:corrupto` **4**, `qa:kit` **31**, `qa:a11y` **118**, `qa:empty` **5**, `qa:respiro` 1.
 - `#gastos/movimientos` a 402 con su documento real: primer gasto y=1065 →
   **765**; cabecera 412 → 253; grupo vacío 210 → 69.
 - Botón deshabilitado, contraste compuesto: **1.0 en claro** y 15.86 en oscuro
