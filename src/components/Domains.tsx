@@ -1,7 +1,7 @@
-import { Suspense, lazy, useId, useState, type CSSProperties } from "react";
+import { Suspense, lazy, useId, useMemo, useState, type CSSProperties } from "react";
 import { store } from "../state/useStore";
 import { accountActivityViews, accountLiquidityViews, accountViews, cardViews, commitmentsView, creditCostViews, goalCurrencySummaries, goalViews, netWorthView, overcommitViews, type AccountActivityView, type CreditCostView, type InstallmentPlanView, creditCalendarView} from "../state/views";
-import { cardLedger, combinedTotal, householdMedia, netWorthByCurrency, netWorthTrend, pendingReceivablesByCurrency, receivables, statementCloseOf, type CardEntry } from "../data/selectors";
+import { averageMonthlyExpense, cardLedger, combinedTotal, householdMedia, netWorthByCurrency, netWorthTrend, pendingReceivablesByCurrency, receivables, statementCloseOf, type CardEntry } from "../data/selectors";
 import { NO_FIGURE, factOr, formatMoney, parseMoneyToMinor } from "../data/money";
 import { dateLabel } from "../state/display";
 import { addMonths, compareISO, dayInMonthOf, dayOfMonth, statementMonthForDue, todayISO } from "../data/dates";
@@ -1353,18 +1353,36 @@ export function SavingsView({ doc, shared = false }: { doc: ProfileDocument; sha
   const [funding, setFunding] = useState<"earmark" | "backed">("earmark");
   const [backingAccountId, setBackingAccountId] = useState(penAccounts[0]?.id ?? "");
   const [targetDate, setTargetDate] = useState("");
+  /* El modo «meses de gastos» existía en el modelo y en `goalProgress` desde
+     siempre, pero el formulario sólo sabía pedir un monto: un fondo de
+     emergencia —que es la meta que se declara así— no había forma de crearlo.
+     El motor ya lo calculaba; lo que faltaba era la puerta. */
+  const [targetMode, setTargetMode] = useState<"fixed" | "monthsOfExpenses">("fixed");
+  const [months, setMonths] = useState("6");
+  const gastoMedio = useMemo(() => averageMonthlyExpense(doc).PEN ?? 0, [doc]);
+  const mesesPedidos = Number(months.replace(",", "."));
+  const metaPorMeses = Number.isFinite(mesesPedidos) && mesesPedidos > 0 ? Math.round(mesesPedidos * gastoMedio) : 0;
   const goalFormId = useId();
-  const [goalErrors, setGoalErrors] = useState<{ name?: string; target?: string; account?: string }>({});
+  const [goalErrors, setGoalErrors] = useState<{ name?: string; target?: string; account?: string; months?: string }>({});
 
   const submitGoal = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const targetMinor = parseMoneyToMinor(target || "0", "PEN");
+    const porMeses = targetMode === "monthsOfExpenses";
     const nextErrors = {
       name: name.trim() ? undefined : "Escribe un nombre para la meta.",
-      target: targetMinor != null && targetMinor > 0 ? undefined : "Ingresa una meta mayor que cero.",
+      /* Con la meta atada al gasto, el monto no se escribe: se deriva. Y una
+         meta de cero no es una meta, así que si todavía no hay gasto que
+         promediar se dice POR QUÉ no se puede en vez de guardar un objetivo
+         vacío que parecería alcanzado desde el primer día. */
+      target: porMeses || (targetMinor != null && targetMinor > 0) ? undefined : "Ingresa una meta mayor que cero.",
+      months: !porMeses ? undefined
+        : !(Number.isFinite(mesesPedidos) && mesesPedidos > 0) ? "Indica cuántos meses de gastos quieres cubrir."
+        : gastoMedio <= 0 ? "Todavía no hay gastos registrados de los que sacar un promedio."
+        : undefined,
       account: backingAccountId ? undefined : "Elige la cuenta que respaldará la meta."
     };
-    if (nextErrors.name || nextErrors.target || nextErrors.account) {
+    if (nextErrors.name || nextErrors.target || nextErrors.months || nextErrors.account) {
       setGoalErrors(nextErrors);
       focusFirstInvalid(event.currentTarget);
       return;
@@ -1372,8 +1390,9 @@ export function SavingsView({ doc, shared = false }: { doc: ProfileDocument; sha
     const saved = store.upsertGoal({
       name: name.trim(),
       currency: "PEN",
-      targetAmountMinor: targetMinor ?? 0,
-      targetMode: "fixed",
+      targetAmountMinor: porMeses ? 0 : (targetMinor ?? 0),
+      targetMode,
+      monthsOfExpenses: porMeses ? mesesPedidos : undefined,
       funding,
       backingAccountId: backingAccountId || undefined,
       targetDate: targetDate || undefined
@@ -1382,7 +1401,7 @@ export function SavingsView({ doc, shared = false }: { doc: ProfileDocument; sha
       setGoalErrors({ name: store.getSnapshot().notice?.message ?? "No se pudo guardar la meta." });
       return;
     }
-    setName(""); setTarget(""); setTargetDate(""); setFunding("earmark"); setGoalErrors({}); setAdding(false);
+    setName(""); setTarget(""); setTargetDate(""); setFunding("earmark"); setTargetMode("fixed"); setMonths("6"); setGoalErrors({}); setAdding(false);
   };
 
   const currencySummaries = goalCurrencySummaries(goals);
@@ -1407,7 +1426,7 @@ export function SavingsView({ doc, shared = false }: { doc: ProfileDocument; sha
               : (shared ? "Suma de las metas de la casa" : "Suma de tus metas")} />
           ];
         })}
-        <KpiTile label="Metas activas" value={String(goals.length)} detail="En curso ahora" />
+        <KpiTile label="Metas activas" value={String(goals.length)} detail={namesOfCounted(goals.map((goal) => goal.name), "Todavía no creas ninguna meta")} />
       </div>
       {overcommits.length > 0 && (
         <StatusBanner tone="error" icon={IconOutflow}>Reservaste más de lo que hay en {overcommits.map((o) => `${o.accountName} (${o.earmarkedLabel} sobre ${o.realLabel})`).join(", ")}.</StatusBanner>
@@ -1421,7 +1440,14 @@ export function SavingsView({ doc, shared = false }: { doc: ProfileDocument; sha
         {adding && (
           <form className="inline-category-form panel-form goal-create-form" onSubmit={submitGoal}>
             <label className={`field ${goalErrors.name ? "is-error" : ""}`}><span>Nombre</span><input autoFocus value={name} onChange={(e) => { setName(e.target.value); setGoalErrors((current) => ({ ...current, name: undefined })); }} placeholder="Ej. Viaje" aria-invalid={Boolean(goalErrors.name)} aria-describedby={goalErrors.name ? `${goalFormId}-name-error` : undefined} /><FieldError id={`${goalFormId}-name-error`}>{goalErrors.name}</FieldError></label>
-            <label className={`field ${goalErrors.target ? "is-error" : ""}`}><span>Meta</span><span className="input-affix"><b>S/</b><input inputMode="decimal" value={target} onChange={(e) => { setTarget(e.target.value); setGoalErrors((current) => ({ ...current, target: undefined })); }} placeholder="0.00" aria-invalid={Boolean(goalErrors.target)} aria-describedby={goalErrors.target ? `${goalFormId}-target-error` : undefined} /></span><FieldError id={`${goalFormId}-target-error`}>{goalErrors.target}</FieldError></label>
+            <label className="field"><span>Cómo se fija</span><Select value={targetMode} onChange={(v) => { setTargetMode(v as typeof targetMode); setGoalErrors((current) => ({ ...current, target: undefined, months: undefined })); }} ariaLabel="Cómo se fija la meta" options={[{ value: "fixed", label: "Un monto que tú decides" }, { value: "monthsOfExpenses", label: "Meses de gastos cubiertos" }]} /></label>
+            {targetMode === "fixed"
+              ? <label className={`field ${goalErrors.target ? "is-error" : ""}`}><span>Meta</span><span className="input-affix"><b>S/</b><input inputMode="decimal" value={target} onChange={(e) => { setTarget(e.target.value); setGoalErrors((current) => ({ ...current, target: undefined })); }} placeholder="0.00" aria-invalid={Boolean(goalErrors.target)} aria-describedby={goalErrors.target ? `${goalFormId}-target-error` : undefined} /></span><FieldError id={`${goalFormId}-target-error`}>{goalErrors.target}</FieldError></label>
+              /* La cifra derivada se enseña ANTES de guardar, con la base de la
+                 que sale. Escribir «6» y no ver cuánto es sería pactar a
+                 ciegas, y el objetivo se movería después sin que nadie hubiera
+                 dicho de dónde salía. */
+              : <label className={`field ${goalErrors.months ? "is-error" : ""}`}><span>Meses de gastos</span><input inputMode="numeric" value={months} onChange={(e) => { setMonths(e.target.value); setGoalErrors((current) => ({ ...current, months: undefined })); }} placeholder="6" aria-invalid={Boolean(goalErrors.months)} aria-describedby={goalErrors.months ? `${goalFormId}-months-error` : `${goalFormId}-months-hint`} /><FieldError id={`${goalFormId}-months-error`}>{goalErrors.months}</FieldError>{!goalErrors.months && <small id={`${goalFormId}-months-hint`} className="goal-derived-target">{gastoMedio > 0 && metaPorMeses > 0 ? `${formatMoney(metaPorMeses, "PEN")} con tu gasto medio de ${formatMoney(gastoMedio, "PEN")} al mes. La meta se moverá si cambia tu gasto.` : "Sin gastos registrados todavía no hay promedio del que sacar la meta."}</small>}</label>}
             <label className="field"><span>Tipo</span><Select value={funding} onChange={(v) => { setFunding(v as typeof funding); setGoalErrors((current) => ({ ...current, account: undefined })); }} ariaLabel="Tipo de meta" options={[{ value: "earmark", label: "Reserva (la plata se queda en tu cuenta)" }, { value: "backed", label: "Respaldada (aportas a una cuenta)" }]} /></label>
             <label className={`field ${goalErrors.account ? "is-error" : ""}`}><span>Cuenta</span><Select value={backingAccountId} onChange={(value) => { setBackingAccountId(value); setGoalErrors((current) => ({ ...current, account: undefined })); }} ariaLabel="Cuenta" options={accountSelectOptions(penAccounts)} invalid={Boolean(goalErrors.account)} describedBy={goalErrors.account ? `${goalFormId}-account-error` : undefined} /><FieldError id={`${goalFormId}-account-error`}>{goalErrors.account}</FieldError></label>
             <div className="field"><span>Fecha meta <small>opcional</small></span><DateField value={targetDate} onChange={setTargetDate} ariaLabel="Fecha meta" /></div>
@@ -1437,7 +1463,7 @@ export function SavingsView({ doc, shared = false }: { doc: ProfileDocument; sha
               <section className="portfolio-summary goal-portfolio-summary" aria-label="Síntesis de tus metas">
                 <header className="portfolio-summary-head">
                   <div><span>Panorama de metas</span><strong>Ritmo conjunto</strong></div>
-                  <span>{goals.length} activas</span>
+                  <span>{goals.length} {goals.length === 1 ? "activa" : "activas"}</span>
                 </header>
                 <dl className="goal-summary-grid">
                   <div className="goal-summary-item">
@@ -1515,7 +1541,7 @@ function GoalRow({ goal, accounts, shared = false }: { goal: ReturnType<typeof g
     <div className="category-plan-group">
       <article className="category-plan-row goal-row">
         <span className="goal-ring"><ProgressRing percent={goal.percent} size={40} color={goal.color} label={`${goal.percent}% de ${goal.name}`} /></span>
-        <div><strong>{goal.emoji && <span aria-hidden="true">{goal.emoji}</span>} {goal.name}</strong><span>{goal.funding === "earmark" ? "Reserva" : "Respaldada"}{goal.monthlyNeededLabel && goal.targetDate ? ` · ${shared ? "hacen falta" : "necesitas"} ${goal.monthlyNeededLabel}/mes para el ${formatGoalDate(goal.targetDate)}` : ""}</span></div>
+        <div><strong>{goal.emoji && <span aria-hidden="true">{goal.emoji}</span>} {goal.name}</strong><span>{goal.funding === "earmark" ? "Reserva" : "Respaldada"}{goal.monthsOfExpenses ? ` · ${goal.monthsOfExpenses} ${goal.monthsOfExpenses === 1 ? "mes" : "meses"} de gastos, así que se mueve con lo que gastes` : ""}{goal.monthlyNeededLabel && goal.targetDate ? ` · ${shared ? "hacen falta" : "necesitas"} ${goal.monthlyNeededLabel}/mes para el ${formatGoalDate(goal.targetDate)}` : ""}</span></div>
         <ProgressTrack
           label={`Progreso de ${goal.name}`}
           percent={goal.percent}

@@ -274,6 +274,38 @@ try {
       && trozos.every((trozo) => casillaFuentes.declaradas.includes(trozo) || /^\+\d+ más$/.test(trozo)),
     casillaFuentes);
 
+  /* Una meta puede fijarse en MESES DE GASTOS, que es como se declara un
+     fondo de emergencia. El modo vivía en el modelo y en `goalProgress`
+     desde siempre, pero el formulario sólo sabía pedir un monto: el motor lo
+     calculaba y nadie podía crear uno; la demo incluso trae una meta así
+     sembrada, que ninguna persona habría podido declarar. Se comprueba el
+     acto entero —la cifra
+     derivada se enseña ANTES de guardar, y la meta guardada vale meses ×
+     gasto medio— porque un objetivo que se mueve solo tiene que decir de
+     dónde sale. */
+  await page.goto(`${baseUrl}/#metas`, { waitUntil: "networkidle" });
+  await page.getByRole("button", { name: /Nueva meta/ }).first().click();
+  await page.waitForTimeout(200);
+  await page.getByLabel("Nombre").fill("Colchón de seis meses");
+  /* El desplegable del producto no es un `<select>` nativo sino un combobox
+     propio: se abre y se elige la opción, como lo haría una persona. */
+  await page.getByLabel("Cómo se fija la meta").click();
+  await page.getByRole("option", { name: /Meses de gastos/ }).click();
+  await page.waitForTimeout(250);
+  const pistaDerivada = await page.evaluate(() => document.querySelector(".goal-derived-target")?.textContent?.trim());
+  await page.getByRole("button", { name: "Crear meta" }).click();
+  await page.waitForTimeout(700);
+  const metaPorMeses = await page.evaluate(() => {
+    const doc = JSON.parse(localStorage.getItem(`flowtracker.v3.profile.${JSON.parse(localStorage.getItem("flowtracker.v3.registry")).activeProfileId}`));
+    const goal = doc.savingsGoals.find((g) => g.name === "Colchón de seis meses");
+    const fila = [...document.querySelectorAll(".category-plan-list article, .category-plan-list > *")].map((n) => n.innerText).find((t) => /Colchón de seis meses/.test(t ?? ""));
+    return { modo: goal?.targetMode, meses: goal?.monthsOfExpenses, montoFijo: goal?.targetAmountMinor, fila: (fila ?? "").replace(/\n/g, " · ") };
+  });
+  record("goal-target-can-be-months-of-expenses",
+    metaPorMeses.modo === "monthsOfExpenses" && metaPorMeses.meses === 6 && metaPorMeses.montoFijo === 0
+      && /gasto medio/.test(pistaDerivada ?? "") && /6 meses de gastos/.test(metaPorMeses.fila),
+    { pistaDerivada, ...metaPorMeses });
+
   await page.goto(`${baseUrl}/#credito/resumen`, { waitUntil: "networkidle" });
   await page.getByRole("button", { name: /Personalizar/ }).first().click();
   const campoApertura = page.getByLabel(/^Deuda inicial de .* en PEN$/).first();
