@@ -63,7 +63,7 @@ nada sale como «arreglado» sin que quitarlo ponga algo en rojo.
 | E14 `viewport-fit=cover` | ☑ `9a626d6` — sin él las zonas seguras valían 0 |
 | E8 Panorama desalineado | ☐ no reproducido |
 | E9 «Pago del próximo» sin fecha | ☑ `c0dfca0` — cada casilla dice su fecha; «Más adelante» |
-| E10 Barrido de pulido, ruta por ruta | **◐ EN CURSO** — 48 rutas, la última `f20867c` |
+| E10 Barrido de pulido, ruta por ruta | **◐ EN CURSO** — 49 rutas, la última `f1d535b` |
 
 ## SIGUIENTE: E10 — barrido de pulido, una ruta por tick
 
@@ -73,7 +73,8 @@ este orden, UNA ruta por tick y con datos REALES suyos:
 ~~`#gastos/movimientos`~~ ☑ `22683e1` · ~~`#gastos/categorias`~~ ☑ `dc6131e` ·
 ~~`#analisis/tendencias` con meses cerrados~~ ☑ `1aa6590` ·
 ~~`#gastos/movimientos` con reembolsos y repartos~~ ☑ `f20867c` ·
-**`#analisis/compras` con seis meses sembrados ← SIGUIENTE** · `#settings/*`
+~~`#analisis/compras` con seis meses sembrados~~ ☑ `f1d535b` ·
+**los conteos impresos con decimales ← SIGUIENTE** · `#settings/*`
 
 En cada una, y en ese orden de importancia:
 
@@ -361,6 +362,47 @@ derrumbe y era el día en que empezó a registrar. `netWorthCompositionTrend`
 gana `observed` desde el ancla más temprana de cuentas, tarjetas O préstamos
 —una tarjeta basta para que haya balance—. Con esto, ninguna serie de
 Análisis presenta ya como cero los meses en que la app no sabía nada.
+
+### `#analisis/compras` con seis meses sembrados — CERRADA, `f1d535b`, NO LA REHAGAS
+
+**La cifra:** sembré seis meses de su libro (marzo–agosto, cuenta anclada el
+1 de marzo) y los CUATRO paneles de doce meses dibujaban **cinco meses** de
+«0 compras · 0 días con gasto · promedio S/ 0.00 · mediana S/ 0.00» de
+octubre a febrero, cuando la app no existía para él.
+
+**Lo que esto corrige del propio registro:** la entrada de
+`#analisis/indicadores` (`dc7efe0`) afirma que «ninguna serie de Análisis
+presenta ya como cero los meses en que la app no sabía nada». Era falso:
+estas cuatro se quedaron fuera de aquel barrido. Una afirmación de
+exhaustividad en el registro no es una medición.
+
+`monthlyExpenseActivity` gana `observed`, anclado en la **primera noticia**
+del libro en esa moneda: el ancla más temprana de cuentas, tarjetas y
+préstamos, **o el primer gasto registrado si llegó antes** —una cuenta
+anclada tarde no borra un gasto anterior—. Los ocho mapeos de `App.tsx`
+pasan `null`, que es lo que `BarDuo` ya dibuja como «Sin dato».
+
+Los dos lados están pinados: un hueco POSTERIOR a la primera noticia sí es
+un cero cierto y se dibuja. Comprobado en `timeseries.test.ts` (dos casos
+nuevos más la igualdad profunda que ya existía) y en la ruta con
+`months-before-the-book-are-not-months-without-purchases`. Mutante:
+`observed: true` fijo.
+
+**La trampa del check, y la cacé a tiempo:** la primera versión barría «las
+tablas de doce filas» de la ruta y salía verde midiendo OTRAS series. Los
+cuatro paneles se buscan ahora por su clase
+(`.analysis-expense-frequency|-ticket|-refunds|-upper-range`), y se
+comprueba que cada tabla tenga 12 filas y 2 columnas de datos: el rótulo
+del mes es un `th`, así que recortar la primera celda dejaba media
+comprobación.
+
+**HALLAZGO ABIERTO, medido, es el SIGUIENTE:** los conteos se imprimen con
+decimales. La tabla para lector de pantalla de «Compras y días con gasto»
+dice «4.00 compras» y «1.00», porque `celdaDeSerie` y `ChartTip`
+(`ChartKit.tsx:226` y `:59`) aplican `fmtValue` con dos decimales a toda
+serie. Un conteo no tiene céntimos. Cuidado al repararlo: `unit=""` también
+se usa con `suffix="%"` y `suffix=" meses"`, donde los decimales sí
+importan; la condición es `unit === "" && !suffix`.
 
 ### `#gastos/movimientos` con reembolsos y repartos — CERRADA, `f20867c`, NO LA REHAGAS
 
