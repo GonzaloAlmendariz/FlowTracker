@@ -38,6 +38,10 @@ const seed = () => {
     accounts: [{ id: "bcp", name: "Cuenta sueldo", bankName: "BCP", kind: "bank", liquidity: "sueldo", currency: "PEN", openingBalanceMinor: 320000, openingAsOf: d(1), colorRole: "income", iconKey: "bank", updatedAt: now }],
     incomeSources: [{ id: "sueldo", name: "Sueldo", updatedAt: now }],
     categories: [{ id: "c-comida", name: "Comida", kind: "expense", colorRole: "food", iconKey: "food", updatedAt: now }],
+    /* Su tarjeta, porque la lavadora de la casa la paga con ella: sin una
+       tarjeta en su libro el selector de cuotas no aparece y el check 8b no
+       tiene qué medir. */
+    creditCards: [{ id: "visa", name: "Visa", currency: "PEN", creditLimitMinor: 800000, closingDay: 20, dueDay: 5, openingDebtMinor: 0, openingAsOf: d(1), colorRole: "other", iconKey: "card", updatedAt: now }],
     movements: [{ kind: "income", id: "i1", amountMinor: 450000, date: d(1), accountId: "bcp", sourceId: "sueldo", createdAt: now, updatedAt: now }] }));
   localStorage.setItem("flowtracker.v3.profile.casa", JSON.stringify({ ...blank("casa"),
     accounts: [
@@ -233,6 +237,41 @@ record("household-dialog-offers-the-house-macrogroups",
   && deLaCasa.some((name) => (gruposOfrecidos.grupos ?? []).some((offered) => offered.includes(name)))
   && !personales.some((name) => (gruposOfrecidos.grupos ?? []).some((offered) => offered.includes(name))),
   gruposOfrecidos);
+
+/* 8b · Las cuotas y «es de la casa» no se descartan en silencio.
+ *      Su caso real, 2026-09-22: «la lavadora que pago a cuotas es un gasto
+ *      de la casa que se pagó con mi tarjeta». El diálogo dejaba marcar las
+ *      dos cosas, y `addHouseholdAdvance` no tiene campo de cuotas ni
+ *      `App.tsx` se lo pasa: el 12 se tiraba. El adelanto quedaba como un
+ *      solo cargo, así que la tarjeta pedía la compra entera el mes
+ *      siguiente y el ciclo de la casa la fondeaba de golpe. Cómo DEBE
+ *      leerse es decisión suya y está abierta; lo que no puede seguir es
+ *      que el formulario acepte una instrucción que tira. */
+const cuotasDeLaCasa = await (async () => {
+  if (!gruposOfrecidos.hayInterruptor) return { saltado: "el perfil personal no ve casa" };
+  const dialogo = paginaPersonal.getByRole("dialog");
+  await dialogo.getByPlaceholder("Ej. mercado semanal").fill("Lavadora");
+  await dialogo.getByLabel("Monto en soles").fill("1800");
+  await dialogo.getByRole("combobox", { name: "Pagado con" }).click();
+  await paginaPersonal.getByRole("option", { name: /Visa/ }).first().click();
+  await dialogo.getByRole("combobox", { name: "Número de cuotas" }).click();
+  await paginaPersonal.getByRole("option", { name: "12 cuotas", exact: true }).click();
+  await dialogo.getByRole("radio", { name: /Vivienda y servicios/ }).click();
+  await dialogo.getByRole("radio", { name: "Alquiler", exact: true }).click();
+  await dialogo.getByRole("button", { name: "Guardar gasto" }).click();
+  await paginaPersonal.waitForTimeout(400);
+  return await paginaPersonal.evaluate(() => ({
+    sigueAbierto: Boolean(document.querySelector('[role="dialog"]')),
+    aviso: [...document.querySelectorAll('[role="dialog"] .field-error, [role="dialog"] [class*="error"]')]
+      .map((n) => n.textContent.trim()).filter(Boolean).join(" | "),
+    enLaCasa: (JSON.parse(localStorage.getItem("flowtracker.v3.profile.casa")).movements ?? []).filter((m) => m.note === "Lavadora").length,
+    enElSuyo: (JSON.parse(localStorage.getItem("flowtracker.v3.profile.yo")).movements ?? []).filter((m) => m.note === "Lavadora").length
+  }));
+})();
+record("household-advance-refuses-to-drop-the-installment-plan",
+  Boolean(cuotasDeLaCasa.sigueAbierto) && /cuotas todavía no viajan al libro de la casa/.test(cuotasDeLaCasa.aviso ?? "")
+  && cuotasDeLaCasa.enLaCasa === 0 && cuotasDeLaCasa.enElSuyo === 0,
+  cuotasDeLaCasa);
 await personal.close();
 
 /* 9 · El plan del ciclo: se decide, y lo decidido cambia el total. Nada se

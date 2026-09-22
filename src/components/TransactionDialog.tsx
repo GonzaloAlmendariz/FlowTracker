@@ -44,7 +44,7 @@ interface TransactionDialogProps {
   onSubmit: (form: MovementForm) => string | null;
 }
 
-type FieldErrorKey = "description" | "amount" | "date" | "category" | "funding" | "installments";
+type FieldErrorKey = "description" | "amount" | "date" | "category" | "funding" | "installments" | "householdInstallments";
 type FormErrors = Partial<Record<FieldErrorKey, string>>;
 type CategoryTransition = "none" | "pointer" | "keyboard";
 
@@ -388,6 +388,17 @@ export function TransactionDialog({ open, categories, categoryGroups, accounts, 
     if (type === "income" && !selectedAccountId) nextErrors.funding = "Elige la cuenta de destino.";
     if (type === "expense" && paymentMethod === "debit" && !selectedAccountId) nextErrors.funding = "Elige la cuenta de débito.";
     if (type === "expense" && paymentMethod === "credit" && !selectedCardId) nextErrors.funding = "Elige la tarjeta de crédito.";
+    /* Las cuotas y «es de la casa» se podían marcar a la vez, y el 12 se
+       descartaba en silencio: `addHouseholdAdvance` no tiene campo de cuotas
+       y `App.tsx` no se lo pasa. El adelanto se guardaba como un solo cargo,
+       así que la tarjeta pedía la compra entera el mes siguiente y el ciclo
+       de la casa la fondeaba de golpe. Cómo debe leerse un gasto de la casa
+       pagado en cuotas es una decisión abierta de Gonzalo (2026-09-22); lo
+       que no puede seguir es que el formulario acepte una instrucción que
+       tira. */
+    if (type === "expense" && forHousehold && paymentMethod === "credit" && installmentCount >= 2) {
+      nextErrors.householdInstallments = "Un gasto de la casa se registra por ahora como un solo cargo: las cuotas todavía no viajan al libro de la casa.";
+    }
     if (type === "expense" && paymentMethod === "credit" && installmentCount >= 2 && installmentInterest.trim()) {
       // Empty stays valid on purpose — that is how "sin intereses" is expressed.
       const parsedInterest = parseMoneyToMinor(installmentInterest, selectedCurrency);
@@ -492,14 +503,15 @@ export function TransactionDialog({ open, categories, categoryGroups, accounts, 
           )}
 
           {type === "expense" && paymentMethod === "credit" && (
-            <div className="field">
+            <div className={`field ${errors.householdInstallments ? "is-error" : ""}`}>
               <span>Cuotas</span>
               <Select
                 value={String(installmentCount)}
-                onChange={(value) => { setInstallmentCount(Number(value)); clearError("installments"); }}
+                onChange={(value) => { setInstallmentCount(Number(value)); clearError("installments"); clearError("householdInstallments"); }}
                 ariaLabel="Número de cuotas"
                 options={[{ value: "1", label: "Sin cuotas (un solo cargo)" }, ...INSTALLMENT_CHOICES.map((count) => ({ value: String(count), label: `${count} cuotas` }))]}
               />
+              <FieldError id={`${titleId}-household-installments-error`}>{errors.householdInstallments}</FieldError>
             </div>
           )}
 
@@ -589,7 +601,7 @@ export function TransactionDialog({ open, categories, categoryGroups, accounts, 
                   role="switch"
                   aria-checked={forHousehold}
                   className={`reimbursable-toggle ${forHousehold ? "is-on" : ""}`}
-                  onClick={() => setForHousehold((current) => !current)}
+                  onClick={() => { setForHousehold((current) => !current); clearError("householdInstallments"); }}
                 >
                   {forHousehold && <IconConfirmed size={14} />} Sí, es de la casa
                 </button>
