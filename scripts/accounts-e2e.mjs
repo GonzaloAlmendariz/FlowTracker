@@ -358,9 +358,15 @@ try {
   await renzo.getByLabel("Contraseña").fill("la-clave-de-renzo");
   await renzo.getByRole("button", { name: "Crear cuenta" }).click();
   await renzo.waitForTimeout(3500);
+  /* Con DOS espacios la app pregunta cuál abrir antes de dibujarse: es el
+     selector de siempre, no un fallo. Que aparezca ES parte de lo que se
+     comprueba —el invitado tiene que ver el espacio compartido junto a los
+     suyos— y después se entra a él. */
+  await renzo.locator(".profile-hub").waitFor({ state: "visible", timeout: 20000 });
+  const ofreceElHogar = (await renzo.evaluate(() => document.querySelector(".profile-hub")?.innerText ?? "")).includes("Hogar");
+  await renzo.getByRole("button", { name: /Hogar/ }).first().click();
+  await renzo.waitForTimeout(900);
   await renzo.evaluate(() => { location.hash = "settings/perfiles"; });
-  /* Esperar al instrumento, no a un reloj: tras aceptar hay una
-     sincronización en vuelo y el panel se vuelve a dibujar. */
   await renzo.locator(".profiles-instrument").waitFor({ state: "visible", timeout: 20000 }).catch(() => {});
   await renzo.waitForTimeout(600);
   const enCasaDeRenzo = await renzo.evaluate(() => {
@@ -369,11 +375,19 @@ try {
       perfiles: (reg?.profiles ?? []).map((p) => `${p.name}:${p.kind}`),
       enPantalla: document.querySelector(".profiles-instrument")?.innerText?.includes("Hogar") ?? false,
       hayInstrumento: Boolean(document.querySelector(".profiles-instrument")),
+      abierto: (() => {
+        const reg = JSON.parse(localStorage.getItem("flowtracker.v3.registry") ?? "null");
+        return reg?.profiles?.find((p) => p.id === reg.activeProfileId)?.name;
+      })(),
       textoPantalla: (document.querySelector(".main-content")?.innerText ?? "").replace(/\n+/g, " | ").slice(0, 180)
     };
   });
   record("accounts-e2e-el-invitado-ve-el-espacio-compartido",
-    enCasaDeRenzo.enPantalla && enCasaDeRenzo.perfiles.some((p) => p.startsWith("Hogar:shared")), enCasaDeRenzo);
+    ofreceElHogar
+      && enCasaDeRenzo.enPantalla
+      && enCasaDeRenzo.perfiles.some((p) => p.startsWith("Hogar:shared"))
+      && enCasaDeRenzo.abierto === "Hogar",
+    { ofreceElHogar, ...enCasaDeRenzo });
   await deGonzalo.close();
   await deRenzo.close();
 
