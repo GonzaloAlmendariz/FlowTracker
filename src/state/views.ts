@@ -257,8 +257,6 @@ export const accountActivityViews = (doc: ProfileDocument): AccountActivityView[
 };
 
 export const netWorthView = (doc: ProfileDocument, today = todayISO()): CurrencyAmount[] => asCurrencyAmounts(netWorthByCurrency(doc, today));
-export const balancesView = (doc: ProfileDocument): CurrencyAmount[] => asCurrencyAmounts(balancesByCurrency(doc));
-
 // ---- Crédito -------------------------------------------------------------------
 
 export interface CardView {

@@ -53,10 +53,6 @@ export const convertMinor = (minor: Minor, from: string, to: string, preferences
   return Math.round((minor * fromRate) / toRate);
 };
 
-/** @deprecated A card now has one shared line; use `card.creditLimitMinor` + `cardLineCurrency`. */
-export const cardLimitForCurrency = (card: CreditCard, currency: string): Minor =>
-  currency === cardLineCurrency(card) ? card.creditLimitMinor : 0;
-
 /** Lo que suman las cuotas pendientes declaradas al abrir la tarjeta. */
 export const openingInstallmentsTotal = (card: CreditCard, currency: string): Minor =>
   (card.openingInstallments ?? [])
@@ -2833,22 +2829,6 @@ export const netWorthByCurrency = (doc: ProfileDocument, asOf?: string): Currenc
   return totals;
 };
 
-
-export interface DebtRow {
-  cardId: string;
-  dueDate?: string;
-  currentMinor: Minor;
-  utilization: number | null;
-  availableMinor: Minor | null;
-}
-export const debtSchedule = (doc: ProfileDocument, today = todayISO()): DebtRow[] =>
-  doc.creditCards.filter(isLive).map((card) => ({
-    cardId: card.id,
-    dueDate: nextDueDate(doc, card.id, today),
-    currentMinor: currentStatementBalance(doc, card.id, today),
-    utilization: utilization(doc, card.id),
-    availableMinor: availableCredit(doc, card.id)
-  }));
 
 // ---- normalising the whole document into one currency ---------------------------
 
