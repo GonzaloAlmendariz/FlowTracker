@@ -247,7 +247,14 @@ function BudgetRow({ label, level, ordinal, description, assignedMinor, usedMino
       <header className="budget-level-head"><div className="budget-level-identity"><span className="budget-level-index" aria-hidden="true">{ordinal}</span><div><span className="card-ledger-title">{level === "general" ? "Presupuesto general" : level === "category" ? "Categoría" : "Subcategoría"}</span>{title}{description && <p>{description}</p>}</div></div><button className="row-action" onClick={() => { setValue(assignedMinor > 0 ? String(assignedMinor / 100) : ""); setEditing(!editing); }} aria-label={`Editar presupuesto de ${label}`} aria-expanded={editing}><IconTune /></button></header>
       <dl className="budget-facts"><div><dt>{level === "general" ? "Presupuesto mensual" : "Asignado"}</dt><dd>{factOr(assignedMinor !== 0, formatMoney(assignedMinor, "PEN"))}</dd></div><div><dt>Gastado</dt><dd>{factOr(usedMinor !== 0, formatMoney(usedMinor, "PEN"))}</dd></div><div><dt>{remainingMinor < 0 && !hasZeroBaseOverrun ? "Exceso" : "Disponible"}</dt><dd>{factOr(assignedMinor !== 0, formatMoney(Math.abs(remainingMinor), "PEN"))}</dd></div><div><dt>Uso</dt><dd>{percentLabel}</dd></div></dl>
       <ProgressTrack label={`Uso del presupuesto de ${label}`} percent={percent} over={remainingMinor < 0 || parentOver || (childDelta != null && childDelta < 0)} color={remainingMinor < 0 ? "var(--color-data-outflow)" : color} valueText={hasZeroBaseOverrun ? `${formatMoney(usedMinor, "PEN")} gastado sin presupuesto asignado` : `${percent}% utilizado${remainingMinor < 0 ? `; excedido por ${formatMoney(Math.abs(remainingMinor), "PEN")}` : ""}`} />
-      {childDelta != null && <p className="budget-reconciliation" data-over={childDelta < 0 ? "true" : undefined}>{childDelta < 0 ? `Excede el presupuesto por ${formatMoney(Math.abs(childDelta), "PEN")}` : childDelta === 0 ? "Todo asignado" : `Sin asignar: ${formatMoney(childDelta, "PEN")}`}</p>}
+      {/* «Todo asignado» sobre CERO es la misma mentira que un «S/ 0.00» sobre
+          la nada: sin límite mensual no hay nada que repartir, y la fila
+          afirmaba que el reparto estaba completo. Medido en su libro real, que
+          no tiene presupuesto: la pantalla abría diciendo «Sin presupuesto» en
+          Uso y «Todo asignado» dos líneas más abajo, las dos a la vez. Un
+          reparto que EXCEDE una base de cero sí se declara, porque ahí sí hay
+          un hecho que contar. */}
+      {childDelta != null && !(assignedMinor === 0 && childDelta === 0) && <p className="budget-reconciliation" data-over={childDelta < 0 ? "true" : undefined}>{childDelta < 0 ? `Excede el presupuesto por ${formatMoney(Math.abs(childDelta), "PEN")}` : childDelta === 0 ? "Todo asignado" : `Sin asignar: ${formatMoney(childDelta, "PEN")}`}</p>}
       {parentOver && <p className="budget-reconciliation" data-over="true">Excede {level === "subcategory" ? "el presupuesto de la categoría" : "el presupuesto general"} por {formatMoney(assignedMinor - (parentMinor ?? 0), "PEN")}</p>}
       {editing && <form className="inline-category-form budget-inline-form" onSubmit={save}><label className={`field ${error ? "is-error" : ""}`}><span>Monto mensual</span><span className="input-affix"><b>S/</b><input autoFocus inputMode="decimal" value={value} onChange={(event) => { setValue(event.target.value); setError(undefined); }} placeholder="0" aria-invalid={Boolean(error)} aria-describedby={error ? `${formId}-amount-error` : undefined} /></span><FieldError id={`${formId}-amount-error`}>{error}</FieldError></label><button className="button-secondary" type="button" onClick={() => setEditing(false)}>Cancelar</button><button className="button-primary" type="submit">Guardar</button></form>}
     </article>
@@ -281,8 +288,11 @@ function BudgetAllocationMap({ ceilingMinor, allocations }: { ceilingMinor: numb
         {allocations.map((allocation) => <li key={allocation.id} data-zero={allocation.amountMinor === 0 ? "true" : undefined}><span className="budget-allocation-swatch" style={{ "--budget-segment-color": allocation.color } as CSSProperties} aria-hidden="true" /><strong>{allocation.label}</strong><span>{formatMoney(allocation.amountMinor, "PEN")}</span></li>)}
         {/* Con el delta en cero la leyenda decía «Sin asignar S/ 0.00» mientras la
             reconciliación, dos bloques más abajo, decía «Todo asignado»: dos voces
-            para el mismo hecho, y una de ellas un cero. Manda la que no lo es. */}
-        <li className="budget-allocation-balance" data-over={deltaMinor < 0 ? "true" : undefined}><span className="budget-allocation-swatch" aria-hidden="true" /><strong>{deltaMinor < 0 ? "Excede el presupuesto" : deltaMinor === 0 ? "Todo asignado" : "Sin asignar"}</strong><span>{factOr(deltaMinor !== 0, formatMoney(Math.abs(deltaMinor), "PEN"))}</span></li>
+            para el mismo hecho, y una de ellas un cero. Manda la que no lo es.
+            Y un techo de cero sin nada repartido no es un reparto completo: el
+            delta también da cero ahí, y «Todo asignado» afirmaría de un plan
+            que no existe que ya está hecho. */}
+        <li className="budget-allocation-balance" data-over={deltaMinor < 0 ? "true" : undefined}><span className="budget-allocation-swatch" aria-hidden="true" /><strong>{deltaMinor < 0 ? "Excede el presupuesto" : ceilingMinor === 0 && assignedMinor === 0 ? "Sin presupuesto que repartir" : deltaMinor === 0 ? "Todo asignado" : "Sin asignar"}</strong><span>{factOr(deltaMinor !== 0, formatMoney(Math.abs(deltaMinor), "PEN"))}</span></li>
       </ul>
     </figure>
   );

@@ -34,7 +34,7 @@ const checks = [];
 const record = (id, passed, evidence) => checks.push({ id, passed, evidence });
 
 const MEASURE = () => {
-  const out = { zeros: [], tight: [], measured: 0 };
+  const out = { zeros: [], tight: [], claims: [], measured: 0 };
   const body = document.querySelector(".page-frame-body");
   if (!body) return out;
 
@@ -78,6 +78,24 @@ const MEASURE = () => {
     out.zeros.push({ contexto: ((owner && owner.innerText) || text).replace(/\n/g, " · ").slice(0, 50), donde: path.slice(0, 4).join(" < ") });
   });
 
+  /* §V3.16 tiene un hermano que hasta hoy no vigilaba nadie: una pantalla
+     tampoco DECLARA COMPLETO lo que no existe. Medido en el libro de prueba de
+     la demo, que no tiene presupuesto: #gastos/presupuesto decía «Sin
+     presupuesto» en Uso y, dos líneas más abajo, «Todo asignado». El reparto
+     de cero entre nada da cero, y la fila leía ese cero como un plan
+     terminado. Un cero falso se caza por su cifra; éste no tiene cifra, así
+     que se caza por la palabra. */
+  const completeness = /^(todo asignado|todo cubierto|todo al d[ií]a|completo|nada pendiente)$/i;
+  body.querySelectorAll("*").forEach((el) => {
+    if (el.children.length || el.closest(".sr-only")) return;
+    const box = el.getBoundingClientRect();
+    if (box.width < 1 || box.height < 1) return;
+    const text = (el.textContent || "").trim();
+    if (!completeness.test(text)) return;
+    const owner = el.closest("article, dl > div, li, section");
+    out.claims.push({ dice: text, contexto: ((owner && owner.innerText) || text).replace(/\n/g, " · ").slice(0, 60) });
+  });
+
   body.querySelectorAll(".domain-panel, .paper-section").forEach((panel) => {
     const box = panel.getBoundingClientRect();
     if (box.width < 60 || box.height < 24) return;
@@ -117,6 +135,7 @@ await page.goto(`${baseUrl}/#inicio`, { waitUntil: "networkidle" });
 
 const zeros = [];
 const tight = [];
+const claims = [];
 const visited = [];
 let expectedTabs = 0;
 let panelsMeasured = 0;
@@ -133,6 +152,7 @@ for (const route of routes) {
     visited.push(label);
     found.zeros.forEach((z) => zeros.push({ route: label, ...z }));
     found.tight.forEach((t) => tight.push({ route: label, ...t }));
+    (found.claims ?? []).forEach((c) => claims.push({ route: label, ...c }));
     panelsMeasured += found.measured ?? 0;
   };
   expectedTabs += Math.max(tabs.length, 1);
@@ -155,6 +175,8 @@ record("no-zero-claimed-over-nothing", zeros.length === 0,
 /* Un verde sobre cero paneles no es un verde: se cuenta cuántos se midieron de
  * verdad, porque la familia `.paper-section` sólo aparece donde hay hogar y sin
  * este recuento la regla podía estar aprobando el vacío. */
+record("no-completeness-claimed-over-nothing", claims.length === 0,
+  claims.length ? claims.slice(0, 12) : `Ninguna pantalla declara algo completo en ${visited.length} pestañas de un perfil vacío.`);
 record("content-breathes", tight.length === 0 && panelsMeasured > 0,
   tight.length ? tight.slice(0, 12) : { panelesMedidos: panelsMeasured, pestañas: visited.length });
 /* «Al menos ocho» era una vara que un recorrido roto superaba sin esfuerzo. Lo
