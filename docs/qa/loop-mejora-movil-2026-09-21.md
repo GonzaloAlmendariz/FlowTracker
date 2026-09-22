@@ -11,6 +11,26 @@ Este archivo vive en el repositorio y no en el scratchpad porque el scratchpad
 Medir, arreglar, pinar con check + mutante y comitear. **No publicar**: el
 deploy es suyo.
 
+**Ajuste del 2026-09-21 por la noche, textual:** «siento que cuando hace
+revisión del gate completo te demoras demasiado […] puedes centrarte en
+verlo desde el navegador, y centrarte en que cada loop las funciones estén
+más pulidas, los features más profesionales y mejor pensados y la UI más
+elegante y estética».
+
+Traducido a conducta, y es vinculante:
+
+- **No correr toda la batería de gates cada tick.** `npm test` (4 s) SIEMPRE,
+  y sólo el gate o los gates que el cambio puede tocar. La batería completa
+  se deja para antes de un deploy.
+- El tick ya no es sólo cazar defectos reportados: es **dejar algo mejor
+  pensado que como estaba** — una función más pulida, una lectura más
+  honesta, una pantalla más elegante. Un tick sin defecto que cazar no es un
+  tick perdido: es un tick de pulido.
+- Puede usarse **su cuenta real** para probar con datos de verdad: él lo
+  autorizó el 2026-09-21 («puedes usar mi cuenta que ya tengo info
+  registrada de hoy»). Cómo traer el documento, en HERRAMIENTAS. Borrar la
+  copia local al terminar.
+
 ## La vara
 
 Un hallazgo sólo existe si tiene una cifra medida contra su contenedor, y una
@@ -42,24 +62,36 @@ nada sale como «arreglado» sin que quitarlo ponga algo en rojo.
 | E13 Botón deshabilitado ilegible | ☑ `9a626d6` — contraste 1.0 en tema claro |
 | E14 `viewport-fit=cover` | ☑ `9a626d6` — sin él las zonas seguras valían 0 |
 | E8 Panorama desalineado | ☐ no reproducido |
-| E9 «Pago del próximo» sin fecha | **☐ SIGUIENTE** |
-| E10 Barrido móvil del resto | ☐ no empezada |
+| E9 «Pago del próximo» sin fecha | ☑ `c0dfca0` — cada casilla dice su fecha; «Más adelante» |
+| E10 Barrido de pulido, ruta por ruta | **☐ SIGUIENTE** |
 
-## SIGUIENTE: E9 — «pago del próximo» no dice cuándo se paga
+## SIGUIENTE: E10 — barrido de pulido, una ruta por tick
 
-`nextStatementAccruing` es un RESIDUO —deuda menos lo ya facturado menos las
-cuotas—, no «lo que cobra el siguiente cierre». Consecuencia medida con su
-Visa Clásica (cierra 21, paga 15): una deuda del 20-set se paga el 15-oct y
-una del 22-set el 15-nov, y **las dos salen en la misma casilla**.
-`nextDueDate` dice 15-oct en ambos casos.
+Ya no quedan defectos reportados sin cerrar. El encargo pasa a pulido, en
+este orden, UNA ruta por tick y con datos REALES suyos:
 
-Arreglo propuesto: poner la fecha de pago junto a cada cifra («Pago del
-próximo · se paga el 15 oct.») y separar en su propia casilla lo que se
-factura DESPUÉS del siguiente cierre. Es cambio de lectura, no de aritmética:
-la deuda total no se mueve y las tres partes siguen sumándola.
+`#gastos/movimientos` · `#gastos/categorias` · `#gastos/presupuesto` ·
+`#ingresos/*` · `#cuentas/resumen` · `#cuentas/medios` · `#metas` ·
+`#credito/compromisos` · `#credito/prestamos` · `#analisis/*` · `#settings/*`
 
-Hallazgo si: dos deudas que se pagan con un mes de diferencia siguen
-apareciendo bajo el mismo rótulo sin distinguir su fecha.
+En cada una, y en ese orden de importancia:
+
+1. **¿Dice la verdad?** Una cifra sin su fecha, un rótulo que nombra algo que
+   no es (como «Cuotas futuras» cuando no hay cuotas), un vacío que no
+   explica qué falta.
+2. **¿Está pensada para el gesto real?** Registrar se hace en el teléfono;
+   analizar, en la laptop.
+3. **¿Respira?** Medir contra el CONTENEDOR: huecos entre vecinos de la misma
+   fila, desbordes no contenidos, bordes desiguales entre hermanos.
+
+Hallazgo sólo con su cifra. Reparación sólo cerrada con su mutante muerto.
+
+## E9 — CERRADA, commit `c0dfca0`, NO LA REHAGAS
+
+«Pago del próximo» era un residuo y metía en la misma casilla lo que se paga
+el 15 de octubre y lo que se paga el 15 de noviembre. Ahora la apertura
+tardía sale del residuo, cada casilla muestra su fecha, y la casilla de lo
+posterior se llama «Más adelante» porque no siempre son cuotas.
 
 ## E11 — CERRADA: era el emulador, no el producto
 
@@ -117,6 +149,16 @@ se abre en modo app, sin barras de Safari. `open_url` abre Safari, no la app.
 - El icono guardado conserva el HTML viejo hasta que el service worker se
   actualiza. Si un cambio no aparece, borrar el icono y volver a añadirlo.
 
+### Su documento real, para probar con datos de verdad
+
+Él lo autorizó. Traerlo, sembrarlo con `addInitScript` bajo su propio
+`profileId`, y **borrar la copia local al terminar**:
+
+```bash
+npx --yes wrangler@4.113.0 d1 execute flowtracker-sync --remote \
+  --config wrangler.jsonc --command "SELECT payload FROM account_documents LIMIT 1" --json
+```
+
 ## Cifras que no conviene volver a medir
 
 - Cadena de paddings a 390 en Crédito: 16 + 24 + 16 + 16 = **72 por lado**.
@@ -140,7 +182,7 @@ remoto**. Sin ella la invitación no sirve en producción.
 cd /Users/gonzaloalmendariz/Documents/FlowTracker && npm run cloudflare:deploy
 ```
 
-Hay **17 commits sin publicar**.
+Hay **19 commits sin publicar**.
 
 Y sigue pendiente su puerta humana para pasar ADR-0010 —con su Enmienda 1— de
 «propuesto» a «aceptado».
@@ -160,6 +202,8 @@ Y sigue pendiente su puerta humana para pasar ADR-0010 —con su Enmienda 1— d
 - Los correos del e2e se reutilizan entre checks: una colisión deja un paso
   entero sin ejecutarse y el fallo aparece tres pasos después.
 - La terminal de Gonzalo abre en `~`: todo comando lleva el `cd` completo.
+- Las tildes precompuestas rompen una expresión escrita con comodines: «M..S»
+  no casa con «MÁS». Comparar por un tramo sin tildes.
 - **Probar en un solo tema esconde defectos enteros**: el botón deshabilitado
   tenía contraste 1.0 en claro y 15.86 en oscuro, y las pruebas sembraban
   oscuro. El simulador arranca en claro y lo destapó en el primer vistazo.
