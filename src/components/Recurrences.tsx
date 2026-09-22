@@ -19,6 +19,7 @@ import { FieldError, focusFirstInvalid } from "./FormFeedback";
 import { InlineDeleteConfirmation } from "./InlineDeleteConfirmation";
 import { DomainPanel, PanelEmpty, PanelHeading } from "./ProductPrimitives";
 import { UpcomingDues } from "./OverviewPrimitives";
+import { dayMonthMaybeYear } from "../data/format";
 
 const live = <T extends { deletedAt?: number }>(record: T) => record.deletedAt == null;
 
@@ -155,8 +156,11 @@ function RuleRow({ rule, doc, today }: { rule: RecurringRule; doc: ProfileDocume
       </header>
       <footer className="rule-meta">
         <span>{CADENCE_LABEL[rule.cadence]}</span>
+        {/* Con el año cuando no es el de hoy: la próxima de una regla ANUAL
+            cae en el año siguiente y «Próxima: 1 feb.» se leía como el
+            febrero que ya pasó. */}
         {next
-          ? <span>Próxima: {nextDateLabel.format(new Date(`${next}T12:00:00`))}</span>
+          ? <span>Próxima: {dayMonthMaybeYear(next, today)}</span>
           : <span className="rule-undated">Sin fecha</span>}
         {categoryName && <span className="rule-category">{categoryName}</span>}
         {/* Una regla pagada con TARJETA no tiene cuenta y está completa: el
