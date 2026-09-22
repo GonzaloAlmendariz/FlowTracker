@@ -63,7 +63,7 @@ nada sale como «arreglado» sin que quitarlo ponga algo en rojo.
 | E14 `viewport-fit=cover` | ☑ `9a626d6` — sin él las zonas seguras valían 0 |
 | E8 Panorama desalineado | ☐ no reproducido |
 | E9 «Pago del próximo» sin fecha | ☑ `c0dfca0` — cada casilla dice su fecha; «Más adelante» |
-| E10 Barrido de pulido, ruta por ruta | **◐ EN CURSO** — 51 rutas, la última `117d2c0` |
+| E10 Barrido de pulido, ruta por ruta | **◐ EN CURSO** — 51 rutas, la última `be3377d`; el hogar en curso por pedido suyo |
 
 ## SIGUIENTE: E10 — barrido de pulido, una ruta por tick
 
@@ -75,7 +75,7 @@ este orden, UNA ruta por tick y con datos REALES suyos:
 ~~`#gastos/movimientos` con reembolsos y repartos~~ ☑ `f20867c` ·
 ~~`#analisis/compras` con seis meses sembrados~~ ☑ `f1d535b` ·
 ~~los conteos impresos con decimales~~ ☑ `be3377d` ·
-**`#settings/*` ← SIGUIENTE** · (las cuotas del hogar esperan su decisión, abajo)
+**El hogar, con sus instrucciones de hoy ← EN CURSO** · `#settings/*` después
 
 En cada una, y en ese orden de importancia:
 
@@ -364,7 +364,48 @@ gana `observed` desde el ancla más temprana de cuentas, tarjetas O préstamos
 —una tarjeta basta para que haya balance—. Con esto, ninguna serie de
 Análisis presenta ya como cero los meses en que la app no sabía nada.
 
-### PREGUNTA SUYA ABIERTA, 2026-09-22 — el gasto de la casa pagado en cuotas
+### CONTESTADA Y EN CURSO, 2026-09-22 — el hogar según sus tres mensajes
+
+Tres instrucciones suyas seguidas, textuales:
+
+1. «Claro que se lleva las cuotas, eso es lo que también forma parte del
+   presupuesto inicial del ciclo en perfil compartido».
+2. «Yo envisiono a hogar con la posibilidad de definir gastos fijos que
+   aparecen o no cada mes o ciclo y que iniciando el ciclo definimos para ese
+   monto ponerlo en la cuenta mancomunada al inicio del ciclo y eso cubre los
+   gastos del resto del mes que ya habíamos envisionado, aunque puede ser que
+   algunos terminen costando más o menos pero eso se queda en la cuenta como
+   reserva o sirve para pagar algo adicional».
+3. **«Necesito que no sólo lo tengan en el backend sino que compruebes que se
+   ve bien en el frontend».** Vinculante para todo lo que sigue: una
+   comprobación que mira `localStorage` no vale; hay que leer la pantalla y
+   MIRAR la captura. Las dos veces que miré la captura salieron defectos que
+   el volcado de texto escondía.
+
+**HECHO `480e891`** — el plan de cuotas viaja a la pierna privada. Verificado
+en pantalla: Crédito da «PAGO DEL PRÓXIMO S/ 150.00 · 05-nov.» y «MÁS ADELANTE
+S/ 1,650.00»; la fila de Gastos dice «12 cuotas», que NINGUNA fila decía antes
+para ningún gasto en cuotas; y las casillas del mes dejan de negar la fila que
+tienen debajo.
+
+**HECHO `c6d8b8e`** — `householdFunding.targetMinor` pasa de `max(planeado,
+real)` al PLAN. Con plan 2.000 y tope 500: Renzo 500, Gonzalo 1.500, y si el
+ciclo cierra en 2.300 los dos se quedan igual; los 300 salen de la reserva.
+Antes Gonzalo pasaba a 1.800. La nota no afirma lo que no sabe: con la reserva
+por debajo del exceso dice hasta dónde llega.
+
+**HECHO `2802773`** — la fila de la casa deja de salir con el disco gris
+vacío: el emoji de la categoría de la casa viaja con su etiqueta.
+
+**LO QUE FALTA DE SU MENSAJE 1, y es lo siguiente:** la CUOTA todavía no entra
+al presupuesto del ciclo de la casa. El libro compartido registra la lavadora
+entera el día de la compra, y el plan del ciclo no tiene una línea por la
+cuota. El problema de diseño a resolver: **el libro de la casa no puede leer
+el libro privado de nadie** —en el teléfono de Renzo el estado de cuenta de
+Gonzalo no existe—, así que la cuota tiene que quedar declarada en el libro
+compartido sin nombrar la tarjeta ajena. NO improvisar: medirlo primero.
+
+### CONTEXTO DE LA PREGUNTA (ya contestada, ver arriba) — 2026-09-22
 
 Textual: «la lavadora que pago a cuotas es un gasto de la casa que se pagó con
 mi tarjeta, ¿cómo se evalúa eso?».
