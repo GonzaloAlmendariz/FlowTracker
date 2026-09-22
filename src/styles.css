@@ -5654,24 +5654,38 @@ html[data-text-zoom="high"] .dialog-actions > span { grid-column: 1; }
   .shared-credit-line > header { flex-wrap: wrap; }
   .shared-credit-line > header > div { flex: 1 1 100%; }
 
+}
+
+/* El carrusel en una columna (≤900 px, `CARRUSEL_EN_COLUMNA` en
+   src/lib/viewport.ts): el mismo corte que apila `.card-carousel`, para que
+   colocación y comportamiento cambien juntos. */
+@media (max-width: 900px) {
   /* El carrusel, de izquierda a derecha. Los controles van ARRIBA en una
      sola fila —flecha, conteo, flecha— y el visor debajo, en vez de la
      columna flecha/tarjeta/flecha que se comía media pantalla de alto. El
      eje del arrastre y el desplazamiento de las vecinas los cambia el
      componente (`is-horizontal`); aquí sólo va la colocación. */
+  /* Las dos flechas van JUNTAS, con el conteo entre ellas y el grupo al
+     centro. Antes cada una se iba a su borde y a 390 px quedaban a 255 px
+     una de otra: dos controles sueltos en vez de un solo mando. */
   .card-carousel.is-horizontal .carousel-stack {
-    grid-template-columns: auto 1fr auto;
-    grid-template-areas: "antes conteo despues" "visor visor visor";
+    grid-template-columns: 1fr auto auto auto 1fr;
+    grid-template-areas: ". antes conteo despues ." "visor visor visor visor visor";
     justify-items: stretch;
     align-content: start;
-    gap: var(--space-2);
+    gap: var(--space-2) var(--space-3);
   }
-  .card-carousel.is-horizontal .carousel-arrow.up { grid-area: antes; justify-self: start; }
-  .card-carousel.is-horizontal .carousel-arrow.down { grid-area: despues; justify-self: end; }
-  .card-carousel.is-horizontal .carousel-count { grid-area: conteo; align-self: center; text-align: center; }
+  .card-carousel.is-horizontal .carousel-arrow.up { grid-area: antes; }
+  .card-carousel.is-horizontal .carousel-arrow.down { grid-area: despues; }
+  .card-carousel.is-horizontal .carousel-count { grid-area: conteo; align-self: center; text-align: center; min-width: var(--space-7); }
+  /* Hasta 900 px el visor ya no llena la fila: estirada a 800 px una tarjeta
+     de 224 de alto deja de parecer tarjeta. Se queda en su proporción y al
+     centro; en el teléfono el tope no alcanza y la mide su hueco. */
   .card-carousel.is-horizontal .carousel-viewport {
     grid-area: visor;
+    justify-self: center;
     width: 100%;
+    max-width: calc(var(--kit-card-track) * 1.25);
     margin: var(--space-2) 0 0;
     touch-action: pan-y;
   }

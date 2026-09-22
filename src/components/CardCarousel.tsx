@@ -12,14 +12,17 @@ import { cardViews, accountViews } from "../state/views";
 import { currency, displayCategories, displayTransactions } from "../state/display";
 import type { ColorRole, ProfileDocument } from "../data/model";
 import { KIT_CAROUSEL_MOTION } from "../visual-kit/foundations";
-import { useEsTelefono } from "../lib/viewport";
+import { CARRUSEL_EN_COLUMNA, useCoincide } from "../lib/viewport";
 
 const CAROUSEL_MOTION = KIT_CAROUSEL_MOTION;
 
 /* El carrusel se hojea de arriba abajo en escritorio y de IZQUIERDA A
    DERECHA en el teléfono. No es estética: en vertical las flechas van encima
    y debajo de la tarjeta y entre eso y los márgenes del visor se comían
-   media pantalla de alto. El eje del arrastre, el desplazamiento de las
+   media pantalla de alto. «Teléfono» aquí quiere decir «el carrusel va en
+   una sola columna» (≤900 px), no el corte de 520: entre ambos quedaba una
+   franja con el carrusel solo a todo el ancho y las flechas todavía arriba
+   y abajo. El eje del arrastre, el desplazamiento de las
    vecinas y la rotación de las flechas cambian JUNTOS; dejar el arrastre
    vertical con flechas horizontales sería peor que no cambiar nada. */
 
@@ -79,7 +82,7 @@ function buildItems(doc: ProfileDocument): Item[] {
 
 export function CardCarousel({ doc, onAdd, shared = false }: { doc: ProfileDocument; onAdd: (t: "income" | "expense") => void; shared?: boolean }) {
   const reduced = useMotionReduced();
-  const horizontal = useEsTelefono();
+  const horizontal = useCoincide(CARRUSEL_EN_COLUMNA);
   const items = buildItems(doc);
   const [active, setActive] = useState(0);
   const titleId = useId();
