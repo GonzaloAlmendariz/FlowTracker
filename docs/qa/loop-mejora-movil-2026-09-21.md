@@ -413,6 +413,34 @@ cuota cuando va repartido, y se dice que sale de lo que ya está en la común.
 en la D1 remota** —dos tablas nuevas, aditivas, para el flujo de invitación—;
 sin ella la invitación a Renzo falla en el servidor. Esperando su visto bueno.
 
+**HECHO `0f17882`** — el «switch elegante» que pidió: el plan usa el
+interruptor de la casa (44×24 con área tocable de 44 en táctil) en vez de un
+recuadro con «✓» a medida.
+
+**MIGRACIÓN APLICADA** el 2026-09-22 con su autorización explícita:
+`0003_shared_profiles.sql` en la D1 remota. `account_invitations` y
+`account_profile_shares` verificadas, cero pendientes. Ya se puede invitar a
+Renzo.
+
+**LO QUE SU LIBRO REAL DESTAPA** (copia del 21 set. 22:59, autorizada por él):
+ciclo del 25, 3 cuentas, **4 tarjetas** con S/ 1,263.19 de deuda de apertura
+sobre S/ 9,350 de línea, 6 medios, 9 categorías en 4 macrogrupos con S/ 2,660
+de presupuesto, 2 fuentes, 1 regla (sueldo S/ 3,100 el 25) y **sólo 2
+movimientos**. Sin metas, sin préstamos, **sin perfil compartido**.
+
+**Y LA LAVADORA YA ESTABA**, pero por otra puerta: es un
+`openingInstallments` de la Mastercard Platinum, 3 × S/ 759.67 desde octubre.
+**Hueco real, y es EL suyo:** una cuota de apertura es deuda pura —sin
+categoría y sin vínculo con ningún libro compartido—, así que **no hay forma
+de decir que esas tres cuotas son de la casa**. Lo construido hoy sólo alcanza
+a un gasto NUEVO registrado con «es de la casa». Se lo dije; espera su
+respuesta para atacarlo.
+
+Otros huecos suyos, medidos: ninguna tarjeta tiene TEA (con S/ 1,263 de deuda
+la app no puede decir cuánto cuesta revolver); «Transferencia» y «Tarjeta de
+débito» no declaran de qué cuenta salen (Yape y Plin sí); su único gasto se
+registró sin medio.
+
 **RESTO DE SU MENSAJE 1:** la CUOTA todavía no entra
 al presupuesto del ciclo de la casa. El libro compartido registra la lavadora
 entera el día de la compra, y el plan del ciclo no tiene una línea por la
