@@ -396,9 +396,17 @@ const cicloDeLaCasa = await page.evaluate(() => {
   };
 });
 /* La semilla gasta más de lo que sus dos reglas planean (1 834 contra 1 620),
- * así que el estado esperado es el del plan rebasado. */
+ * así que el estado esperado es el del plan rebasado. Y pasarse NO cambia la
+ * cifra: el plan se pone en la cuenta al iniciar el ciclo y el exceso sale de
+ * la reserva —«eso se queda en la cuenta como reserva o sirve para pagar algo
+ * adicional», 2026-09-22—. Antes de esa instrucción el objetivo subía a lo
+ * real, la cifra se rebautizaba «Gasto del ciclo» y a quien no tiene tope se
+ * le volvía a pedir la diferencia a media carrera. */
 record("household-cycle-figure-is-named-by-what-sets-it",
-  cicloDeLaCasa.titulo === "Gasto del ciclo" && /^se pasó del plan de S\//.test(cicloDeLaCasa.nota ?? ""),
+  /* En esta semilla la reserva está en cero, así que la nota dice hasta dónde
+     llega en vez de dar el exceso por cubierto. Las dos ramas se prueban en
+     frío en `cycle-figure-naming.test.ts`. */
+  cicloDeLaCasa.titulo === "Presupuesto del ciclo" && /^el ciclo se pasó en S\/.*y la reserva llega a S\//.test(cicloDeLaCasa.nota ?? ""),
   cicloDeLaCasa);
 
 /* Las CUATRO pestañas del hogar dicen de qué ciclo hablan.

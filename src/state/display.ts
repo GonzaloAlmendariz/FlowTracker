@@ -481,10 +481,25 @@ export interface CycleFigureNaming {
 export const cycleFigureNaming = (
   plannedMinor: number,
   actualMinor: number,
-  formatMoney: (minor: number) => string
+  formatMoney: (minor: number) => string,
+  /** Lo que la casa tiene ahorrado. Sin él la nota AFIRMA que el exceso sale
+   *  de la reserva, que es justamente lo que no se sabe: con un plan de
+   *  S/ 120 y un ciclo de S/ 1,834 la reserva no cubre nada y la pantalla lo
+   *  daba por resuelto. */
+  fundMinor?: number
 ): CycleFigureNaming => {
   if (plannedMinor > 0 && plannedMinor >= actualMinor) return { title: "Presupuesto del ciclo" };
-  if (plannedMinor > 0) return { title: "Gasto del ciclo", note: `se pasó del plan de ${formatMoney(plannedMinor)}` };
+  /* El plan sigue gobernando la cifra aunque el ciclo se haya pasado: el
+     exceso sale de la reserva y no se le vuelve a pedir a nadie. Antes esta
+     rama rebautizaba la cifra «Gasto del ciclo», porque el objetivo pasaba a
+     ser el real. */
+  if (plannedMinor > 0) {
+    const exceso = actualMinor - plannedMinor;
+    if (fundMinor != null && fundMinor < exceso) {
+      return { title: "Presupuesto del ciclo", note: `el ciclo se pasó en ${formatMoney(exceso)} y la reserva llega a ${formatMoney(Math.max(0, fundMinor))}` };
+    }
+    return { title: "Presupuesto del ciclo", note: `el ciclo se pasó en ${formatMoney(exceso)}, que sale de la reserva` };
+  }
   if (actualMinor > 0) return { title: "Gasto del ciclo", note: "todavía sin plan: se reparte lo que costó" };
   return { title: "Gasto del ciclo" };
 };

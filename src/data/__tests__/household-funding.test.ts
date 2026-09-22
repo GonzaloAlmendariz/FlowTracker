@@ -43,14 +43,29 @@ describe("cuánto pone cada uno este ciclo", () => {
     expect(funding.members.find((m) => m.profileId === "yo")?.dueMinor).toBe(150000);
   });
 
-  /* Y si la casa se pasa, el exceso NO se reparte: cae entero en quien no tiene
-     tope. Es la razón de ser del tope, y lo que él pidió textualmente. */
-  it("si lo real sube a 2.300, Renzo sigue en 500 y Gonzalo pasa a 1.800", () => {
+  /* Y si la casa se pasa, no se le vuelve a pedir a nadie: el exceso sale de la
+     reserva. Textual, 2026-09-22: «puede ser que algunos terminen costando más
+     o menos pero eso se queda en la cuenta como reserva o sirve para pagar algo
+     adicional». Antes el objetivo subía a lo real y la diferencia caía entera
+     en quien no tiene tope, reabriendo el reparto a media carrera. */
+  it("si lo real sube a 2.300, el reparto no se mueve y el exceso sale de la reserva", () => {
     const doc = casa({ householdPlan: [linea("plan", 200000)], movements: [gasto("g1", 230000)] });
     const funding = householdFunding(doc, "2026-09", members);
 
-    expect(funding.targetMinor).toBe(230000);
+    expect(funding.targetMinor).toBe(200000);
+    expect(funding.beyondPlanMinor).toBe(30000);
     expect(funding.members.find((m) => m.profileId === "renzo")?.dueMinor).toBe(50000);
+    expect(funding.members.find((m) => m.profileId === "yo")?.dueMinor).toBe(150000);
+  });
+
+  /* Sin plan no hay nada que repartir salvo lo que costó, y ahí sí manda el
+     real: el tope sigue siendo techo y el resto cae en quien no lo tiene. */
+  it("sin plan, se reparte lo que costó", () => {
+    const doc = casa({ movements: [gasto("g1", 230000)] });
+    const funding = householdFunding(doc, "2026-09", members);
+
+    expect(funding.targetMinor).toBe(230000);
+    expect(funding.beyondPlanMinor).toBe(0);
     expect(funding.members.find((m) => m.profileId === "yo")?.dueMinor).toBe(180000);
   });
 

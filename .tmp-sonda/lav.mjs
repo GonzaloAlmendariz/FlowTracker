@@ -85,14 +85,28 @@ for (const r of process.argv.slice(2)) {
   console.log(`===== ${r} =====`);
   console.log(await p.evaluate(() => document.querySelector(".main-content")?.innerText ?? ""));
   await p.evaluate(() => document.querySelector(".toast, [class*=toast]")?.remove());
-  await p.evaluate(() => document.querySelector(".transaction-row")?.scrollIntoView({ block: "center" }));
+  await p.evaluate(() => document.querySelector(".flow-searchbar")?.scrollIntoView({ block: "center" }));
   await p.waitForTimeout(400);
   await p.screenshot({ path: `.tmp-sonda/${r.replace(/\//g, "-")}.png`, fullPage: false });
   console.log(JSON.stringify(await p.evaluate(() => {
+    const barra = document.querySelector(".flow-searchbar");
+    const cont = barra?.querySelector(".flow-search-summary");
+    const inp = barra?.querySelector("input");
+    const b = barra?.getBoundingClientRect(), c = cont?.getBoundingClientRect(), i = inp?.getBoundingClientRect();
+    const buscador = (b && c) ? ({
+      alto: Math.round(b.height),
+      derechaLibre: Math.round(b.right - c.right),
+      abajoLibre: Math.round(b.bottom - c.bottom),
+      arribaDelContador: Math.round(c.top - (i?.bottom ?? c.top)),
+      inputRecortado: inp ? inp.scrollWidth > inp.clientWidth + 1 : null,
+      inputDerechaLibre: i && b ? Math.round(b.right - i.right) : null,
+      paddingInline: barra ? getComputedStyle(barra).paddingInline : null,
+      paddingBlock: barra ? getComputedStyle(barra).paddingBlock : null
+    }) : null;
     const fila = [...document.querySelectorAll(".transaction-row")][0];
     if (!fila) return null;
     const copia = fila.querySelector(".transaction-copy");
-    return { altoFila: Math.round(fila.getBoundingClientRect().height),
+    return { buscador, altoFila: Math.round(fila.getBoundingClientRect().height),
       desborda: copia ? copia.scrollWidth > copia.clientWidth + 1 : null,
       anchoCopia: copia ? Math.round(copia.clientWidth) : null };
   })));

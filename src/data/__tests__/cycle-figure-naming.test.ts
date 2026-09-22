@@ -21,10 +21,33 @@ describe("cycleFigureNaming", () => {
     expect(cycleFigureNaming(200000, 200000, soles)).toEqual({ title: "Presupuesto del ciclo" });
   });
 
-  it("pasarse del plan cambia quién fija la cifra, y lo dice", () => {
+  /* Pasarse del plan NO cambia quién fija la cifra. El plan se pone en la
+     cuenta al iniciar el ciclo y el exceso sale de la reserva: «puede ser que
+     algunos terminen costando más o menos pero eso se queda en la cuenta como
+     reserva o sirve para pagar algo adicional» (2026-09-22). Antes esta rama
+     rebautizaba la cifra «Gasto del ciclo» porque el objetivo pasaba a ser el
+     real, y con eso se le volvía a pedir la diferencia a quien no tiene tope
+     a media carrera. */
+  it("pasarse del plan no cambia la cifra, y el exceso se nombra", () => {
     expect(cycleFigureNaming(162000, 183400, soles)).toEqual({
-      title: "Gasto del ciclo",
-      note: "se pasó del plan de S/ 1620.00"
+      title: "Presupuesto del ciclo",
+      note: "el ciclo se pasó en S/ 214.00, que sale de la reserva"
+    });
+  });
+
+  /* Y la nota no afirma lo que no sabe: con la reserva por debajo del exceso,
+     decir «sale de la reserva» es dar por resuelto lo que no lo está. */
+  it("si la reserva no llega, la nota dice hasta dónde llega", () => {
+    expect(cycleFigureNaming(12000, 183400, soles, 40000)).toEqual({
+      title: "Presupuesto del ciclo",
+      note: "el ciclo se pasó en S/ 1714.00 y la reserva llega a S/ 400.00"
+    });
+  });
+
+  it("con la reserva de sobra, el exceso sale de ahí", () => {
+    expect(cycleFigureNaming(162000, 183400, soles, 500000)).toEqual({
+      title: "Presupuesto del ciclo",
+      note: "el ciclo se pasó en S/ 214.00, que sale de la reserva"
     });
   });
 
