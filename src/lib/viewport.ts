@@ -13,16 +13,27 @@ import { useEffect, useState } from "react";
 
 export const TELEFONO = "(max-width: 520px)";
 
-export function useEsTelefono(): boolean {
-  const [esTelefono, setEsTelefono] = useState(
-    () => typeof window !== "undefined" && window.matchMedia(TELEFONO).matches
+/* El corte en que el Inicio apila el carrusel y su detalle en UNA columna
+   (`.card-carousel` en styles.css). Entre 521 y 900 px —un teléfono en
+   horizontal, una tableta, una ventana angosta— el carrusel ya iba solo y a
+   todo el ancho, pero seguía hojeándose de arriba abajo porque el modo
+   horizontal colgaba del corte del teléfono. */
+export const CARRUSEL_EN_COLUMNA = "(max-width: 900px)";
+
+export function useCoincide(consulta: string): boolean {
+  const [coincide, setCoincide] = useState(
+    () => typeof window !== "undefined" && window.matchMedia(consulta).matches
   );
   useEffect(() => {
-    const mq = window.matchMedia(TELEFONO);
-    const alCambiar = () => setEsTelefono(mq.matches);
+    const mq = window.matchMedia(consulta);
+    const alCambiar = () => setCoincide(mq.matches);
     alCambiar();
     mq.addEventListener("change", alCambiar);
     return () => mq.removeEventListener("change", alCambiar);
-  }, []);
-  return esTelefono;
+  }, [consulta]);
+  return coincide;
+}
+
+export function useEsTelefono(): boolean {
+  return useCoincide(TELEFONO);
 }

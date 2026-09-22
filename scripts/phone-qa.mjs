@@ -319,8 +319,13 @@ for (const width of PHONES) {
  * Lo que se comprueba no es la clase: es que las dos flechas y el conteo
  * compartan fila, que la sección quepa en menos alto, y sobre todo que el
  * GESTO sea el horizontal — un arrastre lateral tiene que avanzar. */
-{
-  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+/* Y en 600 px también: allí el carrusel ya va en una sola columna, pero el
+ * modo horizontal colgaba del corte de 520 y Gonzalo lo vio de arriba abajo
+ * — «las flechas siguen de arriba a abajo cuando deberían estar una al lado
+ * de la otra […] no tan separadas». Por eso además se exige que las flechas
+ * estén JUNTAS: a su borde cada una quedaban a 255 px. */
+for (const ancho of [390, 600]) {
+  const context = await browser.newContext({ viewport: { width: ancho, height: 844 }, isMobile: true, hasTouch: true });
   await sembrarSesion(context);
   const page = await context.newPage();
   page.on("pageerror", (error) => runtimeErrors.push(error.message));
@@ -342,6 +347,7 @@ for (const width of PHONES) {
       alto: Math.round(document.querySelector(".carousel-stack")?.getBoundingClientRect().height ?? 0),
       flechasArriba: cruzan(antes, despues) && cruzan(antes, conteo) && Math.round(antes.left) < Math.round(despues.left),
       visorDebajo: Boolean(visor && antes) && visor.top >= antes.bottom,
+      separacion: antes && despues ? Math.round(despues.left - antes.right) : null,
       conteo: document.querySelector(".carousel-count span")?.textContent?.trim()
     };
   });
@@ -355,9 +361,9 @@ for (const width of PHONES) {
   await page.waitForTimeout(500);
   const conteoTras = await page.evaluate(() => document.querySelector(".carousel-count span")?.textContent?.trim());
 
-  record("phone-carousel-reads-left-to-right",
-    forma.flechasArriba && forma.visorDebajo && forma.alto <= 320 && conteoTras !== forma.conteo,
-    { ...forma, conteoTras });
+  record(ancho === 390 ? "phone-carousel-reads-left-to-right" : `phone-carousel-reads-left-to-right-${ancho}`,
+    forma.flechasArriba && forma.visorDebajo && forma.separacion !== null && forma.separacion <= 80 && forma.alto <= 320 && conteoTras !== forma.conteo,
+    { ancho, ...forma, conteoTras });
   await context.close();
 }
 
@@ -368,8 +374,13 @@ for (const width of PHONES) {
  * dedo sale este borde azul como si fuera un click». Lo que se comprueba es
  * la consecuencia —que lo enfocado sin teclado no dibuje contorno—, no la
  * regla CSS. */
-{
-  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+/* Y en 600 px también: allí el carrusel ya va en una sola columna, pero el
+ * modo horizontal colgaba del corte de 520 y Gonzalo lo vio de arriba abajo
+ * — «las flechas siguen de arriba a abajo cuando deberían estar una al lado
+ * de la otra […] no tan separadas». Por eso además se exige que las flechas
+ * estén JUNTAS: a su borde cada una quedaban a 255 px. */
+for (const ancho of [390, 600]) {
+  const context = await browser.newContext({ viewport: { width: ancho, height: 844 }, isMobile: true, hasTouch: true });
   await sembrarSesion(context);
   const page = await context.newPage();
   page.on("pageerror", (error) => runtimeErrors.push(error.message));
@@ -447,8 +458,13 @@ for (const width of PHONES) {
  * elementos están cortados a la derecha». La señal correcta es el ancho de
  * la tira, no si la página se desplaza —no se desplazaba ni antes ni
  * después, y medir eso me hizo descartar el arreglo por un momento. */
-{
-  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+/* Y en 600 px también: allí el carrusel ya va en una sola columna, pero el
+ * modo horizontal colgaba del corte de 520 y Gonzalo lo vio de arriba abajo
+ * — «las flechas siguen de arriba a abajo cuando deberían estar una al lado
+ * de la otra […] no tan separadas». Por eso además se exige que las flechas
+ * estén JUNTAS: a su borde cada una quedaban a 255 px. */
+for (const ancho of [390, 600]) {
+  const context = await browser.newContext({ viewport: { width: ancho, height: 844 }, isMobile: true, hasTouch: true });
   await sembrarSesion(context);
   const page = await context.newPage();
   page.on("pageerror", (error) => runtimeErrors.push(error.message));
