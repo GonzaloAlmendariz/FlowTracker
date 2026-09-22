@@ -34,10 +34,11 @@ describe("las fechas clave de las tarjetas", () => {
     const { dates } = creditCalendarView(susTarjetas(), "2026-09-10");
 
     expect(dates.map((entry) => `${entry.dateLabel} ${entry.cardName} ${entry.kind}`)).toEqual([
-      "15 sep Interbank pago",
-      "21 sep Interbank cierre",
-      "1 oct Scotiabank Gold pago",
-      "4 oct Scotiabank Gold cierre"
+      // Abreviatura de `es-PE`, con su punto: «set.», no «sep».
+      "15 set. Interbank pago",
+      "21 set. Interbank cierre",
+      "1 oct. Scotiabank Gold pago",
+      "4 oct. Scotiabank Gold cierre"
     ]);
   });
 

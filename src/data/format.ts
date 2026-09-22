@@ -20,8 +20,21 @@ const conFecha = (iso: string, escribir: (fecha: Date) => string): string => {
 };
 
 export const monthLabelLong = (monthKey: string) => conFecha(`${monthKey}-01`, (d) => format(d, "LLLL yyyy", { locale: es }));
-export const monthLabelShort = (monthKey: string) => conFecha(`${monthKey}-01`, (d) => format(d, "LLL", { locale: es }));
-export const dayMonthLabel = (iso: string) => conFecha(iso, (d) => format(d, "d MMM", { locale: es }));
+/* El mes abreviado, en peruano.
+ *
+ * `date-fns` con la locale `es` abrevia setiembre como «sep», que es la forma
+ * de España; el propio `Intl` con `es-PE` escribe «set.», que es la de acá. La
+ * app usaba las dos a la vez y el MISMO vencimiento se leía «venció el 20
+ * sep» en Hogar › Resumen y «venció el 20 set.» en Hogar › Acuerdos, dos
+ * paneles del mismo dominio. Manda la del país del producto. */
+const mesCortoPE = new Intl.DateTimeFormat("es-PE", { month: "short" });
+const diaYMesPE = new Intl.DateTimeFormat("es-PE", { day: "numeric", month: "short" });
+/* `Intl` devuelve «Set.» con mayúscula inicial; en medio de una frase y en el
+   eje de un gráfico va en minúscula. El punto se conserva: es la abreviatura
+   de acá, y quitarlo sería inventar una tercera forma. */
+const enMinuscula = (texto: string) => texto.charAt(0).toLocaleLowerCase("es-PE") + texto.slice(1);
+export const monthLabelShort = (monthKey: string) => conFecha(`${monthKey}-01`, (d) => enMinuscula(mesCortoPE.format(d)));
+export const dayMonthLabel = (iso: string) => conFecha(iso, (d) => enMinuscula(diaYMesPE.format(d)));
 export const dateLong = (iso: string) => conFecha(iso, (d) => format(d, "d 'de' MMMM 'de' yyyy", { locale: es }));
 
 /** Los seis sitios que formatean con un `Intl.DateTimeFormat` propio pasan por
