@@ -1563,8 +1563,28 @@ function AnalysisView({ tab, doc, monthKey, transactions, categories, netWorth, 
           ariaLabel="Patrones de gasto y hallazgos principales"
           className="analysis-patterns-workspace"
           kpis={<>
-            <KpiTile label="Hora de mayor gasto" value={peakHour >= 0 ? `${String(peakHour).padStart(2, "0")}:00` : "—"} detail={peakHour >= 0 ? formatMoney(peakHourAmount, analysisCurrency) : "Aún sin horas registradas"} />
-            <KpiTile label="Medio principal" value={leadMedium ? mediumKeyLabel(leadMedium.key, leadMedium.label) : "—"} detail={leadMedium ? `${leadMediumShare}% · ${formatMoney(leadMedium.amountMinor, analysisCurrency)}` : "Aún sin medios registrados"} />
+            {/* «Mayor» y «principal» son RANKINGS, y un ranking necesita al
+                menos dos cosas que ordenar. Con un solo gasto en el mes, esta
+                pantalla declaraba «HORA DE MAYOR GASTO 18:00» y «MEDIO
+                PRINCIPAL Débito · 100%» a partir de esa única compra, con la
+                casilla de al lado diciendo «MOVIMIENTOS DE GASTO 1»: la
+                evidencia de que no había patrón estaba en la misma fila. El
+                panel «VARIACIÓN · 12 MESES» de esta misma pantalla ya sabe
+                negarse cuando no hay base; estas dos no.
+
+                El umbral es DOS y no un número elegido a ojo: por debajo no
+                hay nada que comparar, y cualquier corte mayor sería una
+                opinión sobre cuántas compras hacen un hábito. */}
+            <KpiTile label="Hora de mayor gasto"
+              value={expenseMovements >= 2 && peakHour >= 0 ? `${String(peakHour).padStart(2, "0")}:00` : "—"}
+              detail={expenseMovements === 0 ? "Aún sin horas registradas"
+                : expenseMovements < 2 ? "Con un solo gasto no hay horas que comparar"
+                : peakHour >= 0 ? formatMoney(peakHourAmount, analysisCurrency) : "Aún sin horas registradas"} />
+            <KpiTile label="Medio principal"
+              value={expenseMovements >= 2 && leadMedium ? mediumKeyLabel(leadMedium.key, leadMedium.label) : "—"}
+              detail={expenseMovements === 0 ? "Aún sin medios registrados"
+                : expenseMovements < 2 ? "Con un solo gasto no hay medios que comparar"
+                : leadMedium ? `${leadMediumShare}% · ${formatMoney(leadMedium.amountMinor, analysisCurrency)}` : "Aún sin medios registrados"} />
             <KpiTile label="Movimientos de gasto" value={String(expenseMovements)} detail={`en ${monthLabelLong(monthKey)}`} />
           </>}
         >
