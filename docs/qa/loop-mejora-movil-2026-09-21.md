@@ -63,7 +63,7 @@ nada sale como «arreglado» sin que quitarlo ponga algo en rojo.
 | E14 `viewport-fit=cover` | ☑ `9a626d6` — sin él las zonas seguras valían 0 |
 | E8 Panorama desalineado | ☐ no reproducido |
 | E9 «Pago del próximo» sin fecha | ☑ `c0dfca0` — cada casilla dice su fecha; «Más adelante» |
-| E10 Barrido de pulido, ruta por ruta | **◐ EN CURSO** — 22 rutas, la última `937d59c` |
+| E10 Barrido de pulido, ruta por ruta | **◐ EN CURSO** — 23 rutas, la última `0fb5350` |
 
 ## SIGUIENTE: E10 — barrido de pulido, una ruta por tick
 
@@ -362,6 +362,25 @@ gana `observed` desde el ancla más temprana de cuentas, tarjetas O préstamos
 —una tarjeta basta para que haya balance—. Con esto, ninguna serie de
 Análisis presenta ya como cero los meses en que la app no sabía nada.
 
+### Ecos: filas que repiten sus propias palabras — `0fb5350`
+
+Cada carril de moneda de una tarjeta mostraba «Deuda actual» con la MISMA
+cifra que la cabecera del carril. Metida en el desglose, la fila no sumaba
+nada; sin ella, las casillas suman la cabecera, que es la identidad del
+producto (deuda = este mes + próximo + más adelante). El check comprueba la
+SUMA, no la ausencia del rótulo.
+
+**Los otros ecos NO son defectos, no los reabras:** su cuenta de efectivo se
+llama «Efectivo» y sus medios conservan los nombres por defecto
+(«Transferencia», «Tarjeta de débito»), así que nombre y tipo coinciden por
+sus datos.
+
+**La trampa, y es nueva:** el parser del check trataba «S/ 1,649.00» como
+formato europeo, devolvía NaN y ese carril se caía del recorrido EN
+SILENCIO — el verde se apoyaba en el único que sí parseaba. En es-PE la coma
+son miles y el punto los decimales. Todo check que lea importes del DOM
+tiene que imprimir cuántos midió.
+
 ### `#inicio/calendario` — CERRADA, `937d59c`, NO LA REHAGAS
 
 S/ 6.70 salía «S/ 6.7» en la celda del calendario y en el centro de las donas
@@ -502,7 +521,7 @@ npx --yes wrangler@4.113.0 d1 execute flowtracker-sync --remote \
 - Cadena de paddings a 390 en Crédito: 16 + 24 + 16 + 16 = **72 por lado**.
 - Tira de subpestañas en Análisis a 390: **449 → 390**; su contenido mide 939.
 - Suites: **853 unitarias** en 71 archivos, **39 del relay**. `qa:phone` **23
-  checks**, `qa:behavior` **67**, `qa:kit` **31**, `qa:a11y` **118**, `qa:empty` **5**, `qa:respiro` 1.
+  checks**, `qa:behavior` **68**, `qa:kit` **31**, `qa:a11y` **118**, `qa:empty` **5**, `qa:respiro` 1.
 - `#gastos/movimientos` a 402 con su documento real: primer gasto y=1065 →
   **765**; cabecera 412 → 253; grupo vacío 210 → 69.
 - Botón deshabilitado, contraste compuesto: **1.0 en claro** y 15.86 en oscuro
