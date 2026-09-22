@@ -25,6 +25,18 @@ interface TransactionDialogProps {
    *  en él, y el adelanto se rechazaba entero. Se piden sólo cuando hacen falta. */
   householdCategories?: DisplayCategory[];
   householdCategoryGroups?: DisplayCategoryGroup[];
+  /** Crear una subcategoría (o una fuente, en un ingreso) SIN salir de aquí.
+   *
+   *  Registrar y clasificar son el mismo acto: darse cuenta a mitad del
+   *  registro de que falta la categoría y tener que irse a otra pantalla
+   *  —perdiendo lo escrito— es el motivo de la queja. Devuelve el id de lo
+   *  creado, o `null` si no se pudo, para poder dejarlo seleccionado.
+   *
+   *  NO se ofrece para un gasto de la casa: esa categoría vive en el libro
+   *  compartido, no en éste, y crearla desde aquí sería escribir en el libro
+   *  de otra persona. Ésa se crea en Hogar. */
+  onCreateCategory?: (name: string, groupId?: string) => string | null;
+  onCreateSource?: (name: string) => string | null;
   initialType: "income" | "expense";
   initialMovement?: DisplayTx | null;
   onClose: () => void;
@@ -39,9 +51,14 @@ type CategoryTransition = "none" | "pointer" | "keyboard";
 const UNGROUPED_CATEGORY_GROUP_ID = "__ungrouped";
 // Plans issuers actually offer here; "sin intereses" promos are usually 3, 6 or 12.
 const INSTALLMENT_CHOICES = [2, 3, 6, 9, 12, 18, 24, 36] as const;
-export function TransactionDialog({ open, categories, categoryGroups, accounts, cards, instruments, household, householdCategories, householdCategoryGroups, initialType, initialMovement, onClose, onSubmit }: TransactionDialogProps) {
+export function TransactionDialog({ open, categories, categoryGroups, accounts, cards, instruments, household, householdCategories, householdCategoryGroups, onCreateCategory, onCreateSource, initialType, initialMovement, onClose, onSubmit }: TransactionDialogProps) {
   const members = household?.members ?? [];
   const titleId = useId();
+  /* El alta en línea: un campo que aparece donde estaba el botón, crea y deja
+     seleccionado lo creado. Sin diálogo encima de diálogo. */
+  const [creando, setCreando] = useState(false);
+  const [nombreNuevo, setNombreNuevo] = useState("");
+  const [errorNuevo, setErrorNuevo] = useState<string | undefined>(undefined);
   const descriptionRef = useRef<HTMLInputElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
@@ -223,6 +240,49 @@ export function TransactionDialog({ open, categories, categoryGroups, accounts, 
     delete next[key];
     return next;
   });
+
+  /* Un gasto de la casa se clasifica en el libro compartido, así que aquí no
+     se ofrece crear: sería escribir en el libro de otra persona. */
+  const puedeCrear = type === "income"
+    ? Boolean(onCreateSource)
+    : Boolean(onCreateCategory) && !forHousehold;
+
+  const crearYSeleccionar = () => {
+    const nombre = nombreNuevo.trim();
+    if (!nombre) { setErrorNuevo("Ponle un nombre."); return; }
+    const yaExiste = availableCategories.some((c) => c.name.localeCompare(nombre, "es", { sensitivity: "base" }) === 0);
+    if (yaExiste) { setErrorNuevo("Ya existe una con ese nombre."); return; }
+    const id = type === "income"
+      ? onCreateSource?.(nombre)
+      : onCreateCategory?.(nombre, activeCategoryGroupId === UNGROUPED_CATEGORY_GROUP_ID ? undefined : activeCategoryGroupId);
+    if (!id) { setErrorNuevo("No se pudo crear."); return; }
+    setCategoryId(id);
+    setNombreNuevo(""); setErrorNuevo(undefined); setCreando(false);
+  };
+
+  const altaEnLinea = !puedeCrear ? null : creando ? (
+    <div className="category-inline-new">
+      <input
+        autoFocus
+        value={nombreNuevo}
+        placeholder={type === "income" ? "Ej. Freelance" : "Ej. Mascota"}
+        aria-label={type === "income" ? "Nombre de la fuente nueva" : "Nombre de la subcategoría nueva"}
+        onChange={(event) => { setNombreNuevo(event.target.value); setErrorNuevo(undefined); }}
+        onKeyDown={(event) => {
+          // Enter crea; no envía el formulario, que guardaría el movimiento a medias.
+          if (event.key === "Enter") { event.preventDefault(); crearYSeleccionar(); }
+          if (event.key === "Escape") { event.preventDefault(); setCreando(false); setNombreNuevo(""); setErrorNuevo(undefined); }
+        }}
+      />
+      <button type="button" className="button-primary" onClick={crearYSeleccionar}>Crear</button>
+      <button type="button" className="row-action" aria-label="Cancelar" onClick={() => { setCreando(false); setNombreNuevo(""); setErrorNuevo(undefined); }}><IconClose size={14} /></button>
+      <FieldError id={`${titleId}-nueva-error`}>{errorNuevo}</FieldError>
+    </div>
+  ) : (
+    <button type="button" className="category-add" onClick={() => { setCreando(true); setErrorNuevo(undefined); }}>
+      + {type === "income" ? "Nueva fuente" : "Nueva subcategoría"}
+    </button>
+  );
 
   const chooseCategoryGroup = (index: number, focus = false, transition: CategoryTransition = "pointer") => {
     const group = selectableCategoryGroups[index];
@@ -591,6 +651,7 @@ export function TransactionDialog({ open, categories, categoryGroups, accounts, 
                   );
                 })}
               </div>
+              {altaEnLinea}
               <FieldError id={`${titleId}-category-error`}>{errors.category}</FieldError>
             </fieldset>
           ) : (
@@ -656,6 +717,7 @@ export function TransactionDialog({ open, categories, categoryGroups, accounts, 
                     );
                   })}
                 </div>
+                {altaEnLinea}
               </section>
               <FieldError id={`${titleId}-category-error`}>{errors.category}</FieldError>
             </fieldset>
