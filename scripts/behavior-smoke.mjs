@@ -200,6 +200,35 @@ try {
      nunca más. Es el dato que uno afina —separar una compra en cuotas,
      cuadrar con el estado del banco— y su FECHA es la que decide en qué
      estado de cuenta cae, que era justo lo que no se podía declarar. */
+  /* Clasificar es parte de registrar. Gonzalo: «mientras registro un gasto o
+     ingreso no me permite editar las categorías» — había que salir a otra
+     pantalla y perder lo escrito. Se comprueba el acto completo: crear desde
+     el diálogo, que quede SELECCIONADA, y que el gasto se guarde con ella. */
+  await page.goto(`${baseUrl}/#gastos/movimientos`, { waitUntil: "networkidle" });
+  await page.getByRole("button", { name: /Añadir gasto|Gasto Dinero que sale/ }).first().click();
+  const dialogo = page.getByRole("dialog");
+  await dialogo.getByPlaceholder("Ej. mercado semanal").fill("Comida de la gata");
+  await dialogo.getByLabel("Monto en soles").fill("42.50");
+  await dialogo.getByRole("button", { name: "+ Nueva subcategoría" }).click();
+  await dialogo.getByLabel("Nombre de la subcategoría nueva").fill("Mascota");
+  await dialogo.getByRole("button", { name: "Crear", exact: true }).click();
+  await page.waitForTimeout(300);
+  const reciencreada = await page.evaluate(() => {
+    const elegida = [...document.querySelectorAll('.subcategory-grid button[role="radio"]')].find((b) => b.getAttribute("aria-checked") === "true");
+    return { seleccionada: elegida?.textContent?.trim(), sigueElFormulario: Boolean(document.querySelector('[role="dialog"]')) };
+  });
+  await dialogo.getByRole("button", { name: /Guardar gasto/ }).click();
+  await page.waitForTimeout(700);
+  const guardado = await page.evaluate(() => {
+    const doc = JSON.parse(localStorage.getItem(`flowtracker.v3.profile.${JSON.parse(localStorage.getItem("flowtracker.v3.registry")).activeProfileId}`));
+    const cat = doc.categories.find((c) => c.name === "Mascota");
+    const mov = doc.movements.find((m) => m.note === "Comida de la gata");
+    return { categoriaCreada: Boolean(cat), movimientoUsaLaNueva: Boolean(cat && mov && mov.categoryId === cat.id) };
+  });
+  record("expense-dialog-creates-its-own-category",
+    reciencreada.seleccionada?.includes("Mascota") && reciencreada.sigueElFormulario && guardado.movimientoUsaLaNueva,
+    { ...reciencreada, ...guardado });
+
   await page.goto(`${baseUrl}/#credito/resumen`, { waitUntil: "networkidle" });
   await page.getByRole("button", { name: /Personalizar/ }).first().click();
   const campoApertura = page.getByLabel(/^Deuda inicial de .* en PEN$/).first();

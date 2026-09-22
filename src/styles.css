@@ -216,6 +216,17 @@ svg { display: block; }
   box-shadow: var(--focus-halo);
 }
 
+/* Crear una subcategoría o una fuente sin salir del diálogo: la fila va
+   debajo de la rejilla, con el mismo ancho, para que se lea como una opción
+   más y no como un control aparte. */
+.category-add { min-height: var(--kit-touch-target); margin-top: var(--space-2); padding: 0 var(--space-3); border: 1px dashed var(--color-line-strong); border-radius: var(--radius-control); background: none; color: var(--color-ink-muted); font: 600 var(--text-foot) var(--font-display); cursor: pointer; }
+@media (hover: hover) and (pointer: fine) {
+  .category-add:hover { border-color: var(--color-accent-olive); color: var(--color-ink-primary); }
+}
+.category-inline-new { margin-top: var(--space-2); display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: var(--space-2); }
+.category-inline-new input { min-width: 0; min-height: var(--kit-touch-target); padding: 0 var(--space-3); border: 1px solid var(--color-line-subtle); border-radius: var(--radius-control); background: var(--color-surface-canvas); color: var(--color-ink-primary); }
+.category-inline-new .form-error { grid-column: 1 / -1; }
+
 /* El foco que NO es de teclado no pinta anillo.
  *
  * El gráfico tiene un `<g>` con `tabindex="-1"` para poder llevarle el foco

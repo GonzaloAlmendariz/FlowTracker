@@ -669,7 +669,26 @@ export default function App() {
       </main>
 
       <CommandPalette open={cmdOpen} onOpenChange={handleCommandOpenChange} onNavigate={navigate} onAdd={openMovement} onSearch={openSearch} onOpenKit={() => { window.location.hash = "lab"; }} />
-      <TransactionDialog open={dialogOpen} categories={categories} householdCategories={householdCategoryOptions} householdCategoryGroups={householdCategoryGroupOptions} categoryGroups={categoryGroups} accounts={accountOpts} cards={cardOpts} instruments={instrumentOpts} household={ownHousehold} initialType={dialogType} initialMovement={editing} onClose={closeMovement} onSubmit={submitMovement} />
+      <TransactionDialog open={dialogOpen} categories={categories} householdCategories={householdCategoryOptions} householdCategoryGroups={householdCategoryGroupOptions} categoryGroups={categoryGroups} accounts={accountOpts} cards={cardOpts} instruments={instrumentOpts} household={ownHousehold} initialType={dialogType} initialMovement={editing}
+        onCreateCategory={(name, groupId) => {
+          /* El id se decide AQUÍ para poder devolverlo y dejar seleccionada
+             la categoría recién creada; `upsertCategory` sólo dice si pudo. */
+          const id = `cat-${Date.now().toString(36)}`;
+          if (!store.upsertCategory({ id, name, groupId })) {
+            setToast({ message: store.getSnapshot().notice?.message ?? "No se pudo crear la categoría.", tone: "error" });
+            return null;
+          }
+          return id;
+        }}
+        onCreateSource={(name) => {
+          const id = `src-${Date.now().toString(36)}`;
+          if (!store.upsertIncomeSource({ id, name })) {
+            setToast({ message: store.getSnapshot().notice?.message ?? "No se pudo crear la fuente.", tone: "error" });
+            return null;
+          }
+          return id;
+        }}
+        onClose={closeMovement} onSubmit={submitMovement} />
       {toast && (
         <ToastNotice
           message={toast.message}
