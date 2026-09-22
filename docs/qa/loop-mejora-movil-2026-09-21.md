@@ -36,24 +36,30 @@ nada sale como «arreglado» sin que quitarlo ponga algo en rojo.
 | E5 Perfil compartido, popover | ☑ `a47a32a` — en teléfono va en línea |
 | E6 Cortado a la derecha | ☑ `643f589` — la tira medía 449 en 390 |
 | E7a Invitación, servidor | ☑ `f4e60c2` — permiso sobre el documento del dueño, no una copia |
-| **E7b Invitación, navegador** | **◐ `865f7c3` — SIGUIENTE**, su check ROJO a propósito |
+| E7b Invitación, navegador | ☑ `32c05c8` — funciona de punta a punta; el «fallo» era la prueba, no el producto |
 | E11 Cortado por la derecha en iOS | ☑ CERRADA — era el emulador; su iPhone no lo muestra |
 | E12 Botón principal sin relleno | ☑ `020057f` — fuera de `.app-shell` no pintaba nada |
 | E13 Botón deshabilitado ilegible | ☑ `9a626d6` — contraste 1.0 en tema claro |
 | E14 `viewport-fit=cover` | ☑ `9a626d6` — sin él las zonas seguras valían 0 |
 | E8 Panorama desalineado | ☐ no reproducido |
-| E9 «Pago del próximo» sin fecha | ☐ no empezada |
+| E9 «Pago del próximo» sin fecha | **☐ SIGUIENTE** |
 | E10 Barrido móvil del resto | ☐ no empezada |
 
-## SIGUIENTE: E7b — por qué la pantalla del invitado queda en blanco
+## SIGUIENTE: E9 — «pago del próximo» no dice cuándo se paga
 
-Es lo único FUNCIONAL abierto y bloquea a una persona entera. Su check
-`accounts-e2e-el-invitado-ve-el-espacio-compartido` está rojo a propósito.
+`nextStatementAccruing` es un RESIDUO —deuda menos lo ya facturado menos las
+cuotas—, no «lo que cobra el siguiente cierre». Consecuencia medida con su
+Visa Clásica (cierra 21, paga 15): una deuda del 20-set se paga el 15-oct y
+una del 22-set el 15-nov, y **las dos salen en la misma casilla**.
+`nextDueDate` dice 15-oct en ambos casos.
 
-Primera medición a hacer, según lo ya sospechado: **`location.hash` justo
-después de aceptar la invitación**. Al aparecer un perfil `shared` en el
-registro, el efecto de `src/App.tsx` (~l. 328, el que compara
-`isSharedDestination`) puede estar redirigiendo a una ruta que no se dibuja.
+Arreglo propuesto: poner la fecha de pago junto a cada cifra («Pago del
+próximo · se paga el 15 oct.») y separar en su propia casilla lo que se
+factura DESPUÉS del siguiente cierre. Es cambio de lectura, no de aritmética:
+la deuda total no se mueve y las tres partes siguen sumándola.
+
+Hallazgo si: dos deudas que se pagan con un mes de diferencia siguen
+apareciendo bajo el mismo rótulo sin distinguir su fecha.
 
 ## E11 — CERRADA: era el emulador, no el producto
 
@@ -66,31 +72,14 @@ Concuerda con lo medido: Chromium a 402×874 da `scrollWidth` 402 y ningún
 elemento fuera. Sólo el simulador lo muestra, y además muestra todo a mayor
 escala. **NO LA REABRAS** sin una captura de su teléfono real.
 
-## E7b — dónde quedó exactamente
+## E7b — cerrada, y la lección que dejó
 
-Funciona y está medido: el enlace se crea, se captura, se canjea, y el espacio
-**entra en el registro del invitado** (`["Personal:personal", "Hogar:shared"]`).
-
-Falla sólo que su pantalla no se dibuja: `.main-content` vacío, sin instrumento
-de perfiles, y **sin error de ejecución** (`accounts-e2e-sin-errores` pasa).
-
-El check `accounts-e2e-el-invitado-ve-el-espacio-compartido` queda **ROJO a
-propósito**. No lo quites: es el criterio de aceptación de la función, y
-esconderlo para que el tablero se vea verde es justo la evidencia falsa contra
-la que trabaja este recorrido.
-
-Sospechas, ninguna descartada:
-
-1. Al aparecer un perfil `shared` en el registro, el efecto de `src/App.tsx`
-   (~l. 328, el que compara `isSharedDestination`) puede estar redirigiendo el
-   hash. **Medir `location.hash` justo después de aceptar.**
-2. `syncNow()` tras adoptar puede dejar `phase: "error"` con «no se pudo
-   aplicar lo que bajó de tu cuenta». Leer el mensaje.
-3. `snapshot.document` puede haber quedado apuntando a un perfil sin documento
-   cargado.
-
-Reproducir: `node scripts/accounts-e2e.mjs` (relay en proceso, no toca
-producción).
+El registro del invitado tenía los dos perfiles y los dos documentos, la ruta
+era la correcta y no había ningún error… pero `.app-shell` no existía, y lo
+leí como «pantalla en blanco». Con DOS espacios la app pregunta cuál abrir
+antes de dibujarse: era el selector de siempre. **Una pantalla que no es la
+que esperabas no es una pantalla rota**; antes de declarar defecto, leer qué
+hay de verdad en el cuerpo del documento.
 
 ## E8 — lo que ya se midió y salió limpio
 
@@ -151,7 +140,7 @@ remoto**. Sin ella la invitación no sirve en producción.
 cd /Users/gonzaloalmendariz/Documents/FlowTracker && npm run cloudflare:deploy
 ```
 
-Hay **14 commits sin publicar**.
+Hay **17 commits sin publicar**.
 
 Y sigue pendiente su puerta humana para pasar ADR-0010 —con su Enmienda 1— de
 «propuesto» a «aceptado».
