@@ -4,7 +4,7 @@
 
 import { format } from "date-fns";
 import { es } from "date-fns/locale";
-import { financialMonthRange, localNoon } from "./dates";
+import { financialMonthRange, localNoon, todayISO } from "./dates";
 
 /** La fecha que no se puede afirmar, con el mismo guión que el dinero.
  *
@@ -35,6 +35,15 @@ const diaYMesPE = new Intl.DateTimeFormat("es-PE", { day: "numeric", month: "sho
 const enMinuscula = (texto: string) => texto.charAt(0).toLocaleLowerCase("es-PE") + texto.slice(1);
 export const monthLabelShort = (monthKey: string) => conFecha(`${monthKey}-01`, (d) => enMinuscula(mesCortoPE.format(d)));
 export const dayMonthLabel = (iso: string) => conFecha(iso, (d) => enMinuscula(diaYMesPE.format(d)));
+/* Un día y un mes, MÁS EL AÑO cuando no es el de hoy.
+ *
+ * «Próxima: 1 feb.» para una regla anual cuya siguiente fecha cae en 2027
+ * se lee como el febrero que ya pasó. Una fecha corta sólo es suficiente
+ * dentro del mismo año; fuera de él le falta el dato que la ubica. */
+const diaMesAnioPE = new Intl.DateTimeFormat("es-PE", { day: "numeric", month: "short", year: "numeric" });
+export const dayMonthMaybeYear = (iso: string, today = todayISO()): string =>
+  conFecha(iso, (d) => enMinuscula(iso.slice(0, 4) === today.slice(0, 4) ? diaYMesPE.format(d) : diaMesAnioPE.format(d)));
+
 export const dateLong = (iso: string) => conFecha(iso, (d) => format(d, "d 'de' MMMM 'de' yyyy", { locale: es }));
 
 /** Los seis sitios que formatean con un `Intl.DateTimeFormat` propio pasan por
