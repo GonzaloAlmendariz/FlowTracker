@@ -128,11 +128,11 @@ export function TrendChart({ points }: { points: TrendPoint[] }) {
           </g>
         ))}
       </svg>
-      <table className="sr-only">
+      <div className="sr-only"><table>
         <caption>Ingresos y gastos por mes</caption>
         <thead><tr><th>Mes</th><th>Ingresos</th><th>Gastos</th></tr></thead>
         <tbody>{points.map((point) => <tr key={point.month}><th>{point.month}</th><td>{currency.format(point.income)}</td><td>{currency.format(point.expense)}</td></tr>)}</tbody>
-      </table>
+      </table></div>
     </div>
   );
 }

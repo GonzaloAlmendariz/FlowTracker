@@ -367,6 +367,52 @@ for (const ancho of [390, 600]) {
   await context.close();
 }
 
+/* Con datos, nada empuja la página de lado.
+ *
+ * `phone-routes-fit` corre con perfiles casi vacíos, y los dos desbordes que
+ * Gonzalo encontró con SUS datos no existen sin tarjetas: la tabla para
+ * lectores de pantalla del gráfico de deuda (una `<table class="sr-only">`
+ * mide lo que su contenido, no 1 px: 448 en un visor de 375) y la tarjeta
+ * vecina del carrusel asomando 9 px. «Se buggeó»: la app se arrastraba de
+ * lado con el dedo. Aquí se carga la demo completa y se mide el desborde CRUDO
+ * —con el recorte de la carcasa quitado—, para que la red de seguridad no
+ * tape las causas; y aparte se exige que la red exista. */
+{
+  const context = await browser.newContext({ viewport: { width: 375, height: 812 }, isMobile: true, hasTouch: true });
+  await sembrarSesion(context);
+  const page = await context.newPage();
+  page.on("pageerror", (error) => runtimeErrors.push(error.message));
+  await page.goto(`${baseUrl}/#lab/data`, { waitUntil: "networkidle" });
+  await page.getByRole("button", { name: /Cargar demo completa/ }).click();
+  await page.getByRole("button", { name: "Cargar demo", exact: true }).click();
+  await page.getByRole("status").filter({ hasText: "Demo completa cargada" }).waitFor();
+  const rutas = ["#inicio/tarjetas", "#inicio/calendario", "#ingresos/movimientos", "#gastos/movimientos", "#cuentas/resumen",
+    "#credito/resumen", "#credito/compromisos", "#credito/prestamos", "#metas", "#analisis/indicadores", "#analisis/plan"];
+  const desbordes = [];
+  let recorte = null;
+  for (const ruta of rutas) {
+    await page.goto(`${baseUrl}/${ruta}`, { waitUntil: "networkidle" });
+    await page.waitForTimeout(600);
+    const m = await page.evaluate(() => {
+      const shell = document.querySelector(".app-shell");
+      const red = shell ? getComputedStyle(shell).overflowX : null;
+      if (shell) shell.style.overflowX = "visible";
+      const crudo = document.documentElement.scrollWidth;
+      if (shell) shell.style.overflowX = "";
+      const anchos = [...document.querySelectorAll(".sr-only")].map((el) => Math.round(el.getBoundingClientRect().width)).filter((w) => w > 2);
+      return { red, crudo, srAnchas: anchos.length };
+    });
+    recorte ??= m.red;
+    /* Contra el ancho del APARATO, no contra `innerWidth`: sin el recorte el
+       navegador móvil agranda el visor hasta el contenido (430 en un 375) y
+       la comparación con él daba verde justo cuando la página desbordaba. */
+    if (m.crudo > 375 || m.srAnchas) desbordes.push({ ruta, ...m });
+  }
+  record("phone-demo-routes-fit-without-the-net", desbordes.length === 0, desbordes);
+  record("phone-shell-clips-sideways", recorte === "clip", { overflowX: recorte });
+  await context.close();
+}
+
 /* El anillo de foco del navegador no aparece al deslizar el dedo.
  *
  * El gráfico tiene un `<g>` con `tabindex="-1"` y al arrastrar recibía el

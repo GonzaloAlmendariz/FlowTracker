@@ -314,38 +314,38 @@ record("analysis-nested-tabs-text-only", analysisNestedTabMetrics.length === 9
   analysisNestedTabMetrics);
 
 const advancedPatterns = page.locator(".analysis-pattern-advanced-grid");
-await advancedPatterns.locator("table.sr-only").nth(1).waitFor({ state: "attached" });
+await advancedPatterns.locator(".sr-only table").nth(1).waitFor({ state: "attached" });
 record("analysis-advanced-patterns",
   await advancedPatterns.locator(":scope > .domain-panel").count() === 2
     && await advancedPatterns.locator(".chart").count() === 2
-    && await advancedPatterns.locator("table.sr-only").count() === 2
-    && await advancedPatterns.locator(".analysis-pattern-deviation table.sr-only tbody tr").count() === 12
-    && await advancedPatterns.locator(".analysis-pattern-concentration table.sr-only tbody tr").count() > 0
+    && await advancedPatterns.locator(".sr-only table").count() === 2
+    && await advancedPatterns.locator(".analysis-pattern-deviation .sr-only table tbody tr").count() === 12
+    && await advancedPatterns.locator(".analysis-pattern-concentration .sr-only table tbody tr").count() > 0
     && await advancedPatterns.locator(".analysis-pattern-concentration .chart-series-controls button").count() === 2,
   "Advanced personal-finance patterns preserve exact tables, explicit missing-month cells, and keyboard-operable series controls.");
 await page.goto(`${baseUrl}/#analisis/actividad-compras`, { waitUntil: "networkidle" });
 const expenseActivity = page.locator(".analysis-expense-activity-grid");
-await expenseActivity.locator("table.sr-only").nth(3).waitFor({ state: "attached" });
+await expenseActivity.locator(".sr-only table").nth(3).waitFor({ state: "attached" });
 record("analysis-expense-activity",
   await expenseActivity.locator(":scope > .domain-panel").count() === 4
     && await expenseActivity.locator(".chart").count() === 4
-    && await expenseActivity.locator("table.sr-only").count() === 4
-    && await expenseActivity.locator("table.sr-only tbody tr").count() === 48,
+    && await expenseActivity.locator(".sr-only table").count() === 4
+    && await expenseActivity.locator(".sr-only table tbody tr").count() === 48,
   "Purchase frequency, active days, typical amount, refunds, and upper range retain exact 12-month tables.");
 await page.goto(`${baseUrl}/#analisis/ritmo-fechas`, { waitUntil: "networkidle" });
 const temporalPressure = page.locator(".analysis-temporal-grid");
-await temporalPressure.locator("table.sr-only").nth(3).waitFor({ state: "attached" });
+await temporalPressure.locator(".sr-only table").nth(3).waitFor({ state: "attached" });
 const weeklyFlowControls = temporalPressure.locator(".analysis-temporal-weekly").getByRole("group", { name: "Series visibles" });
 await weeklyFlowControls.getByRole("button", { name: "Ocultar serie Ingreso promedio" }).click();
 record("analysis-temporal-pressure",
   await temporalPressure.locator(":scope > .domain-panel").count() === 4
     && await temporalPressure.locator(".chart").count() === 4
-    && await temporalPressure.locator("table.sr-only").count() === 4
+    && await temporalPressure.locator(".sr-only table").count() === 4
     && await temporalPressure.locator(".pressure-row > span").count() === 35
-    && await temporalPressure.locator(".analysis-temporal-pressure table.sr-only tbody tr").count() === 35
-    && await temporalPressure.locator(".analysis-temporal-weekly table.sr-only tbody tr").count() === 5
-    && await temporalPressure.locator(".analysis-temporal-upcoming table.sr-only tbody tr").count() === 31
-    && await temporalPressure.locator(".analysis-temporal-days table.sr-only tbody tr").count() > 0
+    && await temporalPressure.locator(".analysis-temporal-pressure .sr-only table tbody tr").count() === 35
+    && await temporalPressure.locator(".analysis-temporal-weekly .sr-only table tbody tr").count() === 5
+    && await temporalPressure.locator(".analysis-temporal-upcoming .sr-only table tbody tr").count() === 31
+    && await temporalPressure.locator(".analysis-temporal-days .sr-only table tbody tr").count() > 0
     && await weeklyFlowControls.locator("button:disabled").count() === 1,
   "Temporal pressure charts retain 35 heatmap cells, exact weekly and daily tables, and keyboard-operable series controls.");
 await weeklyFlowControls.getByRole("button", { name: "Mostrar serie Ingreso promedio" }).click();
@@ -632,7 +632,7 @@ record("guidance-calculation-disclosure", await firstCalculationDetails.getAttri
   { label: await firstCalculation.getAttribute("aria-label"), formula: (await firstCalculationDetails.locator(".guidance-formula").textContent())?.trim(), ...guidanceDisclosureMetrics });
 await page.keyboard.press("Enter");
 const financialHealth = page.locator(".analysis-health-grid:not(.analysis-income-grid):not(.analysis-debt-savings-grid):not(.analysis-cash-low-grid)");
-await financialHealth.locator("table.sr-only").nth(3).waitFor({ state: "attached" });
+await financialHealth.locator(".sr-only table").nth(3).waitFor({ state: "attached" });
 const netWorthControls = financialHealth.locator(".analysis-health-networth").getByRole("group", { name: "Series visibles" });
 const hideHoldings = netWorthControls.getByRole("button", { name: "Ocultar serie Lo que tienes" });
 await hideHoldings.focus();
@@ -646,9 +646,9 @@ record("analysis-financial-health-instruments",
     && await netWorthControls.locator('button[aria-pressed="true"]').count() === 1
     && await remainingNetWorth.isDisabled()
     && await debtToggle.evaluate((node) => node === document.activeElement)
-    && await financialHealth.locator(".analysis-health-networth table.sr-only tbody tr").count() === 12
-    && await financialHealth.locator(".analysis-health-coverage table.sr-only tbody tr").count() === 12
-    && await financialHealth.locator(".analysis-health-forecast table.sr-only tbody tr").count() === 31
+    && await financialHealth.locator(".analysis-health-networth .sr-only table tbody tr").count() === 12
+    && await financialHealth.locator(".analysis-health-coverage .sr-only table tbody tr").count() === 12
+    && await financialHealth.locator(".analysis-health-forecast .sr-only table tbody tr").count() === 31
     && await financialHealth.locator(".analysis-debt-list article").count() > 0
     && await financialHealth.locator(".analysis-forecast-events li").count() > 0,
   "Long-horizon charts retain exact tables and keyboard series controls without allowing every series to disappear.");
@@ -657,35 +657,35 @@ await netWorthControls.getByRole("button", { name: "Mostrar serie Lo que tienes"
 await page.keyboard.press("Space");
 await page.goto(`${baseUrl}/#analisis/ingresos-margen`, { waitUntil: "networkidle" });
 const incomeMargin = page.locator(".analysis-income-grid");
-await incomeMargin.locator("table.sr-only").nth(3).waitFor({ state: "attached" });
+await incomeMargin.locator(".sr-only table").nth(3).waitFor({ state: "attached" });
 const sourceControls = incomeMargin.locator(".analysis-income-sources").getByRole("group", { name: "Series visibles" });
 const hideSourceShare = sourceControls.getByRole("button", { name: "Ocultar serie Parte del ingreso" });
 await hideSourceShare.click();
 record("analysis-income-margin-instruments",
   await incomeMargin.locator(":scope > .domain-panel").count() === 4
     && await incomeMargin.locator(".chart").count() === 4
-    && await incomeMargin.locator("table.sr-only").count() === 4
-    && await incomeMargin.locator(".analysis-income-margin table.sr-only tbody tr").count() === 12
-    && await incomeMargin.locator(".analysis-income-rate table.sr-only tbody tr").count() === 12
-    && await incomeMargin.locator(".analysis-income-sources table.sr-only tbody tr").count() > 0
-    && await incomeMargin.locator(".analysis-income-timing table.sr-only tbody tr").count() === 31
+    && await incomeMargin.locator(".sr-only table").count() === 4
+    && await incomeMargin.locator(".analysis-income-margin .sr-only table tbody tr").count() === 12
+    && await incomeMargin.locator(".analysis-income-rate .sr-only table tbody tr").count() === 12
+    && await incomeMargin.locator(".analysis-income-sources .sr-only table tbody tr").count() > 0
+    && await incomeMargin.locator(".analysis-income-timing .sr-only table tbody tr").count() === 31
     && await sourceControls.locator("button:disabled").count() === 1,
   "Margin and income charts retain completed-month gaps, exact values, and a keyboard series lock without labeling margin as realized savings.");
 await sourceControls.getByRole("button", { name: "Mostrar serie Parte del ingreso" }).click();
 await page.goto(`${baseUrl}/#analisis/credito-metas`, { waitUntil: "networkidle" });
 const debtSavings = page.locator(".analysis-debt-savings-grid");
-await debtSavings.locator("table.sr-only").nth(3).waitFor({ state: "attached" });
+await debtSavings.locator(".sr-only table").nth(3).waitFor({ state: "attached" });
 const goalHistoryControls = debtSavings.locator(".analysis-goal-history").getByRole("group", { name: "Series visibles" });
 await goalHistoryControls.getByRole("button", { name: "Ocultar serie Aportado / reservado" }).click();
 await goalHistoryControls.getByRole("button", { name: "Ocultar serie Liberado" }).click();
 record("analysis-debt-savings-instruments",
   await debtSavings.locator(":scope > .domain-panel").count() === 4
     && await debtSavings.locator(".chart").count() === 4
-    && await debtSavings.locator("table.sr-only").count() === 4
-    && await debtSavings.locator(".analysis-debt-history table.sr-only tbody tr").count() === 12
-    && await debtSavings.locator(".analysis-card-flow table.sr-only tbody tr").count() === 12
-    && await debtSavings.locator(".analysis-goal-history table.sr-only tbody tr").count() === 12
-    && await debtSavings.locator(".analysis-goal-pace table.sr-only tbody tr").count() > 0
+    && await debtSavings.locator(".sr-only table").count() === 4
+    && await debtSavings.locator(".analysis-debt-history .sr-only table tbody tr").count() === 12
+    && await debtSavings.locator(".analysis-card-flow .sr-only table tbody tr").count() === 12
+    && await debtSavings.locator(".analysis-goal-history .sr-only table tbody tr").count() === 12
+    && await debtSavings.locator(".analysis-goal-pace .sr-only table tbody tr").count() > 0
     && await debtSavings.locator(".analysis-card-flow .chart-series-controls button").count() === 2
     && await goalHistoryControls.locator("button:disabled").count() === 1
     && await debtSavings.locator(".analysis-goal-pace .chart-series-controls button").count() === 2,
@@ -694,17 +694,17 @@ await goalHistoryControls.getByRole("button", { name: "Mostrar serie Liberado" }
 await goalHistoryControls.getByRole("button", { name: "Mostrar serie Aportado / reservado" }).click();
 await page.goto(`${baseUrl}/#analisis/tendencias`, { waitUntil: "networkidle" });
 const cashLow = page.locator(".analysis-cash-low-grid");
-await cashLow.locator("table.sr-only").nth(3).waitFor({ state: "attached" });
+await cashLow.locator(".sr-only table").nth(3).waitFor({ state: "attached" });
 const pressureDayControls = cashLow.locator(".analysis-cash-pressure-days").getByRole("group", { name: "Series visibles" });
 await pressureDayControls.getByRole("button", { name: "Ocultar serie Bajo saldo inicial" }).click();
 record("analysis-cash-low-instruments",
   await cashLow.locator(":scope > .domain-panel").count() === 4
     && await cashLow.locator(".chart").count() === 4
-    && await cashLow.locator("table.sr-only").count() === 4
-    && await cashLow.locator(".analysis-cash-minimum table.sr-only tbody tr").count() === 12
-    && await cashLow.locator(".analysis-cash-opening-low table.sr-only tbody tr").count() === 12
-    && await cashLow.locator(".analysis-cash-drawdown table.sr-only tbody tr").count() === 12
-    && await cashLow.locator(".analysis-cash-pressure-days table.sr-only tbody tr").count() === 12
+    && await cashLow.locator(".sr-only table").count() === 4
+    && await cashLow.locator(".analysis-cash-minimum .sr-only table tbody tr").count() === 12
+    && await cashLow.locator(".analysis-cash-opening-low .sr-only table tbody tr").count() === 12
+    && await cashLow.locator(".analysis-cash-drawdown .sr-only table tbody tr").count() === 12
+    && await cashLow.locator(".analysis-cash-pressure-days .sr-only table tbody tr").count() === 12
     && await cashLow.locator(".analysis-cash-opening-low .chart-series-controls button").count() === 2
     && await pressureDayControls.locator("button:disabled").count() === 1,
   "Intramonth cash lows preserve exact daily-ledger results and keyboard-operable series controls.");
@@ -729,9 +729,9 @@ record("analysis-monthly-cash-journey", monthlyJourneyLabels.map((label) => labe
   && monthlyJourneyValues.length === 3 && monthlyJourneyValues.every((value) => value.trim().startsWith("S/"))
   && await monthlyJourneySummary.getByText(/cuentas líquidas al iniciar/).count() === 1
   && await monthlyJourneyChart.getAttribute("data-chart-curve") === "step"
-  && await monthlyJourneyChart.locator("table.sr-only caption").textContent() === "Saldo líquido y Gasto acumulado"
+  && await monthlyJourneyChart.locator(".sr-only table caption").textContent() === "Saldo líquido y Gasto acumulado"
   && monthlyJourneyDays > 0
-  && await monthlyJourneyChart.locator("table.sr-only tbody tr").count() === monthlyJourneyDays + 1
+  && await monthlyJourneyChart.locator(".sr-only table tbody tr").count() === monthlyJourneyDays + 1
   && await monthlyJourneyDetail.getByRole("columnheader").allTextContents().then((labels) => labels.join("|")) === "Día|Ingresos|Gastos|Saldo"
   && await monthlyJourneyDetail.getByRole("row").count() === monthlyJourneyDays + 1,
 { monthlyJourneyLabels, monthlyJourneyValues, monthlyJourneyDays });
@@ -776,7 +776,7 @@ record("chart-series-controls", await seriesControls.getByRole("button").count()
   && await seriesControls.locator("button:disabled").count() === 1
   && await showIncome.evaluate((node) => node === document.activeElement)
   && await seriesControls.locator("xpath=ancestor::figure[1]").locator(".recharts-line-curve:visible").count() === 1
-  && await seriesControls.locator("xpath=ancestor::figure[1]").locator("table.sr-only thead th").count() === 3,
+  && await seriesControls.locator("xpath=ancestor::figure[1]").locator(".sr-only table thead th").count() === 3,
   "Keyboard legend filtering preserves one visible series and the exact-value table.");
 await page.keyboard.press("Space");
 await seriesControls.getByRole("button", { name: "Ocultar serie Ingresos" }).waitFor();
@@ -804,7 +804,7 @@ record("donut-legend-inspection", donutButtonCount > 1
   && donutOpacities.filter((opacity) => opacity < 0.5).length === donutButtonCount - 1
   && (await donutFigure.locator(".donut-total span").textContent())?.trim() === "Vivienda"
   && (await donutFigure.locator(".donut-total small").textContent())?.trim().endsWith("%")
-  && await donutFigure.locator("table.sr-only tbody tr").count() === donutButtonCount,
+  && await donutFigure.locator(".sr-only table tbody tr").count() === donutButtonCount,
   "Keyboard inspection highlights one composition segment while preserving every exact table row.");
 await page.keyboard.press("Space");
 await page.waitForFunction(() => !document.querySelector('.donut-legend-button[aria-pressed="true"]'));
@@ -813,7 +813,7 @@ await page.waitForFunction(() => document.querySelector(".donut-total span")?.te
 await page.locator(".recharts-responsive-container").first().waitFor();
 const chartCount = await page.locator(".recharts-responsive-container").count();
 const tableCaptions = await page.locator("table caption").allTextContents();
-const exactChartCells = (await page.locator(".chart table.sr-only td").allTextContents()).filter((value) => /\d[.,]\d{2}/.test(value));
+const exactChartCells = (await page.locator(".chart .sr-only table td").allTextContents()).filter((value) => /\d[.,]\d{2}/.test(value));
 record("chart-equivalents", chartCount === 7 && tableCaptions.length >= 7 && exactChartCells.length > 0, { chartCount, tableCaptions, exactCellSample: exactChartCells.slice(0, 3) });
 
 await page.getByRole("tab", { name: "Presupuesto" }).first().click();

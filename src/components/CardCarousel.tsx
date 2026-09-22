@@ -174,9 +174,15 @@ export function CardCarousel({ doc, onAdd, shared = false }: { doc: ProfileDocum
                 initial={false}
                 animate={(() => {
                   const desplazar = (px: number) => (horizontal ? { x: px, y: 0 } : { x: 0, y: px });
+                  /* Las ocultas esperan DETRÁS de la vecina, no más lejos. Con
+                     opacidad 0 no se ven, pero siguen ocupando sitio: a tres
+                     puestos quedaban 78 px a la derecha y en el teléfono
+                     ensanchaban la página 9 px — lo bastante para que el dedo
+                     arrastrara la app de lado. */
+                  const puesto = Math.max(-1, Math.min(1, offset));
                   return reduced
-                    ? { ...desplazar(offset * CAROUSEL_MOTION.reducedPeekOffset), opacity: offset === 0 ? 1 : 0, scale: 1 }
-                    : { ...desplazar(offset * CAROUSEL_MOTION.peekOffset), scale: 1 - abs * CAROUSEL_MOTION.scaleStep, opacity: hidden ? 0 : 1 - abs * CAROUSEL_MOTION.opacityStep };
+                    ? { ...desplazar(puesto * CAROUSEL_MOTION.reducedPeekOffset), opacity: offset === 0 ? 1 : 0, scale: 1 }
+                    : { ...desplazar(puesto * CAROUSEL_MOTION.peekOffset), scale: 1 - Math.min(abs, 1) * CAROUSEL_MOTION.scaleStep, opacity: hidden ? 0 : 1 - abs * CAROUSEL_MOTION.opacityStep };
                 })()}
                 transition={{ duration: MOTION_DURATION.panel, ease: EASE_OUT }}
                 aria-hidden={offset !== 0}

@@ -511,7 +511,7 @@ async function runIteration({ id, name, viewport, route = "overview", query = ""
         detailRows: document.querySelectorAll(".trend-detail-row").length,
         detailLabel: detail?.getAttribute("aria-label") ?? "",
         insightLabels: insights.map((node) => node.textContent?.trim() ?? ""),
-        cumulativeCaption: cumulative?.querySelector("table.sr-only caption")?.textContent?.trim() ?? ""
+        cumulativeCaption: cumulative?.querySelector(".sr-only table caption")?.textContent?.trim() ?? ""
       };
     })();
     const chartSeries = (() => {
@@ -529,7 +529,7 @@ async function runIteration({ id, name, viewport, route = "overview", query = ""
         activeToggle: controls.contains(document.activeElement),
         activeLabel: document.activeElement?.getAttribute("aria-label") ?? "",
         visibleLines: lines.length,
-        exactTableColumns: figure?.querySelectorAll("table.sr-only thead th").length ?? 0
+        exactTableColumns: figure?.querySelectorAll(".sr-only table thead th").length ?? 0
       };
     })();
     const carousel = (() => {
@@ -571,7 +571,7 @@ async function runIteration({ id, name, viewport, route = "overview", query = ""
         centerLabel: center?.querySelector("span")?.textContent?.trim() ?? "",
         centerValue: center?.querySelector("strong")?.textContent?.trim() ?? "",
         centerPercent: center?.querySelector("small")?.textContent?.trim() ?? "",
-        exactTableRows: figure?.querySelectorAll("table.sr-only tbody tr").length ?? 0
+        exactTableRows: figure?.querySelectorAll(".sr-only table tbody tr").length ?? 0
       };
     })();
     const progressTracks = (() => {
@@ -665,7 +665,7 @@ async function runIteration({ id, name, viewport, route = "overview", query = ""
       const detail = document.querySelector('[role="table"][aria-label="Ingresos, gastos y saldo líquido por día"]');
       if (!summary || !stepChart || !detail || !visible(summary) || !visible(stepChart) || !visible(detail)) return null;
       const insightItems = [...summary.querySelectorAll("article")];
-      const exactTable = stepChart.querySelector("table.sr-only");
+      const exactTable = stepChart.querySelector(".sr-only table");
       return {
         selectedHorizon: document.querySelector('.trend-range [role="radio"][aria-checked="true"]')?.getAttribute("aria-label") ?? "",
         summaryLabel: summary.getAttribute("aria-label") ?? "",
@@ -955,7 +955,7 @@ async function runIteration({ id, name, viewport, route = "overview", query = ""
         summaries: fixed.reduce((sum, instrument) => sum + instrument.querySelectorAll(".fixed-total > div").length, 0),
         commitmentPanels: commitmentPanels.length,
         commitmentCharts: commitmentPanels.reduce((sum, panel) => sum + panel.querySelectorAll(".chart").length, 0),
-        commitmentTables: commitmentPanels.reduce((sum, panel) => sum + panel.querySelectorAll("table.sr-only").length, 0),
+        commitmentTables: commitmentPanels.reduce((sum, panel) => sum + panel.querySelectorAll(".sr-only table").length, 0),
         commitmentNotes: commitmentPanels.reduce((sum, panel) => sum + panel.querySelectorAll(".chart-note").length, 0),
         contained
       };
@@ -992,7 +992,7 @@ async function runIteration({ id, name, viewport, route = "overview", query = ""
         mediumLegendItems: mediumPanels.reduce((sum, panel) => sum + panel.querySelectorAll(".donut-legend > li").length, 0),
         notes: mediumPanels.reduce((sum, panel) => sum + panel.querySelectorAll(".chart-note").length, 0),
         structureNotes: structurePanels.reduce((sum, panel) => sum + panel.querySelectorAll(".chart-note").length, 0),
-        exactTables: [...hourPanels, ...mediumPanels, ...structurePanels, ...advancedPanels].reduce((sum, panel) => sum + panel.querySelectorAll("table.sr-only").length, 0),
+        exactTables: [...hourPanels, ...mediumPanels, ...structurePanels, ...advancedPanels].reduce((sum, panel) => sum + panel.querySelectorAll(".sr-only table").length, 0),
         contained: [...workspaces, ...instruments].every((instrument) => instrument.scrollWidth <= instrument.clientWidth + 1)
       };
     })();
@@ -1005,8 +1005,8 @@ async function runIteration({ id, name, viewport, route = "overview", query = ""
         panels: panels.length,
         headings: panels.reduce((sum, panel) => sum + panel.querySelectorAll(":scope > .panel-head").length, 0),
         charts: panels.reduce((sum, panel) => sum + panel.querySelectorAll(".chart").length, 0),
-        exactTables: panels.reduce((sum, panel) => sum + panel.querySelectorAll("table.sr-only").length, 0),
-        exactRows: panels.reduce((sum, panel) => sum + panel.querySelectorAll("table.sr-only tbody tr").length, 0),
+        exactTables: panels.reduce((sum, panel) => sum + panel.querySelectorAll(".sr-only table").length, 0),
+        exactRows: panels.reduce((sum, panel) => sum + panel.querySelectorAll(".sr-only table tbody tr").length, 0),
         notes: panels.reduce((sum, panel) => sum + panel.querySelectorAll(".chart-note").length, 0),
         seriesControls: panels.reduce((sum, panel) => sum + panel.querySelectorAll(".chart-series-controls button").length, 0),
         contained: [...grids, ...panels].every((node) => node.scrollWidth <= node.clientWidth + 1)
@@ -1025,12 +1025,12 @@ async function runIteration({ id, name, viewport, route = "overview", query = ""
         panels: panels.length,
         headings: panels.reduce((sum, panel) => sum + panel.querySelectorAll(":scope > .panel-head").length, 0),
         charts: panels.reduce((sum, panel) => sum + panel.querySelectorAll(".chart").length, 0),
-        exactTables: panels.reduce((sum, panel) => sum + panel.querySelectorAll("table.sr-only").length, 0),
+        exactTables: panels.reduce((sum, panel) => sum + panel.querySelectorAll(".sr-only table").length, 0),
         notes: panels.reduce((sum, panel) => sum + panel.querySelectorAll(".chart-note").length, 0),
         heatmaps: pressurePanels.reduce((sum, panel) => sum + panel.querySelectorAll(".spending-pressure-map").length, 0),
         heatCells: pressurePanels.reduce((sum, panel) => sum + panel.querySelectorAll(".pressure-row > span").length, 0),
         weeklyControls: weeklyPanels.reduce((sum, panel) => sum + panel.querySelectorAll(".chart-series-controls button").length, 0),
-        upcomingRows: upcomingPanels.reduce((sum, panel) => sum + panel.querySelectorAll("table.sr-only tbody tr").length, 0),
+        upcomingRows: upcomingPanels.reduce((sum, panel) => sum + panel.querySelectorAll(".sr-only table tbody tr").length, 0),
         dayControls: dayPanels.reduce((sum, panel) => sum + panel.querySelectorAll(".chart-series-controls button").length, 0),
         contained: [...grids, ...panels].every((node) => node.scrollWidth <= node.clientWidth + 1)
       };
@@ -1056,7 +1056,7 @@ async function runIteration({ id, name, viewport, route = "overview", query = ""
         insightLabels: insights.flatMap((band) => [...band.querySelectorAll(":scope > article > span")].map((label) => label.textContent?.trim() ?? "")),
         rangeRadios: instruments.reduce((sum, instrument) => sum + instrument.querySelectorAll('.trend-range [role="radio"]').length, 0),
         selectedRange,
-        chartTables: [...mainPanels, ...cumulativePanels, ...compositionPanels].reduce((sum, panel) => sum + panel.querySelectorAll("table.sr-only").length, 0),
+        chartTables: [...mainPanels, ...cumulativePanels, ...compositionPanels].reduce((sum, panel) => sum + panel.querySelectorAll(".sr-only table").length, 0),
         detailTables: detailPanels.reduce((sum, panel) => sum + panel.querySelectorAll('.trend-detail-rows[role="table"]').length, 0),
         detailRows: detailPanels.reduce((sum, panel) => sum + panel.querySelectorAll('.trend-detail-rows [role="row"]').length, 0),
         compositionLegendItems: compositionPanels.reduce((sum, panel) => sum + panel.querySelectorAll(".donut-legend > li").length, 0),
@@ -1099,7 +1099,7 @@ async function runIteration({ id, name, viewport, route = "overview", query = ""
         panels: panels.length,
         headings: panels.reduce((sum, panel) => sum + panel.querySelectorAll(":scope > .panel-head").length, 0),
         charts: panels.reduce((sum, panel) => sum + panel.querySelectorAll(".chart").length, 0),
-        exactTables: panels.reduce((sum, panel) => sum + panel.querySelectorAll("table.sr-only").length, 0),
+        exactTables: panels.reduce((sum, panel) => sum + panel.querySelectorAll(".sr-only table").length, 0),
         netWorthPanels: netWorthPanels.length,
         netWorthSeriesControls: netWorthPanels.reduce((sum, panel) => sum + panel.querySelectorAll(".chart-series-controls button").length, 0),
         coveragePanels: coveragePanels.length,
@@ -1121,10 +1121,10 @@ async function runIteration({ id, name, viewport, route = "overview", query = ""
         panels: panels.length,
         headings: panels.reduce((sum, panel) => sum + panel.querySelectorAll(":scope > .panel-head").length, 0),
         charts: panels.reduce((sum, panel) => sum + panel.querySelectorAll(".chart").length, 0),
-        exactTables: panels.reduce((sum, panel) => sum + panel.querySelectorAll("table.sr-only").length, 0),
+        exactTables: panels.reduce((sum, panel) => sum + panel.querySelectorAll(".sr-only table").length, 0),
         notes: panels.reduce((sum, panel) => sum + panel.querySelectorAll(".chart-note").length, 0),
         sourceControls: sourcePanels.reduce((sum, panel) => sum + panel.querySelectorAll(".chart-series-controls button").length, 0),
-        timingRows: panels.filter((panel) => panel.classList.contains("analysis-income-timing")).reduce((sum, panel) => sum + panel.querySelectorAll("table.sr-only tbody tr").length, 0),
+        timingRows: panels.filter((panel) => panel.classList.contains("analysis-income-timing")).reduce((sum, panel) => sum + panel.querySelectorAll(".sr-only table tbody tr").length, 0),
         contained: [...grids, ...panels].every((node) => node.scrollWidth <= node.clientWidth + 1)
       };
     })();
@@ -1141,15 +1141,15 @@ async function runIteration({ id, name, viewport, route = "overview", query = ""
         panels: panels.length,
         headings: panels.reduce((sum, panel) => sum + panel.querySelectorAll(":scope > .panel-head").length, 0),
         charts: panels.reduce((sum, panel) => sum + panel.querySelectorAll(".chart").length, 0),
-        exactTables: panels.reduce((sum, panel) => sum + panel.querySelectorAll("table.sr-only").length, 0),
+        exactTables: panels.reduce((sum, panel) => sum + panel.querySelectorAll(".sr-only table").length, 0),
         notes: panels.reduce((sum, panel) => sum + panel.querySelectorAll(".chart-note").length, 0),
-        debtRows: debtPanels.reduce((sum, panel) => sum + panel.querySelectorAll("table.sr-only tbody tr").length, 0),
+        debtRows: debtPanels.reduce((sum, panel) => sum + panel.querySelectorAll(".sr-only table tbody tr").length, 0),
         cardFlowControls: flowPanels.reduce((sum, panel) => sum + panel.querySelectorAll(".chart-series-controls button").length, 0),
-        cardFlowRows: flowPanels.reduce((sum, panel) => sum + panel.querySelectorAll("table.sr-only tbody tr").length, 0),
+        cardFlowRows: flowPanels.reduce((sum, panel) => sum + panel.querySelectorAll(".sr-only table tbody tr").length, 0),
         goalHistoryControls: historyPanels.reduce((sum, panel) => sum + panel.querySelectorAll(".chart-series-controls button").length, 0),
-        goalHistoryRows: historyPanels.reduce((sum, panel) => sum + panel.querySelectorAll("table.sr-only tbody tr").length, 0),
+        goalHistoryRows: historyPanels.reduce((sum, panel) => sum + panel.querySelectorAll(".sr-only table tbody tr").length, 0),
         goalPaceControls: pacePanels.reduce((sum, panel) => sum + panel.querySelectorAll(".chart-series-controls button").length, 0),
-        goalPaceRows: pacePanels.reduce((sum, panel) => sum + panel.querySelectorAll("table.sr-only tbody tr").length, 0),
+        goalPaceRows: pacePanels.reduce((sum, panel) => sum + panel.querySelectorAll(".sr-only table tbody tr").length, 0),
         contained: [...grids, ...panels].every((node) => node.scrollWidth <= node.clientWidth + 1)
       };
     })();
@@ -1162,11 +1162,11 @@ async function runIteration({ id, name, viewport, route = "overview", query = ""
         panels: panels.length,
         headings: panels.reduce((sum, panel) => sum + panel.querySelectorAll(":scope > .panel-head").length, 0),
         charts: panels.reduce((sum, panel) => sum + panel.querySelectorAll(".chart").length, 0),
-        exactTables: panels.reduce((sum, panel) => sum + panel.querySelectorAll("table.sr-only").length, 0),
+        exactTables: panels.reduce((sum, panel) => sum + panel.querySelectorAll(".sr-only table").length, 0),
         notes: panels.reduce((sum, panel) => sum + panel.querySelectorAll(".chart-note").length, 0),
-        minimumRows: panels.filter((panel) => panel.classList.contains("analysis-cash-minimum")).reduce((sum, panel) => sum + panel.querySelectorAll("table.sr-only tbody tr").length, 0),
+        minimumRows: panels.filter((panel) => panel.classList.contains("analysis-cash-minimum")).reduce((sum, panel) => sum + panel.querySelectorAll(".sr-only table tbody tr").length, 0),
         openingLowControls: panels.filter((panel) => panel.classList.contains("analysis-cash-opening-low")).reduce((sum, panel) => sum + panel.querySelectorAll(".chart-series-controls button").length, 0),
-        drawdownRows: panels.filter((panel) => panel.classList.contains("analysis-cash-drawdown")).reduce((sum, panel) => sum + panel.querySelectorAll("table.sr-only tbody tr").length, 0),
+        drawdownRows: panels.filter((panel) => panel.classList.contains("analysis-cash-drawdown")).reduce((sum, panel) => sum + panel.querySelectorAll(".sr-only table tbody tr").length, 0),
         pressureControls: panels.filter((panel) => panel.classList.contains("analysis-cash-pressure-days")).reduce((sum, panel) => sum + panel.querySelectorAll(".chart-series-controls button").length, 0),
         contained: [...grids, ...panels].every((node) => node.scrollWidth <= node.clientWidth + 1)
       };
@@ -1244,7 +1244,7 @@ async function runIteration({ id, name, viewport, route = "overview", query = ""
       rootFontSize: getComputedStyle(document.documentElement).fontSize,
       textZoomMode: document.documentElement.dataset.textZoom || "standard",
       activeElement: document.activeElement?.getAttribute("aria-label") || document.activeElement?.textContent?.trim().slice(0, 60) || document.activeElement?.tagName,
-      chartTables: document.querySelectorAll(".chart table.sr-only").length,
+      chartTables: document.querySelectorAll(".chart .sr-only table").length,
       donutSectorCount: [...document.querySelectorAll(".recharts-pie-sector path")].filter((node) => {
         const rect = node.getBoundingClientRect();
         return rect.width > 0 && rect.height > 0;
@@ -2039,7 +2039,7 @@ await runIteration({
   route: "analisis",
   action: async (page) => {
     await page.getByRole("tab", { name: "Flujo de caja" }).click();
-    await page.locator(".chart table.sr-only").first().waitFor({ state: "attached" });
+    await page.locator(".chart .sr-only table").first().waitFor({ state: "attached" });
     await page.waitForTimeout(450);
   }
 });
@@ -2051,7 +2051,7 @@ await runIteration({
   route: "analisis",
   action: async (page) => {
     await page.getByRole("tab", { name: "Gastos" }).first().click();
-    await page.locator(".chart table.sr-only").first().waitFor({ state: "attached" });
+    await page.locator(".chart .sr-only table").first().waitFor({ state: "attached" });
   }
 });
 
@@ -2061,7 +2061,7 @@ await runIteration({
   viewport: { width: 1440, height: 1000 },
   route: "analisis",
   action: async (page) => {
-    await page.locator(".analysis-health-grid .chart table.sr-only").nth(3).waitFor({ state: "attached" });
+    await page.locator(".analysis-health-grid .chart .sr-only table").nth(3).waitFor({ state: "attached" });
     await page.waitForTimeout(450);
   }
 });
@@ -2073,7 +2073,7 @@ await runIteration({
   route: "analisis",
   action: async (page) => {
     await page.getByRole("tab", { name: "Presupuesto" }).first().click();
-    await page.locator(".chart table.sr-only").first().waitFor({ state: "attached" });
+    await page.locator(".chart .sr-only table").first().waitFor({ state: "attached" });
   }
 });
 
@@ -2084,7 +2084,7 @@ await runIteration({
   route: "analisis",
   action: async (page) => {
     await page.getByRole("tab", { name: "Flujo de caja" }).click();
-    await page.locator(".chart table.sr-only").first().waitFor({ state: "attached" });
+    await page.locator(".chart .sr-only table").first().waitFor({ state: "attached" });
     await page.waitForTimeout(450);
   }
 });
@@ -2096,7 +2096,7 @@ await runIteration({
   route: "analisis",
   action: async (page) => {
     await page.getByRole("tab", { name: "Gastos" }).first().click();
-    await page.locator(".chart table.sr-only").first().waitFor({ state: "attached" });
+    await page.locator(".chart .sr-only table").first().waitFor({ state: "attached" });
   }
 });
 
@@ -2106,7 +2106,7 @@ await runIteration({
   viewport: { width: 1366, height: 641 },
   route: "analisis/indicadores",
   action: async (page) => {
-    await page.locator(".analysis-health-grid .chart table.sr-only").nth(3).waitFor({ state: "attached" });
+    await page.locator(".analysis-health-grid .chart .sr-only table").nth(3).waitFor({ state: "attached" });
     await page.waitForTimeout(450);
   }
 });
@@ -2116,7 +2116,7 @@ await runIteration({
   name: "analysis-budget-macbook-air-15",
   viewport: { width: 1440, height: 932 },
   route: "analisis/plan",
-  action: async (page) => page.locator(".chart table.sr-only").first().waitFor({ state: "attached" })
+  action: async (page) => page.locator(".chart .sr-only table").first().waitFor({ state: "attached" })
 });
 
 await runIteration({
@@ -2124,19 +2124,19 @@ await runIteration({
   name: "analysis-patterns-macbook-air-15",
   viewport: { width: 1440, height: 932 },
   route: "analisis/patrones-gasto",
-  action: async (page) => page.locator(".chart table.sr-only").first().waitFor({ state: "attached" })
+  action: async (page) => page.locator(".chart .sr-only table").first().waitFor({ state: "attached" })
 });
 
 await runIteration({ id: "06j", name: "analysis-reports-macbook-air-15", viewport: { width: 1440, height: 932 }, route: "analisis/reportes" });
 await runIteration({ id: "06k", name: "analysis-reports-1366x641", viewport: { width: 1366, height: 641 }, route: "analisis/reportes" });
-await runIteration({ id: "06l", name: "analysis-income-macbook-air-15", viewport: { width: 1440, height: 932 }, route: "analisis/ingresos-margen", action: async (page) => page.locator(".analysis-income-grid table.sr-only").nth(3).waitFor({ state: "attached" }) });
-await runIteration({ id: "06m", name: "analysis-income-mobile", viewport: { width: 390, height: 844 }, route: "analisis/ingresos-margen", action: async (page) => page.locator(".analysis-income-grid table.sr-only").nth(3).waitFor({ state: "attached" }) });
-await runIteration({ id: "06n", name: "analysis-rhythm-macbook-air-15", viewport: { width: 1440, height: 932 }, route: "analisis/ritmo-fechas", action: async (page) => page.locator(".analysis-temporal-grid table.sr-only").nth(3).waitFor({ state: "attached" }) });
-await runIteration({ id: "06o", name: "analysis-rhythm-mobile", viewport: { width: 390, height: 844 }, route: "analisis/ritmo-fechas", action: async (page) => page.locator(".analysis-temporal-grid table.sr-only").nth(3).waitFor({ state: "attached" }) });
-await runIteration({ id: "06p", name: "analysis-credit-goals-macbook-air-15", viewport: { width: 1440, height: 932 }, route: "analisis/credito-metas", action: async (page) => page.locator(".analysis-debt-savings-grid table.sr-only").nth(3).waitFor({ state: "attached" }) });
-await runIteration({ id: "06q", name: "analysis-credit-goals-mobile", viewport: { width: 390, height: 844 }, route: "analisis/credito-metas", action: async (page) => page.locator(".analysis-debt-savings-grid table.sr-only").nth(3).waitFor({ state: "attached" }) });
-await runIteration({ id: "06r", name: "analysis-purchases-macbook-air-15", viewport: { width: 1440, height: 932 }, route: "analisis/actividad-compras", action: async (page) => page.locator(".analysis-expense-activity-grid table.sr-only").nth(3).waitFor({ state: "attached" }) });
-await runIteration({ id: "06s", name: "analysis-purchases-mobile", viewport: { width: 390, height: 844 }, route: "analisis/actividad-compras", action: async (page) => page.locator(".analysis-expense-activity-grid table.sr-only").nth(3).waitFor({ state: "attached" }) });
+await runIteration({ id: "06l", name: "analysis-income-macbook-air-15", viewport: { width: 1440, height: 932 }, route: "analisis/ingresos-margen", action: async (page) => page.locator(".analysis-income-grid .sr-only table").nth(3).waitFor({ state: "attached" }) });
+await runIteration({ id: "06m", name: "analysis-income-mobile", viewport: { width: 390, height: 844 }, route: "analisis/ingresos-margen", action: async (page) => page.locator(".analysis-income-grid .sr-only table").nth(3).waitFor({ state: "attached" }) });
+await runIteration({ id: "06n", name: "analysis-rhythm-macbook-air-15", viewport: { width: 1440, height: 932 }, route: "analisis/ritmo-fechas", action: async (page) => page.locator(".analysis-temporal-grid .sr-only table").nth(3).waitFor({ state: "attached" }) });
+await runIteration({ id: "06o", name: "analysis-rhythm-mobile", viewport: { width: 390, height: 844 }, route: "analisis/ritmo-fechas", action: async (page) => page.locator(".analysis-temporal-grid .sr-only table").nth(3).waitFor({ state: "attached" }) });
+await runIteration({ id: "06p", name: "analysis-credit-goals-macbook-air-15", viewport: { width: 1440, height: 932 }, route: "analisis/credito-metas", action: async (page) => page.locator(".analysis-debt-savings-grid .sr-only table").nth(3).waitFor({ state: "attached" }) });
+await runIteration({ id: "06q", name: "analysis-credit-goals-mobile", viewport: { width: 390, height: 844 }, route: "analisis/credito-metas", action: async (page) => page.locator(".analysis-debt-savings-grid .sr-only table").nth(3).waitFor({ state: "attached" }) });
+await runIteration({ id: "06r", name: "analysis-purchases-macbook-air-15", viewport: { width: 1440, height: 932 }, route: "analisis/actividad-compras", action: async (page) => page.locator(".analysis-expense-activity-grid .sr-only table").nth(3).waitFor({ state: "attached" }) });
+await runIteration({ id: "06s", name: "analysis-purchases-mobile", viewport: { width: 390, height: 844 }, route: "analisis/actividad-compras", action: async (page) => page.locator(".analysis-expense-activity-grid .sr-only table").nth(3).waitFor({ state: "attached" }) });
 
 await runIteration({ id: "07", name: "gastos-tablet", viewport: { width: 1024, height: 768 }, route: "gastos" });
 await runIteration({ id: "07a", name: "income-desktop", viewport: { width: 1440, height: 1000 }, route: "ingresos" });
@@ -2324,8 +2324,8 @@ await runIteration({ id: "14q", name: "feedback-toast-consumer-macbook-air-15", 
 await runIteration({ id: "14r", name: "feedback-toast-consumer-1366x641", viewport: { width: 1366, height: 641 }, route: "settings/datos-respaldo", demo: false, action: openResetToast });
 await runIteration({ id: "14s", name: "visual-kit-domain-panel-macbook-air-15", viewport: { width: 1440, height: 932 }, route: "lab/kit-analysis", demo: false });
 await runIteration({ id: "14t", name: "visual-kit-domain-panel-1366x641", viewport: { width: 1366, height: 641 }, route: "lab/kit-analysis", demo: false });
-await runIteration({ id: "14u", name: "visual-kit-guidance-macbook-air-15", viewport: { width: 1440, height: 932 }, route: "lab/kit-analysis-guidance", demo: false, action: async (page) => page.locator("#kit-analysis-guidance .analysis-health-grid .chart table.sr-only").nth(3).waitFor({ state: "attached" }) });
-await runIteration({ id: "14v", name: "visual-kit-guidance-1366x641", viewport: { width: 1366, height: 641 }, route: "lab/kit-analysis-guidance", demo: false, action: async (page) => page.locator("#kit-analysis-guidance .analysis-health-grid .chart table.sr-only").nth(3).waitFor({ state: "attached" }) });
+await runIteration({ id: "14u", name: "visual-kit-guidance-macbook-air-15", viewport: { width: 1440, height: 932 }, route: "lab/kit-analysis-guidance", demo: false, action: async (page) => page.locator("#kit-analysis-guidance .analysis-health-grid .chart .sr-only table").nth(3).waitFor({ state: "attached" }) });
+await runIteration({ id: "14v", name: "visual-kit-guidance-1366x641", viewport: { width: 1366, height: 641 }, route: "lab/kit-analysis-guidance", demo: false, action: async (page) => page.locator("#kit-analysis-guidance .analysis-health-grid .chart .sr-only table").nth(3).waitFor({ state: "attached" }) });
 await runIteration({ id: "14w", name: "visual-kit-navigation-selection-macbook-air-15", viewport: { width: 1440, height: 932 }, route: "lab/kit-navigation", demo: false });
 await runIteration({ id: "14x", name: "visual-kit-navigation-selection-1366x641", viewport: { width: 1366, height: 641 }, route: "lab/kit-navigation", demo: false });
 await runIteration({ id: "14y", name: "identity-consumer-macbook-air-15", viewport: { width: 1440, height: 932 }, route: "lab/data", demo: false });
@@ -2383,7 +2383,7 @@ await runIteration({
   darkMode: true,
   action: async (page) => {
     await page.getByRole("tab", { name: "Flujo de caja" }).click();
-    await page.locator(".chart table.sr-only").first().waitFor({ state: "attached" });
+    await page.locator(".chart .sr-only table").first().waitFor({ state: "attached" });
   }
 });
 
@@ -2395,7 +2395,7 @@ await runIteration({
   darkMode: true,
   action: async (page) => {
     await page.getByRole("tab", { name: "Flujo de caja" }).click();
-    await page.locator(".chart table.sr-only").first().waitFor({ state: "attached" });
+    await page.locator(".chart .sr-only table").first().waitFor({ state: "attached" });
   }
 });
 
@@ -2735,7 +2735,7 @@ await runIteration({
     await selectedHorizon.focus();
     await page.keyboard.press("ArrowRight");
     await page.waitForFunction(() => document.querySelector('.trend-range [role="radio"][aria-checked="true"]')?.textContent?.trim() === "Semestre");
-    await page.locator(".chart table.sr-only").first().waitFor({ state: "attached" });
+    await page.locator(".chart .sr-only table").first().waitFor({ state: "attached" });
   }
 });
 
@@ -2821,7 +2821,7 @@ await runIteration({
   action: async (page) => {
     await page.getByRole("tab", { name: "Presupuesto" }).first().click();
     await page.locator(".fixed-audit").waitFor();
-    await page.locator(".chart table.sr-only").first().waitFor({ state: "attached" });
+    await page.locator(".chart .sr-only table").first().waitFor({ state: "attached" });
     await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
     await page.mouse.move(4, 72);
     await page.waitForTimeout(450);
