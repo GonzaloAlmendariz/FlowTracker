@@ -12,6 +12,20 @@ const page = await context.newPage();
 const checks = [];
 const record = (id, passed, evidence) => checks.push({ id, passed: Boolean(passed), evidence });
 
+/* Las rutas que recorre el barrido de texto. Se escriben aquí y no se leen
+   del DOM a propósito: una lista que se descubre sola se queda corta en
+   silencio cuando una pestaña deja de pintarse, que es como un gate se vuelve
+   verde sobre lo poco que alcanzó a mirar. */
+const RUTAS_DEL_BARRIDO = [
+  "inicio/tarjetas", "inicio/calendario", "ingresos/movimientos", "ingresos/categorias", "ingresos/recurrentes",
+  "gastos/movimientos", "gastos/categorias", "gastos/presupuesto", "gastos/recurrentes",
+  "cuentas/resumen", "cuentas/movimientos", "cuentas/medios",
+  "credito/resumen", "credito/compromisos", "credito/prestamos", "metas",
+  "analisis/indicadores", "analisis/tendencias", "analisis/ingresos-margen", "analisis/patrones-gasto",
+  "analisis/actividad-compras", "analisis/ritmo-fechas", "analisis/credito-metas", "analisis/plan", "analisis/reportes",
+  "settings/perfiles", "settings/apariencia"
+];
+
 const readActive = () => page.evaluate(() => {
   const registry = JSON.parse(localStorage.getItem("flowtracker.v3.registry") || "null");
   const document = registry
@@ -315,6 +329,74 @@ try {
      movimientos las casillas rankean, y dejando uno solo se niegan. El
      documento se guarda y se devuelve intacto, para que los checks que
      vengan después no hereden un libro recortado. */
+  /* Ninguna pantalla dice «1 días».
+     Un conteo pegado a un sustantivo en plural es un descuido barato de
+     cometer y caro de ver: aparece sólo cuando el número vale exactamente
+     uno, que es justo el estado de quien recién empieza. Se recorrieron las
+     27 rutas con el libro de prueba de la demo —que tiene un solo gasto, una sola
+     compra, una sola regla— y salió UNO: «1 días con gasto» en Análisis ›
+     Compras. El barrido queda aquí para que no vuelva a entrar otro.
+
+     Se mide sobre el texto RENDERIZADO y no sobre el código: una plantilla
+     puede estar bien escrita y el plural llegar desde otro sitio. */
+  const PLURALES = "días|meses|movimientos|compras|cuotas|reglas|metas|fechas|cuentas|tarjetas|veces|ciclos|categorías|subcategorías|activas|eventos|indicadores|gastos|ingresos|préstamos|medios|billeteras|titulares";
+  const barrerPlurales = async (etiqueta) => {
+    const encontrados = [];
+    for (const ruta of RUTAS_DEL_BARRIDO) {
+      await page.goto(`${baseUrl}/#${ruta}`, { waitUntil: "networkidle" });
+      await page.waitForTimeout(300);
+      const hallados = await page.evaluate((plurales) => {
+        const re = new RegExp(`(?:^|[^\\d.,])1\\s+(${plurales})\\b`, "gi");
+        const out = new Set();
+        for (const n of document.querySelectorAll(".main-content *")) {
+          if (n.children.length) continue;
+          const t = (n.textContent ?? "").trim();
+          re.lastIndex = 0;
+          if (re.test(t)) out.add(t.slice(0, 60));
+        }
+        return [...out];
+      }, PLURALES);
+      for (const texto of hallados) encontrados.push({ libro: etiqueta, ruta, texto });
+    }
+    return encontrados;
+  };
+
+  /* El barrido corre DOS VECES, y la segunda es la que vale.
+     Con la demo completa ningún conteo vale uno, así que el defecto era
+     invisible: el mutante que devuelve «1 días con gasto» pasaba el gate en
+     verde. Se recorta el libro a UN gasto y UN ingreso —el estado de quien
+     recién empieza, y el estado real del libro de Gonzalo— y entonces todos
+     los conteos valen uno a la vez. El documento se devuelve intacto. */
+  const claveLibro = await page.evaluate(() => "flowtracker.v3.profile." + JSON.parse(localStorage.getItem("flowtracker.v3.registry")).activeProfileId);
+  const libroIntacto = await page.evaluate((clave) => localStorage.getItem(clave), claveLibro);
+  const conLibroLleno = await barrerPlurales("demo completa");
+  await page.evaluate((clave) => {
+    const doc = JSON.parse(localStorage.getItem(clave));
+    const visto = { expense: false, income: false, transfer: false };
+    doc.movements = doc.movements.filter((m) => {
+      if (m.deletedAt != null) return false;
+      if (visto[m.kind]) return false;
+      visto[m.kind] = true;
+      return true;
+    });
+    doc.recurringRules = (doc.recurringRules ?? []).slice(0, 1);
+    doc.savingsGoals = (doc.savingsGoals ?? []).slice(0, 1);
+    localStorage.setItem(clave, JSON.stringify(doc));
+  }, claveLibro);
+  /* RECARGAR, no navegar. Un `goto` a otro hash del mismo documento no
+     recarga nada: el store sigue en memoria con el libro viejo y el barrido
+     mide la demo completa creyendo que mide el libro recortado. Costó un
+     mutante que sobrevivió dos veces seguidas. */
+  await page.reload({ waitUntil: "networkidle" });
+  await page.waitForTimeout(500);
+  const conUnoDeCada = await barrerPlurales("uno de cada");
+  await page.evaluate(([clave, original]) => localStorage.setItem(clave, original), [claveLibro, libroIntacto]);
+  await page.reload({ waitUntil: "networkidle" });
+  await page.waitForTimeout(400);
+  const desacuerdos = [...conLibroLleno, ...conUnoDeCada];
+  record("no-singular-count-with-plural-noun", desacuerdos.length === 0,
+    desacuerdos.length ? desacuerdos.slice(0, 10) : `Ninguna concordancia rota en ${RUTAS_DEL_BARRIDO.length} rutas, con el libro lleno y recortado a uno de cada.`);
+
   await page.goto(`${baseUrl}/#analisis/patrones-gasto`, { waitUntil: "networkidle" });
   await page.waitForTimeout(500);
   const leerCasillas = () => page.evaluate(() => {

@@ -1640,8 +1640,26 @@ function AnalysisView({ tab, doc, monthKey, transactions, categories, netWorth, 
           ariaLabel="Frecuencia e importe de compras registradas"
           className="analysis-purchases-workspace"
           kpis={<>
-            <KpiTile label="Compras del mes" value={String(expenseActivity.at(-1)?.purchaseCount ?? 0)} detail={`${expenseActivity.at(-1)?.activeDays ?? 0} días con gasto`} />
-            <KpiTile label="Compra mediana" value={factOr((expenseActivity.at(-1)?.purchaseCount ?? 0) > 0, formatMoney(expenseActivity.at(-1)?.medianPurchaseMinor ?? 0, analysisCurrency))} detail={(expenseActivity.at(-1)?.purchaseCount ?? 0) > 0 ? "la mitad quedó por debajo y la mitad por encima" : "Aún no hay compras registradas este mes"} />
+            {(() => {
+              const mes = expenseActivity.at(-1);
+              const compras = mes?.purchaseCount ?? 0;
+              const dias = mes?.activeDays ?? 0;
+              return <>
+                <KpiTile label="Compras del mes" value={String(compras)} detail={`${dias} ${dias === 1 ? "día" : "días"} con gasto`} />
+                {/* Una mediana PARTE un conjunto en dos, y con una sola compra
+                    no hay nada a cada lado: la frase «la mitad quedó por debajo
+                    y la mitad por encima» era falsa de plano. La cifra sí es
+                    cierta —esa compra es la única— así que se conserva y lo que
+                    cambia es la explicación, que pasa a decir sobre qué se
+                    calculó. Dos es el mínimo para que una mediana parta algo,
+                    igual que en «hora de mayor gasto». */}
+                <KpiTile label="Compra mediana"
+                  value={factOr(compras > 0, formatMoney(mes?.medianPurchaseMinor ?? 0, analysisCurrency))}
+                  detail={compras === 0 ? "Aún no hay compras registradas este mes"
+                    : compras === 1 ? "es tu única compra del mes: no hay mitades que partir"
+                    : "la mitad quedó por debajo y la mitad por encima"} />
+              </>;
+            })()}
             <KpiTile label="Devoluciones" value={factOr((expenseActivity.at(-1)?.refundMinor ?? 0) > 0, formatMoney(expenseActivity.at(-1)?.refundMinor ?? 0, analysisCurrency))} detail={(expenseActivity.at(-1)?.refundMinor ?? 0) > 0 ? "dinero devuelto registrado en el mes" : "No registraste devoluciones este mes"} />
           </>}
         >
