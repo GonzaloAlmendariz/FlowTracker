@@ -1033,6 +1033,13 @@ await house.addInitScript(() => {
     accounts: [{ id: "a11y-comun", name: "Cuenta común", kind: "cash", currency: "PEN", openingBalanceMinor: 0, colorRole: "accounts", iconKey: "account", holderProfileIds: ["a11y-yo", "a11y-renzo"], updatedAt: now }],
     incomeSources: [{ id: "a11y-src", name: "Abono", updatedAt: now }],
     categories: [{ id: "a11y-cat", name: "Casa", kind: "expense", colorRole: "expense", iconKey: "home", updatedAt: now }],
+    /* DOS reglas, a propósito: el plan del ciclo saca una partida de cada una,
+       y con una sola no se vería si dos interruptores del mismo control se
+       distinguen al oído — que es justo lo que se comprueba. */
+    recurringRules: [
+      { id: "a11y-r1", label: "Alquiler", type: "expense", amountMinor: 150000, cadence: "monthly", dueDay: 4, categoryId: "a11y-cat", accountId: "a11y-comun", paymentMethod: "debit", behavior: "fixed", startDate: `${month}-01`, updatedAt: now },
+      { id: "a11y-r2", label: "Luz", type: "expense", amountMinor: 12000, cadence: "monthly", dueDay: 20, categoryId: "a11y-cat", accountId: "a11y-comun", paymentMethod: "debit", behavior: "fixed", startDate: `${month}-01`, updatedAt: now }
+    ],
     // Two deposits on purpose: one would not reveal duplicate button names.
     movements: [
       { kind: "income", id: "a11y-inc-1", amountMinor: 50000, date: `${month}-10`, accountId: "a11y-comun", sourceId: "a11y-src", createdAt: now, updatedAt: now },
@@ -1087,6 +1094,21 @@ record("household-income-fix-distinct-names", fixNames.length >= 4 && new Set(fi
 record("household-income-fix-reachable-by-keyboard",
   await house.locator(".household-income-fix button").first().evaluate((node) => node.tabIndex >= 0 && !node.disabled),
   "Every offer to fix a deposit is a real button, reachable without a mouse.");
+/* El plan del ciclo, al oído. Cada partida lleva un interruptor, y todos son
+   el MISMO control repetido: si su nombre accesible no dice de qué partida es
+   y cómo está, un lector de pantalla lee cinco veces «interruptor» y no hay
+   forma de saber cuál se está tocando. Es la misma clase de defecto que la
+   comprobación de arriba. */
+await enterHouse("#hogar/plan");
+await house.locator(".household-plan-line").first().waitFor();
+const interruptores = await house.locator('.household-plan-line [role="switch"]').evaluateAll((nodes) =>
+  nodes.map((node) => ({ nombre: node.getAttribute("aria-label") ?? node.textContent.trim(), estado: node.getAttribute("aria-checked") })));
+record("household-plan-switches-say-which-line-and-how",
+  interruptores.length >= 2
+  && new Set(interruptores.map((i) => i.nombre)).size === interruptores.length
+  && interruptores.every((i) => /entra este ciclo/.test(i.nombre) && (i.estado === "true" || i.estado === "false")),
+  interruptores);
+
 await houseContext.close();
 
 const reduced = await browser.newContext({ viewport: { width: 1366, height: 641 }, reducedMotion: "reduce" });

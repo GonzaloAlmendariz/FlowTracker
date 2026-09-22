@@ -55,7 +55,10 @@ const PHONES = [320, 390, 430]; // SE, 15, 15 Pro Max
    justo la condición que la provocaba. */
 const ROUTES = ["#inicio/tarjetas", "#inicio/calendario", "#ingresos/movimientos", "#ingresos/recurrentes",
   "#gastos/movimientos", "#gastos/recurrentes", "#cuentas/resumen", "#credito/resumen", "#credito/compromisos",
-  "#metas", "#analisis/indicadores", "#hogar/resumen", "#hogar/reparto", "#hogar/aportes", "#settings/perfiles"];
+  /* `#hogar/plan` entró el 2026-09-22: es la pestaña con más contenido de la
+     casa y la que más se toca con el dedo —un interruptor por partida—, así
+     que es la que más falta hacía en un barrido de teléfono. */
+  "#metas", "#analisis/indicadores", "#hogar/resumen", "#hogar/plan", "#hogar/reparto", "#hogar/aportes", "#settings/perfiles"];
 
 const browser = await chromium.launch({ headless: true });
 const runtimeErrors = [];
