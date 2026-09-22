@@ -54,7 +54,7 @@ const seed = () => {
 const RUTAS = [
   ["Gonzalo", ["#inicio/tarjetas", "#ingresos/movimientos", "#gastos/movimientos", "#gastos/categorias",
     "#cuentas/resumen", "#credito/resumen", "#credito/compromisos", "#metas", "#analisis/indicadores",
-    "#settings/perfiles", "#settings/telefono"]],
+    "#analisis/plan", "#settings/cuenta", "#settings/perfiles", "#settings/telefono"]],
   /* `#hogar/plan` entró el 2026-09-22 y es la pestaña con MÁS contenido de la
      casa —partidas con interruptor, lo no previsto y el abono—, así que era
      justo la que más tenía que respirar y la única que no se miraba. */

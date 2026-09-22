@@ -58,7 +58,11 @@ const ROUTES = ["#inicio/tarjetas", "#inicio/calendario", "#ingresos/movimientos
   /* `#hogar/plan` entró el 2026-09-22: es la pestaña con más contenido de la
      casa y la que más se toca con el dedo —un interruptor por partida—, así
      que es la que más falta hacía en un barrido de teléfono. */
-  "#metas", "#analisis/indicadores", "#hogar/resumen", "#hogar/plan", "#hogar/reparto", "#hogar/aportes", "#settings/perfiles"];
+  "#metas", "#analisis/indicadores", "#analisis/plan", "#hogar/resumen", "#hogar/plan", "#hogar/reparto", "#hogar/aportes",
+  /* `#settings/cuenta` y `#analisis/plan` no las visitaba NINGÚN gate —lo dijo
+     `scripts/cobertura.mjs`, de 34 rutas declaradas—. La de la cuenta es
+     además la más nueva y la que decide si se puede entrar. */
+  "#settings/cuenta", "#settings/perfiles"];
 
 const browser = await chromium.launch({ headless: true });
 const runtimeErrors = [];

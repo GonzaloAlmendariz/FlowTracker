@@ -3,7 +3,7 @@
 
 - Identity: FlowTracker 3.5.0
 - Status: approved (preview-grade; freeze is pending)
-- Manifest hash: `sha256:a93c8d6446df786cf71023e58e2b3b4fcebfc82e07c7e05d8f688ebba6fb33fb`
+- Manifest hash: `sha256:3001f190c2811dca51f57ee52d26d1ed2865d3bf804741e4238d116886eb1721`
 - Selected territory: flow-sculpture-house
 
 ## Thesis
@@ -55,9 +55,9 @@ Make personal finance feel like a calm native workbench: the FT monogram anchors
 | `data-inicio-fill` | `#667980` | data |
 | `data-inicio-tint` | `#EEEFEC` | data |
 | `data-inicio-tint-strong` | `#DFE4E2` | data |
-| `data-income` | `#657A45` | data |
-| `data-income-strong` | `#657A45` | data |
-| `data-income-fill` | `#657A45` | data |
+| `data-income` | `#5F7241` | data |
+| `data-income-strong` | `#5F7241` | data |
+| `data-income-fill` | `#5F7241` | data |
 | `data-income-tint` | `#E9EBDF` | data |
 | `data-income-tint-strong` | `#D7DBC9` | data |
 | `data-outflow` | `#AD533F` | data |
