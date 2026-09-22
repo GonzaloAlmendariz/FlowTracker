@@ -37,7 +37,6 @@ interface Item {
   hue: string;
   on: string;
   shade: string;
-  digits: string;
   metrics: Metric[];
 }
 
@@ -46,7 +45,7 @@ function buildItems(doc: ProfileDocument): Item[] {
     const tone = cardTone(c.colorRole);
     return {
       key: `card:${c.id}`, kind: "CRÉDITO", title: c.name, sub: c.issuerName ?? "Tarjeta de crédito",
-      hue: c.color, ...tone, digits: c.id.replace(/\D/g, "").slice(-4).padStart(4, "0"),
+      hue: c.color, ...tone,
       metrics: [
         { label: "Deuda del mes", value: c.currentLabel },
         { label: "Deuda total", value: c.debtLabel },
@@ -58,8 +57,17 @@ function buildItems(doc: ProfileDocument): Item[] {
   const accounts: Item[] = accountViews(doc).map((a) => {
     const tone = cardTone(a.colorRole);
     return {
-      key: `account:${a.id}`, kind: "DÉBITO", title: a.name, sub: a.bankName ?? a.kindLabel,
-      hue: a.color, ...tone, digits: a.id.replace(/\D/g, "").slice(-4).padStart(4, "0"),
+      /* «DÉBITO» estaba escrito a mano para toda cuenta: su Efectivo salía
+         rotulado como una tarjeta de débito. El tipo real ya lo dice
+         `kindLabel` —Efectivo, Banco, Billetera— y una cuenta de efectivo
+         no es un débito. */
+      key: `account:${a.id}`, kind: a.kindLabel.toLocaleUpperCase("es-PE"), title: a.name,
+      /* El subtítulo se calla cuando repetiría el nombre o el tipo: su
+         cuenta de efectivo se llama «Efectivo» y salía «EFECTIVO ·
+         Efectivo · Efectivo», tres veces la misma palabra en una tarjeta
+         que tiene cuatro líneas. */
+      sub: [a.bankName, a.liquidityLabel].find((texto) => texto && texto !== a.name && texto !== a.kindLabel) ?? "",
+      hue: a.color, ...tone,
       metrics: [
         { label: "Saldo (libro mayor)", value: a.balanceLabel },
         { label: "Disponible real", value: a.availableLabel }
@@ -178,8 +186,19 @@ export function CardCarousel({ doc, onAdd, shared = false }: { doc: ProfileDocum
                   <span className="money-card-kind">{it.kind}</span>
                   <FtMark className="money-card-mark" />
                 </header>
-                <div className="money-card-brand">{it.sub}</div>
-                <div className="money-card-number">•••• •••• •••• {it.digits}</div>
+                {it.sub ? <div className="money-card-brand">{it.sub}</div> : null}
+                {/* Aquí iba un NÚMERO DE TARJETA INVENTADO: se sacaba de
+                    trocear el identificador interno —`acc-cash` daba «0000»,
+                    `acc-muaolt73-71xv` daba «7371»— y se pintaba con el
+                    formato enmascarado que la gente lee como los cuatro
+                    últimos dígitos de su tarjeta real. El modelo no guarda
+                    ningún número de tarjeta.
+
+                    Peor: el nombre del instrumento NO se mostraba en la cara,
+                    así que sus dos tarjetas Scotiabank sólo se distinguían
+                    por esos dígitos inventados. Ahora la cara dice el nombre,
+                    que es lo que de verdad las identifica. */}
+                <div className="money-card-name">{it.title}</div>
                 <footer className="money-card-foot">
                   <div><span>{it.metrics[0].label}</span><strong>{it.metrics[0].value}</strong></div>
                   <div><span>{it.metrics[it.metrics.length - 1].label}</span><strong>{it.metrics[it.metrics.length - 1].value}</strong></div>
