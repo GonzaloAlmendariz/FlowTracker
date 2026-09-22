@@ -63,7 +63,7 @@ nada sale como «arreglado» sin que quitarlo ponga algo en rojo.
 | E14 `viewport-fit=cover` | ☑ `9a626d6` — sin él las zonas seguras valían 0 |
 | E8 Panorama desalineado | ☐ no reproducido |
 | E9 «Pago del próximo» sin fecha | ☑ `c0dfca0` — cada casilla dice su fecha; «Más adelante» |
-| E10 Barrido de pulido, ruta por ruta | **◐ EN CURSO** — 24 rutas, la última `af4cfbe` |
+| E10 Barrido de pulido, ruta por ruta | **◐ EN CURSO** — 25 rutas, la última `cb4a0d1` |
 
 ## SIGUIENTE: E10 — barrido de pulido, una ruta por tick
 
@@ -362,6 +362,20 @@ gana `observed` desde el ancla más temprana de cuentas, tarjetas O préstamos
 —una tarjeta basta para que haya balance—. Con esto, ninguna serie de
 Análisis presenta ya como cero los meses en que la app no sabía nada.
 
+### `#settings/cuenta` — CERRADA, `cb4a0d1`, NO LA REHAGAS
+
+Mostraba «t is not iterable» —nombre de variable ya minificado— como estado
+de su cuenta. La API devolvía HTML donde se esperaba JSON,
+`response.json()` fallaba, el código seguía con `{}` como si el servidor
+hubiera contestado y el primer `for … of` reventaba. Dos capas: un 200 sin
+JSON se declara fallo de contacto, y `mensajeParaLaPersona` filtra lo que
+llega a la pantalla en los cuatro sitios que enseñaban `error.message` crudo.
+
+**La lección de método, y es nueva:** con DOS capas que se cubren entre sí,
+ningún mutante suelto pone nada en rojo — cada una basta para que la
+pantalla quede limpia. La defensa en profundidad es correcta, pero obliga a
+pinar CADA capa con su propia prueba unitaria; si no, quitar una es gratis.
+
 ### Ecos: filas que repiten sus propias palabras — `0fb5350`
 
 Cada carril de moneda de una tarjeta mostraba «Deuda actual» con la MISMA
@@ -526,8 +540,8 @@ npx --yes wrangler@4.113.0 d1 execute flowtracker-sync --remote \
 
 - Cadena de paddings a 390 en Crédito: 16 + 24 + 16 + 16 = **72 por lado**.
 - Tira de subpestañas en Análisis a 390: **449 → 390**; su contenido mide 939.
-- Suites: **856 unitarias** en 71 archivos, **39 del relay**. `qa:phone` **23
-  checks**, `qa:behavior` **68**, `qa:kit` **31**, `qa:a11y` **118**, `qa:empty` **5**, `qa:respiro` 1.
+- Suites: **860 unitarias** en 71 archivos, **39 del relay**. `qa:phone` **23
+  checks**, `qa:behavior` **69**, `qa:kit` **31**, `qa:a11y` **118**, `qa:empty` **5**, `qa:respiro` 1.
 - `#gastos/movimientos` a 402 con su documento real: primer gasto y=1065 →
   **765**; cabecera 412 → 253; grupo vacío 210 → 69.
 - Botón deshabilitado, contraste compuesto: **1.0 en claro** y 15.86 en oscuro
