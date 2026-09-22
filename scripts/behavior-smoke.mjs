@@ -568,6 +568,65 @@ try {
      Se EXCLUYE la vista previa del reporte: ahí la tabla muestra lo que
      llevará el CSV, que es un archivo para abrir en otra herramienta, y
      cambiarla sería mentir sobre el contenido del archivo. */
+  /* El respaldo completo dice CUÁNTOS perfiles se lleva.
+     Decía «Un archivo con los tres perfiles», escrito a mano de cuando el
+     modelo suponía tres —tú, la otra persona y la casa—. Con el perfil único
+     de Gonzalo, la frase afirmaba dos que no existen. Se comprueba contra el
+     REGISTRO, no contra un texto esperado, y en los dos estados: con varios
+     perfiles nombra su número, con uno solo habla en singular. */
+  const contarPerfiles = () => page.evaluate(() => {
+    const registro = JSON.parse(localStorage.getItem("flowtracker.v3.registry"));
+    const frase = [...document.querySelectorAll(".backup-full p")].map((n) => n.textContent?.trim()).find(Boolean);
+    return { perfiles: registro.profiles.filter((p) => p.deletedAt == null).length, frase };
+  });
+  /* La demo trae UN perfil, así que el estado que falta se consigue
+     AÑADIENDO, no recortando. Escrito al revés, los dos lados medían lo
+     mismo y el check no comprobaba nada. */
+  await page.goto(`${baseUrl}/#settings/telefono`, { waitUntil: "networkidle" });
+  await page.waitForTimeout(400);
+  const respaldoUno = await contarPerfiles();
+  const claveRegistro = "flowtracker.v3.registry";
+  const registroIntacto = await page.evaluate((clave) => localStorage.getItem(clave), claveRegistro);
+  await page.evaluate((clave) => {
+    const registro = JSON.parse(localStorage.getItem(clave));
+    const molde = registro.profiles[0];
+    const t = Date.now();
+    for (const [id, nombre, tipo] of [["p-otro", "La otra persona", "personal"], ["p-casa", "La casa", "shared"]]) {
+      registro.profiles.push({ ...molde, id, name: nombre, kind: tipo, createdAt: t, updatedAt: t });
+      localStorage.setItem(`flowtracker.v3.profile.${id}`, JSON.stringify({
+        profileId: id, movements: [], accounts: [], creditCards: [], loans: [], paymentInstruments: [],
+        savingsGoals: [], savingsAllocations: [], incomeSources: [], categories: [], categoryGroups: [],
+        recurringRules: [], preferences: { motion: true, compact: false, startDayOfMonth: 1, updatedAt: t },
+        meta: { updatedAt: t, schemaVersion: 3 }
+      }));
+    }
+    localStorage.setItem(clave, JSON.stringify(registro));
+  }, claveRegistro);
+  await page.reload({ waitUntil: "networkidle" });
+  await page.waitForTimeout(700);
+  /* Con más de un espacio, la app pregunta cuál abrir ANTES de dibujar nada:
+     sin elegir, `#settings/telefono` no existe todavía y el check medía un
+     `undefined` creyendo que medía una frase. */
+  const elegir = page.getByRole("button", { name: /^Continuar con / });
+  if (await elegir.count() > 0) {
+    await elegir.first().evaluate((node) => node.click());
+    await page.waitForTimeout(500);
+  }
+  await page.goto(`${baseUrl}/#settings/telefono`, { waitUntil: "networkidle" });
+  await page.waitForTimeout(500);
+  const respaldoVarios = await contarPerfiles();
+  await page.evaluate(([clave, original]) => {
+    localStorage.setItem(clave, original);
+    localStorage.removeItem("flowtracker.v3.profile.p-otro");
+    localStorage.removeItem("flowtracker.v3.profile.p-casa");
+  }, [claveRegistro, registroIntacto]);
+  await page.reload({ waitUntil: "networkidle" });
+  await page.waitForTimeout(400);
+  record("full-backup-states-how-many-profiles",
+    respaldoVarios.perfiles > 1 && (respaldoVarios.frase ?? "").includes(String(respaldoVarios.perfiles))
+      && respaldoUno.perfiles === 1 && /tu perfil/.test(respaldoUno.frase ?? "") && !/\btres\b/.test(respaldoUno.frase ?? ""),
+    { respaldoVarios, respaldoUno });
+
   const enIso = [];
   for (const ruta of ["settings/perfiles", "cuentas/resumen", "credito/resumen", "inicio/tarjetas", "metas"]) {
     await page.goto(`${baseUrl}/#${ruta}`, { waitUntil: "networkidle" });

@@ -2072,6 +2072,7 @@ function SettingsView({ tab, document, motion, compact, theme, startDayOfMonth, 
             }}
             onRestore={onRestore}
             onReset={onReset}
+            profileCount={profiles.length}
           />
         </>
       )}
