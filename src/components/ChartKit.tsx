@@ -221,12 +221,27 @@ export function AreaChart({ values, labels, color = "var(--color-accent-primary)
 }
 
 // ——— Bars (highlightable) ———
-export function BarChart({ values, labels, highlight, color = "var(--color-accent-primary)", label = "Barras", unit = "S/" }: { values: Array<number | null>; labels?: string[]; highlight?: number; color?: string; label?: string; unit?: string }) {
+export function BarChart({ values, labels, highlight, color = "var(--color-accent-primary)", label = "Barras", unit = "S/", emptyMessage }: { values: Array<number | null>; labels?: string[]; highlight?: number; color?: string; label?: string; unit?: string; emptyMessage?: string }) {
   const data = values.map((v, i) => ({ x: labels?.[i] ?? String(i + 1), value: v }));
   const numeric = values.filter((v): v is number => v != null);
   const axis = financialAxis(numeric);
   const animate = useChartMotion();
-  if (!numeric.length) return <Frame label={`${label}. Sin datos.`}><EmptyChart message="El gráfico aparecerá cuando exista una serie." /></Frame>;
+  /* Barras TODAS en cero no son un gráfico: ocupan sus 220 px y no pintan
+     nada. Medido en el libro de la casa, «Patrón de gasto por hora»: la hora
+     es un campo opcional y ninguno de sus gastos la lleva, así que las 24
+     franjas valen cero. Es la misma regla que `BarDuo` ya aplica —«doce
+     barras en cero NO son una comparación»— y el renglón dice qué falta, que
+     es lo único accionable. */
+  const todasEnCero = numeric.length > 0 && numeric.every((value) => value === 0);
+  if (!numeric.length || todasEnCero) {
+    return (
+      <Frame label={`${label}. Sin datos.`}>
+        <EmptyChart message={emptyMessage ?? (todasEnCero
+          ? "Todas las barras valen cero: no hay nada que comparar todavía."
+          : "El gráfico aparecerá cuando exista una serie.")} />
+      </Frame>
+    );
+  }
   return (
     <Frame label={`${label}. Máximo ${unit} ${fmtValue(Math.max(...numeric))}.`}>
       <ResponsiveContainer width="100%" height={CHART_GEOMETRY.height}>
