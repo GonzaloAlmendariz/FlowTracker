@@ -63,7 +63,7 @@ nada sale como «arreglado» sin que quitarlo ponga algo en rojo.
 | E14 `viewport-fit=cover` | ☑ `9a626d6` — sin él las zonas seguras valían 0 |
 | E8 Panorama desalineado | ☐ no reproducido |
 | E9 «Pago del próximo» sin fecha | ☑ `c0dfca0` — cada casilla dice su fecha; «Más adelante» |
-| E10 Barrido de pulido, ruta por ruta | **◐ EN CURSO** — 5 rutas: `22683e1` `dc6131e` `1adb9fb` `4472922` `0e7c5dd` |
+| E10 Barrido de pulido, ruta por ruta | **◐ EN CURSO** — 6 rutas: `22683e1` `dc6131e` `1adb9fb` `4472922` `0e7c5dd` `37c876e` |
 
 ## SIGUIENTE: E10 — barrido de pulido, una ruta por tick
 
@@ -178,6 +178,22 @@ comprobar la ruta donde se encontró el defecto — hay que BARRER todas las
 rutas midiendo la propiedad, que es lo que destapó que `#analisis/indicadores`
 y `#credito/resumen` (siete casillas apiladas) tenían el mismo problema.
 
+### `#metas` — CERRADA, `37c876e`, NO LA REHAGAS
+
+Geometría limpia y las cifras ciertas; el aviso de sobrerreserva se probó
+sembrando 1 700 contra una cuenta de 500 y SÍ salta — no hay defecto ahí, no
+lo vuelvas a mirar. Lo que faltaba era un feature a medio pensar:
+`targetMode: "monthsOfExpenses"` vivía en el modelo, en `goalProgress`, en
+el esquema y hasta en la demo sembrada, y el formulario sólo sabía pedir un
+monto. Ahora se puede declarar, la cifra derivada se enseña con su base
+antes de guardar, y la fila avisa de que ese objetivo se mueve solo.
+De paso: «1 activas» → «1 activa», y la casilla nombra las metas.
+
+**La lección:** un `grep` del modelo contra el formulario encuentra features
+enteras sin puerta de entrada. Un modo que el motor calcula y la interfaz no
+sabe crear no es una opción avanzada, es una promesa a medias. Vale la pena
+repetir la búsqueda por cada enum del modelo antes de cerrar el barrido.
+
 **Queda anotado, sin cerrar:** esa ruta abre con un párrafo de instrucciones
 («Organiza primero categorías amplias y, dentro de ellas…», `taxonomy-intro`
 en `Planner.tsx:91`). Es un bloque de consejo, y su estándar los prohíbe.
@@ -262,7 +278,7 @@ npx --yes wrangler@4.113.0 d1 execute flowtracker-sync --remote \
 - Cadena de paddings a 390 en Crédito: 16 + 24 + 16 + 16 = **72 por lado**.
 - Tira de subpestañas en Análisis a 390: **449 → 390**; su contenido mide 939.
 - Suites: **827 unitarias** en 66 archivos, **39 del relay**. `qa:phone` **23
-  checks**, `qa:behavior` **55**, `qa:empty` **5**, `qa:respiro` 1.
+  checks**, `qa:behavior` **56**, `qa:a11y` **118**, `qa:empty` **5**, `qa:respiro` 1.
 - `#gastos/movimientos` a 402 con su documento real: primer gasto y=1065 →
   **765**; cabecera 412 → 253; grupo vacío 210 → 69.
 - Botón deshabilitado, contraste compuesto: **1.0 en claro** y 15.86 en oscuro
