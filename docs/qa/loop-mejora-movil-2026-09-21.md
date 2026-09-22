@@ -63,7 +63,7 @@ nada sale como «arreglado» sin que quitarlo ponga algo en rojo.
 | E14 `viewport-fit=cover` | ☑ `9a626d6` — sin él las zonas seguras valían 0 |
 | E8 Panorama desalineado | ☐ no reproducido |
 | E9 «Pago del próximo» sin fecha | ☑ `c0dfca0` — cada casilla dice su fecha; «Más adelante» |
-| E10 Barrido de pulido, ruta por ruta | **◐ EN CURSO** — 29 rutas, la última `bfb9791` |
+| E10 Barrido de pulido, ruta por ruta | **◐ EN CURSO** — 30 rutas, la última `c033953` |
 
 ## SIGUIENTE: E10 — barrido de pulido, una ruta por tick
 
@@ -362,6 +362,21 @@ gana `observed` desde el ancla más temprana de cuentas, tarjetas O préstamos
 —una tarjeta basta para que haya balance—. Con esto, ninguna serie de
 Análisis presenta ya como cero los meses en que la app no sabía nada.
 
+### `#hogar/resumen` — CERRADA, `c033953`, NO LA REHAGAS
+
+El mismo vencimiento se leía «20 sep» aquí y «20 set.» en Acuerdos. La app
+tenía TRES abreviaturas de mes: «sep» (date-fns con locale `es`, la de
+España), «set.» (`Intl` con `es-PE`, la de acá) y «set 26» (es-PE con el
+punto quitado a mano, en Compromisos). Queda la del país, con su punto.
+
+**PENDIENTE DE SU DECISIÓN, no lo cierres tú:** esa pantalla abre con «Queda
+por pagar S/ 200.00, y la cuenta común tiene S/ 200.00: alcanza». La frase
+contesta «¿alcanza para devolverle a la gente?», la pregunta que él rechazó
+el 2026-09-20 («eso de que la casa me debe o Rocco me debe no me gusta ese
+concepto»), y el plan dice explícitamente que no se reuse
+`householdSettlementCoverage`. Su reemplazo —el fondo de la casa— es la
+Fase 3 completa del plan. Un tick de pulido no la improvisa.
+
 ### `#hogar/acuerdos` — CERRADA, `bfb9791`, NO LA REHAGAS
 
 Dos paneles uno encima del otro contestaban distinto a «¿el alquiler ya se
@@ -614,7 +629,7 @@ npx --yes wrangler@4.113.0 d1 execute flowtracker-sync --remote \
 - Cadena de paddings a 390 en Crédito: 16 + 24 + 16 + 16 = **72 por lado**.
 - Tira de subpestañas en Análisis a 390: **449 → 390**; su contenido mide 939.
 - Suites: **870 unitarias** en 73 archivos, **39 del relay**. `qa:phone` **23
-  checks**, `qa:behavior` **71**, `qa:hogar` **14**, `qa:kit` **31**, `qa:a11y` **118**, `qa:empty` **5**, `qa:respiro` 1.
+  checks**, `qa:behavior` **72**, `qa:hogar` **14**, `qa:kit` **31**, `qa:a11y` **118**, `qa:empty` **5**, `qa:respiro` 1.
 - `#gastos/movimientos` a 402 con su documento real: primer gasto y=1065 →
   **765**; cabecera 412 → 253; grupo vacío 210 → 69.
 - Botón deshabilitado, contraste compuesto: **1.0 en claro** y 15.86 en oscuro
