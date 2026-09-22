@@ -424,6 +424,26 @@ Rocco.
 
 (Retirado: describía datos personales.)
 
+**ÉL PIDIÓ HACER LA LISTA** («pero haz aquello que "lo que todavía no puedes
+hacer"»), 2026-09-22. Estado:
+
+1. ~~Declarar que unas cuotas de apertura son de la casa~~ ☑ `c529ed3`. Era
+   EL suyo. De camino salió un defecto propio: **`upsertCard` perdía las
+   cuotas de apertura al CREAR** una tarjeta; sólo sobrevivían por la rama de
+   edición, que es por donde pasó su libro real.
+2. Crear el perfil de la casa — **es acto suyo**, no mío.
+3. TEA por tarjeta — **dato suyo**, el campo existe.
+4. Cuenta detrás de «Transferencia» y «Tarjeta de débito» — **dato suyo**.
+5. Metas — **acto suyo**.
+6. Medio en sus gastos — **dato suyo**.
+7. **Crear un gasto repartido entre categorías ← SIGUIENTE.**
+   `buildMovementInput` nunca escribe `splits`; sólo llegan por la demo y el
+   importador.
+8. Postear una recurrencia — OJO: «nada se postea solo» es decisión suya del
+   2026-09-19. Como mucho, una acción «registrarla ahora»; NO automático.
+9. Editar o borrar un gasto de la casa desde la lista
+   (`TransactionList.tsx:103`, `!household`).
+
 **RESTO DE SU MENSAJE 1:** la CUOTA todavía no entra
 al presupuesto del ciclo de la casa. El libro compartido registra la lavadora
 entera el día de la compra, y el plan del ciclo no tiene una línea por la
