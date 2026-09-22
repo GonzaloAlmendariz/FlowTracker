@@ -1672,20 +1672,28 @@ describe("dos aparatos cambiando preferencias distintas", () => {
     const telefono = freshStore();
     telefono.replaceActive({ ...telefono.getSnapshot().document, profileId: laptop.getSnapshot().document.profileId });
 
-    /* Las dos escrituras pueden caer en el mismo milisegundo y entonces
-       decide el desempate, que es determinista pero arbitrario: la prueba
-       era floja y fallaba una de cada tantas. Se separan las marcas a mano,
-       que es lo que la prueba quiere decir —«la última gana»— sin depender
-       de cuánto tarde la máquina. */
+    /* Las dos marcas se FIJAN A MANO, las dos. Antes sólo se empujaba la
+       del teléfono a partir de la de la laptop, y la prueba seguía
+       dependiendo de en qué milisegundo cayera cada escritura: falló una vez
+       en una corrida completa y no se reprodujo en siete más, que es la peor
+       forma de fallo posible. Lo que la prueba quiere decir —«la última
+       gana»— no necesita reloj: necesita dos números y saber cuál es mayor. */
     laptop.setPreference("startDayOfMonth", 26);
     telefono.setPreference("startDayOfMonth", 15);
+    const deLaLaptop = laptop.getSnapshot().document;
+    const antes: ProfileDocument = { ...deLaLaptop, preferences: {
+      ...deLaLaptop.preferences,
+      fieldUpdatedAt: { ...deLaLaptop.preferences.fieldUpdatedAt, startDayOfMonth: 1_000 }
+    } };
     const suyo = telefono.getSnapshot().document;
     const despues: ProfileDocument = { ...suyo, preferences: {
       ...suyo.preferences,
-      fieldUpdatedAt: { ...suyo.preferences.fieldUpdatedAt, startDayOfMonth: (laptop.getSnapshot().document.preferences.fieldUpdatedAt?.startDayOfMonth ?? 0) + 1 }
+      fieldUpdatedAt: { ...suyo.preferences.fieldUpdatedAt, startDayOfMonth: 2_000 }
     } };
 
-    expect(mergeDocuments(laptop.getSnapshot().document, despues).preferences.startDayOfMonth).toBe(15);
+    expect(mergeDocuments(antes, despues).preferences.startDayOfMonth).toBe(15);
+    // Y al revés, para que la prueba diga «la última» y no «el teléfono».
+    expect(mergeDocuments(despues, antes).preferences.startDayOfMonth).toBe(15);
   });
 });
 
