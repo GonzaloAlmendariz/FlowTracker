@@ -272,7 +272,8 @@ const cuotasDeLaCasa = await (async () => {
       piernasEnLaCasa: enLaCasa.length,
       montoEnLaCasa: enLaCasa.find((m) => m.kind === "expense")?.amountMinor ?? null,
       // El libro de la casa no conoce el estado de cuenta de nadie.
-      cuotasEnLaCasa: enLaCasa.some((m) => m.installments != null)
+      cuotasEnLaCasa: enLaCasa.some((m) => m.installments != null),
+      repartoEnLaCasa: enLaCasa.find((m) => m.kind === "expense")?.householdSpread ?? null
     };
   });
 })();
@@ -307,6 +308,16 @@ record("the-month-tiles-do-not-deny-the-row-below-them",
   (enPantalla.casillas ?? []).some((t) => /1 gasto de la casa/.test(t))
   && !(enPantalla.casillas ?? []).some((t) => /Aún no registras ningún gasto/.test(t)),
   enPantalla.casillas);
+
+/* Y la CUOTA es lo que pesa en el ciclo de la casa: «eso es lo que también
+   forma parte del presupuesto inicial del ciclo en perfil compartido». La
+   pierna compartida lleva el reparto como hecho de la casa —cuántas partes—,
+   nunca la tarjeta ni el estado de cuenta, que el libro de la casa no puede
+   leer. Sin esto el ciclo decía que se había pasado en S/ 2,014 por una
+   lavadora cuya caja de ese ciclo es S/ 150. */
+record("the-house-cycle-weighs-the-quota-not-the-purchase",
+  cuotasDeLaCasa.repartoEnLaCasa?.count === 12 && /^\d{4}-\d{2}$/.test(cuotasDeLaCasa.repartoEnLaCasa?.startCycle ?? ""),
+  cuotasDeLaCasa.repartoEnLaCasa);
 
 record("a-house-expense-in-installments-keeps-its-plan",
   cuotasDeLaCasa.guardado && cuotasDeLaCasa.cuotas === 12 && cuotasDeLaCasa.conTarjeta

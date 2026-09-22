@@ -36,7 +36,7 @@ import { backfillDocument, bootstrap, freshProfileDocument } from "../data/migra
 import { LocalStorageAdapter, Repository, type StorageAdapter } from "../data/repository";
 import { validateAccountHolders, validateDocumentIntegrity, validateMovement, validateProfileAccountHolders, type MovementInput } from "../data/validate";
 import { availableReal, cardCurrencies, cardDebt, goalReserved, householdCommonAccountId, loanBalance } from "../data/selectors";
-import { todayISO } from "../data/dates";
+import { financialMonthKeyOf, todayISO } from "../data/dates";
 import type { Minor } from "../data/money";
 import { mergeDocuments } from "../sync/merge";
 
@@ -678,10 +678,19 @@ export class FlowStore {
     // name. With that book absent — her phone recording what he paid — there is no
     // label to state, and inventing one would be worse than saying nothing.
     const paidWith = input.shareMedium ? mediumOf(input.instrument, input.payerProfileId, privateBase) : undefined;
+    /* Si quien paga lo hace en cuotas, la CASA reparte el gasto en tantos
+       ciclos como cuotas, desde el ciclo de la compra. La pierna compartida
+       no nombra la tarjeta ni el estado de cuenta —no puede—: sólo declara
+       en cuántas partes lo paga la casa. El libro guarda el gasto entero;
+       lo que se reparte es la lectura del ciclo. */
+    const householdSpread = input.installments && input.installments.count >= 2
+      ? { count: input.installments.count, startCycle: financialMonthKeyOf(input.date, prepared.document.preferences.startDayOfMonth ?? 1) }
+      : undefined;
     const sharedExpense: MovementInput = {
       kind: "expense", amountMinor: input.amountMinor, date: input.date, time: input.time, note: input.note,
       paymentMethod: "debit", accountId: cashBoxId, categoryId: input.sharedCategoryId, behavior: input.behavior,
-      paidBy: input.payerProfileId, split: input.split, ...(paidWith ? { paidWith } : {})
+      paidBy: input.payerProfileId, split: input.split, ...(paidWith ? { paidWith } : {}),
+      ...(householdSpread ? { householdSpread } : {})
     };
     const replenish: MovementInput = {
       kind: "transfer", amountMinor: input.amountMinor, date: input.date, note: input.note,

@@ -204,6 +204,22 @@ export interface ExpenseMovement extends MovementBase {
   behavior: ExpenseBehavior;
   recurringRuleId?: string;
   installments?: Installments;
+  /** LIBRO COMPARTIDO: la casa reparte este gasto en N ciclos.
+   *
+   *  No es el plan de cuotas de una tarjeta y no puede serlo: el libro de la
+   *  casa no puede leer el libro privado de nadie —en el teléfono de Rocco el
+   *  estado de cuenta de Gonzalo no existe— y ADR-0009 prohíbe que una pierna
+   *  compartida nombre un instrumento ajeno. Es un hecho de la casa: «la
+   *  lavadora la pagamos en doce», declarado al registrarla.
+   *
+   *  El LIBRO no se toca: el gasto sigue siendo uno solo, por su monto
+   *  entero y con su fecha, y la identidad «Σ posiciones = común + caja»
+   *  sigue cerrando. Lo que se reparte es la lectura del CICLO, igual que
+   *  `cardCharges` reparte un consumo entre estados de cuenta sin partir el
+   *  movimiento. Textual, 2026-09-22: «claro que se lleva las cuotas, eso es
+   *  lo que también forma parte del presupuesto inicial del ciclo en perfil
+   *  compartido». */
+  householdSpread?: { count: number; startCycle: string };
   splits?: CategorySplit[];
   refundOf?: string; // nets against the original expense id; NOT income
   reimbursable?: boolean; // "me lo deben" — a receivable, not net spend until repaid

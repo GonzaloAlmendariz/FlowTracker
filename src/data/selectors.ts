@@ -207,6 +207,14 @@ export const statementCloseOf = (dateISO: string, closingDay: number): string =>
 const statementCloseOfMonth = (monthKey: string, closingDay: number): string => dayInMonthOf(`${monthKey}-01`, closingDay);
 
 const shiftMonthKey = (monthKey: string, months: number): string => monthKeyOf(addMonths(`${monthKey}-01`, months));
+/** Cuántos meses hay de una clave AAAA-MM a otra. Negativo si la segunda es
+ *  anterior. */
+const monthsBetweenKeys = (from: string, to: string): number => {
+  const [y1, m1] = from.split("-").map(Number);
+  const [y2, m2] = to.split("-").map(Number);
+  if (!Number.isFinite(y1) || !Number.isFinite(y2)) return Number.NaN;
+  return (y2 - y1) * 12 + (m2 - m1);
+};
 
 // What the card is actually owed for a purchase: the amount plus any agreed
 // installment interest. The interest is part of the debt from the moment the plan is
@@ -1160,10 +1168,25 @@ export const householdCyclePlan = (
   const previousCycle = financialMonthKeyOf(addDays(range.startDate, -1), startDay);
   const previous = (doc.householdPlan ?? []).filter(isLive).filter((line) => line.cycle === previousCycle);
 
+  /* Lo que el ciclo cuesta, con los gastos repartidos contando SU cuota.
+     Con una lavadora de S/ 1,800 en doce, el ciclo decía que se había pasado
+     en S/ 2,014 cuando la caja que hace falta este ciclo por ella es S/ 150:
+     la cifra iba desviada en S/ 1,650. El movimiento sigue siendo uno solo
+     por su monto entero —el libro no se parte—; lo que se reparte es esta
+     lectura, igual que `cardCharges` reparte un consumo entre estados. */
   let spentMinor = 0;
-  for (const m of movementsForMonth(doc, cycle)) {
+  for (const m of liveMovements(doc)) {
     if (m.kind !== "expense" || movementCurrency(doc, m) !== currency) continue;
-    spentMinor += m.refundOf ? -m.amountMinor : m.amountMinor;
+    const signo = m.refundOf ? -1 : 1;
+    const reparto = m.householdSpread;
+    if (reparto && reparto.count >= 2) {
+      const indice = monthsBetweenKeys(reparto.startCycle, cycle);
+      if (indice < 0 || indice >= reparto.count) continue;
+      spentMinor += splitMinor(m.amountMinor, reparto.count)[indice] * signo;
+      continue;
+    }
+    if (!isWithinRange(m.date, range)) continue;
+    spentMinor += m.amountMinor * signo;
   }
   /* Lo registrado por regla sale de `movementsMeetingRule`, la MISMA vara que
      usa el panel de fechas. Antes esto miraba sólo `recurringRuleId` y las

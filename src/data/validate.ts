@@ -142,6 +142,11 @@ export function validateMovement(input: MovementInput, doc: ProfileDocument, con
       if (!Number.isInteger(input.installments.count) || input.installments.count < 1) errors.push("Las cuotas deben ser un número entero ≥ 1.");
       if (input.installments.interestMinor != null && input.installments.interestMinor < 0) errors.push("El interés de las cuotas no puede ser negativo.");
     }
+    if (input.householdSpread) {
+      const { count, startCycle } = input.householdSpread;
+      if (!Number.isInteger(count) || count < 2) errors.push("Repartir un gasto de la casa necesita dos ciclos o más.");
+      if (!/^\d{4}-\d{2}$/.test(startCycle ?? "")) errors.push("El ciclo inicial del reparto debe ser un mes AAAA-MM.");
+    }
     if (input.refundOf) {
       const original = doc.movements.find((movement): movement is ExpenseMovement => movement.id === input.refundOf && movement.deletedAt == null && movement.kind === "expense");
       if (!original) errors.push("El gasto original del reembolso no existe o fue retirado.");
