@@ -63,7 +63,7 @@ nada sale como «arreglado» sin que quitarlo ponga algo en rojo.
 | E14 `viewport-fit=cover` | ☑ `9a626d6` — sin él las zonas seguras valían 0 |
 | E8 Panorama desalineado | ☐ no reproducido |
 | E9 «Pago del próximo» sin fecha | ☑ `c0dfca0` — cada casilla dice su fecha; «Más adelante» |
-| E10 Barrido de pulido, ruta por ruta | **◐ EN CURSO** — 47 rutas, la última `1aa6590` |
+| E10 Barrido de pulido, ruta por ruta | **◐ EN CURSO** — 48 rutas, la última `f20867c` |
 
 ## SIGUIENTE: E10 — barrido de pulido, una ruta por tick
 
@@ -72,8 +72,8 @@ este orden, UNA ruta por tick y con datos REALES suyos:
 
 ~~`#gastos/movimientos`~~ ☑ `22683e1` · ~~`#gastos/categorias`~~ ☑ `dc6131e` ·
 ~~`#analisis/tendencias` con meses cerrados~~ ☑ `1aa6590` ·
-**`#gastos/movimientos` con reembolsos y repartos ← SIGUIENTE** ·
-`#analisis/compras` con seis meses sembrados · `#settings/*`
+~~`#gastos/movimientos` con reembolsos y repartos~~ ☑ `f20867c` ·
+**`#analisis/compras` con seis meses sembrados ← SIGUIENTE** · `#settings/*`
 
 En cada una, y en ese orden de importancia:
 
@@ -361,6 +361,40 @@ derrumbe y era el día en que empezó a registrar. `netWorthCompositionTrend`
 gana `observed` desde el ancla más temprana de cuentas, tarjetas O préstamos
 —una tarjeta basta para que haya balance—. Con esto, ninguna serie de
 Análisis presenta ya como cero los meses en que la app no sabía nada.
+
+### `#gastos/movimientos` con reembolsos y repartos — CERRADA, `f20867c`, NO LA REHAGAS
+
+Sembré dos gastos «me lo deben» y dos repartidos entre categorías. Los
+reembolsables ya tenían su insignia en la fila. Los **repartos**, no.
+
+**La cifra, y está en la demo que se envía —no hizo falta sembrar nada:**
+«Mercado semanal» son S/ 284.60 divididos en S/ 235.60 de Alimentación y
+S/ 49.00 de Recibos. `categoryComposition` (`selectors.ts:1931`) **reparte**
+el movimiento, así que Análisis imputa esos S/ 49.00 a Recibos, mientras la
+fila de Gastos decía «Alimentación · S/ 284.60». Los **S/ 49.00 no aparecían
+en ninguna fila** de la lista: el gasto existía en el análisis y no tenía de
+dónde venir en Gastos. Dos superficies leyendo el mismo movimiento y
+discrepando en S/ 49.00.
+
+La causa está en la frontera: `DisplayTx` (`state/display.ts:219`) **no
+llevaba `splits`**, así que la fila no podía saberlo aunque quisiera. Ahora
+los lleva, el rótulo deja de atribuirle el total a una categoría —«Repartido
+en 2 categorías»— y debajo va el reparto con sus cifras, que suman el monto.
+
+Guarda: un reparto de una sola parte no es un reparto. Sin ella el rótulo
+decía «1 categorías», que es la familia de plurales ya barrida antes.
+
+Medido a 402 px: la línea ocupa **180 px de los 328** de la fila, sin
+desbordar ni recortarse. Comprobado con
+`a-split-row-names-every-category-it-divides-into` (rótulo, las dos
+categorías, los S/ 49.00 y que el reparto sume el total). Mutante: quitar la
+línea.
+
+**Queda abierto, con su cifra:** `movementFromForm` nunca escribe `splits`
+(`display.ts:440` y `:445`), así que **nadie puede crear un reparto desde la
+app**: llegan sólo por la demo y por el importador de extractos. La lectura
+ya es honesta; la puerta de escritura es una decisión suya, no un defecto
+que cerrar de oficio.
 
 ### `#analisis/tendencias` con meses cerrados — CERRADA, `1aa6590`, NO LA REHAGAS
 
