@@ -63,16 +63,17 @@ nada sale como «arreglado» sin que quitarlo ponga algo en rojo.
 | E14 `viewport-fit=cover` | ☑ `9a626d6` — sin él las zonas seguras valían 0 |
 | E8 Panorama desalineado | ☐ no reproducido |
 | E9 «Pago del próximo» sin fecha | ☑ `c0dfca0` — cada casilla dice su fecha; «Más adelante» |
-| E10 Barrido de pulido, ruta por ruta | **☐ SIGUIENTE** |
+| E10 Barrido de pulido, ruta por ruta | **◐ EN CURSO** — `#gastos/movimientos` cerrada en `22683e1` |
 
 ## SIGUIENTE: E10 — barrido de pulido, una ruta por tick
 
 Ya no quedan defectos reportados sin cerrar. El encargo pasa a pulido, en
 este orden, UNA ruta por tick y con datos REALES suyos:
 
-`#gastos/movimientos` · `#gastos/categorias` · `#gastos/presupuesto` ·
-`#ingresos/*` · `#cuentas/resumen` · `#cuentas/medios` · `#metas` ·
-`#credito/compromisos` · `#credito/prestamos` · `#analisis/*` · `#settings/*`
+~~`#gastos/movimientos`~~ ☑ `22683e1` · **`#gastos/categorias` ← SIGUIENTE** ·
+`#gastos/presupuesto` · `#ingresos/movimientos` · `#ingresos/recurrentes` ·
+`#cuentas/resumen` · `#cuentas/medios` · `#metas` · `#credito/compromisos` ·
+`#credito/prestamos` · `#analisis/*` · `#settings/*`
 
 En cada una, y en ese orden de importancia:
 
@@ -85,6 +86,38 @@ En cada una, y en ese orden de importancia:
    fila, desbordes no contenidos, bordes desiguales entre hermanos.
 
 Hallazgo sólo con su cifra. Reparación sólo cerrada con su mutante muerto.
+
+### La sonda del barrido: `scripts/pulido.mjs`
+
+```bash
+cd /Users/gonzaloalmendariz/Documents/FlowTracker && \
+  node scripts/pulido.mjs http://127.0.0.1:4202 gastos/categorias --doc /tmp/suyo.json
+```
+
+Devuelve, por ruta: `juntos` (huecos <8 px entre vecinos de la MISMA fila,
+medidos sobre el texto y no sobre la caja), `fuera` (desbordes que ningún
+desplazador contiene), `desalineados` (hermanos con más de dos bordes
+izquierdos distintos), `mudos` (casillas de cifra sin texto), y el desglose
+que cazó la primera ruta: `primerContenidoEnY` contra `altoVisor`, más
+`franjas` —qué bloques se comen la primera pantalla, de mayor a menor—.
+Deja la captura en `/tmp/pulido-<ruta>-<ancho>.png`.
+
+El servidor del barrido: `npx vite preview --port 4202` sobre `dist/`. Tras
+CADA cambio de CSS hay que volver a `npm run build` o se mide el bundle viejo.
+
+### `#gastos/movimientos` — CERRADA, `22683e1`, NO LA REHAGAS
+
+El primer gasto del mes empezaba en y=1065 de una pantalla de 874. Dos
+causas, las dos reparadas y las dos con su mutante muerto: la cabecera de
+cifras a UNA columna (412 px, porque `--kit-kpi-track` mide 192 y a 402 de
+ancho sólo entra una) y el grupo vacío «GASTOS FIJOS» con 210 px de marca y
+párrafo para decir lo que su rótulo ya decía. Quedó en 765. El check nuevo
+`phone-first-record-above-fold` en `scripts/phone-qa.mjs` lo sujeta: sin el
+arreglo de la rejilla mide 939, sin el del vacío 936, contra un visor de 844.
+
+**La lección, y aplica a todo el barrido:** el desglose por franjas es lo que
+convirtió «hay que bajar mucho» en «210 px los gasta un bloque vacío». Sin
+él, la reparación se habría ido a recortar paddings de tres sitios.
 
 ## E9 — CERRADA, commit `c0dfca0`, NO LA REHAGAS
 
@@ -163,7 +196,10 @@ npx --yes wrangler@4.113.0 d1 execute flowtracker-sync --remote \
 
 - Cadena de paddings a 390 en Crédito: 16 + 24 + 16 + 16 = **72 por lado**.
 - Tira de subpestañas en Análisis a 390: **449 → 390**; su contenido mide 939.
-- Suites: **813 unitarias** en 64 archivos, **39 del relay**.
+- Suites: **818 unitarias** en 64 archivos, **39 del relay**. `qa:phone` **22
+  checks**, `qa:empty` 4, `qa:respiro` 1.
+- `#gastos/movimientos` a 402 con su documento real: primer gasto y=1065 →
+  **765**; cabecera 412 → 253; grupo vacío 210 → 69.
 - Botón deshabilitado, contraste compuesto: **1.0 en claro** y 15.86 en oscuro
   antes; **5.48 y 7.36** después.
 - Botón habilitado fuera de `.app-shell` antes del arreglo: `background-color:
