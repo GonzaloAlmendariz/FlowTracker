@@ -63,7 +63,7 @@ nada sale como «arreglado» sin que quitarlo ponga algo en rojo.
 | E14 `viewport-fit=cover` | ☑ `9a626d6` — sin él las zonas seguras valían 0 |
 | E8 Panorama desalineado | ☐ no reproducido |
 | E9 «Pago del próximo» sin fecha | ☑ `c0dfca0` — cada casilla dice su fecha; «Más adelante» |
-| E10 Barrido de pulido, ruta por ruta | **◐ EN CURSO** — 15 rutas, la última `441c55a` |
+| E10 Barrido de pulido, ruta por ruta | **◐ EN CURSO** — 16 rutas, la última `ee0c9ee` |
 
 ## SIGUIENTE: E10 — barrido de pulido, una ruta por tick
 
@@ -328,6 +328,21 @@ más caro y qué parte del gasto se fue ahí.
 gráfico no mide dinero, mide la configuración. Sospechar de todo conteo cuyo
 tope lo fija la vista.
 
+### `#analisis/credito-metas` — CERRADA, `ee0c9ee`, NO LA REHAGAS
+
+Dos gráficos del MISMO panel se contradecían: la deuda subía a S/ 3,542.20 en
+setiembre y «Consumos frente a pagos» daba S/ 0.00 los doce meses. No era un
+error de cálculo —su deuda está declarada como SALDO INICIAL de cada tarjeta,
+que no es un consumo registrado— pero `BarDuo` dibujaba doce columnas vacías
+bajo un título que promete comparar. Ahora se declara vacío y el mensaje
+nombra la causa. Alcanza a los diez usos del primitivo; con la demo los
+cuatro gráficos de esa ruta se siguen pintando.
+
+**La lección:** un primitivo de gráfico que sólo comprueba `data.length`
+acepta una serie entera de ceros como si fuera información. Revisar los demás
+primitivos de `ChartKit` con la misma pregunta: ¿qué dibuja esto cuando todos
+los valores son cero?
+
 **Queda anotado, sin cerrar:** esa ruta abre con un párrafo de instrucciones
 («Organiza primero categorías amplias y, dentro de ellas…», `taxonomy-intro`
 en `Planner.tsx:91`). Es un bloque de consejo, y su estándar los prohíbe.
@@ -412,7 +427,7 @@ npx --yes wrangler@4.113.0 d1 execute flowtracker-sync --remote \
 - Cadena de paddings a 390 en Crédito: 16 + 24 + 16 + 16 = **72 por lado**.
 - Tira de subpestañas en Análisis a 390: **449 → 390**; su contenido mide 939.
 - Suites: **846 unitarias** en 70 archivos, **39 del relay**. `qa:phone` **23
-  checks**, `qa:behavior` **63**, `qa:kit` **31**, `qa:a11y` **118**, `qa:empty` **5**, `qa:respiro` 1.
+  checks**, `qa:behavior` **64**, `qa:kit` **31**, `qa:a11y` **118**, `qa:empty` **5**, `qa:respiro` 1.
 - `#gastos/movimientos` a 402 con su documento real: primer gasto y=1065 →
   **765**; cabecera 412 → 253; grupo vacío 210 → 69.
 - Botón deshabilitado, contraste compuesto: **1.0 en claro** y 15.86 en oscuro
