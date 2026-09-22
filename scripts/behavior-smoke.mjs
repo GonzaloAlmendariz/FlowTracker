@@ -967,6 +967,49 @@ try {
       && /Alimentación/.test(reparto.linea ?? "") && /S\/\s*49[.,]00/.test(reparto.linea ?? ""),
     reparto);
 
+  /* El efectivo no cuenta entre los medios que deben decir su cuenta.
+     Medido con el libro real de Gonzalo: «CON CUENTA ASOCIADA · 2 de 6», con
+     el Efectivo entre esos seis. La plata en la mano no sale de ninguna
+     cuenta y nunca va a salir, así que contarla ahí convierte una
+     imposibilidad en un pendiente — y su fila decía «Sin cuenta asociada»,
+     que se lee como algo por declarar. */
+  await page.goto(`${baseUrl}/#cuentas/medios`, { waitUntil: "networkidle" });
+  await page.waitForTimeout(700);
+  /* La demo SÍ le pone cuenta a su efectivo —tiene una cuenta «Efectivo» y el
+     medio apunta ahí, que es legítimo—, así que el estado a medir no ocurre
+     solo: hay que quitársela. Sin esto el check medía «Sale de Efectivo» y
+     daba rojo por la semilla, no por el código. */
+  const claveMedios = await page.evaluate(() => "flowtracker.v3.profile." + JSON.parse(localStorage.getItem("flowtracker.v3.registry")).activeProfileId);
+  const libroMedios = await page.evaluate((clave) => localStorage.getItem(clave), claveMedios);
+  await page.evaluate((clave) => {
+    const doc = JSON.parse(localStorage.getItem(clave));
+    doc.paymentInstruments = (doc.paymentInstruments ?? []).map((i) => i.kind === "cash" ? { ...i, accountId: undefined } : i);
+    localStorage.setItem(clave, JSON.stringify(doc));
+  }, claveMedios);
+  await page.reload({ waitUntil: "networkidle" });
+  await page.waitForTimeout(600);
+  await page.goto(`${baseUrl}/#cuentas/medios`, { waitUntil: "networkidle" });
+  await page.waitForTimeout(700);
+  const medios = await page.evaluate(() => {
+    const casilla = [...document.querySelectorAll(".main-content .kpi-tile, .domain-kpis > *")]
+      .map((n) => n.innerText.split("\n").map((t) => t.trim()).filter(Boolean))
+      .find((lineas) => /^CON CUENTA ASOCIADA/i.test(lineas[0] ?? ""));
+    const filas = [...document.querySelectorAll(".instrument-card, .instrument-row, li")]
+      .map((n) => n.innerText?.replace(/\n/g, " · ").trim() ?? "")
+      .filter((texto) => /EFECTIVO/.test(texto));
+    return { casilla, efectivo: filas[0] ?? null,
+      medios: document.querySelectorAll(".instrument-kind").length };
+  });
+  await page.evaluate(([clave, original]) => localStorage.setItem(clave, original), [claveMedios, libroMedios]);
+  await page.reload({ waitUntil: "networkidle" });
+  await page.waitForTimeout(400);
+  record("cash-is-not-counted-as-a-pending-account-declaration",
+    (medios.medios ?? 0) > 0
+    && /de \d+/.test(medios.casilla?.[1] ?? "")
+    && Number((medios.casilla?.[1] ?? "").split("de")[1]) < medios.medios
+    && /No sale de ninguna cuenta/.test(medios.efectivo ?? ""),
+    medios);
+
   /* Un gasto se puede repartir entre categorías DESDE la app.
      El modelo lo soportaba desde ADR-0003, los selectores de análisis lo
      repartían y la fila lo dice desde `f20867c`, pero `buildMovementInput`

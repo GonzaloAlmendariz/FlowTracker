@@ -32,14 +32,20 @@ export function InstrumentsView({ doc }: { doc: ProfileDocument }) {
   const instruments = (doc.paymentInstruments ?? []).filter(live);
   const accounts = accountViews(doc);
   const [adding, setAdding] = useState(false);
-  const linked = instruments.filter((instrument) => instrument.accountId).length;
+  /* El efectivo NO sale de una cuenta, y nunca va a salir: contarlo entre los
+     que «saben de qué cuenta sale el dinero» convierte una imposibilidad en un
+     pendiente. Medido con el libro real de Gonzalo: «2 de 6» con seis medios,
+     de los que Efectivo es uno — sólo cuatro pueden tener cuenta, así que la
+     cifra pedía dos declaraciones que no existen. */
+  const puedenTenerCuenta = instruments.filter((instrument) => instrument.kind !== "cash");
+  const linked = puedenTenerCuenta.filter((instrument) => instrument.accountId).length;
   const billeteras = instruments.filter((instrument) => instrument.kind === "wallet");
 
   return (
     <div className="domain-view" id="accounts-panel" role="tabpanel" aria-label="Medios de pago de Cuentas">
       <div className="domain-kpis">
         <KpiTile label="Medios activos" value={String(instruments.length)} detail={namesOfCounted(instruments.map((instrument) => instrument.name), "Todavía no declaras ningún medio")} />
-        <KpiTile label="Con cuenta asociada" value={`${linked} de ${instruments.length}`} detail="Saben de qué cuenta sale el dinero" />
+        <KpiTile label="Con cuenta asociada" value={`${linked} de ${puedenTenerCuenta.length}`} detail="Saben de qué cuenta sale el dinero. El efectivo no cuenta: no sale de ninguna." />
         <KpiTile label="Billeteras" value={String(billeteras.length)} detail={namesOfCounted(billeteras.map((wallet) => wallet.name), "Todavía no declaras ninguna billetera")} />
       </div>
 
@@ -86,9 +92,13 @@ function InstrumentRow({ instrument, accounts }: { instrument: PaymentInstrument
         <span className="instrument-kind">{KIND_LABEL[instrument.kind]}</span>
       </header>
       <footer className="instrument-meta">
+        {/* «Sin cuenta asociada» en el efectivo se lee como algo por declarar,
+            y no lo es: la plata en la mano no sale de ninguna cuenta. */}
         {account
           ? <span className="instrument-account">Sale de {account.name}</span>
-          : <span className="instrument-unlinked">Sin cuenta asociada</span>}
+          : instrument.kind === "cash"
+            ? <span className="instrument-account">No sale de ninguna cuenta</span>
+            : <span className="instrument-unlinked">Sin cuenta asociada</span>}
         {instrument.issuerName && <span>{instrument.issuerName}</span>}
         <button
           className="row-action"
