@@ -63,7 +63,7 @@ nada sale como «arreglado» sin que quitarlo ponga algo en rojo.
 | E14 `viewport-fit=cover` | ☑ `9a626d6` — sin él las zonas seguras valían 0 |
 | E8 Panorama desalineado | ☐ no reproducido |
 | E9 «Pago del próximo» sin fecha | ☑ `c0dfca0` — cada casilla dice su fecha; «Más adelante» |
-| E10 Barrido de pulido, ruta por ruta | **◐ EN CURSO** — 46 rutas, la última `0ca7e7c` |
+| E10 Barrido de pulido, ruta por ruta | **◐ EN CURSO** — 47 rutas, la última `1aa6590` |
 
 ## SIGUIENTE: E10 — barrido de pulido, una ruta por tick
 
@@ -71,9 +71,9 @@ Ya no quedan defectos reportados sin cerrar. El encargo pasa a pulido, en
 este orden, UNA ruta por tick y con datos REALES suyos:
 
 ~~`#gastos/movimientos`~~ ☑ `22683e1` · ~~`#gastos/categorias`~~ ☑ `dc6131e` ·
-~~`#gastos/presupuesto`~~ ☑ `1adb9fb` · **`#ingresos/movimientos` ← SIGUIENTE** · `#ingresos/movimientos` · `#ingresos/recurrentes` ·
-`#cuentas/resumen` · `#cuentas/medios` · `#metas` · `#credito/compromisos` ·
-`#credito/prestamos` · `#analisis/*` · `#settings/*`
+~~`#analisis/tendencias` con meses cerrados~~ ☑ `1aa6590` ·
+**`#gastos/movimientos` con reembolsos y repartos ← SIGUIENTE** ·
+`#analisis/compras` con seis meses sembrados · `#settings/*`
 
 En cada una, y en ese orden de importancia:
 
@@ -361,6 +361,42 @@ derrumbe y era el día en que empezó a registrar. `netWorthCompositionTrend`
 gana `observed` desde el ancla más temprana de cuentas, tarjetas O préstamos
 —una tarjeta basta para que haya balance—. Con esto, ninguna serie de
 Análisis presenta ya como cero los meses en que la app no sabía nada.
+
+### `#analisis/tendencias` con meses cerrados — CERRADA, `1aa6590`, NO LA REHAGAS
+
+Sembré **siete meses cerrados** en su libro (feb–ago 2026, sueldo y tres
+gastos por mes) y abrí Tendencias en horizonte **Año**, que es el estado que
+nunca se había ejercido: con un solo mes de datos los paneles se negaban con
+«Se necesitan al menos meses completos».
+
+**La cifra:** la composición del año imprimía «Transporte · **S/ 6.70 · 0%**»
+—el monto al lado desmintiendo al porcentaje— y las cuatro partes impresas
+sumaban **99 %**. El valor real es 0,034 %.
+
+Cero y cien no son cifras redondeadas, son **afirmaciones**: nada y todo. El
+redondeo no tiene permiso para hacerlas cuando el valor no las cumple.
+`sharePercentLabel` (`src/data/format.ts`) devuelve «<1%» y «>99%» en esos dos
+bordes, con sus espejos negativos «>-1%» y «<-99%», y redondea en todo el
+resto del recorrido.
+
+Aplicado en los trece sitios que imprimen una parte: la dona entera (centro,
+leyenda, etiqueta accesible y tabla para lector de pantalla), la leyenda de
+`Charts.tsx`, el gasto y el fijo de la tira del mes, y en Análisis el gasto
+acumulado, los ingresos, el margen, el medio principal y el día de mayor
+gasto. El Kit va con la app.
+
+**Comprobado** en `src/data/__tests__/share-percent-label.test.ts` (6 casos,
+incluida la cifra medida) y en la ruta real con
+`a-share-with-money-in-it-is-never-printed-as-zero-percent`. **Mutante que lo
+mata:** volver a `Math.round` en la leyenda de la dona.
+
+**La trampa del check, y costó un intento:** la dona agrupa de la **quinta**
+categoría en adelante en «Otros», así que una migaja sembrada en el libro de
+la demo —que tiene muchas categorías— se escondía en ese bucket y el estado
+no se ejercía. El libro de Gonzalo tiene cuatro categorías y la cuarta es la
+migaja. El check deja el libro con pocos gastos antes de medir. Escrito aquí
+porque es la misma familia de siempre: **un check que pasa sin ejercer el
+estado**.
 
 ### `#inicio/calendario` con eventos — CERRADA, `d930877`, NO LA REHAGAS
 
