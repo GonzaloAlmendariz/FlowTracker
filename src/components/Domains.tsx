@@ -692,7 +692,11 @@ function CreditCostRow({ cost }: { cost: CreditCostView }) {
         <dl className="cost-figures">
           <div><dt>Tasa</dt><dd>{cost.rateLabel}</dd></div>
           <div><dt>Interés de un mes</dt><dd>{cost.monthlyInterestLabel}</dd></div>
-          {cost.minimumLabel && <div><dt>Pago mínimo</dt><dd>{cost.minimumLabel}</dd></div>}
+          {/* Sin pago mínimo declarado, la fila PERDÍA en silencio la línea
+              más útil de todas —«pagando solo el mínimo»— y nadie sabía qué
+              faltaba para recuperarla. La fila de arriba ya sabe decir
+              «Tasa · Sin declarar»; ésta no lo decía. */}
+          <div><dt>Pago mínimo</dt><dd>{cost.minimumLabel ?? <span className="cost-missing">Sin declarar</span>}</dd></div>
           {cost.payoffLabel && (
             <div>
               <dt>Pagando solo el mínimo</dt>
