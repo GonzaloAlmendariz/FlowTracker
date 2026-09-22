@@ -63,7 +63,7 @@ nada sale como «arreglado» sin que quitarlo ponga algo en rojo.
 | E14 `viewport-fit=cover` | ☑ `9a626d6` — sin él las zonas seguras valían 0 |
 | E8 Panorama desalineado | ☐ no reproducido |
 | E9 «Pago del próximo» sin fecha | ☑ `c0dfca0` — cada casilla dice su fecha; «Más adelante» |
-| E10 Barrido de pulido, ruta por ruta | **◐ EN CURSO** — 34 rutas, la última `1f69d69` |
+| E10 Barrido de pulido, ruta por ruta | **◐ EN CURSO** — 35 rutas, la última `a9e7ae1` |
 
 ## SIGUIENTE: E10 — barrido de pulido, una ruta por tick
 
@@ -361,6 +361,24 @@ derrumbe y era el día en que empezó a registrar. `netWorthCompositionTrend`
 gana `observed` desde el ancla más temprana de cuentas, tarjetas O préstamos
 —una tarjeta basta para que haya balance—. Con esto, ninguna serie de
 Análisis presenta ya como cero los meses en que la app no sabía nada.
+
+### `#cuentas/medios` — CERRADA, `a9e7ae1`, NO LA REHAGAS
+
+La ruta en sí está bien —cada medio se edita desde su fila, el selector
+ofrece «Sin asociar», el campo es opcional de verdad—, pero la relación que
+declara NO llegaba a ningún sitio: `instrumentAccount` está exportada y
+probada y sólo la tocaba su propio archivo de pruebas. Al registrar, el
+diálogo pedía la cuenta aparte y el rótulo decía que el medio era
+«independiente de la cuenta». Ahora el medio mueve la cuenta que declara.
+
+**La lección, tercera vez que aparece:** un selector exportado, probado y
+sin llamadas es una feature que no existe. Vale un `grep` de cada selector
+público contra `src/` fuera de `__tests__`.
+
+**Y el check no comprobaba nada a la primera:** la cuenta ya era la que el
+medio declara, así que no distinguía «la movió» de «ya estaba». Cuando un
+check verifica un CAMBIO, hay que dejar el estado inicial distinto a
+propósito.
 
 ### `#credito/prestamos` — CERRADA, `1f69d69`, NO LA REHAGAS
 
@@ -683,7 +701,7 @@ npx --yes wrangler@4.113.0 d1 execute flowtracker-sync --remote \
 - Cadena de paddings a 390 en Crédito: 16 + 24 + 16 + 16 = **72 por lado**.
 - Tira de subpestañas en Análisis a 390: **449 → 390**; su contenido mide 939.
 - Suites: **876 unitarias** en 75 archivos, **39 del relay**. `qa:phone` **23
-  checks**, `qa:behavior` **74**, `qa:hogar` **15**, `qa:kit` **31**, `qa:a11y` **118**, `qa:empty` **5**, `qa:respiro` 1.
+  checks**, `qa:behavior` **75**, `qa:hogar` **15**, `qa:kit` **31**, `qa:a11y` **118**, `qa:empty` **5**, `qa:respiro` 1.
 - `#gastos/movimientos` a 402 con su documento real: primer gasto y=1065 →
   **765**; cabecera 412 → 253; grupo vacío 210 → 69.
 - Botón deshabilitado, contraste compuesto: **1.0 en claro** y 15.86 en oscuro
