@@ -229,6 +229,28 @@ try {
     reciencreada.seleccionada?.includes("Mascota") && reciencreada.sigueElFormulario && guardado.movimientoUsaLaNueva,
     { ...reciencreada, ...guardado });
 
+  /* Y la taxonomía dice SI CADA SUBCATEGORÍA SE USA, no de qué tipo es.
+     Con el libro real de Gonzalo, las nueve filas de #gastos/categorias
+     repetían «Subcategoría de gasto» en su única línea secundaria: un texto
+     constante donde cabía el hecho que decide qué se puede hacer con ella
+     —retirarla exige no tener movimientos, y sólo se descubría intentándolo—.
+     Se comprueba con la subcategoría que el paso anterior acaba de estrenar:
+     «Mascota» tiene exactamente un movimiento, y la línea VARÍA entre filas
+     (un texto constante volvería a pasar una aserción que sólo mirase una). */
+  await page.goto(`${baseUrl}/#gastos/categorias`, { waitUntil: "networkidle" });
+  await page.waitForTimeout(300);
+  const taxonomia = await page.evaluate(() => {
+    const filas = [...document.querySelectorAll(".category-plan-row.taxonomy-row")].map((fila) => ({
+      nombre: fila.querySelector("strong")?.textContent?.trim(),
+      dice: fila.querySelector("div > span")?.textContent?.trim()
+    }));
+    return { filas, distintos: [...new Set(filas.map((f) => f.dice))].length, mascota: filas.find((f) => f.nombre === "Mascota")?.dice };
+  });
+  record("taxonomy-row-declares-usage",
+    taxonomia.mascota === "1 movimiento" && taxonomia.distintos > 1
+      && taxonomia.filas.every((f) => f.dice && /movimiento|Sin movimientos/.test(f.dice)),
+    { mascota: taxonomia.mascota, distintos: taxonomia.distintos, filas: taxonomia.filas.length, muestra: taxonomia.filas.slice(0, 4) });
+
   await page.goto(`${baseUrl}/#credito/resumen`, { waitUntil: "networkidle" });
   await page.getByRole("button", { name: /Personalizar/ }).first().click();
   const campoApertura = page.getByLabel(/^Deuda inicial de .* en PEN$/).first();
