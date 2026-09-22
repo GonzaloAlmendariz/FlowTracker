@@ -495,6 +495,13 @@ export interface InstallmentPlan {
   interestMinor: Minor;
   remainingMinor: Minor; // still to be billed
   nextDueMonth?: string; // YYYY-MM of the next quota, if any
+  /* Cuándo se PAGA esa cuota, que es otra fecha. `nextDueMonth` es el mes en
+     que se FACTURA, y con un cierre y un pago en meses distintos —Mastercard
+     Platinum cierra el 4 y paga el 1— la cuota del estado de octubre se paga
+     el 1 de noviembre. La fila decía «Próxima: oct. 26» a secas, que es justo
+     la ambigüedad que se cerró en el resto de Crédito: allí cada cifra dice
+     su fecha de pago y ésta se había quedado sin ella. */
+  nextPaidOn?: string; // YYYY-MM-DD
 }
 
 // What already-agreed installments will bill, month by month.
@@ -566,7 +573,8 @@ export const installmentOutlook = (
         financedMinor: charges.reduce((sum, charge) => sum + charge.amountMinor, 0),
         interestMinor,
         remainingMinor,
-        nextDueMonth: pending[0] ? monthKeyOf(pending[0].billedOn) : undefined
+        nextDueMonth: pending[0] ? monthKeyOf(pending[0].billedOn) : undefined,
+        nextPaidOn: pending[0] ? dueDateForClose(pending[0].billedOn, card.dueDay) : undefined
       });
       if (remainingMinor !== 0) addToTotals(committedMinorByCurrency, currency, remainingMinor);
       if (pending.length) addToTotals(interestMinorByCurrency, currency, Math.round((interestMinor * pending.length) / charges.length));

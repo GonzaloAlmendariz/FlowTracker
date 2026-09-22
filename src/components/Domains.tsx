@@ -730,7 +730,12 @@ function InstallmentPlanRow({ plan }: { plan: InstallmentPlanView }) {
       <footer className="plan-meta">
         <span>{plan.progressLabel}</span>
         <span>{plan.perInstallmentLabel} al mes</span>
-        {plan.nextDueLabel && <span>Próxima: {plan.nextDueLabel}</span>}
+        {/* Dice cuándo se PAGA, como el resto de Crédito desde `c0dfca0`.
+            «Próxima: oct. 26» nombraba el mes del ESTADO, y con un cierre y
+            un pago en meses distintos —cierra el 4, paga el 1— esa cuota se
+            paga el 1 de noviembre: un mes de diferencia en la única fecha
+            que la fila daba. */}
+        {plan.nextDueLabel && <span>Próxima: {plan.nextPaidOn ? `se paga el ${withDate(dateLabel, plan.nextPaidOn)}` : plan.nextDueLabel}</span>}
         <span className="plan-card">{plan.cardName}</span>
         {plan.interestFree ? <span className="plan-free">Sin intereses</span> : plan.interestLabel && <span>Interés {plan.interestLabel}</span>}
       </footer>
