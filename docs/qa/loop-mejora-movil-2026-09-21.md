@@ -1,7 +1,7 @@
 # Loop de mejora móvil — estado al 2026-09-21
 
-**EN PAUSA.** Gonzalo: «Voy a reiniciar, pausemos». No se relanza el reloj hasta
-que él lo pida; cuando lo pida, la cadencia que eligió es **60 s**.
+**REANUDADO** el 2026-09-21 por pedido suyo. Cadencia **60 s**, elegida por él.
+Sólo él lo detiene.
 
 Este archivo vive en el repositorio y no en el scratchpad porque el scratchpad
 **no sobrevive a un reinicio de la app** — se perdió uno entero hoy.
@@ -36,10 +36,42 @@ nada sale como «arreglado» sin que quitarlo ponga algo en rojo.
 | E5 Perfil compartido, popover | ☑ `a47a32a` — en teléfono va en línea |
 | E6 Cortado a la derecha | ☑ `643f589` — la tira medía 449 en 390 |
 | E7a Invitación, servidor | ☑ `f4e60c2` — permiso sobre el documento del dueño, no una copia |
-| **E7b Invitación, navegador** | **◐ `865f7c3` — SIGUIENTE** |
+| **E7b Invitación, navegador** | ◐ `865f7c3` — a medias, su check ROJO a propósito |
+| E11 Cortado por la derecha en iOS | **☐ SIGUIENTE** — reproducido, no diagnosticado |
+| E12 Botón principal sin relleno | ☑ `020057f` — fuera de `.app-shell` no pintaba nada |
+| E13 Botón deshabilitado ilegible | ☑ `9a626d6` — contraste 1.0 en tema claro |
+| E14 `viewport-fit=cover` | ☑ `9a626d6` — sin él las zonas seguras valían 0 |
 | E8 Panorama desalineado | ☐ no reproducido |
 | E9 «Pago del próximo» sin fecha | ☐ no empezada |
 | E10 Barrido móvil del resto | ☐ no empezada |
+
+## SIGUIENTE: E11 — la pantalla cortada por la derecha, EN iOS
+
+Reproducido por fin, en el simulador y confirmado por él con su propia
+captura: en Inicio, con sesión iniciada, **toda la interfaz sale cortada por
+la derecha** — el «+» de la barra a medias, «Septiembre 202…» cortado, la
+tarjeta saliéndose— y el contenido arranca ~33 px del borde izquierdo en vez
+de ~16.
+
+Lo que YA está descartado, no lo repitas:
+
+- **No es `viewport-fit=cover`.** Se quitó, se recargó en el simulador y el
+  corte seguía idéntico. Se restauró porque es correcto para modo app.
+- **No se reproduce en Chromium** a 402×874 con sesión sembrada:
+  `documentElement.scrollWidth` = 402, `body.scrollWidth` = 402, y ningún
+  elemento sin contener excede el visor. Es propio de iOS.
+
+Por dónde seguir: el desplazamiento constante hacia la izquierda sugiere que
+el armazón es más ANCHO que el visor y está centrado o desplazado, no que un
+hijo suelto se salga. Mirar `.app-shell` y `.topbar`: anchos en `vw`, `min-width`,
+y cualquier `position: fixed` con `left/right` — recordar que en Análisis la
+tira de subpestañas medía 449 en un visor de 390 con `left:0; right:0`, que es
+el mismo síntoma y nunca se explicó del todo, sólo se le puso un tope.
+
+Hallazgo si: se identifica el elemento cuyo ancho excede
+`documentElement.clientWidth` EN EL APARATO. Como no hay consola, la vía es
+pintar la medición en la propia página (un bloque temporal con los números) o
+ir tapando candidatos con una regla y recargar.
 
 ## E7b — dónde quedó exactamente
 
@@ -80,11 +112,31 @@ Visa Clásica (cierra 21, paga 15): una deuda del 20-set se paga el 15-oct y una
 del 22-set el 15-nov, y las dos salen en «pago del próximo».
 `nextStatementAccruing` es un RESIDUO, no «lo que cobra el siguiente cierre».
 
+## El simulador de iOS: cómo usarlo (destapa lo que Chromium no)
+
+Está adjunto (iPhone 17, **402×874 puntos**, origen arriba a la izquierda) y la
+app ya está **añadida a la pantalla de inicio**: su icono está en (340, 227) y
+se abre en modo app, sin barras de Safari. `open_url` abre Safari, no la app.
+
+- Servir la app CON su API: `npx wrangler@4.113.0 dev --config wrangler.jsonc
+  --port 4200 --local` en segundo plano. El simulador entra por
+  `http://localhost:4200`.
+- **Los gates NO corren contra `wrangler dev`**: fallan por la API real, que no
+  es lo que miden. Para los gates, `npx vite preview --port 4201 --strictPort`.
+- No hay consola ni `inspect` disponible en el simulador: lo que se mide, se
+  mide en Chromium o se pinta en la página.
+- El icono guardado conserva el HTML viejo hasta que el service worker se
+  actualiza. Si un cambio no aparece, borrar el icono y volver a añadirlo.
+
 ## Cifras que no conviene volver a medir
 
 - Cadena de paddings a 390 en Crédito: 16 + 24 + 16 + 16 = **72 por lado**.
 - Tira de subpestañas en Análisis a 390: **449 → 390**; su contenido mide 939.
 - Suites: **813 unitarias** en 64 archivos, **39 del relay**.
+- Botón deshabilitado, contraste compuesto: **1.0 en claro** y 15.86 en oscuro
+  antes; **5.48 y 7.36** después.
+- Botón habilitado fuera de `.app-shell` antes del arreglo: `background-color:
+  rgba(0,0,0,0)`, `background-image: none`, `--btn-hue: ""`.
 
 ## Pendiente que sólo puede hacer él
 
@@ -99,7 +151,7 @@ remoto**. Sin ella la invitación no sirve en producción.
 cd /Users/gonzaloalmendariz/Documents/FlowTracker && npm run cloudflare:deploy
 ```
 
-Hay **10 commits sin publicar**.
+Hay **14 commits sin publicar**.
 
 Y sigue pendiente su puerta humana para pasar ADR-0010 —con su Enmienda 1— de
 «propuesto» a «aceptado».
@@ -119,3 +171,11 @@ Y sigue pendiente su puerta humana para pasar ADR-0010 —con su Enmienda 1— d
 - Los correos del e2e se reutilizan entre checks: una colisión deja un paso
   entero sin ejecutarse y el fallo aparece tres pasos después.
 - La terminal de Gonzalo abre en `~`: todo comando lleva el `cd` completo.
+- **Probar en un solo tema esconde defectos enteros**: el botón deshabilitado
+  tenía contraste 1.0 en claro y 15.86 en oscuro, y las pruebas sembraban
+  oscuro. El simulador arranca en claro y lo destapó en el primer vistazo.
+- **Arreglar la primera regla que aparece en el grep no basta**: el botón tenía
+  DOS reglas y ganaba la segunda. Enumerar las reglas que de verdad le aplican
+  al elemento, no buscar por nombre en el archivo.
+- Un atajo `background` con un `var()` vacío dentro se invalida ENTERO y deja
+  el elemento sin relleno. Separar `background-color` de `background-image`.
