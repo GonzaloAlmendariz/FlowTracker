@@ -1134,8 +1134,17 @@ function AnalysisView({ tab, doc, monthKey, transactions, categories, netWorth, 
   const indicatorAverageMinor = averageMonthlyExpense(doc_)[analysisCurrency] ?? 0;
   const indicatorExpensePercent = indicatorIncomeMinor > 0 ? Math.round((indicatorExpenseMinor / indicatorIncomeMinor) * 100) : 0;
   const indicatorSavingsPercent = indicatorIncomeMinor > 0 ? Math.round((Math.max(0, indicatorAvailableMinor) / indicatorIncomeMinor) * 100) : 0;
-  const indicatorCoverageMonths = indicatorAverageMinor > 0 && indicatorBalanceMinor > 0 ? indicatorBalanceMinor / indicatorAverageMinor : 0;
-  const indicatorCoverageDays = indicatorAverageMinor > 0 && indicatorBalanceMinor > 0 ? Math.floor(indicatorBalanceMinor / (indicatorAverageMinor / 30)) : 0;
+  /* La cobertura de la casilla es la MISMA que la del panel de liquidez, y
+     ahora sale del mismo sitio. Se calculaba aparte contra
+     `averageMonthlyExpense`, que promedia sobre los meses CON datos —incluido
+     el mes en curso, a medio transcurrir—. Con el libro de prueba de la demo, un
+     único gasto de S/ 6.70 en el único mes registrado daba un «promedio
+     mensual» de S/ 6.70, y la pantalla anunciaba «Tu saldo cubre 92.9 meses ·
+     ≈ 2786 días» mientras dos paneles más abajo decía «Cobertura actual · Sin
+     base». `expenseCoverageTrend` ya excluye el mes incompleto de su propia
+     base —está escrito en su comentario— y ésa es la regla que manda. */
+  const indicatorCoverageMonths = currentCoverage?.coverageMonths ?? null;
+  const indicatorCoverageDays = indicatorCoverageMonths == null ? null : Math.floor(indicatorCoverageMonths * 30);
   const hourBuckets = expensesByHour(doc_, monthKey, analysisCurrency);
   const groupBudgets = budgetPulseByGroup(doc_, monthKey, baseCurrency);
   const budgetTotalMinor = doc.preferences.monthlyExpenseBudgetMinor ?? 0;

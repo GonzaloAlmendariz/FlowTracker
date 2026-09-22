@@ -7,7 +7,7 @@
 
 import type { ProfileDocument } from "../data/model";
 import { factOr, formatMoney, type Minor } from "../data/money";
-import { averageMonthlyExpense, balancesByCurrency, currentStatementBalance, netWorthByCurrency, totals } from "../data/selectors";
+import { averageMonthlyExpense, balancesByCurrency, closedExpenseMonths, currentStatementBalance, netWorthByCurrency, totals } from "../data/selectors";
 
 export const GUIDANCE_DISCLAIMER = "Guía informativa basada en tus propios datos. No es asesoría financiera licenciada.";
 
@@ -80,8 +80,14 @@ export function guidance(doc: ProfileDocument, monthKey: string, currency = "PEN
     });
   }
 
-  // Burn rate + runway
-  if (avgMonthly > 0) {
+  /* Ritmo y cobertura, sólo con un mes CERRADO del que promediar.
+     Con el libro de prueba de la demo —un gasto de S/ 6.70 en el único mes
+     registrado, que además sigue abierto— estos dos indicadores decían
+     «~2786 días» y «92.9 meses» mientras el panel de liquidez de la misma
+     pantalla declaraba «Sin base». Si no hay de dónde promediar, el
+     indicador dice eso y no una cifra. */
+  const baseDeMeses = closedExpenseMonths(doc, currency).length;
+  if (avgMonthly > 0 && baseDeMeses > 0) {
     const dailyBurn = avgMonthly / 30;
     const runwayDays = balance > 0 ? Math.floor(balance / dailyBurn) : 0;
     items.push({
@@ -100,6 +106,14 @@ export function guidance(doc: ProfileDocument, monthKey: string, currency = "PEN
       value: months,
       detail: "La cobertura del saldo expresada en meses.",
       formula: "Saldo líquido ÷ gasto promedio mensual."
+    });
+  } else if (balance > 0) {
+    items.push({
+      id: "runway",
+      label: shared ? "Cobertura del saldo de la casa" : "Cobertura de tu saldo",
+      value: "—",
+      detail: "Hace falta un mes cerrado con gasto para promediar; el mes en curso no se promedia a sí mismo.",
+      formula: "Saldo líquido ÷ (gasto promedio mensual ÷ 30), con al menos un mes cerrado."
     });
   }
 

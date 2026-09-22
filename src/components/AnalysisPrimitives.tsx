@@ -79,8 +79,14 @@ export interface AnalysisIndicatorsSnapshot {
   averageExpenseLabel: string;
   expensePercent: number;
   savingsPercent: number;
-  coverageMonths: number;
-  coverageDays: number;
+  /* `null` quiere decir SIN BASE, y no es lo mismo que cero. El promedio
+     mensual de gasto necesita al menos un mes financiero cerrado: el mes en
+     curso, a medio transcurrir, no puede promediarse a sí mismo. Sin esa
+     distinción, un solo gasto del primer día daba «tu saldo cubre 92.9
+     meses» mientras el panel de liquidez, dos bloques más abajo, decía
+     «Cobertura actual · Sin base». */
+  coverageMonths: number | null;
+  coverageDays: number | null;
 }
 
 export interface AnalysisDebtHealthRow {
@@ -170,8 +176,9 @@ function AnalysisFinancialPulse({ snapshot, shared = false }: { snapshot: Analys
     { id: "expense", label: "Gasto devengado", value: snapshot.expenseLabel, percent: snapshot.expensePercent },
     { id: "available", label: "Saldo del mes", value: snapshot.availableLabel, percent: snapshot.savingsPercent }
   ];
-  const visibleCoverageMonths = Math.min(12, Math.max(1, Math.ceil(snapshot.coverageMonths)));
-  const coverageBlocks = Array.from({ length: visibleCoverageMonths }, (_, index) => Math.max(0, Math.min(1, snapshot.coverageMonths - index)));
+  const coverageMonths = snapshot.coverageMonths;
+  const visibleCoverageMonths = coverageMonths == null ? 0 : Math.min(12, Math.max(1, Math.ceil(coverageMonths)));
+  const coverageBlocks = Array.from({ length: visibleCoverageMonths }, (_, index) => Math.max(0, Math.min(1, (coverageMonths ?? 0) - index)));
 
   return (
     <div className="guidance-overview">
@@ -199,12 +206,15 @@ function AnalysisFinancialPulse({ snapshot, shared = false }: { snapshot: Analys
           <span className="guidance-icon is-large" aria-hidden="true"><IconWallet size={18} /></span>
         </header>
         <div className="guidance-coverage-value">
-          <strong>{snapshot.coverageMonths.toFixed(1)}</strong><span>meses</span>
-          <small>≈ {snapshot.coverageDays} días</small>
+          {coverageMonths == null
+            ? <><strong>—</strong><span>sin base</span><small>hace falta un mes cerrado con gasto para promediar</small></>
+            : <><strong>{coverageMonths.toFixed(1)}</strong><span>meses</span><small>≈ {snapshot.coverageDays} días</small></>}
         </div>
-        <div className="guidance-coverage-blocks" role="img" aria-label={`${snapshot.coverageMonths.toFixed(1)} meses de cobertura del saldo actual`}>
-          {coverageBlocks.map((fill, index) => <span key={index} style={{ "--coverage-fill": fill } as CSSProperties} />)}
-        </div>
+        {coverageMonths != null && (
+          <div className="guidance-coverage-blocks" role="img" aria-label={`${coverageMonths.toFixed(1)} meses de cobertura del saldo actual`}>
+            {coverageBlocks.map((fill, index) => <span key={index} style={{ "--coverage-fill": fill } as CSSProperties} />)}
+          </div>
+        )}
         <dl className="guidance-coverage-facts">
           <div><dt>Saldo líquido</dt><dd>{snapshot.liquidBalanceLabel}</dd></div>
           <div><dt>Gasto promedio</dt><dd>{snapshot.averageExpenseLabel === "—" ? "—" : `${snapshot.averageExpenseLabel}/mes`}</dd></div>
