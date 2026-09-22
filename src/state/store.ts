@@ -23,6 +23,7 @@ import {
   type Profile,
   type ProfileKind,
   type ProfileDocument,
+  type Installments,
   type Loan,
   type PaymentInstrument,
   type RecurringRule,
@@ -627,6 +628,12 @@ export class FlowStore {
     instrument:
       | { method: "debit"; accountId: string; instrumentId?: string }
       | { method: "credit"; cardId: string; cardCurrency?: string };
+    /** El plan de cuotas de la tarjeta de quien adelanta. Va sólo en la pierna
+     *  PRIVADA: es su banco el que reparte los cargos, y el libro de la casa
+     *  no conoce —ni debe conocer— el estado de cuenta de nadie. Sin esto, una
+     *  lavadora en doce se guardaba como un cargo único y su tarjeta pedía la
+     *  compra entera el mes siguiente. */
+    installments?: Installments;
     /** Name the medium in the SHARED book: «esto lo pagó la Visa de Gonzalo».
      *
      *  Off unless asked, and that is the ADR's rule, not caution on my part.
@@ -730,6 +737,7 @@ export class FlowStore {
             kind: "expense", amountMinor: input.amountMinor, date: input.date, time: input.time, note: input.note,
             paymentMethod: "credit", cardId: instrument.cardId, cardCurrency: instrument.cardCurrency,
             categoryId: privateCategoryId as string, behavior: input.behavior,
+            ...(input.installments ? { installments: input.installments } : {}),
             advanceFor: input.sharedProfileId, ...(forHousehold ? { forHousehold } : {})
           };
       const privateCheck = validateMovement(privateLeg, { ...privateBase, categories: privateCategories ?? privateBase.categories });

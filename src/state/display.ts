@@ -5,7 +5,7 @@
 // are shown in major units (display only); the store keeps integer-minor truth.
 
 import { colorVar, iconComponentFor } from "../visual-kit/categoryVisual";
-import type { Cadence, Category, CategoryGroup, IncomeKind, IncomeSource, Installments, PaymentMedium, ProfileDocument, Split } from "../data/model";
+import type { Cadence, Category, CategoryGroup, CreditCard, IncomeKind, IncomeSource, Installments, PaymentMedium, ProfileDocument, Split } from "../data/model";
 import { cardCurrencies, dailyTrend, instrumentOf, ledgerCurrency, movementCurrency, monthlyTrend as monthlyTrendSelector, statementCloseOf, totals as totalsSelector } from "../data/selectors";
 import { addMonths, datesInRange, financialMonthToDate, todayISO } from "../data/dates";
 import { parseMoneyToMinor, toMajor, type Minor, NO_FIGURE } from "../data/money";
@@ -406,6 +406,30 @@ const buildSplit = (form: MovementForm, amountMinor: Minor, currency: string): S
   return { mode: "custom", shares };
 };
 
+/* El plan de cuotas que declaró la persona, con el mes en que empieza a
+ * facturarse. Vive aparte porque lo necesitan DOS escritores: el gasto
+ * ordinario y el adelanto de la casa. La lavadora de la casa se paga en doce
+ * igual que cualquier otra compra, y sin esto el adelanto la guardaba como un
+ * solo cargo. */
+export const installmentPlanOf = (
+  form: Pick<MovementForm, "installmentCount" | "installmentInterest" | "date">,
+  card: CreditCard | undefined,
+  currency: string
+): Installments | { error: string } | undefined => {
+  if (form.installmentCount == null || form.installmentCount < 2) return undefined;
+  // An empty interest field means "cuotas sin intereses": the quotas add up to the
+  // purchase amount and nothing extra is owed.
+  const raw = form.installmentInterest?.trim();
+  const interestMinor = raw ? parseMoneyToMinor(raw, currency) : 0;
+  if (interestMinor == null || interestMinor < 0) return { error: "Ingresa un interés válido, o déjalo vacío si son cuotas sin intereses." };
+  return {
+    count: form.installmentCount,
+    // The plan starts billing in the statement that first charges this purchase.
+    startMonth: (card ? statementCloseOf(form.date, card.closingDay) : form.date).slice(0, 7),
+    interestMinor: interestMinor > 0 ? interestMinor : undefined
+  };
+};
+
 // Build a store MovementInput from the dialog form. Expenses can be debit (from an
 // account) or credit (raising a card's debt); income lands in the chosen account.
 export const buildMovementInput = (form: MovementForm, doc: ProfileDocument): MovementInput | { error: string } => {
@@ -424,20 +448,9 @@ export const buildMovementInput = (form: MovementForm, doc: ProfileDocument): Mo
   if (form.paymentMethod === "credit") {
     if (!form.cardId) return { error: "Elige la tarjeta de crédito." };
     const card = doc.creditCards.find((candidate) => candidate.id === form.cardId);
-    let installments: Installments | undefined;
-    if (form.installmentCount != null && form.installmentCount >= 2) {
-      // An empty interest field means "cuotas sin intereses": the quotas add up to the
-      // purchase amount and nothing extra is owed.
-      const raw = form.installmentInterest?.trim();
-      const interestMinor = raw ? parseMoneyToMinor(raw, selectedCurrency ?? CUR) : 0;
-      if (interestMinor == null || interestMinor < 0) return { error: "Ingresa un interés válido, o déjalo vacío si son cuotas sin intereses." };
-      installments = {
-        count: form.installmentCount,
-        // The plan starts billing in the statement that first charges this purchase.
-        startMonth: (card ? statementCloseOf(form.date, card.closingDay) : form.date).slice(0, 7),
-        interestMinor: interestMinor > 0 ? interestMinor : undefined
-      };
-    }
+    const planned = installmentPlanOf(form, card, selectedCurrency ?? CUR);
+    if (planned && "error" in planned) return planned;
+    const installments = planned;
     const creditSplit = buildSplit(form, amountMinor, selectedCurrency ?? CUR);
     if (creditSplit && "error" in creditSplit) return creditSplit;
     return { kind: "expense", amountMinor, date: form.date, time, note, paymentMethod: "credit", cardId: form.cardId, cardCurrency: form.cardCurrency, categoryId: form.categoryId, behavior: form.behavior, installments, reimbursable: form.reimbursable || undefined, refundOf: form.refundOf, recurringRuleId: form.recurringRuleId, paidBy: form.paidBy || undefined, split: creditSplit };

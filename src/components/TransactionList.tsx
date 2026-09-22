@@ -117,6 +117,11 @@ export function TransactionList({ transactions, categories, emptyAction, emptyLa
                   {transaction.behavior && <> · <em>{transaction.behavior === "fixed" ? "Fijo" : "Flexible"}</em></>}
                   {transaction.paymentLabel && <> · <span className="pay-badge">{paymentPrefix}{transaction.paymentLabel}</span></>}
                   {distinctMedium && <> · <span className="pay-badge medium">{distinctMedium}</span></>}
+                  {/* Una compra en cuotas lo dice donde se registra. El plan ya viajaba
+                      hasta `DisplayTx` y ninguna fila lo pintaba: la lavadora de la casa
+                      en doce se leía «Crédito · Visa · S/ 1,800.00», idéntica a un cargo
+                      único, y había que irse a Crédito › Compromisos para saberlo. */}
+                  {(transaction.installmentCount ?? 0) >= 2 && <> · <span className="pay-badge">{transaction.installmentCount} cuotas</span></>}
                   {transaction.extraordinary && <> · <span className="pay-badge extra">Extraordinario</span></>}
                   {transaction.refund && <> · <span className="pay-badge refund">Reembolso</span></>}
                   {transaction.reimbursable && <> · <span className="pay-badge receivable">Me lo deben</span></>}

@@ -214,6 +214,17 @@ function ExpenseMovements({ doc, monthKey, transactions, categories, onAdd, onEd
   // go out — he asked to see it here. It carries its own type, so the two places that
   // TOTAL this month still exclude it: seeing it and counting it are different things.
   const expenses = transactions.filter((x) => x.type === "expense" || x.type === "household");
+  /* «Ver» y «contar» son distintos, y la pantalla lo decía mal: con un solo
+     adelanto para la casa, la casilla del mes daba «—» con el renglón «Aún no
+     registras ningún gasto este mes» mientras la casilla de al lado contaba
+     «1» y la lista de abajo enseñaba la fila. Medido con la lavadora de
+     S/ 1,800: dos casillas de la MISMA pantalla, una diciendo ninguno y otra
+     uno. El importe hace bien en excluirlo —es gasto de la casa, y así lo
+     manda ADR-0009—, así que lo que hay que arreglar es lo que se afirma. */
+  const paraLaCasa = expenses.filter((x) => x.type === "household" || Boolean(x.householdLabel)).length;
+  const soloParaLaCasa = paraLaCasa > 0
+    ? `${paraLaCasa} ${paraLaCasa === 1 ? "gasto" : "gastos"} de la casa`
+    : undefined;
   const fijos = expenses.filter((x) => x.behavior === "fixed");
   const flexibles = expenses.filter((x) => x.behavior !== "fixed");
   const [query, setQuery] = useState("");
@@ -241,9 +252,9 @@ function ExpenseMovements({ doc, monthKey, transactions, categories, onAdd, onEd
   return (
     <div className="domain-view" id="expenses-panel" role="tabpanel" aria-label="Movimientos de Gastos">
       <div className="domain-kpis">
-        <KpiTile label="Gasto del mes (devengado)" value={factOr(accrual !== 0, formatMoney(accrual, "PEN"))} detail={accrual !== 0 ? (shared ? "todo lo que gastó la casa, lo pagara quien lo pagara" : "débito + consumos a crédito") : (shared ? "La casa aún no registra ningún gasto este mes" : "Aún no registras ningún gasto este mes")} />
-        <KpiTile label="Fijo vs. flexible" value={factOr(accrual !== 0, `${accrual ? Math.round((fixed / accrual) * 100) : 0}% fijo`)} detail={accrual !== 0 ? `${formatMoney(fixed, "PEN")} fijo · ${formatMoney(flexible, "PEN")} flexible` : "Sin gastos no hay proporción que repartir"} />
-        <KpiTile label="Movimientos" value={String(expenses.length)} detail="Gastos registrados este mes" />
+        <KpiTile label="Gasto del mes (devengado)" value={factOr(accrual !== 0, formatMoney(accrual, "PEN"))} detail={accrual !== 0 ? (shared ? "todo lo que gastó la casa, lo pagara quien lo pagara" : "débito + consumos a crédito") : soloParaLaCasa ?? (shared ? "La casa aún no registra ningún gasto este mes" : "Aún no registras ningún gasto este mes")} />
+        <KpiTile label="Fijo vs. flexible" value={factOr(accrual !== 0, `${accrual ? Math.round((fixed / accrual) * 100) : 0}% fijo`)} detail={accrual !== 0 ? `${formatMoney(fixed, "PEN")} fijo · ${formatMoney(flexible, "PEN")} flexible` : soloParaLaCasa ? "Los gastos de la casa no entran en tu proporción" : "Sin gastos no hay proporción que repartir"} />
+        <KpiTile label="Movimientos" value={String(expenses.length)} detail={paraLaCasa > 0 ? `${paraLaCasa} ${paraLaCasa === 1 ? "es" : "son"} para la casa` : "Gastos registrados este mes"} />
       </div>
       <DomainPanel>
         <PanelHeading title="Gastos del mes">

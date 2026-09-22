@@ -238,15 +238,13 @@ record("household-dialog-offers-the-house-macrogroups",
   && !personales.some((name) => (gruposOfrecidos.grupos ?? []).some((offered) => offered.includes(name))),
   gruposOfrecidos);
 
-/* 8b · Las cuotas y «es de la casa» no se descartan en silencio.
+/* 8b · Un gasto de la casa pagado en cuotas conserva su plan.
  *      Su caso real, 2026-09-22: «la lavadora que pago a cuotas es un gasto
- *      de la casa que se pagó con mi tarjeta». El diálogo dejaba marcar las
- *      dos cosas, y `addHouseholdAdvance` no tiene campo de cuotas ni
- *      `App.tsx` se lo pasa: el 12 se tiraba. El adelanto quedaba como un
- *      solo cargo, así que la tarjeta pedía la compra entera el mes
- *      siguiente y el ciclo de la casa la fondeaba de golpe. Cómo DEBE
- *      leerse es decisión suya y está abierta; lo que no puede seguir es
- *      que el formulario acepte una instrucción que tira. */
+ *      de la casa que se pagó con mi tarjeta», y su instrucción: «claro que
+ *      se lleva las cuotas». El plan viaja sólo a la pierna PRIVADA —es su
+ *      banco el que reparte los cargos— y el libro de la casa registra la
+ *      lavadora entera, porque eso es lo que la casa recibió. Antes el 12 se
+ *      descartaba en silencio y su tarjeta pedía los S/ 1,800 del tirón. */
 const cuotasDeLaCasa = await (async () => {
   if (!gruposOfrecidos.hayInterruptor) return { saltado: "el perfil personal no ve casa" };
   const dialogo = paginaPersonal.getByRole("dialog");
@@ -259,18 +257,53 @@ const cuotasDeLaCasa = await (async () => {
   await dialogo.getByRole("radio", { name: /Vivienda y servicios/ }).click();
   await dialogo.getByRole("radio", { name: "Alquiler", exact: true }).click();
   await dialogo.getByRole("button", { name: "Guardar gasto" }).click();
-  await paginaPersonal.waitForTimeout(400);
-  return await paginaPersonal.evaluate(() => ({
-    sigueAbierto: Boolean(document.querySelector('[role="dialog"]')),
-    aviso: [...document.querySelectorAll('[role="dialog"] .field-error, [role="dialog"] [class*="error"]')]
-      .map((n) => n.textContent.trim()).filter(Boolean).join(" | "),
-    enLaCasa: (JSON.parse(localStorage.getItem("flowtracker.v3.profile.casa")).movements ?? []).filter((m) => m.note === "Lavadora").length,
-    enElSuyo: (JSON.parse(localStorage.getItem("flowtracker.v3.profile.yo")).movements ?? []).filter((m) => m.note === "Lavadora").length
-  }));
+  await paginaPersonal.waitForTimeout(500);
+  return await paginaPersonal.evaluate(() => {
+    const suyo = JSON.parse(localStorage.getItem("flowtracker.v3.profile.yo"));
+    const casa = JSON.parse(localStorage.getItem("flowtracker.v3.profile.casa"));
+    const enSuLibro = suyo.movements.find((m) => m.note === "Lavadora");
+    const enLaCasa = casa.movements.filter((m) => m.note === "Lavadora");
+    return {
+      guardado: Boolean(enSuLibro),
+      cuotas: enSuLibro?.installments?.count ?? null,
+      desdeElMes: enSuLibro?.installments?.startMonth ?? null,
+      conTarjeta: enSuLibro?.paymentMethod === "credit" && enSuLibro?.cardId === "visa",
+      paraLaCasa: enSuLibro?.advanceFor ?? null,
+      piernasEnLaCasa: enLaCasa.length,
+      montoEnLaCasa: enLaCasa.find((m) => m.kind === "expense")?.amountMinor ?? null,
+      // El libro de la casa no conoce el estado de cuenta de nadie.
+      cuotasEnLaCasa: enLaCasa.some((m) => m.installments != null)
+    };
+  });
 })();
-record("household-advance-refuses-to-drop-the-installment-plan",
-  Boolean(cuotasDeLaCasa.sigueAbierto) && /cuotas todavía no viajan al libro de la casa/.test(cuotasDeLaCasa.aviso ?? "")
-  && cuotasDeLaCasa.enLaCasa === 0 && cuotasDeLaCasa.enElSuyo === 0,
+/* Y se ve en la PANTALLA, que es lo que él pidió comprobar: el dato correcto
+   en `localStorage` no sirve de nada si la fila no lo dice. Antes la lavadora
+   en doce se leía «Crédito · Visa · S/ 1,800.00», idéntica a un cargo único.
+   Y las casillas de arriba se contradecían entre sí: «Aún no registras ningún
+   gasto este mes» con la fila de S/ 1,800 debajo y «Movimientos 1» al lado. */
+const enPantalla = gruposOfrecidos.hayInterruptor ? await (async () => {
+  await paginaPersonal.goto(`${baseUrl}/#gastos/movimientos`, { waitUntil: "networkidle" });
+  await paginaPersonal.waitForTimeout(700);
+  return await paginaPersonal.evaluate(() => {
+    const fila = [...document.querySelectorAll(".transaction-row")].find((f) => f.innerText.includes("Lavadora"));
+    const casillas = [...document.querySelectorAll(".domain-kpis .kpi-tile, .domain-kpis > *")].map((n) => n.innerText.replace(/\n/g, " · ").trim());
+    return { fila: fila?.innerText.replace(/\n/g, " ").replace(/\s+/g, " ").trim() ?? null, casillas };
+  });
+})() : { saltado: true };
+record("the-installment-plan-is-visible-on-the-expense-row",
+  /12 cuotas/.test(enPantalla.fila ?? "") && /Crédito · Visa/.test(enPantalla.fila ?? "")
+  && /S\/ 1,800.00/.test(enPantalla.fila ?? ""),
+  enPantalla.fila);
+record("the-month-tiles-do-not-deny-the-row-below-them",
+  (enPantalla.casillas ?? []).some((t) => /1 gasto de la casa/.test(t))
+  && !(enPantalla.casillas ?? []).some((t) => /Aún no registras ningún gasto/.test(t)),
+  enPantalla.casillas);
+
+record("a-house-expense-in-installments-keeps-its-plan",
+  cuotasDeLaCasa.guardado && cuotasDeLaCasa.cuotas === 12 && cuotasDeLaCasa.conTarjeta
+  && cuotasDeLaCasa.paraLaCasa === "casa" && /^\d{4}-\d{2}$/.test(cuotasDeLaCasa.desdeElMes ?? "")
+  && cuotasDeLaCasa.piernasEnLaCasa === 2 && cuotasDeLaCasa.montoEnLaCasa === 180000
+  && cuotasDeLaCasa.cuotasEnLaCasa === false,
   cuotasDeLaCasa);
 await personal.close();
 
