@@ -467,6 +467,10 @@ export interface InstallmentPlanView {
   /** True for a "cuotas sin intereses" plan: the quotas add up to the purchase price. */
   interestFree: boolean;
   nextDueLabel?: string;
+  /** Cuándo se PAGA esa cuota, en ISO. La pantalla lo formatea con el mismo
+   *  `dateLabel` que las demás fechas de Crédito, para que la misma fecha no
+   *  se lea «1 nov.» en un panel y «01-nov.» en el de al lado. */
+  nextPaidOn?: string;
 }
 
 export interface InstallmentMonthView {
@@ -532,7 +536,8 @@ export const commitmentsView = (doc: ProfileDocument, horizonMonths = 12, today 
       financedLabel: formatMoney(plan.financedMinor, plan.currency),
       interestLabel: plan.interestMinor > 0 ? formatMoney(plan.interestMinor, plan.currency) : undefined,
       interestFree: plan.interestMinor === 0,
-      nextDueLabel: plan.nextDueMonth ? monthLabelOf(plan.nextDueMonth) : undefined
+      nextDueLabel: plan.nextDueMonth ? monthLabelOf(plan.nextDueMonth) : undefined,
+      nextPaidOn: plan.nextPaidOn
     }))
   };
 };
