@@ -76,7 +76,8 @@ import {
   type LedgerOption,
   type MovementForm,
   type TrendHorizon,
-  type TrendPoint
+  type TrendPoint,
+  cycleFigureNaming
 } from "./state/display";
 import { accrualVsCash, cardViews, netWorthView, type AccrualCashView, type CurrencyAmount } from "./state/views";
 import { activeCurrencies, averageMonthlyExpense, convertDocumentTo, budgetPulseByGroup, cashTrajectory, categoryConcentration, expenseCoverageTrend, expensesByHour, fixedCommitments, goalFundingPace, incomeSourceConcentration, incomeTimingProfile, knownCashEventKindLabel, knownCashForecast, liquidBalancesByCurrency, monthComparison, monthlyCardFlow, monthlyCashLowPoints, monthlyCommitmentBurden, monthlyExpenseActivity, monthlyExpenseStructure, monthlyGoalFunding, monthlyIncomeStructure, monthlyMarginTrend, monthlySpendingDeviation, netWorthCompositionTrend, netWorthTrend, spendingByMedium, spendingDayConcentration, spendingPace, spendingPressureMatrix, totals as ledgerTotals, weeklyCashFlowProfile } from "./data/selectors";
@@ -752,6 +753,10 @@ function Household({ tab, doc, monthKey, members }: { tab: string; doc: ProfileD
             <HouseholdSplit
               ruleLabel={splitRuleLabel(doc, members, month.currency)}
               targetLabel={factOr(funding.targetMinor > 0, formatMoney(funding.targetMinor, month.currency))}
+              /* La decisión vive en `cycleFigureNaming`, pura y probada: la
+                 sonda de navegador no puede sembrar los tres estados. */
+              targetTitle={cycleFigureNaming(funding.plannedMinor, funding.actualMinor, (minor: number) => formatMoney(minor, month.currency)).title}
+              targetNote={cycleFigureNaming(funding.plannedMinor, funding.actualMinor, (minor: number) => formatMoney(minor, month.currency)).note}
               missingLabel={funding.missingMinor > 0 ? formatMoney(funding.missingMinor, month.currency) : "nada"}
               fundLabel={fund.fundMinor > 0 ? formatMoney(fund.fundMinor, month.currency) : undefined}
               unassignedLabel={houseIncome.amountMinor > 0 && funding.missingMinor > 0 ? formatMoney(houseIncome.amountMinor, houseIncome.currency) : undefined}

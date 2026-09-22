@@ -151,10 +151,17 @@ export interface HouseholdSplitRow {
  *  concepto». Ahora dice lo único que hace falta saber: cuánto le toca poner a
  *  cada uno según el plan, cuánto lleva puesto, y cuánto falta. Nadie debe: hay
  *  un número que falta. */
-export function HouseholdSplit({ rows, ruleLabel, targetLabel, missingLabel, fundLabel, unassignedLabel }: {
+export function HouseholdSplit({ rows, ruleLabel, targetLabel, targetTitle, targetNote, missingLabel, fundLabel, unassignedLabel }: {
   rows: readonly HouseholdSplitRow[];
   ruleLabel: string;
   targetLabel: string;
+  /** Cómo se llama la cifra que se reparte, porque NO siempre es un plan.
+   *  El objetivo es `max(planeado, gastado)`: cuando no hay plan, o cuando el
+   *  ciclo se pasó, quien manda es el gasto real. Llamarlo «Presupuesto del
+   *  ciclo» en ese caso nombra un plan que no gobierna la cifra — y planear
+   *  el gasto de la casa es justo lo que Gonzalo pidió y todavía no existe. */
+  targetTitle: string;
+  targetNote?: string;
   missingLabel: string;
   /** Lo que la casa ha ahorrado. Se queda ahí a propósito. */
   fundLabel?: string;
@@ -176,7 +183,7 @@ export function HouseholdSplit({ rows, ruleLabel, targetLabel, missingLabel, fun
         </p>
       )}
       <dl className="household-funding-totals">
-        <div><dt>Presupuesto del ciclo</dt><dd>{targetLabel}</dd></div>
+        <div><dt>{targetTitle}</dt><dd>{targetLabel}{targetNote && <small className="household-target-note">{targetNote}</small>}</dd></div>
         <div><dt>Pendiente de aportar</dt><dd>{missingLabel}</dd></div>
         {/* «La casa ha ahorrado» junto a «falta poner S/ 1,745» se lee como una
             contradicción: la plata estaba ahí de antes, nadie ahorró nada este
