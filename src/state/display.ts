@@ -42,8 +42,6 @@ export const INCOME_KIND_OPTIONS: { value: IncomeKind; label: string; extraordin
   { value: "bono", label: "Bono", extraordinary: true },
   { value: "otro", label: "Otro", extraordinary: false }
 ];
-const INCOME_KIND_LABEL = new Map(INCOME_KIND_OPTIONS.map((o) => [o.value, o.label]));
-export const incomeKindLabel = (k?: IncomeKind): string | undefined => (k ? INCOME_KIND_LABEL.get(k) : undefined);
 export const isExtraordinaryKind = (k?: IncomeKind): boolean => INCOME_KIND_OPTIONS.find((o) => o.value === k)?.extraordinary ?? false;
 
 // Label for a spending-by-medium key (from selectors.spendingByMedium).
@@ -229,8 +227,6 @@ export const displayTrendRange = (doc: ProfileDocument, months: number): TrendPo
     .filter((p) => p.currency === CUR)
     .map((p) => ({ month: monthLabel(p.month), income: toMajor(p.incomeMinor, CUR), expense: toMajor(p.expenseMinor, CUR) }));
 
-export const displayTrend = (doc: ProfileDocument): TrendPoint[] => displayTrendRange(doc, 6);
-
 // Selected-month anchored analytical window. Unlike the legacy trend selector,
 // this preserves zero-value days/months so the chart does not visually compress
 // time and every Mes / Semestre / Año summary describes the range on screen.
@@ -323,9 +319,6 @@ export const accountOptions = (doc: ProfileDocument): LedgerOption[] =>
   doc.accounts.filter(liveVisible).map((a) => ({ id: a.id, name: a.bankName ? `${a.name} · ${a.bankName}` : a.name, emoji: a.emoji, currency: a.currency }));
 export const cardOptions = (doc: ProfileDocument): LedgerOption[] =>
   doc.creditCards.filter(liveVisible).flatMap((c) => cardCurrencies(c).map((currency) => ({ id: c.id, name: c.name, emoji: c.emoji, currency })));
-export const goalOptions = (doc: ProfileDocument): LedgerOption[] =>
-  doc.savingsGoals.filter(liveVisible).map((g) => ({ id: g.id, name: g.name, emoji: g.emoji, currency: g.currency }));
-
 export interface MovementForm {
   description: string;
   amount: string; // raw user string
