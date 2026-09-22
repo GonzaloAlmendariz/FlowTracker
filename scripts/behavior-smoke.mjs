@@ -446,6 +446,29 @@ try {
      saldo inicial de las tarjetas y no hay consumo registrado que dibujar.
      Se comprueban los dos lados — con la demo los gráficos se pintan, y
      recortando el libro a cero consumos el panel se declara vacío. */
+  /* La cara de cada tarjeta del carrusel DICE SU NOMBRE y no inventa un
+     número. Mostraba «•••• •••• •••• 7371» con el formato enmascarado que
+     la gente lee como los cuatro últimos dígitos de su tarjeta real, y esos
+     dígitos salían de trocear el identificador interno: `acc-cash` daba
+     «0000». El modelo no guarda ningún número de tarjeta. Peor, el nombre
+     NO se mostraba, así que las dos tarjetas Scotiabank de Gonzalo sólo se
+     distinguían por el número inventado. */
+  await page.goto(`${baseUrl}/#inicio/tarjetas`, { waitUntil: "networkidle" });
+  await page.waitForTimeout(600);
+  const carrusel = await page.evaluate(() => {
+    const doc = JSON.parse(localStorage.getItem(`flowtracker.v3.profile.${JSON.parse(localStorage.getItem("flowtracker.v3.registry")).activeProfileId}`));
+    const nombres = [...doc.creditCards, ...doc.accounts].filter((x) => x.deletedAt == null).map((x) => x.name);
+    const caras = [...document.querySelectorAll(".money-card")].map((n) => n.innerText.replace(/\n/g, " · "));
+    return {
+      caras: caras.length,
+      conNumeroInventado: caras.filter((t) => /•••/.test(t)).length,
+      sinNombre: caras.filter((t) => !nombres.some((nombre) => t.includes(nombre))).length,
+      muestra: caras.slice(0, 2)
+    };
+  });
+  record("card-face-names-itself-and-invents-no-number",
+    carrusel.caras > 0 && carrusel.conNumeroInventado === 0 && carrusel.sinNombre === 0, carrusel);
+
   await page.goto(`${baseUrl}/#analisis/credito-metas`, { waitUntil: "networkidle" });
   await page.waitForTimeout(500);
   const conConsumos = await page.evaluate(() => ({
