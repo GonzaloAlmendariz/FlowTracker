@@ -27,6 +27,9 @@ import { sembrarSesion } from "./lib/qa-session.mjs";
 const args = process.argv.slice(2);
 const baseUrl = args.find((a) => a.startsWith("http")) ?? "http://127.0.0.1:4202";
 const hogar = args.includes("--hogar");
+/* El tema oscuro no es el claro con otros colores: resuelve contrastes,
+   sombras y bordes por su cuenta, y TODOS los gates corren en claro. */
+const oscuro = args.includes("--oscuro");
 const docIndex = args.indexOf("--doc");
 const docPath = docIndex >= 0 ? args[docIndex + 1] : undefined;
 const anchos = args.includes("--escritorio") ? [{ width: 1280, height: 900, movil: false }] : [{ width: 402, height: 874, movil: true }];
@@ -133,6 +136,12 @@ for (const visor of anchos) {
   }
   if (hogar) await context.addInitScript(seed);
   const page = await context.newPage();
+  if (oscuro) await page.addInitScript(() => {
+    try { const r = JSON.parse(localStorage.getItem("flowtracker.v3.registry") || "null");
+      if (r) { const k = `flowtracker.v3.profile.${r.activeProfileId}`;
+        const d = JSON.parse(localStorage.getItem(k) || "null");
+        if (d) { d.preferences = { ...d.preferences, theme: "dark" }; localStorage.setItem(k, JSON.stringify(d)); } } } catch {}
+  });
   const errores = [];
   page.on("pageerror", (e) => errores.push(String(e.message).slice(0, 160)));
   page.on("console", (m) => { if (m.type() === "error") errores.push("consola: " + m.text().slice(0, 160)); });
@@ -150,6 +159,7 @@ for (const visor of anchos) {
       await page.waitForTimeout(500);
       await page.evaluate((h) => { window.location.hash = h; }, `#${ruta}`);
     }
+    if (oscuro) await page.evaluate(() => { document.documentElement.dataset.theme = "dark"; });
     await page.waitForTimeout(900);
     // Recorrer el alto completo: lo de abajo sólo se monta al llegar.
     await page.evaluate(async () => {
@@ -236,6 +246,7 @@ const noAplicadas = medidas.filter((m) => !m.aplicada);
 console.log(JSON.stringify({
   result: informe.length || vacias.length || noAplicadas.length ? "failed" : "passed",
   perfil: hogar ? "compartido" : "personal",
+  tema: oscuro ? "oscuro" : "claro",
   rutas: medidas.length, vacias, noAplicadas, informe, medidas
 }, null, 2));
 if (informe.length || vacias.length || noAplicadas.length) process.exitCode = 1;
