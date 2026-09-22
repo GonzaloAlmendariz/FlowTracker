@@ -63,7 +63,7 @@ nada sale como «arreglado» sin que quitarlo ponga algo en rojo.
 | E14 `viewport-fit=cover` | ☑ `9a626d6` — sin él las zonas seguras valían 0 |
 | E8 Panorama desalineado | ☐ no reproducido |
 | E9 «Pago del próximo» sin fecha | ☑ `c0dfca0` — cada casilla dice su fecha; «Más adelante» |
-| E10 Barrido de pulido, ruta por ruta | **◐ EN CURSO** — 56 rutas, la última de su reporte visual del teléfono |
+| E10 Barrido de pulido, ruta por ruta | **◐ EN CURSO** — 60 rutas; el teléfono, por sus reportes |
 
 ## SIGUIENTE: E10 — barrido de pulido, una ruta por tick
 
@@ -497,8 +497,35 @@ otra». Las dos ciertas y medidas:
   depende del índice del carrusel: −10 en el gate y 4 en la sonda. Un check
   que da otro número en cada corrida no vigila nada.
 
-**SIGUIENTE:** barrer la PROXIMIDAD INVERTIDA en el resto de listas —es una
-familia, no un caso— y seguir por `#settings/cuenta` y
+**SU SEGUNDO REPORTE, EL DEL ZOOM, 2026-09-22:** «voy a algún botón y hace
+zoom out o zoom in y termino con la app recortada o con márgenes», y al
+insistir: «no sólo es el pellizco, a veces apretar un botón o irse a una subtab
+lo hace por defecto». **Tenía razón en insistir: eran DOS causas.**
+- `a655ea0` — el doble toque de iOS seguía vivo en **19 a 37 controles por
+  ruta** (`touch-action: auto`). `manipulation` quita sólo ese atajo; el
+  pellizco sigue, y el check lo comprueba.
+- `942a4c4` — el toque SIMPLE: Safari amplía al enfocar un campo de menos de
+  16 px. En el diálogo de movimiento, **la descripción a 15 y cuatro `select` a
+  13**. Mi primera medición dio cero porque barría rutas SIN abrir el diálogo.
+- `9b3ec21` — `100vh` es la ventana con la barra escondida: el cuerpo, el
+  diálogo y la paleta la usaban. **La prueba es unitaria a propósito: en
+  Chromium `100vh` y `100dvh` valen lo mismo, así que ningún gate de navegador
+  lo caza nunca.**
+- Descartadas midiendo: ninguna de las 26 rutas desborda a lo ancho.
+
+**`6859705` — sonda nueva `scripts/proximidad.mjs`**, y la familia salió
+limpia en quince rutas. El instrumento costó dos intentos: medir entre HOJAS
+de texto inventa huecos donde una etiqueta corta o un emoji quedan altos en su
+línea.
+
+**`a655ea0` trajo además un defecto real de sincronización:**
+`mergePreferences` desempataba por serialización y `"null" >= "900000"` es
+cierto, así que una AUSENCIA le ganaba a un valor y la cifra se perdía. Ahora
+un valor gana. Mi arreglo anterior de esa prueba intermitente la empeoraba:
+fijaba las dos marcas al MISMO número, que es justo el caso que dispara el
+desempate ciego.
+
+**SIGUIENTE:** seguir por `#settings/cuenta` y
 `#settings/datos-respaldo`, o el (8) con su forma segura —una acción «registrarla
 ahora» en la recurrencia, NUNCA automática, porque «nada se postea solo» es
 decisión suya del 2026-09-19—. Preguntarle antes.
