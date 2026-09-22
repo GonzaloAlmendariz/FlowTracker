@@ -5451,6 +5451,17 @@ html[data-text-zoom="high"] .dialog-actions > span { grid-column: 1; }
   .domain-kpis { grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr)); gap: var(--space-2); }
   .domain-kpis .kpi-tile { padding: var(--space-3); }
 
+  /* Y la de CUATRO casillas también, que se escapaba por especificidad.
+     `.domain-kpis:has(> :nth-child(4))` vale (0,2,0) y la regla de arriba
+     (0,1,0), así que las bandas de cuatro seguían apiladas mientras las de
+     tres ya iban en dos columnas: misma pantalla, dos comportamientos.
+     Medido en #cuentas/resumen a 402 con su libro real: cuatro casillas
+     apiladas, 441 px de los 874 de la pantalla —la mitad exacta— antes de la
+     primera cuenta. Se repite el selector entero para empatar la
+     especificidad; con el nombre a secas no habría hecho nada. */
+  .kpi-row:has(> :nth-child(4)),
+  .domain-kpis:has(> :nth-child(4)) { grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr)); gap: var(--space-2); }
+
   /* Un grupo VACÍO no puede ocupar más que la lista que sí tiene datos.
      Medido con su documento real en #gastos/movimientos a 402: «GASTOS
      FIJOS» sin un solo movimiento medía 210 px —marca, título y dos líneas
