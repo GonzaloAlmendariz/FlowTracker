@@ -1406,7 +1406,8 @@ function AnalysisView({ tab, doc, monthKey, transactions, categories, netWorth, 
               currency={analysisCurrency}
           minimumChart={<AreaChart
                 unit={unitSymbol}
-            values={cashLowHistory.map((point) => point.minimumMinor / 100)}
+            /* Un mes sin cuenta todavía no aporta un punto: ver `observed`. */
+            values={cashLowHistory.map((point) => point.observed ? point.minimumMinor / 100 : null)}
             labels={cashLowHistory.map((point) => monthLabelShort(point.month))}
             label="Saldo mínimo"
             color="var(--color-data-inicio)"
@@ -1415,8 +1416,8 @@ function AnalysisView({ tab, doc, monthKey, transactions, categories, netWorth, 
           />}
           openingLowChart={<BarDuo
                 unit={unitSymbol}
-            a={cashLowHistory.map((point) => point.openingMinor / 100)}
-            b={cashLowHistory.map((point) => point.minimumMinor / 100)}
+            a={cashLowHistory.map((point) => point.observed ? point.openingMinor / 100 : null)}
+            b={cashLowHistory.map((point) => point.observed ? point.minimumMinor / 100 : null)}
             labels={cashLowHistory.map((point) => monthLabelShort(point.month))}
             aLabel="Saldo inicial"
             bLabel="Saldo mínimo"
@@ -1427,14 +1428,14 @@ function AnalysisView({ tab, doc, monthKey, transactions, categories, netWorth, 
           />}
           drawdownChart={<BarChart
                 unit={unitSymbol}
-            values={cashLowHistory.map((point) => point.maxDrawdownMinor / 100)}
+            values={cashLowHistory.map((point) => point.observed ? point.maxDrawdownMinor / 100 : null)}
             labels={cashLowHistory.map((point) => monthLabelShort(point.month))}
             label="Caída máxima intrames"
             color="var(--color-data-outflow)"
           />}
           pressureDaysChart={<BarDuo
-            a={cashLowHistory.map((point) => point.daysBelowOpening)}
-            b={cashLowHistory.map((point) => point.negativeDays)}
+            a={cashLowHistory.map((point) => point.observed ? point.daysBelowOpening : null)}
+            b={cashLowHistory.map((point) => point.observed ? point.negativeDays : null)}
             labels={cashLowHistory.map((point) => monthLabelShort(point.month))}
             aLabel="Bajo saldo inicial"
             bLabel="En negativo"

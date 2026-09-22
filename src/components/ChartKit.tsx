@@ -163,13 +163,20 @@ function EmptyChart({ message }: { message: string }) {
 }
 
 // ——— Area (single series, gradient fill) ———
-export function AreaChart({ values, labels, color = "var(--color-accent-primary)", label = "Serie", unit = "S/", curve = "smooth", description }: { values: number[]; labels?: string[]; color?: string; label?: string; unit?: string; curve?: "smooth" | "step"; description?: string }) {
+/* `values` admite `null`: un punto ausente NO es un cero.
+   La convención ya existía en este archivo para las series que pueden no
+   tener base —cobertura, desviación, margen— y faltaba en las de nivel. Con
+   el libro real de Gonzalo, «Saldo mínimo» dibujaba doce meses de S/ 0.00:
+   once anteriores a que existiera ninguna cuenta y uno cuyo mínimo salía de
+   los días previos al ancla. Un hueco se lee como hueco. */
+export function AreaChart({ values, labels, color = "var(--color-accent-primary)", label = "Serie", unit = "S/", curve = "smooth", description }: { values: Array<number | null>; labels?: string[]; color?: string; label?: string; unit?: string; curve?: "smooth" | "step"; description?: string }) {
   const data = values.map((v, i) => ({ x: labels?.[i] ?? String(i + 1), value: v }));
+  const numeric = values.filter((v): v is number => v != null);
   const gid = `ag-${useId().replaceAll(":", "")}`;
   const animate = useChartMotion();
-  if (!data.length) return <Frame label={`${label}. Sin datos.`}><EmptyChart message="Registra movimientos para construir la serie." /></Frame>;
+  if (!numeric.length) return <Frame label={`${label}. Sin datos.`}><EmptyChart message="Registra movimientos para construir la serie." /></Frame>;
   return (
-    <Frame label={description ?? `${label}. Máximo ${unit} ${fmtValue(Math.max(...values))}.`} curve={curve}>
+    <Frame label={description ?? `${label}. Máximo ${unit} ${fmtValue(Math.max(...numeric))}.`} curve={curve}>
       <ResponsiveContainer width="100%" height={CHART_GEOMETRY.height}>
         <RAreaChart data={data} margin={CHART_GEOMETRY.margin} accessibilityLayer>
           <defs><linearGradient id={gid} x1="0" y1="0" x2="0" y2="1">
@@ -183,19 +190,20 @@ export function AreaChart({ values, labels, color = "var(--color-accent-primary)
           <Area type={curve === "step" ? "stepAfter" : "monotone"} dataKey="value" name={label} stroke={color} strokeWidth={CHART_GEOMETRY.seriesStroke} fill={`url(#${gid})`} dot={false} activeDot={{ r: CHART_GEOMETRY.activeDotRadius, strokeWidth: CHART_GEOMETRY.activeDotStroke, stroke: "var(--color-surface-paper)" }} isAnimationActive={animate} animationBegin={CHART_GEOMETRY.animationBeginMs} animationDuration={CHART_GEOMETRY.animationMs} />
         </RAreaChart>
       </ResponsiveContainer>
-      <SrTable caption={label} cols={["Punto", label]} rows={data.map((d) => [d.x, `${unit} ${fmtValue(d.value)}`])} />
+      <SrTable caption={label} cols={["Punto", label]} rows={data.map((d) => [d.x, d.value == null ? "Sin dato" : `${unit} ${fmtValue(d.value)}`])} />
     </Frame>
   );
 }
 
 // ——— Bars (highlightable) ———
-export function BarChart({ values, labels, highlight, color = "var(--color-accent-primary)", label = "Barras", unit = "S/" }: { values: number[]; labels?: string[]; highlight?: number; color?: string; label?: string; unit?: string }) {
+export function BarChart({ values, labels, highlight, color = "var(--color-accent-primary)", label = "Barras", unit = "S/" }: { values: Array<number | null>; labels?: string[]; highlight?: number; color?: string; label?: string; unit?: string }) {
   const data = values.map((v, i) => ({ x: labels?.[i] ?? String(i + 1), value: v }));
-  const axis = financialAxis(values);
+  const numeric = values.filter((v): v is number => v != null);
+  const axis = financialAxis(numeric);
   const animate = useChartMotion();
-  if (!data.length) return <Frame label={`${label}. Sin datos.`}><EmptyChart message="El gráfico aparecerá cuando exista una serie." /></Frame>;
+  if (!numeric.length) return <Frame label={`${label}. Sin datos.`}><EmptyChart message="El gráfico aparecerá cuando exista una serie." /></Frame>;
   return (
-    <Frame label={`${label}. Máximo ${unit} ${fmtValue(Math.max(...values))}.`}>
+    <Frame label={`${label}. Máximo ${unit} ${fmtValue(Math.max(...numeric))}.`}>
       <ResponsiveContainer width="100%" height={CHART_GEOMETRY.height}>
         <RBarChart data={data} margin={CHART_GEOMETRY.margin} accessibilityLayer>
           <CartesianGrid vertical={false} stroke={GRID} strokeDasharray="2 4" />
@@ -207,17 +215,25 @@ export function BarChart({ values, labels, highlight, color = "var(--color-accen
           </Bar>
         </RBarChart>
       </ResponsiveContainer>
-      <SrTable caption={label} cols={["Barra", label]} rows={data.map((d) => [d.x, `${unit} ${fmtValue(d.value)}`])} />
+      <SrTable caption={label} cols={["Barra", label]} rows={data.map((d) => [d.x, d.value == null ? "Sin dato" : `${unit} ${fmtValue(d.value)}`])} />
     </Frame>
   );
 }
 
+/** Una celda de serie: «Sin dato» cuando el punto no existe, y nunca un cero
+ *  que el lector tomaría por una medición. */
+const celdaDeSerie = (valor: unknown, unit: string): string =>
+  valor == null ? "Sin dato" : `${unit} ${fmtValue(Number(valor))}`;
+
 // ——— Grouped bars (actual vs plan / two comparable measures) ———
-export function BarDuo({ a, b, labels, aLabel = "Usado", bLabel = "Presupuesto", unit = "S/", aColor = "var(--color-data-outflow)", bColor = "var(--color-data-inicio)", aClass = "lg-used", bClass = "lg-plan", emptyMessage = "Define un presupuesto para construir la comparación." }: { a: number[]; b: number[]; labels?: string[]; aLabel?: string; bLabel?: string; unit?: string; aColor?: string; bColor?: string; aClass?: string; bClass?: string; emptyMessage?: string }) {
-  const data = a.map((value, index) => ({ x: labels?.[index] ?? String(index + 1), [aLabel]: value, [bLabel]: b[index] ?? 0 }));
+export function BarDuo({ a, b, labels, aLabel = "Usado", bLabel = "Presupuesto", unit = "S/", aColor = "var(--color-data-outflow)", bColor = "var(--color-data-inicio)", aClass = "lg-used", bClass = "lg-plan", emptyMessage = "Define un presupuesto para construir la comparación." }: { a: Array<number | null>; b: Array<number | null>; labels?: string[]; aLabel?: string; bLabel?: string; unit?: string; aColor?: string; bColor?: string; aClass?: string; bClass?: string; emptyMessage?: string }) {
+  /* `null` es un punto que NO EXISTE, y no se dibuja como una barra en cero:
+     un mes anterior a que hubiera cuenta no tuvo un saldo mínimo de cero,
+     no tuvo saldo. */
+  const data = a.map((value, index) => ({ x: labels?.[index] ?? String(index + 1), [aLabel]: value, [bLabel]: b[index] ?? null }));
   const [aVisible, setAVisible] = useState(true);
   const [bVisible, setBVisible] = useState(true);
-  const axis = financialAxis([...(aVisible ? a : []), ...(bVisible ? b : [])]);
+  const axis = financialAxis([...(aVisible ? a : []), ...(bVisible ? b : [])].filter((value): value is number => value != null));
   const animate = useChartMotion();
   /* Doce barras en cero NO son una comparación.
      Sólo se comprobaba `data.length`, así que una serie entera de ceros
@@ -242,7 +258,7 @@ export function BarDuo({ a, b, labels, aLabel = "Usado", bLabel = "Presupuesto",
           <Bar dataKey={bLabel} name={bLabel} fill={bColor} radius={BAR_RADIUS} hide={!bVisible} isAnimationActive={animate} animationBegin={CHART_GEOMETRY.animationBeginMs} animationDuration={CHART_GEOMETRY.animationMs} />
         </RBarChart>
       </ResponsiveContainer>
-      <SrTable caption={`${aLabel} vs ${bLabel}`} cols={["Grupo", aLabel, bLabel]} rows={data.map((row) => [row.x, `${unit} ${fmtValue(Number(row[aLabel]))}`, `${unit} ${fmtValue(Number(row[bLabel]))}`])} />
+      <SrTable caption={`${aLabel} vs ${bLabel}`} cols={["Grupo", aLabel, bLabel]} rows={data.map((row) => [row.x, celdaDeSerie(row[aLabel], unit), celdaDeSerie(row[bLabel], unit)])} />
     </Frame>
   );
 }

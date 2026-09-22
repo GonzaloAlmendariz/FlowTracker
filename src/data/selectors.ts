@@ -2057,6 +2057,9 @@ export interface MonthlyCashLowPoint {
   negativeDays: number;
   daysBelowOpening: number;
   minimumDate: string;
+  /** `false` cuando el mes es ANTERIOR a que exista una cuenta líquida en esta
+   *  moneda: no es un mes con saldo cero, es un mes sin saldo. */
+  observed: boolean;
 }
 
 export interface MonthlyExpenseActivityPoint {
@@ -2634,8 +2637,23 @@ export const monthlyCashLowPoints = (
   const month = monthKeyOf(addMonths(`${anchorMonth}-01`, index - months + 1));
   const period = financialMonthRange(month, doc.preferences.startDayOfMonth ?? 1);
   const visibleEndDate = compareISO(period.endDate, today) < 0 ? period.endDate : today;
-  const openingMinor = liquidBalancesByCurrency(doc, addDays(period.startDate, -1))[currency] ?? 0;
-  const dates = compareISO(visibleEndDate, period.startDate) < 0 ? [] : datesInRange(period.startDate, visibleEndDate);
+  /* Un día anterior al ancla de toda cuenta no es un día con saldo cero: es un
+     día sin saldo. `accountBalance` devuelve 0 antes del ancla —correcto, el
+     saldo inicial ya resume lo de antes— y este recorrido lo tomaba como un
+     mínimo real. Con el libro de Gonzalo, cuyas cuentas arrancan el 20 de
+     setiembre, «Saldo mínimo» daba S/ 0.00 los DOCE meses: once que no
+     existían y uno cuyo mínimo salía de los días previos al ancla. */
+  const primerAncla = doc.accounts
+    .filter((account) => isLive(account) && account.currency === currency && account.liquidity !== "cts" && account.liquidity !== "detracciones")
+    .map((account) => account.openingAsOf)
+    .sort(compareISO)[0];
+  const observed = primerAncla != null && compareISO(visibleEndDate, primerAncla) >= 0;
+  const desde = primerAncla != null && compareISO(primerAncla, period.startDate) > 0 ? primerAncla : period.startDate;
+  const dates = !observed || compareISO(visibleEndDate, desde) < 0 ? [] : datesInRange(desde, visibleEndDate);
+  /* El saldo de partida se lee la víspera del primer día OBSERVADO, no la del
+     primer día del mes: si el mes empieza antes del ancla, esa víspera vale 0
+     y el mínimo arrancaba ya en cero sin que ningún día real lo tocara. */
+  const openingMinor = observed ? (liquidBalancesByCurrency(doc, desde)[currency] ?? 0) : 0;
   let minimumMinor = openingMinor;
   let minimumDate = period.startDate;
   let peakMinor = openingMinor;
@@ -2655,7 +2673,7 @@ export const monthlyCashLowPoints = (
     if (balanceMinor < 0) negativeDays += 1;
     if (balanceMinor < openingMinor) daysBelowOpening += 1;
   }
-  return { month, openingMinor, minimumMinor, closingMinor, maxDrawdownMinor, negativeDays, daysBelowOpening, minimumDate };
+  return { month, openingMinor, minimumMinor, closingMinor, maxDrawdownMinor, negativeDays, daysBelowOpening, minimumDate, observed };
 });
 
 const medianMinor = (sorted: Minor[]): Minor => {
