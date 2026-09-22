@@ -63,7 +63,7 @@ nada sale como «arreglado» sin que quitarlo ponga algo en rojo.
 | E14 `viewport-fit=cover` | ☑ `9a626d6` — sin él las zonas seguras valían 0 |
 | E8 Panorama desalineado | ☐ no reproducido |
 | E9 «Pago del próximo» sin fecha | ☑ `c0dfca0` — cada casilla dice su fecha; «Más adelante» |
-| E10 Barrido de pulido, ruta por ruta | **◐ EN CURSO** — 12 rutas, la última `952d668` |
+| E10 Barrido de pulido, ruta por ruta | **◐ EN CURSO** — 13 rutas, la última `4419b98` |
 
 ## SIGUIENTE: E10 — barrido de pulido, una ruta por tick
 
@@ -289,6 +289,27 @@ Cualquier palabra de superlativo o de ranking —mayor, principal, más,
 promedio, habitual— es una promesa sobre una distribución. Buscarlas por
 texto en las etiquetas y comprobar que cada una tiene base.
 
+### `#analisis/actividad-compras` — CERRADA, `4419b98`, NO LA REHAGAS
+
+«1 días con gasto» y una mediana de UNA compra explicada como «la mitad
+quedó por debajo y la mitad por encima». El barrido de concordancia sobre
+las 27 rutas quedó como check permanente y destapó un segundo caso que el
+libro real no daba: «1 movimiento · 1 días activos» en Inicio › Calendario.
+
+**LAS DOS TRAMPAS QUE COSTARON DOS MUTANTES SUPERVIVIENTES, y son de método:**
+
+1. **Un barrido que no EJERCE el estado no comprueba nada.** El gate corre
+   sobre la demo, donde ningún conteo vale uno, así que el mutante pasaba en
+   verde. El barrido corre ahora DOS veces: la segunda con el libro recortado
+   a un movimiento de cada tipo, y devuelve el documento intacto. Aplicar
+   esto a cualquier check nuevo: preguntar «¿con estos datos, la condición
+   que vigilo llega a darse?».
+2. **`page.goto` a otro HASH no recarga.** Es el mismo documento: el store
+   sigue en memoria con el libro viejo y el barrido mide la demo completa
+   creyendo que mide el recorte. Después de tocar `localStorage` hace falta
+   `page.reload()`. Los dos checks anteriores que mutan el libro sí
+   recargaban; éste no, y por eso mintió.
+
 **Queda anotado, sin cerrar:** esa ruta abre con un párrafo de instrucciones
 («Organiza primero categorías amplias y, dentro de ellas…», `taxonomy-intro`
 en `Planner.tsx:91`). Es un bloque de consejo, y su estándar los prohíbe.
@@ -373,7 +394,7 @@ npx --yes wrangler@4.113.0 d1 execute flowtracker-sync --remote \
 - Cadena de paddings a 390 en Crédito: 16 + 24 + 16 + 16 = **72 por lado**.
 - Tira de subpestañas en Análisis a 390: **449 → 390**; su contenido mide 939.
 - Suites: **846 unitarias** en 70 archivos, **39 del relay**. `qa:phone` **23
-  checks**, `qa:behavior` **60**, `qa:kit` **31**, `qa:a11y` **118**, `qa:empty` **5**, `qa:respiro` 1.
+  checks**, `qa:behavior` **62**, `qa:kit` **31**, `qa:a11y` **118**, `qa:empty` **5**, `qa:respiro` 1.
 - `#gastos/movimientos` a 402 con su documento real: primer gasto y=1065 →
   **765**; cabecera 412 → 253; grupo vacío 210 → 69.
 - Botón deshabilitado, contraste compuesto: **1.0 en claro** y 15.86 en oscuro
