@@ -3252,3 +3252,38 @@ export const summaryCurrencyOf = (doc: ProfileDocument, rules: readonly Recurrin
   const withAccount = rules.find((rule) => recurringRuleCurrency(doc, rule));
   return (withAccount && recurringRuleCurrency(doc, withAccount)) ?? "PEN";
 };
+
+export interface RecurringMonthlySummary {
+  currency: string;
+  monthlyMinor: Minor;
+  /** Cuántas reglas entraron en la cifra y cuántas hay en total. */
+  countedRules: number;
+  totalRules: number;
+}
+
+/* El equivalente mensual de un conjunto de reglas, y SOBRE CUÁNTAS se calculó.
+ *
+ * Semanal × 52 ÷ 12, anual ÷ 12, mensual tal cual, para que las tres se puedan
+ * comparar y sumar sin mentir. Dos monedas nunca se suman: la cifra es de una
+ * sola, y por eso hace falta decir cuántas reglas quedaron fuera. La casilla
+ * decía «Equivalente mensual de TODAS tus reglas» mientras sumaba una sola
+ * moneda; sembrando una regla de USD 500 junto a la de S/ 3,100 de Gonzalo,
+ * la cifra seguía siendo S/ 3,100 y los quinientos dólares no aparecían.
+ *
+ * Una regla SIN cuenta no declara moneda; se cuenta en la del resumen, que es
+ * lo mismo que hacía la vista, porque excluirla escondería una expectativa
+ * declarada sólo por no haber elegido de dónde sale. */
+export const recurringMonthlySummary = (doc: ProfileDocument, rules: readonly RecurringRule[]): RecurringMonthlySummary => {
+  const currency = summaryCurrencyOf(doc, rules);
+  const counted = rules.filter((rule) => (recurringRuleCurrency(doc, rule) ?? currency) === currency);
+  const perMonth = (rule: RecurringRule): Minor =>
+    rule.cadence === "weekly" ? Math.round((rule.amountMinor * 52) / 12)
+      : rule.cadence === "yearly" ? Math.round(rule.amountMinor / 12)
+        : rule.amountMinor;
+  return {
+    currency,
+    monthlyMinor: counted.reduce((sum, rule) => sum + perMonth(rule), 0),
+    countedRules: counted.length,
+    totalRules: rules.length
+  };
+};
