@@ -63,7 +63,7 @@ nada sale como «arreglado» sin que quitarlo ponga algo en rojo.
 | E14 `viewport-fit=cover` | ☑ `9a626d6` — sin él las zonas seguras valían 0 |
 | E8 Panorama desalineado | ☐ no reproducido |
 | E9 «Pago del próximo» sin fecha | ☑ `c0dfca0` — cada casilla dice su fecha; «Más adelante» |
-| E10 Barrido de pulido, ruta por ruta | **◐ EN CURSO** — 10 rutas, la última `7ec7b34` |
+| E10 Barrido de pulido, ruta por ruta | **◐ EN CURSO** — 11 rutas, la última `16bc695` |
 
 ## SIGUIENTE: E10 — barrido de pulido, una ruta por tick
 
@@ -255,6 +255,28 @@ esconden toda una familia de defectos.
 pruebas pasaban con un `createdAt` que `RecurringRule` no tiene, y sólo
 `npm run build` lo dijo. Correr y LEER el build antes de comitear.
 
+### `#analisis/tendencias` — CERRADA, `16bc695`, NO LA REHAGAS
+
+La tabla del día a día decía «10 sep · Ingresos S/ 500.00 · Saldo S/ 0.00» y
+el saldo aparecía de la nada el 20 sin ningún movimiento. Sus tres cuentas
+están ancladas al 2026-09-20 y ese ingreso es del 10: `accountBalance`
+devuelve 0 antes del ancla —y hace bien— pero nadie lo decía. Ahora la fila
+de la cuenta lo declara, que es donde se corrige.
+
+**La lección:** cuando una pantalla muestra dos columnas de la misma fila que
+no cuadran entre sí, la culpa no suele estar en el cálculo sino en un
+supuesto del modelo que nadie enuncia. Buscar filas donde un importe y su
+saldo se contradigan.
+
+**Anotado, sin cerrar:** `validateDocumentIntegrity` tiene canal de
+`warnings` desde hoy y NADIE lo consume. Es el sitio natural de este aviso y
+de los que vengan, en cuanto exista una superficie de integridad.
+
+**Anotado, sin cerrar:** los dos gráficos de esa ruta dibujan `S/ 0.00` en
+los días anteriores al ancla mientras la tabla de la misma pantalla dice
+«—». Mismo hecho, dos convenios. Cambiar la serie tiene riesgo; se deja
+medido.
+
 **Queda anotado, sin cerrar:** esa ruta abre con un párrafo de instrucciones
 («Organiza primero categorías amplias y, dentro de ellas…», `taxonomy-intro`
 en `Planner.tsx:91`). Es un bloque de consejo, y su estándar los prohíbe.
@@ -338,8 +360,8 @@ npx --yes wrangler@4.113.0 d1 execute flowtracker-sync --remote \
 
 - Cadena de paddings a 390 en Crédito: 16 + 24 + 16 + 16 = **72 por lado**.
 - Tira de subpestañas en Análisis a 390: **449 → 390**; su contenido mide 939.
-- Suites: **841 unitarias** en 69 archivos, **39 del relay**. `qa:phone` **23
-  checks**, `qa:behavior` **59**, `qa:kit` **31**, `qa:a11y` **118**, `qa:empty` **5**, `qa:respiro` 1.
+- Suites: **846 unitarias** en 70 archivos, **39 del relay**. `qa:phone` **23
+  checks**, `qa:behavior` **60**, `qa:kit` **31**, `qa:a11y` **118**, `qa:empty` **5**, `qa:respiro` 1.
 - `#gastos/movimientos` a 402 con su documento real: primer gasto y=1065 →
   **765**; cabecera 412 → 253; grupo vacío 210 → 69.
 - Botón deshabilitado, contraste compuesto: **1.0 en claro** y 15.86 en oscuro
