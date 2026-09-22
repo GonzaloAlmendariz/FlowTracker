@@ -869,6 +869,65 @@ try {
       && sinGasto.valor === "—" && /sin compromisos/.test(sinGasto.detalle ?? ""),
     { conGasto, sinGasto });
 
+  /* Los meses anteriores al libro no son meses sin compras.
+     Con seis meses sembrados de su libro real, Análisis › Compras dibujaba
+     CINCO meses de «0 compras · S/ 0.00 de importe típico» de cuando la app
+     no existía para él. La misma familia ya se cerró dos veces en este loop
+     —`monthlyCashLowPoints` y `netWorthCompositionTrend` ganaron `observed`—
+     y el registro llegó a afirmar que ninguna serie de Análisis lo hacía ya:
+     estas cuatro se habían quedado fuera del barrido. */
+  await page.goto(`${baseUrl}/#analisis/actividad-compras`, { waitUntil: "networkidle" });
+  await page.waitForTimeout(600);
+  const claveCompras = await page.evaluate(() => "flowtracker.v3.profile." + JSON.parse(localStorage.getItem("flowtracker.v3.registry")).activeProfileId);
+  const libroCompras = await page.evaluate((clave) => localStorage.getItem(clave), claveCompras);
+  /* La demo arranca hace más de un año, así que sus doce meses están todos
+     observados y el estado no se ejerce. Se recorta el libro a los últimos
+     tres meses: ahí los primeros nueve dejan de tener noticia. */
+  const recorte = await page.evaluate((clave) => {
+    const doc = JSON.parse(localStorage.getItem(clave));
+    const hoy = new Date();
+    const desde = new Date(hoy.getFullYear(), hoy.getMonth() - 2, 1).toISOString().slice(0, 10);
+    doc.movements = doc.movements.filter((m) => m.date >= desde);
+    doc.accounts = doc.accounts.map((a) => ({ ...a, openingAsOf: desde }));
+    doc.creditCards = (doc.creditCards ?? []).map((c) => ({ ...c, openingAsOf: desde }));
+    doc.loans = (doc.loans ?? []).map((l) => ({ ...l, openingAsOf: desde }));
+    localStorage.setItem(clave, JSON.stringify(doc));
+    return { desde, movimientos: doc.movements.length };
+  }, claveCompras);
+  await page.reload({ waitUntil: "networkidle" });
+  await page.waitForTimeout(700);
+  await page.goto(`${baseUrl}/#analisis/actividad-compras`, { waitUntil: "networkidle" });
+  await page.waitForTimeout(900);
+  /* Los cuatro paneles POR SU CLASE, no «las tablas de doce filas»: la ruta
+     tiene otras series de doce meses y una comprobación que las barre todas
+     puede salir verde midiendo la que no es. */
+  const sinNoticia = await page.evaluate(() => {
+    const paneles = ["analysis-expense-frequency", "analysis-expense-ticket", "analysis-expense-refunds", "analysis-expense-upper-range"];
+    return paneles.map((clase) => {
+      const tabla = document.querySelector(`.${clase} table`);
+      if (!tabla) return { clase, sinTabla: true };
+      const filas = [...tabla.querySelectorAll("tbody tr")].map((fila) => [...fila.querySelectorAll("td")].map((c) => c.innerText.trim()));
+      return {
+        clase,
+        filas: filas.length,
+        columnas: filas[0]?.length ?? 0,
+        /* El rótulo del mes es un `th`, así que las dos celdas `td` son las
+           DOS series. Recortar la primera dejaba media comprobación. */
+        primeros: filas.slice(0, 5).map((f) => f.join(" | ")),
+        ultimos: filas.slice(-2).map((f) => f.join(" | "))
+      };
+    });
+  });
+  await page.evaluate(([clave, original]) => localStorage.setItem(clave, original), [claveCompras, libroCompras]);
+  await page.reload({ waitUntil: "networkidle" });
+  await page.waitForTimeout(400);
+  record("months-before-the-book-are-not-months-without-purchases",
+    recorte.movimientos > 0 && sinNoticia.length === 4
+      && sinNoticia.every((t) => t.filas === 12 && t.columnas === 2)
+      && sinNoticia.every((t) => t.primeros.every((celda) => celda === "Sin dato | Sin dato"))
+      && sinNoticia.every((t) => t.ultimos.some((celda) => /\d/.test(celda))),
+    { recorte, paneles: sinNoticia });
+
   /* Una línea repartida entre categorías lo dice, y con sus cifras.
      La demo trae «Mercado semanal», S/ 284.60 divididos en S/ 235.60 de
      Alimentación y S/ 49.00 de Recibos. `categoryComposition` reparte el

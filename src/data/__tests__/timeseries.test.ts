@@ -418,6 +418,36 @@ describe("time-series & pace selectors", () => {
     });
   });
 
+  /* Un mes anterior a la primera noticia del libro no es un mes sin compras.
+     Con seis meses sembrados del libro de prueba de la demo, Análisis › Compras
+     dibujaba cinco meses de «0 compras · S/ 0.00» de cuando la app no
+     existía para él. Y la distinción tiene dos lados: un hueco POSTERIOR a
+     la primera noticia sí es un cero cierto y se dibuja. */
+  it("un mes anterior al libro no se cuenta como un mes sin compras", () => {
+    const doc = emptyDoc({
+      accounts: [{ ...account("cash", "PEN", 500_000), openingAsOf: "2026-05-01" }],
+      movements: [expense({ id: "p1", amountMinor: 10_000, date: "2026-05-02", accountId: "cash" })]
+    });
+    const puntos = monthlyExpenseActivity(doc, "2026-07", 4, "PEN", "2026-07-19");
+    expect(puntos.map((punto) => [punto.month, punto.observed])).toEqual([
+      ["2026-04", false],
+      ["2026-05", true],
+      ["2026-06", true],
+      ["2026-07", true]
+    ]);
+    // El hueco de junio es un cero cierto, no una ausencia.
+    expect(puntos[2].purchaseCount).toBe(0);
+  });
+
+  it("el primer gasto abre el libro aunque la cuenta se haya anclado después", () => {
+    const doc = emptyDoc({
+      accounts: [{ ...account("cash", "PEN", 0), openingAsOf: "2026-07-01" }],
+      movements: [expense({ id: "p1", amountMinor: 10_000, date: "2026-05-02", accountId: "cash" })]
+    });
+    expect(monthlyExpenseActivity(doc, "2026-07", 4, "PEN", "2026-07-19").map((punto) => punto.observed))
+      .toEqual([false, true, true, true]);
+  });
+
   it("separates purchase frequency, ticket size, and refunds by month", () => {
     const activityDoc = emptyDoc({
       accounts: [account("cash", "PEN", 500_000)],
@@ -434,6 +464,7 @@ describe("time-series & pace selectors", () => {
     expect(monthlyExpenseActivity(activityDoc, "2026-07", 3, "PEN", "2026-07-19")).toEqual([
       {
         month: "2026-05",
+        observed: true,
         purchaseCount: 4,
         activeDays: 3,
         grossPurchaseMinor: 100_000,
@@ -444,8 +475,8 @@ describe("time-series & pace selectors", () => {
         percentile90Minor: 40_000,
         largestPurchaseMinor: 40_000
       },
-      { month: "2026-06", purchaseCount: 0, activeDays: 0, grossPurchaseMinor: 0, refundMinor: 0, netExpenseMinor: 0, averagePurchaseMinor: 0, medianPurchaseMinor: 0, percentile90Minor: 0, largestPurchaseMinor: 0 },
-      { month: "2026-07", purchaseCount: 0, activeDays: 0, grossPurchaseMinor: 0, refundMinor: 0, netExpenseMinor: 0, averagePurchaseMinor: 0, medianPurchaseMinor: 0, percentile90Minor: 0, largestPurchaseMinor: 0 }
+      { month: "2026-06", observed: true, purchaseCount: 0, activeDays: 0, grossPurchaseMinor: 0, refundMinor: 0, netExpenseMinor: 0, averagePurchaseMinor: 0, medianPurchaseMinor: 0, percentile90Minor: 0, largestPurchaseMinor: 0 },
+      { month: "2026-07", observed: true, purchaseCount: 0, activeDays: 0, grossPurchaseMinor: 0, refundMinor: 0, netExpenseMinor: 0, averagePurchaseMinor: 0, medianPurchaseMinor: 0, percentile90Minor: 0, largestPurchaseMinor: 0 }
     ]);
   });
 

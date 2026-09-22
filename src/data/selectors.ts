@@ -2130,6 +2130,9 @@ export interface MonthlyCashLowPoint {
 
 export interface MonthlyExpenseActivityPoint {
   month: string;
+  /** `false` cuando el mes es ANTERIOR a la primera noticia que el libro tiene
+   *  en esta moneda: no es un mes sin compras, es un mes sin libro. */
+  observed: boolean;
   purchaseCount: number;
   activeDays: number;
   grossPurchaseMinor: Minor;
@@ -2742,6 +2745,21 @@ export const monthlyCashLowPoints = (
   return { month, openingMinor, minimumMinor, closingMinor, maxDrawdownMinor, negativeDays, daysBelowOpening, minimumDate, observed };
 });
 
+/* La fecha desde la que el libro SABE algo en esta moneda: el ancla más
+   temprana de sus instrumentos, o el primer gasto registrado si llegó antes.
+   Un mes anterior a ella no es un mes en cero: es un mes del que la app no
+   tiene noticia, y dibujarlo como cero convierte «todavía no usabas esto» en
+   «no compraste nada». */
+const primeraNoticiaDeGasto = (doc: ProfileDocument, currency: string): string | undefined => {
+  const anclas = [
+    ...doc.accounts.filter((account) => isLive(account) && account.currency === currency).map((account) => account.openingAsOf),
+    ...doc.creditCards.filter(isLive).map((card) => card.openingAsOf),
+    ...(doc.loans ?? []).filter((loan) => isLive(loan) && loan.currency === currency).map((loan) => loan.openingAsOf),
+    ...liveMovements(doc).filter((movement) => movement.kind === "expense" && movementCurrency(doc, movement) === currency).map((movement) => movement.date)
+  ].filter(Boolean).sort(compareISO);
+  return anclas[0];
+};
+
 const medianMinor = (sorted: Minor[]): Minor => {
   if (!sorted.length) return 0;
   const middle = Math.floor(sorted.length / 2);
@@ -2757,7 +2775,9 @@ export const monthlyExpenseActivity = (
   months = 12,
   currency = "PEN",
   today = todayISO()
-): MonthlyExpenseActivityPoint[] => Array.from({ length: months }, (_, index) => {
+): MonthlyExpenseActivityPoint[] => {
+  const primeraNoticia = primeraNoticiaDeGasto(doc, currency);
+  return Array.from({ length: months }, (_, index) => {
   const month = monthKeyOf(addMonths(`${anchorMonth}-01`, index - months + 1));
   const period = financialMonthRange(month, doc.preferences.startDayOfMonth ?? 1);
   const visibleEndDate = compareISO(period.endDate, today) < 0 ? period.endDate : today;
@@ -2777,6 +2797,7 @@ export const monthlyExpenseActivity = (
   const percentileIndex = purchaseCount ? Math.max(0, Math.ceil(purchaseCount * 0.9) - 1) : 0;
   return {
     month,
+    observed: primeraNoticia != null && compareISO(visibleEndDate, primeraNoticia) >= 0,
     purchaseCount,
     activeDays,
     grossPurchaseMinor,
@@ -2787,7 +2808,8 @@ export const monthlyExpenseActivity = (
     percentile90Minor: purchases[percentileIndex] ?? 0,
     largestPurchaseMinor: purchases.at(-1) ?? 0
   };
-});
+  });
+};
 
 export interface BudgetLine {
   id: string;

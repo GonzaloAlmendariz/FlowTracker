@@ -1699,9 +1699,12 @@ function AnalysisView({ tab, doc, monthKey, transactions, categories, netWorth, 
         >
           <AnalysisExpenseActivityInstrument
               currency={analysisCurrency}
+            /* Un mes anterior a la primera noticia del libro no aporta un
+               punto: ver `observed`. Sin esto la serie dibujaba cinco meses
+               de «0 compras» de cuando la app no existía para él. */
             frequencyChart={<Suspense fallback={<ChartLoading label="Cargando frecuencia de compras…" />}><BarDuo
-              a={expenseActivity.map((point) => point.purchaseCount)}
-              b={expenseActivity.map((point) => point.activeDays)}
+              a={expenseActivity.map((point) => point.observed ? point.purchaseCount : null)}
+              b={expenseActivity.map((point) => point.observed ? point.activeDays : null)}
               labels={expenseActivity.map((point) => monthLabelShort(point.month))}
               aLabel="Compras"
               bLabel="Días con gasto"
@@ -1713,8 +1716,8 @@ function AnalysisView({ tab, doc, monthKey, transactions, categories, netWorth, 
             /></Suspense>}
             ticketChart={<Suspense fallback={<ChartLoading label="Cargando importe típico…" />}><BarDuo
                 unit={unitSymbol}
-              a={expenseActivity.map((point) => point.averagePurchaseMinor / 100)}
-              b={expenseActivity.map((point) => point.medianPurchaseMinor / 100)}
+              a={expenseActivity.map((point) => point.observed ? point.averagePurchaseMinor / 100 : null)}
+              b={expenseActivity.map((point) => point.observed ? point.medianPurchaseMinor / 100 : null)}
               labels={expenseActivity.map((point) => monthLabelShort(point.month))}
               aLabel="Promedio"
               bLabel="Mediana"
@@ -1725,8 +1728,8 @@ function AnalysisView({ tab, doc, monthKey, transactions, categories, netWorth, 
             /></Suspense>}
             refundsChart={<Suspense fallback={<ChartLoading label="Cargando compras y devoluciones…" />}><BarDuo
                 unit={unitSymbol}
-              a={expenseActivity.map((point) => point.grossPurchaseMinor / 100)}
-              b={expenseActivity.map((point) => point.refundMinor / 100)}
+              a={expenseActivity.map((point) => point.observed ? point.grossPurchaseMinor / 100 : null)}
+              b={expenseActivity.map((point) => point.observed ? point.refundMinor / 100 : null)}
               labels={expenseActivity.map((point) => monthLabelShort(point.month))}
               aLabel="Compras brutas"
               bLabel="Devuelto"
@@ -1737,8 +1740,8 @@ function AnalysisView({ tab, doc, monthKey, transactions, categories, netWorth, 
             /></Suspense>}
             upperRangeChart={<Suspense fallback={<ChartLoading label="Cargando rango alto…" />}><BarDuo
                 unit={unitSymbol}
-              a={expenseActivity.map((point) => point.percentile90Minor / 100)}
-              b={expenseActivity.map((point) => point.largestPurchaseMinor / 100)}
+              a={expenseActivity.map((point) => point.observed ? point.percentile90Minor / 100 : null)}
+              b={expenseActivity.map((point) => point.observed ? point.largestPurchaseMinor / 100 : null)}
               labels={expenseActivity.map((point) => monthLabelShort(point.month))}
               aLabel="Percentil 90"
               bLabel="Compra mayor"
