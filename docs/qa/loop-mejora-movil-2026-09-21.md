@@ -63,7 +63,7 @@ nada sale como «arreglado» sin que quitarlo ponga algo en rojo.
 | E14 `viewport-fit=cover` | ☑ `9a626d6` — sin él las zonas seguras valían 0 |
 | E8 Panorama desalineado | ☐ no reproducido |
 | E9 «Pago del próximo» sin fecha | ☑ `c0dfca0` — cada casilla dice su fecha; «Más adelante» |
-| E10 Barrido de pulido, ruta por ruta | **◐ EN CURSO** — 53 rutas, la última `235429a`; su lista de huecos, cerrada |
+| E10 Barrido de pulido, ruta por ruta | **◐ EN CURSO** — 54 rutas, la última `715dd7a`; su lista de huecos, cerrada |
 
 ## SIGUIENTE: E10 — barrido de pulido, una ruta por tick
 
@@ -475,7 +475,15 @@ hacer"»), 2026-09-22. Estado:
 demo le pone cuenta a su efectivo. Un rojo se lee antes de creerle, igual que
 un verde.
 
-**SIGUIENTE:** seguir el barrido E10 por `#settings/*`, o el (8) con su forma segura —una acción «registrarla
+`715dd7a` — **`#settings/apariencia`**: con el sistema pidiendo menos
+movimiento la app no anima, y la fila seguía diciendo «encendido · anima los
+cambios de pantalla». Ahora se enseña apagada y deshabilitada, diciendo por
+qué; la preferencia guardada no se toca. **Falso positivo descartado de
+camino:** el tipo de cambio manual NO está inerte con la vista en «Solo PEN»
+—`views.ts:368` lo usa para la línea compartida de su Visa Oro, en dólares—.
+
+**SIGUIENTE:** seguir el barrido E10 por `#settings/cuenta` y
+`#settings/datos-respaldo`, o el (8) con su forma segura —una acción «registrarla
 ahora» en la recurrencia, NUNCA automática, porque «nada se postea solo» es
 decisión suya del 2026-09-19—. Preguntarle antes.
 
