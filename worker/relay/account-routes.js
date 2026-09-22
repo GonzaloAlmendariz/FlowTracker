@@ -89,10 +89,22 @@ async function quienSoy(request, env, store) {
 
 async function bajar(request, env, store) {
   const sesion = await sesionDe(request, store);
-  const [documentos, registro] = await Promise.all([store.documents(sesion.accountId), store.registry(sesion.accountId)]);
+  const [documentos, registro, compartidos] = await Promise.all([
+    store.documents(sesion.accountId), store.registry(sesion.accountId), store.sharesFor(sesion.accountId)
+  ]);
+  const salida = documentos.map((d) => ({ profileId: d.profileId, document: JSON.parse(d.payload), updatedAt: d.documentUpdatedAt, revision: d.revision }));
+  /* Y los que se ven por invitación. Viven en la fila de SU DUEÑO, no
+     duplicados aquí: compartir es permiso sobre un documento, no una copia.
+     `sharedFrom` dice de quién es, para que la app pueda decirlo. */
+  for (const share of compartidos) {
+    if (salida.some((d) => d.profileId === share.profileId)) continue;
+    const doc = await store.documentOf(share.ownerAccountId, share.profileId);
+    if (!doc) continue;
+    salida.push({ profileId: doc.profileId, document: JSON.parse(doc.payload), updatedAt: doc.documentUpdatedAt, revision: doc.revision, sharedFrom: share.ownerEmail });
+  }
   return jsonResponse(request, env, {
     registry: registro ? JSON.parse(registro.payload) : null,
-    documents: documentos.map((d) => ({ profileId: d.profileId, document: JSON.parse(d.payload), updatedAt: d.documentUpdatedAt, revision: d.revision }))
+    documents: salida
   });
 }
 
@@ -109,7 +121,11 @@ async function subir(request, env, store) {
     if (texto.length > MAX_DOC_CHARS) throw fallo(413, "document-too-large", "Ese perfil es demasiado grande para subirlo de una vez.");
     const updatedAt = Number(entrada.updatedAt ?? 0);
     if (!Number.isFinite(updatedAt)) throw fallo(400, "invalid-payload", "Un documento no dice cuándo se actualizó.");
-    const revision = await store.putDocument(sesion.accountId, entrada.profileId, texto, updatedAt, ahora());
+    /* Un perfil compartido se escribe en la fila de su DUEÑO. Guardarlo bajo
+       la cuenta de quien invita crearía una segunda copia y los dos libros se
+       irían separando sin que nadie lo note. */
+    const dueno = (await store.shareOwnerOf(sesion.accountId, entrada.profileId)) ?? sesion.accountId;
+    const revision = await store.putDocument(dueno, entrada.profileId, texto, updatedAt, ahora());
     guardados.push({ profileId: entrada.profileId, revision });
   }
   if (body.registry) await store.putRegistry(sesion.accountId, JSON.stringify(body.registry), ahora());
@@ -149,6 +165,47 @@ async function cambiarClave(request, env, store) {
   return jsonResponse(request, env, { token: sesion.token, email: cuenta.email, expiresAt: sesion.expiresAt });
 }
 
+const INVITACION_HORAS = 72;
+
+/** Invitar a otra persona a un perfil.
+ *
+ *  Sólo se puede invitar a un perfil del que ya se tiene documento: sin eso
+ *  cualquiera podría repartir invitaciones a ids ajenos y sembrar accesos que
+ *  nadie concedió. El código se guarda hasheado y sirve UNA vez. */
+async function invitar(request, env, store) {
+  const sesion = await sesionDe(request, store);
+  const body = await readJson(request);
+  const profileId = String(body.profileId ?? "");
+  const label = String(body.label ?? "").trim().slice(0, 80) || "un espacio compartido";
+  if (!profileId) throw fallo(400, "invalid-payload", "Falta decir a qué espacio invitas.");
+  if (!await store.documentOf(sesion.accountId, profileId)) {
+    throw fallo(403, "not-your-profile", "Sólo puedes invitar a un espacio tuyo que ya esté sincronizado.");
+  }
+  const invitacion = await newSession(ahora());
+  const expiresAt = ahora() + INVITACION_HORAS * 3_600_000;
+  await store.createInvitation({
+    tokenHash: invitacion.tokenHash, ownerAccountId: sesion.accountId, profileId, label,
+    createdAt: ahora(), expiresAt
+  });
+  return jsonResponse(request, env, { token: invitacion.token, label, expiresAt }, 201);
+}
+
+/** Aceptar una invitación: la cuenta que la abre gana acceso al perfil. */
+async function aceptarInvitacion(request, env, store) {
+  const sesion = await sesionDe(request, store);
+  const body = await readJson(request);
+  if (typeof body.token !== "string" || !body.token) throw fallo(400, "invalid-token", "Falta el código de la invitación.");
+  const invitacion = await store.consumeInvitation(await hashToken(body.token), ahora());
+  if (!invitacion) throw fallo(400, "invalid-token", "Esa invitación ya se usó o venció. Pide otra.");
+  /* Invitarse a uno mismo no es un error que valga la pena gritar, pero
+     tampoco se registra una compartición consigo mismo. */
+  if (invitacion.ownerAccountId !== sesion.accountId) {
+    await store.addShare(invitacion.ownerAccountId, invitacion.profileId, sesion.accountId, ahora());
+  }
+  const dueno = await store.accountById(invitacion.ownerAccountId);
+  return jsonResponse(request, env, { profileId: invitacion.profileId, label: invitacion.label, sharedFrom: dueno?.email });
+}
+
 /** Cambiar la contraseña sabiendo la actual.
  *
  *  Es distinto de la reposición por correo: aquí la persona ya está dentro, y
@@ -182,6 +239,8 @@ export async function handleAccountRoute(request, env, store, parts) {
   if (m === "GET" && parts[1] === "data" && parts.length === 2) return await bajar(request, env, store);
   if (m === "POST" && parts[1] === "data" && parts.length === 2) return await subir(request, env, store);
   if (m === "POST" && parts[1] === "password" && parts.length === 2) return await cambiarClaveDesdeDentro(request, env, store);
+  if (m === "POST" && parts[1] === "invitations" && parts.length === 2) return await invitar(request, env, store);
+  if (m === "POST" && parts[1] === "invitations" && parts[2] === "accept" && parts.length === 3) return await aceptarInvitacion(request, env, store);
   if (m === "POST" && parts[1] === "reset" && parts.length === 2) return await pedirReposicion(request, env, store);
   if (m === "POST" && parts[1] === "reset" && parts[2] === "confirm" && parts.length === 3) return await cambiarClave(request, env, store);
   return null;

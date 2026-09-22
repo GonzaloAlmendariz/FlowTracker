@@ -265,5 +265,48 @@ Object.assign(D1RelayStore.prototype, {
   async registry(accountId) {
     const row = await this.db.prepare("SELECT payload, updated_at FROM account_registry WHERE account_id = ?").bind(accountId).first();
     return row ? { payload: row.payload, updatedAt: row.updated_at } : null;
+  },
+
+  // ---- perfiles compartidos entre cuentas ----------------------------------
+
+  async createInvitation(record) {
+    await this.db.prepare(`INSERT INTO account_invitations
+      (token_hash, owner_account_id, profile_id, label, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?)`)
+      .bind(record.tokenHash, record.ownerAccountId, record.profileId, record.label, record.createdAt, record.expiresAt).run();
+  },
+
+  /** Consume la invitación: sólo sirve una vez y sólo si no venció. */
+  async consumeInvitation(tokenHash, now) {
+    const row = await this.db.prepare("SELECT * FROM account_invitations WHERE token_hash = ? AND used_at IS NULL AND expires_at > ?")
+      .bind(tokenHash, now).first();
+    if (!row) return null;
+    await this.db.prepare("UPDATE account_invitations SET used_at = ? WHERE token_hash = ?").bind(now, tokenHash).run();
+    return { ownerAccountId: row.owner_account_id, profileId: row.profile_id, label: row.label };
+  },
+
+  async addShare(ownerAccountId, profileId, memberAccountId, now) {
+    await this.db.prepare(`INSERT INTO account_profile_shares (owner_account_id, profile_id, member_account_id, created_at)
+      VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING`).bind(ownerAccountId, profileId, memberAccountId, now).run();
+  },
+
+  /** Los perfiles que esta cuenta puede ver por invitación, no por ser suyos. */
+  async sharesFor(memberAccountId) {
+    const { results } = await this.db.prepare(`SELECT s.owner_account_id, s.profile_id, a.email
+      FROM account_profile_shares s JOIN accounts a ON a.account_id = s.owner_account_id
+      WHERE s.member_account_id = ?`).bind(memberAccountId).all();
+    return (results ?? []).map((row) => ({ ownerAccountId: row.owner_account_id, profileId: row.profile_id, ownerEmail: row.email }));
+  },
+
+  /** ¿Puede esta cuenta escribir este perfil sin ser su dueña? */
+  async shareOwnerOf(memberAccountId, profileId) {
+    const row = await this.db.prepare("SELECT owner_account_id FROM account_profile_shares WHERE member_account_id = ? AND profile_id = ?")
+      .bind(memberAccountId, profileId).first();
+    return row ? row.owner_account_id : null;
+  },
+
+  async documentOf(accountId, profileId) {
+    const row = await this.db.prepare("SELECT profile_id, payload, document_updated_at, revision FROM account_documents WHERE account_id = ? AND profile_id = ?")
+      .bind(accountId, profileId).first();
+    return row ? { profileId: row.profile_id, payload: row.payload, documentUpdatedAt: row.document_updated_at, revision: row.revision } : null;
   }
 });
