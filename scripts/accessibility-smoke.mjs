@@ -291,7 +291,7 @@ const visualKitMetrics = await visualKitCatalog.evaluate((catalog) => ({
   overflow: catalog.scrollWidth > catalog.clientWidth + 1
 }));
 record("visual-kit-command-opens-catalog", visualKitCommandCount === 1
-  && visualKitMetrics.entries === 78 && visualKitMetrics.groups === 7 && visualKitMetrics.search
+  && visualKitMetrics.entries === 79 && visualKitMetrics.groups === 7 && visualKitMetrics.search
   && visualKitMetrics.specimenLinks === visualKitMetrics.entries && visualKitMetrics.liveLinks === visualKitMetrics.entries
   && !visualKitMetrics.overflow, visualKitMetrics);
 const patternsConsumer = visualKitCatalog.locator('[data-kit-id="analysis-patterns"] .kit-catalog-live');

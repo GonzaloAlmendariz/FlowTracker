@@ -60,10 +60,31 @@ export function HouseholdPlanSurface({ plan, currency, rangeLabel, funding, memb
         </ul>
       )}
 
-      {plan.unplannedMinor > 0 && (
-        <p className="household-plan-unplanned">
-          {formatMoney(plan.unplannedMinor, currency)} de lo gastado no corresponde a ninguna partida del plan.
-        </p>
+      {/* Lo que pasó sin estar previsto, con nombre y fecha. El total suelto
+          —«S/ 484.00 no corresponde a ninguna partida»— no dejaba hacer nada:
+          no se sabía qué pasó ni si volvería a pasar. Y se dice de dónde
+          sale, que es la regla de la casa: de lo que ya está puesto, sin que
+          nadie le deba nada a nadie. */}
+      {plan.unplanned.length > 0 && (
+        <div className="household-plan-unplanned">
+          <SectionHeading eyebrow="FUERA DEL PLAN" title="Lo que pasó sin estar previsto" />
+          <p className="household-plan-note">
+            {formatMoney(plan.unplannedMinor, currency)} en este ciclo. Sale de lo que ya está en la cuenta común;
+            si alguno se repite, conviene declararlo en «Lo que la casa paga» para que entre al plan del ciclo siguiente.
+          </p>
+          <ul className="household-plan-unplanned-list">
+            {plan.unplanned.map((row) => (
+              <li key={row.movementId}>
+                <strong>{row.label}</strong>
+                <span className="household-plan-amount">{formatMoney(row.amountMinor, currency)}</span>
+                <small>
+                  {dayMonthLabel(row.date)}
+                  {row.spread && ` · cuota ${row.spread.index} de ${row.spread.count}`}
+                </small>
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
 
       {/* El plan termina donde empieza el acto: decidir qué entra sirve para
