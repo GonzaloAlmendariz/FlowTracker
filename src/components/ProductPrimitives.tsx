@@ -1,4 +1,4 @@
-import type { ComponentPropsWithoutRef, ComponentType, ReactNode } from "react";
+import type { CSSProperties, ComponentPropsWithoutRef, ComponentType, ReactNode } from "react";
 import { IconContinue, IconInflow, IconOutflow } from "../visual-kit/icons";
 import { AnimatedNumber } from "./Motion";
 import { MonthSelector } from "./MonthSelector";
@@ -61,7 +61,7 @@ export function MoneyMetric({ label, value, direction, detail, formatValue, zero
   return (
     <article className={`metric ${direction ?? ""}`}>
       <div><span>{label}</span>{direction === "up" ? <IconInflow aria-hidden="true" /> : direction === "down" ? <IconOutflow aria-hidden="true" /> : <span className="metric-rule" />}</div>
-      <strong>{value === 0 && !zeroIsReal ? NO_FIGURE : <AnimatedNumber value={value} format={formatValue} />}</strong>
+      <strong style={{ ["--cifra-largo" as string]: value === 0 && !zeroIsReal ? NO_FIGURE.length : (formatValue ? formatValue(value) : String(value)).length } as CSSProperties}>{value === 0 && !zeroIsReal ? NO_FIGURE : <AnimatedNumber value={value} format={formatValue} />}</strong>
       <small>{detail}</small>
     </article>
   );

@@ -4,6 +4,7 @@
 // Sparkline carry text alternatives so meaning never depends on color alone.
 
 import { IconInflow, IconOutflow } from "../visual-kit/icons";
+import type { CSSProperties } from "react";
 import { formatMoney } from "../data/money";
 
 export interface KpiTrend {
@@ -33,7 +34,9 @@ export function KpiTile({ label, value, detail, trend, spark, sparkSummary }: Kp
           </span>
         )}
       </header>
-      <strong className="kpi-value">{value}</strong>
+      {/* El largo de la cifra viaja a CSS: en el teléfono el recuadro mide media
+          pantalla y el tamaño se topa con lo que cabe (ver `--cifra-largo`). */}
+      <strong className="kpi-value" style={{ ["--cifra-largo" as string]: value.length } as CSSProperties}>{value}</strong>
       {spark && spark.length >= 2 && <Sparkline values={spark} label={sparkSummary} />}
       {detail && <small className="kpi-detail">{detail}</small>}
     </article>
@@ -109,11 +112,11 @@ export function HourHeatMap({ buckets, currency = "PEN" }: { buckets: number[]; 
         ))}
       </div>
       <div className="heat-axis" aria-hidden="true"><span>0h</span><span>6h</span><span>12h</span><span>18h</span><span>23h</span></div>
-      <table className="sr-only">
+      <div className="sr-only"><table>
         <caption>Gasto por hora del día</caption>
         <thead><tr><th>Hora</th><th>Gasto</th></tr></thead>
         <tbody>{buckets.map((v, h) => <tr key={h}><th>{String(h).padStart(2, "0")}:00</th><td>{formatMoney(v, currency)}</td></tr>)}</tbody>
-      </table>
+      </table></div>
     </div>
   );
 }

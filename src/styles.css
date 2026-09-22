@@ -342,6 +342,12 @@ svg { display: block; }
   white-space: nowrap !important;
   border: 0 !important;
 }
+/* Una TABLA no obedece `width: 1px`: su ancho mínimo es el de su contenido.
+   La tabla para lectores de pantalla del gráfico de deuda por tarjeta medía
+   394 px «recortada a nada», y en el teléfono ensanchaba el documento a 448:
+   la página entera se arrastraba de lado en Análisis. Por eso las tablas
+   ocultas van DENTRO de un bloque `.sr-only` —un bloque sí toma 1 px y
+   recorta lo de adentro— y nunca llevan la clase ellas mismas. */
 
 .app-shell {
   height: 100dvh;
@@ -1333,7 +1339,7 @@ html[data-text-zoom="high"] .ov-calendar.is-expanded .ov-cal-inspector { grid-co
   .month-menu { left: auto; right: var(--space-9); top: var(--kit-chrome-compact-height); }
   .main-content { margin-left: 0; padding: var(--space-5) var(--space-4) var(--space-7); height: auto; overflow: visible; display: block; }
   .app-shell[data-subtabs="true"] .main-content { padding-bottom: var(--kit-mobile-content-reserve); }
-  .app-shell { height: auto; overflow: visible; }
+  .app-shell { height: auto; overflow: visible; overflow-x: clip; }
   .page-intro { min-height: var(--shell-nav-collapsed); margin-bottom: var(--space-4); padding-bottom: var(--space-3); }.page-intro p { display: none; }.page-intro h1 { font-size: var(--text-title); }
   .balance-field { min-height: var(--kit-hero-mobile-height); padding: var(--space-6); }.balance-copy strong { font-size: var(--text-display); }.balance-actions { gap: var(--space-2); }.balance-actions button { padding: 0 var(--space-2); font-size: var(--text-micro); }
   .analysis-stack { grid-template-columns: 1fr; }.analysis-stack .insight-note { grid-column: 1; }
@@ -1434,7 +1440,7 @@ html[data-text-zoom="high"] .top-actions .icon-button { display: none; }
 html[data-text-zoom="high"] .avatar { flex: 0 0 var(--space-7); }
 html[data-text-zoom="high"] .month-selector { min-width: 0; height: auto; min-height: var(--kit-touch-target); white-space: normal; text-align: left; }
 html[data-text-zoom="high"] .main-content { width: 100%; max-width: none; margin-left: 0; padding: 0.5rem 0.4rem 1rem; height: auto; overflow: visible; display: block; }
-html[data-text-zoom="high"] .app-shell { height: auto; overflow: visible; }
+html[data-text-zoom="high"] .app-shell { height: auto; overflow: visible; overflow-x: clip; }
 html[data-text-zoom="high"] .page-intro { min-height: 0; align-items: start; flex-direction: column; gap: 0.25rem; }
 html[data-text-zoom="high"] .page-intro p { max-width: none; text-align: left; }
 html[data-text-zoom="high"] .plan-grid,
@@ -2416,7 +2422,11 @@ button svg,
   .month-menu { top: var(--space-9); left: 50%; right: auto; }
   .main-content { width: 100%; max-width: none; margin-left: 0; padding: var(--space-5) var(--space-4) var(--space-7); height: auto; overflow: visible; display: block; }
   .app-shell[data-subtabs="true"] .main-content { padding-bottom: var(--kit-mobile-content-reserve); }
-  .app-shell { height: auto; overflow: visible; }
+  /* `clip` y no `hidden`: recorta lo que asome por el costado sin volverse
+     un scroller, así la página sigue siendo la que se desplaza y la barra
+     pegajosa sigue pegada. Sin él bastaba un píxel de más —la tarjeta vecina
+     del carrusel asomaba 9— para que el dedo arrastrara la app de lado. */
+  .app-shell { height: auto; overflow: visible; overflow-x: clip; }
   /* En el teléfono la PÁGINA es la que scrollea. `.page-frame-body` es un
      scroller interno de la composición de escritorio, donde la ventana es fija;
      aquí dejaba parte del contenido —214 px en Análisis— dentro de una caja que
@@ -2480,8 +2490,13 @@ button svg,
      en especificidad con `.month-label:has(.month-label-range)` y perdería por
      estar declarada antes — un `@media` no añade especificidad. */
   .setting-period-select .select-button { min-height: var(--kit-touch-target); }
-  .page-intro .month-selector:has(.month-label-range) { max-width: 68vw; }
-  .page-intro .month-label:has(.month-label-range) { max-width: 46vw; }
+  /* Los mismos topes CON y SIN rango. Sin rango el botón se quedaba en 34vw
+     —127 px a 375— y «Septiembre 2026» con su ícono pide unos 160: el ícono,
+     que es un hijo flexible, se encogía y el nombre se le montaba encima.
+     Pasaba en todo perfil cuyo ciclo empieza el 1, como el de la casa. */
+  .page-intro .month-selector { max-width: 68vw; }
+  .page-intro .month-label { max-width: 46vw; }
+  .page-intro .month-label > svg { flex-shrink: 0; }
   .metrics-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .metric { min-height: calc(var(--space-9) + var(--space-8)); }
   .balance-actions { flex-wrap: wrap; overflow: visible; }
@@ -3752,7 +3767,9 @@ html[data-motion="off"] .ring-value { transition: none; }
    Probadas las otras candidatas —`.cost-row`, `.cost-figures`, sus `div`, sus
    `dt`/`dd`— y ninguna sujeta: quitarlas deja el gate verde. */
 .cost-row > header { min-width: 0; }
-.cost-row > header { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); }
+/* `wrap`: con «Mastercard Platinum» y «SALDO POR REVOLVER S/ 890.46» —que no
+   se parte— en una sola fila, a 375 px el saldo salía 12 px de su tarjeta. */
+.cost-row > header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--space-1) var(--space-3); }
 .cost-row > header strong { font-size: var(--text-foot); }
 .cost-balance { font: 600 var(--text-note) var(--font-data); font-variant-numeric: tabular-nums; white-space: nowrap; }
 /* El rótulo de la cifra del encabezado: sin él, el número se leía como el
@@ -5705,4 +5722,38 @@ html[data-text-zoom="high"] .dialog-actions > span { grid-column: 1; }
     grid-auto-flow: column;
   }
   .card-carousel.is-horizontal .carousel-pip.on { height: var(--space-1); width: var(--space-4); }
+}
+
+/* Las cifras de cabecera caben en su recuadro.
+   En el teléfono cada recuadro mide media pantalla, pero la cifra conservaba
+   los 28 px del escritorio: «USD 1,180.00» medía 192 px en un recuadro de 143
+   útiles y se salía 38 px por el borde de la pantalla —la app entera se
+   arrastraba de lado—, y en el Calendario «S/ 500.00» se cortaba a
+   «S/ 500....». El componente pasa el largo de la cifra (`--cifra-largo`) y
+   el tamaño es el MENOR entre el de siempre y el que cabe: 100cqi repartido
+   entre los caracteres a 0.6 em cada uno (medido: 0.54–0.57 en las dos
+   tipografías, más margen). Una cifra corta no se achica.
+   `!important` porque el tamaño de siempre lo ponen cinco reglas de distinta
+   especificidad —banda de página, primera de dos, el Calendario—; cada una
+   deja su tamaño en `--cifra-tope` y aquí sólo se le pone techo. */
+@media (max-width: 520px) {
+  .kpi-tile, .metric { container-type: inline-size; }
+  .kpi-value, .metric > strong { --cifra-tope: var(--kit-kpi-value-size); }
+  .kpi-row > .kpi-tile .kpi-value { --cifra-tope: var(--text-metric); }
+  .domain-kpis:has(> :nth-child(2):last-child) > :first-child .kpi-value { --cifra-tope: var(--text-hero); }
+  .kpi-value, .metric > strong {
+    font-size: min(var(--cifra-tope), calc(100cqi / (var(--cifra-largo, 1) * 0.6))) !important;
+    white-space: nowrap;
+  }
+  /* Y la cabecera del recuadro baja de línea en vez de ensancharlo: con
+     «Consumido» y la píldora «1 sobre el presupuesto» en una fila, la columna
+     del recuadro medía 180 px en uno de 168 y salía 10 px de la pantalla. */
+  .kpi-tile { grid-template-columns: minmax(0, 1fr); }
+  .kpi-head { flex-wrap: wrap; }
+  /* Los montos DENTRO de las celdas del calendario no caben: cada día mide
+     36 px y «− S/ 285» se reducía a «−.», «+.», «P.» — marcas que parecen un
+     defecto y no dicen nada. En el teléfono la celda queda con su número, su
+     intensidad y sus puntos (la leyenda está debajo), y el monto lo da la
+     lectura del día al tocarla. El `aria-label` de la celda lo sigue diciendo. */
+  .ov-cal-values { display: none; }
 }

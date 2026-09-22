@@ -38,7 +38,7 @@ async function inspect({ id, name, route, viewport, reducedMotion = false, house
   await page.goto(`${baseUrl}/#${route}`, { waitUntil: "networkidle" });
   if (tab) {
     await page.getByRole("tab", { name: tab }).click();
-    if (tab === "Flujo de caja") await page.locator(".chart table.sr-only").first().waitFor({ state: "attached" });
+    if (tab === "Flujo de caja") await page.locator(".chart .sr-only table").first().waitFor({ state: "attached" });
   }
   if (collapseRail) {
     await page.getByRole("button", { name: "Colapsar el menú" }).click();
@@ -178,7 +178,7 @@ async function inspect({ id, name, route, viewport, reducedMotion = false, house
         width: searchRect.width,
         inputWidth: searchInputRect?.width ?? 0
       },
-      chartTables: document.querySelectorAll(".chart table.sr-only").length,
+      chartTables: document.querySelectorAll(".chart .sr-only table").length,
       homeOverview,
       navHierarchy,
       publicNavigation,

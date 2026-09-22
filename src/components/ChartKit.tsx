@@ -82,11 +82,11 @@ function ChartTip({ active, payload, label, unit = "S/", suffix = "", absoluteNa
 
 function SrTable({ caption, cols, rows }: { caption: string; cols: string[]; rows: Array<(string | number)[]> }) {
   return (
-    <table className="sr-only">
+    <div className="sr-only"><table>
       <caption>{caption}</caption>
       <thead><tr>{cols.map((c) => <th key={c}>{c}</th>)}</tr></thead>
       <tbody>{rows.map((r, i) => <tr key={i}>{r.map((cell, j) => j === 0 ? <th key={j}>{cell}</th> : <td key={j}>{cell}</td>)}</tr>)}</tbody>
-    </table>
+    </table></div>
   );
 }
 
