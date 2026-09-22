@@ -3712,6 +3712,15 @@ html[data-motion="off"] .ring-value { transition: none; }
 .commitments-rail > .domain-panel { min-height: 0; }
 .cost-list { display: grid; gap: var(--space-4); }
 .cost-row { display: grid; gap: var(--space-2); }
+/* La CABECERA de la fila, y sólo ella. Es un flex con el nombre de la tarjeta
+   y su saldo en `white-space: nowrap`, y como hijo de rejilla vale por defecto
+   lo que su contenido —`min-width: auto`—, así que no podía encoger: con tres
+   tarjetas sin TEA la fila medía 317 px dentro de una lista de 282 y «Sin
+   declarar» se salía 10 px del panel. Lo cazó `qa:respiro`, que existe justo
+   porque él vio texto pegado al borde.
+   Probadas las otras candidatas —`.cost-row`, `.cost-figures`, sus `div`, sus
+   `dt`/`dd`— y ninguna sujeta: quitarlas deja el gate verde. */
+.cost-row > header { min-width: 0; }
 .cost-row > header { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); }
 .cost-row > header strong { font-size: var(--text-foot); }
 .cost-balance { font: 600 var(--text-note) var(--font-data); font-variant-numeric: tabular-nums; white-space: nowrap; }
