@@ -5383,6 +5383,16 @@ html[data-text-zoom="high"] .dialog-actions > span { grid-column: 1; }
      y las reglas base de `.panel-body`, `.credit-card` y
      `.shared-credit-line` están más abajo que el bloque de teléfono que hay
      arriba, así que allí estas tres líneas no habrían hecho nada. */
+
+  /* La tira de subpestañas no puede ser más ancha que la pantalla.
+     Medida con los datos reales de Gonzalo en Análisis a 390: el cuadro de
+     la tira medía 449. Es un desplazador y tiene su degradado de borde para
+     avisar de que sigue —`data-edge`—, pero el degradado caía 59 px FUERA
+     de la pantalla, así que lo que se veía era un corte seco a media
+     palabra: «los elementos están cortados a la derecha». Con el tope, el
+     desvanecido vuelve a caer donde se ve. */
+  .main-content > .compact-subtabs { max-width: 100vw; }
+
   .panel-body { padding-inline: var(--space-3); }
   .credit-card { padding: var(--space-3); }
   .shared-credit-line { padding: var(--space-3); }
