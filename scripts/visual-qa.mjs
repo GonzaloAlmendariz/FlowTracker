@@ -1407,7 +1407,12 @@ async function runIteration({ id, name, viewport, route = "overview", query = ""
     visualKitCatalogPassed: !visualKitCatalogScenarios.has(name) || Boolean(metrics.visualKitCatalog
       && metrics.visualKitCatalog.identityVersion === identity.version
       && metrics.visualKitCatalog.headerVersionText.includes(`v${identity.version}`)
-      && metrics.visualKitCatalog.entries === 78 && metrics.visualKitCatalog.groups === 7
+      /* 79 desde el 2026-09-22, cuando el plan del ciclo pasó a superficie
+         propia. EL CONTEO ESTÁ CLAVADO EN TRES GATES —aquí, `visual-kit-qa` y
+         `accessibility-smoke`— y publicar un componente es subirlo en los
+         tres: actualicé dos y éste se quedó atrás, con `qa:visual` en rojo
+         cinco horas sin que nadie lo mirara. */
+      && metrics.visualKitCatalog.entries === 79 && metrics.visualKitCatalog.groups === 7
       && metrics.visualKitCatalog.searchNamed && metrics.visualKitCatalog.uniqueTargets >= 15
       && metrics.visualKitCatalog.specimenLinks === metrics.visualKitCatalog.entries
       && metrics.visualKitCatalog.allTargetsExist
