@@ -413,6 +413,17 @@ cuota cuando va repartido, y se dice que sale de lo que ya está en la común.
 en la D1 remota** —dos tablas nuevas, aditivas, para el flujo de invitación—;
 sin ella la invitación a Rocco falla en el servidor. Esperando su visto bueno.
 
+**HECHO `0f17882`** — el «switch elegante» que pidió: el plan usa el
+interruptor de la casa (44×24 con área tocable de 44 en táctil) en vez de un
+recuadro con «✓» a medida.
+
+**MIGRACIÓN APLICADA** el 2026-09-22 con su autorización explícita:
+`0003_shared_profiles.sql` en la D1 remota. `account_invitations` y
+`account_profile_shares` verificadas, cero pendientes. Ya se puede invitar a
+Rocco.
+
+(Retirado: describía datos personales.)
+
 **RESTO DE SU MENSAJE 1:** la CUOTA todavía no entra
 al presupuesto del ciclo de la casa. El libro compartido registra la lavadora
 entera el día de la compra, y el plan del ciclo no tiene una línea por la
