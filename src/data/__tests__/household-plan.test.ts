@@ -130,3 +130,53 @@ describe("un documento guardado antes del plan sigue entrando", () => {
     expect(parsed.ok && parsed.data.householdPlan).toEqual([]);
   });
 });
+
+/* Un gasto de la casa que se paga en cuotas pesa en el ciclo lo que su CUOTA.
+ *
+ * Textual, 2026-09-22: «claro que se lleva las cuotas, eso es lo que también
+ * forma parte del presupuesto inicial del ciclo en perfil compartido». Medido
+ * antes de repararlo con la lavadora de S/ 1,800 en doce: el ciclo decía que
+ * se había pasado en S/ 2,014 cuando la caja que hace falta ese ciclo por ella
+ * es S/ 150 — desviado en S/ 1,650.
+ *
+ * El reparto es un hecho de la CASA, no el plan de una tarjeta: el libro
+ * compartido no puede leer el libro privado de nadie. */
+describe("un gasto repartido pesa su cuota, no su total", () => {
+  const lavadora = {
+    kind: "expense" as const, id: "lav", amountMinor: 180000, date: "2026-09-22",
+    paymentMethod: "debit" as const, accountId: "comun", categoryId: "h-alq",
+    behavior: "flexible" as const, householdSpread: { count: 12, startCycle: "2026-09" },
+    createdAt: now, updatedAt: now
+  };
+
+  it("el ciclo de la compra cuenta una cuota, no los S/ 1,800", () => {
+    const doc = casa({ movements: [lavadora] });
+    expect(householdCyclePlan(doc, "2026-09").actualMinor).toBe(15000);
+  });
+
+  it("los ciclos siguientes también cuentan su cuota, aunque el gasto no esté en su rango", () => {
+    const doc = casa({ movements: [lavadora] });
+    expect(householdCyclePlan(doc, "2026-10").actualMinor).toBe(15000);
+    expect(householdCyclePlan(doc, "2027-08").actualMinor).toBe(15000);
+  });
+
+  it("antes de la compra y pasada la última cuota no pesa nada", () => {
+    const doc = casa({ movements: [lavadora] });
+    expect(householdCyclePlan(doc, "2026-08").actualMinor).toBe(0);
+    expect(householdCyclePlan(doc, "2027-09").actualMinor).toBe(0);
+  });
+
+  it("las doce cuotas suman exactamente la lavadora, sin perder un céntimo", () => {
+    const desparejo = { ...lavadora, amountMinor: 100_001 };
+    const doc = casa({ movements: [desparejo] });
+    const suma = Array.from({ length: 12 }, (_, index) =>
+      householdCyclePlan(doc, index < 4 ? `2026-${String(9 + index).padStart(2, "0")}` : `2027-${String(index - 3).padStart(2, "0")}`).actualMinor);
+    expect(suma.reduce((total, x) => total + x, 0)).toBe(100_001);
+  });
+
+  it("un gasto sin reparto sigue pesando entero en su ciclo y nada en el siguiente", () => {
+    const doc = casa({ movements: [{ ...lavadora, householdSpread: undefined }] });
+    expect(householdCyclePlan(doc, "2026-09").actualMinor).toBe(180000);
+    expect(householdCyclePlan(doc, "2026-10").actualMinor).toBe(0);
+  });
+});
