@@ -124,8 +124,13 @@ const HECHOS_HOGAR = [
     ["hogar/reparto", "PRESUPUESTO DEL CICLO"]
   ] },
   { hecho: "Gasto del ciclo de la casa", casillas: [
+    ["hogar/resumen", "LA CASA"],
     ["hogar/plan", "VA GASTADO"],
     ["gastos/movimientos", "GASTO DEL MES (DEVENGADO)"]
+  ] },
+  { hecho: "Lo que ya está puesto en el ciclo", casillas: [
+    ["hogar/plan", "YA ESTÁ PUESTO"],
+    ["hogar/aportes", "APORTES"]
   ] }
 ];
 
@@ -192,6 +197,16 @@ for (const ruta of RUTAS) {
         const valor = (dd.firstChild?.textContent ?? dd.textContent ?? "").trim().split("\n")[0].trim();
         out.push({ rotulo: (dt.textContent ?? "").trim(), valor });
       }
+    }
+    /* Las cifras de cabecera del hogar viven en maqueta propia —`p.household-cost`,
+       `span.household-paid`— y no en una casilla ni en una lista de definición,
+       así que sin esto Hogar › Resumen y Hogar › Aportes no aportaban NADA que
+       comparar: la sonda las daba por vigiladas sin mirarlas. El rótulo sale
+       del encabezado de su sección, que es como se leen en pantalla. */
+    for (const n of document.querySelectorAll(".main-content .household-cost, .main-content .household-fund-figure")) {
+      const sec = n.closest(".paper-section, section");
+      const rotulo = (sec?.querySelector(".section-eyebrow, .eyebrow, h2, h3")?.textContent ?? "").trim();
+      if (rotulo) out.push({ rotulo, valor: (n.textContent ?? "").trim() });
     }
     return out;
   });
