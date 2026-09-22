@@ -63,7 +63,7 @@ nada sale como «arreglado» sin que quitarlo ponga algo en rojo.
 | E14 `viewport-fit=cover` | ☑ `9a626d6` — sin él las zonas seguras valían 0 |
 | E8 Panorama desalineado | ☐ no reproducido |
 | E9 «Pago del próximo» sin fecha | ☑ `c0dfca0` — cada casilla dice su fecha; «Más adelante» |
-| E10 Barrido de pulido, ruta por ruta | **◐ EN CURSO** — 60 rutas; el teléfono, por sus reportes |
+| E10 Barrido de pulido, ruta por ruta | **◐ EN CURSO** — el recorrido entero, los dos perfiles |
 
 ## SIGUIENTE: E10 — barrido de pulido, una ruta por tick
 
@@ -508,7 +508,40 @@ un valor gana. Mi arreglo anterior de esa prueba intermitente la empeoraba:
 fijaba las dos marcas al MISMO número, que es justo el caso que dispara el
 desempate ciego.
 
-**SIGUIENTE:** seguir por `#settings/cuenta` y
+**SU TERCER ENCARGO, 2026-09-22:** «ve subtab por subtab y comprueba que se ven
+bien en todo el scroll, que los gráficos se ven bien, que la información es
+consistente, tanto en el perfil personal como en el compartido». Y luego: «no
+lo puedo ver en el navegador, por lo que no puedo ver si lo estás haciendo
+bien» → **se le mandaron capturas** de su propio libro. Publicar sigue siendo
+decisión suya y lleva ~20 commits sin subir.
+
+**DOS SONDAS NUEVAS, y las dos costaron corregirse a sí mismas:**
+
+`scripts/recorrido.mjs` (`50cabbe`, `…`) — recorre el ALTO COMPLETO de cada
+subpestaña: errores, gráficos que ocupan sitio sin pintar, texto roto,
+desbordes, vacíos mudos. **28 rutas personales + 16 del compartido, limpias.**
+Halló y se repararon dos gráficos vacíos: «Saldo mínimo por mes» (una línea
+necesita DOS puntos; sus cuentas abren el 20 de setiembre) y «Patrón de gasto
+por hora» en la casa (la hora es opcional y ninguno de sus gastos la lleva).
+Tres correcciones al instrumento: las subpestañas que se deslizan no
+desbordan; una ruta que NO EXISTE en un perfil compartido dejaba la app donde
+estaba y se medía la pantalla anterior; y una ruta limpia porque no pintó nada
+tampoco está revisada.
+
+`scripts/consistencia.mjs` — los hechos que se cuentan dos veces. **Casar por
+rótulo NO SIRVE**: cada pantalla nombra el mismo hecho distinto, y el barrido
+automático daba UNA comparación en diecisiete rutas. Los hechos se nombran a
+mano (4, con 27 casillas leídas). Con su libro concuerdan los cuatro.
+
+`50cabbe` — **el gate de comportamiento moría con un `fatal` a los 13 checks
+de 89**: un guardado lento dejaba el diálogo abierto y su velo interceptaba el
+clic siguiente. Una intermitencia borraba el resto de la señal. QUEDA VIVA una
+intermitencia en `expense-dialog-creates-its-own-category` (~1 de 5), que ya
+no tumba el gate.
+
+**SIGUIENTE:** extender `consistencia.mjs` al perfil compartido —donde el plan,
+el reparto y el resumen cuentan los mismos hechos— y seguir por
+`#settings/cuenta` y
 `#settings/datos-respaldo`, o el (8) con su forma segura —una acción «registrarla
 ahora» en la recurrencia, NUNCA automática, porque «nada se postea solo» es
 decisión suya del 2026-09-19—. Preguntarle antes.
