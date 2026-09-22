@@ -2285,7 +2285,15 @@ button svg,
     width: auto;
     height: var(--kit-chrome-compact-height);
     min-height: var(--kit-chrome-compact-height);
-    margin: var(--space-2);
+    /* La muesca. Con `viewport-fit=cover` —que este producto pide a propósito—
+       y el manifiesto en `display: standalone`, al añadirla a la pantalla de
+       inicio la página ocupa TODA la pantalla y la barra de estado se
+       superpone al borde de arriba. La barra empezaba a 8 px del borde y nada
+       reservaba esa franja: la marca y los destinos quedaban debajo del reloj.
+       Abajo ya estaba resuelto en las subpestañas; arriba, no.
+       `max(...)` para que en una pantalla sin muesca —y en las pruebas— valga
+       exactamente lo de antes: un arreglo no puede mover lo que ya se mide. */
+    margin: max(var(--space-2), env(safe-area-inset-top)) max(var(--space-2), env(safe-area-inset-right)) var(--space-2) max(var(--space-2), env(safe-area-inset-left));
     padding: var(--space-1);
     grid-template-columns: auto minmax(0, 1fr) auto;
     gap: var(--space-1);
