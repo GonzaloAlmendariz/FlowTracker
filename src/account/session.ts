@@ -109,6 +109,24 @@ export const clearSession = (): void => {
   try { localStorage.removeItem(CLAVE_SESION); } catch { /* nada que limpiar */ }
 };
 
+/* El mensaje que se le puede ENSEÑAR a una persona.
+ *
+ * `pedir` construye sus fallos con `new Error(...)` y el servidor escribe los
+ * suyos para que los lea alguien, así que ésos se muestran tal cual. Todo lo
+ * demás —un `TypeError` por iterar un campo ausente, un fallo de red crudo—
+ * es del código hablando consigo mismo: en Ajustes › Cuenta llegó a leerse
+ * «t is not iterable», con el nombre de variable minificado, como el estado
+ * de la cuenta de Gonzalo. El detalle técnico va a la consola, que es donde
+ * sirve, y la pantalla dice una frase que alguien escribió.
+ *
+ * La distinción es por `name`: los nuestros son `Error` a secas; los del
+ * motor son `TypeError`, `RangeError` y compañía. */
+export function mensajeParaLaPersona(causa: unknown, cuandoNoSeSabe: string): string {
+  if (causa instanceof Error && causa.name === "Error" && causa.message) return causa.message;
+  console.error("fallo interno, no se enseña", causa);
+  return cuandoNoSeSabe;
+}
+
 async function pedir<T>(ruta: string, init: RequestInit = {}, token?: string): Promise<T> {
   const response = await fetch(`${base()}${ruta}`, {
     ...init,
@@ -119,7 +137,22 @@ async function pedir<T>(ruta: string, init: RequestInit = {}, token?: string): P
     }
   });
   if (response.status === 204) return undefined as T;
-  const cuerpo = await response.json().catch(() => ({}));
+  /* Un 200 que NO trae JSON no es una respuesta vacía: es que no se habló
+     con la API. Devolver `{}` en ese caso hacía que el código siguiera como
+     si el servidor hubiera contestado, y el primer `for … of` sobre un campo
+     ausente reventaba con «t is not iterable» — un mensaje de JavaScript, con
+     el nombre de variable minificado, impreso en Ajustes › Cuenta como el
+     estado de su cuenta. Pasa siempre que algo devuelve HTML donde se
+     esperaba la API: un portal cautivo, un proxy, o el servidor de vista
+     previa que no monta el worker. */
+  let cuerpo: unknown;
+  try {
+    cuerpo = await response.json();
+  } catch {
+    throw new Error(response.ok
+      ? "No se pudo contactar con el servidor: la respuesta no vino de la API."
+      : "No se pudo contactar con el servidor.");
+  }
   if (!response.ok) {
     /* El mensaje del servidor es el que se enseña: está escrito para que lo
        lea una persona y traducirlo aquí sólo lo empeoraría. */

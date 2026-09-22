@@ -548,6 +548,34 @@ try {
      promete: deuda = pago de este mes + próximo estado + lo de más
      adelante. Se comprueba la SUMA, no la ausencia del rótulo: devolver la
      casilla rompe la aritmética y eso es lo que importa. */
+  /* Ninguna pantalla imprime un error del MOTOR de JavaScript.
+     Ajustes › Cuenta mostraba «t is not iterable» —con el nombre de
+     variable ya minificado— donde debería decir qué pasó con la cuenta: la
+     API devolvía HTML donde se esperaba JSON, `response.json()` fallaba,
+     el código seguía con un objeto vacío y el primer `for … of` sobre un
+     campo ausente reventaba. Se recorren las rutas buscando la forma de
+     esos mensajes; el estado de la cuenta se lee aunque falle, porque la
+     sesión sembrada por el gate no es válida contra el servidor. */
+  const MOTOR = /\b(is not (a function|iterable|defined)|undefined is not|cannot read (properties|property)|null is not|NaN|\[object Object\]|TypeError|ReferenceError)\b/i;
+  const enIdiomaDeMaquina = [];
+  for (const ruta of ["settings/cuenta", "settings/perfiles", "settings/apariencia", "inicio/tarjetas", "cuentas/resumen"]) {
+    await page.goto(`${baseUrl}/#${ruta}`, { waitUntil: "networkidle" });
+    await page.waitForTimeout(400);
+    const hallados = await page.evaluate((patron) => {
+      const re = new RegExp(patron, "i");
+      const out = new Set();
+      for (const n of document.querySelectorAll(".main-content *")) {
+        if (n.children.length) continue;
+        const t = (n.textContent ?? "").trim();
+        if (t && re.test(t)) out.add(t.slice(0, 60));
+      }
+      return [...out];
+    }, MOTOR.source);
+    for (const texto of hallados) enIdiomaDeMaquina.push({ ruta, texto });
+  }
+  record("no-engine-error-reaches-the-screen", enIdiomaDeMaquina.length === 0,
+    enIdiomaDeMaquina.length ? enIdiomaDeMaquina.slice(0, 6) : "Ninguna pantalla imprime un mensaje del motor en 5 rutas.");
+
   await page.goto(`${baseUrl}/#credito/resumen`, { waitUntil: "networkidle" });
   await page.waitForTimeout(600);
   const carriles = await page.evaluate(() => {
