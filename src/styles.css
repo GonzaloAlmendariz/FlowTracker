@@ -2620,7 +2620,12 @@ html[data-text-zoom="high"] .entity-color-row { align-items: flex-start; flex-di
 .planner-group-budget { color: var(--color-ink-muted); font-size: var(--text-micro); margin-left: auto; }
 .planner-group-head .row-action { margin-left: var(--space-2); }
 .planner-group .budget-track { margin: var(--space-2) 0; }
-.taxonomy-intro { max-width: var(--kit-reading-wide); margin: 0 0 var(--space-4); color: var(--color-ink-muted); font-size: var(--text-note); }
+/* `.taxonomy-intro` se retiró: las dos pantallas de taxonomía abrían con un
+   párrafo de instrucciones —«Organiza primero categorías amplias y, dentro de
+   ellas, las subcategorías usadas por cada movimiento»— que hoy demuestra la
+   propia lista: el macrogrupo cuenta subcategorías y la hoja cuenta
+   movimientos, así que la jerarquía se lee sin que nadie la explique. 60 px
+   en Gastos y 40 en Ingresos, en la pantalla de un teléfono. */
 .taxonomy-subcategory-form { grid-template-columns: minmax(0, 1fr) var(--kit-field-track-md) minmax(var(--kit-field-track-sm), 1fr) auto; }
 .taxonomy-edit-form { grid-template-columns: minmax(0, 1fr) var(--kit-field-track-md) auto; }
 .taxonomy-row { grid-template-columns: var(--space-8) minmax(0, 1fr) var(--space-7); }

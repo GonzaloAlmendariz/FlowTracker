@@ -92,7 +92,6 @@ export function ExpenseCategories({ doc }: { doc: ProfileDocument }) {
 
   return (
     <div className="planner taxonomy-planner">
-      <p className="taxonomy-intro">Organiza primero categorías amplias y, dentro de ellas, las subcategorías usadas por cada movimiento de gasto.</p>
       <div className="planner-toolbar">
         <button id="new-category-group" className={`pill-button ${addingGroup ? "primary" : ""}`} onClick={() => { setAddingGroup(!addingGroup); setAddingCategory(false); }}><IconAdd size={14} /> {addingGroup ? "Cerrar" : "Nueva categoría"}</button>
         <button id="new-category" className={`pill-button ${addingCategory ? "" : "primary"}`} onClick={() => { setAddingCategory(!addingCategory); setAddingGroup(false); }}>{addingCategory ? "Cerrar" : <><IconAdd size={14} /> Nueva subcategoría</>}</button>

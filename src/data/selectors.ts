@@ -1912,6 +1912,22 @@ export const categoryUsageCounts = (doc: ProfileDocument): Map<string, number> =
   return counts;
 };
 
+/* Cuántos movimientos usan cada fuente de ingreso, en todo el libro.
+ *
+ * Espejo de `categoryUsageCounts`, y existe por la misma razón: la pantalla
+ * de categorías de ingreso decía «Categoría de ingreso» en TODAS sus filas,
+ * un texto constante en la única línea que cada fila tiene para decir algo.
+ * El hermano de gastos se reparó primero y éste quedó atrás: dos pantallas
+ * simétricas, un solo arreglo. */
+export const incomeSourceUsageCounts = (doc: ProfileDocument): Map<string, number> => {
+  const counts = new Map<string, number>();
+  for (const m of liveMovements(doc)) {
+    if (m.kind !== "income" || !m.sourceId) continue;
+    counts.set(m.sourceId, (counts.get(m.sourceId) ?? 0) + 1);
+  }
+  return counts;
+};
+
 export interface GroupSlice {
   groupId: string;
   amountMinor: Minor;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { categoryUsageCounts } from "../selectors";
+import { categoryUsageCounts, incomeSourceUsageCounts } from "../selectors";
 import { emptyDoc, expense, income } from "./helpers";
 
 /* Lo que la pantalla de categorías necesita decir de cada subcategoría es si
@@ -41,5 +41,34 @@ describe("categoryUsageCounts", () => {
       income({ amountMinor: 3000, accountId: "a1", sourceId: "s1" })
     ] });
     expect(categoryUsageCounts(doc).size).toBe(0);
+  });
+});
+
+/* Espejo de lo anterior para el otro libro de la casa: la pantalla de
+ * categorías de INGRESO decía «Categoría de ingreso» en todas sus filas. El
+ * hermano de gastos se reparó primero y éste quedó atrás — dos pantallas
+ * simétricas con un solo arreglo. */
+describe("incomeSourceUsageCounts", () => {
+  it("cuenta un movimiento por cada vez que la fuente aparece", () => {
+    const doc = emptyDoc({ movements: [
+      income({ amountMinor: 1000, accountId: "a1", sourceId: "sueldo" }),
+      income({ amountMinor: 2000, accountId: "a1", sourceId: "sueldo" }),
+      income({ amountMinor: 3000, accountId: "a1", sourceId: "freelance" })
+    ] });
+    expect(incomeSourceUsageCounts(doc).get("sueldo")).toBe(2);
+    expect(incomeSourceUsageCounts(doc).get("freelance")).toBe(1);
+  });
+
+  it("una fuente sin movimientos no aparece en el mapa", () => {
+    const doc = emptyDoc({ movements: [income({ amountMinor: 1000, accountId: "a1", sourceId: "sueldo" })] });
+    expect(incomeSourceUsageCounts(doc).get("alquiler")).toBeUndefined();
+  });
+
+  it("no cuenta lo borrado ni los gastos", () => {
+    const doc = emptyDoc({ movements: [
+      income({ amountMinor: 1000, accountId: "a1", sourceId: "sueldo", deletedAt: 1 }),
+      expense({ amountMinor: 2000, categoryId: "sueldo" })
+    ] });
+    expect(incomeSourceUsageCounts(doc).size).toBe(0);
   });
 });

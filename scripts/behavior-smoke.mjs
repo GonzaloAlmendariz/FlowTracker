@@ -328,19 +328,29 @@ try {
      Se comprueba con la subcategoría que el paso anterior acaba de estrenar:
      «Mascota» tiene exactamente un movimiento, y la línea VARÍA entre filas
      (un texto constante volvería a pasar una aserción que sólo mirase una). */
-  await page.goto(`${baseUrl}/#gastos/categorias`, { waitUntil: "networkidle" });
-  await page.waitForTimeout(300);
-  const taxonomia = await page.evaluate(() => {
-    const filas = [...document.querySelectorAll(".category-plan-row.taxonomy-row")].map((fila) => ({
-      nombre: fila.querySelector("strong")?.textContent?.trim(),
-      dice: fila.querySelector("div > span")?.textContent?.trim()
-    }));
-    return { filas, distintos: [...new Set(filas.map((f) => f.dice))].length, mascota: filas.find((f) => f.nombre === "Mascota")?.dice };
-  });
+  /* LAS DOS taxonomías, gastos e ingresos, en el mismo check.
+     Gastos se reparó primero y la de ingresos se quedó con «Categoría de
+     ingreso» repetido en todas sus filas durante varios ticks: dos
+     pantallas simétricas y un solo arreglo. Comprobarlas juntas es lo que
+     impide que vuelvan a separarse. */
+  const leerTaxonomia = async (ruta, selector) => {
+    await page.goto(`${baseUrl}/#${ruta}`, { waitUntil: "networkidle" });
+    await page.waitForTimeout(300);
+    return page.evaluate((sel) => {
+      const filas = [...document.querySelectorAll(sel)].map((fila) => ({
+        nombre: fila.querySelector("strong")?.textContent?.trim(),
+        dice: fila.querySelector("div > span")?.textContent?.trim()
+      }));
+      return { filas, distintos: [...new Set(filas.map((f) => f.dice))].length };
+    }, selector);
+  };
+  const taxonomia = await leerTaxonomia("gastos/categorias", ".category-plan-row.taxonomy-row");
+  const mascota = taxonomia.filas.find((f) => f.nombre === "Mascota")?.dice;
+  const fuentes = await leerTaxonomia("ingresos/categorias", ".source-editor-row");
+  const declaraUso = (t) => t.filas.length > 0 && t.distintos > 1 && t.filas.every((f) => f.dice && /movimiento|Sin movimientos/.test(f.dice));
   record("taxonomy-row-declares-usage",
-    taxonomia.mascota === "1 movimiento" && taxonomia.distintos > 1
-      && taxonomia.filas.every((f) => f.dice && /movimiento|Sin movimientos/.test(f.dice)),
-    { mascota: taxonomia.mascota, distintos: taxonomia.distintos, filas: taxonomia.filas.length, muestra: taxonomia.filas.slice(0, 4) });
+    mascota === "1 movimiento" && declaraUso(taxonomia) && declaraUso(fuentes),
+    { mascota, gastos: { filas: taxonomia.filas.length, distintos: taxonomia.distintos }, ingresos: { filas: fuentes.filas.length, distintos: fuentes.distintos, muestra: fuentes.filas.slice(0, 3) } });
 
   /* Y la casilla que CUENTA algo nombra lo que contó, en vez de listar
      ejemplos inventados. Tres decían «Sueldo, freelance, extras…»,
