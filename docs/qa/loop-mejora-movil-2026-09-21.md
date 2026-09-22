@@ -63,7 +63,7 @@ nada sale como «arreglado» sin que quitarlo ponga algo en rojo.
 | E14 `viewport-fit=cover` | ☑ `9a626d6` — sin él las zonas seguras valían 0 |
 | E8 Panorama desalineado | ☐ no reproducido |
 | E9 «Pago del próximo» sin fecha | ☑ `c0dfca0` — cada casilla dice su fecha; «Más adelante» |
-| E10 Barrido de pulido, ruta por ruta | **◐ EN CURSO** — 20 rutas, la última `c5152d8` |
+| E10 Barrido de pulido, ruta por ruta | **◐ EN CURSO** — 21 rutas, la última `0ea9163` |
 
 ## SIGUIENTE: E10 — barrido de pulido, una ruta por tick
 
@@ -362,6 +362,20 @@ gana `observed` desde el ancla más temprana de cuentas, tarjetas O préstamos
 —una tarjeta basta para que haya balance—. Con esto, ninguna serie de
 Análisis presenta ya como cero los meses en que la app no sabía nada.
 
+### `#inicio/tarjetas` — CERRADA, `0ea9163`, NO LA REHAGAS
+
+La cara del carrusel mostraba «•••• •••• •••• 7371»: dígitos sacados de
+trocear el identificador interno, con el formato que cualquiera lee como su
+número de tarjeta. El modelo no guarda ninguno. Y el NOMBRE no se mostraba,
+así que sus dos tarjetas Scotiabank se distinguían únicamente por ese número
+falso. Además «DÉBITO» estaba escrito a mano para toda cuenta —su Efectivo
+salía como tarjeta de débito— y el subtítulo repetía el nombre tres veces.
+
+**La lección, y es la más grave del barrido:** un dato INVENTADO con el
+formato de un dato real es peor que un dato ausente, porque nadie lo
+cuestiona. Buscar en el resto de la app todo lo que se derive de un `id`
+interno para mostrarse a una persona: un id es una clave, no información.
+
 ### `#analisis/reportes` — CERRADA, `c5152d8`, NO LA REHAGAS
 
 El CSV escribía `expense` y `flexible` —claves internas— en un archivo que se
@@ -465,7 +479,7 @@ npx --yes wrangler@4.113.0 d1 execute flowtracker-sync --remote \
 - Cadena de paddings a 390 en Crédito: 16 + 24 + 16 + 16 = **72 por lado**.
 - Tira de subpestañas en Análisis a 390: **449 → 390**; su contenido mide 939.
 - Suites: **853 unitarias** en 71 archivos, **39 del relay**. `qa:phone` **23
-  checks**, `qa:behavior` **65**, `qa:kit` **31**, `qa:a11y` **118**, `qa:empty` **5**, `qa:respiro` 1.
+  checks**, `qa:behavior` **66**, `qa:kit` **31**, `qa:a11y` **118**, `qa:empty` **5**, `qa:respiro` 1.
 - `#gastos/movimientos` a 402 con su documento real: primer gasto y=1065 →
   **765**; cabecera 412 → 253; grupo vacío 210 → 69.
 - Botón deshabilitado, contraste compuesto: **1.0 en claro** y 15.86 en oscuro
