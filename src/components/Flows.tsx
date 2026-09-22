@@ -5,7 +5,7 @@ import { ExpenseBudgetPlanner, ExpenseCategories, FlowTaxonomyWorkspace } from "
 import { EmojiField } from "./EmojiField";
 import { Select } from "./Select";
 import { KpiTile } from "./KpiTile";
-import { totals } from "../data/selectors";
+import { incomeSourceUsageCounts, totals } from "../data/selectors";
 import { factOr, formatMoney } from "../data/money";
 import { colorVar, iconComponentFor } from "../visual-kit/categoryVisual";
 import type { DisplayCategory, DisplayTx } from "../state/display";
@@ -103,6 +103,9 @@ export function IncomeView({ tab, doc, monthKey, transactions, categories, onAdd
 
 function SourceEditor({ doc }: { doc: ProfileDocument }) {
   const sources = doc.incomeSources.filter(live);
+  /* Cuántos movimientos usa cada fuente. Una vez por documento y baja por
+     props: cada fila llamando al selector recorrería el libro entero. */
+  const usos = useMemo(() => incomeSourceUsageCounts(doc), [doc]);
   const [adding, setAdding] = useState(false);
   const [name, setName] = useState("");
   const [emoji, setEmoji] = useState("");
@@ -124,7 +127,6 @@ function SourceEditor({ doc }: { doc: ProfileDocument }) {
   };
   return (
     <div className="source-taxonomy">
-      <p className="taxonomy-intro">Organiza categorías de ingreso y, cuando lo necesites, subcategorías para detallar cada fuente.</p>
       <div className="planner-toolbar"><button id="new-income-source" className={`pill-button ${adding ? "" : "primary"}`} onClick={() => setAdding(!adding)}>{adding ? "Cerrar" : <><IconAdd size={15} /> Nueva categoría o subcategoría</>}</button></div>
       {adding && (
         <form className="inline-category-form source-editor-form panel-form" onSubmit={submit}>
@@ -135,13 +137,18 @@ function SourceEditor({ doc }: { doc: ProfileDocument }) {
         </form>
       )}
       <div className="source-list">
-        {sources.filter((source) => !source.parentId).map((source) => <div className="planner-group" key={source.id}><SourceRow source={source} sources={sources} /><div className="category-plan-list">{sources.filter((child) => child.parentId === source.id).map((child) => <SourceRow key={child.id} source={child} sources={sources} child />)}</div></div>)}
+        {sources.filter((source) => !source.parentId).map((source) => <div className="planner-group" key={source.id}><SourceRow source={source} sources={sources} usos={usos.get(source.id) ?? 0} /><div className="category-plan-list">{sources.filter((child) => child.parentId === source.id).map((child) => <SourceRow key={child.id} source={child} sources={sources} usos={usos.get(child.id) ?? 0} child />)}</div></div>)}
       </div>
     </div>
   );
 }
 
-function SourceRow({ source, sources, child = false }: { source: IncomeSource; sources: IncomeSource[]; child?: boolean }) {
+/* La línea secundaria dice SI LA FUENTE SE USA, no de qué tipo es. Decía
+ * «Categoría de ingreso» en todas las filas: un texto constante donde cabe
+ * el hecho que gobierna qué se puede hacer con ella —retirarla exige no
+ * tener movimientos—. Es el mismo arreglo que ya tenía la taxonomía de
+ * gastos; esta pantalla se había quedado sin él. */
+function SourceRow({ source, sources, usos, child = false }: { source: IncomeSource; sources: IncomeSource[]; usos: number; child?: boolean }) {
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState(source.name);
   const [emoji, setEmoji] = useState(source.emoji ?? "");
@@ -168,7 +175,7 @@ function SourceRow({ source, sources, child = false }: { source: IncomeSource; s
     <div className="category-plan-group">
       <article className={`source-editor-row ${child ? "is-child" : ""}`}>
         <span className="transaction-icon" style={{ color: colorVar(source.colorRole ?? "income") }}>{source.emoji ? <span aria-hidden="true">{source.emoji}</span> : <Icon />}</span>
-        <div><strong>{source.name}</strong><span>{child ? "Subcategoría de ingreso" : "Categoría de ingreso"}</span></div>
+        <div><strong>{source.name}</strong><span>{usos === 0 ? "Sin movimientos todavía" : `${usos} ${usos === 1 ? "movimiento" : "movimientos"}`}</span></div>
         <button className="row-action" onClick={() => setEditing(!editing)} aria-label={`Editar ${source.name}`} aria-expanded={editing}><IconTune /></button>
       </article>
       {editing && (
