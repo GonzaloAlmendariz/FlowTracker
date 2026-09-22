@@ -63,7 +63,7 @@ nada sale como «arreglado» sin que quitarlo ponga algo en rojo.
 | E14 `viewport-fit=cover` | ☑ `9a626d6` — sin él las zonas seguras valían 0 |
 | E8 Panorama desalineado | ☐ no reproducido |
 | E9 «Pago del próximo» sin fecha | ☑ `c0dfca0` — cada casilla dice su fecha; «Más adelante» |
-| E10 Barrido de pulido, ruta por ruta | **◐ EN CURSO** — 50 rutas, la última `be3377d` |
+| E10 Barrido de pulido, ruta por ruta | **◐ EN CURSO** — 51 rutas, la última `117d2c0` |
 
 ## SIGUIENTE: E10 — barrido de pulido, una ruta por tick
 
@@ -75,7 +75,7 @@ este orden, UNA ruta por tick y con datos REALES suyos:
 ~~`#gastos/movimientos` con reembolsos y repartos~~ ☑ `f20867c` ·
 ~~`#analisis/compras` con seis meses sembrados~~ ☑ `f1d535b` ·
 ~~los conteos impresos con decimales~~ ☑ `be3377d` ·
-**PARADO: espera su decisión sobre las cuotas del hogar (abajo)** · `#settings/*`
+**`#settings/*` ← SIGUIENTE** · (las cuotas del hogar esperan su decisión, abajo)
 
 En cada una, y en ese orden de importancia:
 
@@ -387,6 +387,15 @@ Consecuencias exactas:
    entera.
 3. **Su posición** sube S/ 1,800 el mismo día: la casa «le debe» la lavadora
    completa — el marco que él rechazó, amplificado.
+
+**Ya cerrado sin tomar la decisión, `117d2c0`:** el formulario deja de
+aceptar una instrucción que tira. Con «es de la casa» encendido y cuotas ≥ 2
+el guardado se rechaza con el aviso en el propio campo de cuotas. Medido con
+el mutante: sin la guarda se escribían **2 movimientos en el libro de la casa
+y 1 en el suyo**, con el plan perdido. El gate del hogar gana su Visa en la
+semilla —sin tarjeta en su libro el selector de cuotas no aparece—, los 16
+checks anteriores siguen verdes y el nuevo es
+`household-advance-refuses-to-drop-the-installment-plan`.
 
 **La bifurcación, y es suya:** lo que la casa CONSUMIÓ hoy son S/ 1,800
 (devengado), y la plata que la casa necesita poner fluye en 12 meses por su
