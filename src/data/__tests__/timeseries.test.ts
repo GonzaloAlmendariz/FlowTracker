@@ -410,7 +410,9 @@ describe("time-series & pace selectors", () => {
       maxDrawdownMinor: 80_000,
       negativeDays: 0,
       daysBelowOpening: 22,
-      minimumDate: "2026-05-10"
+      minimumDate: "2026-05-10",
+      // El mes tiene cuenta viva desde antes: sigue observado y sus cifras no cambian.
+      observed: true
     });
   });
 
