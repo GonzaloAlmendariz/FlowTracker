@@ -53,8 +53,8 @@ const seed = () => {
       categoryId: "h-alquiler", accountId: "sf-comun", paymentMethod: "debit", behavior: "fixed", startDate: dia(0), updatedAt: now }],
     movements: [
       { kind: "income", id: "sf-i1", amountMinor: 50000, date: dia(4), accountId: "sf-comun", sourceId: "sf-abono", paidBy: "sf-rocco", createdAt: now, updatedAt: now },
-      { kind: "expense", id: "sf-e1", amountMinor: 150000, date: dia(6), paymentMethod: "debit", accountId: "sf-comun", categoryId: "h-alquiler", description: "Alquiler", recurringRuleId: "sf-r1", createdAt: now, updatedAt: now },
-      { kind: "expense", id: "sf-e2", amountMinor: 24500, date: dia(8), paymentMethod: "debit", accountId: "sf-comun", categoryId: "h-mercado", description: "Mercado", paidBy: "sf-yo", createdAt: now, updatedAt: now }
+      { kind: "expense", id: "sf-e1", amountMinor: 150000, date: dia(6), paymentMethod: "debit", behavior: "fixed", accountId: "sf-comun", categoryId: "h-alquiler", description: "Alquiler", recurringRuleId: "sf-r1", createdAt: now, updatedAt: now },
+      { kind: "expense", id: "sf-e2", amountMinor: 24500, date: dia(8), paymentMethod: "debit", behavior: "flexible", accountId: "sf-comun", categoryId: "h-mercado", description: "Mercado", paidBy: "sf-yo", createdAt: now, updatedAt: now }
     ] }));
 };
 

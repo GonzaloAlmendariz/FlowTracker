@@ -54,14 +54,14 @@ const seed = () => {
       householdSplitRule: [{ profileId: "rocco", capMinor: 50000, contributionDay: 30 }] },
     movements: [
       // Dos hechos a caballo del borde: uno el día 2 del ciclo y otro pasado el 30.
-      { kind: "expense", id: "g1", amountMinor: 150000, date: masDias(abre, 2), paymentMethod: "debit", paymentMedium: "debit", accountId: "comun", categoryId: "h-alq", description: "Alquiler", createdAt: now, updatedAt: now },
+      { kind: "expense", id: "g1", amountMinor: 150000, date: masDias(abre, 2), paymentMethod: "debit", behavior: "fixed", accountId: "comun", categoryId: "h-alq", description: "Alquiler", createdAt: now, updatedAt: now },
       { kind: "transfer", id: "a1", amountMinor: 50000, date: masDias(abre, 5), from: { kind: "account", id: "rocco", profileId: "rocco" }, to: { kind: "account", id: "comun" }, createdAt: now, updatedAt: now },
       /* Un gasto de la común FUERA del plan y sin `paidBy`. Es el caso corriente
          —la casa paga lo suyo— y es el que separa las dos lecturas: el plan sube
          a 1.745 mientras la posición acumulada sigue midiendo otra cosa. Sin él
          las dos pestañas coincidían por casualidad y el mutante del check 5
          sobrevivía. */
-      { kind: "expense", id: "g2", amountMinor: 24500, date: masDias(abre, 8), paymentMethod: "debit", paymentMedium: "debit", accountId: "comun", categoryId: "h-alq", description: "Mercado", createdAt: now, updatedAt: now }
+      { kind: "expense", id: "g2", amountMinor: 24500, date: masDias(abre, 8), paymentMethod: "debit", behavior: "flexible", accountId: "comun", categoryId: "h-alq", description: "Mercado", createdAt: now, updatedAt: now }
     ]
   }));
 };
