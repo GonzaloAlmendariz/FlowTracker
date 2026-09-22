@@ -967,6 +967,49 @@ try {
       && /Alimentación/.test(reparto.linea ?? "") && /S\/\s*49[.,]00/.test(reparto.linea ?? ""),
     reparto);
 
+  /* Un gasto se puede repartir entre categorías DESDE la app.
+     El modelo lo soportaba desde ADR-0003, los selectores de análisis lo
+     repartían y la fila lo dice desde `f20867c`, pero `buildMovementInput`
+     nunca escribía `splits`: llegaban sólo por la demo y por el importador de
+     extractos. Una función con datos, con lectura y sin puerta de entrada. */
+  await page.goto(`${baseUrl}/#gastos/movimientos`, { waitUntil: "networkidle" });
+  await page.waitForTimeout(500);
+  await page.getByRole("button", { name: /Añadir gasto/ }).click();
+  const repartoDialog = page.getByRole("dialog");
+  await repartoDialog.getByPlaceholder("Ej. mercado semanal").fill("Mercado repartido");
+  await repartoDialog.getByLabel("Monto en soles").fill("300");
+  await repartoDialog.getByRole("button", { name: "Repartirlo" }).click();
+  await page.waitForTimeout(250);
+  const opcionesReparto = await repartoDialog.getByRole("combobox", { name: /Categoría del reparto/ }).count();
+  await repartoDialog.getByLabel("Monto del reparto 1").fill("210");
+  await repartoDialog.getByLabel("Monto del reparto 2").fill("90");
+  const restoAntes = await page.evaluate(() => document.querySelector(".category-split-rest")?.textContent?.trim() ?? null);
+  // La segunda fila nace sin categoría: hay que elegirla, y son dos distintas.
+  await repartoDialog.getByRole("combobox", { name: "Categoría del reparto 2" }).click();
+  await page.waitForTimeout(200);
+  const segunda = await page.evaluate(() => {
+    const primera = document.querySelector('[aria-label="Categoría del reparto 1"]')?.textContent?.trim();
+    const opcion = [...document.querySelectorAll('[role="option"]')].find((o) => o.textContent.trim() && o.textContent.trim() !== primera);
+    opcion?.click();
+    return opcion?.textContent?.trim() ?? null;
+  });
+  await page.waitForTimeout(250);
+  await repartoDialog.getByRole("button", { name: "Guardar gasto" }).click();
+  await page.waitForTimeout(400);
+  const conReparto = await readActive();
+  const repartido = conReparto.document.movements.find((movement) => movement.note === "Mercado repartido");
+  const filaReparto = await page.evaluate(() => {
+    const fila = [...document.querySelectorAll(".transaction-row")].find((f) => f.innerText.includes("Mercado repartido"));
+    return fila?.querySelector(".tx-split")?.innerText?.trim() ?? null;
+  });
+  record("an-expense-can-be-split-across-categories-from-the-app",
+    opcionesReparto === 2 && restoAntes === "Cuadra con el total" && Boolean(segunda)
+    && repartido?.splits?.length === 2
+    && repartido.splits.reduce((total, split) => total + split.amountMinor, 0) === repartido.amountMinor
+    && new Set(repartido.splits.map((split) => split.categoryId)).size === 2
+    && /·/.test(filaReparto ?? ""),
+    { opcionesReparto, restoAntes, segunda, splits: repartido?.splits, monto: repartido?.amountMinor, fila: filaReparto });
+
   /* Las tres casillas de una franja de tarjeta dicen su cero igual.
      Medido en el libro real de Gonzalo, franja USD: «DEUDA TOTAL USD 112.74 ·
      PAGO DE ESTE MES USD 0.00 · MÁS ADELANTE —». Tres cifras de la MISMA

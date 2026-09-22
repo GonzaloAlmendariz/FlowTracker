@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { IconClose, IconConfirmed, IconInflow, IconOutflow } from "../visual-kit/icons";
+import { IconClose, IconConfirmed, IconDelete, IconInflow, IconOutflow } from "../visual-kit/icons";
 import { todayISO } from "../data/dates";
 import { INCOME_KIND_OPTIONS, isExtraordinaryKind, type DisplayCategory, type DisplayCategoryGroup, type DisplayTx, type LedgerOption, type MovementForm } from "../state/display";
 import type { IncomeKind, PaymentMedium } from "../data/model";
@@ -7,7 +7,7 @@ import { Select, type SelectGroup } from "./Select";
 import { FieldError, focusFirstInvalid } from "./FormFeedback";
 import { DateField } from "./DateField";
 import { TimeField } from "./TimeField";
-import { parseMoneyToMinor } from "../data/money";
+import { formatMoney, parseMoneyToMinor } from "../data/money";
 
 interface TransactionDialogProps {
   open: boolean;
@@ -83,6 +83,11 @@ export function TransactionDialog({ open, categories, categoryGroups, accounts, 
   const [installmentCount, setInstallmentCount] = useState(1);
   const [installmentInterest, setInstallmentInterest] = useState("");
   const [reimbursable, setReimbursable] = useState(false);
+  /* Repartir UNA línea entre categorías: «el mercado fueron S/ 235 de comida y
+     S/ 49 de recibos». El modelo lo soportaba desde ADR-0003 y los selectores
+     de análisis lo repartían, pero nadie podía crear uno: llegaban sólo por la
+     demo y por el importador de extractos. */
+  const [categorySplits, setCategorySplits] = useState<Array<{ categoryId: string; amount: string }>>([]);
   const [forHousehold, setForHousehold] = useState(false);
   /* Encendido por defecto. Sin el medio, la casa no puede decir QUÉ tarjeta
      tiene pendiente y la única lectura posible vuelve a ser «Gonzalo adelantó»
@@ -108,6 +113,16 @@ export function TransactionDialog({ open, categories, categoryGroups, accounts, 
     : accounts.find((account) => account.id === selectedAccountId)?.currency ?? "PEN";
   const currencySymbol = selectedCurrency === "USD" ? "$" : selectedCurrency === "PEN" ? "S/" : selectedCurrency;
 
+  /* Lo que falta por repartir, en vivo. El único error posible del reparto es
+     que no sume el total, y sin esto sólo se descubre al guardar. */
+  const splitRestLabel = (() => {
+    if (categorySplits.length === 0) return "";
+    const total = parseMoneyToMinor(amount, selectedCurrency ?? "PEN") ?? 0;
+    const declarado = categorySplits.reduce((sum, row) => sum + (row.amount.trim() ? parseMoneyToMinor(row.amount, selectedCurrency ?? "PEN") ?? 0 : 0), 0);
+    const resto = total - declarado;
+    if (resto === 0) return "Cuadra con el total";
+    return resto > 0 ? `Falta repartir ${formatMoney(resto, selectedCurrency ?? "PEN")}` : `Te pasaste por ${formatMoney(-resto, selectedCurrency ?? "PEN")}`;
+  })();
   const incomeCategories = categories.filter((category) => category.isIncome);
   /* Un gasto de la casa se clasifica en el libro de la casa: mientras el conmutador
    * esté encendido, las categorías que se ofrecen son las de ella. Sin esto la
@@ -177,6 +192,7 @@ export function TransactionDialog({ open, categories, categoryGroups, accounts, 
     setInstallmentCount(initialMovement?.installmentCount ?? 1);
     setInstallmentInterest(initialMovement?.installmentInterestAmount != null ? String(initialMovement.installmentInterestAmount) : "");
     setReimbursable(initialMovement?.reimbursable ?? false);
+    setCategorySplits((initialMovement?.splits ?? []).map((split) => ({ categoryId: split.categoryId, amount: String(split.amountMinor / 100) })));
     setForHousehold(false);
     setSplitMode("even");
     setSplitAmounts({});
@@ -398,7 +414,7 @@ export function TransactionDialog({ open, categories, categoryGroups, accounts, 
       focusFirstInvalid(formRef.current);
       return;
     }
-    const saveError = onSubmit({ description: description.trim(), amount, type, behavior, categoryId: selectedCategory, date, time: time || undefined, paymentMethod, accountId: selectedAccountId, cardId: selectedCardId, cardCurrency: paymentMethod === "credit" ? selectedCardCurrency : undefined, medium: medium || undefined, instrumentId: instrumentId || undefined, incomeKind: type === "income" ? incomeKind : undefined, extraordinary: type === "income" ? isExtraordinaryKind(incomeKind) : undefined, refundOf: initialMovement?.refundOf, recurrence: "none", recurringRuleId: initialMovement?.recurringRuleId, installmentCount: type === "expense" && paymentMethod === "credit" ? installmentCount : undefined, installmentInterest: type === "expense" && paymentMethod === "credit" ? installmentInterest : undefined, reimbursable: type === "expense" ? reimbursable : undefined, forHousehold: type === "expense" ? forHousehold : undefined, shareMedium: type === "expense" && forHousehold ? shareMedium : undefined, splitMode: type === "expense" && forHousehold ? splitMode : undefined, splitAmounts: type === "expense" && forHousehold && splitMode === "custom" ? splitAmounts : undefined });
+    const saveError = onSubmit({ description: description.trim(), amount, type, behavior, categoryId: selectedCategory, date, time: time || undefined, paymentMethod, accountId: selectedAccountId, cardId: selectedCardId, cardCurrency: paymentMethod === "credit" ? selectedCardCurrency : undefined, medium: medium || undefined, instrumentId: instrumentId || undefined, incomeKind: type === "income" ? incomeKind : undefined, extraordinary: type === "income" ? isExtraordinaryKind(incomeKind) : undefined, refundOf: initialMovement?.refundOf, recurrence: "none", recurringRuleId: initialMovement?.recurringRuleId, installmentCount: type === "expense" && paymentMethod === "credit" ? installmentCount : undefined, installmentInterest: type === "expense" && paymentMethod === "credit" ? installmentInterest : undefined, reimbursable: type === "expense" ? reimbursable : undefined, categorySplits: type === "expense" && categorySplits.length >= 2 ? categorySplits : undefined, forHousehold: type === "expense" ? forHousehold : undefined, shareMedium: type === "expense" && forHousehold ? shareMedium : undefined, splitMode: type === "expense" && forHousehold ? splitMode : undefined, splitAmounts: type === "expense" && forHousehold && splitMode === "custom" ? splitAmounts : undefined });
     if (saveError) {
       setSubmissionError(saveError);
       window.requestAnimationFrame(() => submissionErrorRef.current?.focus());
@@ -744,6 +760,52 @@ export function TransactionDialog({ open, categories, categoryGroups, accounts, 
               </section>
               <FieldError id={`${titleId}-category-error`}>{errors.category}</FieldError>
             </fieldset>
+          )}
+
+          {/* El reparto entre categorías. Se abre a mano y sólo cuenta con dos
+              filas o más: con una, el gasto va entero a su categoría como
+              siempre. La resta en vivo evita el único error posible —que no
+              sumen el total—, que si no sólo se descubre al guardar. */}
+          {type === "expense" && !forHousehold && (
+            <div className="field category-split-field">
+              <span>¿Se reparte entre categorías?</span>
+              {categorySplits.length === 0 ? (
+                <button type="button" className="button-secondary" onClick={() => setCategorySplits([
+                  { categoryId: selectedCategory, amount: "" },
+                  { categoryId: "", amount: "" }
+                ])}>Repartirlo</button>
+              ) : (
+                <div className="category-split-rows">
+                  {categorySplits.map((row, index) => (
+                    <div className="category-split-row" key={index}>
+                      <Select
+                        value={row.categoryId}
+                        onChange={(value) => setCategorySplits((rows) => rows.map((current, i) => i === index ? { ...current, categoryId: value } : current))}
+                        ariaLabel={`Categoría del reparto ${index + 1}`}
+                        options={expenseCategories.map((category) => ({ value: category.id, label: category.name }))}
+                      />
+                      <span className="input-affix">
+                        <b>{currencySymbol}</b>
+                        <input
+                          inputMode="decimal"
+                          value={row.amount}
+                          onChange={(event) => setCategorySplits((rows) => rows.map((current, i) => i === index ? { ...current, amount: event.target.value } : current))}
+                          placeholder="0.00"
+                          aria-label={`Monto del reparto ${index + 1}`}
+                        />
+                      </span>
+                      <button type="button" className="row-action danger" aria-label={`Quitar el reparto ${index + 1}`}
+                        onClick={() => setCategorySplits((rows) => rows.filter((_, i) => i !== index))}><IconDelete /></button>
+                    </div>
+                  ))}
+                  <div className="category-split-actions">
+                    <button type="button" className="button-secondary" onClick={() => setCategorySplits((rows) => [...rows, { categoryId: "", amount: "" }])}>Añadir categoría</button>
+                    <button type="button" className="button-secondary" onClick={() => setCategorySplits([])}>Quitar el reparto</button>
+                    <span className="category-split-rest">{splitRestLabel}</span>
+                  </div>
+                </div>
+              )}
+            </div>
           )}
           </div>
 

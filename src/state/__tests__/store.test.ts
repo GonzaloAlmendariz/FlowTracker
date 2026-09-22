@@ -1662,7 +1662,19 @@ describe("dos aparatos cambiando preferencias distintas", () => {
     laptop.setPreference("startDayOfMonth", 26);
     telefono.setPreference("monthlyExpenseBudgetMinor", 900_000);
 
-    const merged = mergeDocuments(laptop.getSnapshot().document, telefono.getSnapshot().document);
+    /* Las dos marcas se fijan a mano, y AL MISMO número a propósito: son
+       campos DISTINTOS, así que un empate no debería hacerles competir. Con
+       el reloj de verdad las dos escrituras pueden caer en el mismo
+       milisegundo y la prueba fallaba una vez de cada tantas —falló en una
+       corrida completa y pasó aislada tres veces seguidas—, que es la peor
+       forma de fallo. Fijarlas iguales no la debilita: la endurece. */
+    const igualar = (doc: ProfileDocument): ProfileDocument => ({
+      ...doc,
+      preferences: { ...doc.preferences, fieldUpdatedAt: Object.fromEntries(
+        Object.keys(doc.preferences.fieldUpdatedAt ?? {}).map((key) => [key, 1_000])
+      ) }
+    });
+    const merged = mergeDocuments(igualar(laptop.getSnapshot().document), igualar(telefono.getSnapshot().document));
 
     expect(merged.preferences.startDayOfMonth).toBe(26);
     expect(merged.preferences.monthlyExpenseBudgetMinor).toBe(900_000);
