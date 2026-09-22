@@ -63,7 +63,7 @@ nada sale como «arreglado» sin que quitarlo ponga algo en rojo.
 | E14 `viewport-fit=cover` | ☑ `9a626d6` — sin él las zonas seguras valían 0 |
 | E8 Panorama desalineado | ☐ no reproducido |
 | E9 «Pago del próximo» sin fecha | ☑ `c0dfca0` — cada casilla dice su fecha; «Más adelante» |
-| E10 Barrido de pulido, ruta por ruta | **◐ EN CURSO** — 35 rutas + limpieza `090b3d3` |
+| E10 Barrido de pulido, ruta por ruta | **◐ EN CURSO** — 36 rutas, la última `eb5b854` |
 
 ## SIGUIENTE: E10 — barrido de pulido, una ruta por tick
 
@@ -361,6 +361,23 @@ derrumbe y era el día en que empezó a registrar. `netWorthCompositionTrend`
 gana `observed` desde el ancla más temprana de cuentas, tarjetas O préstamos
 —una tarjeta basta para que haya balance—. Con esto, ninguna serie de
 Análisis presenta ya como cero los meses en que la app no sabía nada.
+
+### El perfil COMPARTIDO en Inicio, Cuentas y Gastos — CERRADO, `eb5b854`
+
+Una fila de gastos de la casa decía «Comida · Caja de la casa · **debit**»:
+la clave del modelo, en inglés. `mediumLabel` devolvía la clave cuando no la
+encontraba en su mapa, así que cualquier documento con un valor fuera del
+enum enseña su jerga. Ahora se calla; la lectura por medio dice «Otro medio».
+
+**Lo demás del perfil compartido está bien y no hay que volver:** la barra
+ofrece Hogar en vez de Inicio —`#inicio/*` es sólo una URL de repliegue, como
+`#analisis/panorama`—, la cuenta de la casa cuadra con su caja en cero.
+
+**Y la semilla del gate escribía datos INVÁLIDOS:** `paymentMedium: "debit"`
+no existe en el enum y el esquema lo rechazaría, pero entra por
+`localStorage` saltándose la validación. Vale revisar que las semillas de los
+gates pasen el esquema; una semilla inválida inventa defectos y esconde
+otros.
 
 ### `#cuentas/medios` — CERRADA, `a9e7ae1`, NO LA REHAGAS
 
@@ -708,7 +725,7 @@ npx --yes wrangler@4.113.0 d1 execute flowtracker-sync --remote \
 
 - Cadena de paddings a 390 en Crédito: 16 + 24 + 16 + 16 = **72 por lado**.
 - Tira de subpestañas en Análisis a 390: **449 → 390**; su contenido mide 939.
-- Suites: **876 unitarias** en 75 archivos, **39 del relay**. `qa:phone` **23
+- Suites: **880 unitarias** en 76 archivos, **39 del relay**. `qa:phone` **23
   checks**, `qa:behavior` **75**, `qa:hogar` **15**, `qa:kit` **31**, `qa:a11y` **118**, `qa:empty` **5**, `qa:respiro` 1.
 - `#gastos/movimientos` a 402 con su documento real: primer gasto y=1065 →
   **765**; cabecera 412 → 253; grupo vacío 210 → 69.
