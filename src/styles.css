@@ -5226,11 +5226,29 @@ html[data-text-zoom="high"] .dialog-actions > span { grid-column: 1; }
 
 @media (max-width: 760px) {
   .household-plan-totals { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); }
-  .household-plan-line-head { grid-template-columns: var(--kit-touch-target) minmax(0, 1fr) auto; }
-  .household-plan-line-head > button:last-child { grid-column: 2 / -1; justify-self: start; }
+  /* «Ajustar» cabe en la misma fila que el monto y no tiene por qué caer a
+     una línea propia: flotando debajo del nombre parecía un botón suelto y
+     estiraba cada partida a dos alturas. Medido a 402 px: la fila entra sin
+     desbordar. */
+  .household-plan-line-head { grid-template-columns: var(--kit-touch-target) minmax(0, 1fr) auto auto; gap: var(--space-2); }
+  .household-plan-line-head > button:last-child { padding-inline: var(--space-3); }
   .household-plan-line-form { grid-template-columns: minmax(0, 1fr); margin-left: 0; }
   .household-plan-line-detail { margin-left: 0; }
+  /* `:not(#x)` porque la regla base se declara después: un `@media` no añade
+     especificidad, y sin esto las tres cifras del abono salían en una fila de
+     tres columnas a 402 px. */
+  .household-plan-deposit:not(#x) .household-plan-totals { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+/* El abono que sale del plan, al pie de la misma pantalla: la decisión y su
+   consecuencia juntas. Reutiliza la rejilla de totales del plan —es la misma
+   forma de cifra— y sólo añade la lista por integrante. */
+.household-plan-deposit { margin-top: var(--space-6); padding-top: var(--space-5); border-top: 1px solid var(--color-line-subtle); }
+.household-plan-deposit .household-plan-totals { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.household-plan-deposit-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); }
+.household-plan-deposit-list li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: var(--space-2) var(--space-3); padding-block: var(--space-2); border-top: 1px solid var(--color-line-subtle); }
+.household-plan-deposit-list strong { font: 600 var(--text-note) var(--font-display); }
+.household-plan-deposit-list small { grid-column: 1 / -1; color: var(--color-ink-muted); font-size: var(--text-micro); }
 
 /* Los tres números del reparto, antes de la tabla: qué necesita el ciclo, qué
    falta, y qué ha ahorrado la casa. El tercero sólo aparece cuando existe. */

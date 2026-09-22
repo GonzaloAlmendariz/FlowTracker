@@ -329,8 +329,44 @@ await personal.close();
 
 /* 9 · El plan del ciclo: se decide, y lo decidido cambia el total. Nada se
  *     escribe al abrir —la app propone— así que la prueba es tocar una
- *     partida y ver que el planeado baja exactamente su monto. */
-await enter("#hogar/acuerdos");
+ *     partida y ver que el planeado baja exactamente su monto.
+ *
+ *     El plan vivía dentro de Acuerdos y ahora es su propia pestaña: él lo
+ *     pidió el 2026-09-22 —«necesitamos un presupuesto del ciclo que hogar
+ *     como perfil compartido no tiene»— revirtiendo su decisión del 20.
+ *     Existía; no se encontraba. */
+await enter("#hogar/plan");
+const planEnSuPestaña = await page.evaluate(() => {
+  const partidas = [...document.querySelectorAll(".household-plan-line")].map((li) => ({
+    detalle: li.querySelector(".household-plan-line-detail")?.textContent?.trim() ?? "",
+    unaLinea: Math.round(li.querySelector(".household-plan-line-head")?.getBoundingClientRect().height ?? 0) <= 48
+  }));
+  const abono = document.querySelector(".household-plan-deposit");
+  return {
+    enAcuerdos: false,
+    partidas,
+    hayAbono: Boolean(abono),
+    rotulosAbono: [...(abono?.querySelectorAll(".household-plan-totals dt") ?? [])].map((dt) => dt.textContent.trim()),
+    integrantes: [...(abono?.querySelectorAll(".household-plan-deposit-list li") ?? [])].map((li) => li.innerText.replace(/\n/g, " · ").trim())
+  };
+});
+/* Cada partida dice su fecha de pago, y las que no la tienen lo dicen con el
+   mismo peso: «con sus fechas de pago y las que no la tengan por igual». */
+record("the-cycle-plan-states-each-payment-date",
+  planEnSuPestaña.partidas.length >= 2
+  && planEnSuPestaña.partidas.every((p) => /^Se paga el \d|^Sin fecha declarada/.test(p.detalle)),
+  planEnSuPestaña.partidas);
+/* Y cierra su círculo: de decidir qué entra sale cuánto poner en la común. */
+record("the-cycle-plan-says-what-to-deposit",
+  planEnSuPestaña.hayAbono
+  && planEnSuPestaña.rotulosAbono.join("|") === "Para este ciclo|Ya está puesto|Falta poner"
+  && planEnSuPestaña.integrantes.length === 2,
+  { rotulos: planEnSuPestaña.rotulosAbono, integrantes: planEnSuPestaña.integrantes });
+/* Una partida cabe en una fila con el dedo: el botón «Ajustar» flotaba en su
+   propia línea bajo el nombre y estiraba cada partida a dos alturas. */
+record("a-plan-line-fits-one-touch-row",
+  planEnSuPestaña.partidas.length > 0 && planEnSuPestaña.partidas.every((p) => p.unaLinea),
+  planEnSuPestaña.partidas.map((p) => p.unaLinea));
 const antesDelPlan = await page.evaluate(() => {
   const totals = document.querySelector(".household-plan-totals");
   const lineas = [...document.querySelectorAll(".household-plan-line")];

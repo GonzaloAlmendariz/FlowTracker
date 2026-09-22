@@ -94,6 +94,15 @@ console.log("LIBRO CASA", JSON.stringify(await p.evaluate(() => {
 for (const r of process.argv.slice(2)) {
   await p.evaluate((h) => { window.location.hash = h; }, `#${r}`); await p.waitForTimeout(1200);
   console.log(`===== ${r} =====`);
+  await p.evaluate(() => document.querySelector(".toast, [class*=toast]")?.remove());
+  console.log("PARTIDAS", JSON.stringify(await p.evaluate(() => [...document.querySelectorAll(".household-plan-line-head")].map((h) => {
+    const r = h.getBoundingClientRect();
+    return { alto: Math.round(r.height), desborda: h.scrollWidth > h.clientWidth + 1,
+      hijos: [...h.children].map((c) => Math.round(c.getBoundingClientRect().width)) };
+  }))));
+  await p.evaluate(() => document.querySelector(".household-plan-line")?.scrollIntoView({ block: "center" }));
+  await p.waitForTimeout(400);
+  await p.screenshot({ path: `.tmp-sonda/${r.replace(/\//g, "-")}.png` });
   console.log(await p.evaluate(() => (document.querySelector(".main-content")?.innerText ?? "").trim() || ("SIN MAIN · body=" + document.body.innerText.slice(0,400))));
 }
 if (err.length) console.log("ERRORES", err);

@@ -298,7 +298,9 @@ for (const width of PHONES) {
   await page.goto(`${baseUrl}/#hogar/resumen`, { waitUntil: "networkidle" });
   await page.waitForTimeout(300);
   const conTabs = await page.evaluate(() => document.querySelectorAll(".main-content > .compact-subtabs button").length);
-  record("phone-subtabs-only-when-there-are-any", conTabs === 4, { enHogar: conTabs });
+  /* Hogar tiene CINCO pestañas desde el 2026-09-22: el plan del ciclo salió de
+     dentro de Acuerdos a la suya, por pedido suyo. */
+  record("phone-subtabs-only-when-there-are-any", conTabs === 5, { enHogar: conTabs });
   await context.close();
 }
 
