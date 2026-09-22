@@ -2490,7 +2490,12 @@ html[data-motion="off"] .page-frame-toolbar { animation: none; }
 .shared-credit-line > header > div { display: grid; gap: var(--space-1); }
 .shared-credit-line > header span, .shared-credit-line-values span { color: var(--color-ink-muted); font: 600 var(--text-micro) var(--font-display); letter-spacing: .06em; text-transform: uppercase; }
 .shared-credit-line > header strong { font: 700 var(--text-section) var(--font-data); font-variant-numeric: tabular-nums; }
-.shared-credit-line-values { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-4); }
+/* `auto-fit` con un mínimo legible, no tres columnas fijas. En el teléfono
+   tres columnas dejaban ~87 px por cifra y «USD 360.15» no cabe: medido, el
+   hueco entre el texto de una columna y el de la siguiente era de −9 px, o
+   sea se pisaban. Lo reportó Gonzalo: «las letras se cruzan y no se ven
+   bien». El mínimo es lo que ocupa la cifra más larga con aire. */
+.shared-credit-line-values { display: grid; grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr)); gap: var(--space-3) var(--space-4); }
 .shared-credit-line-values > div { display: grid; gap: var(--space-1); }
 .shared-credit-line-values strong { font: 600 var(--text-body) var(--font-display); font-variant-numeric: tabular-nums; }
 .shared-credit-line-note { margin: 0; color: var(--color-ink-muted); font-size: var(--text-foot); }
@@ -2500,7 +2505,7 @@ html[data-motion="off"] .page-frame-toolbar { animation: none; }
 .credit-currency-head { display: flex; justify-content: space-between; gap: var(--space-3); align-items: baseline; padding-bottom: var(--space-2); border-bottom: 1px solid var(--color-line-subtle); }
 .credit-currency-head strong { font-size: var(--text-foot); }
 .credit-currency-head span { font: 700 var(--text-note) var(--font-data); color: var(--color-ink-primary);  font-variant-numeric: tabular-nums;}
-.credit-figures { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--space-3); }
+.credit-figures { display: grid; grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr)); gap: var(--space-3); }
 .credit-figures > div { display: grid; gap: var(--space-1); }
 .credit-figures span { color: var(--color-ink-muted); font-size: var(--text-micro); text-transform: uppercase; letter-spacing: .04em; }
 .credit-figures strong { font: 600 var(--text-note) var(--font-display); }
@@ -2516,7 +2521,7 @@ html[data-motion="off"] .page-frame-toolbar { animation: none; }
 .chip:active { transform: translateY(0); }
 
 @media (max-width: 720px) {
-  .credit-figures { grid-template-columns: repeat(2, 1fr); }
+
   .account-entity-row { grid-template-columns: var(--space-8) minmax(0, 1fr) auto; }
   .account-entity-row > .account-figures { grid-column: 2; grid-row: 2; justify-items: start; text-align: left; }
   .account-entity-row > .entity-row-actions { grid-column: 3; grid-row: 1 / span 2; }
@@ -5338,4 +5343,66 @@ html[data-text-zoom="high"] .dialog-actions > span { grid-column: 1; }
 @media (hover: hover) and (pointer: fine) {
   /* Sin la guarda, en el teléfono el `:hover` se queda pegado tras el toque. */
   .account-switch button:hover { color: var(--color-ink-primary); }
+}
+
+@media (max-width: 520px) {
+  /* Los paddings anidados se cobran cuatro veces antes de llegar a una cifra:
+     borde de página 16 + panel 24 + tarjeta 16 + línea 16 = 72 por lado, o
+     sea 144 de los 390 del teléfono. Medido en la Visa Oro: la fila de la
+     línea compartida quedaba con 240 px para tres columnas y el texto de una
+     se metía 9 px dentro de la siguiente — «las letras se cruzan». En el
+     teléfono los niveles INTERIORES ceden; el borde de la página no se toca,
+     que es el que da el aire de afuera.
+
+     Va al final del archivo A PROPÓSITO: un `@media` no añade especificidad,
+     y las reglas base de `.panel-body`, `.credit-card` y
+     `.shared-credit-line` están más abajo que el bloque de teléfono que hay
+     arriba, así que allí estas tres líneas no habrían hecho nada. */
+  .panel-body { padding-inline: var(--space-3); }
+  .credit-card { padding: var(--space-3); }
+  .shared-credit-line { padding: var(--space-3); }
+
+  /* El encabezado de la tarjeta deja de competir consigo mismo: con el icono,
+     el nombre con su banco y la deuda en la MISMA fila, «Scotiabank · Cierra
+     4 · Paga 01-oct.» caía en tres líneas junto a la cifra. La cifra baja a
+     su propia línea, alineada a la izquierda como todo lo demás. */
+  .credit-card-head { grid-template-columns: var(--space-8) 1fr; }
+  .credit-card-head > .account-figures { grid-column: 1 / -1; justify-items: start; text-align: start; }
+
+  /* Y el título de la línea compartida no comparte fila con su botón. */
+  .shared-credit-line > header { flex-wrap: wrap; }
+  .shared-credit-line > header > div { flex: 1 1 100%; }
+
+  /* El carrusel, de izquierda a derecha. Los controles van ARRIBA en una
+     sola fila —flecha, conteo, flecha— y el visor debajo, en vez de la
+     columna flecha/tarjeta/flecha que se comía media pantalla de alto. El
+     eje del arrastre y el desplazamiento de las vecinas los cambia el
+     componente (`is-horizontal`); aquí sólo va la colocación. */
+  .card-carousel.is-horizontal .carousel-stack {
+    grid-template-columns: auto 1fr auto;
+    grid-template-areas: "antes conteo despues" "visor visor visor";
+    justify-items: stretch;
+    align-content: start;
+    gap: var(--space-2);
+  }
+  .card-carousel.is-horizontal .carousel-arrow.up { grid-area: antes; justify-self: start; }
+  .card-carousel.is-horizontal .carousel-arrow.down { grid-area: despues; justify-self: end; }
+  .card-carousel.is-horizontal .carousel-count { grid-area: conteo; align-self: center; text-align: center; }
+  .card-carousel.is-horizontal .carousel-viewport {
+    grid-area: visor;
+    width: 100%;
+    margin: var(--space-2) 0 0;
+    touch-action: pan-y;
+  }
+  /* Las vecinas asoman por los lados, así que la tarjeta activa deja aire a
+     la derecha en vez de pegarse al borde. */
+  .card-carousel.is-horizontal .carousel-viewport .carousel-card { inset: 0 var(--space-5) 0 var(--space-1); }
+  /* Los puntos pasan a ser una fila bajo las tarjetas: en la banda derecha
+     quedaban encima del contenido de la tarjeta. */
+  .card-carousel.is-horizontal .carousel-pips {
+    top: auto; right: auto; bottom: calc(-1 * var(--space-4)); left: 50%;
+    transform: translateX(-50%);
+    grid-auto-flow: column;
+  }
+  .card-carousel.is-horizontal .carousel-pip.on { height: var(--space-1); width: var(--space-4); }
 }

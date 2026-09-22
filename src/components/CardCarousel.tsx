@@ -15,6 +15,31 @@ import { KIT_CAROUSEL_MOTION } from "../visual-kit/foundations";
 
 const CAROUSEL_MOTION = KIT_CAROUSEL_MOTION;
 
+/** El carrusel se hojea de arriba abajo en escritorio y de IZQUIERDA A
+ *  DERECHA en el teléfono.
+ *
+ *  No es una preferencia estética: en vertical las flechas van encima y
+ *  debajo de la tarjeta, y entre las dos y los márgenes del visor se comían
+ *  media pantalla de alto. Gonzalo lo pidió así —«esto ocupa mucho alto en el
+ *  teléfono, las flechas deben estar arriba y las tarjetas verse de izquierda
+ *  a derecha»— y además es el gesto que un teléfono espera de una fila de
+ *  tarjetas. El eje del arrastre, el desplazamiento de las vecinas y la
+ *  rotación de las flechas tienen que cambiar JUNTOS: dejar el arrastre en
+ *  vertical con las flechas horizontales sería peor que no cambiar nada. */
+const usaEjeHorizontal = (): boolean => {
+  const [horizontal, setHorizontal] = useState(
+    () => typeof window !== "undefined" && window.matchMedia("(max-width: 520px)").matches
+  );
+  useEffect(() => {
+    const mq = window.matchMedia("(max-width: 520px)");
+    const alCambiar = () => setHorizontal(mq.matches);
+    alCambiar();
+    mq.addEventListener("change", alCambiar);
+    return () => mq.removeEventListener("change", alCambiar);
+  }, []);
+  return horizontal;
+};
+
 const LIGHT_CARD_ROLES = new Set<ColorRole>(["housing", "food", "services", "other"]);
 const cardTone = (role: ColorRole) => LIGHT_CARD_ROLES.has(role)
   ? { on: "var(--on-dark)", shade: "var(--on-light)" }
@@ -63,6 +88,7 @@ function buildItems(doc: ProfileDocument): Item[] {
 
 export function CardCarousel({ doc, onAdd, shared = false }: { doc: ProfileDocument; onAdd: (t: "income" | "expense") => void; shared?: boolean }) {
   const reduced = useMotionReduced();
+  const horizontal = usaEjeHorizontal();
   const items = buildItems(doc);
   const [active, setActive] = useState(0);
   const titleId = useId();
@@ -121,18 +147,22 @@ export function CardCarousel({ doc, onAdd, shared = false }: { doc: ProfileDocum
   const statusLabel = `${selectedIndex + 1} de ${items.length}: ${activeItem.kind.toLocaleLowerCase("es-PE")} ${activeItem.title}`;
 
   return (
-    <section className="card-carousel" aria-roledescription="carrusel" aria-labelledby={titleId}>
+    <section className={`card-carousel ${horizontal ? "is-horizontal" : ""}`.trim()} aria-roledescription="carrusel" aria-labelledby={titleId}>
       <h2 className="sr-only" id={titleId}>Tarjetas y cuentas</h2>
       <div className="carousel-stack" role="group" aria-label="Controles del carrusel" onKeyDown={onCarouselKeyDown}>
         <button className="carousel-arrow up" aria-label={`Tarjeta anterior: ${previousItem.title}`} disabled={items.length === 1} onClick={() => move(-1)}>
-          <IconContinue size={18} style={{ transform: "rotate(-90deg)" }} aria-hidden="true" />
+          <IconContinue size={18} style={{ transform: horizontal ? "rotate(180deg)" : "rotate(-90deg)" }} aria-hidden="true" />
         </button>
         <motion.div
           className="carousel-viewport"
-          drag={reduced || items.length === 1 ? false : "y"}
-          dragConstraints={{ top: 0, bottom: 0 }}
+          drag={reduced || items.length === 1 ? false : (horizontal ? "x" : "y")}
+          dragConstraints={{ top: 0, bottom: 0, left: 0, right: 0 }}
           dragElastic={CAROUSEL_MOTION.dragElastic}
-          onDragEnd={(_e, info) => { if (info.offset.y < -CAROUSEL_MOTION.dragThreshold) move(1); else if (info.offset.y > CAROUSEL_MOTION.dragThreshold) move(-1); }}
+          onDragEnd={(_e, info) => {
+            const avance = horizontal ? info.offset.x : info.offset.y;
+            if (avance < -CAROUSEL_MOTION.dragThreshold) move(1);
+            else if (avance > CAROUSEL_MOTION.dragThreshold) move(-1);
+          }}
         >
           {items.map((it, i) => {
             const N = items.length;
@@ -148,9 +178,12 @@ export function CardCarousel({ doc, onAdd, shared = false }: { doc: ProfileDocum
                 className="money-card carousel-card"
                 style={{ ["--card-hue" as keyof CSSProperties]: it.hue, ["--card-on" as keyof CSSProperties]: it.on, ["--card-shade" as keyof CSSProperties]: it.shade, zIndex: 10 - abs } as CSSProperties}
                 initial={false}
-                animate={reduced
-                  ? { opacity: offset === 0 ? 1 : 0, y: offset * CAROUSEL_MOTION.reducedPeekOffset, scale: 1 }
-                  : { y: offset * CAROUSEL_MOTION.peekOffset, scale: 1 - abs * CAROUSEL_MOTION.scaleStep, opacity: hidden ? 0 : 1 - abs * CAROUSEL_MOTION.opacityStep }}
+                animate={(() => {
+                  const desplazar = (px: number) => (horizontal ? { x: px, y: 0 } : { x: 0, y: px });
+                  return reduced
+                    ? { ...desplazar(offset * CAROUSEL_MOTION.reducedPeekOffset), opacity: offset === 0 ? 1 : 0, scale: 1 }
+                    : { ...desplazar(offset * CAROUSEL_MOTION.peekOffset), scale: 1 - abs * CAROUSEL_MOTION.scaleStep, opacity: hidden ? 0 : 1 - abs * CAROUSEL_MOTION.opacityStep };
+                })()}
                 transition={{ duration: MOTION_DURATION.panel, ease: EASE_OUT }}
                 aria-hidden={offset !== 0}
                 aria-label={`${i + 1} de ${items.length}: ${it.kind.toLocaleLowerCase("es-PE")} ${it.title}`}
@@ -180,7 +213,7 @@ export function CardCarousel({ doc, onAdd, shared = false }: { doc: ProfileDocum
           )}
         </motion.div>
         <button className="carousel-arrow down" aria-label={`Tarjeta siguiente: ${nextItem.title}`} disabled={items.length === 1} onClick={() => move(1)}>
-          <IconContinue size={18} style={{ transform: "rotate(90deg)" }} aria-hidden="true" />
+          <IconContinue size={18} style={{ transform: horizontal ? "none" : "rotate(90deg)" }} aria-hidden="true" />
         </button>
         <span className="carousel-count" role="status" aria-live="polite" aria-atomic="true">
           <span aria-hidden="true">{selectedIndex + 1} / {items.length}</span>
