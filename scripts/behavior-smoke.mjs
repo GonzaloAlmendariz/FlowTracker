@@ -349,6 +349,30 @@ try {
       return { filas, distintos: [...new Set(filas.map((f) => f.dice))].length };
     }, selector);
   };
+  /* La pantalla de recurrentes no promete que la app postee sola.
+     «REGLAS ACTIVAS · Se repiten sin que las registres» decía justo eso, y
+     el producto NO lo hace: `materializeDueRecurringExpenses` existe y está
+     probada, pero no la llama nadie. Dos paneles más abajo, la misma
+     pantalla ofrece un botón «Registrar este gasto» y avisa de que «la app
+     no te avisa por su cuenta si está cerrada». Se exige que la casilla no
+     prometa automatismo mientras exista ese botón. */
+  await page.goto(`${baseUrl}/#gastos/recurrentes`, { waitUntil: "networkidle" });
+  await page.waitForTimeout(500);
+  const recurrentes = await page.evaluate(() => {
+    const tile = [...document.querySelectorAll(".kpi-tile")].find((t) => /Reglas activas/i.test(t.querySelector(".kpi-label")?.textContent ?? ""));
+    const cuerpo = document.querySelector(".main-content")?.innerText ?? "";
+    return {
+      detalle: tile?.querySelector(".kpi-detail")?.textContent?.trim(),
+      hayBotonDeRegistro: /Registrar este gasto/.test(cuerpo),
+      avisaQueNoAvisa: /no te avisa por su cuenta/.test(cuerpo)
+    };
+  });
+  record("recurrences-do-not-promise-auto-posting",
+    Boolean(recurrentes.detalle)
+      && !/sin que las registres|solas?\b|autom[áa]tic/i.test(recurrentes.detalle)
+      && (!recurrentes.hayBotonDeRegistro || /tuyo|registrar/i.test(recurrentes.detalle)),
+    recurrentes);
+
   const taxonomia = await leerTaxonomia("gastos/categorias", ".category-plan-row.taxonomy-row");
   const mascota = taxonomia.filas.find((f) => f.nombre === "Mascota")?.dice;
   const fuentes = await leerTaxonomia("ingresos/categorias", ".source-editor-row");
