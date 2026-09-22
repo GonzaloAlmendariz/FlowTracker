@@ -31,7 +31,15 @@ Traducido a conducta, y es vinculante:
   registrada de hoy»). Cómo traer el documento, en HERRAMIENTAS. Borrar la
   copia local al terminar.
 
-## `qa:contrast` — decisión suya, ahora con la cifra hecha
+## PUBLICADO el 2026-09-22 — versión `35c026ec`
+
+Con su «sí, hazlo y publica todo». Verificado en producción, no sólo desplegado:
+el CSS servido trae `--color-data-income: #5F7241`, `touch-action: manipulation`
+y veinte `100dvh`. Hash servido `index-D9hAr8aD.js` comparado contra `dist/`.
+
+**LOS CATORCE GATES VERDES, contraste incluido por primera vez.**
+
+## `qa:contrast` — CERRADO el 2026-09-22 (era: decisión suya)
 
 Con el gate barriendo ya **los dos temas y los dos perfiles** —96 rutas, 5.678
 nodos de texto— los fallos son **11**, no 7: los 7 del perfil personal más
@@ -49,7 +57,8 @@ toca desde aquí.
 - sobre `surface-mist` #F5F3EA → **4.27**;
 - sobre `surface-canvas` #EFEDE1 → **4.04**.
 
-**Propuesta lista para su gate:** `#5F7241` — el mismo tono y la misma
+**APROBADA POR ÉL y aplicada** por la vía de la identidad —`identity.json` con su
+decisión y su evidencia, luego `identity:compile`—: `#5F7241` — el mismo tono y la misma
 saturación, con la luminosidad al **94 %** de la actual. Da **4.50** sobre el
 peor fondo de los tres. Es un oscurecimiento del 6 %: a ojo no se distingue, y
 las once cifras pasan.
