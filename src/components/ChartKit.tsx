@@ -184,7 +184,22 @@ export function AreaChart({ values, labels, color = "var(--color-accent-primary)
   const numeric = values.filter((v): v is number => v != null);
   const gid = `ag-${useId().replaceAll(":", "")}`;
   const animate = useChartMotion();
-  if (!numeric.length) return <Frame label={`${label}. Sin datos.`}><EmptyChart message="Registra movimientos para construir la serie." /></Frame>;
+  /* Una LÍNEA necesita dos puntos. Con uno solo, este gráfico reservaba sus
+     220 px, pintaba la rejilla y ningún trazo: un recuadro vacío sin decir por
+     qué. Medido en el libro de prueba de la demo, «Saldo mínimo por mes»: sus
+     cuentas abren el 20 de setiembre, así que once de los doce meses no
+     tienen dato y el único observado no traza nada. Las barras no tienen este
+     problema —una sola barra se dibuja— y por eso el guardia vive aquí y no
+     en `BarChart`. */
+  if (numeric.length < 2) {
+    return (
+      <Frame label={`${label}. ${numeric.length ? "Un solo punto." : "Sin datos."}`}>
+        <EmptyChart message={numeric.length
+          ? "Con un solo mes observado todavía no hay línea que dibujar; hará falta el siguiente."
+          : "Registra movimientos para construir la serie."} />
+      </Frame>
+    );
+  }
   return (
     <Frame label={description ?? `${label}. Máximo ${unit} ${fmtValue(Math.max(...numeric))}.`} curve={curve}>
       <ResponsiveContainer width="100%" height={CHART_GEOMETRY.height}>
