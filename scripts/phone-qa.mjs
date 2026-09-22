@@ -464,6 +464,38 @@ for (const width of PHONES) {
   await context.close();
 }
 
+/* Lo propio de la ruta EMPIEZA en la primera pantalla.
+ *
+ * En el teléfono se registra y se revisa; si para ver el primer movimiento
+ * hay que pasar una pantalla entera de resúmenes, la ruta está hecha para la
+ * laptop. Medido con el documento de prueba de la demo en #gastos/movimientos a
+ * 402x874: el primer gasto empezaba en y=1065 —cabecera de cifras a una sola
+ * columna, 412 px, y un grupo VACÍO de 210 px explicando con marca y párrafo
+ * lo que su propio rótulo ya decía—. Los resúmenes pueden estar arriba; lo
+ * que no pueden es empujar el dato fuera de la vista.
+ *
+ * Se mide el borde SUPERIOR, no la fila entera: que empiece a verse es el
+ * umbral que decide si hay que desplazarse para saber que hay algo. */
+{
+  const { context, page } = await open(390);
+  const fondos = [];
+  /* Una sola ruta, y a propósito: la semilla de este gate abre el libro de la
+     CASA, y ahí «#ingresos/movimientos» no es una ruta propia —redirige al
+     resumen del hogar—, así que pedirle una fila daría un fallo que no es un
+     defecto. */
+  for (const ruta of ["#gastos/movimientos"]) {
+    await enter(page, ruta);
+    fondos.push(await page.evaluate((r) => {
+      const fila = document.querySelector(".main-content .transaction-row");
+      if (!fila) return { ruta: r, ausente: true };
+      return { ruta: r, empiezaEn: Math.round(fila.getBoundingClientRect().top + window.scrollY), visor: window.innerHeight };
+    }, ruta));
+  }
+  record("phone-first-record-above-fold",
+    fondos.every((f) => f.ausente !== true && f.empiezaEn < f.visor), fondos);
+  await context.close();
+}
+
 /* Un botón deshabilitado tiene que LEERSE, en los dos temas.
  *
  * El principal se atenuaba con `opacity(.55)` manteniendo su texto casi
