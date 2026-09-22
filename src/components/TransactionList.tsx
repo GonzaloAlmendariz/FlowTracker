@@ -1,5 +1,5 @@
 import { useState, type CSSProperties } from "react";
-import { IconAdd, IconDelete, IconEdit, IconIncomeCategory, IconNoResults, IconRecurring, IconTransactions, IconVariable } from "../visual-kit/icons";
+import { IconAdd, IconDelete, IconEdit, IconHousingCategory, IconIncomeCategory, IconNoResults, IconRecurring, IconTransactions, IconVariable } from "../visual-kit/icons";
 import { dateLabel, type DisplayCategory, type DisplayTx } from "../state/display";
 import { formatMoney } from "../data/money";
 import { InlineDeleteConfirmation } from "./InlineDeleteConfirmation";
@@ -108,7 +108,19 @@ export function TransactionList({ transactions, categories, emptyAction, emptyLa
           <div className="transaction-group" key={transaction.id}>
             <article className={`transaction-row ${actionable ? "actionable" : ""}`} style={{ ["--row-hue" as string]: category?.color } as CSSProperties}>
               {showDate && <time dateTime={transaction.date}>{withDate(dateLabel, transaction.date)}</time>}
-              <span className="transaction-icon" style={{ color: category?.color }}>{category?.emoji ? <span aria-hidden="true">{category.emoji}</span> : Icon ? <Icon aria-hidden="true" /> : null}</span>
+              {/* La fila de la casa no resuelve ninguna categoría propia —el
+                  respaldo pondría el nombre y el color de otra—, y el disco
+                  quedaba GRIS Y VACÍO donde toda otra fila lleva su emoji. El
+                  emoji de la categoría de la casa viaja con su etiqueta; los
+                  gastos ya registrados no lo traen y caen al icono de vivienda,
+                  que es lo que la fila ya dice en palabras. */}
+              <span className="transaction-icon" style={{ color: category?.color }}>
+                {category?.emoji ? <span aria-hidden="true">{category.emoji}</span>
+                  : transaction.householdEmoji ? <span aria-hidden="true">{transaction.householdEmoji}</span>
+                  : Icon ? <Icon aria-hidden="true" />
+                  : household ? <IconHousingCategory aria-hidden="true" />
+                  : null}
+              </span>
               <div className="transaction-copy">
                 <strong>{transaction.description}</strong>
                 <span>

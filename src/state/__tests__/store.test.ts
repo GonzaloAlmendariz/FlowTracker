@@ -1400,8 +1400,10 @@ describe("desde el libro personal se ve para qué casa fue y de qué tipo", () =
     })).toBe(true);
 
     const leg = store.getSnapshot().document.movements[0]!;
-    // Antes se leía «moví 320 a la casa» y nada más.
-    expect(leg.forHousehold).toEqual({ profileId: casa, categoryLabel: "Limpieza" });
+    // Antes se leía «moví 320 a la casa» y nada más. El emoji viaja con la
+    // etiqueta y por la misma razón: esa categoría no existe en este libro, y
+    // sin él la fila salía con un disco gris vacío.
+    expect(leg.forHousehold).toEqual({ profileId: casa, categoryLabel: "Limpieza", categoryEmoji: "🧽" });
     // Y sigue SIENDO una transferencia: es lo que hace que `personalMargin` la cuente
     // como plata que se fue a la casa y no como consumo propio.
     expect(leg.kind).toBe("transfer");
@@ -1417,7 +1419,7 @@ describe("desde el libro personal se ve para qué casa fue y de qué tipo", () =
     })).toBe(true);
 
     const leg = store.getSnapshot().document.movements.find((m) => m.kind === "expense")!;
-    expect(leg.forHousehold).toEqual({ profileId: casa, categoryLabel: "Limpieza" });
+    expect(leg.forHousehold).toEqual({ profileId: casa, categoryLabel: "Limpieza", categoryEmoji: "🧽" });
     expect(leg.kind === "expense" && leg.cardId).toBe(card);
   });
 
