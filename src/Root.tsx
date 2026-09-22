@@ -10,7 +10,7 @@
 import { lazy, Suspense, useEffect, useSyncExternalStore } from "react";
 import { account } from "./account/controller";
 import { AccountGate } from "./account/AccountGate";
-import { RESET_EVENT, clearInvitationToken, takeInvitationToken, takeResetToken } from "./account/session";
+import { RESET_EVENT, clearInvitationToken, mensajeParaLaPersona, takeInvitationToken, takeResetToken } from "./account/session";
 
 const App = lazy(() => import("./App"));
 
@@ -58,7 +58,7 @@ export function Root() {
          una invitación que falla en silencio deja a alguien esperando un
          espacio que nunca va a aparecer. */
       void account.acceptInvitation(codigo)
-        .catch((causa) => { if (!cancelado) account.reportInvitationFailure(causa instanceof Error ? causa.message : "No se pudo aceptar la invitación."); })
+        .catch((causa) => { if (!cancelado) account.reportInvitationFailure(mensajeParaLaPersona(causa, "No se pudo aceptar la invitación.")); })
         .finally(() => clearInvitationToken());
     };
     canjear();

@@ -19,7 +19,7 @@ import { mergeRegistries } from "../sync/merge";
 import type { ProfileDocument, Registry } from "../data/model";
 import {
   acceptInvitation, changePassword as cambiarClaveEnElServidor, clearSession, createInvitation, invitationLink, fetchRemote, loadSession, loginAccount, logoutAccount,
-  mergeRemoteIntoLocal, pushRemote, registerAccount, saveSession,
+  mensajeParaLaPersona, mergeRemoteIntoLocal, pushRemote, registerAccount, saveSession,
   type AccountSession
 } from "./session";
 
@@ -229,7 +229,7 @@ class AccountController {
 
       this.emit({ phase: "ready", message: "Tus datos están al día.", lastSyncedAt: Date.now() });
     } catch (error) {
-      const mensaje = error instanceof Error ? error.message : "No se pudo sincronizar.";
+      const mensaje = mensajeParaLaPersona(error, "No se pudo sincronizar. Vuelve a intentarlo en un momento.");
       /* Una sesión caducada no es un error que el usuario pueda arreglar
          reintentando: se sale y se le pide entrar otra vez. */
       if (/sesión/i.test(mensaje)) {

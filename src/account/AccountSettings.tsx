@@ -16,6 +16,7 @@
 import { useCallback, useState, useSyncExternalStore } from "react";
 import { SectionHeading } from "../components/ProductPrimitives";
 import { account } from "./controller";
+import { mensajeParaLaPersona } from "./session";
 
 export function AccountSettings() {
   const estado = useSyncExternalStore(account.subscribe, account.getSnapshot, account.getSnapshot);
@@ -30,7 +31,7 @@ export function AccountSettings() {
     if (ocupado) return;
     setOcupado(true); setError(""); setAviso("");
     try { await accion(); }
-    catch (causa) { setError(causa instanceof Error ? causa.message : "No se pudo completar."); }
+    catch (causa) { setError(mensajeParaLaPersona(causa, "No se pudo completar.")); }
     finally { setOcupado(false); }
   }, [ocupado]);
 

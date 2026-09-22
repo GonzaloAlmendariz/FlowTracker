@@ -17,7 +17,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { FtMark } from "../components/Brand";
 import { account } from "./controller";
-import { RESET_EVENT, clearResetToken, confirmPasswordReset, requestPasswordReset, takeResetToken } from "./session";
+import { RESET_EVENT, clearResetToken, confirmPasswordReset, mensajeParaLaPersona, requestPasswordReset, takeResetToken } from "./session";
 
 type Modo = "entrar" | "crear" | "olvidada";
 
@@ -42,7 +42,7 @@ export function AccountGate() {
     if (ocupado) return;
     setOcupado(true); setError(""); setAviso("");
     try { await accion(); }
-    catch (causa) { setError(causa instanceof Error ? causa.message : "No se pudo completar."); }
+    catch (causa) { setError(mensajeParaLaPersona(causa, "No se pudo completar.")); }
     finally { setOcupado(false); }
   }, [ocupado]);
 

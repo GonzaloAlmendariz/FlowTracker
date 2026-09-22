@@ -5,7 +5,7 @@
  * registrado — y eso es exactamente lo que nadie perdona.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { mergeRemoteIntoLocal, loadSession, saveSession, clearSession } from "../session";
+import { mergeRemoteIntoLocal, loadSession, saveSession, clearSession, fetchRemote, mensajeParaLaPersona } from "../session";
 import { emptyDoc, expense } from "../../data/__tests__/helpers";
 import type { ProfileDocument } from "../../data/model";
 
@@ -90,5 +90,48 @@ describe("la sesión guardada", () => {
     expect(() => saveSession({ token: "t", email: "a@b.pe", expiresAt: Date.now() + 1000 })).not.toThrow();
     expect(loadSession()).toBeUndefined();
     expect(() => clearSession()).not.toThrow();
+  });
+});
+
+/* Las dos capas que impiden que un error del MOTOR llegue a la pantalla.
+ *
+ * En Ajustes › Cuenta se llegó a leer «t is not iterable», con el nombre de
+ * variable ya minificado, donde debía decir qué pasó con la cuenta. La
+ * cadena era: la API devolvía HTML donde se esperaba JSON, `response.json()`
+ * fallaba, el código seguía con un objeto vacío y el primer `for … of` sobre
+ * un campo ausente reventaba.
+ *
+ * Se pinan las DOS capas por separado a propósito: cada una basta para que
+ * la pantalla no lo muestre, así que el check de navegador no distingue cuál
+ * funciona y quitar una no pondría nada en rojo. */
+describe("un error del motor no llega a la pantalla", () => {
+  // `base()` arma la URL desde `window.location`, que en node no existe.
+  const conVentana = () => vi.stubGlobal("window", { location: { origin: "https://ejemplo.test" } });
+
+  it("un 200 que no trae JSON se declara fallo de contacto, no respuesta vacía", async () => {
+    conVentana();
+    vi.stubGlobal("fetch", async () => new Response("<!doctype html><html></html>", { status: 200, headers: { "Content-Type": "text/html" } }));
+    await expect(fetchRemote("token")).rejects.toThrow(/no vino de la API/);
+    vi.unstubAllGlobals();
+  });
+
+  it("un fallo del servidor con JSON conserva el mensaje que el servidor escribió", async () => {
+    conVentana();
+    vi.stubGlobal("fetch", async () => new Response(JSON.stringify({ error: { message: "Tu sesión venció." } }), { status: 401, headers: { "Content-Type": "application/json" } }));
+    await expect(fetchRemote("token")).rejects.toThrow("Tu sesión venció.");
+    vi.unstubAllGlobals();
+  });
+
+  it("mensajeParaLaPersona enseña lo que escribimos nosotros", () => {
+    expect(mensajeParaLaPersona(new Error("Correo o contraseña incorrectos."), "respaldo")).toBe("Correo o contraseña incorrectos.");
+  });
+
+  it("y calla lo que dice el motor: un TypeError nunca se enseña", () => {
+    const antes = console.error;
+    console.error = () => {};
+    expect(mensajeParaLaPersona(new TypeError("t is not iterable"), "No se pudo sincronizar.")).toBe("No se pudo sincronizar.");
+    expect(mensajeParaLaPersona("algo suelto", "No se pudo sincronizar.")).toBe("No se pudo sincronizar.");
+    expect(mensajeParaLaPersona(new Error(""), "No se pudo sincronizar.")).toBe("No se pudo sincronizar.");
+    console.error = antes;
   });
 });
