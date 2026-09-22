@@ -95,12 +95,15 @@ export function TransactionList({ transactions, categories, emptyAction, emptyLa
           amount: formatMoney(part.amountMinor, transaction.currency)
         })) : undefined;
         const pendingDelete = pendingDeleteId === transaction.id;
-        // No editing and no deleting a household leg from here. Editing is already
-        // refused upstream, and a button that does nothing is worse than none; deleting
-        // would remove THIS side of an act that also lives in the house's book, leaving
-        // the two saying different things. Undoing a house expense has to undo all of
-        // it, and that door is not built yet — better no door than a trapdoor.
-        const actionable = Boolean(onEdit && onDelete) && !household;
+        /* Editar una pierna de la casa sigue rechazado arriba, y un botón que no
+         * hace nada es peor que ninguno. BORRAR ya no: `removeMovement` deshace
+         * el acto ENTERO por su `linkId` en los dos libros, así que la caja no
+         * se queda con el gasto sin su reposición. Lo que faltaba era que
+         * deshacer devolviera también los dos, y eso es lo que se acaba de
+         * arreglar: sin ello, el «Deshacer» del aviso traía el acto a medias. */
+        const canEdit = Boolean(onEdit) && !household;
+        const canDelete = Boolean(onDelete);
+        const actionable = canEdit || canDelete;
         const positiveAmount = transaction.type === "income" || transaction.refund;
         const paymentPrefix = transaction.paymentMethod === "credit" ? "Crédito · " : transaction.type === "income" ? "→ " : "";
         const distinctMedium = transaction.mediumLabel && transaction.mediumLabel !== transaction.paymentLabel ? transaction.mediumLabel : undefined;
@@ -143,16 +146,21 @@ export function TransactionList({ transactions, categories, emptyAction, emptyLa
               <strong className={`signed-amount ${positiveAmount ? "income" : "expense"}`}>{positiveAmount ? "+" : "−"}{formatMoney(Math.round(transaction.amount * 100), transaction.currency).replace("-", "")}</strong>
               {actionable && (
                 <div className="transaction-actions" role="group" aria-label={`Acciones para ${transaction.description}`}>
-                  <button id={`edit-${transaction.id}`} className="row-action" onClick={() => onEdit?.(transaction)} aria-label={`Editar ${transaction.description}`}><IconEdit /></button>
-                  <button id={`delete-${transaction.id}`} className="row-action danger" onClick={() => setPendingDeleteId(pendingDelete ? null : transaction.id)} aria-label={`Eliminar ${transaction.description}`} aria-expanded={pendingDelete}><IconDelete /></button>
+                  {canEdit && <button id={`edit-${transaction.id}`} className="row-action" onClick={() => onEdit?.(transaction)} aria-label={`Editar ${transaction.description}`}><IconEdit /></button>}
+                  {canDelete && <button id={`delete-${transaction.id}`} className="row-action danger" onClick={() => setPendingDeleteId(pendingDelete ? null : transaction.id)} aria-label={`Eliminar ${transaction.description}`} aria-expanded={pendingDelete}><IconDelete /></button>}
                 </div>
               )}
             </article>
             {pendingDelete && (
               <InlineDeleteConfirmation
                 ariaLabel={`Confirmar eliminación de ${transaction.description}`}
-                title="¿Retirar este movimiento?"
-                detail="Se recalcularán balance, categorías y reportes."
+                title={household ? "¿Retirar este gasto de la casa?" : "¿Retirar este movimiento?"}
+                /* Se dice que son las dos mitades: quien borra desde su libro
+                   está tocando también el de la casa, y eso no puede ser una
+                   sorpresa. */
+                detail={household
+                  ? "Se retira de tu libro y del de la casa a la vez: es un solo hecho."
+                  : "Se recalcularán balance, categorías y reportes."}
                 confirmLabel="Confirmar eliminación"
                 onCancel={() => cancelDelete(transaction.id)}
                 onConfirm={() => confirmDelete(transaction.id)}

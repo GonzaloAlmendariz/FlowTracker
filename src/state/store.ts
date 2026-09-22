@@ -83,6 +83,10 @@ interface CommitOpts {
   pushUndo?: boolean;
   clearUndo?: boolean;
   notice?: StoreNotice | null;
+  /** El OTRO libro que este acto tocó, como estaba antes. Deshacer lo devuelve
+   *  junto con el activo: un acto de la casa vive en dos libros y volver a
+   *  medias rompe el invariante de la caja. */
+  undoCompanion?: ProfileDocument;
 }
 
 export class FlowStore {
@@ -90,6 +94,12 @@ export class FlowStore {
   private snapshot: StoreSnapshot;
   private listeners = new Set<() => void>();
   private undoStack: ProfileDocument[] = [];
+  /* Un acto de la casa vive en DOS libros, así que deshacerlo tiene que
+     devolver los dos. `undo()` restauraba sólo el activo y el acto volvía a
+     medias: la caja con el gasto y sin su reposición, o al revés, que es
+     justo el invariante que ADR-0009 protege. El acompañante se guarda en
+     paralelo a la pila y se restaura con ella. */
+  private undoCompanions: Array<ProfileDocument | undefined> = [];
   private channel: BroadcastChannel | null;
 
   constructor(adapter: StorageAdapter = new LocalStorageAdapter()) {
@@ -166,10 +176,11 @@ export class FlowStore {
       }
     }
 
-    if (opts.clearUndo) this.undoStack = [];
+    if (opts.clearUndo) { this.undoStack = []; this.undoCompanions = []; }
     else if (opts.pushUndo !== false) {
       this.undoStack.push(this.snapshot.document);
-      if (this.undoStack.length > 25) this.undoStack.shift();
+      this.undoCompanions.push(opts.undoCompanion);
+      if (this.undoStack.length > 25) { this.undoStack.shift(); this.undoCompanions.shift(); }
     }
     const notice: StoreNotice | null =
       opts.notice !== undefined
@@ -322,12 +333,24 @@ export class FlowStore {
   undo(): boolean {
     const prev = this.undoStack.at(-1);
     if (!prev) return false;
+    const companion = this.undoCompanions.at(-1);
     const write = this.repo.saveProfile(prev);
     if (!write.ok) return this.reportWriteFailure(write);
+    /* El otro libro del mismo acto. Si su escritura falla se revierte la
+       primera: el acto vuelve entero o no vuelve. */
+    if (companion) {
+      const other = this.repo.saveProfile(companion);
+      if (!other.ok) {
+        this.repo.saveProfile(this.snapshot.document);
+        return this.reportWriteFailure(other);
+      }
+    }
     this.undoStack.pop();
+    this.undoCompanions.pop();
     this.snapshot = { ...this.snapshot, document: prev, notice: null, canUndo: this.undoStack.length > 0 };
     this.emit();
     this.broadcast(prev.profileId, prev.meta.updatedAt);
+    if (companion) this.broadcast(companion.profileId, companion.meta.updatedAt);
     return true;
   }
 
@@ -1057,7 +1080,8 @@ export class FlowStore {
     if (other && other.movements.some((movement) => movement.linkId === linkId && movement.deletedAt == null)) {
       const write = this.repo.saveProfile({ ...other, movements: drop(other.movements), meta: { updatedAt: t, schemaVersion: SCHEMA_VERSION } });
       if (!write.ok) return this.reportWriteFailure(write);
-      const committed = this.commit({ ...doc, movements: drop(doc.movements) });
+      // Deshacer tiene que devolver los dos libros, o el acto vuelve a medias.
+      const committed = this.commit({ ...doc, movements: drop(doc.movements) }, { undoCompanion: other });
       // Si la propia falla tras haber escrito la ajena, se revierte la ajena: mejor
       // ninguna borrada que media.
       if (!committed) this.repo.saveProfile(other);

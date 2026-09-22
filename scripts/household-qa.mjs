@@ -381,6 +381,50 @@ record("opening-installments-can-be-declared-the-house-s",
   && cuotasDeApertura.movimientosSuyos === cuotasDeApertura.antes.movimientosSuyos,
   cuotasDeApertura);
 
+/* 8d · Un gasto de la casa se puede RETIRAR desde el libro de quien lo puso,
+ *      y se va entero: las dos piernas de la casa y la suya. Editarlo sigue
+ *      cerrado —un botón que no hace nada es peor que ninguno— así que la fila
+ *      ofrece la papelera y no el lápiz. Y deshacer devuelve los DOS libros:
+ *      `undo()` restauraba sólo el activo y el acto volvía a medias, con la
+ *      caja guardando el gasto sin su reposición. */
+const retirarDeLaCasa = await (async () => {
+  await paginaPersonal.evaluate(() => { window.location.hash = "#gastos/movimientos"; });
+  await paginaPersonal.waitForTimeout(900);
+  const botones = await paginaPersonal.evaluate(() => {
+    const fila = [...document.querySelectorAll(".transaction-row")].find((f) => f.innerText.includes("Lavadora"));
+    return {
+      hayLapiz: Boolean(fila?.querySelector('[id^="edit-"]')),
+      hayPapelera: Boolean(fila?.querySelector('[id^="delete-"]'))
+    };
+  });
+  if (!botones.hayPapelera) return { botones, sinPapelera: true };
+  const contar = () => paginaPersonal.evaluate(() => ({
+    suyos: JSON.parse(localStorage.getItem("flowtracker.v3.profile.yo")).movements.filter((m) => m.note === "Lavadora" && m.deletedAt == null).length,
+    deLaCasa: JSON.parse(localStorage.getItem("flowtracker.v3.profile.casa")).movements.filter((m) => m.note === "Lavadora" && m.deletedAt == null).length
+  }));
+  const antes = await contar();
+  await paginaPersonal.evaluate(() => {
+    const fila = [...document.querySelectorAll(".transaction-row")].find((f) => f.innerText.includes("Lavadora"));
+    fila?.querySelector('[id^="delete-"]')?.click();
+  });
+  await paginaPersonal.waitForTimeout(400);
+  const aviso = await paginaPersonal.evaluate(() => document.querySelector(".inline-delete-confirm")?.innerText.replace(/\n/g, " · ") ?? null);
+  await paginaPersonal.getByRole("button", { name: "Confirmar eliminación" }).click();
+  await paginaPersonal.waitForTimeout(700);
+  const despues = await contar();
+  // Y deshacer lo devuelve entero, no a medias.
+  await paginaPersonal.getByRole("button", { name: "Deshacer" }).click();
+  await paginaPersonal.waitForTimeout(700);
+  return { botones, aviso, antes, despues, trasDeshacer: await contar() };
+})();
+record("a-house-expense-can-be-withdrawn-whole-and-restored-whole",
+  retirarDeLaCasa.botones?.hayPapelera === true && retirarDeLaCasa.botones?.hayLapiz === false
+  && /de la casa a la vez/.test(retirarDeLaCasa.aviso ?? "")
+  && retirarDeLaCasa.antes?.suyos === 1 && retirarDeLaCasa.antes?.deLaCasa === 2
+  && retirarDeLaCasa.despues?.suyos === 0 && retirarDeLaCasa.despues?.deLaCasa === 0
+  && retirarDeLaCasa.trasDeshacer?.suyos === 1 && retirarDeLaCasa.trasDeshacer?.deLaCasa === 2,
+  retirarDeLaCasa);
+
 await personal.close();
 
 /* 9 · El plan del ciclo: se decide, y lo decidido cambia el total. Nada se
