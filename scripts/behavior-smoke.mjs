@@ -966,6 +966,38 @@ try {
     costo.filas > 0 && costo.conRotulo === costo.filas && costo.sueltas === 0 && costo.instrucciones <= 1,
     costo);
 
+  /* Y toda fila con TASA declara su pago mínimo, aunque sea para decir que
+     no está. Sin él, la línea más útil de la fila —«pagando solo el
+     mínimo»— desaparecía en silencio y nadie sabía qué faltaba para
+     recuperarla, mientras la fila de arriba sí sabía decir «Tasa · Sin
+     declarar». Se siembra una tarjeta CON tasa y SIN mínimo. */
+  const claveTea = await page.evaluate(() => "flowtracker.v3.profile." + JSON.parse(localStorage.getItem("flowtracker.v3.registry")).activeProfileId);
+  const libroTea = await page.evaluate((clave) => localStorage.getItem(clave), claveTea);
+  await page.evaluate((clave) => {
+    const doc = JSON.parse(localStorage.getItem(clave));
+    doc.creditCards = doc.creditCards.map((card) => ({ ...card, annualRatePercent: 24.5, minimumPaymentPercent: undefined }));
+    localStorage.setItem(clave, JSON.stringify(doc));
+  }, claveTea);
+  await page.reload({ waitUntil: "networkidle" });
+  await page.waitForTimeout(600);
+  await page.goto(`${baseUrl}/#credito/compromisos`, { waitUntil: "networkidle" });
+  await page.waitForTimeout(500);
+  const sinMinimo = await page.evaluate(() => {
+    const filas = [...document.querySelectorAll(".cost-row")];
+    const conTasa = filas.filter((f) => /% TEA/.test(f.innerText));
+    return {
+      conTasa: conTasa.length,
+      declaranMinimo: conTasa.filter((f) => /Pago mínimo/.test(f.innerText)).length,
+      loDicenAusente: conTasa.filter((f) => /Pago mínimo\s*\n?\s*Sin declarar/.test(f.innerText)).length
+    };
+  });
+  await page.evaluate(([clave, original]) => localStorage.setItem(clave, original), [claveTea, libroTea]);
+  await page.reload({ waitUntil: "networkidle" });
+  await page.waitForTimeout(400);
+  record("credit-cost-row-declares-its-minimum-payment",
+    sinMinimo.conTasa > 0 && sinMinimo.declaranMinimo === sinMinimo.conTasa && sinMinimo.loDicenAusente === sinMinimo.conTasa,
+    sinMinimo);
+
   await page.goto(`${baseUrl}/#metas`, { waitUntil: "networkidle" });
   await page.getByRole("button", { name: /Nueva meta/ }).first().click();
   await page.waitForTimeout(200);
