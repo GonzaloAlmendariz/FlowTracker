@@ -581,7 +581,7 @@ function CreditCommitmentsView({ doc }: { doc: ProfileDocument }) {
           value={interest?.label ?? NO_FIGURE}
           detail={lanePlans.length && !interest ? "Todas tus cuotas son sin intereses" : "Parte de las cuotas por facturar que es interés pactado"}
         />
-        <KpiTile label="Compras en cuotas" value={String(lanePlans.length)} detail={`Planes vigentes en ${lane}`} />
+        <KpiTile label="Compras en cuotas" value={String(lanePlans.length)} detail={namesOfCounted(lanePlans.map((plan) => plan.label), `Ninguna compra en cuotas en ${lane}`)} />
       </div>
 
       <div className="domain-cols with-rail commitments-cols">
@@ -638,6 +638,9 @@ function CreditCommitmentsView({ doc }: { doc: ProfileDocument }) {
                   <div className="cost-list">
                     {laneCosts.map((cost) => <CreditCostRow key={`${cost.cardId}-${cost.currency}`} cost={cost} />)}
                   </div>
+                  {laneCosts.some((cost) => !cost.rateStated) && (
+                    <p className="cost-where-to-declare">La TEA se declara por tarjeta en Crédito › Resumen › Personalizar.</p>
+                  )}
                   <p className="guidance-disclaimer" role="note">{GUIDANCE_DISCLAIMER}</p>
                 </>
               ) : (
@@ -670,12 +673,20 @@ function CreditCommitmentsView({ doc }: { doc: ProfileDocument }) {
   );
 }
 
+/* La cifra del encabezado DICE QUÉ ES.
+ *
+ * Iba sin rótulo bajo el título «Costo de tu crédito», así que se leía como
+ * el costo, y no lo es: es el saldo que quedaría revolviendo. Medido con el
+ * libro de prueba de la demo, las cuatro filas decían un número y justo debajo
+ * «Agrega la TEA… para ver cuánto cuesta financiarla» — o sea, una cifra
+ * arriba y la confesión de que el costo no se puede calcular abajo. La
+ * primera lectura era «tu crédito te cuesta S/ 641.25». */
 function CreditCostRow({ cost }: { cost: CreditCostView }) {
   return (
     <article className="cost-row">
       <header>
         <strong>{cost.cardName}</strong>
-        <span className="cost-balance">{cost.revolvingLabel}</span>
+        <span className="cost-balance"><span className="cost-balance-name">Saldo por revolver</span> {cost.revolvingLabel}</span>
       </header>
       {cost.rateStated ? (
         <dl className="cost-figures">
@@ -693,7 +704,11 @@ function CreditCostRow({ cost }: { cost: CreditCostView }) {
           )}
         </dl>
       ) : (
-        <p className="cost-missing">Agrega la TEA de esta tarjeta en “Personalizar” para ver cuánto cuesta financiarla.</p>
+        /* Sin tasa, la fila declara el HECHO en el mismo sitio donde las otras
+           declaran la suya, en vez de repetir cuatro veces la misma
+           instrucción. Dónde se declara lo dice el pie del panel, una sola
+           vez. */
+        <dl className="cost-figures"><div><dt>Tasa</dt><dd className="cost-missing">Sin declarar</dd></div></dl>
       )}
     </article>
   );

@@ -3650,6 +3650,10 @@ html[data-motion="off"] .ring-value { transition: none; }
 .cost-row > header { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); }
 .cost-row > header strong { font-size: var(--text-foot); }
 .cost-balance { font: 600 var(--text-note) var(--font-data); font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* El rótulo de la cifra del encabezado: sin él, el número se leía como el
+   costo que el panel promete y es el saldo que quedaría revolviendo. */
+.cost-balance-name { margin-right: var(--space-2); color: var(--color-ink-muted); font: 600 var(--text-micro) var(--font-display); letter-spacing: .06em; text-transform: uppercase; }
+.cost-where-to-declare { margin: 0; color: var(--color-ink-muted); font-size: var(--text-foot); }
 .cost-figures { margin: 0; display: grid; gap: var(--space-1); }
 .cost-figures > div { display: flex; justify-content: space-between; gap: var(--space-3); align-items: baseline; }
 .cost-figures dt { color: var(--color-ink-muted); font-size: var(--text-micro); }
