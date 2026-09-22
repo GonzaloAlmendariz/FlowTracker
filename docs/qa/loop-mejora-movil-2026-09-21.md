@@ -458,11 +458,18 @@ hacer"»), 2026-09-22. Estado:
    la clasificación. De paso cayó una prueba floja que dependía del reloj.
 8. Postear una recurrencia — OJO: «nada se postea solo» es decisión suya del
    2026-09-19. Como mucho, una acción «registrarla ahora»; NO automático.
-9. **Editar o borrar un gasto de la casa desde la lista ← SIGUIENTE**
-   (`TransactionList.tsx:103`, `!household`). OJO: el comentario de ahí
-   explica por qué está cerrado —borrar una pierna dejaría las dos mitades del
-   acto diciendo cosas distintas—, así que hay que deshacer el acto ENTERO por
-   su `linkId`, en los dos libros, o no tocarlo.
+9. ~~Borrar un gasto de la casa desde la lista~~ ☑ `04e235b`. El comentario
+   que lo prohibía había quedado VIEJO: `removeMovement` ya deshacía el acto
+   entero. Al abrir la puerta salió el defecto simétrico y real: **`undo()`
+   restauraba sólo el libro activo**, así que deshacer traía el acto a medias
+   (medido: 1 y 0 donde debían ser 1 y 2). `commit` acepta ahora
+   `undoCompanion`. **Editar sigue cerrado a propósito** y la fila ofrece
+   papelera sin lápiz.
+
+**SIGUIENTE, y ya no queda nada suyo pendiente en la lista:** volver al barrido
+E10 por `#settings/*`, o al (8) con su forma segura —una acción «registrarla
+ahora» en la recurrencia, NUNCA automática, porque «nada se postea solo» es
+decisión suya del 2026-09-19—. Preguntarle antes.
 
 **RESTO DE SU MENSAJE 1:** la CUOTA todavía no entra
 al presupuesto del ciclo de la casa. El libro compartido registra la lavadora
