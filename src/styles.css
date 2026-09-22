@@ -12,6 +12,17 @@
 /* Solid primary fill: a deepened shade of the brand primary (#839BA4) so WHITE text
    clears AA (contrast ~5.7). The raw primary stays the accent/section hue. */
 :root {
+  /* Un valor por defecto REAL para el relleno de sección, no sólo un
+     `fallback` dentro de un `var()`.
+     Motivo, medido en el iPhone: la puerta de la cuenta se dibuja FUERA de
+     `.app-shell`, que es quien declara `--section-fill`. Allí la cadena
+     `--btn-hue → --section-fill` se quedaba sin valor y el atajo
+     `background` del botón principal era inválido entero: el botón no
+     pintaba nada y su texto casi blanco desaparecía sobre el papel. Se veía
+     como un hueco en blanco donde debía decir «Crear cuenta». `.app-shell`
+     lo sigue sobreescribiendo por dominio, así que esto no cambia nada
+     dentro de la app. */
+  --section-fill: var(--color-accent-olive);
   /* The selected-tab / segment material inherits the domain's derived -fill value,
      which identity 3.0.0 guarantees clears AA for white text (§ colour usage rule 3).
      The fallback is the INICIO fill, for surfaces rendered outside .app-shell. */
@@ -344,11 +355,21 @@ svg { display: block; }
    highlight). Retint by setting --btn-hue; --btn-on adapts text for light hues. The
    chamfer stays as the house signature. Every action element shares this material. */
 .add-command, .button-primary {
-  --btn-hue: var(--primary-solid);
-  --btn-on: var(--primary-on);
+  /* Los dos tokens llevan ALTERNATIVA propia. La cadena
+     `--btn-hue → --primary-solid → --section-fill` se corta fuera de
+     `.app-shell` —la puerta de la cuenta vive ahí fuera— y entonces
+     `--btn-hue` queda vacío: el degradado entero es inválido, el botón no
+     pinta NADA y su texto casi blanco desaparece sobre el papel. Se veía en
+     el iPhone como una caja vacía donde debía decir «Crear cuenta», y no se
+     podía ni apuntar al botón. */
+  --btn-hue: var(--primary-solid, var(--color-accent-olive));
+  --btn-on: var(--primary-on, var(--on-light));
   min-height: 44px;
   border: 0;
-  background:
+  /* El color va SEPARADO del degradado a propósito: así un degradado que el
+     navegador descarte no se lleva por delante el relleno. */
+  background-color: var(--btn-hue);
+  background-image:
     linear-gradient(180deg,
       color-mix(in srgb, white 11%, var(--btn-hue)) 0%,
       var(--btn-hue) 58%,
@@ -1505,15 +1526,23 @@ button, input, textarea { font-weight: var(--control-font-weight); }
 .add-command,
 .button-primary,
 .command-add {
-  --btn-hue: var(--section-fill);
+  /* CON alternativa. `--section-fill` sólo existe dentro de `.app-shell`, y la
+     puerta de la cuenta vive fuera: ahí `--btn-hue` quedaba VACÍO, el
+     degradado entero era inválido y el atajo `background` se llevaba por
+     delante cualquier relleno. El botón no pintaba nada y su texto casi
+     blanco desaparecía sobre el papel. En el iPhone se veía como un hueco en
+     blanco donde debía decir «Crear cuenta»: no había ni dónde apuntar. */
+  --btn-hue: var(--section-fill, var(--color-accent-olive));
   --btn-on: var(--on-light);
   min-height: var(--toolbar-height);
   padding: 0 var(--space-4);
   border: 1px solid color-mix(in srgb, var(--btn-hue) 55%, var(--color-ink-primary));
   border-radius: var(--radius-control);
   clip-path: none;
-  /* soft glossy material (toned down for coherence) */
-  background: linear-gradient(180deg,
+  /* El color va separado del degradado: un degradado que el navegador
+     descarte no debe dejar el botón sin relleno. */
+  background-color: var(--btn-hue);
+  background-image: linear-gradient(180deg,
     color-mix(in srgb, white 11%, var(--btn-hue)) 0%,
     var(--btn-hue) 58%,
     color-mix(in srgb, var(--color-ink-primary) 9%, var(--btn-hue)) 100%);
