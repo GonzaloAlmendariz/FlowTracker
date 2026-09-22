@@ -15,7 +15,7 @@ interface TransactionDialogProps {
   categoryGroups: DisplayCategoryGroup[];
   accounts: LedgerOption[];
   cards: LedgerOption[];
-  instruments: { value: string; label: string; emoji?: string }[];
+  instruments: { value: string; label: string; emoji?: string; accountId?: string }[];
   /** The household this person belongs to, or nothing. Present only on a PERSONAL
    *  profile: you record a house expense from your own book, with your own account or
    *  card, because that is the only book that knows them. */
@@ -524,8 +524,30 @@ export function TransactionDialog({ open, categories, categoryGroups, accounts, 
 
           {(type === "income" || (type === "expense" && paymentMethod === "debit")) && (
             <div className="field">
-              <span>Medio de pago <small>independiente de la cuenta</small></span>
-              <Select value={instrumentId} onChange={setInstrumentId} ariaLabel="Medio de pago" options={[{ value: "", label: "Sin especificar" }, ...instruments]} />
+              {/* Elegir el medio MUEVE la cuenta a la que ese medio declara.
+                  Cuentas › Medios existe para que «Yape sale de mi cuenta
+                  BCP» sea un dato y no una suposición, `instrumentAccount`
+                  resuelve esa relación y estaba probada… y no la llamaba
+                  ninguna pantalla: al registrar, el diálogo pedía la cuenta
+                  aparte y el rótulo llegaba a decir que el medio era
+                  «independiente de la cuenta». El dato no alcanzaba al único
+                  acto para el que se declaró.
+
+                  Sólo mueve la cuenta cuando el medio declara una; los que
+                  no la declaran —transferencia, efectivo, «otro»— dejan la
+                  elección como estaba. */}
+              <span>Medio de pago <small>si el medio declara su cuenta, la elige por ti</small></span>
+              <Select
+                value={instrumentId}
+                onChange={(value) => {
+                  setInstrumentId(value);
+                  const cuenta = instruments.find((opcion) => opcion.value === value)?.accountId;
+                  const existe = cuenta && accounts.some((opcion) => opcion.id === cuenta);
+                  if (existe) { clearError("funding"); setPaymentMethod("debit"); setAccountId(cuenta); }
+                }}
+                ariaLabel="Medio de pago"
+                options={[{ value: "", label: "Sin especificar" }, ...instruments]}
+              />
             </div>
           )}
 

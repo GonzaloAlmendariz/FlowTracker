@@ -309,10 +309,15 @@ export interface LedgerOption {
 }
 // Instrument options come from the DOCUMENT, so a user-defined "Llave" appears in
 // every picker without a code change.
-export const instrumentOptions = (doc: ProfileDocument): { value: string; label: string; emoji?: string }[] =>
+export const instrumentOptions = (doc: ProfileDocument): { value: string; label: string; emoji?: string; accountId?: string }[] =>
   (doc.paymentInstruments ?? [])
     .filter((instrument) => instrument.deletedAt == null && !instrument.archived)
-    .map((instrument) => ({ value: instrument.id, label: instrument.name, emoji: instrument.emoji }));
+    /* La cuenta que el medio declara viaja CON la opción. Cuentas › Medios
+       existe para que «Yape sale de mi cuenta BCP» sea un dato, y ese dato
+       no llegaba al diálogo de registro: el medio se elegía aparte de la
+       cuenta y el rótulo hasta decía que eran independientes. La pregunta
+       de dominio se resuelve aquí; el diálogo sólo la usa. */
+    .map((instrument) => ({ value: instrument.id, label: instrument.name, emoji: instrument.emoji, accountId: instrument.accountId }));
 
 export const accountOptions = (doc: ProfileDocument): LedgerOption[] =>
   doc.accounts.filter(liveVisible).map((a) => ({ id: a.id, name: a.bankName ? `${a.name} · ${a.bankName}` : a.name, emoji: a.emoji, currency: a.currency }));
