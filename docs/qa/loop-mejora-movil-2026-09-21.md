@@ -63,7 +63,7 @@ nada sale como «arreglado» sin que quitarlo ponga algo en rojo.
 | E14 `viewport-fit=cover` | ☑ `9a626d6` — sin él las zonas seguras valían 0 |
 | E8 Panorama desalineado | ☐ no reproducido |
 | E9 «Pago del próximo» sin fecha | ☑ `c0dfca0` — cada casilla dice su fecha; «Más adelante» |
-| E10 Barrido de pulido, ruta por ruta | **◐ EN CURSO** — 11 rutas, la última `16bc695` |
+| E10 Barrido de pulido, ruta por ruta | **◐ EN CURSO** — 12 rutas, la última `952d668` |
 
 ## SIGUIENTE: E10 — barrido de pulido, una ruta por tick
 
@@ -276,6 +276,18 @@ de los que vengan, en cuanto exista una superficie de integridad.
 los días anteriores al ancla mientras la tabla de la misma pantalla dice
 «—». Mismo hecho, dos convenios. Cambiar la serie tiene riesgo; se deja
 medido.
+
+### `#analisis/patrones-gasto` — CERRADA, `952d668`, NO LA REHAGAS
+
+«HORA DE MAYOR GASTO 18:00» y «MEDIO PRINCIPAL Débito · 100%» salían de UNA
+sola compra, con «MOVIMIENTOS DE GASTO 1» en la misma fila. Ahora se niegan
+por debajo de dos movimientos.
+
+**La lección, y sirve de vara para el resto:** un ranking necesita al menos
+dos cosas que ordenar, y DOS es el único umbral que no es una opinión.
+Cualquier palabra de superlativo o de ranking —mayor, principal, más,
+promedio, habitual— es una promesa sobre una distribución. Buscarlas por
+texto en las etiquetas y comprobar que cada una tiene base.
 
 **Queda anotado, sin cerrar:** esa ruta abre con un párrafo de instrucciones
 («Organiza primero categorías amplias y, dentro de ellas…», `taxonomy-intro`
