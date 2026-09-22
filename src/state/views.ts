@@ -7,7 +7,7 @@ import type { AccountKind, ColorRole, LedgerRef, Liquidity, OpeningInstallmentPl
 import { formatMoney, type Minor } from "../data/money";
 import { compareISO, daysBetween, todayISO } from "../data/dates";
 import { dayMonthLabel, withDate } from "../data/format";
-import { cardOpeningDebtForCurrency,
+import { dueDateForClose, lastStatementClose, cardOpeningDebtForCurrency,
   accountBalance,
   availableCredit,
   availableReal,
@@ -277,6 +277,9 @@ export interface CardView {
   closingDay: number;
   /** La fecha de la deuda de apertura: decide en qué estado de cuenta cae. */
   openingAsOf: string;
+  /** Cuándo se paga cada casilla. No es el mismo mes: pueden distar uno. */
+  dueOfCurrent: string;
+  dueOfNext: string;
   /** Compras en cuotas que ya venían con la tarjeta. */
   openingInstallments: OpeningInstallmentPlan[];
   dueDay: number;
@@ -361,6 +364,12 @@ export const cardViews = (doc: ProfileDocument, today = todayISO()): CardView[] 
       dueDay: c.dueDay,
       // La fecha de la deuda de apertura decide en qué estado de cuenta cae.
       openingAsOf: c.openingAsOf,
+      /* Cada casilla se paga en una fecha DISTINTA, y hasta ahora ninguna lo
+         decía: «pago de este mes» y «pago del próximo» pueden estar separados
+         por un mes entero. Con la Visa Clásica (cierra 21, paga 15) eso hacía
+         que dos deudas con dos días de diferencia se leyeran igual. */
+      dueOfCurrent: dueDateForClose(lastStatementClose(today, c.closingDay), c.dueDay),
+      dueOfNext: dueDateForClose(statementCloseOf(today, c.closingDay), c.dueDay),
       openingInstallments: c.openingInstallments ?? [],
       dueDate: nextDueDate(doc, c.id, today),
       debtTrend: primary?.debtTrend ?? [],

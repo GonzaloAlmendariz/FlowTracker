@@ -839,7 +839,7 @@ function CreditSummaryView({ doc, shared = false, monthKey, members = [] }: { do
           return [
             <KpiTile key={`debt-${currency}`} label={`Deuda total · ${currency}`} value={factOr(hasCards, formatMoney(lanes.reduce((sum, lane) => sum + lane.debtMinor, 0), currency))} detail={hasCards ? (shared ? `Saldos de las tarjetas de sus miembros en ${currency}` : `Saldos de tus tarjetas en ${currency}`) : "Aún no registras ninguna tarjeta"} />,
             <KpiTile key={`current-${currency}`} label={`Pago de este mes · ${currency}`} value={factOr(hasCards, formatMoney(lanes.reduce((sum, lane) => sum + lane.currentMinor, 0), currency))} detail={hasCards ? "Lo que vence en el ciclo actual" : "Sin tarjetas no hay ciclo que vencer"} />,
-            <KpiTile key={`future-${currency}`} label={`Cuotas futuras · ${currency}`} value={factOr(futureMinor > 0, formatMoney(futureMinor, currency))} detail={futureMinor > 0 ? "Caen después del próximo estado de cuenta" : "Sin cuotas pendientes"} />
+            <KpiTile key={`future-${currency}`} label={`Más adelante · ${currency}`} value={factOr(futureMinor > 0, formatMoney(futureMinor, currency))} detail={futureMinor > 0 ? "Se cobra después del próximo estado de cuenta" : "Nada pendiente más allá del próximo"} />
           ];
         })}
         {!shared && <KpiTile label="Tarjetas" value={String(cards.length)} detail="Activas en tu perfil" />}
@@ -1246,11 +1246,32 @@ function CreditCardRow({ doc, card }: { doc: ProfileDocument; card: ReturnType<t
           return (
             <section className="credit-currency-lane" key={lane.currency} aria-labelledby={`${card.id}-${lane.currency}-title`}>
               <header className="credit-currency-head"><strong id={`${card.id}-${lane.currency}-title`}>{lane.currency === "PEN" ? "Deuda en soles" : "Deuda en dólares"}</strong><span>{lane.debtLabel}</span></header>
+              {/* Cada casilla dice CUÁNDO se paga. No es un adorno: «pago de
+                  este mes» y «pago del próximo» pueden distar un mes entero
+                  —con cierre el 21 y pago el 15, dos deudas con dos días de
+                  diferencia se pagan en meses distintos— y sin la fecha las
+                  dos se leían igual. */}
               <div className="credit-figures">
                 <div><span>Deuda actual</span><strong>{lane.debtLabel}</strong></div>
-                <div><span>Pago de este mes</span><strong>{lane.currentLabel}</strong></div>
-                <div><span>Pago del próximo</span><strong>{lane.nextLabel}</strong></div>
-                {lane.futureMinor > 0 && <div><span>Cuotas futuras</span><strong>{lane.futureLabel}</strong></div>}
+                <div>
+                  <span>Pago de este mes</span><strong>{lane.currentLabel}</strong>
+                  {lane.currentMinor > 0 && <small>se paga el {withDate(dateLabel, card.dueOfCurrent)}</small>}
+                </div>
+                <div>
+                  <span>Pago del próximo</span><strong>{lane.nextLabel}</strong>
+                  {lane.nextMinor > 0 && <small>se paga el {withDate(dateLabel, card.dueOfNext)}</small>}
+                </div>
+                {lane.futureMinor > 0 && (
+                  <div>
+                    {/* «Más adelante» y no «cuotas futuras»: aquí cae todo lo
+                        que se factura después del próximo cierre, y no
+                        siempre son cuotas — una deuda de apertura tomada
+                        después del cierre también entra, y llamarla cuota
+                        era falso. */}
+                    <span>Más adelante</span><strong>{lane.futureLabel}</strong>
+                    <small>después del {withDate(dateLabel, card.dueOfNext)}</small>
+                  </div>
+                )}
               </div>
               {lane.debtTrend.some((value) => value > 0) && <div className="credit-sparkline"><span className="kpi-label">Evolución · 6 meses</span><Sparkline values={lane.debtTrend} label={`Deuda en ${lane.currency} de ${card.name} en los últimos 6 meses`} /></div>}
             </section>

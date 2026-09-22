@@ -12,6 +12,8 @@ import {
   cardLedger,
   combinedTotal,
   currentStatementBalance,
+  dueDateForClose,
+  lastStatementClose,
   installmentOutlook,
   nextStatementAccruing,
   futureInstallmentBalance,
@@ -550,5 +552,52 @@ describe("una cuota declarada al abrir la tarjeta también es un compromiso", ()
     expect(outlook.committedMinorByCurrency.PEN).toBe(3 * 61_235);
     // Una cuota por estado de cuenta: octubre, noviembre y diciembre.
     expect(outlook.byMonth.filter((m) => m.amountMinor > 0).map((m) => m.month)).toEqual(["2026-10", "2026-11", "2026-12"]);
+  });
+});
+
+describe("una deuda que se paga dentro de dos meses no es «pago del próximo»", () => {
+  /* Su Visa Clásica: cierra 21, paga 15. Dos deudas iguales con dos días de
+     diferencia se pagan con un MES de diferencia, y las dos caían en la
+     misma casilla porque «pago del próximo» era un residuo. */
+  const clasica = (asOf: string) => emptyDoc({
+    creditCards: [card("clasica", { currency: "PEN", closingDay: 21, dueDay: 15, openingDebtMinor: 3728, openingAsOf: asOf })]
+  });
+  const hoy = "2026-09-20";
+
+  it("la que cobra el cierre de mañana sí es del próximo pago", () => {
+    const d = clasica("2026-09-20");
+    expect(nextStatementAccruing(d, "clasica", hoy)).toBe(3728);
+    expect(futureInstallmentBalance(d, "clasica", hoy)).toBe(0);
+  });
+
+  it("la que cobra el cierre del mes siguiente queda más adelante", () => {
+    const d = clasica("2026-09-22");
+    expect(nextStatementAccruing(d, "clasica", hoy)).toBe(0);
+    expect(futureInstallmentBalance(d, "clasica", hoy)).toBe(3728);
+  });
+
+  it("y la deuda total no se mueve en ninguno de los dos casos", () => {
+    for (const asOf of ["2026-09-20", "2026-09-22"]) {
+      const d = clasica(asOf);
+      expect(currentStatementBalance(d, "clasica", hoy)
+        + nextStatementAccruing(d, "clasica", hoy)
+        + futureInstallmentBalance(d, "clasica", hoy)).toBe(cardDebt(d, "clasica"));
+    }
+  });
+});
+
+describe("cada casilla de la tarjeta dice cuándo se paga", () => {
+  it("el cierre de HOY ya cuenta: la fecha de pago nunca queda en el pasado", () => {
+    // Visa Clásica: cierra 21, paga 15. Un 21 de setiembre, lo facturado hoy
+    // se paga el 15 de OCTUBRE, no el 15 de setiembre, que ya pasó.
+    expect(dueDateForClose(lastStatementClose("2026-09-21", 21), 15)).toBe("2026-10-15");
+    // Y con el cierre aún por venir, manda el cierre anterior de verdad.
+    expect(dueDateForClose(lastStatementClose("2026-09-21", 4), 1)).toBe("2026-10-01");
+  });
+
+  it("el pago del próximo cae un ciclo después que el de este mes", () => {
+    const anterior = dueDateForClose(lastStatementClose("2026-09-21", 4), 1);
+    const proximo = dueDateForClose(statementCloseOf("2026-09-21", 4), 1);
+    expect([anterior, proximo]).toEqual(["2026-10-01", "2026-11-01"]);
   });
 });
