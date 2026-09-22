@@ -1662,19 +1662,21 @@ describe("dos aparatos cambiando preferencias distintas", () => {
     laptop.setPreference("startDayOfMonth", 26);
     telefono.setPreference("monthlyExpenseBudgetMinor", 900_000);
 
-    /* Las dos marcas se fijan a mano, y AL MISMO número a propósito: son
-       campos DISTINTOS, así que un empate no debería hacerles competir. Con
-       el reloj de verdad las dos escrituras pueden caer en el mismo
-       milisegundo y la prueba fallaba una vez de cada tantas —falló en una
-       corrida completa y pasó aislada tres veces seguidas—, que es la peor
-       forma de fallo. Fijarlas iguales no la debilita: la endurece. */
-    const igualar = (doc: ProfileDocument): ProfileDocument => ({
+    /* Cada libro marca SÓLO el campo que escribió, con un número fijo. Con el
+       reloj de verdad las dos escrituras pueden caer en el mismo milisegundo
+       y la prueba fallaba una vez de cada tantas.
+       Y OJO con el arreglo evidente, que fue mi primer intento y era peor:
+       fijar las dos marcas AL MISMO número hace que `mergePreferences`
+       desempate por serialización, y ahí `"null" >= "900000"` es cierto, así
+       que el presupuesto del teléfono se PIERDE. El empate no es neutral. */
+    const soloSuyo = (doc: ProfileDocument, campo: string): ProfileDocument => ({
       ...doc,
-      preferences: { ...doc.preferences, fieldUpdatedAt: Object.fromEntries(
-        Object.keys(doc.preferences.fieldUpdatedAt ?? {}).map((key) => [key, 1_000])
-      ) }
+      preferences: { ...doc.preferences, fieldUpdatedAt: { [campo]: 2_000 } }
     });
-    const merged = mergeDocuments(igualar(laptop.getSnapshot().document), igualar(telefono.getSnapshot().document));
+    const merged = mergeDocuments(
+      soloSuyo(laptop.getSnapshot().document, "startDayOfMonth"),
+      soloSuyo(telefono.getSnapshot().document, "monthlyExpenseBudgetMinor")
+    );
 
     expect(merged.preferences.startDayOfMonth).toBe(26);
     expect(merged.preferences.monthlyExpenseBudgetMinor).toBe(900_000);

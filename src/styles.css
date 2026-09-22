@@ -216,6 +216,24 @@ body {
 
 button, input, textarea { font: inherit; }
 button, a, summary { -webkit-tap-highlight-color: transparent; }
+/* El doble toque de Safari, que en el teléfono convierte un botón en un zoom.
+ *
+ * Gonzalo, 2026-09-22: «voy a algún botón y hace zoom out o zoom in y termino
+ * con la app recortada o con márgenes». Es el atajo de doble toque de iOS: con
+ * `touch-action: auto` sigue vivo sobre CADA control, así que un segundo toque
+ * rápido —o uno mientras la pantalla todavía se asienta— amplía en vez de
+ * pulsar, y al ampliar la maqueta se sale de cuadro. Medido: entre 19 y 37
+ * controles por ruta en `auto`, y ningún campo por debajo de 16 px, así que el
+ * doble toque era la única causa en pie.
+ *
+ * `manipulation` quita SÓLO ese atajo. El pellizco para ampliar sigue
+ * funcionando en toda la página, que es lo que no se puede quitar: apagar el
+ * zoom entero con `user-scalable=no` sería quitarle la lupa a quien la
+ * necesita. */
+button, [role="button"], [role="switch"], [role="radio"], [role="tab"], [role="option"], a, label, summary { touch-action: manipulation; }
+/* El carrusel se arrastra con el dedo: sus controles heredan el eje del visor
+   en vez de imponer el suyo, o el gesto de pasar tarjeta se rompe. */
+.carousel-viewport button, .carousel-viewport [role="button"], .carousel-viewport a { touch-action: inherit; }
 button { color: inherit; }
 a { color: inherit; text-decoration: none; }
 svg { display: block; }

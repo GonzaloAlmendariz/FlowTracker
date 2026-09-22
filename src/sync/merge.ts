@@ -84,8 +84,18 @@ export function mergePreferences(local: Preferences, remote: Preferences): Prefe
   for (const key of keys) {
     const a = stampOf(local, key);
     const b = stampOf(remote, key);
-    if (a !== b) merged[key] = a > b ? mine[key] : theirs[key];
-    else merged[key] = JSON.stringify(mine[key] ?? null) >= JSON.stringify(theirs[key] ?? null) ? mine[key] : theirs[key];
+    if (a !== b) { merged[key] = a > b ? mine[key] : theirs[key]; continue; }
+    /* En un EMPATE, un valor le gana a una ausencia. El desempate por
+       serialización es estable y no depende del orden, pero es ciego: con
+       `"null" >= "900000"` cierto, un aparato que nunca tocó el presupuesto le
+       ganaba al que acababa de ponerlo, y la cifra se perdía sin decir nada.
+       Dos aparatos escribiendo campos DISTINTOS en el mismo milisegundo es
+       raro y posible, y perder un dato frente a la nada no es «último gana»:
+       es borrar. Con los dos definidos, el desempate sigue igual. */
+    const mío = mine[key] !== undefined && mine[key] !== null;
+    const suyo = theirs[key] !== undefined && theirs[key] !== null;
+    if (mío !== suyo) { merged[key] = mío ? mine[key] : theirs[key]; continue; }
+    merged[key] = JSON.stringify(mine[key] ?? null) >= JSON.stringify(theirs[key] ?? null) ? mine[key] : theirs[key];
   }
 
   const fieldUpdatedAt: Record<string, number> = { ...remote.fieldUpdatedAt, ...local.fieldUpdatedAt };

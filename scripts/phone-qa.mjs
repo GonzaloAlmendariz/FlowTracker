@@ -613,6 +613,37 @@ for (const tema of ["light", "dark"]) {
   await context.close();
 }
 
+/* Ningún control deja vivo el doble toque de Safari, que amplía en vez de
+   pulsar. Él, 2026-09-22: «voy a algún botón y hace zoom out o zoom in y
+   termino con la app recortada o con márgenes». Medido antes de repararlo:
+   entre 19 y 37 controles por ruta en `touch-action: auto`. Y ningún campo
+   por debajo de 16 px, así que el doble toque era la única causa en pie.
+   Se comprueba también que el PELLIZCO sigue permitido: apagar el zoom
+   entero sería quitarle la lupa a quien la necesita. */
+{
+  const context = await browser.newContext({ viewport: { width: 402, height: 874 }, isMobile: true, hasTouch: true });
+  await sembrarSesion(context);
+  const page = await context.newPage();
+  const sueltos = [];
+  for (const ruta of ["#inicio/tarjetas", "#gastos/movimientos", "#cuentas/medios", "#credito/resumen", "#settings/perfiles"]) {
+    await enter(page, ruta);
+    sueltos.push(await page.evaluate((r) => {
+      const controles = [...document.querySelectorAll("button, [role='button'], [role='switch'], [role='radio'], [role='tab'], a")]
+        .filter((n) => n.getBoundingClientRect().height > 0);
+      const sin = controles.filter((n) => !/manipulation|none|pan-/.test(getComputedStyle(n).touchAction));
+      return { ruta: r, controles: controles.length, sin: sin.length };
+    }, ruta));
+  }
+  const pellizco = await page.evaluate(() => {
+    const meta = document.querySelector('meta[name="viewport"]')?.getAttribute("content") ?? "";
+    return !/user-scalable\s*=\s*no/.test(meta) && !/maximum-scale\s*=\s*1/.test(meta);
+  });
+  record("phone-no-control-keeps-the-double-tap-zoom",
+    sueltos.every((s) => s.controles > 0 && s.sin === 0) && pellizco,
+    { sueltos, pellizco });
+  await context.close();
+}
+
 record("phone-runtime-errors", runtimeErrors.length === 0, runtimeErrors);
 
 await browser.close();
