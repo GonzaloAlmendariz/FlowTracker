@@ -1207,6 +1207,21 @@ function AnalysisView({ tab, doc, monthKey, transactions, categories, netWorth, 
   const reportIncome = transactions_.filter((transaction) => transaction.type === "income" && transaction.currency === analysisCurrency).reduce((sum, transaction) => sum + transaction.amount, 0);
   const reportExpense = transactions_.filter((transaction) => transaction.type === "expense" && transaction.currency === analysisCurrency).reduce((sum, transaction) => sum + expenseEffect(transaction), 0);
   const reportBalance = reportIncome - reportExpense;
+  /* Cómo se NOMBRA el tipo de un movimiento, en un solo sitio.
+     El CSV escribía `expense` e `income` —las claves internas del modelo— en
+     un archivo que se abre en Excel, mientras la vista previa de la MISMA
+     pantalla decía «Gasto» e «Ingreso». Y dentro de la misma celda una rama
+     estaba traducida y la otra no: `refund ? "reembolso" : transaction.type`.
+     El archivo exportado es lo único que sale de la app; que hable en las
+     claves del código es una fuga del modelo, no un formato. */
+  const nombreDelTipo = (transaction: { refund?: boolean; type: string }): string =>
+    transaction.refund ? "Reembolso" : transaction.type === "income" ? "Ingreso" : "Gasto";
+  /* Lo mismo con el comportamiento: `fixed` habría salido en inglés en el
+     CSV mientras la app dice «Fijo» en todas partes. El único gasto de
+     Gonzalo es flexible —y «flexible» se escribe igual en los dos idiomas—,
+     así que el defecto quedaba escondido detrás de sus datos. */
+  const nombreDelComportamiento = (behavior?: string): string =>
+    behavior === "fixed" ? "Fijo" : behavior === "flexible" ? "Flexible" : "";
   const exportCsv = () => {
     const header = ["fecha", "descripcion", "tipo", "categoria", "comportamiento", "moneda", "monto"];
     // The export carries the ORIGINAL amounts in their own currency — never the
@@ -1215,9 +1230,9 @@ function AnalysisView({ tab, doc, monthKey, transactions, categories, netWorth, 
     const rows = transactions.map((transaction) => [
       transaction.date,
       transaction.description,
-      transaction.refund ? "reembolso" : transaction.type,
+      nombreDelTipo(transaction),
       categories.find((category) => category.id === transaction.categoryId)?.name ?? "Otros",
-      transaction.behavior ?? "",
+      nombreDelComportamiento(transaction.behavior),
       transaction.currency,
       (transaction.type === "expense" ? expenseEffect(transaction) : transaction.amount).toFixed(2)
     ]);
@@ -1884,7 +1899,7 @@ function AnalysisView({ tab, doc, monthKey, transactions, categories, netWorth, 
               id: transaction.id,
               date: transaction.date,
               description: transaction.description,
-              type: transaction.refund ? "Reembolso" : transaction.type === "income" ? "Ingreso" : "Gasto",
+              type: nombreDelTipo(transaction),
               category: categories.find((category) => category.id === transaction.categoryId)?.name ?? "Otros",
               amount: formatMoney(Math.round((transaction.type === "expense" ? expenseEffect(transaction) : transaction.amount) * 100), transaction.currency)
             }))}
