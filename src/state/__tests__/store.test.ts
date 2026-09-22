@@ -1450,8 +1450,12 @@ describe("registrar un vencimiento previsto", () => {
     const store = freshStore();
     const account = store.getSnapshot().document.accounts[0]!.id;
     const category = store.getSnapshot().document.categories[0]!.id;
+    /* `startDate` explícito: sin él la regla nace HOY, y estas pruebas
+       preguntan por los vencimientos al 2026-09-20. El 20 pasaban y el 21
+       empezaron a fallar solas, por caducidad y no por un defecto. */
     expect(store.upsertRecurringRule({
       type: "expense", label: "Internet", amountMinor: 12_000, cadence: "monthly", dueDay: 20,
+      startDate: "2026-09-01",
       categoryId: category, paymentMethod: "debit", accountId: account
     })).toBe(true);
     const rule = store.getSnapshot().document.recurringRules[0]!;

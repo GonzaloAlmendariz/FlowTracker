@@ -302,6 +302,56 @@ for (const width of PHONES) {
   await context.close();
 }
 
+/* El carrusel de Inicio, de izquierda a derecha en el teléfono.
+ *
+ * En vertical las flechas iban encima y debajo de la tarjeta y la sección
+ * medía 403 px de alto; Gonzalo: «esto ocupa mucho alto en el teléfono, las
+ * flechas deben estar arriba y las tarjetas verse de izquierda a derecha».
+ * Lo que se comprueba no es la clase: es que las dos flechas y el conteo
+ * compartan fila, que la sección quepa en menos alto, y sobre todo que el
+ * GESTO sea el horizontal — un arrastre lateral tiene que avanzar. */
+{
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  await sembrarSesion(context);
+  const page = await context.newPage();
+  page.on("pageerror", (error) => runtimeErrors.push(error.message));
+  await page.goto(`${baseUrl}/#lab/data`, { waitUntil: "networkidle" });
+  await page.getByRole("button", { name: /Cargar demo completa/ }).click();
+  await page.getByRole("button", { name: "Cargar demo", exact: true }).click();
+  await page.getByRole("status").filter({ hasText: "Demo completa cargada" }).waitFor();
+  await page.goto(`${baseUrl}/#inicio/tarjetas`, { waitUntil: "networkidle" });
+  await page.waitForTimeout(600);
+
+  const forma = await page.evaluate(() => {
+    const caja = (sel) => document.querySelector(sel)?.getBoundingClientRect();
+    /* «Comparten fila» es que sus franjas verticales se crucen, no que
+       empiecen en el mismo píxel: el conteo va centrado y su borde superior
+       nunca va a coincidir con el de las flechas. */
+    const cruzan = (a, b) => Boolean(a && b) && a.top < b.bottom && b.top < a.bottom;
+    const antes = caja(".carousel-arrow.up"), despues = caja(".carousel-arrow.down"), conteo = caja(".carousel-count"), visor = caja(".carousel-viewport");
+    return {
+      alto: Math.round(document.querySelector(".carousel-stack")?.getBoundingClientRect().height ?? 0),
+      flechasArriba: cruzan(antes, despues) && cruzan(antes, conteo) && Math.round(antes.left) < Math.round(despues.left),
+      visorDebajo: Boolean(visor && antes) && visor.top >= antes.bottom,
+      conteo: document.querySelector(".carousel-count span")?.textContent?.trim()
+    };
+  });
+
+  const visor = await page.locator(".carousel-viewport").boundingBox();
+  const cx = visor.x + visor.width / 2, cy = visor.y + visor.height / 2;
+  await page.mouse.move(cx, cy);
+  await page.mouse.down();
+  await page.mouse.move(cx - 120, cy, { steps: 12 });
+  await page.mouse.up();
+  await page.waitForTimeout(500);
+  const conteoTras = await page.evaluate(() => document.querySelector(".carousel-count span")?.textContent?.trim());
+
+  record("phone-carousel-reads-left-to-right",
+    forma.flechasArriba && forma.visorDebajo && forma.alto <= 320 && conteoTras !== forma.conteo,
+    { ...forma, conteoTras });
+  await context.close();
+}
+
 record("phone-runtime-errors", runtimeErrors.length === 0, runtimeErrors);
 
 await browser.close();
