@@ -976,8 +976,11 @@ function Overview({ tab, doc, monthKey, transactions, categories, totals, househ
     <section className="metrics-strip" aria-label="Resumen del mes">
       <MoneyMetric label="Ingresos" value={totals.income} direction="up" detail={totals.income ? "ingresos del periodo" : "sin fuentes todavía"} formatValue={(value) => currency.format(value)} />
       <MoneyMetric label="Gastos" value={totals.expense} direction="down" detail={totals.expense ? (totals.income > 0 ? `${Math.round((totals.expense / totals.income) * 100)}% de los ingresos` : "sin ingresos este mes") : "sin gastos todavía"} formatValue={(value) => currency.format(value)} />
-      <MoneyMetric label="Fijo" value={totals.fixed} detail={totals.expense ? `${Math.round((totals.fixed / Math.max(totals.expense, 1)) * 100)}% del gasto` : "sin compromisos"} formatValue={(value) => currency.format(value)} />
-      <MoneyMetric label="Flexible" value={totals.flexible} detail={totals.flexible ? "aún en movimiento" : "sin gasto flexible"} formatValue={(value) => currency.format(value)} />
+      {/* Con gasto registrado, «cuánto de eso es fijo» es un hecho que
+          existe, y su valor puede ser cero: ahí el cero se imprime. Sin
+          ningún gasto no hay reparto del que hablar y vuelve el «—». */}
+      <MoneyMetric label="Fijo" value={totals.fixed} zeroIsReal={totals.expense > 0} detail={totals.expense ? `${Math.round((totals.fixed / Math.max(totals.expense, 1)) * 100)}% del gasto` : "sin compromisos"} formatValue={(value) => currency.format(value)} />
+      <MoneyMetric label="Flexible" value={totals.flexible} zeroIsReal={totals.expense > 0} detail={totals.flexible ? "aún en movimiento" : "sin gasto flexible"} formatValue={(value) => currency.format(value)} />
     </section>
   );
   return (

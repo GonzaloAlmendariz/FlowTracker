@@ -787,6 +787,52 @@ try {
      · Cuenta soles +S/ 200.00». Esa segunda pierna no le pasó a Efectivo, y
      en una vista titulada con el nombre de una cuenta uno suma lo que ve.
      Se siembra una transferencia entre dos cuentas y se filtra por una. */
+  /* Con gasto registrado y ninguno fijo, la casilla dice S/ 0.00 y no «—».
+     §V3.16 prohíbe la cifra sobre la NADA y tiene su excepción escrita:
+     cuando el hecho EXISTE y vale cero, el cero es cierto. La tira del mes
+     aplicaba la regla sin la excepción, así que enseñaba «FIJO · — · 0% del
+     gasto»: el valor negaba el hecho y su propio detalle le ponía un
+     porcentaje. Y Gastos › Movimientos ya decía «S/ 0.00 fijo» en el mismo
+     caso, así que eran dos voces. Se comprueban los dos lados: con gasto la
+     cifra aparece, sin ningún gasto vuelve el guion. */
+  await page.goto(`${baseUrl}/#inicio/calendario`, { waitUntil: "networkidle" });
+  await page.waitForTimeout(500);
+  /* `/^Fijo/` no casa: `innerText` devuelve el texto ya transformado por
+     CSS y la casilla se dibuja «FIJO». Es una trampa que ya costó un tick
+     antes. */
+  const leerFijo = () => page.evaluate(() => {
+    const tira = [...document.querySelectorAll(".metric")].find((n) => /^fijo\b/i.test(n.innerText.trim()));
+    const lineas = (tira?.innerText ?? "").split("\n").map((t) => t.trim()).filter(Boolean);
+    return { valor: lineas[1], detalle: lineas[2] };
+  });
+  const claveFijo = await page.evaluate(() => "flowtracker.v3.profile." + JSON.parse(localStorage.getItem("flowtracker.v3.registry")).activeProfileId);
+  const libroFijo = await page.evaluate((clave) => localStorage.getItem(clave), claveFijo);
+  const verFijoCon = async (transformar) => {
+    await page.evaluate(([clave, modo]) => {
+      const doc = JSON.parse(localStorage.getItem(clave));
+      if (modo === "ninguno-fijo") doc.movements = doc.movements.map((m) => m.kind === "expense" ? { ...m, behavior: "flexible" } : m);
+      if (modo === "sin-gasto") doc.movements = doc.movements.filter((m) => m.kind !== "expense");
+      localStorage.setItem(clave, JSON.stringify(doc));
+    }, [claveFijo, transformar]);
+    await page.reload({ waitUntil: "networkidle" });
+    await page.waitForTimeout(600);
+    await page.goto(`${baseUrl}/#inicio/calendario`, { waitUntil: "networkidle" });
+    await page.waitForTimeout(500);
+    return leerFijo();
+  };
+  /* El estado que importa no es «hay gasto fijo» sino «hay gasto y NINGUNO
+     es fijo»: ahí el hecho existe y vale cero. La demo tiene gasto fijo, así
+     que hay que quitárselo para ejercerlo. */
+  const conGasto = await verFijoCon("ninguno-fijo");
+  const sinGasto = await verFijoCon("sin-gasto");
+  await page.evaluate(([clave, original]) => localStorage.setItem(clave, original), [claveFijo, libroFijo]);
+  await page.reload({ waitUntil: "networkidle" });
+  await page.waitForTimeout(400);
+  record("a-real-zero-is-printed-when-the-fact-exists",
+    /^S\/\s*0[.,]00$/.test(conGasto.valor ?? "") && /0% del gasto/.test(conGasto.detalle ?? "")
+      && sinGasto.valor === "—" && /sin compromisos/.test(sinGasto.detalle ?? ""),
+    { conGasto, sinGasto });
+
   await page.goto(`${baseUrl}/#cuentas/movimientos`, { waitUntil: "networkidle" });
   await page.waitForTimeout(500);
   const claveMov = await page.evaluate(() => "flowtracker.v3.profile." + JSON.parse(localStorage.getItem("flowtracker.v3.registry")).activeProfileId);
