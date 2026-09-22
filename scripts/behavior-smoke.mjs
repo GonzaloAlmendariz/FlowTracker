@@ -283,6 +283,29 @@ try {
      derivada se enseña ANTES de guardar, y la meta guardada vale meses ×
      gasto medio— porque un objetivo que se mueve solo tiene que decir de
      dónde sale. */
+  /* En «Costo de tu crédito», la cifra del encabezado DICE QUÉ ES.
+     Iba desnuda bajo ese título, así que se leía como el costo, y es el
+     saldo que quedaría revolviendo: con el libro real de Gonzalo las cuatro
+     filas mostraban un número y debajo «Agrega la TEA… para ver cuánto
+     cuesta financiarla», o sea la cifra arriba y la confesión de que el
+     costo no se puede calcular abajo. Se exige el rótulo y que la
+     instrucción de dónde declarar la tasa aparezca UNA vez, no una por
+     fila. */
+  await page.goto(`${baseUrl}/#credito/compromisos`, { waitUntil: "networkidle" });
+  await page.waitForTimeout(400);
+  const costo = await page.evaluate(() => {
+    const filas = [...document.querySelectorAll(".cost-row")];
+    return {
+      filas: filas.length,
+      conRotulo: filas.filter((f) => /saldo por revolver/i.test(f.querySelector(".cost-balance")?.innerText ?? "")).length,
+      instrucciones: document.querySelectorAll(".cost-where-to-declare").length,
+      sueltas: filas.filter((f) => /Agrega la TEA/i.test(f.innerText)).length
+    };
+  });
+  record("credit-cost-figure-says-what-it-is",
+    costo.filas > 0 && costo.conRotulo === costo.filas && costo.sueltas === 0 && costo.instrucciones <= 1,
+    costo);
+
   await page.goto(`${baseUrl}/#metas`, { waitUntil: "networkidle" });
   await page.getByRole("button", { name: /Nueva meta/ }).first().click();
   await page.waitForTimeout(200);
