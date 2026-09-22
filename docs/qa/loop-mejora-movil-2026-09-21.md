@@ -63,7 +63,7 @@ nada sale como «arreglado» sin que quitarlo ponga algo en rojo.
 | E14 `viewport-fit=cover` | ☑ `9a626d6` — sin él las zonas seguras valían 0 |
 | E8 Panorama desalineado | ☐ no reproducido |
 | E9 «Pago del próximo» sin fecha | ☑ `c0dfca0` — cada casilla dice su fecha; «Más adelante» |
-| E10 Barrido de pulido, ruta por ruta | **◐ EN CURSO** — 7 rutas: `22683e1` `dc6131e` `1adb9fb` `4472922` `0e7c5dd` `37c876e` `3dbf0f9` |
+| E10 Barrido de pulido, ruta por ruta | **◐ EN CURSO** — 8 rutas, la última `37333f8` |
 
 ## SIGUIENTE: E10 — barrido de pulido, una ruta por tick
 
@@ -207,6 +207,23 @@ cuatro repeticiones a una en el pie del panel; la fila sin tasa declara
 tenga encima, y ese título casi nunca la describe. Buscar en cada ruta los
 números que no tienen `dt`, etiqueta ni nombre al lado.
 
+### `#analisis/indicadores` — CERRADA, `37333f8`, NO LA REHAGAS
+
+La pantalla decía «Tu saldo cubre 92.9 meses · ≈ 2786 días» y, dos paneles más
+abajo, «Cobertura actual · Sin base». Su único mes registrado tiene un gasto
+de S/ 6.70 y `averageMonthlyExpense` promedia incluyendo el mes en curso, así
+que ése era su «promedio mensual». Con S/ 622 en cuentas y S/ 3,542 de deuda,
+anunciarle ocho años de cobertura es lo más equivocado que la app puede
+decirle. Ahora la casilla ES la cifra del panel, no un cálculo paralelo, y
+`closedExpenseMonths` enuncia la regla una sola vez.
+
+**La lección, y es la mejor del barrido:** el mutante destapó que el defecto
+era MÁS GRANDE que el caso que lo encontró — con la demo, que tiene meses de
+sobra, el cálculo paralelo daba 13.8 meses y el panel 17.3. **Dos superficies
+que calculan el mismo hecho por su cuenta siempre acaban discrepando.**
+Buscar en el resto del barrido cifras que aparezcan dos veces en una pantalla
+y comprobar que salen del mismo selector, no que se parecen.
+
 **Queda anotado, sin cerrar:** esa ruta abre con un párrafo de instrucciones
 («Organiza primero categorías amplias y, dentro de ellas…», `taxonomy-intro`
 en `Planner.tsx:91`). Es un bloque de consejo, y su estándar los prohíbe.
@@ -290,8 +307,8 @@ npx --yes wrangler@4.113.0 d1 execute flowtracker-sync --remote \
 
 - Cadena de paddings a 390 en Crédito: 16 + 24 + 16 + 16 = **72 por lado**.
 - Tira de subpestañas en Análisis a 390: **449 → 390**; su contenido mide 939.
-- Suites: **827 unitarias** en 66 archivos, **39 del relay**. `qa:phone` **23
-  checks**, `qa:behavior` **57**, `qa:a11y` **118**, `qa:empty` **5**, `qa:respiro` 1.
+- Suites: **832 unitarias** en 67 archivos, **39 del relay**. `qa:phone` **23
+  checks**, `qa:behavior` **58**, `qa:kit` **31**, `qa:a11y` **118**, `qa:empty` **5**, `qa:respiro` 1.
 - `#gastos/movimientos` a 402 con su documento real: primer gasto y=1065 →
   **765**; cabecera 412 → 253; grupo vacío 210 → 69.
 - Botón deshabilitado, contraste compuesto: **1.0 en claro** y 15.86 en oscuro
