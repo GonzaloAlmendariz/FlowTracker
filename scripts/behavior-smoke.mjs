@@ -307,6 +307,49 @@ try {
      20 de setiembre y un ingreso del día 10, la tabla del día a día decía
      «10 sep · Ingresos S/ 500.00 · Saldo S/ 0.00». Se siembra el caso y se
      exige que la cuenta lo declare. */
+  /* «Mayor» y «principal» son rankings, y un ranking necesita al menos dos
+     cosas que ordenar. Con un solo gasto en el mes, Análisis › Gastos
+     declaraba «HORA DE MAYOR GASTO 18:00» y «MEDIO PRINCIPAL Débito · 100%»
+     a partir de esa única compra, mientras la casilla de al lado decía
+     «MOVIMIENTOS DE GASTO 1». Se comprueban los DOS lados: con muchos
+     movimientos las casillas rankean, y dejando uno solo se niegan. El
+     documento se guarda y se devuelve intacto, para que los checks que
+     vengan después no hereden un libro recortado. */
+  await page.goto(`${baseUrl}/#analisis/patrones-gasto`, { waitUntil: "networkidle" });
+  await page.waitForTimeout(500);
+  const leerCasillas = () => page.evaluate(() => {
+    const de = (etiqueta) => {
+      const tile = [...document.querySelectorAll(".kpi-tile")].find((t) => new RegExp(`^${etiqueta}$`, "i").test(t.querySelector(".kpi-label")?.textContent?.trim() ?? ""));
+      return { valor: tile?.querySelector(".kpi-value")?.textContent?.trim(), detalle: tile?.querySelector(".kpi-detail")?.textContent?.trim() };
+    };
+    return { hora: de("Hora de mayor gasto"), medio: de("Medio principal"), cuantos: de("Movimientos de gasto").valor };
+  });
+  const conVarios = await leerCasillas();
+  const claveDoc = await page.evaluate(() => "flowtracker.v3.profile." + JSON.parse(localStorage.getItem("flowtracker.v3.registry")).activeProfileId);
+  const docIntacto = await page.evaluate((clave) => localStorage.getItem(clave), claveDoc);
+  await page.evaluate((clave) => {
+    const doc = JSON.parse(localStorage.getItem(clave));
+    let visto = false;
+    doc.movements = doc.movements.filter((m) => {
+      if (m.kind !== "expense" || m.deletedAt != null) return true;
+      if (visto) return false;
+      visto = true;
+      return true;
+    });
+    localStorage.setItem(clave, JSON.stringify(doc));
+  }, claveDoc);
+  await page.reload({ waitUntil: "networkidle" });
+  await page.waitForTimeout(600);
+  const conUno = await leerCasillas();
+  await page.evaluate(([clave, original]) => localStorage.setItem(clave, original), [claveDoc, docIntacto]);
+  await page.reload({ waitUntil: "networkidle" });
+  await page.waitForTimeout(400);
+  record("no-ranking-over-a-single-movement",
+    Number(conVarios.cuantos) >= 2 && conVarios.hora.valor !== "—" && conVarios.medio.valor !== "—"
+      && conUno.cuantos === "1" && conUno.hora.valor === "—" && conUno.medio.valor === "—"
+      && /un solo gasto/i.test(conUno.hora.detalle ?? "") && /un solo gasto/i.test(conUno.medio.detalle ?? ""),
+    { conVarios, conUno });
+
   await page.goto(`${baseUrl}/#cuentas/resumen`, { waitUntil: "networkidle" });
   await page.waitForTimeout(400);
   const antesDelAncla = await page.evaluate(() => {
