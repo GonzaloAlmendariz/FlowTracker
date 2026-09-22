@@ -63,7 +63,7 @@ nada sale como «arreglado» sin que quitarlo ponga algo en rojo.
 | E14 `viewport-fit=cover` | ☑ `9a626d6` — sin él las zonas seguras valían 0 |
 | E8 Panorama desalineado | ☐ no reproducido |
 | E9 «Pago del próximo» sin fecha | ☑ `c0dfca0` — cada casilla dice su fecha; «Más adelante» |
-| E10 Barrido de pulido, ruta por ruta | **◐ EN CURSO** — 37 rutas, la última `ab72f66` |
+| E10 Barrido de pulido, ruta por ruta | **◐ EN CURSO** — 38 rutas, la última `bdd26e0` |
 
 ## SIGUIENTE: E10 — barrido de pulido, una ruta por tick
 
@@ -371,8 +371,16 @@ anunciado como lo que viene, en setiembre— y «NECESARIO AL MES» sumaba la
 cuota imposible: S/ 7,500 cuando lo exigible eran S/ 5,000.
 
 **La lección:** un `Math.max(1, …)` sobre un plazo convierte lo vencido en
-inminente sin que nadie lo note. Buscar otros clamps que hagan de un
-imposible un número plausible.
+inminente sin que nadie lo note.
+
+**BARRIDO HECHO en `bdd26e0`:** de los seis topes del código, otro estaba
+sobre un plazo —`goalFundingPace`— y el gráfico «Ritmo reciente frente al
+necesario» seguía pidiendo cuota mensual por una meta vencida. Los otros
+cuatro dividen por un número de muestras y están bien.
+
+**Y ojo con lo que dejó ver:** arreglar Metas CREÓ la divergencia, porque
+Análisis contestaba lo mismo de otra forma. Al reparar una lectura, buscar
+quién más contesta esa pregunta antes de cerrar el tick.
 
 ### El perfil COMPARTIDO en Inicio, Cuentas y Gastos — CERRADO, `eb5b854`
 
