@@ -638,6 +638,24 @@ for (const tema of ["light", "dark"]) {
     const meta = document.querySelector('meta[name="viewport"]')?.getAttribute("content") ?? "";
     return !/user-scalable\s*=\s*no/.test(meta) && !/maximum-scale\s*=\s*1/.test(meta);
   });
+  /* Y ningún campo enfocable baja de 16 px, que es el umbral EXACTO al que
+     Safari de iOS amplía la página al enfocar — y ahí se queda. Él lo vio
+     antes que nadie: «aprieto un botón y hace zoom in, termino con la app
+     recortada o con márgenes». Medido en el diálogo de movimiento, que es
+     donde escribe: la descripción a 15 px y los `select` a 13. */
+  await enter(page, "#gastos/movimientos");
+  await page.getByRole("button", { name: /Añadir gasto/ }).click();
+  await page.waitForTimeout(500);
+  const campos = await page.evaluate(() => [...document.querySelectorAll("input, select, textarea, [contenteditable='true']")]
+    .filter((n) => n.getBoundingClientRect().height > 0)
+    .map((n) => ({ px: parseFloat(getComputedStyle(n).fontSize),
+      etq: (n.getAttribute("aria-label") ?? n.getAttribute("placeholder") ?? n.id ?? n.tagName).slice(0, 30) })));
+  record("phone-no-field-triggers-the-focus-zoom",
+    campos.length > 3 && campos.every((c) => c.px >= 16),
+    { campos: campos.length, chicos: campos.filter((c) => c.px < 16) });
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(300);
+
   record("phone-no-control-keeps-the-double-tap-zoom",
     sueltos.every((s) => s.controles > 0 && s.sin === 0) && pellizco,
     { sueltos, pellizco });

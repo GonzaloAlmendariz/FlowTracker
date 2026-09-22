@@ -231,6 +231,18 @@ button, a, summary { -webkit-tap-highlight-color: transparent; }
  * zoom entero con `user-scalable=no` sería quitarle la lupa a quien la
  * necesita. */
 button, [role="button"], [role="switch"], [role="radio"], [role="tab"], [role="option"], a, label, summary { touch-action: manipulation; }
+/* Y el OTRO zoom, el del toque simple: Safari de iOS amplía la página al
+ * enfocar un campo cuyo texto mide menos de 16 px, y ahí se queda —«termino
+ * con la app recortada o con márgenes»—. Medido en el diálogo de movimiento,
+ * que es donde él escribe: el campo de la descripción a 15 px y un `select` a
+ * 13. No es un ajuste de gusto: 16 es el umbral exacto del navegador. Sólo en
+ * pantalla táctil, para no engordar los campos del escritorio. */
+@media (hover: none), (pointer: coarse) {
+  /* `:not(#x)` otra vez: `.field select` se declara 3.500 líneas más abajo con
+     el atajo `font:` y `--text-note` (13 px), y le ganaba por especificidad.
+     La trampa que este archivo ya documenta cuatro veces. */
+  input:not(#x), select:not(#x), textarea:not(#x), [contenteditable="true"]:not(#x) { font-size: max(16px, 1em); }
+}
 /* El carrusel se arrastra con el dedo: sus controles heredan el eje del visor
    en vez de imponer el suyo, o el gesto de pasar tarjeta se rompe. */
 .carousel-viewport button, .carousel-viewport [role="button"], .carousel-viewport a { touch-action: inherit; }
