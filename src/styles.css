@@ -193,7 +193,13 @@ body {
   width: 100%;
   height: 100%;
   min-width: var(--kit-min-viewport);
-  min-height: 100vh;
+  /* `100dvh` y no `100vh`, por la misma razón que la puerta de la cuenta ya
+     documenta 5.000 líneas más abajo: en Safari de teléfono `100vh` es la
+     ventana con la barra del navegador ESCONDIDA, así que el armazón se
+     declara más alto que lo que de verdad se ve y el contenido se mete debajo
+     de la barra. Estaba corregido en la puerta y seguía sin corregir en el
+     cuerpo, que es el cuadro de todo lo demás. */
+  min-height: 100dvh;
   overflow: hidden;
   /* ASPECTO layering (Harmony v3 §V3.5): a left-anchored field gradient over the
      canvas. Pure field effect — it carries no structural information, and removing
@@ -957,7 +963,7 @@ html[data-text-zoom="high"] .ov-calendar.is-expanded .ov-cal-inspector { grid-co
 
 .dialog-open { overflow: hidden; }
 .dialog-backdrop { position: fixed; inset: 0; z-index: var(--kit-layer-dialog); padding: var(--space-6); background: color-mix(in srgb, var(--color-ink-primary) 58%, transparent); display: grid; place-items: center; backdrop-filter: blur(var(--space-1)); animation: fade-in var(--motion-fast) var(--ease-out) both; }
-.movement-dialog { width: min(720px, 100%); max-height: min(var(--kit-dialog-max-height), calc(100vh - var(--space-9))); overflow: hidden; display: grid; grid-template-rows: auto minmax(0, 1fr); background: var(--color-surface-paper); border: var(--border-structural); box-shadow: var(--shadow-floating); animation: dialog-in var(--motion-fast) var(--ease-settle) both; }
+.movement-dialog { width: min(720px, 100%); max-height: min(var(--kit-dialog-max-height), calc(100dvh - var(--space-9))); overflow: hidden; display: grid; grid-template-rows: auto minmax(0, 1fr); background: var(--color-surface-paper); border: var(--border-structural); box-shadow: var(--shadow-floating); animation: dialog-in var(--motion-fast) var(--ease-settle) both; }
 .dialog-header { position: relative; z-index: var(--kit-layer-local-overlay); min-height: calc(var(--kit-module-row-height) + var(--space-3)); padding: var(--space-5) var(--space-6); background: var(--color-surface-paper); border-bottom: 1px solid var(--color-line-subtle); display: flex; align-items: center; justify-content: space-between; }.dialog-header h2 { margin: var(--space-1) 0 0; font: 600 var(--text-section) var(--font-display); letter-spacing: -.04em; }
 .dialog-form { min-height: 0; overflow: hidden; display: grid; grid-template-rows: minmax(0, 1fr) auto; }
 .dialog-body { min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; scroll-padding-block: var(--space-3); padding: var(--space-5) var(--space-6); }
@@ -1472,7 +1478,7 @@ html[data-text-zoom="high"] .backup-confirm { display: grid; grid-template-colum
 html[data-text-zoom="high"] .backup-actions > *,
 html[data-text-zoom="high"] .backup-error > *,
 html[data-text-zoom="high"] .backup-confirm > * { grid-column: 1; grid-row: auto; min-width: 0; width: 100%; white-space: normal; }
-html[data-text-zoom="high"] .movement-dialog { width: 100%; max-height: 100vh; }
+html[data-text-zoom="high"] .movement-dialog { width: 100%; max-height: 100dvh; }
 html[data-text-zoom="high"] .form-grid,
 html[data-text-zoom="high"] .category-grid,
 html[data-text-zoom="high"] .category-group-grid,
@@ -3942,11 +3948,11 @@ html[data-motion="off"] .select-button > svg { transition: none; }
 
 /* ⌘K command palette (cmdk) — token-styled, headless behavior */
 .cmdk-overlay { position: fixed; inset: 0; z-index: var(--kit-layer-command-scrim); background: color-mix(in srgb, var(--color-ink-primary) 34%, transparent); backdrop-filter: blur(var(--space-1)); }
-.cmdk-content { position: fixed; z-index: var(--kit-layer-command-panel); top: 14vh; left: 50%; transform: translateX(-50%); width: min(var(--kit-command-width), 92vw); display: grid; background: var(--color-surface-paper); border: 1px solid var(--color-line-strong); border-radius: var(--radius-overlay); box-shadow: var(--shadow-popover); overflow: hidden; }
+.cmdk-content { position: fixed; z-index: var(--kit-layer-command-panel); top: 14dvh; left: 50%; transform: translateX(-50%); width: min(var(--kit-command-width), 92vw); display: grid; background: var(--color-surface-paper); border: 1px solid var(--color-line-strong); border-radius: var(--radius-overlay); box-shadow: var(--shadow-popover); overflow: hidden; }
 .cmdk-inputwrap { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-4) var(--space-5); border-bottom: 1px solid var(--color-line-subtle); color: var(--color-ink-muted); }
 .cmdk-input { flex: 1; border: 0; outline: 0; background: transparent; color: var(--color-ink-primary); font: 400 var(--text-section) var(--font-body); }
 .cmdk-input::placeholder { color: var(--color-ink-muted); }
-.cmdk-list { max-height: min(52vh, var(--kit-command-list-height)); overflow-y: auto; padding: var(--space-2); scroll-padding: var(--space-2); }
+.cmdk-list { max-height: min(52dvh, var(--kit-command-list-height)); overflow-y: auto; padding: var(--space-2); scroll-padding: var(--space-2); }
 .cmdk-group [cmdk-group-heading] { padding: var(--space-3) var(--space-2) var(--space-1); font: 600 var(--text-micro) var(--font-display); letter-spacing: .1em; text-transform: uppercase; color: var(--color-ink-muted); }
 .cmdk-item { display: flex; align-items: center; gap: var(--space-3); min-height: var(--space-8); padding: 0 var(--space-3); border-radius: var(--radius-control); color: var(--color-ink-primary); font: 500 var(--text-body) var(--font-body); cursor: pointer; }
 .cmdk-item svg { color: var(--color-ink-muted); }
