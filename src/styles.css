@@ -5358,8 +5358,18 @@ html[data-text-zoom="high"] .dialog-actions > span { grid-column: 1; }
    corresponde: con cuatro filas dejaba 52 px de hueco bajo la última. */
 .domain-view > .credit-dates { flex: 0 0 auto; min-height: 0; }
 .credit-date-list { display: grid; gap: 0; margin: 0; padding: 0 var(--space-5) var(--space-2); list-style: none; }
+/* La fecha y su tarjeta tienen que estar MÁS JUNTAS entre sí que dos fechas
+   distintas, o la lista se lee como un bloque continuo. Medido a 402 px con su
+   libro: 12 px dentro de una entrada y 17 px entre dos —casi lo mismo—, y él
+   lo dijo antes que la sonda: «las fechas están muy distantes la una de la
+   otra». Ahora 4 dentro y 25 entre. */
 .credit-date { display: grid; grid-template-columns: minmax(5.5rem, auto) minmax(0, 1fr) auto; align-items: center; gap: var(--space-3); min-height: var(--kit-touch-target); padding-block: var(--space-2); border-bottom: 1px solid var(--color-line-subtle); }
 .credit-date:last-child { border-bottom: 0; }
+@media (max-width: 720px) {
+  /* `:not(#x)` porque la regla base se declara antes y un `@media` no añade
+     especificidad — la trampa que este archivo ya documenta tres veces. */
+  .credit-date:not(#x) { row-gap: var(--space-1); padding-block: var(--space-3); }
+}
 .credit-date-when, .credit-date-what { display: grid; gap: 2px; min-width: 0; }
 .credit-date-when strong { color: var(--color-ink-primary); font: 600 var(--text-note) var(--font-display); }
 .credit-date-what strong { min-width: 0; overflow: hidden; color: var(--color-ink-primary); font: 500 var(--text-note) var(--font-body); text-overflow: ellipsis; white-space: nowrap; }
@@ -5574,8 +5584,13 @@ html[data-text-zoom="high"] .dialog-actions > span { grid-column: 1; }
     touch-action: pan-y;
   }
   /* Las vecinas asoman por los lados, así que la tarjeta activa deja aire a
-     la derecha en vez de pegarse al borde. */
-  .card-carousel.is-horizontal .carousel-viewport .carousel-card { inset: 0 var(--space-5) 0 var(--space-1); }
+     la derecha en vez de pegarse al borde.
+     El `width: var(--kit-card-track)` de `.money-card` la clavaba en 300 px
+     aunque el hueco diera 346, y el montón quedaba pegado a la izquierda con
+     un vacío de 50 px a la derecha — él lo vio en su teléfono antes que la
+     sonda: «las tarjetas no se ven centradas». Aquí la tarjeta la mide su
+     hueco, que es lo que hace un elemento posicionado con sus cuatro lados. */
+  .card-carousel.is-horizontal .carousel-viewport .carousel-card { inset: 0 var(--space-5) 0 var(--space-1); width: auto; }
   /* Los puntos pasan a ser una fila bajo las tarjetas: en la banda derecha
      quedaban encima del contenido de la tarjeta. */
   .card-carousel.is-horizontal .carousel-pips {
