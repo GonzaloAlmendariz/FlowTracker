@@ -2,7 +2,12 @@
 <html lang="es">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <!-- `viewport-fit=cover` no es decoración: sin él, en una pantalla con muesca
+         iOS enmarca la página y TODOS los `env(safe-area-inset-*)` valen 0. La hoja
+         de estilos los usa en cuatro sitios —la barra inferior, la puerta, la
+         captura— y estaban muertos. Se nota sobre todo en el modo en que Gonzalo
+         la usa de verdad: añadida a la pantalla de inicio y abierta como app. -->
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'self'; object-src 'none'; form-action 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' http://127.0.0.1:* ws://127.0.0.1:*; worker-src 'self' blob:; manifest-src 'self'" />
     <meta name="theme-color" content="#F3EBD7" />
     <meta name="mobile-web-app-capable" content="yes" />

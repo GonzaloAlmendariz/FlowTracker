@@ -374,7 +374,20 @@ svg { display: block; }
   .add-command:hover, .button-primary:hover { filter: brightness(1.05) saturate(1.04); transform: translateY(-1px); }
 }
 .add-command:active, .button-primary:active { transform: translateY(1px); filter: brightness(0.98); }
-.add-command:disabled, .button-primary:disabled { filter: grayscale(0.5) opacity(0.55); cursor: not-allowed; transform: none; }
+/* Deshabilitado con colores PROPIOS, no desvaneciendo el botón entero.
+   `opacity(.55)` sobre un botón de texto casi blanco funciona en el tema
+   oscuro y en el claro deja blanco sobre blanco: el botón se veía como una
+   caja vacía. Apareció en el simulador de iOS, que arranca en claro, mientras
+   las pruebas sembraban oscuro. Los dos tokens de abajo son del tema, así que
+   el par se mantiene legible en los dos. */
+.add-command:disabled, .button-primary:disabled {
+  background: var(--color-surface-canvas);
+  color: var(--color-ink-muted);
+  box-shadow: inset 0 0 0 1px var(--color-line-subtle);
+  filter: none;
+  cursor: not-allowed;
+  transform: none;
+}
 .add-command svg, .button-primary svg { width: var(--kit-icon-sm); }
 
 /* Governed color variants (all eight hues + the outflow alias) */

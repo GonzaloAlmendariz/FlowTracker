@@ -464,6 +464,34 @@ for (const width of PHONES) {
   await context.close();
 }
 
+/* Un botón deshabilitado tiene que LEERSE, en los dos temas.
+ *
+ * El principal se atenuaba con `opacity(.55)` manteniendo su texto casi
+ * blanco: en oscuro funciona y en claro dejaba blanco sobre blanco, o sea
+ * una caja vacía donde debía decir «Entrar». Apareció en el simulador de
+ * iOS, que arranca en tema claro, mientras las pruebas sembraban oscuro —
+ * exactamente el punto ciego de mirar un solo tema. */
+for (const tema of ["light", "dark"]) {
+  const context = await browser.newContext({ viewport: { width: 402, height: 874 }, isMobile: true, hasTouch: true, colorScheme: tema });
+  const page = await context.newPage();
+  page.on("pageerror", (error) => runtimeErrors.push(error.message));
+  await page.goto(`${baseUrl}/`, { waitUntil: "networkidle" });
+  await page.waitForTimeout(500);
+  const legible = await page.evaluate(() => {
+    const boton = document.querySelector(".button-primary:disabled");
+    if (!boton) return { sinBotonDeshabilitado: true };
+    const cs = getComputedStyle(boton);
+    const aRgb = (v) => v.match(/[\d.]+/g).slice(0, 3).map(Number);
+    const lum = ([r, g, b]) => { const f = (c) => { c /= 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b); };
+    const fondo = (() => { let n = boton; while (n) { const c = getComputedStyle(n).backgroundColor; if (c && !/rgba\(0, 0, 0, 0\)|transparent/.test(c)) return c; n = n.parentElement; } return "rgb(255,255,255)"; })();
+    const l1 = lum(aRgb(cs.color)), l2 = lum(aRgb(fondo));
+    return { contraste: Math.round(((Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05)) * 100) / 100, color: cs.color, fondo, texto: boton.textContent?.trim() };
+  });
+  record(`phone-disabled-primary-readable-${tema}`,
+    legible.sinBotonDeshabilitado === true || legible.contraste >= 4.5, { tema, ...legible });
+  await context.close();
+}
+
 record("phone-runtime-errors", runtimeErrors.length === 0, runtimeErrors);
 
 await browser.close();
