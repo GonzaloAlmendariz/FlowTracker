@@ -31,6 +31,31 @@ Traducido a conducta, y es vinculante:
   registrada de hoy»). Cómo traer el documento, en HERRAMIENTAS. Borrar la
   copia local al terminar.
 
+## `qa:contrast` — decisión suya, ahora con la cifra hecha
+
+Los **7 fallos** son todos la misma cosa: cifras de ingreso en verde
+`--color-data-income: #657A45` a **4.24** contra el mínimo **4.5** de AA, a
+12–13 px, en `demo:cuentas › Movimientos` y `demo:analisis › Panorama`.
+
+**No hay un tono hermano al que cambiar**: `income`, `income-fill` e
+`income-strong` son EL MISMO color, así que no se arregla eligiendo mejor el
+token. Cambiar su VALOR es de `create-app-identity` y tiene gate humano: no se
+toca desde aquí.
+
+**El mismo verde pasa o falla según el fondo** (calculado, no estimado):
+- sobre `surface-paper` #FBF9F2 → **4.51**, pasa;
+- sobre `surface-mist` #F5F3EA → **4.27**;
+- sobre `surface-canvas` #EFEDE1 → **4.04**.
+
+**Propuesta lista para su gate:** `#5F7241` — el mismo tono y la misma
+saturación, con la luminosidad al **94 %** de la actual. Da **4.50** sobre el
+peor fondo de los tres. Es un oscurecimiento del 6 %: a ojo no se distingue, y
+las siete cifras pasan.
+
+Lo otro que lo arreglaría sin tocar el token es poner esas cifras sobre
+`surface-paper`, pero viven en listas que van sobre el lienzo: sería mover la
+composición para salvar un color.
+
 ## La vara
 
 Un hallazgo sólo existe si tiene una cifra medida contra su contenedor, y una
