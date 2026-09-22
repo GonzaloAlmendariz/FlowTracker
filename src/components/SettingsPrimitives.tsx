@@ -55,6 +55,11 @@ export interface DataResilienceWorkspaceProps<T> {
   onExport: () => void;
   /** Todos los perfiles y cómo se enlazan, en un archivo. */
   onExportEverything: () => void;
+  /** Cuántos perfiles hay de verdad. El texto decía «los tres perfiles»
+   *  escrito a mano, de cuando el modelo suponía tres —tú, la otra persona y
+   *  la casa—: con un solo perfil, como el de Gonzalo, la frase afirmaba dos
+   *  que no existen. */
+  profileCount: number;
   onRestoreEverything: (file: File) => void;
   onInspectBackup: (file: File) => Promise<BackupInspection<T>>;
   onRestore: (data: T) => boolean;
@@ -469,7 +474,7 @@ export function ProfilesInstrument({ profiles, activeProfileId, onCreate, onSwit
 }
 
 /** Complete local data-resilience workspace: export, inspected restore and safe reset. */
-export function DataResilienceWorkspace<T>({ onExport, onExportEverything, onRestoreEverything, onInspectBackup, onRestore, onReset, initialPreview }: DataResilienceWorkspaceProps<T>) {
+export function DataResilienceWorkspace<T>({ onExport, onExportEverything, onRestoreEverything, onInspectBackup, onRestore, onReset, initialPreview, profileCount }: DataResilienceWorkspaceProps<T>) {
   const importInput = useRef<HTMLInputElement>(null);
   const fullInput = useRef<HTMLInputElement>(null);
   const importTrigger = useRef<HTMLButtonElement>(null);
@@ -540,7 +545,9 @@ export function DataResilienceWorkspace<T>({ onExport, onExportEverything, onRes
               el store, probado, y no tenía botón. */}
           <div className="backup-full">
             <h3>Mudar todo a otro navegador</h3>
-            <p>Un archivo con los tres perfiles y cómo se enlazan, para abrir FlowTracker en otra dirección sin rehacer nada.</p>
+            <p>{profileCount === 1
+              ? "Un archivo con tu perfil y su configuración, para abrir FlowTracker en otra dirección sin rehacer nada."
+              : `Un archivo con tus ${profileCount} perfiles y cómo se enlazan, para abrir FlowTracker en otra dirección sin rehacer nada.`}</p>
             <div className="backup-actions">
               <button className="button-secondary" type="button" onClick={onExportEverything}><IconExport aria-hidden="true" /> Exportar todos los perfiles</button>
               <input ref={fullInput} className="sr-only" type="file" accept="application/json,.json"

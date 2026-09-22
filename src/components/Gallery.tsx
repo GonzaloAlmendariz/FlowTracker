@@ -875,6 +875,7 @@ export function Gallery({ doc }: { doc: ProfileDocument }) {
                 onRestore={() => true}
                 onReset={() => true}
                 initialPreview={{ kind: "restore", inspection: { data: doc, movementCount: 23 } }}
+                profileCount={3}
               />
             </div>
           </Cell>
