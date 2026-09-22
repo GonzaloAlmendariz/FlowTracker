@@ -36,8 +36,8 @@ nada sale como «arreglado» sin que quitarlo ponga algo en rojo.
 | E5 Perfil compartido, popover | ☑ `a47a32a` — en teléfono va en línea |
 | E6 Cortado a la derecha | ☑ `643f589` — la tira medía 449 en 390 |
 | E7a Invitación, servidor | ☑ `f4e60c2` — permiso sobre el documento del dueño, no una copia |
-| **E7b Invitación, navegador** | ◐ `865f7c3` — a medias, su check ROJO a propósito |
-| E11 Cortado por la derecha en iOS | **☐ SIGUIENTE** — reproducido, no diagnosticado |
+| **E7b Invitación, navegador** | **◐ `865f7c3` — SIGUIENTE**, su check ROJO a propósito |
+| E11 Cortado por la derecha en iOS | ☑ CERRADA — era el emulador; su iPhone no lo muestra |
 | E12 Botón principal sin relleno | ☑ `020057f` — fuera de `.app-shell` no pintaba nada |
 | E13 Botón deshabilitado ilegible | ☑ `9a626d6` — contraste 1.0 en tema claro |
 | E14 `viewport-fit=cover` | ☑ `9a626d6` — sin él las zonas seguras valían 0 |
@@ -45,33 +45,26 @@ nada sale como «arreglado» sin que quitarlo ponga algo en rojo.
 | E9 «Pago del próximo» sin fecha | ☐ no empezada |
 | E10 Barrido móvil del resto | ☐ no empezada |
 
-## SIGUIENTE: E11 — la pantalla cortada por la derecha, EN iOS
+## SIGUIENTE: E7b — por qué la pantalla del invitado queda en blanco
 
-Reproducido por fin, en el simulador y confirmado por él con su propia
-captura: en Inicio, con sesión iniciada, **toda la interfaz sale cortada por
-la derecha** — el «+» de la barra a medias, «Septiembre 202…» cortado, la
-tarjeta saliéndose— y el contenido arranca ~33 px del borde izquierdo en vez
-de ~16.
+Es lo único FUNCIONAL abierto y bloquea a una persona entera. Su check
+`accounts-e2e-el-invitado-ve-el-espacio-compartido` está rojo a propósito.
 
-Lo que YA está descartado, no lo repitas:
+Primera medición a hacer, según lo ya sospechado: **`location.hash` justo
+después de aceptar la invitación**. Al aparecer un perfil `shared` en el
+registro, el efecto de `src/App.tsx` (~l. 328, el que compara
+`isSharedDestination`) puede estar redirigiendo a una ruta que no se dibuja.
 
-- **No es `viewport-fit=cover`.** Se quitó, se recargó en el simulador y el
-  corte seguía idéntico. Se restauró porque es correcto para modo app.
-- **No se reproduce en Chromium** a 402×874 con sesión sembrada:
-  `documentElement.scrollWidth` = 402, `body.scrollWidth` = 402, y ningún
-  elemento sin contener excede el visor. Es propio de iOS.
+## E11 — CERRADA: era el emulador, no el producto
 
-Por dónde seguir: el desplazamiento constante hacia la izquierda sugiere que
-el armazón es más ANCHO que el visor y está centrado o desplazado, no que un
-hijo suelto se salga. Mirar `.app-shell` y `.topbar`: anchos en `vw`, `min-width`,
-y cualquier `position: fixed` con `left/right` — recordar que en Análisis la
-tira de subpestañas medía 449 en un visor de 390 con `left:0; right:0`, que es
-el mismo síntoma y nunca se explicó del todo, sólo se le puso un tope.
+El corte por la derecha que se veía en el simulador **no existe en su
+iPhone**. Él, 2026-09-21: «en este emulador, cuando se abre la aplicación, se
+ve como todo mucho más grande. Pero de hecho en mi iPhone es como que se
+ajusta, no se ve tan grande. Es más, no se ve cortado tampoco normalmente».
 
-Hallazgo si: se identifica el elemento cuyo ancho excede
-`documentElement.clientWidth` EN EL APARATO. Como no hay consola, la vía es
-pintar la medición en la propia página (un bloque temporal con los números) o
-ir tapando candidatos con una regla y recargar.
+Concuerda con lo medido: Chromium a 402×874 da `scrollWidth` 402 y ningún
+elemento fuera. Sólo el simulador lo muestra, y además muestra todo a mayor
+escala. **NO LA REABRAS** sin una captura de su teléfono real.
 
 ## E7b — dónde quedó exactamente
 
@@ -124,7 +117,14 @@ se abre en modo app, sin barras de Safari. `open_url` abre Safari, no la app.
 - **Los gates NO corren contra `wrangler dev`**: fallan por la API real, que no
   es lo que miden. Para los gates, `npx vite preview --port 4201 --strictPort`.
 - No hay consola ni `inspect` disponible en el simulador: lo que se mide, se
-  mide en Chromium o se pinta en la página.
+  mide en Chromium o se pinta en la página. Y pintarlo **no siempre llega**:
+  el service worker sirve el armazón cacheado y el diagnóstico inyectado en
+  `dist/index.html` no apareció nunca.
+- **El simulador NO renderiza a la escala de su teléfono.** Todo se ve más
+  grande y se corta por la derecha; en su iPhone no pasa. Sirve como PISTA,
+  nunca como veredicto: lo que salga de ahí se confirma midiendo. Las dos
+  cosas que sí eran defectos —los botones invisibles— se confirmaron con
+  cifras en Chromium (contraste 1.0, fondo transparente), no por su aspecto.
 - El icono guardado conserva el HTML viejo hasta que el service worker se
   actualiza. Si un cambio no aparece, borrar el icono y volver a añadirlo.
 
