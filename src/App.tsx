@@ -2025,6 +2025,18 @@ function SettingsView({ tab, document, motion, compact, theme, startDayOfMonth, 
      tendría a qué apuntar, así que el botón ni siquiera aparece. */
   const estadoCuenta = useSyncExternalStore(account.subscribe, account.getSnapshot, account.getSnapshot);
   const cuentaActiva = estadoCuenta.phase !== "anonymous";
+  /* La preferencia del SISTEMA, en vivo: `useMotionReduced` ya la respeta en
+     todo el árbol, y esta pantalla necesita saberla para no afirmar lo
+     contrario. Se escucha el cambio porque se puede activar sin recargar. */
+  const systemReducedMotion = useSyncExternalStore(
+    (onChange) => {
+      const query = window.matchMedia("(prefers-reduced-motion: reduce)");
+      query.addEventListener("change", onChange);
+      return () => query.removeEventListener("change", onChange);
+    },
+    () => window.matchMedia("(prefers-reduced-motion: reduce)").matches,
+    () => false
+  );
   const previewKey = financialMonthKeyOf(todayISO(), startDayOfMonth);
   const previewRange = financialMonthRange(previewKey, startDayOfMonth);
   /* El mismo rango que dibuja el selector de mes, con el mismo formato. Aquí
@@ -2046,7 +2058,22 @@ function SettingsView({ tab, document, motion, compact, theme, startDayOfMonth, 
               que ésta era la única que explicaba la posición contraria a la
               que el interruptor muestra. Se dice lo que da encendido y, en la
               misma frase, qué se gana apagándolo. */}
-          <SettingRow icon={IconSettings} title="Movimiento funcional" detail="Anima los cambios de pantalla; apágalo para una interfaz quieta"><Toggle checked={motion} onChange={setMotion} label="Activar movimiento" /></SettingRow>
+          {/* Cuando el SISTEMA pide menos movimiento, manda el sistema:
+              `useMotionReduced` devuelve true pase lo que pase con este
+              interruptor, así que la app no anima. Y la fila seguía diciendo
+              «encendido · anima los cambios de pantalla»: un interruptor
+              afirmando algo que no está pasando. Se enseña apagado, se
+              deshabilita y se dice por qué; la preferencia guardada no se
+              toca, para que vuelva sola al quitar la del sistema. */}
+          <SettingRow
+            icon={IconSettings}
+            title="Movimiento funcional"
+            detail={systemReducedMotion
+              ? "Tu sistema pide menos movimiento, así que la app no anima. Manda esa preferencia."
+              : "Anima los cambios de pantalla; apágalo para una interfaz quieta"}
+          >
+            <Toggle checked={motion && !systemReducedMotion} onChange={setMotion} disabled={systemReducedMotion} label="Activar movimiento" />
+          </SettingRow>
           <SettingRow icon={IconFilter} title="Densidad compacta" detail="Muestra más movimientos por pantalla"><Toggle checked={compact} onChange={setCompact} label="Activar vista compacta" /></SettingRow>
         </section>
       </div>}

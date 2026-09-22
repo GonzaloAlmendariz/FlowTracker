@@ -1103,6 +1103,23 @@ const reducedMetrics = await reducedPage.evaluate(() => ({
   mediaMatches: matchMedia("(prefers-reduced-motion: reduce)").matches
 }));
 record("reduced-motion", reducedMetrics.mediaMatches && reducedMetrics.nonInstantAnimations === 0 && ["0s", "0.001s"].includes(reducedMetrics.headerAnimationDuration), reducedMetrics);
+
+/* Y la pantalla de Apariencia no afirma lo contrario. `useMotionReduced`
+   respeta la preferencia del sistema pase lo que pase con el interruptor, así
+   que la app NO anima; la fila seguía diciendo «encendido · anima los cambios
+   de pantalla». Un interruptor que afirma algo que no está pasando. */
+await reducedPage.goto(`${baseUrl}/#settings/apariencia`, { waitUntil: "networkidle" });
+await reducedPage.waitForTimeout(400);
+const filaMovimiento = await reducedPage.evaluate(() => {
+  const fila = [...document.querySelectorAll(".setting-row")].find((n) => /Movimiento funcional/.test(n.innerText));
+  const sw = fila?.querySelector('[role="switch"]');
+  return { texto: fila?.innerText.replace(/\n/g, " · ").trim() ?? null,
+    encendido: sw?.getAttribute("aria-checked") ?? null, deshabilitado: sw?.disabled ?? null };
+});
+record("the-motion-row-does-not-claim-motion-the-system-forbids",
+  filaMovimiento.encendido === "false" && filaMovimiento.deshabilitado === true
+  && /Tu sistema pide menos movimiento/.test(filaMovimiento.texto ?? ""),
+  filaMovimiento);
 await reduced.close();
 
 await browser.close();
