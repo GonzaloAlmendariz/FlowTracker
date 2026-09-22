@@ -63,7 +63,7 @@ nada sale como «arreglado» sin que quitarlo ponga algo en rojo.
 | E14 `viewport-fit=cover` | ☑ `9a626d6` — sin él las zonas seguras valían 0 |
 | E8 Panorama desalineado | ☐ no reproducido |
 | E9 «Pago del próximo» sin fecha | ☑ `c0dfca0` — cada casilla dice su fecha; «Más adelante» |
-| E10 Barrido de pulido, ruta por ruta | **◐ EN CURSO** — 32 rutas, la última `a1eda5a` |
+| E10 Barrido de pulido, ruta por ruta | **◐ EN CURSO** — 33 rutas, la última `f8c801c` |
 
 ## SIGUIENTE: E10 — barrido de pulido, una ruta por tick
 
@@ -362,6 +362,21 @@ gana `observed` desde el ancla más temprana de cuentas, tarjetas O préstamos
 —una tarjeta basta para que haya balance—. Con esto, ninguna serie de
 Análisis presenta ya como cero los meses en que la app no sabía nada.
 
+### `#gastos/recurrentes` — CERRADA, `f8c801c`, NO LA REHAGAS
+
+«REGLAS ACTIVAS · Se repiten sin que las registres» prometía que la app
+postea sola. No lo hace —`materializeDueRecurringExpenses` está probada y
+nadie la llama— y la misma pantalla lo desmentía dos paneles más abajo con
+un botón «Registrar este gasto». Y una regla pagada con TARJETA decía «Sin
+cuenta · fuera del pronóstico», tratándola de mal configurada cuando está
+completa.
+
+**La lección, y confirma lo de `#analisis/reportes`:** su libro NO tiene
+reglas de gasto, así que esta pantalla sólo se había visto vacía en todo el
+barrido. Sembrando cuatro —mensual, con tarjeta, semanal y anual—
+aparecieron dos defectos de golpe. **Cuando una ruta sale limpia porque
+está vacía, no está revisada: hay que sembrarla.**
+
 ### `#settings/apariencia` — CERRADA, `a1eda5a`, NO LA REHAGAS
 
 De los tres controles, dos describen lo que pasa al ENCENDERLOS y el del
@@ -653,7 +668,7 @@ npx --yes wrangler@4.113.0 d1 execute flowtracker-sync --remote \
 - Cadena de paddings a 390 en Crédito: 16 + 24 + 16 + 16 = **72 por lado**.
 - Tira de subpestañas en Análisis a 390: **449 → 390**; su contenido mide 939.
 - Suites: **872 unitarias** en 74 archivos, **39 del relay**. `qa:phone` **23
-  checks**, `qa:behavior` **73**, `qa:hogar` **15**, `qa:kit` **31**, `qa:a11y` **118**, `qa:empty` **5**, `qa:respiro` 1.
+  checks**, `qa:behavior` **74**, `qa:hogar` **15**, `qa:kit` **31**, `qa:a11y` **118**, `qa:empty` **5**, `qa:respiro` 1.
 - `#gastos/movimientos` a 402 con su documento real: primer gasto y=1065 →
   **765**; cabecera 412 → 253; grupo vacío 210 → 69.
 - Botón deshabilitado, contraste compuesto: **1.0 en claro** y 15.86 en oscuro
