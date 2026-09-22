@@ -3038,6 +3038,17 @@ export interface KnownCashEvent {
   kind: "income" | "expense" | "cardDue";
 }
 
+/* Cómo se nombra cada evento conocido.
+ *
+ * Vive junto al tipo y no en la pantalla porque la pantalla lo tenía escrito
+ * a mano: `kindLabel: "Pago de tarjeta"` para TODOS los eventos, incluidos
+ * los ingresos. En el libro de prueba de la demo, un sueldo —«EMPRESA»,
+ * +S/ 2,900.00— salía rotulado «Pago de tarjeta», y la línea de código
+ * siguiente ya distinguía `event.kind === "income"` para pintarlo en verde:
+ * el dato estaba ahí y el rótulo no lo miraba. */
+export const knownCashEventKindLabel = (kind: KnownCashEvent["kind"]): string =>
+  kind === "income" ? "Ingreso previsto" : kind === "cardDue" ? "Pago de tarjeta" : "Salida prevista";
+
 export interface KnownCashForecastPoint {
   date: string;
   balanceMinor: Minor;
