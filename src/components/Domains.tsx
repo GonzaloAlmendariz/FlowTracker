@@ -873,7 +873,12 @@ function CreditSummaryView({ doc, shared = false, monthKey, members = [] }: { do
           return [
             <KpiTile key={`debt-${currency}`} label={`Deuda total · ${currency}`} value={factOr(hasCards, formatMoney(lanes.reduce((sum, lane) => sum + lane.debtMinor, 0), currency))} detail={hasCards ? (shared ? `Saldos de las tarjetas de sus miembros en ${currency}` : `Saldos de tus tarjetas en ${currency}`) : "Aún no registras ninguna tarjeta"} />,
             <KpiTile key={`current-${currency}`} label={`Pago de este mes · ${currency}`} value={factOr(hasCards, formatMoney(lanes.reduce((sum, lane) => sum + lane.currentMinor, 0), currency))} detail={hasCards ? "Lo que vence en el ciclo actual" : "Sin tarjetas no hay ciclo que vencer"} />,
-            <KpiTile key={`future-${currency}`} label={`Más adelante · ${currency}`} value={factOr(futureMinor > 0, formatMoney(futureMinor, currency))} detail={futureMinor > 0 ? "Se cobra después del próximo estado de cuenta" : "Nada pendiente más allá del próximo"} />
+            // La misma vara que sus dos vecinas: con tarjeta, el cero es un hecho y
+            // se imprime. Medido en el libro de prueba de la demo, franja USD: «DEUDA TOTAL
+            // USD 96.30 · PAGO DE ESTE MES USD 0.00 · MÁS ADELANTE —». Tres casillas
+            // de la misma franja y sólo una se negaba a decir su cero, porque miraba
+            // `futureMinor > 0` en vez de si hay tarjeta. §V3.16 tiene dos mitades.
+            <KpiTile key={`future-${currency}`} label={`Más adelante · ${currency}`} value={factOr(hasCards, formatMoney(futureMinor, currency))} detail={futureMinor > 0 ? "Se cobra después del próximo estado de cuenta" : "Nada pendiente más allá del próximo"} />
           ];
         })}
         {!shared && <KpiTile label="Tarjetas" value={String(cards.length)} detail="Activas en tu perfil" />}

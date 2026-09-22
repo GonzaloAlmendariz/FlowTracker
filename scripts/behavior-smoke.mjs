@@ -967,6 +967,47 @@ try {
       && /Alimentación/.test(reparto.linea ?? "") && /S\/\s*49[.,]00/.test(reparto.linea ?? ""),
     reparto);
 
+  /* Las tres casillas de una franja de tarjeta dicen su cero igual.
+     Medido en el libro de prueba de la demo, franja USD: «DEUDA TOTAL USD 96.30 ·
+     PAGO DE ESTE MES USD 0.00 · MÁS ADELANTE —». Tres cifras de la MISMA
+     franja y sólo una se negaba a decir su cero, porque miraba si había algo
+     después del próximo estado en vez de si hay tarjeta. §V3.16 tiene dos
+     mitades: cuando el hecho existe y vale cero, el cero es cierto.
+     La demo no ejerce el estado —todas sus franjas tienen algo por delante—
+     así que hay que dejar una sin nada más allá del próximo estado. */
+  await page.goto(`${baseUrl}/#credito/resumen`, { waitUntil: "networkidle" });
+  await page.waitForTimeout(500);
+  const claveFranja = await page.evaluate(() => "flowtracker.v3.profile." + JSON.parse(localStorage.getItem("flowtracker.v3.registry")).activeProfileId);
+  const libroFranja = await page.evaluate((clave) => localStorage.getItem(clave), claveFranja);
+  const recorteFranja = await page.evaluate((clave) => {
+    const doc = JSON.parse(localStorage.getItem(clave));
+    if (!doc.creditCards?.length) return null;
+    // Sin cuotas no hay nada que se cobre después del próximo estado.
+    doc.movements = doc.movements.map((m) => m.kind === "expense" && m.installments ? { ...m, installments: undefined } : m);
+    doc.creditCards = doc.creditCards.map((c) => ({ ...c, openingInstallments: [] }));
+    localStorage.setItem(clave, JSON.stringify(doc));
+    return { tarjetas: doc.creditCards.length };
+  }, claveFranja);
+  let franja = { saltado: "el libro de la demo no tiene tarjetas" };
+  if (recorteFranja) {
+    await page.reload({ waitUntil: "networkidle" });
+    await page.waitForTimeout(700);
+    await page.goto(`${baseUrl}/#credito/resumen`, { waitUntil: "networkidle" });
+    await page.waitForTimeout(700);
+    franja = await page.evaluate(() => {
+      const casillas = [...document.querySelectorAll(".main-content .kpi-tile, .domain-kpis > *")]
+        .map((n) => n.innerText.split("\n").map((t) => t.trim()).filter(Boolean))
+        .filter((lineas) => /^(DEUDA TOTAL|PAGO DE ESTE MES|MÁS ADELANTE)/i.test(lineas[0] ?? ""));
+      return { casillas: casillas.map((l) => ({ rotulo: l[0], valor: l[1] })) };
+    });
+  }
+  await page.evaluate(([clave, original]) => localStorage.setItem(clave, original), [claveFranja, libroFranja]);
+  await page.reload({ waitUntil: "networkidle" });
+  await page.waitForTimeout(400);
+  record("the-three-card-lane-tiles-state-their-zero-alike",
+    (franja.casillas?.length ?? 0) >= 3 && franja.casillas.every((c) => c.valor !== "—"),
+    franja.casillas);
+
   /* Una parte con monto nunca se imprime como cero por ciento.
      Con siete meses cerrados de su libro, la composición del año decía
      «Transporte · S/ 6.70 · 0%»: el monto impreso al lado desmentía al
