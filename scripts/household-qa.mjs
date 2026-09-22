@@ -19,6 +19,11 @@ const record = (id, passed, evidence) => checks.push({ id, passed: Boolean(passe
 // es-PE escribe 1,834.00: la coma es el millar y el punto el decimal.
 const soles = (text) => Number((text.match(/S\/\s*([\d.,]+)/)?.[1] ?? "0").replace(/,/g, "")) || 0;
 
+/* OJO con `paymentMedium`: el enum es transfer | debit-card | yape | plin |
+   cash | other. La semilla escribía `"debit"`, que el esquema NI SIQUIERA
+   ADMITE —entra por `localStorage`, saltándose la validación— y la lista de
+   gastos lo imprimía tal cual: «Comida · Caja de la casa · debit». El medio
+   sobra aquí: los movimientos ya declaran `paymentMethod: "debit"`. */
 const seed = () => {
   const now = Date.now();
   const today = new Date().toISOString().slice(0, 10);
@@ -59,10 +64,10 @@ const seed = () => {
     ],
     preferences: { motion: true, compact: false, startDayOfMonth: 1, householdSplitRule: [{ profileId: "renzo", capMinor: 50000 }], updatedAt: now },
     movements: [
-      { kind: "expense", id: "g1", amountMinor: 150000, date: d(4), paymentMethod: "debit", paymentMedium: "debit", accountId: "comun", categoryId: "h-alq", description: "Alquiler", createdAt: now, updatedAt: now },
-      { kind: "expense", id: "g2", amountMinor: 8900, date: d(8), paymentMethod: "debit", paymentMedium: "debit", accountId: "caja", categoryId: "h-ant", description: "Comida de Antonia", paidBy: "yo", linkId: "L1", createdAt: now, updatedAt: now },
+      { kind: "expense", id: "g1", amountMinor: 150000, date: d(4), paymentMethod: "debit", accountId: "comun", categoryId: "h-alq", description: "Alquiler", createdAt: now, updatedAt: now },
+      { kind: "expense", id: "g2", amountMinor: 8900, date: d(8), paymentMethod: "debit", accountId: "caja", categoryId: "h-ant", description: "Comida de Antonia", paidBy: "yo", linkId: "L1", createdAt: now, updatedAt: now },
       { kind: "transfer", id: "g2b", amountMinor: 8900, date: d(8), from: { kind: "account", id: "yo", profileId: "yo" }, to: { kind: "account", id: "caja" }, linkId: "L1", createdAt: now, updatedAt: now },
-      { kind: "expense", id: "g3", amountMinor: 24500, date: d(12), paymentMethod: "debit", paymentMedium: "debit", accountId: "caja", categoryId: "h-com", description: "Mercado", paidBy: "yo", linkId: "L2", createdAt: now, updatedAt: now },
+      { kind: "expense", id: "g3", amountMinor: 24500, date: d(12), paymentMethod: "debit", accountId: "caja", categoryId: "h-com", description: "Mercado", paidBy: "yo", linkId: "L2", createdAt: now, updatedAt: now },
       { kind: "transfer", id: "g3b", amountMinor: 24500, date: d(12), from: { kind: "account", id: "yo", profileId: "yo" }, to: { kind: "account", id: "caja" }, linkId: "L2", createdAt: now, updatedAt: now },
       { kind: "transfer", id: "a1", amountMinor: 50000, date: d(3), from: { kind: "account", id: "renzo", profileId: "renzo" }, to: { kind: "account", id: "comun" }, createdAt: now, updatedAt: now },
       { kind: "transfer", id: "a2", amountMinor: 120000, date: d(3), from: { kind: "account", id: "yo", profileId: "yo" }, to: { kind: "account", id: "comun" }, createdAt: now, updatedAt: now }
