@@ -63,7 +63,7 @@ nada sale como «arreglado» sin que quitarlo ponga algo en rojo.
 | E14 `viewport-fit=cover` | ☑ `9a626d6` — sin él las zonas seguras valían 0 |
 | E8 Panorama desalineado | ☐ no reproducido |
 | E9 «Pago del próximo» sin fecha | ☑ `c0dfca0` — cada casilla dice su fecha; «Más adelante» |
-| E10 Barrido de pulido, ruta por ruta | **◐ EN CURSO** — 51 rutas, la última `be3377d`; el hogar en curso por pedido suyo |
+| E10 Barrido de pulido, ruta por ruta | **◐ EN CURSO** — 53 rutas, la última `235429a`; su lista de huecos, cerrada |
 
 ## SIGUIENTE: E10 — barrido de pulido, una ruta por tick
 
@@ -449,8 +449,16 @@ hacer"»), 2026-09-22. Estado:
    `undoCompanion`. **Editar sigue cerrado a propósito** y la fila ofrece
    papelera sin lápiz.
 
-**SIGUIENTE, y ya no queda nada suyo pendiente en la lista:** volver al barrido
-E10 por `#settings/*`, o al (8) con su forma segura —una acción «registrarla
+**CERRADAS TAMBIÉN, del barrido con su libro:**
+`e11031d` — las tres casillas de una franja de tarjeta dicen su cero igual
+(franja USD: deuda 96.30, pago 0.00, más adelante «—»).
+`235429a` — el efectivo dejaba de contar como medio sin cuenta por declarar
+(«2 de 6» con seis medios, de los que el efectivo no puede tener ninguna).
+**LECCIÓN NUEVA:** el primer check de ése dio ROJO con el código bien — la
+demo le pone cuenta a su efectivo. Un rojo se lee antes de creerle, igual que
+un verde.
+
+**SIGUIENTE:** seguir el barrido E10 por `#settings/*`, o el (8) con su forma segura —una acción «registrarla
 ahora» en la recurrencia, NUNCA automática, porque «nada se postea solo» es
 decisión suya del 2026-09-19—. Preguntarle antes.
 
