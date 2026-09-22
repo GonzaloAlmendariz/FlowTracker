@@ -63,7 +63,7 @@ nada sale como «arreglado» sin que quitarlo ponga algo en rojo.
 | E14 `viewport-fit=cover` | ☑ `9a626d6` — sin él las zonas seguras valían 0 |
 | E8 Panorama desalineado | ☐ no reproducido |
 | E9 «Pago del próximo» sin fecha | ☑ `c0dfca0` — cada casilla dice su fecha; «Más adelante» |
-| E10 Barrido de pulido, ruta por ruta | **◐ EN CURSO** — 16 rutas, la última `ee0c9ee` |
+| E10 Barrido de pulido, ruta por ruta | **◐ EN CURSO** — 17 rutas, la última `491f5dc` |
 
 ## SIGUIENTE: E10 — barrido de pulido, una ruta por tick
 
@@ -343,6 +343,23 @@ acepta una serie entera de ceros como si fuera información. Revisar los demás
 primitivos de `ChartKit` con la misma pregunta: ¿qué dibuja esto cuando todos
 los valores son cero?
 
+### Los ceros anteriores al ancla — CERRADO para caja mínima, `491f5dc`
+
+«CAJA MÍNIMA · 12 MESES» daba S/ 0.00 los doce meses: once anteriores a que
+existiera ninguna cuenta y el doceavo arrastrado por los 26 días previos al
+ancla. Su mínimo real es S/ 540.15. `monthlyCashLowPoints` gana `observed` y
+arranca en el ancla; `AreaChart`, `BarChart` y `BarDuo` aceptan `null` como
+punto ausente y sus tablas dicen «Sin dato».
+
+**Cómo se encontró, y conviene repetirlo:** un barrido que busca gráficos
+cuyas cifras sean TODAS cero, sobre las once rutas con gráfico. Salió éste y
+ninguno más.
+
+**Sigue abierto el mismo tema en otra serie:** «BALANCE PERSONAL · 12 MESES»
+dibuja S/ 0.00 en los once meses anteriores a su primer registro y luego cae
+a −2,670.25, que parece un derrumbe. `NetWorthHistoryChart` tiene su propia
+forma y no entró en este arreglo.
+
 **Queda anotado, sin cerrar:** esa ruta abre con un párrafo de instrucciones
 («Organiza primero categorías amplias y, dentro de ellas…», `taxonomy-intro`
 en `Planner.tsx:91`). Es un bloque de consejo, y su estándar los prohíbe.
@@ -426,7 +443,7 @@ npx --yes wrangler@4.113.0 d1 execute flowtracker-sync --remote \
 
 - Cadena de paddings a 390 en Crédito: 16 + 24 + 16 + 16 = **72 por lado**.
 - Tira de subpestañas en Análisis a 390: **449 → 390**; su contenido mide 939.
-- Suites: **846 unitarias** en 70 archivos, **39 del relay**. `qa:phone` **23
+- Suites: **850 unitarias** en 71 archivos, **39 del relay**. `qa:phone` **23
   checks**, `qa:behavior` **64**, `qa:kit` **31**, `qa:a11y` **118**, `qa:empty` **5**, `qa:respiro` 1.
 - `#gastos/movimientos` a 402 con su documento real: primer gasto y=1065 →
   **765**; cabecera 412 → 253; grupo vacío 210 → 69.
