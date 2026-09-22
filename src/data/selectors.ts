@@ -1233,7 +1233,7 @@ export interface HouseholdFundingMember {
 export interface HouseholdFunding {
   cycle: string;
   currency: string;
-  /** Lo que hay que fondear: lo planeado, o lo real si se pasó. */
+  /** Lo que hay que fondear: el plan del ciclo. Sin plan, lo que costó. */
   targetMinor: Minor;
   plannedMinor: Minor;
   actualMinor: Minor;
@@ -1242,6 +1242,9 @@ export interface HouseholdFunding {
   missingMinor: Minor;
   /** Lo que este ciclo se puso de más. No es de nadie: se queda en la casa. */
   surplusMinor: Minor;
+  /** Lo que el ciclo se pasó de su plan. No se le vuelve a pedir a nadie: sale
+   *  de la reserva de la casa, que existe justamente para esto. */
+  beyondPlanMinor: Minor;
 }
 
 /** Cuánto pone cada uno este ciclo, y cuánto falta.
@@ -1265,7 +1268,17 @@ export const householdFunding = (
   currency = "PEN"
 ): HouseholdFunding => {
   const plan = householdCyclePlan(doc, cycle, currency);
-  const targetMinor = Math.max(plan.plannedMinor, plan.actualMinor);
+  /* El objetivo del ciclo es el PLAN, no lo que terminó costando. Textual,
+     2026-09-22: «iniciando el ciclo definimos para ese monto ponerlo en la
+     cuenta mancomunada al inicio del ciclo y eso cubre los gastos del resto
+     del mes que ya habíamos envisionado, aunque puede ser que algunos
+     terminen costando más o menos pero eso se queda en la cuenta como
+     reserva o sirve para pagar algo adicional».
+     Antes era `max(planeado, real)`: un ciclo que se pasaba volvía a abrir el
+     reparto a media carrera y le pedía la diferencia a quien no tiene tope.
+     Lo que se pasa sale de la reserva, que es para lo que está. Sin plan no
+     hay nada que repartir salvo lo que costó, y ahí sí manda el real. */
+  const targetMinor = plan.plannedMinor > 0 ? plan.plannedMinor : plan.actualMinor;
   const due = householdShares(targetMinor, members, householdAgreementsOf(doc));
 
   const depositedBy = new Map<string, Minor>(members.map((id) => [id, 0]));
@@ -1289,7 +1302,8 @@ export const householdFunding = (
     members: rows,
     depositedMinor,
     missingMinor: rows.reduce((total, row) => total + row.missingMinor, 0),
-    surplusMinor: Math.max(0, depositedMinor - plan.actualMinor)
+    surplusMinor: Math.max(0, depositedMinor - plan.actualMinor),
+    beyondPlanMinor: plan.plannedMinor > 0 ? Math.max(0, plan.actualMinor - plan.plannedMinor) : 0
   };
 };
 

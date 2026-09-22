@@ -2417,7 +2417,14 @@ button svg,
     grid-template-columns: repeat(auto-fit, minmax(calc(var(--kit-field-track-sm) - var(--space-4)), 1fr));
   }
   .panel-actions .pill-button { min-width: 0; padding-inline: var(--space-2); justify-content: center; }
-  .flow-searchbar {
+  /* `:not(#x)` otra vez, y por la misma razón que dos reglas más arriba: la
+     regla base de `.flow-searchbar` se declara 1300 líneas más abajo con
+     `gap: var(--space-2)` y `padding: 0 var(--space-3)`, así que estas dos
+     declaraciones salían EXACTAMENTE al revés de lo escrito — hueco de 8 px
+     entre el campo y el contador, y 0 de aire debajo—. Medido a 402 px el
+     2026-09-22, y él lo vio antes que la sonda: «1 gasto» quedaba a 1 px del
+     borde inferior de la barra, pegado a la esquina. */
+  .flow-searchbar:not(#x) {
     grid-template-columns: auto minmax(0, 1fr) auto;
     row-gap: 0;
     padding-block: var(--space-2);
