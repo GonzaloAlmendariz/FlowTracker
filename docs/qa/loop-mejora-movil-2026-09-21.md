@@ -63,7 +63,7 @@ nada sale como «arreglado» sin que quitarlo ponga algo en rojo.
 | E14 `viewport-fit=cover` | ☑ `9a626d6` — sin él las zonas seguras valían 0 |
 | E8 Panorama desalineado | ☐ no reproducido |
 | E9 «Pago del próximo» sin fecha | ☑ `c0dfca0` — cada casilla dice su fecha; «Más adelante» |
-| E10 Barrido de pulido, ruta por ruta | **◐ EN CURSO** — 19 rutas, la última `dc7efe0` |
+| E10 Barrido de pulido, ruta por ruta | **◐ EN CURSO** — 20 rutas, la última `c5152d8` |
 
 ## SIGUIENTE: E10 — barrido de pulido, una ruta por tick
 
@@ -362,6 +362,19 @@ gana `observed` desde el ancla más temprana de cuentas, tarjetas O préstamos
 —una tarjeta basta para que haya balance—. Con esto, ninguna serie de
 Análisis presenta ya como cero los meses en que la app no sabía nada.
 
+### `#analisis/reportes` — CERRADA, `c5152d8`, NO LA REHAGAS
+
+El CSV escribía `expense` y `flexible` —claves internas— en un archivo que se
+abre en Excel, mientras la vista previa de la misma pantalla decía «Gasto» y
+«Flexible». Ahora las dos toman el nombre del mismo sitio. El pie que enumera
+las siete columnas exportadas se verificó descargando el archivo: las cumple.
+
+**La lección, y es la más transferible del barrido:** SUS DATOS ESCONDEN
+DEFECTOS. Su único gasto es `flexible`, que se escribe igual en los dos
+idiomas, así que la mitad del defecto era invisible con su libro; `fixed`
+sólo aparece en la demo. Cuando un valor de enum coincide por casualidad con
+la palabra correcta, hay que probar los OTROS valores del enum.
+
 ### `#analisis/plan` — REVISADA Y LIMPIA, NO LA REHAGAS
 
 Las tres cifras dicen «—» con su motivo, los paneles vacíos indican dónde
@@ -452,7 +465,7 @@ npx --yes wrangler@4.113.0 d1 execute flowtracker-sync --remote \
 - Cadena de paddings a 390 en Crédito: 16 + 24 + 16 + 16 = **72 por lado**.
 - Tira de subpestañas en Análisis a 390: **449 → 390**; su contenido mide 939.
 - Suites: **853 unitarias** en 71 archivos, **39 del relay**. `qa:phone` **23
-  checks**, `qa:behavior` **64**, `qa:kit` **31**, `qa:a11y` **118**, `qa:empty` **5**, `qa:respiro` 1.
+  checks**, `qa:behavior` **65**, `qa:kit` **31**, `qa:a11y` **118**, `qa:empty` **5**, `qa:respiro` 1.
 - `#gastos/movimientos` a 402 con su documento real: primer gasto y=1065 →
   **765**; cabecera 412 → 253; grupo vacío 210 → 69.
 - Botón deshabilitado, contraste compuesto: **1.0 en claro** y 15.86 en oscuro
