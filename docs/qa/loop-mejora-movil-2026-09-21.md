@@ -63,7 +63,7 @@ nada sale como «arreglado» sin que quitarlo ponga algo en rojo.
 | E14 `viewport-fit=cover` | ☑ `9a626d6` — sin él las zonas seguras valían 0 |
 | E8 Panorama desalineado | ☐ no reproducido |
 | E9 «Pago del próximo» sin fecha | ☑ `c0dfca0` — cada casilla dice su fecha; «Más adelante» |
-| E10 Barrido de pulido, ruta por ruta | **◐ EN CURSO** — 27 rutas, la última `2a448b4` |
+| E10 Barrido de pulido, ruta por ruta | **◐ EN CURSO** — 28 rutas, la última `4a3a987` |
 
 ## SIGUIENTE: E10 — barrido de pulido, una ruta por tick
 
@@ -362,6 +362,27 @@ gana `observed` desde el ancla más temprana de cuentas, tarjetas O préstamos
 —una tarjeta basta para que haya balance—. Con esto, ninguna serie de
 Análisis presenta ya como cero los meses en que la app no sabía nada.
 
+### `#hogar/reparto` — CERRADA, `4a3a987`, NO LA REHAGAS
+
+Titulaba «Presupuesto del ciclo» una cifra que es `max(planeado, gastado)`:
+sin plan y con el plan rebasado, quien la fija es el gasto. Ahora dice «Gasto
+del ciclo · se pasó del plan de S/ 1,620.00».
+
+**`qa:hogar` ESTABA EN ROJO y no era mío:**
+`household-dues-are-shown-with-their-limit` buscaba «vence», y el mismo
+vencimiento se lee «vence el 20 sep» antes de la fecha y «venció» después.
+Pasaba hasta el día 20 y se caía solo el 21. **Un check que depende de qué
+día se corre no comprueba el producto.** Buscar más regex atadas al
+calendario.
+
+**Y la lección grande del tick:** este gate resiembra `localStorage` en CADA
+carga con `addInitScript`, así que las mutaciones para forzar un estado se
+borran solas y los tres lados miden lo mismo. Cuando la sonda no puede
+sembrar el estado, la decisión se saca a una función PURA y se prueba ahí;
+el navegador comprueba sólo que lo renderizado concuerde consigo mismo.
+Perseguirlo con más seeding habría dado un check verde que no comprueba
+nada.
+
 ### `#settings/telefono` — CERRADA, `2a448b4`, NO LA REHAGAS
 
 «Un archivo con los tres perfiles» con el tres escrito a mano, de cuando el
@@ -572,8 +593,8 @@ npx --yes wrangler@4.113.0 d1 execute flowtracker-sync --remote \
 
 - Cadena de paddings a 390 en Crédito: 16 + 24 + 16 + 16 = **72 por lado**.
 - Tira de subpestañas en Análisis a 390: **449 → 390**; su contenido mide 939.
-- Suites: **860 unitarias** en 71 archivos, **39 del relay**. `qa:phone` **23
-  checks**, `qa:behavior` **71**, `qa:kit` **31**, `qa:a11y` **118**, `qa:empty` **5**, `qa:respiro` 1.
+- Suites: **865 unitarias** en 72 archivos, **39 del relay**. `qa:phone` **23
+  checks**, `qa:behavior` **71**, `qa:hogar` **14**, `qa:kit` **31**, `qa:a11y` **118**, `qa:empty` **5**, `qa:respiro` 1.
 - `#gastos/movimientos` a 402 con su documento real: primer gasto y=1065 →
   **765**; cabecera 412 → 253; grupo vacío 210 → 69.
 - Botón deshabilitado, contraste compuesto: **1.0 en claro** y 15.86 en oscuro
