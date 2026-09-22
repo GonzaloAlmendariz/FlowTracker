@@ -63,7 +63,7 @@ nada sale como «arreglado» sin que quitarlo ponga algo en rojo.
 | E14 `viewport-fit=cover` | ☑ `9a626d6` — sin él las zonas seguras valían 0 |
 | E8 Panorama desalineado | ☐ no reproducido |
 | E9 «Pago del próximo» sin fecha | ☑ `c0dfca0` — cada casilla dice su fecha; «Más adelante» |
-| E10 Barrido de pulido, ruta por ruta | **◐ EN CURSO** — 36 rutas, la última `eb5b854` |
+| E10 Barrido de pulido, ruta por ruta | **◐ EN CURSO** — 36 rutas + semillas `3a24553` |
 
 ## SIGUIENTE: E10 — barrido de pulido, una ruta por tick
 
@@ -375,9 +375,16 @@ ofrece Hogar en vez de Inicio —`#inicio/*` es sólo una URL de repliegue, como
 
 **Y la semilla del gate escribía datos INVÁLIDOS:** `paymentMedium: "debit"`
 no existe en el enum y el esquema lo rechazaría, pero entra por
-`localStorage` saltándose la validación. Vale revisar que las semillas de los
-gates pasen el esquema; una semilla inválida inventa defectos y esconde
-otros.
+`localStorage` saltándose la validación.
+
+**BARRIDO HECHO en `3a24553`:** CUATRO de los siete gates con semilla
+sembraban documentos imposibles —gastos sin `behavior`, un gasto sin
+`paymentMethod`, una cuenta de tipo «checking» que no existe y otra sin
+`openingAsOf`—. `gate-seeds-are-valid.test.ts` ejecuta cada `seed` contra un
+`localStorage` de mentira y la pasa por `documentSchema`; la única exclusión
+es `corrupt-data-qa`, que siembra roto a propósito. **Un gate que lee un
+documento imposible mide un estado que nadie va a ver**, y esto explicaba el
+«0% fijo» del hogar: sus gastos no tenían comportamiento.
 
 ### `#cuentas/medios` — CERRADA, `a9e7ae1`, NO LA REHAGAS
 
@@ -725,8 +732,8 @@ npx --yes wrangler@4.113.0 d1 execute flowtracker-sync --remote \
 
 - Cadena de paddings a 390 en Crédito: 16 + 24 + 16 + 16 = **72 por lado**.
 - Tira de subpestañas en Análisis a 390: **449 → 390**; su contenido mide 939.
-- Suites: **880 unitarias** en 76 archivos, **39 del relay**. `qa:phone` **23
-  checks**, `qa:behavior` **75**, `qa:hogar` **15**, `qa:kit` **31**, `qa:a11y` **118**, `qa:empty` **5**, `qa:respiro` 1.
+- Suites: **886 unitarias** en 77 archivos, **39 del relay**. `qa:phone` **23
+  checks**, `qa:behavior` **75**, `qa:hogar` **15**, `qa:ciclo` **6**, `qa:safari` **8**, `qa:corrupto` **4**, `qa:kit` **31**, `qa:a11y` **118**, `qa:empty` **5**, `qa:respiro` 1.
 - `#gastos/movimientos` a 402 con su documento real: primer gasto y=1065 →
   **765**; cabecera 412 → 253; grupo vacío 210 → 69.
 - Botón deshabilitado, contraste compuesto: **1.0 en claro** y 15.86 en oscuro
