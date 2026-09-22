@@ -1182,7 +1182,15 @@ function AnalysisView({ tab, doc, monthKey, transactions, categories, netWorth, 
     ? `${formatMoney(lastDebt!.debtMinor, analysisCurrency)} en tarjetas · ${formatMoney(lastDebt!.loanDebtMinor, analysisCurrency)} en préstamos`
     : "tarjetas y préstamos al cierre visible";
   const goalFundingHistory = monthlyGoalFunding(doc_, monthKey, 12, analysisCurrency, analysisToday);
-  const goalPaces = goalFundingPace(doc_, analysisToday, analysisCurrency, 3);
+  /* Las metas VENCIDAS salen de la comparación de ritmo. «Necesario al mes»
+     sale de repartir lo que falta entre los meses que quedan, y para una
+     fecha pasada ese divisor está recortado a uno: el gráfico pedía S/
+     2,500.00 al mes para una meta cuyo plazo terminó en julio. El selector
+     ya marca `overdue`; sólo faltaba hacerle caso. Se cuentan aparte para
+     que ninguna desaparezca en silencio. */
+  const goalPacesTodos = goalFundingPace(doc_, analysisToday, analysisCurrency, 3);
+  const goalPaces = goalPacesTodos.filter((point) => !point.overdue);
+  const goalPacesVencidas = goalPacesTodos.length - goalPaces.length;
   const cashLowHistory = monthlyCashLowPoints(doc_, monthKey, 12, analysisCurrency, analysisToday);
   const goalName = new Map(doc.savingsGoals.map((goal) => [goal.id, goal.name]));
   const positiveByMedium = byMedium.filter((medium) => medium.amountMinor > 0);
@@ -1879,7 +1887,9 @@ function AnalysisView({ tab, doc, monthKey, transactions, categories, netWorth, 
                 bColor="var(--color-data-inicio)"
                 aClass="lg-weekly-income"
                 bClass="lg-plan"
-                emptyMessage="Agrega una fecha y un monto objetivo para comparar el ritmo de una meta."
+                emptyMessage={goalPacesVencidas > 0
+                  ? `${goalPacesVencidas === 1 ? "La única meta fechada venció" : `Las ${goalPacesVencidas} metas fechadas vencieron`} sin completarse: no hay meses por delante entre los que repartir lo que falta.`
+                  : "Agrega una fecha y un monto objetivo para comparar el ritmo de una meta."}
               />}
             />
           </Suspense>

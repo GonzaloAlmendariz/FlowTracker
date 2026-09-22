@@ -823,6 +823,43 @@ try {
   record("card-face-names-itself-and-invents-no-number",
     carrusel.caras > 0 && carrusel.conNumeroInventado === 0 && carrusel.sinNombre === 0, carrusel);
 
+  /* Metas y Análisis contestan IGUAL sobre una meta vencida.
+     «Necesario al mes» sale de repartir lo que falta entre los meses que
+     quedan, y para una fecha pasada ese divisor está recortado a uno: el
+     gráfico pedía una cuota mensual para un plazo que terminó. El selector
+     ya marcaba `overdue` y el gráfico no le hacía caso, así que al arreglar
+     Metas las dos pantallas quedaron diciendo cosas distintas del mismo
+     hecho. Se siembra una meta vencida y se exige que NINGUNA de las dos
+     proponga cuota. */
+  const claveMetas = await page.evaluate(() => "flowtracker.v3.profile." + JSON.parse(localStorage.getItem("flowtracker.v3.registry")).activeProfileId);
+  const libroMetas = await page.evaluate((clave) => localStorage.getItem(clave), claveMetas);
+  await page.evaluate((clave) => {
+    const doc = JSON.parse(localStorage.getItem(clave));
+    const ayer = new Date(Date.now() - 90 * 86400000).toISOString().slice(0, 10);
+    doc.savingsGoals = [{ id: "g-vencida", name: "Meta vencida", currency: "PEN", targetAmountMinor: 300000,
+      targetMode: "fixed", funding: "earmark", targetDate: ayer, colorRole: "savings", iconKey: "goal", updatedAt: Date.now() }];
+    doc.savingsAllocations = [];
+    localStorage.setItem(clave, JSON.stringify(doc));
+  }, claveMetas);
+  await page.reload({ waitUntil: "networkidle" });
+  await page.waitForTimeout(500);
+  await page.goto(`${baseUrl}/#metas`, { waitUntil: "networkidle" });
+  await page.waitForTimeout(500);
+  const enMetas = await page.evaluate(() => document.querySelector(".main-content")?.innerText ?? "");
+  await page.goto(`${baseUrl}/#analisis/credito-metas`, { waitUntil: "networkidle" });
+  await page.waitForTimeout(600);
+  const enAnalisis = await page.evaluate(() => document.querySelector(".main-content")?.innerText ?? "");
+  await page.evaluate(([clave, original]) => localStorage.setItem(clave, original), [claveMetas, libroMetas]);
+  await page.reload({ waitUntil: "networkidle" });
+  await page.waitForTimeout(400);
+  const vencida = {
+    metasDiceQuePaso: /la fecha pasó/.test(enMetas),
+    metasNoProponeCuota: !/\/mes para el/.test(enMetas),
+    analisisNoProponeCuota: !/Necesario al mes\s*\n?\s*Meta vencida/.test(enAnalisis) && /venció sin completarse/.test(enAnalisis)
+  };
+  record("an-overdue-goal-reads-the-same-on-both-screens",
+    vencida.metasDiceQuePaso && vencida.metasNoProponeCuota && vencida.analisisNoProponeCuota, vencida);
+
   await page.goto(`${baseUrl}/#analisis/credito-metas`, { waitUntil: "networkidle" });
   await page.waitForTimeout(500);
   const conConsumos = await page.evaluate(() => ({
