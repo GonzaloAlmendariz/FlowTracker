@@ -89,3 +89,40 @@ Falla por dos motivos distintos, y el segundo es el grave:
 - Importes enteros, saldos derivados, sin integración bancaria.
 - El respaldo en archivo se queda: es la única copia que no depende ni del
   aparato ni del servidor.
+
+---
+
+## Enmienda 1 — Un perfil compartido entre dos cuentas (propuesta, 2026-09-21)
+
+**Qué faltaba.** La cuenta resolvía «los mismos datos en cualquier aparato»,
+pero no «Renzo también». Él lo dijo así: «le envío un link de invitación a
+Renzo y él desde su navegador lo abre y además de su perfil personal tiene el
+compartido también». Sin esto, una persona entera queda fuera del producto.
+
+**Por qué no sirve el sync de ADR-0005/0006 aquí.** Ese camino existe y
+funciona, pero es para los aparatos de UNA persona: dos códigos pasados en
+mano, cifrado extremo a extremo. Pedirle eso a alguien que sólo tiene que
+entrar a un espacio compartido es pedirle un ritual; y en el momento en que el
+documento vive legible en el servidor —lo que esta ADR ya decidió— el enlace
+es el camino honesto.
+
+**La decisión.** Compartir es **permiso sobre un documento, no una copia**. El
+libro sigue viviendo en la fila de su dueño (`account_documents`, con su
+`revision`); `account_profile_shares` dice qué otras cuentas pueden leerlo y
+escribirlo, y el invitado escribe en la fila del dueño. Duplicarlo habría
+creado dos verdades que después hay que reconciliar, cuando eso ya está
+resuelto: dos escritores sobre un documento es exactamente lo que
+`mergeDocuments` hace desde ADR-0003.
+
+La invitación es un código de un solo uso, guardado hasheado, que vence en 72
+horas y sólo la puede emitir quien ya tiene ese documento sincronizado —sin esa
+condición cualquiera repartiría accesos a ids ajenos—. El nombre del espacio
+queda congelado en la invitación para poder decir a QUÉ te invitan antes de
+aceptar.
+
+**El precio, dicho.** El libro compartido es legible por el servidor, igual que
+los personales, y ahora además lo es por otra cuenta. Eso es lo que significa
+compartir y es lo que él pidió; lo que NO cambia es que su libro personal sigue
+siendo suyo: la invitación nombra un perfil, nunca la cuenta entera.
+
+**Pendiente de la misma puerta humana que el resto de esta ADR.**

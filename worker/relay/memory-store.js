@@ -137,5 +137,37 @@ Object.assign(MemoryRelayStore.prototype, {
       .map(([, valor]) => ({ profileId: valor.profileId, payload: valor.payload, documentUpdatedAt: valor.documentUpdatedAt, revision: valor.revision }));
   },
   async putRegistry(accountId, payload, now) { this.registros().set(accountId, { payload, updatedAt: now }); },
-  async registry(accountId) { const r = this.registros().get(accountId); return r ? { ...r } : null; }
+  async registry(accountId) { const r = this.registros().get(accountId); return r ? { ...r } : null; },
+
+  // ---- perfiles compartidos entre cuentas ----------------------------------
+  invitaciones() { return (this._invitations ??= new Map()); },
+  comparticiones() { return (this._shares ??= []); },
+
+  async createInvitation(record) { this.invitaciones().set(record.tokenHash, { ...record }); },
+
+  async consumeInvitation(tokenHash, now) {
+    const inv = this.invitaciones().get(tokenHash);
+    if (!inv || inv.usedAt || inv.expiresAt <= now) return null;
+    inv.usedAt = now;
+    return { ownerAccountId: inv.ownerAccountId, profileId: inv.profileId, label: inv.label };
+  },
+
+  async addShare(ownerAccountId, profileId, memberAccountId, now) {
+    const ya = this.comparticiones().some((s) => s.ownerAccountId === ownerAccountId && s.profileId === profileId && s.memberAccountId === memberAccountId);
+    if (!ya) this.comparticiones().push({ ownerAccountId, profileId, memberAccountId, createdAt: now });
+  },
+
+  async sharesFor(memberAccountId) {
+    return this.comparticiones()
+      .filter((s) => s.memberAccountId === memberAccountId)
+      .map((s) => ({ ...s, ownerEmail: this.cuentas().get(s.ownerAccountId)?.email }));
+  },
+
+  async shareOwnerOf(memberAccountId, profileId) {
+    return this.comparticiones().find((s) => s.memberAccountId === memberAccountId && s.profileId === profileId)?.ownerAccountId ?? null;
+  },
+
+  async documentOf(accountId, profileId) {
+    return (await this.documents(accountId)).find((d) => d.profileId === profileId) ?? null;
+  }
 });

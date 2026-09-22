@@ -293,3 +293,75 @@ describe("el coste de la contraseña, dentro de lo que la plataforma acepta", ()
     })).toBe(true);
   });
 });
+
+describe("compartir un perfil entre dos cuentas", () => {
+  const auth = (token) => ({ Authorization: `Bearer ${token}` });
+  const subir = (token, profileId, doc, updatedAt) =>
+    post("/accounts/data", { documents: [{ profileId, document: doc, updatedAt }] }, auth(token));
+  const bajar = (token) => pedir("/accounts/data", { headers: auth(token) });
+
+  /** Gonzalo con su Hogar sincronizado, y Renzo con su propia cuenta. */
+  const dosCuentas = async (store) => {
+    const gonzalo = (await alta(store, "gonzalo@ejemplo.pe")).body;
+    const renzo = (await alta(store, "renzo@ejemplo.pe")).body;
+    await handleSyncRequest(subir(gonzalo.token, "p-hogar", { profileId: "p-hogar", nota: "la casa" }, 10), env, store);
+    return { gonzalo, renzo };
+  };
+
+  it("el invitado ve el espacio, y dice de quién es", async () => {
+    const store = new MemoryRelayStore();
+    const { gonzalo, renzo } = await dosCuentas(store);
+
+    const invitacion = await (await handleSyncRequest(post("/accounts/invitations", { profileId: "p-hogar", label: "Hogar" }, auth(gonzalo.token)), env, store)).json();
+    expect(invitacion.token).toBeTruthy();
+
+    const aceptada = await handleSyncRequest(post("/accounts/invitations/accept", { token: invitacion.token }, auth(renzo.token)), env, store);
+    expect(aceptada.status).toBe(200);
+    expect((await aceptada.json()).sharedFrom).toBe("gonzalo@ejemplo.pe");
+
+    const suyo = await (await handleSyncRequest(bajar(renzo.token), env, store)).json();
+    const hogar = suyo.documents.find((d) => d.profileId === "p-hogar");
+    expect(hogar?.document.nota).toBe("la casa");
+    expect(hogar?.sharedFrom).toBe("gonzalo@ejemplo.pe");
+  });
+
+  /* Lo que evita que los dos libros se separen: el invitado escribe en la
+     fila del DUEÑO, no en una copia suya. */
+  it("lo que escribe el invitado lo ve el dueño", async () => {
+    const store = new MemoryRelayStore();
+    const { gonzalo, renzo } = await dosCuentas(store);
+    const invitacion = await (await handleSyncRequest(post("/accounts/invitations", { profileId: "p-hogar", label: "Hogar" }, auth(gonzalo.token)), env, store)).json();
+    await handleSyncRequest(post("/accounts/invitations/accept", { token: invitacion.token }, auth(renzo.token)), env, store);
+
+    await handleSyncRequest(subir(renzo.token, "p-hogar", { profileId: "p-hogar", nota: "Renzo puso el alquiler" }, 20), env, store);
+
+    const delDueno = await (await handleSyncRequest(bajar(gonzalo.token), env, store)).json();
+    expect(delDueno.documents.find((d) => d.profileId === "p-hogar")?.document.nota).toBe("Renzo puso el alquiler");
+    // Y no aparece dos veces.
+    expect(delDueno.documents.filter((d) => d.profileId === "p-hogar")).toHaveLength(1);
+  });
+
+  it("la invitación sirve una sola vez", async () => {
+    const store = new MemoryRelayStore();
+    const { gonzalo, renzo } = await dosCuentas(store);
+    const invitacion = await (await handleSyncRequest(post("/accounts/invitations", { profileId: "p-hogar", label: "Hogar" }, auth(gonzalo.token)), env, store)).json();
+    expect((await handleSyncRequest(post("/accounts/invitations/accept", { token: invitacion.token }, auth(renzo.token)), env, store)).status).toBe(200);
+    expect((await handleSyncRequest(post("/accounts/invitations/accept", { token: invitacion.token }, auth(renzo.token)), env, store)).status).toBe(400);
+  });
+
+  /* Sin esto cualquiera repartiría invitaciones a ids ajenos y sembraría
+     accesos que nadie concedió. */
+  it("no se puede invitar a un espacio que no es tuyo", async () => {
+    const store = new MemoryRelayStore();
+    const { renzo } = await dosCuentas(store);
+    const r = await handleSyncRequest(post("/accounts/invitations", { profileId: "p-hogar", label: "Hogar" }, auth(renzo.token)), env, store);
+    expect(r.status).toBe(403);
+  });
+
+  it("sin sesión no se invita ni se acepta", async () => {
+    const store = new MemoryRelayStore();
+    await dosCuentas(store);
+    expect((await handleSyncRequest(post("/accounts/invitations", { profileId: "p-hogar" }), env, store)).status).toBe(401);
+    expect((await handleSyncRequest(post("/accounts/invitations/accept", { token: "x" }), env, store)).status).toBe(401);
+  });
+});
