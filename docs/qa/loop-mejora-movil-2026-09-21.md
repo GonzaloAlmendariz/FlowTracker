@@ -63,7 +63,7 @@ nada sale como «arreglado» sin que quitarlo ponga algo en rojo.
 | E14 `viewport-fit=cover` | ☑ `9a626d6` — sin él las zonas seguras valían 0 |
 | E8 Panorama desalineado | ☐ no reproducido |
 | E9 «Pago del próximo» sin fecha | ☑ `c0dfca0` — cada casilla dice su fecha; «Más adelante» |
-| E10 Barrido de pulido, ruta por ruta | **◐ EN CURSO** — 40 rutas, la última `f32c6c2` |
+| E10 Barrido de pulido, ruta por ruta | **◐ EN CURSO** — 41 rutas, la última `f072dbd` |
 
 ## SIGUIENTE: E10 — barrido de pulido, una ruta por tick
 
@@ -361,6 +361,22 @@ derrumbe y era el día en que empezó a registrar. `netWorthCompositionTrend`
 gana `observed` desde el ancla más temprana de cuentas, tarjetas O préstamos
 —una tarjeta basta para que haya balance—. Con esto, ninguna serie de
 Análisis presenta ya como cero los meses en que la app no sabía nada.
+
+### `#credito/compromisos` con cuotas sembradas — CERRADA, `f072dbd`
+
+«Próxima: oct. 26» nombraba el mes en que la cuota se FACTURA; con cierre 4
+y pago 1, esa cuota se paga el 1 de noviembre. Es la ambigüedad que cerró
+`c0dfca0` en el resto de Crédito y esta fila se había quedado fuera.
+
+**Las cifras del panel están BIEN y se verificaron con cuotas sembradas**
+—una de 12 con S/ 400 de interés, otra de 6 ya empezada—: «ya comprometido»
+suma lo pendiente de los tres planes, «cuota del próximo mes» son las tres
+de octubre, y el «interés pendiente» es el prorrateado de las 11 que faltan,
+no el total. No hay que volver.
+
+**Y la primera versión del arreglo repitió el defecto de anoche:** escribía
+«1 nov.» mientras el panel vecino decía «01-nov.». Al añadir una fecha,
+mirar con qué formateador la escriben sus vecinas.
 
 ### `#analisis/*` con perfil compartido — CERRADA, `f32c6c2`, NO LA REHAGAS
 
@@ -775,7 +791,7 @@ npx --yes wrangler@4.113.0 d1 execute flowtracker-sync --remote \
 
 - Cadena de paddings a 390 en Crédito: 16 + 24 + 16 + 16 = **72 por lado**.
 - Tira de subpestañas en Análisis a 390: **449 → 390**; su contenido mide 939.
-- Suites: **894 unitarias** en 79 archivos, **39 del relay**. `qa:phone` **23
+- Suites: **897 unitarias** en 80 archivos, **39 del relay**. `qa:phone` **23
   checks**, `qa:behavior` **76**, `qa:hogar` **16**, `qa:ciclo` **6**, `qa:safari` **8**, `qa:corrupto` **4**, `qa:kit` **31**, `qa:a11y` **118**, `qa:empty` **5**, `qa:respiro` 1.
 - `#gastos/movimientos` a 402 con su documento real: primer gasto y=1065 →
   **765**; cabecera 412 → 253; grupo vacío 210 → 69.
