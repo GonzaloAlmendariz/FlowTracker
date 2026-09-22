@@ -106,7 +106,16 @@ function LoanRow({ doc, loan, reading }: { doc: ProfileDocument; loan: NonNullab
       <dl className="loan-figures">
         <div><dt>Cuota</dt><dd>{formatMoney(reading.installmentMinor, loan.currency)}</dd></div>
         {reading.nextDueDate && <div><dt>Próximo pago</dt><dd>{withDate(dateLabel, reading.nextDueDate)}</dd></div>}
-        <div><dt>Falta</dt><dd className={reading.monthsRemaining == null ? "loan-warning" : undefined}>{monthsLabel(reading.monthsRemaining)}</dd></div>
+        {/* Cuando no se amortiza, se dice POR QUÉ con los dos números que lo
+            explican. «No se amortiza» a secas deja al lector sin saber si
+            está lejos o cerca de que sí baje; con el interés del mes al lado
+            de la cuota, la distancia se ve. */}
+        <div><dt>Falta</dt><dd className={reading.monthsRemaining == null ? "loan-warning" : undefined}>
+          {monthsLabel(reading.monthsRemaining)}
+          {reading.monthsRemaining == null && reading.monthlyInterestMinor != null && (
+            <small>el interés de un mes es {formatMoney(reading.monthlyInterestMinor, loan.currency)} y la cuota {formatMoney(reading.installmentMinor, loan.currency)}</small>
+          )}
+        </dd></div>
         {reading.annualRatePercent != null && <div><dt>Tasa</dt><dd>{reading.annualRatePercent}% TEA</dd></div>}
         <div><dt>Pagado</dt><dd>{formatMoney(reading.paidMinor, loan.currency)}</dd></div>
       </dl>
