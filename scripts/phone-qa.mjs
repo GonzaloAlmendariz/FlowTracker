@@ -39,12 +39,12 @@ const seed = () => {
   localStorage.setItem("flowtracker.v3.profile.ph-renzo", JSON.stringify(blank("ph-renzo")));
   localStorage.setItem("flowtracker.v3.profile.ph-casa", JSON.stringify({
     ...blank("ph-casa"),
-    accounts: [{ id: "ph-comun", name: "Cuenta común", kind: "checking", currency: "PEN", openingBalanceMinor: 100000, colorRole: "accounts", iconKey: "account", holderProfileIds: ["ph-yo", "ph-renzo"], updatedAt: now }],
+    accounts: [{ id: "ph-comun", name: "Cuenta común", kind: "bank", currency: "PEN", openingBalanceMinor: 100000, openingAsOf: `${month}-01`, colorRole: "accounts", iconKey: "account", holderProfileIds: ["ph-yo", "ph-renzo"], updatedAt: now }],
     incomeSources: [{ id: "ph-ab", name: "Abono", updatedAt: now }],
     categories: [{ id: "ph-h1", name: "Alquiler", kind: "expense", colorRole: "expense", iconKey: "home", updatedAt: now }],
     movements: [
       { kind: "income", id: "ph-hi1", amountMinor: 200000, date: `${month}-30`, accountId: "ph-comun", sourceId: "ph-ab", createdAt: now, updatedAt: now },
-      { kind: "expense", id: "ph-he1", amountMinor: 150000, date: `${month}-04`, paymentMedium: "debit", accountId: "ph-comun", categoryId: "ph-h1", description: "Alquiler", createdAt: now, updatedAt: now }
+      { kind: "expense", id: "ph-he1", amountMinor: 150000, date: `${month}-04`, paymentMethod: "debit", behavior: "fixed", accountId: "ph-comun", categoryId: "ph-h1", description: "Alquiler", createdAt: now, updatedAt: now }
     ]
   }));
 };
