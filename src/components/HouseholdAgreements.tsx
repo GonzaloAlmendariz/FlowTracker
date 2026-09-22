@@ -22,7 +22,6 @@ import { financialMonthKeyOf } from "../data/dates";
 import { todayISO } from "../data/dates";
 import { Select } from "./Select";
 import { RecurrencesView } from "./Recurrences";
-import { HouseholdPlanSurface } from "./HouseholdPlan";
 import { SectionHeading } from "./ProductPrimitives";
 import { FieldError, focusFirstInvalid } from "./FormFeedback";
 import type { ProfileDocument } from "../data/model";
@@ -32,14 +31,15 @@ export interface HouseholdAgreementsProps {
   doc: ProfileDocument;
   members: { id: string; name: string }[];
   currency: string;
-  /** El plan del ciclo vive aquí, junto al catálogo del que sale: se declara el
-   *  alquiler y justo debajo se decide si entra este ciclo. Decisión de Gonzalo
-   *  el 2026-09-20, sobre darle una quinta pestaña. */
-  plan?: HouseholdCyclePlan;
-  cycleLabel?: string;
 }
 
-export function HouseholdAgreements({ doc, members, currency, plan, cycleLabel }: HouseholdAgreementsProps) {
+/* El plan del ciclo VIVÍA aquí, junto al catálogo del que sale, por decisión
+ * suya del 2026-09-20 en contra de darle pestaña propia. La revirtió el
+ * 2026-09-22: «necesitamos un presupuesto del ciclo que hogar como perfil
+ * compartido no tiene». Existía, tercera sección hacia abajo dentro de
+ * Acuerdos, y desde fuera la casa no parecía tener presupuesto. Ahora es
+ * Hogar › Plan. */
+export function HouseholdAgreements({ doc, members, currency }: HouseholdAgreementsProps) {
   return (
     <div className="household-agreements">
       {/* El día en que abre el ciclo es lo primero que hay que acordar: de él
@@ -66,8 +66,6 @@ export function HouseholdAgreements({ doc, members, currency, plan, cycleLabel }
             : `El ciclo en curso va del ${financialMonthLabel(financialMonthKeyOf(todayISO(), doc.preferences.startDayOfMonth ?? 1), doc.preferences.startDayOfMonth ?? 1)}.`}</p>
         </div>
       </section>
-
-      {plan && <HouseholdPlanSurface plan={plan} currency={currency} rangeLabel={cycleLabel ?? ""} />}
 
       <section className="paper-section" aria-label="El aporte de cada integrante">
         <SectionHeading eyebrow="EL ACUERDO" title="El aporte de cada integrante" />

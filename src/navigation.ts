@@ -88,6 +88,12 @@ export const NAVIGATION: readonly RouteDefinition[] = [
     label: "Hogar",
     tabs: [
       { id: "resumen", label: "Resumen" },
+      /* El plan vivía dentro de Acuerdos, tercera sección hacia abajo, y desde
+         fuera la casa no parecía tener presupuesto: «necesitamos un presupuesto
+         del ciclo que hogar como perfil compartido no tiene» (2026-09-22).
+         Existía; no se encontraba. Va segundo porque es lo primero que se hace
+         al abrir el ciclo: decidir qué entra, y de ahí sale el abono. */
+      { id: "plan", label: "Plan" },
       { id: "reparto", label: "Reparto" },
       { id: "aportes", label: "Aportes" },
       { id: "acuerdos", label: "Acuerdos" }

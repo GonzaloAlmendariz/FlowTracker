@@ -13,17 +13,23 @@
 import { useState } from "react";
 import { store } from "../state/useStore";
 import { formatMoney, parseMoneyToMinor, NO_FIGURE } from "../data/money";
+import { dayMonthLabel } from "../data/format";
 import { SectionHeading } from "./ProductPrimitives";
 import { FieldError, focusFirstInvalid } from "./FormFeedback";
-import type { HouseholdCyclePlan, HouseholdPlanReading } from "../data/selectors";
+import type { HouseholdCyclePlan, HouseholdFunding, HouseholdPlanReading } from "../data/selectors";
 
 export interface HouseholdPlanProps {
   plan: HouseholdCyclePlan;
   currency: string;
   rangeLabel: string;
+  /** El plan cierra su propio círculo: de decidir qué entra sale cuánto hay
+   *  que poner en la común, y eso vivía en otra pestaña. «Poder definir el
+   *  abono a la cuenta mancomunada de este mes» (2026-09-22). */
+  funding?: HouseholdFunding;
+  memberName?: (profileId: string) => string;
 }
 
-export function HouseholdPlanSurface({ plan, currency, rangeLabel }: HouseholdPlanProps) {
+export function HouseholdPlanSurface({ plan, currency, rangeLabel, funding, memberName }: HouseholdPlanProps) {
   const incluidas = plan.lines.filter((line) => line.included).length;
   return (
     <section className="paper-section household-plan" aria-label="El plan de este ciclo">
@@ -58,6 +64,32 @@ export function HouseholdPlanSurface({ plan, currency, rangeLabel }: HouseholdPl
         <p className="household-plan-unplanned">
           {formatMoney(plan.unplannedMinor, currency)} de lo gastado no corresponde a ninguna partida del plan.
         </p>
+      )}
+
+      {/* El plan termina donde empieza el acto: decidir qué entra sirve para
+          poner la plata en la común. Vivía en otra pestaña, así que la
+          decisión y su consecuencia no se veían juntas. */}
+      {funding && (
+        <div className="household-plan-deposit">
+          <SectionHeading eyebrow="EL ABONO" title="Cuánto poner en la cuenta común" />
+          <p className="household-plan-note">
+            Sale del plan de arriba: lo que se marque cambia esta cifra. Se pone al abrir el ciclo y de ahí salen los gastos del mes.
+          </p>
+          <dl className="household-plan-totals">
+            <div><dt>Para este ciclo</dt><dd>{funding.targetMinor > 0 ? formatMoney(funding.targetMinor, currency) : NO_FIGURE}</dd></div>
+            <div><dt>Ya está puesto</dt><dd>{formatMoney(funding.depositedMinor, currency)}</dd></div>
+            <div><dt>Falta poner</dt><dd>{funding.missingMinor > 0 ? formatMoney(funding.missingMinor, currency) : "nada"}</dd></div>
+          </dl>
+          <ul className="household-plan-deposit-list">
+            {funding.members.map((row) => (
+              <li key={row.profileId}>
+                <strong>{memberName?.(row.profileId) ?? row.profileId}</strong>
+                <span className="household-plan-amount">{formatMoney(row.dueMinor, currency)}</span>
+                <small>{row.missingMinor > 0 ? `faltan ${formatMoney(row.missingMinor, currency)}` : "al día"}</small>
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
     </section>
   );
@@ -101,10 +133,16 @@ function PlanLine({ line, cycle, currency }: { line: HouseholdPlanReading; cycle
           {editing ? "Cancelar" : "Ajustar"}
         </button>
       </div>
+      {/* La fecha de pago, y su ausencia con el mismo peso: «con sus fechas de
+          pago y las que no la tengan por igual». Una partida sin fecha no es
+          un renglón incompleto — el agua llega cuando llega—, pero la casa no
+          puede avisar de algo que no tiene día, y eso hay que decirlo. */}
       <p className="household-plan-line-detail">
+        {line.dueOn ? `Se paga el ${dayMonthLabel(line.dueOn)}` : "Sin fecha declarada"}
+        {" · "}
         {line.actualMinor > 0
-          ? `Va gastado ${formatMoney(line.actualMinor, currency)}`
-          : line.included ? "Todavía sin registrar" : "No entra este ciclo"}
+          ? `va gastado ${formatMoney(line.actualMinor, currency)}`
+          : line.included ? "todavía sin registrar" : "no entra este ciclo"}
         {line.draft && " · propuesto, aún sin confirmar"}
       </p>
       {editing && (

@@ -52,7 +52,7 @@ import {
   AccountsView, CreditView, SavingsView, IncomeView, ExpensesView,
   PageIntro, LoadingView, MoneyMetric, SectionHeading, SettingRow, Toggle,
   StatusBanner, ToastNotice, ChartLoading, ProfileSelectionHub, ProfilesInstrument, DataResilienceWorkspace,
-  HouseholdAgreements, HouseholdBand, HouseholdCardChannels, HouseholdComposition, HouseholdContributions, HouseholdDeposits, UpcomingDues, HouseholdSplit, PersonalMarginBand, OverviewBudgetInstrument, OverviewRecentActivity,
+  HouseholdAgreements, HouseholdBand, HouseholdCardChannels, HouseholdPlanSurface, HouseholdComposition, HouseholdContributions, HouseholdDeposits, UpcomingDues, HouseholdSplit, PersonalMarginBand, OverviewBudgetInstrument, OverviewRecentActivity,
   AnalysisTrendsInstrument, AnalysisBudgetInstrument, AnalysisFixedCommitments, AnalysisPatternsInstrument, AnalysisTemporalPressureInstrument,
   AnalysisFinancialHealthInstrument, AnalysisIncomeMarginInstrument, AnalysisIncomeStructurePanel, AnalysisDebtSavingsInstrument, AnalysisCashLowInstrument, AnalysisExpenseActivityInstrument, AnalysisCommitmentBurdenPanel, AnalysisReportInstrument, AnalysisIndicatorsInstrument, AnalysisKpiWorkspace, KIT_IDENTITY_VERSION,
   DateField,
@@ -755,10 +755,10 @@ function Household({ tab, doc, monthKey, members }: { tab: string; doc: ProfileD
   const funding = householdFunding(doc, monthKey, ids, month.currency);
   const cardChannels = householdCardChannels(doc, ids, todayISO(), month.currency);
   const fund = householdFund(doc, monthKey, ids, todayISO(), month.currency);
-  const active = tab === "reparto" || tab === "aportes" || tab === "acuerdos" ? tab : "resumen";
+  const active = tab === "plan" || tab === "reparto" || tab === "aportes" || tab === "acuerdos" ? tab : "resumen";
 
   return (
-    <div className="household-view" id="household-panel" role="tabpanel" aria-label={`${active === "reparto" ? "Reparto" : active === "aportes" ? "Aportes" : active === "acuerdos" ? "Acuerdos" : "Resumen"} del hogar`}>
+    <div className="household-view" id="household-panel" role="tabpanel" aria-label={`${active === "plan" ? "Plan" : active === "reparto" ? "Reparto" : active === "aportes" ? "Aportes" : active === "acuerdos" ? "Acuerdos" : "Resumen"} del hogar`}>
       {active === "reparto" && (
         <div className="overview-grid route-grid">
           <div className="span-12">
@@ -809,10 +809,27 @@ function Household({ tab, doc, monthKey, members }: { tab: string; doc: ProfileD
         </div>
       )}
 
+      {active === "plan" && (
+        <div className="overview-grid route-grid">
+          <div className="span-12">
+            <HouseholdPlanSurface
+              plan={householdCyclePlan(doc, monthKey, month.currency)}
+              currency={month.currency}
+              rangeLabel={financialMonthLabel(monthKey, doc.preferences.startDayOfMonth ?? 1)}
+              /* El plan cierra su propio círculo: decidir qué entra sirve para
+                 saber cuánto poner en la común, y eso vivía en otra pestaña.
+                 «poder definir el abono a la cuenta mancomunada de este mes». */
+              funding={funding}
+              memberName={(id) => members.find((m) => m.id === id)?.name ?? "Integrante"}
+            />
+          </div>
+        </div>
+      )}
+
       {active === "acuerdos" && (
         <div className="overview-grid route-grid">
           <div className="span-12">
-            <HouseholdAgreements doc={doc} members={members} currency={month.currency} plan={householdCyclePlan(doc, monthKey, month.currency)} cycleLabel={financialMonthLabel(monthKey, doc.preferences.startDayOfMonth ?? 1)} />
+            <HouseholdAgreements doc={doc} members={members} currency={month.currency} />
           </div>
         </div>
       )}

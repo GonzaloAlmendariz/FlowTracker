@@ -36,7 +36,10 @@ const galleryFamilyIds = [...gallery.matchAll(/<Family id="([^"]+)"/g)].map((mat
 const checks = [];
 const record = (id, passed, evidence) => checks.push({ id, passed: Boolean(passed), evidence });
 
-record("catalog-size", entryIds.length === 78, { entries: entryIds.length, governedBaseline: 78 });
+/* 79 desde el 2026-09-22: el plan del ciclo pasó a superficie propia. El
+   número es un candado a propósito —un componente público sin ficha se cuela
+   en silencio— así que subirlo es parte de publicar uno. */
+record("catalog-size", entryIds.length === 79, { entries: entryIds.length, governedBaseline: 79 });
 record("catalog-ids-unique", new Set(entryIds).size === entryIds.length, { unique: new Set(entryIds).size, entries: entryIds.length });
 record("catalog-specimens-exist", specimenIds.every((id) => galleryFamilyIds.includes(id)), {
   specimenIds: [...new Set(specimenIds)],
