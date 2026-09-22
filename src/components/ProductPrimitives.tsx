@@ -43,17 +43,25 @@ export interface MoneyMetricProps {
   direction?: "up" | "down";
   detail: string;
   formatValue: (value: number) => string;
+  /* §V3.16 prohíbe la cifra sobre la NADA, y tiene su excepción escrita:
+     cuando el hecho EXISTE y su valor es cero, el cero es cierto y se
+     imprime. Esta casilla aplicaba la regla sin la excepción, así que con
+     gastos registrados y ninguno fijo enseñaba «FIJO · — · 0% del gasto»:
+     el valor decía que el hecho no existe y su propio detalle le ponía un
+     porcentaje. Gastos › Movimientos ya dice «S/ 0.00 fijo» en ese mismo
+     caso, así que además eran dos voces. */
+  zeroIsReal?: boolean;
 }
 
 /** Compact financial metric used for the month-at-a-glance strip.
  *
  *  A zero here is a claim about a month that has not happened: with nothing
  *  recorded the figure reads "—" and the detail says what is missing (§V3.16). */
-export function MoneyMetric({ label, value, direction, detail, formatValue }: MoneyMetricProps) {
+export function MoneyMetric({ label, value, direction, detail, formatValue, zeroIsReal = false }: MoneyMetricProps) {
   return (
     <article className={`metric ${direction ?? ""}`}>
       <div><span>{label}</span>{direction === "up" ? <IconInflow aria-hidden="true" /> : direction === "down" ? <IconOutflow aria-hidden="true" /> : <span className="metric-rule" />}</div>
-      <strong>{value === 0 ? NO_FIGURE : <AnimatedNumber value={value} format={formatValue} />}</strong>
+      <strong>{value === 0 && !zeroIsReal ? NO_FIGURE : <AnimatedNumber value={value} format={formatValue} />}</strong>
       <small>{detail}</small>
     </article>
   );
