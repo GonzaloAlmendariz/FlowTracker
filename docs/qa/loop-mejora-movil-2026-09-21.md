@@ -63,7 +63,7 @@ nada sale como «arreglado» sin que quitarlo ponga algo en rojo.
 | E14 `viewport-fit=cover` | ☑ `9a626d6` — sin él las zonas seguras valían 0 |
 | E8 Panorama desalineado | ☐ no reproducido |
 | E9 «Pago del próximo» sin fecha | ☑ `c0dfca0` — cada casilla dice su fecha; «Más adelante» |
-| E10 Barrido de pulido, ruta por ruta | **◐ EN CURSO** — 13 rutas, la última `4419b98` |
+| E10 Barrido de pulido, ruta por ruta | **◐ EN CURSO** — 15 rutas, la última `441c55a` |
 
 ## SIGUIENTE: E10 — barrido de pulido, una ruta por tick
 
@@ -310,6 +310,24 @@ libro real no daba: «1 movimiento · 1 días activos» en Inicio › Calendario
    `page.reload()`. Los dos checks anteriores que mutan el libro sí
    recargaban; éste no, y por eso mintió.
 
+### `#analisis/ingresos-margen` — REVISADA Y LIMPIA, NO LA REHAGAS
+
+Cada panel se niega con su motivo —«Se necesitan meses completos con ingreso
+registrado»— y los pies no prometen de más («no presume que una fuente sea
+estable, insegura o repetible»). Es la ruta mejor construida del barrido. No
+se tocó nada y no hay que volver.
+
+### `#analisis/ritmo-fechas` — CERRADA, `441c55a`, NO LA REHAGAS
+
+«FECHAS DE MAYOR GASTO» mostraba cuántas filas decide pintar el gráfico de
+abajo: `spendingDayConcentration` corta en siete, así que con siete o más
+días la casilla habría dicho «6» para siempre. Ahora dice la fecha del día
+más caro y qué parte del gasto se fue ahí.
+
+**La lección:** una casilla cuyo valor cambia si cambias el `maxRows` de un
+gráfico no mide dinero, mide la configuración. Sospechar de todo conteo cuyo
+tope lo fija la vista.
+
 **Queda anotado, sin cerrar:** esa ruta abre con un párrafo de instrucciones
 («Organiza primero categorías amplias y, dentro de ellas…», `taxonomy-intro`
 en `Planner.tsx:91`). Es un bloque de consejo, y su estándar los prohíbe.
@@ -394,7 +412,7 @@ npx --yes wrangler@4.113.0 d1 execute flowtracker-sync --remote \
 - Cadena de paddings a 390 en Crédito: 16 + 24 + 16 + 16 = **72 por lado**.
 - Tira de subpestañas en Análisis a 390: **449 → 390**; su contenido mide 939.
 - Suites: **846 unitarias** en 70 archivos, **39 del relay**. `qa:phone` **23
-  checks**, `qa:behavior` **62**, `qa:kit` **31**, `qa:a11y` **118**, `qa:empty` **5**, `qa:respiro` 1.
+  checks**, `qa:behavior` **63**, `qa:kit` **31**, `qa:a11y` **118**, `qa:empty` **5**, `qa:respiro` 1.
 - `#gastos/movimientos` a 402 con su documento real: primer gasto y=1065 →
   **765**; cabecera 412 → 253; grupo vacío 210 → 69.
 - Botón deshabilitado, contraste compuesto: **1.0 en claro** y 15.86 en oscuro
