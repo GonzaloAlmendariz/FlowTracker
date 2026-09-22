@@ -5442,6 +5442,29 @@ html[data-text-zoom="high"] .dialog-actions > span { grid-column: 1; }
      desvanecido vuelve a caer donde se ve. */
   .main-content > .compact-subtabs { max-width: 100vw; }
 
+  /* Las cifras de cabecera, en DOS columnas. Con la pista de 192 px sólo
+     entraba una por fila y las tres se apilaban: la cabecera medía 412 px y
+     el primer gasto empezaba en y=1065 de una pantalla de 874 — había que
+     pasar una pantalla entera de resúmenes para ver el propio gasto. En el
+     teléfono se registra y se revisa, así que lo propio de la ruta tiene
+     que entrar en la primera pantalla. */
+  .domain-kpis { grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr)); gap: var(--space-2); }
+  .domain-kpis .kpi-tile { padding: var(--space-3); }
+
+  /* Un grupo VACÍO no puede ocupar más que la lista que sí tiene datos.
+     Medido con su documento real en #gastos/movimientos a 402: «GASTOS
+     FIJOS» sin un solo movimiento medía 210 px —marca, título y dos líneas
+     de explicación— mientras el único gasto real del mes empezaba en y=906
+     de una pantalla de 874. El grupo vacío ya tiene su encabezado encima
+     diciendo de qué grupo se trata, así que la marca y el párrafo repiten
+     en 210 px lo que el rótulo ya dijo. En el teléfono el vacío se declara
+     en una línea; la explicación larga se queda en la laptop, donde sobra
+     alto. */
+  .expense-group .empty-state { min-height: 0; padding-block: var(--space-3); gap: var(--space-2); }
+  .expense-group .empty-state .empty-state-mark,
+  .expense-group .empty-state > p,
+  .expense-group .empty-state .empty-state-copy > p { display: none; }
+
   .panel-body { padding-inline: var(--space-3); }
   .credit-card { padding: var(--space-3); }
   .shared-credit-line { padding: var(--space-3); }
