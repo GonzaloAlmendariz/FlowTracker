@@ -63,7 +63,7 @@ nada sale como «arreglado» sin que quitarlo ponga algo en rojo.
 | E14 `viewport-fit=cover` | ☑ `9a626d6` — sin él las zonas seguras valían 0 |
 | E8 Panorama desalineado | ☐ no reproducido |
 | E9 «Pago del próximo» sin fecha | ☑ `c0dfca0` — cada casilla dice su fecha; «Más adelante» |
-| E10 Barrido de pulido, ruta por ruta | **◐ EN CURSO** — 54 rutas, la última `715dd7a`; su lista de huecos, cerrada |
+| E10 Barrido de pulido, ruta por ruta | **◐ EN CURSO** — 56 rutas, la última de su reporte visual del teléfono |
 
 ## SIGUIENTE: E10 — barrido de pulido, una ruta por tick
 
@@ -482,7 +482,23 @@ qué; la preferencia guardada no se toca. **Falso positivo descartado de
 camino:** el tipo de cambio manual NO está inerte con la vista en «Solo PEN»
 —`views.ts:368` lo usa para la línea compartida de su Visa Oro, en dólares—.
 
-**SIGUIENTE:** seguir el barrido E10 por `#settings/cuenta` y
+`0b0e73c` — el aviso de RESTABLECER no decía cuánto se pierde, mientras el de
+RESTAURAR sí: más información en el acto menos peligroso.
+
+**SU REPORTE VISUAL DEL TELÉFONO, 2026-09-22:** «las tarjetas en la app del
+teléfono no se ven centradas y las fechas están muy distantes la una de la
+otra». Las dos ciertas y medidas:
+- La tarjeta activa medía **300 px en un visor de 370**, con 50 px muertos a
+  la derecha (`width: var(--kit-card-track)` de `.money-card` clavándola
+  aunque esté posicionada con sus cuatro lados). Uso del visor 81% → 94%.
+- En las fechas de Crédito: **12 px dentro de una entrada, 17 entre dos** —
+  el ojo no las separaba. Ahora 4 y 25, con la fila igual de alta.
+- **LECCIÓN:** el primer check medía el MONTÓN entero y cuántas vecinas se ven
+  depende del índice del carrusel: −10 en el gate y 4 en la sonda. Un check
+  que da otro número en cada corrida no vigila nada.
+
+**SIGUIENTE:** barrer la PROXIMIDAD INVERTIDA en el resto de listas —es una
+familia, no un caso— y seguir por `#settings/cuenta` y
 `#settings/datos-respaldo`, o el (8) con su forma segura —una acción «registrarla
 ahora» en la recurrencia, NUNCA automática, porque «nada se postea solo» es
 decisión suya del 2026-09-19—. Preguntarle antes.
