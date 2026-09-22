@@ -63,7 +63,7 @@ nada sale como «arreglado» sin que quitarlo ponga algo en rojo.
 | E14 `viewport-fit=cover` | ☑ `9a626d6` — sin él las zonas seguras valían 0 |
 | E8 Panorama desalineado | ☐ no reproducido |
 | E9 «Pago del próximo» sin fecha | ☑ `c0dfca0` — cada casilla dice su fecha; «Más adelante» |
-| E10 Barrido de pulido, ruta por ruta | **◐ EN CURSO** — 49 rutas, la última `f1d535b` |
+| E10 Barrido de pulido, ruta por ruta | **◐ EN CURSO** — 50 rutas, la última `be3377d` |
 
 ## SIGUIENTE: E10 — barrido de pulido, una ruta por tick
 
@@ -74,7 +74,8 @@ este orden, UNA ruta por tick y con datos REALES suyos:
 ~~`#analisis/tendencias` con meses cerrados~~ ☑ `1aa6590` ·
 ~~`#gastos/movimientos` con reembolsos y repartos~~ ☑ `f20867c` ·
 ~~`#analisis/compras` con seis meses sembrados~~ ☑ `f1d535b` ·
-**los conteos impresos con decimales ← SIGUIENTE** · `#settings/*`
+~~los conteos impresos con decimales~~ ☑ `be3377d` ·
+**PARADO: espera su decisión sobre las cuotas del hogar (abajo)** · `#settings/*`
 
 En cada una, y en ese orden de importancia:
 
@@ -362,6 +363,35 @@ derrumbe y era el día en que empezó a registrar. `netWorthCompositionTrend`
 gana `observed` desde el ancla más temprana de cuentas, tarjetas O préstamos
 —una tarjeta basta para que haya balance—. Con esto, ninguna serie de
 Análisis presenta ya como cero los meses en que la app no sabía nada.
+
+### PREGUNTA SUYA ABIERTA, 2026-09-22 — el gasto de la casa pagado en cuotas
+
+Textual: «la lavadora que pago a cuotas es un gasto de la casa que se pagó con
+mi tarjeta, ¿cómo se evalúa eso?».
+
+**Medido en el código, no supuesto.** `addHouseholdAdvance`
+(`src/state/store.ts:616`) **no tiene campo `installments`**, y `App.tsx:417`
+no le pasa `form.installmentCount`. El diálogo sí ofrece las dos cosas a la
+vez —el selector de cuotas con tarjeta y «Sí, es de la casa»—, así que se
+puede declarar 12 cuotas y la app **descarta el 12 en silencio**.
+
+Consecuencias exactas:
+
+1. **Su tarjeta.** La pierna privada sale sin plan, y `cardCharges`
+   (`selectors.ts:266`) sólo amortiza con `plan.count > 1`: los S/ 1,800
+   enteros caen en el estado de cuenta de la compra. Crédito › Compromisos
+   le pide S/ 1,800 el mes que viene cuando el banco le cobrará una cuota.
+2. **El ciclo de la casa.** La pierna compartida es un gasto de la caja con
+   la fecha de compra, así que el ciclo registra S/ 1,800 de golpe y
+   `householdFunding` calcula «le toca poner» de ese mes sobre la lavadora
+   entera.
+3. **Su posición** sube S/ 1,800 el mismo día: la casa «le debe» la lavadora
+   completa — el marco que él rechazó, amplificado.
+
+**La bifurcación, y es suya:** lo que la casa CONSUMIÓ hoy son S/ 1,800
+(devengado), y la plata que la casa necesita poner fluye en 12 meses por su
+tarjeta (caja). El producto ya distingue devengado de caja en otros sitios.
+NO tocar esto hasta que él elija.
 
 ### `#analisis/compras` con seis meses sembrados — CERRADA, `f1d535b`, NO LA REHAGAS
 
