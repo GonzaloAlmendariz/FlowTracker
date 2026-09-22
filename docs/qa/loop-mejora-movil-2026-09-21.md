@@ -63,15 +63,15 @@ nada sale como «arreglado» sin que quitarlo ponga algo en rojo.
 | E14 `viewport-fit=cover` | ☑ `9a626d6` — sin él las zonas seguras valían 0 |
 | E8 Panorama desalineado | ☐ no reproducido |
 | E9 «Pago del próximo» sin fecha | ☑ `c0dfca0` — cada casilla dice su fecha; «Más adelante» |
-| E10 Barrido de pulido, ruta por ruta | **◐ EN CURSO** — `#gastos/movimientos` cerrada en `22683e1` |
+| E10 Barrido de pulido, ruta por ruta | **◐ EN CURSO** — `22683e1` movimientos, `dc6131e` categorías |
 
 ## SIGUIENTE: E10 — barrido de pulido, una ruta por tick
 
 Ya no quedan defectos reportados sin cerrar. El encargo pasa a pulido, en
 este orden, UNA ruta por tick y con datos REALES suyos:
 
-~~`#gastos/movimientos`~~ ☑ `22683e1` · **`#gastos/categorias` ← SIGUIENTE** ·
-`#gastos/presupuesto` · `#ingresos/movimientos` · `#ingresos/recurrentes` ·
+~~`#gastos/movimientos`~~ ☑ `22683e1` · ~~`#gastos/categorias`~~ ☑ `dc6131e` ·
+**`#gastos/presupuesto` ← SIGUIENTE** · `#ingresos/movimientos` · `#ingresos/recurrentes` ·
 `#cuentas/resumen` · `#cuentas/medios` · `#metas` · `#credito/compromisos` ·
 `#credito/prestamos` · `#analisis/*` · `#settings/*`
 
@@ -118,6 +118,28 @@ arreglo de la rejilla mide 939, sin el del vacío 936, contra un visor de 844.
 **La lección, y aplica a todo el barrido:** el desglose por franjas es lo que
 convirtió «hay que bajar mucho» en «210 px los gasta un bloque vacío». Sin
 él, la reparación se habría ido a recortar paddings de tres sitios.
+
+### `#gastos/categorias` — CERRADA, `dc6131e`, NO LA REHAGAS
+
+Las NUEVE subcategorías decían el mismo texto en su única línea secundaria:
+«Subcategoría de gasto». Ahora dicen cuántos movimientos las usan, que es el
+hecho que decide si pueden retirarse. `categoryUsageCounts` en
+`src/data/selectors.ts` cuenta sobre todo el libro y SIN mes a propósito: la
+pantalla no elige periodo. Sujeto por 4 pruebas unitarias
+(`category-usage.test.ts`) y por `taxonomy-row-declares-usage` en
+`scripts/behavior-smoke.mjs`, que exige que la línea VARÍE entre filas —una
+aserción sobre una sola fila la pasaría un texto constante—.
+
+**La lección:** un texto CONSTANTE en todas las filas de una lista es un
+defecto medible, no una impresión. La cifra es «cuántos valores distintos
+hay en esa línea»: si es 1 con nueve filas, esa línea no está diciendo nada.
+Vale la pena buscarlo en cada ruta del barrido.
+
+**Queda anotado, sin cerrar:** esa ruta abre con un párrafo de instrucciones
+(«Organiza primero categorías amplias y, dentro de ellas…», `taxonomy-intro`
+en `Planner.tsx:91`). Es un bloque de consejo, y su estándar los prohíbe.
+Antes de quitarlo hay que contar cuántas rutas tienen uno: si es el patrón,
+la decisión es de conjunto y no de una ruta.
 
 ## E9 — CERRADA, commit `c0dfca0`, NO LA REHAGAS
 
@@ -196,8 +218,8 @@ npx --yes wrangler@4.113.0 d1 execute flowtracker-sync --remote \
 
 - Cadena de paddings a 390 en Crédito: 16 + 24 + 16 + 16 = **72 por lado**.
 - Tira de subpestañas en Análisis a 390: **449 → 390**; su contenido mide 939.
-- Suites: **818 unitarias** en 64 archivos, **39 del relay**. `qa:phone` **22
-  checks**, `qa:empty` 4, `qa:respiro` 1.
+- Suites: **822 unitarias** en 65 archivos, **39 del relay**. `qa:phone` **22
+  checks**, `qa:behavior` **54**, `qa:empty` 4, `qa:respiro` 1.
 - `#gastos/movimientos` a 402 con su documento real: primer gasto y=1065 →
   **765**; cabecera 412 → 253; grupo vacío 210 → 69.
 - Botón deshabilitado, contraste compuesto: **1.0 en claro** y 15.86 en oscuro
