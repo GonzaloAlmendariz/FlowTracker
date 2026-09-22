@@ -613,10 +613,18 @@ export interface GoalView {
   targetLabel: string;
   monthlyNeededMinor?: Minor; // to reach the target by targetDate
   monthlyNeededLabel?: string; // to reach the target by targetDate
+  /** Lo que falta para el objetivo, que es lo que se dice cuando la fecha pasó. */
+  remainingMinor?: Minor;
+  remainingLabel?: string;
   /* Una meta atada al gasto no tiene un número pactado: su cifra SE MUEVE con
      lo que gastes. La fila tiene que poder decirlo, o el objetivo parecería
      una cantidad acordada que cambió sola. */
   monthsOfExpenses?: number;
+  /* La fecha YA PASÓ y la meta sigue sin completarse. Sin esto, la pantalla
+     decía «necesitas S/ 2,500.00/mes para el 15 jul. 2026» estando a 22 de
+     setiembre: `monthsUntil` recorta a un mes cualquier fecha vencida, así
+     que un plazo perdido se leía como un plazo de treinta días. */
+  overdue?: boolean;
 }
 
 const monthsUntil = (targetDate: string, today: string): number => {
@@ -631,7 +639,11 @@ export const goalViews = (doc: ProfileDocument, today = todayISO()): GoalView[] 
     const reservedMinor = p?.reservedMinor ?? 0;
     const targetMinor = p?.targetMinor ?? 0;
     const remaining = Math.max(0, targetMinor - reservedMinor);
-    const monthlyNeededMinor = g.targetDate && remaining > 0 ? Math.round(remaining / monthsUntil(g.targetDate, today)) : undefined;
+    const overdue = Boolean(g.targetDate && remaining > 0 && compareISO(g.targetDate, today) < 0);
+    /* Con la fecha vencida no hay cuota mensual que proponer: lo que queda no
+       se reparte en un plazo que ya terminó. La fila dice cuánto falta y
+       desde cuándo, y quien decida una fecha nueva la pone. */
+    const monthlyNeededMinor = g.targetDate && remaining > 0 && !overdue ? Math.round(remaining / monthsUntil(g.targetDate, today)) : undefined;
     const monthlyNeededLabel = monthlyNeededMinor == null ? undefined : formatMoney(monthlyNeededMinor, g.currency);
     return {
       id: g.id,
@@ -651,7 +663,10 @@ export const goalViews = (doc: ProfileDocument, today = todayISO()): GoalView[] 
       targetLabel: formatMoney(targetMinor, g.currency),
       monthlyNeededMinor,
       monthlyNeededLabel,
-      monthsOfExpenses: g.targetMode === "monthsOfExpenses" ? g.monthsOfExpenses : undefined
+      monthsOfExpenses: g.targetMode === "monthsOfExpenses" ? g.monthsOfExpenses : undefined,
+      overdue,
+      remainingMinor: remaining,
+      remainingLabel: formatMoney(remaining, g.currency)
     };
   });
 
