@@ -16,6 +16,7 @@ import { FieldError, focusFirstInvalid } from "./FormFeedback";
 import { InlineDeleteConfirmation } from "./InlineDeleteConfirmation";
 import { DomainPanel, PanelHeading } from "./ProductPrimitives";
 import { RecurrencesView } from "./Recurrences";
+import { namesOfCounted } from "../data/format";
 
 const live = <T extends { deletedAt?: number; archived?: boolean }>(r: T): boolean => r.deletedAt == null && !r.archived;
 
@@ -57,6 +58,7 @@ export function IncomeView({ tab, doc, monthKey, transactions, categories, onAdd
     if (movement.currency === "PEN") bySrc.set(movement.categoryId, (bySrc.get(movement.categoryId) ?? 0) + Math.round(movement.amount * 100));
   }
   const sourceRows = [...bySrc.entries()].map(([id, amt]) => ({ id, source: srcMap.get(id), amt })).sort((a, b) => b.amt - a.amt);
+  const fuentesVivas = doc.incomeSources.filter(live);
 
   if (tab === "categorias") return <FlowTaxonomyWorkspace domain="Ingresos"><SourceEditor doc={doc} /></FlowTaxonomyWorkspace>;
   if (tab === "recurrentes") return <RecurrencesView doc={doc} type="income" />;
@@ -65,7 +67,7 @@ export function IncomeView({ tab, doc, monthKey, transactions, categories, onAdd
     <div className="domain-view" id="income-panel" role="tabpanel" aria-label="Movimientos de Ingresos">
       <div className="domain-kpis">
         <KpiTile label="Ingreso del mes" value={factOr(incomeTotal !== 0, formatMoney(incomeTotal, "PEN"))} detail={sourceRows.length ? `${sourceRows.length} ${sourceRows.length === 1 ? "fuente" : "fuentes"} con movimiento` : "Aún no registras ningún ingreso este mes"} />
-        <KpiTile label="Fuentes activas" value={String(doc.incomeSources.filter(live).length)} detail="Sueldo, freelance, extras…" />
+        <KpiTile label="Fuentes activas" value={String(fuentesVivas.length)} detail={namesOfCounted(fuentesVivas.map((source) => source.name), "Todavía no declaras ninguna fuente")} />
       </div>
       <div className="domain-cols">
         <DomainPanel className="income-panel">

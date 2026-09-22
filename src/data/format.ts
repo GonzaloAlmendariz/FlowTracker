@@ -40,3 +40,22 @@ export const financialMonthLabel = (monthKey: string, startDay: number): string 
   const range = financialMonthRange(monthKey, startDay);
   return `${dayMonthLabel(range.startDate)} – ${dayMonthLabel(range.endDate)}`;
 };
+
+/* Los NOMBRES de lo que se cuenta, en lugar de ejemplos inventados.
+ *
+ * Tres casillas de conteo —fuentes de ingreso, medios de pago, préstamos—
+ * llevaban debajo una lista de ejemplos hipotéticos: «Sueldo, freelance,
+ * extras…», «Billeteras, transferencias, efectivo…», «Vehicular,
+ * hipotecario, personal…». Con dos fuentes declaradas, la casilla decía «2»
+ * y justo debajo nombraba tres cosas que no eran las suyas: la línea tenía
+ * forma de dato y era decorado. El renglón que acompaña a un conteo puede
+ * decir QUÉ se contó, y es lo único que ese conteo no dice por sí solo.
+ *
+ * Se nombran hasta tres y el resto se resume: una casilla no es una lista,
+ * y con diez medios declarados la línea no puede crecer sin fin. */
+export const namesOfCounted = (names: string[], whenEmpty: string): string => {
+  const named = names.map((name) => name.trim()).filter(Boolean);
+  if (!named.length) return whenEmpty;
+  const shown = named.slice(0, 3).join(" · ");
+  return named.length > 3 ? `${shown} · +${named.length - 3} más` : shown;
+};
