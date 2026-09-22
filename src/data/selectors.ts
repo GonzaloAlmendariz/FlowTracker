@@ -1148,13 +1148,23 @@ export const householdCyclePlan = (
   const previousCycle = financialMonthKeyOf(addDays(range.startDate, -1), startDay);
   const previous = (doc.householdPlan ?? []).filter(isLive).filter((line) => line.cycle === previousCycle);
 
-  const spentByRule = new Map<string, Minor>();
   let spentMinor = 0;
   for (const m of movementsForMonth(doc, cycle)) {
     if (m.kind !== "expense" || movementCurrency(doc, m) !== currency) continue;
-    const amountMinor = m.refundOf ? -m.amountMinor : m.amountMinor;
-    spentMinor += amountMinor;
-    if (m.recurringRuleId) spentByRule.set(m.recurringRuleId, (spentByRule.get(m.recurringRuleId) ?? 0) + amountMinor);
+    spentMinor += m.refundOf ? -m.amountMinor : m.amountMinor;
+  }
+  /* Lo registrado por regla sale de `movementsMeetingRule`, la MISMA vara que
+     usa el panel de fechas. Antes esto miraba sólo `recurringRuleId` y las
+     dos pantallas se contradecían: el panel daba el alquiler por pagado y el
+     plan, justo encima, lo daba por registrar. Nada se postea solo, así que
+     el vínculo sólo existe si el gasto se registró DESDE la recurrencia. */
+  const spentByRule = new Map<string, Minor>();
+  for (const rule of (doc.recurringRules ?? []).filter(isLive)) {
+    if (rule.type !== "expense") continue;
+    const suma = movementsMeetingRule(doc, rule, range)
+      .filter((m) => movementCurrency(doc, m) === currency)
+      .reduce((total, m) => total + ((m as ExpenseMovement).refundOf ? -m.amountMinor : m.amountMinor), 0);
+    if (suma !== 0) spentByRule.set(rule.id, suma);
   }
 
   const lines: HouseholdPlanReading[] = saved.map((line) => ({
@@ -1615,6 +1625,34 @@ export interface UpcomingDue {
 // A rule counts as met when a movement of the same kind and amount exists within the
 // window around its date — deliberately loose, because somebody paying the rent a day
 // early should not be nagged, and a wrong "unpaid" is worse than a missing one.
+/* Los movimientos del ciclo que CUMPLEN una regla recurrente.
+ *
+ * Una sola vara para una sola pregunta —«¿esto ya se registró este ciclo?»—
+ * porque había dos y se contradecían en la misma pantalla: en Hogar ›
+ * Acuerdos, el panel de fechas daba el alquiler por pagado (coincide la
+ * categoría y el monto) mientras el plan, justo encima, decía «Todavía sin
+ * registrar» porque sólo miraba el vínculo `recurringRuleId`. La misma regla,
+ * el mismo mes, dos respuestas.
+ *
+ * Dos pruebas, en orden de confianza, las dos acotadas al ciclo:
+ *  1. Un gasto ATADO a la regla lo dice explícitamente, sea cual sea su monto.
+ *     Es lo que escribe `postRecurrence`.
+ *  2. Un gasto de la MISMA CATEGORÍA y el MISMO MONTO dentro del ciclo. Sin
+ *     ella, registrar el alquiler a mano desde Gastos —que es como se hace
+ *     hoy, porque nada se postea solo— deja la regla eternamente «sin
+ *     registrar».
+ * La tercera prueba de `upcomingDues` —mismo monto cerca de la fecha, sin
+ * categoría— depende de su ventana de gracia y se queda allí. */
+export const movementsMeetingRule = (
+  doc: ProfileDocument,
+  rule: RecurringRule,
+  cycle: { startDate: string; endDate: string }
+): Movement[] => liveMovements(doc).filter((m) => {
+  if (m.kind !== "expense" || !isWithinRange(m.date, cycle)) return false;
+  if (m.recurringRuleId === rule.id) return true;
+  return Boolean(rule.categoryId) && m.categoryId === rule.categoryId && m.amountMinor === rule.amountMinor;
+});
+
 export const upcomingDues = (
   doc: ProfileDocument,
   today = todayISO(),
@@ -1652,12 +1690,12 @@ export const upcomingDues = (
      *    categoría ni vínculo.
      */
     const cycle = financialMonthRange(financialMonthKeyOf(dueOn, doc.preferences.startDayOfMonth ?? 1), doc.preferences.startDayOfMonth ?? 1);
-    const met = liveMovements(doc).some((m) => {
-      if (m.kind !== "expense") return false;
-      if (m.recurringRuleId === rule.id) return isWithinRange(m.date, cycle);
-      if (rule.categoryId && m.categoryId === rule.categoryId && m.amountMinor === rule.amountMinor) return isWithinRange(m.date, cycle);
-      return m.amountMinor === rule.amountMinor && compareISO(m.date, from) >= 0 && compareISO(m.date, to) <= 0;
-    });
+    /* Las dos primeras pruebas viven en `movementsMeetingRule`, compartidas
+       con el plan del hogar: tenerlas por duplicado fue lo que hizo que las
+       dos pantallas contestaran distinto. La tercera es de aquí. */
+    const met = movementsMeetingRule(doc, rule, cycle).length > 0
+      || liveMovements(doc).some((m) => m.kind === "expense"
+        && m.amountMinor === rule.amountMinor && compareISO(m.date, from) >= 0 && compareISO(m.date, to) <= 0);
     if (met) continue;
     const daysAway = Math.round((localNoon(dueOn).getTime() - localNoon(today).getTime()) / 86_400_000);
     if (daysAway > daysAhead) continue;
