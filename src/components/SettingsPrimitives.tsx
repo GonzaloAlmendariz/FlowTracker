@@ -60,6 +60,12 @@ export interface DataResilienceWorkspaceProps<T> {
    *  la casa—: con un solo perfil, como el de Gonzalo, la frase afirmaba dos
    *  que no existen. */
   profileCount: number;
+  /** Cuántos movimientos se van a perder al restablecer. El aviso de RESTAURAR
+   *  ya dice «{n} movimientos · reemplazará los datos actuales», y el de
+   *  restablecer —que es MÁS destructivo, porque no hay archivo del que
+   *  volver— no decía nada de lo que estaba en juego. La asimetría iba al
+   *  revés: más información en el acto menos peligroso. */
+  movementCount: number;
   onRestoreEverything: (file: File) => void;
   onInspectBackup: (file: File) => Promise<BackupInspection<T>>;
   onRestore: (data: T) => boolean;
@@ -474,7 +480,7 @@ export function ProfilesInstrument({ profiles, activeProfileId, onCreate, onSwit
 }
 
 /** Complete local data-resilience workspace: export, inspected restore and safe reset. */
-export function DataResilienceWorkspace<T>({ onExport, onExportEverything, onRestoreEverything, onInspectBackup, onRestore, onReset, initialPreview, profileCount }: DataResilienceWorkspaceProps<T>) {
+export function DataResilienceWorkspace<T>({ onExport, onExportEverything, onRestoreEverything, onInspectBackup, onRestore, onReset, initialPreview, profileCount, movementCount }: DataResilienceWorkspaceProps<T>) {
   const importInput = useRef<HTMLInputElement>(null);
   const fullInput = useRef<HTMLInputElement>(null);
   const importTrigger = useRef<HTMLButtonElement>(null);
@@ -573,7 +579,7 @@ export function DataResilienceWorkspace<T>({ onExport, onExportEverything, onRes
           <InlineDeleteConfirmation
             ariaLabel="Confirmar restablecimiento local"
             title="¿Restablecer este perfil?"
-            detail="Se sustituirán sus datos y preferencias por el conjunto inicial. Esta acción no afecta otros perfiles."
+            detail={`Se sustituirán ${movementCount === 1 ? "su único movimiento" : `sus ${movementCount} movimientos`} y sus preferencias por el conjunto inicial. Exporta un respaldo antes si quieres poder volver. Esta acción no afecta otros perfiles.`}
             confirmLabel="Restablecer perfil"
             onCancel={cancelReset}
             onConfirm={confirmReset}

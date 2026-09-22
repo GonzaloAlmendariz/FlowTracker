@@ -2142,6 +2142,7 @@ function SettingsView({ tab, document, motion, compact, theme, startDayOfMonth, 
             onRestore={onRestore}
             onReset={onReset}
             profileCount={profiles.length}
+            movementCount={document.movements.filter((movement) => movement.deletedAt == null).length}
           />
         </>
       )}
