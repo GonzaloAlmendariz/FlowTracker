@@ -530,6 +530,40 @@ try {
      «0000». El modelo no guarda ningún número de tarjeta. Peor, el nombre
      NO se mostraba, así que las dos tarjetas Scotiabank de Gonzalo sólo se
      distinguían por el número inventado. */
+  /* El desglose de cada carril de una tarjeta SUMA su cabecera.
+     «Deuda actual» salía dentro del desglose con exactamente la misma cifra
+     que la cabecera del carril treinta píxeles más arriba, así que la fila
+     no sumaba nada: 273.74 no es 273.74 + 0 + 273.74. Sin ella, las
+     casillas descomponen la deuda, que es la identidad que el producto
+     promete: deuda = pago de este mes + próximo estado + lo de más
+     adelante. Se comprueba la SUMA, no la ausencia del rótulo: devolver la
+     casilla rompe la aritmética y eso es lo que importa. */
+  await page.goto(`${baseUrl}/#credito/resumen`, { waitUntil: "networkidle" });
+  await page.waitForTimeout(600);
+  const carriles = await page.evaluate(() => {
+    /* es-PE escribe «S/ 1,649.00»: la COMA separa los miles y el PUNTO los
+       decimales. Un parser escrito al revés convertía eso en «1.649.00» y
+       devolvía NaN, así que ese carril se caía del recorrido en silencio y
+       el check daba verde sobre el único que sí parseaba. */
+    const aMinor = (texto) => {
+      const limpio = (texto ?? "").replace(/[^\d.,-]/g, "").replaceAll(",", "");
+      if (!limpio || !/\d/.test(limpio)) return null;
+      const valor = Number(limpio);
+      return Number.isFinite(valor) ? Math.round(valor * 100) : null;
+    };
+    return [...document.querySelectorAll(".credit-currency-lane")].map((carril) => {
+      const cabecera = aMinor(carril.querySelector(".credit-currency-head span")?.textContent);
+      const partes = [...carril.querySelectorAll(".credit-figures > div")].map((casilla) => ({
+        rotulo: casilla.querySelector("span")?.textContent?.trim(),
+        minor: aMinor(casilla.querySelector("strong")?.textContent)
+      }));
+      return { cabecera, partes, suma: partes.reduce((total, parte) => total + (parte.minor ?? 0), 0) };
+    }).filter((carril) => carril.cabecera != null && carril.partes.length > 0);
+  });
+  record("credit-lane-figures-add-up-to-its-header",
+    carriles.length > 0 && carriles.every((carril) => carril.suma === carril.cabecera),
+    { carriles: carriles.length, muestra: carriles.slice(0, 3) });
+
   await page.goto(`${baseUrl}/#inicio/tarjetas`, { waitUntil: "networkidle" });
   await page.waitForTimeout(600);
   const carrusel = await page.evaluate(() => {
