@@ -18,7 +18,7 @@ import { store } from "../state/useStore";
 import { mergeRegistries } from "../sync/merge";
 import type { ProfileDocument, Registry } from "../data/model";
 import {
-  changePassword as cambiarClaveEnElServidor, clearSession, fetchRemote, loadSession, loginAccount, logoutAccount,
+  acceptInvitation, changePassword as cambiarClaveEnElServidor, clearSession, createInvitation, invitationLink, fetchRemote, loadSession, loginAccount, logoutAccount,
   mergeRemoteIntoLocal, pushRemote, registerAccount, saveSession,
   type AccountSession
 } from "./session";
@@ -103,6 +103,37 @@ class AccountController {
     this.session = renovada;
     saveSession(renovada);
     this.emit({ phase: "ready", email: renovada.email, message: "Contraseña cambiada. Las demás sesiones se cerraron." });
+  }
+
+  /** Crea una invitación a un espacio y devuelve su enlace. */
+  async invite(profileId: string, label: string): Promise<{ enlace: string; venceEl: number }> {
+    const sesion = this.session;
+    if (!sesion) throw new Error("Entra a tu cuenta para poder invitar.");
+    /* Se sincroniza ANTES: el relay sólo deja invitar a un espacio que ya
+       tiene documento, y uno recién creado todavía no ha subido. Sin esto el
+       botón fallaba justo en el caso más común, que es invitar al crearlo. */
+    await this.syncNow();
+    const invitacion = await createInvitation(sesion.token, profileId, label);
+    return { enlace: invitationLink(invitacion.token), venceEl: invitacion.expiresAt };
+  }
+
+  /** Acepta una invitación y deja el espacio visible en este aparato. */
+  async acceptInvitation(codigo: string): Promise<string> {
+    const sesion = this.session;
+    if (!sesion) throw new Error("Entra a tu cuenta para aceptar la invitación.");
+    const aceptada = await acceptInvitation(sesion.token, codigo);
+    /* Dar de alta el perfil en el registro local es lo que hace que se VEA.
+       Sin esto el documento baja, se guarda y no aparece en ningún selector,
+       porque los selectores sólo muestran lo que el registro nombra. */
+    store.adoptSharedProfile(aceptada.profileId, aceptada.label);
+    await this.syncNow();
+    return aceptada.label;
+  }
+
+  /** Deja dicho por qué falló una invitación, en el mismo sitio donde la
+   *  persona ya mira el estado de su cuenta. */
+  reportInvitationFailure(mensaje: string): void {
+    this.emit({ phase: "error", message: mensaje });
   }
 
   async logout(): Promise<void> {

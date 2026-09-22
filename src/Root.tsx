@@ -10,7 +10,7 @@
 import { lazy, Suspense, useEffect, useSyncExternalStore } from "react";
 import { account } from "./account/controller";
 import { AccountGate } from "./account/AccountGate";
-import { RESET_EVENT, takeResetToken } from "./account/session";
+import { RESET_EVENT, clearInvitationToken, takeInvitationToken, takeResetToken } from "./account/session";
 
 const App = lazy(() => import("./App"));
 
@@ -41,6 +41,29 @@ export function Root() {
     revisar();
     window.addEventListener(RESET_EVENT, revisar);
     return () => window.removeEventListener(RESET_EVENT, revisar);
+  }, [anonimo]);
+
+  /* Un enlace de invitación abierto CON sesión se acepta solo: el código lo
+     recogió `captureResetToken` al arrancar y aquí se canjea. Sin sesión no
+     se toca — el código espera en `sessionStorage` a que la puerta deje
+     entrar, y se canjea en cuanto haya cuenta. */
+  useEffect(() => {
+    if (anonimo) return;
+    let cancelado = false;
+    const canjear = () => {
+      const codigo = takeInvitationToken();
+      if (!codigo) return;
+      /* El código se limpia pase lo que pase —si no, un enlace vencido
+         reintentaría en bucle en cada render— pero el motivo NO se calla:
+         una invitación que falla en silencio deja a alguien esperando un
+         espacio que nunca va a aparecer. */
+      void account.acceptInvitation(codigo)
+        .catch((causa) => { if (!cancelado) account.reportInvitationFailure(causa instanceof Error ? causa.message : "No se pudo aceptar la invitación."); })
+        .finally(() => clearInvitationToken());
+    };
+    canjear();
+    window.addEventListener(RESET_EVENT, canjear);
+    return () => { cancelado = true; window.removeEventListener(RESET_EVENT, canjear); };
   }, [anonimo]);
 
   if (anonimo) return <AccountGate />;

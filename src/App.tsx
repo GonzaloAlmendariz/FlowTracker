@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useSyncExternalStore, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   IconBalance,
   IconCard,
@@ -105,6 +105,7 @@ import {
   tabsForRoute,
   type RouteId
 } from "./navigation";
+import { account } from "./account/controller";
 import { usePersonalSync } from "./sync/personal/usePersonalSync";
 import { MobileCapture, PersonalSyncSettings } from "./sync/personal/surfaces";
 import { HouseholdSyncSettings } from "./sync/household/surfaces";
@@ -1893,6 +1894,10 @@ function ExchangeRateRow({ rate, onChange }: { rate?: ManualFxRate; onChange: (r
 }
 
 function SettingsView({ tab, document, motion, compact, theme, startDayOfMonth, manualFxRate, setManualFxRate, currencies, currencyView, setCurrencyView, canCombine, setTheme, setMotion, setCompact, setStartDayOfMonth, onExport, onExportEverything, onRestoreEverything, onRestore, onReset, profiles, activeProfileId }: { tab: string; document: ProfileDocument; motion: boolean; compact: boolean; theme: "light" | "dark"; startDayOfMonth: number; manualFxRate?: ManualFxRate; setManualFxRate: (rate: ManualFxRate | undefined) => void; currencies: string[]; currencyView: string; setCurrencyView: (value: string) => void; canCombine: boolean; setTheme: (value: "light" | "dark") => void; setMotion: (value: boolean) => void; setCompact: (value: boolean) => void; setStartDayOfMonth: (value: number) => void; onExport: () => void; onExportEverything: () => void; onRestoreEverything: (file: File) => void; onRestore: (data: ProfileDocument) => boolean; onReset: () => boolean; profiles: Profile[]; activeProfileId: string }) {
+  /* Con cuenta hay dónde alojar un espacio compartido; sin ella, invitar no
+     tendría a qué apuntar, así que el botón ni siquiera aparece. */
+  const estadoCuenta = useSyncExternalStore(account.subscribe, account.getSnapshot, account.getSnapshot);
+  const cuentaActiva = estadoCuenta.phase !== "anonymous";
   const previewKey = financialMonthKeyOf(todayISO(), startDayOfMonth);
   const previewRange = financialMonthRange(previewKey, startDayOfMonth);
   /* El mismo rango que dibuja el selector de mes, con el mismo formato. Aquí
@@ -1918,6 +1923,7 @@ function SettingsView({ tab, document, motion, compact, theme, startDayOfMonth, 
           onSwitch={(profileId) => store.switchProfile(profileId)}
           onRename={(profileId, name) => store.upsertProfile({ id: profileId, name })}
           onSetAvatar={(profileId, avatar) => store.setProfileAvatar(profileId, avatar)}
+          onInvite={cuentaActiva ? (profileId, name) => account.invite(profileId, name).then((r) => r.enlace) : undefined}
         />
         <section className="paper-section route-surface settings-section">
           <SectionHeading eyebrow="FORMATO LOCAL" title="Reglas del perfil" />
