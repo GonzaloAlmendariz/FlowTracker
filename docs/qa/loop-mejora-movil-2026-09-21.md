@@ -63,7 +63,7 @@ nada sale como «arreglado» sin que quitarlo ponga algo en rojo.
 | E14 `viewport-fit=cover` | ☑ `9a626d6` — sin él las zonas seguras valían 0 |
 | E8 Panorama desalineado | ☐ no reproducido |
 | E9 «Pago del próximo» sin fecha | ☑ `c0dfca0` — cada casilla dice su fecha; «Más adelante» |
-| E10 Barrido de pulido, ruta por ruta | **◐ EN CURSO** — 17 rutas, la última `491f5dc` |
+| E10 Barrido de pulido, ruta por ruta | **◐ EN CURSO** — 19 rutas, la última `dc7efe0` |
 
 ## SIGUIENTE: E10 — barrido de pulido, una ruta por tick
 
@@ -355,10 +355,18 @@ punto ausente y sus tablas dicen «Sin dato».
 cuyas cifras sean TODAS cero, sobre las once rutas con gráfico. Salió éste y
 ninguno más.
 
-**Sigue abierto el mismo tema en otra serie:** «BALANCE PERSONAL · 12 MESES»
-dibuja S/ 0.00 en los once meses anteriores a su primer registro y luego cae
-a −2,670.25, que parece un derrumbe. `NetWorthHistoryChart` tiene su propia
-forma y no entró en este arreglo.
+**CERRADO TAMBIÉN el segundo caso, `dc7efe0`:** «BALANCE PERSONAL · 12 MESES»
+dibujaba once meses planos y luego la caída a −2,670.25, que se leía como un
+derrumbe y era el día en que empezó a registrar. `netWorthCompositionTrend`
+gana `observed` desde el ancla más temprana de cuentas, tarjetas O préstamos
+—una tarjeta basta para que haya balance—. Con esto, ninguna serie de
+Análisis presenta ya como cero los meses en que la app no sabía nada.
+
+### `#analisis/plan` — REVISADA Y LIMPIA, NO LA REHAGAS
+
+Las tres cifras dicen «—» con su motivo, los paneles vacíos indican dónde
+actuar («Define un presupuesto en Gastos → Presupuesto») y el gráfico de 12
+meses se niega con su base.
 
 **Queda anotado, sin cerrar:** esa ruta abre con un párrafo de instrucciones
 («Organiza primero categorías amplias y, dentro de ellas…», `taxonomy-intro`
@@ -443,7 +451,7 @@ npx --yes wrangler@4.113.0 d1 execute flowtracker-sync --remote \
 
 - Cadena de paddings a 390 en Crédito: 16 + 24 + 16 + 16 = **72 por lado**.
 - Tira de subpestañas en Análisis a 390: **449 → 390**; su contenido mide 939.
-- Suites: **850 unitarias** en 71 archivos, **39 del relay**. `qa:phone` **23
+- Suites: **853 unitarias** en 71 archivos, **39 del relay**. `qa:phone` **23
   checks**, `qa:behavior` **64**, `qa:kit` **31**, `qa:a11y` **118**, `qa:empty` **5**, `qa:respiro` 1.
 - `#gastos/movimientos` a 402 con su documento real: primer gasto y=1065 →
   **765**; cabecera 412 → 253; grupo vacío 210 → 69.
