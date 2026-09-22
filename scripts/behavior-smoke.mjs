@@ -299,6 +299,33 @@ try {
      de la demo, un gasto de S/ 6.70 daba «92.9 meses · ≈ 2786 días» arriba y
      «Cobertura actual · Sin base» abajo. Se exige que las dos digan lo
      mismo: si una no tiene base, la otra tampoco anuncia una cifra. */
+  /* Una cuenta avisa de los movimientos anteriores a su saldo inicial.
+     `accountBalance` devuelve 0 antes del ancla —correcto: el saldo inicial
+     ya resume lo de antes— pero entonces esos movimientos no salen en NINGÚN
+     saldo fechado y la pantalla los sigue imprimiendo en su columna de
+     ingresos. En el libro de prueba de la demo, con las tres cuentas ancladas al
+     20 de setiembre y un ingreso del día 10, la tabla del día a día decía
+     «10 sep · Ingresos S/ 500.00 · Saldo S/ 0.00». Se siembra el caso y se
+     exige que la cuenta lo declare. */
+  await page.goto(`${baseUrl}/#cuentas/resumen`, { waitUntil: "networkidle" });
+  await page.waitForTimeout(400);
+  const antesDelAncla = await page.evaluate(() => {
+    const clave = "flowtracker.v3.profile." + JSON.parse(localStorage.getItem("flowtracker.v3.registry")).activeProfileId;
+    const doc = JSON.parse(localStorage.getItem(clave));
+    const cuenta = doc.accounts.find((a) => a.deletedAt == null);
+    if (!cuenta) return { sinCuenta: true };
+    const antes = cuenta.openingAsOf.slice(0, 8) + "01";
+    doc.movements.push({ kind: "income", id: "antes-del-ancla", amountMinor: 50000, date: antes, accountId: cuenta.id, sourceId: doc.incomeSources[0]?.id, createdAt: Date.now(), updatedAt: Date.now() });
+    localStorage.setItem(clave, JSON.stringify(doc));
+    return { cuenta: cuenta.name, ancla: cuenta.openingAsOf, fecha: antes };
+  });
+  await page.reload({ waitUntil: "networkidle" });
+  await page.waitForTimeout(600);
+  const avisa = await page.evaluate(() => [...document.querySelectorAll(".account-entity-row")]
+    .map((n) => n.innerText).filter((t) => /anterior(es)? al .*saldo inicial/i.test(t)).length);
+  record("account-flags-movements-before-its-opening", antesDelAncla.sinCuenta !== true && avisa >= 1,
+    { ...antesDelAncla, filasQueAvisan: avisa });
+
   await page.goto(`${baseUrl}/#analisis/indicadores`, { waitUntil: "networkidle" });
   await page.waitForTimeout(600);
   const cobertura = await page.evaluate(() => {

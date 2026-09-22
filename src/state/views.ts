@@ -9,6 +9,7 @@ import { compareISO, daysBetween, todayISO } from "../data/dates";
 import { dayMonthLabel, withDate } from "../data/format";
 import { dueDateForClose, lastStatementClose, cardOpeningDebtForCurrency,
   accountBalance,
+  movementsBeforeOpening,
   availableCredit,
   availableReal,
   balancesByCurrency,
@@ -73,6 +74,9 @@ export interface AccountView {
   availableMinor: Minor;
   balanceLabel: string;
   availableLabel: string;
+  openingAsOf: string;
+  /** Movimientos anteriores al ancla, invisibles en todo saldo fechado. */
+  strandedBeforeOpening: number;
 }
 
 export const accountViews = (doc: ProfileDocument, today = todayISO()): AccountView[] =>
@@ -99,7 +103,11 @@ export const accountViews = (doc: ProfileDocument, today = todayISO()): AccountV
       balanceMinor,
       availableMinor,
       balanceLabel: formatMoney(balanceMinor, a.currency),
-      availableLabel: formatMoney(availableMinor, a.currency)
+      availableLabel: formatMoney(availableMinor, a.currency),
+      openingAsOf: a.openingAsOf,
+      /* Cuántos movimientos quedan FUERA de todo saldo fechado por estar
+         antes del ancla de la cuenta. Ver `movementsBeforeOpening`. */
+      strandedBeforeOpening: movementsBeforeOpening(doc, a.id)
     };
   });
 
