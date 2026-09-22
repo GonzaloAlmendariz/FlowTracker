@@ -63,7 +63,7 @@ nada sale como «arreglado» sin que quitarlo ponga algo en rojo.
 | E14 `viewport-fit=cover` | ☑ `9a626d6` — sin él las zonas seguras valían 0 |
 | E8 Panorama desalineado | ☐ no reproducido |
 | E9 «Pago del próximo» sin fecha | ☑ `c0dfca0` — cada casilla dice su fecha; «Más adelante» |
-| E10 Barrido de pulido, ruta por ruta | **◐ EN CURSO** — 26 rutas, la última `8090d43` |
+| E10 Barrido de pulido, ruta por ruta | **◐ EN CURSO** — 27 rutas, la última `2a448b4` |
 
 ## SIGUIENTE: E10 — barrido de pulido, una ruta por tick
 
@@ -362,6 +362,21 @@ gana `observed` desde el ancla más temprana de cuentas, tarjetas O préstamos
 —una tarjeta basta para que haya balance—. Con esto, ninguna serie de
 Análisis presenta ya como cero los meses en que la app no sabía nada.
 
+### `#settings/telefono` — CERRADA, `2a448b4`, NO LA REHAGAS
+
+«Un archivo con los tres perfiles» con el tres escrito a mano, de cuando el
+modelo suponía tres espacios. Él tiene UNO. Ahora sale del registro.
+
+**DOS VECES ESTUVO MAL ESCRITO EL CHECK, y las dos son de método:**
+
+1. Lo escribí RECORTANDO el registro a un perfil, copiando los checks
+   anteriores. Pero la demo ya trae uno: los dos lados medían lo mismo y no
+   comprobaba nada. El estado que faltaba se conseguía AÑADIENDO. Antes de
+   copiar la forma de un check, mirar qué trae la semilla.
+2. Con tres perfiles la app pregunta qué espacio abrir antes de dibujar, así
+   que la ruta no existía y el check comparaba contra `undefined`. Hay que
+   elegir espacio primero — la misma lección de E7b, que ya costó un tick.
+
 ### `#settings/perfiles` — CERRADA, `8090d43`, NO LA REHAGAS
 
 «1 USD = S/ 3.5 · declarado el 2026-09-20»: el número interpolado crudo y la
@@ -558,7 +573,7 @@ npx --yes wrangler@4.113.0 d1 execute flowtracker-sync --remote \
 - Cadena de paddings a 390 en Crédito: 16 + 24 + 16 + 16 = **72 por lado**.
 - Tira de subpestañas en Análisis a 390: **449 → 390**; su contenido mide 939.
 - Suites: **860 unitarias** en 71 archivos, **39 del relay**. `qa:phone` **23
-  checks**, `qa:behavior` **70**, `qa:kit` **31**, `qa:a11y` **118**, `qa:empty` **5**, `qa:respiro` 1.
+  checks**, `qa:behavior` **71**, `qa:kit` **31**, `qa:a11y` **118**, `qa:empty` **5**, `qa:respiro` 1.
 - `#gastos/movimientos` a 402 con su documento real: primer gasto y=1065 →
   **765**; cabecera 412 → 253; grupo vacío 210 → 69.
 - Botón deshabilitado, contraste compuesto: **1.0 en claro** y 15.86 en oscuro
