@@ -627,6 +627,33 @@ try {
       && respaldoUno.perfiles === 1 && /tu perfil/.test(respaldoUno.frase ?? "") && !/\btres\b/.test(respaldoUno.frase ?? ""),
     { respaldoVarios, respaldoUno });
 
+  /* Una sola abreviatura de mes en toda la app.
+     `date-fns` con la locale `es` escribe «sep» —la forma de España— y el
+     propio `Intl` con `es-PE` escribe «set.», la de acá. La app usaba las
+     dos y el MISMO vencimiento se leía «venció el 20 sep» en Hogar ›
+     Resumen y «venció el 20 set.» en Hogar › Acuerdos. Se barre el texto
+     buscando la forma ajena. */
+  const mesesDeEspana = /\b(ene|abr|ago|sept?|dic)\b(?!\.)/i;
+  const abreviaturasAjenas = [];
+  for (const ruta of ["inicio/calendario", "credito/resumen", "credito/compromisos", "metas",
+    "analisis/tendencias", "analisis/indicadores", "analisis/ritmo-fechas", "gastos/recurrentes"]) {
+    await page.goto(`${baseUrl}/#${ruta}`, { waitUntil: "networkidle" });
+    await page.waitForTimeout(400);
+    const hallados = await page.evaluate((patron) => {
+      const re = new RegExp(patron, "i");
+      const out = new Set();
+      for (const n of document.querySelectorAll(".main-content *")) {
+        if (n.children.length) continue;
+        const t = (n.textContent ?? "").trim();
+        if (t && t.length < 40 && re.test(t)) out.add(t.slice(0, 40));
+      }
+      return [...out];
+    }, mesesDeEspana.source);
+    for (const texto of hallados) abreviaturasAjenas.push({ ruta, texto });
+  }
+  record("one-short-month-abbreviation", abreviaturasAjenas.length === 0,
+    abreviaturasAjenas.length ? abreviaturasAjenas.slice(0, 8) : "Ninguna abreviatura de mes ajena a es-PE en 8 rutas.");
+
   const enIso = [];
   for (const ruta of ["settings/perfiles", "cuentas/resumen", "credito/resumen", "inicio/tarjetas", "metas"]) {
     await page.goto(`${baseUrl}/#${ruta}`, { waitUntil: "networkidle" });

@@ -490,8 +490,11 @@ export interface CommitmentsView {
 }
 
 const commitmentMonthLabel = new Intl.DateTimeFormat("es-PE", { month: "short", year: "2-digit" });
+/* El punto NO se quita. Era la tercera forma de abreviar un mes en la misma
+   app —«sep» de date-fns, «set.» de es-PE y «set» de aquí— para el mismo mes
+   y a veces en la misma pantalla. Se conserva la del país, con su punto. */
 const monthLabelOf = (monthKey: string): string =>
-  withDate(commitmentMonthLabel, `${monthKey}-01`).replace(".", "");
+  withDate(commitmentMonthLabel, `${monthKey}-01`);
 
 export const commitmentsView = (doc: ProfileDocument, horizonMonths = 12, today = todayISO()): CommitmentsView => {
   const fromMonth = today.slice(0, 7);
