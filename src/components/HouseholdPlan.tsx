@@ -14,7 +14,7 @@ import { useState } from "react";
 import { store } from "../state/useStore";
 import { formatMoney, parseMoneyToMinor, NO_FIGURE } from "../data/money";
 import { dayMonthLabel } from "../data/format";
-import { SectionHeading } from "./ProductPrimitives";
+import { SectionHeading, Toggle } from "./ProductPrimitives";
 import { FieldError, focusFirstInvalid } from "./FormFeedback";
 import type { HouseholdCyclePlan, HouseholdFunding, HouseholdPlanReading } from "../data/selectors";
 
@@ -138,16 +138,16 @@ function PlanLine({ line, cycle, currency }: { line: HouseholdPlanReading; cycle
   return (
     <li className="household-plan-line" data-included={line.included ? "true" : "false"} data-draft={line.draft ? "true" : undefined}>
       <div className="household-plan-line-head">
-        <button
-          type="button"
-          role="switch"
-          aria-checked={line.included}
-          className="household-plan-toggle"
-          onClick={() => guardar({ included: !line.included })}
-          aria-label={`${line.label}: ${line.included ? "entra este ciclo" : "no entra este ciclo"}`}
-        >
-          <span aria-hidden="true">{line.included ? "✓" : "—"}</span>
-        </button>
+        {/* El interruptor de la casa, no uno a medida. Era un recuadro con «✓»
+            o «—» dentro: se leía como una casilla de verificación y no como un
+            interruptor, y él pidió expresamente «switch elegante» para lo que
+            entra y no entra cada ciclo. El de la app ya resuelve la pista, el
+            pulgar y el área tocable de 44 por fuera de la píldora. */}
+        <Toggle
+          checked={line.included}
+          onChange={(value) => guardar({ included: value })}
+          label={`${line.label}: ${line.included ? "entra este ciclo" : "no entra este ciclo"}`}
+        />
         <strong>{line.label}</strong>
         <span className="household-plan-amount">{formatMoney(line.plannedMinor, currency)}</span>
         <button type="button" className="button-secondary" onClick={() => setEditing(!editing)} aria-expanded={editing}>

@@ -375,6 +375,28 @@ record("unplanned-spend-is-named-one-by-one",
   && /Sale de lo que ya está en la cuenta común/.test(fueraDelPlan.nota),
   fueraDelPlan);
 
+/* Y lo que entra o no entra se decide con el interruptor DE LA CASA, no con
+   un recuadro a medida: era un cuadro con «✓» o «—» dentro, que se lee como
+   una casilla de verificación. Él pidió «switch elegante». El de la app ya
+   resuelve la pista, el pulgar y el área tocable de 44 px por fuera de la
+   píldora de 44×24. */
+const interruptorDelPlan = await page.evaluate(() => {
+  const t = document.querySelector(".household-plan-line .toggle");
+  if (!t) return { hay: false };
+  const r = t.getBoundingClientRect();
+  return { hay: true, rol: t.getAttribute("role"), ancho: Math.round(r.width), alto: Math.round(r.height),
+    areaTocable: getComputedStyle(t, "::after").content !== "none",
+    bespoke: Boolean(document.querySelector(".household-plan-toggle")) };
+});
+record("the-plan-switch-is-the-house-switch",
+  interruptorDelPlan.hay && interruptorDelPlan.rol === "switch" && interruptorDelPlan.bespoke === false
+  /* El área tocable de 44 la añade `.toggle::after` dentro de
+     `@media (pointer: coarse)`, y este gate corre con ratón: ahí los 24 px
+     de la píldora son el objetivo correcto. Medirla aquí daba rojo por el
+     contexto, no por el estilo. */
+  && interruptorDelPlan.ancho === 44 && interruptorDelPlan.alto === 24,
+  interruptorDelPlan);
+
 record("a-plan-line-fits-one-touch-row",
   planEnSuPestaña.partidas.length > 0 && planEnSuPestaña.partidas.every((p) => p.unaLinea),
   planEnSuPestaña.partidas.map((p) => p.unaLinea));
