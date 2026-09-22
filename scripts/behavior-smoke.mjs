@@ -781,6 +781,50 @@ try {
   record("no-engine-error-reaches-the-screen", enIdiomaDeMaquina.length === 0,
     enIdiomaDeMaquina.length ? enIdiomaDeMaquina.slice(0, 6) : "Ninguna pantalla imprime un mensaje del motor en 5 rutas.");
 
+  /* Filtrar por una cuenta recorta las PIERNAS a las de esa cuenta.
+     La fila enseñaba las dos: con «Efectivo» elegido, una transferencia a
+     Cuenta soles mostraba «Salida · Efectivo −S/ 200.00» y debajo «Ingreso
+     · Cuenta soles +S/ 200.00». Esa segunda pierna no le pasó a Efectivo, y
+     en una vista titulada con el nombre de una cuenta uno suma lo que ve.
+     Se siembra una transferencia entre dos cuentas y se filtra por una. */
+  await page.goto(`${baseUrl}/#cuentas/movimientos`, { waitUntil: "networkidle" });
+  await page.waitForTimeout(500);
+  const claveMov = await page.evaluate(() => "flowtracker.v3.profile." + JSON.parse(localStorage.getItem("flowtracker.v3.registry")).activeProfileId);
+  const libroMov = await page.evaluate((clave) => localStorage.getItem(clave), claveMov);
+  const cuentasDeLaPrueba = await page.evaluate((clave) => {
+    const doc = JSON.parse(localStorage.getItem(clave));
+    const vivas = doc.accounts.filter((a) => a.deletedAt == null);
+    if (vivas.length < 2) return null;
+    doc.movements.unshift({ kind: "transfer", id: "tr-piernas", amountMinor: 20000, date: new Date().toISOString().slice(0, 10),
+      from: { kind: "account", id: vivas[0].id }, to: { kind: "account", id: vivas[1].id }, createdAt: Date.now(), updatedAt: Date.now() });
+    localStorage.setItem(clave, JSON.stringify(doc));
+    return { origen: vivas[0].name, destino: vivas[1].name };
+  }, claveMov);
+  let piernas = { saltado: "el libro no tiene dos cuentas" };
+  if (cuentasDeLaPrueba) {
+    await page.reload({ waitUntil: "networkidle" });
+    await page.waitForTimeout(600);
+    await page.goto(`${baseUrl}/#cuentas/movimientos`, { waitUntil: "networkidle" });
+    await page.waitForTimeout(500);
+    await page.locator('.main-content [role="combobox"]').first().click();
+    await page.waitForTimeout(200);
+    await page.evaluate((nombre) => [...document.querySelectorAll('[role="option"]')].find((o) => o.textContent.includes(nombre))?.click(), cuentasDeLaPrueba.origen);
+    await page.waitForTimeout(500);
+    piernas = await page.evaluate(([origen, destino]) => {
+      const filas = [...document.querySelectorAll(".account-activity-row")];
+      const laTransferencia = filas.find((f) => f.innerText.includes(`${origen} → ${destino}`));
+      const legs = [...(laTransferencia?.querySelectorAll(".account-activity-leg") ?? [])].map((n) => n.innerText.replace(/\n/g, " "));
+      return { hayFila: Boolean(laTransferencia), legs, nombraElDestino: Boolean(laTransferencia?.innerText.includes(destino)) };
+    }, [cuentasDeLaPrueba.origen, cuentasDeLaPrueba.destino]);
+  }
+  await page.evaluate(([clave, original]) => localStorage.setItem(clave, original), [claveMov, libroMov]);
+  await page.reload({ waitUntil: "networkidle" });
+  await page.waitForTimeout(400);
+  record("filtering-by-account-shows-only-its-legs",
+    piernas.hayFila === true && piernas.legs.length === 1
+      && piernas.legs[0].includes(cuentasDeLaPrueba.origen) && piernas.nombraElDestino,
+    { ...piernas, ...cuentasDeLaPrueba });
+
   await page.goto(`${baseUrl}/#credito/resumen`, { waitUntil: "networkidle" });
   await page.waitForTimeout(600);
   const carriles = await page.evaluate(() => {
