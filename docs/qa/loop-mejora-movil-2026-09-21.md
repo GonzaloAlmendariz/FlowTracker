@@ -63,7 +63,7 @@ nada sale como «arreglado» sin que quitarlo ponga algo en rojo.
 | E14 `viewport-fit=cover` | ☑ `9a626d6` — sin él las zonas seguras valían 0 |
 | E8 Panorama desalineado | ☐ no reproducido |
 | E9 «Pago del próximo» sin fecha | ☑ `c0dfca0` — cada casilla dice su fecha; «Más adelante» |
-| E10 Barrido de pulido, ruta por ruta | **◐ EN CURSO** — `22683e1`, `dc6131e`, `1adb9fb` (3 rutas) |
+| E10 Barrido de pulido, ruta por ruta | **◐ EN CURSO** — 4 rutas: `22683e1` `dc6131e` `1adb9fb` `4472922` |
 
 ## SIGUIENTE: E10 — barrido de pulido, una ruta por tick
 
@@ -151,6 +151,20 @@ un perfil vacío: «Todo asignado», «Todo cubierto», «Todo al día», «Comp
 «Nada pendiente». Si una ruta nueva inventa otra fórmula de completitud, hay
 que añadirla a esa expresión.
 
+### `#ingresos/movimientos` — CERRADA, `4472922`, NO LA REHAGAS
+
+Geometría limpia (primer ingreso en y=694 de 874). El defecto era de verdad,
+no de forma: «FUENTES ACTIVAS 2» y debajo «Sueldo, freelance, extras…», una
+lista de ejemplos inventados en el renglón donde caben sus nombres. Eran
+CUATRO casillas con el mismo tic —fuentes, medios, billeteras, préstamos—.
+`namesOfCounted` en `src/data/format.ts` nombra hasta tres y resume el resto.
+
+**La lección, y hay que barrer con ella:** el tic se reconoce por los puntos
+suspensivos al final de un rótulo bajo un conteo. `grep -n 'detail="[^"]*…"'
+src/components/*.tsx` los encontró los cuatro de una vez. Cualquier renglón
+que acompañe a un número y no salga del documento es decorado con forma de
+dato.
+
 **Queda anotado, sin cerrar:** esa ruta abre con un párrafo de instrucciones
 («Organiza primero categorías amplias y, dentro de ellas…», `taxonomy-intro`
 en `Planner.tsx:91`). Es un bloque de consejo, y su estándar los prohíbe.
@@ -234,8 +248,8 @@ npx --yes wrangler@4.113.0 d1 execute flowtracker-sync --remote \
 
 - Cadena de paddings a 390 en Crédito: 16 + 24 + 16 + 16 = **72 por lado**.
 - Tira de subpestañas en Análisis a 390: **449 → 390**; su contenido mide 939.
-- Suites: **822 unitarias** en 65 archivos, **39 del relay**. `qa:phone` **22
-  checks**, `qa:behavior` **54**, `qa:empty` **5**, `qa:respiro` 1.
+- Suites: **827 unitarias** en 66 archivos, **39 del relay**. `qa:phone` **22
+  checks**, `qa:behavior` **55**, `qa:empty` **5**, `qa:respiro` 1.
 - `#gastos/movimientos` a 402 con su documento real: primer gasto y=1065 →
   **765**; cabecera 412 → 253; grupo vacío 210 → 69.
 - Botón deshabilitado, contraste compuesto: **1.0 en claro** y 15.86 en oscuro
