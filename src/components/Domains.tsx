@@ -1,4 +1,4 @@
-import { DetailSheet, IssuerBadge, issuerMonogram } from "./TaskPrimitives";
+import { Block, DetailSheet, IssuerBadge, issuerMonogram, ProgressRow, type FigureReference } from "./TaskPrimitives";
 import { changeSentence, monthEnds, TrendArea } from "./HomeSummary";
 import { cardTone } from "./CardCarousel";
 import { Suspense, lazy, useId, useMemo, useState, type CSSProperties } from "react";
@@ -561,6 +561,11 @@ interface HouseholdDeclaration {
   declare: (cardId: string, planId: string, categoryId: string) => boolean;
 }
 
+/* Deudas › Cuotas (revamp F5). Eran cuatro fichas de cifra sin referencia,
+ * un gráfico sin conclusión y dos columnas de tarjetas con todo desplegado.
+ * Ahora: un bloque con lo comprometido y su referencia (la cuota del próximo
+ * estado), el gráfico con su frase arriba, y dos LISTAS —las compras en
+ * cuotas y el costo de cada tarjeta— donde tocar una fila abre su pantalla. */
 function CreditCommitmentsView({ doc }: { doc: ProfileDocument }) {
   const view = commitmentsView(doc);
   const casa = householdOf(store.getSnapshot().registry);
@@ -572,132 +577,153 @@ function CreditCommitmentsView({ doc }: { doc: ProfileDocument }) {
     })
   } : undefined;
   const costs = creditCostViews(doc);
+  const cards = cardViews(doc);
   const [currency, setCurrency] = useState<string | null>(null);
+  const [schedule, setSchedule] = useState(false);
+  const [openPlan, setOpenPlan] = useState<string | null>(null);
+  const [openCost, setOpenCost] = useState<string | null>(null);
   const currencies = [...new Set([...view.byMonth, ...costs].map((entry) => entry.currency))];
   const lane = currency && currencies.includes(currency) ? currency : currencies[0] ?? "PEN";
   const laneMonths = view.byMonth.filter((entry) => entry.currency === lane);
   const lanePlans = view.plans.filter((plan) => plan.currency === lane);
   const laneCosts = costs.filter((cost) => cost.currency === lane);
-  const hasPlans = view.plans.length > 0;
 
   const committed = view.committed.find((amount) => amount.currency === lane);
   const nextMonth = view.nextMonth.find((amount) => amount.currency === lane);
   const interest = view.interest.find((amount) => amount.currency === lane);
 
-  return (
-    <div className="domain-view" id="credit-panel" role="tabpanel" aria-label="Compromisos de Crédito">
-      <div className="domain-kpis">
-        {/* `?? formatMoney(0)` era un cero fabricado donde el selector dice que no
-            hay nada: sin cuotas no hay comprometido de cero, no hay comprometido. */}
-        <KpiTile
-          label={`Ya comprometido · ${lane}`}
-          value={committed?.label ?? NO_FIGURE}
-          /* Decía «aún no se facturan» y no era cierto de todo: este corte es
-             `billedOn > hoy`, así que incluye la cuota que cae en el próximo
-             estado. La de Resumen («Cuotas futuras») corta en el próximo cierre,
-             y las dos decían la misma frase con cifras distintas — medido el
-             2026-09-19: 973,34 aquí frente a 730,01 allá, que es una cuota de
-             diferencia. Cada una dice ahora dónde corta. */
-          detail={hasPlans ? "Todo lo pactado que aún no vence, incluida la del próximo estado" : "Sin compras en cuotas activas"}
-        />
-        <KpiTile
-          label="Cuota del próximo mes"
-          value={nextMonth?.label ?? NO_FIGURE}
-          detail={laneMonths[0] ? `${laneMonths[0].monthLabel} · ${laneMonths[0].planCount} ${laneMonths[0].planCount === 1 ? "cuota" : "cuotas"}` : "Nada pendiente por facturar"}
-        />
-        <KpiTile
-          label="Interés pendiente"
-          value={interest?.label ?? NO_FIGURE}
-          detail={lanePlans.length && !interest ? "Todas tus cuotas son sin intereses" : "Parte de las cuotas por facturar que es interés pactado"}
-        />
-        <KpiTile label="Compras en cuotas" value={String(lanePlans.length)} detail={namesOfCounted(lanePlans.map((plan) => plan.label), `Ninguna compra en cuotas en ${lane}`)} />
-      </div>
+  const badgeOf = (match: (card: (typeof cards)[number]) => boolean) => {
+    const card = cards.find(match);
+    return card
+      ? <IssuerBadge text={card.shortLabel ?? issuerMonogram(card.issuerName, card.name)} color={card.color} on={cardTone(card.colorRole).on} />
+      : <IconDebt size={16} />;
+  };
 
-      <div className="domain-cols with-rail commitments-cols">
+  // La frase que va sobre el gráfico: lo que el gráfico dice, dicho.
+  const last = laneMonths[laneMonths.length - 1];
+  const peak = laneMonths.reduce<(typeof laneMonths)[number] | undefined>((top, entry) => (!top || entry.amountMinor > top.amountMinor ? entry : top), undefined);
+  const flat = laneMonths.every((entry) => entry.amountMinor === laneMonths[0]?.amountMinor);
+  const conclusion = !last || !peak ? ""
+    : laneMonths.length === 1 ? `Sólo queda una cuota: ${last.amountLabel} en ${last.monthLabel}.`
+    : flat ? `Pagas ${last.amountLabel} al mes en cuotas hasta ${last.monthLabel}.`
+    : `El mes más cargado es ${peak.monthLabel}, con ${peak.amountLabel}; la última cuota cae en ${last.monthLabel}.`;
+
+  const reference: FigureReference = nextMonth && laneMonths[0]
+    ? { direction: "flat", tone: "neutral", text: `${nextMonth.label} en el estado de ${laneMonths[0].monthLabel} · ${interest && interest.minor > 0 ? `incluye ${interest.label} de interés` : "sin intereses"}` }
+    : { missing: "sin compras en cuotas" };
+
+  const plan = lanePlans.find((entry) => entry.movementId === openPlan);
+  const cost = laneCosts.find((entry) => entry.cardId === openCost);
+
+  return (
+    <div className="domain-view commitments-view" id="credit-panel" role="tabpanel" aria-label="Cuotas">
+      {currencies.length > 1 && (
+        <div className="scope-chips" role="radiogroup" aria-label="Moneda de las cuotas">
+          {currencies.map((code) => (
+            <button key={code} type="button" role="radio" aria-checked={lane === code} className={`scope-chip ${lane === code ? "is-on" : ""}`.trim()} onClick={() => setCurrency(code)}>
+              {code === "USD" ? "Dólares" : "Soles"}
+            </button>
+          ))}
+        </div>
+      )}
+
+      <Block label={`Cuotas por pagar · ${lane}`} value={committed?.label ?? NO_FIGURE} reference={reference} openLabel="Ver mes a mes" onOpen={() => setSchedule(true)} />
+
+      {laneMonths.length > 0 && (
         <DomainPanel className="commitments-panel">
-          <PanelHeading title="Lo que ya debes, mes a mes">
-            {currencies.length > 1 && (
-              <div className="panel-actions">
-                <Select
-                  value={lane}
-                  onChange={setCurrency}
-                  ariaLabel="Moneda del calendario de cuotas"
-                  options={currencies.map((code) => ({ value: code, label: code }))}
-                />
-              </div>
-            )}
-          </PanelHeading>
+          <PanelHeading title="Mes a mes" />
           <div className="panel-body">
-            {laneMonths.length ? (
-              <>
-                <Suspense fallback={<ChartLoading label="Cargando el calendario de cuotas…" />}>
-                  <BarChart
-                    values={laneMonths.map((entry) => entry.amountMinor / 100)}
-                    labels={laneMonths.map((entry) => entry.monthLabel)}
-                    label="Cuotas por mes"
-                    unit={lane === "USD" ? "$" : "S/"}
-                    color={colorVar("debt")}
-                  />
-                </Suspense>
-                <ol className="commitment-months">
-                  {laneMonths.map((entry) => (
-                    <li key={entry.month}>
-                      <span className="commitment-month">{entry.monthLabel}</span>
-                      <span className="commitment-count">{entry.planCount} {entry.planCount === 1 ? "cuota" : "cuotas"}</span>
-                      <strong>{entry.amountLabel}</strong>
-                    </li>
-                  ))}
-                </ol>
-              </>
-            ) : (
-              <div className="panel-empty">
-                <strong>Sin cuotas pendientes</strong>
-                <span>Cuando registres un gasto a crédito en cuotas, aquí verás cuánto cae cada mes antes de gastar nada nuevo.</span>
-              </div>
-            )}
+            <p className="chart-conclusion">{conclusion}</p>
+            <Suspense fallback={<ChartLoading label="Cargando el calendario de cuotas…" />}>
+              <BarChart
+                values={laneMonths.map((entry) => entry.amountMinor / 100)}
+                labels={laneMonths.map((entry) => entry.monthLabel)}
+                label="Cuotas por mes"
+                unit={lane === "USD" ? "$" : "S/"}
+                color={colorVar("debt")}
+              />
+            </Suspense>
           </div>
         </DomainPanel>
+      )}
 
-        <div className="commitments-rail">
-          <DomainPanel className="commitments-cost">
-            <PanelHeading title="Costo de tu crédito" />
-            <div className="panel-body">
-              {laneCosts.length ? (
-                <>
-                  <div className="cost-list">
-                    {laneCosts.map((cost) => <CreditCostRow key={`${cost.cardId}-${cost.currency}`} cost={cost} />)}
-                  </div>
-                  {laneCosts.some((cost) => !cost.rateStated) && (
-                    <p className="cost-where-to-declare">La TEA se declara por tarjeta en Crédito › Resumen › Personalizar.</p>
-                  )}
-                  <p className="guidance-disclaimer" role="note">{GUIDANCE_DISCLAIMER}</p>
-                </>
-              ) : (
-                <div className="panel-empty">
-                  <strong>Sin saldo que financiar</strong>
-                  <span>Cuando una tarjeta tenga saldo por revolver, aquí verás cuánto costaría mantenerlo.</span>
-                </div>
-              )}
+      <DomainPanel className="commitments-plans">
+        <PanelHeading title="Compras en cuotas" />
+        <div className="panel-body">
+          {lanePlans.length ? (
+            <ul className="task-row-list plan-list">
+              {lanePlans.map((entry) => (
+                <ProgressRow key={entry.movementId}
+                  glyph={badgeOf((card) => card.id === entry.openingPlan?.cardId || card.name === entry.cardName)}
+                  name={entry.label}
+                  detail={entry.householdLabel ? `${entry.cardName} · para la casa` : entry.cardName}
+                  amount={entry.remainingLabel}
+                  percent={entry.percent}
+                  barLabel={`${entry.progressLabel} pagadas`}
+                  meta={[entry.progressLabel, `${entry.perInstallmentLabel} al mes`, ...(entry.nextPaidOn ? [`próxima ${withDate(dateLabel, entry.nextPaidOn)}`] : [])]}
+                  onOpen={() => setOpenPlan(entry.movementId)} />
+              ))}
+            </ul>
+          ) : (
+            <div className="panel-empty">
+              <strong>Aún no hay compras en cuotas</strong>
+              <span>Registra un gasto a crédito con cuotas para seguir su avance aquí.</span>
             </div>
-          </DomainPanel>
-
-          <DomainPanel className="commitments-plans">
-            <PanelHeading title="Compras en cuotas" />
-            <div className="panel-body">
-              {lanePlans.length ? (
-                <div className="plan-list">
-                  {lanePlans.map((plan) => <InstallmentPlanRow key={plan.movementId} plan={plan} household={household} />)}
-                </div>
-              ) : (
-                <div className="panel-empty">
-                  <strong>Aún no hay compras en cuotas</strong>
-                  <span>Registra un gasto a crédito con cuotas para seguir su avance aquí.</span>
-                </div>
-              )}
-            </div>
-          </DomainPanel>
+          )}
         </div>
-      </div>
+      </DomainPanel>
+
+      {laneCosts.length > 0 && (
+        <DomainPanel className="commitments-cost">
+          <PanelHeading title="Costo de tu crédito" />
+          <div className="panel-body">
+            <ul className="task-row-list cost-list">
+              {laneCosts.map((entry) => (
+                <li key={`${entry.cardId}-${entry.currency}`} className="task-row-item cost-row">
+                  <button type="button" className="task-row category-row" onClick={() => setOpenCost(entry.cardId)}>
+                    <span className="task-row-glyph" aria-hidden="true">{badgeOf((card) => card.id === entry.cardId)}</span>
+                    <span className="task-row-name">{entry.cardName}<small>Saldo por revolver</small></span>
+                    <strong className="task-row-amount">{entry.revolvingLabel}</strong>
+                    <span className="task-row-meta">
+                      {entry.rateStated
+                        ? <><span>{entry.rateLabel}</span><span>{entry.monthlyInterestLabel} de interés en un mes</span></>
+                        : <span className="cost-missing">Tasa sin declarar</span>}
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </DomainPanel>
+      )}
+
+      <DetailSheet open={schedule} title={`Cuotas mes a mes · ${lane}`} onClose={() => setSchedule(false)}>
+        {laneMonths.length ? (
+          <ol className="commitment-months">
+            {laneMonths.map((entry) => (
+              <li key={entry.month}>
+                <span className="commitment-month">{entry.monthLabel}</span>
+                <span className="commitment-count">{entry.planCount} {entry.planCount === 1 ? "cuota" : "cuotas"}</span>
+                <strong>{entry.amountLabel}</strong>
+              </li>
+            ))}
+          </ol>
+        ) : (
+          <div className="panel-empty">
+            <strong>Sin cuotas pendientes</strong>
+            <span>Cuando registres un gasto a crédito en cuotas, aquí verás cuánto cae cada mes antes de gastar nada nuevo.</span>
+          </div>
+        )}
+        <p className="detail-note">Todo lo pactado que aún no vence, incluida la cuota del próximo estado.</p>
+      </DetailSheet>
+
+      <DetailSheet open={Boolean(plan)} title={plan?.label ?? ""} onClose={() => setOpenPlan(null)}>
+        {plan && <InstallmentPlanDetail key={plan.movementId} plan={plan} household={household} onDone={() => setOpenPlan(null)} />}
+      </DetailSheet>
+
+      <DetailSheet open={Boolean(cost)} title={cost ? `Costo · ${cost.cardName}` : ""} onClose={() => setOpenCost(null)}>
+        {cost && <CreditCostDetail cost={cost} />}
+      </DetailSheet>
     </div>
   );
 }
@@ -710,40 +736,32 @@ function CreditCommitmentsView({ doc }: { doc: ProfileDocument }) {
  * «Agrega la TEA… para ver cuánto cuesta financiarla» — o sea, una cifra
  * arriba y la confesión de que el costo no se puede calcular abajo. La
  * primera lectura era «tu crédito te cuesta S/ 890.46». */
-function CreditCostRow({ cost }: { cost: CreditCostView }) {
+function CreditCostDetail({ cost }: { cost: CreditCostView }) {
   return (
-    <article className="cost-row">
-      <header>
-        <strong>{cost.cardName}</strong>
-        <span className="cost-balance"><span className="cost-balance-name">Saldo por revolver</span> {cost.revolvingLabel}</span>
-      </header>
-      {cost.rateStated ? (
-        <dl className="cost-figures">
-          <div><dt>Tasa</dt><dd>{cost.rateLabel}</dd></div>
-          <div><dt>Interés de un mes</dt><dd>{cost.monthlyInterestLabel}</dd></div>
-          {/* Sin pago mínimo declarado, la fila PERDÍA en silencio la línea
-              más útil de todas —«pagando solo el mínimo»— y nadie sabía qué
-              faltaba para recuperarla. La fila de arriba ya sabe decir
-              «Tasa · Sin declarar»; ésta no lo decía. */}
-          <div><dt>Pago mínimo</dt><dd>{cost.minimumLabel ?? <span className="cost-missing">Sin declarar</span>}</dd></div>
-          {cost.payoffLabel && (
-            <div>
-              <dt>Pagando solo el mínimo</dt>
-              <dd className={cost.amortizes ? undefined : "cost-warning"}>{cost.amortizes ? cost.payoffLabel : "No baja"}</dd>
-            </div>
-          )}
-          {cost.amortizes && cost.payoffInterestLabel && (
-            <div><dt>Interés total de esa ruta</dt><dd className="cost-warning">{cost.payoffInterestLabel}</dd></div>
-          )}
-        </dl>
-      ) : (
-        /* Sin tasa, la fila declara el HECHO en el mismo sitio donde las otras
-           declaran la suya, en vez de repetir cuatro veces la misma
-           instrucción. Dónde se declara lo dice el pie del panel, una sola
-           vez. */
-        <dl className="cost-figures"><div><dt>Tasa</dt><dd className="cost-missing">Sin declarar</dd></div></dl>
+    <section className="cost-detail">
+      <dl className="cost-figures">
+        <div><dt>Saldo por revolver</dt><dd>{cost.revolvingLabel}</dd></div>
+        <div><dt>Tasa</dt><dd className={cost.rateStated ? undefined : "cost-missing"}>{cost.rateStated ? cost.rateLabel : "Sin declarar"}</dd></div>
+        {cost.rateStated && <div><dt>Interés de un mes</dt><dd>{cost.monthlyInterestLabel}</dd></div>}
+        {/* Sin pago mínimo declarado, la fila PERDÍA en silencio la línea
+            más útil de todas —«pagando solo el mínimo»— y nadie sabía qué
+            faltaba para recuperarla. */}
+        {cost.rateStated && <div><dt>Pago mínimo</dt><dd>{cost.minimumLabel ?? <span className="cost-missing">Sin declarar</span>}</dd></div>}
+        {cost.payoffLabel && (
+          <div>
+            <dt>Pagando solo el mínimo</dt>
+            <dd className={cost.amortizes ? undefined : "cost-warning"}>{cost.amortizes ? cost.payoffLabel : "No baja"}</dd>
+          </div>
+        )}
+        {cost.amortizes && cost.payoffInterestLabel && (
+          <div><dt>Interés total de esa ruta</dt><dd className="cost-warning">{cost.payoffInterestLabel}</dd></div>
+        )}
+      </dl>
+      {(!cost.rateStated || !cost.minimumLabel) && (
+        <p className="detail-note">La tasa y el pago mínimo se declaran en Deudas › Tarjetas, desde el menú ⋯ de {cost.cardName} › Configurar línea.</p>
       )}
-    </article>
+      <p className="guidance-disclaimer" role="note">{GUIDANCE_DISCLAIMER}</p>
+    </section>
   );
 }
 
@@ -752,59 +770,46 @@ function CreditCostRow({ cost }: { cost: CreditCostView }) {
  * categoría y sin vínculo con ningún libro. Es la puerta por la que entró el
  * caso real —la lavadora ya estaba comprada cuando empezó a registrar— y la
  * única que el camino del gasto nuevo no alcanza. */
-function InstallmentPlanRow({ plan, household }: { plan: InstallmentPlanView; household?: HouseholdDeclaration }) {
+function InstallmentPlanDetail({ plan, household, onDone }: { plan: InstallmentPlanView; household?: HouseholdDeclaration; onDone: () => void }) {
   const [eligiendo, setEligiendo] = useState(false);
+  const [categoryId, setCategoryId] = useState(household?.categories[0]?.id ?? "");
   const puedeDeclarar = Boolean(plan.openingPlan && household && !plan.householdLabel);
+
+  if (eligiendo && household && plan.openingPlan) {
+    return (
+      <form className="plan-household-form" onSubmit={(event) => {
+        event.preventDefault();
+        if (!categoryId) return;
+        if (household.declare(plan.openingPlan!.cardId, plan.openingPlan!.planId, categoryId)) onDone();
+      }}>
+        <label className="field">
+          <span>Qué gasto de la casa es</span>
+          <Select value={categoryId} onChange={setCategoryId} ariaLabel="Categoría de la casa"
+            options={household.categories.map((category) => ({ value: category.id, label: category.name }))} />
+        </label>
+        <button type="submit" className="button-primary">Declararlo</button>
+        <button type="button" className="button-secondary" onClick={() => setEligiendo(false)}>Cancelar</button>
+      </form>
+    );
+  }
+
   return (
-    <article className="plan-row">
-      <header>
-        <strong>{plan.label}</strong>
-        {plan.householdLabel && <span className="pay-badge household">Para la casa · {plan.householdLabel}</span>}
-        <span className="plan-remaining">{plan.remainingLabel}</span>
-      </header>
-      <ProgressTrack
-        label={`Avance de ${plan.label}`}
-        percent={plan.percent}
-        color={colorVar("debt")}
-        valueText={`${plan.progressLabel} pagadas`}
-      />
-      <footer className="plan-meta">
-        <span>{plan.progressLabel}</span>
-        <span>{plan.perInstallmentLabel} al mes</span>
-        {/* Dice cuándo se PAGA, como el resto de Crédito desde `c0dfca0`.
-            «Próxima: oct. 26» nombraba el mes del ESTADO, y con un cierre y
-            un pago en meses distintos —cierra el 4, paga el 1— esa cuota se
-            paga el 1 de noviembre: un mes de diferencia en la única fecha
-            que la fila daba. */}
-        {plan.nextDueLabel && <span>Próxima: {plan.nextPaidOn ? `se paga el ${withDate(dateLabel, plan.nextPaidOn)}` : plan.nextDueLabel}</span>}
-        <span className="plan-card">{plan.cardName}</span>
-        {plan.interestFree ? <span className="plan-free">Sin intereses</span> : plan.interestLabel && <span>Interés {plan.interestLabel}</span>}
-      </footer>
-      {puedeDeclarar && !eligiendo && (
-        <button type="button" className="button-secondary" onClick={() => setEligiendo(true)}>Es de la casa</button>
-      )}
-      <DetailSheet open={puedeDeclarar && eligiendo && Boolean(household)} title="Es de la casa" onClose={() => setEligiendo(false)}>
-        {household && (
-        <form className="plan-household-form" onSubmit={(event) => {
-          event.preventDefault();
-          const categoryId = new FormData(event.currentTarget).get("categoria");
-          if (typeof categoryId !== "string" || !categoryId) return;
-          if (household.declare(plan.openingPlan!.cardId, plan.openingPlan!.planId, categoryId)) setEligiendo(false);
-        }}>
-          <label className="field">
-            <span>Qué gasto de la casa es</span>
-            <select name="categoria" defaultValue={household.categories[0]?.id ?? ""} aria-label="Categoría de la casa">
-              {household.categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}
-            </select>
-          </label>
-          <div className="plan-household-actions">
-            <button type="button" className="button-secondary" onClick={() => setEligiendo(false)}>Cancelar</button>
-            <button type="submit" className="button-primary">Declararlo</button>
-          </div>
-        </form>
-        )}
-      </DetailSheet>
-    </article>
+    <section className="plan-row plan-detail">
+      <ProgressTrack label={`Avance de ${plan.label}`} percent={plan.percent} color={colorVar("debt")} valueText={`${plan.progressLabel} pagadas`} />
+      <dl className="cost-figures">
+        <div><dt>Falta pagar</dt><dd>{plan.remainingLabel}</dd></div>
+        <div><dt>Cuota</dt><dd>{plan.perInstallmentLabel} al mes</dd></div>
+        <div><dt>Avance</dt><dd>{plan.progressLabel}</dd></div>
+        {/* Dice cuándo se PAGA, como el resto de Deudas: el mes del ESTADO y
+            el del pago pueden ser distintos. */}
+        {plan.nextDueLabel && <div><dt>Próxima</dt><dd>{plan.nextPaidOn ? `se paga el ${withDate(dateLabel, plan.nextPaidOn)}` : plan.nextDueLabel}</dd></div>}
+        <div><dt>Tarjeta</dt><dd>{plan.cardName}</dd></div>
+        <div><dt>Financiado</dt><dd>{plan.financedLabel}</dd></div>
+        <div><dt>Interés</dt><dd>{plan.interestFree ? "Sin intereses" : plan.interestLabel ?? NO_FIGURE}</dd></div>
+        {plan.householdLabel && <div><dt>Para la casa</dt><dd>{plan.householdLabel}</dd></div>}
+      </dl>
+      {puedeDeclarar && <button type="button" className="button-secondary" onClick={() => setEligiendo(true)}>Es de la casa</button>}
+    </section>
   );
 }
 
