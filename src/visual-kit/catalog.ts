@@ -28,41 +28,38 @@ export type VisualKitLiveTarget =
   | "plan/metas"
   | "cuentas"
   | "deudas"
-  | "analisis/indicadores"
-  | "analisis/tendencias"
-  | "analisis/ingresos-margen"
-  | "analisis/plan"
-  | "analisis/patrones-gasto"
-  | "analisis/actividad-compras"
-  | "analisis/ritmo-fechas"
-  | "analisis/credito-metas"
-  | "analisis/reportes"
+  | "movimientos/todos"
+  | "movimientos/gastos"
+  | "movimientos/ingresos"
+  | "deudas/evolucion"
   | "settings";
 
 const VISUAL_KIT_LIVE_OVERRIDES: Readonly<Partial<Record<string, VisualKitLiveTarget>>> = {
   calendar: "inicio/calendario",
   /* El visor de tarjetas encabeza Inicio y filtra lo de abajo. */
   carousel: "inicio/gasto",
-  "section-tabs": "analisis/indicadores",
-  "analysis-tabs": "analisis/indicadores",
-  horizon: "analisis/tendencias",
-  heatmap: "analisis/ritmo-fechas",
-  lines: "analisis/tendencias",
-  "detail-table": "analisis/tendencias",
-  "insight-band": "analisis/indicadores",
-  "analysis-reading": "analisis/indicadores",
-  "analysis-disclosure": "analisis/indicadores",
-  "analysis-journey": "analisis/tendencias",
-  "analysis-semester-year": "analisis/tendencias",
-  "analysis-budget": "analisis/plan",
-  "analysis-fixed": "analisis/plan",
-  "analysis-patterns": "analisis/patrones-gasto",
-  "analysis-purchases": "analisis/actividad-compras",
-  "analysis-export": "analisis/reportes",
-  "analysis-report-preview": "analisis/reportes",
+  /* Revamp F7: Análisis dejó de ser una sección y #analisis/* redirige.
+     Cada lectura apunta a la pantalla donde vive ahora, no a la redirección. */
+  "section-tabs": "movimientos/todos",
+  "analysis-tabs": "movimientos/todos",
+  horizon: "movimientos/todos",
+  heatmap: "movimientos/gastos",
+  lines: "movimientos/todos",
+  "detail-table": "movimientos/todos",
+  "insight-band": "cuentas",
+  "analysis-reading": "cuentas",
+  "analysis-disclosure": "cuentas",
+  "analysis-journey": "movimientos/todos",
+  "analysis-semester-year": "movimientos/todos",
+  "analysis-budget": "plan/presupuesto",
+  "analysis-fixed": "plan/presupuesto",
+  "analysis-patterns": "movimientos/gastos",
+  "analysis-purchases": "movimientos/gastos",
+  "analysis-export": "movimientos/todos",
+  "analysis-report-preview": "movimientos/todos",
   "flow-taxonomy": "plan/categorias",
   "expense-budget-cascade": "plan/presupuesto",
-  "chart-loading": "analisis/tendencias",
+  "chart-loading": "movimientos/todos",
   "task-block": "inicio/gasto",
   "category-row": "inicio/gasto",
   "payment-row": "inicio/gasto",
@@ -79,7 +76,7 @@ export function visualKitLiveTarget(entry: VisualKitEntry): VisualKitLiveTarget 
   if (entry.appUse.includes("Metas")) return "plan/metas";
   if (entry.appUse.includes("Cuentas")) return "cuentas";
   if (entry.appUse.includes("Ingresos") || entry.appUse.includes("Gastos") || entry.appUse.includes("Movimientos")) return "movimientos";
-  if (entry.appUse.includes("Análisis")) return "analisis/indicadores";
+  if (entry.appUse.includes("Análisis")) return "movimientos/todos";
   return "inicio/gasto";
 }
 
@@ -87,10 +84,10 @@ export function visualKitLiveLabel(target: VisualKitLiveTarget): string {
   const [route, tab] = target.split("/");
   const routeLabel: Record<string, string> = {
     inicio: "Inicio", movimientos: "Movimientos", plan: "Plan", cuentas: "Cuentas y medios",
-    deudas: "Deudas", analisis: "Análisis", settings: "Ajustes"
+    deudas: "Deudas", settings: "Ajustes"
   };
   const tabLabel: Record<string, string> = {
-    gasto: "Gasto", calendario: "Calendario", categorias: "Categorías", presupuesto: "Presupuesto", metas: "Metas", indicadores: "Panorama", tendencias: "Flujo de caja", "ingresos-margen": "Ingresos", plan: "Presupuesto", "patrones-gasto": "Gastos", "actividad-compras": "Compras", "ritmo-fechas": "Ritmo y fechas", "credito-metas": "Crédito y metas", reportes: "Reportes"
+    gasto: "Gasto", calendario: "Calendario", categorias: "Categorías", presupuesto: "Presupuesto", metas: "Metas", todos: "Todos", gastos: "Gastos", ingresos: "Ingresos", evolucion: "Evolución"
   };
   return tab ? `${routeLabel[route]} · ${tabLabel[tab]}` : routeLabel[route];
 }
