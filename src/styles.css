@@ -6507,3 +6507,43 @@ html[data-text-zoom="high"] .dialog-actions > span { grid-column: 1; }
   .reading-panel > .panel-head > .trend-range button { min-width: 0; }
 }
 .reading-panel > .panel-head > .trend-range { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+
+/* ---- Ingresos arriba, gastos abajo ------------------------------------------------ */
+.diverging { display: grid; gap: var(--space-3); }
+.diverging-legend { display: flex; gap: var(--space-4); color: var(--color-ink-muted); font: 500 var(--text-foot) var(--font-body); }
+.diverging-legend span { display: inline-flex; align-items: center; gap: var(--space-2); }
+.diverging-legend span::before { content: ""; width: 10px; height: 10px; border-radius: 3px; }
+.diverging-legend .is-in::before { background: var(--color-data-income); }
+.diverging-legend .is-out::before { background: var(--color-data-outflow); }
+.diverging-legend .is-net::before { width: 8px; height: 8px; border-radius: 50%; background: var(--color-ink-primary); }
+.diverging-svg { width: 100%; height: auto; display: block; overflow: visible; }
+.diverging-hit { fill: transparent; }
+.diverging-col { cursor: pointer; }
+.diverging-col.is-selected .diverging-hit { fill: color-mix(in srgb, var(--color-ink-primary) 6%, transparent); }
+.diverging-bar { transform-box: fill-box; animation: diverging-grow var(--motion-panel, 280ms) var(--ease-out, ease-out) both; }
+.diverging-bar.is-in { transform-origin: bottom; }
+.diverging-bar.is-out { transform-origin: top; }
+.diverging-col:not(.is-selected) .diverging-bar { opacity: .82; }
+@keyframes diverging-grow { from { transform: scaleY(0); } to { transform: scaleY(1); } }
+@media (prefers-reduced-motion: reduce) { .diverging-bar { animation: none; } }
+.diverging-zero { stroke: var(--color-ink-muted); stroke-width: 1; opacity: .6; }
+.diverging-net { fill: none; stroke: var(--color-ink-primary); stroke-width: 1.5; stroke-dasharray: 3 4; opacity: .75; }
+.diverging-dot { fill: var(--color-surface-paper); stroke: var(--color-ink-primary); stroke-width: 1.8; }
+.diverging-dot.is-selected { fill: var(--color-ink-primary); }
+.diverging-value { fill: var(--color-ink-muted); font: 600 9px var(--font-data, var(--font-body)); font-variant-numeric: tabular-nums; }
+.diverging-label { fill: var(--color-ink-muted); font: 600 10px var(--font-display); }
+.diverging-col.is-selected .diverging-label { fill: var(--color-ink-primary); }
+.diverging-picker { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--space-1); }
+.diverging-picker button { min-height: var(--kit-touch-target); border: 0; border-radius: var(--radius-control); background: transparent; color: var(--color-ink-muted); font: 600 var(--text-foot) var(--font-display); cursor: pointer; }
+.diverging-picker button.is-on { background: var(--color-surface-olive-tint); color: var(--color-ink-primary); }
+.diverging-readout { margin: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-2); padding: var(--space-3); border-radius: var(--radius-control); background: color-mix(in srgb, var(--color-ink-primary) 4%, transparent); }
+.diverging-readout > div { display: grid; gap: 2px; min-width: 0; }
+.diverging-readout dt { color: var(--color-ink-muted); font: 500 var(--text-micro) var(--font-body); }
+.diverging-readout dd { margin: 0; font: 650 var(--text-foot) var(--font-display); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.diverging-readout dd.tone-good { color: var(--tone-good-ink); }
+.diverging-readout dd.tone-bad { color: var(--tone-bad-ink); }
+.diverging-readout { display: grid; gap: var(--space-2); grid-template-columns: none; }
+.diverging-readout h4 { margin: 0; font: 650 var(--text-foot) var(--font-display); color: var(--color-ink-primary); }
+.diverging-readout dl { margin: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-2); }
+.diverging-readout dl > div { display: grid; gap: 2px; min-width: 0; }
+.diverging-picker { margin-top: calc(-1 * var(--space-2)); }
