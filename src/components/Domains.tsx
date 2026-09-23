@@ -1,6 +1,6 @@
 import { Block, DetailSheet, IssuerBadge, issuerMonogram, ProgressRow, type FigureReference } from "./TaskPrimitives";
 import { changeSentence, monthEnds, TrendArea } from "./HomeSummary";
-import { monthName, NetWorthReading, type ReadingContext } from "./Readings";
+import { cycleName, NetWorthReading, type ReadingContext } from "./Readings";
 import { cardTone } from "./CardCarousel";
 import { Suspense, lazy, useId, useMemo, useState, type CSSProperties } from "react";
 import { store } from "../state/useStore";
@@ -184,7 +184,7 @@ export function AccountsView({ doc, profile, profiles = [], household, tab = "re
         const reference: FigureReference = isShared
           ? { direction: "flat", tone: "neutral", text: "pertenece a sus integrantes" }
           : seen.length > 1 && delta !== 0
-            ? { direction: delta > 0 ? "up" : "down", tone: delta > 0 ? "good" : "bad", text: `${delta > 0 ? "subió" : "bajó"} ${formatMoney(Math.abs(delta), n.currency)} desde ${monthName(firstSeen!.month)}` }
+            ? { direction: delta > 0 ? "up" : "down", tone: delta > 0 ? "good" : "bad", text: `${delta > 0 ? "subió" : "bajó"} ${formatMoney(Math.abs(delta), n.currency)} desde ${cycleName(firstSeen!.month)}` }
             : lastSeen
               ? { direction: "flat", tone: "neutral", text: `tienes ${formatMoney(lastSeen.holdingsMinor, n.currency)} · debes ${formatMoney(lastSeen.debtMinor, n.currency)}` }
               : { direction: "flat", tone: "neutral", text: "sin registros todavía" };
@@ -338,7 +338,7 @@ function AccountDetail({ doc, account, activity, confirming, canMove, onMove, on
   onMove: () => void; onEdit: () => void; onRemove: () => void; onCancelRemove: () => void; onRemoved: () => void;
 }) {
   const today = todayISO();
-  const points = monthEnds(today).filter((m) => m.asOf.slice(0, 7) >= account.openingAsOf.slice(0, 7)).map((m) => ({ label: m.label, minor: accountBalance(doc, account.id, m.asOf) }));
+  const points = monthEnds(today, 6, doc.preferences.startDayOfMonth ?? 1).filter((m) => m.asOf >= account.openingAsOf).map((m) => ({ label: m.label, minor: accountBalance(doc, account.id, m.asOf) }));
   const change = changeSentence(points, account.currency, "Tu saldo", true);
   const recent = activity.filter((item) => item.accountIds.includes(account.id)).slice(0, 8)
     .map((item) => ({ ...item, legs: item.legs.filter((leg) => leg.accountId === account.id) }));
@@ -1408,8 +1408,8 @@ function CreditCardRow({ doc, card }: { doc: ProfileDocument; card: ReturnType<t
                   se entendía (Gonzalo, 2026-09-22). Ahora dice arriba qué pasó
                   y marca el primer y el último mes. */}
               {lane.debtTrend.some((value) => value > 0) && (() => {
-                const ends = monthEnds(todayISO(), lane.debtTrend.length);
-                const points = lane.debtTrend.map((minor, i) => ({ label: ends[i].label, month: ends[i].asOf.slice(0, 7), minor })).filter((point) => point.month >= card.openingAsOf.slice(0, 7));
+                const ends = monthEnds(todayISO(), lane.debtTrend.length, doc.preferences.startDayOfMonth ?? 1);
+                const points = lane.debtTrend.map((minor, i) => ({ label: ends[i].label, asOf: ends[i].asOf, minor })).filter((point) => point.asOf >= card.openingAsOf);
                 const change = changeSentence(points, lane.currency, "Tu deuda", false);
                 return <div className="credit-trend"><p className="credit-trend-conclusion">{change.text}</p><TrendArea points={points} tone={change.tone} label={`Deuda en ${lane.currency} de ${card.name} en los últimos 6 meses. ${change.text}`} /></div>;
               })()}

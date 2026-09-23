@@ -502,6 +502,20 @@ describe("time-series & pace selectors", () => {
     expect(financialMonthKeyOf("2026-02-28", 31)).toBe("2026-03");
   });
 
+  it("las tendencias cierran por CICLO, no por mes calendario", () => {
+    /* Con el ciclo del 25 al 24, un ingreso del 26 de agosto es del ciclo de
+       setiembre: el cierre del ciclo de agosto (24-ago) no lo ve. */
+    const cycled = emptyDoc({
+      preferences: { startDayOfMonth: 25 } as never,
+      accounts: [account("a1", "PEN", 0)],
+      movements: [income({ amountMinor: 50_000, date: "2026-08-26", accountId: "a1", sourceId: "s1" })]
+    });
+    const tr = netWorthTrend(cycled, 3, "PEN", "2026-09-22");
+    expect(tr.map((p) => p.month)).toEqual(["2026-07", "2026-08", "2026-09"]);
+    expect(tr[1].minor).toBe(0);
+    expect(tr[2].minor).toBe(50_000);
+  });
+
   it("cardDebtTrend ends at the current debt", () => {
     const tr = cardDebtTrend(doc, "c1", 6, "2026-07-18");
     expect(tr[tr.length - 1].minor).toBe(30_000);

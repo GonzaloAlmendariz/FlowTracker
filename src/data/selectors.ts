@@ -3365,27 +3365,28 @@ export const knownCashForecast = (
   return { fromDate, toDate, openingBalanceMinor, points, events };
 };
 
-// Net worth at each month end for the last `months` (current month uses today).
-export const netWorthTrend = (doc: ProfileDocument, months = 6, currency = "PEN", today = todayISO()): TrendValue[] => {
-  const out: TrendValue[] = [];
-  for (let i = months - 1; i >= 0; i--) {
-    const monthDate = addMonths(today, -i);
-    const asOf = i === 0 ? today : dayInMonthOf(monthDate, 31); // month end (clamped)
-    out.push({ month: monthKeyOf(monthDate), minor: netWorthByCurrency(doc, asOf)[currency] ?? 0 });
-  }
-  return out;
+/* El «mes» de la app es el CICLO que el usuario declara (`startDayOfMonth`),
+ * no el mes calendario (Gonzalo, 2026-09-22). Cada punto es el cierre de un
+ * ciclo —el actual, hoy— y lleva la clave del ciclo. Con inicio el día 1 es
+ * exactamente el fin de mes de antes. */
+const cycleCloses = (doc: ProfileDocument, months: number, today: string): Array<{ month: string; asOf: string }> => {
+  const startDay = doc.preferences.startDayOfMonth ?? 1;
+  const current = financialMonthKeyOf(today, startDay);
+  return Array.from({ length: months }, (_, index) => {
+    const back = months - 1 - index;
+    const month = monthKeyOf(addMonths(`${current}-01`, -back));
+    const end = financialMonthRange(month, startDay).endDate;
+    return { month, asOf: back === 0 || compareISO(end, today) > 0 ? today : end };
+  });
 };
 
-// Card debt at each month end for the last `months` (current month uses today).
-export const cardDebtTrend = (doc: ProfileDocument, cardId: string, months = 6, today = todayISO(), currency?: string): TrendValue[] => {
-  const out: TrendValue[] = [];
-  for (let i = months - 1; i >= 0; i--) {
-    const monthDate = addMonths(today, -i);
-    const asOf = i === 0 ? today : dayInMonthOf(monthDate, 31);
-    out.push({ month: monthKeyOf(monthDate), minor: cardDebt(doc, cardId, asOf, currency) });
-  }
-  return out;
-};
+// Net worth at each cycle close for the last `months` (current cycle uses today).
+export const netWorthTrend = (doc: ProfileDocument, months = 6, currency = "PEN", today = todayISO()): TrendValue[] =>
+  cycleCloses(doc, months, today).map(({ month, asOf }) => ({ month, minor: netWorthByCurrency(doc, asOf)[currency] ?? 0 }));
+
+// Card debt at each cycle close for the last `months` (current cycle uses today).
+export const cardDebtTrend = (doc: ProfileDocument, cardId: string, months = 6, today = todayISO(), currency?: string): TrendValue[] =>
+  cycleCloses(doc, months, today).map(({ month, asOf }) => ({ month, minor: cardDebt(doc, cardId, asOf, currency) }));
 
 export interface SpendingPace {
   spentMinor: Minor; // accrual expense so far this month
