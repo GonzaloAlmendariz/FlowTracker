@@ -53,7 +53,7 @@ async function registrar(request, env, store) {
      entrar, que es donde corresponde. */
   if (!creada) return jsonResponse(request, env, { ok: true, existing: true }, 200);
 
-  const sesion = await newSession(ahora());
+  const sesion = await newSession(ahora(), body.remember !== false);
   await store.createSession(accountId, sesion);
   return jsonResponse(request, env, { token: sesion.token, email, expiresAt: sesion.expiresAt }, 201);
 }
@@ -69,7 +69,7 @@ async function entrar(request, env, store) {
   await store.saveAttempt(email, nextAttempt(intento, ahora(), ok));
   if (!ok) throw fallo(401, "invalid-credentials", "Correo o contraseña incorrectos.");
 
-  const sesion = await newSession(ahora());
+  const sesion = await newSession(ahora(), body.remember !== false);
   await store.createSession(cuenta.accountId, sesion);
   return jsonResponse(request, env, { token: sesion.token, email, expiresAt: sesion.expiresAt });
 }
@@ -100,7 +100,12 @@ async function bajar(request, env, store) {
     if (salida.some((d) => d.profileId === share.profileId)) continue;
     const doc = await store.documentOf(share.ownerAccountId, share.profileId);
     if (!doc) continue;
-    salida.push({ profileId: doc.profileId, document: JSON.parse(doc.payload), updatedAt: doc.documentUpdatedAt, revision: doc.revision, sharedFrom: share.ownerEmail });
+    /* Con su NOMBRE, sacado del registro de su dueño: el cliente vuelve a
+       dar de alta el espacio con esto cada vez que falte en su registro (ver
+       `ensureSharedProfiles`), y sin nombre aparecería como uno genérico. */
+    const registroDelDueno = await store.registry(share.ownerAccountId);
+    const label = registroDelDueno ? (JSON.parse(registroDelDueno.payload).profiles ?? []).find((p) => p.id === share.profileId)?.name : undefined;
+    salida.push({ profileId: doc.profileId, document: JSON.parse(doc.payload), updatedAt: doc.documentUpdatedAt, revision: doc.revision, sharedFrom: share.ownerEmail, ...(label ? { label } : {}) });
   }
   return jsonResponse(request, env, {
     registry: registro ? JSON.parse(registro.payload) : null,

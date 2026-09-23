@@ -193,6 +193,8 @@ export function mergeRegistries(local: Registry, remote: Registry): Registry {
   return {
     schemaVersion: local.schemaVersion,
     activeProfileId: sobrevive ? local.activeProfileId : remote.activeProfileId,
-    profiles
+    profiles,
+    // Quién es el dueño lo decide este aparato; si no lo sabe, lo que diga la cuenta.
+    ...(local.ownerProfileId ?? remote.ownerProfileId ? { ownerProfileId: local.ownerProfileId ?? remote.ownerProfileId } : {})
   };
 }

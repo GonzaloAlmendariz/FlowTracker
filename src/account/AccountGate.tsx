@@ -28,6 +28,10 @@ export function AccountGate() {
   const [aviso, setAviso] = useState("");
   const [error, setError] = useState("");
   const [ocupado, setOcupado] = useState(false);
+  /* «Recordarme y no cerrar sesión» (Gonzalo, antes del deploy): activado por
+     defecto; se apaga en un aparato ajeno. */
+  const [recordar, setRecordar] = useState(true);
+  const [verClave, setVerClave] = useState(false);
 
   /* El código del enlace del correo lo recoge `captureResetToken` al arrancar,
      antes de que el enrutador descarte una ruta que no conoce. */
@@ -47,17 +51,17 @@ export function AccountGate() {
   }, [ocupado]);
 
   const reponiendo = Boolean(tokenDelCorreo);
-  const titulo = reponiendo ? "Elige una contraseña nueva"
-    : modo === "crear" ? "Crea tu cuenta"
-    : modo === "olvidada" ? "Recupera el acceso"
-    : "Entra a FlowTracker";
+  const titulo = reponiendo ? "Nueva contraseña"
+    : modo === "crear" ? "Crear una cuenta"
+    : modo === "olvidada" ? "Recuperar el acceso"
+    : "Iniciar sesión";
   const explicacion = reponiendo
     ? "El enlace sirve una sola vez. Al guardarla se cerrarán las sesiones abiertas con la anterior."
     : modo === "crear"
-      ? "Tus perfiles se guardan en tu cuenta y entran contigo desde cualquier navegador. El servidor puede leerlos: es lo que permite devolverte el acceso si olvidas la contraseña."
+      ? "Tus perfiles se guardan en tu cuenta y te acompañan en cualquier navegador. El servidor puede leerlos: es lo que permite recuperar el acceso si olvidas la contraseña."
       : modo === "olvidada"
-        ? "Te mandamos un enlace al correo. Vence en treinta minutos y sirve una sola vez."
-        : "Tus ingresos, tus gastos y tu deuda, en un mismo registro.";
+        ? "Te enviaremos un enlace a tu correo. Vence en treinta minutos y sirve una sola vez."
+        : "Tus ingresos, gastos y deudas en un solo registro.";
 
   const enviar = () => void hacer(async () => {
     if (reponiendo) {
@@ -72,8 +76,8 @@ export function AccountGate() {
       return;
     }
     if (modo === "olvidada") { await requestPasswordReset(email); setAviso("Si ese correo tiene cuenta, el enlace ya va en camino."); return; }
-    if (modo === "crear") await account.register(email, password);
-    else await account.login(email, password);
+    if (modo === "crear") await account.register(email, password, recordar);
+    else await account.login(email, password, recordar);
     setPassword("");
   });
 
@@ -81,50 +85,75 @@ export function AccountGate() {
     : modo === "olvidada" ? Boolean(email.trim())
     : Boolean(email.trim()) && password.length >= 8;
 
+  const cambiarModo = (siguiente: Modo) => { setModo(siguiente); setError(""); setAviso(""); };
+
+  /* Rehecha antes del deploy (Gonzalo: «le falta muchísimo para verse
+     profesional, elegante, de un ingreso a una app»): la marca con su nombre,
+     un título, el formulario con sus campos de la casa y una sola acción
+     principal. Los enlaces secundarios, abajo y en voz baja. */
   return (
-    <main className="account-gate">
-      <section className="account-gate-panel" aria-label={titulo}>
-        <FtMark className="account-gate-mark" />
-        <h1 className="account-gate-title">{titulo}</h1>
-        <p className="account-gate-note">{explicacion}</p>
+    <main className="account-gate gate">
+      <div className="gate-frame">
+        <header className="gate-brand">
+          <FtMark className="account-gate-mark gate-mark" />
+          <span className="gate-wordmark">FlowTracker</span>
+        </header>
 
-        <form className="account-form" onSubmit={(e) => { e.preventDefault(); enviar(); }}>
+        <section className="account-gate-panel gate-panel" aria-label={titulo}>
+          <h1 className="account-gate-title gate-title">{titulo}</h1>
+          <p className="account-gate-note gate-lead">{explicacion}</p>
+
+          <form className="account-form gate-form" onSubmit={(e) => { e.preventDefault(); enviar(); }}>
+            {!reponiendo && (
+              <label className="field">
+                <span>Correo</span>
+                <input type="email" autoComplete="email" inputMode="email" autoCapitalize="none" spellCheck={false}
+                  placeholder="tu@correo.com" value={email} onChange={(e) => setEmail(e.target.value)} />
+              </label>
+            )}
+            {(reponiendo || modo !== "olvidada") && (
+              <div className="field gate-password">
+                <label htmlFor="gate-clave">{reponiendo ? "Contraseña nueva" : "Contraseña"}</label>
+                <span className="gate-password-row">
+                  {/* `current-password` / `new-password` no es decoración: es lo
+                      que hace que Safari la guarde y la ofrezca la próxima vez. */}
+                  <input id="gate-clave" type={verClave ? "text" : "password"} autoComplete={reponiendo || modo === "crear" ? "new-password" : "current-password"}
+                    placeholder={reponiendo || modo === "crear" ? "Al menos 8 caracteres" : ""} value={password} onChange={(e) => setPassword(e.target.value)} />
+                  <button type="button" className="gate-reveal" aria-pressed={verClave} aria-controls="gate-clave" onClick={() => setVerClave((v) => !v)}>{verClave ? "Ocultar" : "Mostrar"}</button>
+                </span>
+              </div>
+            )}
+            {!reponiendo && modo === "entrar" && (
+              <button type="button" className="gate-link gate-forgot" onClick={() => cambiarModo("olvidada")}>Olvidé mi contraseña</button>
+            )}
+            {!reponiendo && modo !== "olvidada" && (
+              <label className="gate-remember">
+                <span className="gate-remember-copy"><strong>Mantener la sesión iniciada</strong><small>Desactívalo en un aparato que no es tuyo.</small></span>
+                <button type="button" role="switch" aria-checked={recordar} className={`toggle ${recordar ? "on" : ""}`} onClick={() => setRecordar((v) => !v)} aria-label="Mantener la sesión iniciada"><span /></button>
+              </label>
+            )}
+            <button className="button-primary gate-submit" type="submit" disabled={ocupado || !listo}>
+              {ocupado ? "Un momento…"
+                : reponiendo ? "Guardar y entrar"
+                : modo === "crear" ? "Crear cuenta"
+                : modo === "olvidada" ? "Enviarme el enlace"
+                : "Entrar"}
+            </button>
+          </form>
+
+          {aviso && <p className="account-gate-note gate-status" role="status">{aviso}</p>}
+          {error && <p className="form-error" role="alert">{error}</p>}
+
           {!reponiendo && (
-            <label>
-              Correo
-              <input type="email" autoComplete="email" inputMode="email" autoCapitalize="none" spellCheck={false}
-                value={email} onChange={(e) => setEmail(e.target.value)} />
-            </label>
+            <div className="account-switch gate-switch">
+              {modo === "entrar"
+                ? <><span>¿No tienes cuenta?</span><button type="button" className="gate-link" onClick={() => cambiarModo("crear")}>Crear una cuenta</button></>
+                : <><span>{modo === "crear" ? "¿Ya tienes cuenta?" : "¿Recordaste la contraseña?"}</span><button type="button" className="gate-link" onClick={() => cambiarModo("entrar")}>Ya tengo cuenta</button></>}
+            </div>
           )}
-          {(reponiendo || modo !== "olvidada") && (
-            <label>
-              {reponiendo ? "Contraseña nueva" : "Contraseña"}
-              {/* `current-password` / `new-password` no es decoración: es lo que
-                  hace que Safari la guarde y la ofrezca la próxima vez. */}
-              <input type="password" autoComplete={reponiendo || modo === "crear" ? "new-password" : "current-password"}
-                value={password} onChange={(e) => setPassword(e.target.value)} />
-            </label>
-          )}
-          <button className="button-primary" type="submit" disabled={ocupado || !listo}>
-            {ocupado ? "Un momento…"
-              : reponiendo ? "Guardar y entrar"
-              : modo === "crear" ? "Crear cuenta"
-              : modo === "olvidada" ? "Enviarme el enlace"
-              : "Entrar"}
-          </button>
-        </form>
+        </section>
 
-        {aviso && <p className="account-gate-note" role="status">{aviso}</p>}
-        {error && <p className="form-error" role="alert">{error}</p>}
-
-        {!reponiendo && (
-          <div className="account-switch">
-            {modo !== "entrar" && <button type="button" onClick={() => { setModo("entrar"); setError(""); setAviso(""); }}>Ya tengo cuenta</button>}
-            {modo !== "crear" && <button type="button" onClick={() => { setModo("crear"); setError(""); setAviso(""); }}>Crear una cuenta</button>}
-            {modo !== "olvidada" && <button type="button" onClick={() => { setModo("olvidada"); setError(""); setAviso(""); }}>Olvidé mi contraseña</button>}
-          </div>
-        )}
-      </section>
+      </div>
     </main>
   );
 }

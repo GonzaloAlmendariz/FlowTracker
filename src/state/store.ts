@@ -1656,6 +1656,15 @@ export class FlowStore {
    *  Se valida el tamaño aquí y no en la pantalla: el registro se reescribe en
    *  cada cambio de perfil, y una foto sin recortar lo llena y hace fallar
    *  escrituras que no tienen nada que ver con ella. */
+  /** «Este es mi perfil»: el dueño del aparato, cuyo libro personal es el que
+   *  se abre aquí (ver `data/ownership.ts`). */
+  setDeviceOwner(id: string): boolean {
+    const registry = this.snapshot.registry;
+    const profile = registry.profiles.find((candidate) => candidate.id === id);
+    if (!profile || profile.kind !== "personal" || profile.remote) return this.reject("Sólo un perfil personal de este aparato puede ser el tuyo.");
+    return this.commit(this.snapshot.document, { registry: { ...registry, ownerProfileId: id }, pushUndo: false });
+  }
+
   setProfileAvatar(id: string, avatar: string | undefined): boolean {
     const profile = this.snapshot.registry.profiles.find((candidate) => candidate.id === id);
     if (!profile) return this.reject("Ese espacio ya no existe.");

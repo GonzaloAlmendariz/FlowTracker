@@ -6597,3 +6597,79 @@ html[data-text-zoom="high"] .dialog-actions > span { grid-column: 1; }
 .household-close-result.tone-bad dd, .household-close-result.tone-bad dt { color: var(--tone-bad-ink); }
 .action-list .drawer-row:has(> .member-initials) { grid-template-columns: var(--space-8) minmax(0, 1fr); }
 .household-plan-row > .task-row.household-plan-open { grid-template-columns: var(--space-8) minmax(0, 1fr) auto; }
+
+/* ---- «¿Dónde entras?» — la entrada de la app (antes del deploy) ------------------- */
+.profile-hub.hub-welcome {
+  min-height: 100dvh; padding: 0; display: grid;
+  background:
+    radial-gradient(120% 70% at 50% -10%, color-mix(in srgb, var(--color-accent-olive) 22%, transparent), transparent 60%),
+    radial-gradient(90% 60% at 100% 110%, color-mix(in srgb, var(--color-data-inicio) 18%, transparent), transparent 60%),
+    var(--color-surface-canvas);
+}
+.hub-welcome-frame { width: min(100%, 560px); min-height: 100dvh; margin: 0 auto; padding: max(var(--space-5), env(safe-area-inset-top)) var(--space-5) max(var(--space-8), env(safe-area-inset-bottom)); display: grid; grid-template-rows: auto 1fr; gap: var(--space-6); }
+.hub-welcome-top { display: flex; align-items: center; justify-content: space-between; }
+.hub-welcome-mark { width: var(--space-8); height: var(--space-8); }
+.profile-hub .hub-welcome-close { position: static; min-height: var(--kit-touch-target); padding: 0 var(--space-4); border: 1px solid var(--color-line-subtle); border-radius: var(--radius-round); background: transparent; color: var(--color-ink-muted); font: 600 var(--text-foot) var(--font-display); }
+.hub-welcome-main { align-self: center; display: grid; justify-items: center; gap: var(--space-3); text-align: center; }
+.hub-welcome-main h1 { margin: 0; font: 680 clamp(30px, 8vw, 40px)/1.05 var(--font-display); letter-spacing: -.03em; color: var(--color-ink-primary); }
+.hub-welcome-main > p { margin: 0; color: var(--color-ink-muted); font: 500 var(--text-body)/1.45 var(--font-body); }
+.hub-welcome-grid { width: 100%; margin-top: var(--space-6); display: grid; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); gap: var(--space-5) var(--space-4); justify-items: center; }
+.hub-welcome-grid[data-count="1"], .hub-welcome-grid[data-count="2"] { grid-template-columns: repeat(auto-fit, minmax(118px, 150px)); justify-content: center; }
+.profile-hub .hub-welcome-space { width: 100%; max-width: 150px; min-height: 0; padding: var(--space-2); display: grid; justify-items: center; gap: var(--space-2); border: 0; border-radius: var(--radius-panel); background: transparent; box-shadow: none; color: var(--color-ink-primary); cursor: pointer; transition: transform var(--motion-fast) var(--ease-out); }
+.profile-hub .hub-welcome-space:active { transform: scale(.97); }
+.profile-hub .hub-welcome-avatar { width: 104px; height: 104px; display: grid; place-items: center; overflow: hidden; border-radius: 50%; background: linear-gradient(145deg, color-mix(in srgb, var(--color-surface-paper) 88%, var(--color-accent-olive)), var(--color-surface-paper)); border: 1px solid var(--color-line-subtle); box-shadow: var(--shadow-medium); font: 680 34px var(--font-display); color: var(--color-ink-primary); transition: box-shadow var(--motion-fast) var(--ease-out); }
+.profile-hub .hub-welcome-avatar img { width: 100%; height: 100%; object-fit: cover; }
+.profile-hub .hub-welcome-space.is-shared .hub-welcome-avatar { border-radius: 32%; }
+.profile-hub .hub-welcome-space.is-active .hub-welcome-avatar { box-shadow: 0 0 0 3px var(--color-surface-canvas), 0 0 0 6px var(--color-accent-olive), var(--shadow-medium); }
+@media (hover: hover) { .profile-hub .hub-welcome-space:hover .hub-welcome-avatar { box-shadow: 0 0 0 3px var(--color-surface-canvas), 0 0 0 5px var(--color-line-subtle), var(--shadow-medium); } }
+.hub-welcome-space strong { font: 650 var(--text-body) var(--font-display); }
+.hub-welcome-space small { margin-top: -4px; color: var(--color-ink-muted); font: 500 var(--text-foot) var(--font-body); }
+.hub-welcome-space.is-active small { color: var(--color-accent-olive); }
+.hub-welcome-foot { display: grid; justify-items: center; gap: var(--space-1); color: var(--color-ink-muted); font: 500 var(--text-micro)/1.4 var(--font-body); text-align: center; }
+.hub-welcome-foot span:first-child { display: inline-flex; align-items: center; gap: var(--space-2); }
+.hub-welcome-foot svg { width: 14px; height: 14px; }
+
+/* Ajustes › Perfiles como lista (antes del deploy). */
+.profiles-panel { min-height: 0; }
+.profile-list-avatar { overflow: hidden; border-radius: 50%; font: 650 var(--text-foot) var(--font-display); }
+.profile-list-avatar img { width: 100%; height: 100%; object-fit: cover; }
+.profile-sheet-avatar { justify-self: center; display: grid; justify-items: center; gap: var(--space-2); padding: 0; border: 0; background: transparent; color: var(--color-ink-muted); font: 600 var(--text-foot) var(--font-display); cursor: pointer; }
+.profile-sheet-avatar > img, .profile-sheet-avatar > span { width: 96px; height: 96px; display: grid; place-items: center; border-radius: 50%; object-fit: cover; background: var(--color-surface-olive-tint); color: var(--color-ink-primary); font: 680 32px var(--font-display); box-shadow: var(--shadow-medium); }
+.profile-hub.hub-welcome .hub-welcome-space { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto; grid-template-areas: none; align-content: start; text-align: center; min-width: 0; }
+.profile-hub.hub-welcome .hub-welcome-space > * { grid-column: 1; grid-row: auto; }
+.profile-hub.hub-welcome .hub-welcome-avatar { justify-self: center; }
+
+/* ---- La entrada: iniciar sesión (antes del deploy) --------------------------------- */
+.account-gate.gate {
+  min-height: 100dvh; padding: 0; display: grid; place-items: stretch;
+  background:
+    radial-gradient(120% 70% at 50% -10%, color-mix(in srgb, var(--color-accent-olive) 24%, transparent), transparent 62%),
+    radial-gradient(90% 60% at 100% 110%, color-mix(in srgb, var(--color-data-inicio) 20%, transparent), transparent 60%),
+    var(--color-surface-canvas);
+}
+.gate-frame { width: min(100%, 440px); min-height: 100dvh; margin: 0 auto; padding: max(var(--space-8), env(safe-area-inset-top)) var(--space-5) max(var(--space-5), env(safe-area-inset-bottom)); display: grid; grid-template-rows: auto 1fr; gap: var(--space-6); }
+.gate-brand { display: flex; align-items: center; justify-content: center; gap: var(--space-3); }
+.gate .gate-mark { width: 44px; height: 44px; margin: 0; font-size: inherit; }
+.gate-wordmark { font: 700 22px var(--font-display); letter-spacing: -.02em; color: var(--color-ink-primary); }
+.gate .gate-panel { align-self: center; width: 100%; max-width: none; margin: 0; padding: var(--space-6) var(--space-5); display: grid; gap: var(--space-2); border: 1px solid var(--color-line-subtle); border-radius: 28px; background: color-mix(in srgb, var(--color-surface-paper) 88%, transparent); -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px); box-shadow: var(--shadow-medium); }
+.gate .gate-title { font: 700 clamp(26px, 7vw, 32px)/1.1 var(--font-display); letter-spacing: -.03em; }
+.gate .gate-lead { font: 500 var(--text-note)/1.5 var(--font-body); }
+.gate .gate-form { margin: var(--space-4) 0 0; gap: var(--space-4); }
+.gate .gate-form .field > span, .gate .gate-form .field > label { color: var(--color-ink-primary); font: 600 var(--text-foot) var(--font-display); }
+.gate .gate-form input { min-height: 52px; padding: 0 var(--space-4); border-radius: 14px; font-size: 16px; background: var(--color-surface-canvas); }
+.gate .gate-form input:focus { border-color: var(--color-accent-olive); outline: none; box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-accent-olive) 28%, transparent); }
+.gate-password { display: grid; gap: var(--space-2); }
+.gate-password-row { position: relative; display: block; }
+.gate-password-row input { width: 100%; padding-right: 88px !important; }
+.gate-reveal { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); min-height: 40px; padding: 0 var(--space-3); border: 0; border-radius: 10px; background: transparent; color: var(--color-ink-muted); font: 600 var(--text-foot) var(--font-display); cursor: pointer; }
+.gate-link { min-height: var(--kit-touch-target); padding: 0; border: 0; background: transparent; color: var(--color-ink-primary); font: 600 var(--text-foot) var(--font-display); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.gate-forgot { justify-self: end; margin-top: calc(-1 * var(--space-3)); }
+.gate-remember { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--space-3); padding: var(--space-3) 0; border-top: 1px solid var(--color-line-subtle); cursor: pointer; }
+.gate-remember-copy { display: grid; gap: 2px; }
+.gate-remember-copy strong { font: 600 var(--text-foot) var(--font-display); color: var(--color-ink-primary); }
+.gate-remember-copy small { font: 500 var(--text-micro) var(--font-body); color: var(--color-ink-muted); }
+.gate .gate-submit { width: 100%; min-height: 54px; border-radius: 16px; font-size: var(--text-body); }
+.gate .gate-switch { justify-content: center; align-items: center; gap: var(--space-2); margin-top: var(--space-3); padding-top: var(--space-3); color: var(--color-ink-muted); font: 500 var(--text-foot) var(--font-body); }
+.gate-status { text-align: center; }
+.gate-foot { text-align: center; color: var(--color-ink-muted); font: 500 var(--text-micro)/1.45 var(--font-body); }
+.gate .gate-remember .toggle { min-height: var(--switch-height); height: var(--switch-height); width: var(--switch-width); min-width: var(--switch-width); }

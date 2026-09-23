@@ -27,7 +27,7 @@ import {
   InlineDeleteConfirmation, AccountsView, CreditView, SavingsView, IncomeView,
   ExpenseCategories, FlowTaxonomyWorkspace,
   PageIntro, LoadingView, MoneyMetric, SectionHeading, SettingRow, Toggle,
-  StatusBanner, ToastNotice, ProfileSelectionHub, ProfilesInstrument, DataResilienceWorkspace,
+  StatusBanner, ToastNotice, ProfileSelectionHub, DataResilienceWorkspace,
   HouseholdAgreements, HouseholdBand, HouseholdPlanSurface, PersonalMarginBand, OverviewBudgetInstrument, OverviewRecentActivity,
   KIT_IDENTITY_VERSION,
   DateField,
@@ -58,6 +58,8 @@ import { factOr, formatMoney, parseMoneyToMinor } from "./data/money";
 import { houseIncomeNotice, householdAgreementsOf, householdContributions, householdCardChannels, householdContributionDues, householdCyclePlan, householdFund, householdFunding, personalMargin, upcomingDues, householdMonth, householdPositions, householdSettlementCoverage } from "./data/selectors";
 import { financialMonthKeyOf, financialMonthRange, isWithinRange, todayISO } from "./data/dates";
 import { ExportSheet } from "./components/ExportSheet";
+import { ProfilesPanel } from "./components/ProfilesPanel";
+import { deviceOwnerId, housemateIds, openableProfiles } from "./data/ownership";
 import { HouseholdContributionsView, HouseholdSummary } from "./components/HouseholdHome";
 import { cycleClose } from "./components/HouseholdPlan";
 import { AccountReadings, BudgetReadings, CalendarReadings, DebtReadings, GoalReadings, MovementReadings, useReadingContext } from "./components/Readings";
@@ -163,7 +165,7 @@ export default function App() {
   const [dialogType, setDialogType] = useState<MovementType>("expense");
   const [editing, setEditing] = useState<DisplayTx | null>(null);
   const [toast, setToast] = useState<ToastState | null>(null);
-  const [profileHubOpen, setProfileHubOpen] = useState(() => snapshot.registry.profiles.filter((profile) => !profile.remote).length > 1);
+  const [profileHubOpen, setProfileHubOpen] = useState(() => openableProfiles(snapshot.registry).length > 1);
   const [cmdOpen, setCmdOpen] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
@@ -587,7 +589,10 @@ export default function App() {
         /* Sin los perfiles ajenos: existen para que el libro de la casa pueda
            decir «esto lo pagó Gonzalo», no para que puedas abrir su libro —que
            además está vacío aquí, porque vive en su teléfono. */
-        profiles={snapshot.registry.profiles.filter((profile) => !profile.remote)}
+        /* Sin los perfiles ajenos: ni los remotos ni los de las otras personas
+           de tu casa que viven en este aparato («me deja entrar a la cuenta
+           personal de Renzo»). */
+        profiles={openableProfiles(snapshot.registry)}
         activeProfileId={snapshot.registry.activeProfileId}
         onSelect={(profileId) => store.switchProfile(profileId)}
         onExit={closeProfileHub}
@@ -699,9 +704,11 @@ export default function App() {
       ] },
       { title: "Tus datos", items: [exportItem, backupItem] }
     ];
-  const drawerSpaces = snapshot.registry.profiles
-    .filter((profile) => !profile.remote)
-    .filter((profile) => profile.id === activeProfile?.id || profile.kind === "shared" || (isSharedProfile && (activeProfile?.linkedProfileIds ?? []).includes(profile.id)))
+  /* Los espacios del panel: tu perfil personal y tus casas. Nunca el libro
+     personal de otra persona de la casa (ver `data/ownership.ts`). */
+  const deviceOwner = deviceOwnerId(snapshot.registry);
+  const drawerSpaces = openableProfiles(snapshot.registry)
+    .filter((profile) => profile.id === activeProfile?.id || profile.kind === "shared" || profile.id === deviceOwner)
     .map((profile) => ({ id: profile.id, name: profile.kind === "shared" ? "Casa" : (profile.name.trim() || "Personal"), active: profile.id === activeProfile?.id }));
 
   return (
@@ -1164,9 +1171,12 @@ function SettingsView({ tab, document, motion, compact, theme, startDayOfMonth, 
         </section>
       </div>}
       {tab === "perfiles" && <div className="settings-main">
-        <ProfilesInstrument
-          profiles={profiles}
+        <ProfilesPanel
+          profiles={profiles.filter((profile) => !profile.remote)}
           activeProfileId={activeProfileId}
+          ownerId={deviceOwnerId(store.getSnapshot().registry)}
+          housemates={housemateIds(store.getSnapshot().registry)}
+          onSetOwner={(profileId) => store.setDeviceOwner(profileId)}
           onCreate={(name, kind, linkedProfileIds) => Boolean(store.createProfile(name, kind, linkedProfileIds))}
           onSwitch={(profileId) => store.switchProfile(profileId)}
           onRename={(profileId, name) => store.upsertProfile({ id: profileId, name })}

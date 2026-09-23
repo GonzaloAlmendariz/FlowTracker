@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import * as Popover from "@radix-ui/react-popover";
 import { useEsTelefono } from "../lib/viewport";
-import { IconAdd, IconContinue, IconDelete, IconExport, IconOffline, IconRestore, IconTune } from "../visual-kit/icons";
+import { IconAdd, IconDelete, IconExport, IconRestore, IconTune } from "../visual-kit/icons";
 import { AvatarPicker } from "./AvatarPicker";
 import { FtMark } from "./Brand";
 import { FieldError, focusFirstInvalid } from "./FormFeedback";
@@ -106,63 +106,48 @@ export function ProfileSelectionHub({ profiles, activeProfileId, onSelect, onExi
     announceFailure("No se pudo abrir ese espacio. El espacio activo no cambió.");
   };
 
+  /* Rehecha antes del deploy (Gonzalo: «esta pantalla puede verse mucho
+     mejor»): la entrada de una app, no un formulario. La marca, una pregunta y
+     los espacios como avatares grandes —la foto si la hay—; tocar uno entra. */
   return (
-    <main className={`profile-hub ${preview ? "is-preview" : ""}`.trim()} aria-labelledby="profile-hub-title" data-profile-count={profiles.length}>
-      <div className="profile-hub-frame">
-        <header className="profile-hub-brand">
-          <div className="profile-hub-lockup"><FtMark aria-hidden="true" /><span><strong>FLOW</strong><strong>TRACKER</strong></span></div>
+    <main className={`profile-hub hub-welcome ${preview ? "is-preview" : ""}`.trim()} aria-labelledby="profile-hub-title" data-profile-count={profiles.length}>
+      <div className="hub-welcome-frame">
+        <header className="hub-welcome-top">
+          <FtMark aria-hidden="true" className="hub-welcome-mark" />
+          <button className="profile-hub-close hub-welcome-close" type="button" onClick={onExit}>Volver</button>
         </header>
 
-        <section className="profile-hub-main">
-          <div className="profile-hub-stage">
-            <div className="profile-hub-intro">
-              <span className="eyebrow">ESPACIOS LOCALES</span>
-              <h1 id="profile-hub-title">Elige un espacio</h1>
-              <p>Cada perfil mantiene sus movimientos y preferencias por separado.</p>
-            </div>
+        <section className="hub-welcome-main">
+          <h1 id="profile-hub-title">Selecciona un perfil</h1>
+          <p>Cada perfil guarda sus movimientos y preferencias por separado.</p>
 
-            <button className="profile-hub-close" type="button" onClick={onExit}>Volver</button>
+          {operationError && <div ref={errorSummary} className="status-banner error profile-hub-error" role="alert" tabIndex={-1}>{operationError}</div>}
 
-            {operationError && <div ref={errorSummary} className="status-banner error profile-hub-error" role="alert" tabIndex={-1}>{operationError}</div>}
-
-            <section className={`profile-hub-accounts ${profiles.length === 1 ? "is-single" : ""}`} aria-label="Espacios disponibles">
-              <div className="profile-hub-list">
-                {profiles.map((profile) => {
-                  const active = profile.id === activeProfileId;
-                  const initials = profile.name.split(/\s+/).slice(0, 2).map((part) => part[0] ?? "").join("").toLocaleUpperCase("es-PE") || "P";
-                  return (
-                    <button
-                      key={profile.id}
-                      ref={active ? activeButton : undefined}
-                      type="button"
-                      className={`profile-hub-account ${active ? "is-active" : ""}`}
-                      aria-current={active ? "true" : undefined}
-                      aria-label={`${active ? "Continuar con" : "Abrir"} ${profile.name}. Espacio local en ${profile.currency}`}
-                      onClick={() => enter(profile.id)}
-                    >
-                      {/* La foto si la hay, y la inicial si no: el defecto no
-                          cambia, sólo deja de ser la única opción. */}
-                      <span className="profile-hub-avatar" role="img" aria-label={`Perfil local ${profile.name}`}>
-                        {profile.avatar ? <img src={profile.avatar} alt="" /> : initials}
-                      </span>
-                      <span className="profile-hub-account-copy">
-                        <strong>{profile.name}</strong>
-                        {active && profiles.length > 1 && <span className="profile-hub-current">Actual</span>}
-                        <small>{profile.kind === "shared" ? "Compartido" : "Personal"} · {profile.currency} · Local</small>
-                      </span>
-                      <span className="profile-hub-action">{active ? "Continuar" : "Abrir"} <IconContinue aria-hidden="true" /></span>
-                    </button>
-                  );
-                })}
-              </div>
-            </section>
-
-            <aside className="profile-hub-foot" aria-label="Privacidad y administración">
-              <span><IconOffline aria-hidden="true" /> Datos locales</span>
-              <p>Gestionar en <strong>Ajustes · Perfiles</strong></p>
-            </aside>
-          </div>
+          <section className="hub-welcome-grid" aria-label="Espacios disponibles" data-count={profiles.length}>
+            {profiles.map((profile) => {
+              const active = profile.id === activeProfileId;
+              const initials = profile.name.split(/\s+/).slice(0, 2).map((part) => part[0] ?? "").join("").toLocaleUpperCase("es-PE") || "P";
+              return (
+                <button
+                  key={profile.id}
+                  ref={active ? activeButton : undefined}
+                  type="button"
+                  className={`profile-hub-account hub-welcome-space ${active ? "is-active" : ""} is-${profile.kind}`}
+                  aria-current={active ? "true" : undefined}
+                  aria-label={`${active ? "Continuar con" : "Abrir"} ${profile.name}. Espacio local en ${profile.currency}`}
+                  onClick={() => enter(profile.id)}
+                >
+                  <span className="profile-hub-avatar hub-welcome-avatar" role="img" aria-label={`Perfil local ${profile.name}`}>
+                    {profile.avatar ? <img src={profile.avatar} alt="" /> : initials}
+                  </span>
+                  <strong>{profile.name}</strong>
+                  <small>{active && profiles.length > 1 ? "Abierto" : profile.kind === "shared" ? "Casa compartida" : "Personal"}</small>
+                </button>
+              );
+            })}
+          </section>
         </section>
+
       </div>
     </main>
   );

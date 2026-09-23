@@ -83,6 +83,29 @@ describe("alta y entrada", () => {
   });
 });
 
+/* «Debe tener la opción de recordarte y no cerrar sesión» (Gonzalo, antes
+ * del deploy). Recordar es lo normal; no recordar es para un aparato ajeno. */
+describe("recordarme", () => {
+  const DIA = 86_400_000;
+  it("recordada por defecto: la sesión dura un año", async () => {
+    const store = new MemoryRelayStore();
+    await alta(store);
+    const antes = Date.now();
+    const r = await handleSyncRequest(post("/accounts/login", { email: "gonzalo@ejemplo.pe", password: "una-clave-larga" }), env, store);
+    const { expiresAt } = await r.json();
+    expect(expiresAt - antes).toBeGreaterThan(300 * DIA);
+  });
+
+  it("sin recordar: dura un día", async () => {
+    const store = new MemoryRelayStore();
+    await alta(store);
+    const antes = Date.now();
+    const r = await handleSyncRequest(post("/accounts/login", { email: "gonzalo@ejemplo.pe", password: "una-clave-larga", remember: false }), env, store);
+    const { expiresAt } = await r.json();
+    expect(expiresAt - antes).toBeLessThanOrEqual(DIA + 60_000);
+  });
+});
+
 describe("los datos de la cuenta", () => {
   const doc = (updatedAt) => ({ profileId: "p1", document: { profileId: "p1", movements: [], meta: { updatedAt } }, updatedAt });
 
