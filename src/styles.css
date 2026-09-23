@@ -6506,3 +6506,4 @@ html[data-text-zoom="high"] .dialog-actions > span { grid-column: 1; }
   .reading-panel > .panel-head > .trend-range { flex: 1 0 100%; margin-left: 0; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
   .reading-panel > .panel-head > .trend-range button { min-width: 0; }
 }
+.reading-panel > .panel-head > .trend-range { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
