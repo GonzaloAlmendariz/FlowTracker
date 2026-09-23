@@ -6519,12 +6519,16 @@ html[data-text-zoom="high"] .dialog-actions > span { grid-column: 1; }
   .readings-grid > .reading-wide { grid-column: 1 / -1; }
 }
 
-/* Menos aire al final (Gonzalo, 2026-09-22: «demasiado margen»). Con la barra
-   de borde a borde, la reserva ya no suma la cápsula flotante ni su hueco: la
-   barra, medio botón + y un respiro. El + puede rozar la esquina del último
-   panel, que es aire, no contenido. */
+/* Menos aire al final (Gonzalo, 2026-09-22: «demasiado margen»), pero sin
+   romper su propia condición de identidad: «el botón flotante no tapa la
+   última fila de ninguna ruta». Con medio «+» de reserva (108 px) el botón
+   SÍ tapaba contenido —medido el 23-sep con la demo a 390×844: la cuenta
+   «Ahorros dólares» en Inicio › Resumen, un botón, y el pie de Movimientos ›
+   Todos—. La reserva es ahora la mínima que lo despeja, con la MISMA suma que
+   coloca al «+» (`.floating-add { bottom }`) más su alto y un respiro de
+   8 px: 148 px, menos que los 156 de antes del 22-sep. */
 @media (max-width: 760px) {
-  :root { --kit-touch-reserve: calc(var(--kit-touch-nav-height) + (var(--kit-fab-size) / 2) + var(--space-4) + env(safe-area-inset-bottom)); }
+  :root { --kit-touch-reserve: calc(max(var(--space-2), env(safe-area-inset-bottom)) + var(--kit-touch-nav-height) + var(--space-3) + var(--kit-fab-size) + var(--space-2)); }
   .reading-panel > .panel-body { padding: var(--space-2) var(--space-4) var(--space-4); }
 }
 .income-vs-expense .panel-heading, .reading-panel .panel-head { flex-wrap: wrap; row-gap: var(--space-2); }
