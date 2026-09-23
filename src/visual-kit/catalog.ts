@@ -41,8 +41,8 @@ export type VisualKitLiveTarget =
 
 const VISUAL_KIT_LIVE_OVERRIDES: Readonly<Partial<Record<string, VisualKitLiveTarget>>> = {
   calendar: "inicio/calendario",
-  /* Identidad 4.1.0: el carrusel dejó Inicio y vive en Cuentas y medios. */
-  carousel: "cuentas",
+  /* El visor de tarjetas encabeza Inicio y filtra lo de abajo. */
+  carousel: "inicio/gasto",
   "section-tabs": "analisis/indicadores",
   "analysis-tabs": "analisis/indicadores",
   horizon: "analisis/tendencias",

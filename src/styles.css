@@ -5916,10 +5916,15 @@ html[data-text-zoom="high"] .dialog-actions > span { grid-column: 1; }
 .floating-add, .nav-drawer-layer { display: none; }
 
 /* Inicio — §V3.17.6: por categoría es la región dominante (7 de 12). */
-.home-task-grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: var(--space-6); align-items: start; }
-.home-task-main { grid-column: span 7; min-width: 0; display: grid; gap: var(--space-4); }
-.home-task-side { grid-column: span 5; min-width: 0; display: grid; gap: var(--space-4); }
-.home-task-recent, .home-task-analysis { grid-column: 1 / -1; }
+/* El visor encabeza la columna derecha en escritorio y todo Inicio en el
+   teléfono: filtra lo que viene debajo, así que va antes. */
+.home-task-grid { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); grid-template-areas: "main viewer" "main side" "recent recent" "analysis analysis"; gap: var(--space-6); align-items: start; }
+.home-task-viewer { grid-area: viewer; min-width: 0; }
+.home-task-main { grid-area: main; min-width: 0; display: grid; gap: var(--space-4); }
+.home-task-side { grid-area: side; min-width: 0; display: grid; gap: var(--space-4); }
+.home-task-recent { grid-area: recent; }
+.home-task-analysis { grid-area: analysis; }
+.card-carousel.is-bare { grid-template-columns: minmax(0, 1fr); }
 .dialog-delete { justify-self: start; min-height: var(--space-8); border-radius: var(--radius-control); }
 .dialog-delete.is-confirming { background: var(--color-status-danger); color: var(--color-surface-paper); }
 .home-task-note { margin: 0; color: var(--color-ink-muted); font-size: var(--text-note); }
@@ -5931,7 +5936,7 @@ html[data-text-zoom="high"] .dialog-actions > span { grid-column: 1; }
 .home-task-analysis small { color: var(--color-ink-muted); font-size: var(--text-foot); }
 .panel-link { min-height: var(--kit-touch-target); padding: 0 var(--space-2); border: 0; background: transparent; color: var(--color-ink-muted); display: inline-flex; align-items: center; gap: var(--space-1); font: 600 var(--text-foot) var(--font-display); cursor: pointer; white-space: nowrap; }
 @media (max-width: 1180px) {
-  .home-task-main, .home-task-side { grid-column: 1 / -1; }
+  .home-task-grid { grid-template-columns: minmax(0, 1fr); grid-template-areas: "viewer" "main" "side" "recent" "analysis"; }
   .home-task-side { grid-template-columns: repeat(auto-fit, minmax(var(--kit-wide-tile-min), 1fr)); }
 }
 
