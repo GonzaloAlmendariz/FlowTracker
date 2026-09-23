@@ -2292,7 +2292,7 @@ await runIteration({ id: "14lc", name: "visual-kit-profiles-macbook-air-15", vie
 await runIteration({ id: "14ld", name: "visual-kit-profiles-1366x641", viewport: { width: 1366, height: 641 }, route: "lab/kit-settings-profiles", demo: false });
 const openProfileHub = async (page) => {
   await page.locator("#profile-hub-trigger").click();
-  await page.getByRole("heading", { name: "Elige un espacio" }).waitFor();
+  await page.getByRole("heading", { name: "Selecciona un perfil" }).waitFor();
 };
 await runIteration({ id: "14lda", name: "profile-selection-hub-macbook-air-15", viewport: { width: 1440, height: 932 }, route: "inicio/tarjetas", action: openProfileHub });
 await runIteration({ id: "14ldc", name: "profile-selection-hub-dark-macbook-air-15", viewport: { width: 1440, height: 932 }, route: "inicio/tarjetas", action: openProfileHub, darkMode: true });
@@ -2308,7 +2308,7 @@ await runIteration({ id: "14ldb", name: "profile-selection-hub-phone", viewport:
     localStorage.setItem(`flowtracker.v3.profile.${profileId}`, sourceDocument);
   });
   await page.reload({ waitUntil: "networkidle" });
-  await page.getByRole("heading", { name: "Elige un espacio" }).waitFor();
+  await page.getByRole("heading", { name: "Selecciona un perfil" }).waitFor();
 } });
 await runIteration({ id: "14le", name: "visual-kit-data-resilience-macbook-air-15", viewport: { width: 1440, height: 932 }, route: "lab/kit-settings-data", demo: false });
 await runIteration({ id: "14lf", name: "visual-kit-data-resilience-1366x641", viewport: { width: 1366, height: 641 }, route: "lab/kit-settings-data", demo: false });
