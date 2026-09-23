@@ -1,4 +1,4 @@
-import { issuerMonogram } from "./TaskPrimitives";
+import { DetailSheet, issuerMonogram } from "./TaskPrimitives";
 import { Suspense, lazy, useId, useMemo, useState, type CSSProperties } from "react";
 import { store } from "../state/useStore";
 import { accountActivityViews, accountLiquidityViews, accountViews, cardViews, commitmentsView, creditCostViews, goalCurrencySummaries, goalViews, netWorthView, overcommitViews, type AccountActivityView, type CreditCostView, type InstallmentPlanView, creditCalendarView} from "../state/views";
@@ -1118,7 +1118,7 @@ function CreditCardRow({ doc, card }: { doc: ProfileDocument; card: ReturnType<t
     setMinimumPercent(source?.minimumPaymentPercent != null ? String(source.minimumPaymentPercent) : "");
     setRateError(undefined);
     setSharedLineError(undefined);
-    setEditingLine((current) => !current);
+    setEditingLine(true);
   };
   const saveSharedLine = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -1198,8 +1198,8 @@ function CreditCardRow({ doc, card }: { doc: ProfileDocument; card: ReturnType<t
         <div><strong>{card.name}</strong><span>{[card.issuerName, `Cierra ${card.closingDay}`, card.dueDate ? `Paga ${withDate(dateLabel, card.dueDate)}` : null].filter(Boolean).join(" · ")}</span></div>
         <div className="account-figures"><strong>{card.debtLabel}</strong><small>deuda por moneda</small></div>
       </header>
-      {customizing && <EntityColorPicker id={`card-color-${card.id}`} entity="tarjeta" name={card.name} value={card.colorRole} onChange={(colorRole) => store.upsertCard({ id: card.id, name: card.name, currency: card.currency, colorRole })} />}
-      {customizing && (
+      <DetailSheet open={customizing} title={`Personalizar ${card.name}`} onClose={() => setCustomizing(false)}>
+        <EntityColorPicker id={`card-color-${card.id}`} entity="tarjeta" name={card.name} value={card.colorRole} onChange={(colorRole) => store.upsertCard({ id: card.id, name: card.name, currency: card.currency, colorRole })} />
         <form className="inline-category-form card-opening-form" onSubmit={(event) => {
           event.preventDefault();
           const porMoneda: Record<string, number> = {};
@@ -1307,11 +1307,11 @@ function CreditCardRow({ doc, card }: { doc: ProfileDocument; card: ReturnType<t
           <FieldError id={`card-opening-${card.id}-error`}>{openingError}</FieldError>
           <button className="button-primary" type="submit">Guardar deuda inicial</button>
         </form>
-      )}
+      </DetailSheet>
       <section className="shared-credit-line" aria-label={`Línea de crédito compartida de ${card.name}`}>
         <header>
           <div><span>LÍNEA COMPARTIDA · {card.lineCurrency}</span><strong>{card.limitLabel}</strong></div>
-          <button className="button-secondary" type="button" onClick={openLineEditor} aria-expanded={editingLine}>{editingLine ? "Cerrar" : "Configurar línea"}</button>
+          <button className="button-secondary" type="button" onClick={openLineEditor} aria-haspopup="dialog">Configurar línea</button>
         </header>
         <div className="shared-credit-line-values">
           <div><span>Deuda equivalente</span><strong>{card.lineDebtMinor == null ? "No disponible" : formatMoney(card.lineDebtMinor, card.lineCurrency)}</strong></div>
@@ -1323,7 +1323,7 @@ function CreditCardRow({ doc, card }: { doc: ProfileDocument; card: ReturnType<t
           : <p className="shared-credit-line-note is-warning">Configura en Ajustes un tipo de cambio manual para calcular cuánto de la línea compartida queda disponible.</p>}
         {card.estimatedSharedLine && card.fxAsOf && <p className="shared-credit-line-note">Equivalencia estimada con el tipo de cambio manual del {dateLong(card.fxAsOf)}. Las deudas no se mezclan.</p>}
       </section>
-      {editingLine && (
+      <DetailSheet open={editingLine} title={`Configurar línea · ${card.name}`} onClose={() => setEditingLine(false)}>
         <form className="inline-category-form card-line-form" onSubmit={saveSharedLine}>
           <div className="field field-wide"><span>Contrato de la tarjeta</span><p className="card-ledger-hint">Define una sola línea. Cambiar su moneda no cambia la moneda de consumos, deudas ni pagos registrados.</p></div>
           <label className="field"><span>Moneda de la línea</span><Select value={sharedLineCurrency} onChange={(value) => { setSharedLineCurrency(value); setSharedLineError(undefined); }} ariaLabel={`Moneda de la línea compartida de ${card.name}`} options={[{ value: "USD", label: "Dólares (USD)" }, { value: "PEN", label: "Soles (PEN)" }]} /></label>
@@ -1333,7 +1333,7 @@ function CreditCardRow({ doc, card }: { doc: ProfileDocument; card: ReturnType<t
           <label className="field"><span>Abreviatura <small>hasta 3 letras</small></span><input value={lineShortLabel} maxLength={3} autoCapitalize="characters" onChange={(event) => setLineShortLabel(event.target.value.toLocaleUpperCase("es-PE"))} placeholder={issuerMonogram(card.issuerName, card.name)} aria-label={`Abreviatura de ${card.name}, hasta tres letras`} /></label>
           <button className="button-primary" type="submit">Guardar línea compartida</button>
         </form>
-      )}
+      </DetailSheet>
       <div className="credit-currency-lanes">
         {card.currencyLanes.map((lane) => {
           return (
@@ -1391,11 +1391,11 @@ function CreditCardRow({ doc, card }: { doc: ProfileDocument; card: ReturnType<t
               setPlanError(undefined);
               setPlanAviso(undefined);
             }
-            setCustomizing(!customizing);
-          }} aria-expanded={customizing} aria-controls={`card-color-${card.id}`}><IconTune size={15} aria-hidden="true" /> {customizing ? "Cerrar color" : "Personalizar"}</button>
-          <button className="button-secondary" onClick={() => setShowLedger(!showLedger)} aria-expanded={showLedger}>{showLedger ? "Ocultar" : `Consumos y pagos (${ledger.length})`}</button>
-          <button className="button-secondary" onClick={() => setPaying(!paying)} disabled={!allAccounts.some((account) => card.currencyLanes.some((lane) => lane.currency === account.currency))}>{paying ? "Cerrar" : "Pagar tarjeta"}</button>
-          {missingCurrency && <button className="button-secondary" onClick={() => setAddingCurrency(!addingCurrency)} aria-expanded={addingCurrency}>{addingCurrency ? "Cerrar" : `Habilitar ${missingCurrency}`}</button>}
+            setCustomizing(true);
+          }} aria-haspopup="dialog"><IconTune size={15} aria-hidden="true" /> Personalizar</button>
+          <button className="button-secondary" onClick={() => setShowLedger(true)} aria-haspopup="dialog">{`Consumos y pagos (${ledger.length})`}</button>
+          <button className="button-secondary" onClick={() => setPaying(true)} aria-haspopup="dialog" disabled={!allAccounts.some((account) => card.currencyLanes.some((lane) => lane.currency === account.currency))}>{"Pagar tarjeta"}</button>
+          {missingCurrency && <button className="button-secondary" onClick={() => setAddingCurrency(true)} aria-haspopup="dialog">{`Habilitar ${missingCurrency}`}</button>}
           <button id={`delete-card-${card.id}`} className="row-action danger" onClick={() => setConfirmingRemoval(!confirmingRemoval)} aria-label={`Borrar ${card.name}`} aria-expanded={confirmingRemoval}><IconDelete /></button>
         </div>
       </div>
@@ -1409,7 +1409,7 @@ function CreditCardRow({ doc, card }: { doc: ProfileDocument; card: ReturnType<t
           onConfirm={confirmCardRemoval}
         />
       )}
-      {paying && (
+      <DetailSheet open={paying} title={`Pagar ${card.name}`} onClose={() => setPaying(false)}>
         <form className="inline-category-form card-payment-form" onSubmit={pay}>
           {card.currencyLanes.length > 1 && <label className="field"><span>Deuda a pagar</span><Select value={selectedLane?.currency ?? card.currency} onChange={(value) => { setPaymentCurrency(value); setFromId(allAccounts.find((account) => account.currency === value)?.id ?? ""); setAmount(""); setPaymentErrors({}); }} ariaLabel="Moneda de la deuda a pagar" options={card.currencyLanes.map((lane) => ({ value: lane.currency, label: `${lane.currency === "PEN" ? "Soles" : "Dólares"} · ${lane.debtLabel}` }))} /></label>}
           <label className={`field ${paymentErrors.from ? "is-error" : ""}`}><span>Desde</span><Select value={fromId} onChange={(value) => { setFromId(value); setPaymentErrors((current) => ({ ...current, from: undefined })); }} ariaLabel="Desde" options={accountSelectOptions(accounts)} invalid={Boolean(paymentErrors.from)} describedBy={paymentErrors.from ? `${paymentFormId}-from-error` : undefined} /><FieldError id={`${paymentFormId}-from-error`}>{paymentErrors.from}</FieldError></label>
@@ -1420,15 +1420,15 @@ function CreditCardRow({ doc, card }: { doc: ProfileDocument; card: ReturnType<t
           </div>
           <button className="button-primary" type="submit">Registrar pago</button>
         </form>
-      )}
-      {addingCurrency && missingCurrency && (
+      </DetailSheet>
+      <DetailSheet open={addingCurrency && Boolean(missingCurrency)} title={`Habilitar ${missingCurrency ?? ""} · ${card.name}`} onClose={() => setAddingCurrency(false)}>
         <form className="inline-category-form card-currency-form" onSubmit={enableCurrency}>
           <div className="field field-wide"><span>Nueva moneda de consumo</span><p className="card-ledger-hint">La deuda en {missingCurrency} se mantendrá separada de {card.currencyLanes[0].currency} y usará la misma línea compartida de {card.limitLabel}. Los pagos elegirán la moneda de la deuda.</p></div>
           <label className={`field ${currencyDebtError ? "is-error" : ""}`}><span>Deuda actual · {missingCurrency}</span><span className="input-affix"><b>{missingCurrency === "USD" ? "$" : "S/"}</b><input inputMode="decimal" value={newCurrencyDebt} onChange={(event) => { setNewCurrencyDebt(event.target.value); setCurrencyDebtError(undefined); }} placeholder="0.00" aria-invalid={Boolean(currencyDebtError)} aria-describedby={currencyDebtError ? `${paymentFormId}-currency-debt-error` : undefined} /></span><FieldError id={`${paymentFormId}-currency-debt-error`}>{currencyDebtError}</FieldError></label>
           <button className="button-primary" type="submit">Habilitar {missingCurrency}</button>
         </form>
-      )}
-      {showLedger && (
+      </DetailSheet>
+      <DetailSheet open={showLedger} title={`Consumos y pagos · ${card.name}`} onClose={() => setShowLedger(false)}>
         <div className="card-ledger">
           {ledger.length === 0
             ? <p className="card-ledger-empty">Aún no hay consumos ni pagos. Registra un gasto a crédito en esta tarjeta desde Gastos.</p>
@@ -1436,7 +1436,7 @@ function CreditCardRow({ doc, card }: { doc: ProfileDocument; card: ReturnType<t
                 {card.currencyLanes.map((lane) => <div className="card-ledger-currency" key={lane.currency}><span className="currency-badge">{lane.currency}</span><LedgerGroup title="Consumos · pago de este mes" entries={currentCharges.filter((entry) => entry.currency === lane.currency)} /><LedgerGroup title="Consumos · pago del próximo" entries={nextCharges.filter((entry) => entry.currency === lane.currency)} /><LedgerGroup title="Cuotas por facturar" entries={futureCharges.filter((entry) => entry.currency === lane.currency)} /><LedgerGroup title="Pagos y adelantos" entries={payments.filter((entry) => entry.currency === lane.currency)} positive /></div>)}
               </>}
         </div>
-      )}
+      </DetailSheet>
     </article>
   );
 }
