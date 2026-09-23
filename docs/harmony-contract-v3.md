@@ -728,3 +728,195 @@ sin excluirla da 446 donde hay 87, y manda a reparar lo que no está roto.
 
 El umbral es **0 en perfil vacío**. Un cero superviviente debe estar justificado
 por escrito como el de la tarjeta sin deuda: el hecho existe y cero es su valor.
+
+## §V3.17 Enmienda — la navegación por tarea (contrato 4.0.0)
+
+```
+Contract: FlowTracker Harmony Contract
+Version:  4.0.0                 Amends: 3.x — levanta §V3.11 punto 8 («Navigation is out of scope»)
+Owner:    govern-visual-harmony        Ratified-by (tokens): create-app-identity + human gate
+Baseline: identity 4.0.0 · sha256:fdf57af7…12f2 · decision-task-based-architecture-2026-09-22
+Status:   Mode A — dirigido 2026-09-22. Mode B pendiente del build de la fase F3.
+```
+
+Gonzalo, 2026-09-22: *«las tabs principales están abajo, como las apps
+profesionales»*. La identidad 4.0.0 ya fija el QUÉ —cinco destinos, Más,
+Análisis repartido, todo toque abre un detalle—. Esta enmienda fija el CÓMO se
+compone, en valores que Mode B pueda medir. Nada aquí decide significado,
+color semántico ni voz.
+
+**Qué se retira.** §V3.11 punto 8 deja de regir: `src/navigation.ts` se
+reescribe bajo esta enmienda. Los esqueletos de §V3.7 para Ingresos, Gastos,
+Cuentas, Crédito, Metas y Análisis quedan como históricos; los que valen son
+los de §V3.17.6. Todo lo demás de v3 —rejilla de 12, escalera, tiers de
+superficie, tipografía, §V3.16— sigue vinculante.
+
+### §V3.17.1 Catálogo de elementos
+
+| Elemento | Familia (grupo de equivalencia) | Ejes gobernados | Ejes intrínsecos | Dueño del desborde |
+| --- | --- | --- | --- | --- |
+| **Barra de destinos** (teléfono) | 5 ranuras, una activa | alto, borde inferior, rieles x de las ranuras | ancho de la ranura activa (crece con su nombre) | ninguno: nunca desborda (MUST 3) |
+| **Barra Más** | 2–4 ranuras | ancho = el de la barra de destinos, borde inferior | — | ninguno |
+| **Pestañas segmentadas** | 2–4 segmentos iguales | alto, ancho total = columna de contenido | — | la propia fila, deslizable, si un día hubiera >4 |
+| **Bloque** | bloques de un mismo esqueleto | padding, pila interna, alto dentro de una fila | alto entre filas distintas | la pantalla |
+| **Fila de categoría** | todas las filas de una lista | riel del ícono, riel del monto (borde derecho), riel de la barra | alto (el nombre puede ocupar 2 líneas) | la página |
+| **Fila de pago** | todas las filas de próximos pagos | riel de fecha (`--kit-data-rail`), riel del monto | alto | la página |
+| **Banda de deuda** | 3 cifras iguales | tercios iguales (patrón gobernado §V3.1 MUST 3) | — | — |
+| **Detalle** | hoja (teléfono) / panel (escritorio) | ancho, cabecera | alto del cuerpo | el cuerpo del detalle, único scroller |
+
+### §V3.17.2 Barra de destinos y barra Más (teléfono, < 760 px)
+
+| Medida | Valor | Por qué |
+| --- | --- | --- |
+| Alto de la barra | `--kit-touch-nav-height: 64px` (= `--space-10`) | 44 de objetivo + 2×`--space-2`; en la escalera, no un número nuevo |
+| Separación de los bordes | `--space-3` a cada lado; abajo `max(--space-2, env(safe-area-inset-bottom))` | flota como material, respeta el indicador de inicio del iPhone |
+| Radio | `--radius-round` | una sola pieza, se lee como mando y no como panel |
+| Ranuras | 5, en `grid-template-columns` con la activa en `minmax(auto, 2fr)` y las demás `1fr` | la activa muestra su nombre sin cortarlo; las demás, ícono |
+| Ícono | `--kit-icon-lg` (20 px), trazo 1.5 px | regla de iconografía de la identidad |
+| Nombre de la activa | `--text-foot` 600; a < 360 px, `--text-micro` | «Movimientos» debe caber entero a 320 px |
+| Objetivo táctil | ≥ `--kit-touch-target` (44 px) por ranura | WCAG 2.5.8 y la regla del kit |
+| Capa | `--kit-layer-bottom-navigation` (30) | ya existe; debajo de popovers y diálogos |
+| Reserva del contenido | `padding-bottom` = alto + separación inferior + `--space-4` | el último elemento nunca queda bajo la barra |
+
+**Barra Más.** Sale de la barra de destinos hacia arriba: mismo ancho y mismos
+márgenes laterales, borde inferior a `--space-2` sobre el borde superior de la
+barra, radio `--radius-panel`, ranuras de ícono **y** nombre en columnas iguales
+(2–4), alto de ranura 64 px. Movimiento: `translateY(calc(100% + --space-2))` →
+`0` con opacidad 0 → 1 en `--motion-panel`, `ease-out`; con movimiento reducido,
+sólo opacidad en `--motion-instant`. Sin velo oscuro (es una barra, no una hoja):
+un captador transparente de toques cierra al tocar fuera. Capa
+`--kit-layer-mobile-navigation` (80). Cierra con elegir, tocar fuera, «atrás» y Esc;
+el foco vuelve a la ranura Más.
+
+**Barra superior (teléfono).** Conserva marca, Añadir movimiento y cambio de
+espacio; pierde los destinos. Alto `--kit-chrome-compact-height` (52 px).
+
+**Escritorio.** No hay barra inferior. El riel de `--shell-nav-width` lista los
+cinco destinos y, bajo un separador, los de Más sin esconderlos.
+
+### §V3.17.3 Pestañas segmentadas
+
+Bajo el título de la página, a `--space-3` de él, a todo el ancho de la columna de
+contenido. Alto visual `--kit-action-visual` (36 px) con objetivo de 44 px; radio
+`--radius-control`; segmentos de ancho igual (2–4). El segmento activo es una
+superficie elevada dentro del carril, nunca sólo un color de texto. No son
+pegajosas: el título y sus pestañas se van con la página. Nunca vuelven a la
+barra inferior.
+
+### §V3.17.4 Bloque, filas y banda
+
+**Bloque** — una superficie de tier card, entera como UN botón o enlace:
+
+```
+┌────────────────────────────────┐  padding --space-4 (teléfono) / --space-5
+│ ETIQUETA            (text-foot)│
+│ S/ 2,352.00   (kit-kpi-value,  │  --space-2 entre etiqueta y cifra
+│               tope por largo)  │
+│ ▲ 12% · vs. S/ 2,100 al día 10 │  --space-1; flecha 16 px + TEXTO + color
+│ de agosto            (text-note)│
+│                  Ver detalle › │  --space-3; alineado al borde derecho
+└────────────────────────────────┘
+```
+
+La línea de referencia es obligatoria. Sin hecho con qué comparar, dice por qué
+con `—` (§V3.16). El color nunca va solo: flecha para la dirección, palabra para
+el juicio, color de estado como tercer canal.
+
+**Fila de categoría** — `grid-template-columns: var(--space-8) 1fr auto`:
+
+```
+[ícono 32] Comida                          S/ 80.00   ← riel del monto: borde derecho común
+           ███████████░░░░░┆┆┆┆┆                      ← barra: columnas 2–3, alto --space-2
+           de S/ 400 · Bien ✓ · S/ 50 al día 10 de ago.   (text-foot)
+```
+
+- La barra usa `--space-2` de alto y `--radius-round`. El relleno es lo registrado. Lo **previsto pendiente** es un tramo de sólo borde (1 px, mismo tono, sin relleno) a continuación. Sin presupuesto, la barra se mide contra la categoría mayor de la lista y lo dice.
+- El ritmo se escribe siempre como palabra con ícono: `Bien` ✓ · `Se pasará` ! · `Pasado` ▲.
+- Alto mínimo 44 px, `padding-block: --space-3`, separador de 1 px `--color-line-subtle`. La fila entera abre su detalle.
+
+**Fila de pago** — riel de fecha de `--kit-data-rail` (día + «en N días»), nombre
+y tipo, monto al riel derecho. Lo vencido lo dice en texto («venció hace 3 días»).
+
+**Banda de deuda** — el total arriba en `--kit-kpi-value-size`; debajo, tres
+cifras en tercios iguales (este mes · el próximo · más adelante) con su etiqueta
+encima. Toda la banda es un enlace a Deudas.
+
+### §V3.17.5 Detalle
+
+| | Teléfono (< 760 px) | Escritorio |
+| --- | --- | --- |
+| Forma | hoja a alto completo (`100dvh`) | panel lateral derecho, alto completo |
+| Ancho | el visor | `--kit-detail-panel-width: 480px` (60×8, en el módulo) |
+| Cabecera | 52 px: «atrás» (44 px) + título + acción | 58 px: título + cerrar |
+| Movimiento | entra desde la derecha, `--motion-panel` | entra desde la derecha, `--motion-panel` |
+| Velo | ninguno (cubre todo) | velo de `--kit-layer-command-scrim`, clic cierra |
+| Desborde | el cuerpo es el ÚNICO scroller | ídem |
+| Capa | `--kit-layer-dialog` | ídem |
+
+El cuerpo apila, con `--space-5` entre regiones: la frase de conclusión
+(`--text-section`), el gráfico (`--kit-chart-plot-height`, barras o líneas), la
+lista y las acciones de edición. El hash cambia al abrir, «atrás» cierra y el
+foco vuelve a quien lo abrió.
+
+### §V3.17.6 Esqueletos por ruta (rejilla de 12, §V3.1)
+
+| Ruta | Escritorio | Teléfono (1 columna, en este orden) |
+| --- | --- | --- |
+| Inicio | fila 1: selector de ciclo + lente, span 12 · fila 2: **Por categoría span 7 (dominante)** / columna span 5 con Próximos pagos y Cuánto debes · fila 3: Últimos movimientos span 12 | selector · por categoría · próximos pagos · cuánto debes · últimos |
+| Movimientos | filtros span 12 · **lista span 12 (dominante)** | filtros (chips deslizables) · lista |
+| Plan › Presupuesto | **lista span 8 (dominante)** / resumen del ciclo span 4 | resumen · lista |
+| Deudas › Tarjetas | banda de deuda span 12 · **lista de tarjetas span 7** / fechas que vienen span 5 | banda · tarjetas · fechas |
+| Más (sólo teléfono) | — (el riel ya lista sus destinos) | la barra Más; sin página propia |
+
+### §V3.17.7 MUST
+
+1. **Cinco y sólo cinco** ranuras en la barra de destinos, en los dos perfiles.
+2. Ninguna ranura corta su nombre a 320, 375, 390 ni 430 px (`scrollWidth ≤ clientWidth`).
+3. La barra nunca desborda: la suma de las ranuras cabe en su ancho a 320 px.
+4. El último contenido de cada ruta, con la página al fondo, queda a ≥ `--space-4` sobre el borde superior de la barra.
+5. **Ninguna cifra muerta.** Todo Bloque, `.kpi-tile` y fila de lista es `button` o `a` con nombre accesible.
+6. Todo Bloque trae su línea de referencia, o `—` con el motivo.
+7. En una lista, el borde derecho de los montos coincide en todas las filas (tolerancia 0.5 px), y el borde izquierdo de la barra coincide con el del nombre.
+8. Toda barra lleva su cifra escrita en la misma fila o en la siguiente.
+9. El detalle tiene un solo scroller, hash propio, y devuelve el foco.
+10. Con movimiento reducido, ni la barra Más ni el detalle se desplazan: sólo aparecen.
+
+### §V3.17.8 Builder brief A → `create-app-identity`
+
+Sin directivas de token para `identity.json`: la geometría nueva vive en tokens de
+kit del constructor y todos sus valores están en el módulo (64 = `--space-10`,
+480 = 60×8). La única regla semántica —cinco destinos, Más ascendente, todo toque
+abre un detalle— ya está ratificada en la identidad 4.0.0. Si Mode B encuentra
+que 480 px no aloja el gráfico a 1366 px, la directiva vuelve aquí.
+
+### §V3.17.9 Builder brief B → `build-branded-react-app`
+
+```
+1.  Tokens de kit nuevos en styles.css: --kit-touch-nav-height: var(--space-10);
+    --kit-detail-panel-width: 480px. Retirar --kit-touch-subtabs-height y
+    --kit-mobile-content-reserve cuando las subpestañas dejen el pie.
+2.  Barra de destinos y barra Más según §V3.17.2; IconMore (tres puntos, 1.5 px)
+    se dibuja en src/visual-kit/icons.ts con los demás.
+3.  Pestañas segmentadas según §V3.17.3, sobre SectionTabs; nunca en el pie.
+4.  Block, CategoryRow, PaymentRow y DebtBand como primitivas del kit, con sus
+    fixtures 0/1/pocos/muchos en #lab.
+5.  DetailSheet según §V3.17.5, con hash propio y devolución de foco.
+6.  Esqueletos de §V3.17.6; una región dominante por pantalla (§V3.1 MUST 2).
+7.  Actualizar los gates que fijan la navegación vieja (phone-qa, visual-qa,
+    accessibility-smoke, house-qa, cobertura, navigation.test) y añadir los
+    MUST 1–10 como comprobaciones. Quitar el arreglo y ver cada gate en rojo.
+8.  Entregar contra el contrato 4.0.0. Mode B audita contra §V3.17.10.
+```
+
+### §V3.17.10 Métricas que Mode B sostendrá
+
+| Métrica | Umbral |
+| --- | --- |
+| Ranuras en la barra de destinos, por perfil | = 5 |
+| Nombres cortados en la barra a 320/375/390/430 | 0 |
+| Cifras o filas sin rol interactivo en rutas nuevas | 0 |
+| Bloques sin línea de referencia ni `—` justificado | 0 |
+| Deriva del riel de montos dentro de una lista | ≤ 0.5 px |
+| Solapes del contenido final con la barra | 0 |
+| Scrollers dentro de un detalle | = 1 |
+| Desplazamiento de la barra Más o del detalle con movimiento reducido | 0 px |
