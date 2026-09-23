@@ -35,6 +35,11 @@ const shortMoney = (value: number): string => {
   return value >= 1000 ? `S/ ${compactThousands.format(value / 1000)} mil` : `S/ ${compactNumber.format(value)}`;
 };
 const sentenceCase = (value: string): string => value.charAt(0).toUpperCase() + value.slice(1);
+/* La marca de la celda: la cifra SIN moneda y entera —«−16», «+500», «1.2k»—,
+   con su signo, que es lo que la lee sin leyenda. El importe exacto sigue en
+   el nombre accesible y en la lectura del día. */
+const cellFigure = (value: number): string => !Number.isFinite(value) ? NO_FIGURE
+  : value >= 1000 ? `${compactThousands.format(value / 1000)}k` : compactNumber.format(value);
 
 const gridForRange = (startDate: string, endDate: string): string[] => {
   const start = localNoon(startDate);
@@ -136,7 +141,7 @@ export function FinancialCalendar({ doc, monthKey, expanded = false }: { doc: Pr
 
   return (
     <div className={`ov-calendar ${expanded ? "is-expanded" : ""}`}>
-      <div className="ov-cal-weekdays" aria-hidden="true">{WEEKDAYS.map((w, i) => <span key={i}>{w}</span>)}</div>
+      <div className="ov-cal-weekdays" aria-hidden="true">{WEEKDAYS.map((w, i) => <span key={i} data-short={w[0]}>{w}</span>)}</div>
       <motion.div className="ov-cal-grid" role="grid" aria-label="Días clave del mes" key={monthKey} initial={reduced ? false : { opacity: 0, y: KIT_CALENDAR_GEOMETRY.revealOffset }} animate={{ opacity: 1, y: 0 }} transition={{ duration: MOTION_DURATION.panel, ease: EASE_OUT }}>
         {grid.map((iso) => {
           const inMonth = isWithinRange(iso, period);
@@ -145,23 +150,22 @@ export function FinancialCalendar({ doc, monthKey, expanded = false }: { doc: Pr
           const isStrong = spend >= strong && spend > 0;
           const hasDue = due.has(iso);
           const hasIncome = incomeByDay.has(iso);
+          /* Una sola marca por día, legible sin leyenda (Gonzalo, 2026-09-22:
+             «puntos de colores y una leyenda no se ve bien»): el gasto con su
+             signo; si no hubo gasto, el ingreso; y el pago de tarjeta con un
+             ícono de tarjeta, que dice lo que es por su forma. */
           const contents = <>
               <span className="ov-cal-day-head">
                 <span className="ov-cal-num">{dayOfMonth(iso)}</span>
-                {iso === today && <span className="ov-cal-today">Hoy</span>}
               </span>
-              {inMonth && (spend > 0 || hasIncome || hasDue) && (
+              {inMonth && (spend > 0 || hasIncome) && (
                 <span className="ov-cal-values" aria-hidden="true">
-                  {hasIncome && <span className="is-income">+ {shortMoney(incomeByDay.get(iso)!)}</span>}
-                  {spend > 0 && <span className="is-expense">− {shortMoney(spend)}</span>}
-                  {hasDue && <span className="is-due">Pago</span>}
+                  {spend > 0
+                    ? <span className="is-expense">−{cellFigure(spend)}</span>
+                    : <span className="is-income">+{cellFigure(incomeByDay.get(iso)!)}</span>}
                 </span>
               )}
-              <span className="ov-cal-dots" aria-hidden="true">
-                {hasDue && <span className="ov-dot dot-due" title={`Pago: ${due.get(iso)!.join(", ")}`} />}
-                {hasIncome && <span className="ov-dot dot-income" />}
-                {isStrong && <span className="ov-dot dot-strong" />}
-              </span>
+              {inMonth && hasDue && <span className="ov-cal-due" aria-hidden="true" title={`Pago: ${due.get(iso)!.join(", ")}`}><IconCard size={11} /></span>}
             </>;
           if (!inMonth) return <span key={iso} role="gridcell" className="ov-cal-day muted" aria-hidden="true">{contents}</span>;
           return (
@@ -184,12 +188,6 @@ export function FinancialCalendar({ doc, monthKey, expanded = false }: { doc: Pr
           );
         })}
       </motion.div>
-      <ul className="ov-cal-legend" aria-label="Señales del calendario">
-        <li><span className="ov-dot dot-due" aria-hidden="true" /> Pago de tarjeta</li>
-        <li><span className="ov-dot dot-strong" aria-hidden="true" /> Gasto fuerte</li>
-        <li><span className="ov-dot dot-income" aria-hidden="true" /> Ingreso</li>
-      </ul>
-
       <aside className="ov-cal-inspector" aria-label={`Detalle del ${fullDateFmt.format(localNoon(inspectedDay))}`}>
         <header className="ov-cal-inspector-head">
           <div>
