@@ -87,7 +87,7 @@ export const paymentBadge = (doc: ProfileDocument, payment: UpcomingPayment): Is
   if (payment.kind !== "tarjeta") return undefined;
   const card = cardViews(doc).find((c) => c.id === payment.sourceId);
   if (!card) return undefined;
-  return { text: issuerMonogram(card.issuerName, card.name), color: card.color, on: cardTone(card.colorRole).on };
+  return { text: card.shortLabel ?? issuerMonogram(card.issuerName, card.name), color: card.color, on: cardTone(card.colorRole).on };
 };
 
 // ---- fila de filtros (Gasto / Ingreso) ------------------------------------------
@@ -255,7 +255,7 @@ export function HomeSummary({ doc, monthKey, categories, onNavigate, onAdd }: {
             <div className="panel-body"><ul className="wallet-list">
               {cards.map((c) => (
                 <li key={c.id}><button type="button" className="wallet-row" onClick={() => onNavigate("tarjetas", "tarjetas")}>
-                  <IssuerBadge text={issuerMonogram(c.issuerName, c.name)} color={c.color} on={cardTone(c.colorRole).on} />
+                  <IssuerBadge text={c.shortLabel ?? issuerMonogram(c.issuerName, c.name)} color={c.color} on={cardTone(c.colorRole).on} />
                   <span className="wallet-name"><strong>{c.name}</strong><small>{c.utilizationPercent == null ? c.issuerName ?? "Crédito" : `${c.utilizationPercent}% de la línea`}</small></span>
                   <strong className="wallet-amount">{formatMoney(c.debtMinor, c.currency)}</strong>
                   <span className="wallet-bar" aria-hidden="true"><span className="is-out" style={{ width: `${(Math.max(0, c.debtMinor) / cardMax) * 100}%` }} /></span>

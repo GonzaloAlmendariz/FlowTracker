@@ -263,6 +263,8 @@ export interface CardView {
   id: string;
   name: string;
   issuerName?: string;
+  /** La abreviatura del distintivo, si la definió. */
+  shortLabel?: string;
   emoji?: string;
   icon: IconComponent;
   colorRole: ColorRole;
@@ -349,6 +351,7 @@ export const cardViews = (doc: ProfileDocument, today = todayISO()): CardView[] 
       id: c.id,
       name: c.name,
       issuerName: c.issuerName,
+      shortLabel: c.shortLabel,
       emoji: c.emoji,
       icon: iconComponentFor(c.iconKey),
       colorRole: c.colorRole,

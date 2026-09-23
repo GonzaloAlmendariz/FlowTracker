@@ -1196,7 +1196,13 @@ export class FlowStore {
     return this.snapshot.registry.profiles.find((profile) => profile.id === this.snapshot.registry.activeProfileId)?.kind;
   }
 
-  upsertCard(card: Partial<CreditCard> & { name: string; currency: string; id?: string }): boolean {
+  upsertCard(input: Partial<CreditCard> & { name: string; currency: string; id?: string }): boolean {
+    /* La abreviatura del distintivo: hasta tres letras, en mayúsculas; vacía
+       vuelve a las iniciales del banco. Se normaliza aquí para que ningún
+       formulario pueda guardar una de cuatro. */
+    const card = "shortLabel" in input
+      ? { ...input, shortLabel: input.shortLabel?.trim().toLocaleUpperCase("es-PE").slice(0, 3) || undefined }
+      : input;
     const doc = this.snapshot.document;
     const t = now();
     // A house has no cards of its own. Gonzalo, 2026-09-19: «la casa no registra
@@ -1217,6 +1223,7 @@ export class FlowStore {
     const created: CreditCard = {
       id: card.id ?? uid("card"),
       name: card.name.trim(),
+      shortLabel: card.shortLabel,
       issuerName: card.issuerName,
       currency: card.currency,
       currencies: card.currencies,
