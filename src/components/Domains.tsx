@@ -1,4 +1,6 @@
-import { DetailSheet, issuerMonogram } from "./TaskPrimitives";
+import { DetailSheet, IssuerBadge, issuerMonogram } from "./TaskPrimitives";
+import { changeSentence, monthEnds, TrendArea } from "./HomeSummary";
+import { cardTone } from "./CardCarousel";
 import { Suspense, lazy, useId, useMemo, useState, type CSSProperties } from "react";
 import { store } from "../state/useStore";
 import { accountActivityViews, accountLiquidityViews, accountViews, cardViews, commitmentsView, creditCostViews, goalCurrencySummaries, goalViews, netWorthView, overcommitViews, type AccountActivityView, type CreditCostView, type InstallmentPlanView, creditCalendarView} from "../state/views";
@@ -7,7 +9,7 @@ import { NO_FIGURE, factOr, formatMoney, parseMoneyToMinor } from "../data/money
 import { dateLabel, householdOf } from "../state/display";
 import { addMonths, compareISO, dayInMonthOf, dayOfMonth, statementMonthForDue, todayISO } from "../data/dates";
 import type { ColorRole, OpeningInstallmentPlan, Profile, ProfileDocument } from "../data/model";
-import { IconAdd, IconContinue, IconDelete, IconInflow, IconOutflow, IconTransactions, IconTune } from "../visual-kit/icons";
+import { IconAdd, IconContinue, IconDelete, IconInflow, IconOutflow, IconTransactions, IconTune, IconMore, IconDebt } from "../visual-kit/icons";
 import { colorVar } from "../visual-kit/categoryVisual";
 import { KpiTile, ProgressRing, Sparkline } from "./KpiTile";
 import { Select } from "./Select";
@@ -1028,6 +1030,7 @@ function CreditCardRow({ doc, card }: { doc: ProfileDocument; card: ReturnType<t
   const [addingCurrency, setAddingCurrency] = useState(false);
   const [newCurrencyDebt, setNewCurrencyDebt] = useState("");
   const [editingLine, setEditingLine] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
   const [annualRate, setAnnualRate] = useState("");
   const [lineShortLabel, setLineShortLabel] = useState("");
   const [minimumPercent, setMinimumPercent] = useState("");
@@ -1196,9 +1199,13 @@ function CreditCardRow({ doc, card }: { doc: ProfileDocument; card: ReturnType<t
   return (
     <article className="credit-card">
       <header className="credit-card-head">
-        <span className="transaction-icon" style={{ color: card.color }}>{card.emoji ? <span aria-hidden="true">{card.emoji}</span> : <card.icon />}</span>
+        <IssuerBadge text={card.shortLabel ?? issuerMonogram(card.issuerName, card.name)} color={card.color} on={cardTone(card.colorRole).on} />
         <div><strong>{card.name}</strong><span>{[card.issuerName, `Cierra ${card.closingDay}`, card.dueDate ? `Paga ${withDate(dateLabel, card.dueDate)}` : null].filter(Boolean).join(" · ")}</span></div>
-        <div className="account-figures"><strong>{card.debtLabel}</strong><small>deuda por moneda</small></div>
+        {/* Las acciones de la tarjeta viven en «⋯» (Gonzalo, 2026-09-22: «un
+            montón de botones abajo que podrían verse más ordenados, quizás
+            con unos tres puntos en la esquina»). Afuera queda sólo Pagar. */}
+        <button type="button" className="card-menu-button" onClick={() => setMenuOpen(true)} aria-haspopup="dialog" aria-label={`Más acciones de ${card.name}`}><IconMore size={20} aria-hidden="true" /></button>
+        <div className="account-figures"><strong>{card.debtLabel}</strong><small>deuda total</small></div>
       </header>
       <DetailSheet open={customizing} title={`Personalizar ${card.name}`} onClose={() => setCustomizing(false)}>
         <EntityColorPicker id={`card-color-${card.id}`} entity="tarjeta" name={card.name} value={card.colorRole} onChange={(colorRole) => store.upsertCard({ id: card.id, name: card.name, currency: card.currency, colorRole })} />
@@ -1313,7 +1320,6 @@ function CreditCardRow({ doc, card }: { doc: ProfileDocument; card: ReturnType<t
       <section className="shared-credit-line" aria-label={`Línea de crédito compartida de ${card.name}`}>
         <header>
           <div><span>LÍNEA COMPARTIDA · {card.lineCurrency}</span><strong>{card.limitLabel}</strong></div>
-          <button className="button-secondary" type="button" onClick={openLineEditor} aria-haspopup="dialog">Configurar línea</button>
         </header>
         <div className="shared-credit-line-values">
           <div><span>Deuda equivalente</span><strong>{card.lineDebtMinor == null ? "No disponible" : formatMoney(card.lineDebtMinor, card.lineCurrency)}</strong></div>
@@ -1376,31 +1382,36 @@ function CreditCardRow({ doc, card }: { doc: ProfileDocument; card: ReturnType<t
                   </div>
                 )}
               </div>
-              {lane.debtTrend.some((value) => value > 0) && <div className="credit-sparkline"><span className="kpi-label">Evolución · 6 meses</span><Sparkline values={lane.debtTrend} label={`Deuda en ${lane.currency} de ${card.name} en los últimos 6 meses`} /></div>}
+              {/* «Evolución · 6 meses» era una línea sin ejes ni conclusión, y no
+                  se entendía (Gonzalo, 2026-09-22). Ahora dice arriba qué pasó
+                  y marca el primer y el último mes. */}
+              {lane.debtTrend.some((value) => value > 0) && (() => {
+                const points = lane.debtTrend.map((minor, i) => ({ label: monthEnds(todayISO(), lane.debtTrend.length)[i].label, minor }));
+                const change = changeSentence(points, lane.currency, "Tu deuda", false);
+                return <div className="credit-trend"><p className="credit-trend-conclusion">{change.text}</p><TrendArea points={points} tone={change.tone} label={`Deuda en ${lane.currency} de ${card.name} en los últimos 6 meses. ${change.text}`} /></div>;
+              })()}
             </section>
           );
         })}
       </div>
       <div className="credit-card-foot">
-        <small>Cada consumo y pago conserva su moneda; solo la línea disponible es compartida.</small>
-        <div className="credit-actions">
-          <button className="button-secondary" onClick={() => {
-            if (!customizing) {
-              setOpeningDrafts(Object.fromEntries(card.currencyLanes.map((lane) => [lane.currency, (lane.openingMinor / 100).toFixed(2)])));
-              setOpeningDate(card.openingAsOf);
-              setPlanes(card.openingInstallments ?? []);
-              setOpeningError(undefined);
-              setPlanError(undefined);
-              setPlanAviso(undefined);
-            }
-            setCustomizing(true);
-          }} aria-haspopup="dialog"><IconTune size={15} aria-hidden="true" /> Personalizar</button>
-          <button className="button-secondary" onClick={() => setShowLedger(true)} aria-haspopup="dialog">{`Consumos y pagos (${ledger.length})`}</button>
-          <button className="button-secondary" onClick={() => setPaying(true)} aria-haspopup="dialog" disabled={!allAccounts.some((account) => card.currencyLanes.some((lane) => lane.currency === account.currency))}>{"Pagar tarjeta"}</button>
-          {missingCurrency && <button className="button-secondary" onClick={() => setAddingCurrency(true)} aria-haspopup="dialog">{`Habilitar ${missingCurrency}`}</button>}
-          <button id={`delete-card-${card.id}`} className="row-action danger" onClick={() => setConfirmingRemoval(!confirmingRemoval)} aria-label={`Borrar ${card.name}`} aria-expanded={confirmingRemoval}><IconDelete /></button>
-        </div>
+        <button className="button-primary credit-pay" onClick={() => setPaying(true)} aria-haspopup="dialog" disabled={!allAccounts.some((account) => card.currencyLanes.some((lane) => lane.currency === account.currency))}>Pagar tarjeta</button>
       </div>
+      <DetailSheet open={menuOpen} title={card.name} onClose={() => { setMenuOpen(false); setConfirmingRemoval(false); }}>
+        <nav className="action-list" aria-label={`Acciones de ${card.name}`}>
+          <button type="button" className="drawer-row" onClick={() => { setMenuOpen(false); openLineEditor(); }}><IconDebt aria-hidden="true" /><span><strong>Configurar línea</strong><small>Monto, moneda, TEA, pago mínimo y abreviatura</small></span></button>
+          <button type="button" className="drawer-row" onClick={() => {
+            setOpeningDrafts(Object.fromEntries(card.currencyLanes.map((lane) => [lane.currency, (lane.openingMinor / 100).toFixed(2)])));
+            setOpeningDate(card.openingAsOf);
+            setPlanes(card.openingInstallments ?? []);
+            setOpeningError(undefined); setPlanError(undefined); setPlanAviso(undefined);
+            setMenuOpen(false); setCustomizing(true);
+          }}><IconTune aria-hidden="true" /><span><strong>Personalizar</strong><small>Color, deuda inicial y cuotas que ya traía</small></span></button>
+          <button type="button" className="drawer-row" onClick={() => { setMenuOpen(false); setShowLedger(true); }}><IconTransactions aria-hidden="true" /><span><strong>Consumos y pagos</strong><small>{ledger.length} {ledger.length === 1 ? "registro" : "registros"}</small></span></button>
+          {missingCurrency && <button type="button" className="drawer-row" onClick={() => { setMenuOpen(false); setAddingCurrency(true); }}><IconAdd aria-hidden="true" /><span><strong>Habilitar {missingCurrency}</strong><small>Consumos en otra moneda, con su propia deuda</small></span></button>}
+          <button id={`delete-card-${card.id}`} type="button" className="drawer-row is-danger" onClick={() => setConfirmingRemoval(true)}><IconDelete aria-hidden="true" /><span><strong>Borrar tarjeta</strong><small>Sólo con deuda cero; el historial se conserva</small></span></button>
+        </nav>
+        <p className="card-ledger-hint">Cada consumo y pago conserva su moneda; sólo la línea disponible es compartida.</p>
       {confirmingRemoval && (
         <InlineDeleteConfirmation
           ariaLabel={`Confirmar eliminación de ${card.name}`}
@@ -1411,6 +1422,7 @@ function CreditCardRow({ doc, card }: { doc: ProfileDocument; card: ReturnType<t
           onConfirm={confirmCardRemoval}
         />
       )}
+      </DetailSheet>
       <DetailSheet open={paying} title={`Pagar ${card.name}`} onClose={() => setPaying(false)}>
         <form className="inline-category-form card-payment-form" onSubmit={pay}>
           {card.currencyLanes.length > 1 && <label className="field"><span>Deuda a pagar</span><Select value={selectedLane?.currency ?? card.currency} onChange={(value) => { setPaymentCurrency(value); setFromId(allAccounts.find((account) => account.currency === value)?.id ?? ""); setAmount(""); setPaymentErrors({}); }} ariaLabel="Moneda de la deuda a pagar" options={card.currencyLanes.map((lane) => ({ value: lane.currency, label: `${lane.currency === "PEN" ? "Soles" : "Dólares"} · ${lane.debtLabel}` }))} /></label>}
