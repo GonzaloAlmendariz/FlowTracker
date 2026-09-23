@@ -13,6 +13,7 @@ import { DomainPanel, PanelHeading } from "./ProductPrimitives";
 import { FlowSearch } from "./FlowSearch";
 import { TransactionList } from "./TransactionList";
 import { IconAdd } from "../visual-kit/icons";
+import { NAVIGATION } from "../navigation";
 
 export type MovementsTab = "todos" | "gastos" | "ingresos";
 
@@ -77,7 +78,7 @@ export function MovementsView({ tab, transactions, categories, onAdd, onEdit, on
   const addType = tab === "ingresos" ? "income" : "expense";
 
   return (
-    <div className="domain-view movements-view" id="movements-panel" role="tabpanel" aria-label={`Movimientos · ${tab}`}>
+    <div className="domain-view movements-view" id="movements-panel" role="tabpanel" aria-label={`Movimientos · ${NAVIGATION.find((item) => item.id === "movimientos")?.tabs?.find((t) => t.id === tab)?.label ?? "Todos"}`}>
       <DomainPanel>
         <PanelHeading title={tab === "ingresos" ? "Ingresos del ciclo mensual" : tab === "gastos" ? (shared ? "Gastos de la casa" : "Gastos del ciclo mensual") : "Movimientos del ciclo mensual"}>
           <div className="panel-actions">

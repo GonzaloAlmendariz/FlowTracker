@@ -103,14 +103,14 @@ await page.keyboard.press("Escape");
 await page.waitForFunction(() => document.activeElement?.classList.contains("month-label"));
 record("month-picker-focus-return", await monthTrigger.evaluate((node) => node === document.activeElement), "Escape closes the month grid and returns focus to its trigger.");
 
-record("home-professional-tabs", await page.getByRole("tab", { name: "Tarjetas" }).count() === 1
+record("home-professional-tabs", await page.getByRole("tab", { name: "Resumen" }).count() === 1
   && await page.getByRole("tab", { name: "Calendario" }).count() === 1
   && await page.locator('[role="tab"]', { hasText: "Tarjetas" }).count() === 2
   && await page.locator('[role="tab"]', { hasText: "Calendario" }).count() === 2
   && await page.locator('[role="tab"][aria-selected="true"]', { hasText: "Tarjetas" }).count() === 2,
 "Inicio exposes synchronized Tarjetas and Calendario tabs in the rail and page tablist.");
 await page.getByRole("tab", { name: "Calendario" }).first().click();
-await page.getByRole("tabpanel", { name: "Calendario de Inicio" }).waitFor();
+await page.getByRole("tabpanel", { name: "Inicio · Calendario" }).waitFor();
 const calendarDays = page.locator(".financial-calendar-instrument .ov-cal-day:not(.muted)");
 const firstCalendarDay = calendarDays.first();
 const secondCalendarDay = calendarDays.nth(1);
@@ -149,8 +149,8 @@ const overviewPaperHeights = await page.evaluate(() => [".financial-calendar-ins
   return { selector, clientHeight: node.clientHeight, scrollHeight: node.scrollHeight };
 }));
 record("home-calendar-height", overviewPaperHeights.every((item) => item.scrollHeight <= item.clientHeight + 1), overviewPaperHeights);
-await page.getByRole("tab", { name: "Tarjetas" }).first().click();
-await page.getByRole("tabpanel", { name: "Tarjetas de Inicio" }).waitFor();
+await page.getByRole("tab", { name: "Resumen" }).first().click();
+await page.getByRole("tabpanel", { name: "Inicio · Resumen" }).waitFor();
 
 const progressEvidence = await page.getByRole("progressbar").evaluateAll((nodes) => nodes.map((node) => ({
   label: node.getAttribute("aria-label"),
@@ -296,8 +296,8 @@ record("visual-kit-command-opens-catalog", visualKitCommandCount === 1
   && !visualKitMetrics.overflow, visualKitMetrics);
 const patternsConsumer = visualKitCatalog.locator('[data-kit-id="analysis-patterns"] .kit-catalog-live');
 await patternsConsumer.click();
-await page.waitForURL(/#analisis\/patrones-gasto$/);
-await page.getByRole("tabpanel", { name: "Gastos de Análisis" }).waitFor();
+await page.waitForURL(/#movimientos\/gastos$/);
+await page.getByRole("tabpanel", { name: "Movimientos · Gastos" }).waitFor();
 await page.locator('[role="tab"][aria-selected="true"]', { hasText: "Gastos" }).first().waitFor({ state: "attached" });
 const selectedPatternTabs = page.locator('[role="tab"][aria-selected="true"]', { hasText: "Gastos" });
 record("visual-kit-opens-real-consumer", await selectedPatternTabs.count() === 2

@@ -2358,10 +2358,10 @@ await runIteration({ id: "14al", name: "visual-kit-calendar-1366x641", viewport:
   await page.locator("#kit-calendar .financial-calendar-instrument").waitFor();
 } });
 await runIteration({ id: "14am", name: "home-calendar-macbook-air-15", viewport: { width: 1440, height: 932 }, route: "inicio/calendario", action: async (page) => {
-  await page.getByRole("tabpanel", { name: "Calendario de Inicio" }).waitFor();
+  await page.getByRole("tabpanel", { name: "Inicio · Calendario" }).waitFor();
 } });
 await runIteration({ id: "14an", name: "home-calendar-1366x641", viewport: { width: 1366, height: 641 }, route: "inicio/calendario", action: async (page) => {
-  await page.getByRole("tabpanel", { name: "Calendario de Inicio" }).waitFor();
+  await page.getByRole("tabpanel", { name: "Inicio · Calendario" }).waitFor();
 } });
 await runIteration({ id: "14ao", name: "visual-kit-overview-instruments-macbook-air-15", viewport: { width: 1440, height: 932 }, route: "lab/kit-overview", action: async (page) => {
   await page.locator("#kit-overview .kit-overview-instruments").waitFor();

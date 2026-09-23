@@ -1000,7 +1000,7 @@ function Overview({ tab, doc, monthKey, transactions, categories, totals, househ
     </section>
   );
   return (
-    <div className="home-view" id="home-panel" role="tabpanel" aria-label={`${active === "calendario" ? "Calendario" : "Tarjetas"} de Inicio`}>
+    <div className="home-view" id="home-panel" role="tabpanel" aria-label={`Inicio · ${active === "calendario" ? "Calendario" : "Tarjetas"}`}>
       {active === "tarjetas" && (
         <div className="overview-grid route-grid">
           {marginBand && <div className="span-12">{marginBand}</div>}
