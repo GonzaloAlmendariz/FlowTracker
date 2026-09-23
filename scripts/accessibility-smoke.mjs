@@ -303,52 +303,46 @@ const selectedPatternTabs = page.locator('[role="tab"][aria-selected="true"]', {
 record("visual-kit-opens-real-consumer", await selectedPatternTabs.count() === 2
   && await page.getByRole("tab", { name: "Gastos", selected: true }).count() === 1,
   "The catalog opens the exact real Analysis surface, synchronizing the visible desktop rail and its accessibility reflow counterpart.");
-const analysisNestedTabs = page.locator('.nav-subtabs[aria-label="Vistas de Análisis"] .nav-subtab');
-const analysisNestedTabMetrics = await analysisNestedTabs.evaluateAll((tabs) => tabs.map((tab) => ({
-  name: tab.textContent?.trim(),
-  height: tab.getBoundingClientRect().height,
-  icons: tab.querySelectorAll("svg").length
-})));
-record("analysis-nested-tabs-text-only", analysisNestedTabMetrics.length === 9
-  && analysisNestedTabMetrics.every((tab) => Boolean(tab.name) && tab.height >= 24 && tab.icons === 0),
-  analysisNestedTabMetrics);
+/* Revamp F7 (a553c71): Análisis dejó de ser una sección y su vista vieja
+   —`.analysis-pattern-advanced-grid`, `.analysis-temporal-grid`…— salió del
+   código. Lo que esas comprobaciones protegían sigue valiendo en las pantallas
+   donde viven ahora las lecturas: cada panel con gráfico lleva su tabla
+   exacta para lector de pantalla, y las series se prenden y apagan con
+   botones que dicen lo que hacen. Medido con la demo el 2026-09-23: 34
+   paneles con gráfico en 8 pantallas, 34 con tabla. */
+const readingScreens = ["movimientos/todos", "movimientos/gastos", "movimientos/ingresos", "cuentas", "deudas/evolucion", "plan/presupuesto", "plan/metas", "inicio/calendario"];
+const readingEvidence = [];
+for (const screen of readingScreens) {
+  await page.goto(`${baseUrl}/#${screen}`, { waitUntil: "networkidle" });
+  await page.locator(".readings .reading-panel").first().waitFor({ state: "attached" });
+  readingEvidence.push({ screen, ...await page.evaluate(() => {
+    const panels = [...document.querySelectorAll(".readings .reading-panel")];
+    const charted = panels.filter((panel) => panel.querySelector("svg.recharts-surface, .chart svg, figure svg"));
+    const series = [...document.querySelectorAll('.readings .chart-series-controls[role="group"] button')];
+    return {
+      charted: charted.length,
+      withoutTable: charted.filter((panel) => !panel.querySelector(".sr-only table")).map((panel) => panel.querySelector("h2, h3")?.textContent?.trim() ?? "?"),
+      unnamedSeries: series.filter((button) => !button.getAttribute("aria-label") || button.getAttribute("aria-pressed") == null).length
+    };
+  }) });
+}
+record("readings-exact-tables",
+  readingEvidence.reduce((sum, item) => sum + item.charted, 0) >= 30
+    && readingEvidence.every((item) => item.charted > 0 && item.withoutTable.length === 0 && item.unnamedSeries === 0),
+  readingEvidence);
 
-const advancedPatterns = page.locator(".analysis-pattern-advanced-grid");
-await advancedPatterns.locator(".sr-only table").nth(1).waitFor({ state: "attached" });
-record("analysis-advanced-patterns",
-  await advancedPatterns.locator(":scope > .domain-panel").count() === 2
-    && await advancedPatterns.locator(".chart").count() === 2
-    && await advancedPatterns.locator(".sr-only table").count() === 2
-    && await advancedPatterns.locator(".analysis-pattern-deviation .sr-only table tbody tr").count() === 12
-    && await advancedPatterns.locator(".analysis-pattern-concentration .sr-only table tbody tr").count() > 0
-    && await advancedPatterns.locator(".analysis-pattern-concentration .chart-series-controls button").count() === 2,
-  "Advanced personal-finance patterns preserve exact tables, explicit missing-month cells, and keyboard-operable series controls.");
-await page.goto(`${baseUrl}/#analisis/actividad-compras`, { waitUntil: "networkidle" });
-const expenseActivity = page.locator(".analysis-expense-activity-grid");
-await expenseActivity.locator(".sr-only table").nth(3).waitFor({ state: "attached" });
-record("analysis-expense-activity",
-  await expenseActivity.locator(":scope > .domain-panel").count() === 4
-    && await expenseActivity.locator(".chart").count() === 4
-    && await expenseActivity.locator(".sr-only table").count() === 4
-    && await expenseActivity.locator(".sr-only table tbody tr").count() === 48,
-  "Purchase frequency, active days, typical amount, refunds, and upper range retain exact 12-month tables.");
-await page.goto(`${baseUrl}/#analisis/ritmo-fechas`, { waitUntil: "networkidle" });
-const temporalPressure = page.locator(".analysis-temporal-grid");
-await temporalPressure.locator(".sr-only table").nth(3).waitFor({ state: "attached" });
-const weeklyFlowControls = temporalPressure.locator(".analysis-temporal-weekly").getByRole("group", { name: "Series visibles" });
-await weeklyFlowControls.getByRole("button", { name: "Ocultar serie Ingreso promedio" }).click();
-record("analysis-temporal-pressure",
-  await temporalPressure.locator(":scope > .domain-panel").count() === 4
-    && await temporalPressure.locator(".chart").count() === 4
-    && await temporalPressure.locator(".sr-only table").count() === 4
-    && await temporalPressure.locator(".pressure-row > span").count() === 35
-    && await temporalPressure.locator(".analysis-temporal-pressure .sr-only table tbody tr").count() === 35
-    && await temporalPressure.locator(".analysis-temporal-weekly .sr-only table tbody tr").count() === 5
-    && await temporalPressure.locator(".analysis-temporal-upcoming .sr-only table tbody tr").count() === 31
-    && await temporalPressure.locator(".analysis-temporal-days .sr-only table tbody tr").count() > 0
-    && await weeklyFlowControls.locator("button:disabled").count() === 1,
-  "Temporal pressure charts retain 35 heatmap cells, exact weekly and daily tables, and keyboard-operable series controls.");
-await weeklyFlowControls.getByRole("button", { name: "Mostrar serie Ingreso promedio" }).click();
+await page.goto(`${baseUrl}/#movimientos/gastos`, { waitUntil: "networkidle" });
+const seriesToggle = page.locator('.readings .chart-series-controls[role="group"] button[aria-pressed="true"]:not(:disabled)').first();
+const seriesName = (await seriesToggle.getAttribute("aria-label"))?.replace(/^Ocultar serie /, "") ?? "";
+await seriesToggle.focus();
+await page.keyboard.press("Enter");
+const hiddenToggle = page.getByRole("button", { name: `Mostrar serie ${seriesName}` }).first();
+const hiddenPressed = await hiddenToggle.getAttribute("aria-pressed");
+await hiddenToggle.focus();
+await page.keyboard.press("Enter");
+record("readings-series-keyboard", Boolean(seriesName) && hiddenPressed === "false"
+  && await page.getByRole("button", { name: `Ocultar serie ${seriesName}` }).first().getAttribute("aria-pressed") === "true",
+  { seriesName, hiddenPressed });
 
 await page.goto(`${baseUrl}/#ingresos`, { waitUntil: "networkidle" });
 const rowActionGroups = await page.locator('.transaction-actions[role="group"]').evaluateAll((groups) => groups.map((group) => ({
