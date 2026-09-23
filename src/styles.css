@@ -6309,3 +6309,10 @@ html[data-text-zoom="high"] .dialog-actions > span { grid-column: 1; }
   :root[data-theme] .main-content > .compact-subtabs:has(> :nth-child(4)) { gap: var(--space-5); }
 }
 
+/* Pago y cierre de tarjeta en el calendario: la PALABRA dice qué es, el
+   subrayado con el color de la tarjeta dice cuál. Pagar pesa más que cerrar. */
+.ov-cal-event { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-bottom: 1px; border-bottom: 2px solid var(--event-hue); font: 700 9px/1.2 var(--font-display); letter-spacing: .01em; }
+.ov-cal-event.is-due { color: var(--color-ink-primary); }
+.ov-cal-event.is-closing { color: var(--color-ink-muted); font-weight: 600; border-bottom-style: dashed; }
+.ov-cal-ledger-icon.is-closing { background: var(--color-surface-mist); color: var(--color-ink-muted); }
+
