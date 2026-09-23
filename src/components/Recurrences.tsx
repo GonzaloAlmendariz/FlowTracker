@@ -142,6 +142,7 @@ export function RecurrencesView({ doc, type }: { doc: ProfileDocument; type: Rec
 
 function RuleRow({ rule, doc, today }: { rule: RecurringRule; doc: ProfileDocument; today: string }) {
   const [confirming, setConfirming] = useState(false);
+  const [editing, setEditing] = useState(false);
   const next = nextOccurrence(rule, today);
   const accountName = doc.accounts.find((account) => account.id === rule.accountId)?.name;
   const cardName = doc.creditCards.find((card) => card.id === rule.cardId)?.name;
@@ -151,10 +152,14 @@ function RuleRow({ rule, doc, today }: { rule: RecurringRule; doc: ProfileDocume
 
   return (
     <article className="rule-row">
-      <header>
+      {/* Tocar la regla la edita en su propia pantalla (identidad 4.2.0). */}
+      <button type="button" className="rule-row-open" onClick={() => setEditing(true)} aria-haspopup="dialog" aria-label={`Editar ${rule.label}`}>
         <strong>{rule.label}</strong>
         <span className="rule-amount">{formatMoney(rule.amountMinor, ruleCurrency(doc, rule) ?? "PEN")}</span>
-      </header>
+      </button>
+      <DetailSheet open={editing} title={`Editar ${rule.label}`} onClose={() => setEditing(false)}>
+        {editing && <RuleForm doc={doc} type={rule.type} rule={rule} onDone={() => setEditing(false)} />}
+      </DetailSheet>
       <footer className="rule-meta">
         <span>{CADENCE_LABEL[rule.cadence]}</span>
         {/* Con el año cuando no es el de hoy: la próxima de una regla ANUAL
@@ -199,18 +204,20 @@ function RuleRow({ rule, doc, today }: { rule: RecurringRule; doc: ProfileDocume
   );
 }
 
-function RuleForm({ doc, type, onDone }: { doc: ProfileDocument; type: RecurringType; onDone: () => void }) {
+/* Con `rule` edita esa regla en su lugar (revamp F4: antes sólo se podía
+   retirar, y para corregir un monto había que borrarla y crearla de nuevo). */
+function RuleForm({ doc, type, onDone, rule }: { doc: ProfileDocument; type: RecurringType; onDone: () => void; rule?: RecurringRule }) {
   const formId = useId();
   const categories = doc.categories.filter(live);
   const sources = doc.incomeSources.filter(live);
-  const [label, setLabel] = useState("");
-  const [amount, setAmount] = useState("");
-  const [cadence, setCadence] = useState<Cadence>("monthly");
-  const [dueDay, setDueDay] = useState("");
-  const [targetId, setTargetId] = useState(type === "income" ? sources[0]?.id ?? "" : categories[0]?.id ?? "");
+  const [label, setLabel] = useState(rule?.label ?? "");
+  const [amount, setAmount] = useState(rule ? (rule.amountMinor / 100).toFixed(2) : "");
+  const [cadence, setCadence] = useState<Cadence>(rule?.cadence ?? "monthly");
+  const [dueDay, setDueDay] = useState(rule?.dueDay != null ? String(rule.dueDay) : "");
+  const [targetId, setTargetId] = useState(rule ? (type === "income" ? rule.sourceId ?? "" : rule.categoryId ?? "") : type === "income" ? sources[0]?.id ?? "" : categories[0]?.id ?? "");
   const accounts = accountViews(doc);
-  const [accountId, setAccountId] = useState(accounts[0]?.id ?? "");
-  const [startDate, setStartDate] = useState(todayISO());
+  const [accountId, setAccountId] = useState(rule ? rule.accountId ?? "" : accounts[0]?.id ?? "");
+  const [startDate, setStartDate] = useState(rule?.startDate ?? todayISO());
   const [errors, setErrors] = useState<{ label?: string; amount?: string; dueDay?: string }>({});
 
   const submit = (event: React.FormEvent<HTMLFormElement>) => {
@@ -230,6 +237,7 @@ function RuleForm({ doc, type, onDone }: { doc: ProfileDocument; type: Recurring
       return;
     }
     const saved = store.upsertRecurringRule({
+      id: rule?.id,
       label: label.trim(),
       type,
       amountMinor: amountMinor ?? 0,
@@ -239,7 +247,9 @@ function RuleForm({ doc, type, onDone }: { doc: ProfileDocument; type: Recurring
       sourceId: type === "income" ? targetId : undefined,
       // The account is what makes the rule projectable: the forecast follows real cash.
       accountId: accountId || undefined,
-      paymentMethod: type === "expense" ? "debit" : undefined,
+      // Una regla pagada con tarjeta sigue con su tarjeta al editarla.
+      paymentMethod: type === "expense" ? (rule?.paymentMethod === "credit" && !accountId ? "credit" : "debit") : undefined,
+      cardId: rule?.paymentMethod === "credit" && !accountId ? rule.cardId : undefined,
       behavior: type === "expense" ? "fixed" : undefined,
       startDate
     });
@@ -247,7 +257,8 @@ function RuleForm({ doc, type, onDone }: { doc: ProfileDocument; type: Recurring
       setErrors({ label: store.getSnapshot().notice?.message ?? "No se pudo guardar la regla." });
       return;
     }
-    setLabel(""); setAmount(""); setDueDay(""); setErrors({}); onDone();
+    if (!rule) { setLabel(""); setAmount(""); setDueDay(""); }
+    setErrors({}); onDone();
   };
 
   return (

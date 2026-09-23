@@ -6354,3 +6354,7 @@ html[data-text-zoom="high"] .dialog-actions > span { grid-column: 1; }
 .plan-budget-movements h3 { margin: 0; }
 @media (max-width: 760px) { .plan-group-head { padding: var(--space-4); } }
 
+/* La regla recurrente se toca para editarla: el nombre y el monto son un botón. */
+.rule-row-open { width: 100%; min-height: var(--kit-touch-target); display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: 0; border: 0; background: transparent; color: var(--color-ink-primary); text-align: start; font: inherit; cursor: pointer; }
+.rule-row-open strong { font: 620 var(--text-body) var(--font-display); }
+
