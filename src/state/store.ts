@@ -1051,6 +1051,41 @@ export class FlowStore {
     return this.commit(prospectiveDocument);
   }
 
+  /* Cambiar la categoría desde la fila, sin abrir el formulario (revamp,
+   * regla «tocar da más»). Pasa por `editMovement` entero: la categoría nueva
+   * se valida como cualquier edición y los campos de la casa sobreviven. Un
+   * gasto repartido entre varias categorías no tiene UNA categoría que
+   * cambiar, así que se abre para editarlo completo. En un ingreso lo que se
+   * cambia es la fuente, que es su categoría. */
+  recategorizeMovement(id: string, categoryId: string): boolean {
+    const existing = this.snapshot.document.movements.find((m) => m.id === id && m.deletedAt == null);
+    if (!existing || existing.kind === "transfer") return false;
+    if (existing.kind === "expense" && existing.splits?.length) {
+      return this.reject("Este gasto está repartido entre varias categorías: ábrelo para cambiarlas.", "blocked");
+    }
+    const { id: _id, createdAt: _c, updatedAt: _u, deletedAt: _d, ...rest } = existing;
+    const input = (existing.kind === "expense" ? { ...rest, categoryId } : { ...rest, sourceId: categoryId }) as MovementInput;
+    return this.editMovement(id, input);
+  }
+
+  /* Marcar como revisados, de a varios. No toca el hecho —ni monto, ni fecha,
+   * ni categoría—, así que no se valida contra el libro; sí sube `updatedAt`,
+   * porque la sincronización decide por él y una marca que no viaja al otro
+   * aparato sería una marca a medias. */
+  markReviewed(ids: string[], reviewed = true): boolean {
+    const doc = this.snapshot.document;
+    const wanted = new Set(ids);
+    const stamp = now();
+    let changed = false;
+    const movements = doc.movements.map((m) => {
+      if (!wanted.has(m.id) || m.deletedAt != null) return m;
+      if (reviewed === (m.reviewedAt != null)) return m;
+      changed = true;
+      return { ...m, reviewedAt: reviewed ? stamp : undefined, updatedAt: stamp };
+    });
+    return changed ? this.commit({ ...doc, movements }) : false;
+  }
+
   removeMovement(id: string): boolean {
     const doc = this.snapshot.document;
     const hasLiveRefunds = doc.movements.some((movement) => movement.deletedAt == null && movement.kind === "expense" && movement.refundOf === id);

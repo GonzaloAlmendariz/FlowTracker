@@ -1,0 +1,319 @@
+/* Lecturas del revamp: lo que Inicio responde primero.
+ *
+ * Gonzalo, 2026-09-22, al abrir la app quiere saber, en este orden:
+ *   1. cuánto se está gastando y ganando, POR CATEGORÍAS;
+ *   2. qué le toca pagar pronto;
+ *   3. cuánto debe en total.
+ * Y ninguna cifra sola: cada una trae su referencia —el ciclo pasado A LA
+ * MISMA ALTURA, el presupuesto, el ritmo—.
+ *
+ * Todo aquí es puro y se apoya en los selectores que ya existen; no inventa
+ * una segunda aritmética. La suma de las filas de `categoryReading` es la de
+ * `totals`, y eso lo sujeta `invariants.test.ts`. */
+
+import { addDays, compareISO, daysBetween, financialMonthRange, isWithinRange, sameDayWindows, todayISO } from "./dates";
+import type { CreditCard, Movement, ProfileDocument, RecurringRule } from "./model";
+import type { Minor } from "./money";
+import { recurringOccurrenceDates } from "./recurrenceSchedule";
+import {
+  cardCurrencies,
+  currentStatementBalance,
+  futureInstallmentBalance,
+  isLive,
+  isOwnSpend,
+  loanReading,
+  movementCurrency,
+  movementsMeetingRule,
+  nextDueDate,
+  nextStatementAccruing,
+  upcomingDues
+} from "./selectors";
+
+// ---- por categoría --------------------------------------------------------------
+
+export type CategoryKind = "expense" | "income";
+
+/** Cómo va una categoría contra su presupuesto. Sin presupuesto no hay juicio. */
+export type CategoryPace = "sin-presupuesto" | "bien" | "se-pasara" | "pasado";
+
+export interface CategoryReadingRow {
+  /** Id de la categoría (gasto) o de la fuente (ingreso). */
+  id: string;
+  amountMinor: Minor;
+  /** Lo del ciclo anterior hasta el mismo día del ciclo. */
+  previousToDateMinor: Minor;
+  budgetMinor: Minor | null;
+  /** Lo que se espera al cierre: lo fijo no se extrapola, lo flexible sí,
+   *  y lo previsto pendiente se suma entero. Sólo gasto. */
+  projectedMinor: Minor | null;
+  /** Lo que las reglas recurrentes anuncian en este ciclo y aún no llegó. */
+  pendingMinor: Minor;
+  pace: CategoryPace;
+}
+
+export interface CategoryReading {
+  kind: CategoryKind;
+  currency: string;
+  rows: CategoryReadingRow[];
+  totalMinor: Minor;
+  previousToDateMinor: Minor;
+  pendingMinor: Minor;
+  /** Hubo movimientos antes de este ciclo. Sin eso, «vs. ciclo pasado S/ 0»
+   *  diría «no gastaste nada» cuando la verdad es «no había ciclo pasado». */
+  comparable: boolean;
+  daysElapsed: number;
+  daysInCycle: number;
+  /** El tramo del ciclo pasado contra el que se compara. */
+  previousWindow: { startDate: string; endDate: string };
+}
+
+const live = (doc: ProfileDocument): Movement[] => doc.movements.filter(isLive);
+const inWindow = (date: string, w: { startDate: string; endDate: string }) =>
+  compareISO(w.endDate, w.startDate) >= 0 && isWithinRange(date, w);
+
+/* Las piezas de cada movimiento en su categoría, con la misma vara que
+ * `byCategory`: gasto propio (lo adelantado por la casa no es tuyo),
+ * devoluciones restando, repartos por su parte. Para el ingreso la
+ * «categoría» es la fuente. */
+const pieces = (m: Movement, kind: CategoryKind): Array<{ id: string; amount: Minor; fixed: boolean }> => {
+  if (kind === "income") return m.kind === "income" ? [{ id: m.sourceId, amount: m.amountMinor, fixed: false }] : [];
+  if (m.kind !== "expense" || !isOwnSpend(m)) return [];
+  const sign = m.refundOf ? -1 : 1;
+  const fixed = m.behavior === "fixed";
+  if (m.splits && m.splits.length) return m.splits.map((s) => ({ id: s.categoryId, amount: s.amountMinor * sign, fixed }));
+  return [{ id: m.categoryId, amount: m.amountMinor * sign, fixed }];
+};
+
+const ruleCurrency = (doc: ProfileDocument, rule: RecurringRule): string | undefined =>
+  doc.accounts.find((a) => a.id === rule.accountId)?.currency
+  ?? (rule.cardId ? (rule.cardCurrency ?? doc.creditCards.find((c) => c.id === rule.cardId)?.currency) : undefined);
+
+/* Lo que una regla anuncia en el ciclo y todavía no se registró. Para el
+ * gasto, la misma vara que el resto de la app (`movementsMeetingRule`); para
+ * el ingreso, su espejo: misma fuente y mismo monto dentro del ciclo (un
+ * ingreso no se ata a su regla, así que no hay prueba más fuerte). */
+const pendingOfRule = (doc: ProfileDocument, rule: RecurringRule, cycle: { startDate: string; endDate: string }): Minor => {
+  const dates = recurringOccurrenceDates(rule, cycle.endDate).filter((d) => isWithinRange(d, cycle));
+  if (!dates.length) return 0;
+  const met = rule.type === "expense"
+    ? movementsMeetingRule(doc, rule, cycle).length
+    : live(doc).filter((m) => m.kind === "income" && isWithinRange(m.date, cycle)
+      && m.sourceId === rule.sourceId && m.amountMinor === rule.amountMinor).length;
+  return Math.max(0, dates.length - met) * rule.amountMinor;
+};
+
+export const categoryReading = (
+  doc: ProfileDocument,
+  monthKey: string,
+  kind: CategoryKind,
+  currency = "PEN",
+  today = todayISO()
+): CategoryReading => {
+  const startDay = doc.preferences.startDayOfMonth ?? 1;
+  const windows = sameDayWindows(monthKey, startDay, today);
+  const cycle = financialMonthRange(monthKey, startDay);
+  const rows = new Map<string, { amount: Minor; fixed: Minor; previous: Minor; pending: Minor }>();
+  const row = (id: string) => {
+    const existing = rows.get(id);
+    if (existing) return existing;
+    const created = { amount: 0, fixed: 0, previous: 0, pending: 0 };
+    rows.set(id, created);
+    return created;
+  };
+
+  for (const m of live(doc)) {
+    if (movementCurrency(doc, m) !== currency) continue;
+    const current = isWithinRange(m.date, cycle);
+    const previous = inWindow(m.date, windows.previous);
+    if (!current && !previous) continue;
+    for (const piece of pieces(m, kind)) {
+      const r = row(piece.id);
+      if (current) {
+        r.amount += piece.amount;
+        if (piece.fixed) r.fixed += piece.amount;
+      }
+      if (previous) r.previous += piece.amount;
+    }
+  }
+
+  for (const rule of (doc.recurringRules ?? []).filter(isLive)) {
+    if (rule.type !== kind || rule.amountMinor <= 0) continue;
+    const id = kind === "expense" ? rule.categoryId : rule.sourceId;
+    if (!id || ruleCurrency(doc, rule) !== currency) continue;
+    const pending = pendingOfRule(doc, rule, cycle);
+    if (pending > 0) row(id).pending += pending;
+  }
+
+  const budgets = new Map(doc.categories.filter(isLive).map((c) => [c.id, c.budgetMinor ?? 0]));
+  // Una categoría con presupuesto aparece aunque todavía no tenga gasto: «S/ 0
+  // de S/ 380» también es una respuesta.
+  if (kind === "expense") for (const [id, budget] of budgets) if (budget > 0) row(id);
+  const remainingDays = Math.max(0, windows.daysInCycle - windows.daysElapsed);
+  const out: CategoryReadingRow[] = [...rows.entries()].map(([id, r]) => {
+    const budget = kind === "expense" ? (budgets.get(id) ?? 0) : 0;
+    const flexible = r.amount - r.fixed;
+    const projected = kind === "expense"
+      ? r.amount + r.pending + (windows.daysElapsed > 0 ? Math.round((flexible / windows.daysElapsed) * remainingDays) : 0)
+      : null;
+    const pace: CategoryPace = budget <= 0 ? "sin-presupuesto"
+      : r.amount > budget ? "pasado"
+      : (projected ?? 0) > budget ? "se-pasara"
+      : "bien";
+    return {
+      id,
+      amountMinor: r.amount,
+      previousToDateMinor: r.previous,
+      budgetMinor: budget > 0 ? budget : null,
+      projectedMinor: projected,
+      pendingMinor: r.pending,
+      pace
+    };
+  }).filter((r) => r.amountMinor !== 0 || r.previousToDateMinor !== 0 || r.pendingMinor !== 0 || r.budgetMinor !== null)
+    .sort((a, b) => b.amountMinor - a.amountMinor || b.pendingMinor - a.pendingMinor || a.id.localeCompare(b.id));
+
+  return {
+    kind,
+    currency,
+    rows: out,
+    totalMinor: out.reduce((s, r) => s + r.amountMinor, 0),
+    previousToDateMinor: out.reduce((s, r) => s + r.previousToDateMinor, 0),
+    pendingMinor: out.reduce((s, r) => s + r.pendingMinor, 0),
+    comparable: live(doc).some((m) => compareISO(m.date, cycle.startDate) < 0),
+    daysElapsed: windows.daysElapsed,
+    daysInCycle: windows.daysInCycle,
+    previousWindow: { startDate: windows.previous.startDate, endDate: windows.previous.endDate }
+  };
+};
+
+// ---- qué toca pagar pronto --------------------------------------------------------
+
+export type UpcomingPaymentKind = "tarjeta" | "prestamo" | "recurrente";
+
+export interface UpcomingPayment {
+  id: string;
+  kind: UpcomingPaymentKind;
+  /** La tarjeta, el préstamo o la regla de donde sale. */
+  sourceId: string;
+  label: string;
+  date: string;
+  amountMinor: Minor;
+  currency: string;
+  /** Negativo cuando la fecha ya pasó y no se registró nada. */
+  daysAway: number;
+  overdue: boolean;
+}
+
+/* Todo lo que sale en los próximos `days` días con fecha y monto conocidos:
+ * el estado cerrado de cada tarjeta en cada moneda, la cuota de cada
+ * préstamo y las reglas de gasto que se pagan desde una cuenta.
+ *
+ * Una regla pagada CON TARJETA no entra: su plata sale por el estado de
+ * cuenta, que ya está en la lista, y contarla dos veces cobraría el mismo sol
+ * dos veces — la misma razón por la que `knownCashForecast` la salta. Las
+ * cuotas de una compra tampoco: viajan dentro del estado de su tarjeta. */
+export const upcomingPayments = (doc: ProfileDocument, today = todayISO(), days = 30): UpcomingPayment[] => {
+  const horizon = addDays(today, days);
+  const inHorizon = (date: string) => compareISO(date, today) >= 0 && compareISO(date, horizon) <= 0;
+  const out: UpcomingPayment[] = [];
+
+  for (const card of doc.creditCards.filter(isLive)) {
+    const due = nextDueDate(doc, card.id, today);
+    if (!due || !inHorizon(due)) continue;
+    for (const currency of cardCurrencies(card)) {
+      const amountMinor = currentStatementBalance(doc, card.id, today, currency);
+      if (amountMinor <= 0) continue;
+      out.push({
+        id: `tarjeta:${card.id}:${currency}:${due}`, kind: "tarjeta", sourceId: card.id,
+        label: card.name, date: due, amountMinor, currency, daysAway: daysBetween(today, due), overdue: false
+      });
+    }
+  }
+
+  for (const loan of (doc.loans ?? []).filter(isLive)) {
+    const reading = loanReading(doc, loan.id, today);
+    if (!reading?.nextDueDate || reading.installmentMinor <= 0 || !inHorizon(reading.nextDueDate)) continue;
+    out.push({
+      id: `prestamo:${loan.id}:${reading.nextDueDate}`, kind: "prestamo", sourceId: loan.id,
+      label: loan.name, date: reading.nextDueDate, amountMinor: Math.min(reading.installmentMinor, reading.balanceMinor),
+      currency: loan.currency, daysAway: daysBetween(today, reading.nextDueDate), overdue: false
+    });
+  }
+
+  const rules = new Map((doc.recurringRules ?? []).map((r) => [r.id, r]));
+  for (const due of upcomingDues(doc, today, days)) {
+    const rule = rules.get(due.ruleId);
+    if (!rule || rule.paymentMethod === "credit") continue;
+    const currency = ruleCurrency(doc, rule);
+    if (!currency) continue;
+    out.push({
+      id: `recurrente:${rule.id}:${due.dueOn}`, kind: "recurrente", sourceId: rule.id,
+      label: due.label, date: due.dueOn, amountMinor: due.amountMinor, currency,
+      daysAway: due.daysAway, overdue: due.overdue
+    });
+  }
+
+  return out.sort((a, b) => Number(b.overdue) - Number(a.overdue) || compareISO(a.date, b.date) || a.label.localeCompare(b.label, "es"));
+};
+
+// ---- cuánto debes ---------------------------------------------------------------
+
+export interface DebtByCurrency {
+  currency: string;
+  /** Estado cerrado sin pagar: lo que pagas en la próxima fecha. */
+  thisMonthMinor: Minor;
+  /** El estado que se está armando: lo que pagas el mes siguiente. */
+  nextMonthMinor: Minor;
+  /** Cuotas que se facturan después. */
+  laterMinor: Minor;
+  cardsMinor: Minor;
+  loansMinor: Minor;
+  totalMinor: Minor;
+}
+
+export interface DebtReading {
+  byCurrency: DebtByCurrency[];
+  cards: number;
+  loans: number;
+}
+
+/* La deuda en las tres partes que ya usa Crédito —este mes, el próximo, más
+ * adelante; su suma es la deuda de la tarjeta, lo sujeta `invariants`— más
+ * los préstamos, que restan del patrimonio igual (ADR-0008). */
+export const debtReading = (doc: ProfileDocument, today = todayISO()): DebtReading => {
+  const byCurrency = new Map<string, DebtByCurrency>();
+  const slot = (currency: string) => {
+    const existing = byCurrency.get(currency);
+    if (existing) return existing;
+    const created: DebtByCurrency = { currency, thisMonthMinor: 0, nextMonthMinor: 0, laterMinor: 0, cardsMinor: 0, loansMinor: 0, totalMinor: 0 };
+    byCurrency.set(currency, created);
+    return created;
+  };
+  const cards: CreditCard[] = doc.creditCards.filter(isLive);
+  for (const card of cards) {
+    for (const currency of cardCurrencies(card)) {
+      const current = currentStatementBalance(doc, card.id, today, currency);
+      const next = nextStatementAccruing(doc, card.id, today, currency);
+      const later = futureInstallmentBalance(doc, card.id, today, currency);
+      if (current + next + later === 0) continue;
+      const s = slot(currency);
+      s.thisMonthMinor += current;
+      s.nextMonthMinor += next;
+      s.laterMinor += later;
+      s.cardsMinor += current + next + later;
+      s.totalMinor += current + next + later;
+    }
+  }
+  const loans = (doc.loans ?? []).filter(isLive);
+  for (const loan of loans) {
+    const reading = loanReading(doc, loan.id, today);
+    if (!reading || reading.balanceMinor <= 0) continue;
+    const s = slot(reading.currency);
+    s.loansMinor += reading.balanceMinor;
+    s.totalMinor += reading.balanceMinor;
+  }
+  return {
+    byCurrency: [...byCurrency.values()].sort((a, b) => b.totalMinor - a.totalMinor),
+    cards: cards.length,
+    loans: loans.length
+  };
+};

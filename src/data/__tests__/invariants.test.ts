@@ -23,6 +23,7 @@ import {
 } from "../selectors";
 import { SCHEMA_VERSION, type Loan, type Movement, type ProfileDocument } from "../model";
 import { T0 } from "./helpers";
+import { categoryReading, debtReading } from "../readings";
 
 // ---- deterministic scenario generator ------------------------------------------
 
@@ -264,6 +265,31 @@ describe("accounting invariants over 200 generated scenarios", () => {
           .reduce((sum, slice) => sum + slice.amountMinor, 0);
         expect(perCategory).toBe(totals(doc, monthKey).expenseAccrualMinor.PEN ?? 0);
       }
+    }
+  });
+
+  /* Inicio lee el gasto por categoría con `categoryReading`: su suma TIENE que
+     ser el gasto del ciclo, o la lista y el total de la misma pantalla dirían
+     dos cosas. Y la deuda en tres partes de `debtReading` tiene que ser la de
+     cada tarjeta, igual que I3. */
+  it("I14 · the category reading sums to the month's accrual expense and income", () => {
+    for (const { doc, today } of SCENARIOS) {
+      for (const monthKey of ["2026-03", "2026-05", "2026-07"]) {
+        const month = totals(doc, monthKey);
+        expect(categoryReading(doc, monthKey, "expense", "PEN", today).totalMinor).toBe(month.expenseAccrualMinor.PEN ?? 0);
+        expect(categoryReading(doc, monthKey, "income", "PEN", today).totalMinor).toBe(month.incomeMinor.PEN ?? 0);
+      }
+    }
+  });
+
+  it("I15 · the debt reading's card part equals the sum of every card's debt", () => {
+    for (const { doc, today } of SCENARIOS) {
+      // Como I3: la deuda entera del libro, y una tarjeta pagada de más no debe
+      // nada —su saldo a favor no descuenta la deuda de las otras—.
+      const expected = doc.creditCards.reduce((sum, card) => sum + Math.max(0, cardDebt(doc, card.id, undefined, "PEN")), 0);
+      const pen = debtReading(doc, today).byCurrency.find((d) => d.currency === "PEN");
+      expect(pen?.cardsMinor ?? 0).toBe(expected);
+      if (pen) expect(pen.thisMonthMinor + pen.nextMonthMinor + pen.laterMinor).toBe(pen.cardsMinor);
     }
   });
 
