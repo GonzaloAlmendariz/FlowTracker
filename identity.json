@@ -5,8 +5,8 @@
     "name": "FlowTracker",
     "mode": "evolution",
     "status": "approved",
-    "version": "3.5.0",
-    "manifest_hash": "sha256:3001f190c2811dca51f57ee52d26d1ed2865d3bf804741e4238d116886eb1721",
+    "version": "4.0.0",
+    "manifest_hash": "sha256:fdf57af750eeabdcd0776da272d60a423104523b65a8245f1c451bdf870912f2",
     "owners": [
       "User / product owner"
     ]
@@ -266,6 +266,42 @@
         "No hay tono hermano al que cambiar: data-income, data-income-strong y data-income-fill eran el mismo valor",
         "#5F7241 conserva tono y saturación con la luminosidad al 94 %, y da 4.50 sobre el peor de los tres fondos"
       ]
+    },
+    {
+      "id": "evidence-revamp-brief-2026-09-22",
+      "type": "stakeholder",
+      "location": "Brief de Gonzalo en sesión, 2026-09-22 (NN/g sobre cards vs listas, centro de ayuda de Copilot Money, Apple HIG Charts, Material 3 navigation bar, WCAG 2.2) más cinco capturas de apps de referencia",
+      "confidence": "high",
+      "findings": [
+        "Un cuadro es un resumen corto que invita a tocarlo; elementos del mismo tipo que se comparan (categorías, movimientos, cuentas, pagos) van en listas, que se leen más rápido y caben más",
+        "Ninguna cifra sola: cada una lleva una referencia — cuánto queda, si va bien o mal al ritmo actual, o cómo iba el ciclo pasado A LA MISMA FECHA, nunca contra el ciclo completo",
+        "Lo que viene también es información: los próximos pagos se muestran, porque el saldo de hoy engaña si el alquiler sale en tres días",
+        "Pocos gráficos, de tipos comunes (barras, líneas), con una frase de conclusión encima; tocar da más detalle y la posibilidad de corregir, nunca lo mismo",
+        "La barra inferior del teléfono lleva de dos a cinco destinos con nombres cortos que no se cortan",
+        "Preguntado qué quiere saber al abrir la app, eligió: cuánto se gasta y se gana por categorías, qué le toca pagar pronto y cuánto debe en total; descartó una cifra de «te quedan» porque no responde a su realidad"
+      ]
+    },
+    {
+      "id": "evidence-navigation-audit-2026-09-22",
+      "type": "audit",
+      "location": "Auditoría de rutas en sesión, 2026-09-22: src/navigation.ts, src/App.tsx, src/components/*, con el libro real de Gonzalo a 375 px",
+      "confidence": "canonical",
+      "findings": [
+        "Nueve destinos y treinta y tres subpestañas; en el teléfono los destinos se deslizan dentro de la barra superior y se leen cortados («Ingresos», «Cuent…»)",
+        "Ninguna cifra de cabecera ni ningún gráfico responde a un toque; la actividad reciente de Inicio, los movimientos de Cuentas y los ítems del día del calendario tampoco",
+        "Análisis tiene unos treinta y cinco gráficos en nueve pestañas, entre ellos dos de torta, un mapa de calor y cuatro escalonados, y ninguno lleva una conclusión arriba",
+        "Ingresos y Gastos repiten la misma forma —movimientos, categorías, recurrentes— para dos tipos del mismo registro"
+      ]
+    },
+    {
+      "id": "evidence-more-rises-as-a-bar-2026-09-22",
+      "type": "stakeholder",
+      "location": "Respuesta de Gonzalo en sesión, 2026-09-22, al señalarle que el 19-sep rechazó un «Más» que escondía destinos",
+      "confidence": "canonical",
+      "findings": [
+        "Textual: «El “Más” abre una barra de forma animada hacia arriba que muestras las otras tabs»",
+        "El contexto cambió respecto del 19-sep: entonces el desborde escondía cinco destinos diarios; ahora guarda sólo los de uso ocasional"
+      ]
     }
   ],
   "decisions": [
@@ -505,7 +541,7 @@
       "owner": "User / product owner",
       "timestamp": "2026-09-19T00:00:00-05:00",
       "rationale": "The five-slot bar with a single overflow owner was decided before anyone had used it on a phone. Using it, the owner found the overflow a restriction rather than a convenience: four destinations were visible and five were hidden behind a control that says nothing about what it holds. The bar becomes one swipeable row carrying every top-level route, and the swipe is itself the overflow: the region is bounded, what exceeds it is reachable by dragging, and nothing is hidden behind a name. The same applies to the second-level tabs, which wrapped into a block that pushed the content off the screen before it could be read. What the swipe costs is discoverability, and that is paid back explicitly: the active destination is scrolled into view, the row snaps, and the edge fades so the row reads as continuing.",
-      "status": "approved",
+      "status": "superseded",
       "evidence_ids": [
         "evidence-touch-bar-swipe-2026-09-19"
       ],
@@ -564,6 +600,27 @@
         "compile-app-identity regenera tokens.css y el hash del manifiesto; el valor no se edita a mano en src/generated",
         "El tema oscuro NO se resuelve aquí: sus tintas -ink viven en styles.css porque allí el problema es el contrario y aclarar el token repintaría los rellenos",
         "qa:contrast queda en cero para este defecto; si vuelve a rojo por el mismo verde, la decisión se reabre"
+      ]
+    },
+    {
+      "id": "decision-task-based-architecture-2026-09-22",
+      "gate": "system",
+      "owner": "User / product owner",
+      "timestamp": "2026-09-22T00:00:00-05:00",
+      "rationale": "La app estaba organizada por tipo de dato —Ingresos, Gastos, Cuentas, Crédito, Metas, Análisis— y eso repetía la misma forma dos veces para un solo registro, dejaba las cifras sin nada detrás y ponía las lecturas en una sección aparte, lejos de donde surgía la pregunta. El dueño eligió, entre una arquitectura por tarea y una por lugar de la plata, la de tarea: Inicio responde cómo va (por categoría, qué toca pagar, cuánto debe), Movimientos es el registro único, Plan reúne lo que se decide de antemano, Deudas lo que se debe, y Más guarda lo ocasional. Análisis deja de ser un destino: sus lecturas van a Inicio, con selector de ciclo y lente Gasto | Ingreso, y al detalle de cada sección, porque una lectura vale donde nace la pregunta. Reemplaza la barra deslizable del 19-sep: con cinco destinos ya no hay nada diario que desbordar, y el dueño, puesto frente a su decisión anterior, pidió que Más abra con animación hacia arriba una barra que muestre las demás pestañas en vez de un control que no dice qué contiene.",
+      "status": "approved",
+      "evidence_ids": [
+        "evidence-revamp-brief-2026-09-22",
+        "evidence-navigation-audit-2026-09-22",
+        "evidence-more-rises-as-a-bar-2026-09-22",
+        "evidence-phone-is-the-real-surface-2026-09-19"
+      ],
+      "conditions": [
+        "compile-app-identity debe regenerar el hash del manifiesto y cada artefacto espejado antes de llamar reproducible a esta versión",
+        "Supersede decision-touch-bar-is-swipeable y la condición «The personal profile keeps its eight stable destinations unchanged» de decision-shared-profile-owns-its-destinations; el resto de esa decisión sigue vigente: la casa tiene sus propios destinos y lo ausente es inalcanzable también por hash",
+        "Más nunca esconde algo diario: guarda sólo Cuentas y medios, Casa, Ajustes y Exportar; si uno de ellos pasa a usarse a diario, la decisión se reabre",
+        "Todo hash anterior —gastos, ingresos, credito, tarjetas, analisis, cuentas, metas y sus subpestañas— sigue resolviendo a su tarea nueva durante al menos una versión mayor",
+        "govern-visual-harmony enmienda su contrato, que hoy declara la navegación fuera de alcance, antes de que build-branded-react-app implemente la barra, el bloque con referencia, la fila y el detalle"
       ]
     }
   ],
@@ -1175,21 +1232,21 @@
   },
   "architecture": {
     "navigation": {
-      "principle": "A governed 208px expandable app rail owns eight stable top-level routes for a personal profile; a shared profile does not inherit them but carries its own five, with Household as its home; where the rail cannot be shown — the touch surface below 760 pixels — one swipeable bottom row carries whichever set applies, with the drag itself as the overflow owner, never both at once; contextual tabs own task-specific second levels; canonical hashes preserve location, aliases preserve continuity, and no navigation level is duplicated.",
+      "principle": "La navegación es por TAREA, no por tipo de dato. Cinco destinos estables —Inicio, Movimientos, Plan, Deudas y Más— son los mismos en el riel de escritorio y en la barra inferior del teléfono; un perfil compartido lleva los suyos —Casa, Movimientos, Plan, Aportes y Más—. Inicio responde cómo va la plata; toda cifra o fila abre un detalle que da más y permite corregir; las pestañas contextuales poseen el segundo nivel; los hashes canónicos conservan el lugar y los alias la continuidad; ningún nivel se duplica.",
       "rules": [
-        "Desktop top-level order is Overview, Income, Expenses, Accounts, Cards, Goals, Analysis, and Settings; a shared profile inserts Household in second position, directly after Overview; the current route uses its governed domain hue with icon and text",
-        "Expenses owns Movements plus Categories and plans; Analysis owns Indicators, Trends, Plan versus actual, Spending patterns, and Reports; Settings owns Appearance, Profiles, and Data and backup",
-        "Household exists only while the active profile is shared and is absent from a personal profile, so the eight-route promise holds unchanged for a single person; it owns Summary, Split, Contributions and Agreements, its canonical hash is hogar, and it is the shared profile's home",
-        "Agreements is the only Household tab that speaks about the future rather than the past: it declares each member's contribution with its cap and the day it arrives, and the house's fixed payments with the day they fall due; it records no movement and duplicates no task Expenses already owns, and an expected deposit that has not arrived is stated as a dated fact, never as a judgement",
-        "A shared profile carries its own five destinations and inherits none: Household, Expenses with the house's own categories, the common account under that name and without payment media, a trimmed Analysis that drops what the house has no notion of, and Settings; Income, Credit and Goals are absent because a house receives contributions rather than a salary, its members' cards are theirs, and a destination the house cannot answer without lying must not be offered — absent means unreachable by hash as well as by tap",
-        "Household never duplicates a task another route owns: entering a movement stays with Add movement and Expenses, account balances stay with Accounts, and statement mechanics stay with Cards; Household answers only what the house cost, who put it in, and whether it is covered",
-        "The active domain may expose the same contextual tabs in the expanded rail and in a compact in-workbench tablist, but both representations share one selected state and one controlled panel",
-        "Canonical hashes use tarjetas, metas, indicadores, plan, and patrones-gasto; legacy credito, ahorros, lectura, presupuesto, and patrones hashes resolve to the same task for at least one major application version",
-        "Month context is decided by route and subtab: expense movements are monthly, while global Categories and plans never display or calculate an implicit hidden period",
-        "Add movement remains the primary global command and uses separate income and expense modes inside its dialog",
-        "Both approved pointer windows retain the desktop rail and desktop Add command, and no bottom navigation duplicates top-level routes there; the prohibition binds the rail's own windows and does not reach the touch surface, where the rail is hidden and there is nothing to duplicate",
-        "Below 760 pixels the rail is replaced, not merely hidden: one bottom row carries every top-level route in the rail's own order, scrolled horizontally rather than hidden behind a named control, with the active destination brought into view and the row's edge showing that it continues; the second-level tabs follow the same rule instead of wrapping into a block that displaces the content; and the active local space stays switchable from the top bar because without the rail it is the only door between a personal book and the shared one",
-        "Route and tab changes preserve selected month and user data state, support reload plus browser back and forward, and expose one accessible current destination"
+        "Destinos personales, en este orden, con su ícono del kit: Inicio (IconOverview), Movimientos (IconTransactions), Plan (IconPlan), Deudas (IconDebt) y Más (IconMore, tres puntos, a dibujar en el kit con trazo de 1.5 px). Más contiene Cuentas y medios (IconBalance), Casa (IconHousingCategory, sólo si el perfil pertenece a un hogar), Ajustes (IconSettings) y Exportar (IconExport)",
+        "Destinos del perfil compartido, en este orden: Casa (IconHousingCategory, su inicio), Movimientos, Plan, Aportes (IconWallet) y Más con Cuenta común y Ajustes; la casa no recibe ingresos propios, tarjetas, préstamos ni medios, y lo ausente es inalcanzable por hash igual que por toque",
+        "Inicio lleva selector de ciclo y lente Gasto | Ingreso, y responde en este orden: 1) por categoría, en lista, con monto, barra contra presupuesto, ritmo y comparación con el ciclo pasado a la misma fecha, y lo previsto pendiente como barra de sólo borde; 2) próximos pagos de los siguientes treinta días; 3) cuánto debes: este mes, el próximo y más adelante; 4) últimos movimientos",
+        "Movimientos es el registro único: ingresos, gastos, transferencias y pagos de tarjeta en una sola lista con filtros en chips (tipo, cuenta o tarjeta, categoría, medio) y búsqueda; la categoría se cambia en la fila y se marcan revisados en lote",
+        "Plan posee Presupuesto (categorías de gasto e ingreso con su monto), Recurrentes y Metas; Deudas posee Tarjetas, Cuotas y Préstamos; Ajustes posee Cuenta, Apariencia, Perfiles y Datos y respaldo",
+        "Análisis no es un destino: sus lecturas viven en Inicio y en el detalle de cada sección; un gráfico acompaña a la cifra que explica, es de barras o de líneas, y lleva encima una frase con la conclusión",
+        "Toda cifra de cabecera, bloque o fila de lista abre su detalle: hoja a pantalla completa con «atrás» en el teléfono, panel lateral en escritorio; el detalle tiene hash propio, así que recargar y volver funcionan, y ofrece la edición de lo que muestra",
+        "Por debajo de 760 px el riel se reemplaza por una barra inferior fija de cinco lugares que reserva la zona segura inferior; el destino activo muestra su nombre y los demás su ícono con nombre accesible; las pestañas de segundo nivel pasan a un control segmentado bajo el título de la página y nunca a la barra inferior",
+        "Más, en el teléfono, abre con animación hacia arriba una barra que sale de la barra inferior y muestra sus destinos con ícono y nombre; se cierra al elegir, al tocar fuera, con «atrás» o con Esc; con movimiento reducido aparece sin desplazamiento; en escritorio sus destinos se listan en el riel sin esconderse",
+        "Las dos ventanas de puntero conservan el riel y el comando Añadir movimiento de escritorio; allí no hay barra inferior que duplique el riel",
+        "Añadir movimiento sigue siendo el comando global primario, con modos de ingreso y gasto dentro de su diálogo; en el teléfono vive en la barra superior junto al cambio de espacio local, que sigue siendo la única puerta entre el libro personal y el compartido",
+        "Todo hash anterior resuelve a su tarea nueva: gastos e ingresos a Movimientos filtrado por tipo, sus categorías y recurrentes a Plan, credito y tarjetas a Deudas, metas a Plan › Metas, cuentas a Más › Cuentas y medios, analisis a Inicio, hogar a Casa",
+        "Los cambios de destino y de pestaña conservan el ciclo elegido y el estado de los datos, admiten recarga y atrás/adelante del navegador, y exponen un solo destino actual accesible"
       ]
     },
     "layouts": {
@@ -1250,7 +1307,7 @@
         "Dense tables preserve their columns and exact values at both desktop widths; vertical overflow belongs to the page rather than an internal table scroller",
         "At 1366x641 analytical panels use vertical economy and document order without collapsing into a mobile navigation or touch composition",
         "The same Windows-safe CSS runs cross-platform: no real vibrancy, network-fetched font, OS-private icon, or platform-only blur is required; the bundled Montserrat files and system fallbacks travel with the build",
-        "Below 760 pixels the composition is touch-first: the rail gives way to one swipeable bottom row, bounded rows of peers scroll rather than wrap, every chrome control answers a 44px target, and bounded surfaces measure themselves against the VISUAL viewport so neither the browser's own bars nor the on-screen keyboard can cover a primary action"
+        "Below 760 pixels the composition is touch-first: the rail gives way to a fixed five-slot bottom bar whose Más rises as an animated bar, bounded rows of peers scroll rather than wrap, every chrome control answers a 44px target, and bounded surfaces measure themselves against the VISUAL viewport so neither the browser's own bars nor the on-screen keyboard can cover a primary action"
       ],
       "status": "verified"
     }
@@ -1284,8 +1341,8 @@
           "path": "src/generated/tokens.css",
           "ownership": "generated",
           "status": "verified",
-          "identity_version": "3.5.0",
-          "manifest_hash": "sha256:3001f190c2811dca51f57ee52d26d1ed2865d3bf804741e4238d116886eb1721"
+          "identity_version": "4.0.0",
+          "manifest_hash": "sha256:fdf57af750eeabdcd0776da272d60a423104523b65a8245f1c451bdf870912f2"
         },
         {
           "id": "brand-asset-mirror",
@@ -1293,8 +1350,8 @@
           "path": "public/generated/flowtracker-mark.svg",
           "ownership": "generated",
           "status": "verified",
-          "identity_version": "3.5.0",
-          "manifest_hash": "sha256:3001f190c2811dca51f57ee52d26d1ed2865d3bf804741e4238d116886eb1721"
+          "identity_version": "4.0.0",
+          "manifest_hash": "sha256:fdf57af750eeabdcd0776da272d60a423104523b65a8245f1c451bdf870912f2"
         },
         {
           "id": "identity-reference-mirror",
@@ -1302,8 +1359,8 @@
           "path": "docs/generated/identity-reference.md",
           "ownership": "generated",
           "status": "verified",
-          "identity_version": "3.5.0",
-          "manifest_hash": "sha256:3001f190c2811dca51f57ee52d26d1ed2865d3bf804741e4238d116886eb1721"
+          "identity_version": "4.0.0",
+          "manifest_hash": "sha256:fdf57af750eeabdcd0776da272d60a423104523b65a8245f1c451bdf870912f2"
         },
         {
           "id": "generation-record-mirror",
@@ -1311,8 +1368,8 @@
           "path": ".identity-build/generation-record.json",
           "ownership": "generated",
           "status": "verified",
-          "identity_version": "3.5.0",
-          "manifest_hash": "sha256:3001f190c2811dca51f57ee52d26d1ed2865d3bf804741e4238d116886eb1721"
+          "identity_version": "4.0.0",
+          "manifest_hash": "sha256:fdf57af750eeabdcd0776da272d60a423104523b65a8245f1c451bdf870912f2"
         }
       ]
     },
@@ -1408,8 +1465,8 @@
       "path": "src/generated/tokens.css",
       "ownership": "generated",
       "status": "verified",
-      "identity_version": "3.5.0",
-      "manifest_hash": "sha256:3001f190c2811dca51f57ee52d26d1ed2865d3bf804741e4238d116886eb1721"
+      "identity_version": "4.0.0",
+      "manifest_hash": "sha256:fdf57af750eeabdcd0776da272d60a423104523b65a8245f1c451bdf870912f2"
     },
     {
       "id": "brand-mark",
@@ -1417,8 +1474,8 @@
       "path": "public/generated/flowtracker-mark.svg",
       "ownership": "generated",
       "status": "verified",
-      "identity_version": "3.5.0",
-      "manifest_hash": "sha256:3001f190c2811dca51f57ee52d26d1ed2865d3bf804741e4238d116886eb1721"
+      "identity_version": "4.0.0",
+      "manifest_hash": "sha256:fdf57af750eeabdcd0776da272d60a423104523b65a8245f1c451bdf870912f2"
     },
     {
       "id": "brand-wordmark",
@@ -1426,8 +1483,8 @@
       "path": "public/generated/flowtracker-lockup.svg",
       "ownership": "generated",
       "status": "verified",
-      "identity_version": "3.5.0",
-      "manifest_hash": "sha256:3001f190c2811dca51f57ee52d26d1ed2865d3bf804741e4238d116886eb1721"
+      "identity_version": "4.0.0",
+      "manifest_hash": "sha256:fdf57af750eeabdcd0776da272d60a423104523b65a8245f1c451bdf870912f2"
     },
     {
       "id": "identity-reference",
@@ -1435,8 +1492,8 @@
       "path": "docs/generated/identity-reference.md",
       "ownership": "generated",
       "status": "verified",
-      "identity_version": "3.5.0",
-      "manifest_hash": "sha256:3001f190c2811dca51f57ee52d26d1ed2865d3bf804741e4238d116886eb1721"
+      "identity_version": "4.0.0",
+      "manifest_hash": "sha256:fdf57af750eeabdcd0776da272d60a423104523b65a8245f1c451bdf870912f2"
     },
     {
       "id": "generation-record",
@@ -1444,8 +1501,8 @@
       "path": ".identity-build/generation-record.json",
       "ownership": "generated",
       "status": "verified",
-      "identity_version": "3.5.0",
-      "manifest_hash": "sha256:3001f190c2811dca51f57ee52d26d1ed2865d3bf804741e4238d116886eb1721"
+      "identity_version": "4.0.0",
+      "manifest_hash": "sha256:fdf57af750eeabdcd0776da272d60a423104523b65a8245f1c451bdf870912f2"
     }
   ],
   "extensions": {
