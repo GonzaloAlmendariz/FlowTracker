@@ -71,7 +71,10 @@ export function Home({ lens, doc, monthKey, transactions, categories, onNavigate
   const kind = lens === "ingreso" ? "income" : "expense";
   /* El visor de tarjetas filtra todo lo de abajo (Gonzalo, 2026-09-22): al
      frente «Todas», o una tarjeta, o una cuenta. */
-  const [scopeKey, setScopeKey] = useState("all");
+  const [rawScopeKey, setScopeKey] = useState("all");
+  // Una tarjeta nunca filtra la lente Ingreso, ni por el instante que tarda el
+  // visor en volver a «Todas» tras cambiar de lente.
+  const scopeKey = kind === "income" && rawScopeKey.startsWith("card:") ? "all" : rawScopeKey;
   const scope: ReadingScope | undefined = scopeKey.startsWith("card:") ? { cardId: scopeKey.slice(5) }
     : scopeKey.startsWith("account:") ? { accountId: scopeKey.slice(8) } : undefined;
   const scopeName = scope ? ("cardId" in scope ? doc.creditCards.find((c) => c.id === scope.cardId)?.name : doc.accounts.find((a) => a.id === scope.accountId)?.name) : undefined;
@@ -131,7 +134,12 @@ export function Home({ lens, doc, monthKey, transactions, categories, onNavigate
     <div className="domain-view home-task" id="home-panel" role="tabpanel" aria-label={`Inicio · ${lens === "ingreso" ? "Ingreso" : "Gasto"}`}>
       <div className="home-task-grid">
         <div className="home-task-viewer">
-          <CardCarousel doc={doc} onAdd={onAdd} bare onActiveChange={setScopeKey}
+          {/* Con la lente Ingreso el visor muestra sólo cuentas: una tarjeta de
+              crédito no recibe ingresos, y filtrar por ella contestaba una
+              pregunta que no existe (Gonzalo, 2026-09-22). La `key` por lente
+              vuelve a «Todas» al cambiarla, para que nunca quede al frente
+              algo que la otra lente no tiene. */}
+          <CardCarousel key={kind} doc={doc} onAdd={onAdd} bare onActiveChange={setScopeKey} only={kind === "income" ? "accounts" : undefined}
             allItem={{ title: "Cuentas y tarjetas", sub: "Todas", metrics: [{ label: "Tienes", value: formatMoney(liquid, BASE) }, { label: "Debes", value: formatMoney(owed, BASE) }] }} />
         </div>
         <div className="home-task-main">

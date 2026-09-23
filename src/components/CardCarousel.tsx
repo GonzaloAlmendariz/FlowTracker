@@ -84,7 +84,7 @@ function buildItems(doc: ProfileDocument): Item[] {
  *  tarjetas», con sus propias cifras. */
 export interface CarouselAllItem { title: string; sub: string; metrics: Metric[] }
 
-export function CardCarousel({ doc, onAdd, shared = false, allItem, onActiveChange, bare = false }: {
+export function CardCarousel({ doc, onAdd, shared = false, allItem, onActiveChange, bare = false, only }: {
   doc: ProfileDocument;
   onAdd: (t: "income" | "expense") => void;
   shared?: boolean;
@@ -94,10 +94,13 @@ export function CardCarousel({ doc, onAdd, shared = false, allItem, onActiveChan
   onActiveChange?: (key: string) => void;
   /** Sin el panel lateral de métricas: en Inicio lo de abajo ES ese panel. */
   bare?: boolean;
+  /** Sólo cuentas: con la lente Ingreso una tarjeta de crédito no tiene nada
+   *  que decir —la plata entra a una cuenta, nunca a una tarjeta—. */
+  only?: "accounts";
 }) {
   const reduced = useMotionReduced();
   const horizontal = useCoincide(CARRUSEL_EN_COLUMNA);
-  const built = buildItems(doc);
+  const built = buildItems(doc).filter((item) => only !== "accounts" || item.key.startsWith("account:"));
   const items: Item[] = allItem && built.length
     ? [{ key: "all", kind: "RESUMEN", title: allItem.title, sub: allItem.sub, hue: "var(--color-data-inicio)", on: "var(--on-dark)", shade: "var(--on-light)", metrics: allItem.metrics }, ...built]
     : built;
