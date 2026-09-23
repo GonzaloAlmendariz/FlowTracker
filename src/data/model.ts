@@ -610,6 +610,10 @@ export interface Registry {
   schemaVersion: typeof SCHEMA_VERSION;
   activeProfileId: string;
   profiles: Profile[];
+  /** El perfil personal de quien usa este aparato (ver `data/ownership.ts`).
+   *  Sin él, el primero creado. Los perfiles personales de las otras personas
+   *  de su casa no se ofrecen para abrir. */
+  ownerProfileId?: string;
 }
 
 // ---- storage keys --------------------------------------------------------------

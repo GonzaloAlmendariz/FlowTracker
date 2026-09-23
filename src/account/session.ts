@@ -25,11 +25,36 @@ export interface AccountSession {
   token: string;
   email: string;
   expiresAt: number;
+  /** «Mantener la sesión iniciada». Sin recordar, la sesión vive en
+   *  `sessionStorage` y se va al cerrar el navegador. Ausente = recordada. */
+  remember?: boolean;
 }
 
 export interface RemoteData {
   registry: Registry | null;
-  documents: { profileId: string; document: ProfileDocument; updatedAt: number; revision: number }[];
+  /** `sharedFrom`: el correo del dueño cuando el documento se ve por
+   *  invitación; `label`: su nombre en el registro del dueño. */
+  documents: { profileId: string; document: ProfileDocument; updatedAt: number; revision: number; sharedFrom?: string; label?: string }[];
+}
+
+/** Lo que el SERVIDOR dice que compartieron con esta cuenta, manda.
+ *
+ *  El espacio compartido se daba de alta una sola vez, al aceptar, y cualquier
+ *  sincronización que guardara un registro sin él —la que corre al entrar, u
+ *  otra pestaña abierta— lo borraba para siempre: el enlace ya se había usado.
+ *  Así el permiso que guarda el servidor lo repone en cada sincronización. */
+export function ensureSharedProfiles(registry: Registry, documents: RemoteData["documents"]): Registry {
+  const faltan = documents.filter((d) => d.sharedFrom && !registry.profiles.some((p) => p.id === d.profileId));
+  if (!faltan.length) return registry;
+  const t = Date.now();
+  const currency = registry.profiles[0]?.currency ?? "PEN";
+  return {
+    ...registry,
+    profiles: [...registry.profiles, ...faltan.map((d) => ({
+      id: d.profileId, name: d.label?.trim() || "Espacio compartido", kind: "shared" as const,
+      currency, locale: "es-PE", createdAt: t, updatedAt: t
+    }))]
+  };
 }
 
 const base = () => `${window.location.origin}/api/sync/v1/accounts`;
@@ -89,7 +114,7 @@ export function clearResetToken(): void {
 
 export function loadSession(): AccountSession | undefined {
   try {
-    const raw = localStorage.getItem(CLAVE_SESION);
+    const raw = localStorage.getItem(CLAVE_SESION) ?? sessionStorage.getItem(CLAVE_SESION);
     if (!raw) return undefined;
     const sesion = JSON.parse(raw) as AccountSession;
     // Una sesión vencida es peor que ninguna: deja la app creyendo que hay
@@ -102,11 +127,20 @@ export function loadSession(): AccountSession | undefined {
 }
 
 export const saveSession = (sesion: AccountSession): void => {
-  try { localStorage.setItem(CLAVE_SESION, JSON.stringify(sesion)); } catch { /* sin sitio: se sigue sin sesión guardada */ }
+  try {
+    if (sesion.remember === false) {
+      // Sin recordar: muere con el navegador, y no queda rastro en localStorage.
+      localStorage.removeItem(CLAVE_SESION);
+      sessionStorage.setItem(CLAVE_SESION, JSON.stringify(sesion));
+    } else {
+      sessionStorage.removeItem(CLAVE_SESION);
+      localStorage.setItem(CLAVE_SESION, JSON.stringify(sesion));
+    }
+  } catch { /* sin sitio: se sigue sin sesión guardada */ }
 };
 
 export const clearSession = (): void => {
-  try { localStorage.removeItem(CLAVE_SESION); } catch { /* nada que limpiar */ }
+  try { localStorage.removeItem(CLAVE_SESION); sessionStorage.removeItem(CLAVE_SESION); } catch { /* nada que limpiar */ }
 };
 
 /* El mensaje que se le puede ENSEÑAR a una persona.
@@ -161,11 +195,13 @@ async function pedir<T>(ruta: string, init: RequestInit = {}, token?: string): P
   return cuerpo as T;
 }
 
-export const registerAccount = (email: string, password: string) =>
-  pedir<AccountSession & { existing?: boolean }>("/register", { method: "POST", body: JSON.stringify({ email, password }) });
+export const registerAccount = (email: string, password: string, remember = true) =>
+  pedir<AccountSession & { existing?: boolean }>("/register", { method: "POST", body: JSON.stringify({ email, password, remember }) })
+    .then((sesion) => ({ ...sesion, remember }));
 
-export const loginAccount = (email: string, password: string) =>
-  pedir<AccountSession>("/login", { method: "POST", body: JSON.stringify({ email, password }) });
+export const loginAccount = (email: string, password: string, remember = true) =>
+  pedir<AccountSession>("/login", { method: "POST", body: JSON.stringify({ email, password, remember }) })
+    .then((sesion) => ({ ...sesion, remember }));
 
 export const logoutAccount = (token: string) => pedir<void>("/logout", { method: "POST" }, token);
 

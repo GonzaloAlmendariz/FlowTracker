@@ -18,7 +18,7 @@ import { store } from "../state/useStore";
 import { mergeRegistries } from "../sync/merge";
 import type { ProfileDocument, Registry } from "../data/model";
 import {
-  acceptInvitation, changePassword as cambiarClaveEnElServidor, clearSession, createInvitation, invitationLink, fetchRemote, loadSession, loginAccount, logoutAccount,
+  acceptInvitation, changePassword as cambiarClaveEnElServidor, clearSession, createInvitation, ensureSharedProfiles, invitationLink, fetchRemote, loadSession, loginAccount, logoutAccount,
   mensajeParaLaPersona, mergeRemoteIntoLocal, pushRemote, registerAccount, saveSession,
   type AccountSession
 } from "./session";
@@ -71,8 +71,8 @@ class AccountController {
     await this.syncNow();
   }
 
-  async register(email: string, password: string): Promise<void> {
-    const respuesta = await registerAccount(email, password);
+  async register(email: string, password: string, remember = true): Promise<void> {
+    const respuesta = await registerAccount(email, password, remember);
     if ((respuesta as { existing?: boolean }).existing) {
       /* El relay contesta igual exista o no el correo, para no delatar quién
          tiene cuenta. Aquí sí se puede decir la verdad útil: el correo ya
@@ -82,8 +82,8 @@ class AccountController {
     await this.adoptar(respuesta);
   }
 
-  async login(email: string, password: string): Promise<void> {
-    await this.adoptar(await loginAccount(email, password));
+  async login(email: string, password: string, remember = true): Promise<void> {
+    await this.adoptar(await loginAccount(email, password, remember));
   }
 
   /** Estrena una sesión: guardar, escuchar, y ponerse al día. */
@@ -100,8 +100,10 @@ class AccountController {
     const sesion = this.session;
     if (!sesion) throw new Error("Primero entra a tu cuenta.");
     const renovada = await cambiarClaveEnElServidor(sesion.token, current, password);
-    this.session = renovada;
-    saveSession(renovada);
+    // La sesión nueva recuerda lo mismo que la que la pidió.
+    const conPreferencia = { ...renovada, remember: sesion.remember };
+    this.session = conPreferencia;
+    saveSession(conPreferencia);
     this.emit({ phase: "ready", email: renovada.email, message: "Contraseña cambiada. Las demás sesiones se cerraron." });
   }
 
@@ -126,6 +128,9 @@ class AccountController {
        Sin esto el documento baja, se guarda y no aparece en ningún selector,
        porque los selectores sólo muestran lo que el registro nombra. */
     store.adoptSharedProfile(aceptada.profileId, aceptada.label);
+    /* Una corrida ya en vuelo bajó datos de ANTES de aceptar: se la espera y
+       se lanza otra, que ya trae el espacio. */
+    await this.syncNow();
     await this.syncNow();
     return aceptada.label;
   }
@@ -197,9 +202,12 @@ class AccountController {
          silencio cualquier cambio de este aparato que no hubiera subido
          todavía —el nombre de un perfil, su foto— y así fue como «Gonzalo»
          volvió a llamarse «Personal» al reentrar. */
-      const registroFundido = remoto.registry
+      const fundidoSinCompartidos = remoto.registry
         ? mergeRegistries(store.getSnapshot().registry, remoto.registry)
-        : undefined;
+        : store.getSnapshot().registry;
+      // Lo compartido con esta cuenta lo repone el permiso del servidor.
+      const conCompartidos = ensureSharedProfiles(fundidoSinCompartidos, remoto.documents);
+      const registroFundido = remoto.registry || conCompartidos !== fundidoSinCompartidos ? conCompartidos : undefined;
       for (const { profileId, document } of fundidos) {
         if (!store.adoptRemoteDocument(profileId, document, registroFundido)) {
           /* Si lo que bajó no se puede aplicar, NO se sube nada: subir sobre un

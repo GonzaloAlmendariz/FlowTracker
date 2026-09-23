@@ -5,7 +5,7 @@
  * registrado — y eso es exactamente lo que nadie perdona.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { mergeRemoteIntoLocal, loadSession, saveSession, clearSession, fetchRemote, mensajeParaLaPersona } from "../session";
+import { ensureSharedProfiles, mergeRemoteIntoLocal, loadSession, saveSession, clearSession, fetchRemote, mensajeParaLaPersona } from "../session";
 import { emptyDoc, expense } from "../../data/__tests__/helpers";
 import type { ProfileDocument } from "../../data/model";
 
@@ -133,5 +133,25 @@ describe("un error del motor no llega a la pantalla", () => {
     expect(mensajeParaLaPersona("algo suelto", "No se pudo sincronizar.")).toBe("No se pudo sincronizar.");
     expect(mensajeParaLaPersona(new Error(""), "No se pudo sincronizar.")).toBe("No se pudo sincronizar.");
     console.error = antes;
+  });
+});
+
+/* La invitación aceptada no se pierde (antes del deploy): el espacio
+ * compartido se daba de alta una sola vez y la sincronización del inicio de
+ * sesión —con un registro sin él— lo borraba para siempre. Ahora el permiso
+ * del servidor lo repone. */
+describe("ensureSharedProfiles — el permiso del servidor manda", () => {
+  const registry = { schemaVersion: 3 as const, activeProfileId: "p", profiles: [{ id: "p", name: "Rocco", kind: "personal" as const, currency: "PEN", locale: "es-PE", createdAt: 1, updatedAt: 1 }] };
+  const doc = (profileId: string, extra: Record<string, unknown> = {}) => ({ profileId, document: {} as never, updatedAt: 1, revision: 1, ...extra });
+
+  it("repone el espacio compartido que falta, con su nombre", () => {
+    const out = ensureSharedProfiles(registry, [doc("p"), doc("casa", { sharedFrom: "gonzalo@x.pe", label: "La casa" })]);
+    expect(out.profiles.map((p) => `${p.name}:${p.kind}`)).toEqual(["Rocco:personal", "La casa:shared"]);
+  });
+
+  it("no toca lo que ya está, ni lo que no es compartido", () => {
+    expect(ensureSharedProfiles(registry, [doc("p"), doc("otro")])).toBe(registry);
+    const ya = { ...registry, profiles: [...registry.profiles, { ...registry.profiles[0], id: "casa", name: "Mi casa", kind: "shared" as const }] };
+    expect(ensureSharedProfiles(ya, [doc("casa", { sharedFrom: "g@x.pe", label: "La casa" })])).toBe(ya);
   });
 });

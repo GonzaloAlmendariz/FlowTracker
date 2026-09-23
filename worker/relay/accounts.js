@@ -27,6 +27,11 @@ export const PBKDF2_ITERATIONS = 210_000;
    y una cuenta creada con otro coste se sigue validando. */
 const PBKDF2_MAX_POR_TRAMO = 100_000;
 const SESSION_DAYS = 45;
+/* «Recordarme y no cerrar sesión» (Gonzalo, antes del deploy): una sesión
+   recordada dura un año; una que no, un día —y el aparato la guarda sólo
+   mientras el navegador siga abierto—. */
+const REMEMBERED_DAYS = 365;
+const UNREMEMBERED_DAYS = 1;
 const RESET_MINUTES = 30;
 const MAX_FAILURES = 8;
 const BLOCK_MINUTES = 15;
@@ -75,9 +80,12 @@ export function nextAttempt(attempt, now, ok) {
   };
 }
 
-export const newSession = async (now) => {
+/** `remember`: `true` un año, `false` un día, ausente los 45 días de siempre
+ *  (lo que usan la reposición de contraseña y las invitaciones). */
+export const newSession = async (now, remember) => {
   const token = randomToken();
-  return { token, tokenHash: await hashToken(token), createdAt: now, expiresAt: now + SESSION_DAYS * 86_400_000 };
+  const days = remember === true ? REMEMBERED_DAYS : remember === false ? UNREMEMBERED_DAYS : SESSION_DAYS;
+  return { token, tokenHash: await hashToken(token), createdAt: now, expiresAt: now + days * 86_400_000 };
 };
 
 export const newReset = async (now) => {
