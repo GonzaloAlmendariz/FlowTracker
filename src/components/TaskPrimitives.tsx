@@ -151,7 +151,7 @@ export function IssuerBadge({ text, color, on }: IssuerBadgeProps) {
 // ---- Fila de pago -----------------------------------------------------------------
 
 const KIND_LABEL: Record<UpcomingPayment["kind"], string> = {
-  tarjeta: "Estado de tarjeta",
+  tarjeta: "Estado de cuenta",
   prestamo: "Cuota de préstamo",
   recurrente: "Gasto fijo"
 };

@@ -565,7 +565,7 @@ export default function App() {
   };
   const baseRouteTitle = (isSharedProfile && SHARED_ROUTE_TITLES[route]) || ROUTE_TITLES[route];
   const routeTitle = route === "cuentas" && subTab === "movimientos"
-    ? { ...baseRouteTitle, subtitle: isSharedProfile ? "Entradas y salidas de la cuenta de la casa." : "Entradas, salidas y transferencias entre tus cuentas." }
+    ? { ...baseRouteTitle, subtitle: isSharedProfile ? "Ingresos y salidas de la cuenta de la casa." : "Ingresos, salidas y transferencias entre tus cuentas." }
     : baseRouteTitle;
 
   /* Revamp F7: los gráficos de Análisis viven ahora en la pantalla de su
@@ -1089,7 +1089,7 @@ function Overview({ tab, doc, monthKey, transactions, categories, totals, househ
           existe, y su valor puede ser cero: ahí el cero se imprime. Sin
           ningún gasto no hay reparto del que hablar y vuelve el «—». */}
       <MoneyMetric label="Fijo" value={totals.fixed} zeroIsReal={totals.expense > 0} detail={totals.expense ? `${sharePercentLabel((totals.fixed / Math.max(totals.expense, 1)) * 100)} del gasto` : "sin compromisos"} formatValue={(value) => currency.format(value)} />
-      <MoneyMetric label="Variable" value={totals.flexible} zeroIsReal={totals.expense > 0} detail={totals.flexible ? "aún en movimiento" : "sin gasto variable"} formatValue={(value) => currency.format(value)} />
+      <MoneyMetric label="Variable" value={totals.flexible} zeroIsReal={totals.expense > 0} detail={totals.flexible ? `${sharePercentLabel((totals.flexible / Math.max(totals.expense, 1)) * 100)} del gasto` : "sin gasto variable"} formatValue={(value) => currency.format(value)} />
     </section>
   );
   return (
@@ -1271,14 +1271,14 @@ function SettingsView({ tab, document, motion, compact, theme, startDayOfMonth, 
               toca, para que vuelva sola al quitar la del sistema. */}
           <SettingRow
             icon={IconSettings}
-            title="Movimiento funcional"
+            title="Animaciones"
             detail={systemReducedMotion
               ? "Tu sistema pide menos movimiento, así que la app no anima. Manda esa preferencia."
               : "Anima los cambios de pantalla; apágalo para una interfaz quieta"}
           >
             <Toggle checked={motion && !systemReducedMotion} onChange={setMotion} disabled={systemReducedMotion} label="Activar movimiento" />
           </SettingRow>
-          <SettingRow icon={IconFilter} title="Densidad compacta" detail="Muestra más movimientos por pantalla"><Toggle checked={compact} onChange={setCompact} label="Activar vista compacta" /></SettingRow>
+          <SettingRow icon={IconFilter} title="Vista compacta" detail="Muestra más movimientos por pantalla"><Toggle checked={compact} onChange={setCompact} label="Activar vista compacta" /></SettingRow>
         </section>
       </div>}
       {tab === "perfiles" && <div className="settings-main">
@@ -1292,8 +1292,8 @@ function SettingsView({ tab, document, motion, compact, theme, startDayOfMonth, 
           onInvite={cuentaActiva ? (profileId, name) => account.invite(profileId, name).then((r) => r.enlace) : undefined}
         />
         <section className="paper-section route-surface settings-section">
-          <SectionHeading eyebrow="FORMATO LOCAL" title="Reglas del perfil" />
-          <SettingRow icon={IconBalance} title="Moneda" detail="Sol peruano, configuración local del producto"><span className="setting-value">PEN</span></SettingRow>
+          <SectionHeading eyebrow="PERFIL" title="Reglas del perfil" />
+          <SettingRow icon={IconBalance} title="Moneda" detail="Sol peruano"><span className="setting-value">PEN</span></SettingRow>
           <ExchangeRateRow rate={manualFxRate} onChange={setManualFxRate} />
           {currencies.length > 1 && (
             <SettingRow
@@ -1316,12 +1316,12 @@ function SettingsView({ tab, document, motion, compact, theme, startDayOfMonth, 
               </div>
             </SettingRow>
           )}
-          <SettingRow icon={IconPeriod} title="Inicio del mes financiero" detail={preview}>
+          <SettingRow icon={IconPeriod} title="Inicio del ciclo mensual" detail={preview}>
             <div className="setting-period-select">
               <Select
                 value={String(startDayOfMonth)}
                 onChange={(value) => setStartDayOfMonth(Number(value))}
-                ariaLabel="Día de inicio del mes financiero"
+                ariaLabel="Día de inicio del ciclo mensual"
                 options={Array.from({ length: 31 }, (_, index) => ({ value: String(index + 1), label: `Día ${String(index + 1).padStart(2, "0")}` }))}
               />
             </div>

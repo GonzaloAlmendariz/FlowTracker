@@ -79,7 +79,7 @@ export function MovementsView({ tab, transactions, categories, onAdd, onEdit, on
   return (
     <div className="domain-view movements-view" id="movements-panel" role="tabpanel" aria-label={`Movimientos · ${tab}`}>
       <DomainPanel>
-        <PanelHeading title={tab === "ingresos" ? "Ingresos del ciclo" : tab === "gastos" ? (shared ? "Gastos de la casa" : "Gastos del ciclo") : "Todo el ciclo"}>
+        <PanelHeading title={tab === "ingresos" ? "Ingresos del ciclo mensual" : tab === "gastos" ? (shared ? "Gastos de la casa" : "Gastos del ciclo mensual") : "Movimientos del ciclo mensual"}>
           <div className="panel-actions">
             <button className="pill-button primary" onClick={() => onAdd(addType)}><IconAdd size={15} aria-hidden="true" /> {addType === "income" ? "Añadir ingreso" : "Añadir gasto"}</button>
           </div>

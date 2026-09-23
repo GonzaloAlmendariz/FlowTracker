@@ -144,7 +144,7 @@ function LoanDetail({ loan, reading, confirming, onPay, onEdit, onRemove, onCanc
         {reading.monthsRemaining == null && reading.monthlyInterestMinor != null && (
           <div><dt>Interés de un mes</dt><dd className="loan-warning">{formatMoney(reading.monthlyInterestMinor, loan.currency)}</dd></div>
         )}
-        {reading.annualRatePercent != null && <div><dt>Tasa</dt><dd>{reading.annualRatePercent}% TEA</dd></div>}
+        {reading.annualRatePercent != null && <div><dt>Tasa</dt><dd>{reading.annualRatePercent}% anual (TEA)</dd></div>}
         <div><dt>Pagado</dt><dd>{formatMoney(reading.paidMinor, loan.currency)}</dd></div>
         {loan.lenderName && <div><dt>Prestamista</dt><dd>{loan.lenderName}</dd></div>}
       </dl>
@@ -255,7 +255,7 @@ function LoanForm({ loan, onDone }: { loan?: LoanOf; onDone: () => void }) {
       balance: balanceMinor != null && balanceMinor > 0 ? undefined : "Ingresa el saldo pendiente actual.",
       installment: installmentMinor != null && installmentMinor >= 0 ? undefined : "Ingresa una cuota válida.",
       dueDay: Number.isInteger(day) && day >= 1 && day <= 28 ? undefined : "Usa un día del 1 al 28.",
-      rate: ratePercent == null || (Number.isFinite(ratePercent) && ratePercent >= 0) ? undefined : "Ingresa una TEA válida."
+      rate: ratePercent == null || (Number.isFinite(ratePercent) && ratePercent >= 0) ? undefined : "Ingresa una tasa anual válida."
     };
     if (Object.values(next).some(Boolean)) {
       setErrors(next);
@@ -312,7 +312,7 @@ function LoanForm({ loan, onDone }: { loan?: LoanOf; onDone: () => void }) {
         <FieldError id={`${formId}-dueday-error`}>{errors.dueDay}</FieldError>
       </label>
       <label className={`field ${errors.rate ? "is-error" : ""}`}>
-        <span>TEA <small>opcional</small></span>
+        <span>Tasa anual (TEA) <small>opcional</small></span>
         <span className="input-affix">
           <input inputMode="decimal" value={rate} onChange={(e) => { setRate(e.target.value); setErrors((c) => ({ ...c, rate: undefined })); }} placeholder="14.5" aria-label="Tasa efectiva anual del préstamo" aria-invalid={Boolean(errors.rate)} aria-describedby={errors.rate ? `${formId}-rate-error` : undefined} />
           <b>%</b>

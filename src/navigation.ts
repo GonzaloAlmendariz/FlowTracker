@@ -150,7 +150,7 @@ export const NAVIGATION: readonly RouteDefinition[] = [
     label: "Cuentas y medios",
     tabs: [
       { id: "resumen", label: "Cuentas" },
-      { id: "medios", label: "Medios", aliases: ["instrumentos"] }
+      { id: "medios", label: "Medios de pago", aliases: ["instrumentos"] }
     ]
   },
   {
@@ -264,7 +264,7 @@ export const SHARED_ROUTE_TITLES: Partial<Record<RouteId, { eyebrow: string; tit
 };
 
 export const ROUTE_TITLES: Record<RouteId, { eyebrow: string; title: string; subtitle: string }> = {
-  overview: { eyebrow: "INICIO", title: "Tu ciclo", subtitle: "Cuánto va por categoría, qué toca pagar y cuánto debes." },
+  overview: { eyebrow: "INICIO", title: "Tu ciclo mensual", subtitle: "Cuánto va por categoría, qué toca pagar y cuánto debes." },
   movimientos: { eyebrow: "MOVIMIENTOS", title: "Movimientos", subtitle: "Ingresos, gastos y transferencias en un solo registro." },
   plan: { eyebrow: "PLAN", title: "Plan", subtitle: "Presupuesto, categorías, gastos fijos y tus metas." },
   tarjetas: { eyebrow: "DEUDAS", title: "Deudas", subtitle: "Tarjetas, cuotas y préstamos, sin duplicar el gasto." },

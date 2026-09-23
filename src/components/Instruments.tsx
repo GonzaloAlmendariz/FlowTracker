@@ -41,7 +41,7 @@ export function InstrumentsView({ doc }: { doc: ProfileDocument }) {
   return (
     <div className="domain-view accounts-view" id="accounts-panel" role="tabpanel" aria-label="Medios de pago">
       <DomainPanel>
-        <PanelHeading title="Cómo pagas">
+        <PanelHeading title="Medios de pago">
           <div className="panel-actions">
             <button id="new-instrument" className="pill-button primary" onClick={() => setAdding(true)} aria-haspopup="dialog">
               <IconAdd size={15} /> Nuevo medio

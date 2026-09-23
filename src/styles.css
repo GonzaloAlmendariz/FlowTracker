@@ -6547,3 +6547,8 @@ html[data-text-zoom="high"] .dialog-actions > span { grid-column: 1; }
 .diverging-readout dl { margin: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-2); }
 .diverging-readout dl > div { display: grid; gap: 2px; min-width: 0; }
 .diverging-picker { margin-top: calc(-1 * var(--space-2)); }
+@media (max-width: 760px) {
+  /* Otra regla pone .panel-head en columna en el teléfono; con `wrap` y base
+     de 100 % eso mandaba el selector a una segunda COLUMNA, fuera del panel. */
+  .reading-panel > .panel-head:not(#x) { flex-direction: row; align-items: center; }
+}

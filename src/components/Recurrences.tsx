@@ -80,8 +80,8 @@ export function RecurrencesView({ doc, type }: { doc: ProfileDocument; type: Rec
             este gasto» y la frase «la app no te avisa por su cuenta si está
             cerrada». Una regla dice QUÉ se repite; registrarlo sigue siendo
             un acto de alguien, que es la decisión del producto. */}
-        <KpiTile label="Reglas activas" value={String(rules.length)} detail="Dicen qué se repite; registrar cada una sigue siendo tuyo" />
-        <KpiTile label="En el pronóstico" value={String(forecastable.length)} detail="Con fecha y cuenta declarada" />
+        <KpiTile label={type === "income" ? "Ingresos fijos registrados" : "Gastos fijos registrados"} value={String(rules.length)} detail="Se declaran aquí; cada pago se registra cuando ocurre" />
+        <KpiTile label="En la proyección" value={String(forecastable.length)} detail="Los que tienen fecha y cuenta" />
       </div>
 
       <UpcomingDues

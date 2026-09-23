@@ -530,7 +530,7 @@ export function DataResilienceWorkspace<T>({ onExport, onExportEverything, onRes
     <div className="data-resilience-workspace">
       <div className="settings-main">
         <section className="paper-section route-surface backup-section">
-          <SectionHeading eyebrow="RESGUARDO LOCAL" title="Respaldo en archivo" />
+          <SectionHeading eyebrow="RESPALDO" title="Respaldo en archivo" />
           <p className="backup-copy">Descarga una copia manual o restaura un archivo compatible. Esta sección no conecta el teléfono ni envía el respaldo fuera del dispositivo.</p>
           <div className="backup-actions">
             <button className="button-secondary" type="button" onClick={onExport}><IconExport aria-hidden="true" /> Exportar respaldo</button>

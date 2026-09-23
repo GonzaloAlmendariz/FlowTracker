@@ -608,7 +608,7 @@ export const creditCostViews = (doc: ProfileDocument, today = todayISO()): Credi
         revolvingLabel: formatMoney(reading.revolvingMinor, currency),
         rateStated: reading.annualRatePercent != null,
         rateLabel: reading.annualRatePercent != null
-          ? `${reading.annualRatePercent}% TEA · ${reading.monthlyRatePercent!.toFixed(2)}% mensual`
+          ? `${reading.annualRatePercent}% anual (TEA) · ${reading.monthlyRatePercent!.toFixed(2)}% mensual`
           : undefined,
         monthlyInterestLabel: reading.monthlyInterestMinor != null ? formatMoney(reading.monthlyInterestMinor, currency) : undefined,
         minimumLabel: reading.minimumPaymentMinor != null ? formatMoney(reading.minimumPaymentMinor, currency) : undefined,
