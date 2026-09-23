@@ -83,7 +83,9 @@ const pct = (part: number, whole: number) => (whole > 0 ? Math.max(0, Math.min(1
  * categoría mayor de la lista (`scaleMinor`), y la fila lo dice. Lo previsto
  * pendiente es un tramo de SÓLO BORDE a continuación del relleno: lo que
  * todavía no pasó no puede pintarse igual que lo que ya pasó. */
-export function CategoryRow({ row, name, glyph, currency, scaleMinor, comparable, previousLabel, onOpen }: {
+export function CategoryRow({ row, name, glyph, currency, scaleMinor, comparable, previousLabel, onOpen, hideComparison = false }: {
+  /** Sin la línea «vs. ciclo pasado»: donde la referencia es el plan, no el ciclo anterior. */
+  hideComparison?: boolean;
   row: CategoryReadingRow;
   name: string;
   glyph: ReactNode;
@@ -117,7 +119,7 @@ export function CategoryRow({ row, name, glyph, currency, scaleMinor, comparable
           <span>{row.budgetMinor ? `de ${formatMoney(row.budgetMinor, currency)}` : "sin presupuesto"}</span>
           {pace && <span className={`pace tone-${pace.tone}`}>{pace.icon}{pace.word}</span>}
           {row.pendingMinor > 0 && <span>{formatMoney(row.pendingMinor, currency)} por llegar</span>}
-          <span>{previous}</span>
+          {!hideComparison && <span>{previous}</span>}
         </span>
       </button>
     </li>

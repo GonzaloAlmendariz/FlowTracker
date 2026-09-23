@@ -45,6 +45,11 @@ interface TransactionDialogProps {
   onDelete?: () => boolean;
   /** Returns a user-facing error when the movement was not durably saved. */
   onSubmit: (form: MovementForm) => string | null;
+  /** En el libro de la CASA lo que entra no es un ingreso: es el aporte de
+   *  alguien (Gonzalo, 2026-09-22: «aquí no es un ingreso, es un aporte»).
+   *  Con esto, la opción de la izquierda dice «Aporte» y pregunta quién. */
+  houseMembers?: { id: string; name: string }[];
+  onSubmitContribution?: (input: { fromProfileId: string; amountMinor: number; date: string; note?: string }) => string | null;
 }
 
 type FieldErrorKey = "description" | "amount" | "date" | "category" | "funding" | "installments" | "householdInstallments";
@@ -54,7 +59,7 @@ type CategoryTransition = "none" | "pointer" | "keyboard";
 const UNGROUPED_CATEGORY_GROUP_ID = "__ungrouped";
 // Plans issuers actually offer here; "sin intereses" promos are usually 3, 6 or 12.
 const INSTALLMENT_CHOICES = [2, 3, 6, 9, 12, 18, 24, 36] as const;
-export function TransactionDialog({ open, categories, categoryGroups, accounts, cards, instruments, household, householdCategories, householdCategoryGroups, onCreateCategory, onCreateSource, initialType, initialMovement, onClose, onDelete, onSubmit }: TransactionDialogProps) {
+export function TransactionDialog({ open, categories, categoryGroups, accounts, cards, instruments, household, householdCategories, householdCategoryGroups, onCreateCategory, onCreateSource, initialType, initialMovement, onClose, onDelete, onSubmit, houseMembers, onSubmitContribution }: TransactionDialogProps) {
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   useEffect(() => { if (!open) setConfirmingDelete(false); }, [open]);
   const members = household?.members ?? [];
@@ -73,6 +78,8 @@ export function TransactionDialog({ open, categories, categoryGroups, accounts, 
   const movementTypeRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const behaviorRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const [type, setType] = useState<"income" | "expense">(initialType);
+  const [contributor, setContributor] = useState(houseMembers?.[0]?.id ?? "");
+  const asContribution = type === "income" && Boolean(houseMembers?.length && onSubmitContribution) && !initialMovement;
   const [behavior, setBehavior] = useState<"fixed" | "flexible">("flexible");
   const [paymentMethod, setPaymentMethod] = useState<"debit" | "credit">("debit");
   const [description, setDescription] = useState("");
@@ -400,6 +407,19 @@ export function TransactionDialog({ open, categories, categoryGroups, accounts, 
 
   const submit = (event: React.FormEvent) => {
     event.preventDefault();
+    if (asContribution) {
+      const contributionErrors: FormErrors = {};
+      const minor = parseMoneyToMinor(amount, selectedCurrency);
+      if (minor == null || minor <= 0) contributionErrors.amount = "Ingresa un monto mayor que cero.";
+      if (!date) contributionErrors.date = "Elige una fecha.";
+      if (!contributor) contributionErrors.category = "Elige quién aporta.";
+      setErrors(contributionErrors);
+      if (Object.keys(contributionErrors).length) { focusFirstInvalid(formRef.current); return; }
+      const failure = onSubmitContribution!({ fromProfileId: contributor, amountMinor: minor!, date, note: description.trim() || undefined });
+      if (failure) { setSubmissionError(failure); window.requestAnimationFrame(() => submissionErrorRef.current?.focus()); return; }
+      setDescription(""); setAmount(""); setErrors({}); setSubmissionError(null);
+      return;
+    }
     const nextErrors: FormErrors = {};
     if (!description.trim()) nextErrors.description = "Escribe una descripción breve.";
     const parsedAmount = parseMoneyToMinor(amount, selectedCurrency);
@@ -437,14 +457,14 @@ export function TransactionDialog({ open, categories, categoryGroups, accounts, 
         <header className="dialog-header">
           <div>
             <span className="eyebrow">{initialMovement ? "CORREGIR MOVIMIENTO" : "REGISTRAR MOVIMIENTO"}</span>
-            <h2 id={titleId}>{initialMovement ? `Editar ${type === "income" ? "ingreso" : "gasto"}` : type === "income" ? "Nuevo ingreso" : "Nuevo gasto"}</h2>
+            <h2 id={titleId}>{initialMovement ? `Editar ${type === "income" ? "ingreso" : "gasto"}` : type === "income" ? (asContribution ? "Nuevo aporte" : "Nuevo ingreso") : "Nuevo gasto"}</h2>
           </div>
           <button ref={closeRef} className="icon-button" onClick={onClose} aria-label="Cerrar formulario"><IconClose size={19} /></button>
         </header>
         <form ref={formRef} className="dialog-form" onSubmit={submit} noValidate>
           <div className="dialog-body">
           <div className="movement-switch" role="radiogroup" aria-label="Tipo de movimiento">
-            <button ref={(node) => { movementTypeRefs.current[0] = node; }} type="button" role="radio" tabIndex={type === "income" ? 0 : -1} className={type === "income" ? "selected" : ""} onClick={() => switchType("income")} onKeyDown={(event) => handleMovementTypeKeyDown(event, 0)} aria-checked={type === "income"}><IconInflow /> Ingreso</button>
+            <button ref={(node) => { movementTypeRefs.current[0] = node; }} type="button" role="radio" tabIndex={type === "income" ? 0 : -1} className={type === "income" ? "selected" : ""} onClick={() => switchType("income")} onKeyDown={(event) => handleMovementTypeKeyDown(event, 0)} aria-checked={type === "income"}><IconInflow /> {houseMembers?.length && onSubmitContribution && !initialMovement ? "Aporte" : "Ingreso"}</button>
             <button ref={(node) => { movementTypeRefs.current[1] = node; }} type="button" role="radio" tabIndex={type === "expense" ? 0 : -1} className={type === "expense" ? "selected expense" : ""} onClick={() => switchType("expense")} onKeyDown={(event) => handleMovementTypeKeyDown(event, 1)} aria-checked={type === "expense"}><IconOutflow /> Gasto</button>
           </div>
 
@@ -464,8 +484,8 @@ export function TransactionDialog({ open, categories, categoryGroups, accounts, 
 
           <div className="form-grid">
             <label className={`field field-wide ${errors.description ? "is-error" : ""}`}>
-              <span>Descripción</span>
-              <input ref={descriptionRef} value={description} onChange={(event) => { setDescription(event.target.value); clearError("description"); }} placeholder="Ej. mercado semanal" maxLength={72} aria-invalid={Boolean(errors.description)} aria-describedby={errors.description ? `${titleId}-description-error` : undefined} />
+              <span>{asContribution ? <>Nota <small>opcional</small></> : "Descripción"}</span>
+              <input ref={descriptionRef} value={description} onChange={(event) => { setDescription(event.target.value); clearError("description"); }} placeholder={asContribution ? "Ej. abono del 30" : "Ej. mercado semanal"} maxLength={72} aria-invalid={Boolean(errors.description)} aria-describedby={errors.description ? `${titleId}-description-error` : undefined} />
               <FieldError id={`${titleId}-description-error`}>{errors.description}</FieldError>
             </label>
             <label className={`field money-input ${errors.amount ? "is-error" : ""}`}>
@@ -484,14 +504,30 @@ export function TransactionDialog({ open, categories, categoryGroups, accounts, 
             </div>
           </div>
 
-          {type === "income" && (
+          {asContribution && (
+            <fieldset className={`category-field ${errors.category ? "is-error" : ""}`}>
+              <legend id={`${titleId}-contributor-label`}>¿Quién aporta?</legend>
+              <div className="category-grid" role="radiogroup" aria-labelledby={`${titleId}-contributor-label`}>
+                {houseMembers!.map((member) => (
+                  <button type="button" role="radio" key={member.id} aria-checked={contributor === member.id} className={contributor === member.id ? "selected" : ""} onClick={() => { setContributor(member.id); clearError("category"); }}>
+                    <span className="category-icon"><span aria-hidden="true">{member.name.slice(0, 1).toUpperCase()}</span></span>
+                    <span>{member.name}</span>
+                    {contributor === member.id && <IconConfirmed className="category-check" size={14} />}
+                  </button>
+                ))}
+              </div>
+              <p className="field-hint">Entra a la cuenta común como aporte suyo y reduce lo que le falta aportar este ciclo.</p>
+              <FieldError id={`${titleId}-category-error`}>{errors.category}</FieldError>
+            </fieldset>
+          )}
+          {type === "income" && !asContribution && (
             <div className={`field ${errors.funding ? "is-error" : ""}`}>
               <span>Cuenta de destino</span>
               <Select value={selectedAccountId} onChange={(value) => { setAccountId(value); clearError("funding"); }} ariaLabel="Cuenta de destino" options={accounts.map((o) => ({ value: o.id, label: `${o.name} · ${o.currency}`, emoji: o.emoji }))} invalid={Boolean(errors.funding)} describedBy={errors.funding ? `${titleId}-funding-error` : undefined} />
               <FieldError id={`${titleId}-funding-error`}>{errors.funding}</FieldError>
             </div>
           )}
-          {type === "income" && (
+          {type === "income" && !asContribution && (
             <div className="field">
               <span>Tipo de ingreso {isExtraordinaryKind(incomeKind) && <small className="extra-flag">extraordinario · no cuenta para el promedio</small>}</span>
               <Select value={incomeKind} onChange={(v) => setIncomeKind(v as IncomeKind)} ariaLabel="Tipo de ingreso" options={INCOME_KIND_OPTIONS.map((o) => ({ value: o.value, label: o.label }))} />
@@ -544,7 +580,7 @@ export function TransactionDialog({ open, categories, categoryGroups, accounts, 
             </div>
           )}
 
-          {(type === "income" || (type === "expense" && paymentMethod === "debit")) && (
+          {((type === "income" && !asContribution) || (type === "expense" && paymentMethod === "debit")) && (
             <div className="field">
               {/* Elegir el medio MUEVE la cuenta a la que ese medio declara.
                   Cuentas › Medios existe para que «Yape sale de mi cuenta
@@ -679,7 +715,7 @@ export function TransactionDialog({ open, categories, categoryGroups, accounts, 
             </fieldset>
           )}
 
-          {type === "income" ? (
+          {asContribution ? null : type === "income" ? (
             <fieldset className={`category-field ${errors.category ? "is-error" : ""}`} aria-invalid={Boolean(errors.category)} aria-describedby={errors.category ? `${titleId}-category-error` : undefined}>
               <legend id={`${titleId}-category-label`}>Fuente</legend>
               <div className="category-grid" role="radiogroup" aria-labelledby={`${titleId}-category-label`}>
@@ -822,7 +858,7 @@ export function TransactionDialog({ open, categories, categoryGroups, accounts, 
                 </button>
               : <span>{initialMovement ? "El balance se recalculará al guardar." : "Se guardará sólo en este navegador."}</span>}
             <button type="button" className="button-secondary" onClick={onClose}>Cancelar</button>
-            <button type="submit" className={`button-primary ${type === "expense" ? "expense" : ""}`}>{initialMovement ? "Guardar cambios" : `Guardar ${type === "income" ? "ingreso" : "gasto"}`}</button>
+            <button type="submit" className={`button-primary ${type === "expense" ? "expense" : ""}`}>{initialMovement ? "Guardar cambios" : `Guardar ${type === "income" ? (asContribution ? "aporte" : "ingreso") : "gasto"}`}</button>
           </footer>
         </form>
       </section>

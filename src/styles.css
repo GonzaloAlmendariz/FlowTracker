@@ -6596,3 +6596,4 @@ html[data-text-zoom="high"] .dialog-actions > span { grid-column: 1; }
 .household-close-result.tone-good dd { color: var(--tone-good-ink); }
 .household-close-result.tone-bad dd, .household-close-result.tone-bad dt { color: var(--tone-bad-ink); }
 .action-list .drawer-row:has(> .member-initials) { grid-template-columns: var(--space-8) minmax(0, 1fr); }
+.household-plan-row > .task-row.household-plan-open { grid-template-columns: var(--space-8) minmax(0, 1fr) auto; }

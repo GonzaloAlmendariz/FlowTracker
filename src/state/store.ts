@@ -553,6 +553,35 @@ export class FlowStore {
     });
   }
 
+  /** Un aporte registrado DESDE la casa (revamp F10): «no está claro dónde
+   *  poner los aportes de cada uno este mes». Es la misma pierna que escribe
+   *  `reclassifyHouseIncomeAsContribution` —una transferencia desde el
+   *  integrante a la cuenta común—, sin pasar por un ingreso primero. La
+   *  pierna privada (de qué cuenta suya salió) sigue siendo de su libro:
+   *  quien lo tenga en este aparato puede registrarlo también desde ahí. */
+  recordHouseholdContribution(input: { fromProfileId: string; amountMinor: number; date: string; note?: string }): boolean {
+    const active = this.snapshot.document;
+    const profile = this.snapshot.registry.profiles.find((candidate) => candidate.id === active.profileId);
+    if (profile?.kind !== "shared") return this.reject("Esto solo aplica al libro de una casa.");
+    const members = [...new Set(profile.linkedProfileIds ?? [])];
+    if (!members.includes(input.fromProfileId)) return this.reject("Esa persona no es miembro de la casa.");
+    if (!(input.amountMinor > 0)) return this.reject("Escribe un monto mayor que cero.");
+    const toAccountId = householdCommonAccountId(active, members);
+    if (!toAccountId) return this.reject("La casa todavía no tiene una cuenta común con todos sus miembros como titulares.");
+    const contribution: MovementInput = {
+      kind: "transfer", amountMinor: input.amountMinor, date: input.date, note: input.note?.trim() || undefined,
+      from: { kind: "account", id: input.fromProfileId, profileId: input.fromProfileId },
+      to: { kind: "account", id: toAccountId }
+    };
+    const check = validateMovement(contribution, active);
+    if (!check.ok) return this.reject(check.errors[0]);
+    const t = now();
+    return this.commit({
+      ...active,
+      movements: [{ ...contribution, id: uid("mov"), createdAt: t, updatedAt: t } as unknown as Movement, ...active.movements]
+    });
+  }
+
   /** Record one occurrence of a recurring rule, because somebody said so.
    *
    *  He asked for the circle to close and I offered the implications: an app that posts

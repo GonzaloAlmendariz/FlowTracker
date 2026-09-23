@@ -54,6 +54,8 @@ export interface HouseholdSummaryProps {
   dues: HouseholdDueRow[];
   channels: HouseholdChannelRow[];
   onNavigateTab: (tab: string) => void;
+  /** Registrar desde la casa: un gasto, o un aporte (el diálogo lo llama «Aporte»). */
+  onAdd: (type: "income" | "expense") => void;
   /** Los aportes de un ciclo: son transferencias, y el gráfico los cuenta como entradas de la casa. */
   contributionsFor?: (monthKey: string) => Array<{ date: string; amountMinor: number }>;
   /** La regla de reparto dicha en palabras («Sin tope acordado: …»). */
@@ -103,6 +105,15 @@ export function HouseholdSummary(props: HouseholdSummaryProps) {
   return (
     <div className="domain-view household-home" id="household-panel" role="tabpanel" aria-label="Resumen de la casa">
       <Block label="Gasto de la casa · ciclo mensual" value={m(props.costMinor)} reference={reference} onOpen={() => setCostOpen(true)} />
+
+      {/* Los actos del mes, a la vista (Gonzalo: «no está claro dónde poner los
+          aportes de cada uno este mes, los topes, los aportes o gastos no
+          planificados»). */}
+      <div className="money-actions" role="group" aria-label="Registrar en la casa">
+        <button type="button" className="pill-button" onClick={() => props.onAdd("income")}>Registrar aporte</button>
+        <button type="button" className="pill-button" onClick={() => props.onAdd("expense")}>Registrar gasto</button>
+        <button type="button" className="pill-button" onClick={() => props.onNavigateTab("acuerdos")}>Topes y acuerdos</button>
+      </div>
 
       <DomainPanel className="household-members">
         <PanelHeading title="Quién aporta" />
@@ -213,8 +224,11 @@ export function HouseholdSummary(props: HouseholdSummaryProps) {
                   <li key={item.movementId} className="task-row-item"><div className="task-row account-move-row"><span className="task-row-glyph" aria-hidden="true">+</span><span className="task-row-name">Aporte<small>{dayMonthLabel(item.date)}</small></span><strong className="task-row-amount">{m(item.amountMinor)}</strong></div></li>
                 ))}
               </ul>
-            ) : <p className="detail-note">Sin aportes registrados en este ciclo mensual. Un aporte se registra desde el perfil personal de quien lo hace.</p>}
-            <button type="button" className="button-secondary" onClick={() => { setMemberOpen(null); props.onNavigateTab("acuerdos"); }}>Ver su acuerdo</button>
+            ) : <p className="detail-note">Sin aportes registrados en este ciclo mensual.</p>}
+            <div className="detail-actions">
+              <button type="button" className="button-primary" onClick={() => { setMemberOpen(null); props.onAdd("income"); }}>Registrar un aporte</button>
+              <button type="button" className="button-secondary" onClick={() => { setMemberOpen(null); props.onNavigateTab("acuerdos"); }}>Cambiar su tope o su día</button>
+            </div>
           </section>
         )}
       </DetailSheet>
@@ -281,7 +295,9 @@ function PostDue({ due, currency, onDone }: { due: HouseholdDueRow; currency: st
 
 // ---- Aportes ------------------------------------------------------------------------
 
-export function HouseholdContributionsView({ members, currency, funding, contributions, unassigned }: {
+export function HouseholdContributionsView({ members, currency, funding, contributions, unassigned, onAddContribution, onOpenAgreements }: {
+  onAddContribution: () => void;
+  onOpenAgreements: () => void;
   members: Member[];
   currency: string;
   funding: HouseholdFunding;
@@ -324,7 +340,11 @@ export function HouseholdContributionsView({ members, currency, funding, contrib
       )}
 
       <DomainPanel className="household-contributions-list">
-        <PanelHeading title="Aportes del ciclo mensual" />
+        <PanelHeading title="Aportes del ciclo mensual">
+          <div className="panel-actions">
+            <button type="button" className="pill-button primary" onClick={onAddContribution}>Registrar aporte</button>
+          </div>
+        </PanelHeading>
         <div className="panel-body">
           {contributions.length ? (
             <ul className="task-row-list">
@@ -341,7 +361,7 @@ export function HouseholdContributionsView({ members, currency, funding, contrib
                 );
               })}
             </ul>
-          ) : <p className="detail-note">Todavía no hay aportes en este ciclo mensual. Cada aporte se registra desde el perfil personal de quien lo hace.</p>}
+          ) : <p className="detail-note">Todavía no hay aportes en este ciclo mensual.</p>}
         </div>
       </DomainPanel>
 
@@ -368,13 +388,14 @@ export function HouseholdContributionsView({ members, currency, funding, contrib
       </DetailSheet>
 
       <DetailSheet open={split} title="Aportes por integrante" onClose={() => setSplit(false)}>
+        <p className="detail-note">Tocar a un integrante lleva a su tope y su día de abono, en Acuerdos.</p>
         <ul className="task-row-list">
           {funding.members.map((row) => {
             const name = nameOf.get(row.profileId) ?? "Integrante";
             return (
               <ProgressRow key={row.profileId} glyph={<span className="member-initials">{initials(name)}</span>} name={name} detail={`le corresponde ${m(row.dueMinor)}`}
                 amount={m(row.depositedMinor)} percent={row.dueMinor > 0 ? (row.depositedMinor / row.dueMinor) * 100 : 0}
-                barLabel={`${name}: aportó ${m(row.depositedMinor)} de ${m(row.dueMinor)}`} meta={[memberState(row, m)]} onOpen={() => undefined} />
+                barLabel={`${name}: aportó ${m(row.depositedMinor)} de ${m(row.dueMinor)}`} meta={[memberState(row, m)]} onOpen={() => { setSplit(false); onOpenAgreements(); }} />
             );
           })}
         </ul>

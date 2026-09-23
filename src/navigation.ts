@@ -37,13 +37,16 @@ export interface SharedRouteShape {
 export const SHARED_NAVIGATION: readonly SharedRouteShape[] = [
   // Casa es su inicio; Aportes es una de sus pestañas que la barra promueve a
   // destino propio (ver SHARED_BAR).
-  { id: "hogar", label: "Casa" },
+  /* Casa guarda lo que es suyo: el resumen y los acuerdos. El plan del ciclo
+     vive en Plan y los aportes son destino propio de la barra; repetirlos
+     como pestañas de Casa duplicaba la barra (Gonzalo, 2026-09-22). */
+  { id: "hogar", label: "Casa", tabs: ["resumen", "acuerdos"] },
   // La casa recibe aportes, no sueldo, pero sus movimientos son uno solo.
   { id: "movimientos" },
   // Sin Recurrentes ni Metas: en la casa lo que se repite es el ACUERDO, y vive
   // en Casa › Acuerdos. Dos editores para una misma cosa es lo que la identidad
   // prohíbe.
-  { id: "plan", tabs: ["presupuesto", "categorias"] },
+  { id: "plan", tabs: ["ciclo", "categorias"] },
   // Una sola cuenta, nombrada por lo que es. Sin «Medios»: bajo ADR-0009 el Yape
   // o la tarjeta de quien paga viven en SU libro y la casa nunca los nombra.
   { id: "cuentas", label: "Cuenta común", tabs: ["resumen"] },
@@ -56,7 +59,7 @@ export const SHARED_NAVIGATION: readonly SharedRouteShape[] = [
 export const SHARED_BAR: readonly { route: RouteId; tab?: string; label: string }[] = [
   { route: "hogar", label: "Casa" },
   { route: "movimientos", label: "Movimientos" },
-  { route: "plan", label: "Plan" },
+  { route: "plan", tab: "ciclo", label: "Plan" },
   { route: "hogar", tab: "aportes", label: "Aportes" }
 ];
 export const SHARED_DRAWER: readonly RouteId[] = ["cuentas", "settings"];
@@ -128,7 +131,10 @@ export const NAVIGATION: readonly RouteDefinition[] = [
       { id: "presupuesto", label: "Presupuesto", aliases: ["planes"] },
       { id: "categorias", label: "Categorías", aliases: ["categorias-planes", "categorias-y-planes"] },
       { id: "fijos", label: "Fijos", aliases: ["recurrentes", "recurrencias"] },
-      { id: "metas", label: "Metas", aliases: ["ahorros"] }
+      { id: "metas", label: "Metas", aliases: ["ahorros"] },
+      /* Sólo la casa (revamp F10): el plan del ciclo —partidas, abono y cierre—
+         vivía como pestaña de Casa y la barra ya tenía «Plan»: dos plans. */
+      { id: "ciclo", label: "Plan del ciclo" }
     ]
   },
   {
@@ -232,6 +238,8 @@ const LEGACY_REDIRECTS: Record<string, string> = {
   "overview": "inicio/resumen",
   /* Revamp F7: Análisis dejó de ser una sección; cada lectura vive en la
      pantalla de su pregunta. */
+  "casa/plan": "plan/ciclo",
+  "hogar/plan": "plan/ciclo",
   "analisis": "movimientos/todos",
   "analisis/indicadores": "cuentas/resumen",
   "analisis/lectura": "cuentas/resumen",
@@ -337,7 +345,9 @@ export function isMonthScoped(route: RouteId, subTab: string): boolean {
      ciclo (ver la historia en git: Aportes mostraba una cifra sin fecha). */
   if (route === "hogar") return true;
   if (route === "movimientos") return true;
-  if (route === "plan") return subTab === "presupuesto";
+  /* El plan del ciclo de la casa se arma ANTES del abono del 30, para el
+     ciclo que viene: sin selector no se podía mirar el siguiente. */
+  if (route === "plan") return subTab === "presupuesto" || subTab === "ciclo";
   if (route === "analisis") return true;
   return false;
 }
