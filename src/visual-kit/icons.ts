@@ -6,6 +6,13 @@ export * from "../lib/icons";
 
 export const KIT_ICON_ROLES = [
   { key: "overview", label: "Inicio", family: "Navegación", icon: IconLibrary.IconOverview },
+  { key: "more", label: "Más", family: "Navegación", icon: IconLibrary.IconMore },
+  { key: "back", label: "Atrás", family: "Navegación", icon: IconLibrary.IconBack },
+  { key: "open", label: "Ver detalle", family: "Navegación", icon: IconLibrary.IconOpen },
+  { key: "delta-up", label: "Sube", family: "Referencia", icon: IconLibrary.IconDeltaUp },
+  { key: "delta-down", label: "Baja", family: "Referencia", icon: IconLibrary.IconDeltaDown },
+  { key: "delta-flat", label: "Igual", family: "Referencia", icon: IconLibrary.IconDeltaFlat },
+  { key: "warning", label: "Atención", family: "Estado", icon: IconLibrary.IconWarning },
   { key: "inflow", label: "Ingreso", family: "Flujo", icon: IconLibrary.IconInflow },
   { key: "outflow", label: "Gasto", family: "Flujo", icon: IconLibrary.IconOutflow },
   { key: "balance", label: "Balance", family: "Finanzas", icon: IconLibrary.IconBalance },

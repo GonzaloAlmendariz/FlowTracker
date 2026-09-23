@@ -1,0 +1,258 @@
+/* Primitivas de la navegación por tarea (identidad 4.0.0, contrato §V3.17).
+ *
+ * Cuatro reglas del brief de Gonzalo (2026-09-22) viven aquí y no en cada
+ * pantalla, para que ninguna pantalla pueda saltárselas:
+ *  - ninguna cifra sola: el Bloque EXIGE su línea de referencia, o el motivo
+ *    por el que no la hay;
+ *  - lo comparable va en lista: la fila de categoría, la de pago;
+ *  - tocar da más: Bloque, filas y banda son UN botón cada uno;
+ *  - el color nunca va solo: flecha para la dirección, palabra para el
+ *    juicio, color como tercer canal.
+ * La aritmética es de `src/data/readings.ts`; aquí sólo se compone. */
+
+import { useEffect, useId, useRef, type CSSProperties, type ReactNode } from "react";
+import { createPortal } from "react-dom";
+import { formatMoney, NO_FIGURE } from "../data/money";
+import { dayMonthLabel } from "../data/format";
+import type { CategoryPace, CategoryReadingRow, DebtByCurrency, UpcomingPayment } from "../data/readings";
+import { IconBack, IconClose, IconConfirmed, IconDeltaDown, IconDeltaFlat, IconDeltaUp, IconOpen, IconWarning } from "../visual-kit/icons";
+import { AnimatePresence, EASE_OUT, motion, MOTION_DURATION, useMotionReduced } from "./Motion";
+
+// ---- Referencia ---------------------------------------------------------------
+
+export type ReferenceTone = "good" | "bad" | "neutral";
+
+/** Con qué se compara una cifra. `missing` es la raya de §V3.16 con su motivo. */
+export type FigureReference =
+  | { direction: "up" | "down" | "flat"; tone: ReferenceTone; text: string }
+  | { missing: string };
+
+const DeltaIcon = ({ direction }: { direction: "up" | "down" | "flat" }) =>
+  direction === "up" ? <IconDeltaUp size={16} aria-hidden="true" />
+    : direction === "down" ? <IconDeltaDown size={16} aria-hidden="true" />
+    : <IconDeltaFlat size={16} aria-hidden="true" />;
+
+export function ReferenceLine({ reference }: { reference: FigureReference }) {
+  if ("missing" in reference) {
+    return <span className="ref-line is-missing"><span aria-hidden="true">{NO_FIGURE}</span> {reference.missing}</span>;
+  }
+  return (
+    <span className={`ref-line tone-${reference.tone}`}>
+      <DeltaIcon direction={reference.direction} />
+      <span>{reference.text}</span>
+    </span>
+  );
+}
+
+// ---- Bloque ---------------------------------------------------------------------
+
+/* Un Bloque es UN botón: toda su superficie abre el detalle. La cifra se topa
+ * por su largo como las de cabecera (`--cifra-largo`, cb3a031), así que una
+ * cifra larga en un bloque de media pantalla no se sale ni se parte. */
+export function Block({ label, value, reference, onOpen, openLabel = "Ver detalle", children, className = "" }: {
+  label: string;
+  value: string;
+  reference: FigureReference;
+  onOpen: () => void;
+  openLabel?: string;
+  children?: ReactNode;
+  className?: string;
+}) {
+  return (
+    <button type="button" className={`task-block ${className}`.trim()} onClick={onOpen}>
+      <span className="task-block-label">{label}</span>
+      <strong className="task-block-value" style={{ ["--cifra-largo" as string]: value.length } as CSSProperties}>{value}</strong>
+      <ReferenceLine reference={reference} />
+      {children}
+      <span className="task-block-open" aria-hidden="true">{openLabel} <IconOpen size={14} /></span>
+    </button>
+  );
+}
+
+// ---- Fila de categoría ------------------------------------------------------------
+
+const PACE: Record<Exclude<CategoryPace, "sin-presupuesto">, { word: string; tone: ReferenceTone; icon: ReactNode }> = {
+  bien: { word: "Bien", tone: "good", icon: <IconConfirmed size={14} aria-hidden="true" /> },
+  "se-pasara": { word: "Se pasará", tone: "bad", icon: <IconWarning size={14} aria-hidden="true" /> },
+  pasado: { word: "Pasado", tone: "bad", icon: <IconDeltaUp size={14} aria-hidden="true" /> }
+};
+
+const pct = (part: number, whole: number) => (whole > 0 ? Math.max(0, Math.min(100, (part / whole) * 100)) : 0);
+
+/* La barra se mide contra el presupuesto; sin presupuesto, contra la
+ * categoría mayor de la lista (`scaleMinor`), y la fila lo dice. Lo previsto
+ * pendiente es un tramo de SÓLO BORDE a continuación del relleno: lo que
+ * todavía no pasó no puede pintarse igual que lo que ya pasó. */
+export function CategoryRow({ row, name, glyph, currency, scaleMinor, comparable, previousLabel, onOpen }: {
+  row: CategoryReadingRow;
+  name: string;
+  glyph: ReactNode;
+  currency: string;
+  /** Contra qué se mide la barra cuando no hay presupuesto. */
+  scaleMinor: number;
+  comparable: boolean;
+  /** «al día 10 de ago.» */
+  previousLabel: string;
+  onOpen: () => void;
+}) {
+  const scale = row.budgetMinor ?? scaleMinor;
+  const filled = pct(Math.max(0, row.amountMinor), scale);
+  const pending = Math.min(100 - filled, pct(row.pendingMinor, scale));
+  const pace = row.pace === "sin-presupuesto" ? null : PACE[row.pace];
+  const amount = formatMoney(row.amountMinor, currency);
+  const previous = comparable ? `${formatMoney(row.previousToDateMinor, currency)} ${previousLabel}` : "sin ciclo anterior";
+  return (
+    <li className="task-row-item">
+      <button type="button" className="task-row category-row" onClick={onOpen}>
+        <span className="task-row-glyph" aria-hidden="true">{glyph}</span>
+        <span className="task-row-name">{name}</span>
+        <strong className="task-row-amount">{amount}</strong>
+        <span className="category-bar" role="img" aria-label={row.budgetMinor
+          ? `${Math.round(pct(row.amountMinor, row.budgetMinor))}% del presupuesto${row.pendingMinor > 0 ? `, más ${formatMoney(row.pendingMinor, currency)} previstos` : ""}`
+          : `${Math.round(filled)}% de la categoría mayor`}>
+          <span className={`category-bar-fill ${pace ? `tone-${pace.tone}` : ""}`.trim()} style={{ width: `${filled}%` }} />
+          {pending > 0 && <span className="category-bar-pending" style={{ width: `${pending}%` }} />}
+        </span>
+        <span className="task-row-meta">
+          <span>{row.budgetMinor ? `de ${formatMoney(row.budgetMinor, currency)}` : "sin presupuesto"}</span>
+          {pace && <span className={`pace tone-${pace.tone}`}>{pace.icon}{pace.word}</span>}
+          {row.pendingMinor > 0 && <span>{formatMoney(row.pendingMinor, currency)} por llegar</span>}
+          <span>{previous}</span>
+        </span>
+      </button>
+    </li>
+  );
+}
+
+// ---- Fila de pago -----------------------------------------------------------------
+
+const KIND_LABEL: Record<UpcomingPayment["kind"], string> = {
+  tarjeta: "Estado de tarjeta",
+  prestamo: "Cuota de préstamo",
+  recurrente: "Pago recurrente"
+};
+
+export const whenLabel = (daysAway: number, overdue: boolean): string =>
+  overdue || daysAway < 0 ? `venció hace ${Math.abs(daysAway)} ${Math.abs(daysAway) === 1 ? "día" : "días"}`
+    : daysAway === 0 ? "hoy"
+    : daysAway === 1 ? "mañana"
+    : `en ${daysAway} días`;
+
+export function PaymentRow({ payment, onOpen }: { payment: UpcomingPayment; onOpen: () => void }) {
+  const late = payment.overdue || payment.daysAway < 0;
+  return (
+    <li className="task-row-item">
+      <button type="button" className={`task-row payment-row ${late ? "is-late" : ""}`.trim()} onClick={onOpen}>
+        <span className="payment-date">
+          <strong>{dayMonthLabel(payment.date)}</strong>
+          {/* En el riel de 56 px cabe una palabra; lo vencido dice «vencido» ahí
+              y el «hace N días» baja junto al tipo, donde hay ancho. */}
+          <small className={late ? "tone-bad" : undefined}>{late && <IconWarning size={12} aria-hidden="true" />}{late ? "vencido" : whenLabel(payment.daysAway, payment.overdue)}</small>
+        </span>
+        <span className="task-row-name">{payment.label}<small>{KIND_LABEL[payment.kind]}{late ? ` · ${whenLabel(payment.daysAway, payment.overdue)}` : ""}</small></span>
+        <strong className="task-row-amount">{formatMoney(payment.amountMinor, payment.currency)}</strong>
+      </button>
+    </li>
+  );
+}
+
+// ---- Banda de deuda ---------------------------------------------------------------
+
+export function DebtBand({ debt, onOpen }: { debt: DebtByCurrency; onOpen: () => void }) {
+  const parts: Array<[string, number]> = [
+    ["Este mes", debt.thisMonthMinor],
+    ["El próximo", debt.nextMonthMinor],
+    ["Más adelante", debt.laterMinor]
+  ];
+  const total = formatMoney(debt.totalMinor, debt.currency);
+  return (
+    <button type="button" className="debt-band" onClick={onOpen}>
+      <span className="task-block-label">Cuánto debes · {debt.currency}</span>
+      <strong className="task-block-value" style={{ ["--cifra-largo" as string]: total.length } as CSSProperties}>{total}</strong>
+      <span className="debt-band-parts">
+        {parts.map(([label, minor]) => (
+          <span key={label}><small>{label}</small><strong>{formatMoney(minor, debt.currency)}</strong></span>
+        ))}
+      </span>
+      {debt.loansMinor > 0 && <span className="ref-line tone-neutral">Incluye {formatMoney(debt.loansMinor, debt.currency)} en préstamos</span>}
+      <span className="task-block-open" aria-hidden="true">Ver deudas <IconOpen size={14} /></span>
+    </button>
+  );
+}
+
+// ---- Detalle ------------------------------------------------------------------------
+
+const FOCUSABLE = 'button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex="0"]';
+
+/* El detalle: hoja a alto completo en el teléfono, panel de 480 px en
+ * escritorio (§V3.17.5). Un solo scroller —su cuerpo—, foco atrapado, Esc y
+ * «atrás» cierran, y el foco vuelve a quien lo abrió. El hash propio lo pone
+ * el enrutador (fase F3); esta pieza sólo sabe abrirse y cerrarse. */
+export function DetailSheet({ open, title, onClose, action, children }: {
+  open: boolean;
+  title: string;
+  onClose: () => void;
+  action?: ReactNode;
+  children: ReactNode;
+}) {
+  const reduced = useMotionReduced();
+  const titleId = useId();
+  const panelRef = useRef<HTMLDivElement>(null);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
+
+  useEffect(() => {
+    if (!open) return;
+    const previous = document.activeElement as HTMLElement | null;
+    const frame = requestAnimationFrame(() => headingRef.current?.focus());
+    const { overflow } = document.body.style;
+    document.body.style.overflow = "hidden";
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !event.defaultPrevented) { event.preventDefault(); closeRef.current(); return; }
+      if (event.key !== "Tab") return;
+      const focusable = panelRef.current?.querySelectorAll<HTMLElement>(FOCUSABLE);
+      if (!focusable?.length) return;
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      if (event.shiftKey && (document.activeElement === first || document.activeElement === headingRef.current)) { event.preventDefault(); last.focus(); }
+      else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+    };
+    document.addEventListener("keydown", onKey);
+    return () => {
+      cancelAnimationFrame(frame);
+      document.removeEventListener("keydown", onKey);
+      document.body.style.overflow = overflow;
+      previous?.focus?.();
+    };
+  }, [open]);
+
+  const slide = reduced
+    ? { initial: { opacity: 0 }, animate: { opacity: 1 }, exit: { opacity: 0 } }
+    : { initial: { x: "100%" }, animate: { x: 0 }, exit: { x: "100%" } };
+  const duration = reduced ? 0 : MOTION_DURATION.panel;
+
+  return createPortal(
+    <AnimatePresence>
+      {open && (
+        <div className="detail-layer" key="detail">
+          <motion.div className="detail-scrim" onClick={onClose} aria-hidden="true"
+            initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration, ease: EASE_OUT }} />
+          <motion.div ref={panelRef} className="detail-sheet" role="dialog" aria-modal="true" aria-labelledby={titleId}
+            {...slide} transition={{ duration, ease: EASE_OUT }}>
+            <header className="detail-head">
+              <button type="button" className="detail-back" onClick={onClose} aria-label="Atrás">
+                <IconBack size={20} aria-hidden="true" className="detail-back-phone" />
+                <IconClose size={18} aria-hidden="true" className="detail-back-desk" />
+              </button>
+              <h2 id={titleId} ref={headingRef} tabIndex={-1}>{title}</h2>
+              {action ? <span className="detail-action">{action}</span> : <span aria-hidden="true" />}
+            </header>
+            <div className="detail-body">{children}</div>
+          </motion.div>
+        </div>
+      )}
+    </AnimatePresence>,
+    document.body
+  );
+}
