@@ -833,6 +833,7 @@ html[data-text-zoom="high"] .ov-calendar.is-expanded .ov-cal-inspector { grid-co
 .transaction-copy span { color: var(--color-ink-muted); font-size: var(--text-micro); }
 .transaction-copy em { color: var(--color-accent-olive); font-style: normal; }
 .transaction-copy .tx-split { color: var(--color-ink-subtle); font-variant-numeric: tabular-nums; }
+.transaction-copy .tx-meta-item { white-space: nowrap; }
 .signed-amount { font: 600 var(--text-note) var(--font-display); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .signed-amount.income { color: var(--color-data-income); }.signed-amount.expense { color: var(--color-data-outflow); }
 .row-action { width: var(--space-7); height: var(--space-7); border-color: transparent; background: transparent; }
