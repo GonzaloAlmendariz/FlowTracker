@@ -535,3 +535,13 @@ describe("con qué se pagó lo de la casa", () => {
     expect(householdMedia(doc, "2026-07", MEMBERS)[0]!.amountMinor).toBe(50_000);
   });
 });
+
+/* Gonzalo abrió «Cuenta mancomunada» cuando era el único integrante; Renzo
+ * entró después con la invitación. La única cuenta de la casa sigue siendo la
+ * común: si no, el primer aporte de Renzo no tenía a dónde ir. */
+describe("householdCommonAccountId — quien entra después", () => {
+  it("la única cuenta de la casa es la común aunque el recién llegado no figure como titular", () => {
+    const doc = emptyDoc({ accounts: [{ ...account("comun", "PEN", 0), holderProfileIds: [ME] }] });
+    expect(householdCommonAccountId(doc, MEMBERS)).toBe("comun");
+  });
+});

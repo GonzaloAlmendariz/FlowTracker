@@ -8,6 +8,8 @@ interface Window {
   flowTrackerDesktop?: Readonly<{
     isElectron: boolean;
     platform: string;
+    /** La cuenta desde el escritorio: el proceso principal la lleva al relay. */
+    accountRequest?: (request: { path: string; method: "GET" | "POST"; body?: string; token?: string }) => Promise<{ status: number; body: string }>;
     provisionPersonalSync: (request: {
       relayUrl: string;
       workspace: {

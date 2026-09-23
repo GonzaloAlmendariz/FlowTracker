@@ -204,6 +204,46 @@ function installPersonalSyncBridge() {
   });
 }
 
+/* La cuenta, desde la app de escritorio (ADR-0010). La ventana vive en
+   `flowtracker://app` —o en el servidor de Vite en desarrollo—, donde no hay
+   API: pedir `/api/sync/v1/accounts/login` a su propio origen devolvía «Not
+   found» y la puerta decía «No se pudo contactar con el servidor» (Gonzalo,
+   2026-09-23). Las peticiones de la cuenta pasan por aquí hacia el relay
+   publicado, con el origen de la app, que el relay ya autoriza. */
+const ACCOUNT_PATH = /^\/(register|login|logout|me|data|password|verify(\/resend)?|invitations(\/(accept|preview))?|reset(\/confirm)?)$/;
+
+function installAccountBridge() {
+  ipcMain.handle("flowtracker:account-request", async (event, payload) => {
+    if (!isTrustedRendererUrl(event.senderFrame?.url ?? event.sender.getURL())) {
+      return { status: 403, body: JSON.stringify({ error: { code: "renderer-forbidden", message: "La ventana no está autorizada." } }) };
+    }
+    const { path: accountPath, method, body, token } = payload ?? {};
+    if (typeof accountPath !== "string" || !ACCOUNT_PATH.test(accountPath) || (method !== "GET" && method !== "POST")) {
+      return { status: 400, body: JSON.stringify({ error: { code: "invalid-request", message: "La petición a la cuenta no es válida." } }) };
+    }
+    if ((body != null && typeof body !== "string") || (token != null && typeof token !== "string")) {
+      return { status: 400, body: JSON.stringify({ error: { code: "invalid-request", message: "La petición a la cuenta no es válida." } }) };
+    }
+    try {
+      const response = await net.fetch(`${configuredSyncOrigin()}/api/sync/v1/accounts${accountPath}`, {
+        method,
+        headers: {
+          "Origin": `${APP_SCHEME}://${APP_HOST}`,
+          ...(body ? { "Content-Type": "application/json" } : {}),
+          ...(token ? { Authorization: `Bearer ${token}` } : {})
+        },
+        ...(body ? { body } : {}),
+        cache: "no-store",
+        credentials: "omit",
+        referrerPolicy: "no-referrer"
+      });
+      return { status: response.status, body: response.status === 204 ? "" : await response.text() };
+    } catch {
+      return { status: 503, body: JSON.stringify({ error: { code: "offline", message: "Sin conexión con el servidor. Revisa tu internet y vuelve a intentarlo." } }) };
+    }
+  });
+}
+
 function openExternalHttps(target) {
   try {
     const url = new URL(target);
@@ -334,6 +374,7 @@ if (!hasSingleInstanceLock) {
     app.setAppUserModelId("com.flowtracker.desktop");
     session.defaultSession.setPermissionRequestHandler((_webContents, _permission, callback) => callback(false));
     installPersonalSyncBridge();
+  installAccountBridge();
     if (SMOKE_MODE) {
       session.defaultSession.webRequest.onErrorOccurred({ urls: [`${APP_SCHEME}://*/*`] }, (details) => {
         if (!smokeFinished && details.error !== "net::ERR_ABORTED") {

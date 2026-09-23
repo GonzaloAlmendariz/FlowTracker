@@ -10,6 +10,7 @@ contextBridge.exposeInMainWorld(
   Object.freeze({
     isElectron: true,
     platform: process.platform,
-    provisionPersonalSync: (request) => ipcRenderer.invoke("flowtracker:provision-personal-sync", request)
+    provisionPersonalSync: (request) => ipcRenderer.invoke("flowtracker:provision-personal-sync", request),
+    accountRequest: (request) => ipcRenderer.invoke("flowtracker:account-request", request)
   })
 );

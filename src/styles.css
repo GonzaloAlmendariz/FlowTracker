@@ -4452,14 +4452,19 @@ html[data-motion="off"] .select-button > svg { transition: none; }
 
   .dialog-actions { grid-template-columns: 1fr 1fr; }
   .dialog-actions > span { grid-column: 1 / -1; }
+  /* Siete días de 44 px no caben en 268: el calendario se desbordaba, se
+     desplazaba de lado y escondía el lunes y la flecha «‹» (Gonzalo: «el
+     calendario está descuadrado»). El ancho sale de los siete toques, con
+     tope en la pantalla, y nada se desplaza de lado. */
   .datefield-pop {
-    width: min(var(--kit-calendar-popover-width), calc(100vw - 2px));
-    max-width: calc(100vw - 2px);
-    padding: var(--space-1);
+    width: min(calc(7 * var(--kit-touch-target) + 2 * var(--space-2) + 2px), calc(100vw - 24px));
+    max-width: calc(100vw - 24px);
+    padding: var(--space-2);
+    overflow-x: hidden;
   }
   .datefield-grid,
-  .datefield-weekdays { gap: 0; }
-  .datefield-day { min-width: var(--kit-touch-target); min-height: var(--kit-touch-target); aspect-ratio: auto; }
+  .datefield-weekdays { gap: 0; grid-template-columns: repeat(7, minmax(0, 1fr)); }
+  .datefield-day { min-width: 0; min-height: var(--kit-touch-target); aspect-ratio: auto; }
 }
 
 @media (max-width: 760px) {
@@ -6700,3 +6705,13 @@ html[data-text-zoom="high"] .dialog-actions > span { grid-column: 1; }
 .invite-done > .gate-link { justify-self: center; }
 .detail-body form.invite-form .button-primary { order: 1; }
 .detail-body form.invite-form .invite-linkonly { order: 2; }
+.account-holders-fixed { margin: 0; min-height: var(--kit-touch-target); display: flex; align-items: center; padding: 0 var(--space-4); border: 1px solid var(--color-line-subtle); border-radius: var(--radius-control); background: var(--color-surface-canvas); font: 600 var(--text-note) var(--font-display); color: var(--color-ink-primary); }
+.rule-no-account { margin: 0; }
+/* Las dos respuestas se reparten el ancho: en el teléfono no caben en una fila
+   que se desplaza, y la segunda quedaba cortada. */
+.scope-chips.rule-when { display: grid; grid-template-columns: 1fr 1fr; overflow: visible; padding: 0; }
+.scope-chips.rule-when .scope-chip { justify-content: center; white-space: normal; text-align: center; padding: var(--space-2) var(--space-3); line-height: 1.25; }
+/* Dentro de un formulario las fichas se alinean con los campos; el sangrado
+   de borde a borde es para las filas de filtros que se deslizan. */
+.panel-form .scope-chips { margin-inline: 0; padding-inline: 2px; }
+.panel-form .scope-chips.rule-when { padding: 0; }
