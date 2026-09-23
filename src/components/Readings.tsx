@@ -614,22 +614,21 @@ export function GoalReadings({ ctx }: { ctx: ReadingContext }) {
 
 // ---- Inicio › Resumen: ingresos frente a gastos ----------------------------------------
 
-type Grain = "dia" | "semana" | "mes";
+type Grain = "semana" | "mes";
 const GRAINS: Array<{ value: Grain; label: string }> = [
-  { value: "dia", label: "Día" },
   { value: "semana", label: "Semana" },
   { value: "mes", label: "Mes" }
 ];
 
 /* Lo que faltaba (Gonzalo, 2026-09-22): lo que entra frente a lo que sale,
- * día a día, semana a semana y mes a mes, en el resumen de Inicio. */
+ * semana a semana y mes a mes, en el resumen de Inicio. */
 export function IncomeVsExpenseReading({ ctx }: { ctx: ReadingContext }) {
   const [grain, setGrain] = useState<Grain>("semana");
   const f = (major: number) => formatMoney(Math.round(major * 100), ctx.cur);
   const daily = displayTrendWindow(ctx.doc, ctx.monthKey, "month", undefined, ctx.cur).points;
-  const series = grain === "dia"
-    ? daily.map((p) => ({ label: p.month, detail: p.detail ?? p.month, income: p.income, expense: p.expense }))
-    : grain === "semana"
+  /* Semana y mes (Gonzalo, 2026-09-22): el detalle por día era ruido; se
+     compara por semana del ciclo o mes a mes. */
+  const series = grain === "semana"
       ? Array.from({ length: Math.ceil(daily.length / 7) }, (_, w) => {
         const chunk = daily.slice(w * 7, w * 7 + 7);
         return { label: `S${w + 1}`, detail: `la semana ${w + 1}`, income: chunk.reduce((s, p) => s + p.income, 0), expense: chunk.reduce((s, p) => s + p.expense, 0) };
@@ -641,7 +640,6 @@ export function IncomeVsExpenseReading({ ctx }: { ctx: ReadingContext }) {
   const ahead = active.filter((p) => p.income > p.expense).length;
   const peak = series.reduce<(typeof series)[number] | undefined>((top, p) => (!top || p.expense > top.expense ? p : top), undefined);
   const conclusion = !active.length ? "Sin ingresos ni gastos en este periodo."
-    : grain === "dia" ? `En el ciclo, ${f(income)} de ingresos frente a ${f(expense)} de gastos; el día de mayor gasto fue el ${peak?.detail}.`
     : grain === "semana" ? `Los ingresos superaron a los gastos en ${ahead} de ${active.length} ${active.length === 1 ? "semana" : "semanas"}; la de mayor gasto fue ${peak?.detail}, con ${f(peak?.expense ?? 0)}.`
     : `Los ingresos superaron a los gastos en ${ahead} de ${active.length} ${active.length === 1 ? "mes" : "meses"}; en total, ${f(income)} de ingresos frente a ${f(expense)} de gastos.`;
   return (
@@ -653,9 +651,7 @@ export function IncomeVsExpenseReading({ ctx }: { ctx: ReadingContext }) {
           ))}
         </div>
       )}>
-      {grain === "dia"
-        ? <LineDuo unit={ctx.unit} a={series.map((p) => p.income)} b={series.map((p) => p.expense)} labels={series.map((p) => p.label)} aLabel="Ingresos" bLabel="Gastos" />
-        : <BarDuo unit={ctx.unit} a={series.map((p) => p.income)} b={series.map((p) => p.expense)} labels={series.map((p) => p.label)} aLabel="Ingresos" bLabel="Gastos"
+      {<BarDuo unit={ctx.unit} a={series.map((p) => p.income)} b={series.map((p) => p.expense)} labels={series.map((p) => p.label)} aLabel="Ingresos" bLabel="Gastos"
             aColor="var(--color-data-income)" bColor="var(--color-data-outflow)" aClass="lg-weekly-income" bClass="lg-weekly-expense" />}
     </ChartPanel>
   );
