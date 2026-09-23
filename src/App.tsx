@@ -748,10 +748,6 @@ export default function App() {
               ) : subTab === "metas" ? <SavingsView doc={doc} shared={householdMembers.length > 0} />
                 : <ExpenseBudgetPlanner doc={doc} monthKey={monthKey} />
             )}
-            {/* El carrusel de tarjetas y cuentas vivía en Inicio › Tarjetas; Inicio
-                ahora responde por categoría (identidad 4.1.0) y su sitio honesto es
-                aquí: son literalmente tus tarjetas y cuentas. */}
-            {route === "cuentas" && subTab === "resumen" && !isSharedProfile && <CardCarousel doc={doc} onAdd={openMovement} />}
             {route === "cuentas" && <AccountsView tab={subTab} doc={doc} profile={snapshot.registry.profiles.find((profile) => profile.id === snapshot.registry.activeProfileId)} profiles={snapshot.registry.profiles} household={ownHousehold} />}
             {route === "tarjetas" && <CreditView doc={doc} tab={CREDIT_TAB[subTab] ?? "resumen"} shared={householdMembers.length > 0} monthKey={monthKey} members={householdMembers} />}
             {route === "analisis" && <AnalysisView tab={subTab} doc={doc} monthKey={monthKey} transactions={visibleTransactions} categories={categories} netWorth={netWorth} accrual={accrual} baseCurrency={activeProfileCurrency} isSharedProfile={householdMembers.length > 0} />}

@@ -33,6 +33,21 @@ import {
 
 export type CategoryKind = "expense" | "income";
 
+/** Una cuenta o una tarjeta: el visor de Inicio filtra todo lo de abajo por
+ *  lo que tenga seleccionado (Gonzalo, 2026-09-22: «estaba súper interesante
+ *  para filtrar la info del inicio por tipo de cuenta o tarjeta»). */
+export type ReadingScope = { accountId: string } | { cardId: string };
+
+/* Un movimiento pertenece a una cuenta si su plata salió o entró por ella
+ * (gasto con débito, ingreso), y a una tarjeta si se cargó a ella. */
+export const movementInScope = (m: Movement, scope?: ReadingScope): boolean => {
+  if (!scope) return true;
+  if ("cardId" in scope) return m.kind === "expense" && m.paymentMethod === "credit" && m.cardId === scope.cardId;
+  if (m.kind === "income") return m.accountId === scope.accountId;
+  if (m.kind === "expense") return m.paymentMethod === "debit" && m.accountId === scope.accountId;
+  return false;
+};
+
 /** Cómo va una categoría contra su presupuesto. Sin presupuesto no hay juicio. */
 export type CategoryPace = "sin-presupuesto" | "bien" | "se-pasara" | "pasado";
 
@@ -107,7 +122,8 @@ export const categoryReading = (
   monthKey: string,
   kind: CategoryKind,
   currency = "PEN",
-  today = todayISO()
+  today = todayISO(),
+  scope?: ReadingScope
 ): CategoryReading => {
   const startDay = doc.preferences.startDayOfMonth ?? 1;
   const windows = sameDayWindows(monthKey, startDay, today);
@@ -122,7 +138,7 @@ export const categoryReading = (
   };
 
   for (const m of live(doc)) {
-    if (movementCurrency(doc, m) !== currency) continue;
+    if (movementCurrency(doc, m) !== currency || !movementInScope(m, scope)) continue;
     const current = isWithinRange(m.date, cycle);
     const previous = inWindow(m.date, windows.previous);
     if (!current && !previous) continue;
@@ -140,6 +156,7 @@ export const categoryReading = (
     if (rule.type !== kind || rule.amountMinor <= 0) continue;
     const id = kind === "expense" ? rule.categoryId : rule.sourceId;
     if (!id || ruleCurrency(doc, rule) !== currency) continue;
+    if (scope && ("cardId" in scope ? rule.cardId !== scope.cardId : rule.accountId !== scope.accountId || rule.paymentMethod === "credit")) continue;
     const pending = pendingOfRule(doc, rule, cycle);
     if (pending > 0) row(id).pending += pending;
   }
@@ -178,7 +195,7 @@ export const categoryReading = (
     totalMinor: out.reduce((s, r) => s + r.amountMinor, 0),
     previousToDateMinor: out.reduce((s, r) => s + r.previousToDateMinor, 0),
     pendingMinor: out.reduce((s, r) => s + r.pendingMinor, 0),
-    comparable: live(doc).some((m) => compareISO(m.date, cycle.startDate) < 0),
+    comparable: live(doc).some((m) => compareISO(m.date, cycle.startDate) < 0 && movementInScope(m, scope)),
     daysElapsed: windows.daysElapsed,
     daysInCycle: windows.daysInCycle,
     previousWindow: { startDate: windows.previous.startDate, endDate: windows.previous.endDate }
@@ -279,7 +296,7 @@ export interface DebtReading {
 /* La deuda en las tres partes que ya usa Crédito —este mes, el próximo, más
  * adelante; su suma es la deuda de la tarjeta, lo sujeta `invariants`— más
  * los préstamos, que restan del patrimonio igual (ADR-0008). */
-export const debtReading = (doc: ProfileDocument, today = todayISO()): DebtReading => {
+export const debtReading = (doc: ProfileDocument, today = todayISO(), cardId?: string): DebtReading => {
   const byCurrency = new Map<string, DebtByCurrency>();
   const slot = (currency: string) => {
     const existing = byCurrency.get(currency);
@@ -288,7 +305,7 @@ export const debtReading = (doc: ProfileDocument, today = todayISO()): DebtReadi
     byCurrency.set(currency, created);
     return created;
   };
-  const cards: CreditCard[] = doc.creditCards.filter(isLive);
+  const cards: CreditCard[] = doc.creditCards.filter(isLive).filter((card) => !cardId || card.id === cardId);
   for (const card of cards) {
     for (const currency of cardCurrencies(card)) {
       const current = currentStatementBalance(doc, card.id, today, currency);
@@ -303,7 +320,8 @@ export const debtReading = (doc: ProfileDocument, today = todayISO()): DebtReadi
       s.totalMinor += current + next + later;
     }
   }
-  const loans = (doc.loans ?? []).filter(isLive);
+  // Una tarjeta elegida no incluye préstamos: el visor la mira sola.
+  const loans = cardId ? [] : (doc.loans ?? []).filter(isLive);
   for (const loan of loans) {
     const reading = loanReading(doc, loan.id, today);
     if (!reading || reading.balanceMinor <= 0) continue;

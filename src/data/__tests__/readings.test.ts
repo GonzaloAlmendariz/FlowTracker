@@ -188,3 +188,33 @@ describe("debtReading — cuánto debes", () => {
     expect(pen.totalMinor).toBe(pen.cardsMinor + pen.loansMinor);
   });
 });
+
+describe("el visor de Inicio filtra por cuenta o tarjeta", () => {
+  const doc = emptyDoc({
+    accounts: [account("a1"), account("a2")],
+    creditCards: [card("Visa", { closingDay: 15, dueDay: 5 }), card("Master", { closingDay: 15, dueDay: 5 })],
+    movements: [
+      expense({ amountMinor: sol(10), date: "2026-09-03", accountId: "a1", categoryId: "food" }),
+      expense({ amountMinor: sol(20), date: "2026-09-04", accountId: "a2", categoryId: "food" }),
+      expense({ amountMinor: sol(40), date: "2026-09-05", paymentMethod: "credit", cardId: "Visa", categoryId: "food" }),
+      expense({ amountMinor: sol(80), date: "2026-09-06", paymentMethod: "credit", cardId: "Master", categoryId: "food" }),
+      income({ amountMinor: sol(500), date: "2026-09-01", accountId: "a2", sourceId: "sueldo" })
+    ]
+  });
+
+  it("una cuenta ve su débito; una tarjeta, sus cargos; sin filtro, todo", () => {
+    expect(categoryReading(doc, "2026-09", "expense", "PEN", "2026-09-10").totalMinor).toBe(sol(150));
+    expect(categoryReading(doc, "2026-09", "expense", "PEN", "2026-09-10", { accountId: "a1" }).totalMinor).toBe(sol(10));
+    expect(categoryReading(doc, "2026-09", "expense", "PEN", "2026-09-10", { cardId: "Visa" }).totalMinor).toBe(sol(40));
+    expect(categoryReading(doc, "2026-09", "income", "PEN", "2026-09-10", { accountId: "a2" }).totalMinor).toBe(sol(500));
+    expect(categoryReading(doc, "2026-09", "income", "PEN", "2026-09-10", { cardId: "Visa" }).totalMinor).toBe(0);
+  });
+
+  it("la deuda de una tarjeta es sólo la suya", () => {
+    const all = debtReading(doc, "2026-09-20").byCurrency[0];
+    const visa = debtReading(doc, "2026-09-20", "Visa").byCurrency[0];
+    expect(visa.cardsMinor).toBe(cardDebt(doc, "Visa", undefined, "PEN"));
+    expect(all.cardsMinor).toBe(visa.cardsMinor + cardDebt(doc, "Master", undefined, "PEN"));
+  });
+});
+

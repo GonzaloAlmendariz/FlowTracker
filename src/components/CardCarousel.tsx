@@ -72,19 +72,39 @@ function buildItems(doc: ProfileDocument): Item[] {
       sub: [a.bankName, a.liquidityLabel].find((texto) => texto && texto !== a.name && texto !== a.kindLabel) ?? "",
       hue: a.color, ...tone,
       metrics: [
-        { label: "Saldo (libro mayor)", value: a.balanceLabel },
-        { label: "Disponible real", value: a.availableLabel }
+        { label: "Saldo", value: a.balanceLabel },
+        { label: "Disponible", value: a.availableLabel }
       ]
     };
   });
   return [...cards, ...accounts];
 }
 
-export function CardCarousel({ doc, onAdd, shared = false }: { doc: ProfileDocument; onAdd: (t: "income" | "expense") => void; shared?: boolean }) {
+/** La primera posición del visor cuando filtra: «todas las cuentas y
+ *  tarjetas», con sus propias cifras. */
+export interface CarouselAllItem { title: string; sub: string; metrics: Metric[] }
+
+export function CardCarousel({ doc, onAdd, shared = false, allItem, onActiveChange, bare = false }: {
+  doc: ProfileDocument;
+  onAdd: (t: "income" | "expense") => void;
+  shared?: boolean;
+  /** Con esto el visor FILTRA (Inicio): va primero y es el «sin filtro». */
+  allItem?: CarouselAllItem;
+  /** Avisa qué quedó al frente: "all", "card:<id>" o "account:<id>". */
+  onActiveChange?: (key: string) => void;
+  /** Sin el panel lateral de métricas: en Inicio lo de abajo ES ese panel. */
+  bare?: boolean;
+}) {
   const reduced = useMotionReduced();
   const horizontal = useCoincide(CARRUSEL_EN_COLUMNA);
-  const items = buildItems(doc);
+  const built = buildItems(doc);
+  const items: Item[] = allItem && built.length
+    ? [{ key: "all", kind: "RESUMEN", title: allItem.title, sub: allItem.sub, hue: "var(--color-data-inicio)", on: "var(--on-dark)", shade: "var(--on-light)", metrics: allItem.metrics }, ...built]
+    : built;
   const [active, setActive] = useState(0);
+  /* Antes del retorno temprano: un hook no vive detrás de un return. */
+  const frontKey = items[Math.min(active, Math.max(0, items.length - 1))]?.key;
+  useEffect(() => { if (frontKey) onActiveChange?.(frontKey); }, [frontKey, onActiveChange]);
   const titleId = useId();
 
   useEffect(() => {
@@ -141,7 +161,7 @@ export function CardCarousel({ doc, onAdd, shared = false }: { doc: ProfileDocum
   const statusLabel = `${selectedIndex + 1} de ${items.length}: ${activeItem.kind.toLocaleLowerCase("es-PE")} ${activeItem.title}`;
 
   return (
-    <section className={`card-carousel ${horizontal ? "is-horizontal" : ""}`.trim()} aria-roledescription="carrusel" aria-labelledby={titleId}>
+    <section className={`card-carousel ${horizontal ? "is-horizontal" : ""} ${bare ? "is-bare" : ""}`.trim()} aria-roledescription="carrusel" aria-labelledby={titleId}>
       <h2 className="sr-only" id={titleId}>Tarjetas y cuentas</h2>
       <div className="carousel-stack" role="group" aria-label="Controles del carrusel" onKeyDown={onCarouselKeyDown}>
         <button className="carousel-arrow up" aria-label={`Tarjeta anterior: ${previousItem.title}`} disabled={items.length === 1} onClick={() => move(-1)}>
@@ -232,7 +252,7 @@ export function CardCarousel({ doc, onAdd, shared = false }: { doc: ProfileDocum
         </span>
       </div>
 
-      <div className="carousel-side">
+      {!bare && <div className="carousel-side">
         <div className="carousel-detail" style={{ ["--tile-hue" as keyof CSSProperties]: activeItem.hue } as CSSProperties}>
           <motion.div
             key={activeItem.key}
@@ -262,7 +282,7 @@ export function CardCarousel({ doc, onAdd, shared = false }: { doc: ProfileDocum
             <small className="health-tile-detail">{shared ? "Suma de las cuentas de ahorro de la casa en soles" : "Suma de tus cuentas de ahorro en soles"}</small>
           </article>
         </div>
-      </div>
+      </div>}
     </section>
   );
 }

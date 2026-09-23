@@ -11,7 +11,9 @@
  * detalle; un pago lleva a su sección; la deuda, a Deudas. */
 
 import { useMemo, useState } from "react";
-import { categoryReading, debtReading, upcomingPayments, type CategoryReading, type UpcomingPayment } from "../data/readings";
+import { categoryReading, debtReading, upcomingPayments, type CategoryReading, type ReadingScope, type UpcomingPayment } from "../data/readings";
+import { liquidBalancesByCurrency } from "../data/selectors";
+import { CardCarousel } from "./CardCarousel";
 import { factOr, formatMoney } from "../data/money";
 import { dayMonthLabel } from "../data/format";
 import { financialMonthRange, todayISO } from "../data/dates";
@@ -67,9 +69,25 @@ export const cycleReference = (reading: CategoryReading): FigureReference => {
 export function Home({ lens, doc, monthKey, transactions, categories, onNavigate, onEdit, onDelete, onAdd }: HomeProps) {
   const today = todayISO();
   const kind = lens === "ingreso" ? "income" : "expense";
-  const reading = useMemo(() => categoryReading(doc, monthKey, kind, BASE, today), [doc, monthKey, kind, today]);
-  const payments = useMemo(() => upcomingPayments(doc, today, 30), [doc, today]);
-  const debt = useMemo(() => debtReading(doc, today), [doc, today]);
+  /* El visor de tarjetas filtra todo lo de abajo (Gonzalo, 2026-09-22): al
+     frente «Todas», o una tarjeta, o una cuenta. */
+  const [scopeKey, setScopeKey] = useState("all");
+  const scope: ReadingScope | undefined = scopeKey.startsWith("card:") ? { cardId: scopeKey.slice(5) }
+    : scopeKey.startsWith("account:") ? { accountId: scopeKey.slice(8) } : undefined;
+  const scopeName = scope ? ("cardId" in scope ? doc.creditCards.find((c) => c.id === scope.cardId)?.name : doc.accounts.find((a) => a.id === scope.accountId)?.name) : undefined;
+  const reading = useMemo(() => categoryReading(doc, monthKey, kind, BASE, today, scope), [doc, monthKey, kind, today, scopeKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  const allPayments = useMemo(() => upcomingPayments(doc, today, 30), [doc, today]);
+  const payments = !scope ? allPayments : allPayments.filter((p) => "cardId" in scope
+    ? p.kind === "tarjeta" && p.sourceId === scope.cardId
+    : p.kind === "recurrente" && doc.recurringRules.find((r) => r.id === p.sourceId)?.accountId === scope.accountId);
+  const debtAll = useMemo(() => debtReading(doc, today), [doc, today]);
+  const debt = scope && "cardId" in scope ? debtReading(doc, today, scope.cardId) : scope ? { byCurrency: [], cards: 0, loans: 0 } : debtAll;
+  const liquid = liquidBalancesByCurrency(doc)[BASE] ?? 0;
+  const owed = debtAll.byCurrency.find((d) => d.currency === BASE)?.totalMinor ?? 0;
+  const inScope = (tx: DisplayTx) => !scope ? true : "cardId" in scope
+    ? tx.paymentMethod === "credit" && tx.cardId === scope.cardId
+    : tx.accountId === scope.accountId && tx.paymentMethod !== "credit";
+  const scoped = transactions.filter(inScope);
   const [openCategory, setOpenCategory] = useState<string | null>(null);
   const [cycleOpen, setCycleOpen] = useState(false);
   const [paymentsOpen, setPaymentsOpen] = useState(false);
@@ -85,10 +103,10 @@ export function Home({ lens, doc, monthKey, transactions, categories, onNavigate
   const previousLabel = `al ${dayMonthLabel(reading.previousWindow.endDate)}`;
   const scale = Math.max(1, ...reading.rows.filter((r) => r.amountMinor !== 0 || r.pendingMinor !== 0).map((r) => Math.max(r.amountMinor, r.budgetMinor ?? 0, r.amountMinor + r.pendingMinor)));
   const cycle = financialMonthRange(monthKey, doc.preferences.startDayOfMonth ?? 1);
-  const recent = transactions.slice(0, 5);
-  const categoryTx = openCategory ? transactions.filter((tx) => tx.categoryId === openCategory && (kind === "income" ? tx.type === "income" : tx.type !== "income")) : [];
+  const recent = scoped.slice(0, 5);
+  const categoryTx = openCategory ? scoped.filter((tx) => tx.categoryId === openCategory && (kind === "income" ? tx.type === "income" : tx.type !== "income")) : [];
   const openRow = openCategory ? reading.rows.find((r) => r.id === openCategory) : undefined;
-  const title = kind === "income" ? "Ingreso del ciclo" : "Gasto del ciclo";
+  const title = `${kind === "income" ? "Ingreso del ciclo" : "Gasto del ciclo"}${scopeName ? ` · ${scopeName}` : ""}`;
 
   const onPayment = (payment: UpcomingPayment) => {
     if (payment.kind === "tarjeta") onNavigate("tarjetas", "tarjetas");
@@ -112,6 +130,10 @@ export function Home({ lens, doc, monthKey, transactions, categories, onNavigate
   return (
     <div className="domain-view home-task" id="home-panel" role="tabpanel" aria-label={`Inicio · ${lens === "ingreso" ? "Ingreso" : "Gasto"}`}>
       <div className="home-task-grid">
+        <div className="home-task-viewer">
+          <CardCarousel doc={doc} onAdd={onAdd} bare onActiveChange={setScopeKey}
+            allItem={{ title: "Cuentas y tarjetas", sub: "Todas", metrics: [{ label: "Tienes", value: formatMoney(liquid, BASE) }, { label: "Debes", value: formatMoney(owed, BASE) }] }} />
+        </div>
         <div className="home-task-main">
           <Block label={title} value={String(factOr(reading.totalMinor !== 0, formatMoney(reading.totalMinor, BASE)))} reference={reading.totalMinor !== 0 || reading.comparable ? cycleReference(reading) : { missing: kind === "income" ? "aún no entra nada en este ciclo" : "aún no hay gasto en este ciclo" }} onOpen={() => setCycleOpen(true)}>
             {reading.pendingMinor > 0 && <span className="ref-line tone-neutral">{formatMoney(reading.pendingMinor, BASE)} {kind === "income" ? "por entrar" : "por pagar"} de lo que se repite</span>}
@@ -144,7 +166,7 @@ export function Home({ lens, doc, monthKey, transactions, categories, onNavigate
           </DomainPanel>
           {debt.byCurrency.length > 0
             ? debt.byCurrency.map((d) => <DebtBand key={d.currency} debt={d} onOpen={() => onNavigate("tarjetas", "tarjetas")} />)
-            : <DomainPanel className="home-task-nodebt"><div className="panel-body"><p className="home-task-note">No tienes deudas registradas.</p></div></DomainPanel>}
+            : !scope || "cardId" in scope ? <DomainPanel className="home-task-nodebt"><div className="panel-body"><p className="home-task-note">{scope ? "Esta tarjeta no tiene deuda." : "No tienes deudas registradas."}</p></div></DomainPanel> : null}
         </div>
 
         <DomainPanel className="home-task-recent">
