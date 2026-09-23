@@ -94,19 +94,36 @@ const enter = async (page, hash) => {
 {
   const { context, page } = await open(390);
   await enter(page, "#inicio/tarjetas");
-  const switcher = await page.evaluate((min) => {
-    // Acotado a la barra superior a propósito: el riel lateral tiene OTRO botón
-    // con la misma etiqueta y, oculto, mide 0x0. Medirlo a él daba un fallo que
-    // no era del producto sino de esta sonda.
-    const node = [...document.querySelectorAll(".topbar button")].find((b) => (b.getAttribute("aria-label") || "").startsWith("Cambiar espacio financiero"));
-    if (!node) return { present: false };
-    const rect = node.getBoundingClientRect();
-    const after = getComputedStyle(node, "::after");
-    const crece = after.content && after.content !== "none" ? Math.max(0, -parseFloat(after.insetBlockStart || "0") || 0) : 0;
-    const width = rect.width + crece * 2, height = rect.height + crece * 2;
-    return { present: true, pintado: `${Math.round(rect.width)}x${Math.round(rect.height)}`, width: Math.round(width), height: Math.round(height), big: width >= min && height >= min };
-  }, TOUCH_MIN);
-  record("phone-space-switcher", switcher.present && switcher.big, switcher);
+  /* Identidad 4.1.0: la puerta vive en el AVATAR de la barra superior, que
+     abre el panel con el cambio de espacio arriba («Ver todos los espacios»).
+     Antes era un botón «Cambiar espacio financiero» en la misma barra. */
+  const avatar = page.locator(".topbar .profile-avatar-button").first();
+  const puerta = await avatar.evaluate((node, min) => {
+    const r = node.getBoundingClientRect();
+    return { nombre: node.getAttribute("aria-label"), pintado: `${Math.round(r.width)}x${Math.round(r.height)}`, big: r.width >= min && r.height >= min };
+  }, TOUCH_MIN).catch(() => ({ present: false }));
+  let espacios = { present: false };
+  if (puerta.nombre) {
+    await avatar.click();
+    const verEspacios = page.getByRole("button", { name: "Ver todos los espacios" });
+    await verEspacios.waitFor();
+    espacios = await verEspacios.evaluate((node, min) => { const r = node.getBoundingClientRect(); return { present: true, alto: Math.round(r.height), big: r.height >= min, arriba: r.top < innerHeight / 3 }; }, TOUCH_MIN);
+  }
+  const switcher = { puerta, espacios };
+  record("phone-space-switcher", /Espacio activo/.test(puerta.nombre ?? "") && puerta.big && espacios.present && espacios.big && espacios.arriba, switcher);
+
+  // Con el panel abierto: todo control responde a 44 px (los botones de tema
+  // medían 40), y cualquier cambio de ruta lo cierra —con el «atrás» del
+  // navegador el panel se quedaba encima de la pantalla nueva, comiéndose
+  // cada toque—.
+  const chicos = await page.evaluate((min) => [...document.querySelectorAll(".nav-drawer-layer.is-open button, .nav-drawer-layer.is-open a")]
+    .filter((n) => n.getBoundingClientRect().height > 0 && n.getBoundingClientRect().height < min)
+    .map((n) => `${(n.getAttribute("aria-label") ?? n.textContent.trim()).slice(0, 24)}:${Math.round(n.getBoundingClientRect().height)}`), TOUCH_MIN);
+  record("phone-drawer-touch-targets", puerta.nombre != null && chicos.length === 0, { chicos });
+  await page.evaluate(() => { location.hash = "#movimientos/todos"; });
+  await page.waitForTimeout(400);
+  const sigueAbierto = await page.evaluate(() => Boolean(document.querySelector(".nav-drawer-layer.is-open")));
+  record("phone-drawer-closes-on-route-change", puerta.nombre != null && !sigueAbierto, { sigueAbierto });
   await context.close();
 }
 
@@ -488,21 +505,24 @@ for (const ancho of [390, 600]) {
   await page.waitForTimeout(500);
   await page.getByRole("button", { name: /Nuevo perfil/ }).click();
   await page.waitForTimeout(350);
+  /* Hoy «Nuevo perfil» abre una hoja a pantalla completa (DetailSheet): no
+     es un portal flotante que el teclado pueda empujar, y el campo queda en
+     la mitad de arriba, por encima de donde sube el teclado. */
   const alta = await page.evaluate(() => {
-    const f = document.querySelector(".profile-create-popover");
+    const f = document.querySelector(".detail-sheet");
     if (!f) return { ausente: true };
     const r = f.getBoundingClientRect();
     const campo = f.querySelector("input");
     const cr = campo?.getBoundingClientRect();
     return {
-      enLinea: f.classList.contains("is-inline"),
+      enHoja: true,
       enPortalFlotante: Boolean(f.closest("[data-radix-popper-content-wrapper]")),
       cabeEntero: r.top >= 0 && r.left >= -1 && r.right <= innerWidth + 1,
-      campoAlcanzable: Boolean(cr && cr.top >= 0 && cr.bottom <= innerHeight)
+      campoArriba: Boolean(cr && cr.top >= 0 && cr.bottom <= innerHeight / 2)
     };
   });
   record("phone-profile-create-is-inline",
-    alta.enLinea === true && alta.enPortalFlotante === false && alta.cabeEntero && alta.campoAlcanzable, alta);
+    alta.enHoja === true && alta.enPortalFlotante === false && alta.cabeEntero && alta.campoArriba, alta);
   await context.close();
 }
 

@@ -6471,7 +6471,7 @@ html[data-text-zoom="high"] .dialog-actions > span { grid-column: 1; }
 .nav-drawer .drawer-row strong { font-size: var(--text-body); }
 .nav-drawer-foot { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
 .nav-drawer-theme { margin-right: var(--space-5); padding: 2px; display: grid; grid-auto-flow: column; gap: 2px; border: 1px solid var(--color-line-subtle); border-radius: var(--radius-round); }
-.nav-drawer-theme button { min-height: var(--space-8); padding: 0 var(--space-3); border: 0; border-radius: var(--radius-round); background: transparent; color: var(--color-ink-muted); font: 600 var(--text-foot) var(--font-display); cursor: pointer; }
+.nav-drawer-theme button { min-height: var(--kit-touch-target); padding: 0 var(--space-3); border: 0; border-radius: var(--radius-round); background: transparent; color: var(--color-ink-muted); font: 600 var(--text-foot) var(--font-display); cursor: pointer; }
 .nav-drawer-theme button.is-on { background: var(--color-surface-olive-tint); color: var(--color-ink-primary); }
 
 /* ---- Barra inferior de borde a borde (Gonzalo, 2026-09-22) ------------------------

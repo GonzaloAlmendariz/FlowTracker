@@ -288,7 +288,12 @@ export function NavDrawer({ open, onClose, profileName, profileInitials, profile
       else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
     };
     document.addEventListener("keydown", onKey);
-    return () => { cancelAnimationFrame(frame); document.removeEventListener("keydown", onKey); previous?.focus?.(); };
+    /* Cualquier cambio de ruta lo cierra, no sólo las filas del panel: con el
+       «atrás» del navegador o un enlace, el panel se quedaba abierto encima
+       de la pantalla nueva y su velo se comía cada toque. */
+    const onRoute = () => closeRef.current();
+    window.addEventListener("hashchange", onRoute);
+    return () => { cancelAnimationFrame(frame); document.removeEventListener("keydown", onKey); window.removeEventListener("hashchange", onRoute); previous?.focus?.(); };
   }, [open]);
 
   const row = (item: DrawerItem) => {
