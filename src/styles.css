@@ -6446,3 +6446,29 @@ html[data-text-zoom="high"] .dialog-actions > span { grid-column: 1; }
 .nav-drawer-theme { margin-right: var(--space-5); padding: 2px; display: grid; grid-auto-flow: column; gap: 2px; border: 1px solid var(--color-line-subtle); border-radius: var(--radius-round); }
 .nav-drawer-theme button { min-height: var(--space-8); padding: 0 var(--space-3); border: 0; border-radius: var(--radius-round); background: transparent; color: var(--color-ink-muted); font: 600 var(--text-foot) var(--font-display); cursor: pointer; }
 .nav-drawer-theme button.is-on { background: var(--color-surface-olive-tint); color: var(--color-ink-primary); }
+
+/* ---- Barra inferior de borde a borde (Gonzalo, 2026-09-22) ------------------------
+   «Debe ocupar todo el ancho como una página profesional, con los íconos un poco
+   más claros y líneas divisorias entre ellos.» La cápsula flotante deja de
+   flotar: la barra se apoya en el borde inferior, ocupa el ancho entero y
+   reserva el área segura del iPhone debajo de sus íconos. */
+@media (max-width: 760px) {
+  .bottom-nav.touch-nav {
+    left: 0;
+    right: 0;
+    bottom: var(--visual-bottom, 0px);
+    height: calc(var(--kit-touch-nav-height) + env(safe-area-inset-bottom));
+    padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+    border: 0;
+    border-top: 1px solid var(--material-border);
+    border-radius: 0;
+    box-shadow: 0 -1px 0 color-mix(in srgb, var(--color-ink-primary) 4%, transparent);
+    background: color-mix(in srgb, var(--color-surface-paper) 94%, transparent);
+    -webkit-backdrop-filter: blur(18px) saturate(1.4);
+    backdrop-filter: blur(18px) saturate(1.4);
+  }
+  .bottom-nav.touch-nav a { position: relative; height: var(--kit-touch-nav-height); border-radius: 0; color: color-mix(in srgb, var(--color-ink-primary) 78%, var(--color-ink-muted)); }
+  .bottom-nav.touch-nav a + a::before { content: ""; position: absolute; left: 0; top: 30%; bottom: 30%; width: 1px; background: var(--color-line-subtle); }
+  .bottom-nav.touch-nav a.current { color: var(--color-ink-primary); }
+  .floating-add { bottom: calc(env(safe-area-inset-bottom) + var(--visual-bottom, 0px) + var(--kit-touch-nav-height) + var(--space-4)); }
+}
