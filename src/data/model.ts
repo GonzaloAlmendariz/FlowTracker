@@ -148,6 +148,11 @@ interface MovementBase extends Versioned {
   date: string; // YYYY-MM-DD
   time?: string; // HH:MM — enables the hour heatmap
   note?: string;
+  /** Cuándo la persona lo dio por revisado (ms). Opcional y sin migración: el
+   *  esquema del movimiento es `looseObject`, así que un libro viejo sin el
+   *  campo sigue validando y lee «sin revisar». Marca la lectura, no el hecho:
+   *  no cambia ni un saldo ni un total. */
+  reviewedAt?: number;
   paidBy?: string; // shared profile: profileId of who paid
   /** Shared profile: WHICH instrument paid, and whose it was.
    *

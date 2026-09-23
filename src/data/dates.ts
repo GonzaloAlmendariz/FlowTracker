@@ -147,6 +147,48 @@ export const financialMonthToDate = (monthKey: string, startDay: number, today =
   };
 };
 
+/** El ciclo anterior a `monthKey`. */
+export const previousFinancialMonthKey = (monthKey: string, startDay: number): string =>
+  financialMonthKeyOf(addDays(financialMonthRange(monthKey, startDay).startDate, -1), startDay);
+
+export interface SameDayWindows {
+  /** Del inicio del ciclo hasta hoy (o hasta su cierre, si ya terminó). */
+  current: { startDate: string; endDate: string };
+  /** El mismo tramo del ciclo anterior: los mismos días contados desde su inicio. */
+  previous: { monthKey: string; startDate: string; endDate: string };
+  /** Días del ciclo que ya corrieron; 0 si todavía no empieza. */
+  daysElapsed: number;
+  daysInCycle: number;
+}
+
+/* «Lo que llevas» contra «lo que llevabas el ciclo pasado A ESTA ALTURA».
+ *
+ * Comparar el día 15 contra el ciclo pasado COMPLETO siempre hace ver bien el
+ * ciclo en curso —le faltan quince días de gasto— y es la trampa que el brief
+ * de Gonzalo pidió evitar. El tramo se mide en días desde el inicio de cada
+ * ciclo y no por fecha del calendario, porque con el ciclo del 25 el «día 3»
+ * de este ciclo es el 27 y el del anterior también, pero con ciclos de largo
+ * distinto (28 a 31 días) sólo el conteo desde el inicio es el mismo punto.
+ * El tramo anterior no pasa de su propio cierre. */
+export const sameDayWindows = (monthKey: string, startDay: number, today = todayISO()): SameDayWindows => {
+  const cycle = financialMonthToDate(monthKey, startDay, today);
+  const daysInCycle = datesInRange(cycle.startDate, cycle.endDate).length;
+  const daysElapsed = cycle.hasStarted ? datesInRange(cycle.startDate, cycle.visibleEndDate).length : 0;
+  const previousKey = previousFinancialMonthKey(monthKey, startDay);
+  const previous = financialMonthRange(previousKey, startDay);
+  const previousEnd = daysElapsed === 0
+    ? addDays(previous.startDate, -1)
+    : daysElapsed >= daysInCycle
+      ? previous.endDate
+      : [addDays(previous.startDate, daysElapsed - 1), previous.endDate].sort(compareISO)[0];
+  return {
+    current: { startDate: cycle.startDate, endDate: cycle.visibleEndDate },
+    previous: { monthKey: previousKey, startDate: previous.startDate, endDate: previousEnd },
+    daysElapsed,
+    daysInCycle
+  };
+};
+
 // 6×7 grid of ISO dates covering the month of `iso` (Monday-first, incl. spill days).
 export const monthGrid = (iso: string): string[] => {
   const d = localNoon(iso);
