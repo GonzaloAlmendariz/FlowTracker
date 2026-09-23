@@ -58,3 +58,19 @@ categorías, qué le toca pagar pronto y cuánto debe.
 - Se pierde la vista de «todos los gráficos juntos». Es deliberado: una lectura que nadie
   abre desde su pregunta no se lee.
 - Si algo de Más pasa a usarse a diario, la decisión se reabre (condición de la identidad).
+
+## Enmienda (2026-09-22, más tarde) — panel lateral y botón flotante
+
+Horas después Gonzalo mostró cómo lo resuelve X: lo principal abajo, lo
+secundario en un panel que sale del avatar, y crear como botón flotante. Lo
+eligió, y reemplaza el punto 2:
+
+- La barra inferior lleva **cuatro** destinos —Inicio, Movimientos, Plan y
+  Deudas—, **sólo con ícono** («estos últimos como íconos»). El activo se
+  distingue por forma, no sólo por color.
+- El avatar abre un **panel lateral**: perfil y cambio de espacio arriba;
+  Cuentas y medios, Casa y Exportar debajo; Ajustes al pie.
+- **Añadir movimiento** pasa a un botón flotante abajo a la derecha.
+
+Registrado en la identidad 4.1.0 (`decision-drawer-and-floating-add-2026-09-22`) y en el
+contrato de armonía §V3.18.
