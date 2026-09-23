@@ -1,67 +1,84 @@
 import { describe, expect, it } from "vitest";
-import { defaultTabForRoute, isMonthScoped, parseNavigationHash, serializeNavigation } from "./navigation";
+import { BAR_DESTINATIONS, SHARED_BAR, defaultTabForRoute, isMonthScoped, parseNavigationHash, serializeNavigation } from "./navigation";
 
-describe("navigation contract", () => {
+describe("navigation contract (identidad 4.1.0)", () => {
+  it("la barra lleva cuatro destinos diarios, en los dos perfiles", () => {
+    expect(BAR_DESTINATIONS).toEqual(["overview", "movimientos", "plan", "tarjetas"]);
+    expect(SHARED_BAR.map((entry) => entry.label)).toEqual(["Casa", "Movimientos", "Plan", "Aportes"]);
+  });
+
   it.each([
-    ["", "overview", "tarjetas", "#inicio/tarjetas"],
-    ["#inicio", "overview", "tarjetas", "#inicio/tarjetas"],
+    ["", "overview", "gasto", "#inicio/gasto"],
+    ["#inicio", "overview", "gasto", "#inicio/gasto"],
+    ["#inicio/ingreso", "overview", "ingreso", "#inicio/ingreso"],
     ["#inicio/calendario", "overview", "calendario", "#inicio/calendario"],
-    ["#overview", "overview", "tarjetas", "#inicio/tarjetas"],
-    ["#gastos", "gastos", "movimientos", "#gastos/movimientos"],
-    ["#ingresos", "ingresos", "movimientos", "#ingresos/movimientos"],
-    ["#ingresos/categorias", "ingresos", "categorias", "#ingresos/categorias"],
-    ["#gastos/categorias", "gastos", "categorias", "#gastos/categorias"],
-    ["#gastos/categorias-planes", "gastos", "categorias", "#gastos/categorias"],
-    ["#gastos/presupuesto", "gastos", "presupuesto", "#gastos/presupuesto"],
-    ["#gastos/recurrentes", "gastos", "recurrentes", "#gastos/recurrentes"],
-    ["#gastos/recurrencias", "gastos", "recurrentes", "#gastos/recurrentes"],
-    ["#ingresos/recurrentes", "ingresos", "recurrentes", "#ingresos/recurrentes"],
+    ["#movimientos", "movimientos", "todos", "#movimientos/todos"],
+    ["#plan", "plan", "presupuesto", "#plan/presupuesto"],
+    ["#plan/metas", "plan", "metas", "#plan/metas"],
+    ["#deudas", "tarjetas", "tarjetas", "#deudas/tarjetas"],
+    ["#deudas/cuotas", "tarjetas", "cuotas", "#deudas/cuotas"],
     ["#cuentas", "cuentas", "resumen", "#cuentas/resumen"],
-    ["#cuentas/movimientos", "cuentas", "movimientos", "#cuentas/movimientos"],
-    ["#cuentas/medios", "cuentas", "medios", "#cuentas/medios"],
     ["#cuentas/instrumentos", "cuentas", "medios", "#cuentas/medios"],
-    ["#credito", "tarjetas", "resumen", "#credito/resumen"],
-    ["#tarjetas", "tarjetas", "resumen", "#credito/resumen"],
-    ["#credito/compromisos", "tarjetas", "compromisos", "#credito/compromisos"],
-    ["#credito/cuotas", "tarjetas", "compromisos", "#credito/compromisos"],
-    ["#credito/prestamos", "tarjetas", "prestamos", "#credito/prestamos"],
-    ["#credito/deudas", "tarjetas", "prestamos", "#credito/prestamos"],
-    ["#ahorros", "metas", "", "#metas"],
-    ["#analisis/lectura", "analisis", "indicadores", "#analisis/indicadores"],
-    ["#analisis/flujo", "analisis", "tendencias", "#analisis/tendencias"],
-    ["#analisis/ingresos", "analisis", "ingresos-margen", "#analisis/ingresos-margen"],
-    ["#analisis/presupuesto", "analisis", "plan", "#analisis/plan"],
-    ["#analisis/patrones", "analisis", "patrones-gasto", "#analisis/patrones-gasto"],
-    ["#analisis/compras", "analisis", "actividad-compras", "#analisis/actividad-compras"],
-    ["#analisis/ritmo", "analisis", "ritmo-fechas", "#analisis/ritmo-fechas"],
-    ["#analisis/credito", "analisis", "credito-metas", "#analisis/credito-metas"],
-    ["#analisis/reportes", "analisis", "reportes", "#analisis/reportes"],
+    ["#casa", "hogar", "resumen", "#casa/resumen"],
     ["#settings", "settings", "cuenta", "#settings/cuenta"],
     ["#settings/respaldo", "settings", "datos-respaldo", "#settings/datos-respaldo"],
-    ["#desconocido/lo-que-sea", "overview", "tarjetas", "#inicio/tarjetas"]
-  ])("parses %s to its canonical destination", (hash, route, subTab, canonicalHash) => {
+    ["#analisis/lectura", "analisis", "indicadores", "#analisis/indicadores"],
+    ["#analisis/reportes", "analisis", "reportes", "#analisis/reportes"],
+    ["#desconocido/lo-que-sea", "overview", "gasto", "#inicio/gasto"]
+  ])("resuelve %s a su destino canónico", (hash, route, subTab, canonicalHash) => {
     expect(parseNavigationHash(hash)).toMatchObject({ route, subTab, canonicalHash });
   });
 
-  it("serializes canonical tabs and falls back to the route default", () => {
-    expect(serializeNavigation("gastos", "categorias-planes")).toBe("#gastos/categorias");
+  /* La condición de la identidad: todo hash anterior sigue llevando a su tarea
+     nueva al menos una versión mayor. Un enlace guardado no puede aterrizar en
+     Inicio sin decir por qué. */
+  it.each([
+    ["#inicio/tarjetas", "overview", "gasto"],
+    ["#overview", "overview", "gasto"],
+    ["#gastos", "movimientos", "gastos"],
+    ["#gastos/movimientos", "movimientos", "gastos"],
+    ["#ingresos", "movimientos", "ingresos"],
+    ["#ingresos/movimientos", "movimientos", "ingresos"],
+    ["#cuentas/movimientos", "movimientos", "todos"],
+    ["#gastos/categorias", "plan", "categorias"],
+    ["#gastos/categorias-planes", "plan", "categorias"],
+    ["#ingresos/categorias", "plan", "categorias"],
+    ["#gastos/presupuesto", "plan", "presupuesto"],
+    ["#gastos/recurrentes", "plan", "recurrentes"],
+    ["#gastos/recurrencias", "plan", "recurrentes"],
+    ["#ingresos/recurrentes", "plan", "recurrentes"],
+    ["#metas", "plan", "metas"],
+    ["#ahorros", "plan", "metas"],
+    ["#credito", "tarjetas", "tarjetas"],
+    ["#credito/resumen", "tarjetas", "tarjetas"],
+    ["#credito/compromisos", "tarjetas", "cuotas"],
+    ["#credito/cuotas", "tarjetas", "cuotas"],
+    ["#credito/prestamos", "tarjetas", "prestamos"],
+    ["#tarjetas", "tarjetas", "tarjetas"],
+    ["#hogar/aportes", "hogar", "aportes"]
+  ])("el hash viejo %s lleva a su tarea nueva", (hash, route, subTab) => {
+    const location = parseNavigationHash(hash);
+    expect(location).toMatchObject({ route, subTab, isAlias: true });
+  });
+
+  it("serializa las pestañas canónicas y cae en la de la ruta", () => {
+    expect(serializeNavigation("plan", "categorias-planes")).toBe("#plan/categorias");
     expect(serializeNavigation("overview", "calendario")).toBe("#inicio/calendario");
-    expect(serializeNavigation("cuentas", "movimientos")).toBe("#cuentas/movimientos");
-    expect(serializeNavigation("tarjetas")).toBe("#credito/resumen");
-    expect(serializeNavigation("tarjetas", "compromisos")).toBe("#credito/compromisos");
+    expect(serializeNavigation("tarjetas")).toBe("#deudas/tarjetas");
+    expect(serializeNavigation("tarjetas", "compromisos")).toBe("#deudas/cuotas");
     expect(serializeNavigation("analisis", "inexistente")).toBe("#analisis/indicadores");
     expect(defaultTabForRoute("settings")).toBe("cuenta");
   });
 
-  it("scopes the month by task rather than by top-level route", () => {
-    expect(isMonthScoped("gastos", "movimientos")).toBe(true);
-    expect(isMonthScoped("ingresos", "movimientos")).toBe(true);
-    expect(isMonthScoped("ingresos", "categorias")).toBe(false);
-    expect(isMonthScoped("gastos", "categorias")).toBe(false);
-    expect(isMonthScoped("gastos", "presupuesto")).toBe(true);
+  it("acota el ciclo por tarea, no por destino", () => {
+    expect(isMonthScoped("overview", "gasto")).toBe(true);
+    expect(isMonthScoped("movimientos", "todos")).toBe(true);
+    expect(isMonthScoped("plan", "presupuesto")).toBe(true);
+    expect(isMonthScoped("plan", "categorias")).toBe(false);
+    expect(isMonthScoped("plan", "metas")).toBe(false);
     expect(isMonthScoped("analisis", "reportes")).toBe(true);
-    // Crédito reads from today forward, not from the selected month.
-    expect(isMonthScoped("tarjetas", "resumen")).toBe(false);
-    expect(isMonthScoped("tarjetas", "compromisos")).toBe(false);
+    // Deudas lee desde hoy hacia adelante, no desde el ciclo elegido.
+    expect(isMonthScoped("tarjetas", "tarjetas")).toBe(false);
+    expect(isMonthScoped("tarjetas", "cuotas")).toBe(false);
   });
 });

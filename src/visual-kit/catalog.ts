@@ -20,16 +20,14 @@ export interface VisualKitEntry {
 }
 
 export type VisualKitLiveTarget =
-  | "inicio/tarjetas"
+  | "inicio/gasto"
   | "inicio/calendario"
-  | "ingresos"
-  | "ingresos/categorias"
-  | "gastos"
-  | "gastos/categorias"
-  | "gastos/presupuesto"
+  | "movimientos"
+  | "plan/presupuesto"
+  | "plan/categorias"
+  | "plan/metas"
   | "cuentas"
-  | "credito"
-  | "metas"
+  | "deudas"
   | "analisis/indicadores"
   | "analisis/tendencias"
   | "analisis/ingresos-margen"
@@ -43,7 +41,8 @@ export type VisualKitLiveTarget =
 
 const VISUAL_KIT_LIVE_OVERRIDES: Readonly<Partial<Record<string, VisualKitLiveTarget>>> = {
   calendar: "inicio/calendario",
-  carousel: "inicio/tarjetas",
+  /* Identidad 4.1.0: el carrusel dejó Inicio y vive en Cuentas y medios. */
+  carousel: "cuentas",
   "section-tabs": "analisis/indicadores",
   "analysis-tabs": "analisis/indicadores",
   horizon: "analisis/tendencias",
@@ -61,9 +60,14 @@ const VISUAL_KIT_LIVE_OVERRIDES: Readonly<Partial<Record<string, VisualKitLiveTa
   "analysis-purchases": "analisis/actividad-compras",
   "analysis-export": "analisis/reportes",
   "analysis-report-preview": "analisis/reportes",
-  "flow-taxonomy": "gastos/categorias",
-  "expense-budget-cascade": "gastos/presupuesto",
-  "chart-loading": "analisis/tendencias"
+  "flow-taxonomy": "plan/categorias",
+  "expense-budget-cascade": "plan/presupuesto",
+  "chart-loading": "analisis/tendencias",
+  "task-block": "inicio/gasto",
+  "category-row": "inicio/gasto",
+  "payment-row": "inicio/gasto",
+  "debt-band": "inicio/gasto",
+  "detail-sheet": "inicio/gasto"
 };
 
 /** Real product surface used as the second checkpoint for every Kit recipe. */
@@ -71,23 +75,22 @@ export function visualKitLiveTarget(entry: VisualKitEntry): VisualKitLiveTarget 
   const override = VISUAL_KIT_LIVE_OVERRIDES[entry.id];
   if (override) return override;
   if (entry.appUse.includes("Ajustes")) return "settings";
-  if (entry.appUse.includes("Crédito")) return "credito";
-  if (entry.appUse.includes("Metas")) return "metas";
+  if (entry.appUse.includes("Crédito") || entry.appUse.includes("Deudas")) return "deudas";
+  if (entry.appUse.includes("Metas")) return "plan/metas";
   if (entry.appUse.includes("Cuentas")) return "cuentas";
-  if (entry.appUse.includes("Ingresos")) return "ingresos";
-  if (entry.appUse.includes("Gastos")) return "gastos";
+  if (entry.appUse.includes("Ingresos") || entry.appUse.includes("Gastos") || entry.appUse.includes("Movimientos")) return "movimientos";
   if (entry.appUse.includes("Análisis")) return "analisis/indicadores";
-  return "inicio/tarjetas";
+  return "inicio/gasto";
 }
 
 export function visualKitLiveLabel(target: VisualKitLiveTarget): string {
   const [route, tab] = target.split("/");
   const routeLabel: Record<string, string> = {
-    inicio: "Inicio", ingresos: "Ingresos", gastos: "Gastos", cuentas: "Cuentas",
-    credito: "Crédito", metas: "Metas", analisis: "Análisis", settings: "Ajustes"
+    inicio: "Inicio", movimientos: "Movimientos", plan: "Plan", cuentas: "Cuentas y medios",
+    deudas: "Deudas", analisis: "Análisis", settings: "Ajustes"
   };
   const tabLabel: Record<string, string> = {
-    tarjetas: "Tarjetas", calendario: "Calendario", categorias: "Categorías", presupuesto: "Presupuesto", indicadores: "Panorama", tendencias: "Flujo de caja", "ingresos-margen": "Ingresos", plan: "Presupuesto", "patrones-gasto": "Gastos", "actividad-compras": "Compras", "ritmo-fechas": "Ritmo y fechas", "credito-metas": "Crédito y metas", reportes: "Reportes"
+    gasto: "Gasto", calendario: "Calendario", categorias: "Categorías", presupuesto: "Presupuesto", metas: "Metas", indicadores: "Panorama", tendencias: "Flujo de caja", "ingresos-margen": "Ingresos", plan: "Presupuesto", "patrones-gasto": "Gastos", "actividad-compras": "Compras", "ritmo-fechas": "Ritmo y fechas", "credito-metas": "Crédito y metas", reportes: "Reportes"
   };
   return tab ? `${routeLabel[route]} · ${tabLabel[tab]}` : routeLabel[route];
 }

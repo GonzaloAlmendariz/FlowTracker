@@ -3,7 +3,7 @@
 import { Command } from "cmdk";
 import { NAVIGATION, type RouteId } from "../navigation";
 import {
-  IconOverview, IconInflow, IconOutflow, IconBalance, IconDebt, IconPlan,
+  IconOverview, IconBalance, IconDebt, IconPlan, IconTransactions, IconInflow, IconOutflow,
   IconReports, IconSettings, IconSearch, IconKit, IconHousingCategory
 } from "../visual-kit/icons";
 
@@ -11,24 +11,22 @@ export type CommandRoute = RouteId;
 
 const ROUTE_ICONS: Record<RouteId, typeof IconOverview> = {
   overview: IconOverview,
-  hogar: IconHousingCategory,
-  ingresos: IconInflow,
-  gastos: IconOutflow,
-  cuentas: IconBalance,
+  movimientos: IconTransactions,
+  plan: IconPlan,
   tarjetas: IconDebt,
-  metas: IconPlan,
+  cuentas: IconBalance,
+  hogar: IconHousingCategory,
   analisis: IconReports,
   settings: IconSettings
 };
 
 const ROUTE_KEYWORDS: Record<RouteId, string> = {
-  overview: "inicio resumen home dashboard tarjetas calendario forma del mes",
+  overview: "inicio resumen home dashboard categorias pagos deuda calendario ciclo",
+  movimientos: "movimientos gastos ingresos compras sueldo expense income registro",
+  plan: "plan presupuesto categorias recurrentes metas ahorro ahorros goal budget",
+  tarjetas: "deudas credito crédito tarjetas cuotas prestamos préstamos credit card",
+  cuentas: "cuentas medios saldo banco accounts patrimonio yape plin",
   hogar: "hogar casa household compartido pareja reparto aporte quien pago",
-  ingresos: "ingresos sueldo income",
-  gastos: "gastos expense compras",
-  cuentas: "saldo banco accounts patrimonio",
-  tarjetas: "credito crédito tarjetas deuda credit card",
-  metas: "ahorros ahorro meta goal savings reserva",
   analisis: "reportes tendencias analytics lectura indicadores presupuesto patrones plan",
   settings: "preferencias settings perfil respaldo datos apariencia"
 };

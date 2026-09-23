@@ -5901,3 +5901,281 @@ html[data-text-zoom="high"] .dialog-actions > span { grid-column: 1; }
   .detail-back-desk { display: none; }
   .detail-body { padding-inline: var(--space-4); }
 }
+
+/* ============================================================================
+   Navegación por tarea — carcasa (identidad 4.1.0, contrato §V3.18) e Inicio
+   ========================================================================== */
+:root {
+  /* 56 = 14·4. El botón flotante mide lo mismo que en las apps de referencia. */
+  --kit-fab-size: calc(var(--space-9) + var(--space-2));
+  --kit-layer-floating-add: 31;
+  /* Lo que el contenido reserva abajo en el teléfono: la barra, su separación,
+     el botón flotante encima y aire. Ninguna última fila queda debajo. */
+  --kit-touch-reserve: calc(var(--kit-touch-nav-height) + var(--space-2) + var(--kit-fab-size) + var(--space-3) + var(--space-4) + env(safe-area-inset-bottom));
+}
+.floating-add, .nav-drawer-layer { display: none; }
+
+/* Inicio — §V3.17.6: por categoría es la región dominante (7 de 12). */
+.home-task-grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: var(--space-6); align-items: start; }
+.home-task-main { grid-column: span 7; min-width: 0; display: grid; gap: var(--space-4); }
+.home-task-side { grid-column: span 5; min-width: 0; display: grid; gap: var(--space-4); }
+.home-task-recent, .home-task-analysis { grid-column: 1 / -1; }
+.dialog-delete { justify-self: start; min-height: var(--space-8); border-radius: var(--radius-control); }
+.dialog-delete.is-confirming { background: var(--color-status-danger); color: var(--color-surface-paper); }
+.home-task-note { margin: 0; color: var(--color-ink-muted); font-size: var(--text-note); }
+.home-task-empty { display: grid; justify-items: start; gap: var(--space-3); }
+.home-task-empty p { margin: 0; color: var(--color-ink-muted); }
+.home-task-analysis { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); padding: var(--space-4) var(--space-5); border: var(--border-structural); border-radius: var(--radius-panel); background: var(--color-surface-paper); color: var(--color-ink-primary); text-align: start; font: inherit; cursor: pointer; }
+.home-task-analysis span { display: grid; gap: 2px; }
+.home-task-analysis strong { font: 600 var(--text-body) var(--font-display); }
+.home-task-analysis small { color: var(--color-ink-muted); font-size: var(--text-foot); }
+.panel-link { min-height: var(--kit-touch-target); padding: 0 var(--space-2); border: 0; background: transparent; color: var(--color-ink-muted); display: inline-flex; align-items: center; gap: var(--space-1); font: 600 var(--text-foot) var(--font-display); cursor: pointer; white-space: nowrap; }
+@media (max-width: 1180px) {
+  .home-task-main, .home-task-side { grid-column: 1 / -1; }
+  .home-task-side { grid-template-columns: repeat(auto-fit, minmax(var(--kit-wide-tile-min), 1fr)); }
+}
+
+/* Movimientos — filtros como chips; sólo los que filtran algo. */
+.movement-chips { display: flex; gap: var(--space-2); margin: var(--space-3) 0; overflow-x: auto; scrollbar-width: none; }
+.movement-chips::-webkit-scrollbar { display: none; }
+.chip { flex: 0 0 auto; min-height: var(--kit-action-visual); padding: 0 var(--space-3); border: 1px solid var(--color-line-subtle); border-radius: var(--radius-round); background: transparent; color: var(--color-ink-muted); font: 600 var(--text-foot) var(--font-display); white-space: nowrap; cursor: pointer; }
+.chip.is-on { border-color: color-mix(in srgb, var(--color-accent-olive) 34%, transparent); background: var(--color-surface-olive-tint); color: var(--color-ink-primary); }
+.plan-stack { display: grid; gap: var(--space-7); }
+
+@media (max-width: 760px) {
+  html { scroll-padding-bottom: var(--kit-touch-reserve); }
+  :where(button, a[href], input, textarea, [role="tab"], [role="switch"]) { scroll-margin-block-end: var(--kit-touch-reserve); }
+  .main-content, .app-shell[data-subtabs="true"] .main-content { padding-bottom: var(--kit-touch-reserve); }
+
+  /* Barra superior: avatar a la izquierda (abre el panel), marca al centro. */
+  .topbar { grid-template-columns: var(--kit-touch-target) minmax(0, 1fr) var(--kit-touch-target); }
+  .topbar .command-actions { order: -1; margin: 0; }
+  .topbar .command-actions .command-add, .topbar .command-actions .icon-button { display: none; }
+  .topbar .compact-brand { justify-self: center; margin: 0; }
+
+  /* Barra de destinos — §V3.18: cuatro columnas iguales, sólo íconos. */
+  .bottom-nav.touch-nav {
+    position: fixed;
+    z-index: var(--kit-layer-bottom-navigation);
+    left: max(var(--space-3), env(safe-area-inset-left));
+    right: max(var(--space-3), env(safe-area-inset-right));
+    bottom: calc(max(var(--space-2), env(safe-area-inset-bottom)) + var(--visual-bottom, 0px));
+    height: var(--kit-touch-nav-height);
+    padding: 0 var(--space-2);
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    align-items: center;
+    gap: 0;
+    overflow: visible;
+    mask-image: none;
+    border: 1px solid var(--material-border);
+    border-radius: var(--radius-round);
+    background: var(--color-surface-paper);
+    box-shadow: var(--shadow-medium);
+  }
+  .bottom-nav.touch-nav a { min-width: 0; min-height: var(--kit-touch-target); height: 100%; padding: 0; display: grid; place-items: center; border-radius: var(--radius-round); background: transparent; box-shadow: none; color: var(--color-ink-muted); }
+  .touch-nav-indicator { width: var(--space-10); height: var(--space-7); display: grid; place-items: center; border-radius: var(--radius-round); transition: background var(--motion-fast) var(--ease-out); }
+  .touch-nav-indicator svg { width: var(--space-6); height: var(--space-6); }
+  .bottom-nav.touch-nav a.current { color: var(--color-ink-primary); background: transparent; box-shadow: none; }
+  .bottom-nav.touch-nav a.current .touch-nav-indicator { background: var(--color-surface-olive-tint); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-accent-olive) 34%, transparent); }
+  /* El tema oscuro pinta el enlace activo entero (regla de la barra
+     deslizable, más específica); aquí el activo es el INDICADOR, así que ese
+     fondo pasa a él y el enlace queda limpio. */
+  :root[data-theme="dark"] .bottom-nav.touch-nav a.current { background: transparent; }
+  :root[data-theme="dark"] .bottom-nav.touch-nav a.current .touch-nav-indicator { background: color-mix(in srgb, var(--color-accent-olive) 18%, transparent); }
+  :root[data-keyboard="open"] .bottom-nav.touch-nav,
+  :root[data-keyboard="open"] .floating-add { display: none; }
+
+  /* Añadir flotante. */
+  .floating-add {
+    position: fixed;
+    z-index: var(--kit-layer-floating-add);
+    right: max(var(--space-4), env(safe-area-inset-right));
+    bottom: calc(max(var(--space-2), env(safe-area-inset-bottom)) + var(--visual-bottom, 0px) + var(--kit-touch-nav-height) + var(--space-3));
+    width: var(--kit-fab-size);
+    height: var(--kit-fab-size);
+    min-height: 0;
+    padding: 0;
+    display: grid;
+    place-items: center;
+    border-radius: var(--radius-round);
+    box-shadow: inset 0 1px 0 color-mix(in srgb, white 26%, transparent), var(--shadow-high);
+  }
+
+  /* Cabecera de vidrio, como en X (Gonzalo, 2026-09-22: «barras
+     semitransparentes glass que se mantengan al inicio», pestañas centradas).
+     La barra superior deja de ser una píldora flotante y pasa a ser una
+     franja plana a todo el ancho; las pestañas, justo debajo, son la misma
+     franja: texto centrado, subrayado en la activa, y se quedan pegadas bajo
+     la barra mientras el título se va con la página.
+     `:root[data-theme]` iguala la especificidad de las reglas del tema oscuro
+     y, al venir después, gana en los dos temas. */
+  :root[data-theme] .topbar {
+    position: sticky;
+    top: 0;
+    z-index: var(--kit-layer-floating-topbar);
+    height: calc(var(--kit-chrome-compact-height) + env(safe-area-inset-top));
+    min-height: 0;
+    margin: 0;
+    padding: env(safe-area-inset-top) max(var(--space-3), env(safe-area-inset-right)) 0 max(var(--space-3), env(safe-area-inset-left));
+    border: 0;
+    border-radius: 0;
+    background: color-mix(in srgb, var(--color-surface-canvas) 72%, transparent);
+    box-shadow: none;
+    backdrop-filter: blur(var(--kit-material-blur)) saturate(1.5);
+    -webkit-backdrop-filter: blur(var(--kit-material-blur)) saturate(1.5);
+  }
+  :root[data-theme] .main-content > .compact-subtabs {
+    position: sticky;
+    top: calc(var(--kit-chrome-compact-height) + env(safe-area-inset-top));
+    z-index: calc(var(--kit-layer-floating-topbar) - 1);
+    inset-inline: auto;
+    bottom: auto;
+    min-height: 0;
+    margin: 0 calc(-1 * var(--space-4)) var(--space-4);
+    padding: 0 var(--space-4);
+    border: 0;
+    border-bottom: 1px solid var(--color-line-subtle);
+    border-radius: 0;
+    background: color-mix(in srgb, var(--color-surface-canvas) 72%, transparent);
+    box-shadow: none;
+    backdrop-filter: blur(var(--kit-material-blur)) saturate(1.5);
+    -webkit-backdrop-filter: blur(var(--kit-material-blur)) saturate(1.5);
+    mask-image: none;
+    display: flex;
+    justify-content: safe center;
+    gap: var(--space-7);
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  :root[data-theme] .main-content > .compact-subtabs button {
+    position: relative;
+    flex: 0 0 auto;
+    min-width: var(--kit-touch-target);
+    min-height: var(--kit-touch-target);
+    padding: 0 var(--space-1);
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+    color: var(--color-ink-muted);
+    font: 600 var(--text-note) var(--font-display);
+    white-space: nowrap;
+  }
+  :root[data-theme] .main-content > .compact-subtabs button.current,
+  :root[data-theme] .main-content > .compact-subtabs button[aria-selected="true"] {
+    background: transparent;
+    box-shadow: none;
+    color: var(--color-ink-primary);
+    font-weight: 700;
+  }
+  /* La activa se marca por FORMA —el subrayado—, no sólo por color. */
+  :root[data-theme] .main-content > .compact-subtabs button[aria-selected="true"]::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 3px;
+    border-radius: var(--radius-round);
+    background: var(--color-accent-olive);
+  }
+  .page-intro { margin-bottom: var(--space-2); }
+
+  /* Panel del avatar — §V3.18. */
+  .nav-drawer-layer { display: block; position: fixed; inset: 0; z-index: var(--kit-layer-mobile-navigation); pointer-events: none; visibility: hidden; transition: visibility 0s linear var(--motion-panel); }
+  .nav-drawer-layer.is-open { pointer-events: auto; visibility: visible; transition: none; }
+  .nav-drawer-scrim { position: absolute; inset: 0; background: color-mix(in srgb, var(--color-ink-primary) 40%, transparent); opacity: 0; transition: opacity var(--motion-panel) var(--ease-out); }
+  .nav-drawer-layer.is-open .nav-drawer-scrim { opacity: 1; }
+  .nav-drawer {
+    position: absolute; top: 0; bottom: 0; left: 0;
+    width: min(calc(100vw - var(--space-10)), 320px);
+    display: flex; flex-direction: column;
+    padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom) env(safe-area-inset-left);
+    background: var(--color-surface-canvas);
+    box-shadow: var(--shadow-high);
+    transform: translateX(-100%);
+    transition: transform var(--motion-panel) var(--ease-out);
+    overflow-y: auto;
+  }
+  .nav-drawer-layer.is-open .nav-drawer { transform: none; }
+  .nav-drawer-head { display: grid; justify-items: start; gap: var(--space-2); padding: var(--space-6) var(--space-5) var(--space-4); border-bottom: 1px solid var(--color-line-subtle); }
+  .nav-drawer-avatar { width: var(--space-9); height: var(--space-9); display: grid; place-items: center; border-radius: var(--radius-round); overflow: hidden; background: var(--color-surface-olive-tint); font: 650 var(--text-body) var(--font-display); }
+  .nav-drawer-avatar img { width: 100%; height: 100%; object-fit: cover; }
+  .nav-drawer-head h2 { margin: 0; font: 620 var(--text-section) var(--font-display); }
+  .nav-drawer-head h2:focus { outline: none; }
+  .nav-drawer-spaces { width: 100%; margin-top: var(--space-1); padding: var(--space-1); display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--space-1); border: 1px solid var(--color-line-subtle); border-radius: var(--radius-control); }
+  .nav-drawer-spaces button { min-height: var(--kit-touch-target); border: 0; border-radius: calc(var(--radius-control) - 2px); background: transparent; color: var(--color-ink-muted); font: 600 var(--text-foot) var(--font-display); cursor: pointer; }
+  .nav-drawer-spaces button.is-on { background: var(--color-surface-paper); color: var(--color-ink-primary); box-shadow: var(--shadow-low); }
+  .nav-drawer-manage { min-height: var(--kit-touch-target); padding: 0; border: 0; background: transparent; color: var(--color-ink-muted); font: 600 var(--text-foot) var(--font-display); cursor: pointer; }
+  .nav-drawer-items { display: grid; padding: var(--space-3) 0; }
+  .nav-drawer-foot { margin-top: auto; padding: var(--space-2) 0 var(--space-3); border-top: 1px solid var(--color-line-subtle); }
+  .drawer-row { width: 100%; min-height: calc(var(--space-9) + var(--space-1)); display: grid; grid-template-columns: var(--space-6) minmax(0, 1fr); align-items: center; gap: var(--space-4); padding: var(--space-2) var(--space-5); border: 0; background: transparent; color: var(--color-ink-primary); text-align: start; text-decoration: none; font: inherit; cursor: pointer; }
+  .drawer-row svg { width: var(--space-6); height: var(--space-6); }
+  .drawer-row span { display: grid; gap: 2px; }
+  .drawer-row strong { font: 600 var(--text-section) var(--font-display); }
+  .drawer-row small { color: var(--color-ink-muted); font-size: var(--text-foot); }
+  .drawer-row.current { background: var(--color-surface-olive-tint); }
+
+  .home-task-grid { gap: var(--space-4); }
+  /* Tocar la fila la edita, como en las apps de referencia; borrar vive en el
+     diálogo de edición. El botón de editar se estira sobre la fila entera —el
+     DOM y su nombre accesible no cambian—, y el de borrar se retira SÓLO si hay
+     edición: una pierna de la casa, que no se edita, conserva su borrar. */
+  .transaction-row.actionable { position: relative; }
+  .transaction-actions:has(> .row-action:not(.danger)) { display: contents; }
+  .transaction-actions:has(> .row-action:not(.danger)) > .row-action.danger { display: none; }
+  .transaction-actions > .row-action:not(.danger) { position: absolute; inset: 0; z-index: 1; width: auto; height: auto; min-height: 0; border: 0; border-radius: var(--radius-control); background: transparent; box-shadow: none; color: transparent; }
+  .transaction-actions > .row-action:not(.danger) svg { display: none; }
+  .transaction-actions > .row-action:not(.danger):focus-visible { outline: 2px solid var(--color-accent-olive); outline-offset: -2px; }
+  .movements-view .panel-actions { display: none; }
+  /* Un enlace de sección va a la derecha de su título, no debajo. */
+  .home-task .panel-head:not(#x) { display: flex; flex-direction: row; flex-wrap: nowrap; align-items: center; justify-content: space-between; gap: var(--space-3); }
+  /* En el pie del diálogo, Cancelar y Guardar primero, lado a lado; Eliminar
+     debajo, como texto, que es donde las apps ponen lo destructivo. */
+  .dialog-actions .dialog-delete { order: 3; grid-column: 1 / -1; justify-self: stretch; border-color: transparent; background: transparent; }
+  .dialog-actions .dialog-delete.is-confirming { background: var(--color-status-danger); color: var(--color-surface-paper); }
+  .toast { bottom: calc(var(--kit-touch-reserve) - var(--space-4)); }
+}
+
+/* ============================================================================
+   Velo y entrada de las capas (Gonzalo, 2026-09-22: «el popover no tiene
+   animación, aparece sólo a un lado y pone gris lo demás»).
+   El velo se mezclaba con la TINTA, que en tema oscuro es clara: en vez de
+   oscurecer el fondo lo lavaba de gris. Un velo es siempre oscuro, más liviano
+   en claro; y lo comparten el diálogo, el detalle y el panel del avatar.
+   ========================================================================== */
+:root {
+  --scrim: color-mix(in srgb, #0B0D10 34%, transparent);
+  /* La curva de las hojas de iOS: sale rápido y se asienta sin rebote. */
+  --ease-sheet: cubic-bezier(.32, .72, 0, 1);
+}
+:root[data-theme="dark"] { --scrim: color-mix(in srgb, #000 56%, transparent); }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) { --scrim: color-mix(in srgb, #000 56%, transparent); }
+}
+.dialog-backdrop { background: var(--scrim); backdrop-filter: none; -webkit-backdrop-filter: none; }
+.detail-scrim, .nav-drawer-scrim { background: var(--scrim); }
+
+@keyframes dialog-pop { from { opacity: 0; transform: translateY(var(--space-3)) scale(.98); } }
+@keyframes sheet-up { from { transform: translateY(100%); } }
+.movement-dialog { animation: dialog-pop var(--motion-base) var(--ease-sheet) both; }
+
+@media (max-width: 760px) {
+  /* En el teléfono es una hoja: sube desde abajo, con una manija que dice
+     que es una hoja y no una página. */
+  .movement-dialog { position: relative; animation: sheet-up var(--motion-panel) var(--ease-sheet) both; }
+  .movement-dialog::before {
+    content: "";
+    position: absolute;
+    top: var(--space-2);
+    left: 50%;
+    z-index: calc(var(--kit-layer-local-overlay) + 1);
+    width: var(--space-8);
+    height: 5px;
+    border-radius: var(--radius-round);
+    background: color-mix(in srgb, var(--color-ink-muted) 45%, transparent);
+    transform: translateX(-50%);
+  }
+  .movement-dialog .dialog-header { padding-top: var(--space-6); }
+}

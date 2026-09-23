@@ -1,7 +1,18 @@
-export type RouteId = "overview" | "hogar" | "ingresos" | "gastos" | "cuentas" | "tarjetas" | "metas" | "analisis" | "settings";
+export type RouteId = "overview" | "movimientos" | "plan" | "tarjetas" | "cuentas" | "hogar" | "analisis" | "settings";
 
-/** Identity 3.1.0: eight stable routes, plus one that exists only while a shared
- *  profile is active. On a personal profile the stable eight stay exactly eight. */
+/* Identidad 4.1.0 (ADR-0011): la navegación es por TAREA. Cuatro destinos
+ * diarios van en la barra —Inicio, Movimientos, Plan, Deudas— y lo ocasional
+ * en el panel del avatar. `analisis` sigue siendo una ruta, pero ya no es un
+ * destino: sus lecturas se reparten entre Inicio y los detalles (fase F7), y
+ * mientras tanto se llega desde Inicio y desde Exportar. */
+export const BAR_DESTINATIONS: readonly RouteId[] = ["overview", "movimientos", "plan", "tarjetas"];
+/** El panel del avatar: lo ocasional. Casa y Exportar se agregan en la carcasa
+ *  porque no son rutas de este perfil (Casa cambia de espacio; Exportar abre
+ *  el reporte). */
+export const DRAWER_DESTINATIONS: readonly RouteId[] = ["cuentas", "settings"];
+
+/** Casa existe como ruta sólo mientras el perfil activo es compartido; desde un
+ *  perfil personal se llega cambiando de espacio en el panel del avatar. */
 export const SHARED_PROFILE_ROUTES: readonly RouteId[] = ["hogar"];
 
 /** Identidad 3.4.0: un perfil compartido NO hereda los destinos personales.
@@ -14,8 +25,7 @@ export const SHARED_PROFILE_ROUTES: readonly RouteId[] = ["hogar"];
  *  medios—; la navegación no se había enterado.
  *
  *  Cada destino que se va es uno que la casa no puede contestar sin mentir. Cada
- *  uno que se queda es uno cuya pregunta le pertenece. El perfil personal no se
- *  toca: sus ocho siguen siendo ocho. */
+ *  uno que se queda es uno cuya pregunta le pertenece. */
 export interface SharedRouteShape {
   id: RouteId;
   /** Cuando la casa llama distinto a lo mismo. */
@@ -25,20 +35,31 @@ export interface SharedRouteShape {
 }
 
 export const SHARED_NAVIGATION: readonly SharedRouteShape[] = [
-  { id: "hogar" },
-  // Sin «Recurrentes»: en la casa lo que se repite es el ACUERDO, y vive en
-  // Hogar › Acuerdos. Tenerlo en los dos sitios sería dos editores para una
-  // misma cosa, que es justo lo que la identidad prohíbe.
-  { id: "gastos", tabs: ["movimientos", "categorias", "presupuesto"] },
+  // Casa es su inicio; Aportes es una de sus pestañas que la barra promueve a
+  // destino propio (ver SHARED_BAR).
+  { id: "hogar", label: "Casa" },
+  // La casa recibe aportes, no sueldo, pero sus movimientos son uno solo.
+  { id: "movimientos" },
+  // Sin Recurrentes ni Metas: en la casa lo que se repite es el ACUERDO, y vive
+  // en Casa › Acuerdos. Dos editores para una misma cosa es lo que la identidad
+  // prohíbe.
+  { id: "plan", tabs: ["presupuesto", "categorias"] },
   // Una sola cuenta, nombrada por lo que es. Sin «Medios»: bajo ADR-0009 el Yape
   // o la tarjeta de quien paga viven en SU libro y la casa nunca los nombra.
-  { id: "cuentas", label: "Cuenta común", tabs: ["resumen", "movimientos"] },
-  // Recortado a lo que la casa tiene noción de contestar: fuera Ingresos (recibe
-  // aportes, no sueldo), Compras, Crédito y metas, y Presupuesto —que vive en
-  // Gastos y aquí sólo repetía el nombre de otro destino—.
+  { id: "cuentas", label: "Cuenta común", tabs: ["resumen"] },
+  // Transitoria hasta F7: se llega por hash, no desde la barra.
   { id: "analisis", tabs: ["indicadores", "tendencias", "patrones-gasto", "ritmo-fechas", "reportes"] },
   { id: "settings" }
 ];
+
+/** La barra de la casa: cuatro lugares, uno de ellos una pestaña de Casa. */
+export const SHARED_BAR: readonly { route: RouteId; tab?: string; label: string }[] = [
+  { route: "hogar", label: "Casa" },
+  { route: "movimientos", label: "Movimientos" },
+  { route: "plan", label: "Plan" },
+  { route: "hogar", tab: "aportes", label: "Aportes" }
+];
+export const SHARED_DRAWER: readonly RouteId[] = ["cuentas", "settings"];
 
 /** La casa abre en la casa. `overview` es el inicio de una persona. */
 export const SHARED_HOME: RouteId = "hogar";
@@ -79,13 +100,57 @@ export const NAVIGATION: readonly RouteDefinition[] = [
     path: "inicio",
     label: "Inicio",
     tabs: [
-      { id: "tarjetas", label: "Tarjetas" },
+      /* La lente: Inicio responde por categoría, primero cuánto se gasta y
+         luego cuánto entra. Es una pestaña —y no un estado suelto— para que
+         tenga hash y sobreviva a recargar. */
+      { id: "gasto", label: "Gasto", aliases: ["tarjetas", "resumen"] },
+      { id: "ingreso", label: "Ingreso" },
       { id: "calendario", label: "Calendario" }
     ]
   },
   {
+    id: "movimientos",
+    label: "Movimientos",
+    tabs: [
+      { id: "todos", label: "Todos" },
+      { id: "gastos", label: "Gastos" },
+      { id: "ingresos", label: "Ingresos" }
+    ]
+  },
+  {
+    id: "plan",
+    label: "Plan",
+    tabs: [
+      { id: "presupuesto", label: "Presupuesto", aliases: ["planes"] },
+      { id: "categorias", label: "Categorías", aliases: ["categorias-planes", "categorias-y-planes"] },
+      { id: "recurrentes", label: "Recurrentes", aliases: ["recurrencias"] },
+      { id: "metas", label: "Metas", aliases: ["ahorros"] }
+    ]
+  },
+  {
+    id: "tarjetas",
+    path: "deudas",
+    label: "Deudas",
+    aliases: ["credito"],
+    tabs: [
+      { id: "tarjetas", label: "Tarjetas", aliases: ["resumen"] },
+      { id: "cuotas", label: "Cuotas", aliases: ["compromisos"] },
+      { id: "prestamos", label: "Préstamos", aliases: ["deudas"] }
+    ]
+  },
+  {
+    id: "cuentas",
+    label: "Cuentas y medios",
+    tabs: [
+      { id: "resumen", label: "Cuentas" },
+      { id: "medios", label: "Medios", aliases: ["instrumentos"] }
+    ]
+  },
+  {
     id: "hogar",
-    label: "Hogar",
+    path: "casa",
+    label: "Casa",
+    aliases: ["hogar"],
     tabs: [
       { id: "resumen", label: "Resumen" },
       /* El plan vivía dentro de Acuerdos, tercera sección hacia abajo, y desde
@@ -99,45 +164,6 @@ export const NAVIGATION: readonly RouteDefinition[] = [
       { id: "acuerdos", label: "Acuerdos" }
     ]
   },
-  {
-    id: "ingresos",
-    label: "Ingresos",
-    tabs: [
-      { id: "movimientos", label: "Movimientos" },
-      { id: "categorias", label: "Categorías" },
-      { id: "recurrentes", label: "Recurrentes", aliases: ["recurrencias"] }
-    ]
-  },
-  {
-    id: "gastos",
-    label: "Gastos",
-    tabs: [
-      { id: "movimientos", label: "Movimientos" },
-      { id: "categorias", label: "Categorías", aliases: ["categorias-planes", "categorias-y-planes"] },
-      { id: "presupuesto", label: "Presupuesto", aliases: ["plan", "planes"] },
-      { id: "recurrentes", label: "Recurrentes", aliases: ["recurrencias"] }
-    ]
-  },
-  {
-    id: "cuentas",
-    label: "Cuentas",
-    tabs: [
-      { id: "resumen", label: "Resumen" },
-      { id: "movimientos", label: "Movimientos" },
-      { id: "medios", label: "Medios", aliases: ["instrumentos"] }
-    ]
-  },
-  {
-    id: "tarjetas",
-    path: "credito",
-    label: "Crédito",
-    tabs: [
-      { id: "resumen", label: "Resumen", aliases: ["tarjetas"] },
-      { id: "compromisos", label: "Compromisos", aliases: ["cuotas"] },
-      { id: "prestamos", label: "Préstamos", aliases: ["deudas"] }
-    ]
-  },
-  { id: "metas", label: "Metas", aliases: ["ahorros"] },
   {
     id: "analisis",
     label: "Análisis",
@@ -168,23 +194,55 @@ export const NAVIGATION: readonly RouteDefinition[] = [
   }
 ] as const;
 
+/* Los hashes de la navegación por tipo de dato (identidad ≤ 3.5) que ahora
+ * viven en OTRA ruta. Los alias de arriba resuelven dentro de una misma ruta;
+ * éstos cruzan de ruta, y sin ellos un enlace guardado —o la memoria del
+ * navegador— aterrizaría en Inicio sin decir por qué. La condición de la
+ * identidad pide conservarlos al menos una versión mayor. */
+const LEGACY_REDIRECTS: Record<string, string> = {
+  "ingresos": "movimientos/ingresos",
+  "ingresos/movimientos": "movimientos/ingresos",
+  "ingresos/categorias": "plan/categorias",
+  "ingresos/recurrentes": "plan/recurrentes",
+  "ingresos/recurrencias": "plan/recurrentes",
+  "gastos": "movimientos/gastos",
+  "gastos/movimientos": "movimientos/gastos",
+  "gastos/categorias": "plan/categorias",
+  "gastos/categorias-planes": "plan/categorias",
+  "gastos/categorias-y-planes": "plan/categorias",
+  "gastos/presupuesto": "plan/presupuesto",
+  "gastos/plan": "plan/presupuesto",
+  "gastos/planes": "plan/presupuesto",
+  "gastos/recurrentes": "plan/recurrentes",
+  "gastos/recurrencias": "plan/recurrentes",
+  "cuentas/movimientos": "movimientos/todos",
+  "metas": "plan/metas",
+  "ahorros": "plan/metas",
+  "tarjetas": "deudas/tarjetas",
+  "tarjetas/resumen": "deudas/tarjetas",
+  "tarjetas/compromisos": "deudas/cuotas",
+  "tarjetas/cuotas": "deudas/cuotas",
+  "tarjetas/prestamos": "deudas/prestamos",
+  "overview": "inicio/gasto"
+};
+
 /** Lo que la casa llama distinto. Lo que no está aquí se lee igual que en un
  *  perfil personal, porque la pregunta es la misma. */
 export const SHARED_ROUTE_TITLES: Partial<Record<RouteId, { eyebrow: string; title: string; subtitle: string }>> = {
   cuentas: { eyebrow: "CUENTA COMÚN", title: "La cuenta de la casa", subtitle: "Saldo de la cuenta mancomunada y su caja." },
-  gastos: { eyebrow: "GASTOS", title: "Gastos de la casa", subtitle: "Movimientos y categorías propias de la casa." },
+  movimientos: { eyebrow: "MOVIMIENTOS", title: "Movimientos de la casa", subtitle: "Gastos y aportes de la casa en un solo registro." },
+  plan: { eyebrow: "PLAN", title: "Plan de la casa", subtitle: "Presupuesto y categorías propias de la casa." },
   analisis: { eyebrow: "ANÁLISIS", title: "Análisis de la casa", subtitle: "En qué se fue y a qué ritmo." },
   settings: { eyebrow: "PREFERENCIAS", title: "Ajustes", subtitle: "Reparto, integrantes y respaldos." }
 };
 
 export const ROUTE_TITLES: Record<RouteId, { eyebrow: string; title: string; subtitle: string }> = {
-  overview: { eyebrow: "INICIO", title: "Resumen del mes", subtitle: "Tarjetas, saldos y calendario del mes." },
-  hogar: { eyebrow: "HOGAR", title: "La casa", subtitle: "Qué costó la casa, quién la puso y si está cubierta." },
-  ingresos: { eyebrow: "INGRESOS", title: "Ingresos", subtitle: "Movimientos, categorías y fuentes del mes." },
-  gastos: { eyebrow: "GASTOS", title: "Gastos", subtitle: "Movimientos, categorías y presupuesto mensual." },
-  cuentas: { eyebrow: "CUENTAS", title: "Cuentas", subtitle: "Saldos, disponible real y patrimonio neto." }, // un perfil compartido lo reencuadra en la propia vista
-  tarjetas: { eyebrow: "CRÉDITO", title: "Crédito", subtitle: "Deuda, utilización, cuotas y pagos, sin duplicar el gasto." },
-  metas: { eyebrow: "METAS", title: "Metas", subtitle: "Dinero reservado y apartado por objetivo." },
+  overview: { eyebrow: "INICIO", title: "Tu ciclo", subtitle: "Cuánto va por categoría, qué toca pagar y cuánto debes." },
+  movimientos: { eyebrow: "MOVIMIENTOS", title: "Movimientos", subtitle: "Ingresos, gastos y transferencias en un solo registro." },
+  plan: { eyebrow: "PLAN", title: "Plan", subtitle: "Presupuesto, categorías, lo que se repite y tus metas." },
+  tarjetas: { eyebrow: "DEUDAS", title: "Deudas", subtitle: "Tarjetas, cuotas y préstamos, sin duplicar el gasto." },
+  cuentas: { eyebrow: "CUENTAS", title: "Cuentas y medios", subtitle: "Saldos de tus cuentas y cómo pagas." }, // un perfil compartido lo reencuadra en la propia vista
+  hogar: { eyebrow: "CASA", title: "La casa", subtitle: "Qué costó la casa, quién la puso y si está cubierta." },
   analisis: { eyebrow: "ANÁLISIS", title: "Análisis", subtitle: "Tendencias, composición y proyección." },
   settings: { eyebrow: "PREFERENCIAS", title: "Ajustes", subtitle: "Apariencia, perfiles, teléfono y respaldos." }
 };
@@ -212,19 +270,24 @@ export interface NavigationLocation {
 
 export function serializeNavigation(route: RouteId, subTab?: string): string {
   const definition = routeById.get(route);
-  if (!definition) return "#inicio/tarjetas";
+  if (!definition) return "#inicio/gasto";
   const tab = tabForToken(definition, subTab);
   const routePath = definition.path ?? definition.id;
   return tab ? `#${routePath}/${tab.id}` : `#${routePath}`;
 }
 
 export function parseNavigationHash(hash: string): NavigationLocation {
-  const normalized = hash.trim().replace(/^#/, "");
+  const raw = hash.trim().replace(/^#/, "");
+  const [rawRoute = "", rawTab] = raw.split("/");
+  /* Lo viejo que cambió de ruta. Se busca primero con su pestaña y luego sin
+     ella, así `#gastos/categorias` va a Plan y `#gastos` a Movimientos. */
+  const redirect = (rawTab ? LEGACY_REDIRECTS[`${rawRoute}/${rawTab}`] : undefined) ?? LEGACY_REDIRECTS[rawRoute];
+  const normalized = redirect ?? raw;
   const [routeToken = "", subTabToken] = normalized.split("/");
   const definition = routeByToken.get(routeToken) ?? routeById.get("overview")!;
   const tab = tabForToken(definition, subTabToken);
   const canonicalHash = serializeNavigation(definition.id, tab?.id);
-  const incomingHash = normalized ? `#${normalized}` : "#inicio/tarjetas";
+  const incomingHash = raw ? `#${raw}` : "#inicio/gasto";
   return {
     route: definition.id,
     subTab: tab?.id ?? "",
@@ -244,18 +307,11 @@ export function defaultTabForRoute(route: RouteId): string {
 export function isMonthScoped(route: RouteId, subTab: string): boolean {
   if (route === "overview") return true;
   /* La casa decía «Este mes» sin dejar mirar atrás, y el cierre de ciclo es
-     justo cuando se quiere. Con un plan por ciclo deja de ser opcional: sin
-     selector no hay forma de ver qué se planeó el ciclo pasado ni cómo cerró.
-
-     Aportes estaba fuera «porque su propia pantalla ya la acota», y no la
-     acotaba: mostraba «S/ 1,700.00» sin decir de cuándo, mientras el dato SÍ
-     seguía al mes elegido en las otras pestañas —`householdContributions`
-     recibe el mismo `monthKey`—. O sea que la cifra cambiaba al moverse de
-     mes en otra pestaña y aquí no había ni fecha ni forma de cambiarla. Las
-     cuatro pestañas del hogar hablan del mismo ciclo. */
+     justo cuando se quiere. Las cuatro pestañas del hogar hablan del mismo
+     ciclo (ver la historia en git: Aportes mostraba una cifra sin fecha). */
   if (route === "hogar") return true;
-  if (route === "ingresos") return subTab === "movimientos";
-  if (route === "gastos") return subTab === "movimientos" || subTab === "presupuesto";
+  if (route === "movimientos") return true;
+  if (route === "plan") return subTab === "presupuesto";
   if (route === "analisis") return true;
   return false;
 }
