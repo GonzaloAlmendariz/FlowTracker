@@ -12,7 +12,7 @@ import { Suspense, lazy, useMemo, useState, type ReactNode } from "react";
 import type { ProfileDocument } from "../data/model";
 import { formatMoney } from "../data/money";
 import { dayMonthLabel, monthLabelLong, monthLabelShort, sharePercentLabel } from "../data/format";
-import { financialMonthRange, isWithinRange, todayISO } from "../data/dates";
+import { addDays, addMonths, financialMonthRange, isWithinRange, todayISO } from "../data/dates";
 import {
   activeCurrencies, budgetPulseByGroup, cashTrajectory, categoryConcentration, convertDocumentTo, expenseCoverageTrend, expensesByHour,
   fixedCommitments, goalFundingPace, incomeSourceConcentration, incomeTimingProfile, knownCashEventKindLabel, knownCashForecast,
@@ -620,6 +620,82 @@ const GRAINS: Array<{ value: Grain; label: string }> = [
   { value: "mes", label: "Mes" }
 ];
 
+/* Ingresos hacia arriba y gastos hacia abajo (Gonzalo, 2026-09-22: «los
+ * gastos pueden ser barras hacia abajo y los ingresos hacia arriba, algo más
+ * creativo»). La línea del cero parte el gráfico; encima, lo que entró;
+ * debajo, lo que salió; y un punto por periodo marca el neto, unido por una
+ * línea discontinua. Tocar una columna deja sus cifras escritas debajo —la
+ * cifra nunca depende sólo de la altura de una barra—. SVG propio: no pide
+ * ninguna dependencia. */
+function DivergingBars({ series, currency }: { series: Array<{ label: string; detail: string; income: number; expense: number }>; currency: string }) {
+  const lastActive = series.reduce((found, p, i) => (p.income || p.expense ? i : found), series.length - 1);
+  const [picked, setPicked] = useState<number | null>(null);
+  const selected = picked != null && picked < series.length ? picked : lastActive;
+  const W = 320, H = 196, top = 22, bottom = 22;
+  const plot = H - top - bottom;
+  const maxIn = Math.max(0, ...series.map((p) => p.income));
+  const maxOut = Math.max(0, ...series.map((p) => p.expense));
+  const total = maxIn + maxOut || 1;
+  // Cada lado conserva al menos un cuarto del alto, para que el menor se lea.
+  const upShare = maxIn === 0 ? 0.25 : maxOut === 0 ? 0.75 : Math.min(0.75, Math.max(0.25, maxIn / total));
+  const zero = top + plot * upShare;
+  const upScale = maxIn ? (plot * upShare) / maxIn : 0;
+  const downScale = maxOut ? (plot * (1 - upShare)) / maxOut : 0;
+  const slot = W / Math.max(1, series.length);
+  const barW = Math.min(30, slot * 0.56);
+  const f = (major: number) => formatMoney(Math.round(major * 100), currency);
+  const short = (major: number) => major >= 1000 ? `${(major / 1000).toLocaleString("es-PE", { maximumFractionDigits: 1 })} mil` : Math.round(major).toLocaleString("es-PE");
+  const netY = (net: number) => (net >= 0 ? zero - net * upScale : zero - net * downScale);
+  const cx = (i: number) => slot * i + slot / 2;
+  const r = Math.min(6, barW / 2);
+  const up = (x: number, h: number) => h <= 0 ? "" : `M${x} ${zero} V${zero - h + r} Q${x} ${zero - h} ${x + r} ${zero - h} H${x + barW - r} Q${x + barW} ${zero - h} ${x + barW} ${zero - h + r} V${zero} Z`;
+  const down = (x: number, h: number) => h <= 0 ? "" : `M${x} ${zero} V${zero + h - r} Q${x} ${zero + h} ${x + r} ${zero + h} H${x + barW - r} Q${x + barW} ${zero + h} ${x + barW} ${zero + h - r} V${zero} Z`;
+  const active = series.map((p, i) => ({ p, i })).filter(({ p }) => p.income || p.expense);
+  const netPath = active.map(({ p, i }, k) => `${k ? "L" : "M"}${cx(i).toFixed(1)} ${netY(p.income - p.expense).toFixed(1)}`).join(" ");
+  const sel = series[selected];
+  const net = sel ? sel.income - sel.expense : 0;
+  return (
+    <div className="diverging">
+      <div className="diverging-legend" aria-hidden="true">
+        <span className="is-in">Ingresos</span><span className="is-out">Gastos</span><span className="is-net">Neto</span>
+      </div>
+      <svg className="diverging-svg" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Ingresos hacia arriba y gastos hacia abajo por periodo. ${series.map((p) => `${p.detail}: ingresos ${f(p.income)}, gastos ${f(p.expense)}`).join("; ")}.`}>
+        <defs>
+          <linearGradient id="dv-in" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="var(--color-data-income)" /><stop offset="1" stopColor="var(--color-data-income)" stopOpacity=".55" /></linearGradient>
+          <linearGradient id="dv-out" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="var(--color-data-outflow)" stopOpacity=".55" /><stop offset="1" stopColor="var(--color-data-outflow)" /></linearGradient>
+        </defs>
+        {series.map((p, i) => (
+          <g key={p.label} className={`diverging-col ${i === selected ? "is-selected" : ""}`} onClick={() => setPicked(i)}>
+            <rect className="diverging-hit" x={slot * i + 2} y={top - 16} width={slot - 4} height={plot + 16} rx="8" />
+            <path className="diverging-bar is-in" d={up(cx(i) - barW / 2, p.income * upScale)} fill="url(#dv-in)" />
+            <path className="diverging-bar is-out" d={down(cx(i) - barW / 2, p.expense * downScale)} fill="url(#dv-out)" />
+            {p.income > 0 && <text className="diverging-value" x={cx(i)} y={zero - p.income * upScale - 10} textAnchor="middle">{short(p.income)}</text>}
+            {p.expense > 0 && <text className="diverging-value" x={cx(i)} y={zero + p.expense * downScale + 18} textAnchor="middle">{short(p.expense)}</text>}
+          </g>
+        ))}
+        <line className="diverging-zero" x1="0" x2={W} y1={zero} y2={zero} />
+        {active.length > 1 && <path className="diverging-net" d={netPath} />}
+        {active.map(({ p, i }) => <circle key={p.label} className={`diverging-dot ${i === selected ? "is-selected" : ""}`} cx={cx(i)} cy={netY(p.income - p.expense)} r={i === selected ? 4.5 : 3.2} />)}
+      </svg>
+      <div className="diverging-picker" role="radiogroup" aria-label="Elegir periodo">
+        {series.map((p, i) => (
+          <button key={p.label} type="button" role="radio" aria-checked={i === selected} className={i === selected ? "is-on" : ""} onClick={() => setPicked(i)}>{p.label}</button>
+        ))}
+      </div>
+      {sel && (
+        <section className="diverging-readout" aria-live="polite">
+          <h4>{sel.detail.charAt(0).toUpperCase() + sel.detail.slice(1)}</h4>
+          <dl>
+            <div><dt>Ingresos</dt><dd>{f(sel.income)}</dd></div>
+            <div><dt>Gastos</dt><dd>{f(sel.expense)}</dd></div>
+            <div><dt>Neto</dt><dd className={net >= 0 ? "tone-good" : "tone-bad"}>{net >= 0 ? "+" : "−"}{f(Math.abs(net))}</dd></div>
+          </dl>
+        </section>
+      )}
+    </div>
+  );
+}
+
 /* Lo que faltaba (Gonzalo, 2026-09-22): lo que entra frente a lo que sale,
  * semana a semana y mes a mes, en el resumen de Inicio. */
 export function IncomeVsExpenseReading({ ctx }: { ctx: ReadingContext }) {
@@ -629,18 +705,30 @@ export function IncomeVsExpenseReading({ ctx }: { ctx: ReadingContext }) {
   /* Semana y mes (Gonzalo, 2026-09-22): el detalle por día era ruido; se
      compara por semana del ciclo o mes a mes. */
   const series = grain === "semana"
-      ? Array.from({ length: Math.ceil(daily.length / 7) }, (_, w) => {
-        const chunk = daily.slice(w * 7, w * 7 + 7);
-        return { label: `S${w + 1}`, detail: `la semana ${w + 1}`, income: chunk.reduce((s, p) => s + p.income, 0), expense: chunk.reduce((s, p) => s + p.expense, 0) };
-      })
-      : displayTrendWindow(ctx.doc, ctx.monthKey, "semester", undefined, ctx.cur).points.map((p) => ({ label: p.month, detail: p.detail ?? p.month, income: p.income, expense: p.expense }));
+      ? (() => {
+        /* Cada semana dice de qué día a qué día va (Gonzalo: «más que semana 1
+           o semana 2, de qué día a qué día del mes»). */
+        const cycle = financialMonthRange(ctx.monthKey, ctx.doc.preferences.startDayOfMonth ?? 1);
+        return Array.from({ length: Math.ceil(daily.length / 7) }, (_, w) => {
+          const chunk = daily.slice(w * 7, w * 7 + 7);
+          const from = addDays(cycle.startDate, w * 7);
+          const toRaw = addDays(from, 6);
+          const to = toRaw > cycle.endDate ? cycle.endDate : toRaw;
+          const d = (iso: string) => String(Number(iso.slice(8, 10)));
+          return { label: from === to ? d(from) : `${d(from)}–${d(to)}`, detail: from === to ? `El ${dayMonthLabel(from)}` : `Del ${dayMonthLabel(from)} al ${dayMonthLabel(to)}`, income: chunk.reduce((s, p) => s + p.income, 0), expense: chunk.reduce((s, p) => s + p.expense, 0) };
+        });
+      })()
+      : (() => {
+        const points = displayTrendWindow(ctx.doc, ctx.monthKey, "semester", undefined, ctx.cur).points;
+        return points.map((p, i) => ({ label: p.month, detail: monthName(addMonths(`${ctx.monthKey}-01`, i - (points.length - 1)).slice(0, 7)), income: p.income, expense: p.expense }));
+      })();
   const income = series.reduce((s, p) => s + p.income, 0);
   const expense = series.reduce((s, p) => s + p.expense, 0);
   const active = series.filter((p) => p.income || p.expense);
   const ahead = active.filter((p) => p.income > p.expense).length;
   const peak = series.reduce<(typeof series)[number] | undefined>((top, p) => (!top || p.expense > top.expense ? p : top), undefined);
   const conclusion = !active.length ? "Sin ingresos ni gastos en este periodo."
-    : grain === "semana" ? `Los ingresos superaron a los gastos en ${ahead} de ${active.length} ${active.length === 1 ? "semana" : "semanas"}; la de mayor gasto fue ${peak?.detail}, con ${f(peak?.expense ?? 0)}.`
+    : grain === "semana" ? `Los ingresos superaron a los gastos en ${ahead} de ${active.length} ${active.length === 1 ? "semana" : "semanas"}; la de mayor gasto fue la semana ${peak?.detail.charAt(0).toLowerCase()}${peak?.detail.slice(1)}, con ${f(peak?.expense ?? 0)}.`
     : `Los ingresos superaron a los gastos en ${ahead} de ${active.length} ${active.length === 1 ? "mes" : "meses"}; en total, ${f(income)} de ingresos frente a ${f(expense)} de gastos.`;
   return (
     <ChartPanel className="reading-wide income-vs-expense" title="Ingresos frente a gastos" conclusion={conclusion}
@@ -651,8 +739,7 @@ export function IncomeVsExpenseReading({ ctx }: { ctx: ReadingContext }) {
           ))}
         </div>
       )}>
-      {<BarDuo unit={ctx.unit} a={series.map((p) => p.income)} b={series.map((p) => p.expense)} labels={series.map((p) => p.label)} aLabel="Ingresos" bLabel="Gastos"
-            aColor="var(--color-data-income)" bColor="var(--color-data-outflow)" aClass="lg-weekly-income" bClass="lg-weekly-expense" />}
+      <DivergingBars series={series} currency={ctx.cur} />
     </ChartPanel>
   );
 }
