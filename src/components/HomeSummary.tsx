@@ -14,7 +14,7 @@
  * de siempre (`cardViews`, `cardDebtTrend`, `accountBalance`, `readings`). */
 
 import { useMemo, useState, type CSSProperties, type ReactNode } from "react";
-import { addMonths, dayInMonthOf, monthKeyOf, todayISO } from "../data/dates";
+import { addMonths, financialMonthKeyOf, financialMonthRange, todayISO } from "../data/dates";
 import { formatMoney, NO_FIGURE } from "../data/money";
 import { dayMonthLabel, monthLabelShort } from "../data/format";
 import type { ProfileDocument } from "../data/model";
@@ -63,22 +63,28 @@ export function TrendArea({ points, tone = "neutral", label }: { points: TrendPo
   );
 }
 
-export const monthEnds = (today: string, months = 6) => Array.from({ length: months }, (_, index) => {
-  const i = months - 1 - index;
-  const date = addMonths(today, -i);
-  return { label: monthLabelShort(monthKeyOf(date)), asOf: i === 0 ? today : dayInMonthOf(date, 31) };
-});
+/** Los cierres de los últimos ciclos: el «mes» de la app es el ciclo que el
+ *  usuario declara, no el mes calendario. El ciclo actual cierra hoy. */
+export const monthEnds = (today: string, months = 6, startDay = 1) => {
+  const current = financialMonthKeyOf(today, startDay);
+  return Array.from({ length: months }, (_, index) => {
+    const back = months - 1 - index;
+    const key = addMonths(`${current}-01`, -back).slice(0, 7);
+    const end = financialMonthRange(key, startDay).endDate;
+    return { label: monthLabelShort(key), month: key, asOf: back === 0 || end > today ? today : end };
+  });
+};
 
 export const changeSentence = (points: TrendPoint[], currency: string, subject: string, upIsGood: boolean): { text: string; tone: "good" | "bad" | "neutral" } => {
   if (points.length === 0) return { text: `${subject}: aún sin registros.`, tone: "neutral" };
-  if (points.length < 2) return { text: `${subject} es de ${formatMoney(points[0].minor, currency)}; desde el próximo mes se verá cómo cambia.`, tone: "neutral" };
+  if (points.length < 2) return { text: `${subject} es de ${formatMoney(points[0].minor, currency)}; desde el próximo ciclo se verá cómo cambia.`, tone: "neutral" };
   const first = points[0].minor;
   const last = points.at(-1)!.minor;
   const delta = last - first;
-  if (delta === 0) return { text: `${subject} está igual que hace ${points.length - 1} meses.`, tone: "neutral" };
+  if (delta === 0) return { text: `${subject} está igual que hace ${points.length - 1} ${points.length - 1 === 1 ? "ciclo" : "ciclos"}.`, tone: "neutral" };
   const up = delta > 0;
   return {
-    text: `${subject} ${up ? "subió" : "bajó"} ${formatMoney(Math.abs(delta), currency)} en ${points.length - 1} meses.`,
+    text: `${subject} ${up ? "subió" : "bajó"} ${formatMoney(Math.abs(delta), currency)} en ${points.length - 1} ${points.length - 1 === 1 ? "ciclo" : "ciclos"}.`,
     tone: up === upIsGood ? "good" : "bad"
   };
 };
@@ -169,7 +175,7 @@ export function HomeSummary({ doc, monthKey, categories, onNavigate, onAdd }: {
   let body: ReactNode;
   if (card) {
     // Sólo desde que la tarjeta existe: antes no había deuda de cero, no había tarjeta.
-    const trend = cardDebtTrend(doc, card.id, 6, today, card.currency).filter((t) => t.month >= card.openingAsOf.slice(0, 7)).map((t) => ({ label: monthLabelShort(t.month), minor: t.minor }));
+    const trend = cardDebtTrend(doc, card.id, 6, today, card.currency).filter((t) => t.month >= financialMonthKeyOf(card.openingAsOf, doc.preferences.startDayOfMonth ?? 1)).map((t) => ({ label: monthLabelShort(t.month), minor: t.minor }));
     const change = changeSentence(trend, card.currency, "Tu deuda", false);
     const scoped = debtReading(doc, today, card.id);
     const next = upcomingPayments(doc, today, 45).filter((p) => p.kind === "tarjeta" && p.sourceId === card.id);
@@ -199,7 +205,7 @@ export function HomeSummary({ doc, monthKey, categories, onNavigate, onAdd }: {
       </>
     );
   } else if (acct) {
-    const trend = monthEnds(today).filter((m) => m.asOf.slice(0, 7) >= acct.openingAsOf.slice(0, 7)).map((m) => ({ label: m.label, minor: accountBalance(doc, acct.id, m.asOf) }));
+    const trend = monthEnds(today, 6, doc.preferences.startDayOfMonth ?? 1).filter((m) => m.asOf >= acct.openingAsOf).map((m) => ({ label: m.label, minor: accountBalance(doc, acct.id, m.asOf) }));
     const change = changeSentence(trend, acct.currency, "Tu saldo", true);
     const inMinor = earn.totalMinor;
     const outMinor = spend.totalMinor;
