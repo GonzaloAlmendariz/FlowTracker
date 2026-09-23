@@ -13,7 +13,7 @@
 import { useMemo, useState } from "react";
 import { categoryReading, debtReading, upcomingPayments, type CategoryReading, type ReadingScope, type UpcomingPayment } from "../data/readings";
 import { liquidBalancesByCurrency } from "../data/selectors";
-import { CardCarousel } from "./CardCarousel";
+import { ScopeChips, paymentBadge, scopeOptions } from "./HomeSummary";
 import { factOr, formatMoney } from "../data/money";
 import { dayMonthLabel } from "../data/format";
 import { financialMonthRange, todayISO } from "../data/dates";
@@ -134,13 +134,10 @@ export function Home({ lens, doc, monthKey, transactions, categories, onNavigate
     <div className="domain-view home-task" id="home-panel" role="tabpanel" aria-label={`Inicio · ${lens === "ingreso" ? "Ingreso" : "Gasto"}`}>
       <div className="home-task-grid">
         <div className="home-task-viewer">
-          {/* Con la lente Ingreso el visor muestra sólo cuentas: una tarjeta de
-              crédito no recibe ingresos, y filtrar por ella contestaba una
-              pregunta que no existe (Gonzalo, 2026-09-22). La `key` por lente
-              vuelve a «Todas» al cambiarla, para que nunca quede al frente
-              algo que la otra lente no tiene. */}
-          <CardCarousel key={kind} doc={doc} onAdd={onAdd} bare onActiveChange={setScopeKey} only={kind === "income" ? "accounts" : undefined}
-            allItem={{ title: "Cuentas y tarjetas", sub: "Todas", metrics: [{ label: "Tienes", value: formatMoney(liquid, BASE) }, { label: "Debes", value: formatMoney(owed, BASE) }] }} />
+          {/* En Gasto e Ingreso el filtro es una fila de fichas; el visor vive en
+              Resumen. Con Ingreso sólo cuentas: una tarjeta de crédito no
+              recibe ingresos. */}
+          <ScopeChips options={scopeOptions(doc, kind === "income")} value={scopeKey} onChange={setScopeKey} />
         </div>
         <div className="home-task-main">
           <Block label={title} value={String(factOr(reading.totalMinor !== 0, formatMoney(reading.totalMinor, BASE)))} reference={reading.totalMinor !== 0 || reading.comparable ? cycleReference(reading) : { missing: kind === "income" ? "aún no entra nada en este ciclo" : "aún no hay gasto en este ciclo" }} onOpen={() => setCycleOpen(true)}>
@@ -168,7 +165,7 @@ export function Home({ lens, doc, monthKey, transactions, categories, onNavigate
             </PanelHeading>
             <div className="panel-body">
               {payments.length
-                ? <ul className="task-row-list">{payments.slice(0, 4).map((p) => <PaymentRow key={p.id} payment={p} onOpen={() => onPayment(p)} />)}</ul>
+                ? <ul className="task-row-list">{payments.slice(0, 4).map((p) => <PaymentRow key={p.id} payment={p} badge={paymentBadge(doc, p)} onOpen={() => onPayment(p)} />)}</ul>
                 : <p className="home-task-note">Nada con fecha en los próximos 30 días.</p>}
             </div>
           </DomainPanel>
@@ -187,10 +184,6 @@ export function Home({ lens, doc, monthKey, transactions, categories, onNavigate
           </div>
         </DomainPanel>
 
-        <button type="button" className="home-task-analysis" onClick={() => onNavigate("analisis")}>
-          <span><strong>Lecturas detalladas</strong><small>Tendencias, flujo de caja y reportes, mientras pasan a cada sección</small></span>
-          <IconOpen size={16} aria-hidden="true" />
-        </button>
       </div>
 
       <DetailSheet open={cycleOpen} title={title} onClose={() => setCycleOpen(false)}>
@@ -208,7 +201,7 @@ export function Home({ lens, doc, monthKey, transactions, categories, onNavigate
 
       <DetailSheet open={paymentsOpen} title="Próximos pagos" onClose={() => setPaymentsOpen(false)}>
         <p className="detail-conclusion">{paymentsConclusion(payments)}</p>
-        <ul className="task-row-list">{payments.map((p) => <PaymentRow key={p.id} payment={p} onOpen={() => { setPaymentsOpen(false); onPayment(p); }} />)}</ul>
+        <ul className="task-row-list">{payments.map((p) => <PaymentRow key={p.id} payment={p} badge={paymentBadge(doc, p)} onOpen={() => { setPaymentsOpen(false); onPayment(p); }} />)}</ul>
       </DetailSheet>
     </div>
   );

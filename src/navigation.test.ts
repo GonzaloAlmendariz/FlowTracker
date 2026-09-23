@@ -8,8 +8,9 @@ describe("navigation contract (identidad 4.1.0)", () => {
   });
 
   it.each([
-    ["", "overview", "gasto", "#inicio/gasto"],
-    ["#inicio", "overview", "gasto", "#inicio/gasto"],
+    ["", "overview", "resumen", "#inicio/resumen"],
+    ["#inicio", "overview", "resumen", "#inicio/resumen"],
+    ["#inicio/gasto", "overview", "gasto", "#inicio/gasto"],
     ["#inicio/ingreso", "overview", "ingreso", "#inicio/ingreso"],
     ["#inicio/calendario", "overview", "calendario", "#inicio/calendario"],
     ["#movimientos", "movimientos", "todos", "#movimientos/todos"],
@@ -24,7 +25,7 @@ describe("navigation contract (identidad 4.1.0)", () => {
     ["#settings/respaldo", "settings", "datos-respaldo", "#settings/datos-respaldo"],
     ["#analisis/lectura", "analisis", "indicadores", "#analisis/indicadores"],
     ["#analisis/reportes", "analisis", "reportes", "#analisis/reportes"],
-    ["#desconocido/lo-que-sea", "overview", "gasto", "#inicio/gasto"]
+    ["#desconocido/lo-que-sea", "overview", "resumen", "#inicio/resumen"]
   ])("resuelve %s a su destino canónico", (hash, route, subTab, canonicalHash) => {
     expect(parseNavigationHash(hash)).toMatchObject({ route, subTab, canonicalHash });
   });
@@ -33,8 +34,8 @@ describe("navigation contract (identidad 4.1.0)", () => {
      nueva al menos una versión mayor. Un enlace guardado no puede aterrizar en
      Inicio sin decir por qué. */
   it.each([
-    ["#inicio/tarjetas", "overview", "gasto"],
-    ["#overview", "overview", "gasto"],
+    ["#inicio/tarjetas", "overview", "resumen"],
+    ["#overview", "overview", "resumen"],
     ["#gastos", "movimientos", "gastos"],
     ["#gastos/movimientos", "movimientos", "gastos"],
     ["#ingresos", "movimientos", "ingresos"],

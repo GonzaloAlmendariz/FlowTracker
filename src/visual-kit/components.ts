@@ -45,6 +45,7 @@ export type { AnalysisDebtHealthRow, AnalysisForecastEventRow, AnalysisInsightIt
 /* Navegación por tarea (identidad 4.1.0): la app consume Inicio, Movimientos,
    la carcasa nueva y Recurrentes por esta frontera, como todo lo demás. */
 export { Home } from "../components/Home";
+export { HomeSummary, TrendArea, ScopeChips } from "../components/HomeSummary";
 export { MovementsView } from "../components/Movements";
 export { NavDrawer, FloatingAdd, type TouchBarItem, type DrawerItem } from "../components/ShellPrimitives";
 export { RecurrencesView } from "../components/Recurrences";
