@@ -36,7 +36,7 @@ import { backfillDocument, bootstrap, freshProfileDocument } from "../data/migra
 import { LocalStorageAdapter, Repository, type StorageAdapter } from "../data/repository";
 import { validateAccountHolders, validateDocumentIntegrity, validateMovement, validateProfileAccountHolders, type MovementInput } from "../data/validate";
 import { availableReal, cardCurrencies, cardDebt, goalReserved, householdCommonAccountId, loanBalance } from "../data/selectors";
-import { financialMonthKeyOf, todayISO } from "../data/dates";
+import { financialMonthKeyOf, isValidISODate, todayISO } from "../data/dates";
 import type { Minor } from "../data/money";
 import { mergeDocuments } from "../sync/merge";
 
@@ -626,6 +626,19 @@ export class FlowStore {
     if (!check.ok) return this.reject(check.errors[0]);
     const t = now();
     return this.commit({ ...doc, movements: [{ ...movement, id: uid("mov"), createdAt: t, updatedAt: t } as unknown as Movement, ...doc.movements] });
+  }
+
+  /* Dar por cerrada una fecha de un gasto fijo SIN registrar gasto: «este mes
+     no tocaba», o se pagó por fuera. Sin esto la única forma de callar un
+     aviso de atraso era inventar un gasto, y el aviso ya no se apaga solo. */
+  skipRecurrence(input: { ruleId: string; date: string }): boolean {
+    const doc = this.snapshot.document;
+    const rule = doc.recurringRules.find((candidate) => candidate.id === input.ruleId && candidate.deletedAt == null);
+    if (!rule) return this.reject("Esa regla ya no existe.");
+    if (!isValidISODate(input.date)) return this.reject("Esa fecha no es válida.");
+    if ((rule.skippedDates ?? []).includes(input.date)) return this.reject("Esa fecha ya estaba omitida.");
+    const skippedDates = [...(rule.skippedDates ?? []), input.date].sort();
+    return this.commit({ ...doc, recurringRules: doc.recurringRules.map((r) => (r.id === rule.id ? { ...r, skippedDates, updatedAt: now() } : r)) });
   }
 
   // The household cash box: the anchor a member-advanced expense is charged against.

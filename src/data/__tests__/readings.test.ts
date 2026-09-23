@@ -145,7 +145,7 @@ describe("upcomingPayments — qué toca pagar pronto", () => {
       creditCards: [card("Visa", { closingDay: 15, dueDay: 5 })],
       loans: [loan],
       recurringRules: [
-        rule({ id: "agua", label: "Agua", amountMinor: sol(70), dueDay: 25, categoryId: "services" }),
+        rule({ id: "agua", label: "Agua", amountMinor: sol(70), dueDay: 25, categoryId: "services", startDate: "2026-09-01" }),
         rule({ id: "netflix", label: "Netflix", amountMinor: sol(45), dueDay: 22, paymentMethod: "credit", cardId: "Visa", accountId: undefined, categoryId: "fun" })
       ],
       movements: [expense({ amountMinor: sol(300), date: "2026-09-10", paymentMethod: "credit", cardId: "Visa", categoryId: "food" })]

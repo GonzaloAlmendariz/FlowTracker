@@ -29,7 +29,7 @@ type Member = { id: string; name: string };
 const inCycle = (doc: ProfileDocument, monthKey: string, date: string) => isWithinRange(date, financialMonthRange(monthKey, doc.preferences.startDayOfMonth ?? 1));
 const initials = (name: string) => name.trim().split(/\s+/).map((part) => part[0] ?? "").join("").slice(0, 2).toUpperCase() || "·";
 
-export interface HouseholdDueRow { id: string; label: string; amountMinor: number; dueOn: string; overdue: boolean; daysAway: number; postable: boolean }
+export interface HouseholdDueRow { id: string; label: string; amountMinor: number; dueOn: string; overdue: boolean; daysAway: number; postable: boolean; missedCount: number }
 export interface HouseholdChannelRow { id: string; label: string; ownerName: string; pendingMinor: number; spentMinor: number }
 
 export interface HouseholdSummaryProps {
@@ -93,7 +93,7 @@ export function HouseholdSummary(props: HouseholdSummaryProps) {
   const activeRows = reading.rows.filter((row) => row.amountMinor > 0 || (row.budgetMinor ?? 0) > 0);
 
   const payRows = [
-    ...props.dues.map((due) => ({ key: `due:${due.id}`, date: due.dueOn, label: due.label, detail: due.overdue ? "vencido, sin registrar" : due.daysAway === 0 ? "vence hoy" : `en ${due.daysAway} ${due.daysAway === 1 ? "día" : "días"}`, amountMinor: due.amountMinor, late: due.overdue, open: () => setDueOpen(due.id) })),
+    ...props.dues.map((due) => ({ key: `due:${due.id}`, date: due.dueOn, label: due.label, detail: due.overdue ? `atrasado, sin registrar${due.missedCount > 1 ? ` · ${due.missedCount} fechas` : ""}` : due.daysAway === 0 ? "vence hoy" : `en ${due.daysAway} ${due.daysAway === 1 ? "día" : "días"}`, amountMinor: due.amountMinor, late: due.overdue, open: () => setDueOpen(due.id) })),
     ...props.channels.filter((channel) => channel.pendingMinor > 0).map((channel) => ({ key: `card:${channel.id}`, date: "", label: channel.label, detail: `tarjeta de ${channel.ownerName}`, amountMinor: channel.pendingMinor, late: false, open: () => setChannelOpen(channel.id) }))
   ];
 
@@ -281,6 +281,16 @@ function PostDue({ due, currency, onDone }: { due: HouseholdDueRow; currency: st
           <button type="submit" className="button-primary">Registrar este gasto</button>
         </form>
       ) : <p className="detail-note">Para registrarlo desde aquí, el gasto fijo necesita su categoría y su medio de pago (en Acuerdos).</p>}
+      {/* Cerrar la fecha sin gasto: «este mes no tocaba» o se pagó por fuera.
+          Sin esto el aviso de atraso no tiene salida que no sea inventar un gasto. */}
+      <p className="detail-note">
+        ¿No tocaba o se pagó por fuera?{" "}
+        <button type="button" className="text-button" onClick={() => {
+          if (!store.skipRecurrence({ ruleId: due.id, date: due.dueOn })) { setError(store.getSnapshot().notice?.message ?? "No se pudo omitir esa fecha."); return; }
+          onDone();
+        }}>Omitir esta fecha</button>
+      </p>
+      {!due.postable && error && <p className="due-post-error" role="alert">{error}</p>}
     </section>
   );
 }

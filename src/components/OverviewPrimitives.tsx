@@ -387,7 +387,7 @@ export interface DueRow {
 // Named for what it shows and not for who owns it: a recurring rule is not a
 // household idea. The same list answers "what does the house owe this week" and
 // "what do I owe this week", and the label is the only difference.
-export function UpcomingDues({ rows, ariaLabel, onPost }: {
+export function UpcomingDues({ rows, ariaLabel, onPost, onSkip }: {
   rows: readonly DueRow[];
   /** Whose payments these are, said in full ("Pagos de la casa", "Tus pagos"):
    *  "Pagos de " + a name does not compose in Spanish for the first person. */
@@ -396,6 +396,9 @@ export function UpcomingDues({ rows, ariaLabel, onPost }: {
    *  did not parse, or the store refused it. The message belongs beside the field
    *  that produced it, not in a notice somewhere else on the page. */
   onPost?: (ruleId: string, amount: string) => string | undefined;
+  /** Da la fecha por cerrada sin registrar gasto («no tocaba», «se pagó por
+   *  fuera»). Mismo contrato que `onPost`: nada, o por qué no se pudo. */
+  onSkip?: (ruleId: string) => string | undefined;
 }) {
   /* Drafts live here and not in the row, because a row is recomputed from the
    * document on every keystroke: keeping the typed amount in the data would make it
@@ -403,9 +406,19 @@ export function UpcomingDues({ rows, ariaLabel, onPost }: {
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [errors, setErrors] = useState<Record<string, string>>({});
   if (rows.length === 0) return null;
+  /* Omitir no escribe plata, así que pesa menos que «Registrar este gasto»:
+     un enlace, no un botón. Nombre propio por fila para que un lector de
+     pantalla no oiga cinco «Omitir esta fecha» iguales. */
+  const skipButton = (row: DueRow) => onSkip && (
+    <button type="button" className="text-button" aria-label={`Omitir esta fecha de ${row.label}`} onClick={() => {
+      const failure = onSkip(row.id);
+      if (failure) setErrors((current) => ({ ...current, [row.id]: failure }));
+    }}>Omitir esta fecha</button>
+  );
   return (
     <section className="paper-section household-dues" aria-label={ariaLabel}>
-      <SectionHeading eyebrow="FECHAS" title="Lo que viene" />
+      {/* Con algo atrasado, «Lo que viene» describía mal lo primero de la lista. */}
+      <SectionHeading eyebrow="FECHAS" title={rows.some((row) => row.overdue) ? "Por confirmar" : "Lo que viene"} />
       <ul className="dues-list">
         {rows.map((row) => (
           <li key={row.id} className={row.overdue ? "is-overdue" : ""}>
@@ -441,6 +454,13 @@ export function UpcomingDues({ rows, ariaLabel, onPost }: {
                   setErrors((current) => { const next = { ...current }; delete next[row.id]; return next; });
                   setDrafts((current) => { const next = { ...current }; delete next[row.id]; return next; });
                 }}>Registrar este gasto</button>
+                {skipButton(row)}
+                {errors[row.id] && <small className="due-post-error" role="alert">{errors[row.id]}</small>}
+              </div>
+            )}
+            {onSkip && !(onPost && row.postable) && (
+              <div className="due-post">
+                {skipButton(row)}
                 {errors[row.id] && <small className="due-post-error" role="alert">{errors[row.id]}</small>}
               </div>
             )}

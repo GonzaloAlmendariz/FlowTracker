@@ -933,7 +933,7 @@ function Household({ tab, doc, monthKey, members, onNavigateTab, onAdd }: { tab:
          no se avisa como vencida. */
       dues={dues.filter((due) => !plan.lines.some((line) => line.ruleId === due.ruleId && !line.included)).map((due) => {
         const rule = doc.recurringRules.find((candidate) => candidate.id === due.ruleId);
-        return { id: due.ruleId, label: due.label, amountMinor: due.amountMinor, dueOn: due.dueOn, overdue: due.overdue, daysAway: due.daysAway, postable: Boolean(rule?.categoryId && rule?.paymentMethod) };
+        return { id: due.ruleId, label: due.label, amountMinor: due.amountMinor, dueOn: due.dueOn, overdue: due.overdue, daysAway: due.daysAway, missedCount: due.missedCount, postable: Boolean(rule?.categoryId && rule?.paymentMethod) };
       })}
       channels={cardChannels.map((channel) => ({ id: channel.key, label: channel.label, ownerName: nameOf.get(channel.ownerProfileId) ?? "un integrante", pendingMinor: channel.pendingMinor, spentMinor: channel.spentMinor }))}
       onNavigateTab={onNavigateTab}

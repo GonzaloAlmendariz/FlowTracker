@@ -1798,7 +1798,15 @@ export interface UpcomingDue {
   amountMinor: Minor;
   daysAway: number; // negative when the date already passed
   overdue: boolean; // past its date and nothing recorded against it
+  /** Cuántas fechas de esta regla pasaron sin confirmarse, contando ésta. */
+  missedCount: number;
 }
+
+/* Hasta dónde se mira hacia atrás buscando fechas sin confirmar: dos ciclos.
+ * Sin tope, una regla antigua que nunca se registró desde la app llenaría la
+ * lista de meses que ya nadie puede arreglar; con el de antes (14 días) un
+ * pago atrasado dejaba de avisarse justo cuando más importaba. */
+const DUES_LOOKBACK_DAYS = 62;
 
 // What the house has coming up, and what already passed without anybody recording it.
 // Built on `RecurringRule`, which is the expectation layer and posts nothing on its own:
@@ -1838,23 +1846,15 @@ export const upcomingDues = (
   doc: ProfileDocument,
   today = todayISO(),
   daysAhead = 7,
-  graceDays = 3,
-  overdueDays = 14
+  graceDays = 3
 ): UpcomingDue[] => {
   const horizon = addDays(today, daysAhead);
+  const floor = addDays(today, -DUES_LOOKBACK_DAYS);
+  const startDay = doc.preferences.startDayOfMonth ?? 1;
   const out: UpcomingDue[] = [];
   for (const rule of (doc.recurringRules ?? []).filter(isLive)) {
     if (rule.type !== "expense") continue;
-    const dates = recurringOccurrenceDates(rule, horizon);
-    const dueOn = dates.at(-1);
-    if (!dueOn) continue;
-    // Without a floor this reaches back to LAST cycle's date and reports a bill that was
-    // paid a month ago as pending. Past `overdueDays` we stay quiet on purpose: something
-    // three weeks late was either handled outside the app or matched loosely and missed,
-    // and a wrong "sin pagar" costs more trust than a missing reminder.
-    if (compareISO(dueOn, addDays(today, -overdueDays)) < 0) continue;
-    const from = addDays(dueOn, -graceDays);
-    const to = addDays(dueOn, graceDays);
+    const skipped = new Set(rule.skippedDates ?? []);
     /* Tres pruebas de que ya se pagó, en orden de confianza.
      *
      * 1. Un gasto ATADO a la regla lo dice explícitamente, sea cual sea su monto
@@ -1869,18 +1869,33 @@ export const upcomingDues = (
      *    falso cuesta más confianza que no avisar.
      * 3. El mismo monto cerca de la fecha, para el pago anotado a mano sin
      *    categoría ni vínculo.
+     * Y una cuarta que no es prueba de pago sino decisión: la fecha que alguien
+     * omitió a mano (`skippedDates`).
      */
-    const cycle = financialMonthRange(financialMonthKeyOf(dueOn, doc.preferences.startDayOfMonth ?? 1), doc.preferences.startDayOfMonth ?? 1);
-    /* Las dos primeras pruebas viven en `movementsMeetingRule`, compartidas
-       con el plan del hogar: tenerlas por duplicado fue lo que hizo que las
-       dos pantallas contestaran distinto. La tercera es de aquí. */
-    const met = movementsMeetingRule(doc, rule, cycle).length > 0
-      || liveMovements(doc).some((m) => m.kind === "expense"
+    const confirmed = (dueOn: string): boolean => {
+      if (skipped.has(dueOn)) return true;
+      const cycle = financialMonthRange(financialMonthKeyOf(dueOn, startDay), startDay);
+      /* Las dos primeras pruebas viven en `movementsMeetingRule`, compartidas
+         con el plan del hogar: tenerlas por duplicado fue lo que hizo que las
+         dos pantallas contestaran distinto. La tercera es de aquí. */
+      if (movementsMeetingRule(doc, rule, cycle).length > 0) return true;
+      const from = addDays(dueOn, -graceDays);
+      const to = addDays(dueOn, graceDays);
+      return liveMovements(doc).some((m) => m.kind === "expense"
         && m.amountMinor === rule.amountMinor && compareISO(m.date, from) >= 0 && compareISO(m.date, to) <= 0);
-    if (met) continue;
+    };
+    /* Una regla no postea nada sola: cada fecha espera que alguien la
+     * confirme, y la que pasó sin confirmarse se sigue avisando como atrasada
+     * hasta que se registre o se omita. Una sola fila por regla —la fecha MÁS
+     * ANTIGUA sin confirmar, con cuántas lleva— para que el aviso de hoy no se
+     * esconda detrás de la fecha del mes que viene (lo que pasaba en Inicio,
+     * que mira 30 días adelante) y para no repetir la misma regla. */
+    const dates = recurringOccurrenceDates(rule, horizon).filter((date) => compareISO(date, floor) >= 0);
+    const missed = dates.filter((date) => compareISO(date, today) < 0 && !confirmed(date));
+    const dueOn = missed[0] ?? dates.find((date) => compareISO(date, today) >= 0 && !confirmed(date));
+    if (!dueOn) continue;
     const daysAway = Math.round((localNoon(dueOn).getTime() - localNoon(today).getTime()) / 86_400_000);
-    if (daysAway > daysAhead) continue;
-    out.push({ ruleId: rule.id, label: rule.label, dueOn, amountMinor: rule.amountMinor, daysAway, overdue: daysAway < 0 });
+    out.push({ ruleId: rule.id, label: rule.label, dueOn, amountMinor: rule.amountMinor, daysAway, overdue: daysAway < 0, missedCount: missed.length });
   }
   return out.sort((a, b) => compareISO(a.dueOn, b.dueOn));
 };
