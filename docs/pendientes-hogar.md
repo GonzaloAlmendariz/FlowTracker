@@ -17,10 +17,12 @@ Gates al cerrar: `npm test` **582/582** · `qa:house` · `qa:a11y` · `qa:behavi
       previo, y esa es una puerta humana: la apruebas tú. La infraestructura ya existe
       (relay Cloudflare, D1, tres e2e escritos). El modelo del hogar se diseñó para
       aguantarla sin rehacerse.
-- [ ] **¿Ocultar Crédito en un perfil compartido?** Hoy muestra ceros: por diseño las
+- [x] **¿Ocultar Crédito en un perfil compartido?** Hecho (`9c6371b`): la casa ya no
+      hereda Deudas; ver `SHARED_NAVIGATION` en `src/navigation.ts`. Hoy muestra ceros: por diseño las
       tarjetas viven en el libro de cada miembro. Ocultarla cambia
       `architecture.navigation` → pasa por `create-app-identity` y por ti.
-- [ ] **¿Ocultar Ingresos en un perfil compartido?** Una casa no cobra sueldo; lo que le
+- [x] **¿Ocultar Ingresos en un perfil compartido?** Hecho (`9c6371b`): la casa recibe
+      aportes en Casa › Aportes y sus movimientos son uno solo. Una casa no cobra sueldo; lo que le
       entra son aportes, que ya tienen su sitio en Hogar. Mismo caso: toca la identidad.
 - [ ] **El `manifest_hash` de `identity.json` no es reproducible.** Probé cinco recetas
       contra el hash declarado y ninguna lo reproduce. Se puede comprobar que artefactos y
@@ -73,7 +75,9 @@ Gates al cerrar: `npm test` **582/582** · `qa:house` · `qa:a11y` · `qa:behavi
       Nada que arreglar en el proyecto; lo que queda es la instrumentación del `catch`.
 - [x] **`householdCoverage` y `householdCardId`** — borradas (`9194b2b`). No eran
       respaldo de nada: medido, ningún código las llamaba; sólo sus propias pruebas.
-- [ ] **Una casa todavía puede recibir una tarjeta de crédito.** Hallazgo del
+- [x] **Una casa todavía puede recibir una tarjeta de crédito.** Cerrado (`82a1a6c`):
+      `upsertCard` rechaza una tarjeta NUEVA en un perfil compartido y la UI no ofrece
+      «Nueva tarjeta»; editar las que ya existían sigue permitido. Hallazgo del
       2026-09-19: el store no lo impide y Crédito ofrece «Nueva tarjeta» en un perfil
       compartido, pese a que ADR-0009 dice que las tarjetas viven en el libro de cada
       miembro. No lo bloqueé por mi cuenta porque es la misma decisión que ya te espera

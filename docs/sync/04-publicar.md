@@ -40,6 +40,29 @@ guardas el código de recuperación.
 
 El paso 2 se corre una sola vez, y sólo si la base está vacía.
 
+## Publicar desde la nube, sin la laptop
+
+`.github/workflows/deploy.yml` hace los pasos 2 y 4 en GitHub Actions: instala,
+corre `npm test`, construye, valida en seco, aplica las migraciones D1 que
+falten y publica. Se lanza a mano en **Actions › Publicar en Cloudflare › Run
+workflow** (también desde el teléfono), con la opción «En seco» para probar
+sin publicar. No corre en cada push, a propósito.
+
+Necesita tres secretos del repositorio (Settings › Secrets and variables ›
+Actions), una sola vez:
+
+- `CLOUDFLARE_API_TOKEN` — un token creado en el panel de Cloudflare (My
+  Profile › API Tokens) con la plantilla «Edit Cloudflare Workers» más
+  permiso **D1 · Edit**.
+- `CLOUDFLARE_ACCOUNT_ID` — el id de la cuenta (panel de Workers, columna
+  derecha).
+- `WRANGLER_JSONC` — el contenido entero del `wrangler.jsonc` local. El archivo
+  sigue fuera de Git; el secreto es la misma copia, y así lo que se publica
+  desde aquí es idéntico a lo que se publica desde la laptop.
+
+Los pasos 1 y 3 no cambian: el secreto `SYNC_PROVISIONING_SECRET` (y
+`MAIL_API_KEY`) vive en Cloudflare y un deploy no lo toca.
+
 ## Después de desplegar
 
 Queda en `https://flowtracker-private.flowtracker-gonzalo.workers.dev`, que es
