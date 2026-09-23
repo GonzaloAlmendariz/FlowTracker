@@ -206,7 +206,7 @@ function RuleRow({ rule, doc, today }: { rule: RecurringRule; doc: ProfileDocume
 
 /* Con `rule` edita esa regla en su lugar (revamp F4: antes sólo se podía
    retirar, y para corregir un monto había que borrarla y crearla de nuevo). */
-function RuleForm({ doc, type, onDone, rule }: { doc: ProfileDocument; type: RecurringType; onDone: () => void; rule?: RecurringRule }) {
+export function RuleForm({ doc, type, onDone, rule }: { doc: ProfileDocument; type: RecurringType; onDone: () => void; rule?: RecurringRule }) {
   const formId = useId();
   const categories = doc.categories.filter(live);
   const sources = doc.incomeSources.filter(live);
@@ -297,7 +297,7 @@ function RuleForm({ doc, type, onDone, rule }: { doc: ProfileDocument; type: Rec
       </label>
       {cadence === "monthly" && (
         <label className={`field ${errors.dueDay ? "is-error" : ""}`}>
-          <span>Día del mes <small>opcional</small></span>
+          <span>Día de pago <small>vacío = monto asignado, sin fecha</small></span>
           <input
             inputMode="numeric"
             value={dueDay}

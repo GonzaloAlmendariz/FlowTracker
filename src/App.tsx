@@ -28,7 +28,7 @@ import {
   ExpenseCategories, FlowTaxonomyWorkspace,
   PageIntro, LoadingView, MoneyMetric, SectionHeading, SettingRow, Toggle,
   StatusBanner, ToastNotice, ProfileSelectionHub, ProfilesInstrument, DataResilienceWorkspace,
-  HouseholdAgreements, HouseholdBand, HouseholdCardChannels, HouseholdPlanSurface, HouseholdComposition, HouseholdContributions, HouseholdDeposits, UpcomingDues, HouseholdSplit, PersonalMarginBand, OverviewBudgetInstrument, OverviewRecentActivity,
+  HouseholdAgreements, HouseholdBand, HouseholdPlanSurface, PersonalMarginBand, OverviewBudgetInstrument, OverviewRecentActivity,
   KIT_IDENTITY_VERSION,
   DateField,
   FieldError
@@ -47,22 +47,23 @@ import {
   type DisplayTx,
   type LedgerOption,
   type MovementForm,
-  cycleFigureNaming,
+  
   householdOf,
   installmentPlanOf,
   type OwnHousehold
 } from "./state/display";
 import { accountViews } from "./state/views";
-import { activeCurrencies, budgetPulseByGroup } from "./data/selectors";
+import { liquidBalancesByCurrency, activeCurrencies, budgetPulseByGroup } from "./data/selectors";
 import { factOr, formatMoney, parseMoneyToMinor } from "./data/money";
-import { colorVar } from "./visual-kit/categoryVisual";
-import { byCategory, houseIncomeNotice, householdAgreementsOf, householdContributions, householdCardChannels, householdContributionDues, householdCyclePlan, householdFund, householdFunding, personalMargin, upcomingDues, householdMonth, householdPositions, householdSettlementCoverage } from "./data/selectors";
+import { houseIncomeNotice, householdAgreementsOf, householdContributions, householdCardChannels, householdContributionDues, householdCyclePlan, householdFund, householdFunding, personalMargin, upcomingDues, householdMonth, householdPositions, householdSettlementCoverage } from "./data/selectors";
 import { financialMonthKeyOf, financialMonthRange, isWithinRange, todayISO } from "./data/dates";
 import { ExportSheet } from "./components/ExportSheet";
+import { HouseholdContributionsView, HouseholdSummary } from "./components/HouseholdHome";
+import { cycleClose } from "./components/HouseholdPlan";
 import { AccountReadings, BudgetReadings, CalendarReadings, DebtReadings, GoalReadings, MovementReadings, useReadingContext } from "./components/Readings";
 import { debtReading } from "./data/readings";
 import { expenseEffect } from "./lib/exportCsv";
-import { dateLong, dayMonthLabel, financialMonthLabel, monthLabelLong, sharePercentLabel } from "./data/format";
+import { dateLong, financialMonthLabel, monthLabelLong, sharePercentLabel } from "./data/format";
 import type { Installments, ManualFxRate, Profile, ProfileDocument } from "./data/model";
 import { parseBackup } from "./data/schema";
 import {
@@ -655,7 +656,13 @@ export default function App() {
   const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
   const exportItem: DrawerItem = { key: "exportar", label: "Exportar", detail: "CSV del ciclo", icon: IconExport, current: exportOpen, onSelect: () => setExportOpen(true) };
   const backupItem = drawerRoute("settings", "Copia para restaurar en otro teléfono", "datos-respaldo", "Respaldo y teléfono", IconPhone);
-  const drawerStats = isSharedProfile ? [] : [
+  /* La casa también dice sus dos cifras bajo el nombre: lo que hay en la
+     cuenta común y lo que falta aportar este ciclo. */
+  const houseFunding = isSharedProfile ? householdFunding(doc, monthKey, householdMembers.map((member) => member.id), drawerBase) : null;
+  const drawerStats = isSharedProfile ? [
+    { value: formatMoney(liquidBalancesByCurrency(doc, todayISO())[drawerBase] ?? 0, drawerBase), label: "en la cuenta común" },
+    { value: houseFunding && houseFunding.missingMinor > 0 ? formatMoney(houseFunding.missingMinor, drawerBase) : "nada", label: "falta aportar" }
+  ] : [
     { value: formatMoney(drawerCash, drawerBase), label: "en cuentas" },
     { value: formatMoney(drawerDebt, drawerBase), label: "debes" }
   ];
@@ -729,7 +736,7 @@ export default function App() {
             animate={{ opacity: 1, y: 0 }}
             transition={routeMotionReduced ? { duration: 0 } : { duration: MOTION_DURATION.routeBody, ease: EASE_OUT }}
           >
-            {route === "hogar" && <Household tab={subTab} doc={doc} monthKey={monthKey} members={householdMembers} />}
+            {route === "hogar" && <Household tab={subTab} doc={doc} monthKey={monthKey} members={householdMembers} onNavigateTab={(next) => navigate("hogar", next)} />}
             {route === "overview" && subTab === "resumen" && <HomeSummary doc={doc} monthKey={monthKey} categories={categories} onNavigate={navigate} onAdd={openMovement} />}
             {route === "overview" && subTab !== "resumen" && (subTab === "calendario"
               ? <><Overview tab="calendario" doc={doc} monthKey={monthKey} transactions={visibleTransactions} categories={categories} totals={totals} household={ownHousehold} onAdd={openMovement} onNavigate={navigate} isSharedProfile={householdMembers.length > 0} members={householdMembers} /><CalendarReadings ctx={readingCtx} /></>
@@ -808,236 +815,80 @@ function splitRuleLabel(doc: ProfileDocument, members: { id: string; name: strin
   return rest.length ? `${parts.join(" y ")}; ${rest.join(" y ")} cubre el resto.` : `${parts.join(" y ")}.`;
 }
 
-// Harmony contract v3.2 §V3.13. Three tabs, one rank-1 region each: Resumen carries the
-// month's cost, Reparto the per-member ledger, Aportes the record. Every figure comes
-// from a selector — a number recomputed here could disagree with Crédito.
-function Household({ tab, doc, monthKey, members }: { tab: string; doc: ProfileDocument; monthKey: string; members: { id: string; name: string }[] }) {
+// Revamp F10: four tabs —Resumen, Plan, Aportes, Acuerdos— with the personal
+// profile's pieces (Block, lists, a screen per row). Every figure still comes from a
+// selector — a number recomputed here could disagree with Crédito.
+function Household({ tab, doc, monthKey, members, onNavigateTab }: { tab: string; doc: ProfileDocument; monthKey: string; members: { id: string; name: string }[]; onNavigateTab: (tab: string) => void }) {
   const ids = members.map((member) => member.id);
   const month = householdMonth(doc, monthKey, ids);
   const coverage = householdSettlementCoverage(doc, ids);
-  const positions = householdPositions(doc, ids);
   const contributions = householdContributions(doc, monthKey, ids);
   const dues = upcomingDues(doc);
-  /* Horizonte de un mes entero, no de una semana. Un pago fijo se avisa cuando
-     se acerca; un abono acordado es el ACUERDO, y se quiere ver desde el día 1
-     aunque caiga el 30. Con siete días sólo aparecía la última semana, que es
-     cuando ya no sirve para organizarse. */
+  /* Horizonte de un mes entero: un abono acordado es el ACUERDO, y se quiere
+     ver desde el día 1 aunque caiga el 30. */
   const depositDues = householdContributionDues(doc, ids, todayISO(), 31);
   const houseIncome = houseIncomeNotice(doc, monthKey);
-  const categoryName = new Map(doc.categories.map((category) => [category.id, category.name]));
-  const composition = byCategory(doc, monthKey)
-    .filter((slice) => slice.currency === month.currency && slice.amountMinor > 0)
-    .sort((a, b) => b.amountMinor - a.amountMinor);
-  const compositionTotal = composition.reduce((sum, slice) => sum + slice.amountMinor, 0);
   const nameOf = new Map(members.map((member) => [member.id, member.name]));
   const funding = householdFunding(doc, monthKey, ids, month.currency);
   const cardChannels = householdCardChannels(doc, ids, todayISO(), month.currency);
   const fund = householdFund(doc, monthKey, ids, todayISO(), month.currency);
-  const active = tab === "plan" || tab === "reparto" || tab === "aportes" || tab === "acuerdos" ? tab : "resumen";
+  const plan = householdCyclePlan(doc, monthKey, month.currency);
+  // Lo que hay hoy en las cuentas de la casa (la caja de adelantos vale 0).
+  const available = liquidBalancesByCurrency(doc, todayISO())[month.currency] ?? 0;
+  // Revamp F10: «Reparto» repetía el Resumen; su hash lleva al Resumen.
+  const active = tab === "plan" || tab === "aportes" || tab === "acuerdos" ? tab : "resumen";
 
-  return (
-    <div className="household-view" id="household-panel" role="tabpanel" aria-label={`${active === "plan" ? "Plan" : active === "reparto" ? "Reparto" : active === "aportes" ? "Aportes" : active === "acuerdos" ? "Acuerdos" : "Resumen"} del hogar`}>
-      {active === "reparto" && (
-        <div className="overview-grid route-grid">
-          <div className="span-12">
-            <HouseholdSplit
-              ruleLabel={splitRuleLabel(doc, members, month.currency)}
-              targetLabel={factOr(funding.targetMinor > 0, formatMoney(funding.targetMinor, month.currency))}
-              /* La decisión vive en `cycleFigureNaming`, pura y probada: la
-                 sonda de navegador no puede sembrar los tres estados. */
-              targetTitle={cycleFigureNaming(funding.plannedMinor, funding.actualMinor, (minor: number) => formatMoney(minor, month.currency), fund.fundMinor).title}
-              targetNote={cycleFigureNaming(funding.plannedMinor, funding.actualMinor, (minor: number) => formatMoney(minor, month.currency), fund.fundMinor).note}
-              missingLabel={funding.missingMinor > 0 ? formatMoney(funding.missingMinor, month.currency) : "nada"}
-              fundLabel={fund.fundMinor > 0 ? formatMoney(fund.fundMinor, month.currency) : undefined}
-              unassignedLabel={houseIncome.amountMinor > 0 && funding.missingMinor > 0 ? formatMoney(houseIncome.amountMinor, houseIncome.currency) : undefined}
-              rows={funding.members.map((row) => ({
-                id: row.profileId,
-                name: nameOf.get(row.profileId) ?? "Perfil",
-                dueLabel: formatMoney(row.dueMinor, month.currency),
-                depositedLabel: formatMoney(row.depositedMinor, month.currency),
-                missingLabel: formatMoney(row.missingMinor, month.currency),
-                missingMinor: row.missingMinor
-              }))}
-            />
-          </div>
-        </div>
-      )}
-
-      {active === "aportes" && (
-        <div className="overview-grid route-grid">
-          <div className="span-12">
-            <HouseholdContributions
-              incomeNotice={houseIncome.amountMinor > 0 ? formatMoney(houseIncome.amountMinor, houseIncome.currency) : undefined}
-              incomeRows={houseIncome.items.map((item) => ({
-                id: item.id,
-                amountLabel: formatMoney(item.amountMinor, houseIncome.currency),
-                dateLabel: dayMonthLabel(item.date)
-              }))}
-              members={members}
-              onReclassify={(movementId, profileId) => store.reclassifyHouseIncomeAsContribution({ movementId, fromProfileId: profileId })}
-              totalLabel={formatMoney(contributions.reduce((sum, item) => sum + item.amountMinor, 0), month.currency)}
-              rows={contributions.map((item) => ({
-                id: item.movementId,
-                dateLabel: dayMonthLabel(item.date),
-                name: nameOf.get(item.profileId) ?? "Perfil",
-                amountLabel: formatMoney(item.amountMinor, month.currency)
-              }))}
-            />
-          </div>
-        </div>
-      )}
-
-      {active === "plan" && (
-        <div className="overview-grid route-grid">
-          <div className="span-12">
-            <HouseholdPlanSurface
-              plan={householdCyclePlan(doc, monthKey, month.currency)}
-              currency={month.currency}
-              rangeLabel={financialMonthLabel(monthKey, doc.preferences.startDayOfMonth ?? 1)}
-              /* El plan cierra su propio círculo: decidir qué entra sirve para
-                 saber cuánto poner en la común, y eso vivía en otra pestaña.
-                 «poder definir el abono a la cuenta mancomunada de este mes». */
-              funding={funding}
-              memberName={(id) => members.find((m) => m.id === id)?.name ?? "Integrante"}
-            />
-          </div>
-        </div>
-      )}
-
-      {active === "acuerdos" && (
-        <div className="overview-grid route-grid">
-          <div className="span-12">
-            <HouseholdAgreements doc={doc} members={members} currency={month.currency} />
-          </div>
-        </div>
-      )}
-
-      {active === "resumen" && (
-        <div className="overview-grid route-grid">
-          <div className="span-12">
-            <HouseholdBand
-              /* El titular es lo que la CASA gastó, no sólo lo que sus miembros
-                 adelantaron. Con `sharedMinor` a secas la cifra grande decía 334
-                 mientras la composición justo debajo sumaba 1.834, porque lo
-                 pagado desde la cuenta común no lleva `paidBy` y caía fuera. Dos
-                 números para la misma pregunta en una pantalla. */
-              emptyReason={month.sharedMinor + month.unattributedMinor + month.fromCommonMinor === 0 && positions.every((position) => position.advancedMinor === 0 && position.contributedMinor === 0)
-                ? "Cuando alguno registre un gasto de la casa, aquí aparecerá cuánto costó, quién lo puso y cómo queda el reparto."
-                : undefined}
-              costLabel={formatMoney(month.sharedMinor + month.unattributedMinor + month.fromCommonMinor, month.currency)}
-              unattributedLabel={month.unattributedMinor > 0 ? formatMoney(month.unattributedMinor, month.currency) : undefined}
-              fromCommonLabel={month.fromCommonMinor > 0 ? formatMoney(month.fromCommonMinor, month.currency) : undefined}
-              /* La misma fuente que la pestaña «Quién pone»: `householdFunding`
-                 sobre el plan del ciclo. Con `householdPositions` esta banda
-                 respondía con la posición ACUMULADA entre personas —el modelo
-                 que él rechazó— y daba otra cifra que la pestaña de al lado
-                 para la misma pregunta: «le toca poner 622,50» aquí y 872,50
-                 allá, el mismo ciclo y la misma gente. */
-              members={funding.members.map((row) => ({
-                id: row.profileId,
-                name: nameOf.get(row.profileId) ?? "Perfil",
-                paidLabel: formatMoney(row.depositedMinor, month.currency),
-                paidMinor: row.depositedMinor,
-                shareLabel: formatMoney(row.dueMinor, month.currency),
-                netLabel: formatMoney(Math.abs(row.depositedMinor - row.dueMinor), month.currency),
-                netMinor: row.depositedMinor - row.dueMinor
-              }))}
-              coverage={coverage.owedMinor > 0 ? {
-                owedLabel: formatMoney(coverage.owedMinor, coverage.currency),
-                availableLabel: formatMoney(coverage.availableMinor, coverage.currency),
-                shortfallLabel: formatMoney(coverage.shortfallMinor, coverage.currency),
-                covered: coverage.covered
-              } : undefined}
-            />
-          </div>
-          {/* The wrapper follows its content. `UpcomingDues` renders nothing without
-              due dates — §V3.12 asks for exactly that at cardinality 0 — but the cell
-              used to render anyway, reserving a seven-column row of nothing and
-              pushing its neighbour onto a rail nobody else uses. */}
-          {cardChannels.some((channel) => channel.pendingMinor > 0) && (
-            <div className="span-7">
-              <HouseholdCardChannels
-                rows={cardChannels.map((channel) => ({
-                  id: channel.key,
-                  label: channel.label,
-                  ownerName: nameOf.get(channel.ownerProfileId) ?? "un integrante",
-                  pendingLabel: formatMoney(channel.pendingMinor, month.currency),
-                  spentLabel: formatMoney(channel.spentMinor, month.currency),
-                  pendingMinor: channel.pendingMinor
-                }))}
-              />
-            </div>
-          )}
-
-          {depositDues.length > 0 && (
-            <div className="span-5">
-              <HouseholdDeposits rows={depositDues.map((due) => ({
-                id: due.profileId,
-                name: nameOf.get(due.profileId) ?? "Perfil",
-                amountLabel: due.expectedMinor != null ? formatMoney(due.expectedMinor, month.currency) : undefined,
-                state: due.state,
-                whenLabel: due.state === "llegó"
-                  ? `ya entró ${formatMoney(due.arrivedMinor, month.currency)} este mes`
-                  : due.state === "no llegó"
-                    ? `se esperaba el ${dayMonthLabel(due.dueOn)} y todavía no ha entrado nada`
-                    : `se espera el ${dayMonthLabel(due.dueOn)}`
-              }))} />
-            </div>
-          )}
-
-          {dues.length > 0 && (
-          <div className="span-7">
-            <UpcomingDues
-              ariaLabel="Pagos de la casa"
-              /* Nada se postea solo. Lo que vence es una PROPUESTA con su botón y su
-                 monto editable — la decisión de Gonzalo del 2026-09-19 sobre el punto 5:
-                 se gana el círculo cerrado sin ganar un libro que se escribe solo. */
-              onPost={(ruleId, amount) => {
-                const due = dues.find((candidate) => candidate.ruleId === ruleId);
-                if (!due) return "Ese vencimiento ya no está en la lista.";
-                const minor = parseMoneyToMinor(amount, month.currency);
-                if (!minor || minor <= 0) return "Escribe un monto mayor que cero.";
-                if (store.postRecurrence({ ruleId, date: due.dueOn, amountMinor: minor })) return undefined;
-                return store.getSnapshot().notice?.message ?? "No se pudo registrar el gasto.";
-              }}
-              rows={dues.map((due) => {
-                const rule = doc.recurringRules.find((candidate) => candidate.id === due.ruleId);
-                return {
-                  id: due.ruleId,
-                  label: due.label,
-                  amountLabel: formatMoney(due.amountMinor, month.currency),
-                  amountDraft: (due.amountMinor / 100).toFixed(2),
-                  // `postRecurrence` rechaza una regla sin categoría o sin medio de pago.
-                  // El botón no aparece para prometer algo que el store va a negar.
-                  postable: Boolean(rule?.categoryId && rule?.paymentMethod),
-                  whenLabel: due.overdue
-                    ? `venció el ${dayMonthLabel(due.dueOn)} y no hay nada registrado`
-                    : due.daysAway === 0 ? "vence hoy" : due.daysAway === 1 ? "vence mañana" : `vence en ${due.daysAway} días · ${dayMonthLabel(due.dueOn)}`,
-                  overdue: due.overdue
-                };
-              })}
-            />
-          </div>
-          )}
-          {/* When its pair is absent the survivor takes the row. A secondary region
-              left at its narrow span with five columns of nothing beside it is an
-              exterior void nobody owns — and it reads worse than the empty cell this
-              replaced. Capacity, not decoration: the composition follows the data. */}
-          <aside className={dues.length > 0 ? "span-5" : "span-12"}>
-            <HouseholdComposition
-              emptyLabel="Todavía no hay gastos de la casa registrados este mes."
-              rows={composition.map((slice) => ({
-                id: slice.categoryId,
-                name: categoryName.get(slice.categoryId) ?? "Otros",
-                amountLabel: formatMoney(slice.amountMinor, slice.currency),
-                percent: compositionTotal > 0 ? Math.round((slice.amountMinor / compositionTotal) * 100) : 0,
-                color: colorVar(doc.categories.find((category) => category.id === slice.categoryId)?.colorRole ?? "other")
-              }))}
-            />
-          </aside>
-        </div>
-      )}
+  if (active === "aportes") return (
+    <HouseholdContributionsView members={members} currency={month.currency} funding={funding} contributions={contributions}
+      unassigned={houseIncome.items.map((item) => ({ id: item.id, amountMinor: item.amountMinor, date: item.date }))} />
+  );
+  if (active === "plan") return (
+    <div className="domain-view household-home" id="household-panel" role="tabpanel" aria-label="Plan de la casa">
+      <HouseholdPlanSurface
+        doc={doc}
+        availableMinor={available}
+        plan={plan}
+        currency={month.currency}
+        rangeLabel={financialMonthLabel(monthKey, doc.preferences.startDayOfMonth ?? 1)}
+        funding={funding}
+        memberName={(id) => members.find((m) => m.id === id)?.name ?? "Integrante"}
+        onGoToAgreements={() => onNavigateTab("acuerdos")}
+      />
     </div>
+  );
+  if (active === "acuerdos") return (
+    <div className="domain-view household-home" id="household-panel" role="tabpanel" aria-label="Acuerdos de la casa">
+      <HouseholdAgreements doc={doc} members={members} currency={month.currency} />
+    </div>
+  );
+  return (
+    <HouseholdSummary
+      doc={doc} monthKey={monthKey} members={members} currency={month.currency}
+      /* El titular es lo que la CASA gastó, no sólo lo que sus miembros
+         adelantaron: lo pagado desde la cuenta común no lleva `paidBy`. */
+      /* El gasto del ciclo, con lo repartido por SU cuota: la misma cifra que
+         el Plan. `householdMonth` sumaba la lavadora entera el día que entró. */
+      costMinor={plan.actualMinor}
+      unplannedMinor={plan.unplannedMinor}
+      fromCommonMinor={month.fromCommonMinor} advancedMinor={month.sharedMinor} unattributedMinor={month.unattributedMinor}
+      fundMinor={fund.fundMinor}
+      funding={funding}
+      deposits={depositDues}
+      contributions={contributions}
+      coverage={coverage.owedMinor > 0 ? { owedMinor: coverage.owedMinor, availableMinor: coverage.availableMinor, covered: coverage.covered } : undefined}
+      close={cycleClose(plan, funding, available)}
+      unassignedMinor={houseIncome.amountMinor}
+      /* Una partida apagada este ciclo («este mes no vamos a gastar internet»)
+         no se avisa como vencida. */
+      dues={dues.filter((due) => !plan.lines.some((line) => line.ruleId === due.ruleId && !line.included)).map((due) => {
+        const rule = doc.recurringRules.find((candidate) => candidate.id === due.ruleId);
+        return { id: due.ruleId, label: due.label, amountMinor: due.amountMinor, dueOn: due.dueOn, overdue: due.overdue, daysAway: due.daysAway, postable: Boolean(rule?.categoryId && rule?.paymentMethod) };
+      })}
+      channels={cardChannels.map((channel) => ({ id: channel.key, label: channel.label, ownerName: nameOf.get(channel.ownerProfileId) ?? "un integrante", pendingMinor: channel.pendingMinor, spentMinor: channel.spentMinor }))}
+      onNavigateTab={onNavigateTab}
+      ruleLabel={splitRuleLabel(doc, members, month.currency)}
+      contributionsFor={(key) => householdContributions(doc, key, ids)}
+    />
   );
 }
 

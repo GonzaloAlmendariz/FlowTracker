@@ -6569,3 +6569,30 @@ html[data-text-zoom="high"] .dialog-actions > span { grid-column: 1; }
    transparente y no mueve nada del diseño. */
 .toggle { position: relative; }
 .toggle::after { content: ""; position: absolute; inset: -11px 0; }
+
+/* ---- La casa con el lenguaje del perfil personal (revamp F10) ----------------------- */
+.household-home { display: grid; gap: var(--space-4); align-content: start; flex: 0 0 auto; }
+.household-home > .domain-panel { min-height: 0; }
+.household-home .readings { margin-top: 0; }
+.member-initials { width: var(--space-8); height: var(--space-8); display: grid; place-items: center; border-radius: var(--radius-round); background: var(--color-surface-olive-tint); color: var(--color-ink-primary); font: 650 var(--text-foot) var(--font-display); }
+.task-row-glyph:has(> .member-initials) { background: transparent; }
+.household-rule { margin: 0 0 var(--space-2); color: var(--color-ink-muted); font: 500 var(--text-foot)/1.45 var(--font-body); }
+.household-coverage { margin: var(--space-3) 0 0; padding: var(--space-3); border-radius: var(--radius-control); background: color-mix(in srgb, var(--color-ink-primary) 4%, transparent); font: 500 var(--text-foot)/1.45 var(--font-body); }
+.household-coverage.tone-bad { color: var(--tone-bad-ink); }
+.household-inline-action { width: 100%; min-height: var(--kit-touch-target); margin-top: var(--space-2); padding: var(--space-3); display: grid; gap: 2px; border: 1px dashed var(--color-line-subtle); border-radius: var(--radius-control); background: transparent; color: var(--color-ink-primary); text-align: start; font: 500 var(--text-foot) var(--font-body); cursor: pointer; }
+.household-inline-action strong { display: inline-flex; align-items: center; gap: var(--space-1); font: 650 var(--text-foot) var(--font-display); }
+.household-plan-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--space-3); border-bottom: 1px solid var(--color-line-subtle); }
+.task-row-item:last-child > .household-plan-row { border-bottom: 0; }
+.household-plan-row > .task-row { grid-template-columns: minmax(0, 1fr) auto; border-bottom: 0; }
+.household-plan-line[data-included="false"] .task-row-amount { color: var(--color-ink-muted); text-decoration: line-through; }
+.task-row-chevron { color: var(--color-ink-muted); font: 600 var(--text-foot) var(--font-display); }
+.household-cycle-row { display: grid; gap: var(--space-2); }
+.household-close-figures { gap: 0; }
+.household-close-figures > div { padding: var(--space-2) 0; border-bottom: 1px solid var(--color-line-subtle); }
+.household-close-figures dt { font-size: var(--text-foot); }
+.household-close-figures dd { font-size: var(--text-body); }
+.household-close-result { border-bottom: 0 !important; }
+.household-close-result dt, .household-close-result dd { font: 700 var(--text-body) var(--font-display); }
+.household-close-result.tone-good dd { color: var(--tone-good-ink); }
+.household-close-result.tone-bad dd, .household-close-result.tone-bad dt { color: var(--tone-bad-ink); }
+.action-list .drawer-row:has(> .member-initials) { grid-template-columns: var(--space-8) minmax(0, 1fr); }

@@ -13,7 +13,7 @@
 
 import { addDays, compareISO, daysBetween, financialMonthRange, isWithinRange, sameDayWindows, todayISO } from "./dates";
 import type { CreditCard, Movement, ProfileDocument, RecurringRule } from "./model";
-import type { Minor } from "./money";
+import { splitMinor, type Minor } from "./money";
 import { recurringOccurrenceDates } from "./recurrenceSchedule";
 import {
   cardCurrencies,
@@ -24,6 +24,7 @@ import {
   loanReading,
   movementCurrency,
   movementsMeetingRule,
+  monthsBetweenKeys,
   nextDueDate,
   nextStatementAccruing,
   upcomingDues
@@ -139,6 +140,20 @@ export const categoryReading = (
 
   for (const m of live(doc)) {
     if (movementCurrency(doc, m) !== currency || !movementInScope(m, scope)) continue;
+    /* Un gasto repartido de la casa (la lavadora en tres) pesa SU CUOTA en cada
+       ciclo que dura, igual que en el plan de la casa: sin esto, «En qué se
+       gastó» sumaba la lavadora entera en el ciclo de la compra y el plan,
+       justo al lado, sólo su cuota. */
+    if (kind === "expense" && m.kind === "expense" && m.householdSpread && m.householdSpread.count >= 2) {
+      const index = monthsBetweenKeys(m.householdSpread.startCycle, monthKey);
+      if (index >= 0 && index < m.householdSpread.count) {
+        const r = row(m.categoryId);
+        const quota = splitMinor(m.amountMinor, m.householdSpread.count)[index] * (m.refundOf ? -1 : 1);
+        r.amount += quota;
+        r.fixed += quota;
+      }
+      continue;
+    }
     const current = isWithinRange(m.date, cycle);
     const previous = inWindow(m.date, windows.previous);
     if (!current && !previous) continue;
