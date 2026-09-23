@@ -12,7 +12,7 @@ import { addDays, compareISO, datesInRange, dayInMonthOf, dayOfMonth, financialM
 import { dayMonthLabel } from "../data/format";
 import type { ProfileDocument } from "../data/model";
 import { KIT_CALENDAR_GEOMETRY } from "../visual-kit/foundations";
-import { IconCard, IconInflow, IconOutflow } from "../visual-kit/icons";
+import { IconCard, IconInflow, IconOutflow, IconTransactions } from "../visual-kit/icons";
 import { DomainPanel, PanelHeading } from "./ProductPrimitives";
 
 const WEEKDAYS = ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"];
@@ -86,11 +86,20 @@ export function FinancialCalendar({ doc, monthKey, expanded = false }: { doc: Pr
 
   // Credit-card due days across every calendar month touched by this financial period.
   const due = new Map<string, string[]>();
+  /* Y los CIERRES de facturación, que el calendario callaba (Gonzalo,
+     2026-09-22: «debe distinguir mejor las fechas de facturación de las de
+     pago»). Se distinguen con palabras —«Paga», «Cierra»— y no con colores;
+     el color de la tarjeta sólo dice CUÁL, en el subrayado. */
+  const closing = new Map<string, string[]>();
+  const cardColor = new Map<string, string>();
   const calendarMonths = [...new Set(periodDates.map(monthKeyOf))];
   cardViews(doc).forEach((c) => {
+    cardColor.set(c.name, c.color);
     calendarMonths.forEach((calendarMonth) => {
       const date = dayInMonthOf(`${calendarMonth}-01`, c.dueDay);
       if (isWithinRange(date, period)) due.set(date, [...(due.get(date) ?? []), c.name]);
+      const close = dayInMonthOf(`${calendarMonth}-01`, c.closingDay);
+      if (isWithinRange(close, period)) closing.set(close, [...(closing.get(close) ?? []), c.name]);
     });
   });
 
@@ -104,6 +113,7 @@ export function FinancialCalendar({ doc, monthKey, expanded = false }: { doc: Pr
   const inspectedIncome = incomeByDay.get(inspectedDay) ?? 0;
   const inspectedBalance = inspectedIncome - inspectedSpend;
   const inspectedDue = due.get(inspectedDay) ?? [];
+  const inspectedClosing = closing.get(inspectedDay) ?? [];
 
   const moveFocus = (iso: string, delta: number | "first" | "last") => {
     const current = inMonthDays.indexOf(iso);
@@ -135,6 +145,7 @@ export function FinancialCalendar({ doc, monthKey, expanded = false }: { doc: Pr
     if (spendByDay.get(iso)) parts.push(`gasto ${currency.format(spendByDay.get(iso)!)}${spendByDay.get(iso)! >= strong ? " (fuerte)" : ""}`);
     if (incomeByDay.get(iso)) parts.push(`ingreso ${currency.format(incomeByDay.get(iso)!)}`);
     if (due.get(iso)) parts.push(`pago de ${due.get(iso)!.join(", ")}`);
+    if (closing.get(iso)) parts.push(`cierre de facturación de ${closing.get(iso)!.join(", ")}`);
     if (iso === today) parts.push("hoy");
     return parts.join(", ");
   };
@@ -149,6 +160,7 @@ export function FinancialCalendar({ doc, monthKey, expanded = false }: { doc: Pr
           const spend = spendByDay.get(iso) ?? 0;
           const isStrong = spend >= strong && spend > 0;
           const hasDue = due.has(iso);
+          const hasClosing = closing.has(iso);
           const hasIncome = incomeByDay.has(iso);
           /* Una sola marca por día, legible sin leyenda (Gonzalo, 2026-09-22:
              «puntos de colores y una leyenda no se ve bien»): el gasto con su
@@ -165,7 +177,15 @@ export function FinancialCalendar({ doc, monthKey, expanded = false }: { doc: Pr
                     : <span className="is-income">+{cellFigure(incomeByDay.get(iso)!)}</span>}
                 </span>
               )}
-              {inMonth && hasDue && <span className="ov-cal-due" aria-hidden="true" title={`Pago: ${due.get(iso)!.join(", ")}`}><IconCard size={11} /></span>}
+              {/* Si el mismo día paga una tarjeta y cierra otra, las dos
+                  palabras, una bajo la otra: «2 fechas» no cabía en 36 px y
+                  además no decía cuáles. */}
+              {inMonth && hasDue && (
+                <span className="ov-cal-event is-due" aria-hidden="true" style={{ ["--event-hue" as string]: cardColor.get(due.get(iso)![0]) ?? "var(--color-ink-muted)" } as CSSProperties}>Paga</span>
+              )}
+              {inMonth && hasClosing && (
+                <span className="ov-cal-event is-closing" aria-hidden="true" style={{ ["--event-hue" as string]: cardColor.get(closing.get(iso)![0]) ?? "var(--color-ink-muted)" } as CSSProperties}>Cierra</span>
+              )}
             </>;
           if (!inMonth) return <span key={iso} role="gridcell" className="ov-cal-day muted" aria-hidden="true">{contents}</span>;
           return (
@@ -223,7 +243,14 @@ export function FinancialCalendar({ doc, monthKey, expanded = false }: { doc: Pr
               <span className="ov-cal-ledger-status">Programado</span>
             </li>
           ))}
-          {inspectedTransactions.length === 0 && inspectedDue.length === 0 && <li className="is-empty">Sin movimientos registrados.</li>}
+          {inspectedClosing.map((cardName) => (
+            <li key={`close-${cardName}`}>
+              <span className="ov-cal-ledger-icon is-closing"><IconTransactions size={15} aria-hidden="true" /></span>
+              <span className="ov-cal-ledger-copy"><strong>Cierre de facturación</strong><small>{cardName}</small></span>
+              <span className="ov-cal-ledger-status">Cierra el estado</span>
+            </li>
+          ))}
+          {inspectedTransactions.length === 0 && inspectedDue.length === 0 && inspectedClosing.length === 0 && <li className="is-empty">Sin movimientos registrados.</li>}
           {inspectedTransactions.length > 4 && <li className="is-more">+{inspectedTransactions.length - 4} movimientos más</li>}
         </ul>
 
@@ -231,13 +258,15 @@ export function FinancialCalendar({ doc, monthKey, expanded = false }: { doc: Pr
           <strong>{dayMonthLabel(inspectedDay)}</strong> · {[
             inspectedSpend ? `gasto ${currency.format(inspectedSpend)}${inspectedSpend >= strong ? " · fuerte" : ""}` : "",
             inspectedIncome ? `ingreso ${currency.format(inspectedIncome)}` : "",
-            inspectedDue.length ? `pago ${inspectedDue.join(", ")}` : ""
+            inspectedDue.length ? `pago ${inspectedDue.join(", ")}` : "",
+            inspectedClosing.length ? `cierre ${inspectedClosing.join(", ")}` : ""
           ].filter(Boolean).join(" · ") || "sin movimientos"}
         </p>
         {dailyAllowance > 0 && <p className="ov-cal-note">Gasto fuerte = {strongBasis} · presupuesto {currency.format(dailyAllowance)}/día.</p>}
       </aside>
       <ul className="sr-only">
         {[...due.entries()].map(([iso, names]) => <li key={`d${iso}`}>{dayOfMonth(iso)}: pago de {names.join(", ")}</li>)}
+        {[...closing.entries()].map(([iso, names]) => <li key={`c${iso}`}>{dayOfMonth(iso)}: cierre de facturación de {names.join(", ")}</li>)}
         {strongDays.map(([iso, v]) => <li key={`s${iso}`}>{dayOfMonth(iso)}: gasto fuerte {currency.format(v)}</li>)}
       </ul>
     </div>
