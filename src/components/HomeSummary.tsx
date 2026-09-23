@@ -62,13 +62,13 @@ export function TrendArea({ points, tone = "neutral", label }: { points: TrendPo
   );
 }
 
-const monthEnds = (today: string, months = 6) => Array.from({ length: months }, (_, index) => {
+export const monthEnds = (today: string, months = 6) => Array.from({ length: months }, (_, index) => {
   const i = months - 1 - index;
   const date = addMonths(today, -i);
   return { label: monthLabelShort(monthKeyOf(date)), asOf: i === 0 ? today : dayInMonthOf(date, 31) };
 });
 
-const changeSentence = (points: TrendPoint[], currency: string, subject: string, upIsGood: boolean): { text: string; tone: "good" | "bad" | "neutral" } => {
+export const changeSentence = (points: TrendPoint[], currency: string, subject: string, upIsGood: boolean): { text: string; tone: "good" | "bad" | "neutral" } => {
   if (points.length < 2) return { text: `${subject}: todavía no hay meses con qué comparar.`, tone: "neutral" };
   const first = points[0].minor;
   const last = points.at(-1)!.minor;
