@@ -968,14 +968,19 @@ export const householdMonth = (
 // configured a second time. Undefined when no account is held by all of them.
 export const householdCommonAccountId = (doc: ProfileDocument, members: string[]): string | undefined => {
   if (members.length === 0) return undefined;
-  return doc.accounts.filter(isLive).find((account) => {
-    // The cash box also lists every member as a holder, so without this it would be
-    // picked as the joint account on day one — and every settlement would be aimed at
-    // the one account that must always read zero.
-    if (account.liquidity === "caja") return false;
-    const holders = account.holderProfileIds ?? [];
-    return members.every((member) => holders.includes(member));
-  })?.id;
+  // The cash box also lists every member as a holder, so without this it would be
+  // picked as the joint account on day one — and every settlement would be aimed at
+  // the one account that must always read zero.
+  const candidates = doc.accounts.filter(isLive).filter((account) => account.liquidity !== "caja");
+  const shared = (account: typeof candidates[number]) => members.filter((member) => (account.holderProfileIds ?? []).includes(member)).length;
+  const full = candidates.find((account) => shared(account) === members.length);
+  if (full) return full.id;
+  /* Someone who joined the house AFTER its only account was opened is not among
+     its holders yet — Gonzalo opened «Cuenta mancomunada» while he was the only
+     member. When the house has exactly one account, that one is the common one:
+     without this, the newcomer's first contribution had nowhere to go. Two
+     accounts held separately are still NOT a common account. */
+  return candidates.length === 1 && shared(candidates[0]) > 0 ? candidates[0].id : undefined;
 };
 
 // The household cash box: the anchor a member-advanced expense is charged against. It is

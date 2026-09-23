@@ -26,6 +26,26 @@ export function configuredSyncOrigin(rawOrigin?: string): string {
 
 const syncOrigin = configuredSyncOrigin(process.env.FLOWTRACKER_SYNC_ORIGIN);
 
+/* Revisar con la cuenta real desde el servidor local (Gonzalo, 2026-09-23:
+   «todo eso lo podemos revisar en mi cuenta, pero no me deja»). Vite sirve la
+   página pero no la API, así que entrar respondía «No se pudo contactar con
+   el servidor». Con `FLOWTRACKER_API_PROXY=1` (`npm run dev:cuenta`) las
+   peticiones a `/api` van al relay publicado como si fueran de su mismo
+   origen. Apagado por defecto: los gates siembran una sesión falsa a
+   propósito, y contra el relay real los echaría a la puerta. */
+const apiProxy = process.env.FLOWTRACKER_API_PROXY === "1"
+  ? {
+      "/api": {
+        target: syncOrigin,
+        changeOrigin: true,
+        secure: true,
+        configure: (proxy: { on: (event: "proxyReq", listener: (request: { setHeader: (name: string, value: string) => void }) => void) => void }) => {
+          proxy.on("proxyReq", (request) => request.setHeader("origin", syncOrigin));
+        }
+      }
+    }
+  : undefined;
+
 export default defineConfig({
   plugins: [
     react(),
@@ -48,8 +68,8 @@ export default defineConfig({
   // Vite's dev server watches the project root, so it was walking all of it and
   // startup went from 124 ms to 9 s. It is already git-ignored; this keeps the
   // watcher out of it so the folder can live where its owner wants it.
-  server: { host: "127.0.0.1", port, watch: { ignored: ["**/out/**"] } },
-  preview: { host: "127.0.0.1", port },
+  server: { host: "127.0.0.1", port, watch: { ignored: ["**/out/**"] }, ...(apiProxy ? { proxy: apiProxy } : {}) },
+  preview: { host: "127.0.0.1", port, ...(apiProxy ? { proxy: apiProxy } : {}) },
   // Keep the unprefixed backdrop-filter in production CSS. The default CSS
   // optimizer collapsed the governed material recipe to the WebKit prefix,
   // which current Chromium ignores when exposing the standard computed style.

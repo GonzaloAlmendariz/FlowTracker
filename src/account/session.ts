@@ -262,8 +262,15 @@ export function mensajeParaLaPersona(causa: unknown, cuandoNoSeSabe: string): st
   return cuandoNoSeSabe;
 }
 
-async function pedir<T>(ruta: string, init: RequestInit = {}, token?: string): Promise<T> {
-  const response = await fetch(`${base()}${ruta}`, {
+/** En la app de escritorio la ventana no tiene API en su propio origen: la
+ *  petición la lleva el proceso principal al relay publicado. */
+async function enviar(ruta: string, init: RequestInit, token?: string): Promise<Response> {
+  const escritorio = window.flowTrackerDesktop?.accountRequest;
+  if (escritorio) {
+    const r = await escritorio({ path: ruta, method: init.method === "POST" ? "POST" : "GET", ...(typeof init.body === "string" ? { body: init.body } : {}), ...(token ? { token } : {}) });
+    return new Response(r.status === 204 || !r.body ? null : r.body, { status: r.status, headers: { "Content-Type": "application/json" } });
+  }
+  return fetch(`${base()}${ruta}`, {
     ...init,
     headers: {
       ...(init.body ? { "Content-Type": "application/json" } : {}),
@@ -271,6 +278,10 @@ async function pedir<T>(ruta: string, init: RequestInit = {}, token?: string): P
       ...init.headers
     }
   });
+}
+
+async function pedir<T>(ruta: string, init: RequestInit = {}, token?: string): Promise<T> {
+  const response = await enviar(ruta, init, token);
   if (response.status === 204) return undefined as T;
   /* Un 200 que NO trae JSON no es una respuesta vacía: es que no se habló
      con la API. Devolver `{}` en ese caso hacía que el código siguiera como
@@ -324,7 +335,7 @@ export const changePassword = (token: string, current: string, password: string)
   pedir<AccountSession>("/password", { method: "POST", body: JSON.stringify({ current, password }) }, token);
 
 export const requestPasswordReset = (email: string) =>
-  pedir<{ ok: true }>("/reset", { method: "POST", body: JSON.stringify({ email, origin: window.location.origin }) });
+  pedir<{ ok: true }>("/reset", { method: "POST", body: JSON.stringify({ email, origin: origenDeEnlaces() }) });
 
 export const confirmPasswordReset = (token: string, password: string) =>
   pedir<AccountSession>("/reset/confirm", { method: "POST", body: JSON.stringify({ token, password }) });
@@ -333,8 +344,7 @@ export const confirmPasswordReset = (token: string, password: string) =>
 
 /** El origen de los enlaces que se mandan. La app de escritorio vive en
  *  `flowtracker://`, que nadie más puede abrir: ahí se usa la web. */
-const ORIGEN_PUBLICO = "https://flowtracker-private.flowtracker-gonzalo.workers.dev";
-const origenDeEnlaces = () => (/^https?:$/.test(window.location.protocol) ? window.location.origin : ORIGEN_PUBLICO);
+const origenDeEnlaces = () => (window.flowTrackerDesktop || !/^https?:$/.test(window.location.protocol) ? __FLOWTRACKER_SYNC_ORIGIN__ : window.location.origin);
 
 export interface Invitacion { token: string; label: string; expiresAt: number; link: string; emailedTo?: string; emailError?: string }
 export interface InvitacionAceptada { profileId: string; label: string; sharedFrom?: string; houseProfileId?: string; memberName?: string }

@@ -214,6 +214,11 @@ export function RuleForm({ doc, type, onDone, rule }: { doc: ProfileDocument; ty
   const [amount, setAmount] = useState(rule ? (rule.amountMinor / 100).toFixed(2) : "");
   const [cadence, setCadence] = useState<Cadence>(rule?.cadence ?? "monthly");
   const [dueDay, setDueDay] = useState(rule?.dueDay != null ? String(rule.dueDay) : "");
+  /* Con fecha o sin ella, como decisión explícita (Gonzalo: «Alimentación no
+     tiene una fecha y sin embargo me pide una fecha de pago»). Antes era un
+     campo que había que dejar vacío a propósito, y nadie lo lee así. Sin
+     fecha, la partida es el presupuesto del mes para su categoría. */
+  const [conFecha, setConFecha] = useState(rule ? rule.dueDay != null : true);
   const [targetId, setTargetId] = useState(rule ? (type === "income" ? rule.sourceId ?? "" : rule.categoryId ?? "") : type === "income" ? sources[0]?.id ?? "" : categories[0]?.id ?? "");
   const accounts = accountViews(doc);
   const [accountId, setAccountId] = useState(rule ? rule.accountId ?? "" : accounts[0]?.id ?? "");
@@ -225,11 +230,13 @@ export function RuleForm({ doc, type, onDone, rule }: { doc: ProfileDocument; ty
     const amountMinor = parseMoneyToMinor(amount, "PEN");
     // A due day is what puts the rule on the calendar; monthly rules without one are
     // still a commitment, just without a slot.
-    const day = dueDay.trim() ? Number(dueDay) : undefined;
+    const day = conFecha && dueDay.trim() ? Number(dueDay) : undefined;
     const next = {
       label: label.trim() ? undefined : "Escribe un nombre.",
       amount: amountMinor != null && amountMinor > 0 ? undefined : "Ingresa un monto mayor que cero.",
-      dueDay: day == null || (Number.isInteger(day) && day >= 1 && day <= 31) ? undefined : "Usa un día del 1 al 31."
+      dueDay: cadence !== "monthly" || !conFecha ? undefined
+        : day == null ? "Escribe el día del mes en que se paga."
+        : Number.isInteger(day) && day >= 1 && day <= 31 ? undefined : "Usa un día del 1 al 31."
     };
     if (Object.values(next).some(Boolean)) {
       setErrors(next);
@@ -296,8 +303,22 @@ export function RuleForm({ doc, type, onDone, rule }: { doc: ProfileDocument; ty
         <Select value={cadence} onChange={(value) => setCadence(value as Cadence)} ariaLabel="Frecuencia" options={CADENCE_OPTIONS} />
       </label>
       {cadence === "monthly" && (
+        <div className="field">
+          <span id={`${formId}-when`}>{type === "income" ? "¿Tiene un día fijo?" : "¿Tiene un día de pago?"}</span>
+          <div className="scope-chips rule-when" role="radiogroup" aria-labelledby={`${formId}-when`}>
+            <button type="button" role="radio" aria-checked={conFecha} className={`scope-chip ${conFecha ? "is-on" : ""}`.trim()} onClick={() => setConFecha(true)}>Sí, un día fijo</button>
+            <button type="button" role="radio" aria-checked={!conFecha} className={`scope-chip ${!conFecha ? "is-on" : ""}`.trim()} onClick={() => { setConFecha(false); setErrors((current) => ({ ...current, dueDay: undefined })); }}>
+              {type === "income" ? "No, durante el mes" : "No, presupuesto del mes"}
+            </button>
+          </div>
+          {!conFecha && type === "expense" && (
+            <small className="field-hint">Se aparta al inicio del ciclo mensual y se descuenta con lo que se gaste en su categoría.</small>
+          )}
+        </div>
+      )}
+      {cadence === "monthly" && conFecha && (
         <label className={`field ${errors.dueDay ? "is-error" : ""}`}>
-          <span>Día de pago <small>vacío = monto asignado, sin fecha</small></span>
+          <span>Día de pago</span>
           <input
             inputMode="numeric"
             value={dueDay}
@@ -319,15 +340,25 @@ export function RuleForm({ doc, type, onDone, rule }: { doc: ProfileDocument; ty
           options={(type === "income" ? sources : categories).map((item) => ({ value: item.id, label: item.name, emoji: item.emoji }))}
         />
       </label>
-      <label className="field">
-        <span>{type === "income" ? "Entra a" : "Sale de"}</span>
-        <Select
-          value={accountId}
-          onChange={setAccountId}
-          ariaLabel={type === "income" ? "Cuenta donde entra el ingreso fijo" : "Cuenta de la que sale el gasto fijo"}
-          options={accounts.map((account) => ({ value: account.id, label: `${account.name} · ${account.currency}`, emoji: account.emoji }))}
-        />
-      </label>
+      {accounts.length > 0 ? (
+        <label className="field">
+          <span>{type === "income" ? "Entra a" : "Sale de"}</span>
+          <Select
+            value={accountId}
+            onChange={setAccountId}
+            ariaLabel={type === "income" ? "Cuenta donde entra el ingreso fijo" : "Cuenta de la que sale el gasto fijo"}
+            options={accounts.map((account) => ({ value: account.id, label: `${account.name} · ${account.currency}`, emoji: account.emoji }))}
+          />
+        </label>
+      ) : (
+        /* Sin cuentas, el selector abría una lista vacía y no decía por qué
+           (Gonzalo: «no me dejaba escoger en Sale de»). */
+        <div className="field">
+          <span>{type === "income" ? "Entra a" : "Sale de"}</span>
+          <p className="field-hint rule-no-account">Todavía no hay cuentas en este perfil. Puedes guardarlo ahora y elegir la cuenta después.</p>
+          <button type="button" className="button-secondary" onClick={() => { window.location.hash = "cuentas/resumen"; }}>Crear una cuenta</button>
+        </div>
+      )}
       <div className="field">
         <span>Desde</span>
         <DateField value={startDate} onChange={setStartDate} ariaLabel="Desde qué fecha" />

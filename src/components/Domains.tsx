@@ -108,7 +108,6 @@ export function AccountsView({ doc, profile, profiles = [], household, tab = "re
   const [kind, setKind] = useState<"bank" | "wallet" | "cash">("bank");
   const [currencyCode, setCurrencyCode] = useState("PEN");
   const [opening, setOpening] = useState("");
-  const [holderProfileIds, setHolderProfileIds] = useState<string[]>([]);
   const [accountScreen, setAccountScreen] = useState<{ id: string; step: "detalle" | "editar" | "retirar" } | null>(null);
   const [worthOpen, setWorthOpen] = useState<string | null>(null);
   const accountFormId = useId();
@@ -121,7 +120,6 @@ export function AccountsView({ doc, profile, profiles = [], household, tab = "re
   const openAccountForm = () => {
     setAdding(true);
     setAccountErrors({});
-    if (profile?.kind === "shared") setHolderProfileIds(sharedMembers.map((member) => member.id));
   };
 
   const submitAccount = (event: React.FormEvent<HTMLFormElement>) => {
@@ -130,7 +128,7 @@ export function AccountsView({ doc, profile, profiles = [], household, tab = "re
     const nextErrors = {
       name: name.trim() ? undefined : "Escribe un nombre para la cuenta.",
       opening: openingMinor == null ? "Ingresa un saldo inicial válido." : undefined,
-      holders: profile?.kind === "shared" && holderProfileIds.length === 0 ? "Selecciona al menos un titular." : undefined
+      holders: profile?.kind === "shared" && sharedMembers.length === 0 ? "Esta casa todavía no tiene integrantes. Agrégalos en Ajustes › Perfiles." : undefined
     };
     if (nextErrors.name || nextErrors.opening || nextErrors.holders) {
       setAccountErrors(nextErrors);
@@ -140,7 +138,7 @@ export function AccountsView({ doc, profile, profiles = [], household, tab = "re
     const saved = store.upsertAccount({
       name: name.trim(),
       bankName: bankName.trim() || undefined,
-      holderProfileIds: profile?.kind === "shared" ? holderProfileIds : undefined,
+      holderProfileIds: profile?.kind === "shared" ? sharedMembers.map((member) => member.id) : undefined,
       kind,
       currency: currencyCode,
       openingBalanceMinor: openingMinor ?? 0,
@@ -152,7 +150,7 @@ export function AccountsView({ doc, profile, profiles = [], household, tab = "re
       setAccountErrors({ name: store.getSnapshot().notice?.message ?? "No se pudo guardar la cuenta." });
       return;
     }
-    setName(""); setBankName(""); setOpening(""); setKind("bank"); setHolderProfileIds([]); setAccountErrors({}); setAdding(false);
+    setName(""); setBankName(""); setOpening(""); setKind("bank"); setAccountErrors({}); setAdding(false);
   };
 
   if (active === "medios") return <InstrumentsView doc={doc} />;
@@ -243,27 +241,17 @@ export function AccountsView({ doc, profile, profiles = [], household, tab = "re
           <label className="field"><span>Tipo</span><Select value={kind} onChange={(v) => setKind(v as typeof kind)} ariaLabel="Tipo de cuenta" options={[{ value: "bank", label: "Banco" }, { value: "cash", label: "Efectivo" }, { value: "wallet", label: "Billetera con saldo propio" }]} /></label>
           <label className="field"><span>Moneda</span><Select value={currencyCode} onChange={setCurrencyCode} ariaLabel="Moneda" options={[{ value: "PEN", label: "PEN" }, { value: "USD", label: "USD" }]} /></label>
           <label className={`field ${accountErrors.opening ? "is-error" : ""}`}><span>Saldo inicial</span><span className="input-affix"><b>{currencyCode === "USD" ? "$" : "S/"}</b><input inputMode="decimal" value={opening} onChange={(e) => { setOpening(e.target.value); setAccountErrors((current) => ({ ...current, opening: undefined })); }} placeholder="0.00" aria-invalid={Boolean(accountErrors.opening)} aria-describedby={accountErrors.opening ? `${accountFormId}-opening-error` : undefined} /></span><FieldError id={`${accountFormId}-opening-error`}>{accountErrors.opening}</FieldError></label>
+          {/* En la casa no se eligen titulares: una cuenta del perfil compartido
+              es de quienes lo forman (Gonzalo: «las cuentas de los perfiles
+              compartidos no son personales»). Antes era una casilla del
+              navegador que había que marcar a mano, y si no, no se creaba. */}
           {profile?.kind === "shared" && (
-            <fieldset className={`account-holder-field ${accountErrors.holders ? "is-error" : ""}`} aria-describedby={accountErrors.holders ? `${accountFormId}-holders-error` : undefined}>
-              <legend>Titulares</legend>
-              <div className="account-holder-options">
-                {sharedMembers.map((member) => (
-                  <label className="checkbox-field" key={member.id}>
-                    <input
-                      type="checkbox"
-                      checked={holderProfileIds.includes(member.id)}
-                      onChange={(event) => {
-                        setHolderProfileIds((current) => event.target.checked ? [...new Set([...current, member.id])] : current.filter((id) => id !== member.id));
-                        setAccountErrors((current) => ({ ...current, holders: undefined }));
-                      }}
-                      aria-invalid={Boolean(accountErrors.holders)}
-                    />
-                    <span>{member.name}</span>
-                  </label>
-                ))}
-              </div>
+            <div className={`field ${accountErrors.holders ? "is-error" : ""}`}>
+              <span>Titulares</span>
+              <p className="account-holders-fixed">{sharedMembers.length ? sharedMembers.map((member) => member.name).join(" y ") : "Nadie todavía"}</p>
+              <small className="field-hint">En un perfil compartido, las cuentas son de todos sus integrantes.</small>
               <FieldError id={`${accountFormId}-holders-error`}>{accountErrors.holders}</FieldError>
-            </fieldset>
+            </div>
           )}
           <button className="button-primary" type="submit">Crear cuenta</button>
         </form>

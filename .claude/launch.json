@@ -28,6 +28,15 @@
         "preview"
       ],
       "port": 4173
+    },
+    {
+      "name": "cuenta",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "run",
+        "dev:cuenta"
+      ],
+      "port": 4175
     }
   ]
 }
