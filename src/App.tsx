@@ -18,7 +18,7 @@ import {
   IconRestore,
   IconSettings,
   IconTransactions,
-  IconWallet, IconHousingCategory, IconExport
+  IconWallet, IconHousingCategory, IconExport, IconSearch, IconPhone
 } from "./visual-kit/icons";
 import { DetailSheet, Home, HomeSummary, PlanBudget, MovementsView, NavDrawer, FloatingAdd, RecurrencesView, type TouchBarItem, type DrawerItem } from "./visual-kit/components";
 // Recharts is heavy and only appears in Análisis › Tendencias, so defer the whole
@@ -84,12 +84,15 @@ import {
   installmentPlanOf,
   type OwnHousehold
 } from "./state/display";
-import { accrualVsCash, cardViews, netWorthView, type AccrualCashView, type CurrencyAmount } from "./state/views";
+import { accountViews, accrualVsCash, cardViews, netWorthView, type AccrualCashView, type CurrencyAmount } from "./state/views";
 import { activeCurrencies, averageMonthlyExpense, convertDocumentTo, budgetPulseByGroup, cashTrajectory, categoryConcentration, expenseCoverageTrend, expensesByHour, fixedCommitments, goalFundingPace, incomeSourceConcentration, incomeTimingProfile, knownCashEventKindLabel, knownCashForecast, liquidBalancesByCurrency, monthComparison, monthlyCardFlow, monthlyCashLowPoints, monthlyCommitmentBurden, monthlyExpenseActivity, monthlyExpenseStructure, monthlyGoalFunding, monthlyIncomeStructure, monthlyMarginTrend, monthlySpendingDeviation, netWorthCompositionTrend, netWorthTrend, spendingByMedium, spendingDayConcentration, spendingPace, spendingPressureMatrix, totals as ledgerTotals, weeklyCashFlowProfile } from "./data/selectors";
 import { NO_FIGURE, factOr, formatMoney, parseMoneyToMinor } from "./data/money";
 import { colorVar } from "./visual-kit/categoryVisual";
 import { byCategory, houseIncomeNotice, householdAgreementsOf, householdContributions, householdCardChannels, householdContributionDues, householdCyclePlan, householdFund, householdFunding, personalMargin, upcomingDues, householdMonth, householdPositions, householdSettlementCoverage } from "./data/selectors";
 import { financialMonthKeyOf, financialMonthRange, isWithinRange, localNoon, todayISO } from "./data/dates";
+import { ExportSheet } from "./components/ExportSheet";
+import { debtReading } from "./data/readings";
+import { downloadMovementsCsv, expenseEffect, nombreDelTipo } from "./lib/exportCsv";
 import { dateLong, dayMonthLabel, financialMonthLabel, monthLabelLong, monthLabelShort, sharePercentLabel } from "./data/format";
 import { guidance, disclaimerFor, GUIDANCE_DISCLAIMER, type GuidanceItem } from "./lib/guidance";
 import type { Installments, ManualFxRate, Profile, ProfileDocument, Registry } from "./data/model";
@@ -161,7 +164,6 @@ const sectionPanelIds: Partial<Record<RouteId, string>> = {
 const CREDIT_TAB: Record<string, string> = { tarjetas: "resumen", cuotas: "compromisos", prestamos: "prestamos" };
 
 interface Totals { income: number; expense: number; fixed: number; flexible: number; balance: number }
-const expenseEffect = (transaction: DisplayTx): number => transaction.refund ? -transaction.amount : transaction.amount;
 
 interface ToastState { message: string; tone?: "success" | "error" | "info"; action?: { label: string; run: () => void } }
 
@@ -195,6 +197,7 @@ export default function App() {
   const [profileHubOpen, setProfileHubOpen] = useState(() => snapshot.registry.profiles.filter((profile) => !profile.remote).length > 1);
   const [cmdOpen, setCmdOpen] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [exportOpen, setExportOpen] = useState(false);
   const cmdOpenRef = useRef(false);
   const commandReturnFocus = useRef<HTMLElement | null>(null);
   const handleCommandOpenChange = useCallback((nextOpen: boolean) => {
@@ -662,21 +665,48 @@ export default function App() {
   /* El panel del avatar: lo ocasional. Casa, desde un perfil personal, cambia
      de espacio (la casa es otro libro); Exportar abre el reporte hasta que F6
      lo mude aquí. */
-  const drawerRoute = (id: RouteId, detail?: string): DrawerItem => ({
-    key: id,
-    label: isSharedProfile ? sharedLabelFor(id, navItems.find((item) => item.id === id)?.label ?? id) : navItems.find((item) => item.id === id)?.label ?? id,
-    icon: routeIcons[id],
+  const drawerRoute = (id: RouteId, detail?: string, tab?: string, label?: string, icon?: typeof IconOverview): DrawerItem => ({
+    key: tab ? `${id}-${tab}` : id,
+    label: label ?? (isSharedProfile ? sharedLabelFor(id, navItems.find((item) => item.id === id)?.label ?? id) : navItems.find((item) => item.id === id)?.label ?? id),
+    icon: icon ?? routeIcons[id],
     detail,
-    href: serializeNavigation(id, tabMemory.current[id]),
-    current: route === id,
-    onSelect: () => navigate(id)
+    href: serializeNavigation(id, tab ?? tabMemory.current[id]),
+    current: route === id && (!tab || subTab === tab),
+    onSelect: () => navigate(id, tab)
   });
-  const drawerItems: DrawerItem[] = isSharedProfile
-    ? SHARED_DRAWER.filter((id) => id !== "settings").map((id) => drawerRoute(id))
+  /* El panel se veía vacío con dos filas (Gonzalo, 2026-09-22). Como el de
+     X: bajo el nombre, dos cifras tuyas; luego grupos con su dato en cada
+     fila —cuántas cuentas y cuánto hay, cuántas reglas—, y el tema al pie. */
+  const drawerAccounts = accountViews(doc);
+  const drawerBase = activeProfileCurrency;
+  const drawerCash = drawerAccounts.filter((account) => account.currency === drawerBase).reduce((sum, account) => sum + account.balanceMinor, 0);
+  const drawerDebt = debtReading(doc).byCurrency.find((entry) => entry.currency === drawerBase)?.totalMinor ?? 0;
+  const liveCount = <T extends { deletedAt?: number; archived?: boolean }>(rows: readonly T[] | undefined) => (rows ?? []).filter((row) => row.deletedAt == null && !row.archived).length;
+  const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+  const exportItem: DrawerItem = { key: "exportar", label: "Exportar", detail: "CSV del ciclo", icon: IconExport, current: exportOpen, onSelect: () => setExportOpen(true) };
+  const backupItem = drawerRoute("settings", "Copia para restaurar en otro teléfono", "datos-respaldo", "Respaldo y teléfono", IconPhone);
+  const drawerStats = isSharedProfile ? [] : [
+    { value: formatMoney(drawerCash, drawerBase), label: "en cuentas" },
+    { value: formatMoney(drawerDebt, drawerBase), label: "debes" }
+  ];
+  const drawerGroups: { title?: string; items: DrawerItem[] }[] = isSharedProfile
+    ? [
+      { items: SHARED_DRAWER.filter((id) => id !== "settings").map((id) => drawerRoute(id)) },
+      { title: "Tus datos", items: [exportItem, backupItem] }
+    ]
     : [
-      ...DRAWER_DESTINATIONS.filter((id) => id !== "settings").map((id) => drawerRoute(id)),
-      ...(ownHousehold ? [{ key: "casa", label: "Casa", detail: ownHousehold.name, icon: IconHousingCategory, onSelect: () => store.switchProfile(ownHousehold.id) }] : []),
-      { key: "exportar", label: "Exportar", detail: "Reporte y CSV del ciclo", icon: IconExport, href: serializeNavigation("analisis", "reportes"), current: route === "analisis" && subTab === "reportes", onSelect: () => navigate("analisis", "reportes") }
+      { title: "Tu dinero", items: [
+        drawerRoute("cuentas", `${plural(drawerAccounts.length, "cuenta", "cuentas")} · ${formatMoney(drawerCash, drawerBase)}`, "resumen", "Cuentas", IconBalance),
+        drawerRoute("cuentas", plural(liveCount(doc.paymentInstruments), "medio", "medios"), "medios", "Medios de pago", IconCard),
+        ...(ownHousehold ? [{ key: "casa", label: "Casa", detail: ownHousehold.name, icon: IconHousingCategory, onSelect: () => store.switchProfile(ownHousehold.id) }] : []),
+        drawerRoute("plan", liveCount(doc.savingsGoals) ? plural(liveCount(doc.savingsGoals), "meta", "metas") : "Aparta para algo", "metas", "Metas", IconWallet)
+      ] },
+      { title: "Ordenar", items: [
+        drawerRoute("plan", plural(liveCount(doc.categories), "categoría", "categorías"), "categorias", "Categorías", IconFilter),
+        drawerRoute("plan", plural(liveCount(doc.recurringRules), "regla", "reglas"), "recurrentes", "Recurrentes", IconRecurring),
+        { key: "buscar", label: "Buscar movimientos", detail: "Por nombre, monto o categoría", icon: IconSearch, onSelect: openSearch }
+      ] },
+      { title: "Tus datos", items: [exportItem, backupItem] }
     ];
   const drawerSpaces = snapshot.registry.profiles
     .filter((profile) => !profile.remote)
@@ -707,7 +737,7 @@ export default function App() {
       {!dialogOpen && <FloatingAdd onAdd={() => openMovement("expense")} />}
       <NavDrawer open={drawerOpen} onClose={() => setDrawerOpen(false)} profileName={activeProfileName} profileInitials={activeProfileInitials} profileAvatar={activeProfile?.avatar}
         spaces={drawerSpaces} onSwitchSpace={(id) => store.switchProfile(id)} onManageSpaces={openProfileHub}
-        items={drawerItems} footer={[drawerRoute("settings")]} />
+        groups={drawerGroups} stats={drawerStats} theme={{ value: theme, onChange: setTheme }} footer={[drawerRoute("settings")]} />
 
       <main className="main-content" id="main-content">
         {snapshot.notice && (
@@ -757,6 +787,8 @@ export default function App() {
         )}
       </main>
 
+      <ExportSheet open={exportOpen} onClose={() => setExportOpen(false)} transactions={visibleTransactions} categories={categories} monthKey={monthKey} onMonth={setMonthKey} cycleStartDay={startDayOfMonth}
+        onBackup={() => { setExportOpen(false); navigate("settings", "datos-respaldo"); }} />
       <CommandPalette open={cmdOpen} onOpenChange={handleCommandOpenChange} onNavigate={navigate} onAdd={openMovement} onSearch={openSearch} onOpenKit={() => { window.location.hash = "lab"; }} />
       <TransactionDialog open={dialogOpen} categories={categories} householdCategories={householdCategoryOptions} householdCategoryGroups={householdCategoryGroupOptions} categoryGroups={categoryGroups} accounts={accountOpts} cards={cardOpts} instruments={instrumentOpts} household={ownHousehold} initialType={dialogType} initialMovement={editing}
         onCreateCategory={(name, groupId) => {
@@ -1337,36 +1369,7 @@ function AnalysisView({ tab, doc, monthKey, transactions, categories, netWorth, 
      estaba traducida y la otra no: `refund ? "reembolso" : transaction.type`.
      El archivo exportado es lo único que sale de la app; que hable en las
      claves del código es una fuga del modelo, no un formato. */
-  const nombreDelTipo = (transaction: { refund?: boolean; type: string }): string =>
-    transaction.refund ? "Reembolso" : transaction.type === "income" ? "Ingreso" : "Gasto";
-  /* Lo mismo con el comportamiento: `fixed` habría salido en inglés en el
-     CSV mientras la app dice «Fijo» en todas partes. El único gasto de
-     Gonzalo es flexible —y «flexible» se escribe igual en los dos idiomas—,
-     así que el defecto quedaba escondido detrás de sus datos. */
-  const nombreDelComportamiento = (behavior?: string): string =>
-    behavior === "fixed" ? "Fijo" : behavior === "flexible" ? "Flexible" : "";
-  const exportCsv = () => {
-    const header = ["fecha", "descripcion", "tipo", "categoria", "comportamiento", "moneda", "monto"];
-    // The export carries the ORIGINAL amounts in their own currency — never the
-    // combined-view estimate. A file that silently held converted figures would
-    // lose the only record of what was actually spent.
-    const rows = transactions.map((transaction) => [
-      transaction.date,
-      transaction.description,
-      nombreDelTipo(transaction),
-      categories.find((category) => category.id === transaction.categoryId)?.name ?? "Otros",
-      nombreDelComportamiento(transaction.behavior),
-      transaction.currency,
-      (transaction.type === "expense" ? expenseEffect(transaction) : transaction.amount).toFixed(2)
-    ]);
-    const csv = [header, ...rows].map((row) => row.map((cell) => `"${String(cell).replaceAll('"', '""')}"`).join(",")).join("\n");
-    const url = URL.createObjectURL(new Blob([`﻿${csv}`], { type: "text/csv;charset=utf-8" }));
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = `flowtracker-reporte-${monthKey}.csv`;
-    link.click();
-    URL.revokeObjectURL(url);
-  };
+  const exportCsv = () => downloadMovementsCsv(transactions, categories, monthKey);
   const active = tab || "indicadores";
   return (
     <div

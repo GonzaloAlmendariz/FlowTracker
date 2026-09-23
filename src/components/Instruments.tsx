@@ -9,14 +9,12 @@ import { useId, useState } from "react";
 import { store } from "../state/useStore";
 import { accountViews } from "../state/views";
 import type { InstrumentKind, PaymentInstrument, ProfileDocument } from "../data/model";
-import { IconAdd, IconDelete, IconTune } from "../visual-kit/icons";
-import { KpiTile } from "./KpiTile";
+import { IconAdd, IconDelete } from "../visual-kit/icons";
 import { Select } from "./Select";
 import { EmojiField } from "./EmojiField";
 import { FieldError, focusFirstInvalid } from "./FormFeedback";
 import { InlineDeleteConfirmation } from "./InlineDeleteConfirmation";
 import { DomainPanel, PanelHeading } from "./ProductPrimitives";
-import { namesOfCounted } from "../data/format";
 
 const live = <T extends { deletedAt?: number; archived?: boolean }>(r: T) => r.deletedAt == null && !r.archived;
 
@@ -29,43 +27,51 @@ const KIND_LABEL: Record<InstrumentKind, string> = {
 };
 const KIND_OPTIONS = (Object.keys(KIND_LABEL) as InstrumentKind[]).map((value) => ({ value, label: KIND_LABEL[value] }));
 
+/* Revamp F6: tres fichas de conteo y filas con dos íconos sueltos. Ahora la
+ * LISTA dice de qué cuenta sale cada medio, y tocarlo abre su pantalla para
+ * editarlo o retirarlo. Los que no saben de qué cuenta salen lo dicen en su
+ * fila, en vez de un «2 de 5» que había que descifrar. */
 export function InstrumentsView({ doc }: { doc: ProfileDocument }) {
   const instruments = (doc.paymentInstruments ?? []).filter(live);
   const accounts = accountViews(doc);
   const [adding, setAdding] = useState(false);
-  /* El efectivo NO sale de una cuenta, y nunca va a salir: contarlo entre los
-     que «saben de qué cuenta sale el dinero» convierte una imposibilidad en un
-     pendiente. Medido con el libro de prueba de la demo: «2 de 6» con seis medios,
-     de los que Efectivo es uno — sólo cuatro pueden tener cuenta, así que la
-     cifra pedía dos declaraciones que no existen. */
-  const puedenTenerCuenta = instruments.filter((instrument) => instrument.kind !== "cash");
-  const linked = puedenTenerCuenta.filter((instrument) => instrument.accountId).length;
-  const billeteras = instruments.filter((instrument) => instrument.kind === "wallet");
+  const [screen, setScreen] = useState<{ id: string; confirming: boolean } | null>(null);
+  const open = instruments.find((instrument) => instrument.id === screen?.id);
 
   return (
-    <div className="domain-view" id="accounts-panel" role="tabpanel" aria-label="Medios de pago de Cuentas">
-      <div className="domain-kpis">
-        <KpiTile label="Medios activos" value={String(instruments.length)} detail={namesOfCounted(instruments.map((instrument) => instrument.name), "Todavía no declaras ningún medio")} />
-        <KpiTile label="Con cuenta asociada" value={`${linked} de ${puedenTenerCuenta.length}`} detail="Saben de qué cuenta sale el dinero. El efectivo no cuenta: no sale de ninguna." />
-        <KpiTile label="Billeteras" value={String(billeteras.length)} detail={namesOfCounted(billeteras.map((wallet) => wallet.name), "Todavía no declaras ninguna billetera")} />
-      </div>
-
+    <div className="domain-view accounts-view" id="accounts-panel" role="tabpanel" aria-label="Medios de pago">
       <DomainPanel>
         <PanelHeading title="Cómo pagas">
           <div className="panel-actions">
-            <button id="new-instrument" className={`pill-button ${adding ? "" : "primary"}`} onClick={() => setAdding(true)}>
-              {<><IconAdd size={15} /> Nuevo medio</>}
+            <button id="new-instrument" className="pill-button primary" onClick={() => setAdding(true)} aria-haspopup="dialog">
+              <IconAdd size={15} /> Nuevo medio
             </button>
           </div>
         </PanelHeading>
-        <DetailSheet open={adding} title="Nuevo medio de pago" onClose={() => setAdding(false)}><InstrumentForm accounts={accounts} onDone={() => setAdding(false)} /></DetailSheet>
         <div className="panel-body">
           {instruments.length ? (
-            <div className="instrument-list">
-              {instruments.map((instrument) => (
-                <InstrumentRow key={instrument.id} instrument={instrument} accounts={accounts} />
-              ))}
-            </div>
+            <ul className="task-row-list instrument-list">
+              {instruments.map((instrument) => {
+                const account = accounts.find((candidate) => candidate.id === instrument.accountId);
+                return (
+                  <li key={instrument.id} className="task-row-item">
+                    <button type="button" className="task-row category-row instrument-row" onClick={() => setScreen({ id: instrument.id, confirming: false })}>
+                      <span className="task-row-glyph" aria-hidden="true">{instrument.emoji ?? "•"}</span>
+                      <span className="task-row-name">{instrument.name}<small>{[KIND_LABEL[instrument.kind], instrument.issuerName].filter(Boolean).join(" · ")}</small></span>
+                      {/* «Sin cuenta asociada» en el efectivo se leería como algo por
+                          declarar, y no lo es: la plata en la mano no sale de ninguna cuenta. */}
+                      <span className="task-row-meta">
+                        {account
+                          ? <span>Sale de {account.name}</span>
+                          : instrument.kind === "cash"
+                            ? <span>No sale de ninguna cuenta</span>
+                            : <span className="tone-bad">Sin cuenta asociada: tócalo para decir de cuál sale</span>}
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
           ) : (
             <div className="panel-empty">
               <strong>Aún no hay medios de pago</strong>
@@ -74,62 +80,30 @@ export function InstrumentsView({ doc }: { doc: ProfileDocument }) {
           )}
         </div>
       </DomainPanel>
+
+      <DetailSheet open={adding} title="Nuevo medio de pago" onClose={() => setAdding(false)}><InstrumentForm accounts={accounts} onDone={() => setAdding(false)} /></DetailSheet>
+      <DetailSheet open={Boolean(open)} title={open ? `Editar ${open.name}` : ""} onClose={() => setScreen(null)}>
+        {open && (
+          <div className="instrument-detail">
+            <InstrumentForm key={open.id} accounts={accounts} instrument={open} onDone={() => setScreen(null)} />
+            {screen?.confirming ? (
+              <InlineDeleteConfirmation
+                ariaLabel={`Confirmar retiro de ${open.name}`}
+                title="¿Retirar este medio?"
+                detail="Solo puede retirarse si ningún movimiento lo usa todavía."
+                confirmLabel="Retirar medio"
+                onCancel={() => setScreen({ id: open.id, confirming: false })}
+                onConfirm={() => { if (store.removeInstrument(open.id)) setScreen(null); }}
+              />
+            ) : (
+              <div className="detail-actions">
+                <button className="button-secondary is-danger" type="button" onClick={() => setScreen({ id: open.id, confirming: true })}><IconDelete size={15} /> Retirar medio</button>
+              </div>
+            )}
+          </div>
+        )}
+      </DetailSheet>
     </div>
-  );
-}
-
-function InstrumentRow({ instrument, accounts }: { instrument: PaymentInstrument; accounts: ReturnType<typeof accountViews> }) {
-  const [editing, setEditing] = useState(false);
-  const [confirming, setConfirming] = useState(false);
-  const account = accounts.find((candidate) => candidate.id === instrument.accountId);
-
-  return (
-    <article className="instrument-row">
-      <header>
-        <span className="instrument-name">
-          {instrument.emoji && <span aria-hidden="true">{instrument.emoji} </span>}
-          <strong>{instrument.name}</strong>
-        </span>
-        <span className="instrument-kind">{KIND_LABEL[instrument.kind]}</span>
-      </header>
-      <footer className="instrument-meta">
-        {/* «Sin cuenta asociada» en el efectivo se lee como algo por declarar,
-            y no lo es: la plata en la mano no sale de ninguna cuenta. */}
-        {account
-          ? <span className="instrument-account">Sale de {account.name}</span>
-          : instrument.kind === "cash"
-            ? <span className="instrument-account">No sale de ninguna cuenta</span>
-            : <span className="instrument-unlinked">Sin cuenta asociada</span>}
-        {instrument.issuerName && <span>{instrument.issuerName}</span>}
-        <button
-          className="row-action"
-          onClick={() => setEditing(true)}
-          aria-haspopup="dialog"
-          aria-label={`Editar ${instrument.name}`}
-        ><IconTune size={15} /></button>
-        <button
-          id={`remove-instrument-${instrument.id}`}
-          className="row-action"
-          onClick={() => setConfirming(true)}
-          aria-label={`Retirar ${instrument.name}`}
-        ><IconDelete size={15} /></button>
-      </footer>
-      <DetailSheet open={editing} title={`Editar ${instrument.name}`} onClose={() => setEditing(false)}><InstrumentForm accounts={accounts} instrument={instrument} onDone={() => setEditing(false)} /></DetailSheet>
-      {confirming && (
-        <InlineDeleteConfirmation
-          ariaLabel={`Confirmar retiro de ${instrument.name}`}
-          title="¿Retirar este medio?"
-          detail="Solo puede retirarse si ningún movimiento lo usa todavía."
-          confirmLabel="Retirar medio"
-          onCancel={() => { setConfirming(false); window.requestAnimationFrame(() => document.getElementById(`remove-instrument-${instrument.id}`)?.focus()); }}
-          onConfirm={() => {
-            const removed = store.removeInstrument(instrument.id);
-            if (removed) setConfirming(false);
-            window.requestAnimationFrame(() => document.getElementById(removed ? "new-instrument" : `remove-instrument-${instrument.id}`)?.focus());
-          }}
-        />
-      )}
-    </article>
   );
 }
 
