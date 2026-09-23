@@ -181,6 +181,38 @@ export function PaymentRow({ payment, onOpen, badge }: { payment: UpcomingPaymen
   );
 }
 
+// ---- Fila de avance ---------------------------------------------------------------
+
+/* Algo que se va pagando —una compra en cuotas, un préstamo— se lee con la
+ * misma anatomía que una categoría: nombre, monto en el riel derecho, barra y
+ * pie. Así Deudas se recorre con el mismo ojo que Plan, y la fila entera abre
+ * su pantalla. */
+export function ProgressRow({ glyph, name, detail, amount, percent, barLabel, meta, onOpen }: {
+  glyph: ReactNode;
+  name: string;
+  detail?: string;
+  amount: string;
+  /** 0..100 de lo ya pagado. */
+  percent: number;
+  barLabel: string;
+  meta: ReactNode[];
+  onOpen: () => void;
+}) {
+  return (
+    <li className="task-row-item">
+      <button type="button" className="task-row category-row progress-row" onClick={onOpen}>
+        <span className="task-row-glyph" aria-hidden="true">{glyph}</span>
+        <span className="task-row-name">{name}{detail && <small>{detail}</small>}</span>
+        <strong className="task-row-amount">{amount}</strong>
+        <span className="category-bar" role="img" aria-label={barLabel}>
+          <span className="category-bar-fill" style={{ width: `${Math.max(0, Math.min(100, percent))}%` }} />
+        </span>
+        <span className="task-row-meta">{meta.map((item, index) => <span key={index}>{item}</span>)}</span>
+      </button>
+    </li>
+  );
+}
+
 // ---- Banda de deuda ---------------------------------------------------------------
 
 export function DebtBand({ debt, onOpen }: { debt: DebtByCurrency; onOpen: () => void }) {

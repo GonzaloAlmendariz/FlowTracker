@@ -1,4 +1,4 @@
-import { DetailSheet } from "./TaskPrimitives";
+import { Block, DetailSheet, ProgressRow, type FigureReference } from "./TaskPrimitives";
 // Crédito › Préstamos (ADR-0008). Non-card debt: amortizing, not revolving. The
 // balance is derived from the opening anchor, accrued interest and the payments
 // actually recorded — never stored — and it is subtracted from net worth, which is
@@ -6,14 +6,13 @@ import { DetailSheet } from "./TaskPrimitives";
 
 import { useId, useState } from "react";
 import { store } from "../state/useStore";
-import { formatMoney, parseMoneyToMinor, NO_FIGURE } from "../data/money";
+import { formatMoney, parseMoneyToMinor } from "../data/money";
 import { todayISO } from "../data/dates";
 import { dateLabel } from "../state/display";
 import { loanReading } from "../data/selectors";
 import { accountViews } from "../state/views";
 import type { ProfileDocument } from "../data/model";
-import { IconAdd, IconDelete } from "../visual-kit/icons";
-import { KpiTile } from "./KpiTile";
+import { IconAdd, IconDebt, IconDelete } from "../visual-kit/icons";
 import { Select } from "./Select";
 import { DateField } from "./DateField";
 import { FieldError, focusFirstInvalid } from "./FormFeedback";
@@ -21,7 +20,7 @@ import { InlineDeleteConfirmation } from "./InlineDeleteConfirmation";
 import { ProgressTrack } from "./ProgressTrack";
 import { DomainPanel, PanelHeading } from "./ProductPrimitives";
 import { colorVar } from "../visual-kit/categoryVisual";
-import { namesOfCounted, withDate } from "../data/format";
+import { withDate } from "../data/format";
 
 const live = <T extends { deletedAt?: number; archived?: boolean }>(r: T) => r.deletedAt == null && !r.archived;
 
@@ -35,43 +34,70 @@ const monthsLabel = (months: number | null): string => {
   return rest === 0 ? yearPart : `${yearPart} y ${rest} ${rest === 1 ? "mes" : "meses"}`;
 };
 
+type LoanOf = NonNullable<ProfileDocument["loans"]>[number];
+type LoanReadingOf = NonNullable<ReturnType<typeof loanReading>>;
+type LoanScreen = { id: string; step: "detalle" | "pagar" | "editar" | "retirar" } | null;
+
+/* Deudas › Préstamos (revamp F5). Sin préstamos, la pantalla era dos fichas
+ * con «—» y «0» sobre el mismo aviso de vacío: tres maneras de decir nada.
+ * Ahora el vacío se dice una vez. Con préstamos: un bloque por moneda con la
+ * deuda y su referencia (la cuota del mes y cuándo toca), y la LISTA, donde
+ * cada préstamo abre su pantalla para pagar, editar o retirar. */
 export function LoansView({ doc }: { doc: ProfileDocument }) {
   const today = todayISO();
   const loans = (doc.loans ?? []).filter(live);
   const readings = loans.map((loan) => ({ loan, reading: loanReading(doc, loan.id, today)! })).filter((item) => item.reading);
   const [adding, setAdding] = useState(false);
-
+  const [screen, setScreen] = useState<LoanScreen>(null);
   const currencies = [...new Set(loans.map((loan) => loan.currency))];
+  const open = readings.find((item) => item.loan.id === screen?.id);
+  const close = () => setScreen(null);
 
   return (
-    <div className="domain-view" id="credit-panel" role="tabpanel" aria-label="Préstamos de Crédito">
-      <div className="domain-kpis">
-        {currencies.length ? currencies.map((currency) => {
-          const scoped = readings.filter((item) => item.loan.currency === currency);
-          const balance = scoped.reduce((sum, item) => sum + item.reading.balanceMinor, 0);
-          const installment = scoped.reduce((sum, item) => sum + (item.reading.balanceMinor > 0 ? item.reading.installmentMinor : 0), 0);
-          return [
-            <KpiTile key={`bal-${currency}`} label={`Deuda en préstamos · ${currency}`} value={formatMoney(balance, currency)} detail="Resta de tu patrimonio neto" />,
-            <KpiTile key={`ins-${currency}`} label={`Cuotas del mes · ${currency}`} value={formatMoney(installment, currency)} detail="Suma de las cuotas pactadas" />
-          ];
-        }).flat() : <KpiTile label="Deuda en préstamos" value={NO_FIGURE} detail="Sin préstamos registrados" />}
-        <KpiTile label="Préstamos" value={String(loans.length)} detail={namesOfCounted(loans.map((loan) => loan.name), "Todavía no registras ningún préstamo")} />
-      </div>
+    <div className="domain-view loans-view" id="credit-panel" role="tabpanel" aria-label="Préstamos">
+      {currencies.map((currency) => {
+        const scoped = readings.filter((item) => item.loan.currency === currency);
+        const balance = scoped.reduce((sum, item) => sum + item.reading.balanceMinor, 0);
+        const installment = scoped.reduce((sum, item) => sum + (item.reading.balanceMinor > 0 ? item.reading.installmentMinor : 0), 0);
+        const next = scoped.filter((item) => item.reading.balanceMinor > 0 && item.reading.nextDueDate)
+          .sort((a, b) => (a.reading.nextDueDate! < b.reading.nextDueDate! ? -1 : 1))[0];
+        const reference: FigureReference = next
+          ? { direction: "flat", tone: "neutral", text: `cuota del mes ${formatMoney(installment, currency)} · toca el ${withDate(dateLabel, next.reading.nextDueDate!)}` }
+          : { missing: "todo saldado" };
+        return (
+          <Block key={currency} label={`Deuda en préstamos · ${currency}`} value={formatMoney(balance, currency)} reference={reference}
+            openLabel={next ? `Pagar ${next.loan.name}` : "Ver préstamos"}
+            onOpen={() => next ? setScreen({ id: next.loan.id, step: "pagar" }) : setScreen({ id: scoped[0].loan.id, step: "detalle" })} />
+        );
+      })}
 
       <DomainPanel>
         <PanelHeading title="Tus préstamos">
           <div className="panel-actions">
-            <button id="new-loan" className={`pill-button ${adding ? "" : "primary"}`} onClick={() => setAdding(true)}>
-              {<><IconAdd size={15} /> Nuevo préstamo</>}
+            <button id="new-loan" className="pill-button primary" onClick={() => setAdding(true)} aria-haspopup="dialog">
+              <IconAdd size={15} /> Nuevo préstamo
             </button>
           </div>
         </PanelHeading>
-        <DetailSheet open={adding} title="Nuevo préstamo" onClose={() => setAdding(false)}><LoanForm onDone={() => setAdding(false)} /></DetailSheet>
         <div className="panel-body">
           {readings.length ? (
-            <div className="loan-list">
-              {readings.map(({ loan, reading }) => <LoanRow key={loan.id} doc={doc} loan={loan} reading={reading} />)}
-            </div>
+            <ul className="task-row-list loan-list">
+              {readings.map(({ loan, reading }) => (
+                <ProgressRow key={loan.id}
+                  glyph={loan.emoji ?? <IconDebt size={16} />}
+                  name={loan.name}
+                  detail={loan.lenderName}
+                  amount={formatMoney(reading.balanceMinor, loan.currency)}
+                  percent={reading.progress * 100}
+                  barLabel={`${Math.round(reading.progress * 100)}% pagado`}
+                  meta={[
+                    `cuota ${formatMoney(reading.installmentMinor, loan.currency)}`,
+                    ...(reading.nextDueDate && reading.balanceMinor > 0 ? [`toca el ${withDate(dateLabel, reading.nextDueDate)}`] : []),
+                    <span className={reading.monthsRemaining == null ? "loan-warning" : undefined}>{reading.monthsRemaining ? `faltan ${monthsLabel(reading.monthsRemaining)}` : monthsLabel(reading.monthsRemaining)}</span>
+                  ]}
+                  onOpen={() => setScreen({ id: loan.id, step: "detalle" })} />
+              ))}
+            </ul>
           ) : (
             <div className="panel-empty">
               <strong>Aún no hay préstamos</strong>
@@ -80,52 +106,49 @@ export function LoansView({ doc }: { doc: ProfileDocument }) {
           )}
         </div>
       </DomainPanel>
+
+      <DetailSheet open={adding} title="Nuevo préstamo" onClose={() => setAdding(false)}><LoanForm onDone={() => setAdding(false)} /></DetailSheet>
+
+      <DetailSheet open={Boolean(open)} onClose={close}
+        title={!open ? "" : screen?.step === "pagar" ? `Pagar ${open.loan.name}` : screen?.step === "editar" ? `Editar ${open.loan.name}` : open.loan.name}>
+        {open && screen?.step === "pagar" && <LoanPaymentForm doc={doc} loan={open.loan} onDone={close} />}
+        {open && screen?.step === "editar" && <LoanForm loan={open.loan} onDone={() => setScreen({ id: open.loan.id, step: "detalle" })} />}
+        {open && (screen?.step === "detalle" || screen?.step === "retirar") && (
+          <LoanDetail loan={open.loan} reading={open.reading} confirming={screen.step === "retirar"}
+            onPay={() => setScreen({ id: open.loan.id, step: "pagar" })}
+            onEdit={() => setScreen({ id: open.loan.id, step: "editar" })}
+            onRemove={() => setScreen({ id: open.loan.id, step: "retirar" })}
+            onCancelRemove={() => setScreen({ id: open.loan.id, step: "detalle" })}
+            onRemoved={close} />
+        )}
+      </DetailSheet>
     </div>
   );
 }
 
-function LoanRow({ doc, loan, reading }: { doc: ProfileDocument; loan: NonNullable<ProfileDocument["loans"]>[number]; reading: NonNullable<ReturnType<typeof loanReading>> }) {
-  const [paying, setPaying] = useState(false);
-  const [confirming, setConfirming] = useState(false);
+function LoanDetail({ loan, reading, confirming, onPay, onEdit, onRemove, onCancelRemove, onRemoved }: {
+  loan: LoanOf; reading: LoanReadingOf; confirming: boolean;
+  onPay: () => void; onEdit: () => void; onRemove: () => void; onCancelRemove: () => void; onRemoved: () => void;
+}) {
   const percent = Math.round(reading.progress * 100);
-
   return (
-    <article className="loan-row">
-      <header>
-        <div>
-          <strong>{loan.emoji ? `${loan.emoji} ` : ""}{loan.name}</strong>
-          {loan.lenderName && <small>{loan.lenderName}</small>}
-        </div>
-        <span className="loan-balance">{formatMoney(reading.balanceMinor, loan.currency)}</span>
-      </header>
-      <ProgressTrack
-        label={`Avance de ${loan.name}`}
-        percent={percent}
-        color={colorVar(loan.colorRole)}
-        valueText={`${percent}% pagado`}
-      />
-      <dl className="loan-figures">
+    <section className="loan-detail">
+      <ProgressTrack label={`Avance de ${loan.name}`} percent={percent} color={colorVar(loan.colorRole)} valueText={`${percent}% pagado`} />
+      <dl className="cost-figures">
+        <div><dt>Saldo</dt><dd>{formatMoney(reading.balanceMinor, loan.currency)}</dd></div>
         <div><dt>Cuota</dt><dd>{formatMoney(reading.installmentMinor, loan.currency)}</dd></div>
         {reading.nextDueDate && <div><dt>Próximo pago</dt><dd>{withDate(dateLabel, reading.nextDueDate)}</dd></div>}
         {/* Cuando no se amortiza, se dice POR QUÉ con los dos números que lo
-            explican. «No se amortiza» a secas deja al lector sin saber si
-            está lejos o cerca de que sí baje; con el interés del mes al lado
-            de la cuota, la distancia se ve. */}
-        <div><dt>Falta</dt><dd className={reading.monthsRemaining == null ? "loan-warning" : undefined}>
-          {monthsLabel(reading.monthsRemaining)}
-          {reading.monthsRemaining == null && reading.monthlyInterestMinor != null && (
-            <small>el interés de un mes es {formatMoney(reading.monthlyInterestMinor, loan.currency)} y la cuota {formatMoney(reading.installmentMinor, loan.currency)}</small>
-          )}
-        </dd></div>
+            explican: el interés de un mes al lado de la cuota. */}
+        <div><dt>Falta</dt><dd className={reading.monthsRemaining == null ? "loan-warning" : undefined}>{monthsLabel(reading.monthsRemaining)}</dd></div>
+        {reading.monthsRemaining == null && reading.monthlyInterestMinor != null && (
+          <div><dt>Interés de un mes</dt><dd className="loan-warning">{formatMoney(reading.monthlyInterestMinor, loan.currency)}</dd></div>
+        )}
         {reading.annualRatePercent != null && <div><dt>Tasa</dt><dd>{reading.annualRatePercent}% TEA</dd></div>}
         <div><dt>Pagado</dt><dd>{formatMoney(reading.paidMinor, loan.currency)}</dd></div>
+        {loan.lenderName && <div><dt>Prestamista</dt><dd>{loan.lenderName}</dd></div>}
       </dl>
-      <footer className="loan-actions">
-        <button className="button-secondary" onClick={() => setPaying(true)} aria-haspopup="dialog">{"Registrar pago"}</button>
-        <button id={`remove-loan-${loan.id}`} className="row-action" onClick={() => setConfirming(true)} aria-label={`Retirar ${loan.name}`}><IconDelete size={15} /></button>
-      </footer>
-      <DetailSheet open={paying} title={`Pagar ${loan.name}`} onClose={() => setPaying(false)}><LoanPaymentForm doc={doc} loan={loan} onDone={() => setPaying(false)} /></DetailSheet>
-      {confirming && (
+      {confirming ? (
         <InlineDeleteConfirmation
           ariaLabel={`Confirmar retiro de ${loan.name}`}
           title="¿Retirar este préstamo?"
@@ -133,15 +156,17 @@ function LoanRow({ doc, loan, reading }: { doc: ProfileDocument; loan: NonNullab
             ? "Aún tiene saldo: primero registra los pagos, para que la deuda no desaparezca de tu patrimonio."
             : "El préstamo está saldado; su historial de pagos permanece."}
           confirmLabel="Retirar préstamo"
-          onCancel={() => { setConfirming(false); window.requestAnimationFrame(() => document.getElementById(`remove-loan-${loan.id}`)?.focus()); }}
-          onConfirm={() => {
-            const removed = store.removeLoan(loan.id);
-            if (removed) setConfirming(false);
-            window.requestAnimationFrame(() => document.getElementById(removed ? "new-loan" : `remove-loan-${loan.id}`)?.focus());
-          }}
+          onCancel={onCancelRemove}
+          onConfirm={() => { if (store.removeLoan(loan.id)) onRemoved(); }}
         />
+      ) : (
+        <div className="detail-actions">
+          {reading.balanceMinor > 0 && <button className="button-primary" type="button" onClick={onPay}>Registrar pago</button>}
+          <button className="button-secondary" type="button" onClick={onEdit}>Editar préstamo</button>
+          <button className="button-secondary is-danger" type="button" onClick={onRemove}><IconDelete size={15} /> Retirar préstamo</button>
+        </div>
       )}
-    </article>
+    </section>
   );
 }
 
@@ -207,16 +232,16 @@ function LoanPaymentForm({ doc, loan, onDone }: { doc: ProfileDocument; loan: No
   );
 }
 
-function LoanForm({ onDone }: { onDone: () => void }) {
+function LoanForm({ loan, onDone }: { loan?: LoanOf; onDone: () => void }) {
   const formId = useId();
-  const [name, setName] = useState("");
-  const [lender, setLender] = useState("");
-  const [currency, setCurrency] = useState("PEN");
-  const [balance, setBalance] = useState("");
-  const [installment, setInstallment] = useState("");
-  const [dueDay, setDueDay] = useState("10");
-  const [rate, setRate] = useState("");
-  const [openingAsOf, setOpeningAsOf] = useState(todayISO());
+  const [name, setName] = useState(loan?.name ?? "");
+  const [lender, setLender] = useState(loan?.lenderName ?? "");
+  const [currency, setCurrency] = useState(loan?.currency ?? "PEN");
+  const [balance, setBalance] = useState(loan ? (loan.openingBalanceMinor / 100).toFixed(2) : "");
+  const [installment, setInstallment] = useState(loan ? (loan.installmentMinor / 100).toFixed(2) : "");
+  const [dueDay, setDueDay] = useState(String(loan?.dueDay ?? 10));
+  const [rate, setRate] = useState(loan?.annualRatePercent != null ? String(loan.annualRatePercent) : "");
+  const [openingAsOf, setOpeningAsOf] = useState(loan?.openingAsOf ?? todayISO());
   const [errors, setErrors] = useState<{ name?: string; balance?: string; installment?: string; dueDay?: string; rate?: string }>({});
 
   const submit = (event: React.FormEvent<HTMLFormElement>) => {
@@ -238,6 +263,7 @@ function LoanForm({ onDone }: { onDone: () => void }) {
       return;
     }
     const saved = store.upsertLoan({
+      id: loan?.id,
       name: name.trim(),
       lenderName: lender.trim() || undefined,
       currency,
@@ -267,7 +293,7 @@ function LoanForm({ onDone }: { onDone: () => void }) {
         <Select value={currency} onChange={setCurrency} ariaLabel="Moneda del préstamo" options={[{ value: "PEN", label: "Soles (PEN)" }, { value: "USD", label: "Dólares (USD)" }]} />
       </label>
       <label className={`field ${errors.balance ? "is-error" : ""}`}>
-        <span>Saldo pendiente hoy</span>
+        <span>{loan ? "Saldo pendiente a la fecha de abajo" : "Saldo pendiente hoy"}</span>
         <span className="input-affix"><b>{currency === "USD" ? "$" : "S/"}</b>
           <input inputMode="decimal" value={balance} onChange={(e) => { setBalance(e.target.value); setErrors((c) => ({ ...c, balance: undefined })); }} placeholder="0.00" aria-label="Saldo pendiente del préstamo" aria-invalid={Boolean(errors.balance)} aria-describedby={errors.balance ? `${formId}-balance-error` : undefined} />
         </span>
@@ -297,7 +323,7 @@ function LoanForm({ onDone }: { onDone: () => void }) {
         <span>Saldo medido el</span>
         <DateField value={openingAsOf} onChange={setOpeningAsOf} ariaLabel="Fecha del saldo pendiente" />
       </div>
-      <button className="button-primary" type="submit">Crear préstamo</button>
+      <button className="button-primary" type="submit">{loan ? "Guardar" : "Crear préstamo"}</button>
     </form>
   );
 }
