@@ -136,8 +136,8 @@ describe("categoryReading — cuánto va por categoría y contra qué", () => {
 describe("upcomingPayments — qué toca pagar pronto", () => {
   const loan: Loan = {
     id: "l1", name: "Préstamo auto", currency: "PEN", openingBalanceMinor: sol(10_000), openingAsOf: "2026-01-01",
-    installmentMinor: sol(800), dueDay: 28, colorRole: "debt", iconKey: "loan", updatedAt: 0
-  } as Loan;
+    installmentMinor: sol(800), dueDay: 28, colorRole: "debt", iconKey: "bank", updatedAt: 0
+  };
 
   it("junta el estado de la tarjeta, la cuota del préstamo y la regla pagada desde una cuenta, por fecha", () => {
     const doc = emptyDoc({
@@ -173,7 +173,7 @@ describe("debtReading — cuánto debes", () => {
     const doc = emptyDoc({
       accounts: [account("a1")],
       creditCards: [card("Visa", { closingDay: 15, dueDay: 5 })],
-      loans: [{ id: "l1", name: "Auto", currency: "PEN", openingBalanceMinor: sol(2_000), openingAsOf: "2026-01-01", installmentMinor: sol(100), dueDay: 10, colorRole: "debt", iconKey: "loan", updatedAt: 0 } as Loan],
+      loans: [{ id: "l1", name: "Auto", currency: "PEN", openingBalanceMinor: sol(2_000), openingAsOf: "2026-01-01", installmentMinor: sol(100), dueDay: 10, colorRole: "debt", iconKey: "bank", updatedAt: 0 }],
       movements: [
         expense({ amountMinor: sol(300), date: "2026-09-10", paymentMethod: "credit", cardId: "Visa", categoryId: "food" }),
         expense({ amountMinor: sol(120), date: "2026-09-18", paymentMethod: "credit", cardId: "Visa", categoryId: "food" }),
