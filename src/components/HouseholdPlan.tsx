@@ -1,4 +1,4 @@
-import { DetailSheet } from "./TaskPrimitives";
+import { Block, DetailSheet, type FigureReference } from "./TaskPrimitives";
 /* El plan del ciclo: qué esperamos que cueste la casa, cosa por cosa.
  *
  * El catálogo de fijos ya existe —las reglas recurrentes de la casa— y aquí no
@@ -15,9 +15,12 @@ import { useState } from "react";
 import { store } from "../state/useStore";
 import { formatMoney, parseMoneyToMinor, NO_FIGURE } from "../data/money";
 import { dayMonthLabel } from "../data/format";
-import { SectionHeading, Toggle } from "./ProductPrimitives";
+import { DomainPanel, PanelHeading, Toggle } from "./ProductPrimitives";
 import { FieldError, focusFirstInvalid } from "./FormFeedback";
 import type { HouseholdCyclePlan, HouseholdFunding, HouseholdPlanReading } from "../data/selectors";
+import type { ProfileDocument } from "../data/model";
+import { RuleForm } from "./Recurrences";
+import { IconAdd, IconCard } from "../visual-kit/icons";
 
 export interface HouseholdPlanProps {
   plan: HouseholdCyclePlan;
@@ -30,94 +33,131 @@ export interface HouseholdPlanProps {
   memberName?: (profileId: string) => string;
 }
 
-export function HouseholdPlanSurface({ plan, currency, rangeLabel, funding, memberName }: HouseholdPlanProps) {
-  const incluidas = plan.lines.filter((line) => line.included).length;
+/** Cómo cierra el ciclo: lo que hay más lo que falta aportar, menos lo que
+ *  falta pagar del plan. «Ver si sobra o falta» (Gonzalo, 2026-09-22). */
+export const cycleClose = (plan: HouseholdCyclePlan, funding: HouseholdFunding | undefined, availableMinor: number) => {
+  const pendingPlanMinor = plan.lines.filter((line) => line.included && line.kind !== "cuota")
+    .reduce((total, line) => total + Math.max(0, line.plannedMinor - line.actualMinor), 0);
+  const missingMinor = funding?.missingMinor ?? 0;
+  return { availableMinor, missingMinor, pendingPlanMinor, resultMinor: availableMinor + missingMinor - pendingPlanMinor };
+};
+
+export function CycleClosePanel({ close, currency }: { close: ReturnType<typeof cycleClose>; currency: string }) {
+  const m = (minor: number) => formatMoney(minor, currency);
   return (
-    <section className="paper-section household-plan" aria-label="El plan de este ciclo">
-      <SectionHeading eyebrow="EL PLAN" title="Qué esperamos que cueste este ciclo" />
-      <p className="household-plan-note">
-        Ciclo {rangeLabel}. Marca lo que entra y ajusta el monto si ya sabes que va a ser otro.
-        Lo que decidas se hereda al ciclo siguiente, así que esto se toca una vez y se corrige cuando cambia.
-      </p>
-
-      <dl className="household-plan-totals">
-        <div><dt>Planeado</dt><dd>{plan.plannedMinor > 0 ? formatMoney(plan.plannedMinor, currency) : NO_FIGURE}</dd></div>
-        <div><dt>Va gastado</dt><dd>{plan.actualMinor > 0 ? formatMoney(plan.actualMinor, currency) : NO_FIGURE}</dd></div>
-        <div>
-          <dt>{plan.varianceMinor > 0 ? "Por encima" : "Por debajo"}</dt>
-          <dd>{plan.plannedMinor > 0 || plan.actualMinor > 0 ? formatMoney(Math.abs(plan.varianceMinor), currency) : NO_FIGURE}</dd>
-        </div>
-        <div><dt>Partidas</dt><dd>{incluidas} de {plan.lines.length}</dd></div>
-      </dl>
-
-      {plan.lines.length === 0 ? (
-        <div className="panel-empty">
-          <strong>La casa todavía no declaró ningún gasto fijo</strong>
-          <span>Declara el alquiler, la luz o el agua en «Lo que la casa paga» y aparecerán aquí para decidir si entran este ciclo.</span>
-        </div>
-      ) : (
-        <ul className="household-plan-list">
-          {plan.lines.map((line) => <PlanLine key={line.lineId ?? line.ruleId ?? line.label} line={line} cycle={plan.cycle} currency={currency} />)}
-        </ul>
-      )}
-
-      {/* Lo que pasó sin estar previsto, con nombre y fecha. El total suelto
-          —«S/ 484.00 no corresponde a ninguna partida»— no dejaba hacer nada:
-          no se sabía qué pasó ni si volvería a pasar. Y se dice de dónde
-          sale, que es la regla de la casa: de lo que ya está puesto, sin que
-          nadie le deba nada a nadie. */}
-      {plan.unplanned.length > 0 && (
-        <div className="household-plan-unplanned">
-          <SectionHeading eyebrow="FUERA DEL PLAN" title="Lo que pasó sin estar previsto" />
-          <p className="household-plan-note">
-            {formatMoney(plan.unplannedMinor, currency)} en este ciclo. Sale de lo que ya está en la cuenta común;
-            si alguno se repite, conviene declararlo en «Lo que la casa paga» para que entre al plan del ciclo siguiente.
-          </p>
-          <ul className="household-plan-unplanned-list">
-            {plan.unplanned.map((row) => (
-              <li key={row.movementId}>
-                <strong>{row.label}</strong>
-                <span className="household-plan-amount">{formatMoney(row.amountMinor, currency)}</span>
-                <small>
-                  {dayMonthLabel(row.date)}
-                  {row.spread && ` · cuota ${row.spread.index} de ${row.spread.count}`}
-                </small>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-
-      {/* El plan termina donde empieza el acto: decidir qué entra sirve para
-          poner la plata en la común. Vivía en otra pestaña, así que la
-          decisión y su consecuencia no se veían juntas. */}
-      {funding && (
-        <div className="household-plan-deposit">
-          <SectionHeading eyebrow="EL ABONO" title="Cuánto poner en la cuenta común" />
-          <p className="household-plan-note">
-            Sale del plan de arriba: lo que se marque cambia esta cifra. Se pone al abrir el ciclo y de ahí salen los gastos del mes.
-          </p>
-          <dl className="household-plan-totals">
-            <div><dt>Para este ciclo</dt><dd>{funding.targetMinor > 0 ? formatMoney(funding.targetMinor, currency) : NO_FIGURE}</dd></div>
-            <div><dt>Ya está puesto</dt><dd>{formatMoney(funding.depositedMinor, currency)}</dd></div>
-            <div><dt>Falta poner</dt><dd>{funding.missingMinor > 0 ? formatMoney(funding.missingMinor, currency) : "nada"}</dd></div>
-          </dl>
-          <ul className="household-plan-deposit-list">
-            {funding.members.map((row) => (
-              <li key={row.profileId}>
-                <strong>{memberName?.(row.profileId) ?? row.profileId}</strong>
-                <span className="household-plan-amount">{formatMoney(row.dueMinor, currency)}</span>
-                <small>{row.missingMinor > 0 ? `faltan ${formatMoney(row.missingMinor, currency)}` : "al día"}</small>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-    </section>
+    <DomainPanel className="household-close">
+      <PanelHeading title="Cierre del ciclo" />
+      <div className="panel-body">
+        <dl className="cost-figures household-close-figures">
+          <div><dt>En la cuenta común hoy</dt><dd>{m(close.availableMinor)}</dd></div>
+          {close.missingMinor > 0 && <div><dt>+ Falta aportar</dt><dd>{m(close.missingMinor)}</dd></div>}
+          <div><dt>− Falta pagar del plan</dt><dd>{m(close.pendingPlanMinor)}</dd></div>
+          <div className={`household-close-result ${close.resultMinor >= 0 ? "tone-good" : "tone-bad"}`}><dt>{close.resultMinor >= 0 ? "Sobrará al cierre" : "Faltará al cierre"}</dt><dd>{m(Math.abs(close.resultMinor))}</dd></div>
+        </dl>
+        <p className="detail-note">Con lo aportado y lo que falta pagar de las partidas. Lo que se gaste fuera del plan lo cambia.</p>
+      </div>
+    </DomainPanel>
   );
 }
 
-function PlanLine({ line, cycle, currency }: { line: HouseholdPlanReading; cycle: string; currency: string }) {
+export function HouseholdPlanSurface({ doc, plan, currency, rangeLabel, funding, memberName, onGoToAgreements, availableMinor = 0 }: HouseholdPlanProps & { doc: ProfileDocument; onGoToAgreements?: () => void; availableMinor?: number }) {
+  const m = (minor: number) => formatMoney(minor, currency);
+  const incluidas = plan.lines.filter((line) => line.included).length;
+  const [depositOpen, setDepositOpen] = useState(false);
+  const [adding, setAdding] = useState(false);
+  /* Revamp F10: el plan era un bloque de cuatro cifras sin referencia y tres
+     párrafos. Ahora el bloque dice lo planeado frente a lo gastado, las
+     partidas son una lista con su interruptor, y el abono abre su pantalla. */
+  const reference: FigureReference = plan.plannedMinor > 0
+    ? plan.varianceMinor > 0
+      ? { direction: "up", tone: "bad", text: `va gastado ${m(plan.actualMinor)}: ${m(plan.varianceMinor)} por encima` }
+      : { direction: "flat", tone: "good", text: `va gastado ${m(plan.actualMinor)} · ${incluidas} de ${plan.lines.length} partidas` }
+    : { missing: "sin partidas marcadas: marca lo que entra este ciclo" };
+  return (
+    <>
+      <Block label={`Plan del ciclo mensual · ${rangeLabel}`} value={plan.plannedMinor > 0 ? m(plan.plannedMinor) : NO_FIGURE} reference={reference}
+        openLabel="Ver el abono" onOpen={() => setDepositOpen(true)} />
+
+      <CycleClosePanel close={cycleClose(plan, funding, availableMinor)} currency={currency} />
+
+      <DomainPanel className="household-plan">
+        <PanelHeading title="Partidas del ciclo">
+          <div className="panel-actions">
+            <button type="button" className="pill-button primary" onClick={() => setAdding(true)} aria-haspopup="dialog"><IconAdd size={15} /> Nueva partida</button>
+          </div>
+        </PanelHeading>
+        <div className="panel-body">
+          {plan.lines.length === 0 ? (
+            <div className="panel-empty">
+              <strong>La casa todavía no declaró ningún gasto fijo</strong>
+              <span>Los gastos fijos de la casa —alquiler, luz, agua— aparecen aquí para decidir si entran en cada ciclo.</span>
+              {onGoToAgreements && <button type="button" className="button-secondary" onClick={onGoToAgreements}>Declarar gastos fijos</button>}
+            </div>
+          ) : (
+            <ul className="task-row-list household-plan-list">
+              {plan.lines.map((line) => <PlanLine key={line.lineId ?? line.ruleId ?? line.movementId ?? line.label} line={line} cycle={plan.cycle} currency={currency} memberName={memberName} />)}
+            </ul>
+          )}
+          <p className="detail-note">Con día de pago: un recibo (alquiler, luz). Sin día: un monto asignado (alimentación). Lo que marques se hereda al ciclo siguiente.</p>
+        </div>
+      </DomainPanel>
+
+      {/* Lo que pasó sin estar previsto, con nombre y fecha: sale de lo que ya
+          está en la cuenta común, sin que nadie le deba nada a nadie. */}
+      {plan.unplanned.length > 0 && (
+        <DomainPanel className="household-plan-unplanned">
+          <PanelHeading title="Fuera del plan" />
+          <div className="panel-body">
+            <p className="household-rule">{m(plan.unplannedMinor)} sin estar previsto; sale de la cuenta común.</p>
+            <ul className="task-row-list">
+              {plan.unplanned.map((row) => (
+                <li key={row.movementId} className="task-row-item">
+                  <div className="task-row account-move-row">
+                    <span className="task-row-glyph" aria-hidden="true">•</span>
+                    <span className="task-row-name">{row.label}<small>{dayMonthLabel(row.date)}{row.spread && ` · cuota ${row.spread.index} de ${row.spread.count}`}</small></span>
+                    <strong className="task-row-amount">{m(row.amountMinor)}</strong>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </DomainPanel>
+      )}
+
+      <DetailSheet open={adding} title="Nueva partida" onClose={() => setAdding(false)}>
+        <RuleForm doc={doc} type="expense" onDone={() => setAdding(false)} />
+      </DetailSheet>
+
+      {/* El plan termina donde empieza el acto: de lo que entra sale cuánto
+          poner en la cuenta común. */}
+      <DetailSheet open={depositOpen} title="El abono del ciclo" onClose={() => setDepositOpen(false)}>
+        {funding && (
+          <section className="cost-detail">
+            <dl className="cost-figures">
+              <div><dt>Para este ciclo</dt><dd>{funding.targetMinor > 0 ? m(funding.targetMinor) : NO_FIGURE}</dd></div>
+              <div><dt>Ya está puesto</dt><dd>{m(funding.depositedMinor)}</dd></div>
+              <div><dt>Falta aportar</dt><dd>{funding.missingMinor > 0 ? m(funding.missingMinor) : "nada"}</dd></div>
+            </dl>
+            <ul className="task-row-list">
+              {funding.members.map((row) => (
+                <li key={row.profileId} className="task-row-item">
+                  <div className="task-row account-move-row">
+                    <span className="task-row-glyph" aria-hidden="true"><span className="member-initials">{(memberName?.(row.profileId) ?? "·").slice(0, 1).toUpperCase()}</span></span>
+                    <span className="task-row-name">{memberName?.(row.profileId) ?? row.profileId}<small className={row.missingMinor > 0 ? "tone-bad" : undefined}>{row.missingMinor > 0 ? `falta aportar ${m(row.missingMinor)}` : "al día"}</small></span>
+                    <strong className="task-row-amount">{m(row.dueMinor)}</strong>
+                  </div>
+                </li>
+              ))}
+            </ul>
+            <p className="detail-note">Sale del plan: lo que se marque cambia esta cifra. Se pone al abrir el ciclo y de ahí salen los gastos del mes.</p>
+          </section>
+        )}
+      </DetailSheet>
+    </>
+  );
+}
+
+function PlanLine({ line, cycle, currency, memberName }: { line: HouseholdPlanReading; cycle: string; currency: string; memberName?: (profileId: string) => string }) {
   const [editing, setEditing] = useState(false);
   const [amount, setAmount] = useState(String(line.plannedMinor / 100));
   const [error, setError] = useState<string>();
@@ -136,42 +176,44 @@ function PlanLine({ line, cycle, currency }: { line: HouseholdPlanReading; cycle
     setError(undefined); setEditing(false);
   };
 
+  if (line.kind === "cuota") return (
+    <li className="task-row-item household-plan-line" data-included="true">
+      <div className="task-row account-move-row">
+        <span className="task-row-glyph" aria-hidden="true"><IconCard size={16} /></span>
+        <span className="task-row-name">{line.label}<small>
+          {`cuota ${line.spread?.index} de ${line.spread?.count}`}
+          {line.payerProfileId && memberName ? ` · adelantada por ${memberName(line.payerProfileId)}` : ""}
+          {" · fija mientras dure"}
+        </small></span>
+        <strong className="task-row-amount">{formatMoney(line.plannedMinor, currency)}</strong>
+      </div>
+    </li>
+  );
   return (
-    <li className="household-plan-line" data-included={line.included ? "true" : "false"} data-draft={line.draft ? "true" : undefined}>
-      <div className="household-plan-line-head">
-        {/* El interruptor de la casa, no uno a medida. Era un recuadro con «✓»
-            o «—» dentro: se leía como una casilla de verificación y no como un
-            interruptor, y él pidió expresamente «switch elegante» para lo que
-            entra y no entra cada ciclo. El de la app ya resuelve la pista, el
-            pulgar y el área tocable de 44 por fuera de la píldora. */}
+    <li className="task-row-item household-plan-line" data-included={line.included ? "true" : "false"} data-draft={line.draft ? "true" : undefined}>
+      <div className="household-plan-row">
+        {/* La fila abre su pantalla para ajustar el monto; el interruptor, a la
+            derecha, decide si entra este ciclo («switch elegante», pedido). */}
+        <button type="button" className="task-row household-plan-open" onClick={() => setEditing(true)} aria-haspopup="dialog">
+          <span className="task-row-name">{line.label}<small>
+            {line.kind === "asignado" ? "monto asignado" : line.dueOn ? `se paga el ${dayMonthLabel(line.dueOn)}` : "sin fecha declarada"}
+            {" · "}
+            {!line.included ? "no entra este ciclo" : line.actualMinor > 0 ? `va gastado ${formatMoney(line.actualMinor, currency)}${line.kind === "asignado" ? ` de ${formatMoney(line.plannedMinor, currency)}` : ""}` : "todavía sin registrar"}
+            {line.draft && " · propuesto"}
+          </small></span>
+          <strong className="task-row-amount">{formatMoney(line.plannedMinor, currency)}</strong>
+        </button>
         <Toggle
           checked={line.included}
           onChange={(value) => guardar({ included: value })}
           label={`${line.label}: ${line.included ? "entra este ciclo" : "no entra este ciclo"}`}
         />
-        <strong>{line.label}</strong>
-        <span className="household-plan-amount">{formatMoney(line.plannedMinor, currency)}</span>
-        <button type="button" className="button-secondary" onClick={() => setEditing(true)} aria-haspopup="dialog">
-          {"Ajustar"}
-        </button>
       </div>
-      {/* La fecha de pago, y su ausencia con el mismo peso: «con sus fechas de
-          pago y las que no la tengan por igual». Una partida sin fecha no es
-          un renglón incompleto — el agua llega cuando llega—, pero la casa no
-          puede avisar de algo que no tiene día, y eso hay que decirlo. */}
-      <p className="household-plan-line-detail">
-        {line.dueOn ? `Se paga el ${dayMonthLabel(line.dueOn)}` : "Sin fecha declarada"}
-        {" · "}
-        {line.actualMinor > 0
-          ? `va gastado ${formatMoney(line.actualMinor, currency)}`
-          : line.included ? "todavía sin registrar" : "no entra este ciclo"}
-        {line.draft && " · propuesto, aún sin confirmar"}
-      </p>
-      <DetailSheet open={editing} title="Ajustar la partida" onClose={() => setEditing(false)}>
-        <form className="household-plan-line-form" onSubmit={submit}>
+      <DetailSheet open={editing} title={`Ajustar ${line.label}`} onClose={() => setEditing(false)}>
+        <form className="household-plan-line-form panel-form" onSubmit={submit}>
           <label className={`field ${error ? "is-error" : ""}`}>
-            <span>Monto de {line.label}</span>
-            <input autoFocus inputMode="decimal" value={amount} onChange={(event) => { setAmount(event.target.value); setError(undefined); }} aria-invalid={Boolean(error)} />
+            <span>Monto de este ciclo</span>
+            <span className="input-affix"><b>{currency === "USD" ? "$" : "S/"}</b><input autoFocus inputMode="decimal" value={amount} onChange={(event) => { setAmount(event.target.value); setError(undefined); }} aria-invalid={Boolean(error)} /></span>
             <FieldError id={`plan-${line.lineId ?? line.ruleId}-error`}>{error}</FieldError>
           </label>
           <button className="button-primary" type="submit">Guardar</button>

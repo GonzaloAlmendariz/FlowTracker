@@ -23,7 +23,7 @@ import { financialMonthKeyOf } from "../data/dates";
 import { todayISO } from "../data/dates";
 import { Select } from "./Select";
 import { RecurrencesView } from "./Recurrences";
-import { SectionHeading } from "./ProductPrimitives";
+import { DomainPanel, PanelHeading } from "./ProductPrimitives";
 import { FieldError, focusFirstInvalid } from "./FormFeedback";
 import type { ProfileDocument } from "../data/model";
 import type { HouseholdCyclePlan } from "../data/selectors";
@@ -41,51 +41,42 @@ export interface HouseholdAgreementsProps {
  * Acuerdos, y desde fuera la casa no parecía tener presupuesto. Ahora es
  * Hogar › Plan. */
 export function HouseholdAgreements({ doc, members, currency }: HouseholdAgreementsProps) {
+  const startDay = doc.preferences.startDayOfMonth ?? 1;
   return (
-    <div className="household-agreements">
+    <>
       {/* El día en que abre el ciclo es lo primero que hay que acordar: de él
-          depende qué gastos entran, cuándo se espera cada abono y qué mes es
-          «este mes». Vivía en Ajustes, entre las preferencias de visualización,
-          como si fuera una cuestión de formato. Para una casa es un pacto. */}
-      <section className="paper-section" aria-label="El ciclo de la casa">
-        <SectionHeading eyebrow="EL CICLO" title="Cuándo empieza el mes de la casa" />
-        <div className="household-cycle-row">
+          depende qué gastos entran, cuándo se espera cada abono y qué es
+          «este ciclo». Para una casa es un pacto, no una cuestión de formato. */}
+      <DomainPanel className="household-cycle">
+        <PanelHeading title="Ciclo mensual de la casa" />
+        <div className="panel-body household-cycle-row">
           <label className="field">
             <span>Abre el día</span>
             <Select
-              value={String(doc.preferences.startDayOfMonth ?? 1)}
+              value={String(startDay)}
               onChange={(value) => store.setPreference("startDayOfMonth", Number(value))}
-              ariaLabel="Día en que abre el ciclo de la casa"
+              ariaLabel="Día en que abre el ciclo mensual de la casa"
               options={Array.from({ length: 31 }, (_, index) => ({ value: String(index + 1), label: `Día ${String(index + 1).padStart(2, "0")}` }))}
             />
           </label>
-          {/* Con apertura el 1 el ciclo ES un mes y se nombra así; con
-              cualquier otro día es un rango y hay que decirlo entero, o
-              «octubre» significaría algo que empieza en setiembre. */}
-          <p>{(doc.preferences.startDayOfMonth ?? 1) === 1
-            ? `El ciclo en curso es ${financialMonthLabel(financialMonthKeyOf(todayISO(), 1), 1)}.`
-            : `El ciclo en curso va del ${financialMonthLabel(financialMonthKeyOf(todayISO(), doc.preferences.startDayOfMonth ?? 1), doc.preferences.startDayOfMonth ?? 1)}.`}</p>
+          <p className="household-rule">{`El ciclo en curso va del ${financialMonthLabel(financialMonthKeyOf(todayISO(), startDay), startDay)}.`}</p>
         </div>
-      </section>
+      </DomainPanel>
 
-      <section className="paper-section" aria-label="El aporte de cada integrante">
-        <SectionHeading eyebrow="EL ACUERDO" title="El aporte de cada integrante" />
-        <p className="household-agreements-note">
-          El tope limita el aporte: quien lo declara aporta lo menor entre su parte proporcional y ese tope. El resto lo cubren los demás integrantes.
-          El día es cuando se espera ese abono; sin él la casa no puede decirte que no llegó.
-        </p>
-        <ul className="household-agreement-list">
-          {members.map((member) => (
-            <MemberAgreement key={member.id} doc={doc} member={member} currency={currency} />
-          ))}
-        </ul>
-      </section>
+      <DomainPanel className="household-agreements">
+        <PanelHeading title="Aporte de cada integrante" />
+        <div className="panel-body">
+          <p className="household-rule">Con tope, cada uno aporta lo menor entre su parte y ese tope; el resto lo cubren los demás. El día es cuando se espera el abono.</p>
+          <ul className="task-row-list household-agreement-list">
+            {members.map((member) => (
+              <MemberAgreement key={member.id} doc={doc} member={member} currency={currency} />
+            ))}
+          </ul>
+        </div>
+      </DomainPanel>
 
-      <section className="paper-section" aria-label="Los pagos fijos de la casa">
-        <SectionHeading eyebrow="LO QUE LA CASA PAGA" title="Compromisos y sus fechas" />
-        <RecurrencesView doc={doc} type="expense" />
-      </section>
-    </div>
+      <RecurrencesView doc={doc} type="expense" />
+    </>
   );
 }
 
@@ -118,15 +109,13 @@ function MemberAgreement({ doc, member, currency }: { doc: ProfileDocument; memb
       : "Cubre lo que quede, sin tope ni día declarado";
 
   return (
-    <li className="household-agreement">
-      <div className="household-agreement-head">
-        <strong>{member.name}</strong>
-        <span>{resumen}</span>
-        <button type="button" className="button-secondary" onClick={() => setEditing(true)} aria-haspopup="dialog">
-          {"Cambiar"}
-        </button>
-      </div>
-      <DetailSheet open={editing} title="Ajustar acuerdos" onClose={() => setEditing(false)}>
+    <li className="task-row-item household-agreement">
+      <button type="button" className="task-row category-row" onClick={() => setEditing(true)} aria-haspopup="dialog">
+        <span className="task-row-glyph" aria-hidden="true"><span className="member-initials">{member.name.slice(0, 1).toUpperCase()}</span></span>
+        <span className="task-row-name">{member.name}<small>{resumen}</small></span>
+        <span className="task-row-amount task-row-chevron" aria-hidden="true">Cambiar</span>
+      </button>
+      <DetailSheet open={editing} title={`Acuerdo de ${member.name}`} onClose={() => setEditing(false)}>
         <form className="household-agreement-form" onSubmit={save}>
           <label className={`field ${errors.cap ? "is-error" : ""}`}>
             <span>Pone hasta</span>

@@ -711,7 +711,13 @@ function DivergingBars({ series, currency, names = FLOW_NAMES, pickerLabel = "El
 
 /* Lo que faltaba (Gonzalo, 2026-09-22): lo que entra frente a lo que sale,
  * semana a semana y mes a mes, en el resumen de Inicio. */
-export function IncomeVsExpenseReading({ ctx }: { ctx: ReadingContext }) {
+export function IncomeVsExpenseReading({ ctx, contributionsFor, upLabel = "Ingresos" }: {
+  ctx: ReadingContext;
+  /** En la casa, los aportes de cada integrante son transferencias y no
+   *  ingresos; sin esto el gráfico decía que la casa casi no recibe nada. */
+  contributionsFor?: (monthKey: string) => Array<{ date: string; amountMinor: number }>;
+  upLabel?: string;
+}) {
   const [grain, setGrain] = useState<Grain>("semana");
   const f = (major: number) => formatMoney(Math.round(major * 100), ctx.cur);
   const daily = displayTrendWindow(ctx.doc, ctx.monthKey, "month", undefined, ctx.cur).points;
@@ -726,6 +732,7 @@ export function IncomeVsExpenseReading({ ctx }: { ctx: ReadingContext }) {
            (Gonzalo: «la semana empieza el 21, ¿por qué sale del 22?»). */
         const mondayOf = (iso: string) => addDays(iso, -((new Date(`${iso}T12:00:00`).getDay() + 6) % 7));
         const weeks = new Map<string, { from: string; to: string; income: number; expense: number }>();
+        const extra = contributionsFor?.(ctx.monthKey) ?? [];
         daily.forEach((p, index) => {
           const date = addDays(cycle.startDate, index);
           if (date > cycle.endDate) return;
@@ -733,7 +740,7 @@ export function IncomeVsExpenseReading({ ctx }: { ctx: ReadingContext }) {
           // La semana va hasta su domingo, o hasta el cierre del ciclo si llega antes.
           const sunday = addDays(key, 6);
           const week = weeks.get(key) ?? { from: date, to: sunday > cycle.endDate ? cycle.endDate : sunday, income: 0, expense: 0 };
-          week.income += p.income;
+          week.income += p.income + extra.filter((item) => item.date === date).reduce((sum, item) => sum + item.amountMinor / 100, 0);
           week.expense += p.expense;
           weeks.set(key, week);
         });
@@ -746,7 +753,11 @@ export function IncomeVsExpenseReading({ ctx }: { ctx: ReadingContext }) {
       })()
       : (() => {
         const points = displayTrendWindow(ctx.doc, ctx.monthKey, "semester", undefined, ctx.cur).points;
-        return points.map((p, i) => ({ label: p.month, detail: cycleDetail(ctx.doc, addMonths(`${ctx.monthKey}-01`, i - (points.length - 1)).slice(0, 7)), income: p.income, expense: p.expense }));
+        return points.map((p, i) => {
+          const key = addMonths(`${ctx.monthKey}-01`, i - (points.length - 1)).slice(0, 7);
+          const extra = (contributionsFor?.(key) ?? []).reduce((sum, item) => sum + item.amountMinor / 100, 0);
+          return { label: p.month, detail: cycleDetail(ctx.doc, key), income: p.income + extra, expense: p.expense };
+        });
       })();
   const income = series.reduce((s, p) => s + p.income, 0);
   const expense = series.reduce((s, p) => s + p.expense, 0);
@@ -754,10 +765,10 @@ export function IncomeVsExpenseReading({ ctx }: { ctx: ReadingContext }) {
   const ahead = active.filter((p) => p.income > p.expense).length;
   const peak = series.reduce<(typeof series)[number] | undefined>((top, p) => (!top || p.expense > top.expense ? p : top), undefined);
   const conclusion = !active.length ? "Sin ingresos ni gastos en este periodo."
-    : grain === "semana" ? `Los ingresos superaron a los gastos en ${ahead} de ${active.length} ${active.length === 1 ? "semana" : "semanas"}; la de mayor gasto fue la semana ${peak?.detail.charAt(0).toLowerCase()}${peak?.detail.slice(1)}, con ${f(peak?.expense ?? 0)}.`
-    : `Los ingresos superaron a los gastos en ${ahead} de ${active.length} ${active.length === 1 ? "ciclo" : "ciclos"}; en total, ${f(income)} de ingresos frente a ${f(expense)} de gastos.`;
+    : grain === "semana" ? `${upLabel === "Ingresos" ? "Los ingresos superaron" : `${upLabel} superaron`} a los gastos en ${ahead} de ${active.length} ${active.length === 1 ? "semana" : "semanas"}; la de mayor gasto fue la semana ${peak?.detail.charAt(0).toLowerCase()}${peak?.detail.slice(1)}, con ${f(peak?.expense ?? 0)}.`
+    : `${upLabel === "Ingresos" ? "Los ingresos superaron" : `${upLabel} superaron`} a los gastos en ${ahead} de ${active.length} ${active.length === 1 ? "ciclo" : "ciclos"}; en total, ${f(income)} de ${upLabel.toLowerCase()} frente a ${f(expense)} de gastos.`;
   return (
-    <ChartPanel className="reading-wide income-vs-expense" title="Ingresos frente a gastos" conclusion={conclusion}
+    <ChartPanel className="reading-wide income-vs-expense" title={`${upLabel} frente a gastos`} conclusion={conclusion}
       action={(
         <div className="trend-range" role="radiogroup" aria-label="Agrupar por">
           {GRAINS.map((option) => (
@@ -765,7 +776,7 @@ export function IncomeVsExpenseReading({ ctx }: { ctx: ReadingContext }) {
           ))}
         </div>
       )}>
-      <DivergingBars series={series} currency={ctx.cur} />
+      <DivergingBars series={series} currency={ctx.cur} names={{ up: upLabel, down: "Gastos", net: "Neto" }} />
     </ChartPanel>
   );
 }

@@ -218,3 +218,21 @@ describe("el visor de Inicio filtra por cuenta o tarjeta", () => {
   });
 });
 
+
+/* Revamp F10: la lavadora en cuotas, a nombre de uno pero de la casa. El plan
+ * de la casa la cuenta por SU cuota en cada ciclo; «En qué se gastó» tiene que
+ * decir lo mismo, o las dos pantallas se contradicen justo una al lado de otra. */
+describe("categoryReading — un gasto repartido de la casa pesa su cuota", () => {
+  const lavadora = { ...expense({ amountMinor: sol(2_279.01), date: "2026-09-01", categoryId: "hogar", accountId: "a1" }), householdSpread: { count: 3, startCycle: "2026-09" } };
+  const doc = emptyDoc({ accounts: [account("a1", "PEN", 0)], movements: [lavadora] });
+
+  it("cada ciclo que dura cuenta una cuota, y las tres suman la compra", () => {
+    const cuotas = ["2026-09", "2026-10", "2026-11"].map((key) => categoryReading(doc, key, "expense", "PEN", "2026-12-15").rows.find((r) => r.id === "hogar")?.amountMinor ?? 0);
+    expect(cuotas.every((c) => c > 0 && c < sol(800))).toBe(true);
+    expect(cuotas.reduce((a, b) => a + b, 0)).toBe(sol(2_279.01));
+  });
+
+  it("antes y después de sus ciclos no pesa nada", () => {
+    expect(categoryReading(doc, "2026-12", "expense", "PEN", "2026-12-15").rows.find((r) => r.id === "hogar")?.amountMinor ?? 0).toBe(0);
+  });
+});

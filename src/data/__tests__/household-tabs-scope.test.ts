@@ -10,7 +10,7 @@ import { isMonthScoped } from "../../navigation";
  * de mes en Reparto y en Aportes no había ni fecha ni selector. */
 describe("el ciclo de la casa se ve en sus cuatro pestañas", () => {
   it("las cuatro están acotadas al mes", () => {
-    for (const tab of ["resumen", "reparto", "aportes", "acuerdos"]) {
+    for (const tab of ["resumen", "plan", "aportes", "acuerdos"]) {
       expect(isMonthScoped("hogar", tab)).toBe(true);
     }
   });

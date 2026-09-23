@@ -590,7 +590,9 @@ function CreditCommitmentsView({ doc }: { doc: ProfileDocument }) {
     categories: store.householdCategories(casa.id).map((category) => ({ id: category.id, name: category.name })),
     declare: (cardId, planId, categoryId) => store.declareOpeningInstallmentsForHousehold({
       cardId, planId, sharedProfileId: casa.id, payerProfileId: store.getSnapshot().registry.activeProfileId,
-      sharedCategoryId: categoryId, behavior: "flexible"
+      /* Fijo: unas cuotas son el mismo monto cada ciclo mientras duren («van a
+         salir de la cuenta mancomunada como un gasto fijo por tres meses»). */
+      sharedCategoryId: categoryId, behavior: "fixed"
     })
   } : undefined;
   const costs = creditCostViews(doc);
@@ -825,6 +827,11 @@ function InstallmentPlanDetail({ plan, household, onDone }: { plan: InstallmentP
         <div><dt>Interés</dt><dd>{plan.interestFree ? "Sin intereses" : plan.interestLabel ?? NO_FIGURE}</dd></div>
         {plan.householdLabel && <div><dt>Para la casa</dt><dd>{plan.householdLabel}</dd></div>}
       </dl>
+      {/* La otra mitad de la historia, dicha desde aquí: la tarjeta es tuya,
+          el gasto es de la casa, y la casa lo pone en su plan cada ciclo. */}
+      {plan.householdLabel && (
+        <p className="detail-note">La casa la tiene en su plan como gasto fijo: {plan.perInstallmentLabel} por ciclo mensual mientras duren las cuotas, y entra en el abono de cada integrante.</p>
+      )}
       {puedeDeclarar && <button type="button" className="button-secondary" onClick={() => setEligiendo(true)}>Es de la casa</button>}
     </section>
   );

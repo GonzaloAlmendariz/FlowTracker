@@ -88,8 +88,10 @@ describe("el plan del ciclo", () => {
   /* Lo real se empareja por la regla, que es lo que `postRecurrence` escribe.
      Lo que nadie reclama es gasto no planeado, y se dice como tal. */
   it("separa lo que una línea reclama de lo que nadie reclama", () => {
+    /* Con día de pago: es un recibo. Sin fecha sería un monto ASIGNADO, que
+       cuenta todo lo de su categoría (ver «un monto asignado sin fecha…»). */
     const doc = casa({
-      recurringRules: [regla("r-alq", "Alquiler", 150000)],
+      recurringRules: [regla("r-alq", "Alquiler", 150000, 4)],
       movements: [gasto("g1", 150000, "2026-09-04", "r-alq"), gasto("g2", 24500, "2026-09-12")]
     });
     const plan = householdCyclePlan(doc, "2026-09");
@@ -212,18 +214,38 @@ describe("los gastos fuera del plan se nombran uno por uno", () => {
     expect(householdCyclePlan(doc, "2026-09").unplanned).toEqual([]);
   });
 
-  it("un gasto repartido aparece por su cuota y dice de cuántas es", () => {
+  /* Revamp F10: una cuota ya no es «fuera del plan». La lavadora comprada en
+     cuotas a nombre de uno pero para la casa sale de la cuenta común como un
+     gasto FIJO mientras dure: es una partida del ciclo, no una sorpresa. */
+  it("un gasto repartido es una partida fija del ciclo, por su cuota y diciendo de cuántas es", () => {
     const doc = casa({
       movements: [{
         kind: "expense" as const, id: "lav", amountMinor: 180000, date: "2026-09-22",
         paymentMethod: "debit" as const, accountId: "comun", categoryId: "h-alq",
-        behavior: "flexible" as const, note: "Lavadora",
+        behavior: "flexible" as const, note: "Lavadora", paidBy: "yo",
         householdSpread: { count: 12, startCycle: "2026-09" }, createdAt: now, updatedAt: now
       }]
     });
-    expect(householdCyclePlan(doc, "2026-10").unplanned).toEqual([
-      { movementId: "lav", label: "Lavadora", date: "2026-09-22", categoryId: "h-alq", amountMinor: 15000, spread: { index: 2, count: 12 } }
-    ]);
+    const plan = householdCyclePlan(doc, "2026-10");
+    expect(plan.unplanned).toEqual([]);
+    expect(plan.lines).toContainEqual(expect.objectContaining({ label: "Lavadora", kind: "cuota", plannedMinor: 15000, actualMinor: 15000, included: true, spread: { index: 2, count: 12 }, payerProfileId: "yo" }));
+    expect(plan.plannedMinor).toBe(15000);
+    expect(plan.varianceMinor).toBe(0);
+  });
+
+  it("un monto asignado sin fecha cuenta todo lo gastado en su categoría", () => {
+    const comida = { ...regla("r-com", "Alimentación", 30000, 4), dueDay: undefined, categoryId: "h-mer" };
+    const doc = casa({
+      recurringRules: [comida],
+      movements: [
+        { ...gasto("g-1", 12000, "2026-09-05"), categoryId: "h-mer" },
+        { ...gasto("g-2", 9500, "2026-09-18"), categoryId: "h-mer" }
+      ]
+    });
+    const plan = householdCyclePlan(doc, "2026-09");
+    const linea = plan.lines.find((line) => line.ruleId === "r-com");
+    expect(linea).toMatchObject({ kind: "asignado", plannedMinor: 30000, actualMinor: 21500 });
+    expect(plan.unplanned).toEqual([]);
   });
 });
 
