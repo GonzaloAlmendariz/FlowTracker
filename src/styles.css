@@ -6227,8 +6227,13 @@ html[data-text-zoom="high"] .dialog-actions > span { grid-column: 1; }
 }
 .ov-cal-day.has-spend::before { inset: 2px; width: auto; border-radius: var(--radius-control); background: var(--color-data-outflow); opacity: calc(var(--day-intensity) * .2); }
 .ov-cal-day.strong::before { width: auto; opacity: .26; }
-.ov-cal-day.is-hover,
-.ov-cal-day:not(.muted):hover { border: 0; background: color-mix(in srgb, var(--color-ink-primary) 5%, transparent); box-shadow: none; transform: none; }
+/* Sólo con puntero fino: en el teléfono el toque dejaba el día «encendido»
+   hasta tocar otra cosa (el `is-hover` lo pone un mouseenter que el toque
+   también dispara). */
+@media (hover: hover) and (pointer: fine) {
+  .ov-cal-day.is-hover,
+  .ov-cal-day:not(.muted):hover { border: 0; background: color-mix(in srgb, var(--color-ink-primary) 5%, transparent); box-shadow: none; transform: none; }
+}
 .ov-cal-day.future:not(.selected) { background: transparent; color: var(--color-ink-muted); }
 .ov-cal-day.today, .ov-cal-day.selected { border: 0; background: transparent; box-shadow: none; }
 .ov-cal-day.muted { opacity: .3; }
@@ -6379,7 +6384,7 @@ html[data-text-zoom="high"] .dialog-actions > span { grid-column: 1; }
 .credit-card-head { grid-template-columns: var(--space-8) minmax(0, 1fr) auto; }
 .credit-card-head > .account-figures { grid-column: 1 / -1; justify-items: start; text-align: start; }
 .card-menu-button { width: var(--kit-touch-target); height: var(--kit-touch-target); display: grid; place-items: center; align-self: start; border: 0; border-radius: var(--radius-round); background: transparent; color: var(--color-ink-muted); cursor: pointer; }
-.card-menu-button:hover { background: color-mix(in srgb, var(--color-ink-primary) 6%, transparent); color: var(--color-ink-primary); }
+@media (hover: hover) and (pointer: fine) { .card-menu-button:hover { background: color-mix(in srgb, var(--color-ink-primary) 6%, transparent); color: var(--color-ink-primary); } }
 .credit-card-foot { display: grid; }
 .credit-pay { width: 100%; min-height: var(--kit-touch-target); justify-content: center; }
 .credit-trend { display: grid; gap: var(--space-1); margin-top: var(--space-3); }
