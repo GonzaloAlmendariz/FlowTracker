@@ -1,3 +1,4 @@
+import { DetailSheet } from "./TaskPrimitives";
 // Cuentas › Medios. A payment instrument is HOW money moves, not WHERE it lives.
 // Yape and Llave are wallets operated by a bank; Plin is an interbank rail you use
 // from your own account. None of them is a bank, and none is an account — so the app
@@ -52,12 +53,12 @@ export function InstrumentsView({ doc }: { doc: ProfileDocument }) {
       <DomainPanel>
         <PanelHeading title="Cómo pagas">
           <div className="panel-actions">
-            <button id="new-instrument" className={`pill-button ${adding ? "" : "primary"}`} onClick={() => setAdding(!adding)}>
-              {adding ? "Cerrar" : <><IconAdd size={15} /> Nuevo medio</>}
+            <button id="new-instrument" className={`pill-button ${adding ? "" : "primary"}`} onClick={() => setAdding(true)}>
+              {<><IconAdd size={15} /> Nuevo medio</>}
             </button>
           </div>
         </PanelHeading>
-        {adding && <InstrumentForm accounts={accounts} onDone={() => setAdding(false)} />}
+        <DetailSheet open={adding} title="Nuevo medio de pago" onClose={() => setAdding(false)}><InstrumentForm accounts={accounts} onDone={() => setAdding(false)} /></DetailSheet>
         <div className="panel-body">
           {instruments.length ? (
             <div className="instrument-list">
@@ -102,8 +103,8 @@ function InstrumentRow({ instrument, accounts }: { instrument: PaymentInstrument
         {instrument.issuerName && <span>{instrument.issuerName}</span>}
         <button
           className="row-action"
-          onClick={() => setEditing(!editing)}
-          aria-expanded={editing}
+          onClick={() => setEditing(true)}
+          aria-haspopup="dialog"
           aria-label={`Editar ${instrument.name}`}
         ><IconTune size={15} /></button>
         <button
@@ -113,7 +114,7 @@ function InstrumentRow({ instrument, accounts }: { instrument: PaymentInstrument
           aria-label={`Retirar ${instrument.name}`}
         ><IconDelete size={15} /></button>
       </footer>
-      {editing && <InstrumentForm accounts={accounts} instrument={instrument} onDone={() => setEditing(false)} />}
+      <DetailSheet open={editing} title={`Editar ${instrument.name}`} onClose={() => setEditing(false)}><InstrumentForm accounts={accounts} instrument={instrument} onDone={() => setEditing(false)} /></DetailSheet>
       {confirming && (
         <InlineDeleteConfirmation
           ariaLabel={`Confirmar retiro de ${instrument.name}`}

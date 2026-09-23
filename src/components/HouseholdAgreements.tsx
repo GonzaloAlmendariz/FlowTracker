@@ -1,3 +1,4 @@
+import { DetailSheet } from "./TaskPrimitives";
 /* Lo que la casa ACUERDA, que no es lo que a la casa le pasó.
  *
  * Identidad 3.5.0. Las otras tres pestañas del hogar cuentan el pasado: cuánto
@@ -121,11 +122,11 @@ function MemberAgreement({ doc, member, currency }: { doc: ProfileDocument; memb
       <div className="household-agreement-head">
         <strong>{member.name}</strong>
         <span>{resumen}</span>
-        <button type="button" className="button-secondary" onClick={() => setEditing(!editing)} aria-expanded={editing}>
-          {editing ? "Cancelar" : "Cambiar"}
+        <button type="button" className="button-secondary" onClick={() => setEditing(true)} aria-haspopup="dialog">
+          {"Cambiar"}
         </button>
       </div>
-      {editing && (
+      <DetailSheet open={editing} title="Ajustar acuerdos" onClose={() => setEditing(false)}>
         <form className="household-agreement-form" onSubmit={save}>
           <label className={`field ${errors.cap ? "is-error" : ""}`}>
             <span>Pone hasta</span>
@@ -154,7 +155,7 @@ function MemberAgreement({ doc, member, currency }: { doc: ProfileDocument; memb
           </label>
           <button className="button-primary" type="submit">Guardar</button>
         </form>
-      )}
+      </DetailSheet>
     </li>
   );
 }
