@@ -19,17 +19,32 @@ const pedir = (path, init = {}) => new Request(`${origin}/api/sync/v1${path}`, {
 });
 const post = (path, body, headers) => pedir(path, { method: "POST", body: JSON.stringify(body), headers });
 
+/* El relay de pruebas locales devuelve el código en la respuesta en vez de
+   mandarlo por correo (`ACCOUNT_DEV_CODES`). Las pruebas del correo de
+   verdad van aparte, con `fetch` interceptado. */
+const envDev = { ...env, ACCOUNT_DEV_CODES: "1" };
+
+/** Alta completa: crear y confirmar el correo. Devuelve la sesión. */
 const alta = async (store, email = "gonzalo@ejemplo.pe", password = "una-clave-larga") => {
-  const r = await handleSyncRequest(post("/accounts/register", { email, password }), env, store);
-  return { status: r.status, body: await r.json() };
+  const r = await handleSyncRequest(post("/accounts/register", { email, password }), envDev, store);
+  const creada = await r.json();
+  if (!creada.devCode) return { status: r.status, body: creada };
+  const v = await handleSyncRequest(post("/accounts/verify", { email, code: creada.devCode }), envDev, store);
+  return { status: v.status, body: await v.json() };
+};
+
+const conCorreo = () => {
+  const enviados = [];
+  const fetchSpy = vi.fn(async (url, init) => { enviados.push(JSON.parse(init.body)); return new Response("{}", { status: 200 }); });
+  return { enviados, fetchSpy };
 };
 
 describe("alta y entrada", () => {
-  it("crea la cuenta y devuelve una sesión", async () => {
+  it("crea la cuenta y, confirmado el correo, devuelve una sesión", async () => {
     const store = new MemoryRelayStore();
     const { status, body } = await alta(store);
 
-    expect(status).toBe(201);
+    expect(status).toBe(200);
     expect(body.token).toBeTruthy();
     expect(body.email).toBe("gonzalo@ejemplo.pe");
   });
@@ -155,12 +170,6 @@ describe("los datos de la cuenta", () => {
 });
 
 describe("reponer la contraseña", () => {
-  const conCorreo = () => {
-    const enviados = [];
-    const fetchSpy = vi.fn(async (url, init) => { enviados.push(JSON.parse(init.body)); return new Response("{}", { status: 200 }); });
-    return { enviados, fetchSpy };
-  };
-
   it("manda un enlace de un solo uso y con él se entra de nuevo", async () => {
     const store = new MemoryRelayStore();
     await alta(store);
@@ -386,5 +395,185 @@ describe("compartir un perfil entre dos cuentas", () => {
     await dosCuentas(store);
     expect((await handleSyncRequest(post("/accounts/invitations", { profileId: "p-hogar" }), env, store)).status).toBe(401);
     expect((await handleSyncRequest(post("/accounts/invitations/accept", { token: "x" }), env, store)).status).toBe(401);
+  });
+});
+
+/* «Cuando yo creé mi cuenta nunca tuve un código de validación» (Gonzalo,
+ * antes del deploy). Ahora la cuenta nace sin sesión y el correo trae seis
+ * cifras que la abren. */
+describe("confirmar el correo", () => {
+  const registrarConCorreo = async (store, email = "renzo@ejemplo.pe") => {
+    const { enviados, fetchSpy } = conCorreo();
+    vi.stubGlobal("fetch", fetchSpy);
+    const r = await handleSyncRequest(post("/accounts/register", { email, password: "una-clave-larga" }), env, store);
+    vi.unstubAllGlobals();
+    return { r, body: await r.json(), enviados };
+  };
+  const codigoDe = (correo) => correo.text.match(/\b(\d{6})\b/)[1];
+
+  it("el alta no da sesión: manda un código de seis cifras al correo", async () => {
+    const store = new MemoryRelayStore();
+    const { r, body, enviados } = await registrarConCorreo(store);
+
+    expect(r.status).toBe(201);
+    expect(body).toEqual({ verify: true, email: "renzo@ejemplo.pe" });
+    expect(body.token).toBeUndefined();
+    expect(enviados).toHaveLength(1);
+    expect(enviados[0].to).toEqual(["renzo@ejemplo.pe"]);
+    expect(codigoDe(enviados[0])).toMatch(/^\d{6}$/);
+    // Y el código no viaja en la respuesta fuera del relay de pruebas.
+    expect(JSON.stringify(body)).not.toContain(codigoDe(enviados[0]));
+  });
+
+  it("con el código se entra; sin confirmar, la contraseña sola no basta", async () => {
+    const store = new MemoryRelayStore();
+    const { enviados } = await registrarConCorreo(store);
+
+    const { fetchSpy } = conCorreo();
+    vi.stubGlobal("fetch", fetchSpy);
+    const antes = await handleSyncRequest(post("/accounts/login", { email: "renzo@ejemplo.pe", password: "una-clave-larga" }), env, store);
+    vi.unstubAllGlobals();
+    expect(antes.status).toBe(403);
+    expect((await antes.json()).error.code).toBe("email-unverified");
+
+    const v = await handleSyncRequest(post("/accounts/verify", { email: "renzo@ejemplo.pe", code: codigoDe(enviados[0]) }), env, store);
+    expect(v.status).toBe(200);
+    expect((await v.json()).token).toBeTruthy();
+
+    const despues = await handleSyncRequest(post("/accounts/login", { email: "renzo@ejemplo.pe", password: "una-clave-larga" }), env, store);
+    expect(despues.status).toBe(200);
+  });
+
+  it("un código equivocado no entra, y tras cinco intentos hay que pedir otro", async () => {
+    const store = new MemoryRelayStore();
+    const { enviados } = await registrarConCorreo(store);
+    const bueno = codigoDe(enviados[0]);
+    const malo = bueno === "000000" ? "111111" : "000000";
+
+    for (let i = 0; i < 5; i += 1) {
+      const r = await handleSyncRequest(post("/accounts/verify", { email: "renzo@ejemplo.pe", code: malo }), env, store);
+      expect(r.status).toBe(400);
+    }
+    const r = await handleSyncRequest(post("/accounts/verify", { email: "renzo@ejemplo.pe", code: bueno }), env, store);
+    expect(r.status).toBe(429);
+  });
+
+  it("volver a darse de alta sin haber confirmado reenvía el código en vez de cerrar la puerta", async () => {
+    const store = new MemoryRelayStore();
+    await registrarConCorreo(store);
+    const { r, body, enviados } = await registrarConCorreo(store);
+    expect(r.status).toBe(200);
+    expect(body.verify).toBe(true);
+    expect(enviados).toHaveLength(1);
+  });
+});
+
+/* «Cuando trato de enviar una invitación para que Renzo forme parte de la
+ * cuenta, no sé si se le envió un correo» (Gonzalo). Ahora sale un correo, la
+ * invitación se puede leer antes de tener cuenta, queda atada a ese correo, y
+ * la casa aprende quién entró. */
+describe("invitar a la casa por correo", () => {
+  const auth = (token) => ({ Authorization: `Bearer ${token}` });
+  const preparar = async () => {
+    const store = new MemoryRelayStore();
+    const gonzalo = (await alta(store, "gonzalo@ejemplo.pe")).body;
+    await handleSyncRequest(post("/accounts/data", {
+      documents: [{ profileId: "casa", document: { profileId: "casa" }, updatedAt: 10 }],
+      registry: { activeProfileId: "g", profiles: [
+        { id: "g", name: "Gonzalo", kind: "personal" },
+        { id: "r-placeholder", name: "Renzo", kind: "personal" },
+        { id: "casa", name: "La casa", kind: "shared", linkedProfileIds: ["g", "r-placeholder"] }
+      ] }
+    }, auth(gonzalo.token)), env, store);
+    return { store, gonzalo };
+  };
+  const invitar = async (store, token, extra) => {
+    const { enviados, fetchSpy } = conCorreo();
+    vi.stubGlobal("fetch", fetchSpy);
+    const r = await handleSyncRequest(post("/accounts/invitations", { profileId: "casa", label: "La casa", origin, ...extra }, auth(token)), env, store);
+    vi.unstubAllGlobals();
+    return { r, body: await r.json(), enviados };
+  };
+
+  it("manda el correo con el enlace, y lo devuelve para compartirlo por otro medio", async () => {
+    const { store, gonzalo } = await preparar();
+    const { r, body, enviados } = await invitar(store, gonzalo.token, { email: "Renzo@Ejemplo.pe", inviteeName: "Renzo", inviterName: "Gonzalo", memberProfileId: "r-placeholder" });
+
+    expect(r.status).toBe(201);
+    expect(body.emailedTo).toBe("renzo@ejemplo.pe");
+    expect(body.link).toBe(`${origin}/#invitacion/${body.token}`);
+    expect(enviados[0].to).toEqual(["renzo@ejemplo.pe"]);
+    expect(enviados[0].subject).toContain("Gonzalo te invitó a «La casa»");
+    expect(enviados[0].text).toContain(body.link);
+  });
+
+  it("si el correo no sale, la invitación sigue sirviendo y se dice por qué", async () => {
+    const { store, gonzalo } = await preparar();
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("dominio sin verificar", { status: 403 })));
+    const r = await handleSyncRequest(post("/accounts/invitations", { profileId: "casa", label: "La casa", origin, email: "renzo@ejemplo.pe" }, auth(gonzalo.token)), env, store);
+    vi.unstubAllGlobals();
+    const body = await r.json();
+    expect(r.status).toBe(201);
+    expect(body.link).toBeTruthy();
+    expect(body.emailedTo).toBeUndefined();
+    expect(body.emailError).toContain("403");
+  });
+
+  it("se puede leer sin cuenta, sin gastarla", async () => {
+    const { store, gonzalo } = await preparar();
+    const { body } = await invitar(store, gonzalo.token, { email: "renzo@ejemplo.pe", inviteeName: "Renzo", inviterName: "Gonzalo" });
+
+    const vista = await handleSyncRequest(post("/accounts/invitations/preview", { token: body.token }), env, store);
+    expect(vista.status).toBe(200);
+    expect(await vista.json()).toMatchObject({ label: "La casa", inviterName: "Gonzalo", inviteeName: "Renzo", inviteeEmail: "renzo@ejemplo.pe" });
+    // Y sigue vigente.
+    expect((await handleSyncRequest(post("/accounts/invitations/preview", { token: body.token }), env, store)).status).toBe(200);
+  });
+
+  it("sólo la acepta la cuenta del correo invitado, y no se gasta con la equivocada", async () => {
+    const { store, gonzalo } = await preparar();
+    const { body } = await invitar(store, gonzalo.token, { email: "renzo@ejemplo.pe" });
+    const intruso = (await alta(store, "otra@ejemplo.pe")).body;
+    const renzo = (await alta(store, "renzo@ejemplo.pe")).body;
+
+    const mal = await handleSyncRequest(post("/accounts/invitations/accept", { token: body.token }, auth(intruso.token)), env, store);
+    expect(mal.status).toBe(403);
+    expect((await mal.json()).error.message).toContain("r•••@ejemplo.pe");
+
+    const bien = await handleSyncRequest(post("/accounts/invitations/accept", { token: body.token, localProfileId: "r-propio", localName: "Personal" }, auth(renzo.token)), env, store);
+    expect(bien.status).toBe(200);
+  });
+
+  it("la casa sabe quién entró: el invitado ocupa el lugar que la casa ya le daba", async () => {
+    const { store, gonzalo } = await preparar();
+    const { body } = await invitar(store, gonzalo.token, { email: "renzo@ejemplo.pe", inviteeName: "Renzo", memberProfileId: "r-placeholder" });
+    const renzo = (await alta(store, "renzo@ejemplo.pe")).body;
+    const aceptada = await (await handleSyncRequest(post("/accounts/invitations/accept", { token: body.token, localProfileId: "r-propio", localName: "Personal" }, auth(renzo.token)), env, store)).json();
+    expect(aceptada).toMatchObject({ profileId: "casa", houseProfileId: "r-placeholder", memberName: "Renzo" });
+
+    // Renzo ve la casa, a Gonzalo dentro, y sabe que él es «r-placeholder».
+    const suyo = await (await handleSyncRequest(pedir("/accounts/data", { headers: auth(renzo.token) }), env, store)).json();
+    expect(suyo.houses).toEqual([{ profileId: "casa", me: "r-placeholder", meLocal: "r-propio", members: [{ id: "g", name: "Gonzalo" }, { id: "r-placeholder", name: "Renzo" }] }]);
+
+    // Y Gonzalo se entera de que Renzo entró.
+    const delDueno = await (await handleSyncRequest(pedir("/accounts/data", { headers: auth(gonzalo.token) }), env, store)).json();
+    expect(delDueno.houses).toEqual([{ profileId: "casa", owned: true, members: [{ id: "r-placeholder", name: "Renzo", email: "renzo@ejemplo.pe" }] }]);
+  });
+
+  it("sin lugar previo, el invitado entra con su propio perfil", async () => {
+    const { store, gonzalo } = await preparar();
+    const { body } = await invitar(store, gonzalo.token, { email: "ana@ejemplo.pe", inviteeName: "Ana" });
+    const ana = (await alta(store, "ana@ejemplo.pe")).body;
+    await handleSyncRequest(post("/accounts/invitations/accept", { token: body.token, localProfileId: "a-propio", localName: "Personal" }, auth(ana.token)), env, store);
+
+    const suyo = await (await handleSyncRequest(pedir("/accounts/data", { headers: auth(ana.token) }), env, store)).json();
+    expect(suyo.houses[0]).toMatchObject({ me: "a-propio", meLocal: "a-propio" });
+    expect(suyo.houses[0].members).toContainEqual({ id: "a-propio", name: "Ana" });
+  });
+
+  it("no se invita al propio correo", async () => {
+    const { store, gonzalo } = await preparar();
+    const { r } = await invitar(store, gonzalo.token, { email: "gonzalo@ejemplo.pe" });
+    expect(r.status).toBe(400);
   });
 });

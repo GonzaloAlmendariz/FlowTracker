@@ -126,3 +126,30 @@ compartir y es lo que él pidió; lo que NO cambia es que su libro personal sigu
 siendo suyo: la invitación nombra un perfil, nunca la cuenta entera.
 
 **Pendiente de la misma puerta humana que el resto de esta ADR.**
+
+## Enmienda 2 — Correo verificado, invitación por correo y quién vive en la casa (2026-09-22)
+
+Gonzalo, antes del deploy: «cuando creé mi cuenta nunca tuve un código de
+validación […] no sé si a Renzo se le envió un correo […] la página para
+invitarlo no es intuitiva y creo que no funciona».
+
+- **El alta no da sesión.** Crea la cuenta sin verificar y manda un código de
+  seis cifras (15 min, cinco intentos, uno nuevo cada 45 s como mínimo). La
+  primera sesión nace en `POST /accounts/verify`. Una cuenta sin verificar que
+  intenta entrar recibe otro código y la pantalla pasa a pedirlo. Las cuentas
+  anteriores a la migración 0004 se dan por verificadas.
+- **La invitación sale por correo** y queda atada a ese correo: sólo la cuenta
+  con esa dirección la acepta, y un intento con otra no la gasta. Si el correo
+  no sale, la invitación sigue sirviendo y la pantalla ofrece el enlace para
+  enviarlo por otro medio. `POST /invitations/preview` deja leerla sin cuenta,
+  que es lo que permite a la puerta decir «Gonzalo te invitó a La casa».
+- **El servidor dice quién vive en cada casa** (`houses` en `GET /data`). El
+  libro compartido nombra a la gente con identificadores de perfil que sólo
+  existían en cada aparato; aceptar dejaba una casa sin integrantes. Ahora la
+  invitación puede apuntar al lugar que la casa ya daba a esa persona
+  (`memberProfileId`), y el aparato del invitado traduce en la frontera del
+  sync (`Profile.personMap`), como ya hacía el sync entre teléfonos.
+- **Despliegue:** aplicar `worker/migrations/0004_verificacion_y_miembros.sql`
+  en D1 ANTES de publicar el Worker. `ACCOUNT_DEV_CODES=1` existe sólo para el
+  relay de pruebas locales (devuelve el código en la respuesta) y nunca se
+  configura en producción.

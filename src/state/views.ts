@@ -93,7 +93,8 @@ export const accountViews = (doc: ProfileDocument, today = todayISO()): AccountV
       bankName: a.bankName,
       holderProfileIds: a.holderProfileIds,
       kind: a.kind,
-      kindLabel: ACCOUNT_KIND_LABEL[a.kind],
+      // Un tipo que esta versión no conoce (datos viejos o importados) no tumba la pantalla.
+      kindLabel: ACCOUNT_KIND_LABEL[a.kind] ?? "Cuenta",
       liquidityLabel: a.liquidity ? LIQUIDITY_LABEL[a.liquidity] : undefined,
       emoji: a.emoji,
       icon: iconComponentFor(a.iconKey),

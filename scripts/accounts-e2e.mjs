@@ -108,11 +108,22 @@ const abrirAjustesDeCuenta = async (page) => {
   await page.evaluate(() => { location.hash = "settings/cuenta"; });
   await page.locator(".account-settings").waitFor({ state: "visible", timeout: 15000 });
 };
+/** El alta ya no entra sola: el correo trae seis cifras (Gonzalo: «nunca
+ *  tuve un código de validación»). Se leen del buzón de mentira. */
+const confirmarCodigo = async (page, email) => {
+  await page.getByRole("button", { name: "Confirmar y entrar" }).waitFor({ state: "visible", timeout: 15000 });
+  const correo = [...correosEnviados].reverse().find((c) => (c.to ?? []).includes(email) && /código/i.test(c.subject ?? ""));
+  const codigo = correo?.text?.match(/\b(\d{6})\b/)?.[1] ?? "";
+  await page.getByLabel("Código").fill(codigo);
+  await page.getByRole("button", { name: "Confirmar y entrar" }).click();
+  return codigo;
+};
 const registrarGasto = async (page, descripcion, monto) => {
-  await page.evaluate(() => { location.hash = "gastos/movimientos"; });
+  await page.evaluate(() => { location.hash = "movimientos/gastos"; });
   await page.waitForTimeout(500);
-  await page.getByRole("button", { name: /Añadir gasto|Gasto Dinero que sale/ }).first().click();
+  await page.getByRole("button", { name: "Añadir movimiento" }).first().click();
   const dialogo = page.getByRole("dialog");
+  await dialogo.getByRole("radio", { name: /Gasto/ }).first().click();
   await dialogo.getByPlaceholder("Ej. mercado semanal").fill(descripcion);
   await dialogo.getByLabel("Monto en soles").fill(monto);
   await dialogo.getByRole("button", { name: /Guardar gasto/ }).click();
@@ -129,7 +140,7 @@ try {
   /* Lo que él pidió con todas las letras: «no deberías tener nada al alcance
      disponible hasta que no te registres». Se comprueba por hash, que es el
      camino por el que alguien llegaría sin querer. */
-  await suyo.evaluate(() => { location.hash = "gastos/movimientos"; });
+  await suyo.evaluate(() => { location.hash = "movimientos/gastos"; });
   await suyo.waitForTimeout(500);
   const sinEntrar = await suyo.evaluate(() => ({
     puerta: Boolean(document.querySelector(".account-gate")),
@@ -139,8 +150,13 @@ try {
 
   await suyo.getByRole("button", { name: "Crear una cuenta" }).click();
   await suyo.getByLabel("Correo").fill("gonzalo@ejemplo.pe");
-  await suyo.getByLabel("Contraseña").fill("una-clave-bien-larga");
+  await suyo.getByLabel("Contraseña", { exact: true }).fill("una-clave-bien-larga");
   await suyo.getByRole("button", { name: "Crear cuenta" }).click();
+  /* Sin el código no hay sesión: la cuenta existe pero no entra. */
+  await suyo.getByRole("button", { name: "Confirmar y entrar" }).waitFor({ state: "visible", timeout: 15000 });
+  const sinCodigo = await suyo.evaluate(() => ({ sesion: Boolean(localStorage.getItem("flowtracker.v3.account")), puerta: Boolean(document.querySelector(".account-gate")) }));
+  const codigoEnviado = await confirmarCodigo(suyo, "gonzalo@ejemplo.pe");
+  record("accounts-e2e-el-alta-pide-el-codigo-del-correo", !sinCodigo.sesion && sinCodigo.puerta && /^\d{6}$/.test(codigoEnviado), { ...sinCodigo, codigoEnviado: Boolean(codigoEnviado) });
   await suyo.waitForTimeout(2500);
   await abrirAjustesDeCuenta(suyo);
   const entrado = await suyo.evaluate(() => document.querySelector(".account-settings")?.innerText ?? "");
@@ -178,10 +194,10 @@ try {
   // 3 · Entra de nuevo y sus datos vuelven.
   await abrirLaPuerta(suyo);
   await suyo.getByLabel("Correo").fill("gonzalo@ejemplo.pe");
-  await suyo.getByLabel("Contraseña").fill("una-clave-bien-larga");
+  await suyo.getByLabel("Contraseña", { exact: true }).fill("una-clave-bien-larga");
   await suyo.getByRole("button", { name: "Entrar" }).click();
   await suyo.waitForTimeout(3000);
-  await suyo.evaluate(() => { location.hash = "gastos/movimientos"; });
+  await suyo.evaluate(() => { location.hash = "movimientos/gastos"; });
   await suyo.waitForTimeout(900);
   const recuperado = await suyo.evaluate(() => document.querySelector(".main-content")?.innerText ?? "");
   record("accounts-e2e-volver-a-entrar-devuelve-los-datos", /Cena de prueba/.test(recuperado), { extracto: recuperado.replace(/\n+/g, " | ").slice(0, 240) });
@@ -193,10 +209,10 @@ try {
   otro.on("pageerror", (e) => errores.push(e.message));
   await abrirLaPuerta(otro);
   await otro.getByLabel("Correo").fill("gonzalo@ejemplo.pe");
-  await otro.getByLabel("Contraseña").fill("una-clave-bien-larga");
+  await otro.getByLabel("Contraseña", { exact: true }).fill("una-clave-bien-larga");
   await otro.getByRole("button", { name: "Entrar" }).click();
   await otro.waitForTimeout(3000);
-  await otro.evaluate(() => { location.hash = "gastos/movimientos"; });
+  await otro.evaluate(() => { location.hash = "movimientos/gastos"; });
   await otro.waitForTimeout(900);
   const enElOtro = await otro.evaluate(() => document.querySelector(".main-content")?.innerText ?? "");
   record("accounts-e2e-otro-navegador-ve-lo-mismo", /Cena de prueba/.test(enElOtro), { extracto: enElOtro.replace(/\n+/g, " | ").slice(0, 200) });
@@ -209,6 +225,7 @@ try {
      agujero. */
   await suyo.evaluate(() => { location.hash = "settings/perfiles"; });
   await suyo.waitForTimeout(700);
+  await suyo.locator(".profile-list-row").first().click();
   await suyo.getByRole("button", { name: /^Renombrar / }).first().click();
   const campo = suyo.getByRole("textbox", { name: /^Nuevo nombre de / });
   await campo.fill("Gonzalo");
@@ -228,7 +245,7 @@ try {
   record("accounts-e2e-cerrar-sesion-sube-lo-pendiente", nombresAlSalir.includes("Gonzalo"), { nombresAlSalir });
 
   await suyo.getByLabel("Correo").fill("gonzalo@ejemplo.pe");
-  await suyo.getByLabel("Contraseña").fill("una-clave-bien-larga");
+  await suyo.getByLabel("Contraseña", { exact: true }).fill("una-clave-bien-larga");
   await suyo.getByRole("button", { name: "Entrar" }).click();
   await suyo.waitForTimeout(3000);
   await suyo.evaluate(() => { location.hash = "settings/perfiles"; });
@@ -237,7 +254,7 @@ try {
     const sesion = JSON.parse(localStorage.getItem("flowtracker.v3.account") ?? "null");
     const j = await (await fetch("/api/sync/v1/accounts/data", { headers: { Authorization: `Bearer ${sesion?.token}` } })).json();
     return {
-      enPantalla: document.querySelector(".profiles-instrument")?.innerText?.includes("Gonzalo") ?? false,
+      enPantalla: document.querySelector(".profiles-panel")?.innerText?.includes("Gonzalo") ?? false,
       enElRegistro: (JSON.parse(localStorage.getItem("flowtracker.v3.registry") ?? "null")?.profiles ?? []).map((p) => p.name),
       // Y EN LA CUENTA. Sin esto, la fusión sola dejaba el check en verde
       // aunque el nombre nunca subiera: el otro aparato seguiría viendo
@@ -274,7 +291,7 @@ try {
       profileId: "p-viejo", movements: [{ kind: "expense", id: "mov-viejo", amountMinor: 12300, currency: "PEN",
         date: new Date().toISOString().slice(0, 10), note: "Gasto de antes", categoryId: "c-viejo",
         behavior: "flexible", paymentMethod: "debit", accountId: "a-viejo", createdAt: t, updatedAt: t }],
-      accounts: [{ id: "a-viejo", name: "Cuenta de antes", kind: "checking", currency: "PEN", openingBalanceMinor: 50000, colorRole: "accounts", iconKey: "account", updatedAt: t }],
+      accounts: [{ id: "a-viejo", name: "Cuenta de antes", kind: "bank", currency: "PEN", openingBalanceMinor: 50000, colorRole: "accounts", iconKey: "account", updatedAt: t }],
       creditCards: [], loans: [], paymentInstruments: [], savingsGoals: [], savingsAllocations: [],
       incomeSources: [], categories: [{ id: "c-viejo", name: "Antes", kind: "expense", colorRole: "expense", iconKey: "home", updatedAt: t }],
       categoryGroups: [], recurringRules: [],
@@ -289,9 +306,12 @@ try {
   await conDatos.locator(".account-gate").waitFor({ state: "visible", timeout: 15000 });
   await conDatos.getByRole("button", { name: "Crear una cuenta" }).click();
   await conDatos.getByLabel("Correo").fill("renzo@ejemplo.pe");
-  await conDatos.getByLabel("Contraseña").fill("su-clave-bien-larga");
+  await conDatos.getByLabel("Contraseña", { exact: true }).fill("su-clave-bien-larga");
   await conDatos.getByRole("button", { name: "Crear cuenta" }).click();
+  await confirmarCodigo(conDatos, "renzo@ejemplo.pe");
   await conDatos.waitForTimeout(3000);
+  await conDatos.evaluate(() => { location.hash = "movimientos/gastos"; });
+  await conDatos.waitForTimeout(900);
   const subioLoViejo = await conDatos.evaluate(async () => {
     const s = JSON.parse(localStorage.getItem("flowtracker.v3.account") ?? "null");
     const j = await (await fetch("/api/sync/v1/accounts/data", { headers: { Authorization: `Bearer ${s?.token}` } })).json();
@@ -311,7 +331,7 @@ try {
     await otro.getByRole("textbox", { name: "Contraseña nueva" }).fill("otra-clave-bien-larga");
     await otro.getByRole("button", { name: "Guardar y entrar" }).click();
     await otro.waitForTimeout(2500);
-    await otro.evaluate(() => { location.hash = "gastos/movimientos"; });
+    await otro.evaluate(() => { location.hash = "movimientos/gastos"; });
     await otro.waitForTimeout(900);
     const trasReponer = await otro.evaluate(() => document.querySelector(".main-content")?.innerText ?? "");
     record("accounts-e2e-tras-reponer-los-datos-siguen", /Cena de prueba/.test(trasReponer), { extracto: trasReponer.replace(/\n+/g, " | ").slice(0, 200) });
@@ -324,70 +344,82 @@ try {
   const gonzalo = await deGonzalo.newPage();
   gonzalo.on("pageerror", (e) => errores.push(e.message));
   await abrirLaPuerta(gonzalo);
+  await gonzalo.getByRole("button", { name: "Crear una cuenta" }).click();
   await gonzalo.getByLabel("Correo").fill("dueno@ejemplo.pe");
-  await gonzalo.getByLabel("Contraseña").fill("una-clave-bien-larga");
-  await gonzalo.getByRole("button", { name: "Crear cuenta" }).click().catch(async () => {
-    await gonzalo.getByRole("button", { name: "Crear una cuenta" }).click();
-    await gonzalo.getByLabel("Correo").fill("dueno@ejemplo.pe");
-    await gonzalo.getByLabel("Contraseña").fill("una-clave-bien-larga");
-    await gonzalo.getByRole("button", { name: "Crear cuenta" }).click();
-  });
+  await gonzalo.getByLabel("Contraseña", { exact: true }).fill("una-clave-bien-larga");
+  await gonzalo.getByRole("button", { name: "Crear cuenta" }).click();
+  await confirmarCodigo(gonzalo, "dueno@ejemplo.pe");
   await gonzalo.waitForTimeout(2500);
 
-  // Crea el espacio compartido y pide el enlace.
+  // Crea el espacio compartido e invita POR CORREO.
   await gonzalo.evaluate(() => { location.hash = "settings/perfiles"; });
   await gonzalo.waitForTimeout(700);
   await gonzalo.getByRole("button", { name: /Nuevo perfil/ }).click();
-  await gonzalo.getByLabel(/Nombre/).first().fill("Hogar");
+  await gonzalo.locator(".detail-sheet input").first().fill("Hogar");
   await gonzalo.getByRole("radio", { name: /Compartido/ }).click();
   await gonzalo.getByRole("button", { name: "Crear perfil" }).click();
   await gonzalo.waitForTimeout(1200);
+  await gonzalo.getByRole("button", { name: /^Hogar Casa/ }).click();
   await gonzalo.getByRole("button", { name: /^Invitar a alguien a Hogar$/ }).click();
-  await gonzalo.locator(".profile-invite input").waitFor({ state: "visible", timeout: 20000 });
-  const enlaceInvitacion = await gonzalo.locator(".profile-invite input").inputValue();
-  record("accounts-e2e-el-enlace-de-invitacion-existe", /#invitacion\/[A-Za-z0-9_-]+$/.test(enlaceInvitacion), { enlaceInvitacion: enlaceInvitacion.slice(-32) });
+  await gonzalo.getByLabel("Nombre").fill("Renzo");
+  await gonzalo.getByLabel(/^Correo/).fill("invitado@ejemplo.pe");
+  await gonzalo.getByRole("button", { name: "Enviar invitación" }).click();
+  await gonzalo.locator(".invite-done input").waitFor({ state: "visible", timeout: 20000 });
+  const enlaceInvitacion = await gonzalo.locator(".invite-done input").inputValue();
+  const correoInvitacion = correosEnviados.find((c) => (c.to ?? []).includes("invitado@ejemplo.pe"));
+  record("accounts-e2e-la-invitacion-sale-por-correo",
+    /#invitacion\/[A-Za-z0-9_-]+$/.test(enlaceInvitacion) && Boolean(correoInvitacion?.text?.includes(enlaceInvitacion))
+      && /te invitó a «Hogar»/.test(correoInvitacion?.subject ?? "")
+      && /Invitación enviada a invitado@ejemplo\.pe/.test(await gonzalo.locator(".invite-status").innerText()),
+    { enlaceInvitacion: enlaceInvitacion.slice(-32), asunto: correoInvitacion?.subject });
 
-  // Renzo, su propia cuenta en su propio navegador, abre el enlace.
+  // Renzo, su propia cuenta en su propio navegador, abre el enlace del correo.
   const deRenzo = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
   const renzo = await deRenzo.newPage();
   renzo.on("pageerror", (e) => errores.push(e.message));
+  const pedidosDeRenzo = [];
+  renzo.on("request", (r) => { if (r.url().includes("/accounts/data")) pedidosDeRenzo.push(Date.now()); });
   await renzo.goto(enlaceInvitacion, { waitUntil: "networkidle" });
   await renzo.locator(".account-gate").waitFor({ state: "visible", timeout: 15000 });
-  await renzo.getByRole("button", { name: "Crear una cuenta" }).click();
-  await renzo.getByLabel("Correo").fill("invitado@ejemplo.pe");
-  await renzo.getByLabel("Contraseña").fill("la-clave-de-renzo");
+  await renzo.locator(".gate-invite").waitFor({ state: "visible", timeout: 15000 });
+  const puertaInvitado = {
+    tarjeta: await renzo.locator(".gate-invite").innerText(),
+    correo: await renzo.getByLabel("Correo").inputValue()
+  };
+  record("accounts-e2e-el-invitado-ve-a-que-lo-invitan", /te invitó a Hogar/.test(puertaInvitado.tarjeta) && puertaInvitado.correo === "invitado@ejemplo.pe", puertaInvitado);
+  await renzo.getByLabel("Contraseña", { exact: true }).fill("la-clave-de-renzo");
   await renzo.getByRole("button", { name: "Crear cuenta" }).click();
-  await renzo.waitForTimeout(3500);
-  /* Con DOS espacios la app pregunta cuál abrir antes de dibujarse: es el
-     selector de siempre, no un fallo. Que aparezca ES parte de lo que se
-     comprueba —el invitado tiene que ver el espacio compartido junto a los
-     suyos— y después se entra a él. */
-  await renzo.locator(".profile-hub").waitFor({ state: "visible", timeout: 20000 });
-  const ofreceElHogar = (await renzo.evaluate(() => document.querySelector(".profile-hub")?.innerText ?? "")).includes("Hogar");
-  await renzo.getByRole("button", { name: /Hogar/ }).first().click();
-  await renzo.waitForTimeout(900);
-  await renzo.evaluate(() => { location.hash = "settings/perfiles"; });
-  await renzo.locator(".profiles-instrument").waitFor({ state: "visible", timeout: 20000 }).catch(() => {});
-  await renzo.waitForTimeout(600);
+  await confirmarCodigo(renzo, "invitado@ejemplo.pe");
+  await renzo.waitForTimeout(4000);
   const enCasaDeRenzo = await renzo.evaluate(() => {
     const reg = JSON.parse(localStorage.getItem("flowtracker.v3.registry") ?? "null");
+    const hogar = reg?.profiles?.find((p) => p.name === "Hogar");
     return {
-      perfiles: (reg?.profiles ?? []).map((p) => `${p.name}:${p.kind}`),
-      enPantalla: document.querySelector(".profiles-instrument")?.innerText?.includes("Hogar") ?? false,
-      hayInstrumento: Boolean(document.querySelector(".profiles-instrument")),
-      abierto: (() => {
-        const reg = JSON.parse(localStorage.getItem("flowtracker.v3.registry") ?? "null");
-        return reg?.profiles?.find((p) => p.id === reg.activeProfileId)?.name;
-      })(),
-      textoPantalla: (document.querySelector(".main-content")?.innerText ?? "").replace(/\n+/g, " | ").slice(0, 180)
+      perfiles: (reg?.profiles ?? []).map((p) => `${p.name}:${p.kind}${p.remote ? ":remote" : ""}`),
+      abierto: reg?.profiles?.find((p) => p.id === reg.activeProfileId)?.name,
+      integrantes: (hogar?.linkedProfileIds ?? []).length,
+      selector: Boolean(document.querySelector(".profile-hub")),
+      aviso: document.querySelector(".toast-notice, [role=status]")?.textContent ?? ""
     };
   });
-  record("accounts-e2e-el-invitado-ve-el-espacio-compartido",
-    ofreceElHogar
-      && enCasaDeRenzo.enPantalla
-      && enCasaDeRenzo.perfiles.some((p) => p.startsWith("Hogar:shared"))
-      && enCasaDeRenzo.abierto === "Hogar",
-    { ofreceElHogar, ...enCasaDeRenzo });
+  /* Directo a la casa, con la casa sabiendo que hay dos personas. Antes la
+     aceptaba y veía una casa sin nadie. */
+  record("accounts-e2e-el-invitado-entra-directo-a-la-casa-con-sus-integrantes",
+    enCasaDeRenzo.abierto === "Hogar" && !enCasaDeRenzo.selector && enCasaDeRenzo.integrantes === 2
+      && enCasaDeRenzo.perfiles.some((p) => p.startsWith("Hogar:shared")) && enCasaDeRenzo.perfiles.some((p) => p.endsWith(":remote")),
+    enCasaDeRenzo);
+
+  // Gonzalo se entera de que Renzo entró.
+  await gonzalo.reload({ waitUntil: "networkidle" });
+  await gonzalo.waitForTimeout(3000);
+  const delDueno = await gonzalo.evaluate(() => (JSON.parse(localStorage.getItem("flowtracker.v3.registry") ?? "null")?.profiles ?? []).map((p) => `${p.name}:${p.kind}${p.remote ? ":remote" : ""}`));
+  record("accounts-e2e-el-dueno-ve-quien-entro", delDueno.includes("Renzo:personal:remote"), { delDueno });
+
+  /* «El refresh de la data se hace casi cada segundo» (Gonzalo). Sin tocar
+     nada, la app no tiene por qué volver a preguntarle al servidor. */
+  const antes = pedidosDeRenzo.length;
+  await renzo.waitForTimeout(12000);
+  record("accounts-e2e-sin-tocar-nada-no-sincroniza", pedidosDeRenzo.length - antes === 0, { pedidosEn12s: pedidosDeRenzo.length - antes });
   await deGonzalo.close();
   await deRenzo.close();
 

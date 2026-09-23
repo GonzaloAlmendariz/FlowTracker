@@ -98,3 +98,21 @@ export async function passwordMatches(password, account) {
   const derived = await derivePassword(password, account.passwordSalt, account.passwordIterations);
   return secureEqual(derived.hash, account.passwordHash);
 }
+
+/* El código que llega al correo al crear la cuenta. Seis cifras porque se
+   escribe a mano mirando otra pantalla; pocos intentos y vida corta porque
+   seis cifras se adivinan si se deja probar sin freno. */
+export const VERIFY_MINUTES = 15;
+export const VERIFY_MAX_ATTEMPTS = 5;
+/** Entre un envío y el siguiente: pedir otro código no debe servir para
+ *  llenar el buzón de nadie. */
+export const VERIFY_RESEND_SECONDS = 45;
+
+export const newVerification = async (accountId, now) => {
+  const [n] = crypto.getRandomValues(new Uint32Array(1));
+  const code = String(n % 1_000_000).padStart(6, "0");
+  return { code, codeHash: await hashToken(`${accountId}:${code}`), sentAt: now, expiresAt: now + VERIFY_MINUTES * 60_000 };
+};
+
+export const verificationMatches = async (accountId, code, verification) =>
+  secureEqual(await hashToken(`${accountId}:${String(code ?? "").replace(/\D/g, "")}`), verification.codeHash);

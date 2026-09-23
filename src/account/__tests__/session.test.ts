@@ -5,7 +5,7 @@
  * registrado — y eso es exactamente lo que nadie perdona.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { ensureSharedProfiles, mergeRemoteIntoLocal, loadSession, saveSession, clearSession, fetchRemote, mensajeParaLaPersona } from "../session";
+import { ensureSharedProfiles, reconcileHouses, translateSharedIn, mergeRemoteIntoLocal, loadSession, saveSession, clearSession, fetchRemote, mensajeParaLaPersona } from "../session";
 import { emptyDoc, expense } from "../../data/__tests__/helpers";
 import type { ProfileDocument } from "../../data/model";
 
@@ -153,5 +153,63 @@ describe("ensureSharedProfiles — el permiso del servidor manda", () => {
     expect(ensureSharedProfiles(registry, [doc("p"), doc("otro")])).toBe(registry);
     const ya = { ...registry, profiles: [...registry.profiles, { ...registry.profiles[0], id: "casa", name: "Mi casa", kind: "shared" as const }] };
     expect(ensureSharedProfiles(ya, [doc("casa", { sharedFrom: "g@x.pe", label: "La casa" })])).toBe(ya);
+  });
+});
+
+/* «La invitación a la cuenta compartida aún no funciona» (Gonzalo). Aun
+ * aceptada, Renzo veía una casa sin nadie: su aparato no sabía quién era
+ * Gonzalo, ni que él mismo era el «Renzo» que el libro ya nombraba. */
+describe("reconcileHouses — quién vive en cada casa lo dice el servidor", () => {
+  const perfil = (id: string, name: string, extra: Record<string, unknown> = {}) =>
+    ({ id, name, kind: "personal" as const, currency: "PEN", locale: "es-PE", createdAt: 1, updatedAt: 1, ...extra });
+
+  it("del lado del invitado: Gonzalo entra como perfil que no se abre, y él queda como integrante", () => {
+    const registro = { schemaVersion: 3 as const, activeProfileId: "r2", profiles: [perfil("r2", "Renzo"), { ...perfil("casa", "La casa"), kind: "shared" as const }] };
+    const out = reconcileHouses(registro, [{ profileId: "casa", me: "r1", meLocal: "r2", members: [{ id: "g", name: "Gonzalo" }, { id: "r1", name: "Renzo" }] }], 5);
+
+    expect(out.profiles.find((p) => p.id === "g")).toMatchObject({ name: "Gonzalo", remote: true });
+    const casa = out.profiles.find((p) => p.id === "casa")!;
+    expect(casa.linkedProfileIds).toEqual(["g", "r2"]);
+    // El libro lo llama «r1»; este aparato, «r2».
+    expect(casa.personMap).toEqual({ r2: "r1" });
+    // Y no aparece un «r1» suelto.
+    expect(out.profiles.some((p) => p.id === "r1")).toBe(false);
+  });
+
+  it("del lado del dueño: el lugar que ocupó Renzo deja de abrirse aquí", () => {
+    const registro = { schemaVersion: 3 as const, activeProfileId: "g", ownerProfileId: "g", profiles: [perfil("g", "Gonzalo"), perfil("r1", "Renzo"), { ...perfil("casa", "La casa"), kind: "shared" as const, linkedProfileIds: ["g", "r1"] }] };
+    const out = reconcileHouses(registro, [{ profileId: "casa", owned: true, members: [{ id: "r1", name: "Renzo", email: "renzo@x.pe" }] }], 5);
+
+    expect(out.profiles.find((p) => p.id === "r1")?.remote).toBe(true);
+    expect(out.profiles.find((p) => p.id === "casa")?.linkedProfileIds).toEqual(["g", "r1"]);
+  });
+
+  it("sin lugar previo, el invitado aparece en la casa del dueño", () => {
+    const registro = { schemaVersion: 3 as const, activeProfileId: "g", profiles: [perfil("g", "Gonzalo"), { ...perfil("casa", "La casa"), kind: "shared" as const, linkedProfileIds: ["g"] }] };
+    const out = reconcileHouses(registro, [{ profileId: "casa", owned: true, members: [{ id: "a", name: "Ana" }] }], 5);
+    expect(out.profiles.find((p) => p.id === "a")).toMatchObject({ name: "Ana", remote: true });
+    expect(out.profiles.find((p) => p.id === "casa")?.linkedProfileIds).toEqual(["g", "a"]);
+  });
+
+  it("si ya está todo, devuelve el mismo registro (y así no se vuelve a guardar)", () => {
+    const registro = { schemaVersion: 3 as const, activeProfileId: "r2", profiles: [perfil("r2", "Renzo"), perfil("g", "Gonzalo", { remote: true }), { ...perfil("casa", "La casa"), kind: "shared" as const, linkedProfileIds: ["g", "r2"], personMap: { r2: "r1" } }] };
+    expect(reconcileHouses(registro, [{ profileId: "casa", me: "r1", meLocal: "r2", members: [{ id: "g", name: "Gonzalo" }, { id: "r1", name: "Renzo" }] }])).toBe(registro);
+    expect(reconcileHouses(registro, undefined)).toBe(registro);
+  });
+});
+
+describe("translateSharedIn — el libro de la casa cruza con los nombres de cada aparato", () => {
+  it("lo que Renzo aporta sale con el identificador del libro y vuelve con el suyo", () => {
+    const casa = { id: "casa", name: "La casa", kind: "shared" as const, currency: "PEN", locale: "es-PE", createdAt: 1, updatedAt: 1, personMap: { r2: "r1" } };
+    const local = { ...doc(), profileId: "casa", movements: [{ ...expense({ id: "x", amountMinor: 100, date: "2026-09-01" }), paidBy: "r2" }] } as ProfileDocument;
+
+    const salida = translateSharedIn(local, casa, "casa");
+    expect(salida.movements[0]).toMatchObject({ paidBy: "r1" });
+    expect(translateSharedIn(salida, casa, "local").movements[0]).toMatchObject({ paidBy: "r2" });
+  });
+
+  it("sin mapa no toca nada", () => {
+    const d = doc();
+    expect(translateSharedIn(d, undefined, "casa")).toBe(d);
   });
 });

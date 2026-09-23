@@ -10,7 +10,7 @@
 import { lazy, Suspense, useEffect, useSyncExternalStore } from "react";
 import { account } from "./account/controller";
 import { AccountGate } from "./account/AccountGate";
-import { RESET_EVENT, clearInvitationToken, mensajeParaLaPersona, takeInvitationToken, takeResetToken } from "./account/session";
+import { RESET_EVENT, publishAviso, clearInvitationToken, mensajeParaLaPersona, takeInvitationToken, takeResetToken } from "./account/session";
 
 const App = lazy(() => import("./App"));
 
@@ -57,8 +57,18 @@ export function Root() {
          reintentaría en bucle en cada render— pero el motivo NO se calla:
          una invitación que falla en silencio deja a alguien esperando un
          espacio que nunca va a aparecer. */
+      /* El resultado se DICE en pantalla (lo recoge `App` como aviso): antes
+         el éxito era silencioso y el fallo quedaba escrito en Ajustes › Cuenta,
+         donde nadie iba a mirar. */
+      const avisar = (message: string, tone?: "error", enterProfile?: boolean) => publishAviso({ message, tone, enterProfile });
       void account.acceptInvitation(codigo)
-        .catch((causa) => { if (!cancelado) account.reportInvitationFailure(mensajeParaLaPersona(causa, "No se pudo aceptar la invitación.")); })
+        .then((nombre) => { if (!cancelado) avisar(`Ya formas parte de ${nombre}.`, undefined, true); })
+        .catch((causa) => {
+          if (cancelado) return;
+          const mensaje = mensajeParaLaPersona(causa, "No se pudo aceptar la invitación.");
+          account.reportInvitationFailure(mensaje);
+          avisar(mensaje, "error");
+        })
         .finally(() => clearInvitationToken());
     };
     canjear();

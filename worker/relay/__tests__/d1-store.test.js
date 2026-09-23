@@ -3,6 +3,7 @@ import { DatabaseSync } from "node:sqlite";
 import { describe, expect, it } from "vitest";
 import { D1RelayStore } from "../d1-store.js";
 import { bytesToBase64Url, sha256Base64Url } from "../util.js";
+import { handleSyncRequest } from "../protocol.js";
 
 class SqliteStatement {
   constructor(database, sql) {
@@ -30,10 +31,12 @@ class SqliteStatement {
   }
 }
 
+const MIGRACIONES = ["0001_initial_sync_relay.sql", "0002_accounts.sql", "0003_shared_profiles.sql", "0004_verificacion_y_miembros.sql"];
+
 class SqliteD1TestBinding {
-  constructor() {
+  constructor(migraciones = MIGRACIONES) {
     this.database = new DatabaseSync(":memory:");
-    this.database.exec(readFileSync(new URL("../../migrations/0001_initial_sync_relay.sql", import.meta.url), "utf8"));
+    for (const archivo of migraciones) this.database.exec(readFileSync(new URL(`../../migrations/${archivo}`, import.meta.url), "utf8"));
   }
 
   prepare(sql) {
@@ -126,5 +129,57 @@ describe("D1 relay store against SQLite", () => {
 
     await expect(store.pushEvents(workspace.workspaceId, [await event()], workspace.createdAt + 1))
       .rejects.toThrow("D1 unavailable");
+  });
+});
+
+/* Las cuentas contra SQL de verdad. El relay en memoria no ejecuta ni una
+ * sentencia, así que una columna mal escrita en la migración 0004 pasaría
+ * todas las pruebas y reventaría en producción. */
+describe("cuentas sobre D1: verificar el correo e invitar a la casa", () => {
+  const origin = "https://flowtracker.example";
+  const env = { SYNC_ALLOWED_ORIGINS: origin, ACCOUNT_DEV_CODES: "1" };
+  const post = (path, body, token) => new Request(`${origin}/api/sync/v1${path}`, {
+    method: "POST", body: JSON.stringify(body),
+    headers: { Origin: origin, "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) }
+  });
+  const get = (path, token) => new Request(`${origin}/api/sync/v1${path}`, { headers: { Origin: origin, Authorization: `Bearer ${token}` } });
+  const pedir = async (store, request) => { const r = await handleSyncRequest(request, env, store); return { status: r.status, body: await r.json() }; };
+  const alta = async (store, email) => {
+    const creada = await pedir(store, post("/accounts/register", { email, password: "una-clave-larga" }));
+    expect(creada.body.verify).toBe(true);
+    const v = await pedir(store, post("/accounts/verify", { email, code: creada.body.devCode }));
+    expect(v.status).toBe(200);
+    return v.body.token;
+  };
+
+  it("las cuentas que ya existían antes de la 0004 se dan por verificadas", async () => {
+    const binding = new SqliteD1TestBinding(MIGRACIONES.slice(0, 3));
+    binding.database.exec("INSERT INTO accounts (account_id, email, password_hash, password_salt, password_iterations, created_at, updated_at) VALUES ('a1', 'vieja@ejemplo.pe', 'h', 's', 210000, 5, 5)");
+    binding.database.exec(readFileSync(new URL("../../migrations/0004_verificacion_y_miembros.sql", import.meta.url), "utf8"));
+    const store = new D1RelayStore(binding);
+    expect((await store.accountByEmail("vieja@ejemplo.pe")).emailVerifiedAt).toBe(5);
+  });
+
+  it("recorre alta, invitación, aceptación y casas", async () => {
+    const store = new D1RelayStore(new SqliteD1TestBinding());
+    const gonzalo = await alta(store, "gonzalo@ejemplo.pe");
+    await pedir(store, post("/accounts/data", {
+      documents: [{ profileId: "casa", document: { profileId: "casa" }, updatedAt: 10 }],
+      registry: { profiles: [{ id: "g", name: "Gonzalo", kind: "personal" }, { id: "casa", name: "La casa", kind: "shared", linkedProfileIds: ["g"] }] }
+    }, gonzalo));
+    const inv = await pedir(store, post("/accounts/invitations", { profileId: "casa", label: "La casa", email: "renzo@ejemplo.pe", inviteeName: "Renzo", inviterName: "Gonzalo" }, gonzalo));
+    expect(inv.status).toBe(201);
+
+    const vista = await pedir(store, post("/accounts/invitations/preview", { token: inv.body.token }));
+    expect(vista.body).toMatchObject({ label: "La casa", inviterName: "Gonzalo", inviteeEmail: "renzo@ejemplo.pe" });
+
+    const renzo = await alta(store, "renzo@ejemplo.pe");
+    const aceptada = await pedir(store, post("/accounts/invitations/accept", { token: inv.body.token, localProfileId: "r", localName: "Personal" }, renzo));
+    expect(aceptada.body).toMatchObject({ houseProfileId: "r", memberName: "Renzo" });
+
+    const suyo = await pedir(store, get("/accounts/data", renzo));
+    expect(suyo.body.houses).toEqual([{ profileId: "casa", me: "r", meLocal: "r", members: [{ id: "g", name: "Gonzalo" }, { id: "r", name: "Renzo" }] }]);
+    const delDueno = await pedir(store, get("/accounts/data", gonzalo));
+    expect(delDueno.body.houses).toEqual([{ profileId: "casa", owned: true, members: [{ id: "r", name: "Renzo", email: "renzo@ejemplo.pe" }] }]);
   });
 });
