@@ -65,7 +65,7 @@ export function CycleClosePanel({ close, currency }: { close: ReturnType<typeof 
   );
 }
 
-export function HouseholdPlanSurface({ doc, plan, currency, rangeLabel, funding, memberName, onGoToAgreements, onAddExpense, availableMinor = 0 }: HouseholdPlanProps & { doc: ProfileDocument; onGoToAgreements?: () => void; onAddExpense?: () => void; availableMinor?: number }) {
+export function HouseholdPlanSurface({ doc, plan, currency, rangeLabel, funding, memberName, onGoToAgreements, availableMinor = 0 }: HouseholdPlanProps & { doc: ProfileDocument; onGoToAgreements?: () => void; availableMinor?: number }) {
   const m = (minor: number) => formatMoney(minor, currency);
   const category = new Map(doc.categories.filter((c) => c.deletedAt == null).map((c) => [c.id, c]));
   /* En qué se gasta más y en qué menos (Gonzalo: «falta las categorías»):
@@ -151,13 +151,7 @@ export function HouseholdPlanSurface({ doc, plan, currency, rangeLabel, funding,
       {/* Lo que pasó sin estar previsto, con nombre, categoría y fecha: sale de
           lo que ya está en la cuenta común, sin que nadie le deba nada a nadie. */}
       <DomainPanel className="household-plan-unplanned">
-        <PanelHeading title="Fuera del plan">
-          {onAddExpense && (
-            <div className="panel-actions">
-              <button type="button" className="pill-button" onClick={onAddExpense}><IconAdd size={15} /> Gasto no previsto</button>
-            </div>
-          )}
-        </PanelHeading>
+        <PanelHeading title="Fuera del plan" />
         <div className="panel-body">
           {plan.unplanned.length > 0 ? (
             <>

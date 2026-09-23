@@ -725,7 +725,9 @@ export default function App() {
 
       <DesktopAccessibilityToolbar profileInitials={activeProfileInitials} profileAvatar={activeProfile?.avatar} profileName={activeProfileName} onHome={() => navigate(isSharedProfile ? SHARED_HOME : "overview")} onOpenCommand={() => setCmdOpen(true)} onAdd={() => openMovement("expense")} onOpenProfiles={openProfileHub} onOpenMenu={() => setDrawerOpen(true)} />
       <MobileTabBar items={touchItems} />
-      {!dialogOpen && <FloatingAdd onAdd={() => openMovement("expense")} />}
+      {/* El «+» abre en lo que la pantalla pide: en Aportes de la casa, un
+          aporte; en el resto, un gasto (el diálogo deja cambiar). */}
+      {!dialogOpen && <FloatingAdd onAdd={() => openMovement(isSharedProfile && route === "hogar" && subTab === "aportes" ? "income" : "expense")} />}
       <NavDrawer open={drawerOpen} onClose={() => setDrawerOpen(false)} profileName={activeProfileName} profileInitials={activeProfileInitials} profileAvatar={activeProfile?.avatar}
         spaces={drawerSpaces} onSwitchSpace={(id) => store.switchProfile(id)} onManageSpaces={openProfileHub}
         groups={drawerGroups} stats={drawerStats} theme={{ value: theme, onChange: setTheme }} footer={[drawerRoute("settings")]} />
@@ -867,7 +869,7 @@ function Household({ tab, doc, monthKey, members, onNavigateTab, onAdd }: { tab:
 
   if (active === "aportes") return (
     <HouseholdContributionsView members={members} currency={month.currency} funding={funding} contributions={contributions}
-      onAddContribution={() => onAdd("income")} onOpenAgreements={() => onNavigateTab("acuerdos")}
+      onOpenAgreements={() => onNavigateTab("acuerdos")}
       unassigned={houseIncome.items.map((item) => ({ id: item.id, amountMinor: item.amountMinor, date: item.date }))} />
   );
   if (active === "plan") return (
@@ -881,7 +883,6 @@ function Household({ tab, doc, monthKey, members, onNavigateTab, onAdd }: { tab:
         funding={funding}
         memberName={(id) => members.find((m) => m.id === id)?.name ?? "Integrante"}
         onGoToAgreements={() => onNavigateTab("acuerdos")}
-        onAddExpense={() => onAdd("expense")}
       />
     </div>
   );
