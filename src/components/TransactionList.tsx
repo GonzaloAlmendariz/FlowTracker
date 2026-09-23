@@ -44,9 +44,12 @@ export function TransactionList({ transactions, categories, emptyAction, emptyLa
     }
     setPendingDeleteId(null);
     window.requestAnimationFrame(() => {
-      const target = document.getElementById("transaction-search")
-        ?? (neighbor ? document.getElementById(`edit-${neighbor.id}`) : null)
+      /* Primero la fila vecina: quien borra sigue en el mismo punto de la
+         lista. La búsqueda iba antes y, desde que Movimientos la tiene
+         siempre, el foco saltaba arriba del todo después de cada borrado. */
+      const target = (neighbor ? document.getElementById(`edit-${neighbor.id}`) : null)
         ?? document.querySelector<HTMLElement>(".empty-state .button-primary")
+        ?? document.getElementById("transaction-search")
         ?? document.querySelector<HTMLElement>(".add-command");
       target?.focus();
     });
