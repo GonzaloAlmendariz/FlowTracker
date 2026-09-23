@@ -14,10 +14,21 @@ import { DomainPanel, PanelHeading } from "./ProductPrimitives";
 import { FieldError, focusFirstInvalid } from "./FormFeedback";
 import { IconAdd } from "../visual-kit/icons";
 import type { ProfileInstrumentItem, ProfilesInstrumentProps } from "./SettingsPrimitives";
+import type { DatosInvitacion, Invitacion } from "../account/session";
 
 type Screen = { id: string; step: "detalle" | "renombrar" | "invitar" } | null;
 
-export function ProfilesPanel({ profiles, activeProfileId, onCreate, onSwitch, onRename, onSetAvatar, onInvite, ownerId, housemates, onSetOwner }: ProfilesInstrumentProps & {
+/** Quien vive en una casa, con lo que este aparato sabe de él. */
+export interface HousePerson { id: string; name: string; remote?: boolean }
+
+const OTRA = "__otra__";
+const fechaCorta = (ms: number) => new Date(ms).toLocaleDateString("es-PE", { day: "numeric", month: "long" });
+
+export function ProfilesPanel({ profiles, people, activeProfileId, onCreate, onSwitch, onRename, onSetAvatar, onInvite, ownerId, housemates, onSetOwner }: Omit<ProfilesInstrumentProps, "onInvite"> & {
+  /** Todos los perfiles del registro, también los de otras personas que no
+   *  se abren aquí: hacen falta para nombrar a quién vive en cada casa. */
+  people: readonly HousePerson[];
+  onInvite?: (datos: DatosInvitacion) => Promise<Invitacion>;
   ownerId?: string;
   housemates: ReadonlySet<string>;
   onSetOwner: (profileId: string) => boolean;
@@ -30,11 +41,16 @@ export function ProfilesPanel({ profiles, activeProfileId, onCreate, onSwitch, o
   const [kind, setKind] = useState<ProfileInstrumentItem["kind"]>("personal");
   const [error, setError] = useState<string>();
   const [newName, setNewName] = useState("");
-  const [link, setLink] = useState("");
+  const [sent, setSent] = useState<Invitacion | null>(null);
   const [linkError, setLinkError] = useState<string>();
   const [copied, setCopied] = useState(false);
+  const [slot, setSlot] = useState<string>(OTRA);
+  const [guestName, setGuestName] = useState("");
+  const [guestEmail, setGuestEmail] = useState("");
+  const [sending, setSending] = useState(false);
 
-  const nameOf = new Map(profiles.map((profile) => [profile.id, profile.name]));
+  const nameOf = new Map(people.map((person) => [person.id, person.name]));
+  const personOf = new Map(people.map((person) => [person.id, person]));
   const open = profiles.find((profile) => profile.id === screen?.id);
   const inPhoto = profiles.find((profile) => profile.id === photoId);
   const initial = (text: string) => text.trim().charAt(0).toLocaleUpperCase("es-PE") || "P";
@@ -53,11 +69,41 @@ export function ProfilesPanel({ profiles, activeProfileId, onCreate, onSwitch, o
     setName(""); setKind("personal"); setError(undefined); setAdding(false);
   };
 
-  const invite = async (profile: ProfileInstrumentItem) => {
-    if (!onInvite) return;
-    setScreen({ id: profile.id, step: "invitar" }); setLink(""); setLinkError(undefined); setCopied(false);
-    try { setLink(await onInvite(profile.id, profile.name)); }
-    catch (cause) { setLinkError(cause instanceof Error ? cause.message : "No se pudo crear la invitación."); }
+  /* Los lugares que la casa ya daba a alguien que todavía no entró con su
+     cuenta: el perfil que se armó a mano para poder registrar sus aportes.
+     Invitarlo a ESE lugar hace que lo ya registrado siga siendo suyo. */
+  const slotsOf = (house: ProfileInstrumentItem) => (house.linkedProfileIds ?? [])
+    .filter((id) => id !== ownerId && personOf.get(id) && !personOf.get(id)?.remote)
+    .map((id) => ({ id, name: nameOf.get(id) ?? "Integrante" }));
+
+  const openInvite = (house: ProfileInstrumentItem) => {
+    const slots = slotsOf(house);
+    setScreen({ id: house.id, step: "invitar" });
+    setSent(null); setLinkError(undefined); setCopied(false); setGuestEmail("");
+    setSlot(slots[0]?.id ?? OTRA);
+    setGuestName("");
+  };
+
+  const sendInvite = async (house: ProfileInstrumentItem, withEmail: boolean) => {
+    if (!onInvite || sending) return;
+    const email = guestEmail.trim();
+    const slotName = slot !== OTRA ? nameOf.get(slot) : undefined;
+    const name = (slotName ?? guestName).trim();
+    if (withEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) { setLinkError("Escribe un correo válido, por ejemplo nombre@gmail.com."); return; }
+    setSending(true); setLinkError(undefined);
+    try {
+      setSent(await onInvite({
+        profileId: house.id, label: house.name,
+        ...(withEmail ? { email } : {}),
+        ...(name ? { inviteeName: name } : {}),
+        ...(ownerId && nameOf.get(ownerId) ? { inviterName: nameOf.get(ownerId) } : {}),
+        ...(slot !== OTRA ? { memberProfileId: slot } : {})
+      }));
+    } catch (cause) {
+      setLinkError(cause instanceof Error ? cause.message : "No se pudo crear la invitación.");
+    } finally {
+      setSending(false);
+    }
   };
 
   return (
@@ -91,13 +137,23 @@ export function ProfilesPanel({ profiles, activeProfileId, onCreate, onSwitch, o
               <small>{open.avatar ? "Cambiar foto" : "Poner foto"}</small>
             </button>
             <p className="detail-note">{detailOf(open)}</p>
+            {open.kind === "shared" && (open.linkedProfileIds ?? []).length > 0 && (
+              <ul className="house-people" aria-label={`Integrantes de ${open.name}`}>
+                {(open.linkedProfileIds ?? []).map((id) => (
+                  <li key={id}>
+                    <strong>{nameOf.get(id) ?? "Integrante"}</strong>
+                    <span>{id === ownerId ? "Tú" : personOf.get(id)?.remote ? "Entró con su cuenta" : "Aún no entra con su cuenta"}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
             <div className="detail-actions">
               {open.id !== activeProfileId && !housemates.has(open.id) && (
                 <button type="button" className="button-primary" onClick={() => { if (onSwitch(open.id)) setScreen(null); }}>Abrir {open.name}</button>
               )}
               <button type="button" className="button-secondary" aria-label={`Renombrar ${open.name}`} onClick={() => setScreen({ id: open.id, step: "renombrar" })}>Renombrar</button>
               {onInvite && open.kind === "shared" && (
-                <button type="button" className="button-secondary" onClick={() => invite(open)}>Invitar a alguien a {open.name}</button>
+                <button type="button" className="button-secondary" onClick={() => openInvite(open)}>Invitar a alguien a {open.name}</button>
               )}
               {open.kind === "personal" && open.id !== ownerId && (
                 <button type="button" className="button-secondary" onClick={() => { if (onSetOwner(open.id)) setScreen(null); }}>Este es mi perfil</button>
@@ -132,27 +188,57 @@ export function ProfilesPanel({ profiles, activeProfileId, onCreate, onSwitch, o
       </DetailSheet>
 
       <DetailSheet open={Boolean(open) && screen?.step === "invitar"} title={open ? `Invitar a ${open.name}` : ""} onClose={() => setScreen(open ? { id: open.id, step: "detalle" } : null)}>
-        {open && (
-          <section className="cost-detail">
-            <p className="detail-note">Quien abra este enlace y entre a su cuenta verá <strong>{open.name}</strong> junto a sus propios espacios. Sirve una sola vez y vence en tres días.</p>
+        {open && !sent && (
+          <form className="panel-form invite-form" onSubmit={(event) => { event.preventDefault(); void sendInvite(open, true); }}>
+            <p className="detail-note">Le llegará un correo con un botón para unirse a <strong>{open.name}</strong>. Si todavía no tiene cuenta, la crea en ese mismo paso con ese correo.</p>
+            {slotsOf(open).length > 0 && (
+              <div className="field">
+                <span id={`${formId}-slot`}>¿A quién invitas?</span>
+                <div className="scope-chips" role="radiogroup" aria-labelledby={`${formId}-slot`}>
+                  {[...slotsOf(open), { id: OTRA, name: "Otra persona" }].map((option) => (
+                    <button key={option.id} type="button" role="radio" aria-checked={slot === option.id} className={`scope-chip ${slot === option.id ? "is-on" : ""}`.trim()} onClick={() => setSlot(option.id)}>{option.name}</button>
+                  ))}
+                </div>
+              </div>
+            )}
+            {slot === OTRA && (
+              <label className="field">
+                <span>Nombre</span>
+                <input value={guestName} onChange={(event) => setGuestName(event.target.value)} placeholder="Ej. Rocco" autoComplete="off" />
+              </label>
+            )}
+            <label className={`field ${linkError ? "is-error" : ""}`}>
+              <span>Correo{slot !== OTRA && nameOf.get(slot) ? ` de ${nameOf.get(slot)}` : ""}</span>
+              <input type="email" inputMode="email" autoCapitalize="none" spellCheck={false} autoComplete="off" value={guestEmail}
+                onChange={(event) => { setGuestEmail(event.target.value); setLinkError(undefined); }} placeholder="nombre@correo.com" aria-invalid={Boolean(linkError)} />
+              <FieldError id={`${formId}-invite-error`}>{linkError}</FieldError>
+            </label>
+            <button type="submit" className="button-primary" disabled={sending}>{sending ? "Enviando…" : "Enviar invitación"}</button>
+            <button type="button" className="gate-link invite-linkonly" disabled={sending} onClick={() => void sendInvite(open, false)}>Prefiero enviarle un enlace por WhatsApp</button>
+          </form>
+        )}
+        {open && sent && (
+          <section className="cost-detail invite-done">
+            {sent.emailedTo
+              ? <p className="invite-status is-ok" role="status"><strong>Invitación enviada a {sent.emailedTo}.</strong> Si no la ve en unos minutos, que revise Promociones o Spam.</p>
+              : sent.emailError
+                ? <p className="invite-status is-warn" role="alert"><strong>No se pudo enviar el correo.</strong> Mándale este enlace por WhatsApp u otro medio: funciona igual. <small>{sent.emailError}</small></p>
+                : <p className="invite-status" role="status"><strong>Enlace listo.</strong> Mándaselo por WhatsApp u otro medio.</p>}
             {/* El enlace se ENSEÑA además de copiarse: en Safari el portapapeles
                 falla sin gesto directo. */}
-            {link && (
-              <>
-                <label className="field"><span>Enlace</span><input readOnly value={link} onFocus={(event) => event.currentTarget.select()} aria-label={`Enlace de invitación a ${open.name}`} /></label>
-                <div className="detail-actions">
-                  <button type="button" className="button-primary" onClick={async () => {
-                    try { await navigator.clipboard.writeText(link); setCopied(true); }
-                    catch { setLinkError("No se pudo copiar. Selecciona el enlace y cópialo a mano."); }
-                  }}>{copied ? "Copiado" : "Copiar enlace"}</button>
-                  {typeof navigator.share === "function" && (
-                    <button type="button" className="button-secondary" onClick={() => navigator.share({ title: `Únete a ${open.name}`, url: link }).catch(() => undefined)}>Compartir</button>
-                  )}
-                </div>
-              </>
-            )}
-            {!link && !linkError && <p className="detail-note">Creando el enlace…</p>}
-            <FieldError id={`${formId}-invite-error`}>{linkError}</FieldError>
+            <label className="field"><span>Enlace de invitación</span><input readOnly value={sent.link} onFocus={(event) => event.currentTarget.select()} aria-label={`Enlace de invitación a ${open.name}`} /></label>
+            <div className="detail-actions">
+              <button type="button" className={sent.emailedTo ? "button-secondary" : "button-primary"} onClick={async () => {
+                try { await navigator.clipboard.writeText(sent.link); setCopied(true); }
+                catch { setLinkError("No se pudo copiar. Selecciona el enlace y cópialo a mano."); }
+              }}>{copied ? "Copiado" : "Copiar enlace"}</button>
+              {typeof navigator.share === "function" && (
+                <button type="button" className="button-secondary" onClick={() => navigator.share({ title: `Únete a ${open.name}`, text: `Te invito a ${open.name} en FlowTracker`, url: sent.link }).catch(() => undefined)}>Compartir</button>
+              )}
+            </div>
+            <p className="detail-note">Vence el {fechaCorta(sent.expiresAt)} y sirve una sola vez.{sent.emailedTo ? " Sólo puede aceptarla quien entre con ese correo." : ""}</p>
+            <FieldError id={`${formId}-copy-error`}>{linkError}</FieldError>
+            <button type="button" className="gate-link" onClick={() => openInvite(open)}>Invitar a otra persona</button>
           </section>
         )}
       </DetailSheet>

@@ -91,9 +91,18 @@ Object.assign(MemoryRelayStore.prototype, {
 
   async createAccount(record) {
     for (const cuenta of this.cuentas().values()) if (cuenta.email === record.email) return false;
-    this.cuentas().set(record.accountId, { ...record });
+    this.cuentas().set(record.accountId, { emailVerifiedAt: null, ...record });
     return true;
   },
+  async markVerified(accountId, now) {
+    const cuenta = this.cuentas().get(accountId);
+    if (cuenta) cuenta.emailVerifiedAt = now;
+  },
+  verificaciones() { return (this._verifications ??= new Map()); },
+  async putVerification(accountId, v) { this.verificaciones().set(accountId, { codeHash: v.codeHash, sentAt: v.sentAt, expiresAt: v.expiresAt, attempts: 0 }); },
+  async verification(accountId) { const v = this.verificaciones().get(accountId); return v ? { ...v } : null; },
+  async countVerificationAttempt(accountId) { const v = this.verificaciones().get(accountId); if (v) v.attempts += 1; },
+  async deleteVerification(accountId) { this.verificaciones().delete(accountId); },
   async accountByEmail(email) {
     for (const cuenta of this.cuentas().values()) if (cuenta.email === email) return { ...cuenta };
     return null;
@@ -145,22 +154,36 @@ Object.assign(MemoryRelayStore.prototype, {
 
   async createInvitation(record) { this.invitaciones().set(record.tokenHash, { ...record }); },
 
+  async invitationByHash(tokenHash, now) {
+    const inv = this.invitaciones().get(tokenHash);
+    if (!inv || inv.usedAt || inv.expiresAt <= now) return null;
+    return { ...inv };
+  },
+
   async consumeInvitation(tokenHash, now) {
     const inv = this.invitaciones().get(tokenHash);
     if (!inv || inv.usedAt || inv.expiresAt <= now) return null;
     inv.usedAt = now;
-    return { ownerAccountId: inv.ownerAccountId, profileId: inv.profileId, label: inv.label };
+    return { ...inv };
   },
 
-  async addShare(ownerAccountId, profileId, memberAccountId, now) {
-    const ya = this.comparticiones().some((s) => s.ownerAccountId === ownerAccountId && s.profileId === profileId && s.memberAccountId === memberAccountId);
-    if (!ya) this.comparticiones().push({ ownerAccountId, profileId, memberAccountId, createdAt: now });
+  async addShare(ownerAccountId, profileId, memberAccountId, now, member = {}) {
+    const ya = this.comparticiones().find((s) => s.ownerAccountId === ownerAccountId && s.profileId === profileId && s.memberAccountId === memberAccountId);
+    const datos = { houseProfileId: member.houseProfileId ?? null, localProfileId: member.localProfileId ?? null, memberName: member.memberName ?? null };
+    if (ya) Object.assign(ya, datos);
+    else this.comparticiones().push({ ownerAccountId, profileId, memberAccountId, createdAt: now, ...datos });
   },
 
   async sharesFor(memberAccountId) {
     return this.comparticiones()
       .filter((s) => s.memberAccountId === memberAccountId)
       .map((s) => ({ ...s, ownerEmail: this.cuentas().get(s.ownerAccountId)?.email }));
+  },
+
+  async sharesOwnedBy(ownerAccountId) {
+    return this.comparticiones()
+      .filter((s) => s.ownerAccountId === ownerAccountId)
+      .map((s) => ({ ...s, memberEmail: this.cuentas().get(s.memberAccountId)?.email }));
   },
 
   async shareOwnerOf(memberAccountId, profileId) {

@@ -165,7 +165,20 @@ const accountRow = (row) => row ? {
   email: row.email,
   passwordHash: row.password_hash,
   passwordSalt: row.password_salt,
-  passwordIterations: row.password_iterations
+  passwordIterations: row.password_iterations,
+  // Una base sin la migración 0004 no tiene la columna: se lee como verificada.
+  emailVerifiedAt: row.email_verified_at === undefined ? row.created_at : row.email_verified_at
+} : null;
+
+const shareRow = (row) => ({
+  ownerAccountId: row.owner_account_id, profileId: row.profile_id, memberAccountId: row.member_account_id,
+  houseProfileId: row.house_profile_id ?? null, localProfileId: row.local_profile_id ?? null, memberName: row.member_name ?? null
+});
+
+const invitationRow = (row) => row ? {
+  ownerAccountId: row.owner_account_id, profileId: row.profile_id, label: row.label, expiresAt: row.expires_at,
+  inviteeEmail: row.invitee_email ?? null, inviteeName: row.invitee_name ?? null,
+  inviterName: row.inviter_name ?? null, memberProfileId: row.member_profile_id ?? null
 } : null;
 
 Object.assign(D1RelayStore.prototype, {
@@ -186,6 +199,29 @@ Object.assign(D1RelayStore.prototype, {
 
   async accountByEmail(email) {
     return accountRow(await this.db.prepare("SELECT * FROM accounts WHERE email = ?").bind(email).first());
+  },
+
+  async markVerified(accountId, now) {
+    await this.db.prepare("UPDATE accounts SET email_verified_at = ?, updated_at = ? WHERE account_id = ?").bind(now, now, accountId).run();
+  },
+
+  async putVerification(accountId, v) {
+    await this.db.prepare(`INSERT INTO account_verifications (account_id, code_hash, sent_at, expires_at, attempts) VALUES (?, ?, ?, ?, 0)
+      ON CONFLICT(account_id) DO UPDATE SET code_hash = excluded.code_hash, sent_at = excluded.sent_at, expires_at = excluded.expires_at, attempts = 0`)
+      .bind(accountId, v.codeHash, v.sentAt, v.expiresAt).run();
+  },
+
+  async verification(accountId) {
+    const row = await this.db.prepare("SELECT * FROM account_verifications WHERE account_id = ?").bind(accountId).first();
+    return row ? { codeHash: row.code_hash, sentAt: row.sent_at, expiresAt: row.expires_at, attempts: row.attempts } : null;
+  },
+
+  async countVerificationAttempt(accountId) {
+    await this.db.prepare("UPDATE account_verifications SET attempts = attempts + 1 WHERE account_id = ?").bind(accountId).run();
+  },
+
+  async deleteVerification(accountId) {
+    await this.db.prepare("DELETE FROM account_verifications WHERE account_id = ?").bind(accountId).run();
   },
 
   async accountById(accountId) {
@@ -271,8 +307,17 @@ Object.assign(D1RelayStore.prototype, {
 
   async createInvitation(record) {
     await this.db.prepare(`INSERT INTO account_invitations
-      (token_hash, owner_account_id, profile_id, label, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?)`)
-      .bind(record.tokenHash, record.ownerAccountId, record.profileId, record.label, record.createdAt, record.expiresAt).run();
+      (token_hash, owner_account_id, profile_id, label, created_at, expires_at, invitee_email, invitee_name, inviter_name, member_profile_id)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+      .bind(record.tokenHash, record.ownerAccountId, record.profileId, record.label, record.createdAt, record.expiresAt,
+        record.inviteeEmail ?? null, record.inviteeName ?? null, record.inviterName ?? null, record.memberProfileId ?? null).run();
+  },
+
+  /** Leer una invitación vigente SIN gastarla: es lo que deja decir «Gonzalo
+   *  te invitó a La casa» antes de que la persona tenga cuenta. */
+  async invitationByHash(tokenHash, now) {
+    return invitationRow(await this.db.prepare("SELECT * FROM account_invitations WHERE token_hash = ? AND used_at IS NULL AND expires_at > ?")
+      .bind(tokenHash, now).first());
   },
 
   /** Consume la invitación: sólo sirve una vez y sólo si no venció. */
@@ -281,20 +326,30 @@ Object.assign(D1RelayStore.prototype, {
       .bind(tokenHash, now).first();
     if (!row) return null;
     await this.db.prepare("UPDATE account_invitations SET used_at = ? WHERE token_hash = ?").bind(now, tokenHash).run();
-    return { ownerAccountId: row.owner_account_id, profileId: row.profile_id, label: row.label };
+    return invitationRow(row);
   },
 
-  async addShare(ownerAccountId, profileId, memberAccountId, now) {
-    await this.db.prepare(`INSERT INTO account_profile_shares (owner_account_id, profile_id, member_account_id, created_at)
-      VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING`).bind(ownerAccountId, profileId, memberAccountId, now).run();
+  async addShare(ownerAccountId, profileId, memberAccountId, now, member = {}) {
+    await this.db.prepare(`INSERT INTO account_profile_shares (owner_account_id, profile_id, member_account_id, created_at, house_profile_id, local_profile_id, member_name)
+      VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(owner_account_id, profile_id, member_account_id) DO UPDATE SET
+        house_profile_id = excluded.house_profile_id, local_profile_id = excluded.local_profile_id, member_name = excluded.member_name`)
+      .bind(ownerAccountId, profileId, memberAccountId, now, member.houseProfileId ?? null, member.localProfileId ?? null, member.memberName ?? null).run();
   },
 
   /** Los perfiles que esta cuenta puede ver por invitación, no por ser suyos. */
   async sharesFor(memberAccountId) {
-    const { results } = await this.db.prepare(`SELECT s.owner_account_id, s.profile_id, a.email
+    const { results } = await this.db.prepare(`SELECT s.*, a.email
       FROM account_profile_shares s JOIN accounts a ON a.account_id = s.owner_account_id
       WHERE s.member_account_id = ?`).bind(memberAccountId).all();
-    return (results ?? []).map((row) => ({ ownerAccountId: row.owner_account_id, profileId: row.profile_id, ownerEmail: row.email }));
+    return (results ?? []).map((row) => ({ ...shareRow(row), ownerEmail: row.email }));
+  },
+
+  /** A quién dio acceso esta cuenta, y quién es cada uno dentro de la casa. */
+  async sharesOwnedBy(ownerAccountId) {
+    const { results } = await this.db.prepare(`SELECT s.*, a.email
+      FROM account_profile_shares s JOIN accounts a ON a.account_id = s.member_account_id
+      WHERE s.owner_account_id = ?`).bind(ownerAccountId).all();
+    return (results ?? []).map((row) => ({ ...shareRow(row), memberEmail: row.email }));
   },
 
   /** ¿Puede esta cuenta escribir este perfil sin ser su dueña? */

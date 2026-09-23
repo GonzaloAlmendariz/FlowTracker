@@ -17,13 +17,46 @@
 import { useCallback, useEffect, useState } from "react";
 import { FtMark } from "../components/Brand";
 import { account } from "./controller";
-import { RESET_EVENT, clearResetToken, confirmPasswordReset, mensajeParaLaPersona, requestPasswordReset, takeResetToken } from "./session";
+import { RESET_EVENT, clearInvitationToken, clearResetToken, confirmPasswordReset, mensajeParaLaPersona, previewInvitation, requestPasswordReset, takeInvitationToken, takeResetToken, type VistaInvitacion } from "./session";
 
-type Modo = "entrar" | "crear" | "olvidada";
+type Modo = "entrar" | "crear" | "olvidada" | "verificar";
+
+const fechaLarga = (ms: number) => new Date(ms).toLocaleDateString("es-PE", { weekday: "long", day: "numeric", month: "long" });
 
 export function AccountGate() {
   const [modo, setModo] = useState<Modo>("entrar");
   const [email, setEmail] = useState("");
+  const [codigo, setCodigo] = useState("");
+  /* Pedir otro código tiene su espera: el servidor no manda dos en menos de
+     un minuto, y un botón que no hace nada parece roto. */
+  const [esperaReenvio, setEsperaReenvio] = useState(0);
+  useEffect(() => {
+    if (esperaReenvio <= 0) return;
+    const t = setTimeout(() => setEsperaReenvio((s) => s - 1), 1000);
+    return () => clearTimeout(t);
+  }, [esperaReenvio]);
+
+  /* Quien llega desde el enlace de una invitación ve A QUÉ lo invitan antes
+     de nada, con su correo ya escrito. Antes veía la pantalla de entrada de
+     siempre, sin una palabra de la invitación, y no sabía qué hacer. */
+  const [invitacion, setInvitacion] = useState<VistaInvitacion | null>(null);
+  const [invitacionFallida, setInvitacionFallida] = useState("");
+  useEffect(() => {
+    const leer = () => {
+      const token = takeInvitationToken();
+      if (!token) return;
+      previewInvitation(token)
+        .then((vista) => {
+          setInvitacion(vista); setInvitacionFallida("");
+          if (vista.inviteeEmail) setEmail(vista.inviteeEmail);
+          setModo("crear");
+        })
+        .catch((causa) => { clearInvitationToken(); setInvitacionFallida(mensajeParaLaPersona(causa, "No se pudo leer la invitación.")); });
+    };
+    leer();
+    window.addEventListener(RESET_EVENT, leer);
+    return () => window.removeEventListener(RESET_EVENT, leer);
+  }, []);
   const [password, setPassword] = useState("");
   const [aviso, setAviso] = useState("");
   const [error, setError] = useState("");
@@ -52,11 +85,19 @@ export function AccountGate() {
 
   const reponiendo = Boolean(tokenDelCorreo);
   const titulo = reponiendo ? "Nueva contraseña"
+    : modo === "verificar" ? "Confirma tu correo"
+    : invitacion && modo === "crear" ? `Únete a ${invitacion.label}`
     : modo === "crear" ? "Crear una cuenta"
     : modo === "olvidada" ? "Recuperar el acceso"
     : "Iniciar sesión";
   const explicacion = reponiendo
     ? "El enlace sirve una sola vez. Al guardarla se cerrarán las sesiones abiertas con la anterior."
+    : modo === "verificar"
+      ? `Te enviamos un código de seis cifras a ${email.trim() || "tu correo"}. Escríbelo para terminar. Si no lo ves, revisa Promociones o Spam.`
+    : invitacion && modo === "crear"
+      ? "Crea tu cuenta con este correo. Al terminar entrarás directamente a la casa."
+    : invitacion
+      ? "Inicia sesión y entrarás directamente a la casa."
     : modo === "crear"
       ? "Tus perfiles se guardan en tu cuenta y te acompañan en cualquier navegador. El servidor puede leerlos: es lo que permite recuperar el acceso si olvidas la contraseña."
       : modo === "olvidada"
@@ -76,12 +117,42 @@ export function AccountGate() {
       return;
     }
     if (modo === "olvidada") { await requestPasswordReset(email); setAviso("Si ese correo tiene cuenta, el enlace ya va en camino."); return; }
-    if (modo === "crear") await account.register(email, password, recordar);
-    else await account.login(email, password, recordar);
+    if (modo === "verificar") {
+      await account.verify(email, codigo, recordar);
+      setPassword(""); setCodigo("");
+      return;
+    }
+    if (modo === "crear") {
+      const creada = await account.register(email, password, recordar);
+      if (creada.devCode) setCodigo(creada.devCode);
+      setModo("verificar"); setEsperaReenvio(45);
+      return;
+    }
+    try {
+      await account.login(email, password, recordar);
+    } catch (causa) {
+      /* Una cuenta creada y sin confirmar: el servidor ya mandó otro código,
+         así que se pasa directo a escribirlo en vez de sólo avisar. */
+      if ((causa as { code?: string }).code === "email-unverified") {
+        const devCode = (causa as { devCode?: string }).devCode;
+        if (devCode) setCodigo(devCode);
+        setModo("verificar"); setEsperaReenvio(45);
+        return;
+      }
+      throw causa;
+    }
     setPassword("");
   });
 
+  const reenviar = () => void hacer(async () => {
+    const r = await account.resendCode(email);
+    if (r.devCode) setCodigo(r.devCode);
+    setEsperaReenvio(45);
+    setAviso("Te enviamos un código nuevo. El anterior ya no sirve.");
+  });
+
   const listo = reponiendo ? password.length >= 8
+    : modo === "verificar" ? codigo.replace(/\D/g, "").length === 6
     : modo === "olvidada" ? Boolean(email.trim())
     : Boolean(email.trim()) && password.length >= 8;
 
@@ -100,18 +171,35 @@ export function AccountGate() {
         </header>
 
         <section className="account-gate-panel gate-panel" aria-label={titulo}>
+          {invitacion && !reponiendo && modo !== "verificar" && (
+            <div className="gate-invite" role="note">
+              <span className="gate-invite-mark" aria-hidden="true">{(invitacion.label.trim()[0] ?? "C").toLocaleUpperCase("es-PE")}</span>
+              <p><strong>{invitacion.inviterName ?? "Alguien"} te invitó a {invitacion.label}</strong>
+                <small>Para llevar juntos los gastos de la casa y los aportes de cada uno. Vence el {fechaLarga(invitacion.expiresAt)}.</small></p>
+            </div>
+          )}
+          {invitacionFallida && !reponiendo && (
+            <p className="form-error gate-invite-error" role="alert">{invitacionFallida}</p>
+          )}
           <h1 className="account-gate-title gate-title">{titulo}</h1>
           <p className="account-gate-note gate-lead">{explicacion}</p>
 
           <form className="account-form gate-form" onSubmit={(e) => { e.preventDefault(); enviar(); }}>
-            {!reponiendo && (
+            {modo === "verificar" && !reponiendo && (
+              <label className="field gate-code">
+                <span>Código</span>
+                <input inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]*" maxLength={7} placeholder="000000" autoFocus
+                  value={codigo} onChange={(e) => setCodigo(e.target.value.replace(/[^\d]/g, "").slice(0, 6))} />
+              </label>
+            )}
+            {!reponiendo && modo !== "verificar" && (
               <label className="field">
                 <span>Correo</span>
                 <input type="email" autoComplete="email" inputMode="email" autoCapitalize="none" spellCheck={false}
                   placeholder="tu@correo.com" value={email} onChange={(e) => setEmail(e.target.value)} />
               </label>
             )}
-            {(reponiendo || modo !== "olvidada") && (
+            {(reponiendo || (modo !== "olvidada" && modo !== "verificar")) && (
               <div className="field gate-password">
                 <label htmlFor="gate-clave">{reponiendo ? "Contraseña nueva" : "Contraseña"}</label>
                 <span className="gate-password-row">
@@ -126,7 +214,7 @@ export function AccountGate() {
             {!reponiendo && modo === "entrar" && (
               <button type="button" className="gate-link gate-forgot" onClick={() => cambiarModo("olvidada")}>Olvidé mi contraseña</button>
             )}
-            {!reponiendo && modo !== "olvidada" && (
+            {!reponiendo && modo !== "olvidada" && modo !== "verificar" && (
               <label className="gate-remember">
                 <span className="gate-remember-copy"><strong>Mantener la sesión iniciada</strong><small>Desactívalo en un aparato que no es tuyo.</small></span>
                 <button type="button" role="switch" aria-checked={recordar} className={`toggle ${recordar ? "on" : ""}`} onClick={() => setRecordar((v) => !v)} aria-label="Mantener la sesión iniciada"><span /></button>
@@ -135,6 +223,7 @@ export function AccountGate() {
             <button className="button-primary gate-submit" type="submit" disabled={ocupado || !listo}>
               {ocupado ? "Un momento…"
                 : reponiendo ? "Guardar y entrar"
+                : modo === "verificar" ? "Confirmar y entrar"
                 : modo === "crear" ? "Crear cuenta"
                 : modo === "olvidada" ? "Enviarme el enlace"
                 : "Entrar"}
@@ -144,7 +233,16 @@ export function AccountGate() {
           {aviso && <p className="account-gate-note gate-status" role="status">{aviso}</p>}
           {error && <p className="form-error" role="alert">{error}</p>}
 
-          {!reponiendo && (
+          {!reponiendo && modo === "verificar" && (
+            <div className="account-switch gate-switch gate-switch-stack">
+              <button type="button" className="gate-link" disabled={ocupado || esperaReenvio > 0} onClick={reenviar}>
+                {esperaReenvio > 0 ? `Enviar otro código (${esperaReenvio} s)` : "Enviar otro código"}
+              </button>
+              <button type="button" className="gate-link" onClick={() => { cambiarModo(invitacion ? "crear" : "entrar"); setCodigo(""); }}>Usar otro correo</button>
+            </div>
+          )}
+
+          {!reponiendo && modo !== "verificar" && (
             <div className="account-switch gate-switch">
               {modo === "entrar"
                 ? <><span>¿No tienes cuenta?</span><button type="button" className="gate-link" onClick={() => cambiarModo("crear")}>Crear una cuenta</button></>

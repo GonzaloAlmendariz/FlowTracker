@@ -17,10 +17,11 @@
 import { store } from "../state/useStore";
 import { mergeRegistries } from "../sync/merge";
 import type { ProfileDocument, Registry } from "../data/model";
+import { deviceOwnerId } from "../data/ownership";
 import {
-  acceptInvitation, changePassword as cambiarClaveEnElServidor, clearSession, createInvitation, ensureSharedProfiles, invitationLink, fetchRemote, loadSession, loginAccount, logoutAccount,
-  mensajeParaLaPersona, mergeRemoteIntoLocal, pushRemote, registerAccount, saveSession,
-  type AccountSession
+  acceptInvitation, changePassword as cambiarClaveEnElServidor, clearSession, createInvitation, ensureSharedProfiles, fetchRemote, loadSession, loginAccount, logoutAccount,
+  mensajeParaLaPersona, mergeRemoteIntoLocal, pushRemote, reconcileHouses, registerAccount, resendVerification, saveSession, translateSharedIn, verifyEmail,
+  type AccountSession, type DatosInvitacion, type Invitacion
 } from "./session";
 
 const RETARDO_SUBIDA = 4_000;
@@ -48,6 +49,13 @@ class AccountController {
   private temporizador?: ReturnType<typeof setTimeout>;
   private enVuelo: Promise<void> | null = null;
   private desuscribir?: () => void;
+  /* Mientras se aplica lo que bajó, los avisos del store NO programan una
+     subida: eran ellos los que la programaban, la subida volvía a bajar, y
+     la app sincronizaba cada cuatro segundos sin que nadie tocara nada
+     (Gonzalo: «el refresh de la data se hace casi cada segundo»). */
+  private aplicandoRemoto = false;
+  /** Lo último que se subió, para no volver a subir lo mismo. */
+  private ultimaSubida = "";
 
   subscribe = (listener: () => void): (() => void) => {
     this.listeners.add(listener);
@@ -71,15 +79,25 @@ class AccountController {
     await this.syncNow();
   }
 
-  async register(email: string, password: string, remember = true): Promise<void> {
+  /** Crea la cuenta. No entra: el correo trae un código que hay que
+   *  escribir (ver `verify`). `devCode` sólo llega del relay de pruebas. */
+  async register(email: string, password: string, remember = true): Promise<{ email: string; devCode?: string }> {
     const respuesta = await registerAccount(email, password, remember);
-    if ((respuesta as { existing?: boolean }).existing) {
+    if (respuesta.existing) {
       /* El relay contesta igual exista o no el correo, para no delatar quién
          tiene cuenta. Aquí sí se puede decir la verdad útil: el correo ya
          tiene cuenta, entra en vez de crearla. */
       throw new Error("Ese correo ya tiene una cuenta. Entra con tu contraseña.");
     }
-    await this.adoptar(respuesta);
+    return { email: respuesta.email ?? email, devCode: respuesta.devCode };
+  }
+
+  async verify(email: string, code: string, remember = true): Promise<void> {
+    await this.adoptar(await verifyEmail(email, code, remember));
+  }
+
+  resendCode(email: string) {
+    return resendVerification(email);
   }
 
   async login(email: string, password: string, remember = true): Promise<void> {
@@ -89,6 +107,7 @@ class AccountController {
   /** Estrena una sesión: guardar, escuchar, y ponerse al día. */
   async adoptar(sesion: AccountSession): Promise<void> {
     this.session = sesion;
+    this.ultimaSubida = "";
     saveSession(sesion);
     this.emit({ phase: "working", email: sesion.email, message: "Trayendo tus datos…" });
     this.escuchar();
@@ -107,31 +126,39 @@ class AccountController {
     this.emit({ phase: "ready", email: renovada.email, message: "Contraseña cambiada. Las demás sesiones se cerraron." });
   }
 
-  /** Crea una invitación a un espacio y devuelve su enlace. */
-  async invite(profileId: string, label: string): Promise<{ enlace: string; venceEl: number }> {
+  /** Crea una invitación a un espacio: con correo, además la envía. */
+  async invite(datos: DatosInvitacion): Promise<Invitacion> {
     const sesion = this.session;
     if (!sesion) throw new Error("Entra a tu cuenta para poder invitar.");
     /* Se sincroniza ANTES: el relay sólo deja invitar a un espacio que ya
        tiene documento, y uno recién creado todavía no ha subido. Sin esto el
        botón fallaba justo en el caso más común, que es invitar al crearlo. */
     await this.syncNow();
-    const invitacion = await createInvitation(sesion.token, profileId, label);
-    return { enlace: invitationLink(invitacion.token), venceEl: invitacion.expiresAt };
+    return createInvitation(sesion.token, datos);
   }
 
   /** Acepta una invitación y deja el espacio visible en este aparato. */
   async acceptInvitation(codigo: string): Promise<string> {
     const sesion = this.session;
     if (!sesion) throw new Error("Entra a tu cuenta para aceptar la invitación.");
-    const aceptada = await acceptInvitation(sesion.token, codigo);
+    /* Se dice al servidor cuál es TU perfil personal: si la casa no te tenía
+       un lugar, ése es el que el libro usará para nombrarte. */
+    const registro = store.getSnapshot().registry;
+    const propio = registro.profiles.find((p) => p.id === deviceOwnerId(registro));
+    const aceptada = await acceptInvitation(sesion.token, codigo, propio?.id, propio?.name);
     /* Dar de alta el perfil en el registro local es lo que hace que se VEA.
        Sin esto el documento baja, se guarda y no aparece en ningún selector,
        porque los selectores sólo muestran lo que el registro nombra. */
     store.adoptSharedProfile(aceptada.profileId, aceptada.label);
+    /* Una cuenta recién creada llama «Personal» a su perfil; la casa ya sabe
+       cómo se llama esta persona, y así la ven los demás. */
+    if (propio && aceptada.memberName && propio.name.trim() === "Personal") store.upsertProfile({ id: propio.id, name: aceptada.memberName });
     /* Una corrida ya en vuelo bajó datos de ANTES de aceptar: se la espera y
-       se lanza otra, que ya trae el espacio. */
+       se lanza otra, que ya trae el espacio y a quienes viven en él. */
     await this.syncNow();
     await this.syncNow();
+    // Y se entra a la casa: es lo que la persona vino a ver.
+    store.switchProfile(aceptada.profileId);
     return aceptada.label;
   }
 
@@ -169,7 +196,7 @@ class AccountController {
   }
 
   private programarSubida(): void {
-    if (!this.session) return;
+    if (!this.session || this.aplicandoRemoto) return;
     if (this.temporizador) clearTimeout(this.temporizador);
     this.temporizador = setTimeout(() => { void this.syncNow(); }, RETARDO_SUBIDA);
   }
@@ -192,12 +219,6 @@ class AccountController {
     try {
       // 1 · Bajar y fundir. Siempre antes de subir.
       const remoto = await fetchRemote(sesion.token);
-      const locales = new Map<string, ProfileDocument>();
-      for (const perfil of store.getSnapshot().registry.profiles) {
-        const documento = store.documentOf(perfil.id);
-        if (documento) locales.set(perfil.id, documento);
-      }
-      const fundidos = mergeRemoteIntoLocal(locales, remoto.documents);
       /* El registro se FUNDE, no se impone. Reemplazarlo entero borraba en
          silencio cualquier cambio de este aparato que no hubiera subido
          todavía —el nombre de un perfil, su foto— y así fue como «Gonzalo»
@@ -205,35 +226,59 @@ class AccountController {
       const fundidoSinCompartidos = remoto.registry
         ? mergeRegistries(store.getSnapshot().registry, remoto.registry)
         : store.getSnapshot().registry;
-      // Lo compartido con esta cuenta lo repone el permiso del servidor.
-      const conCompartidos = ensureSharedProfiles(fundidoSinCompartidos, remoto.documents);
+      // Lo compartido con esta cuenta, y quién vive en cada casa, lo dice el servidor.
+      const conCompartidos = reconcileHouses(ensureSharedProfiles(fundidoSinCompartidos, remoto.documents), remoto.houses);
       const registroFundido = remoto.registry || conCompartidos !== fundidoSinCompartidos ? conCompartidos : undefined;
-      for (const { profileId, document } of fundidos) {
-        if (!store.adoptRemoteDocument(profileId, document, registroFundido)) {
-          /* Si lo que bajó no se puede aplicar, NO se sube nada: subir sobre un
-             documento que no se aceptó es la forma de perder datos. Y el aviso
-             tiene que decir lo que de verdad pasa —que lo de este aparato sigue
-             aquí y sin subir—, porque antes se enseñaba el reparo técnico solo
-             («las reservas superan el saldo») y parecía una nota de presupuesto
-             mientras el sync llevaba horas detenido. */
-          const reparo = store.getSnapshot().notice?.message;
-          throw new Error(`Lo que bajó de tu cuenta no se pudo aplicar, así que no se subió nada: lo de este aparato sigue aquí.${reparo ? ` El motivo: ${reparo}` : ""}`);
+      const registroVigente = registroFundido ?? store.getSnapshot().registry;
+      const perfilDe = (id: string) => registroVigente.profiles.find((p) => p.id === id);
+
+      const locales = new Map<string, ProfileDocument>();
+      for (const perfil of store.getSnapshot().registry.profiles) {
+        const documento = store.documentOf(perfil.id);
+        if (documento) locales.set(perfil.id, documento);
+      }
+      /* Una casa a la que entraste por invitación llega con los nombres del
+         libro; se traduce a los de este aparato ANTES de fundir. */
+      const entrantes = remoto.documents.map((d) => (d.sharedFrom ? { ...d, document: translateSharedIn(d.document, perfilDe(d.profileId), "local") } : d));
+      const fundidos = mergeRemoteIntoLocal(locales, entrantes);
+      this.aplicandoRemoto = true;
+      try {
+        for (const { profileId, document } of fundidos) {
+          /* Si lo fundido es idéntico a lo que ya hay, no se toca nada: volver
+             a aplicarlo avisaba al store, y eso era otra vuelta del bucle. */
+          const local = locales.get(profileId);
+          if (local && !registroFundido && JSON.stringify(local) === JSON.stringify(document)) continue;
+          if (!store.adoptRemoteDocument(profileId, document, registroFundido)) {
+            /* Si lo que bajó no se puede aplicar, NO se sube nada: subir sobre un
+               documento que no se aceptó es la forma de perder datos. Y el aviso
+               tiene que decir lo que de verdad pasa —que lo de este aparato sigue
+               aquí y sin subir—, porque antes se enseñaba el reparo técnico solo
+               («las reservas superan el saldo») y parecía una nota de presupuesto
+               mientras el sync llevaba horas detenido. */
+            const reparo = store.getSnapshot().notice?.message;
+            throw new Error(`Lo que bajó de tu cuenta no se pudo aplicar, así que no se subió nada: lo de este aparato sigue aquí.${reparo ? ` El motivo: ${reparo}` : ""}`);
+          }
         }
+
+        /* Y si la cuenta trae registro pero ningún documento, hay que aplicarlo
+           igual: el bucle de arriba no se ejecuta y el nombre nuevo se quedaría
+           sin entrar. */
+        if (registroFundido && fundidos.length === 0) store.adoptRegistry(registroFundido);
+      } finally {
+        this.aplicandoRemoto = false;
       }
 
-
-      /* Y si la cuenta trae registro pero ningún documento, hay que aplicarlo
-         igual: el bucle de arriba no se ejecuta y el nombre nuevo se quedaría
-         sin entrar. */
-      if (registroFundido && fundidos.length === 0) store.adoptRegistry(registroFundido);
-
-      // 2 · Subir lo que hay ahora, ya fundido.
+      // 2 · Subir lo que hay ahora, ya fundido — sólo si cambió desde la última vez.
       const registro: Registry = store.getSnapshot().registry;
       const documentos = registro.profiles
         .map((perfil) => ({ perfil, documento: store.documentOf(perfil.id) }))
         .filter((entrada): entrada is { perfil: typeof registro.profiles[number]; documento: ProfileDocument } => Boolean(entrada.documento))
-        .map(({ perfil, documento }) => ({ profileId: perfil.id, document: documento, updatedAt: documento.meta.updatedAt }));
-      await pushRemote(sesion.token, { registry: registro, documents: documentos });
+        .map(({ perfil, documento }) => ({ profileId: perfil.id, document: translateSharedIn(documento, perfil, "casa"), updatedAt: documento.meta.updatedAt }));
+      const huella = JSON.stringify({ registro, documentos: documentos.map((d) => [d.profileId, d.updatedAt]) });
+      if (huella !== this.ultimaSubida) {
+        await pushRemote(sesion.token, { registry: registro, documents: documentos });
+        this.ultimaSubida = huella;
+      }
 
       this.emit({ phase: "ready", message: "Tus datos están al día.", lastSyncedAt: Date.now() });
     } catch (error) {

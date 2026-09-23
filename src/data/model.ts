@@ -458,6 +458,11 @@ export interface Profile {
    *  como un libro que puedas abrir. Lo crea la invitación, no una persona, y
    *  los conmutadores de espacio lo saltan. */
   remote?: boolean;
+  /** Sólo en una casa a la que entraste por invitación, cuando el libro te
+   *  nombraba con otro identificador antes de que entraras: perfil de este
+   *  aparato → identificador en el libro. El sync lo aplica en la frontera;
+   *  lo guardado aquí usa siempre los identificadores de este aparato. */
+  personMap?: Record<string, string>;
   currency: string; // base/display currency
   locale: string;
   createdAt: number;

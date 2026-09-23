@@ -118,8 +118,11 @@ export const errorResponse = (request, env, error) => {
   if (safeStatus === 500) {
     console.error("relay 500", new URL(request.url).pathname, String(error?.stack ?? error?.message ?? error));
   }
+  /* `extra`: datos que acompañan a un rechazo legítimo — el código de prueba
+     del relay local cuando la entrada pide confirmar el correo. */
+  const extra = safeStatus !== 500 && error?.extra && typeof error.extra === "object" ? error.extra : {};
   try {
-    return jsonResponse(request, env, { error: { code, message } }, safeStatus);
+    return jsonResponse(request, env, { error: { code, message, ...extra } }, safeStatus);
   } catch {
     // In particular, an untrusted Origin must not make error handling throw again
     // or accidentally echo an Access-Control-Allow-Origin header.

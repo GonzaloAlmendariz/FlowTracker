@@ -90,6 +90,7 @@ import {
   type RouteId
 } from "./navigation";
 import { account } from "./account/controller";
+import { AVISO_EVENT, peekAviso, takeAviso, takeInvitationToken } from "./account/session";
 import { usePersonalSync } from "./sync/personal/usePersonalSync";
 import { MobileCapture, PersonalSyncSettings } from "./sync/personal/surfaces";
 import { HouseholdSyncSettings } from "./sync/household/surfaces";
@@ -165,7 +166,20 @@ export default function App() {
   const [dialogType, setDialogType] = useState<MovementType>("expense");
   const [editing, setEditing] = useState<DisplayTx | null>(null);
   const [toast, setToast] = useState<ToastState | null>(null);
-  const [profileHubOpen, setProfileHubOpen] = useState(() => openableProfiles(snapshot.registry).length > 1);
+  useEffect(() => {
+    const alAviso = () => {
+      const aviso = takeAviso();
+      if (!aviso) return;
+      if (aviso.enterProfile) setProfileHubOpen(false);
+      setToast(aviso.tone ? { message: aviso.message, tone: aviso.tone } : { message: aviso.message });
+    };
+    alAviso();
+    window.addEventListener(AVISO_EVENT, alAviso);
+    return () => window.removeEventListener(AVISO_EVENT, alAviso);
+  }, []);
+  /* Quien llega por una invitación va directo a la casa: el selector de
+     perfiles en medio sólo le hacía elegir lo que ya eligió al aceptar. */
+  const [profileHubOpen, setProfileHubOpen] = useState(() => openableProfiles(snapshot.registry).length > 1 && !takeInvitationToken() && !peekAviso()?.enterProfile);
   const [cmdOpen, setCmdOpen] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
@@ -1173,6 +1187,7 @@ function SettingsView({ tab, document, motion, compact, theme, startDayOfMonth, 
       {tab === "perfiles" && <div className="settings-main">
         <ProfilesPanel
           profiles={profiles.filter((profile) => !profile.remote)}
+          people={profiles.map((profile) => ({ id: profile.id, name: profile.name, remote: profile.remote }))}
           activeProfileId={activeProfileId}
           ownerId={deviceOwnerId(store.getSnapshot().registry)}
           housemates={housemateIds(store.getSnapshot().registry)}
@@ -1181,7 +1196,7 @@ function SettingsView({ tab, document, motion, compact, theme, startDayOfMonth, 
           onSwitch={(profileId) => store.switchProfile(profileId)}
           onRename={(profileId, name) => store.upsertProfile({ id: profileId, name })}
           onSetAvatar={(profileId, avatar) => store.setProfileAvatar(profileId, avatar)}
-          onInvite={cuentaActiva ? (profileId, name) => account.invite(profileId, name).then((r) => r.enlace) : undefined}
+          onInvite={cuentaActiva ? (datos) => account.invite(datos) : undefined}
         />
         <section className="paper-section route-surface settings-section">
           <SectionHeading eyebrow="PERFIL" title="Reglas del perfil" />

@@ -16,8 +16,10 @@
  * aparatos.
  */
 
-import type { ProfileDocument, Registry } from "../data/model";
+import type { Profile, ProfileDocument, Registry } from "../data/model";
 import { mergeDocuments } from "../sync/merge";
+import { translateHouseholdPeople, type PersonMap } from "../sync/household/people";
+import { deviceOwnerId } from "../data/ownership";
 
 const CLAVE_SESION = "flowtracker.v3.account";
 
@@ -35,6 +37,86 @@ export interface RemoteData {
   /** `sharedFrom`: el correo del dueño cuando el documento se ve por
    *  invitación; `label`: su nombre en el registro del dueño. */
   documents: { profileId: string; document: ProfileDocument; updatedAt: number; revision: number; sharedFrom?: string; label?: string }[];
+  /** Quién está en cada casa, según el servidor (ver `reconcileHouses`). */
+  houses?: HouseInfo[];
+}
+
+/** Una casa vista desde esta cuenta. `owned`: es tuya y `members` son quienes
+ *  entraron por invitación. Si no, `members` son todos sus integrantes con los
+ *  identificadores del libro, `me` es el tuyo en el libro y `meLocal` el de
+ *  tu propio perfil personal. */
+export interface HouseInfo {
+  profileId: string;
+  owned?: boolean;
+  me?: string;
+  meLocal?: string;
+  members: { id: string; name: string; email?: string }[];
+}
+
+/** La casa, tal como la dice el servidor, en el registro de este aparato.
+ *
+ *  Sin esto Rocco aceptaba la invitación y veía una casa SIN INTEGRANTES —el
+ *  registro de su aparato nunca supo quién era Gonzalo— y Gonzalo seguía
+ *  viendo el perfil personal de Rocco como si fuera un libro suyo. Ahora:
+ *  - cada integrante que no vive en este aparato entra como perfil `remote`
+ *    (se nombra, no se abre);
+ *  - el perfil personal propio queda como integrante de la casa;
+ *  - y si el libro te nombraba con OTRO identificador —el lugar que la casa
+ *    ya te daba antes de invitarte—, la traducción queda en `personMap`,
+ *    que el sync aplica en la frontera (ver `translateSharedIn`).
+ *
+ *  Devuelve el MISMO objeto si no hay nada que cambiar: el que llama compara
+ *  por identidad para saber si tiene que guardar. */
+export function reconcileHouses(registry: Registry, houses: HouseInfo[] = [], now = Date.now()): Registry {
+  let profiles = registry.profiles;
+  let changed = false;
+  const put = (next: Profile) => {
+    profiles = profiles.some((p) => p.id === next.id) ? profiles.map((p) => (p.id === next.id ? next : p)) : [...profiles, next];
+    changed = true;
+  };
+  for (const house of houses) {
+    const casa = profiles.find((p) => p.id === house.profileId && p.kind === "shared");
+    if (!casa) continue;
+    const yoLocal = !house.owned ? house.meLocal : undefined;
+    const aLocal = (id: string) => (yoLocal && id === house.me ? yoLocal : id);
+    const dueno = deviceOwnerId(registry);
+    const miembros = house.members.filter((m) => m.id).map((m) => ({ ...m, local: aLocal(m.id) }));
+
+    for (const m of miembros) {
+      if (m.local === yoLocal || m.local === dueno) continue;
+      const existente = profiles.find((p) => p.id === m.local);
+      if (!existente) {
+        put({ id: m.local, name: m.name.trim() || "Integrante", kind: "personal", remote: true, currency: casa.currency, locale: casa.locale, createdAt: now, updatedAt: now });
+      } else if (house.owned && existente.kind === "personal" && !existente.remote) {
+        /* El lugar que la casa ya le daba a esa persona lo ocupó su cuenta:
+           desde aquí se nombra, ya no se abre. */
+        put({ ...existente, remote: true, updatedAt: now });
+      } else if (existente.remote && m.name.trim() && existente.name !== m.name.trim()) {
+        put({ ...existente, name: m.name.trim(), updatedAt: now });
+      }
+    }
+
+    const actual = profiles.find((p) => p.id === casa.id)!;
+    const enlazados = [...new Set([...(actual.linkedProfileIds ?? []), ...miembros.map((m) => m.local), ...(yoLocal ? [yoLocal] : [])])];
+    const mapa: PersonMap | undefined = yoLocal && house.me && yoLocal !== house.me ? { [yoLocal]: house.me } : undefined;
+    const mismosEnlaces = enlazados.length === (actual.linkedProfileIds ?? []).length;
+    const mismoMapa = JSON.stringify(mapa ?? null) === JSON.stringify(actual.personMap ?? null);
+    if (!mismosEnlaces || !mismoMapa) {
+      const { personMap: _viejo, ...sinMapa } = actual;
+      put({ ...sinMapa, linkedProfileIds: enlazados, ...(mapa ? { personMap: mapa } : {}), updatedAt: now });
+    }
+  }
+  return changed ? { ...registry, profiles } : registry;
+}
+
+/** El libro compartido, de los identificadores de la casa a los de este
+ *  aparato (`hacia: "local"`) o al revés (`"casa"`). Sin `personMap` no toca
+ *  nada: el dueño y quien entró sin lugar previo usan los mismos. */
+export function translateSharedIn(document: ProfileDocument, profile: Profile | undefined, hacia: "local" | "casa"): ProfileDocument {
+  const mapa = profile?.personMap;
+  if (!mapa || !Object.keys(mapa).length) return document;
+  const sentido: PersonMap = hacia === "casa" ? mapa : Object.fromEntries(Object.entries(mapa).map(([local, casa]) => [casa, local]));
+  return translateHouseholdPeople(document, sentido);
 }
 
 /** Lo que el SERVIDOR dice que compartieron con esta cuenta, manda.
@@ -70,11 +152,30 @@ const CLAVE_INVITACION = "flowtracker.v3.account.invitation";
  *  `sessionStorage` —muere al cerrar la pestaña— y se limpia la barra, porque
  *  un código de un solo uso no debe quedarse en el historial. */
 export const RESET_EVENT = "flowtracker:reset-token";
+/** Un aviso de la cuenta para enseñar como toast dentro de la app. */
+export const AVISO_EVENT = "flowtracker:aviso-cuenta";
 
-const recogerUno = (patron: RegExp, clave: string, destino: string): boolean => {
+export interface AvisoCuenta { message: string; tone?: "error"; enterProfile?: boolean }
+/* El aviso ESPERA a que la app lo recoja: aceptar una invitación puede
+   terminar antes de que la app termine de cargar, y un evento sin nadie
+   escuchando se pierde —con él, el «Ya formas parte de…» y la orden de
+   entrar directo a la casa—. */
+let avisoPendiente: AvisoCuenta | null = null;
+export function publishAviso(aviso: AvisoCuenta): void {
+  avisoPendiente = aviso;
+  window.dispatchEvent(new CustomEvent(AVISO_EVENT));
+}
+export const peekAviso = (): AvisoCuenta | null => avisoPendiente;
+export function takeAviso(): AvisoCuenta | null {
+  const aviso = avisoPendiente;
+  avisoPendiente = null;
+  return aviso;
+}
+
+const recogerUno = (patron: RegExp, clave: string, destino: string, almacen: "session" | "local" = "session"): boolean => {
   const m = patron.exec(window.location.hash);
   if (!m) return false;
-  try { sessionStorage.setItem(clave, m[1]); } catch { /* sin sitio: se pierde el código y se pide otro */ }
+  try { (almacen === "local" ? localStorage : sessionStorage).setItem(clave, m[1]); } catch { /* sin sitio: se pierde el código y se pide otro */ }
   window.history.replaceState(null, "", `${window.location.pathname}${window.location.search}${destino}`);
   return true;
 };
@@ -84,7 +185,7 @@ const recoger = (): boolean =>
   /* La invitación viaja por el mismo camino y tropieza con la misma piedra:
      el hash no es una ruta de la app, así que si no se recoge al arrancar el
      enrutador lo descarta y el enlace parece no hacer nada. */
-  || recogerUno(/#invitacion\/([A-Za-z0-9_-]+)/, CLAVE_INVITACION, "#settings/perfiles");
+  || recogerUno(/#invitacion\/([A-Za-z0-9_-]+)/, CLAVE_INVITACION, "#inicio", "local");
 
 export function captureResetToken(): void {
   recoger();
@@ -190,14 +291,26 @@ async function pedir<T>(ruta: string, init: RequestInit = {}, token?: string): P
   if (!response.ok) {
     /* El mensaje del servidor es el que se enseña: está escrito para que lo
        lea una persona y traducirlo aquí sólo lo empeoraría. */
-    throw new Error((cuerpo as { error?: { message?: string } }).error?.message ?? "No se pudo contactar con el servidor.");
+    const fallo = (cuerpo as { error?: { message?: string; code?: string; devCode?: string } }).error;
+    /* El `code` viaja con el error para que la puerta sepa, por ejemplo, que
+       falta confirmar el correo y cambie de pantalla en vez de sólo avisar. */
+    throw Object.assign(new Error(fallo?.message ?? "No se pudo contactar con el servidor."), { code: fallo?.code, devCode: fallo?.devCode });
   }
   return cuerpo as T;
 }
 
+/** El alta ya no da sesión: devuelve `verify` y el código sale por correo.
+ *  (`devCode` sólo existe en el relay de pruebas locales.) */
 export const registerAccount = (email: string, password: string, remember = true) =>
-  pedir<AccountSession & { existing?: boolean }>("/register", { method: "POST", body: JSON.stringify({ email, password, remember }) })
+  pedir<{ verify?: true; email?: string; devCode?: string; existing?: boolean }>("/register", { method: "POST", body: JSON.stringify({ email, password, remember }) });
+
+/** El código del correo abre la primera sesión. */
+export const verifyEmail = (email: string, code: string, remember = true) =>
+  pedir<AccountSession>("/verify", { method: "POST", body: JSON.stringify({ email, code, remember }) })
     .then((sesion) => ({ ...sesion, remember }));
+
+export const resendVerification = (email: string) =>
+  pedir<{ ok: true; devCode?: string }>("/verify/resend", { method: "POST", body: JSON.stringify({ email }) });
 
 export const loginAccount = (email: string, password: string, remember = true) =>
   pedir<AccountSession>("/login", { method: "POST", body: JSON.stringify({ email, password, remember }) })
@@ -218,23 +331,36 @@ export const confirmPasswordReset = (token: string, password: string) =>
 
 // ---- invitar a un espacio compartido (ADR-0010 Enmienda 1) ---------------------
 
-export interface Invitacion { token: string; label: string; expiresAt: number }
-export interface InvitacionAceptada { profileId: string; label: string; sharedFrom?: string }
+/** El origen de los enlaces que se mandan. La app de escritorio vive en
+ *  `flowtracker://`, que nadie más puede abrir: ahí se usa la web. */
+const ORIGEN_PUBLICO = "https://flowtracker-private.flowtracker-gonzalo.workers.dev";
+const origenDeEnlaces = () => (/^https?:$/.test(window.location.protocol) ? window.location.origin : ORIGEN_PUBLICO);
 
-export const createInvitation = (token: string, profileId: string, label: string) =>
-  pedir<Invitacion>("/invitations", { method: "POST", body: JSON.stringify({ profileId, label }) }, token);
+export interface Invitacion { token: string; label: string; expiresAt: number; link: string; emailedTo?: string; emailError?: string }
+export interface InvitacionAceptada { profileId: string; label: string; sharedFrom?: string; houseProfileId?: string; memberName?: string }
+export interface VistaInvitacion { label: string; inviterName?: string | null; inviteeName?: string | null; inviteeEmail?: string | null; expiresAt: number }
+export interface DatosInvitacion { profileId: string; label: string; email?: string; inviteeName?: string; inviterName?: string; memberProfileId?: string }
 
-export const acceptInvitation = (token: string, invitation: string) =>
-  pedir<InvitacionAceptada>("/invitations/accept", { method: "POST", body: JSON.stringify({ token: invitation }) }, token);
+export const createInvitation = (token: string, datos: DatosInvitacion) =>
+  pedir<Invitacion>("/invitations", { method: "POST", body: JSON.stringify({ ...datos, origin: origenDeEnlaces() }) }, token);
+
+export const previewInvitation = (invitation: string) =>
+  pedir<VistaInvitacion>("/invitations/preview", { method: "POST", body: JSON.stringify({ token: invitation }) });
+
+export const acceptInvitation = (token: string, invitation: string, localProfileId?: string, localName?: string) =>
+  pedir<InvitacionAceptada>("/invitations/accept", { method: "POST", body: JSON.stringify({ token: invitation, localProfileId, localName }) }, token);
 
 export const invitationLink = (token: string): string =>
-  `${window.location.origin}/#invitacion/${token}`;
+  `${origenDeEnlaces()}/#invitacion/${token}`;
 
+/* La invitación espera en `localStorage`, no en `sessionStorage`: entre abrir
+   el enlace y aceptarla ahora hay que ir al correo a buscar el código de
+   verificación, y en el teléfono eso a veces abre otra pestaña. */
 export function takeInvitationToken(): string {
-  try { return sessionStorage.getItem(CLAVE_INVITACION) ?? ""; } catch { return ""; }
+  try { return localStorage.getItem(CLAVE_INVITACION) ?? sessionStorage.getItem(CLAVE_INVITACION) ?? ""; } catch { return ""; }
 }
 export function clearInvitationToken(): void {
-  try { sessionStorage.removeItem(CLAVE_INVITACION); } catch { /* nada que limpiar */ }
+  try { localStorage.removeItem(CLAVE_INVITACION); sessionStorage.removeItem(CLAVE_INVITACION); } catch { /* nada que limpiar */ }
 }
 
 export const fetchRemote = (token: string) => pedir<RemoteData>("/data", {}, token);
