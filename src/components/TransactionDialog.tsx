@@ -575,7 +575,7 @@ export function TransactionDialog({ open, categories, categoryGroups, accounts, 
 
           {type === "expense" && (
             <fieldset className="behavior-field">
-              <legend id={`${titleId}-behavior-label`}>Comportamiento</legend>
+              <legend id={`${titleId}-behavior-label`}>Tipo de gasto</legend>
               <div className="behavior-options" role="radiogroup" aria-labelledby={`${titleId}-behavior-label`}>
                 {(["fixed", "flexible"] as const).map((value, index) => (
                   <button ref={(node) => { behaviorRefs.current[index] = node; }} type="button" role="radio" tabIndex={behavior === value ? 0 : -1} key={value} className={behavior === value ? "selected" : ""} onClick={() => chooseBehavior(value)} onKeyDown={(event) => handleBehaviorKeyDown(event, index)} aria-checked={behavior === value}>

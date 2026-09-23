@@ -109,7 +109,7 @@ export function Home({ lens, doc, monthKey, transactions, categories, onNavigate
   const recent = scoped.slice(0, 5);
   const categoryTx = openCategory ? scoped.filter((tx) => tx.categoryId === openCategory && (kind === "income" ? tx.type === "income" : tx.type !== "income")) : [];
   const openRow = openCategory ? reading.rows.find((r) => r.id === openCategory) : undefined;
-  const title = `${kind === "income" ? "Ingreso del ciclo" : "Gasto del ciclo"}${scopeName ? ` · ${scopeName}` : ""}`;
+  const title = `${kind === "income" ? "Ingreso del ciclo mensual" : "Gasto del ciclo mensual"}${scopeName ? ` · ${scopeName}` : ""}`;
 
   const onPayment = (payment: UpcomingPayment) => {
     if (payment.kind === "tarjeta") onNavigate("tarjetas", "tarjetas");

@@ -195,7 +195,7 @@ export function AreaChart({ values, labels, color = "var(--color-accent-primary)
     return (
       <Frame label={`${label}. ${numeric.length ? "Un solo punto." : "Sin datos."}`}>
         <EmptyChart message={numeric.length
-          ? "Con un solo mes observado todavía no hay línea que dibujar; hará falta el siguiente."
+          ? "Con un solo ciclo mensual registrado todavía no hay línea que dibujar; hará falta el siguiente."
           : "Registra movimientos para construir la serie."} />
       </Frame>
     );
@@ -362,7 +362,7 @@ export function BalanceTrajectoryChart({
   balance,
   expense,
   labels,
-  balanceLabel = "Saldo líquido",
+  balanceLabel = "Saldo en cuentas",
   expenseLabel = "Gasto acumulado",
   unit = "S/",
   description
@@ -476,8 +476,8 @@ export function NetWorthHistoryChart({
   // In a house these read as accusations —"lo que debes"— which is exactly the
   // vocabulary the product owner asked this app to stay out of: the arrangement is
   // about contributing to the home, not about who owes whom.
-  const holdingsLabel = shared ? "Lo que la casa tiene" : "Lo que tienes";
-  const debtLabel = shared ? "Lo que la casa debe" : "Lo que debes";
+  const holdingsLabel = shared ? "La casa tiene" : "Tienes";
+  const debtLabel = shared ? "La casa debe" : "Debes";
   const netWorthLabel = "Patrimonio neto";
   /* Un mes SIN balance no es un patrimonio de cero: se pasa como `null` y el
      gráfico deja el hueco. Antes dibujaba once meses planos en cero y luego
@@ -604,7 +604,7 @@ export function KnownCashForecastChart({ values, labels, unit = "S/" }: { values
   const animate = useChartMotion();
   if (!data.length) return <Frame label="Proyección de caja. Sin datos."><EmptyChart message="Registra saldos y compromisos con fecha para construir la proyección." /></Frame>;
   return (
-    <Frame label={`Saldo líquido conocido desde ${unit} ${fmtValue(values[0] ?? 0)} hasta ${unit} ${fmtValue(values.at(-1) ?? 0)}.`} curve="step">
+    <Frame label={`Saldo proyectado desde ${unit} ${fmtValue(values[0] ?? 0)} hasta ${unit} ${fmtValue(values.at(-1) ?? 0)}.`} curve="step">
       <ResponsiveContainer width="100%" height={CHART_GEOMETRY.height}>
         <RAreaChart data={data} margin={CHART_GEOMETRY.margin} accessibilityLayer>
           <defs><linearGradient id={gid} x1="0" y1="0" x2="0" y2="1">
@@ -619,7 +619,7 @@ export function KnownCashForecastChart({ values, labels, unit = "S/" }: { values
           <Area type="stepAfter" dataKey="value" name="Saldo proyectado" stroke="var(--color-accent-olive)" strokeWidth={CHART_GEOMETRY.seriesStroke} fill={`url(#${gid})`} dot={false} activeDot={{ r: CHART_GEOMETRY.activeDotRadius }} isAnimationActive={animate} animationBegin={CHART_GEOMETRY.animationBeginMs} animationDuration={CHART_GEOMETRY.animationMs} />
         </RAreaChart>
       </ResponsiveContainer>
-      <SrTable caption="Proyección de caja conocida" cols={["Fecha", "Saldo proyectado"]} rows={data.map((row) => [row.x, `${unit} ${fmtValue(row.value)}`])} />
+      <SrTable caption="Saldo proyectado" cols={["Fecha", "Saldo proyectado"]} rows={data.map((row) => [row.x, `${unit} ${fmtValue(row.value)}`])} />
     </Frame>
   );
 }
@@ -665,9 +665,9 @@ export function SpendingDeviationChart({ values, labels, unit = "S/" }: { values
   const ticks = [...positiveAxis.ticks.slice(1).map((tick) => -tick).reverse(), ...positiveAxis.ticks];
   const animate = useChartMotion();
   const allComparableMonthsMatch = numeric.length > 0 && numeric.every((value) => value === 0);
-  if (!numeric.length) return <Frame label="Desviación del gasto. Sin base comparable."><EmptyChart message="Se necesitan al menos meses completos con gastos registrados." /></Frame>;
+  if (!numeric.length) return <Frame label="Desviación del gasto. Sin base comparable."><EmptyChart message="Se necesitan ciclos mensuales completos con gastos registrados." /></Frame>;
   return (
-    <Frame label="Diferencia mensual frente al promedio de los meses completos observados.">
+    <Frame label="Diferencia de cada ciclo mensual frente al promedio de los ciclos completos.">
       <ResponsiveContainer width="100%" height={CHART_GEOMETRY.height}>
         <RBarChart data={data} margin={CHART_GEOMETRY.margin} accessibilityLayer>
           <CartesianGrid vertical={false} stroke={GRID} strokeDasharray="2 4" />
@@ -719,7 +719,7 @@ export function CommitmentBurdenChart({ values, labels, fixedLabels, incomeLabel
   const numeric = values.filter((value): value is number => value != null);
   const upper = Math.max(100, Math.ceil(Math.max(...numeric, 0) / 25) * 25);
   const animate = useChartMotion();
-  if (!numeric.length) return <Frame label="Peso de compromisos fijos. Sin base comparable."><EmptyChart message="Se necesitan meses completos con ingresos y gastos fijos registrados." /></Frame>;
+  if (!numeric.length) return <Frame label="Gastos fijos frente a ingresos. Sin base comparable."><EmptyChart message="Se necesitan ciclos mensuales completos con ingresos y gastos fijos registrados." /></Frame>;
   return (
     <Frame label="Gasto fijo registrado como porcentaje del ingreso registrado por mes.">
       <ResponsiveContainer width="100%" height={CHART_GEOMETRY.height}>
@@ -741,7 +741,7 @@ export function MarginHistoryChart({ values, labels, incomeLabels, expenseLabels
   const data = values.map((value, index) => ({ x: labels?.[index] ?? String(index + 1), value }));
   const numeric = values.filter((value): value is number => value != null);
   const animate = useChartMotion();
-  if (!numeric.length) return <Frame label="Margen mensual. Sin meses comparables."><EmptyChart message="Se necesitan meses completos con ingresos o gastos registrados." /></Frame>;
+  if (!numeric.length) return <Frame label="Margen por ciclo mensual. Sin ciclos comparables."><EmptyChart message="Se necesitan ciclos mensuales completos con ingresos o gastos registrados." /></Frame>;
   const positiveAxis = financialAxis(numeric.map(Math.abs));
   const step = positiveAxis.ticks[1] ?? positiveAxis.domain[1];
   const lower = Math.min(...numeric) < 0 ? Math.floor(Math.min(...numeric) / step) * step : 0;
@@ -772,7 +772,7 @@ export function MarginRateChart({ values, labels }: { values: Array<number | nul
   const data = values.map((value, index) => ({ x: labels?.[index] ?? String(index + 1), value }));
   const numeric = values.filter((value): value is number => value != null);
   const animate = useChartMotion();
-  if (!numeric.length) return <Frame label="Porción de ingreso disponible. Sin base."><EmptyChart message="Se necesitan meses completos con ingreso registrado." /></Frame>;
+  if (!numeric.length) return <Frame label="Porción de ingreso disponible. Sin base."><EmptyChart message="Se necesitan ciclos mensuales completos con ingreso registrado." /></Frame>;
   const lower = Math.min(0, Math.floor(Math.min(...numeric) / 25) * 25);
   const upper = Math.max(100, Math.ceil(Math.max(...numeric) / 25) * 25);
   const ticks = Array.from({ length: (upper - lower) / 25 + 1 }, (_, index) => lower + index * 25);
@@ -798,7 +798,7 @@ export function IncomeTimingChart({ values, labels, amountLabels }: { values: nu
   const data = values.map((value, index) => ({ x: labels?.[index] ?? String(index + 1), value }));
   const gid = `income-timing-${useId().replaceAll(":", "")}`;
   const animate = useChartMotion();
-  if (!values.some((value) => value > 0)) return <Frame label="Momento de ingreso. Sin datos."><EmptyChart message="Se necesitan ingresos en meses completos para construir el perfil." /></Frame>;
+  if (!values.some((value) => value > 0)) return <Frame label="Momento de ingreso. Sin datos."><EmptyChart message="Se necesitan ingresos en ciclos mensuales completos para construir el perfil." /></Frame>;
   return (
     <Frame label="Parte acumulada del ingreso según el día del ciclo financiero.">
       <ResponsiveContainer width="100%" height={CHART_GEOMETRY.height}>
@@ -852,7 +852,7 @@ export function UpcomingOutflowChart({ values, labels, unit = "S/" }: { values: 
   const data = values.map((value, index) => ({ x: labels?.[index] ?? String(index + 1), value }));
   const axis = financialAxis(values);
   const animate = useChartMotion();
-  if (!values.some((value) => value > 0)) return <Frame label="Próximos desembolsos. Sin fechas conocidas."><EmptyChart message="No hay pagos de tarjeta ni reglas de gasto conocidas en el horizonte." /></Frame>;
+  if (!values.some((value) => value > 0)) return <Frame label="Pagos programados. Sin fechas conocidas."><EmptyChart message="No hay pagos de tarjeta ni reglas de gasto conocidas en el horizonte." /></Frame>;
   return (
     <Frame label="Desembolsos conocidos por fecha durante los próximos 30 días.">
       <ResponsiveContainer width="100%" height={CHART_GEOMETRY.height}>
@@ -864,7 +864,7 @@ export function UpcomingOutflowChart({ values, labels, unit = "S/" }: { values: 
           <Bar dataKey="value" name="Desembolso conocido" fill="var(--color-data-outflow)" radius={BAR_RADIUS} isAnimationActive={animate} animationBegin={CHART_GEOMETRY.animationBeginMs} animationDuration={CHART_GEOMETRY.animationMs} />
         </RBarChart>
       </ResponsiveContainer>
-      <SrTable caption="Próximos desembolsos conocidos" cols={["Fecha", "Desembolso conocido"]} rows={data.map((row) => [row.x, `${unit} ${fmtValue(row.value)}`])} />
+      <SrTable caption="Pagos programados" cols={["Fecha", "Pago programado"]} rows={data.map((row) => [row.x, `${unit} ${fmtValue(row.value)}`])} />
     </Frame>
   );
 }

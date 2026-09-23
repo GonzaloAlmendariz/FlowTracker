@@ -64,7 +64,7 @@ export function PlanBudget({ doc, monthKey }: { doc: ProfileDocument; monthKey: 
 
   return (
     <div className="domain-view plan-budget" id="plan-panel" role="tabpanel" aria-label="Presupuesto">
-      <Block label="Presupuesto del ciclo" value={general ? formatMoney(general, BASE) : "—"} reference={generalRef} openLabel={general ? "Ajustar" : "Fijar límite"} onOpen={() => setEditing({ kind: "general" })} />
+      <Block label="Presupuesto del ciclo mensual" value={general ? formatMoney(general, BASE) : "—"} reference={generalRef} openLabel={general ? "Ajustar" : "Fijar límite"} onOpen={() => setEditing({ kind: "general" })} />
       {groups.map((group) => {
         const kids = categories.filter((c) => c.groupId === group.id);
         const used = groupUsed(group.id);
@@ -106,7 +106,7 @@ function BudgetEditor({ doc, monthKey, editing, onClose, display }: {
     setOpenedFor(key);
     if (key) { setValue(current ? (current / 100).toFixed(2) : ""); setError(undefined); }
   }
-  const title = editing?.kind === "general" ? "Presupuesto del ciclo" : group ? `Presupuesto · ${group.name}` : category ? `Presupuesto · ${category.name}` : "";
+  const title = editing?.kind === "general" ? "Presupuesto del ciclo mensual" : group ? `Presupuesto · ${group.name}` : category ? `Presupuesto · ${category.name}` : "";
   const cycle = financialMonthRange(monthKey, doc.preferences.startDayOfMonth ?? 1);
   const movements = category
     ? displayTransactions(doc).filter((t) => t.categoryId === category.id && t.type !== "income" && isWithinRange(t.date, cycle))
@@ -128,7 +128,7 @@ function BudgetEditor({ doc, monthKey, editing, onClose, display }: {
     <DetailSheet open={Boolean(editing)} title={title} onClose={onClose}>
       <form onSubmit={save}>
         <label className={`field ${error ? "is-error" : ""}`}>
-          <span>{editing?.kind === "general" ? "Límite del ciclo" : "Monto del ciclo"}</span>
+          <span>{editing?.kind === "general" ? "Límite del ciclo mensual" : "Monto del ciclo mensual"}</span>
           <span className="input-affix"><b>S/</b><input autoFocus inputMode="decimal" value={value} placeholder="0.00" aria-invalid={Boolean(error)} aria-describedby={error ? `${formId}-error` : undefined}
             onChange={(e) => { setValue(e.target.value); setError(undefined); }} /></span>
           <FieldError id={`${formId}-error`}>{error}</FieldError>

@@ -528,7 +528,7 @@ export const cycleFigureNaming = (
    *  daba por resuelto. */
   fundMinor?: number
 ): CycleFigureNaming => {
-  if (plannedMinor > 0 && plannedMinor >= actualMinor) return { title: "Presupuesto del ciclo" };
+  if (plannedMinor > 0 && plannedMinor >= actualMinor) return { title: "Presupuesto del ciclo mensual" };
   /* El plan sigue gobernando la cifra aunque el ciclo se haya pasado: el
      exceso sale de la reserva y no se le vuelve a pedir a nadie. Antes esta
      rama rebautizaba la cifra «Gasto del ciclo», porque el objetivo pasaba a
@@ -536,12 +536,12 @@ export const cycleFigureNaming = (
   if (plannedMinor > 0) {
     const exceso = actualMinor - plannedMinor;
     if (fundMinor != null && fundMinor < exceso) {
-      return { title: "Presupuesto del ciclo", note: `el ciclo se pasó en ${formatMoney(exceso)} y la reserva llega a ${formatMoney(Math.max(0, fundMinor))}` };
+      return { title: "Presupuesto del ciclo mensual", note: `el ciclo se pasó en ${formatMoney(exceso)} y la reserva llega a ${formatMoney(Math.max(0, fundMinor))}` };
     }
-    return { title: "Presupuesto del ciclo", note: `el ciclo se pasó en ${formatMoney(exceso)}, que sale de la reserva` };
+    return { title: "Presupuesto del ciclo mensual", note: `el ciclo se pasó en ${formatMoney(exceso)}, que sale de la reserva` };
   }
-  if (actualMinor > 0) return { title: "Gasto del ciclo", note: "todavía sin plan: se reparte lo que costó" };
-  return { title: "Gasto del ciclo" };
+  if (actualMinor > 0) return { title: "Gasto del ciclo mensual", note: "todavía sin plan: se reparte lo que costó" };
+  return { title: "Gasto del ciclo mensual" };
 };
 
 export interface OwnHousehold { id: string; name: string; members: { id: string; name: string }[] }

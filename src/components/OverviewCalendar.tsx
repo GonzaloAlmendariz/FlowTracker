@@ -211,7 +211,7 @@ export function FinancialCalendar({ doc, monthKey, expanded = false }: { doc: Pr
       <aside className="ov-cal-inspector" aria-label={`Detalle del ${fullDateFmt.format(localNoon(inspectedDay))}`}>
         <header className="ov-cal-inspector-head">
           <div>
-            <span className="eyebrow">LECTURA DEL DÍA</span>
+            <span className="eyebrow">DETALLE DEL DÍA</span>
             <h3>{sentenceCase(fullDateFmt.format(localNoon(inspectedDay)))}</h3>
           </div>
           <span>{inspectedTransactions.length} mov.</span>
@@ -220,9 +220,9 @@ export function FinancialCalendar({ doc, monthKey, expanded = false }: { doc: Pr
         {/* Un día sin movimientos no tuvo entradas de cero: no tuvo entradas.
             La raya lo dice y el cero lo disfraza de dato (§V3.16). */}
         <dl className="ov-cal-day-totals">
-          <div><dt>Entradas</dt><dd className="is-income">{factOr(inspectedIncome !== 0, currency.format(inspectedIncome))}</dd></div>
+          <div><dt>Ingresos</dt><dd className="is-income">{factOr(inspectedIncome !== 0, currency.format(inspectedIncome))}</dd></div>
           <div><dt>Gastos</dt><dd className="is-expense">{factOr(inspectedSpend !== 0, currency.format(inspectedSpend))}</dd></div>
-          <div data-flow={inspectedBalance > 0 ? "positive" : inspectedBalance < 0 ? "negative" : "neutral"}><dt>Balance del día</dt><dd>{factOr(inspectedTransactions.length > 0, currency.format(inspectedBalance))}</dd></div>
+          <div data-flow={inspectedBalance > 0 ? "positive" : inspectedBalance < 0 ? "negative" : "neutral"}><dt>Neto del día</dt><dd>{factOr(inspectedTransactions.length > 0, currency.format(inspectedBalance))}</dd></div>
         </dl>
 
         <ul className="ov-cal-ledger" aria-label="Movimientos y pagos del día">

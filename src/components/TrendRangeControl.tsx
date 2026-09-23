@@ -2,7 +2,7 @@ import { useRef } from "react";
 import type { TrendHorizon } from "../state/display";
 
 const OPTIONS: Array<{ value: TrendHorizon; label: string; detail: string }> = [
-  { value: "month", label: "Mes", detail: "Vista diaria del mes seleccionado" },
+  { value: "month", label: "Ciclo mensual", detail: "Vista diaria del ciclo mensual seleccionado" },
   { value: "semester", label: "Semestre", detail: "Seis meses hasta el mes seleccionado" },
   { value: "year", label: "Año", detail: "Doce meses hasta el mes seleccionado" }
 ];

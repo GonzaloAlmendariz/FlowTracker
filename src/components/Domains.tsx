@@ -644,11 +644,11 @@ function CreditCommitmentsView({ doc }: { doc: ProfileDocument }) {
         </div>
       )}
 
-      <Block label={`Cuotas por pagar · ${lane}`} value={committed?.label ?? NO_FIGURE} reference={reference} openLabel="Ver mes a mes" onOpen={() => setSchedule(true)} />
+      <Block label={`Cuotas por pagar · ${lane}`} value={committed?.label ?? NO_FIGURE} reference={reference} openLabel="Ver por estado de cuenta" onOpen={() => setSchedule(true)} />
 
       {laneMonths.length > 0 && (
         <DomainPanel className="commitments-panel">
-          <PanelHeading title="Mes a mes" />
+          <PanelHeading title="Cuotas por estado de cuenta" />
           <div className="panel-body">
             <p className="chart-conclusion">{conclusion}</p>
             <Suspense fallback={<ChartLoading label="Cargando el calendario de cuotas…" />}>
@@ -699,12 +699,12 @@ function CreditCommitmentsView({ doc }: { doc: ProfileDocument }) {
                 <li key={`${entry.cardId}-${entry.currency}`} className="task-row-item cost-row">
                   <button type="button" className="task-row category-row" onClick={() => setOpenCost(entry.cardId)}>
                     <span className="task-row-glyph" aria-hidden="true">{badgeOf((card) => card.id === entry.cardId)}</span>
-                    <span className="task-row-name">{entry.cardName}<small>Saldo por revolver</small></span>
+                    <span className="task-row-name">{entry.cardName}<small>Deuda sujeta a intereses</small></span>
                     <strong className="task-row-amount">{entry.revolvingLabel}</strong>
                     <span className="task-row-meta">
                       {entry.rateStated
                         ? <><span>{entry.rateLabel}</span><span>{entry.monthlyInterestLabel} de interés en un mes</span></>
-                        : <span className="cost-missing">Tasa sin declarar</span>}
+                        : <span className="cost-missing">Tasa anual sin registrar</span>}
                     </span>
                   </button>
                 </li>
@@ -714,7 +714,7 @@ function CreditCommitmentsView({ doc }: { doc: ProfileDocument }) {
         </DomainPanel>
       )}
 
-      <DetailSheet open={schedule} title={`Cuotas mes a mes · ${lane}`} onClose={() => setSchedule(false)}>
+      <DetailSheet open={schedule} title={`Cuotas por estado de cuenta · ${lane}`} onClose={() => setSchedule(false)}>
         {laneMonths.length ? (
           <ol className="commitment-months">
             {laneMonths.map((entry) => (
@@ -757,7 +757,7 @@ function CreditCostDetail({ cost }: { cost: CreditCostView }) {
   return (
     <section className="cost-detail">
       <dl className="cost-figures">
-        <div><dt>Saldo por revolver</dt><dd>{cost.revolvingLabel}</dd></div>
+        <div><dt>Deuda sujeta a intereses</dt><dd>{cost.revolvingLabel}</dd></div>
         <div><dt>Tasa</dt><dd className={cost.rateStated ? undefined : "cost-missing"}>{cost.rateStated ? cost.rateLabel : "Sin declarar"}</dd></div>
         {cost.rateStated && <div><dt>Interés de un mes</dt><dd>{cost.monthlyInterestLabel}</dd></div>}
         {/* Sin pago mínimo declarado, la fila PERDÍA en silencio la línea
@@ -910,7 +910,7 @@ function CreditSummaryView({ doc, shared = false, monthKey, members = [] }: { do
           es exactamente donde uno se confunde. */}
       {!shared && calendario.dates.length > 0 && (
         <DomainPanel className="credit-dates">
-          <PanelHeading title="Fechas que vienen" />
+          <PanelHeading title="Próximas fechas" />
           <ol className="credit-date-list">
             {calendario.dates.map((fecha) => (
               <li key={`${fecha.cardId}-${fecha.kind}`}
@@ -922,7 +922,7 @@ function CreditSummaryView({ doc, shared = false, monthKey, members = [] }: { do
                 </span>
                 <span className="credit-date-what">
                   <strong>{fecha.cardName}</strong>
-                  <small>{fecha.kind === "pago" ? "vence el pago" : "cierra el estado"}</small>
+                  <small>{fecha.kind === "pago" ? "vence el pago" : "cierra el estado de cuenta"}</small>
                 </span>
                 {/* Sin cifra no se dibuja un cero: la del cierre y la del pago
                     son dos cosas distintas y un cero fabricado confunde más. */}
@@ -1014,7 +1014,7 @@ function CreditSummaryView({ doc, shared = false, monthKey, members = [] }: { do
             </div>
           ) : <PanelEmpty
               title="Aún no hay tarjetas"
-              detail={shared ? "Una casa no tiene tarjetas propias: cada miembro las lleva en su libro y aquí sólo se ve lo que aportó." : "Agrega una tarjeta para seguir tu deuda, utilización y pagos sin duplicar el gasto."}
+              detail={shared ? "Una casa no tiene tarjetas propias: cada miembro las lleva en su libro y aquí sólo se ve lo que aportó." : "Agrega una tarjeta para seguir tu deuda, la línea usada y pagos sin duplicar el gasto."}
               /* En la casa no hay botón porque no hay nada que crear: la casa no
                  puede tener tarjetas, y ofrecerlo sería prometer lo que no existe. */
               actionLabel={shared ? undefined : "Agregar mi primera tarjeta"}
@@ -1162,7 +1162,7 @@ function CreditCardRow({ doc, card }: { doc: ProfileDocument; card: ReturnType<t
     const rate = annualRate.trim() === "" ? undefined : Number(annualRate.replace(",", "."));
     const minimum = minimumPercent.trim() === "" ? undefined : Number(minimumPercent.replace(",", "."));
     if (rate != null && (!Number.isFinite(rate) || rate < 0)) {
-      setRateError("Ingresa una TEA válida, por ejemplo 89.9.");
+      setRateError("Ingresa una tasa anual válida, por ejemplo 89.9.");
       focusFirstInvalid(event.currentTarget);
       return;
     }
@@ -1344,21 +1344,21 @@ function CreditCardRow({ doc, card }: { doc: ProfileDocument; card: ReturnType<t
           <div><span>LÍNEA COMPARTIDA · {card.lineCurrency}</span><strong>{card.limitLabel}</strong></div>
         </header>
         <div className="shared-credit-line-values">
-          <div><span>Deuda equivalente</span><strong>{card.lineDebtMinor == null ? "No disponible" : formatMoney(card.lineDebtMinor, card.lineCurrency)}</strong></div>
+          <div><span>{`Deuda total en ${card.lineCurrency}`}</span><strong>{card.lineDebtMinor == null ? "No disponible" : formatMoney(card.lineDebtMinor, card.lineCurrency)}</strong></div>
           <div><span>{card.estimatedSharedLine ? "Disponible estimado" : "Disponible"}</span><strong>{card.availableLabel}</strong></div>
-          <div><span>Utilización total</span><strong>{card.utilizationPercent == null ? "—" : `${card.utilizationPercent}%`}</strong></div>
+          <div><span>Línea usada</span><strong>{card.utilizationPercent == null ? "—" : `${card.utilizationPercent}%`}</strong></div>
         </div>
         {card.utilizationPercent != null
-          ? <ProgressTrack label={`Utilización de la línea compartida de ${card.name}`} percent={card.utilizationPercent} color={(card.utilization ?? 0) > 1 ? "var(--color-data-outflow)" : card.color} valueText={`${card.utilizationPercent}% de la línea compartida utilizado${(card.utilization ?? 0) > 1 ? ", sobre la línea" : ""}`} />
+          ? <ProgressTrack label={`Línea usada de ${card.name}`} percent={card.utilizationPercent} color={(card.utilization ?? 0) > 1 ? "var(--color-data-outflow)" : card.color} valueText={`${card.utilizationPercent}% de la línea compartida utilizado${(card.utilization ?? 0) > 1 ? ", sobre la línea" : ""}`} />
           : <p className="shared-credit-line-note is-warning">Configura en Ajustes un tipo de cambio manual para calcular cuánto de la línea compartida queda disponible.</p>}
-        {card.estimatedSharedLine && card.fxAsOf && <p className="shared-credit-line-note">Equivalencia estimada con el tipo de cambio manual del {dateLong(card.fxAsOf)}. Las deudas no se mezclan.</p>}
+        {card.estimatedSharedLine && card.fxAsOf && <p className="shared-credit-line-note">Conversión estimada con tu tipo de cambio del {dateLong(card.fxAsOf)}. Las deudas no se mezclan.</p>}
       </section>
       <DetailSheet open={editingLine} title={`Configurar línea · ${card.name}`} onClose={() => setEditingLine(false)}>
         <form className="inline-category-form card-line-form" onSubmit={saveSharedLine}>
           <div className="field field-wide"><span>Contrato de la tarjeta</span><p className="card-ledger-hint">Define una sola línea. Cambiar su moneda no cambia la moneda de consumos, deudas ni pagos registrados.</p></div>
           <label className="field"><span>Moneda de la línea</span><Select value={sharedLineCurrency} onChange={(value) => { setSharedLineCurrency(value); setSharedLineError(undefined); }} ariaLabel={`Moneda de la línea compartida de ${card.name}`} options={[{ value: "USD", label: "Dólares (USD)" }, { value: "PEN", label: "Soles (PEN)" }]} /></label>
           <label className={`field ${sharedLineError ? "is-error" : ""}`}><span>Monto de la línea · {sharedLineCurrency}</span><span className="input-affix"><b>{sharedLineCurrency === "USD" ? "$" : "S/"}</b><input inputMode="decimal" value={sharedLineAmount} onChange={(event) => { setSharedLineAmount(event.target.value); setSharedLineError(undefined); }} placeholder="0.00" aria-invalid={Boolean(sharedLineError)} aria-describedby={sharedLineError ? `${paymentFormId}-shared-line-error` : undefined} /></span><FieldError id={`${paymentFormId}-shared-line-error`}>{sharedLineError}</FieldError></label>
-          <label className="field"><span>TEA <small>opcional</small></span><span className="input-affix"><input inputMode="decimal" value={annualRate} onChange={(event) => { setAnnualRate(event.target.value); setRateError(undefined); }} placeholder="89.9" aria-label={`Tasa efectiva anual de ${card.name}`} /><b>%</b></span></label>
+          <label className="field"><span>Tasa anual (TEA) <small>opcional</small></span><span className="input-affix"><input inputMode="decimal" value={annualRate} onChange={(event) => { setAnnualRate(event.target.value); setRateError(undefined); }} placeholder="89.9" aria-label={`Tasa efectiva anual de ${card.name}`} /><b>%</b></span></label>
           <label className={`field ${rateError ? "is-error" : ""}`}><span>Pago mínimo <small>opcional</small></span><span className="input-affix"><input inputMode="decimal" value={minimumPercent} onChange={(event) => { setMinimumPercent(event.target.value); setRateError(undefined); }} placeholder="5" aria-label={`Pago mínimo de ${card.name} como porcentaje`} aria-invalid={Boolean(rateError)} aria-describedby={rateError ? `${paymentFormId}-rate-error` : undefined} /><b>%</b></span><FieldError id={`${paymentFormId}-rate-error`}>{rateError}</FieldError></label>
           <label className="field"><span>Abreviatura <small>hasta 3 letras</small></span><input value={lineShortLabel} maxLength={3} autoCapitalize="characters" onChange={(event) => setLineShortLabel(event.target.value.toLocaleUpperCase("es-PE"))} placeholder={issuerMonogram(card.issuerName, card.name)} aria-label={`Abreviatura de ${card.name}, hasta tres letras`} /></label>
           <button className="button-primary" type="submit">Guardar línea compartida</button>

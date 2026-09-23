@@ -156,7 +156,7 @@ export function HomeSummary({ doc, monthKey, categories, onNavigate, onAdd }: {
 
   const spendPanel = (
     <DomainPanel className="summary-spend">
-      <PanelHeading title="Gasto por categoría del ciclo">
+      <PanelHeading title="Gasto por categoría del ciclo mensual">
         <button type="button" className="panel-link" onClick={() => onNavigate("overview", "gasto")}>Por categoría <IconOpen size={14} aria-hidden="true" /></button>
       </PanelHeading>
       <div className="panel-body">

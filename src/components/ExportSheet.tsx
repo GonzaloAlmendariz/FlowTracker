@@ -40,7 +40,7 @@ export function ExportSheet({ open, onClose, transactions, categories, monthKey,
           </button>
           <button className="button-secondary" type="button" onClick={onBackup}>Respaldo completo</button>
         </div>
-        <p className="detail-note">El CSV lleva fecha, descripción, tipo, categoría, comportamiento, moneda y monto, cada fila en su moneda original. El respaldo completo, para restaurar en otro teléfono, está en Ajustes.</p>
+        <p className="detail-note">El CSV lleva fecha, descripción, tipo, categoría, tipo de gasto (fijo o variable), moneda y monto, cada fila en su moneda original. El respaldo completo, para restaurar en otro teléfono, está en Ajustes.</p>
       </section>
     </DetailSheet>
   );
