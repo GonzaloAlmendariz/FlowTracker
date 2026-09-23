@@ -2523,7 +2523,14 @@ button svg,
      2026-09-20: «Tus tarjetas» a 131 px de su cabecera a 390, y a 20 px a
      1280. */
   .panel-head:not(#x) { align-items: stretch; flex-direction: column; }
-  .panel-actions {
+  /* Clase doble y no `:not(#x)`: hace falta ganarle a la regla base
+     (`.panel-actions { display: flex }`, 1100 líneas más abajo — un `@media`
+     no añade especificidad y esta regla NUNCA se aplicaba) pero seguir
+     perdiendo contra `.movements-view .panel-actions { display: none }`.
+     Sin ella, a 320 px los tres botones de la cuenta en Ajustes no cabían:
+     la fila se salía por la derecha y arrastraba el texto, cortado por la
+     izquierda. */
+  .panel-actions.panel-actions {
     width: 100%;
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(calc(var(--kit-field-track-sm) - var(--space-4)), 1fr));
