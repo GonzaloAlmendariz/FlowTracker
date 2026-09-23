@@ -254,7 +254,7 @@ function ExpenseMovements({ doc, monthKey, transactions, categories, onAdd, onEd
     <div className="domain-view" id="expenses-panel" role="tabpanel" aria-label="Movimientos de Gastos">
       <div className="domain-kpis">
         <KpiTile label="Gasto del mes (devengado)" value={factOr(accrual !== 0, formatMoney(accrual, "PEN"))} detail={accrual !== 0 ? (shared ? "todo lo que gastó la casa, lo pagara quien lo pagara" : "débito + consumos a crédito") : soloParaLaCasa ?? (shared ? "La casa aún no registra ningún gasto este mes" : "Aún no registras ningún gasto este mes")} />
-        <KpiTile label="Fijo vs. flexible" value={factOr(accrual !== 0, `${accrual ? Math.round((fixed / accrual) * 100) : 0}% fijo`)} detail={accrual !== 0 ? `${formatMoney(fixed, "PEN")} fijo · ${formatMoney(flexible, "PEN")} flexible` : soloParaLaCasa ? "Los gastos de la casa no entran en tu proporción" : "Sin gastos no hay proporción que repartir"} />
+        <KpiTile label="Fijo vs. variable" value={factOr(accrual !== 0, `${accrual ? Math.round((fixed / accrual) * 100) : 0}% fijo`)} detail={accrual !== 0 ? `${formatMoney(fixed, "PEN")} fijo · ${formatMoney(flexible, "PEN")} flexible` : soloParaLaCasa ? "Los gastos de la casa no entran en tu proporción" : "Sin gastos no hay proporción que repartir"} />
         <KpiTile label="Movimientos" value={String(expenses.length)} detail={paraLaCasa > 0 ? `${paraLaCasa} ${paraLaCasa === 1 ? "es" : "son"} para la casa` : "Gastos registrados este mes"} />
       </div>
       <DomainPanel>
@@ -292,8 +292,8 @@ function ExpenseMovements({ doc, monthKey, transactions, categories, onAdd, onEd
                 <TransactionList transactions={fijos} categories={categories} emptyKind="fixed" emptyLabel="Sin gastos fijos este periodo" emptyDetail="Registra un compromiso estable para distinguirlo de los gastos flexibles." onEdit={onEdit} onDelete={onDelete} showDate />
               </div>
               <div className="expense-group">
-                <span className="card-ledger-title">Gastos flexibles</span>
-                <TransactionList transactions={flexibles} categories={categories} emptyKind="variable" emptyLabel="Sin gastos flexibles este periodo" emptyDetail="Las compras y gastos que cambian de un periodo a otro aparecerán aquí." onEdit={onEdit} onDelete={onDelete} showDate />
+                <span className="card-ledger-title">Gastos variables</span>
+                <TransactionList transactions={flexibles} categories={categories} emptyKind="variable" emptyLabel="Sin gastos variables este periodo" emptyDetail="Las compras y gastos que cambian de un periodo a otro aparecerán aquí." onEdit={onEdit} onDelete={onDelete} showDate />
               </div>
             </>
           )}
