@@ -1,3 +1,4 @@
+import { DetailSheet } from "./TaskPrimitives";
 /* El plan del ciclo: qué esperamos que cueste la casa, cosa por cosa.
  *
  * El catálogo de fijos ya existe —las reglas recurrentes de la casa— y aquí no
@@ -150,8 +151,8 @@ function PlanLine({ line, cycle, currency }: { line: HouseholdPlanReading; cycle
         />
         <strong>{line.label}</strong>
         <span className="household-plan-amount">{formatMoney(line.plannedMinor, currency)}</span>
-        <button type="button" className="button-secondary" onClick={() => setEditing(!editing)} aria-expanded={editing}>
-          {editing ? "Cancelar" : "Ajustar"}
+        <button type="button" className="button-secondary" onClick={() => setEditing(true)} aria-haspopup="dialog">
+          {"Ajustar"}
         </button>
       </div>
       {/* La fecha de pago, y su ausencia con el mismo peso: «con sus fechas de
@@ -166,7 +167,7 @@ function PlanLine({ line, cycle, currency }: { line: HouseholdPlanReading; cycle
           : line.included ? "todavía sin registrar" : "no entra este ciclo"}
         {line.draft && " · propuesto, aún sin confirmar"}
       </p>
-      {editing && (
+      <DetailSheet open={editing} title="Ajustar la partida" onClose={() => setEditing(false)}>
         <form className="household-plan-line-form" onSubmit={submit}>
           <label className={`field ${error ? "is-error" : ""}`}>
             <span>Monto de {line.label}</span>
@@ -175,7 +176,7 @@ function PlanLine({ line, cycle, currency }: { line: HouseholdPlanReading; cycle
           </label>
           <button className="button-primary" type="submit">Guardar</button>
         </form>
-      )}
+      </DetailSheet>
     </li>
   );
 }

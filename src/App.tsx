@@ -20,7 +20,7 @@ import {
   IconTransactions,
   IconWallet, IconHousingCategory, IconExport
 } from "./visual-kit/icons";
-import { Home, HomeSummary, MovementsView, NavDrawer, FloatingAdd, RecurrencesView, type TouchBarItem, type DrawerItem } from "./visual-kit/components";
+import { DetailSheet, Home, HomeSummary, MovementsView, NavDrawer, FloatingAdd, RecurrencesView, type TouchBarItem, type DrawerItem } from "./visual-kit/components";
 // Recharts is heavy and only appears in Análisis › Tendencias, so defer the whole
 // chart library out of the initial (Inicio) paint behind a lazy boundary.
 const AreaChart = lazy(() => import("./visual-kit/charts").then((m) => ({ default: m.AreaChart })));
@@ -2076,11 +2076,11 @@ function ExchangeRateRow({ rate, onChange }: { rate?: ManualFxRate; onChange: (r
   return (
     <>
       <SettingRow icon={IconBalance} title="Tipo de cambio manual" detail={detail}>
-        <button className="button-secondary" type="button" onClick={() => setEditing(!editing)} aria-expanded={editing}>
-          {editing ? "Cerrar" : rate ? "Cambiar" : "Definir"}
+        <button className="button-secondary" type="button" onClick={() => setEditing(true)} aria-haspopup="dialog">
+          {rate ? "Cambiar" : "Definir"}
         </button>
       </SettingRow>
-      {editing && (
+      <DetailSheet open={editing} title="Tipo de cambio" onClose={() => setEditing(false)}>
         <form
           className="inline-category-form panel-form fx-form"
           onSubmit={(event) => { event.preventDefault(); save(); }}
@@ -2113,7 +2113,7 @@ function ExchangeRateRow({ rate, onChange }: { rate?: ManualFxRate; onChange: (r
             >Quitar</button>
           )}
         </form>
-      )}
+      </DetailSheet>
     </>
   );
 }

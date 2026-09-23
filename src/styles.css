@@ -6321,3 +6321,21 @@ html[data-text-zoom="high"] .dialog-actions > span { grid-column: 1; }
    que llevaba cuando se desplegaba en línea (cuadro dentro de cuadro). */
 .detail-body .inline-category-form { margin: 0; padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
 .detail-body .inline-category-form .button-primary { margin-top: var(--space-2); }
+
+/* En su propia pantalla, un formulario va en UNA columna y sus botones a todo
+   el ancho: la distribución en línea (campo y botón lado a lado) era para
+   caber bajo una fila, y aquí sobra el sitio. */
+.detail-body form { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); align-items: start; }
+.detail-body form > * { grid-column: 1 / -1; min-width: 0; }
+.detail-body form .button-primary,
+.detail-body form > .button-secondary,
+.detail-body form .category-edit-actions > button { width: 100%; min-height: var(--kit-touch-target); justify-content: center; }
+.detail-body form .category-edit-actions { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2); }
+@media (max-width: 760px) {
+  /* Cuatro pestañas de nombre largo (Plan) caben a 375 con 16 de aire. */
+  :root[data-theme] .main-content > .compact-subtabs:has(> :nth-child(4)) { gap: var(--space-3); padding-inline: var(--space-3); }
+}
+/* Guardar primero y Cancelar debajo, como las hojas de acción del teléfono. */
+.detail-body form .button-primary { order: 1; }
+.detail-body form > .button-secondary, .detail-body form .category-edit-actions { order: 2; }
+

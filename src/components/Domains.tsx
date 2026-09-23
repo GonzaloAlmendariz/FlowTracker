@@ -206,10 +206,10 @@ export function AccountsView({ doc, profile, profiles = [], household, tab = "re
       {active === "resumen" && <DomainPanel className="accounts-panel">
         <PanelHeading title="Cuentas y billeteras">
           <div className="panel-actions">
-            <button id="new-account" className={`pill-button ${adding ? "" : "primary"}`} onClick={toggleAccountForm}>{adding ? "Cerrar" : <><IconAdd size={15} /> Nueva cuenta</>}</button>
+            <button id="new-account" className={`pill-button ${adding ? "" : "primary"}`} onClick={toggleAccountForm}>{<><IconAdd size={15} /> Nueva cuenta</>}</button>
           </div>
         </PanelHeading>
-        {adding && (
+        <DetailSheet open={adding} title="Nueva cuenta" onClose={() => setAdding(false)}>
           <form className="inline-category-form panel-form account-create-form" onSubmit={submitAccount}>
             <label className={`field ${accountErrors.name ? "is-error" : ""}`}><span>Nombre</span><input autoFocus value={name} onChange={(e) => { setName(e.target.value); setAccountErrors((current) => ({ ...current, name: undefined })); }} placeholder="Ej. Cuenta sueldo" aria-invalid={Boolean(accountErrors.name)} aria-describedby={accountErrors.name ? `${accountFormId}-name-error` : undefined} /><FieldError id={`${accountFormId}-name-error`}>{accountErrors.name}</FieldError></label>
             <label className="field"><span>Banco <small>opcional</small></span><input value={bankName} onChange={(e) => setBankName(e.target.value)} placeholder="Ej. BCP" /></label>
@@ -240,7 +240,7 @@ export function AccountsView({ doc, profile, profiles = [], household, tab = "re
             )}
             <button className="button-primary" type="submit">Crear cuenta</button>
           </form>
-        )}
+        </DetailSheet>
         <div className="panel-body">
           {accounts.length ? (
             <>
@@ -307,13 +307,13 @@ export function AccountsView({ doc, profile, profiles = [], household, tab = "re
       {active === "movimientos" && (
         <DomainPanel className="accounts-panel account-movements-panel">
           <PanelHeading title="Movimientos de tus cuentas">
-            {household && accounts.length >= 1 && <button className={`pill-button ${contributing ? "primary" : ""}`} onClick={() => { setContributing(!contributing); setMoving(false); setAdding(false); setRefunding(false); }}>{contributing ? "Cerrar" : `Aportar a ${household.name}`}</button>}
-            {household && accounts.length >= 1 && <button className={`pill-button ${refunding ? "primary" : ""}`} onClick={() => { setRefunding(!refunding); setMoving(false); setAdding(false); setContributing(false); }}>{refunding ? "Cerrar" : "La casa pagó mi tarjeta"}</button>}
-            {accounts.length >= 2 && <button className={`pill-button ${moving ? "primary" : ""}`} onClick={() => { setMoving(!moving); setAdding(false); setContributing(false); }}>{moving ? "Cerrar" : "Mover dinero"}</button>}
+            {household && accounts.length >= 1 && <button className={`pill-button ${contributing ? "primary" : ""}`} onClick={() => { setContributing(true); setMoving(false); setAdding(false); setRefunding(false); }}>{`Aportar a ${household.name}`}</button>}
+            {household && accounts.length >= 1 && <button className={`pill-button ${refunding ? "primary" : ""}`} onClick={() => { setRefunding(true); setMoving(false); setAdding(false); setContributing(false); }}>{"La casa pagó mi tarjeta"}</button>}
+            {accounts.length >= 2 && <button className={`pill-button ${moving ? "primary" : ""}`} onClick={() => { setMoving(true); setAdding(false); setContributing(false); }}>{"Mover dinero"}</button>}
           </PanelHeading>
-          {contributing && household && <ContributeForm doc={doc} household={household} onDone={() => setContributing(false)} />}
-          {refunding && household && profile && <RefundForm doc={doc} household={household} memberProfileId={profile.id} onDone={() => setRefunding(false)} />}
-          {moving && <MoveMoneyForm doc={doc} onDone={() => setMoving(false)} />}
+          <DetailSheet open={Boolean(contributing && household)} title="Aportar a la casa" onClose={() => setContributing(false)}>{household && <ContributeForm doc={doc} household={household} onDone={() => setContributing(false)} />}</DetailSheet>
+          <DetailSheet open={Boolean(refunding && household && profile)} title="La casa pagó mi tarjeta" onClose={() => setRefunding(false)}>{household && profile && <RefundForm doc={doc} household={household} memberProfileId={profile.id} onDone={() => setRefunding(false)} />}</DetailSheet>
+          <DetailSheet open={moving} title="Mover dinero" onClose={() => setMoving(false)}><MoveMoneyForm doc={doc} onDone={() => setMoving(false)} /></DetailSheet>
           <div className="panel-body">
             <AccountActivity
               activity={activity}
@@ -781,7 +781,8 @@ function InstallmentPlanRow({ plan, household }: { plan: InstallmentPlanView; ho
       {puedeDeclarar && !eligiendo && (
         <button type="button" className="button-secondary" onClick={() => setEligiendo(true)}>Es de la casa</button>
       )}
-      {puedeDeclarar && eligiendo && household && (
+      <DetailSheet open={puedeDeclarar && eligiendo && Boolean(household)} title="Es de la casa" onClose={() => setEligiendo(false)}>
+        {household && (
         <form className="plan-household-form" onSubmit={(event) => {
           event.preventDefault();
           const categoryId = new FormData(event.currentTarget).get("categoria");
@@ -799,7 +800,8 @@ function InstallmentPlanRow({ plan, household }: { plan: InstallmentPlanView; ho
             <button type="submit" className="button-primary">Declararlo</button>
           </div>
         </form>
-      )}
+        )}
+      </DetailSheet>
     </article>
   );
 }
@@ -962,10 +964,10 @@ function CreditSummaryView({ doc, shared = false, monthKey, members = [] }: { do
       <DomainPanel>
         <PanelHeading title={shared ? "Tarjetas" : "Tus tarjetas"}>
           <div className="panel-actions">
-            {!shared && <button id="new-card" className={`pill-button ${adding ? "" : "primary"}`} onClick={() => setAdding(!adding)}>{adding ? "Cerrar" : <><IconAdd size={15} /> Nueva tarjeta</>}</button>}
+            {!shared && <button id="new-card" className={`pill-button ${adding ? "" : "primary"}`} onClick={() => setAdding(true)}>{<><IconAdd size={15} /> Nueva tarjeta</>}</button>}
           </div>
         </PanelHeading>
-        {adding && (
+        <DetailSheet open={adding} title="Nueva tarjeta" onClose={() => setAdding(false)}>
           <form className="inline-category-form panel-form card-create-form" onSubmit={submitCard}>
             <label className={`field ${cardErrors.name ? "is-error" : ""}`}><span>Nombre</span><input autoFocus value={name} onChange={(e) => { setName(e.target.value); setCardErrors((current) => ({ ...current, name: undefined })); }} placeholder="Ej. Visa BCP" aria-invalid={Boolean(cardErrors.name)} aria-describedby={cardErrors.name ? `${cardFormId}-name-error` : undefined} /><FieldError id={`${cardFormId}-name-error`}>{cardErrors.name}</FieldError></label>
             <label className="field"><span>Emisor <small>opcional</small></span><input value={issuer} onChange={(e) => setIssuer(e.target.value)} placeholder="Ej. BCP" /></label>
@@ -980,7 +982,7 @@ function CreditSummaryView({ doc, shared = false, monthKey, members = [] }: { do
             {cardCurrencies !== "PEN" && <label className={`field ${cardErrors.openingDebtUsd ? "is-error" : ""}`}><span>Deuda inicial · USD</span><span className="input-affix"><b>$</b><input inputMode="decimal" value={openingDebtUsd} onChange={(e) => { setOpeningDebtUsd(e.target.value); setCardErrors((current) => ({ ...current, openingDebtUsd: undefined })); }} placeholder="0.00" aria-invalid={Boolean(cardErrors.openingDebtUsd)} aria-describedby={cardErrors.openingDebtUsd ? `${cardFormId}-debt-usd-error` : undefined} /></span><FieldError id={`${cardFormId}-debt-usd-error`}>{cardErrors.openingDebtUsd}</FieldError></label>}
             <button className="button-primary" type="submit">Crear tarjeta</button>
           </form>
-        )}
+        </DetailSheet>
         <div className="panel-body">
           {cards.length ? (
             <div className="card-list">
@@ -1540,10 +1542,10 @@ export function SavingsView({ doc, shared = false }: { doc: ProfileDocument; sha
       <DomainPanel className="savings-panel">
         <PanelHeading title="Metas activas">
           <div className="panel-actions">
-            <button id="new-goal" className={`pill-button ${adding ? "" : "primary"}`} onClick={() => setAdding(!adding)}>{adding ? "Cerrar" : <><IconAdd size={15} /> Nueva meta</>}</button>
+            <button id="new-goal" className={`pill-button ${adding ? "" : "primary"}`} onClick={() => setAdding(true)}>{<><IconAdd size={15} /> Nueva meta</>}</button>
           </div>
         </PanelHeading>
-        {adding && (
+        <DetailSheet open={adding} title="Nueva meta" onClose={() => setAdding(false)}>
           <form className="inline-category-form panel-form goal-create-form" onSubmit={submitGoal}>
             <label className={`field ${goalErrors.name ? "is-error" : ""}`}><span>Nombre</span><input autoFocus value={name} onChange={(e) => { setName(e.target.value); setGoalErrors((current) => ({ ...current, name: undefined })); }} placeholder="Ej. Viaje" aria-invalid={Boolean(goalErrors.name)} aria-describedby={goalErrors.name ? `${goalFormId}-name-error` : undefined} /><FieldError id={`${goalFormId}-name-error`}>{goalErrors.name}</FieldError></label>
             <label className="field"><span>Cómo se fija</span><Select value={targetMode} onChange={(v) => { setTargetMode(v as typeof targetMode); setGoalErrors((current) => ({ ...current, target: undefined, months: undefined })); }} ariaLabel="Cómo se fija la meta" options={[{ value: "fixed", label: "Un monto que tú decides" }, { value: "monthsOfExpenses", label: "Meses de gastos cubiertos" }]} /></label>
@@ -1559,7 +1561,7 @@ export function SavingsView({ doc, shared = false }: { doc: ProfileDocument; sha
             <div className="field"><span>Fecha meta <small>opcional</small></span><DateField value={targetDate} onChange={setTargetDate} ariaLabel="Fecha meta" /></div>
             <button className="button-primary" type="submit">Crear meta</button>
           </form>
-        )}
+        </DetailSheet>
         <div className="panel-body savings-workspace">
           {goals.length ? (
             <>
@@ -1660,10 +1662,10 @@ function GoalRow({ goal, accounts, shared = false }: { goal: ReturnType<typeof g
           valueText={`${goal.percent}% de la meta alcanzado`}
         />
         <strong>{goal.reservedLabel} <small>/ {goal.targetLabel}</small></strong>
-        <div className="goal-row-actions"><button className="row-action" onClick={() => setContributing(!contributing)} aria-label={`Aportar a ${goal.name}`}><IconInflow /></button><button id={`remove-goal-${goal.id}`} className="row-action danger" onClick={() => setConfirmingRemoval(!confirmingRemoval)} aria-label={`Retirar meta ${goal.name}`} aria-expanded={confirmingRemoval}><IconDelete /></button></div>
+        <div className="goal-row-actions"><button className="row-action" onClick={() => setContributing(true)} aria-label={`Aportar a ${goal.name}`}><IconInflow /></button><button id={`remove-goal-${goal.id}`} className="row-action danger" onClick={() => setConfirmingRemoval(!confirmingRemoval)} aria-label={`Retirar meta ${goal.name}`} aria-expanded={confirmingRemoval}><IconDelete /></button></div>
       </article>
       {confirmingRemoval && <InlineDeleteConfirmation ariaLabel={`Confirmar retiro de la meta ${goal.name}`} title="¿Retirar esta meta?" detail={goal.reservedMinor > 0 ? (goal.funding === "earmark" ? `${goal.reservedLabel} se liberará en su cuenta de origen y quedará registrado.` : `${goal.reservedLabel} volverá a sus cuentas de origen. Si este saldo antiguo no tiene origen trazable, se descartará sin inventar una devolución.`) : "La meta se retirará; su historial permanecerá trazable."} confirmLabel={goal.reservedMinor > 0 ? (goal.funding === "earmark" ? "Retirar y liberar" : "Retirar a la fuerza") : "Retirar meta"} onCancel={() => { setConfirmingRemoval(false); window.requestAnimationFrame(() => document.getElementById(`remove-goal-${goal.id}`)?.focus()); }} onConfirm={() => { const removed = store.removeGoal(goal.id, { forceUntraceable: true }); if (removed) setConfirmingRemoval(false); window.requestAnimationFrame(() => document.getElementById(removed ? "new-goal" : `remove-goal-${goal.id}`)?.focus()); }} />}
-      {contributing && (
+      <DetailSheet open={contributing} title={`Aportar a ${goal.name}`} onClose={() => setContributing(false)}>
         <form className="category-edit-form goal-contribution-form" onSubmit={contribute}>
           <label className={`field ${contributionErrors.from ? "is-error" : ""}`}><span>Desde</span><Select value={fromId} onChange={(value) => { setFromId(value); setContributionErrors((current) => ({ ...current, from: undefined })); }} ariaLabel="Cuenta de origen" options={sourceOptions} invalid={Boolean(contributionErrors.from)} describedBy={contributionErrors.from ? `${contributionFormId}-from-error` : undefined} /><FieldError id={`${contributionFormId}-from-error`}>{contributionErrors.from}</FieldError></label>
           <label className={`field ${contributionErrors.amount ? "is-error" : ""}`}><span>{goal.funding === "earmark" ? "Reservar" : "Aportar"}</span><span className="input-affix"><b>{goal.currency === "USD" ? "$" : "S/"}</b><input inputMode="decimal" value={amount} onChange={(e) => { setAmount(e.target.value); setContributionErrors((current) => ({ ...current, amount: undefined })); }} placeholder="0.00" autoFocus aria-invalid={Boolean(contributionErrors.amount)} aria-describedby={contributionErrors.amount ? `${contributionFormId}-amount-error` : undefined} /></span><FieldError id={`${contributionFormId}-amount-error`}>{contributionErrors.amount}</FieldError></label>
@@ -1672,7 +1674,7 @@ function GoalRow({ goal, accounts, shared = false }: { goal: ReturnType<typeof g
             <button className="button-primary" type="submit"><IconAdd size={14} /> {goal.funding === "earmark" ? "Reservar" : "Aportar"}</button>
           </div>
         </form>
-      )}
+      </DetailSheet>
     </div>
   );
 }

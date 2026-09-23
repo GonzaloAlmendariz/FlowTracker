@@ -1,3 +1,4 @@
+import { DetailSheet } from "./TaskPrimitives";
 // Recurrencias: the EXPECTATION layer, separate from the fact. A rule states what
 // repeats — sueldo, alquiler, recibos — so the cash forecast stops being blind to
 // everything except card statements. Rules post no movements on their own; they are
@@ -114,12 +115,12 @@ export function RecurrencesView({ doc, type }: { doc: ProfileDocument; type: Rec
       <DomainPanel>
         <PanelHeading title={`Lo que se repite cada mes`}>
           <div className="panel-actions">
-            <button id={`new-rule-${type}`} className={`pill-button ${adding ? "" : "primary"}`} onClick={() => setAdding(!adding)}>
-              {adding ? "Cerrar" : <><IconAdd size={15} /> Nueva regla</>}
+            <button id={`new-rule-${type}`} className={`pill-button ${adding ? "" : "primary"}`} onClick={() => setAdding(true)}>
+              {<><IconAdd size={15} /> Nueva regla</>}
             </button>
           </div>
         </PanelHeading>
-        {adding && <RuleForm doc={doc} type={type} onDone={() => setAdding(false)} />}
+        <DetailSheet open={adding} title={type === "income" ? "Nuevo ingreso recurrente" : "Nuevo gasto recurrente"} onClose={() => setAdding(false)}><RuleForm doc={doc} type={type} onDone={() => setAdding(false)} /></DetailSheet>
         <div className="panel-body">
           {rules.length ? (
             <div className="rule-list">

@@ -1,3 +1,4 @@
+import { DetailSheet } from "./TaskPrimitives";
 // Crédito › Préstamos (ADR-0008). Non-card debt: amortizing, not revolving. The
 // balance is derived from the opening anchor, accrued interest and the payments
 // actually recorded — never stored — and it is subtracted from net worth, which is
@@ -60,12 +61,12 @@ export function LoansView({ doc }: { doc: ProfileDocument }) {
       <DomainPanel>
         <PanelHeading title="Tus préstamos">
           <div className="panel-actions">
-            <button id="new-loan" className={`pill-button ${adding ? "" : "primary"}`} onClick={() => setAdding(!adding)}>
-              {adding ? "Cerrar" : <><IconAdd size={15} /> Nuevo préstamo</>}
+            <button id="new-loan" className={`pill-button ${adding ? "" : "primary"}`} onClick={() => setAdding(true)}>
+              {<><IconAdd size={15} /> Nuevo préstamo</>}
             </button>
           </div>
         </PanelHeading>
-        {adding && <LoanForm onDone={() => setAdding(false)} />}
+        <DetailSheet open={adding} title="Nuevo préstamo" onClose={() => setAdding(false)}><LoanForm onDone={() => setAdding(false)} /></DetailSheet>
         <div className="panel-body">
           {readings.length ? (
             <div className="loan-list">
@@ -120,10 +121,10 @@ function LoanRow({ doc, loan, reading }: { doc: ProfileDocument; loan: NonNullab
         <div><dt>Pagado</dt><dd>{formatMoney(reading.paidMinor, loan.currency)}</dd></div>
       </dl>
       <footer className="loan-actions">
-        <button className="button-secondary" onClick={() => setPaying(!paying)} aria-expanded={paying}>{paying ? "Cerrar" : "Registrar pago"}</button>
+        <button className="button-secondary" onClick={() => setPaying(true)} aria-haspopup="dialog">{"Registrar pago"}</button>
         <button id={`remove-loan-${loan.id}`} className="row-action" onClick={() => setConfirming(true)} aria-label={`Retirar ${loan.name}`}><IconDelete size={15} /></button>
       </footer>
-      {paying && <LoanPaymentForm doc={doc} loan={loan} onDone={() => setPaying(false)} />}
+      <DetailSheet open={paying} title={`Pagar ${loan.name}`} onClose={() => setPaying(false)}><LoanPaymentForm doc={doc} loan={loan} onDone={() => setPaying(false)} /></DetailSheet>
       {confirming && (
         <InlineDeleteConfirmation
           ariaLabel={`Confirmar retiro de ${loan.name}`}

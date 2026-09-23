@@ -1,3 +1,4 @@
+import { DetailSheet } from "./TaskPrimitives";
 import { useEffect, useId, useMemo, useState } from "react";
 import { store } from "../state/useStore";
 import { TransactionList } from "./TransactionList";
@@ -127,15 +128,15 @@ function SourceEditor({ doc }: { doc: ProfileDocument }) {
   };
   return (
     <div className="source-taxonomy">
-      <div className="planner-toolbar"><button id="new-income-source" className={`pill-button ${adding ? "" : "primary"}`} onClick={() => setAdding(!adding)}>{adding ? "Cerrar" : <><IconAdd size={15} /> Nueva categoría o subcategoría</>}</button></div>
-      {adding && (
+      <div className="planner-toolbar"><button id="new-income-source" className={`pill-button ${adding ? "" : "primary"}`} onClick={() => setAdding(true)}>{<><IconAdd size={15} /> Nueva categoría o subcategoría</>}</button></div>
+      <DetailSheet open={adding} title="Nueva fuente de ingreso" onClose={() => setAdding(false)}>
         <form className="inline-category-form source-editor-form panel-form" onSubmit={submit}>
           <label className={`field ${nameError ? "is-error" : ""}`}><span>Nombre</span><input autoFocus value={name} onChange={(e) => { setName(e.target.value); setNameError(undefined); }} placeholder="Ej. Alquiler" aria-invalid={Boolean(nameError)} aria-describedby={nameError ? `${formId}-name-error` : undefined} /><FieldError id={`${formId}-name-error`}>{nameError}</FieldError></label>
           <EmojiField value={emoji} onChange={setEmoji} />
           <label className="field"><span>Categoría padre <small>opcional</small></span><Select value={parentId} onChange={setParentId} ariaLabel="Categoría de ingreso padre" options={[{ value: "", label: "Categoría principal" }, ...sources.filter((source) => !source.parentId).map((source) => ({ value: source.id, label: source.name }))]} /></label>
           <button className="button-primary" type="submit">Crear fuente</button>
         </form>
-      )}
+      </DetailSheet>
       <div className="source-list">
         {sources.filter((source) => !source.parentId).map((source) => <div className="planner-group" key={source.id}><SourceRow source={source} sources={sources} usos={usos.get(source.id) ?? 0} /><div className="category-plan-list">{sources.filter((child) => child.parentId === source.id).map((child) => <SourceRow key={child.id} source={child} sources={sources} usos={usos.get(child.id) ?? 0} child />)}</div></div>)}
       </div>
@@ -176,9 +177,9 @@ function SourceRow({ source, sources, usos, child = false }: { source: IncomeSou
       <article className={`source-editor-row ${child ? "is-child" : ""}`}>
         <span className="transaction-icon" style={{ color: colorVar(source.colorRole ?? "income") }}>{source.emoji ? <span aria-hidden="true">{source.emoji}</span> : <Icon />}</span>
         <div><strong>{source.name}</strong><span>{usos === 0 ? "Sin movimientos todavía" : `${usos} ${usos === 1 ? "movimiento" : "movimientos"}`}</span></div>
-        <button className="row-action" onClick={() => setEditing(!editing)} aria-label={`Editar ${source.name}`} aria-expanded={editing}><IconTune /></button>
+        <button className="row-action" onClick={() => setEditing(true)} aria-label={`Editar ${source.name}`} aria-haspopup="dialog"><IconTune /></button>
       </article>
-      {editing && (
+      <DetailSheet open={editing} title={`Editar ${source.name}`} onClose={() => setEditing(false)}>
         <form className="category-edit-form source-editor-form" onSubmit={save}>
           <label className={`field ${nameError ? "is-error" : ""}`}><span>Nombre</span><input value={name} onChange={(e) => { setName(e.target.value); setNameError(undefined); }} autoFocus aria-invalid={Boolean(nameError)} aria-describedby={nameError ? `${formId}-name-error` : undefined} /><FieldError id={`${formId}-name-error`}>{nameError}</FieldError></label>
           <EmojiField value={emoji} onChange={setEmoji} />
@@ -189,7 +190,7 @@ function SourceRow({ source, sources, usos, child = false }: { source: IncomeSou
             <button id={`remove-source-${source.id}`} className="button-danger" type="button" onClick={() => setPendingRemoval(!pendingRemoval)} aria-expanded={pendingRemoval}><IconDelete /> Retirar</button>
           </div>
         </form>
-      )}
+      </DetailSheet>
       {pendingRemoval && <InlineDeleteConfirmation ariaLabel={`Confirmar retiro de ${source.name}`} title="¿Retirar esta categoría de ingreso?" detail="Solo puede retirarse si no tiene movimientos, recurrencias ni subcategorías asociadas." confirmLabel="Retirar categoría" onCancel={() => { setPendingRemoval(false); window.requestAnimationFrame(() => document.getElementById(`remove-source-${source.id}`)?.focus()); }} onConfirm={() => { const removed = store.removeIncomeSource(source.id); if (removed) setPendingRemoval(false); window.requestAnimationFrame(() => document.getElementById(removed ? "new-income-source" : `remove-source-${source.id}`)?.focus()); }} />}
     </div>
   );
