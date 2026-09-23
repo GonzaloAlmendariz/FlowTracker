@@ -6339,3 +6339,18 @@ html[data-text-zoom="high"] .dialog-actions > span { grid-column: 1; }
 .detail-body form .button-primary { order: 1; }
 .detail-body form > .button-secondary, .detail-body form .category-edit-actions { order: 2; }
 
+/* Plan › Presupuesto: el bloque del ciclo y la lista por grupo. */
+.plan-budget { display: grid; gap: var(--space-4); }
+.plan-group { border-left: var(--stroke-signature) solid var(--group-hue, var(--color-line-subtle)); }
+.plan-group-head { width: 100%; display: grid; grid-template-columns: minmax(0, 1fr) auto; row-gap: var(--space-2); align-items: center; padding: var(--space-4) var(--space-5); border: 0; border-bottom: 1px solid var(--color-line-subtle); background: transparent; color: var(--color-ink-primary); text-align: start; font: inherit; cursor: pointer; }
+.plan-group-name { display: inline-flex; align-items: center; gap: var(--space-2); font: 640 var(--text-section) var(--font-display); }
+.plan-group-figure { display: grid; justify-items: end; gap: 2px; }
+.plan-group-figure strong { font: 640 var(--text-body) var(--font-display); font-variant-numeric: tabular-nums; }
+.plan-group-figure small { color: var(--color-ink-muted); font-size: var(--text-foot); }
+.plan-group-bar { grid-column: 1 / -1; height: var(--space-2); border-radius: var(--radius-round); background: color-mix(in srgb, var(--color-ink-primary) 8%, transparent); overflow: hidden; display: flex; }
+.plan-group-bar > span { height: 100%; border-radius: var(--radius-round); background: var(--group-hue, var(--color-accent-olive)); }
+.plan-group-bar > span.is-over { background: var(--tone-bad-fill); }
+.plan-budget-movements { display: grid; gap: var(--space-2); }
+.plan-budget-movements h3 { margin: 0; }
+@media (max-width: 760px) { .plan-group-head { padding: var(--space-4); } }
+
