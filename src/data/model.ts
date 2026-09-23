@@ -283,6 +283,11 @@ export interface Account extends Versioned {
 export interface CreditCard extends Versioned {
   name: string;
   issuerName?: string;
+  /** La abreviatura del distintivo (hasta tres letras), la que se lee sobre el
+   *  color de la tarjeta en Próximos pagos. Sin ella, las iniciales del banco.
+   *  Gonzalo, 2026-09-22: «el editor de tarjeta permite definir una
+   *  abreviación de hasta tres letras». */
+  shortLabel?: string;
   currency: string; // default consumption lane; legacy cards use this as their only currency
   currencies?: string[]; // currencies in which consumption, debt, and payment are recorded
   creditLineCurrency?: string; // contractual currency of the one shared credit line; defaults to `currency`

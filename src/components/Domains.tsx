@@ -1,3 +1,4 @@
+import { issuerMonogram } from "./TaskPrimitives";
 import { Suspense, lazy, useId, useMemo, useState, type CSSProperties } from "react";
 import { store } from "../state/useStore";
 import { accountActivityViews, accountLiquidityViews, accountViews, cardViews, commitmentsView, creditCostViews, goalCurrencySummaries, goalViews, netWorthView, overcommitViews, type AccountActivityView, type CreditCostView, type InstallmentPlanView, creditCalendarView} from "../state/views";
@@ -814,6 +815,7 @@ function CreditSummaryView({ doc, shared = false, monthKey, members = [] }: { do
   const [adding, setAdding] = useState(false);
   const [name, setName] = useState("");
   const [issuer, setIssuer] = useState("");
+  const [shortLabel, setShortLabel] = useState("");
   const [cardCurrencies, setCardCurrencies] = useState<"PEN_USD" | "PEN" | "USD">("PEN_USD");
   const [lineCurrency, setLineCurrency] = useState<"PEN" | "USD">("USD");
   const [limit, setLimit] = useState("");
@@ -848,6 +850,7 @@ function CreditSummaryView({ doc, shared = false, monthKey, members = [] }: { do
     const saved = store.upsertCard({
       name: name.trim(),
       issuerName: issuer.trim() || undefined,
+      shortLabel,
       currency: currencies[0],
       currencies,
       creditLineCurrency: lineCurrency,
@@ -862,7 +865,7 @@ function CreditSummaryView({ doc, shared = false, monthKey, members = [] }: { do
       setCardErrors({ name: store.getSnapshot().notice?.message ?? "No se pudo guardar la tarjeta." });
       return;
     }
-    setName(""); setIssuer(""); setLimit(""); setOpeningDebt(""); setOpeningDebtUsd(""); setCardErrors({}); setAdding(false);
+    setName(""); setIssuer(""); setShortLabel(""); setLimit(""); setOpeningDebt(""); setOpeningDebtUsd(""); setCardErrors({}); setAdding(false);
   };
 
   const currencies = [...new Set(cards.flatMap((card) => card.currencyLanes.map((lane) => lane.currency)))];
@@ -966,6 +969,7 @@ function CreditSummaryView({ doc, shared = false, monthKey, members = [] }: { do
           <form className="inline-category-form panel-form card-create-form" onSubmit={submitCard}>
             <label className={`field ${cardErrors.name ? "is-error" : ""}`}><span>Nombre</span><input autoFocus value={name} onChange={(e) => { setName(e.target.value); setCardErrors((current) => ({ ...current, name: undefined })); }} placeholder="Ej. Visa BCP" aria-invalid={Boolean(cardErrors.name)} aria-describedby={cardErrors.name ? `${cardFormId}-name-error` : undefined} /><FieldError id={`${cardFormId}-name-error`}>{cardErrors.name}</FieldError></label>
             <label className="field"><span>Emisor <small>opcional</small></span><input value={issuer} onChange={(e) => setIssuer(e.target.value)} placeholder="Ej. BCP" /></label>
+            <label className="field"><span>Abreviatura <small>hasta 3 letras</small></span><input value={shortLabel} maxLength={3} autoCapitalize="characters" onChange={(e) => setShortLabel(e.target.value.toLocaleUpperCase("es-PE"))} placeholder={issuerMonogram(issuer, name)} aria-describedby={`${cardFormId}-short-hint`} /><small id={`${cardFormId}-short-hint`} className="field-hint">Se lee sobre el color de la tarjeta en tus pagos.</small></label>
             <div className="field field-wide"><span>Cómo funciona</span><p className="card-ledger-hint">Una sola línea se comparte entre todos los consumos. La deuda y cada pago permanecen en la moneda en que consumiste.</p></div>
             <label className="field"><span>Monedas de consumo</span><Select value={cardCurrencies} onChange={(value) => { setCardCurrencies(value as "PEN_USD" | "PEN" | "USD"); setCardErrors({}); }} ariaLabel="Monedas de consumo de la tarjeta" options={[{ value: "PEN_USD", label: "Soles y dólares" }, { value: "PEN", label: "Solo soles" }, { value: "USD", label: "Solo dólares" }]} /></label>
             <label className="field"><span>Moneda de la línea</span><Select value={lineCurrency} onChange={(value) => { setLineCurrency(value as "PEN" | "USD"); setCardErrors((current) => ({ ...current, limit: undefined })); }} ariaLabel="Moneda de la línea compartida" options={[{ value: "USD", label: "Dólares (USD)" }, { value: "PEN", label: "Soles (PEN)" }]} /></label>
@@ -1023,6 +1027,7 @@ function CreditCardRow({ doc, card }: { doc: ProfileDocument; card: ReturnType<t
   const [newCurrencyDebt, setNewCurrencyDebt] = useState("");
   const [editingLine, setEditingLine] = useState(false);
   const [annualRate, setAnnualRate] = useState("");
+  const [lineShortLabel, setLineShortLabel] = useState("");
   const [minimumPercent, setMinimumPercent] = useState("");
   const [rateError, setRateError] = useState<string | undefined>(undefined);
   const [sharedLineCurrency, setSharedLineCurrency] = useState(card.lineCurrency);
@@ -1109,6 +1114,7 @@ function CreditCardRow({ doc, card }: { doc: ProfileDocument; card: ReturnType<t
     setSharedLineCurrency(card.lineCurrency);
     setSharedLineAmount((card.limitMinor / 100).toFixed(2));
     setAnnualRate(source?.annualRatePercent != null ? String(source.annualRatePercent) : "");
+    setLineShortLabel(source?.shortLabel ?? "");
     setMinimumPercent(source?.minimumPaymentPercent != null ? String(source.minimumPaymentPercent) : "");
     setRateError(undefined);
     setSharedLineError(undefined);
@@ -1146,7 +1152,8 @@ function CreditCardRow({ doc, card }: { doc: ProfileDocument; card: ReturnType<t
       creditLimitMinor: limitMinor,
       creditLimitsMinor: undefined,
       annualRatePercent: rate,
-      minimumPaymentPercent: minimum
+      minimumPaymentPercent: minimum,
+      shortLabel: lineShortLabel
     });
     if (!saved) {
       setSharedLineError(store.getSnapshot().notice?.message ?? "No se pudo guardar la línea compartida.");
@@ -1323,6 +1330,7 @@ function CreditCardRow({ doc, card }: { doc: ProfileDocument; card: ReturnType<t
           <label className={`field ${sharedLineError ? "is-error" : ""}`}><span>Monto de la línea · {sharedLineCurrency}</span><span className="input-affix"><b>{sharedLineCurrency === "USD" ? "$" : "S/"}</b><input inputMode="decimal" value={sharedLineAmount} onChange={(event) => { setSharedLineAmount(event.target.value); setSharedLineError(undefined); }} placeholder="0.00" aria-invalid={Boolean(sharedLineError)} aria-describedby={sharedLineError ? `${paymentFormId}-shared-line-error` : undefined} /></span><FieldError id={`${paymentFormId}-shared-line-error`}>{sharedLineError}</FieldError></label>
           <label className="field"><span>TEA <small>opcional</small></span><span className="input-affix"><input inputMode="decimal" value={annualRate} onChange={(event) => { setAnnualRate(event.target.value); setRateError(undefined); }} placeholder="89.9" aria-label={`Tasa efectiva anual de ${card.name}`} /><b>%</b></span></label>
           <label className={`field ${rateError ? "is-error" : ""}`}><span>Pago mínimo <small>opcional</small></span><span className="input-affix"><input inputMode="decimal" value={minimumPercent} onChange={(event) => { setMinimumPercent(event.target.value); setRateError(undefined); }} placeholder="5" aria-label={`Pago mínimo de ${card.name} como porcentaje`} aria-invalid={Boolean(rateError)} aria-describedby={rateError ? `${paymentFormId}-rate-error` : undefined} /><b>%</b></span><FieldError id={`${paymentFormId}-rate-error`}>{rateError}</FieldError></label>
+          <label className="field"><span>Abreviatura <small>hasta 3 letras</small></span><input value={lineShortLabel} maxLength={3} autoCapitalize="characters" onChange={(event) => setLineShortLabel(event.target.value.toLocaleUpperCase("es-PE"))} placeholder={issuerMonogram(card.issuerName, card.name)} aria-label={`Abreviatura de ${card.name}, hasta tres letras`} /></label>
           <button className="button-primary" type="submit">Guardar línea compartida</button>
         </form>
       )}

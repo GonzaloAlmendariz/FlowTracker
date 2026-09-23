@@ -77,3 +77,13 @@ describe("markReviewed", () => {
     expect(s.getSnapshot().document.movements[0].reviewedAt).toBeUndefined();
   });
 });
+
+describe("abreviatura de la tarjeta", () => {
+  it("se guarda en mayúsculas y hasta tres letras; vacía vuelve a las iniciales", () => {
+    const s = freshStore();
+    expect(s.upsertCard({ id: "c1", name: "Visa Oro", currency: "PEN", issuerName: "Scotiabank", shortLabel: " sco tia " } as never)).toBe(true);
+    expect(s.getSnapshot().document.creditCards.find((c) => c.id === "c1")?.shortLabel).toBe("SCO");
+    s.upsertCard({ id: "c1", name: "Visa Oro", currency: "PEN", shortLabel: "" });
+    expect(s.getSnapshot().document.creditCards.find((c) => c.id === "c1")?.shortLabel).toBeUndefined();
+  });
+});
