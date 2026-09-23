@@ -2485,6 +2485,11 @@ button svg,
 @media (max-width: 520px) {
   .compact-subtabs { scroll-padding-inline: var(--space-2); }
   .overview-grid { gap: var(--space-3); }
+  /* Título y selector de mes comparten fila sólo si caben. «Movimientos» con
+     «Septiembre 2026» pedía 411 px en un teléfono de 390: la flecha del mes
+     siguiente quedaba cortada y sólo el `overflow: clip` lo escondía. Con
+     `wrap` el selector baja a su propia línea, alineado a la derecha. */
+  .page-intro { flex-wrap: wrap; row-gap: var(--space-2); }
   .page-intro .month-selector { width: auto; max-width: 58vw; margin-left: auto; font-size: inherit; }
   .page-intro .month-step { flex: 0 0 var(--control-height); width: var(--control-height); }
   .page-intro .month-label { min-width: 0; max-width: 34vw; padding-inline: var(--space-2); }
