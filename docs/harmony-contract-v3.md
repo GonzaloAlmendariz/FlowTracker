@@ -920,3 +920,77 @@ que 480 px no aloja el gráfico a 1366 px, la directiva vuelve aquí.
 | Solapes del contenido final con la barra | 0 |
 | Scrollers dentro de un detalle | = 1 |
 | Desplazamiento de la barra Más o del detalle con movimiento reducido | 0 px |
+
+## §V3.18 Enmienda — panel lateral desde el avatar y botón flotante (contrato 4.1.0)
+
+```
+Contract: FlowTracker Harmony Contract
+Version:  4.1.0                 Amends: §V3.17.2 (barra de destinos y barra Más), §V3.17.7 MUST 1–3
+Baseline: identity 4.1.0 · sha256:4ffb511f…e438 · decision-drawer-and-floating-add-2026-09-22
+Status:   Mode A — dirigido 2026-09-22. Mode B pendiente del build de F3.
+```
+
+Gonzalo mostró cómo lo resuelve X: *«los elementos están en un comprimido al
+lado y los tabs principales abajo»*. La barra Más de §V3.17.2 se retira. Todo lo
+demás de §V3.17 sigue vinculante.
+
+### Barra de destinos (teléfono, < 760 px) — reemplaza §V3.17.2
+
+| Medida | Valor | Por qué |
+| --- | --- | --- |
+| Lugares | **4**, columnas iguales (`repeat(4, 1fr)`) | Inicio, Movimientos, Plan, Deudas; sólo ícono, así que la repetición es exacta |
+| Alto | `--kit-touch-nav-height` (64 px) | sin cambio |
+| Forma | flotante, `--space-3` a los lados, abajo `max(--space-2, env(safe-area-inset-bottom))`, `--radius-round` | sin cambio |
+| Ícono | `--space-6` (24 px); trazo 1.5 px en reposo, **2 px** el activo | sin rótulo visible, el ícono es la lectura entera y necesita más cuerpo que los 20 del riel |
+| Indicador del activo | píldora de 56 × 32 px (14·4 × 8·4), `--radius-round`, tras el ícono | la diferencia es de FORMA, no sólo de color (condición de la identidad) |
+| Nombre | sólo accesible (`aria-label`), más `aria-current="page"` en el activo | pedido explícito: «estos últimos como íconos» |
+| Objetivo táctil | la columna entera, ≥ 44 × 44 | WCAG 2.5.8 |
+
+### Botón flotante de Añadir
+
+| Medida | Valor |
+| --- | --- |
+| Tamaño | 56 × 56 px (14·4), `--radius-round`, ícono `IconAdd` de 24 px |
+| Posición | fija; derecha `--space-4`; abajo, el borde superior de la barra + `--space-3` |
+| Capa | `--kit-layer-floating-add: 31`, justo sobre la barra (30) y bajo los popovers |
+| Superficie | la del botón primario de la identidad, con `--shadow-high` |
+| Reserva | el `padding-bottom` del contenido suma barra + separación + botón + `--space-3`; ninguna última fila queda bajo el botón |
+| Con un detalle o un diálogo abierto | no se muestra |
+
+### Panel lateral del avatar
+
+| Medida | Valor | Por qué |
+| --- | --- | --- |
+| Origen | el avatar, arriba a la izquierda de la barra superior | el lugar conocido del perfil y del cambio de espacio |
+| Ancho | `min(calc(100vw - --space-10), 320px)` | deja 64 px de la pantalla a la vista, así se lee como algo que se abrió sobre ella |
+| Alto | `100dvh`, respeta las zonas seguras superior e inferior | |
+| Cabecera | avatar 48 px, nombre (`--text-section` 620), debajo el cambio de espacio como segmentado Personal / Casa | lo que antes abría el avatar sigue aquí, arriba |
+| Filas | 52 px de alto, ícono de 24 + nombre `--text-section` 600, `--space-4` entre ícono y nombre | objetivo ≥ 44, lectura de lista |
+| Pie | separador de 1 px y luego Ajustes, anclado abajo (`margin-top: auto`) | como Settings en la referencia |
+| Velo | `color-mix(ink-primary 40 %)`; tocarlo cierra | |
+| Movimiento | `translateX(-100%) → 0` en `--motion-panel`, `ease-out`; con movimiento reducido, sólo opacidad | |
+| Cierre | elegir, velo, «atrás», Esc, o arrastrar a la izquierda (el arrastre tiene su alternativa de un toque: el velo) | WCAG 2.5.7 |
+| Capa | `--kit-layer-mobile-navigation` (80) | |
+| Foco | al abrir, al nombre; atrapado; al cerrar, vuelve al avatar | |
+
+### Barra superior (teléfono)
+
+Avatar a la izquierda (abre el panel), marca al centro, nada a la derecha: Añadir
+bajó al botón flotante y el cambio de espacio vive en el panel. Alto
+`--kit-chrome-compact-height` (52 px).
+
+### MUST 1–3 de §V3.17.7, reemplazados
+
+1. **Cuatro y sólo cuatro** lugares en la barra de destinos, en los dos perfiles.
+2. Cada lugar tiene nombre accesible; el activo lleva `aria-current="page"` y el indicador de forma.
+3. La barra nunca desborda a 320 px, y el botón flotante nunca tapa la última fila de una ruta (medido con la página al fondo).
+
+### Builder brief B → `build-branded-react-app` (adenda)
+
+```
+1.  --kit-layer-floating-add: 31 en styles.css.
+2.  La barra de 4 íconos, el botón flotante y el panel del avatar según §V3.18;
+    el ProfileHub que hoy abre el avatar pasa a ser la cabecera del panel.
+3.  Gates: 4 lugares, nombres accesibles, indicador del activo, botón que no
+    tapa, panel con foco atrapado y cierre por velo/Esc/atrás.
+```
