@@ -434,6 +434,12 @@ export interface RecurringRule extends Versioned {
   autoPost?: boolean;
   startDate: string;
   endDate?: string;
+  /** Fechas de vencimiento que alguien dio por cerradas SIN registrar gasto:
+   *  «este mes no tocaba», o se pagó por fuera y no se quiere anotar. Una
+   *  regla no postea nada sola, así que cada fecha espera una confirmación —el
+   *  gasto registrado o esta marca— y mientras no la tenga se avisa como
+   *  atrasada. Opcional y aditivo: `SCHEMA_VERSION` no cambia. */
+  skippedDates?: string[];
 }
 
 export interface Profile {

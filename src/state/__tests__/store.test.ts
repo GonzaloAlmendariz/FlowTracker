@@ -1931,3 +1931,37 @@ describe("unas cuotas de apertura se declaran de la casa", () => {
     expect(store.getSnapshot().notice?.message).toMatch(/ya están declaradas/);
   });
 });
+
+describe("omitir una fecha de un gasto fijo", () => {
+  const conRegla = () => {
+    const store = freshStore();
+    const doc = store.getSnapshot().document;
+    const cuenta = doc.accounts.find((a) => a.deletedAt == null)!;
+    const categoria = doc.categories.find((c) => c.deletedAt == null && !c.archived)!;
+    store.upsertRecurringRule({ label: "Agua", type: "expense", amountMinor: 7000, cadence: "monthly", dueDay: 20, startDate: "2026-09-01", categoryId: categoria.id, paymentMethod: "debit", accountId: cuenta.id });
+    const regla = store.getSnapshot().document.recurringRules.at(-1)!;
+    return { store, regla };
+  };
+
+  it("la marca como confirmada sin escribir ningún gasto", () => {
+    const { store, regla } = conRegla();
+    const antes = store.getSnapshot().document.movements.length;
+    expect(store.skipRecurrence({ ruleId: regla.id, date: "2026-09-20" })).toBe(true);
+    const doc = store.getSnapshot().document;
+    expect(doc.recurringRules.find((r) => r.id === regla.id)?.skippedDates).toEqual(["2026-09-20"]);
+    expect(doc.movements).toHaveLength(antes);
+  });
+
+  it("no la omite dos veces", () => {
+    const { store, regla } = conRegla();
+    store.skipRecurrence({ ruleId: regla.id, date: "2026-09-20" });
+    expect(store.skipRecurrence({ ruleId: regla.id, date: "2026-09-20" })).toBe(false);
+  });
+
+  it("editar la regla no borra lo omitido", () => {
+    const { store, regla } = conRegla();
+    store.skipRecurrence({ ruleId: regla.id, date: "2026-09-20" });
+    store.upsertRecurringRule({ id: regla.id, label: "Agua potable", type: "expense" });
+    expect(store.getSnapshot().document.recurringRules.find((r) => r.id === regla.id)?.skippedDates).toEqual(["2026-09-20"]);
+  });
+});

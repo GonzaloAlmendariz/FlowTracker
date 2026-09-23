@@ -71,7 +71,7 @@ describe("un vencimiento no se anuncia si ya está registrado en el ciclo", () =
     accounts: [{ id: "comun", name: "Común", kind: "bank", liquidity: "sueldo", currency: "PEN", openingBalanceMinor: 0, openingAsOf: "2026-01-01", colorRole: "savings", iconKey: "bank", holderProfileIds: ["yo"], updatedAt: now }],
     recurringRules: [{ id: "r-antonia", label: "Comida de Antonia", type: "expense", amountMinor: 8900,
       cadence: "monthly", dueDay: 10, categoryId: "h-antonia", accountId: "comun",
-      paymentMethod: "debit", behavior: "fixed", startDate: "2026-01-01", updatedAt: now }],
+      paymentMethod: "debit", behavior: "fixed", startDate: "2026-09-01", updatedAt: now }],
     movements,
     preferences: { motion: true, compact: false, startDayOfMonth: startDay, updatedAt: now },
     meta: { updatedAt: now, schemaVersion: 3 }

@@ -59,8 +59,10 @@ Gates al cerrar: `npm test` **582/582** · `qa:house` · `qa:a11y` · `qa:behavi
 
 ## C · Deuda técnica que dejé anotada
 
-- [ ] **`materializeDueRecurringExpenses` está probado pero sin cablear** (venía de antes).
-      Ahora que los avisos de vencimiento existen, cierra un círculo natural.
+- [x] **`materializeDueRecurringExpenses` está probado pero sin cablear** — decidido
+      (Gonzalo, 2026-09-23): los gastos fijos NO se registran solos; cada fecha pide
+      confirmación —registrar el gasto u «Omitir esta fecha»— y mientras no la tenga se
+      avisa como atrasada, sin callarse a los 14 días (`upcomingDues`, `skipRecurrence`).
 - [x] **Pruebas de accesibilidad propias del hogar** — hechas (`4b04462`). Trece nuevas
       (117 en total): las tres pestañas de Hogar, sus paneles con nombre, y los botones
       de «fue aporte de…» con nombres accesibles distintos entre sí.
