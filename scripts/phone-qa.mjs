@@ -57,7 +57,7 @@ const PHONES = [320, 390, 430]; // SE, 15, 15 Pro Max
    tarea. Los viejos siguen resolviendo —lo prueba navigation.test.ts—, pero el
    barrido recorre los de ahora, uno por pestaña, para que ninguna quede sin
    vigilancia (scripts/cobertura.mjs). */
-const ROUTES = ["#inicio/gasto", "#inicio/ingreso", "#inicio/calendario",
+const ROUTES = ["#inicio/resumen", "#inicio/gasto", "#inicio/ingreso", "#inicio/calendario",
   "#movimientos/todos", "#movimientos/gastos", "#movimientos/ingresos",
   "#plan/presupuesto", "#plan/categorias", "#plan/recurrentes", "#plan/metas",
   "#deudas/tarjetas", "#deudas/cuotas", "#deudas/prestamos",
