@@ -6324,6 +6324,16 @@ html[data-text-zoom="high"] .dialog-actions > span { grid-column: 1; }
   .summary-stats strong { font-size: var(--text-body); }
   .scope-chips { margin-inline: calc(-1 * var(--space-4)); padding-inline: var(--space-4); }
 }
+/* En el teléfono, Tienes · Debes · Neto van en filas: en tres columnas de
+   ~100 px «S/ 24,264.90» no cabía y `overflow-wrap: anywhere` la partía en
+   «S/ 24,264.9» + «0», que se lee como otra cifra. En fila, la etiqueta a la
+   izquierda y el monto entero a la derecha, sin partirse nunca. */
+@media (max-width: 520px) {
+  .summary-stats { grid-template-columns: minmax(0, 1fr); gap: var(--space-2); }
+  .summary-stats > div { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); }
+  .summary-stats > div + div { padding-top: var(--space-2); border-top: 1px solid var(--color-line-subtle); }
+  .summary-stats strong { font-size: var(--text-section); white-space: nowrap; overflow-wrap: normal; }
+}
 
 /* Distintivo del banco: iniciales sobre el color de la tarjeta. */
 .issuer-badge { width: var(--space-8); height: calc(var(--space-6) + 2px); display: grid; place-items: center; border-radius: 6px; background: linear-gradient(135deg, color-mix(in srgb, white 18%, var(--badge-bg)), var(--badge-bg)); color: var(--badge-on); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-ink-primary) 10%, transparent); font: 750 var(--text-foot) var(--font-display); letter-spacing: .02em; }
