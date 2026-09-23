@@ -64,14 +64,14 @@ export function RecurrencesView({ doc, type }: { doc: ProfileDocument; type: Rec
     : [];
 
   return (
-    <div className="domain-view" id={panelId} role="tabpanel" aria-label={`Recurrentes de ${type === "income" ? "Ingresos" : "Gastos"}`}>
+    <div className="domain-view" id={panelId} role="tabpanel" aria-label={type === "income" ? "Ingresos fijos" : "Gastos fijos"}>
       <div className="domain-kpis">
         <KpiTile
-          label={`${type === "income" ? "Ingreso" : "Gasto"} recurrente`}
+          label={type === "income" ? "Ingresos fijos al mes" : "Gastos fijos al mes"}
           value={factOr(rules.length > 0, formatMoney(monthlyTotal, summaryCurrency))}
-          detail={!rules.length ? "Sin reglas no hay equivalente que calcular"
-            : resumen.countedRules === resumen.totalRules ? "Equivalente mensual de todas tus reglas"
-            : `Equivalente mensual de ${resumen.countedRules} de ${resumen.totalRules} reglas; sólo las de ${summaryCurrency}`}
+          detail={!rules.length ? "Todavía no hay nada que sumar"
+            : resumen.countedRules === resumen.totalRules ? "Equivalente al mes"
+            : `Equivalente al mes de ${resumen.countedRules} de ${resumen.totalRules}; sólo los de ${summaryCurrency}`}
         />
         {/* «Se repiten sin que las registres» prometía que la app postea
             sola, y NO lo hace: `materializeDueRecurringExpenses` existe y
@@ -113,14 +113,14 @@ export function RecurrencesView({ doc, type }: { doc: ProfileDocument; type: Rec
       />
 
       <DomainPanel>
-        <PanelHeading title={`Lo que se repite cada mes`}>
+        <PanelHeading title={type === "income" ? "Ingresos fijos" : "Gastos fijos"}>
           <div className="panel-actions">
             <button id={`new-rule-${type}`} className={`pill-button ${adding ? "" : "primary"}`} onClick={() => setAdding(true)}>
-              {<><IconAdd size={15} /> Nueva regla</>}
+              <><IconAdd size={15} /> {type === "income" ? "Nuevo ingreso fijo" : "Nuevo gasto fijo"}</>
             </button>
           </div>
         </PanelHeading>
-        <DetailSheet open={adding} title={type === "income" ? "Nuevo ingreso recurrente" : "Nuevo gasto recurrente"} onClose={() => setAdding(false)}><RuleForm doc={doc} type={type} onDone={() => setAdding(false)} /></DetailSheet>
+        <DetailSheet open={adding} title={type === "income" ? "Nuevo ingreso fijo" : "Nuevo gasto fijo"} onClose={() => setAdding(false)}><RuleForm doc={doc} type={type} onDone={() => setAdding(false)} /></DetailSheet>
         <div className="panel-body">
           {rules.length ? (
             <div className="rule-list">
@@ -128,9 +128,9 @@ export function RecurrencesView({ doc, type }: { doc: ProfileDocument; type: Rec
             </div>
           ) : (
             <PanelEmpty
-              title={`Aún no hay ${domainLabel}s recurrentes`}
+              title={type === "income" ? "Aún no hay ingresos fijos" : "Aún no hay gastos fijos"}
               detail={`Registra tu ${type === "income" ? "sueldo" : "alquiler, recibos o suscripciones"} para que el pronóstico sepa lo que viene.`}
-              actionLabel={`Crear mi primera regla de ${domainLabel}`}
+              actionLabel={type === "income" ? "Agregar mi primer ingreso fijo" : "Agregar mi primer gasto fijo"}
               onAction={() => setAdding(true)}
             />
           )}
@@ -189,9 +189,9 @@ function RuleRow({ rule, doc, today }: { rule: RecurringRule; doc: ProfileDocume
       {confirming && (
         <InlineDeleteConfirmation
           ariaLabel={`Confirmar retiro de ${rule.label}`}
-          title="¿Retirar esta regla?"
+          title={rule.type === "income" ? "¿Retirar este ingreso fijo?" : "¿Retirar este gasto fijo?"}
           detail="Los movimientos ya registrados se conservan; solo deja de esperarse a futuro."
-          confirmLabel="Retirar regla"
+          confirmLabel="Retirar"
           onCancel={() => { setConfirming(false); window.requestAnimationFrame(() => document.getElementById(`remove-rule-${rule.id}`)?.focus()); }}
           onConfirm={() => {
             const removed = store.removeRecurringRule(rule.id);
@@ -227,7 +227,7 @@ function RuleForm({ doc, type, onDone, rule }: { doc: ProfileDocument; type: Rec
     // still a commitment, just without a slot.
     const day = dueDay.trim() ? Number(dueDay) : undefined;
     const next = {
-      label: label.trim() ? undefined : "Escribe un nombre para la regla.",
+      label: label.trim() ? undefined : "Escribe un nombre.",
       amount: amountMinor != null && amountMinor > 0 ? undefined : "Ingresa un monto mayor que cero.",
       dueDay: day == null || (Number.isInteger(day) && day >= 1 && day <= 31) ? undefined : "Usa un día del 1 al 31."
     };
@@ -254,7 +254,7 @@ function RuleForm({ doc, type, onDone, rule }: { doc: ProfileDocument; type: Rec
       startDate
     });
     if (!saved) {
-      setErrors({ label: store.getSnapshot().notice?.message ?? "No se pudo guardar la regla." });
+      setErrors({ label: store.getSnapshot().notice?.message ?? "No se pudo guardar." });
       return;
     }
     if (!rule) { setLabel(""); setAmount(""); setDueDay(""); }
@@ -284,7 +284,7 @@ function RuleForm({ doc, type, onDone, rule }: { doc: ProfileDocument; type: Rec
             value={amount}
             onChange={(event) => { setAmount(event.target.value); setErrors((current) => ({ ...current, amount: undefined })); }}
             placeholder="0.00"
-            aria-label="Monto de la regla recurrente"
+            aria-label="Monto"
             aria-invalid={Boolean(errors.amount)}
             aria-describedby={errors.amount ? `${formId}-amount-error` : undefined}
           />
@@ -293,7 +293,7 @@ function RuleForm({ doc, type, onDone, rule }: { doc: ProfileDocument; type: Rec
       </label>
       <label className="field">
         <span>Frecuencia</span>
-        <Select value={cadence} onChange={(value) => setCadence(value as Cadence)} ariaLabel="Frecuencia de la regla" options={CADENCE_OPTIONS} />
+        <Select value={cadence} onChange={(value) => setCadence(value as Cadence)} ariaLabel="Frecuencia" options={CADENCE_OPTIONS} />
       </label>
       {cadence === "monthly" && (
         <label className={`field ${errors.dueDay ? "is-error" : ""}`}>
@@ -315,7 +315,7 @@ function RuleForm({ doc, type, onDone, rule }: { doc: ProfileDocument; type: Rec
         <Select
           value={targetId}
           onChange={setTargetId}
-          ariaLabel={type === "income" ? "Fuente del ingreso recurrente" : "Categoría del gasto recurrente"}
+          ariaLabel={type === "income" ? "Fuente del ingreso fijo" : "Categoría del gasto fijo"}
           options={(type === "income" ? sources : categories).map((item) => ({ value: item.id, label: item.name, emoji: item.emoji }))}
         />
       </label>
@@ -324,15 +324,15 @@ function RuleForm({ doc, type, onDone, rule }: { doc: ProfileDocument; type: Rec
         <Select
           value={accountId}
           onChange={setAccountId}
-          ariaLabel={type === "income" ? "Cuenta donde entra el ingreso recurrente" : "Cuenta de la que sale el gasto recurrente"}
+          ariaLabel={type === "income" ? "Cuenta donde entra el ingreso fijo" : "Cuenta de la que sale el gasto fijo"}
           options={accounts.map((account) => ({ value: account.id, label: `${account.name} · ${account.currency}`, emoji: account.emoji }))}
         />
       </label>
       <div className="field">
         <span>Desde</span>
-        <DateField value={startDate} onChange={setStartDate} ariaLabel="Fecha desde la que aplica la regla" />
+        <DateField value={startDate} onChange={setStartDate} ariaLabel="Desde qué fecha" />
       </div>
-      <button className="button-primary" type="submit">Crear regla</button>
+      <button className="button-primary" type="submit">{rule ? "Guardar" : type === "income" ? "Crear ingreso fijo" : "Crear gasto fijo"}</button>
     </form>
   );
 }

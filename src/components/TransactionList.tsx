@@ -129,7 +129,7 @@ export function TransactionList({ transactions, categories, emptyAction, emptyLa
                 <span>
                   <span className="tx-category">{household ? transaction.householdLabel : splitParts ? `Repartido en ${splitParts.length} categorías` : category?.name}</span>
                   {household && <> · <span className="pay-badge household">Para la casa</span></>}
-                  {transaction.behavior && <> · <em>{transaction.behavior === "fixed" ? "Fijo" : "Flexible"}</em></>}
+                  {transaction.behavior && <> · <em>{transaction.behavior === "fixed" ? "Fijo" : "Variable"}</em></>}
                   {transaction.paymentLabel && <> · <span className="pay-badge">{paymentPrefix}{transaction.paymentLabel}</span></>}
                   {distinctMedium && <> · <span className="pay-badge medium">{distinctMedium}</span></>}
                   {/* Una compra en cuotas lo dice donde se registra. El plan ya viajaba

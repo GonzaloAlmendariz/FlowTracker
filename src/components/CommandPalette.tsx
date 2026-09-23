@@ -23,7 +23,7 @@ const ROUTE_ICONS: Record<RouteId, typeof IconOverview> = {
 const ROUTE_KEYWORDS: Record<RouteId, string> = {
   overview: "inicio resumen home dashboard categorias pagos deuda calendario ciclo",
   movimientos: "movimientos gastos ingresos compras sueldo expense income registro",
-  plan: "plan presupuesto categorias recurrentes metas ahorro ahorros goal budget",
+  plan: "plan presupuesto categorias fijos gastos fijos recurrentes metas ahorro ahorros goal budget",
   tarjetas: "deudas credito crédito tarjetas cuotas prestamos préstamos credit card",
   cuentas: "cuentas medios saldo banco accounts patrimonio yape plin",
   hogar: "hogar casa household compartido pareja reparto aporte quien pago",

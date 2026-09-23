@@ -127,7 +127,7 @@ export const NAVIGATION: readonly RouteDefinition[] = [
     tabs: [
       { id: "presupuesto", label: "Presupuesto", aliases: ["planes"] },
       { id: "categorias", label: "Categorías", aliases: ["categorias-planes", "categorias-y-planes"] },
-      { id: "recurrentes", label: "Recurrentes", aliases: ["recurrencias"] },
+      { id: "fijos", label: "Fijos", aliases: ["recurrentes", "recurrencias"] },
       { id: "metas", label: "Metas", aliases: ["ahorros"] }
     ]
   },
@@ -207,8 +207,8 @@ const LEGACY_REDIRECTS: Record<string, string> = {
   "ingresos": "movimientos/ingresos",
   "ingresos/movimientos": "movimientos/ingresos",
   "ingresos/categorias": "plan/categorias",
-  "ingresos/recurrentes": "plan/recurrentes",
-  "ingresos/recurrencias": "plan/recurrentes",
+  "ingresos/recurrentes": "plan/fijos",
+  "ingresos/recurrencias": "plan/fijos",
   "gastos": "movimientos/gastos",
   "gastos/movimientos": "movimientos/gastos",
   "gastos/categorias": "plan/categorias",
@@ -217,8 +217,8 @@ const LEGACY_REDIRECTS: Record<string, string> = {
   "gastos/presupuesto": "plan/presupuesto",
   "gastos/plan": "plan/presupuesto",
   "gastos/planes": "plan/presupuesto",
-  "gastos/recurrentes": "plan/recurrentes",
-  "gastos/recurrencias": "plan/recurrentes",
+  "gastos/recurrentes": "plan/fijos",
+  "gastos/recurrencias": "plan/fijos",
   "cuentas/movimientos": "movimientos/todos",
   "metas": "plan/metas",
   "ahorros": "plan/metas",
@@ -243,7 +243,7 @@ export const SHARED_ROUTE_TITLES: Partial<Record<RouteId, { eyebrow: string; tit
 export const ROUTE_TITLES: Record<RouteId, { eyebrow: string; title: string; subtitle: string }> = {
   overview: { eyebrow: "INICIO", title: "Tu ciclo", subtitle: "Cuánto va por categoría, qué toca pagar y cuánto debes." },
   movimientos: { eyebrow: "MOVIMIENTOS", title: "Movimientos", subtitle: "Ingresos, gastos y transferencias en un solo registro." },
-  plan: { eyebrow: "PLAN", title: "Plan", subtitle: "Presupuesto, categorías, lo que se repite y tus metas." },
+  plan: { eyebrow: "PLAN", title: "Plan", subtitle: "Presupuesto, categorías, gastos fijos y tus metas." },
   tarjetas: { eyebrow: "DEUDAS", title: "Deudas", subtitle: "Tarjetas, cuotas y préstamos, sin duplicar el gasto." },
   cuentas: { eyebrow: "CUENTAS", title: "Cuentas y medios", subtitle: "Saldos de tus cuentas y cómo pagas." }, // un perfil compartido lo reencuadra en la propia vista
   hogar: { eyebrow: "CASA", title: "La casa", subtitle: "Qué costó la casa, quién la puso y si está cubierta." },

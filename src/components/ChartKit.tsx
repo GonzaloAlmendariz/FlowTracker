@@ -304,7 +304,7 @@ export function BarDuo({ a, b, labels, aLabel = "Usado", bLabel = "Presupuesto",
 }
 
 // ——— Stacked bars (parts of one total, e.g. fixed + flexible expense) ———
-export function StackedBarDuo({ a, b, labels, aLabel = "Fijo", bLabel = "Flexible", unit = "S/", aColor = "var(--color-data-other)", bColor = "var(--color-data-inicio)", aClass = "lg-fixed", bClass = "lg-flexible" }: { a: number[]; b: number[]; labels?: string[]; aLabel?: string; bLabel?: string; unit?: string; aColor?: string; bColor?: string; aClass?: string; bClass?: string }) {
+export function StackedBarDuo({ a, b, labels, aLabel = "Fijo", bLabel = "Variable", unit = "S/", aColor = "var(--color-data-other)", bColor = "var(--color-data-inicio)", aClass = "lg-fixed", bClass = "lg-flexible" }: { a: number[]; b: number[]; labels?: string[]; aLabel?: string; bLabel?: string; unit?: string; aColor?: string; bColor?: string; aClass?: string; bClass?: string }) {
   const data = a.map((value, index) => ({ x: labels?.[index] ?? String(index + 1), [aLabel]: value, [bLabel]: b[index] ?? 0 }));
   const [aVisible, setAVisible] = useState(true);
   const [bVisible, setBVisible] = useState(true);

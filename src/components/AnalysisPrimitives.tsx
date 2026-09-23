@@ -386,7 +386,7 @@ export function AnalysisFinancialHealthInstrument({
               <div><dt>Saldo hoy</dt><dd>{forecastOpeningLabel}</dd></div>
               <div><dt>Saldo proyectado</dt><dd>{forecastClosingLabel}</dd></div>
             </dl>
-            <p className="chart-note">Incluye reglas con cuenta válida y pagos de estados de cuenta ya cerrados. No inventa gasto flexible ni compras futuras.</p>
+            <p className="chart-note">Incluye reglas con cuenta válida y pagos de estados de cuenta ya cerrados. No inventa gasto variable ni compras futuras.</p>
           </div>
           <div className="analysis-forecast-events">
             <header><strong>Fechas conocidas</strong><span>{forecastRows.length} evento{forecastRows.length === 1 ? "" : "s"}</span></header>
@@ -840,10 +840,10 @@ export function AnalysisPatternsInstrument({
       </div>
       {structureChart && (
         <DomainPanel className="analysis-pattern-structure">
-          <PanelHeading eyebrow="ESTRUCTURA · 6 MESES" title="Gasto fijo y flexible" />
+          <PanelHeading eyebrow="ESTRUCTURA · 6 MESES" title="Gasto fijo y variable" />
           <div className="panel-body">
             {structureChart}
-            <p className="chart-note">Las barras apilan compromisos fijos y gasto flexible; el alto total es el gasto del mes.</p>
+            <p className="chart-note">Las barras apilan gastos fijos y gastos variables; el alto total es el gasto del mes.</p>
           </div>
         </DomainPanel>
       )}
@@ -913,7 +913,7 @@ export function AnalysisTemporalPressureInstrument({ pressureMap, weeklyChart, u
         <PanelHeading eyebrow="FECHAS CONOCIDAS · 30 DÍAS" title="Próximos pagos" />
         <div className="panel-body analysis-health-chart-body">
           {upcomingChart}
-          <p className="chart-note">Solo incluye reglas de débito y estados de tarjeta cerrados. No estima compras ni gasto flexible.</p>
+          <p className="chart-note">Solo incluye reglas de débito y estados de tarjeta cerrados. No estima compras ni gasto variable.</p>
         </div>
       </DomainPanel>
       <DomainPanel className="analysis-temporal-days">

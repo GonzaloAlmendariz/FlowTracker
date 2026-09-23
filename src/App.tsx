@@ -703,7 +703,7 @@ export default function App() {
       ] },
       { title: "Ordenar", items: [
         drawerRoute("plan", plural(liveCount(doc.categories), "categoría", "categorías"), "categorias", "Categorías", IconFilter),
-        drawerRoute("plan", plural(liveCount(doc.recurringRules), "regla", "reglas"), "recurrentes", "Recurrentes", IconRecurring),
+        drawerRoute("plan", `${plural(doc.recurringRules.filter((rule) => rule.deletedAt == null && rule.type === "expense").length, "gasto", "gastos")} · ${plural(doc.recurringRules.filter((rule) => rule.deletedAt == null && rule.type === "income").length, "ingreso", "ingresos")}`, "fijos", "Gastos e ingresos fijos", IconRecurring),
         { key: "buscar", label: "Buscar movimientos", detail: "Por nombre, monto o categoría", icon: IconSearch, onSelect: openSearch }
       ] },
       { title: "Tus datos", items: [exportItem, backupItem] }
@@ -771,8 +771,8 @@ export default function App() {
                   <FlowTaxonomyWorkspace domain="Gastos"><ExpenseCategories doc={doc} /></FlowTaxonomyWorkspace>
                   {!isSharedProfile && <IncomeView tab="categorias" doc={doc} monthKey={monthKey} transactions={visibleTransactions} categories={categories} onAdd={openMovement} onEdit={editMovement} onDelete={deleteMovement} />}
                 </div>
-              ) : subTab === "recurrentes" ? (
-                <div className="plan-stack" id="plan-panel" role="tabpanel" aria-label="Recurrentes">
+              ) : subTab === "fijos" ? (
+                <div className="plan-stack" id="plan-panel" role="tabpanel" aria-label="Fijos">
                   <RecurrencesView doc={doc} type="expense" />
                   <RecurrencesView doc={doc} type="income" />
                 </div>
@@ -1119,7 +1119,7 @@ function Overview({ tab, doc, monthKey, transactions, categories, totals, househ
           existe, y su valor puede ser cero: ahí el cero se imprime. Sin
           ningún gasto no hay reparto del que hablar y vuelve el «—». */}
       <MoneyMetric label="Fijo" value={totals.fixed} zeroIsReal={totals.expense > 0} detail={totals.expense ? `${sharePercentLabel((totals.fixed / Math.max(totals.expense, 1)) * 100)} del gasto` : "sin compromisos"} formatValue={(value) => currency.format(value)} />
-      <MoneyMetric label="Flexible" value={totals.flexible} zeroIsReal={totals.expense > 0} detail={totals.flexible ? "aún en movimiento" : "sin gasto flexible"} formatValue={(value) => currency.format(value)} />
+      <MoneyMetric label="Variable" value={totals.flexible} zeroIsReal={totals.expense > 0} detail={totals.flexible ? "aún en movimiento" : "sin gasto variable"} formatValue={(value) => currency.format(value)} />
     </section>
   );
   return (

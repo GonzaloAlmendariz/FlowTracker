@@ -377,7 +377,7 @@ export function Gallery({ doc }: { doc: ProfileDocument }) {
           <Cell label="Área escalonada (saldo del mes)" wide><AreaChart values={[6800, 7415, 7397, 7248, 5898, 5478]} labels={["1", "2", "4", "5", "7", "10"]} label="Saldo acumulado por día" color="var(--color-data-income)" curve="step" description="El saldo parte de S/ 6,800.00 y queda en S/ 5,478.00." /></Cell>
           <Cell label="Barras (gasto/mes)" wide><BarChart values={[3200, 2800, 3600, 3100, 4200, 2450]} labels={["Feb", "Mar", "Abr", "May", "Jun", "Jul"]} highlight={5} label="Gasto por mes" color="var(--color-data-outflow)" /></Cell>
           <Cell label="Barras comparativas (usado/presupuesto)" wide><BarDuo a={[1900, 850, 1320, 620]} b={[1800, 1100, 1500, 900]} labels={["Hogar", "Comida", "Movilidad", "Ocio"]} /></Cell>
-          <Cell label="Barras apiladas (fijo/flexible)" wide><StackedBarDuo a={[1800, 1800, 1920, 1920, 1950, 1950]} b={[1400, 1000, 1680, 1180, 2250, 500]} labels={["Feb", "Mar", "Abr", "May", "Jun", "Jul"]} /></Cell>
+          <Cell label="Barras apiladas (fijo/variable)" wide><StackedBarDuo a={[1800, 1800, 1920, 1920, 1950, 1950]} b={[1400, 1000, 1680, 1180, 2250, 500]} labels={["Feb", "Mar", "Abr", "May", "Jun", "Jul"]} /></Cell>
           <Cell label={`Líneas (entra/sale · ${rng})`} wide><LineDuo a={horizonSeries.income} b={horizonSeries.expense} labels={horizonSeries.labels} /></Cell>
           <Cell label="Dona (composición)" wide><DonutKit label="En qué se fue" segments={[
             { label: "Vivienda", value: 1950, color: "var(--color-data-housing)" },

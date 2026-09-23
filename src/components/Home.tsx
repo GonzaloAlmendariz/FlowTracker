@@ -114,7 +114,7 @@ export function Home({ lens, doc, monthKey, transactions, categories, onNavigate
   const onPayment = (payment: UpcomingPayment) => {
     if (payment.kind === "tarjeta") onNavigate("tarjetas", "tarjetas");
     else if (payment.kind === "prestamo") onNavigate("tarjetas", "prestamos");
-    else onNavigate("plan", "recurrentes");
+    else onNavigate("plan", "fijos");
   };
 
   /* En Inicio sólo lo que se movió o está por moverse: una categoría con

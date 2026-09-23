@@ -59,7 +59,7 @@ const PHONES = [320, 390, 430]; // SE, 15, 15 Pro Max
    vigilancia (scripts/cobertura.mjs). */
 const ROUTES = ["#inicio/resumen", "#inicio/gasto", "#inicio/ingreso", "#inicio/calendario",
   "#movimientos/todos", "#movimientos/gastos", "#movimientos/ingresos",
-  "#plan/presupuesto", "#plan/categorias", "#plan/recurrentes", "#plan/metas",
+  "#plan/presupuesto", "#plan/categorias", "#plan/fijos", "#plan/metas",
   "#deudas/tarjetas", "#deudas/cuotas", "#deudas/prestamos",
   "#cuentas/resumen", "#cuentas/medios",
   "#casa/resumen", "#casa/plan", "#casa/reparto", "#casa/aportes", "#casa/acuerdos",

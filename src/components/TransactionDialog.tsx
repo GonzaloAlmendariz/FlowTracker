@@ -579,7 +579,7 @@ export function TransactionDialog({ open, categories, categoryGroups, accounts, 
               <div className="behavior-options" role="radiogroup" aria-labelledby={`${titleId}-behavior-label`}>
                 {(["fixed", "flexible"] as const).map((value, index) => (
                   <button ref={(node) => { behaviorRefs.current[index] = node; }} type="button" role="radio" tabIndex={behavior === value ? 0 : -1} key={value} className={behavior === value ? "selected" : ""} onClick={() => chooseBehavior(value)} onKeyDown={(event) => handleBehaviorKeyDown(event, index)} aria-checked={behavior === value}>
-                    {behavior === value && <IconConfirmed size={14} />} {value === "fixed" ? "Fijo" : "Flexible"}
+                    {behavior === value && <IconConfirmed size={14} />} {value === "fixed" ? "Fijo" : "Variable"}
                   </button>
                 ))}
               </div>
