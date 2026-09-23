@@ -1102,6 +1102,27 @@ describe("reclassifying an income of the house as somebody's contribution", () =
     expect(after.rocco - before.rocco).toBe(before.mine - after.mine);
   });
 
+  /* Revamp F10: el aporte se registra DESDE la casa («aquí no es un ingreso,
+     es un aporte»), sin pasar por un ingreso que luego hay que declarar. */
+  it("records a contribution straight into the common account", () => {
+    const { store, rocco, comun } = house();
+
+    expect(store.recordHouseholdContribution({ fromProfileId: rocco, amountMinor: 80_000, date: "2026-09-30", note: "abono del 30" })).toBe(true);
+
+    const doc = store.getSnapshot().document;
+    const aporte = doc.movements.find((m) => m.kind === "transfer" && m.deletedAt == null)!;
+    expect(aporte.kind === "transfer" && aporte.from.id).toBe(rocco);
+    expect(aporte.kind === "transfer" && aporte.to.id).toBe(comun);
+    expect(accountBalance(doc, comun)).toBe(50_000 + 80_000);
+  });
+
+  it("refuses a contribution from someone outside the house, or of nothing", () => {
+    const { store, rocco } = house();
+    expect(store.recordHouseholdContribution({ fromProfileId: "alguien-mas", amountMinor: 1_000, date: "2026-09-30" })).toBe(false);
+    expect(store.recordHouseholdContribution({ fromProfileId: rocco, amountMinor: 0, date: "2026-09-30" })).toBe(false);
+    expect(store.getSnapshot().document.movements.filter((m) => m.kind === "transfer")).toHaveLength(0);
+  });
+
   it("refuses a person who is not in the house", () => {
     const { store, income } = house();
 

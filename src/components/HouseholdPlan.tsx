@@ -19,6 +19,11 @@ import { DomainPanel, PanelHeading, Toggle } from "./ProductPrimitives";
 import { FieldError, focusFirstInvalid } from "./FormFeedback";
 import type { HouseholdCyclePlan, HouseholdFunding, HouseholdPlanReading } from "../data/selectors";
 import type { ProfileDocument } from "../data/model";
+import { categoryReading, type CategoryReadingRow } from "../data/readings";
+import { CategoryRow } from "./TaskPrimitives";
+import { TransactionList } from "./TransactionList";
+import { displayCategories, displayTransactions } from "../state/display";
+import { isWithinRange } from "../data/dates";
 import { RuleForm } from "./Recurrences";
 import { IconAdd, IconCard } from "../visual-kit/icons";
 
@@ -60,11 +65,29 @@ export function CycleClosePanel({ close, currency }: { close: ReturnType<typeof 
   );
 }
 
-export function HouseholdPlanSurface({ doc, plan, currency, rangeLabel, funding, memberName, onGoToAgreements, availableMinor = 0 }: HouseholdPlanProps & { doc: ProfileDocument; onGoToAgreements?: () => void; availableMinor?: number }) {
+export function HouseholdPlanSurface({ doc, plan, currency, rangeLabel, funding, memberName, onGoToAgreements, onAddExpense, availableMinor = 0 }: HouseholdPlanProps & { doc: ProfileDocument; onGoToAgreements?: () => void; onAddExpense?: () => void; availableMinor?: number }) {
   const m = (minor: number) => formatMoney(minor, currency);
+  const category = new Map(doc.categories.filter((c) => c.deletedAt == null).map((c) => [c.id, c]));
+  /* En qué se gasta más y en qué menos (Gonzalo: «falta las categorías»):
+     lo planeado por categoría frente a lo gastado, con lo repartido por su
+     cuota. Ordenado por lo gastado. */
+  const reading = categoryReading(doc, plan.cycle, "expense", currency);
+  const plannedBy = new Map<string, number>();
+  for (const line of plan.lines) if (line.included && line.categoryId) plannedBy.set(line.categoryId, (plannedBy.get(line.categoryId) ?? 0) + line.plannedMinor);
+  const categoryIds = [...new Set([...reading.rows.filter((r) => r.amountMinor > 0).map((r) => r.id), ...plannedBy.keys()])];
+  const byCategory: CategoryReadingRow[] = categoryIds.map((id) => {
+    const actual = reading.rows.find((r) => r.id === id)?.amountMinor ?? 0;
+    const planned = plannedBy.get(id) ?? 0;
+    return { id, amountMinor: actual, previousToDateMinor: 0, budgetMinor: planned > 0 ? planned : null, projectedMinor: actual, pendingMinor: 0,
+      pace: planned <= 0 ? "sin-presupuesto" as const : actual > planned ? "pasado" as const : "bien" as const };
+  }).sort((a, b) => b.amountMinor - a.amountMinor);
+  const scale = Math.max(1, ...byCategory.map((r) => Math.max(r.amountMinor, r.budgetMinor ?? 0)));
+  const top = byCategory[0];
+  const least = byCategory.filter((r) => r.amountMinor > 0).at(-1);
   const incluidas = plan.lines.filter((line) => line.included).length;
   const [depositOpen, setDepositOpen] = useState(false);
   const [adding, setAdding] = useState(false);
+  const [categoryOpen, setCategoryOpen] = useState<string | null>(null);
   /* Revamp F10: el plan era un bloque de cuatro cifras sin referencia y tres
      párrafos. Ahora el bloque dice lo planeado frente a lo gastado, las
      partidas son una lista con su interruptor, y el abono abre su pantalla. */
@@ -95,7 +118,8 @@ export function HouseholdPlanSurface({ doc, plan, currency, rangeLabel, funding,
             </div>
           ) : (
             <ul className="task-row-list household-plan-list">
-              {plan.lines.map((line) => <PlanLine key={line.lineId ?? line.ruleId ?? line.movementId ?? line.label} line={line} cycle={plan.cycle} currency={currency} memberName={memberName} />)}
+              {plan.lines.map((line) => <PlanLine key={line.lineId ?? line.ruleId ?? line.movementId ?? line.label} line={line} cycle={plan.cycle} currency={currency} memberName={memberName}
+                categoryName={line.categoryId ? category.get(line.categoryId)?.name : undefined} glyph={line.categoryId ? category.get(line.categoryId)?.emoji : undefined} />)}
             </ul>
           )}
           <p className="detail-note">Con día de pago: un recibo (alquiler, luz). Sin día: un monto asignado (alimentación). Lo que marques se hereda al ciclo siguiente.</p>
@@ -104,25 +128,63 @@ export function HouseholdPlanSurface({ doc, plan, currency, rangeLabel, funding,
 
       {/* Lo que pasó sin estar previsto, con nombre y fecha: sale de lo que ya
           está en la cuenta común, sin que nadie le deba nada a nadie. */}
-      {plan.unplanned.length > 0 && (
-        <DomainPanel className="household-plan-unplanned">
-          <PanelHeading title="Fuera del plan" />
-          <div className="panel-body">
-            <p className="household-rule">{m(plan.unplannedMinor)} sin estar previsto; sale de la cuenta común.</p>
-            <ul className="task-row-list">
-              {plan.unplanned.map((row) => (
-                <li key={row.movementId} className="task-row-item">
-                  <div className="task-row account-move-row">
-                    <span className="task-row-glyph" aria-hidden="true">•</span>
-                    <span className="task-row-name">{row.label}<small>{dayMonthLabel(row.date)}{row.spread && ` · cuota ${row.spread.index} de ${row.spread.count}`}</small></span>
-                    <strong className="task-row-amount">{m(row.amountMinor)}</strong>
-                  </div>
-                </li>
-              ))}
-            </ul>
-          </div>
-        </DomainPanel>
-      )}
+      <DomainPanel className="household-plan-categories">
+        <PanelHeading title="Por categoría" />
+        <div className="panel-body">
+          {byCategory.length ? (
+            <>
+              <p className="household-rule">{top && top.amountMinor > 0
+                ? `Se gasta más en ${category.get(top.id)?.name ?? "Otros"} (${m(top.amountMinor)})${least && least.id !== top.id ? ` y menos en ${category.get(least.id)?.name ?? "Otros"} (${m(least.amountMinor)})` : ""}.`
+                : "Todavía no hay gastos en este ciclo mensual."}</p>
+              <ul className="task-row-list">
+                {byCategory.map((row) => (
+                  <CategoryRow key={row.id} row={row} name={category.get(row.id)?.name ?? "Otros"} glyph={category.get(row.id)?.emoji ?? "•"} currency={currency} scaleMinor={scale}
+                    comparable={false} previousLabel="" hideComparison onOpen={() => setCategoryOpen(row.id)} />
+                ))}
+              </ul>
+              <p className="detail-note">La barra compara lo gastado con lo planeado en las partidas de esa categoría.</p>
+            </>
+          ) : <p className="detail-note">Sin gastos ni partidas en este ciclo mensual.</p>}
+        </div>
+      </DomainPanel>
+
+      {/* Lo que pasó sin estar previsto, con nombre, categoría y fecha: sale de
+          lo que ya está en la cuenta común, sin que nadie le deba nada a nadie. */}
+      <DomainPanel className="household-plan-unplanned">
+        <PanelHeading title="Fuera del plan">
+          {onAddExpense && (
+            <div className="panel-actions">
+              <button type="button" className="pill-button" onClick={onAddExpense}><IconAdd size={15} /> Gasto no previsto</button>
+            </div>
+          )}
+        </PanelHeading>
+        <div className="panel-body">
+          {plan.unplanned.length > 0 ? (
+            <>
+              <p className="household-rule">{m(plan.unplannedMinor)} sin estar previsto; sale de la cuenta común.</p>
+              <ul className="task-row-list">
+                {plan.unplanned.map((row) => (
+                  <li key={row.movementId} className="task-row-item">
+                    <div className="task-row account-move-row">
+                      <span className="task-row-glyph" aria-hidden="true">{(row.categoryId && category.get(row.categoryId)?.emoji) || "•"}</span>
+                      <span className="task-row-name">{row.label}<small>{[row.categoryId && category.get(row.categoryId)?.name !== row.label ? category.get(row.categoryId)?.name : undefined, dayMonthLabel(row.date)].filter(Boolean).join(" · ")}{row.spread && ` · cuota ${row.spread.index} de ${row.spread.count}`}</small></span>
+                      <strong className="task-row-amount">{m(row.amountMinor)}</strong>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </>
+          ) : <p className="detail-note">Nada fuera del plan en este ciclo mensual.</p>}
+        </div>
+      </DomainPanel>
+
+      <DetailSheet open={Boolean(categoryOpen)} title={categoryOpen ? category.get(categoryOpen)?.name ?? "Otros" : ""} onClose={() => setCategoryOpen(null)}>
+        {categoryOpen && (
+          <TransactionList
+            transactions={displayTransactions(doc).filter((t) => t.type === "expense" && t.categoryId === categoryOpen && isWithinRange(t.date, plan.range))}
+            categories={displayCategories(doc)} emptyLabel="Sin gastos en este ciclo mensual" emptyDetail="Lo que la casa registre en esta categoría aparece aquí." showDate />
+        )}
+      </DetailSheet>
 
       <DetailSheet open={adding} title="Nueva partida" onClose={() => setAdding(false)}>
         <RuleForm doc={doc} type="expense" onDone={() => setAdding(false)} />
@@ -157,7 +219,7 @@ export function HouseholdPlanSurface({ doc, plan, currency, rangeLabel, funding,
   );
 }
 
-function PlanLine({ line, cycle, currency, memberName }: { line: HouseholdPlanReading; cycle: string; currency: string; memberName?: (profileId: string) => string }) {
+function PlanLine({ line, cycle, currency, memberName, categoryName, glyph }: { line: HouseholdPlanReading; cycle: string; currency: string; memberName?: (profileId: string) => string; categoryName?: string; glyph?: string }) {
   const [editing, setEditing] = useState(false);
   const [amount, setAmount] = useState(String(line.plannedMinor / 100));
   const [error, setError] = useState<string>();
@@ -179,9 +241,9 @@ function PlanLine({ line, cycle, currency, memberName }: { line: HouseholdPlanRe
   if (line.kind === "cuota") return (
     <li className="task-row-item household-plan-line" data-included="true">
       <div className="task-row account-move-row">
-        <span className="task-row-glyph" aria-hidden="true"><IconCard size={16} /></span>
+        <span className="task-row-glyph" aria-hidden="true">{glyph ?? <IconCard size={16} />}</span>
         <span className="task-row-name">{line.label}<small>
-          {`cuota ${line.spread?.index} de ${line.spread?.count}`}
+          {categoryName ? `${categoryName} · ` : ""}{`cuota ${line.spread?.index} de ${line.spread?.count}`}
           {line.payerProfileId && memberName ? ` · adelantada por ${memberName(line.payerProfileId)}` : ""}
           {" · fija mientras dure"}
         </small></span>
@@ -195,7 +257,9 @@ function PlanLine({ line, cycle, currency, memberName }: { line: HouseholdPlanRe
         {/* La fila abre su pantalla para ajustar el monto; el interruptor, a la
             derecha, decide si entra este ciclo («switch elegante», pedido). */}
         <button type="button" className="task-row household-plan-open" onClick={() => setEditing(true)} aria-haspopup="dialog">
+          <span className="task-row-glyph" aria-hidden="true">{glyph ?? "•"}</span>
           <span className="task-row-name">{line.label}<small>
+            {categoryName ? `${categoryName} · ` : ""}
             {line.kind === "asignado" ? "monto asignado" : line.dueOn ? `se paga el ${dayMonthLabel(line.dueOn)}` : "sin fecha declarada"}
             {" · "}
             {!line.included ? "no entra este ciclo" : line.actualMinor > 0 ? `va gastado ${formatMoney(line.actualMinor, currency)}${line.kind === "asignado" ? ` de ${formatMoney(line.plannedMinor, currency)}` : ""}` : "todavía sin registrar"}

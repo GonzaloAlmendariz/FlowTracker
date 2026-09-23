@@ -562,15 +562,23 @@ export default function App() {
   const visibleSectionTabs = (id: RouteId) => {
     const tabs = sectionTabs[id];
     if (!tabs) return tabs;
-    return isSharedProfile ? sharedTabsFor(id, tabs) : tabs;
+    // Aportes es destino propio de la barra de la casa: sin pestañas encima.
+    if (isSharedProfile && id === "hogar" && subTab === "aportes") return undefined;
+    // «Plan del ciclo» es sólo de la casa.
+    return isSharedProfile ? sharedTabsFor(id, tabs) : tabs.filter((tab) => !(id === "plan" && tab.id === "ciclo"));
   };
-  const baseRouteTitle = (isSharedProfile && SHARED_ROUTE_TITLES[route]) || ROUTE_TITLES[route];
+  const baseRouteTitle = isSharedProfile && route === "hogar" && subTab === "aportes"
+    ? { eyebrow: "APORTES", title: "Aportes", subtitle: "Lo que cada integrante puso en la cuenta común." }
+    : (isSharedProfile && SHARED_ROUTE_TITLES[route]) || ROUTE_TITLES[route];
   const routeTitle = route === "cuentas" && subTab === "movimientos"
     ? { ...baseRouteTitle, subtitle: isSharedProfile ? "Ingresos y salidas de la cuenta de la casa." : "Ingresos, salidas y transferencias entre tus cuentas." }
     : baseRouteTitle;
 
   /* Revamp F7: los gráficos de Análisis viven ahora en la pantalla de su
      pregunta, y todos leen la misma moneda y el mismo ciclo. */
+  /* A dónde lleva cada acto de la casa: el plan vive en Plan › Plan del
+     ciclo, los aportes y acuerdos en la ruta de la casa. */
+  const householdNavigate = (next: string) => next === "plan" ? navigate("plan", "ciclo") : navigate("hogar", next);
   const readingCtx = useReadingContext(doc, monthKey, activeProfileCurrency, categories, householdMembers.length > 0);
 
   if (profileHubOpen) return (
@@ -614,14 +622,20 @@ export default function App() {
      pestañas. */
   const touchItems: TouchBarItem[] = isSharedProfile
     ? SHARED_BAR.map((entry) => {
-      const current = entry.route === route && (entry.tab ? subTab === entry.tab : !(route === "hogar" && subTab === "aportes"));
+      /* Casa y Aportes comparten ruta (hogar); Plan cae en «Plan del ciclo»
+         salvo que la última pestaña vista haya sido Categorías. */
+      const current = entry.route === route && (entry.route === "hogar" ? (entry.tab ? subTab === entry.tab : subTab !== "aportes") : true);
+      const remembered = tabMemory.current[entry.route];
+      const tab = entry.route === "hogar"
+        ? entry.tab ?? (remembered === "aportes" || remembered === "plan" ? "resumen" : remembered)
+        : entry.route === "plan" ? (remembered === "categorias" ? "categorias" : "ciclo") : entry.tab ?? remembered;
       return {
         key: `${entry.route}-${entry.tab ?? ""}`,
         label: entry.label,
-        href: serializeNavigation(entry.route, entry.tab ?? (entry.route === "hogar" && tabMemory.current.hogar === "aportes" ? "resumen" : tabMemory.current[entry.route])),
+        href: serializeNavigation(entry.route, tab),
         icon: entry.tab === "aportes" ? IconWallet : routeIcons[entry.route],
         current,
-        onSelect: () => navigate(entry.route, entry.tab ?? (entry.route === "hogar" && tabMemory.current.hogar === "aportes" ? "resumen" : undefined))
+        onSelect: () => navigate(entry.route, tab)
       };
     })
     : BAR_DESTINATIONS.map((id) => ({
@@ -736,13 +750,16 @@ export default function App() {
             animate={{ opacity: 1, y: 0 }}
             transition={routeMotionReduced ? { duration: 0 } : { duration: MOTION_DURATION.routeBody, ease: EASE_OUT }}
           >
-            {route === "hogar" && <Household tab={subTab} doc={doc} monthKey={monthKey} members={householdMembers} onNavigateTab={(next) => navigate("hogar", next)} />}
+            {route === "hogar" && <Household tab={subTab} doc={doc} monthKey={monthKey} members={householdMembers} onNavigateTab={householdNavigate} onAdd={openMovement} />}
             {route === "overview" && subTab === "resumen" && <HomeSummary doc={doc} monthKey={monthKey} categories={categories} onNavigate={navigate} onAdd={openMovement} />}
             {route === "overview" && subTab !== "resumen" && (subTab === "calendario"
               ? <><Overview tab="calendario" doc={doc} monthKey={monthKey} transactions={visibleTransactions} categories={categories} totals={totals} household={ownHousehold} onAdd={openMovement} onNavigate={navigate} isSharedProfile={householdMembers.length > 0} members={householdMembers} /><CalendarReadings ctx={readingCtx} /></>
               : <Home lens={subTab === "ingreso" ? "ingreso" : "gasto"} doc={doc} monthKey={monthKey} transactions={visibleTransactions} categories={categories} onNavigate={navigate} onEdit={editMovement} onDelete={deleteMovement} onAdd={openMovement} />)}
             {route === "movimientos" && <><MovementsView tab={subTab} transactions={visibleTransactions} categories={categories} onAdd={openMovement} onEdit={editMovement} onDelete={deleteMovement} searchRequest={expenseSearchRequest} shared={householdMembers.length > 0} /><MovementReadings ctx={readingCtx} scope={subTab === "gastos" ? "gastos" : subTab === "ingresos" ? "ingresos" : "todos"} /></>}
-            {route === "plan" && (
+            {route === "plan" && isSharedProfile && subTab !== "categorias" && (
+              <Household tab="plan" doc={doc} monthKey={monthKey} members={householdMembers} onNavigateTab={householdNavigate} onAdd={openMovement} />
+            )}
+            {route === "plan" && !(isSharedProfile && subTab !== "categorias") && (
               subTab === "categorias" ? (
                 <div className="plan-stack" id="plan-panel" role="tabpanel" aria-label="Categorías">
                   <FlowTaxonomyWorkspace domain="Gastos"><ExpenseCategories doc={doc} /></FlowTaxonomyWorkspace>
@@ -787,7 +804,17 @@ export default function App() {
           return id;
         }}
         onDelete={editing ? () => deleteMovement(editing.id) : undefined}
-        onClose={closeMovement} onSubmit={submitMovement} />
+        onClose={closeMovement} onSubmit={submitMovement}
+        /* En la casa lo que entra es un APORTE de alguien, no un ingreso; en el
+           perfil personal sigue siendo un ingreso. */
+        houseMembers={isSharedProfile ? householdMembers : undefined}
+        onSubmitContribution={isSharedProfile ? (input) => {
+          if (!store.recordHouseholdContribution(input)) return store.getSnapshot().notice?.message ?? "No se pudo registrar el aporte.";
+          setDialogOpen(false);
+          setEditing(null);
+          setToast({ message: `Aporte de ${householdMembers.find((member) => member.id === input.fromProfileId)?.name ?? "un integrante"} registrado en la cuenta común.` });
+          return null;
+        } : undefined} />
       {toast && (
         <ToastNotice
           message={toast.message}
@@ -818,7 +845,7 @@ function splitRuleLabel(doc: ProfileDocument, members: { id: string; name: strin
 // Revamp F10: four tabs —Resumen, Plan, Aportes, Acuerdos— with the personal
 // profile's pieces (Block, lists, a screen per row). Every figure still comes from a
 // selector — a number recomputed here could disagree with Crédito.
-function Household({ tab, doc, monthKey, members, onNavigateTab }: { tab: string; doc: ProfileDocument; monthKey: string; members: { id: string; name: string }[]; onNavigateTab: (tab: string) => void }) {
+function Household({ tab, doc, monthKey, members, onNavigateTab, onAdd }: { tab: string; doc: ProfileDocument; monthKey: string; members: { id: string; name: string }[]; onNavigateTab: (tab: string) => void; onAdd: (type: MovementType) => void }) {
   const ids = members.map((member) => member.id);
   const month = householdMonth(doc, monthKey, ids);
   const coverage = householdSettlementCoverage(doc, ids);
@@ -840,6 +867,7 @@ function Household({ tab, doc, monthKey, members, onNavigateTab }: { tab: string
 
   if (active === "aportes") return (
     <HouseholdContributionsView members={members} currency={month.currency} funding={funding} contributions={contributions}
+      onAddContribution={() => onAdd("income")} onOpenAgreements={() => onNavigateTab("acuerdos")}
       unassigned={houseIncome.items.map((item) => ({ id: item.id, amountMinor: item.amountMinor, date: item.date }))} />
   );
   if (active === "plan") return (
@@ -853,6 +881,7 @@ function Household({ tab, doc, monthKey, members, onNavigateTab }: { tab: string
         funding={funding}
         memberName={(id) => members.find((m) => m.id === id)?.name ?? "Integrante"}
         onGoToAgreements={() => onNavigateTab("acuerdos")}
+        onAddExpense={() => onAdd("expense")}
       />
     </div>
   );
@@ -886,6 +915,7 @@ function Household({ tab, doc, monthKey, members, onNavigateTab }: { tab: string
       })}
       channels={cardChannels.map((channel) => ({ id: channel.key, label: channel.label, ownerName: nameOf.get(channel.ownerProfileId) ?? "un integrante", pendingMinor: channel.pendingMinor, spentMinor: channel.spentMinor }))}
       onNavigateTab={onNavigateTab}
+      onAdd={onAdd}
       ruleLabel={splitRuleLabel(doc, members, month.currency)}
       contributionsFor={(key) => householdContributions(doc, key, ids)}
     />

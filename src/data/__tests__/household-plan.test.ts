@@ -291,3 +291,29 @@ describe("tocar una partida no la mueve ni le borra la fecha", () => {
     expect(householdCyclePlan(sinDia, "2026-09").lines[0].dueOn).toBeUndefined();
   });
 });
+
+/* «La luz o el agua pasan todos los meses, tienen una fecha específica de pago
+ * pero no todos los meses vienen igual» (Gonzalo, 2026-09-22). */
+describe("un recibo con fecha y monto variable", () => {
+  it("lo reclama el gasto de su categoría más parecido, aunque el monto no coincida", () => {
+    const luz = { ...regla("r-luz", "Luz", 22000, 28), categoryId: "h-luz" };
+    const doc = casa({
+      recurringRules: [luz],
+      movements: [{ ...gasto("g-luz", 21400, "2026-09-12"), categoryId: "h-luz" }]
+    });
+    const plan = householdCyclePlan(doc, "2026-09");
+    expect(plan.lines.find((line) => line.ruleId === "r-luz")?.actualMinor).toBe(21400);
+    expect(plan.unplanned).toEqual([]);
+  });
+
+  it("reclama uno solo: un segundo gasto de la categoría queda fuera del plan", () => {
+    const luz = { ...regla("r-luz", "Luz", 22000, 28), categoryId: "h-luz" };
+    const doc = casa({
+      recurringRules: [luz],
+      movements: [{ ...gasto("g-1", 21400, "2026-09-12"), categoryId: "h-luz" }, { ...gasto("g-2", 5000, "2026-09-15"), categoryId: "h-luz" }]
+    });
+    const plan = householdCyclePlan(doc, "2026-09");
+    expect(plan.lines.find((line) => line.ruleId === "r-luz")?.actualMinor).toBe(21400);
+    expect(plan.unplanned.map((row) => row.movementId)).toEqual(["g-2"]);
+  });
+});

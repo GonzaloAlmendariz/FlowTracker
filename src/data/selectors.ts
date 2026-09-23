@@ -1234,7 +1234,17 @@ export const householdCyclePlan = (
   const reglasDeGasto = (doc.recurringRules ?? []).filter(isLive).filter((rule) => rule.type === "expense");
   // Primero los gastos fijos CON fecha: reclaman lo registrado contra ellos.
   for (const rule of reglasDeGasto.filter((r) => r.dueDay != null)) {
-    const suyos = movementsMeetingRule(doc, rule, range).filter((m) => movementCurrency(doc, m) === currency && !reclamados.has(m.id));
+    let suyos = movementsMeetingRule(doc, rule, range).filter((m) => movementCurrency(doc, m) === currency && !reclamados.has(m.id));
+    /* Un recibo con fecha pero monto que cambia —«la luz o el agua pasan todos
+       los meses, tienen una fecha pero no vienen igual»—: si nada coincide por
+       monto, lo reclama el gasto de SU categoría en el ciclo más parecido a lo
+       previsto. Uno solo: un recibo es un pago por ciclo. */
+    if (!suyos.length && rule.categoryId) {
+      const candidatos = liveMovements(doc).filter((m): m is ExpenseMovement => m.kind === "expense" && !reclamados.has(m.id)
+        && !m.householdSpread && m.categoryId === rule.categoryId && isWithinRange(m.date, range) && movementCurrency(doc, m) === currency);
+      const cercano = candidatos.sort((x, y) => Math.abs(x.amountMinor - rule.amountMinor) - Math.abs(y.amountMinor - rule.amountMinor))[0];
+      if (cercano) suyos = [cercano];
+    }
     const suma = suyos.reduce((total, m) => total + ((m as ExpenseMovement).refundOf ? -m.amountMinor : m.amountMinor), 0);
     for (const m of suyos) reclamados.add(m.id);
     if (suma !== 0) spentByRule.set(rule.id, suma);
