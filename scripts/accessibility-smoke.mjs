@@ -382,11 +382,12 @@ const recoveryFocused = await page.evaluate((neighborLabel) => neighborLabel
   : document.activeElement?.matches(".empty-state .button-primary"), adjacentEditLabel);
 record("delete-confirmation-recovery-focus", recoveryFocused, { removed: editedLabel, focusTarget: recoveryLabel });
 
-await page.getByRole("tab", { name: "Categorías" }).first().click();
+// Revamp: categorías de gasto y fuentes de ingreso viven juntas en Plan › Categorías.
+await page.goto(`${baseUrl}/#plan/categorias`, { waitUntil: "networkidle" });
 await page.getByRole("button", { name: "Nueva categoría o subcategoría" }).click();
 await page.getByRole("button", { name: "Crear fuente" }).click();
 await recordInvalidFocus("source-create-validation", page.getByPlaceholder("Ej. Alquiler"), "Escribe un nombre para la fuente");
-await page.getByRole("button", { name: "Cerrar", exact: true }).click();
+await page.getByRole("button", { name: "Atrás", exact: true }).click();
 await page.locator(".source-editor-row .row-action").first().click();
 const sourceEditForm = page.locator(".source-editor-form").filter({ has: page.getByRole("button", { name: "Guardar" }) });
 const sourceEditName = sourceEditForm.locator("input").first();
@@ -395,25 +396,24 @@ await sourceEditForm.getByRole("button", { name: "Guardar" }).click();
 await recordInvalidFocus("source-edit-validation", sourceEditName, "Escribe un nombre para la fuente");
 await sourceEditForm.getByRole("button", { name: "Cancelar" }).click();
 
-await page.goto(`${baseUrl}/#gastos`, { waitUntil: "networkidle" });
-await page.getByRole("tab", { name: "Categorías" }).first().click();
-await page.getByRole("button", { name: "Nueva categoría" }).click();
+await page.goto(`${baseUrl}/#plan/categorias`, { waitUntil: "networkidle" });
+await page.getByRole("button", { name: "Nueva categoría", exact: true }).click();
 await page.getByRole("button", { name: "Crear categoría" }).click();
 await recordInvalidFocus("group-create-validation", page.getByPlaceholder("Ej. Esenciales"), "Escribe un nombre para la categoría");
-await page.getByRole("button", { name: "Cerrar", exact: true }).click();
+await page.getByRole("button", { name: "Atrás", exact: true }).click();
 await page.getByRole("button", { name: "Nueva subcategoría" }).click();
 await page.getByRole("button", { name: "Crear subcategoría" }).click();
 await recordInvalidFocus("category-create-validation", page.getByPlaceholder("Ej. Mascotas"), "Escribe un nombre para la subcategoría");
-await page.getByRole("button", { name: "Cerrar", exact: true }).click();
+await page.getByRole("button", { name: "Atrás", exact: true }).click();
 await page.locator('.planner-group-head .row-action[aria-label^="Editar categoría "]').first().click();
-const groupEditForm = page.locator(".planner-group .category-edit-form").first();
+const groupEditForm = page.locator(".detail-sheet .category-edit-form").first();
 const groupEditName = groupEditForm.locator("input").first();
 await groupEditName.fill("");
 await groupEditForm.getByRole("button", { name: "Guardar" }).click();
 await recordInvalidFocus("group-edit-validation", groupEditName, "Escribe un nombre para la categoría");
 await groupEditForm.getByRole("button", { name: "Cancelar" }).click();
 await page.locator(".category-plan-row .row-action").first().click();
-const categoryEditForm = page.locator(".category-plan-group .category-edit-form").first();
+const categoryEditForm = page.locator(".detail-sheet .category-edit-form").first();
 const categoryEditName = categoryEditForm.locator("input").first();
 await categoryEditName.fill("");
 await categoryEditForm.getByRole("button", { name: "Guardar" }).click();
@@ -427,7 +427,7 @@ record("group-removal-safe-focus", await preserveGroup.evaluate((node) => node =
 await preserveGroup.click();
 await page.waitForFunction(() => document.activeElement?.id.startsWith("remove-group-"));
 record("group-removal-return", await groupRemovalTrigger.evaluate((node) => node === document.activeElement), "Cancelling macrogroup removal returns focus to its trigger.");
-await page.locator(".planner-group .category-edit-form").first().getByRole("button", { name: "Cancelar" }).click();
+await page.locator(".detail-sheet .category-edit-form").first().getByRole("button", { name: "Cancelar" }).click();
 await page.getByRole("button", { name: "Nueva subcategoría" }).click();
 await page.getByPlaceholder("Ej. Mascotas").fill("Categoría temporal QA");
 await page.getByRole("combobox", { name: "Categoría padre" }).click();
