@@ -26,7 +26,7 @@
   /* The selected-tab / segment material inherits the domain's derived -fill value,
      which identity 3.0.0 guarantees clears AA for white text (§ colour usage rule 3).
      The fallback is the INICIO fill, for surfaces rendered outside .app-shell. */
-  --primary-solid: var(--section-fill, #667980);
+  --primary-solid: color-mix(in srgb, black 10%, var(--section-fill, #667980));
   /* Fixed on-colors for TEXT ON GOVERNED HUE SURFACES — theme-independent, because a
      hue surface (e.g. the blue-grey hero) is the same colour in light and dark. */
   --on-dark: #1F271F;
@@ -374,7 +374,10 @@ svg { display: block; }
      declared, so a :root declaration would resolve --section-fill before any domain
      had set it and freeze the fallback for every descendant. Declaring it on the
      shell keeps the selected-tab material and the primary action on one hue. */
-  --primary-solid: var(--section-fill);
+  /* F9: 10 % más oscura. La -fill con su brillo superior dejaba el texto
+     crema en 4.46:1 (medido en el teléfono); la superficie principal siempre
+     lleva texto crema, así que oscurecerla sólo sube el contraste. */
+  --primary-solid: color-mix(in srgb, black 10%, var(--section-fill));
   /* One professional material for every selected primary tab/segment and primary
      action. Declared here, alongside --primary-solid, so the substitution happens
      after the domain has set its hue. */
@@ -1618,7 +1621,9 @@ button, input, textarea { font-weight: var(--control-font-weight); }
      delante cualquier relleno. El botón no pintaba nada y su texto casi
      blanco desaparecía sobre el papel. En el iPhone se veía como un hueco en
      blanco donde debía decir «Crear cuenta»: no había ni dónde apuntar. */
-  --btn-hue: var(--section-fill, var(--color-accent-olive));
+  /* F9: la superficie principal (10 % más oscura), no la -fill directa: con
+     el brillo superior, la -fill dejaba el texto crema en 4.48:1. */
+  --btn-hue: var(--primary-solid, var(--color-accent-olive));
   --btn-on: var(--on-light);
   min-height: var(--toolbar-height);
   padding: 0 var(--space-4);
@@ -6552,3 +6557,15 @@ html[data-text-zoom="high"] .dialog-actions > span { grid-column: 1; }
      de 100 % eso mandaba el selector a una segunda COLUMNA, fuera del panel. */
   .reading-panel > .panel-head:not(#x) { flex-direction: row; align-items: center; }
 }
+
+/* ---- F9 · Accesibilidad ----------------------------------------------------------- */
+@media (max-width: 760px) {
+  /* Cada día del calendario, un objetivo de 44 px: sin hueco entre columnas
+     (la celda ya lleva su propio aire) y con el relleno del panel en 16 px. */
+  .ov-calendar.is-expanded .ov-cal-grid, .ov-cal-grid { column-gap: 0; }
+  .financial-calendar-body:not(#x) { padding-left: var(--space-4); padding-right: var(--space-4); }
+}
+/* El interruptor dibuja 24 px de alto, pero se toca en 44: el área extra es
+   transparente y no mueve nada del diseño. */
+.toggle { position: relative; }
+.toggle::after { content: ""; position: absolute; inset: -11px 0; }

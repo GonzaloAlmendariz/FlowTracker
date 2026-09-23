@@ -889,11 +889,14 @@ export function DonutKit({ segments, unit = "S/", label = "Composición" }: { se
             <circle cx={CHART_GEOMETRY.donutSize / 2} cy={CHART_GEOMETRY.donutSize / 2} r={DONUT_TRACK_RADIUS} strokeWidth={DONUT_TRACK_STROKE} />
           </svg>
           <ResponsiveContainer width="100%" height="100%">
-            <PieChart accessibilityLayer>
+            <PieChart accessibilityLayer={false}>
               <Pie
                 data={segments}
                 dataKey="value"
                 nameKey="label"
+                /* Sin foco propio: la dona no se opera con teclado; su lectura
+                   está en la leyenda escrita y en la tabla accesible. */
+                rootTabIndex={-1}
                 innerRadius={DONUT_INNER_RADIUS}
                 outerRadius={DONUT_OUTER_RADIUS}
                 paddingAngle={CHART_GEOMETRY.donutPaddingAngle}
