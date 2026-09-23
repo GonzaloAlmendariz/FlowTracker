@@ -5,8 +5,8 @@
     "name": "FlowTracker",
     "mode": "evolution",
     "status": "approved",
-    "version": "4.1.0",
-    "manifest_hash": "sha256:4ffb511f319d29f7901a1ab248aab1ad0ac4abba690039633e06e9504738e438",
+    "version": "4.2.0",
+    "manifest_hash": "sha256:9f82bbc2ec37527af9cf81f914bb0b18434aef3f259dc2f012e0f6848fcafbd2",
     "owners": [
       "User / product owner"
     ]
@@ -312,6 +312,16 @@
         "Textual: «Mira como los elementos están en un comprimido al lado y los tabs principales abajo»",
         "En la referencia, el avatar de arriba a la izquierda abre un panel que se desliza desde el costado con el perfil arriba y lo secundario debajo; la barra inferior lleva sólo íconos; crear es un botón flotante abajo a la derecha",
         "Elegido: el panel lleva el perfil y el cambio de espacio arriba, Cuentas y medios, Casa y Exportar debajo, y Ajustes al pie; la barra inferior queda con cuatro destinos como íconos; Añadir movimiento pasa a un botón flotante abajo a la derecha"
+      ]
+    },
+    {
+      "id": "evidence-new-window-principle-2026-09-22",
+      "type": "stakeholder",
+      "location": "Gonzalo en sesión, 2026-09-22, con captura de Deudas › Configurar línea desplegado bajo la tarjeta",
+      "confidence": "canonical",
+      "findings": [
+        "Textual: «configurar una línea abre algo abajo cuando lo que debería hacer es llevarte a otra ventana como las apps profesionales»",
+        "Textual, a continuación: «este principio de ventana nueva en vez de que baje algo abajo o adicional es un principio para toda la app»"
       ]
     }
   ],
@@ -652,6 +662,22 @@
         "Los cuatro íconos de la barra tienen nombre accesible y el destino activo se distingue por forma —indicador y trazo lleno—, nunca sólo por color",
         "El panel lateral nunca guarda algo diario; si uno de sus destinos pasa a usarse a diario, la decisión se reabre",
         "El botón flotante no tapa la última fila de ninguna ruta ni el contenido de un detalle abierto"
+      ]
+    },
+    {
+      "id": "decision-new-window-not-inline-2026-09-22",
+      "gate": "system",
+      "owner": "User / product owner",
+      "timestamp": "2026-09-22T00:00:00-05:00",
+      "rationale": "Los formularios y paneles que se desplegaban en línea bajo el elemento que los abría —configurar la línea de una tarjeta, pagarla, añadir una cuenta, editar una regla— empujaban el contenido y se leían como un formulario web, no como una app. El dueño lo fijó como principio de toda la app: crear, editar, configurar o ver el detalle abre su propia pantalla, la misma superficie de detalle que ya declara la identidad 4.0.0.",
+      "status": "approved",
+      "evidence_ids": [
+        "evidence-new-window-principle-2026-09-22"
+      ],
+      "conditions": [
+        "compile-app-identity debe regenerar el hash del manifiesto y cada artefacto espejado antes de llamar reproducible a esta versión",
+        "Una confirmación breve de una sola línea (¿borrar?) puede seguir junto a su botón; todo lo que tenga campos o más de una acción abre pantalla propia",
+        "La pantalla se cierra sola al guardar, y el botón que la abre no alterna entre su nombre y «Cerrar»"
       ]
     }
   ],
@@ -1277,7 +1303,8 @@
         "Las dos ventanas de puntero conservan el riel y el comando Añadir movimiento de escritorio; allí no hay barra inferior que duplique el riel",
         "Añadir movimiento sigue siendo el comando global primario, con modos de ingreso y gasto dentro de su diálogo; en el teléfono es un botón flotante redondo abajo a la derecha, sobre la barra inferior y al alcance del pulgar, y el cambio de espacio local vive en el panel del avatar, que sigue siendo la única puerta entre el libro personal y el compartido",
         "Todo hash anterior resuelve a su tarea nueva: gastos e ingresos a Movimientos filtrado por tipo, sus categorías y recurrentes a Plan, credito y tarjetas a Deudas, metas a Plan › Metas, cuentas a Cuentas y medios, analisis a Inicio, hogar a Casa",
-        "Los cambios de destino y de pestaña conservan el ciclo elegido y el estado de los datos, admiten recarga y atrás/adelante del navegador, y exponen un solo destino actual accesible"
+        "Los cambios de destino y de pestaña conservan el ciclo elegido y el estado de los datos, admiten recarga y atrás/adelante del navegador, y exponen un solo destino actual accesible",
+        "Ningún formulario, editor ni panel se despliega en línea bajo el elemento que lo abre: crear, editar, configurar o ver el detalle abre su propia pantalla —la hoja a alto completo con «atrás» en el teléfono, el panel lateral en escritorio—, con título, que se cierra al guardar; el botón que la abre conserva su nombre y no alterna con «Cerrar»"
       ]
     },
     "layouts": {
@@ -1372,8 +1399,8 @@
           "path": "src/generated/tokens.css",
           "ownership": "generated",
           "status": "verified",
-          "identity_version": "4.1.0",
-          "manifest_hash": "sha256:4ffb511f319d29f7901a1ab248aab1ad0ac4abba690039633e06e9504738e438"
+          "identity_version": "4.2.0",
+          "manifest_hash": "sha256:9f82bbc2ec37527af9cf81f914bb0b18434aef3f259dc2f012e0f6848fcafbd2"
         },
         {
           "id": "brand-asset-mirror",
@@ -1381,8 +1408,8 @@
           "path": "public/generated/flowtracker-mark.svg",
           "ownership": "generated",
           "status": "verified",
-          "identity_version": "4.1.0",
-          "manifest_hash": "sha256:4ffb511f319d29f7901a1ab248aab1ad0ac4abba690039633e06e9504738e438"
+          "identity_version": "4.2.0",
+          "manifest_hash": "sha256:9f82bbc2ec37527af9cf81f914bb0b18434aef3f259dc2f012e0f6848fcafbd2"
         },
         {
           "id": "identity-reference-mirror",
@@ -1390,8 +1417,8 @@
           "path": "docs/generated/identity-reference.md",
           "ownership": "generated",
           "status": "verified",
-          "identity_version": "4.1.0",
-          "manifest_hash": "sha256:4ffb511f319d29f7901a1ab248aab1ad0ac4abba690039633e06e9504738e438"
+          "identity_version": "4.2.0",
+          "manifest_hash": "sha256:9f82bbc2ec37527af9cf81f914bb0b18434aef3f259dc2f012e0f6848fcafbd2"
         },
         {
           "id": "generation-record-mirror",
@@ -1399,8 +1426,8 @@
           "path": ".identity-build/generation-record.json",
           "ownership": "generated",
           "status": "verified",
-          "identity_version": "4.1.0",
-          "manifest_hash": "sha256:4ffb511f319d29f7901a1ab248aab1ad0ac4abba690039633e06e9504738e438"
+          "identity_version": "4.2.0",
+          "manifest_hash": "sha256:9f82bbc2ec37527af9cf81f914bb0b18434aef3f259dc2f012e0f6848fcafbd2"
         }
       ]
     },
@@ -1496,8 +1523,8 @@
       "path": "src/generated/tokens.css",
       "ownership": "generated",
       "status": "verified",
-      "identity_version": "4.1.0",
-      "manifest_hash": "sha256:4ffb511f319d29f7901a1ab248aab1ad0ac4abba690039633e06e9504738e438"
+      "identity_version": "4.2.0",
+      "manifest_hash": "sha256:9f82bbc2ec37527af9cf81f914bb0b18434aef3f259dc2f012e0f6848fcafbd2"
     },
     {
       "id": "brand-mark",
@@ -1505,8 +1532,8 @@
       "path": "public/generated/flowtracker-mark.svg",
       "ownership": "generated",
       "status": "verified",
-      "identity_version": "4.1.0",
-      "manifest_hash": "sha256:4ffb511f319d29f7901a1ab248aab1ad0ac4abba690039633e06e9504738e438"
+      "identity_version": "4.2.0",
+      "manifest_hash": "sha256:9f82bbc2ec37527af9cf81f914bb0b18434aef3f259dc2f012e0f6848fcafbd2"
     },
     {
       "id": "brand-wordmark",
@@ -1514,8 +1541,8 @@
       "path": "public/generated/flowtracker-lockup.svg",
       "ownership": "generated",
       "status": "verified",
-      "identity_version": "4.1.0",
-      "manifest_hash": "sha256:4ffb511f319d29f7901a1ab248aab1ad0ac4abba690039633e06e9504738e438"
+      "identity_version": "4.2.0",
+      "manifest_hash": "sha256:9f82bbc2ec37527af9cf81f914bb0b18434aef3f259dc2f012e0f6848fcafbd2"
     },
     {
       "id": "identity-reference",
@@ -1523,8 +1550,8 @@
       "path": "docs/generated/identity-reference.md",
       "ownership": "generated",
       "status": "verified",
-      "identity_version": "4.1.0",
-      "manifest_hash": "sha256:4ffb511f319d29f7901a1ab248aab1ad0ac4abba690039633e06e9504738e438"
+      "identity_version": "4.2.0",
+      "manifest_hash": "sha256:9f82bbc2ec37527af9cf81f914bb0b18434aef3f259dc2f012e0f6848fcafbd2"
     },
     {
       "id": "generation-record",
@@ -1532,8 +1559,8 @@
       "path": ".identity-build/generation-record.json",
       "ownership": "generated",
       "status": "verified",
-      "identity_version": "4.1.0",
-      "manifest_hash": "sha256:4ffb511f319d29f7901a1ab248aab1ad0ac4abba690039633e06e9504738e438"
+      "identity_version": "4.2.0",
+      "manifest_hash": "sha256:9f82bbc2ec37527af9cf81f914bb0b18434aef3f259dc2f012e0f6848fcafbd2"
     }
   ],
   "extensions": {
