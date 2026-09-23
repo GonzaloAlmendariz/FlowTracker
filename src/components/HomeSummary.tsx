@@ -18,7 +18,7 @@ import { addMonths, dayInMonthOf, monthKeyOf, todayISO } from "../data/dates";
 import { formatMoney, NO_FIGURE } from "../data/money";
 import { dayMonthLabel, monthLabelShort } from "../data/format";
 import type { ProfileDocument } from "../data/model";
-import { accountBalance, cardDebtTrend, liquidBalancesByCurrency, netWorthTrend } from "../data/selectors";
+import { accountBalance, cardDebtTrend, liquidBalancesByCurrency } from "../data/selectors";
 import { categoryReading, debtReading, upcomingPayments, type ReadingScope } from "../data/readings";
 import { accountViews, cardViews } from "../state/views";
 import type { DisplayCategory } from "../state/display";
@@ -29,7 +29,7 @@ import { DomainPanel, PanelHeading } from "./ProductPrimitives";
 import { CategoryRow, DebtBand, IssuerBadge, PaymentRow, issuerMonogram, type IssuerBadgeProps } from "./TaskPrimitives";
 import type { UpcomingPayment } from "../data/readings";
 import { IconOpen } from "../visual-kit/icons";
-import { IncomeVsExpenseReading, useReadingContext } from "./Readings";
+import { IncomeVsExpenseReading, NetWorthReading, useReadingContext } from "./Readings";
 
 const BASE = "PEN";
 
@@ -70,7 +70,8 @@ export const monthEnds = (today: string, months = 6) => Array.from({ length: mon
 });
 
 export const changeSentence = (points: TrendPoint[], currency: string, subject: string, upIsGood: boolean): { text: string; tone: "good" | "bad" | "neutral" } => {
-  if (points.length < 2) return { text: `${subject}: todavía no hay meses con qué comparar.`, tone: "neutral" };
+  if (points.length === 0) return { text: `${subject}: aún sin registros.`, tone: "neutral" };
+  if (points.length < 2) return { text: `${subject} es de ${formatMoney(points[0].minor, currency)}; desde el próximo mes se verá cómo cambia.`, tone: "neutral" };
   const first = points[0].minor;
   const last = points.at(-1)!.minor;
   const delta = last - first;
@@ -167,7 +168,8 @@ export function HomeSummary({ doc, monthKey, categories, onNavigate, onAdd }: {
 
   let body: ReactNode;
   if (card) {
-    const trend = cardDebtTrend(doc, card.id, 6, today, card.currency).map((t) => ({ label: monthLabelShort(t.month), minor: t.minor }));
+    // Sólo desde que la tarjeta existe: antes no había deuda de cero, no había tarjeta.
+    const trend = cardDebtTrend(doc, card.id, 6, today, card.currency).filter((t) => t.month >= card.openingAsOf.slice(0, 7)).map((t) => ({ label: monthLabelShort(t.month), minor: t.minor }));
     const change = changeSentence(trend, card.currency, "Tu deuda", false);
     const scoped = debtReading(doc, today, card.id);
     const next = upcomingPayments(doc, today, 45).filter((p) => p.kind === "tarjeta" && p.sourceId === card.id);
@@ -197,7 +199,7 @@ export function HomeSummary({ doc, monthKey, categories, onNavigate, onAdd }: {
       </>
     );
   } else if (acct) {
-    const trend = monthEnds(today).map((m) => ({ label: m.label, minor: accountBalance(doc, acct.id, m.asOf) }));
+    const trend = monthEnds(today).filter((m) => m.asOf.slice(0, 7) >= acct.openingAsOf.slice(0, 7)).map((m) => ({ label: m.label, minor: accountBalance(doc, acct.id, m.asOf) }));
     const change = changeSentence(trend, acct.currency, "Tu saldo", true);
     const inMinor = earn.totalMinor;
     const outMinor = spend.totalMinor;
@@ -232,8 +234,6 @@ export function HomeSummary({ doc, monthKey, categories, onNavigate, onAdd }: {
       </>
     );
   } else {
-    const trend = netWorthTrend(doc, 6, BASE, today).map((t) => ({ label: monthLabelShort(t.month), minor: t.minor }));
-    const change = changeSentence(trend, BASE, "Tu patrimonio neto", true);
     const net = liquid - owed;
     const cardMax = Math.max(1, ...cards.map((c) => c.debtMinor));
     const accMax = Math.max(1, ...accounts.map((a) => a.balanceMinor));
@@ -245,13 +245,7 @@ export function HomeSummary({ doc, monthKey, categories, onNavigate, onAdd }: {
           <div><span className="task-block-label">Neto</span><strong className={net < 0 ? "tone-bad-text" : "tone-good-text"}>{formatMoney(net, BASE)}</strong></div>
         </section>
         <IncomeVsExpenseReading ctx={readingCtx} />
-        <DomainPanel className="summary-trend">
-          <PanelHeading title="Evolución del patrimonio" />
-          <div className="panel-body">
-            <p className="detail-conclusion">{change.text}</p>
-            <TrendArea points={trend} tone={change.tone} label={`Patrimonio neto en los últimos 6 meses. ${change.text}`} />
-          </div>
-        </DomainPanel>
+        <NetWorthReading ctx={readingCtx} />
         {cards.length > 0 && (
           <DomainPanel className="summary-wallet">
             <PanelHeading title="Tus tarjetas"><button type="button" className="panel-link" onClick={() => onNavigate("tarjetas", "tarjetas")}>Deudas <IconOpen size={14} aria-hidden="true" /></button></PanelHeading>

@@ -124,7 +124,7 @@ const cycleTransactions = (ctx: ReadingContext): DisplayTx[] => {
   return displayTransactions(ctx.doc).filter((t) => t.currency === ctx.cur && isWithinRange(t.date, range));
 };
 /** «septiembre» este año, «septiembre 2025» si es otro. */
-const monthName = (monthKey: string) => monthKey.slice(0, 4) === todayISO().slice(0, 4) ? monthLabelLong(monthKey).replace(/\s+\d{4}$/, "") : monthLabelLong(monthKey);
+export const monthName = (monthKey: string) => monthKey.slice(0, 4) === todayISO().slice(0, 4) ? monthLabelLong(monthKey).replace(/\s+\d{4}$/, "") : monthLabelLong(monthKey);
 const lastWhere = <T,>(rows: readonly T[], keep: (row: T) => boolean): T | undefined => [...rows].reverse().find(keep);
 
 // ---- Movimientos › Todos: el flujo ----------------------------------------------------
@@ -426,7 +426,10 @@ export function MovementReadings({ ctx, scope }: { ctx: ReadingContext; scope: "
 
 export function DebtReadings({ ctx }: { ctx: ReadingContext }) {
   const m = money(ctx);
-  const flow = monthlyCardFlow(ctx.doc, ctx.monthKey, 12, ctx.cur, ctx.today);
+  /* Sólo desde la primera tarjeta o préstamo: antes no había deuda de cero,
+     no había nada registrado, y la serie leía «subió» el día en que empezó. */
+  const anchors = [...ctx.doc.creditCards, ...(ctx.doc.loans ?? [])].filter((item) => item.deletedAt == null).map((item) => item.openingAsOf.slice(0, 7)).sort();
+  const flow = monthlyCardFlow(ctx.doc, ctx.monthKey, 12, ctx.cur, ctx.today).filter((p) => !anchors.length || p.month >= anchors[0]);
   const first = flow[0]?.totalDebtMinor ?? 0;
   const last = flow.at(-1)?.totalDebtMinor ?? 0;
   const charges = flow.reduce((s, p) => s + p.chargesMinor, 0);
@@ -436,11 +439,11 @@ export function DebtReadings({ ctx }: { ctx: ReadingContext }) {
   return (
     <div className="domain-view readings" id="credit-panel" role="tabpanel" aria-label="Evolución de la deuda">
       <Group title="Evolución de la deuda">
-        <ChartPanel className="reading-wide" title="Deuda total mensual" conclusion={last === first ? `Tu deuda está igual que hace 12 meses: ${m(last)}.` : `Tu deuda ${last > first ? "subió" : "bajó"} ${m(Math.abs(last - first))} en 12 meses; hoy es ${m(last)}.`}
+        <ChartPanel className="reading-wide" title="Deuda total mensual" conclusion={flow.length < 2 ? `Tu deuda es de ${m(last)}; registras desde ${flow[0] ? monthName(flow[0].month) : "este mes"}, y desde el próximo mes se verá cómo cambia.` : last === first ? `Tu deuda está igual que en ${monthName(flow[0].month)}: ${m(last)}.` : `Tu deuda ${last > first ? "subió" : "bajó"} ${m(Math.abs(last - first))} desde ${monthName(flow[0].month)}; hoy es ${m(last)}.`}
           note="Tarjetas y préstamos al cierre de cada mes; el mes actual termina hoy.">
           <AreaChart unit={ctx.unit} values={flow.map((p) => p.totalDebtMinor / 100)} labels={flow.map((p) => monthLabelShort(p.month))} label="Deuda total" color="var(--color-data-outflow)" curve="step" />
         </ChartPanel>
-        <ChartPanel title="Consumos frente a pagos" conclusion={charges || payments ? `En 12 meses, los consumos con tarjeta suman ${m(charges)} y los pagos de deuda, ${m(payments)}.` : "No hay consumos ni pagos registrados en estos meses."}
+        <ChartPanel title="Consumos frente a pagos" conclusion={charges || payments ? `Desde ${flow[0] ? monthName(flow[0].month) : "este mes"}, los consumos con tarjeta suman ${m(charges)} y los pagos de deuda, ${m(payments)}.` : "No hay consumos ni pagos registrados en estos meses."}
           note="Una deuda declarada como saldo inicial no es un consumo registrado y no aparece aquí.">
           <BarDuo unit={ctx.unit} a={flow.map((p) => p.chargesMinor / 100)} b={flow.map((p) => p.paymentsMinor / 100)} labels={flow.map((p) => monthLabelShort(p.month))}
             aLabel="Consumos" bLabel="Pagos" aColor="var(--color-data-outflow)" bColor="var(--color-data-income)" aClass="lg-weekly-expense" bClass="lg-weekly-income" />
@@ -627,7 +630,10 @@ const GRAINS: Array<{ value: Grain; label: string }> = [
  * línea discontinua. Tocar una columna deja sus cifras escritas debajo —la
  * cifra nunca depende sólo de la altura de una barra—. SVG propio: no pide
  * ninguna dependencia. */
-function DivergingBars({ series, currency }: { series: Array<{ label: string; detail: string; income: number; expense: number }>; currency: string }) {
+interface DivergingNames { up: string; down: string; net: string }
+const FLOW_NAMES: DivergingNames = { up: "Ingresos", down: "Gastos", net: "Neto" };
+
+function DivergingBars({ series, currency, names = FLOW_NAMES, pickerLabel = "Elegir periodo" }: { series: Array<{ label: string; detail: string; income: number; expense: number }>; currency: string; names?: DivergingNames; pickerLabel?: string }) {
   const lastActive = series.reduce((found, p, i) => (p.income || p.expense ? i : found), series.length - 1);
   const [picked, setPicked] = useState<number | null>(null);
   const selected = picked != null && picked < series.length ? picked : lastActive;
@@ -657,9 +663,9 @@ function DivergingBars({ series, currency }: { series: Array<{ label: string; de
   return (
     <div className="diverging">
       <div className="diverging-legend" aria-hidden="true">
-        <span className="is-in">Ingresos</span><span className="is-out">Gastos</span><span className="is-net">Neto</span>
+        <span className="is-in">{names.up}</span><span className="is-out">{names.down}</span><span className="is-net">{names.net}</span>
       </div>
-      <svg className="diverging-svg" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Ingresos hacia arriba y gastos hacia abajo por periodo. ${series.map((p) => `${p.detail}: ingresos ${f(p.income)}, gastos ${f(p.expense)}`).join("; ")}.`}>
+      <svg className="diverging-svg" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`${names.up} hacia arriba y ${names.down.toLowerCase()} hacia abajo por periodo. ${series.map((p) => `${p.detail}: ${names.up.toLowerCase()} ${f(p.income)}, ${names.down.toLowerCase()} ${f(p.expense)}`).join("; ")}.`}>
         <defs>
           <linearGradient id="dv-in" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="var(--color-data-income)" /><stop offset="1" stopColor="var(--color-data-income)" stopOpacity=".55" /></linearGradient>
           <linearGradient id="dv-out" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="var(--color-data-outflow)" stopOpacity=".55" /><stop offset="1" stopColor="var(--color-data-outflow)" /></linearGradient>
@@ -677,7 +683,7 @@ function DivergingBars({ series, currency }: { series: Array<{ label: string; de
         {active.length > 1 && <path className="diverging-net" d={netPath} />}
         {active.map(({ p, i }) => <circle key={p.label} className={`diverging-dot ${i === selected ? "is-selected" : ""}`} cx={cx(i)} cy={netY(p.income - p.expense)} r={i === selected ? 4.5 : 3.2} />)}
       </svg>
-      <div className="diverging-picker" role="radiogroup" aria-label="Elegir periodo">
+      <div className="diverging-picker" role="radiogroup" aria-label={pickerLabel}>
         {series.map((p, i) => (
           <button key={p.label} type="button" role="radio" aria-checked={i === selected} className={i === selected ? "is-on" : ""} onClick={() => setPicked(i)}>{p.label}</button>
         ))}
@@ -686,9 +692,9 @@ function DivergingBars({ series, currency }: { series: Array<{ label: string; de
         <section className="diverging-readout" aria-live="polite">
           <h4>{sel.detail.charAt(0).toUpperCase() + sel.detail.slice(1)}</h4>
           <dl>
-            <div><dt>Ingresos</dt><dd>{f(sel.income)}</dd></div>
-            <div><dt>Gastos</dt><dd>{f(sel.expense)}</dd></div>
-            <div><dt>Neto</dt><dd className={net >= 0 ? "tone-good" : "tone-bad"}>{net >= 0 ? "+" : "−"}{f(Math.abs(net))}</dd></div>
+            <div><dt>{names.up}</dt><dd>{f(sel.income)}</dd></div>
+            <div><dt>{names.down}</dt><dd>{f(sel.expense)}</dd></div>
+            <div><dt>{names.net}</dt><dd className={net >= 0 ? "tone-good" : "tone-bad"}>{net >= 0 ? "+" : "−"}{f(Math.abs(net))}</dd></div>
           </dl>
         </section>
       )}
@@ -740,6 +746,41 @@ export function IncomeVsExpenseReading({ ctx }: { ctx: ReadingContext }) {
         </div>
       )}>
       <DivergingBars series={series} currency={ctx.cur} />
+    </ChartPanel>
+  );
+}
+
+// ---- Evolución del patrimonio ---------------------------------------------------------
+
+/* «A evolución de patrimonio le falta mucho» (Gonzalo, 2026-09-22). Era una
+ * sola línea que además mentía: los meses anteriores a su primer registro
+ * valían cero, así que decía «bajó S/ 2,935.92» el día en que empezó a
+ * registrar. Ahora sólo cuenta los meses con registros (`observed`), y parte
+ * el patrimonio en lo que lo forma: lo que tienes hacia arriba, lo que debes
+ * hacia abajo y el neto como punto. */
+export function NetWorthReading({ ctx, months = 6 }: { ctx: ReadingContext; months?: number }) {
+  const m = money(ctx);
+  const points = netWorthCompositionTrend(ctx.doc, ctx.monthKey, months, ctx.cur, ctx.today).filter((p) => p.observed);
+  const series = points.map((p) => ({ label: monthLabelShort(p.month), detail: monthName(p.month), income: p.holdingsMinor / 100, expense: p.debtMinor / 100 }));
+  const first = points[0];
+  const last = points.at(-1);
+  const conclusion = !last ? "Aún no hay cuentas, tarjetas ni préstamos registrados."
+    : points.length === 1
+      ? `Registras desde ${monthName(last.month)}: tienes ${m(last.holdingsMinor)} y debes ${m(last.debtMinor)}, un patrimonio neto de ${last.netWorthMinor < 0 ? "−" : ""}${m(Math.abs(last.netWorthMinor))}. Desde el próximo mes se verá cómo cambia.`
+      : (() => {
+        const delta = last.netWorthMinor - first!.netWorthMinor;
+        const debtDelta = last.debtMinor - first!.debtMinor;
+        const cashDelta = last.holdingsMinor - first!.holdingsMinor;
+        const why = Math.abs(debtDelta) >= Math.abs(cashDelta)
+          ? `sobre todo porque tu deuda ${debtDelta > 0 ? "subió" : "bajó"} ${m(Math.abs(debtDelta))}`
+          : `sobre todo porque tus cuentas ${cashDelta > 0 ? "subieron" : "bajaron"} ${m(Math.abs(cashDelta))}`;
+        return delta === 0 ? `Tu patrimonio neto está igual que en ${monthName(first!.month)}.`
+          : `Desde ${monthName(first!.month)}, tu patrimonio neto ${delta > 0 ? "subió" : "bajó"} ${m(Math.abs(delta))}, ${why}.`;
+      })();
+  return (
+    <ChartPanel className="reading-wide net-worth-reading" title="Evolución del patrimonio" conclusion={conclusion}
+      note="Tienes: saldo de tus cuentas y lo reservado en metas. Debes: tarjetas y préstamos. Sólo cuentan los meses desde tu primer registro.">
+      {series.length > 0 && <DivergingBars series={series} currency={ctx.cur} names={{ up: "Tienes", down: "Debes", net: "Neto" }} pickerLabel="Elegir mes" />}
     </ChartPanel>
   );
 }

@@ -1,17 +1,18 @@
 import { Block, DetailSheet, IssuerBadge, issuerMonogram, ProgressRow, type FigureReference } from "./TaskPrimitives";
 import { changeSentence, monthEnds, TrendArea } from "./HomeSummary";
+import { monthName, NetWorthReading, type ReadingContext } from "./Readings";
 import { cardTone } from "./CardCarousel";
 import { Suspense, lazy, useId, useMemo, useState, type CSSProperties } from "react";
 import { store } from "../state/useStore";
 import { accountActivityViews, accountLiquidityViews, accountViews, cardViews, commitmentsView, creditCostViews, goalCurrencySummaries, goalViews, netWorthView, overcommitViews, type AccountActivityView, type CreditCostView, type InstallmentPlanView, creditCalendarView} from "../state/views";
-import { accountBalance, averageMonthlyExpense, cardLedger, combinedTotal, goalFundingPace, householdMedia, type GoalFundingPacePoint, netWorthByCurrency, netWorthTrend, pendingReceivablesByCurrency, receivables, statementCloseOf, type CardEntry } from "../data/selectors";
+import { accountBalance, netWorthCompositionTrend, averageMonthlyExpense, cardLedger, combinedTotal, goalFundingPace, householdMedia, type GoalFundingPacePoint, netWorthByCurrency, pendingReceivablesByCurrency, receivables, statementCloseOf, type CardEntry } from "../data/selectors";
 import { NO_FIGURE, factOr, formatMoney, parseMoneyToMinor } from "../data/money";
 import { dateLabel, householdOf } from "../state/display";
-import { addMonths, compareISO, dayInMonthOf, dayOfMonth, statementMonthForDue, todayISO } from "../data/dates";
+import { addMonths, compareISO, financialMonthKeyOf, dayInMonthOf, dayOfMonth, statementMonthForDue, todayISO } from "../data/dates";
 import type { ColorRole, OpeningInstallmentPlan, Profile, ProfileDocument } from "../data/model";
 import { IconAdd, IconContinue, IconDelete, IconInflow, IconOutflow, IconTransactions, IconTune, IconMore, IconDebt } from "../visual-kit/icons";
 import { colorVar } from "../visual-kit/categoryVisual";
-import { KpiTile, ProgressRing, Sparkline } from "./KpiTile";
+import { KpiTile, ProgressRing } from "./KpiTile";
 import { Select } from "./Select";
 import { DateField } from "./DateField";
 import { EmojiField } from "./EmojiField";
@@ -84,7 +85,7 @@ export function AccountsView({ doc, profile, profiles = [], household, tab = "re
   const activity = accountActivityViews(doc);
   const liquidity = accountLiquidityViews(doc);
   const netWorth = netWorthView(doc);
-  const nwTrend = netWorthTrend(doc, 6);
+  const currentCycle = financialMonthKeyOf(todayISO(), doc.preferences.startDayOfMonth ?? 1);
   const isShared = profile?.kind === "shared";
   // "Me lo deben": informational only — the money already left the account, so it is
   // never added to net worth.
@@ -98,7 +99,6 @@ export function AccountsView({ doc, profile, profiles = [], household, tab = "re
     : null;
   const pendingReceivables = Object.entries(pendingReceivablesByCurrency(doc))
     .map(([currency, minor]) => ({ currency, minor, label: formatMoney(minor, currency) }));
-  const nwUp = (nwTrend[nwTrend.length - 1]?.minor ?? 0) >= (nwTrend[0]?.minor ?? 0);
   const [adding, setAdding] = useState(false);
   const [moving, setMoving] = useState(false);
   const [contributing, setContributing] = useState(false);
@@ -175,14 +175,19 @@ export function AccountsView({ doc, profile, profiles = [], household, tab = "re
           is zero by construction, and a rising trend on it would read as the house
           getting richer when it is only holding more of theirs. */}
       {netWorth.map((n, i) => {
-        const trend = i === 0 && !isShared ? nwTrend.map((point, index) => ({ label: monthEnds(todayISO(), nwTrend.length)[index].label, minor: point.minor })) : [];
-        const change = trend.length > 1 ? changeSentence(trend, n.currency, "Tu patrimonio", true) : null;
-        const cash = liquidityOf.get(n.currency);
+        /* Sólo los meses con registros: antes del primero no había un
+           patrimonio de cero, no había balance (ver `observed`). */
+        const seen = netWorthCompositionTrend(doc, currentCycle, 6, n.currency).filter((point) => point.observed);
+        const firstSeen = seen[0];
+        const lastSeen = seen.at(-1);
+        const delta = firstSeen && lastSeen ? lastSeen.netWorthMinor - firstSeen.netWorthMinor : 0;
         const reference: FigureReference = isShared
           ? { direction: "flat", tone: "neutral", text: "pertenece a sus integrantes" }
-          : change && change.tone !== "neutral"
-            ? { direction: change.tone === "good" ? "up" : "down", tone: change.tone, text: change.text.replace(/^Tu patrimonio /, "") }
-            : { direction: "flat", tone: "neutral", text: cash ? `en cuentas ${cash.balanceLabel}` : "sin cambios en 6 meses" };
+          : seen.length > 1 && delta !== 0
+            ? { direction: delta > 0 ? "up" : "down", tone: delta > 0 ? "good" : "bad", text: `${delta > 0 ? "subió" : "bajó"} ${formatMoney(Math.abs(delta), n.currency)} desde ${monthName(firstSeen!.month)}` }
+            : lastSeen
+              ? { direction: "flat", tone: "neutral", text: `tienes ${formatMoney(lastSeen.holdingsMinor, n.currency)} · debes ${formatMoney(lastSeen.debtMinor, n.currency)}` }
+              : { direction: "flat", tone: "neutral", text: "sin registros todavía" };
         return (
           <Block key={n.currency} label={isShared ? `Lo que la casa tiene · ${n.currency}` : `Patrimonio neto · ${n.currency}`} value={n.label} reference={reference}
             onOpen={() => setWorthOpen(n.currency)} />
@@ -266,7 +271,7 @@ export function AccountsView({ doc, profile, profiles = [], household, tab = "re
 
       <DetailSheet open={Boolean(worthOpen)} title={isShared ? `Lo que la casa tiene · ${worthOpen ?? ""}` : `Patrimonio neto · ${worthOpen ?? ""}`} onClose={() => setWorthOpen(null)}>
         {worthOpen && (
-          <NetWorthDetail doc={doc} currency={worthOpen} isShared={isShared} trend={worthOpen === netWorth[0]?.currency ? nwTrend : []}
+          <NetWorthDetail doc={doc} currency={worthOpen} isShared={isShared} monthKey={currentCycle}
             liquidity={liquidityOf.get(worthOpen)} combined={combinedNetWorth}
             receivable={pendingReceivables.find((amount) => amount.currency === worthOpen)} receivableCount={openReceivables.length} />
         )}
@@ -295,26 +300,20 @@ export function AccountsView({ doc, profile, profiles = [], household, tab = "re
   );
 }
 
-function NetWorthDetail({ doc, currency, isShared, trend, liquidity, combined, receivable, receivableCount }: {
+function NetWorthDetail({ doc, currency, isShared, monthKey, liquidity, combined, receivable, receivableCount }: {
   doc: ProfileDocument;
   currency: string;
   isShared: boolean;
-  trend: { minor: number }[];
+  monthKey: string;
   liquidity?: ReturnType<typeof accountLiquidityViews>[number];
   combined: ReturnType<typeof combinedTotal> | null;
   receivable?: { currency: string; minor: number; label: string };
   receivableCount: number;
 }) {
-  const points = trend.map((point, index) => ({ label: monthEnds(todayISO(), trend.length)[index].label, minor: point.minor }));
-  const change = points.length > 1 ? changeSentence(points, currency, "Tu patrimonio", true) : null;
+  const ctx: ReadingContext = { doc, monthKey, cur: currency, base: currency, unit: currency === "USD" ? "$" : "S/", today: todayISO(), shared: isShared, combined: false, categories: [] };
   return (
     <section className="cost-detail">
-      {change && !isShared && (
-        <div className="credit-trend">
-          <p className="credit-trend-conclusion">{change.text}</p>
-          <TrendArea points={points} tone={change.tone} label={`Patrimonio neto en ${currency} de los últimos 6 meses. ${change.text}`} />
-        </div>
-      )}
+      {!isShared && <NetWorthReading ctx={ctx} />}
       <dl className="cost-figures">
         {liquidity && <div><dt>En cuentas</dt><dd>{liquidity.balanceLabel}</dd></div>}
         {liquidity && liquidity.availablePercent < 100 && <div><dt>Disponible para usar</dt><dd>{liquidity.availableLabel}</dd></div>}
@@ -339,7 +338,7 @@ function AccountDetail({ doc, account, activity, confirming, canMove, onMove, on
   onMove: () => void; onEdit: () => void; onRemove: () => void; onCancelRemove: () => void; onRemoved: () => void;
 }) {
   const today = todayISO();
-  const points = monthEnds(today).map((m) => ({ label: m.label, minor: accountBalance(doc, account.id, m.asOf) }));
+  const points = monthEnds(today).filter((m) => m.asOf.slice(0, 7) >= account.openingAsOf.slice(0, 7)).map((m) => ({ label: m.label, minor: accountBalance(doc, account.id, m.asOf) }));
   const change = changeSentence(points, account.currency, "Tu saldo", true);
   const recent = activity.filter((item) => item.accountIds.includes(account.id)).slice(0, 8)
     .map((item) => ({ ...item, legs: item.legs.filter((leg) => leg.accountId === account.id) }));
@@ -1409,7 +1408,8 @@ function CreditCardRow({ doc, card }: { doc: ProfileDocument; card: ReturnType<t
                   se entendía (Gonzalo, 2026-09-22). Ahora dice arriba qué pasó
                   y marca el primer y el último mes. */}
               {lane.debtTrend.some((value) => value > 0) && (() => {
-                const points = lane.debtTrend.map((minor, i) => ({ label: monthEnds(todayISO(), lane.debtTrend.length)[i].label, minor }));
+                const ends = monthEnds(todayISO(), lane.debtTrend.length);
+                const points = lane.debtTrend.map((minor, i) => ({ label: ends[i].label, month: ends[i].asOf.slice(0, 7), minor })).filter((point) => point.month >= card.openingAsOf.slice(0, 7));
                 const change = changeSentence(points, lane.currency, "Tu deuda", false);
                 return <div className="credit-trend"><p className="credit-trend-conclusion">{change.text}</p><TrendArea points={points} tone={change.tone} label={`Deuda en ${lane.currency} de ${card.name} en los últimos 6 meses. ${change.text}`} /></div>;
               })()}
