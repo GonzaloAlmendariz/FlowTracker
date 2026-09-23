@@ -8,6 +8,12 @@
 | Fuente estratégica | [`application-core.md`](application-core.md) |
 | Contrato ejecutable | `src/navigation.ts` |
 
+> **En transición (2026-09-22).** Lo que sigue describe la navegación de ocho rutas que
+> todavía corre. La que la reemplaza —cinco destinos por tarea, Más ascendente, Análisis
+> repartido— está decidida en [ADR-0011](adr/0011-arquitectura-por-tarea.md), la identidad
+> 4.0.0 y el contrato de armonía §V3.17. Este documento se reescribe en la fase F3, cuando
+> `src/navigation.ts` cambie.
+
 ## Propósito
 
 Definir el comportamiento observable de la navegación vigente y los contratos mínimos que deben cumplir los destinos evolutivos antes de publicarse. Esta especificación no autoriza pestañas vacías ni sustituye los ADR de datos, privacidad o sincronización.
