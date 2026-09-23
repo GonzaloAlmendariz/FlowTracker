@@ -20,7 +20,7 @@ import {
   IconTransactions,
   IconWallet, IconHousingCategory, IconExport
 } from "./visual-kit/icons";
-import { DetailSheet, Home, HomeSummary, MovementsView, NavDrawer, FloatingAdd, RecurrencesView, type TouchBarItem, type DrawerItem } from "./visual-kit/components";
+import { DetailSheet, Home, HomeSummary, PlanBudget, MovementsView, NavDrawer, FloatingAdd, RecurrencesView, type TouchBarItem, type DrawerItem } from "./visual-kit/components";
 // Recharts is heavy and only appears in Análisis › Tendencias, so defer the whole
 // chart library out of the initial (Inicio) paint behind a lazy boundary.
 const AreaChart = lazy(() => import("./visual-kit/charts").then((m) => ({ default: m.AreaChart })));
@@ -747,7 +747,7 @@ export default function App() {
                   <RecurrencesView doc={doc} type="income" />
                 </div>
               ) : subTab === "metas" ? <SavingsView doc={doc} shared={householdMembers.length > 0} />
-                : <ExpenseBudgetPlanner doc={doc} monthKey={monthKey} />
+                : <PlanBudget doc={doc} monthKey={monthKey} />
             )}
             {route === "cuentas" && <AccountsView tab={subTab} doc={doc} profile={snapshot.registry.profiles.find((profile) => profile.id === snapshot.registry.activeProfileId)} profiles={snapshot.registry.profiles} household={ownHousehold} />}
             {route === "tarjetas" && <CreditView doc={doc} tab={CREDIT_TAB[subTab] ?? "resumen"} shared={householdMembers.length > 0} monthKey={monthKey} members={householdMembers} />}

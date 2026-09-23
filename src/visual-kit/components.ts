@@ -46,6 +46,7 @@ export type { AnalysisDebtHealthRow, AnalysisForecastEventRow, AnalysisInsightIt
    la carcasa nueva y Recurrentes por esta frontera, como todo lo demás. */
 export { Home } from "../components/Home";
 export { HomeSummary, TrendArea, ScopeChips } from "../components/HomeSummary";
+export { PlanBudget } from "../components/PlanBudget";
 export { MovementsView } from "../components/Movements";
 export { NavDrawer, FloatingAdd, type TouchBarItem, type DrawerItem } from "../components/ShellPrimitives";
 export { RecurrencesView } from "../components/Recurrences";
