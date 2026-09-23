@@ -53,16 +53,18 @@ const PHONES = [320, 390, 430]; // SE, 15, 15 Pro Max
 /* Las trece de antes más las dos de Recurrentes, que faltaban y escondían una
    pantalla en blanco: la semilla de aquí —cuentas declaradas, ninguna regla— es
    justo la condición que la provocaba. */
-const ROUTES = ["#inicio/tarjetas", "#inicio/calendario", "#ingresos/movimientos", "#ingresos/recurrentes",
-  "#gastos/movimientos", "#gastos/recurrentes", "#cuentas/resumen", "#credito/resumen", "#credito/compromisos",
-  /* `#hogar/plan` entró el 2026-09-22: es la pestaña con más contenido de la
-     casa y la que más se toca con el dedo —un interruptor por partida—, así
-     que es la que más falta hacía en un barrido de teléfono. */
-  "#metas", "#analisis/indicadores", "#analisis/plan", "#hogar/resumen", "#hogar/plan", "#hogar/reparto", "#hogar/aportes",
-  /* `#settings/cuenta` y `#analisis/plan` no las visitaba NINGÚN gate —lo dijo
-     `scripts/cobertura.mjs`, de 34 rutas declaradas—. La de la cuenta es
-     además la más nueva y la que decide si se puede entrar. */
-  "#settings/cuenta", "#settings/perfiles"];
+/* Identidad 4.1.0 (ADR-0011): los hashes canónicos de la navegación por
+   tarea. Los viejos siguen resolviendo —lo prueba navigation.test.ts—, pero el
+   barrido recorre los de ahora, uno por pestaña, para que ninguna quede sin
+   vigilancia (scripts/cobertura.mjs). */
+const ROUTES = ["#inicio/gasto", "#inicio/ingreso", "#inicio/calendario",
+  "#movimientos/todos", "#movimientos/gastos", "#movimientos/ingresos",
+  "#plan/presupuesto", "#plan/categorias", "#plan/recurrentes", "#plan/metas",
+  "#deudas/tarjetas", "#deudas/cuotas", "#deudas/prestamos",
+  "#cuentas/resumen", "#cuentas/medios",
+  "#casa/resumen", "#casa/plan", "#casa/reparto", "#casa/aportes", "#casa/acuerdos",
+  "#analisis/indicadores", "#analisis/plan",
+  "#settings/cuenta", "#settings/apariencia", "#settings/perfiles", "#settings/datos-respaldo"];
 
 const browser = await chromium.launch({ headless: true });
 const runtimeErrors = [];

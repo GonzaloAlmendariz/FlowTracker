@@ -17,7 +17,7 @@ describe("el ciclo de la casa se ve en sus cuatro pestañas", () => {
 
   it("y las rutas que NO son mensuales siguen sin serlo", () => {
     expect(isMonthScoped("cuentas", "resumen")).toBe(false);
-    expect(isMonthScoped("metas", "")).toBe(false);
-    expect(isMonthScoped("gastos", "categorias")).toBe(false);
+    expect(isMonthScoped("plan", "metas")).toBe(false);
+    expect(isMonthScoped("plan", "categorias")).toBe(false);
   });
 });

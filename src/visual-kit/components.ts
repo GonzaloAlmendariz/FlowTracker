@@ -42,3 +42,10 @@ export { ProfileSelectionHub, ProfilesInstrument, DataResilienceWorkspace } from
 export type { ProfileHubItem, ProfileSelectionHubProps, ProfileInstrumentItem, ProfilesInstrumentProps, BackupInspection, DataResilienceWorkspaceProps } from "../components/SettingsPrimitives";
 export { AnalysisInsightBand, AnalysisExactTable, AnalysisFinancialHealthInstrument, AnalysisIncomeMarginInstrument, AnalysisIncomeStructurePanel, AnalysisDebtSavingsInstrument, AnalysisCashLowInstrument, AnalysisExpenseActivityInstrument, AnalysisCommitmentBurdenPanel, AnalysisKpiWorkspace, AnalysisIndicatorsInstrument, AnalysisTrendsInstrument, AnalysisBudgetInstrument, AnalysisFixedCommitments, AnalysisPatternsInstrument, AnalysisTemporalPressureInstrument, AnalysisReportPreview, AnalysisReportInstrument, AnalysisGuidance, GuidanceDisclosure } from "../components/AnalysisPrimitives";
 export type { AnalysisDebtHealthRow, AnalysisForecastEventRow, AnalysisInsightItem, AnalysisExactRow, AnalysisTrendsInstrumentProps, AnalysisBudgetRow, AnalysisFixedCommitmentRow, AnalysisReportRow, AnalysisGuidanceItem, AnalysisIndicatorsSnapshot } from "../components/AnalysisPrimitives";
+/* Navegación por tarea (identidad 4.1.0): la app consume Inicio, Movimientos,
+   la carcasa nueva y Recurrentes por esta frontera, como todo lo demás. */
+export { Home } from "../components/Home";
+export { MovementsView } from "../components/Movements";
+export { NavDrawer, FloatingAdd, type TouchBarItem, type DrawerItem } from "../components/ShellPrimitives";
+export { RecurrencesView } from "../components/Recurrences";
+export { Block, CategoryRow, PaymentRow, DebtBand, DetailSheet } from "../components/TaskPrimitives";

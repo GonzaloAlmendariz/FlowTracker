@@ -40,6 +40,9 @@ interface TransactionDialogProps {
   initialType: "income" | "expense";
   initialMovement?: DisplayTx | null;
   onClose: () => void;
+  /** Al editar: retirar el movimiento desde aquí. En el teléfono la fila ya no
+   *  lleva sus botones —tocarla abre esta edición—, así que borrar vive aquí. */
+  onDelete?: () => boolean;
   /** Returns a user-facing error when the movement was not durably saved. */
   onSubmit: (form: MovementForm) => string | null;
 }
@@ -51,7 +54,9 @@ type CategoryTransition = "none" | "pointer" | "keyboard";
 const UNGROUPED_CATEGORY_GROUP_ID = "__ungrouped";
 // Plans issuers actually offer here; "sin intereses" promos are usually 3, 6 or 12.
 const INSTALLMENT_CHOICES = [2, 3, 6, 9, 12, 18, 24, 36] as const;
-export function TransactionDialog({ open, categories, categoryGroups, accounts, cards, instruments, household, householdCategories, householdCategoryGroups, onCreateCategory, onCreateSource, initialType, initialMovement, onClose, onSubmit }: TransactionDialogProps) {
+export function TransactionDialog({ open, categories, categoryGroups, accounts, cards, instruments, household, householdCategories, householdCategoryGroups, onCreateCategory, onCreateSource, initialType, initialMovement, onClose, onDelete, onSubmit }: TransactionDialogProps) {
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
+  useEffect(() => { if (!open) setConfirmingDelete(false); }, [open]);
   const members = household?.members ?? [];
   const titleId = useId();
   /* El alta en línea: un campo que aparece donde estaba el botón, crea y deja
@@ -810,7 +815,12 @@ export function TransactionDialog({ open, categories, categoryGroups, accounts, 
           </div>
 
           <footer className="dialog-actions">
-            <span>{initialMovement ? "El balance se recalculará al guardar." : "Se guardará sólo en este navegador."}</span>
+            {initialMovement && onDelete
+              ? <button type="button" className={`button-danger dialog-delete ${confirmingDelete ? "is-confirming" : ""}`.trim()}
+                  onClick={() => { if (!confirmingDelete) { setConfirmingDelete(true); return; } if (onDelete()) onClose(); }}>
+                  {confirmingDelete ? "Confirmar eliminación" : "Eliminar"}
+                </button>
+              : <span>{initialMovement ? "El balance se recalculará al guardar." : "Se guardará sólo en este navegador."}</span>}
             <button type="button" className="button-secondary" onClick={onClose}>Cancelar</button>
             <button type="submit" className={`button-primary ${type === "expense" ? "expense" : ""}`}>{initialMovement ? "Guardar cambios" : `Guardar ${type === "income" ? "ingreso" : "gasto"}`}</button>
           </footer>

@@ -55,7 +55,10 @@ export function DesktopRail<TId extends string>({
   /* Visual grouping only — the routes, their order and their hashes are unchanged.
      Labels render as siblings of .nav-item so top-level links stay direct children
      of <nav> for the navigation probes. */
-  const RAIL_GROUPS: Record<string, string> = { ingresos: "Flujo", cuentas: "Patrimonio", analisis: "Lectura" };
+  /* Identidad 4.1.0: los cuatro destinos diarios primero; lo que en el
+     teléfono vive en el panel del avatar se lista aquí bajo «Más», sin
+     esconderse, porque en escritorio sobra el sitio. */
+  const RAIL_GROUPS: Record<string, string> = { cuentas: "Más" };
 
   const renderRailItem = (item: DesktopRailItem<TId>, showContext = true) => {
     const Icon = item.icon;
@@ -159,34 +162,35 @@ export function useEdgeFade(ref: RefObject<HTMLElement | null>) {
   }, [ref]);
 }
 
-export interface MobileTabBarProps<TId extends string = string> {
-  /** Las mismas rutas que recibe el riel, ya filtradas por perfil. Van TODAS. */
-  items: readonly DesktopRailItem<TId>[];
-  activeId: TId;
-  onNavigate: (id: TId) => void;
+export interface TouchBarItem {
+  key: string;
+  label: string;
+  href: string;
+  icon: typeof IconOverview;
+  current: boolean;
+  onSelect: () => void;
+}
+
+export interface MobileTabBarProps {
+  /** Los cuatro destinos diarios (identidad 4.1.0), ya resueltos por perfil. */
+  items: readonly TouchBarItem[];
   /** Espécimen del Kit: se muestra a cualquier anchura y sin fijarse al visor. */
   preview?: boolean;
 }
 
 /** Barra táctil: la navegación del teléfono, donde el riel no cabe.
  *
- *  Identidad 3.3.0. La primera versión repartía cinco huecos —cuatro destinos y
- *  un «Más»— y al usarla en el teléfono el dueño del producto encontró que el
- *  «Más» era una restricción, no una comodidad: cuatro destinos a la vista y
- *  cinco escondidos tras un control que no dice qué guarda. Ahora la fila lleva
- *  todas las rutas y **el deslizamiento es el desbordamiento**: lo que excede el
- *  ancho se alcanza arrastrando, y nada queda detrás de un nombre.
+ *  Identidad 4.1.0 (contrato §V3.18). Cuatro destinos diarios —Inicio,
+ *  Movimientos, Plan, Deudas—, sólo con ícono como en las apps que Gonzalo tomó
+ *  de referencia; el nombre va en `aria-label` y el activo se distingue por
+ *  FORMA (indicador y trazo más grueso), nunca sólo por color. Lo ocasional
+ *  vive en el panel del avatar y Añadir es un botón flotante: la barra no
+ *  duplica ninguno de los dos.
  *
- *  Lo que un deslizamiento cuesta es que no se vea que hay más, y eso se paga
- *  aquí mismo: el destino activo se trae a la vista, la fila encaja por celdas y
- *  el borde se desvanece para que se lea que continúa.
- *
- *  No duplica el riel —no conviven, el riel está oculto aquí—, ni el nivel de
- *  las pestañas contextuales, ni ofrece registrar: eso es del botón de añadir. */
-export function MobileTabBar<TId extends string>({ items, activeId, onNavigate, preview = false }: MobileTabBarProps<TId>) {
-  const barRef = useRef<HTMLElement>(null);
-  useEdgeFade(barRef);
-
+ *  Historia: la barra de 3.3 tenía cinco huecos con «Más» y se cambió por una
+ *  fila deslizable con todas las rutas; con cuatro destinos ya no hay nada
+ *  diario que desbordar. */
+export function MobileTabBar({ items, preview = false }: MobileTabBarProps) {
   /* Safari de iOS ancla `position: fixed` al visor de DISEÑO, no al que se ve.
    * Con la barra dinámica del navegador desplegada, o con el teclado abierto, el
    * visor visible es más bajo y la barra queda tapada —o flotando a media
@@ -216,39 +220,110 @@ export function MobileTabBar<TId extends string>({ items, activeId, onNavigate, 
     };
   }, [preview]);
 
-  /* Sin esto la fila puede abrirse mostrando un tramo que no contiene dónde
-   * estás, que es la única forma real de perderse en una barra que se desliza. */
-  useEffect(() => {
-    const current = barRef.current?.querySelector<HTMLElement>("a.current");
-    /* `start`, no `center` ni `nearest`. Centrar dejaba media palabra cortada en
-       los dos bordes; `nearest` hacía el mínimo movimiento y dejaba el propio
-       destino activo cortado por la derecha. Alinearlo al principio es lo único
-       que garantiza verlo entero. */
-    current?.scrollIntoView({ inline: "start", block: "nearest", behavior: "auto" });
-  }, [activeId, items.length]);
-
   return (
-    <nav
-      ref={barRef}
-      className={`bottom-nav ${preview ? "kit-touch-bar-preview" : ""}`.trim()}
-      aria-label={preview ? "Espécimen de la barra táctil" : "Navegación del teléfono"}
-    >
+    <nav className={`bottom-nav touch-nav ${preview ? "kit-touch-bar-preview" : ""}`.trim()} aria-label={preview ? "Espécimen de la barra táctil" : "Navegación del teléfono"}>
       {items.map((item) => {
         const Icon = item.icon;
-        const current = item.id === activeId;
         return (
-          <a
-            key={item.id}
-            href={item.href}
-            className={current ? "current" : undefined}
-            aria-current={current ? "page" : undefined}
-            onClick={() => onNavigate(item.id)}
-          >
-            <Icon aria-hidden="true" /><span>{item.label}</span>
+          <a key={item.key} href={item.href} className={item.current ? "current" : undefined} aria-current={item.current ? "page" : undefined} aria-label={item.label} title={item.label} onClick={item.onSelect}>
+            <span className="touch-nav-indicator" aria-hidden="true"><Icon strokeWidth={item.current ? 2 : 1.5} /></span>
           </a>
         );
       })}
     </nav>
+  );
+}
+
+export interface DrawerItem {
+  key: string;
+  label: string;
+  icon: typeof IconOverview;
+  detail?: string;
+  href?: string;
+  current?: boolean;
+  onSelect: () => void;
+}
+
+export interface NavDrawerProps {
+  open: boolean;
+  onClose: () => void;
+  profileName: string;
+  profileInitials: string;
+  profileAvatar?: string;
+  /** Los espacios entre los que se cambia: Personal / Casa. */
+  spaces: readonly { id: string; name: string; active: boolean }[];
+  onSwitchSpace: (id: string) => void;
+  onManageSpaces: () => void;
+  items: readonly DrawerItem[];
+  footer: readonly DrawerItem[];
+}
+
+const DRAWER_FOCUSABLE = 'button:not([disabled]), a[href], [tabindex="0"]';
+
+/** El panel del avatar (identidad 4.1.0, contrato §V3.18): lo ocasional, con el
+ *  perfil y el cambio de espacio arriba —que es lo que el avatar abría antes— y
+ *  Ajustes al pie. Se cierra al elegir, con el velo, con Esc o con «atrás». */
+export function NavDrawer({ open, onClose, profileName, profileInitials, profileAvatar, spaces, onSwitchSpace, onManageSpaces, items, footer }: NavDrawerProps) {
+  const panelRef = useRef<HTMLDivElement>(null);
+  const nameRef = useRef<HTMLHeadingElement>(null);
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
+  useEffect(() => {
+    if (!open) return;
+    const previous = document.activeElement as HTMLElement | null;
+    const frame = requestAnimationFrame(() => nameRef.current?.focus());
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") { event.preventDefault(); closeRef.current(); return; }
+      if (event.key !== "Tab") return;
+      const focusable = panelRef.current?.querySelectorAll<HTMLElement>(DRAWER_FOCUSABLE);
+      if (!focusable?.length) return;
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      if (event.shiftKey && (document.activeElement === first || document.activeElement === nameRef.current)) { event.preventDefault(); last.focus(); }
+      else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+    };
+    document.addEventListener("keydown", onKey);
+    return () => { cancelAnimationFrame(frame); document.removeEventListener("keydown", onKey); previous?.focus?.(); };
+  }, [open]);
+
+  const row = (item: DrawerItem) => {
+    const Icon = item.icon;
+    const content = <><Icon aria-hidden="true" /><span><strong>{item.label}</strong>{item.detail && <small>{item.detail}</small>}</span></>;
+    return item.href
+      ? <a key={item.key} href={item.href} className={`drawer-row ${item.current ? "current" : ""}`.trim()} aria-current={item.current ? "page" : undefined} onClick={() => { item.onSelect(); onClose(); }}>{content}</a>
+      : <button key={item.key} type="button" className="drawer-row" onClick={() => { item.onSelect(); onClose(); }}>{content}</button>;
+  };
+
+  return (
+    <div className={`nav-drawer-layer ${open ? "is-open" : ""}`.trim()} aria-hidden={!open} inert={!open ? true : undefined}>
+      <div className="nav-drawer-scrim" onClick={onClose} />
+      <div ref={panelRef} className="nav-drawer" role="dialog" aria-modal="true" aria-labelledby="nav-drawer-name">
+        <header className="nav-drawer-head">
+          <span className="avatar nav-drawer-avatar" aria-hidden="true">{profileAvatar ? <img src={profileAvatar} alt="" /> : profileInitials}</span>
+          <h2 id="nav-drawer-name" ref={nameRef} tabIndex={-1}>{profileName}</h2>
+          {spaces.length > 1 && (
+            <div className="nav-drawer-spaces" role="group" aria-label="Espacio financiero">
+              {spaces.map((space) => (
+                <button key={space.id} type="button" className={space.active ? "is-on" : undefined} aria-pressed={space.active} onClick={() => { if (!space.active) onSwitchSpace(space.id); onClose(); }}>{space.name}</button>
+              ))}
+            </div>
+          )}
+          <button type="button" className="nav-drawer-manage" onClick={() => { onClose(); onManageSpaces(); }}>Ver todos los espacios</button>
+        </header>
+        <nav className="nav-drawer-items" aria-label="Más secciones">{items.map(row)}</nav>
+        <div className="nav-drawer-foot">{footer.map(row)}</div>
+      </div>
+    </div>
+  );
+}
+
+/** Añadir movimiento como botón flotante (identidad 4.1.0): lo que más se hace
+ *  en el teléfono, al alcance del pulgar. Sólo existe por debajo de 760 px. */
+export function FloatingAdd({ onAdd }: { onAdd: () => void }) {
+  return (
+    <button type="button" className="command-add add-command floating-add" aria-label="Añadir movimiento" onClick={onAdd}>
+      <IconAdd size={24} aria-hidden="true" />
+    </button>
   );
 }
 
@@ -264,11 +339,13 @@ export interface DesktopAccessibilityToolbarProps {
   onOpenCommand: () => void;
   onAdd: () => void;
   onOpenProfiles: () => void;
+  /** En el teléfono el avatar abre el panel lateral (identidad 4.1.0). */
+  onOpenMenu?: () => void;
   preview?: boolean;
 }
 
 /** High-text desktop toolbar; hidden in the standard two-window composition. */
-export function DesktopAccessibilityToolbar({ destinations, profileInitials, profileAvatar, profileName, onHome, onOpenCommand, onAdd, onOpenProfiles, preview = false }: DesktopAccessibilityToolbarProps) {
+export function DesktopAccessibilityToolbar({ destinations, profileInitials, profileAvatar, profileName, onHome, onOpenCommand, onAdd, onOpenProfiles, onOpenMenu, preview = false }: DesktopAccessibilityToolbarProps) {
   return (
     <header className={`topbar page-frame-toolbar ${preview ? "kit-toolbar-preview" : ""}`.trim()} aria-label={preview ? "Espécimen de herramientas de accesibilidad" : "Herramientas de accesibilidad"}>
       <button className="compact-brand" type="button" onClick={onHome} aria-label="Ir a Inicio"><FtMark /><span>FLOWTRACKER</span></button>
@@ -276,7 +353,7 @@ export function DesktopAccessibilityToolbar({ destinations, profileInitials, pro
       <div className="top-actions command-actions">
         <button className="icon-button" type="button" aria-label="Abrir paleta de comandos (⌘K)" onClick={onOpenCommand}><IconSearch size={18} aria-hidden="true" /></button>
         <button className="command-add add-command" type="button" aria-label="Añadir movimiento" onClick={onAdd}><IconAdd size={16} aria-hidden="true" /><span>Añadir movimiento</span></button>
-        <button className="avatar profile-avatar-button" type="button" onClick={onOpenProfiles} aria-label={`Cambiar espacio financiero. Activo: ${profileName}`}><span role="img" aria-label={`Perfil local ${profileName}`}>{profileAvatar ? <img src={profileAvatar} alt="" /> : profileInitials}</span></button>
+        <button className="avatar profile-avatar-button" type="button" onClick={onOpenMenu ?? onOpenProfiles} aria-haspopup={onOpenMenu ? "dialog" : undefined} aria-label={onOpenMenu ? `Abrir menú. Espacio activo: ${profileName}` : `Cambiar espacio financiero. Activo: ${profileName}`}><span role="img" aria-label={`Perfil local ${profileName}`}>{profileAvatar ? <img src={profileAvatar} alt="" /> : profileInitials}</span></button>
       </div>
     </header>
   );

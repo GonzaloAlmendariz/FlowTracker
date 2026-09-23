@@ -5,7 +5,7 @@
 import { useEffect, useState, type MouseEvent, type ReactNode } from "react";
 import {
   IconAdd, IconInflow, IconOutflow, IconSearch, IconBalance, IconDebt,
-  IconConfirmed, IconClose, IconContinue, IconOverview, IconPlan, IconReports, IconSettings
+  IconConfirmed, IconClose, IconContinue, IconOverview, IconPlan, IconReports, IconSettings, IconTransactions
 } from "../visual-kit/icons";
 import {
   KpiTile, Sparkline, ProgressRing, HourHeatMap,
@@ -137,15 +137,18 @@ export function Gallery({ doc }: { doc: ProfileDocument }) {
   const kitCards = cardOptions(doc);
   const [kitTouchRoute, setKitTouchRoute] = useState<string>("overview");
   const kitRailItems = [
-    { id: "overview", label: "Inicio", href: "#inicio/tarjetas", icon: IconOverview },
-    { id: "ingresos", label: "Ingresos", href: "#ingresos", icon: IconInflow },
-    { id: "gastos", label: "Gastos", href: "#gastos/movimientos", icon: IconOutflow },
-    { id: "cuentas", label: "Cuentas", href: "#cuentas", icon: IconBalance },
-    { id: "tarjetas", label: "Crédito", href: "#credito", icon: IconDebt },
-    { id: "metas", label: "Metas", href: "#metas", icon: IconPlan },
+    { id: "overview", label: "Inicio", href: "#inicio/gasto", icon: IconOverview },
+    { id: "movimientos", label: "Movimientos", href: "#movimientos/todos", icon: IconTransactions },
+    { id: "plan", label: "Plan", href: "#plan/presupuesto", icon: IconPlan },
+    { id: "tarjetas", label: "Deudas", href: "#deudas/tarjetas", icon: IconDebt },
+    { id: "cuentas", label: "Cuentas y medios", href: "#cuentas/resumen", icon: IconBalance },
     { id: "analisis", label: "Análisis", href: `#analisis/${analysisTab}`, icon: IconReports, tabs: ANALYSIS_TABS, panelId: "kit-analysis-panel" },
     { id: "settings", label: "Ajustes", href: "#settings/apariencia", icon: IconSettings }
   ] as const;
+  const kitTouchItems = kitRailItems.slice(0, 4).map((item) => ({
+    key: item.id, label: item.label, href: item.href, icon: item.icon,
+    current: kitTouchRoute === item.id, onSelect: () => setKitTouchRoute(item.id)
+  }));
 
   const horizonSeries = rng === "month"
     ? { labels: ["1", "5", "9", "13", "17", "21", "25", "29"], income: [0, 4850, 0, 320, 0, 0, 480, 0], expense: [210, 1280, 340, 590, 180, 720, 410, 360] }
@@ -855,18 +858,13 @@ export function Gallery({ doc }: { doc: ProfileDocument }) {
                 que la contenga, se pegaría al final de la galería y no se vería
                 como se ve en la mano. */}
             <div className="lab-full kit-touch-bar-specimen">
-              <MobileTabBar
-                items={kitRailItems}
-                activeId={kitTouchRoute}
-                onNavigate={(id) => setKitTouchRoute(id)}
-                preview
-              />
+              <MobileTabBar items={kitTouchItems} preview />
             </div>
           </Cell>
           <Cell label="Rutas gobernadas" wide>
             <nav className="kit-catalog-list lab-full" aria-label="Rutas de producto gobernadas por el Kit">
-              {["inicio/tarjetas", "ingresos", "gastos", "cuentas", "credito", "metas", "analisis", "settings"].map((route) => (
-                <a className="kit-catalog-item" href={`#${route}`} key={route}><span><strong>{route === "inicio/tarjetas" ? "Inicio" : route === "credito" ? "Crédito" : route === "analisis" ? "Análisis" : route === "settings" ? "Ajustes" : route[0].toLocaleUpperCase("es-PE") + route.slice(1)}</strong><small>abrir superficie real</small></span><em>ruta</em></a>
+              {([["inicio/gasto", "Inicio"], ["movimientos/todos", "Movimientos"], ["plan/presupuesto", "Plan"], ["deudas/tarjetas", "Deudas"], ["cuentas/resumen", "Cuentas y medios"], ["settings/cuenta", "Ajustes"]] as const).map(([route, label]) => (
+                <a className="kit-catalog-item" href={`#${route}`} key={route}><span><strong>{label}</strong><small>abrir superficie real</small></span><em>ruta</em></a>
               ))}
             </nav>
           </Cell>

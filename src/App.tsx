@@ -18,8 +18,9 @@ import {
   IconRestore,
   IconSettings,
   IconTransactions,
-  IconWallet, IconHousingCategory
+  IconWallet, IconHousingCategory, IconExport
 } from "./visual-kit/icons";
+import { Home, MovementsView, NavDrawer, FloatingAdd, RecurrencesView, type TouchBarItem, type DrawerItem } from "./visual-kit/components";
 // Recharts is heavy and only appears in Análisis › Tendencias, so defer the whole
 // chart library out of the initial (Inicio) paint behind a lazy boundary.
 const AreaChart = lazy(() => import("./visual-kit/charts").then((m) => ({ default: m.AreaChart })));
@@ -49,7 +50,8 @@ import {
   CardCarousel, CommandPalette, FinancialCalendarInstrument, TrendRangeControl,
   ANALYSIS_TABS, SectionTabs, Select,
   InlineDeleteConfirmation, KpiTile, KIT_MEDIUM_CHART_COLORS,
-  AccountsView, CreditView, SavingsView, IncomeView, ExpensesView,
+  AccountsView, CreditView, SavingsView, IncomeView,
+  ExpenseBudgetPlanner, ExpenseCategories, FlowTaxonomyWorkspace,
   PageIntro, LoadingView, MoneyMetric, SectionHeading, SettingRow, Toggle,
   StatusBanner, ToastNotice, ChartLoading, ProfileSelectionHub, ProfilesInstrument, DataResilienceWorkspace,
   HouseholdAgreements, HouseholdBand, HouseholdCardChannels, HouseholdPlanSurface, HouseholdComposition, HouseholdContributions, HouseholdDeposits, UpcomingDues, HouseholdSplit, PersonalMarginBand, OverviewBudgetInstrument, OverviewRecentActivity,
@@ -94,6 +96,10 @@ import type { Installments, ManualFxRate, Profile, ProfileDocument, Registry } f
 import { parseBackup } from "./data/schema";
 import {
   NAVIGATION,
+  BAR_DESTINATIONS,
+  DRAWER_DESTINATIONS,
+  SHARED_BAR,
+  SHARED_DRAWER,
   SHARED_PROFILE_ROUTES,
   SHARED_HOME,
   SHARED_NAVIGATION,
@@ -119,12 +125,11 @@ type MovementType = "income" | "expense";
 
 const routeIcons: Record<RouteId, typeof IconOverview> = {
   overview: IconOverview,
-  hogar: IconHousingCategory,
-  ingresos: IconInflow,
-  gastos: IconOutflow,
-  cuentas: IconBalance,
+  movimientos: IconTransactions,
+  plan: IconPlan,
   tarjetas: IconDebt,
-  metas: IconPlan,
+  cuentas: IconBalance,
+  hogar: IconHousingCategory,
   analisis: IconReports,
   settings: IconSettings
 };
@@ -132,25 +137,28 @@ const routeIcons: Record<RouteId, typeof IconOverview> = {
 const navItems = NAVIGATION.map((item) => ({ ...item, icon: routeIcons[item.id] }));
 const withIcons = (route: RouteId, icons: readonly (typeof IconOverview)[]) => tabsForRoute(route).map((tab, index) => ({ ...tab, icon: icons[index] ?? IconOverview }));
 const sectionTabs: Partial<Record<RouteId, readonly SectionTabDefinition[]>> = {
-  overview: withIcons("overview", [IconCard, IconPeriod]),
-  hogar: withIcons("hogar", [IconOverview, IconBalance, IconInflow, IconRecurring]),
-  ingresos: withIcons("ingresos", [IconTransactions, IconFilter, IconPeriod]),
-  gastos: withIcons("gastos", [IconTransactions, IconFilter, IconPlan, IconPeriod]),
-  cuentas: withIcons("cuentas", [IconOverview, IconTransactions, IconWallet]),
-  tarjetas: withIcons("tarjetas", [IconOverview, IconPlan, IconDebt]),
+  overview: withIcons("overview", [IconOutflow, IconInflow, IconPeriod]),
+  movimientos: withIcons("movimientos", [IconTransactions, IconOutflow, IconInflow]),
+  plan: withIcons("plan", [IconPlan, IconFilter, IconRecurring, IconWallet]),
+  tarjetas: withIcons("tarjetas", [IconCard, IconPeriod, IconDebt]),
+  cuentas: withIcons("cuentas", [IconBalance, IconWallet]),
+  hogar: withIcons("hogar", [IconOverview, IconPlan, IconBalance, IconInflow, IconRecurring]),
   analisis: ANALYSIS_TABS,
   settings: withIcons("settings", [IconOverview, IconWallet, IconRestore])
 };
 const sectionPanelIds: Partial<Record<RouteId, string>> = {
   overview: "home-panel",
-  hogar: "household-panel",
-  ingresos: "income-panel",
-  gastos: "expenses-panel",
-  cuentas: "accounts-panel",
+  movimientos: "movements-panel",
+  plan: "plan-panel",
   tarjetas: "credit-panel",
+  cuentas: "accounts-panel",
+  hogar: "household-panel",
   analisis: "analysis-panel",
   settings: "settings-panel"
 };
+
+/* Deudas conserva las vistas de Crédito, que hablan con los ids de antes. */
+const CREDIT_TAB: Record<string, string> = { tarjetas: "resumen", cuotas: "compromisos", prestamos: "prestamos" };
 
 interface Totals { income: number; expense: number; fixed: number; flexible: number; balance: number }
 const expenseEffect = (transaction: DisplayTx): number => transaction.refund ? -transaction.amount : transaction.amount;
@@ -186,6 +194,7 @@ export default function App() {
   const [toast, setToast] = useState<ToastState | null>(null);
   const [profileHubOpen, setProfileHubOpen] = useState(() => snapshot.registry.profiles.filter((profile) => !profile.remote).length > 1);
   const [cmdOpen, setCmdOpen] = useState(false);
+  const [drawerOpen, setDrawerOpen] = useState(false);
   const cmdOpenRef = useRef(false);
   const commandReturnFocus = useRef<HTMLElement | null>(null);
   const handleCommandOpenChange = useCallback((nextOpen: boolean) => {
@@ -530,7 +539,7 @@ export default function App() {
   };
 
   const openSearch = () => {
-    navigate("gastos", "movimientos");
+    navigate("movimientos", "todos");
     setExpenseSearchRequest((request) => request + 1);
   };
 
@@ -609,16 +618,70 @@ export default function App() {
      no duplican nada: son la misma lista dicha en dos composiciones. */
   /* En la casa la lista la declara SHARED_NAVIGATION, en su propio orden; en un
      perfil personal siguen siendo los ocho de siempre. */
-  const availableNavItems = (isSharedProfile
-    ? SHARED_NAVIGATION.map((shape) => navItems.find((item) => item.id === shape.id)).filter((item): item is typeof navItems[number] => Boolean(item))
-    : navItems.filter((item) => !SHARED_PROFILE_ROUTES.includes(item.id))
-  ).map((item) => ({
-    ...item,
-    label: isSharedProfile ? sharedLabelFor(item.id, item.label) : item.label,
-    href: serializeNavigation(item.id, tabMemory.current[item.id]),
-    tabs: visibleSectionTabs(item.id),
-    panelId: sectionPanelIds[item.id]
-  }));
+  /* Identidad 4.1.0: el riel lista los cuatro destinos diarios y, bajo «Más»,
+     lo que en el teléfono vive en el panel del avatar. Análisis sigue siendo
+     una ruta —transitoria hasta F7— pero ya no es un destino. */
+  const railOrder: readonly RouteId[] = isSharedProfile
+    ? SHARED_NAVIGATION.map((shape) => shape.id).filter((id) => id !== "analisis")
+    : [...BAR_DESTINATIONS, ...DRAWER_DESTINATIONS];
+  const availableNavItems = railOrder
+    .map((id) => navItems.find((item) => item.id === id))
+    .filter((item): item is typeof navItems[number] => Boolean(item))
+    .map((item) => ({
+      ...item,
+      label: isSharedProfile ? sharedLabelFor(item.id, item.label) : item.label,
+      href: serializeNavigation(item.id, tabMemory.current[item.id]),
+      tabs: visibleSectionTabs(item.id),
+      panelId: sectionPanelIds[item.id]
+    }));
+
+  /* La barra táctil: cuatro destinos. En la casa, uno de ellos es una pestaña
+     de Casa (Aportes) promovida a destino; Casa está activa en sus demás
+     pestañas. */
+  const touchItems: TouchBarItem[] = isSharedProfile
+    ? SHARED_BAR.map((entry) => {
+      const current = entry.route === route && (entry.tab ? subTab === entry.tab : !(route === "hogar" && subTab === "aportes"));
+      return {
+        key: `${entry.route}-${entry.tab ?? ""}`,
+        label: entry.label,
+        href: serializeNavigation(entry.route, entry.tab ?? (entry.route === "hogar" && tabMemory.current.hogar === "aportes" ? "resumen" : tabMemory.current[entry.route])),
+        icon: entry.tab === "aportes" ? IconWallet : routeIcons[entry.route],
+        current,
+        onSelect: () => navigate(entry.route, entry.tab ?? (entry.route === "hogar" && tabMemory.current.hogar === "aportes" ? "resumen" : undefined))
+      };
+    })
+    : BAR_DESTINATIONS.map((id) => ({
+      key: id,
+      label: navItems.find((item) => item.id === id)?.label ?? id,
+      href: serializeNavigation(id, tabMemory.current[id]),
+      icon: routeIcons[id],
+      current: route === id,
+      onSelect: () => navigate(id)
+    }));
+
+  /* El panel del avatar: lo ocasional. Casa, desde un perfil personal, cambia
+     de espacio (la casa es otro libro); Exportar abre el reporte hasta que F6
+     lo mude aquí. */
+  const drawerRoute = (id: RouteId, detail?: string): DrawerItem => ({
+    key: id,
+    label: isSharedProfile ? sharedLabelFor(id, navItems.find((item) => item.id === id)?.label ?? id) : navItems.find((item) => item.id === id)?.label ?? id,
+    icon: routeIcons[id],
+    detail,
+    href: serializeNavigation(id, tabMemory.current[id]),
+    current: route === id,
+    onSelect: () => navigate(id)
+  });
+  const drawerItems: DrawerItem[] = isSharedProfile
+    ? SHARED_DRAWER.filter((id) => id !== "settings").map((id) => drawerRoute(id))
+    : [
+      ...DRAWER_DESTINATIONS.filter((id) => id !== "settings").map((id) => drawerRoute(id)),
+      ...(ownHousehold ? [{ key: "casa", label: "Casa", detail: ownHousehold.name, icon: IconHousingCategory, onSelect: () => store.switchProfile(ownHousehold.id) }] : []),
+      { key: "exportar", label: "Exportar", detail: "Reporte y CSV del ciclo", icon: IconExport, href: serializeNavigation("analisis", "reportes"), current: route === "analisis" && subTab === "reportes", onSelect: () => navigate("analisis", "reportes") }
+    ];
+  const drawerSpaces = snapshot.registry.profiles
+    .filter((profile) => !profile.remote)
+    .filter((profile) => profile.id === activeProfile?.id || profile.kind === "shared" || (isSharedProfile && (activeProfile?.linkedProfileIds ?? []).includes(profile.id)))
+    .map((profile) => ({ id: profile.id, name: profile.kind === "shared" ? "Casa" : (profile.name.trim() || "Personal"), active: profile.id === activeProfile?.id }));
 
   return (
     <MotionConfig reducedMotion="user" skipAnimations={!motion}>
@@ -639,7 +702,12 @@ export default function App() {
         onOpenProfiles={openProfileHub}
       />
 
-      <DesktopAccessibilityToolbar destinations={<MobileTabBar items={availableNavItems} activeId={route} onNavigate={navigate} />} profileInitials={activeProfileInitials} profileAvatar={activeProfile?.avatar} profileName={activeProfileName} onHome={() => navigate(isSharedProfile ? SHARED_HOME : "overview")} onOpenCommand={() => setCmdOpen(true)} onAdd={() => openMovement("expense")} onOpenProfiles={openProfileHub} />
+      <DesktopAccessibilityToolbar profileInitials={activeProfileInitials} profileAvatar={activeProfile?.avatar} profileName={activeProfileName} onHome={() => navigate(isSharedProfile ? SHARED_HOME : "overview")} onOpenCommand={() => setCmdOpen(true)} onAdd={() => openMovement("expense")} onOpenProfiles={openProfileHub} onOpenMenu={() => setDrawerOpen(true)} />
+      <MobileTabBar items={touchItems} />
+      {!dialogOpen && <FloatingAdd onAdd={() => openMovement("expense")} />}
+      <NavDrawer open={drawerOpen} onClose={() => setDrawerOpen(false)} profileName={activeProfileName} profileInitials={activeProfileInitials} profileAvatar={activeProfile?.avatar}
+        spaces={drawerSpaces} onSwitchSpace={(id) => store.switchProfile(id)} onManageSpaces={openProfileHub}
+        items={drawerItems} footer={[drawerRoute("settings")]} />
 
       <main className="main-content" id="main-content">
         {snapshot.notice && (
@@ -662,12 +730,30 @@ export default function App() {
             transition={routeMotionReduced ? { duration: 0 } : { duration: MOTION_DURATION.routeBody, ease: EASE_OUT }}
           >
             {route === "hogar" && <Household tab={subTab} doc={doc} monthKey={monthKey} members={householdMembers} />}
-            {route === "overview" && <Overview tab={subTab} doc={doc} monthKey={monthKey} transactions={visibleTransactions} categories={categories} totals={totals} household={ownHousehold} onAdd={openMovement} onNavigate={navigate} isSharedProfile={householdMembers.length > 0} members={householdMembers} />}
-            {route === "ingresos" && <IncomeView tab={subTab} doc={doc} monthKey={monthKey} transactions={visibleTransactions} categories={categories} onAdd={openMovement} onEdit={editMovement} onDelete={deleteMovement} />}
-            {route === "gastos" && <ExpensesView tab={subTab} doc={doc} monthKey={monthKey} transactions={visibleTransactions} categories={categories} onAdd={openMovement} onEdit={editMovement} onDelete={deleteMovement} searchRequest={expenseSearchRequest} shared={householdMembers.length > 0} />}
+            {route === "overview" && (subTab === "calendario"
+              ? <Overview tab="calendario" doc={doc} monthKey={monthKey} transactions={visibleTransactions} categories={categories} totals={totals} household={ownHousehold} onAdd={openMovement} onNavigate={navigate} isSharedProfile={householdMembers.length > 0} members={householdMembers} />
+              : <Home lens={subTab === "ingreso" ? "ingreso" : "gasto"} doc={doc} monthKey={monthKey} transactions={visibleTransactions} categories={categories} onNavigate={navigate} onEdit={editMovement} onDelete={deleteMovement} onAdd={openMovement} />)}
+            {route === "movimientos" && <MovementsView tab={subTab} transactions={visibleTransactions} categories={categories} onAdd={openMovement} onEdit={editMovement} onDelete={deleteMovement} searchRequest={expenseSearchRequest} shared={householdMembers.length > 0} />}
+            {route === "plan" && (
+              subTab === "categorias" ? (
+                <div className="plan-stack" id="plan-panel" role="tabpanel" aria-label="Categorías">
+                  <FlowTaxonomyWorkspace domain="Gastos"><ExpenseCategories doc={doc} /></FlowTaxonomyWorkspace>
+                  {!isSharedProfile && <IncomeView tab="categorias" doc={doc} monthKey={monthKey} transactions={visibleTransactions} categories={categories} onAdd={openMovement} onEdit={editMovement} onDelete={deleteMovement} />}
+                </div>
+              ) : subTab === "recurrentes" ? (
+                <div className="plan-stack" id="plan-panel" role="tabpanel" aria-label="Recurrentes">
+                  <RecurrencesView doc={doc} type="expense" />
+                  <RecurrencesView doc={doc} type="income" />
+                </div>
+              ) : subTab === "metas" ? <SavingsView doc={doc} shared={householdMembers.length > 0} />
+                : <ExpenseBudgetPlanner doc={doc} monthKey={monthKey} />
+            )}
+            {/* El carrusel de tarjetas y cuentas vivía en Inicio › Tarjetas; Inicio
+                ahora responde por categoría (identidad 4.1.0) y su sitio honesto es
+                aquí: son literalmente tus tarjetas y cuentas. */}
+            {route === "cuentas" && subTab === "resumen" && !isSharedProfile && <CardCarousel doc={doc} onAdd={openMovement} />}
             {route === "cuentas" && <AccountsView tab={subTab} doc={doc} profile={snapshot.registry.profiles.find((profile) => profile.id === snapshot.registry.activeProfileId)} profiles={snapshot.registry.profiles} household={ownHousehold} />}
-            {route === "tarjetas" && <CreditView doc={doc} tab={subTab} shared={householdMembers.length > 0} monthKey={monthKey} members={householdMembers} />}
-            {route === "metas" && <SavingsView doc={doc} shared={householdMembers.length > 0} />}
+            {route === "tarjetas" && <CreditView doc={doc} tab={CREDIT_TAB[subTab] ?? "resumen"} shared={householdMembers.length > 0} monthKey={monthKey} members={householdMembers} />}
             {route === "analisis" && <AnalysisView tab={subTab} doc={doc} monthKey={monthKey} transactions={visibleTransactions} categories={categories} netWorth={netWorth} accrual={accrual} baseCurrency={activeProfileCurrency} isSharedProfile={householdMembers.length > 0} />}
             {route === "settings" && <SettingsView tab={subTab} document={doc} motion={motion} compact={compact} theme={theme} startDayOfMonth={startDayOfMonth} manualFxRate={doc.preferences.manualFxRate} setManualFxRate={setManualFxRate} currencies={activeCurrencies(doc)} currencyView={doc.preferences.combinedCurrencyView ? "__combined__" : doc.preferences.preferredCurrency ?? activeProfileCurrency} setCurrencyView={setCurrencyView} canCombine={Boolean(doc.preferences.manualFxRate)} setTheme={setTheme} setMotion={setMotion} setCompact={setCompact} setStartDayOfMonth={setStartDayOfMonth} onExport={exportBackup} onExportEverything={exportEverything} onRestoreEverything={restoreEverything} onRestore={restoreBackup} onReset={() => { const reset = store.resetActiveToSeed(); setToast({ message: reset ? "Datos y preferencias restablecidos al conjunto inicial." : store.getSnapshot().notice?.message ?? "No se pudieron restablecer los datos.", tone: reset ? "success" : "error" }); return reset; }} profiles={snapshot.registry.profiles} activeProfileId={snapshot.registry.activeProfileId} />}
           </fx.div>
@@ -694,6 +780,7 @@ export default function App() {
           }
           return id;
         }}
+        onDelete={editing ? () => deleteMovement(editing.id) : undefined}
         onClose={closeMovement} onSubmit={submitMovement} />
       {toast && (
         <ToastNotice
@@ -1046,7 +1133,7 @@ function Overview({ tab, doc, monthKey, transactions, categories, totals, househ
               : <CardCarousel doc={doc} onAdd={onAdd} shared={isSharedProfile} />}
           </div>
           <div className="overview-main span-7">
-            <OverviewRecentActivity transactions={transactions} categories={categories} onOpenExpenses={() => onNavigate("gastos")} onAddExpense={() => onAdd("expense")} />
+            <OverviewRecentActivity transactions={transactions} categories={categories} onOpenExpenses={() => onNavigate("movimientos")} onAddExpense={() => onAdd("expense")} />
           </div>
           <aside className="analysis-stack span-5">
             <OverviewBudgetInstrument rows={budgetRows} />
