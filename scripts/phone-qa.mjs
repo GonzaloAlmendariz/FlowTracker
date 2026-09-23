@@ -715,7 +715,7 @@ for (const tema of ["light", "dark"]) {
      recortada o con márgenes». Medido en el diálogo de movimiento, que es
      donde escribe: la descripción a 15 px y los `select` a 13. */
   await enter(page, "#gastos/movimientos");
-  await page.getByRole("button", { name: /Añadir gasto/ }).click();
+  await page.getByRole("button", { name: "Añadir movimiento" }).click(); // en el teléfono el «+» flotante reemplaza a «Añadir gasto»
   await page.waitForTimeout(500);
   const campos = await page.evaluate(() => [...document.querySelectorAll("input, select, textarea, [contenteditable='true']")]
     .filter((n) => n.getBoundingClientRect().height > 0)
