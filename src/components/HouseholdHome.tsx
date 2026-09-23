@@ -106,14 +106,6 @@ export function HouseholdSummary(props: HouseholdSummaryProps) {
     <div className="domain-view household-home" id="household-panel" role="tabpanel" aria-label="Resumen de la casa">
       <Block label="Gasto de la casa · ciclo mensual" value={m(props.costMinor)} reference={reference} onOpen={() => setCostOpen(true)} />
 
-      {/* Los actos del mes, a la vista (Gonzalo: «no está claro dónde poner los
-          aportes de cada uno este mes, los topes, los aportes o gastos no
-          planificados»). */}
-      <div className="money-actions" role="group" aria-label="Registrar en la casa">
-        <button type="button" className="pill-button" onClick={() => props.onAdd("income")}>Registrar aporte</button>
-        <button type="button" className="pill-button" onClick={() => props.onAdd("expense")}>Registrar gasto</button>
-        <button type="button" className="pill-button" onClick={() => props.onNavigateTab("acuerdos")}>Topes y acuerdos</button>
-      </div>
 
       <DomainPanel className="household-members">
         <PanelHeading title="Quién aporta" />
@@ -295,8 +287,7 @@ function PostDue({ due, currency, onDone }: { due: HouseholdDueRow; currency: st
 
 // ---- Aportes ------------------------------------------------------------------------
 
-export function HouseholdContributionsView({ members, currency, funding, contributions, unassigned, onAddContribution, onOpenAgreements }: {
-  onAddContribution: () => void;
+export function HouseholdContributionsView({ members, currency, funding, contributions, unassigned, onOpenAgreements }: {
   onOpenAgreements: () => void;
   members: Member[];
   currency: string;
@@ -340,11 +331,7 @@ export function HouseholdContributionsView({ members, currency, funding, contrib
       )}
 
       <DomainPanel className="household-contributions-list">
-        <PanelHeading title="Aportes del ciclo mensual">
-          <div className="panel-actions">
-            <button type="button" className="pill-button primary" onClick={onAddContribution}>Registrar aporte</button>
-          </div>
-        </PanelHeading>
+        <PanelHeading title="Aportes del ciclo mensual" />
         <div className="panel-body">
           {contributions.length ? (
             <ul className="task-row-list">
