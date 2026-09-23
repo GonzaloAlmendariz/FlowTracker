@@ -60,7 +60,7 @@ const PHONES = [320, 390, 430]; // SE, 15, 15 Pro Max
 const ROUTES = ["#inicio/resumen", "#inicio/gasto", "#inicio/ingreso", "#inicio/calendario",
   "#movimientos/todos", "#movimientos/gastos", "#movimientos/ingresos",
   "#plan/presupuesto", "#plan/categorias", "#plan/fijos", "#plan/metas",
-  "#deudas/tarjetas", "#deudas/cuotas", "#deudas/prestamos",
+  "#deudas/tarjetas", "#deudas/cuotas", "#deudas/prestamos", "#deudas/evolucion",
   "#cuentas/resumen", "#cuentas/medios",
   "#casa/resumen", "#casa/plan", "#casa/reparto", "#casa/aportes", "#casa/acuerdos",
   "#analisis/indicadores", "#analisis/plan",

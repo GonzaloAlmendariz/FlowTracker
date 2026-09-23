@@ -2,10 +2,7 @@ import { useSyncExternalStore, lazy, Suspense, useCallback, useEffect, useMemo, 
 import {
   IconBalance,
   IconCard,
-  IconClose,
-  IconContinue,
   IconDebt,
-  IconEdit,
   IconFilter,
   IconInflow,
   IconOffline,
@@ -21,42 +18,18 @@ import {
   IconWallet, IconHousingCategory, IconExport, IconSearch, IconPhone
 } from "./visual-kit/icons";
 import { DetailSheet, Home, HomeSummary, PlanBudget, MovementsView, NavDrawer, FloatingAdd, RecurrencesView, type TouchBarItem, type DrawerItem } from "./visual-kit/components";
-// Recharts is heavy and only appears in Análisis › Tendencias, so defer the whole
-// chart library out of the initial (Inicio) paint behind a lazy boundary.
-const AreaChart = lazy(() => import("./visual-kit/charts").then((m) => ({ default: m.AreaChart })));
-const BalanceTrajectoryChart = lazy(() => import("./visual-kit/charts").then((m) => ({ default: m.BalanceTrajectoryChart })));
-const BarChart = lazy(() => import("./visual-kit/charts").then((m) => ({ default: m.BarChart })));
-const BarDuo = lazy(() => import("./visual-kit/charts").then((m) => ({ default: m.BarDuo })));
-const CategoryConcentrationChart = lazy(() => import("./visual-kit/charts").then((m) => ({ default: m.CategoryConcentrationChart })));
-const CommitmentBurdenChart = lazy(() => import("./visual-kit/charts").then((m) => ({ default: m.CommitmentBurdenChart })));
-const CoverageHistoryChart = lazy(() => import("./visual-kit/charts").then((m) => ({ default: m.CoverageHistoryChart })));
-const DebtUtilizationChart = lazy(() => import("./visual-kit/charts").then((m) => ({ default: m.DebtUtilizationChart })));
-const DonutKit = lazy(() => import("./visual-kit/charts").then((m) => ({ default: m.DonutKit })));
-const GoalFundingHistoryChart = lazy(() => import("./visual-kit/charts").then((m) => ({ default: m.GoalFundingHistoryChart })));
-const KnownCashForecastChart = lazy(() => import("./visual-kit/charts").then((m) => ({ default: m.KnownCashForecastChart })));
-const IncomeTimingChart = lazy(() => import("./visual-kit/charts").then((m) => ({ default: m.IncomeTimingChart })));
-const LineDuo = lazy(() => import("./visual-kit/charts").then((m) => ({ default: m.LineDuo })));
-const MarginHistoryChart = lazy(() => import("./visual-kit/charts").then((m) => ({ default: m.MarginHistoryChart })));
-const MarginRateChart = lazy(() => import("./visual-kit/charts").then((m) => ({ default: m.MarginRateChart })));
-const NetWorthHistoryChart = lazy(() => import("./visual-kit/charts").then((m) => ({ default: m.NetWorthHistoryChart })));
-const SpendingDeviationChart = lazy(() => import("./visual-kit/charts").then((m) => ({ default: m.SpendingDeviationChart })));
-const SpendingPressureHeatmap = lazy(() => import("./visual-kit/charts").then((m) => ({ default: m.SpendingPressureHeatmap })));
-const StackedBarDuo = lazy(() => import("./visual-kit/charts").then((m) => ({ default: m.StackedBarDuo })));
-const UpcomingOutflowChart = lazy(() => import("./visual-kit/charts").then((m) => ({ default: m.UpcomingOutflowChart })));
 const Gallery = lazy(() => import("./visual-kit/gallery").then((m) => ({ default: m.Gallery })));
 import {
   FtMark, TransactionDialog, DesktopRail, DesktopAccessibilityToolbar, MobileTabBar,
-  motion as fx, AnimatedNumber, EASE_OUT, MOTION_DURATION, MotionConfig, useMotionReduced,
-  CardCarousel, CommandPalette, FinancialCalendarInstrument, TrendRangeControl,
+  motion as fx, EASE_OUT, MOTION_DURATION, MotionConfig, useMotionReduced,
+  CardCarousel, CommandPalette, FinancialCalendarInstrument,
   ANALYSIS_TABS, SectionTabs, Select,
-  InlineDeleteConfirmation, KpiTile, KIT_MEDIUM_CHART_COLORS,
-  AccountsView, CreditView, SavingsView, IncomeView,
-  ExpenseBudgetPlanner, ExpenseCategories, FlowTaxonomyWorkspace,
+  InlineDeleteConfirmation, AccountsView, CreditView, SavingsView, IncomeView,
+  ExpenseCategories, FlowTaxonomyWorkspace,
   PageIntro, LoadingView, MoneyMetric, SectionHeading, SettingRow, Toggle,
-  StatusBanner, ToastNotice, ChartLoading, ProfileSelectionHub, ProfilesInstrument, DataResilienceWorkspace,
+  StatusBanner, ToastNotice, ProfileSelectionHub, ProfilesInstrument, DataResilienceWorkspace,
   HouseholdAgreements, HouseholdBand, HouseholdCardChannels, HouseholdPlanSurface, HouseholdComposition, HouseholdContributions, HouseholdDeposits, UpcomingDues, HouseholdSplit, PersonalMarginBand, OverviewBudgetInstrument, OverviewRecentActivity,
-  AnalysisTrendsInstrument, AnalysisBudgetInstrument, AnalysisFixedCommitments, AnalysisPatternsInstrument, AnalysisTemporalPressureInstrument,
-  AnalysisFinancialHealthInstrument, AnalysisIncomeMarginInstrument, AnalysisIncomeStructurePanel, AnalysisDebtSavingsInstrument, AnalysisCashLowInstrument, AnalysisExpenseActivityInstrument, AnalysisCommitmentBurdenPanel, AnalysisReportInstrument, AnalysisIndicatorsInstrument, AnalysisKpiWorkspace, KIT_IDENTITY_VERSION,
+  KIT_IDENTITY_VERSION,
   DateField,
   FieldError
 } from "./visual-kit/components";
@@ -67,35 +40,30 @@ import {
   buildMovementInput,
   cardOptions,
   currency,
-  dateLabel,
   displayCategories,
   displayCategoryGroups,
   displayTransactions,
-  displayTrendWindow,
-  mediumKeyLabel,
   type DisplayCategory,
   type DisplayTx,
   type LedgerOption,
   type MovementForm,
-  type TrendHorizon,
-  type TrendPoint,
   cycleFigureNaming,
   householdOf,
   installmentPlanOf,
   type OwnHousehold
 } from "./state/display";
-import { accountViews, accrualVsCash, cardViews, netWorthView, type AccrualCashView, type CurrencyAmount } from "./state/views";
-import { activeCurrencies, averageMonthlyExpense, convertDocumentTo, budgetPulseByGroup, cashTrajectory, categoryConcentration, expenseCoverageTrend, expensesByHour, fixedCommitments, goalFundingPace, incomeSourceConcentration, incomeTimingProfile, knownCashEventKindLabel, knownCashForecast, liquidBalancesByCurrency, monthComparison, monthlyCardFlow, monthlyCashLowPoints, monthlyCommitmentBurden, monthlyExpenseActivity, monthlyExpenseStructure, monthlyGoalFunding, monthlyIncomeStructure, monthlyMarginTrend, monthlySpendingDeviation, netWorthCompositionTrend, netWorthTrend, spendingByMedium, spendingDayConcentration, spendingPace, spendingPressureMatrix, totals as ledgerTotals, weeklyCashFlowProfile } from "./data/selectors";
-import { NO_FIGURE, factOr, formatMoney, parseMoneyToMinor } from "./data/money";
+import { accountViews } from "./state/views";
+import { activeCurrencies, budgetPulseByGroup } from "./data/selectors";
+import { factOr, formatMoney, parseMoneyToMinor } from "./data/money";
 import { colorVar } from "./visual-kit/categoryVisual";
 import { byCategory, houseIncomeNotice, householdAgreementsOf, householdContributions, householdCardChannels, householdContributionDues, householdCyclePlan, householdFund, householdFunding, personalMargin, upcomingDues, householdMonth, householdPositions, householdSettlementCoverage } from "./data/selectors";
-import { financialMonthKeyOf, financialMonthRange, isWithinRange, localNoon, todayISO } from "./data/dates";
+import { financialMonthKeyOf, financialMonthRange, isWithinRange, todayISO } from "./data/dates";
 import { ExportSheet } from "./components/ExportSheet";
+import { AccountReadings, BudgetReadings, CalendarReadings, DebtReadings, GoalReadings, MovementReadings, useReadingContext } from "./components/Readings";
 import { debtReading } from "./data/readings";
-import { downloadMovementsCsv, expenseEffect, nombreDelTipo } from "./lib/exportCsv";
-import { dateLong, dayMonthLabel, financialMonthLabel, monthLabelLong, monthLabelShort, sharePercentLabel } from "./data/format";
-import { guidance, disclaimerFor, GUIDANCE_DISCLAIMER, type GuidanceItem } from "./lib/guidance";
-import type { Installments, ManualFxRate, Profile, ProfileDocument, Registry } from "./data/model";
+import { expenseEffect } from "./lib/exportCsv";
+import { dateLong, dayMonthLabel, financialMonthLabel, monthLabelLong, sharePercentLabel } from "./data/format";
+import type { Installments, ManualFxRate, Profile, ProfileDocument } from "./data/model";
 import { parseBackup } from "./data/schema";
 import {
   NAVIGATION,
@@ -243,8 +211,6 @@ export default function App() {
   const cardOpts = useMemo<LedgerOption[]>(() => cardOptions(doc), [doc]);
   const startDayOfMonth = doc.preferences.startDayOfMonth ?? 1;
   const [monthKey, setMonthKey] = useState(() => financialMonthKeyOf(todayISO(), startDayOfMonth));
-  const netWorth = useMemo(() => netWorthView(doc), [doc]);
-  const accrual = useMemo(() => accrualVsCash(doc, monthKey), [doc, monthKey]);
 
   const queryState = new URLSearchParams(window.location.search).get("state");
   // Flow views share the selected financial month and never treat future days as actuals.
@@ -602,6 +568,10 @@ export default function App() {
     ? { ...baseRouteTitle, subtitle: isSharedProfile ? "Entradas y salidas de la cuenta de la casa." : "Entradas, salidas y transferencias entre tus cuentas." }
     : baseRouteTitle;
 
+  /* Revamp F7: los gráficos de Análisis viven ahora en la pantalla de su
+     pregunta, y todos leen la misma moneda y el mismo ciclo. */
+  const readingCtx = useReadingContext(doc, monthKey, activeProfileCurrency, categories, householdMembers.length > 0);
+
   if (profileHubOpen) return (
     <MotionConfig reducedMotion="user" skipAnimations={!motion}>
       <ProfileSelectionHub
@@ -762,9 +732,9 @@ export default function App() {
             {route === "hogar" && <Household tab={subTab} doc={doc} monthKey={monthKey} members={householdMembers} />}
             {route === "overview" && subTab === "resumen" && <HomeSummary doc={doc} monthKey={monthKey} categories={categories} onNavigate={navigate} onAdd={openMovement} />}
             {route === "overview" && subTab !== "resumen" && (subTab === "calendario"
-              ? <Overview tab="calendario" doc={doc} monthKey={monthKey} transactions={visibleTransactions} categories={categories} totals={totals} household={ownHousehold} onAdd={openMovement} onNavigate={navigate} isSharedProfile={householdMembers.length > 0} members={householdMembers} />
+              ? <><Overview tab="calendario" doc={doc} monthKey={monthKey} transactions={visibleTransactions} categories={categories} totals={totals} household={ownHousehold} onAdd={openMovement} onNavigate={navigate} isSharedProfile={householdMembers.length > 0} members={householdMembers} /><CalendarReadings ctx={readingCtx} /></>
               : <Home lens={subTab === "ingreso" ? "ingreso" : "gasto"} doc={doc} monthKey={monthKey} transactions={visibleTransactions} categories={categories} onNavigate={navigate} onEdit={editMovement} onDelete={deleteMovement} onAdd={openMovement} />)}
-            {route === "movimientos" && <MovementsView tab={subTab} transactions={visibleTransactions} categories={categories} onAdd={openMovement} onEdit={editMovement} onDelete={deleteMovement} searchRequest={expenseSearchRequest} shared={householdMembers.length > 0} />}
+            {route === "movimientos" && <><MovementsView tab={subTab} transactions={visibleTransactions} categories={categories} onAdd={openMovement} onEdit={editMovement} onDelete={deleteMovement} searchRequest={expenseSearchRequest} shared={householdMembers.length > 0} /><MovementReadings ctx={readingCtx} scope={subTab === "gastos" ? "gastos" : subTab === "ingresos" ? "ingresos" : "todos"} /></>}
             {route === "plan" && (
               subTab === "categorias" ? (
                 <div className="plan-stack" id="plan-panel" role="tabpanel" aria-label="Categorías">
@@ -776,12 +746,12 @@ export default function App() {
                   <RecurrencesView doc={doc} type="expense" />
                   <RecurrencesView doc={doc} type="income" />
                 </div>
-              ) : subTab === "metas" ? <SavingsView doc={doc} shared={householdMembers.length > 0} />
-                : <PlanBudget doc={doc} monthKey={monthKey} />
+              ) : subTab === "metas" ? <><SavingsView doc={doc} shared={householdMembers.length > 0} /><GoalReadings ctx={readingCtx} /></>
+                : <><PlanBudget doc={doc} monthKey={monthKey} /><BudgetReadings ctx={readingCtx} /></>
             )}
-            {route === "cuentas" && <AccountsView tab={subTab} doc={doc} profile={snapshot.registry.profiles.find((profile) => profile.id === snapshot.registry.activeProfileId)} profiles={snapshot.registry.profiles} household={ownHousehold} />}
-            {route === "tarjetas" && <CreditView doc={doc} tab={CREDIT_TAB[subTab] ?? "resumen"} shared={householdMembers.length > 0} monthKey={monthKey} members={householdMembers} />}
-            {route === "analisis" && <AnalysisView tab={subTab} doc={doc} monthKey={monthKey} transactions={visibleTransactions} categories={categories} netWorth={netWorth} accrual={accrual} baseCurrency={activeProfileCurrency} isSharedProfile={householdMembers.length > 0} />}
+            {route === "cuentas" && <><AccountsView tab={subTab} doc={doc} profile={snapshot.registry.profiles.find((profile) => profile.id === snapshot.registry.activeProfileId)} profiles={snapshot.registry.profiles} household={ownHousehold} />{subTab !== "medios" && <AccountReadings ctx={readingCtx} />}</>}
+            {route === "tarjetas" && subTab === "evolucion" && <DebtReadings ctx={readingCtx} />}
+            {route === "tarjetas" && subTab !== "evolucion" && <CreditView doc={doc} tab={CREDIT_TAB[subTab] ?? "resumen"} shared={householdMembers.length > 0} monthKey={monthKey} members={householdMembers} />}
             {route === "settings" && <SettingsView tab={subTab} document={doc} motion={motion} compact={compact} theme={theme} startDayOfMonth={startDayOfMonth} manualFxRate={doc.preferences.manualFxRate} setManualFxRate={setManualFxRate} currencies={activeCurrencies(doc)} currencyView={doc.preferences.combinedCurrencyView ? "__combined__" : doc.preferences.preferredCurrency ?? activeProfileCurrency} setCurrencyView={setCurrencyView} canCombine={Boolean(doc.preferences.manualFxRate)} setTheme={setTheme} setMotion={setMotion} setCompact={setCompact} setStartDayOfMonth={setStartDayOfMonth} onExport={exportBackup} onExportEverything={exportEverything} onRestoreEverything={restoreEverything} onRestore={restoreBackup} onReset={() => { const reset = store.resetActiveToSeed(); setToast({ message: reset ? "Datos y preferencias restablecidos al conjunto inicial." : store.getSnapshot().notice?.message ?? "No se pudieron restablecer los datos.", tone: reset ? "success" : "error" }); return reset; }} profiles={snapshot.registry.profiles} activeProfileId={snapshot.registry.activeProfileId} />}
           </fx.div>
         )}
@@ -1180,875 +1150,8 @@ function Overview({ tab, doc, monthKey, transactions, categories, totals, househ
   );
 }
 
-function composicionSegments(transactions: DisplayTx[], categories: DisplayCategory[]): Array<{ label: string; value: number; color: string }> {
-  const byCat = new Map<string, number>();
-  transactions.filter((t) => t.type === "expense" && t.currency === "PEN").forEach((t) => byCat.set(t.categoryId, (byCat.get(t.categoryId) ?? 0) + expenseEffect(t)));
-  const sorted = [...byCat.entries()]
-    .map(([id, value]) => { const c = categories.find((x) => x.id === id); return { label: c?.name ?? "Otros", value, color: c?.color ?? "var(--color-data-other)" }; })
-    .filter((segment) => segment.value > 0)
-    .sort((a, b) => b.value - a.value);
-  if (sorted.length <= 5) return sorted;
-  return [...sorted.slice(0, 4), { label: "Otros", value: sorted.slice(4).reduce((sum, segment) => sum + segment.value, 0), color: "var(--color-data-other)" }];
-}
 
-const MEDIUM_CHART_COLORS = KIT_MEDIUM_CHART_COLORS;
 
-function AnalysisView({ tab, doc, monthKey, transactions, categories, netWorth, accrual, baseCurrency, isSharedProfile }: { tab: string; doc: ProfileDocument; monthKey: string; transactions: DisplayTx[]; categories: DisplayCategory[]; netWorth: CurrencyAmount[]; accrual: AccrualCashView[]; baseCurrency: string; isSharedProfile: boolean }) {
-  const [trendHorizon, setTrendHorizon] = useState<TrendHorizon>("month");
-  // Análisis reads ONE currency at a time: mixing PEN and USD into a single figure
-  // would need an exchange rate the app refuses to invent (ADR-0003).
-  const currencies = activeCurrencies(doc);
-  // "Todo en {base}" restates the whole document at the declared rate, so the answer to
-  // "¿cuánto gasté?" covers every currency at once. Offered only when a rate exists and
-  // it can convert everything — a partial conversion would be worse than none.
-  const combinedDoc = currencies.length > 1 ? convertDocumentTo(doc, baseCurrency) : null;
-  // How money reads is a SETTING, not a per-visit choice: you decide once in Ajustes
-  // that your dollars should show up in soles, and every screen honours it.
-  const isCombined = doc.preferences.combinedCurrencyView === true && combinedDoc != null;
-  const preferred = doc.preferences.preferredCurrency;
-  const analysisCurrency = isCombined
-    ? baseCurrency
-    : preferred && currencies.includes(preferred) ? preferred : currencies[0] ?? "PEN";
-  // Every selector below reads THIS document; combining is a property of the source,
-  // not something each reading has to know about.
-  const doc_ = isCombined ? combinedDoc! : doc;
-  // Props arriving from the shell were derived from the ORIGINAL document, so in
-  // combined mode they must be re-derived — otherwise the page would mix converted
-  // figures with unconverted ones.
-  const netWorth_ = isCombined ? netWorthView(doc_) : netWorth;
-  const accrual_ = isCombined ? accrualVsCash(doc_, monthKey) : accrual;
-  const period_ = financialMonthRange(monthKey, doc_.preferences.startDayOfMonth ?? 1);
-  const transactions_ = isCombined
-    ? displayTransactions(doc_).filter((movement) => isWithinRange(movement.date, period_))
-    : transactions;
-  const guidanceItems = guidance(doc_, monthKey, analysisCurrency, isSharedProfile);
-  const netWorthForCurrency = netWorth_.find((amount) => amount.currency === analysisCurrency);
-  // A balance sheet only exists once something is on it. With no account, card or
-  // loan there is no zero to report — there is nothing to report.
-  const hasHoldings = doc_.accounts.length > 0 || doc_.creditCards.length > 0 || doc_.loans.length > 0;
-  /* «Lo que tienes» y «lo que debes» son dos hechos distintos y se condicionan por
-     separado. Con cuentas y sin tarjetas, `hasHoldings` era cierto y la deuda
-     imprimía S/ 0.00: un cero afirmado sobre algo que no existe (§V3.16). El
-     patrimonio neto sí se queda con `hasHoldings`: basta con que exista uno de
-     los dos lados para que la resta sea un hecho. */
-  const hasAccounts = doc_.accounts.length > 0;
-  const hasDebtInstruments = doc_.creditCards.length > 0 || doc_.loans.length > 0;
-  const unitSymbol = analysisCurrency === "USD" ? "$" : analysisCurrency === "PEN" ? "S/" : analysisCurrency;
-  const baseFormat = useMemo(() => new Intl.NumberFormat("es-PE", { style: "currency", currency: baseCurrency }), [baseCurrency]);
-  const analysisFormat = useMemo(() => new Intl.NumberFormat("es-PE", { style: "currency", currency: analysisCurrency }), [analysisCurrency]);
-  const trendWindow = displayTrendWindow(doc_, monthKey, trendHorizon, undefined, analysisCurrency);
-  const rangeTrend = trendWindow.points;
-  const rangeTransactions = rangeTrend.length === 0 ? [] : displayTransactions(doc_).filter((transaction) => transaction.currency === analysisCurrency && transaction.date >= trendWindow.startDate && transaction.date <= trendWindow.endDate);
-  const rangeIncome = rangeTrend.reduce((sum, point) => sum + point.income, 0);
-  const rangeExpense = rangeTrend.reduce((sum, point) => sum + point.expense, 0);
-  const rangeMargin = rangeIncome - rangeExpense;
-  const rangeSavingsRate = rangeIncome > 0 ? sharePercentLabel((rangeMargin / rangeIncome) * 100) : NO_FIGURE;
-  const peakExpense = rangeTrend.reduce<TrendPoint | null>((peak, point) => !peak || point.expense > peak.expense ? point : peak, null);
-  const cumulativeMargin = rangeTrend.reduce<number[]>((series, point) => {
-    series.push((series.at(-1) ?? 0) + point.income - point.expense);
-    return series;
-  }, []);
-  const cashHistory = cashTrajectory(doc_, monthKey, analysisCurrency);
-  const cashOpening = cashHistory.openingBalanceMinor / 100;
-  const cashClosing = (cashHistory.points.at(-1)?.liquidBalanceMinor ?? cashHistory.openingBalanceMinor) / 100;
-  const cashExpense = (cashHistory.points.at(-1)?.cumulativeExpenseMinor ?? 0) / 100;
-  const cashDelta = cashClosing - cashOpening;
-  const cashBalanceSeries = [cashOpening, ...cashHistory.points.map((point) => point.liquidBalanceMinor / 100)];
-  const cashExpenseSeries = [0, ...cashHistory.points.map((point) => point.cumulativeExpenseMinor / 100)];
-  const cashDateLabels = ["Inicio", ...cashHistory.points.map((point) => String(Number(point.date.slice(8, 10))))];
-  const horizonLabel = trendHorizon === "month" ? "MES" : trendHorizon === "semester" ? "SEMESTRE" : "AÑO";
-  const grainLabel = trendWindow.grain === "day" ? "día" : "mes";
-  const nwTrend = netWorthTrend(doc_, 6, analysisCurrency);
-  const analysisToday = todayISO();
-  const netWorthHistory = netWorthCompositionTrend(doc_, monthKey, 12, analysisCurrency, analysisToday);
-  const currentNetWorth = netWorthHistory.at(-1) ?? { holdingsMinor: 0, debtMinor: 0, netWorthMinor: 0 };
-  const coverageHistory = expenseCoverageTrend(doc_, monthKey, 12, analysisCurrency, analysisToday);
-  const currentCoverage = coverageHistory.at(-1);
-  const cashForecast = knownCashForecast(doc_, analysisToday, 30, analysisCurrency);
-  const cashForecastClosing = cashForecast.points.at(-1)?.balanceMinor ?? cashForecast.openingBalanceMinor;
-  const cards = cardViews(doc_, analysisToday);
-  const pace = spendingPace(doc_, monthKey, analysisCurrency);
-  const cmp = monthComparison(doc_, monthKey, analysisCurrency);
-  const selectedMonthTotals = ledgerTotals(doc_, monthKey);
-  const indicatorIncomeMinor = selectedMonthTotals.incomeMinor[analysisCurrency] ?? 0;
-  const indicatorExpenseMinor = selectedMonthTotals.expenseAccrualMinor[analysisCurrency] ?? 0;
-  const indicatorAvailableMinor = indicatorIncomeMinor - indicatorExpenseMinor;
-  // A margin is the difference between two things that happened. With neither, there
-  // is no margin of zero — there is no margin.
-  const hasMonthFlow = indicatorIncomeMinor > 0 || indicatorExpenseMinor > 0;
-  // A hoy, por lo mismo que en Cuentas: lo fechado adelante todavía no está.
-  const indicatorBalanceMinor = liquidBalancesByCurrency(doc_, todayISO())[analysisCurrency] ?? 0;
-  const indicatorAverageMinor = averageMonthlyExpense(doc_)[analysisCurrency] ?? 0;
-  const indicatorExpensePercent = indicatorIncomeMinor > 0 ? Math.round((indicatorExpenseMinor / indicatorIncomeMinor) * 100) : 0;
-  const indicatorSavingsPercent = indicatorIncomeMinor > 0 ? Math.round((Math.max(0, indicatorAvailableMinor) / indicatorIncomeMinor) * 100) : 0;
-  /* La cobertura de la casilla es la MISMA que la del panel de liquidez, y
-     ahora sale del mismo sitio. Se calculaba aparte contra
-     `averageMonthlyExpense`, que promedia sobre los meses CON datos —incluido
-     el mes en curso, a medio transcurrir—. Con el libro de prueba de la demo, un
-     único gasto de S/ 6.70 en el único mes registrado daba un «promedio
-     mensual» de S/ 6.70, y la pantalla anunciaba «Tu saldo cubre 92.9 meses ·
-     ≈ 2786 días» mientras dos paneles más abajo decía «Cobertura actual · Sin
-     base». `expenseCoverageTrend` ya excluye el mes incompleto de su propia
-     base —está escrito en su comentario— y ésa es la regla que manda. */
-  const indicatorCoverageMonths = currentCoverage?.coverageMonths ?? null;
-  const indicatorCoverageDays = indicatorCoverageMonths == null ? null : Math.floor(indicatorCoverageMonths * 30);
-  const hourBuckets = expensesByHour(doc_, monthKey, analysisCurrency);
-  const groupBudgets = budgetPulseByGroup(doc_, monthKey, baseCurrency);
-  const budgetTotalMinor = doc.preferences.monthlyExpenseBudgetMinor ?? 0;
-  const budgetUsedMinor = selectedMonthTotals.expenseAccrualMinor[baseCurrency] ?? 0;
-  const budgetRemainingMinor = budgetTotalMinor - budgetUsedMinor;
-  const budgetPercent = budgetTotalMinor > 0 ? Math.round((budgetUsedMinor / budgetTotalMinor) * 100) : 0;
-  const budgetsOver = groupBudgets.filter((budget) => budget.over).length;
-  const groupName = new Map(doc.categoryGroups.map((g) => [g.id, g.name]));
-  const fixed = fixedCommitments(doc_, monthKey, analysisCurrency);
-  const fixedMonthlyTotal = fixed.reduce((s, f) => s + f.monthlyMinor, 0);
-  const catName = new Map(categories.map((c) => [c.id, c.name]));
-  const catColor = new Map(categories.map((c) => [c.id, c.color]));
-  const byMedium = spendingByMedium(doc_, monthKey, analysisCurrency);
-  const expenseStructure = monthlyExpenseStructure(doc_, monthKey, 6, analysisCurrency);
-  const incomeStructure = monthlyIncomeStructure(doc_, monthKey, 12, analysisCurrency);
-  const spendingDeviation = monthlySpendingDeviation(doc_, monthKey, 12, analysisCurrency, analysisToday);
-  const expenseActivity = monthlyExpenseActivity(doc_, monthKey, 12, analysisCurrency, analysisToday);
-  const concentration = categoryConcentration(doc_, monthKey, 6, analysisCurrency);
-  const commitmentBurden = monthlyCommitmentBurden(doc_, monthKey, 12, analysisCurrency, analysisToday);
-  const marginHistory = monthlyMarginTrend(doc_, monthKey, 12, analysisCurrency, analysisToday);
-  const incomeSources = incomeSourceConcentration(doc_, monthKey, 12, analysisCurrency);
-  const incomeTiming = incomeTimingProfile(doc_, monthKey, 6, analysisCurrency, analysisToday);
-  const sourceName = new Map(doc.incomeSources.map((source) => [source.id, source.name]));
-  const pressureMatrix = spendingPressureMatrix(doc_, monthKey, 6, analysisCurrency, analysisToday);
-  const weeklyCashFlow = weeklyCashFlowProfile(doc_, monthKey, 6, analysisCurrency, analysisToday);
-  const highSpendDays = spendingDayConcentration(doc_, monthKey, 6, analysisCurrency, 7, analysisToday);
-  const cardFlowHistory = monthlyCardFlow(doc_, monthKey, 12, analysisCurrency, analysisToday);
-  const lastDebt = cardFlowHistory.at(-1);
-  const debtSplitDetail = (lastDebt?.loanDebtMinor ?? 0) > 0
-    ? `${formatMoney(lastDebt!.debtMinor, analysisCurrency)} en tarjetas · ${formatMoney(lastDebt!.loanDebtMinor, analysisCurrency)} en préstamos`
-    : "tarjetas y préstamos al cierre visible";
-  const goalFundingHistory = monthlyGoalFunding(doc_, monthKey, 12, analysisCurrency, analysisToday);
-  /* Las metas VENCIDAS salen de la comparación de ritmo. «Necesario al mes»
-     sale de repartir lo que falta entre los meses que quedan, y para una
-     fecha pasada ese divisor está recortado a uno: el gráfico pedía S/
-     2,500.00 al mes para una meta cuyo plazo terminó en julio. El selector
-     ya marca `overdue`; sólo faltaba hacerle caso. Se cuentan aparte para
-     que ninguna desaparezca en silencio. */
-  const goalPacesTodos = goalFundingPace(doc_, analysisToday, analysisCurrency, 3);
-  const goalPaces = goalPacesTodos.filter((point) => !point.overdue);
-  const goalPacesVencidas = goalPacesTodos.length - goalPaces.length;
-  const cashLowHistory = monthlyCashLowPoints(doc_, monthKey, 12, analysisCurrency, analysisToday);
-  const goalName = new Map(doc.savingsGoals.map((goal) => [goal.id, goal.name]));
-  const positiveByMedium = byMedium.filter((medium) => medium.amountMinor > 0);
-  const byMediumTotal = positiveByMedium.reduce((sum, medium) => sum + medium.amountMinor, 0);
-  const mediumRefundOffsets = Math.abs(byMedium.filter((medium) => medium.amountMinor < 0).reduce((sum, medium) => sum + medium.amountMinor, 0));
-  const mediumSegments = positiveByMedium.map((medium, index) => ({ label: mediumKeyLabel(medium.key, medium.label), value: medium.amountMinor / 100, color: MEDIUM_CHART_COLORS[index % MEDIUM_CHART_COLORS.length] }));
-  const leadMedium = positiveByMedium[0];
-  const leadMediumShare = leadMedium && byMediumTotal > 0 ? sharePercentLabel((leadMedium.amountMinor / byMediumTotal) * 100) : NO_FIGURE;
-  const peakHourAmount = Math.max(...hourBuckets, 0);
-  const peakHour = peakHourAmount > 0 ? hourBuckets.indexOf(peakHourAmount) : -1;
-  const hourBands = Array.from({ length: 8 }, (_, index) => hourBuckets.slice(index * 3, index * 3 + 3).reduce((sum, amount) => sum + amount, 0));
-  const hourBandLabels = Array.from({ length: 8 }, (_, index) => `${String(index * 3).padStart(2, "0")}h`);
-  const expenseMovements = transactions_.filter((transaction) => transaction.type === "expense").length;
-  const nwFirst = nwTrend[0]?.minor ?? 0;
-  const nwLast = nwTrend[nwTrend.length - 1]?.minor ?? 0;
-  const nwUp = nwLast >= nwFirst;
-  // `netWorthTrend` always returns six months, so a brand-new profile has six zeros
-  // and `nwLast >= nwFirst` reads "en alza" over a flat nothing. Measured on an empty
-  // profile: «PATRIMONIO NETO · en alza · S/ 0.00». Same defect I fixed in the pace
-  // and the month comparison, in a third place I had not looked: a claim stated with
-  // confidence on no evidence. A trend needs two points that actually differ.
-  const nwHasTrend = nwTrend.some((point) => point.minor !== nwFirst);
-  const paceOver = pace.pacePercent > 110;
-  // The report lists the currency being read; mixing currencies in one table would
-  // stack amounts that cannot be added.
-  const reportTransactions = transactions_.filter((transaction) => transaction.currency === analysisCurrency);
-  const reportIncome = transactions_.filter((transaction) => transaction.type === "income" && transaction.currency === analysisCurrency).reduce((sum, transaction) => sum + transaction.amount, 0);
-  const reportExpense = transactions_.filter((transaction) => transaction.type === "expense" && transaction.currency === analysisCurrency).reduce((sum, transaction) => sum + expenseEffect(transaction), 0);
-  const reportBalance = reportIncome - reportExpense;
-  /* Cómo se NOMBRA el tipo de un movimiento, en un solo sitio.
-     El CSV escribía `expense` e `income` —las claves internas del modelo— en
-     un archivo que se abre en Excel, mientras la vista previa de la MISMA
-     pantalla decía «Gasto» e «Ingreso». Y dentro de la misma celda una rama
-     estaba traducida y la otra no: `refund ? "reembolso" : transaction.type`.
-     El archivo exportado es lo único que sale de la app; que hable en las
-     claves del código es una fuga del modelo, no un formato. */
-  const exportCsv = () => downloadMovementsCsv(transactions, categories, monthKey);
-  const active = tab || "indicadores";
-  return (
-    <div
-      className="domain-view"
-      id="analysis-panel"
-      role="tabpanel"
-      aria-label={`${ANALYSIS_TABS.find((item) => item.id === active)?.label ?? "Indicadores"} de Análisis`}
-    >
-      {isCombined && (
-        <p className="analysis-combined-note" role="note">
-          Cifras convertidas a {baseCurrency} con tu tipo de cambio del {dateLong(doc.preferences.manualFxRate?.asOf ?? "")}. Es una estimación: aplica una tasa de hoy a meses anteriores.
-        </p>
-      )}
-      {active === "indicadores" && (
-        <AnalysisIndicatorsInstrument
-          kpis={<>
-            <KpiTile
-              label={isSharedProfile ? "Lo que la casa tiene" : "Patrimonio neto"}
-              value={factOr(hasHoldings, netWorthForCurrency?.label ?? analysisFormat.format(0))}
-              detail={!hasHoldings ? (isSharedProfile ? "La casa aún no registra ninguna cuenta" : "Aún no registras ninguna cuenta, tarjeta ni préstamo") : isSharedProfile ? "Pertenece a sus integrantes" : undefined}
-              trend={!isSharedProfile && nwTrend.length >= 2 && nwHasTrend ? { direction: nwUp ? "up" : "down", text: nwUp ? "en alza" : "a la baja", status: nwUp ? "success" : "danger" } : undefined}
-              spark={isSharedProfile ? undefined : nwTrend.map((t) => t.minor)}
-              sparkSummary="Patrimonio neto de los últimos 6 meses"
-            />
-            <KpiTile
-              label="Ritmo de gasto"
-              value={pace.comparable ? `${pace.pacePercent}%` : "—"}
-              trend={pace.comparable ? { direction: paceOver ? "up" : "down", text: paceOver ? (isSharedProfile ? "sobre el ritmo de la casa" : "sobre tu ritmo") : (isSharedProfile ? "bajo el ritmo de la casa" : "bajo tu ritmo"), status: paceOver ? "danger" : "success" } : undefined}
-              detail={pace.comparable
-                ? `Proyección de cierre ${formatMoney(pace.projectedMinor, analysisCurrency)} · promedio ${formatMoney(pace.averageMinor, analysisCurrency)}`
-                : `${isSharedProfile ? "La casa necesita" : "Hace falta"} un mes cerrado para tener con qué comparar el ritmo`}
-            />
-            <KpiTile
-              label="Gasto vs. mes pasado"
-              value={!cmp.hasPreviousMonth || cmp.deltaPercent === 0 ? "—" : `${cmp.deltaPercent > 0 ? "+" : ""}${cmp.deltaPercent}%`}
-              trend={cmp.hasPreviousMonth && cmp.lastMonthMinor > 0 ? { direction: cmp.deltaPercent > 0 ? "up" : "down", text: cmp.deltaPercent > 0 ? "más que el mes pasado" : "menos que el mes pasado", status: cmp.deltaPercent <= 0 ? "success" : "danger" } : undefined}
-              detail={cmp.hasPreviousMonth
-                ? `Mes pasado ${formatMoney(cmp.lastMonthMinor, analysisCurrency)} · promedio ${formatMoney(cmp.averageMinor, analysisCurrency)}`
-                : "Este es el primer mes registrado, así que todavía no hay un mes pasado con qué compararlo"}
-            />
-            {accrual_.map((a) => (
-              <KpiTile key={`ac-${a.currency}`} label={`Devengado vs. caja ${a.currency}`} value={a.accrualLabel} detail={`Caja: ${a.cashLabel} · ingreso: ${a.incomeLabel}`} />
-            ))}
-          </>}
-          disclaimer={disclaimerFor(isSharedProfile)}
-          shared={isSharedProfile}
-          items={guidanceItems}
-          snapshot={{
-            incomeLabel: factOr(indicatorIncomeMinor > 0, formatMoney(indicatorIncomeMinor, analysisCurrency)),
-            expenseLabel: factOr(indicatorExpenseMinor !== 0, formatMoney(indicatorExpenseMinor, analysisCurrency)),
-            availableLabel: factOr(hasMonthFlow, formatMoney(indicatorAvailableMinor, analysisCurrency)),
-            liquidBalanceLabel: factOr(hasHoldings, formatMoney(indicatorBalanceMinor, analysisCurrency)),
-            averageExpenseLabel: factOr(indicatorAverageMinor > 0, formatMoney(indicatorAverageMinor, analysisCurrency)),
-            expensePercent: indicatorExpensePercent,
-            savingsPercent: indicatorSavingsPercent,
-            coverageMonths: indicatorCoverageMonths,
-            coverageDays: indicatorCoverageDays
-          }}
-          analytics={(
-            <Suspense fallback={<ChartLoading label="Cargando panorama financiero…" />}>
-              <AnalysisFinancialHealthInstrument
-              shared={isSharedProfile}
-                netWorthChart={<NetWorthHistoryChart
-                unit={unitSymbol}
-                  holdings={netWorthHistory.map((point) => point.observed ? point.holdingsMinor / 100 : null)}
-                  debt={netWorthHistory.map((point) => point.observed ? point.debtMinor / 100 : null)}
-                  netWorth={netWorthHistory.map((point) => point.observed ? point.netWorthMinor / 100 : null)}
-                  labels={netWorthHistory.map((point) => monthLabelShort(point.month))}
-                  shared={isSharedProfile}
-                />}
-                holdingsLabel={factOr(hasAccounts, formatMoney(currentNetWorth.holdingsMinor, analysisCurrency))}
-                debtLabel={factOr(hasDebtInstruments, formatMoney(currentNetWorth.debtMinor, analysisCurrency))}
-                netWorthLabel={factOr(hasHoldings, formatMoney(currentNetWorth.netWorthMinor, analysisCurrency))}
-                coverageChart={<CoverageHistoryChart
-                  values={coverageHistory.map((point) => point.coverageMonths)}
-                  labels={coverageHistory.map((point) => monthLabelShort(point.month))}
-                />}
-                coverageLabel={currentCoverage?.coverageMonths == null ? "Sin base" : `${currentCoverage.coverageMonths.toLocaleString("es-PE", { minimumFractionDigits: 1, maximumFractionDigits: 1 })} meses`}
-                coverageBasis={currentCoverage?.baselineMonths ? `${formatMoney(currentCoverage.averageExpenseMinor, analysisCurrency)}/mes · ${currentCoverage.baselineMonths} meses observados` : "Aún sin meses completos con gasto"}
-                debtChart={<DebtUtilizationChart
-                  values={cards.map((card) => card.utilizationPercent)}
-                  labels={cards.map((card) => card.name)}
-                  debtLabels={cards.map((card) => card.lineDebtMinor == null ? "Falta tipo de cambio" : formatMoney(card.lineDebtMinor, card.lineCurrency))}
-                  limitLabels={cards.map((card) => card.limitLabel)}
-                />}
-                debtRows={cards.map((card) => ({
-                  id: card.id,
-                  label: card.name,
-                  utilizationLabel: card.utilizationPercent == null ? "Sin conversión" : `${card.utilizationPercent}%`,
-                  debtLabel: card.lineDebtMinor == null ? "Falta tipo de cambio" : formatMoney(card.lineDebtMinor, card.lineCurrency),
-                  limitLabel: card.limitLabel,
-                  dueLabel: card.currentMinor > 0
-                    ? `${card.dueDate ? `Vence ${dayMonthLabel(card.dueDate)} · ` : ""}pago actual ${card.currentLabel}`
-                    : `${card.dueDate ? `Próxima fecha ${dayMonthLabel(card.dueDate)} · ` : ""}sin pago cerrado`,
-                  unavailable: card.utilizationPercent == null
-                }))}
-                forecastChart={<KnownCashForecastChart
-                unit={unitSymbol}
-                  values={cashForecast.points.map((point) => point.balanceMinor / 100)}
-                  labels={cashForecast.points.map((point, index) => index === 0 ? "Hoy" : dayMonthLabel(point.date))}
-                />}
-                forecastRows={cashForecast.events.map((event) => ({
-                  id: event.id,
-                  dateLabel: dayMonthLabel(event.date),
-                  label: event.label,
-                  kindLabel: knownCashEventKindLabel(event.kind),
-                  amountLabel: formatMoney(event.amountMinor, analysisCurrency),
-                  income: event.kind === "income"
-                }))}
-                forecastOpeningLabel={factOr(hasHoldings, formatMoney(cashForecast.openingBalanceMinor, analysisCurrency))}
-                forecastClosingLabel={factOr(hasHoldings, formatMoney(cashForecastClosing, analysisCurrency))}
-              />
-            </Suspense>
-          )}
-        />
-      )}
-
-      {active === "tendencias" && (
-        <Suspense fallback={<ChartLoading label="Cargando gráficos…" />}>
-        <AnalysisTrendsInstrument
-          mainEyebrow={`${horizonLabel} · POR ${grainLabel.toUpperCase()}`}
-          mainTitle={trendHorizon === "month" ? "Saldo líquido y gasto acumulado" : "Ingresos y gastos"}
-          rangeControl={<TrendRangeControl value={trendHorizon} onChange={setTrendHorizon} />}
-          primaryChart={<Suspense fallback={<ChartLoading label="Cargando recorrido…" />}>
-            {trendHorizon === "month" ? <>
-              <BalanceTrajectoryChart
-                unit={unitSymbol}
-                balance={cashBalanceSeries}
-                expense={cashExpenseSeries}
-                labels={cashDateLabels}
-                description={`Saldo líquido desde ${analysisFormat.format(cashOpening)} hasta ${analysisFormat.format(cashClosing)} y gasto acumulado de ${analysisFormat.format(cashExpense)}.`}
-              />
-              <p className="chart-note">El saldo refleja cuentas líquidas. El gasto incluye compras con tarjeta desde el día de compra; por eso ambas líneas pueden moverse en fechas distintas.</p>
-            </> : <LineDuo
-                unit={unitSymbol}
-              a={rangeTrend.map((point) => point.income)}
-              b={rangeTrend.map((point) => point.expense)}
-              labels={rangeTrend.map((point) => point.month)}
-              aLabel="Ingresos"
-              bLabel="Gastos"
-            />}
-          </Suspense>}
-          insightAriaLabel={trendHorizon === "month" ? "Recorrido financiero del mes" : `Resumen del ${horizonLabel.toLowerCase()}`}
-          insightItems={trendHorizon === "month" ? [
-            { id: "opening-cash", icon: IconWallet, label: "Saldo inicial", value: factOr(hasHoldings, <AnimatedNumber value={cashOpening} format={(value) => analysisFormat.format(value)} />), detail: hasHoldings ? "cuentas líquidas al iniciar el periodo" : "aún no registras ninguna cuenta", negative: cashOpening < 0 },
-            { id: "closing-cash", icon: IconBalance, label: "Saldo al cierre", value: factOr(hasHoldings, <AnimatedNumber value={cashClosing} format={(value) => analysisFormat.format(value)} />), detail: hasHoldings ? `${cashDelta >= 0 ? "+" : ""}${analysisFormat.format(cashDelta)} durante el periodo` : "sin cuentas no hay saldo que seguir", negative: cashClosing < 0 },
-            { id: "spent", icon: IconOutflow, label: "Gasto acumulado", value: factOr(cashExpense !== 0, <AnimatedNumber value={cashExpense} format={(value) => analysisFormat.format(value)} />), detail: cashExpense === 0 ? "sin gastos registrados en el periodo" : rangeIncome > 0 ? `${sharePercentLabel((cashExpense / rangeIncome) * 100)} de los ingresos` : "incluye débito y crédito" }
-          ] : [
-            { id: "income", icon: IconInflow, label: "Ingresos", value: factOr(rangeIncome > 0, <AnimatedNumber value={rangeIncome} format={(value) => analysisFormat.format(value)} />), detail: rangeIncome === 0 ? "sin ingresos en el periodo" : rangeExpense > 0 ? `${sharePercentLabel((rangeIncome / rangeExpense) * 100)} de los gastos` : "sin gastos en el periodo" },
-            { id: "margin", icon: IconBalance, label: "Margen", value: factOr(rangeIncome > 0 || rangeExpense > 0, <AnimatedNumber value={rangeMargin} format={(value) => analysisFormat.format(value)} />), detail: rangeIncome > 0 ? `${rangeSavingsRate} de los ingresos` : rangeExpense > 0 ? "aún sin ingresos" : "sin movimientos en el periodo", negative: rangeMargin < 0 },
-            { id: "peak-expense", icon: IconOutflow, label: "Pico de gasto", value: factOr(Boolean(peakExpense?.expense), <AnimatedNumber value={peakExpense?.expense ?? 0} format={(value) => analysisFormat.format(value)} />), detail: peakExpense?.expense ? `${grainLabel} ${peakExpense.detail ?? peakExpense.month}` : "sin gastos en el periodo" }
-          ]}
-          cumulativeEyebrow={`${trendHorizon === "month" ? "RECORRIDO" : "MARGEN"} · ${horizonLabel}`}
-          cumulativeTitle={trendHorizon === "month" ? "Variación neta del mes" : "Cómo se acumula"}
-          cumulativeChart={<AreaChart
-                unit={unitSymbol} values={cumulativeMargin} labels={rangeTrend.map((point) => point.month)} label={trendHorizon === "month" ? "Saldo acumulado por día" : "Margen acumulado"} color={rangeMargin < 0 ? "var(--color-data-outflow)" : "var(--color-data-inicio)"} curve={trendHorizon === "month" ? "step" : "smooth"} description={trendHorizon === "month" ? `Saldo acumulado del mes. Empieza en ${analysisFormat.format(cumulativeMargin[0] ?? 0)} y termina en ${analysisFormat.format(rangeMargin)}.` : undefined} />}
-          compositionEyebrow={`COMPOSICIÓN · ${horizonLabel}`}
-          compositionTitle="En qué se fue"
-          compositionChart={<DonutKit label={`En qué se fue · ${horizonLabel.toLowerCase()}`} segments={composicionSegments(rangeTransactions, categories)} />}
-          detailPanelLabel={trendHorizon === "month" ? "Detalle del recorrido mensual" : `Detalle por ${grainLabel}`}
-          detailEyebrow={`DATOS EXACTOS · ${horizonLabel}`}
-          detailTitle={trendHorizon === "month" ? "Saldo líquido día a día" : `Detalle por ${grainLabel}`}
-          detailCount={`${rangeTrend.length} ${trendWindow.grain === "day" ? "días" : "meses"}`}
-          detailTableLabel={trendHorizon === "month" ? "Ingresos, gastos y saldo líquido por día" : `Ingresos, gastos y margen por ${grainLabel}`}
-          periodLabel={trendWindow.grain === "day" ? "Día" : "Mes"}
-          resultLabel={trendHorizon === "month" ? "Saldo" : "Margen"}
-          detailRows={rangeTrend.map((point, index) => {
-            const result = trendHorizon === "month" ? (cashHistory.points[index]?.liquidBalanceMinor ?? 0) / 100 : point.income - point.expense;
-            // Nothing came in is not "zero came in": the cell dashes. The result keeps
-            // its number, because a balance carried through a quiet day is still a fact.
-            return { id: point.detail ?? point.month, period: point.detail ?? point.month, income: factOr(point.income !== 0, analysisFormat.format(point.income)), outflow: factOr(point.expense !== 0, analysisFormat.format(point.expense)), result: factOr(point.income !== 0 || point.expense !== 0 || result !== 0, analysisFormat.format(result)), negative: result < 0, empty: point.income === 0 && point.expense === 0 && result === 0 };
-          })}
-        />
-        <AnalysisCashLowInstrument
-              currency={analysisCurrency}
-          minimumChart={<AreaChart
-                unit={unitSymbol}
-            /* Un mes sin cuenta todavía no aporta un punto: ver `observed`. */
-            values={cashLowHistory.map((point) => point.observed ? point.minimumMinor / 100 : null)}
-            labels={cashLowHistory.map((point) => monthLabelShort(point.month))}
-            label="Saldo mínimo"
-            color="var(--color-data-inicio)"
-            curve="step"
-            description="Menor saldo líquido diario registrado dentro de cada mes financiero."
-          />}
-          openingLowChart={<BarDuo
-                unit={unitSymbol}
-            a={cashLowHistory.map((point) => point.observed ? point.openingMinor / 100 : null)}
-            b={cashLowHistory.map((point) => point.observed ? point.minimumMinor / 100 : null)}
-            labels={cashLowHistory.map((point) => monthLabelShort(point.month))}
-            aLabel="Saldo inicial"
-            bLabel="Saldo mínimo"
-            aColor="var(--color-data-income)"
-            bColor="var(--color-data-inicio)"
-            aClass="lg-weekly-income"
-            bClass="lg-plan"
-          />}
-          drawdownChart={<BarChart
-                unit={unitSymbol}
-            values={cashLowHistory.map((point) => point.observed ? point.maxDrawdownMinor / 100 : null)}
-            labels={cashLowHistory.map((point) => monthLabelShort(point.month))}
-            label="Caída máxima intrames"
-            color="var(--color-data-outflow)"
-          />}
-          pressureDaysChart={<BarDuo
-            a={cashLowHistory.map((point) => point.observed ? point.daysBelowOpening : null)}
-            b={cashLowHistory.map((point) => point.observed ? point.negativeDays : null)}
-            labels={cashLowHistory.map((point) => monthLabelShort(point.month))}
-            aLabel="Bajo saldo inicial"
-            bLabel="En negativo"
-            unit=""
-            aColor="var(--color-data-other)"
-            bColor="var(--color-data-outflow)"
-            aClass="lg-fixed"
-            bClass="lg-weekly-expense"
-          />}
-        />
-        </Suspense>
-      )}
-
-      {active === "ingresos-margen" && (
-        <AnalysisKpiWorkspace
-          ariaLabel="Ingresos, margen y procedencia registrada"
-          className="analysis-income-workspace"
-          kpis={<>
-            <KpiTile label="Ingresos del mes" value={factOr(indicatorIncomeMinor > 0, formatMoney(indicatorIncomeMinor, analysisCurrency))} detail={indicatorIncomeMinor > 0 ? monthLabelLong(monthKey) : `Sin ingresos registrados en ${monthLabelLong(monthKey)}`} />
-            <KpiTile label="Margen del mes" value={factOr(hasMonthFlow, formatMoney(indicatorAvailableMinor, analysisCurrency))} trend={hasMonthFlow ? { direction: indicatorAvailableMinor < 0 ? "down" : "up", text: indicatorAvailableMinor < 0 ? "margen negativo" : "margen positivo", status: indicatorAvailableMinor >= 0 ? "success" : "danger" } : undefined} detail={hasMonthFlow ? undefined : "Aún no hay ingresos ni gastos este mes"} />
-            <KpiTile label="Parte disponible" value={indicatorIncomeMinor > 0 ? `${Math.round((indicatorAvailableMinor / indicatorIncomeMinor) * 100)}%` : "—"} detail="ingreso menos gasto registrado" />
-          </>}
-        >
-          <Suspense fallback={<ChartLoading label="Cargando historial de ingresos…" />}>
-            <AnalysisIncomeMarginInstrument
-              marginChart={<MarginHistoryChart
-                unit={unitSymbol}
-                values={marginHistory.map((point) => point.marginMinor == null ? null : point.marginMinor / 100)}
-                labels={marginHistory.map((point) => monthLabelShort(point.month))}
-                incomeLabels={marginHistory.map((point) => point.incomeMinor == null ? "—" : formatMoney(point.incomeMinor, analysisCurrency))}
-                expenseLabels={marginHistory.map((point) => point.expenseMinor == null ? "—" : formatMoney(point.expenseMinor, analysisCurrency))}
-              />}
-              rateChart={<MarginRateChart values={marginHistory.map((point) => point.marginPercent)} labels={marginHistory.map((point) => monthLabelShort(point.month))} />}
-              sourceChart={<CategoryConcentrationChart
-                shares={incomeSources.map((point) => point.sharePercent)}
-                cumulative={incomeSources.map((point) => point.cumulativePercent)}
-                labels={incomeSources.map((point) => point.sourceId === "__other__" ? "Otros" : sourceName.get(point.sourceId) ?? "Fuente")}
-                amountLabels={incomeSources.map((point) => formatMoney(point.amountMinor, analysisCurrency))}
-                caption="Concentración por fuente de ingreso"
-                itemLabel="Fuente"
-                description="Participación y participación acumulada del ingreso por fuente registrada."
-                shareLabel="Parte del ingreso"
-              />}
-              timingChart={<IncomeTimingChart
-                values={incomeTiming.map((point) => point.cumulativePercent)}
-                labels={incomeTiming.map((point) => `Día ${point.cycleDay}`)}
-                amountLabels={incomeTiming.map((point) => formatMoney(point.incomeMinor, analysisCurrency))}
-              />}
-            />
-            <AnalysisIncomeStructurePanel chart={<StackedBarDuo
-                unit={unitSymbol}
-              a={incomeStructure.map((point) => point.habitualMinor / 100)}
-              b={incomeStructure.map((point) => point.extraordinaryMinor / 100)}
-              labels={incomeStructure.map((point) => monthLabelLong(point.month).slice(0, 3))}
-              aLabel="Habitual registrado"
-              bLabel="Extraordinario marcado"
-              aColor="var(--color-data-income)"
-              bColor="var(--color-data-leisure)"
-              aClass="lg-habitual"
-              bClass="lg-extraordinary"
-            />} />
-          </Suspense>
-        </AnalysisKpiWorkspace>
-      )}
-
-      {active === "plan" && (
-        <AnalysisKpiWorkspace
-          ariaLabel="Presupuesto mensual y comparación real"
-          className="analysis-plan-workspace"
-          kpis={<>
-            <KpiTile label="Presupuesto mensual" value={factOr(groupBudgets.length > 0, formatMoney(budgetTotalMinor, baseCurrency))} detail={groupBudgets.length > 0 ? `${groupBudgets.length} categoría${groupBudgets.length === 1 ? "" : "s"} con presupuesto` : "Aún no asignas presupuesto a ninguna categoría"} />
-            <KpiTile label="Consumido" value={factOr(groupBudgets.length > 0, `${budgetPercent}%`)} trend={budgetTotalMinor > 0 ? { direction: budgetPercent > 100 ? "up" : "flat", text: budgetsOver ? `${budgetsOver} sobre el presupuesto` : "dentro del presupuesto", status: budgetsOver === 0 ? "success" : "danger" } : undefined} detail={groupBudgets.length > 0 ? formatMoney(budgetUsedMinor, baseCurrency) : "Sin presupuesto no hay nada que consumir"} />
-            <KpiTile label="Disponible" value={factOr(groupBudgets.length > 0, formatMoney(budgetRemainingMinor, baseCurrency))} trend={budgetTotalMinor > 0 ? { direction: budgetRemainingMinor < 0 ? "down" : "flat", text: budgetRemainingMinor < 0 ? "exceso acumulado" : "por asignar", status: budgetRemainingMinor >= 0 ? "success" : "danger" } : undefined} />
-          </>}
-        >
-          <div className="domain-cols with-rail">
-            <AnalysisBudgetInstrument
-              rows={groupBudgets.map((budget) => ({
-                id: budget.id,
-                label: groupName.get(budget.id) ?? "Grupo",
-                usedLabel: factOr(budget.usedMinor !== 0, formatMoney(budget.usedMinor, baseCurrency)),
-                budgetLabel: formatMoney(budget.budgetMinor, baseCurrency),
-                percent: budget.percent,
-                over: budget.over,
-                status: budget.over ? `${formatMoney(budget.usedMinor - budget.budgetMinor, baseCurrency)} sobre el presupuesto` : `${budget.percent}% utilizado · ${formatMoney(budget.budgetMinor - budget.usedMinor, baseCurrency)} disponible`
-              }))}
-              chart={groupBudgets.length ? (
-                <Suspense fallback={<ChartLoading label="Cargando comparación…" />}>
-                  <BarDuo
-                unit={unitSymbol} a={groupBudgets.map((budget) => budget.usedMinor / 100)} b={groupBudgets.map((budget) => budget.budgetMinor / 100)} labels={groupBudgets.map((budget) => groupName.get(budget.id) ?? "Grupo")} />
-                </Suspense>
-              ) : undefined}
-            />
-            <div className="domain-rail">
-              <AnalysisFixedCommitments
-                rows={fixed.map((commitment) => {
-                  const label = catName.get(commitment.categoryId) ?? "Categoría";
-                  const share = fixedMonthlyTotal > 0 ? Math.max(0, Math.round((commitment.monthlyMinor / fixedMonthlyTotal) * 100)) : 0;
-                  return {
-                    id: commitment.categoryId,
-                    label,
-                    monthlyLabel: formatMoney(commitment.monthlyMinor, baseCurrency),
-                    annualLabel: formatMoney(commitment.monthlyMinor * 12, baseCurrency),
-                    share,
-                    color: catColor.get(commitment.categoryId) ?? "var(--color-data-other)"
-                  };
-                })}
-                monthlyTotal={formatMoney(fixedMonthlyTotal, baseCurrency)}
-                annualTotal={formatMoney(fixedMonthlyTotal * 12, baseCurrency)}
-              />
-            </div>
-          </div>
-          <Suspense fallback={<ChartLoading label="Cargando peso de compromisos…" />}>
-            <AnalysisCommitmentBurdenPanel chart={<CommitmentBurdenChart
-              values={commitmentBurden.map((point) => point.burdenPercent)}
-              labels={commitmentBurden.map((point) => monthLabelLong(point.month).slice(0, 3))}
-              fixedLabels={commitmentBurden.map((point) => point.fixedMinor == null ? "—" : formatMoney(point.fixedMinor, baseCurrency))}
-              incomeLabels={commitmentBurden.map((point) => point.incomeMinor == null ? "—" : formatMoney(point.incomeMinor, baseCurrency))}
-            />} />
-          </Suspense>
-        </AnalysisKpiWorkspace>
-      )}
-
-      {active === "patrones-gasto" && (
-        <AnalysisKpiWorkspace
-          ariaLabel="Patrones de gasto y hallazgos principales"
-          className="analysis-patterns-workspace"
-          kpis={<>
-            {/* «Mayor» y «principal» son RANKINGS, y un ranking necesita al
-                menos dos cosas que ordenar. Con un solo gasto en el mes, esta
-                pantalla declaraba «HORA DE MAYOR GASTO 18:00» y «MEDIO
-                PRINCIPAL Débito · 100%» a partir de esa única compra, con la
-                casilla de al lado diciendo «MOVIMIENTOS DE GASTO 1»: la
-                evidencia de que no había patrón estaba en la misma fila. El
-                panel «VARIACIÓN · 12 MESES» de esta misma pantalla ya sabe
-                negarse cuando no hay base; estas dos no.
-
-                El umbral es DOS y no un número elegido a ojo: por debajo no
-                hay nada que comparar, y cualquier corte mayor sería una
-                opinión sobre cuántas compras hacen un hábito. */}
-            <KpiTile label="Hora de mayor gasto"
-              value={expenseMovements >= 2 && peakHour >= 0 ? `${String(peakHour).padStart(2, "0")}:00` : "—"}
-              detail={expenseMovements === 0 ? "Aún sin horas registradas"
-                : expenseMovements < 2 ? "Con un solo gasto no hay horas que comparar"
-                : peakHour >= 0 ? formatMoney(peakHourAmount, analysisCurrency) : "Aún sin horas registradas"} />
-            <KpiTile label="Medio principal"
-              value={expenseMovements >= 2 && leadMedium ? mediumKeyLabel(leadMedium.key, leadMedium.label) : "—"}
-              detail={expenseMovements === 0 ? "Aún sin medios registrados"
-                : expenseMovements < 2 ? "Con un solo gasto no hay medios que comparar"
-                : leadMedium ? `${leadMediumShare} · ${formatMoney(leadMedium.amountMinor, analysisCurrency)}` : "Aún sin medios registrados"} />
-            <KpiTile label="Movimientos de gasto" value={String(expenseMovements)} detail={`en ${monthLabelLong(monthKey)}`} />
-          </>}
-        >
-          <AnalysisPatternsInstrument
-            hourChart={(
-                <Suspense fallback={<ChartLoading label="Cargando ritmo diario…" />}>
-                  <BarChart
-                unit={unitSymbol} values={hourBands.map((amount) => amount / 100)} labels={hourBandLabels} highlight={peakHour >= 0 ? Math.floor(peakHour / 3) : undefined} label="Gasto por franja horaria" color="var(--color-data-outflow)"
-                /* La hora es un campo OPCIONAL al registrar, así que 24 franjas
-                   en cero no significan que no se gastó: significan que nadie
-                   anotó la hora. El renglón dice eso, que es lo accionable. */
-                emptyMessage="Ningún gasto de este ciclo tiene hora anotada. La hora es opcional al registrar; con ella, aquí aparece a qué horas se gasta." />
-                </Suspense>
-            )}
-            hourBuckets={hourBuckets}
-            mediumChart={positiveByMedium.length ? (
-              <Suspense fallback={<ChartLoading label="Cargando distribución…" />}>
-                <DonutKit label="Gasto neto positivo por medio de pago" segments={mediumSegments} />
-              </Suspense>
-            ) : undefined}
-            mediumNote={mediumRefundOffsets > 0 ? <>Devoluciones netas descontadas antes de componer la dona: {formatMoney(mediumRefundOffsets, analysisCurrency)}.</> : undefined}
-            structureChart={(
-              <Suspense fallback={<ChartLoading label="Cargando estructura mensual…" />}>
-                <StackedBarDuo
-                unit={unitSymbol}
-                  a={expenseStructure.map((point) => point.fixedMinor / 100)}
-                  b={expenseStructure.map((point) => point.flexibleMinor / 100)}
-                  labels={expenseStructure.map((point) => monthLabelLong(point.month).slice(0, 3))}
-                />
-              </Suspense>
-            )}
-            spendingDeviationChart={(
-              <Suspense fallback={<ChartLoading label="Cargando desviación mensual…" />}>
-                <SpendingDeviationChart
-                unit={unitSymbol}
-                  values={spendingDeviation.map((point) => point.deviationMinor == null ? null : point.deviationMinor / 100)}
-                  labels={spendingDeviation.map((point) => monthLabelLong(point.month).slice(0, 3))}
-                />
-              </Suspense>
-            )}
-            concentrationChart={(
-              <Suspense fallback={<ChartLoading label="Cargando concentración…" />}>
-                <CategoryConcentrationChart
-                  shares={concentration.map((point) => point.sharePercent)}
-                  cumulative={concentration.map((point) => point.cumulativePercent)}
-                  labels={concentration.map((point) => point.categoryId === "__other__" ? "Otros" : catName.get(point.categoryId) ?? "Categoría")}
-                  amountLabels={concentration.map((point) => formatMoney(point.amountMinor, analysisCurrency))}
-                />
-              </Suspense>
-            )}
-          />
-        </AnalysisKpiWorkspace>
-      )}
-
-      {active === "actividad-compras" && (
-        <AnalysisKpiWorkspace
-          ariaLabel="Frecuencia e importe de compras registradas"
-          className="analysis-purchases-workspace"
-          kpis={<>
-            {(() => {
-              const mes = expenseActivity.at(-1);
-              const compras = mes?.purchaseCount ?? 0;
-              const dias = mes?.activeDays ?? 0;
-              return <>
-                <KpiTile label="Compras del mes" value={String(compras)} detail={`${dias} ${dias === 1 ? "día" : "días"} con gasto`} />
-                {/* Una mediana PARTE un conjunto en dos, y con una sola compra
-                    no hay nada a cada lado: la frase «la mitad quedó por debajo
-                    y la mitad por encima» era falsa de plano. La cifra sí es
-                    cierta —esa compra es la única— así que se conserva y lo que
-                    cambia es la explicación, que pasa a decir sobre qué se
-                    calculó. Dos es el mínimo para que una mediana parta algo,
-                    igual que en «hora de mayor gasto». */}
-                <KpiTile label="Compra mediana"
-                  value={factOr(compras > 0, formatMoney(mes?.medianPurchaseMinor ?? 0, analysisCurrency))}
-                  detail={compras === 0 ? "Aún no hay compras registradas este mes"
-                    : compras === 1 ? "es tu única compra del mes: no hay mitades que partir"
-                    : "la mitad quedó por debajo y la mitad por encima"} />
-              </>;
-            })()}
-            <KpiTile label="Devoluciones" value={factOr((expenseActivity.at(-1)?.refundMinor ?? 0) > 0, formatMoney(expenseActivity.at(-1)?.refundMinor ?? 0, analysisCurrency))} detail={(expenseActivity.at(-1)?.refundMinor ?? 0) > 0 ? "dinero devuelto registrado en el mes" : "No registraste devoluciones este mes"} />
-          </>}
-        >
-          <AnalysisExpenseActivityInstrument
-              currency={analysisCurrency}
-            /* Un mes anterior a la primera noticia del libro no aporta un
-               punto: ver `observed`. Sin esto la serie dibujaba cinco meses
-               de «0 compras» de cuando la app no existía para él. */
-            frequencyChart={<Suspense fallback={<ChartLoading label="Cargando frecuencia de compras…" />}><BarDuo
-              a={expenseActivity.map((point) => point.observed ? point.purchaseCount : null)}
-              b={expenseActivity.map((point) => point.observed ? point.activeDays : null)}
-              labels={expenseActivity.map((point) => monthLabelShort(point.month))}
-              aLabel="Compras"
-              bLabel="Días con gasto"
-              unit=""
-              aColor="var(--color-data-outflow)"
-              bColor="var(--color-data-other)"
-              aClass="lg-weekly-expense"
-              bClass="lg-fixed"
-            /></Suspense>}
-            ticketChart={<Suspense fallback={<ChartLoading label="Cargando importe típico…" />}><BarDuo
-                unit={unitSymbol}
-              a={expenseActivity.map((point) => point.observed ? point.averagePurchaseMinor / 100 : null)}
-              b={expenseActivity.map((point) => point.observed ? point.medianPurchaseMinor / 100 : null)}
-              labels={expenseActivity.map((point) => monthLabelShort(point.month))}
-              aLabel="Promedio"
-              bLabel="Mediana"
-              aColor="var(--color-data-outflow)"
-              bColor="var(--color-data-inicio)"
-              aClass="lg-weekly-expense"
-              bClass="lg-plan"
-            /></Suspense>}
-            refundsChart={<Suspense fallback={<ChartLoading label="Cargando compras y devoluciones…" />}><BarDuo
-                unit={unitSymbol}
-              a={expenseActivity.map((point) => point.observed ? point.grossPurchaseMinor / 100 : null)}
-              b={expenseActivity.map((point) => point.observed ? point.refundMinor / 100 : null)}
-              labels={expenseActivity.map((point) => monthLabelShort(point.month))}
-              aLabel="Compras brutas"
-              bLabel="Devuelto"
-              aColor="var(--color-data-outflow)"
-              bColor="var(--color-data-income)"
-              aClass="lg-weekly-expense"
-              bClass="lg-weekly-income"
-            /></Suspense>}
-            upperRangeChart={<Suspense fallback={<ChartLoading label="Cargando rango alto…" />}><BarDuo
-                unit={unitSymbol}
-              a={expenseActivity.map((point) => point.observed ? point.percentile90Minor / 100 : null)}
-              b={expenseActivity.map((point) => point.observed ? point.largestPurchaseMinor / 100 : null)}
-              labels={expenseActivity.map((point) => monthLabelShort(point.month))}
-              aLabel="Percentil 90"
-              bLabel="Compra mayor"
-              aColor="var(--color-data-inicio)"
-              bColor="var(--color-data-outflow)"
-              aClass="lg-plan"
-              bClass="lg-weekly-expense"
-            /></Suspense>}
-          />
-        </AnalysisKpiWorkspace>
-      )}
-
-      {active === "ritmo-fechas" && (
-        <AnalysisKpiWorkspace
-          ariaLabel="Ritmo temporal y fechas financieras conocidas"
-          className="analysis-temporal-workspace"
-          kpis={<>
-            <KpiTile label="Ciclos observados" value={String(pressureMatrix[0]?.observedMonths ?? 0)} detail="ciclos completos en el mapa" />
-            {(() => {
-              const outflowEvents = cashForecast.events.filter((event) => event.kind !== "income");
-              const outflowMinor = outflowEvents.reduce((sum, event) => sum + event.amountMinor, 0);
-              return <KpiTile label="Próximas salidas" value={factOr(outflowEvents.length > 0, formatMoney(outflowMinor, analysisCurrency))} detail={outflowEvents.length > 0 ? "fechas conocidas en 30 días" : "No hay salidas con fecha conocida en 30 días"} />;
-            })()}
-            {/* Contaba las FILAS QUE EL GRÁFICO decidió dibujar, no algo de su
-                dinero: `spendingDayConcentration` corta en siete y mete el
-                resto en un cajón, así que con siete o más días de gasto esta
-                casilla habría dicho «6» para siempre, y con el libro de prueba de
-                la demo decía «1». Una cifra que depende de la configuración
-                del gráfico de abajo no es un hecho sobre nadie.
-
-                En su lugar, el hecho que el panel existe para dar: cuál fue
-                el día más caro y qué parte del gasto se fue ahí. Y la misma
-                regla que en «hora de mayor gasto»: con un solo día no hay
-                días que comparar. */}
-            {(() => {
-              const diasConGasto = highSpendDays.filter((point) => point.date !== "__other__");
-              const masCaro = diasConGasto[0];
-              return <KpiTile label="Día de mayor gasto"
-                value={diasConGasto.length >= 2 && masCaro ? dayMonthLabel(masCaro.date) : "—"}
-                detail={diasConGasto.length === 0 ? "Aún no hay días con gasto en el periodo"
-                  : diasConGasto.length < 2 ? "Con un solo día de gasto no hay días que comparar"
-                  : `${formatMoney(masCaro.amountMinor, analysisCurrency)} · ${sharePercentLabel(masCaro.sharePercent)} del gasto de 6 meses`} />;
-            })()}
-          </>}
-        >
-          <AnalysisTemporalPressureInstrument
-            pressureMap={(
-              <Suspense fallback={<ChartLoading label="Cargando mapa temporal…" />}>
-                <SpendingPressureHeatmap
-                  observedMonths={pressureMatrix[0]?.observedMonths ?? 0}
-                  cells={pressureMatrix.map((cell) => ({ ...cell, value: cell.amountMinor / 100, amountLabel: formatMoney(cell.amountMinor, analysisCurrency) }))}
-                />
-              </Suspense>
-            )}
-            weeklyChart={(
-              <Suspense fallback={<ChartLoading label="Cargando flujo semanal…" />}>
-                <BarDuo
-                unit={unitSymbol}
-                  a={weeklyCashFlow.map((point) => point.averageIncomeMinor / 100)}
-                  b={weeklyCashFlow.map((point) => point.averageExpenseMinor / 100)}
-                  labels={weeklyCashFlow.map((point) => `S${point.weekIndex + 1}`)}
-                  aLabel="Ingreso promedio"
-                  bLabel="Gasto promedio"
-                  aColor="var(--color-data-income)"
-                  bColor="var(--color-data-outflow)"
-                  aClass="lg-weekly-income"
-                  bClass="lg-weekly-expense"
-                />
-              </Suspense>
-            )}
-            upcomingChart={(
-              <Suspense fallback={<ChartLoading label="Cargando próximos pagos…" />}>
-                <UpcomingOutflowChart
-                unit={unitSymbol}
-                  values={cashForecast.points.map((point) => point.outflowMinor / 100)}
-                  labels={cashForecast.points.map((point, index) => index === 0 ? "Hoy" : dayMonthLabel(point.date))}
-                />
-              </Suspense>
-            )}
-            spendingDaysChart={(
-              <Suspense fallback={<ChartLoading label="Cargando días de mayor gasto…" />}>
-                <CategoryConcentrationChart
-                  shares={highSpendDays.map((point) => point.sharePercent)}
-                  cumulative={highSpendDays.map((point) => point.cumulativePercent)}
-                  labels={highSpendDays.map((point) => point.date === "__other__" ? "Otros días" : dayMonthLabel(point.date))}
-                  amountLabels={highSpendDays.map((point) => formatMoney(point.amountMinor, analysisCurrency))}
-                  caption="Concentración del gasto por fecha"
-                  itemLabel="Fecha"
-                  description="Participación y participación acumulada del gasto por fecha registrada."
-                />
-              </Suspense>
-            )}
-          />
-        </AnalysisKpiWorkspace>
-      )}
-
-      {active === "credito-metas" && (
-        <AnalysisKpiWorkspace
-          ariaLabel="Evolución de deuda y financiación de metas"
-          className="analysis-debt-savings-workspace"
-          kpis={<>
-            <KpiTile label="Deuda registrada" value={factOr(doc_.creditCards.length > 0 || doc_.loans.length > 0, formatMoney(cardFlowHistory.at(-1)?.totalDebtMinor ?? 0, analysisCurrency))} detail={doc_.creditCards.length > 0 || doc_.loans.length > 0 ? debtSplitDetail : "Sin tarjetas ni préstamos registrados"} />
-            <KpiTile label="Reservado en metas" value={factOr(doc_.savingsGoals.length > 0, formatMoney(goalFundingHistory.at(-1)?.reservedMinor ?? 0, analysisCurrency))} detail={doc_.savingsGoals.length > 0 ? "saldo explícitamente reservado" : "Aún no defines ninguna meta"} />
-            <KpiTile label="Metas con ritmo" value={String(goalPaces.length)} detail="con fecha y monto objetivo comparables" />
-          </>}
-        >
-          <Suspense fallback={<ChartLoading label="Cargando historial de crédito y metas…" />}>
-            <AnalysisDebtSavingsInstrument
-              currency={analysisCurrency}
-              debtChart={<AreaChart
-                unit={unitSymbol}
-                values={cardFlowHistory.map((point) => point.totalDebtMinor / 100)}
-                labels={cardFlowHistory.map((point) => monthLabelShort(point.month))}
-                label="Deuda total"
-                color="var(--color-data-outflow)"
-                curve="step"
-                description="Saldo total registrado de tarjetas y préstamos al cierre visible de cada mes."
-              />}
-              cardFlowChart={<BarDuo
-                unit={unitSymbol}
-                a={cardFlowHistory.map((point) => point.chargesMinor / 100)}
-                b={cardFlowHistory.map((point) => point.paymentsMinor / 100)}
-                labels={cardFlowHistory.map((point) => monthLabelShort(point.month))}
-                aLabel="Consumos nuevos"
-                bLabel="Pagos de deuda"
-                aColor="var(--color-data-outflow)"
-                bColor="var(--color-data-income)"
-                aClass="lg-weekly-expense"
-                bClass="lg-weekly-income"
-                /* Nombra la causa real de que esto salga vacío teniendo deuda:
-                   una deuda declarada como saldo inicial de la tarjeta no es
-                   un consumo registrado, así que no tiene barra aquí aunque
-                   el gráfico de arriba la muestre subir. */
-                emptyMessage="No hay consumos ni pagos registrados en estos meses. Una deuda declarada como saldo inicial de una tarjeta no es un consumo registrado y no aparece aquí."
-              />}
-              goalHistoryChart={<GoalFundingHistoryChart
-                unit={unitSymbol}
-                contributions={goalFundingHistory.map((point) => point.contributedMinor / 100)}
-                releases={goalFundingHistory.map((point) => point.releasedMinor / 100)}
-                reserved={goalFundingHistory.map((point) => point.reservedMinor / 100)}
-                labels={goalFundingHistory.map((point) => monthLabelShort(point.month))}
-              />}
-              goalPaceChart={<BarDuo
-                unit={unitSymbol}
-                a={goalPaces.map((point) => point.recentAverageMinor / 100)}
-                b={goalPaces.map((point) => point.requiredMonthlyMinor / 100)}
-                labels={goalPaces.map((point) => goalName.get(point.goalId) ?? "Meta")}
-                aLabel="Ritmo reciente"
-                bLabel="Necesario al mes"
-                aColor="var(--color-data-income)"
-                bColor="var(--color-data-inicio)"
-                aClass="lg-weekly-income"
-                bClass="lg-plan"
-                emptyMessage={goalPacesVencidas > 0
-                  ? `${goalPacesVencidas === 1 ? "La única meta fechada venció" : `Las ${goalPacesVencidas} metas fechadas vencieron`} sin completarse: no hay meses por delante entre los que repartir lo que falta.`
-                  : "Agrega una fecha y un monto objetivo para comparar el ritmo de una meta."}
-              />}
-            />
-          </Suspense>
-        </AnalysisKpiWorkspace>
-      )}
-
-      {active === "reportes" && (
-        <AnalysisKpiWorkspace
-          ariaLabel="Reporte mensual y resumen del periodo"
-          className="analysis-report-workspace"
-          kpis={<>
-            <KpiTile label="Periodo" value={monthLabelLong(monthKey)} detail={`${reportTransactions.length} movimiento${reportTransactions.length === 1 ? "" : "s"} en el reporte`} />
-            <KpiTile label="Ingresos" value={factOr(reportIncome > 0, analysisFormat.format(reportIncome))} detail={reportIncome > 0 ? "Ingresos del mes seleccionado" : "Sin ingresos en el mes seleccionado"} />
-            <KpiTile label="Gastos" value={factOr(reportExpense !== 0, analysisFormat.format(reportExpense))} detail={reportExpense !== 0 ? "Gastos netos del mes seleccionado" : "Sin gastos en el mes seleccionado"} />
-            <KpiTile label="Balance" value={factOr(reportTransactions.length > 0, analysisFormat.format(reportBalance))} trend={reportTransactions.length > 0 ? { direction: reportBalance < 0 ? "down" : "up", text: reportBalance < 0 ? "saldo negativo" : "saldo positivo", status: reportBalance >= 0 ? "success" : "danger" } : undefined} detail={reportTransactions.length > 0 ? undefined : "No hay movimientos que balancear"} />
-          </>}
-        >
-          <AnalysisReportInstrument
-            ariaLabel={`Vista previa del reporte de ${monthLabelLong(monthKey)}`}
-            scope={<>Incluye los ingresos y gastos visibles de {monthLabelLong(monthKey)}. Los KPIs permanecen en PEN; las filas y el CSV conservan su moneda original. Las columnas exportadas son fecha, descripción, tipo, categoría, comportamiento, moneda e importe neto.</>}
-            rows={reportTransactions.map((transaction) => ({
-              id: transaction.id,
-              date: transaction.date,
-              description: transaction.description,
-              type: nombreDelTipo(transaction),
-              category: categories.find((category) => category.id === transaction.categoryId)?.name ?? "Otros",
-              amount: formatMoney(Math.round((transaction.type === "expense" ? expenseEffect(transaction) : transaction.amount) * 100), transaction.currency)
-            }))}
-            onExport={exportCsv}
-          />
-        </AnalysisKpiWorkspace>
-      )}
-    </div>
-  );
-}
-
-// Manual, dated exchange rate (ADR-0003). The app NEVER fetches a rate: the user
-// states what they are using, and every figure derived from it is labelled estimated
-// with its date, so a stale rate can never pass for a fact.
 function ExchangeRateRow({ rate, onChange }: { rate?: ManualFxRate; onChange: (rate: ManualFxRate | undefined) => void }) {
   const [editing, setEditing] = useState(false);
   const [value, setValue] = useState(rate?.rates.USD != null ? String(rate.rates.USD) : "");

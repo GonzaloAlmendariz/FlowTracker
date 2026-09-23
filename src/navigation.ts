@@ -139,7 +139,10 @@ export const NAVIGATION: readonly RouteDefinition[] = [
     tabs: [
       { id: "tarjetas", label: "Tarjetas", aliases: ["resumen"] },
       { id: "cuotas", label: "Cuotas", aliases: ["compromisos"] },
-      { id: "prestamos", label: "Préstamos", aliases: ["deudas"] }
+      { id: "prestamos", label: "Préstamos", aliases: ["deudas"] },
+      /* Revamp F7: los gráficos de deuda de Análisis (evolución, consumos
+         frente a pagos, línea usada) viven aquí. */
+      { id: "evolucion", label: "Evolución" }
     ]
   },
   {
@@ -227,7 +230,27 @@ const LEGACY_REDIRECTS: Record<string, string> = {
   "tarjetas/compromisos": "deudas/cuotas",
   "tarjetas/cuotas": "deudas/cuotas",
   "tarjetas/prestamos": "deudas/prestamos",
-  "overview": "inicio/resumen"
+  "overview": "inicio/resumen",
+  /* Revamp F7: Análisis dejó de ser una sección; cada lectura vive en la
+     pantalla de su pregunta. */
+  "analisis": "movimientos/todos",
+  "analisis/indicadores": "cuentas/resumen",
+  "analisis/lectura": "cuentas/resumen",
+  "analisis/tendencias": "movimientos/todos",
+  "analisis/flujo": "movimientos/todos",
+  "analisis/ingresos-margen": "movimientos/ingresos",
+  "analisis/ingresos": "movimientos/ingresos",
+  "analisis/patrones-gasto": "movimientos/gastos",
+  "analisis/gastos": "movimientos/gastos",
+  "analisis/actividad-compras": "movimientos/gastos",
+  "analisis/compras": "movimientos/gastos",
+  "analisis/ritmo-fechas": "movimientos/gastos",
+  "analisis/credito-metas": "deudas/evolucion",
+  "analisis/credito": "deudas/evolucion",
+  "analisis/metas": "plan/metas",
+  "analisis/plan": "plan/presupuesto",
+  "analisis/presupuesto": "plan/presupuesto",
+  "analisis/reportes": "movimientos/todos"
 };
 
 /** Lo que la casa llama distinto. Lo que no está aquí se lee igual que en un

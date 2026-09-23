@@ -23,8 +23,10 @@ describe("navigation contract (identidad 4.1.0)", () => {
     ["#casa", "hogar", "resumen", "#casa/resumen"],
     ["#settings", "settings", "cuenta", "#settings/cuenta"],
     ["#settings/respaldo", "settings", "datos-respaldo", "#settings/datos-respaldo"],
-    ["#analisis/lectura", "analisis", "indicadores", "#analisis/indicadores"],
-    ["#analisis/reportes", "analisis", "reportes", "#analisis/reportes"],
+    ["#analisis/lectura", "cuentas", "resumen", "#cuentas/resumen"],
+    ["#analisis/credito-metas", "tarjetas", "evolucion", "#deudas/evolucion"],
+    ["#analisis/patrones-gasto", "movimientos", "gastos", "#movimientos/gastos"],
+    ["#analisis/reportes", "movimientos", "todos", "#movimientos/todos"],
     ["#desconocido/lo-que-sea", "overview", "resumen", "#inicio/resumen"]
   ])("resuelve %s a su destino canónico", (hash, route, subTab, canonicalHash) => {
     expect(parseNavigationHash(hash)).toMatchObject({ route, subTab, canonicalHash });
