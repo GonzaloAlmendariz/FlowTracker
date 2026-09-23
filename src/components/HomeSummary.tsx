@@ -29,6 +29,7 @@ import { DomainPanel, PanelHeading } from "./ProductPrimitives";
 import { CategoryRow, DebtBand, IssuerBadge, PaymentRow, issuerMonogram, type IssuerBadgeProps } from "./TaskPrimitives";
 import type { UpcomingPayment } from "../data/readings";
 import { IconOpen } from "../visual-kit/icons";
+import { IncomeVsExpenseReading, useReadingContext } from "./Readings";
 
 const BASE = "PEN";
 
@@ -130,6 +131,7 @@ export function HomeSummary({ doc, monthKey, categories, onNavigate, onAdd }: {
   const today = todayISO();
   const [key, setKey] = useState("all");
   const cards = useMemo(() => cardViews(doc), [doc]);
+  const readingCtx = useReadingContext(doc, monthKey, BASE, categories);
   const accounts = useMemo(() => accountViews(doc), [doc]);
   const card = key.startsWith("card:") ? cards.find((c) => c.id === key.slice(5)) : undefined;
   const acct = key.startsWith("account:") ? accounts.find((a) => a.id === key.slice(8)) : undefined;
@@ -147,7 +149,7 @@ export function HomeSummary({ doc, monthKey, categories, onNavigate, onAdd }: {
 
   const spendPanel = (
     <DomainPanel className="summary-spend">
-      <PanelHeading title="En qué se fue este ciclo">
+      <PanelHeading title="Gasto por categoría del ciclo">
         <button type="button" className="panel-link" onClick={() => onNavigate("overview", "gasto")}>Por categoría <IconOpen size={14} aria-hidden="true" /></button>
       </PanelHeading>
       <div className="panel-body">
@@ -185,7 +187,7 @@ export function HomeSummary({ doc, monthKey, categories, onNavigate, onAdd }: {
           <DomainPanel className="summary-next"><PanelHeading title="Próximo pago" /><div className="panel-body"><ul className="task-row-list">{next.map((p) => <PaymentRow key={p.id} payment={p} badge={paymentBadge(doc, p)} onOpen={() => onNavigate("tarjetas", "tarjetas")} />)}</ul></div></DomainPanel>
         )}
         <DomainPanel className="summary-trend">
-          <PanelHeading title="Cómo viene tu deuda" />
+          <PanelHeading title="Evolución de la deuda" />
           <div className="panel-body">
             <p className="detail-conclusion">{change.text}</p>
             <TrendArea points={trend} tone={change.tone} label={`Deuda de ${card.name} en los últimos 6 meses. ${change.text}`} />
@@ -212,15 +214,15 @@ export function HomeSummary({ doc, monthKey, categories, onNavigate, onAdd }: {
         <DomainPanel className="summary-flow">
           <PanelHeading title="Este ciclo" />
           <div className="panel-body">
-            <p className="detail-conclusion">{inMinor === 0 && outMinor === 0 ? "Sin movimientos por esta cuenta en este ciclo." : `Entró ${formatMoney(inMinor, BASE)} y salió ${formatMoney(outMinor, BASE)}.`}</p>
+            <p className="detail-conclusion">{inMinor === 0 && outMinor === 0 ? "Sin movimientos en esta cuenta durante el ciclo." : `Ingresos: ${formatMoney(inMinor, BASE)}; salidas: ${formatMoney(outMinor, BASE)}.`}</p>
             <div className="flow-bars">
-              <div><span>Entró</span><span className="flow-bar"><span className="is-in" style={{ width: `${(inMinor / flowMax) * 100}%` }} /></span><strong>{inMinor ? formatMoney(inMinor, BASE) : NO_FIGURE}</strong></div>
-              <div><span>Salió</span><span className="flow-bar"><span className="is-out" style={{ width: `${(outMinor / flowMax) * 100}%` }} /></span><strong>{outMinor ? formatMoney(outMinor, BASE) : NO_FIGURE}</strong></div>
+              <div><span>Ingresos</span><span className="flow-bar"><span className="is-in" style={{ width: `${(inMinor / flowMax) * 100}%` }} /></span><strong>{inMinor ? formatMoney(inMinor, BASE) : NO_FIGURE}</strong></div>
+              <div><span>Salidas</span><span className="flow-bar"><span className="is-out" style={{ width: `${(outMinor / flowMax) * 100}%` }} /></span><strong>{outMinor ? formatMoney(outMinor, BASE) : NO_FIGURE}</strong></div>
             </div>
           </div>
         </DomainPanel>
         <DomainPanel className="summary-trend">
-          <PanelHeading title="Cómo viene tu saldo" />
+          <PanelHeading title="Evolución del saldo" />
           <div className="panel-body">
             <p className="detail-conclusion">{change.text}</p>
             <TrendArea points={trend} tone={change.tone} label={`Saldo de ${acct.name} en los últimos 6 meses. ${change.text}`} />
@@ -231,7 +233,7 @@ export function HomeSummary({ doc, monthKey, categories, onNavigate, onAdd }: {
     );
   } else {
     const trend = netWorthTrend(doc, 6, BASE, today).map((t) => ({ label: monthLabelShort(t.month), minor: t.minor }));
-    const change = changeSentence(trend, BASE, "Lo que tienes menos lo que debes", true);
+    const change = changeSentence(trend, BASE, "Tu patrimonio neto", true);
     const net = liquid - owed;
     const cardMax = Math.max(1, ...cards.map((c) => c.debtMinor));
     const accMax = Math.max(1, ...accounts.map((a) => a.balanceMinor));
@@ -242,8 +244,9 @@ export function HomeSummary({ doc, monthKey, categories, onNavigate, onAdd }: {
           <div><span className="task-block-label">Debes</span><strong className="tone-bad-text">{formatMoney(owed, BASE)}</strong></div>
           <div><span className="task-block-label">Neto</span><strong className={net < 0 ? "tone-bad-text" : "tone-good-text"}>{formatMoney(net, BASE)}</strong></div>
         </section>
+        <IncomeVsExpenseReading ctx={readingCtx} />
         <DomainPanel className="summary-trend">
-          <PanelHeading title="Cómo vienes" />
+          <PanelHeading title="Evolución del patrimonio" />
           <div className="panel-body">
             <p className="detail-conclusion">{change.text}</p>
             <TrendArea points={trend} tone={change.tone} label={`Patrimonio neto en los últimos 6 meses. ${change.text}`} />
