@@ -152,7 +152,7 @@ record("profile-selection-surfaces-centralized", publicBoundary.includes('from "
   && catalog.includes('appUse: "Ajustes · Perfiles"')
   && settingsPrimitives.includes("export function ProfileSelectionHub")
   && settingsPrimitives.includes("export function ProfilesInstrument")
-  && settingsPrimitives.includes("Elige un espacio")
+  && settingsPrimitives.includes("Selecciona un perfil")
   && !settingsPrimitives.includes("profile-hub-index")
   && !settingsPrimitives.includes("profile-hub-count")
   && app.includes("<ProfileSelectionHub")

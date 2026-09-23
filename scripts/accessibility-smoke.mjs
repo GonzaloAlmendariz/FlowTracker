@@ -59,7 +59,7 @@ record("profile-entry-semantics", profileEntryEvidence.length === 2
 
 const profileHubTrigger = page.locator("#profile-hub-trigger");
 await profileHubTrigger.click();
-await page.getByRole("heading", { name: "Elige un espacio" }).waitFor();
+await page.getByRole("heading", { name: "Selecciona un perfil" }).waitFor();
 const activeProfileChoice = page.locator('.profile-hub-account[aria-current="true"]');
 await page.waitForFunction(() => document.activeElement?.matches('.profile-hub-account[aria-current="true"]'));
 record("profile-hub-initial-focus", await activeProfileChoice.evaluate((node) => node === document.activeElement), "The active local space receives focus when the hub opens.");

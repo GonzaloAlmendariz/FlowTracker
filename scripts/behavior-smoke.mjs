@@ -1992,7 +1992,7 @@ try {
   const originalProfileState = await readActive();
   const originalProfileName = originalProfileState.registry.profiles.find((profile) => profile.id === originalProfileState.registry.activeProfileId)?.name;
   await page.locator("#profile-hub-trigger").click();
-  await page.getByRole("heading", { name: "Elige un espacio" }).waitFor();
+  await page.getByRole("heading", { name: "Selecciona un perfil" }).waitFor();
   record("profile-hub-selection-only", await page.locator(".profile-hub form").count() === 0 && await page.getByRole("button", { name: /Crear/ }).count() === 0,
     "The account gate contains only centered profile choices.");
   await page.keyboard.press("Escape");

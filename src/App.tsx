@@ -535,6 +535,28 @@ export default function App() {
     window.location.assign(url.toString());
   };
 
+  const activeProfile = snapshot.registry.profiles.find((profile) => profile.id === snapshot.registry.activeProfileId);
+  const activeProfileName = activeProfile?.name.trim() || "Personal";
+  const activeProfileCurrency = snapshot.registry.profiles.find((profile) => profile.id === snapshot.registry.activeProfileId)?.currency ?? "PEN";
+  // Who shares this ledger. Empty on a personal profile, which is what keeps the
+  // "who paid / how it divides" question out of a dialog where it means nothing.
+  const ownHousehold = householdOf(snapshot.registry);
+
+  const householdMembers = (() => {
+    const active = snapshot.registry.profiles.find((profile) => profile.id === snapshot.registry.activeProfileId);
+    if (active?.kind !== "shared") return [];
+    return (active.linkedProfileIds ?? [])
+      .map((id) => snapshot.registry.profiles.find((profile) => profile.id === id))
+      .filter((profile): profile is Profile => Boolean(profile))
+      .map((profile) => ({ id: profile.id, name: profile.name.trim() || "Perfil" }));
+  })();
+  /* Revamp F7: los gráficos de Análisis viven ahora en la pantalla de su
+     pregunta, y todos leen la misma moneda y el mismo ciclo. Es un HOOK, así
+     que va antes de los `return` tempranos de #captura y #lab: debajo, pasar
+     de #lab/data a la app sumaba un hook entre dos renders y React tiraba la
+     pantalla entera («Rendered more hooks than during the previous render»). */
+  const readingCtx = useReadingContext(doc, monthKey, activeProfileCurrency, categories, householdMembers.length > 0);
+
   if (personalSyncState.role === "phone-capture" || labHash.startsWith("#captura")) return (
     <MotionConfig reducedMotion="user" skipAnimations={!motion}>
       <MobileCapture />
@@ -553,21 +575,6 @@ export default function App() {
     </MotionConfig>
   );
 
-  const activeProfile = snapshot.registry.profiles.find((profile) => profile.id === snapshot.registry.activeProfileId);
-  const activeProfileName = activeProfile?.name.trim() || "Personal";
-  const activeProfileCurrency = snapshot.registry.profiles.find((profile) => profile.id === snapshot.registry.activeProfileId)?.currency ?? "PEN";
-  // Who shares this ledger. Empty on a personal profile, which is what keeps the
-  // "who paid / how it divides" question out of a dialog where it means nothing.
-  const ownHousehold = householdOf(snapshot.registry);
-
-  const householdMembers = (() => {
-    const active = snapshot.registry.profiles.find((profile) => profile.id === snapshot.registry.activeProfileId);
-    if (active?.kind !== "shared") return [];
-    return (active.linkedProfileIds ?? [])
-      .map((id) => snapshot.registry.profiles.find((profile) => profile.id === id))
-      .filter((profile): profile is Profile => Boolean(profile))
-      .map((profile) => ({ id: profile.id, name: profile.name.trim() || "Perfil" }));
-  })();
   const activeProfileInitials = activeProfileName
     .split(/\s+/)
     .slice(0, 2)
@@ -590,12 +597,9 @@ export default function App() {
     ? { ...baseRouteTitle, subtitle: isSharedProfile ? "Ingresos y salidas de la cuenta de la casa." : "Ingresos, salidas y transferencias entre tus cuentas." }
     : baseRouteTitle;
 
-  /* Revamp F7: los gráficos de Análisis viven ahora en la pantalla de su
-     pregunta, y todos leen la misma moneda y el mismo ciclo. */
   /* A dónde lleva cada acto de la casa: el plan vive en Plan › Plan del
      ciclo, los aportes y acuerdos en la ruta de la casa. */
   const householdNavigate = (next: string) => next === "plan" ? navigate("plan", "ciclo") : navigate("hogar", next);
-  const readingCtx = useReadingContext(doc, monthKey, activeProfileCurrency, categories, householdMembers.length > 0);
 
   if (profileHubOpen) return (
     <MotionConfig reducedMotion="user" skipAnimations={!motion}>
