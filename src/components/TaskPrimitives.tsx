@@ -124,6 +124,30 @@ export function CategoryRow({ row, name, glyph, currency, scaleMinor, comparable
   );
 }
 
+// ---- Distintivo del banco -------------------------------------------------------
+
+/* Las iniciales del banco sobre el color de la tarjeta (Gonzalo, 2026-09-22),
+ * para reconocer de un vistazo qué tarjeta hay que pagar. No son logos: las
+ * marcas de los bancos no vienen con la app y no se incluyen sin permiso. */
+const KNOWN_ISSUERS: Array<[RegExp, string]> = [
+  [/scotia/i, "S"], [/interbank/i, "IB"], [/\bbcp\b|cr[eé]dito del per[uú]/i, "BCP"], [/bbva/i, "BBVA"],
+  [/banbif/i, "BIF"], [/falabella/i, "F"], [/ripley/i, "R"], [/pichincha/i, "BP"], [/diners/i, "DC"],
+  [/american express|amex/i, "AX"], [/\boh!?\b/i, "OH"]
+];
+export const issuerMonogram = (issuer: string | undefined, fallback: string): string => {
+  const source = (issuer || fallback || "").trim();
+  const known = KNOWN_ISSUERS.find(([pattern]) => pattern.test(source));
+  if (known) return known[1];
+  const words = source.split(/\s+/).filter(Boolean);
+  return (words.length >= 2 ? words[0][0] + words[1][0] : source.slice(0, 2)).toLocaleUpperCase("es-PE") || "•";
+};
+
+export interface IssuerBadgeProps { text: string; color: string; on: string }
+
+export function IssuerBadge({ text, color, on }: IssuerBadgeProps) {
+  return <span className={`issuer-badge ${text.length >= 3 ? "is-long" : ""}`.trim()} style={{ ["--badge-bg" as string]: color, ["--badge-on" as string]: on } as CSSProperties} aria-hidden="true">{text}</span>;
+}
+
 // ---- Fila de pago -----------------------------------------------------------------
 
 const KIND_LABEL: Record<UpcomingPayment["kind"], string> = {
@@ -138,17 +162,18 @@ export const whenLabel = (daysAway: number, overdue: boolean): string =>
     : daysAway === 1 ? "mañana"
     : `en ${daysAway} días`;
 
-export function PaymentRow({ payment, onOpen }: { payment: UpcomingPayment; onOpen: () => void }) {
+export function PaymentRow({ payment, onOpen, badge }: { payment: UpcomingPayment; onOpen: () => void; badge?: IssuerBadgeProps }) {
   const late = payment.overdue || payment.daysAway < 0;
   return (
     <li className="task-row-item">
-      <button type="button" className={`task-row payment-row ${late ? "is-late" : ""}`.trim()} onClick={onOpen}>
+      <button type="button" className={`task-row payment-row ${late ? "is-late" : ""} ${badge ? "has-badge" : ""}`.trim()} onClick={onOpen}>
         <span className="payment-date">
           <strong>{dayMonthLabel(payment.date)}</strong>
           {/* En el riel de 56 px cabe una palabra; lo vencido dice «vencido» ahí
               y el «hace N días» baja junto al tipo, donde hay ancho. */}
           <small className={late ? "tone-bad" : undefined}>{late && <IconWarning size={12} aria-hidden="true" />}{late ? "vencido" : whenLabel(payment.daysAway, payment.overdue)}</small>
         </span>
+        {badge && <IssuerBadge {...badge} />}
         <span className="task-row-name">{payment.label}<small>{KIND_LABEL[payment.kind]}{late ? ` · ${whenLabel(payment.daysAway, payment.overdue)}` : ""}</small></span>
         <strong className="task-row-amount">{formatMoney(payment.amountMinor, payment.currency)}</strong>
       </button>

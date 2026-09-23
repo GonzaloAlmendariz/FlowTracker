@@ -5919,7 +5919,7 @@ html[data-text-zoom="high"] .dialog-actions > span { grid-column: 1; }
 /* Inicio — §V3.17.6: por categoría es la región dominante (7 de 12). */
 /* El visor encabeza la columna derecha en escritorio y todo Inicio en el
    teléfono: filtra lo que viene debajo, así que va antes. */
-.home-task-grid { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); grid-template-areas: "main viewer" "main side" "recent recent" "analysis analysis"; gap: var(--space-6); align-items: start; }
+.home-task-grid { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); grid-template-areas: "viewer viewer" "main side" "recent recent" "analysis analysis"; gap: var(--space-6); align-items: start; }
 .home-task-viewer { grid-area: viewer; min-width: 0; }
 .home-task-main { grid-area: main; min-width: 0; display: grid; gap: var(--space-4); }
 .home-task-side { grid-area: side; min-width: 0; display: grid; gap: var(--space-4); }
@@ -6136,7 +6136,7 @@ html[data-text-zoom="high"] .dialog-actions > span { grid-column: 1; }
   .transaction-actions > .row-action:not(.danger):focus-visible { outline: 2px solid var(--color-accent-olive); outline-offset: -2px; }
   .movements-view .panel-actions { display: none; }
   /* Un enlace de sección va a la derecha de su título, no debajo. */
-  .home-task .panel-head:not(#x) { display: flex; flex-direction: row; flex-wrap: nowrap; align-items: center; justify-content: space-between; gap: var(--space-3); }
+  .home-task .panel-head:not(#x), .home-summary .panel-head:not(#x) { display: flex; flex-direction: row; flex-wrap: nowrap; align-items: center; justify-content: space-between; gap: var(--space-3); }
   /* En el pie del diálogo, Cancelar y Guardar primero, lado a lado; Eliminar
      debajo, como texto, que es donde las apps ponen lo destructivo. */
   .dialog-actions .dialog-delete { order: 3; grid-column: 1 / -1; justify-self: stretch; border-color: transparent; background: transparent; }
@@ -6230,5 +6230,82 @@ html[data-text-zoom="high"] .dialog-actions > span { grid-column: 1; }
   .ov-cal-weekdays span { font-size: 0; }
   .ov-cal-weekdays span::before { content: attr(data-short); font-size: var(--text-micro); }
   .ov-cal-due { top: 2px; right: 2px; }
+}
+
+/* ============================================================================
+   Inicio › Resumen: el visor elige, y debajo se resume en visual.
+   ========================================================================== */
+.home-summary-grid { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: var(--space-6); align-items: start; }
+.home-summary-viewer { min-width: 0; position: sticky; top: var(--space-4); }
+.home-summary-body { min-width: 0; display: grid; gap: var(--space-4); }
+.summary-hero { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); padding: var(--space-5); border: var(--border-structural); border-radius: var(--radius-panel); background: var(--color-surface-paper); box-shadow: var(--shadow-soft); }
+.summary-hero-figure { min-width: 0; display: grid; gap: var(--space-1); }
+.summary-hero-value { font: 640 var(--text-metric)/1.05 var(--font-display); letter-spacing: -.035em; font-variant-numeric: tabular-nums; }
+.summary-hero .progress-ring { flex: 0 0 auto; }
+.summary-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-3); padding: var(--space-5); border: var(--border-structural); border-radius: var(--radius-panel); background: var(--color-surface-paper); box-shadow: var(--shadow-soft); }
+.summary-stats > div { min-width: 0; display: grid; gap: var(--space-1); }
+.summary-stats strong { font: 640 var(--text-section) var(--font-display); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.tone-bad-text { color: var(--tone-bad-ink); }
+.tone-good-text { color: var(--tone-good-ink); }
+
+.trend-area { margin: var(--space-3) 0 0; display: grid; gap: var(--space-1); }
+.trend-area svg { width: 100%; height: calc(var(--space-10) + var(--space-6)); display: block; overflow: visible; }
+.trend-area-fill { fill: color-mix(in srgb, var(--trend-hue, var(--color-accent-olive)) 16%, transparent); }
+.trend-area-line { fill: none; stroke: var(--trend-hue, var(--color-accent-olive)); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.trend-area.tone-good { --trend-hue: var(--tone-good-fill); }
+.trend-area.tone-bad { --trend-hue: var(--tone-bad-fill); }
+.trend-area figcaption { display: flex; justify-content: space-between; color: var(--color-ink-muted); font: 600 var(--text-micro) var(--font-display); text-transform: capitalize; }
+
+.flow-bars { margin-top: var(--space-3); display: grid; gap: var(--space-2); }
+.flow-bars > div { display: grid; grid-template-columns: var(--space-9) minmax(0, 1fr) auto; align-items: center; gap: var(--space-3); font-size: var(--text-note); }
+.flow-bars > div > span:first-child { color: var(--color-ink-muted); }
+.flow-bars strong { font: 620 var(--text-note) var(--font-display); font-variant-numeric: tabular-nums; }
+.flow-bar, .wallet-bar { height: var(--space-2); border-radius: var(--radius-round); background: color-mix(in srgb, var(--color-ink-primary) 8%, transparent); overflow: hidden; display: flex; }
+.flow-bar > span, .wallet-bar > span { height: 100%; border-radius: var(--radius-round); }
+.flow-bar .is-in, .wallet-bar .is-in { background: var(--tone-good-fill); }
+.flow-bar .is-out, .wallet-bar .is-out { background: var(--tone-bad-fill); }
+
+.wallet-list { margin: 0; padding: 0; list-style: none; display: grid; }
+.wallet-row { width: 100%; min-height: var(--kit-touch-target); display: grid; grid-template-columns: var(--space-6) minmax(0, 1fr) auto; column-gap: var(--space-3); row-gap: var(--space-1); align-items: center; padding: var(--space-3) 0; border: 0; border-bottom: 1px solid var(--color-line-subtle); background: transparent; color: var(--color-ink-primary); text-align: start; font: inherit; cursor: pointer; }
+.wallet-list li:last-child .wallet-row { border-bottom: 0; }
+.wallet-swatch { width: var(--space-6); height: calc(var(--space-4) + 2px); border-radius: 4px; background: linear-gradient(135deg, color-mix(in srgb, white 22%, var(--swatch)), var(--swatch)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-ink-primary) 12%, transparent); }
+.wallet-swatch.is-account { border-radius: var(--radius-round); width: var(--space-5); height: var(--space-5); justify-self: center; }
+.wallet-name { min-width: 0; display: grid; gap: 2px; }
+.wallet-name strong { font: 600 var(--text-body) var(--font-display); }
+.wallet-name small { color: var(--color-ink-muted); font-size: var(--text-foot); }
+.wallet-amount { font: 620 var(--text-body) var(--font-display); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.wallet-bar { grid-column: 2 / -1; }
+
+/* Fichas de filtro de Gasto e Ingreso: la muestra de color de cada tarjeta
+   o cuenta, como en la billetera. */
+.scope-chips { display: flex; gap: var(--space-2); overflow-x: auto; scrollbar-width: none; padding: 2px; }
+.scope-chips::-webkit-scrollbar { display: none; }
+.scope-chip { flex: 0 0 auto; min-height: var(--kit-touch-target); display: inline-flex; align-items: center; gap: var(--space-2); padding: 0 var(--space-4) 0 var(--space-3); border: 1px solid var(--color-line-subtle); border-radius: var(--radius-round); background: var(--color-surface-paper); color: var(--color-ink-muted); font: 600 var(--text-note) var(--font-display); white-space: nowrap; cursor: pointer; transition: background var(--motion-fast) var(--ease-out), color var(--motion-fast) var(--ease-out); }
+.scope-chip.is-on { border-color: var(--color-ink-primary); background: var(--color-ink-primary); color: var(--color-surface-paper); }
+.scope-chip-swatch { width: calc(var(--space-4) + 2px); height: var(--space-3); border-radius: 3px; background: var(--swatch); box-shadow: inset 0 0 0 1px color-mix(in srgb, white 30%, transparent); }
+.scope-chip-swatch.is-account { width: var(--space-3); border-radius: var(--radius-round); }
+.scope-chip-swatch.is-all { background: conic-gradient(var(--color-data-outflow), var(--color-data-income), var(--color-accent-olive), var(--color-data-outflow)); border-radius: var(--radius-round); width: var(--space-3); }
+
+@media (max-width: 1180px) {
+  .home-summary-grid { grid-template-columns: minmax(0, 1fr); }
+  .home-summary-viewer { position: static; }
+}
+@media (max-width: 760px) {
+  .summary-hero, .summary-stats { padding: var(--space-4); }
+  .summary-hero-value { font-size: var(--text-display); }
+  .summary-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-2); }
+  .summary-stats strong { font-size: var(--text-body); }
+  .scope-chips { margin-inline: calc(-1 * var(--space-4)); padding-inline: var(--space-4); }
+}
+
+/* Distintivo del banco: iniciales sobre el color de la tarjeta. */
+.issuer-badge { width: var(--space-8); height: calc(var(--space-6) + 2px); display: grid; place-items: center; border-radius: 6px; background: linear-gradient(135deg, color-mix(in srgb, white 18%, var(--badge-bg)), var(--badge-bg)); color: var(--badge-on); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-ink-primary) 10%, transparent); font: 750 var(--text-foot) var(--font-display); letter-spacing: .02em; }
+.issuer-badge.is-long { font-size: 9px; letter-spacing: 0; }
+.payment-row.has-badge { grid-template-columns: var(--kit-data-rail) var(--space-8) minmax(0, 1fr) auto; }
+.wallet-row { grid-template-columns: var(--space-8) minmax(0, 1fr) auto; }
+@media (max-width: 760px) {
+  /* Cuatro pestañas (Inicio) caben centradas a 375 si el aire entre ellas
+     baja de 32 a 20; con 32 la primera quedaba pegada al borde. */
+  :root[data-theme] .main-content > .compact-subtabs:has(> :nth-child(4)) { gap: var(--space-5); }
 }
 

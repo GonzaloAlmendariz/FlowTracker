@@ -1,0 +1,297 @@
+/* Inicio › Resumen (Gonzalo, 2026-09-22): «un botón llamado Resumen que
+ * resuma realmente por tarjeta —crédito o cuenta— y que informe todo en
+ * gráficos elegantes y elementos visuales».
+ *
+ * El visor elige qué se resume: «Todas», una tarjeta o una cuenta. Debajo va
+ * lo que esa cosa ES, en el orden en que se pregunta:
+ *   - tarjeta: cuánto debes y cuánto de tu línea usas; cómo viene la deuda;
+ *     cuándo pagas; en qué se fue este ciclo;
+ *   - cuenta: cuánto tienes; lo que entró y salió este ciclo; cómo viene el
+ *     saldo; en qué se fue;
+ *   - todas: lo que tienes, lo que debes y lo que te queda; cómo viene; tus
+ *     tarjetas y tus cuentas lado a lado.
+ * Cada gráfico lleva arriba la frase con su conclusión. La aritmética es la
+ * de siempre (`cardViews`, `cardDebtTrend`, `accountBalance`, `readings`). */
+
+import { useMemo, useState, type CSSProperties, type ReactNode } from "react";
+import { addMonths, dayInMonthOf, monthKeyOf, todayISO } from "../data/dates";
+import { formatMoney, NO_FIGURE } from "../data/money";
+import { dayMonthLabel, monthLabelShort } from "../data/format";
+import type { ProfileDocument } from "../data/model";
+import { accountBalance, cardDebtTrend, liquidBalancesByCurrency, netWorthTrend } from "../data/selectors";
+import { categoryReading, debtReading, upcomingPayments, type ReadingScope } from "../data/readings";
+import { accountViews, cardViews } from "../state/views";
+import type { DisplayCategory } from "../state/display";
+import type { RouteId } from "../navigation";
+import { CardCarousel, cardTone } from "./CardCarousel";
+import { ProgressRing } from "./KpiTile";
+import { DomainPanel, PanelHeading } from "./ProductPrimitives";
+import { CategoryRow, DebtBand, IssuerBadge, PaymentRow, issuerMonogram, type IssuerBadgeProps } from "./TaskPrimitives";
+import type { UpcomingPayment } from "../data/readings";
+import { IconOpen } from "../visual-kit/icons";
+
+const BASE = "PEN";
+
+// ---- gráfico de tendencia -----------------------------------------------------
+
+interface TrendPoint { label: string; minor: number }
+
+/* Un área con su línea: la forma más simple que dice «cómo viene» (Apple HIG,
+ * NN/g: líneas para el tiempo). Responsivo por viewBox; el trazo no se
+ * deforma (`vector-effect`). La conclusión va ARRIBA, fuera del gráfico. */
+export function TrendArea({ points, tone = "neutral", label }: { points: TrendPoint[]; tone?: "good" | "bad" | "neutral"; label: string }) {
+  if (points.length < 2) return null;
+  const values = points.map((p) => p.minor);
+  const min = Math.min(...values);
+  const max = Math.max(...values);
+  const range = max - min || 1;
+  const W = 300;
+  const H = 88;
+  const x = (i: number) => (i / (points.length - 1)) * W;
+  const y = (v: number) => H - 6 - ((v - min) / range) * (H - 16);
+  const line = points.map((p, i) => `${i ? "L" : "M"}${x(i).toFixed(1)} ${y(p.minor).toFixed(1)}`).join(" ");
+  const area = `${line} L${W} ${H} L0 ${H} Z`;
+  return (
+    <figure className={`trend-area tone-${tone}`} role="img" aria-label={label}>
+      <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" aria-hidden="true">
+        <path className="trend-area-fill" d={area} />
+        <path className="trend-area-line" d={line} vectorEffect="non-scaling-stroke" />
+      </svg>
+      <figcaption aria-hidden="true"><span>{points[0].label}</span><span>{points.at(-1)!.label}</span></figcaption>
+    </figure>
+  );
+}
+
+const monthEnds = (today: string, months = 6) => Array.from({ length: months }, (_, index) => {
+  const i = months - 1 - index;
+  const date = addMonths(today, -i);
+  return { label: monthLabelShort(monthKeyOf(date)), asOf: i === 0 ? today : dayInMonthOf(date, 31) };
+});
+
+const changeSentence = (points: TrendPoint[], currency: string, subject: string, upIsGood: boolean): { text: string; tone: "good" | "bad" | "neutral" } => {
+  if (points.length < 2) return { text: `${subject}: todavía no hay meses con qué comparar.`, tone: "neutral" };
+  const first = points[0].minor;
+  const last = points.at(-1)!.minor;
+  const delta = last - first;
+  if (delta === 0) return { text: `${subject} está igual que hace ${points.length - 1} meses.`, tone: "neutral" };
+  const up = delta > 0;
+  return {
+    text: `${subject} ${up ? "subió" : "bajó"} ${formatMoney(Math.abs(delta), currency)} en ${points.length - 1} meses.`,
+    tone: up === upIsGood ? "good" : "bad"
+  };
+};
+
+/** El distintivo de un pago: las iniciales del banco sobre el color de SU
+ *  tarjeta. Sólo los estados de tarjeta lo llevan. */
+export const paymentBadge = (doc: ProfileDocument, payment: UpcomingPayment): IssuerBadgeProps | undefined => {
+  if (payment.kind !== "tarjeta") return undefined;
+  const card = cardViews(doc).find((c) => c.id === payment.sourceId);
+  if (!card) return undefined;
+  return { text: issuerMonogram(card.issuerName, card.name), color: card.color, on: cardTone(card.colorRole).on };
+};
+
+// ---- fila de filtros (Gasto / Ingreso) ------------------------------------------
+
+export interface ScopeOption { key: string; label: string; color: string; kind: "all" | "card" | "account" }
+
+export const scopeOptions = (doc: ProfileDocument, onlyAccounts: boolean): ScopeOption[] => [
+  { key: "all", label: "Todas", color: "var(--color-data-inicio)", kind: "all" },
+  ...(onlyAccounts ? [] : cardViews(doc).map((c) => ({ key: `card:${c.id}`, label: c.name, color: c.color, kind: "card" as const }))),
+  ...accountViews(doc).map((a) => ({ key: `account:${a.id}`, label: a.name, color: a.color, kind: "account" as const }))
+];
+
+/* En Gasto e Ingreso el filtro es una fila de fichas, no el visor: aquí se
+ * lee una lista, y el visor ocupaba media pantalla para elegir. Cada ficha
+ * lleva la muestra de color de su tarjeta o cuenta, como en la billetera. */
+export function ScopeChips({ options, value, onChange }: { options: ScopeOption[]; value: string; onChange: (key: string) => void }) {
+  if (options.length <= 1) return null;
+  return (
+    <div className="scope-chips" role="radiogroup" aria-label="Filtrar por tarjeta o cuenta">
+      {options.map((option) => (
+        <button key={option.key} type="button" role="radio" aria-checked={value === option.key}
+          className={`scope-chip ${value === option.key ? "is-on" : ""}`.trim()} onClick={() => onChange(option.key)}>
+          <span className={`scope-chip-swatch is-${option.kind}`} style={{ ["--swatch" as string]: option.color } as CSSProperties} aria-hidden="true" />
+          {option.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+// ---- el resumen ------------------------------------------------------------------
+
+export function HomeSummary({ doc, monthKey, categories, onNavigate, onAdd }: {
+  doc: ProfileDocument;
+  monthKey: string;
+  categories: DisplayCategory[];
+  onNavigate: (route: RouteId, tab?: string) => void;
+  onAdd: (type: "income" | "expense") => void;
+}) {
+  const today = todayISO();
+  const [key, setKey] = useState("all");
+  const cards = useMemo(() => cardViews(doc), [doc]);
+  const accounts = useMemo(() => accountViews(doc), [doc]);
+  const card = key.startsWith("card:") ? cards.find((c) => c.id === key.slice(5)) : undefined;
+  const acct = key.startsWith("account:") ? accounts.find((a) => a.id === key.slice(8)) : undefined;
+  const scope: ReadingScope | undefined = card ? { cardId: card.id } : acct ? { accountId: acct.id } : undefined;
+
+  const liquid = liquidBalancesByCurrency(doc)[BASE] ?? 0;
+  const debtAll = debtReading(doc, today);
+  const owed = debtAll.byCurrency.find((d) => d.currency === BASE)?.totalMinor ?? 0;
+  const spend = categoryReading(doc, monthKey, "expense", BASE, today, scope);
+  const earn = categoryReading(doc, monthKey, "income", BASE, today, scope);
+  const byId = new Map(categories.map((c) => [c.id, c]));
+  const glyph = (id: string) => byId.get(id)?.emoji ?? "•";
+  const topSpend = spend.rows.filter((r) => r.amountMinor > 0).slice(0, 5);
+  const spendScale = Math.max(1, ...topSpend.map((r) => r.amountMinor));
+
+  const spendPanel = (
+    <DomainPanel className="summary-spend">
+      <PanelHeading title="En qué se fue este ciclo">
+        <button type="button" className="panel-link" onClick={() => onNavigate("overview", "gasto")}>Por categoría <IconOpen size={14} aria-hidden="true" /></button>
+      </PanelHeading>
+      <div className="panel-body">
+        {topSpend.length ? (
+          <ul className="task-row-list">
+            {topSpend.map((row) => (
+              <CategoryRow key={row.id} row={{ ...row, budgetMinor: null, pace: "sin-presupuesto", pendingMinor: 0 }} name={byId.get(row.id)?.name ?? "Sin categoría"} glyph={glyph(row.id)}
+                currency={BASE} scaleMinor={spendScale} comparable={spend.comparable} previousLabel={`al ${dayMonthLabel(spend.previousWindow.endDate)}`} onOpen={() => onNavigate("overview", "gasto")} />
+            ))}
+          </ul>
+        ) : <p className="home-task-note">Nada gastado {card ? "con esta tarjeta" : acct ? "desde esta cuenta" : ""} en este ciclo.</p>}
+      </div>
+    </DomainPanel>
+  );
+
+  let body: ReactNode;
+  if (card) {
+    const trend = cardDebtTrend(doc, card.id, 6, today, card.currency).map((t) => ({ label: monthLabelShort(t.month), minor: t.minor }));
+    const change = changeSentence(trend, card.currency, "Tu deuda", false);
+    const scoped = debtReading(doc, today, card.id);
+    const next = upcomingPayments(doc, today, 45).filter((p) => p.kind === "tarjeta" && p.sourceId === card.id);
+    const used = card.utilizationPercent;
+    body = (
+      <>
+        <section className="summary-hero">
+          <div className="summary-hero-figure">
+            <span className="task-block-label">Deuda total</span>
+            <strong className="summary-hero-value">{formatMoney(card.debtMinor, card.currency)}</strong>
+            <span className="ref-line">{used == null ? "Línea en otra moneda: falta el tipo de cambio" : `${used}% de tu línea de ${formatMoney(card.limitMinor, card.lineCurrency)}`}</span>
+          </div>
+          {used != null && <ProgressRing percent={used} size={88} color={used >= 70 ? "var(--tone-bad-fill)" : "var(--color-accent-olive)"} label={`${used}% de la línea usada`} />}
+        </section>
+        {scoped.byCurrency.map((d) => <DebtBand key={d.currency} debt={d} onOpen={() => onNavigate("tarjetas", "tarjetas")} />)}
+        {next.length > 0 && (
+          <DomainPanel className="summary-next"><PanelHeading title="Próximo pago" /><div className="panel-body"><ul className="task-row-list">{next.map((p) => <PaymentRow key={p.id} payment={p} badge={paymentBadge(doc, p)} onOpen={() => onNavigate("tarjetas", "tarjetas")} />)}</ul></div></DomainPanel>
+        )}
+        <DomainPanel className="summary-trend">
+          <PanelHeading title="Cómo viene tu deuda" />
+          <div className="panel-body">
+            <p className="detail-conclusion">{change.text}</p>
+            <TrendArea points={trend} tone={change.tone} label={`Deuda de ${card.name} en los últimos 6 meses. ${change.text}`} />
+          </div>
+        </DomainPanel>
+        {spendPanel}
+      </>
+    );
+  } else if (acct) {
+    const trend = monthEnds(today).map((m) => ({ label: m.label, minor: accountBalance(doc, acct.id, m.asOf) }));
+    const change = changeSentence(trend, acct.currency, "Tu saldo", true);
+    const inMinor = earn.totalMinor;
+    const outMinor = spend.totalMinor;
+    const flowMax = Math.max(1, inMinor, outMinor);
+    body = (
+      <>
+        <section className="summary-hero">
+          <div className="summary-hero-figure">
+            <span className="task-block-label">Saldo</span>
+            <strong className="summary-hero-value">{acct.balanceLabel}</strong>
+            <span className="ref-line">Disponible {acct.availableLabel}</span>
+          </div>
+        </section>
+        <DomainPanel className="summary-flow">
+          <PanelHeading title="Este ciclo" />
+          <div className="panel-body">
+            <p className="detail-conclusion">{inMinor === 0 && outMinor === 0 ? "Sin movimientos por esta cuenta en este ciclo." : `Entró ${formatMoney(inMinor, BASE)} y salió ${formatMoney(outMinor, BASE)}.`}</p>
+            <div className="flow-bars">
+              <div><span>Entró</span><span className="flow-bar"><span className="is-in" style={{ width: `${(inMinor / flowMax) * 100}%` }} /></span><strong>{inMinor ? formatMoney(inMinor, BASE) : NO_FIGURE}</strong></div>
+              <div><span>Salió</span><span className="flow-bar"><span className="is-out" style={{ width: `${(outMinor / flowMax) * 100}%` }} /></span><strong>{outMinor ? formatMoney(outMinor, BASE) : NO_FIGURE}</strong></div>
+            </div>
+          </div>
+        </DomainPanel>
+        <DomainPanel className="summary-trend">
+          <PanelHeading title="Cómo viene tu saldo" />
+          <div className="panel-body">
+            <p className="detail-conclusion">{change.text}</p>
+            <TrendArea points={trend} tone={change.tone} label={`Saldo de ${acct.name} en los últimos 6 meses. ${change.text}`} />
+          </div>
+        </DomainPanel>
+        {spendPanel}
+      </>
+    );
+  } else {
+    const trend = netWorthTrend(doc, 6, BASE, today).map((t) => ({ label: monthLabelShort(t.month), minor: t.minor }));
+    const change = changeSentence(trend, BASE, "Lo que tienes menos lo que debes", true);
+    const net = liquid - owed;
+    const cardMax = Math.max(1, ...cards.map((c) => c.debtMinor));
+    const accMax = Math.max(1, ...accounts.map((a) => a.balanceMinor));
+    body = (
+      <>
+        <section className="summary-stats">
+          <div><span className="task-block-label">Tienes</span><strong>{formatMoney(liquid, BASE)}</strong></div>
+          <div><span className="task-block-label">Debes</span><strong className="tone-bad-text">{formatMoney(owed, BASE)}</strong></div>
+          <div><span className="task-block-label">Neto</span><strong className={net < 0 ? "tone-bad-text" : "tone-good-text"}>{formatMoney(net, BASE)}</strong></div>
+        </section>
+        <DomainPanel className="summary-trend">
+          <PanelHeading title="Cómo vienes" />
+          <div className="panel-body">
+            <p className="detail-conclusion">{change.text}</p>
+            <TrendArea points={trend} tone={change.tone} label={`Patrimonio neto en los últimos 6 meses. ${change.text}`} />
+          </div>
+        </DomainPanel>
+        {cards.length > 0 && (
+          <DomainPanel className="summary-wallet">
+            <PanelHeading title="Tus tarjetas"><button type="button" className="panel-link" onClick={() => onNavigate("tarjetas", "tarjetas")}>Deudas <IconOpen size={14} aria-hidden="true" /></button></PanelHeading>
+            <div className="panel-body"><ul className="wallet-list">
+              {cards.map((c) => (
+                <li key={c.id}><button type="button" className="wallet-row" onClick={() => onNavigate("tarjetas", "tarjetas")}>
+                  <IssuerBadge text={issuerMonogram(c.issuerName, c.name)} color={c.color} on={cardTone(c.colorRole).on} />
+                  <span className="wallet-name"><strong>{c.name}</strong><small>{c.utilizationPercent == null ? c.issuerName ?? "Crédito" : `${c.utilizationPercent}% de la línea`}</small></span>
+                  <strong className="wallet-amount">{formatMoney(c.debtMinor, c.currency)}</strong>
+                  <span className="wallet-bar" aria-hidden="true"><span className="is-out" style={{ width: `${(Math.max(0, c.debtMinor) / cardMax) * 100}%` }} /></span>
+                </button></li>
+              ))}
+            </ul></div>
+          </DomainPanel>
+        )}
+        {accounts.length > 0 && (
+          <DomainPanel className="summary-wallet">
+            <PanelHeading title="Tus cuentas"><button type="button" className="panel-link" onClick={() => onNavigate("cuentas", "resumen")}>Cuentas <IconOpen size={14} aria-hidden="true" /></button></PanelHeading>
+            <div className="panel-body"><ul className="wallet-list">
+              {accounts.map((a) => (
+                <li key={a.id}><button type="button" className="wallet-row" onClick={() => onNavigate("cuentas", "resumen")}>
+                  <IssuerBadge text={a.kind === "cash" ? "S/" : issuerMonogram(a.bankName, a.name)} color={a.color} on={cardTone(a.colorRole).on} />
+                  <span className="wallet-name"><strong>{a.name}</strong><small>{[a.bankName, a.kindLabel].filter(Boolean).join(" · ")}</small></span>
+                  <strong className="wallet-amount">{a.balanceLabel}</strong>
+                  <span className="wallet-bar" aria-hidden="true"><span className="is-in" style={{ width: `${(Math.max(0, a.balanceMinor) / accMax) * 100}%` }} /></span>
+                </button></li>
+              ))}
+            </ul></div>
+          </DomainPanel>
+        )}
+      </>
+    );
+  }
+
+  return (
+    <div className="domain-view home-summary" id="home-panel" role="tabpanel" aria-label="Inicio · Resumen">
+      <div className="home-summary-grid">
+        <div className="home-summary-viewer">
+          <CardCarousel doc={doc} onAdd={onAdd} bare onActiveChange={setKey}
+            allItem={{ title: "Cuentas y tarjetas", sub: "Todas", metrics: [{ label: "Tienes", value: formatMoney(liquid, BASE) }, { label: "Debes", value: formatMoney(owed, BASE) }] }} />
+        </div>
+        <div className="home-summary-body">{body}</div>
+      </div>
+    </div>
+  );
+}

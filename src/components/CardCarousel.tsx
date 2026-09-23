@@ -27,7 +27,7 @@ const CAROUSEL_MOTION = KIT_CAROUSEL_MOTION;
    vertical con flechas horizontales sería peor que no cambiar nada. */
 
 const LIGHT_CARD_ROLES = new Set<ColorRole>(["housing", "food", "services", "other"]);
-const cardTone = (role: ColorRole) => LIGHT_CARD_ROLES.has(role)
+export const cardTone = (role: ColorRole) => LIGHT_CARD_ROLES.has(role)
   ? { on: "var(--on-dark)", shade: "var(--on-light)" }
   : { on: "var(--on-light)", shade: "var(--on-dark)" };
 

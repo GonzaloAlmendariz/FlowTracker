@@ -103,7 +103,11 @@ export const NAVIGATION: readonly RouteDefinition[] = [
       /* La lente: Inicio responde por categoría, primero cuánto se gasta y
          luego cuánto entra. Es una pestaña —y no un estado suelto— para que
          tenga hash y sobreviva a recargar. */
-      { id: "gasto", label: "Gasto", aliases: ["tarjetas", "resumen"] },
+      /* Primero el Resumen (Gonzalo, 2026-09-22): el visor elige una tarjeta o
+         cuenta y debajo se resume en gráficos. Gasto e Ingreso filtran con
+         una fila de fichas en vez del visor. */
+      { id: "resumen", label: "Resumen", aliases: ["tarjetas"] },
+      { id: "gasto", label: "Gasto" },
       { id: "ingreso", label: "Ingreso" },
       { id: "calendario", label: "Calendario" }
     ]
@@ -223,7 +227,7 @@ const LEGACY_REDIRECTS: Record<string, string> = {
   "tarjetas/compromisos": "deudas/cuotas",
   "tarjetas/cuotas": "deudas/cuotas",
   "tarjetas/prestamos": "deudas/prestamos",
-  "overview": "inicio/gasto"
+  "overview": "inicio/resumen"
 };
 
 /** Lo que la casa llama distinto. Lo que no está aquí se lee igual que en un
@@ -270,7 +274,7 @@ export interface NavigationLocation {
 
 export function serializeNavigation(route: RouteId, subTab?: string): string {
   const definition = routeById.get(route);
-  if (!definition) return "#inicio/gasto";
+  if (!definition) return "#inicio/resumen";
   const tab = tabForToken(definition, subTab);
   const routePath = definition.path ?? definition.id;
   return tab ? `#${routePath}/${tab.id}` : `#${routePath}`;
@@ -287,7 +291,7 @@ export function parseNavigationHash(hash: string): NavigationLocation {
   const definition = routeByToken.get(routeToken) ?? routeById.get("overview")!;
   const tab = tabForToken(definition, subTabToken);
   const canonicalHash = serializeNavigation(definition.id, tab?.id);
-  const incomingHash = raw ? `#${raw}` : "#inicio/gasto";
+  const incomingHash = raw ? `#${raw}` : "#inicio/resumen";
   return {
     route: definition.id,
     subTab: tab?.id ?? "",

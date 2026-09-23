@@ -20,7 +20,7 @@ import {
   IconTransactions,
   IconWallet, IconHousingCategory, IconExport
 } from "./visual-kit/icons";
-import { Home, MovementsView, NavDrawer, FloatingAdd, RecurrencesView, type TouchBarItem, type DrawerItem } from "./visual-kit/components";
+import { Home, HomeSummary, MovementsView, NavDrawer, FloatingAdd, RecurrencesView, type TouchBarItem, type DrawerItem } from "./visual-kit/components";
 // Recharts is heavy and only appears in Análisis › Tendencias, so defer the whole
 // chart library out of the initial (Inicio) paint behind a lazy boundary.
 const AreaChart = lazy(() => import("./visual-kit/charts").then((m) => ({ default: m.AreaChart })));
@@ -137,7 +137,7 @@ const routeIcons: Record<RouteId, typeof IconOverview> = {
 const navItems = NAVIGATION.map((item) => ({ ...item, icon: routeIcons[item.id] }));
 const withIcons = (route: RouteId, icons: readonly (typeof IconOverview)[]) => tabsForRoute(route).map((tab, index) => ({ ...tab, icon: icons[index] ?? IconOverview }));
 const sectionTabs: Partial<Record<RouteId, readonly SectionTabDefinition[]>> = {
-  overview: withIcons("overview", [IconOutflow, IconInflow, IconPeriod]),
+  overview: withIcons("overview", [IconCard, IconOutflow, IconInflow, IconPeriod]),
   movimientos: withIcons("movimientos", [IconTransactions, IconOutflow, IconInflow]),
   plan: withIcons("plan", [IconPlan, IconFilter, IconRecurring, IconWallet]),
   tarjetas: withIcons("tarjetas", [IconCard, IconPeriod, IconDebt]),
@@ -730,7 +730,8 @@ export default function App() {
             transition={routeMotionReduced ? { duration: 0 } : { duration: MOTION_DURATION.routeBody, ease: EASE_OUT }}
           >
             {route === "hogar" && <Household tab={subTab} doc={doc} monthKey={monthKey} members={householdMembers} />}
-            {route === "overview" && (subTab === "calendario"
+            {route === "overview" && subTab === "resumen" && <HomeSummary doc={doc} monthKey={monthKey} categories={categories} onNavigate={navigate} onAdd={openMovement} />}
+            {route === "overview" && subTab !== "resumen" && (subTab === "calendario"
               ? <Overview tab="calendario" doc={doc} monthKey={monthKey} transactions={visibleTransactions} categories={categories} totals={totals} household={ownHousehold} onAdd={openMovement} onNavigate={navigate} isSharedProfile={householdMembers.length > 0} members={householdMembers} />
               : <Home lens={subTab === "ingreso" ? "ingreso" : "gasto"} doc={doc} monthKey={monthKey} transactions={visibleTransactions} categories={categories} onNavigate={navigate} onEdit={editMovement} onDelete={deleteMovement} onAdd={openMovement} />)}
             {route === "movimientos" && <MovementsView tab={subTab} transactions={visibleTransactions} categories={categories} onAdd={openMovement} onEdit={editMovement} onDelete={deleteMovement} searchRequest={expenseSearchRequest} shared={householdMembers.length > 0} />}
