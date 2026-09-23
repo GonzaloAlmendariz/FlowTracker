@@ -4,7 +4,7 @@ import { cardTone } from "./CardCarousel";
 import { Suspense, lazy, useId, useMemo, useState, type CSSProperties } from "react";
 import { store } from "../state/useStore";
 import { accountActivityViews, accountLiquidityViews, accountViews, cardViews, commitmentsView, creditCostViews, goalCurrencySummaries, goalViews, netWorthView, overcommitViews, type AccountActivityView, type CreditCostView, type InstallmentPlanView, creditCalendarView} from "../state/views";
-import { averageMonthlyExpense, cardLedger, combinedTotal, goalFundingPace, householdMedia, type GoalFundingPacePoint, netWorthByCurrency, netWorthTrend, pendingReceivablesByCurrency, receivables, statementCloseOf, type CardEntry } from "../data/selectors";
+import { accountBalance, averageMonthlyExpense, cardLedger, combinedTotal, goalFundingPace, householdMedia, type GoalFundingPacePoint, netWorthByCurrency, netWorthTrend, pendingReceivablesByCurrency, receivables, statementCloseOf, type CardEntry } from "../data/selectors";
 import { NO_FIGURE, factOr, formatMoney, parseMoneyToMinor } from "../data/money";
 import { dateLabel, householdOf } from "../state/display";
 import { addMonths, compareISO, dayInMonthOf, dayOfMonth, statementMonthForDue, todayISO } from "../data/dates";
@@ -14,6 +14,7 @@ import { colorVar } from "../visual-kit/categoryVisual";
 import { KpiTile, ProgressRing, Sparkline } from "./KpiTile";
 import { Select } from "./Select";
 import { DateField } from "./DateField";
+import { EmojiField } from "./EmojiField";
 import { InlineDeleteConfirmation } from "./InlineDeleteConfirmation";
 import { FieldError, focusFirstInvalid } from "./FormFeedback";
 import { ProgressTrack } from "./ProgressTrack";
@@ -108,9 +109,8 @@ export function AccountsView({ doc, profile, profiles = [], household, tab = "re
   const [currencyCode, setCurrencyCode] = useState("PEN");
   const [opening, setOpening] = useState("");
   const [holderProfileIds, setHolderProfileIds] = useState<string[]>([]);
-  const [pendingRemovalId, setPendingRemovalId] = useState<string | null>(null);
-  const [customizingAccountId, setCustomizingAccountId] = useState<string | null>(null);
-  const [activityAccountId, setActivityAccountId] = useState("all");
+  const [accountScreen, setAccountScreen] = useState<{ id: string; step: "detalle" | "editar" | "retirar" } | null>(null);
+  const [worthOpen, setWorthOpen] = useState<string | null>(null);
   const accountFormId = useId();
   const [accountErrors, setAccountErrors] = useState<{ name?: string; opening?: string; holders?: string }>({});
   const sharedMembers = profile?.kind === "shared"
@@ -118,22 +118,10 @@ export function AccountsView({ doc, profile, profiles = [], household, tab = "re
     : [];
   const profileNameById = new Map(profiles.map((candidate) => [candidate.id, candidate.name]));
 
-  const toggleAccountForm = () => {
-    const openingForm = !adding;
-    setAdding(openingForm);
-    setMoving(false);
+  const openAccountForm = () => {
+    setAdding(true);
     setAccountErrors({});
-    if (openingForm && profile?.kind === "shared") setHolderProfileIds(sharedMembers.map((member) => member.id));
-  };
-
-  const cancelAccountRemoval = (id: string) => {
-    setPendingRemovalId(null);
-    window.requestAnimationFrame(() => document.getElementById(`archive-account-${id}`)?.focus());
-  };
-  const confirmAccountRemoval = (id: string) => {
-    const removed = store.removeAccount(id);
-    if (removed) setPendingRemovalId(null);
-    window.requestAnimationFrame(() => document.getElementById(removed ? "new-account" : `archive-account-${id}`)?.focus());
+    if (profile?.kind === "shared") setHolderProfileIds(sharedMembers.map((member) => member.id));
   };
 
   const submitAccount = (event: React.FormEvent<HTMLFormElement>) => {
@@ -169,238 +157,268 @@ export function AccountsView({ doc, profile, profiles = [], household, tab = "re
 
   if (active === "medios") return <InstrumentsView doc={doc} />;
 
+  /* Revamp F6. Eran cuatro fichas sin referencia, filas con dos íconos
+   * sueltos que desplegaban cosas debajo, y un «Cierre de liquidez» que
+   * repetía los saldos. Ahora: un bloque por moneda con lo que tienes y cómo
+   * viene, las acciones de dinero a la vista, y la LISTA de cuentas, donde
+   * cada una abre su pantalla con su saldo, su evolución y sus movimientos.
+   * «Mover dinero» y los actos con la casa vivían en una pestaña que la
+   * navegación nueva ya no alcanza; vuelven aquí. */
+  const liquidityOf = new Map(liquidity.map((item) => [item.currency, item]));
+  const openAccount = accounts.find((account) => account.id === accountScreen?.id);
+  const closeAccount = () => setAccountScreen(null);
+
   return (
-    <div className="domain-view" id="accounts-panel" role="tabpanel" aria-label={active === "movimientos" ? "Movimientos de Cuentas" : "Resumen de Cuentas"}>
-      {active === "resumen" && <div className="domain-kpis">
-        {/* A house owns nothing. By the identity in ADR-0009 everything it holds belongs
-            to its members — Σ positions = joint account + cash box — so its own net worth
-            is zero by construction. Calling the joint balance "patrimonio neto · en alza"
-            celebrates somebody else's money, and a rising trend on it is worse: it reads
-            as the house getting richer when it is only holding more of theirs. */}
-        {netWorth.length ? netWorth.map((n, i) => (
-          <KpiTile
-            key={n.currency}
-            label={isShared ? `Lo que la casa tiene · ${n.currency}` : `Patrimonio neto · ${n.currency}`}
-            value={n.label}
-            detail={isShared ? "Pertenece a sus integrantes" : undefined}
-            trend={!isShared && i === 0 && nwTrend.some((t) => t.minor !== 0) ? { direction: nwUp ? "up" : "down", text: nwUp ? "en alza" : "a la baja", status: nwUp ? "success" : "danger" } : undefined}
-            spark={!isShared && i === 0 && nwTrend.some((t) => t.minor !== 0) ? nwTrend.map((t) => t.minor) : undefined}
-            sparkSummary="Patrimonio neto de los últimos 6 meses"
-          />
-        )) : <KpiTile label={isShared ? "Lo que la casa tiene" : "Patrimonio neto"} value="—" />}
-        <KpiTile label="Cuentas activas" value={String(accounts.length)} detail={namesOfCounted(accounts.map((account) => account.name), "Todavía no declaras ninguna cuenta")} />
-        {combinedNetWorth && (
-          <KpiTile
-            label={`Patrimonio neto · todo en ${combinedNetWorth.base}`}
-            value={formatMoney(combinedNetWorth.minor, combinedNetWorth.base)}
-            detail={`Estimado con tu tipo de cambio del ${dateLong(doc.preferences.manualFxRate?.asOf ?? "")}`}
-          />
-        )}
-        {pendingReceivables.map((amount) => (
-          <KpiTile
-            key={`receivable-${amount.currency}`}
-            label={`Por cobrar · ${amount.currency}`}
-            value={amount.label}
-            detail={`${openReceivables.length} ${openReceivables.length === 1 ? "gasto marcado" : "gastos marcados"} “me lo deben”`}
-          />
-        ))}
-      </div>}
-      {active === "resumen" && <DomainPanel className="accounts-panel">
+    <div className="domain-view accounts-view" id="accounts-panel" role="tabpanel" aria-label="Cuentas">
+      {/* A house owns nothing. By the identity in ADR-0009 everything it holds belongs
+          to its members — Σ positions = joint account + cash box — so its own net worth
+          is zero by construction, and a rising trend on it would read as the house
+          getting richer when it is only holding more of theirs. */}
+      {netWorth.map((n, i) => {
+        const trend = i === 0 && !isShared ? nwTrend.map((point, index) => ({ label: monthEnds(todayISO(), nwTrend.length)[index].label, minor: point.minor })) : [];
+        const change = trend.length > 1 ? changeSentence(trend, n.currency, "Tu patrimonio", true) : null;
+        const cash = liquidityOf.get(n.currency);
+        const reference: FigureReference = isShared
+          ? { direction: "flat", tone: "neutral", text: "pertenece a sus integrantes" }
+          : change && change.tone !== "neutral"
+            ? { direction: change.tone === "good" ? "up" : "down", tone: change.tone, text: change.text.replace(/^Tu patrimonio /, "") }
+            : { direction: "flat", tone: "neutral", text: cash ? `en cuentas ${cash.balanceLabel}` : "sin cambios en 6 meses" };
+        return (
+          <Block key={n.currency} label={isShared ? `Lo que la casa tiene · ${n.currency}` : `Patrimonio neto · ${n.currency}`} value={n.label} reference={reference}
+            onOpen={() => setWorthOpen(n.currency)} />
+        );
+      })}
+
+      {(accounts.length >= 2 || (household && accounts.length >= 1)) && (
+        <div className="money-actions" role="group" aria-label="Mover plata">
+          {accounts.length >= 2 && <button type="button" className="pill-button" onClick={() => setMoving(true)} aria-haspopup="dialog"><IconContinue size={15} /> Mover dinero</button>}
+          {household && <button type="button" className="pill-button" onClick={() => setContributing(true)} aria-haspopup="dialog">{`Aportar a ${household.name}`}</button>}
+          {household && profile && <button type="button" className="pill-button" onClick={() => setRefunding(true)} aria-haspopup="dialog">La casa pagó mi tarjeta</button>}
+        </div>
+      )}
+
+      <DomainPanel className="accounts-panel">
         <PanelHeading title="Cuentas y billeteras">
           <div className="panel-actions">
-            <button id="new-account" className={`pill-button ${adding ? "" : "primary"}`} onClick={toggleAccountForm}>{<><IconAdd size={15} /> Nueva cuenta</>}</button>
+            <button id="new-account" className="pill-button primary" onClick={openAccountForm} aria-haspopup="dialog"><IconAdd size={15} /> Nueva cuenta</button>
           </div>
         </PanelHeading>
-        <DetailSheet open={adding} title="Nueva cuenta" onClose={() => setAdding(false)}>
-          <form className="inline-category-form panel-form account-create-form" onSubmit={submitAccount}>
-            <label className={`field ${accountErrors.name ? "is-error" : ""}`}><span>Nombre</span><input autoFocus value={name} onChange={(e) => { setName(e.target.value); setAccountErrors((current) => ({ ...current, name: undefined })); }} placeholder="Ej. Cuenta sueldo" aria-invalid={Boolean(accountErrors.name)} aria-describedby={accountErrors.name ? `${accountFormId}-name-error` : undefined} /><FieldError id={`${accountFormId}-name-error`}>{accountErrors.name}</FieldError></label>
-            <label className="field"><span>Banco <small>opcional</small></span><input value={bankName} onChange={(e) => setBankName(e.target.value)} placeholder="Ej. BCP" /></label>
-            <label className="field"><span>Tipo</span><Select value={kind} onChange={(v) => setKind(v as typeof kind)} ariaLabel="Tipo de cuenta" options={[{ value: "bank", label: "Banco" }, { value: "cash", label: "Efectivo" }, { value: "wallet", label: "Billetera con saldo propio" }]} /></label>
-            <label className="field"><span>Moneda</span><Select value={currencyCode} onChange={setCurrencyCode} ariaLabel="Moneda" options={[{ value: "PEN", label: "PEN" }, { value: "USD", label: "USD" }]} /></label>
-            <label className={`field ${accountErrors.opening ? "is-error" : ""}`}><span>Saldo inicial</span><span className="input-affix"><b>{currencyCode === "USD" ? "$" : "S/"}</b><input inputMode="decimal" value={opening} onChange={(e) => { setOpening(e.target.value); setAccountErrors((current) => ({ ...current, opening: undefined })); }} placeholder="0.00" aria-invalid={Boolean(accountErrors.opening)} aria-describedby={accountErrors.opening ? `${accountFormId}-opening-error` : undefined} /></span><FieldError id={`${accountFormId}-opening-error`}>{accountErrors.opening}</FieldError></label>
-            {profile?.kind === "shared" && (
-              <fieldset className={`account-holder-field ${accountErrors.holders ? "is-error" : ""}`} aria-describedby={accountErrors.holders ? `${accountFormId}-holders-error` : undefined}>
-                <legend>Titulares</legend>
-                <div className="account-holder-options">
-                  {sharedMembers.map((member) => (
-                    <label className="checkbox-field" key={member.id}>
-                      <input
-                        type="checkbox"
-                        checked={holderProfileIds.includes(member.id)}
-                        onChange={(event) => {
-                          setHolderProfileIds((current) => event.target.checked ? [...new Set([...current, member.id])] : current.filter((id) => id !== member.id));
-                          setAccountErrors((current) => ({ ...current, holders: undefined }));
-                        }}
-                        aria-invalid={Boolean(accountErrors.holders)}
-                      />
-                      <span>{member.name}</span>
-                    </label>
-                  ))}
-                </div>
-                <FieldError id={`${accountFormId}-holders-error`}>{accountErrors.holders}</FieldError>
-              </fieldset>
-            )}
-            <button className="button-primary" type="submit">Crear cuenta</button>
-          </form>
-        </DetailSheet>
         <div className="panel-body">
           {accounts.length ? (
-            <>
-              <div className="category-plan-list">
-                {accounts.map((account) => {
+            <ul className="task-row-list account-list">
+              {accounts.map((account) => {
                 const Icon = account.icon;
-                const pendingRemoval = pendingRemovalId === account.id;
+                const held = account.availableMinor !== account.balanceMinor;
                 return (
-                  <div className="category-plan-group" key={account.id}>
-                    <article className="category-plan-row account-entity-row">
-                      <span className="transaction-icon" style={{ color: account.color }}>{account.emoji ? <span aria-hidden="true">{account.emoji}</span> : <Icon />}</span>
-                      <div><strong>{account.name}</strong><span>{[account.bankName, account.kindLabel, account.liquidityLabel].filter(Boolean).join(" · ")}</span>{account.holderProfileIds?.length ? <small>{account.holderProfileIds.length === 1 ? "Titular" : "Titulares"}: {account.holderProfileIds.map((id) => profileNameById.get(id) ?? "Perfil retirado").join(" y ")}</small> : null}{account.strandedBeforeOpening > 0 ? <small className="account-stranded">{account.strandedBeforeOpening === 1 ? "1 movimiento es anterior" : `${account.strandedBeforeOpening} movimientos son anteriores`} al {withDate(dateLabel, account.openingAsOf)}, la fecha de su saldo inicial: {account.strandedBeforeOpening === 1 ? "no entra" : "no entran"} en ningún saldo anterior a esa fecha.</small> : null}</div>
-                      <div className="account-figures"><strong>{account.balanceLabel}</strong><small>Disponible real {account.availableLabel}</small></div>
-                      <div className="entity-row-actions">
-                        <button className="row-action" onClick={() => setCustomizingAccountId(customizingAccountId === account.id ? null : account.id)} aria-label={`Personalizar color de ${account.name}`} aria-expanded={customizingAccountId === account.id} aria-controls={`account-color-${account.id}`}><IconTune /></button>
-                        <button id={`archive-account-${account.id}`} className="row-action danger" onClick={() => setPendingRemovalId(pendingRemoval ? null : account.id)} aria-label={`Archivar ${account.name}`} aria-expanded={pendingRemoval}><IconDelete /></button>
-                      </div>
-                    </article>
-                    {customizingAccountId === account.id && <EntityColorPicker id={`account-color-${account.id}`} entity="cuenta" name={account.name} value={account.colorRole} onChange={(colorRole) => store.upsertAccount({ id: account.id, name: account.name, currency: account.currency, colorRole })} />}
-                    {pendingRemoval && (
-                      <InlineDeleteConfirmation
-                        ariaLabel={`Confirmar archivo de ${account.name}`}
-                        title="¿Retirar esta cuenta?"
-                        detail="Si tiene movimientos se archivará; si está vacía se retirará."
-                        confirmLabel="Archivar o retirar"
-                        onCancel={() => cancelAccountRemoval(account.id)}
-                        onConfirm={() => confirmAccountRemoval(account.id)}
-                      />
-                    )}
-                  </div>
+                  <li key={account.id} className="task-row-item">
+                    <button type="button" className="task-row category-row account-row" onClick={() => setAccountScreen({ id: account.id, step: "detalle" })}>
+                      <span className="task-row-glyph" style={{ color: account.color }} aria-hidden="true">{account.emoji ?? <Icon size={16} />}</span>
+                      <span className="task-row-name">{account.name}<small>{[account.bankName, account.kindLabel].filter(Boolean).join(" · ")}</small></span>
+                      <strong className="task-row-amount">{account.balanceLabel}</strong>
+                      {(held || account.holderProfileIds?.length || account.strandedBeforeOpening > 0) ? (
+                        <span className="task-row-meta">
+                          {held && <span>disponible {account.availableLabel}</span>}
+                          {account.holderProfileIds?.length ? <span>{account.holderProfileIds.map((id) => profileNameById.get(id) ?? "Perfil retirado").join(" y ")}</span> : null}
+                          {account.strandedBeforeOpening > 0 && <span className="tone-bad">movimientos anteriores al saldo inicial</span>}
+                        </span>
+                      ) : null}
+                    </button>
+                  </li>
                 );
-                })}
-              </div>
-              <section className="portfolio-summary account-liquidity-summary" aria-label="Disponibilidad por moneda">
-                <header className="portfolio-summary-head">
-                  <div><span>Cierre de liquidez</span><strong>Saldo realmente utilizable</strong></div>
-                  <span>{liquidity.length} {liquidity.length === 1 ? "moneda" : "monedas"}</span>
-                </header>
-                <dl className="account-liquidity-grid">
-                  {liquidity.map((item) => (
-                    <div className="account-liquidity-item" key={item.currency}>
-                      <dt><strong>{item.currency}</strong><span>{item.accounts} {item.accounts === 1 ? "cuenta" : "cuentas"}</span></dt>
-                      <dd>
-                        <div className="account-liquidity-values">
-                          <span>Disponible real <strong>{item.availableLabel}</strong></span>
-                          <span>Saldo <strong>{item.balanceLabel}</strong></span>
-                        </div>
-                        <ProgressTrack
-                          label={`Disponibilidad real en ${item.currency}`}
-                          percent={item.availablePercent}
-                          color="var(--color-data-income)"
-                          valueText={`${item.availablePercent}% del saldo disponible para usar`}
-                        />
-                        <div className="account-liquidity-detail"><span>{item.availablePercent}% del saldo</span><span>{item.committedLabel} apartado o comprometido</span></div>
-                      </dd>
-                    </div>
-                  ))}
-                </dl>
-              </section>
-            </>
-          ) : <PanelEmpty title="Aún no tienes cuentas" detail="Una cuenta es de dónde sale y a dónde entra tu plata. Sin ninguna no hay movimientos que registrar." actionLabel="Crear mi primera cuenta" onAction={toggleAccountForm} />}
+              })}
+            </ul>
+          ) : <PanelEmpty title="Aún no tienes cuentas" detail="Una cuenta es de dónde sale y a dónde entra tu plata. Sin ninguna no hay movimientos que registrar." actionLabel="Crear mi primera cuenta" onAction={openAccountForm} />}
         </div>
-      </DomainPanel>}
-      {active === "movimientos" && (
-        <DomainPanel className="accounts-panel account-movements-panel">
-          <PanelHeading title="Movimientos de tus cuentas">
-            {household && accounts.length >= 1 && <button className={`pill-button ${contributing ? "primary" : ""}`} onClick={() => { setContributing(true); setMoving(false); setAdding(false); setRefunding(false); }}>{`Aportar a ${household.name}`}</button>}
-            {household && accounts.length >= 1 && <button className={`pill-button ${refunding ? "primary" : ""}`} onClick={() => { setRefunding(true); setMoving(false); setAdding(false); setContributing(false); }}>{"La casa pagó mi tarjeta"}</button>}
-            {accounts.length >= 2 && <button className={`pill-button ${moving ? "primary" : ""}`} onClick={() => { setMoving(true); setAdding(false); setContributing(false); }}>{"Mover dinero"}</button>}
-          </PanelHeading>
-          <DetailSheet open={Boolean(contributing && household)} title="Aportar a la casa" onClose={() => setContributing(false)}>{household && <ContributeForm doc={doc} household={household} onDone={() => setContributing(false)} />}</DetailSheet>
-          <DetailSheet open={Boolean(refunding && household && profile)} title="La casa pagó mi tarjeta" onClose={() => setRefunding(false)}>{household && profile && <RefundForm doc={doc} household={household} memberProfileId={profile.id} onDone={() => setRefunding(false)} />}</DetailSheet>
-          <DetailSheet open={moving} title="Mover dinero" onClose={() => setMoving(false)}><MoveMoneyForm doc={doc} onDone={() => setMoving(false)} /></DetailSheet>
-          <div className="panel-body">
-            <AccountActivity
-              activity={activity}
-              accounts={accounts}
-              accountId={activityAccountId}
-              onAccountChange={setActivityAccountId}
-            />
-          </div>
-        </DomainPanel>
-      )}
+      </DomainPanel>
+
+      <DetailSheet open={adding} title="Nueva cuenta" onClose={() => setAdding(false)}>
+        <form className="inline-category-form panel-form account-create-form" onSubmit={submitAccount}>
+          <label className={`field ${accountErrors.name ? "is-error" : ""}`}><span>Nombre</span><input autoFocus value={name} onChange={(e) => { setName(e.target.value); setAccountErrors((current) => ({ ...current, name: undefined })); }} placeholder="Ej. Cuenta sueldo" aria-invalid={Boolean(accountErrors.name)} aria-describedby={accountErrors.name ? `${accountFormId}-name-error` : undefined} /><FieldError id={`${accountFormId}-name-error`}>{accountErrors.name}</FieldError></label>
+          <label className="field"><span>Banco <small>opcional</small></span><input value={bankName} onChange={(e) => setBankName(e.target.value)} placeholder="Ej. BCP" /></label>
+          <label className="field"><span>Tipo</span><Select value={kind} onChange={(v) => setKind(v as typeof kind)} ariaLabel="Tipo de cuenta" options={[{ value: "bank", label: "Banco" }, { value: "cash", label: "Efectivo" }, { value: "wallet", label: "Billetera con saldo propio" }]} /></label>
+          <label className="field"><span>Moneda</span><Select value={currencyCode} onChange={setCurrencyCode} ariaLabel="Moneda" options={[{ value: "PEN", label: "PEN" }, { value: "USD", label: "USD" }]} /></label>
+          <label className={`field ${accountErrors.opening ? "is-error" : ""}`}><span>Saldo inicial</span><span className="input-affix"><b>{currencyCode === "USD" ? "$" : "S/"}</b><input inputMode="decimal" value={opening} onChange={(e) => { setOpening(e.target.value); setAccountErrors((current) => ({ ...current, opening: undefined })); }} placeholder="0.00" aria-invalid={Boolean(accountErrors.opening)} aria-describedby={accountErrors.opening ? `${accountFormId}-opening-error` : undefined} /></span><FieldError id={`${accountFormId}-opening-error`}>{accountErrors.opening}</FieldError></label>
+          {profile?.kind === "shared" && (
+            <fieldset className={`account-holder-field ${accountErrors.holders ? "is-error" : ""}`} aria-describedby={accountErrors.holders ? `${accountFormId}-holders-error` : undefined}>
+              <legend>Titulares</legend>
+              <div className="account-holder-options">
+                {sharedMembers.map((member) => (
+                  <label className="checkbox-field" key={member.id}>
+                    <input
+                      type="checkbox"
+                      checked={holderProfileIds.includes(member.id)}
+                      onChange={(event) => {
+                        setHolderProfileIds((current) => event.target.checked ? [...new Set([...current, member.id])] : current.filter((id) => id !== member.id));
+                        setAccountErrors((current) => ({ ...current, holders: undefined }));
+                      }}
+                      aria-invalid={Boolean(accountErrors.holders)}
+                    />
+                    <span>{member.name}</span>
+                  </label>
+                ))}
+              </div>
+              <FieldError id={`${accountFormId}-holders-error`}>{accountErrors.holders}</FieldError>
+            </fieldset>
+          )}
+          <button className="button-primary" type="submit">Crear cuenta</button>
+        </form>
+      </DetailSheet>
+
+      <DetailSheet open={Boolean(worthOpen)} title={isShared ? `Lo que la casa tiene · ${worthOpen ?? ""}` : `Patrimonio neto · ${worthOpen ?? ""}`} onClose={() => setWorthOpen(null)}>
+        {worthOpen && (
+          <NetWorthDetail doc={doc} currency={worthOpen} isShared={isShared} trend={worthOpen === netWorth[0]?.currency ? nwTrend : []}
+            liquidity={liquidityOf.get(worthOpen)} combined={combinedNetWorth}
+            receivable={pendingReceivables.find((amount) => amount.currency === worthOpen)} receivableCount={openReceivables.length} />
+        )}
+      </DetailSheet>
+
+      <DetailSheet open={Boolean(openAccount)} onClose={closeAccount}
+        title={!openAccount ? "" : accountScreen?.step === "editar" ? `Editar ${openAccount.name}` : openAccount.name}>
+        {openAccount && accountScreen?.step === "editar" && (
+          <AccountEditForm key={openAccount.id} account={openAccount} onDone={() => setAccountScreen({ id: openAccount.id, step: "detalle" })} />
+        )}
+        {openAccount && accountScreen?.step !== "editar" && (
+          <AccountDetail doc={doc} account={openAccount} activity={activity} confirming={accountScreen?.step === "retirar"}
+            canMove={accounts.length >= 2}
+            onMove={() => { closeAccount(); setMoving(true); }}
+            onEdit={() => setAccountScreen({ id: openAccount.id, step: "editar" })}
+            onRemove={() => setAccountScreen({ id: openAccount.id, step: "retirar" })}
+            onCancelRemove={() => setAccountScreen({ id: openAccount.id, step: "detalle" })}
+            onRemoved={closeAccount} />
+        )}
+      </DetailSheet>
+
+      <DetailSheet open={Boolean(contributing && household)} title="Aportar a la casa" onClose={() => setContributing(false)}>{household && <ContributeForm doc={doc} household={household} onDone={() => setContributing(false)} />}</DetailSheet>
+      <DetailSheet open={Boolean(refunding && household && profile)} title="La casa pagó mi tarjeta" onClose={() => setRefunding(false)}>{household && profile && <RefundForm doc={doc} household={household} memberProfileId={profile.id} onDone={() => setRefunding(false)} />}</DetailSheet>
+      <DetailSheet open={moving} title="Mover dinero" onClose={() => setMoving(false)}><MoveMoneyForm doc={doc} onDone={() => setMoving(false)} /></DetailSheet>
     </div>
   );
 }
 
-function AccountActivity({ activity, accounts, accountId, onAccountChange }: {
-  activity: AccountActivityView[];
-  accounts: ReturnType<typeof accountViews>;
-  accountId: string;
-  onAccountChange: (accountId: string) => void;
+function NetWorthDetail({ doc, currency, isShared, trend, liquidity, combined, receivable, receivableCount }: {
+  doc: ProfileDocument;
+  currency: string;
+  isShared: boolean;
+  trend: { minor: number }[];
+  liquidity?: ReturnType<typeof accountLiquidityViews>[number];
+  combined: ReturnType<typeof combinedTotal> | null;
+  receivable?: { currency: string; minor: number; label: string };
+  receivableCount: number;
 }) {
-  /* Filtrar por una cuenta también RECORTA LAS PIERNAS a las de esa cuenta.
-     Antes la fila enseñaba las dos: con «Efectivo» elegido, una
-     transferencia de Efectivo a Cuenta soles mostraba «Salida · Efectivo
-     −S/ 200.00» y debajo «Ingreso · Cuenta soles +S/ 200.00». Esa segunda
-     pierna no le pasó a Efectivo, y en una vista que se titula con el
-     nombre de una cuenta uno suma lo que ve: las cifras a la vista daban
-     +S/ 500.00 cuando Efectivo se movió +S/ 300.00. El encabezado de la
-     fila sigue diciendo el recorrido completo —«Efectivo → Cuenta
-     soles»—, así que no se pierde de dónde a dónde fue. */
-  const filtered = (accountId === "all" ? activity : activity.filter((item) => item.accountIds.includes(accountId)))
-    .map((item) => accountId === "all" ? item : { ...item, legs: item.legs.filter((leg) => leg.accountId === accountId) });
-  const selectedAccount = accounts.find((account) => account.id === accountId);
+  const points = trend.map((point, index) => ({ label: monthEnds(todayISO(), trend.length)[index].label, minor: point.minor }));
+  const change = points.length > 1 ? changeSentence(points, currency, "Tu patrimonio", true) : null;
   return (
-    <section className="account-activity" aria-labelledby="account-activity-title">
-      <header className="account-activity-head">
-        <div>
-          <span className="eyebrow">REGISTRO DE MOVIMIENTOS</span>
-          <h3 id="account-activity-title">Entradas y salidas por cuenta</h3>
-          <p>Las transferencias muestran origen y destino sin contarse como ingreso o gasto.</p>
-        </div>
-        <label className="account-activity-filter">
-          <span>Mostrar</span>
-          <Select
-            value={accountId}
-            onChange={onAccountChange}
-            ariaLabel="Filtrar movimientos por cuenta"
-            options={[{ value: "all", label: "Todas las cuentas" }, ...accountSelectOptions(accounts)]}
-          />
-        </label>
-      </header>
-      {filtered.length ? (
-        <div className="account-activity-list" role="list" aria-label={`${filtered.length} movimientos de ${selectedAccount?.name ?? "todas las cuentas"}`}>
-          {filtered.map((item) => <AccountActivityRow key={item.id} item={item} />)}
-        </div>
-      ) : (
-        <div className="account-activity-empty">
-          <IconTransactions aria-hidden="true" />
-          <div><strong>Sin movimientos en {selectedAccount?.name ?? "tus cuentas"}</strong><span>Los ingresos, gastos y transferencias aparecerán aquí.</span></div>
+    <section className="cost-detail">
+      {change && !isShared && (
+        <div className="credit-trend">
+          <p className="credit-trend-conclusion">{change.text}</p>
+          <TrendArea points={points} tone={change.tone} label={`Patrimonio neto en ${currency} de los últimos 6 meses. ${change.text}`} />
         </div>
       )}
+      <dl className="cost-figures">
+        {liquidity && <div><dt>En cuentas</dt><dd>{liquidity.balanceLabel}</dd></div>}
+        {liquidity && liquidity.availablePercent < 100 && <div><dt>Disponible para usar</dt><dd>{liquidity.availableLabel}</dd></div>}
+        {liquidity && liquidity.availablePercent < 100 && <div><dt>Apartado o comprometido</dt><dd>{liquidity.committedLabel}</dd></div>}
+        {/* «Me lo deben»: informativo; la plata ya salió, así que nunca suma al patrimonio. */}
+        {receivable && <div><dt>Por cobrar</dt><dd>{receivable.label}</dd></div>}
+        {combined && <div><dt>{`Todo en ${combined.base}`}</dt><dd>{formatMoney(combined.minor, combined.base)}</dd></div>}
+      </dl>
+      {receivable && <p className="detail-note">{receivableCount} {receivableCount === 1 ? "gasto marcado" : "gastos marcados"} «me lo deben». No se suma al patrimonio: la plata ya salió.</p>}
+      {combined && <p className="detail-note">Estimado con tu tipo de cambio del {dateLong(doc.preferences.manualFxRate?.asOf ?? "")}.</p>}
+      {!isShared && <p className="detail-note">Lo que tienes en tus cuentas menos lo que debes en tarjetas y préstamos.</p>}
     </section>
   );
 }
 
-function AccountActivityRow({ item }: { item: AccountActivityView }) {
-  const Icon = item.kind === "income" ? IconInflow : item.kind === "expense" ? IconOutflow : IconContinue;
-  const kindLabel = item.kind === "income" ? "Ingreso" : item.kind === "expense" ? "Salida" : "Transferencia";
+function AccountDetail({ doc, account, activity, confirming, canMove, onMove, onEdit, onRemove, onCancelRemove, onRemoved }: {
+  doc: ProfileDocument;
+  account: ReturnType<typeof accountViews>[number];
+  activity: AccountActivityView[];
+  confirming: boolean;
+  canMove: boolean;
+  onMove: () => void; onEdit: () => void; onRemove: () => void; onCancelRemove: () => void; onRemoved: () => void;
+}) {
+  const today = todayISO();
+  const points = monthEnds(today).map((m) => ({ label: m.label, minor: accountBalance(doc, account.id, m.asOf) }));
+  const change = changeSentence(points, account.currency, "Tu saldo", true);
+  const recent = activity.filter((item) => item.accountIds.includes(account.id)).slice(0, 8)
+    .map((item) => ({ ...item, legs: item.legs.filter((leg) => leg.accountId === account.id) }));
   return (
-    <article className="account-activity-row" data-kind={item.kind} role="listitem">
-      <time dateTime={item.date}>{withDate(dateLabel, item.date)}</time>
-      <span className="account-activity-icon" aria-hidden="true"><Icon size={16} /></span>
-      <div className="account-activity-copy">
-        <span>{kindLabel}{item.time ? ` · ${item.time}` : ""}</span>
-        <strong>{item.title}</strong>
-        <small>{item.detail}</small>
+    <section className="account-detail">
+      <dl className="cost-figures">
+        <div><dt>Saldo</dt><dd>{account.balanceLabel}</dd></div>
+        {account.availableMinor !== account.balanceMinor && <div><dt>Disponible para usar</dt><dd>{account.availableLabel}</dd></div>}
+        <div><dt>Tipo</dt><dd>{[account.kindLabel, account.liquidityLabel].filter(Boolean).join(" · ")}</dd></div>
+        {account.bankName && <div><dt>Banco</dt><dd>{account.bankName}</dd></div>}
+      </dl>
+      {account.strandedBeforeOpening > 0 && (
+        <p className="detail-note tone-bad">{account.strandedBeforeOpening === 1 ? "1 movimiento es anterior" : `${account.strandedBeforeOpening} movimientos son anteriores`} al {withDate(dateLabel, account.openingAsOf)}, la fecha de su saldo inicial: {account.strandedBeforeOpening === 1 ? "no entra" : "no entran"} en ningún saldo anterior a esa fecha.</p>
+      )}
+      <div className="credit-trend">
+        <p className="credit-trend-conclusion">{change.text}</p>
+        <TrendArea points={points} tone={change.tone} label={`Saldo de ${account.name} en los últimos 6 meses. ${change.text}`} />
       </div>
-      <div className="account-activity-legs" aria-label="Efecto en las cuentas">
-        {item.legs.map((leg) => (
-          <span className={`account-activity-leg is-${leg.direction}`} key={`${item.id}-${leg.direction}-${leg.accountId}`}>
-            <small>{leg.direction === "in" ? "Ingreso" : "Salida"} · {leg.accountName}</small>
-            <strong>{leg.direction === "in" ? "+" : "−"}{leg.amountLabel}</strong>
-          </span>
-        ))}
-      </div>
-    </article>
+      {confirming ? (
+        <InlineDeleteConfirmation
+          ariaLabel={`Confirmar archivo de ${account.name}`}
+          title="¿Retirar esta cuenta?"
+          detail="Si tiene movimientos se archivará; si está vacía se retirará."
+          confirmLabel="Archivar o retirar"
+          onCancel={onCancelRemove}
+          onConfirm={() => { if (store.removeAccount(account.id)) onRemoved(); }}
+        />
+      ) : (
+        <div className="detail-actions">
+          {canMove && <button className="button-primary" type="button" onClick={onMove}>Mover dinero</button>}
+          <button className="button-secondary" type="button" onClick={onEdit}>Editar cuenta</button>
+          <button className="button-secondary is-danger" type="button" onClick={onRemove}><IconDelete size={15} /> Archivar cuenta</button>
+        </div>
+      )}
+      <section className="account-detail-activity" aria-label={`Últimos movimientos de ${account.name}`}>
+        <h3 className="task-block-label">Últimos movimientos</h3>
+        {recent.length ? (
+          <ul className="task-row-list">
+            {recent.map((item) => {
+              const incoming = item.legs.every((leg) => leg.direction === "in");
+              const kindLabel = item.kind === "income" ? "Ingreso" : item.kind === "expense" ? "Gasto" : "Transferencia";
+              return (
+                <li key={item.id} className="task-row-item">
+                  <div className="task-row account-move-row">
+                    <span className={`task-row-glyph ${incoming ? "is-in" : "is-out"}`} aria-hidden="true">{incoming ? <IconInflow size={16} /> : <IconOutflow size={16} />}</span>
+                    <span className="task-row-name">{item.title}<small>{kindLabel} · {withDate(dateLabel, item.date)}</small></span>
+                    <strong className="task-row-amount">{item.legs.map((leg) => `${leg.direction === "in" ? "+" : "−"}${leg.amountLabel}`).join(" ")}</strong>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        ) : <p className="detail-note">Sin movimientos todavía.</p>}
+      </section>
+    </section>
+  );
+}
+
+function AccountEditForm({ account, onDone }: { account: ReturnType<typeof accountViews>[number]; onDone: () => void }) {
+  const formId = useId();
+  const [name, setName] = useState(account.name);
+  const [bank, setBank] = useState(account.bankName ?? "");
+  const [emoji, setEmoji] = useState(account.emoji ?? "");
+  const [error, setError] = useState<string>();
+  const save = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!name.trim()) { setError("Escribe un nombre para la cuenta."); focusFirstInvalid(event.currentTarget); return; }
+    const ok = store.upsertAccount({ id: account.id, name: name.trim(), currency: account.currency, bankName: bank.trim() || undefined, emoji: emoji || undefined });
+    if (!ok) { setError(store.getSnapshot().notice?.message ?? "No se pudo guardar la cuenta."); return; }
+    onDone();
+  };
+  return (
+    <form className="inline-category-form panel-form account-edit-form" onSubmit={save}>
+      <label className={`field ${error ? "is-error" : ""}`}><span>Nombre</span><input value={name} onChange={(e) => { setName(e.target.value); setError(undefined); }} aria-invalid={Boolean(error)} aria-describedby={error ? `${formId}-error` : undefined} /><FieldError id={`${formId}-error`}>{error}</FieldError></label>
+      <label className="field"><span>Banco <small>opcional</small></span><input value={bank} onChange={(e) => setBank(e.target.value)} placeholder="Ej. BCP" /></label>
+      <EmojiField value={emoji} onChange={setEmoji} label="Emoji de la cuenta" />
+      <EntityColorPicker id={`account-color-${account.id}`} entity="cuenta" name={account.name} value={account.colorRole} onChange={(colorRole) => store.upsertAccount({ id: account.id, name: account.name, currency: account.currency, colorRole })} />
+      <button className="button-primary" type="submit">Guardar</button>
+    </form>
   );
 }
 

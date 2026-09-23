@@ -254,8 +254,13 @@ export interface NavDrawerProps {
   spaces: readonly { id: string; name: string; active: boolean }[];
   onSwitchSpace: (id: string) => void;
   onManageSpaces: () => void;
-  items: readonly DrawerItem[];
+  /** Grupos con título, como el panel de X: lo que es tu plata, lo que la
+   *  ordena y lo que sale de la app. */
+  groups: readonly { title?: string; items: readonly DrawerItem[] }[];
   footer: readonly DrawerItem[];
+  /** Dos o tres cifras bajo el nombre («S/ 619.28 en cuentas»). */
+  stats?: readonly { value: string; label: string }[];
+  theme?: { value: "light" | "dark"; onChange: (value: "light" | "dark") => void };
 }
 
 const DRAWER_FOCUSABLE = 'button:not([disabled]), a[href], [tabindex="0"]';
@@ -263,7 +268,7 @@ const DRAWER_FOCUSABLE = 'button:not([disabled]), a[href], [tabindex="0"]';
 /** El panel del avatar (identidad 4.1.0, contrato §V3.18): lo ocasional, con el
  *  perfil y el cambio de espacio arriba —que es lo que el avatar abría antes— y
  *  Ajustes al pie. Se cierra al elegir, con el velo, con Esc o con «atrás». */
-export function NavDrawer({ open, onClose, profileName, profileInitials, profileAvatar, spaces, onSwitchSpace, onManageSpaces, items, footer }: NavDrawerProps) {
+export function NavDrawer({ open, onClose, profileName, profileInitials, profileAvatar, spaces, onSwitchSpace, onManageSpaces, groups, footer, stats = [], theme }: NavDrawerProps) {
   const panelRef = useRef<HTMLDivElement>(null);
   const nameRef = useRef<HTMLHeadingElement>(null);
   const closeRef = useRef(onClose);
@@ -301,6 +306,9 @@ export function NavDrawer({ open, onClose, profileName, profileInitials, profile
         <header className="nav-drawer-head">
           <span className="avatar nav-drawer-avatar" aria-hidden="true">{profileAvatar ? <img src={profileAvatar} alt="" /> : profileInitials}</span>
           <h2 id="nav-drawer-name" ref={nameRef} tabIndex={-1}>{profileName}</h2>
+          {stats.length > 0 && (
+            <p className="nav-drawer-stats">{stats.map((stat) => <span key={stat.label}><strong>{stat.value}</strong> {stat.label}</span>)}</p>
+          )}
           {spaces.length > 1 && (
             <div className="nav-drawer-spaces" role="group" aria-label="Espacio financiero">
               {spaces.map((space) => (
@@ -310,8 +318,24 @@ export function NavDrawer({ open, onClose, profileName, profileInitials, profile
           )}
           <button type="button" className="nav-drawer-manage" onClick={() => { onClose(); onManageSpaces(); }}>Ver todos los espacios</button>
         </header>
-        <nav className="nav-drawer-items" aria-label="Más secciones">{items.map(row)}</nav>
-        <div className="nav-drawer-foot">{footer.map(row)}</div>
+        <nav className="nav-drawer-items" aria-label="Más secciones">
+          {groups.filter((group) => group.items.length).map((group, index) => (
+            <section key={group.title ?? index} className="nav-drawer-group" aria-label={group.title}>
+              {group.title && <h3>{group.title}</h3>}
+              {group.items.map(row)}
+            </section>
+          ))}
+        </nav>
+        <div className="nav-drawer-foot">
+          {footer.map(row)}
+          {theme && (
+            <div className="nav-drawer-theme" role="group" aria-label="Tema">
+              {(["light", "dark"] as const).map((value) => (
+                <button key={value} type="button" aria-pressed={theme.value === value} className={theme.value === value ? "is-on" : undefined} onClick={() => theme.onChange(value)}>{value === "light" ? "Claro" : "Oscuro"}</button>
+              ))}
+            </div>
+          )}
+        </div>
       </div>
     </div>
   );
