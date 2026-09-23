@@ -36,10 +36,11 @@ const galleryFamilyIds = [...gallery.matchAll(/<Family id="([^"]+)"/g)].map((mat
 const checks = [];
 const record = (id, passed, evidence) => checks.push({ id, passed: Boolean(passed), evidence });
 
-/* 79 desde el 2026-09-22: el plan del ciclo pasó a superficie propia. El
+/* 84 desde el 2026-09-22 (revamp F2): bloque, filas de categoría y de pago,
+   banda de deuda y detalle. Antes, 79: el plan del ciclo pasó a superficie propia. El
    número es un candado a propósito —un componente público sin ficha se cuela
    en silencio— así que subirlo es parte de publicar uno. */
-record("catalog-size", entryIds.length === 79, { entries: entryIds.length, governedBaseline: 79 });
+record("catalog-size", entryIds.length === 84, { entries: entryIds.length, governedBaseline: 84 });
 record("catalog-ids-unique", new Set(entryIds).size === entryIds.length, { unique: new Set(entryIds).size, entries: entryIds.length });
 record("catalog-specimens-exist", specimenIds.every((id) => galleryFamilyIds.includes(id)), {
   specimenIds: [...new Set(specimenIds)],

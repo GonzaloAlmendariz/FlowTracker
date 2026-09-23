@@ -30,6 +30,8 @@ import type { ProfileDocument } from "../data/model";
 import { monthKeyOf, todayISO } from "../data/dates";
 import { sharePercentLabel } from "../data/format";
 import { GUIDANCE_DISCLAIMER } from "../lib/guidance";
+import type { CategoryReadingRow, UpcomingPayment } from "../data/readings";
+import { Block, CategoryRow, DebtBand, DetailSheet, PaymentRow } from "./TaskPrimitives";
 
 // The eight governed domain hues (identity.json data-* / PDF paleta). `on` is the
 // AA-verified text color that reads on the raw hue (see --section-on in styles.css).
@@ -39,6 +41,29 @@ const SPACE_STEPS = KIT_SPACE_STEPS;
 const RADIUS_STEPS = KIT_RADIUS_STEPS;
 const SHADOW_STEPS = KIT_SHADOW_STEPS;
 const KIT_MONEY = new Intl.NumberFormat("es-PE", { style: "currency", currency: "PEN", minimumFractionDigits: 2 });
+
+
+/* Fixtures de la navegación por tarea (§V3.17): cifras inventadas del libro de prueba de
+   la demo del 2026-09-22 donde las hay, para que el Kit muestre la escala
+   que de verdad va a tener la pantalla. */
+const kitRow = (id: string, name: string, glyph: string, amount: number, over: Partial<CategoryReadingRow> = {}) =>
+  ({ id, name, glyph, amountMinor: amount, previousToDateMinor: Math.round(amount * 0.8), budgetMinor: null, projectedMinor: amount, pendingMinor: 0, pace: "sin-presupuesto" as const, ...over });
+const KIT_CATEGORY_ROWS = [
+  kitRow("food", "Comer fuera", "🍽️", 38_000, { budgetMinor: 38_000, pace: "pasado", previousToDateMinor: 16_000 }),
+  kitRow("housing", "Alquiler", "🏠", 0, { pendingMinor: 155_000, budgetMinor: 155_000, pace: "bien", previousToDateMinor: 155_000 }),
+  kitRow("transport", "Transporte", "🚌", 6_700, { budgetMinor: 42_000, pace: "bien" }),
+  kitRow("health", "Salud", "❤️", 21_000, { budgetMinor: 34_000, pace: "se-pasara", pendingMinor: 9_000 }),
+  kitRow("subscriptions", "Suscripciones", "📺", 4_500, { pendingMinor: 4_500 }),
+  kitRow("leisure", "Salidas con amigos después del trabajo", "🎉", 12_000, { budgetMinor: 46_000, pace: "bien" }),
+  kitRow("education", "Educación", "📚", 30_000, { budgetMinor: 30_000, pace: "bien" }),
+  kitRow("other", "Otros", "•", 1_250)
+];
+const KIT_PAYMENTS: UpcomingPayment[] = [
+  { id: "p1", kind: "recurrente", sourceId: "r1", label: "Agua", date: "2026-09-20", amountMinor: 7_000, currency: "PEN", daysAway: -2, overdue: true },
+  { id: "p2", kind: "tarjeta", sourceId: "c1", label: "Visa Clásica", date: "2026-09-22", amountMinor: 3_728, currency: "PEN", daysAway: 0, overdue: false },
+  { id: "p3", kind: "tarjeta", sourceId: "c2", label: "Mastercard Platinum", date: "2026-10-01", amountMinor: 64_025, currency: "PEN", daysAway: 9, overdue: false },
+  { id: "p4", kind: "tarjeta", sourceId: "c3", label: "Visa Oro", date: "2026-10-01", amountMinor: 9_630, currency: "USD", daysAway: 9, overdue: false }
+];
 
 function Family({ id, title, note, children }: { id: string; title: string; note?: ReactNode; children: ReactNode }) {
   return (
@@ -79,6 +104,7 @@ export function Gallery({ doc }: { doc: ProfileDocument }) {
   const [kitQuery, setKitQuery] = useState("");
   const [paletteDemoOpen, setPaletteDemoOpen] = useState(false);
   const [dialogDemoOpen, setDialogDemoOpen] = useState(false);
+  const [taskDetailOpen, setTaskDetailOpen] = useState(false);
   const [toastDemoOpen, setToastDemoOpen] = useState(true);
   const [kitRailCollapsed, setKitRailCollapsed] = useState(false);
   const [kitProfiles, setKitProfiles] = useState<ProfileHubItem[]>([
@@ -259,7 +285,7 @@ export function Gallery({ doc }: { doc: ProfileDocument }) {
           <Cell label="Sobre tinta"><FtMark className="kit-mark-lg" style={{ color: "var(--color-ink-primary)" }} /></Cell>
         </Family>
 
-        <Family id="icons" title="Iconografía semántica" note="Un solo nombre funcional por icono. La app importa estas 37 funciones desde el Kit; tamaño, trazo, color y accesibilidad los decide siempre el consumidor gobernado.">
+        <Family id="icons" title="Iconografía semántica" note="Un solo nombre funcional por icono. La app importa estas {KIT_ICON_ROLES.length} funciones desde el Kit; tamaño, trazo, color y accesibilidad los decide siempre el consumidor gobernado.">
           <div className="kit-icon-grid">
             {KIT_ICON_ROLES.map(({ key, label, family, icon: Icon }) => (
               <figure className="kit-icon-specimen" key={key}>
@@ -357,6 +383,35 @@ export function Gallery({ doc }: { doc: ProfileDocument }) {
             { label: "Tiempo libre", value: 380, color: "var(--color-data-leisure)" },
             { label: "Otros", value: 300, color: "var(--color-data-other)" }
           ]} /></Cell>
+        </Family>
+
+        <Family id="task-navigation" title="Navegación por tarea" note="Contrato §V3.17 · identidad 4.0.0. Toda cifra lleva su referencia y todo bloque o fila es un botón que abre su detalle. Cardinalidad 0 · 1 · pocos · muchos.">
+          <Cell label="Bloque · referencia buena" wide><Block label="Gasto del ciclo" value="S/ 1,735.10" reference={{ direction: "down", tone: "good", text: "12% menos que al día 28 de agosto" }} onOpen={() => setTaskDetailOpen(true)} /></Cell>
+          <Cell label="Bloque · referencia mala" wide><Block label="Ingreso del ciclo" value="S/ 500.00" reference={{ direction: "down", tone: "bad", text: "S/ 2,600 menos que al día 28 de agosto" }} onOpen={() => setTaskDetailOpen(true)} /></Cell>
+          <Cell label="Bloque · sin referencia" wide><Block label="Gasto del ciclo" value="S/ 22.70" reference={{ missing: "sin ciclo anterior con qué comparar" }} onOpen={() => setTaskDetailOpen(true)} /></Cell>
+          <Cell label="Bloque · cifra larga" wide><Block label="Patrimonio neto · USD" value="USD 12,345,678.90" reference={{ direction: "flat", tone: "neutral", text: "igual que al día 28 de agosto" }} onOpen={() => setTaskDetailOpen(true)} /></Cell>
+          <Cell label="Banda de deuda" wide><DebtBand debt={{ currency: "PEN", thisMonthMinor: 90_452, nextMonthMinor: 1_600, laterMinor: 151_934, cardsMinor: 243_986, loansMinor: 0, totalMinor: 243_986 }} onOpen={() => setTaskDetailOpen(true)} /></Cell>
+          {([0, 1, 3, 8] as const).map((count) => (
+            <Cell key={count} label={`Por categoría · ${count === 0 ? "0" : count === 1 ? "1" : count === 3 ? "pocos" : "muchos"}`} wide>
+              {count === 0
+                ? <p className="lab-empty-note">Aún no hay gasto en este ciclo.</p>
+                : <ul className="task-row-list lab-full">{KIT_CATEGORY_ROWS.slice(0, count).map((row) => (
+                  <CategoryRow key={row.id} row={row} name={row.name} glyph={row.glyph} currency="PEN" scaleMinor={KIT_CATEGORY_ROWS[0].amountMinor} comparable previousLabel="al día 28 de ago." onOpen={() => setTaskDetailOpen(true)} />
+                ))}</ul>}
+            </Cell>
+          ))}
+          <Cell label="Próximos pagos" wide>
+            <ul className="task-row-list lab-full">{KIT_PAYMENTS.map((payment) => <PaymentRow key={payment.id} payment={payment} onOpen={() => setTaskDetailOpen(true)} />)}</ul>
+          </Cell>
+          <Cell label="Detalle">
+            <button type="button" className="button-secondary" onClick={() => setTaskDetailOpen(true)}>Abrir detalle</button>
+            <DetailSheet open={taskDetailOpen} title="Comer fuera" onClose={() => setTaskDetailOpen(false)}>
+              <p className="detail-conclusion">Gastaste S/ 16.00, 70% de tu gasto del ciclo.</p>
+              <ul className="task-row-list">{KIT_CATEGORY_ROWS.slice(0, 3).map((row) => (
+                <CategoryRow key={row.id} row={row} name={row.name} glyph={row.glyph} currency="PEN" scaleMinor={KIT_CATEGORY_ROWS[0].amountMinor} comparable previousLabel="al día 28 de ago." onOpen={() => undefined} />
+              ))}</ul>
+            </DetailSheet>
+          </Cell>
         </Family>
 
         <Family id="micro-data" title="Micro-primitivos" note="Piezas pequeñas embebibles en tiles y filas — nunca el color como único signo; cada una lleva alternativa textual.">

@@ -1412,15 +1412,18 @@ async function runIteration({ id, name, viewport, route = "overview", query = ""
          `accessibility-smoke`— y publicar un componente es subirlo en los
          tres: actualicé dos y éste se quedó atrás, con `qa:visual` en rojo
          cinco horas sin que nadie lo mirara. */
-      && metrics.visualKitCatalog.entries === 79 && metrics.visualKitCatalog.groups === 7
+      && metrics.visualKitCatalog.entries === 84 && metrics.visualKitCatalog.groups === 7
       && metrics.visualKitCatalog.searchNamed && metrics.visualKitCatalog.uniqueTargets >= 15
       && metrics.visualKitCatalog.specimenLinks === metrics.visualKitCatalog.entries
       && metrics.visualKitCatalog.allTargetsExist
       && metrics.visualKitCatalog.liveLinks === metrics.visualKitCatalog.entries
       && metrics.visualKitCatalog.liveTargetsValid && metrics.visualKitCatalog.liveLinksNamed),
     visualKitIconsPassed: !visualKitIconScenarios.has(name) || Boolean(metrics.visualKitIcons
-      && metrics.visualKitIcons.specimens === 40 && metrics.visualKitIcons.uniqueLabels === 40
-      && metrics.visualKitIcons.hiddenGlyphs === 40 && metrics.visualKitIcons.contained),
+      /* 47 desde el 2026-09-22 (revamp F2): siete nuevos —más, atrás, abrir,
+         las tres flechas de referencia y atención—. Candado a propósito, como
+         el del catálogo. */
+      && metrics.visualKitIcons.specimens === 47 && metrics.visualKitIcons.uniqueLabels === 47
+      && metrics.visualKitIcons.hiddenGlyphs === 47 && metrics.visualKitIcons.contained),
     visualKitProductPrimitivesPassed: !visualKitProductPrimitiveScenarios.has(name) || Boolean(metrics.visualKitProductPrimitives
       && metrics.visualKitProductPrimitives.pageIntros === 1
       && metrics.visualKitProductPrimitives.sectionHeadings === 2

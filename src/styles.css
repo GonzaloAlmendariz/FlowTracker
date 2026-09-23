@@ -48,6 +48,10 @@
   --kit-kpi-value-size: var(--text-display);
   --kit-touch-target: 44px;
   --kit-touch-bar-slot: 76px;
+  /* Contrato §V3.17: la barra de destinos mide un paso de la escalera (64 =
+     --space-10) y el detalle de escritorio 480 px (60×8, en el módulo). */
+  --kit-touch-nav-height: var(--space-10);
+  --kit-detail-panel-width: 480px;
   --kit-action-visual: 36px;
   --kit-touch-subtabs-height: 60px;
   --kit-touch-specimen-width: 390px;
@@ -5737,7 +5741,10 @@ html[data-text-zoom="high"] .dialog-actions > span { grid-column: 1; }
    especificidad —banda de página, primera de dos, el Calendario—; cada una
    deja su tamaño en `--cifra-tope` y aquí sólo se le pone techo. */
 @media (max-width: 520px) {
-  .kpi-tile, .metric { container-type: inline-size; }
+  /* `width: 100%` porque `inline-size` les quita el ancho intrínseco: dentro
+     de un contenedor que se ajusta al contenido —la celda del Kit— medían
+     cero y la cifra desaparecía. En las rejillas de la app no se notaba. */
+  .kpi-tile, .metric { container-type: inline-size; width: 100%; }
   .kpi-value, .metric > strong { --cifra-tope: var(--kit-kpi-value-size); }
   .kpi-row > .kpi-tile .kpi-value { --cifra-tope: var(--text-metric); }
   .domain-kpis:has(> :nth-child(2):last-child) > :first-child .kpi-value { --cifra-tope: var(--text-hero); }
@@ -5756,4 +5763,141 @@ html[data-text-zoom="high"] .dialog-actions > span { grid-column: 1; }
      intensidad y sus puntos (la leyenda está debajo), y el monto lo da la
      lectura del día al tocarla. El `aria-label` de la celda lo sigue diciendo. */
   .ov-cal-values { display: none; }
+}
+
+/* ============================================================================
+   Navegación por tarea — primitivas (identidad 4.0.0, contrato §V3.17)
+   Bloque, filas de categoría y de pago, banda de deuda y detalle. Todas son
+   UN botón: tocar da más. El color nunca va solo (flecha + palabra + color).
+   ========================================================================== */
+:root {
+  --tone-good-ink: var(--color-status-success);
+  --tone-bad-ink: var(--color-status-danger);
+  --tone-good-fill: var(--color-status-success);
+  --tone-bad-fill: var(--color-status-danger);
+}
+:root[data-theme="dark"] {
+  --tone-good-ink: color-mix(in srgb, var(--color-status-success) 48%, var(--color-ink-primary));
+  --tone-bad-ink: color-mix(in srgb, var(--color-status-danger) 46%, var(--color-ink-primary));
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --tone-good-ink: color-mix(in srgb, var(--color-status-success) 48%, var(--color-ink-primary));
+    --tone-bad-ink: color-mix(in srgb, var(--color-status-danger) 46%, var(--color-ink-primary));
+  }
+}
+
+.ref-line { display: inline-flex; align-items: center; gap: var(--space-1); color: var(--color-ink-muted); font: 500 var(--text-note)/1.35 var(--font-body); }
+.ref-line svg { flex: 0 0 auto; }
+.ref-line.tone-good, .pace.tone-good { color: var(--tone-good-ink); }
+.ref-line.tone-bad, .pace.tone-bad, .payment-date .tone-bad { color: var(--tone-bad-ink); }
+
+/* Bloque — §V3.17.4. La pila interna es proximidad: 8 · 4 · 12. */
+.task-block, .debt-band {
+  /* `inline-size` le quita al bloque su ancho intrínseco —es lo que permite
+     topar la cifra con `cqi`—, así que el ancho lo pone su contenedor: sin
+     este 100 %, dentro de una celda que se ajusta al contenido medía cero. */
+  container-type: inline-size;
+  width: 100%;
+  min-width: 0;
+  display: grid;
+  justify-items: start;
+  align-content: start;
+  padding: var(--space-5);
+  border: var(--border-structural);
+  border-radius: var(--radius-panel);
+  background: var(--color-surface-paper);
+  box-shadow: var(--shadow-soft);
+  color: var(--color-ink-primary);
+  text-align: start;
+  font: inherit;
+  cursor: pointer;
+  transition: border-color var(--motion-fast), box-shadow var(--motion-fast), transform var(--motion-press);
+}
+@media (hover: hover) and (pointer: fine) {
+  .task-block:hover, .debt-band:hover { border-color: var(--color-line-strong); }
+}
+.task-block:active, .debt-band:active { transform: scale(0.99); }
+.task-block-label { color: var(--color-ink-muted); font: 600 var(--text-foot) var(--font-display); letter-spacing: .06em; text-transform: uppercase; }
+.task-block-value {
+  margin-top: var(--space-2);
+  font: 620 var(--kit-kpi-value-size)/1.05 var(--font-display);
+  font-size: min(var(--kit-kpi-value-size), calc(100cqi / (var(--cifra-largo, 1) * 0.6)));
+  letter-spacing: -.03em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.task-block .ref-line, .debt-band > .ref-line { margin-top: var(--space-1); }
+.task-block-open { justify-self: end; margin-top: var(--space-3); display: inline-flex; align-items: center; gap: var(--space-1); color: var(--color-ink-muted); font: 600 var(--text-foot) var(--font-display); }
+
+/* Filas — §V3.17.4. Riel del ícono 40, riel del monto a la derecha: el borde
+   derecho de todos los montos de una lista coincide. */
+.task-row-list { margin: 0; padding: 0; list-style: none; display: grid; }
+.task-row-item { min-width: 0; }
+.task-row {
+  width: 100%;
+  min-height: var(--kit-touch-target);
+  display: grid;
+  grid-template-columns: var(--space-8) minmax(0, 1fr) auto;
+  column-gap: var(--space-3);
+  row-gap: var(--space-1);
+  align-items: center;
+  padding: var(--space-3) 0;
+  border: 0;
+  border-bottom: 1px solid var(--color-line-subtle);
+  background: transparent;
+  color: var(--color-ink-primary);
+  text-align: start;
+  font: inherit;
+  cursor: pointer;
+}
+.task-row-item:last-child > .task-row { border-bottom: 0; }
+.task-row-glyph { grid-row: 1; width: var(--space-8); height: var(--space-8); display: grid; place-items: center; border-radius: var(--radius-control); background: var(--color-surface-mist); font-size: var(--text-section); }
+.task-row-name { min-width: 0; display: grid; gap: 2px; font: 600 var(--text-body)/1.3 var(--font-display); overflow-wrap: anywhere; }
+.task-row-name small { color: var(--color-ink-muted); font: 500 var(--text-foot) var(--font-body); }
+.task-row-amount { justify-self: end; font: 620 var(--text-body) var(--font-display); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.category-bar { grid-column: 2 / -1; display: flex; height: var(--space-2); border-radius: var(--radius-round); background: color-mix(in srgb, var(--color-ink-primary) 8%, transparent); overflow: hidden; }
+.category-bar-fill { height: 100%; background: var(--color-accent-olive); border-radius: var(--radius-round); }
+.category-bar-fill.tone-good { background: var(--tone-good-fill); }
+.category-bar-fill.tone-bad { background: var(--tone-bad-fill); }
+.category-bar-pending { height: 100%; border-radius: var(--radius-round); box-shadow: inset 0 0 0 1px var(--color-ink-muted); background: transparent; }
+.task-row-meta { grid-column: 2 / -1; display: flex; flex-wrap: wrap; gap: 2px var(--space-3); color: var(--color-ink-muted); font: 500 var(--text-foot)/1.4 var(--font-body); }
+.pace { display: inline-flex; align-items: center; gap: 2px; font-weight: 600; }
+.payment-row { grid-template-columns: var(--kit-data-rail) minmax(0, 1fr) auto; }
+.payment-date { display: grid; gap: 2px; }
+.payment-date strong { font: 600 var(--text-note) var(--font-display); }
+.payment-date small { display: inline-flex; align-items: center; gap: 2px; color: var(--color-ink-muted); font: 500 var(--text-micro) var(--font-body); }
+
+/* Banda de deuda — el total y tres tercios iguales (§V3.1 MUST 3). */
+/* Etiquetas y cifras en DOS filas compartidas: «MÁS ADELANTE» ocupa dos
+   líneas a 375 px y, con una columna por tercio, su cifra bajaba y las tres
+   dejaban de leerse en el mismo riel. */
+.debt-band-parts { width: 100%; margin-top: var(--space-3); padding-top: var(--space-3); border-top: 1px solid var(--color-line-subtle); display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: auto auto; grid-auto-flow: column; column-gap: var(--space-3); row-gap: 2px; align-items: end; }
+.debt-band-parts > span { display: contents; }
+.debt-band-parts strong { align-self: start; }
+.debt-band-parts small { color: var(--color-ink-muted); font: 600 var(--text-micro) var(--font-display); letter-spacing: .04em; text-transform: uppercase; }
+.debt-band-parts strong { font: 620 var(--text-note) var(--font-display); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+
+/* Detalle — §V3.17.5. El cuerpo es el ÚNICO scroller. */
+.detail-layer { position: fixed; inset: 0; z-index: var(--kit-layer-dialog); }
+.detail-scrim { position: absolute; inset: 0; background: color-mix(in srgb, var(--color-ink-primary) 26%, transparent); }
+.detail-sheet { position: absolute; top: 0; right: 0; bottom: 0; width: min(100%, var(--kit-detail-panel-width)); display: grid; grid-template-rows: auto minmax(0, 1fr); background: var(--color-surface-canvas); box-shadow: var(--shadow-high); }
+.detail-head { min-height: var(--kit-chrome-height); display: grid; grid-template-columns: var(--kit-touch-target) minmax(0, 1fr) auto; align-items: center; gap: var(--space-2); padding: 0 var(--space-4) 0 var(--space-2); border-bottom: 1px solid var(--color-line-subtle); }
+.detail-head h2 { margin: 0; min-width: 0; font: 620 var(--text-section)/1.2 var(--font-display); overflow-wrap: anywhere; }
+.detail-head h2:focus { outline: none; }
+.detail-back { width: var(--kit-touch-target); height: var(--kit-touch-target); display: grid; place-items: center; border: 0; border-radius: var(--radius-round); background: transparent; color: var(--color-ink-primary); cursor: pointer; }
+.detail-back-phone { display: none; }
+/* La conclusión va ARRIBA de lo que la sostiene (Apple HIG Charts; brief). */
+.detail-conclusion { margin: 0; font: 600 var(--text-section)/1.35 var(--font-display); }
+.lab-empty-note { margin: 0; color: var(--color-ink-muted); font-size: var(--text-note); }
+.detail-body { min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: grid; align-content: start; gap: var(--space-5); padding: var(--space-5) var(--space-5) calc(var(--space-5) + env(safe-area-inset-bottom)); }
+
+@media (max-width: 760px) {
+  .task-block, .debt-band { padding: var(--space-4); }
+  .detail-scrim { display: none; }
+  .detail-sheet { width: 100%; height: 100dvh; box-shadow: none; }
+  .detail-head { min-height: calc(var(--kit-chrome-compact-height) + env(safe-area-inset-top)); padding-top: env(safe-area-inset-top); }
+  .detail-back-phone { display: block; }
+  .detail-back-desk { display: none; }
+  .detail-body { padding-inline: var(--space-4); }
 }
