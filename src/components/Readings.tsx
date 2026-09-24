@@ -159,7 +159,9 @@ function CashRouteReading({ ctx }: { ctx: ReadingContext }) {
     <>
       <ChartPanel className="reading-wide" title={horizon === "month" ? "Saldo y gasto del ciclo mensual" : "Ingresos y gastos"} conclusion={conclusion}
         action={<TrendRangeControl value={horizon} onChange={setHorizon} />}
-        note={<><button type="button" className="text-button" onClick={() => setTable(true)}>Ver {grain} a {grain}</button>{horizon === "month" ? "· El saldo es el de tus cuentas; el gasto cuenta las compras con tarjeta desde el día de compra." : ""}</>}>
+        note={<>{/* El botón en su propio renglón: con sus 44 px de toque metido en
+          la frase, estiraba la línea y abría un hueco en medio de la nota. */}
+          <button type="button" className="text-button chart-note-action" onClick={() => setTable(true)}>Ver {grain} a {grain}</button>{horizon === "month" ? "El saldo es el de tus cuentas; el gasto cuenta las compras con tarjeta desde el día de compra." : ""}</>}>
         {horizon === "month"
           ? <BalanceTrajectoryChart unit={ctx.unit}
               balance={[openMinor / 100, ...cash.points.map((p) => p.liquidBalanceMinor / 100)]}
