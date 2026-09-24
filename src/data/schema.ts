@@ -156,6 +156,7 @@ export const documentSchema = z.looseObject({
   householdPlan: z.array(householdPlanLine).optional().default([]),
   householdAgreements: z.array(householdAgreement).optional().default([]),
   categoryRules: z.array(z.looseObject({ id, match: z.string().min(1), type: z.enum(["income", "expense"]), categoryId: id, updatedAt: z.number() })).optional().default([]),
+  assets: z.array(z.looseObject({ id, name: z.string(), kind: z.enum(["inversion", "inmueble", "vehiculo", "otro"]), currency: z.string().min(3), valuations: z.array(z.looseObject({ date: iso, valueMinor: minor })), updatedAt: z.number() })).optional().default([]),
   preferences,
   meta: z.looseObject({ updatedAt: z.number(), schemaVersion: z.literal(SCHEMA_VERSION) })
 });

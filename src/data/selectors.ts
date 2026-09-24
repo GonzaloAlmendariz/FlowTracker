@@ -19,7 +19,8 @@ import type {
   ProfileDocument,
   RecurringRule,
   SavingsGoal,
-  CategoryRule
+  CategoryRule,
+  Asset
 } from "./model";
 import { addToTotals, splitMinor, type CurrencyTotals, type Minor } from "./money";
 import type { FinancialMonthRange } from "./dates";
@@ -3113,6 +3114,24 @@ const budgetLine = (id: string, usedMinor: Minor, budgetMinor: Minor): BudgetLin
 // Backed contributions already left their account (accountBalance subtracts the leg),
 // so adding the held amount back is NOT double counting. Earmark reservations don't
 // move money, so they never affect net worth.
+/** El valor de una inversión o un bien a una fecha: su última anotación hasta
+ *  ese día. Antes de la primera anotación no vale nada en el libro —no es que
+ *  valga cero, es que todavía no estaba— y se cuenta como 0. */
+export const assetValue = (asset: Asset, asOf?: string): Minor => {
+  let value = 0;
+  for (const valuation of asset.valuations ?? []) {
+    if (asOf != null && compareISO(valuation.date, asOf) > 0) break;
+    value = valuation.valueMinor;
+  }
+  return value;
+};
+
+export const assetsByCurrency = (doc: ProfileDocument, asOf?: string): CurrencyTotals => {
+  const totals: CurrencyTotals = {};
+  for (const asset of (doc.assets ?? []).filter(isLive)) addToTotals(totals, asset.currency, assetValue(asset, asOf));
+  return totals;
+};
+
 export const netWorthByCurrency = (doc: ProfileDocument, asOf?: string): CurrencyTotals => {
   const totals: CurrencyTotals = {};
   for (const acc of doc.accounts.filter(isLive)) addToTotals(totals, acc.currency, accountBalance(doc, acc.id, asOf));
@@ -3125,6 +3144,8 @@ export const netWorthByCurrency = (doc: ProfileDocument, asOf?: string): Currenc
   for (const loan of (doc.loans ?? []).filter(isLive)) {
     addToTotals(totals, loan.currency, -loanBalance(doc, loan.id, asOf));
   }
+  // Inversiones y bienes: por su última anotación de valor (ver `assetValue`).
+  for (const [currency, value] of Object.entries(assetsByCurrency(doc, asOf))) addToTotals(totals, currency, value);
   return totals;
 };
 
@@ -3190,6 +3211,11 @@ export const convertDocumentTo = (doc: ProfileDocument, target: string): Profile
       ...goal,
       currency: target,
       targetAmountMinor: need(goal.targetAmountMinor, goal.currency)
+    })),
+    assets: (doc.assets ?? []).map((asset) => ({
+      ...asset,
+      currency: target,
+      valuations: asset.valuations.map((valuation) => ({ ...valuation, valueMinor: need(valuation.valueMinor, asset.currency) }))
     })),
     savingsAllocations: doc.savingsAllocations.map((allocation) => ({
       ...allocation,
@@ -3259,6 +3285,7 @@ export const activeCurrencies = (doc: ProfileDocument): string[] => {
   for (const account of doc.accounts.filter(isLive)) set.add(account.currency);
   for (const card of doc.creditCards.filter(isLive)) for (const currency of cardCurrencies(card)) set.add(currency);
   for (const loan of (doc.loans ?? []).filter(isLive)) set.add(loan.currency);
+  for (const asset of (doc.assets ?? []).filter(isLive)) set.add(asset.currency);
   return [...set].sort();
 };
 
@@ -3381,7 +3408,8 @@ export const netWorthCompositionTrend = (
     .filter((loan) => isLive(loan) && loan.currency === currency)
     .reduce((sum, loan) => sum + loanBalance(doc, loan.id, asOf), 0);
   const debtMinor = cardDebtMinor + loanDebtMinor;
-  const holdingsMinor = accountMinor + backedSavingsMinor;
+  const assetMinor = assetsByCurrency(doc, asOf)[currency] ?? 0;
+  const holdingsMinor = accountMinor + backedSavingsMinor + assetMinor;
   /* Antes de que exista el primer instrumento no había un patrimonio de cero:
      no había balance. Con el libro de prueba de la demo, cuyas cuentas y tarjetas
      arrancan el 20 de setiembre, la serie dibujaba once meses planos en
@@ -3390,7 +3418,8 @@ export const netWorthCompositionTrend = (
   const primerAncla = [
     ...doc.accounts.filter((account) => isLive(account) && account.currency === currency).map((account) => account.openingAsOf),
     ...doc.creditCards.filter(isLive).map((card) => card.openingAsOf),
-    ...(doc.loans ?? []).filter((loan) => isLive(loan) && loan.currency === currency).map((loan) => loan.openingAsOf)
+    ...(doc.loans ?? []).filter((loan) => isLive(loan) && loan.currency === currency).map((loan) => loan.openingAsOf),
+    ...(doc.assets ?? []).filter((asset) => isLive(asset) && asset.currency === currency).map((asset) => asset.valuations[0]?.date)
   ].filter(Boolean).sort(compareISO)[0];
   return {
     month,
