@@ -3,20 +3,8 @@
  * en uno existente se guardan al elegirlos. Siempre sólo en este dispositivo. */
 
 import { useEffect, useId, useRef, useState } from "react";
-import { addAttachment, attachmentsOf, movementsWithAttachments, onAttachmentsChange, removeAttachment, type Attachment } from "../data/attachments";
+import { addAttachment, attachmentsOf, onAttachmentsChange, removeAttachment, type Attachment } from "../data/attachments";
 import { IconDelete } from "../visual-kit/icons";
-
-export function useAttachedIds(profileId: string): ReadonlySet<string> {
-  const [ids, setIds] = useState<ReadonlySet<string>>(() => new Set());
-  useEffect(() => {
-    let alive = true;
-    const load = () => { void movementsWithAttachments(profileId).then((next) => { if (alive) setIds(next); }); };
-    load();
-    const off = onAttachmentsChange(load);
-    return () => { alive = false; off(); };
-  }, [profileId]);
-  return ids;
-}
 
 function Thumb({ name, type, blob, onRemove }: { name: string; type: string; blob: Blob; onRemove: () => void }) {
   const [url, setUrl] = useState<string>();
