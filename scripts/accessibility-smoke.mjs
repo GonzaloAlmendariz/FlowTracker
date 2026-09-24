@@ -54,8 +54,12 @@ const profileEntryEvidence = await page.locator(".sidebar-profile-switcher, .pro
   label: button.getAttribute("aria-label"),
   profileImageLabel: button.querySelector('[role="img"]')?.getAttribute("aria-label") ?? null
 })));
+// El avatar abre el cajón (decisión decision-drawer-and-floating-add-2026-09-22):
+// una entrada cambia de espacio, la otra abre el menú; las dos nombran el activo.
 record("profile-entry-semantics", profileEntryEvidence.length === 2
-  && profileEntryEvidence.every(({ label, profileImageLabel }) => label?.startsWith("Cambiar espacio financiero. Activo:") && profileImageLabel?.startsWith("Perfil local ")), profileEntryEvidence);
+  && profileEntryEvidence.some(({ label }) => label?.startsWith("Cambiar espacio financiero. Activo:"))
+  && profileEntryEvidence.some(({ label }) => label?.startsWith("Abrir menú. Espacio activo:"))
+  && profileEntryEvidence.every(({ profileImageLabel }) => profileImageLabel?.startsWith("Perfil local ")), profileEntryEvidence);
 
 const profileHubTrigger = page.locator("#profile-hub-trigger");
 await profileHubTrigger.click();
@@ -73,8 +77,14 @@ await page.waitForFunction(() => !document.querySelector(".profile-hub"));
 const focusReturned = await page.waitForFunction(() => document.activeElement?.id === "profile-hub-trigger", null, { timeout: 2_000 })
   .then(() => true, () => false);
 record("profile-hub-focus-return", focusReturned && await profileHubTrigger.evaluate((node) => node === document.activeElement), "Escape closes the hub and returns focus to its rail trigger.");
-const redundantEmojiImages = await page.locator('.transaction-icon [role="img"], .goal-row [role="img"]').count();
-const hiddenInlineEmoji = await page.locator('.transaction-icon [aria-hidden="true"]').count();
+// Inicio ya no lista movimientos: la lista vive en Movimientos. Se mira en otra
+// pestaña del mismo contexto para no mover la página principal.
+const emojiProbe = await context.newPage();
+await emojiProbe.goto(`${baseUrl}/#movimientos/todos`, { waitUntil: "networkidle" });
+await emojiProbe.locator(".transaction-icon").first().waitFor();
+const redundantEmojiImages = await emojiProbe.locator('.transaction-icon [role="img"], .goal-row [role="img"]').count();
+const hiddenInlineEmoji = await emojiProbe.locator('.transaction-icon [aria-hidden="true"]').count();
+await emojiProbe.close();
 record("decorative-inline-emoji", redundantEmojiImages === 0 && hiddenInlineEmoji > 0, { redundantEmojiImages, hiddenInlineEmoji });
 
 const monthTrigger = page.locator(".month-label:visible").first();
@@ -103,12 +113,13 @@ await page.keyboard.press("Escape");
 await page.waitForFunction(() => document.activeElement?.classList.contains("month-label"));
 record("month-picker-focus-return", await monthTrigger.evaluate((node) => node === document.activeElement), "Escape closes the month grid and returns focus to its trigger.");
 
-record("home-professional-tabs", await page.getByRole("tab", { name: "Resumen" }).count() === 1
-  && await page.getByRole("tab", { name: "Calendario" }).count() === 1
-  && await page.locator('[role="tab"]', { hasText: "Tarjetas" }).count() === 2
+// Inicio: Resumen · Gasto · Ingreso · Calendario, en el riel y en la página.
+record("home-professional-tabs", await page.locator('[role="tab"]', { hasText: "Resumen" }).count() === 2
+  && await page.locator('[role="tab"]', { hasText: "Gasto" }).count() === 2
+  && await page.locator('[role="tab"]', { hasText: "Ingreso" }).count() === 2
   && await page.locator('[role="tab"]', { hasText: "Calendario" }).count() === 2
-  && await page.locator('[role="tab"][aria-selected="true"]', { hasText: "Tarjetas" }).count() === 2,
-"Inicio exposes synchronized Tarjetas and Calendario tabs in the rail and page tablist.");
+  && await page.locator('[role="tab"][aria-selected="true"]', { hasText: "Resumen" }).count() === 2,
+"Inicio exposes synchronized Resumen, Gasto, Ingreso and Calendario tabs in the rail and page tablist.");
 await page.getByRole("tab", { name: "Calendario" }).first().click();
 await page.getByRole("tabpanel", { name: "Inicio · Calendario" }).waitFor();
 const calendarDays = page.locator(".financial-calendar-instrument .ov-cal-day:not(.muted)");
@@ -138,7 +149,9 @@ const calendarStructure = await page.evaluate(() => ({
 record("home-calendar-professional-structure", calendarStructure.instruments === 1
   && calendarStructure.gridCells === 42
   && calendarStructure.interactiveDays >= 28
-  && calendarStructure.legends === 3
+  /* Sin leyenda a propósito: 0c77c75 (Gonzalo, 2026-09-22) — cada marca se
+     lee por su forma y su signo. */
+  && calendarStructure.legends === 0
   && calendarStructure.inspectors === 1
   && calendarStructure.selectedDays === 1
   && calendarStructure.valueDays > 0
@@ -152,7 +165,11 @@ record("home-calendar-height", overviewPaperHeights.every((item) => item.scrollH
 await page.getByRole("tab", { name: "Resumen" }).first().click();
 await page.getByRole("tabpanel", { name: "Inicio · Resumen" }).waitFor();
 
-const progressEvidence = await page.getByRole("progressbar").evaluateAll((nodes) => nodes.map((node) => ({
+// Inicio ya no dibuja barras de progreso; Plan › Presupuesto sí.
+const progressProbe = await context.newPage();
+await progressProbe.goto(`${baseUrl}/#plan/presupuesto`, { waitUntil: "networkidle" });
+await progressProbe.getByRole("progressbar").first().waitFor();
+const progressEvidence = await progressProbe.getByRole("progressbar").evaluateAll((nodes) => nodes.map((node) => ({
   label: node.getAttribute("aria-label"),
   min: Number(node.getAttribute("aria-valuemin")),
   max: Number(node.getAttribute("aria-valuemax")),
@@ -165,6 +182,7 @@ record("progress-track-semantics", progressEvidence.length > 0 && progressEviden
   && item.now >= item.min
   && item.now <= item.max
   && Boolean(item.valueText)), progressEvidence);
+await progressProbe.close();
 
 const carouselRegion = page.locator('.card-carousel[aria-roledescription="carrusel"]');
 const carouselNext = carouselRegion.locator('.carousel-arrow.down[aria-label^="Tarjeta siguiente:"]');
@@ -484,8 +502,8 @@ const preserveAccount = page.getByRole("group", { name: "Confirmar archivo de Cu
 record("account-removal-safe-focus", await preserveAccount.evaluate((node) => node === document.activeElement), "Account removal focuses the safe action before archive or deletion.");
 await preserveAccount.click();
 await page.waitForFunction(() => document.activeElement?.textContent?.trim() === "Archivar cuenta");
-await page.getByRole("button", { name: "Atrás", exact: true }).click();
 record("account-removal-return", await accountRemovalOrigin.evaluate((node) => node === document.activeElement), "Cancelling account removal returns focus to its trigger.");
+await page.getByRole("button", { name: "Atrás", exact: true }).click();
 
 await page.goto(`${baseUrl}/#credito`, { waitUntil: "networkidle" });
 await page.getByRole("button", { name: "Nueva tarjeta" }).click();
