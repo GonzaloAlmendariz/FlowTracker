@@ -242,7 +242,7 @@ export default function App() {
     const active = snapshot.registry.profiles.find((profile) => profile.id === snapshot.registry.activeProfileId);
     if (active?.kind === "shared") return;
     const today = todayISO();
-    void syncReminders(buildReminders(doc, today, "PEN", householdCashEvents), today);
+    void syncReminders(buildReminders(doc, today, "PEN", householdCashEvents, doc.preferences.dueReminderDays ?? 3), today);
   }, [doc, householdCashEvents, reminderTick, snapshot.registry]);
   const householdCategoryOptions = useMemo(
     () => (sharedProfileForCategories ? displayCategories({ ...doc, categories: store.householdCategories(sharedProfileForCategories) }) : undefined),
@@ -1320,6 +1320,12 @@ function SettingsView({ tab, document, motion, compact, theme, startDayOfMonth, 
             <Select value={String(dueReminderDays)} onChange={(value) => setDueReminderDays(Number(value))} ariaLabel="Cuándo avisar de un pago fijo"
               options={[{ value: "0", label: "El mismo día" }, { value: "1", label: "1 día antes" }, { value: "3", label: "3 días antes" }, { value: "7", label: "1 semana antes" }, { value: "-1", label: "No avisar" }]} />
           </SettingRow>
+          {/* Lo mismo, también con la app CERRADA: notificaciones del sistema
+              en este aparato (el permiso es del navegador, no del perfil).
+              Sólo en un libro personal: la casa no cobra sueldo ni tiene tarjetas. */}
+          {profiles.find((profile) => profile.id === activeProfileId)?.kind !== "shared" && (
+            <RemindersSetting disabled={dueReminderDays < 0} onChanged={() => window.dispatchEvent(new Event("flowtracker:reminders"))} />
+          )}
         </section>
       </div>}
       {tab === "perfiles" && <div className="settings-main">
@@ -1380,15 +1386,6 @@ function SettingsView({ tab, document, motion, compact, theme, startDayOfMonth, 
               con dos claves distintas, y verlos juntos es lo que deja clara la
               diferencia entre conectar TU teléfono y compartir el libro. */}
           <HouseholdSyncSettings profile={profiles.find((profile) => profile.id === activeProfileId)} document={document} profiles={profiles} />
-          {/* Los avisos son de ESTE aparato, como el teléfono conectado: el
-              permiso de notificaciones lo da el navegador, no el perfil. Sólo
-              en un libro personal: la casa no cobra sueldo ni tiene tarjetas. */}
-          {profiles.find((profile) => profile.id === activeProfileId)?.kind !== "shared" && (
-            <section className="paper-section route-surface settings-section">
-              <SectionHeading eyebrow="AVISOS" title="Lo que vence" />
-              <RemindersSetting onChanged={() => window.dispatchEvent(new Event("flowtracker:reminders"))} />
-            </section>
-          )}
           <DataResilienceWorkspace
             onExport={onExport}
             onExportEverything={onExportEverything}

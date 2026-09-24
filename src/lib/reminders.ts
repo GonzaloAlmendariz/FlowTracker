@@ -33,31 +33,41 @@ export const buildReminders = (
   doc: ProfileDocument,
   today: string,
   currency = "PEN",
-  extraEvents: KnownCashEvent[] = []
+  extraEvents: KnownCashEvent[] = [],
+  /** La anticipación que la persona eligió en Ajustes › Apariencia › Avisos
+   *  para lo fijo y el abono a la casa (`dueReminderDays`): 0 el mismo día,
+   *  1/3/7 antes, −1 no avisar. La misma que usa el aviso al abrir la app. */
+  leadDays = 3
 ): Reminder[] => {
+  const ahead = (date: string) => { const when = addDays(date, -Math.max(0, leadDays)); return compareISO(when, today) < 0 ? today : when; };
   const m = (minor: number) => formatMoney(minor, currency);
   const out: Reminder[] = [];
   const forecast = knownCashForecast(doc, today, HORIZON_DAYS, currency, extraEvents);
 
-  // Tarjetas y abono a la casa: la víspera, para que haya tiempo de pagar.
+  // Tarjetas: la víspera. El abono a la casa: con la anticipación elegida.
   for (const event of forecast.events) {
     if (event.overdue) continue;
     if (event.kind !== "cardDue" && event.kind !== "houseContribution") continue;
-    const when = addDays(event.date, -1);
+    if (event.kind === "houseContribution" && leadDays < 0) continue;
+    const when = event.kind === "cardDue" ? addDays(event.date, -1) : ahead(event.date);
+    // Relativo al día en que llega el aviso, no a hoy.
+    const daysAway = daysBetween(compareISO(when, today) < 0 ? today : when, event.date);
     out.push({
       id: `${event.id}:vispera`,
       date: compareISO(when, today) < 0 ? today : when,
-      title: event.kind === "cardDue" ? `${event.label}: vence ${event.date === today ? "hoy" : "mañana"}` : `${event.label}: ${event.date === today ? "hoy" : "mañana"}`,
+      title: event.kind === "cardDue"
+        ? `${event.label}: vence ${event.date === today ? "hoy" : "mañana"}`
+        : `${event.label}: ${daysAway <= 0 ? "hoy" : daysAway === 1 ? "mañana" : `el ${dayMonthLabel(event.date)}`}`,
       body: `${m(event.amountMinor)} el ${dayMonthLabel(event.date)}.`
     });
   }
 
-  // Gastos fijos: el día que vencen, y si se atrasan, una vez más al día siguiente.
-  for (const due of upcomingDues(doc, today, HORIZON_DAYS)) {
+  // Gastos fijos: con la anticipación elegida, y hoy si ya se atrasaron.
+  for (const due of leadDays < 0 ? [] : upcomingDues(doc, today, HORIZON_DAYS)) {
     out.push({
       id: `due:${due.ruleId}:${due.dueOn}`,
-      date: due.overdue ? today : due.dueOn,
-      title: due.overdue ? `${due.label}: sin registrar` : `${due.label}: vence hoy`,
+      date: due.overdue ? today : ahead(due.dueOn),
+      title: due.overdue ? `${due.label}: sin registrar` : `${due.label}: vence ${leadDays === 0 ? "hoy" : `el ${dayMonthLabel(due.dueOn)}`}`,
       body: due.overdue
         ? `Venció el ${dayMonthLabel(due.dueOn)} (${m(due.amountMinor)}). Regístralo u omite la fecha en Plan › Fijos.`
         : `${m(due.amountMinor)}. Regístralo en Plan › Fijos cuando lo pagues.`
@@ -146,11 +156,12 @@ export async function syncReminders(reminders: Reminder[], today: string): Promi
     await idb("readwrite", (store) => store.put(reminders, "agenda"));
     const shown = new Set<string>((await idb<string[]>("readonly", (store) => store.get("shown"))) ?? []);
     const registration = await navigator.serviceWorker.ready;
+    /* Con la app abierta, lo de hoy ya lo dice el aviso dentro de la app
+       (`lib/dueReminder`): aquí sólo se da por visto, para que el service
+       worker no lo repita más tarde. Las notificaciones del sistema son para
+       cuando la app está cerrada. */
     const due = reminders.filter((reminder) => compareISO(reminder.date, today) <= 0 && !shown.has(reminder.id));
-    for (const reminder of due) {
-      await registration.showNotification(reminder.title, { body: reminder.body, tag: reminder.id, icon: "/icons/ft-192.png", data: { url: "/#inicio/resumen" } });
-      shown.add(reminder.id);
-    }
+    for (const reminder of due) shown.add(reminder.id);
     // Se guardan los últimos 200: basta para no repetir, sin crecer para siempre.
     await idb("readwrite", (store) => store.put([...shown].slice(-200), "shown"));
     const periodic = (registration as ServiceWorkerRegistration & { periodicSync?: { register: (tag: string, options: { minInterval: number }) => Promise<void> } }).periodicSync;
