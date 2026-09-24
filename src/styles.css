@@ -7206,3 +7206,6 @@ html[data-text-zoom="high"] .dialog-actions > span { grid-column: 1; }
 /* «Restablecer datos locales» iba como píldora suelta a lo ancho: toma el radio
    de las tarjetas, como la superficie aparte que es. */
 .danger-row { border-radius: var(--radius-card); }
+/* La conclusión de una hoja de detalle, igual que la de un gráfico (T3): arriba
+   y primero, pero como texto; el título de la hoja ya pesa 650. */
+.detail-conclusion { font-weight: 540; line-height: 1.4; }
