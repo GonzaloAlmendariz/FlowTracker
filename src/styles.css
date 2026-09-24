@@ -6836,3 +6836,16 @@ html[data-text-zoom="high"] .dialog-actions > span { grid-column: 1; }
   .category-plan-row.goal-row > .goal-pace { grid-column: 2 / -1; grid-row: 3; }
   .category-plan-row.goal-row > .goal-row-actions { grid-column: 2 / -1; grid-row: 4; justify-content: flex-start; }
 }
+
+/* Ajustes en el teléfono. La sección de papel conservaba 24 px de margen
+   interior mientras el panel de al lado ya iba a --space-4 (Harmony §V3.17.4):
+   dos bordes de texto distintos en la misma columna. Y las filas de ajuste no
+   tenían aire vertical: al partirse el título en dos renglones («Tipo de cambio
+   / manual») el texto tocaba los filetes de arriba y de abajo. */
+@media (max-width: 760px) {
+  .paper-section.route-surface { padding: var(--space-4); }
+  .setting-row { padding-block: var(--space-3); }
+}
+/* El filete de la última fila caía justo encima del borde de la sección:
+   dos líneas paralelas a 16 px, la de abajo sin nada que separar. */
+.settings-section > .setting-row:last-child { border-bottom: 0; }
