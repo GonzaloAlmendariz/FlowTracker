@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
 import type { IconOverview } from "../visual-kit/icons";
 import { IconAdd, IconCollapseRail, IconExpandRail, IconExport, IconSearch } from "../visual-kit/icons";
 import { FtMark } from "./Brand";
@@ -225,8 +225,10 @@ export function MobileTabBar({ items, preview = false }: MobileTabBarProps) {
     };
   }, [preview]);
 
+  const activeIndex = items.findIndex((item) => item.current);
   return (
-    <nav className={`bottom-nav touch-nav ${preview ? "kit-touch-bar-preview" : ""}`.trim()} aria-label={preview ? "Espécimen de la barra táctil" : "Navegación del teléfono"}>
+    <nav className={`bottom-nav touch-nav ${preview ? "kit-touch-bar-preview" : ""}`.trim()} aria-label={preview ? "Espécimen de la barra táctil" : "Navegación del teléfono"}
+      data-active={activeIndex < 0 ? "none" : undefined} style={{ "--nav-index": Math.max(activeIndex, 0) } as CSSProperties}>
       {items.map((item) => {
         const Icon = item.icon;
         return (

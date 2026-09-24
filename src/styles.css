@@ -6547,30 +6547,56 @@ html[data-text-zoom="high"] .dialog-actions > span { grid-column: 1; }
 .nav-drawer-theme button { min-height: var(--kit-touch-target); padding: 0 var(--space-3); border: 0; border-radius: var(--radius-round); background: transparent; color: var(--color-ink-muted); font: 600 var(--text-foot) var(--font-display); cursor: pointer; }
 .nav-drawer-theme button.is-on { background: var(--color-surface-olive-tint); color: var(--color-ink-primary); }
 
-/* ---- Barra inferior de borde a borde (Gonzalo, 2026-09-22) ------------------------
-   «Debe ocupar todo el ancho como una página profesional, con los íconos un poco
-   más claros y líneas divisorias entre ellos.» La cápsula flotante deja de
-   flotar: la barra se apoya en el borde inferior, ocupa el ancho entero y
-   reserva el área segura del iPhone debajo de sus íconos. */
+/* ---- Barra inferior: cápsula flotante (Gonzalo, 2026-09-25) ------------------------
+   Antes (2026-09-22) era de borde a borde con líneas divisorias. Con la barra
+   de Facebook de referencia: «a la app le falta algo más de elegancia en la UI…
+   y fluidez en el movimiento». Vuelve a flotar como cápsula, sin divisorias, y
+   el activo es UNA píldora que se desliza de destino en destino (`--nav-index`
+   lo pone ShellPrimitives), en vez de encenderse y apagarse en su sitio. */
 @media (max-width: 760px) {
   .bottom-nav.touch-nav {
-    left: 0;
-    right: 0;
-    bottom: var(--visual-bottom, 0px);
-    height: calc(var(--kit-touch-nav-height) + env(safe-area-inset-bottom));
-    padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
-    border: 0;
-    border-top: 1px solid var(--material-border);
-    border-radius: 0;
-    box-shadow: 0 -1px 0 color-mix(in srgb, var(--color-ink-primary) 4%, transparent);
-    background: color-mix(in srgb, var(--color-surface-paper) 94%, transparent);
-    -webkit-backdrop-filter: blur(18px) saturate(1.4);
-    backdrop-filter: blur(18px) saturate(1.4);
+    --nav-pad: var(--space-2);
+    left: max(var(--space-3), env(safe-area-inset-left));
+    right: max(var(--space-3), env(safe-area-inset-right));
+    bottom: calc(max(var(--space-3), env(safe-area-inset-bottom)) + var(--visual-bottom, 0px));
+    height: var(--kit-touch-nav-height);
+    padding: 0 var(--nav-pad);
+    border: 1px solid color-mix(in srgb, var(--color-ink-primary) 7%, transparent);
+    border-radius: var(--radius-round);
+    background: color-mix(in srgb, var(--color-surface-paper) 96%, transparent);
+    box-shadow: 0 1px 2px color-mix(in srgb, var(--color-ink-primary) 6%, transparent), 0 10px 30px -8px color-mix(in srgb, var(--color-ink-primary) 22%, transparent);
+    -webkit-backdrop-filter: blur(20px) saturate(1.5);
+    backdrop-filter: blur(20px) saturate(1.5);
   }
-  .bottom-nav.touch-nav a { position: relative; height: var(--kit-touch-nav-height); border-radius: 0; color: color-mix(in srgb, var(--color-ink-primary) 78%, var(--color-ink-muted)); }
-  .bottom-nav.touch-nav a + a::before { content: ""; position: absolute; left: 0; top: 30%; bottom: 30%; width: 1px; background: var(--color-line-subtle); }
-  .bottom-nav.touch-nav a.current { color: var(--color-ink-primary); }
-  .floating-add { bottom: calc(env(safe-area-inset-bottom) + var(--visual-bottom, 0px) + var(--kit-touch-nav-height) + var(--space-4)); }
+  /* La píldora activa: una sola, que viaja. */
+  .bottom-nav.touch-nav::before {
+    content: "";
+    position: absolute;
+    top: 50%;
+    left: var(--nav-pad);
+    width: calc((100% - 2 * var(--nav-pad)) / 4);
+    height: calc(var(--kit-touch-nav-height) - 2 * var(--space-2));
+    border-radius: var(--radius-round);
+    background: var(--color-surface-olive-tint);
+    transform: translate(calc(var(--nav-index, 0) * 100%), -50%);
+    transition: transform 420ms cubic-bezier(.32, 1.28, .5, 1);
+    pointer-events: none;
+  }
+  .bottom-nav.touch-nav[data-active="none"]::before { opacity: 0; }
+  :root[data-theme="dark"] .bottom-nav.touch-nav::before { background: color-mix(in srgb, var(--color-accent-olive) 22%, transparent); }
+  .bottom-nav.touch-nav a { position: relative; z-index: 1; height: var(--kit-touch-nav-height); border-radius: var(--radius-round); color: color-mix(in srgb, var(--color-ink-primary) 70%, var(--color-ink-muted)); -webkit-tap-highlight-color: transparent; }
+  .bottom-nav.touch-nav a .touch-nav-indicator,
+  .bottom-nav.touch-nav a.current .touch-nav-indicator { background: transparent; box-shadow: none; transition: transform 220ms cubic-bezier(.2, .8, .2, 1), color 220ms ease; }
+  .bottom-nav.touch-nav a.current { color: var(--color-accent-olive); }
+  :root[data-theme="dark"] .bottom-nav.touch-nav a.current { color: var(--color-ink-primary); }
+  .bottom-nav.touch-nav a:active .touch-nav-indicator { transform: scale(.88); }
+  .bottom-nav.touch-nav a.current .touch-nav-indicator svg { animation: touch-nav-pop 380ms cubic-bezier(.32, 1.28, .5, 1); }
+  @keyframes touch-nav-pop { 0% { transform: scale(.82); } 100% { transform: scale(1); } }
+  .floating-add { bottom: calc(max(var(--space-3), env(safe-area-inset-bottom)) + var(--visual-bottom, 0px) + var(--kit-touch-nav-height) + var(--space-3)); }
+}
+@media (max-width: 760px) and (prefers-reduced-motion: reduce) {
+  .bottom-nav.touch-nav::before { transition: none; }
+  .bottom-nav.touch-nav a.current .touch-nav-indicator svg { animation: none; }
 }
 
 /* ---- Lecturas: los gráficos en su pantalla (revamp F7) ------------------------------ */
