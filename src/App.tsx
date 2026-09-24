@@ -9,7 +9,6 @@ import {
   IconOutflow,
   IconOverview,
   IconTheme,
-  IconMotion,
   IconPeriod,
   IconPlan,
   IconRecurring,
@@ -325,8 +324,6 @@ export default function App() {
     if (!saved) setToast({ message: store.getSnapshot().notice?.message ?? "No se pudo guardar la preferencia.", tone: "error" });
     return saved;
   }, []);
-  const setMotion = useCallback((value: boolean) => savePreference("motion", value), [savePreference]);
-  const setCompact = useCallback((value: boolean) => savePreference("compact", value), [savePreference]);
   const setDueReminderDays = useCallback((value: number) => savePreference("dueReminderDays", value), [savePreference]);
   const setTheme = useCallback((value: "light" | "dark") => savePreference("theme", value), [savePreference]);
   // Manual, dated FX (ADR-0003): the user states the rate, the app never fetches one.
@@ -952,7 +949,7 @@ export default function App() {
             {route === "cuentas" && <><AccountsView tab={subTab} doc={doc} profile={snapshot.registry.profiles.find((profile) => profile.id === snapshot.registry.activeProfileId)} profiles={snapshot.registry.profiles} household={ownHousehold} />{subTab !== "medios" && !isSharedProfile && <AssetsPanel doc={doc} onNotify={(message, undo) => setToast(undo ? { message, action: { label: "Deshacer", run: () => undoLast() } } : { message })} />}{subTab !== "medios" && <AccountReadings ctx={readingCtx} />}</>}
             {route === "tarjetas" && subTab === "evolucion" && <DebtReadings ctx={readingCtx} />}
             {route === "tarjetas" && subTab !== "evolucion" && <CreditView doc={doc} tab={CREDIT_TAB[subTab] ?? "resumen"} shared={householdMembers.length > 0} monthKey={monthKey} members={householdMembers} />}
-            {route === "settings" && <SettingsView tab={subTab} document={doc} motion={motion} compact={compact} theme={theme} startDayOfMonth={startDayOfMonth} manualFxRate={doc.preferences.manualFxRate} setManualFxRate={setManualFxRate} currencies={activeCurrencies(doc)} currencyView={doc.preferences.combinedCurrencyView ? "__combined__" : doc.preferences.preferredCurrency ?? activeProfileCurrency} setCurrencyView={setCurrencyView} canCombine={Boolean(doc.preferences.manualFxRate)} setTheme={setTheme} setMotion={setMotion} setCompact={setCompact} dueReminderDays={doc.preferences.dueReminderDays ?? 3} setDueReminderDays={setDueReminderDays} setStartDayOfMonth={setStartDayOfMonth} onExport={exportBackup} onExportEverything={exportEverything} onRestoreEverything={restoreEverything} onRestore={restoreBackup} onReset={() => { const reset = store.resetActiveToSeed(); setToast({ message: reset ? "Datos y preferencias restablecidos al conjunto inicial." : store.getSnapshot().notice?.message ?? "No se pudieron restablecer los datos.", tone: reset ? "success" : "error" }); return reset; }} profiles={snapshot.registry.profiles} activeProfileId={snapshot.registry.activeProfileId} />}
+            {route === "settings" && <SettingsView tab={subTab} document={doc} theme={theme} startDayOfMonth={startDayOfMonth} manualFxRate={doc.preferences.manualFxRate} setManualFxRate={setManualFxRate} currencies={activeCurrencies(doc)} currencyView={doc.preferences.combinedCurrencyView ? "__combined__" : doc.preferences.preferredCurrency ?? activeProfileCurrency} setCurrencyView={setCurrencyView} canCombine={Boolean(doc.preferences.manualFxRate)} setTheme={setTheme} dueReminderDays={doc.preferences.dueReminderDays ?? 3} setDueReminderDays={setDueReminderDays} setStartDayOfMonth={setStartDayOfMonth} onExport={exportBackup} onExportEverything={exportEverything} onRestoreEverything={restoreEverything} onRestore={restoreBackup} onReset={() => { const reset = store.resetActiveToSeed(); setToast({ message: reset ? "Datos y preferencias restablecidos al conjunto inicial." : store.getSnapshot().notice?.message ?? "No se pudieron restablecer los datos.", tone: reset ? "success" : "error" }); return reset; }} profiles={snapshot.registry.profiles} activeProfileId={snapshot.registry.activeProfileId} />}
           </fx.div>
         )}
       </main>
@@ -1293,23 +1290,11 @@ function ExchangeRateRow({ rate, onChange }: { rate?: ManualFxRate; onChange: (r
   );
 }
 
-function SettingsView({ tab, document, motion, compact, theme, startDayOfMonth, manualFxRate, setManualFxRate, currencies, currencyView, setCurrencyView, canCombine, setTheme, setMotion, setCompact, dueReminderDays, setDueReminderDays, setStartDayOfMonth, onExport, onExportEverything, onRestoreEverything, onRestore, onReset, profiles, activeProfileId }: { tab: string; document: ProfileDocument; motion: boolean; compact: boolean; theme: "light" | "dark"; startDayOfMonth: number; manualFxRate?: ManualFxRate; setManualFxRate: (rate: ManualFxRate | undefined) => void; currencies: string[]; currencyView: string; setCurrencyView: (value: string) => void; canCombine: boolean; setTheme: (value: "light" | "dark") => void; setMotion: (value: boolean) => void; setCompact: (value: boolean) => void; dueReminderDays: number; setDueReminderDays: (value: number) => void; setStartDayOfMonth: (value: number) => void; onExport: () => void; onExportEverything: () => void; onRestoreEverything: (file: File) => void; onRestore: (data: ProfileDocument) => boolean; onReset: () => boolean; profiles: Profile[]; activeProfileId: string }) {
+function SettingsView({ tab, document, theme, startDayOfMonth, manualFxRate, setManualFxRate, currencies, currencyView, setCurrencyView, canCombine, setTheme, dueReminderDays, setDueReminderDays, setStartDayOfMonth, onExport, onExportEverything, onRestoreEverything, onRestore, onReset, profiles, activeProfileId }: { tab: string; document: ProfileDocument; theme: "light" | "dark"; startDayOfMonth: number; manualFxRate?: ManualFxRate; setManualFxRate: (rate: ManualFxRate | undefined) => void; currencies: string[]; currencyView: string; setCurrencyView: (value: string) => void; canCombine: boolean; setTheme: (value: "light" | "dark") => void; dueReminderDays: number; setDueReminderDays: (value: number) => void; setStartDayOfMonth: (value: number) => void; onExport: () => void; onExportEverything: () => void; onRestoreEverything: (file: File) => void; onRestore: (data: ProfileDocument) => boolean; onReset: () => boolean; profiles: Profile[]; activeProfileId: string }) {
   /* Con cuenta hay dónde alojar un espacio compartido; sin ella, invitar no
      tendría a qué apuntar, así que el botón ni siquiera aparece. */
   const estadoCuenta = useSyncExternalStore(account.subscribe, account.getSnapshot, account.getSnapshot);
   const cuentaActiva = estadoCuenta.phase !== "anonymous";
-  /* La preferencia del SISTEMA, en vivo: `useMotionReduced` ya la respeta en
-     todo el árbol, y esta pantalla necesita saberla para no afirmar lo
-     contrario. Se escucha el cambio porque se puede activar sin recargar. */
-  const systemReducedMotion = useSyncExternalStore(
-    (onChange) => {
-      const query = window.matchMedia("(prefers-reduced-motion: reduce)");
-      query.addEventListener("change", onChange);
-      return () => query.removeEventListener("change", onChange);
-    },
-    () => window.matchMedia("(prefers-reduced-motion: reduce)").matches,
-    () => false
-  );
   const previewKey = financialMonthKeyOf(todayISO(), startDayOfMonth);
   const previewRange = financialMonthRange(previewKey, startDayOfMonth);
   /* El mismo rango que dibuja el selector de mes, con el mismo formato. Aquí

@@ -9,7 +9,6 @@ import {
   verifyAndDecryptWorkspaceEvent
 } from "../../collaboration/crypto";
 import { base64UrlToBytes, bytesToBase64Url, randomBase64Url } from "../../collaboration/encoding";
-import { deserializeCheckpoint, ingestVerifiedEvents, serializeCheckpoint } from "../../collaboration/eventLog";
 import type { CollaborationDirectory, EncryptedWorkspaceEvent, VerifiedWorkspaceEvent } from "../../collaboration/model";
 import { CloudflareD1Transport, RelayHttpError } from "../../collaboration/cloudflareTransport";
 import type { RemoteCommit, SyncReplicaPersistence, SyncReplicaState } from "../../collaboration/syncEngine";

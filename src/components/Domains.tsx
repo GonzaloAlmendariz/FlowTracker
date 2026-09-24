@@ -173,7 +173,7 @@ export function AccountsView({ doc, profile, profiles = [], household, tab = "re
           to its members — Σ positions = joint account + cash box — so its own net worth
           is zero by construction, and a rising trend on it would read as the house
           getting richer when it is only holding more of theirs. */}
-      {netWorth.map((n, i) => {
+      {netWorth.map((n) => {
         /* Sólo los meses con registros: antes del primero no había un
            patrimonio de cero, no había balance (ver `observed`). */
         const seen = netWorthCompositionTrend(doc, currentCycle, 6, n.currency).filter((point) => point.observed);

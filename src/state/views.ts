@@ -13,7 +13,6 @@ import { dueDateForClose, lastStatementClose, cardOpeningDebtForCurrency,
   movementsBeforeOpening,
   availableCredit,
   availableReal,
-  balancesByCurrency,
   cardCurrencies,
   cardDebt,
   cardDebtInLineCurrency,
@@ -28,7 +27,6 @@ import { dueDateForClose, lastStatementClose, cardOpeningDebtForCurrency,
   nextStatementAccruing,
   overcommittedSavings,
   goalProgress,
-  totals,
   utilization,
   statementCloseOf
 } from "../data/selectors";
@@ -755,25 +753,6 @@ export const overcommitViews = (doc: ProfileDocument): OvercommitView[] =>
       realLabel: formatMoney(o.realBalanceMinor, currency)
     };
   });
-
-// ---- Análisis (accrual vs cash) ------------------------------------------------
-
-export interface AccrualCashView {
-  currency: string;
-  accrualLabel: string;
-  cashLabel: string;
-  incomeLabel: string;
-}
-export const accrualVsCash = (doc: ProfileDocument, monthKey: string): AccrualCashView[] => {
-  const t = totals(doc, monthKey);
-  const currencies = new Set([...Object.keys(t.expenseAccrualMinor), ...Object.keys(t.cashOutMinor), ...Object.keys(t.incomeMinor)]);
-  return [...currencies].map((currency) => ({
-    currency,
-    accrualLabel: formatMoney(t.expenseAccrualMinor[currency] ?? 0, currency),
-    cashLabel: formatMoney(t.cashOutMinor[currency] ?? 0, currency),
-    incomeLabel: formatMoney(t.incomeMinor[currency] ?? 0, currency)
-  }));
-};
 
 /** Una vez por versión del documento (ver `data/memo`). */
 export const accountViews = memoByDoc(computeAccountViews);

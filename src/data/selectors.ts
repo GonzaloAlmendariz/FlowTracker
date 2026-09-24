@@ -265,7 +265,7 @@ export interface CardCharge {
   installment?: { index: number; count: number };
 }
 
-const chargeLabelOf = (doc: ProfileDocument, m: ExpenseMovement, catName: Map<string, string>): string =>
+const chargeLabelOf = (_doc: ProfileDocument, m: ExpenseMovement, catName: Map<string, string>): string =>
   m.note?.trim() || catName.get(m.categoryId) || "Consumo";
 
 // Every billable line of a card, in billing order. The single source of truth for the

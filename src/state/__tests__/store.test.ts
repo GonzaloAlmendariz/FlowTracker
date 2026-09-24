@@ -626,7 +626,7 @@ describe("household advance", () => {
    * Medido en el navegador el 2026-09-19: el gasto de la casa pagado con débito era
    * IMPOSIBLE de registrar, con «La categoría no existe o está archivada». */
   it("acepta una categoría que sólo existe en el libro de la casa", () => {
-    const { store, mine, casa, myAccount, casaCategory } = setup();
+    const { store, mine, casa, myAccount } = setup();
     expect(store.switchProfile(casa)).toBe(true);
     expect(store.upsertCategory({ name: "Antonia", colorRole: "other", iconKey: "other" })).toBe(true);
     const houseOnly = store.getSnapshot().document.categories.find((c) => c.name === "Antonia")!.id;
@@ -643,7 +643,7 @@ describe("household advance", () => {
    * mi perfil, y manda ese id como categoría de la casa. Si la casa tiene las suyas,
    * el id no existe allí y el adelanto entero se rechaza. */
   it("una categoría que existe SÓLO en mi libro no puede clasificar el gasto de la casa", () => {
-    const { store, mine, casa, myAccount, casaCategory } = setup();
+    const { store, mine, casa, myAccount } = setup();
     expect(store.upsertCategory({ name: "Mi hobby", colorRole: "other", iconKey: "other" })).toBe(true);
     const mineOnly = store.getSnapshot().document.categories.find((c) => c.name === "Mi hobby")!.id;
     expect(store.switchProfile(casa)).toBe(true);
@@ -767,7 +767,7 @@ describe("household advance", () => {
   });
 
   it("rechaza una categoría que no existe en NINGUNO de los dos libros", () => {
-    const { store, mine, casa, myAccount, casaCategory } = setup();
+    const { store, mine, casa, myAccount } = setup();
 
     expect(store.addHouseholdAdvance({
       sharedProfileId: casa, payerProfileId: mine, amountMinor: 8_800, date: "2026-09-10",
