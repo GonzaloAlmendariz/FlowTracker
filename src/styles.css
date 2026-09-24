@@ -6807,3 +6807,32 @@ html[data-text-zoom="high"] .dialog-actions > span { grid-column: 1; }
    de borde a borde es para las filas de filtros que se deslizan. */
 .panel-form .scope-chips { margin-inline: 0; padding-inline: 2px; }
 .panel-form .scope-chips.rule-when { padding: 0; }
+
+/* Fila de meta en el teléfono. La rejilla de `.category-plan-row` sólo sabe
+   colocar anillo, texto, barra, cifra y UN botón; la meta trae además el
+   ritmo y TRES acciones, que caían en la columna de 44 px del botón: el
+   nombre se partía palabra por palabra («Fondo / de / emergencia») y los
+   tres botones quedaban apilados en vertical (Plan › Metas a 390). Aquí la
+   fila se reparte en renglones: anillo + nombre a todo el ancho, barra con su
+   cifra al lado, ritmo y las
+   acciones en línea al pie, alineadas con el texto. */
+.goal-row-actions { display: flex; gap: var(--space-1); justify-content: flex-end; }
+/* En escritorio igual: las tres acciones iban a la columna de 32 px pensada
+   para UN botón, desbordaban hacia la izquierda y quedaban cortadas contra el
+   borde del panel. Cada pieza tiene su pista declarada. */
+.category-plan-row.goal-row { grid-template-columns: var(--space-8) minmax(0, 1.4fr) minmax(0, 1fr) auto auto; row-gap: var(--space-1); padding-block: var(--space-4); }
+.category-plan-row.goal-row > .goal-ring { grid-column: 1; grid-row: 1 / span 2; align-self: start; }
+.category-plan-row.goal-row > div:nth-child(2) { grid-column: 2; grid-row: 1; }
+.category-plan-row.goal-row > .budget-track { grid-column: 3; grid-row: 1; margin: 0; }
+.category-plan-row.goal-row > strong { grid-column: 4; grid-row: 1; }
+.category-plan-row.goal-row > .goal-row-actions { grid-column: 5; grid-row: 1; }
+.category-plan-row.goal-row > .goal-pace { grid-column: 2 / -1; grid-row: 2; }
+@media (max-width: 760px) {
+  .category-plan-row.goal-row { grid-template-columns: var(--space-8) minmax(0, 1fr) auto; row-gap: var(--space-2); }
+  .category-plan-row.goal-row > .goal-ring { grid-column: 1; grid-row: 1; }
+  .category-plan-row.goal-row > div:nth-child(2) { grid-column: 2 / -1; grid-row: 1; }
+  .category-plan-row.goal-row > .budget-track { grid-column: 2; grid-row: 2; margin: 0; }
+  .category-plan-row.goal-row > strong { grid-column: 3; grid-row: 2; }
+  .category-plan-row.goal-row > .goal-pace { grid-column: 2 / -1; grid-row: 3; }
+  .category-plan-row.goal-row > .goal-row-actions { grid-column: 2 / -1; grid-row: 4; justify-content: flex-start; }
+}
