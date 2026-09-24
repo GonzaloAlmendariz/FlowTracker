@@ -1466,6 +1466,29 @@ describe("desde el libro personal se ve para qué casa fue y de qué tipo", () =
   });
 });
 
+// «Llegó el sueldo»: sin confirmar el ingreso, la proyección lo volvía a sumar en su
+// fecha aunque ya hubiera entrado.
+describe("confirmar un ingreso fijo", () => {
+  it("registra el cobro atado a la regla y deja de preguntarlo", () => {
+    const store = freshStore();
+    const doc = store.getSnapshot().document;
+    const account = doc.accounts[0]!.id;
+    const source = doc.incomeSources[0]!.id;
+    expect(store.upsertRecurringRule({
+      type: "income", label: "Sueldo", amountMinor: 310_000, cadence: "monthly", dueDay: 30,
+      startDate: "2026-09-01", accountId: account, sourceId: source
+    })).toBe(true);
+    const rule = store.getSnapshot().document.recurringRules.find((r) => r.label === "Sueldo")!;
+    expect(upcomingDues(store.getSnapshot().document, "2026-09-28", 7, 3, "income").some((due) => due.ruleId === rule.id)).toBe(true);
+
+    expect(store.postRecurrence({ ruleId: rule.id, date: "2026-09-28", amountMinor: 305_000 })).toBe(true);
+
+    const posted = store.getSnapshot().document.movements.find((m) => m.kind === "income" && m.recurringRuleId === rule.id);
+    expect(posted).toMatchObject({ amountMinor: 305_000, accountId: account, sourceId: source });
+    expect(upcomingDues(store.getSnapshot().document, "2026-09-28", 7, 3, "income").some((due) => due.ruleId === rule.id)).toBe(false);
+  });
+});
+
 // Su punto 5: cerrar el círculo de las recurrencias. La app PROPONE, una persona
 // confirma. Le di las implicancias de que posteara sola y ésta es la mitad segura.
 describe("registrar un vencimiento previsto", () => {

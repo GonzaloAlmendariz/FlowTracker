@@ -610,31 +610,46 @@ export class FlowStore {
     const doc = this.snapshot.document;
     const rule = doc.recurringRules.find((candidate) => candidate.id === input.ruleId && candidate.deletedAt == null);
     if (!rule) return this.reject("Esa regla ya no existe.");
-    if (rule.type !== "expense") return this.reject("Por ahora solo se registran así los gastos previstos.");
-    if (!rule.categoryId || !rule.paymentMethod) return this.reject("Esa regla no dice categoría o medio de pago, así que no puede registrarse sola.");
-    // No amount guard here: `validateMovement` already rejects anything that is not a
-    // positive integer of cents, with this very wording. A second copy would be a check
-    // no test could tell apart from the first.
     const amountMinor = input.amountMinor ?? rule.amountMinor;
-    if (doc.movements.some((m) => m.kind === "expense" && m.recurringRuleId === rule.id && m.date === input.date && m.deletedAt == null)) {
+    if (doc.movements.some((m) => (m.kind === "expense" || m.kind === "income") && m.recurringRuleId === rule.id && m.date === input.date && m.deletedAt == null)) {
       return this.reject("Ese vencimiento ya está registrado.");
     }
 
-    const movement: MovementInput = {
-      kind: "expense",
-      amountMinor,
-      date: input.date,
-      time: rule.time,
-      note: rule.label,
-      paymentMethod: rule.paymentMethod,
-      accountId: rule.paymentMethod === "debit" ? rule.accountId : undefined,
-      cardId: rule.paymentMethod === "credit" ? rule.cardId : undefined,
-      cardCurrency: rule.paymentMethod === "credit" ? rule.cardCurrency : undefined,
-      paymentMedium: rule.paymentMethod === "debit" ? rule.paymentMedium : undefined,
-      categoryId: rule.categoryId,
-      behavior: "fixed",
-      recurringRuleId: rule.id
-    };
+    /* «Llegó el sueldo»: el ingreso previsto queda confirmado con el cobro
+       mismo, atado a la regla. Sin ese acto la proyección no tenía cómo saber
+       que el sueldo ya entró. */
+    let movement: MovementInput;
+    if (rule.type === "income") {
+      if (!rule.accountId || !rule.sourceId) return this.reject("Ese ingreso fijo no dice a qué cuenta llega o de qué fuente viene, así que no puede registrarse solo.");
+      movement = {
+        kind: "income",
+        amountMinor,
+        date: input.date,
+        time: rule.time,
+        note: rule.label,
+        accountId: rule.accountId,
+        sourceId: rule.sourceId,
+        paymentMedium: rule.paymentMedium,
+        recurringRuleId: rule.id
+      };
+    } else {
+      if (!rule.categoryId || !rule.paymentMethod) return this.reject("Esa regla no dice categoría o medio de pago, así que no puede registrarse sola.");
+      movement = {
+        kind: "expense",
+        amountMinor,
+        date: input.date,
+        time: rule.time,
+        note: rule.label,
+        paymentMethod: rule.paymentMethod,
+        accountId: rule.paymentMethod === "debit" ? rule.accountId : undefined,
+        cardId: rule.paymentMethod === "credit" ? rule.cardId : undefined,
+        cardCurrency: rule.paymentMethod === "credit" ? rule.cardCurrency : undefined,
+        paymentMedium: rule.paymentMethod === "debit" ? rule.paymentMedium : undefined,
+        categoryId: rule.categoryId,
+        behavior: "fixed",
+        recurringRuleId: rule.id
+      };
+    }
     const check = validateMovement(movement, doc);
     if (!check.ok) return this.reject(check.errors[0]);
     const t = now();
