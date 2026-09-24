@@ -6594,6 +6594,55 @@ html[data-text-zoom="high"] .dialog-actions > span { grid-column: 1; }
   @keyframes touch-nav-pop { 0% { transform: scale(.82); } 100% { transform: scale(1); } }
   .floating-add { bottom: calc(max(var(--space-3), env(safe-area-inset-bottom)) + var(--visual-bottom, 0px) + var(--kit-touch-nav-height) + var(--space-3)); }
 }
+/* ---- Panel del avatar con la referencia de Facebook (2026-09-25) ------------------
+   La cabecera es una TARJETA (avatar al lado del nombre, cifras debajo), las
+   filas son superficies que responden al dedo, y el panel entra con resorte
+   mientras sus filas llegan una tras otra. */
+@media (max-width: 760px) {
+  .nav-drawer { background: var(--color-surface-canvas); transition: transform 460ms cubic-bezier(.22, 1, .36, 1); }
+  .nav-drawer-head {
+    margin: var(--space-4) var(--space-3) var(--space-2);
+    padding: var(--space-4);
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    column-gap: var(--space-3);
+    row-gap: var(--space-2);
+    border: 1px solid color-mix(in srgb, var(--color-ink-primary) 6%, transparent);
+    border-bottom: 1px solid color-mix(in srgb, var(--color-ink-primary) 6%, transparent);
+    border-radius: var(--radius-panel);
+    background: var(--color-surface-paper);
+    box-shadow: 0 1px 2px color-mix(in srgb, var(--color-ink-primary) 5%, transparent), 0 8px 24px -12px color-mix(in srgb, var(--color-ink-primary) 22%, transparent);
+  }
+  .nav-drawer-avatar { width: var(--space-10); height: var(--space-10); }
+  .nav-drawer-who { min-width: 0; display: grid; gap: 2px; }
+  .nav-drawer-who h2 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .nav-drawer-head .nav-drawer-spaces, .nav-drawer-head .nav-drawer-manage { grid-column: 1 / -1; }
+  .nav-drawer-head .nav-drawer-manage { justify-self: stretch; display: flex; align-items: center; justify-content: space-between; margin-top: var(--space-1); padding: 0 var(--space-3); border-radius: var(--radius-control); background: var(--color-surface-canvas); color: var(--color-ink-primary); transition: background 180ms ease; }
+  .nav-drawer-head .nav-drawer-manage::after { content: "›"; color: var(--color-ink-muted); font-size: 1.3em; line-height: 1; }
+  .nav-drawer-head .nav-drawer-manage:active { background: var(--color-surface-olive-tint); }
+  .nav-drawer-items { padding: var(--space-1) 0; }
+  .nav-drawer .drawer-row {
+    width: calc(100% - 2 * var(--space-2));
+    margin-inline: var(--space-2);
+    padding-inline: var(--space-3);
+    border-radius: var(--radius-control);
+    transition: background 180ms ease, scale 180ms cubic-bezier(.2, .8, .2, 1);
+    -webkit-tap-highlight-color: transparent;
+  }
+  .nav-drawer .drawer-row:active { background: color-mix(in srgb, var(--color-ink-primary) 7%, transparent); scale: .98; }
+  .nav-drawer .drawer-row svg { color: var(--color-accent-olive); }
+  :root[data-theme="dark"] .nav-drawer .drawer-row svg { color: var(--color-ink-primary); }
+  .nav-drawer-layer.is-open .nav-drawer-head { animation: drawer-in 420ms cubic-bezier(.22, 1, .36, 1) 60ms both; }
+  .nav-drawer-layer.is-open .nav-drawer .drawer-row,
+  .nav-drawer-layer.is-open .nav-drawer-group h3 { animation: drawer-in 420ms cubic-bezier(.22, 1, .36, 1) calc(90ms + var(--i, 0) * 28ms) both; }
+  @keyframes drawer-in { from { opacity: 0; translate: -14px 0; } to { opacity: 1; translate: 0 0; } }
+}
+@media (max-width: 760px) and (prefers-reduced-motion: reduce) {
+  .nav-drawer-layer.is-open .nav-drawer-head,
+  .nav-drawer-layer.is-open .nav-drawer .drawer-row,
+  .nav-drawer-layer.is-open .nav-drawer-group h3 { animation: none; }
+}
+
 /* Las barras se retiran al bajar y vuelven al subir (ShellPrimitives pone
    `data-chrome`). Se DESLIZAN fuera, no se apagan: la franja de arriba sube
    con sus pestañas hasta el borde, la cápsula baja, y el «+» baja con ella

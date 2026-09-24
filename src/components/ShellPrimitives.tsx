@@ -348,12 +348,16 @@ export function NavDrawer({ open, onClose, profileName, profileInitials, profile
     return () => { cancelAnimationFrame(frame); document.removeEventListener("keydown", onKey); window.removeEventListener("hashchange", onRoute); previous?.focus?.(); };
   }, [open]);
 
+  /* Cada fila entra un poco después que la anterior (`--i`): el panel se
+     arma de arriba abajo en vez de aparecer de golpe. */
+  let order = 0;
   const row = (item: DrawerItem) => {
     const Icon = item.icon;
+    const style = { "--i": order++ } as CSSProperties;
     const content = <><Icon aria-hidden="true" /><span><strong>{item.label}</strong>{item.detail && <small>{item.detail}</small>}</span></>;
     return item.href
-      ? <a key={item.key} href={item.href} className={`drawer-row ${item.current ? "current" : ""}`.trim()} aria-current={item.current ? "page" : undefined} onClick={() => { item.onSelect(); onClose(); }}>{content}</a>
-      : <button key={item.key} type="button" className="drawer-row" onClick={() => { item.onSelect(); onClose(); }}>{content}</button>;
+      ? <a key={item.key} href={item.href} style={style} className={`drawer-row ${item.current ? "current" : ""}`.trim()} aria-current={item.current ? "page" : undefined} onClick={() => { item.onSelect(); onClose(); }}>{content}</a>
+      : <button key={item.key} type="button" style={style} className="drawer-row" onClick={() => { item.onSelect(); onClose(); }}>{content}</button>;
   };
 
   return (
@@ -362,10 +366,12 @@ export function NavDrawer({ open, onClose, profileName, profileInitials, profile
       <div ref={panelRef} className="nav-drawer" role="dialog" aria-modal="true" aria-labelledby="nav-drawer-name">
         <header className="nav-drawer-head">
           <span className="avatar nav-drawer-avatar" aria-hidden="true">{profileAvatar ? <img src={profileAvatar} alt="" /> : profileInitials}</span>
-          <h2 id="nav-drawer-name" ref={nameRef} tabIndex={-1}>{profileName}</h2>
-          {stats.length > 0 && (
-            <p className="nav-drawer-stats">{stats.map((stat) => <span key={stat.label}><strong>{stat.value}</strong> {stat.label}</span>)}</p>
-          )}
+          <div className="nav-drawer-who">
+            <h2 id="nav-drawer-name" ref={nameRef} tabIndex={-1}>{profileName}</h2>
+            {stats.length > 0 && (
+              <p className="nav-drawer-stats">{stats.map((stat) => <span key={stat.label}><strong>{stat.value}</strong> {stat.label}</span>)}</p>
+            )}
+          </div>
           {spaces.length > 1 && (
             <div className="nav-drawer-spaces" role="group" aria-label="Espacio financiero">
               {spaces.map((space) => (
