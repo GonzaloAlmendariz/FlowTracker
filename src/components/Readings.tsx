@@ -187,7 +187,7 @@ function CashRouteReading({ ctx }: { ctx: ReadingContext }) {
 
 function MarginReadings({ ctx }: { ctx: ReadingContext }) {
   const m = money(ctx);
-  const history = monthlyMarginTrend(ctx.doc, ctx.monthKey, 12, ctx.cur, ctx.today);
+  const history = sinceFirstRecord(ctx.doc, monthlyMarginTrend(ctx.doc, ctx.monthKey, 12, ctx.cur, ctx.today));
   const known = history.filter((p) => p.marginMinor != null);
   const best = known.reduce<(typeof known)[number] | undefined>((top, p) => (!top || p.marginMinor! > top.marginMinor! ? p : top), undefined);
   const positive = known.filter((p) => p.marginMinor! > 0).length;
@@ -267,10 +267,10 @@ function FixedVariableReading({ ctx }: { ctx: ReadingContext }) {
 
 function DeviationReading({ ctx }: { ctx: ReadingContext }) {
   const m = money(ctx);
-  const rows = monthlySpendingDeviation(ctx.doc, ctx.monthKey, 12, ctx.cur, ctx.today);
+  const rows = sinceFirstRecord(ctx.doc, monthlySpendingDeviation(ctx.doc, ctx.monthKey, 12, ctx.cur, ctx.today));
   const far = rows.filter((r) => r.deviationMinor != null).reduce<(typeof rows)[number] | undefined>((top, r) => (!top || Math.abs(r.deviationMinor!) > Math.abs(top.deviationMinor!) ? r : top), undefined);
   return (
-    <ChartPanel title="Desviación del gasto por ciclo mensual" conclusion={far && far.deviationMinor ? `${cycleDetail(ctx.doc, far.month).split(" · ")[0]} fue el más alejado: ${m(Math.abs(far.deviationMinor))} ${far.deviationMinor > 0 ? "por encima" : "por debajo"} de tu promedio.` : "Hacen falta ciclos completos con gasto."}
+    <ChartPanel title="Desviación del gasto por ciclo mensual" conclusion={far && far.deviationMinor ? `${cycleDetail(ctx.doc, far.month).split(" · ")[0]} fue el más alejado: ${m(Math.abs(far.deviationMinor))} ${far.deviationMinor > 0 ? "por encima" : "por debajo"} de tu promedio.` : rows.filter((r) => r.deviationMinor != null).length >= 2 ? "Tus ciclos completos gastaron lo mismo que su promedio." : "Hacen falta al menos dos ciclos completos con gasto."}
       note="Sobre cero, el gasto del ciclo superó el promedio; bajo cero, quedó por debajo.">
       <SpendingDeviationChart unit={ctx.unit} values={rows.map((r) => r.deviationMinor == null ? null : r.deviationMinor / 100)} labels={rows.map((r) => monthLabelShort(r.month))} />
     </ChartPanel>
@@ -336,7 +336,7 @@ function MediumReading({ ctx }: { ctx: ReadingContext }) {
 
 function PurchaseReadings({ ctx }: { ctx: ReadingContext }) {
   const m = money(ctx);
-  const rows = monthlyExpenseActivity(ctx.doc, ctx.monthKey, 12, ctx.cur, ctx.today);
+  const rows = sinceFirstRecord(ctx.doc, monthlyExpenseActivity(ctx.doc, ctx.monthKey, 12, ctx.cur, ctx.today));
   const last = lastWhere(rows, (r) => r.observed && r.purchaseCount > 0);
   const labels = rows.map((r) => monthLabelShort(r.month));
   const obs = <T,>(r: (typeof rows)[number], v: T) => (r.observed ? v : null);
@@ -371,7 +371,7 @@ function IncomeReadings({ ctx }: { ctx: ReadingContext }) {
   const sources = incomeSourceConcentration(ctx.doc, ctx.monthKey, 12, ctx.cur);
   const sourceName = new Map(ctx.doc.incomeSources.map((s) => [s.id, s.name]));
   const topSource = sources.find((s) => s.sourceId !== "__other__");
-  const structure = monthlyIncomeStructure(ctx.doc, ctx.monthKey, 12, ctx.cur);
+  const structure = sinceFirstRecord(ctx.doc, monthlyIncomeStructure(ctx.doc, ctx.monthKey, 12, ctx.cur));
   const habitual = structure.reduce((s, p) => s + p.habitualMinor, 0);
   const extra = structure.reduce((s, p) => s + p.extraordinaryMinor, 0);
   const timing = incomeTimingProfile(ctx.doc, ctx.monthKey, 6, ctx.cur, ctx.today);
@@ -467,6 +467,24 @@ export function DebtReadings({ ctx }: { ctx: ReadingContext }) {
 }
 
 // ---- Cuentas -------------------------------------------------------------------------
+
+/* El ciclo del primer registro del libro: el movimiento más antiguo o el
+   saldo de apertura más antiguo de una cuenta. Las series de 12 ciclos de
+   Movimientos, Plan y Metas empiezan ahí: antes el eje repartía doce meses
+   —«oct. nov. dic. ene.feb.mar.abr.»— sobre datos que empezaban en mayo, y
+   las etiquetas se montaban unas sobre otras. */
+const firstRecordMonth = (doc: ProfileDocument): string | undefined => {
+  const dates = [
+    ...doc.movements.filter((m) => m.deletedAt == null).map((m) => m.date),
+    ...doc.accounts.filter((a) => a.deletedAt == null).map((a) => a.openingAsOf)
+  ].filter(Boolean).sort();
+  return dates[0] ? financialMonthKeyOf(dates[0], doc.preferences.startDayOfMonth ?? 1) : undefined;
+};
+const sinceFirstRecord = <T extends { month: string }>(doc: ProfileDocument, points: T[]): T[] => {
+  const first = firstRecordMonth(doc);
+  const kept = first ? points.filter((p) => p.month >= first) : points;
+  return kept.length ? kept : points;
+};
 
 /* Una ventana de 12 ciclos empieza donde empiezan los datos, no antes: con
    registros desde abril, los seis gráficos de Cuentas dibujaban oct.→mar.
@@ -572,7 +590,7 @@ export function BudgetReadings({ ctx }: { ctx: ReadingContext }) {
   const fixedTotal = fixed.reduce((s, f) => s + f.monthlyMinor, 0);
   const catName = new Map(ctx.categories.map((c) => [c.id, c.name]));
   const catColor = new Map(ctx.categories.map((c) => [c.id, c.color]));
-  const burden = monthlyCommitmentBurden(ctx.doc, ctx.monthKey, 12, ctx.cur, ctx.today);
+  const burden = sinceFirstRecord(ctx.doc, monthlyCommitmentBurden(ctx.doc, ctx.monthKey, 12, ctx.cur, ctx.today));
   const lastBurden = lastWhere(burden, (p) => p.burdenPercent != null);
   return (
     <div className="readings">
@@ -605,7 +623,7 @@ export function BudgetReadings({ ctx }: { ctx: ReadingContext }) {
 
 export function GoalReadings({ ctx }: { ctx: ReadingContext }) {
   const m = money(ctx);
-  const history = monthlyGoalFunding(ctx.doc, ctx.monthKey, 12, ctx.cur, ctx.today);
+  const history = sinceFirstRecord(ctx.doc, monthlyGoalFunding(ctx.doc, ctx.monthKey, 12, ctx.cur, ctx.today));
   const reserved = history.at(-1)?.reservedMinor ?? 0;
   const paces = goalFundingPace(ctx.doc, ctx.today, ctx.cur, 3);
   const onTime = paces.filter((p) => !p.overdue);

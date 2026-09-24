@@ -203,8 +203,8 @@ function MultiSeriesLegend({ items }: { items: Array<{ label: string; colorClass
   );
 }
 
-function EmptyChart({ message }: { message: string }) {
-  return <div className="chart-empty chart-empty-compact"><p>Sin datos en este periodo.</p><span>{message}</span></div>;
+function EmptyChart({ message, title = "Sin datos en este periodo." }: { message: string; title?: string }) {
+  return <div className="chart-empty chart-empty-compact"><p>{title}</p><span>{message}</span></div>;
 }
 
 // ——— Area (single series, gradient fill) ———
@@ -700,7 +700,14 @@ export function SpendingDeviationChart({ values, labels, unit = "S/" }: { values
   const ticks = [...positiveAxis.ticks.slice(1).map((tick) => -tick).reverse(), ...positiveAxis.ticks];
   const animate = useChartMotion();
   const allComparableMonthsMatch = numeric.length > 0 && numeric.every((value) => value === 0);
-  if (!numeric.length) return <Frame label="Desviación del gasto. Sin base comparable."><EmptyChart message="Se necesitan ciclos mensuales completos con gastos registrados." /></Frame>;
+  /* Con UN solo ciclo completo su desviación frente a su propio promedio es 0
+     por definición: el gráfico dibujaba un eje de −1 a 1 vacío y decía «los
+     meses comparables coinciden con su promedio» bajo un titular que pedía
+     ciclos completos. Se compara desde dos. */
+  if (numeric.length < 2) return <Frame label="Desviación del gasto. Sin base comparable."><EmptyChart message="Se necesitan al menos dos ciclos mensuales completos con gastos registrados." /></Frame>;
+  /* Varios ciclos y todos en su promedio: es un dato, pero un eje de −1 a 1
+     sin barras no lo dice — lo dice una frase. */
+  if (allComparableMonthsMatch) return <Frame label="Desviación del gasto. Todos los ciclos en su promedio."><EmptyChart title="Sin desviación que dibujar." message="Cada ciclo completo quedó en su promedio: ninguna barra se aparta del cero." /></Frame>;
   return (
     <Frame label="Diferencia de cada ciclo mensual frente al promedio de los ciclos completos.">
       <ResponsiveContainer width="100%" height={CHART_GEOMETRY.height}>
@@ -715,7 +722,6 @@ export function SpendingDeviationChart({ values, labels, unit = "S/" }: { values
           </Bar>
         </RBarChart>
       </ResponsiveContainer>
-      {allComparableMonthsMatch && <p className="chart-zero-state" role="note">Los meses comparables coinciden con su promedio registrado.</p>}
       <SrTable caption="Desviación mensual del gasto" cols={["Mes", "Diferencia frente al promedio"]} rows={data.map((row) => [row.x, row.value == null ? "Sin mes completo" : `${row.value > 0 ? "+" : ""}${unit} ${fmtValue(row.value)}`])} />
     </Frame>
   );
