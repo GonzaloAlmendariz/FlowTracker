@@ -6603,8 +6603,10 @@ html[data-text-zoom="high"] .dialog-actions > span { grid-column: 1; }
 @keyframes diverging-grow { from { transform: scaleY(0); } to { transform: scaleY(1); } }
 @media (prefers-reduced-motion: reduce) { .diverging-bar { animation: none; } }
 .diverging-zero { stroke: var(--color-ink-muted); stroke-width: 1; opacity: .6; }
-.diverging-net { fill: none; stroke: var(--color-ink-primary); stroke-width: 1.5; stroke-dasharray: 3 4; opacity: .75; }
-.diverging-dot { fill: var(--color-surface-paper); stroke: var(--color-ink-primary); stroke-width: 1.8; }
+.diverging-net { fill: none; stroke: var(--color-ink-primary); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; opacity: .7; }
+/* Punto relleno con anillo del color de la superficie (skill dataviz): se lee
+   encima de la barra y de la línea sin trazarle un borde oscuro. */
+.diverging-dot { fill: var(--color-ink-primary); stroke: var(--color-surface-paper); stroke-width: 2; }
 .diverging-dot.is-selected { fill: var(--color-ink-primary); }
 .diverging-value { fill: var(--color-ink-muted); font: 600 9px var(--font-data, var(--font-body)); font-variant-numeric: tabular-nums; }
 .diverging-label { fill: var(--color-ink-muted); font: 600 10px var(--font-display); }
