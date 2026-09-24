@@ -6594,8 +6594,28 @@ html[data-text-zoom="high"] .dialog-actions > span { grid-column: 1; }
   @keyframes touch-nav-pop { 0% { transform: scale(.82); } 100% { transform: scale(1); } }
   .floating-add { bottom: calc(max(var(--space-3), env(safe-area-inset-bottom)) + var(--visual-bottom, 0px) + var(--kit-touch-nav-height) + var(--space-3)); }
 }
+/* Las barras se retiran al bajar y vuelven al subir (ShellPrimitives pone
+   `data-chrome`). Se DESLIZAN fuera, no se apagan: la franja de arriba sube
+   con sus pestañas hasta el borde, la cápsula baja, y el «+» baja con ella
+   para quedar a mano. */
+@media (max-width: 760px) {
+  :root[data-theme] .topbar,
+  :root[data-theme] .main-content > .compact-subtabs,
+  .bottom-nav.touch-nav,
+  .floating-add { transition: translate 380ms cubic-bezier(.22, 1, .36, 1), opacity 260ms ease; }
+  /* `translate`, no `transform`: la barra de arriba entra con una animación
+     `both` que fija su transform, y el ícono del «+» usa transform al tocarlo. */
+  :root[data-theme][data-chrome="hidden"] .topbar { translate: 0 -100%; }
+  :root[data-theme][data-chrome="hidden"] .main-content > .compact-subtabs { translate: 0 calc(-1 * var(--kit-chrome-compact-height)); }
+  :root[data-chrome="hidden"] .bottom-nav.touch-nav { translate: 0 calc(100% + max(var(--space-3), env(safe-area-inset-bottom)) + var(--space-2)); opacity: 0; }
+  :root[data-chrome="hidden"] .floating-add { translate: 0 calc(var(--kit-touch-nav-height) + var(--space-3)); }
+}
 @media (max-width: 760px) and (prefers-reduced-motion: reduce) {
   .bottom-nav.touch-nav::before { transition: none; }
+  :root[data-theme] .topbar,
+  :root[data-theme] .main-content > .compact-subtabs,
+  .bottom-nav.touch-nav,
+  .floating-add { transition: none; }
   .bottom-nav.touch-nav a.current .touch-nav-indicator svg { animation: none; }
 }
 

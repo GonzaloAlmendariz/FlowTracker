@@ -225,9 +225,54 @@ export function MobileTabBar({ items, preview = false }: MobileTabBarProps) {
     };
   }, [preview]);
 
+  /* Gonzalo, 2026-09-25: «lo de arriba como lo de abajo desaparece si
+   * arrastras hacia abajo, y aparece de forma leve si me deslizo hacia
+   * arriba». Al bajar con el dedo se retiran las dos barras; al subir, al
+   * volver arriba del todo o al cambiar de ruta, vuelven. Sólo cuenta el
+   * desplazamiento que hace la PERSONA (dedo, rueda, teclas): el que hace la
+   * app —enfocar un campo, `scrollIntoView`— no esconde nada. */
+  useEffect(() => {
+    if (preview) return;
+    const root = document.documentElement;
+    const show = () => { root.dataset.chrome = "shown"; };
+    let lastY = window.scrollY;
+    let userAt = 0;
+    let frame = 0;
+    const byUser = () => { userAt = performance.now(); };
+    const onScroll = () => {
+      if (frame) return;
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        const y = Math.max(0, window.scrollY);
+        const delta = y - lastY;
+        if (Math.abs(delta) < 6) return;
+        lastY = y;
+        if (y < 64 || delta < 0) show();
+        else if (performance.now() - userAt < 700 && root.dataset.keyboard !== "open") root.dataset.chrome = "hidden";
+      });
+    };
+    const onKey = (event: KeyboardEvent) => { if (["ArrowDown", "PageDown", " ", "End"].includes(event.key)) byUser(); };
+    show();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("touchmove", byUser, { passive: true });
+    window.addEventListener("wheel", byUser, { passive: true });
+    window.addEventListener("keydown", onKey);
+    window.addEventListener("hashchange", show);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("touchmove", byUser);
+      window.removeEventListener("wheel", byUser);
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("hashchange", show);
+      delete root.dataset.chrome;
+    };
+  }, [preview]);
+
   const activeIndex = items.findIndex((item) => item.current);
   return (
     <nav className={`bottom-nav touch-nav ${preview ? "kit-touch-bar-preview" : ""}`.trim()} aria-label={preview ? "Espécimen de la barra táctil" : "Navegación del teléfono"}
+      onFocus={preview ? undefined : () => { document.documentElement.dataset.chrome = "shown"; }}
       data-active={activeIndex < 0 ? "none" : undefined} style={{ "--nav-index": Math.max(activeIndex, 0) } as CSSProperties}>
       {items.map((item) => {
         const Icon = item.icon;
