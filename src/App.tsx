@@ -18,6 +18,7 @@ import {
   IconWallet, IconHousingCategory, IconExport, IconSearch, IconPhone
 } from "./visual-kit/icons";
 import { DetailSheet, Home, HomeSummary, PlanBudget, MovementsView, NavDrawer, FloatingAdd, RecurrencesView, type TouchBarItem, type DrawerItem } from "./visual-kit/components";
+import { CategoryRulesPanel } from "./components/CategoryRules";
 import { ExportSheet, ProfilesPanel, HouseholdContributionsView, HouseholdSummary, cycleClose, AccountReadings, BudgetReadings, CalendarReadings, DebtReadings, GoalReadings, MovementReadings, useReadingContext } from "./visual-kit/components";
 const Gallery = lazy(() => import("./visual-kit/gallery").then((m) => ({ default: m.Gallery })));
 import {
@@ -56,7 +57,7 @@ import {
 import { accountViews } from "./state/views";
 import { liquidBalancesByCurrency, activeCurrencies, budgetPulseByGroup } from "./data/selectors";
 import { factOr, formatMoney, parseMoneyToMinor } from "./data/money";
-import { houseIncomeNotice, householdAgreementsOf, householdContributions, householdCardChannels, householdContributionDues, householdCyclePlan, householdFund, householdFunding, personalMargin, upcomingDues, householdMonth, householdPositions, householdSettlementCoverage } from "./data/selectors";
+import { categoryRuleFor, houseIncomeNotice, householdAgreementsOf, householdContributions, householdCardChannels, householdContributionDues, householdCyclePlan, householdFund, householdFunding, personalMargin, upcomingDues, householdMonth, householdPositions, householdSettlementCoverage } from "./data/selectors";
 import { financialMonthKeyOf, financialMonthRange, isWithinRange, todayISO } from "./data/dates";
 import { deviceOwnerId, housemateIds, openableProfiles } from "./data/ownership";
 import { debtReading } from "./data/readings";
@@ -862,6 +863,7 @@ export default function App() {
                 <div className="plan-stack" id="plan-panel" role="tabpanel" aria-label="Categorías">
                   <FlowTaxonomyWorkspace domain="Gastos"><ExpenseCategories doc={doc} /></FlowTaxonomyWorkspace>
                   {!isSharedProfile && <IncomeView tab="categorias" doc={doc} monthKey={monthKey} transactions={visibleTransactions} categories={categories} onAdd={openMovement} onEdit={editMovement} onDelete={deleteMovement} />}
+                  <CategoryRulesPanel doc={doc} onNotify={(message, undo) => setToast(undo ? { message, action: { label: "Deshacer", run: () => undoLast() } } : { message })} />
                 </div>
               ) : subTab === "fijos" ? (
                 <div className="plan-stack" id="plan-panel" role="tabpanel" aria-label="Fijos">
@@ -883,6 +885,7 @@ export default function App() {
         onBackup={() => { setExportOpen(false); navigate("settings", "datos-respaldo"); }} />
       <CommandPalette open={cmdOpen} onOpenChange={handleCommandOpenChange} onNavigate={navigate} onAdd={openMovement} onSearch={openSearch} onExport={() => setExportOpen(true)} onOpenKit={() => { window.location.hash = "lab"; }} onUndo={snapshot.canUndo ? () => { undoLast(); } : undefined} />
       <TransactionDialog open={dialogOpen} categories={categories} householdCategories={householdCategoryOptions} householdCategoryGroups={householdCategoryGroupOptions} categoryGroups={categoryGroups} accounts={accountOpts} cards={cardOpts} instruments={instrumentOpts} household={ownHousehold} initialType={dialogType} initialMovement={editing}
+        suggestCategory={(description, type) => { const rule = categoryRuleFor(doc, description, type); return rule ? { categoryId: rule.categoryId, match: rule.match } : undefined; }}
         onCreateCategory={(name, groupId) => {
           /* El id se decide AQUÍ para poder devolverlo y dejar seleccionada
              la categoría recién creada; `upsertCategory` sólo dice si pudo. */

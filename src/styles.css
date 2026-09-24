@@ -6005,6 +6005,14 @@ html[data-text-zoom="high"] .dialog-actions > span { grid-column: 1; }
 .movement-scope .movement-chips { margin: 0; }
 .movement-filters { margin-top: var(--space-3); padding: var(--space-3); display: grid; grid-template-columns: repeat(auto-fit, minmax(calc(var(--space-10) * 2.5), 1fr)); gap: var(--space-3); align-items: start; border: 1px solid var(--color-line-subtle); border-radius: var(--radius-control); background: var(--color-surface-canvas); }
 .movement-filters-clear { justify-self: start; }
+/* Reglas automáticas (Plan › Categorías) y su aviso en el diálogo. */
+.rule-hint { margin: calc(-1 * var(--space-1)) 0 0; color: var(--color-ink-muted); font: 500 var(--text-note)/1.4 var(--font-body); }
+.category-rule-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); margin-bottom: var(--space-3); padding: var(--space-3); border: 1px solid var(--color-line-subtle); border-radius: var(--radius-control); background: var(--color-surface-canvas); }
+.category-rule-form > .scope-chips, .category-rule-form > .category-rule-actions, .category-rule-form > .field-message { grid-column: 1 / -1; }
+.category-rule-actions { display: flex; justify-content: flex-end; gap: var(--space-2); }
+.category-rule-row { display: flex; align-items: center; gap: var(--space-3); }
+.category-rule-row .task-row-name { flex: 1 1 auto; min-width: 0; }
+@media (max-width: 520px) { .category-rule-form { grid-template-columns: minmax(0, 1fr); } }
 /* Edición de varios: la barra de acciones y la fila elegida. */
 .bulk-bar { position: sticky; top: var(--space-2); z-index: 2; margin-top: var(--space-3); padding: var(--space-2) var(--space-3); display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); border: 1px solid var(--color-line-subtle); border-radius: var(--radius-control); background: var(--color-surface-paper); box-shadow: var(--shadow-soft); }
 .bulk-bar > strong { font: 640 var(--text-body) var(--font-display); font-variant-numeric: tabular-nums; }

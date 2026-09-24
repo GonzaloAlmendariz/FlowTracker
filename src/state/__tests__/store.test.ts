@@ -1466,6 +1466,27 @@ describe("desde el libro personal se ve para qué casa fue y de qué tipo", () =
   });
 });
 
+describe("reglas de autocategorización", () => {
+  it("una regla por texto: repetirlo cambia su categoría en vez de duplicarla", () => {
+    const store = freshStore();
+    const [a, b] = store.getSnapshot().document.categories.filter((c) => c.deletedAt == null && !c.archived);
+    expect(store.upsertCategoryRule({ match: "Tambo", type: "expense", categoryId: a!.id })).toBe(true);
+    expect(store.upsertCategoryRule({ match: "  tambó ", type: "expense", categoryId: b!.id })).toBe(true);
+    const rules = store.getSnapshot().document.categoryRules.filter((r) => r.deletedAt == null);
+    expect(rules).toHaveLength(1);
+    expect(rules[0]).toMatchObject({ categoryId: b!.id });
+    expect(store.removeCategoryRule(rules[0]!.id)).toBe(true);
+    expect(store.getSnapshot().document.categoryRules.filter((r) => r.deletedAt == null)).toHaveLength(0);
+  });
+
+  it("rechaza un texto demasiado corto o una categoría que no existe", () => {
+    const store = freshStore();
+    const category = store.getSnapshot().document.categories[0]!.id;
+    expect(store.upsertCategoryRule({ match: "a", type: "expense", categoryId: category })).toBe(false);
+    expect(store.upsertCategoryRule({ match: "tambo", type: "expense", categoryId: "no-existe" })).toBe(false);
+  });
+});
+
 // Edición de varios: un acto, un «Deshacer».
 describe("editar varios movimientos a la vez", () => {
   const setup = () => {
