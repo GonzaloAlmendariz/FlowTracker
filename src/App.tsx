@@ -65,7 +65,7 @@ import { cycleClose } from "./components/HouseholdPlan";
 import { AccountReadings, BudgetReadings, CalendarReadings, DebtReadings, GoalReadings, MovementReadings, useReadingContext } from "./components/Readings";
 import { debtReading } from "./data/readings";
 import { expenseEffect } from "./lib/exportCsv";
-import { dateLong, financialMonthLabel, monthLabelLong, sharePercentLabel } from "./data/format";
+import { dateLong, dayMonthLabel, financialMonthLabel, monthLabelLong, sharePercentLabel } from "./data/format";
 import type { Installments, ManualFxRate, Profile, ProfileDocument } from "./data/model";
 import { parseBackup } from "./data/schema";
 import {
@@ -1152,8 +1152,10 @@ function SettingsView({ tab, document, motion, compact, theme, startDayOfMonth, 
   const previewRange = financialMonthRange(previewKey, startDayOfMonth);
   /* El mismo rango que dibuja el selector de mes, con el mismo formato. Aquí
      salía «septiembre 2026: 26-ago. – 25-set.» y arriba «26 ago – 25 sep»: dos
-     maneras de escribir la misma fecha en la misma pantalla. */
-  const preview = `${monthLabelLong(previewKey)}: ${financialMonthLabel(previewKey, startDayOfMonth)}`;
+     maneras de escribir la misma fecha en la misma pantalla. Y el rango va
+     SIEMPRE: con inicio el día 1 la etiqueta del ciclo es el nombre del mes y
+     la fila decía «septiembre 2026: septiembre 2026». */
+  const preview = `${monthLabelLong(previewKey)}: ${dayMonthLabel(previewRange.startDate)} – ${dayMonthLabel(previewRange.endDate)}`;
   return (
     <div className="settings-grid" id="settings-panel" role="tabpanel" aria-label={`${tabsForRoute("settings").find((item) => item.id === tab)?.label ?? "Apariencia"} de Ajustes`}>
       {tab === "cuenta" && <div className="settings-main"><AccountSettings /></div>}
