@@ -81,8 +81,8 @@ export function CommandPalette({ open, onOpenChange, onNavigate, onAdd, onSearch
           <Command.Item value="Añadir gasto nuevo" className="cmdk-item" onSelect={() => run(() => onAdd("expense"))}>
             <IconOutflow size={16} aria-hidden="true" /><span>Añadir gasto</span>
           </Command.Item>
-          <Command.Item value="Buscar gasto compra" className="cmdk-item" onSelect={() => run(onSearch)}>
-            <IconSearch size={16} aria-hidden="true" /><span>Buscar gastos</span>
+          <Command.Item value="Buscar movimiento gasto ingreso compra" className="cmdk-item" onSelect={() => run(onSearch)}>
+            <IconSearch size={16} aria-hidden="true" /><span>Buscar movimientos</span>
           </Command.Item>
           <Command.Item value="Abrir Kit Visual biblioteca componentes diseño revisar" className="cmdk-item" onSelect={() => run(onOpenKit)}>
             <IconKit size={16} aria-hidden="true" /><span>Abrir Kit Visual</span>

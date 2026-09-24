@@ -113,7 +113,7 @@ export function DesktopRail<TId extends string>({
       <div className="sidebar-foot">
         <button className="add-command sidebar-add" type="button" aria-label="Añadir movimiento" title={collapsed ? "Añadir movimiento" : undefined} onClick={onAdd}><IconAdd size={16} aria-hidden="true" /><span>Añadir movimiento</span></button>
         <div className="sidebar-profile">
-          <button className="icon-button sidebar-utility-action" type="button" aria-label="Buscar gastos" data-rail-tooltip="Buscar gastos" onClick={onSearch}><IconSearch size={17} aria-hidden="true" /></button>
+          <button className="icon-button sidebar-utility-action" type="button" aria-label="Buscar movimientos" data-rail-tooltip="Buscar movimientos" onClick={onSearch}><IconSearch size={17} aria-hidden="true" /></button>
           {settingsItem && (
             <nav className="sidebar-settings-nav" aria-label="Preferencias">
               {renderRailItem(settingsItem, false)}

@@ -782,7 +782,7 @@ async function runIteration({ id, name, viewport, route = "overview", query = ""
         toggles: rails.reduce((sum, rail) => sum + rail.querySelectorAll(":scope > .sidebar-head > .rail-toggle").length, 0),
         addActions: rails.reduce((sum, rail) => sum + rail.querySelectorAll(":scope > .sidebar-foot > .sidebar-add").length, 0),
         profiles: rails.reduce((sum, rail) => sum + rail.querySelectorAll(":scope > .sidebar-foot > .sidebar-profile").length, 0),
-        searchActions: rails.reduce((sum, rail) => sum + rail.querySelectorAll(':scope > .sidebar-foot .icon-button[aria-label="Buscar gastos"]').length, 0),
+        searchActions: rails.reduce((sum, rail) => sum + rail.querySelectorAll(':scope > .sidebar-foot .icon-button[aria-label="Buscar movimientos"]').length, 0),
         toolbars: toolbars.length,
         previewToolbars: toolbars.filter((toolbar) => toolbar.classList.contains("kit-toolbar-preview") && visible(toolbar)).length,
         namedToolbars: toolbars.filter((toolbar) => Boolean(toolbar.getAttribute("aria-label"))).length,
