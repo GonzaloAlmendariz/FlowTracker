@@ -6860,3 +6860,13 @@ html[data-text-zoom="high"] .dialog-actions > span { grid-column: 1; }
    (overflow hidden) se encogía para caber en el marco y cortaba 25 px de
    «Reglas del perfil» a 1280×800 con la demo. Crece, no se encoge. */
 .settings-grid, .settings-main > .paper-section { flex-shrink: 0; }
+
+/* «¿Llevar … a gasto compartido?»: antes de mover algo a la casa se dice qué
+   cambia y qué no; es una confirmación, no un formulario más. */
+.shared-move-confirm { display: grid; gap: var(--space-4); padding: var(--space-4); border: var(--border-structural); border-radius: var(--radius-panel); background: var(--color-surface-paper); }
+.shared-move-confirm h3 { margin: 0; font: 640 var(--text-section)/1.25 var(--font-display); color: var(--color-ink-primary); }
+.shared-move-effects { margin: 0; padding-left: var(--space-5); display: grid; gap: var(--space-2); color: var(--color-ink-secondary); font-size: var(--text-note); line-height: 1.45; }
+.shared-move-effects strong { color: var(--color-ink-primary); font-weight: 620; }
+.shared-move-confirm .detail-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.shared-move-confirm .detail-actions { flex-direction: column; }
+.shared-move-confirm .detail-actions > button { width: 100%; }
