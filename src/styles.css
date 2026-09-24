@@ -5485,6 +5485,10 @@ html[data-text-zoom="high"] .dialog-actions > span { grid-column: 1; }
 .household-sync textarea { min-height: calc(var(--kit-touch-target) * 2); resize: vertical; overflow-wrap: anywhere; }
 .household-sync h3 { margin: 0; color: var(--color-ink-primary); font: 600 var(--text-note) var(--font-display); }
 .household-sync p { margin: 0; color: var(--color-ink-secondary); font: var(--text-foot) var(--font-body); }
+/* La versión con cuenta: una nota y dos salidas, con el aire de las demás secciones de Ajustes. */
+.household-sync-account p { margin: var(--space-5) 0 var(--space-4); line-height: 1.55; }
+.household-sync-account .panel-actions { display: grid; justify-items: stretch; gap: var(--space-2); }
+.household-sync-account .panel-actions .button-primary { justify-content: center; text-align: center; text-decoration: none; }
 .household-sync-alt, .household-sync-code, .household-sync-invite { display: grid; gap: var(--space-2); margin-top: var(--space-5); padding-top: var(--space-5); border-top: 1px solid var(--color-line-subtle); }
 .household-sync-state { display: grid; gap: var(--space-2); margin-block: var(--space-4) 0; }
 .household-sync-state div { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); }

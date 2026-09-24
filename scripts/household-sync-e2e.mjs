@@ -175,6 +175,9 @@ const abrir = async (page) => {
     main: document.querySelector(".main-content")?.innerText.replace(/\n+/g, " | ").slice(0, 120) }));
   console.log("   AL ABRIR:", JSON.stringify(vista));
   await page.locator(".household-sync").waitFor({ state: "visible", timeout: 15000 });
+  // Con sesión de cuenta, los códigos quedan detrás de un enlace (2026-09-25).
+  const sinCuenta = page.getByRole("button", { name: "Conectar sin cuenta, con dos códigos" });
+  if (await sinCuenta.count()) await sinCuenta.click();
 };
 
 try {

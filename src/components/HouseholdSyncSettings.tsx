@@ -13,6 +13,7 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { SectionHeading } from "./ProductPrimitives";
 import { householdSync } from "../sync/household/session";
+import { loadSession } from "../account/session";
 import type { Profile, ProfileDocument } from "../data/model";
 
 const copiar = (value: string) => { void navigator.clipboard?.writeText(value); };
@@ -32,6 +33,7 @@ export function HouseholdSyncSettings({ profile, document, profiles }: { profile
   const [respuesta, setRespuesta] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [sinCuenta, setSinCuenta] = useState(false);
 
   useEffect(() => { void householdSync.load(); }, []);
 
@@ -40,6 +42,28 @@ export function HouseholdSyncSettings({ profile, document, profiles }: { profile
      que exigirle una casa activa para poder entrar cerraba la puerta desde
      dentro: no podía ni empezar. */
   if (!profile) return null;
+  /* Con cuenta (ADR-0010) la casa se comparte con un enlace de invitación
+     desde Perfiles. Ver aquí, además, «dos códigos + dirección del servidor»
+     dejaba dos puertas para lo mismo y ninguna pista de cuál usar (recorrido
+     del 2026-09-25). Los códigos siguen existiendo —son el camino cifrado de
+     punta a punta, sin cuenta—, pero detrás de un enlace. */
+  if (!sinCuenta && loadSession() && sync.phase === "disabled" && !sync.code && !invitado) {
+    const esCasa = profile.kind === "shared";
+    return (
+      <section className="paper-section route-surface settings-section household-sync household-sync-account" aria-label="Compartir la casa">
+        <SectionHeading eyebrow="LA CASA COMPARTIDA" title={esCasa ? "Invita con un enlace" : "¿Te invitaron a una casa?"} />
+        <p>
+          {esCasa
+            ? <>La otra persona entra con un enlace que le llega por correo o por WhatsApp, y ve el mismo libro de <strong>{profile.name}</strong> desde su teléfono.</>
+            : <>Abre el enlace que te llegó por correo o por WhatsApp: entras directo a la casa con tu cuenta. Tu libro personal se queda donde está.</>}
+        </p>
+        <div className="panel-actions">
+          {esCasa && <a className="button-primary" href="#settings/perfiles">Invitar desde Perfiles</a>}
+          <button className="gate-link" type="button" onClick={() => setSinCuenta(true)}>Conectar sin cuenta, con dos códigos</button>
+        </div>
+      </section>
+    );
+  }
   if (profile.kind !== "shared" && sync.phase === "disabled" && !sync.code && !invitado) {
     return (
       <section className="paper-section route-surface settings-section household-sync" aria-label="Entrar a una casa compartida">
