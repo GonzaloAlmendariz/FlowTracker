@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
 import type { IconOverview } from "../visual-kit/icons";
 import { IconAdd, IconCollapseRail, IconExpandRail, IconExport, IconSearch } from "../visual-kit/icons";
 import { FtMark } from "./Brand";
@@ -225,8 +225,55 @@ export function MobileTabBar({ items, preview = false }: MobileTabBarProps) {
     };
   }, [preview]);
 
+  /* Gonzalo, 2026-09-25: «lo de arriba como lo de abajo desaparece si
+   * arrastras hacia abajo, y aparece de forma leve si me deslizo hacia
+   * arriba». Al bajar con el dedo se retiran las dos barras; al subir, al
+   * volver arriba del todo o al cambiar de ruta, vuelven. Sólo cuenta el
+   * desplazamiento que hace la PERSONA (dedo, rueda, teclas): el que hace la
+   * app —enfocar un campo, `scrollIntoView`— no esconde nada. */
+  useEffect(() => {
+    if (preview) return;
+    const root = document.documentElement;
+    const show = () => { root.dataset.chrome = "shown"; };
+    let lastY = window.scrollY;
+    let userAt = 0;
+    let frame = 0;
+    const byUser = () => { userAt = performance.now(); };
+    const onScroll = () => {
+      if (frame) return;
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        const y = Math.max(0, window.scrollY);
+        const delta = y - lastY;
+        if (Math.abs(delta) < 6) return;
+        lastY = y;
+        if (y < 64 || delta < 0) show();
+        else if (performance.now() - userAt < 700 && root.dataset.keyboard !== "open") root.dataset.chrome = "hidden";
+      });
+    };
+    const onKey = (event: KeyboardEvent) => { if (["ArrowDown", "PageDown", " ", "End"].includes(event.key)) byUser(); };
+    show();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("touchmove", byUser, { passive: true });
+    window.addEventListener("wheel", byUser, { passive: true });
+    window.addEventListener("keydown", onKey);
+    window.addEventListener("hashchange", show);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("touchmove", byUser);
+      window.removeEventListener("wheel", byUser);
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("hashchange", show);
+      delete root.dataset.chrome;
+    };
+  }, [preview]);
+
+  const activeIndex = items.findIndex((item) => item.current);
   return (
-    <nav className={`bottom-nav touch-nav ${preview ? "kit-touch-bar-preview" : ""}`.trim()} aria-label={preview ? "Espécimen de la barra táctil" : "Navegación del teléfono"}>
+    <nav className={`bottom-nav touch-nav ${preview ? "kit-touch-bar-preview" : ""}`.trim()} aria-label={preview ? "Espécimen de la barra táctil" : "Navegación del teléfono"}
+      onFocus={preview ? undefined : () => { document.documentElement.dataset.chrome = "shown"; }}
+      data-active={activeIndex < 0 ? "none" : undefined} style={{ "--nav-index": Math.max(activeIndex, 0) } as CSSProperties}>
       {items.map((item) => {
         const Icon = item.icon;
         return (
@@ -301,12 +348,16 @@ export function NavDrawer({ open, onClose, profileName, profileInitials, profile
     return () => { cancelAnimationFrame(frame); document.removeEventListener("keydown", onKey); window.removeEventListener("hashchange", onRoute); previous?.focus?.(); };
   }, [open]);
 
+  /* Cada fila entra un poco después que la anterior (`--i`): el panel se
+     arma de arriba abajo en vez de aparecer de golpe. */
+  let order = 0;
   const row = (item: DrawerItem) => {
     const Icon = item.icon;
+    const style = { "--i": order++ } as CSSProperties;
     const content = <><Icon aria-hidden="true" /><span><strong>{item.label}</strong>{item.detail && <small>{item.detail}</small>}</span></>;
     return item.href
-      ? <a key={item.key} href={item.href} className={`drawer-row ${item.current ? "current" : ""}`.trim()} aria-current={item.current ? "page" : undefined} onClick={() => { item.onSelect(); onClose(); }}>{content}</a>
-      : <button key={item.key} type="button" className="drawer-row" onClick={() => { item.onSelect(); onClose(); }}>{content}</button>;
+      ? <a key={item.key} href={item.href} style={style} className={`drawer-row ${item.current ? "current" : ""}`.trim()} aria-current={item.current ? "page" : undefined} onClick={() => { item.onSelect(); onClose(); }}>{content}</a>
+      : <button key={item.key} type="button" style={style} className="drawer-row" onClick={() => { item.onSelect(); onClose(); }}>{content}</button>;
   };
 
   return (
@@ -315,10 +366,12 @@ export function NavDrawer({ open, onClose, profileName, profileInitials, profile
       <div ref={panelRef} className="nav-drawer" role="dialog" aria-modal="true" aria-labelledby="nav-drawer-name">
         <header className="nav-drawer-head">
           <span className="avatar nav-drawer-avatar" aria-hidden="true">{profileAvatar ? <img src={profileAvatar} alt="" /> : profileInitials}</span>
-          <h2 id="nav-drawer-name" ref={nameRef} tabIndex={-1}>{profileName}</h2>
-          {stats.length > 0 && (
-            <p className="nav-drawer-stats">{stats.map((stat) => <span key={stat.label}><strong>{stat.value}</strong> {stat.label}</span>)}</p>
-          )}
+          <div className="nav-drawer-who">
+            <h2 id="nav-drawer-name" ref={nameRef} tabIndex={-1}>{profileName}</h2>
+            {stats.length > 0 && (
+              <p className="nav-drawer-stats">{stats.map((stat) => <span key={stat.label}><strong>{stat.value}</strong> {stat.label}</span>)}</p>
+            )}
+          </div>
           {spaces.length > 1 && (
             <div className="nav-drawer-spaces" role="group" aria-label="Espacio financiero">
               {spaces.map((space) => (

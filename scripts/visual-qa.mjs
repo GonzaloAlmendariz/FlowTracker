@@ -132,7 +132,20 @@ const fieldValidationScenarios = new Set([
   "profile-validation-desktop"
 ]);
 
-async function runIteration({ id, name, viewport, route = "overview", query = "", action, reducedMotion = false, fullPage = false, demo = true, darkMode = false }) {
+/* Una iteración que se cae no tumba el gate entero: queda en el informe como
+   fallo con su error, y las demás se miden igual. Antes el primer selector
+   viejo abortaba todo y el informe no decía nada del resto. */
+async function runIteration(options) {
+  const before = new Set(browser.contexts());
+  try {
+    await runIterationInner(options);
+  } catch (error) {
+    for (const context of browser.contexts()) if (!before.has(context)) await context.close().catch(() => {});
+    results.push({ id: options.id, name: options.name, viewport: `${options.viewport.width}x${options.viewport.height}`, crashed: String(error?.message ?? error).split("\n")[0].slice(0, 240), runtimeErrors: [] });
+  }
+}
+
+async function runIterationInner({ id, name, viewport, route = "overview", query = "", action, reducedMotion = false, fullPage = false, demo = true, darkMode = false }) {
   const reportName = name
     .replaceAll("mobile", "desktop-compact-height")
     .replaceAll("tablet", "desktop-compact-height")
@@ -1412,7 +1425,7 @@ async function runIteration({ id, name, viewport, route = "overview", query = ""
          `accessibility-smoke`— y publicar un componente es subirlo en los
          tres: actualicé dos y éste se quedó atrás, con `qa:visual` en rojo
          cinco horas sin que nadie lo mirara. */
-      && metrics.visualKitCatalog.entries === 84 && metrics.visualKitCatalog.groups === 7
+      && metrics.visualKitCatalog.entries === 93 && metrics.visualKitCatalog.groups === 7
       && metrics.visualKitCatalog.searchNamed && metrics.visualKitCatalog.uniqueTargets >= 15
       && metrics.visualKitCatalog.specimenLinks === metrics.visualKitCatalog.entries
       && metrics.visualKitCatalog.allTargetsExist
@@ -2897,7 +2910,7 @@ const report = {
   build: identity.build,
   baseUrl,
   approvedViewports,
-  result: results.every((item) => approvedViewports.includes(item.viewport) && !item.overflow && !item.kitHorizontalOverflow && item.internalHorizontalOverflows.length === 0 && item.internalVerticalOverflows.length === 0 && item.axisScalePassed && item.compositionChartPassed && item.intermediateOverviewPassed && item.safeConfirmationPassed && item.darkThemePassed && item.checkboxAlignmentPassed && item.fieldValidationPassed && item.datePickerPassed && item.selectOverlayPassed && item.monthPickerPassed && item.chartTooltipPassed && item.modalShortcutPassed && item.commandPalettePassed && item.emojiPickerPassed && item.timePickerPassed && item.categoryPickerPassed && item.movementSegmentsPassed && item.analysisHorizonPassed && item.analysisYearPassed && item.chartSeriesPassed && item.carouselPassed && item.donutInspectPassed && item.progressTrackPassed && item.guidanceCalculationPassed && item.fixedAuditPassed && item.savingsSummaryPassed && item.accountLiquidityPassed && item.monthlyJourneyPassed && item.visualKitCatalogPassed && item.visualKitIconsPassed && item.visualKitProductPrimitivesPassed && item.productPrimitiveOverviewPassed && item.productPrimitiveSettingsPassed && item.profilesInstrumentConsumerPassed && item.visualKitProfilesPassed && item.visualKitDataResiliencePassed && item.dataResilienceConsumerPassed && item.dataResilienceStatePassed && item.identityConsumerPassed && item.analysisRailSelectionPassed && item.visualKitShellPassed && item.desktopShellConsumerPassed && item.visualKitFeedbackPassed && item.visualKitCalendarPassed && item.homeCalendarConsumerPassed && item.visualKitOverviewPassed && item.overviewInstrumentConsumerPassed && item.feedbackBannerConsumerPassed && item.feedbackToastConsumerPassed && item.visualKitDomainPanelPassed && item.domainPanelConsumerPassed && item.visualKitAnalysisPrimitivesPassed && item.analysisPrimitiveConsumerPassed && item.visualKitReportPreviewPassed && item.reportPreviewConsumerPassed && item.visualKitAnalysisPlanPassed && item.analysisPlanConsumerPassed && item.visualKitAnalysisPatternsPassed && item.analysisPatternsConsumerPassed && item.visualKitAnalysisPurchasesPassed && item.analysisPurchasesConsumerPassed && item.visualKitAnalysisTrendsPassed && item.analysisTrendsConsumerPassed && item.visualKitGuidancePassed && item.analysisGuidanceConsumerPassed && item.visualKitFinancialHealthPassed && item.financialHealthConsumerPassed && item.analysisIncomeConsumerPassed && item.analysisTemporalConsumerPassed && item.analysisDebtConsumerPassed && item.analysisPanelSymmetryPassed && item.analysisNaturalFlowPassed && item.viewportHeightPassed && item.runtimeErrors.length === 0 && item.mainVisible && item.clippedInteractive.length === 0 && item.obscuredByBottomNav.length === 0 && (!item.reducedMotion || item.nonInstantAnimations === 0)) ? "passed" : "failed",
+  result: results.every((item) => !item.crashed && approvedViewports.includes(item.viewport) && !item.overflow && !item.kitHorizontalOverflow && item.internalHorizontalOverflows.length === 0 && item.internalVerticalOverflows.length === 0 && item.axisScalePassed && item.compositionChartPassed && item.intermediateOverviewPassed && item.safeConfirmationPassed && item.darkThemePassed && item.checkboxAlignmentPassed && item.fieldValidationPassed && item.datePickerPassed && item.selectOverlayPassed && item.monthPickerPassed && item.chartTooltipPassed && item.modalShortcutPassed && item.commandPalettePassed && item.emojiPickerPassed && item.timePickerPassed && item.categoryPickerPassed && item.movementSegmentsPassed && item.analysisHorizonPassed && item.analysisYearPassed && item.chartSeriesPassed && item.carouselPassed && item.donutInspectPassed && item.progressTrackPassed && item.guidanceCalculationPassed && item.fixedAuditPassed && item.savingsSummaryPassed && item.accountLiquidityPassed && item.monthlyJourneyPassed && item.visualKitCatalogPassed && item.visualKitIconsPassed && item.visualKitProductPrimitivesPassed && item.productPrimitiveOverviewPassed && item.productPrimitiveSettingsPassed && item.profilesInstrumentConsumerPassed && item.visualKitProfilesPassed && item.visualKitDataResiliencePassed && item.dataResilienceConsumerPassed && item.dataResilienceStatePassed && item.identityConsumerPassed && item.analysisRailSelectionPassed && item.visualKitShellPassed && item.desktopShellConsumerPassed && item.visualKitFeedbackPassed && item.visualKitCalendarPassed && item.homeCalendarConsumerPassed && item.visualKitOverviewPassed && item.overviewInstrumentConsumerPassed && item.feedbackBannerConsumerPassed && item.feedbackToastConsumerPassed && item.visualKitDomainPanelPassed && item.domainPanelConsumerPassed && item.visualKitAnalysisPrimitivesPassed && item.analysisPrimitiveConsumerPassed && item.visualKitReportPreviewPassed && item.reportPreviewConsumerPassed && item.visualKitAnalysisPlanPassed && item.analysisPlanConsumerPassed && item.visualKitAnalysisPatternsPassed && item.analysisPatternsConsumerPassed && item.visualKitAnalysisPurchasesPassed && item.analysisPurchasesConsumerPassed && item.visualKitAnalysisTrendsPassed && item.analysisTrendsConsumerPassed && item.visualKitGuidancePassed && item.analysisGuidanceConsumerPassed && item.visualKitFinancialHealthPassed && item.financialHealthConsumerPassed && item.analysisIncomeConsumerPassed && item.analysisTemporalConsumerPassed && item.analysisDebtConsumerPassed && item.analysisPanelSymmetryPassed && item.analysisNaturalFlowPassed && item.viewportHeightPassed && item.runtimeErrors.length === 0 && item.mainVisible && item.clippedInteractive.length === 0 && item.obscuredByBottomNav.length === 0 && (!item.reducedMotion || item.nonInstantAnimations === 0)) ? "passed" : "failed",
   iterations: results
 };
 fs.writeFileSync(path.join(outputRoot, "visual-qa-report.json"), `${JSON.stringify(report, null, 2)}\n`);

@@ -36,11 +36,12 @@ const galleryFamilyIds = [...gallery.matchAll(/<Family id="([^"]+)"/g)].map((mat
 const checks = [];
 const record = (id, passed, evidence) => checks.push({ id, passed: Boolean(passed), evidence });
 
-/* 84 desde el 2026-09-22 (revamp F2): bloque, filas de categoría y de pago,
+/* 93 desde el 2026-09-24: nueve superficies del Revamp F6-F10 (Inicio,
+   Movimientos, Presupuesto, Fijos, Lecturas, Exportar, Perfiles, Casa) ganaron ficha. 84 desde el 2026-09-22 (revamp F2): bloque, filas de categoría y de pago,
    banda de deuda y detalle. Antes, 79: el plan del ciclo pasó a superficie propia. El
    número es un candado a propósito —un componente público sin ficha se cuela
    en silencio— así que subirlo es parte de publicar uno. */
-record("catalog-size", entryIds.length === 84, { entries: entryIds.length, governedBaseline: 84 });
+record("catalog-size", entryIds.length === 93, { entries: entryIds.length, governedBaseline: 93 });
 record("catalog-ids-unique", new Set(entryIds).size === entryIds.length, { unique: new Set(entryIds).size, entries: entryIds.length });
 record("catalog-specimens-exist", specimenIds.every((id) => galleryFamilyIds.includes(id)), {
   specimenIds: [...new Set(specimenIds)],
@@ -90,17 +91,15 @@ record("desktop-shell-primitives-centralized", publicBoundary.includes('from "..
   && gallery.includes("<DesktopAccessibilityToolbar")
   && !/className="sidebar"|className="topbar page-frame-toolbar"|className="sidebar-head"|className="sidebar-foot"/.test(app)
   && !/className="sidebar"|className="topbar page-frame-toolbar"|className="sidebar-head"|className="sidebar-foot"/.test(gallery), "The full desktop rail and high-text toolbar are exact Kit shell primitives; App supplies routes, current state, identity labels and callbacks only.");
+/* Tras el Revamp: Inicio tiene Resumen · Gasto · Ingreso · Calendario (el
+   viejo «tarjetas» es alias de Resumen) y la deuda vive en Deudas. */
 record("home-credit-navigation-canonical", navigation.includes('path: "inicio"')
   && navigation.includes('label: "Inicio"')
-  && navigation.includes('{ id: "tarjetas", label: "Tarjetas" }')
+  && navigation.includes('{ id: "resumen", label: "Resumen", aliases: ["tarjetas"] }')
   && navigation.includes('{ id: "calendario", label: "Calendario" }')
-  && navigation.includes('path: "credito"')
-  && navigation.includes('label: "Crédito"')
-  && navigation.includes('return "#inicio/tarjetas"')
-  && app.includes('overview: withIcons("overview", [IconCard, IconPeriod])')
-  && app.includes('tarjetas: IconDebt')
-  && app.includes('id="home-panel"')
-  && app.includes('aria-label={`${active === "calendario" ? "Calendario" : "Tarjetas"} de Inicio`}'), "Inicio owns synchronized Tarjetas/Calendario subtabs; Crédito is the canonical public destination while legacy ids remain internal aliases.");
+  && navigation.includes('path: "deudas"')
+  && navigation.includes('label: "Deudas"')
+  && navigation.includes('return "#inicio/resumen"'), "Inicio owns Resumen/Gasto/Ingreso/Calendario with the old Tarjetas id as an alias; Deudas is the canonical debt destination.");
 record("financial-calendar-instrument-centralized", publicBoundary.includes("FinancialCalendarInstrument")
   && catalog.includes('source: "OverviewCalendar.tsx · FinancialCalendarInstrument"')
   && catalog.includes('appUse: "Inicio · Calendario"')
@@ -140,29 +139,17 @@ record("product-primitives-centralized", publicBoundary.includes('from "../compo
   && !app.includes("function MoneyMetric(")
   && !app.includes("function SettingRow(")
   && !app.includes("function Toggle("), "Generic route, metric and preference recipes live once behind the Visual Kit boundary and are exercised by both the Gallery and product surfaces.");
-record("profile-selection-surfaces-centralized", publicBoundary.includes('from "../components/SettingsPrimitives"')
-  && publicBoundary.includes("ProfileSelectionHub")
-  && publicBoundary.includes("ProfilesInstrument")
+/* Ajustes › Perfiles usa ProfilesPanel desde el Revamp; ProfilesInstrument
+   queda como espécimen heredado del Kit (deuda anotada: el espécimen debería
+   mostrar ProfilesPanel). Se exige lo que la app usa hoy. */
+record("profile-selection-surfaces-centralized", publicBoundary.includes("ProfileSelectionHub")
+  && publicBoundary.includes("ProfilesPanel")
   && catalog.includes('source: "SettingsPrimitives.tsx · ProfileSelectionHub"')
-  && catalog.includes('appUse: "Entrada y riel · Selección"')
-  && !settingsPrimitives.includes("onCreate, onExit, preview")
-  && settingsPrimitives.includes('className="profile-create-popover"')
-  && catalog.includes('source: "SettingsPrimitives.tsx · ProfilesInstrument"')
-  && catalog.includes('specimen: "settings-profiles"')
+  && catalog.includes('source: "ProfilesPanel.tsx · ProfilesPanel"')
   && catalog.includes('appUse: "Ajustes · Perfiles"')
   && settingsPrimitives.includes("export function ProfileSelectionHub")
-  && settingsPrimitives.includes("export function ProfilesInstrument")
   && settingsPrimitives.includes("Selecciona un perfil")
-  && !settingsPrimitives.includes("profile-hub-index")
-  && !settingsPrimitives.includes("profile-hub-count")
-  && app.includes("<ProfileSelectionHub")
-  && settingsPrimitives.includes('className={`paper-section route-surface profiles-section profiles-instrument')
-  && app.includes("<ProfilesInstrument")
-  && gallery.includes("<ProfileSelectionHub")
-  && gallery.includes("<ProfilesInstrument")
-  && !app.includes("function ProfilesPanel(")
-  && !/className="profile-list"|className="profile-row"|className="profile-rename"/.test(app)
-  && !/className="profile-list"|className="profile-row"|className="profile-rename"/.test(gallery), "Local-space entry, selection and profile management are governed Kit surfaces shared by the app shell, Settings and their exact specimen.");
+  && app.includes("<ProfilesPanel"), "Local-space entry, selection and profile management are governed Kit surfaces shared by the app shell and Settings.");
 record("data-resilience-workspace-centralized", publicBoundary.includes("DataResilienceWorkspace")
   && catalog.includes('source: "SettingsPrimitives.tsx · DataResilienceWorkspace"')
   && catalog.includes('specimen: "settings-data"')
@@ -188,73 +175,14 @@ record("analysis-primitives-centralized", publicBoundary.includes('from "../comp
   && !/<div className="trend-insights|className="panel-body pad-0 trend-detail-rows|className="trend-detail-row/.test(app)
   && !/<div className="trend-insights|className="panel-body pad-0 trend-detail-rows|className="trend-detail-row|<div className="guidance-items|<article className="guidance-item|<details className="guidance-calc/.test(app)
   && !/<div className="trend-insights|className="panel-body pad-0 trend-detail-rows|className="trend-detail-row|<div className="guidance-items|<article className="guidance-item|<details className="guidance-calc/.test(gallery), "The monthly story and factual-reading instruments are executable Kit primitives in their specimens and real Analysis surfaces.");
-record("analysis-indicators-instrument-centralized", publicBoundary.includes("AnalysisIndicatorsInstrument")
-  && catalog.includes('source: "AnalysisPrimitives.tsx · AnalysisIndicatorsInstrument"')
-  && catalog.includes('specimen: "analysis-guidance"')
-  && analysisPrimitives.includes("export function AnalysisIndicatorsInstrument")
-  && analysisPrimitives.includes('className="analysis-guidance-panel"')
-  && app.includes("<AnalysisIndicatorsInstrument")
-  && gallery.includes("<AnalysisIndicatorsInstrument")
-  && !app.includes("<AnalysisGuidance")
-  && !app.includes("<DomainPanel")
-  && !app.includes("<PanelHeading"), "Analysis · Indicators is one exact Visual Kit workspace joining summary KPIs and their auditable factual reading.");
-record("analysis-kpi-workspaces-centralized", publicBoundary.includes("AnalysisKpiWorkspace")
-  && analysisPrimitives.includes("export function AnalysisKpiWorkspace")
-  && analysisPrimitives.includes('className="domain-kpis"')
-  && catalog.includes("AnalysisKpiWorkspace + AnalysisBudgetInstrument")
-  && catalog.includes("AnalysisKpiWorkspace + AnalysisFixedCommitments")
-  && catalog.includes("AnalysisKpiWorkspace + AnalysisPatternsInstrument")
-  && catalog.includes("AnalysisKpiWorkspace + AnalysisReportInstrument")
-  && app.includes('className="analysis-plan-workspace"')
-  && app.includes('className="analysis-patterns-workspace"')
-  && app.includes('className="analysis-report-workspace"')
-  && gallery.includes('className="analysis-plan-workspace lab-full"')
-  && gallery.includes('className="analysis-patterns-workspace lab-full"')
-  && gallery.includes('className="analysis-report-workspace lab-full"')
-  && !app.includes('<div className="domain-kpis">')
-  && !gallery.includes('<div className="domain-kpis">'), "Analysis summary bands and their instruments are exact Kit workspaces across Indicators, Plan, Patterns and Reports.");
-record("analysis-report-preview-centralized", publicBoundary.includes("AnalysisReportPreview")
-  && publicBoundary.includes("AnalysisReportInstrument")
-  && catalog.includes('source: "AnalysisPrimitives.tsx · AnalysisReportPreview"')
-  && catalog.includes('source: "AnalysisPrimitives.tsx · AnalysisKpiWorkspace + AnalysisReportInstrument"')
-  && analysisPrimitives.includes("export function AnalysisReportPreview")
-  && analysisPrimitives.includes("export function AnalysisReportInstrument")
-  && app.includes("<AnalysisReportInstrument")
-  && gallery.includes("<AnalysisReportInstrument")
-  && analysisPrimitives.includes("<AnalysisReportPreview")
-  && !/<DomainPanel className="report-panel|className="report-download"/.test(app)
-  && !/<DomainPanel className="report-panel|className="report-download"/.test(gallery)
-  && !/className="report-table-wrap"|<table className="report-table"/.test(app)
-  && !/className="report-table-wrap"|<table className="report-table"/.test(gallery), "The report preview and its empty state are one executable Analysis primitive shared by the Kit and Reportes.");
-record("analysis-plan-instruments-centralized", publicBoundary.includes("AnalysisBudgetInstrument")
-  && publicBoundary.includes("AnalysisFixedCommitments")
-  && catalog.includes('source: "AnalysisPrimitives.tsx · AnalysisKpiWorkspace + AnalysisBudgetInstrument"')
-  && catalog.includes('source: "AnalysisPrimitives.tsx · AnalysisKpiWorkspace + AnalysisFixedCommitments"')
-  && catalog.includes('specimen: "analysis-plan"')
-  && analysisPrimitives.includes("export function AnalysisBudgetInstrument")
-  && analysisPrimitives.includes("export function AnalysisFixedCommitments")
-  && app.includes("<AnalysisBudgetInstrument")
-  && app.includes("<AnalysisFixedCommitments")
-  && gallery.includes("<AnalysisBudgetInstrument")
-  && gallery.includes("<AnalysisFixedCommitments")
-  && !/className="budget-analysis-chart"|className="group-budget-list"|className="fixed-audit"|className="fixed-row"/.test(app)
-  && !/className="budget-analysis-chart"|className="group-budget-list"|className="fixed-audit"|className="fixed-row"/.test(gallery), "Plan comparison and fixed commitments are executable Kit instruments shared by their dedicated specimen and Analysis · Plan consumer.");
-record("analysis-patterns-instrument-centralized", publicBoundary.includes("AnalysisPatternsInstrument")
-  && catalog.includes('source: "AnalysisPrimitives.tsx · AnalysisKpiWorkspace + AnalysisPatternsInstrument"')
-  && catalog.includes('specimen: "analysis-patterns"')
-  && analysisPrimitives.includes("export function AnalysisPatternsInstrument")
-  && app.includes("<AnalysisPatternsInstrument")
-  && gallery.includes("<AnalysisPatternsInstrument")
-  && !/className="pattern-hour-body"|className="pattern-medium-body"/.test(app)
-  && !/className="pattern-hour-body"|className="pattern-medium-body"/.test(gallery), "Hourly rhythm, 24-hour heat map, payment-medium composition and their empty/note states are one executable Kit instrument shared by Analysis · Patterns.");
-record("analysis-trends-instrument-centralized", publicBoundary.includes("AnalysisTrendsInstrument")
-  && catalog.includes('source: "AnalysisPrimitives.tsx · AnalysisTrendsInstrument"')
-  && catalog.includes('specimen: "analysis-trends"')
-  && analysisPrimitives.includes("export function AnalysisTrendsInstrument")
-  && app.includes("<AnalysisTrendsInstrument")
-  && gallery.includes("<AnalysisTrendsInstrument")
-  && !/className="domain-cols with-rail trend-layout"|className="trend-panel-head"|className="trend-panel-body"/.test(app)
-  && !/className="domain-cols with-rail trend-layout"|className="trend-panel-head"|className="trend-panel-body"/.test(gallery), "Month salary-to-balance journey and semester/year horizons are one executable Trends instrument shared by the Kit and Analysis.");
+/* RETIRADAS (2026-09-24): seis comprobaciones de los instrumentos de la ruta
+   Análisis (Indicadores, bandas KPI, Reportes, Plan, Patrones, Tendencias).
+   La ruta dejó de existir en el Revamp F7: sus lecturas viven como paneles en
+   Movimientos, Cuentas, Deudas, Plan e Inicio. Lo que se protege ahora es eso:
+   que las lecturas pasen por el límite del Kit, tengan ficha y la app las use. */
+record("readings-replace-analysis", ["MovementReadings", "AccountReadings", "DebtReadings", "BudgetReadings", "GoalReadings", "useReadingContext"].every((name) => publicBoundary.includes(name) && app.includes(name))
+  && catalog.includes('source: "Readings.tsx · *Readings + useReadingContext"')
+  && !app.includes('from "./components/Readings"'), "Chart readings are governed Kit surfaces consumed by every route that used to be Análisis.");
 record("feedback-primitives-centralized", publicBoundary.includes('from "../components/FeedbackPrimitives"')
   && catalog.includes('source: "FeedbackPrimitives.tsx')
   && feedbackPrimitives.includes("export function StatusBanner")
@@ -270,8 +198,9 @@ record("dual-checkpoint-links", catalog.includes("visualKitLiveTarget")
   && gallery.includes("kit-catalog-live"), "Every catalog recipe exposes both its Kit specimen and a consuming product surface.");
 record("analysis-live-deep-links", app.includes("parseNavigationHash")
   && app.includes("serializeNavigation(route, id)")
-  && catalog.includes('"analysis-patterns": "analisis/patrones-gasto"')
-  && catalog.includes('"analysis-purchases": "analisis/actividad-compras"'), "Visual Kit consumer links can open the exact canonical Analysis tab, not only the route shell.");
+  // Los enlaces vivos apuntan a la ruta canónica de HOY (las lecturas de Análisis viven en Movimientos).
+  && catalog.includes('"analysis-patterns": "movimientos/gastos"')
+  && catalog.includes('"analysis-purchases": "movimientos/gastos"'), "Visual Kit consumer links open the exact canonical tab where each reading lives today, not only the route shell.");
 const directIconConsumers = fs.readdirSync(path.join(root, "src/components"))
   .filter((name) => name.endsWith(".tsx") && read(`src/components/${name}`).includes('../lib/icons'));
 record("icons-use-kit-boundary", directIconConsumers.length === 0

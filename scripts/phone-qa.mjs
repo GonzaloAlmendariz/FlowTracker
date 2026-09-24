@@ -283,7 +283,15 @@ for (const width of PHONES) {
     const cur = node.querySelector('a[aria-current="page"]');
     const otro = [...node.querySelectorAll("a")].find((a) => a !== cur);
     if (!cur || !otro) return { activo: false };
-    const rasgos = (el) => ({ indicador: getComputedStyle(el, "::before").content !== "none", trazo: getComputedStyle(el.querySelector("svg") ?? el).strokeWidth });
+    /* El indicador es UNA píldora de la barra (`nav::before`) que viaja al
+       activo (2026-09-25): se mide que exista y que su centro caiga dentro
+       del destino activo y fuera de los demás. */
+    const pildora = getComputedStyle(node, "::before");
+    const barra = node.getBoundingClientRect();
+    const matriz = new DOMMatrix(pildora.transform === "none" ? undefined : pildora.transform);
+    const centro = barra.left + parseFloat(pildora.left) + matriz.m41 + parseFloat(pildora.width) / 2;
+    const dentro = (el) => { const r = el.getBoundingClientRect(); return centro > r.left && centro < r.right; };
+    const rasgos = (el) => ({ indicador: pildora.content !== "none" && node.dataset.active !== "none" && dentro(el), trazo: getComputedStyle(el.querySelector("svg") ?? el).strokeWidth });
     return { activo: cur.getAttribute("href"), actual: rasgos(cur), otro: rasgos(otro) };
   });
   record("phone-active-destination-by-shape",

@@ -36,6 +36,8 @@ async function inspect({ id, name, route, viewport, reducedMotion = false, house
   await page.getByRole("button", { name: "Cargar demo", exact: true }).click();
   await page.getByRole("status").filter({ hasText: "Demo completa cargada" }).waitFor();
   await page.goto(`${baseUrl}/#${route}`, { waitUntil: "networkidle" });
+  // Las lecturas llegan perezosas (lazy + Suspense): medir con los gráficos ya pintados.
+  await page.waitForFunction(() => !document.querySelector(".chart-loading"), null, { timeout: 8_000 }).catch(() => {});
   if (tab) {
     await page.getByRole("tab", { name: tab }).click();
     if (tab === "Flujo de caja") await page.locator(".chart .sr-only table").first().waitFor({ state: "attached" });
@@ -98,14 +100,11 @@ async function inspect({ id, name, route, viewport, reducedMotion = false, house
     });
     const visibleAddCommands = [...document.querySelectorAll(".add-command, .mobile-add")].filter(visible).length;
     const navLabel = pick(".sidebar nav a span");
-    const homeOverview = pick(".home-view") ? {
-      carousels: document.querySelectorAll(".home-view .card-carousel").length,
-      budgets: document.querySelectorAll('.home-view .budget-pulse[aria-label="Consumo del mes"]').length,
-      recent: document.querySelectorAll('.home-view .recent-section[aria-label="Actividad reciente"]').length,
-      budgetRows: document.querySelectorAll(".home-view .budget-item").length,
-      recentRows: document.querySelectorAll(".home-view .recent-section .transaction-row").length,
-      metricBands: document.querySelectorAll(".home-view .metrics-strip").length,
-      overviewKpis: document.querySelectorAll(".home-view .overview-kpis").length
+    // Inicio › Resumen tras el Revamp: carrusel, cifras del ciclo, dos lecturas y las listas de tarjetas y cuentas.
+    const homeOverview = pick(".home-view, main") ? {
+      carousels: document.querySelectorAll("main .card-carousel").length,
+      summaryStats: document.querySelectorAll("main .summary-stats").length,
+      titles: [...document.querySelectorAll("main .domain-panel")].map((panel) => panel.querySelector("h2, h3")?.textContent?.trim() ?? "")
     } : null;
     const navRail = pick(".nav-subtabs");
     const activeSubtab = navRail?.querySelector(".nav-subtab.current") ?? null;
@@ -214,12 +213,8 @@ async function inspect({ id, name, route, viewport, reducedMotion = false, house
         && measurements.month.width >= 152
         && measurements.month.label?.startsWith("Mes:"),
       overviewArchitecture: measurements.homeOverview?.carousels === 1
-        && measurements.homeOverview.budgets === 1
-        && measurements.homeOverview.recent === 1
-        && measurements.homeOverview.budgetRows === 3
-        && measurements.homeOverview.recentRows === 5
-        && measurements.homeOverview.metricBands === 0
-        && measurements.homeOverview.overviewKpis === 0,
+        && measurements.homeOverview.summaryStats === 1
+        && ["Ingresos frente a gastos", "Evolución del patrimonio", "Tus tarjetas", "Tus cuentas"].every((title) => measurements.homeOverview.titles.includes(title)),
       shadingOnlyNavigation: measurements.navHierarchy?.inlineBorder === 0
         && measurements.navHierarchy.connector === false
         && measurements.navHierarchy.activeMarker === false
@@ -279,7 +274,8 @@ async function inspect({ id, name, route, viewport, reducedMotion = false, house
         && measurements.financialCalendar.directHeadings === 1
         && measurements.financialCalendar.grids === 1
         && measurements.financialCalendar.cells === 42
-        && measurements.financialCalendar.legends === 3
+        // Sin leyenda a propósito (0c77c75, Gonzalo 2026-09-22): cada marca se lee por su forma.
+        && measurements.financialCalendar.legends === 0
         && measurements.financialCalendar.summaries === 1
         && measurements.financialCalendar.inspectors === 1
         && measurements.financialCalendar.selectedDays === 1
@@ -320,21 +316,21 @@ async function inspect({ id, name, route, viewport, reducedMotion = false, house
   await context.close();
 }
 
-await inspect({ id: "01", name: "inicio-tarjetas-macbook-air-15", route: "inicio/tarjetas", viewport: MACBOOK_AIR_15, houseChecks: true });
-await inspect({ id: "01b", name: "inicio-tarjetas-1366x641", route: "inicio/tarjetas", viewport: DESKTOP_COMPACT_HEIGHT, houseChecks: true });
-await inspect({ id: "01c", name: "credito-macbook-air-15", route: "credito", viewport: MACBOOK_AIR_15 });
-await inspect({ id: "01d", name: "credito-1366x641", route: "credito", viewport: DESKTOP_COMPACT_HEIGHT });
-await inspect({ id: "01e", name: "credito-compromisos-macbook-air-15", route: "credito/compromisos", viewport: MACBOOK_AIR_15 });
-await inspect({ id: "01f", name: "credito-compromisos-1366x641", route: "credito/compromisos", viewport: DESKTOP_COMPACT_HEIGHT });
-await inspect({ id: "02", name: "inicio-tarjetas-collapsed-1366x641", route: "inicio/tarjetas", viewport: DESKTOP_COMPACT_HEIGHT, collapseRail: true });
-await inspect({ id: "03", name: "gastos-macbook-air-15", route: "gastos", viewport: MACBOOK_AIR_15 });
-await inspect({ id: "04", name: "analisis-tendencias-1366x641", route: "analisis", viewport: DESKTOP_COMPACT_HEIGHT, tab: "Flujo de caja" });
-await inspect({ id: "05", name: "cuentas-macbook-air-15", route: "cuentas", viewport: MACBOOK_AIR_15 });
-await inspect({ id: "06", name: "gastos-search-1366x641", route: "gastos", viewport: DESKTOP_COMPACT_HEIGHT, searchChecks: true });
+await inspect({ id: "01", name: "inicio-tarjetas-macbook-air-15", route: "inicio/resumen", viewport: MACBOOK_AIR_15, houseChecks: true });
+await inspect({ id: "01b", name: "inicio-tarjetas-1366x641", route: "inicio/resumen", viewport: DESKTOP_COMPACT_HEIGHT, houseChecks: true });
+await inspect({ id: "01c", name: "credito-macbook-air-15", route: "deudas/tarjetas", viewport: MACBOOK_AIR_15 });
+await inspect({ id: "01d", name: "credito-1366x641", route: "deudas/tarjetas", viewport: DESKTOP_COMPACT_HEIGHT });
+await inspect({ id: "01e", name: "credito-compromisos-macbook-air-15", route: "deudas/cuotas", viewport: MACBOOK_AIR_15 });
+await inspect({ id: "01f", name: "credito-compromisos-1366x641", route: "deudas/cuotas", viewport: DESKTOP_COMPACT_HEIGHT });
+await inspect({ id: "02", name: "inicio-tarjetas-collapsed-1366x641", route: "inicio/resumen", viewport: DESKTOP_COMPACT_HEIGHT, collapseRail: true });
+await inspect({ id: "03", name: "gastos-macbook-air-15", route: "movimientos/gastos", viewport: MACBOOK_AIR_15 });
+await inspect({ id: "04", name: "analisis-tendencias-1366x641", route: "movimientos/todos", viewport: DESKTOP_COMPACT_HEIGHT });
+await inspect({ id: "05", name: "cuentas-macbook-air-15", route: "cuentas/resumen", viewport: MACBOOK_AIR_15 });
+await inspect({ id: "06", name: "gastos-search-1366x641", route: "movimientos/gastos", viewport: DESKTOP_COMPACT_HEIGHT, searchChecks: true });
 /* La pestaña se nombra: Ajustes ya no abre en Apariencia desde que existe
    Cuenta, y el pin contaba cero interruptores sin que eso fuera un defecto. */
 await inspect({ id: "07", name: "settings-switches-macbook-air-15", route: "settings/apariencia", viewport: MACBOOK_AIR_15 });
-await inspect({ id: "08", name: "reduced-motion-1366x641", route: "inicio/tarjetas", viewport: DESKTOP_COMPACT_HEIGHT, reducedMotion: true });
+await inspect({ id: "08", name: "reduced-motion-1366x641", route: "inicio/resumen", viewport: DESKTOP_COMPACT_HEIGHT, reducedMotion: true });
 await inspect({ id: "09", name: "inicio-calendario-macbook-air-15", route: "inicio/calendario", viewport: MACBOOK_AIR_15 });
 await inspect({ id: "10", name: "inicio-calendario-1366x641", route: "inicio/calendario", viewport: DESKTOP_COMPACT_HEIGHT });
 

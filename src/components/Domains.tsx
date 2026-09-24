@@ -1,3 +1,4 @@
+import { publishAviso } from "../account/session";
 import { Block, DetailSheet, IssuerBadge, issuerMonogram, ProgressRow, type FigureReference } from "./TaskPrimitives";
 import { changeSentence, monthEnds, TrendArea } from "./HomeSummary";
 import { cycleName, NetWorthReading, type ReadingContext } from "./Readings";
@@ -572,6 +573,7 @@ export function CreditView({ doc, tab = "resumen", shared = false, monthKey, mem
  * viven en el libro compartido, no en éste— y el acto. Ausente cuando no hay
  * casa, y entonces la fila no ofrece nada. */
 interface HouseholdDeclaration {
+  name: string;
   categories: { id: string; name: string }[];
   declare: (cardId: string, planId: string, categoryId: string) => boolean;
 }
@@ -585,6 +587,7 @@ function CreditCommitmentsView({ doc }: { doc: ProfileDocument }) {
   const view = commitmentsView(doc);
   const casa = householdOf(store.getSnapshot().registry);
   const household: HouseholdDeclaration | undefined = casa ? {
+    name: casa.name,
     categories: store.householdCategories(casa.id).map((category) => ({ id: category.id, name: category.name })),
     declare: (cardId, planId, categoryId) => store.declareOpeningInstallmentsForHousehold({
       cardId, planId, sharedProfileId: casa.id, payerProfileId: store.getSnapshot().registry.activeProfileId,
@@ -794,20 +797,38 @@ function InstallmentPlanDetail({ plan, household, onDone }: { plan: InstallmentP
   const [categoryId, setCategoryId] = useState(household?.categories[0]?.id ?? "");
   const puedeDeclarar = Boolean(plan.openingPlan && household && !plan.householdLabel);
 
+  /* Gonzalo, 2026-09-25: «más que "es de la casa" debería decir "Llevar a
+     gasto compartido" y luego indicarte en un popup qué va a pasar si lo
+     confirmas. Y cuando lo haces te sale una notificación elegante que te dice
+     qué ha pasado». Primero se dice qué cambia —y qué NO—, se confirma, y el
+     aviso de la app lo cuenta al volver. */
   if (eligiendo && household && plan.openingPlan) {
+    const confirmar = (event: React.FormEvent<HTMLFormElement>) => {
+      event.preventDefault();
+      if (!categoryId) return;
+      const categoria = household.categories.find((category) => category.id === categoryId)?.name ?? "la casa";
+      if (household.declare(plan.openingPlan!.cardId, plan.openingPlan!.planId, categoryId)) {
+        publishAviso({ message: `${plan.label} ya es un gasto compartido de ${household.name}: entra en su plan como ${categoria}, ${plan.perInstallmentLabel} por ciclo mientras duren las cuotas, adelantado por ti.` });
+        onDone();
+      }
+    };
     return (
-      <form className="plan-household-form" onSubmit={(event) => {
-        event.preventDefault();
-        if (!categoryId) return;
-        if (household.declare(plan.openingPlan!.cardId, plan.openingPlan!.planId, categoryId)) onDone();
-      }}>
+      <form className="plan-household-form shared-move-confirm" role="group" aria-labelledby="shared-move-title" onSubmit={confirmar}>
+        <h3 id="shared-move-title">¿Llevar {plan.label} a gasto compartido?</h3>
+        <ul className="shared-move-effects">
+          <li><strong>Entra al plan de {household.name}</strong> como gasto fijo: {plan.perInstallmentLabel} por ciclo mientras duren las cuotas del plan.</li>
+          <li><strong>Queda como adelantado por ti.</strong> Tu parte sale de los aportes de cada integrante, y la casa te lo devuelve.</li>
+          <li><strong>Tu tarjeta no cambia:</strong> la deuda sigue en {plan.cardName} y se paga igual que hoy.</li>
+        </ul>
         <label className="field">
-          <span>Qué gasto de la casa es</span>
+          <span>En qué categoría de la casa</span>
           <Select value={categoryId} onChange={setCategoryId} ariaLabel="Categoría de la casa"
             options={household.categories.map((category) => ({ value: category.id, label: category.name }))} />
         </label>
-        <button type="submit" className="button-primary">Declararlo</button>
-        <button type="button" className="button-secondary" onClick={() => setEligiendo(false)}>Cancelar</button>
+        <div className="detail-actions">
+          <button type="submit" className="button-primary">Sí, llevarlo a gasto compartido</button>
+          <button type="button" className="button-secondary" onClick={() => setEligiendo(false)}>Cancelar</button>
+        </div>
       </form>
     );
   }
@@ -832,7 +853,7 @@ function InstallmentPlanDetail({ plan, household, onDone }: { plan: InstallmentP
       {plan.householdLabel && (
         <p className="detail-note">La casa la tiene en su plan como gasto fijo: {plan.perInstallmentLabel} por ciclo mensual mientras duren las cuotas, y entra en el abono de cada integrante.</p>
       )}
-      {puedeDeclarar && <button type="button" className="button-secondary" onClick={() => setEligiendo(true)}>Es de la casa</button>}
+      {puedeDeclarar && <button type="button" className="button-secondary" onClick={() => setEligiendo(true)}>Llevar a gasto compartido</button>}
     </section>
   );
 }
@@ -1293,12 +1314,20 @@ function CreditCardRow({ doc, card }: { doc: ProfileDocument; card: ReturnType<t
             <ul className="opening-plan-list field-wide">
               {planes.map((plan) => (
                 <li key={plan.id}>
-                  <span><strong>{plan.label}</strong> · {plan.count} × {formatMoney(plan.amountMinor, plan.currency)} · total {formatMoney(plan.amountMinor * plan.count, plan.currency)}</span>
+                  <span><strong>{plan.label}</strong> · {plan.count} × {formatMoney(plan.amountMinor, plan.currency)} · total {formatMoney(plan.amountMinor * plan.count, plan.currency)}{plan.forHousehold ? ` · de la casa (${plan.forHousehold.categoryLabel})` : ""}</span>
                   <button type="button" className="row-action danger" aria-label={`Quitar ${plan.label}`}
                     onClick={() => setPlanes((current) => current.filter((candidate) => candidate.id !== plan.id))}><IconDelete /></button>
                 </li>
               ))}
             </ul>
+          )}
+          {/* Gonzalo, 2026-09-25: declaró la lavadora aquí y no encontró cómo
+              decir que era de la casa —esa puerta vive en Deudas › Cuotas—, así
+              que la casa no podía ponerla en su plan. Se dice aquí mismo. */}
+          {householdOf(store.getSnapshot().registry) && planes.some((plan) => !plan.forHousehold) && (
+            <p className="card-ledger-hint field-wide">
+              ¿Alguna es de la casa? Guárdala y ábrela en <a href="#deudas/cuotas">Deudas › Cuotas</a>: «Llevar a gasto compartido» la pone en el plan de la casa, una cuota por ciclo, adelantada por ti.
+            </p>
           )}
           <label className="field"><span>Qué compraste</span><input value={planLabel} placeholder="Lavadora" aria-label="Nombre de la compra en cuotas" onChange={(event) => { setPlanLabel(event.target.value); setPlanError(undefined); }} /></label>
           <label className="field"><span>Cada cuota · {planCurrency}</span><span className="input-affix"><b>{planCurrency === "USD" ? "$" : "S/"}</b><input inputMode="decimal" value={planCuota} placeholder="612.35" aria-label="Monto de cada cuota" onChange={(event) => { setPlanCuota(event.target.value); setPlanError(undefined); }} /></span></label>

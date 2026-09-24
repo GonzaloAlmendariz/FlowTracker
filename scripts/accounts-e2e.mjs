@@ -361,11 +361,23 @@ try {
   await gonzalo.waitForTimeout(1200);
   await gonzalo.getByRole("button", { name: /^Hogar Casa/ }).click();
   await gonzalo.getByRole("button", { name: /^Invitar a alguien a Hogar$/ }).click();
-  await gonzalo.getByLabel("Nombre").fill("Rocco");
+  await gonzalo.getByLabel("Nombre", { exact: true }).fill("Rocco");
   await gonzalo.getByLabel(/^Correo/).fill("invitado@ejemplo.pe");
+  // Su perfil sigue llamándose «Personal»: sin su nombre, la invitación
+  // llegaba firmada «Personal te invitó a Hogar».
+  await gonzalo.getByRole("button", { name: "Enviar invitación" }).click();
+  const pideSuNombre = /tu nombre/i.test(await gonzalo.locator(".invite-form").innerText());
+  await gonzalo.getByLabel(/^Tu nombre/).fill("Gonzalo");
   await gonzalo.getByRole("button", { name: "Enviar invitación" }).click();
   await gonzalo.locator(".invite-done input").waitFor({ state: "visible", timeout: 20000 });
   const enlaceInvitacion = await gonzalo.locator(".invite-done input").inputValue();
+  // Sin hoja de compartir del sistema, WhatsApp con el mensaje ya escrito.
+  const salida = await gonzalo.evaluate(() => ({
+    compartir: [...document.querySelectorAll(".invite-done button")].some((b) => b.textContent === "Compartir"),
+    whatsapp: document.querySelector('.invite-done a[href^="https://wa.me/"]')?.getAttribute("href") ?? null
+  }));
+  record("accounts-e2e-invitacion-se-envia-por-whatsapp",
+    salida.compartir || Boolean(salida.whatsapp && decodeURIComponent(salida.whatsapp).includes(enlaceInvitacion)), salida);
   const correoInvitacion = correosEnviados.find((c) => (c.to ?? []).includes("invitado@ejemplo.pe"));
   record("accounts-e2e-la-invitacion-sale-por-correo",
     /#invitacion\/[A-Za-z0-9_-]+$/.test(enlaceInvitacion) && Boolean(correoInvitacion?.text?.includes(enlaceInvitacion))
@@ -386,7 +398,7 @@ try {
     tarjeta: await rocco.locator(".gate-invite").innerText(),
     correo: await rocco.getByLabel("Correo").inputValue()
   };
-  record("accounts-e2e-el-invitado-ve-a-que-lo-invitan", /te invitó a Hogar/.test(puertaInvitado.tarjeta) && puertaInvitado.correo === "invitado@ejemplo.pe", puertaInvitado);
+  record("accounts-e2e-el-invitado-ve-a-que-lo-invitan", pideSuNombre && /Gonzalo te invitó a Hogar/.test(puertaInvitado.tarjeta) && puertaInvitado.correo === "invitado@ejemplo.pe", puertaInvitado);
   await rocco.getByLabel("Contraseña", { exact: true }).fill("la-clave-de-rocco");
   await rocco.getByRole("button", { name: "Crear cuenta" }).click();
   await confirmarCodigo(rocco, "invitado@ejemplo.pe");

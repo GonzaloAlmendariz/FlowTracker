@@ -18,6 +18,7 @@ import {
   IconWallet, IconHousingCategory, IconExport, IconSearch, IconPhone
 } from "./visual-kit/icons";
 import { DetailSheet, Home, HomeSummary, PlanBudget, MovementsView, NavDrawer, FloatingAdd, RecurrencesView, type TouchBarItem, type DrawerItem } from "./visual-kit/components";
+import { ExportSheet, ProfilesPanel, HouseholdContributionsView, HouseholdSummary, cycleClose, AccountReadings, BudgetReadings, CalendarReadings, DebtReadings, GoalReadings, MovementReadings, useReadingContext } from "./visual-kit/components";
 const Gallery = lazy(() => import("./visual-kit/gallery").then((m) => ({ default: m.Gallery })));
 import {
   FtMark, TransactionDialog, DesktopRail, DesktopAccessibilityToolbar, MobileTabBar,
@@ -57,12 +58,7 @@ import { liquidBalancesByCurrency, activeCurrencies, budgetPulseByGroup } from "
 import { factOr, formatMoney, parseMoneyToMinor } from "./data/money";
 import { houseIncomeNotice, householdAgreementsOf, householdContributions, householdCardChannels, householdContributionDues, householdCyclePlan, householdFund, householdFunding, personalMargin, upcomingDues, householdMonth, householdPositions, householdSettlementCoverage } from "./data/selectors";
 import { financialMonthKeyOf, financialMonthRange, isWithinRange, todayISO } from "./data/dates";
-import { ExportSheet } from "./components/ExportSheet";
-import { ProfilesPanel } from "./components/ProfilesPanel";
 import { deviceOwnerId, housemateIds, openableProfiles } from "./data/ownership";
-import { HouseholdContributionsView, HouseholdSummary } from "./components/HouseholdHome";
-import { cycleClose } from "./components/HouseholdPlan";
-import { AccountReadings, BudgetReadings, CalendarReadings, DebtReadings, GoalReadings, MovementReadings, useReadingContext } from "./components/Readings";
 import { debtReading } from "./data/readings";
 import { expenseEffect } from "./lib/exportCsv";
 import { dateLong, dayMonthLabel, financialMonthLabel, monthLabelLong, sharePercentLabel } from "./data/format";
@@ -211,6 +207,12 @@ export default function App() {
    * que ADR-0005 cierre. */
   const sharedProfileForCategories = snapshot.registry.profiles.find((profile) =>
     profile.kind === "shared" && (profile.linkedProfileIds ?? []).includes(snapshot.registry.activeProfileId))?.id;
+  /* El abono acordado a la casa entra a TU proyección de caja (Inicio ›
+     Calendario): el acuerdo vive en el libro compartido, la plata sale del tuyo. */
+  const householdCashEvents = useMemo(
+    () => (sharedProfileForCategories ? store.householdCashEvents(todayISO(), 30, "PEN") : []),
+    [sharedProfileForCategories, doc]
+  );
   const householdCategoryOptions = useMemo(
     () => (sharedProfileForCategories ? displayCategories({ ...doc, categories: store.householdCategories(sharedProfileForCategories) }) : undefined),
     [sharedProfileForCategories, doc]
@@ -238,6 +240,24 @@ export default function App() {
 
   const motion = doc.preferences.motion;
   const routeMotionReduced = systemMotionReduced || !motion;
+  /* Cambiar de pestaña dentro de una ruta (Resumen ⇄ Acuerdos, Gastos ⇄
+     Ingresos) era un salto seco: la ruta se anima al montarse, la pestaña no.
+     Aquí el cuerpo se desliza desde el lado de la pestaña elegida, sin
+     remontarlo, así que búsquedas y formularios a medias se conservan
+     (Gonzalo, 2026-09-25: «más elegancia y fluidez en el movimiento»). */
+  const lastTabRef = useRef<{ route: string; subTab: string; index: number }>({ route: "", subTab: "", index: -1 });
+  useEffect(() => {
+    const tabs = [...document.querySelectorAll<HTMLElement>('.main-content > .compact-subtabs [role="tab"]')];
+    const index = tabs.findIndex((tab) => tab.getAttribute("aria-selected") === "true");
+    const previous = lastTabRef.current;
+    lastTabRef.current = { route, subTab, index };
+    if (routeMotionReduced || previous.route !== route || previous.subTab === subTab) return;
+    const direction = index >= 0 && previous.index >= 0 && index < previous.index ? -1 : 1;
+    document.querySelector<HTMLElement>(".page-frame-body")?.animate?.(
+      [{ opacity: 0, transform: `translate3d(${direction * 16}px, 0, 0)` }, { opacity: 1, transform: "translate3d(0, 0, 0)" }],
+      { duration: 280, easing: "cubic-bezier(.22, 1, .36, 1)" }
+    );
+  }, [route, subTab, routeMotionReduced]);
   const compact = doc.preferences.compact;
   const [osDark, setOsDark] = useState(() => window.matchMedia?.("(prefers-color-scheme: dark)").matches ?? false);
   useEffect(() => {
@@ -781,7 +801,7 @@ export default function App() {
             {route === "hogar" && <Household tab={subTab} doc={doc} monthKey={monthKey} members={householdMembers} onNavigateTab={householdNavigate} onAdd={openMovement} />}
             {route === "overview" && subTab === "resumen" && <HomeSummary doc={doc} monthKey={monthKey} categories={categories} onNavigate={navigate} onAdd={openMovement} />}
             {route === "overview" && subTab !== "resumen" && (subTab === "calendario"
-              ? <><Overview tab="calendario" doc={doc} monthKey={monthKey} transactions={visibleTransactions} categories={categories} totals={totals} household={ownHousehold} onAdd={openMovement} onNavigate={navigate} isSharedProfile={householdMembers.length > 0} members={householdMembers} /><CalendarReadings ctx={readingCtx} /></>
+              ? <><Overview tab="calendario" doc={doc} monthKey={monthKey} transactions={visibleTransactions} categories={categories} totals={totals} household={ownHousehold} onAdd={openMovement} onNavigate={navigate} isSharedProfile={householdMembers.length > 0} members={householdMembers} /><CalendarReadings ctx={readingCtx} extraEvents={readingCtx.cur === "PEN" ? householdCashEvents : []} /></>
               : <Home lens={subTab === "ingreso" ? "ingreso" : "gasto"} doc={doc} monthKey={monthKey} transactions={visibleTransactions} categories={categories} onNavigate={navigate} onEdit={editMovement} onDelete={deleteMovement} onAdd={openMovement} />)}
             {route === "movimientos" && <><MovementsView tab={subTab} transactions={visibleTransactions} categories={categories} onAdd={openMovement} onEdit={editMovement} onDelete={deleteMovement} searchRequest={expenseSearchRequest} shared={householdMembers.length > 0} /><MovementReadings ctx={readingCtx} scope={subTab === "gastos" ? "gastos" : subTab === "ingresos" ? "ingresos" : "todos"} /></>}
             {route === "plan" && isSharedProfile && subTab !== "categorias" && (

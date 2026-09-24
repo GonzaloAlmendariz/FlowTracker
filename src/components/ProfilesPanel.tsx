@@ -48,11 +48,17 @@ export function ProfilesPanel({ profiles, people, activeProfileId, onCreate, onS
   const [guestName, setGuestName] = useState("");
   const [guestEmail, setGuestEmail] = useState("");
   const [sending, setSending] = useState(false);
+  const [myName, setMyName] = useState("");
 
   const nameOf = new Map(people.map((person) => [person.id, person.name]));
   const personOf = new Map(people.map((person) => [person.id, person]));
   const open = profiles.find((profile) => profile.id === screen?.id);
   const inPhoto = profiles.find((profile) => profile.id === photoId);
+  /* Un perfil que se sigue llamando «Personal» firmaba la invitación como
+     «Personal te invitó a Hogar» y aparecía así en «Quién aporta»: antes de
+     invitar se le pregunta cómo se llama quien invita. */
+  const ownerName = ownerId ? nameOf.get(ownerId)?.trim() ?? "" : "";
+  const needsMyName = Boolean(ownerId) && (!ownerName || ownerName.toLocaleLowerCase("es-PE") === "personal");
   const initial = (text: string) => text.trim().charAt(0).toLocaleUpperCase("es-PE") || "P";
   const detailOf = (profile: ProfileInstrumentItem) => profile.kind === "shared"
     ? `Casa · ${(profile.linkedProfileIds ?? []).map((id) => nameOf.get(id)).filter(Boolean).join(" y ") || "sin integrantes"}`
@@ -81,7 +87,7 @@ export function ProfilesPanel({ profiles, people, activeProfileId, onCreate, onS
     setScreen({ id: house.id, step: "invitar" });
     setSent(null); setLinkError(undefined); setCopied(false); setGuestEmail("");
     setSlot(slots[0]?.id ?? OTRA);
-    setGuestName("");
+    setGuestName(""); setMyName("");
   };
 
   const sendInvite = async (house: ProfileInstrumentItem, withEmail: boolean) => {
@@ -89,14 +95,17 @@ export function ProfilesPanel({ profiles, people, activeProfileId, onCreate, onS
     const email = guestEmail.trim();
     const slotName = slot !== OTRA ? nameOf.get(slot) : undefined;
     const name = (slotName ?? guestName).trim();
+    const signer = needsMyName ? myName.trim() : ownerName;
+    if (needsMyName && !signer) { setLinkError("Escribe tu nombre: así sabrá quién la invita."); return; }
     if (withEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) { setLinkError("Escribe un correo válido, por ejemplo nombre@gmail.com."); return; }
     setSending(true); setLinkError(undefined);
+    if (needsMyName && ownerId) onRename(ownerId, signer);
     try {
       setSent(await onInvite({
         profileId: house.id, label: house.name,
         ...(withEmail ? { email } : {}),
         ...(name ? { inviteeName: name } : {}),
-        ...(ownerId && nameOf.get(ownerId) ? { inviterName: nameOf.get(ownerId) } : {}),
+        ...(signer ? { inviterName: signer } : {}),
         ...(slot !== OTRA ? { memberProfileId: slot } : {})
       }));
     } catch (cause) {
@@ -207,6 +216,13 @@ export function ProfilesPanel({ profiles, people, activeProfileId, onCreate, onS
                 <input value={guestName} onChange={(event) => setGuestName(event.target.value)} placeholder="Ej. Rocco" autoComplete="off" />
               </label>
             )}
+            {needsMyName && (
+              <label className="field">
+                <span>Tu nombre</span>
+                <input value={myName} onChange={(event) => { setMyName(event.target.value); setLinkError(undefined); }} placeholder="Ej. Gonzalo" autoComplete="given-name" aria-describedby={`${formId}-myname-note`} />
+                <small id={`${formId}-myname-note`} className="field-hint">Leerá «{myName.trim() || "Tu nombre"} te invitó a {open.name}». Tu perfil personal pasará a llamarse así.</small>
+              </label>
+            )}
             <label className={`field ${linkError ? "is-error" : ""}`}>
               <span>Correo{slot !== OTRA && nameOf.get(slot) ? ` de ${nameOf.get(slot)}` : ""}</span>
               <input type="email" inputMode="email" autoCapitalize="none" spellCheck={false} autoComplete="off" value={guestEmail}
@@ -232,8 +248,13 @@ export function ProfilesPanel({ profiles, people, activeProfileId, onCreate, onS
                 try { await navigator.clipboard.writeText(sent.link); setCopied(true); }
                 catch { setLinkError("No se pudo copiar. Selecciona el enlace y cópialo a mano."); }
               }}>{copied ? "Copiado" : "Copiar enlace"}</button>
-              {typeof navigator.share === "function" && (
+              {typeof navigator.share === "function" ? (
                 <button type="button" className="button-secondary" onClick={() => navigator.share({ title: `Únete a ${open.name}`, text: `Te invito a ${open.name} en FlowTracker`, url: sent.link }).catch(() => undefined)}>Compartir</button>
+              ) : (
+                /* Sin la hoja de compartir del sistema (la mayoría de los
+                   navegadores de escritorio) sólo quedaba «Copiar enlace»:
+                   WhatsApp Web abre el mensaje ya escrito. */
+                <a className="button-secondary" href={`https://wa.me/?text=${encodeURIComponent(`Te invito a ${open.name} en FlowTracker: ${sent.link}`)}`} target="_blank" rel="noopener noreferrer">Enviar por WhatsApp</a>
               )}
             </div>
             <p className="detail-note">Vence el {fechaCorta(sent.expiresAt)} y sirve una sola vez.{sent.emailedTo ? " Sólo puede aceptarla quien entre con ese correo." : ""}</p>
