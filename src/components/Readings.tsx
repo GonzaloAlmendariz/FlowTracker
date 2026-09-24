@@ -630,8 +630,16 @@ export function BudgetReadings({ ctx }: { ctx: ReadingContext }) {
 
 export function GoalReadings({ ctx }: { ctx: ReadingContext }) {
   const m = money(ctx);
-  const history = sinceFirstRecord(ctx.doc, monthlyGoalFunding(ctx.doc, ctx.monthKey, 12, ctx.cur, ctx.today));
+  /* Desde el mes ANTERIOR al primer aporte o reserva: antes de eso la serie
+     era una fila de ceros y la única línea visible era una diagonal al final.
+     Ese mes previo queda como punto de partida, que es lo que da sentido a la
+     subida. */
+  const recorded = sinceFirstRecord(ctx.doc, monthlyGoalFunding(ctx.doc, ctx.monthKey, 12, ctx.cur, ctx.today));
+  const firstActive = recorded.findIndex((p) => p.contributedMinor !== 0 || p.releasedMinor !== 0 || p.reservedMinor !== 0);
+  const history = firstActive > 0 ? recorded.slice(firstActive - 1) : recorded;
   const reserved = history.at(-1)?.reservedMinor ?? 0;
+  const lastFunding = history.at(-1);
+  const startReserved = history[0]?.reservedMinor ?? 0;
   const paces = goalFundingPace(ctx.doc, ctx.today, ctx.cur, 3);
   const onTime = paces.filter((p) => !p.overdue);
   const expired = paces.length - onTime.length;
@@ -641,7 +649,9 @@ export function GoalReadings({ ctx }: { ctx: ReadingContext }) {
   return (
     <div className="readings">
       <Group title="Seguimiento de metas">
-        <ChartPanel title="Monto reservado en metas" conclusion={`Monto reservado en metas: ${m(reserved)}.`} note="Sólo cuenta lo que apartaste o liberaste a propósito.">
+        <ChartPanel title="Monto reservado en metas" conclusion={`Hoy tienes ${m(reserved)} reservados${history.length > 1
+          ? startReserved === 0 ? `, todo apartado desde ${monthName(history[1].month)}` : reserved !== startReserved ? `; al cierre de ${monthName(history[0].month)} eran ${m(startReserved)}` : ""
+          : " en tus metas"}${lastFunding?.contributedMinor && history.length > 2 ? `. En ${monthName(lastFunding.month)} apartaste ${m(lastFunding.contributedMinor)}` : ""}.`} note="Sólo cuenta lo que apartaste o liberaste a propósito.">
           <GoalFundingHistoryChart unit={ctx.unit} contributions={history.map((p) => p.contributedMinor / 100)} releases={history.map((p) => p.releasedMinor / 100)}
             reserved={history.map((p) => p.reservedMinor / 100)} labels={history.map((p) => monthLabelShort(p.month))} />
         </ChartPanel>
