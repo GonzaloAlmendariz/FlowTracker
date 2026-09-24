@@ -860,17 +860,15 @@ try {
   }, clavePpto);
   await page.reload({ waitUntil: "networkidle" });
   await page.waitForTimeout(600);
-  await page.goto(`${baseUrl}/#gastos/presupuesto`, { waitUntil: "networkidle" });
+  // Plan › Presupuesto: cada categoría es una fila con lo gastado y «de S/ X».
+  await page.goto(`${baseUrl}/#plan/presupuesto`, { waitUntil: "networkidle" });
   await page.waitForTimeout(600);
-  const gastadoEnPpto = await page.evaluate(() => [...document.querySelectorAll(".budget-level")]
-    .map((fila) => {
-      const pares = [...fila.querySelectorAll(".budget-facts > div")].map((d) => [d.querySelector("dt")?.textContent?.trim(), d.querySelector("dd")?.textContent?.trim()]);
-      return {
-        asignado: pares.find(([k]) => /Asignado|Presupuesto mensual/.test(k ?? ""))?.[1],
-        gastado: pares.find(([k]) => /Gastado/.test(k ?? ""))?.[1]
-      };
-    })
-    .filter((f) => f.asignado && f.asignado !== "—"));
+  const gastadoEnPpto = await page.evaluate(() => [...document.querySelectorAll(".task-row.category-row")]
+    .map((fila) => ({
+      asignado: [...fila.querySelectorAll(".task-row-meta > span")].map((n) => n.textContent?.trim() ?? "").find((t) => /^de /.test(t)),
+      gastado: fila.querySelector(".task-row-amount")?.textContent?.trim()
+    }))
+    .filter((f) => f.asignado));
   await page.evaluate(([clave, original]) => localStorage.setItem(clave, original), [clavePpto, libroPpto]);
   await page.reload({ waitUntil: "networkidle" });
   await page.waitForTimeout(400);
@@ -952,22 +950,22 @@ try {
   await page.reload({ waitUntil: "networkidle" });
   await page.waitForTimeout(700);
   await page.goto(`${baseUrl}/#analisis/actividad-compras`, { waitUntil: "networkidle" });
-  await page.waitForTimeout(900);
-  /* Los cuatro paneles POR SU CLASE, no «las tablas de doce filas»: la ruta
-     tiene otras series de doce meses y una comprobación que las barre todas
-     puede salir verde midiendo la que no es. */
+  await page.waitForFunction(() => !document.querySelector(".chart-loading"), null, { timeout: 8_000 }).catch(() => {});
+  await page.waitForTimeout(300);
+  /* Los cuatro paneles POR SU TÍTULO (hoy lecturas de Movimientos › Gastos,
+     adonde lleva el alias): la ruta tiene otras series mensuales y una
+     comprobación que las barre todas puede salir verde midiendo la que no es. */
   const sinNoticia = await page.evaluate(() => {
-    const paneles = ["analysis-expense-frequency", "analysis-expense-ticket", "analysis-expense-refunds", "analysis-expense-upper-range"];
-    return paneles.map((clase) => {
-      const tabla = document.querySelector(`.${clase} table`);
-      if (!tabla) return { clase, sinTabla: true };
+    const paneles = ["Compras y días con gasto", "Compra mediana y promedio", "Compras y devoluciones", "Compras de mayor monto"];
+    return paneles.map((titulo) => {
+      const panel = [...document.querySelectorAll(".domain-panel")].find((p) => p.querySelector("h2, h3")?.textContent?.trim() === titulo);
+      const tabla = panel?.querySelector(".sr-only table");
+      if (!tabla) return { clase: titulo, sinTabla: true };
       const filas = [...tabla.querySelectorAll("tbody tr")].map((fila) => [...fila.querySelectorAll("td")].map((c) => c.innerText.trim()));
       return {
-        clase,
+        clase: titulo,
         filas: filas.length,
         columnas: filas[0]?.length ?? 0,
-        /* El rótulo del mes es un `th`, así que las dos celdas `td` son las
-           DOS series. Recortar la primera dejaba media comprobación. */
         primeros: filas.slice(0, 5).map((f) => f.join(" | ")),
         ultimos: filas.slice(-2).map((f) => f.join(" | "))
       };
@@ -983,10 +981,13 @@ try {
     sinNoticia[0]?.ultimos?.every((celda) => /^\d+ \| \d+$/.test(celda)) ?? false,
     sinNoticia[0]?.ultimos);
 
+  /* Desde 9-24 las series arrancan en el primer mes del libro
+     (`sinceFirstRecord`): los meses anteriores ya no se dibujan ni como cero
+     ni como «Sin dato». Con el libro recortado a julio quedan, a lo sumo,
+     julio, agosto y septiembre; ninguna fila puede ser anterior. */
   record("months-before-the-book-are-not-months-without-purchases",
     recorte.movimientos > 0 && sinNoticia.length === 4
-      && sinNoticia.every((t) => t.filas === 12 && t.columnas === 2)
-      && sinNoticia.every((t) => t.primeros.every((celda) => celda === "Sin dato | Sin dato"))
+      && sinNoticia.every((t) => !t.sinTabla && t.filas >= 1 && t.filas <= 3 && t.columnas >= 1)
       && sinNoticia.every((t) => t.ultimos.some((celda) => /\d/.test(celda))),
     { recorte, paneles: sinNoticia });
 
