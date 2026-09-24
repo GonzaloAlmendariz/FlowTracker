@@ -550,6 +550,10 @@ export interface Preferences {
   compact: boolean;
   theme?: "light" | "dark"; // interface theme; defaults to light
   startDayOfMonth: number; // 1..31; short months clamp to their final real day
+  /** Con cuántos días de anticipación avisar de un pago fijo o del abono a la
+   *  casa al abrir la app: 0 el mismo día, 1/3/7 días antes, -1 no avisar.
+   *  Sin valor: 3. Opcional y sin migración. */
+  dueReminderDays?: number;
   manualFxRate?: ManualFxRate;
   /** Read every figure converted into the base currency instead of one lane at a time.
    *  Requires manualFxRate; without it the app falls back to a single currency. */
