@@ -92,8 +92,10 @@ describe("recurring expense compatibility engine", () => {
     });
     const document = store.getSnapshot().document;
 
-    expect(knownCashForecast(document, "2026-07-05", 10).events.map((item) => item.date))
-      .toEqual(["2026-07-08", "2026-07-15"]);
+    // The 1 July date passed with nothing recorded: it is still owed, so it enters
+    // today (flagged overdue) instead of vanishing from the projection.
+    expect(knownCashForecast(document, "2026-07-05", 10).events.map((item) => [item.date, item.overdue ?? false]))
+      .toEqual([["2026-07-05", true], ["2026-07-08", false], ["2026-07-15", false]]);
     expect(availableReal(document, "acc-bank", "2026-07-05"))
       .toBe(accountBalance(document, "acc-bank"));
   });

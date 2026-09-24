@@ -75,9 +75,9 @@ describe("time-series & pace selectors", () => {
       accounts: [account("cash", "PEN", 500_000)],
       creditCards: [card("card", { openingDebtMinor: 50_000, dueDay: 25 })],
       recurringRules: [
-        { id: "salary", label: "Sueldo", type: "income", amountMinor: 100_000, cadence: "monthly", dueDay: 28, accountId: "cash", sourceId: "salary", startDate: "2026-01-01", updatedAt: 1 },
-        { id: "rent", label: "Alquiler", type: "expense", amountMinor: 30_000, cadence: "monthly", dueDay: 22, paymentMethod: "debit", accountId: "cash", categoryId: "housing", behavior: "fixed", startDate: "2026-01-01", updatedAt: 1 },
-        { id: "streaming", label: "Streaming", type: "expense", amountMinor: 10_000, cadence: "monthly", dueDay: 23, paymentMethod: "credit", cardId: "card", categoryId: "leisure", behavior: "fixed", startDate: "2026-01-01", updatedAt: 1 }
+        { id: "salary", label: "Sueldo", type: "income", amountMinor: 100_000, cadence: "monthly", dueDay: 28, accountId: "cash", sourceId: "salary", startDate: "2026-07-19", updatedAt: 1 },
+        { id: "rent", label: "Alquiler", type: "expense", amountMinor: 30_000, cadence: "monthly", dueDay: 22, paymentMethod: "debit", accountId: "cash", categoryId: "housing", behavior: "fixed", startDate: "2026-07-19", updatedAt: 1 },
+        { id: "streaming", label: "Streaming", type: "expense", amountMinor: 10_000, cadence: "monthly", dueDay: 23, paymentMethod: "credit", cardId: "card", categoryId: "leisure", behavior: "fixed", startDate: "2026-07-19", updatedAt: 1 }
       ]
     });
 

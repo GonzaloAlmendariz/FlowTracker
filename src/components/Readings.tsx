@@ -596,7 +596,7 @@ export function CalendarReadings({ ctx, extraEvents = [] }: { ctx: ReadingContex
     <div className="readings">
       <Group ctx={ctx} title="Próximos 30 días">
         <ChartPanel title="Saldo proyectado a 30 días" conclusion={`Saldo actual: ${m(forecast.openingBalanceMinor)}. Con los pagos y cobros programados, el saldo proyectado a 30 días es ${m(closing)}.`}
-          note="Sólo lo que tiene fecha: gastos e ingresos fijos con cuenta, estados de tarjeta cerrados, cuotas de préstamo y tu abono acordado a la casa. No inventa compras.">
+          note="Sólo lo que tiene fecha: gastos e ingresos fijos con cuenta, estados de tarjeta cerrados, cuotas de préstamo y tu abono acordado a la casa. Lo ya registrado no se cuenta dos veces; lo atrasado sin confirmar entra hoy. No inventa compras.">
           <KnownCashForecastChart unit={ctx.unit} values={forecast.points.map((p) => p.balanceMinor / 100)} labels={labels} />
           {forecast.events.length > 0 && (
             <ul className="task-row-list reading-events">
@@ -604,7 +604,7 @@ export function CalendarReadings({ ctx, extraEvents = [] }: { ctx: ReadingContex
                 <li key={e.id} className="task-row-item">
                   <div className="task-row reading-event">
                     <span className="payment-date"><strong>{dayMonthLabel(e.date)}</strong></span>
-                    <span className="task-row-name">{e.label}<small>{knownCashEventKindLabel(e.kind)}</small></span>
+                    <span className="task-row-name">{e.label}<small>{e.dueOn && e.dueOn !== e.date ? `${knownCashEventKindLabel(e.kind)} · sin confirmar desde el ${dayMonthLabel(e.dueOn)}` : knownCashEventKindLabel(e.kind)}</small></span>
                     <strong className={`task-row-amount ${e.kind === "income" ? "tone-good" : ""}`}>{e.kind === "income" ? "+" : "−"}{m(e.amountMinor)}</strong>
                   </div>
                 </li>

@@ -209,6 +209,10 @@ export interface IncomeMovement extends MovementBase {
   extraordinary?: boolean; // grati/CTS/utilidades — de-seasonalizes the average
   grossAmountMinor?: Minor; // independents: gross before withholding (metadata)
   withholdingMinor?: Minor; // 4ta (8%) / 1ra (5%) retention (metadata)
+  /** El ingreso previsto que este cobro confirma («llegó el sueldo»). Sin el
+   *  vínculo la proyección no podía saber que el sueldo ya entró y lo volvía a
+   *  sumar en su fecha. Opcional y aditivo: `SCHEMA_VERSION` no cambia. */
+  recurringRuleId?: string;
 }
 
 export interface ExpenseMovement extends MovementBase {
