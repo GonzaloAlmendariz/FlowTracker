@@ -744,9 +744,13 @@ export function CategoryConcentrationChart({ shares, cumulative, labels, amountL
       <ResponsiveContainer width="100%" height={CHART_GEOMETRY.height}>
         <RComposedChart data={data} margin={CHART_GEOMETRY.margin} accessibilityLayer>
           <CartesianGrid vertical={false} stroke={GRID} />
-          <XAxis dataKey="x" tick={AXIS} tickLine={false} axisLine={{ stroke: GRID }} interval="preserveStartEnd" minTickGap={18} tickFormatter={(value) => {
+          {/* Todas las categorías con nombre, inclinadas: en el teléfono cada
+              barra tiene ~43 px y se escondía una de cada dos, cortadas a seis
+              letras («Vivien…», «Educac…»). El nombre entero sigue en el globo
+              y en la tabla. */}
+          <XAxis dataKey="x" tick={{ ...AXIS }} angle={-35} textAnchor="end" height={58} interval={0} tickLine={false} axisLine={{ stroke: GRID }} tickFormatter={(value) => {
             const label = String(value);
-            return label.length > 7 ? `${label.slice(0, 6)}…` : label;
+            return label.length > 12 ? `${label.slice(0, 11)}…` : label;
           }} />
           <YAxis tick={AXIS} tickLine={false} axisLine={false} width={CHART_GEOMETRY.axisWidth} domain={[0, 100]} ticks={[0, 25, 50, 75, 100]} tickFormatter={(value) => `${value}%`} />
           <Tooltip content={<ChartTip unit="" suffix="%" />} cursor={{ fill: "color-mix(in srgb, var(--color-ink-primary) 5%, transparent)" }} />
