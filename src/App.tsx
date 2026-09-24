@@ -19,6 +19,8 @@ import {
 } from "./visual-kit/icons";
 import { DetailSheet, Home, HomeSummary, PlanBudget, MovementsView, NavDrawer, FloatingAdd, RecurrencesView, type TouchBarItem, type DrawerItem } from "./visual-kit/components";
 import { CategoryRulesPanel } from "./components/CategoryRules";
+import { useAttachedIds } from "./components/AttachmentField";
+import { addAttachment } from "./data/attachments";
 import { ExportSheet, ProfilesPanel, HouseholdContributionsView, HouseholdSummary, cycleClose, AccountReadings, BudgetReadings, CalendarReadings, DebtReadings, GoalReadings, MovementReadings, useReadingContext } from "./visual-kit/components";
 const Gallery = lazy(() => import("./visual-kit/gallery").then((m) => ({ default: m.Gallery })));
 import {
@@ -155,6 +157,9 @@ export default function App() {
   const systemMotionReduced = useMotionReduced();
   const snapshot = useStore();
   const doc = snapshot.document;
+  /* Qué movimientos tienen voucher en ESTE dispositivo (ver data/attachments).
+     Arriba de todo: un hook no vive detrás de un return temprano. */
+  const attachedIds = useAttachedIds(doc.profileId);
   const initialLocation = useMemo(() => parseNavigationHash(window.location.hash), []);
   const [route, setRoute] = useState<RouteId>(initialLocation.route);
   const [subTab, setSubTab] = useState<string>(initialLocation.subTab);
@@ -862,7 +867,7 @@ export default function App() {
             {route === "overview" && subTab !== "resumen" && (subTab === "calendario"
               ? <><Overview tab="calendario" doc={doc} monthKey={monthKey} transactions={visibleTransactions} categories={categories} totals={totals} household={ownHousehold} onAdd={openMovement} onNavigate={navigate} isSharedProfile={householdMembers.length > 0} members={householdMembers} /><CalendarReadings ctx={readingCtx} extraEvents={readingCtx.cur === "PEN" ? householdCashEvents : []} /></>
               : <Home lens={subTab === "ingreso" ? "ingreso" : "gasto"} doc={doc} monthKey={monthKey} transactions={visibleTransactions} categories={categories} onNavigate={navigate} onEdit={editMovement} onDelete={deleteMovement} onAdd={openMovement} />)}
-            {route === "movimientos" && <><MovementsView tab={subTab} transactions={visibleTransactions} allTransactions={queryState === "empty" ? [] : transactions} categories={categories} onAdd={openMovement} onEdit={editMovement} onDelete={deleteMovement} onBulkRecategorize={bulkRecategorize} onBulkDelete={bulkDelete} onBulkTag={bulkTag} searchRequest={expenseSearchRequest} shared={householdMembers.length > 0} /><MovementReadings ctx={readingCtx} scope={subTab === "gastos" ? "gastos" : subTab === "ingresos" ? "ingresos" : "todos"} /></>}
+            {route === "movimientos" && <><MovementsView tab={subTab} transactions={visibleTransactions} allTransactions={queryState === "empty" ? [] : transactions} categories={categories} onAdd={openMovement} onEdit={editMovement} onDelete={deleteMovement} onBulkRecategorize={bulkRecategorize} onBulkDelete={bulkDelete} onBulkTag={bulkTag} attachedIds={attachedIds} searchRequest={expenseSearchRequest} shared={householdMembers.length > 0} /><MovementReadings ctx={readingCtx} scope={subTab === "gastos" ? "gastos" : subTab === "ingresos" ? "ingresos" : "todos"} /></>}
             {route === "plan" && isSharedProfile && subTab !== "categorias" && (
               <Household tab="plan" doc={doc} monthKey={monthKey} members={householdMembers} onNavigateTab={householdNavigate} onAdd={openMovement} />
             )}
@@ -893,6 +898,17 @@ export default function App() {
         onBackup={() => { setExportOpen(false); navigate("settings", "datos-respaldo"); }} />
       <CommandPalette open={cmdOpen} onOpenChange={handleCommandOpenChange} onNavigate={navigate} onAdd={openMovement} onSearch={openSearch} onExport={() => setExportOpen(true)} onOpenKit={() => { window.location.hash = "lab"; }} onUndo={snapshot.canUndo ? () => { undoLast(); } : undefined} />
       <TransactionDialog open={dialogOpen} categories={categories} householdCategories={householdCategoryOptions} householdCategoryGroups={householdCategoryGroupOptions} categoryGroups={categoryGroups} accounts={accountOpts} cards={cardOpts} instruments={instrumentOpts} household={ownHousehold} initialType={dialogType} initialMovement={editing}
+        profileId={doc.profileId}
+        onAttachPending={(files) => {
+          /* El movimiento recién guardado es el primero del libro (`addMovement`
+             lo antepone). Se guarda su voucher con ese id. */
+          const created = store.getSnapshot().document.movements[0];
+          if (!created) return;
+          void Promise.all(files.map((file) => addAttachment(doc.profileId, created.id, file))).then((results) => {
+            const failed = results.find((result) => !result.ok);
+            if (failed && !failed.ok) setToast({ message: `El movimiento se guardó, pero el voucher no: ${failed.error}`, tone: "error" });
+          });
+        }}
         suggestCategory={(description, type) => { const rule = categoryRuleFor(doc, description, type); return rule ? { categoryId: rule.categoryId, match: rule.match } : undefined; }}
         onCreateCategory={(name, groupId) => {
           /* El id se decide AQUÍ para poder devolverlo y dejar seleccionada

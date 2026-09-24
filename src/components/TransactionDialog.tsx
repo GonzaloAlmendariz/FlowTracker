@@ -4,6 +4,7 @@ import { todayISO } from "../data/dates";
 import { INCOME_KIND_OPTIONS, isExtraordinaryKind, type DisplayCategory, type DisplayCategoryGroup, type DisplayTx, type LedgerOption, type MovementForm } from "../state/display";
 import type { IncomeKind, PaymentMedium } from "../data/model";
 import { Select, type SelectGroup } from "./Select";
+import { AttachmentField } from "./AttachmentField";
 import { FieldError, focusFirstInvalid } from "./FormFeedback";
 import { DateField } from "./DateField";
 import { TimeField } from "./TimeField";
@@ -42,6 +43,11 @@ interface TransactionDialogProps {
   suggestCategory?: (description: string, type: "income" | "expense") => { categoryId: string; match: string } | undefined;
   initialType: "income" | "expense";
   initialMovement?: DisplayTx | null;
+  /** El perfil abierto: el voucher se guarda llaveado por perfil y movimiento. */
+  profileId?: string;
+  /** Para un movimiento NUEVO: los archivos elegidos, que se guardan cuando el
+   *  movimiento ya tiene id (después de guardar). */
+  onAttachPending?: (files: File[]) => void;
   onClose: () => void;
   /** Al editar: retirar el movimiento desde aquí. En el teléfono la fila ya no
    *  lleva sus botones —tocarla abre esta edición—, así que borrar vive aquí. */
@@ -62,7 +68,7 @@ type CategoryTransition = "none" | "pointer" | "keyboard";
 const UNGROUPED_CATEGORY_GROUP_ID = "__ungrouped";
 // Plans issuers actually offer here; "sin intereses" promos are usually 3, 6 or 12.
 const INSTALLMENT_CHOICES = [2, 3, 6, 9, 12, 18, 24, 36] as const;
-export function TransactionDialog({ open, categories, categoryGroups, accounts, cards, instruments, household, householdCategories, householdCategoryGroups, onCreateCategory, onCreateSource, suggestCategory, initialType, initialMovement, onClose, onDelete, onSubmit, houseMembers, onSubmitContribution }: TransactionDialogProps) {
+export function TransactionDialog({ open, categories, categoryGroups, accounts, cards, instruments, household, householdCategories, householdCategoryGroups, onCreateCategory, onCreateSource, suggestCategory, profileId, onAttachPending, initialType, initialMovement, onClose, onDelete, onSubmit, houseMembers, onSubmitContribution }: TransactionDialogProps) {
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   useEffect(() => { if (!open) setConfirmingDelete(false); }, [open]);
   const members = household?.members ?? [];
@@ -103,6 +109,7 @@ export function TransactionDialog({ open, categories, categoryGroups, accounts, 
   const [installmentInterest, setInstallmentInterest] = useState("");
   const [reimbursable, setReimbursable] = useState(false);
   const [tags, setTags] = useState("");
+  const [pendingFiles, setPendingFiles] = useState<File[]>([]);
   /* Repartir UNA línea entre categorías: «el mercado fueron S/ 235 de comida y
      S/ 49 de recibos». El modelo lo soportaba desde ADR-0003 y los selectores
      de análisis lo repartían, pero nadie podía crear uno: llegaban sólo por la
@@ -215,6 +222,7 @@ export function TransactionDialog({ open, categories, categoryGroups, accounts, 
     setInstallmentInterest(initialMovement?.installmentInterestAmount != null ? String(initialMovement.installmentInterestAmount) : "");
     setReimbursable(initialMovement?.reimbursable ?? false);
     setTags(initialMovement?.tags?.join(", ") ?? "");
+    setPendingFiles([]);
     setCategorySplits((initialMovement?.splits ?? []).map((split) => ({ categoryId: split.categoryId, amount: String(split.amountMinor / 100) })));
     setForHousehold(false);
     setSplitMode("even");
@@ -474,6 +482,8 @@ export function TransactionDialog({ open, categories, categoryGroups, accounts, 
       window.requestAnimationFrame(() => submissionErrorRef.current?.focus());
       return;
     }
+    if (!initialMovement && pendingFiles.length && !(type === "expense" && forHousehold)) onAttachPending?.(pendingFiles);
+    setPendingFiles([]);
     setDescription("");
     setAmount("");
     setErrors({});
@@ -650,6 +660,10 @@ export function TransactionDialog({ open, categories, categoryGroups, accounts, 
                 ))}
               </div>
             </fieldset>
+          )}
+
+          {profileId && !asContribution && !(type === "expense" && forHousehold) && (
+            <AttachmentField profileId={profileId} movementId={initialMovement?.id} pending={pendingFiles} onPendingChange={setPendingFiles} />
           )}
 
           {!asContribution && !(type === "expense" && forHousehold) && (
