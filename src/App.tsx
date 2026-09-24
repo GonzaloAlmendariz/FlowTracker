@@ -240,6 +240,24 @@ export default function App() {
 
   const motion = doc.preferences.motion;
   const routeMotionReduced = systemMotionReduced || !motion;
+  /* Cambiar de pestaña dentro de una ruta (Resumen ⇄ Acuerdos, Gastos ⇄
+     Ingresos) era un salto seco: la ruta se anima al montarse, la pestaña no.
+     Aquí el cuerpo se desliza desde el lado de la pestaña elegida, sin
+     remontarlo, así que búsquedas y formularios a medias se conservan
+     (Gonzalo, 2026-09-25: «más elegancia y fluidez en el movimiento»). */
+  const lastTabRef = useRef<{ route: string; subTab: string; index: number }>({ route: "", subTab: "", index: -1 });
+  useEffect(() => {
+    const tabs = [...document.querySelectorAll<HTMLElement>('.main-content > .compact-subtabs [role="tab"]')];
+    const index = tabs.findIndex((tab) => tab.getAttribute("aria-selected") === "true");
+    const previous = lastTabRef.current;
+    lastTabRef.current = { route, subTab, index };
+    if (routeMotionReduced || previous.route !== route || previous.subTab === subTab) return;
+    const direction = index >= 0 && previous.index >= 0 && index < previous.index ? -1 : 1;
+    document.querySelector<HTMLElement>(".page-frame-body")?.animate?.(
+      [{ opacity: 0, transform: `translate3d(${direction * 16}px, 0, 0)` }, { opacity: 1, transform: "translate3d(0, 0, 0)" }],
+      { duration: 280, easing: "cubic-bezier(.22, 1, .36, 1)" }
+    );
+  }, [route, subTab, routeMotionReduced]);
   const compact = doc.preferences.compact;
   const [osDark, setOsDark] = useState(() => window.matchMedia?.("(prefers-color-scheme: dark)").matches ?? false);
   useEffect(() => {

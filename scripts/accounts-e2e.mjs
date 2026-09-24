@@ -371,6 +371,13 @@ try {
   await gonzalo.getByRole("button", { name: "Enviar invitación" }).click();
   await gonzalo.locator(".invite-done input").waitFor({ state: "visible", timeout: 20000 });
   const enlaceInvitacion = await gonzalo.locator(".invite-done input").inputValue();
+  // Sin hoja de compartir del sistema, WhatsApp con el mensaje ya escrito.
+  const salida = await gonzalo.evaluate(() => ({
+    compartir: [...document.querySelectorAll(".invite-done button")].some((b) => b.textContent === "Compartir"),
+    whatsapp: document.querySelector('.invite-done a[href^="https://wa.me/"]')?.getAttribute("href") ?? null
+  }));
+  record("accounts-e2e-invitacion-se-envia-por-whatsapp",
+    salida.compartir || Boolean(salida.whatsapp && decodeURIComponent(salida.whatsapp).includes(enlaceInvitacion)), salida);
   const correoInvitacion = correosEnviados.find((c) => (c.to ?? []).includes("invitado@ejemplo.pe"));
   record("accounts-e2e-la-invitacion-sale-por-correo",
     /#invitacion\/[A-Za-z0-9_-]+$/.test(enlaceInvitacion) && Boolean(correoInvitacion?.text?.includes(enlaceInvitacion))

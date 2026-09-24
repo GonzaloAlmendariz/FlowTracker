@@ -248,8 +248,13 @@ export function ProfilesPanel({ profiles, people, activeProfileId, onCreate, onS
                 try { await navigator.clipboard.writeText(sent.link); setCopied(true); }
                 catch { setLinkError("No se pudo copiar. Selecciona el enlace y cópialo a mano."); }
               }}>{copied ? "Copiado" : "Copiar enlace"}</button>
-              {typeof navigator.share === "function" && (
+              {typeof navigator.share === "function" ? (
                 <button type="button" className="button-secondary" onClick={() => navigator.share({ title: `Únete a ${open.name}`, text: `Te invito a ${open.name} en FlowTracker`, url: sent.link }).catch(() => undefined)}>Compartir</button>
+              ) : (
+                /* Sin la hoja de compartir del sistema (la mayoría de los
+                   navegadores de escritorio) sólo quedaba «Copiar enlace»:
+                   WhatsApp Web abre el mensaje ya escrito. */
+                <a className="button-secondary" href={`https://wa.me/?text=${encodeURIComponent(`Te invito a ${open.name} en FlowTracker: ${sent.link}`)}`} target="_blank" rel="noopener noreferrer">Enviar por WhatsApp</a>
               )}
             </div>
             <p className="detail-note">Vence el {fechaCorta(sent.expiresAt)} y sirve una sola vez.{sent.emailedTo ? " Sólo puede aceptarla quien entre con ese correo." : ""}</p>
