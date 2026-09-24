@@ -1909,9 +1909,12 @@ try {
     interruptor: Boolean(fila.querySelector('[role="switch"]'))
   })));
   record("appearance-switch-describes-its-on-position",
-    interruptores.filter((fila) => fila.interruptor).length === 1
+    /* Dos interruptores: el tema y «También con la app cerrada», que es la
+       misma decisión de avisos llevada a notificaciones del sistema. */
+    interruptores.filter((fila) => fila.interruptor).length === 2
       && !interruptores.some((fila) => /Animaciones|compacta/i.test(fila.titulo))
-      && interruptores.some((fila) => /Avisarme de un pago fijo/.test(fila.titulo)),
+      && interruptores.some((fila) => /Avisarme de un pago fijo/.test(fila.titulo))
+      && interruptores.some((fila) => /También con la app cerrada/.test(fila.titulo)),
     interruptores);
 
   const preferences = await readActive();
