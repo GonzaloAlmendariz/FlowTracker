@@ -4153,6 +4153,7 @@ html[data-motion="off"] .select-button > svg { transition: none; }
 .chart-legendbar { display: flex; gap: var(--space-4); font: 600 var(--text-foot) var(--font-display); color: var(--color-ink-muted); }
 .chart-series-controls { display: flex; flex-wrap: wrap; gap: var(--space-1); }
 .chart-legendbar .lg { display: inline-flex; align-items: center; gap: var(--space-2); }
+.recharts-cartesian-axis-tick-value { font-variant-numeric: tabular-nums; }
 .chart-legendbar .lg::before { content: ""; width: var(--space-3); height: var(--stroke-signature); border-radius: var(--radius-round); }
 /* La clave dice la forma de la marca (skill dataviz): una serie en barras se
    nombra con un cuadrado de extremo redondeado, una en línea con una raya.
