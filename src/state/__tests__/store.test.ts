@@ -1026,6 +1026,43 @@ describe("whole-state backup", () => {
     expect(store.getSnapshot().registry.profiles).toHaveLength(before);
   });
 
+  /* Medido: con el segundo perfil fallando al escribirse, el «deshacer» leía el
+     primero DESPUÉS de sobrescribirlo y lo volvía a guardar tal cual: quedaba el
+     primero del respaldo y los demás de antes. */
+  it("leaves the previous state intact when a write fails halfway", () => {
+    const memory = new MemoryAdapter();
+    let armed = false;
+    let profileWrites = 0;
+    const adapter: StorageAdapter = {
+      read: (key) => memory.read(key),
+      write: (key, value) => {
+        if (armed && key.startsWith("flowtracker.v3.profile.") && ++profileWrites === 2) return { ok: false, quota: true };
+        return memory.write(key, value);
+      },
+      remove: (key) => memory.remove(key),
+      keys: () => memory.keys()
+    };
+    const store = new FlowStore(adapter);
+    const mine = store.getSnapshot().registry.activeProfileId;
+    store.createProfile("Rocco", "personal");
+    expect(store.switchProfile(mine)).toBe(true);
+    expect(store.addMovement({ kind: "income", amountMinor: 290_000, date: "2026-09-05", accountId: store.getSnapshot().document.accounts[0].id, sourceId: "src-salary" })).toBe(true);
+    const backup = store.exportEverything();
+    store.removeMovement(store.getSnapshot().document.movements[0].id);
+    const storedBefore = memory.read(`flowtracker.v3.profile.${mine}`);
+
+    armed = true;
+    expect(store.restoreEverything(backup)).toBe(false);
+
+    expect(memory.read(`flowtracker.v3.profile.${mine}`)).toBe(storedBefore);
+  });
+
+  it("refuses a registry whose open profile is not in the list", () => {
+    const { store } = withThreeProfiles();
+    const backup = store.exportEverything();
+    expect(store.restoreEverything({ ...backup, registry: { ...backup.registry, activeProfileId: "nadie" } })).toBe(false);
+  });
+
   it("refuses a backup missing one profile's data rather than restoring the rest", () => {
     const { store, rocco } = withThreeProfiles();
     const backup = store.exportEverything();
