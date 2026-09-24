@@ -744,7 +744,7 @@ export const seedPaymentInstruments = (now: number): PaymentInstrument[] => [
   { id: "inst-yape", name: "Yape", kind: "wallet", legacyMedium: "yape", colorRole: "health", iconKey: "wallet", emoji: "📲", updatedAt: now },
   { id: "inst-plin", name: "Plin", kind: "transfer", legacyMedium: "plin", colorRole: "leisure", iconKey: "wallet", emoji: "📲", updatedAt: now },
   { id: "inst-cash", name: "Efectivo", kind: "cash", legacyMedium: "cash", colorRole: "food", iconKey: "cash", emoji: "💵", updatedAt: now },
-  { id: "inst-other", name: "Otro", kind: "other", legacyMedium: "other", colorRole: "other", iconKey: "other", emoji: "•", updatedAt: now }
+  { id: "inst-other", name: "Otro", kind: "other", legacyMedium: "other", colorRole: "other", iconKey: "other", emoji: "📦", updatedAt: now }
 ];
 
 // Only real money stores are accounts. Yape/Plin are payment MEDIA (they hold no
@@ -836,7 +836,7 @@ export const demoDocument = (profileId: string, now: number, today: string): Pro
     record(date(-150), { id: "inst-yape", name: "Yape", kind: "wallet", accountId: "acc-wallet", issuerName: "BCP", legacyMedium: "yape", colorRole: "health", iconKey: "wallet", emoji: "📲" }),
     record(date(-150), { id: "inst-plin", name: "Plin", kind: "transfer", accountId: "acc-bank", issuerName: "Interbank", legacyMedium: "plin", colorRole: "leisure", iconKey: "wallet", emoji: "📲" }),
     record(date(-150), { id: "inst-cash", name: "Efectivo", kind: "cash", accountId: "acc-cash", legacyMedium: "cash", colorRole: "food", iconKey: "cash", emoji: "💵" }),
-    record(date(-150), { id: "inst-other", name: "Otro", kind: "other", legacyMedium: "other", colorRole: "other", iconKey: "other", emoji: "•" })
+    record(date(-150), { id: "inst-other", name: "Otro", kind: "other", legacyMedium: "other", colorRole: "other", iconKey: "other", emoji: "📦" })
   ];
 
   const loans: Loan[] = [
@@ -861,7 +861,7 @@ export const demoDocument = (profileId: string, now: number, today: string): Pro
     record(date(-150), { id: "education", name: "Educación", groupId: "g-work", colorRole: "education", iconKey: "education", emoji: "📚", budgetMinor: pen(380), sortOrder: 6 }),
     record(date(-150), { id: "work", name: "Herramientas de trabajo", groupId: "g-work", colorRole: "services", iconKey: "other", emoji: "🧑‍💻", budgetMinor: pen(270), sortOrder: 7 }),
     record(date(-150), { id: "gifts", name: "Regalos", groupId: "g-lifestyle", colorRole: "other", iconKey: "other", emoji: "🎁", budgetMinor: pen(160), sortOrder: 8 }),
-    record(date(-150), { id: "other", name: "Imprevistos", groupId: "g-other", colorRole: "other", iconKey: "other", emoji: "•", budgetMinor: pen(240), sortOrder: 9 })
+    record(date(-150), { id: "other", name: "Imprevistos", groupId: "g-other", colorRole: "other", iconKey: "other", emoji: "⚡", budgetMinor: pen(240), sortOrder: 9 })
   ];
 
   const incomeSources: IncomeSource[] = [
