@@ -155,7 +155,7 @@ export const RESET_EVENT = "flowtracker:reset-token";
 /** Un aviso de la cuenta para enseñar como toast dentro de la app. */
 export const AVISO_EVENT = "flowtracker:aviso-cuenta";
 
-export interface AvisoCuenta { message: string; tone?: "error"; enterProfile?: boolean }
+export interface AvisoCuenta { message: string; tone?: "error" | "info"; enterProfile?: boolean }
 /* El aviso ESPERA a que la app lo recoja: aceptar una invitación puede
    terminar antes de que la app termine de cargar, y un evento sin nadie
    escuchando se pierde —con él, el «Ya formas parte de…» y la orden de
