@@ -35,7 +35,7 @@ import {
 import { backfillDocument, bootstrap, freshProfileDocument } from "../data/migrate";
 import { LocalStorageAdapter, Repository, type StorageAdapter } from "../data/repository";
 import { validateAccountHolders, validateDocumentIntegrity, validateMovement, validateProfileAccountHolders, type MovementInput } from "../data/validate";
-import { availableReal, cardCurrencies, cardDebt, goalReserved, householdCommonAccountId, loanBalance } from "../data/selectors";
+import { availableReal, cardCurrencies, cardDebt, goalReserved, householdCommonAccountId, householdContributionCashEvents, loanBalance, type KnownCashEvent } from "../data/selectors";
 import { financialMonthKeyOf, isValidISODate, todayISO } from "../data/dates";
 import type { Minor } from "../data/money";
 import { mergeDocuments } from "../sync/merge";
@@ -217,6 +217,19 @@ export class FlowStore {
    *
    *  Sólo lectura y sólo categorías: no expone saldos, cuentas ni movimientos
    *  ajenos, así que no abre nada que ADR-0005 cierre. */
+  /** Tus abonos acordados a la casa como salidas conocidas de TU caja. El acuerdo
+   *  vive en el libro compartido; sólo se lee de él el día y el monto. */
+  householdCashEvents(fromDate: string, horizonDays: number, currency: string): KnownCashEvent[] {
+    const registry = this.snapshot.registry;
+    const active = registry.profiles.find((profile) => profile.id === registry.activeProfileId);
+    if (active?.kind !== "personal") return [];
+    const shared = registry.profiles.find((profile) => profile.kind === "shared" && (profile.linkedProfileIds ?? []).includes(active.id));
+    if (!shared) return [];
+    const sharedDoc = this.repo.loadProfile(shared.id);
+    if (!sharedDoc) return [];
+    return householdContributionCashEvents(sharedDoc, active.id, shared.linkedProfileIds ?? [], fromDate, horizonDays, currency, shared.name.trim() || "la casa");
+  }
+
   householdCategories(sharedProfileId: string): Category[] {
     if (this.snapshot.document.profileId === sharedProfileId) {
       return this.snapshot.document.categories.filter((c) => c.deletedAt == null && !c.archived);
