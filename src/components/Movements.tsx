@@ -6,8 +6,11 @@
  * así sobrevive a recargar), y la cuenta o tarjeta y la búsqueda son filtros.
  * Categorías y recurrentes se fueron a Plan. */
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 import { formatMoney } from "../data/money";
+import { compareISO } from "../data/dates";
+import { Select } from "./Select";
+import { DateField } from "./DateField";
 import type { DisplayCategory, DisplayTx } from "../state/display";
 import { DomainPanel, PanelHeading } from "./ProductPrimitives";
 import { FlowSearch } from "./FlowSearch";
@@ -25,23 +28,61 @@ const normalize = (value: string): string => value
 
 const effect = (tx: DisplayTx) => (tx.refund ? -tx.amount : tx.amount);
 
-export function MovementsView({ tab, transactions, categories, onAdd, onEdit, onDelete, searchRequest = 0, shared = false }: {
+/** Cuántas filas se pintan buscando en todo el historial. Una lista de miles no
+ *  se lee: se afina el filtro. */
+const HISTORY_ROW_CAP = 300;
+
+const parseAmount = (value: string): number | null => {
+  const n = Number(value.replace(/,/g, "").trim());
+  return value.trim() !== "" && Number.isFinite(n) && n >= 0 ? n : null;
+};
+
+export function MovementsView({ tab, transactions, allTransactions, categories, onAdd, onEdit, onDelete, onBulkRecategorize, onBulkDelete, onBulkTag, attachedIds, searchRequest = 0, shared = false }: {
   tab: string;
   /** Los del ciclo elegido. */
   transactions: DisplayTx[];
+  /** Todo el libro, para buscar fuera del ciclo. Sin él, sólo se busca en el ciclo. */
+  allTransactions?: DisplayTx[];
   categories: DisplayCategory[];
   onAdd: (type: "income" | "expense") => void;
   onEdit: (tx: DisplayTx) => void;
   onDelete: (id: string) => boolean;
+  /** Edición de varios: devuelven si se hizo algo; el aviso (con «Deshacer») lo da quien llama. */
+  onBulkRecategorize?: (ids: string[], categoryId: string) => boolean;
+  onBulkDelete?: (ids: string[]) => boolean;
+  onBulkTag?: (ids: string[], tag: string) => boolean;
+  /** Movimientos con voucher en este dispositivo. */
+  attachedIds?: ReadonlySet<string>;
   searchRequest?: number;
   shared?: boolean;
 }) {
+  const filterId = useId();
   const [query, setQuery] = useState("");
   const [source, setSource] = useState("");
+  /* Buscar «¿cuándo pagué el SOAT?» no cabe en un ciclo: el alcance es un
+     control propio, y los filtros finos viven plegados para no cargar la lista
+     de todos los días. */
+  const [scope, setScope] = useState<"ciclo" | "todo">("ciclo");
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [categoryFilter, setCategoryFilter] = useState("");
+  const [minAmount, setMinAmount] = useState("");
+  const [maxAmount, setMaxAmount] = useState("");
+  const [fromDate, setFromDate] = useState("");
+  const [toDate, setToDate] = useState("");
+  const [tagFilter, setTagFilter] = useState("");
+  const [bulkTag, setBulkTag] = useState("");
+  const [selecting, setSelecting] = useState(false);
+  const [selected, setSelected] = useState<Set<string>>(() => new Set());
+  const [confirmBulkDelete, setConfirmBulkDelete] = useState(false);
   const q = normalize(query);
+  const min = parseAmount(minAmount);
+  const max = parseAmount(maxAmount);
+  const fineFilters = [categoryFilter, min != null, max != null, fromDate, toDate, tagFilter].filter(Boolean).length;
+  const history = scope === "todo" && allTransactions != null;
+  const pool = history ? allTransactions : transactions;
 
-  const ofType = useMemo(() => transactions.filter((tx) =>
-    tab === "gastos" ? tx.type !== "income" : tab === "ingresos" ? tx.type === "income" : true), [transactions, tab]);
+  const ofType = useMemo(() => pool.filter((tx) =>
+    tab === "gastos" ? tx.type !== "income" : tab === "ingresos" ? tx.type === "income" : true), [pool, tab]);
 
   /* Los filtros se ofrecen desde lo que HAY en el ciclo, no desde todas las
      cuentas del libro: un chip que no filtra nada es un control muerto. */
@@ -56,10 +97,47 @@ export function MovementsView({ tab, transactions, categories, onAdd, onEdit, on
     const names = new Map(categories.map((c) => [c.id, c.name]));
     return ofType.filter((tx) => {
       if (source && tx.paymentLabel !== source) return false;
+      if (categoryFilter && tx.categoryId !== categoryFilter && !tx.splits?.some((part) => part.categoryId === categoryFilter)) return false;
+      if (min != null && tx.amount < min) return false;
+      if (max != null && tx.amount > max) return false;
+      if (fromDate && compareISO(tx.date, fromDate) < 0) return false;
+      if (toDate && compareISO(tx.date, toDate) > 0) return false;
+      if (tagFilter && !tx.tags?.includes(tagFilter)) return false;
       if (!q) return true;
-      return normalize([tx.description, names.get(tx.categoryId), tx.householdLabel, tx.paymentLabel, tx.mediumLabel, tx.date, tx.amount.toFixed(2)].filter(Boolean).join(" ")).includes(q);
+      return normalize([tx.description, names.get(tx.categoryId), tx.householdLabel, tx.paymentLabel, tx.mediumLabel, tx.date, tx.amount.toFixed(2), ...(tx.tags ?? []).map((tag) => `#${tag}`)].filter(Boolean).join(" ")).includes(q);
     });
-  }, [ofType, categories, source, q]);
+  }, [ofType, categories, source, q, categoryFilter, min, max, fromDate, toDate, tagFilter]);
+  /* Las etiquetas que existen en el alcance elegido: un filtro por una etiqueta
+     que no aparece en ninguna fila sería un control muerto. */
+  const tagOptions = useMemo(() => {
+    const seen = new Map<string, number>();
+    for (const tx of ofType) for (const tag of tx.tags ?? []) seen.set(tag, (seen.get(tag) ?? 0) + 1);
+    return [...seen.entries()].sort((a, b) => b[1] - a[1]).map(([tag]) => ({ value: tag, label: `#${tag}` }));
+  }, [ofType]);
+  const shown = history && visible.length > HISTORY_ROW_CAP ? visible.slice(0, HISTORY_ROW_CAP) : visible;
+  const filtering = Boolean(q || source || fineFilters);
+  const categoryOptions = useMemo(() => [
+    { value: "all", label: "Todas las categorías" },
+    ...categories.filter((c) => (tab === "ingresos" ? c.isIncome : tab === "gastos" ? !c.isIncome : true)).map((c) => ({ value: c.id, label: c.emoji ? `${c.emoji} ${c.name}` : c.name }))
+  ], [categories, tab]);
+  /* Lo elegido que ya no se ve (otro filtro, otro alcance) deja de estar
+     elegido: una acción masiva nunca toca filas que la pantalla no muestra. */
+  useEffect(() => {
+    const ids = new Set(shown.map((tx) => tx.id));
+    setSelected((current) => {
+      const next = new Set([...current].filter((id) => ids.has(id)));
+      return next.size === current.size ? current : next;
+    });
+  }, [shown]);
+  const toggle = (id: string) => setSelected((current) => {
+    const next = new Set(current);
+    if (next.has(id)) next.delete(id); else next.add(id);
+    return next;
+  });
+  const stopSelecting = () => { setSelecting(false); setSelected(new Set()); setConfirmBulkDelete(false); };
+  const expenseCategoryOptions = useMemo(() => categories.filter((c) => !c.isIncome).map((c) => ({ value: c.id, label: c.emoji ? `${c.emoji} ${c.name}` : c.name })), [categories]);
+  const canBulk = Boolean(onBulkRecategorize || onBulkDelete);
+  const clearFine = () => { setCategoryFilter(""); setMinAmount(""); setMaxAmount(""); setFromDate(""); setToDate(""); setTagFilter(""); };
 
   useEffect(() => {
     if (searchRequest <= 0) return;
@@ -80,14 +158,63 @@ export function MovementsView({ tab, transactions, categories, onAdd, onEdit, on
   return (
     <div className="domain-view movements-view" id="movements-panel" role="tabpanel" aria-label={`Movimientos · ${NAVIGATION.find((item) => item.id === "movimientos")?.tabs?.find((t) => t.id === tab)?.label ?? "Todos"}`}>
       <DomainPanel>
-        <PanelHeading title={tab === "ingresos" ? "Ingresos del ciclo mensual" : tab === "gastos" ? (shared ? "Gastos de la casa" : "Gastos del ciclo mensual") : "Movimientos del ciclo mensual"}>
+        <PanelHeading title={history
+          ? (tab === "ingresos" ? "Ingresos · todo el historial" : tab === "gastos" ? (shared ? "Gastos de la casa · todo el historial" : "Gastos · todo el historial") : "Movimientos · todo el historial")
+          : tab === "ingresos" ? "Ingresos del ciclo mensual" : tab === "gastos" ? (shared ? "Gastos de la casa" : "Gastos del ciclo mensual") : "Movimientos del ciclo mensual"}>
           <div className="panel-actions">
             <button className="pill-button primary" onClick={() => onAdd(addType)}><IconAdd size={15} aria-hidden="true" /> {addType === "income" ? "Añadir ingreso" : "Añadir gasto"}</button>
           </div>
         </PanelHeading>
         <div className="panel-body">
-          <FlowSearch id="transaction-search" value={query} onChange={setQuery} label="Buscar en los movimientos del ciclo"
-            resultText={q || source ? `${visible.length} de ${ofType.length}` : summary} summaryId="movements-search-summary" />
+          <FlowSearch id="transaction-search" value={query} onChange={setQuery} label={history ? "Buscar en todo el historial" : "Buscar en los movimientos del ciclo"}
+            resultText={filtering ? `${visible.length} de ${ofType.length}` : summary} summaryId="movements-search-summary" />
+          <div className="movement-scope">
+            {allTransactions && (
+              <div className="movement-chips" role="radiogroup" aria-label="Dónde buscar">
+                <button type="button" role="radio" aria-checked={!history} className={`chip ${!history ? "is-on" : ""}`.trim()} onClick={() => setScope("ciclo")}>Este ciclo</button>
+                <button type="button" role="radio" aria-checked={history} className={`chip ${history ? "is-on" : ""}`.trim()} onClick={() => setScope("todo")}>Todo el historial</button>
+              </div>
+            )}
+            <button type="button" className={`chip ${fineFilters ? "is-on" : ""}`.trim()} aria-expanded={filtersOpen} aria-controls={`${filterId}-filters`} onClick={() => setFiltersOpen(!filtersOpen)}>
+              Filtros{fineFilters ? ` · ${fineFilters}` : ""}
+            </button>
+            {/* Aquí y no en la cabecera del panel: en el teléfono la cabecera
+                esconde sus acciones (añadir vive en el botón flotante). */}
+            {canBulk && shown.length > 0 && (
+              <button type="button" className={`chip ${selecting ? "is-on" : ""}`.trim()} aria-pressed={selecting} onClick={() => (selecting ? stopSelecting() : setSelecting(true))}>{selecting ? "Listo" : "Seleccionar"}</button>
+            )}
+          </div>
+          {filtersOpen && (
+            <div id={`${filterId}-filters`} className="movement-filters" role="group" aria-label="Filtros de movimientos">
+              <label className="field">
+                <span>Categoría</span>
+                <Select value={categoryFilter || "all"} onChange={(value) => setCategoryFilter(value === "all" ? "" : value)} ariaLabel="Categoría" options={categoryOptions} />
+              </label>
+              {(tagOptions.length > 0 || tagFilter) && (
+                <label className="field">
+                  <span>Etiqueta</span>
+                  <Select value={tagFilter || "all"} onChange={(value) => setTagFilter(value === "all" ? "" : value)} ariaLabel="Etiqueta" options={[{ value: "all", label: "Todas las etiquetas" }, ...tagOptions]} />
+                </label>
+              )}
+              <label className="field">
+                <span>Monto desde</span>
+                <input inputMode="decimal" value={minAmount} placeholder="0.00" onChange={(event) => setMinAmount(event.target.value)} />
+              </label>
+              <label className="field">
+                <span>Monto hasta</span>
+                <input inputMode="decimal" value={maxAmount} placeholder="Sin tope" onChange={(event) => setMaxAmount(event.target.value)} />
+              </label>
+              <div className="field">
+                <span>Desde</span>
+                <DateField value={fromDate} onChange={setFromDate} ariaLabel="Desde qué fecha" />
+              </div>
+              <div className="field">
+                <span>Hasta</span>
+                <DateField value={toDate} onChange={setToDate} ariaLabel="Hasta qué fecha" />
+              </div>
+              {fineFilters > 0 && <button type="button" className="text-button movement-filters-clear" onClick={clearFine}>Quitar filtros</button>}
+            </div>
+          )}
           {sources.length > 1 && (
             <div className="movement-chips" role="group" aria-label="Filtrar por cuenta o tarjeta">
               <button type="button" className={`chip ${source ? "" : "is-on"}`.trim()} aria-pressed={!source} onClick={() => setSource("")}>Todas</button>
@@ -96,19 +223,53 @@ export function MovementsView({ tab, transactions, categories, onAdd, onEdit, on
               ))}
             </div>
           )}
+          {selecting && (
+            <div className="bulk-bar" role="group" aria-label="Acciones sobre los elegidos">
+              <strong aria-live="polite">{selected.size} {selected.size === 1 ? "elegido" : "elegidos"}</strong>
+              <button type="button" className="text-button" onClick={() => setSelected(selected.size === shown.length ? new Set() : new Set(shown.map((tx) => tx.id)))}>
+                {selected.size === shown.length ? "Ninguno" : `Elegir los ${shown.length}`}
+              </button>
+              {onBulkRecategorize && tab !== "ingresos" && (
+                <div className="bulk-bar-field">
+                  <Select value="" onChange={(categoryId) => { if (selected.size && onBulkRecategorize([...selected], categoryId)) stopSelecting(); }}
+                    ariaLabel="Cambiar la categoría de los elegidos" placeholder="Cambiar categoría a…" options={expenseCategoryOptions} />
+                </div>
+              )}
+              {onBulkTag && (
+                <form className="bulk-bar-tag" onSubmit={(event) => { event.preventDefault(); if (selected.size && bulkTag.trim() && onBulkTag([...selected], bulkTag)) { setBulkTag(""); stopSelecting(); } }}>
+                  <input value={bulkTag} maxLength={24} placeholder="Etiqueta" aria-label="Etiqueta para los elegidos" onChange={(event) => setBulkTag(event.target.value)} />
+                  <button type="submit" className="button-secondary" disabled={!selected.size || !bulkTag.trim()}>Etiquetar</button>
+                </form>
+              )}
+              {onBulkDelete && (confirmBulkDelete
+                ? (
+                  <span className="bulk-bar-confirm">
+                    <button type="button" className="button-secondary" autoFocus onClick={() => setConfirmBulkDelete(false)}>Conservar</button>
+                    <button type="button" className="button-danger" onClick={() => { if (onBulkDelete([...selected])) stopSelecting(); else setConfirmBulkDelete(false); }}>Eliminar {selected.size}</button>
+                  </span>
+                )
+                : <button type="button" className="button-secondary" disabled={selected.size === 0} onClick={() => setConfirmBulkDelete(true)}>Eliminar</button>)}
+            </div>
+          )}
           <TransactionList
-            transactions={visible}
+            attachedIds={attachedIds}
+            selectedIds={selecting ? selected : undefined}
+            onToggleSelect={selecting ? toggle : undefined}
+            transactions={shown}
             categories={categories}
             /* Sin acción en el vacío: el botón de añadir ya está en la cabecera
                del panel, y dos botones con el mismo nombre en una pantalla son
                uno de más. */
-            emptyKind={q || source ? "search" : addType === "income" ? "income" : "movements"}
-            emptyLabel={q || source ? "No encontramos movimientos" : "Aún no hay movimientos en este ciclo"}
-            emptyDetail={q || source ? "Prueba otra descripción, categoría, cuenta o importe." : "Lo que registres aparece aquí, y se corrige tocándolo."}
+            emptyKind={filtering ? "search" : addType === "income" ? "income" : "movements"}
+            emptyLabel={filtering ? "No encontramos movimientos" : history ? "Aún no hay movimientos" : "Aún no hay movimientos en este ciclo"}
+            emptyDetail={filtering ? `Prueba otra descripción, categoría, cuenta o importe${history ? "" : ", o busca en todo el historial"}.` : "Lo que registres aparece aquí, y se corrige tocándolo."}
             onEdit={onEdit}
             onDelete={onDelete}
             showDate
           />
+          {shown.length < visible.length && (
+            <p className="household-empty">Se muestran los {shown.length} más recientes de {visible.length}. Afina la búsqueda o los filtros para ver el resto.</p>
+          )}
         </div>
       </DomainPanel>
     </div>

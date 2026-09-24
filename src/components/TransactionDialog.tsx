@@ -4,6 +4,7 @@ import { todayISO } from "../data/dates";
 import { INCOME_KIND_OPTIONS, isExtraordinaryKind, type DisplayCategory, type DisplayCategoryGroup, type DisplayTx, type LedgerOption, type MovementForm } from "../state/display";
 import type { IncomeKind, PaymentMedium } from "../data/model";
 import { Select, type SelectGroup } from "./Select";
+import { AttachmentField } from "./AttachmentField";
 import { FieldError, focusFirstInvalid } from "./FormFeedback";
 import { DateField } from "./DateField";
 import { TimeField } from "./TimeField";
@@ -37,8 +38,16 @@ interface TransactionDialogProps {
    *  de otra persona. Ésa se crea en Hogar. */
   onCreateCategory?: (name: string, groupId?: string) => string | null;
   onCreateSource?: (name: string) => string | null;
+  /** Reglas de autocategorización: la categoría (o fuente) que corresponde a una
+   *  descripción, y el texto de la regla que la decidió. */
+  suggestCategory?: (description: string, type: "income" | "expense") => { categoryId: string; match: string } | undefined;
   initialType: "income" | "expense";
   initialMovement?: DisplayTx | null;
+  /** El perfil abierto: el voucher se guarda llaveado por perfil y movimiento. */
+  profileId?: string;
+  /** Para un movimiento NUEVO: los archivos elegidos, que se guardan cuando el
+   *  movimiento ya tiene id (después de guardar). */
+  onAttachPending?: (files: File[]) => void;
   onClose: () => void;
   /** Al editar: retirar el movimiento desde aquí. En el teléfono la fila ya no
    *  lleva sus botones —tocarla abre esta edición—, así que borrar vive aquí. */
@@ -59,7 +68,7 @@ type CategoryTransition = "none" | "pointer" | "keyboard";
 const UNGROUPED_CATEGORY_GROUP_ID = "__ungrouped";
 // Plans issuers actually offer here; "sin intereses" promos are usually 3, 6 or 12.
 const INSTALLMENT_CHOICES = [2, 3, 6, 9, 12, 18, 24, 36] as const;
-export function TransactionDialog({ open, categories, categoryGroups, accounts, cards, instruments, household, householdCategories, householdCategoryGroups, onCreateCategory, onCreateSource, initialType, initialMovement, onClose, onDelete, onSubmit, houseMembers, onSubmitContribution }: TransactionDialogProps) {
+export function TransactionDialog({ open, categories, categoryGroups, accounts, cards, instruments, household, householdCategories, householdCategoryGroups, onCreateCategory, onCreateSource, suggestCategory, profileId, onAttachPending, initialType, initialMovement, onClose, onDelete, onSubmit, houseMembers, onSubmitContribution }: TransactionDialogProps) {
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   useEffect(() => { if (!open) setConfirmingDelete(false); }, [open]);
   const members = household?.members ?? [];
@@ -85,6 +94,10 @@ export function TransactionDialog({ open, categories, categoryGroups, accounts, 
   const [description, setDescription] = useState("");
   const [amount, setAmount] = useState("");
   const [categoryId, setCategoryId] = useState("");
+  /* La regla sólo propone mientras nadie eligió a mano: tocar una categoría
+     manda sobre cualquier regla, y un movimiento que se edita ya tiene la suya. */
+  const [categoryChosen, setCategoryChosen] = useState(false);
+  const [ruleHint, setRuleHint] = useState<string | null>(null);
   const [categoryGroupId, setCategoryGroupId] = useState("");
   const [categoryTransition, setCategoryTransition] = useState<CategoryTransition>("none");
   const [accountId, setAccountId] = useState("");
@@ -95,6 +108,8 @@ export function TransactionDialog({ open, categories, categoryGroups, accounts, 
   const [installmentCount, setInstallmentCount] = useState(1);
   const [installmentInterest, setInstallmentInterest] = useState("");
   const [reimbursable, setReimbursable] = useState(false);
+  const [tags, setTags] = useState("");
+  const [pendingFiles, setPendingFiles] = useState<File[]>([]);
   /* Repartir UNA línea entre categorías: «el mercado fueron S/ 235 de comida y
      S/ 49 de recibos». El modelo lo soportaba desde ADR-0003 y los selectores
      de análisis lo repartían, pero nadie podía crear uno: llegaban sólo por la
@@ -196,6 +211,8 @@ export function TransactionDialog({ open, categories, categoryGroups, accounts, 
     setCategoryId(startCategoryId);
     setCategoryGroupId(groupIdForCategory(startCategoryId) || selectableCategoryGroups[0]?.id || "");
     setCategoryTransition("none");
+    setCategoryChosen(Boolean(initialMovement));
+    setRuleHint(null);
     setAccountId(initialMovement?.accountId ?? accounts[0]?.id ?? "");
     setCardId(initialMovement?.cardId ?? cards[0]?.id ?? "");
     setCardCurrency(initialMovement?.currency ?? cards[0]?.currency ?? "PEN");
@@ -204,6 +221,8 @@ export function TransactionDialog({ open, categories, categoryGroups, accounts, 
     setInstallmentCount(initialMovement?.installmentCount ?? 1);
     setInstallmentInterest(initialMovement?.installmentInterestAmount != null ? String(initialMovement.installmentInterestAmount) : "");
     setReimbursable(initialMovement?.reimbursable ?? false);
+    setTags(initialMovement?.tags?.join(", ") ?? "");
+    setPendingFiles([]);
     setCategorySplits((initialMovement?.splits ?? []).map((split) => ({ categoryId: split.categoryId, amount: String(split.amountMinor / 100) })));
     setForHousehold(false);
     setSplitMode("even");
@@ -247,6 +266,22 @@ export function TransactionDialog({ open, categories, categoryGroups, accounts, 
     { label: "Cuentas · débito", options: accounts.map((o) => ({ value: `acc:${o.id}`, label: `${o.name} · ${o.currency}`, emoji: o.emoji })) },
     ...(cards.length ? [{ label: "Tarjetas · crédito", options: cards.map((o) => ({ value: `card:${encodeURIComponent(o.id)}:${o.currency}`, label: `${o.name} · ${o.currency}`, emoji: o.emoji })) }] : [])
   ];
+
+  const applyRule = (text: string, forType: "income" | "expense" = type) => {
+    if (categoryChosen || !suggestCategory || (forType === "expense" && forHousehold)) return;
+    const hit = suggestCategory(text, forType);
+    const pool = forType === "income" ? incomeCategories : expenseCategories;
+    if (!hit || !pool.some((item) => item.id === hit.categoryId)) {
+      if (ruleHint) { setRuleHint(null); }
+      return;
+    }
+    if (hit.categoryId !== categoryId) {
+      setCategoryId(hit.categoryId);
+      if (forType === "expense") setCategoryGroupId(groupIdForCategory(hit.categoryId) || selectableCategoryGroups[0]?.id || "");
+      clearError("category");
+    }
+    setRuleHint(hit.match);
+  };
 
   const switchType = (next: "income" | "expense") => {
     setType(next);
@@ -346,6 +381,8 @@ export function TransactionDialog({ open, categories, categoryGroups, accounts, 
   const chooseCategory = (index: number, focus = false) => {
     const category = availableCategories[index];
     if (!category) return;
+    setCategoryChosen(true);
+    setRuleHint(null);
     setCategoryId(category.id);
     clearError("category");
     if (focus) categoryRefs.current[index]?.focus();
@@ -439,12 +476,14 @@ export function TransactionDialog({ open, categories, categoryGroups, accounts, 
       focusFirstInvalid(formRef.current);
       return;
     }
-    const saveError = onSubmit({ description: description.trim(), amount, type, behavior, categoryId: selectedCategory, date, time: time || undefined, paymentMethod, accountId: selectedAccountId, cardId: selectedCardId, cardCurrency: paymentMethod === "credit" ? selectedCardCurrency : undefined, medium: medium || undefined, instrumentId: instrumentId || undefined, incomeKind: type === "income" ? incomeKind : undefined, extraordinary: type === "income" ? isExtraordinaryKind(incomeKind) : undefined, refundOf: initialMovement?.refundOf, recurrence: "none", recurringRuleId: initialMovement?.recurringRuleId, installmentCount: type === "expense" && paymentMethod === "credit" ? installmentCount : undefined, installmentInterest: type === "expense" && paymentMethod === "credit" ? installmentInterest : undefined, reimbursable: type === "expense" ? reimbursable : undefined, categorySplits: type === "expense" && categorySplits.length >= 2 ? categorySplits : undefined, forHousehold: type === "expense" ? forHousehold : undefined, shareMedium: type === "expense" && forHousehold ? shareMedium : undefined, splitMode: type === "expense" && forHousehold ? splitMode : undefined, splitAmounts: type === "expense" && forHousehold && splitMode === "custom" ? splitAmounts : undefined });
+    const saveError = onSubmit({ description: description.trim(), amount, type, behavior, categoryId: selectedCategory, date, time: time || undefined, paymentMethod, accountId: selectedAccountId, cardId: selectedCardId, cardCurrency: paymentMethod === "credit" ? selectedCardCurrency : undefined, medium: medium || undefined, instrumentId: instrumentId || undefined, incomeKind: type === "income" ? incomeKind : undefined, extraordinary: type === "income" ? isExtraordinaryKind(incomeKind) : undefined, refundOf: initialMovement?.refundOf, recurrence: "none", recurringRuleId: initialMovement?.recurringRuleId, installmentCount: type === "expense" && paymentMethod === "credit" ? installmentCount : undefined, installmentInterest: type === "expense" && paymentMethod === "credit" ? installmentInterest : undefined, reimbursable: type === "expense" ? reimbursable : undefined, categorySplits: type === "expense" && categorySplits.length >= 2 ? categorySplits : undefined, forHousehold: type === "expense" ? forHousehold : undefined, shareMedium: type === "expense" && forHousehold ? shareMedium : undefined, splitMode: type === "expense" && forHousehold ? splitMode : undefined, splitAmounts: type === "expense" && forHousehold && splitMode === "custom" ? splitAmounts : undefined, tags });
     if (saveError) {
       setSubmissionError(saveError);
       window.requestAnimationFrame(() => submissionErrorRef.current?.focus());
       return;
     }
+    if (!initialMovement && pendingFiles.length && !(type === "expense" && forHousehold)) onAttachPending?.(pendingFiles);
+    setPendingFiles([]);
     setDescription("");
     setAmount("");
     setErrors({});
@@ -485,9 +524,10 @@ export function TransactionDialog({ open, categories, categoryGroups, accounts, 
           <div className="form-grid">
             <label className={`field field-wide ${errors.description ? "is-error" : ""}`}>
               <span>{asContribution ? <>Nota <small>opcional</small></> : "Descripción"}</span>
-              <input ref={descriptionRef} value={description} onChange={(event) => { setDescription(event.target.value); clearError("description"); }} placeholder={asContribution ? "Ej. abono del 30" : "Ej. mercado semanal"} maxLength={72} aria-invalid={Boolean(errors.description)} aria-describedby={errors.description ? `${titleId}-description-error` : undefined} />
+              <input ref={descriptionRef} value={description} onChange={(event) => { setDescription(event.target.value); clearError("description"); applyRule(event.target.value); }} placeholder={asContribution ? "Ej. abono del 30" : "Ej. mercado semanal"} maxLength={72} aria-invalid={Boolean(errors.description)} aria-describedby={errors.description ? `${titleId}-description-error` : undefined} />
               <FieldError id={`${titleId}-description-error`}>{errors.description}</FieldError>
             </label>
+            {ruleHint && <p className="field-hint field-wide rule-hint" aria-live="polite">{type === "income" ? "Fuente" : "Categoría"} puesta por tu regla «{ruleHint}». Elige otra si no corresponde.</p>}
             <label className={`field money-input ${errors.amount ? "is-error" : ""}`}>
               <span>Monto</span>
               <span className="input-affix"><b>{currencySymbol}</b><input value={amount} onChange={(event) => { setAmount(event.target.value); clearError("amount"); }} inputMode="decimal" placeholder="0.00" aria-label={selectedCurrency === "PEN" ? "Monto en soles" : `Monto en ${selectedCurrency}`} aria-invalid={Boolean(errors.amount)} aria-describedby={errors.amount ? `${titleId}-amount-error` : undefined} /></span>
@@ -620,6 +660,18 @@ export function TransactionDialog({ open, categories, categoryGroups, accounts, 
                 ))}
               </div>
             </fieldset>
+          )}
+
+          {profileId && !asContribution && !(type === "expense" && forHousehold) && (
+            <AttachmentField profileId={profileId} movementId={initialMovement?.id} pending={pendingFiles} onPendingChange={setPendingFiles} />
+          )}
+
+          {!asContribution && !(type === "expense" && forHousehold) && (
+            <label className="field field-wide">
+              <span>Etiquetas <small>(opcional)</small></span>
+              <input value={tags} maxLength={120} placeholder="Ej. viaje cusco, cumpleaños" onChange={(event) => setTags(event.target.value)} aria-describedby={`${titleId}-tags-hint`} />
+              <small id={`${titleId}-tags-hint`}>Para juntar lo que cruza categorías. Separa con comas.</small>
+            </label>
           )}
 
           {type === "expense" && (

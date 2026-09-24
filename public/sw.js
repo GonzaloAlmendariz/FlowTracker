@@ -80,3 +80,53 @@ self.addEventListener("fetch", (event) => {
     }))
   );
 });
+
+/* Avisos (src/lib/reminders.ts): la app deja la agenda en IndexedDB y aquí se
+   entrega lo que ya toca, también con la app cerrada donde el navegador ofrece
+   Periodic Background Sync. Lo ya mostrado no se repite. */
+const REMINDER_DB = "flowtracker-reminders";
+const openReminderDB = () => new Promise((resolve, reject) => {
+  const request = indexedDB.open(REMINDER_DB, 1);
+  request.onupgradeneeded = () => request.result.createObjectStore("kv");
+  request.onsuccess = () => resolve(request.result);
+  request.onerror = () => reject(request.error);
+});
+const reminderGet = (db, key) => new Promise((resolve, reject) => {
+  const request = db.transaction("kv", "readonly").objectStore("kv").get(key);
+  request.onsuccess = () => resolve(request.result);
+  request.onerror = () => reject(request.error);
+});
+const reminderPut = (db, key, value) => new Promise((resolve, reject) => {
+  const request = db.transaction("kv", "readwrite").objectStore("kv").put(value, key);
+  request.onsuccess = () => resolve();
+  request.onerror = () => reject(request.error);
+});
+const limaToday = () => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Lima" }).format(new Date());
+
+async function deliverReminders() {
+  const db = await openReminderDB();
+  const agenda = (await reminderGet(db, "agenda")) || [];
+  const shown = new Set((await reminderGet(db, "shown")) || []);
+  const today = limaToday();
+  for (const reminder of agenda) {
+    if (reminder.date > today || shown.has(reminder.id)) continue;
+    await self.registration.showNotification(reminder.title, { body: reminder.body, tag: reminder.id, icon: "/icons/ft-192.png", data: { url: "/#inicio/resumen" } });
+    shown.add(reminder.id);
+  }
+  await reminderPut(db, "shown", [...shown].slice(-200));
+}
+
+self.addEventListener("periodicsync", (event) => {
+  if (event.tag === "flowtracker-reminders") event.waitUntil(deliverReminders().catch(() => {}));
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const url = (event.notification.data && event.notification.data.url) || "/";
+  event.waitUntil((async () => {
+    const windows = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+    const open = windows.find((client) => new URL(client.url).origin === self.location.origin);
+    if (open) { await open.focus(); if ("navigate" in open) await open.navigate(url).catch(() => {}); return; }
+    await self.clients.openWindow(url);
+  })());
+});

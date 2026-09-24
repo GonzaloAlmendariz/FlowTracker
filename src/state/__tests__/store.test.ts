@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { FlowStore } from "../store";
 import { MemoryAdapter, type StorageAdapter, type WriteResult } from "../../data/repository";
 import { accountBalance, availableReal, byCategory, cardDebt, goalReserved, householdPositions, personalMargin, totals, upcomingDues } from "../../data/selectors";
-import { profileKey, type ProfileDocument } from "../../data/model";
+import { normalizeTags, profileKey, type ProfileDocument } from "../../data/model";
 
 // A fresh store boots on a seeded document (accounts: acc-bank; categories: food;
 // income sources: src-salary), so tests can reference those ids directly.
@@ -1466,6 +1466,85 @@ describe("desde el libro personal se ve para qué casa fue y de qué tipo", () =
   });
 });
 
+describe("reglas de autocategorización", () => {
+  it("una regla por texto: repetirlo cambia su categoría en vez de duplicarla", () => {
+    const store = freshStore();
+    const [a, b] = store.getSnapshot().document.categories.filter((c) => c.deletedAt == null && !c.archived);
+    expect(store.upsertCategoryRule({ match: "Tambo", type: "expense", categoryId: a!.id })).toBe(true);
+    expect(store.upsertCategoryRule({ match: "  tambó ", type: "expense", categoryId: b!.id })).toBe(true);
+    const rules = store.getSnapshot().document.categoryRules.filter((r) => r.deletedAt == null);
+    expect(rules).toHaveLength(1);
+    expect(rules[0]).toMatchObject({ categoryId: b!.id });
+    expect(store.removeCategoryRule(rules[0]!.id)).toBe(true);
+    expect(store.getSnapshot().document.categoryRules.filter((r) => r.deletedAt == null)).toHaveLength(0);
+  });
+
+  it("rechaza un texto demasiado corto o una categoría que no existe", () => {
+    const store = freshStore();
+    const category = store.getSnapshot().document.categories[0]!.id;
+    expect(store.upsertCategoryRule({ match: "a", type: "expense", categoryId: category })).toBe(false);
+    expect(store.upsertCategoryRule({ match: "tambo", type: "expense", categoryId: "no-existe" })).toBe(false);
+  });
+});
+
+// Edición de varios: un acto, un «Deshacer».
+describe("editar varios movimientos a la vez", () => {
+  const setup = () => {
+    const store = freshStore();
+    const doc = store.getSnapshot().document;
+    const account = doc.accounts[0]!.id;
+    const [food, other] = doc.categories.filter((c) => c.deletedAt == null && !c.archived);
+    for (const amountMinor of [1_000, 2_000, 3_000]) {
+      expect(store.addMovement({ kind: "expense", amountMinor, date: "2026-09-10", paymentMethod: "debit", accountId: account, categoryId: food!.id, behavior: "flexible" })).toBe(true);
+    }
+    const ids = store.getSnapshot().document.movements.filter((m) => m.deletedAt == null && m.kind === "expense").map((m) => m.id);
+    return { store, ids, target: other!.id };
+  };
+
+  it("recategoriza todos en un solo acto y un deshacer los devuelve", () => {
+    const { store, ids, target } = setup();
+    expect(store.recategorizeMovements(ids, target)).toEqual({ changed: 3, skipped: 0 });
+    const live = () => store.getSnapshot().document.movements.filter((m) => ids.includes(m.id));
+    expect(live().every((m) => m.kind === "expense" && m.categoryId === target)).toBe(true);
+    expect(store.undo()).toBe(true);
+    expect(live().some((m) => m.kind === "expense" && m.categoryId === target)).toBe(false);
+  });
+
+  it("retira varios en un solo acto y omite lo que tiene reembolsos", () => {
+    const { store, ids } = setup();
+    const doc = store.getSnapshot().document;
+    const original = doc.movements.find((m) => m.id === ids[0])!;
+    expect(store.addMovement({ kind: "expense", amountMinor: 500, date: "2026-09-11", paymentMethod: "debit", accountId: doc.accounts[0]!.id, categoryId: (original as { categoryId: string }).categoryId, behavior: "flexible", refundOf: original.id })).toBe(true);
+    expect(store.removeMovements(ids)).toEqual({ changed: 2, skipped: 1 });
+    expect(store.getSnapshot().document.movements.find((m) => m.id === ids[0])?.deletedAt).toBeUndefined();
+    expect(store.undo()).toBe(true);
+    expect(store.getSnapshot().document.movements.filter((m) => ids.includes(m.id) && m.deletedAt == null)).toHaveLength(3);
+  });
+});
+
+// «Llegó el sueldo»: sin confirmar el ingreso, la proyección lo volvía a sumar en su
+// fecha aunque ya hubiera entrado.
+describe("confirmar un ingreso fijo", () => {
+  it("registra el cobro atado a la regla y deja de preguntarlo", () => {
+    const store = freshStore();
+    const doc = store.getSnapshot().document;
+    const account = doc.accounts[0]!.id;
+    const source = doc.incomeSources[0]!.id;
+    expect(store.upsertRecurringRule({
+      type: "income", label: "Sueldo", amountMinor: 290_000, cadence: "monthly", dueDay: 30,
+      startDate: "2026-09-01", accountId: account, sourceId: source
+    })).toBe(true);
+    const rule = store.getSnapshot().document.recurringRules.find((r) => r.label === "Sueldo")!;
+    expect(upcomingDues(store.getSnapshot().document, "2026-09-28", 7, 3, "income").some((due) => due.ruleId === rule.id)).toBe(true);
+
+    expect(store.postRecurrence({ ruleId: rule.id, date: "2026-09-28", amountMinor: 305_000 })).toBe(true);
+
+    const posted = store.getSnapshot().document.movements.find((m) => m.kind === "income" && m.recurringRuleId === rule.id);
+    expect(posted).toMatchObject({ amountMinor: 305_000, accountId: account, sourceId: source });
+    expect(upcomingDues(store.getSnapshot().document, "2026-09-28", 7, 3, "income").some((due) => due.ruleId === rule.id)).toBe(false);
+  });
+});
+
 // Su punto 5: cerrar el círculo de las recurrencias. La app PROPONE, una persona
 // confirma. Le di las implicancias de que posteara sola y ésta es la mitad segura.
 describe("registrar un vencimiento previsto", () => {
@@ -1963,5 +2042,22 @@ describe("omitir una fecha de un gasto fijo", () => {
     store.skipRecurrence({ ruleId: regla.id, date: "2026-09-20" });
     store.upsertRecurringRule({ id: regla.id, label: "Agua potable", type: "expense" });
     expect(store.getSnapshot().document.recurringRules.find((r) => r.id === regla.id)?.skippedDates).toEqual(["2026-09-20"]);
+  });
+});
+
+describe("etiquetas", () => {
+  it("normaliza lo escrito y etiqueta varios en un solo acto", () => {
+    const store = freshStore();
+    const doc = store.getSnapshot().document;
+    const category = doc.categories.find((c) => c.deletedAt == null && !c.archived)!.id;
+    expect(store.addMovement({ kind: "expense", amountMinor: 1_000, date: "2026-09-10", paymentMethod: "debit", accountId: doc.accounts[0]!.id, categoryId: category, behavior: "flexible", tags: normalizeTags(" Viaje Cusco , #viaje cusco, boda ") })).toBe(true);
+    const first = store.getSnapshot().document.movements[0]!;
+    expect(first.tags).toEqual(["viaje cusco", "boda"]);
+    expect(store.addMovement({ kind: "expense", amountMinor: 2_000, date: "2026-09-11", paymentMethod: "debit", accountId: doc.accounts[0]!.id, categoryId: category, behavior: "flexible" })).toBe(true);
+    const second = store.getSnapshot().document.movements[0]!;
+    expect(store.tagMovements([first.id, second.id], "#Boda")).toEqual({ changed: 1, skipped: 1 });
+    expect(store.getSnapshot().document.movements.find((m) => m.id === second.id)?.tags).toEqual(["boda"]);
+    expect(store.undo()).toBe(true);
+    expect(store.getSnapshot().document.movements.find((m) => m.id === second.id)?.tags).toBeUndefined();
   });
 });

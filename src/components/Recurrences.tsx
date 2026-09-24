@@ -21,6 +21,7 @@ import { InlineDeleteConfirmation } from "./InlineDeleteConfirmation";
 import { DomainPanel, PanelEmpty, PanelHeading } from "./ProductPrimitives";
 import { UpcomingDues } from "./OverviewPrimitives";
 import { dayMonthMaybeYear } from "../data/format";
+import { remindersEnabled } from "../lib/reminders";
 
 const live = <T extends { deletedAt?: number }>(record: T) => record.deletedAt == null;
 
@@ -57,11 +58,9 @@ export function RecurrencesView({ doc, type }: { doc: ProfileDocument; type: Rec
   const forecastable = rules.filter((rule) => nextOccurrence(rule, today) && ruleCurrency(doc, rule));
   /* What is DUE now, which is a different question from what repeats. The same
    * proposal the house already had: a rule states the expectation, and closing it
-   * is an act somebody takes. `postRecurrence` only handles expenses, so Ingresos
-   * keeps its rules and gets no button — promising one there would be a lie. */
-  const dues = type === "expense"
-    ? upcomingDues(doc).filter((due) => rules.some((rule) => rule.id === due.ruleId))
-    : [];
+   * is an act somebody takes. Ingresos asks too: «¿llegó el sueldo?» is what lets
+   * the projection stop counting a salary that already came in. */
+  const dues = upcomingDues(doc, today, 7, 3, type).filter((due) => rules.some((rule) => rule.id === due.ruleId));
 
   return (
     <div className="domain-view" id={panelId} role="tabpanel" aria-label={type === "income" ? "Ingresos fijos" : "Gastos fijos"}>
@@ -85,7 +84,11 @@ export function RecurrencesView({ doc, type }: { doc: ProfileDocument; type: Rec
       </div>
 
       <UpcomingDues
-        ariaLabel="Tus pagos"
+        ariaLabel={type === "income" ? "Tus cobros" : "Tus pagos"}
+        postLabel={type === "income" ? "Llegó" : "Registrar este gasto"}
+        footnote={remindersEnabled()
+          ? "Con los avisos encendidos, este dispositivo te avisa el día que vence aunque la app esté cerrada (Chrome o Edge con la app instalada)."
+          : "Esto aparece cuando abres FlowTracker. Para que te avise con la app cerrada, enciende los avisos en Ajustes › Teléfono y respaldo."}
         onPost={(ruleId, amount) => {
           const due = dues.find((candidate) => candidate.ruleId === ruleId);
           if (!due) return "Ese vencimiento ya no está en la lista.";
@@ -93,7 +96,7 @@ export function RecurrencesView({ doc, type }: { doc: ProfileDocument; type: Rec
           const minor = parseMoneyToMinor(amount, (rule && ruleCurrency(doc, rule)) ?? "PEN");
           if (!minor || minor <= 0) return "Escribe un monto mayor que cero.";
           if (store.postRecurrence({ ruleId, date: due.dueOn, amountMinor: minor })) return undefined;
-          return store.getSnapshot().notice?.message ?? "No se pudo registrar el gasto.";
+          return store.getSnapshot().notice?.message ?? (type === "income" ? "No se pudo registrar el cobro." : "No se pudo registrar el gasto.");
         }}
         onSkip={(ruleId) => {
           const due = dues.find((candidate) => candidate.ruleId === ruleId);
@@ -109,10 +112,14 @@ export function RecurrencesView({ doc, type }: { doc: ProfileDocument; type: Rec
             label: due.label,
             amountLabel: formatMoney(due.amountMinor, currency),
             amountDraft: (due.amountMinor / 100).toFixed(2),
-            postable: Boolean(rule?.categoryId && rule?.paymentMethod),
-            whenLabel: due.overdue
-              ? `atrasado: venció el ${dayMonth(due.dueOn)} y no hay nada registrado${due.missedCount > 1 ? ` · ${due.missedCount} fechas sin confirmar` : ""}`
-              : due.daysAway === 0 ? "vence hoy" : due.daysAway === 1 ? "vence mañana" : `vence en ${due.daysAway} días · ${dayMonth(due.dueOn)}`,
+            postable: type === "income" ? Boolean(rule?.accountId && rule?.sourceId) : Boolean(rule?.categoryId && rule?.paymentMethod),
+            whenLabel: type === "income"
+              ? due.overdue
+                ? `debía llegar el ${dayMonth(due.dueOn)} y no hay cobro registrado${due.missedCount > 1 ? ` · ${due.missedCount} fechas sin confirmar` : ""}`
+                : due.daysAway === 0 ? "llega hoy" : due.daysAway === 1 ? "llega mañana" : `llega en ${due.daysAway} días · ${dayMonth(due.dueOn)}`
+              : due.overdue
+                ? `atrasado: venció el ${dayMonth(due.dueOn)} y no hay nada registrado${due.missedCount > 1 ? ` · ${due.missedCount} fechas sin confirmar` : ""}`
+                : due.daysAway === 0 ? "vence hoy" : due.daysAway === 1 ? "vence mañana" : `vence en ${due.daysAway} días · ${dayMonth(due.dueOn)}`,
             overdue: due.overdue
           };
         })}

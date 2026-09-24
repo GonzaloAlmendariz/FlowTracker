@@ -6,6 +6,7 @@
 
 import { colorVar, iconComponentFor } from "../visual-kit/categoryVisual";
 import type { Cadence, Category, CategoryGroup, CategorySplit, CreditCard, IncomeKind, IncomeSource, Installments, PaymentMedium, Profile, ProfileDocument, Registry, Split } from "../data/model";
+import { normalizeTags } from "../data/model";
 import { cardCurrencies, dailyTrend, instrumentOf, ledgerCurrency, movementCurrency, monthlyTrend as monthlyTrendSelector, statementCloseOf, totals as totalsSelector } from "../data/selectors";
 import { addMonths, datesInRange, financialMonthToDate, todayISO } from "../data/dates";
 import { parseMoneyToMinor, toMajor, type Minor, NO_FIGURE } from "../data/money";
@@ -124,6 +125,7 @@ export interface DisplayTx {
    *  propia a propósito, así que sin esto salía un disco gris vacío. */
   householdEmoji?: string;
   installmentCount?: number;
+  tags?: string[];
   /** Major units, for the edit form. Absent on cuotas sin intereses. */
   installmentInterestAmount?: number;
 }
@@ -218,7 +220,7 @@ export const displayTransactions = (doc: ProfileDocument): DisplayTx[] => {
     }
     if (m.kind === "income") {
       const movementCur = movementCurrency(doc, m) ?? CUR;
-      out.push({ id: m.id, description: m.note ?? srcName.get(m.sourceId) ?? "Ingreso", amount: toMajor(m.amountMinor, movementCur), currency: movementCur, type: "income", categoryId: m.sourceId, date: m.date, note: m.note, time: m.time, accountId: m.accountId, medium: m.paymentMedium, paymentLabel: accName.get(m.accountId), mediumLabel: instrumentOf(doc, m)?.name ?? mediumLabel(m.paymentMedium), instrumentId: m.instrumentId, instrumentLabel: instrumentOf(doc, m)?.name, incomeKind: m.incomeKind, extraordinary: m.extraordinary });
+      out.push({ id: m.id, description: m.note ?? srcName.get(m.sourceId) ?? "Ingreso", amount: toMajor(m.amountMinor, movementCur), currency: movementCur, type: "income", categoryId: m.sourceId, date: m.date, note: m.note, time: m.time, accountId: m.accountId, medium: m.paymentMedium, paymentLabel: accName.get(m.accountId), mediumLabel: instrumentOf(doc, m)?.name ?? mediumLabel(m.paymentMedium), instrumentId: m.instrumentId, instrumentLabel: instrumentOf(doc, m)?.name, incomeKind: m.incomeKind, extraordinary: m.extraordinary, tags: m.tags?.length ? m.tags : undefined });
     } else {
       const movementCur = movementCurrency(doc, m) ?? CUR;
       const paymentLabel = m.paymentMethod === "credit" ? cardName.get(m.cardId ?? "") ?? "Tarjeta" : accName.get(m.accountId ?? "") ?? "Cuenta";
@@ -229,7 +231,7 @@ export const displayTransactions = (doc: ProfileDocument): DisplayTx[] => {
          * mostraba la categoría de respaldo «Para la casa» donde el dato dice
          * «Antonia». El tipo de gasto de la casa se pierde justo en la mitad de
          * los casos (medido el 2026-09-19): el punto 10 pedía verlo siempre. */
-        householdLabel: m.forHousehold?.categoryLabel, householdEmoji: m.forHousehold?.categoryEmoji });
+        householdLabel: m.forHousehold?.categoryLabel, householdEmoji: m.forHousehold?.categoryEmoji, tags: m.tags?.length ? m.tags : undefined });
     }
   }
   return out.sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
@@ -386,6 +388,8 @@ export interface MovementForm {
    *  Con menos de dos filas con monto no hay reparto y el gasto va entero a su
    *  categoría. */
   categorySplits?: Array<{ categoryId: string; amount: string }>;
+  /** Lo que se escribió en «Etiquetas», crudo: comas o «#» las separan. */
+  tags?: string;
   /** Personal profile only: this expense is the house's, paid with your own money. It
    *  routes to `store.addHouseholdAdvance` instead of becoming an ordinary movement. */
   forHousehold?: boolean;
@@ -478,10 +482,12 @@ export const buildMovementInput = (form: MovementForm, doc: ProfileDocument): Mo
   if (amountMinor == null || amountMinor <= 0) return { error: "Ingresa un monto mayor que cero." };
   const note = form.description.trim() || undefined;
   const time = form.time || undefined;
+  const parsedTags = normalizeTags(form.tags);
+  const tags = parsedTags.length ? parsedTags : undefined;
   const medium = form.medium || undefined;
   if (form.type === "income") {
     if (!form.accountId) return { error: "Elige la cuenta de destino." };
-    return { kind: "income", amountMinor, date: form.date, time, note, accountId: form.accountId, sourceId: form.categoryId, paymentMedium: medium, instrumentId: form.instrumentId || undefined, incomeKind: form.incomeKind, extraordinary: form.extraordinary || undefined };
+    return { kind: "income", amountMinor, date: form.date, time, note, accountId: form.accountId, sourceId: form.categoryId, paymentMedium: medium, instrumentId: form.instrumentId || undefined, incomeKind: form.incomeKind, extraordinary: form.extraordinary || undefined, tags };
   }
   if (form.paymentMethod === "credit") {
     if (!form.cardId) return { error: "Elige la tarjeta de crédito." };
@@ -493,14 +499,14 @@ export const buildMovementInput = (form: MovementForm, doc: ProfileDocument): Mo
     if (creditSplit && "error" in creditSplit) return creditSplit;
     const creditCategories = buildCategorySplits(form, amountMinor, selectedCurrency ?? CUR);
     if (creditCategories && "error" in creditCategories) return creditCategories;
-    return { kind: "expense", amountMinor, date: form.date, time, note, paymentMethod: "credit", cardId: form.cardId, cardCurrency: form.cardCurrency, categoryId: form.categoryId, behavior: form.behavior, installments, splits: creditCategories, reimbursable: form.reimbursable || undefined, refundOf: form.refundOf, recurringRuleId: form.recurringRuleId, paidBy: form.paidBy || undefined, split: creditSplit };
+    return { kind: "expense", amountMinor, date: form.date, time, note, paymentMethod: "credit", cardId: form.cardId, cardCurrency: form.cardCurrency, categoryId: form.categoryId, behavior: form.behavior, installments, splits: creditCategories, reimbursable: form.reimbursable || undefined, refundOf: form.refundOf, recurringRuleId: form.recurringRuleId, paidBy: form.paidBy || undefined, split: creditSplit, tags };
   }
   if (!form.accountId) return { error: "Elige la cuenta de débito." };
   const debitSplit = buildSplit(form, amountMinor, selectedCurrency ?? CUR);
   if (debitSplit && "error" in debitSplit) return debitSplit;
   const debitCategories = buildCategorySplits(form, amountMinor, selectedCurrency ?? CUR);
   if (debitCategories && "error" in debitCategories) return debitCategories;
-  return { kind: "expense", amountMinor, date: form.date, time, note, paymentMethod: "debit", accountId: form.accountId, categoryId: form.categoryId, behavior: form.behavior, paymentMedium: medium, instrumentId: form.instrumentId || undefined, splits: debitCategories, reimbursable: form.reimbursable || undefined, refundOf: form.refundOf, recurringRuleId: form.recurringRuleId, paidBy: form.paidBy || undefined, split: debitSplit };
+  return { kind: "expense", amountMinor, date: form.date, time, note, paymentMethod: "debit", accountId: form.accountId, categoryId: form.categoryId, behavior: form.behavior, paymentMedium: medium, instrumentId: form.instrumentId || undefined, splits: debitCategories, reimbursable: form.reimbursable || undefined, refundOf: form.refundOf, recurringRuleId: form.recurringRuleId, paidBy: form.paidBy || undefined, split: debitSplit, tags };
 };
 
 /* Cómo se llama la cifra que la casa reparte en un ciclo.

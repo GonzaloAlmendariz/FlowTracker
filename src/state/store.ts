@@ -8,10 +8,14 @@
 import {
   SCHEMA_VERSION,
   demoDocument,
+  normalizeTags,
   seedDocument,
   type Account,
   type Category,
   type CategoryGroup,
+  type CategoryRule,
+  type Asset,
+  type AssetKind,
   type HouseholdAgreement,
   type HouseholdPlanLine,
   type CreditCard,
@@ -35,7 +39,7 @@ import {
 import { backfillDocument, bootstrap, freshProfileDocument } from "../data/migrate";
 import { LocalStorageAdapter, Repository, type StorageAdapter } from "../data/repository";
 import { validateAccountHolders, validateDocumentIntegrity, validateMovement, validateProfileAccountHolders, type MovementInput } from "../data/validate";
-import { availableReal, cardCurrencies, cardDebt, goalReserved, householdCommonAccountId, householdContributionCashEvents, loanBalance, type KnownCashEvent } from "../data/selectors";
+import { availableReal, cardCurrencies, cardDebt, goalReserved, householdCommonAccountId, householdContributionCashEvents, loanBalance, normalizeForMatch, type KnownCashEvent } from "../data/selectors";
 import { financialMonthKeyOf, isValidISODate, todayISO } from "../data/dates";
 import type { Minor } from "../data/money";
 import { mergeDocuments } from "../sync/merge";
@@ -610,31 +614,46 @@ export class FlowStore {
     const doc = this.snapshot.document;
     const rule = doc.recurringRules.find((candidate) => candidate.id === input.ruleId && candidate.deletedAt == null);
     if (!rule) return this.reject("Esa regla ya no existe.");
-    if (rule.type !== "expense") return this.reject("Por ahora solo se registran así los gastos previstos.");
-    if (!rule.categoryId || !rule.paymentMethod) return this.reject("Esa regla no dice categoría o medio de pago, así que no puede registrarse sola.");
-    // No amount guard here: `validateMovement` already rejects anything that is not a
-    // positive integer of cents, with this very wording. A second copy would be a check
-    // no test could tell apart from the first.
     const amountMinor = input.amountMinor ?? rule.amountMinor;
-    if (doc.movements.some((m) => m.kind === "expense" && m.recurringRuleId === rule.id && m.date === input.date && m.deletedAt == null)) {
+    if (doc.movements.some((m) => (m.kind === "expense" || m.kind === "income") && m.recurringRuleId === rule.id && m.date === input.date && m.deletedAt == null)) {
       return this.reject("Ese vencimiento ya está registrado.");
     }
 
-    const movement: MovementInput = {
-      kind: "expense",
-      amountMinor,
-      date: input.date,
-      time: rule.time,
-      note: rule.label,
-      paymentMethod: rule.paymentMethod,
-      accountId: rule.paymentMethod === "debit" ? rule.accountId : undefined,
-      cardId: rule.paymentMethod === "credit" ? rule.cardId : undefined,
-      cardCurrency: rule.paymentMethod === "credit" ? rule.cardCurrency : undefined,
-      paymentMedium: rule.paymentMethod === "debit" ? rule.paymentMedium : undefined,
-      categoryId: rule.categoryId,
-      behavior: "fixed",
-      recurringRuleId: rule.id
-    };
+    /* «Llegó el sueldo»: el ingreso previsto queda confirmado con el cobro
+       mismo, atado a la regla. Sin ese acto la proyección no tenía cómo saber
+       que el sueldo ya entró. */
+    let movement: MovementInput;
+    if (rule.type === "income") {
+      if (!rule.accountId || !rule.sourceId) return this.reject("Ese ingreso fijo no dice a qué cuenta llega o de qué fuente viene, así que no puede registrarse solo.");
+      movement = {
+        kind: "income",
+        amountMinor,
+        date: input.date,
+        time: rule.time,
+        note: rule.label,
+        accountId: rule.accountId,
+        sourceId: rule.sourceId,
+        paymentMedium: rule.paymentMedium,
+        recurringRuleId: rule.id
+      };
+    } else {
+      if (!rule.categoryId || !rule.paymentMethod) return this.reject("Esa regla no dice categoría o medio de pago, así que no puede registrarse sola.");
+      movement = {
+        kind: "expense",
+        amountMinor,
+        date: input.date,
+        time: rule.time,
+        note: rule.label,
+        paymentMethod: rule.paymentMethod,
+        accountId: rule.paymentMethod === "debit" ? rule.accountId : undefined,
+        cardId: rule.paymentMethod === "credit" ? rule.cardId : undefined,
+        cardCurrency: rule.paymentMethod === "credit" ? rule.cardCurrency : undefined,
+        paymentMedium: rule.paymentMethod === "debit" ? rule.paymentMedium : undefined,
+        categoryId: rule.categoryId,
+        behavior: "fixed",
+        recurringRuleId: rule.id
+      };
+    }
     const check = validateMovement(movement, doc);
     if (!check.ok) return this.reject(check.errors[0]);
     const t = now();
@@ -1121,6 +1140,129 @@ export class FlowStore {
     const { id: _id, createdAt: _c, updatedAt: _u, deletedAt: _d, ...rest } = existing;
     const input = (existing.kind === "expense" ? { ...rest, categoryId } : { ...rest, sourceId: categoryId }) as MovementInput;
     return this.editMovement(id, input);
+  }
+
+  /* Inversiones y bienes. Crear lleva su primer valor; después, cada
+   * «Actualizar valor» agrega una anotación con fecha (la del mismo día la
+   * reemplaza). Nada de esto mueve plata: comprar el fondo con tu cuenta sigue
+   * siendo un gasto o una transferencia que registras aparte, si quieres. */
+  addAsset(input: { name: string; kind: AssetKind; currency: string; valueMinor: Minor; date: string }): boolean {
+    const doc = this.snapshot.document;
+    const name = input.name.trim();
+    if (!name) return this.reject("Ponle un nombre.");
+    if (!Number.isInteger(input.valueMinor) || input.valueMinor < 0) return this.reject("Escribe un valor válido, mayor o igual que cero.");
+    if (!isValidISODate(input.date)) return this.reject("Esa fecha no es válida.");
+    const t = now();
+    const asset: Asset = { id: uid("asset"), name, kind: input.kind, currency: input.currency, valuations: [{ date: input.date, valueMinor: input.valueMinor }], updatedAt: t };
+    return this.commit({ ...doc, assets: [...(doc.assets ?? []), asset] });
+  }
+
+  valueAsset(id: string, valueMinor: Minor, date: string): boolean {
+    const doc = this.snapshot.document;
+    const asset = (doc.assets ?? []).find((candidate) => candidate.id === id && candidate.deletedAt == null);
+    if (!asset) return this.reject("Esa inversión ya no existe.");
+    if (!Number.isInteger(valueMinor) || valueMinor < 0) return this.reject("Escribe un valor válido, mayor o igual que cero.");
+    if (!isValidISODate(date)) return this.reject("Esa fecha no es válida.");
+    const valuations = [...asset.valuations.filter((valuation) => valuation.date !== date), { date, valueMinor }].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+    return this.commit({ ...doc, assets: doc.assets.map((candidate) => (candidate.id === id ? { ...candidate, valuations, updatedAt: now() } : candidate)) });
+  }
+
+  removeAsset(id: string): boolean {
+    const doc = this.snapshot.document;
+    if (!(doc.assets ?? []).some((asset) => asset.id === id && asset.deletedAt == null)) return this.reject("Esa inversión ya no existe.");
+    return this.commit({ ...doc, assets: tombstone(doc.assets, id) });
+  }
+
+  /* Reglas de autocategorización: «si la descripción dice X, es Y». Una por
+   * texto y tipo: repetir el texto reemplaza la categoría en vez de crear una
+   * regla gemela que competiría con la primera. */
+  upsertCategoryRule(input: { id?: string; match: string; type: CategoryRule["type"]; categoryId: string }): boolean {
+    const doc = this.snapshot.document;
+    const match = input.match.trim().replace(/\s+/g, " ");
+    if (normalizeForMatch(match).length < 2) return this.reject("Escribe al menos dos letras para reconocer la descripción.");
+    const exists = input.type === "expense"
+      ? doc.categories.some((c) => c.id === input.categoryId && c.deletedAt == null && !c.archived)
+      : doc.incomeSources.some((source) => source.id === input.categoryId && source.deletedAt == null && !source.archived);
+    if (!exists) return this.reject(input.type === "expense" ? "Esa categoría ya no existe." : "Esa fuente ya no existe.");
+    const rules = doc.categoryRules ?? [];
+    const t = now();
+    const twin = rules.find((rule) => rule.deletedAt == null && rule.id !== input.id && rule.type === input.type && normalizeForMatch(rule.match) === normalizeForMatch(match));
+    const targetId = input.id ?? twin?.id;
+    if (targetId && rules.some((rule) => rule.id === targetId)) {
+      return this.commit({ ...doc, categoryRules: rules.map((rule) => (rule.id === targetId ? { ...rule, match, type: input.type, categoryId: input.categoryId, updatedAt: t } : rule)) });
+    }
+    return this.commit({ ...doc, categoryRules: [...rules, { id: uid("crule"), match, type: input.type, categoryId: input.categoryId, updatedAt: t }] });
+  }
+
+  removeCategoryRule(id: string): boolean {
+    const doc = this.snapshot.document;
+    if (!(doc.categoryRules ?? []).some((rule) => rule.id === id && rule.deletedAt == null)) return this.reject("Esa regla ya no existe.");
+    return this.commit({ ...doc, categoryRules: tombstone(doc.categoryRules, id) });
+  }
+
+  /* Varios movimientos a la vez, en UN acto: un solo «Deshacer» los devuelve
+   * todos. Se toca sólo lo que se puede tocar sin romper nada —un gasto
+   * repartido pide abrirlo, y un acto de la casa (`linkId`) vive en dos libros
+   * y se retira uno por uno— y lo demás se cuenta como omitido para decirlo. */
+  recategorizeMovements(ids: string[], categoryId: string): { changed: number; skipped: number } | null {
+    const doc = this.snapshot.document;
+    const wanted = new Set(ids);
+    const stamp = now();
+    let changed = 0;
+    let skipped = 0;
+    const movements = doc.movements.map((m) => {
+      if (!wanted.has(m.id) || m.deletedAt != null) return m;
+      if (m.kind !== "expense" || m.linkId || (m.splits?.length ?? 0) > 0) { skipped += 1; return m; }
+      if (m.categoryId === categoryId) return m;
+      const { id: _id, createdAt: _c, updatedAt: _u, deletedAt: _d, ...rest } = m;
+      const check = validateMovement({ ...rest, categoryId } as MovementInput, doc, { movementId: m.id, enforceCurrentFunds: false });
+      if (!check.ok) { skipped += 1; return m; }
+      changed += 1;
+      return { ...m, categoryId, updatedAt: stamp };
+    });
+    if (changed === 0) {
+      this.reject(skipped ? "Ninguno de los elegidos puede cambiar de categoría así: ábrelos uno por uno." : "Ya estaban en esa categoría.");
+      return null;
+    }
+    return this.commit({ ...doc, movements }) ? { changed, skipped } : null;
+  }
+
+  /** Añade UNA etiqueta a varios movimientos. No toca el hecho —monto, fecha,
+   *  categoría—, así que ni la casa ni un reparto lo impiden. */
+  tagMovements(ids: string[], rawTag: string): { changed: number; skipped: number } | null {
+    const [tag] = normalizeTags(rawTag);
+    if (!tag) { this.reject("Escribe la etiqueta."); return null; }
+    const doc = this.snapshot.document;
+    const wanted = new Set(ids);
+    const stamp = now();
+    let changed = 0;
+    const movements = doc.movements.map((m) => {
+      if (!wanted.has(m.id) || m.deletedAt != null || m.tags?.includes(tag)) return m;
+      changed += 1;
+      return { ...m, tags: normalizeTags([...(m.tags ?? []), tag]), updatedAt: stamp };
+    });
+    if (changed === 0) { this.reject("Ya tenían esa etiqueta."); return null; }
+    return this.commit({ ...doc, movements }) ? { changed, skipped: ids.length - changed } : null;
+  }
+
+  removeMovements(ids: string[]): { changed: number; skipped: number } | null {
+    const doc = this.snapshot.document;
+    const wanted = new Set(ids);
+    const refunded = new Set(doc.movements.filter((m) => m.deletedAt == null && m.kind === "expense" && m.refundOf && !wanted.has(m.id)).map((m) => (m as { refundOf?: string }).refundOf!));
+    const stamp = now();
+    let changed = 0;
+    let skipped = 0;
+    const movements = doc.movements.map((m) => {
+      if (!wanted.has(m.id) || m.deletedAt != null) return m;
+      if (m.linkId || refunded.has(m.id)) { skipped += 1; return m; }
+      changed += 1;
+      return { ...m, deletedAt: stamp, updatedAt: stamp };
+    });
+    if (changed === 0) {
+      this.reject("Los elegidos son gastos de la casa o tienen reembolsos: se retiran uno por uno.", "blocked");
+      return null;
+    }
+    return this.commit({ ...doc, movements }) ? { changed, skipped } : null;
   }
 
   /* Marcar como revisados, de a varios. No toca el hecho —ni monto, ni fecha,
