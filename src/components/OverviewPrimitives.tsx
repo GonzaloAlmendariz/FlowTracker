@@ -387,8 +387,11 @@ export interface DueRow {
 // Named for what it shows and not for who owns it: a recurring rule is not a
 // household idea. The same list answers "what does the house owe this week" and
 // "what do I owe this week", and the label is the only difference.
-export function UpcomingDues({ rows, ariaLabel, onPost, onSkip, postLabel = "Registrar este gasto" }: {
+export function UpcomingDues({ rows, ariaLabel, onPost, onSkip, postLabel = "Registrar este gasto", footnote = "Esto aparece cuando abres FlowTracker; la app no te avisa por su cuenta si está cerrada." }: {
   rows: readonly DueRow[];
+  /** El límite honesto de este aviso. En el libro de la casa no hay avisos del
+   *  sistema; en el personal se pueden encender en Ajustes. */
+  footnote?: string;
   /** Lo que dice el botón que confirma la fecha: un gasto se registra, un
    *  ingreso «llegó». */
   postLabel?: string;
@@ -471,7 +474,7 @@ export function UpcomingDues({ rows, ariaLabel, onPost, onSkip, postLabel = "Reg
         ))}
       </ul>
       <p className="household-empty">
-        Esto aparece cuando abres FlowTracker; la app no te avisa por su cuenta si está cerrada.
+        {footnote}
       </p>
     </section>
   );
