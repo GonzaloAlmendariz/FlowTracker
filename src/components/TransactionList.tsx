@@ -16,6 +16,10 @@ interface TransactionListProps {
   showDate?: boolean;
   onEdit?: (transaction: DisplayTx) => void;
   onDelete?: (id: string) => boolean;
+  /** Modo selección (edición de varios): cada fila lleva su casilla en lugar de
+   *  editar/borrar, y tocar la fila la marca. */
+  selectedIds?: ReadonlySet<string>;
+  onToggleSelect?: (id: string) => void;
 }
 
 export type EmptyStateKind = "movements" | "income" | "fixed" | "variable" | "search";
@@ -28,7 +32,8 @@ const EMPTY_STATE_ICONS = {
   search: { Main: IconNoResults }
 } as const;
 
-export function TransactionList({ transactions, categories, emptyAction, emptyLabel, emptyDetail, emptyKind = "movements", emptyActionLabel = "Añadir movimiento", showDate = true, onEdit, onDelete }: TransactionListProps) {
+export function TransactionList({ transactions, categories, emptyAction, emptyLabel, emptyDetail, emptyKind = "movements", emptyActionLabel = "Añadir movimiento", showDate = true, onEdit, onDelete, selectedIds, onToggleSelect }: TransactionListProps) {
+  const selecting = Boolean(onToggleSelect);
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
   const cancelDelete = (id: string) => {
     setPendingDeleteId(null);
@@ -104,15 +109,17 @@ export function TransactionList({ transactions, categories, emptyAction, emptyLa
          * se queda con el gasto sin su reposición. Lo que faltaba era que
          * deshacer devolviera también los dos, y eso es lo que se acaba de
          * arreglar: sin ello, el «Deshacer» del aviso traía el acto a medias. */
-        const canEdit = Boolean(onEdit) && !household;
-        const canDelete = Boolean(onDelete);
-        const actionable = canEdit || canDelete;
+        const canEdit = Boolean(onEdit) && !household && !selecting;
+        const canDelete = Boolean(onDelete) && !selecting;
+        const actionable = canEdit || canDelete || selecting;
+        const selected = selectedIds?.has(transaction.id) ?? false;
         const positiveAmount = transaction.type === "income" || transaction.refund;
         const paymentPrefix = transaction.paymentMethod === "credit" ? "Crédito · " : transaction.type === "income" ? "→ " : "";
         const distinctMedium = transaction.mediumLabel && transaction.mediumLabel !== transaction.paymentLabel ? transaction.mediumLabel : undefined;
         return (
           <div className="transaction-group" key={transaction.id}>
-            <article className={`transaction-row ${actionable ? "actionable" : ""}`} style={{ ["--row-hue" as string]: category?.color } as CSSProperties}>
+            <article className={`transaction-row ${actionable ? "actionable" : ""} ${selecting ? "selectable" : ""} ${selected ? "is-selected" : ""}`.replace(/\s+/g, " ").trim()} style={{ ["--row-hue" as string]: category?.color } as CSSProperties}
+              onClick={selecting ? (event) => { if (!(event.target as HTMLElement).closest("input")) onToggleSelect?.(transaction.id); } : undefined}>
               {showDate && <time dateTime={transaction.date}>{withDate(dateLabel, transaction.date)}</time>}
               {/* La fila de la casa no resuelve ninguna categoría propia —el
                   respaldo pondría el nombre y el color de otra—, y el disco
@@ -157,7 +164,12 @@ export function TransactionList({ transactions, categories, emptyAction, emptyLa
                 {splitParts && <span className="tx-split">{splitParts.map((part) => `${part.name} ${part.amount}`).join(" · ")}</span>}
               </div>
               <strong className={`signed-amount ${positiveAmount ? "income" : "expense"}`}>{positiveAmount ? "+" : "−"}{formatMoney(Math.round(transaction.amount * 100), transaction.currency).replace("-", "")}</strong>
-              {actionable && (
+              {selecting && (
+                <div className="transaction-actions transaction-select">
+                  <input type="checkbox" id={`select-${transaction.id}`} checked={selected} onChange={() => onToggleSelect?.(transaction.id)} aria-label={`Elegir ${transaction.description}`} />
+                </div>
+              )}
+              {actionable && !selecting && (
                 <div className="transaction-actions" role="group" aria-label={`Acciones para ${transaction.description}`}>
                   {canEdit && <button id={`edit-${transaction.id}`} className="row-action" onClick={() => onEdit?.(transaction)} aria-label={`Editar ${transaction.description}`}><IconEdit /></button>}
                   {canDelete && <button id={`delete-${transaction.id}`} className="row-action danger" onClick={() => setPendingDeleteId(pendingDelete ? null : transaction.id)} aria-label={`Eliminar ${transaction.description}`} aria-expanded={pendingDelete}><IconDelete /></button>}

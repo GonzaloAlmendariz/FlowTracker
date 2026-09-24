@@ -1466,6 +1466,41 @@ describe("desde el libro personal se ve para qué casa fue y de qué tipo", () =
   });
 });
 
+// Edición de varios: un acto, un «Deshacer».
+describe("editar varios movimientos a la vez", () => {
+  const setup = () => {
+    const store = freshStore();
+    const doc = store.getSnapshot().document;
+    const account = doc.accounts[0]!.id;
+    const [food, other] = doc.categories.filter((c) => c.deletedAt == null && !c.archived);
+    for (const amountMinor of [1_000, 2_000, 3_000]) {
+      expect(store.addMovement({ kind: "expense", amountMinor, date: "2026-09-10", paymentMethod: "debit", accountId: account, categoryId: food!.id, behavior: "flexible" })).toBe(true);
+    }
+    const ids = store.getSnapshot().document.movements.filter((m) => m.deletedAt == null && m.kind === "expense").map((m) => m.id);
+    return { store, ids, target: other!.id };
+  };
+
+  it("recategoriza todos en un solo acto y un deshacer los devuelve", () => {
+    const { store, ids, target } = setup();
+    expect(store.recategorizeMovements(ids, target)).toEqual({ changed: 3, skipped: 0 });
+    const live = () => store.getSnapshot().document.movements.filter((m) => ids.includes(m.id));
+    expect(live().every((m) => m.kind === "expense" && m.categoryId === target)).toBe(true);
+    expect(store.undo()).toBe(true);
+    expect(live().some((m) => m.kind === "expense" && m.categoryId === target)).toBe(false);
+  });
+
+  it("retira varios en un solo acto y omite lo que tiene reembolsos", () => {
+    const { store, ids } = setup();
+    const doc = store.getSnapshot().document;
+    const original = doc.movements.find((m) => m.id === ids[0])!;
+    expect(store.addMovement({ kind: "expense", amountMinor: 500, date: "2026-09-11", paymentMethod: "debit", accountId: doc.accounts[0]!.id, categoryId: (original as { categoryId: string }).categoryId, behavior: "flexible", refundOf: original.id })).toBe(true);
+    expect(store.removeMovements(ids)).toEqual({ changed: 2, skipped: 1 });
+    expect(store.getSnapshot().document.movements.find((m) => m.id === ids[0])?.deletedAt).toBeUndefined();
+    expect(store.undo()).toBe(true);
+    expect(store.getSnapshot().document.movements.filter((m) => ids.includes(m.id) && m.deletedAt == null)).toHaveLength(3);
+  });
+});
+
 // «Llegó el sueldo»: sin confirmar el ingreso, la proyección lo volvía a sumar en su
 // fecha aunque ya hubiera entrado.
 describe("confirmar un ingreso fijo", () => {

@@ -1138,6 +1138,53 @@ export class FlowStore {
     return this.editMovement(id, input);
   }
 
+  /* Varios movimientos a la vez, en UN acto: un solo «Deshacer» los devuelve
+   * todos. Se toca sólo lo que se puede tocar sin romper nada —un gasto
+   * repartido pide abrirlo, y un acto de la casa (`linkId`) vive en dos libros
+   * y se retira uno por uno— y lo demás se cuenta como omitido para decirlo. */
+  recategorizeMovements(ids: string[], categoryId: string): { changed: number; skipped: number } | null {
+    const doc = this.snapshot.document;
+    const wanted = new Set(ids);
+    const stamp = now();
+    let changed = 0;
+    let skipped = 0;
+    const movements = doc.movements.map((m) => {
+      if (!wanted.has(m.id) || m.deletedAt != null) return m;
+      if (m.kind !== "expense" || m.linkId || (m.splits?.length ?? 0) > 0) { skipped += 1; return m; }
+      if (m.categoryId === categoryId) return m;
+      const { id: _id, createdAt: _c, updatedAt: _u, deletedAt: _d, ...rest } = m;
+      const check = validateMovement({ ...rest, categoryId } as MovementInput, doc, { movementId: m.id, enforceCurrentFunds: false });
+      if (!check.ok) { skipped += 1; return m; }
+      changed += 1;
+      return { ...m, categoryId, updatedAt: stamp };
+    });
+    if (changed === 0) {
+      this.reject(skipped ? "Ninguno de los elegidos puede cambiar de categoría así: ábrelos uno por uno." : "Ya estaban en esa categoría.");
+      return null;
+    }
+    return this.commit({ ...doc, movements }) ? { changed, skipped } : null;
+  }
+
+  removeMovements(ids: string[]): { changed: number; skipped: number } | null {
+    const doc = this.snapshot.document;
+    const wanted = new Set(ids);
+    const refunded = new Set(doc.movements.filter((m) => m.deletedAt == null && m.kind === "expense" && m.refundOf && !wanted.has(m.id)).map((m) => (m as { refundOf?: string }).refundOf!));
+    const stamp = now();
+    let changed = 0;
+    let skipped = 0;
+    const movements = doc.movements.map((m) => {
+      if (!wanted.has(m.id) || m.deletedAt != null) return m;
+      if (m.linkId || refunded.has(m.id)) { skipped += 1; return m; }
+      changed += 1;
+      return { ...m, deletedAt: stamp, updatedAt: stamp };
+    });
+    if (changed === 0) {
+      this.reject("Los elegidos son gastos de la casa o tienen reembolsos: se retiran uno por uno.", "blocked");
+      return null;
+    }
+    return this.commit({ ...doc, movements }) ? { changed, skipped } : null;
+  }
+
   /* Marcar como revisados, de a varios. No toca el hecho —ni monto, ni fecha,
    * ni categoría—, así que no se valida contra el libro; sí sube `updatedAt`,
    * porque la sincronización decide por él y una marca que no viaja al otro

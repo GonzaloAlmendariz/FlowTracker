@@ -384,7 +384,11 @@ export default function App() {
   useEffect(() => {
   }, []);
 
+  /* Abrir el diálogo retira el aviso anterior: un aviso con «Deshacer» no se
+     va solo, y quedaba encima del botón de guardar del diálogo siguiente.
+     Deshacer sigue a mano con ⌘Z / Ctrl+Z o desde la paleta. */
   const openMovement = useCallback((type: MovementType = "expense") => {
+    setToast(null);
     setEditing(null);
     setDialogType(type);
     setDialogOpen(true);
@@ -395,6 +399,7 @@ export default function App() {
     // the ordinary dialog would let somebody change this side alone and leave the
     // house's side saying something else.
     if (transaction.type === "household") return;
+    setToast(null);
     setEditing(transaction);
     setDialogType(transaction.type);
     setDialogOpen(true);
@@ -467,19 +472,62 @@ export default function App() {
       setEditing(null);
       setToast({ message: editing
         ? "Movimiento actualizado. El balance y los reportes ya reflejan el cambio."
-        : `${form.type === "income" ? "Ingreso" : "Gasto"} agregado. Tu vista está actualizada.` });
+        : `${form.type === "income" ? "Ingreso" : "Gasto"} agregado. Tu vista está actualizada.`,
+        action: { label: "Deshacer", run: () => undoLast() } });
       return null;
     }
     return store.getSnapshot().notice?.message ?? "No se pudo guardar el movimiento.";
   }, [doc, editing]);
 
+  /* Deshacer es uno solo para toda la app: lo que el store guardó como último
+     acto —un gasto guardado, una edición, varios recategorizados, una regla
+     borrada— vuelve con el mismo gesto (el botón del aviso o ⌘Z / Ctrl+Z). */
+  const undoLast = useCallback(() => {
+    const undone = store.undo();
+    setToast(undone
+      ? { message: "Se deshizo el último cambio." }
+      : { message: store.getSnapshot().notice?.message ?? "No hay nada que deshacer.", tone: "info" });
+    return undone;
+  }, []);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.metaKey || e.ctrlKey) || e.shiftKey || e.altKey || e.key.toLowerCase() !== "z") return;
+      /* Dentro de un campo, ⌘Z es del campo: deshace lo tecleado, no el libro. */
+      const target = e.target as HTMLElement | null;
+      if (target?.closest("input, textarea, select, [contenteditable='true']")) return;
+      if (document.querySelector(".dialog-backdrop")) return;
+      if (!store.getSnapshot().canUndo) return;
+      e.preventDefault();
+      undoLast();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [undoLast]);
+
+  const bulkRecategorize = useCallback((ids: string[], categoryId: string) => {
+    const result = store.recategorizeMovements(ids, categoryId);
+    setToast(result
+      ? { message: `${result.changed} ${result.changed === 1 ? "movimiento cambió" : "movimientos cambiaron"} de categoría${result.skipped ? `; ${result.skipped} no se ${result.skipped === 1 ? "tocó" : "tocaron"} (repartidos, de la casa o ingresos)` : ""}.`, action: { label: "Deshacer", run: () => undoLast() } }
+      : { message: store.getSnapshot().notice?.message ?? "No se pudo cambiar la categoría.", tone: "error" });
+    return Boolean(result);
+  }, [undoLast]);
+
+  const bulkDelete = useCallback((ids: string[]) => {
+    const result = store.removeMovements(ids);
+    setToast(result
+      ? { message: `${result.changed} ${result.changed === 1 ? "movimiento eliminado" : "movimientos eliminados"}${result.skipped ? `; ${result.skipped} de la casa o con reembolsos se retiran uno por uno` : ""}.`, action: { label: "Deshacer", run: () => undoLast() } }
+      : { message: store.getSnapshot().notice?.message ?? "No se pudieron retirar.", tone: "error" });
+    return Boolean(result);
+  }, [undoLast]);
+
   const deleteMovement = useCallback((id: string) => {
     const removed = store.removeMovement(id);
     setToast(removed
-      ? { message: "Movimiento eliminado. El balance y los reportes fueron recalculados.", action: { label: "Deshacer", run: () => store.undo() } }
+      ? { message: "Movimiento eliminado. El balance y los reportes fueron recalculados.", action: { label: "Deshacer", run: () => undoLast() } }
       : { message: store.getSnapshot().notice?.message ?? "No se pudo retirar el movimiento.", tone: "error" });
     return removed;
-  }, []);
+  }, [undoLast]);
 
   const exportBackup = useCallback(() => {
     const backup = { schema: "flowtracker.local-backup", schemaVersion: 3, exportedAt: new Date().toISOString(), data: doc };
@@ -805,7 +853,7 @@ export default function App() {
             {route === "overview" && subTab !== "resumen" && (subTab === "calendario"
               ? <><Overview tab="calendario" doc={doc} monthKey={monthKey} transactions={visibleTransactions} categories={categories} totals={totals} household={ownHousehold} onAdd={openMovement} onNavigate={navigate} isSharedProfile={householdMembers.length > 0} members={householdMembers} /><CalendarReadings ctx={readingCtx} extraEvents={readingCtx.cur === "PEN" ? householdCashEvents : []} /></>
               : <Home lens={subTab === "ingreso" ? "ingreso" : "gasto"} doc={doc} monthKey={monthKey} transactions={visibleTransactions} categories={categories} onNavigate={navigate} onEdit={editMovement} onDelete={deleteMovement} onAdd={openMovement} />)}
-            {route === "movimientos" && <><MovementsView tab={subTab} transactions={visibleTransactions} allTransactions={queryState === "empty" ? [] : transactions} categories={categories} onAdd={openMovement} onEdit={editMovement} onDelete={deleteMovement} searchRequest={expenseSearchRequest} shared={householdMembers.length > 0} /><MovementReadings ctx={readingCtx} scope={subTab === "gastos" ? "gastos" : subTab === "ingresos" ? "ingresos" : "todos"} /></>}
+            {route === "movimientos" && <><MovementsView tab={subTab} transactions={visibleTransactions} allTransactions={queryState === "empty" ? [] : transactions} categories={categories} onAdd={openMovement} onEdit={editMovement} onDelete={deleteMovement} onBulkRecategorize={bulkRecategorize} onBulkDelete={bulkDelete} searchRequest={expenseSearchRequest} shared={householdMembers.length > 0} /><MovementReadings ctx={readingCtx} scope={subTab === "gastos" ? "gastos" : subTab === "ingresos" ? "ingresos" : "todos"} /></>}
             {route === "plan" && isSharedProfile && subTab !== "categorias" && (
               <Household tab="plan" doc={doc} monthKey={monthKey} members={householdMembers} onNavigateTab={householdNavigate} onAdd={openMovement} />
             )}
@@ -833,7 +881,7 @@ export default function App() {
 
       <ExportSheet open={exportOpen} onClose={() => setExportOpen(false)} transactions={visibleTransactions} categories={categories} monthKey={monthKey} onMonth={setMonthKey} cycleStartDay={startDayOfMonth}
         onBackup={() => { setExportOpen(false); navigate("settings", "datos-respaldo"); }} />
-      <CommandPalette open={cmdOpen} onOpenChange={handleCommandOpenChange} onNavigate={navigate} onAdd={openMovement} onSearch={openSearch} onExport={() => setExportOpen(true)} onOpenKit={() => { window.location.hash = "lab"; }} />
+      <CommandPalette open={cmdOpen} onOpenChange={handleCommandOpenChange} onNavigate={navigate} onAdd={openMovement} onSearch={openSearch} onExport={() => setExportOpen(true)} onOpenKit={() => { window.location.hash = "lab"; }} onUndo={snapshot.canUndo ? () => { undoLast(); } : undefined} />
       <TransactionDialog open={dialogOpen} categories={categories} householdCategories={householdCategoryOptions} householdCategoryGroups={householdCategoryGroupOptions} categoryGroups={categoryGroups} accounts={accountOpts} cards={cardOpts} instruments={instrumentOpts} household={ownHousehold} initialType={dialogType} initialMovement={editing}
         onCreateCategory={(name, groupId) => {
           /* El id se decide AQUÍ para poder devolverlo y dejar seleccionada
