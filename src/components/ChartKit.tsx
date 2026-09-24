@@ -10,7 +10,7 @@ import { KIT_CHART_GEOMETRY } from "../visual-kit/foundations";
 import {
   ResponsiveContainer, AreaChart as RAreaChart, Area, BarChart as RBarChart, Bar, Cell,
   LineChart as RLineChart, Line, ComposedChart as RComposedChart, PieChart, Pie,
-  XAxis, YAxis, CartesianGrid, Tooltip, ReferenceLine
+  XAxis, YAxis, CartesianGrid, Tooltip, ReferenceLine, LabelList
 } from "recharts";
 import { sharePercentLabel } from "../data/format";
 
@@ -685,6 +685,9 @@ export function DebtUtilizationChart({ values, labels, debtLabels, limitLabels }
           <Tooltip content={<ChartTip unit="" suffix="%" />} cursor={{ fill: "color-mix(in srgb, var(--color-ink-primary) 5%, transparent)" }} />
           <Bar maxBarSize={BAR_MAX} dataKey="value" name="Línea ocupada" radius={[0, 4, 4, 0]} isAnimationActive={animate} animationBegin={CHART_GEOMETRY.animationBeginMs} animationDuration={CHART_GEOMETRY.animationMs}>
             {data.map((row) => <Cell key={row.x} fill={row.value > 100 ? "var(--color-data-outflow)" : "var(--color-data-other)"} />)}
+            {/* La cifra en la punta de cada barra (skill dataviz: barras →
+                valor en el extremo): antes sólo el titular decía el 14 %. */}
+            <LabelList dataKey="value" position="right" offset={8} formatter={(value: unknown) => `${Math.round(Number(value))}%`} style={{ fill: "var(--color-ink-primary)", fontFamily: "var(--font-data)", fontSize: "var(--text-foot)", fontWeight: 600 }} />
           </Bar>
         </RBarChart>
       </ResponsiveContainer>
