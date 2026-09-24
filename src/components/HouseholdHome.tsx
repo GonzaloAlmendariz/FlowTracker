@@ -24,10 +24,77 @@ import { IncomeVsExpenseReading, useReadingContext } from "./Readings";
 import { IconOpen } from "../visual-kit/icons";
 import { CycleClosePanel, type cycleClose } from "./HouseholdPlan";
 
-type Member = { id: string; name: string };
+/** Quien vive en la casa, con lo que este aparato sabe de él: su foto, si es
+ *  quien tiene el teléfono en la mano, y si ya entró con su propia cuenta. */
+export type HouseMember = { id: string; name: string; avatar?: string; you?: boolean; remote?: boolean;
+  /** Su tono fijo dentro de la casa (orden en la casa, no en la lista): la
+   *  misma persona lleva el mismo color en cada pantalla. */
+  tone?: number };
+type Member = HouseMember;
 
 const inCycle = (doc: ProfileDocument, monthKey: string, date: string) => isWithinRange(date, financialMonthRange(monthKey, doc.preferences.startDayOfMonth ?? 1));
 const initials = (name: string) => name.trim().split(/\s+/).map((part) => part[0] ?? "").join("").slice(0, 2).toUpperCase() || "·";
+
+/** La cara de alguien de la casa: su foto si este aparato la tiene, si no sus iniciales. */
+export function MemberAvatar({ member }: { member: Pick<HouseMember, "name" | "avatar" | "tone"> }) {
+  return <span className="member-initials" data-tone={member.tone != null ? member.tone % 4 : undefined} aria-hidden="true">{member.avatar ? <img src={member.avatar} alt="" /> : initials(member.name)}</span>;
+}
+
+/** «Tú y Renzo», «Tú, Renzo y Ana»: quien sostiene el teléfono va primero y como «Tú». */
+export function memberNames(members: readonly HouseMember[]): string {
+  const names = [...members].sort((a, b) => Number(Boolean(b.you)) - Number(Boolean(a.you))).map((member) => member.you ? "Tú" : member.name);
+  return names.length <= 1 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} y ${names.at(-1)}`;
+}
+
+const memberStatus = (member: HouseMember) => member.you ? "Tú, en este teléfono"
+  : member.remote ? "Entró con su cuenta: ve este libro en su teléfono"
+  : "Aún no entra con su cuenta: sus aportes los registras tú";
+
+/* Gonzalo, 2026-09-25: «el perfil compartido aún no muestra de forma
+   intuitiva los integrantes». Sólo aparecían dentro de «Quién aporta», que
+   habla de plata, y en Ajustes › Perfiles. Ahora la casa abre diciendo quién
+   vive en ella: sus caras, sus nombres y un toque para ver a cada uno o
+   invitar a alguien más. */
+export function HousePeople({ houseName, members }: { houseName: string; members: readonly HouseMember[] }) {
+  const [open, setOpen] = useState(false);
+  const ordered = [...members].sort((a, b) => Number(Boolean(b.you)) - Number(Boolean(a.you)));
+  const alone = ordered.length <= 1;
+  const pending = ordered.filter((member) => !member.you && !member.remote).length;
+  const detail = alone ? "Invita a quien comparte la casa contigo"
+    : pending > 0 ? `${ordered.length} integrantes · ${pending === 1 ? "1 aún no entra" : `${pending} aún no entran`} con su cuenta`
+    : `${ordered.length} integrantes · el mismo libro`;
+  return (
+    <>
+      <button type="button" className="house-people-card" onClick={() => setOpen(true)} aria-haspopup="dialog">
+        <span className="house-people-stack" aria-hidden="true">
+          {ordered.slice(0, 4).map((member) => <MemberAvatar key={member.id} member={member} />)}
+          {alone && <span className="member-initials house-people-add">+</span>}
+        </span>
+        <span className="house-people-text">
+          <strong>{alone ? "Sólo tú, por ahora" : memberNames(ordered)}</strong>
+          <small>{detail}</small>
+        </span>
+        <IconOpen aria-hidden="true" />
+      </button>
+      <DetailSheet open={open} title={`Quién vive en ${houseName}`} onClose={() => setOpen(false)}>
+        <section className="cost-detail house-people-sheet">
+          <ul className="house-people-list" aria-label={`Integrantes de ${houseName}`}>
+            {ordered.map((member) => (
+              <li key={member.id}>
+                <MemberAvatar member={member} />
+                <span><strong>{member.you ? `${member.name} (tú)` : member.name}</strong><small>{memberStatus(member)}</small></span>
+              </li>
+            ))}
+          </ul>
+          <p className="detail-note">Todos ven el mismo libro de {houseName}: los gastos de la casa, los aportes de cada uno y la cuenta común. El libro personal de cada quien no se comparte.</p>
+          <div className="detail-actions">
+            <a className="button-primary" href="#settings/perfiles" onClick={() => setOpen(false)}>Invitar a alguien</a>
+          </div>
+        </section>
+      </DetailSheet>
+    </>
+  );
+}
 
 export interface HouseholdDueRow { id: string; label: string; amountMinor: number; dueOn: string; overdue: boolean; daysAway: number; postable: boolean; missedCount: number }
 export interface HouseholdChannelRow { id: string; label: string; ownerName: string; pendingMinor: number; spentMinor: number }
@@ -60,6 +127,8 @@ export interface HouseholdSummaryProps {
   contributionsFor?: (monthKey: string) => Array<{ date: string; amountMinor: number }>;
   /** La regla de reparto dicha en palabras («Sin tope acordado: …»). */
   ruleLabel?: string;
+  /** El nombre de la casa, para decir «Quién vive en …». */
+  houseName?: string;
 }
 
 /** «al día», «falta aportar S/ X» o «aportó S/ Y de más». */
@@ -104,6 +173,7 @@ export function HouseholdSummary(props: HouseholdSummaryProps) {
 
   return (
     <div className="domain-view household-home" id="household-panel" role="tabpanel" aria-label="Resumen de la casa">
+      <HousePeople houseName={props.houseName ?? "la casa"} members={members} />
       <Block label="Gasto de la casa · ciclo mensual" value={m(props.costMinor)} reference={reference} onOpen={() => setCostOpen(true)} />
 
 
@@ -114,10 +184,11 @@ export function HouseholdSummary(props: HouseholdSummaryProps) {
           <ul className="task-row-list">
             {funding.members.map((row) => {
               const name = nameOf.get(row.profileId) ?? "Integrante";
+              const who = members.find((member) => member.id === row.profileId);
               const deposit = props.deposits.find((due) => due.profileId === row.profileId);
               return (
                 <ProgressRow key={row.profileId}
-                  glyph={<span className="member-initials">{initials(name)}</span>}
+                  glyph={<MemberAvatar member={{ name, avatar: who?.avatar, tone: who?.tone }} />}
                   name={name}
                   detail={`le corresponde ${m(row.dueMinor)}`}
                   amount={m(row.depositedMinor)}
@@ -374,7 +445,7 @@ export function HouseholdContributionsView({ members, currency, funding, contrib
                 <button key={member.id} type="button" className="drawer-row"
                   aria-label={`Registrar el ingreso del ${dayMonthLabel(item.date)} por ${m(item.amountMinor)} como aporte de ${member.name}`}
                   onClick={() => { if (store.reclassifyHouseIncomeAsContribution({ movementId: item.id, fromProfileId: member.id })) setDeclaring(null); }}>
-                  <span className="member-initials" aria-hidden="true">{initials(member.name)}</span>
+                  <MemberAvatar member={member} />
                   <span><strong>Fue aporte de {member.name}</strong><small>Reduce lo que le falta aportar</small></span>
                 </button>
               ))}
