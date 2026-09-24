@@ -1360,19 +1360,21 @@ try {
   }, claveMetas);
   await page.reload({ waitUntil: "networkidle" });
   await page.waitForTimeout(500);
-  await page.goto(`${baseUrl}/#metas`, { waitUntil: "networkidle" });
-  await page.waitForTimeout(500);
-  const enMetas = await page.evaluate(() => document.querySelector(".main-content")?.innerText ?? "");
-  await page.goto(`${baseUrl}/#analisis/credito-metas`, { waitUntil: "networkidle" });
-  await page.waitForTimeout(600);
-  const enAnalisis = await page.evaluate(() => document.querySelector(".main-content")?.innerText ?? "");
+  /* Las dos «pantallas» son hoy dos partes de Plan › Metas: la lista de
+     metas y, debajo, «Seguimiento de metas» (las lecturas que vivían en
+     Análisis › Crédito y metas). */
+  await page.goto(`${baseUrl}/#plan/metas`, { waitUntil: "networkidle" });
+  await page.waitForFunction(() => !document.querySelector(".chart-loading"), null, { timeout: 8_000 }).catch(() => {});
+  await page.waitForTimeout(300);
+  const enMetas = await page.evaluate(() => [...document.querySelectorAll(".main-content .domain-panel")].filter((p) => !p.closest(".readings")).map((p) => p.innerText).join("\n"));
+  const enAnalisis = await page.evaluate(() => [...document.querySelectorAll(".main-content .readings")].map((p) => p.innerText).join("\n"));
   await page.evaluate(([clave, original]) => localStorage.setItem(clave, original), [claveMetas, libroMetas]);
   await page.reload({ waitUntil: "networkidle" });
   await page.waitForTimeout(400);
   const vencida = {
     metasDiceQuePaso: /la fecha pasó/.test(enMetas),
     metasNoProponeCuota: !/\/mes para el/.test(enMetas),
-    analisisNoProponeCuota: !/Necesario al mes\s*\n?\s*Meta vencida/.test(enAnalisis) && /venció sin completarse/.test(enAnalisis)
+    analisisNoProponeCuota: !/Necesario al mes\s*\n?\s*Meta vencida/.test(enAnalisis) && /ya vencieron|venció sin completarse/.test(enAnalisis)
   };
   record("an-overdue-goal-reads-the-same-on-both-screens",
     vencida.metasDiceQuePaso && vencida.metasNoProponeCuota && vencida.analisisNoProponeCuota, vencida);
@@ -1394,7 +1396,7 @@ try {
   await page.reload({ waitUntil: "networkidle" });
   await page.waitForTimeout(700);
   const sinConsumos = await page.evaluate(() => ({
-    dice: [...document.querySelectorAll(".main-content *")].filter((n) => !n.children.length && /saldo inicial de una tarjeta no es un consumo/.test(n.textContent ?? "")).length
+    dice: [...document.querySelectorAll(".main-content *")].filter((n) => !n.children.length && /No hay consumos ni pagos registrados/.test(n.textContent ?? "")).length
   }));
   await page.evaluate(([clave, original]) => localStorage.setItem(clave, original), [claveCredito, libroCredito]);
   await page.reload({ waitUntil: "networkidle" });
@@ -1403,16 +1405,18 @@ try {
     conConsumos.graficos >= 3 && conConsumos.vacios === 0 && sinConsumos.dice === 1,
     { conConsumos, sinConsumos });
 
+  /* La casilla «Día de mayor gasto» es hoy el titular de «Días de mayor gasto»
+     (Movimientos › Gastos, adonde lleva el alias): tiene que nombrar una FECHA,
+     no un número suelto, y decir su parte del total. */
   await page.goto(`${baseUrl}/#analisis/ritmo-fechas`, { waitUntil: "networkidle" });
-  await page.waitForTimeout(500);
+  await page.waitForFunction(() => !document.querySelector(".chart-loading"), null, { timeout: 8_000 }).catch(() => {});
   const diaMayor = await page.evaluate(() => {
-    const tile = [...document.querySelectorAll(".kpi-tile")].find((t) => /Día de mayor gasto/i.test(t.querySelector(".kpi-label")?.textContent ?? ""));
-    const filas = document.querySelectorAll(".main-content table tbody tr").length;
-    return { valor: tile?.querySelector(".kpi-value")?.textContent?.trim(), detalle: tile?.querySelector(".kpi-detail")?.textContent?.trim(), filas };
+    const panel = [...document.querySelectorAll(".domain-panel")].find((p) => p.querySelector("h2, h3")?.textContent?.trim() === "Días de mayor gasto");
+    return { titular: panel?.querySelector(".chart-conclusion")?.textContent?.trim() ?? null };
   });
   record("peak-day-tile-states-a-date",
-    Boolean(diaMayor.valor) && !/^\d+$/.test(diaMayor.valor)
-      && (/\d/.test(diaMayor.valor) ? /% del gasto/.test(diaMayor.detalle ?? "") : /no hay días que comparar|Aún no hay días/.test(diaMayor.detalle ?? "")),
+    Boolean(diaMayor.titular)
+      && (/\b\d{1,2} [a-zé]{3,4}\.? fue tu día/.test(diaMayor.titular ?? "") ? /% del total/.test(diaMayor.titular ?? "") : /no hay días que comparar/.test(diaMayor.titular ?? "")),
     diaMayor);
 
   await page.goto(`${baseUrl}/#cuentas/resumen`, { waitUntil: "networkidle" });
@@ -1429,24 +1433,24 @@ try {
   });
   await page.reload({ waitUntil: "networkidle" });
   await page.waitForTimeout(600);
-  const avisa = await page.evaluate(() => [...document.querySelectorAll(".account-entity-row")]
+  // Cuentas es una lista: la fila avisa en corto y la hoja de la cuenta da la frase entera.
+  const avisa = await page.evaluate(() => [...document.querySelectorAll(".task-row-list .task-row")]
     .map((n) => n.innerText).filter((t) => /anterior(es)? al .*saldo inicial/i.test(t)).length);
   record("account-flags-movements-before-its-opening", antesDelAncla.sinCuenta !== true && avisa >= 1,
     { ...antesDelAncla, filasQueAvisan: avisa });
 
+  /* La casilla de cobertura de Análisis › Indicadores se fue; la cifra vive
+     en el titular de «Meses de gasto cubiertos» (Cuentas › Resumen, adonde
+     lleva el alias). Se exige que el titular diga la misma cifra que el
+     último mes de su propia tabla. */
   await page.goto(`${baseUrl}/#analisis/indicadores`, { waitUntil: "networkidle" });
-  await page.waitForTimeout(600);
+  await page.waitForFunction(() => !document.querySelector(".chart-loading"), null, { timeout: 8_000 }).catch(() => {});
   const cobertura = await page.evaluate(() => {
-    const casilla = document.querySelector(".guidance-coverage-card .guidance-coverage-value")?.innerText?.replace(/\n/g, " ").trim();
-    const panel = [...document.querySelectorAll("dt, .liquidity-figure-label, span")]
-      .find((n) => /^Cobertura actual$/i.test(n.textContent?.trim() ?? ""));
-    const panelValor = panel?.parentElement?.innerText?.replace(/\n/g, " ").trim();
-    return { casilla, panelValor };
+    const panel = [...document.querySelectorAll(".domain-panel")].find((p) => p.querySelector("h2, h3")?.textContent?.trim() === "Meses de gasto cubiertos");
+    const filas = [...(panel?.querySelectorAll(".sr-only table tbody tr") ?? [])].map((f) => f.querySelector("td")?.textContent?.trim() ?? "");
+    return { casilla: panel?.querySelector(".chart-conclusion")?.textContent?.trim(), panelValor: [...filas].reverse().find((t) => /\d/.test(t)) };
   });
-  /* Se comparan las CIFRAS, no sólo si las dos dicen «sin base»: con datos
-     de sobra las dos tienen número, y un cálculo paralelo daría dos números
-     distintos sin que una igualdad de estados lo notara. */
-  const mesesDe = (texto) => { const m = (texto ?? "").match(/(\d+[.,]\d)\s*meses/); return m ? m[1].replace(",", ".") : /sin base/i.test(texto ?? "") ? "sin base" : null; };
+  const mesesDe = (texto) => { const m = (texto ?? "").match(/(\d+(?:[.,]\d+)?)\s*mes(es)?/); return m ? Number(m[1].replace(",", ".")).toFixed(1) : /sin base|Aún sin ciclos/i.test(texto ?? "") ? "sin base" : null; };
   const casillaMeses = mesesDe(cobertura.casilla);
   const panelMeses = mesesDe(cobertura.panelValor);
   record("coverage-agrees-with-its-own-baseline",

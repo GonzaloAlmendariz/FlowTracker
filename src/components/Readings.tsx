@@ -533,7 +533,7 @@ export function AccountReadings({ ctx }: { ctx: ReadingContext }) {
               netWorth={worth.map((p) => p.observed ? p.netWorthMinor / 100 : null)} labels={worth.map((p) => monthLabelShort(p.month))} shared={ctx.shared} />
           </ChartPanel>
         )}
-        <ChartPanel title="Meses de gasto cubiertos" conclusion={nowCoverage == null ? "Aún sin ciclos completos con gasto." : `Tu saldo cubre ${nowCoverage.toLocaleString("es-PE", { maximumFractionDigits: 1 })} meses de gasto al ritmo reciente.`}
+        <ChartPanel title="Meses de gasto cubiertos" conclusion={nowCoverage == null ? "Aún sin ciclos completos con gasto." : `Tu saldo cubre ${nowCoverage.toLocaleString("es-PE", { maximumFractionDigits: 1 })} ${Math.round(nowCoverage * 10) === 10 ? "mes" : "meses"} de gasto al ritmo reciente.`}
           note="Cuánto duraría el saldo en cuentas al ritmo de gasto reciente. No fija una meta.">
           <CoverageHistoryChart values={coverage.map((p) => p.coverageMonths)} labels={coverage.map((p) => monthLabelShort(p.month))} />
         </ChartPanel>
