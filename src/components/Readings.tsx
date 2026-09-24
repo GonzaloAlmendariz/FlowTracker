@@ -15,7 +15,7 @@ import { dateLong, dayMonthLabel, monthLabelLong, monthLabelShort, sharePercentL
 import { addDays, addMonths, financialMonthKeyOf, financialMonthRange, isWithinRange, todayISO } from "../data/dates";
 import {
   activeCurrencies, budgetPulseByGroup, cashTrajectory, categoryConcentration, convertDocumentTo, expenseCoverageTrend, expensesByHour,
-  fixedCommitments, goalFundingPace, incomeSourceConcentration, incomeTimingProfile, knownCashEventKindLabel, knownCashForecast,
+  fixedCommitments, goalFundingPace, incomeSourceConcentration, incomeTimingProfile, knownCashEventKindLabel, knownCashForecast, type KnownCashEvent,
   monthlyCardFlow, monthlyCashLowPoints, monthlyCommitmentBurden, monthlyExpenseActivity, monthlyExpenseStructure, monthlyGoalFunding,
   monthlyIncomeStructure, monthlyMarginTrend, monthlySpendingDeviation, netWorthCompositionTrend, spendingByMedium, spendingDayConcentration,
   spendingPressureMatrix, weeklyCashFlowProfile
@@ -571,9 +571,9 @@ export function AccountReadings({ ctx }: { ctx: ReadingContext }) {
 
 // ---- Inicio › Calendario --------------------------------------------------------------
 
-export function CalendarReadings({ ctx }: { ctx: ReadingContext }) {
+export function CalendarReadings({ ctx, extraEvents = [] }: { ctx: ReadingContext; extraEvents?: KnownCashEvent[] }) {
   const m = money(ctx);
-  const forecast = knownCashForecast(ctx.doc, ctx.today, 30, ctx.cur);
+  const forecast = knownCashForecast(ctx.doc, ctx.today, 30, ctx.cur, extraEvents);
   const closing = forecast.points.at(-1)?.balanceMinor ?? forecast.openingBalanceMinor;
   const outflows = forecast.events.filter((e) => e.kind !== "income");
   const outMinor = outflows.reduce((s, e) => s + e.amountMinor, 0);
@@ -582,7 +582,7 @@ export function CalendarReadings({ ctx }: { ctx: ReadingContext }) {
     <div className="readings">
       <Group ctx={ctx} title="Próximos 30 días">
         <ChartPanel title="Saldo proyectado a 30 días" conclusion={`Saldo actual: ${m(forecast.openingBalanceMinor)}. Con los pagos y cobros programados, el saldo proyectado a 30 días es ${m(closing)}.`}
-          note="Sólo lo que tiene fecha: gastos e ingresos fijos con cuenta y estados de tarjeta cerrados. No inventa compras.">
+          note="Sólo lo que tiene fecha: gastos e ingresos fijos con cuenta, estados de tarjeta cerrados, cuotas de préstamo y tu abono acordado a la casa. No inventa compras.">
           <KnownCashForecastChart unit={ctx.unit} values={forecast.points.map((p) => p.balanceMinor / 100)} labels={labels} />
           {forecast.events.length > 0 && (
             <ul className="task-row-list reading-events">

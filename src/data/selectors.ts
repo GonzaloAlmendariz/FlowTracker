@@ -1506,6 +1506,59 @@ export const householdFund = (
  *  equivocado. Por la misma razón hay días de gracia antes de decir que no
  *  llegó, y pasado el mes la casa se calla: a estas alturas o se arregló fuera
  *  de la app o nadie lo va a resolver leyendo una alerta. */
+/** La fecha en que vence el abono de un `day` dentro de un CICLO de la casa. */
+export const householdDueInCycle = (cycleKey: string, day: number, startDay: number): string => {
+  const range = financialMonthRange(cycleKey, startDay);
+  const inRange = (date: string) => compareISO(date, range.startDate) >= 0 && compareISO(date, range.endDate) <= 0;
+  const opening = dayInMonthOf(range.startDate, day);
+  if (inRange(opening)) return opening;
+  const closing = dayInMonthOf(range.endDate, day);
+  return inRange(closing) ? closing : range.endDate;
+};
+
+/** Tus abonos a la casa como salidas conocidas de TU caja.
+ *
+ *  Gonzalo, 2026-09-25: «No está proyectando el abono de la casa, que es el 30
+ *  en mi caso». El acuerdo (día y tope) vive en el libro compartido y la
+ *  proyección de Inicio › Calendario sólo leía el personal, así que el saldo a
+ *  30 días salía más alto de lo que va a quedar.
+ *
+ *  Por cada ciclo de la casa cuyo vencimiento cae en la ventana: lo que te
+ *  FALTA poner en ese ciclo (lo acordado menos lo que ya abonaste). Si ese
+ *  ciclo aún no tiene plan, se usa tu parte del ciclo en curso y se dice
+ *  «estimado»: es la mejor cifra conocida, no una inventada. */
+export const householdContributionCashEvents = (
+  sharedDoc: ProfileDocument,
+  memberId: string,
+  members: string[],
+  fromDate: string,
+  horizonDays = 30,
+  currency = "PEN",
+  houseName = "la casa"
+): KnownCashEvent[] => {
+  const agreement = householdAgreementsOf(sharedDoc).find((entry) => entry.profileId === memberId);
+  if (!agreement?.contributionDay || !members.includes(memberId)) return [];
+  const day = Math.min(Math.max(Math.trunc(agreement.contributionDay), 1), 31);
+  const startDay = sharedDoc.preferences.startDayOfMonth ?? 1;
+  const toDate = addDays(fromDate, horizonDays);
+  const currentCycle = financialMonthKeyOf(fromDate, startDay);
+  const currentShare = householdFunding(sharedDoc, currentCycle, members, currency).members.find((row) => row.profileId === memberId)?.dueMinor ?? 0;
+  const events: KnownCashEvent[] = [];
+  let cycle = currentCycle;
+  for (let step = 0; step < 3; step += 1) {
+    const due = householdDueInCycle(cycle, day, startDay);
+    if (compareISO(due, fromDate) > 0 && compareISO(due, toDate) <= 0) {
+      const funding = householdFunding(sharedDoc, cycle, members, currency);
+      const row = funding.members.find((entry) => entry.profileId === memberId);
+      const planned = funding.targetMinor > 0;
+      const amountMinor = planned ? (row?.missingMinor ?? 0) : Math.max(0, currentShare - (row?.depositedMinor ?? 0));
+      if (amountMinor > 0) events.push({ id: `house:${memberId}:${due}`, date: due, label: `Abono a ${houseName}${planned ? "" : " (estimado)"}`, amountMinor, kind: "houseContribution" });
+    }
+    cycle = financialMonthKeyOf(addDays(financialMonthRange(cycle, startDay).endDate, 1), startDay);
+  }
+  return events;
+};
+
 export const householdContributionDues = (
   doc: ProfileDocument,
   members: string[],
@@ -1525,16 +1578,7 @@ export const householdContributionDues = (
      fecha diga setiembre. Buscarlo con el mes de su fecha —lo que hacía esta
      función— lo buscaba en una ventana que ya había cerrado el día 25, así que
      no aparecía nunca y la casa decía «no llegó» para siempre. */
-  const dueInCycle = (cycleKey: string, day: number): string => {
-    const range = financialMonthRange(cycleKey, startDay);
-    const inRange = (date: string) => compareISO(date, range.startDate) >= 0 && compareISO(date, range.endDate) <= 0;
-    const opening = dayInMonthOf(range.startDate, day);
-    if (inRange(opening)) return opening;
-    const closing = dayInMonthOf(range.endDate, day);
-    // Un día que el ciclo no contiene —un 31 en un ciclo que salta de 30 a 30—
-    // se ancla en su cierre: es la última fecha en que todavía es de este ciclo.
-    return inRange(closing) ? closing : range.endDate;
-  };
+  const dueInCycle = (cycleKey: string, day: number): string => householdDueInCycle(cycleKey, day, startDay);
   const nextCycleOf = (cycleKey: string) => financialMonthKeyOf(
     addDays(financialMonthRange(cycleKey, startDay).endDate, 1), startDay);
 
@@ -3353,7 +3397,7 @@ export interface KnownCashEvent {
   date: string;
   label: string;
   amountMinor: Minor;
-  kind: "income" | "expense" | "cardDue";
+  kind: "income" | "expense" | "cardDue" | "houseContribution";
 }
 
 /* Cómo se nombra cada evento conocido.
@@ -3365,7 +3409,7 @@ export interface KnownCashEvent {
  * siguiente ya distinguía `event.kind === "income"` para pintarlo en verde:
  * el dato estaba ahí y el rótulo no lo miraba. */
 export const knownCashEventKindLabel = (kind: KnownCashEvent["kind"]): string =>
-  kind === "income" ? "Ingreso previsto" : kind === "cardDue" ? "Pago de tarjeta" : "Salida prevista";
+  kind === "income" ? "Ingreso previsto" : kind === "cardDue" ? "Pago de tarjeta" : kind === "houseContribution" ? "Aporte a la casa" : "Salida prevista";
 
 export interface KnownCashForecastPoint {
   date: string;
@@ -3391,10 +3435,13 @@ export const knownCashForecast = (
   doc: ProfileDocument,
   fromDate = todayISO(),
   horizonDays = 30,
-  currency = "PEN"
+  currency = "PEN",
+  /** Salidas conocidas que viven en OTRO libro: el abono a la casa está
+   *  acordado en el libro compartido, pero la plata sale de tus cuentas. */
+  extraEvents: KnownCashEvent[] = []
 ): KnownCashForecast => {
   const toDate = addDays(fromDate, horizonDays);
-  const events: KnownCashEvent[] = [];
+  const events: KnownCashEvent[] = extraEvents.filter((event) => compareISO(event.date, fromDate) > 0 && compareISO(event.date, toDate) <= 0);
 
   for (const card of doc.creditCards.filter(isLive)) {
     const dueDate = nextDueDate(doc, card.id, fromDate);
