@@ -7021,3 +7021,20 @@ html[data-text-zoom="high"] .dialog-actions > span { grid-column: 1; }
 .nav-drawer-people .member-initials { width: var(--space-6); height: var(--space-6); font-size: var(--text-micro); }
 .nav-drawer-people .member-initials { box-shadow: 0 0 0 2px var(--color-surface-paper); }
 .nav-drawer-people .member-initials + .member-initials { margin-left: calc(-1 * var(--space-1)); }
+
+/* ---- Pasada fina T1 (2026-09-25): el avatar de la barra superior ---------------------
+   Era un cuadrado redondeado con iniciales («LC» en la casa). En el teléfono es
+   un círculo, como la cara de una persona; en una casa sin foto, dos caras de
+   su gente solapadas en diagonal, como un chat de grupo. */
+@media (max-width: 760px) {
+  .command-actions .avatar::before { border-radius: 50%; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-ink-primary) 8%, transparent); }
+  .command-actions .avatar:has(.avatar-group)::before { background: transparent; box-shadow: none; }
+  .command-actions .avatar img { width: var(--kit-action-visual); height: var(--kit-action-visual); border-radius: 50%; object-fit: cover; }
+  .avatar-group { width: var(--kit-action-visual); height: var(--kit-action-visual); }
+}
+.avatar:has(.avatar-group) { background: transparent; border-color: transparent; }
+.avatar-group { position: relative; width: 100%; height: 100%; display: block; }
+.avatar-group .member-initials { position: absolute; width: 64%; height: 64%; font-size: var(--text-micro); line-height: 1; box-shadow: 0 0 0 2px var(--color-surface-canvas), inset 0 0 0 1px color-mix(in srgb, var(--color-ink-primary) 10%, transparent); }
+.avatar-group .member-initials:first-child { top: 0; left: 0; }
+.avatar-group .member-initials:nth-child(2) { right: 0; bottom: 0; }
+.avatar-group .member-initials img { width: 100%; height: 100%; border-radius: 50%; }
