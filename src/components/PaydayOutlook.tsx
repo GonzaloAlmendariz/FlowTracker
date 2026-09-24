@@ -10,14 +10,18 @@
  * Sólo cuenta plata con fecha y monto (`paydayOutlook` → `knownCashForecast`);
  * el gasto del día a día se compara aparte, como ritmo medido en tu libro. */
 
-import { formatMoney } from "../data/money";
+import { useId, useMemo, useState } from "react";
+import { formatMoney, parseMoneyToMinor } from "../data/money";
 import { dayMonthLabel } from "../data/format";
-import type { PaydayOutlook, OutlookStage } from "../data/outlook";
+import type { PaydayOutlook, OutlookStage, WhatIfPurchase, WhatIfResult } from "../data/outlook";
 import { knownCashEventKindLabel, type KnownCashEvent } from "../data/selectors";
 import type { RouteId } from "../navigation";
 import { IconOpen } from "../visual-kit/icons";
 import { DomainPanel, PanelHeading } from "./ProductPrimitives";
 import { TrendArea } from "./HomeSummary";
+import { Select } from "./Select";
+import { DateField } from "./DateField";
+import { FieldError } from "./FormFeedback";
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
@@ -51,7 +55,92 @@ function paceSentence(outlook: PaydayOutlook, stage: OutlookStage): string | nul
   return `A tu ritmo habitual (${m(pace)} al día con débito y efectivo) gastarías unos ${m(expected)}: te pasarías por ${m(expected - stage.freeMinor)}.`;
 }
 
-export function PaydayOutlookPanel({ outlook, onNavigate }: { outlook: PaydayOutlook; onNavigate: (route: RouteId, tab?: string) => void }) {
+export interface WhatIfSource { value: string; label: string; card: boolean }
+
+/* «¿Y si compro…?»: la misma proyección con una compra que todavía no existe.
+ * Responde en vivo, sin botón, porque no escribe nada: es una pregunta. */
+function WhatIf({ outlook, sources, simulate }: {
+  outlook: PaydayOutlook;
+  sources: WhatIfSource[];
+  simulate: (purchase: WhatIfPurchase) => WhatIfResult | null;
+}) {
+  const id = useId();
+  const [amount, setAmount] = useState("");
+  const [source, setSource] = useState(sources[0]?.value ?? "");
+  const [installments, setInstallments] = useState("1");
+  const [date, setDate] = useState(outlook.today);
+  const isCard = sources.find((candidate) => candidate.value === source)?.card ?? false;
+  const amountMinor = parseMoneyToMinor(amount, outlook.currency);
+  const count = Math.min(48, Math.max(1, Math.trunc(Number(installments) || 1)));
+  const result = useMemo(
+    () => (amountMinor && amountMinor > 0 && source ? simulate({ amountMinor, date, source, installments: isCard ? count : undefined }) : null),
+    [amountMinor, date, source, isCard, count, simulate]
+  );
+  const m = (minor: number) => formatMoney(minor, outlook.currency);
+  const before = outlook.beforePayday;
+  const cycle = outlook.salaryCycle;
+  const after = result?.outlook;
+  const invalid = amount.trim() !== "" && !(amountMinor && amountMinor > 0);
+
+  return (
+    <details className="outlook-details outlook-whatif">
+      <summary>¿Y si compro algo?</summary>
+      <div className="outlook-whatif-form">
+        <label className={`field ${invalid ? "is-error" : ""}`.trim()}>
+          <span>Monto</span>
+          <span className="input-affix"><b>S/</b>
+            <input inputMode="decimal" value={amount} placeholder="0.00" aria-invalid={invalid} aria-describedby={invalid ? `${id}-error` : undefined}
+              onChange={(event) => setAmount(event.target.value)} />
+          </span>
+          <FieldError id={`${id}-error`}>{invalid ? "Escribe un monto mayor que cero." : undefined}</FieldError>
+        </label>
+        <label className="field">
+          <span>Con</span>
+          <Select value={source} onChange={setSource} ariaLabel="Con qué pagarías" options={sources.map(({ value, label }) => ({ value, label }))} />
+        </label>
+        {isCard && (
+          <label className="field">
+            <span>Cuotas</span>
+            <input inputMode="numeric" value={installments} onChange={(event) => setInstallments(event.target.value.replace(/[^0-9]/g, ""))} />
+          </label>
+        )}
+        <div className="field">
+          <span id={`${id}-date`}>Fecha</span>
+          <DateField value={date} onChange={setDate} ariaLabel="Fecha de la compra" />
+        </div>
+      </div>
+      {result && after && (
+        <ul className="outlook-whatif-result" aria-live="polite">
+          {before && after.beforePayday && (
+            <li>
+              <span>Puedes gastar antes del sueldo</span>
+              <strong><span className="outlook-was">{m(before.freeMinor)} →</span> <span className={after.beforePayday.shortfallMinor > 0 ? "tone-bad-text" : ""}>{after.beforePayday.shortfallMinor > 0 ? `faltan ${m(after.beforePayday.shortfallMinor)}` : m(after.beforePayday.freeMinor)}</span></strong>
+            </li>
+          )}
+          {cycle && after.salaryCycle && (
+            <li>
+              <span>{outlook.salary ? "Libre del ciclo del sueldo" : "Libre del ciclo"}</span>
+              <strong><span className="outlook-was">{m(cycle.freeMinor)} →</span> <span className={after.salaryCycle.shortfallMinor > 0 ? "tone-bad-text" : ""}>{after.salaryCycle.shortfallMinor > 0 ? `faltan ${m(after.salaryCycle.shortfallMinor)}` : m(after.salaryCycle.freeMinor)}</span></strong>
+            </li>
+          )}
+          {result.laterMinor > 0 && (
+            <li>
+              <span>Más adelante</span>
+              <strong>{m(result.laterMinor)}</strong>
+              <small>{isCard && count > 1 ? "Las cuotas que se cobran después de esta proyección." : "Se cobra después de esta proyección."}</small>
+            </li>
+          )}
+        </ul>
+      )}
+    </details>
+  );
+}
+
+export function PaydayOutlookPanel({ outlook, onNavigate, whatIf }: {
+  outlook: PaydayOutlook;
+  onNavigate: (route: RouteId, tab?: string) => void;
+  whatIf?: { sources: WhatIfSource[]; simulate: (purchase: WhatIfPurchase) => WhatIfResult | null };
+}) {
   const m = (minor: number) => formatMoney(minor, outlook.currency);
   const { salary, beforePayday: before, salaryCycle: cycle } = outlook;
   const title = salary
@@ -125,6 +214,7 @@ export function PaydayOutlookPanel({ outlook, onNavigate }: { outlook: PaydayOut
           <TrendArea points={trend} tone={lowest < 0 ? "bad" : "neutral"}
             label={`Saldo proyectado de hoy al ${dayMonthLabel(outlook.points.at(-1)!.date)}, sólo con lo que tiene fecha. Lo más bajo: ${m(lowest)}.`} />
         )}
+        {whatIf && whatIf.sources.length > 0 && <WhatIf outlook={outlook} sources={whatIf.sources} simulate={whatIf.simulate} />}
         <p className="household-empty">Sólo cuenta lo que tiene fecha y monto: gastos e ingresos fijos, pagos de tarjeta, cuotas y tu abono a la casa. Los consumos con tarjeta después de hoy entran cuando cierre el estado.</p>
       </div>
     </DomainPanel>

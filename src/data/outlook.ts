@@ -8,8 +8,8 @@
  * tu propio libro, para compararlo con lo que queda libre por día. */
 import { addDays, compareISO, daysBetween, financialMonthKeyOf, financialMonthRange } from "./dates";
 import type { Minor } from "./money";
-import type { ExpenseMovement, ProfileDocument, RecurringRule } from "./model";
-import { confirmedRecurrenceDates, isLive, knownCashForecast, movementCurrency, type KnownCashEvent } from "./selectors";
+import type { ExpenseMovement, Movement, ProfileDocument, RecurringRule } from "./model";
+import { confirmedRecurrenceDates, isLive, knownCashForecast, movementCurrency, statementCloseOf, type KnownCashEvent } from "./selectors";
 import { recurringOccurrenceDates } from "./recurrenceSchedule";
 
 /** Hasta dónde se busca el sueldo y su ciclo: dos meses y algo cubren un sueldo
@@ -173,4 +173,68 @@ export const paydayOutlook = (
     : undefined;
   const salaryCycle = stageOf(forecast.events, payday, cycleEnd, 0);
   return { ...base, openingMinor: forecast.openingBalanceMinor, points: pointsOf(forecast), salary, beforePayday, salaryCycle };
+};
+
+/* «¿Y si…?»: una compra que todavía no existe, puesta dentro del libro sólo
+ * para esta pregunta. No se inventa aritmética aparte: la compra entra como un
+ * movimiento más y la proyección se recalcula con las mismas reglas —el débito
+ * baja el saldo ese día, la tarjeta se factura en su corte y las cuotas una por
+ * estado, igual que `cardCharges`—. Lo que no cae dentro de la ventana se dice
+ * aparte como «más adelante». */
+export interface WhatIfPurchase {
+  amountMinor: Minor;
+  date: string;
+  /** `account:<id>` o `card:<id>`. */
+  source: string;
+  installments?: number;
+}
+
+export interface WhatIfResult {
+  outlook: PaydayOutlook;
+  /** Lo que la compra mueve dentro de la ventana (saldo de hoy + pagos con fecha). */
+  withinMinor: Minor;
+  /** Lo que queda para después de la ventana: cuotas que se facturan más tarde. */
+  laterMinor: Minor;
+}
+
+const outflowsOf = (outlook: PaydayOutlook): Minor =>
+  (outlook.beforePayday?.outflowMinor ?? 0) + (outlook.salaryCycle?.outflowMinor ?? 0);
+
+export const whatIfOutlook = (
+  doc: ProfileDocument,
+  today: string,
+  currency: string,
+  extraEvents: KnownCashEvent[],
+  purchase: WhatIfPurchase,
+  base: PaydayOutlook = paydayOutlook(doc, today, currency, extraEvents)
+): WhatIfResult | null => {
+  if (!Number.isInteger(purchase.amountMinor) || purchase.amountMinor <= 0) return null;
+  const [kind, id] = purchase.source.split(":") as ["account" | "card", string];
+  const t = Date.now();
+  const stamp = { id: "what-if", date: purchase.date, amountMinor: purchase.amountMinor, note: "¿Y si…?", categoryId: "what-if", behavior: "flexible" as const, createdAt: t, updatedAt: t };
+  let extra = extraEvents;
+  let movements = doc.movements;
+  if (kind === "account") {
+    const account = doc.accounts.find((candidate) => candidate.id === id && isLive(candidate));
+    if (!account || account.currency !== currency) return null;
+    /* Un débito de hoy baja el saldo de hoy; uno futuro es una salida con fecha
+       (la proyección no lee movimientos que todavía no ocurrieron). */
+    if (compareISO(purchase.date, today) <= 0) movements = [{ ...stamp, kind: "expense", paymentMethod: "debit", accountId: id } as Movement, ...movements];
+    else extra = [...extraEvents, { id: "what-if", date: purchase.date, label: "¿Y si…?", amountMinor: purchase.amountMinor, kind: "expense" }];
+  } else {
+    const card = doc.creditCards.find((candidate) => candidate.id === id && isLive(candidate));
+    if (!card) return null;
+    const count = Math.max(1, Math.trunc(purchase.installments ?? 1));
+    movements = [{
+      ...stamp,
+      kind: "expense",
+      paymentMethod: "credit",
+      cardId: id,
+      cardCurrency: currency,
+      installments: count > 1 ? { count, startMonth: statementCloseOf(purchase.date, card.closingDay).slice(0, 7) } : undefined
+    } as Movement, ...movements];
+  }
+  const outlook = paydayOutlook({ ...doc, movements }, today, currency, extra);
+  const withinMinor = Math.max(0, (base.openingMinor - outlook.openingMinor) + (outflowsOf(outlook) - outflowsOf(base)));
+  return { outlook, withinMinor, laterMinor: Math.max(0, purchase.amountMinor - withinMinor) };
 };

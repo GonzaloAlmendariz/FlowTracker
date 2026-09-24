@@ -2,7 +2,7 @@
 // una tarjeta que se paga el 1 y el alquiler el 20. La pregunta: ¿llego al sueldo, y
 // cuánto del sueldo queda libre después de lo comprometido?
 import { describe, expect, it } from "vitest";
-import { habitualDailySpend, paydayOutlook } from "../outlook";
+import { habitualDailySpend, paydayOutlook, whatIfOutlook } from "../outlook";
 import { account, card, emptyDoc, expense, income } from "./helpers";
 import type { KnownCashEvent } from "../selectors";
 import type { RecurringRule } from "../model";
@@ -86,5 +86,38 @@ describe("habitualDailySpend", () => {
     const doc = emptyDoc({ accounts: [account("acc", "PEN", 0)], creditCards: [card("visa")], movements: moves });
     expect(habitualDailySpend(doc, "2026-08-31", "PEN")).toEqual({ perDayMinor: 3_000, basisDays: 30 });
     expect(habitualDailySpend(doc, "2026-08-10", "PEN").perDayMinor).toBeNull();
+  });
+});
+
+describe("whatIfOutlook", () => {
+  const doc = emptyDoc({
+    accounts: [account("acc", "PEN", 200_000)],
+    creditCards: [card("visa", { closingDay: 4, dueDay: 15, creditLimitMinor: 1_000_000 })],
+    recurringRules: [sueldo]
+  });
+
+  it("un débito de hoy baja lo que puedes gastar antes del sueldo", () => {
+    const result = whatIfOutlook(doc, "2026-09-24", "PEN", [], { amountMinor: 50_000, date: "2026-09-24", source: "account:acc" })!;
+    expect(result.outlook.beforePayday?.freeMinor).toBe(150_000);
+    expect(result).toMatchObject({ withinMinor: 50_000, laterMinor: 0 });
+  });
+
+  it("un débito con fecha futura entra ese día", () => {
+    const result = whatIfOutlook(doc, "2026-09-24", "PEN", [], { amountMinor: 50_000, date: "2026-10-10", source: "account:acc" })!;
+    expect(result.outlook.beforePayday?.freeMinor).toBe(200_000);
+    expect(result.outlook.salaryCycle?.outflowMinor).toBe(50_000);
+  });
+
+  it("con tarjeta en cuotas, la primera cae en su estado y el resto va «más adelante»", () => {
+    // Compra el 24-set: corta el 4-oct y se paga el 15-oct, dentro del ciclo del
+    // sueldo del 30-set. Seis cuotas de S/ 200: una dentro, cinco después.
+    const result = whatIfOutlook(doc, "2026-09-24", "PEN", [], { amountMinor: 120_000, date: "2026-09-24", source: "card:visa", installments: 6 })!;
+    expect(result.outlook.beforePayday?.freeMinor).toBe(200_000);
+    expect(result.withinMinor).toBe(20_000);
+    expect(result.laterMinor).toBe(100_000);
+  });
+
+  it("rechaza montos que no son plata", () => {
+    expect(whatIfOutlook(doc, "2026-09-24", "PEN", [], { amountMinor: 0, date: "2026-09-24", source: "account:acc" })).toBeNull();
   });
 });

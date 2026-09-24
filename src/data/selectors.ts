@@ -3489,7 +3489,7 @@ export const knownCashForecast = (
   extraEvents: KnownCashEvent[] = []
 ): KnownCashForecast => {
   const toDate = addDays(fromDate, horizonDays);
-  const events: KnownCashEvent[] = extraEvents.filter((event) => compareISO(event.date, fromDate) > 0 && compareISO(event.date, toDate) <= 0);
+  const events: KnownCashEvent[] = extraEvents.filter((event) => compareISO(event.date, fromDate) >= 0 && compareISO(event.date, toDate) <= 0);
 
   /* Lo que vence HOY también cuenta: el saldo de hoy todavía no lo tiene.
    *
