@@ -798,12 +798,9 @@ export function MarginHistoryChart({ values, labels, incomeLabels, expenseLabels
   const numeric = values.filter((value): value is number => value != null);
   const animate = useChartMotion();
   if (!numeric.length) return <Frame label="Margen por ciclo mensual. Sin ciclos comparables."><EmptyChart message="Se necesitan ciclos mensuales completos con ingresos o gastos registrados." /></Frame>;
-  const positiveAxis = financialAxis(numeric.map(Math.abs));
-  const step = positiveAxis.ticks[1] ?? positiveAxis.domain[1];
-  const lower = Math.min(...numeric) < 0 ? Math.floor(Math.min(...numeric) / step) * step : 0;
-  const negativeTicks: number[] = [];
-  for (let tick = -step; tick >= lower; tick -= step) negativeTicks.unshift(tick);
-  const axis = { domain: [lower, positiveAxis.domain[1]] as [number, number], ticks: [...negativeTicks, ...positiveAxis.ticks] };
+  /* La escala compartida: un ciclo con −450 bajo un paso de 2 mil bajaba el
+     eje a −2k y aplastaba las barras positivas; ahora el borde queda en −450. */
+  const axis = financialAxis(numeric);
   return (
     <Frame label="Ingreso registrado menos gasto registrado por mes completo.">
       <ResponsiveContainer width="100%" height={CHART_GEOMETRY.height}>
