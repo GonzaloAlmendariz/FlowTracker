@@ -73,8 +73,13 @@ function financialAxis(values: number[]): { domain: [number, number]; ticks: num
   const factor = CHART_GEOMETRY.axisNiceFactors.find((candidate) => candidate >= normalized) ?? 10;
   const step = factor * magnitude;
   const upper = Math.ceil(upperValue / step) * step;
-  const lower = Math.floor(lowerValue / step) * step;
-  const ticks = Array.from({ length: Math.round((upper - lower) / step) + 1 }, (_, index) => Number((lower + index * step).toPrecision(12)));
+  /* Un negativo menor que medio paso no gana una marca propia: una devolución
+     de S/ 30 bajaba el eje a −500 y se comía un quinto del gráfico en «Gasto
+     por franja horaria». El borde queda en el valor crudo, sin marca. */
+  const smallNegative = lowerValue < 0 && -lowerValue < step / 2;
+  const lower = smallNegative ? lowerValue : Math.floor(lowerValue / step) * step;
+  const first = smallNegative ? 0 : lower;
+  const ticks = Array.from({ length: Math.round((upper - first) / step) + 1 }, (_, index) => Number((first + index * step).toPrecision(12)));
   return { domain: [lower, upper], ticks };
 }
 
