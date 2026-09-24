@@ -343,7 +343,13 @@ export default function App() {
     }
   }, [savePreference]);
   // Rail collapse is device-local UI chrome (not synced) — a deliberate toggle, not hover.
-  const [railCollapsed, setRailCollapsed] = useState(() => localStorage.getItem("ft.rail-collapsed") === "1");
+  /* Con el almacenamiento bloqueado (ventana privada de Safari, sitio sin
+     permiso) `getItem` LANZA, y dentro del `useState` inicial eso tumbaba la app
+     entera hasta el ErrorBoundary. La barra lateral es un adorno: sin almacén,
+     arranca expandida. */
+  const [railCollapsed, setRailCollapsed] = useState(() => {
+    try { return localStorage.getItem("ft.rail-collapsed") === "1"; } catch { return false; }
+  });
   const toggleRail = useCallback(() => setRailCollapsed((v) => {
     const next = !v;
     try {
@@ -612,6 +618,13 @@ export default function App() {
   }, []);
 
   const restoreEverything = useCallback(async (file: File) => {
+    /* El mismo tope que el respaldo de un perfil, ajustado a varios: más que esto
+       no cabe en el almacenamiento del navegador, y leerlo entero sólo para
+       rechazarlo después congela la pantalla. */
+    if (file.size > 8_000_000) {
+      setToast({ message: "El respaldo supera el límite local de 8 MB.", tone: "error" });
+      return;
+    }
     try {
       const parsed = JSON.parse(await file.text()) as Parameters<typeof store.restoreEverything>[0];
       const restored = store.restoreEverything(parsed);
