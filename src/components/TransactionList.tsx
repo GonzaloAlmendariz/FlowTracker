@@ -20,6 +20,8 @@ interface TransactionListProps {
    *  editar/borrar, y tocar la fila la marca. */
   selectedIds?: ReadonlySet<string>;
   onToggleSelect?: (id: string) => void;
+  /** Los que tienen voucher en este dispositivo. */
+  attachedIds?: ReadonlySet<string>;
 }
 
 export type EmptyStateKind = "movements" | "income" | "fixed" | "variable" | "search";
@@ -32,7 +34,7 @@ const EMPTY_STATE_ICONS = {
   search: { Main: IconNoResults }
 } as const;
 
-export function TransactionList({ transactions, categories, emptyAction, emptyLabel, emptyDetail, emptyKind = "movements", emptyActionLabel = "Añadir movimiento", showDate = true, onEdit, onDelete, selectedIds, onToggleSelect }: TransactionListProps) {
+export function TransactionList({ transactions, categories, emptyAction, emptyLabel, emptyDetail, emptyKind = "movements", emptyActionLabel = "Añadir movimiento", showDate = true, onEdit, onDelete, selectedIds, onToggleSelect, attachedIds }: TransactionListProps) {
   const selecting = Boolean(onToggleSelect);
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
   const cancelDelete = (id: string) => {
@@ -154,7 +156,8 @@ export function TransactionList({ transactions, categories, emptyAction, emptyLa
                     transaction.extraordinary && <span key="extra" className="pay-badge extra">Extraordinario</span>,
                     transaction.refund && <span key="refund" className="pay-badge refund">Reembolso</span>,
                     transaction.reimbursable && <span key="recv" className="pay-badge receivable">Me lo deben</span>,
-                    ...(transaction.tags ?? []).map((tag) => <span key={`tag-${tag}`} className="pay-badge tag">#{tag}</span>)
+                    ...(transaction.tags ?? []).map((tag) => <span key={`tag-${tag}`} className="pay-badge tag">#{tag}</span>),
+                    attachedIds?.has(transaction.id) && <span key="voucher" className="pay-badge">Con voucher</span>
                   ].filter(Boolean).map((part, index) => (
                     /* El espacio va FUERA del trozo: es ahí donde la línea puede
                        partirse, y el texto que lee el lector de pantalla sigue

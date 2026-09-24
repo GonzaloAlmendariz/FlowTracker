@@ -37,7 +37,7 @@ const parseAmount = (value: string): number | null => {
   return value.trim() !== "" && Number.isFinite(n) && n >= 0 ? n : null;
 };
 
-export function MovementsView({ tab, transactions, allTransactions, categories, onAdd, onEdit, onDelete, onBulkRecategorize, onBulkDelete, onBulkTag, searchRequest = 0, shared = false }: {
+export function MovementsView({ tab, transactions, allTransactions, categories, onAdd, onEdit, onDelete, onBulkRecategorize, onBulkDelete, onBulkTag, attachedIds, searchRequest = 0, shared = false }: {
   tab: string;
   /** Los del ciclo elegido. */
   transactions: DisplayTx[];
@@ -51,6 +51,8 @@ export function MovementsView({ tab, transactions, allTransactions, categories, 
   onBulkRecategorize?: (ids: string[], categoryId: string) => boolean;
   onBulkDelete?: (ids: string[]) => boolean;
   onBulkTag?: (ids: string[], tag: string) => boolean;
+  /** Movimientos con voucher en este dispositivo. */
+  attachedIds?: ReadonlySet<string>;
   searchRequest?: number;
   shared?: boolean;
 }) {
@@ -250,6 +252,7 @@ export function MovementsView({ tab, transactions, allTransactions, categories, 
             </div>
           )}
           <TransactionList
+            attachedIds={attachedIds}
             selectedIds={selecting ? selected : undefined}
             onToggleSelect={selecting ? toggle : undefined}
             transactions={shown}
