@@ -736,16 +736,16 @@ const mobileMetrics = await mobilePage.evaluate(() => {
     topbar: display(".topbar"),
     bottomNav: display(".bottom-nav"),
     desktopAddVisible: visible(document.querySelector(".sidebar-add")),
-    analysisNavVisible: visible(document.querySelector('.sidebar a[href^="#analisis"]')),
+    movementsNavVisible: visible(document.querySelector('.sidebar a[href^="#movimientos"]')),
     mainVisible: visible(document.querySelector("main"))
   };
 });
 record("desktop-compact-height-shell", mobileMetrics.scrollWidth <= mobileMetrics.viewportWidth + 1
   && mobileMetrics.sidebar !== "none" && ["none", "absent"].includes(mobileMetrics.topbar) && ["none", "absent"].includes(mobileMetrics.bottomNav)
-  && mobileMetrics.desktopAddVisible && mobileMetrics.analysisNavVisible && mobileMetrics.mainVisible, mobileMetrics);
+  && mobileMetrics.desktopAddVisible && mobileMetrics.movementsNavVisible && mobileMetrics.mainVisible, mobileMetrics);
 await mobilePage.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
-await mobilePage.evaluate(() => { window.location.hash = "credito"; });
-await mobilePage.waitForFunction(() => document.querySelector(".page-intro h1")?.textContent === "Crédito");
+await mobilePage.evaluate(() => { window.location.hash = "deudas"; });
+await mobilePage.waitForFunction(() => document.querySelector(".page-intro h1")?.textContent === "Deudas");
 await mobilePage.waitForTimeout(50);
 const mobileRouteOrigin = await mobilePage.evaluate(() => ({
   scrollY: window.scrollY,
@@ -754,9 +754,8 @@ const mobileRouteOrigin = await mobilePage.evaluate(() => ({
   topbarBottom: document.querySelector(".topbar")?.getBoundingClientRect().bottom ?? null
 }));
 record("desktop-route-origin", mobileRouteOrigin.scrollY === 0 && mobileRouteOrigin.routeScrollTop === 0 && mobileRouteOrigin.introTop >= mobileRouteOrigin.topbarBottom, mobileRouteOrigin);
-await mobilePage.goto(`${baseUrl}/#gastos`, { waitUntil: "networkidle" });
-await mobilePage.getByRole("tab", { name: "Categorías" }).first().click();
-await mobilePage.getByRole("button", { name: "Nueva categoría" }).click();
+await mobilePage.goto(`${baseUrl}/#plan/categorias`, { waitUntil: "networkidle" });
+await mobilePage.getByRole("button", { name: "Nueva categoría", exact: true }).first().click();
 const emojiTrigger = mobilePage.getByRole("button", { name: "Elegir emoji" });
 await emojiTrigger.click();
 await mobilePage.waitForFunction(() => document.activeElement?.classList.contains("emoji-cell"));
@@ -802,7 +801,7 @@ const expenseRestored = await expenseTypeRadio.evaluate((node) => node === docum
 record("movement-type-radiogroup", incomeSelected && expenseRestored
   && await mobilePage.locator('.movement-switch [role="radio"][tabindex="0"]').count() === 1
   && await mobilePage.locator('.movement-switch [role="radio"][aria-checked="true"]').count() === 1, "Arrow navigation switches movement type and preserves one checked tab stop.");
-const flexibleRadio = mobilePage.getByRole("radio", { name: "Flexible" });
+const flexibleRadio = mobilePage.getByRole("radio", { name: "Variable" });
 await flexibleRadio.focus();
 await mobilePage.keyboard.press("ArrowLeft");
 const fixedRadio = mobilePage.getByRole("radio", { name: "Fijo" });
