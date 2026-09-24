@@ -29,6 +29,10 @@ export const KIT_ICON_ROLES = [
   { key: "no-results", label: "Sin resultados", family: "Estado", icon: IconLibrary.IconNoResults },
   { key: "filter", label: "Filtrar", family: "Acciones", icon: IconLibrary.IconFilter },
   { key: "tune", label: "Configurar", family: "Acciones", icon: IconLibrary.IconTune },
+  /* Ajustes › Apariencia (Gonzalo, 2026-09-25: «sol y luna»): el tema usaba el
+     ícono de Inicio y las animaciones un engranaje, que no decían nada. */
+  { key: "theme", label: "Tema claro/oscuro", family: "Ajustes", icon: IconLibrary.IconTheme },
+  { key: "motion", label: "Animaciones", family: "Ajustes", icon: IconLibrary.IconMotion },
   { key: "add", label: "Añadir", family: "Acciones", icon: IconLibrary.IconAdd },
   { key: "edit", label: "Editar", family: "Acciones", icon: IconLibrary.IconEdit },
   { key: "delete", label: "Retirar", family: "Acciones", icon: IconLibrary.IconDelete },
