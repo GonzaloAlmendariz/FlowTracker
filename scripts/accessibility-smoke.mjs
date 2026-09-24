@@ -333,6 +333,10 @@ const readingEvidence = [];
 for (const screen of readingScreens) {
   await page.goto(`${baseUrl}/#${screen}`, { waitUntil: "networkidle" });
   await page.locator(".readings .reading-panel").first().waitFor({ state: "attached" });
+  /* Los gráficos se cargan perezosos (lazy + Suspense): contar apenas aparece
+     el primer panel contaba sólo los que ya habían llegado. */
+  await page.waitForFunction(() => !document.querySelector(".chart-loading")
+    && [...document.querySelectorAll(".chart")].every((figure) => figure.querySelector("svg, .chart-empty, .sr-only table")), null, { timeout: 8_000 }).catch(() => {});
   readingEvidence.push({ screen, ...await page.evaluate(() => {
     const panels = [...document.querySelectorAll(".readings .reading-panel")];
     const charted = panels.filter((panel) => panel.querySelector("svg.recharts-surface, .chart svg, figure svg"));
@@ -461,23 +465,16 @@ await page.waitForFunction(() => document.activeElement?.id.startsWith("remove-c
 record("category-removal-return", await categoryRemovalTrigger.evaluate((node) => node === document.activeElement), "Cancelling category removal returns focus to its trigger.");
 
 await page.goto(`${baseUrl}/#cuentas`, { waitUntil: "networkidle" });
-const accountLiquidity = page.getByRole("region", { name: "Disponibilidad por moneda" });
-const accountCurrencyLabels = await accountLiquidity.locator("dt strong").allTextContents();
-const accountLiquidityTracks = await accountLiquidity.getByRole("progressbar").evaluateAll((tracks) => tracks.map((track) => ({
-  label: track.getAttribute("aria-label"),
-  min: Number(track.getAttribute("aria-valuemin")),
-  max: Number(track.getAttribute("aria-valuemax")),
-  now: Number(track.getAttribute("aria-valuenow")),
-  valueText: track.getAttribute("aria-valuetext")
-})));
-record("account-liquidity-by-currency", await accountLiquidity.count() === 1
-  && accountCurrencyLabels.join("|") === "PEN|USD"
-  && accountLiquidityTracks.length === accountCurrencyLabels.length
-  && accountLiquidityTracks.every((track, index) => track.label === `Disponibilidad real en ${accountCurrencyLabels[index]}`
-    && track.min === 0 && track.max === 100 && track.now >= 0 && track.now <= 100
-    && track.valueText?.endsWith("% del saldo disponible para usar"))
-  && await accountLiquidity.getByText(/apartado o comprometido$/).count() === accountCurrencyLabels.length,
-{ accountCurrencyLabels, accountLiquidityTracks });
+/* La banda «Disponibilidad por moneda» salió en Revamp F6 (c3c74a1): Cuentas
+   es una lista y cada fila dice lo suyo. Lo que se protege ahora es que cada
+   cuenta sea un botón con nombre y que diga cuánto hay disponible. */
+const accountRows = await page.locator(".task-row-list .task-row").evaluateAll((rows) => rows.map((row) => ({
+  tag: row.tagName,
+  name: row.textContent?.replace(/\s+/g, " ").trim() ?? ""
+})).filter((row) => /disponible/i.test(row.name)));
+record("account-liquidity-by-currency", accountRows.length > 0
+  && accountRows.every((row) => row.tag === "BUTTON" && /S\/|\$|US\$/.test(row.name)),
+{ accountRows: accountRows.slice(0, 4) });
 await page.getByRole("button", { name: "Nueva cuenta" }).click();
 await page.getByRole("button", { name: "Crear cuenta" }).click();
 const accountNameError = page.getByPlaceholder("Ej. Cuenta sueldo");
@@ -598,7 +595,12 @@ primaryCurrentEvidence);
 /* Perfiles vive en su panel: crear y renombrar abren hojas, no un popover. */
 const newProfileTrigger = page.getByRole("button", { name: "Nuevo perfil" });
 await newProfileTrigger.click();
-record("profile-create-popover", await page.getByRole("dialog", { name: "Nuevo perfil" }).count() === 1 && await page.getByPlaceholder("Ej. Negocio").evaluate((node) => node === document.activeElement), "Profile creation opens as a sheet and focuses its field.");
+// Toda hoja pone el foco en su título (DetailSheet), que anuncia dónde se está;
+// el campo queda a un Tab. Se acepta el título de ESTA hoja o su campo.
+await page.waitForFunction(() => document.activeElement?.textContent?.trim() === "Nuevo perfil" || document.activeElement?.getAttribute("placeholder") === "Ej. Negocio", null, { timeout: 3_000 }).catch(() => {});
+record("profile-create-popover", await page.getByRole("dialog", { name: "Nuevo perfil" }).count() === 1
+  && await page.evaluate(() => (document.activeElement?.tagName === "H2" && document.activeElement.textContent?.trim() === "Nuevo perfil") || document.activeElement?.getAttribute("placeholder") === "Ej. Negocio"),
+  "Profile creation opens as a sheet and focuses its title or field.");
 await page.getByRole("button", { name: "Crear perfil" }).click();
 await recordInvalidFocus("profile-create-validation", page.getByPlaceholder("Ej. Negocio"), "Escribe un nombre para el perfil");
 await page.getByRole("button", { name: "Atrás", exact: true }).click();
@@ -639,11 +641,17 @@ record("backup-error-semantics", await page.getByRole("alert").filter({ hasText:
    Cuentas, Movimientos y Deudas): las lecturas viven como paneles en esas
    rutas. Se comprueban las mismas propiedades —equivalente en tabla, series
    operables con teclado, dona inspeccionable— donde viven hoy. */
-const readingRoutes = ["movimientos/todos", "movimientos/gastos", "movimientos/ingresos", "cuentas/resumen", "deudas/evolucion", "plan/presupuesto"];
+// Ingresos se abre por su alias viejo `#analisis/ingresos-margen` a propósito: comprueba que el enlace de
+// Análisis siga llevando a sus lecturas (y que la ruta no quede sin gate).
+const readingRoutes = ["movimientos/todos", "movimientos/gastos", "analisis/ingresos-margen", "cuentas/resumen", "deudas/evolucion", "plan/presupuesto"];
 const chartEquivalents = [];
 for (const route of readingRoutes) {
   await page.goto(`${baseUrl}/#${route}`, { waitUntil: "networkidle" });
   await page.locator(".chart").first().waitFor({ state: "attached" });
+  /* Los gráficos se cargan perezosos (lazy + Suspense): contar apenas aparece
+     el primer panel contaba sólo los que ya habían llegado. */
+  await page.waitForFunction(() => !document.querySelector(".chart-loading")
+    && [...document.querySelectorAll(".chart")].every((figure) => figure.querySelector("svg, .chart-empty, .sr-only table")), null, { timeout: 8_000 }).catch(() => {});
   chartEquivalents.push({ route, ...await page.evaluate(() => {
     const drawn = [...document.querySelectorAll(".chart")].filter((figure) => !figure.querySelector(".chart-empty"));
     return {
@@ -681,8 +689,15 @@ await firstSlice.focus();
 await page.keyboard.press("Space");
 await page.waitForFunction(() => document.querySelector('.donut-legend-button[aria-pressed="true"]'));
 const donutFigure = donutLegend.locator("xpath=ancestor::figure[1]");
-await page.waitForTimeout(400);
-const donutOpacities = await donutFigure.locator(".donut-sector").evaluateAll((sectors) => sectors.map((sector) => Number.parseFloat(getComputedStyle(sector).opacity)));
+await page.waitForFunction(() => {
+  const sectors = document.querySelector(".donut-legend")?.closest("figure")?.querySelectorAll(".donut-sector");
+  if (!sectors?.length) return false;
+  const opacities = [...sectors].map((sector) => Number.parseFloat(sector.getAttribute("opacity") ?? getComputedStyle(sector).opacity));
+  return opacities.filter((opacity) => opacity > 0.9).length === 1 && opacities.filter((opacity) => opacity < 0.5).length === opacities.length - 1;
+}, null, { timeout: 5_000 }).catch(() => {});
+// La opacidad la pone la app como atributo en cada sector; el estilo computado
+// llegó vacío en una corrida (NaN → null) con el sector ya pintado.
+const donutOpacities = await donutFigure.locator(".donut-sector").evaluateAll((sectors) => sectors.map((sector) => Number.parseFloat(sector.getAttribute("opacity") ?? getComputedStyle(sector).opacity)));
 const donutButtonCount = await donutLegend.locator("button").count();
 record("donut-legend-inspection", donutButtonCount > 1
   && await donutLegend.locator('button[aria-pressed="true"]').count() === 1
@@ -1000,7 +1015,7 @@ record("reduced-motion", reducedMetrics.mediaMatches && reducedMetrics.nonInstan
 await reducedPage.goto(`${baseUrl}/#settings/apariencia`, { waitUntil: "networkidle" });
 await reducedPage.waitForTimeout(400);
 const filaMovimiento = await reducedPage.evaluate(() => {
-  const fila = [...document.querySelectorAll(".setting-row")].find((n) => /Movimiento funcional/.test(n.innerText));
+  const fila = [...document.querySelectorAll(".setting-row")].find((n) => /Animaciones/.test(n.innerText));
   const sw = fila?.querySelector('[role="switch"]');
   return { texto: fila?.innerText.replace(/\n/g, " · ").trim() ?? null,
     encendido: sw?.getAttribute("aria-checked") ?? null, deshabilitado: sw?.disabled ?? null };
