@@ -1,5 +1,5 @@
 import type { ComponentType, ReactNode } from "react";
-import { IconClose, IconConfirmed } from "../visual-kit/icons";
+import { IconClose, IconConfirmed, IconRecurring } from "../visual-kit/icons";
 
 type SemanticIcon = ComponentType<{ className?: string; size?: number; "aria-hidden"?: boolean }>;
 
@@ -33,7 +33,9 @@ export interface ToastNoticeProps {
 
 /** Global, dismissible feedback with one semantic tone and optional recovery. */
 export function ToastNotice({ message, onDismiss, action, tone = "success", className = "" }: ToastNoticeProps) {
-  const Icon = tone === "error" ? IconClose : IconConfirmed;
+  /* «info» es un aviso, no un logro: el ✓ verde de «listo» decía que algo
+     había salido bien cuando lo que dice es «Luz vence mañana». */
+  const Icon = tone === "error" ? IconClose : tone === "info" ? IconRecurring : IconConfirmed;
   return (
     <div className={`toast ${tone} ${className}`.trim()} role={tone === "error" ? "alert" : "status"}>
       <span className="toast-mark"><Icon size={15} aria-hidden={true} /></span>

@@ -7271,3 +7271,11 @@ html[data-text-zoom="high"] .dialog-actions > span { grid-column: 1; }
 @media (max-width: 760px) {
   .movement-dialog .money-input .input-affix input:not(#x) { font-size: 28px; }
 }
+
+/* Ajustes › Avisos: una fila cuyo control es un selector (no un interruptor)
+   apretaba su texto en cuatro renglones junto a él. En el teléfono el
+   selector baja a su propio renglón, bajo el texto y a lo ancho. */
+@media (max-width: 760px) {
+  .setting-row:has(> .select-button) { grid-template-columns: var(--space-8) minmax(0, 1fr); padding-block: var(--space-3); row-gap: var(--space-3); }
+  .setting-row > .select-button { grid-column: 2 / -1; width: 100%; }
+}
