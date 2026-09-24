@@ -6331,6 +6331,17 @@ html[data-text-zoom="high"] .dialog-actions > span { grid-column: 1; }
   .summary-stats strong { font-size: var(--text-body); }
   .scope-chips { margin-inline: calc(-1 * var(--space-4)); padding-inline: var(--space-4); }
 }
+/* El piso de 312 px de los paneles de ruta existe para la ventana FIJA de
+   escritorio, donde una región encogida se colapsaba y sus paneles se
+   pintaban encima. En el teléfono la página se desplaza entera y ese piso
+   sólo dejaba huecos: el grupo «Finanzas» sin subcategorías medía 312 px con
+   una línea de texto, y «Otros», con una fila, igual. Aquí el panel mide lo
+   que lleva. Declarada después de la regla base, que tiene la misma
+   especificidad. */
+@media (max-width: 760px) {
+  .domain-view > .domain-cols > .domain-panel,
+  .domain-view > .domain-panel { min-height: 0; }
+}
 /* Harmony §V3.17.4: en el teléfono un bloque lleva `--space-4` de margen
    interior (en escritorio `--space-5`). Cada dominio fijaba el suyo —cabecera
    a 20 px y cuerpo a 12, 16, 20 o 24 según la pantalla—, así que en Deudas e
