@@ -239,7 +239,7 @@ export function AreaChart({ values, labels, color = "var(--color-accent-primary)
             <stop offset="100%" style={{ stopColor: color, stopOpacity: 0.02 }} />
           </linearGradient></defs>
           <CartesianGrid vertical={false} stroke={GRID} />
-          <XAxis dataKey="x" tick={AXIS} tickLine={false} axisLine={{ stroke: GRID }} />
+          <XAxis dataKey="x" tick={AXIS} tickLine={false} axisLine={{ stroke: GRID }} minTickGap={14} />
           <YAxis tick={AXIS} tickLine={false} axisLine={false} width={CHART_GEOMETRY.axisWidth} tickFormatter={(v) => fmtAxis(Number(v))} />
           <Tooltip content={<ChartTip unit={unit} />} cursor={{ stroke: GRID }} />
           <Area type={curve === "step" ? "stepAfter" : "monotone"} dataKey="value" name={label} stroke={color} strokeWidth={CHART_GEOMETRY.seriesStroke} fill={`url(#${gid})`} dot={false} activeDot={{ r: CHART_GEOMETRY.activeDotRadius, strokeWidth: CHART_GEOMETRY.activeDotStroke, stroke: "var(--color-surface-paper)" }} isAnimationActive={animate} animationBegin={CHART_GEOMETRY.animationBeginMs} animationDuration={CHART_GEOMETRY.animationMs} />
@@ -277,7 +277,7 @@ export function BarChart({ values, labels, highlight, color = "var(--color-accen
       <ResponsiveContainer width="100%" height={CHART_GEOMETRY.height}>
         <RBarChart data={data} margin={CHART_GEOMETRY.margin} accessibilityLayer>
           <CartesianGrid vertical={false} stroke={GRID} />
-          <XAxis dataKey="x" tick={AXIS} tickLine={false} axisLine={{ stroke: GRID }} />
+          <XAxis dataKey="x" tick={AXIS} tickLine={false} axisLine={{ stroke: GRID }} minTickGap={14} />
           <YAxis tick={AXIS} tickLine={false} axisLine={false} width={CHART_GEOMETRY.axisWidth} domain={axis.domain} ticks={axis.ticks} allowDataOverflow allowDecimals={false} tickFormatter={(v) => fmtAxis(Number(v))} />
           <Tooltip content={<ChartTip unit={unit} />} cursor={{ fill: "color-mix(in srgb, var(--color-ink-primary) 5%, transparent)" }} />
           <Bar maxBarSize={BAR_MAX} dataKey="value" name={label} radius={BAR_RADIUS} isAnimationActive={animate} animationBegin={CHART_GEOMETRY.animationBeginMs} animationDuration={CHART_GEOMETRY.animationMs}>
@@ -352,7 +352,7 @@ export function StackedBarDuo({ a, b, labels, aLabel = "Fijo", bLabel = "Variabl
       <ResponsiveContainer width="100%" height={CHART_GEOMETRY.height}>
         <RBarChart data={data} margin={CHART_GEOMETRY.margin} accessibilityLayer>
           <CartesianGrid vertical={false} stroke={GRID} />
-          <XAxis dataKey="x" tick={AXIS} tickLine={false} axisLine={{ stroke: GRID }} />
+          <XAxis dataKey="x" tick={AXIS} tickLine={false} axisLine={{ stroke: GRID }} minTickGap={14} />
           <YAxis tick={AXIS} tickLine={false} axisLine={false} width={CHART_GEOMETRY.axisWidth} domain={axis.domain} ticks={axis.ticks} allowDataOverflow allowDecimals={false} tickFormatter={(value) => fmtAxis(Number(value))} />
           <Tooltip content={<ChartTip unit={unit} />} cursor={{ fill: "color-mix(in srgb, var(--color-ink-primary) 5%, transparent)" }} />
           <Bar maxBarSize={BAR_MAX} dataKey={aLabel} name={aLabel} stackId="expense" fill={aColor} hide={!aVisible} isAnimationActive={animate} animationBegin={CHART_GEOMETRY.animationBeginMs} animationDuration={CHART_GEOMETRY.animationMs} />
@@ -377,7 +377,7 @@ export function LineDuo({ a, b, labels, aLabel = "Ingresos", bLabel = "Gastos", 
       <ResponsiveContainer width="100%" height={CHART_GEOMETRY.height}>
         <RLineChart data={data} margin={CHART_GEOMETRY.margin} accessibilityLayer>
           <CartesianGrid vertical={false} stroke={GRID} />
-          <XAxis dataKey="x" tick={AXIS} tickLine={false} axisLine={{ stroke: GRID }} />
+          <XAxis dataKey="x" tick={AXIS} tickLine={false} axisLine={{ stroke: GRID }} minTickGap={14} />
           <YAxis tick={AXIS} tickLine={false} axisLine={false} width={CHART_GEOMETRY.axisWidth} domain={axis.domain} ticks={axis.ticks} allowDataOverflow allowDecimals={false} tickFormatter={(v) => fmtAxis(Number(v))} />
           <Tooltip content={<ChartTip unit={unit} />} cursor={{ stroke: GRID }} />
           <Line type="monotone" dataKey={aLabel} stroke="var(--color-data-income)" strokeWidth={CHART_GEOMETRY.seriesStroke} dot={false} activeDot={{ r: CHART_GEOMETRY.activeDotRadius }} hide={!aVisible} isAnimationActive={animate} animationBegin={CHART_GEOMETRY.animationBeginMs} animationDuration={CHART_GEOMETRY.animationMs} />
@@ -548,7 +548,7 @@ export function NetWorthHistoryChart({
       <ResponsiveContainer width="100%" height={CHART_GEOMETRY.height}>
         <RComposedChart data={data} margin={CHART_GEOMETRY.margin} accessibilityLayer barGap={CHART_GEOMETRY.barGap} stackOffset="sign">
           <CartesianGrid vertical={false} stroke={GRID} />
-          <XAxis dataKey="x" tick={AXIS} tickLine={false} axisLine={{ stroke: GRID }} interval="preserveStartEnd" />
+          <XAxis dataKey="x" tick={AXIS} tickLine={false} axisLine={{ stroke: GRID }} interval="preserveStartEnd" minTickGap={14} />
           <YAxis tick={AXIS} tickLine={false} axisLine={false} width={CHART_GEOMETRY.axisWidth} domain={axis.domain} ticks={axis.ticks} allowDataOverflow allowDecimals={false} tickFormatter={(value) => fmtAxis(Number(value))} />
           <ReferenceLine y={0} stroke="var(--color-line-strong)" />
           <Tooltip content={<ChartTip unit={unit} absoluteNames={[debtLabel]} />} cursor={{ fill: "color-mix(in srgb, var(--color-ink-primary) 5%, transparent)" }} />
@@ -596,7 +596,7 @@ export function GoalFundingHistoryChart({ contributions, releases, reserved, lab
       <ResponsiveContainer width="100%" height={CHART_GEOMETRY.height}>
         <RComposedChart data={data} margin={CHART_GEOMETRY.margin} accessibilityLayer barGap={CHART_GEOMETRY.barGap} stackOffset="sign">
           <CartesianGrid vertical={false} stroke={GRID} />
-          <XAxis dataKey="x" tick={AXIS} tickLine={false} axisLine={{ stroke: GRID }} interval="preserveStartEnd" />
+          <XAxis dataKey="x" tick={AXIS} tickLine={false} axisLine={{ stroke: GRID }} interval="preserveStartEnd" minTickGap={14} />
           <YAxis tick={AXIS} tickLine={false} axisLine={false} width={CHART_GEOMETRY.axisWidth} domain={axis.domain} ticks={axis.ticks} allowDataOverflow allowDecimals={false} tickFormatter={(value) => fmtAxis(Number(value))} />
           <ReferenceLine y={0} stroke="var(--color-line-strong)" />
           <Tooltip content={<ChartTip unit={unit} absoluteNames={[releasedLabel]} />} cursor={{ fill: "color-mix(in srgb, var(--color-ink-primary) 5%, transparent)" }} />
@@ -621,7 +621,7 @@ export function CoverageHistoryChart({ values, labels }: { values: Array<number 
       <ResponsiveContainer width="100%" height={CHART_GEOMETRY.height}>
         <RLineChart data={data} margin={CHART_GEOMETRY.margin} accessibilityLayer>
           <CartesianGrid vertical={false} stroke={GRID} />
-          <XAxis dataKey="x" tick={AXIS} tickLine={false} axisLine={{ stroke: GRID }} interval="preserveStartEnd" />
+          <XAxis dataKey="x" tick={AXIS} tickLine={false} axisLine={{ stroke: GRID }} interval="preserveStartEnd" minTickGap={14} />
           <YAxis tick={AXIS} tickLine={false} axisLine={false} width={CHART_GEOMETRY.axisWidth} domain={[0, "auto"]} allowDecimals tickFormatter={(value) => Number(value).toLocaleString("es-PE", { maximumFractionDigits: 1 })} />
           <Tooltip content={<ChartTip unit="" suffix=" meses" />} cursor={{ stroke: GRID }} />
           <Line type="monotone" dataKey="value" name="Meses de cobertura" stroke="var(--color-accent-olive)" strokeWidth={CHART_GEOMETRY.seriesStroke} dot={{ r: 2, fill: "var(--color-surface-paper)" }} connectNulls={false} activeDot={{ r: CHART_GEOMETRY.activeDotRadius }} isAnimationActive={animate} animationBegin={CHART_GEOMETRY.animationBeginMs} animationDuration={CHART_GEOMETRY.animationMs} />
@@ -714,7 +714,7 @@ export function SpendingDeviationChart({ values, labels, unit = "S/" }: { values
       <ResponsiveContainer width="100%" height={CHART_GEOMETRY.height}>
         <RBarChart data={data} margin={CHART_GEOMETRY.margin} accessibilityLayer>
           <CartesianGrid vertical={false} stroke={GRID} />
-          <XAxis dataKey="x" tick={AXIS} tickLine={false} axisLine={{ stroke: GRID }} interval="preserveStartEnd" />
+          <XAxis dataKey="x" tick={AXIS} tickLine={false} axisLine={{ stroke: GRID }} interval="preserveStartEnd" minTickGap={14} />
           <YAxis tick={AXIS} tickLine={false} axisLine={false} width={CHART_GEOMETRY.axisWidth} domain={[-upper, upper]} ticks={ticks} allowDataOverflow allowDecimals={false} tickFormatter={(value) => fmtAxis(Number(value))} />
           <ReferenceLine y={0} stroke="var(--color-line-strong)" />
           <Tooltip content={<ChartTip unit={unit} />} cursor={{ fill: "color-mix(in srgb, var(--color-ink-primary) 5%, transparent)" }} />
@@ -771,7 +771,7 @@ export function CommitmentBurdenChart({ values, labels, fixedLabels, incomeLabel
       <ResponsiveContainer width="100%" height={CHART_GEOMETRY.height}>
         <RLineChart data={data} margin={CHART_GEOMETRY.margin} accessibilityLayer>
           <CartesianGrid vertical={false} stroke={GRID} />
-          <XAxis dataKey="x" tick={AXIS} tickLine={false} axisLine={{ stroke: GRID }} interval="preserveStartEnd" />
+          <XAxis dataKey="x" tick={AXIS} tickLine={false} axisLine={{ stroke: GRID }} interval="preserveStartEnd" minTickGap={14} />
           <YAxis tick={AXIS} tickLine={false} axisLine={false} width={CHART_GEOMETRY.axisWidth} domain={[0, upper]} ticks={Array.from({ length: upper / 25 + 1 }, (_, index) => index * 25)} tickFormatter={(value) => `${value}%`} />
           <Tooltip content={<ChartTip unit="" suffix="%" />} cursor={{ stroke: GRID }} />
           <Line type="monotone" dataKey="value" name="Compromisos / ingresos" stroke="var(--color-accent-olive)" strokeWidth={CHART_GEOMETRY.seriesStroke} dot={{ r: 2, fill: "var(--color-surface-paper)" }} connectNulls={false} activeDot={{ r: CHART_GEOMETRY.activeDotRadius }} isAnimationActive={animate} animationBegin={CHART_GEOMETRY.animationBeginMs} animationDuration={CHART_GEOMETRY.animationMs} />
@@ -799,7 +799,7 @@ export function MarginHistoryChart({ values, labels, incomeLabels, expenseLabels
       <ResponsiveContainer width="100%" height={CHART_GEOMETRY.height}>
         <RBarChart data={data} margin={CHART_GEOMETRY.margin} accessibilityLayer>
           <CartesianGrid vertical={false} stroke={GRID} />
-          <XAxis dataKey="x" tick={AXIS} tickLine={false} axisLine={{ stroke: GRID }} interval="preserveStartEnd" />
+          <XAxis dataKey="x" tick={AXIS} tickLine={false} axisLine={{ stroke: GRID }} interval="preserveStartEnd" minTickGap={14} />
           <YAxis tick={AXIS} tickLine={false} axisLine={false} width={CHART_GEOMETRY.axisWidth} domain={axis.domain} ticks={axis.ticks} allowDataOverflow allowDecimals={false} tickFormatter={(value) => fmtAxis(Number(value))} />
           <ReferenceLine y={0} stroke="var(--color-line-strong)" />
           <Tooltip content={<ChartTip unit={unit} />} cursor={{ fill: "color-mix(in srgb, var(--color-ink-primary) 5%, transparent)" }} />
@@ -827,7 +827,7 @@ export function MarginRateChart({ values, labels }: { values: Array<number | nul
       <ResponsiveContainer width="100%" height={CHART_GEOMETRY.height}>
         <RLineChart data={data} margin={CHART_GEOMETRY.margin} accessibilityLayer>
           <CartesianGrid vertical={false} stroke={GRID} />
-          <XAxis dataKey="x" tick={AXIS} tickLine={false} axisLine={{ stroke: GRID }} interval="preserveStartEnd" />
+          <XAxis dataKey="x" tick={AXIS} tickLine={false} axisLine={{ stroke: GRID }} interval="preserveStartEnd" minTickGap={14} />
           <YAxis tick={AXIS} tickLine={false} axisLine={false} width={CHART_GEOMETRY.axisWidth} domain={[lower, upper]} ticks={ticks} tickFormatter={(value) => `${fmtAxis(Number(value))}%`} />
           <ReferenceLine y={0} stroke="var(--color-data-outflow)" strokeDasharray={REFERENCE_DASH} />
           <Tooltip content={<ChartTip unit="" suffix="%" />} cursor={{ stroke: GRID }} />
