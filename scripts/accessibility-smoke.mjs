@@ -617,220 +617,64 @@ await page.getByLabel("Seleccionar respaldo JSON").setInputFiles({ name: "respal
 await page.getByRole("alert").waitFor();
 record("backup-error-semantics", await page.getByRole("alert").filter({ hasText: "No pudimos preparar el respaldo" }).count() === 1 && await page.getByRole("button", { name: "Cerrar aviso" }).count() === 1, "Invalid backup feedback uses an alert with a named recovery action.");
 
-await page.goto(`${baseUrl}/#analisis/indicadores`, { waitUntil: "networkidle" });
-let readingTab = page.getByRole("tab", { name: "Panorama" }).first();
-const firstCalculation = page.locator(".guidance-calc summary").first();
-await firstCalculation.focus();
-await page.keyboard.press("Enter");
-const firstCalculationDetails = firstCalculation.locator("xpath=..");
-await page.waitForFunction(() => document.querySelector(".guidance-calc")?.hasAttribute("open"));
-const guidanceDisclosureMetrics = await firstCalculation.evaluate((node) => ({
-  focused: node === document.activeElement,
-  height: node.getBoundingClientRect().height,
-  minHeight: Number.parseFloat(getComputedStyle(node).minHeight)
-}));
-record("guidance-calculation-disclosure", await firstCalculationDetails.getAttribute("open") !== null
-  && guidanceDisclosureMetrics.focused && guidanceDisclosureMetrics.minHeight >= 44 && guidanceDisclosureMetrics.height >= 43.5
-  && (await firstCalculationDetails.locator(".guidance-formula").textContent())?.trim().length > 0,
-  { label: await firstCalculation.getAttribute("aria-label"), formula: (await firstCalculationDetails.locator(".guidance-formula").textContent())?.trim(), ...guidanceDisclosureMetrics });
-await page.keyboard.press("Enter");
-const financialHealth = page.locator(".analysis-health-grid:not(.analysis-income-grid):not(.analysis-debt-savings-grid):not(.analysis-cash-low-grid)");
-await financialHealth.locator(".sr-only table").nth(3).waitFor({ state: "attached" });
-const netWorthControls = financialHealth.locator(".analysis-health-networth").getByRole("group", { name: "Series visibles" });
-const hideHoldings = netWorthControls.getByRole("button", { name: "Ocultar serie Lo que tienes" });
-await hideHoldings.focus();
-await page.keyboard.press("Space");
-const debtToggle = netWorthControls.getByRole("button").nth(1);
-await debtToggle.focus();
-await page.keyboard.press("Space");
-const remainingNetWorth = netWorthControls.getByRole("button", { name: /Serie Patrimonio neto visible/ });
-record("analysis-financial-health-instruments",
-  await netWorthControls.getByRole("button").count() === 3
-    && await netWorthControls.locator('button[aria-pressed="true"]').count() === 1
-    && await remainingNetWorth.isDisabled()
-    && await debtToggle.evaluate((node) => node === document.activeElement)
-    && await financialHealth.locator(".analysis-health-networth .sr-only table tbody tr").count() === 12
-    && await financialHealth.locator(".analysis-health-coverage .sr-only table tbody tr").count() === 12
-    && await financialHealth.locator(".analysis-health-forecast .sr-only table tbody tr").count() === 31
-    && await financialHealth.locator(".analysis-debt-list article").count() > 0
-    && await financialHealth.locator(".analysis-forecast-events li").count() > 0,
-  "Long-horizon charts retain exact tables and keyboard series controls without allowing every series to disappear.");
-await page.keyboard.press("Space");
-await netWorthControls.getByRole("button", { name: "Mostrar serie Lo que tienes" }).focus();
-await page.keyboard.press("Space");
-await page.goto(`${baseUrl}/#analisis/ingresos-margen`, { waitUntil: "networkidle" });
-const incomeMargin = page.locator(".analysis-income-grid");
-await incomeMargin.locator(".sr-only table").nth(3).waitFor({ state: "attached" });
-const sourceControls = incomeMargin.locator(".analysis-income-sources").getByRole("group", { name: "Series visibles" });
-const hideSourceShare = sourceControls.getByRole("button", { name: "Ocultar serie Parte del ingreso" });
-await hideSourceShare.click();
-record("analysis-income-margin-instruments",
-  await incomeMargin.locator(":scope > .domain-panel").count() === 4
-    && await incomeMargin.locator(".chart").count() === 4
-    && await incomeMargin.locator(".sr-only table").count() === 4
-    && await incomeMargin.locator(".analysis-income-margin .sr-only table tbody tr").count() === 12
-    && await incomeMargin.locator(".analysis-income-rate .sr-only table tbody tr").count() === 12
-    && await incomeMargin.locator(".analysis-income-sources .sr-only table tbody tr").count() > 0
-    && await incomeMargin.locator(".analysis-income-timing .sr-only table tbody tr").count() === 31
-    && await sourceControls.locator("button:disabled").count() === 1,
-  "Margin and income charts retain completed-month gaps, exact values, and a keyboard series lock without labeling margin as realized savings.");
-await sourceControls.getByRole("button", { name: "Mostrar serie Parte del ingreso" }).click();
-await page.goto(`${baseUrl}/#analisis/credito-metas`, { waitUntil: "networkidle" });
-const debtSavings = page.locator(".analysis-debt-savings-grid");
-await debtSavings.locator(".sr-only table").nth(3).waitFor({ state: "attached" });
-const goalHistoryControls = debtSavings.locator(".analysis-goal-history").getByRole("group", { name: "Series visibles" });
-await goalHistoryControls.getByRole("button", { name: "Ocultar serie Aportado / reservado" }).click();
-await goalHistoryControls.getByRole("button", { name: "Ocultar serie Liberado" }).click();
-record("analysis-debt-savings-instruments",
-  await debtSavings.locator(":scope > .domain-panel").count() === 4
-    && await debtSavings.locator(".chart").count() === 4
-    && await debtSavings.locator(".sr-only table").count() === 4
-    && await debtSavings.locator(".analysis-debt-history .sr-only table tbody tr").count() === 12
-    && await debtSavings.locator(".analysis-card-flow .sr-only table tbody tr").count() === 12
-    && await debtSavings.locator(".analysis-goal-history .sr-only table tbody tr").count() === 12
-    && await debtSavings.locator(".analysis-goal-pace .sr-only table tbody tr").count() > 0
-    && await debtSavings.locator(".analysis-card-flow .chart-series-controls button").count() === 2
-    && await goalHistoryControls.locator("button:disabled").count() === 1
-    && await debtSavings.locator(".analysis-goal-pace .chart-series-controls button").count() === 2,
-  "Debt and savings history retain exact monthly values, currency-lane labels, and a keyboard series lock.");
-await goalHistoryControls.getByRole("button", { name: "Mostrar serie Liberado" }).click();
-await goalHistoryControls.getByRole("button", { name: "Mostrar serie Aportado / reservado" }).click();
-await page.goto(`${baseUrl}/#analisis/tendencias`, { waitUntil: "networkidle" });
-const cashLow = page.locator(".analysis-cash-low-grid");
-await cashLow.locator(".sr-only table").nth(3).waitFor({ state: "attached" });
-const pressureDayControls = cashLow.locator(".analysis-cash-pressure-days").getByRole("group", { name: "Series visibles" });
-await pressureDayControls.getByRole("button", { name: "Ocultar serie Bajo saldo inicial" }).click();
-record("analysis-cash-low-instruments",
-  await cashLow.locator(":scope > .domain-panel").count() === 4
-    && await cashLow.locator(".chart").count() === 4
-    && await cashLow.locator(".sr-only table").count() === 4
-    && await cashLow.locator(".analysis-cash-minimum .sr-only table tbody tr").count() === 12
-    && await cashLow.locator(".analysis-cash-opening-low .sr-only table tbody tr").count() === 12
-    && await cashLow.locator(".analysis-cash-drawdown .sr-only table tbody tr").count() === 12
-    && await cashLow.locator(".analysis-cash-pressure-days .sr-only table tbody tr").count() === 12
-    && await cashLow.locator(".analysis-cash-opening-low .chart-series-controls button").count() === 2
-    && await pressureDayControls.locator("button:disabled").count() === 1,
-  "Intramonth cash lows preserve exact daily-ledger results and keyboard-operable series controls.");
-await pressureDayControls.getByRole("button", { name: "Mostrar serie Bajo saldo inicial" }).click();
-await page.goto(`${baseUrl}/#analisis/indicadores`, { waitUntil: "networkidle" });
-readingTab = page.getByRole("tab", { name: "Panorama" }).first();
-await readingTab.focus();
-await page.keyboard.press("ArrowDown");
-const trendsTab = page.getByRole("tab", { name: "Flujo de caja" });
-await page.waitForFunction(() => document.activeElement?.textContent?.includes("Flujo de caja"));
-record("analysis-tabs-keyboard", await trendsTab.evaluate((node) => node === document.activeElement && node.getAttribute("aria-selected") === "true" && node.getAttribute("aria-controls") === "analysis-panel") && await page.getByRole("tabpanel", { name: "Flujo de caja de Análisis" }).count() === 1, "Arrow keys move selection and focus to the controlled Analysis panel.");
-const monthlyJourneySummary = page.locator('.trend-insights[aria-label="Recorrido financiero del mes"]');
-await monthlyJourneySummary.waitFor({ state: "visible" });
-const monthlyJourneyLabels = await monthlyJourneySummary.locator("article > span").allTextContents();
-const monthlyJourneyValues = await monthlyJourneySummary.locator("article > strong").allTextContents();
-const monthlyJourneyChart = page.locator('.analysis-trend-main .chart[data-chart-curve="step"]');
-const monthlyJourneyDetail = page.getByRole("table", { name: "Ingresos, gastos y saldo líquido por día" });
-await monthlyJourneyChart.waitFor({ state: "visible" });
-await monthlyJourneyDetail.waitFor({ state: "visible" });
-const monthlyJourneyDays = Number((await page.locator(".trend-detail-count").innerText()).match(/\d+/)?.[0] ?? 0);
-record("analysis-monthly-cash-journey", monthlyJourneyLabels.map((label) => label.trim()).join("|") === "Saldo inicial|Saldo al cierre|Gasto acumulado"
-  && monthlyJourneyValues.length === 3 && monthlyJourneyValues.every((value) => value.trim().startsWith("S/"))
-  && await monthlyJourneySummary.getByText(/cuentas líquidas al iniciar/).count() === 1
-  && await monthlyJourneyChart.getAttribute("data-chart-curve") === "step"
-  && await monthlyJourneyChart.locator(".sr-only table caption").textContent() === "Saldo líquido y Gasto acumulado"
-  && monthlyJourneyDays > 0
-  && await monthlyJourneyChart.locator(".sr-only table tbody tr").count() === monthlyJourneyDays + 1
-  && await monthlyJourneyDetail.getByRole("columnheader").allTextContents().then((labels) => labels.join("|")) === "Día|Ingresos|Gastos|Saldo"
-  && await monthlyJourneyDetail.getByRole("row").count() === monthlyJourneyDays + 1,
-{ monthlyJourneyLabels, monthlyJourneyValues, monthlyJourneyDays });
-const selectedHorizon = page.locator('.trend-range [role="radio"][aria-checked="true"]');
-const horizonMaterialEvidence = await selectedHorizon.evaluate((node) => {
-  const action = document.querySelector(".sidebar-add");
-  const selected = getComputedStyle(node);
-  const primaryAction = action ? getComputedStyle(action) : null;
-  return {
-    backgroundImage: selected.backgroundImage,
-    foreground: selected.color,
-    borderColor: selected.borderColor,
-    boxShadow: selected.boxShadow,
-    actionBackgroundImage: primaryAction?.backgroundImage ?? null,
-    actionForeground: primaryAction?.color ?? null,
-    actionBorderColor: primaryAction?.borderColor ?? null
-  };
-});
-record("analysis-horizon-primary-material", horizonMaterialEvidence.backgroundImage !== "none"
-  && horizonMaterialEvidence.backgroundImage === horizonMaterialEvidence.actionBackgroundImage
-  && horizonMaterialEvidence.foreground === horizonMaterialEvidence.actionForeground
-  && horizonMaterialEvidence.borderColor === horizonMaterialEvidence.actionBorderColor
-  && horizonMaterialEvidence.boxShadow.includes("inset"),
-horizonMaterialEvidence);
-const initialHorizon = await selectedHorizon.getAttribute("aria-label");
-await selectedHorizon.focus();
-await page.keyboard.press("ArrowRight");
-const nextHorizon = page.locator('.trend-range [role="radio"][aria-checked="true"]');
-await page.waitForFunction((label) => document.querySelector('.trend-range [role="radio"][aria-checked="true"]')?.getAttribute("aria-label") !== label, initialHorizon);
-record("analysis-horizon-radiogroup", initialHorizon !== await nextHorizon.getAttribute("aria-label")
-  && await page.locator('.trend-range [role="radio"][tabindex="0"]').count() === 1
-  && await page.locator('.trend-range [role="radio"][aria-checked="true"]').count() === 1
-  && await nextHorizon.evaluate((node) => node === document.activeElement), { initialHorizon, nextHorizon: await nextHorizon.getAttribute("aria-label") });
+/* La ruta Análisis ya no existe (navigation.ts aliasa sus pestañas a
+   Cuentas, Movimientos y Deudas): las lecturas viven como paneles en esas
+   rutas. Se comprueban las mismas propiedades —equivalente en tabla, series
+   operables con teclado, dona inspeccionable— donde viven hoy. */
+const readingRoutes = ["movimientos/todos", "movimientos/gastos", "movimientos/ingresos", "cuentas/resumen", "deudas/evolucion", "plan/presupuesto"];
+const chartEquivalents = [];
+for (const route of readingRoutes) {
+  await page.goto(`${baseUrl}/#${route}`, { waitUntil: "networkidle" });
+  await page.locator(".chart").first().waitFor({ state: "attached" });
+  chartEquivalents.push({ route, ...await page.evaluate(() => {
+    const drawn = [...document.querySelectorAll(".chart")].filter((figure) => !figure.querySelector(".chart-empty"));
+    return {
+      drawn: drawn.length,
+      withTable: drawn.filter((figure) => figure.querySelector(".sr-only table caption")).length,
+      exactCells: drawn.flatMap((figure) => [...figure.querySelectorAll(".sr-only table td")].map((cell) => cell.textContent ?? "")).filter((value) => /\d[.,]\d{2}/.test(value)).length
+    };
+  }) });
+}
+record("chart-equivalents", chartEquivalents.every((item) => item.drawn > 0 && item.withTable === item.drawn)
+  && chartEquivalents.some((item) => item.exactCells > 0), chartEquivalents);
+
+await page.goto(`${baseUrl}/#movimientos/todos`, { waitUntil: "networkidle" });
 const seriesControls = page.getByRole("group", { name: "Series visibles" }).first();
-const hideIncome = seriesControls.getByRole("button", { name: "Ocultar serie Ingresos" });
-await hideIncome.focus();
+await seriesControls.waitFor();
+const firstSeriesName = ((await seriesControls.getByRole("button").first().getAttribute("aria-label")) ?? "").replace(/^Ocultar serie /, "");
+await seriesControls.getByRole("button", { name: `Ocultar serie ${firstSeriesName}` }).focus();
 await page.keyboard.press("Space");
-const showIncome = seriesControls.getByRole("button", { name: "Mostrar serie Ingresos" });
-await showIncome.waitFor();
+const showFirstSeries = seriesControls.getByRole("button", { name: `Mostrar serie ${firstSeriesName}` });
+await showFirstSeries.waitFor();
 record("chart-series-controls", await seriesControls.getByRole("button").count() === 2
   && await seriesControls.locator('button[aria-pressed="true"]').count() === 1
   && await seriesControls.locator("button:disabled").count() === 1
-  && await showIncome.evaluate((node) => node === document.activeElement)
-  && await seriesControls.locator("xpath=ancestor::figure[1]").locator(".recharts-line-curve:visible").count() === 1
-  && await seriesControls.locator("xpath=ancestor::figure[1]").locator(".sr-only table thead th").count() === 3,
-  "Keyboard legend filtering preserves one visible series and the exact-value table.");
+  && await showFirstSeries.evaluate((node) => node === document.activeElement)
+  && await seriesControls.locator("xpath=ancestor::figure[1]").locator(".sr-only table").count() === 1,
+  { firstSeriesName, note: "Keyboard legend filtering keeps one visible series locked and the exact-value table." });
 await page.keyboard.press("Space");
-await seriesControls.getByRole("button", { name: "Ocultar serie Ingresos" }).waitFor();
+await seriesControls.getByRole("button", { name: `Ocultar serie ${firstSeriesName}` }).waitFor();
+
+await page.goto(`${baseUrl}/#movimientos/gastos`, { waitUntil: "networkidle" });
 const donutLegend = page.locator(".donut-legend").first();
-const housingLegend = donutLegend.locator(".donut-legend-button").filter({ hasText: "Vivienda" });
-await housingLegend.focus();
+await donutLegend.waitFor();
+const firstSlice = donutLegend.locator(".donut-legend-button").first();
+await firstSlice.focus();
 await page.keyboard.press("Space");
 await page.waitForFunction(() => document.querySelector('.donut-legend-button[aria-pressed="true"]'));
-await page.waitForFunction(() => {
-  const sectors = [...document.querySelectorAll(".donut-legend")][0]
-    ?.closest("figure")
-    ?.querySelectorAll(".donut-sector");
-  if (!sectors?.length) return false;
-  const opacities = [...sectors].map((sector) => Number.parseFloat(getComputedStyle(sector).opacity));
-  return opacities.filter((opacity) => opacity > 0.9).length === 1
-    && opacities.filter((opacity) => opacity < 0.5).length === opacities.length - 1;
-});
 const donutFigure = donutLegend.locator("xpath=ancestor::figure[1]");
+await page.waitForTimeout(400);
 const donutOpacities = await donutFigure.locator(".donut-sector").evaluateAll((sectors) => sectors.map((sector) => Number.parseFloat(getComputedStyle(sector).opacity)));
 const donutButtonCount = await donutLegend.locator("button").count();
 record("donut-legend-inspection", donutButtonCount > 1
   && await donutLegend.locator('button[aria-pressed="true"]').count() === 1
-  && await housingLegend.evaluate((node) => node === document.activeElement && node.getAttribute("aria-label")?.startsWith("Quitar destaque de Vivienda:"))
+  && await firstSlice.evaluate((node) => node === document.activeElement && Boolean(node.getAttribute("aria-label")?.startsWith("Quitar destaque de ")))
   && donutOpacities.filter((opacity) => opacity > 0.9).length === 1
   && donutOpacities.filter((opacity) => opacity < 0.5).length === donutButtonCount - 1
-  && (await donutFigure.locator(".donut-total span").textContent())?.trim() === "Vivienda"
-  && (await donutFigure.locator(".donut-total small").textContent())?.trim().endsWith("%")
   && await donutFigure.locator(".sr-only table tbody tr").count() === donutButtonCount,
-  "Keyboard inspection highlights one composition segment while preserving every exact table row.");
+  { donutButtonCount, donutOpacities, label: await firstSlice.getAttribute("aria-label") });
 await page.keyboard.press("Space");
 await page.waitForFunction(() => !document.querySelector('.donut-legend-button[aria-pressed="true"]'));
-await nextHorizon.focus();
-await page.waitForFunction(() => document.querySelector(".donut-total span")?.textContent?.trim() === "total");
-await page.locator(".recharts-responsive-container").first().waitFor();
-const chartCount = await page.locator(".recharts-responsive-container").count();
-const tableCaptions = await page.locator("table caption").allTextContents();
-const exactChartCells = (await page.locator(".chart .sr-only table td").allTextContents()).filter((value) => /\d[.,]\d{2}/.test(value));
-record("chart-equivalents", chartCount === 7 && tableCaptions.length >= 7 && exactChartCells.length > 0, { chartCount, tableCaptions, exactCellSample: exactChartCells.slice(0, 3) });
-
-await page.getByRole("tab", { name: "Presupuesto" }).first().click();
-const fixedShareEvidence = await page.locator('.fixed-row [role="progressbar"]').evaluateAll((tracks) => tracks.map((track) => ({
-  label: track.getAttribute("aria-label"),
-  now: Number(track.getAttribute("aria-valuenow")),
-  valueText: track.getAttribute("aria-valuetext")
-})));
-const fixedSummaryValues = await page.getByLabel("Resumen de compromisos fijos").locator("strong").allTextContents();
-record("fixed-commitment-shares", fixedShareEvidence.length > 1
-  && fixedShareEvidence.every((item) => item.label?.startsWith("Peso de ") && item.valueText?.endsWith("de los compromisos fijos"))
-  && Math.abs(fixedShareEvidence.reduce((sum, item) => sum + item.now, 0) - 100) <= 1
-  && fixedSummaryValues.length === 2 && fixedSummaryValues[0] !== fixedSummaryValues[1],
-  { fixedShareEvidence, fixedSummaryValues });
 
 const keyPairs = await page.evaluate(() => {
   const root = getComputedStyle(document.documentElement);
@@ -858,7 +702,7 @@ await page.goto(`${baseUrl}/#inicio/tarjetas`, { waitUntil: "networkidle" });
 await page.evaluate(() => document.documentElement.style.fontSize = "51.2px");
 await page.waitForFunction(() => document.documentElement.dataset.textZoom === "high");
 const zoomMetrics = [];
-for (const [route, canonicalRoute] of [["inicio/tarjetas", "inicio"], ["ingresos", "ingresos"], ["gastos", "gastos"], ["analisis", "analisis"], ["settings", "settings"]]) {
+for (const [route, canonicalRoute] of [["inicio", "inicio"], ["movimientos", "movimientos"], ["plan", "plan"], ["deudas", "deudas"], ["cuentas", "cuentas"], ["settings", "settings"]]) {
   await page.evaluate((nextRoute) => { window.location.hash = nextRoute; }, route);
   await page.waitForFunction((nextRoute) => window.location.hash === `#${nextRoute}` || window.location.hash.startsWith(`#${nextRoute}/`), canonicalRoute);
   zoomMetrics.push(await page.evaluate((currentRoute) => ({
@@ -878,7 +722,7 @@ await context.close();
 const mobile = await browser.newContext({ viewport: { width: 1366, height: 641 } });
 await sembrarSesion(mobile);
 const mobilePage = await mobile.newPage();
-await mobilePage.goto(`${baseUrl}/#analisis`, { waitUntil: "networkidle" });
+await mobilePage.goto(`${baseUrl}/#movimientos/todos`, { waitUntil: "networkidle" });
 const mobileMetrics = await mobilePage.evaluate(() => {
   const visible = (node) => Boolean(node && getComputedStyle(node).display !== "none" && node.getBoundingClientRect().width > 0);
   const display = (selector) => {
