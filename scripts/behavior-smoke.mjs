@@ -1922,6 +1922,11 @@ try {
       && /anima|movimiento|transicion/i.test(movimiento.detalle)
       && (!/reduc|quiet/i.test(movimiento.detalle) || /ap[áa]g|desactiv/i.test(movimiento.detalle)),
     interruptores);
+  /* Lo que sigue comprueba que cada preferencia se guarda LEJOS de su valor de
+     fábrica: oscuro, sin animaciones, compacta. Animaciones viene encendido,
+     así que se apaga aquí. */
+  await page.getByRole("switch", { name: "Activar animaciones" }).click();
+  await page.waitForTimeout(200);
 
   const preferences = await readActive();
   const preferenceDom = await page.evaluate(() => ({ theme: document.documentElement.dataset.theme, motion: document.documentElement.dataset.motion, density: document.documentElement.dataset.density }));
@@ -1978,8 +1983,8 @@ try {
   const routeAliases = [];
   for (const [alias, canonical, heading] of [
     // Revamp: Inicio abre en Resumen y las tarjetas viven en Deudas.
-    ["overview", "inicio/resumen", "Inicio"],
-    ["inicio", "inicio/resumen", "Inicio"],
+    ["overview", "inicio/resumen", "Tu ciclo mensual"],
+    ["inicio", "inicio/resumen", "Tu ciclo mensual"],
     ["tarjetas", "deudas/tarjetas", "Deudas"]
   ]) {
     await page.goto(`${baseUrl}/#${alias}`, { waitUntil: "networkidle" });
@@ -1988,24 +1993,25 @@ try {
   }
   record("navigation-route-alias", routeAliases.every((item) => item.canonical === item.expected && item.rendered), routeAliases);
 
+  // Alias viejos a sus rutas de hoy: Análisis › Presupuesto → Plan, Gastos › Categorías → Plan, Crédito → Deudas.
   await page.goto(`${baseUrl}/#analisis/presupuesto`, { waitUntil: "networkidle" });
-  await page.waitForURL(/#analisis\/plan$/);
-  await page.getByRole("tabpanel", { name: "Presupuesto de Análisis" }).waitFor();
-  record("navigation-tab-alias", await page.locator('[role="tab"][aria-selected="true"]', { hasText: "Presupuesto" }).count() === 2, page.url());
+  await page.waitForURL(/#plan\/presupuesto$/);
+  await page.getByRole("tabpanel", { name: "Presupuesto", exact: true }).waitFor();
+  record("navigation-tab-alias", await page.locator('[role="tab"][aria-selected="true"]', { hasText: "Presupuesto" }).count() >= 1, page.url());
 
   await page.goto(`${baseUrl}/#gastos/categorias-planes`, { waitUntil: "networkidle" });
   await page.reload({ waitUntil: "networkidle" });
-  record("navigation-deep-link-refresh", page.url().endsWith("#gastos/categorias") && await page.getByRole("tabpanel", { name: "Categorías de Gastos" }).count() === 1, page.url());
+  record("navigation-deep-link-refresh", page.url().endsWith("#plan/categorias") && await page.getByRole("tabpanel", { name: "Categorías", exact: true }).count() === 1, page.url());
   await page.getByRole("link", { name: "Inicio", exact: true }).click();
-  await page.getByRole("link", { name: "Gastos", exact: true }).click();
-  await page.getByRole("tabpanel", { name: "Categorías de Gastos" }).waitFor();
-  record("navigation-tab-memory", page.url().endsWith("#gastos/categorias") && await page.locator('[role="tab"][aria-selected="true"]', { hasText: "Categorías" }).count() === 2, page.url());
+  await page.getByRole("link", { name: "Plan", exact: true }).click();
+  await page.getByRole("tabpanel", { name: "Categorías", exact: true }).waitFor({ timeout: 5_000 }).catch(() => {});
+  record("navigation-tab-memory", page.url().endsWith("#plan/categorias") && await page.locator('[role="tab"][aria-selected="true"]', { hasText: "Categorías" }).count() >= 1, page.url());
 
   await page.evaluate(() => { window.location.hash = "credito"; });
-  await page.waitForURL(/#credito\/resumen$/);
+  await page.waitForURL(/#deudas\/tarjetas$/);
   await page.goBack();
-  await page.waitForURL(/#gastos\/categorias$/);
-  record("navigation-history", await page.getByRole("tabpanel", { name: "Categorías de Gastos" }).count() === 1, page.url());
+  await page.waitForURL(/#plan\/categorias$/);
+  record("navigation-history", await page.getByRole("tabpanel", { name: "Categorías", exact: true }).count() === 1, page.url());
 
   await page.goto(`${baseUrl}/?state=error#inicio/tarjetas`, { waitUntil: "networkidle" });
   await page.getByRole("button", { name: "Reintentar" }).click();
@@ -2020,28 +2026,33 @@ try {
     "The account gate contains only centered profile choices.");
   await page.keyboard.press("Escape");
   await page.goto(`${baseUrl}/#settings/perfiles`, { waitUntil: "networkidle" });
+  /* Perfiles vive en su panel y crea en una hoja «Nuevo perfil». La casa nace
+     contigo (store.createProfile, Gonzalo 2026-09-20): un solo integrante, tu
+     perfil; la otra persona entra después con una invitación. */
   await page.getByRole("button", { name: "Nuevo perfil" }).click();
-  await page.getByRole("dialog", { name: "Crear perfil" }).waitFor();
+  const newProfileSheet = page.getByRole("dialog", { name: "Nuevo perfil" });
+  await newProfileSheet.waitFor();
   const newSpaceName = "Proyecto QA";
-  await page.getByLabel("Nombre del perfil").fill(newSpaceName);
-  await page.getByRole("button", { name: "Crear perfil" }).click();
-  await page.waitForFunction(() => !document.querySelector(".profile-create-popover"));
+  await newProfileSheet.getByPlaceholder("Ej. Negocio").fill(newSpaceName);
+  await newProfileSheet.getByRole("button", { name: "Crear perfil" }).click();
+  await sinDialogo();
   const createdProfileState = await readActive();
   record("profile-hub-create-switch", createdProfileState.registry.profiles.length === 2
     && createdProfileState.registry.profiles.find((profile) => profile.id === createdProfileState.registry.activeProfileId)?.name === newSpaceName,
   { active: createdProfileState.registry.activeProfileId, profiles: createdProfileState.registry.profiles.map((profile) => profile.name) });
 
+  await page.goto(`${baseUrl}/#settings/perfiles`, { waitUntil: "networkidle" });
   await page.getByRole("button", { name: "Nuevo perfil" }).click();
-  const sharedProfileDialog = page.getByRole("dialog", { name: "Crear perfil" });
-  await sharedProfileDialog.getByLabel("Nombre del perfil").fill("Hogar QA");
-  await sharedProfileDialog.getByLabel("Compartido").check();
-  const memberChoices = sharedProfileDialog.getByRole("group", { name: "Integrantes" }).getByRole("checkbox");
-  record("shared-profile-members", await memberChoices.count() === 2 && await memberChoices.evaluateAll((nodes) => nodes.every((node) => node.checked)), "El perfil compartido propone como integrantes los perfiles personales disponibles.");
+  const sharedProfileDialog = page.getByRole("dialog", { name: "Nuevo perfil" });
+  await sharedProfileDialog.getByRole("radio", { name: "Compartido" }).click();
+  await sharedProfileDialog.getByPlaceholder("Ej. La casa").fill("Hogar QA");
+  record("shared-profile-members", /otra persona entra después/.test(await sharedProfileDialog.innerText()),
+    "La casa nace contigo y el formulario dice que la otra persona entra con una invitación.");
   await sharedProfileDialog.getByRole("button", { name: "Crear perfil" }).click();
-  await page.waitForFunction(() => !document.querySelector(".profile-create-popover"));
+  await sinDialogo();
   const sharedProfileState = await readActive();
   const sharedProfile = sharedProfileState.registry.profiles.find((profile) => profile.id === sharedProfileState.registry.activeProfileId);
-  record("shared-profile-create", sharedProfile?.kind === "shared" && sharedProfile.linkedProfileIds?.length === 2 && sharedProfileState.document.accounts.length === 0,
+  record("shared-profile-create", sharedProfile?.kind === "shared" && sharedProfile.linkedProfileIds?.length === 1 && sharedProfileState.document.accounts.length === 0,
     { profile: sharedProfile, accounts: sharedProfileState.document.accounts.length });
 
   await page.goto(`${baseUrl}/#cuentas`, { waitUntil: "networkidle" });

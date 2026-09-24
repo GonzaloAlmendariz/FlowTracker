@@ -905,7 +905,7 @@ function CreditSummaryView({ doc, shared = false, monthKey, members = [] }: { do
   if (!currencies.length) currencies.push("PEN");
 
   return (
-    <div className="domain-view" id="credit-panel" role="tabpanel" aria-label="Resumen de Crédito">
+    <div className="domain-view" id="credit-panel" role="tabpanel" aria-label="Tarjetas">
       {/* Va ANTES de los indicadores, al revés que en los demás dominios. En
           Cuentas o Metas la pregunta es cuánto hay; aquí es cuándo toca, y
           dejarla debajo de cuatro tarjetas obligaba a bajar una pantalla
