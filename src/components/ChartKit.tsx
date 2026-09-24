@@ -851,7 +851,10 @@ export function IncomeTimingChart({ values, labels, amountLabels }: { values: nu
         <RAreaChart data={data} margin={CHART_GEOMETRY.margin} accessibilityLayer>
           <defs><linearGradient id={gid} x1="0" y1="0" x2="0" y2="1"><stop offset="0%" style={{ stopColor: "var(--color-data-income)", stopOpacity: 0.24 }} /><stop offset="100%" style={{ stopColor: "var(--color-data-income)", stopOpacity: 0.02 }} /></linearGradient></defs>
           <CartesianGrid vertical={false} stroke={GRID} />
-          <XAxis dataKey="x" tick={AXIS} tickLine={false} axisLine={{ stroke: GRID }} interval={4} />
+          {/* En el eje sólo el número: «Día 1 · Día 6 · … · Día 31» repetía la
+              palabra en cada rótulo y el último se salía del borde. La nota ya
+              dice que es el día del ciclo, y el globo conserva «Día 7». */}
+          <XAxis dataKey="x" tick={AXIS} tickLine={false} axisLine={{ stroke: GRID }} interval={4} tickFormatter={(value) => String(value).replace(/^Día /, "")} />
           <YAxis tick={AXIS} tickLine={false} axisLine={false} width={CHART_GEOMETRY.axisWidth} domain={[0, 100]} ticks={[0, 25, 50, 75, 100]} tickFormatter={(value) => `${value}%`} />
           <Tooltip content={<ChartTip unit="" suffix="%" />} cursor={{ stroke: GRID }} />
           <Area type="stepAfter" dataKey="value" name="Ingreso acumulado" stroke="var(--color-data-income)" strokeWidth={CHART_GEOMETRY.seriesStroke} fill={`url(#${gid})`} dot={false} activeDot={{ r: CHART_GEOMETRY.activeDotRadius }} isAnimationActive={animate} animationBegin={CHART_GEOMETRY.animationBeginMs} animationDuration={CHART_GEOMETRY.animationMs} />
