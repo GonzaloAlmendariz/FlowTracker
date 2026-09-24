@@ -6331,6 +6331,18 @@ html[data-text-zoom="high"] .dialog-actions > span { grid-column: 1; }
   .summary-stats strong { font-size: var(--text-body); }
   .scope-chips { margin-inline: calc(-1 * var(--space-4)); padding-inline: var(--space-4); }
 }
+/* Harmony §V3.17.4: en el teléfono un bloque lleva `--space-4` de margen
+   interior (en escritorio `--space-5`). Cada dominio fijaba el suyo —cabecera
+   a 20 px y cuerpo a 12, 16, 20 o 24 según la pantalla—, así que en Deudas e
+   Inicio › Gasto el texto no caía bajo su título (20 vs 24) y las tarjetas de
+   crédito, cuatro cajas adentro, dejaban 256 px para las cifras y partían
+   «DEUDA TOTAL EN / PEN». El orden región > objeto > fila se conserva: 16 >
+   12 de la tarjeta. `.app-shell` + `:not(.pad-0)` le ganan a
+   `.app-shell[data-domain] .panel-body`, declarada antes. */
+@media (max-width: 520px) {
+  .app-shell .domain-panel > .panel-head,
+  .app-shell .domain-panel > .panel-body:not(.pad-0) { padding-inline: var(--space-4); }
+}
 /* En el teléfono, Tienes · Debes · Neto van en filas: en tres columnas de
    ~100 px «S/ 24,264.90» no cabía y `overflow-wrap: anywhere` la partía en
    «S/ 24,264.9» + «0», que se lee como otra cifra. En fila, la etiqueta a la
