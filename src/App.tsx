@@ -19,6 +19,7 @@ import {
 } from "./visual-kit/icons";
 import { DetailSheet, Home, HomeSummary, PlanBudget, MovementsView, NavDrawer, FloatingAdd, RecurrencesView, type TouchBarItem, type DrawerItem } from "./visual-kit/components";
 import { CategoryRulesPanel } from "./components/CategoryRules";
+import { AssetsPanel } from "./components/Assets";
 import { RemindersSetting } from "./components/RemindersSetting";
 import { buildReminders, syncReminders } from "./lib/reminders";
 import { useAttachedIds } from "./components/AttachmentField";
@@ -905,7 +906,7 @@ export default function App() {
               ) : subTab === "metas" ? <><SavingsView doc={doc} shared={householdMembers.length > 0} /><GoalReadings ctx={readingCtx} /></>
                 : <><PlanBudget doc={doc} monthKey={monthKey} /><BudgetReadings ctx={readingCtx} /></>
             )}
-            {route === "cuentas" && <><AccountsView tab={subTab} doc={doc} profile={snapshot.registry.profiles.find((profile) => profile.id === snapshot.registry.activeProfileId)} profiles={snapshot.registry.profiles} household={ownHousehold} />{subTab !== "medios" && <AccountReadings ctx={readingCtx} />}</>}
+            {route === "cuentas" && <><AccountsView tab={subTab} doc={doc} profile={snapshot.registry.profiles.find((profile) => profile.id === snapshot.registry.activeProfileId)} profiles={snapshot.registry.profiles} household={ownHousehold} />{subTab !== "medios" && !isSharedProfile && <AssetsPanel doc={doc} onNotify={(message, undo) => setToast(undo ? { message, action: { label: "Deshacer", run: () => undoLast() } } : { message })} />}{subTab !== "medios" && <AccountReadings ctx={readingCtx} />}</>}
             {route === "tarjetas" && subTab === "evolucion" && <DebtReadings ctx={readingCtx} />}
             {route === "tarjetas" && subTab !== "evolucion" && <CreditView doc={doc} tab={CREDIT_TAB[subTab] ?? "resumen"} shared={householdMembers.length > 0} monthKey={monthKey} members={householdMembers} />}
             {route === "settings" && <SettingsView tab={subTab} document={doc} motion={motion} compact={compact} theme={theme} startDayOfMonth={startDayOfMonth} manualFxRate={doc.preferences.manualFxRate} setManualFxRate={setManualFxRate} currencies={activeCurrencies(doc)} currencyView={doc.preferences.combinedCurrencyView ? "__combined__" : doc.preferences.preferredCurrency ?? activeProfileCurrency} setCurrencyView={setCurrencyView} canCombine={Boolean(doc.preferences.manualFxRate)} setTheme={setTheme} setMotion={setMotion} setCompact={setCompact} setStartDayOfMonth={setStartDayOfMonth} onExport={exportBackup} onExportEverything={exportEverything} onRestoreEverything={restoreEverything} onRestore={restoreBackup} onReset={() => { const reset = store.resetActiveToSeed(); setToast({ message: reset ? "Datos y preferencias restablecidos al conjunto inicial." : store.getSnapshot().notice?.message ?? "No se pudieron restablecer los datos.", tone: reset ? "success" : "error" }); return reset; }} profiles={snapshot.registry.profiles} activeProfileId={snapshot.registry.activeProfileId} />}

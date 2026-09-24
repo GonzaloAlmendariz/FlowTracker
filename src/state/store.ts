@@ -14,6 +14,8 @@ import {
   type Category,
   type CategoryGroup,
   type CategoryRule,
+  type Asset,
+  type AssetKind,
   type HouseholdAgreement,
   type HouseholdPlanLine,
   type CreditCard,
@@ -1138,6 +1140,37 @@ export class FlowStore {
     const { id: _id, createdAt: _c, updatedAt: _u, deletedAt: _d, ...rest } = existing;
     const input = (existing.kind === "expense" ? { ...rest, categoryId } : { ...rest, sourceId: categoryId }) as MovementInput;
     return this.editMovement(id, input);
+  }
+
+  /* Inversiones y bienes. Crear lleva su primer valor; después, cada
+   * «Actualizar valor» agrega una anotación con fecha (la del mismo día la
+   * reemplaza). Nada de esto mueve plata: comprar el fondo con tu cuenta sigue
+   * siendo un gasto o una transferencia que registras aparte, si quieres. */
+  addAsset(input: { name: string; kind: AssetKind; currency: string; valueMinor: Minor; date: string }): boolean {
+    const doc = this.snapshot.document;
+    const name = input.name.trim();
+    if (!name) return this.reject("Ponle un nombre.");
+    if (!Number.isInteger(input.valueMinor) || input.valueMinor < 0) return this.reject("Escribe un valor válido, mayor o igual que cero.");
+    if (!isValidISODate(input.date)) return this.reject("Esa fecha no es válida.");
+    const t = now();
+    const asset: Asset = { id: uid("asset"), name, kind: input.kind, currency: input.currency, valuations: [{ date: input.date, valueMinor: input.valueMinor }], updatedAt: t };
+    return this.commit({ ...doc, assets: [...(doc.assets ?? []), asset] });
+  }
+
+  valueAsset(id: string, valueMinor: Minor, date: string): boolean {
+    const doc = this.snapshot.document;
+    const asset = (doc.assets ?? []).find((candidate) => candidate.id === id && candidate.deletedAt == null);
+    if (!asset) return this.reject("Esa inversión ya no existe.");
+    if (!Number.isInteger(valueMinor) || valueMinor < 0) return this.reject("Escribe un valor válido, mayor o igual que cero.");
+    if (!isValidISODate(date)) return this.reject("Esa fecha no es válida.");
+    const valuations = [...asset.valuations.filter((valuation) => valuation.date !== date), { date, valueMinor }].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+    return this.commit({ ...doc, assets: doc.assets.map((candidate) => (candidate.id === id ? { ...candidate, valuations, updatedAt: now() } : candidate)) });
+  }
+
+  removeAsset(id: string): boolean {
+    const doc = this.snapshot.document;
+    if (!(doc.assets ?? []).some((asset) => asset.id === id && asset.deletedAt == null)) return this.reject("Esa inversión ya no existe.");
+    return this.commit({ ...doc, assets: tombstone(doc.assets, id) });
   }
 
   /* Reglas de autocategorización: «si la descripción dice X, es Y». Una por

@@ -450,6 +450,23 @@ export interface RecurringRule extends Versioned {
   skippedDates?: string[];
 }
 
+/** Una inversión o un bien que vale plata sin ser una cuenta: un fondo mutuo,
+ *  acciones, un depa, el auto. Su valor NO se deriva de movimientos —nadie
+ *  registra cada subida del fondo—: se ANOTA de vez en cuando, con fecha, y el
+ *  valor a una fecha es la última anotación hasta ese día. Entra al patrimonio
+ *  neto; nunca al saldo disponible ni a la proyección de caja, porque no se
+ *  gasta con él. La app no aconseja qué comprar ni vender. */
+export type AssetKind = "inversion" | "inmueble" | "vehiculo" | "otro";
+export interface AssetValuation { date: string; valueMinor: Minor }
+export interface Asset extends Versioned {
+  name: string;
+  kind: AssetKind;
+  currency: string;
+  /** Ordenadas por fecha; una por día (anotar otra vez el mismo día la reemplaza). */
+  valuations: AssetValuation[];
+  archived?: boolean;
+}
+
 /** «Si la descripción dice TAMBO, es Comida»: una regla de autocategorización.
  *  Sólo propone: el diálogo la aplica mientras nadie haya elegido categoría a
  *  mano, y lo dice. `categoryId` es la categoría de un gasto o la fuente de un
@@ -613,6 +630,8 @@ export interface ProfileDocument {
   /** Obligatorio en el tipo y rellenado por `backfillDocument`, por la misma
    *  razón que `householdAgreements`. */
   categoryRules: CategoryRule[];
+  /** Obligatorio en el tipo y rellenado por `backfillDocument`, igual que los dos de arriba. */
+  assets: Asset[];
   preferences: Preferences;
   meta: { updatedAt: number; schemaVersion: typeof SCHEMA_VERSION };
 }
@@ -635,7 +654,8 @@ export const SYNC_ARRAYS = [
   // y `collaboration/projection` iteran sobre esta lista, no sobre campos sueltos.
   "householdPlan",
   "householdAgreements",
-  "categoryRules"
+  "categoryRules",
+  "assets"
 ] as const;
 export type SyncArrayKey = (typeof SYNC_ARRAYS)[number];
 
@@ -817,6 +837,7 @@ export const seedDocument = (profileId: string, now: number, today: string): Pro
   householdPlan: [],
   householdAgreements: [],
   categoryRules: [],
+  assets: [],
   preferences: defaultPreferences(now),
   meta: { updatedAt: now, schemaVersion: SCHEMA_VERSION }
 });
@@ -956,6 +977,7 @@ export const demoDocument = (profileId: string, now: number, today: string): Pro
     householdPlan: [],
     householdAgreements: [],
     categoryRules: [],
+    assets: [],
     preferences: {
       ...defaultPreferences(now),
       startDayOfMonth: 1,
