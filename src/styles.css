@@ -6729,7 +6729,7 @@ html[data-text-zoom="high"] .dialog-actions > span { grid-column: 1; }
   :root[data-theme] .topbar,
   :root[data-theme] .main-content > .compact-subtabs,
   .bottom-nav.touch-nav,
-  .floating-add { transition: translate 380ms cubic-bezier(.22, 1, .36, 1), opacity 260ms ease; }
+  .floating-add { transition: translate 380ms cubic-bezier(.22, 1, .36, 1), opacity 260ms ease, scale 200ms cubic-bezier(.2, .8, .2, 1), box-shadow 200ms ease; }
   /* `translate`, no `transform`: la barra de arriba entra con una animación
      `both` que fija su transform, y el ícono del «+» usa transform al tocarlo. */
   :root[data-theme][data-chrome="hidden"] .topbar { translate: 0 -100%; }
@@ -7068,7 +7068,6 @@ html[data-text-zoom="high"] .dialog-actions > span { grid-column: 1; }
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   gap: var(--space-3);
-  margin-bottom: var(--space-4);
   padding: var(--space-3) var(--space-4);
   border: 1px solid var(--color-line-subtle);
   border-radius: var(--radius-panel);
@@ -7095,3 +7094,236 @@ html[data-text-zoom="high"] .dialog-actions > span { grid-column: 1; }
 .nav-drawer-people .member-initials { width: var(--space-6); height: var(--space-6); font-size: var(--text-micro); }
 .nav-drawer-people .member-initials { box-shadow: 0 0 0 2px var(--color-surface-paper); }
 .nav-drawer-people .member-initials + .member-initials { margin-left: calc(-1 * var(--space-1)); }
+
+/* ---- Pasada fina T1 (2026-09-25): el avatar de la barra superior ---------------------
+   Era un cuadrado redondeado con iniciales («LC» en la casa). En el teléfono es
+   un círculo, como la cara de una persona; en una casa sin foto, dos caras de
+   su gente solapadas en diagonal, como un chat de grupo. */
+@media (max-width: 760px) {
+  .command-actions .avatar::before { border-radius: 50%; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-ink-primary) 8%, transparent); }
+  .command-actions .avatar:has(.avatar-group)::before { background: transparent; box-shadow: none; }
+  .command-actions .avatar img { width: var(--kit-action-visual); height: var(--kit-action-visual); border-radius: 50%; object-fit: cover; }
+  .avatar-group { width: var(--kit-action-visual); height: var(--kit-action-visual); }
+}
+.avatar:has(.avatar-group) { background: transparent; border-color: transparent; }
+.avatar-group { position: relative; width: 100%; height: 100%; display: block; }
+.avatar-group .member-initials { position: absolute; width: 64%; height: 64%; font-size: var(--text-micro); line-height: 1; box-shadow: 0 0 0 2px var(--color-surface-canvas), inset 0 0 0 1px color-mix(in srgb, var(--color-ink-primary) 10%, transparent); }
+.avatar-group .member-initials:first-child { top: 0; left: 0; }
+.avatar-group .member-initials:nth-child(2) { right: 0; bottom: 0; }
+.avatar-group .member-initials img { width: 100%; height: 100%; border-radius: 50%; }
+
+/* ---- Pasada fina T2 (2026-09-25): jerarquía ------------------------------------------
+   Medido en la casa a 390: la cifra del bloque 28 px, el título de panel 17 px
+   con banda propia y divisoria, el nombre de la fila 15 px y su MONTO 13 px —la
+   regla vieja `.household-members strong` (de la lista de antes) alcanzaba al
+   monto del panel nuevo—. La plata quedaba por debajo de los nombres y los
+   títulos competían con la cifra. Ahora: el monto vuelve a medir como el
+   nombre, y en el teléfono el título de panel es una etiqueta de sección, sin
+   banda ni divisoria. */
+.household-members.domain-panel .task-row-amount { font: 650 var(--text-body) var(--font-display); font-variant-numeric: tabular-nums; }
+@media (max-width: 760px) {
+  .domain-panel > .panel-head { padding: var(--space-4) var(--space-4) var(--space-1); border-bottom: 0; }
+  .domain-panel > .panel-head h2 { font: 650 var(--text-body)/1.2 var(--font-display); letter-spacing: -.01em; }
+  .domain-panel > .panel-body { padding-inline: var(--space-4); }
+}
+
+/* ---- Pasada fina T3 (2026-09-25): superficies ----------------------------------------
+   Medido: todas las tarjetas ya compartían borde 1 px (line-subtle), radio 20
+   y sombra; sólo la de integrantes iba sin sombra. Lo que se veía tosco era el
+   BORDE: gris sólido sobre el papel. En el teléfono se afina a un filo casi
+   transparente y la separación la hace una sombra en dos capas (contacto +
+   ambiente), como una tarjeta apoyada y no dibujada. */
+@media (max-width: 760px) {
+  :root:not([data-theme="dark"]) :is(.main-content .domain-panel, .main-content .task-block, .main-content .debt-band, .house-people-card) {
+    border-color: color-mix(in srgb, var(--color-ink-primary) 7%, transparent);
+    box-shadow: 0 1px 2px color-mix(in srgb, var(--color-ink-primary) 5%, transparent), 0 10px 28px -14px color-mix(in srgb, var(--color-ink-primary) 22%, transparent);
+  }
+}
+.house-people-card { box-shadow: var(--shadow-low); }
+/* La conclusión de cada gráfico iba en 600 y pesaba como el título de su
+   panel: sigue siendo lo primero que se lee (va arriba), pero como texto. */
+.chart-conclusion { font-weight: 520; line-height: 1.45; }
+
+/* ---- Pasada fina T4 (2026-09-25): el «+» flotante -------------------------------------
+   Conserva el tono de su sección (identidad). Lo que cambia es el volumen: la
+   sombra gris genérica (--shadow-high) pasa a una sombra en dos capas teñida
+   del propio tono, como la luz que un objeto de color echa bajo sí; el brillo
+   superior es un filo fino; el «+» gana trazo; y al tocarlo se hunde. */
+@media (max-width: 760px) {
+  .floating-add {
+    border-color: color-mix(in srgb, var(--btn-hue) 70%, var(--color-ink-primary));
+    box-shadow:
+      inset 0 1px 0 color-mix(in srgb, white 34%, transparent),
+      inset 0 -2px 6px color-mix(in srgb, var(--color-ink-primary) 10%, transparent),
+      0 2px 4px color-mix(in srgb, var(--btn-hue) 28%, transparent),
+      0 14px 28px -10px color-mix(in srgb, var(--btn-hue) 60%, var(--color-ink-primary) 10%);
+  }
+  .floating-add svg { width: 24px; height: 24px; stroke-width: 2.2; }
+  .floating-add:active { scale: .92; transform: none; box-shadow: inset 0 1px 0 color-mix(in srgb, white 24%, transparent), 0 1px 3px color-mix(in srgb, var(--btn-hue) 35%, transparent); }
+}
+
+/* ---- Pasada fina T5 (2026-09-25): hojas en el teléfono --------------------------------
+   Siguen siendo pantalla entera. Lo que se afina: la página de atrás se oscurece
+   mientras la hoja entra (el velo existía pero estaba apagado en el teléfono),
+   la hoja proyecta sombra sobre ella desde su borde, la cabecera es vidrio como
+   la barra de la app, el título pesa más, y el borde izquierdo es la franja
+   para arrastrar hacia atrás. */
+@media (max-width: 760px) {
+  .detail-scrim { display: block; background: color-mix(in srgb, var(--color-ink-primary) 22%, transparent); }
+  .detail-sheet { box-shadow: -10px 0 30px -12px color-mix(in srgb, var(--color-ink-primary) 28%, transparent); touch-action: pan-y; }
+  .detail-head {
+    position: sticky; top: 0; z-index: 1;
+    border-bottom-color: color-mix(in srgb, var(--color-ink-primary) 7%, transparent);
+    background: color-mix(in srgb, var(--color-surface-canvas) 82%, transparent);
+    -webkit-backdrop-filter: blur(18px) saturate(1.4);
+    backdrop-filter: blur(18px) saturate(1.4);
+  }
+  .detail-head h2 { font: 650 var(--text-section)/1.2 var(--font-display); letter-spacing: -.015em; }
+  .detail-back { transition: background 160ms ease, scale 160ms cubic-bezier(.2, .8, .2, 1); -webkit-tap-highlight-color: transparent; }
+  .detail-back:active { background: var(--color-surface-olive-tint); scale: .92; }
+  .detail-edge { position: absolute; z-index: 2; top: calc(var(--kit-chrome-compact-height) + env(safe-area-inset-top)); bottom: 0; left: 0; width: 20px; touch-action: none; }
+}
+
+/* ---- Pasada fina T6 (2026-09-25): tema oscuro -----------------------------------------
+   Los tonos de integrantes usaban los -tint-strong del tema claro: en oscuro
+   quedaban discos pastel que encandilaban, con la inicial en tinta clara —
+   ilegible («G» y «R» desaparecían). Aquí cada tono es su color de dato
+   mezclado con la superficie: se distinguen entre sí y la inicial se lee. */
+:root[data-theme="dark"] .member-initials { color: var(--color-ink-primary); }
+:root[data-theme="dark"] .member-initials[data-tone="0"] { background: color-mix(in srgb, var(--color-data-housing) 34%, var(--color-surface-paper)); }
+:root[data-theme="dark"] .member-initials[data-tone="1"] { background: color-mix(in srgb, var(--color-data-transport) 34%, var(--color-surface-paper)); }
+:root[data-theme="dark"] .member-initials[data-tone="2"] { background: color-mix(in srgb, var(--color-data-food) 34%, var(--color-surface-paper)); }
+:root[data-theme="dark"] .member-initials[data-tone="3"] { background: color-mix(in srgb, var(--color-data-leisure) 34%, var(--color-surface-paper)); }
+:root[data-theme="dark"] .house-people-stack .member-initials { box-shadow: 0 0 0 3px var(--color-surface-paper); }
+:root[data-theme="dark"] .avatar-group .member-initials { box-shadow: 0 0 0 2px var(--color-surface-canvas); }
+/* En oscuro una sombra teñida de un tono claro se lee como resplandor: ahí la
+   sombra del «+» vuelve a ser negra. */
+@media (max-width: 760px) {
+  :root[data-theme="dark"] .floating-add {
+    box-shadow: inset 0 1px 0 color-mix(in srgb, white 22%, transparent), 0 2px 4px rgb(0 0 0 / .35), 0 12px 26px -10px rgb(0 0 0 / .6);
+  }
+}
+
+/* ---- Pasada fina T7 (2026-09-25): filas de movimientos en el teléfono ---------------
+   La fecha iba en la columna del texto con margen negativo: quedaba pegada a
+   la divisoria y partía el bloque en tres renglones. Ahora va bajo el monto,
+   alineada a la derecha, como en cualquier extracto; el texto ocupa sus dos
+   renglones y la fila respira arriba y abajo. */
+@media (max-width: 760px) {
+  .transaction-row, .transaction-row.actionable { padding-block: var(--space-3); row-gap: 2px; align-items: center; }
+  .transaction-row .transaction-copy { grid-column: 2; grid-row: 1 / span 2; align-self: center; }
+  .transaction-row .signed-amount { grid-column: 3; grid-row: 1; align-self: end; justify-self: end; }
+  .transaction-row time { grid-column: 3; grid-row: 2; align-self: start; justify-self: end; margin-top: 0; white-space: nowrap; }
+  .transaction-row .transaction-icon { align-self: center; }
+}
+
+/* ---- Pasada fina T7b (2026-09-25): partidas del plan de la casa ---------------------
+   Dos divisorias entre partida y partida: la del `li` y la de su fila. Queda
+   la de la fila. Y en el teléfono el detalle («Alquiler · se paga el 4 set. ·
+   va gastado …») se apretaba en la columna entre el monto y el interruptor
+   (≈150 px, cinco renglones): el nombre del contenedor se disuelve en la
+   rejilla (`display: contents`) para que el detalle corra a lo ancho bajo el
+   nombre y el monto. */
+.household-plan-line { padding-block: 0; border-bottom: 0; }
+@media (max-width: 760px) {
+  .household-plan-row > .task-row.household-plan-open { grid-template-columns: var(--space-8) minmax(0, 1fr) auto; row-gap: 2px; padding-block: var(--space-3); }
+  .household-plan-open > .task-row-glyph { grid-column: 1; grid-row: 1 / span 2; align-self: center; }
+  .household-plan-open > .task-row-name { display: contents; }
+  .household-plan-open > .task-row-name > small { grid-column: 2 / -1; grid-row: 2; }
+  .household-plan-open > .task-row-amount { grid-column: 3; grid-row: 1; }
+}
+
+/* ---- «Mover dinero» y compañía (Gonzalo, 2026-09-25: «botones no centrados en
+   medio de la nada») ------------------------------------------------------------------
+   Eran píldoras sueltas, alineadas a la izquierda entre dos tarjetas. Ahora son
+   una BARRA de acciones a lo ancho: una sola ocupa todo el ancho; dos o tres se
+   reparten columnas iguales. Llevan la superficie de las tarjetas (papel, filo
+   fino, sombra suave) y el contenido centrado, como los accesos rápidos de un
+   banco. */
+.money-actions { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--space-2); }
+.money-actions > .pill-button {
+  width: 100%;
+  min-height: calc(var(--kit-touch-target) + var(--space-1));
+  justify-content: center;
+  gap: var(--space-2);
+  padding-inline: var(--space-3);
+  border: 1px solid color-mix(in srgb, var(--color-ink-primary) 8%, transparent);
+  border-radius: var(--radius-card);
+  background: var(--color-surface-paper);
+  color: var(--color-ink-primary);
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--color-ink-primary) 5%, transparent);
+  font-weight: 620;
+  text-align: center;
+  white-space: normal;
+  line-height: 1.2;
+  transition: background 160ms ease, scale 160ms cubic-bezier(.2, .8, .2, 1);
+}
+.money-actions > .pill-button svg { color: var(--color-accent-olive); flex: 0 0 auto; }
+.money-actions > .pill-button:active { scale: .98; background: var(--color-surface-olive-tint); }
+:root[data-theme="dark"] .money-actions > .pill-button { border-color: var(--color-line-subtle); box-shadow: none; }
+:root[data-theme="dark"] .money-actions > .pill-button svg { color: var(--color-ink-primary); }
+
+/* ---- T7c (2026-09-25): mandos que flotan -----------------------------------------------
+   Barrido de acciones sin superficie a 390. El carrusel de Inicio llevaba ARRIBA
+   dos círculos con borde («← 1/3 →») flotando sobre el montón de tarjetas, y
+   además puntos de posición debajo: dos mandos para lo mismo, uno en medio de
+   la nada. Queda uno solo, DEBAJO de lo que mueve y pegado a él: flechas sin
+   caja a los lados del conteo. Los puntos sobraban (se ocultan; eran
+   aria-hidden). El arrastre sigue igual. */
+@media (max-width: 760px) {
+  .card-carousel.is-horizontal .carousel-stack { grid-template-areas: "visor visor visor visor visor" ". antes conteo despues ."; row-gap: var(--space-1); }
+  .card-carousel.is-horizontal .carousel-viewport { margin: 0; }
+  .card-carousel.is-horizontal .carousel-pips { display: none; }
+  .card-carousel.is-horizontal .carousel-arrow { width: var(--kit-touch-target); height: var(--kit-touch-target); border-color: transparent; background: transparent; box-shadow: none; color: var(--color-ink-secondary); }
+  .card-carousel.is-horizontal .carousel-arrow:active:not(:disabled) { background: var(--color-surface-olive-tint); }
+}
+/* «Restablecer datos locales» iba como píldora suelta a lo ancho: toma el radio
+   de las tarjetas, como la superficie aparte que es. */
+.danger-row { border-radius: var(--radius-card); }
+/* La conclusión de una hoja de detalle, igual que la de un gráfico (T3): arriba
+   y primero, pero como texto; el título de la hoja ya pesa 650. */
+.detail-conclusion { font-weight: 540; line-height: 1.4; }
+
+/* ---- Buscador de movimientos (Gonzalo, 2026-09-25: «estos bloques también
+   pueden verse mejor») --------------------------------------------------------------
+   Era una caja gris con dos pisos: el campo (16 px, para que iOS no amplíe) y
+   el contador pegado abajo a la derecha, dentro de la misma caja. En el
+   teléfono el CAMPO es una sola línea en píldora, y el contador sale de la caja
+   como leyenda debajo. La caja se dibuja con `::before` sólo en la primera
+   fila de la rejilla: el componente, su `role="search"` y el `aria-live` del
+   contador no cambian. */
+@media (max-width: 760px) {
+  .flow-searchbar:not(#x) {
+    position: relative;
+    isolation: isolate;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-rows: calc(var(--kit-touch-target) + var(--space-1)) auto;
+    row-gap: var(--space-2);
+    margin: var(--space-2) 0 var(--space-3);
+    padding: 0;
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+  .flow-searchbar::before {
+    content: "";
+    grid-column: 1 / -1;
+    grid-row: 1;
+    align-self: stretch;
+    z-index: -1;
+    border: 1px solid color-mix(in srgb, var(--color-ink-primary) 9%, transparent);
+    border-radius: var(--radius-round);
+    background: var(--color-surface-canvas);
+    transition: border-color var(--motion-fast), box-shadow var(--motion-fast), background var(--motion-fast);
+  }
+  .flow-searchbar:focus-within:not(#x) { background: transparent; box-shadow: none; }
+  .flow-searchbar:focus-within::before { border-color: var(--section-hue); background: var(--color-surface-paper); box-shadow: var(--focus-halo); }
+  .flow-searchbar > svg { grid-column: 1; grid-row: 1; margin-left: var(--space-4); }
+  .flow-searchbar input { grid-column: 2; grid-row: 1; padding-right: var(--space-3); }
+  .flow-searchbar .row-action { grid-column: 3; grid-row: 1; margin-right: var(--space-1); }
+  .flow-search-summary { grid-column: 1 / -1; grid-row: 2; justify-self: start; padding-left: var(--space-1); font-weight: 500; }
+}
+
+/* Ajustes › Cuenta: tres botones en dos columnas dejaban «Cerrar sesión» solo
+   y a medio ancho. El último, si queda suelto, ocupa la fila. */
+.account-settings .panel-actions > :last-child:nth-child(odd) { grid-column: 1 / -1; }
