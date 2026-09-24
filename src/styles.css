@@ -4193,6 +4193,13 @@ html[data-motion="off"] .select-button > svg { transition: none; }
 .pressure-row > strong { display: grid; place-items: center; color: var(--color-ink-muted); font: 700 var(--text-micro) var(--font-data);  font-variant-numeric: tabular-nums;}
 .pressure-row > span { min-width: 0; min-height: var(--control-height); display: grid; place-items: center; padding: var(--space-1); border: 1px solid color-mix(in srgb, var(--color-data-outflow) 15%, var(--color-line-subtle)); border-radius: var(--radius-control); background: color-mix(in srgb, var(--color-data-outflow) var(--pressure-mix), var(--color-surface-mist)); color: var(--color-ink-primary); font: 600 var(--text-micro) var(--font-data); font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; }
 .pressure-row > span[data-refund="true"] { border-style: dashed; background: var(--color-surface-mist); color: var(--color-data-income); }
+/* Mapa de calor sin marco (skill dataviz: el hueco separa, no un borde): 33 de
+   35 celdas vacías con borde, fondo y un «·» cada una ahogaban las dos que
+   importan. Una celda sin movimientos es el paso más claro de la rampa, sin
+   borde ni texto; la que tiene gasto conserva su intensidad. La devolución
+   sigue con borde discontinuo: ahí el borde significa algo. */
+.pressure-row > span:not([data-refund]) { border-color: transparent; }
+.pressure-row > span[data-empty] { background: color-mix(in srgb, var(--color-ink-primary) 4%, var(--color-surface-paper)); }
 .pressure-legend { display: flex; align-items: center; justify-content: flex-end; gap: var(--space-1); color: var(--color-ink-muted); font: var(--text-micro) var(--font-display); }
 .pressure-legend i { width: var(--space-4); height: var(--space-3); border-radius: var(--space-1); background: color-mix(in srgb, var(--color-data-outflow) calc(12% + var(--legend-step, 0%)), var(--color-surface-mist)); }
 .pressure-legend i:nth-of-type(2) { --legend-step: 18%; }
