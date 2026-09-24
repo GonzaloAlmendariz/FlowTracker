@@ -6612,7 +6612,7 @@ html[data-text-zoom="high"] .dialog-actions > span { grid-column: 1; }
 .diverging-legend .is-in::before { background: var(--color-data-income); }
 .diverging-legend .is-out::before { background: var(--color-data-outflow); }
 .diverging-legend .is-net::before { width: 8px; height: 8px; border-radius: 50%; background: var(--color-ink-primary); }
-.diverging-svg { width: 100%; height: auto; display: block; overflow: visible; }
+.diverging-svg { width: 100%; height: 196px; display: block; overflow: visible; }
 .diverging-hit { fill: transparent; }
 .diverging-col { cursor: pointer; }
 .diverging-col.is-selected .diverging-hit { fill: color-mix(in srgb, var(--color-ink-primary) 6%, transparent); }
@@ -6628,7 +6628,7 @@ html[data-text-zoom="high"] .dialog-actions > span { grid-column: 1; }
    encima de la barra y de la línea sin trazarle un borde oscuro. */
 .diverging-dot { fill: var(--color-ink-primary); stroke: var(--color-surface-paper); stroke-width: 2; }
 .diverging-dot.is-selected { fill: var(--color-ink-primary); }
-.diverging-value { fill: var(--color-ink-muted); font: 600 9px var(--font-data, var(--font-body)); font-variant-numeric: tabular-nums; }
+.diverging-value { fill: var(--color-ink-muted); font: 600 var(--text-foot) var(--font-data, var(--font-body)); font-variant-numeric: tabular-nums; }
 .diverging-label { fill: var(--color-ink-muted); font: 600 10px var(--font-display); }
 .diverging-col.is-selected .diverging-label { fill: var(--color-ink-primary); }
 .diverging-picker { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--space-1); }

@@ -8,7 +8,7 @@
  * (brief del 22-sep: «pocos gráficos, cada uno con una conclusión»). Cada
  * uno calcula sólo lo suyo, así que una pantalla no paga los treinta
  * selectores de la vieja Análisis. */
-import { Suspense, lazy, useMemo, useState, type ReactNode } from "react";
+import { Suspense, lazy, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { ProfileDocument } from "../data/model";
 import { formatMoney } from "../data/money";
 import { dayMonthLabel, monthLabelLong, monthLabelShort, sharePercentLabel } from "../data/format";
@@ -674,11 +674,32 @@ const GRAINS: Array<{ value: Grain; label: string }> = [
 interface DivergingNames { up: string; down: string; net: string }
 const FLOW_NAMES: DivergingNames = { up: "Ingresos", down: "Gastos", net: "Neto" };
 
+/* El ancho real del contenedor, para dibujar a escala 1:1. Con un viewBox
+   fijo de 320 el SVG se estiraba con el panel: en escritorio las barras
+   medían ~78 px —el tope de 24 no significaba nada— y las cifras se veían
+   enormes. 320 mientras no hay medida (primer pintado, pruebas). */
+function useWidth<T extends HTMLElement>(fallback: number) {
+  const ref = useRef<T>(null);
+  const [width, setWidth] = useState(fallback);
+  useEffect(() => {
+    const node = ref.current;
+    if (!node || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(([entry]) => {
+      const next = Math.round(entry.contentRect.width);
+      if (next > 0) setWidth(next);
+    });
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, []);
+  return [ref, width] as const;
+}
+
 function DivergingBars({ series, currency, names = FLOW_NAMES, pickerLabel = "Elegir periodo" }: { series: Array<{ label: string; detail: string; income: number; expense: number }>; currency: string; names?: DivergingNames; pickerLabel?: string }) {
   const lastActive = series.reduce((found, p, i) => (p.income || p.expense ? i : found), series.length - 1);
   const [picked, setPicked] = useState<number | null>(null);
   const selected = picked != null && picked < series.length ? picked : lastActive;
-  const W = 320, H = 196, top = 22, bottom = 22;
+  const [frameRef, measured] = useWidth<HTMLDivElement>(320);
+  const W = measured, H = 196, top = 22, bottom = 22;
   const plot = H - top - bottom;
   const maxIn = Math.max(0, ...series.map((p) => p.income));
   const maxOut = Math.max(0, ...series.map((p) => p.expense));
@@ -705,7 +726,7 @@ function DivergingBars({ series, currency, names = FLOW_NAMES, pickerLabel = "El
   const sel = series[selected];
   const net = sel ? sel.income - sel.expense : 0;
   return (
-    <div className="diverging">
+    <div className="diverging" ref={frameRef}>
       <div className="diverging-legend" aria-hidden="true">
         <span className="is-in">{names.up}</span><span className="is-out">{names.down}</span><span className="is-net">{names.net}</span>
       </div>
@@ -727,7 +748,7 @@ function DivergingBars({ series, currency, names = FLOW_NAMES, pickerLabel = "El
       </svg>
       <div className="diverging-picker" role="radiogroup" aria-label={pickerLabel}>
         {series.map((p, i) => (
-          <button key={p.label} type="button" role="radio" aria-checked={i === selected} className={i === selected ? "is-on" : ""} onClick={() => setPicked(i)}>{p.label}</button>
+          <button key={p.label} type="button" role="radio" aria-checked={i === selected} className={i === selected ? "is-on" : ""} onClick={() => setPicked(i)}>{/(^|\s)[a-zé]{3,4}\.$/.test(p.label) ? p.label.slice(0, -1) : p.label}</button>
         ))}
       </div>
       {sel && (
