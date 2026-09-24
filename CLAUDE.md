@@ -89,7 +89,10 @@ design, and that refusal stays (see `docs/sync/04-publicar.md`).
     frontera, porque el libro nombraba a cada quien con identificadores que sólo existen en su
     aparato. Verificado con dos navegadores y el relay real: `npm run qa:hogar-sync`.
   - **Still deferred:** release-grade human identity freeze, first-click/findability sessions,
-    auto-posting of recurrences (`materializeDueRecurringExpenses` is tested but unwired),
+    auto-posting of recurrences (deliberately NOT wired — Gonzalo, 2026-09-23: each due date
+    asks for confirmation, by recording the expense or «Omitir esta fecha» (`skippedDates`), and
+    an unconfirmed one keeps being flagged as late in Inicio and Plan › Fijos; `upcomingDues`
+    looks back two cycles and shows one row per rule, oldest date first),
     reconciliation/month-close data contracts, and household sync for more than two people
     (the person↔profile matching asks per member, but nothing has exercised three). Emoji
     personalization is ratified and accessible. Unit, behavior, accessibility, Kit, house,

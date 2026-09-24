@@ -65,7 +65,7 @@ import { cycleClose } from "./components/HouseholdPlan";
 import { AccountReadings, BudgetReadings, CalendarReadings, DebtReadings, GoalReadings, MovementReadings, useReadingContext } from "./components/Readings";
 import { debtReading } from "./data/readings";
 import { expenseEffect } from "./lib/exportCsv";
-import { dateLong, financialMonthLabel, monthLabelLong, sharePercentLabel } from "./data/format";
+import { dateLong, dayMonthLabel, financialMonthLabel, monthLabelLong, sharePercentLabel } from "./data/format";
 import type { Installments, ManualFxRate, Profile, ProfileDocument } from "./data/model";
 import { parseBackup } from "./data/schema";
 import {
@@ -535,6 +535,28 @@ export default function App() {
     window.location.assign(url.toString());
   };
 
+  const activeProfile = snapshot.registry.profiles.find((profile) => profile.id === snapshot.registry.activeProfileId);
+  const activeProfileName = activeProfile?.name.trim() || "Personal";
+  const activeProfileCurrency = snapshot.registry.profiles.find((profile) => profile.id === snapshot.registry.activeProfileId)?.currency ?? "PEN";
+  // Who shares this ledger. Empty on a personal profile, which is what keeps the
+  // "who paid / how it divides" question out of a dialog where it means nothing.
+  const ownHousehold = householdOf(snapshot.registry);
+
+  const householdMembers = (() => {
+    const active = snapshot.registry.profiles.find((profile) => profile.id === snapshot.registry.activeProfileId);
+    if (active?.kind !== "shared") return [];
+    return (active.linkedProfileIds ?? [])
+      .map((id) => snapshot.registry.profiles.find((profile) => profile.id === id))
+      .filter((profile): profile is Profile => Boolean(profile))
+      .map((profile) => ({ id: profile.id, name: profile.name.trim() || "Perfil" }));
+  })();
+  /* Revamp F7: los gráficos de Análisis viven ahora en la pantalla de su
+     pregunta, y todos leen la misma moneda y el mismo ciclo. Es un HOOK, así
+     que va antes de los `return` tempranos de #captura y #lab: debajo, pasar
+     de #lab/data a la app sumaba un hook entre dos renders y React tiraba la
+     pantalla entera («Rendered more hooks than during the previous render»). */
+  const readingCtx = useReadingContext(doc, monthKey, activeProfileCurrency, categories, householdMembers.length > 0);
+
   if (personalSyncState.role === "phone-capture" || labHash.startsWith("#captura")) return (
     <MotionConfig reducedMotion="user" skipAnimations={!motion}>
       <MobileCapture />
@@ -553,21 +575,6 @@ export default function App() {
     </MotionConfig>
   );
 
-  const activeProfile = snapshot.registry.profiles.find((profile) => profile.id === snapshot.registry.activeProfileId);
-  const activeProfileName = activeProfile?.name.trim() || "Personal";
-  const activeProfileCurrency = snapshot.registry.profiles.find((profile) => profile.id === snapshot.registry.activeProfileId)?.currency ?? "PEN";
-  // Who shares this ledger. Empty on a personal profile, which is what keeps the
-  // "who paid / how it divides" question out of a dialog where it means nothing.
-  const ownHousehold = householdOf(snapshot.registry);
-
-  const householdMembers = (() => {
-    const active = snapshot.registry.profiles.find((profile) => profile.id === snapshot.registry.activeProfileId);
-    if (active?.kind !== "shared") return [];
-    return (active.linkedProfileIds ?? [])
-      .map((id) => snapshot.registry.profiles.find((profile) => profile.id === id))
-      .filter((profile): profile is Profile => Boolean(profile))
-      .map((profile) => ({ id: profile.id, name: profile.name.trim() || "Perfil" }));
-  })();
   const activeProfileInitials = activeProfileName
     .split(/\s+/)
     .slice(0, 2)
@@ -590,12 +597,9 @@ export default function App() {
     ? { ...baseRouteTitle, subtitle: isSharedProfile ? "Ingresos y salidas de la cuenta de la casa." : "Ingresos, salidas y transferencias entre tus cuentas." }
     : baseRouteTitle;
 
-  /* Revamp F7: los gráficos de Análisis viven ahora en la pantalla de su
-     pregunta, y todos leen la misma moneda y el mismo ciclo. */
   /* A dónde lleva cada acto de la casa: el plan vive en Plan › Plan del
      ciclo, los aportes y acuerdos en la ruta de la casa. */
   const householdNavigate = (next: string) => next === "plan" ? navigate("plan", "ciclo") : navigate("hogar", next);
-  const readingCtx = useReadingContext(doc, monthKey, activeProfileCurrency, categories, householdMembers.length > 0);
 
   if (profileHubOpen) return (
     <MotionConfig reducedMotion="user" skipAnimations={!motion}>
@@ -741,6 +745,7 @@ export default function App() {
         onToggle={toggleRail}
         onAdd={() => openMovement("expense")}
         onSearch={openSearch}
+        onExport={() => setExportOpen(true)}
         onOpenProfiles={openProfileHub}
       />
 
@@ -806,7 +811,7 @@ export default function App() {
 
       <ExportSheet open={exportOpen} onClose={() => setExportOpen(false)} transactions={visibleTransactions} categories={categories} monthKey={monthKey} onMonth={setMonthKey} cycleStartDay={startDayOfMonth}
         onBackup={() => { setExportOpen(false); navigate("settings", "datos-respaldo"); }} />
-      <CommandPalette open={cmdOpen} onOpenChange={handleCommandOpenChange} onNavigate={navigate} onAdd={openMovement} onSearch={openSearch} onOpenKit={() => { window.location.hash = "lab"; }} />
+      <CommandPalette open={cmdOpen} onOpenChange={handleCommandOpenChange} onNavigate={navigate} onAdd={openMovement} onSearch={openSearch} onExport={() => setExportOpen(true)} onOpenKit={() => { window.location.hash = "lab"; }} />
       <TransactionDialog open={dialogOpen} categories={categories} householdCategories={householdCategoryOptions} householdCategoryGroups={householdCategoryGroupOptions} categoryGroups={categoryGroups} accounts={accountOpts} cards={cardOpts} instruments={instrumentOpts} household={ownHousehold} initialType={dialogType} initialMovement={editing}
         onCreateCategory={(name, groupId) => {
           /* El id se decide AQUÍ para poder devolverlo y dejar seleccionada
@@ -933,7 +938,7 @@ function Household({ tab, doc, monthKey, members, onNavigateTab, onAdd }: { tab:
          no se avisa como vencida. */
       dues={dues.filter((due) => !plan.lines.some((line) => line.ruleId === due.ruleId && !line.included)).map((due) => {
         const rule = doc.recurringRules.find((candidate) => candidate.id === due.ruleId);
-        return { id: due.ruleId, label: due.label, amountMinor: due.amountMinor, dueOn: due.dueOn, overdue: due.overdue, daysAway: due.daysAway, postable: Boolean(rule?.categoryId && rule?.paymentMethod) };
+        return { id: due.ruleId, label: due.label, amountMinor: due.amountMinor, dueOn: due.dueOn, overdue: due.overdue, daysAway: due.daysAway, missedCount: due.missedCount, postable: Boolean(rule?.categoryId && rule?.paymentMethod) };
       })}
       channels={cardChannels.map((channel) => ({ id: channel.key, label: channel.label, ownerName: nameOf.get(channel.ownerProfileId) ?? "un integrante", pendingMinor: channel.pendingMinor, spentMinor: channel.spentMinor }))}
       onNavigateTab={onNavigateTab}
@@ -996,7 +1001,7 @@ function Overview({ tab, doc, monthKey, transactions, categories, totals, househ
     </section>
   );
   return (
-    <div className="home-view" id="home-panel" role="tabpanel" aria-label={`${active === "calendario" ? "Calendario" : "Tarjetas"} de Inicio`}>
+    <div className="home-view" id="home-panel" role="tabpanel" aria-label={`Inicio · ${active === "calendario" ? "Calendario" : "Tarjetas"}`}>
       {active === "tarjetas" && (
         <div className="overview-grid route-grid">
           {marginBand && <div className="span-12">{marginBand}</div>}
@@ -1148,8 +1153,10 @@ function SettingsView({ tab, document, motion, compact, theme, startDayOfMonth, 
   const previewRange = financialMonthRange(previewKey, startDayOfMonth);
   /* El mismo rango que dibuja el selector de mes, con el mismo formato. Aquí
      salía «septiembre 2026: 26-ago. – 25-set.» y arriba «26 ago – 25 sep»: dos
-     maneras de escribir la misma fecha en la misma pantalla. */
-  const preview = `${monthLabelLong(previewKey)}: ${financialMonthLabel(previewKey, startDayOfMonth)}`;
+     maneras de escribir la misma fecha en la misma pantalla. Y el rango va
+     SIEMPRE: con inicio el día 1 la etiqueta del ciclo es el nombre del mes y
+     la fila decía «septiembre 2026: septiembre 2026». */
+  const preview = `${monthLabelLong(previewKey)}: ${dayMonthLabel(previewRange.startDate)} – ${dayMonthLabel(previewRange.endDate)}`;
   return (
     <div className="settings-grid" id="settings-panel" role="tabpanel" aria-label={`${tabsForRoute("settings").find((item) => item.id === tab)?.label ?? "Apariencia"} de Ajustes`}>
       {tab === "cuenta" && <div className="settings-main"><AccountSettings /></div>}
@@ -1179,7 +1186,7 @@ function SettingsView({ tab, document, motion, compact, theme, startDayOfMonth, 
               ? "Tu sistema pide menos movimiento, así que la app no anima. Manda esa preferencia."
               : "Anima los cambios de pantalla; apágalo para una interfaz quieta"}
           >
-            <Toggle checked={motion && !systemReducedMotion} onChange={setMotion} disabled={systemReducedMotion} label="Activar movimiento" />
+            <Toggle checked={motion && !systemReducedMotion} onChange={setMotion} disabled={systemReducedMotion} label="Activar animaciones" />
           </SettingRow>
           <SettingRow icon={IconFilter} title="Vista compacta" detail="Muestra más movimientos por pantalla"><Toggle checked={compact} onChange={setCompact} label="Activar vista compacta" /></SettingRow>
         </section>

@@ -52,7 +52,7 @@ export const KIT_CHART_GEOMETRY = {
   height: 220,
   margin: { top: 8, right: 8, bottom: 0, left: -8 },
   axisWidth: 44,
-  seriesStroke: 2.5,
+  seriesStroke: 2,
   activeDotRadius: 4,
   activeDotStroke: 2,
   barGap: 3,

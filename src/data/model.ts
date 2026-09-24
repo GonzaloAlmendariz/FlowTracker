@@ -434,6 +434,12 @@ export interface RecurringRule extends Versioned {
   autoPost?: boolean;
   startDate: string;
   endDate?: string;
+  /** Fechas de vencimiento que alguien dio por cerradas SIN registrar gasto:
+   *  «este mes no tocaba», o se pagó por fuera y no se quiere anotar. Una
+   *  regla no postea nada sola, así que cada fecha espera una confirmación —el
+   *  gasto registrado o esta marca— y mientras no la tenga se avisa como
+   *  atrasada. Opcional y aditivo: `SCHEMA_VERSION` no cambia. */
+  skippedDates?: string[];
 }
 
 export interface Profile {
@@ -720,7 +726,7 @@ export const seedCategories = (now: number): Category[] => [
   { id: "leisure", name: "Salidas", groupId: "pg-disfrutar", colorRole: "leisure", iconKey: "leisure", emoji: "🎉", budgetMinor: toMinor(460, "PEN"), sortOrder: 5, updatedAt: now },
   { id: "subscriptions", name: "Suscripciones", groupId: "pg-disfrutar", colorRole: "services", iconKey: "services", emoji: "📺", budgetMinor: toMinor(120, "PEN"), sortOrder: 6, updatedAt: now },
   { id: "fees", name: "Deudas y comisiones", groupId: "pg-plata", colorRole: "debt", iconKey: "card", emoji: "💳", budgetMinor: toMinor(180, "PEN"), sortOrder: 7, updatedAt: now },
-  { id: "other", name: "Otros", groupId: "pg-plata", colorRole: "other", iconKey: "other", emoji: "•", budgetMinor: toMinor(240, "PEN"), sortOrder: 8, updatedAt: now }
+  { id: "other", name: "Otros", groupId: "pg-plata", colorRole: "other", iconKey: "other", emoji: "📦", budgetMinor: toMinor(240, "PEN"), sortOrder: 8, updatedAt: now }
 ];
 
 export const seedIncomeSources = (now: number): IncomeSource[] => [
@@ -738,7 +744,7 @@ export const seedPaymentInstruments = (now: number): PaymentInstrument[] => [
   { id: "inst-yape", name: "Yape", kind: "wallet", legacyMedium: "yape", colorRole: "health", iconKey: "wallet", emoji: "📲", updatedAt: now },
   { id: "inst-plin", name: "Plin", kind: "transfer", legacyMedium: "plin", colorRole: "leisure", iconKey: "wallet", emoji: "📲", updatedAt: now },
   { id: "inst-cash", name: "Efectivo", kind: "cash", legacyMedium: "cash", colorRole: "food", iconKey: "cash", emoji: "💵", updatedAt: now },
-  { id: "inst-other", name: "Otro", kind: "other", legacyMedium: "other", colorRole: "other", iconKey: "other", emoji: "•", updatedAt: now }
+  { id: "inst-other", name: "Otro", kind: "other", legacyMedium: "other", colorRole: "other", iconKey: "other", emoji: "📦", updatedAt: now }
 ];
 
 // Only real money stores are accounts. Yape/Plin are payment MEDIA (they hold no
@@ -830,7 +836,7 @@ export const demoDocument = (profileId: string, now: number, today: string): Pro
     record(date(-150), { id: "inst-yape", name: "Yape", kind: "wallet", accountId: "acc-wallet", issuerName: "BCP", legacyMedium: "yape", colorRole: "health", iconKey: "wallet", emoji: "📲" }),
     record(date(-150), { id: "inst-plin", name: "Plin", kind: "transfer", accountId: "acc-bank", issuerName: "Interbank", legacyMedium: "plin", colorRole: "leisure", iconKey: "wallet", emoji: "📲" }),
     record(date(-150), { id: "inst-cash", name: "Efectivo", kind: "cash", accountId: "acc-cash", legacyMedium: "cash", colorRole: "food", iconKey: "cash", emoji: "💵" }),
-    record(date(-150), { id: "inst-other", name: "Otro", kind: "other", legacyMedium: "other", colorRole: "other", iconKey: "other", emoji: "•" })
+    record(date(-150), { id: "inst-other", name: "Otro", kind: "other", legacyMedium: "other", colorRole: "other", iconKey: "other", emoji: "📦" })
   ];
 
   const loans: Loan[] = [
@@ -842,7 +848,7 @@ export const demoDocument = (profileId: string, now: number, today: string): Pro
     record(date(-150), { id: "g-lifestyle", name: "Estilo de vida", colorRole: "leisure", emoji: "✨", budgetMinor: pen(1_250), sortOrder: 1 }),
     record(date(-150), { id: "g-finance", name: "Finanzas", colorRole: "savings", emoji: "📊", budgetMinor: pen(900), sortOrder: 2 }),
     record(date(-150), { id: "g-work", name: "Trabajo", colorRole: "education", emoji: "💼", budgetMinor: pen(650), sortOrder: 3 }),
-    record(date(-150), { id: "g-other", name: "Otros", colorRole: "other", emoji: "•", budgetMinor: pen(200), sortOrder: 4 })
+    record(date(-150), { id: "g-other", name: "Otros", colorRole: "other", emoji: "📦", budgetMinor: pen(200), sortOrder: 4 })
   ];
 
   const categories: Category[] = [
@@ -855,7 +861,7 @@ export const demoDocument = (profileId: string, now: number, today: string): Pro
     record(date(-150), { id: "education", name: "Educación", groupId: "g-work", colorRole: "education", iconKey: "education", emoji: "📚", budgetMinor: pen(380), sortOrder: 6 }),
     record(date(-150), { id: "work", name: "Herramientas de trabajo", groupId: "g-work", colorRole: "services", iconKey: "other", emoji: "🧑‍💻", budgetMinor: pen(270), sortOrder: 7 }),
     record(date(-150), { id: "gifts", name: "Regalos", groupId: "g-lifestyle", colorRole: "other", iconKey: "other", emoji: "🎁", budgetMinor: pen(160), sortOrder: 8 }),
-    record(date(-150), { id: "other", name: "Imprevistos", groupId: "g-other", colorRole: "other", iconKey: "other", emoji: "•", budgetMinor: pen(240), sortOrder: 9 })
+    record(date(-150), { id: "other", name: "Imprevistos", groupId: "g-other", colorRole: "other", iconKey: "other", emoji: "⚡", budgetMinor: pen(240), sortOrder: 9 })
   ];
 
   const incomeSources: IncomeSource[] = [

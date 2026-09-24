@@ -260,10 +260,18 @@ export function DetailSheet({ open, title, onClose, action, children }: {
   const headingRef = useRef<HTMLHeadingElement>(null);
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
+  /* A quién devolver el foco se decide en el render que ABRE la hoja, no en el
+     efecto: para cuando corre el efecto, un campo con autoFocus dentro de la
+     hoja ya se quedó con el foco, y al cerrar se le devolvía a él —que ya no
+     existe— y el foco caía al <body>. Medido en «Nuevo perfil». */
+  const returnTo = useRef<HTMLElement | null>(null);
+  const wasOpen = useRef(false);
+  if (open && !wasOpen.current && typeof document !== "undefined") returnTo.current = document.activeElement as HTMLElement | null;
+  wasOpen.current = open;
 
   useEffect(() => {
     if (!open) return;
-    const previous = document.activeElement as HTMLElement | null;
+    const previous = returnTo.current;
     const frame = requestAnimationFrame(() => headingRef.current?.focus());
     const { overflow } = document.body.style;
     document.body.style.overflow = "hidden";
@@ -282,7 +290,7 @@ export function DetailSheet({ open, title, onClose, action, children }: {
       cancelAnimationFrame(frame);
       document.removeEventListener("keydown", onKey);
       document.body.style.overflow = overflow;
-      previous?.focus?.();
+      if (previous && previous.isConnected) previous.focus();
     };
   }, [open]);
 

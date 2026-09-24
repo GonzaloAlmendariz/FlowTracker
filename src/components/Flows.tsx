@@ -158,6 +158,9 @@ function SourceRow({ source, sources, usos, child = false }: { source: IncomeSou
   const [nameError, setNameError] = useState<string>();
   const [pendingRemoval, setPendingRemoval] = useState(false);
   const Icon = iconComponentFor(source.iconKey ?? "income");
+  /* Cada apertura parte de lo guardado, y la confirmación de retiro vive
+     DENTRO de la hoja: fuera quedaba detrás del velo, sin poder tocarla. */
+  const openEditor = () => { setName(source.name); setEmoji(source.emoji ?? ""); setParentId(source.parentId ?? ""); setNameError(undefined); setPendingRemoval(false); setEditing(true); };
   const save = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (!name.trim()) {
@@ -177,7 +180,7 @@ function SourceRow({ source, sources, usos, child = false }: { source: IncomeSou
       <article className={`source-editor-row ${child ? "is-child" : ""}`}>
         <span className="transaction-icon" style={{ color: colorVar(source.colorRole ?? "income") }}>{source.emoji ? <span aria-hidden="true">{source.emoji}</span> : <Icon />}</span>
         <div><strong>{source.name}</strong><span>{usos === 0 ? "Sin movimientos todavía" : `${usos} ${usos === 1 ? "movimiento" : "movimientos"}`}</span></div>
-        <button className="row-action" onClick={() => setEditing(true)} aria-label={`Editar ${source.name}`} aria-haspopup="dialog"><IconTune /></button>
+        <button className="row-action" onClick={openEditor} aria-label={`Editar ${source.name}`} aria-haspopup="dialog"><IconTune /></button>
       </article>
       <DetailSheet open={editing} title={`Editar ${source.name}`} onClose={() => setEditing(false)}>
         <form className="category-edit-form source-editor-form" onSubmit={save}>
@@ -190,8 +193,8 @@ function SourceRow({ source, sources, usos, child = false }: { source: IncomeSou
             <button id={`remove-source-${source.id}`} className="button-danger" type="button" onClick={() => setPendingRemoval(!pendingRemoval)} aria-expanded={pendingRemoval}><IconDelete /> Retirar</button>
           </div>
         </form>
+        {pendingRemoval && <InlineDeleteConfirmation ariaLabel={`Confirmar retiro de ${source.name}`} title="¿Retirar esta categoría de ingreso?" detail="Solo puede retirarse si no tiene movimientos, recurrencias ni subcategorías asociadas." confirmLabel="Retirar categoría" onCancel={() => { setPendingRemoval(false); window.requestAnimationFrame(() => document.getElementById(`remove-source-${source.id}`)?.focus()); }} onConfirm={() => { const removed = store.removeIncomeSource(source.id); if (removed) { setPendingRemoval(false); setEditing(false); } window.requestAnimationFrame(() => document.getElementById(removed ? "new-income-source" : `remove-source-${source.id}`)?.focus()); }} />}
       </DetailSheet>
-      {pendingRemoval && <InlineDeleteConfirmation ariaLabel={`Confirmar retiro de ${source.name}`} title="¿Retirar esta categoría de ingreso?" detail="Solo puede retirarse si no tiene movimientos, recurrencias ni subcategorías asociadas." confirmLabel="Retirar categoría" onCancel={() => { setPendingRemoval(false); window.requestAnimationFrame(() => document.getElementById(`remove-source-${source.id}`)?.focus()); }} onConfirm={() => { const removed = store.removeIncomeSource(source.id); if (removed) setPendingRemoval(false); window.requestAnimationFrame(() => document.getElementById(removed ? "new-income-source" : `remove-source-${source.id}`)?.focus()); }} />}
     </div>
   );
 }

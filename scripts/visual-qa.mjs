@@ -782,7 +782,7 @@ async function runIteration({ id, name, viewport, route = "overview", query = ""
         toggles: rails.reduce((sum, rail) => sum + rail.querySelectorAll(":scope > .sidebar-head > .rail-toggle").length, 0),
         addActions: rails.reduce((sum, rail) => sum + rail.querySelectorAll(":scope > .sidebar-foot > .sidebar-add").length, 0),
         profiles: rails.reduce((sum, rail) => sum + rail.querySelectorAll(":scope > .sidebar-foot > .sidebar-profile").length, 0),
-        searchActions: rails.reduce((sum, rail) => sum + rail.querySelectorAll(':scope > .sidebar-foot .icon-button[aria-label="Buscar gastos"]').length, 0),
+        searchActions: rails.reduce((sum, rail) => sum + rail.querySelectorAll(':scope > .sidebar-foot .icon-button[aria-label="Buscar movimientos"]').length, 0),
         toolbars: toolbars.length,
         previewToolbars: toolbars.filter((toolbar) => toolbar.classList.contains("kit-toolbar-preview") && visible(toolbar)).length,
         namedToolbars: toolbars.filter((toolbar) => Boolean(toolbar.getAttribute("aria-label"))).length,
@@ -2292,7 +2292,7 @@ await runIteration({ id: "14lc", name: "visual-kit-profiles-macbook-air-15", vie
 await runIteration({ id: "14ld", name: "visual-kit-profiles-1366x641", viewport: { width: 1366, height: 641 }, route: "lab/kit-settings-profiles", demo: false });
 const openProfileHub = async (page) => {
   await page.locator("#profile-hub-trigger").click();
-  await page.getByRole("heading", { name: "Elige un espacio" }).waitFor();
+  await page.getByRole("heading", { name: "Selecciona un perfil" }).waitFor();
 };
 await runIteration({ id: "14lda", name: "profile-selection-hub-macbook-air-15", viewport: { width: 1440, height: 932 }, route: "inicio/tarjetas", action: openProfileHub });
 await runIteration({ id: "14ldc", name: "profile-selection-hub-dark-macbook-air-15", viewport: { width: 1440, height: 932 }, route: "inicio/tarjetas", action: openProfileHub, darkMode: true });
@@ -2308,7 +2308,7 @@ await runIteration({ id: "14ldb", name: "profile-selection-hub-phone", viewport:
     localStorage.setItem(`flowtracker.v3.profile.${profileId}`, sourceDocument);
   });
   await page.reload({ waitUntil: "networkidle" });
-  await page.getByRole("heading", { name: "Elige un espacio" }).waitFor();
+  await page.getByRole("heading", { name: "Selecciona un perfil" }).waitFor();
 } });
 await runIteration({ id: "14le", name: "visual-kit-data-resilience-macbook-air-15", viewport: { width: 1440, height: 932 }, route: "lab/kit-settings-data", demo: false });
 await runIteration({ id: "14lf", name: "visual-kit-data-resilience-1366x641", viewport: { width: 1366, height: 641 }, route: "lab/kit-settings-data", demo: false });
@@ -2358,10 +2358,10 @@ await runIteration({ id: "14al", name: "visual-kit-calendar-1366x641", viewport:
   await page.locator("#kit-calendar .financial-calendar-instrument").waitFor();
 } });
 await runIteration({ id: "14am", name: "home-calendar-macbook-air-15", viewport: { width: 1440, height: 932 }, route: "inicio/calendario", action: async (page) => {
-  await page.getByRole("tabpanel", { name: "Calendario de Inicio" }).waitFor();
+  await page.getByRole("tabpanel", { name: "Inicio · Calendario" }).waitFor();
 } });
 await runIteration({ id: "14an", name: "home-calendar-1366x641", viewport: { width: 1366, height: 641 }, route: "inicio/calendario", action: async (page) => {
-  await page.getByRole("tabpanel", { name: "Calendario de Inicio" }).waitFor();
+  await page.getByRole("tabpanel", { name: "Inicio · Calendario" }).waitFor();
 } });
 await runIteration({ id: "14ao", name: "visual-kit-overview-instruments-macbook-air-15", viewport: { width: 1440, height: 932 }, route: "lab/kit-overview", action: async (page) => {
   await page.locator("#kit-overview .kit-overview-instruments").waitFor();

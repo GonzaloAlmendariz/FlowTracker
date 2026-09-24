@@ -2,7 +2,7 @@ import { Block, DetailSheet, IssuerBadge, issuerMonogram, ProgressRow, type Figu
 import { changeSentence, monthEnds, TrendArea } from "./HomeSummary";
 import { cycleName, NetWorthReading, type ReadingContext } from "./Readings";
 import { cardTone } from "./CardCarousel";
-import { Suspense, lazy, useId, useMemo, useState, type CSSProperties } from "react";
+import { Suspense, lazy, useEffect, useId, useMemo, useRef, useState, type CSSProperties } from "react";
 import { store } from "../state/useStore";
 import { accountActivityViews, accountLiquidityViews, accountViews, cardViews, commitmentsView, creditCostViews, goalCurrencySummaries, goalViews, netWorthView, overcommitViews, type AccountActivityView, type CreditCostView, type InstallmentPlanView, creditCalendarView} from "../state/views";
 import { accountBalance, netWorthCompositionTrend, averageMonthlyExpense, cardLedger, combinedTotal, goalFundingPace, householdMedia, type GoalFundingPacePoint, netWorthByCurrency, pendingReceivablesByCurrency, receivables, statementCloseOf, type CardEntry } from "../data/selectors";
@@ -330,6 +330,15 @@ function AccountDetail({ doc, account, activity, confirming, canMove, onMove, on
   const change = changeSentence(points, account.currency, "Tu saldo", true);
   const recent = activity.filter((item) => item.accountIds.includes(account.id)).slice(0, 8)
     .map((item) => ({ ...item, legs: item.legs.filter((leg) => leg.accountId === account.id) }));
+  /* Al elegir «Conservar» la confirmación desaparece con el botón que tenía el
+     foco, y el foco caía al <body>: con teclado o lector de pantalla había que
+     volver a recorrer la hoja desde arriba. Vuelve al botón que la abrió. */
+  const archiveButton = useRef<HTMLButtonElement>(null);
+  const wasConfirming = useRef(confirming);
+  useEffect(() => {
+    if (wasConfirming.current && !confirming) archiveButton.current?.focus();
+    wasConfirming.current = confirming;
+  }, [confirming]);
   return (
     <section className="account-detail">
       <dl className="cost-figures">
@@ -358,7 +367,7 @@ function AccountDetail({ doc, account, activity, confirming, canMove, onMove, on
         <div className="detail-actions">
           {canMove && <button className="button-primary" type="button" onClick={onMove}>Mover dinero</button>}
           <button className="button-secondary" type="button" onClick={onEdit}>Editar cuenta</button>
-          <button className="button-secondary is-danger" type="button" onClick={onRemove}><IconDelete size={15} /> Archivar cuenta</button>
+          <button ref={archiveButton} className="button-secondary is-danger" type="button" onClick={onRemove}><IconDelete size={15} /> Archivar cuenta</button>
         </div>
       )}
       <section className="account-detail-activity" aria-label={`Últimos movimientos de ${account.name}`}>
@@ -372,7 +381,8 @@ function AccountDetail({ doc, account, activity, confirming, canMove, onMove, on
                 <li key={item.id} className="task-row-item">
                   <div className="task-row account-move-row">
                     <span className={`task-row-glyph ${incoming ? "is-in" : "is-out"}`} aria-hidden="true">{incoming ? <IconInflow size={16} /> : <IconOutflow size={16} />}</span>
-                    <span className="task-row-name">{item.title}<small>{kindLabel} · {withDate(dateLabel, item.date)}</small></span>
+                    <span className="task-row-name">{item.title}<small>{/* Una transferencia dice ADÓNDE fue: «Transferencia · 24 set.» no
+                      decía si la plata fue a ahorros o a la tarjeta. */}{item.kind === "transfer" ? item.detail : kindLabel} · {withDate(dateLabel, item.date)}</small></span>
                     <strong className="task-row-amount">{item.legs.map((leg) => `${leg.direction === "in" ? "+" : "−"}${leg.amountLabel}`).join(" ")}</strong>
                   </div>
                 </li>
@@ -667,7 +677,9 @@ function CreditCommitmentsView({ doc }: { doc: ProfileDocument }) {
                   amount={entry.remainingLabel}
                   percent={entry.percent}
                   barLabel={`${entry.progressLabel} pagadas`}
-                  meta={[entry.progressLabel, `${entry.perInstallmentLabel} al mes`, ...(entry.nextPaidOn ? [`próxima ${withDate(dateLabel, entry.nextPaidOn)}`] : [])]}
+                  /* «Sin intereses» vivía sólo en la hoja: es lo primero que uno
+                     quiere saber de una compra en cuotas, así que va en la fila. */
+                  meta={[entry.progressLabel, `${entry.perInstallmentLabel} al mes`, ...(entry.interestFree ? ["sin intereses"] : []), ...(entry.nextPaidOn ? [`próxima ${withDate(dateLabel, entry.nextPaidOn)}`] : [])]}
                   onOpen={() => setOpenPlan(entry.movementId)} />
               ))}
             </ul>
@@ -893,7 +905,7 @@ function CreditSummaryView({ doc, shared = false, monthKey, members = [] }: { do
   if (!currencies.length) currencies.push("PEN");
 
   return (
-    <div className="domain-view" id="credit-panel" role="tabpanel" aria-label="Resumen de Crédito">
+    <div className="domain-view" id="credit-panel" role="tabpanel" aria-label="Tarjetas">
       {/* Va ANTES de los indicadores, al revés que en los demás dominios. En
           Cuentas o Metas la pregunta es cuánto hay; aquí es cuándo toca, y
           dejarla debajo de cuatro tarjetas obligaba a bajar una pantalla

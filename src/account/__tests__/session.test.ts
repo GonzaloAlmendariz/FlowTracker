@@ -44,7 +44,8 @@ describe("bajar de la cuenta sin perder lo de aquí", () => {
 });
 
 /* El `localStorage` de Node existe pero sus métodos lanzan, así que aquí hace
-   falta un almacén de mentira. Lo que se prueba no es el almacén —ése es del
+   falta un almacén de mentira —y también para `sessionStorage`, que es donde
+   `saveSession` escribe cuando no se pide «Mantener la sesión iniciada». Lo que se prueba no es el almacén —ése es del
    navegador— sino la lógica de alrededor: que una sesión vencida se lea como
    si no hubiera, y que basura guardada no rompa el arranque. */
 const almacenDeMentira = () => {
@@ -60,7 +61,7 @@ const almacenDeMentira = () => {
 };
 
 describe("la sesión guardada", () => {
-  beforeEach(() => { vi.stubGlobal("localStorage", almacenDeMentira()); });
+  beforeEach(() => { vi.stubGlobal("localStorage", almacenDeMentira()); vi.stubGlobal("sessionStorage", almacenDeMentira()); });
   it("va y vuelve", () => {
     clearSession();
     saveSession({ token: "t", email: "a@b.pe", expiresAt: Date.now() + 10_000 });

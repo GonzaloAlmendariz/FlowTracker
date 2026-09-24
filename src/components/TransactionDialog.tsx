@@ -154,7 +154,7 @@ export function TransactionDialog({ open, categories, categoryGroups, accounts, 
   const selectableCategoryGroups: DisplayCategoryGroup[] = [
     ...selectableGroupSource.filter((group) => expenseCategories.some((category) => category.groupId === group.id)),
     ...(ungroupedCategories.length > 0
-      ? [{ id: UNGROUPED_CATEGORY_GROUP_ID, name: "Otros", color: ungroupedCategories[0]?.color ?? "var(--color-data-other)", emoji: "•" }]
+      ? [{ id: UNGROUPED_CATEGORY_GROUP_ID, name: "Otros", color: ungroupedCategories[0]?.color ?? "var(--color-data-other)", emoji: "📦" }]
       : [])
   ];
   const groupIdForCategory = (id: string): string => {

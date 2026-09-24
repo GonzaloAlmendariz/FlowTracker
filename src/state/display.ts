@@ -309,7 +309,9 @@ const guardado = (fmt: Intl.NumberFormat): { format: (value: number) => string }
 
 export const currency = guardado(new Intl.NumberFormat("es-PE", { style: "currency", currency: "PEN" }));
 export const compactCurrency = guardado(new Intl.NumberFormat("es-PE", { style: "currency", currency: "PEN", notation: "compact", maximumFractionDigits: 1 }));
-export const dateLabel = new Intl.DateTimeFormat("es-PE", { day: "2-digit", month: "short" });
+/* Día sin cero: con `2-digit` es-PE escribe «05-nov.», con guion, mientras el
+   calendario de Crédito y los titulares dicen «5 nov.». Una sola forma. */
+export const dateLabel = new Intl.DateTimeFormat("es-PE", { day: "numeric", month: "short" });
 
 // ---- form → store input --------------------------------------------------------
 

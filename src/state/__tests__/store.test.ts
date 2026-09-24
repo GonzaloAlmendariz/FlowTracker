@@ -1677,8 +1677,12 @@ describe("dos aparatos cambiando preferencias distintas", () => {
     const { mergeDocuments } = await import("../../sync/merge");
     const laptop = freshStore();
     const telefono = freshStore();
-    // Mismo perfil lógico en los dos: la fusión no cruza perfiles distintos.
-    telefono.replaceActive({ ...telefono.getSnapshot().document, profileId: laptop.getSnapshot().document.profileId });
+    /* Mismo perfil lógico en los dos: la fusión no cruza perfiles distintos.
+       El id nace de `Date.now()` y `replaceActive` conserva el suyo, así que
+       dos stores creados en milisegundos distintos tenían ids distintos y
+       `mergeDocuments` devolvía el local sin fundir nada. El id se fija en
+       los documentos que se funden, no en el store. */
+    const mismoPerfil = laptop.getSnapshot().document.profileId;
 
     laptop.setPreference("startDayOfMonth", 26);
     telefono.setPreference("monthlyExpenseBudgetMinor", 900_000);
@@ -1692,6 +1696,7 @@ describe("dos aparatos cambiando preferencias distintas", () => {
        que el presupuesto del teléfono se PIERDE. El empate no es neutral. */
     const soloSuyo = (doc: ProfileDocument, campo: string): ProfileDocument => ({
       ...doc,
+      profileId: mismoPerfil,
       preferences: { ...doc.preferences, fieldUpdatedAt: { [campo]: 2_000 } }
     });
     const merged = mergeDocuments(
@@ -1707,7 +1712,6 @@ describe("dos aparatos cambiando preferencias distintas", () => {
     const { mergeDocuments } = await import("../../sync/merge");
     const laptop = freshStore();
     const telefono = freshStore();
-    telefono.replaceActive({ ...telefono.getSnapshot().document, profileId: laptop.getSnapshot().document.profileId });
 
     /* Las dos marcas se FIJAN A MANO, las dos. Antes sólo se empujaba la
        del teléfono a partir de la de la laptop, y la prueba seguía
@@ -1723,7 +1727,8 @@ describe("dos aparatos cambiando preferencias distintas", () => {
       fieldUpdatedAt: { ...deLaLaptop.preferences.fieldUpdatedAt, startDayOfMonth: 1_000 }
     } };
     const suyo = telefono.getSnapshot().document;
-    const despues: ProfileDocument = { ...suyo, preferences: {
+    // El mismo perfil lógico: ver la prueba anterior.
+    const despues: ProfileDocument = { ...suyo, profileId: deLaLaptop.profileId, preferences: {
       ...suyo.preferences,
       fieldUpdatedAt: { ...suyo.preferences.fieldUpdatedAt, startDayOfMonth: 2_000 }
     } };
@@ -1924,5 +1929,39 @@ describe("unas cuotas de apertura se declaran de la casa", () => {
     expect(declarar()).toBe(true);
     expect(declarar()).toBe(false);
     expect(store.getSnapshot().notice?.message).toMatch(/ya están declaradas/);
+  });
+});
+
+describe("omitir una fecha de un gasto fijo", () => {
+  const conRegla = () => {
+    const store = freshStore();
+    const doc = store.getSnapshot().document;
+    const cuenta = doc.accounts.find((a) => a.deletedAt == null)!;
+    const categoria = doc.categories.find((c) => c.deletedAt == null && !c.archived)!;
+    store.upsertRecurringRule({ label: "Agua", type: "expense", amountMinor: 7000, cadence: "monthly", dueDay: 20, startDate: "2026-09-01", categoryId: categoria.id, paymentMethod: "debit", accountId: cuenta.id });
+    const regla = store.getSnapshot().document.recurringRules.at(-1)!;
+    return { store, regla };
+  };
+
+  it("la marca como confirmada sin escribir ningún gasto", () => {
+    const { store, regla } = conRegla();
+    const antes = store.getSnapshot().document.movements.length;
+    expect(store.skipRecurrence({ ruleId: regla.id, date: "2026-09-20" })).toBe(true);
+    const doc = store.getSnapshot().document;
+    expect(doc.recurringRules.find((r) => r.id === regla.id)?.skippedDates).toEqual(["2026-09-20"]);
+    expect(doc.movements).toHaveLength(antes);
+  });
+
+  it("no la omite dos veces", () => {
+    const { store, regla } = conRegla();
+    store.skipRecurrence({ ruleId: regla.id, date: "2026-09-20" });
+    expect(store.skipRecurrence({ ruleId: regla.id, date: "2026-09-20" })).toBe(false);
+  });
+
+  it("editar la regla no borra lo omitido", () => {
+    const { store, regla } = conRegla();
+    store.skipRecurrence({ ruleId: regla.id, date: "2026-09-20" });
+    store.upsertRecurringRule({ id: regla.id, label: "Agua potable", type: "expense" });
+    expect(store.getSnapshot().document.recurringRules.find((r) => r.id === regla.id)?.skippedDates).toEqual(["2026-09-20"]);
   });
 });

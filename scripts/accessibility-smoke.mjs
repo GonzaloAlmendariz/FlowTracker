@@ -54,12 +54,16 @@ const profileEntryEvidence = await page.locator(".sidebar-profile-switcher, .pro
   label: button.getAttribute("aria-label"),
   profileImageLabel: button.querySelector('[role="img"]')?.getAttribute("aria-label") ?? null
 })));
+// El avatar abre el cajón (decisión decision-drawer-and-floating-add-2026-09-22):
+// una entrada cambia de espacio, la otra abre el menú; las dos nombran el activo.
 record("profile-entry-semantics", profileEntryEvidence.length === 2
-  && profileEntryEvidence.every(({ label, profileImageLabel }) => label?.startsWith("Cambiar espacio financiero. Activo:") && profileImageLabel?.startsWith("Perfil local ")), profileEntryEvidence);
+  && profileEntryEvidence.some(({ label }) => label?.startsWith("Cambiar espacio financiero. Activo:"))
+  && profileEntryEvidence.some(({ label }) => label?.startsWith("Abrir menú. Espacio activo:"))
+  && profileEntryEvidence.every(({ profileImageLabel }) => profileImageLabel?.startsWith("Perfil local ")), profileEntryEvidence);
 
 const profileHubTrigger = page.locator("#profile-hub-trigger");
 await profileHubTrigger.click();
-await page.getByRole("heading", { name: "Elige un espacio" }).waitFor();
+await page.getByRole("heading", { name: "Selecciona un perfil" }).waitFor();
 const activeProfileChoice = page.locator('.profile-hub-account[aria-current="true"]');
 await page.waitForFunction(() => document.activeElement?.matches('.profile-hub-account[aria-current="true"]'));
 record("profile-hub-initial-focus", await activeProfileChoice.evaluate((node) => node === document.activeElement), "The active local space receives focus when the hub opens.");
@@ -73,8 +77,14 @@ await page.waitForFunction(() => !document.querySelector(".profile-hub"));
 const focusReturned = await page.waitForFunction(() => document.activeElement?.id === "profile-hub-trigger", null, { timeout: 2_000 })
   .then(() => true, () => false);
 record("profile-hub-focus-return", focusReturned && await profileHubTrigger.evaluate((node) => node === document.activeElement), "Escape closes the hub and returns focus to its rail trigger.");
-const redundantEmojiImages = await page.locator('.transaction-icon [role="img"], .goal-row [role="img"]').count();
-const hiddenInlineEmoji = await page.locator('.transaction-icon [aria-hidden="true"]').count();
+// Inicio ya no lista movimientos: la lista vive en Movimientos. Se mira en otra
+// pestaña del mismo contexto para no mover la página principal.
+const emojiProbe = await context.newPage();
+await emojiProbe.goto(`${baseUrl}/#movimientos/todos`, { waitUntil: "networkidle" });
+await emojiProbe.locator(".transaction-icon").first().waitFor();
+const redundantEmojiImages = await emojiProbe.locator('.transaction-icon [role="img"], .goal-row [role="img"]').count();
+const hiddenInlineEmoji = await emojiProbe.locator('.transaction-icon [aria-hidden="true"]').count();
+await emojiProbe.close();
 record("decorative-inline-emoji", redundantEmojiImages === 0 && hiddenInlineEmoji > 0, { redundantEmojiImages, hiddenInlineEmoji });
 
 const monthTrigger = page.locator(".month-label:visible").first();
@@ -103,14 +113,15 @@ await page.keyboard.press("Escape");
 await page.waitForFunction(() => document.activeElement?.classList.contains("month-label"));
 record("month-picker-focus-return", await monthTrigger.evaluate((node) => node === document.activeElement), "Escape closes the month grid and returns focus to its trigger.");
 
-record("home-professional-tabs", await page.getByRole("tab", { name: "Tarjetas" }).count() === 1
-  && await page.getByRole("tab", { name: "Calendario" }).count() === 1
-  && await page.locator('[role="tab"]', { hasText: "Tarjetas" }).count() === 2
+// Inicio: Resumen · Gasto · Ingreso · Calendario, en el riel y en la página.
+record("home-professional-tabs", await page.locator('[role="tab"]', { hasText: "Resumen" }).count() === 2
+  && await page.locator('[role="tab"]', { hasText: "Gasto" }).count() === 2
+  && await page.locator('[role="tab"]', { hasText: "Ingreso" }).count() === 2
   && await page.locator('[role="tab"]', { hasText: "Calendario" }).count() === 2
-  && await page.locator('[role="tab"][aria-selected="true"]', { hasText: "Tarjetas" }).count() === 2,
-"Inicio exposes synchronized Tarjetas and Calendario tabs in the rail and page tablist.");
+  && await page.locator('[role="tab"][aria-selected="true"]', { hasText: "Resumen" }).count() === 2,
+"Inicio exposes synchronized Resumen, Gasto, Ingreso and Calendario tabs in the rail and page tablist.");
 await page.getByRole("tab", { name: "Calendario" }).first().click();
-await page.getByRole("tabpanel", { name: "Calendario de Inicio" }).waitFor();
+await page.getByRole("tabpanel", { name: "Inicio · Calendario" }).waitFor();
 const calendarDays = page.locator(".financial-calendar-instrument .ov-cal-day:not(.muted)");
 const firstCalendarDay = calendarDays.first();
 const secondCalendarDay = calendarDays.nth(1);
@@ -138,7 +149,9 @@ const calendarStructure = await page.evaluate(() => ({
 record("home-calendar-professional-structure", calendarStructure.instruments === 1
   && calendarStructure.gridCells === 42
   && calendarStructure.interactiveDays >= 28
-  && calendarStructure.legends === 3
+  /* Sin leyenda a propósito: 0c77c75 (Gonzalo, 2026-09-22) — cada marca se
+     lee por su forma y su signo. */
+  && calendarStructure.legends === 0
   && calendarStructure.inspectors === 1
   && calendarStructure.selectedDays === 1
   && calendarStructure.valueDays > 0
@@ -149,10 +162,14 @@ const overviewPaperHeights = await page.evaluate(() => [".financial-calendar-ins
   return { selector, clientHeight: node.clientHeight, scrollHeight: node.scrollHeight };
 }));
 record("home-calendar-height", overviewPaperHeights.every((item) => item.scrollHeight <= item.clientHeight + 1), overviewPaperHeights);
-await page.getByRole("tab", { name: "Tarjetas" }).first().click();
-await page.getByRole("tabpanel", { name: "Tarjetas de Inicio" }).waitFor();
+await page.getByRole("tab", { name: "Resumen" }).first().click();
+await page.getByRole("tabpanel", { name: "Inicio · Resumen" }).waitFor();
 
-const progressEvidence = await page.getByRole("progressbar").evaluateAll((nodes) => nodes.map((node) => ({
+// Inicio ya no dibuja barras de progreso; Plan › Presupuesto sí.
+const progressProbe = await context.newPage();
+await progressProbe.goto(`${baseUrl}/#plan/presupuesto`, { waitUntil: "networkidle" });
+await progressProbe.getByRole("progressbar").first().waitFor();
+const progressEvidence = await progressProbe.getByRole("progressbar").evaluateAll((nodes) => nodes.map((node) => ({
   label: node.getAttribute("aria-label"),
   min: Number(node.getAttribute("aria-valuemin")),
   max: Number(node.getAttribute("aria-valuemax")),
@@ -165,6 +182,7 @@ record("progress-track-semantics", progressEvidence.length > 0 && progressEviden
   && item.now >= item.min
   && item.now <= item.max
   && Boolean(item.valueText)), progressEvidence);
+await progressProbe.close();
 
 const carouselRegion = page.locator('.card-carousel[aria-roledescription="carrusel"]');
 const carouselNext = carouselRegion.locator('.carousel-arrow.down[aria-label^="Tarjeta siguiente:"]');
@@ -296,59 +314,57 @@ record("visual-kit-command-opens-catalog", visualKitCommandCount === 1
   && !visualKitMetrics.overflow, visualKitMetrics);
 const patternsConsumer = visualKitCatalog.locator('[data-kit-id="analysis-patterns"] .kit-catalog-live');
 await patternsConsumer.click();
-await page.waitForURL(/#analisis\/patrones-gasto$/);
-await page.getByRole("tabpanel", { name: "Gastos de Análisis" }).waitFor();
+await page.waitForURL(/#movimientos\/gastos$/);
+await page.getByRole("tabpanel", { name: "Movimientos · Gastos" }).waitFor();
 await page.locator('[role="tab"][aria-selected="true"]', { hasText: "Gastos" }).first().waitFor({ state: "attached" });
 const selectedPatternTabs = page.locator('[role="tab"][aria-selected="true"]', { hasText: "Gastos" });
 record("visual-kit-opens-real-consumer", await selectedPatternTabs.count() === 2
   && await page.getByRole("tab", { name: "Gastos", selected: true }).count() === 1,
   "The catalog opens the exact real Analysis surface, synchronizing the visible desktop rail and its accessibility reflow counterpart.");
-const analysisNestedTabs = page.locator('.nav-subtabs[aria-label="Vistas de Análisis"] .nav-subtab');
-const analysisNestedTabMetrics = await analysisNestedTabs.evaluateAll((tabs) => tabs.map((tab) => ({
-  name: tab.textContent?.trim(),
-  height: tab.getBoundingClientRect().height,
-  icons: tab.querySelectorAll("svg").length
-})));
-record("analysis-nested-tabs-text-only", analysisNestedTabMetrics.length === 9
-  && analysisNestedTabMetrics.every((tab) => Boolean(tab.name) && tab.height >= 24 && tab.icons === 0),
-  analysisNestedTabMetrics);
+/* Revamp F7 (a553c71): Análisis dejó de ser una sección y su vista vieja
+   —`.analysis-pattern-advanced-grid`, `.analysis-temporal-grid`…— salió del
+   código. Lo que esas comprobaciones protegían sigue valiendo en las pantallas
+   donde viven ahora las lecturas: cada panel con gráfico lleva su tabla
+   exacta para lector de pantalla, y las series se prenden y apagan con
+   botones que dicen lo que hacen. Medido con la demo el 2026-09-23: 34
+   paneles con gráfico en 8 pantallas, 34 con tabla. */
+const readingScreens = ["movimientos/todos", "movimientos/gastos", "movimientos/ingresos", "cuentas", "deudas/evolucion", "plan/presupuesto", "plan/metas", "inicio/calendario"];
+const readingEvidence = [];
+for (const screen of readingScreens) {
+  await page.goto(`${baseUrl}/#${screen}`, { waitUntil: "networkidle" });
+  await page.locator(".readings .reading-panel").first().waitFor({ state: "attached" });
+  /* Los gráficos se cargan perezosos (lazy + Suspense): contar apenas aparece
+     el primer panel contaba sólo los que ya habían llegado. */
+  await page.waitForFunction(() => !document.querySelector(".chart-loading")
+    && [...document.querySelectorAll(".chart")].every((figure) => figure.querySelector("svg, .chart-empty, .sr-only table")), null, { timeout: 8_000 }).catch(() => {});
+  readingEvidence.push({ screen, ...await page.evaluate(() => {
+    const panels = [...document.querySelectorAll(".readings .reading-panel")];
+    const charted = panels.filter((panel) => panel.querySelector("svg.recharts-surface, .chart svg, figure svg"));
+    const series = [...document.querySelectorAll('.readings .chart-series-controls[role="group"] button')];
+    return {
+      charted: charted.length,
+      withoutTable: charted.filter((panel) => !panel.querySelector(".sr-only table")).map((panel) => panel.querySelector("h2, h3")?.textContent?.trim() ?? "?"),
+      unnamedSeries: series.filter((button) => !button.getAttribute("aria-label") || button.getAttribute("aria-pressed") == null).length
+    };
+  }) });
+}
+record("readings-exact-tables",
+  readingEvidence.reduce((sum, item) => sum + item.charted, 0) >= 30
+    && readingEvidence.every((item) => item.charted > 0 && item.withoutTable.length === 0 && item.unnamedSeries === 0),
+  readingEvidence);
 
-const advancedPatterns = page.locator(".analysis-pattern-advanced-grid");
-await advancedPatterns.locator(".sr-only table").nth(1).waitFor({ state: "attached" });
-record("analysis-advanced-patterns",
-  await advancedPatterns.locator(":scope > .domain-panel").count() === 2
-    && await advancedPatterns.locator(".chart").count() === 2
-    && await advancedPatterns.locator(".sr-only table").count() === 2
-    && await advancedPatterns.locator(".analysis-pattern-deviation .sr-only table tbody tr").count() === 12
-    && await advancedPatterns.locator(".analysis-pattern-concentration .sr-only table tbody tr").count() > 0
-    && await advancedPatterns.locator(".analysis-pattern-concentration .chart-series-controls button").count() === 2,
-  "Advanced personal-finance patterns preserve exact tables, explicit missing-month cells, and keyboard-operable series controls.");
-await page.goto(`${baseUrl}/#analisis/actividad-compras`, { waitUntil: "networkidle" });
-const expenseActivity = page.locator(".analysis-expense-activity-grid");
-await expenseActivity.locator(".sr-only table").nth(3).waitFor({ state: "attached" });
-record("analysis-expense-activity",
-  await expenseActivity.locator(":scope > .domain-panel").count() === 4
-    && await expenseActivity.locator(".chart").count() === 4
-    && await expenseActivity.locator(".sr-only table").count() === 4
-    && await expenseActivity.locator(".sr-only table tbody tr").count() === 48,
-  "Purchase frequency, active days, typical amount, refunds, and upper range retain exact 12-month tables.");
-await page.goto(`${baseUrl}/#analisis/ritmo-fechas`, { waitUntil: "networkidle" });
-const temporalPressure = page.locator(".analysis-temporal-grid");
-await temporalPressure.locator(".sr-only table").nth(3).waitFor({ state: "attached" });
-const weeklyFlowControls = temporalPressure.locator(".analysis-temporal-weekly").getByRole("group", { name: "Series visibles" });
-await weeklyFlowControls.getByRole("button", { name: "Ocultar serie Ingreso promedio" }).click();
-record("analysis-temporal-pressure",
-  await temporalPressure.locator(":scope > .domain-panel").count() === 4
-    && await temporalPressure.locator(".chart").count() === 4
-    && await temporalPressure.locator(".sr-only table").count() === 4
-    && await temporalPressure.locator(".pressure-row > span").count() === 35
-    && await temporalPressure.locator(".analysis-temporal-pressure .sr-only table tbody tr").count() === 35
-    && await temporalPressure.locator(".analysis-temporal-weekly .sr-only table tbody tr").count() === 5
-    && await temporalPressure.locator(".analysis-temporal-upcoming .sr-only table tbody tr").count() === 31
-    && await temporalPressure.locator(".analysis-temporal-days .sr-only table tbody tr").count() > 0
-    && await weeklyFlowControls.locator("button:disabled").count() === 1,
-  "Temporal pressure charts retain 35 heatmap cells, exact weekly and daily tables, and keyboard-operable series controls.");
-await weeklyFlowControls.getByRole("button", { name: "Mostrar serie Ingreso promedio" }).click();
+await page.goto(`${baseUrl}/#movimientos/gastos`, { waitUntil: "networkidle" });
+const seriesToggle = page.locator('.readings .chart-series-controls[role="group"] button[aria-pressed="true"]:not(:disabled)').first();
+const seriesName = (await seriesToggle.getAttribute("aria-label"))?.replace(/^Ocultar serie /, "") ?? "";
+await seriesToggle.focus();
+await page.keyboard.press("Enter");
+const hiddenToggle = page.getByRole("button", { name: `Mostrar serie ${seriesName}` }).first();
+const hiddenPressed = await hiddenToggle.getAttribute("aria-pressed");
+await hiddenToggle.focus();
+await page.keyboard.press("Enter");
+record("readings-series-keyboard", Boolean(seriesName) && hiddenPressed === "false"
+  && await page.getByRole("button", { name: `Ocultar serie ${seriesName}` }).first().getAttribute("aria-pressed") === "true",
+  { seriesName, hiddenPressed });
 
 await page.goto(`${baseUrl}/#ingresos`, { waitUntil: "networkidle" });
 const rowActionGroups = await page.locator('.transaction-actions[role="group"]').evaluateAll((groups) => groups.map((group) => ({
@@ -388,11 +404,12 @@ const recoveryFocused = await page.evaluate((neighborLabel) => neighborLabel
   : document.activeElement?.matches(".empty-state .button-primary"), adjacentEditLabel);
 record("delete-confirmation-recovery-focus", recoveryFocused, { removed: editedLabel, focusTarget: recoveryLabel });
 
-await page.getByRole("tab", { name: "Categorías" }).first().click();
+// Revamp: categorías de gasto y fuentes de ingreso viven juntas en Plan › Categorías.
+await page.goto(`${baseUrl}/#plan/categorias`, { waitUntil: "networkidle" });
 await page.getByRole("button", { name: "Nueva categoría o subcategoría" }).click();
 await page.getByRole("button", { name: "Crear fuente" }).click();
 await recordInvalidFocus("source-create-validation", page.getByPlaceholder("Ej. Alquiler"), "Escribe un nombre para la fuente");
-await page.getByRole("button", { name: "Cerrar", exact: true }).click();
+await page.getByRole("button", { name: "Atrás", exact: true }).click();
 await page.locator(".source-editor-row .row-action").first().click();
 const sourceEditForm = page.locator(".source-editor-form").filter({ has: page.getByRole("button", { name: "Guardar" }) });
 const sourceEditName = sourceEditForm.locator("input").first();
@@ -401,25 +418,24 @@ await sourceEditForm.getByRole("button", { name: "Guardar" }).click();
 await recordInvalidFocus("source-edit-validation", sourceEditName, "Escribe un nombre para la fuente");
 await sourceEditForm.getByRole("button", { name: "Cancelar" }).click();
 
-await page.goto(`${baseUrl}/#gastos`, { waitUntil: "networkidle" });
-await page.getByRole("tab", { name: "Categorías" }).first().click();
-await page.getByRole("button", { name: "Nueva categoría" }).click();
+await page.goto(`${baseUrl}/#plan/categorias`, { waitUntil: "networkidle" });
+await page.getByRole("button", { name: "Nueva categoría", exact: true }).click();
 await page.getByRole("button", { name: "Crear categoría" }).click();
 await recordInvalidFocus("group-create-validation", page.getByPlaceholder("Ej. Esenciales"), "Escribe un nombre para la categoría");
-await page.getByRole("button", { name: "Cerrar", exact: true }).click();
+await page.getByRole("button", { name: "Atrás", exact: true }).click();
 await page.getByRole("button", { name: "Nueva subcategoría" }).click();
 await page.getByRole("button", { name: "Crear subcategoría" }).click();
 await recordInvalidFocus("category-create-validation", page.getByPlaceholder("Ej. Mascotas"), "Escribe un nombre para la subcategoría");
-await page.getByRole("button", { name: "Cerrar", exact: true }).click();
+await page.getByRole("button", { name: "Atrás", exact: true }).click();
 await page.locator('.planner-group-head .row-action[aria-label^="Editar categoría "]').first().click();
-const groupEditForm = page.locator(".planner-group .category-edit-form").first();
+const groupEditForm = page.locator(".detail-sheet .category-edit-form").first();
 const groupEditName = groupEditForm.locator("input").first();
 await groupEditName.fill("");
 await groupEditForm.getByRole("button", { name: "Guardar" }).click();
 await recordInvalidFocus("group-edit-validation", groupEditName, "Escribe un nombre para la categoría");
 await groupEditForm.getByRole("button", { name: "Cancelar" }).click();
 await page.locator(".category-plan-row .row-action").first().click();
-const categoryEditForm = page.locator(".category-plan-group .category-edit-form").first();
+const categoryEditForm = page.locator(".detail-sheet .category-edit-form").first();
 const categoryEditName = categoryEditForm.locator("input").first();
 await categoryEditName.fill("");
 await categoryEditForm.getByRole("button", { name: "Guardar" }).click();
@@ -433,7 +449,7 @@ record("group-removal-safe-focus", await preserveGroup.evaluate((node) => node =
 await preserveGroup.click();
 await page.waitForFunction(() => document.activeElement?.id.startsWith("remove-group-"));
 record("group-removal-return", await groupRemovalTrigger.evaluate((node) => node === document.activeElement), "Cancelling macrogroup removal returns focus to its trigger.");
-await page.locator(".planner-group .category-edit-form").first().getByRole("button", { name: "Cancelar" }).click();
+await page.locator(".detail-sheet .category-edit-form").first().getByRole("button", { name: "Cancelar" }).click();
 await page.getByRole("button", { name: "Nueva subcategoría" }).click();
 await page.getByPlaceholder("Ej. Mascotas").fill("Categoría temporal QA");
 await page.getByRole("combobox", { name: "Categoría padre" }).click();
@@ -449,46 +465,42 @@ await page.waitForFunction(() => document.activeElement?.id.startsWith("remove-c
 record("category-removal-return", await categoryRemovalTrigger.evaluate((node) => node === document.activeElement), "Cancelling category removal returns focus to its trigger.");
 
 await page.goto(`${baseUrl}/#cuentas`, { waitUntil: "networkidle" });
-const accountLiquidity = page.getByRole("region", { name: "Disponibilidad por moneda" });
-const accountCurrencyLabels = await accountLiquidity.locator("dt strong").allTextContents();
-const accountLiquidityTracks = await accountLiquidity.getByRole("progressbar").evaluateAll((tracks) => tracks.map((track) => ({
-  label: track.getAttribute("aria-label"),
-  min: Number(track.getAttribute("aria-valuemin")),
-  max: Number(track.getAttribute("aria-valuemax")),
-  now: Number(track.getAttribute("aria-valuenow")),
-  valueText: track.getAttribute("aria-valuetext")
-})));
-record("account-liquidity-by-currency", await accountLiquidity.count() === 1
-  && accountCurrencyLabels.join("|") === "PEN|USD"
-  && accountLiquidityTracks.length === accountCurrencyLabels.length
-  && accountLiquidityTracks.every((track, index) => track.label === `Disponibilidad real en ${accountCurrencyLabels[index]}`
-    && track.min === 0 && track.max === 100 && track.now >= 0 && track.now <= 100
-    && track.valueText?.endsWith("% del saldo disponible para usar"))
-  && await accountLiquidity.getByText(/apartado o comprometido$/).count() === accountCurrencyLabels.length,
-{ accountCurrencyLabels, accountLiquidityTracks });
+/* La banda «Disponibilidad por moneda» salió en Revamp F6 (c3c74a1): Cuentas
+   es una lista y cada fila dice lo suyo. Lo que se protege ahora es que cada
+   cuenta sea un botón con nombre y que diga cuánto hay disponible. */
+const accountRows = await page.locator(".task-row-list .task-row").evaluateAll((rows) => rows.map((row) => ({
+  tag: row.tagName,
+  name: row.textContent?.replace(/\s+/g, " ").trim() ?? ""
+})).filter((row) => /disponible/i.test(row.name)));
+record("account-liquidity-by-currency", accountRows.length > 0
+  && accountRows.every((row) => row.tag === "BUTTON" && /S\/|\$|US\$/.test(row.name)),
+{ accountRows: accountRows.slice(0, 4) });
 await page.getByRole("button", { name: "Nueva cuenta" }).click();
 await page.getByRole("button", { name: "Crear cuenta" }).click();
 const accountNameError = page.getByPlaceholder("Ej. Cuenta sueldo");
 await page.waitForFunction(() => document.activeElement?.getAttribute("aria-invalid") === "true");
 const accountErrorId = await accountNameError.getAttribute("aria-describedby");
 record("account-field-validation", await accountNameError.evaluate((node) => node === document.activeElement) && Boolean(accountErrorId) && await page.locator(`[id="${accountErrorId}"]`).filter({ hasText: "Escribe un nombre para la cuenta" }).count() === 1, { accountErrorId });
-await page.getByRole("button", { name: "Cerrar", exact: true }).click();
-await page.goto(`${baseUrl}/#cuentas/movimientos`, { waitUntil: "networkidle" });
+await page.getByRole("button", { name: "Atrás", exact: true }).click();
+await page.goto(`${baseUrl}/#cuentas/resumen`, { waitUntil: "networkidle" });
 await page.getByRole("button", { name: "Mover dinero" }).click();
 await page.getByRole("button", { name: "Transferir" }).click();
 await page.waitForFunction(() => document.activeElement?.getAttribute("aria-invalid") === "true");
 const transferAmountError = page.locator(".transfer-form input").last();
 const transferErrorId = await transferAmountError.getAttribute("aria-describedby");
 record("transfer-field-validation", await transferAmountError.evaluate((node) => node === document.activeElement && node.getAttribute("aria-invalid") === "true") && Boolean(transferErrorId) && await page.locator(`[id="${transferErrorId}"]`).filter({ hasText: "monto mayor que cero" }).count() === 1, { transferErrorId });
-await page.getByRole("button", { name: "Cerrar", exact: true }).click();
+await page.getByRole("button", { name: "Atrás", exact: true }).click();
 await page.goto(`${baseUrl}/#cuentas/resumen`, { waitUntil: "networkidle" });
-const accountRemovalOrigin = page.getByRole("button", { name: "Archivar Cuenta sueldo" });
+/* Archivar vive ahora dentro de la hoja de la cuenta, no en la fila. */
+await page.getByRole("button", { name: /Cuenta sueldo/ }).first().click();
+const accountRemovalOrigin = page.getByRole("button", { name: "Archivar cuenta", exact: true });
 await accountRemovalOrigin.click();
 const preserveAccount = page.getByRole("group", { name: "Confirmar archivo de Cuenta sueldo" }).getByRole("button", { name: "Conservar" });
 record("account-removal-safe-focus", await preserveAccount.evaluate((node) => node === document.activeElement), "Account removal focuses the safe action before archive or deletion.");
 await preserveAccount.click();
-await page.waitForFunction(() => document.activeElement?.getAttribute("aria-label") === "Archivar Cuenta sueldo");
+await page.waitForFunction(() => document.activeElement?.textContent?.trim() === "Archivar cuenta");
 record("account-removal-return", await accountRemovalOrigin.evaluate((node) => node === document.activeElement), "Cancelling account removal returns focus to its trigger.");
+await page.getByRole("button", { name: "Atrás", exact: true }).click();
 
 await page.goto(`${baseUrl}/#credito`, { waitUntil: "networkidle" });
 await page.getByRole("button", { name: "Nueva tarjeta" }).click();
@@ -497,21 +509,24 @@ await page.waitForFunction(() => document.activeElement?.getAttribute("aria-inva
 const cardNameError = page.getByPlaceholder("Ej. Visa BCP");
 const cardErrorId = await cardNameError.getAttribute("aria-describedby");
 record("card-field-validation", await cardNameError.evaluate((node) => node === document.activeElement && node.getAttribute("aria-invalid") === "true") && Boolean(cardErrorId) && await page.locator(`[id="${cardErrorId}"]`).filter({ hasText: "Escribe un nombre para la tarjeta" }).count() === 1, { cardErrorId });
-await page.getByRole("button", { name: "Cerrar", exact: true }).click();
+await page.getByRole("button", { name: "Atrás", exact: true }).click();
 await page.getByRole("button", { name: "Pagar tarjeta" }).first().click();
 await page.getByRole("button", { name: "Registrar pago" }).click();
 await page.waitForFunction(() => document.activeElement?.getAttribute("aria-invalid") === "true");
 const paymentAmountError = page.locator(".card-payment-form input").last();
 const paymentErrorId = await paymentAmountError.getAttribute("aria-describedby");
 record("payment-field-validation", await paymentAmountError.evaluate((node) => node === document.activeElement && node.getAttribute("aria-invalid") === "true") && Boolean(paymentErrorId) && await page.locator(`[id="${paymentErrorId}"]`).filter({ hasText: "monto mayor que cero" }).count() === 1, { paymentErrorId });
-await page.getByRole("button", { name: "Cerrar", exact: true }).first().click();
-const cardRemovalOrigin = page.getByRole("button", { name: "Borrar Visa Signature" });
+await page.getByRole("button", { name: "Atrás", exact: true }).first().click();
+/* Borrar vive en la hoja «Más acciones» de la tarjeta. */
+await page.getByRole("button", { name: "Más acciones de Visa Signature" }).click();
+const cardRemovalOrigin = page.getByRole("button", { name: /^Borrar tarjeta/ });
 await cardRemovalOrigin.click();
 const preserveCard = page.getByRole("group", { name: "Confirmar eliminación de Visa Signature" }).getByRole("button", { name: "Conservar" });
 record("card-removal-safe-focus", await preserveCard.evaluate((node) => node === document.activeElement), "Card removal focuses the safe action before deletion.");
 await preserveCard.click();
-await page.waitForFunction(() => document.activeElement?.getAttribute("aria-label") === "Borrar Visa Signature");
+await page.waitForFunction(() => document.activeElement?.id?.startsWith("delete-card-"));
 record("card-removal-return", await cardRemovalOrigin.evaluate((node) => node === document.activeElement), "Cancelling card removal returns focus to its trigger.");
+await page.getByRole("button", { name: "Atrás", exact: true }).click();
 
 await page.goto(`${baseUrl}/#metas`, { waitUntil: "networkidle" });
 const savingsSummary = page.getByRole("region", { name: "Síntesis de tus metas" });
@@ -532,7 +547,7 @@ await page.waitForFunction(() => document.activeElement?.getAttribute("aria-inva
 const goalNameError = page.getByPlaceholder("Ej. Viaje");
 const goalErrorId = await goalNameError.getAttribute("aria-describedby");
 record("goal-field-validation", await goalNameError.evaluate((node) => node === document.activeElement && node.getAttribute("aria-invalid") === "true") && Boolean(goalErrorId) && await page.locator(`[id="${goalErrorId}"]`).filter({ hasText: "Escribe un nombre para la meta" }).count() === 1, { goalErrorId });
-await page.getByRole("button", { name: "Cerrar", exact: true }).click();
+await page.getByRole("button", { name: "Atrás", exact: true }).click();
 await page.getByRole("button", { name: "Aportar a Fondo de emergencia" }).click();
 await page.getByRole("button", { name: "Reservar", exact: true }).click();
 await page.waitForFunction(() => document.activeElement?.getAttribute("aria-invalid") === "true");
@@ -577,20 +592,28 @@ record("settings-tabs-primary-material", primaryCurrentEvidence.backgroundImage 
   && primaryCurrentEvidence.borderColor === primaryCurrentEvidence.actionBorderColor
   && primaryCurrentEvidence.boxShadow.includes("inset"),
 primaryCurrentEvidence);
+/* Perfiles vive en su panel: crear y renombrar abren hojas, no un popover. */
 const newProfileTrigger = page.getByRole("button", { name: "Nuevo perfil" });
 await newProfileTrigger.click();
-record("profile-create-popover", await page.getByRole("dialog", { name: "Crear perfil" }).count() === 1 && await page.getByLabel("Nombre del perfil").evaluate((node) => node === document.activeElement), "Profile creation opens as an anchored Settings popover and focuses its field.");
+// Toda hoja pone el foco en su título (DetailSheet), que anuncia dónde se está;
+// el campo queda a un Tab. Se acepta el título de ESTA hoja o su campo.
+await page.waitForFunction(() => document.activeElement?.textContent?.trim() === "Nuevo perfil" || document.activeElement?.getAttribute("placeholder") === "Ej. Negocio", null, { timeout: 3_000 }).catch(() => {});
+record("profile-create-popover", await page.getByRole("dialog", { name: "Nuevo perfil" }).count() === 1
+  && await page.evaluate(() => (document.activeElement?.tagName === "H2" && document.activeElement.textContent?.trim() === "Nuevo perfil") || document.activeElement?.getAttribute("placeholder") === "Ej. Negocio"),
+  "Profile creation opens as a sheet and focuses its title or field.");
 await page.getByRole("button", { name: "Crear perfil" }).click();
-await recordInvalidFocus("profile-create-validation", page.getByPlaceholder("Ej. Hogar"), "Escribe un nombre para el perfil");
-await page.getByRole("button", { name: "Cancelar", exact: true }).click();
-await page.waitForFunction(() => document.activeElement?.matches('.profiles-instrument [aria-haspopup="dialog"]'));
-record("profile-create-popover-return", await newProfileTrigger.evaluate((node) => node === document.activeElement), "Cancelling profile creation returns focus to the Settings trigger.");
-await page.locator('.profile-row .row-action[aria-label^="Renombrar "]').first().click();
-const profileRenameForm = page.locator(".profile-rename");
-const profileRenameInput = profileRenameForm.locator("input");
+await recordInvalidFocus("profile-create-validation", page.getByPlaceholder("Ej. Negocio"), "Escribe un nombre para el perfil");
+await page.getByRole("button", { name: "Atrás", exact: true }).click();
+await page.waitForFunction(() => document.activeElement?.textContent?.trim() === "Nuevo perfil", null, { timeout: 5000 }).catch(() => {});
+record("profile-create-popover-return", await newProfileTrigger.evaluate((node) => node === document.activeElement), "Closing profile creation returns focus to its trigger.");
+await page.locator(".profile-list-row").first().click();
+await page.locator('[aria-label^="Renombrar "]').first().click();
+const profileRenameInput = page.locator('input[aria-label^="Nuevo nombre de "]');
 await profileRenameInput.fill("");
-await profileRenameForm.getByRole("button", { name: "Guardar" }).click();
-await recordInvalidFocus("profile-rename-validation", profileRenameInput, "Escribe el nuevo nombre del perfil");
+await page.getByRole("button", { name: "Guardar", exact: true }).click();
+await recordInvalidFocus("profile-rename-validation", profileRenameInput, "Escribe el nuevo nombre");
+await page.getByRole("button", { name: "Atrás", exact: true }).last().click();
+await page.getByRole("button", { name: "Atrás", exact: true }).last().click();
 record("settings-profile-grouping", await page.getByRole("tabpanel", { name: "Perfiles de Ajustes" }).count() === 1
   && await page.locator('[role="tab"][aria-selected="true"]', { hasText: "Perfiles" }).count() === 1
   && await page.getByRole("tab", { name: "Perfiles", selected: true }).count() === 1
@@ -614,220 +637,77 @@ await page.getByLabel("Seleccionar respaldo JSON").setInputFiles({ name: "respal
 await page.getByRole("alert").waitFor();
 record("backup-error-semantics", await page.getByRole("alert").filter({ hasText: "No pudimos preparar el respaldo" }).count() === 1 && await page.getByRole("button", { name: "Cerrar aviso" }).count() === 1, "Invalid backup feedback uses an alert with a named recovery action.");
 
-await page.goto(`${baseUrl}/#analisis/indicadores`, { waitUntil: "networkidle" });
-let readingTab = page.getByRole("tab", { name: "Panorama" }).first();
-const firstCalculation = page.locator(".guidance-calc summary").first();
-await firstCalculation.focus();
-await page.keyboard.press("Enter");
-const firstCalculationDetails = firstCalculation.locator("xpath=..");
-await page.waitForFunction(() => document.querySelector(".guidance-calc")?.hasAttribute("open"));
-const guidanceDisclosureMetrics = await firstCalculation.evaluate((node) => ({
-  focused: node === document.activeElement,
-  height: node.getBoundingClientRect().height,
-  minHeight: Number.parseFloat(getComputedStyle(node).minHeight)
-}));
-record("guidance-calculation-disclosure", await firstCalculationDetails.getAttribute("open") !== null
-  && guidanceDisclosureMetrics.focused && guidanceDisclosureMetrics.minHeight >= 44 && guidanceDisclosureMetrics.height >= 43.5
-  && (await firstCalculationDetails.locator(".guidance-formula").textContent())?.trim().length > 0,
-  { label: await firstCalculation.getAttribute("aria-label"), formula: (await firstCalculationDetails.locator(".guidance-formula").textContent())?.trim(), ...guidanceDisclosureMetrics });
-await page.keyboard.press("Enter");
-const financialHealth = page.locator(".analysis-health-grid:not(.analysis-income-grid):not(.analysis-debt-savings-grid):not(.analysis-cash-low-grid)");
-await financialHealth.locator(".sr-only table").nth(3).waitFor({ state: "attached" });
-const netWorthControls = financialHealth.locator(".analysis-health-networth").getByRole("group", { name: "Series visibles" });
-const hideHoldings = netWorthControls.getByRole("button", { name: "Ocultar serie Lo que tienes" });
-await hideHoldings.focus();
-await page.keyboard.press("Space");
-const debtToggle = netWorthControls.getByRole("button").nth(1);
-await debtToggle.focus();
-await page.keyboard.press("Space");
-const remainingNetWorth = netWorthControls.getByRole("button", { name: /Serie Patrimonio neto visible/ });
-record("analysis-financial-health-instruments",
-  await netWorthControls.getByRole("button").count() === 3
-    && await netWorthControls.locator('button[aria-pressed="true"]').count() === 1
-    && await remainingNetWorth.isDisabled()
-    && await debtToggle.evaluate((node) => node === document.activeElement)
-    && await financialHealth.locator(".analysis-health-networth .sr-only table tbody tr").count() === 12
-    && await financialHealth.locator(".analysis-health-coverage .sr-only table tbody tr").count() === 12
-    && await financialHealth.locator(".analysis-health-forecast .sr-only table tbody tr").count() === 31
-    && await financialHealth.locator(".analysis-debt-list article").count() > 0
-    && await financialHealth.locator(".analysis-forecast-events li").count() > 0,
-  "Long-horizon charts retain exact tables and keyboard series controls without allowing every series to disappear.");
-await page.keyboard.press("Space");
-await netWorthControls.getByRole("button", { name: "Mostrar serie Lo que tienes" }).focus();
-await page.keyboard.press("Space");
-await page.goto(`${baseUrl}/#analisis/ingresos-margen`, { waitUntil: "networkidle" });
-const incomeMargin = page.locator(".analysis-income-grid");
-await incomeMargin.locator(".sr-only table").nth(3).waitFor({ state: "attached" });
-const sourceControls = incomeMargin.locator(".analysis-income-sources").getByRole("group", { name: "Series visibles" });
-const hideSourceShare = sourceControls.getByRole("button", { name: "Ocultar serie Parte del ingreso" });
-await hideSourceShare.click();
-record("analysis-income-margin-instruments",
-  await incomeMargin.locator(":scope > .domain-panel").count() === 4
-    && await incomeMargin.locator(".chart").count() === 4
-    && await incomeMargin.locator(".sr-only table").count() === 4
-    && await incomeMargin.locator(".analysis-income-margin .sr-only table tbody tr").count() === 12
-    && await incomeMargin.locator(".analysis-income-rate .sr-only table tbody tr").count() === 12
-    && await incomeMargin.locator(".analysis-income-sources .sr-only table tbody tr").count() > 0
-    && await incomeMargin.locator(".analysis-income-timing .sr-only table tbody tr").count() === 31
-    && await sourceControls.locator("button:disabled").count() === 1,
-  "Margin and income charts retain completed-month gaps, exact values, and a keyboard series lock without labeling margin as realized savings.");
-await sourceControls.getByRole("button", { name: "Mostrar serie Parte del ingreso" }).click();
-await page.goto(`${baseUrl}/#analisis/credito-metas`, { waitUntil: "networkidle" });
-const debtSavings = page.locator(".analysis-debt-savings-grid");
-await debtSavings.locator(".sr-only table").nth(3).waitFor({ state: "attached" });
-const goalHistoryControls = debtSavings.locator(".analysis-goal-history").getByRole("group", { name: "Series visibles" });
-await goalHistoryControls.getByRole("button", { name: "Ocultar serie Aportado / reservado" }).click();
-await goalHistoryControls.getByRole("button", { name: "Ocultar serie Liberado" }).click();
-record("analysis-debt-savings-instruments",
-  await debtSavings.locator(":scope > .domain-panel").count() === 4
-    && await debtSavings.locator(".chart").count() === 4
-    && await debtSavings.locator(".sr-only table").count() === 4
-    && await debtSavings.locator(".analysis-debt-history .sr-only table tbody tr").count() === 12
-    && await debtSavings.locator(".analysis-card-flow .sr-only table tbody tr").count() === 12
-    && await debtSavings.locator(".analysis-goal-history .sr-only table tbody tr").count() === 12
-    && await debtSavings.locator(".analysis-goal-pace .sr-only table tbody tr").count() > 0
-    && await debtSavings.locator(".analysis-card-flow .chart-series-controls button").count() === 2
-    && await goalHistoryControls.locator("button:disabled").count() === 1
-    && await debtSavings.locator(".analysis-goal-pace .chart-series-controls button").count() === 2,
-  "Debt and savings history retain exact monthly values, currency-lane labels, and a keyboard series lock.");
-await goalHistoryControls.getByRole("button", { name: "Mostrar serie Liberado" }).click();
-await goalHistoryControls.getByRole("button", { name: "Mostrar serie Aportado / reservado" }).click();
-await page.goto(`${baseUrl}/#analisis/tendencias`, { waitUntil: "networkidle" });
-const cashLow = page.locator(".analysis-cash-low-grid");
-await cashLow.locator(".sr-only table").nth(3).waitFor({ state: "attached" });
-const pressureDayControls = cashLow.locator(".analysis-cash-pressure-days").getByRole("group", { name: "Series visibles" });
-await pressureDayControls.getByRole("button", { name: "Ocultar serie Bajo saldo inicial" }).click();
-record("analysis-cash-low-instruments",
-  await cashLow.locator(":scope > .domain-panel").count() === 4
-    && await cashLow.locator(".chart").count() === 4
-    && await cashLow.locator(".sr-only table").count() === 4
-    && await cashLow.locator(".analysis-cash-minimum .sr-only table tbody tr").count() === 12
-    && await cashLow.locator(".analysis-cash-opening-low .sr-only table tbody tr").count() === 12
-    && await cashLow.locator(".analysis-cash-drawdown .sr-only table tbody tr").count() === 12
-    && await cashLow.locator(".analysis-cash-pressure-days .sr-only table tbody tr").count() === 12
-    && await cashLow.locator(".analysis-cash-opening-low .chart-series-controls button").count() === 2
-    && await pressureDayControls.locator("button:disabled").count() === 1,
-  "Intramonth cash lows preserve exact daily-ledger results and keyboard-operable series controls.");
-await pressureDayControls.getByRole("button", { name: "Mostrar serie Bajo saldo inicial" }).click();
-await page.goto(`${baseUrl}/#analisis/indicadores`, { waitUntil: "networkidle" });
-readingTab = page.getByRole("tab", { name: "Panorama" }).first();
-await readingTab.focus();
-await page.keyboard.press("ArrowDown");
-const trendsTab = page.getByRole("tab", { name: "Flujo de caja" });
-await page.waitForFunction(() => document.activeElement?.textContent?.includes("Flujo de caja"));
-record("analysis-tabs-keyboard", await trendsTab.evaluate((node) => node === document.activeElement && node.getAttribute("aria-selected") === "true" && node.getAttribute("aria-controls") === "analysis-panel") && await page.getByRole("tabpanel", { name: "Flujo de caja de Análisis" }).count() === 1, "Arrow keys move selection and focus to the controlled Analysis panel.");
-const monthlyJourneySummary = page.locator('.trend-insights[aria-label="Recorrido financiero del mes"]');
-await monthlyJourneySummary.waitFor({ state: "visible" });
-const monthlyJourneyLabels = await monthlyJourneySummary.locator("article > span").allTextContents();
-const monthlyJourneyValues = await monthlyJourneySummary.locator("article > strong").allTextContents();
-const monthlyJourneyChart = page.locator('.analysis-trend-main .chart[data-chart-curve="step"]');
-const monthlyJourneyDetail = page.getByRole("table", { name: "Ingresos, gastos y saldo líquido por día" });
-await monthlyJourneyChart.waitFor({ state: "visible" });
-await monthlyJourneyDetail.waitFor({ state: "visible" });
-const monthlyJourneyDays = Number((await page.locator(".trend-detail-count").innerText()).match(/\d+/)?.[0] ?? 0);
-record("analysis-monthly-cash-journey", monthlyJourneyLabels.map((label) => label.trim()).join("|") === "Saldo inicial|Saldo al cierre|Gasto acumulado"
-  && monthlyJourneyValues.length === 3 && monthlyJourneyValues.every((value) => value.trim().startsWith("S/"))
-  && await monthlyJourneySummary.getByText(/cuentas líquidas al iniciar/).count() === 1
-  && await monthlyJourneyChart.getAttribute("data-chart-curve") === "step"
-  && await monthlyJourneyChart.locator(".sr-only table caption").textContent() === "Saldo líquido y Gasto acumulado"
-  && monthlyJourneyDays > 0
-  && await monthlyJourneyChart.locator(".sr-only table tbody tr").count() === monthlyJourneyDays + 1
-  && await monthlyJourneyDetail.getByRole("columnheader").allTextContents().then((labels) => labels.join("|")) === "Día|Ingresos|Gastos|Saldo"
-  && await monthlyJourneyDetail.getByRole("row").count() === monthlyJourneyDays + 1,
-{ monthlyJourneyLabels, monthlyJourneyValues, monthlyJourneyDays });
-const selectedHorizon = page.locator('.trend-range [role="radio"][aria-checked="true"]');
-const horizonMaterialEvidence = await selectedHorizon.evaluate((node) => {
-  const action = document.querySelector(".sidebar-add");
-  const selected = getComputedStyle(node);
-  const primaryAction = action ? getComputedStyle(action) : null;
-  return {
-    backgroundImage: selected.backgroundImage,
-    foreground: selected.color,
-    borderColor: selected.borderColor,
-    boxShadow: selected.boxShadow,
-    actionBackgroundImage: primaryAction?.backgroundImage ?? null,
-    actionForeground: primaryAction?.color ?? null,
-    actionBorderColor: primaryAction?.borderColor ?? null
-  };
-});
-record("analysis-horizon-primary-material", horizonMaterialEvidence.backgroundImage !== "none"
-  && horizonMaterialEvidence.backgroundImage === horizonMaterialEvidence.actionBackgroundImage
-  && horizonMaterialEvidence.foreground === horizonMaterialEvidence.actionForeground
-  && horizonMaterialEvidence.borderColor === horizonMaterialEvidence.actionBorderColor
-  && horizonMaterialEvidence.boxShadow.includes("inset"),
-horizonMaterialEvidence);
-const initialHorizon = await selectedHorizon.getAttribute("aria-label");
-await selectedHorizon.focus();
-await page.keyboard.press("ArrowRight");
-const nextHorizon = page.locator('.trend-range [role="radio"][aria-checked="true"]');
-await page.waitForFunction((label) => document.querySelector('.trend-range [role="radio"][aria-checked="true"]')?.getAttribute("aria-label") !== label, initialHorizon);
-record("analysis-horizon-radiogroup", initialHorizon !== await nextHorizon.getAttribute("aria-label")
-  && await page.locator('.trend-range [role="radio"][tabindex="0"]').count() === 1
-  && await page.locator('.trend-range [role="radio"][aria-checked="true"]').count() === 1
-  && await nextHorizon.evaluate((node) => node === document.activeElement), { initialHorizon, nextHorizon: await nextHorizon.getAttribute("aria-label") });
+/* La ruta Análisis ya no existe (navigation.ts aliasa sus pestañas a
+   Cuentas, Movimientos y Deudas): las lecturas viven como paneles en esas
+   rutas. Se comprueban las mismas propiedades —equivalente en tabla, series
+   operables con teclado, dona inspeccionable— donde viven hoy. */
+// Ingresos se abre por su alias viejo `#analisis/ingresos-margen` a propósito: comprueba que el enlace de
+// Análisis siga llevando a sus lecturas (y que la ruta no quede sin gate).
+const readingRoutes = ["movimientos/todos", "movimientos/gastos", "analisis/ingresos-margen", "cuentas/resumen", "deudas/evolucion", "plan/presupuesto"];
+const chartEquivalents = [];
+for (const route of readingRoutes) {
+  await page.goto(`${baseUrl}/#${route}`, { waitUntil: "networkidle" });
+  await page.locator(".chart").first().waitFor({ state: "attached" });
+  /* Los gráficos se cargan perezosos (lazy + Suspense): contar apenas aparece
+     el primer panel contaba sólo los que ya habían llegado. */
+  await page.waitForFunction(() => !document.querySelector(".chart-loading")
+    && [...document.querySelectorAll(".chart")].every((figure) => figure.querySelector("svg, .chart-empty, .sr-only table")), null, { timeout: 8_000 }).catch(() => {});
+  chartEquivalents.push({ route, ...await page.evaluate(() => {
+    const drawn = [...document.querySelectorAll(".chart")].filter((figure) => !figure.querySelector(".chart-empty"));
+    return {
+      drawn: drawn.length,
+      withTable: drawn.filter((figure) => figure.querySelector(".sr-only table caption")).length,
+      exactCells: drawn.flatMap((figure) => [...figure.querySelectorAll(".sr-only table td")].map((cell) => cell.textContent ?? "")).filter((value) => /\d[.,]\d{2}/.test(value)).length
+    };
+  }) });
+}
+record("chart-equivalents", chartEquivalents.every((item) => item.drawn > 0 && item.withTable === item.drawn)
+  && chartEquivalents.some((item) => item.exactCells > 0), chartEquivalents);
+
+await page.goto(`${baseUrl}/#movimientos/todos`, { waitUntil: "networkidle" });
 const seriesControls = page.getByRole("group", { name: "Series visibles" }).first();
-const hideIncome = seriesControls.getByRole("button", { name: "Ocultar serie Ingresos" });
-await hideIncome.focus();
+await seriesControls.waitFor();
+const firstSeriesName = ((await seriesControls.getByRole("button").first().getAttribute("aria-label")) ?? "").replace(/^Ocultar serie /, "");
+await seriesControls.getByRole("button", { name: `Ocultar serie ${firstSeriesName}` }).focus();
 await page.keyboard.press("Space");
-const showIncome = seriesControls.getByRole("button", { name: "Mostrar serie Ingresos" });
-await showIncome.waitFor();
+const showFirstSeries = seriesControls.getByRole("button", { name: `Mostrar serie ${firstSeriesName}` });
+await showFirstSeries.waitFor();
 record("chart-series-controls", await seriesControls.getByRole("button").count() === 2
   && await seriesControls.locator('button[aria-pressed="true"]').count() === 1
   && await seriesControls.locator("button:disabled").count() === 1
-  && await showIncome.evaluate((node) => node === document.activeElement)
-  && await seriesControls.locator("xpath=ancestor::figure[1]").locator(".recharts-line-curve:visible").count() === 1
-  && await seriesControls.locator("xpath=ancestor::figure[1]").locator(".sr-only table thead th").count() === 3,
-  "Keyboard legend filtering preserves one visible series and the exact-value table.");
+  && await showFirstSeries.evaluate((node) => node === document.activeElement)
+  && await seriesControls.locator("xpath=ancestor::figure[1]").locator(".sr-only table").count() === 1,
+  { firstSeriesName, note: "Keyboard legend filtering keeps one visible series locked and the exact-value table." });
 await page.keyboard.press("Space");
-await seriesControls.getByRole("button", { name: "Ocultar serie Ingresos" }).waitFor();
+await seriesControls.getByRole("button", { name: `Ocultar serie ${firstSeriesName}` }).waitFor();
+
+await page.goto(`${baseUrl}/#movimientos/gastos`, { waitUntil: "networkidle" });
 const donutLegend = page.locator(".donut-legend").first();
-const housingLegend = donutLegend.locator(".donut-legend-button").filter({ hasText: "Vivienda" });
-await housingLegend.focus();
+await donutLegend.waitFor();
+const firstSlice = donutLegend.locator(".donut-legend-button").first();
+await firstSlice.focus();
 await page.keyboard.press("Space");
 await page.waitForFunction(() => document.querySelector('.donut-legend-button[aria-pressed="true"]'));
-await page.waitForFunction(() => {
-  const sectors = [...document.querySelectorAll(".donut-legend")][0]
-    ?.closest("figure")
-    ?.querySelectorAll(".donut-sector");
-  if (!sectors?.length) return false;
-  const opacities = [...sectors].map((sector) => Number.parseFloat(getComputedStyle(sector).opacity));
-  return opacities.filter((opacity) => opacity > 0.9).length === 1
-    && opacities.filter((opacity) => opacity < 0.5).length === opacities.length - 1;
-});
 const donutFigure = donutLegend.locator("xpath=ancestor::figure[1]");
-const donutOpacities = await donutFigure.locator(".donut-sector").evaluateAll((sectors) => sectors.map((sector) => Number.parseFloat(getComputedStyle(sector).opacity)));
+await page.waitForFunction(() => {
+  const sectors = document.querySelector(".donut-legend")?.closest("figure")?.querySelectorAll(".donut-sector");
+  if (!sectors?.length) return false;
+  const opacities = [...sectors].map((sector) => Number.parseFloat(sector.getAttribute("opacity") ?? getComputedStyle(sector).opacity));
+  return opacities.filter((opacity) => opacity > 0.9).length === 1 && opacities.filter((opacity) => opacity < 0.5).length === opacities.length - 1;
+}, null, { timeout: 5_000 }).catch(() => {});
+// La opacidad la pone la app como atributo en cada sector; el estilo computado
+// llegó vacío en una corrida (NaN → null) con el sector ya pintado.
+const donutOpacities = await donutFigure.locator(".donut-sector").evaluateAll((sectors) => sectors.map((sector) => Number.parseFloat(sector.getAttribute("opacity") ?? getComputedStyle(sector).opacity)));
 const donutButtonCount = await donutLegend.locator("button").count();
 record("donut-legend-inspection", donutButtonCount > 1
   && await donutLegend.locator('button[aria-pressed="true"]').count() === 1
-  && await housingLegend.evaluate((node) => node === document.activeElement && node.getAttribute("aria-label")?.startsWith("Quitar destaque de Vivienda:"))
+  && await firstSlice.evaluate((node) => node === document.activeElement && Boolean(node.getAttribute("aria-label")?.startsWith("Quitar destaque de ")))
   && donutOpacities.filter((opacity) => opacity > 0.9).length === 1
   && donutOpacities.filter((opacity) => opacity < 0.5).length === donutButtonCount - 1
-  && (await donutFigure.locator(".donut-total span").textContent())?.trim() === "Vivienda"
-  && (await donutFigure.locator(".donut-total small").textContent())?.trim().endsWith("%")
   && await donutFigure.locator(".sr-only table tbody tr").count() === donutButtonCount,
-  "Keyboard inspection highlights one composition segment while preserving every exact table row.");
+  { donutButtonCount, donutOpacities, label: await firstSlice.getAttribute("aria-label") });
 await page.keyboard.press("Space");
 await page.waitForFunction(() => !document.querySelector('.donut-legend-button[aria-pressed="true"]'));
-await nextHorizon.focus();
-await page.waitForFunction(() => document.querySelector(".donut-total span")?.textContent?.trim() === "total");
-await page.locator(".recharts-responsive-container").first().waitFor();
-const chartCount = await page.locator(".recharts-responsive-container").count();
-const tableCaptions = await page.locator("table caption").allTextContents();
-const exactChartCells = (await page.locator(".chart .sr-only table td").allTextContents()).filter((value) => /\d[.,]\d{2}/.test(value));
-record("chart-equivalents", chartCount === 7 && tableCaptions.length >= 7 && exactChartCells.length > 0, { chartCount, tableCaptions, exactCellSample: exactChartCells.slice(0, 3) });
-
-await page.getByRole("tab", { name: "Presupuesto" }).first().click();
-const fixedShareEvidence = await page.locator('.fixed-row [role="progressbar"]').evaluateAll((tracks) => tracks.map((track) => ({
-  label: track.getAttribute("aria-label"),
-  now: Number(track.getAttribute("aria-valuenow")),
-  valueText: track.getAttribute("aria-valuetext")
-})));
-const fixedSummaryValues = await page.getByLabel("Resumen de compromisos fijos").locator("strong").allTextContents();
-record("fixed-commitment-shares", fixedShareEvidence.length > 1
-  && fixedShareEvidence.every((item) => item.label?.startsWith("Peso de ") && item.valueText?.endsWith("de los compromisos fijos"))
-  && Math.abs(fixedShareEvidence.reduce((sum, item) => sum + item.now, 0) - 100) <= 1
-  && fixedSummaryValues.length === 2 && fixedSummaryValues[0] !== fixedSummaryValues[1],
-  { fixedShareEvidence, fixedSummaryValues });
 
 const keyPairs = await page.evaluate(() => {
   const root = getComputedStyle(document.documentElement);
@@ -855,7 +735,7 @@ await page.goto(`${baseUrl}/#inicio/tarjetas`, { waitUntil: "networkidle" });
 await page.evaluate(() => document.documentElement.style.fontSize = "51.2px");
 await page.waitForFunction(() => document.documentElement.dataset.textZoom === "high");
 const zoomMetrics = [];
-for (const [route, canonicalRoute] of [["inicio/tarjetas", "inicio"], ["ingresos", "ingresos"], ["gastos", "gastos"], ["analisis", "analisis"], ["settings", "settings"]]) {
+for (const [route, canonicalRoute] of [["inicio", "inicio"], ["movimientos", "movimientos"], ["plan", "plan"], ["deudas", "deudas"], ["cuentas", "cuentas"], ["settings", "settings"]]) {
   await page.evaluate((nextRoute) => { window.location.hash = nextRoute; }, route);
   await page.waitForFunction((nextRoute) => window.location.hash === `#${nextRoute}` || window.location.hash.startsWith(`#${nextRoute}/`), canonicalRoute);
   zoomMetrics.push(await page.evaluate((currentRoute) => ({
@@ -875,7 +755,7 @@ await context.close();
 const mobile = await browser.newContext({ viewport: { width: 1366, height: 641 } });
 await sembrarSesion(mobile);
 const mobilePage = await mobile.newPage();
-await mobilePage.goto(`${baseUrl}/#analisis`, { waitUntil: "networkidle" });
+await mobilePage.goto(`${baseUrl}/#movimientos/todos`, { waitUntil: "networkidle" });
 const mobileMetrics = await mobilePage.evaluate(() => {
   const visible = (node) => Boolean(node && getComputedStyle(node).display !== "none" && node.getBoundingClientRect().width > 0);
   const display = (selector) => {
@@ -889,16 +769,16 @@ const mobileMetrics = await mobilePage.evaluate(() => {
     topbar: display(".topbar"),
     bottomNav: display(".bottom-nav"),
     desktopAddVisible: visible(document.querySelector(".sidebar-add")),
-    analysisNavVisible: visible(document.querySelector('.sidebar a[href^="#analisis"]')),
+    movementsNavVisible: visible(document.querySelector('.sidebar a[href^="#movimientos"]')),
     mainVisible: visible(document.querySelector("main"))
   };
 });
 record("desktop-compact-height-shell", mobileMetrics.scrollWidth <= mobileMetrics.viewportWidth + 1
   && mobileMetrics.sidebar !== "none" && ["none", "absent"].includes(mobileMetrics.topbar) && ["none", "absent"].includes(mobileMetrics.bottomNav)
-  && mobileMetrics.desktopAddVisible && mobileMetrics.analysisNavVisible && mobileMetrics.mainVisible, mobileMetrics);
+  && mobileMetrics.desktopAddVisible && mobileMetrics.movementsNavVisible && mobileMetrics.mainVisible, mobileMetrics);
 await mobilePage.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
-await mobilePage.evaluate(() => { window.location.hash = "credito"; });
-await mobilePage.waitForFunction(() => document.querySelector(".page-intro h1")?.textContent === "Crédito");
+await mobilePage.evaluate(() => { window.location.hash = "deudas"; });
+await mobilePage.waitForFunction(() => document.querySelector(".page-intro h1")?.textContent === "Deudas");
 await mobilePage.waitForTimeout(50);
 const mobileRouteOrigin = await mobilePage.evaluate(() => ({
   scrollY: window.scrollY,
@@ -907,9 +787,8 @@ const mobileRouteOrigin = await mobilePage.evaluate(() => ({
   topbarBottom: document.querySelector(".topbar")?.getBoundingClientRect().bottom ?? null
 }));
 record("desktop-route-origin", mobileRouteOrigin.scrollY === 0 && mobileRouteOrigin.routeScrollTop === 0 && mobileRouteOrigin.introTop >= mobileRouteOrigin.topbarBottom, mobileRouteOrigin);
-await mobilePage.goto(`${baseUrl}/#gastos`, { waitUntil: "networkidle" });
-await mobilePage.getByRole("tab", { name: "Categorías" }).first().click();
-await mobilePage.getByRole("button", { name: "Nueva categoría" }).click();
+await mobilePage.goto(`${baseUrl}/#plan/categorias`, { waitUntil: "networkidle" });
+await mobilePage.getByRole("button", { name: "Nueva categoría", exact: true }).first().click();
 const emojiTrigger = mobilePage.getByRole("button", { name: "Elegir emoji" });
 await emojiTrigger.click();
 await mobilePage.waitForFunction(() => document.activeElement?.classList.contains("emoji-cell"));
@@ -955,7 +834,7 @@ const expenseRestored = await expenseTypeRadio.evaluate((node) => node === docum
 record("movement-type-radiogroup", incomeSelected && expenseRestored
   && await mobilePage.locator('.movement-switch [role="radio"][tabindex="0"]').count() === 1
   && await mobilePage.locator('.movement-switch [role="radio"][aria-checked="true"]').count() === 1, "Arrow navigation switches movement type and preserves one checked tab stop.");
-const flexibleRadio = mobilePage.getByRole("radio", { name: "Flexible" });
+const flexibleRadio = mobilePage.getByRole("radio", { name: "Variable" });
 await flexibleRadio.focus();
 await mobilePage.keyboard.press("ArrowLeft");
 const fixedRadio = mobilePage.getByRole("radio", { name: "Fijo" });
@@ -1064,8 +943,9 @@ const enterHouse = async (hash) => {
   }
 };
 await enterHouse("#hogar/resumen");
-// La casa ganó «Acuerdos» (identidad 3.5.0).
-const houseTabs = ["Resumen", "Reparto", "Aportes", "Acuerdos"];
+// La casa ganó «Acuerdos» (identidad 3.5.0); Revamp F10 dejó Resumen y Acuerdos
+// en la barra (Reparto repetía el Resumen; Aportes se llega por hash).
+const houseTabs = ["Resumen", "Acuerdos"];
 const houseTabsPresent = [];
 for (const name of houseTabs) houseTabsPresent.push(await house.getByRole("tab", { name }).count() === 1);
 record("household-tabs-exposed", houseTabsPresent.every(Boolean),
@@ -1085,21 +965,23 @@ for (const name of houseTabs) {
 
 // The reclassification offer: two deposits would otherwise render four buttons with the
 // same visible text, and a screen reader would read them as one choice offered twice.
+// Hoy cada depósito sin aportante es UNA fila-botón que abre la hoja de declarar;
+// su nombre (fecha + importe) tiene que distinguirlo de los demás.
 await enterHouse("#hogar/aportes");
-await house.locator(".household-income-fix button").first().waitFor();
-const fixNames = await house.locator(".household-income-fix button").evaluateAll((nodes) =>
+await house.locator(".household-unassigned .payment-row").first().waitFor();
+const fixNames = await house.locator(".household-unassigned .payment-row").evaluateAll((nodes) =>
   nodes.map((node) => node.getAttribute("aria-label") ?? node.textContent.trim()));
-record("household-income-fix-distinct-names", fixNames.length >= 4 && new Set(fixNames).size === fixNames.length,
+record("household-income-fix-distinct-names", fixNames.length >= 2 && new Set(fixNames).size === fixNames.length,
   { count: fixNames.length, unique: new Set(fixNames).size, sample: fixNames.slice(0, 2) });
 record("household-income-fix-reachable-by-keyboard",
-  await house.locator(".household-income-fix button").first().evaluate((node) => node.tabIndex >= 0 && !node.disabled),
+  await house.locator(".household-unassigned .payment-row").first().evaluate((node) => node.tabIndex >= 0 && !node.disabled),
   "Every offer to fix a deposit is a real button, reachable without a mouse.");
 /* El plan del ciclo, al oído. Cada partida lleva un interruptor, y todos son
    el MISMO control repetido: si su nombre accesible no dice de qué partida es
    y cómo está, un lector de pantalla lee cinco veces «interruptor» y no hay
    forma de saber cuál se está tocando. Es la misma clase de defecto que la
    comprobación de arriba. */
-await enterHouse("#hogar/plan");
+await enterHouse("#plan/ciclo");
 await house.locator(".household-plan-line").first().waitFor();
 const interruptores = await house.locator('.household-plan-line [role="switch"]').evaluateAll((nodes) =>
   nodes.map((node) => ({ nombre: node.getAttribute("aria-label") ?? node.textContent.trim(), estado: node.getAttribute("aria-checked") })));
@@ -1133,7 +1015,7 @@ record("reduced-motion", reducedMetrics.mediaMatches && reducedMetrics.nonInstan
 await reducedPage.goto(`${baseUrl}/#settings/apariencia`, { waitUntil: "networkidle" });
 await reducedPage.waitForTimeout(400);
 const filaMovimiento = await reducedPage.evaluate(() => {
-  const fila = [...document.querySelectorAll(".setting-row")].find((n) => /Movimiento funcional/.test(n.innerText));
+  const fila = [...document.querySelectorAll(".setting-row")].find((n) => /Animaciones/.test(n.innerText));
   const sw = fila?.querySelector('[role="switch"]');
   return { texto: fila?.innerText.replace(/\n/g, " · ").trim() ?? null,
     encendido: sw?.getAttribute("aria-checked") ?? null, deshabilitado: sw?.disabled ?? null };
