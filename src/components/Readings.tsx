@@ -634,7 +634,7 @@ const GRAINS: Array<{ value: Grain; label: string }> = [
  * gastos pueden ser barras hacia abajo y los ingresos hacia arriba, algo más
  * creativo»). La línea del cero parte el gráfico; encima, lo que entró;
  * debajo, lo que salió; y un punto por periodo marca el neto, unido por una
- * línea discontinua. Tocar una columna deja sus cifras escritas debajo —la
+ * línea continua (24-sep: discontinua se leía como proyección). Tocar una columna deja sus cifras escritas debajo —la
  * cifra nunca depende sólo de la altura de una barra—. SVG propio: no pide
  * ninguna dependencia. */
 interface DivergingNames { up: string; down: string; net: string }
@@ -655,14 +655,17 @@ function DivergingBars({ series, currency, names = FLOW_NAMES, pickerLabel = "El
   const upScale = maxIn ? (plot * upShare) / maxIn : 0;
   const downScale = maxOut ? (plot * (1 - upShare)) / maxOut : 0;
   const slot = W / Math.max(1, series.length);
-  const barW = Math.min(30, slot * 0.56);
+  // Skill dataviz: barra ≤24 px, extremo redondeado de 4 px, y 1 px de aire a
+  // cada lado del cero para que ingreso y gasto no se toquen (hueco de 2 px).
+  const barW = Math.min(24, slot * 0.56);
+  const gap = 1;
   const f = (major: number) => formatMoney(Math.round(major * 100), currency);
   const short = (major: number) => major >= 1000 ? `${(major / 1000).toLocaleString("es-PE", { maximumFractionDigits: 1 })} mil` : Math.round(major).toLocaleString("es-PE");
   const netY = (net: number) => (net >= 0 ? zero - net * upScale : zero - net * downScale);
   const cx = (i: number) => slot * i + slot / 2;
-  const r = Math.min(6, barW / 2);
-  const up = (x: number, h: number) => h <= 0 ? "" : `M${x} ${zero} V${zero - h + r} Q${x} ${zero - h} ${x + r} ${zero - h} H${x + barW - r} Q${x + barW} ${zero - h} ${x + barW} ${zero - h + r} V${zero} Z`;
-  const down = (x: number, h: number) => h <= 0 ? "" : `M${x} ${zero} V${zero + h - r} Q${x} ${zero + h} ${x + r} ${zero + h} H${x + barW - r} Q${x + barW} ${zero + h} ${x + barW} ${zero + h - r} V${zero} Z`;
+  const r = Math.min(4, barW / 2);
+  const up = (x: number, h: number) => h <= gap ? "" : `M${x} ${zero - gap} V${zero - h + r} Q${x} ${zero - h} ${x + r} ${zero - h} H${x + barW - r} Q${x + barW} ${zero - h} ${x + barW} ${zero - h + r} V${zero - gap} Z`;
+  const down = (x: number, h: number) => h <= gap ? "" : `M${x} ${zero + gap} V${zero + h - r} Q${x} ${zero + h} ${x + r} ${zero + h} H${x + barW - r} Q${x + barW} ${zero + h} ${x + barW} ${zero + h - r} V${zero + gap} Z`;
   const active = series.map((p, i) => ({ p, i })).filter(({ p }) => p.income || p.expense);
   const netPath = active.map(({ p, i }, k) => `${k ? "L" : "M"}${cx(i).toFixed(1)} ${netY(p.income - p.expense).toFixed(1)}`).join(" ");
   const sel = series[selected];
@@ -673,22 +676,20 @@ function DivergingBars({ series, currency, names = FLOW_NAMES, pickerLabel = "El
         <span className="is-in">{names.up}</span><span className="is-out">{names.down}</span><span className="is-net">{names.net}</span>
       </div>
       <svg className="diverging-svg" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`${names.up} hacia arriba y ${names.down.toLowerCase()} hacia abajo por periodo. ${series.map((p) => `${p.detail}: ${names.up.toLowerCase()} ${f(p.income)}, ${names.down.toLowerCase()} ${f(p.expense)}`).join("; ")}.`}>
-        <defs>
-          <linearGradient id="dv-in" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="var(--color-data-income)" /><stop offset="1" stopColor="var(--color-data-income)" stopOpacity=".55" /></linearGradient>
-          <linearGradient id="dv-out" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="var(--color-data-outflow)" stopOpacity=".55" /><stop offset="1" stopColor="var(--color-data-outflow)" /></linearGradient>
-        </defs>
         {series.map((p, i) => (
           <g key={p.label} className={`diverging-col ${i === selected ? "is-selected" : ""}`} onClick={() => setPicked(i)}>
             <rect className="diverging-hit" x={slot * i + 2} y={top - 16} width={slot - 4} height={plot + 16} rx="8" />
-            <path className="diverging-bar is-in" d={up(cx(i) - barW / 2, p.income * upScale)} fill="url(#dv-in)" />
-            <path className="diverging-bar is-out" d={down(cx(i) - barW / 2, p.expense * downScale)} fill="url(#dv-out)" />
-            {p.income > 0 && <text className="diverging-value" x={cx(i)} y={zero - p.income * upScale - 10} textAnchor="middle">{short(p.income)}</text>}
-            {p.expense > 0 && <text className="diverging-value" x={cx(i)} y={zero + p.expense * downScale + 18} textAnchor="middle">{short(p.expense)}</text>}
+            <path className="diverging-bar is-in" d={up(cx(i) - barW / 2, p.income * upScale)} fill="var(--color-data-income)" />
+            <path className="diverging-bar is-out" d={down(cx(i) - barW / 2, p.expense * downScale)} fill="var(--color-data-outflow)" />
+            {/* La cifra sólo en la columna elegida: un número sobre cada barra
+                no se lee, y la lectura de abajo ya las da todas. */}
+            {i === selected && p.income > 0 && <text className="diverging-value" x={cx(i)} y={zero - p.income * upScale - 10} textAnchor="middle">{short(p.income)}</text>}
+            {i === selected && p.expense > 0 && <text className="diverging-value" x={cx(i)} y={zero + p.expense * downScale + 18} textAnchor="middle">{short(p.expense)}</text>}
           </g>
         ))}
         <line className="diverging-zero" x1="0" x2={W} y1={zero} y2={zero} />
         {active.length > 1 && <path className="diverging-net" d={netPath} />}
-        {active.map(({ p, i }) => <circle key={p.label} className={`diverging-dot ${i === selected ? "is-selected" : ""}`} cx={cx(i)} cy={netY(p.income - p.expense)} r={i === selected ? 4.5 : 3.2} />)}
+        {active.map(({ p, i }) => <circle key={p.label} className={`diverging-dot ${i === selected ? "is-selected" : ""}`} cx={cx(i)} cy={netY(p.income - p.expense)} r={i === selected ? 5 : 4} />)}
       </svg>
       <div className="diverging-picker" role="radiogroup" aria-label={pickerLabel}>
         {series.map((p, i) => (
