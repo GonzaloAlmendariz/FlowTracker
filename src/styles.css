@@ -6000,6 +6000,11 @@ html[data-text-zoom="high"] .dialog-actions > span { grid-column: 1; }
 /* Movimientos — filtros como chips; sólo los que filtran algo. */
 .movement-chips { display: flex; gap: var(--space-2); margin: var(--space-3) 0; overflow-x: auto; scrollbar-width: none; }
 .movement-chips::-webkit-scrollbar { display: none; }
+/* Movimientos: alcance (ciclo / historial) y filtros finos plegados. */
+.movement-scope { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin: var(--space-3) 0 0; }
+.movement-scope .movement-chips { margin: 0; }
+.movement-filters { margin-top: var(--space-3); padding: var(--space-3); display: grid; grid-template-columns: repeat(auto-fit, minmax(calc(var(--space-10) * 2.5), 1fr)); gap: var(--space-3); align-items: start; border: 1px solid var(--color-line-subtle); border-radius: var(--radius-control); background: var(--color-surface-canvas); }
+.movement-filters-clear { justify-self: start; }
 .chip { flex: 0 0 auto; min-height: var(--kit-action-visual); padding: 0 var(--space-3); border: 1px solid var(--color-line-subtle); border-radius: var(--radius-round); background: transparent; color: var(--color-ink-muted); font: 600 var(--text-foot) var(--font-display); white-space: nowrap; cursor: pointer; }
 .chip.is-on { border-color: color-mix(in srgb, var(--color-accent-olive) 34%, transparent); background: var(--color-surface-olive-tint); color: var(--color-ink-primary); }
 .plan-stack { display: grid; gap: var(--space-7); }
