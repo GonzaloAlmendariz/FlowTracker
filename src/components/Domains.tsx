@@ -1293,12 +1293,20 @@ function CreditCardRow({ doc, card }: { doc: ProfileDocument; card: ReturnType<t
             <ul className="opening-plan-list field-wide">
               {planes.map((plan) => (
                 <li key={plan.id}>
-                  <span><strong>{plan.label}</strong> · {plan.count} × {formatMoney(plan.amountMinor, plan.currency)} · total {formatMoney(plan.amountMinor * plan.count, plan.currency)}</span>
+                  <span><strong>{plan.label}</strong> · {plan.count} × {formatMoney(plan.amountMinor, plan.currency)} · total {formatMoney(plan.amountMinor * plan.count, plan.currency)}{plan.forHousehold ? ` · de la casa (${plan.forHousehold.categoryLabel})` : ""}</span>
                   <button type="button" className="row-action danger" aria-label={`Quitar ${plan.label}`}
                     onClick={() => setPlanes((current) => current.filter((candidate) => candidate.id !== plan.id))}><IconDelete /></button>
                 </li>
               ))}
             </ul>
+          )}
+          {/* Gonzalo, 2026-09-25: declaró la lavadora aquí y no encontró cómo
+              decir que era de la casa —esa puerta vive en Deudas › Cuotas—, así
+              que la casa no podía ponerla en su plan. Se dice aquí mismo. */}
+          {householdOf(store.getSnapshot().registry) && planes.some((plan) => !plan.forHousehold) && (
+            <p className="card-ledger-hint field-wide">
+              ¿Alguna es de la casa? Guárdala y ábrela en <a href="#deudas/cuotas">Deudas › Cuotas</a>: «Es de la casa» la pone en el plan de la casa, una cuota por ciclo, adelantada por ti.
+            </p>
           )}
           <label className="field"><span>Qué compraste</span><input value={planLabel} placeholder="Lavadora" aria-label="Nombre de la compra en cuotas" onChange={(event) => { setPlanLabel(event.target.value); setPlanError(undefined); }} /></label>
           <label className="field"><span>Cada cuota · {planCurrency}</span><span className="input-affix"><b>{planCurrency === "USD" ? "$" : "S/"}</b><input inputMode="decimal" value={planCuota} placeholder="612.35" aria-label="Monto de cada cuota" onChange={(event) => { setPlanCuota(event.target.value); setPlanError(undefined); }} /></span></label>
