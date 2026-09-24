@@ -6969,3 +6969,6 @@ html[data-text-zoom="high"] .dialog-actions > span { grid-column: 1; }
 .shared-move-confirm .detail-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .shared-move-confirm .detail-actions { flex-direction: column; }
 .shared-move-confirm .detail-actions > button { width: 100%; }
+
+/* «Enviar por WhatsApp» es un enlace con cara de botón, junto a «Copiar enlace». */
+.invite-done a.button-secondary { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; }
