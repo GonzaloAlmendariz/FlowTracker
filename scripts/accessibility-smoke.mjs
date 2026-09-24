@@ -910,8 +910,9 @@ const enterHouse = async (hash) => {
   }
 };
 await enterHouse("#hogar/resumen");
-// La casa ganó «Acuerdos» (identidad 3.5.0).
-const houseTabs = ["Resumen", "Reparto", "Aportes", "Acuerdos"];
+// La casa ganó «Acuerdos» (identidad 3.5.0); Revamp F10 dejó Resumen y Acuerdos
+// en la barra (Reparto repetía el Resumen; Aportes se llega por hash).
+const houseTabs = ["Resumen", "Acuerdos"];
 const houseTabsPresent = [];
 for (const name of houseTabs) houseTabsPresent.push(await house.getByRole("tab", { name }).count() === 1);
 record("household-tabs-exposed", houseTabsPresent.every(Boolean),
@@ -931,21 +932,23 @@ for (const name of houseTabs) {
 
 // The reclassification offer: two deposits would otherwise render four buttons with the
 // same visible text, and a screen reader would read them as one choice offered twice.
+// Hoy cada depósito sin aportante es UNA fila-botón que abre la hoja de declarar;
+// su nombre (fecha + importe) tiene que distinguirlo de los demás.
 await enterHouse("#hogar/aportes");
-await house.locator(".household-income-fix button").first().waitFor();
-const fixNames = await house.locator(".household-income-fix button").evaluateAll((nodes) =>
+await house.locator(".household-unassigned .payment-row").first().waitFor();
+const fixNames = await house.locator(".household-unassigned .payment-row").evaluateAll((nodes) =>
   nodes.map((node) => node.getAttribute("aria-label") ?? node.textContent.trim()));
-record("household-income-fix-distinct-names", fixNames.length >= 4 && new Set(fixNames).size === fixNames.length,
+record("household-income-fix-distinct-names", fixNames.length >= 2 && new Set(fixNames).size === fixNames.length,
   { count: fixNames.length, unique: new Set(fixNames).size, sample: fixNames.slice(0, 2) });
 record("household-income-fix-reachable-by-keyboard",
-  await house.locator(".household-income-fix button").first().evaluate((node) => node.tabIndex >= 0 && !node.disabled),
+  await house.locator(".household-unassigned .payment-row").first().evaluate((node) => node.tabIndex >= 0 && !node.disabled),
   "Every offer to fix a deposit is a real button, reachable without a mouse.");
 /* El plan del ciclo, al oído. Cada partida lleva un interruptor, y todos son
    el MISMO control repetido: si su nombre accesible no dice de qué partida es
    y cómo está, un lector de pantalla lee cinco veces «interruptor» y no hay
    forma de saber cuál se está tocando. Es la misma clase de defecto que la
    comprobación de arriba. */
-await enterHouse("#hogar/plan");
+await enterHouse("#plan/ciclo");
 await house.locator(".household-plan-line").first().waitFor();
 const interruptores = await house.locator('.household-plan-line [role="switch"]').evaluateAll((nodes) =>
   nodes.map((node) => ({ nombre: node.getAttribute("aria-label") ?? node.textContent.trim(), estado: node.getAttribute("aria-checked") })));
