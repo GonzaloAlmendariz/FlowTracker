@@ -196,7 +196,11 @@ function MarginReadings({ ctx }: { ctx: ReadingContext }) {
   const lastRate = lastWhere(history, (p) => p.marginPercent != null);
   return (
     <>
-      <ChartPanel title="Margen por ciclo mensual" conclusion={known.length && best ? `El margen fue positivo en ${positive} de ${known.length} ciclos; el mayor, ${m(best.marginMinor!)} en ${cycleName(best.month)}.` : "Aún no hay ciclos completos con ingresos y gastos."}
+      <ChartPanel title="Margen por ciclo mensual" conclusion={known.length === 1 && best
+        /* Con un solo ciclo, «positivo en 1 de 1 ciclos» y «el mayor» no dicen nada:
+           se dice el margen de ese ciclo. */
+        ? `En ${cycleName(best.month)}, el único ciclo completo, el margen fue ${best.marginMinor! >= 0 ? "de" : "negativo:"} ${m(best.marginMinor!)}.`
+        : known.length && best ? `El margen fue positivo en ${positive} de ${known.length} ciclos; el mayor, ${m(best.marginMinor!)} en ${cycleName(best.month)}.` : "Aún no hay ciclos completos con ingresos y gastos."}
         note="Ingreso menos gasto registrado. No afirma que ese dinero se haya ahorrado.">
         <MarginHistoryChart unit={ctx.unit} values={history.map((p) => p.marginMinor == null ? null : p.marginMinor / 100)} labels={history.map((p) => monthLabelShort(p.month))}
           incomeLabels={history.map((p) => p.incomeMinor == null ? "—" : m(p.incomeMinor))} expenseLabels={history.map((p) => p.expenseMinor == null ? "—" : m(p.expenseMinor))} />

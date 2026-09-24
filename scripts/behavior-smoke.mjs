@@ -174,19 +174,24 @@ try {
 
   await search.fill("cafe");
   await page.getByText("Café camino al trabajo", { exact: true }).waitFor();
-  const accentRows = await page.locator(".search-results .transaction-row").count();
+  // Movimientos es una sola lista (ADR-0011): el filtro recorta esa lista y el
+  // resumen dice «N de M».
+  const accentRows = await page.locator("#movements-panel .transaction-row").count();
   record(
     "expense-search-accent",
-    accentRows === 1 && await page.locator("#expense-search-summary").getByText(/^1 de /).count() === 1,
-    { rows: accentRows, summary: await page.locator("#expense-search-summary").textContent() }
+    accentRows === 1 && await page.locator("#movements-search-summary").getByText(/^1 de /).count() === 1,
+    { rows: accentRows, summary: await page.locator("#movements-search-summary").textContent() }
   );
 
   await search.fill("plin");
   await page.getByText("Taxi de regreso", { exact: true }).waitFor();
-  record("expense-search-medium", await page.locator(".search-results .transaction-row").count() === 1, "La búsqueda incluye el medio de pago, no sólo la descripción.");
+  record("expense-search-medium", await page.locator("#movements-panel .transaction-row").count() === 1, "La búsqueda incluye el medio de pago, no sólo la descripción.");
 
   await page.getByRole("button", { name: "Limpiar búsqueda" }).click();
-  record("expense-search-clear", await search.inputValue() === "" && await page.locator(".expense-group:not(.search-results)").count() === 2, "Al limpiar reaparece la organización Fijo/Flexible.");
+  const allRows = await page.locator("#movements-panel .transaction-row").count();
+  record("expense-search-clear", await search.inputValue() === "" && allRows > 1
+    && await page.locator("#movements-search-summary").getByText(/^\d+ movimientos?/).count() === 1,
+    { allRows, note: "Al limpiar vuelve la lista entera del ciclo con su resumen." });
 
   await page.getByRole("button", { name: /Añadir gasto/ }).click();
   const dialog = page.getByRole("dialog");
