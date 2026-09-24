@@ -240,7 +240,9 @@ export function AreaChart({ values, labels, color = "var(--color-accent-primary)
           </linearGradient></defs>
           <CartesianGrid vertical={false} stroke={GRID} />
           <XAxis dataKey="x" tick={AXIS} tickLine={false} axisLine={{ stroke: GRID }} minTickGap={14} />
-          <YAxis tick={AXIS} tickLine={false} axisLine={false} width={CHART_GEOMETRY.axisWidth} tickFormatter={(v) => fmtAxis(Number(v))} />
+          {/* Escala compartida: sin ella Recharts partía el máximo en cuartos
+              y la deuda se leía 0 · 5.5k · 11k · 16.5k · 22k. */}
+          <YAxis tick={AXIS} tickLine={false} axisLine={false} width={CHART_GEOMETRY.axisWidth} domain={financialAxis(numeric).domain} ticks={financialAxis(numeric).ticks} allowDataOverflow allowDecimals={false} tickFormatter={(v) => fmtAxis(Number(v))} />
           <Tooltip content={<ChartTip unit={unit} />} cursor={{ stroke: GRID }} />
           <Area type={curve === "step" ? "stepAfter" : "monotone"} dataKey="value" name={label} stroke={color} strokeWidth={CHART_GEOMETRY.seriesStroke} fill={`url(#${gid})`} dot={false} activeDot={{ r: CHART_GEOMETRY.activeDotRadius, strokeWidth: CHART_GEOMETRY.activeDotStroke, stroke: "var(--color-surface-paper)" }} isAnimationActive={animate} animationBegin={CHART_GEOMETRY.animationBeginMs} animationDuration={CHART_GEOMETRY.animationMs} />
         </RAreaChart>
