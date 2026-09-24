@@ -987,7 +987,9 @@ try {
      julio, agosto y septiembre; ninguna fila puede ser anterior. */
   record("months-before-the-book-are-not-months-without-purchases",
     recorte.movimientos > 0 && sinNoticia.length === 4
-      && sinNoticia.every((t) => !t.sinTabla && t.filas >= 1 && t.filas <= 3 && t.columnas >= 1)
+      /* «Compras de mayor monto» dejó de ser serie mensual (2026-09-25): son
+         las cinco compras más altas del ciclo, no meses. */
+      && sinNoticia.every((t) => !t.sinTabla && t.filas >= 1 && t.filas <= (t.clase === "Compras de mayor monto" ? 5 : 3) && t.columnas >= 1)
       && sinNoticia.every((t) => t.ultimos.some((celda) => /\d/.test(celda))),
     { recorte, paneles: sinNoticia });
 

@@ -39,6 +39,16 @@ const server = createServer(async (incoming, outgoing) => {
   try {
     const origin = `http://${incoming.headers.host}`;
     const url = new URL(incoming.url ?? "/", origin);
+    /* Las cuentas (ADR-0010) no son lo que mide esta prueba. Con el relay de
+       verdad detrás, el token de QA —inválido a propósito— se rechaza, la app
+       lo lee como «sesión vencida» y cierra la sesión de los dos navegadores:
+       la prueba moría en la puerta «Iniciar sesión». Se responde como si el
+       servicio de cuentas no estuviera, que es lo que la sesión local tolera. */
+    if (url.pathname.startsWith("/api/sync/v1/accounts")) {
+      outgoing.writeHead(503, { "Content-Type": "application/json" });
+      outgoing.end(JSON.stringify({ error: "accounts-unavailable-in-e2e" }));
+      return;
+    }
     if (isSyncPath(url.pathname)) {
       const body = await bodyOf(incoming);
       const request = new Request(url, {
@@ -165,6 +175,9 @@ const abrir = async (page) => {
     main: document.querySelector(".main-content")?.innerText.replace(/\n+/g, " | ").slice(0, 120) }));
   console.log("   AL ABRIR:", JSON.stringify(vista));
   await page.locator(".household-sync").waitFor({ state: "visible", timeout: 15000 });
+  // Con sesión de cuenta, los códigos quedan detrás de un enlace (2026-09-25).
+  const sinCuenta = page.getByRole("button", { name: "Conectar sin cuenta, con dos códigos" });
+  if (await sinCuenta.count()) await sinCuenta.click();
 };
 
 try {
@@ -235,7 +248,7 @@ try {
     { extracto: enLaCasa.replace(/\n+/g, " | ").slice(0, 320) });
 
   record("household-e2e-renzo-sees-the-house-expense",
-    /−S\/\s*245[.,]00/.test(loQueVeRenzo) && /Cuenta común/.test(loQueVeRenzo) && /1 gasto/.test(loQueVeRenzo),
+    /−S\/\s*245[.,]00/.test(loQueVeRenzo) && /Cuenta común/.test(loQueVeRenzo) && /1 (gasto|movimiento)\b/.test(loQueVeRenzo),
     { extracto: loQueVeRenzo.replace(/\n+/g, " | ").slice(0, 700) });
 
   // El estado de la casa vive en Ajustes, que es donde hay que leerlo.

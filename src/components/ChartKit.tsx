@@ -917,7 +917,11 @@ export function UpcomingOutflowChart({ values, labels, unit = "S/" }: { values: 
       <ResponsiveContainer width="100%" height={CHART_GEOMETRY.height}>
         <RBarChart data={data} margin={CHART_GEOMETRY.margin} accessibilityLayer>
           <CartesianGrid vertical={false} stroke={GRID} />
-          <XAxis dataKey="x" tickFormatter={axisLabel} tick={AXIS} tickLine={false} axisLine={{ stroke: GRID }} interval="preserveStartEnd" minTickGap={18} />
+          {/* Una marca cada 5 días, fija: con 31 días y `preserveStartEnd` el eje
+              soltaba rótulos a saltos (30 set, 6 oct, 12 oct… 24 oct) y no se
+              sabía qué día era cada barra (Gonzalo, 2026-09-25). Mismo paso que
+              «Saldo proyectado» de arriba, cuya lista da la fecha exacta de cada pago. */}
+          <XAxis dataKey="x" tickFormatter={axisLabel} tick={AXIS} tickLine={false} axisLine={{ stroke: GRID }} ticks={data.filter((_, index) => index % 5 === 0).map((row) => row.x)} interval={0} />
           <YAxis tick={AXIS} tickLine={false} axisLine={false} width={CHART_GEOMETRY.axisWidth} domain={axis.domain} ticks={axis.ticks} allowDataOverflow tickFormatter={(value) => fmtAxis(Number(value))} />
           <Tooltip content={<ChartTip unit={unit} />} cursor={{ fill: "color-mix(in srgb, var(--color-ink-primary) 5%, transparent)" }} />
           <Bar maxBarSize={BAR_MAX} dataKey="value" name="Desembolso conocido" fill="var(--color-data-outflow)" radius={BAR_RADIUS} isAnimationActive={animate} animationBegin={CHART_GEOMETRY.animationBeginMs} animationDuration={CHART_GEOMETRY.animationMs} />
@@ -1012,6 +1016,66 @@ export function DonutKit({ segments, unit = "S/", label = "Composición" }: { se
         </ol>
       </div>
       <SrTable caption={label} cols={["Categoría", "Monto", "%"]} rows={segments.map((s) => [s.label, `${unit} ${fmtValue(s.value)}`, sharePercentLabel((s.value / total) * 100)])} />
+    </Frame>
+  );
+}
+
+// ——— Largest purchases of the cycle, named ———
+/* «Compras de mayor monto» comparaba dos barras por mes —«9 de cada 10, hasta»
+   y «Compra mayor»— y con un solo ciclo quedaban dos columnas iguales sin
+   nombre (Gonzalo, 2026-09-25: «no se entiende… que diga qué producto y de qué
+   categoría»). Ahora son las compras mismas: barras horizontales ordenadas,
+   cada una con su nombre y su categoría, el monto al extremo, y una línea en
+   el umbral de «9 de cada 10 compras cuestan esto o menos». */
+export interface TopPurchase { id: string; label: string; category: string; emoji?: string; date: string; dateLabel: string; amount: number }
+function TopPurchaseTip({ active, payload, unit }: { active?: boolean; payload?: Array<{ payload?: TopPurchase }>; unit: string }) {
+  const row = active ? payload?.[0]?.payload : undefined;
+  if (!row) return null;
+  return (
+    <div className="chart-tt">
+      <strong>{row.label}</strong>
+      <span className="chart-tt-row">{row.emoji ? `${row.emoji} ` : ""}{row.category}</span>
+      <span className="chart-tt-row">{row.dateLabel}</span>
+      <span className="chart-tt-row"><b>{unit} {fmtValue(row.amount)}</b></span>
+    </div>
+  );
+}
+export function TopPurchasesChart({ items, threshold, unit = "S/" }: { items: TopPurchase[]; threshold?: number; unit?: string }) {
+  const animate = useChartMotion();
+  if (!items.length) return <Frame label="Compras de mayor monto. Sin compras."><EmptyChart message="Aún no hay compras registradas en este ciclo." /></Frame>;
+  const axis = financialAxis([...items.map((item) => item.amount), threshold ?? 0]);
+  const rowHeight = 46;
+  const clip = (text: string, max: number) => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
+  const NameTick = ({ x, y, payload }: { x?: number | string; y?: number | string; payload?: { value?: string } }) => {
+    const row = items.find((item) => item.id === payload?.value);
+    if (!row) return null;
+    return (
+      <g transform={`translate(${Number(x)},${Number(y)})`}>
+        <text x={-8} y={-3} textAnchor="end" fill="var(--color-ink-primary)" fontFamily="var(--font-body)" fontSize={12} fontWeight={600}>{clip(row.label, 18)}</text>
+        <text x={-8} y={12} textAnchor="end" fill="var(--color-ink-muted)" fontFamily="var(--font-body)" fontSize={11}>{clip(`${row.emoji ? `${row.emoji} ` : ""}${row.category}`, 20)}</text>
+      </g>
+    );
+  };
+  return (
+    <Frame label="Las compras de mayor monto del ciclo, con su categoría y el umbral de 9 de cada 10 compras.">
+      <ResponsiveContainer width="100%" height={items.length * rowHeight + 44}>
+        <RBarChart data={items} layout="vertical" margin={{ top: 18, right: 92, bottom: 4, left: 0 }} barCategoryGap={12} accessibilityLayer>
+          <CartesianGrid horizontal={false} stroke={GRID} />
+          <XAxis type="number" tick={AXIS} tickLine={false} axisLine={{ stroke: GRID }} domain={axis.domain} ticks={axis.ticks} allowDataOverflow tickFormatter={(value) => fmtAxis(Number(value))} />
+          <YAxis type="category" dataKey="id" width={136} tickLine={false} axisLine={false} interval={0} tick={<NameTick />} />
+          <Tooltip content={<TopPurchaseTip unit={unit} />} cursor={{ fill: "color-mix(in srgb, var(--color-ink-primary) 5%, transparent)" }} />
+          {/* El umbral sólo dice algo si queda POR DEBAJO de la compra más alta:
+              si coincide con ella, la línea tapa la barra y no separa nada. */}
+          {threshold != null && threshold > 0 && threshold < items[0].amount && (
+            <ReferenceLine x={threshold} stroke="var(--color-data-inicio)" strokeWidth={2}
+              label={{ value: "9 de cada 10", position: "top", fill: "var(--color-ink-secondary)", fontSize: 11, fontFamily: "var(--font-data)" }} />
+          )}
+          <Bar dataKey="amount" name="Compra" fill="var(--color-data-outflow)" radius={[0, 4, 4, 0]} maxBarSize={BAR_MAX} isAnimationActive={animate} animationBegin={CHART_GEOMETRY.animationBeginMs} animationDuration={CHART_GEOMETRY.animationMs}>
+            <LabelList dataKey="amount" position="right" offset={8} fill="var(--color-ink-secondary)" fontSize={12} fontFamily="var(--font-data)" formatter={(value: unknown) => `${unit} ${fmtValue(Number(value))}`} />
+          </Bar>
+        </RBarChart>
+      </ResponsiveContainer>
+      <SrTable caption="Compras de mayor monto" cols={["Compra", "Categoría", "Fecha", "Monto"]} rows={items.map((item) => [item.label, item.category, item.dateLabel, `${unit} ${fmtValue(item.amount)}`])} />
     </Frame>
   );
 }

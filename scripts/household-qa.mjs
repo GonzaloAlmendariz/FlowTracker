@@ -346,11 +346,11 @@ const cuotasDeApertura = await (async () => {
     return { fila: fila?.innerText.replace(/\n/g, " · ").trim() ?? null,
       movimientosSuyos: JSON.parse(localStorage.getItem("flowtracker.v3.profile.yo")).movements.length };
   });
-  const boton = paginaPersonal.getByRole("button", { name: "Es de la casa" });
+  const boton = paginaPersonal.getByRole("button", { name: "Llevar a gasto compartido" });
   if (await boton.count() === 0) return { antes, sinBoton: true };
   await boton.first().click();
   await paginaPersonal.waitForTimeout(400);
-  await paginaPersonal.getByRole("button", { name: "Declararlo" }).click();
+  await paginaPersonal.getByRole("button", { name: "Sí, llevarlo a gasto compartido" }).click();
   await paginaPersonal.waitForTimeout(900);
   return {
     antes,
@@ -361,7 +361,7 @@ const cuotasDeApertura = await (async () => {
       const enLaCasa = casa.movements.filter((m) => m.note === "Refrigeradora");
       return {
         fila: fila?.innerText.replace(/\n/g, " · ").trim() ?? null,
-        sigueElBoton: Boolean([...document.querySelectorAll(".plan-row button")].some((b) => b.textContent.includes("Es de la casa"))),
+        sigueElBoton: Boolean([...document.querySelectorAll(".plan-row button")].some((b) => b.textContent.includes("Llevar a gasto compartido"))),
         enLaCasa: enLaCasa.map((m) => ({ kind: m.kind, monto: m.amountMinor, reparto: m.householdSpread })),
         movimientosSuyos: suyo.movements.length,
         marcado: suyo.creditCards.find((c) => c.id === "visa").openingInstallments[0].forHousehold?.categoryLabel ?? null
@@ -370,7 +370,7 @@ const cuotasDeApertura = await (async () => {
   };
 })();
 record("opening-installments-can-be-declared-the-house-s",
-  /Es de la casa/.test(cuotasDeApertura.antes?.fila ?? "")
+  /Llevar a gasto compartido/.test(cuotasDeApertura.antes?.fila ?? "")
   && /Para la casa/.test(cuotasDeApertura.fila ?? "")
   && cuotasDeApertura.sigueElBoton === false
   && cuotasDeApertura.marcado != null
