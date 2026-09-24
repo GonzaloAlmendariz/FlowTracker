@@ -468,13 +468,22 @@ export function DebtReadings({ ctx }: { ctx: ReadingContext }) {
 
 // ---- Cuentas -------------------------------------------------------------------------
 
+/* Una ventana de 12 ciclos empieza donde empiezan los datos, no antes: con
+   registros desde abril, los seis gráficos de Cuentas dibujaban oct.→mar.
+   vacíos y la mitad de cada uno era aire. Si nada tiene datos, se queda
+   entera y el gráfico dice que no hay nada. */
+const fromFirst = <T,>(points: T[], has: (p: T) => boolean): T[] => {
+  const start = points.findIndex(has);
+  return start > 0 ? points.slice(start) : points;
+};
+
 export function AccountReadings({ ctx }: { ctx: ReadingContext }) {
   const m = money(ctx);
-  const worth = netWorthCompositionTrend(ctx.doc, ctx.monthKey, 12, ctx.cur, ctx.today);
+  const worth = fromFirst(netWorthCompositionTrend(ctx.doc, ctx.monthKey, 12, ctx.cur, ctx.today), (p) => p.observed);
   const seen = worth.filter((p) => p.observed);
-  const coverage = expenseCoverageTrend(ctx.doc, ctx.monthKey, 12, ctx.cur, ctx.today);
+  const coverage = fromFirst(expenseCoverageTrend(ctx.doc, ctx.monthKey, 12, ctx.cur, ctx.today), (p) => p.coverageMonths != null);
   const nowCoverage = coverage.at(-1)?.coverageMonths;
-  const low = monthlyCashLowPoints(ctx.doc, ctx.monthKey, 12, ctx.cur, ctx.today);
+  const low = fromFirst(monthlyCashLowPoints(ctx.doc, ctx.monthKey, 12, ctx.cur, ctx.today), (p) => p.observed);
   const lowSeen = low.filter((p) => p.observed);
   const lowest = lowSeen.reduce<(typeof lowSeen)[number] | undefined>((top, p) => (!top || p.minimumMinor < top.minimumMinor ? p : top), undefined);
   const lastLow = lowSeen.at(-1);
