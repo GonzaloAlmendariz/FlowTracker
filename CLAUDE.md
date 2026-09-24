@@ -11,7 +11,9 @@ design, and that refusal stays (see `docs/sync/04-publicar.md`).
 
 ## Current state
 
-- Current identity: **FlowTracker 2.3.1**, approved and deterministically compiled. Release-grade
+- Current identity: **FlowTracker 4.2.0** (`identity.json`), approved and deterministically compiled.
+  The APP version is a separate number: `package.json` (2.4.0), which also names the service-worker
+  cache (`public/sw.js`, pinned by `sw-version.test.ts`) — bump it when publishing. Release-grade
   human freeze remains an explicit gate; the previous Flow Catcher v1.1.0 is historical provenance.
 - The v2 revamp has shipped its brand direction, FlowTracker rename, v3 data foundation and
   canonical desktop navigation. Sync remains a gated follow-on. Governing docs:
