@@ -361,8 +361,13 @@ try {
   await gonzalo.waitForTimeout(1200);
   await gonzalo.getByRole("button", { name: /^Hogar Casa/ }).click();
   await gonzalo.getByRole("button", { name: /^Invitar a alguien a Hogar$/ }).click();
-  await gonzalo.getByLabel("Nombre").fill("Renzo");
+  await gonzalo.getByLabel("Nombre", { exact: true }).fill("Renzo");
   await gonzalo.getByLabel(/^Correo/).fill("invitado@ejemplo.pe");
+  // Su perfil sigue llamándose «Personal»: sin su nombre, la invitación
+  // llegaba firmada «Personal te invitó a Hogar».
+  await gonzalo.getByRole("button", { name: "Enviar invitación" }).click();
+  const pideSuNombre = /tu nombre/i.test(await gonzalo.locator(".invite-form").innerText());
+  await gonzalo.getByLabel(/^Tu nombre/).fill("Gonzalo");
   await gonzalo.getByRole("button", { name: "Enviar invitación" }).click();
   await gonzalo.locator(".invite-done input").waitFor({ state: "visible", timeout: 20000 });
   const enlaceInvitacion = await gonzalo.locator(".invite-done input").inputValue();
@@ -386,7 +391,7 @@ try {
     tarjeta: await renzo.locator(".gate-invite").innerText(),
     correo: await renzo.getByLabel("Correo").inputValue()
   };
-  record("accounts-e2e-el-invitado-ve-a-que-lo-invitan", /te invitó a Hogar/.test(puertaInvitado.tarjeta) && puertaInvitado.correo === "invitado@ejemplo.pe", puertaInvitado);
+  record("accounts-e2e-el-invitado-ve-a-que-lo-invitan", pideSuNombre && /Gonzalo te invitó a Hogar/.test(puertaInvitado.tarjeta) && puertaInvitado.correo === "invitado@ejemplo.pe", puertaInvitado);
   await renzo.getByLabel("Contraseña", { exact: true }).fill("la-clave-de-renzo");
   await renzo.getByRole("button", { name: "Crear cuenta" }).click();
   await confirmarCodigo(renzo, "invitado@ejemplo.pe");
