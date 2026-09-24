@@ -2383,7 +2383,7 @@ button svg,
   .period-pill.current { max-width: 100%; padding-inline: var(--space-3); white-space: nowrap; }
   /* La lupa abría la paleta, cuyo trabajo en el teléfono era saltar a una
      sección. Con los destinos a la vista en esta misma barra ya no es un atajo:
-     es un botón que le roba sitio a lo que sustituye. Buscar gastos sigue en
+     es un botón que le roba sitio a lo que sustituye. Buscar movimientos sigue en
      Gastos › Movimientos, con su propio campo. */
   /* Sin rayas divisorias: separar con aire en vez de con líneas. Una raya
      vertical dentro de una cápsula la parte en trozos; el espacio hace el mismo

@@ -145,31 +145,32 @@ try {
   record("money-never-shows-half-a-cent", medioCentavo.length === 0,
     medioCentavo.length ? medioCentavo.slice(0, 8) : `Ninguna cifra con un solo decimal en ${RUTAS_CON_DINERO.length} rutas, con el libro completo y con un gasto de S/ 6.70.`);
 
-  await page.goto(`${baseUrl}/#inicio/tarjetas`, { waitUntil: "networkidle" });
-  const homeArchitecture = await page.evaluate(() => ({
-    route: window.location.hash,
-    carousels: document.querySelectorAll(".home-view .card-carousel").length,
-    budgets: document.querySelectorAll('.home-view .budget-pulse[aria-label="Consumo del mes"]').length,
-    recent: document.querySelectorAll('.home-view .recent-section[aria-label="Actividad reciente"]').length,
-    budgetRows: document.querySelectorAll(".home-view .budget-item").length,
-    recentRows: document.querySelectorAll(".home-view .recent-section .transaction-row").length,
-    metricBands: document.querySelectorAll(".home-view .metrics-strip").length,
-    overviewKpis: document.querySelectorAll(".home-view .overview-kpis").length,
-    selectedHomeTabs: document.querySelectorAll('[aria-label="Vistas de Inicio"] [role="tab"][aria-selected="true"]').length
-  }));
-  record("home-executive-architecture", homeArchitecture.route === "#inicio/tarjetas"
+  /* Inicio › Resumen tras el Revamp: carrusel de tarjetas y cuentas, cifras del
+     ciclo, dos lecturas (ingresos frente a gastos, patrimonio) y las listas de
+     tarjetas y cuentas. Presupuesto y actividad reciente viven en Plan y
+     Movimientos. */
+  await page.goto(`${baseUrl}/#inicio`, { waitUntil: "networkidle" });
+  await page.waitForFunction(() => !document.querySelector(".chart-loading"), null, { timeout: 8_000 }).catch(() => {});
+  const homeArchitecture = await page.evaluate(() => {
+    const titles = [...document.querySelectorAll("main .domain-panel")].map((panel) => panel.querySelector("h2, h3")?.textContent?.trim() ?? "");
+    return {
+      route: window.location.hash,
+      carousels: document.querySelectorAll("main .card-carousel").length,
+      summaryStats: document.querySelectorAll("main .summary-stats").length,
+      titles,
+      selectedHomeTabs: document.querySelectorAll('[role="tab"][aria-selected="true"]').length
+    };
+  });
+  record("home-executive-architecture", homeArchitecture.route === "#inicio/resumen"
     && homeArchitecture.carousels === 1
-    && homeArchitecture.budgets === 1
-    && homeArchitecture.recent === 1
-    && homeArchitecture.budgetRows === 3
-    && homeArchitecture.recentRows === 5
-    && homeArchitecture.metricBands === 0
-    && homeArchitecture.overviewKpis === 0
+    && homeArchitecture.summaryStats === 1
+    && ["Ingresos frente a gastos", "Evolución del patrimonio", "Tus tarjetas", "Tus cuentas"].every((title) => homeArchitecture.titles.includes(title))
     && homeArchitecture.selectedHomeTabs === 2, homeArchitecture);
-  await page.getByRole("button", { name: "Buscar gastos" }).click();
-  await page.waitForURL(/#gastos\/movimientos$/);
+  await page.getByRole("button", { name: "Buscar movimientos", exact: true }).click();
+  await page.waitForURL(/#movimientos\/todos$/);
   const search = page.locator("#transaction-search");
-  record("expense-search-focus", await search.evaluate((node) => node === document.activeElement), "La acción global abre Gastos y enfoca el buscador real.");
+  await page.waitForFunction(() => document.activeElement?.id === "transaction-search", null, { timeout: 3_000 }).catch(() => {});
+  record("expense-search-focus", await search.evaluate((node) => node === document.activeElement), "La acción global abre Movimientos y enfoca el buscador real.");
 
   await search.fill("cafe");
   await page.getByText("Café camino al trabajo", { exact: true }).waitFor();
@@ -1835,13 +1836,13 @@ try {
   const customCategory = categorized.document.categories.find((category) => category.name === "Mascotas");
   record("category-create-v3", customCategory?.id.startsWith("cat-") && customCategory.groupId === "g-lifestyle" && customCategory.budgetMinor === 26000 && customCategory.colorRole === "custom", customCategory);
 
-  await page.getByRole("button", { name: "Buscar gastos" }).click();
+  await page.getByRole("button", { name: "Buscar movimientos", exact: true }).click();
   await search.waitFor({ state: "visible" });
   await page.waitForFunction(() => document.activeElement?.id === "transaction-search");
   record(
     "search-from-category-editor",
     await search.isVisible() && await search.evaluate((node) => node === document.activeElement),
-    "Buscar gastos cierra el editor de categorías antes de enfocar la consulta."
+    "Buscar movimientos cierra el editor de categorías antes de enfocar la consulta."
   );
 
   await page.getByRole("link", { name: "Análisis", exact: true }).click();
