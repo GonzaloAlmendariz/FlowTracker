@@ -38,11 +38,13 @@ export function freshProfileDocument(now: number, today: string, name = "Persona
 export function backfillDocument(doc: ProfileDocument, now: number): ProfileDocument {
   const needsInstruments = !doc.paymentInstruments?.length;
   const needsCardAnchors = (doc.creditCards ?? []).some((card) => !Number.isFinite(card.openingDebtMinor) || !card.openingAsOf);
-  if (!needsInstruments && doc.loans && doc.householdAgreements && !needsCardAnchors) return doc;
+  if (!needsInstruments && doc.loans && doc.householdAgreements && doc.categoryRules && doc.assets && !needsCardAnchors) return doc;
   return {
     ...doc,
     loans: doc.loans ?? [],
     householdAgreements: doc.householdAgreements ?? [],
+    categoryRules: doc.categoryRules ?? [],
+    assets: doc.assets ?? [],
     /* `openingDebtMinor` y `openingAsOf` son obligatorios en el tipo pero el
        esquema de entrada nunca los exigió (`schema.ts`, a diferencia de cuentas
        y préstamos). Una tarjeta escrita sin ellos —un export viejo, un sobre de

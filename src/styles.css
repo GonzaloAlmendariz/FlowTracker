@@ -6000,6 +6000,52 @@ html[data-text-zoom="high"] .dialog-actions > span { grid-column: 1; }
 /* Movimientos — filtros como chips; sólo los que filtran algo. */
 .movement-chips { display: flex; gap: var(--space-2); margin: var(--space-3) 0; overflow-x: auto; scrollbar-width: none; }
 .movement-chips::-webkit-scrollbar { display: none; }
+/* Movimientos: alcance (ciclo / historial) y filtros finos plegados. */
+.movement-scope { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin: var(--space-3) 0 0; }
+.movement-scope .movement-chips { margin: 0; }
+.movement-filters { margin-top: var(--space-3); padding: var(--space-3); display: grid; grid-template-columns: repeat(auto-fit, minmax(calc(var(--space-10) * 2.5), 1fr)); gap: var(--space-3); align-items: start; border: 1px solid var(--color-line-subtle); border-radius: var(--radius-control); background: var(--color-surface-canvas); }
+.movement-filters-clear { justify-self: start; }
+/* Reglas automáticas (Plan › Categorías) y su aviso en el diálogo. */
+.rule-hint { margin: calc(-1 * var(--space-1)) 0 0; color: var(--color-ink-muted); font: 500 var(--text-note)/1.4 var(--font-body); }
+.category-rule-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); margin-bottom: var(--space-3); padding: var(--space-3); border: 1px solid var(--color-line-subtle); border-radius: var(--radius-control); background: var(--color-surface-canvas); }
+.category-rule-form > .scope-chips, .category-rule-form > .category-rule-actions, .category-rule-form > .field-message { grid-column: 1 / -1; }
+.category-rule-actions { display: flex; justify-content: flex-end; gap: var(--space-2); }
+.category-rule-row { display: flex; align-items: center; gap: var(--space-3); }
+.category-rule-row .task-row-name { flex: 1 1 auto; min-width: 0; }
+@media (max-width: 520px) { .category-rule-form { grid-template-columns: minmax(0, 1fr); } }
+/* Cuentas › Inversiones y bienes. */
+.asset-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(calc(var(--space-10) * 2.5), 1fr)); gap: var(--space-3); align-items: start; margin: var(--space-2) 0 var(--space-3); padding: var(--space-3); border: 1px solid var(--color-line-subtle); border-radius: var(--radius-control); background: var(--color-surface-canvas); }
+.asset-form-actions { grid-column: 1 / -1; display: flex; justify-content: flex-end; gap: var(--space-2); }
+.asset-form > .field-message { grid-column: 1 / -1; }
+.asset-row { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; }
+.asset-row .task-row-name { flex: 1 1 calc(var(--space-10) * 3); min-width: 0; }
+/* Edición de varios: la barra de acciones y la fila elegida. */
+.bulk-bar { position: sticky; top: var(--space-2); z-index: 2; margin-top: var(--space-3); padding: var(--space-2) var(--space-3); display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); border: 1px solid var(--color-line-subtle); border-radius: var(--radius-control); background: var(--color-surface-paper); box-shadow: var(--shadow-soft); }
+.bulk-bar > strong { font: 640 var(--text-body) var(--font-display); font-variant-numeric: tabular-nums; }
+.bulk-bar-field { min-width: calc(var(--space-10) * 3); }
+.bulk-bar-confirm { display: inline-flex; gap: var(--space-2); }
+.bulk-bar-tag { display: inline-flex; gap: var(--space-2); }
+.bulk-bar-tag input { width: calc(var(--space-10) * 2); min-height: var(--space-8); padding: 0 var(--space-3); border: 1px solid var(--color-line-subtle); border-radius: var(--radius-control); background: var(--color-surface-canvas); color: var(--color-ink-primary); font: var(--text-foot) var(--font-body); }
+.pay-badge.tag { padding: 0 var(--space-1); border-radius: var(--radius-control); background: color-mix(in srgb, var(--color-accent-olive) 12%, transparent); color: var(--color-ink-primary); }
+/* El voucher en el diálogo: miniaturas que abren el archivo, y quitar. */
+.attachment-list { margin: 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.attachment-thumb { position: relative; width: calc(var(--space-10) + var(--space-4)); height: calc(var(--space-10) + var(--space-4)); border: 1px solid var(--color-line-subtle); border-radius: var(--radius-control); overflow: hidden; background: var(--color-surface-canvas); }
+.attachment-thumb > a { display: grid; place-items: center; width: 100%; height: 100%; color: var(--color-ink-muted); font: 700 var(--text-note) var(--font-display); text-decoration: none; }
+.attachment-thumb img { width: 100%; height: 100%; object-fit: cover; }
+.attachment-thumb .row-action { position: absolute; top: var(--space-1); right: var(--space-1); width: var(--space-6); height: var(--space-6); min-height: 0; background: var(--color-surface-paper); }
+.attachment-add { justify-self: start; }
+.transaction-row.selectable { cursor: pointer; }
+.transaction-row.is-selected { background: color-mix(in srgb, var(--color-accent-olive) 9%, transparent); }
+.transaction-select { display: flex; justify-content: center; }
+.transaction-select input { width: var(--space-5); height: var(--space-5); accent-color: var(--color-accent-olive); cursor: pointer; }
+@media (max-width: 760px) {
+  /* En el teléfono la casilla toma el sitio del icono: la fila no crece y la
+     marca queda donde el pulgar ya mira. La barra deja de ser pegajosa porque
+     arriba ya flota la cabecera. */
+  .transaction-row.selectable .transaction-icon { display: none; }
+  .transaction-row.selectable .transaction-select { grid-column: 1; grid-row: 1 / span 2; align-self: center; }
+  .bulk-bar { position: static; }
+}
 .chip { flex: 0 0 auto; min-height: var(--kit-action-visual); padding: 0 var(--space-3); border: 1px solid var(--color-line-subtle); border-radius: var(--radius-round); background: transparent; color: var(--color-ink-muted); font: 600 var(--text-foot) var(--font-display); white-space: nowrap; cursor: pointer; }
 .chip.is-on { border-color: color-mix(in srgb, var(--color-accent-olive) 34%, transparent); background: var(--color-surface-olive-tint); color: var(--color-ink-primary); }
 .plan-stack { display: grid; gap: var(--space-7); }
@@ -6311,6 +6357,34 @@ html[data-text-zoom="high"] .dialog-actions > span { grid-column: 1; }
 .summary-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-3); padding: var(--space-5); border: var(--border-structural); border-radius: var(--radius-panel); background: var(--color-surface-paper); box-shadow: var(--shadow-soft); }
 .summary-stats > div { min-width: 0; display: grid; gap: var(--space-1); }
 .summary-stats strong { font: 640 var(--text-section) var(--font-display); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+/* Inicio › Resumen · «Hasta tu próximo sueldo»: dos tramos apilados, cada
+   uno con su cifra y su frase; las listas de pagos quedan plegadas. */
+.summary-outlook .panel-body { display: grid; gap: var(--space-4); }
+.outlook-stage { display: grid; gap: var(--space-2); min-width: 0; }
+.outlook-stage + .outlook-stage { padding-top: var(--space-4); border-top: 1px solid var(--color-line-subtle); }
+.outlook-stage-title { margin: 0; font: 600 var(--text-body)/1.35 var(--font-display); }
+.outlook-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-3); }
+.outlook-stats > div { min-width: 0; display: grid; gap: var(--space-1); }
+.outlook-stats strong { font: 640 var(--text-section) var(--font-display); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+@media (max-width: 520px) {
+  .outlook-stats { grid-template-columns: minmax(0, 1fr); gap: var(--space-2); }
+  .outlook-stats > div { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); }
+  .outlook-stats > div + div { padding-top: var(--space-2); border-top: 1px solid var(--color-line-subtle); }
+  .outlook-stats strong { font-size: var(--text-body); }
+}
+.outlook-note { margin: 0; color: var(--color-ink-muted); font: 500 var(--text-note)/1.45 var(--font-body); }
+.outlook-details > summary { cursor: pointer; width: fit-content; min-height: var(--kit-touch-target); display: flex; align-items: center; color: var(--color-ink-muted); font: 600 var(--text-note)/1.4 var(--font-body); }
+.outlook-details[open] > summary { margin-bottom: var(--space-2); }
+.outlook-whatif-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); }
+.outlook-whatif-result { margin: var(--space-3) 0 0; padding: 0; list-style: none; display: grid; gap: var(--space-2); }
+.outlook-whatif-result li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-1) var(--space-3); align-items: baseline; padding-top: var(--space-2); border-top: 1px solid var(--color-line-subtle); }
+.outlook-whatif-result li > span { color: var(--color-ink-muted); font: 500 var(--text-note)/1.4 var(--font-body); }
+.outlook-whatif-result strong { font: 640 var(--text-body) var(--font-display); font-variant-numeric: tabular-nums; text-align: right; }
+.outlook-whatif-result .outlook-was { color: var(--color-ink-muted); font-weight: 500; }
+.outlook-whatif-result small { grid-column: 1 / -1; color: var(--color-ink-muted); font: 500 var(--text-note)/1.4 var(--font-body); }
+@media (max-width: 520px) {
+  .outlook-whatif-form { grid-template-columns: minmax(0, 1fr); }
+}
 .tone-bad-text { color: var(--tone-bad-ink); }
 .tone-good-text { color: var(--tone-good-ink); }
 

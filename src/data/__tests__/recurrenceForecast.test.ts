@@ -18,7 +18,9 @@ const rule = (over: Partial<RecurringRule> & { label: string; type: RecurringRul
   paymentMethod: over.paymentMethod,
   accountId: over.accountId,
   cardId: over.cardId,
-  startDate: over.startDate ?? "2026-01-01",
+  // Rules start with the forecast: a rule declared months back with nothing recorded
+  // has overdue dates, and those now count (see the "confirmations" block).
+  startDate: over.startDate ?? "2026-07-01",
   endDate: over.endDate,
   updatedAt: 0,
   deletedAt: over.deletedAt
@@ -71,7 +73,7 @@ describe("knownCashForecast with recurrences", () => {
   it("ignores a rule that has already ended", () => {
     const doc = emptyDoc({
       accounts: [account("acc", "PEN", 100_000)],
-      recurringRules: [rule({ label: "Gimnasio", type: "expense", amountMinor: 15_000, dueDay: 10, endDate: "2026-06-30", paymentMethod: "debit", accountId: "acc" })]
+      recurringRules: [rule({ label: "Gimnasio", type: "expense", amountMinor: 15_000, dueDay: 10, startDate: "2026-01-01", endDate: "2026-04-20", paymentMethod: "debit", accountId: "acc" })]
     });
     expect(knownCashForecast(doc, FROM, 30).events).toHaveLength(0);
   });

@@ -153,6 +153,10 @@ interface MovementBase extends Versioned {
    *  campo sigue validando y lee «sin revisar». Marca la lectura, no el hecho:
    *  no cambia ni un saldo ni un total. */
   reviewedAt?: number;
+  /** Etiquetas libres que cruzan categorías («viaje cusco», «boda»). En
+   *  minúsculas, sin «#», sin repetir; ver `normalizeTags`. Opcional: el esquema
+   *  del movimiento es `looseObject` y un libro viejo sigue validando. */
+  tags?: string[];
   paidBy?: string; // shared profile: profileId of who paid
   /** Shared profile: WHICH instrument paid, and whose it was.
    *
@@ -209,6 +213,10 @@ export interface IncomeMovement extends MovementBase {
   extraordinary?: boolean; // grati/CTS/utilidades — de-seasonalizes the average
   grossAmountMinor?: Minor; // independents: gross before withholding (metadata)
   withholdingMinor?: Minor; // 4ta (8%) / 1ra (5%) retention (metadata)
+  /** El ingreso previsto que este cobro confirma («llegó el sueldo»). Sin el
+   *  vínculo la proyección no podía saber que el sueldo ya entró y lo volvía a
+   *  sumar en su fecha. Opcional y aditivo: `SCHEMA_VERSION` no cambia. */
+  recurringRuleId?: string;
 }
 
 export interface ExpenseMovement extends MovementBase {
@@ -442,6 +450,33 @@ export interface RecurringRule extends Versioned {
   skippedDates?: string[];
 }
 
+/** Una inversión o un bien que vale plata sin ser una cuenta: un fondo mutuo,
+ *  acciones, un depa, el auto. Su valor NO se deriva de movimientos —nadie
+ *  registra cada subida del fondo—: se ANOTA de vez en cuando, con fecha, y el
+ *  valor a una fecha es la última anotación hasta ese día. Entra al patrimonio
+ *  neto; nunca al saldo disponible ni a la proyección de caja, porque no se
+ *  gasta con él. La app no aconseja qué comprar ni vender. */
+export type AssetKind = "inversion" | "inmueble" | "vehiculo" | "otro";
+export interface AssetValuation { date: string; valueMinor: Minor }
+export interface Asset extends Versioned {
+  name: string;
+  kind: AssetKind;
+  currency: string;
+  /** Ordenadas por fecha; una por día (anotar otra vez el mismo día la reemplaza). */
+  valuations: AssetValuation[];
+  archived?: boolean;
+}
+
+/** «Si la descripción dice TAMBO, es Comida»: una regla de autocategorización.
+ *  Sólo propone: el diálogo la aplica mientras nadie haya elegido categoría a
+ *  mano, y lo dice. `categoryId` es la categoría de un gasto o la fuente de un
+ *  ingreso, según `type`. */
+export interface CategoryRule extends Versioned {
+  match: string;
+  type: RecurringType;
+  categoryId: string;
+}
+
 export interface Profile {
   id: string;
   name: string;
@@ -592,6 +627,11 @@ export interface ProfileDocument {
    *  `.default([])`—: subirla pararía el sync en silencio, porque
    *  `mergeDocuments` devuelve `local` cuando las versiones difieren. */
   householdAgreements: HouseholdAgreement[];
+  /** Obligatorio en el tipo y rellenado por `backfillDocument`, por la misma
+   *  razón que `householdAgreements`. */
+  categoryRules: CategoryRule[];
+  /** Obligatorio en el tipo y rellenado por `backfillDocument`, igual que los dos de arriba. */
+  assets: Asset[];
   preferences: Preferences;
   meta: { updatedAt: number; schemaVersion: typeof SCHEMA_VERSION };
 }
@@ -613,7 +653,9 @@ export const SYNC_ARRAYS = [
   // Añadirlo aquí basta: `mergeDocuments`, `pruneTombstones`, `collaboration/diff`
   // y `collaboration/projection` iteran sobre esta lista, no sobre campos sueltos.
   "householdPlan",
-  "householdAgreements"
+  "householdAgreements",
+  "categoryRules",
+  "assets"
 ] as const;
 export type SyncArrayKey = (typeof SYNC_ARRAYS)[number];
 
@@ -794,6 +836,8 @@ export const seedDocument = (profileId: string, now: number, today: string): Pro
   recurringRules: [],
   householdPlan: [],
   householdAgreements: [],
+  categoryRules: [],
+  assets: [],
   preferences: defaultPreferences(now),
   meta: { updatedAt: now, schemaVersion: SCHEMA_VERSION }
 });
@@ -932,6 +976,8 @@ export const demoDocument = (profileId: string, now: number, today: string): Pro
     recurringRules,
     householdPlan: [],
     householdAgreements: [],
+    categoryRules: [],
+    assets: [],
     preferences: {
       ...defaultPreferences(now),
       startDayOfMonth: 1,
@@ -941,4 +987,17 @@ export const demoDocument = (profileId: string, now: number, today: string): Pro
     },
     meta: { updatedAt: now, schemaVersion: SCHEMA_VERSION }
   };
+};
+
+/** Etiquetas desde lo que alguien escribe: separadas por comas o «#»,
+ *  minúsculas, sin espacios de sobra, sin repetir, hasta 8 de 24 letras. */
+export const normalizeTags = (raw: string | readonly string[] | undefined): string[] => {
+  const parts = typeof raw === "string" ? raw.split(/[,#]/) : [...(raw ?? [])];
+  const out: string[] = [];
+  for (const part of parts) {
+    const tag = part.toLocaleLowerCase("es-PE").replace(/\s+/g, " ").trim().slice(0, 24);
+    if (tag && !out.includes(tag)) out.push(tag);
+    if (out.length === 8) break;
+  }
+  return out;
 };
