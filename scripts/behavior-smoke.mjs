@@ -1092,24 +1092,28 @@ try {
   await page.waitForTimeout(600);
   await page.goto(`${baseUrl}/#cuentas/medios`, { waitUntil: "networkidle" });
   await page.waitForTimeout(700);
+  /* Medios es una lista (Revamp F6): cada fila dice de qué cuenta sale. La
+     casilla «Con cuenta asociada N de M» se fue; lo que se protege sigue: el
+     efectivo no aparece como algo por declarar. */
   const medios = await page.evaluate(() => {
-    const casilla = [...document.querySelectorAll(".main-content .kpi-tile, .domain-kpis > *")]
-      .map((n) => n.innerText.split("\n").map((t) => t.trim()).filter(Boolean))
-      .find((lineas) => /^CON CUENTA ASOCIADA/i.test(lineas[0] ?? ""));
-    const filas = [...document.querySelectorAll(".instrument-card, .instrument-row, li")]
-      .map((n) => n.innerText?.replace(/\n/g, " · ").trim() ?? "")
-      .filter((texto) => /EFECTIVO/.test(texto));
-    return { casilla, efectivo: filas[0] ?? null,
-      medios: document.querySelectorAll(".instrument-kind").length };
+    const filas = [...document.querySelectorAll(".instrument-row")].map((n) => ({
+      kind: n.querySelector(".task-row-name small")?.textContent?.trim() ?? "",
+      texto: n.innerText.replace(/\n/g, " · ").trim()
+    }));
+    const efectivo = filas.find((f) => /^Efectivo/.test(f.kind));
+    return {
+      efectivo: efectivo?.texto ?? null,
+      medios: filas.length,
+      porDeclarar: filas.filter((f) => /Sin cuenta asociada/.test(f.texto)).map((f) => f.texto.slice(0, 40))
+    };
   });
   await page.evaluate(([clave, original]) => localStorage.setItem(clave, original), [claveMedios, libroMedios]);
   await page.reload({ waitUntil: "networkidle" });
   await page.waitForTimeout(400);
   record("cash-is-not-counted-as-a-pending-account-declaration",
     (medios.medios ?? 0) > 0
-    && /de \d+/.test(medios.casilla?.[1] ?? "")
-    && Number((medios.casilla?.[1] ?? "").split("de")[1]) < medios.medios
-    && /No sale de ninguna cuenta/.test(medios.efectivo ?? ""),
+    && /No sale de ninguna cuenta/.test(medios.efectivo ?? "")
+    && !/Sin cuenta asociada/.test(medios.efectivo ?? ""),
     medios);
 
   /* Un gasto se puede repartir entre categorías DESDE la app.
@@ -1232,8 +1236,10 @@ try {
   if (sembroParte) {
     await page.reload({ waitUntil: "networkidle" });
     await page.waitForTimeout(700);
-    await page.goto(`${baseUrl}/#analisis/tendencias`, { waitUntil: "networkidle" });
-    await page.waitForTimeout(700);
+    // La dona de categorías vive en Movimientos › Gastos (adonde lleva el alias).
+    await page.goto(`${baseUrl}/#analisis/gastos`, { waitUntil: "networkidle" });
+    await page.waitForFunction(() => !document.querySelector(".chart-loading"), null, { timeout: 8_000 }).catch(() => {});
+    await page.waitForTimeout(400);
     partes = await page.evaluate(() => {
       const filas = [...document.querySelectorAll(".donut-legend-button")].map((n) => {
         const t = n.innerText.split("\n").map((x) => x.trim()).filter(Boolean);
@@ -1267,25 +1273,29 @@ try {
   if (cuentasDeLaPrueba) {
     await page.reload({ waitUntil: "networkidle" });
     await page.waitForTimeout(600);
-    await page.goto(`${baseUrl}/#cuentas/movimientos`, { waitUntil: "networkidle" });
+    /* El filtro por cuenta de la vista vieja es hoy la hoja de la cuenta
+       (Cuentas › Resumen → la cuenta → «Últimos movimientos»): una
+       transferencia aparece ahí con SU pierna, no con las dos. */
+    await page.goto(`${baseUrl}/#cuentas/resumen`, { waitUntil: "networkidle" });
     await page.waitForTimeout(500);
-    await page.locator('.main-content [role="combobox"]').first().click();
-    await page.waitForTimeout(200);
-    await page.evaluate((nombre) => [...document.querySelectorAll('[role="option"]')].find((o) => o.textContent.includes(nombre))?.click(), cuentasDeLaPrueba.origen);
-    await page.waitForTimeout(500);
+    await page.getByRole("button", { name: new RegExp(cuentasDeLaPrueba.origen.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")) }).first().click();
+    await page.locator(".account-detail-activity").first().waitFor();
     piernas = await page.evaluate(([origen, destino]) => {
-      const filas = [...document.querySelectorAll(".account-activity-row")];
-      const laTransferencia = filas.find((f) => f.innerText.includes(`${origen} → ${destino}`));
-      const legs = [...(laTransferencia?.querySelectorAll(".account-activity-leg") ?? [])].map((n) => n.innerText.replace(/\n/g, " "));
+      const seccion = [...document.querySelectorAll(".account-detail-activity")].find((n) => n.getAttribute("aria-label") === `Últimos movimientos de ${origen}`);
+      const filas = [...(seccion?.querySelectorAll(".account-move-row") ?? [])];
+      const laTransferencia = filas.find((f) => /Transferencia/.test(f.innerText) && f.innerText.includes(destino));
+      const monto = laTransferencia?.querySelector(".task-row-amount")?.textContent?.trim() ?? "";
+      const legs = monto ? monto.split(/\s(?=[+−])/) : [];
       return { hayFila: Boolean(laTransferencia), legs, nombraElDestino: Boolean(laTransferencia?.innerText.includes(destino)) };
     }, [cuentasDeLaPrueba.origen, cuentasDeLaPrueba.destino]);
+    await page.getByRole("button", { name: "Atrás", exact: true }).last().click().catch(() => {});
   }
   await page.evaluate(([clave, original]) => localStorage.setItem(clave, original), [claveMov, libroMov]);
   await page.reload({ waitUntil: "networkidle" });
   await page.waitForTimeout(400);
   record("filtering-by-account-shows-only-its-legs",
     piernas.hayFila === true && piernas.legs.length === 1
-      && piernas.legs[0].includes(cuentasDeLaPrueba.origen) && piernas.nombraElDestino,
+      && piernas.legs[0].startsWith("−") && piernas.nombraElDestino,
     { ...piernas, ...cuentasDeLaPrueba });
 
   await page.goto(`${baseUrl}/#credito/resumen`, { waitUntil: "networkidle" });
