@@ -6083,6 +6083,11 @@ html[data-text-zoom="high"] .dialog-actions > span { grid-column: 1; }
     overflow-x: auto;
     scrollbar-width: none;
   }
+  /* Ajustes limita su franja a la rejilla de escritorio con
+     `width: min(100%, …)`; en el teléfono ese 100 % es el ancho del contenido
+     y la franja, corrida -16 px como todas, terminaba 32 px antes del borde
+     derecho (358 de 390). Aquí mide como las demás. */
+  :root[data-theme] .app-shell[data-domain="settings"] .main-content > .compact-subtabs { width: auto; display: flex; }
   :root[data-theme] .main-content > .compact-subtabs button {
     position: relative;
     flex: 0 0 auto;
