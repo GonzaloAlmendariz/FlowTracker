@@ -2,6 +2,7 @@
 // sections from the pure selectors, per currency, formatted for display. All numbers
 // are computed here from the store document — nothing is stored.
 
+import { memoByDoc } from "../data/memo";
 import { colorVar, iconComponentFor } from "../visual-kit/categoryVisual";
 import type { AccountKind, ColorRole, LedgerRef, Liquidity, OpeningInstallmentPlan, ProfileDocument } from "../data/model";
 import { formatMoney, type Minor } from "../data/money";
@@ -79,7 +80,7 @@ export interface AccountView {
   strandedBeforeOpening: number;
 }
 
-export const accountViews = (doc: ProfileDocument, today = todayISO()): AccountView[] =>
+const computeAccountViews = (doc: ProfileDocument, today = todayISO()): AccountView[] =>
   doc.accounts.filter(live).map((a) => {
     /* A HOY, como `availableReal` justo debajo. Sin la fecha, un movimiento
        fechado adelante —un sueldo que entra el 25— ya sumaba al saldo de
@@ -320,7 +321,7 @@ export interface CardCurrencyView {
   futureLabel: string;
 }
 
-export const cardViews = (doc: ProfileDocument, today = todayISO()): CardView[] =>
+const computeCardViews = (doc: ProfileDocument, today = todayISO()): CardView[] =>
   doc.creditCards.filter(live).map((c) => {
     const currencyLanes = cardCurrencies(c).map((currency): CardCurrencyView => {
       const debtMinor = cardDebt(doc, c.id, undefined, currency);
@@ -773,3 +774,7 @@ export const accrualVsCash = (doc: ProfileDocument, monthKey: string): AccrualCa
     incomeLabel: formatMoney(t.incomeMinor[currency] ?? 0, currency)
   }));
 };
+
+/** Una vez por versión del documento (ver `data/memo`). */
+export const accountViews = memoByDoc(computeAccountViews);
+export const cardViews = memoByDoc(computeCardViews);

@@ -12,7 +12,6 @@
 
 import { useMemo, useState } from "react";
 import { categoryReading, debtReading, upcomingPayments, type CategoryReading, type ReadingScope, type UpcomingPayment } from "../data/readings";
-import { liquidBalancesByCurrency } from "../data/selectors";
 import { ScopeChips, paymentBadge, scopeOptions } from "./HomeSummary";
 import { factOr, formatMoney } from "../data/money";
 import { dayMonthLabel } from "../data/format";
@@ -85,8 +84,6 @@ export function Home({ lens, doc, monthKey, transactions, categories, onNavigate
     : p.kind === "recurrente" && doc.recurringRules.find((r) => r.id === p.sourceId)?.accountId === scope.accountId);
   const debtAll = useMemo(() => debtReading(doc, today), [doc, today]);
   const debt = scope && "cardId" in scope ? debtReading(doc, today, scope.cardId) : scope ? { byCurrency: [], cards: 0, loans: 0 } : debtAll;
-  const liquid = liquidBalancesByCurrency(doc)[BASE] ?? 0;
-  const owed = debtAll.byCurrency.find((d) => d.currency === BASE)?.totalMinor ?? 0;
   const inScope = (tx: DisplayTx) => !scope ? true : "cardId" in scope
     ? tx.paymentMethod === "credit" && tx.cardId === scope.cardId
     : tx.accountId === scope.accountId && tx.paymentMethod !== "credit";
