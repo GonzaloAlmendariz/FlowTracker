@@ -7158,3 +7158,33 @@ html[data-text-zoom="high"] .dialog-actions > span { grid-column: 1; }
   .household-plan-open > .task-row-name > small { grid-column: 2 / -1; grid-row: 2; }
   .household-plan-open > .task-row-amount { grid-column: 3; grid-row: 1; }
 }
+
+/* ---- «Mover dinero» y compañía (Gonzalo, 2026-09-25: «botones no centrados en
+   medio de la nada») ------------------------------------------------------------------
+   Eran píldoras sueltas, alineadas a la izquierda entre dos tarjetas. Ahora son
+   una BARRA de acciones a lo ancho: una sola ocupa todo el ancho; dos o tres se
+   reparten columnas iguales. Llevan la superficie de las tarjetas (papel, filo
+   fino, sombra suave) y el contenido centrado, como los accesos rápidos de un
+   banco. */
+.money-actions { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--space-2); }
+.money-actions > .pill-button {
+  width: 100%;
+  min-height: calc(var(--kit-touch-target) + var(--space-1));
+  justify-content: center;
+  gap: var(--space-2);
+  padding-inline: var(--space-3);
+  border: 1px solid color-mix(in srgb, var(--color-ink-primary) 8%, transparent);
+  border-radius: var(--radius-card);
+  background: var(--color-surface-paper);
+  color: var(--color-ink-primary);
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--color-ink-primary) 5%, transparent);
+  font-weight: 620;
+  text-align: center;
+  white-space: normal;
+  line-height: 1.2;
+  transition: background 160ms ease, scale 160ms cubic-bezier(.2, .8, .2, 1);
+}
+.money-actions > .pill-button svg { color: var(--color-accent-olive); flex: 0 0 auto; }
+.money-actions > .pill-button:active { scale: .98; background: var(--color-surface-olive-tint); }
+:root[data-theme="dark"] .money-actions > .pill-button { border-color: var(--color-line-subtle); box-shadow: none; }
+:root[data-theme="dark"] .money-actions > .pill-button svg { color: var(--color-ink-primary); }
