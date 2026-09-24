@@ -21,7 +21,11 @@ const record = (id, passed, evidence) => checks.push({ id, passed: Boolean(passe
  * mucho peor que el fallo que la causó. Se espera a que se cierre solo y, si
  * no, se cierra: un gate tiene que fallar UN check, no todos. */
 const sinDialogo = async () => {
-  const dialogo = page.locator('[role="dialog"]');
+  /* Por rol, no por selector: el cajón de navegación vive montado bajo
+     aria-hidden y `[role="dialog"]` lo contaba como abierto. Cada llamada
+     esperaba 8 s + Escape + 4 s, y el aviso «Gasto agregado» (5.2 s) ya se
+     había ido cuando la prueba lo buscaba. */
+  const dialogo = page.getByRole("dialog");
   await dialogo.waitFor({ state: "detached", timeout: 8000 }).catch(() => {});
   if (await dialogo.count() > 0) {
     await page.keyboard.press("Escape");
@@ -620,15 +624,22 @@ try {
   record("no-singular-count-with-plural-noun", desacuerdos.length === 0,
     desacuerdos.length ? desacuerdos.slice(0, 10) : `Ninguna concordancia rota en ${RUTAS_DEL_BARRIDO.length} rutas, con el libro lleno y recortado a uno de cada.`);
 
+  /* Las casillas «Hora de mayor gasto» y «Medio principal» se fueron con la
+     vista vieja de Análisis. Hoy lo dicen los titulares de las lecturas de
+     Movimientos › Gastos, y la regla es la misma: sobre un solo gasto no se
+     afirma una concentración. Se entra por el alias viejo, que sigue llevando
+     a Movimientos › Gastos. */
   await page.goto(`${baseUrl}/#analisis/patrones-gasto`, { waitUntil: "networkidle" });
-  await page.waitForTimeout(500);
-  const leerCasillas = () => page.evaluate(() => {
-    const de = (etiqueta) => {
-      const tile = [...document.querySelectorAll(".kpi-tile")].find((t) => new RegExp(`^${etiqueta}$`, "i").test(t.querySelector(".kpi-label")?.textContent?.trim() ?? ""));
-      return { valor: tile?.querySelector(".kpi-value")?.textContent?.trim(), detalle: tile?.querySelector(".kpi-detail")?.textContent?.trim() };
-    };
-    return { hora: de("Hora de mayor gasto"), medio: de("Medio principal"), cuantos: de("Movimientos de gasto").valor };
-  });
+  const leerCasillas = async () => {
+    await page.waitForFunction(() => !document.querySelector(".chart-loading"), null, { timeout: 8_000 }).catch(() => {});
+    return page.evaluate(() => {
+      const titular = (titulo) => {
+        const panel = [...document.querySelectorAll(".domain-panel")].find((p) => p.querySelector("h2, h3")?.textContent?.trim() === titulo);
+        return panel?.querySelector(".chart-conclusion, .reading-conclusion, p")?.textContent?.trim() ?? null;
+      };
+      return { hora: titular("Gasto por franja horaria"), medio: titular("Gasto por medio de pago") };
+    });
+  };
   const conVarios = await leerCasillas();
   const claveDoc = await page.evaluate(() => "flowtracker.v3.profile." + JSON.parse(localStorage.getItem("flowtracker.v3.registry")).activeProfileId);
   const docIntacto = await page.evaluate((clave) => localStorage.getItem(clave), claveDoc);
@@ -644,15 +655,13 @@ try {
     localStorage.setItem(clave, JSON.stringify(doc));
   }, claveDoc);
   await page.reload({ waitUntil: "networkidle" });
-  await page.waitForTimeout(600);
   const conUno = await leerCasillas();
   await page.evaluate(([clave, original]) => localStorage.setItem(clave, original), [claveDoc, docIntacto]);
   await page.reload({ waitUntil: "networkidle" });
   await page.waitForTimeout(400);
   record("no-ranking-over-a-single-movement",
-    Number(conVarios.cuantos) >= 2 && conVarios.hora.valor !== "—" && conVarios.medio.valor !== "—"
-      && conUno.cuantos === "1" && conUno.hora.valor === "—" && conUno.medio.valor === "—"
-      && /un solo gasto/i.test(conUno.hora.detalle ?? "") && /un solo gasto/i.test(conUno.medio.detalle ?? ""),
+    Boolean(conVarios.hora) && Boolean(conVarios.medio) && Boolean(conUno.hora) && Boolean(conUno.medio)
+      && !/se concentra|principal|más gasto/i.test(conUno.hora) && !/principal|más gasto/i.test(conUno.medio),
     { conVarios, conUno });
 
   /* «Día de mayor gasto» dice una FECHA, no cuántas filas dibuja el gráfico.
@@ -766,8 +775,8 @@ try {
      buscando la forma ajena. */
   const mesesDeEspana = /\b(ene|abr|ago|sept?|dic)\b(?!\.)/i;
   const abreviaturasAjenas = [];
-  for (const ruta of ["inicio/calendario", "credito/resumen", "credito/compromisos", "metas",
-    "analisis/tendencias", "analisis/indicadores", "analisis/ritmo-fechas", "gastos/recurrentes"]) {
+  for (const ruta of ["inicio/calendario", "deudas/tarjetas", "deudas/cuotas", "plan/metas",
+    "movimientos/todos", "cuentas/resumen", "movimientos/gastos", "plan/fijos"]) {
     await page.goto(`${baseUrl}/#${ruta}`, { waitUntil: "networkidle" });
     await page.waitForTimeout(400);
     const hallados = await page.evaluate((patron) => {
@@ -776,7 +785,11 @@ try {
       for (const n of document.querySelectorAll(".main-content *")) {
         if (n.children.length) continue;
         const t = (n.textContent ?? "").trim();
-        if (t && t.length < 40 && re.test(t)) out.add(t.slice(0, 40));
+        /* Las marcas de eje van sin punto a propósito (ChartKit `axisLabel`,
+           rótulos compactos): «ago» ahí es «ago.» abreviado, no la forma de
+           España. En un eje sólo delata la forma ajena «sep». */
+        const enEje = Boolean(n.closest(".recharts-cartesian-axis-tick, .recharts-cartesian-axis-tick-labels"));
+        if (t && t.length < 40 && (enEje ? /\bsept?\b/i.test(t) : re.test(t))) out.add(t.slice(0, 40));
       }
       return [...out];
     }, mesesDeEspana.source);

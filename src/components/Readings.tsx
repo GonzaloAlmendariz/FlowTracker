@@ -317,7 +317,11 @@ function HourReading({ ctx }: { ctx: ReadingContext }) {
   const peak = bands.indexOf(Math.max(...bands));
   const any = bands.some((b) => b > 0);
   return (
-    <ChartPanel title="Gasto por franja horaria" conclusion={any ? `El gasto se concentra entre las ${String(peak * 3).padStart(2, "0")}:00 y las ${String(peak * 3 + 3).padStart(2, "0")}:00.` : "Ningún gasto de este ciclo tiene hora anotada; la hora es opcional al registrar."}>
+    /* «Se concentra» compara franjas: con una sola franja con gasto —un solo
+       gasto con hora, por ejemplo— no hay concentración que afirmar. */
+    <ChartPanel title="Gasto por franja horaria" conclusion={!any ? "Ningún gasto de este ciclo tiene hora anotada; la hora es opcional al registrar."
+      : bands.filter((b) => b > 0).length === 1 ? `Todo el gasto con hora cayó entre las ${String(peak * 3).padStart(2, "0")}:00 y las ${String(peak * 3 + 3).padStart(2, "0")}:00.`
+      : `El gasto se concentra entre las ${String(peak * 3).padStart(2, "0")}:00 y las ${String(peak * 3 + 3).padStart(2, "0")}:00.`}>
       <BarChart unit={ctx.unit} values={bands.map((b) => b / 100)} labels={bands.map((_, i) => `${String(i * 3).padStart(2, "0")}h`)} highlight={any ? peak : undefined} label="Gasto por franja horaria" color="var(--color-data-outflow)"
         emptyMessage="Ningún gasto de este ciclo tiene hora anotada." />
       {any && <HourHeatMap buckets={buckets} currency={ctx.cur} />}

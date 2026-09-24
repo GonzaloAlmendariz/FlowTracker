@@ -215,7 +215,7 @@ function EmptyChart({ message, title = "Sin datos en este periodo." }: { message
    once anteriores a que existiera ninguna cuenta y uno cuyo mínimo salía de
    los días previos al ancla. Un hueco se lee como hueco. */
 export function AreaChart({ values, labels, color = "var(--color-accent-primary)", label = "Serie", unit = "S/", curve = "smooth", description }: { values: Array<number | null>; labels?: string[]; color?: string; label?: string; unit?: string; curve?: "smooth" | "step"; description?: string }) {
-  const data = values.map((v, i) => ({ x: axisLabel(labels?.[i] ?? String(i + 1)), value: v }));
+  const data = values.map((v, i) => ({ x: labels?.[i] ?? String(i + 1), value: v }));
   const numeric = values.filter((v): v is number => v != null);
   const gid = `ag-${useId().replaceAll(":", "")}`;
   const animate = useChartMotion();
@@ -244,7 +244,7 @@ export function AreaChart({ values, labels, color = "var(--color-accent-primary)
             <stop offset="100%" style={{ stopColor: color, stopOpacity: 0.02 }} />
           </linearGradient></defs>
           <CartesianGrid vertical={false} stroke={GRID} />
-          <XAxis dataKey="x" tick={AXIS} tickLine={false} axisLine={{ stroke: GRID }} minTickGap={14} />
+          <XAxis dataKey="x" tickFormatter={axisLabel} tick={AXIS} tickLine={false} axisLine={{ stroke: GRID }} minTickGap={14} />
           {/* Escala compartida: sin ella Recharts partía el máximo en cuartos
               y la deuda se leía 0 · 5.5k · 11k · 16.5k · 22k. */}
           <YAxis tick={AXIS} tickLine={false} axisLine={false} width={CHART_GEOMETRY.axisWidth} domain={financialAxis(numeric).domain} ticks={financialAxis(numeric).ticks} allowDataOverflow allowDecimals={false} tickFormatter={(v) => fmtAxis(Number(v))} />
@@ -259,7 +259,7 @@ export function AreaChart({ values, labels, color = "var(--color-accent-primary)
 
 // ——— Bars (highlightable) ———
 export function BarChart({ values, labels, highlight, color = "var(--color-accent-primary)", label = "Barras", unit = "S/", emptyMessage }: { values: Array<number | null>; labels?: string[]; highlight?: number; color?: string; label?: string; unit?: string; emptyMessage?: string }) {
-  const data = values.map((v, i) => ({ x: axisLabel(labels?.[i] ?? String(i + 1)), value: v }));
+  const data = values.map((v, i) => ({ x: labels?.[i] ?? String(i + 1), value: v }));
   const numeric = values.filter((v): v is number => v != null);
   const axis = financialAxis(numeric);
   const animate = useChartMotion();
@@ -284,7 +284,7 @@ export function BarChart({ values, labels, highlight, color = "var(--color-accen
       <ResponsiveContainer width="100%" height={CHART_GEOMETRY.height}>
         <RBarChart data={data} margin={CHART_GEOMETRY.margin} accessibilityLayer>
           <CartesianGrid vertical={false} stroke={GRID} />
-          <XAxis dataKey="x" tick={AXIS} tickLine={false} axisLine={{ stroke: GRID }} minTickGap={14} />
+          <XAxis dataKey="x" tickFormatter={axisLabel} tick={AXIS} tickLine={false} axisLine={{ stroke: GRID }} minTickGap={14} />
           <YAxis tick={AXIS} tickLine={false} axisLine={false} width={CHART_GEOMETRY.axisWidth} domain={axis.domain} ticks={axis.ticks} allowDataOverflow allowDecimals={false} tickFormatter={(v) => fmtAxis(Number(v))} />
           <Tooltip content={<ChartTip unit={unit} />} cursor={{ fill: "color-mix(in srgb, var(--color-ink-primary) 5%, transparent)" }} />
           <Bar maxBarSize={BAR_MAX} dataKey="value" name={label} radius={BAR_RADIUS} isAnimationActive={animate} animationBegin={CHART_GEOMETRY.animationBeginMs} animationDuration={CHART_GEOMETRY.animationMs}>
@@ -307,7 +307,7 @@ export function BarDuo({ a, b, labels, aLabel = "Usado", bLabel = "Presupuesto",
   /* `null` es un punto que NO EXISTE, y no se dibuja como una barra en cero:
      un mes anterior a que hubiera cuenta no tuvo un saldo mínimo de cero,
      no tuvo saldo. */
-  const data = a.map((value, index) => ({ x: axisLabel(labels?.[index] ?? String(index + 1)), [aLabel]: value, [bLabel]: b[index] ?? null }));
+  const data = a.map((value, index) => ({ x: labels?.[index] ?? String(index + 1), [aLabel]: value, [bLabel]: b[index] ?? null }));
   const [aVisible, setAVisible] = useState(true);
   const [bVisible, setBVisible] = useState(true);
   const axis = financialAxis([...(aVisible ? a : []), ...(bVisible ? b : [])].filter((value): value is number => value != null));
@@ -332,8 +332,8 @@ export function BarDuo({ a, b, labels, aLabel = "Usado", bLabel = "Presupuesto",
               el eje a 12 px «Esenciales» y «Estilo de vida» chocaban, y una
               palabra larga no se puede partir. Los meses, cortos, van rectos. */}
           {data.some((row) => String(row.x).length > 5)
-            ? <XAxis dataKey="x" tick={{ ...AXIS }} angle={-35} textAnchor="end" height={58} interval={0} tickLine={false} axisLine={{ stroke: GRID }} tickFormatter={(value) => { const label = String(value); return label.length > 15 ? `${label.slice(0, 14)}…` : label; }} />
-            : <XAxis dataKey="x" tick={AXIS} interval={0} tickLine={false} axisLine={{ stroke: GRID }} />}
+            ? <XAxis dataKey="x" tick={{ ...AXIS }} angle={-35} textAnchor="end" height={58} interval={0} tickLine={false} axisLine={{ stroke: GRID }} tickFormatter={(value) => { const label = axisLabel(String(value)); return label.length > 15 ? `${label.slice(0, 14)}…` : label; }} />
+            : <XAxis dataKey="x" tickFormatter={axisLabel} tick={AXIS} interval={0} tickLine={false} axisLine={{ stroke: GRID }} />}
           <YAxis tick={AXIS} tickLine={false} axisLine={false} width={CHART_GEOMETRY.axisWidth} domain={axis.domain} ticks={axis.ticks} allowDataOverflow allowDecimals={false} tickFormatter={(value) => fmtAxis(Number(value))} />
           <Tooltip content={<ChartTip unit={unit} />} cursor={{ fill: "color-mix(in srgb, var(--color-ink-primary) 5%, transparent)" }} />
           <Bar maxBarSize={BAR_MAX} dataKey={aLabel} name={aLabel} fill={aColor} radius={BAR_RADIUS} hide={!aVisible} isAnimationActive={animate} animationBegin={CHART_GEOMETRY.animationBeginMs} animationDuration={CHART_GEOMETRY.animationMs} />
@@ -347,7 +347,7 @@ export function BarDuo({ a, b, labels, aLabel = "Usado", bLabel = "Presupuesto",
 
 // ——— Stacked bars (parts of one total, e.g. fixed + flexible expense) ———
 export function StackedBarDuo({ a, b, labels, aLabel = "Fijo", bLabel = "Variable", unit = "S/", aColor = "var(--color-data-other)", bColor = "var(--color-data-inicio)", aClass = "lg-fixed", bClass = "lg-flexible" }: { a: number[]; b: number[]; labels?: string[]; aLabel?: string; bLabel?: string; unit?: string; aColor?: string; bColor?: string; aClass?: string; bClass?: string }) {
-  const data = a.map((value, index) => ({ x: axisLabel(labels?.[index] ?? String(index + 1)), [aLabel]: value, [bLabel]: b[index] ?? 0 }));
+  const data = a.map((value, index) => ({ x: labels?.[index] ?? String(index + 1), [aLabel]: value, [bLabel]: b[index] ?? 0 }));
   const [aVisible, setAVisible] = useState(true);
   const [bVisible, setBVisible] = useState(true);
   const totals = data.map((row) => (aVisible ? Number(row[aLabel]) : 0) + (bVisible ? Number(row[bLabel]) : 0));
@@ -359,7 +359,7 @@ export function StackedBarDuo({ a, b, labels, aLabel = "Fijo", bLabel = "Variabl
       <ResponsiveContainer width="100%" height={CHART_GEOMETRY.height}>
         <RBarChart data={data} margin={CHART_GEOMETRY.margin} accessibilityLayer>
           <CartesianGrid vertical={false} stroke={GRID} />
-          <XAxis dataKey="x" tick={AXIS} tickLine={false} axisLine={{ stroke: GRID }} minTickGap={14} />
+          <XAxis dataKey="x" tickFormatter={axisLabel} tick={AXIS} tickLine={false} axisLine={{ stroke: GRID }} minTickGap={14} />
           <YAxis tick={AXIS} tickLine={false} axisLine={false} width={CHART_GEOMETRY.axisWidth} domain={axis.domain} ticks={axis.ticks} allowDataOverflow allowDecimals={false} tickFormatter={(value) => fmtAxis(Number(value))} />
           <Tooltip content={<ChartTip unit={unit} />} cursor={{ fill: "color-mix(in srgb, var(--color-ink-primary) 5%, transparent)" }} />
           <Bar maxBarSize={BAR_MAX} dataKey={aLabel} name={aLabel} stackId="expense" fill={aColor} hide={!aVisible} isAnimationActive={animate} animationBegin={CHART_GEOMETRY.animationBeginMs} animationDuration={CHART_GEOMETRY.animationMs} />
@@ -373,7 +373,7 @@ export function StackedBarDuo({ a, b, labels, aLabel = "Fijo", bLabel = "Variabl
 
 // ——— Dual line (income vs expense) ———
 export function LineDuo({ a, b, labels, aLabel = "Ingresos", bLabel = "Gastos", unit = "S/" }: { a: number[]; b: number[]; labels?: string[]; aLabel?: string; bLabel?: string; unit?: string }) {
-  const data = a.map((v, i) => ({ x: axisLabel(labels?.[i] ?? String(i + 1)), [aLabel]: v, [bLabel]: b[i] ?? 0 }));
+  const data = a.map((v, i) => ({ x: labels?.[i] ?? String(i + 1), [aLabel]: v, [bLabel]: b[i] ?? 0 }));
   const [aVisible, setAVisible] = useState(true);
   const [bVisible, setBVisible] = useState(true);
   const axis = financialAxis([...(aVisible ? a : []), ...(bVisible ? b : [])]);
@@ -384,7 +384,7 @@ export function LineDuo({ a, b, labels, aLabel = "Ingresos", bLabel = "Gastos", 
       <ResponsiveContainer width="100%" height={CHART_GEOMETRY.height}>
         <RLineChart data={data} margin={CHART_GEOMETRY.margin} accessibilityLayer>
           <CartesianGrid vertical={false} stroke={GRID} />
-          <XAxis dataKey="x" tick={AXIS} tickLine={false} axisLine={{ stroke: GRID }} minTickGap={14} />
+          <XAxis dataKey="x" tickFormatter={axisLabel} tick={AXIS} tickLine={false} axisLine={{ stroke: GRID }} minTickGap={14} />
           <YAxis tick={AXIS} tickLine={false} axisLine={false} width={CHART_GEOMETRY.axisWidth} domain={axis.domain} ticks={axis.ticks} allowDataOverflow allowDecimals={false} tickFormatter={(v) => fmtAxis(Number(v))} />
           <Tooltip content={<ChartTip unit={unit} />} cursor={{ stroke: GRID }} />
           <Line type="linear" dataKey={aLabel} stroke="var(--color-data-income)" strokeWidth={CHART_GEOMETRY.seriesStroke} dot={false} activeDot={{ r: CHART_GEOMETRY.activeDotRadius }} hide={!aVisible} isAnimationActive={animate} animationBegin={CHART_GEOMETRY.animationBeginMs} animationDuration={CHART_GEOMETRY.animationMs} />
@@ -418,7 +418,7 @@ export function BalanceTrajectoryChart({
   description?: string;
 }) {
   const data = balance.map((value, index) => ({
-    x: axisLabel(labels?.[index] ?? String(index + 1)),
+    x: labels?.[index] ?? String(index + 1),
     [balanceLabel]: value,
     [expenseLabel]: expense[index] ?? 0
   }));
@@ -454,7 +454,7 @@ export function BalanceTrajectoryChart({
             <stop offset="100%" style={{ stopColor: "var(--color-data-inicio)", stopOpacity: 0.02 }} />
           </linearGradient></defs>
           <CartesianGrid vertical={false} stroke={GRID} />
-          <XAxis dataKey="x" tick={AXIS} tickLine={false} axisLine={{ stroke: GRID }} interval="preserveStartEnd" minTickGap={14} />
+          <XAxis dataKey="x" tickFormatter={axisLabel} tick={AXIS} tickLine={false} axisLine={{ stroke: GRID }} interval="preserveStartEnd" minTickGap={14} />
           <YAxis tick={AXIS} tickLine={false} axisLine={false} width={CHART_GEOMETRY.axisWidth} domain={axis.domain} ticks={axis.ticks} allowDataOverflow allowDecimals={false} tickFormatter={(value) => fmtAxis(Number(value))} />
           <Tooltip content={<ChartTip unit={unit} />} cursor={{ stroke: GRID }} />
           <Area
@@ -527,7 +527,7 @@ export function NetWorthHistoryChart({
      una caída, que se lee como un derrumbe y era el día en que empezó a
      registrar. */
   const data = holdings.map((value, index) => ({
-    x: axisLabel(labels?.[index] ?? String(index + 1)),
+    x: labels?.[index] ?? String(index + 1),
     [holdingsLabel]: value,
     [debtLabel]: debt[index] == null ? null : -(debt[index] as number),
     [netWorthLabel]: netWorth[index] ?? null
@@ -555,7 +555,7 @@ export function NetWorthHistoryChart({
       <ResponsiveContainer width="100%" height={CHART_GEOMETRY.height}>
         <RComposedChart data={data} margin={CHART_GEOMETRY.margin} accessibilityLayer barGap={CHART_GEOMETRY.barGap} stackOffset="sign">
           <CartesianGrid vertical={false} stroke={GRID} />
-          <XAxis dataKey="x" tick={AXIS} tickLine={false} axisLine={{ stroke: GRID }} interval="preserveStartEnd" minTickGap={14} />
+          <XAxis dataKey="x" tickFormatter={axisLabel} tick={AXIS} tickLine={false} axisLine={{ stroke: GRID }} interval="preserveStartEnd" minTickGap={14} />
           <YAxis tick={AXIS} tickLine={false} axisLine={false} width={CHART_GEOMETRY.axisWidth} domain={axis.domain} ticks={axis.ticks} allowDataOverflow allowDecimals={false} tickFormatter={(value) => fmtAxis(Number(value))} />
           <ReferenceLine y={0} stroke="var(--color-line-strong)" />
           <Tooltip content={<ChartTip unit={unit} absoluteNames={[debtLabel]} />} cursor={{ fill: "color-mix(in srgb, var(--color-ink-primary) 5%, transparent)" }} />
@@ -575,7 +575,7 @@ export function GoalFundingHistoryChart({ contributions, releases, reserved, lab
   const releasedLabel = "Liberado";
   const reservedLabel = "Total reservado";
   const data = contributions.map((value, index) => ({
-    x: axisLabel(labels?.[index] ?? String(index + 1)),
+    x: labels?.[index] ?? String(index + 1),
     [contributedLabel]: value,
     [releasedLabel]: -(releases[index] ?? 0),
     [reservedLabel]: reserved[index] ?? 0
@@ -605,7 +605,7 @@ export function GoalFundingHistoryChart({ contributions, releases, reserved, lab
       <ResponsiveContainer width="100%" height={CHART_GEOMETRY.height}>
         <RComposedChart data={data} margin={CHART_GEOMETRY.margin} accessibilityLayer barGap={CHART_GEOMETRY.barGap} stackOffset="sign">
           <CartesianGrid vertical={false} stroke={GRID} />
-          <XAxis dataKey="x" tick={AXIS} tickLine={false} axisLine={{ stroke: GRID }} interval="preserveStartEnd" minTickGap={14} />
+          <XAxis dataKey="x" tickFormatter={axisLabel} tick={AXIS} tickLine={false} axisLine={{ stroke: GRID }} interval="preserveStartEnd" minTickGap={14} />
           <YAxis tick={AXIS} tickLine={false} axisLine={false} width={CHART_GEOMETRY.axisWidth} domain={axis.domain} ticks={axis.ticks} allowDataOverflow allowDecimals={false} tickFormatter={(value) => fmtAxis(Number(value))} />
           <ReferenceLine y={0} stroke="var(--color-line-strong)" />
           <Tooltip content={<ChartTip unit={unit} absoluteNames={[releasedLabel]} />} cursor={{ fill: "color-mix(in srgb, var(--color-ink-primary) 5%, transparent)" }} />
@@ -621,7 +621,7 @@ export function GoalFundingHistoryChart({ contributions, releases, reserved, lab
 
 // ——— Spendable balance expressed as months of recent spending ———
 export function CoverageHistoryChart({ values, labels }: { values: Array<number | null>; labels?: string[] }) {
-  const data = values.map((value, index) => ({ x: axisLabel(labels?.[index] ?? String(index + 1)), value }));
+  const data = values.map((value, index) => ({ x: labels?.[index] ?? String(index + 1), value }));
   const numeric = values.filter((value): value is number => value != null);
   const animate = useChartMotion();
   if (!numeric.length) return <Frame label="Cobertura histórica. Sin datos."><EmptyChart message="Se necesitan gastos recientes para calcular la cobertura." /></Frame>;
@@ -630,7 +630,7 @@ export function CoverageHistoryChart({ values, labels }: { values: Array<number 
       <ResponsiveContainer width="100%" height={CHART_GEOMETRY.height}>
         <RLineChart data={data} margin={CHART_GEOMETRY.margin} accessibilityLayer>
           <CartesianGrid vertical={false} stroke={GRID} />
-          <XAxis dataKey="x" tick={AXIS} tickLine={false} axisLine={{ stroke: GRID }} interval="preserveStartEnd" minTickGap={14} />
+          <XAxis dataKey="x" tickFormatter={axisLabel} tick={AXIS} tickLine={false} axisLine={{ stroke: GRID }} interval="preserveStartEnd" minTickGap={14} />
           <YAxis tick={AXIS} tickLine={false} axisLine={false} width={CHART_GEOMETRY.axisWidth} domain={[0, "auto"]} allowDecimals tickFormatter={(value) => Number(value).toLocaleString("es-PE", { maximumFractionDigits: 1 })} />
           <Tooltip content={<ChartTip unit="" suffix=" meses" />} cursor={{ stroke: GRID }} />
           <Line type="linear" dataKey="value" name="Meses de cobertura" stroke="var(--color-accent-olive)" strokeWidth={CHART_GEOMETRY.seriesStroke} dot={{ r: 4, fill: "var(--color-accent-olive)", stroke: "var(--color-surface-paper)", strokeWidth: 2 }} connectNulls={false} activeDot={{ r: CHART_GEOMETRY.activeDotRadius }} isAnimationActive={animate} animationBegin={CHART_GEOMETRY.animationBeginMs} animationDuration={CHART_GEOMETRY.animationMs} />
@@ -643,7 +643,7 @@ export function CoverageHistoryChart({ values, labels }: { values: Array<number 
 
 // ——— Deterministic future balance from known dated obligations ———
 export function KnownCashForecastChart({ values, labels, unit = "S/" }: { values: number[]; labels?: string[]; unit?: string }) {
-  const data = values.map((value, index) => ({ x: axisLabel(labels?.[index] ?? String(index + 1)), value }));
+  const data = values.map((value, index) => ({ x: labels?.[index] ?? String(index + 1), value }));
   const gid = `fc-${useId().replaceAll(":", "")}`;
   const axis = financialAxis(values);
   const animate = useChartMotion();
@@ -657,7 +657,7 @@ export function KnownCashForecastChart({ values, labels, unit = "S/" }: { values
             <stop offset="100%" style={{ stopColor: "var(--color-accent-olive)", stopOpacity: 0.02 }} />
           </linearGradient></defs>
           <CartesianGrid vertical={false} stroke={GRID} />
-          <XAxis dataKey="x" tick={AXIS} tickLine={false} axisLine={{ stroke: GRID }} interval={data.length > 16 ? 4 : "preserveStartEnd"} minTickGap={24} />
+          <XAxis dataKey="x" tickFormatter={axisLabel} tick={AXIS} tickLine={false} axisLine={{ stroke: GRID }} interval={data.length > 16 ? 4 : "preserveStartEnd"} minTickGap={24} />
           <YAxis tick={AXIS} tickLine={false} axisLine={false} width={CHART_GEOMETRY.axisWidth} domain={axis.domain} ticks={axis.ticks} allowDataOverflow allowDecimals={false} tickFormatter={(value) => fmtAxis(Number(value))} />
           <ReferenceLine y={0} stroke="var(--color-data-outflow)" strokeDasharray={REFERENCE_DASH} />
           <Tooltip content={<ChartTip unit={unit} />} cursor={{ stroke: GRID }} />
@@ -671,7 +671,7 @@ export function KnownCashForecastChart({ values, labels, unit = "S/" }: { values
 
 // ——— Shared credit line occupation by card ———
 export function DebtUtilizationChart({ values, labels, debtLabels, limitLabels }: { values: Array<number | null>; labels: string[]; debtLabels?: string[]; limitLabels?: string[] }) {
-  const data = values.flatMap((value, index) => value == null ? [] : [{ x: axisLabel(labels[index] ?? String(index + 1)), value }]);
+  const data = values.flatMap((value, index) => value == null ? [] : [{ x: labels[index] ?? String(index + 1), value }]);
   const upper = Math.max(100, ...data.map((row) => row.value));
   const tickStep = upper > 100 ? 50 : 25;
   const ticks = Array.from({ length: Math.floor(upper / tickStep) + 1 }, (_, index) => index * tickStep);
@@ -705,7 +705,7 @@ export function DebtUtilizationChart({ values, labels, debtLabels, limitLabels }
 
 // ——— Signed distance from the person's own observed monthly average ———
 export function SpendingDeviationChart({ values, labels, unit = "S/" }: { values: Array<number | null>; labels?: string[]; unit?: string }) {
-  const data = values.map((value, index) => ({ x: axisLabel(labels?.[index] ?? String(index + 1)), value }));
+  const data = values.map((value, index) => ({ x: labels?.[index] ?? String(index + 1), value }));
   const numeric = values.filter((value): value is number => value != null);
   const maxAbs = Math.max(...numeric.map(Math.abs), 0);
   const positiveAxis = financialAxis([maxAbs]);
@@ -726,7 +726,7 @@ export function SpendingDeviationChart({ values, labels, unit = "S/" }: { values
       <ResponsiveContainer width="100%" height={CHART_GEOMETRY.height}>
         <RBarChart data={data} margin={CHART_GEOMETRY.margin} accessibilityLayer>
           <CartesianGrid vertical={false} stroke={GRID} />
-          <XAxis dataKey="x" tick={AXIS} tickLine={false} axisLine={{ stroke: GRID }} interval="preserveStartEnd" minTickGap={14} />
+          <XAxis dataKey="x" tickFormatter={axisLabel} tick={AXIS} tickLine={false} axisLine={{ stroke: GRID }} interval="preserveStartEnd" minTickGap={14} />
           <YAxis tick={AXIS} tickLine={false} axisLine={false} width={CHART_GEOMETRY.axisWidth} domain={[-upper, upper]} ticks={ticks} allowDataOverflow allowDecimals={false} tickFormatter={(value) => fmtAxis(Number(value))} />
           <ReferenceLine y={0} stroke="var(--color-line-strong)" />
           <Tooltip content={<ChartTip unit={unit} />} cursor={{ fill: "color-mix(in srgb, var(--color-ink-primary) 5%, transparent)" }} />
@@ -742,7 +742,7 @@ export function SpendingDeviationChart({ values, labels, unit = "S/" }: { values
 
 // ——— Category share plus cumulative share on one honest percentage scale ———
 export function CategoryConcentrationChart({ shares, cumulative, labels, amountLabels, caption = "Concentración por categoría", itemLabel = "Categoría", description = "Participación y participación acumulada del gasto por categoría.", shareLabel = "Parte del gasto", cumulativeLabel = "Parte acumulada" }: { shares: number[]; cumulative: number[]; labels: string[]; amountLabels?: string[]; caption?: string; itemLabel?: string; description?: string; shareLabel?: string; cumulativeLabel?: string }) {
-  const data = shares.map((share, index) => ({ x: axisLabel(labels[index] ?? String(index + 1)), [shareLabel]: share, [cumulativeLabel]: cumulative[index] ?? 0 }));
+  const data = shares.map((share, index) => ({ x: labels[index] ?? String(index + 1), [shareLabel]: share, [cumulativeLabel]: cumulative[index] ?? 0 }));
   const [shareVisible, setShareVisible] = useState(true);
   const [cumulativeVisible, setCumulativeVisible] = useState(true);
   const animate = useChartMotion();
@@ -757,7 +757,7 @@ export function CategoryConcentrationChart({ shares, cumulative, labels, amountL
               letras («Vivien…», «Educac…»). El nombre entero sigue en el globo
               y en la tabla. */}
           <XAxis dataKey="x" tick={{ ...AXIS }} angle={-35} textAnchor="end" height={58} interval={0} tickLine={false} axisLine={{ stroke: GRID }} tickFormatter={(value) => {
-            const label = String(value);
+            const label = axisLabel(String(value));
             return label.length > 15 ? `${label.slice(0, 14)}…` : label;
           }} />
           <YAxis tick={AXIS} tickLine={false} axisLine={false} width={CHART_GEOMETRY.axisWidth} domain={[0, 100]} ticks={[0, 25, 50, 75, 100]} tickFormatter={(value) => `${value}%`} />
@@ -773,7 +773,7 @@ export function CategoryConcentrationChart({ shares, cumulative, labels, amountL
 
 // ——— Recorded fixed commitments expressed as a share of recorded income ———
 export function CommitmentBurdenChart({ values, labels, fixedLabels, incomeLabels }: { values: Array<number | null>; labels?: string[]; fixedLabels?: string[]; incomeLabels?: string[] }) {
-  const data = values.map((value, index) => ({ x: axisLabel(labels?.[index] ?? String(index + 1)), value }));
+  const data = values.map((value, index) => ({ x: labels?.[index] ?? String(index + 1), value }));
   const numeric = values.filter((value): value is number => value != null);
   const upper = Math.max(100, Math.ceil(Math.max(...numeric, 0) / 25) * 25);
   const animate = useChartMotion();
@@ -783,7 +783,7 @@ export function CommitmentBurdenChart({ values, labels, fixedLabels, incomeLabel
       <ResponsiveContainer width="100%" height={CHART_GEOMETRY.height}>
         <RLineChart data={data} margin={CHART_GEOMETRY.margin} accessibilityLayer>
           <CartesianGrid vertical={false} stroke={GRID} />
-          <XAxis dataKey="x" tick={AXIS} tickLine={false} axisLine={{ stroke: GRID }} interval="preserveStartEnd" minTickGap={14} />
+          <XAxis dataKey="x" tickFormatter={axisLabel} tick={AXIS} tickLine={false} axisLine={{ stroke: GRID }} interval="preserveStartEnd" minTickGap={14} />
           <YAxis tick={AXIS} tickLine={false} axisLine={false} width={CHART_GEOMETRY.axisWidth} domain={[0, upper]} ticks={Array.from({ length: upper / 25 + 1 }, (_, index) => index * 25)} tickFormatter={(value) => `${value}%`} />
           <Tooltip content={<ChartTip unit="" suffix="%" />} cursor={{ stroke: GRID }} />
           <Line type="linear" dataKey="value" name="Compromisos / ingresos" stroke="var(--color-accent-olive)" strokeWidth={CHART_GEOMETRY.seriesStroke} dot={{ r: 4, fill: "var(--color-accent-olive)", stroke: "var(--color-surface-paper)", strokeWidth: 2 }} connectNulls={false} activeDot={{ r: CHART_GEOMETRY.activeDotRadius }} isAnimationActive={animate} animationBegin={CHART_GEOMETRY.animationBeginMs} animationDuration={CHART_GEOMETRY.animationMs} />
@@ -796,7 +796,7 @@ export function CommitmentBurdenChart({ values, labels, fixedLabels, incomeLabel
 
 // ——— Monthly money left after recorded expense ———
 export function MarginHistoryChart({ values, labels, incomeLabels, expenseLabels, unit = "S/" }: { values: Array<number | null>; labels?: string[]; incomeLabels?: string[]; expenseLabels?: string[]; unit?: string }) {
-  const data = values.map((value, index) => ({ x: axisLabel(labels?.[index] ?? String(index + 1)), value }));
+  const data = values.map((value, index) => ({ x: labels?.[index] ?? String(index + 1), value }));
   const numeric = values.filter((value): value is number => value != null);
   const animate = useChartMotion();
   if (!numeric.length) return <Frame label="Margen por ciclo mensual. Sin ciclos comparables."><EmptyChart message="Se necesitan ciclos mensuales completos con ingresos o gastos registrados." /></Frame>;
@@ -808,7 +808,7 @@ export function MarginHistoryChart({ values, labels, incomeLabels, expenseLabels
       <ResponsiveContainer width="100%" height={CHART_GEOMETRY.height}>
         <RBarChart data={data} margin={CHART_GEOMETRY.margin} accessibilityLayer>
           <CartesianGrid vertical={false} stroke={GRID} />
-          <XAxis dataKey="x" tick={AXIS} tickLine={false} axisLine={{ stroke: GRID }} interval="preserveStartEnd" minTickGap={14} />
+          <XAxis dataKey="x" tickFormatter={axisLabel} tick={AXIS} tickLine={false} axisLine={{ stroke: GRID }} interval="preserveStartEnd" minTickGap={14} />
           <YAxis tick={AXIS} tickLine={false} axisLine={false} width={CHART_GEOMETRY.axisWidth} domain={axis.domain} ticks={axis.ticks} allowDataOverflow allowDecimals={false} tickFormatter={(value) => fmtAxis(Number(value))} />
           <ReferenceLine y={0} stroke="var(--color-line-strong)" />
           <Tooltip content={<ChartTip unit={unit} />} cursor={{ fill: "color-mix(in srgb, var(--color-ink-primary) 5%, transparent)" }} />
@@ -824,7 +824,7 @@ export function MarginHistoryChart({ values, labels, incomeLabels, expenseLabels
 
 // ——— Margin as a percentage of recorded income, without prescribing a target ———
 export function MarginRateChart({ values, labels }: { values: Array<number | null>; labels?: string[] }) {
-  const data = values.map((value, index) => ({ x: axisLabel(labels?.[index] ?? String(index + 1)), value }));
+  const data = values.map((value, index) => ({ x: labels?.[index] ?? String(index + 1), value }));
   const numeric = values.filter((value): value is number => value != null);
   const animate = useChartMotion();
   if (!numeric.length) return <Frame label="Porción de ingreso disponible. Sin base."><EmptyChart message="Se necesitan ciclos mensuales completos con ingreso registrado." /></Frame>;
@@ -836,7 +836,7 @@ export function MarginRateChart({ values, labels }: { values: Array<number | nul
       <ResponsiveContainer width="100%" height={CHART_GEOMETRY.height}>
         <RLineChart data={data} margin={CHART_GEOMETRY.margin} accessibilityLayer>
           <CartesianGrid vertical={false} stroke={GRID} />
-          <XAxis dataKey="x" tick={AXIS} tickLine={false} axisLine={{ stroke: GRID }} interval="preserveStartEnd" minTickGap={14} />
+          <XAxis dataKey="x" tickFormatter={axisLabel} tick={AXIS} tickLine={false} axisLine={{ stroke: GRID }} interval="preserveStartEnd" minTickGap={14} />
           <YAxis tick={AXIS} tickLine={false} axisLine={false} width={CHART_GEOMETRY.axisWidth} domain={[lower, upper]} ticks={ticks} tickFormatter={(value) => `${fmtAxis(Number(value))}%`} />
           <ReferenceLine y={0} stroke="var(--color-data-outflow)" strokeDasharray={REFERENCE_DASH} />
           <Tooltip content={<ChartTip unit="" suffix="%" />} cursor={{ stroke: GRID }} />
@@ -850,7 +850,7 @@ export function MarginRateChart({ values, labels }: { values: Array<number | nul
 
 // ——— When recorded income has arrived inside the configured financial cycle ———
 export function IncomeTimingChart({ values, labels, amountLabels }: { values: number[]; labels?: string[]; amountLabels?: string[] }) {
-  const data = values.map((value, index) => ({ x: axisLabel(labels?.[index] ?? String(index + 1)), value }));
+  const data = values.map((value, index) => ({ x: labels?.[index] ?? String(index + 1), value }));
   const gid = `income-timing-${useId().replaceAll(":", "")}`;
   const animate = useChartMotion();
   if (!values.some((value) => value > 0)) return <Frame label="Momento de ingreso. Sin datos."><EmptyChart message="Se necesitan ingresos en ciclos mensuales completos para construir el perfil." /></Frame>;
@@ -908,7 +908,7 @@ export function SpendingPressureHeatmap({ cells, observedMonths }: { cells: Arra
 
 // ——— Known upcoming outflows by date; complements the balance forecast ———
 export function UpcomingOutflowChart({ values, labels, unit = "S/" }: { values: number[]; labels?: string[]; unit?: string }) {
-  const data = values.map((value, index) => ({ x: axisLabel(labels?.[index] ?? String(index + 1)), value }));
+  const data = values.map((value, index) => ({ x: labels?.[index] ?? String(index + 1), value }));
   const axis = financialAxis(values);
   const animate = useChartMotion();
   if (!values.some((value) => value > 0)) return <Frame label="Pagos programados. Sin fechas conocidas."><EmptyChart message="No hay pagos de tarjeta ni reglas de gasto conocidas en el horizonte." /></Frame>;
@@ -917,7 +917,7 @@ export function UpcomingOutflowChart({ values, labels, unit = "S/" }: { values: 
       <ResponsiveContainer width="100%" height={CHART_GEOMETRY.height}>
         <RBarChart data={data} margin={CHART_GEOMETRY.margin} accessibilityLayer>
           <CartesianGrid vertical={false} stroke={GRID} />
-          <XAxis dataKey="x" tick={AXIS} tickLine={false} axisLine={{ stroke: GRID }} interval="preserveStartEnd" minTickGap={18} />
+          <XAxis dataKey="x" tickFormatter={axisLabel} tick={AXIS} tickLine={false} axisLine={{ stroke: GRID }} interval="preserveStartEnd" minTickGap={18} />
           <YAxis tick={AXIS} tickLine={false} axisLine={false} width={CHART_GEOMETRY.axisWidth} domain={axis.domain} ticks={axis.ticks} allowDataOverflow tickFormatter={(value) => fmtAxis(Number(value))} />
           <Tooltip content={<ChartTip unit={unit} />} cursor={{ fill: "color-mix(in srgb, var(--color-ink-primary) 5%, transparent)" }} />
           <Bar maxBarSize={BAR_MAX} dataKey="value" name="Desembolso conocido" fill="var(--color-data-outflow)" radius={BAR_RADIUS} isAnimationActive={animate} animationBegin={CHART_GEOMETRY.animationBeginMs} animationDuration={CHART_GEOMETRY.animationMs} />
