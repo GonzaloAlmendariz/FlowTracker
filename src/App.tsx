@@ -745,6 +745,7 @@ export default function App() {
         onToggle={toggleRail}
         onAdd={() => openMovement("expense")}
         onSearch={openSearch}
+        onExport={() => setExportOpen(true)}
         onOpenProfiles={openProfileHub}
       />
 
@@ -810,7 +811,7 @@ export default function App() {
 
       <ExportSheet open={exportOpen} onClose={() => setExportOpen(false)} transactions={visibleTransactions} categories={categories} monthKey={monthKey} onMonth={setMonthKey} cycleStartDay={startDayOfMonth}
         onBackup={() => { setExportOpen(false); navigate("settings", "datos-respaldo"); }} />
-      <CommandPalette open={cmdOpen} onOpenChange={handleCommandOpenChange} onNavigate={navigate} onAdd={openMovement} onSearch={openSearch} onOpenKit={() => { window.location.hash = "lab"; }} />
+      <CommandPalette open={cmdOpen} onOpenChange={handleCommandOpenChange} onNavigate={navigate} onAdd={openMovement} onSearch={openSearch} onExport={() => setExportOpen(true)} onOpenKit={() => { window.location.hash = "lab"; }} />
       <TransactionDialog open={dialogOpen} categories={categories} householdCategories={householdCategoryOptions} householdCategoryGroups={householdCategoryGroupOptions} categoryGroups={categoryGroups} accounts={accountOpts} cards={cardOpts} instruments={instrumentOpts} household={ownHousehold} initialType={dialogType} initialMovement={editing}
         onCreateCategory={(name, groupId) => {
           /* El id se decide AQUÍ para poder devolverlo y dejar seleccionada
@@ -1185,7 +1186,7 @@ function SettingsView({ tab, document, motion, compact, theme, startDayOfMonth, 
               ? "Tu sistema pide menos movimiento, así que la app no anima. Manda esa preferencia."
               : "Anima los cambios de pantalla; apágalo para una interfaz quieta"}
           >
-            <Toggle checked={motion && !systemReducedMotion} onChange={setMotion} disabled={systemReducedMotion} label="Activar movimiento" />
+            <Toggle checked={motion && !systemReducedMotion} onChange={setMotion} disabled={systemReducedMotion} label="Activar animaciones" />
           </SettingRow>
           <SettingRow icon={IconFilter} title="Vista compacta" detail="Muestra más movimientos por pantalla"><Toggle checked={compact} onChange={setCompact} label="Activar vista compacta" /></SettingRow>
         </section>
