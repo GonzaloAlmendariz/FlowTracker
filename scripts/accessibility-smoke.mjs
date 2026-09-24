@@ -466,22 +466,25 @@ const accountNameError = page.getByPlaceholder("Ej. Cuenta sueldo");
 await page.waitForFunction(() => document.activeElement?.getAttribute("aria-invalid") === "true");
 const accountErrorId = await accountNameError.getAttribute("aria-describedby");
 record("account-field-validation", await accountNameError.evaluate((node) => node === document.activeElement) && Boolean(accountErrorId) && await page.locator(`[id="${accountErrorId}"]`).filter({ hasText: "Escribe un nombre para la cuenta" }).count() === 1, { accountErrorId });
-await page.getByRole("button", { name: "Cerrar", exact: true }).click();
-await page.goto(`${baseUrl}/#cuentas/movimientos`, { waitUntil: "networkidle" });
+await page.getByRole("button", { name: "Atrás", exact: true }).click();
+await page.goto(`${baseUrl}/#cuentas/resumen`, { waitUntil: "networkidle" });
 await page.getByRole("button", { name: "Mover dinero" }).click();
 await page.getByRole("button", { name: "Transferir" }).click();
 await page.waitForFunction(() => document.activeElement?.getAttribute("aria-invalid") === "true");
 const transferAmountError = page.locator(".transfer-form input").last();
 const transferErrorId = await transferAmountError.getAttribute("aria-describedby");
 record("transfer-field-validation", await transferAmountError.evaluate((node) => node === document.activeElement && node.getAttribute("aria-invalid") === "true") && Boolean(transferErrorId) && await page.locator(`[id="${transferErrorId}"]`).filter({ hasText: "monto mayor que cero" }).count() === 1, { transferErrorId });
-await page.getByRole("button", { name: "Cerrar", exact: true }).click();
+await page.getByRole("button", { name: "Atrás", exact: true }).click();
 await page.goto(`${baseUrl}/#cuentas/resumen`, { waitUntil: "networkidle" });
-const accountRemovalOrigin = page.getByRole("button", { name: "Archivar Cuenta sueldo" });
+/* Archivar vive ahora dentro de la hoja de la cuenta, no en la fila. */
+await page.getByRole("button", { name: /Cuenta sueldo/ }).first().click();
+const accountRemovalOrigin = page.getByRole("button", { name: "Archivar cuenta", exact: true });
 await accountRemovalOrigin.click();
 const preserveAccount = page.getByRole("group", { name: "Confirmar archivo de Cuenta sueldo" }).getByRole("button", { name: "Conservar" });
 record("account-removal-safe-focus", await preserveAccount.evaluate((node) => node === document.activeElement), "Account removal focuses the safe action before archive or deletion.");
 await preserveAccount.click();
-await page.waitForFunction(() => document.activeElement?.getAttribute("aria-label") === "Archivar Cuenta sueldo");
+await page.waitForFunction(() => document.activeElement?.textContent?.trim() === "Archivar cuenta");
+await page.getByRole("button", { name: "Atrás", exact: true }).click();
 record("account-removal-return", await accountRemovalOrigin.evaluate((node) => node === document.activeElement), "Cancelling account removal returns focus to its trigger.");
 
 await page.goto(`${baseUrl}/#credito`, { waitUntil: "networkidle" });
@@ -491,21 +494,24 @@ await page.waitForFunction(() => document.activeElement?.getAttribute("aria-inva
 const cardNameError = page.getByPlaceholder("Ej. Visa BCP");
 const cardErrorId = await cardNameError.getAttribute("aria-describedby");
 record("card-field-validation", await cardNameError.evaluate((node) => node === document.activeElement && node.getAttribute("aria-invalid") === "true") && Boolean(cardErrorId) && await page.locator(`[id="${cardErrorId}"]`).filter({ hasText: "Escribe un nombre para la tarjeta" }).count() === 1, { cardErrorId });
-await page.getByRole("button", { name: "Cerrar", exact: true }).click();
+await page.getByRole("button", { name: "Atrás", exact: true }).click();
 await page.getByRole("button", { name: "Pagar tarjeta" }).first().click();
 await page.getByRole("button", { name: "Registrar pago" }).click();
 await page.waitForFunction(() => document.activeElement?.getAttribute("aria-invalid") === "true");
 const paymentAmountError = page.locator(".card-payment-form input").last();
 const paymentErrorId = await paymentAmountError.getAttribute("aria-describedby");
 record("payment-field-validation", await paymentAmountError.evaluate((node) => node === document.activeElement && node.getAttribute("aria-invalid") === "true") && Boolean(paymentErrorId) && await page.locator(`[id="${paymentErrorId}"]`).filter({ hasText: "monto mayor que cero" }).count() === 1, { paymentErrorId });
-await page.getByRole("button", { name: "Cerrar", exact: true }).first().click();
-const cardRemovalOrigin = page.getByRole("button", { name: "Borrar Visa Signature" });
+await page.getByRole("button", { name: "Atrás", exact: true }).first().click();
+/* Borrar vive en la hoja «Más acciones» de la tarjeta. */
+await page.getByRole("button", { name: "Más acciones de Visa Signature" }).click();
+const cardRemovalOrigin = page.getByRole("button", { name: /^Borrar tarjeta/ });
 await cardRemovalOrigin.click();
 const preserveCard = page.getByRole("group", { name: "Confirmar eliminación de Visa Signature" }).getByRole("button", { name: "Conservar" });
 record("card-removal-safe-focus", await preserveCard.evaluate((node) => node === document.activeElement), "Card removal focuses the safe action before deletion.");
 await preserveCard.click();
-await page.waitForFunction(() => document.activeElement?.getAttribute("aria-label") === "Borrar Visa Signature");
+await page.waitForFunction(() => document.activeElement?.id?.startsWith("delete-card-"));
 record("card-removal-return", await cardRemovalOrigin.evaluate((node) => node === document.activeElement), "Cancelling card removal returns focus to its trigger.");
+await page.getByRole("button", { name: "Atrás", exact: true }).click();
 
 await page.goto(`${baseUrl}/#metas`, { waitUntil: "networkidle" });
 const savingsSummary = page.getByRole("region", { name: "Síntesis de tus metas" });
@@ -526,7 +532,7 @@ await page.waitForFunction(() => document.activeElement?.getAttribute("aria-inva
 const goalNameError = page.getByPlaceholder("Ej. Viaje");
 const goalErrorId = await goalNameError.getAttribute("aria-describedby");
 record("goal-field-validation", await goalNameError.evaluate((node) => node === document.activeElement && node.getAttribute("aria-invalid") === "true") && Boolean(goalErrorId) && await page.locator(`[id="${goalErrorId}"]`).filter({ hasText: "Escribe un nombre para la meta" }).count() === 1, { goalErrorId });
-await page.getByRole("button", { name: "Cerrar", exact: true }).click();
+await page.getByRole("button", { name: "Atrás", exact: true }).click();
 await page.getByRole("button", { name: "Aportar a Fondo de emergencia" }).click();
 await page.getByRole("button", { name: "Reservar", exact: true }).click();
 await page.waitForFunction(() => document.activeElement?.getAttribute("aria-invalid") === "true");
