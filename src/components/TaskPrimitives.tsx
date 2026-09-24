@@ -82,9 +82,13 @@ const pct = (part: number, whole: number) => (whole > 0 ? Math.max(0, Math.min(1
 
 /* La barra se mide contra el presupuesto; sin presupuesto, contra la
  * categoría mayor de la lista (`scaleMinor`), y la fila lo dice. Lo previsto
- * pendiente es un tramo de SÓLO BORDE a continuación del relleno: lo que
- * todavía no pasó no puede pintarse igual que lo que ya pasó. */
-export function CategoryRow({ row, name, glyph, currency, scaleMinor, comparable, previousLabel, onOpen, hideComparison = false }: {
+ * pendiente —un fijo del ciclo todavía sin registrar— es un tramo RAYADO a
+ * continuación del relleno: lo que todavía no pasó no puede pintarse igual que
+ * lo que ya pasó. Era de sólo borde y se leía como una barra vacía; ahora el
+ * texto lleva la misma muestra rayada, así la barra se explica sola. */
+export function CategoryRow({ row, name, glyph, currency, scaleMinor, comparable, previousLabel, onOpen, hideComparison = false, kind = "expense" }: {
+  /** Un gasto fijo pendiente «falta pagar»; un ingreso fijo pendiente «por llegar». */
+  kind?: "expense" | "income";
   /** Sin la línea «vs. ciclo pasado»: donde la referencia es el plan, no el ciclo anterior. */
   hideComparison?: boolean;
   row: CategoryReadingRow;
@@ -111,7 +115,7 @@ export function CategoryRow({ row, name, glyph, currency, scaleMinor, comparable
         <span className="task-row-name">{name}</span>
         <strong className="task-row-amount">{amount}</strong>
         <span className="category-bar" role="img" aria-label={row.budgetMinor
-          ? `${Math.round(pct(row.amountMinor, row.budgetMinor))}% del presupuesto${row.pendingMinor > 0 ? `, más ${formatMoney(row.pendingMinor, currency)} previstos` : ""}`
+          ? `${Math.round(pct(row.amountMinor, row.budgetMinor))}% del presupuesto${row.pendingMinor > 0 ? `, más ${formatMoney(row.pendingMinor, currency)} de fijos ${kind === "income" ? "por llegar" : "por pagar"}` : ""}`
           : `${Math.round(filled)}% de la categoría mayor`}>
           <span className={`category-bar-fill ${pace ? `tone-${pace.tone}` : ""}`.trim()} style={{ width: `${filled}%` }} />
           {pending > 0 && <span className="category-bar-pending" style={{ width: `${pending}%` }} />}
@@ -119,7 +123,7 @@ export function CategoryRow({ row, name, glyph, currency, scaleMinor, comparable
         <span className="task-row-meta">
           <span>{row.budgetMinor ? `de ${formatMoney(row.budgetMinor, currency)}` : "sin presupuesto"}</span>
           {pace && <span className={`pace tone-${pace.tone}`}>{pace.icon}{pace.word}</span>}
-          {row.pendingMinor > 0 && <span>{formatMoney(row.pendingMinor, currency)} por llegar</span>}
+          {row.pendingMinor > 0 && <span className="category-pending-note"><span className="category-pending-swatch" aria-hidden="true" />{formatMoney(row.pendingMinor, currency)} {kind === "income" ? "fijo por llegar" : "fijo por pagar"}</span>}
           {!hideComparison && <span>{previous}</span>}
         </span>
       </button>

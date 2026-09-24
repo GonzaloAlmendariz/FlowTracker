@@ -974,7 +974,7 @@ function CreditSummaryView({ doc, shared = false, monthKey, members = [] }: { do
           // owe anything in. The three tiles keep their place and say so.
           const hasCards = lanes.length > 0;
           return [
-            <KpiTile key={`debt-${currency}`} label={`Deuda total · ${currency}`} value={factOr(hasCards, formatMoney(lanes.reduce((sum, lane) => sum + lane.debtMinor, 0), currency))} detail={hasCards ? (shared ? `Saldos de las tarjetas de sus miembros en ${currency}` : `Saldos de tus tarjetas en ${currency}`) : "Aún no registras ninguna tarjeta"} />,
+            <KpiTile key={`debt-${currency}`} label={`Deuda en tarjetas · ${currency}`} value={factOr(hasCards, formatMoney(lanes.reduce((sum, lane) => sum + lane.debtMinor, 0), currency))} detail={hasCards ? (shared ? `Saldos de las tarjetas de sus miembros en ${currency}` : `Saldos de tus tarjetas en ${currency}`) : "Aún no registras ninguna tarjeta"} />,
             <KpiTile key={`current-${currency}`} label={`Pago de este mes · ${currency}`} value={factOr(hasCards, formatMoney(lanes.reduce((sum, lane) => sum + lane.currentMinor, 0), currency))} detail={hasCards ? "Lo que vence en el ciclo actual" : "Sin tarjetas no hay ciclo que vencer"} />,
             // La misma vara que sus dos vecinas: con tarjeta, el cero es un hecho y
             // se imprime. Medido en el libro de prueba de la demo, franja USD: «DEUDA TOTAL

@@ -51,17 +51,22 @@ export interface MoneyMetricProps {
      porcentaje. Gastos › Movimientos ya dice «S/ 0.00 fijo» en ese mismo
      caso, así que además eran dos voces. */
   zeroIsReal?: boolean;
+  /* En el teléfono la cifra se achica hasta caber (`--cifra-largo`). Cada
+     casilla medía la SUYA, así que en una misma franja «S/ 616.90» salía
+     más grande que «S/ 7,700.00»: cuatro cifras hermanas en tres tamaños.
+     La franja pasa el largo de su cifra más larga y todas usan ése. */
+  fitChars?: number;
 }
 
 /** Compact financial metric used for the month-at-a-glance strip.
  *
  *  A zero here is a claim about a month that has not happened: with nothing
  *  recorded the figure reads "—" and the detail says what is missing (§V3.16). */
-export function MoneyMetric({ label, value, direction, detail, formatValue, zeroIsReal = false }: MoneyMetricProps) {
+export function MoneyMetric({ label, value, direction, detail, formatValue, zeroIsReal = false, fitChars }: MoneyMetricProps) {
   return (
     <article className={`metric ${direction ?? ""}`}>
       <div><span>{label}</span>{direction === "up" ? <IconInflow aria-hidden="true" /> : direction === "down" ? <IconOutflow aria-hidden="true" /> : <span className="metric-rule" />}</div>
-      <strong style={{ ["--cifra-largo" as string]: value === 0 && !zeroIsReal ? NO_FIGURE.length : (formatValue ? formatValue(value) : String(value)).length } as CSSProperties}>{value === 0 && !zeroIsReal ? NO_FIGURE : <AnimatedNumber value={value} format={formatValue} />}</strong>
+      <strong style={{ ["--cifra-largo" as string]: fitChars ?? (value === 0 && !zeroIsReal ? NO_FIGURE.length : (formatValue ? formatValue(value) : String(value)).length) } as CSSProperties}>{value === 0 && !zeroIsReal ? NO_FIGURE : <AnimatedNumber value={value} format={formatValue} />}</strong>
       <small>{detail}</small>
     </article>
   );
