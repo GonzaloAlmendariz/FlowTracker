@@ -4269,7 +4269,10 @@ html[data-motion="off"] .select-button > svg { transition: none; }
 .pattern-hour-body { display: grid; align-content: start; gap: var(--space-5); }
 .pattern-hour-body .hour-heatmap { padding: var(--space-4); border-radius: var(--radius-card); background: var(--color-surface-mist); }
 @media (max-width: 720px) {
-  .trend-range { width: 100%; }
+  /* Cada opción con su ancho natural: en tercios iguales «Ciclo mensual» se
+     partía en dos renglones dentro de su píldora. */
+  .trend-range { width: 100%; display: flex; }
+  .trend-range button { flex: 1 1 auto; white-space: nowrap; padding-inline: var(--space-2); }
   .trend-insights { grid-template-columns: 1fr; }
   .trend-insights article + article { border-left: 0; border-top: 1px solid var(--color-line-subtle); }
   .trend-detail-row { gap: var(--space-2); padding-inline: var(--space-3); }
@@ -6569,6 +6572,7 @@ html[data-text-zoom="high"] .dialog-actions > span { grid-column: 1; }
 .readings-grid > .domain-panel { min-height: 0; }
 .reading-panel .panel-body { display: grid; gap: var(--space-2); }
 .reading-panel .chart-note { margin: 0; }
+.chart-note-action { display: flex; align-items: center; }
 .reading-panel .panel-actions, .reading-panel .trend-range { margin-left: auto; }
 .reading-events { margin-top: var(--space-2); }
 .reading-event { cursor: default; grid-template-columns: var(--kit-data-rail) minmax(0, 1fr) auto; }

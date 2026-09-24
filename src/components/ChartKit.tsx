@@ -62,7 +62,6 @@ const DONUT_OUTER_RADIUS = CHART_GEOMETRY.donutSize / 2 - CHART_GEOMETRY.donutOu
 const DONUT_INNER_RADIUS = DONUT_OUTER_RADIUS * CHART_GEOMETRY.donutInnerRatio;
 const DONUT_TRACK_RADIUS = (DONUT_OUTER_RADIUS + DONUT_INNER_RADIUS) / 2;
 const DONUT_TRACK_STROKE = DONUT_OUTER_RADIUS - DONUT_INNER_RADIUS;
-const TRAJECTORY_DASH = "6 4";
 const REFERENCE_DASH = "3 4";
 
 /* Escala limpia a los DOS lados del cero. Antes el paso salía sólo del lado
@@ -448,7 +447,7 @@ export function BalanceTrajectoryChart({
             <stop offset="100%" style={{ stopColor: "var(--color-data-inicio)", stopOpacity: 0.02 }} />
           </linearGradient></defs>
           <CartesianGrid vertical={false} stroke={GRID} />
-          <XAxis dataKey="x" tick={AXIS} tickLine={false} axisLine={{ stroke: GRID }} interval="preserveStartEnd" />
+          <XAxis dataKey="x" tick={AXIS} tickLine={false} axisLine={{ stroke: GRID }} interval="preserveStartEnd" minTickGap={14} />
           <YAxis tick={AXIS} tickLine={false} axisLine={false} width={CHART_GEOMETRY.axisWidth} domain={axis.domain} ticks={axis.ticks} allowDataOverflow allowDecimals={false} tickFormatter={(value) => fmtAxis(Number(value))} />
           <Tooltip content={<ChartTip unit={unit} />} cursor={{ stroke: GRID }} />
           <Area
@@ -471,7 +470,8 @@ export function BalanceTrajectoryChart({
             name={expenseLabel}
             stroke="var(--color-data-outflow)"
             strokeWidth={CHART_GEOMETRY.seriesStroke}
-            strokeDasharray={TRAJECTORY_DASH}
+            /* Continua: es gasto REAL acumulado. Discontinua se leía como
+               estimación, que es lo que la raya significa en el resto del kit. */
             dot={false}
             activeDot={{ r: CHART_GEOMETRY.activeDotRadius, strokeWidth: CHART_GEOMETRY.activeDotStroke, stroke: "var(--color-surface-paper)" }}
             hide={!expenseVisible}
