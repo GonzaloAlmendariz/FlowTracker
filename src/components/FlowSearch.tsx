@@ -17,7 +17,9 @@ export function FlowSearch({
   resultText,
   summaryId: summaryIdProp,
   label = "Buscar en los gastos del mes",
-  placeholder = "Buscar gasto, categoría o medio…"
+  /* Corto a propósito: a 16 px (el mínimo para que iOS no amplíe) el texto
+     largo se cortaba en la píldora. La etiqueta accesible dice el resto. */
+  placeholder = "Buscar por nombre o categoría"
 }: FlowSearchProps) {
   const summaryId = summaryIdProp ?? `${id}-summary`;
 
