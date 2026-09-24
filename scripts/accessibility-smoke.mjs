@@ -577,20 +577,23 @@ record("settings-tabs-primary-material", primaryCurrentEvidence.backgroundImage 
   && primaryCurrentEvidence.borderColor === primaryCurrentEvidence.actionBorderColor
   && primaryCurrentEvidence.boxShadow.includes("inset"),
 primaryCurrentEvidence);
+/* Perfiles vive en su panel: crear y renombrar abren hojas, no un popover. */
 const newProfileTrigger = page.getByRole("button", { name: "Nuevo perfil" });
 await newProfileTrigger.click();
-record("profile-create-popover", await page.getByRole("dialog", { name: "Crear perfil" }).count() === 1 && await page.getByLabel("Nombre del perfil").evaluate((node) => node === document.activeElement), "Profile creation opens as an anchored Settings popover and focuses its field.");
+record("profile-create-popover", await page.getByRole("dialog", { name: "Nuevo perfil" }).count() === 1 && await page.getByPlaceholder("Ej. Negocio").evaluate((node) => node === document.activeElement), "Profile creation opens as a sheet and focuses its field.");
 await page.getByRole("button", { name: "Crear perfil" }).click();
-await recordInvalidFocus("profile-create-validation", page.getByPlaceholder("Ej. Hogar"), "Escribe un nombre para el perfil");
-await page.getByRole("button", { name: "Cancelar", exact: true }).click();
-await page.waitForFunction(() => document.activeElement?.matches('.profiles-instrument [aria-haspopup="dialog"]'));
-record("profile-create-popover-return", await newProfileTrigger.evaluate((node) => node === document.activeElement), "Cancelling profile creation returns focus to the Settings trigger.");
-await page.locator('.profile-row .row-action[aria-label^="Renombrar "]').first().click();
-const profileRenameForm = page.locator(".profile-rename");
-const profileRenameInput = profileRenameForm.locator("input");
+await recordInvalidFocus("profile-create-validation", page.getByPlaceholder("Ej. Negocio"), "Escribe un nombre para el perfil");
+await page.getByRole("button", { name: "Atrás", exact: true }).click();
+await page.waitForFunction(() => document.activeElement?.textContent?.trim() === "Nuevo perfil", null, { timeout: 5000 }).catch(() => {});
+record("profile-create-popover-return", await newProfileTrigger.evaluate((node) => node === document.activeElement), "Closing profile creation returns focus to its trigger.");
+await page.locator(".profile-list-row").first().click();
+await page.locator('[aria-label^="Renombrar "]').first().click();
+const profileRenameInput = page.locator('input[aria-label^="Nuevo nombre de "]');
 await profileRenameInput.fill("");
-await profileRenameForm.getByRole("button", { name: "Guardar" }).click();
-await recordInvalidFocus("profile-rename-validation", profileRenameInput, "Escribe el nuevo nombre del perfil");
+await page.getByRole("button", { name: "Guardar", exact: true }).click();
+await recordInvalidFocus("profile-rename-validation", profileRenameInput, "Escribe el nuevo nombre");
+await page.getByRole("button", { name: "Atrás", exact: true }).last().click();
+await page.getByRole("button", { name: "Atrás", exact: true }).last().click();
 record("settings-profile-grouping", await page.getByRole("tabpanel", { name: "Perfiles de Ajustes" }).count() === 1
   && await page.locator('[role="tab"][aria-selected="true"]', { hasText: "Perfiles" }).count() === 1
   && await page.getByRole("tab", { name: "Perfiles", selected: true }).count() === 1
