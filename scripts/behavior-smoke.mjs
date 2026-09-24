@@ -1644,11 +1644,13 @@ try {
     { carrilAntes, carrilDespues, plan });
 
   await page.goto(`${baseUrl}/#credito/compromisos`, { waitUntil: "networkidle" });
+  // Deudas › Cuotas: «Compras en cuotas» (filas), «Cuotas por estado de cuenta» (gráfico con tabla) y la cifra «Cuotas por pagar».
+  await page.waitForFunction(() => !document.querySelector(".chart-loading"), null, { timeout: 8_000 }).catch(() => {});
   const commitments = await page.evaluate(() => ({
-    freeBadges: [...document.querySelectorAll(".plan-free")].map((node) => node.textContent?.trim()),
-    planRows: document.querySelectorAll(".plan-row").length,
-    monthRows: document.querySelectorAll(".commitment-months li").length,
-    committedKpi: document.querySelector(".domain-kpis .kpi-tile .kpi-value")?.textContent?.trim() ?? ""
+    freeBadges: [...document.querySelectorAll(".plan-list .task-row-meta > span")].map((node) => node.textContent?.trim()).filter((t) => /sin intereses/i.test(t ?? "")).map(() => "Sin intereses"),
+    planRows: document.querySelectorAll(".plan-list .progress-row").length,
+    monthRows: document.querySelectorAll(".commitments-panel .sr-only table tbody tr").length,
+    committedKpi: document.querySelector(".task-block .task-block-value")?.textContent?.trim() ?? ""
   }));
   /* Y la lavadora declarada al abrir la tarjeta tiene que estar AQUÍ también.
      Estaba en el resumen de la tarjeta y esta pantalla decía «sin cuotas
@@ -1671,13 +1673,15 @@ try {
 
   // Préstamos (ADR-0008): non-card debt must reach net worth and accept a payment.
   await page.goto(`${baseUrl}/#credito/prestamos`, { waitUntil: "networkidle" });
+  // Préstamos es una lista: el pago se registra desde la hoja del préstamo.
   const loanSurface = await page.evaluate(() => ({
-    rows: document.querySelectorAll(".loan-row").length,
-    balance: document.querySelector(".loan-balance")?.textContent?.trim() ?? "",
-    kpi: document.querySelector(".domain-kpis .kpi-value")?.textContent?.trim() ?? ""
+    rows: document.querySelectorAll(".loans-view .task-row-list .task-row").length,
+    balance: document.querySelector(".loans-view .task-row-amount")?.textContent?.trim() ?? "",
+    kpi: document.querySelector(".loans-view .task-block-value")?.textContent?.trim() ?? ""
   }));
   const beforeLoanPayment = await readActive();
   const loanBefore = beforeLoanPayment.document.loans?.[0];
+  await page.locator(".loans-view .task-row-list .task-row").first().click();
   await page.getByRole("button", { name: "Registrar pago" }).first().click();
   await page.getByLabel(/^Monto del pago de/).fill("720");
   await page.getByRole("button", { name: "Registrar pago", exact: true }).last().click();
@@ -1696,22 +1700,25 @@ try {
   );
 
   await page.goto(`${baseUrl}/#cuentas/resumen`, { waitUntil: "networkidle" });
+  // El patrimonio es hoy el bloque «Patrimonio neto · PEN» de Cuentas › Resumen.
   const netWorthText = await page.evaluate(() =>
-    [...document.querySelectorAll(".kpi-tile")]
-      .filter((tile) => tile.textContent?.includes("Patrimonio neto"))
+    [...document.querySelectorAll(".task-block, .kpi-tile")]
+      .filter((tile) => /Patrimonio neto/i.test(tile.textContent ?? ""))
       .map((tile) => tile.textContent?.trim() ?? "")
   );
   record("loan-counts-in-net-worth", netWorthText.length > 0 && !netWorthText[0].includes("S/ 23,468.00"), netWorthText);
 
   // Recurrencias: the expectation layer. A dated rule must reach the cash forecast,
   // which before this could only see card statements.
+  // Las reglas son hoy los «gastos fijos» de Plan › Fijos.
   await page.goto(`${baseUrl}/#gastos/recurrentes`, { waitUntil: "networkidle" });
   const beforeRule = await page.evaluate(() => document.querySelectorAll(".rule-row").length);
-  await page.getByRole("button", { name: /Nueva regla/ }).click();
-  await page.getByPlaceholder("Ej. Alquiler").fill("Regla automatizada");
-  await page.getByLabel("Monto de la regla recurrente").fill("250");
-  await page.getByLabel("Día del mes en que se repite").fill("20");
-  await page.getByRole("button", { name: "Crear regla" }).click();
+  await page.getByRole("button", { name: /Nuevo gasto fijo/ }).click();
+  const ruleSheet = page.getByRole("dialog", { name: "Nuevo gasto fijo" });
+  await ruleSheet.getByPlaceholder("Ej. Alquiler").fill("Regla automatizada");
+  await ruleSheet.getByLabel("Monto", { exact: true }).fill("250");
+  await ruleSheet.getByLabel("Día del mes en que se repite").fill("20");
+  await ruleSheet.getByRole("button", { name: "Crear gasto fijo" }).click();
   await page.waitForTimeout(150);
   const ruleState = await readActive();
   const createdRule = ruleState.document.recurringRules.find((rule) => rule.label === "Regla automatizada");
@@ -1729,11 +1736,11 @@ try {
     const tiles = [...document.querySelectorAll(".kpi-tile")];
     return tiles.map((tile) => tile.textContent?.trim() ?? "");
   });
-  record("recurring-rule-visible-kpis", forecastWithRule.some((text) => text.includes("Reglas activas")), forecastWithRule.slice(0, 3));
+  record("recurring-rule-visible-kpis", forecastWithRule.some((text) => /Gastos fijos registrados|Reglas activas/.test(text)), forecastWithRule.slice(0, 3));
 
   await page.goto(`${baseUrl}/#gastos/recurrentes`, { waitUntil: "networkidle" });
   await page.getByRole("button", { name: "Retirar Regla automatizada" }).click();
-  await page.getByRole("button", { name: "Retirar regla", exact: true }).click();
+  await page.getByRole("button", { name: "Retirar", exact: true }).click();
   await page.waitForTimeout(150);
   const afterRemoval = await readActive();
   record(
