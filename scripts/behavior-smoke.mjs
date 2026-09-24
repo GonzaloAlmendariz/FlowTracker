@@ -2056,24 +2056,29 @@ try {
     { profile: sharedProfile, accounts: sharedProfileState.document.accounts.length });
 
   await page.goto(`${baseUrl}/#cuentas`, { waitUntil: "networkidle" });
+  /* En la casa no se eligen titulares: una cuenta del perfil compartido es de
+     todos sus integrantes (Gonzalo: «las cuentas de los perfiles compartidos
+     no son personales»). La hoja lo dice y la cuenta nace con ellos. */
   await page.getByRole("button", { name: "Nueva cuenta" }).click();
-  const holderGroup = page.getByRole("group", { name: "Titulares" });
-  const holderChoices = holderGroup.getByRole("checkbox");
-  await holderChoices.first().uncheck();
-  await page.getByLabel("Nombre", { exact: true }).fill("Cuenta mancomunada QA");
-  await page.getByRole("button", { name: "Crear cuenta" }).click();
+  const newAccountSheet = page.getByRole("dialog", { name: "Nueva cuenta" });
+  const fixedHolders = (await newAccountSheet.locator(".account-holders-fixed").textContent().catch(() => null))?.trim() ?? null;
+  await newAccountSheet.getByLabel("Nombre", { exact: true }).fill("Cuenta mancomunada QA");
+  await newAccountSheet.getByRole("button", { name: "Crear cuenta" }).click();
+  await sinDialogo();
   const sharedAccountState = await readActive();
   const sharedAccount = sharedAccountState.document.accounts.find((account) => account.name === "Cuenta mancomunada QA");
-  record("shared-account-holder-assignment", sharedAccount?.holderProfileIds?.length === 1
-    && sharedProfile?.linkedProfileIds?.includes(sharedAccount.holderProfileIds[0]),
-  { account: sharedAccount, visibleHolder: await page.getByText(/^Titular:/).textContent() });
+  const miembros = [...(sharedProfile?.linkedProfileIds ?? [])].sort();
+  record("shared-account-holder-assignment", Boolean(sharedAccount) && Boolean(fixedHolders)
+    && JSON.stringify([...(sharedAccount?.holderProfileIds ?? [])].sort()) === JSON.stringify(miembros),
+  { account: sharedAccount, fixedHolders, miembros });
 
   await page.reload({ waitUntil: "networkidle" });
   const activeSpace = page.locator('.profile-hub-account[aria-current="true"]');
   await activeSpace.waitFor();
   record("profile-hub-multi-profile-entry", await activeSpace.evaluate((node) => node === document.activeElement) && await page.locator(".profile-hub-account").count() === 3,
     "A reload with more than one local space opens the selector and focuses the active choice.");
-  await page.locator(".profile-hub-account").filter({ has: page.getByText(originalProfileName, { exact: true }) }).click();
+  // Por su nombre accesible: «Personal» es también el TIPO que muestra otro espacio.
+  await page.getByRole("button", { name: new RegExp(`^Abrir ${originalProfileName}\\.`) }).click();
   await page.waitForFunction(() => !document.querySelector(".profile-hub"));
   const restoredProfileState = await readActive();
   record("profile-hub-select-existing", restoredProfileState.registry.profiles.find((profile) => profile.id === restoredProfileState.registry.activeProfileId)?.name === originalProfileName,
@@ -2137,8 +2142,12 @@ try {
     await page.goto(`${baseUrl}/#gastos/movimientos`, { waitUntil: "networkidle" });
     await page.reload({ waitUntil: "networkidle" });
     // Tras recargar, la app puede abrir en el selector de espacios: entrar al activo.
-    const hub = page.locator(".profile-hub button", { hasText: "Continuar" });
-    if (await hub.count()) await hub.first().click();
+    // «Continuar con …» es el nombre accesible, no el texto visible.
+    const hub = page.getByRole("button", { name: /^Continuar con / });
+    if (await hub.count()) {
+      await hub.first().evaluate((node) => node.click());
+      await page.waitForFunction(() => !document.querySelector(".profile-hub"), null, { timeout: 5_000 }).catch(() => {});
+    }
     await page.getByRole("button", { name: "Editar GATE medio heredado" }).click();
     const description = page.locator(".movement-dialog input").first();
     await description.fill("GATE medio heredado · editado");
