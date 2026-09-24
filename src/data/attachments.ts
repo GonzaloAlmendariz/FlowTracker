@@ -1,0 +1,115 @@
+/* El voucher de un movimiento: una foto o un PDF guardado SÓLO en este
+ * dispositivo.
+ *
+ * No entra al libro a propósito. El libro viaja por la sincronización y, con
+ * cuenta, queda legible en el servidor (ADR-0010): meter fotos de boletas ahí
+ * lo inflaría de megas y subiría imágenes que nadie decidió subir. Aquí viven en
+ * su propia base de IndexedDB, llaveadas por perfil y movimiento; el movimiento
+ * no sabe que tiene voucher, y la pantalla lo pregunta a esta base.
+ *
+ * Una foto se reduce antes de guardarse (lado mayor de 1600 px, JPEG): una
+ * boleta se lee igual y pesa una fracción. */
+
+import Dexie, { type Table } from "dexie";
+
+export interface Attachment {
+  id: string;
+  profileId: string;
+  movementId: string;
+  name: string;
+  type: string;
+  size: number;
+  blob: Blob;
+  createdAt: number;
+}
+
+class AttachmentDB extends Dexie {
+  attachments!: Table<Attachment, string>;
+  constructor() {
+    super("flowtracker-attachments");
+    this.version(1).stores({ attachments: "id, [profileId+movementId], profileId" });
+  }
+}
+
+let db: AttachmentDB | null = null;
+const open = (): AttachmentDB => (db ??= new AttachmentDB());
+
+/** Tope por archivo después de reducir. Un PDF de un estado de cuenta entra;
+ *  un video no es un voucher. */
+export const MAX_ATTACHMENT_BYTES = 5 * 1024 * 1024;
+const MAX_SIDE = 1600;
+
+const listeners = new Set<() => void>();
+export const onAttachmentsChange = (listener: () => void): (() => void) => {
+  listeners.add(listener);
+  return () => { listeners.delete(listener); };
+};
+const changed = () => listeners.forEach((listener) => listener());
+
+const shrinkImage = async (file: File): Promise<Blob> => {
+  if (!file.type.startsWith("image/") || file.type === "image/gif" || typeof createImageBitmap !== "function") return file;
+  try {
+    const bitmap = await createImageBitmap(file);
+    const scale = Math.min(1, MAX_SIDE / Math.max(bitmap.width, bitmap.height));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(bitmap.width * scale);
+    canvas.height = Math.round(bitmap.height * scale);
+    canvas.getContext("2d")?.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    bitmap.close?.();
+    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.82));
+    return blob && blob.size < file.size ? blob : file;
+  } catch {
+    return file;
+  }
+};
+
+export type AttachResult = { ok: true } | { ok: false; error: string };
+
+export async function addAttachment(profileId: string, movementId: string, file: File): Promise<AttachResult> {
+  if (!file.type.startsWith("image/") && file.type !== "application/pdf") {
+    return { ok: false, error: "Sólo fotos o PDF." };
+  }
+  const blob = await shrinkImage(file);
+  if (blob.size > MAX_ATTACHMENT_BYTES) return { ok: false, error: "El archivo pesa más de 5 MB." };
+  try {
+    await open().attachments.put({
+      id: `att-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
+      profileId,
+      movementId,
+      name: file.name || "voucher",
+      type: blob.type || file.type,
+      size: blob.size,
+      blob,
+      createdAt: Date.now()
+    });
+    changed();
+    return { ok: true };
+  } catch {
+    return { ok: false, error: "Este navegador no deja guardar archivos (¿ventana privada?)." };
+  }
+}
+
+export async function attachmentsOf(profileId: string, movementId: string): Promise<Attachment[]> {
+  try {
+    return await open().attachments.where("[profileId+movementId]").equals([profileId, movementId]).sortBy("createdAt");
+  } catch {
+    return [];
+  }
+}
+
+/** Qué movimientos de un perfil tienen voucher en este dispositivo. */
+export async function movementsWithAttachments(profileId: string): Promise<Set<string>> {
+  try {
+    const rows = await open().attachments.where("profileId").equals(profileId).toArray();
+    return new Set(rows.map((row) => row.movementId));
+  } catch {
+    return new Set();
+  }
+}
+
+export async function removeAttachment(id: string): Promise<void> {
+  try {
+    await open().attachments.delete(id);
+    changed();
+  } catch { /* nada que borrar */ }
+}

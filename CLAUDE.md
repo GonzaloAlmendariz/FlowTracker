@@ -88,6 +88,19 @@ design, and that refusal stays (see `docs/sync/04-publicar.md`).
     tokens del relay cifrados bajo ella—, y una traducción persona ↔ perfil local en la
     frontera, porque el libro nombraba a cada quien con identificadores que sólo existen en su
     aparato. Verificado con dos navegadores y el relay real: `npm run qa:hogar-sync`.
+  - **Proyección y uso diario (2026-09-24, rama `claude/app-audit-expense-projections-bfszv7`)**:
+    `confirmedRecurrenceDates` es la única vara de «¿ya ocurrió esta fecha?» (avisos y
+    proyección); lo confirmado no se cuenta dos veces, lo atrasado entra hoy, y los
+    ingresos fijos se confirman con «Llegó» (`recurringRuleId` en el ingreso).
+    **Inicio › Resumen › «Hasta tu próximo sueldo»** (`src/data/outlook.ts`): lo que puedes
+    gastar antes del sueldo y lo libre del ciclo que abre (con el abono a la casa), más
+    «¿Y si compro algo?» (`whatIfOutlook`). Movimientos busca en todo el historial con
+    filtros, edita varios a la vez, y un solo «Deshacer» (⌘Z) cubre la app. Arreglos
+    sincronizables nuevos, sin subir `SCHEMA_VERSION`: `categoryRules` (reglas
+    automáticas, Plan › Categorías) y `assets` (Cuentas › Inversiones y bienes: valor
+    anotado con fecha, entra al patrimonio neto y nunca a lo gastable). `tags` opcional en
+    el movimiento. El voucher vive en IndexedDB del dispositivo, fuera del libro
+    (`src/data/attachments.ts`), y los avisos también (`src/lib/reminders.ts` + `sw.js`).
   - **Still deferred:** release-grade human identity freeze, first-click/findability sessions,
     auto-posting of recurrences (deliberately NOT wired — Gonzalo, 2026-09-23: each due date
     asks for confirmation, by recording the expense or «Omitir esta fecha» (`skippedDates`), and

@@ -276,7 +276,7 @@ export function validateDocumentIntegrity(doc: ProfileDocument): ValidationResul
       enforceCurrentFunds: false
     });
     if (!result.ok) errors.push(`El movimiento “${movement.note || movement.id}” es inválido: ${result.errors[0]}`);
-    if (movement.kind === "expense" && movement.recurringRuleId != null
+    if ((movement.kind === "expense" || movement.kind === "income") && movement.recurringRuleId != null
       && !doc.recurringRules.some((rule) => rule.id === movement.recurringRuleId)) {
       errors.push(`El movimiento “${movement.note || movement.id}” apunta a una recurrencia inexistente.`);
     }
