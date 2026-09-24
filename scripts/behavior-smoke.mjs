@@ -1805,88 +1805,47 @@ try {
     { deletedAt: tombstone?.deletedAt, deleteFocusRecovered }
   );
 
-  await page.getByRole("tab", { name: "Categorías" }).first().click();
+  /* Categorías y presupuesto viven en Plan (ADR-0011): la subcategoría se crea
+     en Plan › Categorías y su presupuesto se fija tocando su fila en Plan ›
+     Presupuesto, que abre la hoja «Presupuesto · <nombre>». */
+  await page.goto(`${baseUrl}/#plan/categorias`, { waitUntil: "networkidle" });
   await page.getByRole("button", { name: "Nueva subcategoría" }).click();
-  const categoryForm = page.locator(".inline-category-form");
+  const categoryForm = page.getByRole("dialog", { name: "Nueva subcategoría" });
   await categoryForm.getByPlaceholder("Ej. Mascotas").fill("Mascotas");
   await categoryForm.getByRole("combobox", { name: "Categoría padre" }).click();
   await page.getByRole("option", { name: "Estilo de vida" }).click();
   await categoryForm.getByRole("button", { name: "Crear subcategoría" }).click();
-  await page.getByText("Mascotas", { exact: true }).waitFor();
-  await page.getByRole("tab", { name: "Presupuesto" }).first().click();
-  const budgetHierarchy = await page.evaluate(() => {
-    const general = document.querySelector('.budget-level[data-level="general"]');
-    const allocation = document.querySelector(".budget-allocation");
-    const distribution = document.querySelector(".budget-distribution");
-    const generalTop = general?.getBoundingClientRect().top ?? Number.POSITIVE_INFINITY;
-    const allocationTop = allocation?.getBoundingClientRect().top ?? Number.POSITIVE_INFINITY;
-    const distributionTop = distribution?.getBoundingClientRect().top ?? Number.POSITIVE_INFINITY;
-    return {
-      monthlyOverviews: document.querySelectorAll(".budget-monthly-overview").length,
-      allocationMaps: document.querySelectorAll(".budget-allocation").length,
-      distributions: document.querySelectorAll(".budget-distribution").length,
-      categories: document.querySelectorAll('.budget-level[data-level="category"]').length,
-      subcategories: document.querySelectorAll('.budget-level[data-level="subcategory"]').length,
-      allocationLabel: document.querySelector(".budget-allocation-track")?.getAttribute("aria-label") ?? "",
-      ordered: generalTop < allocationTop && allocationTop < distributionTop
-    };
-  });
+  await page.getByText("Mascotas", { exact: true }).first().waitFor();
+  await page.goto(`${baseUrl}/#plan/presupuesto`, { waitUntil: "networkidle" });
+  const budgetHierarchy = await page.evaluate(() => ({
+    general: [...document.querySelectorAll(".task-block-label")].some((n) => /Presupuesto del ciclo mensual/.test(n.textContent ?? "")),
+    groups: document.querySelectorAll(".plan-group").length,
+    categories: document.querySelectorAll(".plan-group .category-row").length
+  }));
   record(
     "expense-budget-visual-hierarchy",
-    budgetHierarchy.monthlyOverviews === 1
-      && budgetHierarchy.allocationMaps === 1
-      && budgetHierarchy.distributions === 1
-      && budgetHierarchy.categories > 0
-      && budgetHierarchy.subcategories > 0
-      && budgetHierarchy.allocationLabel.includes("asignados a categorías")
-      && budgetHierarchy.ordered,
+    budgetHierarchy.general && budgetHierarchy.groups > 0 && budgetHierarchy.categories > 0,
     budgetHierarchy
   );
-  const categoryBudgetRow = page.locator('.budget-level[data-level="subcategory"]', { hasText: "Mascotas" });
-  // This step used to kill the whole run about one time in three, with nothing but a
-  // Playwright stack to show for it. A harness that dies instead of reporting turns a
-  // reproducible defect into a mystery, so the failure is captured here WITH the state
-  // that explains it. It still goes red — it just says why.
+  const categoryBudgetRow = page.locator(".plan-group .category-row", { hasText: "Mascotas" });
   const inlineEdit = await (async () => {
-    const toggle = categoryBudgetRow.getByRole("button", { name: "Editar presupuesto de Mascotas" });
-    // Waited for explicitly, so a missing row becomes the evidence below instead of a
-    // 30-second hang inside `click()` that reports nothing.
     await categoryBudgetRow.first().waitFor({ state: "visible", timeout: 5_000 }).catch(() => undefined);
     const rowCount = await categoryBudgetRow.count();
-    if (rowCount !== 1) {
-      // A missing row is not the same fact as a missing category. The budget tab only
-      // renders a group's subcategories when that GROUP has a budget, so a Mascotas
-      // that landed in the wrong parent is invisible here while still existing — and
-      // the earlier `getByText("Mascotas")` on the categories tab would have passed.
-      const stored = await page.evaluate(() => {
-        const registry = JSON.parse(localStorage.getItem("flowtracker.v3.registry") ?? "null");
-        const document_ = JSON.parse(localStorage.getItem(`flowtracker.v3.profile.${registry?.activeProfileId}`) ?? "null");
-        const mascotas = document_?.categories?.find((category) => category.name === "Mascotas");
-        const parent = document_?.categoryGroups?.find((group) => group.id === mascotas?.groupId);
-        return {
-          exists: Boolean(mascotas),
-          groupId: mascotas?.groupId ?? null,
-          parentBudgetMinor: parent?.budgetMinor ?? null,
-          generalBudgetMinor: document_?.preferences?.monthlyExpenseBudgetMinor ?? null
-        };
-      }).catch(() => null);
-      return { opened: false, rowCount, stored, reason: "la fila de Mascotas no está en el presupuesto" };
-    }
-    await toggle.click();
-    const amount = categoryBudgetRow.getByLabel("Monto mensual");
+    const stored = await page.evaluate(() => {
+      const registry = JSON.parse(localStorage.getItem("flowtracker.v3.registry") ?? "null");
+      const document_ = JSON.parse(localStorage.getItem(`flowtracker.v3.profile.${registry?.activeProfileId}`) ?? "null");
+      return (document_?.categories ?? []).filter((category) => category.name === "Mascotas" && category.deletedAt == null).length;
+    });
+    if (rowCount < 1) return { opened: false, rowCount, stored, reason: "la fila de Mascotas no está en el presupuesto" };
+    await categoryBudgetRow.first().click();
+    const sheet = page.getByRole("dialog", { name: "Presupuesto · Mascotas" });
+    const amount = sheet.getByLabel("Monto del ciclo mensual");
     const opened = await amount.waitFor({ state: "visible", timeout: 4_000 }).then(() => true, () => false);
-    if (!opened) {
-      return {
-        opened: false,
-        rowCount,
-        expanded: await toggle.getAttribute("aria-expanded"),
-        reason: "el editor en línea no se abrió tras pulsar el lápiz"
-      };
-    }
+    if (!opened) return { opened: false, rowCount, stored, reason: "la hoja de presupuesto no se abrió" };
     await amount.fill("260");
-    await categoryBudgetRow.getByRole("button", { name: "Guardar" }).click();
+    await sheet.getByRole("button", { name: "Guardar" }).click();
     await sinDialogo();
-    return { opened: true, rowCount };
+    return { opened: true, rowCount, stored };
   })();
   record("category-budget-inline-edit", inlineEdit.opened, inlineEdit);
   const categorized = await readActive();
@@ -1902,12 +1861,13 @@ try {
     "Buscar movimientos cierra el editor de categorías antes de enfocar la consulta."
   );
 
-  await page.getByRole("link", { name: "Análisis", exact: true }).click();
-  await page.getByRole("tab", { name: "Reportes" }).click();
+  // Exportar es una hoja propia (Revamp F6), en el grupo «Tus datos» del panel lateral.
+  await page.locator(".sidebar").getByText("Exportar", { exact: true }).first().click();
   const [csvDownload] = await Promise.all([
     page.waitForEvent("download"),
-    page.getByRole("button", { name: /Exportar CSV/ }).click()
+    page.getByRole("button", { name: /Descargar CSV del ciclo/ }).click()
   ]);
+  await sinDialogo();
   const csvPath = await csvDownload.path();
   const csv = csvPath ? fs.readFileSync(csvPath, "utf8") : "";
   record("analysis-export", /^flowtracker-reporte-\d{4}-\d{2}\.csv$/.test(csvDownload.suggestedFilename()) && csv.includes('"fecha","descripcion","tipo"'), { filename: csvDownload.suggestedFilename(), bytes: csv.length });

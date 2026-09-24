@@ -6435,7 +6435,12 @@ html[data-text-zoom="high"] .dialog-actions > span { grid-column: 1; }
 .detail-body form > .button-secondary, .detail-body form .category-edit-actions { order: 2; }
 
 /* Plan › Presupuesto: el bloque del ciclo y la lista por grupo. */
-.plan-budget { display: grid; gap: var(--space-4); }
+/* Sin encogerse: el cuerpo de la página es una columna flex que desplaza, y
+   con `flex-shrink: 1` la vista se aplastaba a la altura del marco (678 px a
+   1280×800). Cada grupo —con overflow hidden— quedaba en su mínimo de 312 px:
+   «Esenciales» mostraba 2 de sus 4 categorías y las lecturas de abajo se
+   montaban sobre los grupos 3 a 5 y se comían sus clics. */
+.plan-budget { display: grid; gap: var(--space-4); flex-shrink: 0; }
 .plan-group { border-left: var(--stroke-signature) solid var(--group-hue, var(--color-line-subtle)); }
 .plan-group-head { width: 100%; display: grid; grid-template-columns: minmax(0, 1fr) auto; row-gap: var(--space-2); align-items: center; padding: var(--space-4) var(--space-5); border: 0; border-bottom: 1px solid var(--color-line-subtle); background: transparent; color: var(--color-ink-primary); text-align: start; font: inherit; cursor: pointer; }
 .plan-group-name { display: inline-flex; align-items: center; gap: var(--space-2); font: 640 var(--text-section) var(--font-display); }
@@ -6850,3 +6855,8 @@ html[data-text-zoom="high"] .dialog-actions > span { grid-column: 1; }
 /* El filete de la última fila caía justo encima del borde de la sección:
    dos líneas paralelas a 16 px, la de abajo sin nada que separar. */
 .settings-section > .setting-row:last-child { border-bottom: 0; }
+
+/* Ajustes, mismo aplastamiento que Plan › Presupuesto: la sección de papel
+   (overflow hidden) se encogía para caber en el marco y cortaba 25 px de
+   «Reglas del perfil» a 1280×800 con la demo. Crece, no se encoge. */
+.settings-grid, .settings-main > .paper-section { flex-shrink: 0; }
