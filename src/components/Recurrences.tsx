@@ -21,6 +21,7 @@ import { InlineDeleteConfirmation } from "./InlineDeleteConfirmation";
 import { DomainPanel, PanelEmpty, PanelHeading } from "./ProductPrimitives";
 import { UpcomingDues } from "./OverviewPrimitives";
 import { dayMonthMaybeYear } from "../data/format";
+import { remindersEnabled } from "../lib/reminders";
 
 const live = <T extends { deletedAt?: number }>(record: T) => record.deletedAt == null;
 
@@ -85,6 +86,9 @@ export function RecurrencesView({ doc, type }: { doc: ProfileDocument; type: Rec
       <UpcomingDues
         ariaLabel={type === "income" ? "Tus cobros" : "Tus pagos"}
         postLabel={type === "income" ? "Llegó" : "Registrar este gasto"}
+        footnote={remindersEnabled()
+          ? "Con los avisos encendidos, este dispositivo te avisa el día que vence aunque la app esté cerrada (Chrome o Edge con la app instalada)."
+          : "Esto aparece cuando abres FlowTracker. Para que te avise con la app cerrada, enciende los avisos en Ajustes › Teléfono y respaldo."}
         onPost={(ruleId, amount) => {
           const due = dues.find((candidate) => candidate.ruleId === ruleId);
           if (!due) return "Ese vencimiento ya no está en la lista.";

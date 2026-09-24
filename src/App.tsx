@@ -19,6 +19,8 @@ import {
 } from "./visual-kit/icons";
 import { DetailSheet, Home, HomeSummary, PlanBudget, MovementsView, NavDrawer, FloatingAdd, RecurrencesView, type TouchBarItem, type DrawerItem } from "./visual-kit/components";
 import { CategoryRulesPanel } from "./components/CategoryRules";
+import { RemindersSetting } from "./components/RemindersSetting";
+import { buildReminders, syncReminders } from "./lib/reminders";
 import { useAttachedIds } from "./components/AttachmentField";
 import { addAttachment } from "./data/attachments";
 import { ExportSheet, ProfilesPanel, HouseholdContributionsView, HouseholdSummary, cycleClose, AccountReadings, BudgetReadings, CalendarReadings, DebtReadings, GoalReadings, MovementReadings, useReadingContext } from "./visual-kit/components";
@@ -221,6 +223,23 @@ export default function App() {
     () => (sharedProfileForCategories ? store.householdCashEvents(todayISO(), 75, "PEN") : []),
     [sharedProfileForCategories, doc]
   );
+  /* Avisos: con cada cambio del libro (y al encenderlos) se recalcula la agenda
+     y se entrega lo que ya toca. Sólo en un libro personal: la casa no cobra
+     sueldo ni tiene tarjetas propias. */
+  const [reminderTick, setReminderTick] = useState(0);
+  useEffect(() => {
+    const bump = () => setReminderTick((n) => n + 1);
+    window.addEventListener("flowtracker:reminders", bump);
+    document.addEventListener("visibilitychange", bump);
+    return () => { window.removeEventListener("flowtracker:reminders", bump); document.removeEventListener("visibilitychange", bump); };
+  }, []);
+  useEffect(() => {
+    if (document.visibilityState === "hidden") return;
+    const active = snapshot.registry.profiles.find((profile) => profile.id === snapshot.registry.activeProfileId);
+    if (active?.kind === "shared") return;
+    const today = todayISO();
+    void syncReminders(buildReminders(doc, today, "PEN", householdCashEvents), today);
+  }, [doc, householdCashEvents, reminderTick, snapshot.registry]);
   const householdCategoryOptions = useMemo(
     () => (sharedProfileForCategories ? displayCategories({ ...doc, categories: store.householdCategories(sharedProfileForCategories) }) : undefined),
     [sharedProfileForCategories, doc]
@@ -1346,6 +1365,15 @@ function SettingsView({ tab, document, motion, compact, theme, startDayOfMonth, 
               con dos claves distintas, y verlos juntos es lo que deja clara la
               diferencia entre conectar TU teléfono y compartir el libro. */}
           <HouseholdSyncSettings profile={profiles.find((profile) => profile.id === activeProfileId)} document={document} profiles={profiles} />
+          {/* Los avisos son de ESTE aparato, como el teléfono conectado: el
+              permiso de notificaciones lo da el navegador, no el perfil. Sólo
+              en un libro personal: la casa no cobra sueldo ni tiene tarjetas. */}
+          {profiles.find((profile) => profile.id === activeProfileId)?.kind !== "shared" && (
+            <section className="paper-section route-surface settings-section">
+              <SectionHeading eyebrow="AVISOS" title="Lo que vence" />
+              <RemindersSetting onChanged={() => window.dispatchEvent(new Event("flowtracker:reminders"))} />
+            </section>
+          )}
           <DataResilienceWorkspace
             onExport={onExport}
             onExportEverything={onExportEverything}

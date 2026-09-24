@@ -1,0 +1,159 @@
+/* Avisos en este dispositivo: lo que vence, dicho antes de que venza.
+ *
+ * Hasta hoy la app sólo avisaba cuando la abrías («la app no te avisa por su
+ * cuenta si está cerrada»). Sin servidor de notificaciones —la app es local y
+ * el relay no ve el libro—, el camino honesto es éste: la app, al abrirse,
+ * calcula la agenda de avisos de las próximas dos semanas y la deja en
+ * IndexedDB; el service worker la entrega aunque la app esté cerrada donde el
+ * navegador lo permite (Periodic Background Sync, en Chrome/Edge con la app
+ * instalada) y, en todo caso, la app entrega lo que toca cada vez que se abre.
+ *
+ * `buildReminders` es pura: decide QUÉ avisar y CUÁNDO con los mismos
+ * selectores de la proyección, y se prueba sin navegador. */
+
+import { addDays, compareISO, daysBetween } from "../data/dates";
+import { formatMoney } from "../data/money";
+import { dayMonthLabel } from "../data/format";
+import type { ProfileDocument } from "../data/model";
+import { knownCashForecast, upcomingDues, type KnownCashEvent } from "../data/selectors";
+import { paydayOutlook } from "../data/outlook";
+
+export interface Reminder {
+  /** Estable entre cálculos: es lo que evita avisar dos veces lo mismo. */
+  id: string;
+  /** El día en que se avisa. */
+  date: string;
+  title: string;
+  body: string;
+}
+
+const HORIZON_DAYS = 14;
+
+export const buildReminders = (
+  doc: ProfileDocument,
+  today: string,
+  currency = "PEN",
+  extraEvents: KnownCashEvent[] = []
+): Reminder[] => {
+  const m = (minor: number) => formatMoney(minor, currency);
+  const out: Reminder[] = [];
+  const forecast = knownCashForecast(doc, today, HORIZON_DAYS, currency, extraEvents);
+
+  // Tarjetas y abono a la casa: la víspera, para que haya tiempo de pagar.
+  for (const event of forecast.events) {
+    if (event.overdue) continue;
+    if (event.kind !== "cardDue" && event.kind !== "houseContribution") continue;
+    const when = addDays(event.date, -1);
+    out.push({
+      id: `${event.id}:vispera`,
+      date: compareISO(when, today) < 0 ? today : when,
+      title: event.kind === "cardDue" ? `${event.label}: vence ${event.date === today ? "hoy" : "mañana"}` : `${event.label}: ${event.date === today ? "hoy" : "mañana"}`,
+      body: `${m(event.amountMinor)} el ${dayMonthLabel(event.date)}.`
+    });
+  }
+
+  // Gastos fijos: el día que vencen, y si se atrasan, una vez más al día siguiente.
+  for (const due of upcomingDues(doc, today, HORIZON_DAYS)) {
+    out.push({
+      id: `due:${due.ruleId}:${due.dueOn}`,
+      date: due.overdue ? today : due.dueOn,
+      title: due.overdue ? `${due.label}: sin registrar` : `${due.label}: vence hoy`,
+      body: due.overdue
+        ? `Venció el ${dayMonthLabel(due.dueOn)} (${m(due.amountMinor)}). Regístralo u omite la fecha en Plan › Fijos.`
+        : `${m(due.amountMinor)}. Regístralo en Plan › Fijos cuando lo pagues.`
+    });
+  }
+
+  // El sueldo: el día que llega, para confirmarlo y que la proyección no lo cuente dos veces.
+  for (const due of upcomingDues(doc, today, HORIZON_DAYS, 3, "income")) {
+    out.push({
+      id: `income:${due.ruleId}:${due.dueOn}`,
+      date: due.overdue ? today : due.dueOn,
+      title: `¿Llegó ${due.label}?`,
+      body: `Confírmalo en Plan › Fijos: así la proyección no lo vuelve a sumar.`
+    });
+  }
+
+  // Si lo comprometido ya no alcanza antes del sueldo, se dice hoy.
+  const outlook = paydayOutlook(doc, today, currency, extraEvents);
+  const before = outlook.beforePayday;
+  if (before && before.shortfallMinor > 0) {
+    out.push({
+      id: `shortfall:${before.lowestDate}:${before.shortfallMinor}`,
+      date: today,
+      title: "Lo comprometido no alcanza antes del sueldo",
+      body: `El ${dayMonthLabel(before.lowestDate)} faltarían ${m(before.shortfallMinor)}.`
+    });
+  }
+
+  return out
+    .filter((reminder) => daysBetween(today, reminder.date) <= HORIZON_DAYS)
+    .sort((a, b) => compareISO(a.date, b.date) || a.id.localeCompare(b.id));
+};
+
+// ---- entrega (navegador) --------------------------------------------------------
+
+const PREF_KEY = "flowtracker.device.reminders";
+const DB_NAME = "flowtracker-reminders";
+const STORE = "kv";
+export const REMINDER_SYNC_TAG = "flowtracker-reminders";
+
+export const remindersSupported = (): boolean =>
+  typeof window !== "undefined" && "Notification" in window && "serviceWorker" in navigator;
+
+export const remindersEnabled = (): boolean => {
+  try { return localStorage.getItem(PREF_KEY) === "on"; } catch { return false; }
+};
+
+const openDB = (): Promise<IDBDatabase> => new Promise((resolve, reject) => {
+  const request = indexedDB.open(DB_NAME, 1);
+  request.onupgradeneeded = () => request.result.createObjectStore(STORE);
+  request.onsuccess = () => resolve(request.result);
+  request.onerror = () => reject(request.error);
+});
+
+const idb = async <T>(mode: IDBTransactionMode, run: (store: IDBObjectStore) => IDBRequest): Promise<T | undefined> => {
+  const db = await openDB();
+  return new Promise((resolve, reject) => {
+    const request = run(db.transaction(STORE, mode).objectStore(STORE));
+    request.onsuccess = () => resolve(request.result as T);
+    request.onerror = () => reject(request.error);
+  });
+};
+
+/** Enciende o apaga los avisos EN ESTE DISPOSITIVO. Encender pide permiso al
+ *  navegador; si lo niega, queda apagado y se dice por qué. */
+export async function setRemindersEnabled(on: boolean): Promise<{ ok: boolean; message?: string }> {
+  if (!on) {
+    try { localStorage.setItem(PREF_KEY, "off"); } catch { /* sin almacenamiento */ }
+    try {
+      const registration = await navigator.serviceWorker.ready;
+      await (registration as ServiceWorkerRegistration & { periodicSync?: { unregister: (tag: string) => Promise<void> } }).periodicSync?.unregister(REMINDER_SYNC_TAG);
+    } catch { /* no estaba registrado */ }
+    return { ok: true };
+  }
+  if (!remindersSupported()) return { ok: false, message: "Este navegador no permite avisos." };
+  const permission = Notification.permission === "granted" ? "granted" : await Notification.requestPermission();
+  if (permission !== "granted") return { ok: false, message: "El navegador no dio permiso para avisar. Puedes darlo en los ajustes del sitio." };
+  try { localStorage.setItem(PREF_KEY, "on"); } catch { /* sin almacenamiento */ }
+  return { ok: true };
+}
+
+/** Deja la agenda al service worker y entrega lo que ya toca. */
+export async function syncReminders(reminders: Reminder[], today: string): Promise<void> {
+  if (!remindersEnabled() || !remindersSupported() || Notification.permission !== "granted") return;
+  try {
+    await idb("readwrite", (store) => store.put(reminders, "agenda"));
+    const shown = new Set<string>((await idb<string[]>("readonly", (store) => store.get("shown"))) ?? []);
+    const registration = await navigator.serviceWorker.ready;
+    const due = reminders.filter((reminder) => compareISO(reminder.date, today) <= 0 && !shown.has(reminder.id));
+    for (const reminder of due) {
+      await registration.showNotification(reminder.title, { body: reminder.body, tag: reminder.id, icon: "/icons/ft-192.png", data: { url: "/#inicio/resumen" } });
+      shown.add(reminder.id);
+    }
+    // Se guardan los últimos 200: basta para no repetir, sin crecer para siempre.
+    await idb("readwrite", (store) => store.put([...shown].slice(-200), "shown"));
+    const periodic = (registration as ServiceWorkerRegistration & { periodicSync?: { register: (tag: string, options: { minInterval: number }) => Promise<void> } }).periodicSync;
+    await periodic?.register(REMINDER_SYNC_TAG, { minInterval: 12 * 60 * 60 * 1000 }).catch(() => {});
+  } catch { /* sin IndexedDB o sin service worker: la app sigue avisando dentro */ }
+}
