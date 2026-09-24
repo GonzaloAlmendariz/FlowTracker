@@ -917,7 +917,11 @@ export function UpcomingOutflowChart({ values, labels, unit = "S/" }: { values: 
       <ResponsiveContainer width="100%" height={CHART_GEOMETRY.height}>
         <RBarChart data={data} margin={CHART_GEOMETRY.margin} accessibilityLayer>
           <CartesianGrid vertical={false} stroke={GRID} />
-          <XAxis dataKey="x" tickFormatter={axisLabel} tick={AXIS} tickLine={false} axisLine={{ stroke: GRID }} interval="preserveStartEnd" minTickGap={18} />
+          {/* Una marca cada 5 días, fija: con 31 días y `preserveStartEnd` el eje
+              soltaba rótulos a saltos (30 set, 6 oct, 12 oct… 24 oct) y no se
+              sabía qué día era cada barra (Gonzalo, 2026-09-25). Mismo paso que
+              «Saldo proyectado» de arriba, cuya lista da la fecha exacta de cada pago. */}
+          <XAxis dataKey="x" tickFormatter={axisLabel} tick={AXIS} tickLine={false} axisLine={{ stroke: GRID }} ticks={data.filter((_, index) => index % 5 === 0).map((row) => row.x)} interval={0} />
           <YAxis tick={AXIS} tickLine={false} axisLine={false} width={CHART_GEOMETRY.axisWidth} domain={axis.domain} ticks={axis.ticks} allowDataOverflow tickFormatter={(value) => fmtAxis(Number(value))} />
           <Tooltip content={<ChartTip unit={unit} />} cursor={{ fill: "color-mix(in srgb, var(--color-ink-primary) 5%, transparent)" }} />
           <Bar maxBarSize={BAR_MAX} dataKey="value" name="Desembolso conocido" fill="var(--color-data-outflow)" radius={BAR_RADIUS} isAnimationActive={animate} animationBegin={CHART_GEOMETRY.animationBeginMs} animationDuration={CHART_GEOMETRY.animationMs} />
