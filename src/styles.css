@@ -7209,3 +7209,47 @@ html[data-text-zoom="high"] .dialog-actions > span { grid-column: 1; }
 /* La conclusión de una hoja de detalle, igual que la de un gráfico (T3): arriba
    y primero, pero como texto; el título de la hoja ya pesa 650. */
 .detail-conclusion { font-weight: 540; line-height: 1.4; }
+
+/* ---- Buscador de movimientos (Gonzalo, 2026-09-25: «estos bloques también
+   pueden verse mejor») --------------------------------------------------------------
+   Era una caja gris con dos pisos: el campo (16 px, para que iOS no amplíe) y
+   el contador pegado abajo a la derecha, dentro de la misma caja. En el
+   teléfono el CAMPO es una sola línea en píldora, y el contador sale de la caja
+   como leyenda debajo. La caja se dibuja con `::before` sólo en la primera
+   fila de la rejilla: el componente, su `role="search"` y el `aria-live` del
+   contador no cambian. */
+@media (max-width: 760px) {
+  .flow-searchbar:not(#x) {
+    position: relative;
+    isolation: isolate;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-rows: calc(var(--kit-touch-target) + var(--space-1)) auto;
+    row-gap: var(--space-2);
+    margin: var(--space-2) 0 var(--space-3);
+    padding: 0;
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+  .flow-searchbar::before {
+    content: "";
+    grid-column: 1 / -1;
+    grid-row: 1;
+    align-self: stretch;
+    z-index: -1;
+    border: 1px solid color-mix(in srgb, var(--color-ink-primary) 9%, transparent);
+    border-radius: var(--radius-round);
+    background: var(--color-surface-canvas);
+    transition: border-color var(--motion-fast), box-shadow var(--motion-fast), background var(--motion-fast);
+  }
+  .flow-searchbar:focus-within:not(#x) { background: transparent; box-shadow: none; }
+  .flow-searchbar:focus-within::before { border-color: var(--section-hue); background: var(--color-surface-paper); box-shadow: var(--focus-halo); }
+  .flow-searchbar > svg { grid-column: 1; grid-row: 1; margin-left: var(--space-4); }
+  .flow-searchbar input { grid-column: 2; grid-row: 1; padding-right: var(--space-3); }
+  .flow-searchbar .row-action { grid-column: 3; grid-row: 1; margin-right: var(--space-1); }
+  .flow-search-summary { grid-column: 1 / -1; grid-row: 2; justify-self: start; padding-left: var(--space-1); font-weight: 500; }
+}
+
+/* Ajustes › Cuenta: tres botones en dos columnas dejaban «Cerrar sesión» solo
+   y a medio ancho. El último, si queda suelto, ocupa la fila. */
+.account-settings .panel-actions > :last-child:nth-child(odd) { grid-column: 1 / -1; }
