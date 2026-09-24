@@ -769,7 +769,7 @@ export default function App() {
         onOpenProfiles={openProfileHub}
       />
 
-      <DesktopAccessibilityToolbar profileInitials={activeProfileInitials} profileAvatar={activeProfile?.avatar} profileName={activeProfileName} onHome={() => navigate(isSharedProfile ? SHARED_HOME : "overview")} onOpenCommand={() => setCmdOpen(true)} onAdd={() => openMovement("expense")} onOpenProfiles={openProfileHub} onOpenMenu={() => setDrawerOpen(true)} />
+      <DesktopAccessibilityToolbar faces={householdMembers} profileInitials={activeProfileInitials} profileAvatar={activeProfile?.avatar} profileName={activeProfileName} onHome={() => navigate(isSharedProfile ? SHARED_HOME : "overview")} onOpenCommand={() => setCmdOpen(true)} onAdd={() => openMovement("expense")} onOpenProfiles={openProfileHub} onOpenMenu={() => setDrawerOpen(true)} />
       <MobileTabBar items={touchItems} />
       {/* El «+» abre en lo que la pantalla pide: en Aportes de la casa, un
           aporte; en el resto, un gasto (el diálogo deja cambiar). */}
