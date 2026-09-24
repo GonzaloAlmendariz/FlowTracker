@@ -596,7 +596,9 @@ export function GoalFundingHistoryChart({ contributions, releases, reserved, lab
       label="Aportes, liberaciones y total reservado en metas por mes."
       legend={<MultiSeriesLegend items={[
         { label: contributedLabel, colorClass: "lg-contributed is-bar", visible: contributedVisible, onToggle: () => setContributedVisible((visible) => !visible) },
-        { label: releasedLabel, colorClass: "lg-released is-bar", visible: releasedVisible, onToggle: () => setReleasedVisible((visible) => !visible) },
+        /* Sin nada liberado en el periodo la clave nombraba una serie que no
+           dibuja nada: un color en la leyenda sin marca en el gráfico. */
+        ...(releases.some((value) => value !== 0) ? [{ label: releasedLabel, colorClass: "lg-released is-bar", visible: releasedVisible, onToggle: () => setReleasedVisible((visible) => !visible) }] : []),
         { label: reservedLabel, colorClass: "lg-reserved", visible: reservedVisible, onToggle: () => setReservedVisible((visible) => !visible) }
       ]} />}
     >
@@ -609,7 +611,7 @@ export function GoalFundingHistoryChart({ contributions, releases, reserved, lab
           <Tooltip content={<ChartTip unit={unit} absoluteNames={[releasedLabel]} />} cursor={{ fill: "color-mix(in srgb, var(--color-ink-primary) 5%, transparent)" }} />
           <Bar maxBarSize={BAR_MAX} dataKey={contributedLabel} name={contributedLabel} stackId="funding" fill="var(--color-data-income)" radius={BAR_RADIUS} hide={!contributedVisible} isAnimationActive={animate} animationBegin={CHART_GEOMETRY.animationBeginMs} animationDuration={CHART_GEOMETRY.animationMs} />
           <Bar maxBarSize={BAR_MAX} dataKey={releasedLabel} name={releasedLabel} stackId="funding" fill="var(--color-data-outflow)" radius={[0, 0, 4, 4]} hide={!releasedVisible} isAnimationActive={animate} animationBegin={CHART_GEOMETRY.animationBeginMs} animationDuration={CHART_GEOMETRY.animationMs} />
-          <Line type="linear" dataKey={reservedLabel} name={reservedLabel} stroke="var(--color-data-inicio)" strokeWidth={CHART_GEOMETRY.seriesStroke} dot={false} activeDot={{ r: CHART_GEOMETRY.activeDotRadius }} hide={!reservedVisible} isAnimationActive={animate} animationBegin={CHART_GEOMETRY.animationBeginMs} animationDuration={CHART_GEOMETRY.animationMs} />
+          <Line type="linear" dataKey={reservedLabel} name={reservedLabel} stroke="var(--color-data-inicio)" strokeWidth={CHART_GEOMETRY.seriesStroke} dot={{ r: 4, fill: "var(--color-data-inicio)", stroke: "var(--color-surface-paper)", strokeWidth: 2 }} activeDot={{ r: CHART_GEOMETRY.activeDotRadius }} hide={!reservedVisible} isAnimationActive={animate} animationBegin={CHART_GEOMETRY.animationBeginMs} animationDuration={CHART_GEOMETRY.animationMs} />
         </RComposedChart>
       </ResponsiveContainer>
       <SrTable caption="Historial de fondos en metas" cols={["Mes", contributedLabel, releasedLabel, reservedLabel]} rows={data.map((row, index) => [row.x, `${unit} ${fmtValue(Number(row[contributedLabel]))}`, `${unit} ${fmtValue(releases[index] ?? 0)}`, `${unit} ${fmtValue(Number(row[reservedLabel]))}`])} />
