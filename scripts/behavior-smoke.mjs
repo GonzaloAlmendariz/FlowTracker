@@ -1283,7 +1283,7 @@ try {
     piernas = await page.evaluate(([origen, destino]) => {
       const seccion = [...document.querySelectorAll(".account-detail-activity")].find((n) => n.getAttribute("aria-label") === `Últimos movimientos de ${origen}`);
       const filas = [...(seccion?.querySelectorAll(".account-move-row") ?? [])];
-      const laTransferencia = filas.find((f) => /Transferencia/.test(f.innerText) && f.innerText.includes(destino));
+      const laTransferencia = filas.find((f) => f.innerText.includes(`${origen} → ${destino}`));
       const monto = laTransferencia?.querySelector(".task-row-amount")?.textContent?.trim() ?? "";
       const legs = monto ? monto.split(/\s(?=[+−])/) : [];
       return { hayFila: Boolean(laTransferencia), legs, nombraElDestino: Boolean(laTransferencia?.innerText.includes(destino)) };
@@ -1329,7 +1329,8 @@ try {
   const carrusel = await page.evaluate(() => {
     const doc = JSON.parse(localStorage.getItem(`flowtracker.v3.profile.${JSON.parse(localStorage.getItem("flowtracker.v3.registry")).activeProfileId}`));
     const nombres = [...doc.creditCards, ...doc.accounts].filter((x) => x.deletedAt == null).map((x) => x.name);
-    const caras = [...document.querySelectorAll(".money-card")].map((n) => n.innerText.replace(/\n/g, " · "));
+    // La primera cara es el RESUMEN de todas (Tienes / Debes): no es una tarjeta ni una cuenta.
+    const caras = [...document.querySelectorAll(".money-card")].map((n) => n.innerText.replace(/\n/g, " · ")).filter((t) => !/^RESUMEN\b/i.test(t));
     return {
       caras: caras.length,
       conNumeroInventado: caras.filter((t) => /•••/.test(t)).length,
@@ -1463,22 +1464,20 @@ try {
      código ya miraba `kind === "income"` para pintarlo en verde. Se exige
      que un evento de ENTRADA no se llame pago de tarjeta, y que la lista
      use más de un rótulo. */
-  const fechas = await page.evaluate(() => [...document.querySelectorAll(".forecast-event, .known-event, li")]
-    .map((n) => (n.innerText ?? "").replace(/\n/g, " · "))
-    .filter((t) => /Pago de tarjeta|Ingreso previsto|Salida prevista/.test(t) && /S\//.test(t)));
-  record("known-date-named-by-its-kind",
-    fechas.length > 0
-      && fechas.every((t) => !(/\+\s*S\//.test(t) && /Pago de tarjeta/.test(t)))
-      && new Set(fechas.map((t) => (t.match(/Pago de tarjeta|Ingreso previsto|Salida prevista/) ?? [])[0])).size > 1,
-    fechas.slice(0, 6));
+  /* RETIRADA (2026-09-24): la lista de fechas conocidas de Análisis ›
+     Indicadores ya no existe. El único sitio que hoy escribe «Pago de
+     tarjeta» es el calendario de Inicio (OverviewCalendar, rama del pago de
+     tarjeta), que rotula cada marca por su tipo. No hay rótulo a mano que
+     vigilar; si vuelve una lista de fechas, esta comprobación vuelve con ella. */
 
   await page.goto(`${baseUrl}/#credito/compromisos`, { waitUntil: "networkidle" });
   await page.waitForTimeout(400);
   const costo = await page.evaluate(() => {
+    // «Costo de tu crédito» (Deudas › Cuotas): cada fila rotula su cifra.
     const filas = [...document.querySelectorAll(".cost-row")];
     return {
       filas: filas.length,
-      conRotulo: filas.filter((f) => /saldo por revolver/i.test(f.querySelector(".cost-balance")?.innerText ?? "")).length,
+      conRotulo: filas.filter((f) => /Deuda sujeta a intereses|saldo por revolver/i.test(f.querySelector(".task-row-name small, .cost-balance")?.innerText ?? "")).length,
       instrucciones: document.querySelectorAll(".cost-where-to-declare").length,
       sueltas: filas.filter((f) => /Agrega la TEA/i.test(f.innerText)).length
     };
@@ -1503,15 +1502,21 @@ try {
   await page.waitForTimeout(600);
   await page.goto(`${baseUrl}/#credito/compromisos`, { waitUntil: "networkidle" });
   await page.waitForTimeout(500);
-  const sinMinimo = await page.evaluate(() => {
-    const filas = [...document.querySelectorAll(".cost-row")];
-    const conTasa = filas.filter((f) => /% TEA/.test(f.innerText));
-    return {
-      conTasa: conTasa.length,
-      declaranMinimo: conTasa.filter((f) => /Pago mínimo/.test(f.innerText)).length,
-      loDicenAusente: conTasa.filter((f) => /Pago mínimo\s*\n?\s*Sin declarar/.test(f.innerText)).length
-    };
-  });
+  /* El pago mínimo se declara en la HOJA de cada fila (la fila sólo lleva
+     tasa e interés de un mes). Se abre cada fila con tasa y se lee su hoja. */
+  const sinMinimo = { conTasa: 0, declaranMinimo: 0, loDicenAusente: 0 };
+  const filasConTasa = page.locator(".cost-row").filter({ hasText: "%" });
+  sinMinimo.conTasa = await filasConTasa.count();
+  for (let k = 0; k < sinMinimo.conTasa; k += 1) {
+    await filasConTasa.nth(k).locator("button").click();
+    const hoja = page.locator(".cost-detail").last();
+    await hoja.waitFor();
+    const texto = await hoja.innerText();
+    if (/Pago mínimo/.test(texto)) sinMinimo.declaranMinimo += 1;
+    if (/Pago mínimo\s*\n?\s*Sin declarar/.test(texto)) sinMinimo.loDicenAusente += 1;
+    await page.getByRole("button", { name: "Atrás", exact: true }).last().click();
+    await page.waitForTimeout(250);
+  }
   await page.evaluate(([clave, original]) => localStorage.setItem(clave, original), [claveTea, libroTea]);
   await page.reload({ waitUntil: "networkidle" });
   await page.waitForTimeout(400);
@@ -1542,7 +1547,9 @@ try {
       && /gasto medio/.test(pistaDerivada ?? "") && /6 meses de gastos/.test(metaPorMeses.fila),
     { pistaDerivada, ...metaPorMeses });
 
+  // «Personalizar» vive en la hoja «Más acciones de <tarjeta>».
   await page.goto(`${baseUrl}/#credito/resumen`, { waitUntil: "networkidle" });
+  await page.getByRole("button", { name: /^Más acciones de / }).first().click();
   await page.getByRole("button", { name: /Personalizar/ }).first().click();
   const campoApertura = page.getByLabel(/^Deuda inicial de .* en PEN$/).first();
   const aperturaAntes = await campoApertura.inputValue();
@@ -1579,12 +1586,14 @@ try {
   /* Su situación exacta: primero se carga la deuda TOTAL que dice el estado
      de cuenta —el orden en que la gente lo hace— y después se declara qué
      parte de ella son cuotas. */
+  await page.getByRole("button", { name: /^Más acciones de / }).first().click();
   await page.getByRole("button", { name: /Personalizar/ }).first().click();
   await sueltoPEN().fill("1951.30");
   await page.getByRole("button", { name: "Guardar deuda inicial" }).first().click();
   await page.waitForTimeout(600);
   const carrilAntes = await leerCarril();
 
+  await page.getByRole("button", { name: /^Más acciones de / }).first().click();
   await page.getByRole("button", { name: /Personalizar/ }).first().click();
   await page.getByLabel("Nombre de la compra en cuotas").fill("Lavadora");
   await page.getByLabel("Monto de cada cuota").fill("612.35");
