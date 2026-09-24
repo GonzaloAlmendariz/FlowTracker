@@ -37,7 +37,7 @@ const parseAmount = (value: string): number | null => {
   return value.trim() !== "" && Number.isFinite(n) && n >= 0 ? n : null;
 };
 
-export function MovementsView({ tab, transactions, allTransactions, categories, onAdd, onEdit, onDelete, searchRequest = 0, shared = false }: {
+export function MovementsView({ tab, transactions, allTransactions, categories, onAdd, onEdit, onDelete, onBulkRecategorize, onBulkDelete, searchRequest = 0, shared = false }: {
   tab: string;
   /** Los del ciclo elegido. */
   transactions: DisplayTx[];
@@ -47,6 +47,9 @@ export function MovementsView({ tab, transactions, allTransactions, categories, 
   onAdd: (type: "income" | "expense") => void;
   onEdit: (tx: DisplayTx) => void;
   onDelete: (id: string) => boolean;
+  /** Edición de varios: devuelven si se hizo algo; el aviso (con «Deshacer») lo da quien llama. */
+  onBulkRecategorize?: (ids: string[], categoryId: string) => boolean;
+  onBulkDelete?: (ids: string[]) => boolean;
   searchRequest?: number;
   shared?: boolean;
 }) {
@@ -63,6 +66,9 @@ export function MovementsView({ tab, transactions, allTransactions, categories, 
   const [maxAmount, setMaxAmount] = useState("");
   const [fromDate, setFromDate] = useState("");
   const [toDate, setToDate] = useState("");
+  const [selecting, setSelecting] = useState(false);
+  const [selected, setSelected] = useState<Set<string>>(() => new Set());
+  const [confirmBulkDelete, setConfirmBulkDelete] = useState(false);
   const q = normalize(query);
   const min = parseAmount(minAmount);
   const max = parseAmount(maxAmount);
@@ -101,6 +107,23 @@ export function MovementsView({ tab, transactions, allTransactions, categories, 
     { value: "all", label: "Todas las categorías" },
     ...categories.filter((c) => (tab === "ingresos" ? c.isIncome : tab === "gastos" ? !c.isIncome : true)).map((c) => ({ value: c.id, label: c.emoji ? `${c.emoji} ${c.name}` : c.name }))
   ], [categories, tab]);
+  /* Lo elegido que ya no se ve (otro filtro, otro alcance) deja de estar
+     elegido: una acción masiva nunca toca filas que la pantalla no muestra. */
+  useEffect(() => {
+    const ids = new Set(shown.map((tx) => tx.id));
+    setSelected((current) => {
+      const next = new Set([...current].filter((id) => ids.has(id)));
+      return next.size === current.size ? current : next;
+    });
+  }, [shown]);
+  const toggle = (id: string) => setSelected((current) => {
+    const next = new Set(current);
+    if (next.has(id)) next.delete(id); else next.add(id);
+    return next;
+  });
+  const stopSelecting = () => { setSelecting(false); setSelected(new Set()); setConfirmBulkDelete(false); };
+  const expenseCategoryOptions = useMemo(() => categories.filter((c) => !c.isIncome).map((c) => ({ value: c.id, label: c.emoji ? `${c.emoji} ${c.name}` : c.name })), [categories]);
+  const canBulk = Boolean(onBulkRecategorize || onBulkDelete);
   const clearFine = () => { setCategoryFilter(""); setMinAmount(""); setMaxAmount(""); setFromDate(""); setToDate(""); };
 
   useEffect(() => {
@@ -142,6 +165,11 @@ export function MovementsView({ tab, transactions, allTransactions, categories, 
             <button type="button" className={`chip ${fineFilters ? "is-on" : ""}`.trim()} aria-expanded={filtersOpen} aria-controls={`${filterId}-filters`} onClick={() => setFiltersOpen(!filtersOpen)}>
               Filtros{fineFilters ? ` · ${fineFilters}` : ""}
             </button>
+            {/* Aquí y no en la cabecera del panel: en el teléfono la cabecera
+                esconde sus acciones (añadir vive en el botón flotante). */}
+            {canBulk && shown.length > 0 && (
+              <button type="button" className={`chip ${selecting ? "is-on" : ""}`.trim()} aria-pressed={selecting} onClick={() => (selecting ? stopSelecting() : setSelecting(true))}>{selecting ? "Listo" : "Seleccionar"}</button>
+            )}
           </div>
           {filtersOpen && (
             <div id={`${filterId}-filters`} className="movement-filters" role="group" aria-label="Filtros de movimientos">
@@ -176,7 +204,31 @@ export function MovementsView({ tab, transactions, allTransactions, categories, 
               ))}
             </div>
           )}
+          {selecting && (
+            <div className="bulk-bar" role="group" aria-label="Acciones sobre los elegidos">
+              <strong aria-live="polite">{selected.size} {selected.size === 1 ? "elegido" : "elegidos"}</strong>
+              <button type="button" className="text-button" onClick={() => setSelected(selected.size === shown.length ? new Set() : new Set(shown.map((tx) => tx.id)))}>
+                {selected.size === shown.length ? "Ninguno" : `Elegir los ${shown.length}`}
+              </button>
+              {onBulkRecategorize && tab !== "ingresos" && (
+                <div className="bulk-bar-field">
+                  <Select value="" onChange={(categoryId) => { if (selected.size && onBulkRecategorize([...selected], categoryId)) stopSelecting(); }}
+                    ariaLabel="Cambiar la categoría de los elegidos" placeholder="Cambiar categoría a…" options={expenseCategoryOptions} />
+                </div>
+              )}
+              {onBulkDelete && (confirmBulkDelete
+                ? (
+                  <span className="bulk-bar-confirm">
+                    <button type="button" className="button-secondary" autoFocus onClick={() => setConfirmBulkDelete(false)}>Conservar</button>
+                    <button type="button" className="button-danger" onClick={() => { if (onBulkDelete([...selected])) stopSelecting(); else setConfirmBulkDelete(false); }}>Eliminar {selected.size}</button>
+                  </span>
+                )
+                : <button type="button" className="button-secondary" disabled={selected.size === 0} onClick={() => setConfirmBulkDelete(true)}>Eliminar</button>)}
+            </div>
+          )}
           <TransactionList
+            selectedIds={selecting ? selected : undefined}
+            onToggleSelect={selecting ? toggle : undefined}
             transactions={shown}
             categories={categories}
             /* Sin acción en el vacío: el botón de añadir ya está en la cabecera

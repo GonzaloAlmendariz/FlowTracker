@@ -4,7 +4,7 @@ import { Command } from "cmdk";
 import { NAVIGATION, type RouteId } from "../navigation";
 import {
   IconOverview, IconBalance, IconDebt, IconPlan, IconTransactions, IconInflow, IconOutflow,
-  IconReports, IconSettings, IconSearch, IconKit, IconHousingCategory, IconExport
+  IconReports, IconSettings, IconSearch, IconKit, IconHousingCategory, IconExport, IconBack
 } from "../visual-kit/icons";
 
 export type CommandRoute = RouteId;
@@ -46,9 +46,11 @@ interface Props {
   onSearch: () => void;
   onExport?: () => void;
   onOpenKit: () => void;
+  /** Presente sólo cuando hay algo que deshacer. */
+  onUndo?: () => void;
 }
 
-export function CommandPalette({ open, onOpenChange, onNavigate, onAdd, onSearch, onExport, onOpenKit }: Props) {
+export function CommandPalette({ open, onOpenChange, onNavigate, onAdd, onSearch, onExport, onOpenKit, onUndo }: Props) {
   const run = (fn: () => void) => { onOpenChange(false); fn(); };
   return (
     <Command.Dialog
@@ -85,6 +87,9 @@ export function CommandPalette({ open, onOpenChange, onNavigate, onAdd, onSearch
           <Command.Item value="Buscar movimiento gasto ingreso compra" className="cmdk-item" onSelect={() => run(onSearch)}>
             <IconSearch size={16} aria-hidden="true" /><span>Buscar movimientos</span>
           </Command.Item>
+          {onUndo && <Command.Item value="Deshacer el último cambio revertir volver atrás" className="cmdk-item" onSelect={() => run(onUndo)}>
+            <IconBack size={16} aria-hidden="true" /><span>Deshacer el último cambio</span>
+          </Command.Item>}
           {onExport && <Command.Item value="Exportar CSV del ciclo descargar reporte" className="cmdk-item" onSelect={() => run(onExport)}>
             <IconExport size={16} aria-hidden="true" /><span>Exportar CSV del ciclo</span>
           </Command.Item>}
