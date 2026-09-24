@@ -19,7 +19,6 @@ const expenseMv = z.looseObject({ kind: z.literal("expense"), id, amountMinor: p
 const transferMv = z.looseObject({ kind: z.literal("transfer"), id, amountMinor: posMinor, date: iso, from: ledgerRef, to: ledgerRef });
 export const movementSchema = z.discriminatedUnion("kind", [incomeMv, expenseMv, transferMv]);
 
-const versioned = z.looseObject({ id, updatedAt: z.number() });
 const incomeSource = z.looseObject({ id, name: z.string().min(1), parentId: id.optional(), updatedAt: z.number() });
 const category = z.looseObject({ id, name: z.string().min(1), groupId: id.optional(), budgetMinor: minor.nonnegative().optional(), updatedAt: z.number() });
 const categoryGroup = z.looseObject({ id, name: z.string().min(1), budgetMinor: minor.nonnegative().optional(), updatedAt: z.number() });

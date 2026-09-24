@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
+import { useEffect, useRef, type CSSProperties, type ReactNode, type RefObject } from "react";
 import type { IconOverview } from "../visual-kit/icons";
 import { IconAdd, IconCollapseRail, IconExpandRail, IconExport, IconSearch } from "../visual-kit/icons";
 import { FtMark } from "./Brand";

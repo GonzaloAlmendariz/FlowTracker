@@ -15,7 +15,7 @@ export interface PageIntroProps {
 }
 
 /** Canonical route heading shared by every product surface and its Kit specimen. */
-export function PageIntro({ eyebrow, title, subtitle, monthScoped, monthKey, onMonth, cycleStartDay }: PageIntroProps) {
+export function PageIntro({ title, subtitle, monthScoped, monthKey, onMonth, cycleStartDay }: PageIntroProps) {
   return (
     <header className="page-intro page-frame-header">
       {/* No eyebrow: it repeated the active rail item verbatim on every route. The

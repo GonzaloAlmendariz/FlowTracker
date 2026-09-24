@@ -71,12 +71,12 @@ export async function hydrateFromDexie(): Promise<void> {
 
 // localStorage adapter that also mirrors every owned write/remove to the durable Dexie store.
 export class DurableLocalAdapter extends LocalStorageAdapter {
-  write(key: string, value: string) {
+  override write(key: string, value: string) {
     const result = super.write(key, value);
     if (result.ok && OWNED.test(key)) mirrorToDexie(key, value);
     return result;
   }
-  remove(key: string) {
+  override remove(key: string) {
     const result = super.remove(key);
     if (result.ok && OWNED.test(key)) removeFromDexie(key);
     return result;

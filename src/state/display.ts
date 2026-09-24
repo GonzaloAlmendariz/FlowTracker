@@ -7,7 +7,7 @@
 import { colorVar, iconComponentFor } from "../visual-kit/categoryVisual";
 import type { Cadence, Category, CategoryGroup, CategorySplit, CreditCard, IncomeKind, IncomeSource, Installments, PaymentMedium, Profile, ProfileDocument, Registry, Split } from "../data/model";
 import { normalizeTags } from "../data/model";
-import { cardCurrencies, dailyTrend, instrumentOf, ledgerCurrency, movementCurrency, monthlyTrend as monthlyTrendSelector, statementCloseOf, totals as totalsSelector } from "../data/selectors";
+import { cardCurrencies, dailyTrend, instrumentOf, ledgerCurrency, movementCurrency, statementCloseOf, totals as totalsSelector } from "../data/selectors";
 import { addMonths, datesInRange, financialMonthToDate, todayISO } from "../data/dates";
 import { parseMoneyToMinor, toMajor, type Minor, NO_FIGURE } from "../data/money";
 import type { MovementInput } from "../data/validate";
@@ -239,11 +239,6 @@ export const displayTransactions = (doc: ProfileDocument): DisplayTx[] => {
 
 const MONTHS = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
 const monthLabel = (ym: string): string => MONTHS[Number(ym.slice(5, 7)) - 1] ?? ym;
-
-export const displayTrendRange = (doc: ProfileDocument, months: number): TrendPoint[] =>
-  monthlyTrendSelector(doc, months)
-    .filter((p) => p.currency === CUR)
-    .map((p) => ({ month: monthLabel(p.month), income: toMajor(p.incomeMinor, CUR), expense: toMajor(p.expenseMinor, CUR) }));
 
 // Selected-month anchored analytical window. Unlike the legacy trend selector,
 // this preserves zero-value days/months so the chart does not visually compress

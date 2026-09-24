@@ -11,7 +11,7 @@ import {
   KpiTile, Sparkline, ProgressRing, HourHeatMap,
   AreaChart, BalanceTrajectoryChart, BarChart, BarDuo, CategoryConcentrationChart, CommitmentBurdenChart, CoverageHistoryChart, DebtUtilizationChart, GoalFundingHistoryChart, IncomeTimingChart, KnownCashForecastChart, LineDuo, MarginHistoryChart, MarginRateChart, NetWorthHistoryChart, SpendingDeviationChart, SpendingPressureHeatmap, StackedBarDuo, UpcomingOutflowChart, DonutKit,
   Select, DateField, TimeField, EmojiField, TransactionList, FtMark,
-  Reveal, Stagger, staggerItem, AnimatedNumber, motion as fx,
+  Stagger, staggerItem, AnimatedNumber, motion as fx,
   MonthSelector, TrendRangeControl, FlowSearch, FieldError,
   AnalysisTabs, ANALYSIS_TABS, InlineDeleteConfirmation, ProgressTrack,
   CardCarousel, FinancialCalendarInstrument, CommandPalette, TransactionDialog, DesktopRail, DesktopAccessibilityToolbar, MobileTabBar, HouseholdAgreements,
