@@ -18,6 +18,7 @@ import {
   IconWallet, IconHousingCategory, IconExport, IconSearch, IconPhone
 } from "./visual-kit/icons";
 import { DetailSheet, Home, HomeSummary, PlanBudget, MovementsView, NavDrawer, FloatingAdd, RecurrencesView, type TouchBarItem, type DrawerItem } from "./visual-kit/components";
+import { ExportSheet, ProfilesPanel, HouseholdContributionsView, HouseholdSummary, cycleClose, AccountReadings, BudgetReadings, CalendarReadings, DebtReadings, GoalReadings, MovementReadings, useReadingContext } from "./visual-kit/components";
 const Gallery = lazy(() => import("./visual-kit/gallery").then((m) => ({ default: m.Gallery })));
 import {
   FtMark, TransactionDialog, DesktopRail, DesktopAccessibilityToolbar, MobileTabBar,
@@ -57,12 +58,7 @@ import { liquidBalancesByCurrency, activeCurrencies, budgetPulseByGroup } from "
 import { factOr, formatMoney, parseMoneyToMinor } from "./data/money";
 import { houseIncomeNotice, householdAgreementsOf, householdContributions, householdCardChannels, householdContributionDues, householdCyclePlan, householdFund, householdFunding, personalMargin, upcomingDues, householdMonth, householdPositions, householdSettlementCoverage } from "./data/selectors";
 import { financialMonthKeyOf, financialMonthRange, isWithinRange, todayISO } from "./data/dates";
-import { ExportSheet } from "./components/ExportSheet";
-import { ProfilesPanel } from "./components/ProfilesPanel";
 import { deviceOwnerId, housemateIds, openableProfiles } from "./data/ownership";
-import { HouseholdContributionsView, HouseholdSummary } from "./components/HouseholdHome";
-import { cycleClose } from "./components/HouseholdPlan";
-import { AccountReadings, BudgetReadings, CalendarReadings, DebtReadings, GoalReadings, MovementReadings, useReadingContext } from "./components/Readings";
 import { debtReading } from "./data/readings";
 import { expenseEffect } from "./lib/exportCsv";
 import { dateLong, dayMonthLabel, financialMonthLabel, monthLabelLong, sharePercentLabel } from "./data/format";

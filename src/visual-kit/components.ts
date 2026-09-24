@@ -28,7 +28,7 @@ export { CommandPalette } from "../components/CommandPalette";
 export type { CommandRoute } from "../components/CommandPalette";
 export { DesktopRail, DesktopAccessibilityToolbar, MobileTabBar } from "../components/ShellPrimitives";
 export { HouseholdAgreements } from "../components/HouseholdAgreements";
-export { HouseholdPlanSurface } from "../components/HouseholdPlan";
+export { HouseholdPlanSurface, cycleClose } from "../components/HouseholdPlan";
 export type { DesktopRailItem, DesktopRailProps, DesktopAccessibilityToolbarProps, MobileTabBarProps } from "../components/ShellPrimitives";
 export { TransactionDialog } from "../components/TransactionDialog";
 export { AccountsView, CreditView, SavingsView } from "../components/Domains";
@@ -51,3 +51,8 @@ export { MovementsView } from "../components/Movements";
 export { NavDrawer, FloatingAdd, type TouchBarItem, type DrawerItem } from "../components/ShellPrimitives";
 export { RecurrencesView } from "../components/Recurrences";
 export { Block, CategoryRow, PaymentRow, DebtBand, DetailSheet } from "../components/TaskPrimitives";
+// Superficies que App importaba saltándose el límite del Kit (qa:kit, 2026-09-24).
+export { ExportSheet } from "../components/ExportSheet";
+export { ProfilesPanel } from "../components/ProfilesPanel";
+export { HouseholdContributionsView, HouseholdSummary } from "../components/HouseholdHome";
+export { AccountReadings, BudgetReadings, CalendarReadings, DebtReadings, GoalReadings, MovementReadings, useReadingContext } from "../components/Readings";
