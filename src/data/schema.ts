@@ -25,6 +25,7 @@ const category = z.looseObject({ id, name: z.string().min(1), groupId: id.option
 const categoryGroup = z.looseObject({ id, name: z.string().min(1), budgetMinor: minor.nonnegative().optional(), updatedAt: z.number() });
 const preferences = z.looseObject({
   startDayOfMonth: z.number().int().min(1).max(31).optional(),
+  dueReminderDays: z.number().int().min(-1).max(31).optional(),
   monthlyExpenseBudgetMinor: minor.nonnegative().optional(),
   householdSplitRule: z.array(z.looseObject({ profileId: id, capMinor: minor.nonnegative().optional(), contributionDay: z.number().int().min(1).max(31).optional() })).optional(),
   fieldUpdatedAt: z.record(z.string(), z.number()).optional(),

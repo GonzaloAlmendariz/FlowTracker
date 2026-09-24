@@ -1895,51 +1895,42 @@ try {
      Ajustes por defecto ató este check a un orden que cambió al aparecer la
      pestaña Cuenta, y el gate se cayó por una razón que no era un defecto. */
   await page.evaluate(() => { location.hash = "settings/apariencia"; });
-  // Encender los tres, partan como partan (Animaciones viene encendido de fábrica).
-  for (const nombre of ["Activar tema oscuro", /^Activar (movimiento|animaciones)/i, "Activar vista compacta"]) {
-    const interruptor = page.getByRole("switch", { name: nombre }).first();
-    if (await interruptor.getAttribute("aria-checked") !== "true") await interruptor.click();
-  }
-  /* Cada interruptor describe SU POSICIÓN ENCENDIDA, y lo que describe se
-     cumple. «Movimiento funcional» decía «Reduce trazos y transiciones si lo
-     necesitas», que es lo que pasa al APAGARLO: el control está encendido
-     cuando hay movimiento, y su vecina de abajo sí describe el estado
-     encendido. Era la única que explicaba la posición contraria a la que
-     muestra.
-
-     Se comprueba lo que se puede comprobar: con los tres encendidos, el
-     documento y el DOM tienen que estar en el estado que las descripciones
-     prometen. Una descripción al revés se nota porque el estado no casa. */
-  await page.evaluate(() => { location.hash = "settings/apariencia"; });
-  await page.waitForTimeout(400);
+  /* Desde 2026-09-25 Apariencia tiene UN interruptor, el tema (Gonzalo: «el
+     tema sí, ese es el único que veo realmente relevante»). Animaciones y
+     vista compacta salieron: el movimiento lo decide el sistema. En su lugar,
+     Avisos › cuándo avisar de un pago fijo. */
+  const tema = page.getByRole("switch", { name: "Activar tema oscuro" });
+  if (await tema.getAttribute("aria-checked") !== "true") await tema.click();
+  await page.getByRole("combobox", { name: "Cuándo avisar de un pago fijo" }).click();
+  await page.getByRole("option", { name: "1 semana antes" }).click();
+  await page.waitForTimeout(300);
   const interruptores = await page.evaluate(() => [...document.querySelectorAll(".setting-row")].map((fila) => ({
-    titulo: fila.querySelector("h3, strong, .setting-row-title")?.textContent?.trim() ?? fila.innerText.split("\n")[0].trim(),
-    detalle: fila.innerText.split("\n").slice(1).join(" ").trim(),
-    encendido: fila.querySelector('[role="switch"]')?.getAttribute("aria-checked") === "true"
-  })).filter((fila) => fila.detalle));
-  const movimiento = interruptores.find((fila) => /Movimiento|Animaciones/i.test(fila.titulo));
+    titulo: fila.querySelector("strong")?.textContent?.trim() ?? "",
+    interruptor: Boolean(fila.querySelector('[role="switch"]'))
+  })));
   record("appearance-switch-describes-its-on-position",
-    interruptores.length === 3 && Boolean(movimiento)
-      // Describe lo que hace encendido, y si nombra la reducción la atribuye a apagarlo.
-      && /anima|movimiento|transicion/i.test(movimiento.detalle)
-      && (!/reduc|quiet/i.test(movimiento.detalle) || /ap[áa]g|desactiv/i.test(movimiento.detalle)),
+    /* Dos interruptores: el tema y «También con la app cerrada», que es la
+       misma decisión de avisos llevada a notificaciones del sistema. */
+    interruptores.filter((fila) => fila.interruptor).length === 2
+      && !interruptores.some((fila) => /Animaciones|compacta/i.test(fila.titulo))
+      && interruptores.some((fila) => /Avisarme de un pago fijo/.test(fila.titulo))
+      && interruptores.some((fila) => /También con la app cerrada/.test(fila.titulo)),
     interruptores);
-  /* Lo que sigue comprueba que cada preferencia se guarda LEJOS de su valor de
-     fábrica: oscuro, sin animaciones, compacta. Animaciones viene encendido,
-     así que se apaga aquí. */
-  await page.getByRole("switch", { name: "Activar animaciones" }).click();
-  await page.waitForTimeout(200);
 
   const preferences = await readActive();
   const preferenceDom = await page.evaluate(() => ({ theme: document.documentElement.dataset.theme, motion: document.documentElement.dataset.motion, density: document.documentElement.dataset.density }));
   record(
     "functional-preferences-v3",
-    preferences.document.preferences.theme === "dark" && preferences.document.preferences.motion === false && preferences.document.preferences.compact === true && preferenceDom.theme === "dark" && preferenceDom.motion === "off" && preferenceDom.density === "compact",
+    preferences.document.preferences.theme === "dark" && preferences.document.preferences.dueReminderDays === 7
+      && preferenceDom.theme === "dark" && preferenceDom.motion === "on" && preferenceDom.density === "comfortable",
     { stored: preferences.document.preferences, dom: preferenceDom }
   );
   await page.reload({ waitUntil: "networkidle" });
-  const restoredPreferenceDom = await page.evaluate(() => ({ theme: document.documentElement.dataset.theme, motion: document.documentElement.dataset.motion, density: document.documentElement.dataset.density }));
-  record("preference-persistence", restoredPreferenceDom.theme === "dark" && restoredPreferenceDom.motion === "off" && restoredPreferenceDom.density === "compact", restoredPreferenceDom);
+  await page.evaluate(() => { location.hash = "settings/apariencia"; });
+  await page.waitForTimeout(500);
+  const restoredPreferenceDom = await page.evaluate(() => ({ theme: document.documentElement.dataset.theme,
+    aviso: document.querySelector('[aria-label="Cuándo avisar de un pago fijo"]')?.textContent?.trim() }));
+  record("preference-persistence", restoredPreferenceDom.theme === "dark" && /1 semana antes/.test(restoredPreferenceDom.aviso ?? ""), restoredPreferenceDom);
 
   await page.getByRole("tab", { name: "Teléfono y respaldo" }).click();
 
@@ -1972,7 +1963,7 @@ try {
   const restoredBackup = await readActive();
   record(
     "backup-restore-v3",
-    restoredBackup.document.categories.some((category) => category.name === "Mascotas") && restoredBackup.document.preferences.theme === "dark" && restoredBackup.document.preferences.motion === false && restoredBackup.document.preferences.compact === true,
+    restoredBackup.document.categories.some((category) => category.name === "Mascotas") && restoredBackup.document.preferences.theme === "dark" && restoredBackup.document.preferences.dueReminderDays === 7,
     { categories: restoredBackup.document.categories.length, preferences: restoredBackup.document.preferences }
   );
 

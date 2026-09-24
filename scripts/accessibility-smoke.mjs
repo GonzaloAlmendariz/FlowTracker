@@ -1008,22 +1008,16 @@ const reducedMetrics = await reducedPage.evaluate(() => ({
 }));
 record("reduced-motion", reducedMetrics.mediaMatches && reducedMetrics.nonInstantAnimations === 0 && ["0s", "0.001s"].includes(reducedMetrics.headerAnimationDuration), reducedMetrics);
 
-/* Y la pantalla de Apariencia no afirma lo contrario. `useMotionReduced`
-   respeta la preferencia del sistema pase lo que pase con el interruptor, así
-   que la app NO anima; la fila seguía diciendo «encendido · anima los cambios
-   de pantalla». Un interruptor que afirma algo que no está pasando. */
+/* Y Apariencia no ofrece un interruptor que contradiga al sistema: desde
+   2026-09-25 no hay interruptor de animaciones, el movimiento lo decide la
+   preferencia del sistema (medida arriba, «reduced-motion»). */
 await reducedPage.goto(`${baseUrl}/#settings/apariencia`, { waitUntil: "networkidle" });
 await reducedPage.waitForTimeout(400);
-const filaMovimiento = await reducedPage.evaluate(() => {
-  const fila = [...document.querySelectorAll(".setting-row")].find((n) => /Animaciones/.test(n.innerText));
-  const sw = fila?.querySelector('[role="switch"]');
-  return { texto: fila?.innerText.replace(/\n/g, " · ").trim() ?? null,
-    encendido: sw?.getAttribute("aria-checked") ?? null, deshabilitado: sw?.disabled ?? null };
-});
-record("the-motion-row-does-not-claim-motion-the-system-forbids",
-  filaMovimiento.encendido === "false" && filaMovimiento.deshabilitado === true
-  && /Tu sistema pide menos movimiento/.test(filaMovimiento.texto ?? ""),
-  filaMovimiento);
+const filaMovimiento = await reducedPage.evaluate(() => ({
+  filas: [...document.querySelectorAll(".setting-row strong")].map((n) => n.textContent.trim()),
+  animaciones: [...document.querySelectorAll(".setting-row")].some((n) => /Animaciones/.test(n.innerText))
+}));
+record("the-motion-row-does-not-claim-motion-the-system-forbids", !filaMovimiento.animaciones && filaMovimiento.filas.includes("Tema oscuro"), filaMovimiento);
 await reduced.close();
 
 await browser.close();

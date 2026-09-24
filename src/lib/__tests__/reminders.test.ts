@@ -22,7 +22,8 @@ describe("buildReminders", () => {
     movements: [expense({ amountMinor: 62_000, date: "2026-09-02", paymentMethod: "credit", cardId: "visa" })]
   });
   const abono: KnownCashEvent = { id: "house:yo:2026-09-30", date: "2026-09-30", label: "Abono a La casa", amountMinor: 90_000, kind: "houseContribution" };
-  const reminders = buildReminders(doc, "2026-09-24", "PEN", [abono]);
+  // Anticipación de «1 día antes» para lo fijo y el abono.
+  const reminders = buildReminders(doc, "2026-09-24", "PEN", [abono], 1);
   const byId = (prefix: string) => reminders.find((reminder) => reminder.id.startsWith(prefix));
 
   it("avisa la víspera del pago de tarjeta y del abono", () => {
@@ -30,13 +31,13 @@ describe("buildReminders", () => {
     expect(byId("house:yo")).toMatchObject({ date: "2026-09-29", title: "Abono a La casa: mañana" });
   });
 
-  it("avisa el gasto fijo el día que vence y pregunta por el sueldo el día que llega", () => {
-    expect(byId("due:luz")).toMatchObject({ date: "2026-09-28", title: "Luz: vence hoy" });
+  it("avisa el gasto fijo con la anticipación elegida y pregunta por el sueldo el día que llega", () => {
+    expect(byId("due:luz")).toMatchObject({ date: "2026-09-27", title: "Luz: vence el 28 set." });
     expect(byId("income:sueldo")).toMatchObject({ date: "2026-09-30", title: "¿Llegó Sueldo?" });
   });
 
   it("un gasto fijo atrasado se avisa hoy", () => {
-    const late = buildReminders(doc, "2026-09-29");
+    const late = buildReminders(doc, "2026-09-29", "PEN", [], 1);
     expect(late.find((reminder) => reminder.id === "due:luz:2026-09-28")).toMatchObject({ date: "2026-09-29", title: "Luz: sin registrar" });
   });
 
@@ -46,6 +47,13 @@ describe("buildReminders", () => {
   });
 
   it("los ids son estables entre cálculos: lo ya avisado no se repite", () => {
-    expect(buildReminders(doc, "2026-09-24", "PEN", [abono]).map((reminder) => reminder.id)).toEqual(reminders.map((reminder) => reminder.id));
+    expect(buildReminders(doc, "2026-09-24", "PEN", [abono], 1).map((reminder) => reminder.id)).toEqual(reminders.map((reminder) => reminder.id));
+  });
+
+  it("«No avisar» apaga lo fijo y el abono, pero no la tarjeta ni el sueldo", () => {
+    const off = buildReminders(doc, "2026-09-24", "PEN", [abono], -1);
+    expect(off.some((reminder) => reminder.id.startsWith("due:") || reminder.id.startsWith("house:"))).toBe(false);
+    expect(off.some((reminder) => reminder.id.startsWith("card:"))).toBe(true);
+    expect(off.some((reminder) => reminder.id.startsWith("income:"))).toBe(true);
   });
 });

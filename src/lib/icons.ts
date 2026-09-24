@@ -42,12 +42,14 @@ export {
   Shapes as IconCustomCategory,
   SlidersHorizontal as IconTune,
   Sparkles as IconLeisureCategory,
+  SunMoon as IconTheme,
   Target as IconPlan,
   Trash2 as IconDelete,
   TriangleAlert as IconWarning,
   Upload as IconRestore,
   Utensils as IconFoodCategory,
   WalletCards as IconWallet,
+  Wind as IconMotion,
   Waves as IconVariable,
   X as IconClose
 } from "../vendor/lucide-react";

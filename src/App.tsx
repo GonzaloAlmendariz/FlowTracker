@@ -8,6 +8,8 @@ import {
   IconOffline,
   IconOutflow,
   IconOverview,
+  IconTheme,
+  IconMotion,
   IconPeriod,
   IconPlan,
   IconRecurring,
@@ -92,7 +94,8 @@ import {
   type RouteId
 } from "./navigation";
 import { account } from "./account/controller";
-import { AVISO_EVENT, peekAviso, takeAviso, takeInvitationToken } from "./account/session";
+import { AVISO_EVENT, peekAviso, publishAviso, takeAviso, takeInvitationToken } from "./account/session";
+import { reminderItems, reminderMessage } from "./lib/dueReminder";
 import { usePersonalSync } from "./sync/personal/usePersonalSync";
 import { MobileCapture, PersonalSyncSettings } from "./sync/personal/surfaces";
 import { HouseholdSyncSettings } from "./sync/household/surfaces";
@@ -239,7 +242,7 @@ export default function App() {
     const active = snapshot.registry.profiles.find((profile) => profile.id === snapshot.registry.activeProfileId);
     if (active?.kind === "shared") return;
     const today = todayISO();
-    void syncReminders(buildReminders(doc, today, "PEN", householdCashEvents), today);
+    void syncReminders(buildReminders(doc, today, "PEN", householdCashEvents, doc.preferences.dueReminderDays ?? 3), today);
   }, [doc, householdCashEvents, reminderTick, snapshot.registry]);
   const householdCategoryOptions = useMemo(
     () => (sharedProfileForCategories ? displayCategories({ ...doc, categories: store.householdCategories(sharedProfileForCategories) }) : undefined),
@@ -265,8 +268,28 @@ export default function App() {
   const monthTransactions = useMemo(() => transactions.filter((transaction) => isWithinRange(transaction.date, selectedPeriod)), [transactions, selectedPeriod]);
   const visibleTransactions = queryState === "empty" ? [] : monthTransactions;
   const isLoading = queryState === "loading";
+  /* Ajustes › Avisos: al abrir la app, UNA vez, si un gasto fijo o el abono a
+     la casa vence dentro de lo pedido (o quedó sin registrar), un aviso lo
+     dice. No hay notificaciones del sistema en una app web: el aviso llega
+     cuando la abres, que es cuando puedes hacer algo con él. */
+  const reminderShown = useRef(false);
+  useEffect(() => {
+    if (reminderShown.current || isLoading) return;
+    reminderShown.current = true;
+    const today = todayISO();
+    const days = doc.preferences.dueReminderDays ?? 3;
+    const items = reminderItems(upcomingDues(doc, today, Math.max(days, 0)), householdCashEvents, today, days);
+    const currency = doc.accounts.find((account) => !account.deletedAt)?.currency ?? "PEN";
+    const message = reminderMessage(items, today, (minor) => formatMoney(minor, currency), dayMonthLabel);
+    if (message) publishAviso({ message, tone: "info" });
+  }, [doc, isLoading, householdCashEvents]);
 
-  const motion = doc.preferences.motion;
+  /* Gonzalo, 2026-09-25: Apariencia se queda sólo con el tema («el único que
+     veo realmente relevante»). Las animaciones siguen a la preferencia de
+     «reducir movimiento» del sistema y nada más; una preferencia vieja
+     guardada en «apagado» ya no tiene interruptor que la devuelva, así que
+     no se lee. Lo mismo la vista compacta. */
+  const motion = true;
   const routeMotionReduced = systemMotionReduced || !motion;
   /* Cambiar de pestaña dentro de una ruta (Resumen ⇄ Acuerdos, Gastos ⇄
      Ingresos) era un salto seco: la ruta se anima al montarse, la pestaña no.
@@ -286,7 +309,7 @@ export default function App() {
       { duration: 280, easing: "cubic-bezier(.22, 1, .36, 1)" }
     );
   }, [route, subTab, routeMotionReduced]);
-  const compact = doc.preferences.compact;
+  const compact = false;
   const [osDark, setOsDark] = useState(() => window.matchMedia?.("(prefers-color-scheme: dark)").matches ?? false);
   useEffect(() => {
     const mq = window.matchMedia("(prefers-color-scheme: dark)");
@@ -302,6 +325,7 @@ export default function App() {
   }, []);
   const setMotion = useCallback((value: boolean) => savePreference("motion", value), [savePreference]);
   const setCompact = useCallback((value: boolean) => savePreference("compact", value), [savePreference]);
+  const setDueReminderDays = useCallback((value: number) => savePreference("dueReminderDays", value), [savePreference]);
   const setTheme = useCallback((value: "light" | "dark") => savePreference("theme", value), [savePreference]);
   // Manual, dated FX (ADR-0003): the user states the rate, the app never fetches one.
   const setCurrencyView = useCallback((value: string) => {
@@ -853,7 +877,7 @@ export default function App() {
         onOpenProfiles={openProfileHub}
       />
 
-      <DesktopAccessibilityToolbar profileInitials={activeProfileInitials} profileAvatar={activeProfile?.avatar} profileName={activeProfileName} onHome={() => navigate(isSharedProfile ? SHARED_HOME : "overview")} onOpenCommand={() => setCmdOpen(true)} onAdd={() => openMovement("expense")} onOpenProfiles={openProfileHub} onOpenMenu={() => setDrawerOpen(true)} />
+      <DesktopAccessibilityToolbar faces={householdMembers} profileInitials={activeProfileInitials} profileAvatar={activeProfile?.avatar} profileName={activeProfileName} onHome={() => navigate(isSharedProfile ? SHARED_HOME : "overview")} onOpenCommand={() => setCmdOpen(true)} onAdd={() => openMovement("expense")} onOpenProfiles={openProfileHub} onOpenMenu={() => setDrawerOpen(true)} />
       <MobileTabBar items={touchItems} />
       {/* El «+» abre en lo que la pantalla pide: en Aportes de la casa, un
           aporte; en el resto, un gasto (el diálogo deja cambiar). */}
@@ -874,7 +898,10 @@ export default function App() {
         {queryState === "offline" && <StatusBanner tone="info" icon={IconOffline}>Sin conexión. Estás viendo los datos guardados en este navegador.</StatusBanner>}
         {queryState === "error" && <StatusBanner tone="error" action={{ label: "Reintentar", onAction: recoverFromFixtureError }}>No pudimos actualizar una fuente. Tus datos guardados siguen disponibles.</StatusBanner>}
         <PageIntro {...routeTitle} monthScoped={isMonthScoped(route, subTab)} monthKey={monthKey} onMonth={setMonthKey} cycleStartDay={doc.preferences.startDayOfMonth ?? 1} />
-        {visibleSectionTabs(route) && <SectionTabs tabs={visibleSectionTabs(route)!} value={subTab} onChange={navigateSectionTab} panelId={sectionPanelIds[route] ?? `${route}-panel`} ariaLabel={`Vistas de ${NAVIGATION.find((item) => item.id === route)?.label ?? route}`} />}
+        {/* En la casa, #plan abre con la pestaña por defecto de la ruta
+             («presupuesto»), que la casa no ofrece: el contenido era el del
+             plan del ciclo pero ninguna pestaña se veía activa. */}
+        {visibleSectionTabs(route) && <SectionTabs tabs={visibleSectionTabs(route)!} value={visibleSectionTabs(route)!.some((tab) => tab.id === subTab) ? subTab : visibleSectionTabs(route)![0].id} onChange={navigateSectionTab} panelId={sectionPanelIds[route] ?? `${route}-panel`} ariaLabel={`Vistas de ${NAVIGATION.find((item) => item.id === route)?.label ?? route}`} />}
         {isLoading ? <LoadingView /> : (
           <fx.div
             className="page-frame-body"
@@ -910,7 +937,7 @@ export default function App() {
             {route === "cuentas" && <><AccountsView tab={subTab} doc={doc} profile={snapshot.registry.profiles.find((profile) => profile.id === snapshot.registry.activeProfileId)} profiles={snapshot.registry.profiles} household={ownHousehold} />{subTab !== "medios" && !isSharedProfile && <AssetsPanel doc={doc} onNotify={(message, undo) => setToast(undo ? { message, action: { label: "Deshacer", run: () => undoLast() } } : { message })} />}{subTab !== "medios" && <AccountReadings ctx={readingCtx} />}</>}
             {route === "tarjetas" && subTab === "evolucion" && <DebtReadings ctx={readingCtx} />}
             {route === "tarjetas" && subTab !== "evolucion" && <CreditView doc={doc} tab={CREDIT_TAB[subTab] ?? "resumen"} shared={householdMembers.length > 0} monthKey={monthKey} members={householdMembers} />}
-            {route === "settings" && <SettingsView tab={subTab} document={doc} motion={motion} compact={compact} theme={theme} startDayOfMonth={startDayOfMonth} manualFxRate={doc.preferences.manualFxRate} setManualFxRate={setManualFxRate} currencies={activeCurrencies(doc)} currencyView={doc.preferences.combinedCurrencyView ? "__combined__" : doc.preferences.preferredCurrency ?? activeProfileCurrency} setCurrencyView={setCurrencyView} canCombine={Boolean(doc.preferences.manualFxRate)} setTheme={setTheme} setMotion={setMotion} setCompact={setCompact} setStartDayOfMonth={setStartDayOfMonth} onExport={exportBackup} onExportEverything={exportEverything} onRestoreEverything={restoreEverything} onRestore={restoreBackup} onReset={() => { const reset = store.resetActiveToSeed(); setToast({ message: reset ? "Datos y preferencias restablecidos al conjunto inicial." : store.getSnapshot().notice?.message ?? "No se pudieron restablecer los datos.", tone: reset ? "success" : "error" }); return reset; }} profiles={snapshot.registry.profiles} activeProfileId={snapshot.registry.activeProfileId} />}
+            {route === "settings" && <SettingsView tab={subTab} document={doc} motion={motion} compact={compact} theme={theme} startDayOfMonth={startDayOfMonth} manualFxRate={doc.preferences.manualFxRate} setManualFxRate={setManualFxRate} currencies={activeCurrencies(doc)} currencyView={doc.preferences.combinedCurrencyView ? "__combined__" : doc.preferences.preferredCurrency ?? activeProfileCurrency} setCurrencyView={setCurrencyView} canCombine={Boolean(doc.preferences.manualFxRate)} setTheme={setTheme} setMotion={setMotion} setCompact={setCompact} dueReminderDays={doc.preferences.dueReminderDays ?? 3} setDueReminderDays={setDueReminderDays} setStartDayOfMonth={setStartDayOfMonth} onExport={exportBackup} onExportEverything={exportEverything} onRestoreEverything={restoreEverything} onRestore={restoreBackup} onReset={() => { const reset = store.resetActiveToSeed(); setToast({ message: reset ? "Datos y preferencias restablecidos al conjunto inicial." : store.getSnapshot().notice?.message ?? "No se pudieron restablecer los datos.", tone: reset ? "success" : "error" }); return reset; }} profiles={snapshot.registry.profiles} activeProfileId={snapshot.registry.activeProfileId} />}
           </fx.div>
         )}
       </main>
@@ -1251,7 +1278,7 @@ function ExchangeRateRow({ rate, onChange }: { rate?: ManualFxRate; onChange: (r
   );
 }
 
-function SettingsView({ tab, document, motion, compact, theme, startDayOfMonth, manualFxRate, setManualFxRate, currencies, currencyView, setCurrencyView, canCombine, setTheme, setMotion, setCompact, setStartDayOfMonth, onExport, onExportEverything, onRestoreEverything, onRestore, onReset, profiles, activeProfileId }: { tab: string; document: ProfileDocument; motion: boolean; compact: boolean; theme: "light" | "dark"; startDayOfMonth: number; manualFxRate?: ManualFxRate; setManualFxRate: (rate: ManualFxRate | undefined) => void; currencies: string[]; currencyView: string; setCurrencyView: (value: string) => void; canCombine: boolean; setTheme: (value: "light" | "dark") => void; setMotion: (value: boolean) => void; setCompact: (value: boolean) => void; setStartDayOfMonth: (value: number) => void; onExport: () => void; onExportEverything: () => void; onRestoreEverything: (file: File) => void; onRestore: (data: ProfileDocument) => boolean; onReset: () => boolean; profiles: Profile[]; activeProfileId: string }) {
+function SettingsView({ tab, document, motion, compact, theme, startDayOfMonth, manualFxRate, setManualFxRate, currencies, currencyView, setCurrencyView, canCombine, setTheme, setMotion, setCompact, dueReminderDays, setDueReminderDays, setStartDayOfMonth, onExport, onExportEverything, onRestoreEverything, onRestore, onReset, profiles, activeProfileId }: { tab: string; document: ProfileDocument; motion: boolean; compact: boolean; theme: "light" | "dark"; startDayOfMonth: number; manualFxRate?: ManualFxRate; setManualFxRate: (rate: ManualFxRate | undefined) => void; currencies: string[]; currencyView: string; setCurrencyView: (value: string) => void; canCombine: boolean; setTheme: (value: "light" | "dark") => void; setMotion: (value: boolean) => void; setCompact: (value: boolean) => void; dueReminderDays: number; setDueReminderDays: (value: number) => void; setStartDayOfMonth: (value: number) => void; onExport: () => void; onExportEverything: () => void; onRestoreEverything: (file: File) => void; onRestore: (data: ProfileDocument) => boolean; onReset: () => boolean; profiles: Profile[]; activeProfileId: string }) {
   /* Con cuenta hay dónde alojar un espacio compartido; sin ella, invitar no
      tendría a qué apuntar, así que el botón ni siquiera aparece. */
   const estadoCuenta = useSyncExternalStore(account.subscribe, account.getSnapshot, account.getSnapshot);
@@ -1281,33 +1308,24 @@ function SettingsView({ tab, document, motion, compact, theme, startDayOfMonth, 
       {tab === "cuenta" && <div className="settings-main"><AccountSettings /></div>}
       {tab === "apariencia" && <div className="settings-main">
         <section className="paper-section route-surface settings-section">
-          <SectionHeading eyebrow="EXPERIENCIA" title="Vista y movimiento" />
-          <SettingRow icon={IconOverview} title="Tema oscuro" detail="Cambia entre claro y oscuro"><Toggle checked={theme === "dark"} onChange={(v) => setTheme(v ? "dark" : "light")} label="Activar tema oscuro" /></SettingRow>
-          {/* La descripción decía «Reduce trazos y transiciones si lo
-              necesitas», que es lo que pasa al APAGAR el interruptor, no al
-              encenderlo: el control está encendido cuando hay movimiento. Su
-              vecina de abajo describe el estado encendido —«Muestra más
-              movimientos por pantalla»— y su vecina de arriba es neutral, así
-              que ésta era la única que explicaba la posición contraria a la
-              que el interruptor muestra. Se dice lo que da encendido y, en la
-              misma frase, qué se gana apagándolo. */}
-          {/* Cuando el SISTEMA pide menos movimiento, manda el sistema:
-              `useMotionReduced` devuelve true pase lo que pase con este
-              interruptor, así que la app no anima. Y la fila seguía diciendo
-              «encendido · anima los cambios de pantalla»: un interruptor
-              afirmando algo que no está pasando. Se enseña apagado, se
-              deshabilita y se dice por qué; la preferencia guardada no se
-              toca, para que vuelva sola al quitar la del sistema. */}
-          <SettingRow
-            icon={IconSettings}
-            title="Animaciones"
-            detail={systemReducedMotion
-              ? "Tu sistema pide menos movimiento, así que la app no anima. Manda esa preferencia."
-              : "Anima los cambios de pantalla; apágalo para una interfaz quieta"}
-          >
-            <Toggle checked={motion && !systemReducedMotion} onChange={setMotion} disabled={systemReducedMotion} label="Activar animaciones" />
+          <SectionHeading eyebrow="APARIENCIA" title="Tema" />
+          <SettingRow icon={IconTheme} title="Tema oscuro" detail="Cambia entre claro y oscuro"><Toggle checked={theme === "dark"} onChange={(v) => setTheme(v ? "dark" : "light")} label="Activar tema oscuro" /></SettingRow>
+        </section>
+        {/* «Animaciones» y «Vista compacta» salieron (Gonzalo, 2026-09-25): el
+            movimiento sigue a la opción de «reducir movimiento» del teléfono.
+            En su lugar, algo que sí sirve a diario: cuándo avisar de lo fijo. */}
+        <section className="paper-section route-surface settings-section">
+          <SectionHeading eyebrow="AVISOS" title="Pagos fijos" />
+          <SettingRow icon={IconRecurring} title="Avisarme de un pago fijo" detail="Al abrir la app, si un gasto fijo o tu abono a la casa vence pronto o quedó sin registrar">
+            <Select value={String(dueReminderDays)} onChange={(value) => setDueReminderDays(Number(value))} ariaLabel="Cuándo avisar de un pago fijo"
+              options={[{ value: "0", label: "El mismo día" }, { value: "1", label: "1 día antes" }, { value: "3", label: "3 días antes" }, { value: "7", label: "1 semana antes" }, { value: "-1", label: "No avisar" }]} />
           </SettingRow>
-          <SettingRow icon={IconFilter} title="Vista compacta" detail="Muestra más movimientos por pantalla"><Toggle checked={compact} onChange={setCompact} label="Activar vista compacta" /></SettingRow>
+          {/* Lo mismo, también con la app CERRADA: notificaciones del sistema
+              en este aparato (el permiso es del navegador, no del perfil).
+              Sólo en un libro personal: la casa no cobra sueldo ni tiene tarjetas. */}
+          {profiles.find((profile) => profile.id === activeProfileId)?.kind !== "shared" && (
+            <RemindersSetting disabled={dueReminderDays < 0} onChanged={() => window.dispatchEvent(new Event("flowtracker:reminders"))} />
+          )}
         </section>
       </div>}
       {tab === "perfiles" && <div className="settings-main">
@@ -1368,15 +1386,6 @@ function SettingsView({ tab, document, motion, compact, theme, startDayOfMonth, 
               con dos claves distintas, y verlos juntos es lo que deja clara la
               diferencia entre conectar TU teléfono y compartir el libro. */}
           <HouseholdSyncSettings profile={profiles.find((profile) => profile.id === activeProfileId)} document={document} profiles={profiles} />
-          {/* Los avisos son de ESTE aparato, como el teléfono conectado: el
-              permiso de notificaciones lo da el navegador, no el perfil. Sólo
-              en un libro personal: la casa no cobra sueldo ni tiene tarjetas. */}
-          {profiles.find((profile) => profile.id === activeProfileId)?.kind !== "shared" && (
-            <section className="paper-section route-surface settings-section">
-              <SectionHeading eyebrow="AVISOS" title="Lo que vence" />
-              <RemindersSetting onChanged={() => window.dispatchEvent(new Event("flowtracker:reminders"))} />
-            </section>
-          )}
           <DataResilienceWorkspace
             onExport={onExport}
             onExportEverything={onExportEverything}
