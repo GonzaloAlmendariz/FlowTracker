@@ -380,8 +380,10 @@ for (const ancho of [390, 600]) {
     const antes = caja(".carousel-arrow.up"), despues = caja(".carousel-arrow.down"), conteo = caja(".carousel-count"), visor = caja(".carousel-viewport");
     return {
       alto: Math.round(document.querySelector(".carousel-stack")?.getBoundingClientRect().height ?? 0),
-      flechasArriba: cruzan(antes, despues) && cruzan(antes, conteo) && Math.round(antes.left) < Math.round(despues.left),
-      visorDebajo: Boolean(visor && antes) && visor.top >= antes.bottom,
+      flechasEnFila: cruzan(antes, despues) && cruzan(antes, conteo) && Math.round(antes.left) < Math.round(despues.left),
+      /* Desde 2026-09-25 el mando va DEBAJO de lo que mueve («botones no
+         centrados en medio de la nada», Gonzalo): antes flotaba arriba. */
+      mandoBajoElVisor: Boolean(visor && antes) && antes.top >= visor.bottom - 1,
       separacion: antes && despues ? Math.round(despues.left - antes.right) : null,
       conteo: document.querySelector(".carousel-count span")?.textContent?.trim()
     };
@@ -397,7 +399,7 @@ for (const ancho of [390, 600]) {
   const conteoTras = await page.evaluate(() => document.querySelector(".carousel-count span")?.textContent?.trim());
 
   record(ancho === 390 ? "phone-carousel-reads-left-to-right" : `phone-carousel-reads-left-to-right-${ancho}`,
-    forma.flechasArriba && forma.visorDebajo && forma.separacion !== null && forma.separacion <= 80 && forma.alto <= 320 && conteoTras !== forma.conteo,
+    forma.flechasEnFila && forma.mandoBajoElVisor && forma.separacion !== null && forma.separacion <= 80 && forma.alto <= 320 && conteoTras !== forma.conteo,
     { ancho, ...forma, conteoTras });
   await context.close();
 }

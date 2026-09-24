@@ -7188,3 +7188,21 @@ html[data-text-zoom="high"] .dialog-actions > span { grid-column: 1; }
 .money-actions > .pill-button:active { scale: .98; background: var(--color-surface-olive-tint); }
 :root[data-theme="dark"] .money-actions > .pill-button { border-color: var(--color-line-subtle); box-shadow: none; }
 :root[data-theme="dark"] .money-actions > .pill-button svg { color: var(--color-ink-primary); }
+
+/* ---- T7c (2026-09-25): mandos que flotan -----------------------------------------------
+   Barrido de acciones sin superficie a 390. El carrusel de Inicio llevaba ARRIBA
+   dos círculos con borde («← 1/3 →») flotando sobre el montón de tarjetas, y
+   además puntos de posición debajo: dos mandos para lo mismo, uno en medio de
+   la nada. Queda uno solo, DEBAJO de lo que mueve y pegado a él: flechas sin
+   caja a los lados del conteo. Los puntos sobraban (se ocultan; eran
+   aria-hidden). El arrastre sigue igual. */
+@media (max-width: 760px) {
+  .card-carousel.is-horizontal .carousel-stack { grid-template-areas: "visor visor visor visor visor" ". antes conteo despues ."; row-gap: var(--space-1); }
+  .card-carousel.is-horizontal .carousel-viewport { margin: 0; }
+  .card-carousel.is-horizontal .carousel-pips { display: none; }
+  .card-carousel.is-horizontal .carousel-arrow { width: var(--kit-touch-target); height: var(--kit-touch-target); border-color: transparent; background: transparent; box-shadow: none; color: var(--color-ink-secondary); }
+  .card-carousel.is-horizontal .carousel-arrow:active:not(:disabled) { background: var(--color-surface-olive-tint); }
+}
+/* «Restablecer datos locales» iba como píldora suelta a lo ancho: toma el radio
+   de las tarjetas, como la superficie aparte que es. */
+.danger-row { border-radius: var(--radius-card); }
