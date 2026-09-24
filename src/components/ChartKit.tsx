@@ -49,21 +49,42 @@ const DONUT_TRACK_STROKE = DONUT_OUTER_RADIUS - DONUT_INNER_RADIUS;
 const TRAJECTORY_DASH = "6 4";
 const REFERENCE_DASH = "3 4";
 
+/* Escala limpia a los DOS lados del cero. Antes el paso salía sólo del lado
+   positivo y el negativo quedaba sin marcas, con el mínimo crudo como borde:
+   en «Patrimonio neto» lo que debes bajaba a −20 mil sin una sola cifra. El
+   paso sale ahora del lado más largo y se repite hacia abajo. */
 function financialAxis(values: number[]): { domain: [number, number]; ticks: number[] } {
-  const lower = Math.min(0, ...values);
+  const lowerValue = Math.min(0, ...values);
   const upperValue = Math.max(0, ...values);
-  if (upperValue === 0) return lower < 0
-    ? { domain: [lower, 0], ticks: [0] }
-    : { domain: [0, 1], ticks: [0, 1] };
+  const span = Math.max(upperValue, -lowerValue);
+  if (span === 0) return { domain: [0, 1], ticks: [0, 1] };
 
-  const rawStep = upperValue / CHART_GEOMETRY.axisTargetIntervals;
+  const rawStep = span / CHART_GEOMETRY.axisTargetIntervals;
   const magnitude = 10 ** Math.floor(Math.log10(rawStep));
   const normalized = rawStep / magnitude;
   const factor = CHART_GEOMETRY.axisNiceFactors.find((candidate) => candidate >= normalized) ?? 10;
   const step = factor * magnitude;
   const upper = Math.ceil(upperValue / step) * step;
-  const ticks = Array.from({ length: Math.round(upper / step) + 1 }, (_, index) => Number((index * step).toPrecision(12)));
+  const lower = Math.floor(lowerValue / step) * step;
+  const ticks = Array.from({ length: Math.round((upper - lower) / step) + 1 }, (_, index) => Number((lower + index * step).toPrecision(12)));
   return { domain: [lower, upper], ticks };
+}
+
+/* Etiqueta de categoría en dos renglones. En un eje de categorías (grupos,
+   metas) Recharts escondía la que chocaba con la vecina: en el teléfono
+   «Gasto frente a presupuesto» mostraba Esenciales, Finanzas, Trabajo y
+   Otros, y las barras de «Estilo de vida» quedaban sin nombre. Todas se
+   muestran (`interval={0}`) y la que no cabe se parte por la palabra. */
+function WrapTick({ x = 0, y = 0, payload }: { x?: number; y?: number; payload?: { value?: string | number } }) {
+  const words = String(payload?.value ?? "").split(" ");
+  const lines = words.length > 1 && String(payload?.value).length > 9
+    ? [words.slice(0, Math.ceil(words.length / 2)).join(" "), words.slice(Math.ceil(words.length / 2)).join(" ")]
+    : [String(payload?.value ?? "")];
+  return (
+    <text x={x} y={y} dy={12} textAnchor="middle" fill={AXIS.fill} fontFamily={AXIS.fontFamily} fontSize={AXIS.fontSize}>
+      {lines.map((line, index) => <tspan key={index} x={x} dy={index === 0 ? 0 : "1.15em"}>{line}</tspan>)}
+    </text>
+  );
 }
 
 function useChartMotion(): boolean {
@@ -293,11 +314,11 @@ export function BarDuo({ a, b, labels, aLabel = "Usado", bLabel = "Presupuesto",
   const sinNadaQueComparar = !data.length || [...a, ...b].every((value) => !Number.isFinite(value) || value === 0);
   if (sinNadaQueComparar) return <Frame label={`${aLabel} vs ${bLabel}. Sin datos.`}><EmptyChart message={emptyMessage} /></Frame>;
   return (
-    <Frame label={`${aLabel} vs ${bLabel} por grupo.`} legend={<SeriesLegend aLabel={aLabel} bLabel={bLabel} aClass={aClass} bClass={bClass} aVisible={aVisible} bVisible={bVisible} onToggleA={() => setAVisible((visible) => !visible)} onToggleB={() => setBVisible((visible) => !visible)} />}>
+    <Frame label={`${aLabel} vs ${bLabel} por grupo.`} legend={<SeriesLegend aLabel={aLabel} bLabel={bLabel} aClass={`${aClass} is-bar`} bClass={`${bClass} is-bar`} aVisible={aVisible} bVisible={bVisible} onToggleA={() => setAVisible((visible) => !visible)} onToggleB={() => setBVisible((visible) => !visible)} />}>
       <ResponsiveContainer width="100%" height={CHART_GEOMETRY.height}>
         <RBarChart data={data} margin={CHART_GEOMETRY.margin} accessibilityLayer barGap={CHART_GEOMETRY.barGap}>
           <CartesianGrid vertical={false} stroke={GRID} />
-          <XAxis dataKey="x" tick={AXIS} tickLine={false} axisLine={{ stroke: GRID }} />
+          <XAxis dataKey="x" tick={<WrapTick />} interval={0} height={36} tickLine={false} axisLine={{ stroke: GRID }} />
           <YAxis tick={AXIS} tickLine={false} axisLine={false} width={CHART_GEOMETRY.axisWidth} domain={axis.domain} ticks={axis.ticks} allowDataOverflow allowDecimals={false} tickFormatter={(value) => fmtAxis(Number(value))} />
           <Tooltip content={<ChartTip unit={unit} />} cursor={{ fill: "color-mix(in srgb, var(--color-ink-primary) 5%, transparent)" }} />
           <Bar maxBarSize={BAR_MAX} dataKey={aLabel} name={aLabel} fill={aColor} radius={BAR_RADIUS} hide={!aVisible} isAnimationActive={animate} animationBegin={CHART_GEOMETRY.animationBeginMs} animationDuration={CHART_GEOMETRY.animationMs} />
@@ -319,7 +340,7 @@ export function StackedBarDuo({ a, b, labels, aLabel = "Fijo", bLabel = "Variabl
   const animate = useChartMotion();
   if (!data.length) return <Frame label={`${aLabel} y ${bLabel}. Sin datos.`}><EmptyChart message="Registra gastos para comparar su estructura." /></Frame>;
   return (
-    <Frame label={`${aLabel} y ${bLabel} apilados por periodo.`} legend={<SeriesLegend aLabel={aLabel} bLabel={bLabel} aClass={aClass} bClass={bClass} aVisible={aVisible} bVisible={bVisible} onToggleA={() => setAVisible((visible) => !visible)} onToggleB={() => setBVisible((visible) => !visible)} />}>
+    <Frame label={`${aLabel} y ${bLabel} apilados por periodo.`} legend={<SeriesLegend aLabel={aLabel} bLabel={bLabel} aClass={`${aClass} is-bar`} bClass={`${bClass} is-bar`} aVisible={aVisible} bVisible={bVisible} onToggleA={() => setAVisible((visible) => !visible)} onToggleB={() => setBVisible((visible) => !visible)} />}>
       <ResponsiveContainer width="100%" height={CHART_GEOMETRY.height}>
         <RBarChart data={data} margin={CHART_GEOMETRY.margin} accessibilityLayer>
           <CartesianGrid vertical={false} stroke={GRID} />
@@ -510,8 +531,8 @@ export function NetWorthHistoryChart({
     <Frame
       label={`${holdingsLabel}, ${debtLabel.toLowerCase()} y ${shared ? "lo que queda" : "patrimonio neto"} por mes.`}
       legend={<MultiSeriesLegend items={[
-        { label: holdingsLabel, colorClass: "lg-holdings", visible: holdingsVisible, onToggle: () => setHoldingsVisible((visible) => !visible) },
-        { label: debtLabel, colorClass: "lg-debt", visible: debtVisible, onToggle: () => setDebtVisible((visible) => !visible) },
+        { label: holdingsLabel, colorClass: "lg-holdings is-bar", visible: holdingsVisible, onToggle: () => setHoldingsVisible((visible) => !visible) },
+        { label: debtLabel, colorClass: "lg-debt is-bar", visible: debtVisible, onToggle: () => setDebtVisible((visible) => !visible) },
         { label: netWorthLabel, colorClass: "lg-networth", visible: netWorthVisible, onToggle: () => setNetWorthVisible((visible) => !visible) }
       ]} />}
     >
@@ -558,8 +579,8 @@ export function GoalFundingHistoryChart({ contributions, releases, reserved, lab
     <Frame
       label="Aportes, liberaciones y total reservado en metas por mes."
       legend={<MultiSeriesLegend items={[
-        { label: contributedLabel, colorClass: "lg-contributed", visible: contributedVisible, onToggle: () => setContributedVisible((visible) => !visible) },
-        { label: releasedLabel, colorClass: "lg-released", visible: releasedVisible, onToggle: () => setReleasedVisible((visible) => !visible) },
+        { label: contributedLabel, colorClass: "lg-contributed is-bar", visible: contributedVisible, onToggle: () => setContributedVisible((visible) => !visible) },
+        { label: releasedLabel, colorClass: "lg-released is-bar", visible: releasedVisible, onToggle: () => setReleasedVisible((visible) => !visible) },
         { label: reservedLabel, colorClass: "lg-reserved", visible: reservedVisible, onToggle: () => setReservedVisible((visible) => !visible) }
       ]} />}
     >
@@ -700,7 +721,7 @@ export function CategoryConcentrationChart({ shares, cumulative, labels, amountL
   const animate = useChartMotion();
   if (!data.length) return <Frame label="Concentración por categoría. Sin datos."><EmptyChart message="Registra gastos con categoría para construir la concentración." /></Frame>;
   return (
-    <Frame label={description} legend={<SeriesLegend aLabel={shareLabel} bLabel={cumulativeLabel} aClass="lg-share" bClass="lg-cumulative" aVisible={shareVisible} bVisible={cumulativeVisible} onToggleA={() => setShareVisible((visible) => !visible)} onToggleB={() => setCumulativeVisible((visible) => !visible)} />}>
+    <Frame label={description} legend={<SeriesLegend aLabel={shareLabel} bLabel={cumulativeLabel} aClass="lg-share is-bar" bClass="lg-cumulative" aVisible={shareVisible} bVisible={cumulativeVisible} onToggleA={() => setShareVisible((visible) => !visible)} onToggleB={() => setCumulativeVisible((visible) => !visible)} />}>
       <ResponsiveContainer width="100%" height={CHART_GEOMETRY.height}>
         <RComposedChart data={data} margin={CHART_GEOMETRY.margin} accessibilityLayer>
           <CartesianGrid vertical={false} stroke={GRID} />

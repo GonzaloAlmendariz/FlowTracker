@@ -4150,6 +4150,10 @@ html[data-motion="off"] .select-button > svg { transition: none; }
 .chart-series-controls { display: flex; flex-wrap: wrap; gap: var(--space-1); }
 .chart-legendbar .lg { display: inline-flex; align-items: center; gap: var(--space-2); }
 .chart-legendbar .lg::before { content: ""; width: var(--space-3); height: var(--stroke-signature); border-radius: var(--radius-round); }
+/* La clave dice la forma de la marca (skill dataviz): una serie en barras se
+   nombra con un cuadrado de extremo redondeado, una en línea con una raya.
+   Antes todas llevaban raya y «Tienes/Debes» parecían líneas. */
+.chart-legendbar .lg.is-bar::before { width: 10px; height: 10px; border-radius: 3px; }
 .chart-legend-toggle { min-height: var(--kit-touch-target); padding: 0 var(--space-2); border: 1px solid transparent; border-radius: var(--radius-round); background: transparent; color: inherit; font: inherit; cursor: pointer; transition: color var(--motion-fast), background var(--motion-fast), border-color var(--motion-fast), opacity var(--motion-fast); }
 @media (hover: hover) and (pointer: fine) {
   .chart-legend-toggle:hover:not(:disabled) { color: var(--color-ink-primary); background: var(--color-surface-mist); }
