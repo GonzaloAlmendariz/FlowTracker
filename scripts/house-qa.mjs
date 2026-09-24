@@ -241,7 +241,9 @@ async function inspect({ id, name, route, viewport, reducedMotion = false, house
      desaparecieron del informe. El gate seguía en verde sin medir nada. */
   if (route.startsWith("settings")) {
     Object.assign(assertions, {
-      masterSwitchGeometry: measurements.toggles.length === 3
+      /* Desde 2026-09-25 Apariencia tiene un solo interruptor (el tema);
+         Animaciones y Vista compacta salieron. */
+      masterSwitchGeometry: measurements.toggles.length >= 1
         && measurements.toggles.every((item) => item.width === 44 && item.height === 24),
       /* La posición del pulgar se pina por su SIMETRÍA, no por dos números.
          Clavados en 22 y 2, el pin decía que estaba bien un pulgar con 2 px
@@ -250,11 +252,12 @@ async function inspect({ id, name, route, viewport, reducedMotion = false, house
          mismo a los dos lados, apagado y encendido. */
       masterSwitchStatePosition: (() => {
         const hueco = (item) => (item.height - item.knobSize) / 2;
-        const apagado = measurements.toggles.find((item) => item.state === "false");
-        const encendido = measurements.toggles.find((item) => item.state === "true");
-        if (!apagado || !encendido) return false;
-        return apagado.knobLeft === hueco(apagado)
-          && encendido.knobLeft === encendido.width - encendido.knobSize - hueco(encendido);
+        /* Con un solo interruptor puede no haber uno de cada estado: se
+           mide la simetría de los que haya, en su posición. */
+        if (!measurements.toggles.length) return false;
+        return measurements.toggles.every((item) => item.state === "true"
+          ? item.knobLeft === item.width - item.knobSize - hueco(item)
+          : item.knobLeft === hueco(item));
       })()
     });
   }

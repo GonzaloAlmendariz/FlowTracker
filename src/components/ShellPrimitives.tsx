@@ -439,10 +439,15 @@ export interface DesktopAccessibilityToolbarProps {
   /** En el teléfono el avatar abre el panel lateral (identidad 4.1.0). */
   onOpenMenu?: () => void;
   preview?: boolean;
+  /** En una casa sin foto propia: las caras de quienes viven en ella. */
+  faces?: readonly { id: string; name: string; avatar?: string; tone?: number }[];
 }
 
 /** High-text desktop toolbar; hidden in the standard two-window composition. */
-export function DesktopAccessibilityToolbar({ destinations, profileInitials, profileAvatar, profileName, onHome, onOpenCommand, onAdd, onOpenProfiles, onOpenMenu, preview = false }: DesktopAccessibilityToolbarProps) {
+export function DesktopAccessibilityToolbar({ destinations, profileInitials, profileAvatar, profileName, onHome, onOpenCommand, onAdd, onOpenProfiles, onOpenMenu, preview = false, faces = [] }: DesktopAccessibilityToolbarProps) {
+  /* Una casa sin foto se reconocía por sus iniciales en un cuadrado («LC»):
+     ahora la cara de la casa son las de su gente, como un chat de grupo. */
+  const group = !profileAvatar && faces.length > 1;
   return (
     <header className={`topbar page-frame-toolbar ${preview ? "kit-toolbar-preview" : ""}`.trim()} aria-label={preview ? "Espécimen de herramientas de accesibilidad" : "Herramientas de accesibilidad"}>
       <button className="compact-brand" type="button" onClick={onHome} aria-label="Ir a Inicio"><FtMark /><span>FLOWTRACKER</span></button>
@@ -450,7 +455,9 @@ export function DesktopAccessibilityToolbar({ destinations, profileInitials, pro
       <div className="top-actions command-actions">
         <button className="icon-button" type="button" aria-label="Abrir paleta de comandos (⌘K)" onClick={onOpenCommand}><IconSearch size={18} aria-hidden="true" /></button>
         <button className="command-add add-command" type="button" aria-label="Añadir movimiento" onClick={onAdd}><IconAdd size={16} aria-hidden="true" /><span>Añadir movimiento</span></button>
-        <button className="avatar profile-avatar-button" type="button" onClick={onOpenMenu ?? onOpenProfiles} aria-haspopup={onOpenMenu ? "dialog" : undefined} aria-label={onOpenMenu ? `Abrir menú. Espacio activo: ${profileName}` : `Cambiar espacio financiero. Activo: ${profileName}`}><span role="img" aria-label={`Perfil local ${profileName}`}>{profileAvatar ? <img src={profileAvatar} alt="" /> : profileInitials}</span></button>
+        <button className="avatar profile-avatar-button" type="button" onClick={onOpenMenu ?? onOpenProfiles} aria-haspopup={onOpenMenu ? "dialog" : undefined} aria-label={onOpenMenu ? `Abrir menú. Espacio activo: ${profileName}` : `Cambiar espacio financiero. Activo: ${profileName}`}><span role="img" aria-label={`Perfil local ${profileName}`} className={group ? "avatar-group" : undefined}>{profileAvatar ? <img src={profileAvatar} alt="" />
+          : group ? faces.slice(0, 2).map((face) => <span key={face.id} className="member-initials" data-tone={face.tone != null ? face.tone % 4 : undefined}>{face.avatar ? <img src={face.avatar} alt="" /> : face.name.trim().charAt(0).toLocaleUpperCase("es-PE")}</span>)
+          : profileInitials}</span></button>
       </div>
     </header>
   );

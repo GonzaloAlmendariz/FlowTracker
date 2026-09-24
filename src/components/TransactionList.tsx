@@ -143,7 +143,13 @@ export function TransactionList({ transactions, categories, emptyAction, emptyLa
                     justo después del punto y lo dejaba colgando («Variable ·»). */}
                 <span className="tx-meta">
                   {[
-                    <span key="cat" className="tx-category">{household ? transaction.householdLabel : splitParts ? `Repartido en ${splitParts.length} categorías` : category?.name}</span>,
+                    /* Si el movimiento se llama como su categoría («Comida» ·
+                       [Comida]), el chip sólo repetía el título: se omite. */
+                    (() => {
+                      const label = household ? transaction.householdLabel : splitParts ? `Repartido en ${splitParts.length} categorías` : category?.name;
+                      const same = label && label.trim().toLocaleLowerCase("es-PE") === transaction.description.trim().toLocaleLowerCase("es-PE");
+                      return same ? null : <span key="cat" className="tx-category">{label}</span>;
+                    })(),
                     household && <span key="casa" className="pay-badge household">Para la casa</span>,
                     transaction.behavior && <em key="beh">{transaction.behavior === "fixed" ? "Fijo" : "Variable"}</em>,
                     transaction.paymentLabel && <span key="pay" className="pay-badge">{paymentPrefix}{transaction.paymentLabel}</span>,
