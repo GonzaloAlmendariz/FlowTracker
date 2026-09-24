@@ -14,9 +14,17 @@ import {
 } from "recharts";
 import { sharePercentLabel } from "../data/format";
 
-const AXIS_FORMAT = new Intl.NumberFormat("es-PE", { notation: "compact", maximumFractionDigits: 1 });
+/* Miles del eje, a mano. El compacto de `es-PE` mezcla mayúscula y minúscula
+   según la cifra —«1 K», «4 K» pero «10 k», «30 k»— y dos gráficos vecinos
+   se leían distinto; además marca los negativos con guion. Aquí: siempre
+   «k» (corto, cabe en el eje de 44 px), «M» para millones y signo menos. */
+const AXIS_NUMBER = new Intl.NumberFormat("es-PE", { maximumFractionDigits: 1 });
 const VALUE_FORMAT = new Intl.NumberFormat("es-PE", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const fmtAxis = (n: number) => AXIS_FORMAT.format(n);
+const fmtAxis = (n: number) => {
+  const size = Math.abs(n);
+  const body = size >= 1_000_000 ? `${AXIS_NUMBER.format(size / 1_000_000)} M` : size >= 1000 ? `${AXIS_NUMBER.format(size / 1000)} k` : AXIS_NUMBER.format(size);
+  return n < 0 ? `−${body}` : body;
+};
 const fmtValue = (n: number) => VALUE_FORMAT.format(n);
 /* Un conteo no tiene céntimos. `fmtValue` lleva dos decimales porque casi
    toda serie es dinero, y así la tabla para lector de pantalla y el globo
