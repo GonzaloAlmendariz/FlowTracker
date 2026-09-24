@@ -7052,3 +7052,20 @@ html[data-text-zoom="high"] .dialog-actions > span { grid-column: 1; }
   .domain-panel > .panel-head h2 { font: 650 var(--text-body)/1.2 var(--font-display); letter-spacing: -.01em; }
   .domain-panel > .panel-body { padding-inline: var(--space-4); }
 }
+
+/* ---- Pasada fina T3 (2026-09-25): superficies ----------------------------------------
+   Medido: todas las tarjetas ya compartían borde 1 px (line-subtle), radio 20
+   y sombra; sólo la de integrantes iba sin sombra. Lo que se veía tosco era el
+   BORDE: gris sólido sobre el papel. En el teléfono se afina a un filo casi
+   transparente y la separación la hace una sombra en dos capas (contacto +
+   ambiente), como una tarjeta apoyada y no dibujada. */
+@media (max-width: 760px) {
+  :root:not([data-theme="dark"]) :is(.main-content .domain-panel, .main-content .task-block, .main-content .debt-band, .house-people-card) {
+    border-color: color-mix(in srgb, var(--color-ink-primary) 7%, transparent);
+    box-shadow: 0 1px 2px color-mix(in srgb, var(--color-ink-primary) 5%, transparent), 0 10px 28px -14px color-mix(in srgb, var(--color-ink-primary) 22%, transparent);
+  }
+}
+.house-people-card { box-shadow: var(--shadow-low); }
+/* La conclusión de cada gráfico iba en 600 y pesaba como el título de su
+   panel: sigue siendo lo primero que se lee (va arriba), pero como texto. */
+.chart-conclusion { font-weight: 520; line-height: 1.45; }
