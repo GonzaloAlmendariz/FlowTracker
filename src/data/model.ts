@@ -446,6 +446,16 @@ export interface RecurringRule extends Versioned {
   skippedDates?: string[];
 }
 
+/** «Si la descripción dice TAMBO, es Comida»: una regla de autocategorización.
+ *  Sólo propone: el diálogo la aplica mientras nadie haya elegido categoría a
+ *  mano, y lo dice. `categoryId` es la categoría de un gasto o la fuente de un
+ *  ingreso, según `type`. */
+export interface CategoryRule extends Versioned {
+  match: string;
+  type: RecurringType;
+  categoryId: string;
+}
+
 export interface Profile {
   id: string;
   name: string;
@@ -596,6 +606,9 @@ export interface ProfileDocument {
    *  `.default([])`—: subirla pararía el sync en silencio, porque
    *  `mergeDocuments` devuelve `local` cuando las versiones difieren. */
   householdAgreements: HouseholdAgreement[];
+  /** Obligatorio en el tipo y rellenado por `backfillDocument`, por la misma
+   *  razón que `householdAgreements`. */
+  categoryRules: CategoryRule[];
   preferences: Preferences;
   meta: { updatedAt: number; schemaVersion: typeof SCHEMA_VERSION };
 }
@@ -617,7 +630,8 @@ export const SYNC_ARRAYS = [
   // Añadirlo aquí basta: `mergeDocuments`, `pruneTombstones`, `collaboration/diff`
   // y `collaboration/projection` iteran sobre esta lista, no sobre campos sueltos.
   "householdPlan",
-  "householdAgreements"
+  "householdAgreements",
+  "categoryRules"
 ] as const;
 export type SyncArrayKey = (typeof SYNC_ARRAYS)[number];
 
@@ -798,6 +812,7 @@ export const seedDocument = (profileId: string, now: number, today: string): Pro
   recurringRules: [],
   householdPlan: [],
   householdAgreements: [],
+  categoryRules: [],
   preferences: defaultPreferences(now),
   meta: { updatedAt: now, schemaVersion: SCHEMA_VERSION }
 });
@@ -936,6 +951,7 @@ export const demoDocument = (profileId: string, now: number, today: string): Pro
     recurringRules,
     householdPlan: [],
     householdAgreements: [],
+    categoryRules: [],
     preferences: {
       ...defaultPreferences(now),
       startDayOfMonth: 1,

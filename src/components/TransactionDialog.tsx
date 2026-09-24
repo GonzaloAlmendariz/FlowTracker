@@ -37,6 +37,9 @@ interface TransactionDialogProps {
    *  de otra persona. Ésa se crea en Hogar. */
   onCreateCategory?: (name: string, groupId?: string) => string | null;
   onCreateSource?: (name: string) => string | null;
+  /** Reglas de autocategorización: la categoría (o fuente) que corresponde a una
+   *  descripción, y el texto de la regla que la decidió. */
+  suggestCategory?: (description: string, type: "income" | "expense") => { categoryId: string; match: string } | undefined;
   initialType: "income" | "expense";
   initialMovement?: DisplayTx | null;
   onClose: () => void;
@@ -59,7 +62,7 @@ type CategoryTransition = "none" | "pointer" | "keyboard";
 const UNGROUPED_CATEGORY_GROUP_ID = "__ungrouped";
 // Plans issuers actually offer here; "sin intereses" promos are usually 3, 6 or 12.
 const INSTALLMENT_CHOICES = [2, 3, 6, 9, 12, 18, 24, 36] as const;
-export function TransactionDialog({ open, categories, categoryGroups, accounts, cards, instruments, household, householdCategories, householdCategoryGroups, onCreateCategory, onCreateSource, initialType, initialMovement, onClose, onDelete, onSubmit, houseMembers, onSubmitContribution }: TransactionDialogProps) {
+export function TransactionDialog({ open, categories, categoryGroups, accounts, cards, instruments, household, householdCategories, householdCategoryGroups, onCreateCategory, onCreateSource, suggestCategory, initialType, initialMovement, onClose, onDelete, onSubmit, houseMembers, onSubmitContribution }: TransactionDialogProps) {
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   useEffect(() => { if (!open) setConfirmingDelete(false); }, [open]);
   const members = household?.members ?? [];
@@ -85,6 +88,10 @@ export function TransactionDialog({ open, categories, categoryGroups, accounts, 
   const [description, setDescription] = useState("");
   const [amount, setAmount] = useState("");
   const [categoryId, setCategoryId] = useState("");
+  /* La regla sólo propone mientras nadie eligió a mano: tocar una categoría
+     manda sobre cualquier regla, y un movimiento que se edita ya tiene la suya. */
+  const [categoryChosen, setCategoryChosen] = useState(false);
+  const [ruleHint, setRuleHint] = useState<string | null>(null);
   const [categoryGroupId, setCategoryGroupId] = useState("");
   const [categoryTransition, setCategoryTransition] = useState<CategoryTransition>("none");
   const [accountId, setAccountId] = useState("");
@@ -196,6 +203,8 @@ export function TransactionDialog({ open, categories, categoryGroups, accounts, 
     setCategoryId(startCategoryId);
     setCategoryGroupId(groupIdForCategory(startCategoryId) || selectableCategoryGroups[0]?.id || "");
     setCategoryTransition("none");
+    setCategoryChosen(Boolean(initialMovement));
+    setRuleHint(null);
     setAccountId(initialMovement?.accountId ?? accounts[0]?.id ?? "");
     setCardId(initialMovement?.cardId ?? cards[0]?.id ?? "");
     setCardCurrency(initialMovement?.currency ?? cards[0]?.currency ?? "PEN");
@@ -247,6 +256,22 @@ export function TransactionDialog({ open, categories, categoryGroups, accounts, 
     { label: "Cuentas · débito", options: accounts.map((o) => ({ value: `acc:${o.id}`, label: `${o.name} · ${o.currency}`, emoji: o.emoji })) },
     ...(cards.length ? [{ label: "Tarjetas · crédito", options: cards.map((o) => ({ value: `card:${encodeURIComponent(o.id)}:${o.currency}`, label: `${o.name} · ${o.currency}`, emoji: o.emoji })) }] : [])
   ];
+
+  const applyRule = (text: string, forType: "income" | "expense" = type) => {
+    if (categoryChosen || !suggestCategory || (forType === "expense" && forHousehold)) return;
+    const hit = suggestCategory(text, forType);
+    const pool = forType === "income" ? incomeCategories : expenseCategories;
+    if (!hit || !pool.some((item) => item.id === hit.categoryId)) {
+      if (ruleHint) { setRuleHint(null); }
+      return;
+    }
+    if (hit.categoryId !== categoryId) {
+      setCategoryId(hit.categoryId);
+      if (forType === "expense") setCategoryGroupId(groupIdForCategory(hit.categoryId) || selectableCategoryGroups[0]?.id || "");
+      clearError("category");
+    }
+    setRuleHint(hit.match);
+  };
 
   const switchType = (next: "income" | "expense") => {
     setType(next);
@@ -346,6 +371,8 @@ export function TransactionDialog({ open, categories, categoryGroups, accounts, 
   const chooseCategory = (index: number, focus = false) => {
     const category = availableCategories[index];
     if (!category) return;
+    setCategoryChosen(true);
+    setRuleHint(null);
     setCategoryId(category.id);
     clearError("category");
     if (focus) categoryRefs.current[index]?.focus();
@@ -485,9 +512,10 @@ export function TransactionDialog({ open, categories, categoryGroups, accounts, 
           <div className="form-grid">
             <label className={`field field-wide ${errors.description ? "is-error" : ""}`}>
               <span>{asContribution ? <>Nota <small>opcional</small></> : "Descripción"}</span>
-              <input ref={descriptionRef} value={description} onChange={(event) => { setDescription(event.target.value); clearError("description"); }} placeholder={asContribution ? "Ej. abono del 30" : "Ej. mercado semanal"} maxLength={72} aria-invalid={Boolean(errors.description)} aria-describedby={errors.description ? `${titleId}-description-error` : undefined} />
+              <input ref={descriptionRef} value={description} onChange={(event) => { setDescription(event.target.value); clearError("description"); applyRule(event.target.value); }} placeholder={asContribution ? "Ej. abono del 30" : "Ej. mercado semanal"} maxLength={72} aria-invalid={Boolean(errors.description)} aria-describedby={errors.description ? `${titleId}-description-error` : undefined} />
               <FieldError id={`${titleId}-description-error`}>{errors.description}</FieldError>
             </label>
+            {ruleHint && <p className="field-hint field-wide rule-hint" aria-live="polite">{type === "income" ? "Fuente" : "Categoría"} puesta por tu regla «{ruleHint}». Elige otra si no corresponde.</p>}
             <label className={`field money-input ${errors.amount ? "is-error" : ""}`}>
               <span>Monto</span>
               <span className="input-affix"><b>{currencySymbol}</b><input value={amount} onChange={(event) => { setAmount(event.target.value); clearError("amount"); }} inputMode="decimal" placeholder="0.00" aria-label={selectedCurrency === "PEN" ? "Monto en soles" : `Monto en ${selectedCurrency}`} aria-invalid={Boolean(errors.amount)} aria-describedby={errors.amount ? `${titleId}-amount-error` : undefined} /></span>

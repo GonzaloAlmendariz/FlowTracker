@@ -12,6 +12,7 @@ import {
   type Account,
   type Category,
   type CategoryGroup,
+  type CategoryRule,
   type HouseholdAgreement,
   type HouseholdPlanLine,
   type CreditCard,
@@ -35,7 +36,7 @@ import {
 import { backfillDocument, bootstrap, freshProfileDocument } from "../data/migrate";
 import { LocalStorageAdapter, Repository, type StorageAdapter } from "../data/repository";
 import { validateAccountHolders, validateDocumentIntegrity, validateMovement, validateProfileAccountHolders, type MovementInput } from "../data/validate";
-import { availableReal, cardCurrencies, cardDebt, goalReserved, householdCommonAccountId, householdContributionCashEvents, loanBalance, type KnownCashEvent } from "../data/selectors";
+import { availableReal, cardCurrencies, cardDebt, goalReserved, householdCommonAccountId, householdContributionCashEvents, loanBalance, normalizeForMatch, type KnownCashEvent } from "../data/selectors";
 import { financialMonthKeyOf, isValidISODate, todayISO } from "../data/dates";
 import type { Minor } from "../data/money";
 import { mergeDocuments } from "../sync/merge";
@@ -1136,6 +1137,33 @@ export class FlowStore {
     const { id: _id, createdAt: _c, updatedAt: _u, deletedAt: _d, ...rest } = existing;
     const input = (existing.kind === "expense" ? { ...rest, categoryId } : { ...rest, sourceId: categoryId }) as MovementInput;
     return this.editMovement(id, input);
+  }
+
+  /* Reglas de autocategorización: «si la descripción dice X, es Y». Una por
+   * texto y tipo: repetir el texto reemplaza la categoría en vez de crear una
+   * regla gemela que competiría con la primera. */
+  upsertCategoryRule(input: { id?: string; match: string; type: CategoryRule["type"]; categoryId: string }): boolean {
+    const doc = this.snapshot.document;
+    const match = input.match.trim().replace(/\s+/g, " ");
+    if (normalizeForMatch(match).length < 2) return this.reject("Escribe al menos dos letras para reconocer la descripción.");
+    const exists = input.type === "expense"
+      ? doc.categories.some((c) => c.id === input.categoryId && c.deletedAt == null && !c.archived)
+      : doc.incomeSources.some((source) => source.id === input.categoryId && source.deletedAt == null && !source.archived);
+    if (!exists) return this.reject(input.type === "expense" ? "Esa categoría ya no existe." : "Esa fuente ya no existe.");
+    const rules = doc.categoryRules ?? [];
+    const t = now();
+    const twin = rules.find((rule) => rule.deletedAt == null && rule.id !== input.id && rule.type === input.type && normalizeForMatch(rule.match) === normalizeForMatch(match));
+    const targetId = input.id ?? twin?.id;
+    if (targetId && rules.some((rule) => rule.id === targetId)) {
+      return this.commit({ ...doc, categoryRules: rules.map((rule) => (rule.id === targetId ? { ...rule, match, type: input.type, categoryId: input.categoryId, updatedAt: t } : rule)) });
+    }
+    return this.commit({ ...doc, categoryRules: [...rules, { id: uid("crule"), match, type: input.type, categoryId: input.categoryId, updatedAt: t }] });
+  }
+
+  removeCategoryRule(id: string): boolean {
+    const doc = this.snapshot.document;
+    if (!(doc.categoryRules ?? []).some((rule) => rule.id === id && rule.deletedAt == null)) return this.reject("Esa regla ya no existe.");
+    return this.commit({ ...doc, categoryRules: tombstone(doc.categoryRules, id) });
   }
 
   /* Varios movimientos a la vez, en UN acto: un solo «Deshacer» los devuelve

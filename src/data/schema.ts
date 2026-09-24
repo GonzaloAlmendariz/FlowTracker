@@ -155,6 +155,7 @@ export const documentSchema = z.looseObject({
      sync con el teléfono del otro en silencio hasta que ambos actualicen. */
   householdPlan: z.array(householdPlanLine).optional().default([]),
   householdAgreements: z.array(householdAgreement).optional().default([]),
+  categoryRules: z.array(z.looseObject({ id, match: z.string().min(1), type: z.enum(["income", "expense"]), categoryId: id, updatedAt: z.number() })).optional().default([]),
   preferences,
   meta: z.looseObject({ updatedAt: z.number(), schemaVersion: z.literal(SCHEMA_VERSION) })
 });

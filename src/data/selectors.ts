@@ -18,7 +18,8 @@ import type {
   Preferences,
   ProfileDocument,
   RecurringRule,
-  SavingsGoal
+  SavingsGoal,
+  CategoryRule
 } from "./model";
 import { addToTotals, splitMinor, type CurrencyTotals, type Minor } from "./money";
 import type { FinancialMonthRange } from "./dates";
@@ -3751,4 +3752,29 @@ export const recurringMonthlySummary = (doc: ProfileDocument, rules: readonly Re
     countedRules: counted.length,
     totalRules: rules.length
   };
+};
+
+// ---- reglas de autocategorización ------------------------------------------------
+
+/** Minúsculas y sin tildes: «Tambo», «TAMBO» y «tambó» son la misma tienda. */
+export const normalizeForMatch = (value: string): string => value
+  .normalize("NFD")
+  .replace(/\p{Diacritic}/gu, "")
+  .toLocaleLowerCase("es-PE")
+  .replace(/\s+/g, " ")
+  .trim();
+
+/** La regla que decide la categoría de una descripción, si alguna aplica. Gana
+ *  la coincidencia más LARGA: «tambo gas» antes que «tambo». Sólo reglas cuya
+ *  categoría sigue viva, para no proponer algo que ya no se puede elegir. */
+export const categoryRuleFor = (doc: ProfileDocument, description: string, type: CategoryRule["type"]): CategoryRule | undefined => {
+  const text = normalizeForMatch(description);
+  if (!text) return undefined;
+  const alive = (id: string) => type === "expense"
+    ? doc.categories.some((c) => c.id === id && c.deletedAt == null && !c.archived)
+    : doc.incomeSources.some((source) => source.id === id && source.deletedAt == null && !source.archived);
+  return (doc.categoryRules ?? [])
+    .filter((rule) => rule.deletedAt == null && rule.type === type && alive(rule.categoryId))
+    .filter((rule) => { const needle = normalizeForMatch(rule.match); return needle.length > 0 && text.includes(needle); })
+    .sort((a, b) => normalizeForMatch(b.match).length - normalizeForMatch(a.match).length)[0];
 };
