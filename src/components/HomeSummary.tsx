@@ -30,6 +30,9 @@ import { CategoryRow, DebtBand, IssuerBadge, PaymentRow, issuerMonogram, type Is
 import type { UpcomingPayment } from "../data/readings";
 import { IconOpen } from "../visual-kit/icons";
 import { IncomeVsExpenseReading, NetWorthReading, useReadingContext } from "./Readings";
+import { paydayOutlook } from "../data/outlook";
+import type { KnownCashEvent } from "../data/selectors";
+import { PaydayOutlookPanel } from "./PaydayOutlook";
 
 const BASE = "PEN";
 
@@ -128,12 +131,15 @@ export function ScopeChips({ options, value, onChange }: { options: ScopeOption[
 
 // ---- el resumen ------------------------------------------------------------------
 
-export function HomeSummary({ doc, monthKey, categories, onNavigate, onAdd }: {
+export function HomeSummary({ doc, monthKey, categories, onNavigate, onAdd, outlookEvents }: {
   doc: ProfileDocument;
   monthKey: string;
   categories: DisplayCategory[];
   onNavigate: (route: RouteId, tab?: string) => void;
   onAdd: (type: "income" | "expense") => void;
+  /** Salidas con fecha de otro libro (el abono a la casa). Sin esta prop —un
+   *  libro compartido— no se muestra la proyección: una casa no cobra sueldo. */
+  outlookEvents?: KnownCashEvent[];
 }) {
   const today = todayISO();
   const [key, setKey] = useState("all");
@@ -145,6 +151,16 @@ export function HomeSummary({ doc, monthKey, categories, onNavigate, onAdd }: {
   const scope: ReadingScope | undefined = card ? { cardId: card.id } : acct ? { accountId: acct.id } : undefined;
 
   const liquid = liquidBalancesByCurrency(doc)[BASE] ?? 0;
+  /* Sin saldo, sin sueldo declarado y sin nada con fecha no hay qué proyectar:
+     «Puedes gastar S/ 0.00» en un perfil recién creado sería un cero afirmado
+     sobre la nada (§V3.16). */
+  const outlook = useMemo(() => {
+    if (!outlookEvents) return null;
+    const projected = paydayOutlook(doc, today, BASE, outlookEvents);
+    const hasSomething = projected.openingMinor !== 0 || projected.salary != null
+      || (projected.beforePayday?.events.length ?? 0) > 0 || (projected.salaryCycle?.events.length ?? 0) > 0;
+    return hasSomething ? projected : null;
+  }, [doc, today, outlookEvents]);
   const debtAll = debtReading(doc, today);
   const owed = debtAll.byCurrency.find((d) => d.currency === BASE)?.totalMinor ?? 0;
   const spend = categoryReading(doc, monthKey, "expense", BASE, today, scope);
@@ -250,6 +266,7 @@ export function HomeSummary({ doc, monthKey, categories, onNavigate, onAdd }: {
           <div><span className="task-block-label">Debes</span><strong className="tone-bad-text">{formatMoney(owed, BASE)}</strong></div>
           <div><span className="task-block-label">Neto</span><strong className={net < 0 ? "tone-bad-text" : "tone-good-text"}>{formatMoney(net, BASE)}</strong></div>
         </section>
+        {outlook && <PaydayOutlookPanel outlook={outlook} onNavigate={onNavigate} />}
         <IncomeVsExpenseReading ctx={readingCtx} />
         <NetWorthReading ctx={readingCtx} />
         {cards.length > 0 && (

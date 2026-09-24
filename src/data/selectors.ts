@@ -3491,28 +3491,57 @@ export const knownCashForecast = (
   const toDate = addDays(fromDate, horizonDays);
   const events: KnownCashEvent[] = extraEvents.filter((event) => compareISO(event.date, fromDate) > 0 && compareISO(event.date, toDate) <= 0);
 
-  /* Lo que vence HOY también cuenta: el saldo de hoy todavía no lo tiene. */
+  /* Lo que vence HOY también cuenta: el saldo de hoy todavía no lo tiene.
+   *
+   * Dos pagos posibles por tarjeta: el del estado ya cerrado y el del estado
+   * abierto, que cierra en el próximo corte. Con 30 días casi nunca cabía el
+   * segundo; hasta el sueldo del mes que viene, sí. Y cuando corte y pago están
+   * cerca (cierra el 25, paga el 5), la próxima fecha de pago ES la del estado
+   * abierto: sólo con lo ya cerrado, ese pago salía en cero. Lo abierto lleva
+   * sólo los consumos registrados hasta hoy, y así lo dice. */
   for (const card of doc.creditCards.filter(isLive)) {
-    const dueDate = nextDueDate(doc, card.id, fromDate);
-    if (!dueDate || compareISO(dueDate, fromDate) < 0 || compareISO(dueDate, toDate) > 0) continue;
-    const amountMinor = currentStatementBalance(doc, card.id, fromDate, currency);
-    if (amountMinor > 0) events.push({ id: `card:${card.id}:${dueDate}:${currency}`, date: dueDate, label: `Pago ${card.name}`, amountMinor, kind: "cardDue" });
+    const firstDue = nextDueDate(doc, card.id, fromDate);
+    if (!firstDue) continue;
+    const openClose = compareISO(statementCloseOf(fromDate, card.closingDay), fromDate) > 0
+      ? statementCloseOf(fromDate, card.closingDay)
+      : statementCloseOf(addDays(fromDate, 1), card.closingDay);
+    const openDue = dueDateForClose(openClose, card.dueDay);
+    const closedMinor = currentStatementBalance(doc, card.id, fromDate, currency);
+    const openMinor = nextStatementAccruing(doc, card.id, fromDate, currency);
+    const push = (date: string, amountMinor: Minor, open: boolean) => {
+      if (amountMinor <= 0 || compareISO(date, fromDate) < 0 || compareISO(date, toDate) > 0) return;
+      events.push({ id: `card:${card.id}:${date}:${currency}`, date, label: open ? `Pago ${card.name} (consumos hasta hoy)` : `Pago ${card.name}`, amountMinor, kind: "cardDue" });
+    };
+    if (openDue === firstDue) push(firstDue, closedMinor + openMinor, closedMinor === 0);
+    else {
+      push(firstDue, closedMinor, false);
+      push(openDue, openMinor, true);
+    }
   }
 
   // Loan installments: dated, agreed, and not optional. What was already paid since
   // the previous due date is this installment paid early, not an extra payment.
   for (const loan of (doc.loans ?? []).filter(isLive)) {
     if (loan.currency !== currency || loan.installmentMinor <= 0) continue;
-    const balance = loanBalance(doc, loan.id, fromDate);
-    if (balance <= 0) continue;
-    const due = nextLoanDueDate(doc, loan.id, fromDate);
-    if (!due || compareISO(due, fromDate) < 0 || compareISO(due, toDate) > 0) continue;
-    const previousDue = dayInMonthOf(addMonths(due, -1), loan.dueDay);
-    const paidAhead = paymentsToLoan(doc, loan.id)
-      .filter((payment) => compareISO(payment.date, previousDue) > 0 && compareISO(payment.date, fromDate) <= 0)
-      .reduce((sum, payment) => sum + payment.amountMinor, 0);
-    const amountMinor = Math.min(loan.installmentMinor, balance) - paidAhead;
-    if (amountMinor > 0) events.push({ id: `loan:${loan.id}:${due}`, date: due, label: `Cuota ${loan.name}`, amountMinor, kind: "expense" });
+    let remaining = loanBalance(doc, loan.id, fromDate);
+    const firstDue = nextLoanDueDate(doc, loan.id, fromDate);
+    if (!firstDue) continue;
+    for (let index = 0; index < 12 && remaining > 0; index += 1) {
+      const due = dayInMonthOf(addMonths(firstDue, index), loan.dueDay);
+      if (compareISO(due, toDate) > 0) break;
+      let amountMinor = Math.min(loan.installmentMinor, remaining);
+      if (index === 0) {
+        const previousDue = dayInMonthOf(addMonths(due, -1), loan.dueDay);
+        const paidAhead = paymentsToLoan(doc, loan.id)
+          .filter((payment) => compareISO(payment.date, previousDue) > 0 && compareISO(payment.date, fromDate) <= 0)
+          .reduce((sum, payment) => sum + payment.amountMinor, 0);
+        amountMinor -= paidAhead;
+      }
+      if (amountMinor > 0) {
+        events.push({ id: `loan:${loan.id}:${due}`, date: due, label: `Cuota ${loan.name}`, amountMinor, kind: "expense" });
+        remaining -= amountMinor;
+      }
+    }
   }
 
   // Recurring rules. An expense rule paid by CARD is skipped: its money leaves the

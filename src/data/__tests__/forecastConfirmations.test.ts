@@ -5,7 +5,7 @@
 // lo atrasado no desaparece.
 import { describe, expect, it } from "vitest";
 import { confirmedRecurrenceDates, knownCashForecast, upcomingDues } from "../selectors";
-import { account, emptyDoc, expense, income, ref, transfer } from "./helpers";
+import { account, card, emptyDoc, expense, income, ref, transfer } from "./helpers";
 import type { Loan, RecurringRule } from "../model";
 
 const rule = (over: Partial<RecurringRule> & Pick<RecurringRule, "id" | "label" | "type" | "amountMinor">): RecurringRule => ({
@@ -36,7 +36,7 @@ describe("knownCashForecast · confirmaciones", () => {
     const doc = emptyDoc({
       accounts: [account("acc", "PEN", 0)],
       recurringRules: [sueldo],
-      movements: [{ ...income({ amountMinor: 298_000, accountId: "acc", sourceId: "otra", date: "2026-09-27" }), recurringRuleId: "sueldo" }]
+      movements: [income({ amountMinor: 298_000, accountId: "acc", sourceId: "otra", date: "2026-09-27", recurringRuleId: "sueldo" })]
     });
     expect(knownCashForecast(doc, "2026-09-27", 10).events).toHaveLength(0);
   });
@@ -117,5 +117,48 @@ describe("upcomingDues · ingresos", () => {
     expect(upcomingDues(pending, "2026-09-28")).toHaveLength(0);
     const arrived = { ...pending, movements: [income({ amountMinor: 310_000, accountId: "acc", sourceId: "pucp", date: "2026-09-28" })] };
     expect(upcomingDues(arrived, "2026-09-28", 7, 3, "income")).toHaveLength(0);
+  });
+});
+
+describe("knownCashForecast · tarjetas con horizonte largo", () => {
+  it("cuando corte y pago están cerca, el próximo pago es el del estado abierto", () => {
+    // Cierra el 25 y se paga el 5: el 24 de setiembre, el pago del 5 de octubre
+    // cobra lo que cierra mañana. Antes salía en cero.
+    const doc = emptyDoc({
+      accounts: [account("acc", "PEN", 500_000)],
+      creditCards: [card("visa", { closingDay: 25, dueDay: 5 })],
+      movements: [expense({ amountMinor: 20_000, date: "2026-09-10", paymentMethod: "credit", cardId: "visa" })]
+    });
+    expect(knownCashForecast(doc, "2026-09-24", 20).events).toMatchObject([
+      { date: "2026-10-05", amountMinor: 20_000, kind: "cardDue", label: "Pago visa (consumos hasta hoy)" }
+    ]);
+  });
+
+  it("ve el estado cerrado y el abierto cuando los dos pagos caen en la ventana", () => {
+    const doc = emptyDoc({
+      accounts: [account("acc", "PEN", 500_000)],
+      creditCards: [card("visa", { closingDay: 21, dueDay: 15 })],
+      movements: [
+        expense({ amountMinor: 30_000, date: "2026-09-10", paymentMethod: "credit", cardId: "visa" }),
+        expense({ amountMinor: 8_000, date: "2026-09-23", paymentMethod: "credit", cardId: "visa" })
+      ]
+    });
+    expect(knownCashForecast(doc, "2026-09-24", 60).events.map((event) => [event.date, event.amountMinor])).toEqual([
+      ["2026-10-15", 30_000],
+      ["2026-11-15", 8_000]
+    ]);
+  });
+
+  it("proyecta una cuota de préstamo por mes dentro del horizonte", () => {
+    const loan: Loan = {
+      id: "auto", name: "Auto", currency: "PEN", openingBalanceMinor: 100_000, openingAsOf: "2026-01-01",
+      installmentMinor: 72_000, dueDay: 10, colorRole: "debt", iconKey: "other", updatedAt: 0
+    };
+    const doc = emptyDoc({ accounts: [account("acc", "PEN", 500_000)], loans: [loan] });
+    // Quedan S/ 1,000: una cuota entera y el saldo que falta, no dos cuotas enteras.
+    expect(knownCashForecast(doc, "2026-01-02", 45).events.map((event) => [event.date, event.amountMinor])).toEqual([
+      ["2026-01-10", 72_000],
+      ["2026-02-10", 28_000]
+    ]);
   });
 });

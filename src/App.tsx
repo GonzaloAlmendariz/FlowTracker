@@ -210,7 +210,9 @@ export default function App() {
   /* El abono acordado a la casa entra a TU proyección de caja (Inicio ›
      Calendario): el acuerdo vive en el libro compartido, la plata sale del tuyo. */
   const householdCashEvents = useMemo(
-    () => (sharedProfileForCategories ? store.householdCashEvents(todayISO(), 30, "PEN") : []),
+    /* 75 días: la proyección de Inicio mira hasta el sueldo del mes que viene.
+       Cada pantalla recorta a su propia ventana. */
+    () => (sharedProfileForCategories ? store.householdCashEvents(todayISO(), 75, "PEN") : []),
     [sharedProfileForCategories, doc]
   );
   const householdCategoryOptions = useMemo(
@@ -799,7 +801,7 @@ export default function App() {
             transition={routeMotionReduced ? { duration: 0 } : { duration: MOTION_DURATION.routeBody, ease: EASE_OUT }}
           >
             {route === "hogar" && <Household tab={subTab} doc={doc} monthKey={monthKey} members={householdMembers} onNavigateTab={householdNavigate} onAdd={openMovement} />}
-            {route === "overview" && subTab === "resumen" && <HomeSummary doc={doc} monthKey={monthKey} categories={categories} onNavigate={navigate} onAdd={openMovement} />}
+            {route === "overview" && subTab === "resumen" && <HomeSummary doc={doc} monthKey={monthKey} categories={categories} onNavigate={navigate} onAdd={openMovement} outlookEvents={isSharedProfile ? undefined : householdCashEvents} />}
             {route === "overview" && subTab !== "resumen" && (subTab === "calendario"
               ? <><Overview tab="calendario" doc={doc} monthKey={monthKey} transactions={visibleTransactions} categories={categories} totals={totals} household={ownHousehold} onAdd={openMovement} onNavigate={navigate} isSharedProfile={householdMembers.length > 0} members={householdMembers} /><CalendarReadings ctx={readingCtx} extraEvents={readingCtx.cur === "PEN" ? householdCashEvents : []} /></>
               : <Home lens={subTab === "ingreso" ? "ingreso" : "gasto"} doc={doc} monthKey={monthKey} transactions={visibleTransactions} categories={categories} onNavigate={navigate} onEdit={editMovement} onDelete={deleteMovement} onAdd={openMovement} />)}
