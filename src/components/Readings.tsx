@@ -11,7 +11,7 @@
 import { Suspense, lazy, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { ProfileDocument } from "../data/model";
 import { formatMoney } from "../data/money";
-import { dayMonthLabel, monthLabelLong, monthLabelShort, sharePercentLabel } from "../data/format";
+import { dateLong, dayMonthLabel, monthLabelLong, monthLabelShort, sharePercentLabel } from "../data/format";
 import { addDays, addMonths, financialMonthKeyOf, financialMonthRange, isWithinRange, todayISO } from "../data/dates";
 import {
   activeCurrencies, budgetPulseByGroup, cashTrajectory, categoryConcentration, convertDocumentTo, expenseCoverageTrend, expensesByHour,
@@ -66,6 +66,9 @@ export interface ReadingContext {
   today: string;
   shared: boolean;
   combined: boolean;
+  /** Con «Todo en {base}» las cifras mezclan monedas a una tasa manual: es una
+   *  estimación y se dice, con la tasa y su fecha (CLAUDE.md). */
+  estimate?: string;
   categories: DisplayCategory[];
 }
 
@@ -76,11 +79,15 @@ export function useReadingContext(doc: ProfileDocument, monthKey: string, baseCu
     const combined = doc.preferences.combinedCurrencyView === true && combinedDoc != null;
     const preferred = doc.preferences.preferredCurrency;
     const cur = combined ? baseCurrency : preferred && currencies.includes(preferred) ? preferred : currencies[0] ?? "PEN";
+    const fx = doc.preferences.manualFxRate;
+    const estimate = combined && fx?.rates.USD != null
+      ? `Estimado: todo en ${baseCurrency}, con 1 USD = S/ ${new Intl.NumberFormat("es-PE", { minimumFractionDigits: 2, maximumFractionDigits: 4 }).format(fx.rates.USD)} declarado el ${dateLong(fx.asOf)}.`
+      : undefined;
     return {
       doc: combined ? combinedDoc! : doc,
       monthKey, cur, base: baseCurrency,
       unit: cur === "USD" ? "$" : cur === "PEN" ? "S/" : cur,
-      today: todayISO(), shared, combined, categories
+      today: todayISO(), shared, combined, estimate, categories
     };
   }, [doc, monthKey, baseCurrency, categories, shared]);
 }
@@ -108,10 +115,15 @@ function ChartPanel({ title, conclusion, note, action, children, className = "" 
 }
 
 /** Un grupo de lecturas con su título: parte de la pantalla, no una caja aparte. */
-function Group({ title, children }: { title: string; children: ReactNode }) {
+/* El bloque «Patrimonio neto · PEN» de Cuentas decía «subió S/ 14,617.52» y
+   el gráfico de abajo «subió S/ 15,357.52»: el segundo sumaba los USD 200 de
+   la cuenta en dólares a 3.70 sin decirlo. Con «Todo en {base}» cada grupo
+   de lecturas lo avisa bajo su título. */
+function Group({ ctx, title, children }: { ctx?: ReadingContext; title: string; children: ReactNode }) {
   return (
     <section className="readings-group" aria-label={title}>
       <h2 className="readings-heading">{title}</h2>
+      {ctx?.estimate && <p className="readings-estimate">{ctx.estimate}</p>}
       <div className="readings-grid">{children}</div>
     </section>
   );
@@ -408,21 +420,21 @@ function IncomeReadings({ ctx }: { ctx: ReadingContext }) {
 
 /** Lo que Movimientos lee debajo de su lista, según la pestaña. */
 export function MovementReadings({ ctx, scope }: { ctx: ReadingContext; scope: "todos" | "gastos" | "ingresos" }) {
-  if (scope === "ingresos") return <div className="readings"><Group title="Ingresos"><IncomeReadings ctx={ctx} /></Group></div>;
+  if (scope === "ingresos") return <div className="readings"><Group ctx={ctx} title="Ingresos"><IncomeReadings ctx={ctx} /></Group></div>;
   if (scope === "gastos") return (
     <div className="readings">
-      <Group title="Composición del gasto">
+      <Group ctx={ctx} title="Composición del gasto">
         <CompositionReading ctx={ctx} />
         <ConcentrationReading ctx={ctx} />
         <FixedVariableReading ctx={ctx} />
         <DeviationReading ctx={ctx} />
       </Group>
-      <Group title="Calendario del gasto">
+      <Group ctx={ctx} title="Calendario del gasto">
         <PressureReading ctx={ctx} />
         <SpendingDaysReading ctx={ctx} />
         <HourReading ctx={ctx} />
       </Group>
-      <Group title="Hábitos de compra">
+      <Group ctx={ctx} title="Hábitos de compra">
         <MediumReading ctx={ctx} />
         <PurchaseReadings ctx={ctx} />
       </Group>
@@ -430,7 +442,7 @@ export function MovementReadings({ ctx, scope }: { ctx: ReadingContext; scope: "
   );
   return (
     <div className="readings">
-      <Group title="Ingresos, gastos y saldo">
+      <Group ctx={ctx} title="Ingresos, gastos y saldo">
         <CashRouteReading ctx={ctx} />
         <MarginReadings ctx={ctx} />
         <WeeklyFlowReading ctx={ctx} />
@@ -455,7 +467,7 @@ export function DebtReadings({ ctx }: { ctx: ReadingContext }) {
   const busiest = cards.filter((c) => c.utilizationPercent != null).sort((a, b) => (b.utilizationPercent ?? 0) - (a.utilizationPercent ?? 0))[0];
   return (
     <div className="domain-view readings" id="credit-panel" role="tabpanel" aria-label="Evolución de la deuda">
-      <Group title="Evolución de la deuda">
+      <Group ctx={ctx} title="Evolución de la deuda">
         <ChartPanel className="reading-wide" title="Deuda total por ciclo mensual" conclusion={flow.length < 2 ? `Tu deuda es de ${m(last)}; registras desde ${flow[0] ? cycleName(flow[0].month) : "este ciclo"}, y desde el próximo ciclo se verá cómo cambia.` : last === first ? `Tu deuda está igual que en ${cycleName(flow[0].month)}: ${m(last)}.` : `Tu deuda ${last > first ? "subió" : "bajó"} ${m(Math.abs(last - first))} desde ${cycleName(flow[0].month)}; hoy es ${m(last)}.`}
           note="Tarjetas y préstamos al cierre de cada ciclo; el ciclo actual termina hoy.">
           <AreaChart unit={ctx.unit} values={flow.map((p) => p.totalDebtMinor / 100)} labels={flow.map((p) => monthLabelShort(p.month))} label="Deuda total" color="var(--color-data-outflow)" curve="step" />
@@ -526,7 +538,7 @@ export function AccountReadings({ ctx }: { ctx: ReadingContext }) {
   const worthDelta = seen.length > 1 ? seen.at(-1)!.netWorthMinor - seen[0].netWorthMinor : 0;
   return (
     <div className="readings">
-      <Group title={ctx.shared ? "Evolución de la cuenta común" : "Evolución del saldo"}>
+      <Group ctx={ctx} title={ctx.shared ? "Evolución de la cuenta común" : "Evolución del saldo"}>
         {!ctx.shared && (
           <ChartPanel className="reading-wide" title="Patrimonio neto" conclusion={seen.length > 1 ? `Tu patrimonio ${worthDelta >= 0 ? "subió" : "bajó"} ${m(Math.abs(worthDelta))} en ${seen.length - 1} ${seen.length - 1 === 1 ? "ciclo" : "ciclos"}.` : "Hace falta más de un ciclo registrado."}>
             <NetWorthHistoryChart unit={ctx.unit} holdings={worth.map((p) => p.observed ? p.holdingsMinor / 100 : null)} debt={worth.map((p) => p.observed ? p.debtMinor / 100 : null)}
@@ -568,7 +580,7 @@ export function CalendarReadings({ ctx }: { ctx: ReadingContext }) {
   const labels = forecast.points.map((p, i) => (i === 0 ? "Hoy" : dayMonthLabel(p.date)));
   return (
     <div className="readings">
-      <Group title="Próximos 30 días">
+      <Group ctx={ctx} title="Próximos 30 días">
         <ChartPanel title="Saldo proyectado a 30 días" conclusion={`Saldo actual: ${m(forecast.openingBalanceMinor)}. Con los pagos y cobros programados, el saldo proyectado a 30 días es ${m(closing)}.`}
           note="Sólo lo que tiene fecha: gastos e ingresos fijos con cuenta y estados de tarjeta cerrados. No inventa compras.">
           <KnownCashForecastChart unit={ctx.unit} values={forecast.points.map((p) => p.balanceMinor / 100)} labels={labels} />
@@ -609,7 +621,7 @@ export function BudgetReadings({ ctx }: { ctx: ReadingContext }) {
   const lastBurden = lastWhere(burden, (p) => p.burdenPercent != null);
   return (
     <div className="readings">
-      <Group title="Seguimiento del presupuesto">
+      <Group ctx={ctx} title="Seguimiento del presupuesto">
         {groups.length > 0 && (
           <ChartPanel title="Gasto frente a presupuesto" conclusion={over.length ? `${over.map((g) => groupName.get(g.id) ?? "Un grupo").join(", ")} ${over.length === 1 ? "ya pasó su presupuesto" : "ya pasaron su presupuesto"}.` : "Todos los grupos van dentro de su presupuesto."}>
             <BarDuo unit={ctx.base === "USD" ? "$" : "S/"} a={groups.map((g) => g.usedMinor / 100)} b={groups.map((g) => g.budgetMinor / 100)} labels={groups.map((g) => groupName.get(g.id) ?? "Grupo")} aLabel="Gastado" bLabel="Presupuesto" />
@@ -656,7 +668,7 @@ export function GoalReadings({ ctx }: { ctx: ReadingContext }) {
   if (!ctx.doc.savingsGoals.some((g) => g.deletedAt == null)) return null;
   return (
     <div className="readings">
-      <Group title="Seguimiento de metas">
+      <Group ctx={ctx} title="Seguimiento de metas">
         <ChartPanel title="Monto reservado en metas" conclusion={`Hoy tienes ${m(reserved)} reservados${history.length > 1
           ? startReserved === 0 ? `, todo apartado desde ${monthName(history[1].month)}` : reserved !== startReserved ? `; al cierre de ${monthName(history[0].month)} eran ${m(startReserved)}` : ""
           : " en tus metas"}${lastFunding?.contributedMinor && history.length > 2 ? `. En ${monthName(lastFunding.month)} apartaste ${m(lastFunding.contributedMinor)}` : ""}.`} note="Sólo cuenta lo que apartaste o liberaste a propósito.">
