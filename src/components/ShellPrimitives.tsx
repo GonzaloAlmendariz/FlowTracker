@@ -306,6 +306,8 @@ export interface NavDrawerProps {
   spaces: readonly { id: string; name: string; active: boolean }[];
   onSwitchSpace: (id: string) => void;
   onManageSpaces: () => void;
+  /** En una casa: quién vive en ella («Tú y Rocco»), con sus caras. */
+  people?: { names: string; faces: readonly { id: string; name: string; avatar?: string; tone?: number }[] };
   /** Grupos con título, como el panel de X: lo que es tu plata, lo que la
    *  ordena y lo que sale de la app. */
   groups: readonly { title?: string; items: readonly DrawerItem[] }[];
@@ -320,7 +322,7 @@ const DRAWER_FOCUSABLE = 'button:not([disabled]), a[href], [tabindex="0"]';
 /** El panel del avatar (identidad 4.1.0, contrato §V3.18): lo ocasional, con el
  *  perfil y el cambio de espacio arriba —que es lo que el avatar abría antes— y
  *  Ajustes al pie. Se cierra al elegir, con el velo, con Esc o con «atrás». */
-export function NavDrawer({ open, onClose, profileName, profileInitials, profileAvatar, spaces, onSwitchSpace, onManageSpaces, groups, footer, stats = [], theme }: NavDrawerProps) {
+export function NavDrawer({ open, onClose, profileName, profileInitials, profileAvatar, spaces, onSwitchSpace, onManageSpaces, groups, footer, stats = [], theme, people }: NavDrawerProps) {
   const panelRef = useRef<HTMLDivElement>(null);
   const nameRef = useRef<HTMLHeadingElement>(null);
   const closeRef = useRef(onClose);
@@ -368,6 +370,14 @@ export function NavDrawer({ open, onClose, profileName, profileInitials, profile
           <span className="avatar nav-drawer-avatar" aria-hidden="true">{profileAvatar ? <img src={profileAvatar} alt="" /> : profileInitials}</span>
           <div className="nav-drawer-who">
             <h2 id="nav-drawer-name" ref={nameRef} tabIndex={-1}>{profileName}</h2>
+            {people && people.faces.length > 0 && (
+              <p className="nav-drawer-people">
+                <span className="house-people-stack" aria-hidden="true">
+                  {people.faces.slice(0, 4).map((face) => <span key={face.id} className="member-initials" data-tone={face.tone != null ? face.tone % 4 : undefined}>{face.avatar ? <img src={face.avatar} alt="" /> : face.name.trim().charAt(0).toLocaleUpperCase("es-PE")}</span>)}
+                </span>
+                <span>{people.names}</span>
+              </p>
+            )}
             {stats.length > 0 && (
               <p className="nav-drawer-stats">{stats.map((stat) => <span key={stat.label}><strong>{stat.value}</strong> {stat.label}</span>)}</p>
             )}

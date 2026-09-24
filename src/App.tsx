@@ -24,7 +24,7 @@ import { RemindersSetting } from "./components/RemindersSetting";
 import { buildReminders, syncReminders } from "./lib/reminders";
 import { useAttachedIds } from "./components/AttachmentField";
 import { addAttachment } from "./data/attachments";
-import { ExportSheet, ProfilesPanel, HouseholdContributionsView, HouseholdSummary, cycleClose, AccountReadings, BudgetReadings, CalendarReadings, DebtReadings, GoalReadings, MovementReadings, useReadingContext } from "./visual-kit/components";
+import { ExportSheet, ProfilesPanel, HouseholdContributionsView, HouseholdSummary, memberNames, type HouseMember, cycleClose, AccountReadings, BudgetReadings, CalendarReadings, DebtReadings, GoalReadings, MovementReadings, useReadingContext } from "./visual-kit/components";
 const Gallery = lazy(() => import("./visual-kit/gallery").then((m) => ({ default: m.Gallery })));
 import {
   FtMark, TransactionDialog, DesktopRail, DesktopAccessibilityToolbar, MobileTabBar,
@@ -651,8 +651,8 @@ export default function App() {
     if (active?.kind !== "shared") return [];
     return (active.linkedProfileIds ?? [])
       .map((id) => snapshot.registry.profiles.find((profile) => profile.id === id))
-      .filter((profile): profile is Profile => Boolean(profile))
-      .map((profile) => ({ id: profile.id, name: profile.name.trim() || "Perfil" }));
+      .map((profile, tone) => profile ? { id: profile.id, name: profile.name.trim() || "Perfil", avatar: profile.avatar, remote: profile.remote, you: profile.id === deviceOwnerId(snapshot.registry), tone } : undefined)
+      .filter((member): member is NonNullable<typeof member> => Boolean(member));
   })();
   /* Revamp F7: los gráficos de Análisis viven ahora en la pantalla de su
      pregunta, y todos leen la misma moneda y el mismo ciclo. Es un HOOK, así
@@ -860,7 +860,8 @@ export default function App() {
       {!dialogOpen && <FloatingAdd onAdd={() => openMovement(isSharedProfile && route === "hogar" && subTab === "aportes" ? "income" : "expense")} />}
       <NavDrawer open={drawerOpen} onClose={() => setDrawerOpen(false)} profileName={activeProfileName} profileInitials={activeProfileInitials} profileAvatar={activeProfile?.avatar}
         spaces={drawerSpaces} onSwitchSpace={(id) => store.switchProfile(id)} onManageSpaces={openProfileHub}
-        groups={drawerGroups} stats={drawerStats} theme={{ value: theme, onChange: setTheme }} footer={[drawerRoute("settings")]} />
+        groups={drawerGroups} stats={drawerStats} theme={{ value: theme, onChange: setTheme }} footer={[drawerRoute("settings")]}
+        people={householdMembers.length > 0 ? { names: memberNames(householdMembers), faces: [...householdMembers].sort((a, b) => Number(Boolean(b.you)) - Number(Boolean(a.you))) } : undefined} />
 
       <main className="main-content" id="main-content">
         {snapshot.notice && (
@@ -882,7 +883,7 @@ export default function App() {
             animate={{ opacity: 1, y: 0 }}
             transition={routeMotionReduced ? { duration: 0 } : { duration: MOTION_DURATION.routeBody, ease: EASE_OUT }}
           >
-            {route === "hogar" && <Household tab={subTab} doc={doc} monthKey={monthKey} members={householdMembers} onNavigateTab={householdNavigate} onAdd={openMovement} />}
+            {route === "hogar" && <Household tab={subTab} doc={doc} monthKey={monthKey} members={householdMembers} houseName={activeProfileName} onNavigateTab={householdNavigate} onAdd={openMovement} />}
             {route === "overview" && subTab === "resumen" && <HomeSummary doc={doc} monthKey={monthKey} categories={categories} onNavigate={navigate} onAdd={openMovement} outlookEvents={isSharedProfile ? undefined : householdCashEvents} />}
             {route === "overview" && subTab !== "resumen" && (subTab === "calendario"
               ? <><Overview tab="calendario" doc={doc} monthKey={monthKey} transactions={visibleTransactions} categories={categories} totals={totals} household={ownHousehold} onAdd={openMovement} onNavigate={navigate} isSharedProfile={householdMembers.length > 0} members={householdMembers} /><CalendarReadings ctx={readingCtx} extraEvents={readingCtx.cur === "PEN" ? householdCashEvents : []} /></>
@@ -990,7 +991,7 @@ function splitRuleLabel(doc: ProfileDocument, members: { id: string; name: strin
 // Revamp F10: four tabs —Resumen, Plan, Aportes, Acuerdos— with the personal
 // profile's pieces (Block, lists, a screen per row). Every figure still comes from a
 // selector — a number recomputed here could disagree with Crédito.
-function Household({ tab, doc, monthKey, members, onNavigateTab, onAdd }: { tab: string; doc: ProfileDocument; monthKey: string; members: { id: string; name: string }[]; onNavigateTab: (tab: string) => void; onAdd: (type: MovementType) => void }) {
+function Household({ tab, doc, monthKey, members, houseName, onNavigateTab, onAdd }: { tab: string; doc: ProfileDocument; monthKey: string; members: HouseMember[]; houseName?: string; onNavigateTab: (tab: string) => void; onAdd: (type: MovementType) => void }) {
   const ids = members.map((member) => member.id);
   const month = householdMonth(doc, monthKey, ids);
   const coverage = householdSettlementCoverage(doc, ids);
@@ -1061,6 +1062,7 @@ function Household({ tab, doc, monthKey, members, onNavigateTab, onAdd }: { tab:
       onNavigateTab={onNavigateTab}
       onAdd={onAdd}
       ruleLabel={splitRuleLabel(doc, members, month.currency)}
+      houseName={houseName}
       contributionsFor={(key) => householdContributions(doc, key, ids)}
     />
   );

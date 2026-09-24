@@ -54,5 +54,6 @@ export { Block, CategoryRow, PaymentRow, DebtBand, DetailSheet } from "../compon
 // Superficies que App importaba saltándose el límite del Kit (qa:kit, 2026-09-24).
 export { ExportSheet } from "../components/ExportSheet";
 export { ProfilesPanel } from "../components/ProfilesPanel";
-export { HouseholdContributionsView, HouseholdSummary } from "../components/HouseholdHome";
+export { HouseholdContributionsView, HouseholdSummary, memberNames } from "../components/HouseholdHome";
+export type { HouseMember } from "../components/HouseholdHome";
 export { AccountReadings, BudgetReadings, CalendarReadings, DebtReadings, GoalReadings, MovementReadings, useReadingContext } from "../components/Readings";
