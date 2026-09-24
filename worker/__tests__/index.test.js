@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import worker from "../index.js";
+import worker, { SECURITY_HEADERS } from "../index.js";
 
 describe("worker D1 consistency boundary", () => {
   it("starts every sync request from the primary database version", async () => {
@@ -18,5 +18,25 @@ describe("worker D1 consistency boundary", () => {
     expect(response.status).toBe(200);
     expect(withSession).toHaveBeenCalledTimes(1);
     expect(withSession).toHaveBeenCalledWith("first-primary");
+  });
+});
+
+describe("worker security headers", () => {
+  const assets = (status = 200) => ({ fetch: vi.fn(async () => new Response("<!doctype html>", { status, headers: { "Content-Type": "text/html" } })) });
+
+  it("serves the app with anti-framing, nosniff and a CSP without localhost", async () => {
+    const response = await worker.fetch(new Request("https://flowtracker.example/", { headers: { accept: "text/html" } }), { ASSETS: assets() });
+    expect(response.headers.get("Content-Security-Policy")).toContain("frame-ancestors 'none'");
+    expect(response.headers.get("Content-Security-Policy")).not.toContain("127.0.0.1");
+    expect(response.headers.get("X-Content-Type-Options")).toBe("nosniff");
+    expect(response.headers.get("Referrer-Policy")).toBe("no-referrer");
+    expect(response.headers.get("Content-Type")).toBe("text/html");
+  });
+
+  it("keeps the headers on the SPA fallback to index.html", async () => {
+    const env = { ASSETS: { fetch: vi.fn(async (request) => new Response("x", { status: new URL(request.url).pathname === "/index.html" ? 200 : 404 })) } };
+    const response = await worker.fetch(new Request("https://flowtracker.example/cuentas", { headers: { accept: "text/html" } }), env);
+    expect(response.status).toBe(200);
+    for (const name of Object.keys(SECURITY_HEADERS)) expect(response.headers.get(name)).toBe(SECURITY_HEADERS[name]);
   });
 });
