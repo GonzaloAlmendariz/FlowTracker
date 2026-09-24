@@ -71,7 +71,6 @@ import { debtReading } from "./data/readings";
 import { expenseEffect } from "./lib/exportCsv";
 import { dateLong, dayMonthLabel, financialMonthLabel, monthLabelLong, sharePercentLabel } from "./data/format";
 import type { Installments, ManualFxRate, Profile, ProfileDocument } from "./data/model";
-import { parseBackup } from "./data/schema";
 import {
   NAVIGATION,
   BAR_DESTINATIONS,
@@ -152,6 +151,9 @@ async function readBackupFile(file: File): Promise<ProfileDocument> {
   } catch {
     throw new Error("El archivo no contiene JSON válido.");
   }
+  /* El esquema (zod) se carga al restaurar, no con la app: es la frontera de lo
+     que entra desde un archivo, y un archivo se elige pocas veces. */
+  const { parseBackup } = await import("./data/schema");
   const result = parseBackup(parsed); // Zod boundary schema (src/data/schema.ts)
   if (!result.ok) throw new Error(result.error);
   return result.data;

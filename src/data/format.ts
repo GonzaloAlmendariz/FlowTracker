@@ -1,9 +1,7 @@
-// Localized date labels (C2 · date-fns + es locale). Dates are built at LOCAL NOON
+// Localized date labels (Intl). Dates are built at LOCAL NOON
 // (dates.ts convention) so a label never slips a day under the UTC-5 offset. Centralises
 // the human-facing month/day strings the UI showed via hand-kept Spanish arrays.
 
-import { format } from "date-fns";
-import { es } from "date-fns/locale";
 import { financialMonthRange, localNoon, todayISO } from "./dates";
 import { NO_FIGURE } from "./money";
 
@@ -20,7 +18,12 @@ const conFecha = (iso: string, escribir: (fecha: Date) => string): string => {
   return Number.isNaN(fecha.getTime()) ? NO_DATE : escribir(fecha);
 };
 
-export const monthLabelLong = (monthKey: string) => conFecha(`${monthKey}-01`, (d) => format(d, "LLLL yyyy", { locale: es }));
+/* Mes largo y fecha larga con `Intl` en «es»: el mismo texto que daba date-fns
+   con su locale `es` («septiembre 2026», «5 de septiembre de 2026»), comprobado
+   mes por mes, sin cargar 100 kB de librería para dos llamadas. */
+const mesLargo = new Intl.DateTimeFormat("es", { month: "long" });
+const fechaLarga = new Intl.DateTimeFormat("es", { day: "numeric", month: "long", year: "numeric" });
+export const monthLabelLong = (monthKey: string) => conFecha(`${monthKey}-01`, (d) => `${mesLargo.format(d)} ${d.getFullYear()}`);
 /* El mes abreviado, en peruano.
  *
  * `date-fns` con la locale `es` abrevia setiembre como «sep», que es la forma
@@ -45,7 +48,7 @@ const diaMesAnioPE = new Intl.DateTimeFormat("es-PE", { day: "numeric", month: "
 export const dayMonthMaybeYear = (iso: string, today = todayISO()): string =>
   conFecha(iso, (d) => enMinuscula(iso.slice(0, 4) === today.slice(0, 4) ? diaYMesPE.format(d) : diaMesAnioPE.format(d)));
 
-export const dateLong = (iso: string) => conFecha(iso, (d) => format(d, "d 'de' MMMM 'de' yyyy", { locale: es }));
+export const dateLong = (iso: string) => conFecha(iso, (d) => fechaLarga.format(d));
 
 /** Los seis sitios que formatean con un `Intl.DateTimeFormat` propio pasan por
  *  aquí para que una fecha ausente no los tumbe tampoco a ellos. */
