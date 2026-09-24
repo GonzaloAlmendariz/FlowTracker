@@ -8,6 +8,8 @@ import {
   IconOffline,
   IconOutflow,
   IconOverview,
+  IconTheme,
+  IconMotion,
   IconPeriod,
   IconPlan,
   IconRecurring,
@@ -1188,7 +1190,7 @@ function SettingsView({ tab, document, motion, compact, theme, startDayOfMonth, 
       {tab === "apariencia" && <div className="settings-main">
         <section className="paper-section route-surface settings-section">
           <SectionHeading eyebrow="EXPERIENCIA" title="Vista y movimiento" />
-          <SettingRow icon={IconOverview} title="Tema oscuro" detail="Cambia entre claro y oscuro"><Toggle checked={theme === "dark"} onChange={(v) => setTheme(v ? "dark" : "light")} label="Activar tema oscuro" /></SettingRow>
+          <SettingRow icon={IconTheme} title="Tema oscuro" detail="Cambia entre claro y oscuro"><Toggle checked={theme === "dark"} onChange={(v) => setTheme(v ? "dark" : "light")} label="Activar tema oscuro" /></SettingRow>
           {/* La descripción decía «Reduce trazos y transiciones si lo
               necesitas», que es lo que pasa al APAGAR el interruptor, no al
               encenderlo: el control está encendido cuando hay movimiento. Su
@@ -1205,7 +1207,7 @@ function SettingsView({ tab, document, motion, compact, theme, startDayOfMonth, 
               deshabilita y se dice por qué; la preferencia guardada no se
               toca, para que vuelva sola al quitar la del sistema. */}
           <SettingRow
-            icon={IconSettings}
+            icon={IconMotion}
             title="Animaciones"
             detail={systemReducedMotion
               ? "Tu sistema pide menos movimiento, así que la app no anima. Manda esa preferencia."
