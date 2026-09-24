@@ -197,6 +197,8 @@ try {
   const dialog = page.getByRole("dialog");
   const movementDescription = dialog.getByPlaceholder("Ej. mercado semanal");
   await movementDescription.evaluate((node) => { node.dataset.stabilityProbe = "mounted"; });
+  // Medir cuando la entrada terminó: a media animación la escala es 0.98.
+  await page.waitForFunction(() => { const surface = document.querySelector(".movement-dialog"); return surface && ["none", "matrix(1, 0, 0, 1, 0, 0)"].includes(getComputedStyle(surface).transform); }, null, { timeout: 3_000 }).catch(() => {});
   const movementGeometryBeforeTyping = await page.evaluate(() => {
     const surface = document.querySelector(".movement-dialog");
     const body = document.querySelector(".dialog-body");
@@ -222,12 +224,13 @@ try {
       height: rect?.height ?? -1,
       active: document.activeElement === input,
       probe: input?.getAttribute("data-stability-probe"),
-      dialogs: document.querySelectorAll('[role="dialog"]').length
+      // El cajón de navegación vive montado bajo aria-hidden: no es un diálogo abierto.
+      dialogs: [...document.querySelectorAll('[role="dialog"]')].filter((node) => !node.closest('[aria-hidden="true"], [inert]')).length
     };
   });
   record(
     "movement-dialog-typing-stability",
-    movementGeometryBeforeTyping.transform === "none"
+    ["none", "matrix(1, 0, 0, 1, 0, 0)"].includes(movementGeometryBeforeTyping.transform)
       && movementGeometryBeforeTyping.surfaceOverflow === "hidden"
       && movementGeometryBeforeTyping.bodyOverflow === "auto"
       && movementGeometryBeforeTyping.actionsBottom <= movementGeometryBeforeTyping.viewportHeight
@@ -283,10 +286,11 @@ try {
     };
     throw new Error(`No se persistió el gasto de prueba: ${JSON.stringify(debug)}`);
   }
+  await page.getByRole("status").filter({ hasText: "Gasto agregado" }).first().waitFor({ timeout: 3_000 }).catch(() => {});
   record(
     "movement-create-v3",
     createdMovements[0].kind === "expense" && createdMovements[0].amountMinor === 12345 && createdMovements[0].categoryId === "transport" && await page.getByRole("status").filter({ hasText: "Gasto agregado" }).count() === 1,
-    createdMovements[0]
+    { ...createdMovements[0], statuses: await page.getByRole("status").allTextContents() }
   );
 
   // Cuotas sin intereses: the common promo here. The quotas must add up to exactly the
@@ -455,10 +459,11 @@ try {
       && (medioMueveCuenta.sinCuenta == null || medioMueveCuenta.sinCuenta === medioMueveCuenta.conCuenta),
     medioMueveCuenta);
 
-  await page.goto(`${baseUrl}/#gastos/recurrentes`, { waitUntil: "networkidle" });
+  // Los fijos viven en Plan › Fijos; su casilla de conteo es «Gastos fijos registrados».
+  await page.goto(`${baseUrl}/#plan/fijos`, { waitUntil: "networkidle" });
   await page.waitForTimeout(500);
   const recurrentes = await page.evaluate(() => {
-    const tile = [...document.querySelectorAll(".kpi-tile")].find((t) => /Reglas activas/i.test(t.querySelector(".kpi-label")?.textContent ?? ""));
+    const tile = [...document.querySelectorAll(".kpi-tile")].find((t) => /fijos registrados|Reglas activas/i.test(t.querySelector(".kpi-label")?.textContent ?? ""));
     const cuerpo = document.querySelector(".main-content")?.innerText ?? "";
     return {
       detalle: tile?.querySelector(".kpi-detail")?.textContent?.trim(),
@@ -469,7 +474,7 @@ try {
   record("recurrences-do-not-promise-auto-posting",
     Boolean(recurrentes.detalle)
       && !/sin que las registres|solas?\b|autom[áa]tic/i.test(recurrentes.detalle)
-      && (!recurrentes.hayBotonDeRegistro || /tuyo|registrar/i.test(recurrentes.detalle)),
+      && (!recurrentes.hayBotonDeRegistro || /tuyo|registra/i.test(recurrentes.detalle)),
     recurrentes);
 
   const taxonomia = await leerTaxonomia("gastos/categorias", ".category-plan-row.taxonomy-row");
@@ -487,14 +492,17 @@ try {
      nombres reales: tenía forma de dato y era decorado. Se comprueba contra
      el documento, no contra un texto esperado — una lista inventada no puede
      casar con lo que el libro declara. */
-  await page.goto(`${baseUrl}/#ingresos/movimientos`, { waitUntil: "networkidle" });
+  /* La casilla de fuentes de ingreso se fue con la vista vieja de Ingresos
+     (Movimientos es una lista, ADR-0011). La regla sigue valiendo donde vive
+     hoy una casilla de conteo con nombres: «Metas activas» en Plan › Metas. */
+  await page.goto(`${baseUrl}/#plan/metas`, { waitUntil: "networkidle" });
   await page.waitForTimeout(300);
   const casillaFuentes = await page.evaluate(() => {
     const doc = JSON.parse(localStorage.getItem(`flowtracker.v3.profile.${JSON.parse(localStorage.getItem("flowtracker.v3.registry")).activeProfileId}`));
-    const tile = [...document.querySelectorAll(".kpi-tile")].find((t) => /Fuentes activas/i.test(t.innerText));
+    const tile = [...document.querySelectorAll(".kpi-tile")].find((t) => /Metas activas/i.test(t.innerText));
     return {
       detalle: tile?.querySelector(".kpi-detail")?.textContent?.trim(),
-      declaradas: doc.incomeSources.filter((s) => s.deletedAt == null && !s.archived).map((s) => s.name)
+      declaradas: doc.savingsGoals.filter((g) => g.deletedAt == null && !g.archived).map((g) => g.name)
     };
   });
   const trozos = (casillaFuentes.detalle ?? "").split(" · ");
