@@ -677,7 +677,9 @@ function CreditCommitmentsView({ doc }: { doc: ProfileDocument }) {
                   amount={entry.remainingLabel}
                   percent={entry.percent}
                   barLabel={`${entry.progressLabel} pagadas`}
-                  meta={[entry.progressLabel, `${entry.perInstallmentLabel} al mes`, ...(entry.nextPaidOn ? [`próxima ${withDate(dateLabel, entry.nextPaidOn)}`] : [])]}
+                  /* «Sin intereses» vivía sólo en la hoja: es lo primero que uno
+                     quiere saber de una compra en cuotas, así que va en la fila. */
+                  meta={[entry.progressLabel, `${entry.perInstallmentLabel} al mes`, ...(entry.interestFree ? ["sin intereses"] : []), ...(entry.nextPaidOn ? [`próxima ${withDate(dateLabel, entry.nextPaidOn)}`] : [])]}
                   onOpen={() => setOpenPlan(entry.movementId)} />
               ))}
             </ul>
