@@ -381,7 +381,8 @@ function AccountDetail({ doc, account, activity, confirming, canMove, onMove, on
                 <li key={item.id} className="task-row-item">
                   <div className="task-row account-move-row">
                     <span className={`task-row-glyph ${incoming ? "is-in" : "is-out"}`} aria-hidden="true">{incoming ? <IconInflow size={16} /> : <IconOutflow size={16} />}</span>
-                    <span className="task-row-name">{item.title}<small>{kindLabel} · {withDate(dateLabel, item.date)}</small></span>
+                    <span className="task-row-name">{item.title}<small>{/* Una transferencia dice ADÓNDE fue: «Transferencia · 24 set.» no
+                      decía si la plata fue a ahorros o a la tarjeta. */}{item.kind === "transfer" ? item.detail : kindLabel} · {withDate(dateLabel, item.date)}</small></span>
                     <strong className="task-row-amount">{item.legs.map((leg) => `${leg.direction === "in" ? "+" : "−"}${leg.amountLabel}`).join(" ")}</strong>
                   </div>
                 </li>
