@@ -272,9 +272,13 @@ export function HomeSummary({ doc, monthKey, categories, onNavigate, onAdd, outl
     body = (
       <>
         <section className="summary-stats">
-          <div><span className="task-block-label">Tienes</span><strong>{formatMoney(liquid, BASE)}</strong></div>
-          <div><span className="task-block-label">Debes</span><strong className="tone-bad-text">{formatMoney(owed, BASE)}</strong></div>
-          <div><span className="task-block-label">Neto</span><strong className={net < 0 ? "tone-bad-text" : "tone-good-text"}>{formatMoney(net, BASE)}</strong></div>
+          {/* Tres nombres que dicen qué suman. Decía «Tienes · Debes · Neto», y dos
+              pantallas más allá «Tienes» y «Patrimonio neto» eran otras cifras
+              (con metas, CTS e inversiones). Aquí sólo cuentas de uso diario;
+              el patrimonio completo vive en Cuentas y en su gráfico. */}
+          <div><span className="task-block-label">En tus cuentas</span><strong>{formatMoney(liquid, BASE)}</strong></div>
+          <div><span className="task-block-label">Tarjetas y préstamos</span><strong className="tone-bad-text">{formatMoney(owed, BASE)}</strong></div>
+          <div><span className="task-block-label">Cuentas menos deudas</span><strong className={net < 0 ? "tone-bad-text" : "tone-good-text"}>{formatMoney(net, BASE)}</strong></div>
         </section>
         {outlook && <PaydayOutlookPanel outlook={outlook} onNavigate={onNavigate} whatIf={whatIf} />}
         <IncomeVsExpenseReading ctx={readingCtx} />
@@ -318,7 +322,7 @@ export function HomeSummary({ doc, monthKey, categories, onNavigate, onAdd, outl
       <div className="home-summary-grid">
         <div className="home-summary-viewer">
           <CardCarousel doc={doc} onAdd={onAdd} bare onActiveChange={setKey}
-            allItem={{ title: "Cuentas y tarjetas", sub: "Todas", metrics: [{ label: "Tienes", value: formatMoney(liquid, BASE) }, { label: "Debes", value: formatMoney(owed, BASE) }] }} />
+            allItem={{ title: "Cuentas y tarjetas", sub: "Todas", metrics: [{ label: "En tus cuentas", value: formatMoney(liquid, BASE) }, { label: "Tarjetas y préstamos", value: formatMoney(owed, BASE) }] }} />
         </div>
         <div className="home-summary-body">{body}</div>
       </div>

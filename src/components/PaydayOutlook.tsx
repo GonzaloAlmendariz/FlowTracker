@@ -10,7 +10,7 @@
  * Sólo cuenta plata con fecha y monto (`paydayOutlook` → `knownCashForecast`);
  * el gasto del día a día se compara aparte, como ritmo medido en tu libro. */
 
-import { useId, useMemo, useState } from "react";
+import { Suspense, lazy, useId, useMemo, useState } from "react";
 import { formatMoney, parseMoneyToMinor } from "../data/money";
 import { dayMonthLabel } from "../data/format";
 import type { PaydayOutlook, OutlookStage, WhatIfPurchase, WhatIfResult } from "../data/outlook";
@@ -18,10 +18,15 @@ import { knownCashEventKindLabel, type KnownCashEvent } from "../data/selectors"
 import type { RouteId } from "../navigation";
 import { IconOpen } from "../visual-kit/icons";
 import { DomainPanel, PanelHeading } from "./ProductPrimitives";
-import { TrendArea } from "./HomeSummary";
 import { Select } from "./Select";
+import { ChartLoading } from "./FeedbackPrimitives";
 import { DateField } from "./DateField";
 import { FieldError } from "./FormFeedback";
+
+/* El mismo gráfico que Inicio › Calendario («Saldo proyectado a 30 días»):
+   con escala y la línea del cero. El trazo sin ejes de antes ponía el punto
+   más bajo en el piso del recuadro, y S/ 17,961 se leía como si fuera cero. */
+const KnownCashForecastChart = lazy(() => import("../visual-kit/charts").then((m) => ({ default: m.KnownCashForecastChart })));
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
@@ -146,14 +151,14 @@ export function PaydayOutlookPanel({ outlook, onNavigate, whatIf }: {
   const title = salary
     ? salary.overdue ? `Tu sueldo del ${dayMonthLabel(salary.dueOn)}` : `Hasta tu sueldo del ${dayMonthLabel(salary.dueOn)}`
     : "Hasta el fin del ciclo";
-  const trend = outlook.points.map((point, index) => ({ label: index === 0 ? "Hoy" : dayMonthLabel(point.date), minor: point.balanceMinor }));
-  const lowest = Math.min(...outlook.points.map((point) => point.balanceMinor));
+  // La misma unidad que usan las lecturas (`useReadingContext`).
+  const unit = outlook.currency === "USD" ? "$" : outlook.currency === "PEN" ? "S/" : outlook.currency;
 
   return (
     <DomainPanel className="summary-outlook">
-      <PanelHeading title={title}>
-        <button type="button" className="panel-link" onClick={() => onNavigate("overview", "calendario")}>Calendario <IconOpen size={14} aria-hidden="true" /></button>
-      </PanelHeading>
+      {/* El enlace al Calendario vivía arriba a la derecha: en el teléfono,
+          justo donde flota el «+», que lo tapaba. Baja al pie, a la izquierda. */}
+      <PanelHeading title={title} />
       <div className="panel-body">
         {before && (
           <section className="outlook-stage" aria-label="Antes del sueldo">
@@ -166,8 +171,9 @@ export function PaydayOutlookPanel({ outlook, onNavigate, whatIf }: {
                   : `${m(before.freePerDayMinor)} por día · ${plural(before.days, "día", "días")}`}
               </span>
             </div>
-            <p className="detail-conclusion">
-              {`Tienes ${m(outlook.openingMinor)}. `}
+            {/* Texto de apoyo, no titular: en negrita grande competía con la cifra. */}
+            <p className="outlook-lede">
+              {`En tus cuentas hay ${m(outlook.openingMinor)}. `}
               {before.outflowMinor > 0
                 ? `Antes ${salary ? "del sueldo" : "del cierre"} salen ${m(before.outflowMinor)} con fecha; el ${dayMonthLabel(before.lowestDate)} quedaría lo más bajo: ${m(before.lowestMinor)}.`
                 : `No hay pagos con fecha antes ${salary ? "del sueldo" : "del cierre"}.`}
@@ -210,12 +216,17 @@ export function PaydayOutlookPanel({ outlook, onNavigate, whatIf }: {
 
         {!before && !cycle && <p className="detail-conclusion">No hay pagos ni cobros con fecha por delante.</p>}
 
-        {trend.length > 1 && (
-          <TrendArea points={trend} tone={lowest < 0 ? "bad" : "neutral"}
-            label={`Saldo proyectado de hoy al ${dayMonthLabel(outlook.points.at(-1)!.date)}, sólo con lo que tiene fecha. Lo más bajo: ${m(lowest)}.`} />
+        {outlook.points.length > 1 && (
+          <section className="outlook-stage" aria-label="Saldo proyectado">
+            <h3 className="outlook-stage-title">{`Tu saldo, de hoy al ${dayMonthLabel(outlook.points.at(-1)!.date)}`}</h3>
+            <Suspense fallback={<ChartLoading label="Cargando el saldo proyectado" />}>
+              <KnownCashForecastChart unit={unit} values={outlook.points.map((point) => point.balanceMinor / 100)} labels={outlook.points.map((point, index) => (index === 0 ? "Hoy" : dayMonthLabel(point.date)))} />
+            </Suspense>
+          </section>
         )}
         {whatIf && whatIf.sources.length > 0 && <WhatIf outlook={outlook} sources={whatIf.sources} simulate={whatIf.simulate} />}
         <p className="household-empty">Sólo cuenta lo que tiene fecha y monto: gastos e ingresos fijos, pagos de tarjeta, cuotas y tu abono a la casa. Los consumos con tarjeta después de hoy entran cuando cierre el estado.</p>
+        <button type="button" className="panel-link outlook-calendar-link" onClick={() => onNavigate("overview", "calendario")}>Ver fecha por fecha en el Calendario <IconOpen size={14} aria-hidden="true" /></button>
       </div>
     </DomainPanel>
   );

@@ -122,7 +122,7 @@ export function Home({ lens, doc, monthKey, transactions, categories, onNavigate
     <ul className="task-row-list">
       {rows.map((row) => (
         <CategoryRow key={row.id} row={row} name={nameOf(row.id)} glyph={glyphOf(row.id)} currency={BASE} scaleMinor={scale}
-          comparable={reading.comparable} previousLabel={previousLabel} onOpen={() => setOpenCategory(row.id)} />
+          comparable={reading.comparable} previousLabel={previousLabel} kind={kind} onOpen={() => setOpenCategory(row.id)} />
       ))}
     </ul>
   );
