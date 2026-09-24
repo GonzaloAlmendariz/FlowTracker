@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { FlowStore } from "../store";
 import { MemoryAdapter, type StorageAdapter, type WriteResult } from "../../data/repository";
 import { accountBalance, availableReal, byCategory, cardDebt, goalReserved, householdPositions, personalMargin, totals, upcomingDues } from "../../data/selectors";
-import { profileKey, type ProfileDocument } from "../../data/model";
+import { normalizeTags, profileKey, type ProfileDocument } from "../../data/model";
 
 // A fresh store boots on a seeded document (accounts: acc-bank; categories: food;
 // income sources: src-salary), so tests can reference those ids directly.
@@ -2042,5 +2042,22 @@ describe("omitir una fecha de un gasto fijo", () => {
     store.skipRecurrence({ ruleId: regla.id, date: "2026-09-20" });
     store.upsertRecurringRule({ id: regla.id, label: "Agua potable", type: "expense" });
     expect(store.getSnapshot().document.recurringRules.find((r) => r.id === regla.id)?.skippedDates).toEqual(["2026-09-20"]);
+  });
+});
+
+describe("etiquetas", () => {
+  it("normaliza lo escrito y etiqueta varios en un solo acto", () => {
+    const store = freshStore();
+    const doc = store.getSnapshot().document;
+    const category = doc.categories.find((c) => c.deletedAt == null && !c.archived)!.id;
+    expect(store.addMovement({ kind: "expense", amountMinor: 1_000, date: "2026-09-10", paymentMethod: "debit", accountId: doc.accounts[0]!.id, categoryId: category, behavior: "flexible", tags: normalizeTags(" Viaje Cusco , #viaje cusco, boda ") })).toBe(true);
+    const first = store.getSnapshot().document.movements[0]!;
+    expect(first.tags).toEqual(["viaje cusco", "boda"]);
+    expect(store.addMovement({ kind: "expense", amountMinor: 2_000, date: "2026-09-11", paymentMethod: "debit", accountId: doc.accounts[0]!.id, categoryId: category, behavior: "flexible" })).toBe(true);
+    const second = store.getSnapshot().document.movements[0]!;
+    expect(store.tagMovements([first.id, second.id], "#Boda")).toEqual({ changed: 1, skipped: 1 });
+    expect(store.getSnapshot().document.movements.find((m) => m.id === second.id)?.tags).toEqual(["boda"]);
+    expect(store.undo()).toBe(true);
+    expect(store.getSnapshot().document.movements.find((m) => m.id === second.id)?.tags).toBeUndefined();
   });
 });

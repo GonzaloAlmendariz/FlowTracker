@@ -153,6 +153,10 @@ interface MovementBase extends Versioned {
    *  campo sigue validando y lee «sin revisar». Marca la lectura, no el hecho:
    *  no cambia ni un saldo ni un total. */
   reviewedAt?: number;
+  /** Etiquetas libres que cruzan categorías («viaje cusco», «boda»). En
+   *  minúsculas, sin «#», sin repetir; ver `normalizeTags`. Opcional: el esquema
+   *  del movimiento es `looseObject` y un libro viejo sigue validando. */
+  tags?: string[];
   paidBy?: string; // shared profile: profileId of who paid
   /** Shared profile: WHICH instrument paid, and whose it was.
    *
@@ -961,4 +965,17 @@ export const demoDocument = (profileId: string, now: number, today: string): Pro
     },
     meta: { updatedAt: now, schemaVersion: SCHEMA_VERSION }
   };
+};
+
+/** Etiquetas desde lo que alguien escribe: separadas por comas o «#»,
+ *  minúsculas, sin espacios de sobra, sin repetir, hasta 8 de 24 letras. */
+export const normalizeTags = (raw: string | readonly string[] | undefined): string[] => {
+  const parts = typeof raw === "string" ? raw.split(/[,#]/) : [...(raw ?? [])];
+  const out: string[] = [];
+  for (const part of parts) {
+    const tag = part.toLocaleLowerCase("es-PE").replace(/\s+/g, " ").trim().slice(0, 24);
+    if (tag && !out.includes(tag)) out.push(tag);
+    if (out.length === 8) break;
+  }
+  return out;
 };

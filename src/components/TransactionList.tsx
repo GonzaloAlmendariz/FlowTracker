@@ -153,7 +153,8 @@ export function TransactionList({ transactions, categories, emptyAction, emptyLa
                     (transaction.installmentCount ?? 0) >= 2 && <span key="cuotas" className="pay-badge">{transaction.installmentCount} cuotas</span>,
                     transaction.extraordinary && <span key="extra" className="pay-badge extra">Extraordinario</span>,
                     transaction.refund && <span key="refund" className="pay-badge refund">Reembolso</span>,
-                    transaction.reimbursable && <span key="recv" className="pay-badge receivable">Me lo deben</span>
+                    transaction.reimbursable && <span key="recv" className="pay-badge receivable">Me lo deben</span>,
+                    ...(transaction.tags ?? []).map((tag) => <span key={`tag-${tag}`} className="pay-badge tag">#{tag}</span>)
                   ].filter(Boolean).map((part, index) => (
                     /* El espacio va FUERA del trozo: es ahí donde la línea puede
                        partirse, y el texto que lee el lector de pantalla sigue

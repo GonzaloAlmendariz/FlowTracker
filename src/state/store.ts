@@ -8,6 +8,7 @@
 import {
   SCHEMA_VERSION,
   demoDocument,
+  normalizeTags,
   seedDocument,
   type Account,
   type Category,
@@ -1191,6 +1192,24 @@ export class FlowStore {
       return null;
     }
     return this.commit({ ...doc, movements }) ? { changed, skipped } : null;
+  }
+
+  /** Añade UNA etiqueta a varios movimientos. No toca el hecho —monto, fecha,
+   *  categoría—, así que ni la casa ni un reparto lo impiden. */
+  tagMovements(ids: string[], rawTag: string): { changed: number; skipped: number } | null {
+    const [tag] = normalizeTags(rawTag);
+    if (!tag) { this.reject("Escribe la etiqueta."); return null; }
+    const doc = this.snapshot.document;
+    const wanted = new Set(ids);
+    const stamp = now();
+    let changed = 0;
+    const movements = doc.movements.map((m) => {
+      if (!wanted.has(m.id) || m.deletedAt != null || m.tags?.includes(tag)) return m;
+      changed += 1;
+      return { ...m, tags: normalizeTags([...(m.tags ?? []), tag]), updatedAt: stamp };
+    });
+    if (changed === 0) { this.reject("Ya tenían esa etiqueta."); return null; }
+    return this.commit({ ...doc, movements }) ? { changed, skipped: ids.length - changed } : null;
   }
 
   removeMovements(ids: string[]): { changed: number; skipped: number } | null {

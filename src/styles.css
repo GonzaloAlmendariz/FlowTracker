@@ -6018,6 +6018,9 @@ html[data-text-zoom="high"] .dialog-actions > span { grid-column: 1; }
 .bulk-bar > strong { font: 640 var(--text-body) var(--font-display); font-variant-numeric: tabular-nums; }
 .bulk-bar-field { min-width: calc(var(--space-10) * 3); }
 .bulk-bar-confirm { display: inline-flex; gap: var(--space-2); }
+.bulk-bar-tag { display: inline-flex; gap: var(--space-2); }
+.bulk-bar-tag input { width: calc(var(--space-10) * 2); min-height: var(--space-8); padding: 0 var(--space-3); border: 1px solid var(--color-line-subtle); border-radius: var(--radius-control); background: var(--color-surface-canvas); color: var(--color-ink-primary); font: var(--text-foot) var(--font-body); }
+.pay-badge.tag { padding: 0 var(--space-1); border-radius: var(--radius-control); background: color-mix(in srgb, var(--color-accent-olive) 12%, transparent); color: var(--color-ink-primary); }
 .transaction-row.selectable { cursor: pointer; }
 .transaction-row.is-selected { background: color-mix(in srgb, var(--color-accent-olive) 9%, transparent); }
 .transaction-select { display: flex; justify-content: center; }

@@ -37,7 +37,7 @@ const parseAmount = (value: string): number | null => {
   return value.trim() !== "" && Number.isFinite(n) && n >= 0 ? n : null;
 };
 
-export function MovementsView({ tab, transactions, allTransactions, categories, onAdd, onEdit, onDelete, onBulkRecategorize, onBulkDelete, searchRequest = 0, shared = false }: {
+export function MovementsView({ tab, transactions, allTransactions, categories, onAdd, onEdit, onDelete, onBulkRecategorize, onBulkDelete, onBulkTag, searchRequest = 0, shared = false }: {
   tab: string;
   /** Los del ciclo elegido. */
   transactions: DisplayTx[];
@@ -50,6 +50,7 @@ export function MovementsView({ tab, transactions, allTransactions, categories, 
   /** Edición de varios: devuelven si se hizo algo; el aviso (con «Deshacer») lo da quien llama. */
   onBulkRecategorize?: (ids: string[], categoryId: string) => boolean;
   onBulkDelete?: (ids: string[]) => boolean;
+  onBulkTag?: (ids: string[], tag: string) => boolean;
   searchRequest?: number;
   shared?: boolean;
 }) {
@@ -66,13 +67,15 @@ export function MovementsView({ tab, transactions, allTransactions, categories, 
   const [maxAmount, setMaxAmount] = useState("");
   const [fromDate, setFromDate] = useState("");
   const [toDate, setToDate] = useState("");
+  const [tagFilter, setTagFilter] = useState("");
+  const [bulkTag, setBulkTag] = useState("");
   const [selecting, setSelecting] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(() => new Set());
   const [confirmBulkDelete, setConfirmBulkDelete] = useState(false);
   const q = normalize(query);
   const min = parseAmount(minAmount);
   const max = parseAmount(maxAmount);
-  const fineFilters = [categoryFilter, min != null, max != null, fromDate, toDate].filter(Boolean).length;
+  const fineFilters = [categoryFilter, min != null, max != null, fromDate, toDate, tagFilter].filter(Boolean).length;
   const history = scope === "todo" && allTransactions != null;
   const pool = history ? allTransactions : transactions;
 
@@ -97,10 +100,18 @@ export function MovementsView({ tab, transactions, allTransactions, categories, 
       if (max != null && tx.amount > max) return false;
       if (fromDate && compareISO(tx.date, fromDate) < 0) return false;
       if (toDate && compareISO(tx.date, toDate) > 0) return false;
+      if (tagFilter && !tx.tags?.includes(tagFilter)) return false;
       if (!q) return true;
-      return normalize([tx.description, names.get(tx.categoryId), tx.householdLabel, tx.paymentLabel, tx.mediumLabel, tx.date, tx.amount.toFixed(2)].filter(Boolean).join(" ")).includes(q);
+      return normalize([tx.description, names.get(tx.categoryId), tx.householdLabel, tx.paymentLabel, tx.mediumLabel, tx.date, tx.amount.toFixed(2), ...(tx.tags ?? []).map((tag) => `#${tag}`)].filter(Boolean).join(" ")).includes(q);
     });
-  }, [ofType, categories, source, q, categoryFilter, min, max, fromDate, toDate]);
+  }, [ofType, categories, source, q, categoryFilter, min, max, fromDate, toDate, tagFilter]);
+  /* Las etiquetas que existen en el alcance elegido: un filtro por una etiqueta
+     que no aparece en ninguna fila sería un control muerto. */
+  const tagOptions = useMemo(() => {
+    const seen = new Map<string, number>();
+    for (const tx of ofType) for (const tag of tx.tags ?? []) seen.set(tag, (seen.get(tag) ?? 0) + 1);
+    return [...seen.entries()].sort((a, b) => b[1] - a[1]).map(([tag]) => ({ value: tag, label: `#${tag}` }));
+  }, [ofType]);
   const shown = history && visible.length > HISTORY_ROW_CAP ? visible.slice(0, HISTORY_ROW_CAP) : visible;
   const filtering = Boolean(q || source || fineFilters);
   const categoryOptions = useMemo(() => [
@@ -124,7 +135,7 @@ export function MovementsView({ tab, transactions, allTransactions, categories, 
   const stopSelecting = () => { setSelecting(false); setSelected(new Set()); setConfirmBulkDelete(false); };
   const expenseCategoryOptions = useMemo(() => categories.filter((c) => !c.isIncome).map((c) => ({ value: c.id, label: c.emoji ? `${c.emoji} ${c.name}` : c.name })), [categories]);
   const canBulk = Boolean(onBulkRecategorize || onBulkDelete);
-  const clearFine = () => { setCategoryFilter(""); setMinAmount(""); setMaxAmount(""); setFromDate(""); setToDate(""); };
+  const clearFine = () => { setCategoryFilter(""); setMinAmount(""); setMaxAmount(""); setFromDate(""); setToDate(""); setTagFilter(""); };
 
   useEffect(() => {
     if (searchRequest <= 0) return;
@@ -177,6 +188,12 @@ export function MovementsView({ tab, transactions, allTransactions, categories, 
                 <span>Categoría</span>
                 <Select value={categoryFilter || "all"} onChange={(value) => setCategoryFilter(value === "all" ? "" : value)} ariaLabel="Categoría" options={categoryOptions} />
               </label>
+              {(tagOptions.length > 0 || tagFilter) && (
+                <label className="field">
+                  <span>Etiqueta</span>
+                  <Select value={tagFilter || "all"} onChange={(value) => setTagFilter(value === "all" ? "" : value)} ariaLabel="Etiqueta" options={[{ value: "all", label: "Todas las etiquetas" }, ...tagOptions]} />
+                </label>
+              )}
               <label className="field">
                 <span>Monto desde</span>
                 <input inputMode="decimal" value={minAmount} placeholder="0.00" onChange={(event) => setMinAmount(event.target.value)} />
@@ -215,6 +232,12 @@ export function MovementsView({ tab, transactions, allTransactions, categories, 
                   <Select value="" onChange={(categoryId) => { if (selected.size && onBulkRecategorize([...selected], categoryId)) stopSelecting(); }}
                     ariaLabel="Cambiar la categoría de los elegidos" placeholder="Cambiar categoría a…" options={expenseCategoryOptions} />
                 </div>
+              )}
+              {onBulkTag && (
+                <form className="bulk-bar-tag" onSubmit={(event) => { event.preventDefault(); if (selected.size && bulkTag.trim() && onBulkTag([...selected], bulkTag)) { setBulkTag(""); stopSelecting(); } }}>
+                  <input value={bulkTag} maxLength={24} placeholder="Etiqueta" aria-label="Etiqueta para los elegidos" onChange={(event) => setBulkTag(event.target.value)} />
+                  <button type="submit" className="button-secondary" disabled={!selected.size || !bulkTag.trim()}>Etiquetar</button>
+                </form>
               )}
               {onBulkDelete && (confirmBulkDelete
                 ? (
