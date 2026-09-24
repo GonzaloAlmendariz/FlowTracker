@@ -6,7 +6,7 @@
 import { useState } from "react";
 import { remindersEnabled, remindersSupported, setRemindersEnabled } from "../lib/reminders";
 import { IconRecurring } from "../visual-kit/icons";
-import { SettingRow, Toggle } from "./ProductPrimitives";
+import { SettingRow, Toggle } from "../visual-kit/components";
 
 export function RemindersSetting({ onChanged, disabled = false }: { onChanged?: () => void; disabled?: boolean }) {
   const supported = remindersSupported();

@@ -18,10 +18,10 @@ import {
   IconWallet, IconHousingCategory, IconExport, IconSearch, IconPhone
 } from "./visual-kit/icons";
 import { Home, HomeSummary, PlanBudget, MovementsView, NavDrawer, FloatingAdd, RecurrencesView, type TouchBarItem, type DrawerItem } from "./visual-kit/components";
-import { CategoryRulesPanel } from "./components/CategoryRules";
-import { AssetsPanel } from "./components/Assets";
+import { CategoryRulesPanel } from "./routes/CategoryRules";
+import { AssetsPanel } from "./routes/Assets";
 import { buildReminders, syncReminders } from "./lib/reminders";
-import { useAttachedIds } from "./components/AttachmentField";
+import { useAttachedIds } from "./state/useAttachedIds";
 import { addAttachment } from "./data/attachments";
 import { ExportSheet, memberNames, AccountReadings, BudgetReadings, CalendarReadings, DebtReadings, GoalReadings, MovementReadings, useReadingContext } from "./visual-kit/components";
 const Gallery = lazy(() => import("./visual-kit/gallery").then((m) => ({ default: m.Gallery })));
@@ -101,11 +101,11 @@ import { AVISO_EVENT, peekAviso, publishAviso, takeAviso, takeInvitationToken } 
 import { reminderItems, reminderMessage } from "./lib/dueReminder";
 import { usePersonalSync } from "./sync/personal/usePersonalSync";
 import { MobileCapture } from "./sync/personal/surfaces";
-import { type MovementType, type Totals } from "./components/appShared";
-import { Household } from "./components/HouseholdRoute";
-import { Overview } from "./components/OverviewRoute";
-import { SettingsView } from "./components/SettingsView";
-import { LabDataTools } from "./components/LabDataTools";
+import { type MovementType, type Totals } from "./routes/appShared";
+import { Household } from "./routes/HouseholdRoute";
+import { Overview } from "./routes/OverviewRoute";
+import { SettingsView } from "./routes/SettingsView";
+import { LabDataTools } from "./routes/LabDataTools";
 
 
 const routeIcons: Record<RouteId, typeof IconOverview> = {
