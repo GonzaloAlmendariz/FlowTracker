@@ -1183,7 +1183,11 @@ html[data-text-zoom="high"] .ov-calendar.is-expanded .ov-cal-inspector { grid-co
 .category-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--space-2); }.category-grid button { position: relative; min-height: var(--kit-module-row-height); padding: var(--space-2) var(--space-1); border: 1px solid var(--color-line-subtle); background: var(--color-surface-canvas); display: grid; justify-items: center; align-content: center; gap: var(--space-1); font-size: var(--text-micro); cursor: pointer; }
 @media (hover: hover) and (pointer: fine) {
   .category-grid button:hover { border-color: var(--color-accent-olive); }
-}.category-grid button.selected { border: 2px solid var(--color-accent-olive); background: var(--color-surface-olive-tint); }.category-icon { width: var(--control-height); height: var(--control-height); display: grid; place-items: center; }.category-icon svg { width: var(--kit-icon-md); stroke-width: 1.75; }.category-check { position: absolute; top: var(--space-1); right: var(--space-1); color: var(--color-accent-olive); }
+}.category-grid button.selected { border: 2px solid var(--color-accent-olive); background: var(--color-surface-olive-tint); }.category-icon { width: var(--control-height); height: var(--control-height); display: grid; place-items: center; }.category-icon svg { width: var(--kit-icon-md); stroke-width: 1.75; }
+/* El emoji de una subcategoría heredaba el tamaño del rótulo del botón (11 px)
+   y se veía chico y pálido junto al de la categoría (15 px) y a los íconos
+   dibujados (18 px). Va al tamaño del ícono. */
+.category-icon > span[aria-hidden="true"] { font-size: var(--kit-icon-md); line-height: 1; }.category-check { position: absolute; top: var(--space-1); right: var(--space-1); color: var(--color-accent-olive); }
 .expense-taxonomy-field { display: grid; gap: var(--space-3); }
 .expense-taxonomy-field > legend { margin-bottom: 0; }
 .taxonomy-level { min-width: 0; display: grid; gap: var(--space-2); }
@@ -3909,7 +3913,9 @@ html[data-motion="off"] .ring-value { transition: none; }
 .select-option[data-state="checked"] { font-weight: 600; }
 .select-option[data-disabled] { opacity: .45; pointer-events: none; }
 .select-check { position: absolute; right: var(--space-2); display: inline-flex; align-items: center; color: var(--color-accent-primary); }
-.select-emoji { line-height: 1; }
+/* El emoji y el nombre viven en el MISMO span de Radix (ItemText), así que
+   el `gap` de `.select-value` no los separaba: «🏦Cuenta sueldo». */
+.select-emoji { line-height: 1; margin-inline-end: .4em; }
 .select-group-label { padding: var(--space-2) var(--space-2) var(--space-1); font: 600 var(--text-micro) var(--font-display); text-transform: uppercase; letter-spacing: .05em; color: var(--color-ink-muted); }
 html[data-motion="off"] .select-button > svg { transition: none; }
 
