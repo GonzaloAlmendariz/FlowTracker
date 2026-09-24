@@ -202,8 +202,11 @@ export function FinancialCalendar({ doc, monthKey, expanded = false }: { doc: Pr
               onFocus={() => { setFocusDay(iso); setSelectedDay(iso); }}
               onClick={() => setSelectedDay(iso)}
               onKeyDown={(event) => onDayKeyDown(event, iso)}
-              onMouseEnter={() => setHover(iso)}
-              onMouseLeave={() => setHover(null)}
+              /* Sólo el ratón «pasa por encima». En el teléfono el toque emulaba
+                 un mouseenter que dejaba el día encendido y le ganaba al
+                 seleccionado en el inspector. */
+              onPointerEnter={(event) => { if (event.pointerType === "mouse") setHover(iso); }}
+              onPointerLeave={(event) => { if (event.pointerType === "mouse") setHover(null); }}
             >{contents}</button>
           );
         })}

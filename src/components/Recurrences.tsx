@@ -95,6 +95,12 @@ export function RecurrencesView({ doc, type }: { doc: ProfileDocument; type: Rec
           if (store.postRecurrence({ ruleId, date: due.dueOn, amountMinor: minor })) return undefined;
           return store.getSnapshot().notice?.message ?? "No se pudo registrar el gasto.";
         }}
+        onSkip={(ruleId) => {
+          const due = dues.find((candidate) => candidate.ruleId === ruleId);
+          if (!due) return "Ese vencimiento ya no está en la lista.";
+          if (store.skipRecurrence({ ruleId, date: due.dueOn })) return undefined;
+          return store.getSnapshot().notice?.message ?? "No se pudo omitir esa fecha.";
+        }}
         rows={dues.map((due) => {
           const rule = rules.find((candidate) => candidate.id === due.ruleId);
           const currency = (rule && ruleCurrency(doc, rule)) ?? "PEN";
@@ -105,7 +111,7 @@ export function RecurrencesView({ doc, type }: { doc: ProfileDocument; type: Rec
             amountDraft: (due.amountMinor / 100).toFixed(2),
             postable: Boolean(rule?.categoryId && rule?.paymentMethod),
             whenLabel: due.overdue
-              ? `venció el ${dayMonth(due.dueOn)} y no hay nada registrado`
+              ? `atrasado: venció el ${dayMonth(due.dueOn)} y no hay nada registrado${due.missedCount > 1 ? ` · ${due.missedCount} fechas sin confirmar` : ""}`
               : due.daysAway === 0 ? "vence hoy" : due.daysAway === 1 ? "vence mañana" : `vence en ${due.daysAway} días · ${dayMonth(due.dueOn)}`,
             overdue: due.overdue
           };

@@ -4,7 +4,7 @@ import { Command } from "cmdk";
 import { NAVIGATION, type RouteId } from "../navigation";
 import {
   IconOverview, IconBalance, IconDebt, IconPlan, IconTransactions, IconInflow, IconOutflow,
-  IconReports, IconSettings, IconSearch, IconKit, IconHousingCategory
+  IconReports, IconSettings, IconSearch, IconKit, IconHousingCategory, IconExport
 } from "../visual-kit/icons";
 
 export type CommandRoute = RouteId;
@@ -44,10 +44,11 @@ interface Props {
   onNavigate: (route: CommandRoute) => void;
   onAdd: (type: "income" | "expense") => void;
   onSearch: () => void;
+  onExport?: () => void;
   onOpenKit: () => void;
 }
 
-export function CommandPalette({ open, onOpenChange, onNavigate, onAdd, onSearch, onOpenKit }: Props) {
+export function CommandPalette({ open, onOpenChange, onNavigate, onAdd, onSearch, onExport, onOpenKit }: Props) {
   const run = (fn: () => void) => { onOpenChange(false); fn(); };
   return (
     <Command.Dialog
@@ -81,9 +82,12 @@ export function CommandPalette({ open, onOpenChange, onNavigate, onAdd, onSearch
           <Command.Item value="Añadir gasto nuevo" className="cmdk-item" onSelect={() => run(() => onAdd("expense"))}>
             <IconOutflow size={16} aria-hidden="true" /><span>Añadir gasto</span>
           </Command.Item>
-          <Command.Item value="Buscar gasto compra" className="cmdk-item" onSelect={() => run(onSearch)}>
-            <IconSearch size={16} aria-hidden="true" /><span>Buscar gastos</span>
+          <Command.Item value="Buscar movimiento gasto ingreso compra" className="cmdk-item" onSelect={() => run(onSearch)}>
+            <IconSearch size={16} aria-hidden="true" /><span>Buscar movimientos</span>
           </Command.Item>
+          {onExport && <Command.Item value="Exportar CSV del ciclo descargar reporte" className="cmdk-item" onSelect={() => run(onExport)}>
+            <IconExport size={16} aria-hidden="true" /><span>Exportar CSV del ciclo</span>
+          </Command.Item>}
           <Command.Item value="Abrir Kit Visual biblioteca componentes diseño revisar" className="cmdk-item" onSelect={() => run(onOpenKit)}>
             <IconKit size={16} aria-hidden="true" /><span>Abrir Kit Visual</span>
           </Command.Item>

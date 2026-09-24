@@ -833,6 +833,7 @@ html[data-text-zoom="high"] .ov-calendar.is-expanded .ov-cal-inspector { grid-co
 .transaction-copy span { color: var(--color-ink-muted); font-size: var(--text-micro); }
 .transaction-copy em { color: var(--color-accent-olive); font-style: normal; }
 .transaction-copy .tx-split { color: var(--color-ink-subtle); font-variant-numeric: tabular-nums; }
+.transaction-copy .tx-meta-item { white-space: nowrap; }
 .signed-amount { font: 600 var(--text-note) var(--font-display); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .signed-amount.income { color: var(--color-data-income); }.signed-amount.expense { color: var(--color-data-outflow); }
 .row-action { width: var(--space-7); height: var(--space-7); border-color: transparent; background: transparent; }
@@ -859,6 +860,10 @@ html[data-text-zoom="high"] .ov-calendar.is-expanded .ov-cal-inspector { grid-co
 .donut-wrap:has(.chart-tt) .donut-total { opacity: 0; }
 .donut-total span { max-width: calc(var(--space-9) + var(--space-8)); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--color-ink-muted); font: var(--text-micro) var(--font-display); text-transform: uppercase; letter-spacing: .1em; }
 .donut-total strong { font: 600 var(--text-section) var(--font-display); letter-spacing: -.03em; }
+.donut-total strong[data-size="m"] { font-size: var(--text-note); }
+.donut-total strong[data-size="s"] { font-size: var(--text-foot); letter-spacing: -.02em; }
+/* Una porción de dona es un área: su clave es un cuadrado, no una raya. */
+.donut-legend-button .legend-line { width: 10px; height: 10px; border-radius: 3px; }
 .donut-total small { color: var(--color-ink-muted); font: 600 var(--text-micro) var(--font-data);  font-variant-numeric: tabular-nums;}
 .donut-sector { transition: opacity var(--motion-fast) var(--ease-out); }
 .chart-legend { margin: 0; padding: 0; list-style: none; display: grid; }
@@ -1182,7 +1187,11 @@ html[data-text-zoom="high"] .ov-calendar.is-expanded .ov-cal-inspector { grid-co
 .category-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--space-2); }.category-grid button { position: relative; min-height: var(--kit-module-row-height); padding: var(--space-2) var(--space-1); border: 1px solid var(--color-line-subtle); background: var(--color-surface-canvas); display: grid; justify-items: center; align-content: center; gap: var(--space-1); font-size: var(--text-micro); cursor: pointer; }
 @media (hover: hover) and (pointer: fine) {
   .category-grid button:hover { border-color: var(--color-accent-olive); }
-}.category-grid button.selected { border: 2px solid var(--color-accent-olive); background: var(--color-surface-olive-tint); }.category-icon { width: var(--control-height); height: var(--control-height); display: grid; place-items: center; }.category-icon svg { width: var(--kit-icon-md); stroke-width: 1.75; }.category-check { position: absolute; top: var(--space-1); right: var(--space-1); color: var(--color-accent-olive); }
+}.category-grid button.selected { border: 2px solid var(--color-accent-olive); background: var(--color-surface-olive-tint); }.category-icon { width: var(--control-height); height: var(--control-height); display: grid; place-items: center; }.category-icon svg { width: var(--kit-icon-md); stroke-width: 1.75; }
+/* El emoji de una subcategoría heredaba el tamaño del rótulo del botón (11 px)
+   y se veía chico y pálido junto al de la categoría (15 px) y a los íconos
+   dibujados (18 px). Va al tamaño del ícono. */
+.category-icon > span[aria-hidden="true"] { font-size: var(--kit-icon-md); line-height: 1; }.category-check { position: absolute; top: var(--space-1); right: var(--space-1); color: var(--color-accent-olive); }
 .expense-taxonomy-field { display: grid; gap: var(--space-3); }
 .expense-taxonomy-field > legend { margin-bottom: 0; }
 .taxonomy-level { min-width: 0; display: grid; gap: var(--space-2); }
@@ -2374,7 +2383,7 @@ button svg,
   .period-pill.current { max-width: 100%; padding-inline: var(--space-3); white-space: nowrap; }
   /* La lupa abría la paleta, cuyo trabajo en el teléfono era saltar a una
      sección. Con los destinos a la vista en esta misma barra ya no es un atajo:
-     es un botón que le roba sitio a lo que sustituye. Buscar gastos sigue en
+     es un botón que le roba sitio a lo que sustituye. Buscar movimientos sigue en
      Gastos › Movimientos, con su propio campo. */
   /* Sin rayas divisorias: separar con aire en vez de con líneas. Una raya
      vertical dentro de una cápsula la parte en trozos; el espacio hace el mismo
@@ -2485,6 +2494,11 @@ button svg,
 @media (max-width: 520px) {
   .compact-subtabs { scroll-padding-inline: var(--space-2); }
   .overview-grid { gap: var(--space-3); }
+  /* Título y selector de mes comparten fila sólo si caben. «Movimientos» con
+     «Septiembre 2026» pedía 411 px en un teléfono de 390: la flecha del mes
+     siguiente quedaba cortada y sólo el `overflow: clip` lo escondía. Con
+     `wrap` el selector baja a su propia línea, alineado a la derecha. */
+  .page-intro { flex-wrap: wrap; row-gap: var(--space-2); }
   .page-intro .month-selector { width: auto; max-width: 58vw; margin-left: auto; font-size: inherit; }
   .page-intro .month-step { flex: 0 0 var(--control-height); width: var(--control-height); }
   .page-intro .month-label { min-width: 0; max-width: 34vw; padding-inline: var(--space-2); }
@@ -2518,7 +2532,14 @@ button svg,
      2026-09-20: «Tus tarjetas» a 131 px de su cabecera a 390, y a 20 px a
      1280. */
   .panel-head:not(#x) { align-items: stretch; flex-direction: column; }
-  .panel-actions {
+  /* Clase doble y no `:not(#x)`: hace falta ganarle a la regla base
+     (`.panel-actions { display: flex }`, 1100 líneas más abajo — un `@media`
+     no añade especificidad y esta regla NUNCA se aplicaba) pero seguir
+     perdiendo contra `.movements-view .panel-actions { display: none }`.
+     Sin ella, a 320 px los tres botones de la cuenta en Ajustes no cabían:
+     la fila se salía por la derecha y arrastraba el texto, cortado por la
+     izquierda. */
+  .panel-actions.panel-actions {
     width: 100%;
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(calc(var(--kit-field-track-sm) - var(--space-4)), 1fr));
@@ -3896,7 +3917,9 @@ html[data-motion="off"] .ring-value { transition: none; }
 .select-option[data-state="checked"] { font-weight: 600; }
 .select-option[data-disabled] { opacity: .45; pointer-events: none; }
 .select-check { position: absolute; right: var(--space-2); display: inline-flex; align-items: center; color: var(--color-accent-primary); }
-.select-emoji { line-height: 1; }
+/* El emoji y el nombre viven en el MISMO span de Radix (ItemText), así que
+   el `gap` de `.select-value` no los separaba: «🏦Cuenta sueldo». */
+.select-emoji { line-height: 1; margin-inline-end: .4em; }
 .select-group-label { padding: var(--space-2) var(--space-2) var(--space-1); font: 600 var(--text-micro) var(--font-display); text-transform: uppercase; letter-spacing: .05em; color: var(--color-ink-muted); }
 html[data-motion="off"] .select-button > svg { transition: none; }
 
@@ -4130,7 +4153,12 @@ html[data-motion="off"] .select-button > svg { transition: none; }
 .chart-legendbar { display: flex; gap: var(--space-4); font: 600 var(--text-foot) var(--font-display); color: var(--color-ink-muted); }
 .chart-series-controls { display: flex; flex-wrap: wrap; gap: var(--space-1); }
 .chart-legendbar .lg { display: inline-flex; align-items: center; gap: var(--space-2); }
+.recharts-cartesian-axis-tick-value { font-variant-numeric: tabular-nums; }
 .chart-legendbar .lg::before { content: ""; width: var(--space-3); height: var(--stroke-signature); border-radius: var(--radius-round); }
+/* La clave dice la forma de la marca (skill dataviz): una serie en barras se
+   nombra con un cuadrado de extremo redondeado, una en línea con una raya.
+   Antes todas llevaban raya y «Tienes/Debes» parecían líneas. */
+.chart-legendbar .lg.is-bar::before { width: 10px; height: 10px; border-radius: 3px; }
 .chart-legend-toggle { min-height: var(--kit-touch-target); padding: 0 var(--space-2); border: 1px solid transparent; border-radius: var(--radius-round); background: transparent; color: inherit; font: inherit; cursor: pointer; transition: color var(--motion-fast), background var(--motion-fast), border-color var(--motion-fast), opacity var(--motion-fast); }
 @media (hover: hover) and (pointer: fine) {
   .chart-legend-toggle:hover:not(:disabled) { color: var(--color-ink-primary); background: var(--color-surface-mist); }
@@ -4166,6 +4194,13 @@ html[data-motion="off"] .select-button > svg { transition: none; }
 .pressure-row > strong { display: grid; place-items: center; color: var(--color-ink-muted); font: 700 var(--text-micro) var(--font-data);  font-variant-numeric: tabular-nums;}
 .pressure-row > span { min-width: 0; min-height: var(--control-height); display: grid; place-items: center; padding: var(--space-1); border: 1px solid color-mix(in srgb, var(--color-data-outflow) 15%, var(--color-line-subtle)); border-radius: var(--radius-control); background: color-mix(in srgb, var(--color-data-outflow) var(--pressure-mix), var(--color-surface-mist)); color: var(--color-ink-primary); font: 600 var(--text-micro) var(--font-data); font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; }
 .pressure-row > span[data-refund="true"] { border-style: dashed; background: var(--color-surface-mist); color: var(--color-data-income); }
+/* Mapa de calor sin marco (skill dataviz: el hueco separa, no un borde): 33 de
+   35 celdas vacías con borde, fondo y un «·» cada una ahogaban las dos que
+   importan. Una celda sin movimientos es el paso más claro de la rampa, sin
+   borde ni texto; la que tiene gasto conserva su intensidad. La devolución
+   sigue con borde discontinuo: ahí el borde significa algo. */
+.pressure-row > span:not([data-refund]) { border-color: transparent; }
+.pressure-row > span[data-empty] { background: color-mix(in srgb, var(--color-ink-primary) 4%, var(--color-surface-paper)); }
 .pressure-legend { display: flex; align-items: center; justify-content: flex-end; gap: var(--space-1); color: var(--color-ink-muted); font: var(--text-micro) var(--font-display); }
 .pressure-legend i { width: var(--space-4); height: var(--space-3); border-radius: var(--space-1); background: color-mix(in srgb, var(--color-data-outflow) calc(12% + var(--legend-step, 0%)), var(--color-surface-mist)); }
 .pressure-legend i:nth-of-type(2) { --legend-step: 18%; }
@@ -4234,7 +4269,10 @@ html[data-motion="off"] .select-button > svg { transition: none; }
 .pattern-hour-body { display: grid; align-content: start; gap: var(--space-5); }
 .pattern-hour-body .hour-heatmap { padding: var(--space-4); border-radius: var(--radius-card); background: var(--color-surface-mist); }
 @media (max-width: 720px) {
-  .trend-range { width: 100%; }
+  /* Cada opción con su ancho natural: en tercios iguales «Ciclo mensual» se
+     partía en dos renglones dentro de su píldora. */
+  .trend-range { width: 100%; display: flex; }
+  .trend-range button { flex: 1 1 auto; white-space: nowrap; padding-inline: var(--space-2); }
   .trend-insights { grid-template-columns: 1fr; }
   .trend-insights article + article { border-left: 0; border-top: 1px solid var(--color-line-subtle); }
   .trend-detail-row { gap: var(--space-2); padding-inline: var(--space-3); }
@@ -5644,6 +5682,10 @@ html[data-text-zoom="high"] .dialog-actions > span { grid-column: 1; }
      que entrar en la primera pantalla. */
   .domain-kpis { grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr)); gap: var(--space-2); }
   .domain-kpis .kpi-tile { padding: var(--space-3); }
+  /* Tres casillas en dos columnas dejaban la tercera sola, a media anchura,
+     con un hueco al lado (Plan › Fijos a 390). La primera —la cifra de la
+     ruta— toma la fila entera y las otras dos comparten la de abajo. */
+  .domain-kpis:has(> :nth-child(3):last-child) > :first-child { grid-column: 1 / -1; }
 
   /* Y la de CUATRO casillas también, que se escapaba por especificidad.
      `.domain-kpis:has(> :nth-child(4))` vale (0,2,0) y la regla de arriba
@@ -6064,6 +6106,11 @@ html[data-text-zoom="high"] .dialog-actions > span { grid-column: 1; }
     overflow-x: auto;
     scrollbar-width: none;
   }
+  /* Ajustes limita su franja a la rejilla de escritorio con
+     `width: min(100%, …)`; en el teléfono ese 100 % es el ancho del contenido
+     y la franja, corrida -16 px como todas, terminaba 32 px antes del borde
+     derecho (358 de 390). Aquí mide como las demás. */
+  :root[data-theme] .app-shell[data-domain="settings"] .main-content > .compact-subtabs { width: auto; display: flex; }
   :root[data-theme] .main-content > .compact-subtabs button {
     position: relative;
     flex: 0 0 auto;
@@ -6222,8 +6269,13 @@ html[data-text-zoom="high"] .dialog-actions > span { grid-column: 1; }
 }
 .ov-cal-day.has-spend::before { inset: 2px; width: auto; border-radius: var(--radius-control); background: var(--color-data-outflow); opacity: calc(var(--day-intensity) * .2); }
 .ov-cal-day.strong::before { width: auto; opacity: .26; }
-.ov-cal-day.is-hover,
-.ov-cal-day:not(.muted):hover { border: 0; background: color-mix(in srgb, var(--color-ink-primary) 5%, transparent); box-shadow: none; transform: none; }
+/* Sólo con puntero fino: en el teléfono el toque dejaba el día «encendido»
+   hasta tocar otra cosa (el `is-hover` lo pone un mouseenter que el toque
+   también dispara). */
+@media (hover: hover) and (pointer: fine) {
+  .ov-cal-day.is-hover,
+  .ov-cal-day:not(.muted):hover { border: 0; background: color-mix(in srgb, var(--color-ink-primary) 5%, transparent); box-shadow: none; transform: none; }
+}
 .ov-cal-day.future:not(.selected) { background: transparent; color: var(--color-ink-muted); }
 .ov-cal-day.today, .ov-cal-day.selected { border: 0; background: transparent; box-shadow: none; }
 .ov-cal-day.muted { opacity: .3; }
@@ -6307,6 +6359,39 @@ html[data-text-zoom="high"] .dialog-actions > span { grid-column: 1; }
   .summary-stats strong { font-size: var(--text-body); }
   .scope-chips { margin-inline: calc(-1 * var(--space-4)); padding-inline: var(--space-4); }
 }
+/* El piso de 312 px de los paneles de ruta existe para la ventana FIJA de
+   escritorio, donde una región encogida se colapsaba y sus paneles se
+   pintaban encima. En el teléfono la página se desplaza entera y ese piso
+   sólo dejaba huecos: el grupo «Finanzas» sin subcategorías medía 312 px con
+   una línea de texto, y «Otros», con una fila, igual. Aquí el panel mide lo
+   que lleva. Declarada después de la regla base, que tiene la misma
+   especificidad. */
+@media (max-width: 760px) {
+  .domain-view > .domain-cols > .domain-panel,
+  .domain-view > .domain-panel { min-height: 0; }
+}
+/* Harmony §V3.17.4: en el teléfono un bloque lleva `--space-4` de margen
+   interior (en escritorio `--space-5`). Cada dominio fijaba el suyo —cabecera
+   a 20 px y cuerpo a 12, 16, 20 o 24 según la pantalla—, así que en Deudas e
+   Inicio › Gasto el texto no caía bajo su título (20 vs 24) y las tarjetas de
+   crédito, cuatro cajas adentro, dejaban 256 px para las cifras y partían
+   «DEUDA TOTAL EN / PEN». El orden región > objeto > fila se conserva: 16 >
+   12 de la tarjeta. `.app-shell` + `:not(.pad-0)` le ganan a
+   `.app-shell[data-domain] .panel-body`, declarada antes. */
+@media (max-width: 520px) {
+  .app-shell .domain-panel > .panel-head,
+  .app-shell .domain-panel > .panel-body:not(.pad-0) { padding-inline: var(--space-4); }
+}
+/* En el teléfono, Tienes · Debes · Neto van en filas: en tres columnas de
+   ~100 px «S/ 24,264.90» no cabía y `overflow-wrap: anywhere` la partía en
+   «S/ 24,264.9» + «0», que se lee como otra cifra. En fila, la etiqueta a la
+   izquierda y el monto entero a la derecha, sin partirse nunca. */
+@media (max-width: 520px) {
+  .summary-stats { grid-template-columns: minmax(0, 1fr); gap: var(--space-2); }
+  .summary-stats > div { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); }
+  .summary-stats > div + div { padding-top: var(--space-2); border-top: 1px solid var(--color-line-subtle); }
+  .summary-stats strong { font-size: var(--text-section); white-space: nowrap; overflow-wrap: normal; }
+}
 
 /* Distintivo del banco: iniciales sobre el color de la tarjeta. */
 .issuer-badge { width: var(--space-8); height: calc(var(--space-6) + 2px); display: grid; place-items: center; border-radius: 6px; background: linear-gradient(135deg, color-mix(in srgb, white 18%, var(--badge-bg)), var(--badge-bg)); color: var(--badge-on); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-ink-primary) 10%, transparent); font: 750 var(--text-foot) var(--font-display); letter-spacing: .02em; }
@@ -6350,7 +6435,12 @@ html[data-text-zoom="high"] .dialog-actions > span { grid-column: 1; }
 .detail-body form > .button-secondary, .detail-body form .category-edit-actions { order: 2; }
 
 /* Plan › Presupuesto: el bloque del ciclo y la lista por grupo. */
-.plan-budget { display: grid; gap: var(--space-4); }
+/* Sin encogerse: el cuerpo de la página es una columna flex que desplaza, y
+   con `flex-shrink: 1` la vista se aplastaba a la altura del marco (678 px a
+   1280×800). Cada grupo —con overflow hidden— quedaba en su mínimo de 312 px:
+   «Esenciales» mostraba 2 de sus 4 categorías y las lecturas de abajo se
+   montaban sobre los grupos 3 a 5 y se comían sus clics. */
+.plan-budget { display: grid; gap: var(--space-4); flex-shrink: 0; }
 .plan-group { border-left: var(--stroke-signature) solid var(--group-hue, var(--color-line-subtle)); }
 .plan-group-head { width: 100%; display: grid; grid-template-columns: minmax(0, 1fr) auto; row-gap: var(--space-2); align-items: center; padding: var(--space-4) var(--space-5); border: 0; border-bottom: 1px solid var(--color-line-subtle); background: transparent; color: var(--color-ink-primary); text-align: start; font: inherit; cursor: pointer; }
 .plan-group-name { display: inline-flex; align-items: center; gap: var(--space-2); font: 640 var(--text-section) var(--font-display); }
@@ -6374,7 +6464,7 @@ html[data-text-zoom="high"] .dialog-actions > span { grid-column: 1; }
 .credit-card-head { grid-template-columns: var(--space-8) minmax(0, 1fr) auto; }
 .credit-card-head > .account-figures { grid-column: 1 / -1; justify-items: start; text-align: start; }
 .card-menu-button { width: var(--kit-touch-target); height: var(--kit-touch-target); display: grid; place-items: center; align-self: start; border: 0; border-radius: var(--radius-round); background: transparent; color: var(--color-ink-muted); cursor: pointer; }
-.card-menu-button:hover { background: color-mix(in srgb, var(--color-ink-primary) 6%, transparent); color: var(--color-ink-primary); }
+@media (hover: hover) and (pointer: fine) { .card-menu-button:hover { background: color-mix(in srgb, var(--color-ink-primary) 6%, transparent); color: var(--color-ink-primary); } }
 .credit-card-foot { display: grid; }
 .credit-pay { width: 100%; min-height: var(--kit-touch-target); justify-content: center; }
 .credit-trend { display: grid; gap: var(--space-1); margin-top: var(--space-3); }
@@ -6454,7 +6544,7 @@ html[data-text-zoom="high"] .dialog-actions > span { grid-column: 1; }
 .nav-drawer .drawer-row strong { font-size: var(--text-body); }
 .nav-drawer-foot { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
 .nav-drawer-theme { margin-right: var(--space-5); padding: 2px; display: grid; grid-auto-flow: column; gap: 2px; border: 1px solid var(--color-line-subtle); border-radius: var(--radius-round); }
-.nav-drawer-theme button { min-height: var(--space-8); padding: 0 var(--space-3); border: 0; border-radius: var(--radius-round); background: transparent; color: var(--color-ink-muted); font: 600 var(--text-foot) var(--font-display); cursor: pointer; }
+.nav-drawer-theme button { min-height: var(--kit-touch-target); padding: 0 var(--space-3); border: 0; border-radius: var(--radius-round); background: transparent; color: var(--color-ink-muted); font: 600 var(--text-foot) var(--font-display); cursor: pointer; }
 .nav-drawer-theme button.is-on { background: var(--color-surface-olive-tint); color: var(--color-ink-primary); }
 
 /* ---- Barra inferior de borde a borde (Gonzalo, 2026-09-22) ------------------------
@@ -6487,10 +6577,12 @@ html[data-text-zoom="high"] .dialog-actions > span { grid-column: 1; }
 .readings { display: grid; gap: var(--space-6); margin-top: var(--space-6); }
 .readings-group { display: grid; gap: var(--space-3); }
 .readings-heading { margin: 0; padding: 0 var(--space-1); font: 650 var(--text-section)/1.2 var(--font-display); letter-spacing: -.01em; color: var(--color-ink-primary); }
+.readings-estimate { margin: calc(var(--space-1) * -1) 0 0; padding: 0 var(--space-1); color: var(--color-ink-muted); font-size: var(--text-foot); }
 .readings-grid { display: grid; gap: var(--space-4); grid-template-columns: minmax(0, 1fr); }
 .readings-grid > .domain-panel { min-height: 0; }
 .reading-panel .panel-body { display: grid; gap: var(--space-2); }
 .reading-panel .chart-note { margin: 0; }
+.chart-note-action { display: flex; align-items: center; }
 .reading-panel .panel-actions, .reading-panel .trend-range { margin-left: auto; }
 .reading-events { margin-top: var(--space-2); }
 .reading-event { cursor: default; grid-template-columns: var(--kit-data-rail) minmax(0, 1fr) auto; }
@@ -6502,12 +6594,16 @@ html[data-text-zoom="high"] .dialog-actions > span { grid-column: 1; }
   .readings-grid > .reading-wide { grid-column: 1 / -1; }
 }
 
-/* Menos aire al final (Gonzalo, 2026-09-22: «demasiado margen»). Con la barra
-   de borde a borde, la reserva ya no suma la cápsula flotante ni su hueco: la
-   barra, medio botón + y un respiro. El + puede rozar la esquina del último
-   panel, que es aire, no contenido. */
+/* Menos aire al final (Gonzalo, 2026-09-22: «demasiado margen»), pero sin
+   romper su propia condición de identidad: «el botón flotante no tapa la
+   última fila de ninguna ruta». Con medio «+» de reserva (108 px) el botón
+   SÍ tapaba contenido —medido el 23-sep con la demo a 390×844: la cuenta
+   «Ahorros dólares» en Inicio › Resumen, un botón, y el pie de Movimientos ›
+   Todos—. La reserva es ahora la mínima que lo despeja, con la MISMA suma que
+   coloca al «+» (`.floating-add { bottom }`) más su alto y un respiro de
+   8 px: 148 px, menos que los 156 de antes del 22-sep. */
 @media (max-width: 760px) {
-  :root { --kit-touch-reserve: calc(var(--kit-touch-nav-height) + (var(--kit-fab-size) / 2) + var(--space-4) + env(safe-area-inset-bottom)); }
+  :root { --kit-touch-reserve: calc(max(var(--space-2), env(safe-area-inset-bottom)) + var(--kit-touch-nav-height) + var(--space-3) + var(--kit-fab-size) + var(--space-2)); }
   .reading-panel > .panel-body { padding: var(--space-2) var(--space-4) var(--space-4); }
 }
 .income-vs-expense .panel-heading, .reading-panel .panel-head { flex-wrap: wrap; row-gap: var(--space-2); }
@@ -6526,7 +6622,7 @@ html[data-text-zoom="high"] .dialog-actions > span { grid-column: 1; }
 .diverging-legend .is-in::before { background: var(--color-data-income); }
 .diverging-legend .is-out::before { background: var(--color-data-outflow); }
 .diverging-legend .is-net::before { width: 8px; height: 8px; border-radius: 50%; background: var(--color-ink-primary); }
-.diverging-svg { width: 100%; height: auto; display: block; overflow: visible; }
+.diverging-svg { width: 100%; height: 196px; display: block; overflow: visible; }
 .diverging-hit { fill: transparent; }
 .diverging-col { cursor: pointer; }
 .diverging-col.is-selected .diverging-hit { fill: color-mix(in srgb, var(--color-ink-primary) 6%, transparent); }
@@ -6537,10 +6633,12 @@ html[data-text-zoom="high"] .dialog-actions > span { grid-column: 1; }
 @keyframes diverging-grow { from { transform: scaleY(0); } to { transform: scaleY(1); } }
 @media (prefers-reduced-motion: reduce) { .diverging-bar { animation: none; } }
 .diverging-zero { stroke: var(--color-ink-muted); stroke-width: 1; opacity: .6; }
-.diverging-net { fill: none; stroke: var(--color-ink-primary); stroke-width: 1.5; stroke-dasharray: 3 4; opacity: .75; }
-.diverging-dot { fill: var(--color-surface-paper); stroke: var(--color-ink-primary); stroke-width: 1.8; }
+.diverging-net { fill: none; stroke: var(--color-ink-primary); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; opacity: .7; }
+/* Punto relleno con anillo del color de la superficie (skill dataviz): se lee
+   encima de la barra y de la línea sin trazarle un borde oscuro. */
+.diverging-dot { fill: var(--color-ink-primary); stroke: var(--color-surface-paper); stroke-width: 2; }
 .diverging-dot.is-selected { fill: var(--color-ink-primary); }
-.diverging-value { fill: var(--color-ink-muted); font: 600 9px var(--font-data, var(--font-body)); font-variant-numeric: tabular-nums; }
+.diverging-value { fill: var(--color-ink-muted); font: 600 var(--text-foot) var(--font-data, var(--font-body)); font-variant-numeric: tabular-nums; }
 .diverging-label { fill: var(--color-ink-muted); font: 600 10px var(--font-display); }
 .diverging-col.is-selected .diverging-label { fill: var(--color-ink-primary); }
 .diverging-picker { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--space-1); }
@@ -6715,3 +6813,50 @@ html[data-text-zoom="high"] .dialog-actions > span { grid-column: 1; }
    de borde a borde es para las filas de filtros que se deslizan. */
 .panel-form .scope-chips { margin-inline: 0; padding-inline: 2px; }
 .panel-form .scope-chips.rule-when { padding: 0; }
+
+/* Fila de meta en el teléfono. La rejilla de `.category-plan-row` sólo sabe
+   colocar anillo, texto, barra, cifra y UN botón; la meta trae además el
+   ritmo y TRES acciones, que caían en la columna de 44 px del botón: el
+   nombre se partía palabra por palabra («Fondo / de / emergencia») y los
+   tres botones quedaban apilados en vertical (Plan › Metas a 390). Aquí la
+   fila se reparte en renglones: anillo + nombre a todo el ancho, barra con su
+   cifra al lado, ritmo y las
+   acciones en línea al pie, alineadas con el texto. */
+.goal-row-actions { display: flex; gap: var(--space-1); justify-content: flex-end; }
+/* En escritorio igual: las tres acciones iban a la columna de 32 px pensada
+   para UN botón, desbordaban hacia la izquierda y quedaban cortadas contra el
+   borde del panel. Cada pieza tiene su pista declarada. */
+.category-plan-row.goal-row { grid-template-columns: var(--space-8) minmax(0, 1.4fr) minmax(0, 1fr) auto auto; row-gap: var(--space-1); padding-block: var(--space-4); }
+.category-plan-row.goal-row > .goal-ring { grid-column: 1; grid-row: 1 / span 2; align-self: start; }
+.category-plan-row.goal-row > div:nth-child(2) { grid-column: 2; grid-row: 1; }
+.category-plan-row.goal-row > .budget-track { grid-column: 3; grid-row: 1; margin: 0; }
+.category-plan-row.goal-row > strong { grid-column: 4; grid-row: 1; }
+.category-plan-row.goal-row > .goal-row-actions { grid-column: 5; grid-row: 1; }
+.category-plan-row.goal-row > .goal-pace { grid-column: 2 / -1; grid-row: 2; }
+@media (max-width: 760px) {
+  .category-plan-row.goal-row { grid-template-columns: var(--space-8) minmax(0, 1fr) auto; row-gap: var(--space-2); }
+  .category-plan-row.goal-row > .goal-ring { grid-column: 1; grid-row: 1; }
+  .category-plan-row.goal-row > div:nth-child(2) { grid-column: 2 / -1; grid-row: 1; }
+  .category-plan-row.goal-row > .budget-track { grid-column: 2; grid-row: 2; margin: 0; }
+  .category-plan-row.goal-row > strong { grid-column: 3; grid-row: 2; }
+  .category-plan-row.goal-row > .goal-pace { grid-column: 2 / -1; grid-row: 3; }
+  .category-plan-row.goal-row > .goal-row-actions { grid-column: 2 / -1; grid-row: 4; justify-content: flex-start; }
+}
+
+/* Ajustes en el teléfono. La sección de papel conservaba 24 px de margen
+   interior mientras el panel de al lado ya iba a --space-4 (Harmony §V3.17.4):
+   dos bordes de texto distintos en la misma columna. Y las filas de ajuste no
+   tenían aire vertical: al partirse el título en dos renglones («Tipo de cambio
+   / manual») el texto tocaba los filetes de arriba y de abajo. */
+@media (max-width: 760px) {
+  .paper-section.route-surface { padding: var(--space-4); }
+  .setting-row { padding-block: var(--space-3); }
+}
+/* El filete de la última fila caía justo encima del borde de la sección:
+   dos líneas paralelas a 16 px, la de abajo sin nada que separar. */
+.settings-section > .setting-row:last-child { border-bottom: 0; }
+
+/* Ajustes, mismo aplastamiento que Plan › Presupuesto: la sección de papel
+   (overflow hidden) se encogía para caber en el marco y cortaba 25 px de
+   «Reglas del perfil» a 1280×800 con la demo. Crece, no se encoge. */
+.settings-grid, .settings-main > .paper-section { flex-shrink: 0; }

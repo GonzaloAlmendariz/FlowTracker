@@ -94,19 +94,36 @@ const enter = async (page, hash) => {
 {
   const { context, page } = await open(390);
   await enter(page, "#inicio/tarjetas");
-  const switcher = await page.evaluate((min) => {
-    // Acotado a la barra superior a propósito: el riel lateral tiene OTRO botón
-    // con la misma etiqueta y, oculto, mide 0x0. Medirlo a él daba un fallo que
-    // no era del producto sino de esta sonda.
-    const node = [...document.querySelectorAll(".topbar button")].find((b) => (b.getAttribute("aria-label") || "").startsWith("Cambiar espacio financiero"));
-    if (!node) return { present: false };
-    const rect = node.getBoundingClientRect();
-    const after = getComputedStyle(node, "::after");
-    const crece = after.content && after.content !== "none" ? Math.max(0, -parseFloat(after.insetBlockStart || "0") || 0) : 0;
-    const width = rect.width + crece * 2, height = rect.height + crece * 2;
-    return { present: true, pintado: `${Math.round(rect.width)}x${Math.round(rect.height)}`, width: Math.round(width), height: Math.round(height), big: width >= min && height >= min };
-  }, TOUCH_MIN);
-  record("phone-space-switcher", switcher.present && switcher.big, switcher);
+  /* Identidad 4.1.0: la puerta vive en el AVATAR de la barra superior, que
+     abre el panel con el cambio de espacio arriba («Ver todos los espacios»).
+     Antes era un botón «Cambiar espacio financiero» en la misma barra. */
+  const avatar = page.locator(".topbar .profile-avatar-button").first();
+  const puerta = await avatar.evaluate((node, min) => {
+    const r = node.getBoundingClientRect();
+    return { nombre: node.getAttribute("aria-label"), pintado: `${Math.round(r.width)}x${Math.round(r.height)}`, big: r.width >= min && r.height >= min };
+  }, TOUCH_MIN).catch(() => ({ present: false }));
+  let espacios = { present: false };
+  if (puerta.nombre) {
+    await avatar.click();
+    const verEspacios = page.getByRole("button", { name: "Ver todos los espacios" });
+    await verEspacios.waitFor();
+    espacios = await verEspacios.evaluate((node, min) => { const r = node.getBoundingClientRect(); return { present: true, alto: Math.round(r.height), big: r.height >= min, arriba: r.top < innerHeight / 3 }; }, TOUCH_MIN);
+  }
+  const switcher = { puerta, espacios };
+  record("phone-space-switcher", /Espacio activo/.test(puerta.nombre ?? "") && puerta.big && espacios.present && espacios.big && espacios.arriba, switcher);
+
+  // Con el panel abierto: todo control responde a 44 px (los botones de tema
+  // medían 40), y cualquier cambio de ruta lo cierra —con el «atrás» del
+  // navegador el panel se quedaba encima de la pantalla nueva, comiéndose
+  // cada toque—.
+  const chicos = await page.evaluate((min) => [...document.querySelectorAll(".nav-drawer-layer.is-open button, .nav-drawer-layer.is-open a")]
+    .filter((n) => n.getBoundingClientRect().height > 0 && n.getBoundingClientRect().height < min)
+    .map((n) => `${(n.getAttribute("aria-label") ?? n.textContent.trim()).slice(0, 24)}:${Math.round(n.getBoundingClientRect().height)}`), TOUCH_MIN);
+  record("phone-drawer-touch-targets", puerta.nombre != null && chicos.length === 0, { chicos });
+  await page.evaluate(() => { location.hash = "#movimientos/todos"; });
+  await page.waitForTimeout(400);
+  const sigueAbierto = await page.evaluate(() => Boolean(document.querySelector(".nav-drawer-layer.is-open")));
+  record("phone-drawer-closes-on-route-change", puerta.nombre != null && !sigueAbierto, { sigueAbierto });
   await context.close();
 }
 
@@ -234,57 +251,70 @@ for (const width of PHONES) {
   await context.close();
 }
 
-// 5 · Toda ruta de primer nivel está EN la barra, sin nada detrás de un nombre,
-//     y lo que no cabe se alcanza arrastrando. Identidad 3.3.0: el deslizamiento
-//     es el dueño del desbordamiento. Antes de la barra el número era cero; con
-//     un «Más» eran cuatro a la vista y cinco escondidas.
+// 5 · Navegación del teléfono, identidad 4.1.0
+//     (decision-drawer-and-floating-add-2026-09-22). Reemplaza a la barra
+//     deslizable de la 3.3/3.5, donde toda ruta iba en la barra superior: ahora
+//     la barra de abajo lleva los CUATRO destinos diarios como íconos, y lo
+//     ocasional vive en el panel que sale del avatar. Lo que se protege es lo
+//     mismo: ninguna ruta queda inalcanzable ni detrás de un nombre vago, el
+//     destino activo se ve, y las pestañas no ocupan la pantalla.
 {
   const { context, page } = await open(390);
-  await enter(page, "#inicio/tarjetas");
+  await enter(page, "#plan/presupuesto");
   const bar = page.getByRole("navigation", { name: "Navegación del teléfono" });
-  const direct = await bar.locator('a[href^="#"]').evaluateAll((nodes) => nodes.map((node) => node.getAttribute("href")));
-  // Lo que el riel ofrecería en este mismo perfil es la vara de medir.
-  const expected = await page.evaluate(() => [...document.querySelectorAll(".sidebar-primary-nav a, .sidebar-settings-nav a")]
-    .map((node) => node.getAttribute("href")?.split("/")[0]).filter(Boolean));
-  const reachable = new Set(direct.map((href) => href.split("/")[0]));
-  const missing = expected.filter((href) => !reachable.has(href));
-  const escondidas = await bar.locator("button").count();
-  record("phone-every-route-in-the-bar", missing.length === 0 && escondidas === 0,
-    { direct, missing, controlesQueEsconden: escondidas, expected });
+  const barra = await bar.evaluate((node) => ({
+    enlaces: [...node.querySelectorAll('a[href^="#"]')].map((a) => ({ href: a.getAttribute("href"), nombre: a.getAttribute("aria-label") ?? a.textContent.trim() })),
+    botones: node.querySelectorAll("button").length,
+    abajo: Math.round(node.getBoundingClientRect().bottom) >= innerHeight - 40,
+    posicion: getComputedStyle(node).position
+  }));
+  // Este script entra en La casa: su barra es SHARED_BAR (src/navigation.ts),
+  // Casa · Movimientos · Plan · Aportes. La de un perfil personal sería
+  // Inicio · Movimientos · Plan · Deudas.
+  record("phone-bar-four-daily-destinations",
+    ["Casa|Movimientos|Plan|Aportes", "Inicio|Movimientos|Plan|Deudas"].includes(barra.enlaces.map((e) => e.nombre).join("|"))
+      && barra.botones === 0 && barra.abajo && barra.posicion === "fixed",
+    barra);
 
-  // Identidad 3.5.0: los destinos viven en el hueco de la barra superior, que
-  // era un vacío; el pulgar se queda con los subgrupos, que es lo que de verdad
-  // se cambia dentro de una tarea.
-  const dondeViven = await page.evaluate(() => {
-    const nav = document.querySelector(".bottom-nav");
-    return { enLaSuperior: Boolean(nav?.closest(".topbar")), posicion: nav ? getComputedStyle(nav).position : null };
+  // Condición de la identidad: el activo se distingue por FORMA —indicador y
+  // trazo lleno—, nunca sólo por color. Movimientos existe en los dos perfiles.
+  await enter(page, "#movimientos/todos");
+  const forma = await bar.evaluate((node) => {
+    const cur = node.querySelector('a[aria-current="page"]');
+    const otro = [...node.querySelectorAll("a")].find((a) => a !== cur);
+    if (!cur || !otro) return { activo: false };
+    const rasgos = (el) => ({ indicador: getComputedStyle(el, "::before").content !== "none", trazo: getComputedStyle(el.querySelector("svg") ?? el).strokeWidth });
+    return { activo: cur.getAttribute("href"), actual: rasgos(cur), otro: rasgos(otro) };
   });
-  record("phone-destinations-live-in-the-topbar", dondeViven.enLaSuperior && dondeViven.posicion === "static", dondeViven);
+  record("phone-active-destination-by-shape",
+    forma.activo === "#movimientos/todos" && forma.actual.indicador && !forma.otro.indicador && forma.actual.trazo !== forma.otro.trazo,
+    forma);
 
-  // Se desliza de verdad, y el borde cuenta que continúa.
-  const fila = await bar.evaluate((node) => {
-    const style = getComputedStyle(node);
-    return { desborda: node.scrollWidth > node.clientWidth + 2, overflowX: style.overflowX,
-      velo: style.maskImage !== "none" || style.webkitMaskImage !== "none", snap: style.scrollSnapType };
-  });
-  record("phone-touch-bar-scrolls", fila.desborda && /auto|scroll/.test(fila.overflowX) && fila.velo, fila);
+  // Toda ruta que el riel de escritorio ofrece se alcanza en el teléfono: en la
+  // barra o en el panel del avatar, con su nombre a la vista.
+  const rutasDelRiel = await page.evaluate(() => [...document.querySelectorAll(".sidebar-primary-nav a, .sidebar-settings-nav a")]
+    .map((a) => a.getAttribute("href")?.split("/")[0]).filter(Boolean));
+  await page.getByRole("button", { name: /^Abrir menú/ }).click();
+  const panel = page.getByRole("navigation", { name: "Más secciones" });
+  await panel.waitFor();
+  const enPanel = await panel.evaluate((node) => [...node.querySelectorAll('a[href^="#"]')].map((a) => a.getAttribute("href").split("/")[0]));
+  const alcanzables = new Set([...barra.enlaces.map((e) => e.href.split("/")[0]), ...enPanel]);
+  const ajustes = page.getByRole("button", { name: /^Ajustes/ }).or(page.getByRole("link", { name: /^Ajustes/ })).last();
+  const hayAjustes = await ajustes.count() > 0;
+  if (hayAjustes) {
+    await ajustes.click();
+    await page.waitForTimeout(300);
+    if (/#settings/.test(page.url())) alcanzables.add("#settings");
+  }
+  const faltan = rutasDelRiel.filter((ruta) => !alcanzables.has(ruta));
+  record("phone-every-route-reachable", rutasDelRiel.length >= 5 && faltan.length === 0,
+    { rutasDelRiel, alcanzables: [...alcanzables], faltan, hayAjustes });
 
-  // Y se abre mostrando dónde estás, no un tramo cualquiera.
-  await page.goto(`${baseUrl}/#settings/apariencia`, { waitUntil: "networkidle" });
-  await page.waitForTimeout(350);
-  const activa = await page.evaluate(() => {
-    const nav = document.querySelector(".bottom-nav");
-    const current = nav?.querySelector("a.current");
-    if (!nav || !current) return { visible: false };
-    const n = nav.getBoundingClientRect(); const c = current.getBoundingClientRect();
-    return { visible: c.left >= n.left - 1 && c.right <= n.right + 1, etiqueta: current.textContent.trim() };
-  });
-  record("phone-active-destination-in-view", activa.visible, activa);
-
-  // Los subgrupos, en la zona del pulgar: una fila que se desliza, no un bloque
-  // dentro del contenido que empujaba la primera cifra fuera de la pantalla.
-  await page.goto(`${baseUrl}/#analisis/indicadores`, { waitUntil: "networkidle" });
-  await page.waitForTimeout(350);
+  // Las pestañas de una ruta: arriba, pegadas bajo la barra de vidrio
+  // (Gonzalo, 22-sep: «barras semitransparentes glass que se mantengan al
+  // inicio», pestañas centradas), sin íconos —los íconos son de los
+  // destinos— y sin comerse la pantalla.
+  await enter(page, "#plan/presupuesto");
   const sub = await page.evaluate(() => {
     const tabs = document.querySelector(".main-content > .compact-subtabs");
     if (!tabs) return { hay: false };
@@ -292,24 +322,19 @@ for (const width of PHONES) {
     const rect = tabs.getBoundingClientRect();
     const conIcono = [...tabs.querySelectorAll("button svg")].filter((svg) => getComputedStyle(svg).display !== "none").length;
     return { hay: true, conIcono, centrado: style.justifyContent.includes("center"), alto: Math.round(rect.height),
-      porcentajeDePantalla: Math.round((rect.height / innerHeight) * 100),
-      abajo: Math.round(rect.bottom) >= innerHeight - 1, fijo: style.position === "fixed",
-      desliza: tabs.scrollWidth > tabs.clientWidth + 2 || tabs.children.length > 0,
-      overflowX: style.overflowX };
+      porcentajeDePantalla: Math.round((rect.height / innerHeight) * 100), arriba: rect.top < innerHeight / 3,
+      pegado: style.position === "sticky", overflowX: style.overflowX };
   });
-  record("phone-subtabs-in-the-thumb-zone",
-    sub.hay && sub.abajo && sub.fijo && /auto|scroll/.test(sub.overflowX) && sub.porcentajeDePantalla <= 12
-    // Regla del dueño del producto: los iconos son de los destinos; los
-    // subgrupos van sin icono y centrados.
-    && sub.conIcono === 0 && sub.centrado, sub);
+  record("phone-subtabs-stick-under-the-topbar",
+    sub.hay && sub.arriba && sub.pegado && /auto|scroll/.test(sub.overflowX) && sub.porcentajeDePantalla <= 8
+      && sub.conIcono === 0 && sub.centrado, sub);
 
-  // Y no aparecen donde no hay ninguno: una barra vacía es una barra que miente.
-  await page.goto(`${baseUrl}/#hogar/resumen`, { waitUntil: "networkidle" });
-  await page.waitForTimeout(300);
-  const conTabs = await page.evaluate(() => document.querySelectorAll(".main-content > .compact-subtabs button").length);
-  /* Hogar tiene CINCO pestañas desde el 2026-09-22: el plan del ciclo salió de
-     dentro de Acuerdos a la suya, por pedido suyo. */
-  record("phone-subtabs-only-when-there-are-any", conTabs === 5, { enHogar: conTabs });
+  // Y no aparecen donde no hay ninguna pestaña que elegir: una fila vacía miente.
+  // Movimientos declara tres pestañas en src/navigation.ts —Todos, Gastos,
+  // Ingresos— y la casa no las recorta (SHARED_NAVIGATION).
+  await enter(page, "#movimientos/todos");
+  const pestañas = await page.evaluate(() => document.querySelectorAll(".main-content > .compact-subtabs button").length);
+  record("phone-subtabs-match-the-route", pestañas === 3, { movimientos: pestañas, esperadas: 3 });
   await context.close();
 }
 
@@ -480,21 +505,24 @@ for (const ancho of [390, 600]) {
   await page.waitForTimeout(500);
   await page.getByRole("button", { name: /Nuevo perfil/ }).click();
   await page.waitForTimeout(350);
+  /* Hoy «Nuevo perfil» abre una hoja a pantalla completa (DetailSheet): no
+     es un portal flotante que el teclado pueda empujar, y el campo queda en
+     la mitad de arriba, por encima de donde sube el teclado. */
   const alta = await page.evaluate(() => {
-    const f = document.querySelector(".profile-create-popover");
+    const f = document.querySelector(".detail-sheet");
     if (!f) return { ausente: true };
     const r = f.getBoundingClientRect();
     const campo = f.querySelector("input");
     const cr = campo?.getBoundingClientRect();
     return {
-      enLinea: f.classList.contains("is-inline"),
+      enHoja: true,
       enPortalFlotante: Boolean(f.closest("[data-radix-popper-content-wrapper]")),
       cabeEntero: r.top >= 0 && r.left >= -1 && r.right <= innerWidth + 1,
-      campoAlcanzable: Boolean(cr && cr.top >= 0 && cr.bottom <= innerHeight)
+      campoArriba: Boolean(cr && cr.top >= 0 && cr.bottom <= innerHeight / 2)
     };
   });
   record("phone-profile-create-is-inline",
-    alta.enLinea === true && alta.enPortalFlotante === false && alta.cabeEntero && alta.campoAlcanzable, alta);
+    alta.enHoja === true && alta.enPortalFlotante === false && alta.cabeEntero && alta.campoArriba, alta);
   await context.close();
 }
 
@@ -715,7 +743,7 @@ for (const tema of ["light", "dark"]) {
      recortada o con márgenes». Medido en el diálogo de movimiento, que es
      donde escribe: la descripción a 15 px y los `select` a 13. */
   await enter(page, "#gastos/movimientos");
-  await page.getByRole("button", { name: /Añadir gasto/ }).click();
+  await page.getByRole("button", { name: "Añadir movimiento" }).click(); // en el teléfono el «+» flotante reemplaza a «Añadir gasto»
   await page.waitForTimeout(500);
   const campos = await page.evaluate(() => [...document.querySelectorAll("input, select, textarea, [contenteditable='true']")]
     .filter((n) => n.getBoundingClientRect().height > 0)

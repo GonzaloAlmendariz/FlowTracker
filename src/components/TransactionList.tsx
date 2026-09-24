@@ -1,4 +1,4 @@
-import { useState, type CSSProperties } from "react";
+import { Fragment, useState, type CSSProperties } from "react";
 import { IconAdd, IconDelete, IconEdit, IconHousingCategory, IconIncomeCategory, IconNoResults, IconRecurring, IconTransactions, IconVariable } from "../visual-kit/icons";
 import { dateLabel, type DisplayCategory, type DisplayTx } from "../state/display";
 import { formatMoney } from "../data/money";
@@ -44,9 +44,12 @@ export function TransactionList({ transactions, categories, emptyAction, emptyLa
     }
     setPendingDeleteId(null);
     window.requestAnimationFrame(() => {
-      const target = document.getElementById("transaction-search")
-        ?? (neighbor ? document.getElementById(`edit-${neighbor.id}`) : null)
+      /* Primero la fila vecina: quien borra sigue en el mismo punto de la
+         lista. La búsqueda iba antes y, desde que Movimientos la tiene
+         siempre, el foco saltaba arriba del todo después de cada borrado. */
+      const target = (neighbor ? document.getElementById(`edit-${neighbor.id}`) : null)
         ?? document.querySelector<HTMLElement>(".empty-state .button-primary")
+        ?? document.getElementById("transaction-search")
         ?? document.querySelector<HTMLElement>(".add-command");
       target?.focus();
     });
@@ -126,20 +129,30 @@ export function TransactionList({ transactions, categories, emptyAction, emptyLa
               </span>
               <div className="transaction-copy">
                 <strong>{transaction.description}</strong>
-                <span>
-                  <span className="tx-category">{household ? transaction.householdLabel : splitParts ? `Repartido en ${splitParts.length} categorías` : category?.name}</span>
-                  {household && <> · <span className="pay-badge household">Para la casa</span></>}
-                  {transaction.behavior && <> · <em>{transaction.behavior === "fixed" ? "Fijo" : "Variable"}</em></>}
-                  {transaction.paymentLabel && <> · <span className="pay-badge">{paymentPrefix}{transaction.paymentLabel}</span></>}
-                  {distinctMedium && <> · <span className="pay-badge medium">{distinctMedium}</span></>}
-                  {/* Una compra en cuotas lo dice donde se registra. El plan ya viajaba
-                      hasta `DisplayTx` y ninguna fila lo pintaba: la lavadora de la casa
-                      en doce se leía «Crédito · Visa · S/ 1,800.00», idéntica a un cargo
-                      único, y había que irse a Crédito › Compromisos para saberlo. */}
-                  {(transaction.installmentCount ?? 0) >= 2 && <> · <span className="pay-badge">{transaction.installmentCount} cuotas</span></>}
-                  {transaction.extraordinary && <> · <span className="pay-badge extra">Extraordinario</span></>}
-                  {transaction.refund && <> · <span className="pay-badge refund">Reembolso</span></>}
-                  {transaction.reimbursable && <> · <span className="pay-badge receivable">Me lo deben</span></>}
+                {/* Cada dato va con su «·» delante en un solo trozo que no se parte:
+                    con los puntos sueltos entre spans, el teléfono cortaba la línea
+                    justo después del punto y lo dejaba colgando («Variable ·»). */}
+                <span className="tx-meta">
+                  {[
+                    <span key="cat" className="tx-category">{household ? transaction.householdLabel : splitParts ? `Repartido en ${splitParts.length} categorías` : category?.name}</span>,
+                    household && <span key="casa" className="pay-badge household">Para la casa</span>,
+                    transaction.behavior && <em key="beh">{transaction.behavior === "fixed" ? "Fijo" : "Variable"}</em>,
+                    transaction.paymentLabel && <span key="pay" className="pay-badge">{paymentPrefix}{transaction.paymentLabel}</span>,
+                    distinctMedium && <span key="med" className="pay-badge medium">{distinctMedium}</span>,
+                    /* Una compra en cuotas lo dice donde se registra. El plan ya viajaba
+                       hasta `DisplayTx` y ninguna fila lo pintaba: la lavadora de la casa
+                       en doce se leía «Crédito · Visa · S/ 1,800.00», idéntica a un cargo
+                       único, y había que irse a Crédito › Compromisos para saberlo. */
+                    (transaction.installmentCount ?? 0) >= 2 && <span key="cuotas" className="pay-badge">{transaction.installmentCount} cuotas</span>,
+                    transaction.extraordinary && <span key="extra" className="pay-badge extra">Extraordinario</span>,
+                    transaction.refund && <span key="refund" className="pay-badge refund">Reembolso</span>,
+                    transaction.reimbursable && <span key="recv" className="pay-badge receivable">Me lo deben</span>
+                  ].filter(Boolean).map((part, index) => (
+                    /* El espacio va FUERA del trozo: es ahí donde la línea puede
+                       partirse, y el texto que lee el lector de pantalla sigue
+                       siendo «Alimentación · Variable». */
+                    <Fragment key={index}>{index > 0 && " "}<span className="tx-meta-item">{index > 0 && "· "}{part}</span></Fragment>
+                  ))}
                 </span>
                 {splitParts && <span className="tx-split">{splitParts.map((part) => `${part.name} ${part.amount}`).join(" · ")}</span>}
               </div>

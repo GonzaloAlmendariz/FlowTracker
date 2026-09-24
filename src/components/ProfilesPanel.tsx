@@ -173,13 +173,13 @@ export function ProfilesPanel({ profiles, people, activeProfileId, onCreate, onS
         {open && (
           <form className="panel-form" onSubmit={(event) => {
             event.preventDefault();
-            if (!newName.trim()) { setError("Escribe el nuevo nombre."); return; }
+            if (!newName.trim()) { setError("Escribe el nuevo nombre."); focusFirstInvalid(event.currentTarget); return; }
             if (onRename(open.id, newName.trim())) { setError(undefined); setScreen({ id: open.id, step: "detalle" }); }
             else setError("No se pudo guardar el nuevo nombre.");
           }}>
             <label className={`field ${error ? "is-error" : ""}`}>
               <span>Nombre</span>
-              <input autoFocus value={newName} onChange={(event) => { setNewName(event.target.value); setError(undefined); }} aria-invalid={Boolean(error)} aria-label={`Nuevo nombre de ${open.name}`} />
+              <input autoFocus value={newName} onChange={(event) => { setNewName(event.target.value); setError(undefined); }} aria-invalid={Boolean(error)} aria-describedby={error ? `${formId}-rename-error` : undefined} aria-label={`Nuevo nombre de ${open.name}`} />
               <FieldError id={`${formId}-rename-error`}>{error}</FieldError>
             </label>
             <button type="submit" className="button-primary">Guardar</button>
@@ -247,7 +247,7 @@ export function ProfilesPanel({ profiles, people, activeProfileId, onCreate, onS
         <form className="panel-form" onSubmit={create}>
           <label className={`field ${error ? "is-error" : ""}`}>
             <span>Nombre</span>
-            <input autoFocus value={name} onChange={(event) => { setName(event.target.value); setError(undefined); }} placeholder={kind === "shared" ? "Ej. La casa" : "Ej. Negocio"} aria-invalid={Boolean(error)} />
+            <input autoFocus value={name} onChange={(event) => { setName(event.target.value); setError(undefined); }} placeholder={kind === "shared" ? "Ej. La casa" : "Ej. Negocio"} aria-invalid={Boolean(error)} aria-describedby={error ? `${formId}-create-error` : undefined} />
             <FieldError id={`${formId}-create-error`}>{error}</FieldError>
           </label>
           <div className="scope-chips" role="radiogroup" aria-label="Tipo de perfil">

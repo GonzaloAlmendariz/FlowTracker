@@ -21,7 +21,11 @@ const record = (id, passed, evidence) => checks.push({ id, passed: Boolean(passe
  * mucho peor que el fallo que la causó. Se espera a que se cierre solo y, si
  * no, se cierra: un gate tiene que fallar UN check, no todos. */
 const sinDialogo = async () => {
-  const dialogo = page.locator('[role="dialog"]');
+  /* Por rol, no por selector: el cajón de navegación vive montado bajo
+     aria-hidden y `[role="dialog"]` lo contaba como abierto. Cada llamada
+     esperaba 8 s + Escape + 4 s, y el aviso «Gasto agregado» (5.2 s) ya se
+     había ido cuando la prueba lo buscaba. */
+  const dialogo = page.getByRole("dialog");
   await dialogo.waitFor({ state: "detached", timeout: 8000 }).catch(() => {});
   if (await dialogo.count() > 0) {
     await page.keyboard.press("Escape");
@@ -145,52 +149,60 @@ try {
   record("money-never-shows-half-a-cent", medioCentavo.length === 0,
     medioCentavo.length ? medioCentavo.slice(0, 8) : `Ninguna cifra con un solo decimal en ${RUTAS_CON_DINERO.length} rutas, con el libro completo y con un gasto de S/ 6.70.`);
 
-  await page.goto(`${baseUrl}/#inicio/tarjetas`, { waitUntil: "networkidle" });
-  const homeArchitecture = await page.evaluate(() => ({
-    route: window.location.hash,
-    carousels: document.querySelectorAll(".home-view .card-carousel").length,
-    budgets: document.querySelectorAll('.home-view .budget-pulse[aria-label="Consumo del mes"]').length,
-    recent: document.querySelectorAll('.home-view .recent-section[aria-label="Actividad reciente"]').length,
-    budgetRows: document.querySelectorAll(".home-view .budget-item").length,
-    recentRows: document.querySelectorAll(".home-view .recent-section .transaction-row").length,
-    metricBands: document.querySelectorAll(".home-view .metrics-strip").length,
-    overviewKpis: document.querySelectorAll(".home-view .overview-kpis").length,
-    selectedHomeTabs: document.querySelectorAll('[aria-label="Vistas de Inicio"] [role="tab"][aria-selected="true"]').length
-  }));
-  record("home-executive-architecture", homeArchitecture.route === "#inicio/tarjetas"
+  /* Inicio › Resumen tras el Revamp: carrusel de tarjetas y cuentas, cifras del
+     ciclo, dos lecturas (ingresos frente a gastos, patrimonio) y las listas de
+     tarjetas y cuentas. Presupuesto y actividad reciente viven en Plan y
+     Movimientos. */
+  await page.goto(`${baseUrl}/#inicio`, { waitUntil: "networkidle" });
+  await page.waitForFunction(() => !document.querySelector(".chart-loading"), null, { timeout: 8_000 }).catch(() => {});
+  const homeArchitecture = await page.evaluate(() => {
+    const titles = [...document.querySelectorAll("main .domain-panel")].map((panel) => panel.querySelector("h2, h3")?.textContent?.trim() ?? "");
+    return {
+      route: window.location.hash,
+      carousels: document.querySelectorAll("main .card-carousel").length,
+      summaryStats: document.querySelectorAll("main .summary-stats").length,
+      titles,
+      selectedHomeTabs: document.querySelectorAll('[role="tab"][aria-selected="true"]').length
+    };
+  });
+  record("home-executive-architecture", homeArchitecture.route === "#inicio/resumen"
     && homeArchitecture.carousels === 1
-    && homeArchitecture.budgets === 1
-    && homeArchitecture.recent === 1
-    && homeArchitecture.budgetRows === 3
-    && homeArchitecture.recentRows === 5
-    && homeArchitecture.metricBands === 0
-    && homeArchitecture.overviewKpis === 0
+    && homeArchitecture.summaryStats === 1
+    && ["Ingresos frente a gastos", "Evolución del patrimonio", "Tus tarjetas", "Tus cuentas"].every((title) => homeArchitecture.titles.includes(title))
     && homeArchitecture.selectedHomeTabs === 2, homeArchitecture);
-  await page.getByRole("button", { name: "Buscar gastos" }).click();
-  await page.waitForURL(/#gastos\/movimientos$/);
+  await page.getByRole("button", { name: "Buscar movimientos", exact: true }).click();
+  await page.waitForURL(/#movimientos\/todos$/);
   const search = page.locator("#transaction-search");
-  record("expense-search-focus", await search.evaluate((node) => node === document.activeElement), "La acción global abre Gastos y enfoca el buscador real.");
+  await page.waitForFunction(() => document.activeElement?.id === "transaction-search", null, { timeout: 3_000 }).catch(() => {});
+  record("expense-search-focus", await search.evaluate((node) => node === document.activeElement), "La acción global abre Movimientos y enfoca el buscador real.");
 
   await search.fill("cafe");
   await page.getByText("Café camino al trabajo", { exact: true }).waitFor();
-  const accentRows = await page.locator(".search-results .transaction-row").count();
+  // Movimientos es una sola lista (ADR-0011): el filtro recorta esa lista y el
+  // resumen dice «N de M».
+  const accentRows = await page.locator("#movements-panel .transaction-row").count();
   record(
     "expense-search-accent",
-    accentRows === 1 && await page.locator("#expense-search-summary").getByText(/^1 de /).count() === 1,
-    { rows: accentRows, summary: await page.locator("#expense-search-summary").textContent() }
+    accentRows === 1 && await page.locator("#movements-search-summary").getByText(/^1 de /).count() === 1,
+    { rows: accentRows, summary: await page.locator("#movements-search-summary").textContent() }
   );
 
   await search.fill("plin");
   await page.getByText("Taxi de regreso", { exact: true }).waitFor();
-  record("expense-search-medium", await page.locator(".search-results .transaction-row").count() === 1, "La búsqueda incluye el medio de pago, no sólo la descripción.");
+  record("expense-search-medium", await page.locator("#movements-panel .transaction-row").count() === 1, "La búsqueda incluye el medio de pago, no sólo la descripción.");
 
   await page.getByRole("button", { name: "Limpiar búsqueda" }).click();
-  record("expense-search-clear", await search.inputValue() === "" && await page.locator(".expense-group:not(.search-results)").count() === 2, "Al limpiar reaparece la organización Fijo/Flexible.");
+  const allRows = await page.locator("#movements-panel .transaction-row").count();
+  record("expense-search-clear", await search.inputValue() === "" && allRows > 1
+    && await page.locator("#movements-search-summary").getByText(/^\d+ movimientos?/).count() === 1,
+    { allRows, note: "Al limpiar vuelve la lista entera del ciclo con su resumen." });
 
   await page.getByRole("button", { name: /Añadir gasto/ }).click();
   const dialog = page.getByRole("dialog");
   const movementDescription = dialog.getByPlaceholder("Ej. mercado semanal");
   await movementDescription.evaluate((node) => { node.dataset.stabilityProbe = "mounted"; });
+  // Medir cuando la entrada terminó: a media animación la escala es 0.98.
+  await page.waitForFunction(() => { const surface = document.querySelector(".movement-dialog"); return surface && ["none", "matrix(1, 0, 0, 1, 0, 0)"].includes(getComputedStyle(surface).transform); }, null, { timeout: 3_000 }).catch(() => {});
   const movementGeometryBeforeTyping = await page.evaluate(() => {
     const surface = document.querySelector(".movement-dialog");
     const body = document.querySelector(".dialog-body");
@@ -216,12 +228,13 @@ try {
       height: rect?.height ?? -1,
       active: document.activeElement === input,
       probe: input?.getAttribute("data-stability-probe"),
-      dialogs: document.querySelectorAll('[role="dialog"]').length
+      // El cajón de navegación vive montado bajo aria-hidden: no es un diálogo abierto.
+      dialogs: [...document.querySelectorAll('[role="dialog"]')].filter((node) => !node.closest('[aria-hidden="true"], [inert]')).length
     };
   });
   record(
     "movement-dialog-typing-stability",
-    movementGeometryBeforeTyping.transform === "none"
+    ["none", "matrix(1, 0, 0, 1, 0, 0)"].includes(movementGeometryBeforeTyping.transform)
       && movementGeometryBeforeTyping.surfaceOverflow === "hidden"
       && movementGeometryBeforeTyping.bodyOverflow === "auto"
       && movementGeometryBeforeTyping.actionsBottom <= movementGeometryBeforeTyping.viewportHeight
@@ -277,10 +290,11 @@ try {
     };
     throw new Error(`No se persistió el gasto de prueba: ${JSON.stringify(debug)}`);
   }
+  await page.getByRole("status").filter({ hasText: "Gasto agregado" }).first().waitFor({ timeout: 3_000 }).catch(() => {});
   record(
     "movement-create-v3",
     createdMovements[0].kind === "expense" && createdMovements[0].amountMinor === 12345 && createdMovements[0].categoryId === "transport" && await page.getByRole("status").filter({ hasText: "Gasto agregado" }).count() === 1,
-    createdMovements[0]
+    { ...createdMovements[0], statuses: await page.getByRole("status").allTextContents() }
   );
 
   // Cuotas sin intereses: the common promo here. The quotas must add up to exactly the
@@ -449,10 +463,11 @@ try {
       && (medioMueveCuenta.sinCuenta == null || medioMueveCuenta.sinCuenta === medioMueveCuenta.conCuenta),
     medioMueveCuenta);
 
-  await page.goto(`${baseUrl}/#gastos/recurrentes`, { waitUntil: "networkidle" });
+  // Los fijos viven en Plan › Fijos; su casilla de conteo es «Gastos fijos registrados».
+  await page.goto(`${baseUrl}/#plan/fijos`, { waitUntil: "networkidle" });
   await page.waitForTimeout(500);
   const recurrentes = await page.evaluate(() => {
-    const tile = [...document.querySelectorAll(".kpi-tile")].find((t) => /Reglas activas/i.test(t.querySelector(".kpi-label")?.textContent ?? ""));
+    const tile = [...document.querySelectorAll(".kpi-tile")].find((t) => /fijos registrados|Reglas activas/i.test(t.querySelector(".kpi-label")?.textContent ?? ""));
     const cuerpo = document.querySelector(".main-content")?.innerText ?? "";
     return {
       detalle: tile?.querySelector(".kpi-detail")?.textContent?.trim(),
@@ -463,7 +478,7 @@ try {
   record("recurrences-do-not-promise-auto-posting",
     Boolean(recurrentes.detalle)
       && !/sin que las registres|solas?\b|autom[áa]tic/i.test(recurrentes.detalle)
-      && (!recurrentes.hayBotonDeRegistro || /tuyo|registrar/i.test(recurrentes.detalle)),
+      && (!recurrentes.hayBotonDeRegistro || /tuyo|registra/i.test(recurrentes.detalle)),
     recurrentes);
 
   const taxonomia = await leerTaxonomia("gastos/categorias", ".category-plan-row.taxonomy-row");
@@ -481,14 +496,17 @@ try {
      nombres reales: tenía forma de dato y era decorado. Se comprueba contra
      el documento, no contra un texto esperado — una lista inventada no puede
      casar con lo que el libro declara. */
-  await page.goto(`${baseUrl}/#ingresos/movimientos`, { waitUntil: "networkidle" });
+  /* La casilla de fuentes de ingreso se fue con la vista vieja de Ingresos
+     (Movimientos es una lista, ADR-0011). La regla sigue valiendo donde vive
+     hoy una casilla de conteo con nombres: «Metas activas» en Plan › Metas. */
+  await page.goto(`${baseUrl}/#plan/metas`, { waitUntil: "networkidle" });
   await page.waitForTimeout(300);
   const casillaFuentes = await page.evaluate(() => {
     const doc = JSON.parse(localStorage.getItem(`flowtracker.v3.profile.${JSON.parse(localStorage.getItem("flowtracker.v3.registry")).activeProfileId}`));
-    const tile = [...document.querySelectorAll(".kpi-tile")].find((t) => /Fuentes activas/i.test(t.innerText));
+    const tile = [...document.querySelectorAll(".kpi-tile")].find((t) => /Metas activas/i.test(t.innerText));
     return {
       detalle: tile?.querySelector(".kpi-detail")?.textContent?.trim(),
-      declaradas: doc.incomeSources.filter((s) => s.deletedAt == null && !s.archived).map((s) => s.name)
+      declaradas: doc.savingsGoals.filter((g) => g.deletedAt == null && !g.archived).map((g) => g.name)
     };
   });
   const trozos = (casillaFuentes.detalle ?? "").split(" · ");
@@ -606,15 +624,22 @@ try {
   record("no-singular-count-with-plural-noun", desacuerdos.length === 0,
     desacuerdos.length ? desacuerdos.slice(0, 10) : `Ninguna concordancia rota en ${RUTAS_DEL_BARRIDO.length} rutas, con el libro lleno y recortado a uno de cada.`);
 
+  /* Las casillas «Hora de mayor gasto» y «Medio principal» se fueron con la
+     vista vieja de Análisis. Hoy lo dicen los titulares de las lecturas de
+     Movimientos › Gastos, y la regla es la misma: sobre un solo gasto no se
+     afirma una concentración. Se entra por el alias viejo, que sigue llevando
+     a Movimientos › Gastos. */
   await page.goto(`${baseUrl}/#analisis/patrones-gasto`, { waitUntil: "networkidle" });
-  await page.waitForTimeout(500);
-  const leerCasillas = () => page.evaluate(() => {
-    const de = (etiqueta) => {
-      const tile = [...document.querySelectorAll(".kpi-tile")].find((t) => new RegExp(`^${etiqueta}$`, "i").test(t.querySelector(".kpi-label")?.textContent?.trim() ?? ""));
-      return { valor: tile?.querySelector(".kpi-value")?.textContent?.trim(), detalle: tile?.querySelector(".kpi-detail")?.textContent?.trim() };
-    };
-    return { hora: de("Hora de mayor gasto"), medio: de("Medio principal"), cuantos: de("Movimientos de gasto").valor };
-  });
+  const leerCasillas = async () => {
+    await page.waitForFunction(() => !document.querySelector(".chart-loading"), null, { timeout: 8_000 }).catch(() => {});
+    return page.evaluate(() => {
+      const titular = (titulo) => {
+        const panel = [...document.querySelectorAll(".domain-panel")].find((p) => p.querySelector("h2, h3")?.textContent?.trim() === titulo);
+        return panel?.querySelector(".chart-conclusion, .reading-conclusion, p")?.textContent?.trim() ?? null;
+      };
+      return { hora: titular("Gasto por franja horaria"), medio: titular("Gasto por medio de pago") };
+    });
+  };
   const conVarios = await leerCasillas();
   const claveDoc = await page.evaluate(() => "flowtracker.v3.profile." + JSON.parse(localStorage.getItem("flowtracker.v3.registry")).activeProfileId);
   const docIntacto = await page.evaluate((clave) => localStorage.getItem(clave), claveDoc);
@@ -630,15 +655,13 @@ try {
     localStorage.setItem(clave, JSON.stringify(doc));
   }, claveDoc);
   await page.reload({ waitUntil: "networkidle" });
-  await page.waitForTimeout(600);
   const conUno = await leerCasillas();
   await page.evaluate(([clave, original]) => localStorage.setItem(clave, original), [claveDoc, docIntacto]);
   await page.reload({ waitUntil: "networkidle" });
   await page.waitForTimeout(400);
   record("no-ranking-over-a-single-movement",
-    Number(conVarios.cuantos) >= 2 && conVarios.hora.valor !== "—" && conVarios.medio.valor !== "—"
-      && conUno.cuantos === "1" && conUno.hora.valor === "—" && conUno.medio.valor === "—"
-      && /un solo gasto/i.test(conUno.hora.detalle ?? "") && /un solo gasto/i.test(conUno.medio.detalle ?? ""),
+    Boolean(conVarios.hora) && Boolean(conVarios.medio) && Boolean(conUno.hora) && Boolean(conUno.medio)
+      && !/se concentra|principal|más gasto/i.test(conUno.hora) && !/principal|más gasto/i.test(conUno.medio),
     { conVarios, conUno });
 
   /* «Día de mayor gasto» dice una FECHA, no cuántas filas dibuja el gráfico.
@@ -752,8 +775,8 @@ try {
      buscando la forma ajena. */
   const mesesDeEspana = /\b(ene|abr|ago|sept?|dic)\b(?!\.)/i;
   const abreviaturasAjenas = [];
-  for (const ruta of ["inicio/calendario", "credito/resumen", "credito/compromisos", "metas",
-    "analisis/tendencias", "analisis/indicadores", "analisis/ritmo-fechas", "gastos/recurrentes"]) {
+  for (const ruta of ["inicio/calendario", "deudas/tarjetas", "deudas/cuotas", "plan/metas",
+    "movimientos/todos", "cuentas/resumen", "movimientos/gastos", "plan/fijos"]) {
     await page.goto(`${baseUrl}/#${ruta}`, { waitUntil: "networkidle" });
     await page.waitForTimeout(400);
     const hallados = await page.evaluate((patron) => {
@@ -762,7 +785,11 @@ try {
       for (const n of document.querySelectorAll(".main-content *")) {
         if (n.children.length) continue;
         const t = (n.textContent ?? "").trim();
-        if (t && t.length < 40 && re.test(t)) out.add(t.slice(0, 40));
+        /* Las marcas de eje van sin punto a propósito (ChartKit `axisLabel`,
+           rótulos compactos): «ago» ahí es «ago.» abreviado, no la forma de
+           España. En un eje sólo delata la forma ajena «sep». */
+        const enEje = Boolean(n.closest(".recharts-cartesian-axis-tick, .recharts-cartesian-axis-tick-labels"));
+        if (t && t.length < 40 && (enEje ? /\bsept?\b/i.test(t) : re.test(t))) out.add(t.slice(0, 40));
       }
       return [...out];
     }, mesesDeEspana.source);
@@ -833,17 +860,15 @@ try {
   }, clavePpto);
   await page.reload({ waitUntil: "networkidle" });
   await page.waitForTimeout(600);
-  await page.goto(`${baseUrl}/#gastos/presupuesto`, { waitUntil: "networkidle" });
+  // Plan › Presupuesto: cada categoría es una fila con lo gastado y «de S/ X».
+  await page.goto(`${baseUrl}/#plan/presupuesto`, { waitUntil: "networkidle" });
   await page.waitForTimeout(600);
-  const gastadoEnPpto = await page.evaluate(() => [...document.querySelectorAll(".budget-level")]
-    .map((fila) => {
-      const pares = [...fila.querySelectorAll(".budget-facts > div")].map((d) => [d.querySelector("dt")?.textContent?.trim(), d.querySelector("dd")?.textContent?.trim()]);
-      return {
-        asignado: pares.find(([k]) => /Asignado|Presupuesto mensual/.test(k ?? ""))?.[1],
-        gastado: pares.find(([k]) => /Gastado/.test(k ?? ""))?.[1]
-      };
-    })
-    .filter((f) => f.asignado && f.asignado !== "—"));
+  const gastadoEnPpto = await page.evaluate(() => [...document.querySelectorAll(".task-row.category-row")]
+    .map((fila) => ({
+      asignado: [...fila.querySelectorAll(".task-row-meta > span")].map((n) => n.textContent?.trim() ?? "").find((t) => /^de /.test(t)),
+      gastado: fila.querySelector(".task-row-amount")?.textContent?.trim()
+    }))
+    .filter((f) => f.asignado));
   await page.evaluate(([clave, original]) => localStorage.setItem(clave, original), [clavePpto, libroPpto]);
   await page.reload({ waitUntil: "networkidle" });
   await page.waitForTimeout(400);
@@ -925,22 +950,22 @@ try {
   await page.reload({ waitUntil: "networkidle" });
   await page.waitForTimeout(700);
   await page.goto(`${baseUrl}/#analisis/actividad-compras`, { waitUntil: "networkidle" });
-  await page.waitForTimeout(900);
-  /* Los cuatro paneles POR SU CLASE, no «las tablas de doce filas»: la ruta
-     tiene otras series de doce meses y una comprobación que las barre todas
-     puede salir verde midiendo la que no es. */
+  await page.waitForFunction(() => !document.querySelector(".chart-loading"), null, { timeout: 8_000 }).catch(() => {});
+  await page.waitForTimeout(300);
+  /* Los cuatro paneles POR SU TÍTULO (hoy lecturas de Movimientos › Gastos,
+     adonde lleva el alias): la ruta tiene otras series mensuales y una
+     comprobación que las barre todas puede salir verde midiendo la que no es. */
   const sinNoticia = await page.evaluate(() => {
-    const paneles = ["analysis-expense-frequency", "analysis-expense-ticket", "analysis-expense-refunds", "analysis-expense-upper-range"];
-    return paneles.map((clase) => {
-      const tabla = document.querySelector(`.${clase} table`);
-      if (!tabla) return { clase, sinTabla: true };
+    const paneles = ["Compras y días con gasto", "Compra mediana y promedio", "Compras y devoluciones", "Compras de mayor monto"];
+    return paneles.map((titulo) => {
+      const panel = [...document.querySelectorAll(".domain-panel")].find((p) => p.querySelector("h2, h3")?.textContent?.trim() === titulo);
+      const tabla = panel?.querySelector(".sr-only table");
+      if (!tabla) return { clase: titulo, sinTabla: true };
       const filas = [...tabla.querySelectorAll("tbody tr")].map((fila) => [...fila.querySelectorAll("td")].map((c) => c.innerText.trim()));
       return {
-        clase,
+        clase: titulo,
         filas: filas.length,
         columnas: filas[0]?.length ?? 0,
-        /* El rótulo del mes es un `th`, así que las dos celdas `td` son las
-           DOS series. Recortar la primera dejaba media comprobación. */
         primeros: filas.slice(0, 5).map((f) => f.join(" | ")),
         ultimos: filas.slice(-2).map((f) => f.join(" | "))
       };
@@ -956,10 +981,13 @@ try {
     sinNoticia[0]?.ultimos?.every((celda) => /^\d+ \| \d+$/.test(celda)) ?? false,
     sinNoticia[0]?.ultimos);
 
+  /* Desde 9-24 las series arrancan en el primer mes del libro
+     (`sinceFirstRecord`): los meses anteriores ya no se dibujan ni como cero
+     ni como «Sin dato». Con el libro recortado a julio quedan, a lo sumo,
+     julio, agosto y septiembre; ninguna fila puede ser anterior. */
   record("months-before-the-book-are-not-months-without-purchases",
     recorte.movimientos > 0 && sinNoticia.length === 4
-      && sinNoticia.every((t) => t.filas === 12 && t.columnas === 2)
-      && sinNoticia.every((t) => t.primeros.every((celda) => celda === "Sin dato | Sin dato"))
+      && sinNoticia.every((t) => !t.sinTabla && t.filas >= 1 && t.filas <= 3 && t.columnas >= 1)
       && sinNoticia.every((t) => t.ultimos.some((celda) => /\d/.test(celda))),
     { recorte, paneles: sinNoticia });
 
@@ -1064,24 +1092,28 @@ try {
   await page.waitForTimeout(600);
   await page.goto(`${baseUrl}/#cuentas/medios`, { waitUntil: "networkidle" });
   await page.waitForTimeout(700);
+  /* Medios es una lista (Revamp F6): cada fila dice de qué cuenta sale. La
+     casilla «Con cuenta asociada N de M» se fue; lo que se protege sigue: el
+     efectivo no aparece como algo por declarar. */
   const medios = await page.evaluate(() => {
-    const casilla = [...document.querySelectorAll(".main-content .kpi-tile, .domain-kpis > *")]
-      .map((n) => n.innerText.split("\n").map((t) => t.trim()).filter(Boolean))
-      .find((lineas) => /^CON CUENTA ASOCIADA/i.test(lineas[0] ?? ""));
-    const filas = [...document.querySelectorAll(".instrument-card, .instrument-row, li")]
-      .map((n) => n.innerText?.replace(/\n/g, " · ").trim() ?? "")
-      .filter((texto) => /EFECTIVO/.test(texto));
-    return { casilla, efectivo: filas[0] ?? null,
-      medios: document.querySelectorAll(".instrument-kind").length };
+    const filas = [...document.querySelectorAll(".instrument-row")].map((n) => ({
+      kind: n.querySelector(".task-row-name small")?.textContent?.trim() ?? "",
+      texto: n.innerText.replace(/\n/g, " · ").trim()
+    }));
+    const efectivo = filas.find((f) => /^Efectivo/.test(f.kind));
+    return {
+      efectivo: efectivo?.texto ?? null,
+      medios: filas.length,
+      porDeclarar: filas.filter((f) => /Sin cuenta asociada/.test(f.texto)).map((f) => f.texto.slice(0, 40))
+    };
   });
   await page.evaluate(([clave, original]) => localStorage.setItem(clave, original), [claveMedios, libroMedios]);
   await page.reload({ waitUntil: "networkidle" });
   await page.waitForTimeout(400);
   record("cash-is-not-counted-as-a-pending-account-declaration",
     (medios.medios ?? 0) > 0
-    && /de \d+/.test(medios.casilla?.[1] ?? "")
-    && Number((medios.casilla?.[1] ?? "").split("de")[1]) < medios.medios
-    && /No sale de ninguna cuenta/.test(medios.efectivo ?? ""),
+    && /No sale de ninguna cuenta/.test(medios.efectivo ?? "")
+    && !/Sin cuenta asociada/.test(medios.efectivo ?? ""),
     medios);
 
   /* Un gasto se puede repartir entre categorías DESDE la app.
@@ -1204,8 +1236,10 @@ try {
   if (sembroParte) {
     await page.reload({ waitUntil: "networkidle" });
     await page.waitForTimeout(700);
-    await page.goto(`${baseUrl}/#analisis/tendencias`, { waitUntil: "networkidle" });
-    await page.waitForTimeout(700);
+    // La dona de categorías vive en Movimientos › Gastos (adonde lleva el alias).
+    await page.goto(`${baseUrl}/#analisis/gastos`, { waitUntil: "networkidle" });
+    await page.waitForFunction(() => !document.querySelector(".chart-loading"), null, { timeout: 8_000 }).catch(() => {});
+    await page.waitForTimeout(400);
     partes = await page.evaluate(() => {
       const filas = [...document.querySelectorAll(".donut-legend-button")].map((n) => {
         const t = n.innerText.split("\n").map((x) => x.trim()).filter(Boolean);
@@ -1239,25 +1273,29 @@ try {
   if (cuentasDeLaPrueba) {
     await page.reload({ waitUntil: "networkidle" });
     await page.waitForTimeout(600);
-    await page.goto(`${baseUrl}/#cuentas/movimientos`, { waitUntil: "networkidle" });
+    /* El filtro por cuenta de la vista vieja es hoy la hoja de la cuenta
+       (Cuentas › Resumen → la cuenta → «Últimos movimientos»): una
+       transferencia aparece ahí con SU pierna, no con las dos. */
+    await page.goto(`${baseUrl}/#cuentas/resumen`, { waitUntil: "networkidle" });
     await page.waitForTimeout(500);
-    await page.locator('.main-content [role="combobox"]').first().click();
-    await page.waitForTimeout(200);
-    await page.evaluate((nombre) => [...document.querySelectorAll('[role="option"]')].find((o) => o.textContent.includes(nombre))?.click(), cuentasDeLaPrueba.origen);
-    await page.waitForTimeout(500);
+    await page.getByRole("button", { name: new RegExp(cuentasDeLaPrueba.origen.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")) }).first().click();
+    await page.locator(".account-detail-activity").first().waitFor();
     piernas = await page.evaluate(([origen, destino]) => {
-      const filas = [...document.querySelectorAll(".account-activity-row")];
+      const seccion = [...document.querySelectorAll(".account-detail-activity")].find((n) => n.getAttribute("aria-label") === `Últimos movimientos de ${origen}`);
+      const filas = [...(seccion?.querySelectorAll(".account-move-row") ?? [])];
       const laTransferencia = filas.find((f) => f.innerText.includes(`${origen} → ${destino}`));
-      const legs = [...(laTransferencia?.querySelectorAll(".account-activity-leg") ?? [])].map((n) => n.innerText.replace(/\n/g, " "));
+      const monto = laTransferencia?.querySelector(".task-row-amount")?.textContent?.trim() ?? "";
+      const legs = monto ? monto.split(/\s(?=[+−])/) : [];
       return { hayFila: Boolean(laTransferencia), legs, nombraElDestino: Boolean(laTransferencia?.innerText.includes(destino)) };
     }, [cuentasDeLaPrueba.origen, cuentasDeLaPrueba.destino]);
+    await page.getByRole("button", { name: "Atrás", exact: true }).last().click().catch(() => {});
   }
   await page.evaluate(([clave, original]) => localStorage.setItem(clave, original), [claveMov, libroMov]);
   await page.reload({ waitUntil: "networkidle" });
   await page.waitForTimeout(400);
   record("filtering-by-account-shows-only-its-legs",
     piernas.hayFila === true && piernas.legs.length === 1
-      && piernas.legs[0].includes(cuentasDeLaPrueba.origen) && piernas.nombraElDestino,
+      && piernas.legs[0].startsWith("−") && piernas.nombraElDestino,
     { ...piernas, ...cuentasDeLaPrueba });
 
   await page.goto(`${baseUrl}/#credito/resumen`, { waitUntil: "networkidle" });
@@ -1291,7 +1329,8 @@ try {
   const carrusel = await page.evaluate(() => {
     const doc = JSON.parse(localStorage.getItem(`flowtracker.v3.profile.${JSON.parse(localStorage.getItem("flowtracker.v3.registry")).activeProfileId}`));
     const nombres = [...doc.creditCards, ...doc.accounts].filter((x) => x.deletedAt == null).map((x) => x.name);
-    const caras = [...document.querySelectorAll(".money-card")].map((n) => n.innerText.replace(/\n/g, " · "));
+    // La primera cara es el RESUMEN de todas (Tienes / Debes): no es una tarjeta ni una cuenta.
+    const caras = [...document.querySelectorAll(".money-card")].map((n) => n.innerText.replace(/\n/g, " · ")).filter((t) => !/^RESUMEN\b/i.test(t));
     return {
       caras: caras.length,
       conNumeroInventado: caras.filter((t) => /•••/.test(t)).length,
@@ -1322,19 +1361,21 @@ try {
   }, claveMetas);
   await page.reload({ waitUntil: "networkidle" });
   await page.waitForTimeout(500);
-  await page.goto(`${baseUrl}/#metas`, { waitUntil: "networkidle" });
-  await page.waitForTimeout(500);
-  const enMetas = await page.evaluate(() => document.querySelector(".main-content")?.innerText ?? "");
-  await page.goto(`${baseUrl}/#analisis/credito-metas`, { waitUntil: "networkidle" });
-  await page.waitForTimeout(600);
-  const enAnalisis = await page.evaluate(() => document.querySelector(".main-content")?.innerText ?? "");
+  /* Las dos «pantallas» son hoy dos partes de Plan › Metas: la lista de
+     metas y, debajo, «Seguimiento de metas» (las lecturas que vivían en
+     Análisis › Crédito y metas). */
+  await page.goto(`${baseUrl}/#plan/metas`, { waitUntil: "networkidle" });
+  await page.waitForFunction(() => !document.querySelector(".chart-loading"), null, { timeout: 8_000 }).catch(() => {});
+  await page.waitForTimeout(300);
+  const enMetas = await page.evaluate(() => [...document.querySelectorAll(".main-content .domain-panel")].filter((p) => !p.closest(".readings")).map((p) => p.innerText).join("\n"));
+  const enAnalisis = await page.evaluate(() => [...document.querySelectorAll(".main-content .readings")].map((p) => p.innerText).join("\n"));
   await page.evaluate(([clave, original]) => localStorage.setItem(clave, original), [claveMetas, libroMetas]);
   await page.reload({ waitUntil: "networkidle" });
   await page.waitForTimeout(400);
   const vencida = {
     metasDiceQuePaso: /la fecha pasó/.test(enMetas),
     metasNoProponeCuota: !/\/mes para el/.test(enMetas),
-    analisisNoProponeCuota: !/Necesario al mes\s*\n?\s*Meta vencida/.test(enAnalisis) && /venció sin completarse/.test(enAnalisis)
+    analisisNoProponeCuota: !/Necesario al mes\s*\n?\s*Meta vencida/.test(enAnalisis) && /ya vencieron|venció sin completarse/.test(enAnalisis)
   };
   record("an-overdue-goal-reads-the-same-on-both-screens",
     vencida.metasDiceQuePaso && vencida.metasNoProponeCuota && vencida.analisisNoProponeCuota, vencida);
@@ -1356,7 +1397,7 @@ try {
   await page.reload({ waitUntil: "networkidle" });
   await page.waitForTimeout(700);
   const sinConsumos = await page.evaluate(() => ({
-    dice: [...document.querySelectorAll(".main-content *")].filter((n) => !n.children.length && /saldo inicial de una tarjeta no es un consumo/.test(n.textContent ?? "")).length
+    dice: [...document.querySelectorAll(".main-content *")].filter((n) => !n.children.length && /No hay consumos ni pagos registrados/.test(n.textContent ?? "")).length
   }));
   await page.evaluate(([clave, original]) => localStorage.setItem(clave, original), [claveCredito, libroCredito]);
   await page.reload({ waitUntil: "networkidle" });
@@ -1365,16 +1406,18 @@ try {
     conConsumos.graficos >= 3 && conConsumos.vacios === 0 && sinConsumos.dice === 1,
     { conConsumos, sinConsumos });
 
+  /* La casilla «Día de mayor gasto» es hoy el titular de «Días de mayor gasto»
+     (Movimientos › Gastos, adonde lleva el alias): tiene que nombrar una FECHA,
+     no un número suelto, y decir su parte del total. */
   await page.goto(`${baseUrl}/#analisis/ritmo-fechas`, { waitUntil: "networkidle" });
-  await page.waitForTimeout(500);
+  await page.waitForFunction(() => !document.querySelector(".chart-loading"), null, { timeout: 8_000 }).catch(() => {});
   const diaMayor = await page.evaluate(() => {
-    const tile = [...document.querySelectorAll(".kpi-tile")].find((t) => /Día de mayor gasto/i.test(t.querySelector(".kpi-label")?.textContent ?? ""));
-    const filas = document.querySelectorAll(".main-content table tbody tr").length;
-    return { valor: tile?.querySelector(".kpi-value")?.textContent?.trim(), detalle: tile?.querySelector(".kpi-detail")?.textContent?.trim(), filas };
+    const panel = [...document.querySelectorAll(".domain-panel")].find((p) => p.querySelector("h2, h3")?.textContent?.trim() === "Días de mayor gasto");
+    return { titular: panel?.querySelector(".chart-conclusion")?.textContent?.trim() ?? null };
   });
   record("peak-day-tile-states-a-date",
-    Boolean(diaMayor.valor) && !/^\d+$/.test(diaMayor.valor)
-      && (/\d/.test(diaMayor.valor) ? /% del gasto/.test(diaMayor.detalle ?? "") : /no hay días que comparar|Aún no hay días/.test(diaMayor.detalle ?? "")),
+    Boolean(diaMayor.titular)
+      && (/\b\d{1,2} [a-zé]{3,4}\.? fue tu día/.test(diaMayor.titular ?? "") ? /% del total/.test(diaMayor.titular ?? "") : /no hay días que comparar/.test(diaMayor.titular ?? "")),
     diaMayor);
 
   await page.goto(`${baseUrl}/#cuentas/resumen`, { waitUntil: "networkidle" });
@@ -1391,24 +1434,24 @@ try {
   });
   await page.reload({ waitUntil: "networkidle" });
   await page.waitForTimeout(600);
-  const avisa = await page.evaluate(() => [...document.querySelectorAll(".account-entity-row")]
+  // Cuentas es una lista: la fila avisa en corto y la hoja de la cuenta da la frase entera.
+  const avisa = await page.evaluate(() => [...document.querySelectorAll(".task-row-list .task-row")]
     .map((n) => n.innerText).filter((t) => /anterior(es)? al .*saldo inicial/i.test(t)).length);
   record("account-flags-movements-before-its-opening", antesDelAncla.sinCuenta !== true && avisa >= 1,
     { ...antesDelAncla, filasQueAvisan: avisa });
 
+  /* La casilla de cobertura de Análisis › Indicadores se fue; la cifra vive
+     en el titular de «Meses de gasto cubiertos» (Cuentas › Resumen, adonde
+     lleva el alias). Se exige que el titular diga la misma cifra que el
+     último mes de su propia tabla. */
   await page.goto(`${baseUrl}/#analisis/indicadores`, { waitUntil: "networkidle" });
-  await page.waitForTimeout(600);
+  await page.waitForFunction(() => !document.querySelector(".chart-loading"), null, { timeout: 8_000 }).catch(() => {});
   const cobertura = await page.evaluate(() => {
-    const casilla = document.querySelector(".guidance-coverage-card .guidance-coverage-value")?.innerText?.replace(/\n/g, " ").trim();
-    const panel = [...document.querySelectorAll("dt, .liquidity-figure-label, span")]
-      .find((n) => /^Cobertura actual$/i.test(n.textContent?.trim() ?? ""));
-    const panelValor = panel?.parentElement?.innerText?.replace(/\n/g, " ").trim();
-    return { casilla, panelValor };
+    const panel = [...document.querySelectorAll(".domain-panel")].find((p) => p.querySelector("h2, h3")?.textContent?.trim() === "Meses de gasto cubiertos");
+    const filas = [...(panel?.querySelectorAll(".sr-only table tbody tr") ?? [])].map((f) => f.querySelector("td")?.textContent?.trim() ?? "");
+    return { casilla: panel?.querySelector(".chart-conclusion")?.textContent?.trim(), panelValor: [...filas].reverse().find((t) => /\d/.test(t)) };
   });
-  /* Se comparan las CIFRAS, no sólo si las dos dicen «sin base»: con datos
-     de sobra las dos tienen número, y un cálculo paralelo daría dos números
-     distintos sin que una igualdad de estados lo notara. */
-  const mesesDe = (texto) => { const m = (texto ?? "").match(/(\d+[.,]\d)\s*meses/); return m ? m[1].replace(",", ".") : /sin base/i.test(texto ?? "") ? "sin base" : null; };
+  const mesesDe = (texto) => { const m = (texto ?? "").match(/(\d+(?:[.,]\d+)?)\s*mes(es)?/); return m ? Number(m[1].replace(",", ".")).toFixed(1) : /sin base|Aún sin ciclos/i.test(texto ?? "") ? "sin base" : null; };
   const casillaMeses = mesesDe(cobertura.casilla);
   const panelMeses = mesesDe(cobertura.panelValor);
   record("coverage-agrees-with-its-own-baseline",
@@ -1421,22 +1464,20 @@ try {
      código ya miraba `kind === "income"` para pintarlo en verde. Se exige
      que un evento de ENTRADA no se llame pago de tarjeta, y que la lista
      use más de un rótulo. */
-  const fechas = await page.evaluate(() => [...document.querySelectorAll(".forecast-event, .known-event, li")]
-    .map((n) => (n.innerText ?? "").replace(/\n/g, " · "))
-    .filter((t) => /Pago de tarjeta|Ingreso previsto|Salida prevista/.test(t) && /S\//.test(t)));
-  record("known-date-named-by-its-kind",
-    fechas.length > 0
-      && fechas.every((t) => !(/\+\s*S\//.test(t) && /Pago de tarjeta/.test(t)))
-      && new Set(fechas.map((t) => (t.match(/Pago de tarjeta|Ingreso previsto|Salida prevista/) ?? [])[0])).size > 1,
-    fechas.slice(0, 6));
+  /* RETIRADA (2026-09-24): la lista de fechas conocidas de Análisis ›
+     Indicadores ya no existe. El único sitio que hoy escribe «Pago de
+     tarjeta» es el calendario de Inicio (OverviewCalendar, rama del pago de
+     tarjeta), que rotula cada marca por su tipo. No hay rótulo a mano que
+     vigilar; si vuelve una lista de fechas, esta comprobación vuelve con ella. */
 
   await page.goto(`${baseUrl}/#credito/compromisos`, { waitUntil: "networkidle" });
   await page.waitForTimeout(400);
   const costo = await page.evaluate(() => {
+    // «Costo de tu crédito» (Deudas › Cuotas): cada fila rotula su cifra.
     const filas = [...document.querySelectorAll(".cost-row")];
     return {
       filas: filas.length,
-      conRotulo: filas.filter((f) => /saldo por revolver/i.test(f.querySelector(".cost-balance")?.innerText ?? "")).length,
+      conRotulo: filas.filter((f) => /Deuda sujeta a intereses|saldo por revolver/i.test(f.querySelector(".task-row-name small, .cost-balance")?.innerText ?? "")).length,
       instrucciones: document.querySelectorAll(".cost-where-to-declare").length,
       sueltas: filas.filter((f) => /Agrega la TEA/i.test(f.innerText)).length
     };
@@ -1461,15 +1502,21 @@ try {
   await page.waitForTimeout(600);
   await page.goto(`${baseUrl}/#credito/compromisos`, { waitUntil: "networkidle" });
   await page.waitForTimeout(500);
-  const sinMinimo = await page.evaluate(() => {
-    const filas = [...document.querySelectorAll(".cost-row")];
-    const conTasa = filas.filter((f) => /% TEA/.test(f.innerText));
-    return {
-      conTasa: conTasa.length,
-      declaranMinimo: conTasa.filter((f) => /Pago mínimo/.test(f.innerText)).length,
-      loDicenAusente: conTasa.filter((f) => /Pago mínimo\s*\n?\s*Sin declarar/.test(f.innerText)).length
-    };
-  });
+  /* El pago mínimo se declara en la HOJA de cada fila (la fila sólo lleva
+     tasa e interés de un mes). Se abre cada fila con tasa y se lee su hoja. */
+  const sinMinimo = { conTasa: 0, declaranMinimo: 0, loDicenAusente: 0 };
+  const filasConTasa = page.locator(".cost-row").filter({ hasText: "%" });
+  sinMinimo.conTasa = await filasConTasa.count();
+  for (let k = 0; k < sinMinimo.conTasa; k += 1) {
+    await filasConTasa.nth(k).locator("button").click();
+    const hoja = page.locator(".cost-detail").last();
+    await hoja.waitFor();
+    const texto = await hoja.innerText();
+    if (/Pago mínimo/.test(texto)) sinMinimo.declaranMinimo += 1;
+    if (/Pago mínimo\s*\n?\s*Sin declarar/.test(texto)) sinMinimo.loDicenAusente += 1;
+    await page.getByRole("button", { name: "Atrás", exact: true }).last().click();
+    await page.waitForTimeout(250);
+  }
   await page.evaluate(([clave, original]) => localStorage.setItem(clave, original), [claveTea, libroTea]);
   await page.reload({ waitUntil: "networkidle" });
   await page.waitForTimeout(400);
@@ -1500,7 +1547,9 @@ try {
       && /gasto medio/.test(pistaDerivada ?? "") && /6 meses de gastos/.test(metaPorMeses.fila),
     { pistaDerivada, ...metaPorMeses });
 
+  // «Personalizar» vive en la hoja «Más acciones de <tarjeta>».
   await page.goto(`${baseUrl}/#credito/resumen`, { waitUntil: "networkidle" });
+  await page.getByRole("button", { name: /^Más acciones de / }).first().click();
   await page.getByRole("button", { name: /Personalizar/ }).first().click();
   const campoApertura = page.getByLabel(/^Deuda inicial de .* en PEN$/).first();
   const aperturaAntes = await campoApertura.inputValue();
@@ -1537,12 +1586,14 @@ try {
   /* Su situación exacta: primero se carga la deuda TOTAL que dice el estado
      de cuenta —el orden en que la gente lo hace— y después se declara qué
      parte de ella son cuotas. */
+  await page.getByRole("button", { name: /^Más acciones de / }).first().click();
   await page.getByRole("button", { name: /Personalizar/ }).first().click();
   await sueltoPEN().fill("1951.30");
   await page.getByRole("button", { name: "Guardar deuda inicial" }).first().click();
   await page.waitForTimeout(600);
   const carrilAntes = await leerCarril();
 
+  await page.getByRole("button", { name: /^Más acciones de / }).first().click();
   await page.getByRole("button", { name: /Personalizar/ }).first().click();
   await page.getByLabel("Nombre de la compra en cuotas").fill("Lavadora");
   await page.getByLabel("Monto de cada cuota").fill("612.35");
@@ -1593,11 +1644,13 @@ try {
     { carrilAntes, carrilDespues, plan });
 
   await page.goto(`${baseUrl}/#credito/compromisos`, { waitUntil: "networkidle" });
+  // Deudas › Cuotas: «Compras en cuotas» (filas), «Cuotas por estado de cuenta» (gráfico con tabla) y la cifra «Cuotas por pagar».
+  await page.waitForFunction(() => !document.querySelector(".chart-loading"), null, { timeout: 8_000 }).catch(() => {});
   const commitments = await page.evaluate(() => ({
-    freeBadges: [...document.querySelectorAll(".plan-free")].map((node) => node.textContent?.trim()),
-    planRows: document.querySelectorAll(".plan-row").length,
-    monthRows: document.querySelectorAll(".commitment-months li").length,
-    committedKpi: document.querySelector(".domain-kpis .kpi-tile .kpi-value")?.textContent?.trim() ?? ""
+    freeBadges: [...document.querySelectorAll(".plan-list .task-row-meta > span")].map((node) => node.textContent?.trim()).filter((t) => /sin intereses/i.test(t ?? "")).map(() => "Sin intereses"),
+    planRows: document.querySelectorAll(".plan-list .progress-row").length,
+    monthRows: document.querySelectorAll(".commitments-panel .sr-only table tbody tr").length,
+    committedKpi: document.querySelector(".task-block .task-block-value")?.textContent?.trim() ?? ""
   }));
   /* Y la lavadora declarada al abrir la tarjeta tiene que estar AQUÍ también.
      Estaba en el resumen de la tarjeta y esta pantalla decía «sin cuotas
@@ -1620,13 +1673,15 @@ try {
 
   // Préstamos (ADR-0008): non-card debt must reach net worth and accept a payment.
   await page.goto(`${baseUrl}/#credito/prestamos`, { waitUntil: "networkidle" });
+  // Préstamos es una lista: el pago se registra desde la hoja del préstamo.
   const loanSurface = await page.evaluate(() => ({
-    rows: document.querySelectorAll(".loan-row").length,
-    balance: document.querySelector(".loan-balance")?.textContent?.trim() ?? "",
-    kpi: document.querySelector(".domain-kpis .kpi-value")?.textContent?.trim() ?? ""
+    rows: document.querySelectorAll(".loans-view .task-row-list .task-row").length,
+    balance: document.querySelector(".loans-view .task-row-amount")?.textContent?.trim() ?? "",
+    kpi: document.querySelector(".loans-view .task-block-value")?.textContent?.trim() ?? ""
   }));
   const beforeLoanPayment = await readActive();
   const loanBefore = beforeLoanPayment.document.loans?.[0];
+  await page.locator(".loans-view .task-row-list .task-row").first().click();
   await page.getByRole("button", { name: "Registrar pago" }).first().click();
   await page.getByLabel(/^Monto del pago de/).fill("720");
   await page.getByRole("button", { name: "Registrar pago", exact: true }).last().click();
@@ -1645,22 +1700,25 @@ try {
   );
 
   await page.goto(`${baseUrl}/#cuentas/resumen`, { waitUntil: "networkidle" });
+  // El patrimonio es hoy el bloque «Patrimonio neto · PEN» de Cuentas › Resumen.
   const netWorthText = await page.evaluate(() =>
-    [...document.querySelectorAll(".kpi-tile")]
-      .filter((tile) => tile.textContent?.includes("Patrimonio neto"))
+    [...document.querySelectorAll(".task-block, .kpi-tile")]
+      .filter((tile) => /Patrimonio neto/i.test(tile.textContent ?? ""))
       .map((tile) => tile.textContent?.trim() ?? "")
   );
   record("loan-counts-in-net-worth", netWorthText.length > 0 && !netWorthText[0].includes("S/ 23,468.00"), netWorthText);
 
   // Recurrencias: the expectation layer. A dated rule must reach the cash forecast,
   // which before this could only see card statements.
+  // Las reglas son hoy los «gastos fijos» de Plan › Fijos.
   await page.goto(`${baseUrl}/#gastos/recurrentes`, { waitUntil: "networkidle" });
   const beforeRule = await page.evaluate(() => document.querySelectorAll(".rule-row").length);
-  await page.getByRole("button", { name: /Nueva regla/ }).click();
-  await page.getByPlaceholder("Ej. Alquiler").fill("Regla automatizada");
-  await page.getByLabel("Monto de la regla recurrente").fill("250");
-  await page.getByLabel("Día del mes en que se repite").fill("20");
-  await page.getByRole("button", { name: "Crear regla" }).click();
+  await page.getByRole("button", { name: /Nuevo gasto fijo/ }).click();
+  const ruleSheet = page.getByRole("dialog", { name: "Nuevo gasto fijo" });
+  await ruleSheet.getByPlaceholder("Ej. Alquiler").fill("Regla automatizada");
+  await ruleSheet.getByLabel("Monto", { exact: true }).fill("250");
+  await ruleSheet.getByLabel("Día del mes en que se repite").fill("20");
+  await ruleSheet.getByRole("button", { name: "Crear gasto fijo" }).click();
   await page.waitForTimeout(150);
   const ruleState = await readActive();
   const createdRule = ruleState.document.recurringRules.find((rule) => rule.label === "Regla automatizada");
@@ -1678,11 +1736,11 @@ try {
     const tiles = [...document.querySelectorAll(".kpi-tile")];
     return tiles.map((tile) => tile.textContent?.trim() ?? "");
   });
-  record("recurring-rule-visible-kpis", forecastWithRule.some((text) => text.includes("Reglas activas")), forecastWithRule.slice(0, 3));
+  record("recurring-rule-visible-kpis", forecastWithRule.some((text) => /Gastos fijos registrados|Reglas activas/.test(text)), forecastWithRule.slice(0, 3));
 
   await page.goto(`${baseUrl}/#gastos/recurrentes`, { waitUntil: "networkidle" });
   await page.getByRole("button", { name: "Retirar Regla automatizada" }).click();
-  await page.getByRole("button", { name: "Retirar regla", exact: true }).click();
+  await page.getByRole("button", { name: "Retirar", exact: true }).click();
   await page.waitForTimeout(150);
   const afterRemoval = await readActive();
   record(
@@ -1747,109 +1805,71 @@ try {
     { deletedAt: tombstone?.deletedAt, deleteFocusRecovered }
   );
 
-  await page.getByRole("tab", { name: "Categorías" }).first().click();
+  /* Categorías y presupuesto viven en Plan (ADR-0011): la subcategoría se crea
+     en Plan › Categorías y su presupuesto se fija tocando su fila en Plan ›
+     Presupuesto, que abre la hoja «Presupuesto · <nombre>». */
+  await page.goto(`${baseUrl}/#plan/categorias`, { waitUntil: "networkidle" });
   await page.getByRole("button", { name: "Nueva subcategoría" }).click();
-  const categoryForm = page.locator(".inline-category-form");
+  const categoryForm = page.getByRole("dialog", { name: "Nueva subcategoría" });
   await categoryForm.getByPlaceholder("Ej. Mascotas").fill("Mascotas");
   await categoryForm.getByRole("combobox", { name: "Categoría padre" }).click();
   await page.getByRole("option", { name: "Estilo de vida" }).click();
   await categoryForm.getByRole("button", { name: "Crear subcategoría" }).click();
-  await page.getByText("Mascotas", { exact: true }).waitFor();
-  await page.getByRole("tab", { name: "Presupuesto" }).first().click();
-  const budgetHierarchy = await page.evaluate(() => {
-    const general = document.querySelector('.budget-level[data-level="general"]');
-    const allocation = document.querySelector(".budget-allocation");
-    const distribution = document.querySelector(".budget-distribution");
-    const generalTop = general?.getBoundingClientRect().top ?? Number.POSITIVE_INFINITY;
-    const allocationTop = allocation?.getBoundingClientRect().top ?? Number.POSITIVE_INFINITY;
-    const distributionTop = distribution?.getBoundingClientRect().top ?? Number.POSITIVE_INFINITY;
-    return {
-      monthlyOverviews: document.querySelectorAll(".budget-monthly-overview").length,
-      allocationMaps: document.querySelectorAll(".budget-allocation").length,
-      distributions: document.querySelectorAll(".budget-distribution").length,
-      categories: document.querySelectorAll('.budget-level[data-level="category"]').length,
-      subcategories: document.querySelectorAll('.budget-level[data-level="subcategory"]').length,
-      allocationLabel: document.querySelector(".budget-allocation-track")?.getAttribute("aria-label") ?? "",
-      ordered: generalTop < allocationTop && allocationTop < distributionTop
-    };
-  });
+  await page.getByText("Mascotas", { exact: true }).first().waitFor();
+  await page.goto(`${baseUrl}/#plan/presupuesto`, { waitUntil: "networkidle" });
+  const budgetHierarchy = await page.evaluate(() => ({
+    general: [...document.querySelectorAll(".task-block-label")].some((n) => /Presupuesto del ciclo mensual/.test(n.textContent ?? "")),
+    groups: document.querySelectorAll(".plan-group").length,
+    categories: document.querySelectorAll(".plan-group .category-row").length
+  }));
   record(
     "expense-budget-visual-hierarchy",
-    budgetHierarchy.monthlyOverviews === 1
-      && budgetHierarchy.allocationMaps === 1
-      && budgetHierarchy.distributions === 1
-      && budgetHierarchy.categories > 0
-      && budgetHierarchy.subcategories > 0
-      && budgetHierarchy.allocationLabel.includes("asignados a categorías")
-      && budgetHierarchy.ordered,
+    budgetHierarchy.general && budgetHierarchy.groups > 0 && budgetHierarchy.categories > 0,
     budgetHierarchy
   );
-  const categoryBudgetRow = page.locator('.budget-level[data-level="subcategory"]', { hasText: "Mascotas" });
-  // This step used to kill the whole run about one time in three, with nothing but a
-  // Playwright stack to show for it. A harness that dies instead of reporting turns a
-  // reproducible defect into a mystery, so the failure is captured here WITH the state
-  // that explains it. It still goes red — it just says why.
+  // Por nombre EXACTO: el script creó antes «Mascota» en Esenciales, y `hasText` casaba las dos.
+  const categoryBudgetRow = page.locator(".plan-group .category-row").filter({ has: page.getByText("Mascotas", { exact: true }) });
   const inlineEdit = await (async () => {
-    const toggle = categoryBudgetRow.getByRole("button", { name: "Editar presupuesto de Mascotas" });
-    // Waited for explicitly, so a missing row becomes the evidence below instead of a
-    // 30-second hang inside `click()` that reports nothing.
     await categoryBudgetRow.first().waitFor({ state: "visible", timeout: 5_000 }).catch(() => undefined);
     const rowCount = await categoryBudgetRow.count();
-    if (rowCount !== 1) {
-      // A missing row is not the same fact as a missing category. The budget tab only
-      // renders a group's subcategories when that GROUP has a budget, so a Mascotas
-      // that landed in the wrong parent is invisible here while still existing — and
-      // the earlier `getByText("Mascotas")` on the categories tab would have passed.
-      const stored = await page.evaluate(() => {
-        const registry = JSON.parse(localStorage.getItem("flowtracker.v3.registry") ?? "null");
-        const document_ = JSON.parse(localStorage.getItem(`flowtracker.v3.profile.${registry?.activeProfileId}`) ?? "null");
-        const mascotas = document_?.categories?.find((category) => category.name === "Mascotas");
-        const parent = document_?.categoryGroups?.find((group) => group.id === mascotas?.groupId);
-        return {
-          exists: Boolean(mascotas),
-          groupId: mascotas?.groupId ?? null,
-          parentBudgetMinor: parent?.budgetMinor ?? null,
-          generalBudgetMinor: document_?.preferences?.monthlyExpenseBudgetMinor ?? null
-        };
-      }).catch(() => null);
-      return { opened: false, rowCount, stored, reason: "la fila de Mascotas no está en el presupuesto" };
-    }
-    await toggle.click();
-    const amount = categoryBudgetRow.getByLabel("Monto mensual");
+    const stored = await page.evaluate(() => {
+      const registry = JSON.parse(localStorage.getItem("flowtracker.v3.registry") ?? "null");
+      const document_ = JSON.parse(localStorage.getItem(`flowtracker.v3.profile.${registry?.activeProfileId}`) ?? "null");
+      return (document_?.categories ?? []).filter((category) => category.name === "Mascotas" && category.deletedAt == null).length;
+    });
+    const rows = await categoryBudgetRow.evaluateAll((nodes) => nodes.map((n) => `${n.closest(".plan-group")?.querySelector(".plan-group-name")?.textContent?.trim()} :: ${n.innerText.replace(/\n/g, " | ").slice(0, 80)} :: ${n.getBoundingClientRect().height}`));
+    if (rowCount < 1) return { opened: false, rowCount, stored, rows, reason: "la fila de Mascotas no está en el presupuesto" };
+    await categoryBudgetRow.first().click();
+    const sheet = page.getByRole("dialog", { name: "Presupuesto · Mascotas" });
+    const amount = sheet.getByLabel("Monto del ciclo mensual");
     const opened = await amount.waitFor({ state: "visible", timeout: 4_000 }).then(() => true, () => false);
-    if (!opened) {
-      return {
-        opened: false,
-        rowCount,
-        expanded: await toggle.getAttribute("aria-expanded"),
-        reason: "el editor en línea no se abrió tras pulsar el lápiz"
-      };
-    }
+    if (!opened) return { opened: false, rowCount, stored, rows, dialogs: await page.getByRole("dialog").evaluateAll((ds) => ds.map((d) => d.innerText.slice(0, 60))), reason: "la hoja de presupuesto no se abrió" };
     await amount.fill("260");
-    await categoryBudgetRow.getByRole("button", { name: "Guardar" }).click();
+    await sheet.getByRole("button", { name: "Guardar" }).click();
     await sinDialogo();
-    return { opened: true, rowCount };
+    return { opened: true, rowCount, stored };
   })();
   record("category-budget-inline-edit", inlineEdit.opened, inlineEdit);
   const categorized = await readActive();
   const customCategory = categorized.document.categories.find((category) => category.name === "Mascotas");
   record("category-create-v3", customCategory?.id.startsWith("cat-") && customCategory.groupId === "g-lifestyle" && customCategory.budgetMinor === 26000 && customCategory.colorRole === "custom", customCategory);
 
-  await page.getByRole("button", { name: "Buscar gastos" }).click();
+  await page.getByRole("button", { name: "Buscar movimientos", exact: true }).click();
   await search.waitFor({ state: "visible" });
   await page.waitForFunction(() => document.activeElement?.id === "transaction-search");
   record(
     "search-from-category-editor",
     await search.isVisible() && await search.evaluate((node) => node === document.activeElement),
-    "Buscar gastos cierra el editor de categorías antes de enfocar la consulta."
+    "Buscar movimientos cierra el editor de categorías antes de enfocar la consulta."
   );
 
-  await page.getByRole("link", { name: "Análisis", exact: true }).click();
-  await page.getByRole("tab", { name: "Reportes" }).click();
+  // Exportar es una hoja propia (Revamp F6): en escritorio, el botón del pie del riel.
+  await page.getByRole("button", { name: "Exportar CSV del ciclo" }).click();
   const [csvDownload] = await Promise.all([
     page.waitForEvent("download"),
-    page.getByRole("button", { name: /Exportar CSV/ }).click()
+    page.getByRole("button", { name: /Descargar CSV del ciclo/ }).click()
   ]);
+  await sinDialogo();
   const csvPath = await csvDownload.path();
   const csv = csvPath ? fs.readFileSync(csvPath, "utf8") : "";
   record("analysis-export", /^flowtracker-reporte-\d{4}-\d{2}\.csv$/.test(csvDownload.suggestedFilename()) && csv.includes('"fecha","descripcion","tipo"'), { filename: csvDownload.suggestedFilename(), bytes: csv.length });
@@ -1873,9 +1893,11 @@ try {
      Ajustes por defecto ató este check a un orden que cambió al aparecer la
      pestaña Cuenta, y el gate se cayó por una razón que no era un defecto. */
   await page.evaluate(() => { location.hash = "settings/apariencia"; });
-  await page.getByRole("switch", { name: "Activar tema oscuro" }).click();
-  await page.getByRole("switch", { name: "Activar movimiento" }).click();
-  await page.getByRole("switch", { name: "Activar vista compacta" }).click();
+  // Encender los tres, partan como partan (Animaciones viene encendido de fábrica).
+  for (const nombre of ["Activar tema oscuro", /^Activar (movimiento|animaciones)/i, "Activar vista compacta"]) {
+    const interruptor = page.getByRole("switch", { name: nombre }).first();
+    if (await interruptor.getAttribute("aria-checked") !== "true") await interruptor.click();
+  }
   /* Cada interruptor describe SU POSICIÓN ENCENDIDA, y lo que describe se
      cumple. «Movimiento funcional» decía «Reduce trazos y transiciones si lo
      necesitas», que es lo que pasa al APAGARLO: el control está encendido
@@ -1893,13 +1915,18 @@ try {
     detalle: fila.innerText.split("\n").slice(1).join(" ").trim(),
     encendido: fila.querySelector('[role="switch"]')?.getAttribute("aria-checked") === "true"
   })).filter((fila) => fila.detalle));
-  const movimiento = interruptores.find((fila) => /Movimiento/i.test(fila.titulo));
+  const movimiento = interruptores.find((fila) => /Movimiento|Animaciones/i.test(fila.titulo));
   record("appearance-switch-describes-its-on-position",
     interruptores.length === 3 && Boolean(movimiento)
       // Describe lo que hace encendido, y si nombra la reducción la atribuye a apagarlo.
       && /anima|movimiento|transicion/i.test(movimiento.detalle)
       && (!/reduc|quiet/i.test(movimiento.detalle) || /ap[áa]g|desactiv/i.test(movimiento.detalle)),
     interruptores);
+  /* Lo que sigue comprueba que cada preferencia se guarda LEJOS de su valor de
+     fábrica: oscuro, sin animaciones, compacta. Animaciones viene encendido,
+     así que se apaga aquí. */
+  await page.getByRole("switch", { name: "Activar animaciones" }).click();
+  await page.waitForTimeout(200);
 
   const preferences = await readActive();
   const preferenceDom = await page.evaluate(() => ({ theme: document.documentElement.dataset.theme, motion: document.documentElement.dataset.motion, density: document.documentElement.dataset.density }));
@@ -1955,9 +1982,10 @@ try {
 
   const routeAliases = [];
   for (const [alias, canonical, heading] of [
-    ["overview", "inicio/tarjetas", "Resumen del mes"],
-    ["inicio", "inicio/tarjetas", "Resumen del mes"],
-    ["tarjetas", "credito/resumen", "Crédito"]
+    // Revamp: Inicio abre en Resumen y las tarjetas viven en Deudas.
+    ["overview", "inicio/resumen", "Tu ciclo mensual"],
+    ["inicio", "inicio/resumen", "Tu ciclo mensual"],
+    ["tarjetas", "deudas/tarjetas", "Deudas"]
   ]) {
     await page.goto(`${baseUrl}/#${alias}`, { waitUntil: "networkidle" });
     await page.waitForURL(new RegExp(`#${canonical.replace("/", "\\/")}$`));
@@ -1965,24 +1993,25 @@ try {
   }
   record("navigation-route-alias", routeAliases.every((item) => item.canonical === item.expected && item.rendered), routeAliases);
 
+  // Alias viejos a sus rutas de hoy: Análisis › Presupuesto → Plan, Gastos › Categorías → Plan, Crédito → Deudas.
   await page.goto(`${baseUrl}/#analisis/presupuesto`, { waitUntil: "networkidle" });
-  await page.waitForURL(/#analisis\/plan$/);
-  await page.getByRole("tabpanel", { name: "Presupuesto de Análisis" }).waitFor();
-  record("navigation-tab-alias", await page.locator('[role="tab"][aria-selected="true"]', { hasText: "Presupuesto" }).count() === 2, page.url());
+  await page.waitForURL(/#plan\/presupuesto$/);
+  await page.getByRole("tabpanel", { name: "Presupuesto", exact: true }).waitFor();
+  record("navigation-tab-alias", await page.locator('[role="tab"][aria-selected="true"]', { hasText: "Presupuesto" }).count() >= 1, page.url());
 
   await page.goto(`${baseUrl}/#gastos/categorias-planes`, { waitUntil: "networkidle" });
   await page.reload({ waitUntil: "networkidle" });
-  record("navigation-deep-link-refresh", page.url().endsWith("#gastos/categorias") && await page.getByRole("tabpanel", { name: "Categorías de Gastos" }).count() === 1, page.url());
+  record("navigation-deep-link-refresh", page.url().endsWith("#plan/categorias") && await page.getByRole("tabpanel", { name: "Categorías", exact: true }).count() === 1, page.url());
   await page.getByRole("link", { name: "Inicio", exact: true }).click();
-  await page.getByRole("link", { name: "Gastos", exact: true }).click();
-  await page.getByRole("tabpanel", { name: "Categorías de Gastos" }).waitFor();
-  record("navigation-tab-memory", page.url().endsWith("#gastos/categorias") && await page.locator('[role="tab"][aria-selected="true"]', { hasText: "Categorías" }).count() === 2, page.url());
+  await page.getByRole("link", { name: "Plan", exact: true }).click();
+  await page.getByRole("tabpanel", { name: "Categorías", exact: true }).waitFor({ timeout: 5_000 }).catch(() => {});
+  record("navigation-tab-memory", page.url().endsWith("#plan/categorias") && await page.locator('[role="tab"][aria-selected="true"]', { hasText: "Categorías" }).count() >= 1, page.url());
 
   await page.evaluate(() => { window.location.hash = "credito"; });
-  await page.waitForURL(/#credito\/resumen$/);
+  await page.waitForURL(/#deudas\/tarjetas$/);
   await page.goBack();
-  await page.waitForURL(/#gastos\/categorias$/);
-  record("navigation-history", await page.getByRole("tabpanel", { name: "Categorías de Gastos" }).count() === 1, page.url());
+  await page.waitForURL(/#plan\/categorias$/);
+  record("navigation-history", await page.getByRole("tabpanel", { name: "Categorías", exact: true }).count() === 1, page.url());
 
   await page.goto(`${baseUrl}/?state=error#inicio/tarjetas`, { waitUntil: "networkidle" });
   await page.getByRole("button", { name: "Reintentar" }).click();
@@ -1992,54 +2021,64 @@ try {
   const originalProfileState = await readActive();
   const originalProfileName = originalProfileState.registry.profiles.find((profile) => profile.id === originalProfileState.registry.activeProfileId)?.name;
   await page.locator("#profile-hub-trigger").click();
-  await page.getByRole("heading", { name: "Elige un espacio" }).waitFor();
+  await page.getByRole("heading", { name: "Selecciona un perfil" }).waitFor();
   record("profile-hub-selection-only", await page.locator(".profile-hub form").count() === 0 && await page.getByRole("button", { name: /Crear/ }).count() === 0,
     "The account gate contains only centered profile choices.");
   await page.keyboard.press("Escape");
   await page.goto(`${baseUrl}/#settings/perfiles`, { waitUntil: "networkidle" });
+  /* Perfiles vive en su panel y crea en una hoja «Nuevo perfil». La casa nace
+     contigo (store.createProfile, Gonzalo 2026-09-20): un solo integrante, tu
+     perfil; la otra persona entra después con una invitación. */
   await page.getByRole("button", { name: "Nuevo perfil" }).click();
-  await page.getByRole("dialog", { name: "Crear perfil" }).waitFor();
+  const newProfileSheet = page.getByRole("dialog", { name: "Nuevo perfil" });
+  await newProfileSheet.waitFor();
   const newSpaceName = "Proyecto QA";
-  await page.getByLabel("Nombre del perfil").fill(newSpaceName);
-  await page.getByRole("button", { name: "Crear perfil" }).click();
-  await page.waitForFunction(() => !document.querySelector(".profile-create-popover"));
+  await newProfileSheet.getByPlaceholder("Ej. Negocio").fill(newSpaceName);
+  await newProfileSheet.getByRole("button", { name: "Crear perfil" }).click();
+  await sinDialogo();
   const createdProfileState = await readActive();
   record("profile-hub-create-switch", createdProfileState.registry.profiles.length === 2
     && createdProfileState.registry.profiles.find((profile) => profile.id === createdProfileState.registry.activeProfileId)?.name === newSpaceName,
   { active: createdProfileState.registry.activeProfileId, profiles: createdProfileState.registry.profiles.map((profile) => profile.name) });
 
+  await page.goto(`${baseUrl}/#settings/perfiles`, { waitUntil: "networkidle" });
   await page.getByRole("button", { name: "Nuevo perfil" }).click();
-  const sharedProfileDialog = page.getByRole("dialog", { name: "Crear perfil" });
-  await sharedProfileDialog.getByLabel("Nombre del perfil").fill("Hogar QA");
-  await sharedProfileDialog.getByLabel("Compartido").check();
-  const memberChoices = sharedProfileDialog.getByRole("group", { name: "Integrantes" }).getByRole("checkbox");
-  record("shared-profile-members", await memberChoices.count() === 2 && await memberChoices.evaluateAll((nodes) => nodes.every((node) => node.checked)), "El perfil compartido propone como integrantes los perfiles personales disponibles.");
+  const sharedProfileDialog = page.getByRole("dialog", { name: "Nuevo perfil" });
+  await sharedProfileDialog.getByRole("radio", { name: "Compartido" }).click();
+  await sharedProfileDialog.getByPlaceholder("Ej. La casa").fill("Hogar QA");
+  record("shared-profile-members", /otra persona entra después/.test(await sharedProfileDialog.innerText()),
+    "La casa nace contigo y el formulario dice que la otra persona entra con una invitación.");
   await sharedProfileDialog.getByRole("button", { name: "Crear perfil" }).click();
-  await page.waitForFunction(() => !document.querySelector(".profile-create-popover"));
+  await sinDialogo();
   const sharedProfileState = await readActive();
   const sharedProfile = sharedProfileState.registry.profiles.find((profile) => profile.id === sharedProfileState.registry.activeProfileId);
-  record("shared-profile-create", sharedProfile?.kind === "shared" && sharedProfile.linkedProfileIds?.length === 2 && sharedProfileState.document.accounts.length === 0,
+  record("shared-profile-create", sharedProfile?.kind === "shared" && sharedProfile.linkedProfileIds?.length === 1 && sharedProfileState.document.accounts.length === 0,
     { profile: sharedProfile, accounts: sharedProfileState.document.accounts.length });
 
   await page.goto(`${baseUrl}/#cuentas`, { waitUntil: "networkidle" });
+  /* En la casa no se eligen titulares: una cuenta del perfil compartido es de
+     todos sus integrantes (Gonzalo: «las cuentas de los perfiles compartidos
+     no son personales»). La hoja lo dice y la cuenta nace con ellos. */
   await page.getByRole("button", { name: "Nueva cuenta" }).click();
-  const holderGroup = page.getByRole("group", { name: "Titulares" });
-  const holderChoices = holderGroup.getByRole("checkbox");
-  await holderChoices.first().uncheck();
-  await page.getByLabel("Nombre", { exact: true }).fill("Cuenta mancomunada QA");
-  await page.getByRole("button", { name: "Crear cuenta" }).click();
+  const newAccountSheet = page.getByRole("dialog", { name: "Nueva cuenta" });
+  const fixedHolders = (await newAccountSheet.locator(".account-holders-fixed").textContent().catch(() => null))?.trim() ?? null;
+  await newAccountSheet.getByLabel("Nombre", { exact: true }).fill("Cuenta mancomunada QA");
+  await newAccountSheet.getByRole("button", { name: "Crear cuenta" }).click();
+  await sinDialogo();
   const sharedAccountState = await readActive();
   const sharedAccount = sharedAccountState.document.accounts.find((account) => account.name === "Cuenta mancomunada QA");
-  record("shared-account-holder-assignment", sharedAccount?.holderProfileIds?.length === 1
-    && sharedProfile?.linkedProfileIds?.includes(sharedAccount.holderProfileIds[0]),
-  { account: sharedAccount, visibleHolder: await page.getByText(/^Titular:/).textContent() });
+  const miembros = [...(sharedProfile?.linkedProfileIds ?? [])].sort();
+  record("shared-account-holder-assignment", Boolean(sharedAccount) && Boolean(fixedHolders)
+    && JSON.stringify([...(sharedAccount?.holderProfileIds ?? [])].sort()) === JSON.stringify(miembros),
+  { account: sharedAccount, fixedHolders, miembros });
 
   await page.reload({ waitUntil: "networkidle" });
   const activeSpace = page.locator('.profile-hub-account[aria-current="true"]');
   await activeSpace.waitFor();
   record("profile-hub-multi-profile-entry", await activeSpace.evaluate((node) => node === document.activeElement) && await page.locator(".profile-hub-account").count() === 3,
     "A reload with more than one local space opens the selector and focuses the active choice.");
-  await page.locator(".profile-hub-account").filter({ has: page.getByText(originalProfileName, { exact: true }) }).click();
+  // Por su nombre accesible: «Personal» es también el TIPO que muestra otro espacio.
+  await page.getByRole("button", { name: new RegExp(`^Abrir ${originalProfileName}\\.`) }).click();
   await page.waitForFunction(() => !document.querySelector(".profile-hub"));
   const restoredProfileState = await readActive();
   record("profile-hub-select-existing", restoredProfileState.registry.profiles.find((profile) => profile.id === restoredProfileState.registry.activeProfileId)?.name === originalProfileName,
@@ -2103,8 +2142,12 @@ try {
     await page.goto(`${baseUrl}/#gastos/movimientos`, { waitUntil: "networkidle" });
     await page.reload({ waitUntil: "networkidle" });
     // Tras recargar, la app puede abrir en el selector de espacios: entrar al activo.
-    const hub = page.locator(".profile-hub button", { hasText: "Continuar" });
-    if (await hub.count()) await hub.first().click();
+    // «Continuar con …» es el nombre accesible, no el texto visible.
+    const hub = page.getByRole("button", { name: /^Continuar con / });
+    if (await hub.count()) {
+      await hub.first().evaluate((node) => node.click());
+      await page.waitForFunction(() => !document.querySelector(".profile-hub"), null, { timeout: 5_000 }).catch(() => {});
+    }
     await page.getByRole("button", { name: "Editar GATE medio heredado" }).click();
     const description = page.locator(".movement-dialog input").first();
     await description.fill("GATE medio heredado · editado");

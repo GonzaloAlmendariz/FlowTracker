@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import type { IconOverview } from "../visual-kit/icons";
-import { IconAdd, IconCollapseRail, IconExpandRail, IconSearch } from "../visual-kit/icons";
+import { IconAdd, IconCollapseRail, IconExpandRail, IconExport, IconSearch } from "../visual-kit/icons";
 import { FtMark } from "./Brand";
 import { SectionTabs, type SectionTabDefinition } from "./SectionTabs";
 
@@ -28,6 +28,9 @@ export interface DesktopRailProps<TId extends string = string> {
   onToggle: () => void;
   onAdd: () => void;
   onSearch: () => void;
+  /** Exportar vivía sólo en el cajón del teléfono: en escritorio no había
+   *  forma de llegar al CSV del ciclo. */
+  onExport?: () => void;
   onOpenProfiles: () => void;
   preview?: boolean;
 }
@@ -47,6 +50,7 @@ export function DesktopRail<TId extends string>({
   onToggle,
   onAdd,
   onSearch,
+  onExport,
   onOpenProfiles,
   preview = false
 }: DesktopRailProps<TId>) {
@@ -113,7 +117,8 @@ export function DesktopRail<TId extends string>({
       <div className="sidebar-foot">
         <button className="add-command sidebar-add" type="button" aria-label="Añadir movimiento" title={collapsed ? "Añadir movimiento" : undefined} onClick={onAdd}><IconAdd size={16} aria-hidden="true" /><span>Añadir movimiento</span></button>
         <div className="sidebar-profile">
-          <button className="icon-button sidebar-utility-action" type="button" aria-label="Buscar gastos" data-rail-tooltip="Buscar gastos" onClick={onSearch}><IconSearch size={17} aria-hidden="true" /></button>
+          <button className="icon-button sidebar-utility-action" type="button" aria-label="Buscar movimientos" data-rail-tooltip="Buscar movimientos" onClick={onSearch}><IconSearch size={17} aria-hidden="true" /></button>
+          {onExport && <button className="icon-button sidebar-utility-action" type="button" aria-label="Exportar CSV del ciclo" data-rail-tooltip="Exportar CSV del ciclo" onClick={onExport}><IconExport size={17} aria-hidden="true" /></button>}
           {settingsItem && (
             <nav className="sidebar-settings-nav" aria-label="Preferencias">
               {renderRailItem(settingsItem, false)}
@@ -288,7 +293,12 @@ export function NavDrawer({ open, onClose, profileName, profileInitials, profile
       else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
     };
     document.addEventListener("keydown", onKey);
-    return () => { cancelAnimationFrame(frame); document.removeEventListener("keydown", onKey); previous?.focus?.(); };
+    /* Cualquier cambio de ruta lo cierra, no sólo las filas del panel: con el
+       «atrás» del navegador o un enlace, el panel se quedaba abierto encima
+       de la pantalla nueva y su velo se comía cada toque. */
+    const onRoute = () => closeRef.current();
+    window.addEventListener("hashchange", onRoute);
+    return () => { cancelAnimationFrame(frame); document.removeEventListener("keydown", onKey); window.removeEventListener("hashchange", onRoute); previous?.focus?.(); };
   }, [open]);
 
   const row = (item: DrawerItem) => {
