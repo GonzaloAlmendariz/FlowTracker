@@ -884,10 +884,11 @@ export function SpendingPressureHeatmap({ cells, observedMonths }: { cells: Arra
             return <span
               key={weekdayIndex}
               data-refund={cell.value < 0 || undefined}
+              data-empty={cell.movementCount === 0 || undefined}
               style={{ "--pressure-mix": `${Math.round(8 + intensity * 72)}%` } as CSSProperties}
               title={`${weekdays[weekdayIndex]} · semana ${weekIndex + 1}: ${cell.amountLabel} · ${cell.movementCount} movimientos`}
               aria-hidden="true"
-            >{cell.value === 0 ? "·" : fmtAxis(cell.value)}</span>;
+            >{cell.movementCount === 0 ? "" : fmtAxis(cell.value)}</span>;
           })}
         </div>)}
       </div>
