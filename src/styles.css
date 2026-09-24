@@ -6972,3 +6972,52 @@ html[data-text-zoom="high"] .dialog-actions > span { grid-column: 1; }
 
 /* «Enviar por WhatsApp» es un enlace con cara de botón, junto a «Copiar enlace». */
 .invite-done a.button-secondary { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; }
+
+/* ---- Quién vive en la casa (2026-09-25) --------------------------------------------
+   «El perfil compartido aún no muestra de forma intuitiva los integrantes»: la
+   casa abre con sus caras. Las fotos se solapan como en cualquier grupo, cada
+   una con un anillo del color de la superficie para que se lean separadas. */
+.member-initials { overflow: hidden; }
+.member-initials img { width: 100%; height: 100%; object-fit: cover; }
+.house-people-stack { display: inline-flex; align-items: center; }
+.member-initials[data-tone="0"] { background: var(--color-data-housing-tint-strong); }
+.member-initials[data-tone="1"] { background: var(--color-data-transport-tint-strong); }
+.member-initials[data-tone="2"] { background: var(--color-data-food-tint-strong); }
+.member-initials[data-tone="3"] { background: var(--color-data-leisure-tint-strong); }
+.house-people-stack .member-initials { position: relative; box-shadow: 0 0 0 3px var(--color-surface-paper); }
+.house-people-stack .member-initials + .member-initials { margin-left: calc(-1 * var(--space-2)); }
+.house-people-add { background: transparent; border: 1.5px dashed var(--color-line-strong); color: var(--color-ink-muted); box-shadow: none !important; }
+.house-people-card {
+  width: 100%;
+  min-height: calc(var(--space-9) + var(--space-3));
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-3);
+  margin-bottom: var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-line-subtle);
+  border-radius: var(--radius-panel);
+  background: var(--color-surface-paper);
+  color: var(--color-ink-primary);
+  text-align: left;
+  cursor: pointer;
+  transition: background 180ms ease, scale 180ms cubic-bezier(.2, .8, .2, 1);
+  -webkit-tap-highlight-color: transparent;
+}
+.house-people-card:active { scale: .985; background: var(--color-surface-olive-tint); }
+.house-people-card > svg { width: var(--space-5); height: var(--space-5); color: var(--color-ink-muted); }
+.house-people-text { min-width: 0; display: grid; gap: 2px; }
+.house-people-text strong { font: 650 var(--text-body) var(--font-display); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.house-people-text small { color: var(--color-ink-muted); font: 500 var(--text-foot) var(--font-body); }
+.house-people-list { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--space-1); }
+.house-people-list li { min-height: calc(var(--space-9) + var(--space-1)); display: grid; grid-template-columns: var(--space-8) minmax(0, 1fr); align-items: center; gap: var(--space-3); border-bottom: 1px solid var(--color-line-subtle); }
+.house-people-list li:last-child { border-bottom: 0; }
+.house-people-list li > span:last-child { display: grid; gap: 2px; }
+.house-people-list strong { font: 620 var(--text-body) var(--font-display); }
+.house-people-list small { color: var(--color-ink-muted); font-size: var(--text-foot); }
+.house-people-sheet .detail-actions a.button-primary { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; }
+.nav-drawer-people { margin: 0; display: flex; align-items: center; gap: var(--space-2); color: var(--color-ink-secondary); font: 600 var(--text-foot) var(--font-display); }
+.nav-drawer-people .member-initials { width: var(--space-6); height: var(--space-6); font-size: var(--text-micro); }
+.nav-drawer-people .member-initials { box-shadow: 0 0 0 2px var(--color-surface-paper); }
+.nav-drawer-people .member-initials + .member-initials { margin-left: calc(-1 * var(--space-1)); }
