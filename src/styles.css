@@ -6994,7 +6994,6 @@ html[data-text-zoom="high"] .dialog-actions > span { grid-column: 1; }
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   gap: var(--space-3);
-  margin-bottom: var(--space-4);
   padding: var(--space-3) var(--space-4);
   border: 1px solid var(--color-line-subtle);
   border-radius: var(--radius-panel);
@@ -7038,3 +7037,18 @@ html[data-text-zoom="high"] .dialog-actions > span { grid-column: 1; }
 .avatar-group .member-initials:first-child { top: 0; left: 0; }
 .avatar-group .member-initials:nth-child(2) { right: 0; bottom: 0; }
 .avatar-group .member-initials img { width: 100%; height: 100%; border-radius: 50%; }
+
+/* ---- Pasada fina T2 (2026-09-25): jerarquía ------------------------------------------
+   Medido en la casa a 390: la cifra del bloque 28 px, el título de panel 17 px
+   con banda propia y divisoria, el nombre de la fila 15 px y su MONTO 13 px —la
+   regla vieja `.household-members strong` (de la lista de antes) alcanzaba al
+   monto del panel nuevo—. La plata quedaba por debajo de los nombres y los
+   títulos competían con la cifra. Ahora: el monto vuelve a medir como el
+   nombre, y en el teléfono el título de panel es una etiqueta de sección, sin
+   banda ni divisoria. */
+.household-members.domain-panel .task-row-amount { font: 650 var(--text-body) var(--font-display); font-variant-numeric: tabular-nums; }
+@media (max-width: 760px) {
+  .domain-panel > .panel-head { padding: var(--space-4) var(--space-4) var(--space-1); border-bottom: 0; }
+  .domain-panel > .panel-head h2 { font: 650 var(--text-body)/1.2 var(--font-display); letter-spacing: -.01em; }
+  .domain-panel > .panel-body { padding-inline: var(--space-4); }
+}
