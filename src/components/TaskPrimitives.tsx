@@ -17,6 +17,7 @@ import { dayMonthLabel } from "../data/format";
 import type { CategoryPace, CategoryReadingRow, DebtByCurrency, UpcomingPayment } from "../data/readings";
 import { IconBack, IconClose, IconConfirmed, IconDeltaDown, IconDeltaFlat, IconDeltaUp, IconOpen, IconWarning } from "../visual-kit/icons";
 import { AnimatePresence, EASE_OUT, motion, MOTION_DURATION, useMotionReduced } from "./Motion";
+import { useDragControls } from "motion/react";
 
 // ---- Referencia ---------------------------------------------------------------
 
@@ -294,9 +295,16 @@ export function DetailSheet({ open, title, onClose, action, children }: {
     };
   }, [open]);
 
+  /* Pasada fina T5 (2026-09-25): entra con resorte y sale más rápido que
+     entra —lo que se va no pide atención—; en el teléfono se cierra además
+     arrastrando desde el borde izquierdo, como el «atrás» de iOS. El
+     arrastre SÓLO nace en esa franja: dentro de la hoja hay listas de chips
+     y gráficos que se desplazan de lado y no deben cerrarla. */
+  const dragControls = useDragControls();
+  const phone = typeof window !== "undefined" && window.matchMedia?.("(max-width: 760px)").matches;
   const slide = reduced
     ? { initial: { opacity: 0 }, animate: { opacity: 1 }, exit: { opacity: 0 } }
-    : { initial: { x: "100%" }, animate: { x: 0 }, exit: { x: "100%" } };
+    : { initial: { x: "100%" }, animate: { x: 0, transition: { duration: 0.38, ease: [0.22, 1, 0.36, 1] as const } }, exit: { x: "100%", transition: { duration: 0.24, ease: [0.4, 0, 1, 1] as const } } };
   const duration = reduced ? 0 : MOTION_DURATION.panel;
 
   return createPortal(
@@ -306,7 +314,12 @@ export function DetailSheet({ open, title, onClose, action, children }: {
           <motion.div className="detail-scrim" onClick={onClose} aria-hidden="true"
             initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration, ease: EASE_OUT }} />
           <motion.div ref={panelRef} className="detail-sheet" role="dialog" aria-modal="true" aria-labelledby={titleId}
-            {...slide} transition={{ duration, ease: EASE_OUT }}>
+            {...slide} transition={{ duration, ease: EASE_OUT }}
+            {...(phone ? {
+              drag: "x" as const, dragControls, dragListener: false, dragConstraints: { left: 0, right: 0 }, dragElastic: { left: 0, right: 1 }, dragMomentum: false,
+              onDragEnd: (_: unknown, info: { offset: { x: number }; velocity: { x: number } }) => { if (info.offset.x > 110 || info.velocity.x > 600) onClose(); }
+            } : {})}>
+            {phone && <span className="detail-edge" aria-hidden="true" onPointerDown={(event) => { event.preventDefault(); dragControls.start(event); }} />}
             <header className="detail-head">
               <button type="button" className="detail-back" onClick={onClose} aria-label="Atrás">
                 <IconBack size={20} aria-hidden="true" className="detail-back-phone" />

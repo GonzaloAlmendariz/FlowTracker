@@ -7087,3 +7087,25 @@ html[data-text-zoom="high"] .dialog-actions > span { grid-column: 1; }
   .floating-add svg { width: 24px; height: 24px; stroke-width: 2.2; }
   .floating-add:active { scale: .92; transform: none; box-shadow: inset 0 1px 0 color-mix(in srgb, white 24%, transparent), 0 1px 3px color-mix(in srgb, var(--btn-hue) 35%, transparent); }
 }
+
+/* ---- Pasada fina T5 (2026-09-25): hojas en el teléfono --------------------------------
+   Siguen siendo pantalla entera. Lo que se afina: la página de atrás se oscurece
+   mientras la hoja entra (el velo existía pero estaba apagado en el teléfono),
+   la hoja proyecta sombra sobre ella desde su borde, la cabecera es vidrio como
+   la barra de la app, el título pesa más, y el borde izquierdo es la franja
+   para arrastrar hacia atrás. */
+@media (max-width: 760px) {
+  .detail-scrim { display: block; background: color-mix(in srgb, var(--color-ink-primary) 22%, transparent); }
+  .detail-sheet { box-shadow: -10px 0 30px -12px color-mix(in srgb, var(--color-ink-primary) 28%, transparent); touch-action: pan-y; }
+  .detail-head {
+    position: sticky; top: 0; z-index: 1;
+    border-bottom-color: color-mix(in srgb, var(--color-ink-primary) 7%, transparent);
+    background: color-mix(in srgb, var(--color-surface-canvas) 82%, transparent);
+    -webkit-backdrop-filter: blur(18px) saturate(1.4);
+    backdrop-filter: blur(18px) saturate(1.4);
+  }
+  .detail-head h2 { font: 650 var(--text-section)/1.2 var(--font-display); letter-spacing: -.015em; }
+  .detail-back { transition: background 160ms ease, scale 160ms cubic-bezier(.2, .8, .2, 1); -webkit-tap-highlight-color: transparent; }
+  .detail-back:active { background: var(--color-surface-olive-tint); scale: .92; }
+  .detail-edge { position: absolute; z-index: 2; top: calc(var(--kit-chrome-compact-height) + env(safe-area-inset-top)); bottom: 0; left: 0; width: 20px; touch-action: none; }
+}
