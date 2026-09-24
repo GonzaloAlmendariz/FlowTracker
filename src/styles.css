@@ -7253,3 +7253,21 @@ html[data-text-zoom="high"] .dialog-actions > span { grid-column: 1; }
 /* Ajustes › Cuenta: tres botones en dos columnas dejaban «Cerrar sesión» solo
    y a medio ancho. El último, si queda suelto, ocupa la fila. */
 .account-settings .panel-actions > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+
+/* ---- T10 (2026-09-25): «Nuevo gasto» en el teléfono -----------------------------------
+   El monto es lo que se viene a escribir y medía como cualquier otro campo:
+   crece y pesa, en cifras tabulares, como en las apps de banco. El «×» era una
+   caja cuadrada con borde en una hoja de esquinas redondas y asa: pasa a ser
+   un círculo sin caja que se hunde al tocarlo. */
+@media (max-width: 760px) {
+  .movement-dialog .money-input .input-affix input { font: 650 28px/1.1 var(--font-display); letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+  .movement-dialog .money-input .input-affix { min-height: calc(var(--kit-touch-target) + var(--space-3)); }
+  .movement-dialog .money-input .input-affix b { font: 600 var(--text-section) var(--font-display); color: var(--color-ink-muted); }
+  .movement-dialog .dialog-header .icon-button { border-color: transparent; border-radius: 50%; background: color-mix(in srgb, var(--color-ink-primary) 6%, transparent); box-shadow: none; transition: background 160ms ease, scale 160ms cubic-bezier(.2, .8, .2, 1); }
+  .movement-dialog .dialog-header .icon-button:active { scale: .92; background: color-mix(in srgb, var(--color-ink-primary) 12%, transparent); }
+}
+/* La regla del mínimo de 16 px para iOS usa `:not(#x)` (especificidad de id);
+   el monto la iguala para poder crecer. 28 px sigue cumpliendo el mínimo. */
+@media (max-width: 760px) {
+  .movement-dialog .money-input .input-affix input:not(#x) { font-size: 28px; }
+}

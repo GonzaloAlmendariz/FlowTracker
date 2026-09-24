@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
+import { loadSession } from "../account/session";
 import { IconClose, IconConfirmed, IconDelete, IconInflow, IconOutflow } from "../visual-kit/icons";
 import { todayISO } from "../data/dates";
 import { INCOME_KIND_OPTIONS, isExtraordinaryKind, type DisplayCategory, type DisplayCategoryGroup, type DisplayTx, type LedgerOption, type MovementForm } from "../state/display";
@@ -856,7 +857,10 @@ export function TransactionDialog({ open, categories, categoryGroups, accounts, 
                   onClick={() => { if (!confirmingDelete) { setConfirmingDelete(true); return; } if (onDelete()) onClose(); }}>
                   {confirmingDelete ? "Confirmar eliminación" : "Eliminar"}
                 </button>
-              : <span>{initialMovement ? "El balance se recalculará al guardar." : "Se guardará sólo en este navegador."}</span>}
+              : <span>{initialMovement ? "El balance se recalculará al guardar."
+                  /* Con cuenta (ADR-0010) lo guardado viaja a la cuenta: «sólo en
+                     este navegador» era falso desde que entrar exige sesión. */
+                  : loadSession() ? "Se guarda en tu cuenta." : "Se guardará sólo en este navegador."}</span>}
             <button type="button" className="button-secondary" onClick={onClose}>Cancelar</button>
             <button type="submit" className={`button-primary ${type === "expense" ? "expense" : ""}`}>{initialMovement ? "Guardar cambios" : `Guardar ${type === "income" ? (asContribution ? "aporte" : "ingreso") : "gasto"}`}</button>
           </footer>
