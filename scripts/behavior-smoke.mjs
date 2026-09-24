@@ -1827,7 +1827,8 @@ try {
     budgetHierarchy.general && budgetHierarchy.groups > 0 && budgetHierarchy.categories > 0,
     budgetHierarchy
   );
-  const categoryBudgetRow = page.locator(".plan-group .category-row", { hasText: "Mascotas" });
+  // Por nombre EXACTO: el script creó antes «Mascota» en Esenciales, y `hasText` casaba las dos.
+  const categoryBudgetRow = page.locator(".plan-group .category-row").filter({ has: page.getByText("Mascotas", { exact: true }) });
   const inlineEdit = await (async () => {
     await categoryBudgetRow.first().waitFor({ state: "visible", timeout: 5_000 }).catch(() => undefined);
     const rowCount = await categoryBudgetRow.count();
@@ -1836,12 +1837,13 @@ try {
       const document_ = JSON.parse(localStorage.getItem(`flowtracker.v3.profile.${registry?.activeProfileId}`) ?? "null");
       return (document_?.categories ?? []).filter((category) => category.name === "Mascotas" && category.deletedAt == null).length;
     });
-    if (rowCount < 1) return { opened: false, rowCount, stored, reason: "la fila de Mascotas no está en el presupuesto" };
+    const rows = await categoryBudgetRow.evaluateAll((nodes) => nodes.map((n) => `${n.closest(".plan-group")?.querySelector(".plan-group-name")?.textContent?.trim()} :: ${n.innerText.replace(/\n/g, " | ").slice(0, 80)} :: ${n.getBoundingClientRect().height}`));
+    if (rowCount < 1) return { opened: false, rowCount, stored, rows, reason: "la fila de Mascotas no está en el presupuesto" };
     await categoryBudgetRow.first().click();
     const sheet = page.getByRole("dialog", { name: "Presupuesto · Mascotas" });
     const amount = sheet.getByLabel("Monto del ciclo mensual");
     const opened = await amount.waitFor({ state: "visible", timeout: 4_000 }).then(() => true, () => false);
-    if (!opened) return { opened: false, rowCount, stored, reason: "la hoja de presupuesto no se abrió" };
+    if (!opened) return { opened: false, rowCount, stored, rows, dialogs: await page.getByRole("dialog").evaluateAll((ds) => ds.map((d) => d.innerText.slice(0, 60))), reason: "la hoja de presupuesto no se abrió" };
     await amount.fill("260");
     await sheet.getByRole("button", { name: "Guardar" }).click();
     await sinDialogo();
@@ -1861,8 +1863,8 @@ try {
     "Buscar movimientos cierra el editor de categorías antes de enfocar la consulta."
   );
 
-  // Exportar es una hoja propia (Revamp F6), en el grupo «Tus datos» del panel lateral.
-  await page.locator(".sidebar").getByText("Exportar", { exact: true }).first().click();
+  // Exportar es una hoja propia (Revamp F6): en escritorio, el botón del pie del riel.
+  await page.getByRole("button", { name: "Exportar CSV del ciclo" }).click();
   const [csvDownload] = await Promise.all([
     page.waitForEvent("download"),
     page.getByRole("button", { name: /Descargar CSV del ciclo/ }).click()
@@ -1891,9 +1893,11 @@ try {
      Ajustes por defecto ató este check a un orden que cambió al aparecer la
      pestaña Cuenta, y el gate se cayó por una razón que no era un defecto. */
   await page.evaluate(() => { location.hash = "settings/apariencia"; });
-  await page.getByRole("switch", { name: "Activar tema oscuro" }).click();
-  await page.getByRole("switch", { name: "Activar movimiento" }).click();
-  await page.getByRole("switch", { name: "Activar vista compacta" }).click();
+  // Encender los tres, partan como partan (Animaciones viene encendido de fábrica).
+  for (const nombre of ["Activar tema oscuro", /^Activar (movimiento|animaciones)/i, "Activar vista compacta"]) {
+    const interruptor = page.getByRole("switch", { name: nombre }).first();
+    if (await interruptor.getAttribute("aria-checked") !== "true") await interruptor.click();
+  }
   /* Cada interruptor describe SU POSICIÓN ENCENDIDA, y lo que describe se
      cumple. «Movimiento funcional» decía «Reduce trazos y transiciones si lo
      necesitas», que es lo que pasa al APAGARLO: el control está encendido
@@ -1911,7 +1915,7 @@ try {
     detalle: fila.innerText.split("\n").slice(1).join(" ").trim(),
     encendido: fila.querySelector('[role="switch"]')?.getAttribute("aria-checked") === "true"
   })).filter((fila) => fila.detalle));
-  const movimiento = interruptores.find((fila) => /Movimiento/i.test(fila.titulo));
+  const movimiento = interruptores.find((fila) => /Movimiento|Animaciones/i.test(fila.titulo));
   record("appearance-switch-describes-its-on-position",
     interruptores.length === 3 && Boolean(movimiento)
       // Describe lo que hace encendido, y si nombra la reducción la atribuye a apagarlo.
@@ -1973,9 +1977,10 @@ try {
 
   const routeAliases = [];
   for (const [alias, canonical, heading] of [
-    ["overview", "inicio/tarjetas", "Resumen del mes"],
-    ["inicio", "inicio/tarjetas", "Resumen del mes"],
-    ["tarjetas", "credito/resumen", "Crédito"]
+    // Revamp: Inicio abre en Resumen y las tarjetas viven en Deudas.
+    ["overview", "inicio/resumen", "Inicio"],
+    ["inicio", "inicio/resumen", "Inicio"],
+    ["tarjetas", "deudas/tarjetas", "Deudas"]
   ]) {
     await page.goto(`${baseUrl}/#${alias}`, { waitUntil: "networkidle" });
     await page.waitForURL(new RegExp(`#${canonical.replace("/", "\\/")}$`));
