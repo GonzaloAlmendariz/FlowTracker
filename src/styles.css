@@ -7142,3 +7142,19 @@ html[data-text-zoom="high"] .dialog-actions > span { grid-column: 1; }
   .transaction-row time { grid-column: 3; grid-row: 2; align-self: start; justify-self: end; margin-top: 0; white-space: nowrap; }
   .transaction-row .transaction-icon { align-self: center; }
 }
+
+/* ---- Pasada fina T7b (2026-09-25): partidas del plan de la casa ---------------------
+   Dos divisorias entre partida y partida: la del `li` y la de su fila. Queda
+   la de la fila. Y en el teléfono el detalle («Alquiler · se paga el 4 set. ·
+   va gastado …») se apretaba en la columna entre el monto y el interruptor
+   (≈150 px, cinco renglones): el nombre del contenedor se disuelve en la
+   rejilla (`display: contents`) para que el detalle corra a lo ancho bajo el
+   nombre y el monto. */
+.household-plan-line { padding-block: 0; border-bottom: 0; }
+@media (max-width: 760px) {
+  .household-plan-row > .task-row.household-plan-open { grid-template-columns: var(--space-8) minmax(0, 1fr) auto; row-gap: 2px; padding-block: var(--space-3); }
+  .household-plan-open > .task-row-glyph { grid-column: 1; grid-row: 1 / span 2; align-self: center; }
+  .household-plan-open > .task-row-name { display: contents; }
+  .household-plan-open > .task-row-name > small { grid-column: 2 / -1; grid-row: 2; }
+  .household-plan-open > .task-row-amount { grid-column: 3; grid-row: 1; }
+}
