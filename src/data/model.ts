@@ -726,7 +726,7 @@ export const seedCategories = (now: number): Category[] => [
   { id: "leisure", name: "Salidas", groupId: "pg-disfrutar", colorRole: "leisure", iconKey: "leisure", emoji: "🎉", budgetMinor: toMinor(460, "PEN"), sortOrder: 5, updatedAt: now },
   { id: "subscriptions", name: "Suscripciones", groupId: "pg-disfrutar", colorRole: "services", iconKey: "services", emoji: "📺", budgetMinor: toMinor(120, "PEN"), sortOrder: 6, updatedAt: now },
   { id: "fees", name: "Deudas y comisiones", groupId: "pg-plata", colorRole: "debt", iconKey: "card", emoji: "💳", budgetMinor: toMinor(180, "PEN"), sortOrder: 7, updatedAt: now },
-  { id: "other", name: "Otros", groupId: "pg-plata", colorRole: "other", iconKey: "other", emoji: "•", budgetMinor: toMinor(240, "PEN"), sortOrder: 8, updatedAt: now }
+  { id: "other", name: "Otros", groupId: "pg-plata", colorRole: "other", iconKey: "other", emoji: "📦", budgetMinor: toMinor(240, "PEN"), sortOrder: 8, updatedAt: now }
 ];
 
 export const seedIncomeSources = (now: number): IncomeSource[] => [
@@ -848,7 +848,7 @@ export const demoDocument = (profileId: string, now: number, today: string): Pro
     record(date(-150), { id: "g-lifestyle", name: "Estilo de vida", colorRole: "leisure", emoji: "✨", budgetMinor: pen(1_250), sortOrder: 1 }),
     record(date(-150), { id: "g-finance", name: "Finanzas", colorRole: "savings", emoji: "📊", budgetMinor: pen(900), sortOrder: 2 }),
     record(date(-150), { id: "g-work", name: "Trabajo", colorRole: "education", emoji: "💼", budgetMinor: pen(650), sortOrder: 3 }),
-    record(date(-150), { id: "g-other", name: "Otros", colorRole: "other", emoji: "•", budgetMinor: pen(200), sortOrder: 4 })
+    record(date(-150), { id: "g-other", name: "Otros", colorRole: "other", emoji: "📦", budgetMinor: pen(200), sortOrder: 4 })
   ];
 
   const categories: Category[] = [
