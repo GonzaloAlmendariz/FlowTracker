@@ -968,7 +968,14 @@ export function DonutKit({ segments, unit = "S/", label = "Composición" }: { se
                 tiene sitio para sus centavos: con el formato compacto de los
                 EJES, S/ 6.70 se imprimía «S/ 6.7». Un eje puede abreviar
                 porque es una escala; una cifra no. */}
-            <strong>{unit} {fmtValue(activeSegment?.value ?? total)}</strong>
+            {/* El hueco de la dona mide ~75 px (donutSize 132 × 0,62, pin de
+                geometría de Harmony) y «S/ 2,352.00» a 17 px pedía ~100: se
+                cortaba en «/ 2,352.0». La cifra baja de tamaño según su largo
+                en vez de salirse. */}
+            {(() => {
+              const figure = `${unit} ${fmtValue(activeSegment?.value ?? total)}`;
+              return <strong data-size={figure.length >= 12 ? "s" : figure.length >= 9 ? "m" : undefined}>{figure}</strong>;
+            })()}
             {activePercent != null && <small>{activePercent}</small>}
           </div>
         </div>

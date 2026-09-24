@@ -860,6 +860,10 @@ html[data-text-zoom="high"] .ov-calendar.is-expanded .ov-cal-inspector { grid-co
 .donut-wrap:has(.chart-tt) .donut-total { opacity: 0; }
 .donut-total span { max-width: calc(var(--space-9) + var(--space-8)); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--color-ink-muted); font: var(--text-micro) var(--font-display); text-transform: uppercase; letter-spacing: .1em; }
 .donut-total strong { font: 600 var(--text-section) var(--font-display); letter-spacing: -.03em; }
+.donut-total strong[data-size="m"] { font-size: var(--text-note); }
+.donut-total strong[data-size="s"] { font-size: var(--text-foot); letter-spacing: -.02em; }
+/* Una porción de dona es un área: su clave es un cuadrado, no una raya. */
+.donut-legend-button .legend-line { width: 10px; height: 10px; border-radius: 3px; }
 .donut-total small { color: var(--color-ink-muted); font: 600 var(--text-micro) var(--font-data);  font-variant-numeric: tabular-nums;}
 .donut-sector { transition: opacity var(--motion-fast) var(--ease-out); }
 .chart-legend { margin: 0; padding: 0; list-style: none; display: grid; }
