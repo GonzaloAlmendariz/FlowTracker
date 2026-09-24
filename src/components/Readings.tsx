@@ -352,7 +352,7 @@ function PurchaseReadings({ ctx }: { ctx: ReadingContext }) {
         <BarDuo unit={ctx.unit} a={rows.map((r) => obs(r, r.averagePurchaseMinor / 100))} b={rows.map((r) => obs(r, r.medianPurchaseMinor / 100))} labels={labels} aLabel="Promedio" bLabel="Mediana"
           aColor="var(--color-data-outflow)" bColor="var(--color-data-inicio)" aClass="lg-weekly-expense" bClass="lg-plan" />
       </ChartPanel>
-      <ChartPanel title="Compras y devoluciones" conclusion={refunds > 0 ? `Se registraron devoluciones por ${m(refunds)} en 12 ciclos.` : "No registraste devoluciones en 12 ciclos."}>
+      <ChartPanel title="Compras y devoluciones" conclusion={refunds > 0 ? `Se registraron devoluciones por ${m(refunds)} en ${cyclesLabel(rows.length)}.` : `No registraste devoluciones en ${cyclesLabel(rows.length)}.`}>
         <BarDuo unit={ctx.unit} a={rows.map((r) => obs(r, r.grossPurchaseMinor / 100))} b={rows.map((r) => obs(r, r.refundMinor / 100))} labels={labels} aLabel="Compras" bLabel="Devuelto"
           aColor="var(--color-data-outflow)" bColor="var(--color-data-income)" aClass="lg-weekly-expense" bClass="lg-weekly-income" />
       </ChartPanel>
@@ -378,12 +378,12 @@ function IncomeReadings({ ctx }: { ctx: ReadingContext }) {
   const half = timing.find((p) => p.cumulativePercent >= 50);
   return (
     <>
-      <ChartPanel title="Ingresos por fuente" conclusion={topSource ? `${sourceName.get(topSource.sourceId) ?? "Tu fuente principal"} aporta el ${pct(topSource.sharePercent)} de tus ingresos de 12 ciclos.` : "Aún no hay ingresos registrados."}>
+      <ChartPanel title="Ingresos por fuente" conclusion={topSource ? `${sourceName.get(topSource.sourceId) ?? "Tu fuente principal"} aporta el ${pct(topSource.sharePercent)} de tus ingresos de ${cyclesLabel(structure.length)}.` : "Aún no hay ingresos registrados."}>
         <CategoryConcentrationChart shares={sources.map((s) => s.sharePercent)} cumulative={sources.map((s) => s.cumulativePercent)}
           labels={sources.map((s) => s.sourceId === "__other__" ? "Otros" : sourceName.get(s.sourceId) ?? "Fuente")} amountLabels={sources.map((s) => m(s.amountMinor))}
           caption="Concentración por fuente de ingreso" itemLabel="Fuente" description="Participación y participación acumulada del ingreso por fuente." shareLabel="Parte del ingreso" />
       </ChartPanel>
-      <ChartPanel title="Ingresos habituales y extraordinarios" conclusion={habitual + extra > 0 ? `En 12 ciclos, el ${pct((habitual / (habitual + extra)) * 100)} de tus ingresos fue habitual.` : "Aún no hay ingresos registrados."}
+      <ChartPanel title="Ingresos habituales y extraordinarios" conclusion={habitual + extra > 0 ? `En ${cyclesLabel(structure.length)}, el ${pct((habitual / (habitual + extra)) * 100)} de tus ingresos fue habitual.` : "Aún no hay ingresos registrados."}
         note="«Extraordinario» es sólo lo que marcaste así.">
         <StackedBarDuo unit={ctx.unit} a={structure.map((p) => p.habitualMinor / 100)} b={structure.map((p) => p.extraordinaryMinor / 100)} labels={structure.map((p) => monthLabelShort(p.month))}
           aLabel="Habitual" bLabel="Extraordinario" aColor="var(--color-data-income)" bColor="var(--color-data-leisure)" aClass="lg-habitual" bClass="lg-extraordinary" />
@@ -467,6 +467,11 @@ export function DebtReadings({ ctx }: { ctx: ReadingContext }) {
 }
 
 // ---- Cuentas -------------------------------------------------------------------------
+
+/* «12 ciclos» estaba escrito a mano en los titulares, y desde que las series
+   empiezan en el primer registro contaba ciclos que el gráfico ya no muestra
+   («devoluciones… en 12 ciclos» bajo seis barras). */
+const cyclesLabel = (n: number) => `${n} ${n === 1 ? "ciclo" : "ciclos"}`;
 
 /* El ciclo del primer registro del libro: el movimiento más antiguo o el
    saldo de apertura más antiguo de una cuenta. Las series de 12 ciclos de
