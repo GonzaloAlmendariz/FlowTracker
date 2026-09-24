@@ -14,7 +14,6 @@ import type { CollaborationDirectory, EncryptedWorkspaceEvent, VerifiedWorkspace
 import { CloudflareD1Transport, RelayHttpError } from "../../collaboration/cloudflareTransport";
 import type { RemoteCommit, SyncReplicaPersistence, SyncReplicaState } from "../../collaboration/syncEngine";
 import { CollaborationSyncEngine } from "../../collaboration/syncEngine";
-import { isValidDocumentShape } from "../../data/schema";
 import type { Profile, ProfileDocument } from "../../data/model";
 import { mergeDocuments } from "../merge";
 import { store } from "../../state/useStore";
@@ -525,6 +524,9 @@ export class PersonalSyncController {
   ): Promise<{ changed: boolean; sawPhone: boolean }> {
     let changed = false;
     let sawPhone = false;
+    /* El esquema (zod) llega con el primer lote remoto, no con la app: validar lo
+       que viene de otro aparato es su único uso aquí. */
+    const { isValidDocumentShape } = await import("../../data/schema");
     for (const event of events) {
       if (event.deviceId === config.deviceId || event.type !== "entity.amend") continue;
       const role = config.deviceRoles[event.deviceId];
