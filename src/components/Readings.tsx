@@ -35,6 +35,7 @@ const chart = <K extends string>(name: K) => lazy(() => import("../visual-kit/ch
 const AreaChart = chart("AreaChart");
 const BalanceTrajectoryChart = chart("BalanceTrajectoryChart");
 const BarChart = chart("BarChart");
+const TopPurchasesChart = chart("TopPurchasesChart");
 const BarDuo = chart("BarDuo");
 const CategoryConcentrationChart = chart("CategoryConcentrationChart");
 const CommitmentBurdenChart = chart("CommitmentBurdenChart");
@@ -360,6 +361,17 @@ function PurchaseReadings({ ctx }: { ctx: ReadingContext }) {
   const m = money(ctx);
   const rows = sinceFirstRecord(ctx.doc, monthlyExpenseActivity(ctx.doc, ctx.monthKey, 12, ctx.cur, ctx.today));
   const last = lastWhere(rows, (r) => r.observed && r.purchaseCount > 0);
+  /* Las compras del ciclo elegido, con nombre y categoría: lo que «Compras de
+     mayor monto» dibuja. El umbral de 9 de cada 10 se calcula igual que en
+     `monthlyExpenseActivity` (sin devoluciones). */
+  const categoryById = new Map(ctx.categories.map((category) => [category.id, category]));
+  const purchasesInCycle = cycleTransactions(ctx).filter((t) => t.type === "expense" && !t.refund);
+  const sortedMinor = purchasesInCycle.map((t) => Math.round(t.amount * 100)).sort((a, b) => a - b);
+  const p90Minor = sortedMinor.length ? sortedMinor[Math.max(0, Math.ceil(sortedMinor.length * 0.9) - 1)] : 0;
+  const topPurchases = [...purchasesInCycle].sort((a, b) => b.amount - a.amount).slice(0, 5).map((t) => {
+    const category = categoryById.get(t.categoryId);
+    return { id: t.id, label: t.description || category?.name || "Compra", category: t.splits?.length ? "Repartida" : category?.name ?? "Sin categoría", emoji: t.splits?.length ? undefined : category?.emoji, date: t.date, dateLabel: dayMonthLabel(t.date), amount: t.amount };
+  });
   const labels = rows.map((r) => monthLabelShort(r.month));
   const obs = <T,>(r: (typeof rows)[number], v: T) => (r.observed ? v : null);
   const refunds = rows.reduce((s, r) => s + (r.observed ? r.refundMinor : 0), 0);
@@ -378,9 +390,11 @@ function PurchaseReadings({ ctx }: { ctx: ReadingContext }) {
         <BarDuo unit={ctx.unit} a={rows.map((r) => obs(r, r.grossPurchaseMinor / 100))} b={rows.map((r) => obs(r, r.refundMinor / 100))} labels={labels} aLabel="Compras" bLabel="Devuelto"
           aColor="var(--color-data-outflow)" bColor="var(--color-data-income)" aClass="lg-weekly-expense" bClass="lg-weekly-income" />
       </ChartPanel>
-      <ChartPanel title="Compras de mayor monto" conclusion={last ? `En ${cycleName(last.month)}, 9 de cada 10 compras costaron ${m(last.percentile90Minor)} o menos; la mayor fue de ${m(last.largestPurchaseMinor)}.` : "Aún no hay compras registradas."}>
-        <BarDuo unit={ctx.unit} a={rows.map((r) => obs(r, r.percentile90Minor / 100))} b={rows.map((r) => obs(r, r.largestPurchaseMinor / 100))} labels={labels} aLabel="9 de cada 10, hasta" bLabel="Compra mayor"
-          aColor="var(--color-data-inicio)" bColor="var(--color-data-outflow)" aClass="lg-plan" bClass="lg-weekly-expense" />
+      <ChartPanel title="Compras de mayor monto" conclusion={topPurchases.length === 0 ? "Aún no hay compras registradas en este ciclo."
+          : topPurchases.length === 1 ? `En ${cycleName(ctx.monthKey)} hubo una sola compra: ${topPurchases[0].label}, ${m(Math.round(topPurchases[0].amount * 100))}.`
+          : `La compra más alta del ciclo de ${monthName(ctx.monthKey)} fue ${topPurchases[0].label} (${topPurchases[0].category}), ${m(Math.round(topPurchases[0].amount * 100))}.${purchasesInCycle.length >= 3 && p90Minor < Math.round(topPurchases[0].amount * 100) ? ` 9 de cada 10 compras costaron ${m(p90Minor)} o menos.` : ""}`}
+        note="Las cinco compras más altas del ciclo; pasa el dedo o el cursor por una barra para ver su categoría y su fecha.">
+        <TopPurchasesChart unit={ctx.unit} items={topPurchases} threshold={purchasesInCycle.length >= 3 ? p90Minor / 100 : undefined} />
       </ChartPanel>
     </>
   );
