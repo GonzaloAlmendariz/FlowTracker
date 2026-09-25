@@ -1,0 +1,214 @@
+/* Movido desde App.tsx (antes vivía dentro del mismo archivo, que llegó a
+   1 460 líneas). Sin cambios de comportamiento. */
+import { useSyncExternalStore, useState } from "react";
+import { IconBalance, IconTheme, IconPeriod, IconRecurring } from "../visual-kit/icons";
+import {
+  DetailSheet,
+  ProfilesPanel,
+  Select,
+  SectionHeading,
+  SettingRow,
+  Toggle,
+  DataResilienceWorkspace,
+  DateField,
+  FieldError
+} from "../visual-kit/components";
+import { RemindersSetting } from "./RemindersSetting";
+import { store } from "../state/useStore";
+import { financialMonthKeyOf, financialMonthRange, todayISO } from "../data/dates";
+import { deviceOwnerId, housemateIds } from "../data/ownership";
+import { dateLong, dayMonthLabel, monthLabelLong } from "../data/format";
+import type { ManualFxRate, Profile, ProfileDocument } from "../data/model";
+import { tabsForRoute } from "../navigation";
+import { account } from "../account/controller";
+import { PersonalSyncSettings } from "../sync/personal/surfaces";
+import { HouseholdSyncSettings } from "../sync/household/surfaces";
+import { AccountSettings } from "../account/surfaces";
+import { readBackupFile } from "./appShared";
+
+function ExchangeRateRow({ rate, onChange }: { rate?: ManualFxRate; onChange: (rate: ManualFxRate | undefined) => void }) {
+  const [editing, setEditing] = useState(false);
+  const [value, setValue] = useState(rate?.rates.USD != null ? String(rate.rates.USD) : "");
+  const [asOf, setAsOf] = useState(rate?.asOf ?? todayISO());
+  const [error, setError] = useState<string | undefined>(undefined);
+
+  const save = () => {
+    const parsed = Number(value.replace(",", "."));
+    if (!Number.isFinite(parsed) || parsed <= 0) {
+      setError("Ingresa un tipo de cambio mayor que cero, por ejemplo 3.75.");
+      return;
+    }
+    onChange({ base: "PEN", rates: { USD: parsed }, asOf });
+    setError(undefined);
+    setEditing(false);
+  };
+
+  /* La tasa se escribía interpolando el número crudo y la fecha en ISO:
+     «1 USD = S/ 3.5 · declarado el 2026-09-20». Dos fugas en una línea. El
+     precio lleva al menos dos decimales, como todo importe de la app, y
+     hasta cuatro, que es como se cotiza una tasa; la fecha se dice en el
+     mismo idioma que el resto. */
+  const tasa = new Intl.NumberFormat("es-PE", { minimumFractionDigits: 2, maximumFractionDigits: 4 });
+  const detail = rate?.rates.USD != null
+    ? `1 USD = S/ ${tasa.format(rate.rates.USD)} · declarado el ${dateLong(rate.asOf)}`
+    : "Sin definir: los totales en dólares no se convierten";
+
+  return (
+    <>
+      <SettingRow icon={IconBalance} title="Tipo de cambio manual" detail={detail}>
+        <button className="button-secondary" type="button" onClick={() => setEditing(true)} aria-haspopup="dialog">
+          {rate ? "Cambiar" : "Definir"}
+        </button>
+      </SettingRow>
+      <DetailSheet open={editing} title="Tipo de cambio" onClose={() => setEditing(false)}>
+        <form
+          className="inline-category-form panel-form fx-form"
+          onSubmit={(event) => { event.preventDefault(); save(); }}
+        >
+          <label className={`field ${error ? "is-error" : ""}`}>
+            <span>1 USD equivale a</span>
+            <span className="input-affix">
+              <b>S/</b>
+              <input
+                inputMode="decimal"
+                value={value}
+                onChange={(event) => { setValue(event.target.value); setError(undefined); }}
+                placeholder="3.75"
+                aria-label="Soles por cada dólar"
+                aria-invalid={Boolean(error)}
+              />
+            </span>
+            <FieldError id="fx-rate-error">{error}</FieldError>
+          </label>
+          <div className="field">
+            <span>Vigente desde</span>
+            <DateField value={asOf} onChange={setAsOf} ariaLabel="Fecha del tipo de cambio" />
+          </div>
+          <button className="button-primary" type="submit">Guardar tipo de cambio</button>
+          {rate && (
+            <button
+              className="button-secondary"
+              type="button"
+              onClick={() => { onChange(undefined); setValue(""); setEditing(false); }}
+            >Quitar</button>
+          )}
+        </form>
+      </DetailSheet>
+    </>
+  );
+}
+
+export function SettingsView({ tab, document, theme, startDayOfMonth, manualFxRate, setManualFxRate, currencies, currencyView, setCurrencyView, canCombine, setTheme, dueReminderDays, setDueReminderDays, setStartDayOfMonth, onExport, onExportEverything, onRestoreEverything, onRestore, onReset, profiles, activeProfileId }: { tab: string; document: ProfileDocument; theme: "light" | "dark"; startDayOfMonth: number; manualFxRate?: ManualFxRate; setManualFxRate: (rate: ManualFxRate | undefined) => void; currencies: string[]; currencyView: string; setCurrencyView: (value: string) => void; canCombine: boolean; setTheme: (value: "light" | "dark") => void; dueReminderDays: number; setDueReminderDays: (value: number) => void; setStartDayOfMonth: (value: number) => void; onExport: () => void; onExportEverything: () => void; onRestoreEverything: (file: File) => void; onRestore: (data: ProfileDocument) => boolean; onReset: () => boolean; profiles: Profile[]; activeProfileId: string }) {
+  /* Con cuenta hay dónde alojar un espacio compartido; sin ella, invitar no
+     tendría a qué apuntar, así que el botón ni siquiera aparece. */
+  const estadoCuenta = useSyncExternalStore(account.subscribe, account.getSnapshot, account.getSnapshot);
+  const cuentaActiva = estadoCuenta.phase !== "anonymous";
+  const previewKey = financialMonthKeyOf(todayISO(), startDayOfMonth);
+  const previewRange = financialMonthRange(previewKey, startDayOfMonth);
+  /* El mismo rango que dibuja el selector de mes, con el mismo formato. Aquí
+     salía «septiembre 2026: 26-ago. – 25-set.» y arriba «26 ago – 25 sep»: dos
+     maneras de escribir la misma fecha en la misma pantalla. Y el rango va
+     SIEMPRE: con inicio el día 1 la etiqueta del ciclo es el nombre del mes y
+     la fila decía «septiembre 2026: septiembre 2026». */
+  const preview = `${monthLabelLong(previewKey)}: ${dayMonthLabel(previewRange.startDate)} – ${dayMonthLabel(previewRange.endDate)}`;
+  return (
+    <div className="settings-grid" id="settings-panel" role="tabpanel" aria-label={`${tabsForRoute("settings").find((item) => item.id === tab)?.label ?? "Apariencia"} de Ajustes`}>
+      {tab === "cuenta" && <div className="settings-main"><AccountSettings /></div>}
+      {tab === "apariencia" && <div className="settings-main">
+        <section className="paper-section route-surface settings-section">
+          <SectionHeading eyebrow="APARIENCIA" title="Tema" />
+          <SettingRow icon={IconTheme} title="Tema oscuro" detail="Cambia entre claro y oscuro"><Toggle checked={theme === "dark"} onChange={(v) => setTheme(v ? "dark" : "light")} label="Activar tema oscuro" /></SettingRow>
+        </section>
+        {/* «Animaciones» y «Vista compacta» salieron (Gonzalo, 2026-09-25): el
+            movimiento sigue a la opción de «reducir movimiento» del teléfono.
+            En su lugar, algo que sí sirve a diario: cuándo avisar de lo fijo. */}
+        <section className="paper-section route-surface settings-section">
+          <SectionHeading eyebrow="AVISOS" title="Pagos fijos" />
+          <SettingRow icon={IconRecurring} title="Avisarme de un pago fijo" detail="Al abrir la app, si un gasto fijo o tu abono a la casa vence pronto o quedó sin registrar">
+            <Select value={String(dueReminderDays)} onChange={(value) => setDueReminderDays(Number(value))} ariaLabel="Cuándo avisar de un pago fijo"
+              options={[{ value: "0", label: "El mismo día" }, { value: "1", label: "1 día antes" }, { value: "3", label: "3 días antes" }, { value: "7", label: "1 semana antes" }, { value: "-1", label: "No avisar" }]} />
+          </SettingRow>
+          {/* Lo mismo, también con la app CERRADA: notificaciones del sistema
+              en este aparato (el permiso es del navegador, no del perfil).
+              Sólo en un libro personal: la casa no cobra sueldo ni tiene tarjetas. */}
+          {profiles.find((profile) => profile.id === activeProfileId)?.kind !== "shared" && (
+            <RemindersSetting disabled={dueReminderDays < 0} onChanged={() => window.dispatchEvent(new Event("flowtracker:reminders"))} />
+          )}
+        </section>
+      </div>}
+      {tab === "perfiles" && <div className="settings-main">
+        <ProfilesPanel
+          profiles={profiles.filter((profile) => !profile.remote)}
+          people={profiles.map((profile) => ({ id: profile.id, name: profile.name, remote: profile.remote }))}
+          activeProfileId={activeProfileId}
+          ownerId={deviceOwnerId(store.getSnapshot().registry)}
+          housemates={housemateIds(store.getSnapshot().registry)}
+          onSetOwner={(profileId) => store.setDeviceOwner(profileId)}
+          onCreate={(name, kind, linkedProfileIds) => Boolean(store.createProfile(name, kind, linkedProfileIds))}
+          onSwitch={(profileId) => store.switchProfile(profileId)}
+          onRename={(profileId, name) => store.upsertProfile({ id: profileId, name })}
+          onSetAvatar={(profileId, avatar) => store.setProfileAvatar(profileId, avatar)}
+          onInvite={cuentaActiva ? (datos) => account.invite(datos) : undefined}
+        />
+        <section className="paper-section route-surface settings-section">
+          <SectionHeading eyebrow="PERFIL" title="Reglas del perfil" />
+          <SettingRow icon={IconBalance} title="Moneda" detail="Sol peruano"><span className="setting-value">PEN</span></SettingRow>
+          <ExchangeRateRow rate={manualFxRate} onChange={setManualFxRate} />
+          {currencies.length > 1 && (
+            <SettingRow
+              icon={IconBalance}
+              title="Cómo ver tus montos"
+              detail={currencyView === "__combined__"
+                ? `Todo convertido a ${manualFxRate?.base ?? "PEN"} con tu tipo de cambio`
+                : `Solo los movimientos en ${currencyView}; las otras monedas se leen aparte`}
+            >
+              <div className="setting-period-select">
+                <Select
+                  value={currencyView}
+                  onChange={setCurrencyView}
+                  ariaLabel="Cómo ver tus montos"
+                  options={[
+                    ...(canCombine ? [{ value: "__combined__", label: `Todo en ${manualFxRate?.base ?? "PEN"}` }] : []),
+                    ...currencies.map((code) => ({ value: code, label: `Solo ${code}` }))
+                  ]}
+                />
+              </div>
+            </SettingRow>
+          )}
+          <SettingRow icon={IconPeriod} title="Inicio del ciclo mensual" detail={preview}>
+            <div className="setting-period-select">
+              <Select
+                value={String(startDayOfMonth)}
+                onChange={(value) => setStartDayOfMonth(Number(value))}
+                ariaLabel="Día de inicio del ciclo mensual"
+                options={Array.from({ length: 31 }, (_, index) => ({ value: String(index + 1), label: `Día ${String(index + 1).padStart(2, "0")}` }))}
+              />
+            </div>
+          </SettingRow>
+        </section>
+      </div>}
+      {tab === "datos-respaldo" && (
+        <>
+          <PersonalSyncSettings profile={profiles.find((profile) => profile.id === activeProfileId)} document={document} />
+          {/* Debajo de la personal y sólo con la casa activa: son dos espacios
+              con dos claves distintas, y verlos juntos es lo que deja clara la
+              diferencia entre conectar TU teléfono y compartir el libro. */}
+          <HouseholdSyncSettings profile={profiles.find((profile) => profile.id === activeProfileId)} document={document} profiles={profiles} />
+          <DataResilienceWorkspace
+            onExport={onExport}
+            onExportEverything={onExportEverything}
+            onRestoreEverything={onRestoreEverything}
+            onInspectBackup={async (file) => {
+              const data = await readBackupFile(file);
+              return { data, movementCount: data.movements.filter((movement) => movement.deletedAt == null).length };
+            }}
+            onRestore={onRestore}
+            onReset={onReset}
+            profileCount={profiles.length}
+            movementCount={document.movements.filter((movement) => movement.deletedAt == null).length}
+          />
+        </>
+      )}
+    </div>
+  );
+}

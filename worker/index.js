@@ -3,6 +3,43 @@
 import { D1RelayStore } from "./relay/d1-store.js";
 import { handleSyncRequest, isSyncPath } from "./relay/protocol.js";
 
+/* Encabezados de seguridad de lo que sirve el Worker (la app publicada).
+ *
+ * El `<meta>` CSP de index.html no puede decir `frame-ancestors`: sin este
+ * encabezado cualquier sitio podía meter FlowTracker en un iframe y engañar un
+ * clic (clickjacking). Y el `<meta>` sigue permitiendo `http://127.0.0.1:*`
+ * porque la app de escritorio y el desarrollo hablan con un relay local; en la
+ * web publicada eso sobra. El navegador aplica AMBAS políticas —la del meta y la
+ * de este encabezado—, así que aquí se cierra lo que la web no necesita sin
+ * tocar el build que comparte con Electron. */
+export const SECURITY_HEADERS = {
+  "Content-Security-Policy": [
+    "default-src 'self'",
+    "base-uri 'self'",
+    "object-src 'none'",
+    "form-action 'self'",
+    "script-src 'self'",
+    "style-src 'self' 'unsafe-inline'",
+    "img-src 'self' data: blob:",
+    "font-src 'self' data:",
+    "connect-src 'self'",
+    "worker-src 'self' blob:",
+    "manifest-src 'self'",
+    "frame-ancestors 'none'"
+  ].join("; "),
+  "X-Content-Type-Options": "nosniff",
+  "Referrer-Policy": "no-referrer",
+  "Strict-Transport-Security": "max-age=31536000; includeSubDomains",
+  "Permissions-Policy": "camera=(), microphone=(), geolocation=(), payment=()",
+  "Cross-Origin-Opener-Policy": "same-origin"
+};
+
+const withSecurityHeaders = (response) => {
+  const secured = new Response(response.body, response);
+  for (const [name, value] of Object.entries(SECURITY_HEADERS)) secured.headers.set(name, value);
+  return secured;
+};
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -25,8 +62,8 @@ export default {
     const response = await env.ASSETS.fetch(request);
     const acceptsHtml = request.headers.get("accept")?.includes("text/html");
 
-    if (response.status !== 404 || !acceptsHtml) return response;
+    if (response.status !== 404 || !acceptsHtml) return withSecurityHeaders(response);
 
-    return env.ASSETS.fetch(new Request(new URL("/index.html", request.url), request));
+    return withSecurityHeaders(await env.ASSETS.fetch(new Request(new URL("/index.html", request.url), request)));
   }
 };

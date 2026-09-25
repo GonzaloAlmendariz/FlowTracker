@@ -1192,7 +1192,7 @@ try {
     franja = await page.evaluate(() => {
       const casillas = [...document.querySelectorAll(".main-content .kpi-tile, .domain-kpis > *")]
         .map((n) => n.innerText.split("\n").map((t) => t.trim()).filter(Boolean))
-        .filter((lineas) => /^(DEUDA TOTAL|PAGO DE ESTE MES|MÁS ADELANTE)/i.test(lineas[0] ?? ""));
+        .filter((lineas) => /^(DEUDA EN TARJETAS|PAGO DE ESTE MES|MÁS ADELANTE)/i.test(lineas[0] ?? ""));
       return { casillas: casillas.map((l) => ({ rotulo: l[0], valor: l[1] })) };
     });
   }

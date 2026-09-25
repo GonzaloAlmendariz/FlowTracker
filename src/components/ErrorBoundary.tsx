@@ -37,18 +37,18 @@ function descargarRespaldo(): void {
 }
 
 export class ErrorBoundary extends Component<Props, State> {
-  state: State = {};
+  override state: State = {};
 
   static getDerivedStateFromError(error: Error): State {
     return { error };
   }
 
-  componentDidCatch(error: Error, info: ErrorInfo): void {
+  override componentDidCatch(error: Error, info: ErrorInfo): void {
     // Sólo a la consola: nada de esto sale del aparato (ADR-0002, privacidad).
     console.error("FlowTracker no pudo dibujar la pantalla:", error, info.componentStack);
   }
 
-  render(): ReactNode {
+  override render(): ReactNode {
     const { error } = this.state;
     if (!error) return this.props.children;
 

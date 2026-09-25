@@ -626,7 +626,7 @@ describe("household advance", () => {
    * Medido en el navegador el 2026-09-19: el gasto de la casa pagado con débito era
    * IMPOSIBLE de registrar, con «La categoría no existe o está archivada». */
   it("acepta una categoría que sólo existe en el libro de la casa", () => {
-    const { store, mine, casa, myAccount, casaCategory } = setup();
+    const { store, mine, casa, myAccount } = setup();
     expect(store.switchProfile(casa)).toBe(true);
     expect(store.upsertCategory({ name: "Antonia", colorRole: "other", iconKey: "other" })).toBe(true);
     const houseOnly = store.getSnapshot().document.categories.find((c) => c.name === "Antonia")!.id;
@@ -643,7 +643,7 @@ describe("household advance", () => {
    * mi perfil, y manda ese id como categoría de la casa. Si la casa tiene las suyas,
    * el id no existe allí y el adelanto entero se rechaza. */
   it("una categoría que existe SÓLO en mi libro no puede clasificar el gasto de la casa", () => {
-    const { store, mine, casa, myAccount, casaCategory } = setup();
+    const { store, mine, casa, myAccount } = setup();
     expect(store.upsertCategory({ name: "Mi hobby", colorRole: "other", iconKey: "other" })).toBe(true);
     const mineOnly = store.getSnapshot().document.categories.find((c) => c.name === "Mi hobby")!.id;
     expect(store.switchProfile(casa)).toBe(true);
@@ -767,7 +767,7 @@ describe("household advance", () => {
   });
 
   it("rechaza una categoría que no existe en NINGUNO de los dos libros", () => {
-    const { store, mine, casa, myAccount, casaCategory } = setup();
+    const { store, mine, casa, myAccount } = setup();
 
     expect(store.addHouseholdAdvance({
       sharedProfileId: casa, payerProfileId: mine, amountMinor: 8_800, date: "2026-09-10",
@@ -1024,6 +1024,43 @@ describe("whole-state backup", () => {
 
     expect(store.restoreEverything({ schema: "otra-cosa" } as never)).toBe(false);
     expect(store.getSnapshot().registry.profiles).toHaveLength(before);
+  });
+
+  /* Medido: con el segundo perfil fallando al escribirse, el «deshacer» leía el
+     primero DESPUÉS de sobrescribirlo y lo volvía a guardar tal cual: quedaba el
+     primero del respaldo y los demás de antes. */
+  it("leaves the previous state intact when a write fails halfway", () => {
+    const memory = new MemoryAdapter();
+    let armed = false;
+    let profileWrites = 0;
+    const adapter: StorageAdapter = {
+      read: (key) => memory.read(key),
+      write: (key, value) => {
+        if (armed && key.startsWith("flowtracker.v3.profile.") && ++profileWrites === 2) return { ok: false, quota: true };
+        return memory.write(key, value);
+      },
+      remove: (key) => memory.remove(key),
+      keys: () => memory.keys()
+    };
+    const store = new FlowStore(adapter);
+    const mine = store.getSnapshot().registry.activeProfileId;
+    store.createProfile("Rocco", "personal");
+    expect(store.switchProfile(mine)).toBe(true);
+    expect(store.addMovement({ kind: "income", amountMinor: 290_000, date: "2026-09-05", accountId: store.getSnapshot().document.accounts[0].id, sourceId: "src-salary" })).toBe(true);
+    const backup = store.exportEverything();
+    store.removeMovement(store.getSnapshot().document.movements[0].id);
+    const storedBefore = memory.read(`flowtracker.v3.profile.${mine}`);
+
+    armed = true;
+    expect(store.restoreEverything(backup)).toBe(false);
+
+    expect(memory.read(`flowtracker.v3.profile.${mine}`)).toBe(storedBefore);
+  });
+
+  it("refuses a registry whose open profile is not in the list", () => {
+    const { store } = withThreeProfiles();
+    const backup = store.exportEverything();
+    expect(store.restoreEverything({ ...backup, registry: { ...backup.registry, activeProfileId: "nadie" } })).toBe(false);
   });
 
   it("refuses a backup missing one profile's data rather than restoring the rest", () => {

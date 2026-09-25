@@ -8,9 +8,7 @@ import { store } from "../state/useStore";
 import { categoryRuleFor } from "../data/selectors";
 import type { CategoryRule, ProfileDocument } from "../data/model";
 import { IconAdd, IconDelete } from "../visual-kit/icons";
-import { Select } from "./Select";
-import { FieldError } from "./FormFeedback";
-import { DomainPanel, PanelHeading } from "./ProductPrimitives";
+import { DomainPanel, FieldError, PanelHeading, Select } from "../visual-kit/components";
 
 const live = <T extends { deletedAt?: number; archived?: boolean }>(record: T) => record.deletedAt == null && !record.archived;
 

@@ -1,5 +1,4 @@
 import { useEffect, useState } from "react";
-import QRCode from "qrcode";
 
 export function PersonalSyncQr({ value }: { value: string }) {
   const [source, setSource] = useState("");
@@ -9,11 +8,13 @@ export function PersonalSyncQr({ value }: { value: string }) {
     let current = true;
     setSource("");
     setFailed(false);
-    void QRCode.toDataURL(value, {
+    /* La librería del QR (~70 kB) se carga sólo cuando se dibuja uno: antes viajaba
+       con la app entera para una pantalla que se abre una vez al conectar el teléfono. */
+    void import("qrcode").then(({ default: QRCode }) => QRCode.toDataURL(value, {
       width: 272,
       margin: 2,
       errorCorrectionLevel: "M"
-    }).then((next) => {
+    })).then((next) => {
       if (current) setSource(next);
     }).catch(() => {
       if (current) setFailed(true);

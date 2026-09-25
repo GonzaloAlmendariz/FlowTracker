@@ -1,5 +1,9 @@
 import { chromium } from "@playwright/test";
+import { readFileSync } from "node:fs";
 import { sembrarSesion } from "./lib/qa-session.mjs";
+
+// El nombre de la caché lo decide el service worker; aquí sólo se lee.
+const SHELL_CACHE = readFileSync(new URL("../public/sw.js", import.meta.url), "utf8").match(/const CACHE = "([^"]+)"/)[1];
 
 const baseUrl = process.argv[2] ?? "http://127.0.0.1:4173";
 const browser = await chromium.launch({ headless: true });
@@ -104,7 +108,7 @@ try {
     await page.reload({ waitUntil: "networkidle" });
     await page.getByRole("heading", { name: "Registra y continúa" }).waitFor();
   }
-  const cachedOfflineShell = await page.evaluate(async () => {
+  const cachedOfflineShell = await page.evaluate(async (shellCache) => {
     if (!("serviceWorker" in navigator)) throw new Error("service-worker-unavailable");
     await navigator.serviceWorker.ready;
     if (!navigator.serviceWorker.controller) {
@@ -116,9 +120,9 @@ try {
         }, { once: true });
       });
     }
-    const cache = await caches.open("flowtracker-shell-2.3.1-v1");
+    const cache = await caches.open(shellCache);
     return (await cache.keys()).map((request) => new URL(request.url).pathname);
-  });
+  }, SHELL_CACHE);
   if (!cachedOfflineShell.some((path) => path.endsWith(".js")) || !cachedOfflineShell.some((path) => path.endsWith(".css"))) {
     throw new Error(`offline-shell-incomplete: ${JSON.stringify(cachedOfflineShell)}`);
   }
@@ -222,14 +226,14 @@ try {
   try {
     await page.getByRole("heading", { name: "Registra y continúa" }).waitFor({ timeout: 8000 });
   } catch (cause) {
-    const diagnostics = await page.evaluate(async () => ({
+    const diagnostics = await page.evaluate(async (shellCache) => ({
       body: document.body.innerText,
       controller: Boolean(navigator.serviceWorker?.controller),
       cacheKeys: "caches" in globalThis ? await caches.keys() : [],
       cachedRequests: "caches" in globalThis
-        ? (await (await caches.open("flowtracker-shell-2.3.1-v1")).keys()).map((request) => request.url)
+        ? (await (await caches.open(shellCache)).keys()).map((request) => request.url)
         : []
-    }));
+    }), SHELL_CACHE);
     throw new Error(`offline-reload: ${JSON.stringify({ diagnostics, failedRequests, runtimeErrors, cause: String(cause) })}`);
   }
   await page.getByText(/Sin conexión\. Puedes seguir registrando/).waitFor();
