@@ -218,7 +218,7 @@ export function ProgressRow({ glyph, name, detail, amount, percent, barLabel, me
 
 // ---- Banda de deuda ---------------------------------------------------------------
 
-export function DebtBand({ debt, onOpen }: { debt: DebtByCurrency; onOpen: () => void }) {
+export function DebtBand({ debt, onOpen, openLabel = "Ver deudas" }: { debt: DebtByCurrency; onOpen: () => void; openLabel?: string }) {
   const parts: Array<[string, number]> = [
     ["Este mes", debt.thisMonthMinor],
     ["El próximo", debt.nextMonthMinor],
@@ -235,7 +235,7 @@ export function DebtBand({ debt, onOpen }: { debt: DebtByCurrency; onOpen: () =>
         ))}
       </span>
       {debt.loansMinor > 0 && <span className="ref-line tone-neutral">Incluye {formatMoney(debt.loansMinor, debt.currency)} en préstamos</span>}
-      <span className="task-block-open" aria-hidden="true">Ver deudas <IconOpen size={14} /></span>
+      <span className="task-block-open" aria-hidden="true">{openLabel} <IconOpen size={14} /></span>
     </button>
   );
 }
