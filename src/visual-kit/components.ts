@@ -1,7 +1,8 @@
 // Public component boundary. Product shells import visual behavior from here;
 // files under components/ are the implementation detail of this library.
 export * from "./foundations";
-export * from "./catalog";
+// El catálogo del Kit (./catalog) NO se reexporta aquí: sólo lo usa la galería
+// (#lab), que es carga diferida, y por este barril viajaba en el paquete de la app.
 export { FtMark } from "../components/Brand";
 export { KpiTile, Sparkline, ProgressRing, HourHeatMap } from "../components/KpiTile";
 export { Select } from "../components/Select";

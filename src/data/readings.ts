@@ -11,6 +11,7 @@
  * una segunda aritmética. La suma de las filas de `categoryReading` es la de
  * `totals`, y eso lo sujeta `invariants.test.ts`. */
 
+import { memoByDoc } from "./memo";
 import { addDays, compareISO, daysBetween, financialMonthRange, isWithinRange, sameDayWindows, todayISO } from "./dates";
 import type { CreditCard, Movement, ProfileDocument, RecurringRule } from "./model";
 import { splitMinor, type Minor } from "./money";
@@ -243,7 +244,7 @@ export interface UpcomingPayment {
  * cuenta, que ya está en la lista, y contarla dos veces cobraría el mismo sol
  * dos veces — la misma razón por la que `knownCashForecast` la salta. Las
  * cuotas de una compra tampoco: viajan dentro del estado de su tarjeta. */
-export const upcomingPayments = (doc: ProfileDocument, today = todayISO(), days = 30): UpcomingPayment[] => {
+const computeUpcomingPayments = (doc: ProfileDocument, today = todayISO(), days = 30): UpcomingPayment[] => {
   const horizon = addDays(today, days);
   const inHorizon = (date: string) => compareISO(date, today) >= 0 && compareISO(date, horizon) <= 0;
   const out: UpcomingPayment[] = [];
@@ -311,7 +312,7 @@ export interface DebtReading {
 /* La deuda en las tres partes que ya usa Crédito —este mes, el próximo, más
  * adelante; su suma es la deuda de la tarjeta, lo sujeta `invariants`— más
  * los préstamos, que restan del patrimonio igual (ADR-0008). */
-export const debtReading = (doc: ProfileDocument, today = todayISO(), cardId?: string): DebtReading => {
+const computeDebtReading = (doc: ProfileDocument, today = todayISO(), cardId?: string): DebtReading => {
   const byCurrency = new Map<string, DebtByCurrency>();
   const slot = (currency: string) => {
     const existing = byCurrency.get(currency);
@@ -350,3 +351,7 @@ export const debtReading = (doc: ProfileDocument, today = todayISO(), cardId?: s
     loans: loans.length
   };
 };
+
+/** Una vez por versión del documento (ver `data/memo`). */
+export const debtReading = memoByDoc(computeDebtReading);
+export const upcomingPayments = memoByDoc(computeUpcomingPayments);

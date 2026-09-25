@@ -1,4 +1,6 @@
-const CACHE = "flowtracker-shell-2.3.1-v1";
+/* El nombre sigue la versión de la app (`package.json`): subirla desaloja el
+   shell viejo. Una prueba (`sw-version.test.ts`) cuida que no se desalineen. */
+const CACHE = "flowtracker-shell-2.4.0-v1";
 const SHELL = [
   "/",
   "/index.html",
@@ -23,6 +25,14 @@ async function cacheCompiledGraph(cache, seedPaths) {
     const source = await response.text();
     for (const match of source.matchAll(/\/?assets\/[A-Za-z0-9._-]+\.(?:js|css|woff2?|png|svg)/g)) {
       const dependencyPath = new URL(match[0], `${self.location.origin}/`).pathname;
+      if (!visited.has(dependencyPath)) pending.push(dependencyPath);
+    }
+    /* Un `import("./ErrorBoundary-abc.js")` sin dependencias no lleva la ruta
+       `assets/…` en ningún lado: sólo el nombre relativo al propio chunk. Sin esto
+       ese archivo no se guardaba, y `main.tsx` lo espera antes de montar: la
+       primera apertura sin conexión se quedaba en blanco. */
+    for (const match of source.matchAll(/["'`]\.\/([A-Za-z0-9._-]+\.(?:js|css))["'`]/g)) {
+      const dependencyPath = new URL(match[1], `${self.location.origin}${path}`).pathname;
       if (!visited.has(dependencyPath)) pending.push(dependencyPath);
     }
   }

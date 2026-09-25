@@ -4,7 +4,6 @@
 import { describe, expect, it } from "vitest";
 import {
   encryptWorkspaceEvent,
-  generateDeviceKeyMaterial,
   generateWorkspaceKeyBytes,
   importWorkspaceKey,
   sealWorkspaceKeyForDevice,
@@ -62,7 +61,7 @@ const commit = (over: Partial<RemoteCommit> = {}): RemoteCommit => ({
  *  disk that will not take anything. */
 class ReadOnlyAdapter extends MemoryAdapter {
   private allowed = 1;
-  write(key: string, value: string) {
+  override write(key: string, value: string) {
     if (this.allowed-- <= 0) return { ok: false, quota: true };
     return super.write(key, value);
   }

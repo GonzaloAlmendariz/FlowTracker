@@ -716,7 +716,7 @@ const GRAINS: Array<{ value: Grain; label: string }> = [
  * cifra nunca depende sólo de la altura de una barra—. SVG propio: no pide
  * ninguna dependencia. */
 interface DivergingNames { up: string; down: string; net: string }
-const FLOW_NAMES: DivergingNames = { up: "Ingresos", down: "Gastos", net: "Neto" };
+const FLOW_NAMES: DivergingNames = { up: "Ingresos", down: "Gastos", net: "Diferencia" };
 
 /* El ancho real del contenedor, para dibujar a escala 1:1. Con un viewBox
    fijo de 320 el SVG se estiraba con el panel: en escritorio las barras
@@ -876,7 +876,7 @@ export function IncomeVsExpenseReading({ ctx, contributionsFor, upLabel = "Ingre
           ))}
         </div>
       )}>
-      <DivergingBars series={series} currency={ctx.cur} names={{ up: upLabel, down: "Gastos", net: "Neto" }} />
+      <DivergingBars series={series} currency={ctx.cur} names={{ up: upLabel, down: "Gastos", net: "Diferencia" }} />
     </ChartPanel>
   );
 }
@@ -910,8 +910,8 @@ export function NetWorthReading({ ctx, months = 6 }: { ctx: ReadingContext; mont
       })();
   return (
     <ChartPanel className="reading-wide net-worth-reading" title="Evolución del patrimonio" conclusion={conclusion}
-      note="Tienes: saldo de tus cuentas y lo reservado en metas. Debes: tarjetas y préstamos. Sólo cuentan los ciclos desde tu primer registro.">
-      {series.length > 0 && <DivergingBars series={series} currency={ctx.cur} names={{ up: "Tienes", down: "Debes", net: "Neto" }} pickerLabel="Elegir ciclo" />}
+      note="Tienes: todas tus cuentas, lo reservado en metas y tus inversiones y bienes. Debes: tarjetas y préstamos. Sólo cuentan los ciclos desde tu primer registro.">
+      {series.length > 0 && <DivergingBars series={series} currency={ctx.cur} names={{ up: "Tienes", down: "Debes", net: "Patrimonio" }} pickerLabel="Elegir ciclo" />}
     </ChartPanel>
   );
 }

@@ -1,4 +1,4 @@
-import { useSyncExternalStore, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   IconBalance,
   IconCard,
@@ -8,8 +8,6 @@ import {
   IconOffline,
   IconOutflow,
   IconOverview,
-  IconTheme,
-  IconMotion,
   IconPeriod,
   IconPlan,
   IconRecurring,
@@ -19,28 +17,38 @@ import {
   IconTransactions,
   IconWallet, IconHousingCategory, IconExport, IconSearch, IconPhone
 } from "./visual-kit/icons";
-import { DetailSheet, Home, HomeSummary, PlanBudget, MovementsView, NavDrawer, FloatingAdd, RecurrencesView, type TouchBarItem, type DrawerItem } from "./visual-kit/components";
-import { CategoryRulesPanel } from "./components/CategoryRules";
-import { AssetsPanel } from "./components/Assets";
-import { RemindersSetting } from "./components/RemindersSetting";
+import { Home, HomeSummary, PlanBudget, MovementsView, NavDrawer, FloatingAdd, RecurrencesView, type TouchBarItem, type DrawerItem } from "./visual-kit/components";
+import { CategoryRulesPanel } from "./routes/CategoryRules";
+import { AssetsPanel } from "./routes/Assets";
 import { buildReminders, syncReminders } from "./lib/reminders";
-import { useAttachedIds } from "./components/AttachmentField";
+import { useAttachedIds } from "./state/useAttachedIds";
 import { addAttachment } from "./data/attachments";
-import { ExportSheet, ProfilesPanel, HouseholdContributionsView, HouseholdSummary, memberNames, type HouseMember, cycleClose, AccountReadings, BudgetReadings, CalendarReadings, DebtReadings, GoalReadings, MovementReadings, useReadingContext } from "./visual-kit/components";
+import { ExportSheet, memberNames, AccountReadings, BudgetReadings, CalendarReadings, DebtReadings, GoalReadings, MovementReadings, useReadingContext } from "./visual-kit/components";
 const Gallery = lazy(() => import("./visual-kit/gallery").then((m) => ({ default: m.Gallery })));
 import {
-  FtMark, TransactionDialog, DesktopRail, DesktopAccessibilityToolbar, MobileTabBar,
-  motion as fx, EASE_OUT, MOTION_DURATION, MotionConfig, useMotionReduced,
-  CardCarousel, CommandPalette, FinancialCalendarInstrument,
-  ANALYSIS_TABS, SectionTabs, Select,
-  InlineDeleteConfirmation, AccountsView, CreditView, SavingsView, IncomeView,
-  ExpenseCategories, FlowTaxonomyWorkspace,
-  PageIntro, LoadingView, MoneyMetric, SectionHeading, SettingRow, Toggle,
-  StatusBanner, ToastNotice, ProfileSelectionHub, DataResilienceWorkspace,
-  HouseholdAgreements, HouseholdBand, HouseholdPlanSurface, PersonalMarginBand, OverviewBudgetInstrument, OverviewRecentActivity,
-  KIT_IDENTITY_VERSION,
-  DateField,
-  FieldError
+  TransactionDialog,
+  DesktopRail,
+  DesktopAccessibilityToolbar,
+  MobileTabBar,
+  motion as fx,
+  EASE_OUT,
+  MOTION_DURATION,
+  MotionConfig,
+  useMotionReduced,
+  CommandPalette,
+  ANALYSIS_TABS,
+  SectionTabs,
+  AccountsView,
+  CreditView,
+  SavingsView,
+  IncomeView,
+  ExpenseCategories,
+  FlowTaxonomyWorkspace,
+  PageIntro,
+  LoadingView,
+  StatusBanner,
+  ToastNotice,
+  ProfileSelectionHub
 } from "./visual-kit/components";
 import type { SectionTabDefinition } from "./visual-kit/components";
 import { store, useStore } from "./state/useStore";
@@ -48,30 +56,26 @@ import {
   accountOptions, instrumentOptions,
   buildMovementInput,
   cardOptions,
-  currency,
   displayCategories,
   displayCategoryGroups,
   displayTransactions,
-  type DisplayCategory,
   type DisplayTx,
   type LedgerOption,
   type MovementForm,
   
   householdOf,
-  installmentPlanOf,
-  type OwnHousehold
+  installmentPlanOf
 } from "./state/display";
 import { accountViews } from "./state/views";
-import { liquidBalancesByCurrency, activeCurrencies, budgetPulseByGroup } from "./data/selectors";
-import { factOr, formatMoney, parseMoneyToMinor } from "./data/money";
-import { categoryRuleFor, houseIncomeNotice, householdAgreementsOf, householdContributions, householdCardChannels, householdContributionDues, householdCyclePlan, householdFund, householdFunding, personalMargin, upcomingDues, householdMonth, householdPositions, householdSettlementCoverage } from "./data/selectors";
+import { liquidBalancesByCurrency, activeCurrencies } from "./data/selectors";
+import { formatMoney, parseMoneyToMinor } from "./data/money";
+import { categoryRuleFor, householdFunding, upcomingDues } from "./data/selectors";
 import { financialMonthKeyOf, financialMonthRange, isWithinRange, todayISO } from "./data/dates";
-import { deviceOwnerId, housemateIds, openableProfiles } from "./data/ownership";
+import { deviceOwnerId, openableProfiles } from "./data/ownership";
 import { debtReading } from "./data/readings";
 import { expenseEffect } from "./lib/exportCsv";
-import { dateLong, dayMonthLabel, financialMonthLabel, monthLabelLong, sharePercentLabel } from "./data/format";
-import type { Installments, ManualFxRate, Profile, ProfileDocument } from "./data/model";
-import { parseBackup } from "./data/schema";
+import { dayMonthLabel } from "./data/format";
+import type { Installments, ManualFxRate, ProfileDocument } from "./data/model";
 import {
   NAVIGATION,
   BAR_DESTINATIONS,
@@ -93,15 +97,16 @@ import {
   tabsForRoute,
   type RouteId
 } from "./navigation";
-import { account } from "./account/controller";
 import { AVISO_EVENT, peekAviso, publishAviso, takeAviso, takeInvitationToken } from "./account/session";
 import { reminderItems, reminderMessage } from "./lib/dueReminder";
 import { usePersonalSync } from "./sync/personal/usePersonalSync";
-import { MobileCapture, PersonalSyncSettings } from "./sync/personal/surfaces";
-import { HouseholdSyncSettings } from "./sync/household/surfaces";
-import { AccountSettings } from "./account/surfaces";
+import { MobileCapture } from "./sync/personal/surfaces";
+import { type MovementType, type Totals } from "./routes/appShared";
+import { Household } from "./routes/HouseholdRoute";
+import { Overview } from "./routes/OverviewRoute";
+import { SettingsView } from "./routes/SettingsView";
+import { LabDataTools } from "./routes/LabDataTools";
 
-type MovementType = "income" | "expense";
 
 const routeIcons: Record<RouteId, typeof IconOverview> = {
   overview: IconOverview,
@@ -140,22 +145,9 @@ const sectionPanelIds: Partial<Record<RouteId, string>> = {
 /* Deudas conserva las vistas de Crédito, que hablan con los ids de antes. */
 const CREDIT_TAB: Record<string, string> = { tarjetas: "resumen", cuotas: "compromisos", prestamos: "prestamos" };
 
-interface Totals { income: number; expense: number; fixed: number; flexible: number; balance: number }
 
 interface ToastState { message: string; tone?: "success" | "error" | "info"; action?: { label: string; run: () => void } }
 
-async function readBackupFile(file: File): Promise<ProfileDocument> {
-  if (file.size > 4_000_000) throw new Error("El respaldo supera el límite local de 4 MB.");
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(await file.text());
-  } catch {
-    throw new Error("El archivo no contiene JSON válido.");
-  }
-  const result = parseBackup(parsed); // Zod boundary schema (src/data/schema.ts)
-  if (!result.ok) throw new Error(result.error);
-  return result.data;
-}
 
 export default function App() {
   useLargeTextMode();
@@ -323,8 +315,6 @@ export default function App() {
     if (!saved) setToast({ message: store.getSnapshot().notice?.message ?? "No se pudo guardar la preferencia.", tone: "error" });
     return saved;
   }, []);
-  const setMotion = useCallback((value: boolean) => savePreference("motion", value), [savePreference]);
-  const setCompact = useCallback((value: boolean) => savePreference("compact", value), [savePreference]);
   const setDueReminderDays = useCallback((value: number) => savePreference("dueReminderDays", value), [savePreference]);
   const setTheme = useCallback((value: "light" | "dark") => savePreference("theme", value), [savePreference]);
   // Manual, dated FX (ADR-0003): the user states the rate, the app never fetches one.
@@ -343,7 +333,13 @@ export default function App() {
     }
   }, [savePreference]);
   // Rail collapse is device-local UI chrome (not synced) — a deliberate toggle, not hover.
-  const [railCollapsed, setRailCollapsed] = useState(() => localStorage.getItem("ft.rail-collapsed") === "1");
+  /* Con el almacenamiento bloqueado (ventana privada de Safari, sitio sin
+     permiso) `getItem` LANZA, y dentro del `useState` inicial eso tumbaba la app
+     entera hasta el ErrorBoundary. La barra lateral es un adorno: sin almacén,
+     arranca expandida. */
+  const [railCollapsed, setRailCollapsed] = useState(() => {
+    try { return localStorage.getItem("ft.rail-collapsed") === "1"; } catch { return false; }
+  });
   const toggleRail = useCallback(() => setRailCollapsed((v) => {
     const next = !v;
     try {
@@ -612,6 +608,13 @@ export default function App() {
   }, []);
 
   const restoreEverything = useCallback(async (file: File) => {
+    /* El mismo tope que el respaldo de un perfil, ajustado a varios: más que esto
+       no cabe en el almacenamiento del navegador, y leerlo entero sólo para
+       rechazarlo después congela la pantalla. */
+    if (file.size > 8_000_000) {
+      setToast({ message: "El respaldo supera el límite local de 8 MB.", tone: "error" });
+      return;
+    }
     try {
       const parsed = JSON.parse(await file.text()) as Parameters<typeof store.restoreEverything>[0];
       const restored = store.restoreEverything(parsed);
@@ -937,7 +940,7 @@ export default function App() {
             {route === "cuentas" && <><AccountsView tab={subTab} doc={doc} profile={snapshot.registry.profiles.find((profile) => profile.id === snapshot.registry.activeProfileId)} profiles={snapshot.registry.profiles} household={ownHousehold} />{subTab !== "medios" && !isSharedProfile && <AssetsPanel doc={doc} onNotify={(message, undo) => setToast(undo ? { message, action: { label: "Deshacer", run: () => undoLast() } } : { message })} />}{subTab !== "medios" && <AccountReadings ctx={readingCtx} />}</>}
             {route === "tarjetas" && subTab === "evolucion" && <DebtReadings ctx={readingCtx} />}
             {route === "tarjetas" && subTab !== "evolucion" && <CreditView doc={doc} tab={CREDIT_TAB[subTab] ?? "resumen"} shared={householdMembers.length > 0} monthKey={monthKey} members={householdMembers} />}
-            {route === "settings" && <SettingsView tab={subTab} document={doc} motion={motion} compact={compact} theme={theme} startDayOfMonth={startDayOfMonth} manualFxRate={doc.preferences.manualFxRate} setManualFxRate={setManualFxRate} currencies={activeCurrencies(doc)} currencyView={doc.preferences.combinedCurrencyView ? "__combined__" : doc.preferences.preferredCurrency ?? activeProfileCurrency} setCurrencyView={setCurrencyView} canCombine={Boolean(doc.preferences.manualFxRate)} setTheme={setTheme} setMotion={setMotion} setCompact={setCompact} dueReminderDays={doc.preferences.dueReminderDays ?? 3} setDueReminderDays={setDueReminderDays} setStartDayOfMonth={setStartDayOfMonth} onExport={exportBackup} onExportEverything={exportEverything} onRestoreEverything={restoreEverything} onRestore={restoreBackup} onReset={() => { const reset = store.resetActiveToSeed(); setToast({ message: reset ? "Datos y preferencias restablecidos al conjunto inicial." : store.getSnapshot().notice?.message ?? "No se pudieron restablecer los datos.", tone: reset ? "success" : "error" }); return reset; }} profiles={snapshot.registry.profiles} activeProfileId={snapshot.registry.activeProfileId} />}
+            {route === "settings" && <SettingsView tab={subTab} document={doc} theme={theme} startDayOfMonth={startDayOfMonth} manualFxRate={doc.preferences.manualFxRate} setManualFxRate={setManualFxRate} currencies={activeCurrencies(doc)} currencyView={doc.preferences.combinedCurrencyView ? "__combined__" : doc.preferences.preferredCurrency ?? activeProfileCurrency} setCurrencyView={setCurrencyView} canCombine={Boolean(doc.preferences.manualFxRate)} setTheme={setTheme} dueReminderDays={doc.preferences.dueReminderDays ?? 3} setDueReminderDays={setDueReminderDays} setStartDayOfMonth={setStartDayOfMonth} onExport={exportBackup} onExportEverything={exportEverything} onRestoreEverything={restoreEverything} onRestore={restoreBackup} onReset={() => { const reset = store.resetActiveToSeed(); setToast({ message: reset ? "Datos y preferencias restablecidos al conjunto inicial." : store.getSnapshot().notice?.message ?? "No se pudieron restablecer los datos.", tone: reset ? "success" : "error" }); return reset; }} profiles={snapshot.registry.profiles} activeProfileId={snapshot.registry.activeProfileId} />}
           </fx.div>
         )}
       </main>
@@ -998,444 +1001,6 @@ export default function App() {
       )}
       </div>
     </MotionConfig>
-  );
-}
-
-// The rule in force, said in words. A cap is a ceiling and not a quota, so the sentence
-// has to say "hasta" — reading it as a fixed quota is exactly the misunderstanding this
-// household asked us to avoid.
-function splitRuleLabel(doc: ProfileDocument, members: { id: string; name: string }[], currency: string): string {
-  if (members.length === 0) return "Este perfil todavía no tiene miembros.";
-  const rule = householdAgreementsOf(doc);
-  const capped = rule.filter((entry) => entry.capMinor != null);
-  if (capped.length === 0) return "Sin tope acordado: el gasto de la casa se divide en partes iguales.";
-  const nameOf = new Map(members.map((member) => [member.id, member.name]));
-  const parts = capped.map((entry) => `${nameOf.get(entry.profileId) ?? "Perfil"} aporta hasta ${formatMoney(entry.capMinor ?? 0, currency)}`);
-  const rest = members.filter((member) => !capped.some((entry) => entry.profileId === member.id)).map((member) => member.name);
-  return rest.length ? `${parts.join(" y ")}; ${rest.join(" y ")} cubre el resto.` : `${parts.join(" y ")}.`;
-}
-
-// Revamp F10: four tabs —Resumen, Plan, Aportes, Acuerdos— with the personal
-// profile's pieces (Block, lists, a screen per row). Every figure still comes from a
-// selector — a number recomputed here could disagree with Crédito.
-function Household({ tab, doc, monthKey, members, houseName, onNavigateTab, onAdd }: { tab: string; doc: ProfileDocument; monthKey: string; members: HouseMember[]; houseName?: string; onNavigateTab: (tab: string) => void; onAdd: (type: MovementType) => void }) {
-  const ids = members.map((member) => member.id);
-  const month = householdMonth(doc, monthKey, ids);
-  const coverage = householdSettlementCoverage(doc, ids);
-  const contributions = householdContributions(doc, monthKey, ids);
-  const dues = upcomingDues(doc);
-  /* Horizonte de un mes entero: un abono acordado es el ACUERDO, y se quiere
-     ver desde el día 1 aunque caiga el 30. */
-  const depositDues = householdContributionDues(doc, ids, todayISO(), 31);
-  const houseIncome = houseIncomeNotice(doc, monthKey);
-  const nameOf = new Map(members.map((member) => [member.id, member.name]));
-  const funding = householdFunding(doc, monthKey, ids, month.currency);
-  const cardChannels = householdCardChannels(doc, ids, todayISO(), month.currency);
-  const fund = householdFund(doc, monthKey, ids, todayISO(), month.currency);
-  const plan = householdCyclePlan(doc, monthKey, month.currency);
-  // Lo que hay hoy en las cuentas de la casa (la caja de adelantos vale 0).
-  const available = liquidBalancesByCurrency(doc, todayISO())[month.currency] ?? 0;
-  // Revamp F10: «Reparto» repetía el Resumen; su hash lleva al Resumen.
-  const active = tab === "plan" || tab === "aportes" || tab === "acuerdos" ? tab : "resumen";
-
-  if (active === "aportes") return (
-    <HouseholdContributionsView members={members} currency={month.currency} funding={funding} contributions={contributions}
-      onOpenAgreements={() => onNavigateTab("acuerdos")}
-      unassigned={houseIncome.items.map((item) => ({ id: item.id, amountMinor: item.amountMinor, date: item.date }))} />
-  );
-  if (active === "plan") return (
-    <div className="domain-view household-home" id="household-panel" role="tabpanel" aria-label="Plan de la casa">
-      <HouseholdPlanSurface
-        doc={doc}
-        availableMinor={available}
-        plan={plan}
-        currency={month.currency}
-        rangeLabel={financialMonthLabel(monthKey, doc.preferences.startDayOfMonth ?? 1)}
-        funding={funding}
-        memberName={(id) => members.find((m) => m.id === id)?.name ?? "Integrante"}
-        onGoToAgreements={() => onNavigateTab("acuerdos")}
-      />
-    </div>
-  );
-  if (active === "acuerdos") return (
-    <div className="domain-view household-home" id="household-panel" role="tabpanel" aria-label="Acuerdos de la casa">
-      <HouseholdAgreements doc={doc} members={members} currency={month.currency} />
-    </div>
-  );
-  return (
-    <HouseholdSummary
-      doc={doc} monthKey={monthKey} members={members} currency={month.currency}
-      /* El titular es lo que la CASA gastó, no sólo lo que sus miembros
-         adelantaron: lo pagado desde la cuenta común no lleva `paidBy`. */
-      /* El gasto del ciclo, con lo repartido por SU cuota: la misma cifra que
-         el Plan. `householdMonth` sumaba la lavadora entera el día que entró. */
-      costMinor={plan.actualMinor}
-      unplannedMinor={plan.unplannedMinor}
-      fromCommonMinor={month.fromCommonMinor} advancedMinor={month.sharedMinor} unattributedMinor={month.unattributedMinor}
-      fundMinor={fund.fundMinor}
-      funding={funding}
-      deposits={depositDues}
-      contributions={contributions}
-      coverage={coverage.owedMinor > 0 ? { owedMinor: coverage.owedMinor, availableMinor: coverage.availableMinor, covered: coverage.covered } : undefined}
-      close={cycleClose(plan, funding, available)}
-      unassignedMinor={houseIncome.amountMinor}
-      /* Una partida apagada este ciclo («este mes no vamos a gastar internet»)
-         no se avisa como vencida. */
-      dues={dues.filter((due) => !plan.lines.some((line) => line.ruleId === due.ruleId && !line.included)).map((due) => {
-        const rule = doc.recurringRules.find((candidate) => candidate.id === due.ruleId);
-        return { id: due.ruleId, label: due.label, amountMinor: due.amountMinor, dueOn: due.dueOn, overdue: due.overdue, daysAway: due.daysAway, missedCount: due.missedCount, postable: Boolean(rule?.categoryId && rule?.paymentMethod) };
-      })}
-      channels={cardChannels.map((channel) => ({ id: channel.key, label: channel.label, ownerName: nameOf.get(channel.ownerProfileId) ?? "un integrante", pendingMinor: channel.pendingMinor, spentMinor: channel.spentMinor }))}
-      onNavigateTab={onNavigateTab}
-      onAdd={onAdd}
-      ruleLabel={splitRuleLabel(doc, members, month.currency)}
-      houseName={houseName}
-      contributionsFor={(key) => householdContributions(doc, key, ids)}
-    />
-  );
-}
-
-function Overview({ tab, doc, monthKey, transactions, categories, totals, household, members = [], onAdd, onNavigate, isSharedProfile = false }: { tab: string; doc: ProfileDocument; monthKey: string; transactions: DisplayTx[]; categories: DisplayCategory[]; totals: Totals; household?: OwnHousehold; members?: { id: string; name: string }[]; onAdd: (type: MovementType) => void; onNavigate: (route: RouteId) => void; isSharedProfile?: boolean }) {
-  const active = tab || "tarjetas";
-  const groups = new Map(doc.categoryGroups.filter((group) => group.deletedAt == null).map((group) => [group.id, group]));
-  const budgetRows = budgetPulseByGroup(doc, monthKey).slice(0, 3).map((line) => {
-    const group = groups.get(line.id);
-    const color = group ? `var(--color-data-${group.colorRole})` : "var(--color-data-other)";
-    return {
-      id: line.id,
-      label: group?.name ?? "Categoría",
-      /* Con presupuesto puesto, un gasto de cero es un hecho y se imprime.
-         Ver la excepción de §V3.16 y el mismo arreglo en `BudgetRow`. */
-      usedLabel: factOr(line.usedMinor !== 0 || line.budgetMinor !== 0, formatMoney(line.usedMinor, "PEN")),
-      budgetLabel: formatMoney(line.budgetMinor, "PEN"),
-      percent: line.percent,
-      color,
-      status: line.over ? "Sobre el presupuesto" : `${formatMoney(line.budgetMinor - line.usedMinor, "PEN")} restantes`,
-      valueText: `${line.percent}% utilizado${line.over ? ", sobre el presupuesto" : ""}`
-    };
-  });
-  // Only worth showing to somebody who shares a house: without a household the salary
-  // already reads true, and a band restating it would be noise.
-  const marginBand = (() => {
-    if (!household) return null;
-    const margin = personalMargin(doc, monthKey);
-    // Nothing entered and nothing left: there is no margin to report, and a band
-    // announcing "te queda S/ 0.00" would be a claim about a month that has not
-    // happened yet. It does not render, as cardinality 0 requires.
-    if (margin.incomeMinor === 0 && margin.toHouseholdMinor === 0 && margin.otherCashOutMinor === 0) return null;
-    return (
-      <PersonalMarginBand
-        householdName={household.name}
-        incomeLabel={factOr(margin.incomeMinor !== 0, formatMoney(margin.incomeMinor, margin.currency))}
-        toHouseholdLabel={factOr(margin.toHouseholdMinor !== 0, formatMoney(margin.toHouseholdMinor, margin.currency))}
-        otherLabel={factOr(margin.otherCashOutMinor !== 0, formatMoney(margin.otherCashOutMinor, margin.currency))}
-        marginLabel={formatMoney(margin.marginMinor, margin.currency)}
-        negative={margin.marginMinor < 0}
-      />
-    );
-  })();
-
-  const calendarMetrics = (
-    <section className="metrics-strip" aria-label="Resumen del mes">
-      <MoneyMetric label="Ingresos" value={totals.income} direction="up" detail={totals.income ? "ingresos del periodo" : "sin fuentes todavía"} formatValue={(value) => currency.format(value)} />
-      <MoneyMetric label="Gastos" value={totals.expense} direction="down" detail={totals.expense ? (totals.income > 0 ? `${sharePercentLabel((totals.expense / totals.income) * 100)} de los ingresos` : "sin ingresos este mes") : "sin gastos todavía"} formatValue={(value) => currency.format(value)} />
-      {/* Con gasto registrado, «cuánto de eso es fijo» es un hecho que
-          existe, y su valor puede ser cero: ahí el cero se imprime. Sin
-          ningún gasto no hay reparto del que hablar y vuelve el «—». */}
-      <MoneyMetric label="Fijo" value={totals.fixed} zeroIsReal={totals.expense > 0} detail={totals.expense ? `${sharePercentLabel((totals.fixed / Math.max(totals.expense, 1)) * 100)} del gasto` : "sin compromisos"} formatValue={(value) => currency.format(value)} />
-      <MoneyMetric label="Variable" value={totals.flexible} zeroIsReal={totals.expense > 0} detail={totals.flexible ? `${sharePercentLabel((totals.flexible / Math.max(totals.expense, 1)) * 100)} del gasto` : "sin gasto variable"} formatValue={(value) => currency.format(value)} />
-    </section>
-  );
-  return (
-    <div className="home-view" id="home-panel" role="tabpanel" aria-label={`Inicio · ${active === "calendario" ? "Calendario" : "Tarjetas"}`}>
-      {active === "tarjetas" && (
-        <div className="overview-grid route-grid">
-          {marginBand && <div className="span-12">{marginBand}</div>}
-          <div className="span-12">
-            {/* §V3.15, regla de protagonista: en un perfil compartido la región
-                dominante responde una pregunta SOBRE LA RELACIÓN, no sobre un
-                instrumento. Medido el 2026-09-19, el carrusel mostraba aquí un solo
-                elemento —«1 / 1», con flechas que no llevaban a ninguna parte— y
-                vestía la cuenta común de tarjeta de plástico. Una casa tiene UNA
-                cuenta como fondo; no hay cartera que hojear. Lo que sí tiene, y es
-                lo que abre la app, es cómo están entre ellos. */}
-            {isSharedProfile
-              ? (() => {
-                  const memberIds = members.map((member) => member.id);
-                  const homeMonth = householdMonth(doc, monthKey, memberIds);
-                  const homePositions = householdPositions(doc, memberIds);
-                  const homeFunding = householdFunding(doc, monthKey, memberIds, "PEN");
-                  return <HouseholdBand
-                    emptyReason={homeMonth.sharedMinor + homeMonth.unattributedMinor + homeMonth.fromCommonMinor === 0 && homePositions.every((position) => position.advancedMinor === 0 && position.contributedMinor === 0)
-                      ? "Cuando alguno registre un gasto de la casa, aquí aparecerá cuánto costó, quién lo puso y cómo queda el reparto."
-                      : undefined}
-                    costLabel={formatMoney(homeMonth.sharedMinor + homeMonth.unattributedMinor + homeMonth.fromCommonMinor, "PEN")}
-                    fromCommonLabel={homeMonth.fromCommonMinor > 0 ? formatMoney(homeMonth.fromCommonMinor, "PEN") : undefined}
-                    unattributedLabel={homeMonth.unattributedMinor > 0 ? formatMoney(homeMonth.unattributedMinor, "PEN") : undefined}
-                    members={homeFunding.members.map((row) => ({
-                      id: row.profileId,
-                      name: members.find((member) => member.id === row.profileId)?.name ?? "Perfil",
-                      paidLabel: formatMoney(row.depositedMinor, "PEN"),
-                      paidMinor: row.depositedMinor,
-                      shareLabel: formatMoney(row.dueMinor, "PEN"),
-                      netLabel: formatMoney(Math.abs(row.depositedMinor - row.dueMinor), "PEN"),
-                      netMinor: row.depositedMinor - row.dueMinor
-                    }))}
-                  />;
-                })()
-              : <CardCarousel doc={doc} onAdd={onAdd} shared={isSharedProfile} />}
-          </div>
-          <div className="overview-main span-7">
-            <OverviewRecentActivity transactions={transactions} categories={categories} onOpenExpenses={() => onNavigate("movimientos")} onAddExpense={() => onAdd("expense")} />
-          </div>
-          <aside className="analysis-stack span-5">
-            <OverviewBudgetInstrument rows={budgetRows} />
-          </aside>
-        </div>
-      )}
-
-      {active === "calendario" && (
-        <div className="home-calendar-view">
-          {calendarMetrics}
-          <FinancialCalendarInstrument doc={doc} monthKey={monthKey} movementCount={transactions.length} />
-        </div>
-      )}
-    </div>
-  );
-}
-
-
-
-function ExchangeRateRow({ rate, onChange }: { rate?: ManualFxRate; onChange: (rate: ManualFxRate | undefined) => void }) {
-  const [editing, setEditing] = useState(false);
-  const [value, setValue] = useState(rate?.rates.USD != null ? String(rate.rates.USD) : "");
-  const [asOf, setAsOf] = useState(rate?.asOf ?? todayISO());
-  const [error, setError] = useState<string | undefined>(undefined);
-
-  const save = () => {
-    const parsed = Number(value.replace(",", "."));
-    if (!Number.isFinite(parsed) || parsed <= 0) {
-      setError("Ingresa un tipo de cambio mayor que cero, por ejemplo 3.75.");
-      return;
-    }
-    onChange({ base: "PEN", rates: { USD: parsed }, asOf });
-    setError(undefined);
-    setEditing(false);
-  };
-
-  /* La tasa se escribía interpolando el número crudo y la fecha en ISO:
-     «1 USD = S/ 3.5 · declarado el 2026-09-20». Dos fugas en una línea. El
-     precio lleva al menos dos decimales, como todo importe de la app, y
-     hasta cuatro, que es como se cotiza una tasa; la fecha se dice en el
-     mismo idioma que el resto. */
-  const tasa = new Intl.NumberFormat("es-PE", { minimumFractionDigits: 2, maximumFractionDigits: 4 });
-  const detail = rate?.rates.USD != null
-    ? `1 USD = S/ ${tasa.format(rate.rates.USD)} · declarado el ${dateLong(rate.asOf)}`
-    : "Sin definir: los totales en dólares no se convierten";
-
-  return (
-    <>
-      <SettingRow icon={IconBalance} title="Tipo de cambio manual" detail={detail}>
-        <button className="button-secondary" type="button" onClick={() => setEditing(true)} aria-haspopup="dialog">
-          {rate ? "Cambiar" : "Definir"}
-        </button>
-      </SettingRow>
-      <DetailSheet open={editing} title="Tipo de cambio" onClose={() => setEditing(false)}>
-        <form
-          className="inline-category-form panel-form fx-form"
-          onSubmit={(event) => { event.preventDefault(); save(); }}
-        >
-          <label className={`field ${error ? "is-error" : ""}`}>
-            <span>1 USD equivale a</span>
-            <span className="input-affix">
-              <b>S/</b>
-              <input
-                inputMode="decimal"
-                value={value}
-                onChange={(event) => { setValue(event.target.value); setError(undefined); }}
-                placeholder="3.75"
-                aria-label="Soles por cada dólar"
-                aria-invalid={Boolean(error)}
-              />
-            </span>
-            <FieldError id="fx-rate-error">{error}</FieldError>
-          </label>
-          <div className="field">
-            <span>Vigente desde</span>
-            <DateField value={asOf} onChange={setAsOf} ariaLabel="Fecha del tipo de cambio" />
-          </div>
-          <button className="button-primary" type="submit">Guardar tipo de cambio</button>
-          {rate && (
-            <button
-              className="button-secondary"
-              type="button"
-              onClick={() => { onChange(undefined); setValue(""); setEditing(false); }}
-            >Quitar</button>
-          )}
-        </form>
-      </DetailSheet>
-    </>
-  );
-}
-
-function SettingsView({ tab, document, motion, compact, theme, startDayOfMonth, manualFxRate, setManualFxRate, currencies, currencyView, setCurrencyView, canCombine, setTheme, setMotion, setCompact, dueReminderDays, setDueReminderDays, setStartDayOfMonth, onExport, onExportEverything, onRestoreEverything, onRestore, onReset, profiles, activeProfileId }: { tab: string; document: ProfileDocument; motion: boolean; compact: boolean; theme: "light" | "dark"; startDayOfMonth: number; manualFxRate?: ManualFxRate; setManualFxRate: (rate: ManualFxRate | undefined) => void; currencies: string[]; currencyView: string; setCurrencyView: (value: string) => void; canCombine: boolean; setTheme: (value: "light" | "dark") => void; setMotion: (value: boolean) => void; setCompact: (value: boolean) => void; dueReminderDays: number; setDueReminderDays: (value: number) => void; setStartDayOfMonth: (value: number) => void; onExport: () => void; onExportEverything: () => void; onRestoreEverything: (file: File) => void; onRestore: (data: ProfileDocument) => boolean; onReset: () => boolean; profiles: Profile[]; activeProfileId: string }) {
-  /* Con cuenta hay dónde alojar un espacio compartido; sin ella, invitar no
-     tendría a qué apuntar, así que el botón ni siquiera aparece. */
-  const estadoCuenta = useSyncExternalStore(account.subscribe, account.getSnapshot, account.getSnapshot);
-  const cuentaActiva = estadoCuenta.phase !== "anonymous";
-  /* La preferencia del SISTEMA, en vivo: `useMotionReduced` ya la respeta en
-     todo el árbol, y esta pantalla necesita saberla para no afirmar lo
-     contrario. Se escucha el cambio porque se puede activar sin recargar. */
-  const systemReducedMotion = useSyncExternalStore(
-    (onChange) => {
-      const query = window.matchMedia("(prefers-reduced-motion: reduce)");
-      query.addEventListener("change", onChange);
-      return () => query.removeEventListener("change", onChange);
-    },
-    () => window.matchMedia("(prefers-reduced-motion: reduce)").matches,
-    () => false
-  );
-  const previewKey = financialMonthKeyOf(todayISO(), startDayOfMonth);
-  const previewRange = financialMonthRange(previewKey, startDayOfMonth);
-  /* El mismo rango que dibuja el selector de mes, con el mismo formato. Aquí
-     salía «septiembre 2026: 26-ago. – 25-set.» y arriba «26 ago – 25 sep»: dos
-     maneras de escribir la misma fecha en la misma pantalla. Y el rango va
-     SIEMPRE: con inicio el día 1 la etiqueta del ciclo es el nombre del mes y
-     la fila decía «septiembre 2026: septiembre 2026». */
-  const preview = `${monthLabelLong(previewKey)}: ${dayMonthLabel(previewRange.startDate)} – ${dayMonthLabel(previewRange.endDate)}`;
-  return (
-    <div className="settings-grid" id="settings-panel" role="tabpanel" aria-label={`${tabsForRoute("settings").find((item) => item.id === tab)?.label ?? "Apariencia"} de Ajustes`}>
-      {tab === "cuenta" && <div className="settings-main"><AccountSettings /></div>}
-      {tab === "apariencia" && <div className="settings-main">
-        <section className="paper-section route-surface settings-section">
-          <SectionHeading eyebrow="APARIENCIA" title="Tema" />
-          <SettingRow icon={IconTheme} title="Tema oscuro" detail="Cambia entre claro y oscuro"><Toggle checked={theme === "dark"} onChange={(v) => setTheme(v ? "dark" : "light")} label="Activar tema oscuro" /></SettingRow>
-        </section>
-        {/* «Animaciones» y «Vista compacta» salieron (Gonzalo, 2026-09-25): el
-            movimiento sigue a la opción de «reducir movimiento» del teléfono.
-            En su lugar, algo que sí sirve a diario: cuándo avisar de lo fijo. */}
-        <section className="paper-section route-surface settings-section">
-          <SectionHeading eyebrow="AVISOS" title="Pagos fijos" />
-          <SettingRow icon={IconRecurring} title="Avisarme de un pago fijo" detail="Al abrir la app, si un gasto fijo o tu abono a la casa vence pronto o quedó sin registrar">
-            <Select value={String(dueReminderDays)} onChange={(value) => setDueReminderDays(Number(value))} ariaLabel="Cuándo avisar de un pago fijo"
-              options={[{ value: "0", label: "El mismo día" }, { value: "1", label: "1 día antes" }, { value: "3", label: "3 días antes" }, { value: "7", label: "1 semana antes" }, { value: "-1", label: "No avisar" }]} />
-          </SettingRow>
-          {/* Lo mismo, también con la app CERRADA: notificaciones del sistema
-              en este aparato (el permiso es del navegador, no del perfil).
-              Sólo en un libro personal: la casa no cobra sueldo ni tiene tarjetas. */}
-          {profiles.find((profile) => profile.id === activeProfileId)?.kind !== "shared" && (
-            <RemindersSetting disabled={dueReminderDays < 0} onChanged={() => window.dispatchEvent(new Event("flowtracker:reminders"))} />
-          )}
-        </section>
-      </div>}
-      {tab === "perfiles" && <div className="settings-main">
-        <ProfilesPanel
-          profiles={profiles.filter((profile) => !profile.remote)}
-          people={profiles.map((profile) => ({ id: profile.id, name: profile.name, remote: profile.remote }))}
-          activeProfileId={activeProfileId}
-          ownerId={deviceOwnerId(store.getSnapshot().registry)}
-          housemates={housemateIds(store.getSnapshot().registry)}
-          onSetOwner={(profileId) => store.setDeviceOwner(profileId)}
-          onCreate={(name, kind, linkedProfileIds) => Boolean(store.createProfile(name, kind, linkedProfileIds))}
-          onSwitch={(profileId) => store.switchProfile(profileId)}
-          onRename={(profileId, name) => store.upsertProfile({ id: profileId, name })}
-          onSetAvatar={(profileId, avatar) => store.setProfileAvatar(profileId, avatar)}
-          onInvite={cuentaActiva ? (datos) => account.invite(datos) : undefined}
-        />
-        <section className="paper-section route-surface settings-section">
-          <SectionHeading eyebrow="PERFIL" title="Reglas del perfil" />
-          <SettingRow icon={IconBalance} title="Moneda" detail="Sol peruano"><span className="setting-value">PEN</span></SettingRow>
-          <ExchangeRateRow rate={manualFxRate} onChange={setManualFxRate} />
-          {currencies.length > 1 && (
-            <SettingRow
-              icon={IconBalance}
-              title="Cómo ver tus montos"
-              detail={currencyView === "__combined__"
-                ? `Todo convertido a ${manualFxRate?.base ?? "PEN"} con tu tipo de cambio`
-                : `Solo los movimientos en ${currencyView}; las otras monedas se leen aparte`}
-            >
-              <div className="setting-period-select">
-                <Select
-                  value={currencyView}
-                  onChange={setCurrencyView}
-                  ariaLabel="Cómo ver tus montos"
-                  options={[
-                    ...(canCombine ? [{ value: "__combined__", label: `Todo en ${manualFxRate?.base ?? "PEN"}` }] : []),
-                    ...currencies.map((code) => ({ value: code, label: `Solo ${code}` }))
-                  ]}
-                />
-              </div>
-            </SettingRow>
-          )}
-          <SettingRow icon={IconPeriod} title="Inicio del ciclo mensual" detail={preview}>
-            <div className="setting-period-select">
-              <Select
-                value={String(startDayOfMonth)}
-                onChange={(value) => setStartDayOfMonth(Number(value))}
-                ariaLabel="Día de inicio del ciclo mensual"
-                options={Array.from({ length: 31 }, (_, index) => ({ value: String(index + 1), label: `Día ${String(index + 1).padStart(2, "0")}` }))}
-              />
-            </div>
-          </SettingRow>
-        </section>
-      </div>}
-      {tab === "datos-respaldo" && (
-        <>
-          <PersonalSyncSettings profile={profiles.find((profile) => profile.id === activeProfileId)} document={document} />
-          {/* Debajo de la personal y sólo con la casa activa: son dos espacios
-              con dos claves distintas, y verlos juntos es lo que deja clara la
-              diferencia entre conectar TU teléfono y compartir el libro. */}
-          <HouseholdSyncSettings profile={profiles.find((profile) => profile.id === activeProfileId)} document={document} profiles={profiles} />
-          <DataResilienceWorkspace
-            onExport={onExport}
-            onExportEverything={onExportEverything}
-            onRestoreEverything={onRestoreEverything}
-            onInspectBackup={async (file) => {
-              const data = await readBackupFile(file);
-              return { data, movementCount: data.movements.filter((movement) => movement.deletedAt == null).length };
-            }}
-            onRestore={onRestore}
-            onReset={onReset}
-            profileCount={profiles.length}
-            movementCount={document.movements.filter((movement) => movement.deletedAt == null).length}
-          />
-        </>
-      )}
-    </div>
-  );
-}
-
-function LabDataTools() {
-  const [pendingDemo, setPendingDemo] = useState(false);
-  const [status, setStatus] = useState("");
-  const cancel = () => {
-    setPendingDemo(false);
-    window.requestAnimationFrame(() => document.getElementById("load-demo-data")?.focus());
-  };
-  const confirm = () => {
-    if (!store.loadDemoData()) {
-      setStatus(store.getSnapshot().notice?.message ?? "No se pudo cargar la demo.");
-      return;
-    }
-    setPendingDemo(false);
-    setStatus("Demo completa cargada en el perfil activo.");
-    window.requestAnimationFrame(() => document.getElementById("load-demo-data")?.focus());
-  };
-  return (
-    <main className="lab-data-page">
-    <section className="lab-data-tools" aria-label="Herramientas de datos del laboratorio">
-      <div><span className="eyebrow">LABORATORIO</span><h1>Datos de prueba</h1><small>Esta herramienta no forma parte de los ajustes del producto.</small><a href="#lab">Volver al Kit Visual</a></div>
-      <button id="load-demo-data" className="button-primary demo-row" onClick={() => setPendingDemo(true)} aria-expanded={pendingDemo}><IconInflow /><span><strong>Cargar demo completa</strong><small>Reemplaza este perfil con datos ficticios</small></span></button>
-      {pendingDemo && <InlineDeleteConfirmation ariaLabel="Confirmar carga de la demo" title="¿Reemplazar este perfil con la demo?" detail="Se sustituirán sus datos y preferencias por un escenario ficticio." confirmLabel="Cargar demo" onCancel={cancel} onConfirm={confirm} />}
-      {status && <span role="status">{status}</span>}
-    </section>
-    <section className="identity-card lab-identity-card" data-identity-version={KIT_IDENTITY_VERSION} aria-label="Estado interno de identidad">
-      <FtMark className="identity-mark" />
-      <span className="eyebrow light">IDENTIDAD {KIT_IDENTITY_VERSION} ACTIVA</span>
-      <h2>FlowTracker</h2>
-      <p>App Identity OS y el Kit Visual gobiernan esta interfaz local-first desde una sola fuente versionada.</p>
-    </section>
-    </main>
   );
 }
 
