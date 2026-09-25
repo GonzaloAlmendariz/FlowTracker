@@ -26,7 +26,6 @@ import { RecurrencesView } from "./Recurrences";
 import { DomainPanel, PanelHeading } from "./ProductPrimitives";
 import { FieldError, focusFirstInvalid } from "./FormFeedback";
 import type { ProfileDocument } from "../data/model";
-import type { HouseholdCyclePlan } from "../data/selectors";
 
 export interface HouseholdAgreementsProps {
   doc: ProfileDocument;

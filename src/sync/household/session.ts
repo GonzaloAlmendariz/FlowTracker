@@ -36,7 +36,6 @@ import { base64UrlToBytes, bytesToBase64Url, randomBase64Url } from "../../colla
 import { createHouseholdWorkspace, mintPersonIdentity } from "../../collaboration/identity";
 import { tickStamp } from "../../collaboration/clock";
 import type { CollaborationDirectory, VerifiedWorkspaceEvent } from "../../collaboration/model";
-import { isValidDocumentShape } from "../../data/schema";
 import type { Profile, ProfileDocument } from "../../data/model";
 import { store } from "../../state/useStore";
 import { createJoinRequest, grantHouseholdAccess, openHouseholdGrant } from "./invitation";
@@ -438,6 +437,9 @@ export class HouseholdSyncController {
 
   private async applyRemoteEvents(config: HouseholdSyncConfig, events: VerifiedWorkspaceEvent[]): Promise<boolean> {
     let changed = false;
+    /* El esquema (zod) llega con el primer lote remoto, no con la app: validar lo
+       que viene de otro aparato es su único uso aquí. */
+    const { isValidDocumentShape } = await import("../../data/schema");
     for (const event of events) {
       if (event.deviceId === config.deviceId || event.type !== "entity.amend") continue;
       const payload = event.payload as Partial<HouseholdSnapshotPayload>;

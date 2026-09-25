@@ -147,7 +147,7 @@ const HECHOS_PERSONAL = [
     ["analisis/reportes", "GASTOS"]
   ] },
   { hecho: "Deuda total en soles", casillas: [
-    ["credito/resumen", "DEUDA TOTAL · PEN"],
+    ["credito/resumen", "DEUDA EN TARJETAS · PEN"],
     ["analisis/credito-metas", "DEUDA REGISTRADA"]
   ] },
   { hecho: "Saldo líquido de hoy", casillas: [

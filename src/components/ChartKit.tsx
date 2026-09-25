@@ -657,7 +657,10 @@ export function KnownCashForecastChart({ values, labels, unit = "S/" }: { values
             <stop offset="100%" style={{ stopColor: "var(--color-accent-olive)", stopOpacity: 0.02 }} />
           </linearGradient></defs>
           <CartesianGrid vertical={false} stroke={GRID} />
-          <XAxis dataKey="x" tickFormatter={axisLabel} tick={AXIS} tickLine={false} axisLine={{ stroke: GRID }} interval={data.length > 16 ? 4 : "preserveStartEnd"} minTickGap={24} />
+          {/* Unas cinco fechas, sean cuantos sean los puntos: con «cada 4» fijo, la
+              proyección hasta después del sueldo (40+ puntos) montaba diez
+              fechas en 300 px de teléfono. */}
+          <XAxis dataKey="x" tickFormatter={axisLabel} tick={AXIS} tickLine={false} axisLine={{ stroke: GRID }} interval={data.length > 8 ? Math.ceil(data.length / 5) - 1 : "preserveStartEnd"} minTickGap={24} />
           <YAxis tick={AXIS} tickLine={false} axisLine={false} width={CHART_GEOMETRY.axisWidth} domain={axis.domain} ticks={axis.ticks} allowDataOverflow allowDecimals={false} tickFormatter={(value) => fmtAxis(Number(value))} />
           <ReferenceLine y={0} stroke="var(--color-data-outflow)" strokeDasharray={REFERENCE_DASH} />
           <Tooltip content={<ChartTip unit={unit} />} cursor={{ stroke: GRID }} />

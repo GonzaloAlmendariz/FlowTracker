@@ -413,6 +413,17 @@ export class FlowStore {
     if (backup?.schema !== FULL_BACKUP_SCHEMA) return this.reject("Ese archivo no es un respaldo completo de FlowTracker.");
     const profiles = backup.registry?.profiles ?? [];
     if (!profiles.length) return this.reject("El respaldo no contiene ningún perfil.");
+    /* El registro también se valida, no sólo los libros: un perfil sin id o sin
+       nombre, o un perfil activo que no está en la lista, dejarían la app sin
+       saber qué abrir después de restaurar. */
+    const ids = new Set<string>();
+    for (const profile of profiles) {
+      if (typeof profile?.id !== "string" || !profile.id || typeof profile.name !== "string" || (profile.kind !== "personal" && profile.kind !== "shared") || ids.has(profile.id)) {
+        return this.reject("El respaldo trae un perfil incompleto o repetido.");
+      }
+      ids.add(profile.id);
+    }
+    if (!ids.has(backup.registry.activeProfileId)) return this.reject("El respaldo no dice qué perfil abrir.");
     const documents: ProfileDocument[] = [];
     for (const profile of profiles) {
       const document = backup.profiles?.[profile.id];
@@ -424,22 +435,32 @@ export class FlowStore {
       documents.push(prepared.document);
     }
 
+    /* Lo que había ANTES, leído antes de escribir nada. Deshacer leyendo el perfil
+       después de sobrescribirlo —como hacía esto— devolvía el documento NUEVO: un
+       fallo a mitad dejaba justo la mezcla de dos estados que el comentario prometía
+       evitar. Un perfil que no existía se retira; uno que existía vuelve a lo suyo. */
+    const before = new Map(documents.map((document) => [document.profileId, this.repo.loadProfile(document.profileId)] as const));
+    const rollback = (ids: readonly string[]) => {
+      for (const id of ids) {
+        const previous = before.get(id);
+        if (previous) this.repo.saveProfile(previous);
+        else this.repo.removeProfile(id);
+      }
+    };
     const written: string[] = [];
     for (const document of documents) {
       const write = this.repo.saveProfile({ ...document, meta: { updatedAt: now(), schemaVersion: SCHEMA_VERSION } });
       if (!write.ok) {
-        // Undo what this restore already wrote, so a failure halfway leaves the previous
-        // state rather than a mixture of two.
-        for (const id of written) {
-          const previous = this.repo.loadProfile(id);
-          if (previous) this.repo.saveProfile(previous);
-        }
+        rollback(written);
         return this.reportWriteFailure(write);
       }
       written.push(document.profileId);
     }
     const registryWrite = this.repo.saveRegistry(backup.registry);
-    if (!registryWrite.ok) return this.reportWriteFailure(registryWrite);
+    if (!registryWrite.ok) {
+      rollback(written);
+      return this.reportWriteFailure(registryWrite);
+    }
 
     const active = backup.registry.activeProfileId;
     const document = documents.find((candidate) => candidate.profileId === active) ?? documents[0];

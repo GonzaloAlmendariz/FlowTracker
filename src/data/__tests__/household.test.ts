@@ -6,7 +6,7 @@
 import { describe, expect, it } from "vitest";
 import { accountBalance, householdMedia, householdCommonAccountId, householdCashBoxId, householdCommonAccountId as commonId, householdContributions, householdMonth, householdPositions, houseIncomeNotice, householdSettlementCoverage, householdShares, totals } from "../selectors";
 import type { Movement } from "../model";
-import { account, card, emptyDoc, expense, income, ref, transfer } from "./helpers";
+import { account, emptyDoc, expense, income, ref, transfer } from "./helpers";
 
 const ME = "profile-me";
 const YOU = "profile-you";

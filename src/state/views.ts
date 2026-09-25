@@ -2,6 +2,7 @@
 // sections from the pure selectors, per currency, formatted for display. All numbers
 // are computed here from the store document — nothing is stored.
 
+import { memoByDoc } from "../data/memo";
 import { colorVar, iconComponentFor } from "../visual-kit/categoryVisual";
 import type { AccountKind, ColorRole, LedgerRef, Liquidity, OpeningInstallmentPlan, ProfileDocument } from "../data/model";
 import { formatMoney, type Minor } from "../data/money";
@@ -12,7 +13,6 @@ import { dueDateForClose, lastStatementClose, cardOpeningDebtForCurrency,
   movementsBeforeOpening,
   availableCredit,
   availableReal,
-  balancesByCurrency,
   cardCurrencies,
   cardDebt,
   cardDebtInLineCurrency,
@@ -27,7 +27,6 @@ import { dueDateForClose, lastStatementClose, cardOpeningDebtForCurrency,
   nextStatementAccruing,
   overcommittedSavings,
   goalProgress,
-  totals,
   utilization,
   statementCloseOf
 } from "../data/selectors";
@@ -79,7 +78,7 @@ export interface AccountView {
   strandedBeforeOpening: number;
 }
 
-export const accountViews = (doc: ProfileDocument, today = todayISO()): AccountView[] =>
+const computeAccountViews = (doc: ProfileDocument, today = todayISO()): AccountView[] =>
   doc.accounts.filter(live).map((a) => {
     /* A HOY, como `availableReal` justo debajo. Sin la fecha, un movimiento
        fechado adelante —un sueldo que entra el 25— ya sumaba al saldo de
@@ -320,7 +319,7 @@ export interface CardCurrencyView {
   futureLabel: string;
 }
 
-export const cardViews = (doc: ProfileDocument, today = todayISO()): CardView[] =>
+const computeCardViews = (doc: ProfileDocument, today = todayISO()): CardView[] =>
   doc.creditCards.filter(live).map((c) => {
     const currencyLanes = cardCurrencies(c).map((currency): CardCurrencyView => {
       const debtMinor = cardDebt(doc, c.id, undefined, currency);
@@ -755,21 +754,6 @@ export const overcommitViews = (doc: ProfileDocument): OvercommitView[] =>
     };
   });
 
-// ---- Análisis (accrual vs cash) ------------------------------------------------
-
-export interface AccrualCashView {
-  currency: string;
-  accrualLabel: string;
-  cashLabel: string;
-  incomeLabel: string;
-}
-export const accrualVsCash = (doc: ProfileDocument, monthKey: string): AccrualCashView[] => {
-  const t = totals(doc, monthKey);
-  const currencies = new Set([...Object.keys(t.expenseAccrualMinor), ...Object.keys(t.cashOutMinor), ...Object.keys(t.incomeMinor)]);
-  return [...currencies].map((currency) => ({
-    currency,
-    accrualLabel: formatMoney(t.expenseAccrualMinor[currency] ?? 0, currency),
-    cashLabel: formatMoney(t.cashOutMinor[currency] ?? 0, currency),
-    incomeLabel: formatMoney(t.incomeMinor[currency] ?? 0, currency)
-  }));
-};
+/** Una vez por versión del documento (ver `data/memo`). */
+export const accountViews = memoByDoc(computeAccountViews);
+export const cardViews = memoByDoc(computeCardViews);

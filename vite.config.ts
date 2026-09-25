@@ -70,8 +70,17 @@ export default defineConfig({
   // watcher out of it so the folder can live where its owner wants it.
   server: { host: "127.0.0.1", port, watch: { ignored: ["**/out/**"] }, ...(apiProxy ? { proxy: apiProxy } : {}) },
   preview: { host: "127.0.0.1", port, ...(apiProxy ? { proxy: apiProxy } : {}) },
-  // Keep the unprefixed backdrop-filter in production CSS. The default CSS
-  // optimizer collapsed the governed material recipe to the WebKit prefix,
-  // which current Chromium ignores when exposing the standard computed style.
-  build: { cssMinify: false }
+  /* El CSS se minifica con lightningcss y objetivos EXPLÍCITOS. Sin objetivos, el
+     optimizador por defecto colapsaba la receta de material a sólo
+     `-webkit-backdrop-filter`, que el Chromium actual ignora al exponer el estilo
+     computado estándar; por eso esto estaba apagado y el CSS viajaba sin
+     minificar (558 kB). Con objetivos que incluyen Safari 16 se conservan las dos
+     formas —con y sin prefijo—, y el archivo baja casi a la mitad. */
+  css: {
+    lightningcss: {
+      // Versiones codificadas como major << 16 (formato de lightningcss).
+      targets: { chrome: 111 << 16, edge: 111 << 16, firefox: 115 << 16, safari: 16 << 16, ios_saf: 16 << 16 }
+    }
+  },
+  build: { cssMinify: "lightningcss" }
 });
