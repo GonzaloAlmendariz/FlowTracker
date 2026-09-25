@@ -33,6 +33,7 @@ import { IncomeVsExpenseReading, NetWorthReading, useReadingContext } from "./Re
 import { paydayOutlook, whatIfOutlook, type WhatIfPurchase } from "../data/outlook";
 import type { KnownCashEvent } from "../data/selectors";
 import { PaydayOutlookPanel, type WhatIfSource } from "./PaydayOutlook";
+import { CardDebtSheet } from "./CardDebtSheet";
 
 const BASE = "PEN";
 
@@ -43,11 +44,15 @@ interface TrendPoint { label: string; minor: number }
 /* Un área con su línea: la forma más simple que dice «cómo viene» (Apple HIG,
  * NN/g: líneas para el tiempo). Responsivo por viewBox; el trazo no se
  * deforma (`vector-effect`). La conclusión va ARRIBA, fuera del gráfico. */
-export function TrendArea({ points, tone = "neutral", label }: { points: TrendPoint[]; tone?: "good" | "bad" | "neutral"; label: string }) {
+export function TrendArea({ points, tone = "neutral", label, currency }: { points: TrendPoint[]; tone?: "good" | "bad" | "neutral"; label: string; currency?: string }) {
   if (points.length < 2) return null;
   const values = points.map((p) => p.minor);
   const min = Math.min(...values);
   const max = Math.max(...values);
+  /* Una serie que no se movió no tiene forma que mostrar, y sin rango la línea
+     caía al fondo del gráfico: se leía como deuda cero (Gonzalo, 2026-09-25,
+     «no entiendo este gráfico»). La frase de arriba ya dice que está igual. */
+  if (min === max) return null;
   const range = max - min || 1;
   const W = 300;
   const H = 88;
@@ -61,7 +66,12 @@ export function TrendArea({ points, tone = "neutral", label }: { points: TrendPo
         <path className="trend-area-fill" d={area} />
         <path className="trend-area-line" d={line} vectorEffect="non-scaling-stroke" />
       </svg>
-      <figcaption aria-hidden="true"><span>{points[0].label}</span><span>{points.at(-1)!.label}</span></figcaption>
+      {/* Con moneda, cada extremo dice su cifra: sin eje, la línea sola no
+          decía de cuánto a cuánto. */}
+      <figcaption aria-hidden="true">
+        <span>{points[0].label}{currency ? <b>{formatMoney(points[0].minor, currency)}</b> : null}</span>
+        <span>{points.at(-1)!.label}{currency ? <b>{formatMoney(points.at(-1)!.minor, currency)}</b> : null}</span>
+      </figcaption>
     </figure>
   );
 }
@@ -84,10 +94,11 @@ export const changeSentence = (points: TrendPoint[], currency: string, subject: 
   const first = points[0].minor;
   const last = points.at(-1)!.minor;
   const delta = last - first;
-  if (delta === 0) return { text: `${subject} está igual que hace ${points.length - 1} ${points.length - 1 === 1 ? "ciclo" : "ciclos"}.`, tone: "neutral" };
+  const cycles = `${points.length - 1} ${points.length - 1 === 1 ? "ciclo" : "ciclos"}`;
+  if (delta === 0) return { text: `${subject} sigue en ${formatMoney(last, currency)}, igual que hace ${cycles}.`, tone: "neutral" };
   const up = delta > 0;
   return {
-    text: `${subject} ${up ? "subió" : "bajó"} ${formatMoney(Math.abs(delta), currency)} en ${points.length - 1} ${points.length - 1 === 1 ? "ciclo" : "ciclos"}.`,
+    text: `${subject} ${up ? "subió" : "bajó"} ${formatMoney(Math.abs(delta), currency)} en ${cycles}: de ${formatMoney(first, currency)} a ${formatMoney(last, currency)}.`,
     tone: up === upIsGood ? "good" : "bad"
   };
 };
@@ -143,6 +154,7 @@ export function HomeSummary({ doc, monthKey, categories, onNavigate, onAdd, outl
 }) {
   const today = todayISO();
   const [key, setKey] = useState("all");
+  const [explainingDebt, setExplainingDebt] = useState(false);
   const cards = useMemo(() => cardViews(doc), [doc]);
   const readingCtx = useReadingContext(doc, monthKey, BASE, categories);
   const accounts = useMemo(() => accountViews(doc), [doc]);
@@ -216,7 +228,11 @@ export function HomeSummary({ doc, monthKey, categories, onNavigate, onAdd, outl
           </div>
           {used != null && <ProgressRing percent={used} size={88} color={used >= 70 ? "var(--tone-bad-fill)" : "var(--color-accent-olive)"} label={`${used}% de la línea usada`} />}
         </section>
-        {scoped.byCurrency.map((d) => <DebtBand key={d.currency} debt={d} onOpen={() => onNavigate("tarjetas", "tarjetas")} />)}
+        {/* Con una tarjeta elegida la banda explica ESA deuda —de qué estado es
+            cada parte— en vez de mandar a Deudas: una deuda sin un consumo a la
+            vista en el ciclo es justo la que pide explicación. */}
+        {scoped.byCurrency.map((d) => <DebtBand key={d.currency} debt={d} openLabel="Estado de cuenta" onOpen={() => setExplainingDebt(true)} />)}
+        <CardDebtSheet doc={doc} card={card} open={explainingDebt} onClose={() => setExplainingDebt(false)} onOpenDebts={() => onNavigate("tarjetas", "tarjetas")} />
         {next.length > 0 && (
           <DomainPanel className="summary-next"><PanelHeading title="Próximo pago" /><div className="panel-body"><ul className="task-row-list">{next.map((p) => <PaymentRow key={p.id} payment={p} badge={paymentBadge(doc, p)} onOpen={() => onNavigate("tarjetas", "tarjetas")} />)}</ul></div></DomainPanel>
         )}
@@ -224,7 +240,7 @@ export function HomeSummary({ doc, monthKey, categories, onNavigate, onAdd, outl
           <PanelHeading title="Evolución de la deuda" />
           <div className="panel-body">
             <p className="detail-conclusion">{change.text}</p>
-            <TrendArea points={trend} tone={change.tone} label={`Deuda de ${card.name} en los últimos 6 meses. ${change.text}`} />
+            <TrendArea points={trend} tone={change.tone} currency={card.currency} label={`Deuda de ${card.name} en los últimos 6 meses. ${change.text}`} />
           </div>
         </DomainPanel>
         {spendPanel}
@@ -259,7 +275,7 @@ export function HomeSummary({ doc, monthKey, categories, onNavigate, onAdd, outl
           <PanelHeading title="Evolución del saldo" />
           <div className="panel-body">
             <p className="detail-conclusion">{change.text}</p>
-            <TrendArea points={trend} tone={change.tone} label={`Saldo de ${acct.name} en los últimos 6 meses. ${change.text}`} />
+            <TrendArea points={trend} tone={change.tone} currency={acct.currency} label={`Saldo de ${acct.name} en los últimos 6 meses. ${change.text}`} />
           </div>
         </DomainPanel>
         {spendPanel}

@@ -8,6 +8,8 @@ import {
   balancesByCurrency,
   byCategory,
   cardDebt,
+  cardDebtBreakdown,
+  cardHistory,
   currentStatementBalance,
   futureInstallmentBalance,
   goalReserved,
@@ -224,6 +226,33 @@ describe("accounting invariants over 200 generated scenarios", () => {
         // nothing, so all three parts are zero and the identity does not apply.
         if (debt < 0) expect(parts).toBe(0);
         else expect(parts).toBe(debt);
+      }
+    }
+  });
+
+  it("I3b · «de qué estado es»: cada parte cuadra con sus líneas y con la banda", () => {
+    for (const { doc, today } of SCENARIOS) {
+      for (const card of doc.creditCards) {
+        const breakdown = cardDebtBreakdown(doc, card.id, today, card.currency)!;
+        const part = (key: string) => breakdown.parts.find((p) => p.key === key)?.amountMinor ?? 0;
+        expect(part("current")).toBe(currentStatementBalance(doc, card.id, today, card.currency));
+        expect(part("next")).toBe(nextStatementAccruing(doc, card.id, today, card.currency));
+        expect(part("later")).toBe(futureInstallmentBalance(doc, card.id, today, card.currency));
+        for (const p of breakdown.parts) expect(p.lines.reduce((sum, line) => sum + line.amountMinor, 0)).toBe(p.amountMinor);
+        if (breakdown.totalMinor >= 0) expect(breakdown.parts.reduce((sum, p) => sum + p.amountMinor, 0)).toBe(breakdown.totalMinor);
+      }
+    }
+  });
+
+  it("I3c · el historial del estado de cuenta, más la deuda de apertura, es la deuda", () => {
+    for (const { doc } of SCENARIOS) {
+      for (const card of doc.creditCards) {
+        const opening = cardDebt(doc, card.id, card.openingAsOf, card.currency)
+          - cardHistory(doc, card.id).filter((e) => e.date <= card.openingAsOf && e.currency === card.currency)
+            .reduce((sum, e) => sum + (e.type === "purchase" ? e.amountMinor : -e.amountMinor), 0);
+        const moved = cardHistory(doc, card.id).filter((e) => e.currency === card.currency)
+          .reduce((sum, e) => sum + (e.type === "purchase" ? e.amountMinor : -e.amountMinor), 0);
+        expect(opening + moved).toBe(cardDebt(doc, card.id, undefined, card.currency));
       }
     }
   });

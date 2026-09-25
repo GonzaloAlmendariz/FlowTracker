@@ -6,7 +6,7 @@ import { cardTone } from "./CardCarousel";
 import { Suspense, lazy, useEffect, useId, useMemo, useRef, useState, type CSSProperties } from "react";
 import { store } from "../state/useStore";
 import { accountActivityViews, accountLiquidityViews, accountViews, cardViews, commitmentsView, creditCostViews, goalCurrencySummaries, goalViews, netWorthView, overcommitViews, type AccountActivityView, type CreditCostView, type InstallmentPlanView, creditCalendarView} from "../state/views";
-import { accountBalance, netWorthCompositionTrend, averageMonthlyExpense, cardLedger, combinedTotal, goalFundingPace, householdMedia, type GoalFundingPacePoint, netWorthByCurrency, pendingReceivablesByCurrency, receivables, statementCloseOf, type CardEntry } from "../data/selectors";
+import { accountBalance, netWorthCompositionTrend, averageMonthlyExpense, cardLedger, creditCostReading, combinedTotal, goalFundingPace, householdMedia, type GoalFundingPacePoint, netWorthByCurrency, pendingReceivablesByCurrency, receivables, statementCloseOf, type CardEntry } from "../data/selectors";
 import { NO_FIGURE, factOr, formatMoney, parseMoneyToMinor } from "../data/money";
 import { dateLabel, householdOf } from "../state/display";
 import { addMonths, compareISO, financialMonthKeyOf, dayInMonthOf, dayOfMonth, statementMonthForDue, todayISO } from "../data/dates";
@@ -23,6 +23,7 @@ import { ProgressTrack } from "./ProgressTrack";
 import { ChartLoading, StatusBanner } from "./FeedbackPrimitives";
 import { GUIDANCE_DISCLAIMER } from "../lib/guidance";
 import { LoansView } from "./Loans";
+import { CardDebtSheet } from "./CardDebtSheet";
 import { InstrumentsView } from "./Instruments";
 import { DomainPanel, PanelEmpty, PanelHeading } from "./ProductPrimitives";
 import { dateLong, namesOfCounted, withDate } from "../data/format";
@@ -353,7 +354,7 @@ function AccountDetail({ doc, account, activity, confirming, canMove, onMove, on
       )}
       <div className="credit-trend">
         <p className="credit-trend-conclusion">{change.text}</p>
-        <TrendArea points={points} tone={change.tone} label={`Saldo de ${account.name} en los últimos 6 meses. ${change.text}`} />
+        <TrendArea points={points} tone={change.tone} currency={account.currency} label={`Saldo de ${account.name} en los últimos 6 meses. ${change.text}`} />
       </div>
       {confirming ? (
         <InlineDeleteConfirmation
@@ -1088,6 +1089,10 @@ function CreditCardRow({ doc, card }: { doc: ProfileDocument; card: ReturnType<t
   const [sharedLineCurrency, setSharedLineCurrency] = useState(card.lineCurrency);
   const [sharedLineAmount, setSharedLineAmount] = useState((card.limitMinor / 100).toFixed(2));
   const [showLedger, setShowLedger] = useState(false);
+  const [showStatement, setShowStatement] = useState(false);
+  /* Qué se quiere pagar, dicho como opción y no como monto suelto: el mes,
+     todo, el mínimo u otra cantidad (Gonzalo, 2026-09-25). */
+  const [payChoice, setPayChoice] = useState<"month" | "all" | "minimum" | "other">("month");
   const [customizing, setCustomizing] = useState(false);
   /* La deuda de apertura sólo se podía escribir al crear la tarjeta. Es el
      dato que uno afina un par de veces —separar una compra en cuotas, cuadrar
@@ -1217,6 +1222,14 @@ function CreditCardRow({ doc, card }: { doc: ProfileDocument; card: ReturnType<t
     setSharedLineError(undefined);
     setEditingLine(false);
   };
+  const payLane = selectedLane?.currency ?? card.currency;
+  const minimumMinor = creditCostReading(doc, card.id, payLane)?.minimumPaymentMinor;
+  const payOptions: Array<{ key: "month" | "all" | "minimum" | "other"; label: string; minor?: number; hint: string; disabled?: boolean }> = [
+    { key: "month", label: "Pagar el mes", minor: selectedLane?.currentMinor ?? 0, hint: (selectedLane?.currentMinor ?? 0) > 0 ? `Estado cerrado · vence el ${withDate(dateLabel, card.dueOfCurrent)}` : "Nada por pagar este mes", disabled: (selectedLane?.currentMinor ?? 0) <= 0 },
+    { key: "all", label: "Pagar todo", minor: selectedLane?.debtMinor ?? 0, hint: "Deja la tarjeta en cero, cuotas incluidas", disabled: (selectedLane?.debtMinor ?? 0) <= 0 },
+    ...(minimumMinor != null && minimumMinor > 0 ? [{ key: "minimum" as const, label: "Pago mínimo", minor: Math.min(minimumMinor, selectedLane?.debtMinor ?? minimumMinor), hint: "Lo que queda genera intereses" }] : []),
+    { key: "other", label: "Otra cantidad", hint: "Una parte de la deuda, el monto que tú decidas" }
+  ];
   const pay = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const minor = parseMoneyToMinor(amount, selectedLane?.currency ?? card.currency);
@@ -1447,15 +1460,24 @@ function CreditCardRow({ doc, card }: { doc: ProfileDocument; card: ReturnType<t
                 const ends = monthEnds(todayISO(), lane.debtTrend.length, doc.preferences.startDayOfMonth ?? 1);
                 const points = lane.debtTrend.map((minor, i) => ({ label: ends[i].label, asOf: ends[i].asOf, minor })).filter((point) => point.asOf >= card.openingAsOf);
                 const change = changeSentence(points, lane.currency, "Tu deuda", false);
-                return <div className="credit-trend"><p className="credit-trend-conclusion">{change.text}</p><TrendArea points={points} tone={change.tone} label={`Deuda en ${lane.currency} de ${card.name} en los últimos 6 meses. ${change.text}`} /></div>;
+                return <div className="credit-trend"><p className="credit-trend-conclusion">{change.text}</p><TrendArea points={points} tone={change.tone} currency={lane.currency} label={`Deuda en ${lane.currency} de ${card.name} en los últimos 6 meses. ${change.text}`} /></div>;
               })()}
             </section>
           );
         })}
       </div>
-      <div className="credit-card-foot">
-        <button className="button-primary credit-pay" onClick={() => setPaying(true)} aria-haspopup="dialog" disabled={!allAccounts.some((account) => card.currencyLanes.some((lane) => lane.currency === account.currency))}>Pagar tarjeta</button>
+      <div className="credit-card-foot has-statement">
+        <button type="button" className="button-secondary credit-statement" onClick={() => setShowStatement(true)} aria-haspopup="dialog">Estado de cuenta</button>
+        <button className="button-primary credit-pay" onClick={() => {
+          const lane = card.currencyLanes.find((l) => l.currency === paymentCurrency) ?? card.currencyLanes[0];
+          const choice = (lane?.currentMinor ?? 0) > 0 ? "month" : "all";
+          setPayChoice(choice);
+          setAmount((((choice === "month" ? lane?.currentMinor : lane?.debtMinor) ?? 0) / 100).toFixed(2));
+          setPaymentErrors({});
+          setPaying(true);
+        }} aria-haspopup="dialog" disabled={!allAccounts.some((account) => card.currencyLanes.some((lane) => lane.currency === account.currency))}>Pagar tarjeta</button>
       </div>
+      <CardDebtSheet doc={doc} card={card} open={showStatement} onClose={() => setShowStatement(false)} />
       <DetailSheet open={menuOpen} title={card.name} onClose={() => { setMenuOpen(false); setConfirmingRemoval(false); }}>
         <nav className="action-list" aria-label={`Acciones de ${card.name}`}>
           <button type="button" className="drawer-row" onClick={() => { setMenuOpen(false); openLineEditor(); }}><IconDebt aria-hidden="true" /><span><strong>Configurar línea</strong><small>Monto, moneda, TEA, pago mínimo y abreviatura</small></span></button>
@@ -1484,13 +1506,25 @@ function CreditCardRow({ doc, card }: { doc: ProfileDocument; card: ReturnType<t
       </DetailSheet>
       <DetailSheet open={paying} title={`Pagar ${card.name}`} onClose={() => setPaying(false)}>
         <form className="inline-category-form card-payment-form" onSubmit={pay}>
-          {card.currencyLanes.length > 1 && <label className="field"><span>Deuda a pagar</span><Select value={selectedLane?.currency ?? card.currency} onChange={(value) => { setPaymentCurrency(value); setFromId(allAccounts.find((account) => account.currency === value)?.id ?? ""); setAmount(""); setPaymentErrors({}); }} ariaLabel="Moneda de la deuda a pagar" options={card.currencyLanes.map((lane) => ({ value: lane.currency, label: `${lane.currency === "PEN" ? "Soles" : "Dólares"} · ${lane.debtLabel}` }))} /></label>}
-          <label className={`field ${paymentErrors.from ? "is-error" : ""}`}><span>Desde</span><Select value={fromId} onChange={(value) => { setFromId(value); setPaymentErrors((current) => ({ ...current, from: undefined })); }} ariaLabel="Desde" options={accountSelectOptions(accounts)} invalid={Boolean(paymentErrors.from)} describedBy={paymentErrors.from ? `${paymentFormId}-from-error` : undefined} /><FieldError id={`${paymentFormId}-from-error`}>{paymentErrors.from}</FieldError></label>
-          <label className={`field ${paymentErrors.amount ? "is-error" : ""}`}><span>Monto · {selectedLane?.currency}</span><span className="input-affix"><b>{selectedLane?.currency === "USD" ? "$" : "S/"}</b><input inputMode="decimal" value={amount} onChange={(e) => { setAmount(e.target.value); setPaymentErrors((current) => ({ ...current, amount: undefined })); }} placeholder="0.00" aria-invalid={Boolean(paymentErrors.amount)} aria-describedby={paymentErrors.amount ? `${paymentFormId}-amount-error` : undefined} /></span><FieldError id={`${paymentFormId}-amount-error`}>{paymentErrors.amount}</FieldError></label>
-          <div className="pay-chips">
-            <button type="button" className="chip" onClick={() => { setAmount(((selectedLane?.currentMinor ?? 0) / 100).toFixed(2)); setPaymentErrors((current) => ({ ...current, amount: undefined })); }}>Pago del mes</button>
-            <button type="button" className="chip" onClick={() => { setAmount(((selectedLane?.debtMinor ?? 0) / 100).toFixed(2)); setPaymentErrors((current) => ({ ...current, amount: undefined })); }}>Deuda total</button>
+          {card.currencyLanes.length > 1 && <label className="field"><span>Deuda a pagar</span><Select value={selectedLane?.currency ?? card.currency} onChange={(value) => { setPaymentCurrency(value); setFromId(allAccounts.find((account) => account.currency === value)?.id ?? ""); setAmount(""); setPayChoice("other"); setPaymentErrors({}); }} ariaLabel="Moneda de la deuda a pagar" options={card.currencyLanes.map((lane) => ({ value: lane.currency, label: `${lane.currency === "PEN" ? "Soles" : "Dólares"} · ${lane.debtLabel}` }))} /></label>}
+          <div className="pay-options field-wide" role="radiogroup" aria-label="Qué quieres pagar">
+            {payOptions.map((option) => (
+              <button key={option.key} type="button" role="radio" aria-checked={payChoice === option.key} disabled={option.disabled}
+                className={`pay-option${payChoice === option.key ? " is-on" : ""}`}
+                onClick={() => {
+                  setPayChoice(option.key);
+                  if (option.minor != null) setAmount((option.minor / 100).toFixed(2));
+                  else { setAmount(""); window.requestAnimationFrame(() => document.getElementById(`${paymentFormId}-amount`)?.focus()); }
+                  setPaymentErrors((current) => ({ ...current, amount: undefined }));
+                }}>
+                <strong>{option.label}</strong>
+                <span>{option.minor != null ? formatMoney(option.minor, selectedLane?.currency ?? card.currency) : "Tú eliges el monto"}</span>
+                <small>{option.hint}</small>
+              </button>
+            ))}
           </div>
+          <label className={`field ${paymentErrors.from ? "is-error" : ""}`}><span>Desde</span><Select value={fromId} onChange={(value) => { setFromId(value); setPaymentErrors((current) => ({ ...current, from: undefined })); }} ariaLabel="Desde" options={accountSelectOptions(accounts)} invalid={Boolean(paymentErrors.from)} describedBy={paymentErrors.from ? `${paymentFormId}-from-error` : undefined} /><FieldError id={`${paymentFormId}-from-error`}>{paymentErrors.from}</FieldError></label>
+          <label className={`field ${paymentErrors.amount ? "is-error" : ""}`}><span>Monto · {selectedLane?.currency}</span><span className="input-affix"><b>{selectedLane?.currency === "USD" ? "$" : "S/"}</b><input id={`${paymentFormId}-amount`} inputMode="decimal" value={amount} onChange={(e) => { setAmount(e.target.value); setPayChoice("other"); setPaymentErrors((current) => ({ ...current, amount: undefined })); }} placeholder="0.00" aria-invalid={Boolean(paymentErrors.amount)} aria-describedby={paymentErrors.amount ? `${paymentFormId}-amount-error` : undefined} /></span><FieldError id={`${paymentFormId}-amount-error`}>{paymentErrors.amount}</FieldError></label>
           <button className="button-primary" type="submit">Registrar pago</button>
         </form>
       </DetailSheet>

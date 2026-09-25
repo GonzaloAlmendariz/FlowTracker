@@ -237,6 +237,8 @@ export interface CardCharge {
   amountMinor: Minor; // signed: refunds are negative
   currency: string;
   installment?: { index: number; count: number };
+  /** La categoría del gasto; las cuotas que venían con la tarjeta no tienen. */
+  categoryId?: string;
 }
 
 const chargeLabelOf = (doc: ProfileDocument, m: ExpenseMovement, catName: Map<string, string>): string =>
@@ -284,7 +286,8 @@ export const cardCharges = (doc: ProfileDocument, cardId: string, currency?: str
           billedOn: statementCloseOfMonth(shiftMonthKey(plan.startMonth, index), card.closingDay),
           amountMinor: share * sign,
           currency: lane,
-          installment: { index: index + 1, count: plan.count }
+          installment: { index: index + 1, count: plan.count },
+          categoryId: m.categoryId
         });
       });
     } else {
@@ -294,7 +297,8 @@ export const cardCharges = (doc: ProfileDocument, cardId: string, currency?: str
         purchaseDate: m.date,
         billedOn: statementCloseOf(m.date, card.closingDay),
         amountMinor: financedAmountOf(m) * sign,
-        currency: lane
+        currency: lane,
+        categoryId: m.categoryId
       });
     }
   }
@@ -445,6 +449,83 @@ export const lastStatementClose = (today: string, closingDay: number): string =>
   return compareISO(proximo, today) <= 0 ? proximo : addMonths(proximo, -1);
 };
 
+/* De qué estado de cuenta es cada parte de la deuda (Gonzalo, 2026-09-25).
+ *
+ * El 25 abrió su ciclo y la tarjeta seguía diciendo que debía, sin un solo
+ * consumo a la vista: eran del estado que ya había cerrado. La banda daba las
+ * tres cifras —este mes, el próximo, más adelante— pero no qué las formaba.
+ * Aquí cada parte trae su cierre, su fecha de pago y los consumos que factura.
+ * Las cifras son las MISMAS funciones de la banda; lo que las líneas no
+ * alcanzan a explicar (estados anteriores, pagos) va como una línea de saldo
+ * con su signo, de modo que cada parte cuadra al céntimo con lo que muestra. */
+export interface CardDebtLine {
+  id: string;
+  kind: "charge" | "opening" | "carry";
+  label: string;
+  date?: string;
+  amountMinor: Minor;
+  installment?: { index: number; count: number };
+  billedOn?: string;
+  categoryId?: string;
+}
+export interface CardDebtPart {
+  key: "current" | "next" | "later";
+  amountMinor: Minor;
+  closeOn?: string;
+  dueOn?: string;
+  lines: CardDebtLine[];
+}
+export interface CardDebtBreakdown {
+  currency: string;
+  totalMinor: Minor;
+  parts: CardDebtPart[];
+}
+
+export const cardDebtBreakdown = (doc: ProfileDocument, cardId: string, today = todayISO(), currency?: string): CardDebtBreakdown | null => {
+  const card = cardById(doc, cardId);
+  if (!card) return null;
+  const lane = currency ?? card.currency;
+  const lastClose = lastStatementClose(today, card.closingDay);
+  const previousClose = dayInMonthOf(addMonths(lastClose, -1), card.closingDay);
+  const nextClose = statementCloseOf(today, card.closingDay);
+  const charges = cardCharges(doc, cardId, lane);
+  const openingMinor = cardOpeningDebtForCurrency(card, lane);
+  const openingClose = statementCloseOf(card.openingAsOf, card.closingDay);
+
+  const build = (key: CardDebtPart["key"], amountMinor: Minor, inPart: (billedOn: string) => boolean, carryLabels: [owed: string, paid: string], closeOn?: string): CardDebtPart => {
+    const lines: CardDebtLine[] = charges.filter((charge) => inPart(charge.billedOn)).map((charge) => ({
+      id: charge.installment ? `${charge.movementId}:${charge.installment.index}` : charge.movementId,
+      kind: "charge",
+      label: charge.label,
+      date: charge.purchaseDate,
+      amountMinor: charge.amountMinor,
+      installment: charge.installment,
+      billedOn: charge.billedOn,
+      categoryId: charge.categoryId
+    }));
+    if (openingMinor !== 0 && inPart(openingClose)) {
+      lines.push({ id: `apertura:${lane}`, kind: "opening", label: "Deuda anterior al registro", date: card.openingAsOf, amountMinor: openingMinor, billedOn: openingClose });
+    }
+    const carry = amountMinor - lines.reduce((sum, line) => sum + line.amountMinor, 0);
+    if (carry !== 0) lines.push({ id: `saldo:${key}`, kind: "carry", label: carry > 0 ? carryLabels[0] : carryLabels[1], amountMinor: carry });
+    return { key, amountMinor, closeOn, dueOn: closeOn ? dueDateForClose(closeOn, card.dueDay) : undefined, lines };
+  };
+
+  const parts = [
+    build("current", currentStatementBalance(doc, cardId, today, lane),
+      (billedOn) => compareISO(billedOn, previousClose) > 0 && compareISO(billedOn, lastClose) <= 0,
+      ["Saldo pendiente de estados anteriores", "Lo que ya pagaste de este estado"], lastClose),
+    build("next", nextStatementAccruing(doc, cardId, today, lane),
+      (billedOn) => compareISO(billedOn, today) > 0 && compareISO(billedOn, nextClose) <= 0,
+      ["Ajuste del estado abierto", "Pagos adelantados a este estado"], compareISO(nextClose, today) > 0 ? nextClose : undefined),
+    build("later", futureInstallmentBalance(doc, cardId, today, lane),
+      (billedOn) => compareISO(billedOn, nextClose) > 0,
+      ["Ajuste de cuotas por facturar", "Pagos adelantados a estas cuotas"])
+  ].filter((part) => part.amountMinor !== 0 || part.lines.length > 0);
+
+  return { currency: lane, totalMinor: cardDebt(doc, cardId, undefined, lane), parts };
+};
+
 export const nextDueDate = (doc: ProfileDocument, cardId: string, today = todayISO()): string | undefined => {
   const card = cardById(doc, cardId);
   if (!card) return undefined;
@@ -484,6 +565,43 @@ export const cardLedger = (doc: ProfileDocument, cardId: string, today = todayIS
   for (const m of liveMovements(doc)) {
     if (m.kind === "transfer" && legIs(m.to, "card", cardId, doc)) {
       out.push({ id: m.id, date: m.date, label: "Pago / adelanto", amountMinor: m.amountToMinor ?? m.amountMinor, currency: ledgerCurrency(doc, m.to) ?? card.currency, type: "payment", statement: "current" });
+    }
+  }
+  return out.sort((a, b) => compareISO(b.date, a.date));
+};
+
+/** Todo lo que pasó por la tarjeta, una fila por hecho: cada compra una sola
+ *  vez (aunque se facture en cuotas, con cuántas), cada devolución y cada pago.
+ *  `cardLedger` reparte las compras en cuotas por estado; esto es el historial
+ *  que pide un estado de cuenta: «todos los movimientos que hice». */
+export interface CardHistoryEntry {
+  id: string;
+  date: string;
+  label: string;
+  amountMinor: Minor; // siempre positivo; `type` dice el sentido
+  currency: string;
+  type: "purchase" | "refund" | "payment";
+  installments?: number;
+}
+export const cardHistory = (doc: ProfileDocument, cardId: string): CardHistoryEntry[] => {
+  const card = cardById(doc, cardId);
+  if (!card) return [];
+  const catName = new Map(doc.categories.map((c) => [c.id, c.name]));
+  const out: CardHistoryEntry[] = [];
+  for (const m of liveMovements(doc)) {
+    if (m.kind === "expense" && m.paymentMethod === "credit" && m.cardId === cardId) {
+      const refund = expenseSign(m) < 0;
+      out.push({
+        id: m.id,
+        date: m.date,
+        label: chargeLabelOf(doc, m, catName),
+        amountMinor: financedAmountOf(m),
+        currency: movementCurrency(doc, m) ?? card.currency,
+        type: refund ? "refund" : "purchase",
+        installments: m.installments && m.installments.count > 1 ? m.installments.count : undefined
+      });
+    } else if (m.kind === "transfer" && legIs(m.to, "card", cardId, doc)) {
+      out.push({ id: m.id, date: m.date, label: m.note?.trim() || "Pago / adelanto", amountMinor: m.amountToMinor ?? m.amountMinor, currency: ledgerCurrency(doc, m.to) ?? card.currency, type: "payment" });
     }
   }
   return out.sort((a, b) => compareISO(b.date, a.date));
