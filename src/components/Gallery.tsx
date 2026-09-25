@@ -11,7 +11,7 @@ import {
   KpiTile, Sparkline, ProgressRing, HourHeatMap,
   AreaChart, BalanceTrajectoryChart, BarChart, BarDuo, CategoryConcentrationChart, CommitmentBurdenChart, CoverageHistoryChart, DebtUtilizationChart, GoalFundingHistoryChart, IncomeTimingChart, KnownCashForecastChart, LineDuo, MarginHistoryChart, MarginRateChart, NetWorthHistoryChart, SpendingDeviationChart, SpendingPressureHeatmap, StackedBarDuo, UpcomingOutflowChart, DonutKit,
   Select, DateField, TimeField, EmojiField, TransactionList, FtMark,
-  Reveal, Stagger, staggerItem, AnimatedNumber, motion as fx,
+  Stagger, staggerItem, AnimatedNumber, motion as fx,
   MonthSelector, TrendRangeControl, FlowSearch, FieldError,
   AnalysisTabs, ANALYSIS_TABS, InlineDeleteConfirmation, ProgressTrack,
   CardCarousel, FinancialCalendarInstrument, CommandPalette, TransactionDialog, DesktopRail, DesktopAccessibilityToolbar, MobileTabBar, HouseholdAgreements,
@@ -22,9 +22,9 @@ import {
   ProfileSelectionHub, ProfilesInstrument, DataResilienceWorkspace,
   StatusBanner, ToastNotice, ChartLoading, AnalysisFinancialHealthInstrument, AnalysisIncomeMarginInstrument, AnalysisDebtSavingsInstrument, AnalysisCashLowInstrument, AnalysisExpenseActivityInstrument, AnalysisCommitmentBurdenPanel, AnalysisInsightBand, AnalysisExactTable, AnalysisKpiWorkspace, AnalysisIndicatorsInstrument, AnalysisTrendsInstrument, AnalysisBudgetInstrument, AnalysisFixedCommitments, AnalysisPatternsInstrument, AnalysisTemporalPressureInstrument, AnalysisReportInstrument,
   KIT_COLOR_ROLES, KIT_TYPE_STEPS, KIT_SPACE_STEPS, KIT_RADIUS_STEPS, KIT_SHADOW_STEPS, KIT_ICON_ROLES, KIT_IDENTITY_VERSION,
-  VISUAL_KIT_CATALOG, VISUAL_KIT_FAMILIES, visualKitLiveLabel, visualKitLiveTarget,
   type AnalysisTabId, type ProfileHubItem
 } from "../visual-kit";
+import { VISUAL_KIT_CATALOG, VISUAL_KIT_FAMILIES, visualKitLiveLabel, visualKitLiveTarget } from "../visual-kit/catalog";
 import { accountOptions, cardOptions, displayCategories, displayCategoryGroups, displayTransactions, type TrendHorizon } from "../state/display";
 import type { ProfileDocument } from "../data/model";
 import { monthKeyOf, todayISO } from "../data/dates";

@@ -45,7 +45,6 @@ export function RecurrencesView({ doc, type }: { doc: ProfileDocument; type: Rec
   const today = todayISO();
   const rules = doc.recurringRules.filter(live).filter((rule) => rule.type === type);
   const [adding, setAdding] = useState(false);
-  const domainLabel = type === "income" ? "ingreso" : "gasto";
   const panelId = type === "income" ? "income-panel" : "expenses-panel";
 
   /* Una sola moneda en la cifra —dos no se suman— y la cuenta de sobre

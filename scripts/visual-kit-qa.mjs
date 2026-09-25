@@ -9,7 +9,10 @@ const catalog = read("src/visual-kit/catalog.ts");
 const gallery = read("src/components/Gallery.tsx");
 const styles = read("src/styles.css");
 const publicBoundary = read("src/visual-kit/components.ts");
-const app = read("src/App.tsx");
+/* La superficie de la app es App.tsx más sus rutas (`src/routes/`): las rutas
+   salieron de App para que no creciera sin fin, y rinden cuentas igual que App. */
+const routeFiles = fs.readdirSync(path.join(root, "src/routes")).filter((file) => /\.tsx?$/.test(file)).map((file) => `src/routes/${file}`);
+const app = [read("src/App.tsx"), ...routeFiles.map(read)].join("\n");
 const productPrimitives = read("src/components/ProductPrimitives.tsx");
 const feedbackPrimitives = read("src/components/FeedbackPrimitives.tsx");
 const analysisPrimitives = read("src/components/AnalysisPrimitives.tsx");
@@ -22,7 +25,7 @@ const navigation = read("src/navigation.ts");
 const foundations = read("src/visual-kit/foundations.ts");
 const viteConfig = read("vite.config.ts");
 const identityManifest = JSON.parse(read("identity.json"));
-const panelConsumers = ["src/App.tsx", "src/components/Domains.tsx", "src/components/Flows.tsx", "src/components/Gallery.tsx"];
+const panelConsumers = ["src/App.tsx", ...routeFiles, "src/components/Domains.tsx", "src/components/Flows.tsx", "src/components/Gallery.tsx"];
 const implementationFiles = [
   "Motion.tsx", "ChartKit.tsx", "CardCarousel.tsx", "OverviewCalendar.tsx"
 ];
@@ -55,7 +58,9 @@ record("app-uses-kit-boundary", app.includes('from "./visual-kit/components"')
   && app.includes('from "./visual-kit/icons"')
   && app.includes('import("./visual-kit/gallery")')
   && !app.includes('from "./components/')
-  && !app.includes('from "./lib/icons"'), "App.tsx consumes components, product surfaces, icons, charts and the living workbench only through governed Visual Kit boundaries.");
+  && !app.includes('from "../components/')
+  && !app.includes('from "./lib/icons"')
+  && !app.includes('from "../lib/icons"'), "App.tsx and its routes consume components, product surfaces, icons, charts and the living workbench only through governed Visual Kit boundaries.");
 record("identity-version-single-source", viteConfig.includes('import identityManifest from "./identity.json"')
   && viteConfig.includes("__FLOWTRACKER_IDENTITY_VERSION__")
   && viteConfig.includes("__FLOWTRACKER_IDENTITY_HASH__")
@@ -123,7 +128,7 @@ record("overview-instruments-centralized", publicBoundary.includes("OverviewBudg
   && !/className="paper-section budget-pulse"|className="paper-section recent-section"/.test(app)
   && !/className="paper-section budget-pulse"|className="paper-section recent-section"/.test(gallery), "Inicio's budget pulse and recent activity are exact Visual Kit instruments shared by their specimen and real consumer.");
 record("command-k-opens-visual-kit", commandPalette.includes("onOpenKit: () => void")
-  && commandPalette.includes("onOpenKit }: Props")
+  && /onOpenKit(?:, \w+)* \}: Props/.test(commandPalette)
   && commandPalette.includes("Abrir Kit Visual biblioteca componentes diseño revisar")
   && commandPalette.includes("<span>Abrir Kit Visual</span>")
   && app.includes('onOpenKit={() => { window.location.hash = "lab"; }}')

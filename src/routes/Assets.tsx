@@ -13,10 +13,7 @@ import { formatMoney, parseMoneyToMinor } from "../data/money";
 import { assetValue } from "../data/selectors";
 import type { Asset, AssetKind, ProfileDocument } from "../data/model";
 import { IconAdd, IconDelete } from "../visual-kit/icons";
-import { Select } from "./Select";
-import { DateField } from "./DateField";
-import { FieldError } from "./FormFeedback";
-import { DomainPanel, PanelHeading } from "./ProductPrimitives";
+import { DateField, DomainPanel, FieldError, PanelHeading, Select } from "../visual-kit/components";
 
 const KIND_LABEL: Record<AssetKind, string> = { inversion: "Inversión", inmueble: "Inmueble", vehiculo: "Vehículo", otro: "Otro bien" };
 const KIND_OPTIONS = (Object.keys(KIND_LABEL) as AssetKind[]).map((value) => ({ value, label: KIND_LABEL[value] }));

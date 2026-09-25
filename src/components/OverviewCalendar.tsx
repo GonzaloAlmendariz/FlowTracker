@@ -27,13 +27,6 @@ const fullDateFmt = new Intl.DateTimeFormat("es-PE", { weekday: "long", day: "nu
  * lectura del día, que dice entradas, gastos y balance sin redondear. */
 const compactNumber = new Intl.NumberFormat("es-PE", { maximumFractionDigits: 0 });
 const compactThousands = new Intl.NumberFormat("es-PE", { maximumFractionDigits: 1 });
-// El único sitio que arma la cifra a mano en vez de pasar por `formatMoney`, y
-// por eso el único que seguía imprimiendo «S/ NaN» con un movimiento sin
-// importe. Mismo guión que el resto.
-const shortMoney = (value: number): string => {
-  if (!Number.isFinite(value)) return NO_FIGURE;
-  return value >= 1000 ? `S/ ${compactThousands.format(value / 1000)} mil` : `S/ ${compactNumber.format(value)}`;
-};
 const sentenceCase = (value: string): string => value.charAt(0).toUpperCase() + value.slice(1);
 /* La marca de la celda: la cifra SIN moneda y entera —«−16», «+500», «1.2k»—,
    con su signo, que es lo que la lee sin leyenda. El importe exacto sigue en
@@ -41,7 +34,7 @@ const sentenceCase = (value: string): string => value.charAt(0).toUpperCase() + 
 const cellFigure = (value: number): string => !Number.isFinite(value) ? NO_FIGURE
   : value >= 1000 ? `${compactThousands.format(value / 1000)}k` : compactNumber.format(value);
 
-const gridForRange = (startDate: string, endDate: string): string[] => {
+const gridForRange = (startDate: string, _endDate: string): string[] => {
   const start = localNoon(startDate);
   const mondayOffset = (start.getDay() + 6) % 7;
   const gridStart = addDays(startDate, -mondayOffset);

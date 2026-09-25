@@ -173,7 +173,7 @@ export function AccountsView({ doc, profile, profiles = [], household, tab = "re
           to its members — Σ positions = joint account + cash box — so its own net worth
           is zero by construction, and a rising trend on it would read as the house
           getting richer when it is only holding more of theirs. */}
-      {netWorth.map((n, i) => {
+      {netWorth.map((n) => {
         /* Sólo los meses con registros: antes del primero no había un
            patrimonio de cero, no había balance (ver `observed`). */
         const seen = netWorthCompositionTrend(doc, currentCycle, 6, n.currency).filter((point) => point.observed);
@@ -974,7 +974,7 @@ function CreditSummaryView({ doc, shared = false, monthKey, members = [] }: { do
           // owe anything in. The three tiles keep their place and say so.
           const hasCards = lanes.length > 0;
           return [
-            <KpiTile key={`debt-${currency}`} label={`Deuda total · ${currency}`} value={factOr(hasCards, formatMoney(lanes.reduce((sum, lane) => sum + lane.debtMinor, 0), currency))} detail={hasCards ? (shared ? `Saldos de las tarjetas de sus miembros en ${currency}` : `Saldos de tus tarjetas en ${currency}`) : "Aún no registras ninguna tarjeta"} />,
+            <KpiTile key={`debt-${currency}`} label={`Deuda en tarjetas · ${currency}`} value={factOr(hasCards, formatMoney(lanes.reduce((sum, lane) => sum + lane.debtMinor, 0), currency))} detail={hasCards ? (shared ? `Saldos de las tarjetas de sus miembros en ${currency}` : `Saldos de tus tarjetas en ${currency}`) : "Aún no registras ninguna tarjeta"} />,
             <KpiTile key={`current-${currency}`} label={`Pago de este mes · ${currency}`} value={factOr(hasCards, formatMoney(lanes.reduce((sum, lane) => sum + lane.currentMinor, 0), currency))} detail={hasCards ? "Lo que vence en el ciclo actual" : "Sin tarjetas no hay ciclo que vencer"} />,
             // La misma vara que sus dos vecinas: con tarjeta, el cero es un hecho y
             // se imprime. Medido en el libro de prueba de la demo, franja USD: «DEUDA TOTAL

@@ -57,7 +57,7 @@ export function PlanBudget({ doc, monthKey }: { doc: ProfileDocument; monthKey: 
     <ul className="task-row-list">
       {cats.map((c) => (
         <CategoryRow key={c.id} row={rowFor(c.id)} name={c.name} glyph={c.emoji ?? "•"} currency={BASE} scaleMinor={scale}
-          comparable={reading.comparable} previousLabel={previousLabel} onOpen={() => setEditing({ kind: "category", id: c.id })} />
+          comparable={reading.comparable} previousLabel={previousLabel} hideComparison onOpen={() => setEditing({ kind: "category", id: c.id })} />
       ))}
     </ul>
   );

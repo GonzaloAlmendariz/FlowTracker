@@ -31,7 +31,33 @@ export const isLive = <T extends { deletedAt?: number }>(r: T): boolean => r.del
 
 const upTo = (asOf?: string) => (date: string) => (asOf ? compareISO(date, asOf) <= 0 : true);
 
-const liveMovements = (doc: ProfileDocument): Movement[] => doc.movements.filter(isLive);
+/* Una vez por versión del documento: casi todas las lecturas empiezan filtrando
+   los vivos, y cada llamada creaba un arreglo nuevo del tamaño del libro. Nadie lo
+   muta (se comparte). */
+const liveCache = new WeakMap<ProfileDocument, Movement[]>();
+const liveMovements = (doc: ProfileDocument): Movement[] => {
+  let live = liveCache.get(doc);
+  if (!live) { live = doc.movements.filter(isLive); liveCache.set(doc, live); }
+  return live;
+};
+/* Los movimientos vivos por tipo, una vez por versión del documento (es
+   inmutable: ver `data/memo`). Para las lecturas que preguntan lo mismo por
+   cada regla o cada tarjeta. */
+const byKindCache = new WeakMap<ProfileDocument, { expenses: ExpenseMovement[]; incomes: IncomeMovement[] }>();
+const byKind = (doc: ProfileDocument) => {
+  let entry = byKindCache.get(doc);
+  if (!entry) {
+    const live = liveMovements(doc);
+    entry = {
+      expenses: live.filter((m): m is ExpenseMovement => m.kind === "expense"),
+      incomes: live.filter((m): m is IncomeMovement => m.kind === "income")
+    };
+    byKindCache.set(doc, entry);
+  }
+  return entry;
+};
+const liveExpenses = (doc: ProfileDocument): ExpenseMovement[] => byKind(doc).expenses;
+const liveIncomes = (doc: ProfileDocument): IncomeMovement[] => byKind(doc).incomes;
 const accountById = (doc: ProfileDocument, id: string): Account | undefined => doc.accounts.find((a) => a.id === id);
 const cardById = (doc: ProfileDocument, id: string): CreditCard | undefined => doc.creditCards.find((c) => c.id === id);
 const goalById = (doc: ProfileDocument, id: string): SavingsGoal | undefined => doc.savingsGoals.find((g) => g.id === id);
@@ -239,12 +265,12 @@ export interface CardCharge {
   installment?: { index: number; count: number };
 }
 
-const chargeLabelOf = (doc: ProfileDocument, m: ExpenseMovement, catName: Map<string, string>): string =>
+const chargeLabelOf = (_doc: ProfileDocument, m: ExpenseMovement, catName: Map<string, string>): string =>
   m.note?.trim() || catName.get(m.categoryId) || "Consumo";
 
 // Every billable line of a card, in billing order. The single source of truth for the
 // statement split (current / next / future) and for the installment schedule.
-export const cardCharges = (doc: ProfileDocument, cardId: string, currency?: string): CardCharge[] => {
+const computeCardCharges = (doc: ProfileDocument, cardId: string, currency?: string): CardCharge[] => {
   const card = cardById(doc, cardId);
   if (!card) return [];
   const catName = new Map(doc.categories.map((c) => [c.id, c.name]));
@@ -299,6 +325,19 @@ export const cardCharges = (doc: ProfileDocument, cardId: string, currency?: str
     }
   }
   return out.sort((a, b) => compareISO(a.billedOn, b.billedOn) || compareISO(a.purchaseDate, b.purchaseDate));
+};
+
+/* El reparto de cargos por estado se pide varias veces por tarjeta en cada
+   lectura (deuda, estado cerrado, abierto, cuotas futuras, libro de la tarjeta):
+   una vez por versión del documento basta. */
+const chargesCache = new WeakMap<ProfileDocument, Map<string, CardCharge[]>>();
+export const cardCharges = (doc: ProfileDocument, cardId: string, currency?: string): CardCharge[] => {
+  let byKey = chargesCache.get(doc);
+  if (!byKey) { byKey = new Map(); chargesCache.set(doc, byKey); }
+  const key = `${cardId}|${currency ?? ""}`;
+  let charges = byKey.get(key);
+  if (!charges) { charges = computeCardCharges(doc, cardId, currency); byKey.set(key, charges); }
+  return charges;
 };
 
 // Accumulated debt: opening + financed credit charges − payments (transfers to the
@@ -1949,13 +1988,20 @@ export const confirmedRecurrenceDates = (
 ): Set<string> => {
   const startDay = doc.preferences.startDayOfMonth ?? 1;
   const skipped = new Set(rule.skippedDates ?? []);
-  const candidates = liveMovements(doc).filter((m): m is ExpenseMovement | IncomeMovement => m.kind === rule.type);
+  /* Sólo los movimientos cerca de las fechas que se preguntan: una ventana nunca
+     pasa de un ciclo más diez días. Recorrer TODO el libro por cada regla —y cada
+     pantalla pregunta por todas— costaba ~18 ms por llamada con 5 000 movimientos. */
+  const sorted = [...dates].sort(compareISO);
+  const from = sorted.length ? addDays(sorted[0]!, -45) : "";
+  const to = sorted.length ? addDays(sorted.at(-1)!, 45) : "";
+  const candidates = (rule.type === "income" ? liveIncomes(doc) : liveExpenses(doc))
+    .filter((m) => compareISO(m.date, from) >= 0 && compareISO(m.date, to) <= 0);
   const claimed = new Set<string>();
   const out = new Set<string>();
   const sameConcept = (m: ExpenseMovement | IncomeMovement): boolean => m.amountMinor === rule.amountMinor && (m.kind === "expense"
     ? Boolean(rule.categoryId) && m.categoryId === rule.categoryId
     : Boolean(rule.sourceId) && m.sourceId === rule.sourceId);
-  for (const dueOn of [...dates].sort(compareISO)) {
+  for (const dueOn of sorted) {
     if (skipped.has(dueOn)) { out.add(dueOn); continue; }
     const near = { startDate: addDays(dueOn, -graceDays), endDate: addDays(dueOn, graceDays) };
     let window = near;
