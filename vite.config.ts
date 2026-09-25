@@ -1,6 +1,7 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import identityManifest from "./identity.json";
+import securityHeaders from "./worker/security-headers.json";
 
 declare const process: { env: Record<string, string | undefined> };
 const port = Number(process.env.PORT) || 4173;
@@ -25,6 +26,17 @@ export function configuredSyncOrigin(rawOrigin?: string): string {
 }
 
 const syncOrigin = configuredSyncOrigin(process.env.FLOWTRACKER_SYNC_ORIGIN);
+
+/* `dist/_headers`: los encabezados de seguridad del Worker, puestos por
+   Cloudflare en cada archivo estático. El Worker sólo corre primero en
+   `/api/sync/*`, así que index.html, el JS y el CSS se servían sin ellos
+   —sin `frame-ancestors`, la app publicada se podía meter en un iframe—. La
+   lista es la misma que usa el Worker (worker/security-headers.json); la app
+   de escritorio ignora este archivo. */
+export function cloudflareHeadersFile(source: Record<string, string | string[]> = securityHeaders): string {
+  const lines = Object.entries(source).map(([name, value]) => `  ${name}: ${Array.isArray(value) ? value.join("; ") : value}`);
+  return ["/*", ...lines, ""].join("\n");
+}
 
 /* Revisar con la cuenta real desde el servidor local (Gonzalo, 2026-09-23:
    «todo eso lo podemos revisar en mi cuenta, pero no me deja»). Vite sirve la
@@ -56,6 +68,13 @@ export default defineConfig({
         const directive = "connect-src 'self'";
         if (!html.includes(directive)) throw new Error("No se encontró la directiva connect-src de FlowTracker.");
         return html.replace(directive, `${directive} ${syncOrigin}`);
+      }
+    },
+    {
+      name: "flowtracker-cloudflare-headers",
+      apply: "build",
+      generateBundle() {
+        this.emitFile({ type: "asset", fileName: "_headers", source: cloudflareHeadersFile() });
       }
     }
   ],

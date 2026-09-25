@@ -2,6 +2,7 @@
 // envelopes in D1; all other routes preserve the existing static SPA behavior.
 import { D1RelayStore } from "./relay/d1-store.js";
 import { handleSyncRequest, isSyncPath } from "./relay/protocol.js";
+import securityHeaderSource from "./security-headers.json";
 
 /* Encabezados de seguridad de lo que sirve el Worker (la app publicada).
  *
@@ -11,28 +12,15 @@ import { handleSyncRequest, isSyncPath } from "./relay/protocol.js";
  * porque la app de escritorio y el desarrollo hablan con un relay local; en la
  * web publicada eso sobra. El navegador aplica AMBAS políticas —la del meta y la
  * de este encabezado—, así que aquí se cierra lo que la web no necesita sin
- * tocar el build que comparte con Electron. */
-export const SECURITY_HEADERS = {
-  "Content-Security-Policy": [
-    "default-src 'self'",
-    "base-uri 'self'",
-    "object-src 'none'",
-    "form-action 'self'",
-    "script-src 'self'",
-    "style-src 'self' 'unsafe-inline'",
-    "img-src 'self' data: blob:",
-    "font-src 'self' data:",
-    "connect-src 'self'",
-    "worker-src 'self' blob:",
-    "manifest-src 'self'",
-    "frame-ancestors 'none'"
-  ].join("; "),
-  "X-Content-Type-Options": "nosniff",
-  "Referrer-Policy": "no-referrer",
-  "Strict-Transport-Security": "max-age=31536000; includeSubDomains",
-  "Permissions-Policy": "camera=(), microphone=(), geolocation=(), payment=()",
-  "Cross-Origin-Opener-Policy": "same-origin"
-};
+ * tocar el build que comparte con Electron.
+ *
+ * La lista vive en security-headers.json porque la usan dos: este Worker, para
+ * lo que responde él (el respaldo a index.html de la SPA), y el build, que la
+ * escribe en `dist/_headers` para que Cloudflare la ponga en cada archivo
+ * estático, que se sirve sin pasar por aquí. */
+export const SECURITY_HEADERS = Object.fromEntries(
+  Object.entries(securityHeaderSource).map(([name, value]) => [name, Array.isArray(value) ? value.join("; ") : value])
+);
 
 const withSecurityHeaders = (response) => {
   const secured = new Response(response.body, response);
