@@ -249,7 +249,10 @@ export interface ExpenseMovement extends MovementBase {
   householdSpread?: { count: number; startCycle: string };
   splits?: CategorySplit[];
   refundOf?: string; // nets against the original expense id; NOT income
-  reimbursable?: boolean; // "me lo deben" — a receivable, not net spend until repaid
+  reimbursable?: boolean; // "por cobrar" — a receivable, not net spend until repaid
+  /** Por cobrar: A QUIÉN se le cobra. Un nombre libre —no es un perfil—, porque
+   *  quien te debe el taxi no tiene por qué usar la app. */
+  owedBy?: string;
   /** PRIVATE book only: this expense was advanced for the named shared profile. It is
    *  the payer's own outflow, but not their own consumption, so the personal analysis
    *  can net it out without guessing. Never written into a shared document. */
