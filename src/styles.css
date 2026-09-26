@@ -7547,3 +7547,8 @@ button.house-card:active { transform: scale(0.995); }
 .house-account-net.is-in b { color: var(--color-data-income-ink, var(--color-data-income)); }
 .house-account-net.is-out b { color: var(--color-data-outflow); }
 .calendar-flow .house-account-flow { margin-bottom: var(--space-4); }
+/* Una fila de fichas con desplazamiento lateral recorta también en vertical:
+   la ficha que sube 1 px al pasar el dedo perdía su borde de arriba
+   (Gonzalo, 2026-09-26). Aire arriba y abajo, compensado con el margen. */
+.movement-chips { padding-block: 3px; margin-block: calc(var(--space-3) - 3px); }
+.movement-scope .movement-chips { margin: -3px 0; }
