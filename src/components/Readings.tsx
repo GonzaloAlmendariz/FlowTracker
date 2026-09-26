@@ -20,6 +20,7 @@ import {
   monthlyIncomeStructure, monthlyMarginTrend, monthlySpendingDeviation, netWorthCompositionTrend, spendingByMedium, spendingDayConcentration,
   spendingPressureMatrix, weeklyCashFlowProfile
 } from "../data/selectors";
+import { householdAsSpending } from "../data/houseSpending";
 import { displayTransactions, displayTrendWindow, mediumKeyLabel, type DisplayCategory, type DisplayTx, type TrendHorizon } from "../state/display";
 import { cardViews } from "../state/views";
 import { expenseEffect } from "../lib/exportCsv";
@@ -73,8 +74,11 @@ export interface ReadingContext {
   categories: DisplayCategory[];
 }
 
-export function useReadingContext(doc: ProfileDocument, monthKey: string, baseCurrency: string, categories: DisplayCategory[], shared = false): ReadingContext {
+export function useReadingContext(rawDoc: ProfileDocument, monthKey: string, baseCurrency: string, categories: DisplayCategory[], shared = false): ReadingContext {
   return useMemo(() => {
+    /* En un perfil personal, lo que pusiste para la casa se lee como gasto
+       tuyo, lo pagues como lo pagues (ver data/houseSpending). */
+    const doc = shared ? rawDoc : householdAsSpending(rawDoc);
     const currencies = activeCurrencies(doc);
     const combinedDoc = currencies.length > 1 ? convertDocumentTo(doc, baseCurrency) : null;
     const combined = doc.preferences.combinedCurrencyView === true && combinedDoc != null;
@@ -90,7 +94,7 @@ export function useReadingContext(doc: ProfileDocument, monthKey: string, baseCu
       unit: cur === "USD" ? "$" : cur === "PEN" ? "S/" : cur,
       today: todayISO(), shared, combined, estimate, categories
     };
-  }, [doc, monthKey, baseCurrency, categories, shared]);
+  }, [rawDoc, monthKey, baseCurrency, categories, shared]);
 }
 
 // ---- piezas ------------------------------------------------------------------------

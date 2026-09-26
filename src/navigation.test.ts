@@ -4,7 +4,7 @@ import { BAR_DESTINATIONS, SHARED_BAR, defaultTabForRoute, isMonthScoped, parseN
 describe("navigation contract (identidad 4.1.0)", () => {
   it("la barra lleva cuatro destinos diarios, en los dos perfiles", () => {
     expect(BAR_DESTINATIONS).toEqual(["overview", "movimientos", "plan", "tarjetas"]);
-    expect(SHARED_BAR.map((entry) => entry.label)).toEqual(["Casa", "Movimientos", "Plan", "Aportes"]);
+    expect(SHARED_BAR.map((entry) => entry.label)).toEqual(["Ciclo", "Movimientos", "Presupuesto", "Aportes"]);
   });
 
   it.each([

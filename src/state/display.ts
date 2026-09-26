@@ -106,6 +106,8 @@ export interface DisplayTx {
   cardId?: string;
   medium?: PaymentMedium;
   paymentLabel?: string; // funding account (debit) / card (credit) / income destination
+  /** En el libro de la casa: quién puso la plata. La lista le pone nombre. */
+  paidBy?: string;
   mediumLabel?: string; // the instrument, when set (Yape, Plin, Transferencia…)
   incomeKind?: IncomeKind;
   extraordinary?: boolean;
@@ -202,7 +204,20 @@ export const displayTransactions = (doc: ProfileDocument): DisplayTx[] => {
     if (m.kind === "transfer") {
       // Only the legs that ARE a house expense somebody paid. An ordinary transfer
       // between his own accounts is plumbing and stays out of the list, as before.
-      if (!m.forHousehold) continue;
+      /* Y el ABONO a la casa: sale de tu cuenta hacia el libro compartido y se
+         cuenta como gasto tuyo (2026-09-26), así que tiene que verse aquí. */
+      const abono = !m.forHousehold && m.from.kind === "account" && m.from.profileId == null
+        && m.to.profileId != null && m.to.profileId !== doc.profileId;
+      if (!m.forHousehold && !abono) continue;
+      if (abono || !m.forHousehold) {
+        const movementCur = ledgerCurrency(doc, m.from) ?? CUR;
+        out.push({
+          id: m.id, description: m.note ?? "Abono a la casa", amount: toMajor(m.amountMinor, movementCur), currency: movementCur,
+          type: "household", categoryId: "", date: m.date, note: m.note,
+          paymentLabel: accName.get(m.from.id), householdLabel: "Abono", householdEmoji: "🏦"
+        });
+        continue;
+      }
       const movementCur = ledgerCurrency(doc, m.from) ?? CUR;
       out.push({
         id: m.id,
@@ -224,7 +239,10 @@ export const displayTransactions = (doc: ProfileDocument): DisplayTx[] => {
       out.push({ id: m.id, description: m.note ?? srcName.get(m.sourceId) ?? "Ingreso", amount: toMajor(m.amountMinor, movementCur), currency: movementCur, type: "income", categoryId: m.sourceId, date: m.date, note: m.note, time: m.time, accountId: m.accountId, medium: m.paymentMedium, paymentLabel: accName.get(m.accountId), mediumLabel: instrumentOf(doc, m)?.name ?? mediumLabel(m.paymentMedium), instrumentId: m.instrumentId, instrumentLabel: instrumentOf(doc, m)?.name, incomeKind: m.incomeKind, extraordinary: m.extraordinary, tags: m.tags?.length ? m.tags : undefined });
     } else {
       const movementCur = movementCurrency(doc, m) ?? CUR;
-      const paymentLabel = m.paymentMethod === "credit" ? cardName.get(m.cardId ?? "") ?? "Tarjeta" : accName.get(m.accountId ?? "") ?? "Cuenta";
+      /* En la casa, lo que pagó alguien de su bolsillo sale de la caja —un
+         ancla que siempre vale 0— y «Caja de la casa» no decía nada: se dice
+         con QUÉ pagó (su Visa, su Plin) y la lista pone QUIÉN. */
+      const paymentLabel = m.paidWith?.label ?? (m.paymentMethod === "credit" ? cardName.get(m.cardId ?? "") ?? "Tarjeta" : accName.get(m.accountId ?? "") ?? "Cuenta");
       const paymentMedium = m.paymentMethod === "debit" ? m.paymentMedium : undefined;
       out.push({ id: m.id, description: m.note ?? catName.get(m.categoryId) ?? "Gasto", amount: toMajor(m.amountMinor, movementCur), currency: movementCur, type: "expense", behavior: m.behavior, categoryId: m.categoryId, date: m.date, note: m.note, time: m.time, paymentMethod: m.paymentMethod, accountId: m.accountId, cardId: m.cardId, medium: paymentMedium, paymentLabel, mediumLabel: instrumentOf(doc, m)?.name ?? mediumLabel(paymentMedium), instrumentId: m.instrumentId, instrumentLabel: instrumentOf(doc, m)?.name, refund: Boolean(m.refundOf), refundOf: m.refundOf, reimbursable: m.reimbursable, owedBy: m.owedBy, splits: m.splits?.length ? m.splits.map((x) => ({ categoryId: x.categoryId, amountMinor: x.amountMinor })) : undefined, recurringRuleId: m.recurringRuleId, recurringCadence: m.recurringRuleId ? recurringRule.get(m.recurringRuleId)?.cadence : undefined, installmentCount: m.installments?.count, installmentInterestAmount: m.installments?.interestMinor != null ? toMajor(m.installments.interestMinor, movementCur) : undefined,
         /* Un adelanto con TARJETA es un gasto de este libro, no una transferencia,
@@ -232,7 +250,7 @@ export const displayTransactions = (doc: ProfileDocument): DisplayTx[] => {
          * mostraba la categoría de respaldo «Para la casa» donde el dato dice
          * «Antonia». El tipo de gasto de la casa se pierde justo en la mitad de
          * los casos (medido el 2026-09-19): el punto 10 pedía verlo siempre. */
-        householdLabel: m.forHousehold?.categoryLabel, householdEmoji: m.forHousehold?.categoryEmoji, tags: m.tags?.length ? m.tags : undefined });
+        householdLabel: m.forHousehold?.categoryLabel, householdEmoji: m.forHousehold?.categoryEmoji, tags: m.tags?.length ? m.tags : undefined, paidBy: m.paidBy });
     }
   }
   return out.sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));

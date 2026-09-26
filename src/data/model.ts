@@ -451,6 +451,14 @@ export interface RecurringRule extends Versioned {
    *  gasto registrado o esta marca— y mientras no la tenga se avisa como
    *  atrasada. Opcional y aditivo: `SCHEMA_VERSION` no cambia. */
   skippedDates?: string[];
+  /** El monto es una estimación, no una cifra exacta: la luz y el agua «tienen
+   *  una fecha pero no vienen igual». La partida se muestra con «~» y la cifra
+   *  real la pone el recibo. Opcional y aditivo. */
+  amountVaries?: boolean;
+  /** Es un gasto FIJO aunque todavía no tenga día declarado: «vete agregándolo
+   *  y luego les pongo la fecha de pago» (2026-09-26). Sin esto, una partida
+   *  sin día se lee como presupuesto que se va gastando. */
+  fixedPayment?: boolean;
 }
 
 /** Una inversión o un bien que vale plata sin ser una cuenta: un fondo mutuo,
@@ -582,6 +590,10 @@ export interface Preferences {
    *  `updatedAt`: dos personas tocando el acuerdo a la vez —que es justo lo que
    *  hacen, porque el acuerdo es ENTRE ellas— perdían una edición en silencio. */
   householdSplitRule?: { profileId: string; capMinor?: Minor; contributionDay?: number }[];
+  /** Cuánto de cuotas acepta asumir la casa por ciclo. Un techo que se dibuja,
+   *  no una regla que bloquee: «tenemos que saber cuánta deuda estamos
+   *  dispuestos a asumir cada mes» (2026-09-26). Sin él, sólo se ven las cuotas. */
+  householdCuotaCapMinor?: Minor;
   /** Marca de tiempo POR CLAVE.
    *
    *  `preferences` se fusionaba como un objeto entero por `updatedAt`: si dos

@@ -29,6 +29,7 @@ export { CommandPalette } from "../components/CommandPalette";
 export type { CommandRoute } from "../components/CommandPalette";
 export { DesktopRail, DesktopAccessibilityToolbar, MobileTabBar } from "../components/ShellPrimitives";
 export { HouseholdAgreements } from "../components/HouseholdAgreements";
+export { HouseAportes, HouseBudget, HouseCycleHome, CycleTimeline } from "../components/HouseCycle";
 export { HouseholdPlanSurface, cycleClose } from "../components/HouseholdPlan";
 export type { DesktopRailItem, DesktopRailProps, DesktopAccessibilityToolbarProps, MobileTabBarProps } from "../components/ShellPrimitives";
 export { TransactionDialog } from "../components/TransactionDialog";

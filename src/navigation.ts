@@ -40,13 +40,18 @@ export const SHARED_NAVIGATION: readonly SharedRouteShape[] = [
   /* Casa guarda lo que es suyo: el resumen y los acuerdos. El plan del ciclo
      vive en Plan y los aportes son destino propio de la barra; repetirlos
      como pestañas de Casa duplicaba la barra (Gonzalo, 2026-09-22). */
-  { id: "hogar", label: "Casa", tabs: ["resumen", "acuerdos"] },
+  /* Rediseño del 2026-09-26: Casa es el CICLO —la línea de fechas, el abono
+     de cada uno y las partidas—. Acuerdos se fundió en el Presupuesto (el
+     reparto y el día del abono son parte de armar el ciclo). */
+  { id: "hogar", label: "Ciclo", tabs: ["resumen"] },
   // La casa recibe aportes, no sueldo, pero sus movimientos son uno solo.
   { id: "movimientos" },
   // Sin Recurrentes ni Metas: en la casa lo que se repite es el ACUERDO, y vive
   // en Casa › Acuerdos. Dos editores para una misma cosa es lo que la identidad
   // prohíbe.
-  { id: "plan", tabs: ["ciclo", "categorias"] },
+  /* El presupuesto es una sola pantalla con Partidas y Cuotas dentro;
+     Categorías se abre desde ahí y no ocupa una pestaña. */
+  { id: "plan", label: "Presupuesto", tabs: ["ciclo"] },
   // Una sola cuenta, nombrada por lo que es. Sin «Medios»: bajo ADR-0009 el Yape
   // o la tarjeta de quien paga viven en SU libro y la casa nunca los nombra.
   { id: "cuentas", label: "Cuenta común", tabs: ["resumen"] },
@@ -57,9 +62,9 @@ export const SHARED_NAVIGATION: readonly SharedRouteShape[] = [
 
 /** La barra de la casa: cuatro lugares, uno de ellos una pestaña de Casa. */
 export const SHARED_BAR: readonly { route: RouteId; tab?: string; label: string }[] = [
-  { route: "hogar", label: "Casa" },
+  { route: "hogar", label: "Ciclo" },
   { route: "movimientos", label: "Movimientos" },
-  { route: "plan", tab: "ciclo", label: "Plan" },
+  { route: "plan", tab: "ciclo", label: "Presupuesto" },
   { route: "hogar", tab: "aportes", label: "Aportes" }
 ];
 export const SHARED_DRAWER: readonly RouteId[] = ["cuentas", "settings"];
@@ -265,7 +270,8 @@ const LEGACY_REDIRECTS: Record<string, string> = {
 export const SHARED_ROUTE_TITLES: Partial<Record<RouteId, { eyebrow: string; title: string; subtitle: string }>> = {
   cuentas: { eyebrow: "CUENTA COMÚN", title: "La cuenta de la casa", subtitle: "Saldo de la cuenta mancomunada y su caja." },
   movimientos: { eyebrow: "MOVIMIENTOS", title: "Movimientos de la casa", subtitle: "Gastos y aportes de la casa en un solo registro." },
-  plan: { eyebrow: "PLAN", title: "Plan de la casa", subtitle: "Presupuesto y categorías propias de la casa." },
+  plan: { eyebrow: "PRESUPUESTO", title: "Presupuesto", subtitle: "Las partidas del ciclo y cómo se reparten." },
+  hogar: { eyebrow: "CICLO", title: "Ciclo", subtitle: "Lo que queda de cada partida, el abono de cada uno y lo que viene." },
   analisis: { eyebrow: "ANÁLISIS", title: "Análisis de la casa", subtitle: "En qué se fue y a qué ritmo." },
   settings: { eyebrow: "PREFERENCIAS", title: "Ajustes", subtitle: "Reparto, integrantes y respaldos." }
 };

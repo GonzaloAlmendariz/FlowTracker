@@ -666,7 +666,8 @@ export default function App() {
   const totals = useMemo<Totals>(() => {
     const baseTransactions = visibleTransactions.filter((item) => item.currency === "PEN");
     const income = baseTransactions.filter((item) => item.type === "income").reduce((sum, item) => sum + item.amount, 0);
-    const expense = baseTransactions.filter((item) => item.type === "expense").reduce((sum, item) => sum + expenseEffect(item), 0);
+    // Lo que pusiste para la casa cuenta como gasto tuyo, lo pagues como lo pagues.
+    const expense = baseTransactions.filter((item) => item.type === "expense" || item.type === "household").reduce((sum, item) => sum + expenseEffect(item), 0);
     const fixed = baseTransactions.filter((item) => item.type === "expense" && item.behavior === "fixed").reduce((sum, item) => sum + expenseEffect(item), 0);
     return { income, expense, fixed, flexible: expense - fixed, balance: income - expense };
   }, [visibleTransactions]);
@@ -750,7 +751,12 @@ export default function App() {
     // Aportes es destino propio de la barra de la casa: sin pestañas encima.
     if (isSharedProfile && id === "hogar" && subTab === "aportes") return undefined;
     // «Plan del ciclo» es sólo de la casa.
-    return isSharedProfile ? sharedTabsFor(id, tabs) : tabs.filter((tab) => !(id === "plan" && tab.id === "ciclo"));
+    if (isSharedProfile) {
+      // Una sola pestaña no es una elección: la casa no dibuja la franja.
+      const shared = sharedTabsFor(id, tabs);
+      return shared.length > 1 ? shared : undefined;
+    }
+    return tabs.filter((tab) => !(id === "plan" && tab.id === "ciclo"));
   };
   const baseRouteTitle = isSharedProfile && route === "hogar" && subTab === "aportes"
     ? { eyebrow: "APORTES", title: "Aportes", subtitle: "Lo que cada integrante puso en la cuenta común." }
@@ -761,7 +767,7 @@ export default function App() {
 
   /* A dónde lleva cada acto de la casa: el plan vive en Plan › Plan del
      ciclo, los aportes y acuerdos en la ruta de la casa. */
-  const householdNavigate = (next: string) => next === "plan" ? navigate("plan", "ciclo") : navigate("hogar", next);
+  const householdNavigate = (next: string) => next === "plan" ? navigate("plan", "ciclo") : next === "categorias" ? navigate("plan", "categorias") : navigate("hogar", next);
 
   if (profileHubOpen) return (
     <MotionConfig reducedMotion="user" skipAnimations={!motion}>
@@ -947,12 +953,16 @@ export default function App() {
             animate={{ opacity: 1, y: 0 }}
             transition={routeMotionReduced ? { duration: 0 } : { duration: MOTION_DURATION.routeBody, ease: EASE_OUT }}
           >
-            {route === "hogar" && <Household tab={subTab} doc={doc} monthKey={monthKey} members={householdMembers} houseName={activeProfileName} onNavigateTab={householdNavigate} onAdd={openMovement} />}
+            {route === "hogar" && <Household tab={subTab} doc={doc} monthKey={monthKey} members={householdMembers} houseName={activeProfileName} onNavigateTab={householdNavigate} onAdd={openMovement}
+              /* «La casa me devolvió» se anota desde TU perfil: sólo tu libro sabe
+                 a qué cuenta entró. */
+              onReturned={houseMemberPersonalId ? () => { if (store.switchProfile(houseMemberPersonalId)) navigate("cuentas", "resumen"); } : undefined} />}
             {route === "overview" && subTab === "resumen" && <HomeSummary doc={doc} monthKey={monthKey} categories={categories} onNavigate={navigate} onAdd={openMovement} outlookEvents={isSharedProfile ? undefined : householdCashEvents} />}
             {route === "overview" && subTab !== "resumen" && (subTab === "calendario"
               ? <><Overview tab="calendario" doc={doc} monthKey={monthKey} transactions={visibleTransactions} categories={categories} totals={totals} household={ownHousehold} onAdd={openMovement} onNavigate={navigate} isSharedProfile={householdMembers.length > 0} members={householdMembers} /><CalendarReadings ctx={readingCtx} extraEvents={readingCtx.cur === "PEN" ? householdCashEvents : []} /></>
               : <Home lens={subTab === "ingreso" ? "ingreso" : "gasto"} doc={doc} monthKey={monthKey} transactions={visibleTransactions} categories={categories} onNavigate={navigate} onEdit={editMovement} onDelete={deleteMovement} onAdd={openMovement} />)}
-            {route === "movimientos" && <><MovementsView tab={subTab} transactions={visibleTransactions} allTransactions={queryState === "empty" ? [] : transactions} categories={categories} onAdd={openMovement} onEdit={editMovement} onDelete={deleteMovement} onBulkRecategorize={bulkRecategorize} onBulkDelete={bulkDelete} onBulkTag={bulkTag} attachedIds={attachedIds} searchRequest={expenseSearchRequest} shared={householdMembers.length > 0} /><MovementReadings ctx={readingCtx} scope={subTab === "gastos" ? "gastos" : subTab === "ingresos" ? "ingresos" : "todos"} /></>}
+            {route === "movimientos" && <><MovementsView tab={subTab} transactions={visibleTransactions} allTransactions={queryState === "empty" ? [] : transactions} categories={categories} onAdd={openMovement} onEdit={editMovement} onDelete={deleteMovement} onBulkRecategorize={bulkRecategorize} onBulkDelete={bulkDelete} onBulkTag={bulkTag} attachedIds={attachedIds} searchRequest={expenseSearchRequest} shared={householdMembers.length > 0}
+              people={householdMembers.length > 0 ? new Map(householdMembers.map((member) => [member.id, member.you ? "Tú" : member.name])) : undefined} /><MovementReadings ctx={readingCtx} scope={subTab === "gastos" ? "gastos" : subTab === "ingresos" ? "ingresos" : "todos"} /></>}
             {route === "plan" && isSharedProfile && subTab !== "categorias" && (
               <Household tab="plan" doc={doc} monthKey={monthKey} members={householdMembers} onNavigateTab={householdNavigate} onAdd={openMovement} />
             )}

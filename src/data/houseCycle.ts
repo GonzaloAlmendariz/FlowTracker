@@ -1,0 +1,284 @@
+/* El ciclo de la casa en una sola lectura (Gonzalo, 2026-09-26).
+ *
+ * Lo que la casa quiere saber al abrir: cuánto queda de cada partida, cuánto
+ * pone cada uno el día del abono y qué viene. Todo sale de lecturas que ya
+ * existen —el plan del ciclo, el reparto con tope, los aportes—; lo nuevo es la
+ * REGLA del abono que acordaron:
+ *
+ *   «Lo adelantado se descuenta del abono, cada quien paga su tarjeta y la casa
+ *    nunca paga tarjetas.»
+ *
+ * Así que el abono de cada persona es su parte del plan menos lo que ya puso de
+ * su bolsillo DESDE EL ABONO ANTERIOR. Lo que adelanta después del día del
+ * abono no se pierde ni tiene que cuadrar dentro del mes: queda a su favor para
+ * el siguiente. El presupuesto, en cambio, va por la fecha del gasto: la comida
+ * del 5 cuenta en la bolsa del ciclo del 5, la haya pagado quien sea.
+ *
+ * Una cuota (la lavadora en tres) pesa lo de SU ciclo en las dos cuentas: en la
+ * partida y en lo adelantado, porque la tarjeta también se la cobra de a una. */
+import { addDays, compareISO, daysBetween, financialMonthKeyOf, financialMonthRange, isWithinRange, todayISO, type FinancialMonthRange } from "./dates";
+import type { Minor } from "./money";
+import { splitMinor } from "./money";
+import type { ExpenseMovement, ProfileDocument } from "./model";
+import {
+  householdAgreementsOf,
+  householdCashBoxId,
+  householdCommonAccountId,
+  householdContributions,
+  householdCyclePlan,
+  householdDueInCycle,
+  householdFund,
+  householdFunding,
+  isLive,
+  monthsBetweenKeys,
+  accountBalance,
+  movementCurrency,
+  type HouseholdCyclePlan,
+  type HouseholdPlanReading
+} from "./selectors";
+
+export type PartidaKind = "bolsa" | "fecha" | "cuota";
+
+export interface Partida {
+  key: string;
+  line: HouseholdPlanReading;
+  kind: PartidaKind;
+  label: string;
+  glyph?: string;
+  categoryId?: string;
+  plannedMinor: Minor;
+  spentMinor: Minor;
+  /** Bolsa: lo que queda. Con fecha: lo que falta pagar (0 si ya se pagó). */
+  remainingMinor: Minor;
+  included: boolean;
+  estimated: boolean;
+  dueOn?: string;
+  /** Con fecha: ya se registró su pago en el ciclo. */
+  paid: boolean;
+  paidOn?: string;
+  payers: string[];
+  movementIds: string[];
+  spread?: { index: number; count: number };
+}
+
+export interface CycleEvent {
+  date: string;
+  kind: "abono" | "pago" | "cierre";
+  label: string;
+  glyph?: string;
+  /** Para el color: la categoría de la partida, o el integrante del abono. */
+  categoryId?: string;
+  profileId?: string;
+  done?: boolean;
+}
+
+export interface AbonoMember {
+  profileId: string;
+  /** El día acordado de su abono en este ciclo, si lo declaró. */
+  dueOn?: string;
+  /** Su parte del plan, ya con el tope aplicado. */
+  shareMinor: Minor;
+  /** Lo que puso de su bolsillo en gastos de la casa desde el abono anterior. */
+  advancedMinor: Minor;
+  /** Lo que la casa ya le devolvió en esa misma ventana. */
+  returnedMinor: Minor;
+  /** Lo que ya depositó en la cuenta común en este ciclo. */
+  depositedMinor: Minor;
+  /** Lo que le falta depositar: parte − adelantado + devuelto − depositado. */
+  toDepositMinor: Minor;
+  /** Lo adelantado DESPUÉS del día del abono: va al abono siguiente. */
+  nextCreditMinor: Minor;
+}
+
+export interface HouseCycle {
+  cycle: string;
+  range: FinancialMonthRange;
+  today: string;
+  /** Día del ciclo (1..days) y su largo, para la marca de «hoy». */
+  day: number;
+  days: number;
+  plan: HouseholdCyclePlan;
+  partidas: Partida[];
+  plannedMinor: Minor;
+  /** Lo que se reparte: el plan, o lo gastado si el ciclo no tiene plan. */
+  targetMinor: Minor;
+  spentMinor: Minor;
+  unplannedMinor: Minor;
+  events: CycleEvent[];
+  members: AbonoMember[];
+  /** Saldo de la cuenta común hoy. */
+  commonBalanceMinor: Minor;
+  /** Lo que sobró de ciclos anteriores y ya no tiene destino. */
+  fundMinor: Minor;
+  currency: string;
+}
+
+const signed = (m: ExpenseMovement) => (m.refundOf ? -m.amountMinor : m.amountMinor);
+
+export const houseCycle = (
+  doc: ProfileDocument,
+  cycle: string,
+  members: string[],
+  asOf = todayISO(),
+  currency = "PEN"
+): HouseCycle => {
+  const startDay = doc.preferences.startDayOfMonth ?? 1;
+  const range = financialMonthRange(cycle, startDay);
+  const plan = householdCyclePlan(doc, cycle, currency);
+  const funding = householdFunding(doc, cycle, members, currency);
+  const categories = new Map((doc.categories ?? []).filter(isLive).map((c) => [c.id, c]));
+  const movements = new Map(doc.movements.filter(isLive).map((m) => [m.id, m]));
+  const days = daysBetween(range.startDate, range.endDate) + 1;
+  const clampedToday = compareISO(asOf, range.startDate) < 0 ? range.startDate : compareISO(asOf, range.endDate) > 0 ? range.endDate : asOf;
+  const day = daysBetween(range.startDate, clampedToday) + 1;
+
+  const partidas: Partida[] = plan.lines.map((line) => {
+    const kind: PartidaKind = line.kind === "cuota" ? "cuota" : line.kind === "asignado" ? "bolsa" : "fecha";
+    const ids = line.movementIds ?? [];
+    const found = ids.map((id) => movements.get(id)).filter((m): m is ExpenseMovement => m?.kind === "expense");
+    const payers = [...new Set(found.map((m) => m.paidBy).filter((id): id is string => Boolean(id)))];
+    const paidOn = found.map((m) => m.date).sort(compareISO).at(-1);
+    const paid = kind !== "bolsa" && line.actualMinor > 0;
+    const remainingMinor = kind === "bolsa" ? line.plannedMinor - line.actualMinor : paid ? 0 : line.plannedMinor;
+    return {
+      key: line.lineId ?? line.ruleId ?? line.movementId ?? line.label,
+      line,
+      kind,
+      label: line.label,
+      glyph: line.categoryId ? categories.get(line.categoryId)?.emoji : undefined,
+      categoryId: line.categoryId,
+      plannedMinor: line.plannedMinor,
+      spentMinor: line.actualMinor,
+      remainingMinor,
+      included: line.included,
+      estimated: Boolean(line.estimated),
+      dueOn: line.dueOn,
+      paid,
+      paidOn,
+      payers: kind === "cuota" && line.payerProfileId ? [line.payerProfileId] : payers,
+      movementIds: ids,
+      spread: line.spread
+    };
+  });
+
+  /* El abono, persona por persona. La ventana de lo adelantado va del abono
+     anterior (excluido) al de este ciclo (incluido). Sin día acordado, la
+     ventana es el ciclo entero: no hay otra fecha que la cierre. */
+  const agreements = householdAgreementsOf(doc);
+  const cashBoxId = householdCashBoxId(doc);
+  const previousCycle = financialMonthKeyOf(addDays(range.startDate, -1), startDay);
+  const contributions = householdContributions(doc, cycle, members, currency);
+
+  const memberRows: AbonoMember[] = members.map((profileId) => {
+    const agreed = agreements.find((entry) => entry.profileId === profileId)?.contributionDay;
+    const dueOn = agreed ? householdDueInCycle(cycle, agreed, startDay) : undefined;
+    const windowStart = agreed ? addDays(householdDueInCycle(previousCycle, agreed, startDay), 1) : range.startDate;
+    const windowEnd = dueOn ?? range.endDate;
+    const inWindow = (date: string) => compareISO(date, windowStart) >= 0 && compareISO(date, windowEnd) <= 0;
+
+    let advancedMinor = 0;
+    let nextCreditMinor = 0;
+    let returnedMinor = 0;
+    for (const m of doc.movements) {
+      if (!isLive(m)) continue;
+      if (m.kind === "expense") {
+        if (m.paidBy !== profileId || m.accountId !== cashBoxId || movementCurrency(doc, m) !== currency) continue;
+        const spread = m.householdSpread;
+        if (spread && spread.count >= 2) {
+          // La cuota de ESTE ciclo, como en la partida.
+          const index = monthsBetweenKeys(spread.startCycle, cycle);
+          if (index >= 0 && index < spread.count && compareISO(m.date, asOf) <= 0) advancedMinor += splitMinor(signed(m), spread.count)[index];
+          continue;
+        }
+        if (compareISO(m.date, asOf) > 0) continue;
+        if (inWindow(m.date)) advancedMinor += signed(m);
+        else if (dueOn && compareISO(m.date, dueOn) > 0) nextCreditMinor += signed(m);
+      } else if (m.kind === "transfer") {
+        // La casa devolviéndole: sale de una cuenta de la casa hacia su perfil.
+        if (m.to.profileId !== profileId || m.from.profileId != null || !inWindow(m.date)) continue;
+        returnedMinor += m.amountMinor;
+      }
+    }
+
+    const shareMinor = funding.members.find((row) => row.profileId === profileId)?.dueMinor ?? 0;
+    const depositedMinor = contributions.filter((c) => c.profileId === profileId).reduce((total, c) => total + c.amountMinor, 0);
+    return {
+      profileId,
+      dueOn,
+      shareMinor,
+      advancedMinor,
+      returnedMinor,
+      depositedMinor,
+      toDepositMinor: Math.max(0, shareMinor - advancedMinor + returnedMinor - depositedMinor),
+      nextCreditMinor
+    };
+  });
+
+  /* Lo que viene, en el orden del ciclo: los abonos y las partidas con fecha
+     que entran. Una partida apagada no se anuncia. */
+  const events: CycleEvent[] = [];
+  const abonoDates = new Map<string, string[]>();
+  for (const row of memberRows) if (row.dueOn) abonoDates.set(row.dueOn, [...(abonoDates.get(row.dueOn) ?? []), row.profileId]);
+  for (const [date, who] of abonoDates) {
+    events.push({ date, kind: "abono", label: "Abono", glyph: "🏦", profileId: who.length === 1 ? who[0] : undefined,
+      done: who.every((id) => (memberRows.find((row) => row.profileId === id)?.toDepositMinor ?? 1) === 0) });
+  }
+  for (const partida of partidas) {
+    if (partida.kind !== "fecha" || !partida.included || !partida.dueOn || !isWithinRange(partida.dueOn, range)) continue;
+    events.push({ date: partida.dueOn, kind: "pago", label: partida.label, glyph: partida.glyph, categoryId: partida.categoryId, done: partida.paid });
+  }
+  events.sort((a, b) => compareISO(a.date, b.date) || a.label.localeCompare(b.label, "es-PE"));
+
+  const commonId = householdCommonAccountId(doc, members);
+  return {
+    cycle,
+    range,
+    today: asOf,
+    day,
+    days,
+    plan,
+    partidas,
+    plannedMinor: plan.plannedMinor,
+    targetMinor: funding.targetMinor,
+    spentMinor: plan.actualMinor,
+    unplannedMinor: plan.unplannedMinor,
+    events,
+    members: memberRows,
+    commonBalanceMinor: commonId ? accountBalance(doc, commonId, asOf) : 0,
+    fundMinor: householdFund(doc, cycle, members, asOf, currency).fundMinor,
+    currency
+  };
+};
+
+/** Las cuotas de la casa en los próximos ciclos: cuánto pesa cada uno.
+ *  «Tenemos que saber cuánta deuda estamos dispuestos a asumir cada mes; estos
+ *  tres meses van a ser difíciles por esas cuotas» (2026-09-26). */
+export interface CuotaCycle { cycle: string; totalMinor: Minor; items: { movementId: string; label: string; amountMinor: Minor; index: number; count: number; payerProfileId?: string }[] }
+
+export const houseCuotas = (doc: ProfileDocument, fromCycle: string, cycles = 6, currency = "PEN"): CuotaCycle[] => {
+  const startDay = doc.preferences.startDayOfMonth ?? 1;
+  const categories = new Map((doc.categories ?? []).filter(isLive).map((c) => [c.id, c.name]));
+  const out: CuotaCycle[] = [];
+  let cycle = fromCycle;
+  for (let step = 0; step < cycles; step += 1) {
+    const items: CuotaCycle["items"] = [];
+    for (const m of doc.movements) {
+      if (!isLive(m) || m.kind !== "expense" || movementCurrency(doc, m) !== currency) continue;
+      const spread = m.householdSpread;
+      if (!spread || spread.count < 2) continue;
+      const index = monthsBetweenKeys(spread.startCycle, cycle);
+      if (index < 0 || index >= spread.count) continue;
+      items.push({
+        movementId: m.id,
+        label: m.note?.trim() || categories.get(m.categoryId) || "Cuota",
+        amountMinor: splitMinor(signed(m), spread.count)[index],
+        index: index + 1,
+        count: spread.count,
+        payerProfileId: m.paidBy
+      });
+    }
+    out.push({ cycle, totalMinor: items.reduce((total, item) => total + item.amountMinor, 0), items });
+    cycle = financialMonthKeyOf(addDays(financialMonthRange(cycle, startDay).endDate, 1), startDay);
+  }
+  return out;
+};

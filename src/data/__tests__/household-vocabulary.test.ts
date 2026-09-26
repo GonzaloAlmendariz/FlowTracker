@@ -19,7 +19,8 @@ const RETIRADAS = [
   { palabra: /te deben|le deben/i, enSuLugar: "la casa tiene X pendiente en tu tarjeta" },
   { palabra: /por aportar/i, enSuLugar: "falta poner" },
   { palabra: /\bliquidar\b|liquidación/i, enSuLugar: "pagar la tarjeta desde la cuenta común" },
-  { palabra: /me devolvieron/i, enSuLugar: "la casa pagó mi tarjeta" }
+  // Desde el 2026-09-26 la casa ya no paga tarjetas: devuelve a una cuenta.
+  { palabra: /me devolvieron/i, enSuLugar: "la casa me devolvió" }
 ];
 
 /** Quita comentarios de línea y de bloque; deja el resto del archivo. */

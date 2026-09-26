@@ -101,23 +101,137 @@ const enter = async (hash) => {
   }
   await page.waitForTimeout(400);
 };
-
-await enter("#hogar/resumen");
-
-// 1 · El titular dice lo mismo que la composición de abajo.
-const resumen = await page.evaluate(() => {
-  const cost = document.querySelector(".household-cost")?.textContent ?? "";
-  const filas = [...document.querySelectorAll(".household-categories li, .household-categories tr")]
-    .map((li) => li.textContent.replace(/\s+/g, " ").trim());
-  return { cost, filas, texto: document.querySelector(".main-content").innerText };
+/* Moverse SIN recargar. `addInitScript` resiembra en cada carga, así que lo
+   que un check escribe (el día de Renzo) sólo sobrevive si el siguiente
+   cambia de lugar por hash, como lo hace la barra. */
+const go = async (hash) => {
+  await page.evaluate((next) => { window.location.hash = next; }, hash);
+  await page.waitForTimeout(500);
+};
+const closeSheets = async () => {
+  for (let i = 0; i < 3 && await page.getByRole("dialog").count() > 0; i += 1) {
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(350);
+  }
+};
+/* «Gonzalo: S/ 1,120.00, Renzo: S/ 500.00» → { Gonzalo: 1120, Renzo: 500 }. */
+const porPersona = (label) => Object.fromEntries([...(label ?? "").matchAll(/(Gonzalo|Renzo):\s*S\/\s*([\d.,]+)/g)]
+  .map((match) => [match[1], Number(match[2].replace(/,/g, ""))]));
+/* La barra del abono en Ciclo: «Gonzalo: puso S/ X de S/ PARTE; falta S/ Z». */
+const leerAbono = () => page.evaluate(() => [...document.querySelectorAll(".house-abono .house-abono-row")].map((row) => ({
+  // es-PE separa «S/» del monto con un espacio duro; se lee como espacio.
+  bar: (row.querySelector("[role='img']")?.getAttribute("aria-label") ?? "").replace(/\u00a0/g, " "),
+  cifra: row.querySelector(":scope > strong")?.textContent?.replace(/\s+/g, " ").trim() ?? ""
+})));
+const partesDelTotal = () => page.evaluate(() => {
+  const card = document.querySelector(".house-total");
+  return {
+    hay: Boolean(card),
+    rotulo: card?.querySelector(".house-eyebrow")?.textContent?.trim() ?? null,
+    total: card?.querySelector(".house-total-head strong")?.textContent?.trim() ?? null,
+    barra: card?.querySelector("[role='img']")?.getAttribute("aria-label") ?? null,
+    montos: [...(card?.querySelectorAll(".house-total-split b") ?? [])].map((b) => b.textContent.trim()),
+    chip: card?.querySelector(".house-total-split .house-chip")?.textContent?.trim() ?? null
+  };
 });
-const composicion = (resumen.texto.split("El gasto de la casa")[1] ?? "")
-  .split("\n").map((line) => line.trim()).filter(Boolean)
-  .filter((line) => /^S\/\s/.test(line)).map(soles);
-const sumaComposicion = Math.round(composicion.reduce((total, value) => total + value, 0) * 100) / 100;
-const titular = soles(resumen.cost);
-record("household-headline-matches-composition", composicion.length > 0 && Math.abs(titular - sumaComposicion) < 0.01,
-  { titular, sumaComposicion, partidas: composicion });
+
+await enter("#casa/resumen");
+
+/* 1 · Las cifras de arriba dicen lo mismo que las filas de abajo.
+ *     Ciclo agrupa por tipo —Presupuesto (se va gastando), Gastos fijos,
+ *     Cuotas y «Otros gastos del ciclo»— y cada grupo lleva su cifra en la
+ *     cabecera: «X quedan de Y», «X pagado de Y», o la suma. Cada cifra tiene
+ *     que ser la suma de sus filas, y lo gastado en todas las filas tiene que
+ *     ser lo que la casa gastó en el ciclo. */
+const leerSecciones = () => page.evaluate(() => [...document.querySelectorAll(".house-cycle .house-section")].map((sec) => {
+  const fig = sec.querySelector(".house-section-head .house-figure");
+  return {
+    nombre: sec.getAttribute("aria-label"),
+    cifra: fig?.firstChild?.textContent ?? "",
+    de: fig?.querySelector("small")?.textContent ?? "",
+    filas: [...sec.querySelectorAll(".house-list .house-row")].map((row) => ({
+      kind: row.dataset.kind ?? "",
+      nombre: row.querySelector(".house-row-name")?.firstChild?.textContent?.trim() ?? "",
+      cifra: row.querySelector(".house-row-figure strong")?.textContent?.trim() ?? "",
+      hecha: Boolean(row.querySelector(".house-row-figure strong.is-done")),
+      de: row.querySelector(".house-row-figure small")?.textContent?.trim() ?? "",
+      fecha: row.querySelector(".house-row-meta .house-chip")?.textContent?.trim() ?? ""
+    }))
+  };
+}));
+const gastadoEnFila = (fila) => {
+  if (fila.kind === "otro") return soles(fila.cifra);
+  if (fila.kind === "bolsa") return /pasado/.test(fila.de) ? soles(fila.de) + soles(fila.cifra) : soles(fila.de) - soles(fila.cifra);
+  return fila.hecha ? soles(fila.cifra) : 0;
+};
+const cuadraSeccion = (sec) => {
+  const suma = (valores) => Math.round(valores.reduce((a, b) => a + b, 0) * 100) / 100;
+  const kind = sec.filas[0]?.kind;
+  if (kind === "bolsa") return Math.abs(soles(sec.cifra) - suma(sec.filas.map((f) => (/pasado/.test(f.de) ? 0 : soles(f.cifra))))) < 0.01
+    && Math.abs(soles(sec.de) - suma(sec.filas.map((f) => soles(f.de)))) < 0.01;
+  if (kind === "fecha") return Math.abs(soles(sec.cifra) - suma(sec.filas.map((f) => (f.hecha ? soles(f.cifra) : 0)))) < 0.01;
+  return Math.abs(soles(sec.cifra) - suma(sec.filas.map((f) => soles(f.cifra)))) < 0.01;
+};
+const secciones = await leerSecciones();
+const filasCiclo = secciones.flatMap((sec) => sec.filas);
+const gastadoCiclo = Math.round(filasCiclo.reduce((total, fila) => total + gastadoEnFila(fila), 0) * 100) / 100;
+/* Lo planeado del ciclo, leído en Ciclo: el «de Y» de Presupuesto y de Gastos
+   fijos más la suma de Cuotas. */
+const planeadoCiclo = secciones.reduce((total, sec) => total
+  + (sec.filas[0]?.kind === "bolsa" || sec.filas[0]?.kind === "fecha" ? soles(sec.de) : sec.filas[0]?.kind === "cuota" ? soles(sec.cifra) : 0), 0);
+// De la semilla: alquiler 1,500 + comida de Antonia 89 + mercado 245.
+record("household-headline-matches-composition",
+  secciones.length > 0 && secciones.every(cuadraSeccion) && Math.abs(gastadoCiclo - 1834) < 0.01,
+  { gastadoCiclo, secciones: secciones.map((sec) => ({ nombre: sec.nombre, cifra: sec.cifra, de: sec.de, cuadra: cuadraSeccion(sec) })) });
+
+/* 4 · Un pago con fecha se ve con su fecha, y lo ya pagado se marca hecho.
+ *     La línea del ciclo es una figura con su lectura en aria-label: ahí van
+ *     los pagos del ciclo en orden. El aviso «la app no te avisa…» ya no vive
+ *     en la casa: los avisos existen (`reminders.ts`). */
+const vencimientos = await page.evaluate(() => ({
+  linea: document.querySelector("figure.cycle-timeline")?.getAttribute("aria-label") ?? "",
+  chipLuz: [...document.querySelectorAll('.house-row[data-kind="fecha"]')].find((row) => /Luz/.test(row.innerText))
+    ?.querySelector(".house-chip")?.textContent?.trim() ?? null
+}));
+record("household-dues-are-shown-with-their-limit",
+  /\d{1,2} \S+: Luz(?! \(hecho\))/.test(vencimientos.linea) && /\d{1,2} \S+: Alquiler \(hecho\)/.test(vencimientos.linea)
+  && /^\d{1,2} \S+/.test(vencimientos.chipLuz ?? ""),
+  vencimientos);
+
+/* El abono de cada uno sale del plan: su parte menos lo que puso de su
+ * bolsillo y lo que ya depositó. Con la semilla: plan 1,620, Renzo con tope
+ * 500 → Gonzalo 1,120; Gonzalo puso 334 de su bolsillo y depositó 1,200 →
+ * 1,534 de 1,120, al día; Renzo depositó 500 de 500, al día. */
+const abonoCiclo = await leerAbono();
+const esperado = { Gonzalo: { puso: "1,534.00", parte: "1,120.00" }, Renzo: { puso: "500.00", parte: "500.00" } };
+record("the-cycle-plan-says-what-to-deposit",
+  abonoCiclo.length === 2 && Object.entries(esperado).every(([quien, e]) => abonoCiclo.some((row) =>
+    row.bar.startsWith(`${quien}: puso S/ ${e.puso} de S/ ${e.parte}; falta S/ 0.00`) && /Al día/.test(row.cifra))),
+  abonoCiclo);
+
+/* Y lo no previsto se NOMBRA, no se resume en un total suelto: «Otros gastos
+ * del ciclo» lista cada gasto fuera del plan en su propia fila, con monto,
+ * fecha y quién lo pagó, y cada uno abre su detalle. */
+const otros = secciones.find((sec) => sec.nombre === "Otros gastos del ciclo");
+const filasOtros = otros?.filas ?? [];
+let detalleOtro = null;
+if (filasOtros.length > 0) {
+  await page.locator('.house-row[data-kind="otro"]').first().click();
+  const hojaOtro = page.getByRole("dialog", { name: "Otro gasto del ciclo" });
+  await hojaOtro.waitFor();
+  await page.waitForTimeout(400);
+  detalleOtro = (await hojaOtro.locator(".transaction-row").allInnerTexts()).map((t) => t.replace(/\n/g, " · ").replace(/\s+/g, " ").trim());
+  await closeSheets();
+}
+const pagadores = await page.evaluate(() => [...document.querySelectorAll('.house-row[data-kind="otro"]')]
+  .map((row) => Boolean(row.querySelector(".house-row-meta .house-person"))));
+record("unplanned-spend-is-named-one-by-one",
+  filasOtros.length >= 2
+  && filasOtros.every((f) => f.nombre.length > 0 && /S\/\s*[\d,.]+/.test(f.cifra) && /^\d{1,2} \S+/.test(f.fecha))
+  && pagadores.every(Boolean)
+  && Math.abs(soles(otros.cifra) - filasOtros.reduce((total, f) => total + soles(f.cifra), 0)) < 0.01
+  && detalleOtro?.length === 1 && /(Gonzalo|Renzo|Tú) · /.test(detalleOtro[0]) && Math.abs(soles(detalleOtro[0].replace(/−/g, "")) - soles(filasOtros[0].cifra)) < 0.01,
+  { cifra: otros?.cifra ?? null, filas: filasOtros, pagadores, detalleOtro });
 
 // 2 · La caja vale cero, siempre. Es la definición, no un efecto.
 const caja = await page.evaluate(() => {
@@ -135,64 +249,82 @@ const caja = await page.evaluate(() => {
 });
 record("household-cash-box-is-zero", caja.hay && caja.saldoMinor === 0, caja);
 
-// 3 · El tope se respeta exacto: Renzo pone 500, Gonzalo el resto, sin céntimos sueltos.
-await enter("#hogar/reparto");
-const reparto = await page.evaluate(() => document.querySelector(".main-content").innerText);
-const aportes = [...reparto.matchAll(/(Gonzalo|Renzo)\s+S\/\s*([\d.,]+)\s+S\/\s*([\d.,]+)/g)]
-  .map((match) => ({ quien: match[1], puso: match[2], leToca: match[3] }));
-record("household-cap-is-exact", aportes.length === 2 && aportes.some((row) => row.quien === "Renzo" && row.leToca === "500.00"),
-  { aportes, regla: (reparto.match(/aporta hasta[^\n]+/) ?? [])[0] });
+/* 3 · El tope se respeta exacto: Renzo pone 500, Gonzalo el resto, sin
+ *     céntimos sueltos. Se lee en Presupuesto › Total del ciclo, que es donde
+ *     se reparte, y el acuerdo que lo fija se lee en su hoja «Reparto». */
+await go("#plan/ciclo");
+const total = await partesDelTotal();
+const partes = porPersona(total.barra);
+await page.locator(".house-total").click();
+const hojaReparto = page.getByRole("dialog", { name: "Reparto" });
+await hojaReparto.waitFor();
+await page.waitForTimeout(350);
+const acuerdoRenzo = (await hojaReparto.locator(".household-agreement").filter({ hasText: "Renzo" }).innerText()).replace(/\s+/g, " ").trim();
+record("household-cap-is-exact",
+  partes.Renzo === 500 && Math.abs(partes.Gonzalo - (soles(total.total) - 500)) < 0.01 && /Pone hasta S\/ 500\.00/.test(acuerdoRenzo),
+  { total: total.total, partes, acuerdoRenzo });
+/* Y la píldora del reparto dice la regla que se está aplicando: con un tope
+ * vigente, «½ · ½» describe otro reparto que el de las cifras a su lado. */
+record("household-split-chip-names-the-rule-in-force",
+  total.chip === (partes.Renzo === 500 ? "Con tope" : "½ · ½"),
+  { chip: total.chip, partes, fuenteDelTope: "preferences.householdSplitRule (sin householdAgreements aún)" });
 
-// 4 · Un vencimiento próximo se ve, y dice su límite honesto.
-await enter("#hogar/resumen");
-const vencimientos = await page.evaluate(() => {
-  const texto = document.querySelector(".main-content").innerText;
-  /* «venc» y no «vence»: el mismo vencimiento se lee «vence el 20 sep» antes
-     de la fecha y «venció el 20 sep» después, así que este check pasaba hasta
-     el día 20 y se caía solo el 21 — por el calendario, no por un defecto.
-     Un check que depende de qué día se corre no comprueba el producto. */
-  return { hay: /venc/i.test(texto), limite: /la app no te avisa por su cuenta si está cerrada/.test(texto) };
-});
-record("household-dues-are-shown-with-their-limit", vencimientos.hay && vencimientos.limite, vencimientos);
-
-// 5 · El acuerdo se puede DECLARAR, que es lo que no existía: la regla se leía
-//     y se pintaba como frase, pero ninguna superficie la escribía.
-await enter("#hogar/acuerdos");
-const fila = page.locator(".household-agreement").filter({ hasText: "Renzo" });
-await fila.getByRole("button", { name: "Cambiar" }).click();
-await page.waitForTimeout(250);
-await fila.locator("input").nth(1).fill("30");
-await fila.getByRole("button", { name: "Guardar" }).click();
+/* 5 · El acuerdo se puede DECLARAR desde el Presupuesto: Reparto › Renzo ›
+ *     «Acuerdo de Renzo» › Día del mes.
+ *     Se lee del array sincronizable, que es donde vive el acuerdo desde que
+ *     dejó de ser un campo de `preferences` —ahí una edición concurrente se
+ *     perdía en silencio—. Y se comprueba además que la PRIMERA escritura
+ *     arrastró lo que había en el campo viejo: si no, declarar el día de Renzo
+ *     le habría borrado el tope que ya tenía. */
+await hojaReparto.locator(".household-agreement").filter({ hasText: "Renzo" }).locator("button.task-row").click();
+const hojaAcuerdo = page.getByRole("dialog", { name: "Acuerdo de Renzo" });
+await hojaAcuerdo.waitFor();
+await page.waitForTimeout(350);
+await hojaAcuerdo.getByLabel("Día del mes").fill("30");
+await hojaAcuerdo.getByRole("button", { name: "Guardar" }).click();
 await page.waitForTimeout(500);
-/* Se lee del array sincronizable, que es donde vive el acuerdo desde que dejó de
-   ser un campo de `preferences` —ahí una edición concurrente se perdía en
-   silencio—. Y se comprueba además que la PRIMERA escritura arrastró lo que
-   había en el campo viejo: si no, declarar el día de Renzo le habría borrado el
-   tope que ya tenía. */
 const guardado = await page.evaluate(() => {
   const doc = JSON.parse(localStorage.getItem("flowtracker.v3.profile.casa"));
   const fila = (doc.householdAgreements ?? []).find((entry) => entry.profileId === "renzo" && entry.deletedAt == null);
   return fila ?? (doc.preferences.householdSplitRule ?? []).find((entry) => entry.profileId === "renzo") ?? null;
 });
 record("household-agreement-is-declarable", guardado?.contributionDay === 30 && guardado?.capMinor === 50000, guardado);
+await closeSheets();
 
-// 6 · Y una vez declarado, la casa dice si llegó — como hecho con su fecha, no
-//     como reproche a quien debe.
-await enter("#hogar/resumen");
+/* 6 · Y una vez declarado, la casa dice si llegó — como hecho con su fecha, no
+ *     como reproche a quien debe. Ciclo pone la fecha del abono y, por
+ *     persona, lo que falta o «Al día»; Aportes lista los abonos con su día. */
+await go("#casa/resumen");
 const abonos = await page.evaluate(() => {
-  const list = document.querySelector(".household-deposit-list");
-  if (!list) return { hay: false };
-  return { hay: true, texto: list.innerText.replace(/\s+/g, " ").trim(),
-    estados: [...list.querySelectorAll("li")].map((li) => li.dataset.state) };
+  const card = document.querySelector(".house-abono");
+  return {
+    hay: Boolean(card),
+    fecha: card?.querySelector(".house-chip.is-date")?.textContent?.trim() ?? null,
+    texto: card?.innerText.replace(/\s+/g, " ").trim() ?? "",
+    filas: [...(card?.querySelectorAll(".house-abono-row > strong") ?? [])].map((n) => n.textContent.trim())
+  };
 });
-record("household-deposits-are-shown", abonos.hay && abonos.estados.length > 0
-  && !/no pag|debe|incumpl/i.test(abonos.texto), abonos);
+await go("#casa/aportes");
+const listaAbonos = await page.evaluate(() => ({
+  filas: [...document.querySelectorAll('.house-section[aria-label="Abonos del ciclo"] li')].map((li) => li.innerText.replace(/\n/g, " · ").trim()),
+  texto: document.querySelector(".main-content")?.innerText ?? ""
+}));
+record("household-deposits-are-shown",
+  abonos.hay && /^\d{1,2} \S+/.test(abonos.fecha ?? "") && abonos.filas.length === 2
+  && listaAbonos.filas.length === 2 && listaAbonos.filas.every((f) => /\d{1,2} \w+\.?/.test(f) && /S\/\s*[\d,.]+/.test(f))
+  && !/no pag|debe|incumpl/i.test(`${abonos.texto} ${listaAbonos.texto}`),
+  { abonos, listaAbonos: listaAbonos.filas });
 
-// 7 · Un solo editor de lo que se repite: en la casa vive en Acuerdos, así que
-//     Gastos no lo ofrece otra vez.
-await enter("#gastos/movimientos");
+// 7 · Un solo editor de lo que se repite: en la casa son las partidas del
+//     Presupuesto, así que Movimientos no ofrece «Recurrentes» ni «Fijos».
+await enter("#movimientos/todos");
 const pestañasGasto = await page.evaluate(() => [...new Set([...document.querySelectorAll('[role="tab"]')].map((tab) => tab.textContent.trim()))]);
-record("household-has-one-recurrence-editor", !pestañasGasto.includes("Recurrentes"), { pestañasGasto });
+await go("#plan/ciclo");
+const editorDePartidas = await page.getByRole("button", { name: "+ Nueva partida" }).count();
+const pestañasPlan = await page.evaluate(() => [...new Set([...document.querySelectorAll('[role="tab"]')].map((tab) => tab.textContent.trim()))]);
+record("household-has-one-recurrence-editor",
+  ![...pestañasGasto, ...pestañasPlan].some((t) => /Recurrentes|Fijos/.test(t)) && editorDePartidas === 1,
+  { pestañasGasto, pestañasPlan, editorDePartidas });
 
 /* 8 · Al registrar un gasto de la casa DESDE el perfil personal, los
  *     macrogrupos ofrecidos son los de la casa. Hasta F1 se ofrecían sus
@@ -292,7 +424,11 @@ const enPantalla = gruposOfrecidos.hayInterruptor ? await (async () => {
   await paginaPersonal.waitForTimeout(700);
   return await paginaPersonal.evaluate(() => {
     const fila = [...document.querySelectorAll(".transaction-row")].find((f) => f.innerText.includes("Lavadora"));
-    const casillas = [...document.querySelectorAll(".domain-kpis .kpi-tile, .domain-kpis > *")].map((n) => n.innerText.replace(/\n/g, " · ").trim());
+    /* Las casillas del mes se fueron con el revamp de Movimientos: lo que
+       queda arriba de la lista es su resumen («1 movimiento · gastos S/ …»)
+       y, sin filas, su estado vacío. */
+    const casillas = [document.getElementById("movements-search-summary")?.textContent?.trim() ?? "",
+      document.querySelector(".movements-view")?.innerText.match(/Aún no (hay|registras)[^\n]*/)?.[0] ?? ""].filter(Boolean);
     const icono = fila?.querySelector(".transaction-icon");
     return {
       fila: fila?.innerText.replace(/\n/g, " ").replace(/\s+/g, " ").trim() ?? null,
@@ -310,8 +446,8 @@ record("a-house-row-is-not-an-empty-grey-disc",
   Boolean(enPantalla.icono) && (enPantalla.icono.texto.length > 0 || enPantalla.icono.svg),
   enPantalla.icono);
 record("the-month-tiles-do-not-deny-the-row-below-them",
-  (enPantalla.casillas ?? []).some((t) => /1 gasto de la casa/.test(t))
-  && !(enPantalla.casillas ?? []).some((t) => /Aún no registras ningún gasto/.test(t)),
+  (enPantalla.casillas ?? []).some((t) => /^\d+ movimientos? · gastos S\/\s*[\d,.]+/.test(t) && !/^0 /.test(t))
+  && !(enPantalla.casillas ?? []).some((t) => /Aún no/.test(t)),
   enPantalla.casillas);
 
 /* Y la CUOTA es lo que pesa en el ciclo de la casa: «eso es lo que también
@@ -339,29 +475,43 @@ record("a-house-expense-in-installments-keeps-its-plan",
  *      Declararlo NO escribe nada en el libro privado: la deuda ya está en la
  *      tarjeta y anotarla otra vez la contaría dos veces. */
 const cuotasDeApertura = await (async () => {
-  await paginaPersonal.evaluate(() => { window.location.hash = "#credito/compromisos"; });
+  /* Desde el revamp F5, Cuotas es una lista en Deudas y cada compra abre su
+     propia pantalla: ahí vive «Llevar a gasto compartido». */
+  await paginaPersonal.evaluate(() => { window.location.hash = "#deudas/cuotas"; });
   await paginaPersonal.waitForTimeout(900);
-  const antes = await paginaPersonal.evaluate(() => {
-    const fila = [...document.querySelectorAll(".plan-row")].find((f) => f.innerText.includes("Refrigeradora"));
-    return { fila: fila?.innerText.replace(/\n/g, " · ").trim() ?? null,
-      movimientosSuyos: JSON.parse(localStorage.getItem("flowtracker.v3.profile.yo")).movements.length };
-  });
-  const boton = paginaPersonal.getByRole("button", { name: "Llevar a gasto compartido" });
+  const fila = paginaPersonal.locator("button.task-row").filter({ hasText: "Refrigeradora" }).first();
+  if (await fila.count() === 0) return { sinFila: true };
+  const leerHoja = () => paginaPersonal.getByRole("dialog").innerText().then((t) => t.replace(/\n/g, " · ").trim());
+  await fila.click();
+  await paginaPersonal.getByRole("dialog").waitFor();
+  await paginaPersonal.waitForTimeout(400);
+  const antes = {
+    fila: await leerHoja(),
+    movimientosSuyos: await paginaPersonal.evaluate(() => JSON.parse(localStorage.getItem("flowtracker.v3.profile.yo")).movements.length)
+  };
+  const boton = paginaPersonal.getByRole("dialog").getByRole("button", { name: "Llevar a gasto compartido" });
   if (await boton.count() === 0) return { antes, sinBoton: true };
-  await boton.first().click();
+  await boton.click();
   await paginaPersonal.waitForTimeout(400);
   await paginaPersonal.getByRole("button", { name: "Sí, llevarlo a gasto compartido" }).click();
   await paginaPersonal.waitForTimeout(900);
+  // Se vuelve a abrir la compra: ahora dice para quién es, y ya no ofrece llevarla.
+  await fila.click();
+  await paginaPersonal.getByRole("dialog").waitFor();
+  await paginaPersonal.waitForTimeout(400);
+  const despues = await leerHoja();
+  const sigueElBoton = await paginaPersonal.getByRole("dialog").getByRole("button", { name: "Llevar a gasto compartido" }).count() > 0;
+  await paginaPersonal.keyboard.press("Escape");
+  await paginaPersonal.waitForTimeout(400);
   return {
     antes,
+    fila: despues,
+    sigueElBoton,
     ...await paginaPersonal.evaluate(() => {
-      const fila = [...document.querySelectorAll(".plan-row")].find((f) => f.innerText.includes("Refrigeradora"));
       const casa = JSON.parse(localStorage.getItem("flowtracker.v3.profile.casa"));
       const suyo = JSON.parse(localStorage.getItem("flowtracker.v3.profile.yo"));
       const enLaCasa = casa.movements.filter((m) => m.note === "Refrigeradora");
       return {
-        fila: fila?.innerText.replace(/\n/g, " · ").trim() ?? null,
-        sigueElBoton: Boolean([...document.querySelectorAll(".plan-row button")].some((b) => b.textContent.includes("Llevar a gasto compartido"))),
         enLaCasa: enLaCasa.map((m) => ({ kind: m.kind, monto: m.amountMinor, reparto: m.householdSpread })),
         movimientosSuyos: suyo.movements.length,
         marcado: suyo.creditCards.find((c) => c.id === "visa").openingInstallments[0].forHousehold?.categoryLabel ?? null
@@ -429,187 +579,141 @@ await personal.close();
 
 /* 9 · El plan del ciclo: se decide, y lo decidido cambia el total. Nada se
  *     escribe al abrir —la app propone— así que la prueba es tocar una
- *     partida y ver que el planeado baja exactamente su monto.
+ *     partida y ver que el total baja exactamente su monto.
  *
- *     El plan vivía dentro de Acuerdos y ahora es su propia pestaña: él lo
- *     pidió el 2026-09-22 —«necesitamos un presupuesto del ciclo que hogar
- *     como perfil compartido no tiene»— revirtiendo su decisión del 20.
- *     Existía; no se encontraba. */
-await enter("#hogar/plan");
+ *     Desde el rediseño del 2026-09-26 el plan es el Presupuesto (Plan ›
+ *     ciclo), un lugar de la barra: «necesitamos un presupuesto del ciclo que
+ *     hogar como perfil compartido no tiene» (2026-09-22). */
+await enter("#plan/ciclo");
 const planEnSuPestaña = await page.evaluate(() => {
-  const partidas = [...document.querySelectorAll(".household-plan-line")].map((li) => ({
-    detalle: li.querySelector(".household-plan-line-detail")?.textContent?.trim() ?? "",
-    unaLinea: Math.round(li.querySelector(".household-plan-line-head")?.getBoundingClientRect().height ?? 0) <= 48
-  }));
-  const abono = document.querySelector(".household-plan-deposit");
-  return {
-    enAcuerdos: false,
-    partidas,
-    hayAbono: Boolean(abono),
-    rotulosAbono: [...(abono?.querySelectorAll(".household-plan-totals dt") ?? [])].map((dt) => dt.textContent.trim()),
-    integrantes: [...(abono?.querySelectorAll(".household-plan-deposit-list li") ?? [])].map((li) => li.innerText.replace(/\n/g, " · ").trim())
-  };
+  const filas = [...document.querySelectorAll(".house-budget-row")].map((li) => {
+    const boton = li.querySelector(".house-row");
+    const interruptor = li.querySelector(".toggle");
+    const rb = boton?.getBoundingClientRect();
+    const rt = interruptor?.getBoundingClientRect();
+    return {
+      nombre: boton?.querySelector(".house-row-name")?.firstChild?.textContent?.trim() ?? "",
+      tipo: li.closest(".house-section")?.getAttribute("aria-label") ?? "",
+      detalle: boton?.querySelector(".house-row-name small")?.textContent?.trim() ?? "",
+      monto: boton?.querySelector(".house-row-figure strong")?.textContent?.trim() ?? "",
+      alto: Math.round(li.getBoundingClientRect().height),
+      // El interruptor va a la par del nombre, no en una línea propia debajo.
+      aLaPar: Boolean(rb && rt) && Math.abs((rb.top + rb.height / 2) - (rt.top + rt.height / 2)) < 12
+    };
+  });
+  return { filas };
 });
-/* Cada partida dice su fecha de pago, y las que no la tienen lo dicen con el
-   mismo peso: «con sus fechas de pago y las que no la tengan por igual». */
+// Las partidas con fecha viven bajo «Gastos fijos» (el grupo `fecha`).
+const conFecha = planEnSuPestaña.filas.filter((f) => f.tipo === "Gastos fijos");
+/* Cada partida con fecha dice su día de pago, y las que no lo tienen lo dicen
+   con el mismo peso: «con sus fechas de pago y las que no la tengan por igual». */
 record("the-cycle-plan-states-each-payment-date",
-  planEnSuPestaña.partidas.length >= 2
-  && planEnSuPestaña.partidas.every((p) => /^Se paga el \d|^Sin fecha declarada/.test(p.detalle)),
-  planEnSuPestaña.partidas);
-/* Y cierra su círculo: de decidir qué entra sale cuánto poner en la común. */
-record("the-cycle-plan-says-what-to-deposit",
-  planEnSuPestaña.hayAbono
-  && planEnSuPestaña.rotulosAbono.join("|") === "Para este ciclo|Ya está puesto|Falta poner"
-  && planEnSuPestaña.integrantes.length === 2,
-  { rotulos: planEnSuPestaña.rotulosAbono, integrantes: planEnSuPestaña.integrantes });
-/* Una partida cabe en una fila con el dedo: el botón «Ajustar» flotaba en su
-   propia línea bajo el nombre y estiraba cada partida a dos alturas. */
-/* Y lo no previsto se NOMBRA, no se resume en un total suelto. */
-const fueraDelPlan = await page.evaluate(() => {
-  const filas = [...document.querySelectorAll(".household-plan-unplanned-list li")].map((li) => li.innerText.replace(/\n/g, " · ").trim());
-  const nota = document.querySelector(".household-plan-unplanned .household-plan-note")?.textContent ?? "";
-  return { filas, nota };
-});
-record("unplanned-spend-is-named-one-by-one",
-  fueraDelPlan.filas.length >= 2 && fueraDelPlan.filas.every((f) => /S\/\s*[\d,.]+/.test(f) && /\d+ \w+\.?/.test(f))
-  && /Sale de lo que ya está en la cuenta común/.test(fueraDelPlan.nota),
-  fueraDelPlan);
+  conFecha.length >= 2 && conFecha.every((f) => /^Día \d{1,2}$|^Sin día$/.test(f.detalle)),
+  planEnSuPestaña.filas);
 
 /* Y lo que entra o no entra se decide con el interruptor DE LA CASA, no con
    un recuadro a medida: era un cuadro con «✓» o «—» dentro, que se lee como
-   una casilla de verificación. Él pidió «switch elegante». El de la app ya
-   resuelve la pista, el pulgar y el área tocable de 44 px por fuera de la
-   píldora de 44×24. */
+   una casilla de verificación. Él pidió «switch elegante». */
 const interruptorDelPlan = await page.evaluate(() => {
-  const t = document.querySelector(".household-plan-line .toggle");
+  const t = document.querySelector(".house-budget-row .toggle");
   if (!t) return { hay: false };
   const r = t.getBoundingClientRect();
   return { hay: true, rol: t.getAttribute("role"), ancho: Math.round(r.width), alto: Math.round(r.height),
-    areaTocable: getComputedStyle(t, "::after").content !== "none",
     bespoke: Boolean(document.querySelector(".household-plan-toggle")) };
 });
 record("the-plan-switch-is-the-house-switch",
   interruptorDelPlan.hay && interruptorDelPlan.rol === "switch" && interruptorDelPlan.bespoke === false
   /* El área tocable de 44 la añade `.toggle::after` dentro de
      `@media (pointer: coarse)`, y este gate corre con ratón: ahí los 24 px
-     de la píldora son el objetivo correcto. Medirla aquí daba rojo por el
-     contexto, no por el estilo. */
+     de la píldora son el objetivo correcto. */
   && interruptorDelPlan.ancho === 44 && interruptorDelPlan.alto === 24,
   interruptorDelPlan);
 
+/* Una partida cabe en una fila con el dedo: nombre, monto e interruptor en la
+   misma línea, no el interruptor flotando debajo y estirando la fila. */
 record("a-plan-line-fits-one-touch-row",
-  planEnSuPestaña.partidas.length > 0 && planEnSuPestaña.partidas.every((p) => p.unaLinea),
-  planEnSuPestaña.partidas.map((p) => p.unaLinea));
-const antesDelPlan = await page.evaluate(() => {
-  const totals = document.querySelector(".household-plan-totals");
-  const lineas = [...document.querySelectorAll(".household-plan-line")];
-  return {
-    hayPlan: Boolean(totals),
-    planeado: totals?.querySelector("dd")?.textContent?.trim() ?? null,
-    partidas: lineas.length,
-    todasBorrador: lineas.length > 0 && lineas.every((li) => li.dataset.draft === "true"),
-    escritoEnDisco: JSON.parse(localStorage.getItem("flowtracker.v3.profile.casa")).householdPlan?.length ?? 0
-  };
-});
+  planEnSuPestaña.filas.length > 0 && planEnSuPestaña.filas.every((f) => f.aLaPar && f.alto <= 72),
+  planEnSuPestaña.filas.map((f) => ({ nombre: f.nombre, alto: f.alto, aLaPar: f.aLaPar })));
+
+const antesDelPlan = await page.evaluate(() => ({
+  total: document.querySelector(".house-total .house-total-head strong")?.textContent?.trim() ?? null,
+  partidas: document.querySelectorAll(".house-budget-row").length,
+  encendidas: [...document.querySelectorAll(".house-budget-row")].filter((li) => li.dataset.included === "true").length,
+  escritoEnDisco: JSON.parse(localStorage.getItem("flowtracker.v3.profile.casa")).householdPlan?.length ?? 0
+}));
 record("household-plan-proposes-without-writing",
-  antesDelPlan.hayPlan && antesDelPlan.partidas > 0 && antesDelPlan.todasBorrador && antesDelPlan.escritoEnDisco === 0,
+  antesDelPlan.total != null && antesDelPlan.partidas > 0 && antesDelPlan.encendidas === antesDelPlan.partidas && antesDelPlan.escritoEnDisco === 0,
   antesDelPlan);
 
-const primera = page.locator(".household-plan-line").first();
-const montoPrimera = await primera.locator(".household-plan-amount").innerText();
+/* 10 · El reparto declara cuánto le corresponde poner a cada integrante, y
+ *      habla de aportes, nunca de deudas entre personas. Se mira el total del
+ *      Presupuesto (nombra el ciclo y lo parte por persona) y el vocabulario
+ *      de los cuatro lugares y de la hoja del reparto. Antes de tocar nada:
+ *      el total aquí es el de la semilla. */
+const totalDelCiclo = await partesDelTotal();
+const partesDelCiclo = porPersona(totalDelCiclo.barra);
+const textos = [];
+for (const lugar of ["#casa/resumen", "#movimientos/todos", "#plan/ciclo", "#casa/aportes"]) {
+  await go(lugar);
+  textos.push({ lugar, texto: await page.evaluate(() => document.querySelector(".main-content")?.innerText ?? "") });
+}
+await go("#plan/ciclo");
+await page.locator(".house-total").click();
+await page.getByRole("dialog", { name: "Reparto" }).waitFor();
+await page.waitForTimeout(350);
+textos.push({ lugar: "Reparto", texto: await page.getByRole("dialog", { name: "Reparto" }).innerText() });
+await closeSheets();
+const prohibidas = /adelant|te deben|por aportar|posici[oó]n|liquidar|devolver|me devolvieron/i;
+const conPalabraProhibida = textos.filter((t) => prohibidas.test(t.texto)).map((t) => ({ lugar: t.lugar, palabra: t.texto.match(prohibidas)[0] }));
+record("household-funding-asks-who-puts-in-not-who-owes",
+  totalDelCiclo.rotulo === "Total del ciclo" && Object.keys(partesDelCiclo).length === 2 && totalDelCiclo.montos.length === 2
+  && conPalabraProhibida.length === 0,
+  { rotulo: totalDelCiclo.rotulo, partes: partesDelCiclo, conPalabraProhibida });
+
+/* Y los números cuadran entre sí: el total del ciclo es la suma de lo que le
+ * toca a cada uno, ni más ni menos. */
+const sumaPartes = totalDelCiclo.montos.reduce((total, monto) => total + soles(`S/ ${monto}`), 0);
+record("household-funding-adds-up",
+  Math.abs(soles(totalDelCiclo.total) - sumaPartes) < 0.01,
+  { total: totalDelCiclo.total, montos: totalDelCiclo.montos, sumaPartes });
+
+/* La cifra que se reparte la fija el PLAN, y pasarse no la cambia: el plan se
+ * pone en la cuenta al iniciar el ciclo y el exceso sale de la reserva —«eso
+ * se queda en la cuenta como reserva o sirve para pagar algo adicional»,
+ * 2026-09-22—. La semilla gasta 1,834 contra un plan de 1,620: Ciclo planea
+ * 1,620 (lo que suman sus grupos) y el Presupuesto reparte 1,620, no 1,834. */
+record("household-cycle-figure-is-named-by-what-sets-it",
+  Math.abs(gastadoCiclo - 1834) < 0.01 && Math.abs(planeadoCiclo - 1620) < 0.01
+  && Math.abs(soles(totalDelCiclo.total) - planeadoCiclo) < 0.01,
+  { gastadoCiclo, planeadoCiclo, totalDelCiclo: totalDelCiclo.total });
+
+/* Y apagar una partida la saca del total, exacto. Es lo único que escribe:
+ * una línea del plan con `included: false`. */
+await enter("#plan/ciclo");
+const primera = page.locator(".house-budget-row").first();
+const montoPrimera = await primera.locator(".house-row-figure strong").innerText();
 await primera.getByRole("switch").click();
 await page.waitForTimeout(500);
 const trasExcluir = await page.evaluate(() => {
-  const totals = document.querySelector(".household-plan-totals");
   const guardado = JSON.parse(localStorage.getItem("flowtracker.v3.profile.casa")).householdPlan ?? [];
   return {
-    planeado: totals?.querySelector("dd")?.textContent?.trim() ?? null,
+    total: document.querySelector(".house-total .house-total-head strong")?.textContent?.trim() ?? null,
     lineasGuardadas: guardado.length,
     excluida: guardado.some((line) => line.included === false)
   };
 });
 record("household-plan-excluding-changes-the-total",
   trasExcluir.lineasGuardadas === 1 && trasExcluir.excluida
-  && Math.abs(soles(antesDelPlan.planeado) - soles(montoPrimera) - soles(trasExcluir.planeado)) < 0.01,
-  { antes: antesDelPlan.planeado, quitado: montoPrimera, despues: trasExcluir.planeado, ...trasExcluir });
+  && Math.abs(soles(antesDelPlan.total) - soles(montoPrimera) - soles(trasExcluir.total)) < 0.01,
+  { antes: antesDelPlan.total, quitado: montoPrimera, despues: trasExcluir.total, ...trasExcluir });
 
-/* 10 · El reparto declara cuánto le corresponde aportar a cada integrante.
- *      Es la pantalla que más cerca estaba del modelo que Gonzalo rechazó:
- *      hablaba de «adelantó» y «por aportar», una posición entre personas. La
- *      pestaña conserva su nombre; el modelo que hay debajo es el otro, y esta
- *      comprobación vigila el vocabulario con `prohibidas`. */
-await enter("#hogar/reparto");
-const repartoDelCiclo = await page.evaluate(() => {
-  const main = document.querySelector(".main-content");
-  const texto = main.innerText;
-  const encabezados = [...main.querySelectorAll("thead th")].map((th) => th.textContent.trim());
-  const totales = [...main.querySelectorAll(".household-funding-totals dt")].map((dt) => dt.textContent.trim());
-  return { texto, encabezados, totales };
-});
-const prohibidas = /adelant|te deben|por aportar|posici[oó]n|liquidar|devolver/i;
-record("household-funding-asks-who-puts-in-not-who-owes",
-  repartoDelCiclo.encabezados.join("|") === "Quién|Le corresponde|Aportado|Pendiente"
-  /* El título de esa cifra ya no es fijo: lo decide quién la fija, y eso lo
-     vigila `household-cycle-figure-is-named-by-what-sets-it`. Aquí sólo se
-     exige que la primera casilla NOMBRE el ciclo. */
-  && repartoDelCiclo.totales.some((titulo) => /del ciclo$/.test(titulo))
-  && !prohibidas.test(repartoDelCiclo.texto),
-  { encabezados: repartoDelCiclo.encabezados, totales: repartoDelCiclo.totales, palabraProhibida: (repartoDelCiclo.texto.match(prohibidas) ?? [])[0] ?? null });
-
-/* Y los números cuadran entre sí: lo que falta es la suma de lo que le falta a
- * cada uno, ni más ni menos. */
-const cuadre = await page.evaluate(() => {
-  const dd = [...document.querySelectorAll(".household-funding-totals div")]
-    .map((div) => ({ label: div.querySelector("dt")?.textContent?.trim(), value: div.querySelector("dd")?.textContent?.trim() }));
-  const filas = [...document.querySelectorAll(".household-table tbody tr")]
-    .map((tr) => [...tr.querySelectorAll("td")].map((td) => td.textContent.trim()));
-  return { dd, filas };
-});
-const faltaTotal = soles(cuadre.dd.find((item) => item.label === "Pendiente de aportar")?.value ?? "");
-const faltaFilas = cuadre.filas.reduce((total, row) => total + soles(row[2]), 0);
-record("household-funding-adds-up", Math.abs(faltaTotal - faltaFilas) < 0.01, { faltaTotal, faltaFilas, filas: cuadre.filas });
-
-/* La cifra que se reparte se llama por QUIEN LA FIJA, y la pantalla lo
- * muestra. La DECISIÓN se prueba en `cycle-figure-naming.test.ts`, pura: este
- * gate resiembra `localStorage` en cada carga —`addInitScript`— así que toda
- * mutación para forzar un estado se borra sola y los tres lados medirían lo
- * mismo. Aquí se comprueba lo que sí depende del navegador: que el título
- * RENDERIZADO concuerde con las cifras renderizadas. */
-await enter("#hogar/reparto");
-const cicloDeLaCasa = await page.evaluate(() => {
-  const fila = [...document.querySelectorAll(".household-funding-totals > div")][0];
-  return {
-    titulo: fila?.querySelector("dt")?.textContent?.trim(),
-    valor: fila?.querySelector("dd")?.firstChild?.textContent?.trim(),
-    nota: fila?.querySelector(".household-target-note")?.textContent?.trim() ?? null
-  };
-});
-/* La semilla gasta más de lo que sus dos reglas planean (1 834 contra 1 620),
- * así que el estado esperado es el del plan rebasado. Y pasarse NO cambia la
- * cifra: el plan se pone en la cuenta al iniciar el ciclo y el exceso sale de
- * la reserva —«eso se queda en la cuenta como reserva o sirve para pagar algo
- * adicional», 2026-09-22—. Antes de esa instrucción el objetivo subía a lo
- * real, la cifra se rebautizaba «Gasto del ciclo» y a quien no tiene tope se
- * le volvía a pedir la diferencia a media carrera. */
-record("household-cycle-figure-is-named-by-what-sets-it",
-  /* En esta semilla la reserva está en cero, así que la nota dice hasta dónde
-     llega en vez de dar el exceso por cubierto. Las dos ramas se prueban en
-     frío en `cycle-figure-naming.test.ts`. */
-  cicloDeLaCasa.titulo === "Presupuesto del ciclo" && /^el ciclo se pasó en S\/.*y la reserva llega a S\//.test(cicloDeLaCasa.nota ?? ""),
-  cicloDeLaCasa);
-
-/* Las CUATRO pestañas del hogar dicen de qué ciclo hablan.
- *
- * Aportes no lo decía y su cifra sí seguía al mes elegido en las otras
- * —`householdContributions` recibe el mismo `monthKey`—, así que cambiaba al
- * moverse de mes en Reparto y aquí no había ni fecha ni selector: una cifra
- * sin periodo, que es el defecto que este barrido lleva encontrando toda la
- * noche. Se comprueba en las cuatro, no sólo en la que falló. */
+/* Los CUATRO lugares de la casa dicen de qué ciclo hablan. Una cifra sin
+ * periodo es el defecto que este barrido lleva encontrando. */
 const cicloVisible = [];
-for (const pestaña of ["resumen", "reparto", "aportes", "acuerdos"]) {
-  await enter(`#hogar/${pestaña}`);
+for (const lugar of ["#casa/resumen", "#movimientos/todos", "#plan/ciclo", "#casa/aportes"]) {
+  await enter(lugar);
   cicloVisible.push({
-    pestaña,
+    lugar,
     intro: await page.evaluate(() => document.querySelector(".page-intro")?.innerText?.replace(/\n/g, " · ") ?? "")
   });
 }
@@ -617,33 +721,11 @@ record("household-every-tab-names-its-cycle",
   cicloVisible.length === 4 && cicloVisible.every((t) => /\b(ene|feb|mar|abr|may|jun|jul|ago|sep|set|oct|nov|dic)/i.test(t.intro) && /\d{4}/.test(t.intro)),
   cicloVisible);
 
-/* El resumen del mes no le pide a la casa que registre lo que ya registró.
- *
- * Decía «Agrega movimientos para ver la comparación» teniendo tres gastos y
- * dos aportes: el panel sólo miraba si había INGRESO, y una casa no tiene
- * ingreso propio —los aportes entran como transferencias desde la cuenta de
- * cada integrante—, así que ese mensaje salía siempre y era falso siempre.
- * Ahora nombra el motivo de verdad. */
-await enter("#analisis/indicadores");
-const resumenDelMes = await page.evaluate(() => {
-  const texto = document.querySelector(".main-content")?.innerText ?? "";
-  return {
-    pideRegistrar: /Agrega movimientos para ver la comparación/.test(texto),
-    nombraElMotivo: /aportes de sus integrantes/.test(texto) && /ingreso propio del mes es cero/.test(texto),
-    /* Sin clavar el monto: los checks anteriores de esta tanda editan el
-       libro, así que cualquier cifra concreta aquí mide otra cosa. Basta
-       con que la fila del gasto traiga una cifra y no el guion. */
-    hayGastoRegistrado: (() => {
-      const fila = [...document.querySelectorAll(".guidance-flow-row")]
-        .find((n) => /Gasto devengado/.test(n.innerText));
-      const valor = fila?.querySelector("strong")?.textContent?.trim() ?? "";
-      return /\d/.test(valor);
-    })()
-  };
-});
-record("household-month-summary-names-why-it-cannot-compare",
-  resumenDelMes.hayGastoRegistrado && !resumenDelMes.pideRegistrar && resumenDelMes.nombraElMotivo,
-  resumenDelMes);
+/* «household-month-summary-names-why-it-cannot-compare» se retiró: medía el
+ * panel «Resumen del mes» de Análisis › Indicadores, y desde el revamp F7 ese
+ * hash redirige a Cuenta común (`analisis/indicadores` → `cuentas/resumen`);
+ * el panel sólo vive en la galería del kit. La frase que vigilaba sigue en
+ * `AnalysisGuidance` y la mide `qa:kit` si la galería la muestra. */
 
 record("household-runtime-errors", runtimeErrors.length === 0, runtimeErrors.slice(0, 4));
 

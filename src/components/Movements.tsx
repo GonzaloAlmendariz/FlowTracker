@@ -37,8 +37,10 @@ const parseAmount = (value: string): number | null => {
   return value.trim() !== "" && Number.isFinite(n) && n >= 0 ? n : null;
 };
 
-export function MovementsView({ tab, transactions, allTransactions, categories, onAdd, onEdit, onDelete, onBulkRecategorize, onBulkDelete, onBulkTag, attachedIds, searchRequest = 0, shared = false }: {
+export function MovementsView({ tab, transactions, allTransactions, categories, onAdd, onEdit, onDelete, onBulkRecategorize, onBulkDelete, onBulkTag, attachedIds, searchRequest = 0, shared = false, people }: {
   tab: string;
+  /** En la casa: quién es quién, para decir quién pagó cada gasto. */
+  people?: ReadonlyMap<string, string>;
   /** Los del ciclo elegido. */
   transactions: DisplayTx[];
   /** Todo el libro, para buscar fuera del ciclo. Sin él, sólo se busca en el ciclo. */
@@ -146,7 +148,10 @@ export function MovementsView({ tab, transactions, allTransactions, categories, 
   }, [searchRequest]);
 
   const base = visible.filter((tx) => tx.currency === "PEN");
-  const spent = base.filter((tx) => tx.type === "expense").reduce((s, tx) => s + effect(tx), 0);
+  /* Lo que pusiste para la casa con débito, Yape o Plin es una fila «household»
+     y también es gasto tuyo: sin ella el resumen contaba la comida con tarjeta
+     y no el gas con Plin. */
+  const spent = base.filter((tx) => tx.type === "expense" || tx.type === "household").reduce((s, tx) => s + effect(tx), 0);
   const earned = base.filter((tx) => tx.type === "income").reduce((s, tx) => s + tx.amount, 0);
   const summary = [
     `${visible.length} ${visible.length === 1 ? "movimiento" : "movimientos"}`,
@@ -252,6 +257,7 @@ export function MovementsView({ tab, transactions, allTransactions, categories, 
             </div>
           )}
           <TransactionList
+            people={people}
             attachedIds={attachedIds}
             selectedIds={selecting ? selected : undefined}
             onToggleSelect={selecting ? toggle : undefined}

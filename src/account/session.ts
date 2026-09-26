@@ -50,7 +50,7 @@ export interface HouseInfo {
   owned?: boolean;
   me?: string;
   meLocal?: string;
-  members: { id: string; name: string; email?: string }[];
+  members: { id: string; name: string; email?: string; avatar?: string }[];
 }
 
 /** La casa, tal como la dice el servidor, en el registro de este aparato.
@@ -86,13 +86,15 @@ export function reconcileHouses(registry: Registry, houses: HouseInfo[] = [], no
       if (m.local === yoLocal || m.local === dueno) continue;
       const existente = profiles.find((p) => p.id === m.local);
       if (!existente) {
-        put({ id: m.local, name: m.name.trim() || "Integrante", kind: "personal", remote: true, currency: casa.currency, locale: casa.locale, createdAt: now, updatedAt: now });
+        put({ id: m.local, name: m.name.trim() || "Integrante", ...(m.avatar ? { avatar: m.avatar } : {}), kind: "personal", remote: true, currency: casa.currency, locale: casa.locale, createdAt: now, updatedAt: now });
       } else if (house.owned && existente.kind === "personal" && !existente.remote) {
         /* El lugar que la casa ya le daba a esa persona lo ocupó su cuenta:
            desde aquí se nombra, ya no se abre. */
         put({ ...existente, remote: true, updatedAt: now });
-      } else if (existente.remote && m.name.trim() && existente.name !== m.name.trim()) {
-        put({ ...existente, name: m.name.trim(), updatedAt: now });
+      } else if (existente.remote && ((m.name.trim() && existente.name !== m.name.trim()) || (m.avatar && existente.avatar !== m.avatar))) {
+        /* Su nombre y su foto son los que ella se puso, no los del día en que
+           entró: se renuevan en cada bajada. */
+        put({ ...existente, name: m.name.trim() || existente.name, ...(m.avatar ? { avatar: m.avatar } : {}), updatedAt: now });
       }
     }
 

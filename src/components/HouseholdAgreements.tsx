@@ -79,7 +79,7 @@ export function HouseholdAgreements({ doc, members, currency }: HouseholdAgreeme
   );
 }
 
-function MemberAgreement({ doc, member, currency }: { doc: ProfileDocument; member: { id: string; name: string }; currency: string }) {
+export function MemberAgreement({ doc, member, currency }: { doc: ProfileDocument; member: { id: string; name: string }; currency: string }) {
   const rule = householdAgreementsOf(doc);
   const mine = rule.find((entry) => entry.profileId === member.id);
   const [editing, setEditing] = useState(false);

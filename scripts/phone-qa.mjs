@@ -269,10 +269,10 @@ for (const width of PHONES) {
     posicion: getComputedStyle(node).position
   }));
   // Este script entra en La casa: su barra es SHARED_BAR (src/navigation.ts),
-  // Casa · Movimientos · Plan · Aportes. La de un perfil personal sería
-  // Inicio · Movimientos · Plan · Deudas.
+  // Ciclo · Movimientos · Presupuesto · Aportes (rediseño del 2026-09-26). La
+  // de un perfil personal sería Inicio · Movimientos · Plan · Deudas.
   record("phone-bar-four-daily-destinations",
-    ["Casa|Movimientos|Plan|Aportes", "Inicio|Movimientos|Plan|Deudas"].includes(barra.enlaces.map((e) => e.nombre).join("|"))
+    ["Ciclo|Movimientos|Presupuesto|Aportes", "Inicio|Movimientos|Plan|Deudas"].includes(barra.enlaces.map((e) => e.nombre).join("|"))
       && barra.botones === 0 && barra.abajo && barra.posicion === "fixed",
     barra);
 
@@ -321,8 +321,9 @@ for (const width of PHONES) {
   // Las pestañas de una ruta: arriba, pegadas bajo la barra de vidrio
   // (Gonzalo, 22-sep: «barras semitransparentes glass que se mantengan al
   // inicio», pestañas centradas), sin íconos —los íconos son de los
-  // destinos— y sin comerse la pantalla.
-  await enter(page, "#plan/presupuesto");
+  // destinos— y sin comerse la pantalla. Se mide en Movimientos: en la casa
+  // Presupuesto ya no tiene pestañas (una sola no es una elección).
+  await enter(page, "#movimientos/todos");
   const sub = await page.evaluate(() => {
     const tabs = document.querySelector(".main-content > .compact-subtabs");
     if (!tabs) return { hay: false };

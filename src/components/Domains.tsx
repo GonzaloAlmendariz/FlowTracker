@@ -198,7 +198,7 @@ export function AccountsView({ doc, profile, profiles = [], household, tab = "re
         <div className="money-actions" role="group" aria-label="Mover plata">
           {accounts.length >= 2 && <button type="button" className="pill-button" onClick={() => setMoving(true)} aria-haspopup="dialog"><IconContinue size={15} /> Mover dinero</button>}
           {household && <button type="button" className="pill-button" onClick={() => setContributing(true)} aria-haspopup="dialog">{`Aportar a ${household.name}`}</button>}
-          {household && profile && <button type="button" className="pill-button" onClick={() => setRefunding(true)} aria-haspopup="dialog">La casa pagó mi tarjeta</button>}
+          {household && profile && <button type="button" className="pill-button" onClick={() => setRefunding(true)} aria-haspopup="dialog">La casa me devolvió</button>}
         </div>
       )}
 
@@ -286,7 +286,7 @@ export function AccountsView({ doc, profile, profiles = [], household, tab = "re
       </DetailSheet>
 
       <DetailSheet open={Boolean(contributing && household)} title="Aportar a la casa" onClose={() => setContributing(false)}>{household && <ContributeForm doc={doc} household={household} onDone={() => setContributing(false)} />}</DetailSheet>
-      <DetailSheet open={Boolean(refunding && household && profile)} title="La casa pagó mi tarjeta" onClose={() => setRefunding(false)}>{household && profile && <RefundForm doc={doc} household={household} memberProfileId={profile.id} onDone={() => setRefunding(false)} />}</DetailSheet>
+      <DetailSheet open={Boolean(refunding && household && profile)} title="La casa me devolvió" onClose={() => setRefunding(false)}>{household && profile && <RefundForm doc={doc} household={household} memberProfileId={profile.id} onDone={() => setRefunding(false)} />}</DetailSheet>
       <DetailSheet open={moving} title="Mover dinero" onClose={() => setMoving(false)}><MoveMoneyForm doc={doc} onDone={() => setMoving(false)} /></DetailSheet>
     </div>
   );
@@ -545,13 +545,12 @@ function ContributeForm({ doc, household, onDone }: { doc: ProfileDocument; hous
 // writer resolves the joint account on its own.
 // The word is "devolver", never "pagar la deuda": this household counts everything as
 // contribution, and naming it a debt turns a shared account into a claim.
+// Y va a una CUENTA, nunca a una tarjeta: «la casa nunca paga tarjetas; cada quien
+// paga la suya» (Gonzalo, 2026-09-26). Lo adelantado se descuenta del abono, y esto
+// sólo existe para el mes en que pesa esperar al abono siguiente.
 function RefundForm({ doc, household, memberProfileId, onDone }: { doc: ProfileDocument; household: { id: string; name: string }; memberProfileId: string; onDone: () => void }) {
   const accounts = accountViews(doc);
-  const cards = doc.creditCards.filter((card) => card.deletedAt == null);
-  const targets = [
-    ...cards.map((card) => ({ value: `card:${card.id}`, label: `${card.name} · tarjeta` })),
-    ...accounts.map((account) => ({ value: `account:${account.id}`, label: `${account.name} · ${account.currency}` }))
-  ];
+  const targets = accounts.map((account) => ({ value: `account:${account.id}`, label: `${account.name} · ${account.currency}` }));
   const [target, setTarget] = useState(targets[0]?.value ?? "");
   const [amount, setAmount] = useState("");
   const [error, setError] = useState<string | undefined>();
@@ -561,11 +560,11 @@ function RefundForm({ doc, household, memberProfileId, onDone }: { doc: ProfileD
     event.preventDefault();
     const minor = parseMoneyToMinor(amount, "PEN");
     if (!minor || minor <= 0) { setError("Ingresa un monto mayor que cero."); focusFirstInvalid(event.currentTarget); return; }
-    const [kind, id] = target.split(":");
+    const [, id] = target.split(":");
     const saved = store.addHouseholdSettlement({
       sharedProfileId: household.id, memberProfileId, amountMinor: minor, date: todayISO(),
       note: `Devolución de ${household.name}`,
-      target: kind === "card" ? { kind: "card", id } : { kind: "account", id }
+      target: { kind: "account", id }
     });
     if (!saved) { setError(store.getSnapshot().notice?.message ?? "No se pudo registrar la devolución."); return; }
     setAmount(""); setError(undefined); onDone();
