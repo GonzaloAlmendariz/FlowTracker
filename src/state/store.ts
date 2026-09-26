@@ -1304,6 +1304,20 @@ export class FlowStore {
     return changed ? this.commit({ ...doc, movements }) : false;
   }
 
+  /** «Me lo devolvió»: la plata de algo por cobrar vuelve a una cuenta. Es una
+   *  devolución (`refundOf`) del gasto original —no un ingreso—, así que baja lo
+   *  pendiente y el gasto de su categoría, y sube el saldo de la cuenta. */
+  settleReceivable(movementId: string, input: { accountId: string; amountMinor: number; date: string }): boolean {
+    const original = this.snapshot.document.movements.find((m) => m.id === movementId && m.deletedAt == null);
+    if (!original || original.kind !== "expense" || !original.reimbursable) return this.reject("Ese gasto ya no está por cobrar.");
+    const who = original.owedBy?.trim();
+    return this.addMovement({
+      kind: "expense", amountMinor: input.amountMinor, date: input.date, paymentMethod: "debit", accountId: input.accountId,
+      categoryId: original.categoryId, behavior: original.behavior, refundOf: original.id,
+      note: who ? `Devolución de ${who}` : `Devolución: ${original.note?.trim() || "gasto por cobrar"}`
+    });
+  }
+
   removeMovement(id: string): boolean {
     const doc = this.snapshot.document;
     const hasLiveRefunds = doc.movements.some((movement) => movement.deletedAt == null && movement.kind === "expense" && movement.refundOf === id);

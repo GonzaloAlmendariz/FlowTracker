@@ -1084,9 +1084,6 @@ html[data-text-zoom="high"] .ov-calendar.is-expanded .ov-cal-inspector { grid-co
 .dues-list .due-post input { width: 100%; min-width: 0; }
 .dues-list .due-post-error { flex: 1 0 100%; margin: 0; color: var(--color-status-danger); }
 .household-notice { margin: 0; padding: var(--space-3); border-left: var(--stroke-signature) solid var(--color-line-strong); border-radius: var(--radius-control); background: var(--color-surface-mist); color: var(--color-ink-muted); font: 500 var(--text-note) var(--font-display); line-height: 1.5; }
-/* En el libro de la casa, bajo «Pagado con»: el camino al perfil personal. */
-.household-redirect { display: grid; gap: var(--space-2); justify-items: start; }
-.household-redirect p { margin: 0; }
 /* El código se copia a mano y se apunta en papel: monoespaciado, grande y con
    sitio para partirse, porque quien lo transcribe no puede equivocarse. */
 .recovery-code { margin: var(--space-4) 0; padding: var(--space-4); border: var(--border-structural); border-radius: var(--radius-control); background: var(--color-surface-canvas); }
@@ -5588,6 +5585,10 @@ html[data-text-zoom="high"] .dialog-actions > span { grid-column: 1; }
 .movement-filters-clear { justify-self: start; }
 /* Reglas automáticas (Plan › Categorías) y su aviso en el diálogo. */
 .rule-hint { margin: calc(-1 * var(--space-1)) 0 0; color: var(--color-ink-muted); font: 500 var(--text-note)/1.4 var(--font-body); }
+/* Una línea de apoyo bajo un campo: sin recuadro, en el tono del resto de los
+   rótulos. Reemplaza los párrafos en caja gris del diálogo de movimiento. */
+.field-note, .field-hint { margin: 0; grid-column: 1 / -1; color: var(--color-ink-muted); font: 500 var(--text-note)/1.4 var(--font-body); }
+.text-link { padding: 0; border: 0; background: none; color: var(--color-ink-primary); font: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
 .category-rule-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); margin-bottom: var(--space-3); padding: var(--space-3); border: 1px solid var(--color-line-subtle); border-radius: var(--radius-control); background: var(--color-surface-canvas); }
 .category-rule-form > .scope-chips, .category-rule-form > .category-rule-actions, .category-rule-form > .field-message { grid-column: 1 / -1; }
 .category-rule-actions { display: flex; justify-content: flex-end; gap: var(--space-2); }
@@ -6931,4 +6932,14 @@ html[data-text-zoom="high"] .dialog-actions > span { grid-column: 1; }
 @media (max-width: 760px) {
   .setting-row:has(> .select-button) { grid-template-columns: var(--space-8) minmax(0, 1fr); padding-block: var(--space-3); row-gap: var(--space-3); }
   .setting-row > .select-button { grid-column: 2 / -1; width: 100%; }
+}
+
+/* Cuentas › Por cobrar: un grupo por persona, su total a la derecha; cada
+   gasto con lo que falta y «Me lo devolvió». */
+.receivable-group + .receivable-group { margin-top: var(--space-4); }
+.receivable-group-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); padding-bottom: var(--space-2); border-bottom: 1px solid var(--color-line-subtle); font: 600 var(--text-body) var(--font-display); font-variant-numeric: tabular-nums; }
+.receivable-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: var(--space-3); }
+@media (max-width: 520px) {
+  .receivable-row { grid-template-columns: minmax(0, 1fr) auto; }
+  .receivable-row .pill-button { grid-column: 1 / -1; justify-self: end; }
 }

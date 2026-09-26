@@ -6,7 +6,7 @@ import { cardTone } from "./CardCarousel";
 import { Suspense, lazy, useEffect, useId, useMemo, useRef, useState, type CSSProperties } from "react";
 import { store } from "../state/useStore";
 import { accountActivityViews, accountLiquidityViews, accountViews, cardViews, commitmentsView, creditCostViews, goalCurrencySummaries, goalViews, netWorthView, overcommitViews, type AccountActivityView, type CreditCostView, type InstallmentPlanView, creditCalendarView} from "../state/views";
-import { accountBalance, netWorthCompositionTrend, averageMonthlyExpense, cardLedger, creditCostReading, combinedTotal, goalFundingPace, householdMedia, type GoalFundingPacePoint, netWorthByCurrency, pendingReceivablesByCurrency, receivables, statementCloseOf, type CardEntry } from "../data/selectors";
+import { accountBalance, netWorthCompositionTrend, averageMonthlyExpense, cardLedger, creditCostReading, combinedTotal, goalFundingPace, householdMedia, type GoalFundingPacePoint, netWorthByCurrency, pendingReceivablesByCurrency, receivables, statementCloseOf, type CardEntry, type Receivable } from "../data/selectors";
 import { NO_FIGURE, factOr, formatMoney, parseMoneyToMinor } from "../data/money";
 import { dateLabel, householdOf } from "../state/display";
 import { addMonths, compareISO, financialMonthKeyOf, dayInMonthOf, dayOfMonth, statementMonthForDue, todayISO } from "../data/dates";
@@ -26,7 +26,7 @@ import { LoansView } from "./Loans";
 import { CardDebtSheet } from "./CardDebtSheet";
 import { InstrumentsView } from "./Instruments";
 import { DomainPanel, PanelEmpty, PanelHeading } from "./ProductPrimitives";
-import { dateLong, namesOfCounted, withDate } from "../data/format";
+import { dateLong, dayMonthLabel, namesOfCounted, withDate } from "../data/format";
 
 const BarChart = lazy(() => import("../visual-kit/charts").then((m) => ({ default: m.BarChart })));
 
@@ -236,6 +236,8 @@ export function AccountsView({ doc, profile, profiles = [], household, tab = "re
         </div>
       </DomainPanel>
 
+      {!isShared && openReceivables.length > 0 && <ReceivablesPanel doc={doc} items={openReceivables} />}
+
       <DetailSheet open={adding} title="Nueva cuenta" onClose={() => setAdding(false)}>
         <form className="inline-category-form panel-form account-create-form" onSubmit={submitAccount}>
           <label className={`field ${accountErrors.name ? "is-error" : ""}`}><span>Nombre</span><input autoFocus value={name} onChange={(e) => { setName(e.target.value); setAccountErrors((current) => ({ ...current, name: undefined })); }} placeholder="Ej. Cuenta sueldo" aria-invalid={Boolean(accountErrors.name)} aria-describedby={accountErrors.name ? `${accountFormId}-name-error` : undefined} /><FieldError id={`${accountFormId}-name-error`}>{accountErrors.name}</FieldError></label>
@@ -287,6 +289,81 @@ export function AccountsView({ doc, profile, profiles = [], household, tab = "re
       <DetailSheet open={Boolean(refunding && household && profile)} title="La casa pagó mi tarjeta" onClose={() => setRefunding(false)}>{household && profile && <RefundForm doc={doc} household={household} memberProfileId={profile.id} onDone={() => setRefunding(false)} />}</DetailSheet>
       <DetailSheet open={moving} title="Mover dinero" onClose={() => setMoving(false)}><MoveMoneyForm doc={doc} onDone={() => setMoving(false)} /></DetailSheet>
     </div>
+  );
+}
+
+/* Por cobrar: lo que pagaste por otra persona, agrupado por quién te lo
+ * devuelve. Antes era sólo una cifra dentro del detalle del patrimonio, sin
+ * nombres y sin forma de anotar que ya te pagaron (Gonzalo, 2026-09-26:
+ * «¿a quién le voy a cobrar?»). */
+function ReceivablesPanel({ doc, items }: { doc: ProfileDocument; items: Receivable[] }) {
+  const [settling, setSettling] = useState<Receivable | null>(null);
+  const groups = new Map<string, { name: string; items: Receivable[] }>();
+  for (const item of items) {
+    const name = item.owedBy ?? "Sin anotar a quién";
+    const key = name.toLocaleLowerCase("es-PE");
+    const group = groups.get(key) ?? { name, items: [] };
+    group.items.push(item);
+    groups.set(key, group);
+  }
+  const totalOf = (list: Receivable[]) => Object.entries(list.reduce<Record<string, number>>((acc, item) => ({ ...acc, [item.currency]: (acc[item.currency] ?? 0) + item.pendingMinor }), {}))
+    .map(([currency, minor]) => formatMoney(minor, currency)).join(" · ");
+  return (
+    <DomainPanel className="receivables-panel">
+      <PanelHeading title="Por cobrar" />
+      <div className="panel-body">
+        {[...groups.values()].map((group) => (
+          <section key={group.name} className="receivable-group" aria-label={`Por cobrar a ${group.name}`}>
+            <header className="receivable-group-head"><strong>{group.name}</strong><span>{totalOf(group.items)}</span></header>
+            <ul className="task-row-list">
+              {group.items.map((item) => (
+                <li key={item.movementId} className="task-row-item">
+                  <div className="task-row receivable-row">
+                    <span className="task-row-name">{item.label}<small>{`${dayMonthLabel(item.date)}${item.repaidMinor > 0 ? ` · ya devolvió ${formatMoney(item.repaidMinor, item.currency)}` : ""}`}</small></span>
+                    <strong className="task-row-amount">{formatMoney(item.pendingMinor, item.currency)}</strong>
+                    <button type="button" className="pill-button" onClick={() => setSettling(item)} aria-haspopup="dialog">Me lo devolvió</button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ))}
+      </div>
+      <DetailSheet open={Boolean(settling)} title={settling?.owedBy ? `${settling.owedBy} te devolvió` : "Te devolvieron"} onClose={() => setSettling(null)}>
+        {settling && <SettleReceivableForm key={settling.movementId} doc={doc} item={settling} onDone={() => setSettling(null)} />}
+      </DetailSheet>
+    </DomainPanel>
+  );
+}
+
+function SettleReceivableForm({ doc, item, onDone }: { doc: ProfileDocument; item: Receivable; onDone: () => void }) {
+  const accounts = accountViews(doc).filter((account) => account.currency === item.currency);
+  const original = doc.movements.find((m) => m.id === item.movementId);
+  const startAccount = original?.kind === "expense" && original.paymentMethod === "debit" && accounts.some((a) => a.id === original.accountId) ? original.accountId! : accounts[0]?.id ?? "";
+  const [accountId, setAccountId] = useState(startAccount);
+  const [amount, setAmount] = useState((item.pendingMinor / 100).toFixed(2));
+  const [date, setDate] = useState(todayISO());
+  const [error, setError] = useState<string | undefined>();
+  const formId = useId();
+  const submit = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const minor = parseMoneyToMinor(amount, item.currency);
+    if (!minor || minor <= 0) { setError("Ingresa un monto mayor que cero."); focusFirstInvalid(event.currentTarget); return; }
+    if (minor > item.pendingMinor) { setError(`Falta cobrar ${formatMoney(item.pendingMinor, item.currency)}; no más.`); focusFirstInvalid(event.currentTarget); return; }
+    if (!store.settleReceivable(item.movementId, { accountId, amountMinor: minor, date })) { setError(store.getSnapshot().notice?.message ?? "No se pudo registrar."); return; }
+    onDone();
+  };
+  if (accounts.length === 0) return <p className="field-note">{`No tienes una cuenta en ${item.currency} donde recibirlo.`}</p>;
+  return (
+    <form className="inline-category-form panel-form transfer-form" onSubmit={submit}>
+      <div className="field"><span>Entró a</span><Select value={accountId} onChange={setAccountId} ariaLabel="Cuenta donde entró" options={accounts.map((a) => ({ value: a.id, label: `${a.name} · ${a.currency}` }))} /></div>
+      <label className={`field ${error ? "is-error" : ""}`}><span>Monto</span>
+        <input id={`${formId}-amount`} inputMode="decimal" value={amount} onChange={(event) => { setAmount(event.target.value); setError(undefined); }} aria-invalid={Boolean(error)} aria-describedby={error ? `${formId}-amount-error` : undefined} />
+        <FieldError id={`${formId}-amount-error`}>{error}</FieldError>
+      </label>
+      <div className="field"><span>Fecha</span><DateField value={date} onChange={setDate} ariaLabel="Fecha de la devolución" /></div>
+      <div className="form-actions"><button type="submit" className="button-primary">Registrar</button></div>
+    </form>
   );
 }
 

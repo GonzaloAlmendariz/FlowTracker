@@ -926,6 +926,8 @@ export interface Receivable {
   movementId: string;
   date: string;
   label: string;
+  /** A quién se le cobra; ausente en lo marcado antes de que se preguntara. */
+  owedBy?: string;
   currency: string;
   amountMinor: Minor; // what you fronted
   repaidMinor: Minor; // refunds already received against it
@@ -951,6 +953,7 @@ export const receivables = (doc: ProfileDocument): Receivable[] => {
       movementId: m.id,
       date: m.date,
       label: m.note?.trim() || catName.get(m.categoryId) || "Gasto",
+      owedBy: m.owedBy?.trim() || undefined,
       currency,
       amountMinor: m.amountMinor,
       repaidMinor,
