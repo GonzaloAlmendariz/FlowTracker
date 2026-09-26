@@ -708,22 +708,24 @@ for (const tema of ["light", "dark"]) {
     monton.ausente !== true && monton.usoDelHueco >= 90,
     monton);
 
-  /* Y en las fechas de Crédito, la fecha está MÁS CERCA de su tarjeta que de
-     la fecha siguiente. Medido con su libro: 12 px dentro y 17 entre — casi
-     lo mismo, así que la lista se leía como un bloque continuo. */
+  /* Tarjetas (2026-09-26): «Próximas fechas» se volvió una franja del ciclo y
+     una fila por tarjeta. En el teléfono, el nombre de la tarjeta no puede
+     montarse sobre su monto ni la fila salirse de su tarjeta. */
   await enter(page, "#credito/resumen");
-  const proximidad = await page.evaluate(() => {
-    const filas = [...document.querySelectorAll(".credit-date")];
-    if (filas.length < 2) return { ausente: true, filas: filas.length };
+  const filasTarjeta = await page.evaluate(() => {
+    const filas = [...document.querySelectorAll(".cards-row")];
+    if (!filas.length) return { ausente: true };
     const r = (n) => n.getBoundingClientRect();
-    const dentro = filas.slice(0, 3).map((f) => Math.round(r(f.querySelector(".credit-date-what")).top - r(f.querySelector(".credit-date-when")).bottom));
-    const entre = filas.slice(1, 4).map((f, i) => Math.round(r(f.querySelector(".credit-date-when")).top - r(filas[i].querySelector(".credit-date-what")).bottom));
-    return { dentro, entre };
+    return filas.map((fila) => {
+      const nombre = r(fila.querySelector(".cards-row-name"));
+      const cifra = r(fila.querySelector(".cards-row-figure"));
+      const caja = r(fila.closest(".cards-rows"));
+      return { holgura: Math.round(cifra.left - nombre.right), dentro: cifra.right <= caja.right + 0.5 };
+    });
   });
-  record("phone-a-date-sits-closer-to-its-card-than-to-the-next-date",
-    proximidad.ausente !== true
-    && proximidad.dentro.every((d, i) => proximidad.entre[i] === undefined || proximidad.entre[i] >= d * 2),
-    proximidad);
+  record("phone-card-rows-keep-name-and-figure-apart",
+    Array.isArray(filasTarjeta) && filasTarjeta.every((f) => f.holgura >= 8 && f.dentro),
+    filasTarjeta);
   await context.close();
 }
 

@@ -48,7 +48,7 @@ const record = (id, passed, evidence) => checks.push({ id, passed: Boolean(passe
    (Ciclo, línea del ciclo, Presupuesto y Aportes). */
 /* 100 desde el mismo día: el perfil personal suma el ciclo de Inicio, el
    reparto y los próximos ciclos de Plan. */
-record("catalog-size", entryIds.length === 101, { entries: entryIds.length, governedBaseline: 101 });
+record("catalog-size", entryIds.length === 102, { entries: entryIds.length, governedBaseline: 102 });
 record("catalog-ids-unique", new Set(entryIds).size === entryIds.length, { unique: new Set(entryIds).size, entries: entryIds.length });
 record("catalog-specimens-exist", specimenIds.every((id) => galleryFamilyIds.includes(id)), {
   specimenIds: [...new Set(specimenIds)],

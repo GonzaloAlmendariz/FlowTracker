@@ -3,9 +3,10 @@ import { Block, DetailSheet, IssuerBadge, issuerMonogram, ProgressRow, type Figu
 import { changeSentence, monthEnds, TrendArea } from "./HomeSummary";
 import { cycleName, NetWorthReading, type ReadingContext } from "./Readings";
 import { cardTone } from "./CardCarousel";
+import { CardsOverview } from "./CardsOverview";
 import { Suspense, lazy, useEffect, useId, useMemo, useRef, useState, type CSSProperties } from "react";
 import { store } from "../state/useStore";
-import { accountActivityViews, accountLiquidityViews, accountViews, cardViews, commitmentsView, creditCostViews, goalCurrencySummaries, goalViews, netWorthView, overcommitViews, type AccountActivityView, type CreditCostView, type InstallmentPlanView, creditCalendarView} from "../state/views";
+import { accountActivityViews, accountLiquidityViews, accountViews, cardViews, commitmentsView, creditCostViews, goalCurrencySummaries, goalViews, netWorthView, overcommitViews, type AccountActivityView, type CreditCostView, type InstallmentPlanView} from "../state/views";
 import { accountBalance, netWorthCompositionTrend, averageMonthlyExpense, cardLedger, creditCostReading, combinedTotal, goalFundingPace, householdMedia, type GoalFundingPacePoint, netWorthByCurrency, pendingReceivablesByCurrency, receivables, statementCloseOf, type CardEntry, type Receivable } from "../data/selectors";
 import { NO_FIGURE, factOr, formatMoney, parseMoneyToMinor } from "../data/money";
 import { dateLabel, householdOf } from "../state/display";
@@ -937,7 +938,6 @@ function InstallmentPlanDetail({ plan, household, onDone }: { plan: InstallmentP
 
 function CreditSummaryView({ doc, shared = false, monthKey, members = [] }: { doc: ProfileDocument; shared?: boolean; monthKey?: string; members?: { id: string; name: string }[] }) {
   const cards = cardViews(doc);
-  const calendario = creditCalendarView(doc);
   // What Crédito answers in a house (ADR-0005 Enmienda 1): with which medium the
   // month's house spending was paid and whose it was — the question that decides which
   // card gets paid out of the common fund, and to whom that money goes back.
@@ -1013,31 +1013,8 @@ function CreditSummaryView({ doc, shared = false, monthKey, members = [] }: { do
           fechas van MEZCLADAS y en orden, no agrupadas por tarjeta: agrupadas
           obligan a comparar dos columnas de números de día en la cabeza, que
           es exactamente donde uno se confunde. */}
-      {!shared && calendario.dates.length > 0 && (
-        <DomainPanel className="credit-dates">
-          <PanelHeading title="Próximas fechas" />
-          <ol className="credit-date-list">
-            {calendario.dates.map((fecha) => (
-              <li key={`${fecha.cardId}-${fecha.kind}`}
-                className={`credit-date ${fecha.kind === "pago" ? "is-due" : ""} ${fecha.inDays === 0 ? "is-today" : ""}`}
-                data-card={fecha.cardId}>
-                <span className="credit-date-when">
-                  <strong>{fecha.dateLabel}</strong>
-                  <small>{fecha.inDays === 0 ? "hoy" : fecha.inDays === 1 ? "mañana" : `en ${fecha.inDays} días`}</small>
-                </span>
-                <span className="credit-date-what">
-                  <strong>{fecha.cardName}</strong>
-                  <small>{fecha.kind === "pago" ? "vence el pago" : "cierra el estado de cuenta"}</small>
-                </span>
-                {/* Sin cifra no se dibuja un cero: la del cierre y la del pago
-                    son dos cosas distintas y un cero fabricado confunde más. */}
-                <span className="credit-date-amount">{fecha.amountLabel ?? NO_FIGURE}</span>
-              </li>
-            ))}
-          </ol>
-        </DomainPanel>
-      )}
-      <div className="domain-kpis">
+      {!shared && cards.length > 0 && <CardsOverview doc={doc} cards={cards} />}
+      {(shared || cards.length === 0) && <div className="domain-kpis">
         {/* In a house those four tiles were four zeros about cards it cannot have —
             his original complaint. They are replaced by the figures the house can
             actually answer: what was put on each medium, and by whom. */}
@@ -1062,7 +1039,7 @@ function CreditSummaryView({ doc, shared = false, monthKey, members = [] }: { do
           ];
         })}
         {!shared && <KpiTile label="Tarjetas" value={String(cards.length)} detail="Activas en tu perfil" />}
-      </div>
+      </div>}
       {shared && (
         <DomainPanel>
           <PanelHeading eyebrow="ESTE MES" title="Con qué se pagó lo de la casa" />
@@ -1336,7 +1313,7 @@ function CreditCardRow({ doc, card }: { doc: ProfileDocument; card: ReturnType<t
     window.requestAnimationFrame(() => document.getElementById(removed ? "new-card" : `delete-card-${card.id}`)?.focus());
   };
   return (
-    <article className="credit-card">
+    <article className="credit-card" id={`card-${card.id}`}>
       <header className="credit-card-head">
         <IssuerBadge text={card.shortLabel ?? issuerMonogram(card.issuerName, card.name)} color={card.color} on={cardTone(card.colorRole).on} />
         <div><strong>{card.name}</strong><span>{[card.issuerName, `Cierra ${card.closingDay}`, card.dueDate ? `Paga ${withDate(dateLabel, card.dueDate)}` : null].filter(Boolean).join(" · ")}</span></div>

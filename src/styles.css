@@ -7458,3 +7458,37 @@ button.house-card:active { transform: scale(0.995); }
 .movement-filter-sheet > label:nth-child(2):has(.select-button) { grid-column: 1 / -1; }
 .movement-filter-sheet :is(input, .select-button) { height: 44px; min-height: 44px; font-size: var(--text-body); }
 .movement-filter-actions :is(.button-primary, .button-secondary) { min-height: 44px; }
+
+/* Tarjetas › resumen personal (maqueta aprobada, 2026-09-26). */
+.cards-overview { display: grid; gap: var(--space-4); margin-bottom: var(--space-4); }
+.cards-due { display: grid; gap: var(--space-4); padding: var(--space-4) var(--space-5) var(--space-5); }
+.cards-due-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-2) var(--space-3); }
+.cards-due-head .house-eyebrow { flex-basis: 100%; }
+.cards-due-head strong { font: 700 30px/1.1 var(--font-data); font-variant-numeric: tabular-nums; }
+.cards-strip { position: relative; height: 64px; margin: 0 var(--space-2); }
+.cards-strip-track, .cards-strip-past { position: absolute; left: 0; top: 30px; height: 6px; border-radius: var(--radius-round); }
+.cards-strip-track { right: 0; background: var(--color-surface-sunken); }
+.cards-strip-past { background: color-mix(in srgb, var(--color-ink-primary) 22%, transparent); }
+.cards-strip-today { position: absolute; top: 24px; width: 2px; height: 18px; margin-left: -1px; background: var(--color-ink-primary); border-radius: 1px; }
+.cards-strip-today b { position: absolute; top: 20px; left: 50%; translate: -50% 0; font: 700 9px var(--font-body); letter-spacing: .04em; text-transform: uppercase; color: var(--color-ink-primary); white-space: nowrap; }
+.cards-strip-due { position: absolute; top: 0; translate: -50% 0; display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.cards-strip-due b { font: 700 var(--text-micro) var(--font-data); color: var(--color-ink-primary); }
+.cards-strip-due i { display: grid; place-items: center; min-width: 26px; height: 18px; padding: 0 4px; border-radius: 6px; font: 700 9px var(--font-body); font-style: normal; color: #fff; box-shadow: 0 0 0 2px var(--color-surface-paper); }
+.cards-strip-edge { position: absolute; bottom: 0; font: 600 var(--text-micro) var(--font-body); color: var(--color-ink-subtle); }
+.cards-strip-edge.is-start { left: 0; }
+.cards-strip-edge.is-end { right: 0; }
+.cards-rows { padding-block: var(--space-1); }
+.cards-row { width: 100%; display: grid; grid-template-columns: 36px minmax(0, 1fr) auto; column-gap: var(--space-3); row-gap: 8px; align-items: center; padding: var(--space-3) 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.cards-row > .issuer-badge, .cards-row > :first-child { grid-row: 1; grid-column: 1; }
+.cards-row-name { grid-column: 2; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.cards-row-name b { font: 600 var(--text-body) var(--font-body); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cards-row-name small, .cards-row-line small { font: 600 var(--text-micro) var(--font-body); color: var(--color-ink-subtle); text-transform: uppercase; letter-spacing: .03em; }
+.cards-row-figure { grid-column: 3; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
+.cards-row-figure strong { font: 700 var(--text-body) var(--font-data); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.cards-row-figure strong.is-zero { color: var(--color-ink-subtle); }
+.cards-row-figure small { font: 600 var(--text-micro) var(--font-body); color: var(--color-ink-muted); text-transform: uppercase; }
+.cards-row-figure small.is-soon { color: var(--color-status-warning); }
+.cards-row-line { grid-column: 2 / -1; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--space-3); }
+.cards-row-chips { grid-column: 2 / -1; display: flex; flex-wrap: wrap; gap: 6px; }
+.cards-row-chips .house-chip { font-size: var(--text-micro); }
+.credit-card[id^="card-"] { scroll-margin-top: 120px; }
