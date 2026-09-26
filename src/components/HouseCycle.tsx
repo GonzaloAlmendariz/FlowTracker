@@ -96,9 +96,11 @@ export function CycleTimeline({ startDate, endDate, today, days, events, label }
           const done = group.every((event) => event.done);
           const tone = group.some((event) => event.tone === "person") ? "person" : first.tone;
           const style = group.find((event) => event.tone === "person")?.style ?? first.style;
+          // Junto a «Hoy» el número no cabe: la marca de hoy ya dice dónde está.
+          const nearToday = inside && Math.abs(at - now) < 7;
           return (
             <span key={first.key} className={`cycle-timeline-event ${done ? "is-done" : ""}`.trim()} data-tone={tone} style={{ left: `${at}%`, ...style }}>
-              <b>{firstDay === lastDay ? firstDay : `${firstDay}–${lastDay}`}</b>
+              <b>{nearToday ? "\u00a0" : firstDay === lastDay ? firstDay : `${firstDay}–${lastDay}`}</b>
               <i>{done && <CheckIcon />}</i>
               <em>{group.map((event) => event.glyph ?? "•").join("")}</em>
             </span>

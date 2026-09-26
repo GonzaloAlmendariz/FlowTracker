@@ -5,6 +5,7 @@
 // live here: accounts with movements are archive-only, cards with debt can't be
 // deleted, earmark reservations can't exceed a real balance.
 
+import { houseCycle } from "../data/houseCycle";
 import {
   SCHEMA_VERSION,
   demoDocument,
@@ -231,7 +232,17 @@ export class FlowStore {
     if (!shared) return [];
     const sharedDoc = this.repo.loadProfile(shared.id);
     if (!sharedDoc) return [];
-    return householdContributionCashEvents(sharedDoc, active.id, shared.linkedProfileIds ?? [], fromDate, horizonDays, currency, shared.name.trim() || "la casa");
+    const members = shared.linkedProfileIds ?? [];
+    const startDay = sharedDoc.preferences.startDayOfMonth ?? 1;
+    /* El monto de cada abono sigue la regla de la casa (2026-09-26): su parte
+       menos lo que ya puso de su bolsillo desde el abono anterior. Sin esto la
+       proyección personal restaba el abono entero y lo adelantado dos veces. */
+    return householdContributionCashEvents(sharedDoc, active.id, members, fromDate, horizonDays, currency, shared.name.trim() || "la casa")
+      .map((event) => {
+        const row = houseCycle(sharedDoc, financialMonthKeyOf(event.date, startDay), members, fromDate, currency).members.find((member) => member.profileId === active.id);
+        return row ? { ...event, amountMinor: row.toDepositMinor } : event;
+      })
+      .filter((event) => event.amountMinor > 0);
   }
 
   householdCategories(sharedProfileId: string): Category[] {

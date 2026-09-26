@@ -30,9 +30,10 @@ import { CategoryRow, DebtBand, IssuerBadge, PaymentRow, issuerMonogram, type Is
 import type { UpcomingPayment } from "../data/readings";
 import { IconOpen } from "../visual-kit/icons";
 import { IncomeVsExpenseReading, NetWorthReading, useReadingContext } from "./Readings";
-import { paydayOutlook, whatIfOutlook, type WhatIfPurchase } from "../data/outlook";
+import { paydayOutlook } from "../data/outlook";
 import type { KnownCashEvent } from "../data/selectors";
-import { PaydayOutlookPanel, type WhatIfSource } from "./PaydayOutlook";
+import { PersonalCycleTop } from "./PersonalCycle";
+import { personalCycleView } from "../data/personalCycle";
 import { CardDebtSheet } from "./CardDebtSheet";
 
 const BASE = "PEN";
@@ -173,16 +174,7 @@ export function HomeSummary({ doc, monthKey, categories, onNavigate, onAdd, outl
       || (projected.beforePayday?.events.length ?? 0) > 0 || (projected.salaryCycle?.events.length ?? 0) > 0;
     return hasSomething ? projected : null;
   }, [doc, today, outlookEvents]);
-  const whatIf = useMemo(() => {
-    if (!outlook || !outlookEvents) return undefined;
-    const sources: WhatIfSource[] = [
-      ...doc.accounts.filter((a) => a.deletedAt == null && !a.archived && a.currency === BASE && a.liquidity !== "cts" && a.liquidity !== "detracciones" && a.liquidity !== "caja")
-        .map((a) => ({ value: `account:${a.id}`, label: a.name, card: false })),
-      ...doc.creditCards.filter((c) => c.deletedAt == null && !c.archived && (c.currency === BASE || (c.currencies ?? []).includes(BASE)))
-        .map((c) => ({ value: `card:${c.id}`, label: c.name, card: true }))
-    ];
-    return { sources, simulate: (purchase: WhatIfPurchase) => whatIfOutlook(doc, today, BASE, outlookEvents, purchase, outlook) };
-  }, [doc, today, outlook, outlookEvents]);
+  const cycleView = useMemo(() => (outlook ? personalCycleView(doc, outlook) : null), [doc, outlook]);
   const debtAll = debtReading(doc, today);
   const owed = debtAll.byCurrency.find((d) => d.currency === BASE)?.totalMinor ?? 0;
   const spend = categoryReading(doc, monthKey, "expense", BASE, today, scope);
@@ -296,7 +288,6 @@ export function HomeSummary({ doc, monthKey, categories, onNavigate, onAdd, outl
           <div><span className="task-block-label">Tarjetas y préstamos</span><strong className="tone-bad-text">{formatMoney(owed, BASE)}</strong></div>
           <div><span className="task-block-label">Cuentas menos deudas</span><strong className={net < 0 ? "tone-bad-text" : "tone-good-text"}>{formatMoney(net, BASE)}</strong></div>
         </section>
-        {outlook && <PaydayOutlookPanel outlook={outlook} onNavigate={onNavigate} whatIf={whatIf} />}
         <IncomeVsExpenseReading ctx={readingCtx} />
         <NetWorthReading ctx={readingCtx} />
         {cards.length > 0 && (
@@ -335,6 +326,10 @@ export function HomeSummary({ doc, monthKey, categories, onNavigate, onAdd, outl
 
   return (
     <div className="domain-view home-summary" id="home-panel" role="tabpanel" aria-label="Inicio · Resumen">
+      {/* Arriba de todo, y sólo en la vista de todas las cuentas: la línea del
+          ciclo, lo disponible hasta el sueldo y el saldo proyectado. Reemplaza
+          a «Hasta tu próximo sueldo» (2026-09-26). */}
+      {cycleView && !card && !acct && <PersonalCycleTop view={cycleView} onRepartir={() => onNavigate("plan", "presupuesto")} />}
       <div className="home-summary-grid">
         <div className="home-summary-viewer">
           <CardCarousel doc={doc} onAdd={onAdd} bare onActiveChange={setKey}
