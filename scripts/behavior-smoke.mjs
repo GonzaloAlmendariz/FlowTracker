@@ -290,10 +290,10 @@ try {
     };
     throw new Error(`No se persistió el gasto de prueba: ${JSON.stringify(debug)}`);
   }
-  await page.getByRole("status").filter({ hasText: "Gasto agregado" }).first().waitFor({ timeout: 3_000 }).catch(() => {});
+  await page.getByRole("status").filter({ hasText: "Gasto guardado" }).first().waitFor({ timeout: 3_000 }).catch(() => {});
   record(
     "movement-create-v3",
-    createdMovements[0].kind === "expense" && createdMovements[0].amountMinor === 12345 && createdMovements[0].categoryId === "transport" && await page.getByRole("status").filter({ hasText: "Gasto agregado" }).count() === 1,
+    createdMovements[0].kind === "expense" && createdMovements[0].amountMinor === 12345 && createdMovements[0].categoryId === "transport" && await page.getByRole("status").filter({ hasText: "Gasto guardado" }).count() === 1,
     { ...createdMovements[0], statuses: await page.getByRole("status").allTextContents() }
   );
 
