@@ -737,3 +737,127 @@ export function HouseAportes({ view, members, contributions, unassigned, onRegis
 }
 
 export type { CycleEvent };
+
+/* Cuenta común › la cuenta de la casa (Gonzalo, 2026-09-26: «la cuenta común
+ * no tiene información visual»). Era un «S/ 0.00 · pertenece a sus
+ * integrantes», un botón grande para crear cuentas que la casa no necesita, la
+ * caja con un aviso rojo que no le toca, y seis gráficos en cero. Ahora habla
+ * de LA cuenta: cuánto hay, qué entró y qué salió en el ciclo, qué viene, y
+ * sus últimos movimientos con quién los hizo. La caja se dice en una línea:
+ * por ahí pasa lo que cada uno paga de su bolsillo, y siempre vuelve a cero.
+ * Lo que puso cada integrante vive en Aportes, y no se repite aquí. */
+export function HouseAccount({ doc, view, members, onMove, onAddAccount, onOpenAccount, onOpenMovements, onOpenAportes }: {
+  doc: ProfileDocument; view: HouseCycle; members: HouseMember[];
+  onMove?: () => void; onAddAccount: () => void; onOpenAccount: (id: string) => void; onOpenMovements: () => void; onOpenAportes: () => void;
+}) {
+  const m = (minor: number) => money(minor, view.currency);
+  const live = doc.accounts.filter((account) => account.deletedAt == null && !account.archived);
+  const common = live.find((account) => account.liquidity !== "caja");
+  const caja = live.find((account) => account.liquidity === "caja");
+  const touches = (movement: ProfileDocument["movements"][number], id?: string) => {
+    if (!id) return false;
+    if (movement.kind === "transfer") return (movement.from.kind === "account" && movement.from.id === id) || (movement.to.kind === "account" && movement.to.id === id);
+    return movement.accountId === id && !(movement.kind === "expense" && movement.paymentMethod === "credit");
+  };
+  const inRange = (date: string) => date >= view.range.startDate && date <= view.range.endDate;
+  let inMinor = 0;
+  let outMinor = 0;
+  for (const movement of doc.movements) {
+    if (movement.deletedAt != null || !common || !inRange(movement.date) || movement.date > view.today) continue;
+    if (movement.kind === "income" && movement.accountId === common.id) inMinor += movement.amountMinor;
+    else if (movement.kind === "expense" && touches(movement, common.id)) outMinor += movement.refundOf ? -movement.amountMinor : movement.amountMinor;
+    else if (movement.kind === "transfer") {
+      if (movement.to.kind === "account" && movement.to.id === common.id) inMinor += movement.amountMinor;
+      if (movement.from.kind === "account" && movement.from.id === common.id) outMinor += movement.amountMinor;
+    }
+  }
+  const expected = view.members.reduce((sum, row) => sum + Math.max(0, row.toDepositMinor), 0);
+  const due = view.members.map((row) => row.dueOn).filter((date): date is string => Boolean(date)).sort()[0];
+  const scale = Math.max(inMinor + expected, outMinor, 1);
+  // Lo último de la cuenta y de la caja, sin la pierna espejo de un adelanto.
+  const recent = doc.movements
+    .filter((movement) => movement.deletedAt == null && (touches(movement, common?.id) || (movement.kind === "expense" && touches(movement, caja?.id))))
+    .sort((a, b) => b.date.localeCompare(a.date) || (b.updatedAt ?? 0) - (a.updatedAt ?? 0))
+    .slice(0, 6);
+  const categoryName = new Map(doc.categories.map((category) => [category.id, category]));
+
+  if (!common) return (
+    <div className="domain-view house-account" id="accounts-panel" aria-label="La cuenta de la casa">
+      <section className="house-card house-account-empty">
+        <span className="house-glyph" aria-hidden="true">🏦</span>
+        <strong>La casa aún no tiene cuenta común</strong>
+        <span>Es donde entran los aportes y de donde salen los pagos de la casa.</span>
+        <button id="new-account" type="button" className="button-primary" onClick={onAddAccount} aria-haspopup="dialog">Nueva cuenta</button>
+      </section>
+    </div>
+  );
+
+  return (
+    <div className="domain-view house-account" id="accounts-panel" aria-label="La cuenta de la casa">
+      <section className="house-card house-account-hero">
+        <button type="button" className="house-account-head" onClick={() => common && onOpenAccount(common.id)} disabled={!common} aria-haspopup="dialog">
+          <span className="house-eyebrow">{common ? `${common.name}${common.bankName ? ` · ${common.bankName}` : ""}` : "Cuenta común"}</span>
+          <strong>{m(view.commonBalanceMinor)}</strong>
+          <small>saldo hoy</small>
+        </button>
+        <div className="house-account-flow" role="img" aria-label={`En el ciclo entró ${m(inMinor)}${expected > 0 ? ` y faltan entrar ${m(expected)}` : ""}; salió ${m(outMinor)}.`}>
+          <span className="house-account-flow-row">
+            <span>Entró</span>
+            <span className="house-bar is-thick">
+              <i style={{ width: `${pct(inMinor, scale)}%`, background: "var(--color-data-income)" }} />
+              {expected > 0 && <i className="is-due" style={{ width: `${pct(expected, scale)}%` }} />}
+            </span>
+            <b>{m(inMinor)}</b>
+          </span>
+          <span className="house-account-flow-row">
+            <span>Salió</span>
+            <span className="house-bar is-thick"><i style={{ width: `${pct(outMinor, scale)}%`, background: "var(--color-data-outflow)" }} /></span>
+            <b>{m(outMinor)}</b>
+          </span>
+        </div>
+        <span className="house-legend">
+          <span><i style={{ background: "var(--color-data-income)" }} />Entró en el ciclo</span>
+          {expected > 0 && <span><i className="is-due" />Falta entrar {m(expected)}{due ? ` · abono ${dayMonthLabel(due)}` : ""}</span>}
+          <span><i style={{ background: "var(--color-data-outflow)" }} />Salió</span>
+        </span>
+        <div className="house-actions">
+          <button type="button" className="button-secondary" onClick={onOpenAportes}>Ver aportes</button>
+          {onMove && <button type="button" className="button-secondary" onClick={onMove} aria-haspopup="dialog">Mover dinero</button>}
+        </div>
+      </section>
+
+      <section className="house-section" aria-label="Movimientos de la cuenta">
+        <header className="house-section-head"><h2>Movimientos de la cuenta</h2><button type="button" className="panel-link" onClick={onOpenMovements}>Ver todos</button></header>
+        {recent.length ? (
+          <ul className="house-card house-list">
+            {recent.map((movement) => {
+              const incoming = movement.kind === "income" || (movement.kind === "transfer" && movement.to.kind === "account" && movement.to.id === common?.id);
+              const pocket = movement.kind === "expense" && movement.accountId === caja?.id;
+              // Un aporte es una transferencia desde el libro de quien lo puso.
+              const who = memberOf(members, movement.kind === "expense" ? movement.paidBy : movement.kind === "transfer" ? movement.from.profileId : undefined);
+              const category = movement.kind === "expense" ? categoryName.get(movement.categoryId) : undefined;
+              const label = movement.note?.trim() || (incoming ? "Ingreso a la cuenta" : category?.name ?? "Movimiento");
+              return (
+                <li key={movement.id} className="house-row is-static" style={personStyle(who?.tone)} title={who ? `${pocket ? "Pagó" : "Movió"} ${who.name}` : undefined}>
+                  {who ? <PersonDot member={who} /> : <span className="house-glyph" aria-hidden="true">{category?.emoji ?? (incoming ? "↘" : "↗")}</span>}
+                  <span className="house-row-name">{label}<small>{[dayMonthLabel(movement.date), pocket ? "de su bolsillo" : null, category?.name && category.name !== label ? category.name : null].filter(Boolean).join(" · ")}</small></span>
+                  <span className="house-row-figure"><strong className={incoming ? "is-in" : undefined}>{incoming ? "+" : "−"}{m(movement.amountMinor)}</strong></span>
+                </li>
+              );
+            })}
+          </ul>
+        ) : <p className="house-quiet">Todavía no hay movimientos en la cuenta.</p>}
+      </section>
+
+      {caja && (
+        <button type="button" className="house-card house-account-caja" onClick={() => onOpenAccount(caja.id)} aria-haspopup="dialog">
+          <span className="house-glyph" aria-hidden="true">👛</span>
+          <span className="house-row-name">{caja.name}<small>Lo que cada uno paga de su bolsillo pasa por aquí y se descuenta de su abono; siempre vuelve a cero.</small></span>
+          <span className="plan-group-chev" aria-hidden="true">›</span>
+        </button>
+      )}
+
+      <div className="house-budget-tools"><button type="button" className="text-button" onClick={onAddAccount} aria-haspopup="dialog">Agregar otra cuenta</button></div>
+    </div>
+  );
+}
