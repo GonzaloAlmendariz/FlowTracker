@@ -82,7 +82,6 @@ import {
   BAR_DESTINATIONS,
   DRAWER_DESTINATIONS,
   SHARED_BAR,
-  SHARED_DRAWER,
   SHARED_PROFILE_ROUTES,
   SHARED_HOME,
   SHARED_NAVIGATION,
@@ -928,7 +927,12 @@ export default function App() {
   ];
   const drawerGroups: { title?: string; items: DrawerItem[] }[] = isSharedProfile
     ? [
-      { items: SHARED_DRAWER.filter((id) => id !== "settings").map((id) => drawerRoute(id)) },
+      /* Con su dato debajo, como en el perfil personal: en la casa la lista
+         salía desnuda y Categorías pasaba de largo (Gonzalo, 2026-09-26). */
+      { title: "La casa", items: [
+        drawerRoute("cuentas", formatMoney(liquidBalancesByCurrency(doc, todayISO())[drawerBase] ?? 0, drawerBase), "resumen", "Cuenta común", IconBalance),
+        drawerRoute("categorias", `${plural(liveCount(doc.categoryGroups), "grupo", "grupos")} · ${plural(liveCount(doc.categories), "categoría", "categorías")}`, undefined, "Categorías", IconFilter)
+      ] },
       { title: "Tus datos", items: [exportItem, backupItem] }
     ]
     : [
