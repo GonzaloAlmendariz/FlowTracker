@@ -7346,13 +7346,17 @@ button.house-card:active { transform: scale(0.995); }
 .plan-upcoming-hit.is-on { fill: none; stroke: var(--color-ink-primary); stroke-width: 1.5; }
 .plan-upcoming-value { font: 700 10px var(--font-data); fill: #fff; }
 .plan-upcoming-value.is-neg { fill: var(--color-data-outflow); }
-.plan-month-row { width: 100%; display: grid; grid-template-columns: 44px minmax(0, 1fr) auto 14px; align-items: center; gap: var(--space-3); padding: var(--space-3) 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.plan-month-row { width: 100%; display: grid; grid-template-columns: var(--plan-month-cols); align-items: center; gap: var(--space-3); padding: var(--space-3) 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .plan-month-row b { font: 700 var(--text-body) var(--font-body); text-transform: capitalize; }
 .plan-month-row small { font: 600 var(--text-micro) var(--font-body); color: var(--color-ink-subtle); text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .plan-month-row strong { font: 700 var(--text-body) var(--font-data); font-variant-numeric: tabular-nums; }
 .plan-month-row strong.is-low { color: var(--color-status-warning); }
 .plan-month-row strong.is-neg { color: var(--color-data-outflow); }
-.plan-month-row > span { color: var(--color-ink-subtle); font-size: 20px; }
+.plan-month-row > .plan-month-chev { color: var(--color-ink-subtle); font-size: 20px; }
+.plan-month-table { --plan-month-cols: minmax(40px, 1fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.2fr) 14px; }
+.plan-month-head { display: grid; grid-template-columns: var(--plan-month-cols); gap: var(--space-3); padding: var(--space-3) 0 var(--space-2); border-bottom: 1px solid var(--color-line-subtle); font: 600 var(--text-micro) var(--font-body); color: var(--color-ink-subtle); text-transform: uppercase; letter-spacing: .04em; }
+.plan-month-head span:nth-child(n+2):nth-child(-n+4), .plan-month-row .plan-month-num, .plan-month-row strong { text-align: right; }
+.plan-month-num { font: 600 var(--text-note) var(--font-data); font-variant-numeric: tabular-nums; color: var(--color-ink-muted); }
 .plan-month-lines li { display: flex; justify-content: space-between; gap: var(--space-3); padding: var(--space-3) 0; font-weight: 600; }
 .plan-month-lines strong { font: 700 var(--text-body) var(--font-data); font-variant-numeric: tabular-nums; }
 .plan-month-lines strong.is-in { color: var(--color-status-success); }
@@ -7386,3 +7390,13 @@ button.house-card:active { transform: scale(0.995); }
 /* Leyendas centradas siempre (Gonzalo, 2026-09-26): bajo cada gráfico y cada
    barra, la leyenda va al centro, nunca pegada a un lado. */
 .house-legend, .chart-legendbar, .diverging-legend, .pressure-legend { justify-content: center; text-align: center; }
+.plan-month-table { padding: var(--space-1) var(--space-4); }
+.plan-month-table .house-list { padding: 0; }
+.plan-month-head span { display: inline-flex; align-items: center; justify-content: flex-end; gap: 5px; }
+.plan-month-head span:first-child { justify-content: flex-start; }
+.plan-month-head i { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+.plan-month-row { row-gap: 6px; }
+.plan-month-bar { grid-column: 1 / 5; display: flex; gap: 2px; height: 6px; border-radius: var(--radius-round); overflow: hidden; background: color-mix(in srgb, var(--color-ink-primary) 6%, transparent); }
+.plan-month-bar i { height: 100%; border-radius: 2px; }
+.plan-month-row strong:not(.is-low):not(.is-neg) { color: color-mix(in srgb, var(--color-data-income) 75%, var(--color-ink-primary)); }
+.plan-month-head span { white-space: nowrap; }
