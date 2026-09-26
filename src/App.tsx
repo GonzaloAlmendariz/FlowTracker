@@ -164,6 +164,7 @@ export default function App() {
   const tabMemory = useRef<Partial<Record<RouteId, string>>>({ [initialLocation.route]: initialLocation.subTab });
   const [dialogOpen, setDialogOpen] = useState(false);
   const [dialogType, setDialogType] = useState<MovementType>("expense");
+  const [dialogForHousehold, setDialogForHousehold] = useState(false);
   const [editing, setEditing] = useState<DisplayTx | null>(null);
   const [toast, setToast] = useState<ToastState | null>(null);
   useEffect(() => {
@@ -436,8 +437,27 @@ export default function App() {
   const openMovement = useCallback((type: MovementType = "expense") => {
     setToast(null);
     setEditing(null);
+    setDialogForHousehold(false);
     setDialogType(type);
     setDialogOpen(true);
+  }, []);
+
+  /* Desde el libro de la casa: el gasto que alguien pagó con plata suya se
+     registra en SU perfil (ADR-0009). Se cambia de perfil y se abre ahí el
+     gasto con «Sí, es de la casa» ya encendido. El diálogo se reabre en el
+     cuadro siguiente para que arranque de cero con los datos del otro libro. */
+  const recordHouseExpenseFromPersonal = useCallback((personalId: string) => {
+    setDialogOpen(false);
+    setEditing(null);
+    if (!store.switchProfile(personalId)) {
+      setToast({ message: store.getSnapshot().notice?.message ?? "No se pudo abrir tu perfil personal.", tone: "error" });
+      return;
+    }
+    window.requestAnimationFrame(() => {
+      setDialogForHousehold(true);
+      setDialogType("expense");
+      setDialogOpen(true);
+    });
   }, []);
 
   const editMovement = useCallback((transaction: DisplayTx) => {
@@ -856,6 +876,9 @@ export default function App() {
   /* Los espacios del panel: tu perfil personal y tus casas. Nunca el libro
      personal de otra persona de la casa (ver `data/ownership.ts`). */
   const deviceOwner = deviceOwnerId(snapshot.registry);
+  /* En el libro de la casa, el perfil personal de ESTE aparato si es miembro de
+     ella: es a donde se va a registrar un gasto de la casa pagado con plata propia. */
+  const houseMemberPersonalId = isSharedProfile && deviceOwner && (activeProfile?.linkedProfileIds ?? []).includes(deviceOwner) ? deviceOwner : undefined;
   const drawerSpaces = openableProfiles(snapshot.registry)
     .filter((profile) => profile.id === activeProfile?.id || profile.kind === "shared" || profile.id === deviceOwner)
     .map((profile) => ({ id: profile.id, name: profile.kind === "shared" ? "Casa" : (profile.name.trim() || "Personal"), active: profile.id === activeProfile?.id }));
@@ -948,7 +971,7 @@ export default function App() {
       <ExportSheet open={exportOpen} onClose={() => setExportOpen(false)} transactions={visibleTransactions} categories={categories} monthKey={monthKey} onMonth={setMonthKey} cycleStartDay={startDayOfMonth}
         onBackup={() => { setExportOpen(false); navigate("settings", "datos-respaldo"); }} />
       <CommandPalette open={cmdOpen} onOpenChange={handleCommandOpenChange} onNavigate={navigate} onAdd={openMovement} onSearch={openSearch} onExport={() => setExportOpen(true)} onOpenKit={() => { window.location.hash = "lab"; }} onUndo={snapshot.canUndo ? () => { undoLast(); } : undefined} />
-      <TransactionDialog open={dialogOpen} categories={categories} householdCategories={householdCategoryOptions} householdCategoryGroups={householdCategoryGroupOptions} categoryGroups={categoryGroups} accounts={accountOpts} cards={cardOpts} instruments={instrumentOpts} household={ownHousehold} initialType={dialogType} initialMovement={editing}
+      <TransactionDialog open={dialogOpen} categories={categories} householdCategories={householdCategoryOptions} householdCategoryGroups={householdCategoryGroupOptions} categoryGroups={categoryGroups} accounts={accountOpts} cards={cardOpts} instruments={instrumentOpts} household={ownHousehold} startForHousehold={dialogForHousehold} paidByMember={houseMemberPersonalId ? { houseName: activeProfileName, onRecordFromPersonal: () => recordHouseExpenseFromPersonal(houseMemberPersonalId) } : undefined} initialType={dialogType} initialMovement={editing}
         profileId={doc.profileId}
         onAttachPending={(files) => {
           /* El movimiento recién guardado es el primero del libro (`addMovement`
