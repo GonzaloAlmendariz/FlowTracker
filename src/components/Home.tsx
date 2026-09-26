@@ -15,7 +15,7 @@ import { categoryReading, debtReading, upcomingPayments, type CategoryReading, t
 import { ScopeChips, paymentBadge, scopeOptions } from "./HomeSummary";
 import { factOr, formatMoney } from "../data/money";
 import { dayMonthLabel } from "../data/format";
-import { financialMonthRange, todayISO } from "../data/dates";
+import { financialMonthKeyOf, financialMonthRange, todayISO } from "../data/dates";
 import type { ProfileDocument } from "../data/model";
 import type { DisplayCategory, DisplayTx } from "../state/display";
 import type { RouteId } from "../navigation";
@@ -83,7 +83,11 @@ export function Home({ lens, doc, spendDoc = doc, monthKey, transactions, catego
     : scopeKey.startsWith("account:") ? { accountId: scopeKey.slice(8) } : undefined;
   const scopeName = scope ? ("cardId" in scope ? doc.creditCards.find((c) => c.id === scope.cardId)?.name : doc.accounts.find((a) => a.id === scope.accountId)?.name) : undefined;
   const reading = useMemo(() => categoryReading(spendDoc, monthKey, kind, BASE, today, scope), [spendDoc, monthKey, kind, today, scopeKey]); // eslint-disable-line react-hooks/exhaustive-deps
-  const allPayments = useMemo(() => upcomingPayments(doc, today, 30), [doc, today]);
+  // Hasta el fin del ciclo mensual, no 30 días (2026-09-26).
+  const startDayOfCycle = doc.preferences.startDayOfMonth ?? 1;
+  const cycleEndDate = financialMonthRange(financialMonthKeyOf(today, startDayOfCycle), startDayOfCycle).endDate;
+  const horizonDays = Math.max(0, Math.round((Date.parse(`${cycleEndDate}T12:00:00`) - Date.parse(`${today}T12:00:00`)) / 86400000));
+  const allPayments = useMemo(() => upcomingPayments(doc, today, horizonDays), [doc, today, horizonDays]);
   const payments = !scope ? allPayments : allPayments.filter((p) => "cardId" in scope
     ? p.kind === "tarjeta" && p.sourceId === scope.cardId
     : p.kind === "recurrente" && doc.recurringRules.find((r) => r.id === p.sourceId)?.accountId === scope.accountId);
@@ -215,7 +219,7 @@ export function Home({ lens, doc, spendDoc = doc, monthKey, transactions, catego
             <div className="panel-body">
               {payments.length
                 ? <ul className="task-row-list">{payments.slice(0, 4).map((p) => <PaymentRow key={p.id} payment={p} badge={paymentBadge(doc, p)} onOpen={() => onPayment(p)} />)}</ul>
-                : <p className="home-task-note">Nada con fecha en los próximos 30 días.</p>}
+                : <p className="home-task-note">Nada con fecha hasta el {dayMonthLabel(cycleEndDate).replace(/\.$/, "")}.</p>}
             </div>
           </DomainPanel>
           {debt.byCurrency.length > 0
@@ -259,7 +263,7 @@ export function Home({ lens, doc, spendDoc = doc, monthKey, transactions, catego
       </DetailSheet>
 
       <DetailSheet open={paymentsOpen} title="Próximos pagos" onClose={() => setPaymentsOpen(false)}>
-        <p className="detail-conclusion">{paymentsConclusion(payments)}</p>
+        <p className="detail-conclusion">{paymentsConclusion(payments, dayMonthLabel(cycleEndDate))}</p>
         <ul className="task-row-list">{payments.map((p) => <PaymentRow key={p.id} payment={p} badge={paymentBadge(doc, p)} onOpen={() => { setPaymentsOpen(false); onPayment(p); }} />)}</ul>
       </DetailSheet>
     </div>
@@ -289,12 +293,12 @@ const rowConclusion = (row: CategoryReading["rows"][number], reading: CategoryRe
   return reading.kind === "income" ? `${name}: entraron ${amount} en este ciclo.` : `${name}: ${amount} en este ciclo, sin presupuesto.`;
 };
 
-const paymentsConclusion = (payments: UpcomingPayment[]): string => {
-  if (!payments.length) return "Nada con fecha en los próximos 30 días.";
+const paymentsConclusion = (payments: UpcomingPayment[], until: string): string => {
+  if (!payments.length) return `Nada con fecha hasta el ${until.replace(/\.$/, "")}.`;
   const late = payments.filter((p) => p.overdue || p.daysAway < 0).length;
   const byCurrency = new Map<string, number>();
   for (const p of payments) byCurrency.set(p.currency, (byCurrency.get(p.currency) ?? 0) + p.amountMinor);
   const totals = [...byCurrency.entries()].map(([c, m]) => formatMoney(m, c)).join(" y ");
-  return `${payments.length} ${payments.length === 1 ? "pago" : "pagos"} en 30 días por ${totals}${late ? `; ${late} ya ${late === 1 ? "venció" : "vencieron"}` : ""}.`;
+  return `${payments.length} ${payments.length === 1 ? "pago" : "pagos"} hasta el ${until} por ${totals}${late ? `; ${late} ya ${late === 1 ? "venció" : "vencieron"}` : ""}.`;
 };
 
