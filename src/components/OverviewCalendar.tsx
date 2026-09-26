@@ -6,7 +6,8 @@ import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent } f
 import { motion } from "motion/react";
 import { EASE_OUT, MOTION_DURATION, useMotionReduced } from "./Motion";
 import { cardViews } from "../state/views";
-import { factOr, NO_FIGURE } from "../data/money";
+import { confirmedRecurrenceDates } from "../data/selectors";
+import { factOr, formatMoney, NO_FIGURE } from "../data/money";
 import { currency, displayCategories, displayTransactions } from "../state/display";
 import { addDays, compareISO, datesInRange, dayInMonthOf, dayOfMonth, financialMonthToDate, isWithinRange, localNoon, monthKeyOf, todayISO } from "../data/dates";
 import { dayMonthLabel } from "../data/format";
@@ -43,7 +44,10 @@ const gridForRange = (startDate: string, _endDate: string): string[] => {
   return datesInRange(gridStart, addDays(gridStart, 41));
 };
 
-export function FinancialCalendar({ doc, monthKey, expanded = false }: { doc: ProfileDocument; monthKey: string; expanded?: boolean }) {
+/** Una fecha de otro libro o una expectativa: el abono a la casa, un gasto fijo. */
+export interface CalendarEvent { date: string; label: string; kind: "casa" | "fijo"; amountMinor?: number; currency?: string }
+
+export function FinancialCalendar({ doc, monthKey, expanded = false, events = [] }: { doc: ProfileDocument; monthKey: string; expanded?: boolean; events?: CalendarEvent[] }) {
   const today = todayISO();
   const period = financialMonthToDate(monthKey, doc.preferences.startDayOfMonth ?? 1, today);
   const defaultFocusDay = isWithinRange(today, period) ? today : period.startDate;
@@ -96,6 +100,20 @@ export function FinancialCalendar({ doc, monthKey, expanded = false }: { doc: Pr
     });
   });
 
+  /* Lo que el calendario callaba (Gonzalo, 2026-09-26): el abono a la casa y
+     los gastos fijos con día —Claude el 4—. Con palabras, como «Paga» y
+     «Cierra»: él pidió palabras y no puntos con leyenda (2026-09-22). */
+  const planned = new Map<string, CalendarEvent[]>();
+  const addPlanned = (event: CalendarEvent) => { if (isWithinRange(event.date, period)) planned.set(event.date, [...(planned.get(event.date) ?? []), event]); };
+  events.forEach(addPlanned);
+  doc.recurringRules.filter((rule) => rule.deletedAt == null && rule.type === "expense" && rule.dueDay && (rule.cadence ?? "monthly") === "monthly").forEach((rule) => {
+    const dates = calendarMonths.map((calendarMonth) => dayInMonthOf(`${calendarMonth}-01`, rule.dueDay!))
+      .filter((date) => !(rule.startDate && date < rule.startDate) && !rule.skippedDates?.includes(date));
+    // Lo ya registrado se ve como gasto del día; aquí sólo lo que falta.
+    const done = confirmedRecurrenceDates(doc, rule, dates);
+    dates.filter((date) => !done.has(date)).forEach((date) => addPlanned({ date, label: rule.label, kind: "fijo", amountMinor: rule.amountMinor, currency: rule.cardCurrency ?? doc.accounts.find((account) => account.id === rule.accountId)?.currency ?? "PEN" }));
+  });
+
   const grid = gridForRange(period.startDate, period.endDate);
   const inMonthDays = periodDates;
   const strongDays = [...spendByDay.entries()].filter(([, v]) => v >= strong && v > 0);
@@ -107,6 +125,7 @@ export function FinancialCalendar({ doc, monthKey, expanded = false }: { doc: Pr
   const inspectedBalance = inspectedIncome - inspectedSpend;
   const inspectedDue = due.get(inspectedDay) ?? [];
   const inspectedClosing = closing.get(inspectedDay) ?? [];
+  const inspectedPlanned = planned.get(inspectedDay) ?? [];
 
   const moveFocus = (iso: string, delta: number | "first" | "last") => {
     const current = inMonthDays.indexOf(iso);
@@ -139,6 +158,7 @@ export function FinancialCalendar({ doc, monthKey, expanded = false }: { doc: Pr
     if (incomeByDay.get(iso)) parts.push(`ingreso ${currency.format(incomeByDay.get(iso)!)}`);
     if (due.get(iso)) parts.push(`pago de ${due.get(iso)!.join(", ")}`);
     if (closing.get(iso)) parts.push(`cierre de facturación de ${closing.get(iso)!.join(", ")}`);
+    if (planned.get(iso)) parts.push(planned.get(iso)!.map((event) => event.kind === "casa" ? `abono a la casa` : `gasto fijo ${event.label}`).join(", "));
     if (iso === today) parts.push("hoy");
     return parts.join(", ");
   };
@@ -175,6 +195,9 @@ export function FinancialCalendar({ doc, monthKey, expanded = false }: { doc: Pr
                   además no decía cuáles. */}
               {inMonth && hasDue && (
                 <span className="ov-cal-event is-due" aria-hidden="true" style={{ ["--event-hue" as string]: cardColor.get(due.get(iso)![0]) ?? "var(--color-ink-muted)" } as CSSProperties}>Paga</span>
+              )}
+              {inMonth && planned.has(iso) && (
+                <span className={`ov-cal-event is-planned is-${planned.get(iso)![0].kind}`} aria-hidden="true">{planned.get(iso)![0].kind === "casa" ? "Casa" : "Fijo"}</span>
               )}
               {inMonth && hasClosing && (
                 <span className="ov-cal-event is-closing" aria-hidden="true" style={{ ["--event-hue" as string]: cardColor.get(closing.get(iso)![0]) ?? "var(--color-ink-muted)" } as CSSProperties}>Cierra</span>
@@ -239,6 +262,13 @@ export function FinancialCalendar({ doc, monthKey, expanded = false }: { doc: Pr
               <span className="ov-cal-ledger-status">Programado</span>
             </li>
           ))}
+          {inspectedPlanned.map((event) => (
+            <li key={`plan-${event.kind}-${event.label}`}>
+              <span className={`ov-cal-ledger-icon is-${event.kind}`}><IconCalendarGlyph kind={event.kind} /></span>
+              <span className="ov-cal-ledger-copy"><strong>{event.kind === "casa" ? "Abono a la casa" : event.label}</strong><small>{event.kind === "casa" ? "Tu parte del ciclo" : "Gasto fijo"}</small></span>
+              <span className="ov-cal-ledger-status">{event.amountMinor ? formatMoney(event.amountMinor, event.currency ?? "PEN") : "Programado"}</span>
+            </li>
+          ))}
           {inspectedClosing.map((cardName) => (
             <li key={`close-${cardName}`}>
               <span className="ov-cal-ledger-icon is-closing"><IconTransactions size={15} aria-hidden="true" /></span>
@@ -246,7 +276,7 @@ export function FinancialCalendar({ doc, monthKey, expanded = false }: { doc: Pr
               <span className="ov-cal-ledger-status">Cierra el estado</span>
             </li>
           ))}
-          {inspectedTransactions.length === 0 && inspectedDue.length === 0 && inspectedClosing.length === 0 && <li className="is-empty">Sin movimientos registrados.</li>}
+          {inspectedTransactions.length === 0 && inspectedDue.length === 0 && inspectedClosing.length === 0 && inspectedPlanned.length === 0 && <li className="is-empty">Sin movimientos registrados.</li>}
           {inspectedTransactions.length > 4 && <li className="is-more">+{inspectedTransactions.length - 4} movimientos más</li>}
         </ul>
 
@@ -269,8 +299,10 @@ export function FinancialCalendar({ doc, monthKey, expanded = false }: { doc: Pr
   );
 }
 
+const IconCalendarGlyph = ({ kind }: { kind: CalendarEvent["kind"] }) => <span aria-hidden="true">{kind === "casa" ? "🏡" : "🧾"}</span>;
+
 /** Exact professional calendar surface consumed by Inicio and reviewed in the Visual Kit. */
-export function FinancialCalendarInstrument({ doc, monthKey, movementCount }: { doc: ProfileDocument; monthKey: string; movementCount: number }) {
+export function FinancialCalendarInstrument({ doc, monthKey, movementCount, events }: { doc: ProfileDocument; monthKey: string; movementCount: number; events?: CalendarEvent[] }) {
   const period = financialMonthToDate(monthKey, doc.preferences.startDayOfMonth ?? 1);
   const activeDays = new Set(displayTransactions(doc).filter((movement) => isWithinRange(movement.date, period)).map((movement) => movement.date)).size;
   return (
@@ -279,7 +311,7 @@ export function FinancialCalendarInstrument({ doc, monthKey, movementCount }: { 
         <span className="financial-calendar-count">{movementCount} movimiento{movementCount === 1 ? "" : "s"} · {activeDays} día{activeDays === 1 ? "" : "s"} activo{activeDays === 1 ? "" : "s"}</span>
       </PanelHeading>
       <div className="financial-calendar-body">
-        <FinancialCalendar doc={doc} monthKey={monthKey} expanded />
+        <FinancialCalendar doc={doc} monthKey={monthKey} expanded events={events} />
       </div>
     </DomainPanel>
   );
