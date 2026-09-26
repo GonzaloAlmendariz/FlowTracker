@@ -743,33 +743,38 @@ export function SpendingDeviationChart({ values, labels, unit = "S/" }: { values
   );
 }
 
-// ——— Category share plus cumulative share on one honest percentage scale ———
-export function CategoryConcentrationChart({ shares, cumulative, labels, amountLabels, caption = "Concentración por categoría", itemLabel = "Categoría", description = "Participación y participación acumulada del gasto por categoría.", shareLabel = "Parte del gasto", cumulativeLabel = "Parte acumulada" }: { shares: number[]; cumulative: number[]; labels: string[]; amountLabels?: string[]; caption?: string; itemLabel?: string; description?: string; shareLabel?: string; cumulativeLabel?: string }) {
-  const data = shares.map((share, index) => ({ x: labels[index] ?? String(index + 1), [shareLabel]: share, [cumulativeLabel]: cumulative[index] ?? 0 }));
-  const [shareVisible, setShareVisible] = useState(true);
-  const [cumulativeVisible, setCumulativeVisible] = useState(true);
-  const animate = useChartMotion();
-  if (!data.length) return <Frame label="Concentración por categoría. Sin datos."><EmptyChart message="Registra gastos con categoría para construir la concentración." /></Frame>;
+// ——— Concentration as a ranked list (Gonzalo, 2026-09-26) ———
+/* Era un Pareto: barras grises, una línea acumulada encima y los nombres
+   inclinados, cortados («eudas y comis…»). «No me convence cómo está
+   planteado». Ahora es lo que la pregunta pide —¿dónde se va la plata?—
+   dicho como lista: una franja del 100 % con el color de cada uno, y debajo
+   una fila por categoría con su nombre entero, su monto, su parte y una
+   barra que se lee de un vistazo. Lo acumulado sigue en la frase de arriba
+   y en la tabla para lectores de pantalla. */
+export function CategoryConcentrationChart({ shares, cumulative, labels, amountLabels, colors, caption = "Concentración por categoría", itemLabel = "Categoría", description = "Participación del gasto por categoría, de mayor a menor." }: { shares: number[]; cumulative: number[]; labels: string[]; amountLabels?: string[]; colors?: Array<string | undefined>; caption?: string; itemLabel?: string; description?: string; shareLabel?: string; cumulativeLabel?: string }) {
+  if (!shares.length) return <Frame label="Concentración por categoría. Sin datos."><EmptyChart message="Registra gastos con categoría para construir la concentración." /></Frame>;
+  const top = Math.max(1, ...shares);
+  const isOther = (label: string) => /^Otr[oa]s/.test(label);
+  const colorAt = (index: number) => isOther(labels[index] ?? "") ? "var(--color-data-other)" : colors?.[index] ?? "var(--color-data-outflow)";
   return (
-    <Frame label={description} legend={<SeriesLegend aLabel={shareLabel} bLabel={cumulativeLabel} aClass="lg-share is-bar" bClass="lg-cumulative" aVisible={shareVisible} bVisible={cumulativeVisible} onToggleA={() => setShareVisible((visible) => !visible)} onToggleB={() => setCumulativeVisible((visible) => !visible)} />}>
-      <ResponsiveContainer width="100%" height={CHART_GEOMETRY.height}>
-        <RComposedChart data={data} margin={CHART_GEOMETRY.margin} accessibilityLayer>
-          <CartesianGrid vertical={false} stroke={GRID} />
-          {/* Todas las categorías con nombre, inclinadas: en el teléfono cada
-              barra tiene ~43 px y se escondía una de cada dos, cortadas a seis
-              letras («Vivien…», «Educac…»). El nombre entero sigue en el globo
-              y en la tabla. */}
-          <XAxis dataKey="x" tick={{ ...AXIS }} angle={-35} textAnchor="end" height={58} interval={0} tickLine={false} axisLine={{ stroke: GRID }} tickFormatter={(value) => {
-            const label = axisLabel(String(value));
-            return label.length > 15 ? `${label.slice(0, 14)}…` : label;
-          }} />
-          <YAxis tick={AXIS} tickLine={false} axisLine={false} width={CHART_GEOMETRY.axisWidth} domain={[0, 100]} ticks={[0, 25, 50, 75, 100]} tickFormatter={(value) => `${value}%`} />
-          <Tooltip content={<ChartTip unit="" suffix="%" />} cursor={{ fill: "color-mix(in srgb, var(--color-ink-primary) 5%, transparent)" }} />
-          <Bar maxBarSize={BAR_MAX} dataKey={shareLabel} name={shareLabel} fill="var(--color-data-other)" radius={BAR_RADIUS} hide={!shareVisible} isAnimationActive={animate} animationBegin={CHART_GEOMETRY.animationBeginMs} animationDuration={CHART_GEOMETRY.animationMs} />
-          <Line type="linear" dataKey={cumulativeLabel} name={cumulativeLabel} stroke="var(--color-data-inicio)" strokeWidth={CHART_GEOMETRY.seriesStroke} dot={{ r: 4, fill: "var(--color-data-inicio)", stroke: "var(--color-surface-paper)", strokeWidth: 2 }} activeDot={{ r: CHART_GEOMETRY.activeDotRadius }} hide={!cumulativeVisible} isAnimationActive={animate} animationBegin={CHART_GEOMETRY.animationBeginMs} animationDuration={CHART_GEOMETRY.animationMs} />
-        </RComposedChart>
-      </ResponsiveContainer>
-      <SrTable caption={caption} cols={[itemLabel, "Monto", "Parte", "Parte acumulada"]} rows={data.map((row, index) => [row.x, amountLabels?.[index] ?? "—", `${fmtValue(Number(row[shareLabel]))}%`, `${fmtValue(Number(row[cumulativeLabel]))}%`])} />
+    <Frame label={description}>
+      <div className="concentration">
+        <span className="concentration-strip" aria-hidden="true">
+          {shares.map((share, index) => <i key={index} style={{ flexGrow: Math.max(share, 0.5), background: colorAt(index) }} />)}
+        </span>
+        <ol className="concentration-list" aria-hidden="true">
+          {shares.map((share, index) => (
+            <li key={index} className={isOther(labels[index] ?? "") ? "is-other" : undefined}>
+              <span className="concentration-rank">{isOther(labels[index] ?? "") ? "·" : index + 1}</span>
+              <span className="concentration-name">{labels[index]}</span>
+              <span className="concentration-share">{share > 0 && share < 1 ? "<1" : Math.round(share)}%</span>
+              <span className="concentration-bar"><i style={{ width: `${(share / top) * 100}%`, background: colorAt(index) }} /></span>
+              {amountLabels?.[index] && <span className="concentration-amount">{amountLabels[index]}</span>}
+            </li>
+          ))}
+        </ol>
+      </div>
+      <SrTable caption={caption} cols={[itemLabel, "Monto", "Parte", "Parte acumulada"]} rows={shares.map((share, index) => [labels[index] ?? String(index + 1), amountLabels?.[index] ?? "—", `${fmtValue(share)}%`, `${fmtValue(cumulative[index] ?? 0)}%`])} />
     </Frame>
   );
 }
@@ -1031,53 +1036,31 @@ export function DonutKit({ segments, unit = "S/", label = "Composición" }: { se
    cada una con su nombre y su categoría, el monto al extremo, y una línea en
    el umbral de «9 de cada 10 compras cuestan esto o menos». */
 export interface TopPurchase { id: string; label: string; category: string; emoji?: string; date: string; dateLabel: string; amount: number }
-function TopPurchaseTip({ active, payload, unit }: { active?: boolean; payload?: Array<{ payload?: TopPurchase }>; unit: string }) {
-  const row = active ? payload?.[0]?.payload : undefined;
-  if (!row) return null;
-  return (
-    <div className="chart-tt">
-      <strong>{row.label}</strong>
-      <span className="chart-tt-row">{row.emoji ? `${row.emoji} ` : ""}{row.category}</span>
-      <span className="chart-tt-row">{row.dateLabel}</span>
-      <span className="chart-tt-row"><b>{unit} {fmtValue(row.amount)}</b></span>
-    </div>
-  );
-}
+/* Como la concentración (Gonzalo, 2026-09-26: «igual aquí»): una lista,
+   no un gráfico con ejes. El nombre entero, su categoría y su fecha, el
+   monto a la derecha y una barra proporcional a la compra más alta. La
+   marca fina en la barra es el umbral de «9 de cada 10 compras». */
 export function TopPurchasesChart({ items, threshold, unit = "S/" }: { items: TopPurchase[]; threshold?: number; unit?: string }) {
-  const animate = useChartMotion();
   if (!items.length) return <Frame label="Compras de mayor monto. Sin compras."><EmptyChart message="Aún no hay compras registradas en este ciclo." /></Frame>;
-  const axis = financialAxis([...items.map((item) => item.amount), threshold ?? 0]);
-  const rowHeight = 46;
-  const clip = (text: string, max: number) => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
-  const NameTick = ({ x, y, payload }: { x?: number | string; y?: number | string; payload?: { value?: string } }) => {
-    const row = items.find((item) => item.id === payload?.value);
-    if (!row) return null;
-    return (
-      <g transform={`translate(${Number(x)},${Number(y)})`}>
-        <text x={-8} y={-3} textAnchor="end" fill="var(--color-ink-primary)" fontFamily="var(--font-body)" fontSize={12} fontWeight={600}>{clip(row.label, 18)}</text>
-        <text x={-8} y={12} textAnchor="end" fill="var(--color-ink-muted)" fontFamily="var(--font-body)" fontSize={11}>{clip(`${row.emoji ? `${row.emoji} ` : ""}${row.category}`, 20)}</text>
-      </g>
-    );
-  };
+  const top = Math.max(...items.map((item) => item.amount), 1);
+  const mark = threshold != null && threshold > 0 && threshold < items[0].amount ? (threshold / top) * 100 : null;
   return (
-    <Frame label="Las compras de mayor monto del ciclo, con su categoría y el umbral de 9 de cada 10 compras.">
-      <ResponsiveContainer width="100%" height={items.length * rowHeight + 44}>
-        <RBarChart data={items} layout="vertical" margin={{ top: 18, right: 92, bottom: 4, left: 0 }} barCategoryGap={12} accessibilityLayer>
-          <CartesianGrid horizontal={false} stroke={GRID} />
-          <XAxis type="number" tick={AXIS} tickLine={false} axisLine={{ stroke: GRID }} domain={axis.domain} ticks={axis.ticks} allowDataOverflow tickFormatter={(value) => fmtAxis(Number(value))} />
-          <YAxis type="category" dataKey="id" width={136} tickLine={false} axisLine={false} interval={0} tick={<NameTick />} />
-          <Tooltip content={<TopPurchaseTip unit={unit} />} cursor={{ fill: "color-mix(in srgb, var(--color-ink-primary) 5%, transparent)" }} />
-          {/* El umbral sólo dice algo si queda POR DEBAJO de la compra más alta:
-              si coincide con ella, la línea tapa la barra y no separa nada. */}
-          {threshold != null && threshold > 0 && threshold < items[0].amount && (
-            <ReferenceLine x={threshold} stroke="var(--color-data-inicio)" strokeWidth={2}
-              label={{ value: "9 de cada 10", position: "top", fill: "var(--color-ink-secondary)", fontSize: 11, fontFamily: "var(--font-data)" }} />
-          )}
-          <Bar dataKey="amount" name="Compra" fill="var(--color-data-outflow)" radius={[0, 4, 4, 0]} maxBarSize={BAR_MAX} isAnimationActive={animate} animationBegin={CHART_GEOMETRY.animationBeginMs} animationDuration={CHART_GEOMETRY.animationMs}>
-            <LabelList dataKey="amount" position="right" offset={8} fill="var(--color-ink-secondary)" fontSize={12} fontFamily="var(--font-data)" formatter={(value: unknown) => `${unit} ${fmtValue(Number(value))}`} />
-          </Bar>
-        </RBarChart>
-      </ResponsiveContainer>
+    <Frame label="Las compras de mayor monto del ciclo, con su categoría y su fecha.">
+      <ol className="concentration-list top-purchases" aria-hidden="true">
+        {items.map((item, index) => (
+          <li key={item.id}>
+            <span className="concentration-rank">{index + 1}</span>
+            <span className="concentration-name">{item.label}</span>
+            <span className="concentration-share">{unit} {fmtValue(item.amount)}</span>
+            <span className="concentration-bar">
+              <i style={{ width: `${(item.amount / top) * 100}%`, background: "var(--color-data-outflow)" }} />
+              {mark != null && <b className="concentration-mark" style={{ left: `${mark}%` }} title="9 de cada 10 compras cuestan esto o menos" />}
+            </span>
+            <span className="concentration-amount">{item.emoji ? `${item.emoji} ` : ""}{item.category} · {item.dateLabel}</span>
+          </li>
+        ))}
+      </ol>
+      {mark != null && <p className="concentration-legend"><b aria-hidden="true" /> 9 de cada 10 compras del ciclo cuestan {unit} {fmtValue(threshold!)} o menos</p>}
       <SrTable caption="Compras de mayor monto" cols={["Compra", "Categoría", "Fecha", "Monto"]} rows={items.map((item) => [item.label, item.category, item.dateLabel, `${unit} ${fmtValue(item.amount)}`])} />
     </Frame>
   );

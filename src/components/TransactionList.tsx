@@ -1,9 +1,10 @@
 import { Fragment, useState, type CSSProperties } from "react";
-import { IconAdd, IconDelete, IconEdit, IconHousingCategory, IconIncomeCategory, IconNoResults, IconRecurring, IconTransactions, IconVariable } from "../visual-kit/icons";
+import { IconAdd, IconDelete, IconEdit, IconHousingCategory, IconOpen, IconIncomeCategory, IconNoResults, IconRecurring, IconTransactions, IconVariable } from "../visual-kit/icons";
 import { dateLabel, type DisplayCategory, type DisplayTx } from "../state/display";
 import { formatMoney } from "../data/money";
 import { InlineDeleteConfirmation } from "./InlineDeleteConfirmation";
-import { withDate } from "../data/format";
+import { dayMonthLabel, withDate } from "../data/format";
+import { DetailSheet } from "./TaskPrimitives";
 
 interface TransactionListProps {
   transactions: DisplayTx[];
@@ -39,6 +40,13 @@ const EMPTY_STATE_ICONS = {
 export function TransactionList({ transactions, categories, emptyAction, emptyLabel, emptyDetail, emptyKind = "movements", emptyActionLabel = "Añadir movimiento", showDate = true, onEdit, onDelete, selectedIds, onToggleSelect, attachedIds, people }: TransactionListProps) {
   const selecting = Boolean(onToggleSelect);
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
+  /* Una fila que no se edita desde aquí —la pierna de un gasto de la casa—
+     se abre en su propia hoja al tocarla, y ahí está «Retirar». El tacho ya
+     no queda suelto bajo la fila (Gonzalo, 2026-09-26: «¿no debería estar
+     sólo cuando quiero borrar?»). */
+  const [viewingId, setViewingId] = useState<string | null>(null);
+  const [confirmingView, setConfirmingView] = useState(false);
+  const viewing = transactions.find((transaction) => transaction.id === viewingId);
   const cancelDelete = (id: string) => {
     setPendingDeleteId(null);
     window.requestAnimationFrame(() => document.getElementById(`delete-${id}`)?.focus());
@@ -184,6 +192,7 @@ export function TransactionList({ transactions, categories, emptyAction, emptyLa
               {actionable && !selecting && (
                 <div className="transaction-actions" role="group" aria-label={`Acciones para ${transaction.description}`}>
                   {canEdit && <button id={`edit-${transaction.id}`} className="row-action" onClick={() => onEdit?.(transaction)} aria-label={`Editar ${transaction.description}`}><IconEdit /></button>}
+                  {!canEdit && canDelete && <button id={`view-${transaction.id}`} className="row-action" onClick={() => { setConfirmingView(false); setViewingId(transaction.id); }} aria-label={`Ver ${transaction.description}`} aria-haspopup="dialog"><IconOpen /></button>}
                   {canDelete && <button id={`delete-${transaction.id}`} className="row-action danger" onClick={() => setPendingDeleteId(pendingDelete ? null : transaction.id)} aria-label={`Eliminar ${transaction.description}`} aria-expanded={pendingDelete}><IconDelete /></button>}
                 </div>
               )}
@@ -206,6 +215,23 @@ export function TransactionList({ transactions, categories, emptyAction, emptyLa
           </div>
         );
       })}
+      <DetailSheet open={Boolean(viewing)} title={viewing?.description ?? ""} onClose={() => setViewingId(null)}>
+        {viewing && (
+          <div className="panel-form house-detail tx-detail">
+            <p className="tx-detail-amount"><strong className={`signed-amount ${viewing.type === "income" || viewing.refund ? "income" : "expense"}`}>{viewing.type === "income" || viewing.refund ? "+" : "−"}{formatMoney(Math.round(viewing.amount * 100), viewing.currency).replace("-", "")}</strong><span>{dayMonthLabel(viewing.date)}</span></p>
+            <dl className="tx-detail-facts">
+              {viewing.householdLabel && <div><dt>Categoría de la casa</dt><dd>{viewing.householdLabel}</dd></div>}
+              {viewing.paymentLabel && <div><dt>Salió de</dt><dd>{viewing.paymentLabel}</dd></div>}
+            </dl>
+            <p className="tx-detail-note">Es tu registro de un gasto de la casa: se corrige desde el libro de la casa.</p>
+            {confirmingView
+              ? <InlineDeleteConfirmation ariaLabel={`Confirmar eliminación de ${viewing.description}`} title="¿Retirar este gasto de la casa?"
+                  detail="Se retira de tu libro y del de la casa a la vez: es un solo hecho." confirmLabel="Retirar"
+                  onCancel={() => setConfirmingView(false)} onConfirm={() => { if (onDelete?.(viewing.id)) setViewingId(null); }} />
+              : <button id={`delete-${viewing.id}`} type="button" className="button-secondary" onClick={() => setConfirmingView(true)}>Retirar este gasto</button>}
+          </div>
+        )}
+      </DetailSheet>
     </div>
   );
 }

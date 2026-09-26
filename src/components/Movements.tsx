@@ -11,7 +11,7 @@ import { formatMoney } from "../data/money";
 import { compareISO } from "../data/dates";
 import { Select } from "./Select";
 import { DateField } from "./DateField";
-import type { DisplayCategory, DisplayTx } from "../state/display";
+import type { DisplayCategory, DisplayCategoryGroup, DisplayTx } from "../state/display";
 import { DomainPanel, PanelHeading } from "./ProductPrimitives";
 import { FlowSearch } from "./FlowSearch";
 import { TransactionList } from "./TransactionList";
@@ -37,7 +37,7 @@ const parseAmount = (value: string): number | null => {
   return value.trim() !== "" && Number.isFinite(n) && n >= 0 ? n : null;
 };
 
-export function MovementsView({ tab, transactions, allTransactions, categories, onAdd, onEdit, onDelete, onBulkRecategorize, onBulkDelete, onBulkTag, attachedIds, searchRequest = 0, shared = false, people }: {
+export function MovementsView({ tab, transactions, allTransactions, categories, categoryGroups = [], onAdd, onEdit, onDelete, onBulkRecategorize, onBulkDelete, onBulkTag, attachedIds, searchRequest = 0, shared = false, people }: {
   tab: string;
   /** En la casa: quién es quién, para decir quién pagó cada gasto. */
   people?: ReadonlyMap<string, string>;
@@ -46,6 +46,8 @@ export function MovementsView({ tab, transactions, allTransactions, categories, 
   /** Todo el libro, para buscar fuera del ciclo. Sin él, sólo se busca en el ciclo. */
   allTransactions?: DisplayTx[];
   categories: DisplayCategory[];
+  /** Los grupos: se filtra por un grupo entero o por una de sus categorías. */
+  categoryGroups?: DisplayCategoryGroup[];
   onAdd: (type: "income" | "expense") => void;
   onEdit: (tx: DisplayTx) => void;
   onDelete: (id: string) => boolean;
@@ -97,9 +99,14 @@ export function MovementsView({ tab, transactions, allTransactions, categories, 
 
   const visible = useMemo(() => {
     const names = new Map(categories.map((c) => [c.id, c.name]));
+    const groupOfCategory = new Map(categories.map((c) => [c.id, c.groupId]));
     return ofType.filter((tx) => {
       if (source && tx.paymentLabel !== source) return false;
-      if (categoryFilter && tx.categoryId !== categoryFilter && !tx.splits?.some((part) => part.categoryId === categoryFilter)) return false;
+      if (categoryFilter) {
+        // «g:<id>» es el grupo entero: cualquier categoría suya, también en un reparto.
+        const matches = (id: string) => categoryFilter.startsWith("g:") ? groupOfCategory.get(id) === categoryFilter.slice(2) : id === categoryFilter;
+        if (!matches(tx.categoryId) && !tx.splits?.some((part) => matches(part.categoryId))) return false;
+      }
       if (min != null && tx.amount < min) return false;
       if (max != null && tx.amount > max) return false;
       if (fromDate && compareISO(tx.date, fromDate) < 0) return false;
@@ -122,6 +129,28 @@ export function MovementsView({ tab, transactions, allTransactions, categories, 
     { value: "all", label: "Todas las categorías" },
     ...categories.filter((c) => (tab === "ingresos" ? c.isIncome : tab === "gastos" ? !c.isIncome : true)).map((c) => ({ value: c.id, label: c.emoji ? `${c.emoji} ${c.name}` : c.name }))
   ], [categories, tab]);
+  /* Por GRUPO (maqueta v2): el mismo mapa que Plan. Cada grupo ofrece «todo el
+     grupo» y luego sus categorías; las fuentes de ingreso van aparte. */
+  const categorySelectGroups = useMemo(() => {
+    if (!categoryGroups.length) return undefined;
+    const label = (c: { emoji?: string; name: string }) => c.emoji ? `${c.emoji} ${c.name}` : c.name;
+    // Casa al final, como en Plan y Categorías.
+    const ordered = [...categoryGroups].sort((a, b) => Number(a.id === "pg-casa") - Number(b.id === "pg-casa"));
+    const expenses = tab === "ingresos" ? [] : ordered.map((group) => ({
+      label: label(group),
+      options: [{ value: `g:${group.id}`, label: `Todo ${group.name}` },
+        ...categories.filter((c) => !c.isIncome && c.groupId === group.id).map((c) => ({ value: c.id, label: label(c) }))]
+    })).filter((group) => group.options.length > 1);
+    const known = new Set(categoryGroups.map((group) => group.id));
+    const loose = tab === "ingresos" ? [] : categories.filter((c) => !c.isIncome && (!c.groupId || !known.has(c.groupId)));
+    const sources = tab === "gastos" ? [] : categories.filter((c) => c.isIncome);
+    return [
+      { label: "Todo", options: [{ value: "all", label: "Todas las categorías" }] },
+      ...expenses,
+      ...(loose.length ? [{ label: "Sin grupo", options: loose.map((c) => ({ value: c.id, label: label(c) })) }] : []),
+      ...(sources.length ? [{ label: "Ingresos", options: sources.map((c) => ({ value: c.id, label: label(c) })) }] : [])
+    ];
+  }, [categories, categoryGroups, tab]);
   /* Lo elegido que ya no se ve (otro filtro, otro alcance) deja de estar
      elegido: una acción masiva nunca toca filas que la pantalla no muestra. */
   useEffect(() => {
@@ -193,7 +222,7 @@ export function MovementsView({ tab, transactions, allTransactions, categories, 
             <div id={`${filterId}-filters`} className="movement-filters" role="group" aria-label="Filtros de movimientos">
               <label className="field">
                 <span>Categoría</span>
-                <Select value={categoryFilter || "all"} onChange={(value) => setCategoryFilter(value === "all" ? "" : value)} ariaLabel="Categoría" options={categoryOptions} />
+                <Select value={categoryFilter || "all"} onChange={(value) => setCategoryFilter(value === "all" ? "" : value)} ariaLabel="Categoría" options={categoryOptions} groups={categorySelectGroups} />
               </label>
               {(tagOptions.length > 0 || tagFilter) && (
                 <label className="field">

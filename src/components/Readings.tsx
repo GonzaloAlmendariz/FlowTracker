@@ -265,13 +265,15 @@ function ConcentrationReading({ ctx }: { ctx: ReadingContext }) {
   const m = money(ctx);
   const rows = categoryConcentration(ctx.doc, ctx.monthKey, 6, ctx.cur);
   const names = new Map(ctx.categories.map((c) => [c.id, c.name]));
+  const colors = new Map(ctx.categories.map((c) => [c.id, c.color]));
   const named = rows.filter((r) => r.categoryId !== "__other__").length;
   const k = Math.min(3, named);
   return (
     <ChartPanel title="Concentración del gasto" conclusion={!k ? "Sin gasto en 6 ciclos." : k === rows.length ? `Todo tu gasto de 6 ciclos está en ${k === 1 ? "una categoría" : `${k} categorías`}.` : `${k === 1 ? "Tu primera categoría suma" : `Tus ${k} primeras categorías suman`} el ${pct(rows[k - 1].cumulativePercent)} del gasto de 6 ciclos.`}
-      note="La línea suma la participación de izquierda a derecha. «Otros» agrupa el resto.">
+      note="De mayor a menor. «Otros» agrupa el resto.">
       <CategoryConcentrationChart shares={rows.map((r) => r.sharePercent)} cumulative={rows.map((r) => r.cumulativePercent)}
-        labels={rows.map((r) => r.categoryId === "__other__" ? "Otros" : names.get(r.categoryId) ?? "Categoría")} amountLabels={rows.map((r) => m(r.amountMinor))} />
+        labels={rows.map((r) => r.categoryId === "__other__" ? "Otros" : names.get(r.categoryId) ?? "Categoría")} amountLabels={rows.map((r) => m(r.amountMinor))}
+        colors={rows.map((r) => colors.get(r.categoryId))} />
     </ChartPanel>
   );
 }
@@ -390,14 +392,19 @@ function PurchaseReadings({ ctx }: { ctx: ReadingContext }) {
         <BarDuo unit={ctx.unit} a={rows.map((r) => obs(r, r.averagePurchaseMinor / 100))} b={rows.map((r) => obs(r, r.medianPurchaseMinor / 100))} labels={labels} aLabel="Promedio" bLabel="Mediana"
           aColor="var(--color-data-outflow)" bColor="var(--color-data-inicio)" aClass="lg-weekly-expense" bClass="lg-plan" />
       </ChartPanel>
-      <ChartPanel title="Compras y devoluciones" conclusion={refunds > 0 ? `Se registraron devoluciones por ${m(refunds)} en ${cyclesLabel(rows.length)}.` : `No registraste devoluciones en ${cyclesLabel(rows.length)}.`}>
-        <BarDuo unit={ctx.unit} a={rows.map((r) => obs(r, r.grossPurchaseMinor / 100))} b={rows.map((r) => obs(r, r.refundMinor / 100))} labels={labels} aLabel="Compras" bLabel="Devuelto"
-          aColor="var(--color-data-outflow)" bColor="var(--color-data-income)" aClass="lg-weekly-expense" bClass="lg-weekly-income" />
-      </ChartPanel>
+      {/* Sólo con devoluciones registradas (Gonzalo, 2026-09-26: «no devuelvo
+          muchas cosas»): sin ellas el gráfico repetía las compras junto a una
+          serie vacía. No se retira: aparece el ciclo en que haya una. */}
+      {refunds > 0 && (
+        <ChartPanel title="Compras y devoluciones" conclusion={`Se registraron devoluciones por ${m(refunds)} en ${cyclesLabel(rows.length)}.`}>
+          <BarDuo unit={ctx.unit} a={rows.map((r) => obs(r, r.grossPurchaseMinor / 100))} b={rows.map((r) => obs(r, r.refundMinor / 100))} labels={labels} aLabel="Compras" bLabel="Devuelto"
+            aColor="var(--color-data-outflow)" bColor="var(--color-data-income)" aClass="lg-weekly-expense" bClass="lg-weekly-income" />
+        </ChartPanel>
+      )}
       <ChartPanel title="Compras de mayor monto" conclusion={topPurchases.length === 0 ? "Aún no hay compras registradas en este ciclo."
           : topPurchases.length === 1 ? `En ${cycleName(ctx.monthKey)} hubo una sola compra: ${topPurchases[0].label}, ${m(Math.round(topPurchases[0].amount * 100))}.`
           : `La compra más alta del ciclo de ${monthName(ctx.monthKey)} fue ${topPurchases[0].label} (${topPurchases[0].category}), ${m(Math.round(topPurchases[0].amount * 100))}.${purchasesInCycle.length >= 3 && p90Minor < Math.round(topPurchases[0].amount * 100) ? ` 9 de cada 10 compras costaron ${m(p90Minor)} o menos.` : ""}`}
-        note="Las cinco compras más altas del ciclo; pasa el dedo o el cursor por una barra para ver su categoría y su fecha.">
+        note="Las cinco compras más altas del ciclo, de mayor a menor.">
         <TopPurchasesChart unit={ctx.unit} items={topPurchases} threshold={purchasesInCycle.length >= 3 ? p90Minor / 100 : undefined} />
       </ChartPanel>
     </>
@@ -421,6 +428,7 @@ function IncomeReadings({ ctx }: { ctx: ReadingContext }) {
       <ChartPanel title="Ingresos por fuente" conclusion={topSource ? `${sourceName.get(topSource.sourceId) ?? "Tu fuente principal"} aporta el ${pct(topSource.sharePercent)} de tus ingresos de ${cyclesLabel(structure.length)}.` : "Aún no hay ingresos registrados."}>
         <CategoryConcentrationChart shares={sources.map((s) => s.sharePercent)} cumulative={sources.map((s) => s.cumulativePercent)}
           labels={sources.map((s) => s.sourceId === "__other__" ? "Otros" : sourceName.get(s.sourceId) ?? "Fuente")} amountLabels={sources.map((s) => m(s.amountMinor))}
+          colors={sources.map(() => "var(--color-data-income)")}
           caption="Concentración por fuente de ingreso" itemLabel="Fuente" description="Participación y participación acumulada del ingreso por fuente." shareLabel="Parte del ingreso" />
       </ChartPanel>
       <ChartPanel title="Ingresos habituales y extraordinarios" conclusion={habitual + extra > 0 ? `En ${cyclesLabel(structure.length)}, el ${pct((habitual / (habitual + extra)) * 100)} de tus ingresos fue habitual.` : "Aún no hay ingresos registrados."}
