@@ -7557,3 +7557,16 @@ button.house-card:active { transform: scale(0.995); }
    (Gonzalo, 2026-09-26). Aire arriba y abajo, compensado con el margen. */
 .movement-chips { padding-block: 3px; margin-block: calc(var(--space-3) - 3px); }
 .movement-scope .movement-chips { margin: -3px 0; }
+
+/* Casa › Ciclo con color y gráfico (2026-09-26). */
+.house-spend-chart { display: grid; gap: var(--space-3); padding: var(--space-4) var(--space-5) var(--space-4); }
+.house-spend-chart .house-section-head { padding: 0; margin: 0; }
+.house-spend-line { fill: none; stroke: var(--color-data-housing); stroke-width: 2.4; stroke-linejoin: round; }
+.house-spend-line.is-ahead { stroke-dasharray: 5 4; opacity: .8; }
+.house-spend-target { stroke: var(--color-ink-muted); stroke-width: 1.2; stroke-dasharray: 3 3; }
+.house-spend-target-label { font: 700 9px var(--font-body); fill: var(--color-ink-muted); letter-spacing: .02em; }
+.house-spend-chart .house-legend { justify-content: center; }
+.house-legend i.is-ring { background: transparent; border: 2px solid var(--color-data-housing); border-radius: 50%; }
+.house-legend i.is-dash { background: repeating-linear-gradient(90deg, var(--color-ink-muted) 0 3px, transparent 3px 5px); height: 2px; border-radius: 0; }
+.house-row[style*="--partida"] .house-glyph { background: color-mix(in srgb, var(--partida) 22%, var(--color-surface-paper)); }
+.house-row[style*="--partida"] .house-bar > i.is-left { background: var(--partida); }
