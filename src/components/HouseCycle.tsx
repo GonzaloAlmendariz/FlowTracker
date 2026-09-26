@@ -161,6 +161,8 @@ export function HouseCycleHome({ doc, view, members, onOpenBudget, onOpenAportes
           events={timelineEvents} label={`Ciclo del ${financialMonthLabel(view.cycle, doc.preferences.startDayOfMonth ?? 1)}`} />
       </section>
 
+      {partidas.length > 0 && <NeedCard view={view} members={members} partidas={partidas} cycleName={monthLabelLong(view.cycle).split(" ")[0]} />}
+
       <AbonoCard view={view} members={members} onOpen={onOpenAportes} onSetup={onOpenBudget} />
 
       {partidas.length === 0 && view.plan.unplanned.length === 0 ? (
@@ -909,5 +911,51 @@ export function HouseCajaDetail({ doc, cajaId, view, members }: { doc: ProfileDo
         </ul>
       ) : <p className="house-quiet">Nadie ha pagado nada de su bolsillo todavía.</p>}
     </div>
+  );
+}
+
+/* Cuánto necesita la casa este ciclo (Gonzalo, 2026-09-26: «no se entiende
+ * cuánto es el presupuesto de la casa este mes, no está clara la totalidad»).
+ * El total va primero, partido en lo que se va gastando, lo que tiene fecha y
+ * las cuotas —los mismos colores que sus secciones—, con lo ya gastado lleno y
+ * lo pendiente rayado; debajo, cómo se cubre: la parte de cada uno. */
+const KIND_COLOR: Record<Partida["kind"], string> = { bolsa: "var(--color-data-food)", fecha: "var(--color-data-housing)", cuota: "var(--color-data-transport)" };
+function NeedCard({ view, members, partidas, cycleName }: { view: HouseCycle; members: HouseMember[]; partidas: Partida[]; cycleName: string }) {
+  const m = (minor: number) => money(minor, view.currency);
+  const byKind = KIND_ORDER.map((kind) => {
+    const rows = partidas.filter((partida) => partida.kind === kind);
+    return { kind, planned: rows.reduce((sum, partida) => sum + partida.plannedMinor, 0), spent: rows.reduce((sum, partida) => sum + Math.min(partida.spentMinor, partida.plannedMinor), 0) };
+  }).filter((entry) => entry.planned > 0);
+  const total = byKind.reduce((sum, entry) => sum + entry.planned, 0) + view.unplannedMinor;
+  const spent = byKind.reduce((sum, entry) => sum + entry.spent, 0) + view.unplannedMinor;
+  if (total <= 0) return null;
+  return (
+    <section className="house-card house-need" aria-label={`La casa necesita ${m(total)} en ${cycleName}`}>
+      <span className="house-eyebrow">La casa necesita en {cycleName}</span>
+      <div className="house-need-figure"><strong>{m(total)}</strong><span className="house-chip">{m(spent)} ya gastado</span></div>
+      <span className="house-need-bar" role="img" aria-label={byKind.map((entry) => `${KIND_LABEL[entry.kind]} ${m(entry.planned)}, gastado ${m(entry.spent)}`).join("; ")}>
+        {byKind.map((entry) => (
+          <span key={entry.kind} className="house-need-seg" style={{ flexGrow: entry.planned, ["--seg" as string]: KIND_COLOR[entry.kind] } as CSSProperties}>
+            <i style={{ width: `${pct(entry.spent, entry.planned)}%` }} />
+          </span>
+        ))}
+        {view.unplannedMinor > 0 && <span className="house-need-seg is-other" style={{ flexGrow: view.unplannedMinor, ["--seg" as string]: "var(--color-data-other)" } as CSSProperties}><i style={{ width: "100%" }} /></span>}
+      </span>
+      <span className="house-legend">
+        {byKind.map((entry) => <span key={entry.kind}><i style={{ background: KIND_COLOR[entry.kind] }} />{KIND_LABEL[entry.kind]} {m(entry.planned)}</span>)}
+        {view.unplannedMinor > 0 && <span><i style={{ background: "var(--color-data-other)" }} />Otros {m(view.unplannedMinor)}</span>}
+      </span>
+      {view.members.length > 0 && (
+        <div className="house-need-split">
+          <span className="house-eyebrow">Se cubre con</span>
+          <span className="house-need-people">
+            {view.members.map((row) => {
+              const member = memberOf(members, row.profileId);
+              return <span key={row.profileId} className="house-chip" style={personStyle(member?.tone)}><PersonDot member={member} small /> {member?.name ?? "Integrante"} <b>{m(row.shareMinor)}</b></span>;
+            })}
+          </span>
+        </div>
+      )}
+    </section>
   );
 }
