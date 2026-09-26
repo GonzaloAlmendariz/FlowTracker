@@ -481,13 +481,20 @@ try {
       && (!recurrentes.hayBotonDeRegistro || /tuyo|registra/i.test(recurrentes.detalle)),
     recurrentes);
 
-  const taxonomia = await leerTaxonomia("gastos/categorias", ".category-plan-row.taxonomy-row");
-  const mascota = taxonomia.filas.find((f) => f.nombre === "Mascota")?.dice;
-  const fuentes = await leerTaxonomia("ingresos/categorias", ".source-editor-row");
+  /* Categorías (2026-09-26): la categoría es una ficha de su grupo; su hoja
+     dice cuántos movimientos la usan antes de renombrarla o retirarla. */
+  const fuentes = await leerTaxonomia("categorias", ".source-editor-row");
+  // Un cambio de hash no cierra el diálogo que dejó abierto la prueba anterior.
+  await page.reload({ waitUntil: "networkidle" });
+  await page.locator(".category-board-chips .house-chip").filter({ hasText: /(^|\s)Mascota$/ }).first().click();
+  const hojaMascota = page.getByRole("dialog", { name: "Mascota" });
+  const mascota = await hojaMascota.locator(".category-usage").textContent({ timeout: 4_000 }).then((t) => t?.trim(), () => undefined);
+  await page.keyboard.press("Escape");
+  await sinDialogo();
   const declaraUso = (t) => t.filas.length > 0 && t.distintos > 1 && t.filas.every((f) => f.dice && /movimiento|Sin movimientos/.test(f.dice));
   record("taxonomy-row-declares-usage",
-    mascota === "1 movimiento" && declaraUso(taxonomia) && declaraUso(fuentes),
-    { mascota, gastos: { filas: taxonomia.filas.length, distintos: taxonomia.distintos }, ingresos: { filas: fuentes.filas.length, distintos: fuentes.distintos, muestra: fuentes.filas.slice(0, 3) } });
+    mascota === "1 movimiento" && declaraUso(fuentes),
+    { mascota, ingresos: { filas: fuentes.filas.length, distintos: fuentes.distintos, muestra: fuentes.filas.slice(0, 3) } });
 
   /* Y la casilla que CUENTA algo nombra lo que contó, en vez de listar
      ejemplos inventados. Tres decían «Sueldo, freelance, extras…»,
@@ -860,20 +867,20 @@ try {
   }, clavePpto);
   await page.reload({ waitUntil: "networkidle" });
   await page.waitForTimeout(600);
-  // Plan › Este ciclo (reparto, 2026-09-26): cada categoría con monto dice cuánto le queda.
+  // Plan › Este ciclo (por grupo, 2026-09-26): cada grupo con monto dice cuánto le queda.
   await page.goto(`${baseUrl}/#plan/presupuesto`, { waitUntil: "networkidle" });
   await page.waitForTimeout(600);
-  const gastadoEnPpto = await page.evaluate(() => [...document.querySelectorAll(".plan-reparto-row")]
+  const gastadoEnPpto = await page.evaluate(() => [...document.querySelectorAll(".plan-group-row")]
     .map((fila) => ({
-      asignado: fila.querySelector(".plan-amount")?.textContent?.trim(),
-      gastado: fila.querySelector(".plan-reparto-name small")?.textContent?.trim()
+      queda: fila.querySelector(".plan-group-figure strong")?.textContent?.trim(),
+      gastado: fila.querySelector(".plan-group-figure small")?.textContent?.trim()
     }))
-    .filter((f) => f.asignado && f.asignado !== "0"));
+    .filter((f) => f.queda && f.queda !== "Sin asignar"));
   await page.evaluate(([clave, original]) => localStorage.setItem(clave, original), [clavePpto, libroPpto]);
   await page.reload({ waitUntil: "networkidle" });
   await page.waitForTimeout(400);
   record("a-budgeted-row-prints-its-zero-spend",
-    gastadoEnPpto.length > 0 && gastadoEnPpto.every((f) => f.gastado && /^(quedan|pasado por) S\//.test(f.gastado)),
+    gastadoEnPpto.length > 0 && gastadoEnPpto.every((f) => /^S\//.test(f.queda) && f.gastado && /^(quedan|pasado) de /.test(f.gastado)),
     gastadoEnPpto.slice(0, 4));
 
   /* Con gasto registrado y ninguno fijo, la casilla dice S/ 0.00 y no «—».
@@ -1807,52 +1814,47 @@ try {
     { deletedAt: tombstone?.deletedAt, deleteFocusRecovered }
   );
 
-  /* Categorías y presupuesto viven en Plan (ADR-0011): la subcategoría se crea
-     en Plan › Categorías y su presupuesto se fija tocando su fila en Plan ›
-     Presupuesto, que abre la hoja «Presupuesto · <nombre>». */
-  await page.goto(`${baseUrl}/#plan/categorias`, { waitUntil: "networkidle" });
-  await page.getByRole("button", { name: "Nueva subcategoría" }).click();
-  const categoryForm = page.getByRole("dialog", { name: "Nueva subcategoría" });
-  await categoryForm.getByPlaceholder("Ej. Mascotas").fill("Mascotas");
-  await categoryForm.getByRole("combobox", { name: "Categoría padre" }).click();
-  await page.getByRole("option", { name: "Estilo de vida" }).click();
-  await categoryForm.getByRole("button", { name: "Crear subcategoría" }).click();
+  /* Categorías es su propia sección (2026-09-26): la categoría se crea dentro
+     de su grupo, y su monto se escribe en Plan › Este ciclo, abriendo el
+     grupo y tocando la cifra de la categoría. */
+  await page.goto(`${baseUrl}/#categorias`, { waitUntil: "networkidle" });
+  await page.locator(".category-board-group").filter({ hasText: "Estilo de vida" }).getByRole("button", { name: "+ Categoría" }).click();
+  const categoryForm = page.getByRole("dialog", { name: "Nueva categoría" });
+  await categoryForm.getByPlaceholder("Ej. Comer fuera").fill("Mascotas");
+  await categoryForm.getByRole("button", { name: "Guardar" }).click();
+  await sinDialogo();
   await page.getByText("Mascotas", { exact: true }).first().waitFor();
   await page.goto(`${baseUrl}/#plan/presupuesto`, { waitUntil: "networkidle" });
-  // El reparto: lo que hay para el ciclo, la barra que se llena y una fila por categoría.
+  // El reparto: lo que hay para el ciclo, la barra por grupo y una fila por grupo.
   const budgetHierarchy = await page.evaluate(() => ({
-    general: Boolean(document.querySelector(".plan-reparto-head .plan-reparto-base")),
-    groups: document.querySelectorAll(".plan-reparto-bar").length,
-    categories: document.querySelectorAll(".plan-reparto-row").length
+    general: Boolean(document.querySelector(".plan-reparto-headline strong")),
+    bar: document.querySelectorAll(".plan-reparto-bar").length,
+    groups: document.querySelectorAll(".plan-group-row").length
   }));
   record(
     "expense-budget-visual-hierarchy",
-    budgetHierarchy.general && budgetHierarchy.groups > 0 && budgetHierarchy.categories > 0,
+    budgetHierarchy.general && budgetHierarchy.bar > 0 && budgetHierarchy.groups > 0,
     budgetHierarchy
   );
-  // Por nombre EXACTO: el script creó antes «Mascota» en Esenciales, y `hasText` casaba las dos.
-  const categoryBudgetRow = page.locator(".plan-reparto-row").filter({ has: page.getByText("Mascotas", { exact: true }) });
   const inlineEdit = await (async () => {
-    await categoryBudgetRow.first().waitFor({ state: "visible", timeout: 5_000 }).catch(() => undefined);
-    const rowCount = await categoryBudgetRow.count();
-    const stored = await page.evaluate(() => {
-      const registry = JSON.parse(localStorage.getItem("flowtracker.v3.registry") ?? "null");
-      const document_ = JSON.parse(localStorage.getItem(`flowtracker.v3.profile.${registry?.activeProfileId}`) ?? "null");
-      return (document_?.categories ?? []).filter((category) => category.name === "Mascotas" && category.deletedAt == null).length;
-    });
-    const rows = await categoryBudgetRow.evaluateAll((nodes) => nodes.map((n) => `${n.innerText.replace(/\n/g, " | ").slice(0, 80)} :: ${n.getBoundingClientRect().height}`));
-    if (rowCount < 1) return { opened: false, rowCount, stored, rows, reason: "la fila de Mascotas no está en el reparto" };
-    await categoryBudgetRow.first().locator(".plan-amount").click();
-    const sheet = page.getByRole("dialog", { name: "Mascotas" });
+    const groupRow = page.locator(".plan-group-row").filter({ hasText: "Estilo de vida" });
+    const rowCount = await groupRow.count();
+    if (rowCount < 1) return { opened: false, rowCount, reason: "el grupo Estilo de vida no está en el reparto" };
+    await groupRow.first().evaluate((node) => node.scrollIntoView({ block: "center" }));
+    await page.waitForTimeout(400);
+    await groupRow.first().click();
+    const detail = page.getByRole("dialog", { name: "Estilo de vida" });
+    await detail.waitFor({ state: "visible", timeout: 4_000 });
+    await detail.getByRole("button", { name: /^Mascotas: / }).click();
+    const sheet = page.getByRole("dialog", { name: "Monto de Mascotas" });
     const amount = sheet.getByLabel("Monto del ciclo");
     const opened = await amount.waitFor({ state: "visible", timeout: 4_000 }).then(() => true, () => false);
-    if (!opened) return { opened: false, rowCount, stored, rows, dialogs: await page.getByRole("dialog").evaluateAll((ds) => ds.map((d) => d.innerText.slice(0, 60))), reason: "la hoja de presupuesto no se abrió" };
+    if (!opened) return { opened: false, rowCount, dialogs: await page.getByRole("dialog").evaluateAll((ds) => ds.map((d) => d.innerText.slice(0, 60))), reason: "la hoja del monto no se abrió" };
     await amount.fill("260");
     await sheet.getByRole("button", { name: "Guardar" }).click();
     await sinDialogo();
-    // El monto se guarda tras un respiro, para que − / + no escriban a cada toque.
-    await page.waitForTimeout(900);
-    return { opened: true, rowCount, stored };
+    await page.waitForTimeout(600);
+    return { opened: true, rowCount };
   })();
   record("category-budget-inline-edit", inlineEdit.opened, inlineEdit);
   const categorized = await readActive();
@@ -1935,7 +1937,7 @@ try {
     aviso: document.querySelector('[aria-label="Cuándo avisar de un pago fijo"]')?.textContent?.trim() }));
   record("preference-persistence", restoredPreferenceDom.theme === "dark" && /1 semana antes/.test(restoredPreferenceDom.aviso ?? ""), restoredPreferenceDom);
 
-  await page.getByRole("tab", { name: "Teléfono y respaldo" }).click();
+  await page.getByRole("tab", { name: "Respaldo" }).click();
 
   const [backupDownload] = await Promise.all([
     page.waitForEvent("download"),
@@ -1997,18 +1999,19 @@ try {
 
   await page.goto(`${baseUrl}/#gastos/categorias-planes`, { waitUntil: "networkidle" });
   await page.reload({ waitUntil: "networkidle" });
-  record("navigation-deep-link-refresh", page.url().endsWith("#plan/categorias") && await page.getByRole("tabpanel", { name: "Categorías", exact: true }).count() === 1, page.url());
+  record("navigation-deep-link-refresh", page.url().endsWith("#categorias") && await page.getByRole("region", { name: "Categorías", exact: true }).count() === 1, page.url());
+  // Plan recuerda su última pestaña al volver desde otra sección.
+  await page.goto(`${baseUrl}/#plan/proximos`, { waitUntil: "networkidle" });
   await page.getByRole("link", { name: "Inicio", exact: true }).click();
   await page.getByRole("link", { name: "Plan", exact: true }).click();
-  await page.getByRole("tabpanel", { name: "Categorías", exact: true }).waitFor({ timeout: 5_000 }).catch(() => {});
-  // Categorías ya no es pestaña de Plan (vive en Ajustes), pero su hash se recuerda y se abre.
-  record("navigation-tab-memory", page.url().endsWith("#plan/categorias") && await page.getByRole("tabpanel", { name: "Categorías", exact: true }).count() === 1, page.url());
+  await page.getByRole("tabpanel", { name: "Plan · Próximos", exact: true }).waitFor({ timeout: 5_000 }).catch(() => {});
+  record("navigation-tab-memory", page.url().endsWith("#plan/proximos") && await page.getByRole("tabpanel", { name: "Plan · Próximos", exact: true }).count() === 1, page.url());
 
   await page.evaluate(() => { window.location.hash = "credito"; });
   await page.waitForURL(/#deudas\/tarjetas$/);
   await page.goBack();
-  await page.waitForURL(/#plan\/categorias$/);
-  record("navigation-history", await page.getByRole("tabpanel", { name: "Categorías", exact: true }).count() === 1, page.url());
+  await page.waitForURL(/#plan\/proximos$/);
+  record("navigation-history", await page.getByRole("tabpanel", { name: "Plan · Próximos", exact: true }).count() === 1, page.url());
 
   await page.goto(`${baseUrl}/?state=error#inicio/tarjetas`, { waitUntil: "networkidle" });
   await page.getByRole("button", { name: "Reintentar" }).click();
@@ -2160,7 +2163,7 @@ try {
   // Perfil personal (2026-09-26): Plan › Próximos, Ajustes › Moneda y Ajustes › Categorías.
   await page.goto(`${baseUrl}/#plan/proximos`, { waitUntil: "networkidle" });
   await page.waitForTimeout(400);
-  const proximos = await page.evaluate(() => ({ filas: document.querySelectorAll(".plan-cycle").length, sinSueldo: /Sin sueldo fijo/.test(document.querySelector(".main-content")?.innerText ?? "") }));
+  const proximos = await page.evaluate(() => ({ filas: document.querySelectorAll(".plan-month-row").length, sinSueldo: /Sin sueldo fijo/.test(document.querySelector(".main-content")?.innerText ?? "") }));
   record("plan-upcoming-renders", proximos.filas > 0 || proximos.sinSueldo, proximos);
 
   const tasaGuardada = () => page.evaluate(() => {
@@ -2177,10 +2180,11 @@ try {
   const dial = await page.locator(".fx-dial").count();
   record("settings-money-fx-steps", dial === 1 && (tasaAntes == null || Math.abs(tasaDespues - tasaAntes - 0.01) < 1e-9), { dial, tasaAntes, tasaDespues });
 
-  await page.goto(`${baseUrl}/#settings/categorias`, { waitUntil: "networkidle" });
+  await page.goto(`${baseUrl}/#categorias`, { waitUntil: "networkidle" });
   await page.waitForTimeout(400);
-  const categoriasEnAjustes = await page.evaluate(() => Boolean(document.querySelector('[role="tabpanel"][aria-label="Categorías"]')) && /Ajustes/.test(document.querySelector("h1")?.textContent ?? ""));
-  record("settings-categories-live-in-settings", categoriasEnAjustes, { categoriasEnAjustes });
+  // Categorías es su propia sección: con su título y fuera de las pestañas de Ajustes.
+  const categoriasPropias = await page.evaluate(() => Boolean(document.querySelector('[role="region"][aria-label="Categorías"]')) && /Categorías/.test(document.querySelector("h1")?.textContent ?? ""));
+  record("categories-own-section", categoriasPropias, { categoriasPropias });
 } catch (error) {
   // A stack alone says WHERE it died, never WHY. This run crashes about one time in
   // three and the stack alone kept sending us after the wrong causes: a stray modal

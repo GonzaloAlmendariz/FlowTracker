@@ -117,11 +117,19 @@ function MoneySettings({ document: doc, rate, onRate, combined, onCombined }: { 
     window.clearTimeout(timer.current);
     timer.current = window.setTimeout(() => onRate({ base: "PEN", rates: { USD: rounded }, asOf: todayISO() }), 500);
   };
-  const cycle = financialMonthRange(financialMonthKeyOf(todayISO(), doc.preferences.startDayOfMonth ?? 1), doc.preferences.startDayOfMonth ?? 1);
-  const usdSpent = doc.movements.filter((m) => m.deletedAt == null && m.kind === "expense" && m.date >= cycle.startDate && m.date <= cycle.endDate
-    && (m.paymentMethod === "credit" ? m.cardCurrency === "USD" : doc.accounts.find((a) => a.id === m.accountId)?.currency === "USD"))
-    .reduce((total, m) => total + (m.kind === "expense" && m.refundOf ? -m.amountMinor : m.amountMinor), 0);
+  /* Los ejemplos salen de TUS dólares (Gonzalo, 2026-09-26): los últimos
+     gastos en dólares y los fijos en dólares; sin ninguno, un ejemplo. */
+  const isUsd = (m: ProfileDocument["movements"][number]) => m.kind === "expense"
+    && (m.paymentMethod === "credit" ? m.cardCurrency === "USD" : doc.accounts.find((a) => a.id === m.accountId)?.currency === "USD");
+  const usdRecent = doc.movements.filter((m) => m.deletedAt == null && isUsd(m) && !(m.kind === "expense" && m.refundOf))
+    .sort((a, b) => b.date.localeCompare(a.date)).slice(0, 3);
   const usdRules = doc.recurringRules.filter((rule) => rule.deletedAt == null && rule.type === "expense" && rule.cardCurrency === "USD");
+  const labelOf = (m: ProfileDocument["movements"][number]) => m.note?.trim()
+    || doc.categories.find((category) => "categoryId" in m && category.id === m.categoryId)?.name || "Gasto";
+  const examples = [
+    ...usdRecent.map((m) => ({ key: m.id, label: `${labelOf(m)} · ${dayMonthLabel(m.date)}`, amountMinor: m.amountMinor })),
+    ...usdRules.map((rule) => ({ key: rule.id, label: `${rule.label} · fijo${rule.cardId ? ` en ${doc.creditCards.find((card) => card.id === rule.cardId)?.name ?? "tarjeta"}` : ""}`, amountMinor: rule.amountMinor }))
+  ];
   const tasa = (value: number) => new Intl.NumberFormat("es-PE", { minimumFractionDigits: 2, maximumFractionDigits: 4 }).format(value);
   return (
     <section className="paper-section route-surface settings-section money-settings">
@@ -138,11 +146,15 @@ function MoneySettings({ document: doc, rate, onRate, combined, onCombined }: { 
       <SettingRow icon={IconBalance} title="Sumar los dólares a tus cifras en soles" detail={combined ? "Inicio, Plan y Análisis leen todo en soles, con esta tasa." : "Los dólares se muestran aparte."}>
         <Toggle checked={combined} onChange={onCombined} label="Sumar los dólares a tus cifras en soles" disabled={draft == null} />
       </SettingRow>
-      {(usdSpent > 0 || usdRules.length > 0) && draft != null && (
-        <ul className="fx-examples">
-          {usdSpent > 0 && <li><span>Gastado en dólares este ciclo</span><strong>US$ {(usdSpent / 100).toFixed(2)} ≈ S/ {tasa(Math.round(usdSpent * draft) / 100)}</strong></li>}
-          {usdRules.map((rule) => <li key={rule.id}><span>{rule.label} · fijo</span><strong>US$ {(rule.amountMinor / 100).toFixed(2)} ≈ S/ {tasa(Math.round(rule.amountMinor * draft) / 100)}</strong></li>)}
+      {draft != null && (
+        <>
+        <p className="fx-examples-title">{examples.length ? "Tus gastos en dólares, con esta tasa" : "Aún no tienes gastos en dólares. Con esta tasa:"}</p>
+        <ul className="fx-examples" aria-label={examples.length ? "Tus gastos en dólares con esta tasa" : "Ejemplo con esta tasa"}>
+          {examples.length
+            ? examples.map((item) => <li key={item.key}><span>{item.label}</span><strong>US$ {(item.amountMinor / 100).toFixed(2)} ≈ S/ {tasa(Math.round(item.amountMinor * draft) / 100)}</strong></li>)
+            : <li><span>Por ejemplo</span><strong>US$ 10.00 ≈ S/ {tasa(Math.round(1000 * draft) / 100)}</strong></li>}
         </ul>
+        </>
       )}
       <DetailSheet open={typing} title="Tipo de cambio" onClose={() => setTyping(false)}>
         <form className="panel-form house-detail" onSubmit={(event) => { event.preventDefault(); const parsed = Number(text.replace(",", ".")); if (parsed > 0) { commit(parsed); setTyping(false); } }}>

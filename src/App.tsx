@@ -17,7 +17,7 @@ import {
   IconTransactions,
   IconWallet, IconHousingCategory, IconExport, IconSearch, IconPhone
 } from "./visual-kit/icons";
-import { Home, HomeSummary, PlanCycle, PlanUpcoming, type UpcomingCycleRow, MovementsView, NavDrawer, FloatingAdd, RecurrencesView, type TouchBarItem, type DrawerItem } from "./visual-kit/components";
+import { Home, HomeSummary, CategoryBoard, PlanCycle, PlanUpcoming, type UpcomingCycleRow, MovementsView, NavDrawer, FloatingAdd, RecurrencesView, type TouchBarItem, type DrawerItem } from "./visual-kit/components";
 import { CategoryRulesPanel } from "./routes/CategoryRules";
 import { AssetsPanel } from "./routes/Assets";
 import { buildReminders, syncReminders } from "./lib/reminders";
@@ -42,8 +42,6 @@ import {
   CreditView,
   SavingsView,
   IncomeView,
-  ExpenseCategories,
-  FlowTaxonomyWorkspace,
   PageIntro,
   LoadingView,
   StatusBanner,
@@ -67,12 +65,13 @@ import {
   installmentPlanOf
 } from "./state/display";
 import { accountViews } from "./state/views";
-import { liquidBalancesByCurrency, activeCurrencies, knownCashForecast } from "./data/selectors";
+import { liquidBalancesByCurrency, activeCurrencies, convertDocumentTo, knownCashForecast } from "./data/selectors";
 import { formatMoney, parseMoneyToMinor } from "./data/money";
 import { categoryRuleFor, householdFunding, upcomingDues } from "./data/selectors";
-import { addDays, addMonths, financialMonthKeyOf, financialMonthRange, isWithinRange, todayISO } from "./data/dates";
+import { addMonths, financialMonthKeyOf, financialMonthRange, isWithinRange, todayISO } from "./data/dates";
 import { paydayOutlook } from "./data/outlook";
 import { personalCycleView } from "./data/personalCycle";
+import { assignedTotal, groupPlan } from "./data/groupPlan";
 import { deviceOwnerId, openableProfiles } from "./data/ownership";
 import { debtReading } from "./data/readings";
 import { expenseEffect } from "./lib/exportCsv";
@@ -118,6 +117,7 @@ const routeIcons: Record<RouteId, typeof IconOverview> = {
   cuentas: IconBalance,
   hogar: IconHousingCategory,
   analisis: IconReports,
+  categorias: IconFilter,
   settings: IconSettings
 };
 
@@ -141,6 +141,7 @@ const sectionPanelIds: Partial<Record<RouteId, string>> = {
   cuentas: "accounts-panel",
   hogar: "household-panel",
   analisis: "analysis-panel",
+  categorias: "categories-panel",
   settings: "settings-panel"
 };
 
@@ -157,6 +158,10 @@ export default function App() {
   const systemMotionReduced = useMotionReduced();
   const snapshot = useStore();
   const doc = snapshot.document;
+  /* Los dólares se leen en soles por defecto (Gonzalo, 2026-09-26), salvo que
+     se apague en Ajustes › Moneda. Sólo para leer el GASTO: las deudas no se
+     mezclan y lo que se edita sigue siendo el libro original. */
+  const spendDoc = useMemo(() => (doc.preferences.combinedCurrencyView !== false && doc.preferences.manualFxRate ? convertDocumentTo(doc, "PEN") ?? doc : doc), [doc]);
   /* Qué movimientos tienen voucher en ESTE dispositivo (ver data/attachments).
      Arriba de todo: un hook no vive detrás de un return temprano. */
   const attachedIds = useAttachedIds(doc.profileId);
@@ -244,11 +249,14 @@ export default function App() {
     const fx = doc.preferences.manualFxRate?.rates.USD;
     const fixedMinor = doc.recurringRules.filter((rule) => rule.deletedAt == null && rule.type === "expense" && rule.cadence === "monthly")
       .reduce((total, rule) => total + (rule.cardCurrency === "USD" ? (fx ? Math.round(rule.amountMinor * fx) : 0) : rule.amountMinor), 0);
-    const from = addDays(personalCycle.range.endDate, 1);
-    const shares = sharedProfileForCategories ? store.householdShareByCycle(from, 5, "PEN") : [];
+    const fixedItems = doc.recurringRules.filter((rule) => rule.deletedAt == null && rule.type === "expense" && rule.cadence === "monthly")
+      .map((rule) => ({ label: rule.label, amountMinor: rule.cardCurrency === "USD" ? (fx ? Math.round(rule.amountMinor * fx) : 0) : rule.amountMinor, note: rule.cardCurrency === "USD" ? `US$ ${(rule.amountMinor / 100).toFixed(0)}` : undefined }));
+    // Desde el ciclo en curso: seis ciclos, del que vives al que viene.
+    const from = personalCycle.range.startDate;
+    const shares = sharedProfileForCategories ? store.householdShareByCycle(from, 6, "PEN") : [];
     const startDay = doc.preferences.startDayOfMonth ?? 1;
-    const cycles = shares.length ? shares : Array.from({ length: 5 }, (_, index) => ({ cycle: financialMonthKeyOf(addMonths(from, index), startDay), shareMinor: 0, cuotasMinor: 0 }));
-    return cycles.map((entry) => ({ cycle: entry.cycle, salaryMinor: personalOutlook.salary!.amountMinor, houseMinor: entry.shareMinor, cuotasMinor: entry.cuotasMinor, fixedMinor }));
+    const cycles = shares.length ? shares : Array.from({ length: 6 }, (_, index) => ({ cycle: financialMonthKeyOf(addMonths(from, index), startDay), shareMinor: 0, cuotasMinor: 0 }));
+    return cycles.map((entry) => ({ cycle: entry.cycle, salaryMinor: personalOutlook.salary!.amountMinor, houseMinor: entry.shareMinor, cuotasMinor: entry.cuotasMinor, fixedMinor, fixedItems }));
   }, [doc, personalOutlook, personalCycle, sharedProfileForCategories]);
   /* Avisos: con cada cambio del libro (y al encenderlos) se recalcula la agenda
      y se entrega lo que ya toca. Sólo en un libro personal: la casa no cobra
@@ -786,8 +794,8 @@ export default function App() {
       const shared = sharedTabsFor(id, tabs);
       return shared.length > 1 ? shared : undefined;
     }
-    // En el perfil personal, Plan son tres pestañas; Categorías vive en Ajustes.
-    return tabs.filter((tab) => !(id === "plan" && ["ciclo", "categorias", "fijos"].includes(tab.id)));
+    // En el perfil personal, Plan son tres pestañas; Categorías es su propia sección.
+    return tabs.filter((tab) => !(id === "plan" && ["ciclo", "fijos"].includes(tab.id)));
   };
   const baseRouteTitle = isSharedProfile && route === "hogar" && subTab === "aportes"
     ? { eyebrow: "APORTES", title: "Aportes", subtitle: "Lo que cada integrante puso en la cuenta común." }
@@ -798,7 +806,7 @@ export default function App() {
 
   /* A dónde lleva cada acto de la casa: el plan vive en Plan › Plan del
      ciclo, los aportes y acuerdos en la ruta de la casa. */
-  const householdNavigate = (next: string) => next === "plan" ? navigate("plan", "ciclo") : next === "categorias" ? navigate("plan", "categorias") : navigate("hogar", next);
+  const householdNavigate = (next: string) => next === "plan" ? navigate("plan", "ciclo") : next === "categorias" ? navigate("categorias") : navigate("hogar", next);
 
   if (profileHubOpen) return (
     <MotionConfig reducedMotion="user" skipAnimations={!motion}>
@@ -850,7 +858,7 @@ export default function App() {
       const remembered = tabMemory.current[entry.route];
       const tab = entry.route === "hogar"
         ? entry.tab ?? (remembered === "aportes" || remembered === "plan" ? "resumen" : remembered)
-        : entry.route === "plan" ? (remembered === "categorias" ? "categorias" : "ciclo") : entry.tab ?? remembered;
+        : entry.route === "plan" ? "ciclo" : entry.tab ?? remembered;
       return {
         key: `${entry.route}-${entry.tab ?? ""}`,
         label: entry.label,
@@ -915,7 +923,7 @@ export default function App() {
         drawerRoute("plan", liveCount(doc.savingsGoals) ? plural(liveCount(doc.savingsGoals), "meta", "metas") : "Aparta para algo", "metas", "Metas", IconWallet)
       ] },
       { title: "Ordenar", items: [
-        drawerRoute("plan", plural(liveCount(doc.categories), "categoría", "categorías"), "categorias", "Categorías", IconFilter),
+        drawerRoute("categorias", `${plural(liveCount(doc.categoryGroups), "grupo", "grupos")} · ${plural(liveCount(doc.categories), "categoría", "categorías")}`, undefined, "Categorías", IconFilter),
         drawerRoute("plan", `${plural(doc.recurringRules.filter((rule) => rule.deletedAt == null && rule.type === "expense").length, "gasto", "gastos")} · ${plural(doc.recurringRules.filter((rule) => rule.deletedAt == null && rule.type === "income").length, "ingreso", "ingresos")}`, "fijos", "Gastos e ingresos fijos", IconRecurring),
         { key: "buscar", label: "Buscar movimientos", detail: "Por nombre, monto o categoría", icon: IconSearch, onSelect: openSearch }
       ] },
@@ -991,40 +999,34 @@ export default function App() {
             {route === "overview" && subTab === "resumen" && <HomeSummary doc={doc} monthKey={monthKey} categories={categories} onNavigate={navigate} onAdd={openMovement} outlookEvents={isSharedProfile ? undefined : personalOutlookEvents} />}
             {route === "overview" && subTab !== "resumen" && (subTab === "calendario"
               ? <><Overview tab="calendario" doc={doc} monthKey={monthKey} transactions={visibleTransactions} categories={categories} totals={totals} household={ownHousehold} onAdd={openMovement} onNavigate={navigate} isSharedProfile={householdMembers.length > 0} members={householdMembers} /><CalendarReadings ctx={readingCtx} extraEvents={readingCtx.cur === "PEN" ? householdCashEvents : []} /></>
-              : <Home lens={subTab === "ingreso" ? "ingreso" : "gasto"} doc={doc} monthKey={monthKey} transactions={visibleTransactions} categories={categories} onNavigate={navigate} onEdit={editMovement} onDelete={deleteMovement} onAdd={openMovement} />)}
+              : <Home lens={subTab === "ingreso" ? "ingreso" : "gasto"} doc={doc} spendDoc={spendDoc} monthKey={monthKey} transactions={visibleTransactions} categories={categories} onNavigate={navigate} onEdit={editMovement} onDelete={deleteMovement} onAdd={openMovement} />)}
             {route === "movimientos" && <><MovementsView tab={subTab} transactions={visibleTransactions} allTransactions={queryState === "empty" ? [] : transactions} categories={categories} onAdd={openMovement} onEdit={editMovement} onDelete={deleteMovement} onBulkRecategorize={bulkRecategorize} onBulkDelete={bulkDelete} onBulkTag={bulkTag} attachedIds={attachedIds} searchRequest={expenseSearchRequest} shared={householdMembers.length > 0}
               people={householdMembers.length > 0 ? new Map(householdMembers.map((member) => [member.id, member.you ? "Tú" : member.name])) : undefined} /><MovementReadings ctx={readingCtx} scope={subTab === "gastos" ? "gastos" : subTab === "ingresos" ? "ingresos" : "todos"} /></>}
-            {route === "plan" && isSharedProfile && subTab !== "categorias" && (
+            {route === "plan" && isSharedProfile && (
               <Household tab="plan" doc={doc} monthKey={monthKey} members={householdMembers} onNavigateTab={householdNavigate} onAdd={openMovement} />
             )}
-            {route === "plan" && !(isSharedProfile && subTab !== "categorias") && (
-              subTab === "categorias" ? (
-                <div className="plan-stack" id="plan-panel" role="tabpanel" aria-label="Categorías">
-                  <FlowTaxonomyWorkspace domain="Gastos"><ExpenseCategories doc={doc} /></FlowTaxonomyWorkspace>
-                  {!isSharedProfile && <IncomeView tab="categorias" doc={doc} monthKey={monthKey} transactions={visibleTransactions} categories={categories} onAdd={openMovement} onEdit={editMovement} onDelete={deleteMovement} />}
-                  <CategoryRulesPanel doc={doc} onNotify={(message, undo) => setToast(undo ? { message, action: { label: "Deshacer", run: () => undoLast() } } : { message })} />
-                </div>
-              ) : subTab === "fijos" ? (
+            {route === "plan" && !isSharedProfile && (
+              subTab === "fijos" ? (
                 <div className="plan-stack" id="plan-panel" role="tabpanel" aria-label="Fijos">
                   <RecurrencesView doc={doc} type="expense" />
                   <RecurrencesView doc={doc} type="income" />
                 </div>
               ) : subTab === "metas" ? <><SavingsView doc={doc} shared={householdMembers.length > 0} /><GoalReadings ctx={readingCtx} /></>
-                : subTab === "proximos" ? <PlanUpcoming rows={upcomingCycles} currency="PEN" startDay={startDayOfMonth} />
-                : <><PlanCycle doc={doc} monthKey={monthKey} view={personalCycle} onManageFixed={() => navigate("plan", "fijos")} /><BudgetReadings ctx={readingCtx} /></>
+                : subTab === "proximos" ? <PlanUpcoming rows={upcomingCycles} currency="PEN" startDay={startDayOfMonth} assignedMinor={assignedTotal(groupPlan(spendDoc, monthKey, "PEN"))} />
+                : <><PlanCycle doc={spendDoc} monthKey={monthKey} view={personalCycle} onManageFixed={() => navigate("plan", "fijos")} /><BudgetReadings ctx={readingCtx} /></>
             )}
             {route === "cuentas" && <><AccountsView tab={subTab} doc={doc} profile={snapshot.registry.profiles.find((profile) => profile.id === snapshot.registry.activeProfileId)} profiles={snapshot.registry.profiles} household={ownHousehold} />{subTab !== "medios" && !isSharedProfile && <AssetsPanel doc={doc} onNotify={(message, undo) => setToast(undo ? { message, action: { label: "Deshacer", run: () => undoLast() } } : { message })} />}{subTab !== "medios" && <AccountReadings ctx={readingCtx} />}</>}
             {route === "tarjetas" && subTab === "evolucion" && <DebtReadings ctx={readingCtx} />}
             {route === "tarjetas" && subTab !== "evolucion" && <CreditView doc={doc} tab={CREDIT_TAB[subTab] ?? "resumen"} shared={householdMembers.length > 0} monthKey={monthKey} members={householdMembers} />}
-            {/* Categorías se configuran una vez: viven en Ajustes (2026-09-26). */}
-            {route === "settings" && subTab === "categorias" && (
-              <div className="plan-stack" id="settings-panel" role="tabpanel" aria-label="Categorías">
-                <FlowTaxonomyWorkspace domain="Gastos"><ExpenseCategories doc={doc} /></FlowTaxonomyWorkspace>
+            {/* Categorías: su propia sección (Gonzalo, 2026-09-26). */}
+            {route === "categorias" && (
+              <div className="plan-stack" id="categories-panel" role="region" aria-label="Categorías">
+                <CategoryBoard doc={doc} />
                 {!isSharedProfile && <IncomeView tab="categorias" doc={doc} monthKey={monthKey} transactions={visibleTransactions} categories={categories} onAdd={openMovement} onEdit={editMovement} onDelete={deleteMovement} />}
                 <CategoryRulesPanel doc={doc} onNotify={(message, undo) => setToast(undo ? { message, action: { label: "Deshacer", run: () => undoLast() } } : { message })} />
               </div>
             )}
-            {route === "settings" && subTab !== "categorias" && <SettingsView tab={subTab} document={doc} theme={theme} startDayOfMonth={startDayOfMonth} manualFxRate={doc.preferences.manualFxRate} setManualFxRate={setManualFxRate} currencies={activeCurrencies(doc)} currencyView={doc.preferences.combinedCurrencyView ? "__combined__" : doc.preferences.preferredCurrency ?? activeProfileCurrency} setCurrencyView={setCurrencyView} canCombine={Boolean(doc.preferences.manualFxRate)} setTheme={setTheme} dueReminderDays={doc.preferences.dueReminderDays ?? 3} setDueReminderDays={setDueReminderDays} setStartDayOfMonth={setStartDayOfMonth} onExport={exportBackup} onExportEverything={exportEverything} onRestoreEverything={restoreEverything} onRestore={restoreBackup} onReset={() => { const reset = store.resetActiveToSeed(); setToast({ message: reset ? "Datos y preferencias restablecidos al conjunto inicial." : store.getSnapshot().notice?.message ?? "No se pudieron restablecer los datos.", tone: reset ? "success" : "error" }); return reset; }} profiles={snapshot.registry.profiles} activeProfileId={snapshot.registry.activeProfileId} />}
+            {route === "settings" && <SettingsView tab={subTab} document={doc} theme={theme} startDayOfMonth={startDayOfMonth} manualFxRate={doc.preferences.manualFxRate} setManualFxRate={setManualFxRate} currencies={activeCurrencies(doc)} currencyView={doc.preferences.combinedCurrencyView !== false && doc.preferences.manualFxRate ? "__combined__" : doc.preferences.preferredCurrency ?? activeProfileCurrency} setCurrencyView={setCurrencyView} canCombine={Boolean(doc.preferences.manualFxRate)} setTheme={setTheme} dueReminderDays={doc.preferences.dueReminderDays ?? 3} setDueReminderDays={setDueReminderDays} setStartDayOfMonth={setStartDayOfMonth} onExport={exportBackup} onExportEverything={exportEverything} onRestoreEverything={restoreEverything} onRestore={restoreBackup} onReset={() => { const reset = store.resetActiveToSeed(); setToast({ message: reset ? "Datos y preferencias restablecidos al conjunto inicial." : store.getSnapshot().notice?.message ?? "No se pudieron restablecer los datos.", tone: reset ? "success" : "error" }); return reset; }} profiles={snapshot.registry.profiles} activeProfileId={snapshot.registry.activeProfileId} />}
           </fx.div>
         )}
       </main>

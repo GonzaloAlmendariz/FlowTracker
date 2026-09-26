@@ -92,7 +92,7 @@ export function MobileCapture() {
         <FtMark aria-hidden="true" />
         <span className="eyebrow">FLOWTRACKER MÓVIL</span>
         <h1>{sync.phase === "pairing" ? "Emparejando teléfono…" : "Captura personal"}</h1>
-        <p>{sync.configured ? "Descargando cuentas y categorías cifradas desde tu laptop." : "Abre aquí el enlace privado generado en Ajustes · Teléfono y respaldo de la laptop."}</p>
+        <p>{sync.configured ? "Descargando cuentas y categorías cifradas desde tu laptop." : "Abre aquí el enlace privado generado en Ajustes · Respaldo de la laptop."}</p>
         {(pairingError || sync.phase === "error") && <StatusBanner tone="error">{pairingError ?? sync.message ?? "No se pudo completar el emparejamiento."}</StatusBanner>}
         {sync.configured && <button className="button-primary" type="button" onClick={() => void personalSync.syncNow().catch(() => {})}><IconSync /> Reintentar</button>}
       </main>

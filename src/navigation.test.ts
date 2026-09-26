@@ -43,9 +43,9 @@ describe("navigation contract (identidad 4.1.0)", () => {
     ["#ingresos", "movimientos", "ingresos"],
     ["#ingresos/movimientos", "movimientos", "ingresos"],
     ["#cuentas/movimientos", "movimientos", "todos"],
-    ["#gastos/categorias", "plan", "categorias"],
-    ["#gastos/categorias-planes", "plan", "categorias"],
-    ["#ingresos/categorias", "plan", "categorias"],
+    ["#gastos/categorias", "categorias", ""],
+    ["#gastos/categorias-planes", "categorias", ""],
+    ["#ingresos/categorias", "categorias", ""],
     ["#gastos/presupuesto", "plan", "presupuesto"],
     ["#gastos/recurrentes", "plan", "fijos"],
     ["#gastos/recurrencias", "plan", "fijos"],
@@ -58,14 +58,16 @@ describe("navigation contract (identidad 4.1.0)", () => {
     ["#credito/cuotas", "tarjetas", "cuotas"],
     ["#credito/prestamos", "tarjetas", "prestamos"],
     ["#tarjetas", "tarjetas", "tarjetas"],
-    ["#hogar/aportes", "hogar", "aportes"]
+    ["#hogar/aportes", "hogar", "aportes"],
+    ["#plan/categorias", "categorias", ""],
+    ["#settings/categorias", "categorias", ""]
   ])("el hash viejo %s lleva a su tarea nueva", (hash, route, subTab) => {
     const location = parseNavigationHash(hash);
     expect(location).toMatchObject({ route, subTab, isAlias: true });
   });
 
   it("serializa las pestañas canónicas y cae en la de la ruta", () => {
-    expect(serializeNavigation("plan", "categorias-planes")).toBe("#plan/categorias");
+    expect(serializeNavigation("categorias")).toBe("#categorias");
     expect(serializeNavigation("overview", "calendario")).toBe("#inicio/calendario");
     expect(serializeNavigation("tarjetas")).toBe("#deudas/tarjetas");
     expect(serializeNavigation("tarjetas", "compromisos")).toBe("#deudas/cuotas");
@@ -77,7 +79,7 @@ describe("navigation contract (identidad 4.1.0)", () => {
     expect(isMonthScoped("overview", "gasto")).toBe(true);
     expect(isMonthScoped("movimientos", "todos")).toBe(true);
     expect(isMonthScoped("plan", "presupuesto")).toBe(true);
-    expect(isMonthScoped("plan", "categorias")).toBe(false);
+    expect(isMonthScoped("categorias", "")).toBe(false);
     expect(isMonthScoped("plan", "metas")).toBe(false);
     expect(isMonthScoped("analisis", "reportes")).toBe(true);
     // Deudas lee desde hoy hacia adelante, no desde el ciclo elegido.

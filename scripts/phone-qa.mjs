@@ -59,7 +59,7 @@ const PHONES = [320, 390, 430]; // SE, 15, 15 Pro Max
    vigilancia (scripts/cobertura.mjs). */
 const ROUTES = ["#inicio/resumen", "#inicio/gasto", "#inicio/ingreso", "#inicio/calendario",
   "#movimientos/todos", "#movimientos/gastos", "#movimientos/ingresos",
-  "#plan/presupuesto", "#plan/categorias", "#plan/fijos", "#plan/metas", "#plan/ciclo",
+  "#plan/presupuesto", "#categorias", "#plan/fijos", "#plan/metas", "#plan/ciclo",
   "#deudas/tarjetas", "#deudas/cuotas", "#deudas/prestamos", "#deudas/evolucion",
   "#cuentas/resumen", "#cuentas/medios",
   "#casa/resumen", "#casa/plan", "#casa/reparto", "#casa/aportes", "#casa/acuerdos",
@@ -437,9 +437,12 @@ for (const ancho of [390, 600]) {
       const red = shell ? getComputedStyle(shell).overflowX : null;
       if (shell) shell.style.overflowX = "visible";
       const crudo = document.documentElement.scrollWidth;
+      // Quién empuja: los nodos más profundos que pasan del borde.
+      const culpables = crudo > 375 ? [...document.querySelectorAll("body *")].filter((el) => el.getBoundingClientRect().right > 375.5 && ![...el.children].some((hijo) => hijo.getBoundingClientRect().right > 375.5))
+        .slice(0, 4).map((el) => `${el.tagName.toLowerCase()}.${String(el.className).split(" ")[0]} ${Math.round(el.getBoundingClientRect().right)}`) : [];
       if (shell) shell.style.overflowX = "";
       const anchos = [...document.querySelectorAll(".sr-only")].map((el) => Math.round(el.getBoundingClientRect().width)).filter((w) => w > 2);
-      return { red, crudo, srAnchas: anchos.length };
+      return { red, crudo, srAnchas: anchos.length, culpables };
     });
     recorte ??= m.red;
     /* Contra el ancho del APARATO, no contra `innerWidth`: sin el recorte el
