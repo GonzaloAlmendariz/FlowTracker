@@ -338,8 +338,8 @@ try {
   const dialogo = page.getByRole("dialog");
   await dialogo.getByPlaceholder("Ej. mercado semanal").fill("Comida de la gata");
   await dialogo.getByLabel("Monto en soles").fill("42.50");
-  await dialogo.getByRole("button", { name: "+ Nueva subcategoría" }).click();
-  await dialogo.getByLabel("Nombre de la subcategoría nueva").fill("Mascota");
+  await dialogo.getByRole("button", { name: "+ Nueva categoría" }).click();
+  await dialogo.getByLabel("Nombre de la categoría nueva").fill("Mascota");
   await dialogo.getByRole("button", { name: "Crear", exact: true }).click();
   await page.waitForTimeout(300);
   const reciencreada = await page.evaluate(() => {

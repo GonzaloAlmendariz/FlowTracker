@@ -60,7 +60,7 @@ export interface StoreSnapshot {
 const now = () => Date.now();
 /* ~48 KB de `data:` URL: una foto cuadrada de 128 px en JPEG cabe de sobra, y
    el registro completo sigue siendo pequeño con varios espacios. */
-const AVATAR_MAX_CHARS = 48_000;
+const AVATAR_MAX_CHARS = 160_000; // por debajo del FOTO_MAX del servidor (200 000)
 
 export const FULL_BACKUP_SCHEMA = "flowtracker.full-backup";
 
@@ -1748,7 +1748,7 @@ export class FlowStore {
   removeCategoryGroup(id: string): boolean {
     const doc = this.snapshot.document;
     if (doc.categories.some((category) => category.deletedAt == null && category.groupId === id)) {
-      return this.reject("La categoría contiene subcategorías; reasígnalas antes de retirarla.", "blocked");
+      return this.reject("El grupo tiene categorías; muévelas a otro grupo antes de retirarlo.", "blocked");
     }
     return this.commit({ ...doc, categoryGroups: tombstone(doc.categoryGroups, id) });
   }

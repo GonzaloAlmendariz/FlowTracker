@@ -54,6 +54,11 @@ interface TransactionDialogProps {
   /** Reglas de autocategorización: la categoría (o fuente) que corresponde a una
    *  descripción, y el texto de la regla que la decidió. */
   suggestCategory?: (description: string, type: "income" | "expense") => { categoryId: string; match: string } | undefined;
+  /** Lo asignado y lo gastado de cada grupo en el ciclo de hoy, en soles: al
+   *  elegir el grupo se ve cuánto le queda y cómo queda con este gasto. */
+  groupPulse?: ReadonlyMap<string, { amountMinor: number; spentMinor: number }>;
+  /** Soles por dólar, para leer un gasto en dólares contra su grupo. */
+  usdRate?: number;
   initialType: "income" | "expense";
   initialMovement?: DisplayTx | null;
   /** El perfil abierto: el voucher se guarda llaveado por perfil y movimiento. */
@@ -81,7 +86,7 @@ type CategoryTransition = "none" | "pointer" | "keyboard";
 const UNGROUPED_CATEGORY_GROUP_ID = "__ungrouped";
 // Plans issuers actually offer here; "sin intereses" promos are usually 3, 6 or 12.
 const INSTALLMENT_CHOICES = [2, 3, 6, 9, 12, 18, 24, 36] as const;
-export function TransactionDialog({ open, categories, categoryGroups, accounts, cards, instruments, household, startForHousehold, paidByMember, receivableNames = [], householdCategories, householdCategoryGroups, onCreateCategory, onCreateSource, suggestCategory, profileId, onAttachPending, initialType, initialMovement, onClose, onDelete, onSubmit, houseMembers, onSubmitContribution }: TransactionDialogProps) {
+export function TransactionDialog({ open, categories, categoryGroups, accounts, cards, instruments, household, startForHousehold, paidByMember, receivableNames = [], householdCategories, householdCategoryGroups, onCreateCategory, onCreateSource, suggestCategory, groupPulse, usdRate, profileId, onAttachPending, initialType, initialMovement, onClose, onDelete, onSubmit, houseMembers, onSubmitContribution }: TransactionDialogProps) {
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   useEffect(() => { if (!open) setConfirmingDelete(false); }, [open]);
   const members = household?.members ?? [];
@@ -200,6 +205,27 @@ export function TransactionDialog({ open, categories, categoryGroups, accounts, 
     ? categoryGroupId
     : groupIdForCategory(categoryId) || selectableCategoryGroups[0]?.id || "";
   const activeCategoryGroup = selectableCategoryGroups.find((group) => group.id === activeCategoryGroupId);
+  /* El grupo contra su plan (Gonzalo, 2026-09-26): al elegirlo se ve cuánto le
+     queda en este ciclo y, con el monto escrito, cómo queda después. Sólo con
+     monto asignado, y nunca para un gasto de la casa (sus grupos son otros). */
+  const pulse = (() => {
+    if (type !== "expense" || forHousehold || !groupPulse) return null;
+    const entry = groupPulse.get(activeCategoryGroupId);
+    if (!entry || entry.amountMinor <= 0) return null;
+    const typed = parseMoneyToMinor(amount, selectedCurrency);
+    const inSoles = typed != null && typed > 0 && !initialMovement
+      ? selectedCurrency === "PEN" ? typed : selectedCurrency === "USD" && usdRate ? Math.round(typed * usdRate) : null
+      : null;
+    const left = entry.amountMinor - entry.spentMinor;
+    const scale = Math.max(entry.amountMinor, entry.spentMinor + (inSoles ?? 0));
+    return {
+      amount: entry.amountMinor,
+      left,
+      after: inSoles == null ? null : left - inSoles,
+      spentPct: Math.min(100, (entry.spentMinor / scale) * 100),
+      thisPct: inSoles == null ? 0 : Math.min(100, (inSoles / scale) * 100)
+    };
+  })();
   const availableCategories = type === "income"
     ? incomeCategories
     : expenseCategories.filter((category) => activeCategoryGroupId === UNGROUPED_CATEGORY_GROUP_ID
@@ -344,7 +370,7 @@ export function TransactionDialog({ open, categories, categoryGroups, accounts, 
         autoFocus
         value={nombreNuevo}
         placeholder={type === "income" ? "Ej. Freelance" : "Ej. Mascota"}
-        aria-label={type === "income" ? "Nombre de la fuente nueva" : "Nombre de la subcategoría nueva"}
+        aria-label={type === "income" ? "Nombre de la fuente nueva" : "Nombre de la categoría nueva"}
         onChange={(event) => { setNombreNuevo(event.target.value); setErrorNuevo(undefined); }}
         onKeyDown={(event) => {
           // Enter crea; no envía el formulario, que guardaría el movimiento a medias.
@@ -358,7 +384,7 @@ export function TransactionDialog({ open, categories, categoryGroups, accounts, 
     </div>
   ) : (
     <button type="button" className="category-add" onClick={() => { setCreando(true); setErrorNuevo(undefined); }}>
-      + {type === "income" ? "Nueva fuente" : "Nueva subcategoría"}
+      + {type === "income" ? "Nueva fuente" : "Nueva categoría"}
     </button>
   );
 
@@ -826,8 +852,8 @@ export function TransactionDialog({ open, categories, categoryGroups, accounts, 
               <legend id={`${titleId}-category-label`}>Clasificación</legend>
               <section className="taxonomy-level taxonomy-groups" aria-labelledby={`${titleId}-category-group-label`}>
                 <header className="taxonomy-level-head">
-                  <span id={`${titleId}-category-group-label`}><b aria-hidden="true">1</b> Categoría</span>
-                  <small>Elige el grupo principal</small>
+                  <span id={`${titleId}-category-group-label`}><b aria-hidden="true">1</b> Grupo</span>
+                  <small>El mismo mapa que tu plan</small>
                 </header>
                 <div className="category-group-grid" role="radiogroup" aria-labelledby={`${titleId}-category-group-label`}>
                   {selectableCategoryGroups.map((group, index) => {
@@ -846,11 +872,11 @@ export function TransactionDialog({ open, categories, categoryGroups, accounts, 
                         style={{ "--category-accent": group.color } as React.CSSProperties}
                         onClick={() => chooseCategoryGroup(index)}
                         onKeyDown={(event) => handleCategoryGroupKeyDown(event, index)}
-                        aria-label={`${group.name}, ${count} ${count === 1 ? "subcategoría" : "subcategorías"}`}
+                        aria-label={`${group.name}, ${count} ${count === 1 ? "categoría" : "categorías"}`}
                         aria-checked={selected}
                       >
                         <span className="category-group-icon" aria-hidden="true">{group.emoji ?? "•"}</span>
-                        <span className="category-group-copy"><strong>{group.name}</strong><small>{count} {count === 1 ? "opción" : "opciones"}</small></span>
+                        <span className="category-group-copy"><strong>{group.name}</strong><small>{count} {count === 1 ? "categoría" : "categorías"}</small></span>
                         {selected && <IconConfirmed className="category-check" size={14} />}
                       </button>
                     );
@@ -868,9 +894,22 @@ export function TransactionDialog({ open, categories, categoryGroups, accounts, 
                 aria-live="polite"
               >
                 <header className="taxonomy-level-head">
-                  <span id={`${titleId}-subcategory-label`}><b aria-hidden="true">2</b> Subcategoría</span>
+                  <span id={`${titleId}-subcategory-label`}><b aria-hidden="true">2</b> Categoría</span>
                   <small>{activeCategoryGroup?.emoji} {activeCategoryGroup?.name}</small>
                 </header>
+                {pulse && (
+                  <div className={`group-pulse ${pulse.after != null && pulse.after < 0 ? "is-over" : ""}`.trim()}>
+                    <span className="group-pulse-bar" aria-hidden="true">
+                      <i style={{ width: `${pulse.spentPct}%` }} />
+                      {pulse.thisPct > 0 && <b style={{ left: `${pulse.spentPct}%`, width: `${pulse.thisPct}%` }} />}
+                    </span>
+                    <span className="group-pulse-text">
+                      {pulse.after == null
+                        ? pulse.left >= 0 ? <>Quedan <strong>{formatMoney(pulse.left, "PEN")}</strong> de {formatMoney(pulse.amount, "PEN")} en este ciclo</> : <>Pasado por <strong>{formatMoney(-pulse.left, "PEN")}</strong> de {formatMoney(pulse.amount, "PEN")}</>
+                        : pulse.after >= 0 ? <>Con este gasto quedan <strong>{formatMoney(pulse.after, "PEN")}</strong> de {formatMoney(pulse.amount, "PEN")}</> : <>Con este gasto te pasas por <strong>{formatMoney(-pulse.after, "PEN")}</strong> de {formatMoney(pulse.amount, "PEN")}</>}
+                    </span>
+                  </div>
+                )}
                 <div className="category-grid subcategory-grid" role="radiogroup" aria-labelledby={`${titleId}-subcategory-label`} tabIndex={errors.category ? -1 : undefined}>
                   {availableCategories.map((category, index) => {
                     const Icon = category.icon;

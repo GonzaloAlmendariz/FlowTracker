@@ -1,6 +1,6 @@
 /* El nombre sigue la versión de la app (`package.json`): subirla desaloja el
    shell viejo. Una prueba (`sw-version.test.ts`) cuida que no se desalineen. */
-const CACHE = "flowtracker-shell-2.7.2-v1";
+const CACHE = "flowtracker-shell-2.8.0-v1";
 const SHELL = [
   "/",
   "/index.html",
@@ -8,7 +8,9 @@ const SHELL = [
   "/generated/flowtracker-mark.svg",
   "/generated/ft-mark.svg",
   "/icons/ft-192.png",
-  "/icons/ft-512.png"
+  "/icons/ft-512.png",
+  "/icons/apple-touch-icon.png",
+  "/icons/ft-maskable-512.png"
 ];
 
 async function cacheCompiledGraph(cache, seedPaths) {

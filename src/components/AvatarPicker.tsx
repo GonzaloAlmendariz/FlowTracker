@@ -15,7 +15,7 @@ import { IconClose } from "../visual-kit/icons";
 import { AVATAR_ACCEPT } from "../lib/avatar";
 
 const VISOR = 240;   // el círculo que se ve, en px
-const SALIDA = 128;  // lo que se guarda, en px
+const SALIDA = 360;  // lo que se guarda, en px: nítido a 120 px en pantallas 3x
 
 interface Origen { url: string; ancho: number; alto: number }
 

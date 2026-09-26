@@ -4,7 +4,7 @@
  * con sus categorías como fichas. Tocar un grupo o una ficha abre su propia
  * hoja para renombrar, cambiar el emoji, mover de grupo o retirar. El grupo
  * «Casa» (lo que pones para la casa) se ve aparte: no entra al reparto. */
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ProfileDocument } from "../data/model";
 import { store } from "../state/useStore";
 import { colorVar } from "../visual-kit/categoryVisual";
@@ -12,6 +12,7 @@ import { DetailSheet } from "./TaskPrimitives";
 import { EmojiField } from "./EmojiField";
 import { Select } from "./Select";
 import { FieldError } from "./FormFeedback";
+import { InlineDeleteConfirmation } from "./InlineDeleteConfirmation";
 import { HOUSE_GROUP_ID } from "../data/groupPlan";
 
 const live = <T extends { deletedAt?: number; archived?: boolean }>(item: T) => item.deletedAt == null && !item.archived;
@@ -84,27 +85,35 @@ function GroupForm({ doc, id, onDone }: { doc: ProfileDocument; id?: string; onD
   const [name, setName] = useState(group?.name ?? "");
   const [emoji, setEmoji] = useState(group?.emoji ?? "");
   const [error, setError] = useState<string>();
+  const [confirming, setConfirming] = useState(false);
+  const form = useRef<HTMLFormElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const input = useRef<HTMLInputElement>(null);
+  // El foco vuelve al campo cuando el error YA se dibujó (aria-invalid puesto).
+  useEffect(() => { if (error) input.current?.focus(); }, [error]);
   const empty = !doc.categories.some((category) => category.deletedAt == null && category.groupId === id);
   const save = (event: React.FormEvent) => {
     event.preventDefault();
-    if (!name.trim()) { setError("Escribe un nombre."); return; }
+    if (!name.trim()) { setError("Escribe un nombre para el grupo."); return; }
     const ok = store.upsertCategoryGroup({ id: id ?? `pg-${Date.now().toString(36)}`, name: name.trim(), emoji: emoji || undefined });
     if (!ok) { setError(store.getSnapshot().notice?.message ?? "No se pudo guardar."); return; }
     onDone();
   };
   return (
-    <form className="panel-form house-detail" onSubmit={save}>
+    <form ref={form} className="panel-form house-detail" onSubmit={save} noValidate>
       <label className={`field ${error ? "is-error" : ""}`}><span>Nombre del grupo</span>
-        <input autoFocus value={name} onChange={(event) => { setName(event.target.value); setError(undefined); }} placeholder="Ej. Disfrutar" aria-invalid={Boolean(error)} />
+        <input ref={input} autoFocus value={name} onChange={(event) => { setName(event.target.value); setError(undefined); }} placeholder="Ej. Disfrutar"
+          aria-invalid={Boolean(error)} aria-describedby={error ? "group-name-error" : undefined} />
         <FieldError id="group-name-error">{error}</FieldError>
       </label>
       <EmojiField value={emoji} onChange={setEmoji} label="Emoji del grupo" />
       <button className="button-primary" type="submit">Guardar</button>
-      {id && id !== HOUSE_GROUP_ID && (
-        <button type="button" className="button-secondary" disabled={!empty} onClick={() => { if (store.removeCategoryGroup(id)) onDone(); }}>
-          {empty ? "Retirar el grupo" : "Para retirarlo, mueve antes sus categorías"}
-        </button>
-      )}
+      {id && id !== HOUSE_GROUP_ID && (confirming
+        ? <InlineDeleteConfirmation ariaLabel={`Confirmar retiro del grupo ${group?.name ?? ""}`} title="¿Retirar el grupo?" detail="Deja de aparecer en tu plan y al registrar."
+            confirmLabel="Retirar" onCancel={() => { setConfirming(false); window.requestAnimationFrame(() => trigger.current?.focus()); }} onConfirm={() => { if (store.removeCategoryGroup(id)) onDone(); }} />
+        : <button ref={trigger} type="button" className="button-secondary" disabled={!empty} onClick={() => setConfirming(true)}>
+            {empty ? "Retirar el grupo" : "Para retirarlo, mueve antes sus categorías"}
+          </button>)}
     </form>
   );
 }
@@ -115,21 +124,28 @@ function CategoryForm({ doc, id, groupId, onDone }: { doc: ProfileDocument; id?:
   const [emoji, setEmoji] = useState(category?.emoji ?? "");
   const [group, setGroup] = useState(category?.groupId ?? groupId);
   const [error, setError] = useState<string>();
+  const [confirming, setConfirming] = useState(false);
+  const form = useRef<HTMLFormElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const input = useRef<HTMLInputElement>(null);
+  // El foco vuelve al campo cuando el error YA se dibujó (aria-invalid puesto).
+  useEffect(() => { if (error) input.current?.focus(); }, [error]);
   const groups = doc.categoryGroups.filter(live).filter((candidate) => candidate.id !== HOUSE_GROUP_ID);
   // Cuántas veces se usó: antes de renombrarla o retirarla, se sabe qué toca.
   const uses = id ? doc.movements.filter((movement) => movement.deletedAt == null && "categoryId" in movement && movement.categoryId === id).length : 0;
   const save = (event: React.FormEvent) => {
     event.preventDefault();
-    if (!name.trim()) { setError("Escribe un nombre."); return; }
+    if (!name.trim()) { setError("Escribe un nombre para la categoría."); return; }
     const ok = store.upsertCategory({ id: id ?? `cat-${Date.now().toString(36)}`, name: name.trim(), emoji: emoji || undefined, groupId: group || undefined });
     if (!ok) { setError(store.getSnapshot().notice?.message ?? "No se pudo guardar."); return; }
     onDone();
   };
   return (
-    <form className="panel-form house-detail" onSubmit={save}>
+    <form ref={form} className="panel-form house-detail" onSubmit={save} noValidate>
       {id && <p className="category-usage">{uses === 0 ? "Sin movimientos" : `${uses} ${uses === 1 ? "movimiento" : "movimientos"}`}</p>}
       <label className={`field ${error ? "is-error" : ""}`}><span>Nombre</span>
-        <input autoFocus value={name} onChange={(event) => { setName(event.target.value); setError(undefined); }} placeholder="Ej. Comer fuera" aria-invalid={Boolean(error)} />
+        <input ref={input} autoFocus value={name} onChange={(event) => { setName(event.target.value); setError(undefined); }} placeholder="Ej. Comer fuera"
+          aria-invalid={Boolean(error)} aria-describedby={error ? "category-name-error" : undefined} />
         <FieldError id="category-name-error">{error}</FieldError>
       </label>
       <EmojiField value={emoji} onChange={setEmoji} label="Emoji de la categoría" />
@@ -137,9 +153,12 @@ function CategoryForm({ doc, id, groupId, onDone }: { doc: ProfileDocument; id?:
         <Select value={group} onChange={setGroup} ariaLabel="Grupo de la categoría" options={groups.map((candidate) => ({ value: candidate.id, label: `${candidate.emoji ? `${candidate.emoji} ` : ""}${candidate.name}` }))} />
       </div>
       <button className="button-primary" type="submit">Guardar</button>
-      {id && (
-        <button type="button" className="button-secondary" onClick={() => { if (store.removeCategory(id)) onDone(); else setError(store.getSnapshot().notice?.message ?? "No se pudo retirar."); }}>Retirar la categoría</button>
-      )}
+      {id && (confirming
+        ? <InlineDeleteConfirmation ariaLabel={`Confirmar retiro de la categoría ${category?.name ?? ""}`} title="¿Retirar la categoría?" detail="Deja de aparecer en tu plan y al registrar."
+            confirmLabel="Retirar" onCancel={() => { setConfirming(false); window.requestAnimationFrame(() => trigger.current?.focus()); }} onConfirm={() => { if (store.removeCategory(id)) onDone(); }} />
+        : <button ref={trigger} type="button" className="button-secondary" disabled={uses > 0} onClick={() => setConfirming(true)}>
+            {uses > 0 ? `Para retirarla, cambia la categoría de sus ${uses} ${uses === 1 ? "movimiento" : "movimientos"}` : "Retirar la categoría"}
+          </button>)}
     </form>
   );
 }
