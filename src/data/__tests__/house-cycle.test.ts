@@ -151,3 +151,12 @@ describe("un gasto fijo que todavía no tiene día", () => {
     expect(view.partidas.find((p) => p.label === "Luz")).toMatchObject({ kind: "fecha", dueOn: undefined, estimated: true, paid: true, spentMinor: 7400 });
   });
 });
+
+describe("una partida sin día no avisa vencimientos", () => {
+  it("ni el presupuesto ni el gasto fijo que espera su fecha salen como atrasados", async () => {
+    const { upcomingDues } = await import("../selectors");
+    const internet = { ...regla("r-int", "Internet", 8900, "servicios"), fixedPayment: true, startDate: "2026-09-25" };
+    const doc = casa([], { recurringRules: [regla("r-ali", "Alimentación", 30000, "mercado"), internet] } as Partial<ProfileDocument>);
+    expect(upcomingDues(doc, "2026-09-26", 31)).toEqual([]);
+  });
+});
