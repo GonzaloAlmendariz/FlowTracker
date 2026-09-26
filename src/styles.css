@@ -7618,3 +7618,19 @@ button.house-card:active { transform: scale(0.995); }
 .partida-timeline-today b { top: -16px; }
 .partida-timeline-due { top: 23px; }
 .partida-timeline-due b { top: 34px; }
+
+/* Series de 1–2 puntos como lista (2026-09-26). */
+.compact-series { list-style: none; margin: 0; padding: 0; display: grid; }
+.compact-series > li { display: grid; gap: 8px; padding: var(--space-3) 0; }
+.compact-series > li + li { border-top: 1px solid var(--color-line-subtle); }
+.compact-series-label { font: 700 var(--text-note) var(--font-body); color: var(--color-ink-primary); }
+.compact-series-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--space-3); }
+.compact-series-row:not(:has(.compact-series-name)) { grid-template-columns: minmax(0, 1fr) auto; }
+.compact-series-name { display: inline-flex; align-items: center; gap: 6px; min-width: 88px; font: 500 var(--text-foot) var(--font-body); color: var(--color-ink-muted); }
+.compact-series-name i, .compact-series-values i { width: 8px; height: 8px; border-radius: 2px; flex: none; }
+.compact-series-bar { height: 8px; border-radius: var(--radius-round); background: var(--color-surface-sunken); overflow: hidden; }
+.compact-series-bar i { display: block; height: 100%; border-radius: inherit; }
+.compact-series-row b, .compact-series-values b { font: 700 var(--text-note) var(--font-data); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.compact-series-stack { display: flex; gap: 2px; height: 10px; border-radius: var(--radius-round); overflow: hidden; background: var(--color-surface-sunken); }
+.compact-series-values { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px var(--space-4); font: 500 var(--text-foot) var(--font-body); color: var(--color-ink-muted); }
+.compact-series-values > span { display: inline-flex; align-items: center; gap: 6px; }
