@@ -1199,18 +1199,20 @@ try {
     await page.waitForTimeout(700);
     await page.goto(`${baseUrl}/#credito/resumen`, { waitUntil: "networkidle" });
     await page.waitForTimeout(700);
-    franja = await page.evaluate(() => {
-      const casillas = [...document.querySelectorAll(".main-content .kpi-tile, .domain-kpis > *")]
-        .map((n) => n.innerText.split("\n").map((t) => t.trim()).filter(Boolean))
-        .filter((lineas) => /^(DEUDA EN TARJETAS|PAGO DE ESTE MES|MÁS ADELANTE)/i.test(lineas[0] ?? ""));
-      return { casillas: casillas.map((l) => ({ rotulo: l[0], valor: l[1] })) };
-    });
+    /* Desde 2026-09-26 las casillas son filas por tarjeta (CardsOverview):
+       cada una dice su cifra —«S/ 0.00» si no hay saldo—, nunca una raya. */
+    franja = await page.evaluate(() => ({
+      casillas: [...document.querySelectorAll(".cards-row")].map((fila) => ({
+        rotulo: fila.querySelector(".cards-row-name b")?.textContent?.trim(),
+        valor: fila.querySelector(".cards-row-figure strong")?.textContent?.trim()
+      }))
+    }));
   }
   await page.evaluate(([clave, original]) => localStorage.setItem(clave, original), [claveFranja, libroFranja]);
   await page.reload({ waitUntil: "networkidle" });
   await page.waitForTimeout(400);
   record("the-three-card-lane-tiles-state-their-zero-alike",
-    (franja.casillas?.length ?? 0) >= 3 && franja.casillas.every((c) => c.valor !== "—"),
+    (franja.casillas?.length ?? 0) >= 1 && franja.casillas.every((c) => c.valor && c.valor !== "—" && /\d/.test(c.valor)),
     franja.casillas);
 
   /* Una parte con monto nunca se imprime como cero por ciento.
