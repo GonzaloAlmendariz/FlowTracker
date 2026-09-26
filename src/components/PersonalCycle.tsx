@@ -66,36 +66,58 @@ export function PersonalCycleTop({ view, onRepartir }: { view: PersonalCycleView
   );
 }
 
-/** El ciclo entero en una línea de saldo: lo ocurrido (verde fuerte) y lo que
- *  viene (verde suave), cada fecha como un punto de su color con su monto, y
- *  la marca de hoy. Sin punteados ni íconos: la leyenda nombra los colores. */
+/** Un nombre corto para la etiqueta del gráfico. */
+const shortName = (mark: CycleMark) => {
+  if (mark.kind === "income") return "Sueldo";
+  if (mark.kind === "house") return "Casa";
+  const base = mark.label.replace(/^Pago( de)?\s*/i, "").replace(/^Tarjeta\s*/i, "").split(/ · |\(/)[0].trim();
+  return base.length > 10 ? `${base.slice(0, 9)}…` : base;
+};
+const niceStep = (max: number) => {
+  const raw = max / 4;
+  const pow = 10 ** Math.floor(Math.log10(Math.max(raw, 1)));
+  return [1, 2, 2.5, 5, 10].map((f) => f * pow).find((step) => step >= raw) ?? raw;
+};
+
+/** El ciclo entero con ejes: escala a la izquierda, fechas abajo; lo ocurrido
+ *  en verde fuerte y lo que viene en suave; cada fecha un punto de su color con
+ *  su monto y su nombre; «Hoy» y el saldo final marcados. */
 function CycleChart({ view }: { view: PersonalCycleView }) {
   const uid = useId().replace(/:/g, "");
   const m = (minor: number) => formatMoney(minor, view.currency);
-  const W = 320, H = 120, PAD = 8;
+  const W = 320, H = 170, L = 32, TOP = 8;
   const first = view.range.startDate;
   const last = view.range.endDate;
   const span = Math.max(1, (Date.parse(`${last}T12:00:00`) - Date.parse(`${first}T12:00:00`)) / 86_400_000);
-  const x = (date: string) => Math.max(0, Math.min(W, ((Date.parse(`${date}T12:00:00`) - Date.parse(`${first}T12:00:00`)) / 86_400_000 / span) * W));
-  // El cierre de cada día ya pasado (sin el punto de antes del ciclo) y lo proyectado.
+  const at = (date: string) => (Date.parse(`${date}T12:00:00`) - Date.parse(`${first}T12:00:00`)) / 86_400_000;
+  const x = (date: string) => L + Math.max(0, Math.min(1, at(date) / span)) * (W - L);
   const past = view.history.slice(1);
   const future = view.points.filter((point) => point.date >= view.today && point.date <= last);
   const series = [...past, ...future];
   if (series.length === 0) return null;
   const values = series.map((point) => point.balanceMinor);
-  const top = Math.max(...values, 1);
-  const bottom = Math.min(0, ...values);
-  const y = (minor: number) => PAD + (H - 2 * PAD) * (1 - (minor - bottom) / (top - bottom || 1));
+  const step = niceStep(Math.max(...values, 1) / 100) * 100;
+  const top = Math.ceil(Math.max(...values, 1) / step) * step;
+  const bottom = Math.min(0, Math.floor(Math.min(...values) / step) * step);
+  const y = (minor: number) => TOP + (H - TOP) * (1 - (minor - bottom) / (top - bottom || 1));
   let line = "";
   series.forEach((point, index) => {
     const px = x(point.date).toFixed(1), py = y(point.balanceMinor).toFixed(1);
     line += index === 0 ? `M${px},${py}` : ` H${px} V${py}`;
   });
-  const endX = x(series.at(-1)!.date);
-  line += ` H${Math.max(endX, x(series.at(-1)!.date)).toFixed(1)}`;
+  const lastPoint = series.at(-1)!;
+  line += ` H${x(last).toFixed(1)}`;
   const area = `${line} V${H} H${x(series[0].date).toFixed(1)} Z`;
   const todayX = x(view.today);
   const levelAt = (date: string) => series.filter((point) => point.date <= date).at(-1)?.balanceMinor ?? series[0].balanceMinor;
+  const ticks: number[] = [];
+  for (let value = bottom; value <= top + 1; value += step) ticks.push(value);
+  const kLabel = (value: number) => value === 0 ? "0" : Math.abs(value) >= 100000 ? `${(value / 100000).toLocaleString("es-PE", { maximumFractionDigits: 1 })}k` : `${Math.round(value / 100)}`;
+  // Fechas: el inicio, cada semana y el fin.
+  const dates: string[] = [];
+  for (let offset = 0; offset < span; offset += 7) dates.push(new Date(Date.parse(`${first}T12:00:00`) + offset * 86_400_000).toISOString().slice(0, 10));
+  if (span - at(dates.at(-1)!) < 4) dates.pop();
+  dates.push(last);
 
   const byDate = new Map<string, CycleMark[]>();
   for (const mark of view.marks) byDate.set(mark.date, [...(byDate.get(mark.date) ?? []), mark]);
@@ -107,15 +129,20 @@ function CycleChart({ view }: { view: PersonalCycleView }) {
     const main = [...marks].sort((a, b) => b.amountMinor - a.amountMinor)[0];
     const cx = x(date);
     const cy = y(levelAt(date));
-    /* Lo que entra, a la derecha de su punto; lo que sale, debajo (y un
-       renglón más abajo si choca con el anterior). Así el sueldo y el primer
-       gasto del ciclo no comparten lugar. */
-    let ly = net > 0 ? cy + 4 : cy + 16;
-    if (net <= 0) {
-      for (const prior of placed) if (Math.abs(prior.cx - cx) < 36 && Math.abs(prior.ly - ly) < 13) ly = prior.ly + 13;
-      placed.push({ cx, ly });
-    }
-    return { date, cx, cy, ly, net, color: COLOR[main.kind], done: marks.every((mark) => mark.done) };
+    /* El monto va arriba a la derecha de su punto: a la derecha de una caída
+       la línea sigue a esa altura y arriba queda libre. Si choca con otra
+       etiqueta o con otro punto, prueba debajo. */
+    const blocked = (candidate: number) => placed.some((prior) => Math.abs(prior.cx - cx) < 46 && Math.abs(prior.ly - candidate) < 22)
+      || [...byDate.keys()].some((other) => {
+        if (other === date) return false;
+        const ox = x(other), oy = y(levelAt(other));
+        return ox > cx - 2 && ox < cx + 54 && oy > candidate - 14 && oy < candidate + 14;
+      });
+    const options = [cy - 8, cy + 18, cy - 30, cy + 40];
+    let ly = options.find((candidate) => !blocked(candidate) && candidate < H - 12 && candidate > -2) ?? options[0];
+    if (ly === undefined) ly = cy - 8;
+    placed.push({ cx, ly });
+    return { date, cx, cy, ly, net, color: COLOR[main.kind], done: marks.every((mark) => mark.done), name: marks.length > 1 ? `${shortName(main)} +${marks.length - 1}` : shortName(main) };
   });
   const fromValue = view.openingMinor;
   const toValue = future.at(-1)?.balanceMinor ?? fromValue;
@@ -124,39 +151,53 @@ function CycleChart({ view }: { view: PersonalCycleView }) {
   return (
     <div className="house-card personal-projection">
       <div className="house-section-head"><h2>Tu ciclo</h2><span className="house-figure">{m(fromValue)} <small>→ {m(toValue)}</small></span></div>
-      <svg viewBox={`-6 -22 ${W + 12} ${H + 44}`} className="personal-chart" role="img"
+      <span className="house-eyebrow personal-chart-caption">Saldo en tus cuentas, día a día</span>
+      <svg viewBox={`-2 -24 ${W + 6} ${H + 46}`} className="personal-chart" role="img"
         aria-label={`Saldo del ciclo del ${dayMonthLabel(first)} al ${dayMonthLabel(last)}. Hoy ${m(fromValue)}; al ${dayMonthLabel(future.at(-1)?.date ?? view.today)}, ${m(toValue)}. ${[...byDate].map(([date, marks]) => `${dayMonthLabel(date)}: ${marks.map((mark) => `${mark.label} ${mark.kind === "income" ? "+" : "−"}${m(mark.amountMinor)}${mark.done ? "" : " (por venir)"}`).join(", ")}`).join(". ")}.`}>
         <defs>
           <linearGradient id={`fill-${uid}`} x1="0" x2="0" y1="0" y2="1">
-            <stop offset="0%" stopColor="var(--color-data-income)" stopOpacity="0.22" />
+            <stop offset="0%" stopColor="var(--color-data-income)" stopOpacity="0.24" />
             <stop offset="100%" stopColor="var(--color-data-income)" stopOpacity="0" />
           </linearGradient>
-          <clipPath id={`past-${uid}`}><rect x={-6} y={-22} width={todayX + 6} height={H + 44} /></clipPath>
-          <clipPath id={`ahead-${uid}`}><rect x={todayX} y={-22} width={W - todayX + 6} height={H + 44} /></clipPath>
+          <clipPath id={`past-${uid}`}><rect x={-2} y={-24} width={todayX + 2} height={H + 46} /></clipPath>
+          <clipPath id={`ahead-${uid}`}><rect x={todayX} y={-24} width={W - todayX + 6} height={H + 46} /></clipPath>
         </defs>
-        <line x1={0} x2={W} y1={H} y2={H} className="personal-chart-base" />
-        {bottom < 0 && <line x1={0} x2={W} y1={y(0)} y2={y(0)} className="personal-chart-zero" />}
+        {ticks.map((value) => (
+          <g key={value}>
+            <line x1={L} x2={W} y1={y(value)} y2={y(value)} className={value === 0 ? "personal-chart-base" : "personal-chart-grid"} />
+            <text x={L - 6} y={y(value) + 3} textAnchor="end" className="personal-chart-axis">{kLabel(value)}</text>
+          </g>
+        ))}
         <path d={area} fill={`url(#fill-${uid})`} />
         <path d={line} className="personal-chart-line" clipPath={`url(#past-${uid})`} />
         <path d={line} className="personal-chart-line is-ahead" clipPath={`url(#ahead-${uid})`} />
-        <line x1={todayX} x2={todayX} y1={-2} y2={H} className="personal-chart-today" />
-        <g transform={`translate(${Math.min(Math.max(todayX, 16), W - 16)} -12)`}>
+        <line x1={todayX} x2={todayX} y1={-4} y2={H} className="personal-chart-today" />
+        <g transform={`translate(${Math.min(Math.max(todayX, L + 16), W - 16)} -13)`}>
           <rect x={-15} y={-8} width={30} height={16} rx={8} className="personal-chart-today-pill" />
           <text y={4} textAnchor="middle" className="personal-chart-today-label">Hoy</text>
         </g>
         {dots.map((dot) => (
           <g key={dot.date}>
-            <circle cx={dot.cx} cy={dot.cy} r={dot.done ? 4.5 : 4} fill={dot.done ? dot.color : "var(--color-surface-paper)"} stroke={dot.color} strokeWidth={2} />
-            <text x={dot.net > 0 ? dot.cx + 9 : Math.min(Math.max(dot.cx, 18), W - 18)} y={dot.ly} textAnchor={dot.net > 0 ? "start" : "middle"} className={`personal-chart-drop ${dot.net > 0 ? "is-in" : ""}`.trim()}>
+            <circle cx={dot.cx} cy={dot.cy} r={4.5} fill={dot.done ? dot.color : "var(--color-surface-paper)"} stroke={dot.color} strokeWidth={2.2} />
+            <text x={dot.cx + 8} y={dot.ly} className={`personal-chart-drop ${dot.net > 0 ? "is-in" : ""}`.trim()}>
               {dot.net > 0 ? "+" : "−"}{Math.round(Math.abs(dot.net) / 100).toLocaleString("es-PE")}
+            </text>
+            <text x={dot.cx + 8} y={dot.ly + 10} className="personal-chart-name">{dot.name}</text>
+          </g>
+        ))}
+        <text x={W} y={y(lastPoint.balanceMinor) - 7} textAnchor="end" className="personal-chart-end">{Math.round(lastPoint.balanceMinor / 100).toLocaleString("es-PE")}</text>
+        {dates.map((date, index) => (
+          <g key={date}>
+            <line x1={x(date)} x2={x(date)} y1={H} y2={H + 4} className="personal-chart-tick" />
+            <text x={x(date)} y={H + 16} textAnchor={index === 0 ? "start" : index === dates.length - 1 ? "end" : "middle"} className="personal-chart-axis">
+              {index === 0 || index === dates.length - 1 || new Date(`${date}T12:00:00`).getDate() <= 7 ? dayMonthLabel(date) : new Date(`${date}T12:00:00`).getDate()}
             </text>
           </g>
         ))}
-        <text x={0} y={H + 16} className="personal-chart-axis">{dayMonthLabel(first)}</text>
-        <text x={W} y={H + 16} textAnchor="end" className="personal-chart-axis">{dayMonthLabel(last)}</text>
       </svg>
       <span className="house-legend">
         {kinds.map((kind) => <span key={kind}><i className="is-dot" style={{ background: COLOR[kind] }} />{KIND_NAME[kind]}</span>)}
+        <span><i className="is-dot is-ring" />Por venir</span>
       </span>
     </div>
   );

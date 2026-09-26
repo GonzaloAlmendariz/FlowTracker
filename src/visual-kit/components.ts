@@ -51,6 +51,7 @@ export { HomeSummary, TrendArea, ScopeChips } from "../components/HomeSummary";
 export { PlanBudget } from "../components/PlanBudget";
 export { PlanCycle, PlanUpcoming, type UpcomingCycleRow } from "../components/PersonalPlan";
 export { PersonalCycleTop } from "../components/PersonalCycle";
+export { CategoryBoard } from "../components/CategoryBoard";
 export { MovementsView } from "../components/Movements";
 export { NavDrawer, FloatingAdd, type TouchBarItem, type DrawerItem } from "../components/ShellPrimitives";
 export { RecurrencesView } from "../components/Recurrences";

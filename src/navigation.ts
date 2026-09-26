@@ -1,4 +1,4 @@
-export type RouteId = "overview" | "movimientos" | "plan" | "tarjetas" | "cuentas" | "hogar" | "analisis" | "settings";
+export type RouteId = "overview" | "movimientos" | "plan" | "tarjetas" | "cuentas" | "hogar" | "analisis" | "categorias" | "settings";
 
 /* Identidad 4.1.0 (ADR-0011): la navegación es por TAREA. Cuatro destinos
  * diarios van en la barra —Inicio, Movimientos, Plan, Deudas— y lo ocasional
@@ -9,7 +9,9 @@ export const BAR_DESTINATIONS: readonly RouteId[] = ["overview", "movimientos", 
 /** El panel del avatar: lo ocasional. Casa y Exportar se agregan en la carcasa
  *  porque no son rutas de este perfil (Casa cambia de espacio; Exportar abre
  *  el reporte). */
-export const DRAWER_DESTINATIONS: readonly RouteId[] = ["cuentas", "settings"];
+/* Categorías es su propia sección (Gonzalo, 2026-09-26): como pestaña de
+   Ajustes cortaba la franja en el teléfono, y es lo que arma el plan. */
+export const DRAWER_DESTINATIONS: readonly RouteId[] = ["cuentas", "categorias", "settings"];
 
 /** Casa existe como ruta sólo mientras el perfil activo es compartido; desde un
  *  perfil personal se llega cambiando de espacio en el panel del avatar. */
@@ -55,6 +57,7 @@ export const SHARED_NAVIGATION: readonly SharedRouteShape[] = [
   // Una sola cuenta, nombrada por lo que es. Sin «Medios»: bajo ADR-0009 el Yape
   // o la tarjeta de quien paga viven en SU libro y la casa nunca los nombra.
   { id: "cuentas", label: "Cuenta común", tabs: ["resumen"] },
+  { id: "categorias" },
   // Transitoria hasta F7: se llega por hash, no desde la barra.
   { id: "analisis", tabs: ["indicadores", "tendencias", "patrones-gasto", "ritmo-fechas", "reportes"] },
   { id: "settings" }
@@ -67,7 +70,7 @@ export const SHARED_BAR: readonly { route: RouteId; tab?: string; label: string 
   { route: "plan", tab: "ciclo", label: "Presupuesto" },
   { route: "hogar", tab: "aportes", label: "Aportes" }
 ];
-export const SHARED_DRAWER: readonly RouteId[] = ["cuentas", "settings"];
+export const SHARED_DRAWER: readonly RouteId[] = ["cuentas", "categorias", "settings"];
 
 /** La casa abre en la casa. `overview` es el inicio de una persona. */
 export const SHARED_HOME: RouteId = "hogar";
@@ -137,7 +140,6 @@ export const NAVIGATION: readonly RouteDefinition[] = [
          vive en Ajustes y Fijos se abre desde Este ciclo; sus hashes siguen. */
       { id: "presupuesto", label: "Este ciclo", aliases: ["planes"] },
       { id: "proximos", label: "Próximos" },
-      { id: "categorias", label: "Categorías", aliases: ["categorias-planes", "categorias-y-planes"] },
       { id: "fijos", label: "Fijos", aliases: ["recurrentes", "recurrencias"] },
       { id: "metas", label: "Metas", aliases: ["ahorros"] },
       /* Sólo la casa (revamp F10): el plan del ciclo —partidas, abono y cierre—
@@ -199,6 +201,7 @@ export const NAVIGATION: readonly RouteDefinition[] = [
       { id: "reportes", label: "Reportes" }
     ]
   },
+  { id: "categorias", label: "Categorías" },
   {
     id: "settings",
     label: "Ajustes",
@@ -210,8 +213,7 @@ export const NAVIGATION: readonly RouteDefinition[] = [
       { id: "moneda", label: "Moneda", aliases: ["tipo-de-cambio"] },
       { id: "apariencia", label: "Apariencia" },
       { id: "perfiles", label: "Perfiles" },
-      { id: "categorias", label: "Categorías" },
-      { id: "datos-respaldo", label: "Teléfono y respaldo", aliases: ["datos", "respaldo", "telefono"] }
+      { id: "datos-respaldo", label: "Respaldo", aliases: ["datos", "respaldo", "telefono"] }
     ]
   }
 ] as const;
@@ -224,20 +226,24 @@ export const NAVIGATION: readonly RouteDefinition[] = [
 const LEGACY_REDIRECTS: Record<string, string> = {
   "ingresos": "movimientos/ingresos",
   "ingresos/movimientos": "movimientos/ingresos",
-  "ingresos/categorias": "plan/categorias",
+  "ingresos/categorias": "categorias",
   "ingresos/recurrentes": "plan/fijos",
   "ingresos/recurrencias": "plan/fijos",
   "gastos": "movimientos/gastos",
   "gastos/movimientos": "movimientos/gastos",
-  "gastos/categorias": "plan/categorias",
-  "gastos/categorias-planes": "plan/categorias",
-  "gastos/categorias-y-planes": "plan/categorias",
+  "gastos/categorias": "categorias",
+  "gastos/categorias-planes": "categorias",
+  "gastos/categorias-y-planes": "categorias",
   "gastos/presupuesto": "plan/presupuesto",
   "gastos/plan": "plan/presupuesto",
   "gastos/planes": "plan/presupuesto",
   "gastos/recurrentes": "plan/fijos",
   "gastos/recurrencias": "plan/fijos",
   "cuentas/movimientos": "movimientos/todos",
+  "plan/categorias": "categorias",
+  "plan/categorias-planes": "categorias",
+  "plan/categorias-y-planes": "categorias",
+  "settings/categorias": "categorias",
   "metas": "plan/metas",
   "ahorros": "plan/metas",
   "tarjetas": "deudas/tarjetas",
@@ -278,6 +284,7 @@ export const SHARED_ROUTE_TITLES: Partial<Record<RouteId, { eyebrow: string; tit
   plan: { eyebrow: "PRESUPUESTO", title: "Presupuesto", subtitle: "Las partidas del ciclo y cómo se reparten." },
   hogar: { eyebrow: "CICLO", title: "Ciclo", subtitle: "Lo que queda de cada partida, el abono de cada uno y lo que viene." },
   analisis: { eyebrow: "ANÁLISIS", title: "Análisis de la casa", subtitle: "En qué se fue y a qué ritmo." },
+  categorias: { eyebrow: "CATEGORÍAS", title: "Categorías", subtitle: "Los grupos de la casa y sus categorías." },
   settings: { eyebrow: "PREFERENCIAS", title: "Ajustes", subtitle: "Reparto, integrantes y respaldos." }
 };
 
@@ -289,6 +296,7 @@ export const ROUTE_TITLES: Record<RouteId, { eyebrow: string; title: string; sub
   cuentas: { eyebrow: "CUENTAS", title: "Cuentas y medios", subtitle: "Saldos de tus cuentas y cómo pagas." }, // un perfil compartido lo reencuadra en la propia vista
   hogar: { eyebrow: "CASA", title: "La casa", subtitle: "Qué costó la casa, quién la puso y si está cubierta." },
   analisis: { eyebrow: "ANÁLISIS", title: "Análisis", subtitle: "Tendencias, composición y proyección." },
+  categorias: { eyebrow: "CATEGORÍAS", title: "Categorías", subtitle: "Tus grupos y sus categorías: con ellos se arma el plan y se lee el gasto." },
   settings: { eyebrow: "PREFERENCIAS", title: "Ajustes", subtitle: "Apariencia, perfiles, teléfono y respaldos." }
 };
 

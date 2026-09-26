@@ -24,7 +24,7 @@ export type VisualKitLiveTarget =
   | "inicio/calendario"
   | "movimientos"
   | "plan/presupuesto"
-  | "plan/categorias"
+  | "categorias"
   | "plan/metas"
   | "cuentas"
   | "deudas"
@@ -57,7 +57,8 @@ const VISUAL_KIT_LIVE_OVERRIDES: Readonly<Partial<Record<string, VisualKitLiveTa
   "analysis-purchases": "movimientos/gastos",
   "analysis-export": "movimientos/todos",
   "analysis-report-preview": "movimientos/todos",
-  "flow-taxonomy": "plan/categorias",
+  "flow-taxonomy": "categorias",
+  "category-board": "categorias",
   "expense-budget-cascade": "plan/presupuesto",
   "chart-loading": "movimientos/todos",
   "task-block": "inicio/gasto",
@@ -84,7 +85,7 @@ export function visualKitLiveLabel(target: VisualKitLiveTarget): string {
   const [route, tab] = target.split("/");
   const routeLabel: Record<string, string> = {
     inicio: "Inicio", movimientos: "Movimientos", plan: "Plan", cuentas: "Cuentas y medios",
-    deudas: "Deudas", settings: "Ajustes"
+    deudas: "Deudas", categorias: "Categorías", settings: "Ajustes"
   };
   const tabLabel: Record<string, string> = {
     gasto: "Gasto", calendario: "Calendario", categorias: "Categorías", presupuesto: "Presupuesto", metas: "Metas", todos: "Todos", gastos: "Gastos", ingresos: "Ingresos", evolucion: "Evolución"
@@ -154,6 +155,7 @@ export const VISUAL_KIT_CATALOG: readonly VisualKitEntry[] = [
   { id: "house-budget", label: "Presupuesto de la casa", family: "Superficies de producto", kind: "compuesto", source: "HouseCycle.tsx · HouseBudget", specimen: "domain-workspaces", appUse: "Casa · Presupuesto" },
   { id: "personal-cycle", label: "Disponible y ciclo personal", family: "Superficies de producto", kind: "instrumento", source: "PersonalCycle.tsx · PersonalCycleTop", specimen: "overview", appUse: "Inicio · Resumen" },
   { id: "plan-cycle", label: "Reparto del ciclo", family: "Superficies de producto", kind: "compuesto", source: "PersonalPlan.tsx · PlanCycle", specimen: "domain-workspaces", appUse: "Plan · Este ciclo" },
+  { id: "category-board", label: "Categorías por grupo", family: "Superficies de producto", kind: "compuesto", source: "CategoryBoard.tsx · CategoryBoard", specimen: "domain-workspaces", appUse: "Categorías" },
   { id: "plan-upcoming", label: "Próximos ciclos", family: "Superficies de producto", kind: "instrumento", source: "PersonalPlan.tsx · PlanUpcoming", specimen: "domain-workspaces", appUse: "Plan · Próximos" },
   { id: "house-aportes", label: "Aportes de la casa", family: "Superficies de producto", kind: "compuesto", source: "HouseCycle.tsx · HouseAportes", specimen: "domain-workspaces", appUse: "Casa · Aportes" },
   { id: "overview-budget", label: "Consumo del mes", family: "Superficies de producto", kind: "instrumento", source: "OverviewPrimitives.tsx · OverviewBudgetInstrument", specimen: "overview", appUse: "Inicio · Tarjetas" },
@@ -195,7 +197,7 @@ export const VISUAL_KIT_CATALOG: readonly VisualKitEntry[] = [
   { id: "settings-profiles", label: "Perfiles locales", family: "Superficies de producto", kind: "compuesto", source: "SettingsPrimitives.tsx · ProfilesInstrument", specimen: "settings-profiles", appUse: "Kit · espécimen heredado (Ajustes usa ProfilesPanel)" },
   { id: "profile-selection-hub", label: "Selector de espacios financieros", family: "Superficies de producto", kind: "sistema", source: "SettingsPrimitives.tsx · ProfileSelectionHub", specimen: "settings-profiles", appUse: "Entrada y riel · Selección" },
   { id: "analysis-report-preview", label: "Vista previa de reporte", family: "Superficies de producto", kind: "instrumento", source: "AnalysisPrimitives.tsx · AnalysisReportPreview", specimen: "analysis-report", appUse: "Análisis · Reportes" },
-  { id: "settings-backup", label: "Respaldo y restauración", family: "Superficies de producto", kind: "sistema", source: "SettingsPrimitives.tsx · DataResilienceWorkspace", specimen: "settings-data", appUse: "Ajustes · Teléfono y respaldo" }
+  { id: "settings-backup", label: "Respaldo y restauración", family: "Superficies de producto", kind: "sistema", source: "SettingsPrimitives.tsx · DataResilienceWorkspace", specimen: "settings-data", appUse: "Ajustes · Respaldo" }
 ] as const;
 
 export const VISUAL_KIT_FAMILIES = [...new Set(VISUAL_KIT_CATALOG.map((entry) => entry.family))];

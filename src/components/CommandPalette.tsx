@@ -4,7 +4,7 @@ import { Command } from "cmdk";
 import { NAVIGATION, type RouteId } from "../navigation";
 import {
   IconOverview, IconBalance, IconDebt, IconPlan, IconTransactions, IconInflow, IconOutflow,
-  IconReports, IconSettings, IconSearch, IconKit, IconHousingCategory, IconExport, IconBack
+  IconReports, IconSettings, IconSearch, IconKit, IconHousingCategory, IconExport, IconBack, IconFilter
 } from "../visual-kit/icons";
 
 export type CommandRoute = RouteId;
@@ -17,6 +17,7 @@ const ROUTE_ICONS: Record<RouteId, typeof IconOverview> = {
   cuentas: IconBalance,
   hogar: IconHousingCategory,
   analisis: IconReports,
+  categorias: IconFilter,
   settings: IconSettings
 };
 
@@ -28,6 +29,7 @@ const ROUTE_KEYWORDS: Record<RouteId, string> = {
   cuentas: "cuentas medios saldo banco accounts patrimonio yape plin",
   hogar: "hogar casa household compartido pareja reparto aporte quien pago",
   analisis: "reportes tendencias analytics lectura indicadores presupuesto patrones plan",
+  categorias: "categorias grupos ordenar etiquetas reglas",
   settings: "preferencias settings perfil respaldo datos apariencia"
 };
 

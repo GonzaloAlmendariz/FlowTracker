@@ -81,7 +81,7 @@ export function useReadingContext(rawDoc: ProfileDocument, monthKey: string, bas
     const doc = shared ? rawDoc : householdAsSpending(rawDoc);
     const currencies = activeCurrencies(doc);
     const combinedDoc = currencies.length > 1 ? convertDocumentTo(doc, baseCurrency) : null;
-    const combined = doc.preferences.combinedCurrencyView === true && combinedDoc != null;
+    const combined = doc.preferences.combinedCurrencyView !== false && combinedDoc != null;
     const preferred = doc.preferences.preferredCurrency;
     const cur = combined ? baseCurrency : preferred && currencies.includes(preferred) ? preferred : currencies[0] ?? "PEN";
     const fx = doc.preferences.manualFxRate;

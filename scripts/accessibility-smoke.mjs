@@ -309,7 +309,7 @@ const visualKitMetrics = await visualKitCatalog.evaluate((catalog) => ({
   overflow: catalog.scrollWidth > catalog.clientWidth + 1
 }));
 record("visual-kit-command-opens-catalog", visualKitCommandCount === 1
-  && visualKitMetrics.entries === 100 && visualKitMetrics.groups === 7 && visualKitMetrics.search
+  && visualKitMetrics.entries === 101 && visualKitMetrics.groups === 7 && visualKitMetrics.search
   && visualKitMetrics.specimenLinks === visualKitMetrics.entries && visualKitMetrics.liveLinks === visualKitMetrics.entries
   && !visualKitMetrics.overflow, visualKitMetrics);
 const patternsConsumer = visualKitCatalog.locator('[data-kit-id="analysis-patterns"] .kit-catalog-live');
@@ -405,7 +405,7 @@ const recoveryFocused = await page.evaluate((neighborLabel) => neighborLabel
 record("delete-confirmation-recovery-focus", recoveryFocused, { removed: editedLabel, focusTarget: recoveryLabel });
 
 // Revamp: categorías de gasto y fuentes de ingreso viven juntas en Plan › Categorías.
-await page.goto(`${baseUrl}/#plan/categorias`, { waitUntil: "networkidle" });
+await page.goto(`${baseUrl}/#categorias`, { waitUntil: "networkidle" });
 await page.getByRole("button", { name: "Nueva categoría o subcategoría" }).click();
 await page.getByRole("button", { name: "Crear fuente" }).click();
 await recordInvalidFocus("source-create-validation", page.getByPlaceholder("Ej. Alquiler"), "Escribe un nombre para la fuente");
@@ -418,7 +418,7 @@ await sourceEditForm.getByRole("button", { name: "Guardar" }).click();
 await recordInvalidFocus("source-edit-validation", sourceEditName, "Escribe un nombre para la fuente");
 await sourceEditForm.getByRole("button", { name: "Cancelar" }).click();
 
-await page.goto(`${baseUrl}/#plan/categorias`, { waitUntil: "networkidle" });
+await page.goto(`${baseUrl}/#categorias`, { waitUntil: "networkidle" });
 await page.getByRole("button", { name: "Nueva categoría", exact: true }).click();
 await page.getByRole("button", { name: "Crear categoría" }).click();
 await recordInvalidFocus("group-create-validation", page.getByPlaceholder("Ej. Esenciales"), "Escribe un nombre para la categoría");
@@ -619,7 +619,7 @@ record("settings-profile-grouping", await page.getByRole("tabpanel", { name: "Pe
   && await page.getByRole("tab", { name: "Perfiles", selected: true }).count() === 1
   && await page.locator(".identity-card").count() === 0,
   "Profiles are isolated in their named settings subtab and internal identity metadata is absent from product settings.");
-await page.getByRole("tab", { name: "Teléfono y respaldo" }).first().click();
+await page.getByRole("tab", { name: "Respaldo" }).first().click();
 record("settings-internal-identity-absent", await page.locator(".identity-card").count() === 0,
   "Internal identity metadata remains outside every product Settings subtab.");
 const [backupDownload] = await Promise.all([
@@ -787,7 +787,7 @@ const mobileRouteOrigin = await mobilePage.evaluate(() => ({
   topbarBottom: document.querySelector(".topbar")?.getBoundingClientRect().bottom ?? null
 }));
 record("desktop-route-origin", mobileRouteOrigin.scrollY === 0 && mobileRouteOrigin.routeScrollTop === 0 && mobileRouteOrigin.introTop >= mobileRouteOrigin.topbarBottom, mobileRouteOrigin);
-await mobilePage.goto(`${baseUrl}/#plan/categorias`, { waitUntil: "networkidle" });
+await mobilePage.goto(`${baseUrl}/#categorias`, { waitUntil: "networkidle" });
 await mobilePage.getByRole("button", { name: "Nueva categoría", exact: true }).first().click();
 const emojiTrigger = mobilePage.getByRole("button", { name: "Elegir emoji" });
 await emojiTrigger.click();

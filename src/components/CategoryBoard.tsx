@@ -1,0 +1,145 @@
+/* Ajustes › Categorías, por grupo (Gonzalo, 2026-09-26).
+ *
+ * Los grupos y sus categorías en una sola vista: cada grupo es una tarjeta
+ * con sus categorías como fichas. Tocar un grupo o una ficha abre su propia
+ * hoja para renombrar, cambiar el emoji, mover de grupo o retirar. El grupo
+ * «Casa» (lo que pones para la casa) se ve aparte: no entra al reparto. */
+import { useState } from "react";
+import type { ProfileDocument } from "../data/model";
+import { store } from "../state/useStore";
+import { colorVar } from "../visual-kit/categoryVisual";
+import { DetailSheet } from "./TaskPrimitives";
+import { EmojiField } from "./EmojiField";
+import { Select } from "./Select";
+import { FieldError } from "./FormFeedback";
+import { HOUSE_GROUP_ID } from "../data/groupPlan";
+
+const live = <T extends { deletedAt?: number; archived?: boolean }>(item: T) => item.deletedAt == null && !item.archived;
+
+type Sheet =
+  | { kind: "group"; id?: string }
+  | { kind: "category"; id?: string; groupId: string };
+
+export function CategoryBoard({ doc }: { doc: ProfileDocument }) {
+  const [sheet, setSheet] = useState<Sheet | null>(null);
+  // Casa al final: no entra al reparto.
+  const groups = doc.categoryGroups.filter(live).sort((a, b) => Number(a.id === HOUSE_GROUP_ID) - Number(b.id === HOUSE_GROUP_ID) || (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
+  const categories = doc.categories.filter(live).sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
+  const known = new Set(groups.map((group) => group.id));
+  const orphans = categories.filter((category) => !category.groupId || !known.has(category.groupId));
+
+  return (
+    <div className="category-board">
+      {groups.map((group) => {
+        const members = categories.filter((category) => category.groupId === group.id);
+        const house = group.id === HOUSE_GROUP_ID;
+        return (
+          <section key={group.id} className={`house-card category-board-group ${house ? "is-house" : ""}`.trim()}>
+            <button type="button" className="category-board-head" onClick={() => setSheet({ kind: "group", id: group.id })} aria-haspopup="dialog">
+              <span className="house-glyph" style={{ background: `color-mix(in srgb, ${colorVar(group.colorRole as never)} 22%, var(--color-surface-paper))` }} aria-hidden="true">{group.emoji ?? "•"}</span>
+              <span className="category-board-name"><b>{group.name}</b><small>{house ? "Lo que pones para la casa · fuera del reparto" : `${members.length} ${members.length === 1 ? "categoría" : "categorías"}`}</small></span>
+              <span className="category-board-edit" aria-hidden="true">Editar</span>
+            </button>
+            {!house && (
+              <div className="category-board-chips">
+                {members.map((category) => (
+                  <button key={category.id} type="button" className="house-chip is-pick" onClick={() => setSheet({ kind: "category", id: category.id, groupId: group.id })} aria-haspopup="dialog">
+                    {category.emoji ? `${category.emoji} ` : ""}{category.name}
+                  </button>
+                ))}
+                <button type="button" className="house-chip is-add" onClick={() => setSheet({ kind: "category", groupId: group.id })} aria-haspopup="dialog">+ Categoría</button>
+              </div>
+            )}
+          </section>
+        );
+      })}
+      {orphans.length > 0 && (
+        <section className="house-card category-board-group">
+          <div className="category-board-head is-static"><span className="house-glyph" aria-hidden="true">•</span><span className="category-board-name"><b>Sin grupo</b><small>Tócalas para ponerlas en un grupo</small></span></div>
+          <div className="category-board-chips">
+            {orphans.map((category) => (
+              <button key={category.id} type="button" className="house-chip is-pick" onClick={() => setSheet({ kind: "category", id: category.id, groupId: "" })} aria-haspopup="dialog">{category.name}</button>
+            ))}
+          </div>
+        </section>
+      )}
+      <div className="house-budget-tools"><button type="button" className="pill-button" onClick={() => setSheet({ kind: "group" })} aria-haspopup="dialog">+ Nuevo grupo</button></div>
+
+      <DetailSheet open={Boolean(sheet)} title={sheetTitle(doc, sheet)} onClose={() => setSheet(null)}>
+        {sheet?.kind === "group" && <GroupForm doc={doc} id={sheet.id} onDone={() => setSheet(null)} />}
+        {sheet?.kind === "category" && <CategoryForm doc={doc} id={sheet.id} groupId={sheet.groupId} onDone={() => setSheet(null)} />}
+      </DetailSheet>
+    </div>
+  );
+}
+
+const sheetTitle = (doc: ProfileDocument, sheet: Sheet | null) => {
+  if (!sheet) return "";
+  if (sheet.kind === "group") return sheet.id ? doc.categoryGroups.find((group) => group.id === sheet.id)?.name ?? "Grupo" : "Nuevo grupo";
+  return sheet.id ? doc.categories.find((category) => category.id === sheet.id)?.name ?? "Categoría" : "Nueva categoría";
+};
+
+function GroupForm({ doc, id, onDone }: { doc: ProfileDocument; id?: string; onDone: () => void }) {
+  const group = id ? doc.categoryGroups.find((candidate) => candidate.id === id) : undefined;
+  const [name, setName] = useState(group?.name ?? "");
+  const [emoji, setEmoji] = useState(group?.emoji ?? "");
+  const [error, setError] = useState<string>();
+  const empty = !doc.categories.some((category) => category.deletedAt == null && category.groupId === id);
+  const save = (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!name.trim()) { setError("Escribe un nombre."); return; }
+    const ok = store.upsertCategoryGroup({ id: id ?? `pg-${Date.now().toString(36)}`, name: name.trim(), emoji: emoji || undefined });
+    if (!ok) { setError(store.getSnapshot().notice?.message ?? "No se pudo guardar."); return; }
+    onDone();
+  };
+  return (
+    <form className="panel-form house-detail" onSubmit={save}>
+      <label className={`field ${error ? "is-error" : ""}`}><span>Nombre del grupo</span>
+        <input autoFocus value={name} onChange={(event) => { setName(event.target.value); setError(undefined); }} placeholder="Ej. Disfrutar" aria-invalid={Boolean(error)} />
+        <FieldError id="group-name-error">{error}</FieldError>
+      </label>
+      <EmojiField value={emoji} onChange={setEmoji} label="Emoji del grupo" />
+      <button className="button-primary" type="submit">Guardar</button>
+      {id && id !== HOUSE_GROUP_ID && (
+        <button type="button" className="button-secondary" disabled={!empty} onClick={() => { if (store.removeCategoryGroup(id)) onDone(); }}>
+          {empty ? "Retirar el grupo" : "Para retirarlo, mueve antes sus categorías"}
+        </button>
+      )}
+    </form>
+  );
+}
+
+function CategoryForm({ doc, id, groupId, onDone }: { doc: ProfileDocument; id?: string; groupId: string; onDone: () => void }) {
+  const category = id ? doc.categories.find((candidate) => candidate.id === id) : undefined;
+  const [name, setName] = useState(category?.name ?? "");
+  const [emoji, setEmoji] = useState(category?.emoji ?? "");
+  const [group, setGroup] = useState(category?.groupId ?? groupId);
+  const [error, setError] = useState<string>();
+  const groups = doc.categoryGroups.filter(live).filter((candidate) => candidate.id !== HOUSE_GROUP_ID);
+  // Cuántas veces se usó: antes de renombrarla o retirarla, se sabe qué toca.
+  const uses = id ? doc.movements.filter((movement) => movement.deletedAt == null && "categoryId" in movement && movement.categoryId === id).length : 0;
+  const save = (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!name.trim()) { setError("Escribe un nombre."); return; }
+    const ok = store.upsertCategory({ id: id ?? `cat-${Date.now().toString(36)}`, name: name.trim(), emoji: emoji || undefined, groupId: group || undefined });
+    if (!ok) { setError(store.getSnapshot().notice?.message ?? "No se pudo guardar."); return; }
+    onDone();
+  };
+  return (
+    <form className="panel-form house-detail" onSubmit={save}>
+      {id && <p className="category-usage">{uses === 0 ? "Sin movimientos" : `${uses} ${uses === 1 ? "movimiento" : "movimientos"}`}</p>}
+      <label className={`field ${error ? "is-error" : ""}`}><span>Nombre</span>
+        <input autoFocus value={name} onChange={(event) => { setName(event.target.value); setError(undefined); }} placeholder="Ej. Comer fuera" aria-invalid={Boolean(error)} />
+        <FieldError id="category-name-error">{error}</FieldError>
+      </label>
+      <EmojiField value={emoji} onChange={setEmoji} label="Emoji de la categoría" />
+      <div className="field"><span>Grupo</span>
+        <Select value={group} onChange={setGroup} ariaLabel="Grupo de la categoría" options={groups.map((candidate) => ({ value: candidate.id, label: `${candidate.emoji ? `${candidate.emoji} ` : ""}${candidate.name}` }))} />
+      </div>
+      <button className="button-primary" type="submit">Guardar</button>
+      {id && (
+        <button type="button" className="button-secondary" onClick={() => { if (store.removeCategory(id)) onDone(); else setError(store.getSnapshot().notice?.message ?? "No se pudo retirar."); }}>Retirar la categoría</button>
+      )}
+    </form>
+  );
+}
