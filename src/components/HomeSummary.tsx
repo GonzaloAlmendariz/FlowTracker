@@ -32,7 +32,7 @@ import { IconOpen } from "../visual-kit/icons";
 import { IncomeVsExpenseReading, NetWorthReading, useReadingContext } from "./Readings";
 import { paydayOutlook } from "../data/outlook";
 import type { KnownCashEvent } from "../data/selectors";
-import { PersonalCycleTop } from "./PersonalCycle";
+import { PersonalCycleTop, type SimulateGroup } from "./PersonalCycle";
 import { personalCycleView } from "../data/personalCycle";
 import { CardDebtSheet } from "./CardDebtSheet";
 
@@ -143,7 +143,7 @@ export function ScopeChips({ options, value, onChange }: { options: ScopeOption[
 
 // ---- el resumen ------------------------------------------------------------------
 
-export function HomeSummary({ doc, monthKey, categories, onNavigate, onAdd, outlookEvents }: {
+export function HomeSummary({ doc, monthKey, categories, onNavigate, onAdd, outlookEvents, planGroups }: {
   doc: ProfileDocument;
   monthKey: string;
   categories: DisplayCategory[];
@@ -152,6 +152,8 @@ export function HomeSummary({ doc, monthKey, categories, onNavigate, onAdd, outl
   /** Salidas con fecha de otro libro (el abono a la casa). Sin esta prop —un
    *  libro compartido— no se muestra la proyección: una casa no cobra sueldo. */
   outlookEvents?: KnownCashEvent[];
+  /** Los grupos del plan con su monto y lo gastado, para Simular un gasto. */
+  planGroups?: SimulateGroup[];
 }) {
   const today = todayISO();
   const [key, setKey] = useState("all");
@@ -282,7 +284,7 @@ export function HomeSummary({ doc, monthKey, categories, onNavigate, onAdd, outl
         {/* Justo bajo el carrusel (y a su lado en escritorio): lo disponible
             hasta el sueldo y el ciclo entero en una línea. Reemplaza a «Hasta
             tu próximo sueldo» (2026-09-26). */}
-        {cycleView && <PersonalCycleTop view={cycleView} onRepartir={() => onNavigate("plan", "presupuesto")} />}
+        {cycleView && <PersonalCycleTop view={cycleView} groups={planGroups} onRepartir={() => onNavigate("plan", "presupuesto")} />}
         <section className="summary-stats">
           {/* Tres nombres que dicen qué suman. Decía «Tienes · Debes · Neto», y dos
               pantallas más allá «Tienes» y «Patrimonio neto» eran otras cifras

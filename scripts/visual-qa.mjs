@@ -999,7 +999,7 @@ async function runIterationInner({ id, name, viewport, route = "overview", query
         advancedCharts: advancedPanels.reduce((sum, panel) => sum + panel.querySelectorAll(".chart").length, 0),
         advancedNotes: advancedPanels.reduce((sum, panel) => sum + panel.querySelectorAll(".chart-note").length, 0),
         incomeSeriesControls: incomePanels.reduce((sum, panel) => sum + panel.querySelectorAll(".chart-series-controls button").length, 0),
-        concentrationSeriesControls: concentrationPanels.reduce((sum, panel) => sum + panel.querySelectorAll(".chart-series-controls button").length, 0),
+        concentrationSeriesControls: concentrationPanels.reduce((sum, panel) => sum + panel.querySelectorAll(".concentration-list li").length, 0),
         heatMaps: hourPanels.reduce((sum, panel) => sum + panel.querySelectorAll(".hour-heatmap").length, 0),
         heatCells: hourPanels.reduce((sum, panel) => sum + panel.querySelectorAll(".heat-cell").length, 0),
         mediumLegendItems: mediumPanels.reduce((sum, panel) => sum + panel.querySelectorAll(".donut-legend > li").length, 0),
@@ -1750,7 +1750,7 @@ async function runIterationInner({ id, name, viewport, route = "overview", query
       && metrics.analysisPatternsStructure.advancedCharts === 2
       && metrics.analysisPatternsStructure.advancedNotes === 2
       && metrics.analysisPatternsStructure.incomeSeriesControls === 0
-      && metrics.analysisPatternsStructure.concentrationSeriesControls === 2
+      && metrics.analysisPatternsStructure.concentrationSeriesControls > 0
       && metrics.analysisPatternsStructure.heatMaps === 1
       && metrics.analysisPatternsStructure.heatCells === 24
       && metrics.analysisPatternsStructure.mediumLegendItems === 3
@@ -1774,7 +1774,7 @@ async function runIterationInner({ id, name, viewport, route = "overview", query
       && metrics.analysisPatternsStructure.advancedCharts === 2
       && metrics.analysisPatternsStructure.advancedNotes === 2
       && metrics.analysisPatternsStructure.incomeSeriesControls === 0
-      && metrics.analysisPatternsStructure.concentrationSeriesControls === 2
+      && metrics.analysisPatternsStructure.concentrationSeriesControls > 0
       && metrics.analysisPatternsStructure.heatMaps === 1
       && metrics.analysisPatternsStructure.heatCells === 24
       && metrics.analysisPatternsStructure.mediumLegendItems > 0

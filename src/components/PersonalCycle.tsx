@@ -8,6 +8,7 @@
  *   - el saldo proyectado, con cada caída marcada por su motivo.
  * «Simular un gasto» responde con números, sin juicio: cabe o excede, y cuánto
  * queda por día. Los atajos son sus propios gastos frecuentes. */
+import { colorVar } from "../visual-kit/categoryVisual";
 import { useId, useMemo, useState } from "react";
 import { formatMoney, parseMoneyToMinor } from "../data/money";
 import { dayMonthLabel } from "../data/format";
@@ -28,7 +29,10 @@ const KIND_NAME: Record<CycleMarkKind, string> = { income: "Sueldo", house: "Cas
 
 const pct = (part: number, whole: number) => (whole > 0 ? Math.max(0, Math.min(100, (part / whole) * 100)) : 0);
 
-export function PersonalCycleTop({ view, onRepartir }: { view: PersonalCycleView; onRepartir?: () => void }) {
+/** Un grupo del plan, para leer un gasto simulado contra él. */
+export interface SimulateGroup { id: string; name: string; emoji?: string; colorRole?: string; amountMinor: number; spentMinor: number }
+
+export function PersonalCycleTop({ view, groups = [], onRepartir }: { view: PersonalCycleView; groups?: SimulateGroup[]; onRepartir?: () => void }) {
   const [simulating, setSimulating] = useState(false);
   const m = (minor: number) => formatMoney(minor, view.currency);
   const total = view.slices.reduce((sum, slice) => sum + slice.amountMinor, 0);
@@ -60,7 +64,7 @@ export function PersonalCycleTop({ view, onRepartir }: { view: PersonalCycleView
       <CycleChart view={view} />
 
       <DetailSheet open={simulating} title="Simular un gasto" onClose={() => setSimulating(false)}>
-        <SimulateSpend view={view} />
+        <SimulateSpend view={view} groups={groups} />
       </DetailSheet>
     </section>
   );
@@ -204,9 +208,14 @@ function CycleChart({ view }: { view: PersonalCycleView }) {
 }
 
 /** Un gasto que todavía no existe, contra lo disponible. No escribe nada. */
-function SimulateSpend({ view }: { view: PersonalCycleView }) {
+function SimulateSpend({ view, groups }: { view: PersonalCycleView; groups: SimulateGroup[] }) {
   const id = useId();
   const [raw, setRaw] = useState("");
+  /* Además del disponible, el GRUPO (maqueta v2): «¿cabe en Disfrutar?». Sólo
+     los grupos con monto asignado, porque sin monto no hay contra qué medir. */
+  const planned = groups.filter((group) => group.amountMinor > 0);
+  const [groupId, setGroupId] = useState<string>("");
+  const group = planned.find((candidate) => candidate.id === groupId);
   const m = (minor: number) => formatMoney(minor, view.currency);
   const amount = parseMoneyToMinor(raw, view.currency) ?? 0;
   const left = view.availableMinor - amount;
@@ -237,6 +246,33 @@ function SimulateSpend({ view }: { view: PersonalCycleView }) {
         <span>{amount === 0 ? `Disponible ${m(view.availableMinor)} · ${m(view.availablePerDayMinor)} por día`
           : fits ? `Quedan ${m(left)} · ${m(view.availablePerDayMinor)} → ${m(perDay)} por día` : `Faltan ${m(-left)}`}</span>
       </div>
+      {planned.length > 0 && (
+        <div className="personal-simulate-groups">
+          <span className="house-eyebrow">¿De qué grupo sale?</span>
+          <div className="personal-simulate-chips" role="radiogroup" aria-label="Grupo del gasto">
+            {planned.map((candidate) => (
+              <button key={candidate.id} type="button" role="radio" aria-checked={candidate.id === groupId}
+                className={`house-chip is-pick ${candidate.id === groupId ? "is-on" : ""}`.trim()}
+                onClick={() => setGroupId(candidate.id === groupId ? "" : candidate.id)}>{candidate.emoji ? `${candidate.emoji} ` : ""}{candidate.name}</button>
+            ))}
+          </div>
+          {group && (() => {
+            const groupLeft = group.amountMinor - group.spentMinor - amount;
+            const scale = Math.max(group.amountMinor, group.spentMinor + amount);
+            const color = colorVar(group.colorRole as never);
+            return (
+              <div className={`personal-answer ${amount === 0 ? "" : groupLeft >= 0 ? "is-ok" : "is-over"}`.trim()} aria-live="polite">
+                <span className="house-bar" aria-hidden="true">
+                  <i style={{ width: `${pct(group.spentMinor, scale)}%`, background: color }} />
+                  {amount > 0 && <i className="is-this" style={{ width: `${pct(amount, scale)}%`, background: groupLeft >= 0 ? color : "var(--color-data-outflow)" }} />}
+                </span>
+                <strong>{amount === 0 ? `${group.name}: quedan ${m(group.amountMinor - group.spentMinor)}` : groupLeft >= 0 ? `Cabe en ${group.name}` : `Te pasas en ${group.name}`}</strong>
+                <span>{amount === 0 ? `de ${m(group.amountMinor)} asignados` : groupLeft >= 0 ? `Quedan ${m(groupLeft)} de ${m(group.amountMinor)}` : `Por ${m(-groupLeft)} de ${m(group.amountMinor)}`}</span>
+              </div>
+            );
+          })()}
+        </div>
+      )}
     </section>
   );
 }

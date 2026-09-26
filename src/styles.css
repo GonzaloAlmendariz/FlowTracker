@@ -7411,3 +7411,38 @@ button.house-card:active { transform: scale(0.995); }
 .group-pulse-text strong { color: var(--color-ink-primary); font-variant-numeric: tabular-nums; }
 .group-pulse.is-over .group-pulse-bar b { background: repeating-linear-gradient(135deg, var(--color-data-outflow) 0 3px, transparent 3px 6px); }
 .group-pulse.is-over .group-pulse-text strong { color: var(--color-data-outflow); }
+/* Simular un gasto: el grupo del que sale (2026-09-26). */
+.personal-simulate-groups { display: grid; gap: var(--space-2); padding-top: var(--space-3); border-top: 1px solid var(--color-line-subtle); }
+.personal-simulate-groups .personal-answer { display: grid; gap: 4px; }
+.personal-simulate-groups .house-bar { margin-bottom: 4px; }
+.house-bar > i.is-this { background-image: repeating-linear-gradient(135deg, transparent 0 3px, color-mix(in srgb, var(--color-surface-paper) 55%, transparent) 3px 6px); }
+
+/* Concentración como lista ordenada (2026-09-26): franja del 100 % arriba y
+   una fila por categoría, con su nombre entero. */
+.concentration { display: grid; gap: var(--space-4); }
+.concentration-strip { display: flex; gap: 2px; height: 12px; border-radius: var(--radius-round); overflow: hidden; }
+.concentration-strip i { min-width: 3px; }
+.concentration-list { list-style: none; margin: 0; padding: 0; display: grid; }
+.concentration-list li { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; grid-template-areas: "rank name share" ". bar bar" ". amount amount"; column-gap: var(--space-3); row-gap: 4px; align-items: center; padding: var(--space-3) 0; }
+.concentration-list li + li { border-top: 1px solid var(--color-line-subtle); }
+.concentration-rank { grid-area: rank; font: 700 var(--text-micro) var(--font-data); color: var(--color-ink-subtle); text-align: center; }
+.concentration-name { grid-area: name; font: 600 var(--text-body) var(--font-body); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.concentration-share { grid-area: share; font: 700 var(--text-body) var(--font-data); font-variant-numeric: tabular-nums; }
+.concentration-bar { grid-area: bar; height: 6px; border-radius: var(--radius-round); background: var(--color-surface-sunken); overflow: hidden; }
+.concentration-bar i { display: block; height: 100%; border-radius: inherit; }
+.concentration-amount { grid-area: amount; font: 500 var(--text-foot) var(--font-body); color: var(--color-ink-muted); font-variant-numeric: tabular-nums; }
+.concentration-list li.is-other .concentration-name { color: var(--color-ink-muted); font-weight: 500; }
+.top-purchases .concentration-name { white-space: normal; overflow: visible; }
+.concentration-bar { position: relative; }
+.concentration-mark { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; border-radius: 1px; background: var(--color-data-inicio); }
+.concentration-legend { display: flex; align-items: center; justify-content: center; gap: 6px; margin: var(--space-2) 0 0; font: 500 var(--text-foot) var(--font-body); color: var(--color-ink-muted); text-align: center; }
+.concentration-legend b { width: 2px; height: 12px; border-radius: 1px; background: var(--color-data-inicio); }
+/* Hoja de un movimiento que no se edita aquí (pierna de la casa). */
+.tx-detail-amount { display: flex; align-items: baseline; justify-content: space-between; margin: 0; }
+.tx-detail-amount strong { font: 700 28px var(--font-data); }
+.tx-detail-amount span { color: var(--color-ink-muted); font-size: var(--text-note); }
+.tx-detail-facts { display: grid; gap: var(--space-2); margin: 0; }
+.tx-detail-facts div { display: flex; justify-content: space-between; gap: var(--space-3); padding-bottom: var(--space-2); border-bottom: 1px solid var(--color-line-subtle); }
+.tx-detail-facts dt { color: var(--color-ink-muted); font-size: var(--text-note); }
+.tx-detail-facts dd { margin: 0; font-weight: 600; text-align: right; }
+.tx-detail-note { margin: 0; font-size: var(--text-note); color: var(--color-ink-muted); }
