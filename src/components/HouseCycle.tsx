@@ -235,7 +235,7 @@ export function HouseCycleHome({ doc, view, members, onOpenBudget, onOpenAportes
       )}
 
       <DetailSheet open={Boolean(selected)} title={selected?.label ?? ""} onClose={() => setOpen(null)}>
-        {selected && <PartidaDetail doc={doc} partida={selected} view={view} members={members} onAdd={() => { setOpen(null); onAdd(); }} />}
+        {selected && <PartidaDetail doc={doc} partida={selected} view={view} members={members} onAdd={() => { setOpen(null); onAdd(); }} color={partidaColor(selected)} />}
       </DetailSheet>
 
       <DetailSheet open={Boolean(outside)} title="Gasto variable" onClose={() => setOutside(null)}>
@@ -333,7 +333,12 @@ function Ring({ value, over = false, children }: { value: number; over?: boolean
   );
 }
 
-function PartidaDetail({ doc, partida, view, members, onAdd }: { doc: ProfileDocument; partida: Partida; view: HouseCycle; members: HouseMember[]; onAdd: () => void }) {
+/* La hoja de una partida (Gonzalo, 2026-09-26: «se pueden ver algo mejor»).
+ * El número se salía del anillo, el anillo era ocre para todo, el gasto fijo
+ * no tenía nada que mirar y el vacío ocupaba media pantalla. Ahora lleva el
+ * color de su categoría; la bolsa dice cuánto queda en un anillo que le cabe
+ * y tres cifras al pie; el gasto fijo, dónde cae su fecha en el ciclo. */
+function PartidaDetail({ doc, partida, view, members, onAdd, color }: { doc: ProfileDocument; partida: Partida; view: HouseCycle; members: HouseMember[]; onAdd: () => void; color?: string }) {
   const m = (minor: number) => money(minor, view.currency);
   const daysLeft = Math.max(1, view.days - view.day + 1);
   const categories = displayCategories(doc);
@@ -341,34 +346,63 @@ function PartidaDetail({ doc, partida, view, members, onAdd }: { doc: ProfileDoc
   const covered = partida.kind === "bolsa" && group
     ? doc.categories.filter((c) => c.deletedAt == null && c.groupId === group)
     : doc.categories.filter((c) => c.id === partida.categoryId);
+  const transactions = displayTransactions(doc).filter((t) => partida.movementIds.includes(t.id));
+  const dayOf = (date: string) => Math.round((Date.parse(`${date}T12:00:00`) - Date.parse(`${view.range.startDate}T12:00:00`)) / 86400000);
+  const span = Math.max(1, view.days - 1);
+  const dueIn = partida.dueOn ? dayOf(partida.dueOn) - dayOf(view.today) : null;
+  const status = partida.kind === "bolsa" ? null
+    : partida.paid ? `Pagado${partida.paidOn ? ` el ${dayMonthLabel(partida.paidOn)}` : ""}`
+    : dueIn == null ? "Sin fecha" : dueIn < 0 ? `Venció hace ${-dueIn} ${dueIn === -1 ? "día" : "días"}` : dueIn === 0 ? "Vence hoy" : `Vence en ${dueIn} ${dueIn === 1 ? "día" : "días"}`;
   return (
-    <section className="house-detail">
-      <span className="house-chip"><KindIcon kind={partida.kind} />{KIND_LABEL[partida.kind]}{partida.estimated ? " · estimado" : ""}</span>
+    <section className="house-detail partida-detail" style={color ? ({ "--partida": color } as CSSProperties) : undefined}>
+      <header className="partida-detail-head">
+        <span className="house-glyph" aria-hidden="true">{partida.glyph ?? <KindIcon kind={partida.kind} />}</span>
+        <span className="house-chip"><KindIcon kind={partida.kind} />{KIND_LABEL[partida.kind]}{partida.estimated ? " · estimado" : ""}</span>
+        {status && <span className={`house-chip ${partida.paid ? "is-done" : dueIn != null && dueIn <= 3 ? "is-soon" : ""}`.trim()}>{status}</span>}
+      </header>
       {partida.kind === "bolsa" ? (
         <>
           <Ring value={partida.plannedMinor > 0 ? (Math.max(0, partida.remainingMinor) / partida.plannedMinor) * 100 : 0} over={partida.remainingMinor < 0}>
+            <small>{partida.remainingMinor < 0 ? "Pasado" : "Quedan"}</small>
             <strong>{m(Math.abs(partida.remainingMinor))}</strong>
-            <small>{partida.remainingMinor < 0 ? "pasado de" : "quedan de"} {m(partida.plannedMinor)}</small>
+            <small>de {m(partida.plannedMinor)}</small>
           </Ring>
-          <dl className="house-pair">
+          <dl className="house-trio">
+            <div><dt>Gastado</dt><dd>{m(partida.spentMinor)}</dd></div>
             <div><dt>Por día</dt><dd>{m(Math.max(0, Math.floor(partida.remainingMinor / daysLeft)))}</dd></div>
             <div><dt>Días</dt><dd>{daysLeft}</dd></div>
           </dl>
         </>
       ) : (
-        <dl className="house-pair">
-          <div><dt>{partida.paid ? "Pagado" : partida.estimated ? "Estimado" : "Monto"}</dt><dd>{m(partida.paid ? partida.spentMinor : partida.plannedMinor)}</dd></div>
-          <div><dt>{partida.paid ? "El" : "Vence"}</dt><dd>{partida.paid && partida.paidOn ? dayMonthLabel(partida.paidOn) : partida.dueOn ? dayMonthLabel(partida.dueOn) : "—"}</dd></div>
-        </dl>
+        <>
+          <div className="partida-detail-figure">
+            <strong>{partida.estimated && !partida.paid ? "~" : ""}{m(partida.paid ? partida.spentMinor : partida.plannedMinor)}</strong>
+            <small>{partida.paid ? "pagado" : partida.estimated ? "estimado" : "a pagar"}</small>
+          </div>
+          {/* Dónde cae la fecha en el ciclo, y dónde está hoy. */}
+          <div className="partida-timeline" aria-hidden="true">
+            <span className="partida-timeline-track" />
+            <span className="partida-timeline-past" style={{ width: `${pct(dayOf(view.today), span)}%` }} />
+            <span className="partida-timeline-today" style={{ left: `${pct(dayOf(view.today), span)}%` }}><b>Hoy</b></span>
+            {(partida.paidOn ?? partida.dueOn) && (
+              <span className={`partida-timeline-due ${partida.paid ? "is-done" : ""}`.trim()} style={{ left: `${pct(dayOf(partida.paidOn ?? partida.dueOn!), span)}%` }}>
+                <i>{partida.glyph ?? "•"}</i><b>{dayMonthLabel(partida.paidOn ?? partida.dueOn!)}</b>
+              </span>
+            )}
+            {/* Los extremos callan cuando «Hoy» cae encima. */}
+            {pct(dayOf(view.today), span) > 16 && <span className="partida-timeline-edge is-start">{dayMonthLabel(view.range.startDate)}</span>}
+            {pct(dayOf(view.today), span) < 84 && <span className="partida-timeline-edge is-end">{dayMonthLabel(view.range.endDate)}</span>}
+          </div>
+        </>
       )}
       {covered.length > 0 && (
         <ul className="house-chips" aria-label="Categorías que cuenta">
           {covered.map((c) => <li key={c.id} className="house-chip">{c.emoji ? `${c.emoji} ` : ""}{c.name}</li>)}
         </ul>
       )}
-      <TransactionList
-        transactions={displayTransactions(doc).filter((t) => partida.movementIds.includes(t.id))}
-        people={peopleOf(members)} categories={categories} emptyLabel="Sin gastos todavía" emptyDetail="Lo que se registre en esta partida aparece aquí, con quién lo pagó." showDate />
+      {transactions.length > 0
+        ? <TransactionList transactions={transactions} people={peopleOf(members)} categories={categories} showDate />
+        : <p className="house-quiet partida-detail-empty">Aún no hay gastos en esta partida este ciclo.</p>}
       {partida.payers.length > 0 && (
         <p className="house-payers">{partida.payers.map((id) => <PersonDot key={id} member={memberOf(members, id)} small />)}</p>
       )}

@@ -7579,3 +7579,42 @@ button.house-card:active { transform: scale(0.995); }
 .house-need-person { display: grid; justify-items: center; gap: 4px; padding: var(--space-3) var(--space-2); border-radius: var(--radius-card); background: var(--color-surface-sunken); }
 .house-need-person span { font: 600 var(--text-note) var(--font-body); color: var(--color-ink-muted); }
 .house-need-person b { font: 700 var(--text-body) var(--font-data); font-variant-numeric: tabular-nums; color: var(--color-ink-primary); }
+
+/* La hoja de una partida (2026-09-26). */
+.partida-detail { --partida: var(--color-data-food); gap: var(--space-4); }
+.partida-detail-head { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); }
+.partida-detail-head .house-glyph { grid-area: auto; width: 40px; height: 40px; font-size: 20px; background: color-mix(in srgb, var(--partida) 22%, var(--color-surface-paper)); }
+.house-chip.is-soon { background: color-mix(in srgb, var(--color-status-warning) 16%, var(--color-surface-paper)); color: var(--color-ink-primary); }
+.partida-detail .house-ring { width: 184px; height: 184px; }
+.partida-detail .house-ring-value { stroke: var(--partida); }
+.partida-detail .house-ring-value.is-over { stroke: var(--color-data-outflow); }
+.partida-detail .house-ring-center strong { font-size: 24px; }
+.house-trio { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 0; border: 1px solid var(--color-line-subtle); border-radius: var(--radius-card); background: var(--color-surface-paper); }
+.house-trio div { display: grid; justify-items: center; gap: 2px; padding: var(--space-3) var(--space-2); }
+.house-trio div + div { border-left: 1px solid var(--color-line-subtle); }
+.house-trio dt { font: 600 var(--text-micro) var(--font-body); color: var(--color-ink-subtle); text-transform: uppercase; letter-spacing: .04em; }
+.house-trio dd { margin: 0; font: 700 var(--text-body) var(--font-data); font-variant-numeric: tabular-nums; }
+.partida-detail-figure { display: grid; justify-items: center; gap: 2px; padding-top: var(--space-2); }
+.partida-detail-figure strong { font: 700 34px/1.1 var(--font-data); font-variant-numeric: tabular-nums; }
+.partida-detail-figure small { font: 600 var(--text-micro) var(--font-body); color: var(--color-ink-subtle); text-transform: uppercase; letter-spacing: .04em; }
+.partida-timeline { position: relative; height: 78px; margin: 0 var(--space-4); }
+.partida-timeline-track, .partida-timeline-past { position: absolute; left: 0; top: 36px; height: 6px; border-radius: var(--radius-round); }
+.partida-timeline-track { right: 0; background: var(--color-surface-sunken); }
+.partida-timeline-past { background: color-mix(in srgb, var(--color-ink-primary) 20%, transparent); }
+.partida-timeline-today { position: absolute; top: 30px; width: 2px; height: 18px; margin-left: -1px; background: var(--color-ink-primary); border-radius: 1px; }
+.partida-timeline-today b { position: absolute; top: 20px; left: 50%; translate: -50% 0; font: 700 9px var(--font-body); text-transform: uppercase; letter-spacing: .04em; white-space: nowrap; }
+.partida-timeline-due { position: absolute; top: 0; translate: -50% 0; display: flex; flex-direction: column; align-items: center; gap: 3px; }
+.partida-timeline-due i { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; font-style: normal; font-size: 14px; background: color-mix(in srgb, var(--partida) 26%, var(--color-surface-paper)); border: 2px solid var(--partida); }
+.partida-timeline-due.is-done i { background: var(--partida); }
+.partida-timeline-due b { font: 700 var(--text-micro) var(--font-data); white-space: nowrap; position: absolute; top: 50px; }
+.partida-timeline-edge { position: absolute; bottom: 0; font: 600 var(--text-micro) var(--font-body); color: var(--color-ink-subtle); }
+.partida-timeline-edge.is-start { left: 0; }
+.partida-timeline-edge.is-end { right: 0; }
+.partida-detail-empty { text-align: center; }
+/* La fecha SOBRE la línea; «Hoy» arriba y la fecha abajo, para no chocar. */
+.partida-timeline { height: 76px; }
+.partida-timeline-track, .partida-timeline-past { top: 34px; }
+.partida-timeline-today { top: 28px; }
+.partida-timeline-today b { top: -16px; }
+.partida-timeline-due { top: 23px; }
+.partida-timeline-due b { top: 34px; }
