@@ -7135,3 +7135,40 @@ button.house-card:active { transform: scale(0.995); }
 :root[data-theme="dark"] .house-row[data-kind="fecha"] .house-glyph { background: color-mix(in srgb, var(--color-data-housing) 18%, var(--color-surface-paper)); }
 :root[data-theme="dark"] .house-row[data-kind="cuota"] .house-glyph { background: color-mix(in srgb, var(--color-data-transport) 22%, var(--color-surface-paper)); }
 :root[data-theme="dark"] .cycle-timeline-rail, :root[data-theme="dark"] .house-bar { background: var(--color-line-subtle); }
+
+/* ---- Barra táctil: el destino activo dice su nombre (2026-09-26) ----------------
+   La píldora deja de ser una forma que viaja entre columnas iguales: el enlace
+   activo crece (flex-grow con resorte), se pinta, y su rótulo entra con su
+   ancho y su opacidad. Los demás se encogen lo justo. */
+.touch-nav-label { display: none; }
+@media (max-width: 760px) {
+  .bottom-nav.touch-nav { display: flex; gap: var(--space-1); }
+  .bottom-nav.touch-nav::before { display: none; }
+  .bottom-nav.touch-nav a {
+    flex: 1 1 0;
+    min-width: 0;
+    height: calc(var(--kit-touch-nav-height) - 2 * var(--space-2));
+    display: inline-flex; align-items: center; justify-content: center; gap: 0;
+    padding: 0 var(--space-2);
+    border-radius: var(--radius-round);
+    background: transparent;
+    transition: flex-grow 440ms cubic-bezier(.32, 1.2, .5, 1), background-color 260ms ease, color 220ms ease, gap 300ms ease;
+  }
+  .bottom-nav.touch-nav a.current { flex-grow: 2.3; gap: var(--space-2); background: var(--color-surface-olive-tint); }
+  :root[data-theme="dark"] .bottom-nav.touch-nav a.current { background: color-mix(in srgb, var(--color-accent-olive) 22%, transparent); }
+  .bottom-nav.touch-nav .touch-nav-indicator { width: auto; height: auto; flex: none; }
+  .touch-nav-label {
+    display: inline-block;
+    max-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    opacity: 0;
+    transform: translateX(-4px);
+    font: 700 var(--text-micro) var(--font-display);
+    transition: max-width 440ms cubic-bezier(.32, 1.2, .5, 1), opacity 240ms ease 80ms, transform 320ms cubic-bezier(.2, .8, .2, 1);
+  }
+  .bottom-nav.touch-nav a.current .touch-nav-label { max-width: 7.5em; opacity: 1; transform: none; }
+}
+@media (max-width: 760px) and (prefers-reduced-motion: reduce) {
+  .bottom-nav.touch-nav a, .touch-nav-label { transition: none; }
+}

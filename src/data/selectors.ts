@@ -2096,6 +2096,11 @@ export const upcomingDues = (
   const out: UpcomingDue[] = [];
   for (const rule of (doc.recurringRules ?? []).filter(isLive)) {
     if (rule.type !== type) continue;
+    /* Sin día no hay vencimiento: un presupuesto que se va gastando, o un gasto
+       fijo que aún espera su fecha, no puede estar «atrasado». Sin esto la
+       fecha de inicio hacía de vencimiento y aparecía «Internet quedó sin
+       registrar (vencía el 25 set.)» (2026-09-26). */
+    if (rule.cadence === "monthly" && rule.dueDay == null) continue;
     const dates = recurringOccurrenceDates(rule, horizon).filter((date) => compareISO(date, floor) >= 0);
     const confirmed = confirmedRecurrenceDates(doc, rule, dates, graceDays);
     const missed = dates.filter((date) => compareISO(date, today) < 0 && !confirmed.has(date));

@@ -279,6 +279,10 @@ export function MobileTabBar({ items, preview = false }: MobileTabBarProps) {
         return (
           <a key={item.key} href={item.href} className={item.current ? "current" : undefined} aria-current={item.current ? "page" : undefined} aria-label={item.label} title={item.label} onClick={item.onSelect}>
             <span className="touch-nav-indicator" aria-hidden="true"><Icon strokeWidth={item.current ? 2 : 1.5} /></span>
+            {/* El activo dice su nombre (Gonzalo, 2026-09-26): la píldora se
+                ensancha y el rótulo entra deslizándose. El nombre accesible
+                sigue siendo el aria-label del enlace. */}
+            <span className="touch-nav-label" aria-hidden="true">{item.label}</span>
           </a>
         );
       })}
