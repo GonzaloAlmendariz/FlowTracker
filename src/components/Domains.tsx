@@ -312,7 +312,7 @@ function NetWorthDetail({ doc, currency, isShared, monthKey, liquidity, combined
         {receivable && <div><dt>Por cobrar</dt><dd>{receivable.label}</dd></div>}
         {combined && <div><dt>{`Todo en ${combined.base}`}</dt><dd>{formatMoney(combined.minor, combined.base)}</dd></div>}
       </dl>
-      {receivable && <p className="detail-note">{receivableCount} {receivableCount === 1 ? "gasto marcado" : "gastos marcados"} «me lo deben». No se suma al patrimonio: la plata ya salió.</p>}
+      {receivable && <p className="detail-note">{receivableCount} {receivableCount === 1 ? "gasto marcado" : "gastos marcados"} «por cobrar». No se suma al patrimonio: la plata ya salió.</p>}
       {combined && <p className="detail-note">Estimado con tu tipo de cambio del {dateLong(doc.preferences.manualFxRate?.asOf ?? "")}.</p>}
       {!isShared && <p className="detail-note">Lo que tienes en tus cuentas menos lo que debes en tarjetas y préstamos.</p>}
     </section>

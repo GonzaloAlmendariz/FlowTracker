@@ -487,7 +487,7 @@ export function TransactionDialog({ open, categories, categoryGroups, accounts, 
       focusFirstInvalid(formRef.current);
       return;
     }
-    const saveError = onSubmit({ description: description.trim(), amount, type, behavior, categoryId: selectedCategory, date, time: time || undefined, paymentMethod, accountId: selectedAccountId, cardId: selectedCardId, cardCurrency: paymentMethod === "credit" ? selectedCardCurrency : undefined, medium: medium || undefined, instrumentId: instrumentId || undefined, incomeKind: type === "income" ? incomeKind : undefined, extraordinary: type === "income" ? isExtraordinaryKind(incomeKind) : undefined, refundOf: initialMovement?.refundOf, recurrence: "none", recurringRuleId: initialMovement?.recurringRuleId, installmentCount: type === "expense" && paymentMethod === "credit" ? installmentCount : undefined, installmentInterest: type === "expense" && paymentMethod === "credit" ? installmentInterest : undefined, reimbursable: type === "expense" ? reimbursable : undefined, categorySplits: type === "expense" && categorySplits.length >= 2 ? categorySplits : undefined, forHousehold: type === "expense" ? forHousehold : undefined, shareMedium: type === "expense" && forHousehold ? shareMedium : undefined, splitMode: type === "expense" && forHousehold ? splitMode : undefined, splitAmounts: type === "expense" && forHousehold && splitMode === "custom" ? splitAmounts : undefined, tags });
+    const saveError = onSubmit({ description: description.trim(), amount, type, behavior, categoryId: selectedCategory, date, time: time || undefined, paymentMethod, accountId: selectedAccountId, cardId: selectedCardId, cardCurrency: paymentMethod === "credit" ? selectedCardCurrency : undefined, medium: medium || undefined, instrumentId: instrumentId || undefined, incomeKind: type === "income" ? incomeKind : undefined, extraordinary: type === "income" ? isExtraordinaryKind(incomeKind) : undefined, refundOf: initialMovement?.refundOf, recurrence: "none", recurringRuleId: initialMovement?.recurringRuleId, installmentCount: type === "expense" && paymentMethod === "credit" ? installmentCount : undefined, installmentInterest: type === "expense" && paymentMethod === "credit" ? installmentInterest : undefined, reimbursable: type === "expense" && !forHousehold ? reimbursable : undefined, categorySplits: type === "expense" && categorySplits.length >= 2 ? categorySplits : undefined, forHousehold: type === "expense" ? forHousehold : undefined, shareMedium: type === "expense" && forHousehold ? shareMedium : undefined, splitMode: type === "expense" && forHousehold ? splitMode : undefined, splitAmounts: type === "expense" && forHousehold && splitMode === "custom" ? splitAmounts : undefined, tags });
     if (saveError) {
       setSubmissionError(saveError);
       window.requestAnimationFrame(() => submissionErrorRef.current?.focus());
@@ -691,20 +691,6 @@ export function TransactionDialog({ open, categories, categoryGroups, accounts, 
             </label>
           )}
 
-          {type === "expense" && (
-            <div className="field reimbursable-field">
-              <span>¿Te lo deben?</span>
-              <button
-                type="button"
-                role="switch"
-                aria-checked={reimbursable}
-                className={`reimbursable-toggle ${reimbursable ? "is-on" : ""}`}
-                onClick={() => setReimbursable((current) => !current)}
-              >
-                {reimbursable && <IconConfirmed size={14} />} Me lo deben
-              </button>
-            </div>
-          )}
 
           {type === "expense" && household && (
             <fieldset className="behavior-field household-field">
@@ -782,6 +768,29 @@ export function TransactionDialog({ open, categories, categoryGroups, accounts, 
                 </>
               )}
             </fieldset>
+          )}
+
+          {/* Algo que pagaste por otra persona y te van a devolver. Decía «¿Te lo
+              deben? · Me lo deben», pegado a «¿Es un gasto de la casa?»: dos
+              preguntas de deuda seguidas, y la primera no decía a quién ni qué
+              pasaba después (Gonzalo, 2026-09-26: «me suena fatal»). No se ofrece
+              para la casa: ahí lo que pusiste ya lo lleva la casa, y marcarlo
+              también aquí lo contaría dos veces. */}
+          {type === "expense" && !forHousehold && !houseMembers?.length && (
+            <div className="field reimbursable-field">
+              <span>¿Lo pagaste por otra persona?</span>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={reimbursable}
+                aria-describedby={reimbursable ? `${titleId}-receivable-hint` : undefined}
+                className={`reimbursable-toggle ${reimbursable ? "is-on" : ""}`}
+                onClick={() => setReimbursable((current) => !current)}
+              >
+                {reimbursable && <IconConfirmed size={14} />} Sí, me lo va a devolver
+              </button>
+              {reimbursable && <small id={`${titleId}-receivable-hint`}>Queda en Cuentas como «Por cobrar» hasta que te lo devuelvan.</small>}
+            </div>
           )}
 
           {asContribution ? null : type === "income" ? (
