@@ -1559,6 +1559,20 @@ describe("editar varios movimientos a la vez", () => {
   });
 });
 
+// Claude, 118 USD al mes en la Visa Oro bimoneda (2026-09-26): la regla nueva
+// perdía `cardCurrency` al crearse y el cargo se leía en soles.
+describe("un gasto fijo con tarjeta guarda su moneda", () => {
+  it("al crearlo, no sólo al editarlo", () => {
+    const store = freshStore();
+    const category = store.getSnapshot().document.categories[0]!.id;
+    expect(store.upsertRecurringRule({
+      type: "expense", label: "Claude", amountMinor: 11_800, cadence: "monthly", dueDay: 4, startDate: "2026-10-04",
+      categoryId: category, paymentMethod: "credit", cardId: "card-x", cardCurrency: "USD", behavior: "fixed"
+    })).toBe(true);
+    expect(store.getSnapshot().document.recurringRules.find((r) => r.label === "Claude")?.cardCurrency).toBe("USD");
+  });
+});
+
 // «Llegó el sueldo»: sin confirmar el ingreso, la proyección lo volvía a sumar en su
 // fecha aunque ya hubiera entrado.
 describe("confirmar un ingreso fijo", () => {
