@@ -419,50 +419,58 @@ await recordInvalidFocus("source-edit-validation", sourceEditName, "Escribe un n
 await sourceEditForm.getByRole("button", { name: "Cancelar" }).click();
 
 await page.goto(`${baseUrl}/#categorias`, { waitUntil: "networkidle" });
-await page.getByRole("button", { name: "Nueva categoría", exact: true }).click();
-await page.getByRole("button", { name: "Crear categoría" }).click();
-await recordInvalidFocus("group-create-validation", page.getByPlaceholder("Ej. Esenciales"), "Escribe un nombre para la categoría");
-await page.getByRole("button", { name: "Atrás", exact: true }).click();
-await page.getByRole("button", { name: "Nueva subcategoría" }).click();
-await page.getByRole("button", { name: "Crear subcategoría" }).click();
-await recordInvalidFocus("category-create-validation", page.getByPlaceholder("Ej. Mascotas"), "Escribe un nombre para la subcategoría");
-await page.getByRole("button", { name: "Atrás", exact: true }).click();
-await page.locator('.planner-group-head .row-action[aria-label^="Editar categoría "]').first().click();
-const groupEditForm = page.locator(".detail-sheet .category-edit-form").first();
-const groupEditName = groupEditForm.locator("input").first();
+/* Categorías por grupo (2026-09-26): cada alta y cada edición abre su hoja;
+   un nombre vacío devuelve el foco al campo con su mensaje, y retirar pide
+   confirmación con el foco en «Conservar». */
+const guardarHoja = () => page.getByRole("dialog").last().getByRole("button", { name: "Guardar", exact: true }).click();
+const cerrarHoja = async () => { await page.keyboard.press("Escape"); await page.getByRole("dialog").waitFor({ state: "detached", timeout: 4000 }).catch(() => {}); };
+await page.getByRole("button", { name: "+ Nuevo grupo" }).click();
+await guardarHoja();
+await recordInvalidFocus("group-create-validation", page.getByPlaceholder("Ej. Disfrutar"), "Escribe un nombre para el grupo");
+await cerrarHoja();
+await page.locator(".category-board-group").filter({ hasText: "Estilo de vida" }).getByRole("button", { name: "+ Categoría" }).click();
+await guardarHoja();
+await recordInvalidFocus("category-create-validation", page.getByPlaceholder("Ej. Comer fuera"), "Escribe un nombre para la categoría");
+await cerrarHoja();
+await page.locator(".category-board-head").first().click();
+const groupEditName = page.getByRole("dialog").last().getByPlaceholder("Ej. Disfrutar");
 await groupEditName.fill("");
-await groupEditForm.getByRole("button", { name: "Guardar" }).click();
-await recordInvalidFocus("group-edit-validation", groupEditName, "Escribe un nombre para la categoría");
-await groupEditForm.getByRole("button", { name: "Cancelar" }).click();
-await page.locator(".category-plan-row .row-action").first().click();
-const categoryEditForm = page.locator(".detail-sheet .category-edit-form").first();
-const categoryEditName = categoryEditForm.locator("input").first();
+await guardarHoja();
+await recordInvalidFocus("group-edit-validation", groupEditName, "Escribe un nombre para el grupo");
+await cerrarHoja();
+await page.locator(".category-board-chips .house-chip.is-pick").first().click();
+const categoryEditName = page.getByRole("dialog").last().getByPlaceholder("Ej. Comer fuera");
 await categoryEditName.fill("");
-await categoryEditForm.getByRole("button", { name: "Guardar" }).click();
-await recordInvalidFocus("category-edit-validation", categoryEditName, "Escribe un nombre para la subcategoría");
-await categoryEditForm.getByRole("button", { name: "Cancelar" }).click();
-await page.locator('.planner-group-head .row-action[aria-label^="Editar categoría "]').first().click();
-const groupRemovalTrigger = page.locator('[id^="remove-group-"]').first();
+await guardarHoja();
+await recordInvalidFocus("category-edit-validation", categoryEditName, "Escribe un nombre para la categoría");
+await cerrarHoja();
+// Un grupo nuevo, vacío, para probar el retiro sin tocar los de la demo.
+await page.getByRole("button", { name: "+ Nuevo grupo" }).click();
+await page.getByPlaceholder("Ej. Disfrutar").fill("Grupo temporal QA");
+await guardarHoja();
+await page.getByRole("dialog").waitFor({ state: "detached", timeout: 4000 }).catch(() => {});
+await page.locator(".category-board-group").filter({ hasText: "Grupo temporal QA" }).locator(".category-board-head").click();
+const groupRemovalTrigger = page.getByRole("button", { name: "Retirar el grupo" });
 await groupRemovalTrigger.click();
-const preserveGroup = page.getByRole("group", { name: /Confirmar eliminación de la categoría/ }).getByRole("button", { name: "Conservar" });
-record("group-removal-safe-focus", await preserveGroup.evaluate((node) => node === document.activeElement), "Macrogroup removal initially focuses the safe action.");
+const preserveGroup = page.getByRole("group", { name: /Confirmar retiro del grupo/ }).getByRole("button", { name: "Conservar" });
+record("group-removal-safe-focus", await preserveGroup.evaluate((node) => node === document.activeElement), "Group removal initially focuses the safe action.");
 await preserveGroup.click();
-await page.waitForFunction(() => document.activeElement?.id.startsWith("remove-group-"));
-record("group-removal-return", await groupRemovalTrigger.evaluate((node) => node === document.activeElement), "Cancelling macrogroup removal returns focus to its trigger.");
-await page.locator(".detail-sheet .category-edit-form").first().getByRole("button", { name: "Cancelar" }).click();
-await page.getByRole("button", { name: "Nueva subcategoría" }).click();
-await page.getByPlaceholder("Ej. Mascotas").fill("Categoría temporal QA");
-await page.getByRole("combobox", { name: "Categoría padre" }).click();
-await page.getByRole("option", { name: "Estilo de vida" }).click();
-await page.getByRole("button", { name: "Crear subcategoría" }).click();
-await page.getByRole("button", { name: "Editar subcategoría Categoría temporal QA" }).click();
-const categoryRemovalTrigger = page.locator('[id^="remove-category-"]').first();
+await page.waitForFunction(() => document.activeElement?.textContent === "Retirar el grupo");
+record("group-removal-return", await groupRemovalTrigger.evaluate((node) => node === document.activeElement), "Cancelling group removal returns focus to its trigger.");
+await cerrarHoja();
+await page.locator(".category-board-group").filter({ hasText: "Grupo temporal QA" }).getByRole("button", { name: "+ Categoría" }).click();
+await page.getByPlaceholder("Ej. Comer fuera").fill("Categoría temporal QA");
+await guardarHoja();
+await page.getByRole("dialog").waitFor({ state: "detached", timeout: 4000 }).catch(() => {});
+await page.getByRole("button", { name: "Categoría temporal QA" }).click();
+const categoryRemovalTrigger = page.getByRole("button", { name: "Retirar la categoría" });
 await categoryRemovalTrigger.click();
-const preserveCategory = page.getByRole("group", { name: "Confirmar eliminación de la subcategoría Categoría temporal QA" }).getByRole("button", { name: "Conservar" });
+const preserveCategory = page.getByRole("group", { name: "Confirmar retiro de la categoría Categoría temporal QA" }).getByRole("button", { name: "Conservar" });
 record("category-removal-safe-focus", await preserveCategory.evaluate((node) => node === document.activeElement), "Category removal initially focuses the safe action.");
 await preserveCategory.click();
-await page.waitForFunction(() => document.activeElement?.id.startsWith("remove-category-"));
+await page.waitForFunction(() => document.activeElement?.textContent === "Retirar la categoría");
 record("category-removal-return", await categoryRemovalTrigger.evaluate((node) => node === document.activeElement), "Cancelling category removal returns focus to its trigger.");
+await cerrarHoja();
 
 await page.goto(`${baseUrl}/#cuentas`, { waitUntil: "networkidle" });
 /* La banda «Disponibilidad por moneda» salió en Revamp F6 (c3c74a1): Cuentas
@@ -511,6 +519,8 @@ const cardErrorId = await cardNameError.getAttribute("aria-describedby");
 record("card-field-validation", await cardNameError.evaluate((node) => node === document.activeElement && node.getAttribute("aria-invalid") === "true") && Boolean(cardErrorId) && await page.locator(`[id="${cardErrorId}"]`).filter({ hasText: "Escribe un nombre para la tarjeta" }).count() === 1, { cardErrorId });
 await page.getByRole("button", { name: "Atrás", exact: true }).click();
 await page.getByRole("button", { name: "Pagar tarjeta" }).first().click();
+// El pago llega con el monto del estado ya escrito: se vacía para probar el error.
+await page.locator(".card-payment-form input").last().fill("");
 await page.getByRole("button", { name: "Registrar pago" }).click();
 await page.waitForFunction(() => document.activeElement?.getAttribute("aria-invalid") === "true");
 const paymentAmountError = page.locator(".card-payment-form input").last();
@@ -778,7 +788,7 @@ record("desktop-compact-height-shell", mobileMetrics.scrollWidth <= mobileMetric
   && mobileMetrics.desktopAddVisible && mobileMetrics.movementsNavVisible && mobileMetrics.mainVisible, mobileMetrics);
 await mobilePage.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
 await mobilePage.evaluate(() => { window.location.hash = "deudas"; });
-await mobilePage.waitForFunction(() => document.querySelector(".page-intro h1")?.textContent === "Deudas");
+await mobilePage.waitForFunction(() => document.querySelector(".page-intro h1")?.textContent === "Tarjetas");
 await mobilePage.waitForTimeout(50);
 const mobileRouteOrigin = await mobilePage.evaluate(() => ({
   scrollY: window.scrollY,
@@ -788,7 +798,7 @@ const mobileRouteOrigin = await mobilePage.evaluate(() => ({
 }));
 record("desktop-route-origin", mobileRouteOrigin.scrollY === 0 && mobileRouteOrigin.routeScrollTop === 0 && mobileRouteOrigin.introTop >= mobileRouteOrigin.topbarBottom, mobileRouteOrigin);
 await mobilePage.goto(`${baseUrl}/#categorias`, { waitUntil: "networkidle" });
-await mobilePage.getByRole("button", { name: "Nueva categoría", exact: true }).first().click();
+await mobilePage.getByRole("button", { name: "+ Nuevo grupo" }).click();
 const emojiTrigger = mobilePage.getByRole("button", { name: "Elegir emoji" });
 await emojiTrigger.click();
 await mobilePage.waitForFunction(() => document.activeElement?.classList.contains("emoji-cell"));
@@ -943,24 +953,17 @@ const enterHouse = async (hash) => {
   }
 };
 await enterHouse("#hogar/resumen");
-// La casa ganó «Acuerdos» (identidad 3.5.0); Revamp F10 dejó Resumen y Acuerdos
-// en la barra (Reparto repetía el Resumen; Aportes se llega por hash).
-const houseTabs = ["Resumen", "Acuerdos"];
-const houseTabsPresent = [];
-for (const name of houseTabs) houseTabsPresent.push(await house.getByRole("tab", { name }).count() === 1);
-record("household-tabs-exposed", houseTabsPresent.every(Boolean),
-  { tabs: houseTabs, present: houseTabsPresent });
-
-// Each tab has to own a panel and say so, or a screen-reader user lands in a region
-// with no name and no idea which of the three they are in.
-for (const name of houseTabs) {
-  await house.getByRole("tab", { name }).click();
-  await house.waitForTimeout(60);
-  const panel = house.locator('[role="tabpanel"]#household-panel');
-  const labelled = await panel.evaluate((node) => Boolean(node.getAttribute("aria-label")?.trim()));
-  const selected = await house.getByRole("tab", { name }).getAttribute("aria-selected");
-  record(`household-tab-panel-${name.toLowerCase()}`, labelled && selected === "true",
-    { name, labelled, selected });
+/* Rediseño de la casa (2026-09-26): sin franja de pestañas. Ciclo y Aportes
+   son destinos de la barra, y cada uno dibuja un panel con nombre, o quien usa
+   lector de pantalla cae en una región muda. */
+const houseViews = [["ciclo", "#hogar/resumen"], ["aportes", "#hogar/aportes"]];
+for (const [name, hash] of houseViews) {
+  await house.evaluate((h) => { window.location.hash = h; }, hash);
+  await house.waitForTimeout(300);
+  const panel = house.locator("#household-panel");
+  const labelled = await panel.count() === 1 && await panel.evaluate((node) => Boolean(node.getAttribute("aria-label")?.trim()));
+  const noStrip = await house.locator('.main-content > [role="tablist"]').count() === 0;
+  record(`household-tab-panel-${name}`, labelled && noStrip, { name, labelled, noStrip });
 }
 
 // The reclassification offer: two deposits would otherwise render four buttons with the
@@ -968,13 +971,13 @@ for (const name of houseTabs) {
 // Hoy cada depósito sin aportante es UNA fila-botón que abre la hoja de declarar;
 // su nombre (fecha + importe) tiene que distinguirlo de los demás.
 await enterHouse("#hogar/aportes");
-await house.locator(".household-unassigned .payment-row").first().waitFor();
-const fixNames = await house.locator(".household-unassigned .payment-row").evaluateAll((nodes) =>
+await house.locator("[aria-label='Por declarar'] .house-row").first().waitFor();
+const fixNames = await house.locator("[aria-label='Por declarar'] .house-row").evaluateAll((nodes) =>
   nodes.map((node) => node.getAttribute("aria-label") ?? node.textContent.trim()));
 record("household-income-fix-distinct-names", fixNames.length >= 2 && new Set(fixNames).size === fixNames.length,
   { count: fixNames.length, unique: new Set(fixNames).size, sample: fixNames.slice(0, 2) });
 record("household-income-fix-reachable-by-keyboard",
-  await house.locator(".household-unassigned .payment-row").first().evaluate((node) => node.tabIndex >= 0 && !node.disabled),
+  await house.locator("[aria-label='Por declarar'] .house-row").first().evaluate((node) => node.tabIndex >= 0 && !node.disabled),
   "Every offer to fix a deposit is a real button, reachable without a mouse.");
 /* El plan del ciclo, al oído. Cada partida lleva un interruptor, y todos son
    el MISMO control repetido: si su nombre accesible no dice de qué partida es
@@ -982,8 +985,8 @@ record("household-income-fix-reachable-by-keyboard",
    forma de saber cuál se está tocando. Es la misma clase de defecto que la
    comprobación de arriba. */
 await enterHouse("#plan/ciclo");
-await house.locator(".household-plan-line").first().waitFor();
-const interruptores = await house.locator('.household-plan-line [role="switch"]').evaluateAll((nodes) =>
+await house.locator(".house-budget").first().waitFor();
+const interruptores = await house.locator('.house-budget [role="switch"]').evaluateAll((nodes) =>
   nodes.map((node) => ({ nombre: node.getAttribute("aria-label") ?? node.textContent.trim(), estado: node.getAttribute("aria-checked") })));
 record("household-plan-switches-say-which-line-and-how",
   interruptores.length >= 2

@@ -1901,7 +1901,7 @@ describe("la foto de un espacio", () => {
     const s = freshStore();
     const yo = s.getSnapshot().registry.profiles[0];
 
-    expect(s.setProfileAvatar(yo.id, `data:image/jpeg;base64,${"A".repeat(60_000)}`)).toBe(false);
+    expect(s.setProfileAvatar(yo.id, `data:image/jpeg;base64,${"A".repeat(200_000)}`)).toBe(false);
     expect(s.getSnapshot().notice?.message).toMatch(/demasiado grande/i);
   });
 

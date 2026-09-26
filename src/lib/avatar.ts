@@ -3,14 +3,14 @@
  * Una foto del carrete pesa megas y el registro de perfiles se reescribe en
  * cada cambio de espacio, así que guardarla tal cual llenaría `localStorage` y
  * haría fallar escrituras que no tienen nada que ver con la foto. Aquí se
- * recorta al cuadrado central y se reduce a 128 px antes de que llegue al
+ * recorta al cuadrado central y se reduce a 360 px (nítido en pantallas 3x) antes de que llegue al
  * store, que además comprueba el tamaño final.
  *
  * Se recorta al centro y no se deforma: una cara estirada para caber en un
  * círculo se ve peor que una cara con los bordes fuera.
  */
 
-const LADO = 128;
+const LADO = 360;
 const CALIDAD = 0.82;
 
 export const AVATAR_ACCEPT = "image/png,image/jpeg,image/webp,image/heic,image/heif";
