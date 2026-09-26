@@ -70,13 +70,6 @@ export function PersonalCycleTop({ view, groups = [], onRepartir }: { view: Pers
   );
 }
 
-/** Un nombre corto para la etiqueta del gráfico. */
-const shortName = (mark: CycleMark) => {
-  if (mark.kind === "income") return "Sueldo";
-  if (mark.kind === "house") return "Casa";
-  const base = mark.label.replace(/^Pago( de)?\s*/i, "").replace(/^Tarjeta\s*/i, "").split(/ · |\(/)[0].trim();
-  return base.length > 10 ? `${base.slice(0, 9)}…` : base;
-};
 const niceStep = (max: number) => {
   const raw = max / 4;
   const pow = 10 ** Math.floor(Math.log10(Math.max(raw, 1)));
@@ -136,17 +129,18 @@ function CycleChart({ view }: { view: PersonalCycleView }) {
     /* El monto va arriba a la derecha de su punto: a la derecha de una caída
        la línea sigue a esa altura y arriba queda libre. Si choca con otra
        etiqueta o con otro punto, prueba debajo. */
-    const blocked = (candidate: number) => placed.some((prior) => Math.abs(prior.cx - cx) < 46 && Math.abs(prior.ly - candidate) < 22)
+    const blocked = (candidate: number) => placed.some((prior) => Math.abs(prior.cx - cx) < 46 && Math.abs(prior.ly - candidate) < 14)
       || [...byDate.keys()].some((other) => {
         if (other === date) return false;
         const ox = x(other), oy = y(levelAt(other));
         return ox > cx - 2 && ox < cx + 54 && oy > candidate - 14 && oy < candidate + 14;
       });
-    const options = [cy - 8, cy + 18, cy - 30, cy + 40];
+    // Sólo el monto (Gonzalo, 2026-09-26): el color del punto ya dice de qué es.
+    const options = [cy - 8, cy + 16, cy - 22, cy + 28];
     let ly = options.find((candidate) => !blocked(candidate) && candidate < H - 12 && candidate > -2) ?? options[0];
     if (ly === undefined) ly = cy - 8;
     placed.push({ cx, ly });
-    return { date, cx, cy, ly, net, color: COLOR[main.kind], done: marks.every((mark) => mark.done), name: marks.length > 1 ? `${shortName(main)} +${marks.length - 1}` : shortName(main) };
+    return { date, cx, cy, ly, net, color: COLOR[main.kind], done: marks.every((mark) => mark.done) };
   });
   const fromValue = view.openingMinor;
   const toValue = future.at(-1)?.balanceMinor ?? fromValue;
@@ -186,7 +180,6 @@ function CycleChart({ view }: { view: PersonalCycleView }) {
             <text x={dot.cx + 8} y={dot.ly} className={`personal-chart-drop ${dot.net > 0 ? "is-in" : ""}`.trim()}>
               {dot.net > 0 ? "+" : "−"}{Math.round(Math.abs(dot.net) / 100).toLocaleString("es-PE")}
             </text>
-            <text x={dot.cx + 8} y={dot.ly + 10} className="personal-chart-name">{dot.name}</text>
           </g>
         ))}
         <text x={W} y={y(lastPoint.balanceMinor) - 7} textAnchor="end" className="personal-chart-end">{Math.round(lastPoint.balanceMinor / 100).toLocaleString("es-PE")}</text>
