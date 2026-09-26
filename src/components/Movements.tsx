@@ -17,6 +17,8 @@ import { FlowSearch } from "./FlowSearch";
 import { TransactionList } from "./TransactionList";
 import { IconAdd } from "../visual-kit/icons";
 import { NAVIGATION } from "../navigation";
+import { DetailSheet } from "./TaskPrimitives";
+import { dayMonthLabel } from "../data/format";
 
 export type MovementsTab = "todos" | "gastos" | "ingresos";
 
@@ -168,6 +170,20 @@ export function MovementsView({ tab, transactions, allTransactions, categories, 
   const stopSelecting = () => { setSelecting(false); setSelected(new Set()); setConfirmBulkDelete(false); };
   const expenseCategoryOptions = useMemo(() => categories.filter((c) => !c.isIncome).map((c) => ({ value: c.id, label: c.emoji ? `${c.emoji} ${c.name}` : c.name })), [categories]);
   const canBulk = Boolean(onBulkRecategorize || onBulkDelete);
+  /* Lo activo, dicho en palabras y quitable de a uno. */
+  const categoryLabel = (() => {
+    if (!categoryFilter) return "";
+    if (categoryFilter.startsWith("g:")) return `Todo ${categoryGroups.find((group) => group.id === categoryFilter.slice(2))?.name ?? "el grupo"}`;
+    return categories.find((category) => category.id === categoryFilter)?.name ?? "Categoría";
+  })();
+  const activeFilters = [
+    categoryFilter && { key: "cat", label: categoryLabel, clear: () => setCategoryFilter("") },
+    tagFilter && { key: "tag", label: `#${tagFilter}`, clear: () => setTagFilter("") },
+    min != null && { key: "min", label: `Desde S/ ${min.toFixed(2)}`, clear: () => setMinAmount("") },
+    max != null && { key: "max", label: `Hasta S/ ${max.toFixed(2)}`, clear: () => setMaxAmount("") },
+    fromDate && { key: "from", label: `Del ${dayMonthLabel(fromDate)}`, clear: () => setFromDate("") },
+    toDate && { key: "to", label: `Al ${dayMonthLabel(toDate)}`, clear: () => setToDate("") }
+  ].filter((item): item is { key: string; label: string; clear: () => void } => Boolean(item));
   const clearFine = () => { setCategoryFilter(""); setMinAmount(""); setMaxAmount(""); setFromDate(""); setToDate(""); setTagFilter(""); };
 
   useEffect(() => {
@@ -209,7 +225,7 @@ export function MovementsView({ tab, transactions, allTransactions, categories, 
                 <button type="button" role="radio" aria-checked={history} className={`chip ${history ? "is-on" : ""}`.trim()} onClick={() => setScope("todo")}>Todo el historial</button>
               </div>
             )}
-            <button type="button" className={`chip ${fineFilters ? "is-on" : ""}`.trim()} aria-expanded={filtersOpen} aria-controls={`${filterId}-filters`} onClick={() => setFiltersOpen(!filtersOpen)}>
+            <button type="button" className={`chip ${fineFilters ? "is-on" : ""}`.trim()} aria-haspopup="dialog" onClick={() => setFiltersOpen(true)}>
               Filtros{fineFilters ? ` · ${fineFilters}` : ""}
             </button>
             {/* Aquí y no en la cabecera del panel: en el teléfono la cabecera
@@ -218,35 +234,16 @@ export function MovementsView({ tab, transactions, allTransactions, categories, 
               <button type="button" className={`chip ${selecting ? "is-on" : ""}`.trim()} aria-pressed={selecting} onClick={() => (selecting ? stopSelecting() : setSelecting(true))}>{selecting ? "Listo" : "Seleccionar"}</button>
             )}
           </div>
-          {filtersOpen && (
-            <div id={`${filterId}-filters`} className="movement-filters" role="group" aria-label="Filtros de movimientos">
-              <label className="field">
-                <span>Categoría</span>
-                <Select value={categoryFilter || "all"} onChange={(value) => setCategoryFilter(value === "all" ? "" : value)} ariaLabel="Categoría" options={categoryOptions} groups={categorySelectGroups} />
-              </label>
-              {(tagOptions.length > 0 || tagFilter) && (
-                <label className="field">
-                  <span>Etiqueta</span>
-                  <Select value={tagFilter || "all"} onChange={(value) => setTagFilter(value === "all" ? "" : value)} ariaLabel="Etiqueta" options={[{ value: "all", label: "Todas las etiquetas" }, ...tagOptions]} />
-                </label>
-              )}
-              <label className="field">
-                <span>Monto desde</span>
-                <input inputMode="decimal" value={minAmount} placeholder="0.00" onChange={(event) => setMinAmount(event.target.value)} />
-              </label>
-              <label className="field">
-                <span>Monto hasta</span>
-                <input inputMode="decimal" value={maxAmount} placeholder="Sin tope" onChange={(event) => setMaxAmount(event.target.value)} />
-              </label>
-              <div className="field">
-                <span>Desde</span>
-                <DateField value={fromDate} onChange={setFromDate} ariaLabel="Desde qué fecha" />
-              </div>
-              <div className="field">
-                <span>Hasta</span>
-                <DateField value={toDate} onChange={setToDate} ariaLabel="Hasta qué fecha" />
-              </div>
-              {fineFilters > 0 && <button type="button" className="text-button movement-filters-clear" onClick={clearFine}>Quitar filtros</button>}
+          {/* Los filtros viven en su propia hoja (Gonzalo, 2026-09-26: «invasivo»):
+              en la lista sólo queda lo activo, como fichas que se quitan. */}
+          {activeFilters.length > 0 && (
+            <div className="movement-chips movement-active-filters" role="group" aria-label="Filtros activos">
+              {activeFilters.map((filter) => (
+                <button type="button" key={filter.key} className="chip is-on is-removable" onClick={filter.clear} aria-label={`Quitar filtro: ${filter.label}`}>
+                  {filter.label}<span aria-hidden="true">×</span>
+                </button>
+              ))}
+              {activeFilters.length > 1 && <button type="button" className="text-button" onClick={clearFine}>Quitar todos</button>}
             </div>
           )}
           {sources.length > 1 && (
@@ -307,6 +304,40 @@ export function MovementsView({ tab, transactions, allTransactions, categories, 
           )}
         </div>
       </DomainPanel>
+      <DetailSheet open={filtersOpen} title="Filtros" onClose={() => setFiltersOpen(false)}>
+        <div id={`${filterId}-filters`} className="panel-form movement-filter-sheet" role="group" aria-label="Filtros de movimientos">
+              <label className="field">
+                <span>Categoría</span>
+                <Select value={categoryFilter || "all"} onChange={(value) => setCategoryFilter(value === "all" ? "" : value)} ariaLabel="Categoría" options={categoryOptions} groups={categorySelectGroups} />
+              </label>
+              {(tagOptions.length > 0 || tagFilter) && (
+                <label className="field">
+                  <span>Etiqueta</span>
+                  <Select value={tagFilter || "all"} onChange={(value) => setTagFilter(value === "all" ? "" : value)} ariaLabel="Etiqueta" options={[{ value: "all", label: "Todas las etiquetas" }, ...tagOptions]} />
+                </label>
+              )}
+              <label className="field">
+                <span>Monto desde</span>
+                <input inputMode="decimal" value={minAmount} placeholder="0.00" onChange={(event) => setMinAmount(event.target.value)} />
+              </label>
+              <label className="field">
+                <span>Monto hasta</span>
+                <input inputMode="decimal" value={maxAmount} placeholder="Sin tope" onChange={(event) => setMaxAmount(event.target.value)} />
+              </label>
+              <div className="field">
+                <span>Desde</span>
+                <DateField value={fromDate} onChange={setFromDate} ariaLabel="Desde qué fecha" />
+              </div>
+              <div className="field">
+                <span>Hasta</span>
+                <DateField value={toDate} onChange={setToDate} ariaLabel="Hasta qué fecha" />
+              </div>
+          <div className="movement-filter-actions">
+            <button type="button" className="button-primary" onClick={() => setFiltersOpen(false)}>Ver {visible.length} {visible.length === 1 ? "movimiento" : "movimientos"}</button>
+            {fineFilters > 0 && <button type="button" className="button-secondary" onClick={clearFine}>Quitar filtros</button>}
+          </div>
+        </div>
+      </DetailSheet>
     </div>
   );
 }

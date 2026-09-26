@@ -7446,3 +7446,15 @@ button.house-card:active { transform: scale(0.995); }
 .tx-detail-facts dt { color: var(--color-ink-muted); font-size: var(--text-note); }
 .tx-detail-facts dd { margin: 0; font-weight: 600; text-align: right; }
 .tx-detail-note { margin: 0; font-size: var(--text-note); color: var(--color-ink-muted); }
+
+/* Movimientos › Filtros en su hoja (2026-09-26); en la lista, sólo lo activo. */
+.movement-filter-sheet { display: grid; gap: var(--space-4); }
+.movement-filter-actions { display: grid; gap: var(--space-2); margin-top: var(--space-2); }
+.movement-active-filters { align-items: center; }
+.chip.is-removable { display: inline-flex; align-items: center; gap: 6px; }
+.chip.is-removable span { font-size: 15px; line-height: 1; opacity: .7; }
+.movement-filter-sheet { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: var(--space-3); }
+.movement-filter-sheet > :first-child, .movement-filter-sheet > .movement-filter-actions { grid-column: 1 / -1; }
+.movement-filter-sheet > label:nth-child(2):has(.select-button) { grid-column: 1 / -1; }
+.movement-filter-sheet :is(input, .select-button) { height: 44px; min-height: 44px; font-size: var(--text-body); }
+.movement-filter-actions :is(.button-primary, .button-secondary) { min-height: 44px; }
