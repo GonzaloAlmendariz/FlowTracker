@@ -165,7 +165,10 @@ for (const width of PHONES) {
     for (const sheet of [...document.styleSheets]) {
       let rules; try { rules = [...sheet.cssRules]; } catch { continue; }
       for (const rule of rules) {
-        if (!(rule.media && /max-width:\s*760px/.test(rule.conditionText ?? rule.media.mediaText))) continue;
+        /* El build escribe la consulta como `(width<=760px)`, no como
+           `(max-width: 760px)`: se aceptan las dos, o la prueba falla sobre
+           CSS correcto (pasó durante semanas). */
+        if (!(rule.media && /max-width:\s*760px|width\s*<=\s*760px/.test(rule.conditionText ?? rule.media.mediaText))) continue;
         for (const inner of [...rule.cssRules]) {
           if (inner.selectorText?.includes(".movement-dialog")) {
             const value = inner.style.maxHeight;
@@ -602,7 +605,9 @@ for (const ancho of [390, 600]) {
     const medidas = await page.evaluate((r) => [...document.querySelectorAll(".main-content .domain-kpis, .main-content .kpi-row")]
       .map((banda) => {
         const hijos = [...banda.children].filter((h) => h.getBoundingClientRect().width > 20);
-        return { ruta: r, casillas: hijos.length, columnas: new Set(hijos.map((h) => Math.round(h.getBoundingClientRect().left))).size, alto: Math.round(banda.getBoundingClientRect().height) };
+        return { ruta: r, casillas: hijos.length, columnas: new Set(hijos.map((h) => Math.round(h.getBoundingClientRect().left))).size, alto: Math.round(banda.getBoundingClientRect().height),
+          // Qué banda es, para que un rojo diga dónde mirar.
+          banda: `${banda.className} ‹ ${banda.parentElement?.className ?? ""}`.slice(0, 120), ancho: Math.round(banda.getBoundingClientRect().width), plantilla: getComputedStyle(banda).gridTemplateColumns };
       })
       .filter((banda) => banda.casillas >= 3), hash);
     bandas.push(...medidas);
