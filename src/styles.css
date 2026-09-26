@@ -7205,3 +7205,51 @@ button.house-card:active { transform: scale(0.995); }
 .personal-answer.is-ok { background: color-mix(in srgb, var(--color-status-success) 12%, var(--color-surface-paper)); }
 .personal-answer.is-over { background: color-mix(in srgb, var(--color-data-outflow) 12%, var(--color-surface-paper)); }
 @media (min-width: 761px) { .personal-cycle { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .personal-cycle > .house-card-timeline { grid-column: 1 / -1; } }
+
+/* ═══════════════ Plan personal: reparto y próximos (2026-09-26) ═══════════════ */
+.personal-plan { gap: var(--space-3); max-width: 720px; width: 100%; margin-inline: auto; }
+.plan-reparto-head { display: flex; flex-direction: column; gap: var(--space-2); }
+.plan-reparto-head > .house-section-head { padding-inline: 0; margin: 0; }
+.plan-reparto-base { font: 700 var(--text-title) var(--font-data); font-variant-numeric: tabular-nums; }
+.plan-reparto-bar { display: flex; gap: 2px; height: 18px; border-radius: var(--radius-round); overflow: hidden; background: var(--color-surface-sunken); transition: box-shadow 200ms ease; }
+.plan-reparto-bar i { display: block; height: 100%; transition: width 280ms cubic-bezier(.2, .8, .2, 1); }
+.plan-reparto-bar i.is-free { flex: 1; background: repeating-linear-gradient(135deg, transparent 0 3px, color-mix(in srgb, var(--color-data-income) 34%, transparent) 3px 5.5px); }
+.plan-reparto-bar.is-over { box-shadow: 0 0 0 2px var(--color-data-outflow); }
+.plan-reparto-state { display: flex; align-items: baseline; justify-content: space-between; }
+.plan-reparto-state span { font: 700 var(--text-foot) var(--font-body); color: var(--color-ink-muted); }
+.plan-reparto-state strong { font: 700 var(--text-body) var(--font-data); font-variant-numeric: tabular-nums; }
+.plan-reparto-state .is-over { color: var(--color-data-outflow); }
+.plan-reparto-state .is-done { color: var(--color-status-success); }
+.plan-reparto-row { display: grid; grid-template-columns: 32px minmax(0, 1fr) 36px 52px 36px; align-items: center; gap: var(--space-2); padding: var(--space-2) 0; }
+.plan-reparto-name { min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.plan-reparto-name b { font: 600 var(--text-body) var(--font-body); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.plan-reparto-name small { font: 500 var(--text-micro) var(--font-body); color: var(--color-ink-subtle); }
+.plan-step { width: 36px; height: 36px; border-radius: 50%; border: 1px solid var(--color-line-subtle); background: var(--color-surface-paper); color: var(--color-ink-primary); font: 700 18px var(--font-body); cursor: pointer; display: grid; place-items: center; padding: 0; transition: transform 90ms ease, background 150ms ease; }
+.plan-step:active { transform: scale(.92); background: var(--color-surface-sunken); }
+.plan-step:disabled { opacity: .35; cursor: default; }
+.plan-amount { height: 36px; border: 0; border-radius: 10px; background: var(--color-surface-sunken); font: 700 var(--text-body) var(--font-data); font-variant-numeric: tabular-nums; color: var(--color-ink-primary); cursor: pointer; }
+.plan-cycles { display: flex; flex-direction: column; gap: var(--space-3); margin-top: var(--space-2); }
+.plan-cycle { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; align-items: center; gap: var(--space-3); }
+.plan-cycle-month { font: 700 var(--text-micro) var(--font-body); color: var(--color-ink-subtle); text-transform: uppercase; }
+.plan-cycle strong { font: 700 var(--text-foot) var(--font-data); font-variant-numeric: tabular-nums; text-align: right; min-width: 88px; }
+.plan-cycle strong.is-low { color: var(--color-status-warning); }
+.plan-reparto-row .house-glyph { grid-area: auto; }
+
+/* Ajustes › Moneda (2026-09-26) */
+.fx-dial { display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; align-items: center; gap: var(--space-3); padding: var(--space-4) 0 var(--space-2); }
+.fx-dial .plan-step { width: 44px; height: 44px; font-size: 20px; }
+.fx-dial-value { display: flex; flex-direction: column; align-items: center; gap: 2px; border: 0; border-radius: var(--radius-card); background: var(--color-surface-sunken); padding: var(--space-3); cursor: pointer; color: var(--color-ink-primary); }
+.fx-dial-value small { font: 600 var(--text-micro) var(--font-body); color: var(--color-ink-subtle); letter-spacing: .04em; }
+.fx-dial-value strong { font: 700 30px/1.1 var(--font-data); font-variant-numeric: tabular-nums; }
+.fx-dial-date { margin: 0 0 var(--space-3); text-align: center; font-size: var(--text-note); color: var(--color-ink-subtle); }
+.fx-examples { list-style: none; margin: var(--space-3) 0 0; padding: 0; display: grid; gap: var(--space-2); }
+.fx-examples li { display: flex; justify-content: space-between; gap: var(--space-3); font-size: var(--text-note); color: var(--color-ink-muted); }
+.fx-examples strong { color: var(--color-ink-primary); font-variant-numeric: tabular-nums; }
+.personal-chart-ahead { fill: color-mix(in srgb, var(--color-surface-sunken) 60%, transparent); }
+.personal-chart-area.is-ahead { fill: color-mix(in srgb, var(--color-data-income) 6%, transparent); }
+.personal-chart-line.is-ahead { stroke-dasharray: 5 4; opacity: .75; }
+.personal-chart-today { stroke: var(--color-ink-primary); stroke-width: 1.5; }
+.personal-chart-today-label { font: 800 10px var(--font-body); letter-spacing: .06em; fill: var(--color-ink-primary); }
+.personal-chart-drop.is-in { fill: var(--color-status-success); }
+.personal-cycle { margin-bottom: 0; }
+@media (min-width: 761px) { .personal-cycle { display: flex; } }

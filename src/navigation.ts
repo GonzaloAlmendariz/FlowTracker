@@ -133,7 +133,10 @@ export const NAVIGATION: readonly RouteDefinition[] = [
     id: "plan",
     label: "Plan",
     tabs: [
-      { id: "presupuesto", label: "Presupuesto", aliases: ["planes"] },
+      /* Perfil personal (2026-09-26): Este ciclo · Próximos · Metas. Categorías
+         vive en Ajustes y Fijos se abre desde Este ciclo; sus hashes siguen. */
+      { id: "presupuesto", label: "Este ciclo", aliases: ["planes"] },
+      { id: "proximos", label: "Próximos" },
       { id: "categorias", label: "Categorías", aliases: ["categorias-planes", "categorias-y-planes"] },
       { id: "fijos", label: "Fijos", aliases: ["recurrentes", "recurrencias"] },
       { id: "metas", label: "Metas", aliases: ["ahorros"] },
@@ -145,7 +148,7 @@ export const NAVIGATION: readonly RouteDefinition[] = [
   {
     id: "tarjetas",
     path: "deudas",
-    label: "Deudas",
+    label: "Tarjetas",
     aliases: ["credito"],
     tabs: [
       { id: "tarjetas", label: "Tarjetas", aliases: ["resumen"] },
@@ -204,8 +207,10 @@ export const NAVIGATION: readonly RouteDefinition[] = [
          ADR-0010, y es lo que alguien busca al abrir Ajustes en un
          navegador nuevo. */
       { id: "cuenta", label: "Cuenta", aliases: ["account"] },
+      { id: "moneda", label: "Moneda", aliases: ["tipo-de-cambio"] },
       { id: "apariencia", label: "Apariencia" },
       { id: "perfiles", label: "Perfiles" },
+      { id: "categorias", label: "Categorías" },
       { id: "datos-respaldo", label: "Teléfono y respaldo", aliases: ["datos", "respaldo", "telefono"] }
     ]
   }
@@ -280,7 +285,7 @@ export const ROUTE_TITLES: Record<RouteId, { eyebrow: string; title: string; sub
   overview: { eyebrow: "INICIO", title: "Tu ciclo mensual", subtitle: "Cuánto va por categoría, qué toca pagar y cuánto debes." },
   movimientos: { eyebrow: "MOVIMIENTOS", title: "Movimientos", subtitle: "Ingresos, gastos y transferencias en un solo registro." },
   plan: { eyebrow: "PLAN", title: "Plan", subtitle: "Presupuesto, categorías, gastos fijos y tus metas." },
-  tarjetas: { eyebrow: "DEUDAS", title: "Deudas", subtitle: "Tarjetas, cuotas y préstamos, sin duplicar el gasto." },
+  tarjetas: { eyebrow: "TARJETAS", title: "Tarjetas", subtitle: "Tarjetas, cuotas y préstamos, sin duplicar el gasto." },
   cuentas: { eyebrow: "CUENTAS", title: "Cuentas y medios", subtitle: "Saldos de tus cuentas y cómo pagas." }, // un perfil compartido lo reencuadra en la propia vista
   hogar: { eyebrow: "CASA", title: "La casa", subtitle: "Qué costó la casa, quién la puso y si está cubierta." },
   analisis: { eyebrow: "ANÁLISIS", title: "Análisis", subtitle: "Tendencias, composición y proyección." },

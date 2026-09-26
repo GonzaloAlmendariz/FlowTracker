@@ -1,6 +1,6 @@
 /* Movido desde App.tsx (antes vivía dentro del mismo archivo, que llegó a
    1 460 líneas). Sin cambios de comportamiento. */
-import { useSyncExternalStore, useState } from "react";
+import { useEffect, useRef, useSyncExternalStore, useState } from "react";
 import { IconBalance, IconTheme, IconPeriod, IconRecurring } from "../visual-kit/icons";
 import {
   DetailSheet,
@@ -98,6 +98,64 @@ function ExchangeRateRow({ rate, onChange }: { rate?: ManualFxRate; onChange: (r
   );
 }
 
+/* Ajustes › Moneda (Gonzalo, 2026-09-26): «me preocupa que los gastos en
+   dólares no estén incluidos en el resto de mis gastos». El tipo de cambio
+   vivía en Perfiles, tres pantallas abajo, y sumar los dólares era otro
+   selector. Aquí van juntos: la tasa grande, con − / + de un céntimo y su
+   fecha, y un interruptor para leer todo en soles. */
+function MoneySettings({ document: doc, rate, onRate, combined, onCombined }: { document: ProfileDocument; rate?: ManualFxRate; onRate: (rate: ManualFxRate) => void; combined: boolean; onCombined: (on: boolean) => void }) {
+  const current = rate?.rates.USD;
+  const [draft, setDraft] = useState<number | undefined>(current);
+  const [typing, setTyping] = useState(false);
+  const [text, setText] = useState(current != null ? current.toFixed(2) : "");
+  const timer = useRef<number | undefined>(undefined);
+  useEffect(() => { setDraft(current); }, [current]);
+  const commit = (next: number) => {
+    const rounded = Math.round(next * 10000) / 10000;
+    if (!(rounded > 0)) return;
+    setDraft(rounded);
+    window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => onRate({ base: "PEN", rates: { USD: rounded }, asOf: todayISO() }), 500);
+  };
+  const cycle = financialMonthRange(financialMonthKeyOf(todayISO(), doc.preferences.startDayOfMonth ?? 1), doc.preferences.startDayOfMonth ?? 1);
+  const usdSpent = doc.movements.filter((m) => m.deletedAt == null && m.kind === "expense" && m.date >= cycle.startDate && m.date <= cycle.endDate
+    && (m.paymentMethod === "credit" ? m.cardCurrency === "USD" : doc.accounts.find((a) => a.id === m.accountId)?.currency === "USD"))
+    .reduce((total, m) => total + (m.kind === "expense" && m.refundOf ? -m.amountMinor : m.amountMinor), 0);
+  const usdRules = doc.recurringRules.filter((rule) => rule.deletedAt == null && rule.type === "expense" && rule.cardCurrency === "USD");
+  const tasa = (value: number) => new Intl.NumberFormat("es-PE", { minimumFractionDigits: 2, maximumFractionDigits: 4 }).format(value);
+  return (
+    <section className="paper-section route-surface settings-section money-settings">
+      <SectionHeading eyebrow="MONEDA" title="Tipo de cambio" />
+      <div className="fx-dial">
+        <button type="button" className="plan-step" aria-label="Bajar un céntimo" disabled={draft == null} onClick={() => draft != null && commit(draft - 0.01)}>−</button>
+        <button type="button" className="fx-dial-value" onClick={() => { setText(draft != null ? draft.toFixed(2) : ""); setTyping(true); }} aria-haspopup="dialog"
+          aria-label={draft != null ? `1 dólar equivale a ${tasa(draft)} soles. Escribir el tipo de cambio` : "Definir el tipo de cambio"}>
+          <small>US$ 1 =</small><strong>{draft != null ? `S/ ${tasa(draft)}` : "Definir"}</strong>
+        </button>
+        <button type="button" className="plan-step" aria-label="Subir un céntimo" disabled={draft == null} onClick={() => draft != null && commit(draft + 0.01)}>+</button>
+      </div>
+      <p className="fx-dial-date">{rate ? `Actualizado el ${dateLong(rate.asOf)}` : "Sin tipo de cambio: los dólares se leen aparte."}</p>
+      <SettingRow icon={IconBalance} title="Sumar los dólares a tus cifras en soles" detail={combined ? "Inicio, Plan y Análisis leen todo en soles, con esta tasa." : "Los dólares se muestran aparte."}>
+        <Toggle checked={combined} onChange={onCombined} label="Sumar los dólares a tus cifras en soles" disabled={draft == null} />
+      </SettingRow>
+      {(usdSpent > 0 || usdRules.length > 0) && draft != null && (
+        <ul className="fx-examples">
+          {usdSpent > 0 && <li><span>Gastado en dólares este ciclo</span><strong>US$ {(usdSpent / 100).toFixed(2)} ≈ S/ {tasa(Math.round(usdSpent * draft) / 100)}</strong></li>}
+          {usdRules.map((rule) => <li key={rule.id}><span>{rule.label} · fijo</span><strong>US$ {(rule.amountMinor / 100).toFixed(2)} ≈ S/ {tasa(Math.round(rule.amountMinor * draft) / 100)}</strong></li>)}
+        </ul>
+      )}
+      <DetailSheet open={typing} title="Tipo de cambio" onClose={() => setTyping(false)}>
+        <form className="panel-form house-detail" onSubmit={(event) => { event.preventDefault(); const parsed = Number(text.replace(",", ".")); if (parsed > 0) { commit(parsed); setTyping(false); } }}>
+          <label className="field"><span>1 dólar equivale a</span>
+            <span className="input-affix"><b>S/</b><input autoFocus inputMode="decimal" value={text} onChange={(event) => setText(event.target.value)} placeholder="3.75" /></span>
+          </label>
+          <button className="button-primary" type="submit">Guardar</button>
+        </form>
+      </DetailSheet>
+    </section>
+  );
+}
+
 export function SettingsView({ tab, document, theme, startDayOfMonth, manualFxRate, setManualFxRate, currencies, currencyView, setCurrencyView, canCombine, setTheme, dueReminderDays, setDueReminderDays, setStartDayOfMonth, onExport, onExportEverything, onRestoreEverything, onRestore, onReset, profiles, activeProfileId }: { tab: string; document: ProfileDocument; theme: "light" | "dark"; startDayOfMonth: number; manualFxRate?: ManualFxRate; setManualFxRate: (rate: ManualFxRate | undefined) => void; currencies: string[]; currencyView: string; setCurrencyView: (value: string) => void; canCombine: boolean; setTheme: (value: "light" | "dark") => void; dueReminderDays: number; setDueReminderDays: (value: number) => void; setStartDayOfMonth: (value: number) => void; onExport: () => void; onExportEverything: () => void; onRestoreEverything: (file: File) => void; onRestore: (data: ProfileDocument) => boolean; onReset: () => boolean; profiles: Profile[]; activeProfileId: string }) {
   /* Con cuenta hay dónde alojar un espacio compartido; sin ella, invitar no
      tendría a qué apuntar, así que el botón ni siquiera aparece. */
@@ -114,6 +172,10 @@ export function SettingsView({ tab, document, theme, startDayOfMonth, manualFxRa
   return (
     <div className="settings-grid" id="settings-panel" role="tabpanel" aria-label={`${tabsForRoute("settings").find((item) => item.id === tab)?.label ?? "Apariencia"} de Ajustes`}>
       {tab === "cuenta" && <div className="settings-main"><AccountSettings /></div>}
+      {tab === "moneda" && <div className="settings-main">
+        <MoneySettings document={document} rate={manualFxRate} onRate={setManualFxRate} combined={currencyView === "__combined__"}
+          onCombined={(on) => setCurrencyView(on ? "__combined__" : (manualFxRate?.base ?? "PEN"))} />
+      </div>}
       {tab === "apariencia" && <div className="settings-main">
         <section className="paper-section route-surface settings-section">
           <SectionHeading eyebrow="APARIENCIA" title="Tema" />

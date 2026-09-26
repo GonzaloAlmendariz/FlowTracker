@@ -49,6 +49,8 @@ export type { AnalysisDebtHealthRow, AnalysisForecastEventRow, AnalysisInsightIt
 export { Home } from "../components/Home";
 export { HomeSummary, TrendArea, ScopeChips } from "../components/HomeSummary";
 export { PlanBudget } from "../components/PlanBudget";
+export { PlanCycle, PlanUpcoming, type UpcomingCycleRow } from "../components/PersonalPlan";
+export { PersonalCycleTop } from "../components/PersonalCycle";
 export { MovementsView } from "../components/Movements";
 export { NavDrawer, FloatingAdd, type TouchBarItem, type DrawerItem } from "../components/ShellPrimitives";
 export { RecurrencesView } from "../components/Recurrences";

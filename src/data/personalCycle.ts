@@ -13,7 +13,7 @@ import { addDays, compareISO, financialMonthKeyOf, financialMonthRange, isWithin
 import type { Minor } from "./money";
 import type { ProfileDocument } from "./model";
 import type { PaydayOutlook } from "./outlook";
-import { isLive, movementCurrency, type KnownCashEvent } from "./selectors";
+import { isLive, liquidBalancesByCurrency, movementCurrency, type KnownCashEvent } from "./selectors";
 
 export type CycleMarkKind = "income" | "house" | "card" | "fixed";
 
@@ -45,6 +45,9 @@ export interface PersonalCycleView {
   marks: CycleMark[];
   /** El saldo proyectado hasta `untilDate`, con lo conocido. */
   points: { date: string; balanceMinor: Minor }[];
+  /** El saldo real de cada día ya pasado del ciclo (hasta ayer). Con `points`
+   *  arma la línea del ciclo entero: lo ocurrido y lo que viene. */
+  history: { date: string; balanceMinor: Minor }[];
   /** Tus gastos frecuentes de los últimos 60 días, por nombre. */
   frequent: { label: string; amountMinor: Minor; count: number }[];
   currency: string;
@@ -109,9 +112,17 @@ export const personalCycleView = (doc: ProfileDocument, outlook: PaydayOutlook):
     .slice(0, 4);
 
   const points = outlook.points.filter((point) => compareISO(point.date, untilDate) <= 0);
+  /* El primer punto es el cierre del día ANTERIOR al ciclo, puesto en su
+     primer día: así el sueldo del 25 se ve como el escalón que sube. */
+  const history: { date: string; balanceMinor: Minor }[] = [
+    { date: range.startDate, balanceMinor: liquidBalancesByCurrency(doc, addDays(range.startDate, -1))[currency] ?? 0 }
+  ];
+  for (let date = range.startDate; compareISO(date, today) < 0; date = addDays(date, 1)) {
+    history.push({ date, balanceMinor: liquidBalancesByCurrency(doc, date)[currency] ?? 0 });
+  }
   const days = Math.round((Date.parse(`${range.endDate}T12:00:00`) - Date.parse(`${range.startDate}T12:00:00`)) / 86_400_000) + 1;
   return {
     range, today, days, availableMinor, availablePerDayMinor: stage?.freePerDayMinor ?? availableMinor, daysLeft, untilDate,
-    openingMinor: outlook.openingMinor, slices, marks, points, frequent, currency
+    openingMinor: outlook.openingMinor, slices, marks, points, history, frequent, currency
   };
 };

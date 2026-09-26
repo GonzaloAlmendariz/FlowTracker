@@ -860,20 +860,20 @@ try {
   }, clavePpto);
   await page.reload({ waitUntil: "networkidle" });
   await page.waitForTimeout(600);
-  // Plan › Presupuesto: cada categoría es una fila con lo gastado y «de S/ X».
+  // Plan › Este ciclo (reparto, 2026-09-26): cada categoría con monto dice cuánto le queda.
   await page.goto(`${baseUrl}/#plan/presupuesto`, { waitUntil: "networkidle" });
   await page.waitForTimeout(600);
-  const gastadoEnPpto = await page.evaluate(() => [...document.querySelectorAll(".task-row.category-row")]
+  const gastadoEnPpto = await page.evaluate(() => [...document.querySelectorAll(".plan-reparto-row")]
     .map((fila) => ({
-      asignado: [...fila.querySelectorAll(".task-row-meta > span")].map((n) => n.textContent?.trim() ?? "").find((t) => /^de /.test(t)),
-      gastado: fila.querySelector(".task-row-amount")?.textContent?.trim()
+      asignado: fila.querySelector(".plan-amount")?.textContent?.trim(),
+      gastado: fila.querySelector(".plan-reparto-name small")?.textContent?.trim()
     }))
-    .filter((f) => f.asignado));
+    .filter((f) => f.asignado && f.asignado !== "0"));
   await page.evaluate(([clave, original]) => localStorage.setItem(clave, original), [clavePpto, libroPpto]);
   await page.reload({ waitUntil: "networkidle" });
   await page.waitForTimeout(400);
   record("a-budgeted-row-prints-its-zero-spend",
-    gastadoEnPpto.length > 0 && gastadoEnPpto.every((f) => f.gastado && f.gastado !== "—"),
+    gastadoEnPpto.length > 0 && gastadoEnPpto.every((f) => f.gastado && /^(quedan|pasado por) S\//.test(f.gastado)),
     gastadoEnPpto.slice(0, 4));
 
   /* Con gasto registrado y ninguno fijo, la casilla dice S/ 0.00 y no «—».
@@ -1819,10 +1819,11 @@ try {
   await categoryForm.getByRole("button", { name: "Crear subcategoría" }).click();
   await page.getByText("Mascotas", { exact: true }).first().waitFor();
   await page.goto(`${baseUrl}/#plan/presupuesto`, { waitUntil: "networkidle" });
+  // El reparto: lo que hay para el ciclo, la barra que se llena y una fila por categoría.
   const budgetHierarchy = await page.evaluate(() => ({
-    general: [...document.querySelectorAll(".task-block-label")].some((n) => /Presupuesto del ciclo mensual/.test(n.textContent ?? "")),
-    groups: document.querySelectorAll(".plan-group").length,
-    categories: document.querySelectorAll(".plan-group .category-row").length
+    general: Boolean(document.querySelector(".plan-reparto-head .plan-reparto-base")),
+    groups: document.querySelectorAll(".plan-reparto-bar").length,
+    categories: document.querySelectorAll(".plan-reparto-row").length
   }));
   record(
     "expense-budget-visual-hierarchy",
@@ -1830,7 +1831,7 @@ try {
     budgetHierarchy
   );
   // Por nombre EXACTO: el script creó antes «Mascota» en Esenciales, y `hasText` casaba las dos.
-  const categoryBudgetRow = page.locator(".plan-group .category-row").filter({ has: page.getByText("Mascotas", { exact: true }) });
+  const categoryBudgetRow = page.locator(".plan-reparto-row").filter({ has: page.getByText("Mascotas", { exact: true }) });
   const inlineEdit = await (async () => {
     await categoryBudgetRow.first().waitFor({ state: "visible", timeout: 5_000 }).catch(() => undefined);
     const rowCount = await categoryBudgetRow.count();
@@ -1839,16 +1840,18 @@ try {
       const document_ = JSON.parse(localStorage.getItem(`flowtracker.v3.profile.${registry?.activeProfileId}`) ?? "null");
       return (document_?.categories ?? []).filter((category) => category.name === "Mascotas" && category.deletedAt == null).length;
     });
-    const rows = await categoryBudgetRow.evaluateAll((nodes) => nodes.map((n) => `${n.closest(".plan-group")?.querySelector(".plan-group-name")?.textContent?.trim()} :: ${n.innerText.replace(/\n/g, " | ").slice(0, 80)} :: ${n.getBoundingClientRect().height}`));
-    if (rowCount < 1) return { opened: false, rowCount, stored, rows, reason: "la fila de Mascotas no está en el presupuesto" };
-    await categoryBudgetRow.first().click();
-    const sheet = page.getByRole("dialog", { name: "Presupuesto · Mascotas" });
-    const amount = sheet.getByLabel("Monto del ciclo mensual");
+    const rows = await categoryBudgetRow.evaluateAll((nodes) => nodes.map((n) => `${n.innerText.replace(/\n/g, " | ").slice(0, 80)} :: ${n.getBoundingClientRect().height}`));
+    if (rowCount < 1) return { opened: false, rowCount, stored, rows, reason: "la fila de Mascotas no está en el reparto" };
+    await categoryBudgetRow.first().locator(".plan-amount").click();
+    const sheet = page.getByRole("dialog", { name: "Mascotas" });
+    const amount = sheet.getByLabel("Monto del ciclo");
     const opened = await amount.waitFor({ state: "visible", timeout: 4_000 }).then(() => true, () => false);
     if (!opened) return { opened: false, rowCount, stored, rows, dialogs: await page.getByRole("dialog").evaluateAll((ds) => ds.map((d) => d.innerText.slice(0, 60))), reason: "la hoja de presupuesto no se abrió" };
     await amount.fill("260");
     await sheet.getByRole("button", { name: "Guardar" }).click();
     await sinDialogo();
+    // El monto se guarda tras un respiro, para que − / + no escriban a cada toque.
+    await page.waitForTimeout(900);
     return { opened: true, rowCount, stored };
   })();
   record("category-budget-inline-edit", inlineEdit.opened, inlineEdit);
@@ -1978,7 +1981,7 @@ try {
     // Revamp: Inicio abre en Resumen y las tarjetas viven en Deudas.
     ["overview", "inicio/resumen", "Tu ciclo mensual"],
     ["inicio", "inicio/resumen", "Tu ciclo mensual"],
-    ["tarjetas", "deudas/tarjetas", "Deudas"]
+    ["tarjetas", "deudas/tarjetas", "Tarjetas"]
   ]) {
     await page.goto(`${baseUrl}/#${alias}`, { waitUntil: "networkidle" });
     await page.waitForURL(new RegExp(`#${canonical.replace("/", "\\/")}$`));
@@ -1989,8 +1992,8 @@ try {
   // Alias viejos a sus rutas de hoy: Análisis › Presupuesto → Plan, Gastos › Categorías → Plan, Crédito → Deudas.
   await page.goto(`${baseUrl}/#analisis/presupuesto`, { waitUntil: "networkidle" });
   await page.waitForURL(/#plan\/presupuesto$/);
-  await page.getByRole("tabpanel", { name: "Presupuesto", exact: true }).waitFor();
-  record("navigation-tab-alias", await page.locator('[role="tab"][aria-selected="true"]', { hasText: "Presupuesto" }).count() >= 1, page.url());
+  await page.getByRole("tabpanel", { name: "Plan · Este ciclo", exact: true }).waitFor();
+  record("navigation-tab-alias", await page.locator('[role="tab"][aria-selected="true"]', { hasText: "Este ciclo" }).count() >= 1, page.url());
 
   await page.goto(`${baseUrl}/#gastos/categorias-planes`, { waitUntil: "networkidle" });
   await page.reload({ waitUntil: "networkidle" });
@@ -1998,7 +2001,8 @@ try {
   await page.getByRole("link", { name: "Inicio", exact: true }).click();
   await page.getByRole("link", { name: "Plan", exact: true }).click();
   await page.getByRole("tabpanel", { name: "Categorías", exact: true }).waitFor({ timeout: 5_000 }).catch(() => {});
-  record("navigation-tab-memory", page.url().endsWith("#plan/categorias") && await page.locator('[role="tab"][aria-selected="true"]', { hasText: "Categorías" }).count() >= 1, page.url());
+  // Categorías ya no es pestaña de Plan (vive en Ajustes), pero su hash se recuerda y se abre.
+  record("navigation-tab-memory", page.url().endsWith("#plan/categorias") && await page.getByRole("tabpanel", { name: "Categorías", exact: true }).count() === 1, page.url());
 
   await page.evaluate(() => { window.location.hash = "credito"; });
   await page.waitForURL(/#deudas\/tarjetas$/);
@@ -2153,6 +2157,30 @@ try {
     record("edit-keeps-payment-account", after === seeded.accountId,
       { expected: seeded.accountId, got: after, why: "Editar la descripción no puede mover el gasto a otra cuenta." });
   }
+  // Perfil personal (2026-09-26): Plan › Próximos, Ajustes › Moneda y Ajustes › Categorías.
+  await page.goto(`${baseUrl}/#plan/proximos`, { waitUntil: "networkidle" });
+  await page.waitForTimeout(400);
+  const proximos = await page.evaluate(() => ({ filas: document.querySelectorAll(".plan-cycle").length, sinSueldo: /Sin sueldo fijo/.test(document.querySelector(".main-content")?.innerText ?? "") }));
+  record("plan-upcoming-renders", proximos.filas > 0 || proximos.sinSueldo, proximos);
+
+  const tasaGuardada = () => page.evaluate(() => {
+    const registry = JSON.parse(localStorage.getItem("flowtracker.v3.registry") ?? "{}");
+    const doc = JSON.parse(localStorage.getItem(`flowtracker.v3.profile.${registry.activeProfileId}`) ?? "{}");
+    return doc.preferences?.manualFxRate?.rates?.USD ?? null;
+  });
+  await page.goto(`${baseUrl}/#settings/moneda`, { waitUntil: "networkidle" });
+  await page.waitForTimeout(400);
+  const tasaAntes = await tasaGuardada();
+  const subir = page.getByRole("button", { name: "Subir un céntimo" });
+  if (tasaAntes != null && await subir.isEnabled()) { await subir.click(); await page.waitForTimeout(900); }
+  const tasaDespues = await tasaGuardada();
+  const dial = await page.locator(".fx-dial").count();
+  record("settings-money-fx-steps", dial === 1 && (tasaAntes == null || Math.abs(tasaDespues - tasaAntes - 0.01) < 1e-9), { dial, tasaAntes, tasaDespues });
+
+  await page.goto(`${baseUrl}/#settings/categorias`, { waitUntil: "networkidle" });
+  await page.waitForTimeout(400);
+  const categoriasEnAjustes = await page.evaluate(() => Boolean(document.querySelector('[role="tabpanel"][aria-label="Categorías"]')) && /Ajustes/.test(document.querySelector("h1")?.textContent ?? ""));
+  record("settings-categories-live-in-settings", categoriasEnAjustes, { categoriasEnAjustes });
 } catch (error) {
   // A stack alone says WHERE it died, never WHY. This run crashes about one time in
   // three and the stack alone kept sending us after the wrong causes: a stray modal
