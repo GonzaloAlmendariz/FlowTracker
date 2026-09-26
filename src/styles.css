@@ -7172,3 +7172,36 @@ button.house-card:active { transform: scale(0.995); }
 @media (max-width: 760px) and (prefers-reduced-motion: reduce) {
   .bottom-nav.touch-nav a, .touch-nav-label { transition: none; }
 }
+
+/* ═══════════════ Inicio personal: ciclo, disponible, saldo (2026-09-26) ═══════════════ */
+.personal-cycle { display: flex; flex-direction: column; gap: var(--space-3); margin-bottom: var(--space-3); }
+.personal-available { display: flex; flex-direction: column; gap: var(--space-2); }
+.personal-available-figure { display: flex; align-items: baseline; gap: var(--space-2); flex-wrap: wrap; }
+.personal-available-figure strong { font: 700 32px/1.05 var(--font-data); letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.personal-stack { display: flex; gap: 2px; height: 12px; margin-top: var(--space-1); }
+.personal-stack i { display: block; height: 100%; border-radius: 3px; min-width: 3px; transition: width 260ms cubic-bezier(.2, .8, .2, 1); }
+.personal-stack i:first-child { border-radius: 99px 3px 3px 99px; }
+.personal-stack i:last-child { border-radius: 3px 99px 99px 3px; }
+.personal-stack.is-gauge { height: 14px; }
+.personal-available .house-actions { margin-top: var(--space-2); }
+.personal-chart { width: 100%; height: auto; overflow: visible; display: block; }
+.personal-chart-area { fill: color-mix(in srgb, var(--color-data-income) 12%, transparent); }
+.personal-chart-line { fill: none; stroke: var(--color-data-income); stroke-width: 2.5; stroke-linejoin: round; }
+.personal-chart-grid { stroke: var(--color-line-subtle); stroke-dasharray: 3 3; }
+.personal-chart-zero { stroke: var(--color-data-outflow); stroke-width: 1; stroke-dasharray: 4 3; }
+.personal-chart-glyph { font-size: 14px; }
+.personal-chart-drop { font: 700 11px var(--font-data); fill: var(--color-data-outflow); }
+.personal-chart-axis { font: 600 11px var(--font-body); fill: var(--color-ink-subtle); }
+.personal-chart-now { fill: var(--color-ink-primary); stroke: var(--color-surface-paper); stroke-width: 2; }
+.personal-simulate-chips { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.house-chip.is-pick { border: 1px solid var(--color-line-subtle); background: var(--color-surface-paper); color: var(--color-ink-primary); font-size: var(--text-foot); padding: var(--space-2) var(--space-3); cursor: pointer; }
+.house-chip.is-pick b { color: var(--color-ink-subtle); font-weight: 600; }
+.house-chip.is-pick.is-on { background: var(--color-ink-primary); color: var(--color-surface-paper); border-color: var(--color-ink-primary); }
+.house-chip.is-pick.is-on b { color: color-mix(in srgb, var(--color-surface-paper) 70%, transparent); }
+.personal-simulate-input input { font: 700 28px var(--font-data); }
+.personal-answer { display: flex; flex-direction: column; gap: 2px; padding: var(--space-3) var(--space-4); border-radius: var(--radius-card); background: var(--color-surface-sunken); }
+.personal-answer strong { font: 700 20px var(--font-display); }
+.personal-answer span { color: var(--color-ink-muted); font-size: var(--text-note); }
+.personal-answer.is-ok { background: color-mix(in srgb, var(--color-status-success) 12%, var(--color-surface-paper)); }
+.personal-answer.is-over { background: color-mix(in srgb, var(--color-data-outflow) 12%, var(--color-surface-paper)); }
+@media (min-width: 761px) { .personal-cycle { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .personal-cycle > .house-card-timeline { grid-column: 1 / -1; } }
