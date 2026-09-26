@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { loadSession } from "../account/session";
-import { IconClose, IconConfirmed, IconDelete, IconInflow, IconOutflow } from "../visual-kit/icons";
+import { IconClose, IconConfirmed, IconDelete, IconInflow, IconOpen, IconOutflow } from "../visual-kit/icons";
 import { todayISO } from "../data/dates";
 import { INCOME_KIND_OPTIONS, isExtraordinaryKind, type DisplayCategory, type DisplayCategoryGroup, type DisplayTx, type LedgerOption, type MovementForm } from "../state/display";
 import type { IncomeKind, PaymentMedium } from "../data/model";
@@ -22,6 +22,16 @@ interface TransactionDialogProps {
    *  profile: you record a house expense from your own book, with your own account or
    *  card, because that is the only book that knows them. */
   household?: { id: string; name: string; members: { id: string; name: string }[] };
+  /** Abrir un gasto NUEVO con «Sí, es de la casa» ya encendido: llega así cuando
+   *  la persona venía del libro de la casa y pidió registrarlo desde el suyo. */
+  startForHousehold?: boolean;
+  /** Sólo en el libro de la CASA. Ahí «Pagado con» ofrece únicamente la cuenta
+   *  común, porque el libro compartido nunca guarda las cuentas ni las tarjetas
+   *  de nadie. Un gasto de la casa pagado con plata propia —el gas con la
+   *  Scotiabank— se registra desde el perfil personal, y la pantalla no lo
+   *  decía (Gonzalo, 2026-09-26: «no me queda claro cuál es el procedimiento»).
+   *  Con esto lo dice, y ofrece el camino. */
+  paidByMember?: { houseName: string; onRecordFromPersonal: () => void };
   /** Las categorías del libro de la CASA. Un gasto de la casa se clasifica allí, no
    *  aquí: ofrecer las personales mandaba al libro compartido un id que no existe
    *  en él, y el adelanto se rechazaba entero. Se piden sólo cuando hacen falta. */
@@ -69,7 +79,7 @@ type CategoryTransition = "none" | "pointer" | "keyboard";
 const UNGROUPED_CATEGORY_GROUP_ID = "__ungrouped";
 // Plans issuers actually offer here; "sin intereses" promos are usually 3, 6 or 12.
 const INSTALLMENT_CHOICES = [2, 3, 6, 9, 12, 18, 24, 36] as const;
-export function TransactionDialog({ open, categories, categoryGroups, accounts, cards, instruments, household, householdCategories, householdCategoryGroups, onCreateCategory, onCreateSource, suggestCategory, profileId, onAttachPending, initialType, initialMovement, onClose, onDelete, onSubmit, houseMembers, onSubmitContribution }: TransactionDialogProps) {
+export function TransactionDialog({ open, categories, categoryGroups, accounts, cards, instruments, household, startForHousehold, paidByMember, householdCategories, householdCategoryGroups, onCreateCategory, onCreateSource, suggestCategory, profileId, onAttachPending, initialType, initialMovement, onClose, onDelete, onSubmit, houseMembers, onSubmitContribution }: TransactionDialogProps) {
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   useEffect(() => { if (!open) setConfirmingDelete(false); }, [open]);
   const members = household?.members ?? [];
@@ -225,7 +235,7 @@ export function TransactionDialog({ open, categories, categoryGroups, accounts, 
     setTags(initialMovement?.tags?.join(", ") ?? "");
     setPendingFiles([]);
     setCategorySplits((initialMovement?.splits ?? []).map((split) => ({ categoryId: split.categoryId, amount: String(split.amountMinor / 100) })));
-    setForHousehold(false);
+    setForHousehold(Boolean(startForHousehold && household && !initialMovement && startType === "expense"));
     setSplitMode("even");
     setSplitAmounts({});
     setIncomeKind(initialMovement?.incomeKind ?? "sueldo");
@@ -586,6 +596,12 @@ export function TransactionDialog({ open, categories, categoryGroups, accounts, 
                 describedBy={errors.funding ? `${titleId}-funding-error` : undefined}
               />
               <FieldError id={`${titleId}-funding-error`}>{errors.funding}</FieldError>
+            </div>
+          )}
+          {type === "expense" && !initialMovement && paidByMember && (
+            <div className="household-notice household-redirect">
+              <p>{`¿Lo pagaste con tu tarjeta o una cuenta tuya? Aquí sólo está la plata común de ${paidByMember.houseName}. Regístralo desde tu perfil personal, con «Sí, es de la casa»: así queda que lo pusiste tú y con qué.`}</p>
+              <button type="button" className="panel-link" onClick={paidByMember.onRecordFromPersonal}>Registrarlo desde mi perfil <IconOpen size={14} aria-hidden="true" /></button>
             </div>
           )}
 

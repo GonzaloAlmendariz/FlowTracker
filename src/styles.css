@@ -1084,6 +1084,9 @@ html[data-text-zoom="high"] .ov-calendar.is-expanded .ov-cal-inspector { grid-co
 .dues-list .due-post input { width: 100%; min-width: 0; }
 .dues-list .due-post-error { flex: 1 0 100%; margin: 0; color: var(--color-status-danger); }
 .household-notice { margin: 0; padding: var(--space-3); border-left: var(--stroke-signature) solid var(--color-line-strong); border-radius: var(--radius-control); background: var(--color-surface-mist); color: var(--color-ink-muted); font: 500 var(--text-note) var(--font-display); line-height: 1.5; }
+/* En el libro de la casa, bajo «Pagado con»: el camino al perfil personal. */
+.household-redirect { display: grid; gap: var(--space-2); justify-items: start; }
+.household-redirect p { margin: 0; }
 /* El código se copia a mano y se apunta en papel: monoespaciado, grande y con
    sitio para partirse, porque quien lo transcribe no puede equivocarse. */
 .recovery-code { margin: var(--space-4) 0; padding: var(--space-4); border: var(--border-structural); border-radius: var(--radius-control); background: var(--color-surface-canvas); }
