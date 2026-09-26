@@ -7541,3 +7541,9 @@ button.house-card:active { transform: scale(0.995); }
 .ov-cal-event.is-casa { --event-hue: var(--color-data-housing); }
 .ov-cal-event.is-fijo { --event-hue: var(--color-data-leisure); }
 .ov-cal-ledger-icon.is-casa, .ov-cal-ledger-icon.is-fijo { display: grid; place-items: center; font-size: 14px; }
+/* El neto: una línea de total bajo Entró / Salió (2026-09-26). */
+.house-account-net { display: flex; justify-content: space-between; align-items: baseline; padding-top: var(--space-3); border-top: 1px solid var(--color-line-subtle); font-size: var(--text-note); color: var(--color-ink-muted); }
+.house-account-net b { font: 700 var(--text-section) var(--font-data); font-variant-numeric: tabular-nums; color: var(--color-ink-primary); }
+.house-account-net.is-in b { color: var(--color-data-income-ink, var(--color-data-income)); }
+.house-account-net.is-out b { color: var(--color-data-outflow); }
+.calendar-flow .house-account-flow { margin-bottom: var(--space-4); }
