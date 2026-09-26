@@ -5,6 +5,7 @@
 // live here: accounts with movements are archive-only, cards with debt can't be
 // deleted, earmark reservations can't exceed a real balance.
 
+import { refreshHouseholdLabels } from "../data/householdLabels";
 import { houseCycle } from "../data/houseCycle";
 import {
   SCHEMA_VERSION,
@@ -112,12 +113,29 @@ export class FlowStore {
     const boot = bootstrap(this.repo, now(), todayISO());
     this.snapshot = {
       registry: boot.registry,
-      document: boot.document,
+      document: this.withFreshHouseLabels(boot.document),
       notice: null,
       canUndo: false
     };
     this.channel = makeChannel();
     if (this.channel) this.channel.onmessage = (e) => this.onRemoteChange(e.data);
+  }
+
+  /* Un libro personal guarda el NOMBRE de la categoría de la casa en cada
+     pierna de un gasto de la casa; si en la casa se renombró, aquí se pone al
+     día al abrirlo (ver data/householdLabels.ts). Sólo escribe si cambió algo. */
+  private withFreshHouseLabels(doc: ProfileDocument): ProfileDocument {
+    const houses = new Set(doc.movements.map((movement) => movement.forHousehold?.profileId).filter((id): id is string => Boolean(id) && id !== doc.profileId));
+    let current = doc;
+    for (const houseId of houses) {
+      const house = this.repo.loadProfile(houseId);
+      if (!house) continue;
+      const fresh = refreshHouseholdLabels(current, house, now());
+      if (fresh) current = fresh;
+    }
+    if (current === doc) return doc;
+    const stamped: ProfileDocument = { ...current, meta: { updatedAt: now(), schemaVersion: SCHEMA_VERSION } };
+    return this.repo.saveProfile(stamped).ok ? stamped : doc;
   }
 
   subscribe = (listener: () => void): (() => void) => {
@@ -2018,8 +2036,9 @@ export class FlowStore {
 
   switchProfile(id: string): boolean {
     if (id === this.snapshot.registry.activeProfileId) return true;
-    const doc = this.repo.loadProfile(id);
-    if (!doc) return false;
+    const loaded = this.repo.loadProfile(id);
+    if (!loaded) return false;
+    const doc = this.withFreshHouseLabels(loaded);
     const registry: Registry = { ...this.snapshot.registry, activeProfileId: id };
     const write = this.repo.saveRegistry(registry);
     if (!write.ok) return this.reportWriteFailure(write);
