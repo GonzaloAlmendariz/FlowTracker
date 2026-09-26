@@ -3,7 +3,7 @@
 import {
   CardCarousel,
   FinancialCalendarInstrument,
-  MoneyMetric,
+  type CalendarEvent,
   HouseholdBand,
   PersonalMarginBand,
   OverviewBudgetInstrument,
@@ -17,7 +17,9 @@ import type { ProfileDocument } from "../data/model";
 import { type RouteId } from "../navigation";
 import { type MovementType, type Totals } from "./appShared";
 
-export function Overview({ tab, doc, monthKey, transactions, categories, totals, household, members = [], onAdd, onNavigate, isSharedProfile = false }: { tab: string; doc: ProfileDocument; monthKey: string; transactions: DisplayTx[]; categories: DisplayCategory[]; totals: Totals; household?: OwnHousehold; members?: { id: string; name: string }[]; onAdd: (type: MovementType) => void; onNavigate: (route: RouteId) => void; isSharedProfile?: boolean }) {
+export function Overview({ tab, doc, monthKey, transactions, categories, totals, household, members = [], onAdd, onNavigate, isSharedProfile = false, calendarEvents }: { tab: string; doc: ProfileDocument; monthKey: string; transactions: DisplayTx[]; categories: DisplayCategory[]; totals: Totals; household?: OwnHousehold; members?: { id: string; name: string }[]; onAdd: (type: MovementType) => void; onNavigate: (route: RouteId) => void; isSharedProfile?: boolean;
+  /** Fechas de otro libro que el calendario marca: el abono a la casa. */
+  calendarEvents?: CalendarEvent[] }) {
   const active = tab || "tarjetas";
   const groups = new Map(doc.categoryGroups.filter((group) => group.deletedAt == null).map((group) => [group.id, group]));
   const budgetRows = budgetPulseByGroup(doc, monthKey).slice(0, 3).map((line) => {
@@ -57,16 +59,30 @@ export function Overview({ tab, doc, monthKey, transactions, categories, totals,
     );
   })();
 
-  const fitChars = Math.max(...[totals.income, totals.expense, totals.fixed, totals.flexible].map((value) => currency.format(value).length));
+  /* Del mismo modo que la cuenta común (2026-09-26): lo que entró y salió en
+     barras, y cuánto del gasto fue fijo y cuánto variable en una franja, en
+     vez de cuatro casillas de otro estilo. */
+  const flowScale = Math.max(totals.income, totals.expense, 1);
+  const pctOf = (part: number, whole: number) => (whole > 0 ? Math.max(0, Math.min(100, (part / whole) * 100)) : 0);
   const calendarMetrics = (
-    <section className="metrics-strip" aria-label="Resumen del mes">
-      <MoneyMetric label="Ingresos" value={totals.income} direction="up" detail={totals.income ? "ingresos del periodo" : "sin fuentes todavía"} formatValue={(value) => currency.format(value)} fitChars={fitChars} />
-      <MoneyMetric label="Gastos" value={totals.expense} direction="down" detail={totals.expense ? (totals.income > 0 ? `${sharePercentLabel((totals.expense / totals.income) * 100)} de los ingresos` : "sin ingresos este mes") : "sin gastos todavía"} formatValue={(value) => currency.format(value)} fitChars={fitChars} />
-      {/* Con gasto registrado, «cuánto de eso es fijo» es un hecho que
-          existe, y su valor puede ser cero: ahí el cero se imprime. Sin
-          ningún gasto no hay reparto del que hablar y vuelve el «—». */}
-      <MoneyMetric label="Fijo" value={totals.fixed} zeroIsReal={totals.expense > 0} detail={totals.expense ? `${sharePercentLabel((totals.fixed / Math.max(totals.expense, 1)) * 100)} del gasto` : "sin compromisos"} formatValue={(value) => currency.format(value)} fitChars={fitChars} />
-      <MoneyMetric label="Variable" value={totals.flexible} zeroIsReal={totals.expense > 0} detail={totals.flexible ? `${sharePercentLabel((totals.flexible / Math.max(totals.expense, 1)) * 100)} del gasto` : "sin gasto variable"} formatValue={(value) => currency.format(value)} fitChars={fitChars} />
+    <section className="house-card calendar-flow" aria-label="Resumen del ciclo">
+      <div className="house-account-flow">
+        <span className="house-account-flow-row"><span>Entró</span><span className="house-bar is-thick"><i style={{ width: `${pctOf(totals.income, flowScale)}%`, background: "var(--color-data-income)" }} /></span><b>{currency.format(totals.income)}</b></span>
+        <span className="house-account-flow-row"><span>Salió</span><span className="house-bar is-thick"><i style={{ width: `${pctOf(totals.expense, flowScale)}%`, background: "var(--color-data-outflow)" }} /></span><b>{currency.format(totals.expense)}</b></span>
+      </div>
+      {totals.expense > 0 && (
+        <>
+          <span className="house-eyebrow">De lo que salió</span>
+          <span className="calendar-flow-split" role="img" aria-label={`Del gasto, fijo ${currency.format(totals.fixed)} y variable ${currency.format(totals.flexible)}`}>
+            <i style={{ flexGrow: Math.max(totals.fixed, 0.001), background: "var(--color-data-leisure)" }} />
+            <i style={{ flexGrow: Math.max(totals.flexible, 0.001), background: "var(--color-data-food)" }} />
+          </span>
+          <span className="house-legend">
+            <span><i style={{ background: "var(--color-data-leisure)" }} />Fijo {currency.format(totals.fixed)} · {sharePercentLabel((totals.fixed / totals.expense) * 100)}</span>
+            <span><i style={{ background: "var(--color-data-food)" }} />Variable {currency.format(totals.flexible)} · {sharePercentLabel((totals.flexible / totals.expense) * 100)}</span>
+          </span>
+        </>
+      )}
     </section>
   );
   return (
@@ -120,7 +136,7 @@ export function Overview({ tab, doc, monthKey, transactions, categories, totals,
       {active === "calendario" && (
         <div className="home-calendar-view">
           {calendarMetrics}
-          <FinancialCalendarInstrument doc={doc} monthKey={monthKey} movementCount={transactions.length} />
+          <FinancialCalendarInstrument doc={doc} monthKey={monthKey} movementCount={transactions.length} events={calendarEvents} />
         </div>
       )}
     </div>

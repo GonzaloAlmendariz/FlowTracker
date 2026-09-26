@@ -896,10 +896,11 @@ try {
   /* `/^Fijo/` no casa: `innerText` devuelve el texto ya transformado por
      CSS y la casilla se dibuja «FIJO». Es una trampa que ya costó un tick
      antes. */
+  /* Desde 2026-09-26 la tira es una franja fijo/variable con su leyenda
+     («Fijo S/ 0.00 · 0%»); sin ningún gasto la franja no se dibuja. */
   const leerFijo = () => page.evaluate(() => {
-    const tira = [...document.querySelectorAll(".metric")].find((n) => /^fijo\b/i.test(n.innerText.trim()));
-    const lineas = (tira?.innerText ?? "").split("\n").map((t) => t.trim()).filter(Boolean);
-    return { valor: lineas[1], detalle: lineas[2] };
+    const leyenda = [...document.querySelectorAll(".calendar-flow .house-legend span")].find((n) => /^fijo\b/i.test(n.textContent.trim()));
+    return { leyenda: leyenda?.textContent.trim() ?? null, franja: Boolean(document.querySelector(".calendar-flow-split")) };
   });
   const claveFijo = await page.evaluate(() => "flowtracker.v3.profile." + JSON.parse(localStorage.getItem("flowtracker.v3.registry")).activeProfileId);
   const libroFijo = await page.evaluate((clave) => localStorage.getItem(clave), claveFijo);
@@ -925,8 +926,8 @@ try {
   await page.reload({ waitUntil: "networkidle" });
   await page.waitForTimeout(400);
   record("a-real-zero-is-printed-when-the-fact-exists",
-    /^S\/\s*0[.,]00$/.test(conGasto.valor ?? "") && /0% del gasto/.test(conGasto.detalle ?? "")
-      && sinGasto.valor === "—" && /sin compromisos/.test(sinGasto.detalle ?? ""),
+    /S\/\s*0[.,]00 · 0%/.test(conGasto.leyenda ?? "") && conGasto.franja
+      && sinGasto.leyenda === null && !sinGasto.franja,
     { conGasto, sinGasto });
 
   /* Los meses anteriores al libro no son meses sin compras.

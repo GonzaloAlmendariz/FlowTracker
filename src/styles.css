@@ -7531,3 +7531,13 @@ button.house-card:active { transform: scale(0.995); }
 .house-need-people { display: flex; flex-wrap: wrap; gap: var(--space-2); justify-content: center; }
 .house-need-people .house-chip { display: inline-flex; align-items: center; gap: 6px; }
 .house-need-people b { font-family: var(--font-data); }
+
+/* Inicio › Calendario (2026-09-26): entró/salió y la franja fijo/variable. */
+.calendar-flow { display: grid; gap: var(--space-3); padding: var(--space-4) var(--space-5) var(--space-5); }
+.calendar-flow .house-account-flow { margin-bottom: var(--space-2); }
+.calendar-flow-split { display: flex; gap: 2px; height: 10px; border-radius: var(--radius-round); overflow: hidden; }
+.calendar-flow-split i { min-width: 3px; }
+.ov-cal-event.is-planned { color: var(--color-ink-primary); border-bottom-style: dotted; }
+.ov-cal-event.is-casa { --event-hue: var(--color-data-housing); }
+.ov-cal-event.is-fijo { --event-hue: var(--color-data-leisure); }
+.ov-cal-ledger-icon.is-casa, .ov-cal-ledger-icon.is-fijo { display: grid; place-items: center; font-size: 14px; }
