@@ -139,7 +139,7 @@ await enter("#casa/resumen");
 
 /* 1 · Las cifras de arriba dicen lo mismo que las filas de abajo.
  *     Ciclo agrupa por tipo —Presupuesto (se va gastando), Gastos fijos,
- *     Cuotas y «Otros gastos del ciclo»— y cada grupo lleva su cifra en la
+ *     Cuotas y «Gastos variables»— y cada grupo lleva su cifra en la
  *     cabecera: «X quedan de Y», «X pagado de Y», o la suma. Cada cifra tiene
  *     que ser la suma de sus filas, y lo gastado en todas las filas tiene que
  *     ser lo que la casa gastó en el ciclo. */
@@ -212,12 +212,12 @@ record("the-cycle-plan-says-what-to-deposit",
 /* Y lo no previsto se NOMBRA, no se resume en un total suelto: «Otros gastos
  * del ciclo» lista cada gasto fuera del plan en su propia fila, con monto,
  * fecha y quién lo pagó, y cada uno abre su detalle. */
-const otros = secciones.find((sec) => sec.nombre === "Otros gastos del ciclo");
+const otros = secciones.find((sec) => sec.nombre === "Gastos variables");
 const filasOtros = otros?.filas ?? [];
 let detalleOtro = null;
 if (filasOtros.length > 0) {
   await page.locator('.house-row[data-kind="otro"]').first().click();
-  const hojaOtro = page.getByRole("dialog", { name: "Otro gasto del ciclo" });
+  const hojaOtro = page.getByRole("dialog", { name: "Gasto variable" });
   await hojaOtro.waitFor();
   await page.waitForTimeout(400);
   detalleOtro = (await hojaOtro.locator(".transaction-row").allInnerTexts()).map((t) => t.replace(/\n/g, " · ").replace(/\s+/g, " ").trim());

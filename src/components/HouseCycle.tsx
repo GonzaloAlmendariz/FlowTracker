@@ -205,9 +205,11 @@ export function HouseCycleHome({ doc, view, members, onOpenBudget, onOpenAportes
             );
           })}
           {view.plan.unplanned.length > 0 && (
-            <section className="house-section" aria-label="Otros gastos del ciclo">
+            <section className="house-section" aria-label="Gastos variables">
               <header className="house-section-head">
-                <h2><OtherIcon />Otros gastos del ciclo</h2>
+                {/* «Gastos variables», no «Otros» (Gonzalo, 2026-09-26: «el gas no es un
+                    otro, son gastos variables»): lo que se gasta sin partida propia. */}
+                <h2><OtherIcon />Gastos variables</h2>
                 <span className="house-figure">{m(view.unplannedMinor)}</span>
               </header>
               <ul className="house-card house-list">
@@ -236,7 +238,7 @@ export function HouseCycleHome({ doc, view, members, onOpenBudget, onOpenAportes
         {selected && <PartidaDetail doc={doc} partida={selected} view={view} members={members} onAdd={() => { setOpen(null); onAdd(); }} />}
       </DetailSheet>
 
-      <DetailSheet open={Boolean(outside)} title="Otro gasto del ciclo" onClose={() => setOutside(null)}>
+      <DetailSheet open={Boolean(outside)} title="Gasto variable" onClose={() => setOutside(null)}>
         <TransactionList
           transactions={displayTransactions(doc).filter((t) => t.id === outside)}
           people={peopleOf(members)} categories={displayCategories(doc)} emptyLabel="Sin gasto" showDate />
@@ -950,15 +952,22 @@ function NeedCard({ view, members, partidas, cycleName }: { view: HouseCycle; me
       </span>
       <span className="house-legend">
         {byKind.map((entry) => <span key={entry.kind}><i style={{ background: KIND_COLOR[entry.kind] }} />{KIND_LABEL[entry.kind]} {m(entry.planned)}</span>)}
-        {view.unplannedMinor > 0 && <span><i style={{ background: "var(--color-data-other)" }} />Otros {m(view.unplannedMinor)}</span>}
+        {view.unplannedMinor > 0 && <span><i style={{ background: "var(--color-data-other)" }} />Variables {m(view.unplannedMinor)}</span>}
       </span>
       {view.members.length > 0 && (
         <div className="house-need-split">
           <span className="house-eyebrow">Se cubre con</span>
-          <span className="house-need-people">
+          {/* Una columna igual por persona: simétrico (Gonzalo, 2026-09-26). */}
+          <span className="house-need-people" style={{ gridTemplateColumns: `repeat(${Math.min(view.members.length, 3)}, minmax(0, 1fr))` }}>
             {view.members.map((row) => {
               const member = memberOf(members, row.profileId);
-              return <span key={row.profileId} className="house-chip" style={personStyle(member?.tone)}><PersonDot member={member} small /> {member?.name ?? "Integrante"} <b>{m(row.shareMinor)}</b></span>;
+              return (
+                <span key={row.profileId} className="house-need-person" style={personStyle(member?.tone)}>
+                  <PersonDot member={member} />
+                  <span>{member?.name ?? "Integrante"}</span>
+                  <b>{m(row.shareMinor)}</b>
+                </span>
+              );
             })}
           </span>
         </div>

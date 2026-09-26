@@ -7570,3 +7570,12 @@ button.house-card:active { transform: scale(0.995); }
 .house-legend i.is-dash { background: repeating-linear-gradient(90deg, var(--color-ink-muted) 0 3px, transparent 3px 5px); height: 2px; border-radius: 0; }
 .house-row[style*="--partida"] .house-glyph { background: color-mix(in srgb, var(--partida) 22%, var(--color-surface-paper)); }
 .house-row[style*="--partida"] .house-bar > i.is-left { background: var(--partida); }
+/* La casa necesita: simétrica, todo al centro (2026-09-26). */
+.house-need { justify-items: center; text-align: center; }
+.house-need > .house-need-bar, .house-need > .house-need-split { width: 100%; }
+.house-need-figure { flex-direction: column; align-items: center; gap: var(--space-2); }
+.house-need-split { justify-items: center; }
+.house-need-people { display: grid; gap: var(--space-3); width: 100%; }
+.house-need-person { display: grid; justify-items: center; gap: 4px; padding: var(--space-3) var(--space-2); border-radius: var(--radius-card); background: var(--color-surface-sunken); }
+.house-need-person span { font: 600 var(--text-note) var(--font-body); color: var(--color-ink-muted); }
+.house-need-person b { font: 700 var(--text-body) var(--font-data); font-variant-numeric: tabular-nums; color: var(--color-ink-primary); }
