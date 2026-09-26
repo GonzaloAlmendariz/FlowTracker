@@ -161,6 +161,15 @@ export default function App() {
   /* Los dólares se leen en soles por defecto (Gonzalo, 2026-09-26), salvo que
      se apague en Ajustes › Moneda. Sólo para leer el GASTO: las deudas no se
      mezclan y lo que se edita sigue siendo el libro original. */
+  /* La casa sin movimientos en su cuenta común no tiene evolución que leer:
+     los seis gráficos salían en cero (Gonzalo, 2026-09-26). Aparecen con el
+     primer peso que entra o sale. */
+  const houseAccountHasMovements = useMemo(() => {
+    const common = doc.accounts.find((account) => account.deletedAt == null && account.liquidity !== "caja");
+    return Boolean(common) && doc.movements.some((movement) => movement.deletedAt == null && (movement.kind === "transfer"
+      ? (movement.from.kind === "account" && movement.from.id === common!.id) || (movement.to.kind === "account" && movement.to.id === common!.id)
+      : movement.accountId === common!.id));
+  }, [doc]);
   const spendDoc = useMemo(() => (doc.preferences.combinedCurrencyView !== false && doc.preferences.manualFxRate ? convertDocumentTo(doc, "PEN") ?? doc : doc), [doc]);
   /* Qué movimientos tienen voucher en ESTE dispositivo (ver data/attachments).
      Arriba de todo: un hook no vive detrás de un return temprano. */
@@ -1022,7 +1031,8 @@ export default function App() {
                 : subTab === "proximos" ? <PlanUpcoming rows={upcomingCycles} currency="PEN" startDay={startDayOfMonth} assignedMinor={assignedTotal(groupPlan(spendDoc, monthKey, "PEN"))} />
                 : <><PlanCycle doc={spendDoc} monthKey={monthKey} view={personalCycle} onManageFixed={() => navigate("plan", "fijos")} /><BudgetReadings ctx={readingCtx} /></>
             )}
-            {route === "cuentas" && <><AccountsView tab={subTab} doc={doc} profile={snapshot.registry.profiles.find((profile) => profile.id === snapshot.registry.activeProfileId)} profiles={snapshot.registry.profiles} household={ownHousehold} />{subTab !== "medios" && !isSharedProfile && <AssetsPanel doc={doc} onNotify={(message, undo) => setToast(undo ? { message, action: { label: "Deshacer", run: () => undoLast() } } : { message })} />}{subTab !== "medios" && <AccountReadings ctx={readingCtx} />}</>}
+            {route === "cuentas" && <><AccountsView tab={subTab} doc={doc} profile={snapshot.registry.profiles.find((profile) => profile.id === snapshot.registry.activeProfileId)} profiles={snapshot.registry.profiles} household={ownHousehold}
+              houseMembers={isSharedProfile ? householdMembers : undefined} onNavigate={navigate} />{subTab !== "medios" && !isSharedProfile && <AssetsPanel doc={doc} onNotify={(message, undo) => setToast(undo ? { message, action: { label: "Deshacer", run: () => undoLast() } } : { message })} />}{subTab !== "medios" && !(isSharedProfile && !houseAccountHasMovements) && <AccountReadings ctx={readingCtx} />}</>}
             {route === "tarjetas" && subTab === "evolucion" && <DebtReadings ctx={readingCtx} />}
             {route === "tarjetas" && subTab !== "evolucion" && <CreditView doc={doc} tab={CREDIT_TAB[subTab] ?? "resumen"} shared={householdMembers.length > 0} monthKey={monthKey} members={householdMembers} />}
             {/* Categorías: su propia sección (Gonzalo, 2026-09-26). */}

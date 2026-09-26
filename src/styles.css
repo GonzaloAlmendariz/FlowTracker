@@ -7492,3 +7492,27 @@ button.house-card:active { transform: scale(0.995); }
 .cards-row-chips { grid-column: 2 / -1; display: flex; flex-wrap: wrap; gap: 6px; }
 .cards-row-chips .house-chip { font-size: var(--text-micro); }
 .credit-card[id^="card-"] { scroll-margin-top: 120px; }
+
+/* Cuenta común de la casa (2026-09-26). */
+.house-account { display: grid; gap: var(--space-4); }
+.house-account-hero { display: grid; gap: var(--space-4); padding: var(--space-4) var(--space-5) var(--space-5); }
+.house-account-head { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.house-account-head strong { font: 700 34px/1.1 var(--font-data); font-variant-numeric: tabular-nums; }
+.house-account-head small { font: 600 var(--text-micro) var(--font-body); color: var(--color-ink-subtle); text-transform: uppercase; letter-spacing: .04em; }
+.house-account-flow { display: grid; gap: var(--space-3); }
+.house-account-flow-row { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; align-items: center; gap: var(--space-3); font-size: var(--text-note); color: var(--color-ink-muted); }
+.house-account-flow-row b { font: 700 var(--text-body) var(--font-data); color: var(--color-ink-primary); font-variant-numeric: tabular-nums; min-width: 84px; text-align: right; }
+.house-account-hero .house-legend { justify-content: center; }
+.house-row-figure strong.is-in { color: var(--color-data-income-ink, var(--color-data-income)); }
+.house-account-caja { display: grid; grid-template-columns: 36px minmax(0, 1fr) 14px; align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-4); border: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.house-account-caja .house-row-name small { white-space: normal; }
+.house-account-caja > .house-glyph { grid-area: auto; grid-column: 1; grid-row: 1; width: 36px; height: 36px; }
+.house-account-caja > .house-row-name { grid-column: 2; grid-row: 1; display: flex; flex-direction: column; gap: 2px; font: 600 var(--text-body) var(--font-body); }
+.house-account-caja > .house-row-name small { font: 500 var(--text-foot) var(--font-body); color: var(--color-ink-muted); }
+.house-account-caja > .plan-group-chev { grid-column: 3; grid-row: 1; color: var(--color-ink-subtle); }
+.house-account .house-budget-tools { display: flex; justify-content: center; }
+.house-account-empty { display: grid; justify-items: center; gap: var(--space-2); padding: var(--space-6) var(--space-5); text-align: center; }
+.house-account-empty > .house-glyph { grid-area: auto; width: 48px; height: 48px; font-size: 24px; }
+.house-account-empty strong { font: 650 var(--text-section) var(--font-display); }
+.house-account-empty span:not(.house-glyph) { color: var(--color-ink-muted); font-size: var(--text-note); max-width: 32ch; }
+.house-account-empty .button-primary { margin-top: var(--space-2); }

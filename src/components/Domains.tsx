@@ -4,6 +4,10 @@ import { changeSentence, monthEnds, TrendArea } from "./HomeSummary";
 import { cycleName, NetWorthReading, type ReadingContext } from "./Readings";
 import { cardTone } from "./CardCarousel";
 import { CardsOverview } from "./CardsOverview";
+import { HouseAccount } from "./HouseCycle";
+import type { HouseMember } from "./HouseholdHome";
+import { houseCycle } from "../data/houseCycle";
+import type { RouteId } from "../navigation";
 import { Suspense, lazy, useEffect, useId, useMemo, useRef, useState, type CSSProperties } from "react";
 import { store } from "../state/useStore";
 import { accountActivityViews, accountLiquidityViews, accountViews, cardViews, commitmentsView, creditCostViews, goalCurrencySummaries, goalViews, netWorthView, overcommitViews, type AccountActivityView, type CreditCostView, type InstallmentPlanView} from "../state/views";
@@ -82,7 +86,9 @@ function EntityColorPicker({ id, entity, name, value, onChange }: { id: string; 
 }
 // ---- Cuentas -------------------------------------------------------------------
 
-export function AccountsView({ doc, profile, profiles = [], household, tab = "resumen" }: { doc: ProfileDocument; profile?: Profile; profiles?: readonly Profile[]; household?: { id: string; name: string }; tab?: string }) {
+export function AccountsView({ doc, profile, profiles = [], household, tab = "resumen", houseMembers, onNavigate }: { doc: ProfileDocument; profile?: Profile; profiles?: readonly Profile[]; household?: { id: string; name: string }; tab?: string;
+  /** En la casa: sus integrantes, para decir quién movió cada peso de la cuenta común. */
+  houseMembers?: HouseMember[]; onNavigate?: (route: RouteId, tab?: string) => void }) {
   const active = tab || "resumen";
   const accounts = accountViews(doc);
   const activity = accountActivityViews(doc);
@@ -175,6 +181,12 @@ export function AccountsView({ doc, profile, profiles = [], household, tab = "re
           to its members — Σ positions = joint account + cash box — so its own net worth
           is zero by construction, and a rising trend on it would read as the house
           getting richer when it is only holding more of theirs. */}
+      {isShared && houseMembers ? (
+        <HouseAccount doc={doc} view={houseCycle(doc, currentCycle, houseMembers.map((member) => member.id))} members={houseMembers}
+          onMove={accounts.length >= 2 ? () => setMoving(true) : undefined} onAddAccount={openAccountForm}
+          onOpenAccount={(id) => setAccountScreen({ id, step: "detalle" })}
+          onOpenMovements={() => onNavigate?.("movimientos", "todos")} onOpenAportes={() => onNavigate?.("hogar", "aportes")} />
+      ) : <>
       {netWorth.map((n) => {
         /* Sólo los meses con registros: antes del primero no había un
            patrimonio de cero, no había balance (ver `observed`). */
@@ -236,6 +248,8 @@ export function AccountsView({ doc, profile, profiles = [], household, tab = "re
           ) : <PanelEmpty title="Aún no tienes cuentas" detail="Una cuenta es de dónde sale y a dónde entra tu plata. Sin ninguna no hay movimientos que registrar." actionLabel="Crear mi primera cuenta" onAction={openAccountForm} />}
         </div>
       </DomainPanel>
+
+      </>}
 
       {!isShared && openReceivables.length > 0 && <ReceivablesPanel doc={doc} items={openReceivables} />}
 

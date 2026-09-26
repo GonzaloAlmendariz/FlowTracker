@@ -53,6 +53,7 @@ export { PlanCycle, PlanUpcoming, type UpcomingCycleRow } from "../components/Pe
 export { PersonalCycleTop } from "../components/PersonalCycle";
 export { CategoryBoard } from "../components/CategoryBoard";
 export { CardsOverview } from "../components/CardsOverview";
+export { HouseAccount } from "../components/HouseCycle";
 export { MovementsView } from "../components/Movements";
 export { NavDrawer, FloatingAdd, type TouchBarItem, type DrawerItem } from "../components/ShellPrimitives";
 export { RecurrencesView } from "../components/Recurrences";
