@@ -315,23 +315,37 @@ export function PlanUpcoming({ rows, currency, startDay, assignedMinor }: { rows
         </span>
       </section>
 
-      <ul className="house-card house-list">
+      <div className="house-card plan-month-table">
+        {/* Una tabla, no una frase: cada cifra en su columna y con su nombre. */}
+        <div className="plan-month-head" aria-hidden="true"><span>Mes</span>
+          <span><i style={{ background: "var(--color-data-housing)" }} />Casa</span>
+          <span><i style={{ background: "var(--color-data-leisure)" }} />Fijos</span>
+          <span><i style={{ background: "var(--color-data-income)" }} />Queda</span><span /></div>
+        <ul className="house-list">
         {rows.map((row) => {
           const q = free(row);
-          const parts = [`Casa ${Math.round(row.houseMinor / 100).toLocaleString("es-PE")}`,
-            row.fixedMinor > 0 ? `fijos ${Math.round(row.fixedMinor / 100).toLocaleString("es-PE")}` : ""].filter(Boolean).join(" · ");
           return (
             <li key={row.cycle}>
-              <button type="button" className="plan-month-row" onClick={() => setOpen(row.cycle)} aria-haspopup="dialog">
+              <button type="button" className="plan-month-row" onClick={() => setOpen(row.cycle)} aria-haspopup="dialog"
+                aria-label={`${monthName(row.cycle, startDay, "long")}: casa ${m(row.houseMinor)}, fijos ${m(row.fixedMinor)}, te queda ${m(q)}`}>
                 <b>{monthName(row.cycle, startDay)}</b>
-                <small>{parts}</small>
-                <strong className={q === lowest ? "is-low" : q < 0 ? "is-neg" : undefined}>{m(q)}</strong>
-                <span aria-hidden="true">›</span>
+                <span className="plan-month-num">{Math.round(row.houseMinor / 100).toLocaleString("es-PE")}</span>
+                <span className="plan-month-num">{Math.round(row.fixedMinor / 100).toLocaleString("es-PE")}</span>
+                <strong className={q === lowest ? "is-low" : q < 0 ? "is-neg" : undefined}>{Math.round(q / 100).toLocaleString("es-PE")}</strong>
+                <span className="plan-month-chev" aria-hidden="true">›</span>
+                {/* Los mismos colores que el gráfico: de un vistazo, qué parte del sueldo se va. */}
+                <span className="plan-month-bar" aria-hidden="true">
+                  <i style={{ width: `${pct(row.houseMinor - row.cuotasMinor, row.salaryMinor)}%`, background: "var(--color-data-housing)" }} />
+                  {row.cuotasMinor > 0 && <i style={{ width: `${pct(row.cuotasMinor, row.salaryMinor)}%`, background: HOUSE_CUOTAS }} />}
+                  <i style={{ width: `${pct(row.fixedMinor, row.salaryMinor)}%`, background: "var(--color-data-leisure)" }} />
+                  <i style={{ width: `${pct(Math.max(0, q), row.salaryMinor)}%`, background: "var(--color-data-income)" }} />
+                </span>
               </button>
             </li>
           );
         })}
-      </ul>
+        </ul>
+      </div>
 
       <DetailSheet open={Boolean(selected)} title={selected ? monthName(selected.cycle, startDay, "long").replace(/^./, (c) => c.toUpperCase()) : ""} onClose={() => setOpen(null)}>
         {selected && (() => {
