@@ -7253,3 +7253,12 @@ button.house-card:active { transform: scale(0.995); }
 .personal-chart-drop.is-in { fill: var(--color-status-success); }
 .personal-cycle { margin-bottom: 0; }
 @media (min-width: 761px) { .personal-cycle { display: flex; } }
+/* Tu ciclo, v2 (2026-09-26): una línea, puntos por fecha, sin punteados. */
+.personal-chart-line { stroke-width: 2.25; stroke-linecap: round; }
+.personal-chart-line.is-ahead { stroke-dasharray: none; opacity: 1; stroke: color-mix(in srgb, var(--color-data-income) 45%, var(--color-surface-paper)); }
+.personal-chart-base { stroke: var(--color-line-subtle); }
+.personal-chart-today { stroke: color-mix(in srgb, var(--color-ink-primary) 35%, transparent); stroke-width: 1; }
+.personal-chart-today-pill { fill: var(--color-ink-primary); }
+.personal-chart-today-label { font: 700 9px var(--font-body); letter-spacing: .02em; fill: var(--color-surface-paper); }
+.house-legend i.is-dot { border-radius: 50%; }
+.personal-cycle .house-legend { justify-content: center; }
