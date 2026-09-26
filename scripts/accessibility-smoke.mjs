@@ -423,7 +423,12 @@ await page.goto(`${baseUrl}/#categorias`, { waitUntil: "networkidle" });
    un nombre vacío devuelve el foco al campo con su mensaje, y retirar pide
    confirmación con el foco en «Conservar». */
 const guardarHoja = () => page.getByRole("dialog").last().getByRole("button", { name: "Guardar", exact: true }).click();
-const cerrarHoja = async () => { await page.keyboard.press("Escape"); await page.getByRole("dialog").waitFor({ state: "detached", timeout: 4000 }).catch(() => {}); };
+/* Se espera a que no quede NINGUNA hoja: con dos en pantalla un instante
+   (una cerrándose, otra abriéndose), `getByRole("dialog").waitFor` fallaba
+   por modo estricto, el catch lo tragaba y la prueba seguía antes de tiempo. */
+// El panel lateral vive montado como `role="dialog"` bajo aria-hidden: no cuenta.
+const sinHojas = () => page.waitForFunction(() => [...document.querySelectorAll('[role="dialog"]')].every((node) => node.closest('[aria-hidden="true"]')), null, { timeout: 4000 }).catch(() => {});
+const cerrarHoja = async () => { await page.keyboard.press("Escape"); await sinHojas(); };
 await page.getByRole("button", { name: "+ Nuevo grupo" }).click();
 await guardarHoja();
 await recordInvalidFocus("group-create-validation", page.getByPlaceholder("Ej. Disfrutar"), "Escribe un nombre para el grupo");
@@ -448,7 +453,7 @@ await cerrarHoja();
 await page.getByRole("button", { name: "+ Nuevo grupo" }).click();
 await page.getByPlaceholder("Ej. Disfrutar").fill("Grupo temporal QA");
 await guardarHoja();
-await page.getByRole("dialog").waitFor({ state: "detached", timeout: 4000 }).catch(() => {});
+await sinHojas();
 await page.locator(".category-board-group").filter({ hasText: "Grupo temporal QA" }).locator(".category-board-head").click();
 const groupRemovalTrigger = page.getByRole("button", { name: "Retirar el grupo" });
 await groupRemovalTrigger.click();
@@ -461,7 +466,7 @@ await cerrarHoja();
 await page.locator(".category-board-group").filter({ hasText: "Grupo temporal QA" }).getByRole("button", { name: "+ Categoría" }).click();
 await page.getByPlaceholder("Ej. Comer fuera").fill("Categoría temporal QA");
 await guardarHoja();
-await page.getByRole("dialog").waitFor({ state: "detached", timeout: 4000 }).catch(() => {});
+await sinHojas();
 await page.getByRole("button", { name: "Categoría temporal QA" }).click();
 const categoryRemovalTrigger = page.getByRole("button", { name: "Retirar la categoría" });
 await categoryRemovalTrigger.click();
