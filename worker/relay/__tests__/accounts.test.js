@@ -560,6 +560,19 @@ describe("invitar a la casa por correo", () => {
     expect(delDueno.houses).toEqual([{ profileId: "casa", owned: true, members: [{ id: "r-placeholder", name: "Rocco", email: "rocco@ejemplo.pe" }] }]);
   });
 
+  /* Rocco aceptó con su perfil llamado «Personal» y después se puso nombre y
+     foto; Casita lo seguía llamando «Personal», sin cara (2026-09-26). */
+  it("el nombre y la foto de quien entró son los de HOY, no los del día que aceptó", async () => {
+    const { store, gonzalo } = await preparar();
+    const { body } = await invitar(store, gonzalo.token, { email: "rocco@ejemplo.pe", memberProfileId: "r-placeholder" });
+    const rocco = (await alta(store, "rocco@ejemplo.pe")).body;
+    await handleSyncRequest(post("/accounts/invitations/accept", { token: body.token, localProfileId: "r-propio", localName: "Personal" }, auth(rocco.token)), env, store);
+    await handleSyncRequest(post("/accounts/data", { documents: [], registry: { activeProfileId: "r-propio", profiles: [{ id: "r-propio", name: "Renzito", kind: "personal", avatar: "data:image/jpeg;base64,AAA" }] } }, auth(rocco.token)), env, store);
+
+    const delDueno = await (await handleSyncRequest(pedir("/accounts/data", { headers: auth(gonzalo.token) }), env, store)).json();
+    expect(delDueno.houses[0].members[0]).toMatchObject({ id: "r-placeholder", name: "Renzito", avatar: "data:image/jpeg;base64,AAA" });
+  });
+
   it("sin lugar previo, el invitado entra con su propio perfil", async () => {
     const { store, gonzalo } = await preparar();
     const { body } = await invitar(store, gonzalo.token, { email: "ana@ejemplo.pe", inviteeName: "Ana" });

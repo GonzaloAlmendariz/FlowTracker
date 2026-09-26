@@ -85,11 +85,48 @@ const enter = async (hash) => {
   await page.waitForTimeout(400);
 };
 
+const go = async (target, hash) => {
+  await target.evaluate((next) => { window.location.hash = next; }, hash);
+  await target.waitForTimeout(500);
+};
+const sinDuro = (text) => (text ?? "").replace(/ /g, " ");
+/* Lo que le toca a cada uno, dicho en los tres lugares que lo dicen:
+ *   Ciclo       «Gonzalo: puso S/ X de S/ PARTE; falta S/ Z»   (si hay abono que mostrar)
+ *   Presupuesto «Gonzalo: S/ PARTE, Rocco: S/ PARTE»           (Total del ciclo)
+ *   Aportes     «Gonzalo: puso … y depositó …, de una parte de S/ PARTE» + «Falta S/ Z» */
+const leerCiclo = (target) => target.evaluate(() => [...document.querySelectorAll(".house-abono .house-abono-row")].map((row) => ({
+  bar: row.querySelector("[role='img']")?.getAttribute("aria-label") ?? "",
+  cifra: row.querySelector(":scope > strong")?.textContent?.trim() ?? ""
+}))).then((rows) => rows.map((row) => {
+  const bar = sinDuro(row.bar);
+  const m = bar.match(/^(\S+): puso S\/ ([\d,.]+) de S\/ ([\d,.]+); falta S\/ ([\d,.]+)/);
+  return { quien: m?.[1], parte: m?.[3], falta: m?.[4], cifra: sinDuro(row.cifra), bar };
+}));
+const leerPresupuesto = (target) => target.evaluate(() => ({
+  total: document.querySelector(".house-total .house-total-head strong")?.textContent ?? "",
+  barra: document.querySelector(".house-total [role='img']")?.getAttribute("aria-label") ?? "",
+  montos: [...document.querySelectorAll(".house-total .house-total-split b")].map((b) => b.textContent)
+})).then((r) => ({
+  total: sinDuro(r.total).trim(),
+  montos: r.montos.map((m) => sinDuro(m).trim()),
+  partes: [...sinDuro(r.barra).matchAll(/(\S+): S\/ ([\d,]*\d\.\d{2})/g)].map((m) => ({ quien: m[1], parte: m[2] }))
+}));
+const leerAportes = (target) => target.evaluate(() => [...document.querySelectorAll(".house-aporte-row")].map((row) => ({
+  bar: row.querySelector("[role='img']")?.getAttribute("aria-label") ?? "",
+  leyenda: row.querySelector(".house-legend")?.innerText ?? ""
+}))).then((rows) => rows.map((row) => {
+  const bar = sinDuro(row.bar);
+  const leyenda = sinDuro(row.leyenda).replace(/\n/g, " · ");
+  return {
+    quien: bar.match(/^(\S+):/)?.[1], parte: bar.match(/de una parte de S\/ ([\d,.]+)/)?.[1],
+    depositado: leyenda.match(/Depositado S\/ ([\d,.]+)/)?.[1] ?? "0.00",
+    falta: leyenda.match(/Falta S\/ ([\d,.]+)/)?.[1] ?? "0.00", leyenda
+  };
+}));
+
 // 1 · El ciclo se dice con su rango, no con un nombre de mes que engaña.
-//     Se mide en Gastos y no en Hogar: Hogar no está acotado por mes y no
-//     ofrece selector — no se puede mirar el ciclo pasado de la casa, que es un
-//     hueco anotado aparte.
-await enter("#gastos/movimientos");
+//     Se mide en Movimientos, que sí trae el selector del ciclo.
+await enter("#movimientos/todos");
 const etiqueta = await page.evaluate(() => {
   const label = document.querySelector(".month-label");
   return { aria: label?.getAttribute("aria-label") ?? "", rango: label?.querySelector(".month-label-range")?.textContent ?? "" };
@@ -98,48 +135,82 @@ record("cycle-is-named-by-its-range", /^Ciclo:/.test(etiqueta.aria) && /–/.tes
 
 // 2 · El gasto del día 2 del ciclo cuenta en ESTE ciclo. Con el mes calendario
 //     caería fuera la mitad de los días del año.
-await enter("#hogar/resumen");
-const resumen = await page.evaluate(() => document.querySelector(".main-content").innerText);
+await go(page, "#casa/resumen");
+/* Ciclo agrupa por tipo (Presupuesto, Gastos fijos, Cuotas, Otros gastos
+   del ciclo); lo gastado es la suma de lo gastado en cada fila. Esta semilla
+   no tiene partidas: los dos gastos caen en «Otros gastos del ciclo». */
+const gastado = await page.evaluate(() => [...document.querySelectorAll(".house-cycle .house-section .house-row")].map((row) => ({
+  kind: row.dataset.kind ?? "",
+  cifra: row.querySelector(".house-row-figure strong")?.textContent ?? "",
+  hecha: Boolean(row.querySelector(".house-row-figure strong.is-done")),
+  de: row.querySelector(".house-row-figure small")?.textContent ?? ""
+})));
+const monto = (texto) => Number((sinDuro(texto).match(/S\/\s*([\d,]*\d\.\d{2})/)?.[1] ?? "0").replace(/,/g, ""));
+const totalGastado = Math.round(gastado.reduce((total, fila) => total + (
+  fila.kind === "otro" ? monto(fila.cifra)
+    : fila.kind === "bolsa" ? (/pasado/.test(fila.de) ? monto(fila.de) + monto(fila.cifra) : monto(fila.de) - monto(fila.cifra))
+      : fila.hecha ? monto(fila.cifra) : 0), 0) * 100) / 100;
 // 1.745 = el alquiler del día 2 MÁS el mercado del día 8: los dos dentro del
 // ciclo. Con el mes calendario, el del día 2 caería fuera.
-record("cycle-counts-its-own-spending", /1[.,]745[.,]00/.test(resumen), { resumen: resumen.slice(0, 200) });
+record("cycle-counts-its-own-spending", totalGastado === 1745, { totalGastado, filas: gastado.map((f) => ({ ...f, cifra: sinDuro(f.cifra) })) });
 
-// 3 · El abono del día 30 se encuentra. Es el defecto que este gate existe para
-//     vigilar: se buscaba en una ventana que ya había cerrado el 25.
-const abonos = await page.evaluate(() => {
-  const list = document.querySelector(".household-deposit-list");
-  if (!list) return { hay: false };
-  return { hay: true, texto: list.innerText.replace(/\s+/g, " ").trim(),
-    estados: [...list.querySelectorAll("li")].map((li) => li.dataset.state) };
-});
-/* Lo que el defecto producía era un «no llegó» con la plata ya en la cuenta.
-   Que el estado visible sea «pendiente» es correcto y sano: el de este ciclo ya
-   entró y lo que se anuncia es el del siguiente. Lo que NUNCA puede pasar es
-   acusar de no haber puesto a quien puso. */
-record("cycle-never-claims-a-paid-deposit-is-missing", abonos.hay && !abonos.estados.includes("no llegó"), abonos);
+/* 3 · El abono del día 30 se encuentra. Es el defecto que este gate existe para
+ *     vigilar: se buscaba en una ventana que ya había cerrado el 25. Lo que el
+ *     defecto producía era pedirle a quien ya puso. Con la semilla, Rocco
+ *     (tope 500, día 30) depositó 500 dentro del ciclo: Ciclo lo dice «Al día»,
+ *     la línea del ciclo marca su abono hecho y Aportes lo cuenta depositado. */
+const enCiclo = await leerCiclo(page);
+const linea = await page.evaluate(() => document.querySelector("figure.cycle-timeline")?.getAttribute("aria-label") ?? "");
+await go(page, "#casa/aportes");
+const enAportes = await leerAportes(page);
+const roccoCiclo = enCiclo.find((row) => row.quien === "Rocco");
+const roccoAportes = enAportes.find((row) => row.quien === "Rocco");
+record("cycle-never-claims-a-paid-deposit-is-missing",
+  roccoCiclo?.parte === "500.00" && roccoCiclo?.falta === "0.00" && /Al día/.test(roccoCiclo?.cifra ?? "")
+  && /: Abono a la cuenta común \(hecho\)/.test(sinDuro(linea))
+  && roccoAportes?.depositado === "500.00" && roccoAportes?.falta === "0.00",
+  { roccoCiclo, roccoAportes, linea: sinDuro(linea) });
 
-// 4 · Y el acuerdo del ciclo se declara donde se acuerdan las demás cosas.
-await enter("#hogar/acuerdos");
-const acuerdo = await page.evaluate(() => {
-  const texto = document.querySelector(".main-content").innerText;
-  const select = document.querySelector(".household-cycle-row [role='combobox'], .household-cycle-row button");
-  return { dice: /Cu[áa]ndo empieza el mes de la casa/i.test(texto), control: select?.textContent?.trim() ?? null,
-    enCurso: /El ciclo en curso va del/.test(texto) };
-});
-record("cycle-is-an-agreement", acuerdo.dice && acuerdo.enCurso && /26/.test(acuerdo.control ?? ""), acuerdo);
+/* 4 · Y el acuerdo del ciclo se declara donde se arma el ciclo: Presupuesto ›
+ *     Total del ciclo › Reparto, junto al acuerdo de cada integrante. */
+await go(page, "#plan/ciclo");
+await page.locator(".house-total").click();
+const hoja = page.getByRole("dialog", { name: "Reparto" });
+await hoja.waitFor();
+await page.waitForTimeout(350);
+const acuerdo = await hoja.evaluate((node) => ({
+  texto: node.innerText,
+  control: node.querySelector(".field [role='combobox'], .field button")?.textContent?.trim() ?? null,
+  rango: node.querySelector(".field-hint")?.textContent?.trim() ?? ""
+}));
+record("cycle-is-an-agreement",
+  /El ciclo abre el día/.test(acuerdo.texto) && /Día 26\b/.test(acuerdo.control ?? "")
+  && /^Este ciclo: 26 \S+ – 25 \S+/.test(sinDuro(acuerdo.rango)),
+  { control: acuerdo.control, rango: sinDuro(acuerdo.rango) });
+await page.keyboard.press("Escape");
+await page.waitForTimeout(350);
 
-/* 5 · Y las dos pestañas contestan la MISMA pregunta con la misma cifra.
+/* 5 · Y los lugares de la casa contestan la MISMA pregunta con la misma cifra.
  *
  *     Resumen se alimentaba de `householdPositions` —la posición acumulada
  *     entre personas, el modelo que el dueño del producto rechazó— y «Quién
- *     pone» de `householdFunding` sobre el plan. Resultado: «le toca poner
- *     S/ 622,50» en una pestaña y S/ 872,50 en la de al lado, el mismo ciclo y
- *     la misma gente. Aquí no se mira de dónde sale cada número: se mira que
- *     coincidan en pantalla, que es lo único que ve quien lee. */
-/*     Va en un contexto SIN tope, y esto no es un detalle: con el tope de Rocco
- *     los dos modelos coinciden por construcción —Rocco se queda en 500 y el
- *     otro absorbe el resto— y el mutante sobrevivía verde. La discrepancia sólo
- *     asoma con reparto a partes iguales. */
+ *     pone» de `householdFunding` sobre el plan: «le toca poner S/ 622,50» en
+ *     una pestaña y S/ 872,50 en la de al lado. Aquí no se mira de dónde sale
+ *     cada número: se mira que coincidan en pantalla —Ciclo, Presupuesto y
+ *     Aportes—, que es lo único que ve quien lee. */
+const enPresupuesto = await leerPresupuesto(page);
+const tresLugares = enPresupuesto.partes.length === 2 && enPresupuesto.partes.every((p) =>
+  enCiclo.some((row) => row.quien === p.quien && row.parte === p.parte)
+  && enAportes.some((row) => row.quien === p.quien && row.parte === p.parte));
+const faltaIgual = enCiclo.length === 2 && enCiclo.every((row) => enAportes.some((otra) => otra.quien === row.quien && otra.falta === row.falta));
+
+/*     Y en un contexto SIN tope, que no es un detalle: con el tope de Rocco los
+ *     dos modelos coinciden por construcción —Rocco se queda en 500 y el otro
+ *     absorbe el resto— y el mutante sobrevivía verde. La discrepancia sólo
+ *     asoma con reparto a partes iguales. Sin acuerdo ni plan, Ciclo no muestra
+ *     abono (no hay día ni presupuesto que lo fije), así que ahí se comparan
+ *     Presupuesto y Aportes, y además contra la regla: 1,745 / 2 = 872.50 cada
+ *     uno; Rocco depositó 500 → le faltan 372.50. */
 const contextoIgual = await browser.newContext({ viewport: { width: 1366, height: 900 } });
 await sembrarSesion(contextoIgual);
 const paginaIgual = await contextoIgual.newPage();
@@ -166,17 +237,47 @@ const entrarIgual = async (hash) => {
   }
   await paginaIgual.waitForTimeout(400);
 };
-await entrarIgual("#hogar/resumen");
-const enResumen = await paginaIgual.evaluate(() => [...document.querySelectorAll(".household-members li")]
-  .map((li) => ({ quien: li.querySelector("strong")?.textContent?.trim(),
-    toca: (li.querySelector("small")?.textContent ?? "").replace(/^Le corresponde:\s*/, "").trim() })));
-await entrarIgual("#hogar/reparto");
-const enQuienPone = await paginaIgual.evaluate(() => [...document.querySelectorAll(".household-table tbody tr")]
-  .map((tr) => ({ quien: tr.querySelector("th")?.textContent?.trim(), toca: tr.querySelectorAll("td")[0]?.textContent?.trim() })));
+await entrarIgual("#plan/ciclo");
+const igualPresupuesto = await leerPresupuesto(paginaIgual);
+await go(paginaIgual, "#casa/aportes");
+const igualAportes = await leerAportes(paginaIgual);
+const igualEsperado = { Gonzalo: { parte: "872.50", falta: "872.50" }, Rocco: { parte: "872.50", falta: "372.50" } };
+const igualCuadra = igualPresupuesto.partes.length === 2
+  && igualPresupuesto.partes.every((p) => igualAportes.some((row) => row.quien === p.quien && row.parte === p.parte))
+  && Object.entries(igualEsperado).every(([quien, e]) => igualAportes.some((row) => row.quien === quien && row.parte === e.parte && row.falta === e.falta));
+record("cycle-both-tabs-give-one-answer", tresLugares && faltaIgual && igualCuadra,
+  { conTope: { enCiclo, enPresupuesto: enPresupuesto.partes, enAportes }, sinTope: { enPresupuesto: igualPresupuesto.partes, enAportes: igualAportes } });
+
+/* El total del Presupuesto es lo que se reparte: «Total del ciclo» y la suma
+ * de las partes de cada uno son la misma cifra. Sin partidas, el reparto se
+ * hace sobre lo gastado (`householdFunding`: sin plan manda el real), así que
+ * el total que se muestra tiene que ser ese. */
+const sumaDe = (montos) => montos.reduce((total, m) => total + Number(m.replace(/[^\d.]/g, "")), 0);
+const totalNum = (texto) => Number(texto.replace(/[^\d.]/g, ""));
+record("cycle-total-matches-its-shares",
+  Math.abs(totalNum(enPresupuesto.total) - sumaDe(enPresupuesto.montos)) < 0.01
+  && Math.abs(totalNum(igualPresupuesto.total) - sumaDe(igualPresupuesto.montos)) < 0.01,
+  { conTope: enPresupuesto, sinTope: igualPresupuesto });
+
+/* Y esa entrada sin dueño no se queda así: Aportes pregunta «¿De quién fue?»
+ * y, declarada de Rocco, cuenta como su aporte —500 + 500 depositados contra
+ * una parte de 872.50: al día—. */
+const porDeclarar = paginaIgual.locator('.house-section[aria-label="Por declarar"] .house-row');
+const habiaPregunta = await porDeclarar.count();
+if (habiaPregunta > 0) {
+  await porDeclarar.first().click();
+  const hojaDeclarar = paginaIgual.getByRole("dialog", { name: "¿De quién fue este ingreso?" });
+  await hojaDeclarar.waitFor();
+  await hojaDeclarar.getByRole("button", { name: /Aporte de Rocco/ }).click();
+  await paginaIgual.waitForTimeout(600);
+}
+const trasDeclarar = await leerAportes(paginaIgual);
+const quedaPregunta = await porDeclarar.count();
 await contextoIgual.close();
-const cuadran = enResumen.length > 0 && enResumen.length === enQuienPone.length
-  && enResumen.every((fila) => enQuienPone.some((otra) => otra.quien === fila.quien && otra.toca === fila.toca));
-record("cycle-both-tabs-give-one-answer", cuadran, { enResumen, enQuienPone });
+const roccoTras = trasDeclarar.find((row) => row.quien === "Rocco");
+record("cycle-unassigned-income-can-be-declared-an-aporte",
+  habiaPregunta === 1 && quedaPregunta === 0 && roccoTras?.depositado === "1,000.00" && roccoTras?.falta === "0.00",
+  { habiaPregunta, quedaPregunta, roccoTras });
 
 record("cycle-runtime-errors", runtimeErrors.length === 0, runtimeErrors.slice(0, 4));
 

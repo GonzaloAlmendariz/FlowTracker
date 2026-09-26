@@ -1304,6 +1304,11 @@ export interface HouseholdPlanReading {
    *  - `cuota`: la cuota de este ciclo de un gasto repartido (la lavadora en
    *    tres): no se apaga, es un compromiso ya tomado. */
   kind?: "fecha" | "asignado" | "cuota";
+  /** El monto es una estimación (luz, agua): la regla lo declara. */
+  estimated?: boolean;
+  /** Los gastos que esta partida reclamó en el ciclo, para abrirlos y decir
+   *  quién pagó y cuándo. */
+  movementIds?: string[];
   spread?: { index: number; count: number };
   movementId?: string;
   /** Quién adelantó el gasto repartido (su tarjeta), para nombrarlo. */
@@ -1394,6 +1399,7 @@ export const householdCyclePlan = (
      plan, justo encima, lo daba por registrar. Nada se postea solo, así que
      el vínculo sólo existe si el gasto se registró DESDE la recurrencia. */
   const spentByRule = new Map<string, Minor>();
+  const idsByRule = new Map<string, string[]>();
   const reclamados = new Set<string>();
   /* Una cuota de un gasto repartido ya es un compromiso: la reclama su propia
      partida (abajo), así que ninguna regla ni ningún «fuera del plan» la
@@ -1401,7 +1407,10 @@ export const householdCyclePlan = (
   for (const [id, peso] of pesoDelCiclo) if (peso.spread) reclamados.add(id);
   const reglasDeGasto = (doc.recurringRules ?? []).filter(isLive).filter((rule) => rule.type === "expense");
   // Primero los gastos fijos CON fecha: reclaman lo registrado contra ellos.
-  for (const rule of reglasDeGasto.filter((r) => r.dueDay != null)) {
+  /* Un gasto fijo es el que tiene día, o el que se declaró fijo y aún espera su
+     día. Lo demás sin día es presupuesto que se va gastando. */
+  const esFijo = (r: RecurringRule) => r.dueDay != null || Boolean(r.fixedPayment);
+  for (const rule of reglasDeGasto.filter(esFijo)) {
     let suyos = movementsMeetingRule(doc, rule, range).filter((m) => movementCurrency(doc, m) === currency && !reclamados.has(m.id));
     /* Un recibo con fecha pero monto que cambia —«la luz o el agua pasan todos
        los meses, tienen una fecha pero no vienen igual»—: si nada coincide por
@@ -1416,16 +1425,33 @@ export const householdCyclePlan = (
     const suma = suyos.reduce((total, m) => total + ((m as ExpenseMovement).refundOf ? -m.amountMinor : m.amountMinor), 0);
     for (const m of suyos) reclamados.add(m.id);
     if (suma !== 0) spentByRule.set(rule.id, suma);
+    if (suyos.length) idsByRule.set(rule.id, suyos.map((m) => m.id));
   }
   /* Luego los montos ASIGNADOS, sin fecha: «a la alimentación le hemos
      asignado 300 soles». Cuentan todo lo gastado en su categoría en el ciclo
      —no sólo lo que coincide con el monto, que es la vara de un recibo—. */
-  for (const rule of reglasDeGasto.filter((r) => r.dueDay == null)) {
+  /* Y una bolsa mira el GRUPO de su categoría, no una sola: «los 300 de
+     alimentación» cubren el mercado y la despensa. Gonzalo registró la comida
+     en Despensa y la partida, que miraba sólo Mercado, no la vio (2026-09-26).
+     Un grupo que ya tiene otra bolsa propia no se reparte dos veces: la
+     categoría exacta manda sobre el grupo. */
+  const grupoDe = new Map((doc.categories ?? []).filter(isLive).map((c) => [c.id, c.groupId]));
+  const bolsas = reglasDeGasto.filter((r) => !esFijo(r));
+  const exactas = new Set(bolsas.map((r) => r.categoryId).filter(Boolean));
+  /* Sólo se abre al grupo cuando en él no vive ningún recibo con fecha: el gas
+     que se va gastando en «Vivienda» no puede tragarse el alquiler ni la luz. */
+  const gruposConFecha = new Set(reglasDeGasto.filter((r) => esFijo(r) && r.categoryId).map((r) => grupoDe.get(r.categoryId!)).filter(Boolean));
+  for (const rule of bolsas) {
+    const propio = rule.categoryId ? grupoDe.get(rule.categoryId) : undefined;
+    const grupo = propio && !gruposConFecha.has(propio) ? propio : undefined;
+    const esSuya = (categoryId: string | undefined) => Boolean(rule.categoryId) && (categoryId === rule.categoryId
+      || (grupo != null && grupoDe.get(categoryId ?? "") === grupo && !exactas.has(categoryId)));
     const suyos = liveMovements(doc).filter((m) => m.kind === "expense" && !reclamados.has(m.id) && pesoDelCiclo.has(m.id)
-      && (m.recurringRuleId === rule.id || (Boolean(rule.categoryId) && m.categoryId === rule.categoryId)));
+      && (m.recurringRuleId === rule.id || esSuya(m.categoryId)));
     const suma = suyos.reduce((total, m) => total + (pesoDelCiclo.get(m.id)?.amountMinor ?? 0), 0);
     for (const m of suyos) reclamados.add(m.id);
     if (suma !== 0) spentByRule.set(rule.id, suma);
+    if (suyos.length) idsByRule.set(rule.id, suyos.map((m) => m.id));
   }
 
   const lines: HouseholdPlanReading[] = saved.map((line) => ({
@@ -1442,13 +1468,17 @@ export const householdCyclePlan = (
        decisión de si entra no tiene nada que ver con cuándo se paga. */
     dueOn: (() => {
       const regla = line.ruleId ? (doc.recurringRules ?? []).filter(isLive).find((r) => r.id === line.ruleId) : undefined;
-      return regla?.dueDay != null ? dayInMonthOf(range.startDate, regla.dueDay) : undefined;
+      /* La fecha DENTRO del ciclo: con un ciclo del 25, el alquiler del 4 es el
+         4 del mes siguiente, no el 4 del mes en que el ciclo empieza. */
+      return regla?.dueDay != null ? householdDueInCycle(cycle, regla.dueDay, startDay) : undefined;
     })(),
     draft: false,
     kind: (() => {
       const regla = line.ruleId ? (doc.recurringRules ?? []).filter(isLive).find((r) => r.id === line.ruleId) : undefined;
-      return regla && regla.dueDay == null ? "asignado" as const : "fecha" as const;
-    })()
+      return regla && !esFijo(regla) ? "asignado" as const : "fecha" as const;
+    })(),
+    estimated: Boolean(line.ruleId && (doc.recurringRules ?? []).find((r) => r.id === line.ruleId)?.amountVaries),
+    movementIds: line.ruleId ? idsByRule.get(line.ruleId) : undefined
   }));
 
   const decided = new Set(saved.map((line) => line.ruleId).filter(Boolean));
@@ -1465,9 +1495,11 @@ export const householdCyclePlan = (
       plannedMinor: before?.plannedMinor ?? rule.amountMinor,
       included: before?.included ?? true,
       actualMinor: spentByRule.get(rule.id) ?? 0,
-      dueOn: rule.dueDay != null ? dayInMonthOf(range.startDate, rule.dueDay) : undefined,
+      dueOn: rule.dueDay != null ? householdDueInCycle(cycle, rule.dueDay, startDay) : undefined,
       draft: true,
-      kind: rule.dueDay == null ? "asignado" : "fecha"
+      kind: esFijo(rule) ? "fecha" : "asignado",
+      estimated: Boolean(rule.amountVaries),
+      movementIds: idsByRule.get(rule.id)
     });
   }
 
@@ -1500,6 +1532,7 @@ export const householdCyclePlan = (
       kind: "cuota",
       spread: peso.spread,
       movementId: m.id,
+      movementIds: [m.id],
       payerProfileId: m.paidBy
     });
   }

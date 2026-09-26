@@ -22,6 +22,8 @@ interface TransactionListProps {
   onToggleSelect?: (id: string) => void;
   /** Los que tienen voucher en este dispositivo. */
   attachedIds?: ReadonlySet<string>;
+  /** En la casa: el nombre de quien pagó cada gasto, por su perfil. */
+  people?: ReadonlyMap<string, string>;
 }
 
 export type EmptyStateKind = "movements" | "income" | "fixed" | "variable" | "search";
@@ -34,7 +36,7 @@ const EMPTY_STATE_ICONS = {
   search: { Main: IconNoResults }
 } as const;
 
-export function TransactionList({ transactions, categories, emptyAction, emptyLabel, emptyDetail, emptyKind = "movements", emptyActionLabel = "Añadir movimiento", showDate = true, onEdit, onDelete, selectedIds, onToggleSelect, attachedIds }: TransactionListProps) {
+export function TransactionList({ transactions, categories, emptyAction, emptyLabel, emptyDetail, emptyKind = "movements", emptyActionLabel = "Añadir movimiento", showDate = true, onEdit, onDelete, selectedIds, onToggleSelect, attachedIds, people }: TransactionListProps) {
   const selecting = Boolean(onToggleSelect);
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
   const cancelDelete = (id: string) => {
@@ -152,7 +154,7 @@ export function TransactionList({ transactions, categories, emptyAction, emptyLa
                     })(),
                     household && <span key="casa" className="pay-badge household">Para la casa</span>,
                     transaction.behavior && <em key="beh">{transaction.behavior === "fixed" ? "Fijo" : "Variable"}</em>,
-                    transaction.paymentLabel && <span key="pay" className="pay-badge">{paymentPrefix}{transaction.paymentLabel}</span>,
+                    transaction.paymentLabel && <span key="pay" className="pay-badge">{transaction.paidBy && people?.get(transaction.paidBy) ? `${people.get(transaction.paidBy)} · ` : paymentPrefix}{transaction.paymentLabel}</span>,
                     distinctMedium && <span key="med" className="pay-badge medium">{distinctMedium}</span>,
                     /* Una compra en cuotas lo dice donde se registra. El plan ya viajaba
                        hasta `DisplayTx` y ninguna fila lo pintaba: la lavadora de la casa

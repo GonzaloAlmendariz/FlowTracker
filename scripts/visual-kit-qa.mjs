@@ -44,7 +44,9 @@ const record = (id, passed, evidence) => checks.push({ id, passed: Boolean(passe
    banda de deuda y detalle. Antes, 79: el plan del ciclo pasó a superficie propia. El
    número es un candado a propósito —un componente público sin ficha se cuela
    en silencio— así que subirlo es parte de publicar uno. */
-record("catalog-size", entryIds.length === 93, { entries: entryIds.length, governedBaseline: 93 });
+/* 97 desde el 2026-09-26: el rediseño de la casa suma cuatro superficies
+   (Ciclo, línea del ciclo, Presupuesto y Aportes). */
+record("catalog-size", entryIds.length === 97, { entries: entryIds.length, governedBaseline: 97 });
 record("catalog-ids-unique", new Set(entryIds).size === entryIds.length, { unique: new Set(entryIds).size, entries: entryIds.length });
 record("catalog-specimens-exist", specimenIds.every((id) => galleryFamilyIds.includes(id)), {
   specimenIds: [...new Set(specimenIds)],

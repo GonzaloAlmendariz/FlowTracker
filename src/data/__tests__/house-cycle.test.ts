@@ -1,0 +1,153 @@
+import { describe, expect, it } from "vitest";
+import { houseCuotas, houseCycle } from "../houseCycle";
+import type { ProfileDocument } from "../model";
+
+/* El caso de Gonzalo y Rocco, 2026-09-26: ciclo del 25 al 24, abono el 30,
+   mitad y mitad. Gonzalo ya puso el gas (Plin) y la comida (tarjeta) antes del
+   abono, y la comida está en Despensa aunque la bolsa de Alimentación nació
+   mirando Mercado. */
+const now = 1;
+const G = "gonzalo";
+const R = "rocco";
+
+const regla = (id: string, label: string, amountMinor: number, categoryId: string, dueDay?: number, amountVaries?: boolean) => ({
+  id, label, type: "expense" as const, amountMinor, cadence: "monthly" as const, dueDay, amountVaries,
+  categoryId, accountId: "comun", paymentMethod: "debit" as const, behavior: "fixed" as const,
+  startDate: "2026-01-01", updatedAt: now
+});
+
+const adelanto = (id: string, amountMinor: number, date: string, categoryId: string, paidBy = G, over: Record<string, unknown> = {}) => ({
+  kind: "expense" as const, id, amountMinor, date, paymentMethod: "debit" as const, accountId: "caja",
+  categoryId, behavior: "flexible" as const, paidBy, createdAt: now, updatedAt: now, ...over
+});
+
+const abono = (id: string, amountMinor: number, date: string, from: string) => ({
+  kind: "transfer" as const, id, amountMinor, date, from: { kind: "account" as const, id: from, profileId: from },
+  to: { kind: "account" as const, id: "comun" }, createdAt: now, updatedAt: now
+});
+
+const casa = (movements: unknown[] = [], over: Partial<ProfileDocument> = {}): ProfileDocument => ({
+  profileId: "casa", creditCards: [], loans: [], paymentInstruments: [], savingsGoals: [],
+  savingsAllocations: [], incomeSources: [], householdPlan: [], movements,
+  categoryGroups: [{ id: "g-ali", name: "Alimentación", updatedAt: now }, { id: "g-viv", name: "Vivienda", updatedAt: now }],
+  categories: [
+    { id: "mercado", name: "Mercado", groupId: "g-ali", emoji: "🥕", updatedAt: now },
+    { id: "despensa", name: "Despensa", groupId: "g-ali", emoji: "🍽️", updatedAt: now },
+    { id: "alquiler", name: "Alquiler", groupId: "g-viv", emoji: "🏠", updatedAt: now },
+    { id: "servicios", name: "Servicios de la casa", groupId: "g-viv", emoji: "🧾", updatedAt: now }
+  ],
+  recurringRules: [
+    regla("r-ali", "Alimentación", 30000, "mercado"),
+    regla("r-alq", "Alquiler", 155000, "alquiler", 4),
+    regla("r-gas", "Gas", 6000, "servicios", 26, true)
+  ],
+  householdAgreements: [
+    { id: "a-g", profileId: G, contributionDay: 30, updatedAt: now },
+    { id: "a-r", profileId: R, contributionDay: 30, updatedAt: now }
+  ],
+  accounts: [
+    { id: "comun", name: "Mancomunada", kind: "bank", currency: "PEN", openingBalanceMinor: 0, openingAsOf: "2026-09-01", holderProfileIds: [G, R], updatedAt: now },
+    { id: "caja", name: "Caja", kind: "cash", liquidity: "caja", currency: "PEN", openingBalanceMinor: 0, openingAsOf: "2026-09-01", holderProfileIds: [G, R], updatedAt: now }
+  ],
+  preferences: { motion: true, compact: false, startDayOfMonth: 25, updatedAt: now },
+  meta: { updatedAt: now, schemaVersion: 3 },
+  ...over
+} as unknown as ProfileDocument);
+
+const members = [G, R];
+const compra = [
+  adelanto("gas", 6000, "2026-09-25", "servicios"),
+  adelanto("comida", 8159, "2026-09-25", "despensa")
+];
+
+describe("el ciclo de la casa", () => {
+  it("la bolsa de Alimentación cuenta la Despensa, porque mira el grupo", () => {
+    const view = houseCycle(casa(compra), "2026-10", members, "2026-09-26");
+    const alimentacion = view.partidas.find((p) => p.label === "Alimentación")!;
+    expect(alimentacion.kind).toBe("bolsa");
+    expect(alimentacion.spentMinor).toBe(8159);
+    expect(alimentacion.remainingMinor).toBe(21841);
+    expect(alimentacion.movementIds).toEqual(["comida"]);
+  });
+
+  it("una partida con fecha se da por pagada y dice quién la pagó", () => {
+    const view = houseCycle(casa(compra), "2026-10", members, "2026-09-26");
+    const gas = view.partidas.find((p) => p.label === "Gas")!;
+    expect(gas).toMatchObject({ kind: "fecha", paid: true, estimated: true, remainingMinor: 0, payers: [G], paidOn: "2026-09-25" });
+  });
+
+  /* La regla que acordaron: lo adelantado se descuenta del abono. */
+  it("el abono de cada uno es su parte menos lo que ya adelantó", () => {
+    const view = houseCycle(casa(compra), "2026-10", members, "2026-09-26");
+    // Plan: 300 + 1,550 + 60 = 1,910 → 955 cada uno.
+    const g = view.members.find((row) => row.profileId === G)!;
+    const r = view.members.find((row) => row.profileId === R)!;
+    expect(g).toMatchObject({ dueOn: "2026-09-30", shareMinor: 95500, advancedMinor: 14159, toDepositMinor: 81341, nextCreditMinor: 0 });
+    expect(r).toMatchObject({ shareMinor: 95500, advancedMinor: 0, toDepositMinor: 95500 });
+  });
+
+  it("después del abono, lo adelantado queda a favor para el siguiente", () => {
+    const movements = [
+      ...compra,
+      abono("ab-g", 81341, "2026-09-30", G),
+      adelanto("antonia", 16000, "2026-10-05", "mercado"),
+      adelanto("mercado", 9500, "2026-10-12", "mercado")
+    ];
+    const view = houseCycle(casa(movements), "2026-10", members, "2026-10-13");
+    const g = view.members.find((row) => row.profileId === G)!;
+    expect(g).toMatchObject({ advancedMinor: 14159, depositedMinor: 81341, toDepositMinor: 0, nextCreditMinor: 25500 });
+
+    // Y el ciclo siguiente se los descuenta.
+    const next = houseCycle(casa(movements), "2026-11", members, "2026-10-26");
+    expect(next.members.find((row) => row.profileId === G)?.advancedMinor).toBe(25500);
+  });
+
+  it("la línea del ciclo trae el abono y los pagos con fecha, en orden", () => {
+    const view = houseCycle(casa(compra), "2026-10", members, "2026-09-26");
+    expect(view.events.map((e) => [e.date, e.kind, e.label])).toEqual([
+      ["2026-09-26", "pago", "Gas"],
+      ["2026-09-30", "abono", "Abono"],
+      ["2026-10-04", "pago", "Alquiler"]
+    ]);
+    expect(view.day).toBe(2);
+    expect(view.days).toBe(30);
+  });
+
+  it("una cuota pesa lo de su ciclo, en la partida y en lo adelantado", () => {
+    const lavadora = adelanto("lav", 72000, "2026-10-26", "servicios", G, { householdSpread: { count: 3, startCycle: "2026-11" }, note: "Lavadora" });
+    const doc = casa([...compra, lavadora]);
+    const nov = houseCycle(doc, "2026-11", members, "2026-10-27");
+    expect(nov.partidas.find((p) => p.kind === "cuota")).toMatchObject({ label: "Lavadora", plannedMinor: 24000, spread: { index: 1, count: 3 } });
+    expect(nov.members.find((row) => row.profileId === G)?.advancedMinor).toBe(24000);
+
+    expect(houseCuotas(doc, "2026-10", 5).map((c) => c.totalMinor)).toEqual([0, 24000, 24000, 24000, 0]);
+  });
+});
+
+describe("la bolsa y los recibos del mismo grupo", () => {
+  it("una bolsa no se abre a un grupo donde vive un recibo con fecha", () => {
+    // Una bolsa en Vivienda, donde el Alquiler tiene fecha: no se abre al grupo.
+    const doc = casa([adelanto("luz", 8000, "2026-09-27", "servicios"), adelanto("alq", 155000, "2026-09-28", "alquiler")], {
+      categories: [
+        { id: "alquiler", name: "Alquiler", groupId: "g-viv", updatedAt: now },
+        { id: "servicios", name: "Servicios de la casa", groupId: "g-viv", updatedAt: now },
+        { id: "gas", name: "Gas", groupId: "g-viv", updatedAt: now }
+      ],
+      recurringRules: [regla("r-alq", "Alquiler", 155000, "alquiler", 4), regla("r-gas", "Gas", 6000, "gas")]
+    } as Partial<ProfileDocument>);
+    const view = houseCycle(doc, "2026-10", members, "2026-09-29");
+    expect(view.partidas.find((p) => p.label === "Alquiler")?.spentMinor).toBe(155000);
+    // La luz, sin partida, queda fuera del plan: la bolsa no la reclama.
+    expect(view.partidas.find((p) => p.label === "Gas")?.spentMinor ?? 0).toBe(0);
+    expect(view.unplannedMinor).toBe(8000);
+  });
+});
+
+describe("un gasto fijo que todavía no tiene día", () => {
+  it("se lee como gasto fijo, no como presupuesto, y no se abre a su grupo", () => {
+    const luz = { ...regla("r-luz", "Luz", 8000, "servicios"), fixedPayment: true, amountVaries: true };
+    const doc = casa([adelanto("recibo", 7400, "2026-10-18", "servicios")], { recurringRules: [luz] } as Partial<ProfileDocument>);
+    const view = houseCycle(doc, "2026-10", members, "2026-10-19");
+    expect(view.partidas.find((p) => p.label === "Luz")).toMatchObject({ kind: "fecha", dueOn: undefined, estimated: true, paid: true, spentMinor: 7400 });
+  });
+});

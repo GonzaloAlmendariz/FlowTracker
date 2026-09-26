@@ -26,6 +26,7 @@ const preferences = z.looseObject({
   startDayOfMonth: z.number().int().min(1).max(31).optional(),
   dueReminderDays: z.number().int().min(-1).max(31).optional(),
   monthlyExpenseBudgetMinor: minor.nonnegative().optional(),
+  householdCuotaCapMinor: minor.nonnegative().optional(),
   householdSplitRule: z.array(z.looseObject({ profileId: id, capMinor: minor.nonnegative().optional(), contributionDay: z.number().int().min(1).max(31).optional() })).optional(),
   fieldUpdatedAt: z.record(z.string(), z.number()).optional(),
   combinedCurrencyView: z.boolean().optional(),
@@ -92,6 +93,8 @@ const recurringRule = z.looseObject({
   startDate: iso,
   endDate: iso.optional(),
   autoPost: z.boolean().optional(),
+  amountVaries: z.boolean().optional(),
+  fixedPayment: z.boolean().optional(),
   updatedAt: z.number()
 });
 

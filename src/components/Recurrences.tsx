@@ -230,7 +230,10 @@ export function RuleForm({ doc, type, onDone, rule }: { doc: ProfileDocument; ty
      tiene una fecha y sin embargo me pide una fecha de pago»). Antes era un
      campo que había que dejar vacío a propósito, y nadie lo lee así. Sin
      fecha, la partida es el presupuesto del mes para su categoría. */
-  const [conFecha, setConFecha] = useState(rule ? rule.dueDay != null : true);
+  const [conFecha, setConFecha] = useState(rule ? rule.dueDay != null || Boolean(rule.fixedPayment) : true);
+  /* La luz y el agua «tienen una fecha pero no vienen igual»: el monto es una
+     estimación y la cifra real la pone el recibo. */
+  const [varia, setVaria] = useState(Boolean(rule?.amountVaries));
   const [targetId, setTargetId] = useState(rule ? (type === "income" ? rule.sourceId ?? "" : rule.categoryId ?? "") : type === "income" ? sources[0]?.id ?? "" : categories[0]?.id ?? "");
   const accounts = accountViews(doc);
   const [accountId, setAccountId] = useState(rule ? rule.accountId ?? "" : accounts[0]?.id ?? "");
@@ -246,8 +249,11 @@ export function RuleForm({ doc, type, onDone, rule }: { doc: ProfileDocument; ty
     const next = {
       label: label.trim() ? undefined : "Escribe un nombre.",
       amount: amountMinor != null && amountMinor > 0 ? undefined : "Ingresa un monto mayor que cero.",
+      /* Un gasto fijo puede esperar su día («luego les pongo la fecha de
+         pago»): vacío se guarda como fijo sin fecha; sólo un día inválido es
+         error. Un ingreso sí necesita su día. */
       dueDay: cadence !== "monthly" || !conFecha ? undefined
-        : day == null ? "Escribe el día del mes en que se paga."
+        : day == null ? (type === "expense" ? undefined : "Escribe el día del mes en que llega.")
         : Number.isInteger(day) && day >= 1 && day <= 31 ? undefined : "Usa un día del 1 al 31."
     };
     if (Object.values(next).some(Boolean)) {
@@ -270,6 +276,8 @@ export function RuleForm({ doc, type, onDone, rule }: { doc: ProfileDocument; ty
       paymentMethod: type === "expense" ? (rule?.paymentMethod === "credit" && !accountId ? "credit" : "debit") : undefined,
       cardId: rule?.paymentMethod === "credit" && !accountId ? rule.cardId : undefined,
       behavior: type === "expense" ? "fixed" : undefined,
+      amountVaries: type === "expense" && conFecha ? varia : undefined,
+      fixedPayment: type === "expense" && conFecha ? true : undefined,
       startDate
     });
     if (!saved) {
@@ -324,8 +332,17 @@ export function RuleForm({ doc, type, onDone, rule }: { doc: ProfileDocument; ty
             </button>
           </div>
           {!conFecha && type === "expense" && (
-            <small className="field-hint">Se aparta al inicio del ciclo mensual y se descuenta con lo que se gaste en su categoría.</small>
+            <small className="field-hint">Se aparta al inicio del ciclo mensual y se descuenta con lo que se gaste en su grupo de categorías.</small>
           )}
+        </div>
+      )}
+      {cadence === "monthly" && conFecha && type === "expense" && (
+        <div className="field">
+          <span id={`${formId}-varia`}>¿El monto es exacto?</span>
+          <div className="scope-chips rule-when" role="radiogroup" aria-labelledby={`${formId}-varia`}>
+            <button type="button" role="radio" aria-checked={!varia} className={`scope-chip ${!varia ? "is-on" : ""}`.trim()} onClick={() => setVaria(false)}>Sí, siempre igual</button>
+            <button type="button" role="radio" aria-checked={varia} className={`scope-chip ${varia ? "is-on" : ""}`.trim()} onClick={() => setVaria(true)}>No, es un estimado</button>
+          </div>
         </div>
       )}
       {cadence === "monthly" && conFecha && (
@@ -335,7 +352,7 @@ export function RuleForm({ doc, type, onDone, rule }: { doc: ProfileDocument; ty
             inputMode="numeric"
             value={dueDay}
             onChange={(event) => { setDueDay(event.target.value); setErrors((current) => ({ ...current, dueDay: undefined })); }}
-            placeholder="15"
+            placeholder={type === "expense" ? "sin día todavía" : "15"}
             aria-label="Día del mes en que se repite"
             aria-invalid={Boolean(errors.dueDay)}
             aria-describedby={errors.dueDay ? `${formId}-dueday-error` : undefined}

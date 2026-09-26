@@ -1765,6 +1765,8 @@ export class FlowStore {
       behavior: rule.behavior,
       time: rule.time,
       autoPost: rule.autoPost,
+      amountVaries: rule.amountVaries,
+      fixedPayment: rule.fixedPayment,
       startDate: rule.startDate ?? todayISO(),
       endDate: rule.endDate,
       updatedAt: t

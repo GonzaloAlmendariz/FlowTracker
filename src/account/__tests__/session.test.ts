@@ -192,6 +192,12 @@ describe("reconcileHouses — quién vive en cada casa lo dice el servidor", () 
     expect(out.profiles.find((p) => p.id === "casa")?.linkedProfileIds).toEqual(["g", "a"]);
   });
 
+  it("el nombre y la foto que la persona se puso después reemplazan a los del día que entró", () => {
+    const registro = { schemaVersion: 3 as const, activeProfileId: "g", profiles: [perfil("g", "Gonzalo"), perfil("r1", "Personal", { remote: true }), { ...perfil("casa", "La casa"), kind: "shared" as const, linkedProfileIds: ["g", "r1"] }] };
+    const out = reconcileHouses(registro, [{ profileId: "casa", owned: true, members: [{ id: "r1", name: "Renzito", avatar: "data:image/png;base64,AAA" }] }], 5);
+    expect(out.profiles.find((p) => p.id === "r1")).toMatchObject({ name: "Renzito", avatar: "data:image/png;base64,AAA", remote: true });
+  });
+
   it("si ya está todo, devuelve el mismo registro (y así no se vuelve a guardar)", () => {
     const registro = { schemaVersion: 3 as const, activeProfileId: "r2", profiles: [perfil("r2", "Rocco"), perfil("g", "Gonzalo", { remote: true }), { ...perfil("casa", "La casa"), kind: "shared" as const, linkedProfileIds: ["g", "r2"], personMap: { r2: "r1" } }] };
     expect(reconcileHouses(registro, [{ profileId: "casa", me: "r1", meLocal: "r2", members: [{ id: "g", name: "Gonzalo" }, { id: "r1", name: "Rocco" }] }])).toBe(registro);

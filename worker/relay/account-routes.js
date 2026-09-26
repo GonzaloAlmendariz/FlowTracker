@@ -154,6 +154,24 @@ const perfilesDelRegistro = (registro) => {
   try { return registro ? (JSON.parse(registro.payload).profiles ?? []) : []; } catch { return []; }
 };
 
+/* La foto viaja como data URL dentro del registro. Un tope evita que una
+   imagen desmedida infle cada bajada de todas las casas. */
+const FOTO_MAX = 200_000;
+const fotoDe = (perfil) => (typeof perfil?.avatar === "string" && perfil.avatar.length <= FOTO_MAX ? perfil.avatar : undefined);
+
+/** Cómo se llama y cómo se ve HOY quien entró a una casa.
+ *
+ *  El nombre se guardaba una sola vez, al aceptar la invitación, con lo que su
+ *  perfil decía en ese momento —casi siempre «Personal», el de fábrica—. Rocco
+ *  se puso nombre y foto después y Casita lo seguía llamando «Personal», sin
+ *  cara (Gonzalo, 2026-09-26). Se lee de SU registro en cada bajada. */
+const integranteActual = async (store, share) => {
+  const suyos = perfilesDelRegistro(await store.registry(share.memberAccountId));
+  const suyo = suyos.find((p) => p.id === share.localProfileId) ?? suyos.find((p) => p.kind === "personal" && !p.remote);
+  const nombre = suyo?.name?.trim();
+  return { name: nombre || share.memberName || "Integrante", ...(fotoDe(suyo) ? { avatar: fotoDe(suyo) } : {}) };
+};
+
 async function bajar(request, env, store) {
   const sesion = await sesionDe(request, store);
   const [documentos, registro, compartidos, propios] = await Promise.all([
@@ -182,9 +200,17 @@ async function bajar(request, env, store) {
     const label = casa?.name;
     salida.push({ profileId: doc.profileId, document: JSON.parse(doc.payload), updatedAt: doc.documentUpdatedAt, revision: doc.revision, sharedFrom: share.ownerEmail, ...(label ? { label } : {}) });
 
-    const miembros = (casa?.linkedProfileIds ?? []).map((id) => ({ id, name: perfilesDueno.find((p) => p.id === id)?.name ?? "Integrante" }));
+    const miembros = (casa?.linkedProfileIds ?? []).map((id) => {
+      const perfil = perfilesDueno.find((p) => p.id === id);
+      return { id, name: perfil?.name ?? "Integrante", ...(fotoDe(perfil) ? { avatar: fotoDe(perfil) } : {}) };
+    });
     for (const otro of (await store.sharesOwnedBy(share.ownerAccountId)).filter((s) => s.profileId === share.profileId && s.houseProfileId)) {
-      if (!miembros.some((m) => m.id === otro.houseProfileId)) miembros.push({ id: otro.houseProfileId, name: otro.memberName ?? "Integrante" });
+      const actual = await integranteActual(store, otro);
+      const ya = miembros.find((m) => m.id === otro.houseProfileId);
+      /* En el registro del dueño ese lugar es un perfil «remoto» con el nombre
+         viejo: manda lo que la persona dice de sí misma. */
+      if (ya) Object.assign(ya, actual);
+      else miembros.push({ id: otro.houseProfileId, ...actual });
     }
     casas.push({ profileId: share.profileId, ...(share.houseProfileId ? { me: share.houseProfileId } : {}), ...(share.localProfileId ? { meLocal: share.localProfileId } : {}), members: miembros });
   }
@@ -194,7 +220,7 @@ async function bajar(request, env, store) {
     if (!share.houseProfileId) continue;
     let casa = casas.find((c) => c.profileId === share.profileId && c.owned);
     if (!casa) { casa = { profileId: share.profileId, owned: true, members: [] }; casas.push(casa); }
-    casa.members.push({ id: share.houseProfileId, name: share.memberName ?? "Integrante", ...(share.memberEmail ? { email: share.memberEmail } : {}) });
+    casa.members.push({ id: share.houseProfileId, ...(await integranteActual(store, share)), ...(share.memberEmail ? { email: share.memberEmail } : {}) });
   }
 
   return jsonResponse(request, env, {
