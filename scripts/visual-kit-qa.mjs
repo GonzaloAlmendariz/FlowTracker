@@ -46,7 +46,9 @@ const record = (id, passed, evidence) => checks.push({ id, passed: Boolean(passe
    en silencio— así que subirlo es parte de publicar uno. */
 /* 97 desde el 2026-09-26: el rediseño de la casa suma cuatro superficies
    (Ciclo, línea del ciclo, Presupuesto y Aportes). */
-record("catalog-size", entryIds.length === 97, { entries: entryIds.length, governedBaseline: 97 });
+/* 100 desde el mismo día: el perfil personal suma el ciclo de Inicio, el
+   reparto y los próximos ciclos de Plan. */
+record("catalog-size", entryIds.length === 100, { entries: entryIds.length, governedBaseline: 100 });
 record("catalog-ids-unique", new Set(entryIds).size === entryIds.length, { unique: new Set(entryIds).size, entries: entryIds.length });
 record("catalog-specimens-exist", specimenIds.every((id) => galleryFamilyIds.includes(id)), {
   specimenIds: [...new Set(specimenIds)],
@@ -99,13 +101,14 @@ record("desktop-shell-primitives-centralized", publicBoundary.includes('from "..
   && !/className="sidebar"|className="topbar page-frame-toolbar"|className="sidebar-head"|className="sidebar-foot"/.test(app)
   && !/className="sidebar"|className="topbar page-frame-toolbar"|className="sidebar-head"|className="sidebar-foot"/.test(gallery), "The full desktop rail and high-text toolbar are exact Kit shell primitives; App supplies routes, current state, identity labels and callbacks only.");
 /* Tras el Revamp: Inicio tiene Resumen · Gasto · Ingreso · Calendario (el
-   viejo «tarjetas» es alias de Resumen) y la deuda vive en Deudas. */
+   viejo «tarjetas» es alias de Resumen) y la deuda vive en Tarjetas (antes
+   «Deudas»; renombrada el 2026-09-26 como la barra). */
 record("home-credit-navigation-canonical", navigation.includes('path: "inicio"')
   && navigation.includes('label: "Inicio"')
   && navigation.includes('{ id: "resumen", label: "Resumen", aliases: ["tarjetas"] }')
   && navigation.includes('{ id: "calendario", label: "Calendario" }')
   && navigation.includes('path: "deudas"')
-  && navigation.includes('label: "Deudas"')
+  && navigation.includes('label: "Tarjetas"')
   && navigation.includes('return "#inicio/resumen"'), "Inicio owns Resumen/Gasto/Ingreso/Calendario with the old Tarjetas id as an alias; Deudas is the canonical debt destination.");
 record("financial-calendar-instrument-centralized", publicBoundary.includes("FinancialCalendarInstrument")
   && catalog.includes('source: "OverviewCalendar.tsx · FinancialCalendarInstrument"')

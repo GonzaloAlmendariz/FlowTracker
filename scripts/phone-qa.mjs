@@ -270,9 +270,9 @@ for (const width of PHONES) {
   }));
   // Este script entra en La casa: su barra es SHARED_BAR (src/navigation.ts),
   // Ciclo · Movimientos · Presupuesto · Aportes (rediseño del 2026-09-26). La
-  // de un perfil personal sería Inicio · Movimientos · Plan · Deudas.
+  // de un perfil personal sería Inicio · Movimientos · Plan · Tarjetas.
   record("phone-bar-four-daily-destinations",
-    ["Ciclo|Movimientos|Presupuesto|Aportes", "Inicio|Movimientos|Plan|Deudas"].includes(barra.enlaces.map((e) => e.nombre).join("|"))
+    ["Ciclo|Movimientos|Presupuesto|Aportes", "Inicio|Movimientos|Plan|Tarjetas"].includes(barra.enlaces.map((e) => e.nombre).join("|"))
       && barra.botones === 0 && barra.abajo && barra.posicion === "fixed",
     barra);
 
@@ -283,15 +283,16 @@ for (const width of PHONES) {
     const cur = node.querySelector('a[aria-current="page"]');
     const otro = [...node.querySelectorAll("a")].find((a) => a !== cur);
     if (!cur || !otro) return { activo: false };
-    /* El indicador es UNA píldora de la barra (`nav::before`) que viaja al
-       activo (2026-09-25): se mide que exista y que su centro caiga dentro
-       del destino activo y fuera de los demás. */
-    const pildora = getComputedStyle(node, "::before");
-    const barra = node.getBoundingClientRect();
-    const matriz = new DOMMatrix(pildora.transform === "none" ? undefined : pildora.transform);
-    const centro = barra.left + parseFloat(pildora.left) + matriz.m41 + parseFloat(pildora.width) / 2;
-    const dentro = (el) => { const r = el.getBoundingClientRect(); return centro > r.left && centro < r.right; };
-    const rasgos = (el) => ({ indicador: pildora.content !== "none" && node.dataset.active !== "none" && dentro(el), trazo: getComputedStyle(el.querySelector("svg") ?? el).strokeWidth });
+    /* Desde el 2026-09-26 el activo ES la píldora: el enlace se ensancha, se
+       pinta y muestra su rótulo; los demás quedan sin fondo y sin rótulo. */
+    const rasgos = (el) => {
+      const fondo = getComputedStyle(el).backgroundColor;
+      const rotulo = el.querySelector(".touch-nav-label");
+      return {
+        indicador: fondo !== "rgba(0, 0, 0, 0)" && fondo !== "transparent" && Boolean(rotulo) && getComputedStyle(rotulo).opacity !== "0",
+        trazo: getComputedStyle(el.querySelector("svg") ?? el).strokeWidth
+      };
+    };
     return { activo: cur.getAttribute("href"), actual: rasgos(cur), otro: rasgos(otro) };
   });
   record("phone-active-destination-by-shape",

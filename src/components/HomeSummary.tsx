@@ -279,6 +279,10 @@ export function HomeSummary({ doc, monthKey, categories, onNavigate, onAdd, outl
     const accMax = Math.max(1, ...accounts.map((a) => a.balanceMinor));
     body = (
       <>
+        {/* Justo bajo el carrusel (y a su lado en escritorio): lo disponible
+            hasta el sueldo y el ciclo entero en una línea. Reemplaza a «Hasta
+            tu próximo sueldo» (2026-09-26). */}
+        {cycleView && <PersonalCycleTop view={cycleView} onRepartir={() => onNavigate("plan", "presupuesto")} />}
         <section className="summary-stats">
           {/* Tres nombres que dicen qué suman. Decía «Tienes · Debes · Neto», y dos
               pantallas más allá «Tienes» y «Patrimonio neto» eran otras cifras
@@ -326,10 +330,6 @@ export function HomeSummary({ doc, monthKey, categories, onNavigate, onAdd, outl
 
   return (
     <div className="domain-view home-summary" id="home-panel" role="tabpanel" aria-label="Inicio · Resumen">
-      {/* Arriba de todo, y sólo en la vista de todas las cuentas: la línea del
-          ciclo, lo disponible hasta el sueldo y el saldo proyectado. Reemplaza
-          a «Hasta tu próximo sueldo» (2026-09-26). */}
-      {cycleView && !card && !acct && <PersonalCycleTop view={cycleView} onRepartir={() => onNavigate("plan", "presupuesto")} />}
       <div className="home-summary-grid">
         <div className="home-summary-viewer">
           <CardCarousel doc={doc} onAdd={onAdd} bare onActiveChange={setKey}

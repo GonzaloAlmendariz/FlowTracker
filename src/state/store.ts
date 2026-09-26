@@ -41,7 +41,7 @@ import { backfillDocument, bootstrap, freshProfileDocument } from "../data/migra
 import { LocalStorageAdapter, Repository, type StorageAdapter } from "../data/repository";
 import { validateAccountHolders, validateDocumentIntegrity, validateMovement, validateProfileAccountHolders, type MovementInput } from "../data/validate";
 import { availableReal, cardCurrencies, cardDebt, goalReserved, householdCommonAccountId, householdContributionCashEvents, loanBalance, normalizeForMatch, type KnownCashEvent } from "../data/selectors";
-import { financialMonthKeyOf, isValidISODate, todayISO } from "../data/dates";
+import { addDays, financialMonthKeyOf, isValidISODate, todayISO } from "../data/dates";
 import type { Minor } from "../data/money";
 import { mergeDocuments } from "../sync/merge";
 
@@ -243,6 +243,29 @@ export class FlowStore {
         return row ? { ...event, amountMinor: row.toDepositMinor } : event;
       })
       .filter((event) => event.amountMinor > 0);
+  }
+
+  /** Tu parte de la casa en los próximos ciclos de la casa, con lo que sea
+   *  cuota (la lavadora) aparte. Sólo lectura: lo usa Plan › Próximos. */
+  householdShareByCycle(fromDate: string, count: number, currency = "PEN"): { cycle: string; shareMinor: Minor; cuotasMinor: Minor }[] {
+    const registry = this.snapshot.registry;
+    const active = registry.profiles.find((profile) => profile.id === registry.activeProfileId);
+    if (active?.kind !== "personal") return [];
+    const shared = registry.profiles.find((profile) => profile.kind === "shared" && (profile.linkedProfileIds ?? []).includes(active.id));
+    const sharedDoc = shared ? this.repo.loadProfile(shared.id) : null;
+    if (!shared || !sharedDoc) return [];
+    const members = shared.linkedProfileIds ?? [];
+    const startDay = sharedDoc.preferences.startDayOfMonth ?? 1;
+    const out: { cycle: string; shareMinor: Minor; cuotasMinor: Minor }[] = [];
+    let cycle = financialMonthKeyOf(fromDate, startDay);
+    for (let step = 0; step < count; step += 1) {
+      const view = houseCycle(sharedDoc, cycle, members, fromDate, currency);
+      const mine = view.members.find((member) => member.profileId === active.id);
+      const cuotas = view.partidas.filter((partida) => partida.kind === "cuota" && partida.included).reduce((total, partida) => total + partida.plannedMinor, 0);
+      out.push({ cycle, shareMinor: mine?.shareMinor ?? 0, cuotasMinor: cuotas });
+      cycle = financialMonthKeyOf(addDays(view.range.endDate, 1), startDay);
+    }
+    return out;
   }
 
   householdCategories(sharedProfileId: string): Category[] {
