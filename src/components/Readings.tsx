@@ -599,15 +599,22 @@ export function AccountReadings({ ctx }: { ctx: ReadingContext }) {
 
 export function CalendarReadings({ ctx, extraEvents = [] }: { ctx: ReadingContext; extraEvents?: KnownCashEvent[] }) {
   const m = money(ctx);
-  const forecast = knownCashForecast(ctx.doc, ctx.today, 30, ctx.cur, extraEvents);
+  /* Hasta el fin del CICLO, no 30 días (Gonzalo, 2026-09-26: «debería ser
+     siempre por ciclo mensual»). Con 30 días entraba el sueldo siguiente y el
+     saldo del Calendario no coincidía con el de «Tu ciclo» en Inicio. */
+  const startDay = ctx.doc.preferences.startDayOfMonth ?? 1;
+  const cycleEnd = financialMonthRange(financialMonthKeyOf(ctx.today, startDay), startDay).endDate;
+  const horizon = Math.max(0, Math.round((Date.parse(`${cycleEnd}T12:00:00`) - Date.parse(`${ctx.today}T12:00:00`)) / 86400000));
+  const forecast = knownCashForecast(ctx.doc, ctx.today, horizon, ctx.cur, extraEvents);
+  const until = dayMonthLabel(cycleEnd);
   const closing = forecast.points.at(-1)?.balanceMinor ?? forecast.openingBalanceMinor;
   const outflows = forecast.events.filter((e) => e.kind !== "income");
   const outMinor = outflows.reduce((s, e) => s + e.amountMinor, 0);
   const labels = forecast.points.map((p, i) => (i === 0 ? "Hoy" : dayMonthLabel(p.date)));
   return (
     <div className="readings">
-      <Group ctx={ctx} title="Próximos 30 días">
-        <ChartPanel title="Saldo proyectado a 30 días" conclusion={`Saldo actual: ${m(forecast.openingBalanceMinor)}. Con los pagos y cobros programados, el saldo proyectado a 30 días es ${m(closing)}.`}
+      <Group ctx={ctx} title={`Hasta el fin del ciclo · ${until}`}>
+        <ChartPanel title="Saldo proyectado al fin del ciclo" conclusion={`Saldo actual: ${m(forecast.openingBalanceMinor)}. Con los pagos y cobros programados, al ${until} quedarían ${m(closing)}.`}
           note="Sólo lo que tiene fecha: gastos e ingresos fijos con cuenta, estados de tarjeta cerrados, cuotas de préstamo y tu abono acordado a la casa. Lo ya registrado no se cuenta dos veces; lo atrasado sin confirmar entra hoy. No inventa compras.">
           <KnownCashForecastChart unit={ctx.unit} values={forecast.points.map((p) => p.balanceMinor / 100)} labels={labels} />
           {forecast.events.length > 0 && (
@@ -624,7 +631,7 @@ export function CalendarReadings({ ctx, extraEvents = [] }: { ctx: ReadingContex
             </ul>
           )}
         </ChartPanel>
-        <ChartPanel title="Pagos programados por día" conclusion={outflows.length ? `Hay ${outflows.length} ${outflows.length === 1 ? "pago programado" : "pagos programados"} por ${m(outMinor)} en los próximos 30 días.` : "No hay pagos con fecha en los próximos 30 días."}>
+        <ChartPanel title="Pagos programados por día" conclusion={outflows.length ? `Hay ${outflows.length} ${outflows.length === 1 ? "pago programado" : "pagos programados"} por ${m(outMinor)} hasta el ${until.replace(/\.$/, "")}.` : `No hay pagos con fecha hasta el ${until.replace(/\.$/, "")}.`}>
           <UpcomingOutflowChart unit={ctx.unit} values={forecast.points.map((p) => p.outflowMinor / 100)} labels={labels} />
         </ChartPanel>
       </Group>
