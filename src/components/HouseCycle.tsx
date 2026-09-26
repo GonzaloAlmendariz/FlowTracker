@@ -816,6 +816,7 @@ export function HouseAccount({ doc, view, members, onMove, onAddAccount, onOpenA
             <span className="house-bar is-thick"><i style={{ width: `${pct(outMinor, scale)}%`, background: "var(--color-data-outflow)" }} /></span>
             <b>{m(outMinor)}</b>
           </span>
+          <span className={`house-account-net ${inMinor - outMinor >= 0 ? "is-in" : "is-out"}`}><span>Neto del ciclo</span><b>{inMinor - outMinor >= 0 ? "+" : "−"}{m(Math.abs(inMinor - outMinor))}</b></span>
         </div>
         <span className="house-legend">
           <span><i style={{ background: "var(--color-data-income)" }} />Entró en el ciclo</span>

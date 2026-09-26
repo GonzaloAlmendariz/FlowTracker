@@ -69,6 +69,8 @@ export function Overview({ tab, doc, monthKey, transactions, categories, totals,
       <div className="house-account-flow">
         <span className="house-account-flow-row"><span>Entró</span><span className="house-bar is-thick"><i style={{ width: `${pctOf(totals.income, flowScale)}%`, background: "var(--color-data-income)" }} /></span><b>{currency.format(totals.income)}</b></span>
         <span className="house-account-flow-row"><span>Salió</span><span className="house-bar is-thick"><i style={{ width: `${pctOf(totals.expense, flowScale)}%`, background: "var(--color-data-outflow)" }} /></span><b>{currency.format(totals.expense)}</b></span>
+        {/* El neto (Gonzalo, 2026-09-26: «falta el neto»): lo que quedó del ciclo. */}
+        <span className={`house-account-net ${totals.income - totals.expense >= 0 ? "is-in" : "is-out"}`}><span>Neto</span><b>{totals.income - totals.expense >= 0 ? "+" : "−"}{currency.format(Math.abs(totals.income - totals.expense))}</b></span>
       </div>
       {totals.expense > 0 && (
         <>
