@@ -14,7 +14,7 @@
 import { useId, useState, type CSSProperties, type ReactNode } from "react";
 import type { ProfileDocument } from "../data/model";
 import { formatMoney, parseMoneyToMinor } from "../data/money";
-import { dayMonthLabel, financialMonthLabel } from "../data/format";
+import { dayMonthLabel, financialMonthLabel, monthLabelLong } from "../data/format";
 import { financialMonthKeyOf, financialMonthRange, todayISO } from "../data/dates";
 import type { CuotaCycle, CycleEvent, HouseCycle, Partida } from "../data/houseCycle";
 import { displayCategories, displayTransactions } from "../state/display";
@@ -858,6 +858,56 @@ export function HouseAccount({ doc, view, members, onMove, onAddAccount, onOpenA
       )}
 
       <div className="house-budget-tools"><button type="button" className="text-button" onClick={onAddAccount} aria-haspopup="dialog">Agregar otra cuenta</button></div>
+    </div>
+  );
+}
+
+/* La caja, abierta (Gonzalo, 2026-09-26: «no sé si soy yo pero no entiendo
+ * esto»). La hoja genérica de una cuenta mostraba cada gasto dos veces —la
+ * pierna que entra y la que sale—, decía «Cuenta archivada» donde iba quién
+ * pagó (esa cuenta vive en SU libro, no en el de la casa), un aviso rojo de
+ * fechas y los botones de mover y archivar. La caja no es una cuenta: es por
+ * dónde pasa lo que cada uno pone de su bolsillo. Así que dice eso: cuánto
+ * puso cada uno para este abono, y la lista de lo que pagó, una vez cada cosa. */
+export function HouseCajaDetail({ doc, cajaId, view, members }: { doc: ProfileDocument; cajaId: string; view: HouseCycle; members: HouseMember[] }) {
+  const m = (minor: number) => money(minor, view.currency);
+  const categories = new Map(doc.categories.map((category) => [category.id, category]));
+  const paid = doc.movements
+    .filter((movement): movement is Extract<ProfileDocument["movements"][number], { kind: "expense" }> => movement.deletedAt == null && movement.kind === "expense" && movement.accountId === cajaId)
+    .sort((a, b) => b.date.localeCompare(a.date));
+  const due = view.members.map((row) => row.dueOn).filter((date): date is string => Boolean(date)).sort()[0];
+  return (
+    <div className="house-detail house-caja">
+      <div className="house-tiles">
+        {view.members.map((row) => {
+          const member = memberOf(members, row.profileId);
+          return (
+            <div key={row.profileId} className="house-tile" style={personStyle(member?.tone)}>
+              <span className="house-eyebrow"><PersonDot member={member} small /> {member?.name ?? "Integrante"}</span>
+              <strong>{m(row.advancedMinor)}</strong>
+              <small>de su bolsillo{due ? ` · se descuenta del abono del ${dayMonthLabel(due)}` : ""}</small>
+            </div>
+          );
+        })}
+      </div>
+      <p className="house-quiet">Cada gasto pagado de su bolsillo entra y sale de la caja a la vez: por eso su saldo es siempre {m(0)}.</p>
+      {paid.length ? (
+        <ul className="house-card house-list">
+          {paid.map((movement) => {
+            const who = memberOf(members, movement.paidBy);
+            const category = categories.get(movement.categoryId);
+            return (
+              <li key={movement.id} className="house-row is-static" style={personStyle(who?.tone)}>
+                {who ? <PersonDot member={who} /> : <span className="house-glyph" aria-hidden="true">{category?.emoji ?? "•"}</span>}
+                <span className="house-row-name">{movement.note?.trim() || category?.name || "Gasto de la casa"}<small>{[dayMonthLabel(movement.date), who ? `pagó ${who.name}` : null, category?.name,
+                  // Repartido en cuotas: cuenta en esos ciclos, no en éste.
+                  movement.householdSpread && movement.householdSpread.count > 1 ? `${movement.householdSpread.count} cuotas de ${m(Math.round(movement.amountMinor / movement.householdSpread.count))} desde ${monthLabelLong(movement.householdSpread.startCycle).split(" ")[0]}` : null].filter(Boolean).join(" · ")}</small></span>
+                <span className="house-row-figure"><strong>{m(movement.refundOf ? -movement.amountMinor : movement.amountMinor)}</strong></span>
+              </li>
+            );
+          })}
+        </ul>
+      ) : <p className="house-quiet">Nadie ha pagado nada de su bolsillo todavía.</p>}
     </div>
   );
 }
