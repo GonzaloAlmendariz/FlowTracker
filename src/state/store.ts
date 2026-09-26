@@ -1762,6 +1762,8 @@ export class FlowStore {
       paymentMedium: rule.paymentMedium,
       accountId: rule.accountId,
       cardId: rule.cardId,
+      // Un cargo en dólares a una tarjeta bimoneda perdía su moneda al crearse.
+      cardCurrency: rule.cardCurrency,
       behavior: rule.behavior,
       time: rule.time,
       autoPost: rule.autoPost,
