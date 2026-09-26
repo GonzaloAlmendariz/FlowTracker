@@ -1405,7 +1405,12 @@ export const householdCyclePlan = (
      partida (abajo), así que ninguna regla ni ningún «fuera del plan» la
      vuelve a contar. */
   for (const [id, peso] of pesoDelCiclo) if (peso.spread) reclamados.add(id);
-  const reglasDeGasto = (doc.recurringRules ?? []).filter(isLive).filter((rule) => rule.type === "expense");
+  /* Una partida APAGADA en el ciclo no reclama gastos (Gonzalo, 2026-09-26):
+     «Internet», que este ciclo no entra, se quedaba con el balón de gas por
+     compartir categoría, y el gas desaparecía del total y de toda lista. Lo
+     que ninguna partida encendida reclama cae en «Gastos variables». */
+  const apagadas = new Set(saved.filter((line) => !line.included && line.ruleId).map((line) => line.ruleId!));
+  const reglasDeGasto = (doc.recurringRules ?? []).filter(isLive).filter((rule) => rule.type === "expense" && !apagadas.has(rule.id));
   // Primero los gastos fijos CON fecha: reclaman lo registrado contra ellos.
   /* Un gasto fijo es el que tiene día, o el que se declaró fijo y aún espera su
      día. Lo demás sin día es presupuesto que se va gastando. */
@@ -1417,8 +1422,23 @@ export const householdCyclePlan = (
        monto, lo reclama el gasto de SU categoría en el ciclo más parecido a lo
        previsto. Uno solo: un recibo es un pago por ciclo. */
     if (!suyos.length && rule.categoryId) {
+      /* Y sólo si el gasto se LLAMA como el recibo (Gonzalo, 2026-09-26: «¿por
+         qué gas e internet están en lo mismo? Yo puedo quitar internet y seguir
+         gastando en gas»). Compartir categoría no basta: el balón de gas caía
+         como el pago del internet por ser el más parecido de su categoría. */
+      const nombre = (texto: string | undefined) => (texto ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("es-PE").trim();
+      const recibo = nombre(rule.label);
+      /* …o si su monto se parece de verdad a lo previsto: un recibo que varía
+         varía poco («la luz no viene igual»), no un 33 % como el gas frente al
+         internet. */
+      const seLlamaAsi = (m: ExpenseMovement) => {
+        const nota = nombre(m.note);
+        const porNombre = Boolean(recibo) && Boolean(nota) && (nota.includes(recibo) || recibo.includes(nota));
+        const porMonto = rule.amountMinor > 0 && Math.abs(m.amountMinor - rule.amountMinor) <= rule.amountMinor * 0.2;
+        return porNombre || porMonto;
+      };
       const candidatos = liveMovements(doc).filter((m): m is ExpenseMovement => m.kind === "expense" && !reclamados.has(m.id)
-        && !m.householdSpread && m.categoryId === rule.categoryId && isWithinRange(m.date, range) && movementCurrency(doc, m) === currency);
+        && !m.householdSpread && m.categoryId === rule.categoryId && isWithinRange(m.date, range) && movementCurrency(doc, m) === currency && seLlamaAsi(m));
       const cercano = candidatos.sort((x, y) => Math.abs(x.amountMinor - rule.amountMinor) - Math.abs(y.amountMinor - rule.amountMinor))[0];
       if (cercano) suyos = [cercano];
     }

@@ -136,9 +136,8 @@ record("cycle-is-named-by-its-range", /^Ciclo:/.test(etiqueta.aria) && /–/.tes
 // 2 · El gasto del día 2 del ciclo cuenta en ESTE ciclo. Con el mes calendario
 //     caería fuera la mitad de los días del año.
 await go(page, "#casa/resumen");
-/* Ciclo agrupa por tipo (Presupuesto, Gastos fijos, Cuotas, Otros gastos
-   del ciclo); lo gastado es la suma de lo gastado en cada fila. Esta semilla
-   no tiene partidas: los dos gastos caen en «Otros gastos del ciclo». */
+/* Ciclo agrupa por tipo (Presupuesto, Gastos fijos, Cuotas, Gastos variables); lo gastado es la suma de lo gastado en cada fila. Esta semilla
+   no tiene partidas: los dos gastos caen en «Gastos variables». */
 const gastado = await page.evaluate(() => [...document.querySelectorAll(".house-cycle .house-section .house-row")].map((row) => ({
   kind: row.dataset.kind ?? "",
   cifra: row.querySelector(".house-row-figure strong")?.textContent ?? "",

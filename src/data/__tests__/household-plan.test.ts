@@ -316,4 +316,31 @@ describe("un recibo con fecha y monto variable", () => {
     expect(plan.lines.find((line) => line.ruleId === "r-luz")?.actualMinor).toBe(21400);
     expect(plan.unplanned.map((row) => row.movementId)).toEqual(["g-2"]);
   });
+
+  /* Encendida o no, un recibo no se queda con otro gasto de su categoría que
+     no se le parece: el gas (S/ 60) no es el internet (S/ 89). */
+  it("no toma como recibo un gasto de su categoría que ni se llama así ni se le parece", () => {
+    const doc = casa({
+      recurringRules: [{ ...regla("r-net", "Internet", 8900, 20), amountVaries: true }],
+      movements: [{ ...gasto("gas", 6000, "2026-09-25"), note: "Balón de gas" }, { ...gasto("net", 9100, "2026-09-20"), note: "Pago internet" }]
+    } as Partial<ProfileDocument>);
+    const plan = householdCyclePlan(doc, "2026-09");
+    expect(plan.lines.find((line) => line.ruleId === "r-net")?.actualMinor ?? 0).toBe(9100);
+    expect(plan.unplanned.map((row) => row.movementId)).toEqual(["gas"]);
+  });
+
+  /* Una partida apagada no se queda con un gasto de su categoría (2026-09-26):
+     «Internet» no entraba en el ciclo y aun así reclamaba el balón de gas, que
+     desaparecía del total. Ahora el gas es un gasto fuera del plan. */
+  it("una partida apagada no reclama el gasto de su categoría", () => {
+    const doc = casa({
+      recurringRules: [{ ...regla("r-net", "Internet", 8900, 20), amountVaries: true }],
+      householdPlan: [linea({ ruleId: "r-net", label: "Internet", plannedMinor: 8900, included: false })],
+      movements: [gasto("gas", 6000, "2026-09-25")]
+    } as Partial<ProfileDocument>);
+    const plan = householdCyclePlan(doc, "2026-09");
+    expect(plan.lines.find((line) => line.ruleId === "r-net")?.actualMinor).toBe(0);
+    expect(plan.unplanned.map((row) => row.movementId)).toEqual(["gas"]);
+    expect(plan.unplannedMinor).toBe(6000);
+  });
 });
