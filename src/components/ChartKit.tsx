@@ -214,7 +214,7 @@ function EmptyChart({ message, title = "Sin datos en este periodo." }: { message
    el libro real de Gonzalo, «Saldo mínimo» dibujaba doce meses de S/ 0.00:
    once anteriores a que existiera ninguna cuenta y uno cuyo mínimo salía de
    los días previos al ancla. Un hueco se lee como hueco. */
-export function AreaChart({ values, labels, color = "var(--color-accent-primary)", label = "Serie", unit = "S/", curve = "smooth", description }: { values: Array<number | null>; labels?: string[]; color?: string; label?: string; unit?: string; curve?: "smooth" | "step"; description?: string }) {
+function AreaChartFull({ values, labels, color = "var(--color-accent-primary)", label = "Serie", unit = "S/", curve = "smooth", description }: { values: Array<number | null>; labels?: string[]; color?: string; label?: string; unit?: string; curve?: "smooth" | "step"; description?: string }) {
   const data = values.map((v, i) => ({ x: labels?.[i] ?? String(i + 1), value: v }));
   const numeric = values.filter((v): v is number => v != null);
   const gid = `ag-${useId().replaceAll(":", "")}`;
@@ -258,6 +258,49 @@ export function AreaChart({ values, labels, color = "var(--color-accent-primary)
 }
 
 // ——— Bars (highlightable) ———
+/* Con dos puntos o menos una serie no es un gráfico (Gonzalo, 2026-09-26:
+ * «Ingresos frente a gastos» por semana era UNA barra en un lienzo de 220 px,
+ * y «Habituales y extraordinarios», dos). Se dice como lista: cada periodo con
+ * sus cifras y una barra proporcional, en los colores de la serie. Desde el
+ * tercer punto vuelve el gráfico, que ahí sí muestra una forma. */
+const FEW_POINTS = 2;
+type CompactSerie = { label: string; color: string; values: Array<number | null> };
+function CompactSeries({ labels, series, unit, stacked = false, caption }: { labels: string[]; series: CompactSerie[]; unit: string; stacked?: boolean; caption: string }) {
+  const rows = labels.map((label, index) => ({ label, values: series.map((serie) => serie.values[index] ?? null) }))
+    .filter((row) => row.values.some((value) => value != null));
+  const top = Math.max(1, ...rows.map((row) => stacked ? row.values.reduce<number>((sum, value) => sum + Math.max(0, value ?? 0), 0) : Math.max(...row.values.map((value) => Math.abs(value ?? 0)))));
+  // «%» y «meses» van detrás de la cifra, no delante como la moneda.
+  const fmt = (value: number | null) => value == null ? "Sin dato"
+    : unit === "%" ? `${fmtValue(value)}%` : unit === "meses" ? `${fmtValue(value)} meses` : fmtSerie(value, unit);
+  return (
+    <Frame label={`${caption}. ${rows.length} ${rows.length === 1 ? "periodo" : "periodos"}.`}>
+      <ol className="compact-series" aria-hidden="true">
+        {rows.map((row) => (
+          <li key={row.label}>
+            <span className="compact-series-label">{axisLabel(row.label)}</span>
+            {stacked ? (
+              <>
+                <span className="compact-series-stack">
+                  {row.values.map((value, index) => value != null && value > 0 && <i key={index} style={{ width: `${(value / top) * 100}%`, background: series[index].color }} />)}
+                </span>
+                <span className="compact-series-values">{row.values.map((value, index) => <span key={index}><i style={{ background: series[index].color }} />{series[index].label} <b>{fmt(value)}</b></span>)}</span>
+              </>
+            ) : row.values.map((value, index) => (
+              <span key={index} className="compact-series-row">
+                {series.length > 1 && <span className="compact-series-name"><i style={{ background: series[index].color }} />{series[index].label}</span>}
+                <span className="compact-series-bar"><i style={{ width: `${(Math.abs(value ?? 0) / top) * 100}%`, background: series[index].color }} /></span>
+                <b>{fmt(value)}</b>
+              </span>
+            ))}
+          </li>
+        ))}
+      </ol>
+      <SrTable caption={caption} cols={["Periodo", ...series.map((serie) => serie.label)]} rows={rows.map((row) => [row.label, ...row.values.map(fmt)])} />
+    </Frame>
+  );
+}
+const observedCount = (...lists: Array<Array<number | null>>) => (lists[0] ?? []).filter((_, index) => lists.some((list) => list[index] != null)).length;
+
 export function BarChart({ values, labels, highlight, color = "var(--color-accent-primary)", label = "Barras", unit = "S/", emptyMessage }: { values: Array<number | null>; labels?: string[]; highlight?: number; color?: string; label?: string; unit?: string; emptyMessage?: string }) {
   const data = values.map((v, i) => ({ x: labels?.[i] ?? String(i + 1), value: v }));
   const numeric = values.filter((v): v is number => v != null);
@@ -279,6 +322,7 @@ export function BarChart({ values, labels, highlight, color = "var(--color-accen
       </Frame>
     );
   }
+  if (observedCount(values) <= FEW_POINTS) return <CompactSeries labels={data.map((d) => d.x)} series={[{ label, color, values }]} unit={unit} caption={label} />;
   return (
     <Frame label={`${label}. Máximo ${unit} ${fmtValue(Math.max(...numeric))}.`}>
       <ResponsiveContainer width="100%" height={CHART_GEOMETRY.height}>
@@ -323,6 +367,7 @@ export function BarDuo({ a, b, labels, aLabel = "Usado", bLabel = "Presupuesto",
      primitivo no. */
   const sinNadaQueComparar = !data.length || [...a, ...b].every((value) => !Number.isFinite(value) || value === 0);
   if (sinNadaQueComparar) return <Frame label={`${aLabel} vs ${bLabel}. Sin datos.`}><EmptyChart message={emptyMessage} /></Frame>;
+  if (observedCount(a, b) <= FEW_POINTS) return <CompactSeries labels={data.map((row) => row.x)} series={[{ label: aLabel, color: aColor, values: a }, { label: bLabel, color: bColor, values: b }]} unit={unit} caption={`${aLabel} vs ${bLabel}`} />;
   return (
     <Frame label={`${aLabel} vs ${bLabel} por grupo.`} legend={<SeriesLegend aLabel={aLabel} bLabel={bLabel} aClass={`${aClass} is-bar`} bClass={`${bClass} is-bar`} aVisible={aVisible} bVisible={bVisible} onToggleA={() => setAVisible((visible) => !visible)} onToggleB={() => setBVisible((visible) => !visible)} />}>
       <ResponsiveContainer width="100%" height={CHART_GEOMETRY.height}>
@@ -354,6 +399,7 @@ export function StackedBarDuo({ a, b, labels, aLabel = "Fijo", bLabel = "Variabl
   const axis = financialAxis(totals);
   const animate = useChartMotion();
   if (!data.length) return <Frame label={`${aLabel} y ${bLabel}. Sin datos.`}><EmptyChart message="Registra gastos para comparar su estructura." /></Frame>;
+  if (observedCount(a, b) <= FEW_POINTS) return <CompactSeries labels={data.map((row) => row.x)} series={[{ label: aLabel, color: aColor, values: a }, { label: bLabel, color: bColor, values: b }]} unit={unit} caption={`${aLabel} y ${bLabel}`} stacked />;
   return (
     <Frame label={`${aLabel} y ${bLabel} apilados por periodo.`} legend={<SeriesLegend aLabel={aLabel} bLabel={bLabel} aClass={`${aClass} is-bar`} bClass={`${bClass} is-bar`} aVisible={aVisible} bVisible={bVisible} onToggleA={() => setAVisible((visible) => !visible)} onToggleB={() => setBVisible((visible) => !visible)} />}>
       <ResponsiveContainer width="100%" height={CHART_GEOMETRY.height}>
@@ -498,7 +544,7 @@ export function BalanceTrajectoryChart({
 }
 
 // ——— Personal balance sheet through time ———
-export function NetWorthHistoryChart({
+function NetWorthHistoryChartFull({
   holdings,
   debt,
   netWorth,
@@ -620,7 +666,7 @@ export function GoalFundingHistoryChart({ contributions, releases, reserved, lab
 }
 
 // ——— Spendable balance expressed as months of recent spending ———
-export function CoverageHistoryChart({ values, labels }: { values: Array<number | null>; labels?: string[] }) {
+function CoverageHistoryChartFull({ values, labels }: { values: Array<number | null>; labels?: string[] }) {
   const data = values.map((value, index) => ({ x: labels?.[index] ?? String(index + 1), value }));
   const numeric = values.filter((value): value is number => value != null);
   const animate = useChartMotion();
@@ -780,7 +826,7 @@ export function CategoryConcentrationChart({ shares, cumulative, labels, amountL
 }
 
 // ——— Recorded fixed commitments expressed as a share of recorded income ———
-export function CommitmentBurdenChart({ values, labels, fixedLabels, incomeLabels }: { values: Array<number | null>; labels?: string[]; fixedLabels?: string[]; incomeLabels?: string[] }) {
+function CommitmentBurdenChartFull({ values, labels, fixedLabels, incomeLabels }: { values: Array<number | null>; labels?: string[]; fixedLabels?: string[]; incomeLabels?: string[] }) {
   const data = values.map((value, index) => ({ x: labels?.[index] ?? String(index + 1), value }));
   const numeric = values.filter((value): value is number => value != null);
   const upper = Math.max(100, Math.ceil(Math.max(...numeric, 0) / 25) * 25);
@@ -803,7 +849,7 @@ export function CommitmentBurdenChart({ values, labels, fixedLabels, incomeLabel
 }
 
 // ——— Monthly money left after recorded expense ———
-export function MarginHistoryChart({ values, labels, incomeLabels, expenseLabels, unit = "S/" }: { values: Array<number | null>; labels?: string[]; incomeLabels?: string[]; expenseLabels?: string[]; unit?: string }) {
+function MarginHistoryChartFull({ values, labels, incomeLabels, expenseLabels, unit = "S/" }: { values: Array<number | null>; labels?: string[]; incomeLabels?: string[]; expenseLabels?: string[]; unit?: string }) {
   const data = values.map((value, index) => ({ x: labels?.[index] ?? String(index + 1), value }));
   const numeric = values.filter((value): value is number => value != null);
   const animate = useChartMotion();
@@ -831,7 +877,7 @@ export function MarginHistoryChart({ values, labels, incomeLabels, expenseLabels
 }
 
 // ——— Margin as a percentage of recorded income, without prescribing a target ———
-export function MarginRateChart({ values, labels }: { values: Array<number | null>; labels?: string[] }) {
+function MarginRateChartFull({ values, labels }: { values: Array<number | null>; labels?: string[] }) {
   const data = values.map((value, index) => ({ x: labels?.[index] ?? String(index + 1), value }));
   const numeric = values.filter((value): value is number => value != null);
   const animate = useChartMotion();
@@ -1064,4 +1110,42 @@ export function TopPurchasesChart({ items, threshold, unit = "S/" }: { items: To
       <SrTable caption="Compras de mayor monto" cols={["Compra", "Categoría", "Fecha", "Monto"]} rows={items.map((item) => [item.label, item.category, item.dateLabel, `${unit} ${fmtValue(item.amount)}`])} />
     </Frame>
   );
+}
+
+/** Con 1–2 puntos, lista; desde el tercero, el área (2026-09-26). */
+export function AreaChart(props: Parameters<typeof AreaChartFull>[0]) {
+  if (observedCount(props.values) > 0 && observedCount(props.values) <= FEW_POINTS)
+    return <CompactSeries labels={props.values.map((_, i) => props.labels?.[i] ?? String(i + 1))} series={[{ label: props.label ?? "Serie", color: props.color ?? "var(--color-accent-primary)", values: props.values }]} unit={props.unit ?? "S/"} caption={props.description ?? props.label ?? "Serie"} />;
+  return <AreaChartFull {...props} />;
+}
+
+export function MarginHistoryChart(props: Parameters<typeof MarginHistoryChartFull>[0]) {
+  if (observedCount(props.values) > 0 && observedCount(props.values) <= FEW_POINTS)
+    return <CompactSeries labels={props.values.map((_, i) => props.labels?.[i] ?? String(i + 1))} series={[{ label: "Margen", color: "var(--color-data-inicio)", values: props.values }]} unit={props.unit ?? "S/"} caption="Margen por ciclo" />;
+  return <MarginHistoryChartFull {...props} />;
+}
+
+export function MarginRateChart(props: Parameters<typeof MarginRateChartFull>[0]) {
+  if (observedCount(props.values) > 0 && observedCount(props.values) <= FEW_POINTS)
+    return <CompactSeries labels={props.values.map((_, i) => props.labels?.[i] ?? String(i + 1))} series={[{ label: "Margen sobre el ingreso", color: "var(--color-data-inicio)", values: props.values }]} unit="%" caption="Margen sobre el ingreso" />;
+  return <MarginRateChartFull {...props} />;
+}
+
+export function NetWorthHistoryChart(props: Parameters<typeof NetWorthHistoryChartFull>[0]) {
+  if (observedCount(props.netWorth) > 0 && observedCount(props.netWorth) <= FEW_POINTS)
+    return <CompactSeries labels={props.netWorth.map((_, i) => props.labels?.[i] ?? String(i + 1))} unit={props.unit ?? "S/"} caption="Patrimonio neto"
+      series={[{ label: "Tienes", color: "var(--color-data-income)", values: props.holdings }, { label: "Debes", color: "var(--color-data-outflow)", values: props.debt }, { label: "Neto", color: "var(--color-data-inicio)", values: props.netWorth }]} />;
+  return <NetWorthHistoryChartFull {...props} />;
+}
+
+export function CoverageHistoryChart(props: Parameters<typeof CoverageHistoryChartFull>[0]) {
+  if (observedCount(props.values) > 0 && observedCount(props.values) <= FEW_POINTS)
+    return <CompactSeries labels={props.values.map((_, i) => props.labels?.[i] ?? String(i + 1))} series={[{ label: "Meses cubiertos", color: "var(--color-data-inicio)", values: props.values }]} unit="meses" caption="Meses de gasto cubiertos" />;
+  return <CoverageHistoryChartFull {...props} />;
+}
+
+export function CommitmentBurdenChart(props: Parameters<typeof CommitmentBurdenChartFull>[0]) {
+  if (observedCount(props.values) > 0 && observedCount(props.values) <= FEW_POINTS)
+    return <CompactSeries labels={props.values.map((_, i) => props.labels?.[i] ?? String(i + 1))} series={[{ label: "Fijos sobre ingresos", color: "var(--color-data-leisure)", values: props.values }]} unit="%" caption="Gastos fijos frente a ingresos" />;
+  return <CommitmentBurdenChartFull {...props} />;
 }
