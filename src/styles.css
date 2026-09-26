@@ -7516,3 +7516,4 @@ button.house-card:active { transform: scale(0.995); }
 .house-account-empty strong { font: 650 var(--text-section) var(--font-display); }
 .house-account-empty span:not(.house-glyph) { color: var(--color-ink-muted); font-size: var(--text-note); max-width: 32ch; }
 .house-account-empty .button-primary { margin-top: var(--space-2); }
+.house-caja .house-row-figure { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; } .house-caja .house-row-figure small { font: 500 var(--text-micro) var(--font-body); color: var(--color-ink-muted); white-space: nowrap; } .house-caja .house-tile small { font-size: var(--text-foot); color: var(--color-ink-muted); }

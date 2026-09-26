@@ -4,7 +4,7 @@ import { changeSentence, monthEnds, TrendArea } from "./HomeSummary";
 import { cycleName, NetWorthReading, type ReadingContext } from "./Readings";
 import { cardTone } from "./CardCarousel";
 import { CardsOverview } from "./CardsOverview";
-import { HouseAccount } from "./HouseCycle";
+import { HouseAccount, HouseCajaDetail } from "./HouseCycle";
 import type { HouseMember } from "./HouseholdHome";
 import { houseCycle } from "../data/houseCycle";
 import type { RouteId } from "../navigation";
@@ -289,7 +289,9 @@ export function AccountsView({ doc, profile, profiles = [], household, tab = "re
         {openAccount && accountScreen?.step === "editar" && (
           <AccountEditForm key={openAccount.id} account={openAccount} onDone={() => setAccountScreen({ id: openAccount.id, step: "detalle" })} />
         )}
-        {openAccount && accountScreen?.step !== "editar" && (
+        {openAccount && accountScreen?.step !== "editar" && isShared && houseMembers && doc.accounts.find((account) => account.id === openAccount.id)?.liquidity === "caja" ? (
+          <HouseCajaDetail doc={doc} cajaId={openAccount.id} view={houseCycle(doc, currentCycle, houseMembers.map((member) => member.id))} members={houseMembers} />
+        ) : openAccount && accountScreen?.step !== "editar" && (
           <AccountDetail doc={doc} account={openAccount} activity={activity} confirming={accountScreen?.step === "retirar"}
             canMove={accounts.length >= 2}
             onMove={() => { closeAccount(); setMoving(true); }}
