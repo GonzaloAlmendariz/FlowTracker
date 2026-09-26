@@ -164,6 +164,7 @@ export default function App() {
   const tabMemory = useRef<Partial<Record<RouteId, string>>>({ [initialLocation.route]: initialLocation.subTab });
   const [dialogOpen, setDialogOpen] = useState(false);
   const [dialogType, setDialogType] = useState<MovementType>("expense");
+  const [dialogForHousehold, setDialogForHousehold] = useState(false);
   const [editing, setEditing] = useState<DisplayTx | null>(null);
   const [toast, setToast] = useState<ToastState | null>(null);
   useEffect(() => {
@@ -436,8 +437,38 @@ export default function App() {
   const openMovement = useCallback((type: MovementType = "expense") => {
     setToast(null);
     setEditing(null);
+    setDialogForHousehold(false);
     setDialogType(type);
     setDialogOpen(true);
+  }, []);
+
+  /* Desde el libro de la casa: el gasto que alguien pagó con plata suya se
+     registra en SU perfil (ADR-0009). Se cambia de perfil y se abre ahí el
+     gasto con «Sí, es de la casa» ya encendido. El diálogo se reabre en el
+     cuadro siguiente para que arranque de cero con los datos del otro libro. */
+  /* A quién ya se le cobró algo, para sugerirlo al escribir: «Rocco» una vez, no
+     «Rocco», «rocco» y «Rocco » como tres personas en Por cobrar. */
+  const receivableNames = useMemo(() => {
+    const seen = new Map<string, string>();
+    for (const m of doc.movements) {
+      const name = m.kind === "expense" && m.deletedAt == null ? m.owedBy?.trim() : undefined;
+      if (name && !seen.has(name.toLocaleLowerCase("es-PE"))) seen.set(name.toLocaleLowerCase("es-PE"), name);
+    }
+    return [...seen.values()].sort((a, b) => a.localeCompare(b, "es"));
+  }, [doc]);
+
+  const recordHouseExpenseFromPersonal = useCallback((personalId: string) => {
+    setDialogOpen(false);
+    setEditing(null);
+    if (!store.switchProfile(personalId)) {
+      setToast({ message: store.getSnapshot().notice?.message ?? "No se pudo abrir tu perfil personal.", tone: "error" });
+      return;
+    }
+    window.requestAnimationFrame(() => {
+      setDialogForHousehold(true);
+      setDialogType("expense");
+      setDialogOpen(true);
+    });
   }, []);
 
   const editMovement = useCallback((transaction: DisplayTx) => {
@@ -507,7 +538,7 @@ export default function App() {
       if (!advanced) return store.getSnapshot().notice?.message ?? "No se pudo guardar el gasto de la casa.";
       setDialogOpen(false);
       setEditing(null);
-      setToast({ message: `Gasto de ${household.name} agregado. Queda anotado por dónde se pagó.` });
+      setToast({ message: `Gasto de ${household.name} guardado.` });
       return null;
     }
     const input = buildMovementInput(form, doc);
@@ -517,8 +548,8 @@ export default function App() {
       setDialogOpen(false);
       setEditing(null);
       setToast({ message: editing
-        ? "Movimiento actualizado. El balance y los reportes ya reflejan el cambio."
-        : `${form.type === "income" ? "Ingreso" : "Gasto"} agregado. Tu vista está actualizada.`,
+        ? "Movimiento actualizado."
+        : `${form.type === "income" ? "Ingreso" : "Gasto"} guardado.`,
         action: { label: "Deshacer", run: () => undoLast() } });
       return null;
     }
@@ -856,6 +887,9 @@ export default function App() {
   /* Los espacios del panel: tu perfil personal y tus casas. Nunca el libro
      personal de otra persona de la casa (ver `data/ownership.ts`). */
   const deviceOwner = deviceOwnerId(snapshot.registry);
+  /* En el libro de la casa, el perfil personal de ESTE aparato si es miembro de
+     ella: es a donde se va a registrar un gasto de la casa pagado con plata propia. */
+  const houseMemberPersonalId = isSharedProfile && deviceOwner && (activeProfile?.linkedProfileIds ?? []).includes(deviceOwner) ? deviceOwner : undefined;
   const drawerSpaces = openableProfiles(snapshot.registry)
     .filter((profile) => profile.id === activeProfile?.id || profile.kind === "shared" || profile.id === deviceOwner)
     .map((profile) => ({ id: profile.id, name: profile.kind === "shared" ? "Casa" : (profile.name.trim() || "Personal"), active: profile.id === activeProfile?.id }));
@@ -948,7 +982,7 @@ export default function App() {
       <ExportSheet open={exportOpen} onClose={() => setExportOpen(false)} transactions={visibleTransactions} categories={categories} monthKey={monthKey} onMonth={setMonthKey} cycleStartDay={startDayOfMonth}
         onBackup={() => { setExportOpen(false); navigate("settings", "datos-respaldo"); }} />
       <CommandPalette open={cmdOpen} onOpenChange={handleCommandOpenChange} onNavigate={navigate} onAdd={openMovement} onSearch={openSearch} onExport={() => setExportOpen(true)} onOpenKit={() => { window.location.hash = "lab"; }} onUndo={snapshot.canUndo ? () => { undoLast(); } : undefined} />
-      <TransactionDialog open={dialogOpen} categories={categories} householdCategories={householdCategoryOptions} householdCategoryGroups={householdCategoryGroupOptions} categoryGroups={categoryGroups} accounts={accountOpts} cards={cardOpts} instruments={instrumentOpts} household={ownHousehold} initialType={dialogType} initialMovement={editing}
+      <TransactionDialog open={dialogOpen} categories={categories} householdCategories={householdCategoryOptions} householdCategoryGroups={householdCategoryGroupOptions} categoryGroups={categoryGroups} accounts={accountOpts} cards={cardOpts} instruments={instrumentOpts} household={ownHousehold} startForHousehold={dialogForHousehold} receivableNames={receivableNames} paidByMember={houseMemberPersonalId ? { houseName: activeProfileName, onRecordFromPersonal: () => recordHouseExpenseFromPersonal(houseMemberPersonalId) } : undefined} initialType={dialogType} initialMovement={editing}
         profileId={doc.profileId}
         onAttachPending={(files) => {
           /* El movimiento recién guardado es el primero del libro (`addMovement`
