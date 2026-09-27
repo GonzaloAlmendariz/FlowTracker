@@ -179,7 +179,7 @@ export function PersonalSyncSettings({ profile, document }: { profile?: Profile;
            en vez de prometer lo que el código no hace. */
         <p className="recovery-hint" role="note">
           Tu código de recuperación es de antes de que pudiera guardarse en el servidor: <strong>con él no se recupera desde otro equipo</strong>.
-          Tus datos también viven en el teléfono; si pierdes esta laptop, exporta desde ahí un respaldo completo (Ajustes › Teléfono y respaldo) y restáuralo en la nueva.
+          Tus datos también viven en el teléfono; si pierdes esta laptop, exporta desde ahí un respaldo completo (Ajustes › Respaldo) y restáuralo en la nueva.
         </p>
       )}
 

@@ -423,7 +423,7 @@ export class PersonalSyncController {
     await this.refresh("pairing", "Buscando tu respaldo…");
     try {
       const hallado = await fetchRecoveryVault(relayUrl, await recoveryLookupId(code));
-      if (!hallado) throw new Error("No hay un respaldo para ese código en este servidor. Revisa que esté completo. Si activaste la conexión antes de que existiera «Recupera con tu código», el código no quedó en el servidor: tus datos siguen en el teléfono, y desde ahí puedes exportar un respaldo completo (Ajustes › Teléfono y respaldo).");
+      if (!hallado) throw new Error("No hay un respaldo para ese código en este servidor. Revisa que esté completo. Si activaste la conexión antes de que existiera «Recupera con tu código», el código no quedó en el servidor: tus datos siguen en el teléfono, y desde ahí puedes exportar un respaldo completo (Ajustes › Respaldo).");
       const { rawWorkspaceKey, bundle } = await openRecoveryVault(hallado.vault, code);
       const perfil = store.createProfile(bundle.profileName, "personal");
       if (!perfil) throw new Error(store.getSnapshot().notice?.message ?? "No se pudo crear el perfil para el libro restaurado.");
