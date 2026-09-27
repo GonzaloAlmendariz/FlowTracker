@@ -279,6 +279,10 @@ Object.assign(D1RelayStore.prototype, {
 
   /** Al cambiar la contraseña caen TODAS las sesiones: si alguien entró con la
    *  vieja, cambiarla tiene que echarlo. */
+  async deleteSessionsExcept(accountId, keepHash) {
+    await this.db.prepare("DELETE FROM account_sessions WHERE account_id = ? AND token_hash <> ?").bind(accountId, keepHash).run();
+  },
+
   async deleteSessionsOf(accountId) {
     await this.db.prepare("DELETE FROM account_sessions WHERE account_id = ?").bind(accountId).run();
   },

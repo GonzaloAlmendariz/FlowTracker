@@ -139,6 +139,9 @@ Object.assign(MemoryRelayStore.prototype, {
     return s && s.expiresAt > now ? { ...s } : null;
   },
   async deleteSession(tokenHash) { this.sesiones().delete(tokenHash); },
+  async deleteSessionsExcept(accountId, keepHash) {
+    for (const [hash, sesion] of this.sesiones()) if (sesion.accountId === accountId && hash !== keepHash) this.sesiones().delete(hash);
+  },
   async deleteSessionsOf(accountId) {
     for (const [hash, s] of this.sesiones()) if (s.accountId === accountId) this.sesiones().delete(hash);
   },

@@ -527,6 +527,14 @@ async function cambiarClaveDesdeDentro(request, env, store) {
 }
 
 /** Devuelve la respuesta, o `null` si la ruta no es de cuentas. */
+/** Cerrar las sesiones de los otros aparatos sin cambiar la contraseña: la
+ *  laptop prestada, el teléfono perdido. La de quien lo pide sigue abierta. */
+async function cerrarOtrasSesiones(request, env, store) {
+  const sesion = await sesionDe(request, store);
+  await store.deleteSessionsExcept(sesion.accountId, await hashToken(bearerToken(request)));
+  return jsonResponse(request, env, { ok: true });
+}
+
 export async function handleAccountRoute(request, env, store, parts) {
   if (parts[0] !== "accounts") return null;
   const m = request.method;
@@ -538,6 +546,7 @@ export async function handleAccountRoute(request, env, store, parts) {
   if (m === "GET" && parts[1] === "me" && parts.length === 2) return await quienSoy(request, env, store);
   if (m === "GET" && parts[1] === "data" && parts.length === 2) return await bajar(request, env, store);
   if (m === "POST" && parts[1] === "data" && parts.length === 2) return await subir(request, env, store);
+  if (m === "POST" && parts[1] === "sessions" && parts[2] === "revoke-others" && parts.length === 3) return await cerrarOtrasSesiones(request, env, store);
   if (m === "POST" && parts[1] === "password" && parts.length === 2) return await cambiarClaveDesdeDentro(request, env, store);
   if (m === "POST" && parts[1] === "invitations" && parts.length === 2) return await invitar(request, env, store);
   if (m === "POST" && parts[1] === "invitations" && parts[2] === "preview" && parts.length === 3) return await verInvitacion(request, env, store);
