@@ -71,7 +71,20 @@ export class MemoryRelayStore {
     return updated.capabilityEpoch;
   }
 
+  /* Y6: un sobre por espacio; volver a depositar lo reemplaza. */
+  async putRecoveryVault(workspaceId, lookupId, vault, now) {
+    this.vaults ??= new Map();
+    for (const [clave, valor] of this.vaults) if (valor.workspaceId === workspaceId) this.vaults.delete(clave);
+    this.vaults.set(lookupId, { workspaceId, vault, updatedAt: now });
+  }
+
+  async recoveryVault(lookupId) {
+    const valor = this.vaults?.get(lookupId);
+    return valor ? { workspaceId: valor.workspaceId, vault: valor.vault } : null;
+  }
+
   async deleteWorkspace(workspaceId) {
+    for (const [clave, valor] of this.vaults ?? []) if (valor.workspaceId === workspaceId) this.vaults.delete(clave);
     this.workspaces.delete(workspaceId);
     this.events.delete(workspaceId);
     for (const key of [...this.heads.keys()]) if (key.startsWith(`${workspaceId}:`)) this.heads.delete(key);
