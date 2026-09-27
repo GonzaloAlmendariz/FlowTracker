@@ -444,12 +444,15 @@ export default function App() {
        corte va en los dos sentidos. Ausente significa inalcanzable TAMBIÉN por
        hash: dejar uno accesible planta a alguien en una ruta que la casa no
        puede llenar. */
+    /* Con `replace`, no con `hash =`: el redirect reemplaza la entrada que no
+       se podía mostrar. Empujar una nueva dejaba el botón Atrás atrapado —volvía
+       a la ruta vedada y ésta volvía a redirigir (E11). */
     if (shared && !isSharedDestination(route)) {
-      window.location.hash = serializeNavigation(SHARED_HOME, tabMemory.current[SHARED_HOME]);
+      window.location.replace(serializeNavigation(SHARED_HOME, tabMemory.current[SHARED_HOME]));
       return;
     }
     if (!shared && SHARED_PROFILE_ROUTES.includes(route)) {
-      window.location.hash = serializeNavigation("overview", tabMemory.current.overview);
+      window.location.replace(serializeNavigation("overview", tabMemory.current.overview));
     }
   }, [route, snapshot.registry]);
 

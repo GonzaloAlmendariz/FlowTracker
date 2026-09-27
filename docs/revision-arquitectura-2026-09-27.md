@@ -153,13 +153,13 @@ Confianza de cada hallazgo:
 ### Bajo
 - `adoptRegistry` cambia el documento activo sin vaciar el deshacer. ✅ (E1/E10)
 - El comentario de Dexie promete «más de 5 MB», pero sólo espeja lo que localStorage ya aceptó.
-- `reloadIfNewBuild` sólo protege los `role="dialog"`.
-- La guarda de rutas de la casa usa push en vez de replace, y atrapa el botón Atrás.
-- `reminders.ts`:
+- `reloadIfNewBuild` sólo protege los `role="dialog"`. ✅ (E11)
+- La guarda de rutas de la casa usa push en vez de replace, y atrapa el botón Atrás. ✅ (E11)
+- `reminders.ts`: ✅ (E11)
   - abre la base de datos en cada llamada;
   - `serviceWorker.ready` queda colgado si no hay SW;
   - la página y el SW compiten por `shown`, lo que puede duplicar notificaciones.
-- Electron:
+- Electron: ✅ (E11)
   - `setPermissionRequestHandler(() => false)` apaga los avisos en escritorio;
   - `FLOWTRACKER_DEV_SERVER_URL` se respeta sin `app.isPackaged`;
   - la CSP permite `127.0.0.1:*` en producción.

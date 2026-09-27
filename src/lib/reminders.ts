@@ -115,12 +115,24 @@ export const remindersEnabled = (): boolean => {
   try { return localStorage.getItem(PREF_KEY) === "on"; } catch { return false; }
 };
 
-const openDB = (): Promise<IDBDatabase> => new Promise((resolve, reject) => {
-  const request = indexedDB.open(DB_NAME, 1);
-  request.onupgradeneeded = () => request.result.createObjectStore(STORE);
-  request.onsuccess = () => resolve(request.result);
-  request.onerror = () => reject(request.error);
-});
+/* Una sola conexión para toda la vida de la página: antes cada lectura y cada
+   escritura abría otra y ninguna se cerraba (E11). Si falla, se olvida para
+   poder reintentar. */
+let conexion: Promise<IDBDatabase> | null = null;
+const openDB = (): Promise<IDBDatabase> => {
+  conexion ??= new Promise<IDBDatabase>((resolve, reject) => {
+    const request = indexedDB.open(DB_NAME, 1);
+    request.onupgradeneeded = () => request.result.createObjectStore(STORE);
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  }).catch((error) => { conexion = null; throw error; });
+  return conexion;
+};
+
+/** `serviceWorker.ready` no se resuelve nunca si no hay service worker
+ *  registrado: se espera un rato y se sigue sin él. */
+const swListo = (ms = 5_000): Promise<ServiceWorkerRegistration | null> =>
+  Promise.race([navigator.serviceWorker.ready, new Promise<null>((resolve) => setTimeout(() => resolve(null), ms))]);
 
 const idb = async <T>(mode: IDBTransactionMode, run: (store: IDBObjectStore) => IDBRequest): Promise<T | undefined> => {
   const db = await openDB();
@@ -137,8 +149,8 @@ export async function setRemindersEnabled(on: boolean): Promise<{ ok: boolean; m
   if (!on) {
     try { localStorage.setItem(PREF_KEY, "off"); } catch { /* sin almacenamiento */ }
     try {
-      const registration = await navigator.serviceWorker.ready;
-      await (registration as ServiceWorkerRegistration & { periodicSync?: { unregister: (tag: string) => Promise<void> } }).periodicSync?.unregister(REMINDER_SYNC_TAG);
+      const registration = await swListo();
+      await (registration as (ServiceWorkerRegistration & { periodicSync?: { unregister: (tag: string) => Promise<void> } }) | null)?.periodicSync?.unregister(REMINDER_SYNC_TAG);
     } catch { /* no estaba registrado */ }
     return { ok: true };
   }
@@ -155,7 +167,6 @@ export async function syncReminders(reminders: Reminder[], today: string): Promi
   try {
     await idb("readwrite", (store) => store.put(reminders, "agenda"));
     const shown = new Set<string>((await idb<string[]>("readonly", (store) => store.get("shown"))) ?? []);
-    const registration = await navigator.serviceWorker.ready;
     /* Con la app abierta, lo de hoy ya lo dice el aviso dentro de la app
        (`lib/dueReminder`): aquí sólo se da por visto, para que el service
        worker no lo repita más tarde. Las notificaciones del sistema son para
@@ -164,6 +175,8 @@ export async function syncReminders(reminders: Reminder[], today: string): Promi
     for (const reminder of due) shown.add(reminder.id);
     // Se guardan los últimos 200: basta para no repetir, sin crecer para siempre.
     await idb("readwrite", (store) => store.put([...shown].slice(-200), "shown"));
+    const registration = await swListo();
+    if (!registration) return;
     const periodic = (registration as ServiceWorkerRegistration & { periodicSync?: { register: (tag: string, options: { minInterval: number }) => Promise<void> } }).periodicSync;
     await periodic?.register(REMINDER_SYNC_TAG, { minInterval: 12 * 60 * 60 * 1000 }).catch(() => {});
   } catch { /* sin IndexedDB o sin service worker: la app sigue avisando dentro */ }
