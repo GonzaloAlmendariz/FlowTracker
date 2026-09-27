@@ -17,8 +17,10 @@
  * es que no viaja (ADR-0005 L46).
  */
 
-import { openWorkspaceKeyForDevice, sealWorkspaceKeyForDevice } from "../../collaboration/crypto";
-import type { DeviceKeyMaterial, SealedWorkspaceKeyForDevice } from "../../collaboration/crypto";
+import { openWorkspaceKeyForDevice, sealWithWorkspaceKey, sealWorkspaceKeyForDevice } from "../../collaboration/crypto";
+import type { DeviceKeyMaterial, SealedWorkspaceKeyForDevice, WorkspaceSealedPayload } from "../../collaboration/crypto";
+import type { RelayCapabilities } from "../../collaboration/capabilities";
+import { randomBase64Url } from "../../collaboration/encoding";
 import { acceptJoin, joinOfferOf, mintPersonIdentity, type JoinOffer } from "../../collaboration/identity";
 import type { CollaborationDirectory, MembershipRole } from "../../collaboration/model";
 
@@ -129,4 +131,22 @@ export async function openHouseholdGrant(
     throw new Error("Esa invitación viene de una versión distinta de FlowTracker.");
   }
   return openWorkspaceKeyForDevice(grant.sealedKey, deviceId, keys.agreementPrivateKey);
+}
+
+export const HOUSEHOLD_CAPABILITIES_PURPOSE = "relay-capabilities";
+
+/** Los tokens del relay que viajan al invitado, sellados bajo la clave del
+ *  espacio: quien no pueda abrir la clave tampoco los abre.
+ *
+ *  Leer y escribir, nada más. El de administración borra o rota el espacio:
+ *  en manos del invitado bastaba para dejar fuera al anfitrión. Va uno al azar
+ *  que el relay no reconoce, como en el emparejamiento personal. */
+export async function sealCapabilitiesForGuest(workspaceKey: CryptoKey, capabilities: RelayCapabilities): Promise<WorkspaceSealedPayload> {
+  return sealWithWorkspaceKey(
+    workspaceKey,
+    { ...capabilities, adminToken: randomBase64Url(32) },
+    HOUSEHOLD_CAPABILITIES_PURPOSE,
+    capabilities.workspaceId,
+    capabilities.currentKeyVersion
+  );
 }

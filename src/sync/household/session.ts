@@ -29,8 +29,7 @@ import {
   generateWorkspaceKeyBytes,
   importSigningPublicKey,
   importWorkspaceKey,
-  openWithWorkspaceKey,
-  sealWithWorkspaceKey
+  openWithWorkspaceKey
 } from "../../collaboration/crypto";
 import { base64UrlToBytes, bytesToBase64Url, randomBase64Url } from "../../collaboration/encoding";
 import { createHouseholdWorkspace, mintPersonIdentity } from "../../collaboration/identity";
@@ -38,7 +37,7 @@ import { tickStamp } from "../../collaboration/clock";
 import type { CollaborationDirectory, VerifiedWorkspaceEvent } from "../../collaboration/model";
 import type { Profile, ProfileDocument } from "../../data/model";
 import { store } from "../../state/useStore";
-import { createJoinRequest, grantHouseholdAccess, openHouseholdGrant } from "./invitation";
+import { HOUSEHOLD_CAPABILITIES_PURPOSE, createJoinRequest, grantHouseholdAccess, openHouseholdGrant, sealCapabilitiesForGuest } from "./invitation";
 import { decodeGrantCode, decodeJoinCode, encodeGrantCode, encodeJoinCode } from "./pure";
 import { matchPeopleByName, toLocalProfiles, toPeople, type PersonMap } from "./people";
 import {
@@ -50,7 +49,6 @@ import {
 } from "./persistence";
 import type { HouseholdSnapshotPayload, HouseholdSyncConfig, HouseholdSyncSnapshot } from "./types";
 
-const CAPABILITIES_PURPOSE = "relay-capabilities";
 
 const emptyReplica = (workspaceId: string, deviceId: string) => ({
   id: workspaceId,
@@ -252,13 +250,7 @@ export class HouseholdSyncController {
        pueda abrir la clave —o sea, cualquiera menos ese teléfono— tampoco los
        abre. En claro, interceptar el código bastaría para bajarse el cifrado
        del relay y empujarle basura. */
-    const sealedCapabilities = await sealWithWorkspaceKey(
-      config.workspaceKey,
-      config.capabilities,
-      CAPABILITIES_PURPOSE,
-      config.capabilities.workspaceId,
-      config.capabilities.currentKeyVersion
-    );
+    const sealedCapabilities = await sealCapabilitiesForGuest(config.workspaceKey, config.capabilities);
 
     // El directorio con la persona nueva es ahora el bueno también aquí: si no
     // se guarda, este aparato no reconocerá lo que el otro firme.
@@ -306,7 +298,7 @@ export class HouseholdSyncController {
     const rawWorkspaceKey = await openHouseholdGrant(envelope.grant, this.pendingJoin.deviceId, this.pendingJoin.keys);
     const workspaceKey = await importWorkspaceKey(rawWorkspaceKey);
     const capabilities = await openWithWorkspaceKey<RelayCapabilities>(
-      workspaceKey, envelope.sealedCapabilities, CAPABILITIES_PURPOSE, envelope.grant.workspaceId
+      workspaceKey, envelope.sealedCapabilities, HOUSEHOLD_CAPABILITIES_PURPOSE, envelope.grant.workspaceId
     );
 
     const config: HouseholdSyncConfig = {

@@ -96,7 +96,7 @@ Confianza de cada hallazgo:
   - Detonantes: dos pestañas; o reabrir el enlace de emparejamiento después de que Safari borre IndexedDB (vuelve a la secuencia 1 con el mismo `deviceId`).
   - Resultado: `device-sequence-fork`, y ese aparato queda fuera para siempre sin aviso.
 - **A3. Deshacer contra LWW.** Ver §4, A3.
-- **A4. `adminToken` sellado al invitado [L]** (`session.ts:255`). El sync personal sí lo sustituye (`controller.ts:280`). `revocation.ts` y `workspaceKeys.ts` no están cableados.
+- **A4. `adminToken` sellado al invitado [L]** (`session.ts:255`). ✅ arreglado en S4 (`git log --grep S4:`) para invitaciones nuevas; un invitado ya instalado conserva el token viejo hasta que exista rotación. El sync personal sí lo sustituye (`controller.ts:280`). `revocation.ts` y `workspaceKeys.ts` no están cableados.
 - **A5. Lo de la casa que llega con otro perfil activo se descarta, pero el cursor avanza [L]** (`session.ts:447`).
 - **A6. El código de recuperación no recupera nada [L].**
   - El sobre y los tokens del relay sólo viven en el IndexedDB local, y nadie llama `openRecoveryEnvelope`.
