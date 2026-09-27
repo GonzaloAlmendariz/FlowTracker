@@ -387,6 +387,46 @@ describe("compartir un perfil entre dos cuentas", () => {
     expect(hogar?.sharedFrom).toBe("gonzalo@ejemplo.pe");
   });
 
+  /* El ataque: quien conoce el id del libro PERSONAL de otra persona sube un
+     cebo con ese id y la invita. Si la invitación entra, cada subida del libro
+     de la víctima se escribía en la fila del atacante. */
+  it("no se acepta una invitación a un id que el invitado ya tiene como suyo", async () => {
+    const store = new MemoryRelayStore();
+    const victima = (await alta(store, "victima@ejemplo.pe")).body;
+    const atacante = (await alta(store, "atacante@ejemplo.pe")).body;
+    await handleSyncRequest(subir(victima.token, "p-v", { profileId: "p-v", nota: "sueldo 9000" }, 10), env, store);
+    await handleSyncRequest(subir(atacante.token, "p-v", { profileId: "p-v", nota: "cebo" }, 5), env, store);
+    const invitacion = await (await handleSyncRequest(post("/accounts/invitations", { profileId: "p-v", label: "Casa" }, auth(atacante.token)), env, store)).json();
+
+    const aceptada = await handleSyncRequest(post("/accounts/invitations/accept", { token: invitacion.token }, auth(victima.token)), env, store);
+    expect(aceptada.status).toBe(409);
+
+    await handleSyncRequest(subir(victima.token, "p-v", { profileId: "p-v", nota: "sueldo 9500" }, 20), env, store);
+    const delAtacante = await (await handleSyncRequest(bajar(atacante.token), env, store)).json();
+    expect(JSON.stringify(delAtacante)).not.toContain("sueldo");
+  });
+
+  /* Y si la compartición existiera igual (datos de antes del arreglo), la fila
+     propia manda al escribir, como ya mandaba al leer. */
+  it("con fila propia y compartición a la vez, se escribe en la propia", async () => {
+    const store = new MemoryRelayStore();
+    const victima = (await alta(store, "victima@ejemplo.pe")).body;
+    const atacante = (await alta(store, "atacante@ejemplo.pe")).body;
+    await handleSyncRequest(subir(victima.token, "p-v", { profileId: "p-v", nota: "sueldo 9000" }, 10), env, store);
+    await handleSyncRequest(subir(atacante.token, "p-v", { profileId: "p-v", nota: "cebo" }, 5), env, store);
+    const idVictima = (await store.accountByEmail("victima@ejemplo.pe")).accountId;
+    const idAtacante = (await store.accountByEmail("atacante@ejemplo.pe")).accountId;
+    // Una compartición que quedó creada antes del arreglo de la aceptación.
+    await store.addShare(idAtacante, "p-v", idVictima, 1, { houseProfileId: null, localProfileId: null, memberName: "V" });
+
+    await handleSyncRequest(subir(victima.token, "p-v", { profileId: "p-v", nota: "sueldo 9500" }, 20), env, store);
+
+    const delAtacante = await (await handleSyncRequest(bajar(atacante.token), env, store)).json();
+    expect(JSON.stringify(delAtacante)).not.toContain("sueldo");
+    const suyo = await (await handleSyncRequest(bajar(victima.token), env, store)).json();
+    expect(suyo.documents.find((d) => d.profileId === "p-v")?.document.nota).toBe("sueldo 9500");
+  });
+
   /* Lo que evita que los dos libros se separen: el invitado escribe en la
      fila del DUEÑO, no en una copia suya. */
   it("lo que escribe el invitado lo ve el dueño", async () => {

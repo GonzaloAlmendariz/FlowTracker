@@ -246,7 +246,11 @@ async function subir(request, env, store) {
     /* Un perfil compartido se escribe en la fila de su DUEÑO. Guardarlo bajo
        la cuenta de quien invita crearía una segunda copia y los dos libros se
        irían separando sin que nadie lo note. */
-    const dueno = (await store.shareOwnerOf(sesion.accountId, entrada.profileId)) ?? sesion.accountId;
+    /* Pero si la cuenta YA tiene una fila propia con ese id, manda la propia
+       —como manda al leer—: si no, un id repetido desviaba el libro personal
+       de alguien a la fila de otra cuenta. */
+    const propia = await store.documentOf(sesion.accountId, entrada.profileId);
+    const dueno = propia ? sesion.accountId : (await store.shareOwnerOf(sesion.accountId, entrada.profileId)) ?? sesion.accountId;
     const revision = await store.putDocument(dueno, entrada.profileId, texto, updatedAt, ahora());
     guardados.push({ profileId: entrada.profileId, revision });
   }
@@ -391,6 +395,13 @@ async function aceptarInvitacion(request, env, store) {
      todavía pueda usarlo. */
   if (vigente.inviteeEmail && vigente.inviteeEmail !== cuenta?.email) {
     throw fallo(403, "wrong-account", `Esta invitación se envió a ${correoVelado(vigente.inviteeEmail)}. Entra con ese correo para aceptarla.`);
+  }
+  /* Quien ya tiene un espacio suyo con ese mismo id no puede sumarse a otro:
+     los dos libros se confundirían, y es justo lo que un id conocido
+     permitía para desviar el libro personal de alguien. Tampoco se gasta:
+     el enlace sigue sirviendo si el choque se resuelve. */
+  if (vigente.ownerAccountId !== sesion.accountId && await store.documentOf(sesion.accountId, vigente.profileId)) {
+    throw fallo(409, "profile-id-conflict", "Ya tienes un espacio propio con el mismo identificador que este. Pide a quien te invitó que te envíe una invitación nueva.");
   }
   const invitacion = await store.consumeInvitation(hash, ahora());
   if (!invitacion) throw fallo(400, "invalid-token", "Esta invitación ya se usó o venció. Pide a quien te invitó que te envíe otra.");
