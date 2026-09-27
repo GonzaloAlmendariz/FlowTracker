@@ -16,7 +16,12 @@
 
 import { Component, type ErrorInfo, type ReactNode } from "react";
 
-interface Props { children: ReactNode }
+interface Props {
+  children: ReactNode;
+  /** «ruta»: el fallo se queda en esa pantalla y la navegación sigue viva (U6).
+   *  Sin él, cubre la app entera: es el último recurso de main.tsx. */
+  alcance?: "app" | "ruta";
+}
 interface State { error?: Error }
 
 /** El respaldo se arma leyendo el almacenamiento en crudo, sin pasar por el
@@ -51,6 +56,26 @@ export class ErrorBoundary extends Component<Props, State> {
   override render(): ReactNode {
     const { error } = this.state;
     if (!error) return this.props.children;
+
+    if (this.props.alcance === "ruta") return (
+      <section className="route-crash" role="alert">
+        <h2>Esta sección no se pudo dibujar</h2>
+        <p>
+          Tus datos siguen guardados en este aparato y el resto de la app funciona: puedes ir a
+          otra sección desde el menú. Algo de lo que hay aquí no se pudo leer.
+        </p>
+        <p className="crash-detail"><code>{error.message}</code></p>
+        <div className="crash-actions">
+          {/* Primero el respaldo, siempre: lo demás puede borrar meses de registros. */}
+          <button type="button" className="button-primary" onClick={descargarRespaldo}>
+            Descargar respaldo
+          </button>
+          <button type="button" className="button-secondary" onClick={() => this.setState({ error: undefined })}>
+            Volver a intentar
+          </button>
+        </div>
+      </section>
+    );
 
     return (
       <div className="crash-screen" role="alert">
