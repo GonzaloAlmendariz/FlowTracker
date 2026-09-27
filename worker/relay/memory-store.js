@@ -183,9 +183,11 @@ Object.assign(MemoryRelayStore.prototype, {
     r.usedAt = now;
     return { accountId: r.accountId };
   },
-  async putDocument(accountId, profileId, payload, documentUpdatedAt, now) {
+  async putDocument(accountId, profileId, payload, documentUpdatedAt, now, baseRevision = null) {
     const clave = `${accountId}::${profileId}`;
     const previo = this.docs().get(clave);
+    // Mismas reglas que D1 (Y4): CAS por revisión, o «no más viejo» sin ella.
+    if (baseRevision != null ? (previo?.revision ?? 0) !== baseRevision : previo && documentUpdatedAt < previo.documentUpdatedAt) return null;
     const revision = (previo?.revision ?? 0) + 1;
     this.docs().set(clave, { profileId, payload, documentUpdatedAt, revision, storedAt: now });
     return revision;

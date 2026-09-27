@@ -404,8 +404,10 @@ export function clearInvitationToken(): void {
 
 export const fetchRemote = (token: string) => pedir<RemoteData>("/data", {}, token);
 
-export const pushRemote = (token: string, payload: { registry: Registry; documents: { profileId: string; document: ProfileDocument; updatedAt: number }[] }) =>
-  pedir<{ saved: { profileId: string; revision: number }[] }>("/data", { method: "POST", body: JSON.stringify(payload) }, token);
+/** `baseRevision`: la revisión que este aparato leyó; si en el servidor ya hay
+    otra, no se escribe y vuelve en `conflicts` (Y4). */
+export const pushRemote = (token: string, payload: { registry?: Registry; documents: { profileId: string; document: ProfileDocument; updatedAt: number; baseRevision?: number }[] }) =>
+  pedir<{ saved: { profileId: string; revision: number }[]; conflicts?: { profileId: string; revision: number }[] }>("/data", { method: "POST", body: JSON.stringify(payload) }, token);
 
 /** Funde lo remoto con lo local, documento a documento.
  *
