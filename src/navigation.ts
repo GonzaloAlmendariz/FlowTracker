@@ -375,3 +375,11 @@ export function isMonthScoped(route: RouteId, subTab: string): boolean {
   if (route === "analisis") return true;
   return false;
 }
+
+/* U8.4: las rutas que un perfil TIENE (no sólo las del menú). Un perfil
+   personal no tiene Hogar —la casa es un perfil compartido—; Análisis sí,
+   aunque ya no sea un destino del menú. */
+/* Las mismas reglas que la guardia de rutas de App: lo que ésta redirige no
+   se ofrece (antes se ofrecía y, al elegirlo, se volvía sin decir nada). */
+export const rutasDelPerfil = (compartido: boolean): readonly RouteId[] =>
+  NAVIGATION.map((route) => route.id).filter((id) => compartido ? isSharedDestination(id) : !SHARED_PROFILE_ROUTES.includes(id));
