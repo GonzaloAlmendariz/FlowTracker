@@ -34,7 +34,7 @@ Confianza de cada hallazgo:
 ## 2. Servidor y cuentas (`worker/`, `src/account/`)
 
 ### Crítico
-- **C1. Reposición con origen elegido por el atacante [E]** (`account-routes.js:264`).
+- **C1. Reposición con origen elegido por el atacante [E]** (`account-routes.js:264`). ✅ arreglado en S1 (ver `git log --grep S1:`).
   - Escenario: el atacante hace `POST /accounts/reset {email: víctima, origin: "https://evil.example"}`. Llega un correo legítimo con `https://evil.example/#cuenta/nueva-clave/<token>`, la página maligna lee el fragmento y llama `/reset/confirm` de servidor a servidor.
   - Pasa lo mismo con `origenDeEnlaces` (línea 297), que acepta cualquier `https://` en las invitaciones.
   - **Arreglo:** construir los enlaces con un `env.PUBLIC_APP_ORIGIN` fijo, o exigir que el origen esté en `SYNC_ALLOWED_ORIGINS`.
