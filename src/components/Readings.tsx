@@ -757,7 +757,33 @@ function useWidth<T extends HTMLElement>(fallback: number) {
   return [ref, width] as const;
 }
 
-function DivergingBars({ series, currency, names = FLOW_NAMES, pickerLabel = "Elegir periodo" }: { series: Array<{ label: string; detail: string; income: number; expense: number }>; currency: string; names?: DivergingNames; pickerLabel?: string }) {
+/* Con uno o dos periodos, lista y no barras (2026-09-26): una sola columna en
+   un lienzo ancho no compara nada. Cada periodo con lo que subió, lo que bajó
+   y la diferencia, en los mismos colores. */
+function DivergingBars(props: Parameters<typeof DivergingBarsFull>[0]) {
+  const { series, currency, names = FLOW_NAMES } = props;
+  const active = series.filter((p) => p.income || p.expense);
+  if (active.length === 0 || active.length > 2) return <DivergingBarsFull {...props} />;
+  const f = (major: number) => formatMoney(Math.round(major * 100), currency);
+  const top = Math.max(1, ...active.map((p) => Math.max(p.income, p.expense)));
+  return (
+    <ol className="compact-series diverging-compact" aria-label={`${names.up} y ${names.down.toLowerCase()} por periodo`}>
+      {active.map((p) => {
+        const net = p.income - p.expense;
+        return (
+          <li key={p.label}>
+            <span className="compact-series-label">{p.detail}</span>
+            <span className="compact-series-row"><span className="compact-series-name"><i style={{ background: "var(--color-data-income)" }} />{names.up}</span><span className="compact-series-bar"><i style={{ width: `${(p.income / top) * 100}%`, background: "var(--color-data-income)" }} /></span><b>{f(p.income)}</b></span>
+            <span className="compact-series-row"><span className="compact-series-name"><i style={{ background: "var(--color-data-outflow)" }} />{names.down}</span><span className="compact-series-bar"><i style={{ width: `${(p.expense / top) * 100}%`, background: "var(--color-data-outflow)" }} /></span><b>{f(p.expense)}</b></span>
+            <span className={`house-account-net ${net >= 0 ? "is-in" : "is-out"}`}><span>{names.net}</span><b>{net >= 0 ? "+" : "−"}{f(Math.abs(net))}</b></span>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+function DivergingBarsFull({ series, currency, names = FLOW_NAMES, pickerLabel = "Elegir periodo" }: { series: Array<{ label: string; detail: string; income: number; expense: number }>; currency: string; names?: DivergingNames; pickerLabel?: string }) {
   const lastActive = series.reduce((found, p, i) => (p.income || p.expense ? i : found), series.length - 1);
   const [picked, setPicked] = useState<number | null>(null);
   const selected = picked != null && picked < series.length ? picked : lastActive;
