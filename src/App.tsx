@@ -64,7 +64,8 @@ import {
   type MovementForm,
   
   householdOf,
-  installmentPlanOf
+  installmentPlanOf,
+  mesTrasCambioDeDia
 } from "./state/display";
 import { accountViews } from "./state/views";
 import { liquidBalancesByCurrency, activeCurrencies, convertDocumentTo, knownCashForecast } from "./data/selectors";
@@ -305,6 +306,15 @@ export default function App() {
   const cardOpts = useMemo<LedgerOption[]>(() => cardOptions(doc, { cardId: editingCardId }), [doc, editingCardId]);
   const startDayOfMonth = doc.preferences.startDayOfMonth ?? 1;
   const [monthKey, setMonthKey] = useState(() => financialMonthKeyOf(todayISO(), startDayOfMonth));
+  /* U8.6: cuando cambia el día en que abre el ciclo —desde Ajustes, desde la
+     casa o por sync—, el mes visible pasa al ciclo de hoy con el día nuevo. */
+  const diaVisto = useRef(startDayOfMonth);
+  useEffect(() => {
+    const anterior = diaVisto.current;
+    if (anterior === startDayOfMonth) return;
+    diaVisto.current = startDayOfMonth;
+    setMonthKey((actual) => mesTrasCambioDeDia(actual, anterior, startDayOfMonth, todayISO()));
+  }, [startDayOfMonth]);
   /* Cada grupo contra su plan en el ciclo de HOY: lo leen el registro y
      Simular un gasto. Sólo el perfil personal reparte por grupo. */
   const groupPulse = useMemo(() => {
@@ -386,10 +396,10 @@ export default function App() {
     savePreference("preferredCurrency", value);
   }, [savePreference]);
   const setManualFxRate = useCallback((rate: ManualFxRate | undefined) => savePreference("manualFxRate", rate), [savePreference]);
+  /* El mes visible se recalcula en el efecto de abajo, que atrapa el cambio
+     venga de Ajustes, de la casa o del otro teléfono (U8.6). */
   const setStartDayOfMonth = useCallback((value: number) => {
-    if (savePreference("startDayOfMonth", value)) {
-      setMonthKey(financialMonthKeyOf(todayISO(), value));
-    }
+    savePreference("startDayOfMonth", value);
   }, [savePreference]);
   // Rail collapse is device-local UI chrome (not synced) — a deliberate toggle, not hover.
   /* Con el almacenamiento bloqueado (ventana privada de Safari, sitio sin

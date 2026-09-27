@@ -8,7 +8,7 @@ import { colorVar, iconComponentFor } from "../visual-kit/categoryVisual";
 import type { Cadence, Category, CategoryGroup, CategorySplit, CreditCard, IncomeKind, IncomeSource, Installments, PaymentMedium, Profile, ProfileDocument, Registry, Split } from "../data/model";
 import { normalizeTags } from "../data/model";
 import { cardCurrencies, dailyTrend, instrumentOf, ledgerCurrency, movementCurrency, statementCloseOf, totals as totalsSelector } from "../data/selectors";
-import { addMonths, datesInRange, financialMonthToDate, todayISO } from "../data/dates";
+import { addMonths, datesInRange, financialMonthKeyOf, financialMonthToDate, todayISO } from "../data/dates";
 import { parseMoneyToMinor, toMajor, type Minor, NO_FIGURE } from "../data/money";
 import type { MovementInput } from "../data/validate";
 
@@ -626,3 +626,9 @@ export const categoriaDeLaFila = (categories: DisplayCategory[], tx: Pick<Displa
    alguien saliera, el aporte iba a nombre de quien ya no estaba. */
 export const aportanteValido = (members: { id: string }[] | undefined, elegido: string): string =>
   members?.some((member) => member.id === elegido) ? elegido : members?.[0]?.id ?? "";
+
+/* U8.6: al cambiar el día en que abre el ciclo, el mes visible pasa al ciclo
+   de hoy con el día nuevo (lo que ya hacía Ajustes). Venga de donde venga el
+   cambio: la casa lo escribe desde dos pantallas y también llega por sync. */
+export const mesTrasCambioDeDia = (monthKey: string, diaAnterior: number, diaNuevo: number, hoy: string): string =>
+  diaAnterior === diaNuevo ? monthKey : financialMonthKeyOf(hoy, diaNuevo);
