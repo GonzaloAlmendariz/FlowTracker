@@ -20,10 +20,11 @@ import {
 import { Home, HomeSummary, CategoryBoard, PlanCycle, PlanUpcoming, type UpcomingCycleRow, MovementsView, NavDrawer, FloatingAdd, RecurrencesView, type TouchBarItem, type DrawerItem } from "./visual-kit/components";
 import { CategoryRulesPanel } from "./routes/CategoryRules";
 import { AssetsPanel } from "./routes/Assets";
+import { descargarArchivo } from "./lib/download";
 import { buildReminders, syncReminders } from "./lib/reminders";
 import { useAttachedIds } from "./state/useAttachedIds";
 import { addAttachment } from "./data/attachments";
-import { ExportSheet, memberNames, AccountReadings, BudgetReadings, CalendarReadings, DebtReadings, GoalReadings, MovementReadings, useReadingContext } from "./visual-kit/components";
+import { ErrorBoundary, ExportSheet, memberNames, AccountReadings, BudgetReadings, CalendarReadings, DebtReadings, GoalReadings, MovementReadings, useReadingContext } from "./visual-kit/components";
 const Gallery = lazy(() => import("./visual-kit/gallery").then((m) => ({ default: m.Gallery })));
 import {
   TransactionDialog,
@@ -62,7 +63,8 @@ import {
   type MovementForm,
   
   householdOf,
-  installmentPlanOf
+  installmentPlanOf,
+  mesTrasCambioDeDia
 } from "./state/display";
 import { accountViews } from "./state/views";
 import { liquidBalancesByCurrency, activeCurrencies, convertDocumentTo, knownCashForecast } from "./data/selectors";
@@ -83,6 +85,7 @@ import {
   DRAWER_DESTINATIONS,
   SHARED_BAR,
   SHARED_PROFILE_ROUTES,
+  rutasDelPerfil,
   SHARED_HOME,
   SHARED_NAVIGATION,
   SHARED_ROUTE_TITLES,
@@ -295,11 +298,22 @@ export default function App() {
     [sharedProfileForCategories, doc]
   );
   const categoryGroups = useMemo(() => displayCategoryGroups(doc), [doc]);
-  const accountOpts = useMemo<LedgerOption[]>(() => accountOptions(doc), [doc]);
+  const editingAccountId = editing?.accountId;
+  const editingCardId = editing?.cardId;
+  const accountOpts = useMemo<LedgerOption[]>(() => accountOptions(doc, { accountId: editingAccountId }), [doc, editingAccountId]);
   const instrumentOpts = useMemo(() => instrumentOptions(doc), [doc]);
-  const cardOpts = useMemo<LedgerOption[]>(() => cardOptions(doc), [doc]);
+  const cardOpts = useMemo<LedgerOption[]>(() => cardOptions(doc, { cardId: editingCardId }), [doc, editingCardId]);
   const startDayOfMonth = doc.preferences.startDayOfMonth ?? 1;
   const [monthKey, setMonthKey] = useState(() => financialMonthKeyOf(todayISO(), startDayOfMonth));
+  /* U8.6: cuando cambia el día en que abre el ciclo —desde Ajustes, desde la
+     casa o por sync—, el mes visible pasa al ciclo de hoy con el día nuevo. */
+  const diaVisto = useRef(startDayOfMonth);
+  useEffect(() => {
+    const anterior = diaVisto.current;
+    if (anterior === startDayOfMonth) return;
+    diaVisto.current = startDayOfMonth;
+    setMonthKey((actual) => mesTrasCambioDeDia(actual, anterior, startDayOfMonth, todayISO()));
+  }, [startDayOfMonth]);
   /* Cada grupo contra su plan en el ciclo de HOY: lo leen el registro y
      Simular un gasto. Sólo el perfil personal reparte por grupo. */
   const groupPulse = useMemo(() => {
@@ -381,10 +395,10 @@ export default function App() {
     savePreference("preferredCurrency", value);
   }, [savePreference]);
   const setManualFxRate = useCallback((rate: ManualFxRate | undefined) => savePreference("manualFxRate", rate), [savePreference]);
+  /* El mes visible se recalcula en el efecto de abajo, que atrapa el cambio
+     venga de Ajustes, de la casa o del otro teléfono (U8.6). */
   const setStartDayOfMonth = useCallback((value: number) => {
-    if (savePreference("startDayOfMonth", value)) {
-      setMonthKey(financialMonthKeyOf(todayISO(), value));
-    }
+    savePreference("startDayOfMonth", value);
   }, [savePreference]);
   // Rail collapse is device-local UI chrome (not synced) — a deliberate toggle, not hover.
   /* Con el almacenamiento bloqueado (ventana privada de Safari, sitio sin
@@ -444,12 +458,15 @@ export default function App() {
        corte va en los dos sentidos. Ausente significa inalcanzable TAMBIÉN por
        hash: dejar uno accesible planta a alguien en una ruta que la casa no
        puede llenar. */
+    /* Con `replace`, no con `hash =`: el redirect reemplaza la entrada que no
+       se podía mostrar. Empujar una nueva dejaba el botón Atrás atrapado —volvía
+       a la ruta vedada y ésta volvía a redirigir (E11). */
     if (shared && !isSharedDestination(route)) {
-      window.location.hash = serializeNavigation(SHARED_HOME, tabMemory.current[SHARED_HOME]);
+      window.location.replace(serializeNavigation(SHARED_HOME, tabMemory.current[SHARED_HOME]));
       return;
     }
     if (!shared && SHARED_PROFILE_ROUTES.includes(route)) {
-      window.location.hash = serializeNavigation("overview", tabMemory.current.overview);
+      window.location.replace(serializeNavigation("overview", tabMemory.current.overview));
     }
   }, [route, snapshot.registry]);
 
@@ -546,6 +563,24 @@ export default function App() {
     window.requestAnimationFrame(() => document.getElementById("profile-hub-trigger")?.focus());
   }, []);
 
+  /* El «Deshacer» de un aviso deshace SU acción: guarda la marca de lo que
+     acaba de pasar y sólo actúa si sigue siendo lo último. Antes deshacía lo
+     que hubiera arriba —un «revisado», una fecha omitida— y el gasto que el
+     aviso nombraba seguía ahí (E7). ⌘Z sigue siendo «lo más reciente». */
+  const deshacerAccion = useCallback(() => {
+    const token = store.undoToken();
+    return {
+      label: "Deshacer",
+      run: () => {
+        const undone = store.undoIf(token);
+        setToast(undone
+          ? { message: "Se deshizo." }
+          : { message: store.getSnapshot().notice?.message ?? "No hay nada que deshacer.", tone: "info" as const });
+        return undone;
+      }
+    };
+  }, []);
+
   const submitMovement = useCallback((form: MovementForm) => {
     // A house expense paid with your own money is not an ordinary movement: it is one
     // act with three legs (ADR-0005 case 3), so it goes to its own writer.
@@ -603,11 +638,11 @@ export default function App() {
       setToast({ message: editing
         ? "Movimiento actualizado."
         : `${form.type === "income" ? "Ingreso" : "Gasto"} guardado.`,
-        action: { label: "Deshacer", run: () => undoLast() } });
+        action: deshacerAccion() });
       return null;
     }
     return store.getSnapshot().notice?.message ?? "No se pudo guardar el movimiento.";
-  }, [doc, editing]);
+  }, [doc, editing, deshacerAccion]);
 
   /* Deshacer es uno solo para toda la app: lo que el store guardó como último
      acto —un gasto guardado, una edición, varios recategorizados, una regla
@@ -638,43 +673,38 @@ export default function App() {
   const bulkRecategorize = useCallback((ids: string[], categoryId: string) => {
     const result = store.recategorizeMovements(ids, categoryId);
     setToast(result
-      ? { message: `${result.changed} ${result.changed === 1 ? "movimiento cambió" : "movimientos cambiaron"} de categoría${result.skipped ? `; ${result.skipped} no se ${result.skipped === 1 ? "tocó" : "tocaron"} (repartidos, de la casa o ingresos)` : ""}.`, action: { label: "Deshacer", run: () => undoLast() } }
+      ? { message: `${result.changed} ${result.changed === 1 ? "movimiento cambió" : "movimientos cambiaron"} de categoría${result.skipped ? `; ${result.skipped} no se ${result.skipped === 1 ? "tocó" : "tocaron"} (repartidos, de la casa o ingresos)` : ""}.`, action: deshacerAccion() }
       : { message: store.getSnapshot().notice?.message ?? "No se pudo cambiar la categoría.", tone: "error" });
     return Boolean(result);
-  }, [undoLast]);
+  }, [deshacerAccion]);
 
   const bulkTag = useCallback((ids: string[], tag: string) => {
     const result = store.tagMovements(ids, tag);
     setToast(result
-      ? { message: `${result.changed} ${result.changed === 1 ? "movimiento etiquetado" : "movimientos etiquetados"}.`, action: { label: "Deshacer", run: () => undoLast() } }
+      ? { message: `${result.changed} ${result.changed === 1 ? "movimiento etiquetado" : "movimientos etiquetados"}.`, action: deshacerAccion() }
       : { message: store.getSnapshot().notice?.message ?? "No se pudo etiquetar.", tone: "error" });
     return Boolean(result);
-  }, [undoLast]);
+  }, [deshacerAccion]);
 
   const bulkDelete = useCallback((ids: string[]) => {
     const result = store.removeMovements(ids);
     setToast(result
-      ? { message: `${result.changed} ${result.changed === 1 ? "movimiento eliminado" : "movimientos eliminados"}${result.skipped ? `; ${result.skipped} de la casa o con reembolsos se retiran uno por uno` : ""}.`, action: { label: "Deshacer", run: () => undoLast() } }
+      ? { message: `${result.changed} ${result.changed === 1 ? "movimiento eliminado" : "movimientos eliminados"}${result.skipped ? `; ${result.skipped} de la casa o con reembolsos se retiran uno por uno` : ""}.`, action: deshacerAccion() }
       : { message: store.getSnapshot().notice?.message ?? "No se pudieron retirar.", tone: "error" });
     return Boolean(result);
-  }, [undoLast]);
+  }, [deshacerAccion]);
 
   const deleteMovement = useCallback((id: string) => {
     const removed = store.removeMovement(id);
     setToast(removed
-      ? { message: "Movimiento eliminado. El balance y los reportes fueron recalculados.", action: { label: "Deshacer", run: () => undoLast() } }
+      ? { message: "Movimiento eliminado. El balance y los reportes fueron recalculados.", action: deshacerAccion() }
       : { message: store.getSnapshot().notice?.message ?? "No se pudo retirar el movimiento.", tone: "error" });
     return removed;
-  }, [undoLast]);
+  }, [deshacerAccion]);
 
   const exportBackup = useCallback(() => {
     const backup = { schema: "flowtracker.local-backup", schemaVersion: 3, exportedAt: new Date().toISOString(), data: doc };
-    const url = URL.createObjectURL(new Blob([`${JSON.stringify(backup, null, 2)}\n`], { type: "application/json" }));
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = "flowtracker-respaldo.json";
-    link.click();
-    URL.revokeObjectURL(url);
+    descargarArchivo(`${JSON.stringify(backup, null, 2)}\n`, "flowtracker-respaldo.json", "application/json");
   }, [doc]);
 
   /* Mudarse de navegador necesita los TRES perfiles y cómo se enlazan, no sólo
@@ -683,12 +713,7 @@ export default function App() {
      mano y la casa llegaba sin sus integrantes. */
   const exportEverything = useCallback(() => {
     const backup = store.exportEverything();
-    const url = URL.createObjectURL(new Blob([`${JSON.stringify(backup, null, 2)}\n`], { type: "application/json" }));
-    const link = window.document.createElement("a");
-    link.href = url;
-    link.download = "flowtracker-todos-los-perfiles.json";
-    link.click();
-    URL.revokeObjectURL(url);
+    descargarArchivo(`${JSON.stringify(backup, null, 2)}\n`, "flowtracker-todos-los-perfiles.json", "application/json");
   }, []);
 
   const restoreEverything = useCallback(async (file: File) => {
@@ -1012,6 +1037,9 @@ export default function App() {
             animate={{ opacity: 1, y: 0 }}
             transition={routeMotionReduced ? { duration: 0 } : { duration: MOTION_DURATION.routeBody, ease: EASE_OUT }}
           >
+            {/* U6: un fallo en esta pantalla se queda en ella: la navegación sigue viva y, al
+                cambiar de ruta, el guardián se reinicia (key). */}
+            <ErrorBoundary alcance="ruta" key={`${route}/${subTab}`}>
             {route === "hogar" && <Household tab={subTab} doc={doc} monthKey={monthKey} members={householdMembers} houseName={activeProfileName} onNavigateTab={householdNavigate} onAdd={openMovement}
               /* «La casa me devolvió» se anota desde TU perfil: sólo tu libro sabe
                  a qué cuenta entró. */
@@ -1036,7 +1064,7 @@ export default function App() {
                 : <><PlanCycle doc={spendDoc} monthKey={monthKey} view={personalCycle} onManageFixed={() => navigate("plan", "fijos")} /><BudgetReadings ctx={readingCtx} /></>
             )}
             {route === "cuentas" && <><AccountsView tab={subTab} doc={doc} profile={snapshot.registry.profiles.find((profile) => profile.id === snapshot.registry.activeProfileId)} profiles={snapshot.registry.profiles} household={ownHousehold}
-              houseMembers={isSharedProfile ? householdMembers : undefined} onNavigate={navigate} />{subTab !== "medios" && !isSharedProfile && <AssetsPanel doc={doc} onNotify={(message, undo) => setToast(undo ? { message, action: { label: "Deshacer", run: () => undoLast() } } : { message })} />}{subTab !== "medios" && !(isSharedProfile && !houseAccountHasMovements) && <AccountReadings ctx={readingCtx} />}</>}
+              houseMembers={isSharedProfile ? householdMembers : undefined} onNavigate={navigate} />{subTab !== "medios" && !isSharedProfile && <AssetsPanel doc={doc} onNotify={(message, undo) => setToast(undo ? { message, action: deshacerAccion() } : { message })} />}{subTab !== "medios" && !(isSharedProfile && !houseAccountHasMovements) && <AccountReadings ctx={readingCtx} />}</>}
             {route === "tarjetas" && subTab === "evolucion" && <DebtReadings ctx={readingCtx} />}
             {route === "tarjetas" && subTab !== "evolucion" && <CreditView doc={doc} tab={CREDIT_TAB[subTab] ?? "resumen"} shared={householdMembers.length > 0} monthKey={monthKey} members={householdMembers} />}
             {/* Categorías: su propia sección (Gonzalo, 2026-09-26). */}
@@ -1044,17 +1072,18 @@ export default function App() {
               <div className="plan-stack" id="categories-panel" role="region" aria-label="Categorías">
                 <CategoryBoard doc={doc} />
                 {!isSharedProfile && <IncomeView tab="categorias" doc={doc} monthKey={monthKey} transactions={visibleTransactions} categories={categories} onAdd={openMovement} onEdit={editMovement} onDelete={deleteMovement} />}
-                <CategoryRulesPanel doc={doc} onNotify={(message, undo) => setToast(undo ? { message, action: { label: "Deshacer", run: () => undoLast() } } : { message })} />
+                <CategoryRulesPanel doc={doc} onNotify={(message, undo) => setToast(undo ? { message, action: deshacerAccion() } : { message })} />
               </div>
             )}
             {route === "settings" && <SettingsView tab={subTab} document={doc} theme={theme} startDayOfMonth={startDayOfMonth} manualFxRate={doc.preferences.manualFxRate} setManualFxRate={setManualFxRate} currencies={activeCurrencies(doc)} currencyView={doc.preferences.combinedCurrencyView !== false && doc.preferences.manualFxRate ? "__combined__" : doc.preferences.preferredCurrency ?? activeProfileCurrency} setCurrencyView={setCurrencyView} canCombine={Boolean(doc.preferences.manualFxRate)} setTheme={setTheme} dueReminderDays={doc.preferences.dueReminderDays ?? 3} setDueReminderDays={setDueReminderDays} setStartDayOfMonth={setStartDayOfMonth} onExport={exportBackup} onExportEverything={exportEverything} onRestoreEverything={restoreEverything} onRestore={restoreBackup} onReset={() => { const reset = store.resetActiveToSeed(); setToast({ message: reset ? "Datos y preferencias restablecidos al conjunto inicial." : store.getSnapshot().notice?.message ?? "No se pudieron restablecer los datos.", tone: reset ? "success" : "error" }); return reset; }} profiles={snapshot.registry.profiles} activeProfileId={snapshot.registry.activeProfileId} />}
+            </ErrorBoundary>
           </fx.div>
         )}
       </main>
 
       <ExportSheet open={exportOpen} onClose={() => setExportOpen(false)} transactions={visibleTransactions} categories={categories} monthKey={monthKey} onMonth={setMonthKey} cycleStartDay={startDayOfMonth}
         onBackup={() => { setExportOpen(false); navigate("settings", "datos-respaldo"); }} />
-      <CommandPalette open={cmdOpen} onOpenChange={handleCommandOpenChange} onNavigate={navigate} onAdd={openMovement} onSearch={openSearch} onExport={() => setExportOpen(true)} onOpenKit={() => { window.location.hash = "lab"; }} onUndo={snapshot.canUndo ? () => { undoLast(); } : undefined} />
+      <CommandPalette routes={rutasDelPerfil(isSharedProfile)} open={cmdOpen} onOpenChange={handleCommandOpenChange} onNavigate={navigate} onAdd={openMovement} onSearch={openSearch} onExport={() => setExportOpen(true)} onOpenKit={() => { window.location.hash = "lab"; }} onUndo={snapshot.canUndo ? () => { undoLast(); } : undefined} />
       <TransactionDialog open={dialogOpen} groupPulse={groupPulse} usdRate={doc.preferences.manualFxRate?.rates.USD} categories={categories} householdCategories={householdCategoryOptions} householdCategoryGroups={householdCategoryGroupOptions} categoryGroups={categoryGroups} accounts={accountOpts} cards={cardOpts} instruments={instrumentOpts} household={ownHousehold} startForHousehold={dialogForHousehold} receivableNames={receivableNames} paidByMember={houseMemberPersonalId ? { houseName: activeProfileName, onRecordFromPersonal: () => recordHouseExpenseFromPersonal(houseMemberPersonalId) } : undefined} initialType={dialogType} initialMovement={editing}
         profileId={doc.profileId}
         onAttachPending={(files) => {

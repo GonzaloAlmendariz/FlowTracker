@@ -12,7 +12,7 @@ import { Suspense, lazy, useEffect, useId, useMemo, useRef, useState, type CSSPr
 import { store } from "../state/useStore";
 import { accountActivityViews, accountLiquidityViews, accountViews, cardViews, commitmentsView, creditCostViews, goalCurrencySummaries, goalViews, netWorthView, overcommitViews, type AccountActivityView, type CreditCostView, type InstallmentPlanView} from "../state/views";
 import { accountBalance, netWorthCompositionTrend, averageMonthlyExpense, cardLedger, creditCostReading, combinedTotal, goalFundingPace, householdMedia, type GoalFundingPacePoint, netWorthByCurrency, pendingReceivablesByCurrency, receivables, statementCloseOf, type CardEntry, type Receivable } from "../data/selectors";
-import { NO_FIGURE, factOr, formatMoney, parseMoneyToMinor } from "../data/money";
+import { NO_FIGURE, factOr, formatMoney, parseMoneyToMinor, simboloDeMoneda } from "../data/money";
 import { dateLabel, householdOf } from "../state/display";
 import { addMonths, compareISO, financialMonthKeyOf, dayInMonthOf, dayOfMonth, statementMonthForDue, todayISO } from "../data/dates";
 import type { ColorRole, OpeningInstallmentPlan, Profile, ProfileDocument } from "../data/model";
@@ -90,10 +90,12 @@ export function AccountsView({ doc, profile, profiles = [], household, tab = "re
   /** En la casa: sus integrantes, para decir quién movió cada peso de la cuenta común. */
   houseMembers?: HouseMember[]; onNavigate?: (route: RouteId, tab?: string) => void }) {
   const active = tab || "resumen";
-  const accounts = accountViews(doc);
-  const activity = accountActivityViews(doc);
-  const liquidity = accountLiquidityViews(doc);
-  const netWorth = netWorthView(doc);
+  /* U7: cada una recorre todos los movimientos (≈15–80 ms con 4 000); sólo
+     cambian con el documento, no en cada render de la pantalla. */
+  const accounts = useMemo(() => accountViews(doc), [doc]);
+  const activity = useMemo(() => accountActivityViews(doc), [doc]);
+  const liquidity = useMemo(() => accountLiquidityViews(doc), [doc]);
+  const netWorth = useMemo(() => netWorthView(doc), [doc]);
   const currentCycle = financialMonthKeyOf(todayISO(), doc.preferences.startDayOfMonth ?? 1);
   const isShared = profile?.kind === "shared";
   // "Me lo deben": informational only — the money already left the account, so it is
@@ -259,7 +261,7 @@ export function AccountsView({ doc, profile, profiles = [], household, tab = "re
           <label className="field"><span>Banco <small>opcional</small></span><input value={bankName} onChange={(e) => setBankName(e.target.value)} placeholder="Ej. BCP" /></label>
           <label className="field"><span>Tipo</span><Select value={kind} onChange={(v) => setKind(v as typeof kind)} ariaLabel="Tipo de cuenta" options={[{ value: "bank", label: "Banco" }, { value: "cash", label: "Efectivo" }, { value: "wallet", label: "Billetera con saldo propio" }]} /></label>
           <label className="field"><span>Moneda</span><Select value={currencyCode} onChange={setCurrencyCode} ariaLabel="Moneda" options={[{ value: "PEN", label: "PEN" }, { value: "USD", label: "USD" }]} /></label>
-          <label className={`field ${accountErrors.opening ? "is-error" : ""}`}><span>Saldo inicial</span><span className="input-affix"><b>{currencyCode === "USD" ? "$" : "S/"}</b><input inputMode="decimal" value={opening} onChange={(e) => { setOpening(e.target.value); setAccountErrors((current) => ({ ...current, opening: undefined })); }} placeholder="0.00" aria-invalid={Boolean(accountErrors.opening)} aria-describedby={accountErrors.opening ? `${accountFormId}-opening-error` : undefined} /></span><FieldError id={`${accountFormId}-opening-error`}>{accountErrors.opening}</FieldError></label>
+          <label className={`field ${accountErrors.opening ? "is-error" : ""}`}><span>Saldo inicial</span><span className="input-affix"><b>{simboloDeMoneda(currencyCode)}</b><input inputMode="decimal" value={opening} onChange={(e) => { setOpening(e.target.value); setAccountErrors((current) => ({ ...current, opening: undefined })); }} placeholder="0.00" aria-invalid={Boolean(accountErrors.opening)} aria-describedby={accountErrors.opening ? `${accountFormId}-opening-error` : undefined} /></span><FieldError id={`${accountFormId}-opening-error`}>{accountErrors.opening}</FieldError></label>
           {/* En la casa no se eligen titulares: una cuenta del perfil compartido
               es de quienes lo forman (Gonzalo: «las cuentas de los perfiles
               compartidos no son personales»). Antes era una casilla del
@@ -394,7 +396,7 @@ function NetWorthDetail({ doc, currency, isShared, monthKey, liquidity, combined
   receivable?: { currency: string; minor: number; label: string };
   receivableCount: number;
 }) {
-  const ctx: ReadingContext = { doc, monthKey, cur: currency, base: currency, unit: currency === "USD" ? "$" : "S/", today: todayISO(), shared: isShared, combined: false, categories: [] };
+  const ctx: ReadingContext = { doc, monthKey, cur: currency, base: currency, unit: simboloDeMoneda(currency), today: todayISO(), shared: isShared, combined: false, categories: [] };
   return (
     <section className="cost-detail">
       {!isShared && <NetWorthReading ctx={ctx} />}
@@ -473,7 +475,7 @@ function AccountDetail({ doc, account, activity, confirming, canMove, onMove, on
           {reconciling ? (
             <div className="reconcile" role="group" aria-label={`Cuadrar ${account.name} con el banco`}>
               <label className="field"><span>Saldo que te muestra el banco hoy</span>
-                <span className="input-affix"><b>{account.currency === "USD" ? "$" : "S/"}</b><input autoFocus inputMode="decimal" value={bankText} onChange={(event) => setBankText(event.target.value)} placeholder="0.00" /></span>
+                <span className="input-affix"><b>{simboloDeMoneda(account.currency)}</b><input autoFocus inputMode="decimal" value={bankText} onChange={(event) => setBankText(event.target.value)} placeholder="0.00" /></span>
               </label>
               {gap != null && (
                 <div className={`reconcile-result ${gap === 0 ? "is-ok" : "is-off"}`} aria-live="polite">
@@ -673,8 +675,8 @@ function MoveMoneyForm({ doc, onDone }: { doc: ProfileDocument; onDone: () => vo
     <form className="inline-category-form panel-form transfer-form" onSubmit={submit}>
       <label className="field"><span>Desde</span><Select value={from} onChange={(value) => { setFrom(value); setErrors({}); }} ariaLabel="Desde" options={accountSelectOptions(accounts)} /></label>
       <label className={`field ${errors.to ? "is-error" : ""}`}><span>Hacia</span><Select value={to} onChange={(value) => { setTo(value); setErrors((current) => ({ ...current, to: undefined })); }} ariaLabel="Hacia" options={accountSelectOptions(accounts)} invalid={Boolean(errors.to)} describedBy={errors.to ? `${formId}-to-error` : undefined} /><FieldError id={`${formId}-to-error`}>{errors.to}</FieldError></label>
-      <label className={`field ${errors.amount ? "is-error" : ""}`}><span>Monto enviado</span><span className="input-affix"><b>{fromAccount?.currency === "USD" ? "$" : "S/"}</b><input inputMode="decimal" value={amount} onChange={(e) => { setAmount(e.target.value); setErrors((current) => ({ ...current, amount: undefined })); }} placeholder="0.00" aria-invalid={Boolean(errors.amount)} aria-describedby={errors.amount ? `${formId}-amount-error` : undefined} /></span><FieldError id={`${formId}-amount-error`}>{errors.amount}</FieldError></label>
-      {crossCurrency && <label className={`field ${errors.amountTo ? "is-error" : ""}`}><span>Monto recibido · {toAccount?.currency}</span><span className="input-affix"><b>{toAccount?.currency === "USD" ? "$" : "S/"}</b><input inputMode="decimal" value={amountTo} onChange={(e) => { setAmountTo(e.target.value); setErrors((current) => ({ ...current, amountTo: undefined })); }} placeholder="0.00" aria-invalid={Boolean(errors.amountTo)} aria-describedby={errors.amountTo ? `${formId}-received-error` : undefined} /></span><FieldError id={`${formId}-received-error`}>{errors.amountTo}</FieldError></label>}
+      <label className={`field ${errors.amount ? "is-error" : ""}`}><span>Monto enviado</span><span className="input-affix"><b>{simboloDeMoneda(fromAccount?.currency ?? "PEN")}</b><input inputMode="decimal" value={amount} onChange={(e) => { setAmount(e.target.value); setErrors((current) => ({ ...current, amount: undefined })); }} placeholder="0.00" aria-invalid={Boolean(errors.amount)} aria-describedby={errors.amount ? `${formId}-amount-error` : undefined} /></span><FieldError id={`${formId}-amount-error`}>{errors.amount}</FieldError></label>
+      {crossCurrency && <label className={`field ${errors.amountTo ? "is-error" : ""}`}><span>Monto recibido · {toAccount?.currency}</span><span className="input-affix"><b>{simboloDeMoneda(toAccount?.currency ?? "PEN")}</b><input inputMode="decimal" value={amountTo} onChange={(e) => { setAmountTo(e.target.value); setErrors((current) => ({ ...current, amountTo: undefined })); }} placeholder="0.00" aria-invalid={Boolean(errors.amountTo)} aria-describedby={errors.amountTo ? `${formId}-received-error` : undefined} /></span><FieldError id={`${formId}-received-error`}>{errors.amountTo}</FieldError></label>}
       <button className="button-primary" type="submit">Transferir</button>
     </form>
   );
@@ -707,7 +709,7 @@ interface HouseholdDeclaration {
  * estado), el gráfico con su frase arriba, y dos LISTAS —las compras en
  * cuotas y el costo de cada tarjeta— donde tocar una fila abre su pantalla. */
 function CreditCommitmentsView({ doc }: { doc: ProfileDocument }) {
-  const view = commitmentsView(doc);
+  const view = useMemo(() => commitmentsView(doc), [doc]);
   const casa = householdOf(store.getSnapshot().registry);
   const household: HouseholdDeclaration | undefined = casa ? {
     name: casa.name,
@@ -782,7 +784,7 @@ function CreditCommitmentsView({ doc }: { doc: ProfileDocument }) {
                 values={laneMonths.map((entry) => entry.amountMinor / 100)}
                 labels={laneMonths.map((entry) => entry.monthLabel)}
                 label="Cuotas por mes"
-                unit={lane === "USD" ? "$" : "S/"}
+                unit={simboloDeMoneda(lane)}
                 color={colorVar("debt")}
               />
             </Suspense>
@@ -1126,7 +1128,7 @@ function CreditSummaryView({ doc, shared = false, monthKey, members = [] }: { do
             <div className="field field-wide"><span>Cómo funciona</span><p className="card-ledger-hint">Una sola línea se comparte entre todos los consumos. La deuda y cada pago permanecen en la moneda en que consumiste.</p></div>
             <label className="field"><span>Monedas de consumo</span><Select value={cardCurrencies} onChange={(value) => { setCardCurrencies(value as "PEN_USD" | "PEN" | "USD"); setCardErrors({}); }} ariaLabel="Monedas de consumo de la tarjeta" options={[{ value: "PEN_USD", label: "Soles y dólares" }, { value: "PEN", label: "Solo soles" }, { value: "USD", label: "Solo dólares" }]} /></label>
             <label className="field"><span>Moneda de la línea</span><Select value={lineCurrency} onChange={(value) => { setLineCurrency(value as "PEN" | "USD"); setCardErrors((current) => ({ ...current, limit: undefined })); }} ariaLabel="Moneda de la línea compartida" options={[{ value: "USD", label: "Dólares (USD)" }, { value: "PEN", label: "Soles (PEN)" }]} /></label>
-            <label className={`field ${cardErrors.limit ? "is-error" : ""}`}><span>Línea de crédito compartida · {lineCurrency}</span><span className="input-affix"><b>{lineCurrency === "USD" ? "$" : "S/"}</b><input inputMode="decimal" value={limit} onChange={(e) => { setLimit(e.target.value); setCardErrors((current) => ({ ...current, limit: undefined })); }} placeholder="0.00" aria-invalid={Boolean(cardErrors.limit)} aria-describedby={cardErrors.limit ? `${cardFormId}-limit-error` : undefined} /></span><FieldError id={`${cardFormId}-limit-error`}>{cardErrors.limit}</FieldError></label>
+            <label className={`field ${cardErrors.limit ? "is-error" : ""}`}><span>Línea de crédito compartida · {lineCurrency}</span><span className="input-affix"><b>{simboloDeMoneda(lineCurrency)}</b><input inputMode="decimal" value={limit} onChange={(e) => { setLimit(e.target.value); setCardErrors((current) => ({ ...current, limit: undefined })); }} placeholder="0.00" aria-invalid={Boolean(cardErrors.limit)} aria-describedby={cardErrors.limit ? `${cardFormId}-limit-error` : undefined} /></span><FieldError id={`${cardFormId}-limit-error`}>{cardErrors.limit}</FieldError></label>
             <label className={`field ${cardErrors.closingDay ? "is-error" : ""}`}><span>Día de cierre</span><input inputMode="numeric" value={closingDay} onChange={(e) => { setClosingDay(e.target.value); setCardErrors((current) => ({ ...current, closingDay: undefined })); }} aria-invalid={Boolean(cardErrors.closingDay)} aria-describedby={cardErrors.closingDay ? `${cardFormId}-closing-error` : undefined} /><FieldError id={`${cardFormId}-closing-error`}>{cardErrors.closingDay}</FieldError></label>
             <label className={`field ${cardErrors.dueDay ? "is-error" : ""}`}><span>Día de pago</span><input inputMode="numeric" value={dueDay} onChange={(e) => { setDueDay(e.target.value); setCardErrors((current) => ({ ...current, dueDay: undefined })); }} aria-invalid={Boolean(cardErrors.dueDay)} aria-describedby={cardErrors.dueDay ? `${cardFormId}-due-error` : undefined} /><FieldError id={`${cardFormId}-due-error`}>{cardErrors.dueDay}</FieldError></label>
             {cardCurrencies !== "USD" && <label className={`field ${cardErrors.openingDebt ? "is-error" : ""}`}><span>Deuda inicial · PEN</span><span className="input-affix"><b>S/</b><input inputMode="decimal" value={openingDebt} onChange={(e) => { setOpeningDebt(e.target.value); setCardErrors((current) => ({ ...current, openingDebt: undefined })); }} placeholder="0.00" aria-invalid={Boolean(cardErrors.openingDebt)} aria-describedby={cardErrors.openingDebt ? `${cardFormId}-debt-error` : undefined} /></span><FieldError id={`${cardFormId}-debt-error`}>{cardErrors.openingDebt}</FieldError></label>}
@@ -1400,7 +1402,7 @@ function CreditCardRow({ doc, card }: { doc: ProfileDocument; card: ReturnType<t
             <label className="field" key={lane.currency}>
               <span>Deuda inicial · {lane.currency}</span>
               <span className="input-affix">
-                <b>{lane.currency === "USD" ? "$" : "S/"}</b>
+                <b>{simboloDeMoneda(lane.currency)}</b>
                 <input inputMode="decimal" value={openingDrafts[lane.currency] ?? ""} placeholder="0.00"
                   aria-label={`Deuda inicial de ${card.name} en ${lane.currency}`}
                   onChange={(event) => { setOpeningDrafts((current) => ({ ...current, [lane.currency]: event.target.value })); setOpeningError(undefined); }} />
@@ -1441,7 +1443,7 @@ function CreditCardRow({ doc, card }: { doc: ProfileDocument; card: ReturnType<t
             </p>
           )}
           <label className="field"><span>Qué compraste</span><input value={planLabel} placeholder="Lavadora" aria-label="Nombre de la compra en cuotas" onChange={(event) => { setPlanLabel(event.target.value); setPlanError(undefined); }} /></label>
-          <label className="field"><span>Cada cuota · {planCurrency}</span><span className="input-affix"><b>{planCurrency === "USD" ? "$" : "S/"}</b><input inputMode="decimal" value={planCuota} placeholder="612.35" aria-label="Monto de cada cuota" onChange={(event) => { setPlanCuota(event.target.value); setPlanError(undefined); }} /></span></label>
+          <label className="field"><span>Cada cuota · {planCurrency}</span><span className="input-affix"><b>{simboloDeMoneda(planCurrency)}</b><input inputMode="decimal" value={planCuota} placeholder="612.35" aria-label="Monto de cada cuota" onChange={(event) => { setPlanCuota(event.target.value); setPlanError(undefined); }} /></span></label>
           <label className="field"><span>Cuotas que faltan</span><input inputMode="numeric" value={planCount} aria-label="Cuántas cuotas faltan" onChange={(event) => { setPlanCount(event.target.value); setPlanError(undefined); }} /></label>
           {card.currencyLanes.length > 1 && <label className="field"><span>Moneda</span><Select value={planCurrency} onChange={setPlanCurrency} ariaLabel="Moneda de la compra en cuotas" options={card.currencyLanes.map((lane) => ({ value: lane.currency, label: lane.currency }))} /></label>}
           <div className="field">
@@ -1504,7 +1506,7 @@ function CreditCardRow({ doc, card }: { doc: ProfileDocument; card: ReturnType<t
         <form className="inline-category-form card-line-form" onSubmit={saveSharedLine}>
           <div className="field field-wide"><span>Contrato de la tarjeta</span><p className="card-ledger-hint">Define una sola línea. Cambiar su moneda no cambia la moneda de consumos, deudas ni pagos registrados.</p></div>
           <label className="field"><span>Moneda de la línea</span><Select value={sharedLineCurrency} onChange={(value) => { setSharedLineCurrency(value); setSharedLineError(undefined); }} ariaLabel={`Moneda de la línea compartida de ${card.name}`} options={[{ value: "USD", label: "Dólares (USD)" }, { value: "PEN", label: "Soles (PEN)" }]} /></label>
-          <label className={`field ${sharedLineError ? "is-error" : ""}`}><span>Monto de la línea · {sharedLineCurrency}</span><span className="input-affix"><b>{sharedLineCurrency === "USD" ? "$" : "S/"}</b><input inputMode="decimal" value={sharedLineAmount} onChange={(event) => { setSharedLineAmount(event.target.value); setSharedLineError(undefined); }} placeholder="0.00" aria-invalid={Boolean(sharedLineError)} aria-describedby={sharedLineError ? `${paymentFormId}-shared-line-error` : undefined} /></span><FieldError id={`${paymentFormId}-shared-line-error`}>{sharedLineError}</FieldError></label>
+          <label className={`field ${sharedLineError ? "is-error" : ""}`}><span>Monto de la línea · {sharedLineCurrency}</span><span className="input-affix"><b>{simboloDeMoneda(sharedLineCurrency)}</b><input inputMode="decimal" value={sharedLineAmount} onChange={(event) => { setSharedLineAmount(event.target.value); setSharedLineError(undefined); }} placeholder="0.00" aria-invalid={Boolean(sharedLineError)} aria-describedby={sharedLineError ? `${paymentFormId}-shared-line-error` : undefined} /></span><FieldError id={`${paymentFormId}-shared-line-error`}>{sharedLineError}</FieldError></label>
           <label className="field"><span>Tasa anual (TEA) <small>opcional</small></span><span className="input-affix"><input inputMode="decimal" value={annualRate} onChange={(event) => { setAnnualRate(event.target.value); setRateError(undefined); }} placeholder="89.9" aria-label={`Tasa efectiva anual de ${card.name}`} /><b>%</b></span></label>
           <label className={`field ${rateError ? "is-error" : ""}`}><span>Pago mínimo <small>opcional</small></span><span className="input-affix"><input inputMode="decimal" value={minimumPercent} onChange={(event) => { setMinimumPercent(event.target.value); setRateError(undefined); }} placeholder="5" aria-label={`Pago mínimo de ${card.name} como porcentaje`} aria-invalid={Boolean(rateError)} aria-describedby={rateError ? `${paymentFormId}-rate-error` : undefined} /><b>%</b></span><FieldError id={`${paymentFormId}-rate-error`}>{rateError}</FieldError></label>
           <label className="field"><span>Abreviatura <small>hasta 3 letras</small></span><input value={lineShortLabel} maxLength={3} autoCapitalize="characters" onChange={(event) => setLineShortLabel(event.target.value.toLocaleUpperCase("es-PE"))} placeholder={issuerMonogram(card.issuerName, card.name)} aria-label={`Abreviatura de ${card.name}, hasta tres letras`} /></label>
@@ -1622,14 +1624,14 @@ function CreditCardRow({ doc, card }: { doc: ProfileDocument; card: ReturnType<t
             ))}
           </div>
           <label className={`field ${paymentErrors.from ? "is-error" : ""}`}><span>Desde</span><Select value={fromId} onChange={(value) => { setFromId(value); setPaymentErrors((current) => ({ ...current, from: undefined })); }} ariaLabel="Desde" options={accountSelectOptions(accounts)} invalid={Boolean(paymentErrors.from)} describedBy={paymentErrors.from ? `${paymentFormId}-from-error` : undefined} /><FieldError id={`${paymentFormId}-from-error`}>{paymentErrors.from}</FieldError></label>
-          <label className={`field ${paymentErrors.amount ? "is-error" : ""}`}><span>Monto · {selectedLane?.currency}</span><span className="input-affix"><b>{selectedLane?.currency === "USD" ? "$" : "S/"}</b><input id={`${paymentFormId}-amount`} inputMode="decimal" value={amount} onChange={(e) => { setAmount(e.target.value); setPayChoice("other"); setPaymentErrors((current) => ({ ...current, amount: undefined })); }} placeholder="0.00" aria-invalid={Boolean(paymentErrors.amount)} aria-describedby={paymentErrors.amount ? `${paymentFormId}-amount-error` : undefined} /></span><FieldError id={`${paymentFormId}-amount-error`}>{paymentErrors.amount}</FieldError></label>
+          <label className={`field ${paymentErrors.amount ? "is-error" : ""}`}><span>Monto · {selectedLane?.currency}</span><span className="input-affix"><b>{simboloDeMoneda(selectedLane?.currency ?? "PEN")}</b><input id={`${paymentFormId}-amount`} inputMode="decimal" value={amount} onChange={(e) => { setAmount(e.target.value); setPayChoice("other"); setPaymentErrors((current) => ({ ...current, amount: undefined })); }} placeholder="0.00" aria-invalid={Boolean(paymentErrors.amount)} aria-describedby={paymentErrors.amount ? `${paymentFormId}-amount-error` : undefined} /></span><FieldError id={`${paymentFormId}-amount-error`}>{paymentErrors.amount}</FieldError></label>
           <button className="button-primary" type="submit">Registrar pago</button>
         </form>
       </DetailSheet>
       <DetailSheet open={addingCurrency && Boolean(missingCurrency)} title={`Habilitar ${missingCurrency ?? ""} · ${card.name}`} onClose={() => setAddingCurrency(false)}>
         <form className="inline-category-form card-currency-form" onSubmit={enableCurrency}>
           <div className="field field-wide"><span>Nueva moneda de consumo</span><p className="card-ledger-hint">La deuda en {missingCurrency} se mantendrá separada de {card.currencyLanes[0].currency} y usará la misma línea compartida de {card.limitLabel}. Los pagos elegirán la moneda de la deuda.</p></div>
-          <label className={`field ${currencyDebtError ? "is-error" : ""}`}><span>Deuda actual · {missingCurrency}</span><span className="input-affix"><b>{missingCurrency === "USD" ? "$" : "S/"}</b><input inputMode="decimal" value={newCurrencyDebt} onChange={(event) => { setNewCurrencyDebt(event.target.value); setCurrencyDebtError(undefined); }} placeholder="0.00" aria-invalid={Boolean(currencyDebtError)} aria-describedby={currencyDebtError ? `${paymentFormId}-currency-debt-error` : undefined} /></span><FieldError id={`${paymentFormId}-currency-debt-error`}>{currencyDebtError}</FieldError></label>
+          <label className={`field ${currencyDebtError ? "is-error" : ""}`}><span>Deuda actual · {missingCurrency}</span><span className="input-affix"><b>{simboloDeMoneda(missingCurrency ?? "PEN")}</b><input inputMode="decimal" value={newCurrencyDebt} onChange={(event) => { setNewCurrencyDebt(event.target.value); setCurrencyDebtError(undefined); }} placeholder="0.00" aria-invalid={Boolean(currencyDebtError)} aria-describedby={currencyDebtError ? `${paymentFormId}-currency-debt-error` : undefined} /></span><FieldError id={`${paymentFormId}-currency-debt-error`}>{currencyDebtError}</FieldError></label>
           <button className="button-primary" type="submit">Habilitar {missingCurrency}</button>
         </form>
       </DetailSheet>
@@ -1909,7 +1911,7 @@ function GoalRow({ goal, accounts, shared = false, pace }: { goal: ReturnType<ty
       <DetailSheet open={editingGoal} title={`Editar ${goal.name}`} onClose={() => setEditingGoal(false)}>
         <form onSubmit={saveGoal}>
           <label className="field"><span>Nombre</span><input value={goalName} onChange={(e) => { setGoalName(e.target.value); setGoalError(undefined); }} /></label>
-          {!goal.monthsOfExpenses && <label className="field"><span>Objetivo · {goal.currency}</span><span className="input-affix"><b>{goal.currency === "USD" ? "$" : "S/"}</b><input inputMode="decimal" value={goalTarget} onChange={(e) => { setGoalTarget(e.target.value); setGoalError(undefined); }} /></span></label>}
+          {!goal.monthsOfExpenses && <label className="field"><span>Objetivo · {goal.currency}</span><span className="input-affix"><b>{simboloDeMoneda(goal.currency)}</b><input inputMode="decimal" value={goalTarget} onChange={(e) => { setGoalTarget(e.target.value); setGoalError(undefined); }} /></span></label>}
           <div className="field"><span>Fecha objetivo <small>opcional</small></span><DateField value={goalDate} onChange={setGoalDate} ariaLabel={`Fecha objetivo de ${goal.name}`} />{goalDate && <button type="button" className="button-secondary" onClick={() => setGoalDate("")}>Sin fecha</button>}</div>
           <FieldError id={`goal-edit-${goal.id}-error`}>{goalError}</FieldError>
           <button className="button-primary" type="submit">Guardar</button>
@@ -1919,7 +1921,7 @@ function GoalRow({ goal, accounts, shared = false, pace }: { goal: ReturnType<ty
       <DetailSheet open={contributing} title={`Aportar a ${goal.name}`} onClose={() => setContributing(false)}>
         <form className="category-edit-form goal-contribution-form" onSubmit={contribute}>
           <label className={`field ${contributionErrors.from ? "is-error" : ""}`}><span>Desde</span><Select value={fromId} onChange={(value) => { setFromId(value); setContributionErrors((current) => ({ ...current, from: undefined })); }} ariaLabel="Cuenta de origen" options={sourceOptions} invalid={Boolean(contributionErrors.from)} describedBy={contributionErrors.from ? `${contributionFormId}-from-error` : undefined} /><FieldError id={`${contributionFormId}-from-error`}>{contributionErrors.from}</FieldError></label>
-          <label className={`field ${contributionErrors.amount ? "is-error" : ""}`}><span>{goal.funding === "earmark" ? "Reservar" : "Aportar"}</span><span className="input-affix"><b>{goal.currency === "USD" ? "$" : "S/"}</b><input inputMode="decimal" value={amount} onChange={(e) => { setAmount(e.target.value); setContributionErrors((current) => ({ ...current, amount: undefined })); }} placeholder="0.00" autoFocus aria-invalid={Boolean(contributionErrors.amount)} aria-describedby={contributionErrors.amount ? `${contributionFormId}-amount-error` : undefined} /></span><FieldError id={`${contributionFormId}-amount-error`}>{contributionErrors.amount}</FieldError></label>
+          <label className={`field ${contributionErrors.amount ? "is-error" : ""}`}><span>{goal.funding === "earmark" ? "Reservar" : "Aportar"}</span><span className="input-affix"><b>{simboloDeMoneda(goal.currency)}</b><input inputMode="decimal" value={amount} onChange={(e) => { setAmount(e.target.value); setContributionErrors((current) => ({ ...current, amount: undefined })); }} placeholder="0.00" autoFocus aria-invalid={Boolean(contributionErrors.amount)} aria-describedby={contributionErrors.amount ? `${contributionFormId}-amount-error` : undefined} /></span><FieldError id={`${contributionFormId}-amount-error`}>{contributionErrors.amount}</FieldError></label>
           <div className="category-edit-actions">
             <button className="button-secondary" type="button" onClick={() => setContributing(false)}>Cancelar</button>
             <button className="button-primary" type="submit"><IconAdd size={14} /> {goal.funding === "earmark" ? "Reservar" : "Aportar"}</button>

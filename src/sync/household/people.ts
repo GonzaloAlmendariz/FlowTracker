@@ -69,8 +69,19 @@ export function translateHouseholdPeople(document: ProfileDocument, map: PersonM
   };
 }
 
-export const toPeople = (document: ProfileDocument, map: PersonMap): ProfileDocument =>
-  translateHouseholdPeople(document, map);
+/* Al salir, además de traducir, se quita `paidWith.ref`: es el id de la tarjeta
+   o cuenta en el libro PERSONAL de quien pagó, nadie lo lee en la casa y no
+   tiene por qué llegar a la pareja (ADR-0009, Y12). */
+const sinRefPrivada = (movement: Movement): Movement => {
+  if (movement.kind !== "expense" || !movement.paidWith?.ref) return movement;
+  const { ref: _privada, ...paidWith } = movement.paidWith;
+  return { ...movement, paidWith };
+};
+
+export const toPeople = (document: ProfileDocument, map: PersonMap): ProfileDocument => {
+  const traducido = translateHouseholdPeople(document, map);
+  return { ...traducido, movements: traducido.movements.map(sinRefPrivada) };
+};
 
 /** Al entrar, además de traducir hay que sanear.
  *

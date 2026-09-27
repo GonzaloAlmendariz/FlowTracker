@@ -9,7 +9,7 @@
  * dueño: la parte de la casa (con las cuotas de la lavadora) y los fijos. */
 import { useMemo, useState } from "react";
 import type { ProfileDocument } from "../data/model";
-import { formatMoney, parseMoneyToMinor } from "../data/money";
+import { formatMoney, parseMoneyToMinor, simboloDeMoneda } from "../data/money";
 import { financialMonthRange, todayISO } from "../data/dates";
 import { groupAmount, groupPlan, UNGROUPED_ID, type PlanCategory, type PlanGroup } from "../data/groupPlan";
 import { colorVar } from "../visual-kit/categoryVisual";
@@ -220,7 +220,7 @@ function AmountForm({ initial, currency, free, onSave }: { initial: number; curr
     }}>
       <label className={`field ${error ? "is-error" : ""}`}>
         <span>Monto del ciclo</span>
-        <span className="input-affix"><b>{currency === "USD" ? "$" : "S/"}</b><input autoFocus inputMode="decimal" value={value} placeholder="0.00" onChange={(event) => { setValue(event.target.value); setError(undefined); }} aria-invalid={Boolean(error)} /></span>
+        <span className="input-affix"><b>{simboloDeMoneda(currency)}</b><input autoFocus inputMode="decimal" value={value} placeholder="0.00" onChange={(event) => { setValue(event.target.value); setError(undefined); }} aria-invalid={Boolean(error)} /></span>
         <FieldError id="plan-amount-error">{error}</FieldError>
         {free != null && <small className="field-hint">Libre para repartir: {formatMoney(Math.max(0, free - (minor ?? 0)), currency)}</small>}
       </label>

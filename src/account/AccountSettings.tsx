@@ -13,10 +13,12 @@
  * precio acordado a cambio de poder reponer una contraseña olvidada.
  */
 
-import { useCallback, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import { store } from "../state/useStore";
 import { SectionHeading } from "../components/ProductPrimitives";
 import { account } from "./controller";
-import { mensajeParaLaPersona } from "./session";
+import { CambiosSinSubir } from "./localWipe";
+import { mensajeParaLaPersona, type InvitacionPendiente } from "./session";
 
 export function AccountSettings() {
   const estado = useSyncExternalStore(account.subscribe, account.getSnapshot, account.getSnapshot);
@@ -26,6 +28,27 @@ export function AccountSettings() {
   const [aviso, setAviso] = useState("");
   const [error, setError] = useState("");
   const [ocupado, setOcupado] = useState(false);
+  /* Quitar a alguien o salir se confirma en un segundo toque: no se deshace. */
+  const [confirmando, setConfirmando] = useState<string | null>(null);
+  /* Cerrar sesión borra lo de esta cuenta en este aparato; si quedaron
+     cambios sin subir, se pregunta antes de perderlos. */
+  const [sinSubir, setSinSubir] = useState(false);
+  const cerrarSesion = (force = false) => void hacer(async () => {
+    try {
+      await account.logout({ force });
+    } catch (causa) {
+      if (causa instanceof CambiosSinSubir) { setSinSubir(true); return; }
+      throw causa;
+    }
+  });
+  const [borrando, setBorrando] = useState(false);
+  const [claveBorrar, setClaveBorrar] = useState("");
+  const [invitaciones, setInvitaciones] = useState<InvitacionPendiente[]>([]);
+  const recargarInvitaciones = useCallback(() => {
+    account.pendingInvitations().then(setInvitaciones).catch(() => setInvitaciones([]));
+  }, []);
+  useEffect(() => { recargarInvitaciones(); }, [recargarInvitaciones, estado.lastSyncedAt]);
+  const nombreDe = (id: string) => store.getSnapshot().registry.profiles.find((p) => p.id === id)?.name ?? "Espacio compartido";
 
   const hacer = useCallback(async (accion: () => Promise<void>) => {
     if (ocupado) return;
@@ -52,6 +75,7 @@ export function AccountSettings() {
       <p className="account-note">
         Tus perfiles se guardan en tu cuenta, así que entran contigo desde cualquier navegador.
         Este servidor puede leerlos: es lo que permite devolverte el acceso si olvidas la contraseña.
+        Al cerrar sesión se borran de este aparato; siguen en tu cuenta y vuelven al entrar.
       </p>
       {estado.message && <p className={estado.phase === "error" ? "form-error" : "account-note"} role={estado.phase === "error" ? "alert" : undefined}>{estado.message}</p>}
 
@@ -73,7 +97,114 @@ export function AccountSettings() {
         <div className="panel-actions">
           <button className="button-secondary" type="button" disabled={ocupado} onClick={() => void hacer(() => account.syncNow())}>Sincronizar ahora</button>
           <button className="button-secondary" type="button" disabled={ocupado} onClick={() => { setCambiando(true); setAviso(""); setError(""); }}>Cambiar contraseña</button>
-          <button className="button-secondary" type="button" disabled={ocupado} onClick={() => void hacer(() => account.logout())}>Cerrar sesión</button>
+          <button className="button-secondary" type="button" disabled={ocupado} onClick={() => void hacer(async () => {
+            await account.revokeOtherSessions();
+            setAviso("Listo: las sesiones abiertas en otros aparatos se cerraron. Ésta sigue abierta.");
+          })}>Cerrar las otras sesiones</button>
+          <button className="button-secondary" type="button" disabled={ocupado} onClick={() => cerrarSesion()}>Cerrar sesión</button>
+        </div>
+      )}
+
+      {(estado.houses ?? []).length > 0 && (
+        <div className="account-houses">
+          <h3>Espacios compartidos</h3>
+          {(estado.houses ?? []).map((casa) => (
+            <div key={casa.profileId} className="account-house">
+              <p><strong>{nombreDe(casa.profileId)}</strong>{casa.owned ? " · tuyo" : " · te invitaron"}</p>
+              {casa.owned ? (
+                casa.members.length === 0 ? <p className="account-note">Nadie más entró con invitación.</p> : (
+                  <ul>
+                    {casa.members.map((m) => {
+                      const clave = `quitar:${casa.profileId}:${m.id}`;
+                      return (
+                        <li key={m.id}>
+                          <span>{m.name}{m.email ? ` · ${m.email}` : ""}</span>
+                          {confirmando === clave ? (
+                            <span className="panel-actions">
+                              <button className="button-secondary" type="button" disabled={ocupado} onClick={() => void hacer(async () => {
+                                await account.removeHouseMember(casa.profileId, m.id);
+                                setConfirmando(null);
+                                setAviso(`${m.name} ya no ve ni escribe en ${nombreDe(casa.profileId)}.`);
+                              })}>Sí, quitar</button>
+                              <button className="button-secondary" type="button" disabled={ocupado} onClick={() => setConfirmando(null)}>Cancelar</button>
+                            </span>
+                          ) : (
+                            <button className="button-secondary" type="button" disabled={ocupado} onClick={() => setConfirmando(clave)}>Quitar</button>
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )
+              ) : confirmando === `salir:${casa.profileId}` ? (
+                <div className="panel-actions">
+                  <p className="account-note">Dejarás de ver lo que se anote ahí. Lo que ya está en este aparato se queda.</p>
+                  <button className="button-secondary" type="button" disabled={ocupado} onClick={() => void hacer(async () => {
+                    await account.leaveHouse(casa.profileId);
+                    setConfirmando(null);
+                    setAviso(`Saliste de ${nombreDe(casa.profileId)}.`);
+                  })}>Sí, salir</button>
+                  <button className="button-secondary" type="button" disabled={ocupado} onClick={() => setConfirmando(null)}>Cancelar</button>
+                </div>
+              ) : (
+                <button className="button-secondary" type="button" disabled={ocupado} onClick={() => setConfirmando(`salir:${casa.profileId}`)}>Salir de este espacio</button>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+
+      {invitaciones.length > 0 && (
+        <div className="account-houses">
+          <h3>Invitaciones pendientes</h3>
+          <ul className="account-house">
+            {invitaciones.map((inv) => (
+              <li key={inv.id}>
+                <span>{inv.label} · {inv.inviteeEmail ?? inv.inviteeName ?? "por enlace"} · vence {new Date(inv.expiresAt).toLocaleDateString("es-PE")}</span>
+                {confirmando === `anular:${inv.id}` ? (
+                  <span className="panel-actions">
+                    <button className="button-secondary" type="button" disabled={ocupado} onClick={() => void hacer(async () => {
+                      await account.cancelInvitation(inv.id);
+                      setConfirmando(null);
+                      setAviso("Invitación anulada: ese enlace ya no sirve.");
+                      recargarInvitaciones();
+                    })}>Sí, anular</button>
+                    <button className="button-secondary" type="button" disabled={ocupado} onClick={() => setConfirmando(null)}>Cancelar</button>
+                  </span>
+                ) : (
+                  <button className="button-secondary" type="button" disabled={ocupado} onClick={() => setConfirmando(`anular:${inv.id}`)}>Anular</button>
+                )}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {sinSubir && (
+        <div className="account-form" role="alert">
+          <p className="form-error">Hay cambios que todavía no subieron a tu cuenta (sin conexión o con un problema). Si cierras sesión ahora, se pierden en este aparato.</p>
+          <div className="panel-actions">
+            <button className="button-secondary" type="button" disabled={ocupado} onClick={() => { setSinSubir(false); void hacer(() => account.syncNow()); }}>Intentar subirlos</button>
+            <button className="button-secondary" type="button" disabled={ocupado} onClick={() => cerrarSesion(true)}>Cerrar sesión y borrarlos</button>
+          </div>
+        </div>
+      )}
+
+      {borrando ? (
+        <form className="account-form" onSubmit={(e) => { e.preventDefault(); void hacer(() => account.deleteAccount(claveBorrar)); }}>
+          <p className="account-note">
+            Se borra tu cuenta del servidor con todo lo que guardaba: tus perfiles, las casas que creaste (quienes entraron dejan de verlas)
+            y tus invitaciones. No se puede deshacer. Escribe tu contraseña para confirmar.
+          </p>
+          <label>Contraseña<input type="password" autoComplete="current-password" value={claveBorrar} onChange={(e) => setClaveBorrar(e.target.value)} /></label>
+          <div className="panel-actions">
+            <button className="button-primary" type="submit" disabled={ocupado || !claveBorrar}>Borrar mi cuenta para siempre</button>
+            <button className="button-secondary" type="button" disabled={ocupado} onClick={() => { setBorrando(false); setClaveBorrar(""); setError(""); }}>Cancelar</button>
+          </div>
+        </form>
+      ) : (
+        <div className="panel-actions">
+          <button className="button-secondary" type="button" disabled={ocupado} onClick={() => { setBorrando(true); setAviso(""); setError(""); }}>Borrar mi cuenta…</button>
         </div>
       )}
 

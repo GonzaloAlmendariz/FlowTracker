@@ -8,18 +8,20 @@
  * 2. **Cambiar la contraseña cierra todas las sesiones.** Si alguien entró con
  *    la vieja, cambiarla tiene que echarlo; si no, cambiarla no sirve de nada
  *    justo cuando más falta hace.
- * 3. **El documento se guarda si es más nuevo que el guardado**, comparando el
- *    `updatedAt` del propio documento y no el reloj del servidor. Dos aparatos
- *    con relojes distintos son la norma, no la excepción.
+ * 3. **Un documento no pisa lo que no leyó.** El cliente sube encima de la
+ *    `baseRevision` que bajó; si alguien escribió en medio, no se escribe y
+ *    vuelve en `conflicts` para que el aparato funda y reintente (Y4). Un
+ *    cliente viejo sin revisión sólo escribe si su `updatedAt` no es más viejo
+ *    que el guardado (antes lo pisaba siempre).
  */
 
-import { emptyResponse, jsonResponse, readJson, bearerToken } from "./util.js";
+import { allowedOrigins, emptyResponse, jsonResponse, readJson, bearerToken } from "./util.js";
 import {
-  VERIFY_MAX_ATTEMPTS, VERIFY_RESEND_SECONDS,
-  derivePassword, emailIsValid, hashToken, isBlocked, newReset, newSession, newVerification,
-  nextAttempt, normalizeEmail, passwordIsValid, passwordMatches, verificationMatches
+  BLOCK_MINUTES, MAX_FAILURES, PBKDF2_ITERATIONS, VERIFY_MAX_ATTEMPTS, VERIFY_RESEND_SECONDS,
+  derivePassword, emailIsValid, hashToken, newReset, newSession, newVerification,
+  normalizeEmail, passwordIsValid, passwordMatches, verificationMatches
 } from "./accounts.js";
-import { sendInvitationEmail, sendResetEmail, sendVerificationEmail } from "./mail.js";
+import { sendAccountExistsEmail, sendInvitationEmail, sendResetEmail, sendVerificationEmail } from "./mail.js";
 
 const fallo = (status, code, message) => Object.assign(new Error(message), { status, code });
 const idNuevo = () => crypto.randomUUID().replace(/-/g, "");
@@ -71,12 +73,17 @@ async function registrar(request, env, store) {
        el correo «ya tiene cuenta» y dejarlo sin salida. */
     const existente = await store.accountByEmail(email);
     if (existente && !existente.emailVerifiedAt && await passwordMatches(body.password, existente)) {
-      const extra = await enviarCodigo(env, store, existente, { forzar: true });
-      return jsonResponse(request, env, { verify: true, email, ...extra }, 200);
+      /* Sin `forzar`: con él, cada alta repetida traía un código nuevo con
+         los intentos a cero y sin la espera, y seis cifras se agotaban. */
+      const extra = await enviarCodigo(env, store, existente);
+      return jsonResponse(request, env, { verify: true, email, ...extra }, 201);
     }
-    /* Mismo cuerpo exista o no la cuenta: distinguirlos convierte el alta en
-       un detector de quién está registrado. */
-    return jsonResponse(request, env, { ok: true, existing: true }, 200);
+    /* Misma respuesta que un alta nueva: antes contestaba `existing` y el alta
+       servía para averiguar quién tiene cuenta. La verdad útil —«ya tienes
+       cuenta, entra»— le llega al dueño por correo, con el enlace para elegir
+       otra contraseña (con la misma espera que la reposición). */
+    if (existente) await mandarReposicion(request, env, store, existente, sendAccountExistsEmail, body);
+    return jsonResponse(request, env, { verify: true, email }, 201);
   }
 
   /* La cuenta nace SIN sesión: primero se confirma que el correo es de quien
@@ -85,15 +92,27 @@ async function registrar(request, env, store) {
   return jsonResponse(request, env, { verify: true, email, ...extra }, 201);
 }
 
+const CUENTA_FICTICIA = { passwordSalt: "c2FsLWZpY3RpY2lhLWZsb3d0cmFja2Vy", passwordIterations: PBKDF2_ITERATIONS, passwordHash: "" };
+
 async function entrar(request, env, store) {
   const body = await readJson(request);
   const email = normalizeEmail(body.email);
-  const intento = await store.attempt(email);
-  if (isBlocked(intento, ahora())) throw fallo(429, "too-many-attempts", "Demasiados intentos. Espera unos minutos.");
+  /* Un «correo» que no lo es no puede ni existir como cuenta: se contesta
+     como a cualquier fallo, sin guardar nada. Antes cada uno dejaba una fila
+     del tamaño del texto enviado, y la base se llenaba sin cuenta. */
+  if (!emailIsValid(email)) throw fallo(401, "invalid-credentials", "Correo o contraseña incorrectos.");
+  /* El intento se reserva ANTES de probar la contraseña y de una sola vez:
+     leerlo, probar (~40 ms) y escribirlo después dejaba que veinte intentos
+     simultáneos se evaluaran todos y contaran uno. */
+  if (!await store.claimLoginAttempt(email, ahora(), MAX_FAILURES, BLOCK_MINUTES * 60_000)) {
+    throw fallo(429, "too-many-attempts", "Demasiados intentos. Espera unos minutos.");
+  }
 
   const cuenta = await store.accountByEmail(email);
-  const ok = Boolean(cuenta) && typeof body.password === "string" && await passwordMatches(body.password, cuenta);
-  await store.saveAttempt(email, nextAttempt(intento, ahora(), ok));
+  /* Sin cuenta también se deriva, contra una ficticia: saltarse PBKDF2
+     respondía en ~1 ms en vez de ~40 y el reloj delataba quién tiene cuenta. */
+  const ok = typeof body.password === "string" && await passwordMatches(body.password, cuenta ?? CUENTA_FICTICIA) && Boolean(cuenta);
+  if (ok) await store.saveAttempt(email, { failures: 0, blockedUntil: null });
   if (!ok) throw fallo(401, "invalid-credentials", "Correo o contraseña incorrectos.");
 
   if (!cuenta.emailVerifiedAt) {
@@ -115,9 +134,11 @@ async function verificar(request, env, store) {
   if (cuenta.emailVerifiedAt) throw fallo(400, "already-verified", "Este correo ya está confirmado. Inicia sesión.");
   const v = await store.verification(cuenta.accountId);
   if (!v || v.expiresAt <= ahora()) throw fallo(400, "code-expired", "El código venció. Pide uno nuevo.");
-  if (v.attempts >= VERIFY_MAX_ATTEMPTS) throw fallo(429, "too-many-attempts", "Demasiados intentos con este código. Pide uno nuevo.");
+  /* Se reserva el intento antes de comparar, igual que al entrar. */
+  if (!await store.claimVerificationAttempt(cuenta.accountId, VERIFY_MAX_ATTEMPTS)) {
+    throw fallo(429, "too-many-attempts", "Demasiados intentos con este código. Pide uno nuevo.");
+  }
   if (!await verificationMatches(cuenta.accountId, body.code, v)) {
-    await store.countVerificationAttempt(cuenta.accountId);
     throw fallo(400, "invalid-code", "Ese código no coincide. Revisa el correo más reciente.");
   }
   await store.markVerified(cuenta.accountId, ahora());
@@ -149,9 +170,36 @@ async function quienSoy(request, env, store) {
   return jsonResponse(request, env, { email: cuenta.email, expiresAt: sesion.expiresAt });
 }
 
-/** Nombre y miembros de un perfil compartido, según el registro de su dueño. */
+/** Nombre y miembros de un perfil compartido, según el registro de su dueño.
+ *
+ *  Se lee al bajar los datos de OTRA cuenta, así que no se fía de la forma:
+ *  un `profiles` que no era lista, o un nombre que no era texto, dejaba la
+ *  bajada del otro en 500 para siempre. Lo que no tiene forma de perfil se
+ *  ignora, y cada campo se lee sólo si es del tipo esperado. */
 const perfilesDelRegistro = (registro) => {
-  try { return registro ? (JSON.parse(registro.payload).profiles ?? []) : []; } catch { return []; }
+  let crudo;
+  try { crudo = registro ? JSON.parse(registro.payload)?.profiles : null; } catch { return []; }
+  if (!Array.isArray(crudo)) return [];
+  return crudo
+    .filter((p) => p && typeof p === "object" && typeof p.id === "string")
+    .map((p) => ({
+      ...p,
+      name: typeof p.name === "string" ? p.name : undefined,
+      linkedProfileIds: Array.isArray(p.linkedProfileIds) ? p.linkedProfileIds.filter((id) => typeof id === "string") : undefined
+    }));
+};
+
+/** La forma mínima de un registro que se acepta guardar: la misma que
+ *  `perfilesDelRegistro` sabe leer. */
+const registroValido = (registry) => {
+  if (!registry || typeof registry !== "object" || Array.isArray(registry)) return false;
+  if (registry.profiles === undefined) return true;
+  if (!Array.isArray(registry.profiles) || registry.profiles.length > 100) return false;
+  return registry.profiles.every((p) => p && typeof p === "object" && !Array.isArray(p)
+    && typeof p.id === "string" && p.id.length > 0 && p.id.length <= 128
+    && (p.name === undefined || typeof p.name === "string")
+    && (p.avatar === undefined || p.avatar === null || typeof p.avatar === "string")
+    && (p.linkedProfileIds === undefined || (Array.isArray(p.linkedProfileIds) && p.linkedProfileIds.every((id) => typeof id === "string"))));
 };
 
 /* La foto viaja como data URL dentro del registro. Un tope evita que una
@@ -234,8 +282,10 @@ async function subir(request, env, store) {
   const sesion = await sesionDe(request, store);
   const body = await readJson(request);
   if (!Array.isArray(body.documents)) throw fallo(400, "invalid-payload", "Falta la lista de documentos.");
+  if (body.registry && !registroValido(body.registry)) throw fallo(400, "invalid-registry", "La lista de perfiles llegó con una forma que no se entiende.");
 
   const guardados = [];
+  const conflictos = [];
   for (const entrada of body.documents) {
     if (typeof entrada?.profileId !== "string" || !entrada.profileId) throw fallo(400, "invalid-payload", "Un documento no dice de qué perfil es.");
     const texto = JSON.stringify(entrada.document ?? null);
@@ -246,23 +296,47 @@ async function subir(request, env, store) {
     /* Un perfil compartido se escribe en la fila de su DUEÑO. Guardarlo bajo
        la cuenta de quien invita crearía una segunda copia y los dos libros se
        irían separando sin que nadie lo note. */
-    const dueno = (await store.shareOwnerOf(sesion.accountId, entrada.profileId)) ?? sesion.accountId;
-    const revision = await store.putDocument(dueno, entrada.profileId, texto, updatedAt, ahora());
-    guardados.push({ profileId: entrada.profileId, revision });
+    /* Pero si la cuenta YA tiene una fila propia con ese id, manda la propia
+       —como manda al leer—: si no, un id repetido desviaba el libro personal
+       de alguien a la fila de otra cuenta. */
+    const propia = await store.documentOf(sesion.accountId, entrada.profileId);
+    const dueno = propia ? sesion.accountId : (await store.shareOwnerOf(sesion.accountId, entrada.profileId)) ?? sesion.accountId;
+    const base = entrada.baseRevision;
+    if (base != null && !(Number.isSafeInteger(base) && base >= 0)) throw fallo(400, "invalid-payload", "La revisión de un documento no se entiende.");
+    const revision = await store.putDocument(dueno, entrada.profileId, texto, updatedAt, ahora(), base ?? null);
+    /* Alguien escribió desde lo que este aparato leyó: no se pisa. El cliente
+       baja, funde y vuelve a subir con la revisión nueva (Y4). */
+    if (revision == null) conflictos.push({ profileId: entrada.profileId, revision: (await store.documentOf(dueno, entrada.profileId))?.revision ?? 0 });
+    else guardados.push({ profileId: entrada.profileId, revision });
   }
   if (body.registry) await store.putRegistry(sesion.accountId, JSON.stringify(body.registry), ahora());
-  return jsonResponse(request, env, { saved: guardados });
+  return jsonResponse(request, env, { saved: guardados, conflicts: conflictos });
+}
+
+const RESET_ESPERA_MS = 60_000;
+
+/** Crea un enlace de reposición y lo manda con la plantilla dada, salvo que
+ *  ya haya salido uno hace menos de un minuto. */
+async function mandarReposicion(request, env, store, cuenta, enviar, body) {
+  const ultimo = await store.latestResetAt(cuenta.accountId);
+  if (ultimo != null && ahora() - ultimo < RESET_ESPERA_MS) return;
+  // Un enlace nuevo apaga los anteriores: una llave viva de más no sirve a nadie.
+  await store.invalidateResetsOf(cuenta.accountId, ahora());
+  const reset = await newReset(ahora());
+  await store.createReset(cuenta.accountId, reset);
+  await enviar(env, { to: cuenta.email, link: `${origenDeEnlaces(request, env, body)}/#cuenta/nueva-clave/${reset.token}` });
 }
 
 async function pedirReposicion(request, env, store) {
   const body = await readJson(request);
   const email = normalizeEmail(body.email);
   const cuenta = emailIsValid(email) ? await store.accountByEmail(email) : null;
+  /* Un enlace por minuto como mucho: pedirlo en bucle mandaba un correo por
+     llamada al buzón de cualquiera con cuenta. La respuesta no cambia. */
   if (cuenta) {
-    const reset = await newReset(ahora());
-    await store.createReset(cuenta.accountId, reset);
-    const base = String(body.origin ?? "").trim() || new URL(request.url).origin;
-    await sendResetEmail(env, { to: email, link: `${base}/#cuenta/nueva-clave/${reset.token}` });
+    /* Si el correo no sale, se anota y se contesta igual: un 502 sólo cuando
+       la cuenta existe también delataba quién está registrado. */
+    try { await mandarReposicion(request, env, store, cuenta, sendResetEmail, body); } catch (error) { console.error("reset-mail", error?.message); }
   }
   /* Misma respuesta exista o no la cuenta, por lo mismo que en el alta. El
      coste es que quien se equivoque de correo espera un mensaje que no llega;
@@ -278,6 +352,10 @@ async function cambiarClave(request, env, store) {
   if (!reset) throw fallo(400, "invalid-token", "Ese enlace ya se usó o venció. Pide otro.");
 
   await store.setPassword(reset.accountId, await derivePassword(body.password), ahora());
+  await store.invalidateResetsOf(reset.accountId, ahora());
+  // El enlace llegó a su buzón: el correo queda confirmado.
+  const antes = await store.accountById(reset.accountId);
+  if (antes && !antes.emailVerifiedAt) await store.markVerified(reset.accountId, ahora());
   // Quien tuviera sesión con la contraseña vieja se cae: es el sentido de cambiarla.
   await store.deleteSessionsOf(reset.accountId);
   const cuenta = await store.accountById(reset.accountId);
@@ -288,13 +366,29 @@ async function cambiarClave(request, env, store) {
 }
 
 const INVITACION_HORAS = 72;
+const INVITACIONES_POR_DIA = 20;
+
+/** Los textos que escribe quien invita viajan en un correo de FlowTracker:
+ *  sin direcciones web ni dominios, para que no sirvan de anzuelo. */
+const sinEnlaces = (valor) => valor
+  .replace(/\b(?:https?:\/\/|www\.)\S*/gi, "")
+  .replace(/\b[\w-]+(?:\.[\w-]+)*\.[a-z]{2,}\b\S*/gi, "")
+  .replace(/\s{2,}/g, " ")
+  .trim();
 
 /** El origen de los enlaces que salen por correo. El de la app manda si es
  *  web; si no lo es —la app de escritorio vive en `flowtracker://`—, el del
- *  propio servidor, que es donde vive la versión web. */
-const origenDeEnlaces = (request, body) => {
-  const pedido = String(body.origin ?? "").trim();
-  return /^https?:\/\//.test(pedido) ? pedido.replace(/\/+$/, "") : new URL(request.url).origin;
+ *  propio servidor, que es donde vive la versión web.
+ *
+ *  Y sólo si el servidor lo reconoce —el suyo propio o uno de la lista
+ *  permitida—: el enlace lleva la llave de la cuenta o de la casa, y un origen
+ *  elegido por quien lo pide convertía un correo legítimo de FlowTracker en
+ *  una entrega del código a cualquier página. */
+const origenDeEnlaces = (request, env, body) => {
+  const propio = new URL(request.url).origin;
+  const pedido = String(body.origin ?? "").trim().replace(/\/+$/, "");
+  if (!/^https?:\/\//.test(pedido)) return propio;
+  return pedido === propio || allowedOrigins(env).includes(pedido) ? pedido : propio;
 };
 
 /** «r•••@gmail.com»: suficiente para reconocer el propio correo sin
@@ -317,7 +411,7 @@ async function invitar(request, env, store) {
   const sesion = await sesionDe(request, store);
   const body = await readJson(request);
   const profileId = String(body.profileId ?? "");
-  const label = String(body.label ?? "").trim().slice(0, 80) || "un espacio compartido";
+  const label = sinEnlaces(String(body.label ?? "")).slice(0, 80) || "un espacio compartido";
   if (!profileId) throw fallo(400, "invalid-payload", "Falta decir a qué espacio invitas.");
   if (!await store.documentOf(sesion.accountId, profileId)) {
     throw fallo(403, "not-your-profile", "Sólo puedes invitar a un espacio tuyo que ya esté sincronizado.");
@@ -326,7 +420,12 @@ async function invitar(request, env, store) {
   if (inviteeEmail && !emailIsValid(inviteeEmail)) throw fallo(400, "invalid-email", "Ese correo no parece válido.");
   const propia = await store.accountById(sesion.accountId);
   if (inviteeEmail && inviteeEmail === propia?.email) throw fallo(400, "own-email", "Ese es tu propio correo. Escribe el de la persona que invitas.");
-  const texto = (valor, max) => { const t = String(valor ?? "").trim().slice(0, max); return t || null; };
+  const texto = (valor, max) => { const t = sinEnlaces(String(valor ?? "")).slice(0, max); return t || null; };
+  /* Tope de invitaciones con correo: salen del remitente de FlowTracker, y
+     sin él cualquier cuenta mandaba correos sin límite a quien quisiera. */
+  if (inviteeEmail && await store.emailedInvitationsSince(sesion.accountId, ahora() - 86_400_000) >= INVITACIONES_POR_DIA) {
+    throw fallo(429, "too-many-invitations", "Ya enviaste muchas invitaciones hoy. Comparte el enlace por otro medio o prueba mañana.");
+  }
 
   const invitacion = await newSession(ahora());
   const expiresAt = ahora() + INVITACION_HORAS * 3_600_000;
@@ -338,13 +437,13 @@ async function invitar(request, env, store) {
   };
   await store.createInvitation(registro);
 
-  const link = `${origenDeEnlaces(request, body)}/#invitacion/${invitacion.token}`;
+  const link = `${origenDeEnlaces(request, env, body)}/#invitacion/${invitacion.token}`;
   const salida = { token: invitacion.token, label, expiresAt, link };
   if (inviteeEmail) {
     /* Si el correo no sale, la invitación NO se pierde: el enlace sigue
        sirviendo y la pantalla lo ofrece para mandarlo por otro medio. */
     try {
-      await sendInvitationEmail(env, { to: inviteeEmail, inviter: registro.inviterName ?? propia?.email, label, link, inviteeName: registro.inviteeName });
+      await sendInvitationEmail(env, { to: inviteeEmail, inviter: registro.inviterName ?? propia?.email, inviterEmail: propia?.email, label, link, inviteeName: registro.inviteeName });
       salida.emailedTo = inviteeEmail;
     } catch (error) {
       salida.emailError = error?.message ?? "No se pudo enviar el correo.";
@@ -386,6 +485,13 @@ async function aceptarInvitacion(request, env, store) {
   if (vigente.inviteeEmail && vigente.inviteeEmail !== cuenta?.email) {
     throw fallo(403, "wrong-account", `Esta invitación se envió a ${correoVelado(vigente.inviteeEmail)}. Entra con ese correo para aceptarla.`);
   }
+  /* Quien ya tiene un espacio suyo con ese mismo id no puede sumarse a otro:
+     los dos libros se confundirían, y es justo lo que un id conocido
+     permitía para desviar el libro personal de alguien. Tampoco se gasta:
+     el enlace sigue sirviendo si el choque se resuelve. */
+  if (vigente.ownerAccountId !== sesion.accountId && await store.documentOf(sesion.accountId, vigente.profileId)) {
+    throw fallo(409, "profile-id-conflict", "Ya tienes un espacio propio con el mismo identificador que este. Pide a quien te invitó que te envíe una invitación nueva.");
+  }
   const invitacion = await store.consumeInvitation(hash, ahora());
   if (!invitacion) throw fallo(400, "invalid-token", "Esta invitación ya se usó o venció. Pide a quien te invitó que te envíe otra.");
 
@@ -420,6 +526,8 @@ async function cambiarClaveDesdeDentro(request, env, store) {
     throw fallo(401, "invalid-credentials", "La contraseña actual no coincide.");
   }
   await store.setPassword(sesion.accountId, await derivePassword(body.password), ahora());
+  // Los enlaces de reposición pendientes se pidieron para la contraseña de antes.
+  await store.invalidateResetsOf(sesion.accountId, ahora());
   await store.deleteSessionsOf(sesion.accountId);
   const nueva = await newSession(ahora());
   await store.createSession(sesion.accountId, nueva);
@@ -427,6 +535,67 @@ async function cambiarClaveDesdeDentro(request, env, store) {
 }
 
 /** Devuelve la respuesta, o `null` si la ruta no es de cuentas. */
+/** Cerrar las sesiones de los otros aparatos sin cambiar la contraseña: la
+ *  laptop prestada, el teléfono perdido. La de quien lo pide sigue abierta. */
+async function cerrarOtrasSesiones(request, env, store) {
+  const sesion = await sesionDe(request, store);
+  await store.deleteSessionsExcept(sesion.accountId, await hashToken(bearerToken(request)));
+  return jsonResponse(request, env, { ok: true });
+}
+
+/** Borrar la cuenta: pide la contraseña actual (una sesión abierta en un
+ *  aparato prestado no debe bastar) y borra todo lo suyo del servidor. */
+async function borrarCuenta(request, env, store) {
+  const sesion = await sesionDe(request, store);
+  const body = await readJson(request);
+  const cuenta = await store.accountById(sesion.accountId);
+  if (!cuenta) throw fallo(401, "invalid-session", "La sesión venció o no es válida.");
+  if (typeof body.password !== "string" || !await passwordMatches(body.password, cuenta)) {
+    throw fallo(401, "invalid-credentials", "La contraseña no coincide.");
+  }
+  await store.deleteAccount(sesion.accountId);
+  return jsonResponse(request, env, { ok: true });
+}
+
+/** Las invitaciones que esta cuenta mandó y siguen vivas. El `id` es el
+ *  hash guardado —no el código—: sirve para anularla, no para aceptarla. */
+async function misInvitaciones(request, env, store) {
+  const sesion = await sesionDe(request, store);
+  const vivas = await store.pendingInvitationsOf(sesion.accountId, ahora());
+  return jsonResponse(request, env, {
+    invitations: vivas.map((i) => ({ id: i.tokenHash, profileId: i.profileId, label: i.label, inviteeEmail: i.inviteeEmail ?? null, inviteeName: i.inviteeName ?? null, createdAt: i.createdAt, expiresAt: i.expiresAt }))
+  });
+}
+
+/** Anular una invitación mandada (al correo equivocado, o que ya no va). */
+async function anularInvitacion(request, env, store, id) {
+  const sesion = await sesionDe(request, store);
+  if (!await store.cancelInvitation(sesion.accountId, id)) throw fallo(404, "invitation-not-found", "Esa invitación no existe o no es tuya.");
+  return jsonResponse(request, env, { ok: true });
+}
+
+/** El dueño de una casa quita a quien entró por invitación. El miembro se
+ *  nombra por su lugar en la casa (`houses[].members[].id`), que es lo que la
+ *  app conoce. Desde ese momento ni la ve ni escribe en ella. */
+async function quitarMiembro(request, env, store, profileId, houseProfileId) {
+  const sesion = await sesionDe(request, store);
+  const share = (await store.sharesOwnedBy(sesion.accountId))
+    .find((s) => s.profileId === profileId && (s.houseProfileId === houseProfileId || s.localProfileId === houseProfileId));
+  if (!share) throw fallo(404, "member-not-found", "Esa persona no está en esta casa.");
+  await store.removeShare(sesion.accountId, profileId, share.memberAccountId);
+  return jsonResponse(request, env, { ok: true });
+}
+
+/** Quien entró por invitación sale de la casa. Su copia local sigue en su
+ *  aparato; en la cuenta deja de verla y de escribir en ella. */
+async function salirDeCasa(request, env, store, profileId) {
+  const sesion = await sesionDe(request, store);
+  const dueno = await store.shareOwnerOf(sesion.accountId, profileId);
+  if (!dueno) throw fallo(404, "share-not-found", "No formas parte de ese espacio.");
+  await store.removeShare(dueno, profileId, sesion.accountId);
+  return jsonResponse(request, env, { ok: true });
+}
+
 export async function handleAccountRoute(request, env, store, parts) {
   if (parts[0] !== "accounts") return null;
   const m = request.method;
@@ -438,6 +607,12 @@ export async function handleAccountRoute(request, env, store, parts) {
   if (m === "GET" && parts[1] === "me" && parts.length === 2) return await quienSoy(request, env, store);
   if (m === "GET" && parts[1] === "data" && parts.length === 2) return await bajar(request, env, store);
   if (m === "POST" && parts[1] === "data" && parts.length === 2) return await subir(request, env, store);
+  if (m === "POST" && parts[1] === "me" && parts[2] === "delete" && parts.length === 3) return await borrarCuenta(request, env, store);
+  if (m === "GET" && parts[1] === "invitations" && parts.length === 2) return await misInvitaciones(request, env, store);
+  if (m === "DELETE" && parts[1] === "invitations" && parts.length === 3) return await anularInvitacion(request, env, store, parts[2]);
+  if (m === "DELETE" && parts[1] === "shares" && parts.length === 5 && parts[3] === "members") return await quitarMiembro(request, env, store, parts[2], parts[4]);
+  if (m === "DELETE" && parts[1] === "shares" && parts.length === 3) return await salirDeCasa(request, env, store, parts[2]);
+  if (m === "POST" && parts[1] === "sessions" && parts[2] === "revoke-others" && parts.length === 3) return await cerrarOtrasSesiones(request, env, store);
   if (m === "POST" && parts[1] === "password" && parts.length === 2) return await cambiarClaveDesdeDentro(request, env, store);
   if (m === "POST" && parts[1] === "invitations" && parts.length === 2) return await invitar(request, env, store);
   if (m === "POST" && parts[1] === "invitations" && parts[2] === "preview" && parts.length === 3) return await verInvitacion(request, env, store);

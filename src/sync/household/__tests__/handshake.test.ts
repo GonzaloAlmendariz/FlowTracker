@@ -6,11 +6,11 @@
  * hasta que alguien lee lo que no debía.
  */
 import { describe, expect, it } from "vitest";
-import { createJoinRequest, grantHouseholdAccess, openHouseholdGrant } from "../invitation";
+import { createJoinRequest, grantHouseholdAccess, openHouseholdGrant, sealCapabilitiesForGuest } from "../invitation";
 import { decodeGrantCode, decodeJoinCode, encodeGrantCode, encodeJoinCode } from "../pure";
 import {
   encryptWorkspaceEvent, generateWorkspaceKeyBytes, importSigningPublicKey, importWorkspaceKey,
-  openWithWorkspaceKey, sealWithWorkspaceKey, verifyAndDecryptWorkspaceEvent
+  openWithWorkspaceKey, verifyAndDecryptWorkspaceEvent
 } from "../../../collaboration/crypto";
 import { createHouseholdWorkspace, mintPersonIdentity } from "../../../collaboration/identity";
 import type { CollaborationDirectory } from "../../../collaboration/model";
@@ -46,7 +46,8 @@ async function apretonDeManos() {
   });
   const codigoRespuesta = await encodeGrantCode({
     grant, sharedProfileId: "casa",
-    sealedCapabilities: await sealWithWorkspaceKey(claveDeLaCasa, CAPS, "relay-capabilities", "ws-casa", 1)
+    // Lo mismo que sella `grantFromJoinCode` en la app.
+    sealedCapabilities: await sealCapabilitiesForGuest(claveDeLaCasa, CAPS)
   });
 
   return { gonzalo, rocco, directory, rawKey, claveDeLaCasa, codigoRespuesta, grant };
@@ -79,6 +80,19 @@ describe("el apretón de manos de la casa, de punta a punta", () => {
 
     await expect(openWithWorkspaceKey(suClave, envelope.sealedCapabilities, "relay-capabilities", "ws-casa"))
       .resolves.toMatchObject({ readToken: "tok-lectura", writeToken: "tok-escritura" });
+  });
+
+  /* Con el token de administración, el invitado podía BORRAR el espacio o
+     rotarlo y dejar fuera al anfitrión. Leer y escribir es todo lo que
+     necesita; el personal ya lo sustituía por uno al azar. */
+  it("pero no el de administración del anfitrión", async () => {
+    const { rocco, codigoRespuesta } = await apretonDeManos();
+    const envelope = await decodeGrantCode(codigoRespuesta);
+    const suClave = await importWorkspaceKey(await openHouseholdGrant(envelope.grant, rocco.deviceId, rocco.keys));
+
+    const suyos = await openWithWorkspaceKey<RelayCapabilities>(suClave, envelope.sealedCapabilities, "relay-capabilities", "ws-casa");
+    expect(suyos.adminToken).not.toBe(CAPS.adminToken);
+    expect(JSON.stringify(envelope)).not.toContain(CAPS.adminToken);
   });
 
   /* El sobre se pasa por un chat. Que alguien lo reenvíe tiene que no servir de

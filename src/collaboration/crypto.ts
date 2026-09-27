@@ -114,6 +114,26 @@ export function clearSensitiveBytes(bytes: Uint8Array): void {
   bytes.fill(0);
 }
 
+/* El contenido de un evento se comprime antes de cifrar (Y1): cada evento del
+   sync personal y de la casa lleva el documento ENTERO, y el relay no acepta
+   más de 256 KiB por evento; sin comprimir, un libro de ~840 movimientos ya no
+   subía nunca más. El JSON de un libro se comprime ~10×. Al leer, lo que
+   empieza con la firma de gzip (1f 8b) se descomprime; lo demás es un evento
+   escrito antes de esto, en JSON plano, y se lee como siempre. */
+const GZIP_MAGIC = [0x1f, 0x8b];
+const puedeComprimir = () => typeof CompressionStream !== "undefined" && typeof DecompressionStream !== "undefined";
+
+async function transformar(bytes: Uint8Array, stream: CompressionStream | DecompressionStream): Promise<Uint8Array<ArrayBuffer>> {
+  const salida = new Blob([bytes as BlobPart]).stream().pipeThrough(stream as unknown as ReadableWritablePair<Uint8Array, Uint8Array>);
+  return new Uint8Array(await new Response(salida).arrayBuffer());
+}
+
+const comprimir = async (bytes: Uint8Array<ArrayBuffer>): Promise<Uint8Array<ArrayBuffer>> =>
+  puedeComprimir() ? transformar(bytes, new CompressionStream("gzip")) : bytes;
+
+const descomprimirSiHaceFalta = async (bytes: Uint8Array): Promise<Uint8Array> =>
+  bytes[0] === GZIP_MAGIC[0] && bytes[1] === GZIP_MAGIC[1] ? transformar(bytes, new DecompressionStream("gzip")) : bytes;
+
 export async function encryptWorkspaceEvent<T>(
   event: WorkspaceEventBase & { actorPersonId: string; type: WorkspaceEventType; payload: T },
   workspaceKey: CryptoKey,
@@ -122,7 +142,7 @@ export async function encryptWorkspaceEvent<T>(
   if (!EVENT_TYPES.has(event.type)) throw new Error("Tipo de evento de colaboración desconocido.");
   const iv = randomBytes(AES_IV_BYTES);
   const aad = canonicalBytes(eventAad(event));
-  const plaintext = canonicalBytes({ type: event.type, actorPersonId: event.actorPersonId, payload: event.payload });
+  const plaintext = await comprimir(canonicalBytes({ type: event.type, actorPersonId: event.actorPersonId, payload: event.payload }));
   const encrypted = new Uint8Array(await crypto.subtle.encrypt(
     { name: "AES-GCM", iv, additionalData: aad, tagLength: 128 }, workspaceKey, plaintext
   ));
@@ -170,7 +190,7 @@ export async function verifyAndDecryptWorkspaceEvent<T = unknown>(
   } catch {
     throw new Error("No se pudo autenticar o descifrar el evento.");
   }
-  const decoded = JSON.parse(text(decrypted)) as { type?: WorkspaceEventType; actorPersonId?: string; payload?: T };
+  const decoded = JSON.parse(text(await descomprimirSiHaceFalta(new Uint8Array(decrypted)) as BufferSource)) as { type?: WorkspaceEventType; actorPersonId?: string; payload?: T };
   if (!decoded.type || !EVENT_TYPES.has(decoded.type) || !decoded.actorPersonId || !("payload" in decoded)) throw new Error("Payload de evento inválido.");
   return {
     eventId: encrypted.eventId,

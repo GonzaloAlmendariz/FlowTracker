@@ -8,7 +8,7 @@ import { colorVar, iconComponentFor } from "../visual-kit/categoryVisual";
 import type { Cadence, Category, CategoryGroup, CategorySplit, CreditCard, IncomeKind, IncomeSource, Installments, PaymentMedium, Profile, ProfileDocument, Registry, Split } from "../data/model";
 import { normalizeTags } from "../data/model";
 import { cardCurrencies, dailyTrend, instrumentOf, ledgerCurrency, movementCurrency, statementCloseOf, totals as totalsSelector } from "../data/selectors";
-import { addMonths, datesInRange, financialMonthToDate, todayISO } from "../data/dates";
+import { addMonths, datesInRange, financialMonthKeyOf, financialMonthToDate, todayISO } from "../data/dates";
 import { parseMoneyToMinor, toMajor, type Minor, NO_FIGURE } from "../data/money";
 import type { MovementInput } from "../data/validate";
 
@@ -98,6 +98,8 @@ export interface DisplayTx {
   type: "income" | "expense" | "household";
   behavior?: "fixed" | "flexible";
   categoryId: string; // expense category id, or income source id
+  /** Su nombre aunque esté archivada: las listas sólo conocen las vigentes (U2). */
+  categoryName?: string;
   date: string;
   note?: string;
   time?: string;
@@ -236,7 +238,7 @@ export const displayTransactions = (doc: ProfileDocument): DisplayTx[] => {
     }
     if (m.kind === "income") {
       const movementCur = movementCurrency(doc, m) ?? CUR;
-      out.push({ id: m.id, description: m.note ?? srcName.get(m.sourceId) ?? "Ingreso", amount: toMajor(m.amountMinor, movementCur), currency: movementCur, type: "income", categoryId: m.sourceId, date: m.date, note: m.note, time: m.time, accountId: m.accountId, medium: m.paymentMedium, paymentLabel: accName.get(m.accountId), mediumLabel: instrumentOf(doc, m)?.name ?? mediumLabel(m.paymentMedium), instrumentId: m.instrumentId, instrumentLabel: instrumentOf(doc, m)?.name, incomeKind: m.incomeKind, extraordinary: m.extraordinary, tags: m.tags?.length ? m.tags : undefined });
+      out.push({ id: m.id, description: m.note ?? srcName.get(m.sourceId) ?? "Ingreso", amount: toMajor(m.amountMinor, movementCur), currency: movementCur, type: "income", categoryId: m.sourceId, categoryName: srcName.get(m.sourceId), date: m.date, note: m.note, time: m.time, accountId: m.accountId, medium: m.paymentMedium, paymentLabel: accName.get(m.accountId), mediumLabel: instrumentOf(doc, m)?.name ?? mediumLabel(m.paymentMedium), instrumentId: m.instrumentId, instrumentLabel: instrumentOf(doc, m)?.name, incomeKind: m.incomeKind, extraordinary: m.extraordinary, tags: m.tags?.length ? m.tags : undefined });
     } else {
       const movementCur = movementCurrency(doc, m) ?? CUR;
       /* En la casa, lo que pagó alguien de su bolsillo sale de la caja —un
@@ -244,7 +246,7 @@ export const displayTransactions = (doc: ProfileDocument): DisplayTx[] => {
          con QUÉ pagó (su Visa, su Plin) y la lista pone QUIÉN. */
       const paymentLabel = m.paidWith?.label ?? (m.paymentMethod === "credit" ? cardName.get(m.cardId ?? "") ?? "Tarjeta" : accName.get(m.accountId ?? "") ?? "Cuenta");
       const paymentMedium = m.paymentMethod === "debit" ? m.paymentMedium : undefined;
-      out.push({ id: m.id, description: m.note ?? catName.get(m.categoryId) ?? "Gasto", amount: toMajor(m.amountMinor, movementCur), currency: movementCur, type: "expense", behavior: m.behavior, categoryId: m.categoryId, date: m.date, note: m.note, time: m.time, paymentMethod: m.paymentMethod, accountId: m.accountId, cardId: m.cardId, medium: paymentMedium, paymentLabel, mediumLabel: instrumentOf(doc, m)?.name ?? mediumLabel(paymentMedium), instrumentId: m.instrumentId, instrumentLabel: instrumentOf(doc, m)?.name, refund: Boolean(m.refundOf), refundOf: m.refundOf, reimbursable: m.reimbursable, owedBy: m.owedBy, splits: m.splits?.length ? m.splits.map((x) => ({ categoryId: x.categoryId, amountMinor: x.amountMinor })) : undefined, recurringRuleId: m.recurringRuleId, recurringCadence: m.recurringRuleId ? recurringRule.get(m.recurringRuleId)?.cadence : undefined, installmentCount: m.installments?.count, installmentInterestAmount: m.installments?.interestMinor != null ? toMajor(m.installments.interestMinor, movementCur) : undefined,
+      out.push({ id: m.id, description: m.note ?? catName.get(m.categoryId) ?? "Gasto", amount: toMajor(m.amountMinor, movementCur), currency: movementCur, type: "expense", behavior: m.behavior, categoryId: m.categoryId, categoryName: catName.get(m.categoryId), date: m.date, note: m.note, time: m.time, paymentMethod: m.paymentMethod, accountId: m.accountId, cardId: m.cardId, medium: paymentMedium, paymentLabel, mediumLabel: instrumentOf(doc, m)?.name ?? mediumLabel(paymentMedium), instrumentId: m.instrumentId, instrumentLabel: instrumentOf(doc, m)?.name, refund: Boolean(m.refundOf), refundOf: m.refundOf, reimbursable: m.reimbursable, owedBy: m.owedBy, splits: m.splits?.length ? m.splits.map((x) => ({ categoryId: x.categoryId, amountMinor: x.amountMinor })) : undefined, recurringRuleId: m.recurringRuleId, recurringCadence: m.recurringRuleId ? recurringRule.get(m.recurringRuleId)?.cadence : undefined, installmentCount: m.installments?.count, installmentInterestAmount: m.installments?.interestMinor != null ? toMajor(m.installments.interestMinor, movementCur) : undefined,
         /* Un adelanto con TARJETA es un gasto de este libro, no una transferencia,
          * así que no lleva `type: "household"` — y sin esta etiqueta la fila
          * mostraba la categoría de respaldo «Para la casa» donde el dato dice
@@ -336,6 +338,8 @@ export interface LedgerOption {
   name: string;
   emoji?: string;
   currency: string;
+  /** Sólo aparece al editar un movimiento que ya la usaba (U1). */
+  archived?: boolean;
 }
 // Instrument options come from the DOCUMENT, so a user-defined "Llave" appears in
 // every picker without a code change.
@@ -349,10 +353,24 @@ export const instrumentOptions = (doc: ProfileDocument): { value: string; label:
        de dominio se resuelve aquí; el diálogo sólo la usa. */
     .map((instrument) => ({ value: instrument.id, label: instrument.name, emoji: instrument.emoji, accountId: instrument.accountId }));
 
-export const accountOptions = (doc: ProfileDocument): LedgerOption[] =>
-  doc.accounts.filter(liveVisible).map((a) => ({ id: a.id, name: a.bankName ? `${a.name} · ${a.bankName}` : a.name, emoji: a.emoji, currency: a.currency }));
-export const cardOptions = (doc: ProfileDocument): LedgerOption[] =>
-  doc.creditCards.filter(liveVisible).flatMap((c) => cardCurrencies(c).map((currency) => ({ id: c.id, name: c.name, emoji: c.emoji, currency })));
+/* U1: al EDITAR, la cuenta o tarjeta del movimiento entra aunque esté
+   archivada o retirada, marcada. Sin ella el diálogo no la encontraba, caía a
+   la primera de la lista y guardar sin tocar nada movía el gasto de cuenta. */
+export const accountOptions = (doc: ProfileDocument, editando: { accountId?: string } = {}): LedgerOption[] =>
+  doc.accounts
+    .filter((a) => liveVisible(a) || a.id === editando.accountId)
+    .map((a) => {
+      const name = a.bankName ? `${a.name} · ${a.bankName}` : a.name;
+      return liveVisible(a)
+        ? { id: a.id, name, emoji: a.emoji, currency: a.currency }
+        : { id: a.id, name: `${name} (archivada)`, emoji: a.emoji, currency: a.currency, archived: true };
+    });
+export const cardOptions = (doc: ProfileDocument, editando: { cardId?: string } = {}): LedgerOption[] =>
+  doc.creditCards
+    .filter((c) => liveVisible(c) || c.id === editando.cardId)
+    .flatMap((c) => cardCurrencies(c).map((currency) => liveVisible(c)
+      ? { id: c.id, name: c.name, emoji: c.emoji, currency }
+      : { id: c.id, name: `${c.name} (retirada)`, emoji: c.emoji, currency, archived: true }));
 export interface MovementForm {
   description: string;
   amount: string; // raw user string
@@ -367,6 +385,8 @@ export interface MovementForm {
   type: "income" | "expense" | "household";
   behavior: "fixed" | "flexible";
   categoryId: string; // expense category id, or income source id
+  /** Su nombre aunque esté archivada: las listas sólo conocen las vigentes (U2). */
+  categoryName?: string;
   date: string;
   time?: string;
   paymentMethod: "debit" | "credit"; // expenses only
@@ -586,4 +606,43 @@ export const householdOf = (registry: Registry): OwnHousehold | undefined => {
       .filter((profile): profile is Profile => Boolean(profile))
       .map((profile) => ({ id: profile.id, name: profile.name.trim() || "Perfil" }))
   };
+};
+
+/* U2: la categoría con que se dibuja una fila. Las listas sólo conocen las
+   vigentes; una archivada caía a `categories.at(-1)!` y la fila mostraba el
+   nombre y el color de OTRA categoría. Ahora conserva su nombre, con aspecto
+   neutro. */
+export const categoriaDeLaFila = (categories: DisplayCategory[], tx: Pick<DisplayTx, "categoryId" | "categoryName" | "type">): DisplayCategory =>
+  categories.find((item) => item.id === tx.categoryId) ?? {
+    id: tx.categoryId,
+    name: tx.categoryName ?? "Sin categoría",
+    color: colorVar("other" as Category["colorRole"]),
+    icon: iconComponentFor("other" as Category["iconKey"]),
+    isIncome: tx.type === "income"
+  };
+
+/* U4: quién aporta a la casa tiene que ser de ESTA casa. El diálogo lo elegía
+   al montarse y no lo reiniciaba: al reabrirlo en otra casa, o después de que
+   alguien saliera, el aporte iba a nombre de quien ya no estaba. */
+export const aportanteValido = (members: { id: string }[] | undefined, elegido: string): string =>
+  members?.some((member) => member.id === elegido) ? elegido : members?.[0]?.id ?? "";
+
+/* U8.6: al cambiar el día en que abre el ciclo, el mes visible pasa al ciclo
+   de hoy con el día nuevo (lo que ya hacía Ajustes). Venga de donde venga el
+   cambio: la casa lo escribe desde dos pantallas y también llega por sync. */
+export const mesTrasCambioDeDia = (monthKey: string, diaAnterior: number, diaNuevo: number, hoy: string): string =>
+  diaAnterior === diaNuevo ? monthKey : financialMonthKeyOf(hoy, diaNuevo);
+
+/* U8.8: cada fila del reparto entre categorías lleva un id estable. Con
+   `key={index}`, al quitar una fila del medio React reusaba la de al lado: el
+   foco y el estado del selector (lista abierta, búsqueda) saltaban de fila. */
+let siguienteFila = 0;
+export interface FilaDeReparto { key: string; categoryId: string; amount: string }
+export const filaDeReparto = (categoryId: string, amount: string): FilaDeReparto => ({ key: `reparto-${siguienteFila++}`, categoryId, amount });
+
+/* U8.9: si el diálogo tiene algo escrito que cerrar perdería. Un movimiento
+   nuevo, con descripción o monto; una edición, si cambió alguno de los dos. */
+export const hayAlgoEscrito = (inicial: { description?: string; amount?: number } | null | undefined, actual: { description: string; amount: string }): boolean => {
+  if (!inicial) return actual.description.trim() !== "" || actual.amount.trim() !== "";
+  return actual.description.trim() !== (inicial.description ?? "").trim() || actual.amount.trim() !== (inicial.amount != null ? String(inicial.amount) : "");
 };

@@ -54,15 +54,20 @@ export class D1RelayStore {
     const ordered = [...events].sort((a, b) => a.deviceId.localeCompare(b.deviceId) || a.deviceSequence - b.deviceSequence);
 
     for (const event of ordered) {
+      // La cabeza se lee ANTES que las filas del evento: las tres lecturas no son una
+      // foto, y el lote de abajo escribe evento y cabeza juntos. Leída después, una
+      // cabeza ya avanzada por otra subida junto a una fila de secuencia leída antes
+      // de esa subida clasificaba la bifurcación como «sequence-gap» —que el cliente
+      // reintenta— en vez de «device-sequence-fork» (X4).
+      const headRow = await this.db.prepare(
+        "SELECT device_sequence, event_id FROM sync_device_heads WHERE workspace_id = ? AND device_id = ?"
+      ).bind(workspaceId, event.deviceId).first();
       const existingEventRow = await this.db.prepare(
         "SELECT event_id, content_hash FROM sync_events WHERE workspace_id = ? AND event_id = ?"
       ).bind(workspaceId, event.eventId).first();
       const existingSequenceRow = await this.db.prepare(
         "SELECT event_id, content_hash FROM sync_events WHERE workspace_id = ? AND device_id = ? AND device_sequence = ?"
       ).bind(workspaceId, event.deviceId, event.deviceSequence).first();
-      const headRow = await this.db.prepare(
-        "SELECT device_sequence, event_id FROM sync_device_heads WHERE workspace_id = ? AND device_id = ?"
-      ).bind(workspaceId, event.deviceId).first();
       const result = classifyAgainstDeviceHead(
         event,
         workspace,
@@ -147,8 +152,22 @@ export class D1RelayStore {
     return result.meta?.changes === 1 ? expectedEpoch + 1 : null;
   }
 
+  /* Y6: un sobre por espacio; volver a depositar lo reemplaza. */
+  async putRecoveryVault(workspaceId, lookupId, vault, now) {
+    await this.db.batch([
+      this.db.prepare("DELETE FROM recovery_vaults WHERE workspace_id = ? OR lookup_id = ?").bind(workspaceId, lookupId),
+      this.db.prepare("INSERT INTO recovery_vaults (workspace_id, lookup_id, vault, updated_at) VALUES (?, ?, ?, ?)").bind(workspaceId, lookupId, vault, now)
+    ]);
+  }
+
+  async recoveryVault(lookupId) {
+    const row = await this.db.prepare("SELECT workspace_id, vault FROM recovery_vaults WHERE lookup_id = ?").bind(lookupId).first();
+    return row ? { workspaceId: row.workspace_id, vault: row.vault } : null;
+  }
+
   async deleteWorkspace(workspaceId) {
     await this.db.batch([
+      this.db.prepare("DELETE FROM recovery_vaults WHERE workspace_id = ?").bind(workspaceId),
       this.db.prepare("DELETE FROM sync_acks WHERE workspace_id = ?").bind(workspaceId),
       this.db.prepare("DELETE FROM sync_device_heads WHERE workspace_id = ?").bind(workspaceId),
       this.db.prepare("DELETE FROM sync_events WHERE workspace_id = ?").bind(workspaceId),
@@ -216,8 +235,12 @@ Object.assign(D1RelayStore.prototype, {
     return row ? { codeHash: row.code_hash, sentAt: row.sent_at, expiresAt: row.expires_at, attempts: row.attempts } : null;
   },
 
-  async countVerificationAttempt(accountId) {
-    await this.db.prepare("UPDATE account_verifications SET attempts = attempts + 1 WHERE account_id = ?").bind(accountId).run();
+  /* Reservar un intento en una sola sentencia: comparar y contar después
+     dejaba pasar los intentos simultáneos. */
+  async claimVerificationAttempt(accountId, max) {
+    const r = await this.db.prepare("UPDATE account_verifications SET attempts = attempts + 1 WHERE account_id = ? AND attempts < ?")
+      .bind(accountId, max).run();
+    return Number(r.meta?.changes ?? 0) === 1;
   },
 
   async deleteVerification(accountId) {
@@ -244,6 +267,21 @@ Object.assign(D1RelayStore.prototype, {
       .bind(email, next.failures, next.blockedUntil).run();
   },
 
+  /* El fallo se cobra por adelantado y atómicamente (el alta de la fila y el
+     incremento son sentencias condicionales, sin leer antes); si la contraseña
+     era buena, `saveAttempt` lo devuelve. */
+  async claimLoginAttempt(email, now, max, blockMs) {
+    const sumar = () => this.db.prepare(`UPDATE account_attempts
+      SET failures = failures + 1, blocked_until = CASE WHEN failures + 1 >= ? THEN ? ELSE NULL END
+      WHERE email = ? AND (blocked_until IS NULL OR blocked_until <= ?)`).bind(max, now + blockMs, email, now).run();
+    if (Number((await sumar()).meta?.changes ?? 0) === 1) return true;
+    const nueva = await this.db.prepare("INSERT OR IGNORE INTO account_attempts (email, failures, blocked_until) VALUES (?, 1, ?)")
+      .bind(email, 1 >= max ? now + blockMs : null).run();
+    if (Number(nueva.meta?.changes ?? 0) === 1) return true;
+    // Otra petición creó la fila entre medias: se intenta sumar una vez más.
+    return Number((await sumar()).meta?.changes ?? 0) === 1;
+  },
+
   async createSession(accountId, session) {
     await this.db.prepare("INSERT INTO account_sessions (token_hash, account_id, created_at, expires_at) VALUES (?, ?, ?, ?)")
       .bind(session.tokenHash, accountId, session.createdAt, session.expiresAt).run();
@@ -260,8 +298,71 @@ Object.assign(D1RelayStore.prototype, {
 
   /** Al cambiar la contraseña caen TODAS las sesiones: si alguien entró con la
    *  vieja, cambiarla tiene que echarlo. */
+  /* Borrar la cuenta y todo lo suyo. D1 aplica las claves foráneas (ON
+     DELETE CASCADE), pero se borra explícito igual: no depender de un PRAGMA
+     para algo que no se puede deshacer. */
+  async deleteAccount(accountId) {
+    const cuenta = await this.accountById(accountId);
+    await this.db.batch([
+      this.db.prepare("DELETE FROM account_sessions WHERE account_id = ?").bind(accountId),
+      this.db.prepare("DELETE FROM account_resets WHERE account_id = ?").bind(accountId),
+      this.db.prepare("DELETE FROM account_verifications WHERE account_id = ?").bind(accountId),
+      this.db.prepare("DELETE FROM account_documents WHERE account_id = ?").bind(accountId),
+      this.db.prepare("DELETE FROM account_registry WHERE account_id = ?").bind(accountId),
+      this.db.prepare("DELETE FROM account_profile_shares WHERE owner_account_id = ? OR member_account_id = ?").bind(accountId, accountId),
+      this.db.prepare("DELETE FROM account_invitations WHERE owner_account_id = ?").bind(accountId),
+      this.db.prepare("DELETE FROM account_attempts WHERE email = ?").bind(cuenta?.email ?? ""),
+      this.db.prepare("DELETE FROM accounts WHERE account_id = ?").bind(accountId)
+    ]);
+  },
+
+  async deleteSessionsExcept(accountId, keepHash) {
+    await this.db.prepare("DELETE FROM account_sessions WHERE account_id = ? AND token_hash <> ?").bind(accountId, keepHash).run();
+  },
+
   async deleteSessionsOf(accountId) {
     await this.db.prepare("DELETE FROM account_sessions WHERE account_id = ?").bind(accountId).run();
+  },
+
+  /* Limpieza periódica (el `scheduled` del Worker): lo vencido no sirve a
+     nadie y la base crecía para siempre. Las cuentas sin confirmar se van a
+     los 7 días —con lo que dependa de ellas—; las confirmadas nunca. */
+  async purgeExpired(now) {
+    const semana = now - 7 * 86_400_000;
+    const sinConfirmar = "SELECT account_id FROM accounts WHERE email_verified_at IS NULL AND created_at < ?";
+    await this.db.batch([
+      this.db.prepare(`DELETE FROM account_verifications WHERE expires_at <= ? OR account_id IN (${sinConfirmar})`).bind(now, semana),
+      this.db.prepare(`DELETE FROM account_sessions WHERE expires_at <= ? OR account_id IN (${sinConfirmar})`).bind(now, semana),
+      this.db.prepare(`DELETE FROM account_resets WHERE expires_at <= ? OR used_at IS NOT NULL OR account_id IN (${sinConfirmar})`).bind(now, semana),
+      this.db.prepare("DELETE FROM account_invitations WHERE expires_at <= ?").bind(now - 30 * 86_400_000),
+      this.db.prepare("DELETE FROM accounts WHERE email_verified_at IS NULL AND created_at < ?").bind(semana)
+    ]);
+  },
+
+  async invalidateResetsOf(accountId, now) {
+    await this.db.prepare("UPDATE account_resets SET used_at = ? WHERE account_id = ? AND used_at IS NULL").bind(now, accountId).run();
+  },
+
+  async latestResetAt(accountId) {
+    const row = await this.db.prepare("SELECT MAX(created_at) AS ultimo FROM account_resets WHERE account_id = ?").bind(accountId).first();
+    return row?.ultimo ?? null;
+  },
+
+  async pendingInvitationsOf(ownerAccountId, now) {
+    const { results } = await this.db.prepare("SELECT * FROM account_invitations WHERE owner_account_id = ? AND used_at IS NULL AND expires_at > ? ORDER BY created_at DESC")
+      .bind(ownerAccountId, now).all();
+    return (results ?? []).map((row) => ({ ...invitationRow(row), tokenHash: row.token_hash, createdAt: row.created_at }));
+  },
+
+  async cancelInvitation(ownerAccountId, tokenHash) {
+    const r = await this.db.prepare("DELETE FROM account_invitations WHERE owner_account_id = ? AND token_hash = ?").bind(ownerAccountId, tokenHash).run();
+    return Number(r.meta?.changes ?? 0) > 0;
+  },
+
+  async emailedInvitationsSince(ownerAccountId, since) {
+    const row = await this.db.prepare("SELECT COUNT(*) AS n FROM account_invitations WHERE owner_account_id = ? AND invitee_email IS NOT NULL AND created_at >= ?")
+      .bind(ownerAccountId, since).first();
+    return Number(row?.n ?? 0);
   },
 
   async createReset(accountId, reset) {
@@ -269,22 +370,44 @@ Object.assign(D1RelayStore.prototype, {
       .bind(reset.tokenHash, accountId, reset.createdAt, reset.expiresAt).run();
   },
 
+  /* Marcar y leer, en ese orden: el UPDATE condicional es el que decide quién
+     se lo queda, así que dos peticiones simultáneas no pueden usarlo las dos. */
   async consumeReset(tokenHash, now) {
-    const row = await this.db.prepare("SELECT * FROM account_resets WHERE token_hash = ? AND expires_at > ? AND used_at IS NULL").bind(tokenHash, now).first();
-    if (!row) return null;
-    await this.db.prepare("UPDATE account_resets SET used_at = ? WHERE token_hash = ?").bind(now, tokenHash).run();
-    return { accountId: row.account_id };
+    const marcado = await this.db.prepare("UPDATE account_resets SET used_at = ? WHERE token_hash = ? AND used_at IS NULL AND expires_at > ?")
+      .bind(now, tokenHash, now).run();
+    if (Number(marcado.meta?.changes ?? 0) !== 1) return null;
+    const row = await this.db.prepare("SELECT account_id FROM account_resets WHERE token_hash = ?").bind(tokenHash).first();
+    return row ? { accountId: row.account_id } : null;
   },
 
-  async putDocument(accountId, profileId, payload, documentUpdatedAt, now) {
-    await this.db.prepare(`INSERT INTO account_documents (account_id, profile_id, payload, document_updated_at, revision, stored_at)
-      VALUES (?, ?, ?, ?, 1, ?)
-      ON CONFLICT(account_id, profile_id) DO UPDATE SET
-        payload = excluded.payload, document_updated_at = excluded.document_updated_at,
-        revision = account_documents.revision + 1, stored_at = excluded.stored_at`)
-      .bind(accountId, profileId, payload, documentUpdatedAt, now).run();
-    const row = await this.db.prepare("SELECT revision FROM account_documents WHERE account_id = ? AND profile_id = ?").bind(accountId, profileId).first();
-    return row?.revision ?? 1;
+  /* Escribe sólo si nadie escribió desde lo que el cliente leyó (Y4):
+     `baseRevision` numérica → CAS por revisión (0 = aún no existe);
+     sin ella (cliente viejo) → sólo si no es más viejo que lo guardado.
+     Devuelve la revisión nueva, o `null` si no se escribió. */
+  async putDocument(accountId, profileId, payload, documentUpdatedAt, now, baseRevision = null) {
+    // RETURNING da la revisión que escribió ESTA sentencia. Releerla aparte devolvía
+    // la de otra subida que entrara en medio, y el cliente tomaba esa como base: su
+    // siguiente escritura pisaba la ajena sin conflicto (X4).
+    let fila;
+    if (baseRevision === 0) {
+      fila = await this.db.prepare(`INSERT INTO account_documents (account_id, profile_id, payload, document_updated_at, revision, stored_at)
+        VALUES (?, ?, ?, ?, 1, ?) ON CONFLICT(account_id, profile_id) DO NOTHING RETURNING revision`)
+        .bind(accountId, profileId, payload, documentUpdatedAt, now).first();
+    } else if (baseRevision != null) {
+      fila = await this.db.prepare(`UPDATE account_documents SET payload = ?, document_updated_at = ?, revision = revision + 1, stored_at = ?
+        WHERE account_id = ? AND profile_id = ? AND revision = ? RETURNING revision`)
+        .bind(payload, documentUpdatedAt, now, accountId, profileId, baseRevision).first();
+    } else {
+      fila = await this.db.prepare(`INSERT INTO account_documents (account_id, profile_id, payload, document_updated_at, revision, stored_at)
+        VALUES (?, ?, ?, ?, 1, ?)
+        ON CONFLICT(account_id, profile_id) DO UPDATE SET
+          payload = excluded.payload, document_updated_at = excluded.document_updated_at,
+          revision = account_documents.revision + 1, stored_at = excluded.stored_at
+        WHERE excluded.document_updated_at >= account_documents.document_updated_at
+        RETURNING revision`)
+        .bind(accountId, profileId, payload, documentUpdatedAt, now).first();
+    }
+    return fila?.revision ?? null;
   },
 
   async documents(accountId) {
@@ -322,11 +445,10 @@ Object.assign(D1RelayStore.prototype, {
 
   /** Consume la invitación: sólo sirve una vez y sólo si no venció. */
   async consumeInvitation(tokenHash, now) {
-    const row = await this.db.prepare("SELECT * FROM account_invitations WHERE token_hash = ? AND used_at IS NULL AND expires_at > ?")
-      .bind(tokenHash, now).first();
-    if (!row) return null;
-    await this.db.prepare("UPDATE account_invitations SET used_at = ? WHERE token_hash = ?").bind(now, tokenHash).run();
-    return invitationRow(row);
+    const marcado = await this.db.prepare("UPDATE account_invitations SET used_at = ? WHERE token_hash = ? AND used_at IS NULL AND expires_at > ?")
+      .bind(now, tokenHash, now).run();
+    if (Number(marcado.meta?.changes ?? 0) !== 1) return null;
+    return invitationRow(await this.db.prepare("SELECT * FROM account_invitations WHERE token_hash = ?").bind(tokenHash).first());
   },
 
   async addShare(ownerAccountId, profileId, memberAccountId, now, member = {}) {
@@ -350,6 +472,12 @@ Object.assign(D1RelayStore.prototype, {
       FROM account_profile_shares s JOIN accounts a ON a.account_id = s.member_account_id
       WHERE s.owner_account_id = ?`).bind(ownerAccountId).all();
     return (results ?? []).map((row) => ({ ...shareRow(row), memberEmail: row.email }));
+  },
+
+  async removeShare(ownerAccountId, profileId, memberAccountId) {
+    const r = await this.db.prepare("DELETE FROM account_profile_shares WHERE owner_account_id = ? AND profile_id = ? AND member_account_id = ?")
+      .bind(ownerAccountId, profileId, memberAccountId).run();
+    return Number(r.meta?.changes ?? 0) > 0;
   },
 
   /** ¿Puede esta cuenta escribir este perfil sin ser su dueña? */

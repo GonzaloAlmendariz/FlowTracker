@@ -27,6 +27,13 @@ const server = createServer(async (incoming, outgoing) => {
   try {
     const origin = `http://${incoming.headers.host}`;
     const url = new URL(incoming.url ?? "/", origin);
+    /* Las cuentas no son lo que mide esta prueba: con el relay de verdad el
+       token de QA se rechaza y la app cerraría la sesión (ver el e2e del hogar). */
+    if (url.pathname.startsWith("/api/sync/v1/accounts")) {
+      outgoing.writeHead(503, { "Content-Type": "application/json" });
+      outgoing.end(JSON.stringify({ error: "accounts-unavailable-in-e2e" }));
+      return;
+    }
     if (isSyncPath(url.pathname)) {
       const body = await bodyOf(incoming);
       const request = new Request(url, {
@@ -93,6 +100,8 @@ try {
   await laptopPage.getByLabel("Dirección del servicio").fill(origin);
   await laptopPage.getByLabel("Código de activación avanzada").fill(provisioningSecret);
   await laptopPage.getByRole("button", { name: "Preparar con código" }).click();
+  // El código de recuperación se enseña antes que nada, una sola vez.
+  await laptopPage.getByRole("button", { name: "Ya lo guardé fuera de la laptop" }).click();
   const pairing = laptopPage.getByLabel("Enlace privado de emparejamiento");
   await pairing.waitFor({ state: "attached" });
   const pairingUrl = await pairing.inputValue();
@@ -118,7 +127,7 @@ try {
   await transferDialog.getByLabel("Cuenta de origen").click();
   await phonePage.getByRole("option", { name: /Efectivo · PEN/ }).click();
   await transferDialog.getByLabel("Cuenta de destino").click();
-  await phonePage.getByRole("option", { name: /Cuenta sueldo .* PEN/ }).click();
+  await phonePage.getByRole("option", { name: /(Mi cuenta|Cuenta sueldo) .* PEN/ }).click();
   await transferDialog.getByLabel(/Monto ·/).fill("15,00");
   await transferDialog.getByRole("button", { name: "Guardar transferencia" }).click();
   await transferDialog.waitFor({ state: "detached" });
@@ -142,8 +151,14 @@ try {
   await laptopPage.goto(`${origin}/#gastos/movimientos`, { waitUntil: "networkidle" });
   if (await laptopPage.getByText("Cena sincronizada editada", { exact: true }).count()) throw new Error("delete-did-not-converge");
 
-  await laptopPage.goto(`${origin}/#cuentas/movimientos`, { waitUntil: "networkidle" });
-  const transferVisible = await laptopPage.getByText("Transferencia", { exact: true }).count();
+  /* Una transferencia entre cuentas propias no se lista en Movimientos (es
+     «fontanería», display.ts): la convergencia se comprueba en el libro de la
+     laptop, que es lo que esta prueba afirma. */
+  const transferVisible = await laptopPage.evaluate(() => {
+    const reg = JSON.parse(localStorage.getItem("flowtracker.v3.registry") ?? "{}");
+    const doc = JSON.parse(localStorage.getItem(`flowtracker.v3.profile.${reg.activeProfileId}`) ?? "{}");
+    return (doc.movements ?? []).some((m) => m.kind === "transfer" && m.deletedAt == null && m.amountMinor === 1500);
+  });
   if (!transferVisible) throw new Error("transfer-did-not-converge");
   if (runtimeErrors.filter(Boolean).length) throw new Error(`runtime-errors:${JSON.stringify(runtimeErrors)}`);
 

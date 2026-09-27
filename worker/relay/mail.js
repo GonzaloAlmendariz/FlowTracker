@@ -44,8 +44,12 @@ export async function sendEmail(env, { to, subject, text, html }) {
     body: JSON.stringify({ from: env.MAIL_FROM, to: [to], subject, text, ...(html ? { html } : {}) })
   });
   if (!response.ok) {
+    /* El detalle del proveedor va sólo al registro del servidor: puede
+       nombrar claves, dominios o cuentas internas, y el mensaje de este error
+       llega a la pantalla de quien invita. */
     const detalle = await response.text().catch(() => "");
-    throw Object.assign(new Error(`El servicio de correo rechazó el envío (${response.status}). ${detalle}`.trim()), { status: 502, code: "mail-failed" });
+    console.error("mail-failed", response.status, detalle.slice(0, 500));
+    throw Object.assign(new Error(`El servicio de correo rechazó el envío (${response.status}).`), { status: 502, code: "mail-failed" });
   }
 }
 
@@ -90,7 +94,7 @@ export function sendVerificationEmail(env, { to, code }) {
   });
 }
 
-export function sendInvitationEmail(env, { to, inviter, label, link, inviteeName }) {
+export function sendInvitationEmail(env, { to, inviter, inviterEmail, label, link, inviteeName }) {
   const quien = inviter || "Una persona";
   const saludo = inviteeName ? `Hola, ${inviteeName}.` : "Hola.";
   return sendEmail(env, {
@@ -104,6 +108,7 @@ export function sendInvitationEmail(env, { to, inviter, label, link, inviteeName
       `Abre este enlace para unirte: ${link}`,
       "",
       "Si todavía no tienes cuenta, la creas con este mismo correo en el mismo paso.",
+      ...(inviterEmail ? [`La invitación la envió la cuenta ${inviterEmail}.`] : []),
       "La invitación vence en tres días y sirve una sola vez."
     ].join("\n"),
     html: plantilla({
@@ -111,10 +116,35 @@ export function sendInvitationEmail(env, { to, inviter, label, link, inviteeName
       parrafos: [
         escapar(saludo),
         `${escapar(quien)} te invitó a llevar juntos las cuentas de <strong>${escapar(label)}</strong> en FlowTracker: los gastos de la casa, los aportes de cada uno y lo que queda en la cuenta común.`,
-        "Si todavía no tienes cuenta, la creas con este mismo correo en el mismo paso."
+        "Si todavía no tienes cuenta, la creas con este mismo correo en el mismo paso.",
+        ...(inviterEmail ? [`La invitación la envió la cuenta ${escapar(inviterEmail)}.`] : [])
       ],
       boton: { texto: `Unirme a ${label}`, href: link },
       nota: "La invitación vence en tres días y sirve una sola vez. Si no conoces a quien te invita, ignora este correo."
+    })
+  });
+}
+
+/** A quien ya tiene cuenta y alguien intenta crearla otra vez con su correo:
+ *  el alta contesta igual que a un correo nuevo (para no delatar quién está
+ *  registrado), y la verdad útil le llega aquí, con el enlace para entrar. */
+export function sendAccountExistsEmail(env, { to, link }) {
+  return sendEmail(env, {
+    to,
+    subject: "Ya tienes una cuenta de FlowTracker",
+    text: [
+      "Alguien intentó crear una cuenta de FlowTracker con este correo, pero ya tienes una cuenta con él.",
+      "",
+      "Si fuiste tú, entra con tu contraseña. Si no la recuerdas, elige una nueva con este enlace:",
+      link,
+      "",
+      "El enlace vence en 30 minutos y sirve una sola vez. Si no fuiste tú, no hace falta que hagas nada: tu cuenta sigue igual."
+    ].join("\n"),
+    html: plantilla({
+      titulo: "Ya tienes una cuenta",
+      parrafos: ["Alguien intentó crear una cuenta de FlowTracker con este correo, pero ya tienes una cuenta con él. Si fuiste tú, entra con tu contraseña, o elige una nueva si no la recuerdas."],
+      boton: { texto: "Elegir una contraseña nueva", href: link },
+      nota: "El enlace vence en 30 minutos y sirve una sola vez. Si no fuiste tú, no hace falta que hagas nada: tu cuenta sigue igual."
     })
   });
 }

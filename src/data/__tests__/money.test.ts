@@ -11,7 +11,23 @@ describe("integer money", () => {
     expect(toMajor(123_450, "PEN")).toBeCloseTo(1234.5);
   });
 
-  it("parses messy strings, truncating extra fractional digits", () => {
+  /* En Perú se escribe «1,500» para mil quinientos: el parser tomaba el
+     último separador como decimal y lo guardaba como S/ 15.00 —un error de
+     100× que entraba al libro sin aviso—, y «1,234» como S/ 1.23 perdiendo
+     el 4. Tampoco puede «limpiar» basura en silencio: «1e3» no son 1 300. */
+  it("lee los miles como los escribe la gente en es-PE", () => {
+    const casos: Array<[string, number | null]> = [
+      ["1,500", 150_000], ["12,000", 1_200_000], ["1,234", 123_400], ["S/ 1,500", 150_000],
+      ["1.500", 150_000], ["1,234,567", 123_456_700], ["1.234.567", 123_456_700],
+      ["1,234.56", 123_456], ["1.234,56", 123_456], ["1 234,50", 123_450],
+      ["12.5", 1_250], ["12,50", 1_250], ["0,5", 50], [".5", 50], ["1500", 150_000], ["-12.50", -1_250],
+      ["1e3", null], ["5-3", null], ["5-", null], ["12.345.67", null], ["1,23,4", null],
+      ["0,500", null], ["12.345,678", null], ["", null], ["S/", null]
+    ];
+    for (const [texto, esperado] of casos) expect([texto, parseMoneyToMinor(texto, "PEN")]).toEqual([texto, esperado]);
+  });
+
+  it("parses messy strings", () => {
     expect(parseMoneyToMinor("12.34", "PEN")).toBe(1234);
     expect(parseMoneyToMinor("1 234,50", "PEN")).toBe(123_450);
     expect(parseMoneyToMinor("S/ 45", "PEN")).toBe(4_500);

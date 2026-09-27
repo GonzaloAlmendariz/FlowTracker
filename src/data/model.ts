@@ -669,8 +669,8 @@ export const SYNC_ARRAYS = [
   "categories",
   "categoryGroups",
   "recurringRules",
-  // Añadirlo aquí basta: `mergeDocuments`, `pruneTombstones`, `collaboration/diff`
-  // y `collaboration/projection` iteran sobre esta lista, no sobre campos sueltos.
+  // Añadirlo aquí basta: `mergeDocuments` y `pruneTombstones` iteran sobre esta
+  // lista, no sobre campos sueltos.
   "householdPlan",
   "householdAgreements",
   "categoryRules",

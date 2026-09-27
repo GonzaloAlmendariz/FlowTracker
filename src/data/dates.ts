@@ -27,6 +27,9 @@ export const isValidISODate = (iso: unknown): iso is string => {
 export const APP_TIME_ZONE = "America/Lima";
 const peruDateFmt = new Intl.DateTimeFormat("en-CA", { timeZone: APP_TIME_ZONE, year: "numeric", month: "2-digit", day: "2-digit" });
 export const todayISO = (): string => peruDateFmt.format(new Date()); // en-CA → YYYY-MM-DD
+/** La fecha en Lima de un instante (ms). `toISOString()` da la de UTC: después
+ *  de las 19:00 en Perú ya es el día siguiente. */
+export const peruDateOf = (ms: number): string => peruDateFmt.format(new Date(ms));
 
 // Current Peru wall-clock time as "HH:MM" (24h), for defaults and display.
 const peruTimeFmt = new Intl.DateTimeFormat("es-PE", { timeZone: APP_TIME_ZONE, hour: "2-digit", minute: "2-digit", hour12: false });

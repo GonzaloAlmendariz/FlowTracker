@@ -1,6 +1,6 @@
 import { Fragment, useState, type CSSProperties } from "react";
 import { IconAdd, IconDelete, IconEdit, IconHousingCategory, IconOpen, IconIncomeCategory, IconNoResults, IconRecurring, IconTransactions, IconVariable } from "../visual-kit/icons";
-import { dateLabel, type DisplayCategory, type DisplayTx } from "../state/display";
+import { categoriaDeLaFila, dateLabel, type DisplayCategory, type DisplayTx } from "../state/display";
 import { formatMoney } from "../data/money";
 import { InlineDeleteConfirmation } from "./InlineDeleteConfirmation";
 import { dayMonthLabel, withDate } from "../data/format";
@@ -101,7 +101,7 @@ export function TransactionList({ transactions, categories, emptyAction, emptyLa
         const household = transaction.type === "household" || Boolean(transaction.householdLabel);
         const category = household
           ? undefined
-          : categories.find((item) => item.id === transaction.categoryId) ?? categories.at(-1)!;
+          : categoriaDeLaFila(categories, transaction);
         const Icon = category?.icon;
         /* Una línea dividida entre categorías: el libro guarda el reparto y los
          * selectores de análisis lo reparten —«Mercado semanal» ponía S/ 235.60

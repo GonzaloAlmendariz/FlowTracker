@@ -6,10 +6,10 @@ import { DetailSheet } from "./TaskPrimitives";
 
 import { useId, useState } from "react";
 import { store } from "../state/useStore";
-import { factOr, formatMoney, parseMoneyToMinor } from "../data/money";
+import { factOr, formatMoney, parseMoneyToMinor, simboloDeMoneda } from "../data/money";
 import { todayISO } from "../data/dates";
 import { recurringOccurrenceDates } from "../data/recurrenceSchedule";
-import { recurringMonthlySummary, recurringRuleCurrency, upcomingDues } from "../data/selectors";
+import { monedaParaRegla, recurringMonthlySummary, recurringRuleCurrency, upcomingDues } from "../data/selectors";
 import { accountViews } from "../state/views";
 import type { Cadence, ProfileDocument, RecurringRule, RecurringType } from "../data/model";
 import { IconAdd, IconDelete } from "../visual-kit/icons";
@@ -23,7 +23,10 @@ import { UpcomingDues } from "./OverviewPrimitives";
 import { dayMonthMaybeYear } from "../data/format";
 import { remindersEnabled } from "../lib/reminders";
 
-const live = <T extends { deletedAt?: number }>(record: T) => record.deletedAt == null;
+/* Vivo = ni retirado ni archivado. Ofrecer una categoría o cuenta archivada
+   en el formulario de un fijo dejaba guardar una regla que el documento no
+   acepta (y con ella la sincronización bloqueada). */
+const live = <T extends { deletedAt?: number; archived?: boolean }>(record: T) => record.deletedAt == null && !record.archived;
 
 const CADENCE_LABEL: Record<Cadence, string> = { weekly: "Cada semana", monthly: "Cada mes", yearly: "Cada año" };
 const CADENCE_OPTIONS = (Object.keys(CADENCE_LABEL) as Cadence[]).map((value) => ({ value, label: CADENCE_LABEL[value] }));
@@ -238,11 +241,13 @@ export function RuleForm({ doc, type, onDone, rule }: { doc: ProfileDocument; ty
   const accounts = accountViews(doc);
   const [accountId, setAccountId] = useState(rule ? rule.accountId ?? "" : accounts[0]?.id ?? "");
   const [startDate, setStartDate] = useState(rule?.startDate ?? todayISO());
+  // U8.5: el monto se escribe en la moneda de la cuenta elegida, no siempre en soles.
+  const moneda = monedaParaRegla(doc, accountId, rule);
   const [errors, setErrors] = useState<{ label?: string; amount?: string; dueDay?: string }>({});
 
   const submit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const amountMinor = parseMoneyToMinor(amount, "PEN");
+    const amountMinor = parseMoneyToMinor(amount, moneda);
     // A due day is what puts the rule on the calendar; monthly rules without one are
     // still a commitment, just without a slot.
     const day = conFecha && dueDay.trim() ? Number(dueDay) : undefined;
@@ -305,7 +310,7 @@ export function RuleForm({ doc, type, onDone, rule }: { doc: ProfileDocument; ty
       <label className={`field ${errors.amount ? "is-error" : ""}`}>
         <span>Monto</span>
         <span className="input-affix">
-          <b>S/</b>
+          <b>{simboloDeMoneda(moneda)}</b>
           <input
             inputMode="decimal"
             value={amount}

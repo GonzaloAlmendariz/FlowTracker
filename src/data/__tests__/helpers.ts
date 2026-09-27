@@ -122,6 +122,9 @@ export const expense = (o: Partial<ExpenseMovement> & { amountMinor: number }): 
   refundOf: o.refundOf,
   reimbursable: o.reimbursable,
   paidBy: o.paidBy,
+  // Y12: también lo descartaba, y la prueba de que ninguna referencia local
+  // cruza a la casa nunca miró `paidWith.ownerProfileId` (ni su `ref`).
+  paidWith: o.paidWith,
   split: o.split,
   // El helper los descartaba, así que cualquier prueba sobre un adelanto medía un
   // gasto SIN los campos del adelanto y pasaba por la razón equivocada.

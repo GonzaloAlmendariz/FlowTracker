@@ -48,7 +48,9 @@ const record = (id, passed, evidence) => checks.push({ id, passed: Boolean(passe
    (Ciclo, línea del ciclo, Presupuesto y Aportes). */
 /* 100 desde el mismo día: el perfil personal suma el ciclo de Inicio, el
    reparto y los próximos ciclos de Plan. */
-record("catalog-size", entryIds.length === 103, { entries: entryIds.length, governedBaseline: 103 });
+/* 104 desde el 2026-09-27: «Fallo de una sección» (ErrorBoundary con alcance de
+   ruta, U6) se publica por la frontera del Kit, así que gana su ficha. */
+record("catalog-size", entryIds.length === 104, { entries: entryIds.length, governedBaseline: 104 });
 record("catalog-ids-unique", new Set(entryIds).size === entryIds.length, { unique: new Set(entryIds).size, entries: entryIds.length });
 record("catalog-specimens-exist", specimenIds.every((id) => galleryFamilyIds.includes(id)), {
   specimenIds: [...new Set(specimenIds)],

@@ -1,15 +1,16 @@
 import { useEffect, useId, useRef, useState } from "react";
+import { InlineDeleteConfirmation } from "./InlineDeleteConfirmation";
 import { loadSession } from "../account/session";
 import { IconClose, IconConfirmed, IconDelete, IconInflow, IconOutflow } from "../visual-kit/icons";
 import { todayISO } from "../data/dates";
-import { INCOME_KIND_OPTIONS, isExtraordinaryKind, type DisplayCategory, type DisplayCategoryGroup, type DisplayTx, type LedgerOption, type MovementForm } from "../state/display";
+import { INCOME_KIND_OPTIONS, aportanteValido, filaDeReparto, hayAlgoEscrito, type FilaDeReparto, isExtraordinaryKind, type DisplayCategory, type DisplayCategoryGroup, type DisplayTx, type LedgerOption, type MovementForm } from "../state/display";
 import type { IncomeKind, PaymentMedium } from "../data/model";
 import { Select, type SelectGroup } from "./Select";
 import { AttachmentField } from "./AttachmentField";
 import { FieldError, focusFirstInvalid } from "./FormFeedback";
 import { DateField } from "./DateField";
 import { TimeField } from "./TimeField";
-import { formatMoney, parseMoneyToMinor } from "../data/money";
+import { formatMoney, parseMoneyToMinor, simboloDeMoneda } from "../data/money";
 
 interface TransactionDialogProps {
   open: boolean;
@@ -88,7 +89,8 @@ const UNGROUPED_CATEGORY_GROUP_ID = "__ungrouped";
 const INSTALLMENT_CHOICES = [2, 3, 6, 9, 12, 18, 24, 36] as const;
 export function TransactionDialog({ open, categories, categoryGroups, accounts, cards, instruments, household, startForHousehold, paidByMember, receivableNames = [], householdCategories, householdCategoryGroups, onCreateCategory, onCreateSource, suggestCategory, groupPulse, usdRate, profileId, onAttachPending, initialType, initialMovement, onClose, onDelete, onSubmit, houseMembers, onSubmitContribution }: TransactionDialogProps) {
   const [confirmingDelete, setConfirmingDelete] = useState(false);
-  useEffect(() => { if (!open) setConfirmingDelete(false); }, [open]);
+  const [confirmandoDescartar, setConfirmandoDescartar] = useState(false);
+  useEffect(() => { if (!open) { setConfirmingDelete(false); setConfirmandoDescartar(false); } }, [open]);
   const members = household?.members ?? [];
   const titleId = useId();
   /* El alta en línea: un campo que aparece donde estaba el botón, crea y deja
@@ -133,7 +135,7 @@ export function TransactionDialog({ open, categories, categoryGroups, accounts, 
      S/ 49 de recibos». El modelo lo soportaba desde ADR-0003 y los selectores
      de análisis lo repartían, pero nadie podía crear uno: llegaban sólo por la
      demo y por el importador de extractos. */
-  const [categorySplits, setCategorySplits] = useState<Array<{ categoryId: string; amount: string }>>([]);
+  const [categorySplits, setCategorySplits] = useState<FilaDeReparto[]>([]);
   const [forHousehold, setForHousehold] = useState(false);
   /* Encendido por defecto. Sin el medio, la casa no puede decir QUÉ tarjeta
      tiene pendiente y la única lectura posible vuelve a ser «Gonzalo adelantó»
@@ -157,7 +159,7 @@ export function TransactionDialog({ open, categories, categoryGroups, accounts, 
   const selectedCurrency = type === "expense" && paymentMethod === "credit"
     ? selectedCardCurrency
     : accounts.find((account) => account.id === selectedAccountId)?.currency ?? "PEN";
-  const currencySymbol = selectedCurrency === "USD" ? "$" : selectedCurrency === "PEN" ? "S/" : selectedCurrency;
+  const currencySymbol = simboloDeMoneda(selectedCurrency);
 
   /* Lo que falta por repartir, en vivo. El único error posible del reparto es
      que no sume el total, y sin esto sólo se descubre al guardar. */
@@ -253,6 +255,8 @@ export function TransactionDialog({ open, categories, categoryGroups, accounts, 
     setCategoryTransition("none");
     setCategoryChosen(Boolean(initialMovement));
     setRuleHint(null);
+    // U4: al abrir, quién aporta vuelve a ser alguien de ESTA casa.
+    setContributor((actual) => aportanteValido(houseMembers, actual));
     setAccountId(initialMovement?.accountId ?? accounts[0]?.id ?? "");
     setCardId(initialMovement?.cardId ?? cards[0]?.id ?? "");
     setCardCurrency(initialMovement?.currency ?? cards[0]?.currency ?? "PEN");
@@ -264,7 +268,7 @@ export function TransactionDialog({ open, categories, categoryGroups, accounts, 
     setOwedBy(initialMovement?.owedBy ?? "");
     setTags(initialMovement?.tags?.join(", ") ?? "");
     setPendingFiles([]);
-    setCategorySplits((initialMovement?.splits ?? []).map((split) => ({ categoryId: split.categoryId, amount: String(split.amountMinor / 100) })));
+    setCategorySplits((initialMovement?.splits ?? []).map((split) => filaDeReparto(split.categoryId, String(split.amountMinor / 100))));
     setForHousehold(Boolean(startForHousehold && household && !initialMovement && startType === "expense"));
     setSplitMode("even");
     setSplitAmounts({});
@@ -490,7 +494,7 @@ export function TransactionDialog({ open, categories, categoryGroups, accounts, 
       const minor = parseMoneyToMinor(amount, selectedCurrency);
       if (minor == null || minor <= 0) contributionErrors.amount = "Ingresa un monto mayor que cero.";
       if (!date) contributionErrors.date = "Elige una fecha.";
-      if (!contributor) contributionErrors.category = "Elige quién aporta.";
+      if (!contributor || aportanteValido(houseMembers, contributor) !== contributor) contributionErrors.category = "Elige quién aporta.";
       setErrors(contributionErrors);
       if (Object.keys(contributionErrors).length) { focusFirstInvalid(formRef.current); return; }
       const failure = onSubmitContribution!({ fromProfileId: contributor, amountMinor: minor!, date, note: description.trim() || undefined });
@@ -533,7 +537,12 @@ export function TransactionDialog({ open, categories, categoryGroups, accounts, 
   };
 
   return (
-    <div className="dialog-backdrop" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
+    <div className="dialog-backdrop" onMouseDown={(event) => {
+      if (event.target !== event.currentTarget) return;
+      /* U8.9: rozar fuera con algo escrito ya no lo descarta: se pregunta. */
+      if (hayAlgoEscrito(initialMovement, { description, amount })) setConfirmandoDescartar(true);
+      else onClose();
+    }}>
       <section className="movement-dialog" role="dialog" aria-modal="true" aria-labelledby={titleId}>
         <header className="dialog-header">
           <div>
@@ -544,6 +553,17 @@ export function TransactionDialog({ open, categories, categoryGroups, accounts, 
         </header>
         <form ref={formRef} className="dialog-form" onSubmit={submit} noValidate>
           <div className="dialog-body">
+          {/* U8.9: arriba del cuerpo, que es lo que se desplaza: fuera de él quedaba recortada. */}
+          {confirmandoDescartar && (
+            <InlineDeleteConfirmation
+              ariaLabel="Confirmar descartar lo escrito"
+              title="¿Descartar lo escrito?"
+              detail="Tocaste fuera del formulario. Si lo descartas, no se guarda nada."
+              confirmLabel="Descartar"
+              onCancel={() => setConfirmandoDescartar(false)}
+              onConfirm={() => { setConfirmandoDescartar(false); onClose(); }}
+            />
+          )}
           <div className="movement-switch" role="radiogroup" aria-label="Tipo de movimiento">
             <button ref={(node) => { movementTypeRefs.current[0] = node; }} type="button" role="radio" tabIndex={type === "income" ? 0 : -1} className={type === "income" ? "selected" : ""} onClick={() => switchType("income")} onKeyDown={(event) => handleMovementTypeKeyDown(event, 0)} aria-checked={type === "income"}><IconInflow /> {houseMembers?.length && onSubmitContribution && !initialMovement ? "Aporte" : "Ingreso"}</button>
             <button ref={(node) => { movementTypeRefs.current[1] = node; }} type="button" role="radio" tabIndex={type === "expense" ? 0 : -1} className={type === "expense" ? "selected expense" : ""} onClick={() => switchType("expense")} onKeyDown={(event) => handleMovementTypeKeyDown(event, 1)} aria-checked={type === "expense"}><IconOutflow /> Gasto</button>
@@ -653,7 +673,7 @@ export function TransactionDialog({ open, categories, categoryGroups, accounts, 
             <div className={`field ${errors.installments ? "is-error" : ""}`}>
               <span>Interés total <small>opcional</small></span>
               <span className="input-affix">
-                <b>{selectedCurrency === "USD" ? "$" : "S/"}</b>
+                <b>{simboloDeMoneda(selectedCurrency)}</b>
                 <input
                   inputMode="decimal"
                   value={installmentInterest}
@@ -938,13 +958,13 @@ export function TransactionDialog({ open, categories, categoryGroups, accounts, 
               <span>¿Se reparte entre categorías?</span>
               {categorySplits.length === 0 ? (
                 <button type="button" className="button-secondary" onClick={() => setCategorySplits([
-                  { categoryId: selectedCategory, amount: "" },
-                  { categoryId: "", amount: "" }
+                  filaDeReparto(selectedCategory, ""),
+                  filaDeReparto("", "")
                 ])}>Repartirlo</button>
               ) : (
                 <div className="category-split-rows">
                   {categorySplits.map((row, index) => (
-                    <div className="category-split-row" key={index}>
+                    <div className="category-split-row" key={row.key}>
                       <Select
                         value={row.categoryId}
                         onChange={(value) => setCategorySplits((rows) => rows.map((current, i) => i === index ? { ...current, categoryId: value } : current))}
@@ -966,7 +986,7 @@ export function TransactionDialog({ open, categories, categoryGroups, accounts, 
                     </div>
                   ))}
                   <div className="category-split-actions">
-                    <button type="button" className="button-secondary" onClick={() => setCategorySplits((rows) => [...rows, { categoryId: "", amount: "" }])}>Añadir categoría</button>
+                    <button type="button" className="button-secondary" onClick={() => setCategorySplits((rows) => [...rows, filaDeReparto("", "")])}>Añadir categoría</button>
                     <button type="button" className="button-secondary" onClick={() => setCategorySplits([])}>Quitar el reparto</button>
                     <span className="category-split-rest">{splitRestLabel}</span>
                   </div>

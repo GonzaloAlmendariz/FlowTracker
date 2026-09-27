@@ -24,7 +24,7 @@ import {
   isOwnSpend,
   loanReading,
   movementCurrency,
-  movementsMeetingRule,
+  confirmedRecurrenceDates,
   monthsBetweenKeys,
   nextDueDate,
   nextStatementAccruing,
@@ -105,18 +105,18 @@ const ruleCurrency = (doc: ProfileDocument, rule: RecurringRule): string | undef
   doc.accounts.find((a) => a.id === rule.accountId)?.currency
   ?? (rule.cardId ? (rule.cardCurrency ?? doc.creditCards.find((c) => c.id === rule.cardId)?.currency) : undefined);
 
-/* Lo que una regla anuncia en el ciclo y todavía no se registró. Para el
- * gasto, la misma vara que el resto de la app (`movementsMeetingRule`); para
- * el ingreso, su espejo: misma fuente y mismo monto dentro del ciclo (un
- * ingreso no se ata a su regla, así que no hay prueba más fuerte). */
+/* Lo que una regla anuncia en el ciclo y todavía no se registró.
+ *
+ * X2: con la MISMA vara que los avisos y la proyección, `confirmedRecurrenceDates`
+ * (fechas omitidas, ingresos confirmados con «Llegó», ±20 % en un recibo que
+ * varía, la llegada unos días antes, y cada pago confirma una sola fecha).
+ * Antes usaba `movementsMeetingRule` —monto exacto, ciclo exacto— y la luz de
+ * S/ 90 contra S/ 100 salía pagada en Inicio y pendiente aquí. */
 const pendingOfRule = (doc: ProfileDocument, rule: RecurringRule, cycle: { startDate: string; endDate: string }): Minor => {
   const dates = recurringOccurrenceDates(rule, cycle.endDate).filter((d) => isWithinRange(d, cycle));
   if (!dates.length) return 0;
-  const met = rule.type === "expense"
-    ? movementsMeetingRule(doc, rule, cycle).length
-    : live(doc).filter((m) => m.kind === "income" && isWithinRange(m.date, cycle)
-      && m.sourceId === rule.sourceId && m.amountMinor === rule.amountMinor).length;
-  return Math.max(0, dates.length - met) * rule.amountMinor;
+  const confirmadas = confirmedRecurrenceDates(doc, rule, dates);
+  return dates.filter((d) => !confirmadas.has(d)).length * rule.amountMinor;
 };
 
 export const categoryReading = (
@@ -355,3 +355,12 @@ const computeDebtReading = (doc: ProfileDocument, today = todayISO(), cardId?: s
 /** Una vez por versión del documento (ver `data/memo`). */
 export const debtReading = memoByDoc(computeDebtReading);
 export const upcomingPayments = memoByDoc(computeUpcomingPayments);
+
+/* X2: la composición del gasto de un ciclo, con la MISMA respuesta que la
+   lectura por categoría: sin lo adelantado para la casa (no es consumo propio)
+   y con cada gasto dividido repartido entre sus categorías. La composición de
+   Movimientos › Gastos sumaba filas de pantalla y contaba ambas cosas mal. */
+export const composicionDelGasto = (doc: ProfileDocument, monthKey: string, currency: string, today: string): { id: string; amountMinor: Minor }[] =>
+  categoryReading(doc, monthKey, "expense", currency, today).rows
+    .filter((row) => row.amountMinor > 0)
+    .map((row) => ({ id: row.id, amountMinor: row.amountMinor }));

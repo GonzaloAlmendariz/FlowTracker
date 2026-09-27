@@ -56,7 +56,7 @@ class TestPersistence implements SyncReplicaPersistence {
     this.actions.push("commit-remote");
     if (this.state.cursor !== commit.expectedCursor) throw new Error("cursor-conflict");
     this.commits.push(commit);
-    this.state = { ...this.state, cursor: commit.cursor, checkpoint: commit.checkpoint };
+    this.state = { ...this.state, cursor: commit.cursor, checkpoint: commit.checkpoint, retry: commit.retry };
   }
 }
 
@@ -67,7 +67,7 @@ class TestTransport implements SyncTransport {
   pages: PullResult[] = [];
 
   async provision() { return { capabilityEpoch: 1, currentKeyVersion: 1 }; }
-  async push(): Promise<PushResult> { this.actions.push("push"); return this.pushResult; }
+  async push(_events?: EncryptedWorkspaceEvent[]): Promise<PushResult> { this.actions.push("push"); return this.pushResult; }
   async pull(): Promise<PullResult> { this.actions.push("pull"); return this.pages.shift() ?? { events: [], nextCursor: 0, hasMore: false }; }
   async acknowledge(deviceId: string, cursor: number): Promise<void> { this.actions.push("ack"); this.acknowledgements.push({ deviceId, cursor }); }
   async rotate() { return { capabilityEpoch: 2, currentKeyVersion: 2 }; }
@@ -157,8 +157,9 @@ describe("collaboration sync engine", () => {
       workspaceKey: async () => workspaceKey
     }, () => now + 2);
     const result = await engine.run();
-    expect(result).toMatchObject({ accepted: 0, quarantined: 1, cursor: 1 });
-    expect(persistence.commits[0].quarantined[0]).toMatchObject({ eventId: encrypted.eventId, reason: "unknown-signing-device" });
+    // Y2: un firmante aún desconocido puede llegar después; se guarda para reintentar.
+    expect(result).toMatchObject({ accepted: 0, quarantined: 0, retrying: 1, cursor: 1 });
+    expect(persistence.commits[0].retry[0]).toMatchObject({ eventId: encrypted.eventId });
   });
 
   it("refuses a relay cursor that skips unseen events", async () => {
@@ -207,5 +208,98 @@ describe("collaboration sync engine", () => {
     await expect(Promise.all([first, second])).resolves.toHaveLength(2);
     expect(pull).toHaveBeenCalledTimes(1);
     expect(transport.acknowledgements).toHaveLength(1);
+  });
+});
+
+/* Y1 · El outbox se enviaba en tandas de 100 eventos sin mirar su peso: cinco
+ * eventos grandes (cada uno bajo el tope de 256 KiB del relay) ya pasan el
+ * tope de 1 MiB por pedido, el relay rechaza la tanda entera y el outbox no
+ * se vacía nunca. Cada pedido tiene que caber. */
+describe("tandas del outbox por peso", () => {
+  it("parte el envío para que ningún pedido pase de 1 MiB", async () => {
+    const { encrypted, keys, workspaceKey } = await fixtureEvent();
+    const grande = (i: number): EncryptedWorkspaceEvent => ({ ...encrypted, eventId: `event_grande_${String(i).padStart(10, "0")}`, ciphertext: "A".repeat(240 * 1024) });
+    const outbox = Array.from({ length: 9 }, (_, i) => grande(i));
+    const persistence = new TestPersistence(emptyState(outbox));
+    const tandas: EncryptedWorkspaceEvent[][] = [];
+    const transport = new TestTransport();
+    transport.push = async (batch: EncryptedWorkspaceEvent[]) => {
+      tandas.push(batch);
+      return { accepted: batch.map((e) => e.eventId), duplicates: [], rejected: [] };
+    };
+    const engine = new CollaborationSyncEngine(workspaceId, deviceId, transport, persistence, () => directory, {
+      signingKey: async () => keys.signingPublicKey,
+      workspaceKey: async () => workspaceKey
+    }, () => now);
+    const result = await engine.run();
+    expect(result.pushed).toBe(9);
+    expect(persistence.state.outbox).toEqual([]);
+    for (const tanda of tandas) expect(new TextEncoder().encode(JSON.stringify({ events: tanda })).byteLength).toBeLessThan(1024 * 1024);
+    expect(tandas.flat().map((e) => e.eventId)).toEqual(outbox.map((e) => e.eventId));
+  });
+});
+
+/* Y2 · Un evento en cuarentena se descartaba y el cursor lo pasaba: si el
+ * teléfono tenía el reloj adelantado (> 5 min), ese cambio no volvía nunca y
+ * TODO lo que el aparato mandara después caía en `sequence-gap`, para siempre
+ * y sin aviso. Lo recuperable se guarda y se reintenta en la vuelta siguiente. */
+describe("cuarentena recuperable", () => {
+  async function cadena(wallTimes: number[]) {
+    const keys = await generateDeviceKeyMaterial();
+    const workspaceKey = await importWorkspaceKey(generateWorkspaceKeyBytes());
+    const events: EncryptedWorkspaceEvent[] = [];
+    let previous: string | undefined;
+    for (const [i, wallTime] of wallTimes.entries()) {
+      const eventId = `event_cadena_${String(i + 1).padStart(8, "0")}`;
+      events.push(await encryptWorkspaceEvent({
+        eventId, workspaceId, deviceId,
+        stamp: { wallTime, counter: 0, deviceId },
+        deviceSequence: i + 1,
+        ...(previous ? { previousDeviceEventId: previous } : {}),
+        keyVersion: 1,
+        actorPersonId: "person-a",
+        type: "entity.create",
+        payload: { entity: "movement", amountMinor: 1_000 + i }
+      }, workspaceKey, keys.signingPrivateKey));
+      previous = eventId;
+    }
+    return { events, keys, workspaceKey };
+  }
+
+  it("un reloj adelantado no envenena la cadena: se acepta cuando llega la hora", async () => {
+    const { events, keys, workspaceKey } = await cadena([now + 10 * 60_000, now + 11 * 60_000]);
+    const persistence = new TestPersistence(emptyState());
+    const transport = new TestTransport();
+    transport.pages = [
+      { events: [{ ...events[0], relaySequence: 1, receivedAt: now }], nextCursor: 1, hasMore: false },
+      { events: [{ ...events[1], relaySequence: 2, receivedAt: now + 12 * 60_000 }], nextCursor: 2, hasMore: false }
+    ];
+    let reloj = now;
+    const engine = new CollaborationSyncEngine(workspaceId, deviceId, transport, persistence, () => directory, {
+      signingKey: async () => keys.signingPublicKey,
+      workspaceKey: async () => workspaceKey
+    }, () => reloj);
+
+    const primera = await engine.run();
+    expect(primera.accepted).toBe(0);
+    expect(primera.retrying).toBe(1);
+
+    reloj = now + 12 * 60_000;
+    const segunda = await engine.run();
+    expect(segunda.accepted).toBe(2);
+    expect(segunda.retrying).toBe(0);
+    expect(persistence.commits.flatMap((c) => c.accepted.map((e) => e.eventId))).toEqual(events.map((e) => e.eventId));
+  });
+
+  it("un aparato con el reloj algo atrasado respecto de su autorización no queda fuera", async () => {
+    const { events, keys, workspaceKey } = await cadena([now - 11_000]);
+    const persistence = new TestPersistence(emptyState());
+    const transport = new TestTransport();
+    transport.pages = [{ events: [{ ...events[0], relaySequence: 1, receivedAt: now }], nextCursor: 1, hasMore: false }];
+    const engine = new CollaborationSyncEngine(workspaceId, deviceId, transport, persistence, () => directory, {
+      signingKey: async () => keys.signingPublicKey,
+      workspaceKey: async () => workspaceKey
+    }, () => now);
+    expect((await engine.run()).accepted).toBe(1);
   });
 });

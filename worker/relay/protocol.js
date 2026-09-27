@@ -31,7 +31,14 @@ async function authorize(request, store, workspaceId, kind) {
   return workspace;
 }
 
-const parseRoute = (pathname) => pathname.slice(SYNC_BASE_PATH.length).split("/").filter(Boolean).map(decodeURIComponent);
+const parseRoute = (pathname) => pathname.slice(SYNC_BASE_PATH.length).split("/").filter(Boolean).map((parte) => {
+  try {
+    return decodeURIComponent(parte);
+  } catch {
+    // Un escape roto es una ruta que no existe, no un fallo interno.
+    throw requestError(400, "invalid-path", "Ruta inválida.");
+  }
+});
 const positiveInt = (value, fallback, max) => {
   if (value == null || value === "") return fallback;
   const parsed = Number(value);
@@ -122,6 +129,26 @@ async function remove(request, env, store, workspaceId) {
   return emptyResponse(request, env);
 }
 
+const MAX_VAULT_CHARS = 64 * 1024;
+
+async function depositVault(request, env, store, workspaceId) {
+  await authorize(request, store, workspaceId, "admin");
+  const body = await readJson(request);
+  if (!hashIsValid(body.lookupId) || typeof body.vault !== "string" || !body.vault) {
+    throw requestError(400, "invalid-vault", "El sobre de recuperación no tiene la forma esperada.");
+  }
+  if (body.vault.length > MAX_VAULT_CHARS) throw requestError(413, "vault-too-large", "El sobre de recuperación es demasiado grande.");
+  await store.putRecoveryVault(workspaceId, body.lookupId, body.vault, Date.now());
+  return emptyResponse(request, env);
+}
+
+async function recoverVault(request, env, store, lookupId) {
+  // Mal formado o inexistente responden igual: no se confirma nada a quien tantea.
+  const encontrado = hashIsValid(lookupId) ? await store.recoveryVault(lookupId) : null;
+  if (!encontrado) throw requestError(404, "vault-not-found", "No hay un sobre de recuperación para ese código.");
+  return jsonResponse(request, env, encontrado);
+}
+
 export async function handleSyncRequest(request, env, store) {
   try {
     const url = new URL(request.url);
@@ -145,12 +172,16 @@ export async function handleSyncRequest(request, env, store) {
     const deCuenta = await handleAccountRoute(request, env, store, parts);
     if (deCuenta) return deCuenta;
     if (request.method === "POST" && parts.length === 1 && parts[0] === "workspaces") return await provision(request, env, store);
+    /* El sobre de recuperación se pide sin capability: el lookupId, derivado
+       del código de 256 bits, ES la capability (Y6). */
+    if (request.method === "GET" && parts[0] === "recovery" && parts.length === 2) return await recoverVault(request, env, store, parts[1]);
     if (parts[0] !== "workspaces" || !opaqueIdIsValid(parts[1])) throw requestError(404, "route-not-found", "Ruta de sincronización desconocida.");
     const workspaceId = parts[1];
     if (request.method === "POST" && parts[2] === "events" && parts.length === 3) return await push(request, env, store, workspaceId);
     if (request.method === "GET" && parts[2] === "events" && parts.length === 3) return await pull(request, env, store, workspaceId, url);
     if (request.method === "POST" && parts[2] === "acks" && parts.length === 3) return await acknowledge(request, env, store, workspaceId);
     if (request.method === "POST" && parts[2] === "capabilities" && parts[3] === "rotate" && parts.length === 4) return await rotate(request, env, store, workspaceId);
+    if (request.method === "POST" && parts[2] === "recovery" && parts.length === 3) return await depositVault(request, env, store, workspaceId);
     if (request.method === "DELETE" && parts.length === 2) return await remove(request, env, store, workspaceId);
     throw requestError(404, "route-not-found", "Ruta de sincronización desconocida.");
   } catch (error) {

@@ -1,6 +1,6 @@
 import { base64UrlToBytes, bytesToBase64Url, text, utf8 } from "../../collaboration/encoding";
 import type { ProfileDocument } from "../../data/model";
-import type { PersonalPairingBundle } from "./types";
+import type { PersonalPairingBundle, PersonalSyncConfig } from "./types";
 
 export interface RelayUrlPolicy {
   pageOrigin: string;
@@ -108,4 +108,13 @@ export function projectPhoneDocument(local: ProfileDocument, phone: ProfileDocum
 export function pairingTokenFromHash(hash: string): string | null {
   const match = /^#captura\/pair\/([A-Za-z0-9_-]+)$/.exec(hash);
   return match?.[1] ?? null;
+}
+
+/** ¿El código de recuperación de este escritorio recupera desde OTRO equipo? Sólo si
+ *  su bóveda quedó en el relay (F4). Una activación de antes de Y6 no la tiene y no
+ *  se le puede agregar después —la llave de firma del escritorio no es exportable—,
+ *  así que la pantalla tiene que decirlo en vez de prometer. El teléfono no tiene código. */
+export function recuperacionEnServidor(config: Pick<PersonalSyncConfig, "role" | "recoveryVaultDeposited">): boolean | undefined {
+  if (config.role !== "desktop") return undefined;
+  return config.recoveryVaultDeposited === true;
 }
