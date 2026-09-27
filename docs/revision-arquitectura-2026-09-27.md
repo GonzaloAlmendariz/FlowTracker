@@ -188,7 +188,7 @@ Confianza de cada hallazgo:
 - **A1. `dueDay` recortado se arrastra [E]** ✅ (D4/D5) (`recurrenceSchedule.ts:21-33`). Una regla del día 31 que empieza en abril queda en 30-may, 30-jun…; una del día 30 creada en febrero queda en 28 para siempre. Contamina `upcomingDues`, `confirmedRecurrenceDates`, `skippedDates` y el pronóstico. **Arreglo:** `dayInMonthOf(addMonths(primerDíaDelAncla, i), dueDay)`.
 - **A2. «Disponible» incluye ingresos futuros [E]** ✅ (D6/D17) (`selectors.ts:202` `availableReal` ignora `today`). Ejemplo: saldo 128.98 con un sueldo fechado el 30 → disponible 3,228.98 (2503 %). `validateMovement` deja aportar a una meta con plata que todavía no llegó.
 - **A3. `knownCashForecast` proyecta reglas mensuales sin `dueDay` [E]** ✅ (D7/D10) (`selectors.ts:3807`). Una bolsa de S/ 300 genera 900 entre «atrasado hoy» y el próximo mes, mientras `upcomingDues` las ignora. Afecta «Hasta tu próximo sueldo».
-- **A4. `convertDocumentTo` no convierte todos los campos de dinero [E].**
+- **A4. `convertDocumentTo` no convierte todos los campos de dinero [E].** ✅ (D8)
   - Con `openingInstallments` en USD, la deuda queda en 0 y el patrimonio sube S/ 1,110.
   - Con `splits`, un gasto de USD 100 → S/ 370, pero las categorías suman 100.
   - Tampoco convierte `recurringRules.amountMinor`, `grossAmountMinor` ni `withholdingMinor`.

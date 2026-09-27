@@ -3436,8 +3436,18 @@ export const convertDocumentTo = (doc: ProfileDocument, target: string): Profile
       creditLimitMinor: need(card.creditLimitMinor, cardLineCurrency(card)),
       creditLimitsMinor: undefined,
       openingDebtMinor: cardCurrencies(card).reduce((sum, currency) => sum + need(cardOpeningDebtForCurrency(card, currency), currency), 0),
-      openingDebtMinorByCurrency: undefined
+      openingDebtMinorByCurrency: undefined,
+      // Las cuotas de apertura son deuda: sin convertirlas, una lavadora en
+      // dólares desaparecía de la tarjeta y el patrimonio subía (D8).
+      openingInstallments: card.openingInstallments?.map((plan) => ({ ...plan, currency: target, amountMinor: need(plan.amountMinor, plan.currency) }))
     })),
+    recurringRules: doc.recurringRules.map((rule) => {
+      // Un fijo no tiene moneda propia: la de la cuenta o tarjeta por la que pasa.
+      const from = rule.paymentMethod === "credit"
+        ? rule.cardCurrency ?? cardById.get(rule.cardId ?? "")?.currency ?? target
+        : accountCurrency.get(rule.accountId ?? "") ?? target;
+      return { ...rule, amountMinor: need(rule.amountMinor, from), ...(rule.cardCurrency ? { cardCurrency: target } : {}) };
+    }),
     loans: (doc.loans ?? []).map((loan) => ({
       ...loan,
       currency: target,
@@ -3475,12 +3485,27 @@ export const convertDocumentTo = (doc: ProfileDocument, target: string): Profile
         } as Movement;
       }
       if (movement.kind === "expense") {
+        /* Cada parte del reparto se convierte, y la última absorbe el redondeo:
+           las categorías tienen que sumar exactamente el total convertido. */
+        const splits = movement.splits?.map((split) => ({ ...split, amountMinor: need(split.amountMinor, from) }));
+        if (splits?.length) {
+          const resto = base.amountMinor - splits.slice(0, -1).reduce((sum, split) => sum + split.amountMinor, 0);
+          splits[splits.length - 1] = { ...splits[splits.length - 1], amountMinor: resto };
+        }
         return {
           ...base,
+          ...(splits ? { splits } : {}),
           cardCurrency: movement.cardCurrency ? target : undefined,
           installments: movement.installments
             ? { ...movement.installments, interestMinor: movement.installments.interestMinor != null ? need(movement.installments.interestMinor, from) : undefined }
             : undefined
+        } as Movement;
+      }
+      if (movement.kind === "income") {
+        return {
+          ...base,
+          ...(movement.grossAmountMinor != null ? { grossAmountMinor: need(movement.grossAmountMinor, from) } : {}),
+          ...(movement.withholdingMinor != null ? { withholdingMinor: need(movement.withholdingMinor, from) } : {})
         } as Movement;
       }
       return base as Movement;
