@@ -14,6 +14,7 @@ import { CloudflareD1Transport, RelayHttpError } from "../../collaboration/cloud
 import type { RemoteCommit, SyncReplicaPersistence, SyncReplicaState } from "../../collaboration/syncEngine";
 import { CollaborationSyncEngine } from "../../collaboration/syncEngine";
 import { mensajeAlDia, motivoDeRechazo } from "../pushOutcome";
+import { conCerrojo, encolarEncadenado, posicionEnCadena } from "../chain";
 import type { Profile, ProfileDocument } from "../../data/model";
 import { mergeDocuments } from "../merge";
 import { store } from "../../state/useStore";
@@ -460,34 +461,45 @@ export class PersonalSyncController {
       throw new Error(`Abre el perfil ${config.profileName} para sincronizarlo.`);
     }
     if (activeProfile?.kind === "shared") throw new Error("La captura móvil no sincroniza perfiles compartidos.");
-    const replica = await loadPersonalReplica(config.capabilities.workspaceId);
-    if (!replica) throw new Error("No existe la réplica local del perfil.");
-    if (!force && current.document.meta.updatedAt <= replica.lastQueuedUpdatedAt) return;
-
-    const stamp = tickStamp(replica.clock, Date.now());
-    const eventId = randomBase64Url(24);
+    const workspaceId = config.capabilities.workspaceId;
     const document: ProfileDocument = { ...current.document, profileId: config.logicalProfileId };
-    const payload: PersonalSnapshotPayload = { protocol: 1, profileId: config.logicalProfileId, document };
-    const encrypted = await encryptWorkspaceEvent({
-      eventId,
-      workspaceId: config.capabilities.workspaceId,
-      deviceId: config.deviceId,
-      stamp,
-      deviceSequence: replica.nextDeviceSequence,
-      ...(replica.previousDeviceEventId ? { previousDeviceEventId: replica.previousDeviceEventId } : {}),
-      keyVersion: config.capabilities.currentKeyVersion,
-      actorPersonId: config.personId,
-      type: "entity.amend",
-      payload
-    }, config.workspaceKey, config.signingPrivateKey);
-
-    await updatePersonalReplica(config.capabilities.workspaceId, (record) => ({
-      ...record,
-      outbox: [...record.outbox, encrypted],
-      clock: stamp,
-      nextDeviceSequence: record.nextDeviceSequence + 1,
-      previousDeviceEventId: eventId,
-      lastQueuedUpdatedAt: current.document.meta.updatedAt
+    const updatedAt = current.document.meta.updatedAt;
+    // Y3: la posición en la cadena se toma y se avanza sin que otro encolado se cruce.
+    await conCerrojo(`flowtracker-sync-${workspaceId}`, () => encolarEncadenado({
+      leer: async () => {
+        const replica = await loadPersonalReplica(workspaceId);
+        if (!replica) throw new Error("No existe la réplica local del perfil.");
+        return replica;
+      },
+      posicion: (replica) => posicionEnCadena(replica, config.deviceId),
+      preparar: async (replica, posicion) => {
+        if (!force && updatedAt <= replica.lastQueuedUpdatedAt) return null;
+        const stamp = tickStamp(replica.clock, Date.now());
+        const eventId = randomBase64Url(24);
+        const payload: PersonalSnapshotPayload = { protocol: 1, profileId: config.logicalProfileId, document };
+        const encrypted = await encryptWorkspaceEvent({
+          eventId,
+          workspaceId,
+          deviceId: config.deviceId,
+          stamp,
+          deviceSequence: posicion.nextDeviceSequence,
+          ...(posicion.previousDeviceEventId ? { previousDeviceEventId: posicion.previousDeviceEventId } : {}),
+          keyVersion: config.capabilities.currentKeyVersion,
+          actorPersonId: config.personId,
+          type: "entity.amend",
+          payload
+        }, config.workspaceKey, config.signingPrivateKey);
+        return { encrypted, stamp, eventId };
+      },
+      aplicar: (record, { encrypted, stamp, eventId }) => ({
+        ...record,
+        outbox: [...record.outbox, encrypted],
+        clock: stamp,
+        nextDeviceSequence: encrypted.deviceSequence + 1,
+        previousDeviceEventId: eventId,
+        lastQueuedUpdatedAt: Math.max(record.lastQueuedUpdatedAt, updatedAt)
+      }),
+      guardar: (cambio) => updatePersonalReplica(workspaceId, cambio)
     }));
     await this.refresh(this.snapshot.phase);
   }

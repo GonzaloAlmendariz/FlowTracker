@@ -21,6 +21,7 @@
 
 import { CollaborationSyncEngine, type RemoteCommit, type SyncReplicaPersistence, type SyncReplicaState } from "../../collaboration/syncEngine";
 import { mensajeAlDia, motivoDeRechazo } from "../pushOutcome";
+import { conCerrojo, encolarEncadenado, posicionEnCadena } from "../chain";
 import { CloudflareD1Transport } from "../../collaboration/cloudflareTransport";
 import { capabilityHashes, generateRelayCapabilities, type RelayCapabilities } from "../../collaboration/capabilities";
 import {
@@ -370,34 +371,45 @@ export class HouseholdSyncController {
        estás mirando la casa. No se falsea: si estás en tu libro personal, no
        hay nada que empujar y se dice. */
     if (current.profileId !== config.sharedProfileId) return;
-    const replica = await loadHouseholdReplica(config.capabilities.workspaceId);
-    if (!replica) throw new Error("No existe una réplica local de la casa.");
-    if (!force && current.meta.updatedAt <= replica.lastQueuedUpdatedAt) return;
-
-    const stamp = tickStamp(replica.clock, Date.now());
-    const eventId = randomBase64Url(24);
+    const workspaceId = config.capabilities.workspaceId;
+    const updatedAt = current.meta.updatedAt;
     // Sale con las personas de la casa, nunca con perfiles de este aparato.
     const payload: HouseholdSnapshotPayload = { protocol: 1, profileId: config.sharedProfileId, document: toPeople(current, config.personMap) };
-    const encrypted = await encryptWorkspaceEvent({
-      eventId,
-      workspaceId: config.capabilities.workspaceId,
-      deviceId: config.deviceId,
-      stamp,
-      deviceSequence: replica.nextDeviceSequence,
-      ...(replica.previousDeviceEventId ? { previousDeviceEventId: replica.previousDeviceEventId } : {}),
-      keyVersion: config.capabilities.currentKeyVersion,
-      actorPersonId: config.personId,
-      type: "entity.amend",
-      payload
-    }, config.workspaceKey, config.signingPrivateKey);
-
-    await updateHouseholdReplica(config.capabilities.workspaceId, (record) => ({
-      ...record,
-      clock: stamp,
-      outbox: [...record.outbox, encrypted],
-      nextDeviceSequence: record.nextDeviceSequence + 1,
-      previousDeviceEventId: eventId,
-      lastQueuedUpdatedAt: current.meta.updatedAt
+    // Y3: la posición en la cadena se toma y se avanza sin que otro encolado se cruce.
+    await conCerrojo(`flowtracker-sync-${workspaceId}`, () => encolarEncadenado({
+      leer: async () => {
+        const replica = await loadHouseholdReplica(workspaceId);
+        if (!replica) throw new Error("No existe una réplica local de la casa.");
+        return replica;
+      },
+      posicion: (replica) => posicionEnCadena(replica, config.deviceId),
+      preparar: async (replica, posicion) => {
+        if (!force && updatedAt <= replica.lastQueuedUpdatedAt) return null;
+        const stamp = tickStamp(replica.clock, Date.now());
+        const eventId = randomBase64Url(24);
+        const encrypted = await encryptWorkspaceEvent({
+          eventId,
+          workspaceId,
+          deviceId: config.deviceId,
+          stamp,
+          deviceSequence: posicion.nextDeviceSequence,
+          ...(posicion.previousDeviceEventId ? { previousDeviceEventId: posicion.previousDeviceEventId } : {}),
+          keyVersion: config.capabilities.currentKeyVersion,
+          actorPersonId: config.personId,
+          type: "entity.amend",
+          payload
+        }, config.workspaceKey, config.signingPrivateKey);
+        return { encrypted, stamp, eventId };
+      },
+      aplicar: (record, { encrypted, stamp, eventId }) => ({
+        ...record,
+        clock: stamp,
+        outbox: [...record.outbox, encrypted],
+        nextDeviceSequence: encrypted.deviceSequence + 1,
+        previousDeviceEventId: eventId,
+        lastQueuedUpdatedAt: Math.max(record.lastQueuedUpdatedAt, updatedAt)
+      }),
+      guardar: (cambio) => updateHouseholdReplica(workspaceId, cambio)
     }));
   }
 
