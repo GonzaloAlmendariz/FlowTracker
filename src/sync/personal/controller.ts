@@ -18,6 +18,7 @@ import { conCerrojo, encolarEncadenado, posicionEnCadena } from "../chain";
 import { revisarEsquema } from "../schemaGate";
 import { openRecoveryVault, recoveryLookupId, sealRecoveryVault } from "../recovery";
 import { aplicarRestauracion, type InstantaneaRemota } from "./restore";
+import { marcaDeEncolado, vigilarVentana } from "./remoteWindow";
 import type { Profile, ProfileDocument } from "../../data/model";
 import { mergeDocuments } from "../merge";
 import { store } from "../../state/useStore";
@@ -119,7 +120,7 @@ function comparableDocument(document: ProfileDocument): string {
 class PersonalReplicaPersistence implements SyncReplicaPersistence {
   constructor(
     private readonly config: PersonalSyncConfig,
-    private readonly applyRemote: (events: VerifiedWorkspaceEvent[]) => Promise<{ changed: boolean; sawPhone: boolean }>
+    private readonly applyRemote: (events: VerifiedWorkspaceEvent[]) => Promise<{ changed: boolean; sawPhone: boolean; limpio: boolean; hasta: number }>
   ) {}
 
   async load(workspaceId: string): Promise<SyncReplicaState> {
@@ -141,7 +142,6 @@ class PersonalReplicaPersistence implements SyncReplicaPersistence {
     const beforeDocumentUpdatedAt = store.getSnapshot().document.meta.updatedAt;
     const hadUnqueuedLocalChange = beforeDocumentUpdatedAt > beforeRecord.lastQueuedUpdatedAt;
     const applied = await this.applyRemote(commit.accepted);
-    const afterDocumentUpdatedAt = store.getSnapshot().document.meta.updatedAt;
 
     await updatePersonalReplica(commit.workspaceId, (record) => {
       if (record.cursor !== commit.expectedCursor) throw new Error("La réplica cambió durante la sincronización.");
@@ -151,9 +151,8 @@ class PersonalReplicaPersistence implements SyncReplicaPersistence {
         checkpoint: commit.checkpoint,
         retry: commit.retry,
         hydrated: record.hydrated || ((this.config.role === "phone-capture" || record.restoring === true) && applied.changed),
-        lastQueuedUpdatedAt: applied.changed && !hadUnqueuedLocalChange
-          ? Math.max(record.lastQueuedUpdatedAt, afterDocumentUpdatedAt)
-          : record.lastQueuedUpdatedAt
+        // Y10: sólo lo que escribió lo remoto, y sólo si nadie editó en medio.
+        lastQueuedUpdatedAt: marcaDeEncolado(record.lastQueuedUpdatedAt, { ...applied, huboCambioSinEncolar: hadUnqueuedLocalChange })
       };
     });
 
@@ -612,9 +611,10 @@ export class PersonalSyncController {
   private async applyRemoteEvents(
     config: PersonalSyncConfig,
     events: VerifiedWorkspaceEvent[]
-  ): Promise<{ changed: boolean; sawPhone: boolean }> {
+  ): Promise<{ changed: boolean; sawPhone: boolean; limpio: boolean; hasta: number }> {
     let changed = false;
     let sawPhone = false;
+    const ventana = vigilarVentana(() => store.getSnapshot().document.meta.updatedAt);
     /* El esquema (zod) llega con el primer lote remoto, no con la app: validar lo
        que viene de otro aparato es su único uso aquí. */
     const { isValidDocumentShape } = await import("../../data/schema");
@@ -629,7 +629,10 @@ export class PersonalSyncController {
         if (role === "phone-capture") sawPhone = true;
         lote.push({ deviceId: event.deviceId, role, stamp: event.stamp, document: payload.document as ProfileDocument });
       }
-      return { changed: aplicarRestauracion(store, lote, alEntrar.hydrated), sawPhone };
+      ventana.antes();
+      const restaurado = aplicarRestauracion(store, lote, alEntrar.hydrated);
+      ventana.despues();
+      return { changed: restaurado, sawPhone, ...ventana.cerrar() };
     }
     for (const event of events) {
       if (event.deviceId === config.deviceId || event.type !== "entity.amend") continue;
@@ -639,22 +642,28 @@ export class PersonalSyncController {
       const payload = event.payload as Partial<PersonalSnapshotPayload>;
       if (payload.protocol !== 1 || payload.profileId !== config.logicalProfileId || !revisarEsquema(payload.document, isValidDocumentShape)) continue;
 
+      // La réplica se lee ANTES que el documento: tras un `await` el local puede haber cambiado (Y10).
+      const replica = await loadPersonalReplica(config.capabilities.workspaceId);
       const local = store.getSnapshot().document;
       let remote = { ...payload.document, profileId: local.profileId };
       if (role === "phone-capture") remote = projectPhoneDocument(local, remote);
-      const replica = await loadPersonalReplica(config.capabilities.workspaceId);
       if (config.role === "phone-capture" && !replica?.hydrated && role === "desktop") {
-        if (!store.replaceActive(remote)) throw new Error(store.getSnapshot().notice?.message ?? "No se pudo preparar el perfil en el teléfono.");
+        ventana.antes();
+        const reemplazado = store.replaceActive(remote);
+        ventana.despues();
+        if (!reemplazado) throw new Error(store.getSnapshot().notice?.message ?? "No se pudo preparar el perfil en el teléfono.");
         changed = true;
         continue;
       }
       const merged = mergeDocuments(local, remote);
       if (comparableDocument(merged) === comparableDocument(local)) continue;
+      ventana.antes();
       const applied = role === "phone-capture" ? store.mergeRemoteMovements(remote) : store.mergeRemote(remote);
+      ventana.despues();
       if (!applied) throw new Error(store.getSnapshot().notice?.message ?? "No se pudo aplicar un cambio remoto.");
       changed = true;
     }
-    return { changed, sawPhone };
+    return { changed, sawPhone, ...ventana.cerrar() };
   }
 
   async revokeRemoteAndDisable(): Promise<void> {
