@@ -47,6 +47,9 @@ export interface PersonalSyncConfig {
    *  seguro y es el punto: sin el código —que no se persiste en ningún sitio— este
    *  sobre no abre nada, y con él se recupera un espacio desde un equipo nuevo. */
   recoveryEnvelope?: RecoveryEnvelope;
+  /** Si la bóveda del código quedó en el relay (Y6). Ausente en las activaciones de
+   *  antes de Y6: su código sólo abre el sobre de ESTE equipo, no recupera desde otro (F4). */
+  recoveryVaultDeposited?: boolean;
   /** Retained only until the first signed phone event proves that pairing completed. */
   pairingBundle?: string;
   /** Un escritorio restaurado con el código vive en un perfil local nuevo, cuyo id
@@ -85,4 +88,6 @@ export interface PersonalSyncSnapshot {
   lastSyncedAt?: number;
   message?: string;
   pairingLink?: string;
+  /** Sólo en el escritorio: si su código de recuperación sirve desde otro equipo. */
+  recoveryOnServer?: boolean;
 }

@@ -173,6 +173,16 @@ export function PersonalSyncSettings({ profile, document }: { profile?: Profile;
       <SectionHeading eyebrow="CONEXIÓN MÓVIL" title="Usa FlowTracker en tu teléfono" />
       <ConnectionSteps current={!sync.configured ? 1 : sync.pairingLink ? 2 : 3} />
 
+      {sync.recoveryOnServer === false && (
+        /* F4: una activación de antes de Y6 no dejó la bóveda en el servidor, y no se
+           puede dejar después (la llave de firma de esta laptop no se exporta). Se dice
+           en vez de prometer lo que el código no hace. */
+        <p className="recovery-hint" role="note">
+          Tu código de recuperación es de antes de que pudiera guardarse en el servidor: <strong>con él no se recupera desde otro equipo</strong>.
+          Tus datos también viven en el teléfono; si pierdes esta laptop, exporta desde ahí un respaldo completo (Ajustes › Teléfono y respaldo) y restáuralo en la nueva.
+        </p>
+      )}
+
       {!sync.configured ? (
         <form className="personal-sync-setup" onSubmit={activate}>
           <div className="personal-sync-start-copy">
