@@ -53,5 +53,12 @@ export default {
     if (response.status !== 404 || !acceptsHtml) return withSecurityHeaders(response);
 
     return withSecurityHeaders(await env.ASSETS.fetch(new Request(new URL("/index.html", request.url), request)));
+  },
+
+  /* Limpieza diaria (`triggers.crons` en wrangler.jsonc): sesiones, enlaces y
+     códigos vencidos, y cuentas que nadie confirmó en una semana. */
+  async scheduled(event, env, ctx) {
+    if (!env.SYNC_DB) return;
+    ctx.waitUntil(new D1RelayStore(env.SYNC_DB).purgeExpired(event.scheduledTime ?? Date.now()));
   }
 };

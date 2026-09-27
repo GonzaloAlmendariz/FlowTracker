@@ -18,18 +18,20 @@ export function recurringOccurrenceDates(
   if (!isValidISODate(lastDate) || compareISO(rule.startDate, lastDate) > 0) return [];
 
   const dates: string[] = [];
-  const monthlyAnchor = rule.cadence === "monthly" && rule.dueDay != null
-    ? (() => {
-        const inStartMonth = dayInMonthOf(rule.startDate, rule.dueDay);
-        return compareISO(inStartMonth, rule.startDate) >= 0
-          ? inStartMonth
-          : dayInMonthOf(addMonths(rule.startDate, 1), rule.dueDay);
-      })()
-    : rule.startDate;
+  /* Con día de vencimiento, cada fecha se calcula desde el PRIMER día del mes
+     ancla y se recorta al final: recortar primero y sumar meses después
+     arrastraba el recorte (un fijo del 31 desde abril caía el 30 para
+     siempre; uno del 30 creado en febrero, el 28). */
+  const dueDay = rule.cadence === "monthly" ? rule.dueDay : undefined;
+  const firstMonth = dueDay != null
+    ? (compareISO(dayInMonthOf(rule.startDate, dueDay), rule.startDate) >= 0 ? `${rule.startDate.slice(0, 7)}-01` : addMonths(`${rule.startDate.slice(0, 7)}-01`, 1))
+    : undefined;
   for (let index = 0; index < MAX_OCCURRENCES_PER_RULE; index += 1) {
     const date = rule.cadence === "weekly"
       ? addDays(rule.startDate, index * 7)
-      : addMonths(monthlyAnchor, index * (rule.cadence === "yearly" ? 12 : 1));
+      : firstMonth != null && dueDay != null
+        ? dayInMonthOf(addMonths(firstMonth, index), dueDay)
+        : addMonths(rule.startDate, index * (rule.cadence === "yearly" ? 12 : 1));
     if (compareISO(date, lastDate) > 0) break;
     dates.push(date);
   }

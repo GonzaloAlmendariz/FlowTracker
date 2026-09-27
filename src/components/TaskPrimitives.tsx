@@ -281,6 +281,11 @@ export function DetailSheet({ open, title, onClose, action, children }: {
     const { overflow } = document.body.style;
     document.body.style.overflow = "hidden";
     const onKey = (event: KeyboardEvent) => {
+      /* U3: Escape y Tab los atiende la capa que tiene el foco. Con un diálogo
+         (o otra hoja) abierto encima, esta hoja corría primero —se registró
+         antes—, se cerraba ELLA y el diálogo de arriba quedaba abierto. */
+      const capa = event.target instanceof Element ? event.target.closest('[role="dialog"]') : null;
+      if (capa && capa !== panelRef.current) return;
       if (event.key === "Escape" && !event.defaultPrevented) { event.preventDefault(); closeRef.current(); return; }
       if (event.key !== "Tab") return;
       const focusable = panelRef.current?.querySelectorAll<HTMLElement>(FOCUSABLE);

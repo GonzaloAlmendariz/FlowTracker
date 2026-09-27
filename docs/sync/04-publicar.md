@@ -59,6 +59,12 @@ Actions), una sola vez:
 - `WRANGLER_JSONC` — el contenido entero del `wrangler.jsonc` local. El archivo
   sigue fuera de Git; el secreto es la misma copia, y así lo que se publica
   desde aquí es idéntico a lo que se publica desde la laptop.
+  Tiene que traer `"triggers": { "crons": ["17 9 * * *"] }` como
+  `worker/wrangler.example.jsonc`: sin él la limpieza diaria del relay
+  (`purgeExpired`) nunca corre. `scripts/check-wrangler-config.mjs` lo revisa
+  antes de publicar (en el workflow y en `npm run cloudflare:deploy`) y se
+  detiene si falta. Las migraciones D1 pendientes —la 0005 de la bóveda de
+  recuperación incluida— las aplica el mismo workflow con «Migraciones» marcado.
 
 Los pasos 1 y 3 no cambian: el secreto `SYNC_PROVISIONING_SECRET` (y
 `MAIL_API_KEY`) vive en Cloudflare y un deploy no lo toca.

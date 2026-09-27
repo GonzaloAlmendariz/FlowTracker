@@ -11,9 +11,11 @@ const APP_HOST = "app";
 const PRODUCTION_SYNC_ORIGIN = "https://flowtracker-private.flowtracker-gonzalo.workers.dev";
 const KEYCHAIN_SERVICE = "FlowTracker Personal Sync";
 const KEYCHAIN_ACCOUNT = "com.flowtracker.desktop";
-const DEV_SERVER_URL = process.env.FLOWTRACKER_DEV_SERVER_URL;
-const SMOKE_MODE = process.env.FLOWTRACKER_SMOKE === "1";
-const QA_MODE = process.env.FLOWTRACKER_QA === "1";
+const policy = require("./policy.cjs");
+// Sólo sin empaquetar: en la app instalada, el entorno no cambia en quién se confía (policy.cjs).
+const DEV_SERVER_URL = policy.devServerUrl(process.env, app.isPackaged);
+const SMOKE_MODE = policy.smokeMode(process.env, app.isPackaged);
+const QA_MODE = policy.qaMode(process.env, app.isPackaged);
 const execFileAsync = promisify(execFile);
 
 if (SMOKE_MODE && process.env.FLOWTRACKER_SMOKE_USER_DATA) {
@@ -372,7 +374,9 @@ if (!hasSingleInstanceLock) {
 
   app.whenReady().then(async () => {
     app.setAppUserModelId("com.flowtracker.desktop");
-    session.defaultSession.setPermissionRequestHandler((_webContents, _permission, callback) => callback(false));
+    // Todo negado salvo las notificaciones de la propia app: sin ellas los avisos no llegaban.
+    session.defaultSession.setPermissionRequestHandler((webContents, permission, callback, details) =>
+      callback(policy.allowPermission(permission, details?.requestingUrl || webContents?.getURL?.(), isTrustedRendererUrl)));
     installPersonalSyncBridge();
   installAccountBridge();
     if (SMOKE_MODE) {

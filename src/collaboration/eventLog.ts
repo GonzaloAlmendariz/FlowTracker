@@ -17,6 +17,9 @@ export interface SerializedEventLogCheckpoint {
   deviceHeads: Record<string, DeviceHead>;
 }
 
+/** Cuánto puede ir atrasado el reloj de un aparato respecto de su autorización. */
+export const CLOCK_BEHIND_TOLERANCE_MS = 24 * 60 * 60 * 1000;
+
 export type EventQuarantineReason =
   | "wrong-workspace"
   | "unverified-signature"
@@ -46,8 +49,13 @@ export const emptyCheckpoint = (): EventLogCheckpoint => ({
   deviceHeads: {}
 });
 
+/* Y11: la lista crecía con cada evento para siempre y se reescribía entera en
+   cada commit. Los duplicados ya se reconocen por la cadena de cada aparato
+   (deviceHeads), así que basta guardar los más recientes. */
+export const MAX_ACCEPTED_IDS = 1000;
+
 export const serializeCheckpoint = (checkpoint: EventLogCheckpoint): SerializedEventLogCheckpoint => ({
-  acceptedEventIds: [...checkpoint.acceptedEventIds].sort(),
+  acceptedEventIds: [...checkpoint.acceptedEventIds].slice(-MAX_ACCEPTED_IDS).sort(),
   deviceHeads: { ...checkpoint.deviceHeads }
 });
 
@@ -88,6 +96,15 @@ export function ingestVerifiedEvents(
       duplicates.push(event.eventId);
       continue;
     }
+    /* Ya procesado según la cadena de su aparato (la lista de ids está acotada,
+       Y11). El relay no admite dos eventos con la misma secuencia por aparato;
+       en el head, además, tiene que ser el mismo id: si no, es una bifurcación
+       y sigue su camino hacia la cuarentena. */
+    const visto = deviceHeads[event.deviceId];
+    if (visto && (event.deviceSequence < visto.sequence || (event.deviceSequence === visto.sequence && event.eventId === visto.eventId))) {
+      duplicates.push(event.eventId);
+      continue;
+    }
     if (event.workspaceId !== workspaceId) {
       quarantine(event, "wrong-workspace");
       continue;
@@ -100,7 +117,11 @@ export function ingestVerifiedEvents(
       quarantine(event, "future-clock");
       continue;
     }
-    const device = activeDeviceAt(directory, event.deviceId, event.stamp.wallTime);
+    /* Un reloj algo atrasado firma antes de su propia autorización (o del alta
+       de la persona) y quedaba fuera para siempre (Y2). La tolerancia sólo
+       adelanta el comienzo: un aparato revocado sigue revocado. */
+    const device = activeDeviceAt(directory, event.deviceId, event.stamp.wallTime)
+      ?? activeDeviceAt(directory, event.deviceId, event.stamp.wallTime + CLOCK_BEHIND_TOLERANCE_MS);
     if (!device) {
       quarantine(event, "unknown-or-revoked-device");
       continue;
@@ -109,7 +130,8 @@ export function ingestVerifiedEvents(
       quarantine(event, "actor-device-mismatch");
       continue;
     }
-    const membership = activeMembershipAt(workspace, event.actorPersonId, event.stamp.wallTime);
+    const membership = activeMembershipAt(workspace, event.actorPersonId, event.stamp.wallTime)
+      ?? activeMembershipAt(workspace, event.actorPersonId, event.stamp.wallTime + CLOCK_BEHIND_TOLERANCE_MS);
     if (!membership) {
       quarantine(event, "inactive-member");
       continue;

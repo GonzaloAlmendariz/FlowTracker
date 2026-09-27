@@ -8,7 +8,9 @@
 // Nothing here reads prior-schema keys any more. They stay on disk, untouched and
 // unread — deleting them is his call. See docs/scope-lock-v4-workspaces-2026-09-18.md.
 
+import { peruDateOf } from "./dates";
 import {
+  REGISTRY_KEY,
   SCHEMA_VERSION,
   seedDocument,
   seedHouseholdDocument,
@@ -56,7 +58,8 @@ export function backfillDocument(doc: ProfileDocument, now: number): ProfileDocu
       ? doc.creditCards.map((card) => ({
           ...card,
           openingDebtMinor: Number.isFinite(card.openingDebtMinor) ? card.openingDebtMinor : 0,
-          openingAsOf: card.openingAsOf ?? new Date(now).toISOString().slice(0, 10)
+          // La fecha de `now` en Lima: en UTC, después de las 19:00 ya era mañana (D16).
+          openingAsOf: card.openingAsOf ?? peruDateOf(now)
         }))
       : doc.creditCards,
     paymentInstruments: needsInstruments ? seedPaymentInstruments(now) : doc.paymentInstruments
@@ -64,12 +67,55 @@ export function backfillDocument(doc: ProfileDocument, now: number): ProfileDocu
 }
 
 // Boot entry point: load what exists, else seed a fresh profile.
+//
+// Un libro ilegible no se lleva a los demás (E5). Antes, si el perfil activo o el
+// registro no parseaban, se sembraba un perfil nuevo y se guardaba un registro de UNO:
+// los otros libros quedaban en disco sin que nada los nombrara. Ahora se abre otro
+// libro legible sin reescribir el registro, o se rehace el registro con los libros que
+// sí se leen, guardando antes el dañado aparte. Lo ilegible nunca se borra.
+const PROFILE_PREFIX = "flowtracker.v3.profile.";
+
+/** ¿Tiene forma de libro? Lo mínimo para que el arranque no reviente: los
+ *  arreglos que todo lee al abrir. Lo demás lo completa `backfillDocument`. */
+const legible = (doc: ProfileDocument | null): doc is ProfileDocument => Boolean(doc && typeof doc === "object"
+  && typeof doc.profileId === "string" && Array.isArray(doc.movements) && Array.isArray(doc.accounts) && Array.isArray(doc.categories));
+
 export function bootstrap(repo: Repository, now: number, today: string): BootResult {
   const existing = repo.loadRegistry();
-  if (existing) {
+  if (existing && Array.isArray(existing.profiles) && existing.profiles.length) {
     const doc = repo.loadProfile(existing.activeProfileId);
-    if (doc) return { registry: existing, document: backfillDocument(doc, now) };
+    if (legible(doc)) return { registry: existing, document: backfillDocument(doc, now) };
+    for (const profile of existing.profiles) {
+      const other = repo.loadProfile(profile.id);
+      if (legible(other)) return { registry: { ...existing, activeProfileId: profile.id }, document: backfillDocument(other, now) };
+    }
+    // Ninguno se lee: se suma uno nuevo, sin quitar los dañados del registro.
+    const { profile, document } = freshProfileDocument(now, today);
+    const registry: Registry = { ...existing, activeProfileId: profile.id, profiles: [...existing.profiles, profile] };
+    repo.saveRegistry(registry);
+    repo.saveProfile(document);
+    return { registry, document };
   }
+
+  // Sin registro legible: si hay libros en disco, el registro se rehace con ellos.
+  const rotoCrudo = repo.readRaw(REGISTRY_KEY);
+  const recuperados = repo.rawKeys()
+    .filter((key) => key.startsWith(PROFILE_PREFIX))
+    .map((key) => repo.loadProfile(key.slice(PROFILE_PREFIX.length)))
+    .filter(legible);
+  if (recuperados.length) {
+    if (rotoCrudo != null) repo.writeRaw(`${REGISTRY_KEY}.corrupto-${now}`, rotoCrudo);
+    const profiles: Profile[] = recuperados.map((doc, index) => ({
+      id: doc.profileId,
+      name: recuperados.length === 1 ? "Personal" : `Perfil recuperado ${index + 1}`,
+      kind: (doc.householdAgreements?.length ? "shared" : "personal") as ProfileKind,
+      currency: "PEN", locale: "es-PE", createdAt: now, updatedAt: now
+    }));
+    const registry: Registry = { schemaVersion: SCHEMA_VERSION, activeProfileId: profiles[0].id, profiles };
+    repo.saveRegistry(registry);
+    return { registry, document: backfillDocument(recuperados[0], now) };
+  }
+
   const { profile, document } = freshProfileDocument(now, today);
   const registry: Registry = { schemaVersion: SCHEMA_VERSION, activeProfileId: profile.id, profiles: [profile] };
   repo.saveRegistry(registry);

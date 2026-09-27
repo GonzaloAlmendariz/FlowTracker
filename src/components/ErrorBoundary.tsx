@@ -15,8 +15,14 @@
  */
 
 import { Component, type ErrorInfo, type ReactNode } from "react";
+import { descargarArchivo } from "../lib/download";
 
-interface Props { children: ReactNode }
+interface Props {
+  children: ReactNode;
+  /** «ruta»: el fallo se queda en esa pantalla y la navegación sigue viva (U6).
+   *  Sin él, cubre la app entera: es el último recurso de main.tsx. */
+  alcance?: "app" | "ruta";
+}
 interface State { error?: Error }
 
 /** El respaldo se arma leyendo el almacenamiento en crudo, sin pasar por el
@@ -28,12 +34,7 @@ function descargarRespaldo(): void {
     if (clave?.startsWith("flowtracker.")) datos[clave] = localStorage.getItem(clave) ?? "";
   }
   const contenido = JSON.stringify({ schema: "flowtracker.local-storage-dump", exportedAt: new Date().toISOString(), datos }, null, 2);
-  const url = URL.createObjectURL(new Blob([`${contenido}\n`], { type: "application/json" }));
-  const enlace = document.createElement("a");
-  enlace.href = url;
-  enlace.download = "flowtracker-respaldo-de-emergencia.json";
-  enlace.click();
-  URL.revokeObjectURL(url);
+  descargarArchivo(`${contenido}\n`, "flowtracker-respaldo-de-emergencia.json", "application/json");
 }
 
 export class ErrorBoundary extends Component<Props, State> {
@@ -51,6 +52,26 @@ export class ErrorBoundary extends Component<Props, State> {
   override render(): ReactNode {
     const { error } = this.state;
     if (!error) return this.props.children;
+
+    if (this.props.alcance === "ruta") return (
+      <section className="route-crash" role="alert">
+        <h2>Esta sección no se pudo dibujar</h2>
+        <p>
+          Tus datos siguen guardados en este aparato y el resto de la app funciona: puedes ir a
+          otra sección desde el menú. Algo de lo que hay aquí no se pudo leer.
+        </p>
+        <p className="crash-detail"><code>{error.message}</code></p>
+        <div className="crash-actions">
+          {/* Primero el respaldo, siempre: lo demás puede borrar meses de registros. */}
+          <button type="button" className="button-primary" onClick={descargarRespaldo}>
+            Descargar respaldo
+          </button>
+          <button type="button" className="button-secondary" onClick={() => this.setState({ error: undefined })}>
+            Volver a intentar
+          </button>
+        </div>
+      </section>
+    );
 
     return (
       <div className="crash-screen" role="alert">

@@ -40,7 +40,28 @@ interface MovementValidationContext {
   allowHistoricalReferences?: boolean;
   /** Document-wide validation checks final aggregates instead of replaying current-funds guards. */
   enforceCurrentFunds?: boolean;
+  /** Al EDITAR: ids que el movimiento ya usaba. Si están archivados, siguen
+   *  valiendo para ESTE movimiento (U1); cambiar a otro archivado, no. */
+  preservedIds?: ReadonlySet<string>;
 }
+
+/* La vista de validación: lo archivado que el movimiento ya usaba cuenta como
+   vigente. Sin esto, editar un gasto de una cuenta archivada obligaba a
+   moverlo de cuenta: la única forma de guardarlo era cambiarla. */
+const conConservados = (doc: ProfileDocument, preservados?: ReadonlySet<string>): ProfileDocument => {
+  if (!preservados?.size) return doc;
+  const vigente = <T extends { id: string; archived?: boolean }>(item: T): T =>
+    item.archived && preservados.has(item.id) ? { ...item, archived: false } : item;
+  return {
+    ...doc,
+    accounts: doc.accounts.map(vigente),
+    creditCards: doc.creditCards.map(vigente),
+    categories: doc.categories.map(vigente),
+    incomeSources: doc.incomeSources.map(vigente),
+    savingsGoals: doc.savingsGoals.map(vigente),
+    loans: doc.loans?.map(vigente)
+  };
+};
 
 const ok: ValidationResult = { ok: true, errors: [] };
 const fail = (errors: string[]): ValidationResult => ({ ok: false, errors });
@@ -94,14 +115,19 @@ const refExists = (doc: ProfileDocument, ref: { kind: string; id: string; profil
 };
 
 // Validate a movement input against the current document. Errors are user-facing (es-PE).
-export function validateMovement(input: MovementInput, doc: ProfileDocument, context: MovementValidationContext = {}): ValidationResult {
+export function validateMovement(input: MovementInput, docEntero: ProfileDocument, context: MovementValidationContext = {}): ValidationResult {
+  const doc = conConservados(docEntero, context.preservedIds);
   const errors: string[] = [];
   const allowHistorical = context.allowHistoricalReferences === true;
   const referencedAccount = (id?: string) => allowHistorical ? doc.accounts.find((account) => account.id === id) : liveAccount(doc, id);
   const referencedCard = (id?: string) => allowHistorical ? doc.creditCards.find((card) => card.id === id) : liveCard(doc, id);
   const referencedCategory = (id?: string) => allowHistorical ? doc.categories.find((category) => category.id === id) : liveCategory(doc, id);
   const referencedSource = (id?: string) => allowHistorical ? doc.incomeSources.find((source) => source.id === id) : liveSource(doc, id);
-  const aggregateDoc = context.movementId
+  /* U7: sólo lo necesitan los topes de fondos de una transferencia. Armarlo
+     siempre hacía O(n²) la validación del documento entero (un filtro de
+     todos los movimientos por cada movimiento), que no los usa. */
+  let aggregateMemo: ProfileDocument | undefined;
+  const aggregateDoc = (): ProfileDocument => aggregateMemo ??= context.movementId
     ? { ...doc, movements: doc.movements.filter((movement) => movement.id !== context.movementId) }
     : doc;
   if (!isPositiveMinor(input.amountMinor)) errors.push("El monto debe ser un entero de céntimos mayor que cero.");
@@ -140,6 +166,11 @@ export function validateMovement(input: MovementInput, doc: ProfileDocument, con
       // field; this keeps an import or a future caller from creating the impossible.
       if (input.paymentMethod !== "credit") errors.push("Solo un gasto con tarjeta de crédito puede pagarse en cuotas.");
       if (!Number.isInteger(input.installments.count) || input.installments.count < 1) errors.push("Las cuotas deben ser un número entero ≥ 1.");
+      /* Un mes imposible daba «NaN-NaN-NaN» como fecha de cobro —una cuota
+         futura para siempre— y un número de cuotas sin tope hacía iterar al
+         calendario de la tarjeta sin fin (D15). */
+      else if (input.installments.count > 120) errors.push("Más de 120 cuotas no es un plan de tarjeta.");
+      if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(input.installments.startMonth ?? "")) errors.push("Las cuotas necesitan un mes de inicio válido (AAAA-MM).");
       if (input.installments.interestMinor != null && input.installments.interestMinor < 0) errors.push("El interés de las cuotas no puede ser negativo.");
     }
     if (input.householdSpread) {
@@ -172,10 +203,18 @@ export function validateMovement(input: MovementInput, doc: ProfileDocument, con
     if (!refExists(doc, input.from, allowHistorical)) errors.push("El origen de la transferencia no existe o está archivado.");
     if (!refExists(doc, input.to, allowHistorical)) errors.push("El destino de la transferencia no existe o está archivado.");
     if (input.from.kind === input.to.kind && input.from.id === input.to.id) errors.push("Una transferencia no puede ir de un ledger a sí mismo.");
+    /* Ningún saldo descuenta lo que SALE de una tarjeta o de un préstamo:
+       aceptarlo creaba plata en la cuenta de destino sin deuda que la
+       respaldara (D15). Un avance de efectivo o un desembolso todavía no
+       tienen su propio registro; mientras tanto, no se aceptan. */
+    if (input.from.kind === "card" || input.from.kind === "loan") errors.push("Una transferencia no puede salir de una tarjeta ni de un préstamo.");
     const fromCur = ledgerCurrency(doc, input.from);
     const toCur = ledgerCurrency(doc, input.to);
     if (fromCur && toCur && fromCur !== toCur) {
       if (!isPositiveMinor(input.amountToMinor)) errors.push("Una transferencia entre monedas necesita el monto recibido (amountToMinor).");
+    } else if (input.amountToMinor != null && input.amountToMinor !== input.amountMinor) {
+      // En la misma moneda, recibir otra cifra que la enviada rompe la conservación.
+      errors.push("En la misma moneda, el monto recibido tiene que ser el enviado.");
     }
     if (input.amountToMinor != null && !isPositiveMinor(input.amountToMinor)) errors.push("El monto recibido debe ser un entero de céntimos mayor que cero.");
     const savingsRefs = [input.from, input.to].filter((ref) => ref.kind === "savings");
@@ -196,7 +235,7 @@ export function validateMovement(input: MovementInput, doc: ProfileDocument, con
       if (goal?.funding !== "backed") errors.push("Esta meta no recibe aportes mediante transferencias.");
       if (context.enforceCurrentFunds !== false && (input.from.kind !== "account" || (input.from.profileId != null && input.from.profileId !== doc.profileId))) {
         errors.push("El aporte debe salir de una cuenta real de este perfil.");
-      } else if (context.enforceCurrentFunds !== false && input.amountMinor > availableReal(aggregateDoc, input.from.id)) {
+      } else if (context.enforceCurrentFunds !== false && input.amountMinor > availableReal(aggregateDoc(), input.from.id)) {
         errors.push("El aporte supera el dinero disponible real de la cuenta de origen.");
       }
     }
@@ -206,7 +245,7 @@ export function validateMovement(input: MovementInput, doc: ProfileDocument, con
       const paymentCurrency = input.to.currency ?? card?.currency;
       if (card && paymentCurrency && !currencies.includes(paymentCurrency)) errors.push("La moneda elegida no está habilitada en esta tarjeta.");
       const paymentMinor = input.amountToMinor ?? input.amountMinor;
-      if (context.enforceCurrentFunds !== false && paymentCurrency && paymentMinor > cardDebt(aggregateDoc, input.to.id, undefined, paymentCurrency)) errors.push(`El pago no puede superar la deuda actual en ${paymentCurrency}.`);
+      if (context.enforceCurrentFunds !== false && paymentCurrency && paymentMinor > cardDebt(aggregateDoc(), input.to.id, undefined, paymentCurrency)) errors.push(`El pago no puede superar la deuda actual en ${paymentCurrency}.`);
     }
   } else {
     errors.push("Tipo de movimiento desconocido.");

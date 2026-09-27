@@ -9,7 +9,7 @@
  * nunca como deuda entre ellos («falta aportar», no «debe»). */
 import { useState } from "react";
 import type { ProfileDocument } from "../data/model";
-import { formatMoney, parseMoneyToMinor } from "../data/money";
+import { formatMoney, parseMoneyToMinor, simboloDeMoneda } from "../data/money";
 import { dayMonthLabel } from "../data/format";
 import { financialMonthRange, isWithinRange, todayISO } from "../data/dates";
 import { categoryReading } from "../data/readings";
@@ -346,7 +346,7 @@ function PostDue({ due, currency, onDone }: { due: HouseholdDueRow; currency: st
               que llegó en el recibo de este ciclo. */}
           <label className={`field ${error ? "is-error" : ""}`}>
             <span>Monto de este ciclo</span>
-            <span className="input-affix"><b>{currency === "USD" ? "$" : "S/"}</b><input inputMode="decimal" value={amount} onChange={(e) => { setAmount(e.target.value); setError(undefined); }} aria-invalid={Boolean(error)} /></span>
+            <span className="input-affix"><b>{simboloDeMoneda(currency)}</b><input inputMode="decimal" value={amount} onChange={(e) => { setAmount(e.target.value); setError(undefined); }} aria-invalid={Boolean(error)} /></span>
             <FieldError id={`due-${due.id}-error`}>{error}</FieldError>
           </label>
           <button type="submit" className="button-primary">Registrar este gasto</button>

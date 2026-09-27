@@ -71,7 +71,20 @@ export class MemoryRelayStore {
     return updated.capabilityEpoch;
   }
 
+  /* Y6: un sobre por espacio; volver a depositar lo reemplaza. */
+  async putRecoveryVault(workspaceId, lookupId, vault, now) {
+    this.vaults ??= new Map();
+    for (const [clave, valor] of this.vaults) if (valor.workspaceId === workspaceId) this.vaults.delete(clave);
+    this.vaults.set(lookupId, { workspaceId, vault, updatedAt: now });
+  }
+
+  async recoveryVault(lookupId) {
+    const valor = this.vaults?.get(lookupId);
+    return valor ? { workspaceId: valor.workspaceId, vault: valor.vault } : null;
+  }
+
   async deleteWorkspace(workspaceId) {
+    for (const [clave, valor] of this.vaults ?? []) if (valor.workspaceId === workspaceId) this.vaults.delete(clave);
     this.workspaces.delete(workspaceId);
     this.events.delete(workspaceId);
     for (const key of [...this.heads.keys()]) if (key.startsWith(`${workspaceId}:`)) this.heads.delete(key);
@@ -101,7 +114,14 @@ Object.assign(MemoryRelayStore.prototype, {
   verificaciones() { return (this._verifications ??= new Map()); },
   async putVerification(accountId, v) { this.verificaciones().set(accountId, { codeHash: v.codeHash, sentAt: v.sentAt, expiresAt: v.expiresAt, attempts: 0 }); },
   async verification(accountId) { const v = this.verificaciones().get(accountId); return v ? { ...v } : null; },
-  async countVerificationAttempt(accountId) { const v = this.verificaciones().get(accountId); if (v) v.attempts += 1; },
+  /* Reservar un intento ANTES de comparar el código, de una vez: si se
+     comparaba y se contaba después, los intentos simultáneos se colaban. */
+  async claimVerificationAttempt(accountId, max) {
+    const v = this.verificaciones().get(accountId);
+    if (!v || v.attempts >= max) return false;
+    v.attempts += 1;
+    return true;
+  },
   async deleteVerification(accountId) { this.verificaciones().delete(accountId); },
   async accountByEmail(email) {
     for (const cuenta of this.cuentas().values()) if (cuenta.email === email) return { ...cuenta };
@@ -117,25 +137,70 @@ Object.assign(MemoryRelayStore.prototype, {
   },
   async attempt(email) { return this.intentos().get(email) ?? null; },
   async saveAttempt(email, next) { this.intentos().set(email, next); },
+  /* El intento se cobra por adelantado y de una vez (se devuelve si la
+     contraseña era buena): así ningún intento se evalúa sin contar. */
+  async claimLoginAttempt(email, now, max, blockMs) {
+    const previo = this.intentos().get(email);
+    if (previo?.blockedUntil && previo.blockedUntil > now) return false;
+    const failures = (previo?.failures ?? 0) + 1;
+    this.intentos().set(email, { failures, blockedUntil: failures >= max ? now + blockMs : null });
+    return true;
+  },
   async createSession(accountId, session) { this.sesiones().set(session.tokenHash, { accountId, expiresAt: session.expiresAt }); },
   async sessionByHash(tokenHash, now) {
     const s = this.sesiones().get(tokenHash);
     return s && s.expiresAt > now ? { ...s } : null;
   },
   async deleteSession(tokenHash) { this.sesiones().delete(tokenHash); },
+  async deleteSessionsExcept(accountId, keepHash) {
+    for (const [hash, sesion] of this.sesiones()) if (sesion.accountId === accountId && hash !== keepHash) this.sesiones().delete(hash);
+  },
+  /* Borrar la cuenta y todo lo suyo: lo que tiene, lo que comparte y lo que
+     le compartieron. Las casas de otros no se tocan; sólo deja de estar. */
+  async deleteAccount(accountId) {
+    const cuenta = this.cuentas().get(accountId);
+    this.cuentas().delete(accountId);
+    for (const [k, v] of this.sesiones()) if (v.accountId === accountId) this.sesiones().delete(k);
+    for (const [k, v] of this.reposiciones()) if (v.accountId === accountId) this.reposiciones().delete(k);
+    this.verificaciones().delete(accountId);
+    for (const k of [...this.docs().keys()]) if (k.startsWith(`${accountId}::`)) this.docs().delete(k);
+    this.registros().delete(accountId);
+    this._shares = this.comparticiones().filter((s) => s.ownerAccountId !== accountId && s.memberAccountId !== accountId);
+    for (const [k, v] of this.invitaciones()) if (v.ownerAccountId === accountId) this.invitaciones().delete(k);
+    if (cuenta) this.intentos().delete(cuenta.email);
+  },
   async deleteSessionsOf(accountId) {
     for (const [hash, s] of this.sesiones()) if (s.accountId === accountId) this.sesiones().delete(hash);
   },
-  async createReset(accountId, reset) { this.reposiciones().set(reset.tokenHash, { accountId, expiresAt: reset.expiresAt, usedAt: null }); },
+  async createReset(accountId, reset) { this.reposiciones().set(reset.tokenHash, { accountId, createdAt: reset.createdAt, expiresAt: reset.expiresAt, usedAt: null }); },
+  async purgeExpired(now) {
+    const semana = now - 7 * 86_400_000;
+    const fuera = new Set([...this.cuentas().values()].filter((c) => !c.emailVerifiedAt && c.createdAt < semana).map((c) => c.accountId));
+    for (const id of fuera) { this.cuentas().delete(id); this.verificaciones().delete(id); }
+    for (const [k, v] of this.verificaciones()) if (v.expiresAt <= now) this.verificaciones().delete(k);
+    for (const [k, s] of this.sesiones()) if (s.expiresAt <= now || fuera.has(s.accountId)) this.sesiones().delete(k);
+    for (const [k, r] of this.reposiciones()) if (r.expiresAt <= now || r.usedAt || fuera.has(r.accountId)) this.reposiciones().delete(k);
+    for (const [k, i] of this.invitaciones()) if (i.expiresAt <= now - 30 * 86_400_000) this.invitaciones().delete(k);
+  },
+  async invalidateResetsOf(accountId, now) {
+    for (const r of this.reposiciones().values()) if (r.accountId === accountId && !r.usedAt) r.usedAt = now;
+  },
+  async latestResetAt(accountId) {
+    let ultimo = null;
+    for (const r of this.reposiciones().values()) if (r.accountId === accountId && (ultimo == null || r.createdAt > ultimo)) ultimo = r.createdAt;
+    return ultimo;
+  },
   async consumeReset(tokenHash, now) {
     const r = this.reposiciones().get(tokenHash);
     if (!r || r.usedAt || r.expiresAt <= now) return null;
     r.usedAt = now;
     return { accountId: r.accountId };
   },
-  async putDocument(accountId, profileId, payload, documentUpdatedAt, now) {
+  async putDocument(accountId, profileId, payload, documentUpdatedAt, now, baseRevision = null) {
     const clave = `${accountId}::${profileId}`;
     const previo = this.docs().get(clave);
+    // Mismas reglas que D1 (Y4): CAS por revisión, o «no más viejo» sin ella.
+    if (baseRevision != null ? (previo?.revision ?? 0) !== baseRevision : previo && documentUpdatedAt < previo.documentUpdatedAt) return null;
     const revision = (previo?.revision ?? 0) + 1;
     this.docs().set(clave, { profileId, payload, documentUpdatedAt, revision, storedAt: now });
     return revision;
@@ -153,6 +218,22 @@ Object.assign(MemoryRelayStore.prototype, {
   comparticiones() { return (this._shares ??= []); },
 
   async createInvitation(record) { this.invitaciones().set(record.tokenHash, { ...record }); },
+  async pendingInvitationsOf(ownerAccountId, now) {
+    return [...this.invitaciones().values()]
+      .filter((i) => i.ownerAccountId === ownerAccountId && !i.usedAt && i.expiresAt > now)
+      .map((i) => ({ ...i }));
+  },
+  async cancelInvitation(ownerAccountId, tokenHash) {
+    const inv = this.invitaciones().get(tokenHash);
+    if (!inv || inv.ownerAccountId !== ownerAccountId) return false;
+    this.invitaciones().delete(tokenHash);
+    return true;
+  },
+  async emailedInvitationsSince(ownerAccountId, since) {
+    let n = 0;
+    for (const inv of this.invitaciones().values()) if (inv.ownerAccountId === ownerAccountId && inv.inviteeEmail && inv.createdAt >= since) n += 1;
+    return n;
+  },
 
   async invitationByHash(tokenHash, now) {
     const inv = this.invitaciones().get(tokenHash);
@@ -186,6 +267,11 @@ Object.assign(MemoryRelayStore.prototype, {
       .map((s) => ({ ...s, memberEmail: this.cuentas().get(s.memberAccountId)?.email }));
   },
 
+  async removeShare(ownerAccountId, profileId, memberAccountId) {
+    const antes = this.comparticiones().length;
+    this._shares = this.comparticiones().filter((s) => !(s.ownerAccountId === ownerAccountId && s.profileId === profileId && s.memberAccountId === memberAccountId));
+    return this._shares.length < antes;
+  },
   async shareOwnerOf(memberAccountId, profileId) {
     return this.comparticiones().find((s) => s.memberAccountId === memberAccountId && s.profileId === profileId)?.ownerAccountId ?? null;
   },

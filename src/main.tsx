@@ -4,6 +4,7 @@ import "./generated/tokens.css";
 import "./styles.css";
 import { hydrateFromDexie } from "./data/dexie";
 import { captureResetToken } from "./account/session";
+import { cargarRaiz } from "./bootRoot";
 
 /* LO PRIMERO, antes de cualquier espera: el enlace del correo apunta a
    `#cuenta/nueva-clave/<código>`, que no es una ruta de la app. Si se recoge
@@ -11,12 +12,27 @@ import { captureResetToken } from "./account/session";
    defecto y el código se perdió sin decir nada. */
 captureResetToken();
 
+/* Tras publicar una versión nueva, una página que seguía abierta pide los
+   trozos de la vieja (sus nombres llevan el hash) y ya no existen: «No se pudo
+   dibujar la pantalla» sin motivo. Vite avisa con `vite:preloadError`; se
+   recarga UNA vez para traer la versión nueva (la marca evita un bucle si el
+   fallo fuera otro). */
+window.addEventListener("vite:preloadError", (event) => {
+  const MARCA = "flowtracker.recarga-por-version";
+  if (sessionStorage.getItem(MARCA) === "1") return;
+  sessionStorage.setItem(MARCA, "1");
+  event.preventDefault();
+  location.reload();
+});
+window.addEventListener("load", () => { setTimeout(() => sessionStorage.removeItem("flowtracker.recarga-por-version"), 10_000); });
+
 // Recover/seed localStorage from the durable Dexie mirror before the store reads it,
 // then mount. If IndexedDB is unavailable the app still boots on localStorage alone.
 async function boot() {
   await hydrateFromDexie();
-  const { Root } = await import("./Root");
   const { ErrorBoundary } = await import("./components/ErrorBoundary");
+  // Si construir el store falla, el error se muestra con la salida de respaldo (E5).
+  const Root = await cargarRaiz(() => import("./Root"));
   /* La cuenta se pone al día en segundo plano. No se espera: quién entra ya
      está decidido por la sesión guardada, que es una lectura local, y el
      producto tiene que abrir sin red (ADR-0010). */
@@ -53,7 +69,10 @@ const reloadIfNewBuild = async () => {
     // Con un parámetro único: el service worker guarda «/» y devolvería la vieja.
     const html = await (await fetch(`/?build=${Date.now()}`, { cache: "no-store" })).text();
     const published = html.match(/src="(\/assets\/index-[^"]+\.js)"/)?.[1];
-    const busy = [...document.querySelectorAll('[role="dialog"]')].some((node) => !node.closest('[aria-hidden="true"]'));
+    /* Ocupado = un diálogo abierto o alguien escribiendo en un campo en línea
+       (un formulario de Ajustes, la puerta): recargar se llevaba lo tecleado (E11). */
+    const escribiendo = document.activeElement?.matches?.("input, textarea, select, [contenteditable='true']") ?? false;
+    const busy = escribiendo || [...document.querySelectorAll('[role="dialog"]')].some((node) => !node.closest('[aria-hidden="true"]'));
     if (published && published !== running && !busy) location.reload();
   } catch {
     /* Sin red no hay versión nueva que traer: sigue la que hay. */

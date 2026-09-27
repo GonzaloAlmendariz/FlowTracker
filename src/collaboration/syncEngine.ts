@@ -11,12 +11,42 @@ import type { RelayEvent, SyncTransport } from "./transport";
 
 const PUSH_BATCH = 100;
 const PULL_PAGE = 100;
+/* Tope de lo que se guarda para reintentar; pasado esto se descarta lo más viejo. */
+const PENDING_MAX = 500;
+/* El relay rechaza pedidos de más de 1 MiB (`LIMITS.requestBytes`); una tanda
+   de eventos grandes lo pasaba y se rechazaba entera en cada intento (Y1). Se
+   deja margen para el sobre JSON y las cabeceras. */
+const PUSH_BYTES = 900 * 1024;
+const pesoDe = (event: EncryptedWorkspaceEvent) => JSON.stringify(event).length + 1;
+
+/** Parte el outbox en tandas de ≤ PUSH_BATCH eventos y ≤ PUSH_BYTES; un evento
+    que solo ya no cabe va en su propia tanda para que el relay lo nombre. */
+export function tandasDelOutbox(outbox: EncryptedWorkspaceEvent[]): EncryptedWorkspaceEvent[][] {
+  const tandas: EncryptedWorkspaceEvent[][] = [];
+  let actual: EncryptedWorkspaceEvent[] = [];
+  let bytes = 0;
+  for (const event of outbox) {
+    const peso = pesoDe(event);
+    if (actual.length && (actual.length >= PUSH_BATCH || bytes + peso > PUSH_BYTES)) {
+      tandas.push(actual);
+      actual = [];
+      bytes = 0;
+    }
+    actual.push(event);
+    bytes += peso;
+  }
+  if (actual.length) tandas.push(actual);
+  return tandas;
+}
 
 export interface SyncReplicaState {
   workspaceId: string;
   cursor: number;
   checkpoint: SerializedEventLogCheckpoint;
   outbox: EncryptedWorkspaceEvent[];
+  /** Eventos ya pasados por el cursor que pueden volverse válidos (reloj
+      adelantado, un eslabón anterior que falta, una clave que aún no llega). */
+  retry?: RelayEvent[];
 }
 
 export type CryptoQuarantineReason = "unknown-signing-device" | "missing-workspace-key" | "crypto-invalid";
@@ -37,7 +67,19 @@ export interface RemoteCommit {
   checkpoint: SerializedEventLogCheckpoint;
   accepted: VerifiedWorkspaceEvent[];
   quarantined: SyncQuarantineItem[];
+  /** Reemplaza el `retry` guardado: lo que se reintentará en la próxima vuelta. */
+  retry: RelayEvent[];
 }
+
+/* Estos motivos dependen del tiempo o del orden de llegada, no del evento:
+   descartarlos (y que el cursor los pase) dejaba al aparato fuera para siempre (Y2). */
+const RECUPERABLES = new Set<SyncQuarantineItem["reason"]>([
+  "future-clock",
+  "sequence-gap",
+  "future-key",
+  "unknown-signing-device",
+  "missing-workspace-key"
+]);
 
 /** Persistence must make each method atomic. Cursor may not advance without events/quarantine. */
 export interface SyncReplicaPersistence {
@@ -58,6 +100,8 @@ export interface SyncRunResult {
   pulled: number;
   accepted: number;
   quarantined: number;
+  /** Eventos de otros aparatos guardados para reintentar. */
+  retrying: number;
   cursor: number;
 }
 
@@ -78,8 +122,7 @@ export class CollaborationSyncEngine {
     let pushed = 0;
     let duplicated = 0;
     const pushRejected: Array<{ eventId: string | null; code: string }> = [];
-    for (let offset = 0; offset < state.outbox.length; offset += PUSH_BATCH) {
-      const batch = state.outbox.slice(offset, offset + PUSH_BATCH);
+    for (const batch of tandasDelOutbox(state.outbox)) {
       const result = await this.transport.push(batch);
       const durableIds = [...result.accepted, ...result.duplicates];
       // Remove only events the relay durably accepted or already possessed. Rejected events
@@ -125,6 +168,7 @@ export class CollaborationSyncEngine {
     let pulled = 0;
     let accepted = 0;
     let quarantined = 0;
+    let retry = initial.retry ?? [];
     let hasMore = true;
 
     while (hasMore) {
@@ -141,7 +185,9 @@ export class CollaborationSyncEngine {
       if (page.nextCursor !== relaySequence) throw new Error("El cursor del relay omite o inventa eventos.");
       const verified: VerifiedWorkspaceEvent[] = [];
       const quarantineItems: SyncQuarantineItem[] = [];
-      for (const event of page.events) {
+      const nuevos = new Set(page.events.map((event) => event.eventId));
+      const candidatos = [...retry.filter((event) => !nuevos.has(event.eventId)), ...page.events];
+      for (const event of candidatos) {
         const inspected = await this.inspectRelayEvent(event);
         if ("verified" in inspected) verified.push(inspected.verified);
         else quarantineItems.push(inspected.quarantined);
@@ -149,7 +195,7 @@ export class CollaborationSyncEngine {
 
       const ingested = ingestVerifiedEvents(verified, this.directory(), this.workspaceId, this.now(), checkpoint);
       for (const rejected of ingested.quarantined) {
-        const relay = page.events.find((candidate) => candidate.eventId === rejected.event.eventId);
+        const relay = candidatos.find((candidate) => candidate.eventId === rejected.event.eventId);
         if (relay) quarantineItems.push({
           relaySequence: relay.relaySequence,
           eventId: relay.eventId,
@@ -162,25 +208,29 @@ export class CollaborationSyncEngine {
       const newAccepted = ingested.accepted;
       checkpoint = ingested.checkpoint;
       const nextCursor = page.nextCursor;
+      const aReintentar = quarantineItems.filter((item) => RECUPERABLES.has(item.reason));
+      const definitivos = quarantineItems.filter((item) => !RECUPERABLES.has(item.reason));
+      retry = aReintentar.map((item) => item.envelope).sort((a, b) => a.relaySequence - b.relaySequence).slice(-PENDING_MAX);
       await this.persistence.commitRemote({
         workspaceId: this.workspaceId,
         expectedCursor: cursor,
         cursor: nextCursor,
         checkpoint: serializeCheckpoint(checkpoint),
         accepted: newAccepted,
-        quarantined: quarantineItems
+        quarantined: definitivos,
+        retry
       });
       // Ack only after the atomic local commit succeeds.
       await this.transport.acknowledge(this.localDeviceId, nextCursor);
 
       pulled += page.events.length;
       accepted += newAccepted.length;
-      quarantined += quarantineItems.length;
+      quarantined += definitivos.length;
       cursor = nextCursor;
       hasMore = page.hasMore;
       if (!page.events.length && page.hasMore) throw new Error("El relay declaró más datos sin entregar una página.");
     }
 
-    return { ...pushed, pulled, accepted, quarantined, cursor };
+    return { ...pushed, pulled, accepted, quarantined, retrying: retry.length, cursor };
   }
 }

@@ -192,6 +192,12 @@ try {
   await recuperacion.waitFor({ state: "visible", timeout: 20000 });
   const codigoRecuperacion = (await recuperacion.innerText()).trim();
   record("household-e2e-recovery-code-shown-once", codigoRecuperacion.length > 20, { largo: codigoRecuperacion.length });
+  /* F4 · La casa no deja su bóveda en el relay y no hay «recuperar la casa con el
+     código»: la pantalla no puede dar a entender que el código la recupera. */
+  const pantallaDelCodigo = await gonzalo.evaluate(() => document.querySelector("[aria-label='Código de recuperación de la casa']")?.innerText ?? "");
+  record("household-e2e-recovery-code-promises-no-restore",
+    /todavía no existe/.test(pantallaDelCodigo) && !/nadie tiene este código/.test(pantallaDelCodigo),
+    { extracto: pantallaDelCodigo.replace(/\n+/g, " | ").slice(0, 300) });
   await gonzalo.getByRole("button", { name: "Ya lo guardé fuera del equipo" }).click();
 
   // 2 · Renzo genera su código desde su teléfono.

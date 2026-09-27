@@ -326,7 +326,8 @@ describe("accounting invariants over 200 generated scenarios", () => {
     for (const { doc, today } of SCENARIOS) {
       for (const account of doc.accounts) {
         // An overdrawn account has NOTHING available — not a negative amount.
-        expect(availableReal(doc, account.id, today)).toBeLessThanOrEqual(Math.max(0, accountBalance(doc, account.id)));
+        // Al mismo día (D6): «Disponible» es a `today`, así que se compara con el saldo a `today`.
+        expect(availableReal(doc, account.id, today)).toBeLessThanOrEqual(Math.max(0, accountBalance(doc, account.id, today)));
       }
     }
   });

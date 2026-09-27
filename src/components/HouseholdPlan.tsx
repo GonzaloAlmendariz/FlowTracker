@@ -13,7 +13,7 @@ import { Block, DetailSheet, type FigureReference } from "./TaskPrimitives";
 
 import { useState } from "react";
 import { store } from "../state/useStore";
-import { formatMoney, parseMoneyToMinor, NO_FIGURE } from "../data/money";
+import { formatMoney, parseMoneyToMinor, NO_FIGURE, simboloDeMoneda } from "../data/money";
 import { dayMonthLabel } from "../data/format";
 import { DomainPanel, PanelHeading, Toggle } from "./ProductPrimitives";
 import { FieldError, focusFirstInvalid } from "./FormFeedback";
@@ -271,7 +271,7 @@ function PlanLine({ line, cycle, currency, memberName, categoryName, glyph }: { 
         <form className="household-plan-line-form panel-form" onSubmit={submit}>
           <label className={`field ${error ? "is-error" : ""}`}>
             <span>Monto de este ciclo</span>
-            <span className="input-affix"><b>{currency === "USD" ? "$" : "S/"}</b><input autoFocus inputMode="decimal" value={amount} onChange={(event) => { setAmount(event.target.value); setError(undefined); }} aria-invalid={Boolean(error)} /></span>
+            <span className="input-affix"><b>{simboloDeMoneda(currency)}</b><input autoFocus inputMode="decimal" value={amount} onChange={(event) => { setAmount(event.target.value); setError(undefined); }} aria-invalid={Boolean(error)} /></span>
             <FieldError id={`plan-${line.lineId ?? line.ruleId}-error`}>{error}</FieldError>
           </label>
           <button className="button-primary" type="submit">Guardar</button>

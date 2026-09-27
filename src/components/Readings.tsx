@@ -10,7 +10,8 @@
  * selectores de la vieja Análisis. */
 import { Suspense, lazy, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { ProfileDocument } from "../data/model";
-import { formatMoney } from "../data/money";
+import { formatMoney, simboloDeMoneda, toMajor } from "../data/money";
+import { composicionDelGasto } from "../data/readings";
 import { dateLong, dayMonthLabel, monthLabelLong, monthLabelShort, sharePercentLabel } from "../data/format";
 import { addDays, addMonths, financialMonthKeyOf, financialMonthRange, isWithinRange, todayISO } from "../data/dates";
 import {
@@ -23,7 +24,6 @@ import {
 import { householdAsSpending } from "../data/houseSpending";
 import { displayTransactions, displayTrendWindow, mediumKeyLabel, type DisplayCategory, type DisplayTx, type TrendHorizon } from "../state/display";
 import { cardViews } from "../state/views";
-import { expenseEffect } from "../lib/exportCsv";
 import { KIT_MEDIUM_CHART_COLORS } from "../visual-kit/foundations";
 import { DomainPanel, PanelHeading } from "./ProductPrimitives";
 import { ChartLoading } from "./FeedbackPrimitives";
@@ -246,9 +246,10 @@ function WeeklyFlowReading({ ctx }: { ctx: ReadingContext }) {
 // ---- Movimientos › Gastos -----------------------------------------------------------
 
 function CompositionReading({ ctx }: { ctx: ReadingContext }) {
-  const byCat = new Map<string, number>();
-  cycleTransactions(ctx).filter((t) => t.type === "expense").forEach((t) => byCat.set(t.categoryId, (byCat.get(t.categoryId) ?? 0) + expenseEffect(t)));
-  const sorted = [...byCat.entries()]
+  /* X2: la misma respuesta que la lectura por categoría —sin lo adelantado para
+     la casa y con lo dividido repartido—, en céntimos y no sumando filas. */
+  const sorted = composicionDelGasto(ctx.doc, ctx.monthKey, ctx.cur, ctx.today)
+    .map(({ id, amountMinor }) => [id, toMajor(amountMinor, ctx.cur)] as const)
     .map(([id, value]) => { const c = ctx.categories.find((x) => x.id === id); return { label: c?.name ?? "Otros", value, color: c?.color ?? "var(--color-data-other)" }; })
     .filter((s) => s.value > 0).sort((a, b) => b.value - a.value);
   const segments = sorted.length <= 5 ? sorted : [...sorted.slice(0, 4), { label: "Otros", value: sorted.slice(4).reduce((s, x) => s + x.value, 0), color: "var(--color-data-other)" }];
@@ -550,11 +551,15 @@ const fromFirst = <T,>(points: T[], has: (p: T) => boolean): T[] => {
 
 export function AccountReadings({ ctx }: { ctx: ReadingContext }) {
   const m = money(ctx);
-  const worth = fromFirst(netWorthCompositionTrend(ctx.doc, ctx.monthKey, 12, ctx.cur, ctx.today), (p) => p.observed);
+  // U7: tres recorridos de 12 meses del libro entero; sólo cambian con sus entradas.
+  const worthTrend = useMemo(() => netWorthCompositionTrend(ctx.doc, ctx.monthKey, 12, ctx.cur, ctx.today), [ctx.doc, ctx.monthKey, ctx.cur, ctx.today]);
+  const coverageTrend = useMemo(() => expenseCoverageTrend(ctx.doc, ctx.monthKey, 12, ctx.cur, ctx.today), [ctx.doc, ctx.monthKey, ctx.cur, ctx.today]);
+  const lowPoints = useMemo(() => monthlyCashLowPoints(ctx.doc, ctx.monthKey, 12, ctx.cur, ctx.today), [ctx.doc, ctx.monthKey, ctx.cur, ctx.today]);
+  const worth = fromFirst(worthTrend, (p) => p.observed);
   const seen = worth.filter((p) => p.observed);
-  const coverage = fromFirst(expenseCoverageTrend(ctx.doc, ctx.monthKey, 12, ctx.cur, ctx.today), (p) => p.coverageMonths != null);
+  const coverage = fromFirst(coverageTrend, (p) => p.coverageMonths != null);
   const nowCoverage = coverage.at(-1)?.coverageMonths;
-  const low = fromFirst(monthlyCashLowPoints(ctx.doc, ctx.monthKey, 12, ctx.cur, ctx.today), (p) => p.observed);
+  const low = fromFirst(lowPoints, (p) => p.observed);
   const lowSeen = low.filter((p) => p.observed);
   const lowest = lowSeen.reduce<(typeof lowSeen)[number] | undefined>((top, p) => (!top || p.minimumMinor < top.minimumMinor ? p : top), undefined);
   const lastLow = lowSeen.at(-1);
@@ -657,7 +662,7 @@ export function BudgetReadings({ ctx }: { ctx: ReadingContext }) {
       <Group ctx={ctx} title="Seguimiento del presupuesto">
         {groups.length > 0 && (
           <ChartPanel title="Gasto frente a presupuesto" conclusion={over.length ? `${over.map((g) => groupName.get(g.id) ?? "Un grupo").join(", ")} ${over.length === 1 ? "ya pasó su presupuesto" : "ya pasaron su presupuesto"}.` : "Todos los grupos van dentro de su presupuesto."}>
-            <BarDuo unit={ctx.base === "USD" ? "$" : "S/"} a={groups.map((g) => g.usedMinor / 100)} b={groups.map((g) => g.budgetMinor / 100)} labels={groups.map((g) => groupName.get(g.id) ?? "Grupo")} aLabel="Gastado" bLabel="Presupuesto" />
+            <BarDuo unit={simboloDeMoneda(ctx.base)} a={groups.map((g) => g.usedMinor / 100)} b={groups.map((g) => g.budgetMinor / 100)} labels={groups.map((g) => groupName.get(g.id) ?? "Grupo")} aLabel="Gastado" bLabel="Presupuesto" />
           </ChartPanel>
         )}
         <AnalysisFixedCommitments

@@ -10,7 +10,7 @@
  * queda por día. Los atajos son sus propios gastos frecuentes. */
 import { colorVar } from "../visual-kit/categoryVisual";
 import { useId, useMemo, useState } from "react";
-import { formatMoney, parseMoneyToMinor } from "../data/money";
+import { formatMoney, montoSimulado, simboloDeMoneda } from "../data/money";
 import { dayMonthLabel } from "../data/format";
 import type { CycleMark, CycleMarkKind, PersonalCycleView } from "../data/personalCycle";
 import { DetailSheet } from "./TaskPrimitives";
@@ -210,7 +210,7 @@ function SimulateSpend({ view, groups }: { view: PersonalCycleView; groups: Simu
   const [groupId, setGroupId] = useState<string>("");
   const group = planned.find((candidate) => candidate.id === groupId);
   const m = (minor: number) => formatMoney(minor, view.currency);
-  const amount = parseMoneyToMinor(raw, view.currency) ?? 0;
+  const amount = montoSimulado(raw, view.currency);
   const left = view.availableMinor - amount;
   const perDay = useMemo(() => Math.floor(Math.max(0, left) / Math.max(1, view.daysLeft)), [left, view.daysLeft]);
   const fits = left >= 0;
@@ -226,7 +226,7 @@ function SimulateSpend({ view, groups }: { view: PersonalCycleView; groups: Simu
       )}
       <label className="field personal-simulate-input">
         <span>Monto</span>
-        <span className="input-affix"><b>{view.currency === "USD" ? "$" : "S/"}</b>
+        <span className="input-affix"><b>{simboloDeMoneda(view.currency)}</b>
           <input id={id} autoFocus inputMode="decimal" value={raw} placeholder="0.00" onChange={(event) => setRaw(event.target.value)} />
         </span>
       </label>

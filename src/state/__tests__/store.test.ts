@@ -44,7 +44,8 @@ describe("store boundary validation", () => {
     expect(s.getSnapshot().document.movements).toHaveLength(1);
     expect(s.getSnapshot().canUndo).toBe(true);
     s.undo();
-    expect(s.getSnapshot().document.movements).toHaveLength(0);
+    // Deshacer deja una lápida (E2): lo que cuenta es que no quede vivo.
+    expect(s.getSnapshot().document.movements.filter((m) => m.deletedAt == null)).toHaveLength(0);
   });
 
   it("does not publish or enqueue a mutation when the authoritative profile write fails", () => {
@@ -80,7 +81,7 @@ describe("store boundary validation", () => {
 
     // A failed commit was not pushed onto undo: undo returns to the seeded document.
     expect(s.undo()).toBe(true);
-    expect(s.getSnapshot().document.movements).toHaveLength(0);
+    expect(s.getSnapshot().document.movements.filter((m) => m.deletedAt == null)).toHaveLength(0);
   });
 });
 
@@ -195,8 +196,11 @@ describe("store integrity guards", () => {
     expect(s.getSnapshot().document.categories).toEqual(local.categories);
 
     const invalid = { ...remote, movements: [{ ...remoteMovement, id: "bad-phone-expense", accountId: "missing", updatedAt: 20 }] };
-    expect(s.mergeRemoteMovements(invalid)).toBe(false);
+    // Y7: el lote no se rechaza entero (eso trababa la sync para siempre);
+    // el movimiento inválido queda fuera y se avisa.
+    expect(s.mergeRemoteMovements(invalid)).toBe(true);
     expect(s.getSnapshot().document.movements.some((movement) => movement.id === "bad-phone-expense")).toBe(false);
+    expect(s.getSnapshot().notice?.message).toMatch(/no se pudo aplicar/);
   });
 
   it("requires goal funding to come from the source account's real available money", () => {
@@ -219,14 +223,15 @@ describe("store integrity guards", () => {
     s.upsertGoal({ name: "Prueba", currency: "PEN", funding: "earmark", backingAccountId: "acc-bank" });
     const goalId = s.getSnapshot().document.savingsGoals[0].id;
     expect(s.allocateSavings(goalId, 60_000, "2026-07-05")).toBe(true);
-    expect(availableReal(s.getSnapshot().document, "acc-bank", "2026-07-05")).toBe(40_000);
+    // A hoy (D6): el «hoy» de julio que pasaba antes caía antes del ancla de la cuenta del store fresco.
+    expect(availableReal(s.getSnapshot().document, "acc-bank")).toBe(40_000);
 
     expect(s.removeGoal(goalId)).toBe(true);
     const doc = s.getSnapshot().document;
     expect(doc.savingsGoals.find((goal) => goal.id === goalId)?.deletedAt).toBeDefined();
     expect(doc.savingsAllocations.filter((allocation) => allocation.goalId === goalId).map((allocation) => allocation.amountMinor)).toEqual([-60_000, 60_000]);
     expect(doc.savingsAllocations[0].accountId).toBe("acc-bank");
-    expect(availableReal(doc, "acc-bank", "2026-07-05")).toBe(100_000);
+    expect(availableReal(doc, "acc-bank")).toBe(100_000);
   });
 
   it("retires a funded backed goal by returning money to its traced source account", () => {

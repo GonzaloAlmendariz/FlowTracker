@@ -1,6 +1,6 @@
 /* El nombre sigue la versión de la app (`package.json`): subirla desaloja el
    shell viejo. Una prueba (`sw-version.test.ts`) cuida que no se desalineen. */
-const CACHE = "flowtracker-shell-2.18.0-v1";
+const CACHE = "flowtracker-shell-2.18.1-v1";
 const SHELL = [
   "/",
   "/index.html",
@@ -72,14 +72,24 @@ self.addEventListener("fetch", (event) => {
   if (url.origin !== self.location.origin || url.pathname.startsWith("/api/sync/")) return;
 
   if (request.mode === "navigate") {
-    event.respondWith(
-      fetch(request)
-        .then((response) => {
-          if (response.ok) void caches.open(CACHE).then((cache) => cache.put("/index.html", response.clone()));
-          return response;
-        })
-        .catch(async () => (await caches.match("/index.html")) || Response.error())
-    );
+    /* Red primero, pero no sin límite: con señal débil, a los 3 s se abre la
+       copia guardada (si la hay) y la red sigue en segundo plano para dejar
+       la próxima al día. Y sólo una PÁGINA se guarda como la app: un SVG o el
+       manifest abiertos en una pestaña también son navegaciones. */
+    const desdeLaRed = fetch(request).then((response) => {
+      const esPagina = (response.headers.get("content-type") || "").includes("text/html");
+      if (response.ok && esPagina) void caches.open(CACHE).then((cache) => cache.put("/index.html", response.clone()));
+      return response;
+    });
+    const guardada = () => caches.match("/index.html");
+    event.respondWith(new Promise((resolve) => {
+      let resuelto = false;
+      const entregar = (response) => { if (!resuelto && response) { resuelto = true; resolve(response); } };
+      const espera = setTimeout(async () => { entregar(await guardada()); }, 3000);
+      desdeLaRed
+        .then((response) => { clearTimeout(espera); entregar(response); })
+        .catch(async () => { clearTimeout(espera); entregar((await guardada()) || Response.error()); });
+    }));
     return;
   }
 

@@ -70,3 +70,50 @@ describe("una tarjeta a medio escribir no imprime NaN", () => {
     expect(filled.creditCards[0].openingAsOf).toBe("2026-01-15");
   });
 });
+
+/* Un libro que no se puede leer no se lleva a los demás (E5). Antes, si el
+ * perfil activo o el registro no parseaban, el arranque sembraba un perfil
+ * nuevo y guardaba un registro de UNO: los otros libros quedaban en disco sin
+ * que nada los nombrara. */
+describe("arranque con datos dañados", () => {
+  const conTres = () => {
+    const adapter = new MemoryAdapter();
+    const repo = new Repository(adapter);
+    const perfiles = ["a", "b", "c"].map((id) => ({ id, name: id.toUpperCase(), kind: "personal", currency: "PEN", locale: "es-PE", createdAt: 1, updatedAt: 1 }));
+    repo.saveRegistry({ schemaVersion: 3, activeProfileId: "a", profiles: perfiles } as never);
+    for (const id of ["b", "c"]) {
+      const { document } = bootstrap(new Repository(new MemoryAdapter()), NOW, "2026-07-18");
+      repo.saveProfile({ ...document, profileId: id });
+    }
+    return { adapter, repo };
+  };
+
+  it("con el perfil activo ilegible abre otro y no reescribe el registro", () => {
+    const { adapter, repo } = conTres();
+    adapter.write("flowtracker.v3.profile.a", "{esto no es json");
+    const registroAntes = adapter.read(REGISTRY_KEY);
+
+    const boot = bootstrap(repo, NOW, "2026-07-18");
+
+    expect(["b", "c"]).toContain(boot.document.profileId);
+    expect(boot.registry.profiles.map((p) => p.id)).toEqual(["a", "b", "c"]);
+    expect(adapter.read(REGISTRY_KEY)).toBe(registroAntes);
+    expect(adapter.read("flowtracker.v3.profile.a")).toBe("{esto no es json");
+  });
+
+  it("un perfil activo sin forma de libro (sin movimientos) cuenta como ilegible", () => {
+    const { adapter, repo } = conTres();
+    adapter.write("flowtracker.v3.profile.a", JSON.stringify({ profileId: "a" }));
+    expect(["b", "c"]).toContain(bootstrap(repo, NOW, "2026-07-18").document.profileId);
+  });
+
+  it("con el registro ilegible lo rehace con los libros que sí se leen, guardando el dañado aparte", () => {
+    const { adapter, repo } = conTres();
+    adapter.write(REGISTRY_KEY, "{roto");
+
+    const boot = bootstrap(repo, NOW, "2026-07-18");
+
+    expect(boot.registry.profiles.map((p) => p.id).sort()).toEqual(["b", "c"]);
+    expect(adapter.keys().some((k) => k.startsWith(`${REGISTRY_KEY}.corrupto-`) && adapter.read(k) === "{roto")).toBe(true);
+  });
+});

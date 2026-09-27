@@ -58,14 +58,21 @@ export async function readJson(request) {
   if (declared > LIMITS.requestBytes) throw Object.assign(new Error("Request demasiado grande."), { status: 413, code: "request-too-large" });
   const text = await request.text();
   if (enc.encode(text).byteLength > LIMITS.requestBytes) throw Object.assign(new Error("Request demasiado grande."), { status: 413, code: "request-too-large" });
+  let body;
   try {
-    return JSON.parse(text);
+    body = JSON.parse(text);
   } catch {
     throw Object.assign(new Error("JSON inválido."), { status: 400, code: "invalid-json" });
   }
+  /* Todas las rutas esperan un objeto: `null` o una lista reventaban luego en
+     `body.email` como un 500. */
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    throw Object.assign(new Error("Se esperaba un objeto JSON."), { status: 400, code: "invalid-json" });
+  }
+  return body;
 }
 
-const allowedOrigins = (env) => String(env.SYNC_ALLOWED_ORIGINS ?? "")
+export const allowedOrigins = (env) => String(env.SYNC_ALLOWED_ORIGINS ?? "")
   .split(",")
   .map((origin) => origin.trim())
   .filter(Boolean);

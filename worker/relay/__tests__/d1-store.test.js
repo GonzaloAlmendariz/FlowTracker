@@ -31,7 +31,7 @@ class SqliteStatement {
   }
 }
 
-const MIGRACIONES = ["0001_initial_sync_relay.sql", "0002_accounts.sql", "0003_shared_profiles.sql", "0004_verificacion_y_miembros.sql"];
+const MIGRACIONES = ["0001_initial_sync_relay.sql", "0002_accounts.sql", "0003_shared_profiles.sql", "0004_verificacion_y_miembros.sql", "0005_recovery_vaults.sql"];
 
 class SqliteD1TestBinding {
   constructor(migraciones = MIGRACIONES) {
@@ -151,6 +151,158 @@ describe("cuentas sobre D1: verificar el correo e invitar a la casa", () => {
     expect(v.status).toBe(200);
     return v.body.token;
   };
+
+  /* Los frenos contra SQL de verdad: la sentencia condicional es la que
+     impide que un intento se evalúe sin contar. */
+  it("los intentos de entrada se reservan de uno en uno y frenan al tope", async () => {
+    const store = new D1RelayStore(new SqliteD1TestBinding());
+    const reservas = [];
+    for (let i = 0; i < 5; i += 1) reservas.push(await store.claimLoginAttempt("a@ejemplo.pe", 1_000, 3, 60_000));
+    expect(reservas).toEqual([true, true, true, false, false]);
+    expect(await store.claimLoginAttempt("a@ejemplo.pe", 1_000 + 60_001, 3, 60_000)).toBe(true);
+    await store.saveAttempt("a@ejemplo.pe", { failures: 0, blockedUntil: null });
+    expect((await store.attempt("a@ejemplo.pe")).failures).toBe(0);
+  });
+
+  it("veinte contraseñas a la vez contra D1: a lo sumo ocho se prueban", async () => {
+    const store = new D1RelayStore(new SqliteD1TestBinding());
+    await alta(store, "gonzalo@ejemplo.pe");
+    const r = await Promise.all(Array.from({ length: 20 }, () =>
+      pedir(store, post("/accounts/login", { email: "gonzalo@ejemplo.pe", password: "mala-clave-larga" }))));
+    expect(r.filter((x) => x.status === 401).length).toBeLessThanOrEqual(8);
+  });
+
+  it("los intentos de un código se reservan hasta el tope", async () => {
+    const store = new D1RelayStore(new SqliteD1TestBinding());
+    await pedir(store, post("/accounts/register", { email: "n@ejemplo.pe", password: "una-clave-larga" }));
+    const cuenta = await store.accountByEmail("n@ejemplo.pe");
+    const reservas = [];
+    for (let i = 0; i < 7; i += 1) reservas.push(await store.claimVerificationAttempt(cuenta.accountId, 5));
+    expect(reservas).toEqual([true, true, true, true, true, false, false]);
+  });
+
+  it("las esperas del correo se leen de la base: último enlace y invitaciones del día", async () => {
+    const store = new D1RelayStore(new SqliteD1TestBinding());
+    const gonzalo = await alta(store, "gonzalo@ejemplo.pe");
+    const cuenta = await store.accountByEmail("gonzalo@ejemplo.pe");
+    expect(await store.latestResetAt(cuenta.accountId)).toBeNull();
+    await store.createReset(cuenta.accountId, { tokenHash: "h1", createdAt: 100, expiresAt: 10_000 });
+    await store.createReset(cuenta.accountId, { tokenHash: "h2", createdAt: 300, expiresAt: 10_000 });
+    expect(await store.latestResetAt(cuenta.accountId)).toBe(300);
+
+    await pedir(store, post("/accounts/data", { documents: [{ profileId: "casa", document: { profileId: "casa" }, updatedAt: 10 }] }, gonzalo));
+    await pedir(store, post("/accounts/invitations", { profileId: "casa", label: "La casa", email: "renzo@ejemplo.pe" }, gonzalo));
+    await pedir(store, post("/accounts/invitations", { profileId: "casa", label: "La casa" }, gonzalo));
+    expect(await store.emailedInvitationsSince(cuenta.accountId, 0)).toBe(1);
+  });
+
+  /* Leer y marcar después dejaba que dos peticiones simultáneas con el mismo
+     enlace lo usaran las dos: dos contraseñas nuevas, o dos cuentas en la
+     casa con una sola invitación. */
+  it("un enlace de reposición usado dos veces a la vez sirve una sola", async () => {
+    const store = new D1RelayStore(new SqliteD1TestBinding());
+    await alta(store, "gonzalo@ejemplo.pe");
+    const cuenta = await store.accountByEmail("gonzalo@ejemplo.pe");
+    await store.createReset(cuenta.accountId, { tokenHash: "h", createdAt: 1, expiresAt: 10_000 });
+
+    const [a, b] = await Promise.all([store.consumeReset("h", 5), store.consumeReset("h", 5)]);
+
+    expect([a, b].filter(Boolean)).toHaveLength(1);
+  });
+
+  it("una invitación canjeada dos veces a la vez sirve una sola", async () => {
+    const store = new D1RelayStore(new SqliteD1TestBinding());
+    const gonzalo = await alta(store, "gonzalo@ejemplo.pe");
+    await pedir(store, post("/accounts/data", { documents: [{ profileId: "casa", document: { profileId: "casa" }, updatedAt: 10 }] }, gonzalo));
+    const inv = await pedir(store, post("/accounts/invitations", { profileId: "casa", label: "La casa" }, gonzalo));
+    const { hashToken } = await import("../accounts.js");
+    const hash = await hashToken(inv.body.token);
+
+    const [a, b] = await Promise.all([store.consumeInvitation(hash, Date.now()), store.consumeInvitation(hash, Date.now())]);
+
+    expect([a, b].filter(Boolean)).toHaveLength(1);
+  });
+
+  /* Nada se borraba nunca: sesiones y enlaces vencidos, códigos viejos y
+     cuentas que nadie confirmó se acumulaban para siempre. */
+  it("la purga borra lo vencido y deja lo vigente", async () => {
+    const binding = new SqliteD1TestBinding();
+    const store = new D1RelayStore(binding);
+    const DIA = 86_400_000;
+    const ahora = 100 * DIA;
+    const db = binding.database;
+    db.exec(`INSERT INTO accounts (account_id, email, password_hash, password_salt, password_iterations, created_at, updated_at, email_verified_at) VALUES
+      ('vieja-sin-confirmar', 'a@x.pe', 'h', 's', 210000, ${ahora - 10 * DIA}, 0, NULL),
+      ('nueva-sin-confirmar', 'b@x.pe', 'h', 's', 210000, ${ahora - DIA}, 0, NULL),
+      ('confirmada', 'c@x.pe', 'h', 's', 210000, ${ahora - 90 * DIA}, 0, 5)`);
+    db.exec(`INSERT INTO account_sessions (token_hash, account_id, created_at, expires_at) VALUES
+      ('s-vencida', 'confirmada', 0, ${ahora - 1}), ('s-viva', 'confirmada', 0, ${ahora + DIA})`);
+    db.exec(`INSERT INTO account_resets (token_hash, account_id, created_at, expires_at) VALUES
+      ('r-vencido', 'confirmada', 0, ${ahora - 1}), ('r-vivo', 'confirmada', 0, ${ahora + DIA})`);
+
+    await store.purgeExpired(ahora);
+
+    const ids = (tabla, col) => db.prepare(`SELECT ${col} AS id FROM ${tabla} ORDER BY 1`).all().map((r) => r.id);
+    expect(ids("accounts", "account_id")).toEqual(["confirmada", "nueva-sin-confirmar"]);
+    expect(ids("account_sessions", "token_hash")).toEqual(["s-viva"]);
+    expect(ids("account_resets", "token_hash")).toEqual(["r-vivo"]);
+  });
+
+  it("cerrar las otras sesiones deja sólo la propia", async () => {
+    const store = new D1RelayStore(new SqliteD1TestBinding());
+    const propia = await alta(store, "gonzalo@ejemplo.pe");
+    const otra = (await pedir(store, post("/accounts/login", { email: "gonzalo@ejemplo.pe", password: "una-clave-larga" }))).body.token;
+
+    expect((await pedir(store, post("/accounts/sessions/revoke-others", {}, propia))).status).toBe(200);
+    expect((await pedir(store, get("/accounts/me", otra))).status).toBe(401);
+    expect((await pedir(store, get("/accounts/me", propia))).status).toBe(200);
+  });
+
+  it("quitar una compartición la borra sólo a ella", async () => {
+    const store = new D1RelayStore(new SqliteD1TestBinding());
+    await alta(store, "g@ejemplo.pe"); await alta(store, "r@ejemplo.pe");
+    const g = (await store.accountByEmail("g@ejemplo.pe")).accountId;
+    const r = (await store.accountByEmail("r@ejemplo.pe")).accountId;
+    await store.addShare(g, "casa", r, 1, { houseProfileId: "r-casa" });
+    await store.addShare(g, "otra", r, 1, {});
+
+    expect(await store.removeShare(g, "casa", r)).toBe(true);
+    expect(await store.shareOwnerOf(r, "casa")).toBeNull();
+    expect(await store.shareOwnerOf(r, "otra")).toBe(g);
+    expect(await store.removeShare(g, "casa", r)).toBe(false);
+  });
+
+  it("las invitaciones pendientes se listan y se anulan sólo por su dueño", async () => {
+    const store = new D1RelayStore(new SqliteD1TestBinding());
+    const gonzalo = await alta(store, "gonzalo@ejemplo.pe");
+    await pedir(store, post("/accounts/data", { documents: [{ profileId: "casa", document: { profileId: "casa" }, updatedAt: 10 }] }, gonzalo));
+    await pedir(store, post("/accounts/invitations", { profileId: "casa", label: "La casa" }, gonzalo));
+    const lista = await pedir(store, get("/accounts/invitations", gonzalo));
+    expect(lista.body.invitations).toHaveLength(1);
+    const id = lista.body.invitations[0].id;
+
+    const g = (await store.accountByEmail("gonzalo@ejemplo.pe")).accountId;
+    expect(await store.cancelInvitation("otra-cuenta", id)).toBe(false);
+    expect(await store.cancelInvitation(g, id)).toBe(true);
+    expect((await pedir(store, get("/accounts/invitations", gonzalo))).body.invitations).toHaveLength(0);
+  });
+
+  it("borrar la cuenta la quita con todo lo suyo, y nada de otros", async () => {
+    const binding = new SqliteD1TestBinding();
+    const store = new D1RelayStore(binding);
+    const gonzalo = await alta(store, "gonzalo@ejemplo.pe");
+    await alta(store, "renzo@ejemplo.pe");
+    await pedir(store, post("/accounts/data", { documents: [{ profileId: "casa", document: { profileId: "casa" }, updatedAt: 10 }], registry: { profiles: [] } }, gonzalo));
+    const renzoId = (await store.accountByEmail("renzo@ejemplo.pe")).accountId;
+
+    expect((await pedir(store, post("/accounts/me/delete", { password: "una-clave-larga" }, gonzalo))).status).toBe(200);
+
+    const cuenta = (tabla) => binding.database.prepare(`SELECT COUNT(*) AS n FROM ${tabla}`).get().n;
+    expect(cuenta("account_documents")).toBe(0);
+    expect(cuenta("account_registry")).toBe(0);
+    expect(await store.accountByEmail("gonzalo@ejemplo.pe")).toBeNull();
+    expect((await store.accountById(renzoId))?.email).toBe("renzo@ejemplo.pe");
+  });
 
   it("las cuentas que ya existían antes de la 0004 se dan por verificadas", async () => {
     const binding = new SqliteD1TestBinding(MIGRACIONES.slice(0, 3));

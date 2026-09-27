@@ -7,10 +7,12 @@
  * datos no se dibujan.
  */
 
-import { lazy, Suspense, useEffect, useSyncExternalStore } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { account } from "./account/controller";
 import { AccountGate } from "./account/AccountGate";
-import { RESET_EVENT, publishAviso, clearInvitationToken, mensajeParaLaPersona, takeInvitationToken, takeResetToken } from "./account/session";
+import { InvitationPrompt } from "./account/InvitationPrompt";
+import { canjearInvitacion } from "./account/invitationFlow";
+import { RESET_EVENT, publishAviso, clearInvitationToken, mensajeParaLaPersona, previewInvitation, takeInvitationToken, takeResetToken, type VistaInvitacion } from "./account/session";
 
 const App = lazy(() => import("./App"));
 
@@ -37,39 +39,58 @@ export function Root() {
      toma el relevo con la pantalla de contraseña nueva. */
   useEffect(() => {
     if (anonimo) return;
-    const revisar = () => { if (takeResetToken()) void account.logout(); };
+    const revisar = () => {
+      if (!takeResetToken()) return;
+      /* Cerrar sesión ahora borra lo local; con cambios sin subir no se pierde
+         nada en silencio: se avisa y el enlace sigue sirviendo después. */
+      void account.logout().catch(() => publishAviso({
+        message: "Tienes cambios sin subir a tu cuenta. Conéctate, espera a que suban y vuelve a abrir el enlace del correo.",
+        tone: "error"
+      }));
+    };
     revisar();
     window.addEventListener(RESET_EVENT, revisar);
     return () => window.removeEventListener(RESET_EVENT, revisar);
   }, [anonimo]);
 
-  /* Un enlace de invitación abierto CON sesión se acepta solo: el código lo
-     recogió `captureResetToken` al arrancar y aquí se canjea. Sin sesión no
-     se toca — el código espera en `sessionStorage` a que la puerta deje
-     entrar, y se canjea en cuanto haya cuenta. */
+  /* Un enlace de invitación abierto CON sesión se canjea aquí, pero ya no
+     solo: primero se ve quién invita y a qué, y se pregunta. Sin sesión no se
+     toca — el código espera en `sessionStorage` a que la puerta deje entrar
+     (y la puerta ya le muestra la invitación antes de entrar). */
+  /* Quien abrió el enlace SIN sesión ya vio la invitación en la puerta
+     («Gonzalo te invitó a Hogar») y entró por ella: eso es el sí, y
+     preguntarle otra vez sería ruido. */
+  const pasoPorLaPuerta = useRef(anonimo);
+  if (anonimo) pasoPorLaPuerta.current = true;
+  const [pregunta, setPregunta] = useState<{ vista: VistaInvitacion; responder: (acepta: boolean) => void } | null>(null);
+  const responder = useCallback((acepta: boolean) => {
+    setPregunta((actual) => { actual?.responder(acepta); return null; });
+  }, []);
   useEffect(() => {
     if (anonimo) return;
     let cancelado = false;
     const canjear = () => {
       const codigo = takeInvitationToken();
       if (!codigo) return;
-      /* El código se limpia pase lo que pase —si no, un enlace vencido
-         reintentaría en bucle en cada render— pero el motivo NO se calla:
-         una invitación que falla en silencio deja a alguien esperando un
-         espacio que nunca va a aparecer. */
-      /* El resultado se DICE en pantalla (lo recoge `App` como aviso): antes
-         el éxito era silencioso y el fallo quedaba escrito en Ajustes › Cuenta,
-         donde nadie iba a mirar. */
-      const avisar = (message: string, tone?: "error", enterProfile?: boolean) => publishAviso({ message, tone, enterProfile });
-      void account.acceptInvitation(codigo)
-        .then((nombre) => { if (!cancelado) avisar(`Ya formas parte de ${nombre}.`, undefined, true); })
-        .catch((causa) => {
-          if (cancelado) return;
+      /* El resultado se DICE en pantalla (lo recoge `App` como aviso), y el
+         fallo también: una invitación que falla en silencio deja a alguien
+         esperando un espacio que nunca va a aparecer. */
+      void canjearInvitacion(codigo, {
+        ver: previewInvitation,
+        confirmar: (vista) => new Promise<boolean>((resolve) => {
+          if (cancelado) { resolve(false); return; }
+          if (pasoPorLaPuerta.current) { resolve(true); return; }
+          setPregunta({ vista, responder: resolve });
+        }),
+        aceptar: (c) => account.acceptInvitation(c),
+        avisar: (message, tone, enterProfile) => { if (!cancelado) publishAviso({ message, tone, enterProfile }); },
+        fallo: (causa) => {
           const mensaje = mensajeParaLaPersona(causa, "No se pudo aceptar la invitación.");
           account.reportInvitationFailure(mensaje);
-          avisar(mensaje, "error");
-        })
-        .finally(() => clearInvitationToken());
+          return mensaje;
+        },
+        limpiar: clearInvitationToken
+      });
     };
     canjear();
     window.addEventListener(RESET_EVENT, canjear);
@@ -79,5 +100,10 @@ export function Root() {
   if (anonimo) return <AccountGate />;
   /* Con sesión se entra aunque la sincronización todavía no haya terminado o
      haya fallado: la sesión es local y el producto funciona sin red. */
-  return <Suspense fallback={null}><App /></Suspense>;
+  return (
+    <>
+      <Suspense fallback={null}><App /></Suspense>
+      {pregunta && <InvitationPrompt vista={pregunta.vista} onAnswer={responder} />}
+    </>
+  );
 }

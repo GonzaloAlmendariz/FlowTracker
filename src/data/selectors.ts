@@ -24,7 +24,7 @@ import type {
 } from "./model";
 import { addToTotals, splitMinor, type CurrencyTotals, type Minor } from "./money";
 import type { FinancialMonthRange } from "./dates";
-import { addDays, addMonths, compareISO, datesInRange, dayInMonthOf, dayOfMonth, financialMonthKeyOf, financialMonthRange, financialMonthToDate, isWithinRange, localNoon, monthKeyOf, todayISO } from "./dates";
+import { addDays, addMonths, compareISO, datesInRange, dayInMonthOf, dayOfMonth, daysBetween, financialMonthKeyOf, financialMonthRange, financialMonthToDate, isWithinRange, localNoon, monthKeyOf, todayISO } from "./dates";
 import { recurringOccurrenceDates } from "./recurrenceSchedule";
 
 export const isLive = <T extends { deletedAt?: number }>(r: T): boolean => r.deletedAt == null;
@@ -166,7 +166,11 @@ export const movementsBeforeOpening = (doc: ProfileDocument, accountId: string):
   }).length;
 };
 
-export const balancesByCurrency = (doc: ProfileDocument, asOf?: string): CurrencyTotals => {
+/* «A hoy» por defecto (D17, Gonzalo 2026-09-27): sin fecha, los saldos, el
+ * patrimonio y «Disponible» cuentan lo que YA pasó. Un ingreso fechado el 30 y
+ * registrado el 27 es proyección, no plata en la cuenta; antes se sumaba y el
+ * patrimonio de hoy salía inflado. Quien quiera el futuro pasa la fecha. */
+export const balancesByCurrency = (doc: ProfileDocument, asOf: string = todayISO()): CurrencyTotals => {
   const totals: CurrencyTotals = {};
   for (const acc of doc.accounts.filter(isLive)) addToTotals(totals, acc.currency, accountBalance(doc, acc.id, asOf));
   return totals;
@@ -174,7 +178,7 @@ export const balancesByCurrency = (doc: ProfileDocument, asOf?: string): Currenc
 
 // Spendable account lanes only. CTS and detracciones remain part of net worth, but
 // they are not honest "cash on hand" because the user cannot freely use them.
-export const liquidBalancesByCurrency = (doc: ProfileDocument, asOf?: string): CurrencyTotals => {
+export const liquidBalancesByCurrency = (doc: ProfileDocument, asOf: string = todayISO()): CurrencyTotals => {
   const totals: CurrencyTotals = {};
   for (const acc of doc.accounts.filter((account) =>
     isLive(account) && account.liquidity !== "cts" && account.liquidity !== "detracciones"
@@ -199,11 +203,12 @@ export const earmarkedForAccount = (doc: ProfileDocument, accountId: string): Mi
 };
 
 // The most useful number: what you can actually spend from this account right now.
-export const availableReal = (doc: ProfileDocument, accountId: string, _today = todayISO()): Minor => {
+export const availableReal = (doc: ProfileDocument, accountId: string, today = todayISO()): Minor => {
   const account = accountById(doc, accountId);
   if (!account) return 0;
   if (account.liquidity === "cts" || account.liquidity === "detracciones") return 0;
-  return accountBalance(doc, accountId) - earmarkedForAccount(doc, accountId);
+  // A `today`: un ingreso con fecha futura todavía no se puede gastar (D6).
+  return accountBalance(doc, accountId, today) - earmarkedForAccount(doc, accountId);
 };
 
 // Accounts whose earmark reservations exceed their real balance (integrity breach).
@@ -485,7 +490,10 @@ export const dueDateForClose = (closeISO: string, dueDay: number): string => {
  *  setiembre— justo en las tarjetas que cierran hoy. */
 export const lastStatementClose = (today: string, closingDay: number): string => {
   const proximo = statementCloseOf(today, closingDay);
-  return compareISO(proximo, today) <= 0 ? proximo : addMonths(proximo, -1);
+  if (compareISO(proximo, today) <= 0) return proximo;
+  /* Desde el primer día del mes, y recortado al final: restar un mes a un
+     cierre ya recortado daba el 30 de marzo para un cierre del 31. */
+  return dayInMonthOf(addMonths(`${proximo.slice(0, 7)}-01`, -1), closingDay);
 };
 
 /* De qué estado de cuenta es cada parte de la deuda (Gonzalo, 2026-09-25).
@@ -814,7 +822,9 @@ export const loanBalance = (doc: ProfileDocument, loanId: string, asOf = todayIS
   const monthlyRate = loan.annualRatePercent != null && loan.annualRatePercent > 0
     ? monthlyRateFromAnnual(loan.annualRatePercent)
     : 0;
-  const payments = paymentsToLoan(doc, loanId).filter((p) => compareISO(p.date, asOf) <= 0);
+  /* Un pago anterior al ancla ya está dentro del saldo de apertura: restarlo
+     otra vez lo contaba dos veces (D14). El del mismo día del ancla sí cuenta. */
+  const payments = paymentsToLoan(doc, loanId).filter((p) => compareISO(p.date, asOf) <= 0 && compareISO(p.date, loan.openingAsOf) >= 0);
 
   let balance = loan.openingBalanceMinor;
   let cursor = loan.openingAsOf;
@@ -822,8 +832,14 @@ export const loanBalance = (doc: ProfileDocument, loanId: string, asOf = todayIS
   // Cap the walk: 100 years of months is far beyond any real loan, and guards a
   // corrupt opening date from spinning forever.
   for (let step = 0; step < 1200 && compareISO(cursor, asOf) < 0; step++) {
-    const nextCursor = compareISO(addMonths(cursor, 1), asOf) > 0 ? asOf : addMonths(cursor, 1);
-    if (monthlyRate > 0 && balance > 0) balance += Math.round(balance * monthlyRate);
+    const fullPeriodEnd = addMonths(cursor, 1);
+    const partial = compareISO(fullPeriodEnd, asOf) > 0;
+    const nextCursor = partial ? asOf : fullPeriodEnd;
+    /* Un periodo a medias devenga su parte, no el mes entero: antes, al día
+       siguiente de registrar el préstamo ya se debía un mes de interés y el
+       patrimonio caía de golpe (D14). */
+    const share = partial ? daysBetween(cursor, asOf) / daysBetween(cursor, fullPeriodEnd) : 1;
+    if (monthlyRate > 0 && balance > 0) balance += Math.round(balance * monthlyRate * share);
     while (paid < payments.length && compareISO(payments[paid]!.date, nextCursor) <= 0) {
       balance -= payments[paid]!.amountMinor;
       paid += 1;
@@ -2167,6 +2183,10 @@ export const confirmedRecurrenceDates = (
 ): Set<string> => {
   const startDay = doc.preferences.startDayOfMonth ?? 1;
   const skipped = new Set(rule.skippedDates ?? []);
+  /* Una regla mensual o anual tiene una sola fecha por mes: una omisión
+     guardada con otra fecha del mismo mes (la que daba el calendario viejo,
+     que corría el día 31 al 30) sigue siendo la omisión de ese mes. */
+  const skippedMonths = new Set(rule.cadence === "weekly" ? [] : [...skipped].map((date) => date.slice(0, 7)));
   /* Sólo los movimientos cerca de las fechas que se preguntan: una ventana nunca
      pasa de un ciclo más diez días. Recorrer TODO el libro por cada regla —y cada
      pantalla pregunta por todas— costaba ~18 ms por llamada con 5 000 movimientos. */
@@ -2177,11 +2197,18 @@ export const confirmedRecurrenceDates = (
     .filter((m) => compareISO(m.date, from) >= 0 && compareISO(m.date, to) <= 0);
   const claimed = new Set<string>();
   const out = new Set<string>();
-  const sameConcept = (m: ExpenseMovement | IncomeMovement): boolean => m.amountMinor === rule.amountMinor && (m.kind === "expense"
+  /* Un fijo que «varía» (la luz, el agua) casi nunca llega por el monto
+     previsto: exigir el exacto lo dejaba atrasado para siempre y la
+     proyección lo restaba otra vez. Se acepta ±20 %, la misma vara que el
+     plan de la casa usa para reconocer un recibo (D12). */
+  const montoParecido = (minor: Minor): boolean => rule.amountVaries
+    ? rule.amountMinor > 0 && Math.abs(minor - rule.amountMinor) <= rule.amountMinor * 0.2
+    : minor === rule.amountMinor;
+  const sameConcept = (m: ExpenseMovement | IncomeMovement): boolean => montoParecido(m.amountMinor) && (m.kind === "expense"
     ? Boolean(rule.categoryId) && m.categoryId === rule.categoryId
     : Boolean(rule.sourceId) && m.sourceId === rule.sourceId);
   for (const dueOn of sorted) {
-    if (skipped.has(dueOn)) { out.add(dueOn); continue; }
+    if (skipped.has(dueOn) || skippedMonths.has(dueOn.slice(0, 7))) { out.add(dueOn); continue; }
     const near = { startDate: addDays(dueOn, -graceDays), endDate: addDays(dueOn, graceDays) };
     let window = near;
     if (rule.cadence !== "weekly") {
@@ -3197,7 +3224,15 @@ export const monthlyCashLowPoints = (
   months = 12,
   currency = "PEN",
   today = todayISO()
-): MonthlyCashLowPoint[] => Array.from({ length: months }, (_, index) => {
+): MonthlyCashLowPoint[] => {
+  /* U7: el saldo de un día sólo cambia si ese día hay un movimiento o empieza
+     una cuenta (ver accountBalance); entre esos días es el mismo. Antes se
+     recalculaba entero en CADA día del año (≈365 × n). */
+  const diasConCambio = new Set<string>([
+    ...liveMovements(doc).map((movement) => movement.date),
+    ...doc.accounts.map((account) => account.openingAsOf)
+  ]);
+  return Array.from({ length: months }, (_, index) => {
   const month = monthKeyOf(addMonths(`${anchorMonth}-01`, index - months + 1));
   const period = financialMonthRange(month, doc.preferences.startDayOfMonth ?? 1);
   const visibleEndDate = compareISO(period.endDate, today) < 0 ? period.endDate : today;
@@ -3225,8 +3260,12 @@ export const monthlyCashLowPoints = (
   let negativeDays = 0;
   let daysBelowOpening = 0;
   let closingMinor = openingMinor;
+  let anterior: number | undefined;
   for (const date of dates) {
-    const balanceMinor = liquidBalancesByCurrency(doc, date)[currency] ?? 0;
+    const balanceMinor = anterior !== undefined && !diasConCambio.has(date)
+      ? anterior
+      : liquidBalancesByCurrency(doc, date)[currency] ?? 0;
+    anterior = balanceMinor;
     closingMinor = balanceMinor;
     peakMinor = Math.max(peakMinor, balanceMinor);
     maxDrawdownMinor = Math.max(maxDrawdownMinor, peakMinor - balanceMinor);
@@ -3238,7 +3277,8 @@ export const monthlyCashLowPoints = (
     if (balanceMinor < openingMinor) daysBelowOpening += 1;
   }
   return { month, openingMinor, minimumMinor, closingMinor, maxDrawdownMinor, negativeDays, daysBelowOpening, minimumDate, observed };
-});
+  });
+};
 
 /* La fecha desde la que el libro SABE algo en esta moneda: el ancla más
    temprana de sus instrumentos, o el primer gasto registrado si llegó antes.
@@ -3357,7 +3397,7 @@ export const assetsByCurrency = (doc: ProfileDocument, asOf?: string): CurrencyT
   return totals;
 };
 
-export const netWorthByCurrency = (doc: ProfileDocument, asOf?: string): CurrencyTotals => {
+export const netWorthByCurrency = (doc: ProfileDocument, asOf: string = todayISO()): CurrencyTotals => {
   const totals: CurrencyTotals = {};
   for (const acc of doc.accounts.filter(isLive)) addToTotals(totals, acc.currency, accountBalance(doc, acc.id, asOf));
   for (const g of doc.savingsGoals.filter(isLive)) if (g.funding === "backed") addToTotals(totals, g.currency, goalReserved(doc, g.id, asOf));
@@ -3424,8 +3464,18 @@ export const convertDocumentTo = (doc: ProfileDocument, target: string): Profile
       creditLimitMinor: need(card.creditLimitMinor, cardLineCurrency(card)),
       creditLimitsMinor: undefined,
       openingDebtMinor: cardCurrencies(card).reduce((sum, currency) => sum + need(cardOpeningDebtForCurrency(card, currency), currency), 0),
-      openingDebtMinorByCurrency: undefined
+      openingDebtMinorByCurrency: undefined,
+      // Las cuotas de apertura son deuda: sin convertirlas, una lavadora en
+      // dólares desaparecía de la tarjeta y el patrimonio subía (D8).
+      openingInstallments: card.openingInstallments?.map((plan) => ({ ...plan, currency: target, amountMinor: need(plan.amountMinor, plan.currency) }))
     })),
+    recurringRules: doc.recurringRules.map((rule) => {
+      // Un fijo no tiene moneda propia: la de la cuenta o tarjeta por la que pasa.
+      const from = rule.paymentMethod === "credit"
+        ? rule.cardCurrency ?? cardById.get(rule.cardId ?? "")?.currency ?? target
+        : accountCurrency.get(rule.accountId ?? "") ?? target;
+      return { ...rule, amountMinor: need(rule.amountMinor, from), ...(rule.cardCurrency ? { cardCurrency: target } : {}) };
+    }),
     loans: (doc.loans ?? []).map((loan) => ({
       ...loan,
       currency: target,
@@ -3463,12 +3513,27 @@ export const convertDocumentTo = (doc: ProfileDocument, target: string): Profile
         } as Movement;
       }
       if (movement.kind === "expense") {
+        /* Cada parte del reparto se convierte, y la última absorbe el redondeo:
+           las categorías tienen que sumar exactamente el total convertido. */
+        const splits = movement.splits?.map((split) => ({ ...split, amountMinor: need(split.amountMinor, from) }));
+        if (splits?.length) {
+          const resto = base.amountMinor - splits.slice(0, -1).reduce((sum, split) => sum + split.amountMinor, 0);
+          splits[splits.length - 1] = { ...splits[splits.length - 1], amountMinor: resto };
+        }
         return {
           ...base,
+          ...(splits ? { splits } : {}),
           cardCurrency: movement.cardCurrency ? target : undefined,
           installments: movement.installments
             ? { ...movement.installments, interestMinor: movement.installments.interestMinor != null ? need(movement.installments.interestMinor, from) : undefined }
             : undefined
+        } as Movement;
+      }
+      if (movement.kind === "income") {
+        return {
+          ...base,
+          ...(movement.grossAmountMinor != null ? { grossAmountMinor: need(movement.grossAmountMinor, from) } : {}),
+          ...(movement.withholdingMinor != null ? { withholdingMinor: need(movement.withholdingMinor, from) } : {})
         } as Movement;
       }
       return base as Movement;
@@ -3533,18 +3598,18 @@ export const closedExpenseMonths = (doc: ProfileDocument, currency = "PEN", toda
   });
 
 // Average monthly accrual expense per currency, over the months that have data.
-export const averageMonthlyExpense = (doc: ProfileDocument): CurrencyTotals => {
-  const months = activeMonths(doc);
-  const sum: CurrencyTotals = {};
-  for (const m of liveMovements(doc)) {
-    if (m.kind !== "expense") continue;
-    const cur = movementCurrency(doc, m);
-    if (!cur) continue;
-    addToTotals(sum, cur, m.amountMinor * expenseSign(m));
-  }
-  const divisor = Math.max(1, months.length);
+export const averageMonthlyExpense = (doc: ProfileDocument, today = todayISO()): CurrencyTotals => {
+  /* Sobre los meses CERRADOS con gasto, y con el gasto propio (`totals`, que
+     deja fuera lo adelantado a la casa). Antes sumaba los adelantos y dividía
+     también por el mes en curso —recién empezado— y por meses sin gasto:
+     tres meses de 3 000 daban 2 775 (D13). */
   const avg: CurrencyTotals = {};
-  for (const [cur, total] of Object.entries(sum)) avg[cur] = Math.round(total / divisor);
+  for (const currency of activeCurrencies(doc)) {
+    const months = closedExpenseMonths(doc, currency, today);
+    if (!months.length) continue;
+    const total = months.reduce((sum, month) => sum + (totals(doc, month).expenseAccrualMinor[currency] ?? 0), 0);
+    avg[currency] = Math.round(total / months.length);
+  }
   return avg;
 };
 
@@ -3565,7 +3630,10 @@ export const fixedCommitments = (doc: ProfileDocument, monthKey: string, currenc
 export const spendingByMedium = (doc: ProfileDocument, monthKey: string, currency = "PEN"): { key: string; label?: string; amountMinor: Minor }[] => {
   const sums = new Map<string, { label?: string; amountMinor: Minor }>();
   for (const m of movementsForMonth(doc, monthKey)) {
-    if (m.kind !== "expense") continue;
+    /* X2: la misma vara que la composición por categoría: lo adelantado para la
+       casa (advanceFor) no es gasto propio. Antes las dos donas del mismo ciclo
+       daban totales distintos. */
+    if (m.kind !== "expense" || !isOwnSpend(m)) continue;
     if (movementCurrency(doc, m) !== currency) continue;
     const instrument = instrumentOf(doc, m);
     // Credit stays its own bucket: the card IS the instrument there, and mixing it
@@ -3767,7 +3835,14 @@ export const knownCashForecast = (
       if (amountMinor <= 0 || compareISO(date, fromDate) < 0 || compareISO(date, toDate) > 0) return;
       events.push({ id: `card:${card.id}:${date}:${currency}`, date, label: open ? `Pago ${card.name} (consumos hasta hoy)` : `Pago ${card.name}`, amountMinor, kind: "cardDue" });
     };
-    if (openDue === firstDue) push(firstDue, closedMinor + openMinor, closedMinor === 0);
+    /* El estado ya cerrado cuyo vencimiento PASÓ sin pagarse se debe hoy: es
+       atrasado, igual que un fijo atrasado. Antes viajaba al próximo
+       vencimiento y la proyección lo daba por pagable el mes siguiente (D11). */
+    const closedDue = dueDateForClose(lastStatementClose(fromDate, card.closingDay), card.dueDay);
+    if (closedMinor > 0 && compareISO(closedDue, fromDate) < 0) {
+      events.push({ id: `card:${card.id}:${fromDate}:${currency}:atrasado`, date: fromDate, dueOn: closedDue, overdue: true, label: `Pago ${card.name} (vencido)`, amountMinor: closedMinor, kind: "cardDue" });
+      push(openDue, openMinor, true);
+    } else if (openDue === firstDue) push(firstDue, closedMinor + openMinor, closedMinor === 0);
     else {
       push(firstDue, closedMinor, false);
       push(openDue, openMinor, true);
@@ -3807,6 +3882,10 @@ export const knownCashForecast = (
   for (const rule of doc.recurringRules.filter(isLive)) {
     if (rule.amountMinor <= 0) continue;
     if (rule.type === "expense" && rule.paymentMethod === "credit") continue;
+    /* Sin día no hay fecha que proyectar: una bolsa mensual se va gastando, no
+       vence. Fecharla en su inicio acumulaba «atrasadas» hoy (D7), mientras
+       `upcomingDues` ya la saltaba con la misma regla. */
+    if (rule.cadence === "monthly" && rule.dueDay == null) continue;
     // A rule has no currency of its own: it inherits the account it moves money
     // through. Without an account there is no cash line to project, and including it
     // in every currency made a soles rule show up as dollars.
@@ -3895,7 +3974,8 @@ export const spendingPace = (doc: ProfileDocument, monthKey: string, currency = 
   const daysInMonth = datesInRange(period.startDate, period.endDate).length;
   const daysElapsed = period.hasStarted ? datesInRange(period.startDate, period.visibleEndDate).length : 0;
   const projected = daysElapsed > 0 ? Math.round((spent / daysElapsed) * daysInMonth) : 0;
-  const average = averageMonthlyExpense(doc)[currency] ?? 0;
+  // A la fecha que se pregunta: el mes que corre no puede ser su propia referencia.
+  const average = averageMonthlyExpense(doc, today)[currency] ?? 0;
   const baselineMonths = activeMonths(doc).filter((key) => key !== monthKey).length;
   return {
     spentMinor: spent,
@@ -4032,3 +4112,12 @@ export const categoryRuleFor = (doc: ProfileDocument, description: string, type:
     .filter((rule) => { const needle = normalizeForMatch(rule.match); return needle.length > 0 && text.includes(needle); })
     .sort((a, b) => normalizeForMatch(b.match).length - normalizeForMatch(a.match).length)[0];
 };
+
+/* U8.5: la moneda en que se escribe el monto de una recurrente. Es la de la
+   cuenta elegida (la misma regla que recurringRuleCurrency); sin cuenta
+   —pagada con tarjeta—, la de la regla o la primera cuenta del libro. */
+export const monedaParaRegla = (doc: ProfileDocument, accountId: string, rule?: RecurringRule): string =>
+  doc.accounts.find((account) => account.id === accountId)?.currency
+  ?? (rule ? recurringRuleCurrency(doc, rule) : undefined)
+  ?? doc.accounts.find(isLive)?.currency
+  ?? "PEN";

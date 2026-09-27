@@ -315,7 +315,7 @@ async function pedir<T>(ruta: string, init: RequestInit = {}, token?: string): P
 /** El alta ya no da sesión: devuelve `verify` y el código sale por correo.
  *  (`devCode` sólo existe en el relay de pruebas locales.) */
 export const registerAccount = (email: string, password: string, remember = true) =>
-  pedir<{ verify?: true; email?: string; devCode?: string; existing?: boolean }>("/register", { method: "POST", body: JSON.stringify({ email, password, remember }) });
+  pedir<{ verify?: true; email?: string; devCode?: string }>("/register", { method: "POST", body: JSON.stringify({ email, password, remember }) });
 
 /** El código del correo abre la primera sesión. */
 export const verifyEmail = (email: string, code: string, remember = true) =>
@@ -330,6 +330,33 @@ export const loginAccount = (email: string, password: string, remember = true) =
     .then((sesion) => ({ ...sesion, remember }));
 
 export const logoutAccount = (token: string) => pedir<void>("/logout", { method: "POST" }, token);
+
+/** Borrar la cuenta y todo lo suyo del servidor. Pide la contraseña actual. */
+export const deleteAccount = (token: string, password: string) =>
+  pedir<{ ok: true }>("/me/delete", { method: "POST", body: JSON.stringify({ password }) }, token);
+
+export interface InvitacionPendiente { id: string; profileId: string; label: string; inviteeEmail: string | null; inviteeName: string | null; createdAt: number; expiresAt: number }
+
+/** Las invitaciones que mandaste y siguen vivas. */
+export const listInvitations = (token: string) =>
+  pedir<{ invitations: InvitacionPendiente[] }>("/invitations", {}, token);
+
+/** Anular una invitación mandada: el enlace deja de servir. */
+export const cancelInvitation = (token: string, id: string) =>
+  pedir<{ ok: true }>(`/invitations/${encodeURIComponent(id)}`, { method: "DELETE" }, token);
+
+/** El dueño quita de su casa a quien entró por invitación (se nombra por su
+ *  lugar en la casa, `HouseInfo.members[].id`). */
+export const removeHouseMember = (token: string, profileId: string, memberId: string) =>
+  pedir<{ ok: true }>(`/shares/${encodeURIComponent(profileId)}/members/${encodeURIComponent(memberId)}`, { method: "DELETE" }, token);
+
+/** Quien entró por invitación sale de esa casa. */
+export const leaveHouse = (token: string, profileId: string) =>
+  pedir<{ ok: true }>(`/shares/${encodeURIComponent(profileId)}`, { method: "DELETE" }, token);
+
+/** Cerrar las sesiones de los demás aparatos; la que lo pide sigue abierta. */
+export const revokeOtherSessions = (token: string) =>
+  pedir<{ ok: true }>("/sessions/revoke-others", { method: "POST", body: "{}" }, token);
 
 /** Cambiar la contraseña sabiendo la actual. Devuelve una sesión nueva:
  *  el servidor echa a las demás, incluida la que hizo la petición. */
@@ -377,8 +404,10 @@ export function clearInvitationToken(): void {
 
 export const fetchRemote = (token: string) => pedir<RemoteData>("/data", {}, token);
 
-export const pushRemote = (token: string, payload: { registry: Registry; documents: { profileId: string; document: ProfileDocument; updatedAt: number }[] }) =>
-  pedir<{ saved: { profileId: string; revision: number }[] }>("/data", { method: "POST", body: JSON.stringify(payload) }, token);
+/** `baseRevision`: la revisión que este aparato leyó; si en el servidor ya hay
+    otra, no se escribe y vuelve en `conflicts` (Y4). */
+export const pushRemote = (token: string, payload: { registry?: Registry; documents: { profileId: string; document: ProfileDocument; updatedAt: number; baseRevision?: number }[] }) =>
+  pedir<{ saved: { profileId: string; revision: number }[]; conflicts?: { profileId: string; revision: number }[] }>("/data", { method: "POST", body: JSON.stringify(payload) }, token);
 
 /** Funde lo remoto con lo local, documento a documento.
  *

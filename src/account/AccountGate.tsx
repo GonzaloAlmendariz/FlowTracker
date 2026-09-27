@@ -93,7 +93,7 @@ export function AccountGate() {
   const explicacion = reponiendo
     ? "El enlace sirve una sola vez. Al guardarla se cerrarán las sesiones abiertas con la anterior."
     : modo === "verificar"
-      ? `Te enviamos un código de seis cifras a ${email.trim() || "tu correo"}. Escríbelo para terminar. Si no lo ves, revisa Promociones o Spam.`
+      ? `Te enviamos un código de seis cifras a ${email.trim() || "tu correo"}. Escríbelo para terminar. Si no lo ves, revisa Promociones o Spam. Si ese correo ya tenía cuenta, en vez del código te llegó un enlace para entrar.`
     : invitacion && modo === "crear"
       ? "Crea tu cuenta con este correo. Al terminar entrarás directamente a la casa."
     : invitacion
