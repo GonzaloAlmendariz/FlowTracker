@@ -2189,7 +2189,14 @@ export const confirmedRecurrenceDates = (
     .filter((m) => compareISO(m.date, from) >= 0 && compareISO(m.date, to) <= 0);
   const claimed = new Set<string>();
   const out = new Set<string>();
-  const sameConcept = (m: ExpenseMovement | IncomeMovement): boolean => m.amountMinor === rule.amountMinor && (m.kind === "expense"
+  /* Un fijo que «varía» (la luz, el agua) casi nunca llega por el monto
+     previsto: exigir el exacto lo dejaba atrasado para siempre y la
+     proyección lo restaba otra vez. Se acepta ±20 %, la misma vara que el
+     plan de la casa usa para reconocer un recibo (D12). */
+  const montoParecido = (minor: Minor): boolean => rule.amountVaries
+    ? rule.amountMinor > 0 && Math.abs(minor - rule.amountMinor) <= rule.amountMinor * 0.2
+    : minor === rule.amountMinor;
+  const sameConcept = (m: ExpenseMovement | IncomeMovement): boolean => montoParecido(m.amountMinor) && (m.kind === "expense"
     ? Boolean(rule.categoryId) && m.categoryId === rule.categoryId
     : Boolean(rule.sourceId) && m.sourceId === rule.sourceId);
   for (const dueOn of sorted) {
@@ -3804,7 +3811,14 @@ export const knownCashForecast = (
       if (amountMinor <= 0 || compareISO(date, fromDate) < 0 || compareISO(date, toDate) > 0) return;
       events.push({ id: `card:${card.id}:${date}:${currency}`, date, label: open ? `Pago ${card.name} (consumos hasta hoy)` : `Pago ${card.name}`, amountMinor, kind: "cardDue" });
     };
-    if (openDue === firstDue) push(firstDue, closedMinor + openMinor, closedMinor === 0);
+    /* El estado ya cerrado cuyo vencimiento PASÓ sin pagarse se debe hoy: es
+       atrasado, igual que un fijo atrasado. Antes viajaba al próximo
+       vencimiento y la proyección lo daba por pagable el mes siguiente (D11). */
+    const closedDue = dueDateForClose(lastStatementClose(fromDate, card.closingDay), card.dueDay);
+    if (closedMinor > 0 && compareISO(closedDue, fromDate) < 0) {
+      events.push({ id: `card:${card.id}:${fromDate}:${currency}:atrasado`, date: fromDate, dueOn: closedDue, overdue: true, label: `Pago ${card.name} (vencido)`, amountMinor: closedMinor, kind: "cardDue" });
+      push(openDue, openMinor, true);
+    } else if (openDue === firstDue) push(firstDue, closedMinor + openMinor, closedMinor === 0);
     else {
       push(firstDue, closedMinor, false);
       push(openDue, openMinor, true);
