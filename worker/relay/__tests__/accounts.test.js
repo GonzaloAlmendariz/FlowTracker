@@ -199,6 +199,25 @@ describe("sin cuenta no se llena la base ni el buzón de nadie", () => {
   });
 });
 
+/* Una entrada malformada es un error de quien la manda (4xx), no un fallo
+ * interno: los 500 ensuciaban los registros como si el servidor se cayera. */
+describe("entradas malformadas", () => {
+  it("un cuerpo que no es un objeto responde 400", async () => {
+    const store = new MemoryRelayStore();
+    for (const cuerpo of ["null", "[]", "7"]) {
+      const r = await handleSyncRequest(pedir("/accounts/login", { method: "POST", body: cuerpo, headers: { "Content-Type": "application/json" } }), env, store);
+      expect(r.status).toBe(400);
+    }
+  });
+
+  it("una ruta con escapes rotos responde 4xx", async () => {
+    const store = new MemoryRelayStore();
+    const r = await handleSyncRequest(pedir("/accounts/%E0"), env, store);
+    expect(r.status).toBeGreaterThanOrEqual(400);
+    expect(r.status).toBeLessThan(500);
+  });
+});
+
 /* «Debe tener la opción de recordarte y no cerrar sesión» (Gonzalo, antes
  * del deploy). Recordar es lo normal; no recordar es para un aparato ajeno. */
 describe("recordarme", () => {
@@ -325,6 +344,62 @@ describe("reponer la contraseña", () => {
      quien pide la reposición, la víctima recibe un correo legítimo que
      entrega el código a una página ajena. Sólo valen el origen del propio
      servidor y los de la lista permitida. */
+  /* Un enlace viejo que sigue vivo es una llave de más: el que llega
+     después, o cambiar la contraseña, apagan los anteriores. */
+  /* El enlace llegó a su buzón: eso ya prueba que el correo es suyo. Antes
+     daba sesión pero dejaba la cuenta sin confirmar, y el siguiente inicio
+     de sesión volvía a pedir el código. */
+  it("reponer desde el correo confirma una cuenta que no lo estaba", async () => {
+    const store = new MemoryRelayStore();
+    await handleSyncRequest(post("/accounts/register", { email: "nuevo@ejemplo.pe", password: "una-clave-larga" }), envDev, store);
+    const { enviados, fetchSpy } = conCorreo();
+    vi.stubGlobal("fetch", fetchSpy);
+    await handleSyncRequest(post("/accounts/reset", { email: "nuevo@ejemplo.pe", origin }), env, store);
+    vi.unstubAllGlobals();
+    const token = enviados[0].text.match(/nueva-clave\/([A-Za-z0-9_-]+)/)[1];
+    await handleSyncRequest(post("/accounts/reset/confirm", { token, password: "clave-nueva-larga" }), env, store);
+
+    const entrada = await handleSyncRequest(post("/accounts/login", { email: "nuevo@ejemplo.pe", password: "clave-nueva-larga" }), env, store);
+    expect(entrada.status).toBe(200);
+  });
+
+  it("pedir otro enlace apaga el anterior", async () => {
+    const store = new MemoryRelayStore();
+    await alta(store);
+    const { enviados, fetchSpy } = conCorreo();
+    vi.stubGlobal("fetch", fetchSpy);
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      await handleSyncRequest(post("/accounts/reset", { email: "gonzalo@ejemplo.pe", origin }), env, store);
+      vi.setSystemTime(Date.now() + 61_000);
+      await handleSyncRequest(post("/accounts/reset", { email: "gonzalo@ejemplo.pe", origin }), env, store);
+    } finally {
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
+    }
+    const [viejo, nuevo] = enviados.map((c) => c.text.match(/nueva-clave\/([A-Za-z0-9_-]+)/)[1]);
+
+    const conViejo = await handleSyncRequest(post("/accounts/reset/confirm", { token: viejo, password: "clave-nueva-larga" }), env, store);
+    expect(conViejo.status).toBe(400);
+    const conNuevo = await handleSyncRequest(post("/accounts/reset/confirm", { token: nuevo, password: "clave-nueva-larga" }), env, store);
+    expect(conNuevo.status).toBe(200);
+  });
+
+  it("cambiar la contraseña desde dentro apaga los enlaces pendientes", async () => {
+    const store = new MemoryRelayStore();
+    const { body } = await alta(store);
+    const { enviados, fetchSpy } = conCorreo();
+    vi.stubGlobal("fetch", fetchSpy);
+    await handleSyncRequest(post("/accounts/reset", { email: "gonzalo@ejemplo.pe", origin }), env, store);
+    vi.unstubAllGlobals();
+    const token = enviados[0].text.match(/nueva-clave\/([A-Za-z0-9_-]+)/)[1];
+
+    const cambio = await handleSyncRequest(post("/accounts/password", { current: "una-clave-larga", password: "otra-clave-larga" }, { Authorization: `Bearer ${body.token}` }), env, store);
+    expect(cambio.status).toBe(200);
+    const r = await handleSyncRequest(post("/accounts/reset/confirm", { token, password: "tercera-clave-larga" }), env, store);
+    expect(r.status).toBe(400);
+  });
+
   it("el enlace nunca apunta a un origen que el servidor no reconoce", async () => {
     const store = new MemoryRelayStore();
     await alta(store);
@@ -791,6 +866,17 @@ describe("invitar a la casa por correo", () => {
 
     expect(body.link).toBe(`${origin}/#invitacion/${body.token}`);
     expect(enviados[0].text).not.toContain("evil.example");
+  });
+
+  it("el error del correo dice el estado, no lo que contestó el proveedor", async () => {
+    const { store, gonzalo } = await preparar();
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("clave re_abc123 inválida para el dominio interno", { status: 403 })));
+    const r = await handleSyncRequest(post("/accounts/invitations", { profileId: "casa", label: "La casa", origin, email: "rocco@ejemplo.pe" }, auth(gonzalo.token)), env, store);
+    vi.unstubAllGlobals();
+    const body = await r.json();
+
+    expect(body.emailError).toContain("403");
+    expect(body.emailError).not.toContain("re_abc123");
   });
 
   it("no se mandan invitaciones por correo sin tope", async () => {

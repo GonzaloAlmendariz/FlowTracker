@@ -196,6 +196,58 @@ describe("cuentas sobre D1: verificar el correo e invitar a la casa", () => {
     expect(await store.emailedInvitationsSince(cuenta.accountId, 0)).toBe(1);
   });
 
+  /* Leer y marcar después dejaba que dos peticiones simultáneas con el mismo
+     enlace lo usaran las dos: dos contraseñas nuevas, o dos cuentas en la
+     casa con una sola invitación. */
+  it("un enlace de reposición usado dos veces a la vez sirve una sola", async () => {
+    const store = new D1RelayStore(new SqliteD1TestBinding());
+    await alta(store, "gonzalo@ejemplo.pe");
+    const cuenta = await store.accountByEmail("gonzalo@ejemplo.pe");
+    await store.createReset(cuenta.accountId, { tokenHash: "h", createdAt: 1, expiresAt: 10_000 });
+
+    const [a, b] = await Promise.all([store.consumeReset("h", 5), store.consumeReset("h", 5)]);
+
+    expect([a, b].filter(Boolean)).toHaveLength(1);
+  });
+
+  it("una invitación canjeada dos veces a la vez sirve una sola", async () => {
+    const store = new D1RelayStore(new SqliteD1TestBinding());
+    const gonzalo = await alta(store, "gonzalo@ejemplo.pe");
+    await pedir(store, post("/accounts/data", { documents: [{ profileId: "casa", document: { profileId: "casa" }, updatedAt: 10 }] }, gonzalo));
+    const inv = await pedir(store, post("/accounts/invitations", { profileId: "casa", label: "La casa" }, gonzalo));
+    const { hashToken } = await import("../accounts.js");
+    const hash = await hashToken(inv.body.token);
+
+    const [a, b] = await Promise.all([store.consumeInvitation(hash, Date.now()), store.consumeInvitation(hash, Date.now())]);
+
+    expect([a, b].filter(Boolean)).toHaveLength(1);
+  });
+
+  /* Nada se borraba nunca: sesiones y enlaces vencidos, códigos viejos y
+     cuentas que nadie confirmó se acumulaban para siempre. */
+  it("la purga borra lo vencido y deja lo vigente", async () => {
+    const binding = new SqliteD1TestBinding();
+    const store = new D1RelayStore(binding);
+    const DIA = 86_400_000;
+    const ahora = 100 * DIA;
+    const db = binding.database;
+    db.exec(`INSERT INTO accounts (account_id, email, password_hash, password_salt, password_iterations, created_at, updated_at, email_verified_at) VALUES
+      ('vieja-sin-confirmar', 'a@x.pe', 'h', 's', 210000, ${ahora - 10 * DIA}, 0, NULL),
+      ('nueva-sin-confirmar', 'b@x.pe', 'h', 's', 210000, ${ahora - DIA}, 0, NULL),
+      ('confirmada', 'c@x.pe', 'h', 's', 210000, ${ahora - 90 * DIA}, 0, 5)`);
+    db.exec(`INSERT INTO account_sessions (token_hash, account_id, created_at, expires_at) VALUES
+      ('s-vencida', 'confirmada', 0, ${ahora - 1}), ('s-viva', 'confirmada', 0, ${ahora + DIA})`);
+    db.exec(`INSERT INTO account_resets (token_hash, account_id, created_at, expires_at) VALUES
+      ('r-vencido', 'confirmada', 0, ${ahora - 1}), ('r-vivo', 'confirmada', 0, ${ahora + DIA})`);
+
+    await store.purgeExpired(ahora);
+
+    const ids = (tabla, col) => db.prepare(`SELECT ${col} AS id FROM ${tabla} ORDER BY 1`).all().map((r) => r.id);
+    expect(ids("accounts", "account_id")).toEqual(["confirmada", "nueva-sin-confirmar"]);
+    expect(ids("account_sessions", "token_hash")).toEqual(["s-viva"]);
+    expect(ids("account_resets", "token_hash")).toEqual(["r-vivo"]);
+  });
+
   it("las cuentas que ya existían antes de la 0004 se dan por verificadas", async () => {
     const binding = new SqliteD1TestBinding(MIGRACIONES.slice(0, 3));
     binding.database.exec("INSERT INTO accounts (account_id, email, password_hash, password_salt, password_iterations, created_at, updated_at) VALUES ('a1', 'vieja@ejemplo.pe', 'h', 's', 210000, 5, 5)");

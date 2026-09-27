@@ -65,7 +65,7 @@ Confianza de cada hallazgo:
   - `/reset` devuelve 502 sólo cuando la cuenta existe.
   - El login tarda ~38 ms con cuenta y ~0,8 ms sin ella.
 
-### Bajo
+### Bajo ✅ arreglados en S9 (`git log --grep S9:`), salvo la detección de sesión caducada por regex en el cliente (pasa a E8).
 - `consumeReset`/`consumeInvitation` en D1 hacen SELECT y luego UPDATE sin `used_at IS NULL`: un enlace sirve dos veces si se usa en paralelo. En memoria es atómico, así que las pruebas no lo ven.
 - Un cuerpo `null` o `/accounts/%E0` responden 500.
 - `mail.js:47` le devuelve al cliente el cuerpo de la respuesta de Resend.

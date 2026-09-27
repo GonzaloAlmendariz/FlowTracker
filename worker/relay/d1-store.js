@@ -283,6 +283,25 @@ Object.assign(D1RelayStore.prototype, {
     await this.db.prepare("DELETE FROM account_sessions WHERE account_id = ?").bind(accountId).run();
   },
 
+  /* Limpieza periódica (el `scheduled` del Worker): lo vencido no sirve a
+     nadie y la base crecía para siempre. Las cuentas sin confirmar se van a
+     los 7 días —con lo que dependa de ellas—; las confirmadas nunca. */
+  async purgeExpired(now) {
+    const semana = now - 7 * 86_400_000;
+    const sinConfirmar = "SELECT account_id FROM accounts WHERE email_verified_at IS NULL AND created_at < ?";
+    await this.db.batch([
+      this.db.prepare(`DELETE FROM account_verifications WHERE expires_at <= ? OR account_id IN (${sinConfirmar})`).bind(now, semana),
+      this.db.prepare(`DELETE FROM account_sessions WHERE expires_at <= ? OR account_id IN (${sinConfirmar})`).bind(now, semana),
+      this.db.prepare(`DELETE FROM account_resets WHERE expires_at <= ? OR used_at IS NOT NULL OR account_id IN (${sinConfirmar})`).bind(now, semana),
+      this.db.prepare("DELETE FROM account_invitations WHERE expires_at <= ?").bind(now - 30 * 86_400_000),
+      this.db.prepare("DELETE FROM accounts WHERE email_verified_at IS NULL AND created_at < ?").bind(semana)
+    ]);
+  },
+
+  async invalidateResetsOf(accountId, now) {
+    await this.db.prepare("UPDATE account_resets SET used_at = ? WHERE account_id = ? AND used_at IS NULL").bind(now, accountId).run();
+  },
+
   async latestResetAt(accountId) {
     const row = await this.db.prepare("SELECT MAX(created_at) AS ultimo FROM account_resets WHERE account_id = ?").bind(accountId).first();
     return row?.ultimo ?? null;
@@ -299,11 +318,14 @@ Object.assign(D1RelayStore.prototype, {
       .bind(reset.tokenHash, accountId, reset.createdAt, reset.expiresAt).run();
   },
 
+  /* Marcar y leer, en ese orden: el UPDATE condicional es el que decide quién
+     se lo queda, así que dos peticiones simultáneas no pueden usarlo las dos. */
   async consumeReset(tokenHash, now) {
-    const row = await this.db.prepare("SELECT * FROM account_resets WHERE token_hash = ? AND expires_at > ? AND used_at IS NULL").bind(tokenHash, now).first();
-    if (!row) return null;
-    await this.db.prepare("UPDATE account_resets SET used_at = ? WHERE token_hash = ?").bind(now, tokenHash).run();
-    return { accountId: row.account_id };
+    const marcado = await this.db.prepare("UPDATE account_resets SET used_at = ? WHERE token_hash = ? AND used_at IS NULL AND expires_at > ?")
+      .bind(now, tokenHash, now).run();
+    if (Number(marcado.meta?.changes ?? 0) !== 1) return null;
+    const row = await this.db.prepare("SELECT account_id FROM account_resets WHERE token_hash = ?").bind(tokenHash).first();
+    return row ? { accountId: row.account_id } : null;
   },
 
   async putDocument(accountId, profileId, payload, documentUpdatedAt, now) {
@@ -352,11 +374,10 @@ Object.assign(D1RelayStore.prototype, {
 
   /** Consume la invitación: sólo sirve una vez y sólo si no venció. */
   async consumeInvitation(tokenHash, now) {
-    const row = await this.db.prepare("SELECT * FROM account_invitations WHERE token_hash = ? AND used_at IS NULL AND expires_at > ?")
-      .bind(tokenHash, now).first();
-    if (!row) return null;
-    await this.db.prepare("UPDATE account_invitations SET used_at = ? WHERE token_hash = ?").bind(now, tokenHash).run();
-    return invitationRow(row);
+    const marcado = await this.db.prepare("UPDATE account_invitations SET used_at = ? WHERE token_hash = ? AND used_at IS NULL AND expires_at > ?")
+      .bind(now, tokenHash, now).run();
+    if (Number(marcado.meta?.changes ?? 0) !== 1) return null;
+    return invitationRow(await this.db.prepare("SELECT * FROM account_invitations WHERE token_hash = ?").bind(tokenHash).first());
   },
 
   async addShare(ownerAccountId, profileId, memberAccountId, now, member = {}) {
