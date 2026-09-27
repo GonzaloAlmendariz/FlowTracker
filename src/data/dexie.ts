@@ -18,7 +18,13 @@ class FlowTrackerDB extends Dexie {
 }
 
 const db = new FlowTrackerDB();
-const OWNED = /^(flow-catcher|flowtracker)\./; // our persistence keys only
+const OWNED_PREFIX = /^(flow-catcher|flowtracker)\./; // our persistence keys only
+/* The account session and the one-shot codes (reset link, invitation) are not ledger
+   data. Mirroring them made logout and a redeemed invitation come back on the next
+   boot, and left the bearer token on disk after «no recordar». They stay out, and any
+   row an earlier build mirrored is purged on hydrate. */
+const NEVER_MIRRORED = /^flowtracker\.v3\.account(\.|$)/;
+const OWNED = { test: (key: string) => OWNED_PREFIX.test(key) && !NEVER_MIRRORED.test(key) };
 const pendingByKey = new Map<string, Promise<void>>();
 
 // Keep writes for one key ordered. IndexedDB requests can otherwise complete out of
@@ -47,7 +53,10 @@ export const removeFromDexie = (key: string): void => {
 export async function hydrateFromDexie(): Promise<void> {
   try {
     await Promise.all([...pendingByKey.values()]);
-    const rows = await db.kv.toArray();
+    const all = await db.kv.toArray();
+    const stale = all.filter((row) => NEVER_MIRRORED.test(row.key)).map((row) => row.key);
+    if (stale.length) await db.kv.bulkDelete(stale);
+    const rows = all.filter((row) => !NEVER_MIRRORED.test(row.key));
     const byKey = new Map(rows.map((row) => [row.key, row]));
 
     // Existing localStorage is authoritative. Refresh a stale/tombstoned mirror before

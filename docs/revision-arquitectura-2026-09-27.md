@@ -125,7 +125,7 @@ Confianza de cada hallazgo:
 ## 4. Estado y persistencia (`src/state/store.ts`, `src/data/dexie.ts`, `sw.js`, Electron)
 
 ### Alto
-- **A1. El espejo de Dexie resucita la sesión y la invitación [E].**
+- **A1. El espejo de Dexie resucita la sesión y la invitación [E].** ✅ arreglado en S3 (`git log --grep S3:`).
   - Causa: `OWNED = /^(flow-catcher|flowtracker)\./` incluye `flowtracker.v3.account*`, y `clearSession` no deja lápida en Dexie.
   - Efecto: tras cerrar sesión y recargar, la sesión vuelve y el token sigue guardado en IndexedDB aunque se haya elegido «no recordar». La invitación usada se vuelve a canjear en cada arranque.
 - **A2. La sync de cuenta vacía la pila de deshacer [E].** Con registro remoto nunca se toma el atajo «idéntico», y `adoptRemoteDocument` hace `undoStack = []` (perfil no activo) o empuja una entrada vacía (perfil activo).
