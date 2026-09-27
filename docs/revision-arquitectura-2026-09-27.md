@@ -142,8 +142,8 @@ Confianza de cada hallazgo:
 
 ### Medio
 - La sync de cuenta no escucha `online`, `visibilitychange` ni `pagehide`. Un cambio que llega durante una corrida en vuelo no se sube hasta la próxima edición (`account/controller.ts:198-207`).
-- El «Deshacer» del toast deshace lo que esté arriba de la pila, no la acción que nombra (`App.tsx:606-621`).
-- `restoreEverything` deja `canUndo: true` con la pila vacía [E].
+- El «Deshacer» del toast deshace lo que esté arriba de la pila, no la acción que nombra ✅ (E6/E7) (`App.tsx:606-621`).
+- `restoreEverything` deja `canUndo: true` con la pila vacía [E]. ✅ (E6/E7)
 - Service worker (`public/sw.js`):
   - `skipWaiting` + `clients.claim` + borrar la caché vieja rompe los chunks lazy de la página abierta, y no hay handler de `vite:preloadError`;
   - cualquier navegación exitosa se cachea como `index.html`;
