@@ -485,7 +485,10 @@ export const dueDateForClose = (closeISO: string, dueDay: number): string => {
  *  setiembre— justo en las tarjetas que cierran hoy. */
 export const lastStatementClose = (today: string, closingDay: number): string => {
   const proximo = statementCloseOf(today, closingDay);
-  return compareISO(proximo, today) <= 0 ? proximo : addMonths(proximo, -1);
+  if (compareISO(proximo, today) <= 0) return proximo;
+  /* Desde el primer día del mes, y recortado al final: restar un mes a un
+     cierre ya recortado daba el 30 de marzo para un cierre del 31. */
+  return dayInMonthOf(addMonths(`${proximo.slice(0, 7)}-01`, -1), closingDay);
 };
 
 /* De qué estado de cuenta es cada parte de la deuda (Gonzalo, 2026-09-25).
@@ -2167,6 +2170,10 @@ export const confirmedRecurrenceDates = (
 ): Set<string> => {
   const startDay = doc.preferences.startDayOfMonth ?? 1;
   const skipped = new Set(rule.skippedDates ?? []);
+  /* Una regla mensual o anual tiene una sola fecha por mes: una omisión
+     guardada con otra fecha del mismo mes (la que daba el calendario viejo,
+     que corría el día 31 al 30) sigue siendo la omisión de ese mes. */
+  const skippedMonths = new Set(rule.cadence === "weekly" ? [] : [...skipped].map((date) => date.slice(0, 7)));
   /* Sólo los movimientos cerca de las fechas que se preguntan: una ventana nunca
      pasa de un ciclo más diez días. Recorrer TODO el libro por cada regla —y cada
      pantalla pregunta por todas— costaba ~18 ms por llamada con 5 000 movimientos. */
@@ -2181,7 +2188,7 @@ export const confirmedRecurrenceDates = (
     ? Boolean(rule.categoryId) && m.categoryId === rule.categoryId
     : Boolean(rule.sourceId) && m.sourceId === rule.sourceId);
   for (const dueOn of sorted) {
-    if (skipped.has(dueOn)) { out.add(dueOn); continue; }
+    if (skipped.has(dueOn) || skippedMonths.has(dueOn.slice(0, 7))) { out.add(dueOn); continue; }
     const near = { startDate: addDays(dueOn, -graceDays), endDate: addDays(dueOn, graceDays) };
     let window = near;
     if (rule.cadence !== "weekly") {

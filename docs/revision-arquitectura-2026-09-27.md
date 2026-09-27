@@ -185,7 +185,7 @@ Confianza de cada hallazgo:
   El filtro de monto de Movimientos (`Movements.tsx:37`) tiene su propio parser, con otra semántica.
 
 ### Alto
-- **A1. `dueDay` recortado se arrastra [E]** (`recurrenceSchedule.ts:21-33`). Una regla del día 31 que empieza en abril queda en 30-may, 30-jun…; una del día 30 creada en febrero queda en 28 para siempre. Contamina `upcomingDues`, `confirmedRecurrenceDates`, `skippedDates` y el pronóstico. **Arreglo:** `dayInMonthOf(addMonths(primerDíaDelAncla, i), dueDay)`.
+- **A1. `dueDay` recortado se arrastra [E]** ✅ (D4/D5) (`recurrenceSchedule.ts:21-33`). Una regla del día 31 que empieza en abril queda en 30-may, 30-jun…; una del día 30 creada en febrero queda en 28 para siempre. Contamina `upcomingDues`, `confirmedRecurrenceDates`, `skippedDates` y el pronóstico. **Arreglo:** `dayInMonthOf(addMonths(primerDíaDelAncla, i), dueDay)`.
 - **A2. «Disponible» incluye ingresos futuros [E]** (`selectors.ts:202` `availableReal` ignora `today`). Ejemplo: saldo 115.20 con un sueldo fechado el 30 → disponible 3,015.20 (2617 %). `validateMovement` deja aportar a una meta con plata que todavía no llegó.
 - **A3. `knownCashForecast` proyecta reglas mensuales sin `dueDay` [E]** (`selectors.ts:3807`). Una bolsa de S/ 300 genera 900 entre «atrasado hoy» y el próximo mes, mientras `upcomingDues` las ignora. Afecta «Hasta tu próximo sueldo».
 - **A4. `convertDocumentTo` no convierte todos los campos de dinero [E].**
@@ -195,7 +195,7 @@ Confianza de cada hallazgo:
   - **Arreglo:** un registro central de campos monetarios, con un test que recorra el esquema.
 
 ### Medio
-- `lastStatementClose` resta un mes a una fecha ya recortada. Con cierre el 31: `("2026-04-10",31)` → 03-30 [E].
+- `lastStatementClose` resta un mes a una fecha ya recortada. ✅ (D4/D5) Con cierre el 31: `("2026-04-10",31)` → 03-30 [E].
 - El estado de cuenta vencido e impago se proyecta al mes siguiente en vez de «atrasado hoy» [E].
 - La confirmación por monto exacto rompe las reglas `amountVaries`: un recibo de S/ 118 contra una regla de 120 nunca se confirma, y se cuenta dos veces [L].
 - `pendingOfRule` (`readings.ts:112`) ignora `skippedDates`: una fecha omitida sigue sumando [E].
