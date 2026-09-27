@@ -741,13 +741,6 @@ html[data-text-zoom="high"] .ov-calendar.is-expanded .ov-cal-inspector { grid-co
 .overview-grid { flex-shrink: 0; display: flex; align-items: stretch; gap: var(--space-4); min-height: 0; }
 .overview-main { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: var(--space-4); }
 .signature-surface { background: var(--section-hue); color: var(--section-on); }
-.flow-line, .flow-rail { fill: none; vector-effect: non-scaling-stroke; }
-.flow-line { stroke-width: 2; stroke-linejoin: miter; stroke-linecap: square; stroke-dasharray: 780; stroke-dashoffset: 780; animation: draw-flow var(--motion-chart) var(--ease-settle) forwards; }
-.flow-line-in { stroke: var(--color-accent-citron); }
-.flow-line-out { stroke: color-mix(in srgb, var(--color-data-outflow) 75%, white); }
-.flow-rail { stroke: color-mix(in srgb, var(--color-surface-paper) 23%, transparent); stroke-width: 1; }
-.flow-node { fill: var(--color-surface-canvas); stroke: var(--color-ink-primary); stroke-width: 2; vector-effect: non-scaling-stroke; }
-.flow-core { fill: var(--color-ink-primary); }
 
 .metrics-strip { display: grid; grid-template-columns: repeat(4, 1fr); border: var(--border-structural); background: var(--color-surface-paper); }
 .metric { min-width: 0; padding: var(--space-5) var(--space-4) var(--space-4); border-right: 1px solid var(--color-line-subtle); animation: settle-in var(--motion-base) var(--ease-settle) both; }
@@ -1223,7 +1216,6 @@ html[data-text-zoom="high"] .ov-calendar.is-expanded .ov-cal-inspector { grid-co
   margin: 0 0 var(--space-4);
 }
 
-@keyframes draw-flow { to { stroke-dashoffset: 0; } }
 @keyframes settle-in { from { opacity: 0; transform: translateY(var(--space-2)); } to { opacity: 1; transform: none; } }
 @keyframes fade-in { from { opacity: 0; } }
 @keyframes dialog-in { from { opacity: 0; } }
@@ -1421,7 +1413,6 @@ html[data-text-zoom="high"] .movement-switch button:last-child { border-bottom: 
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
   *, *::before, *::after { animation-duration: 1ms !important; animation-delay: 0ms !important; animation-iteration-count: 1 !important; transition-duration: 1ms !important; transition-delay: 0ms !important; scroll-behavior: auto !important; }
-  .flow-line { stroke-dashoffset: 0; }
 }
 
 html[data-motion="off"] *, html[data-motion="off"] *::before, html[data-motion="off"] *::after {
@@ -1440,7 +1431,6 @@ html[data-density="compact"] .route-surface,
 html[data-density="compact"] .recent-section { padding-top: var(--space-4); padding-bottom: var(--space-2); }
 
 @media (forced-colors: active) {
-  .flow-line { stroke: CanvasText; }
   .button-primary, .add-command, .sidebar nav a.current { border: 1px solid ButtonText; }
   .budget-track span { forced-color-adjust: none; background: Highlight !important; }
 }
