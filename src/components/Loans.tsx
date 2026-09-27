@@ -6,7 +6,7 @@ import { Block, DetailSheet, ProgressRow, type FigureReference } from "./TaskPri
 
 import { useId, useState } from "react";
 import { store } from "../state/useStore";
-import { formatMoney, parseMoneyToMinor } from "../data/money";
+import { formatMoney, parseMoneyToMinor, simboloDeMoneda } from "../data/money";
 import { todayISO } from "../data/dates";
 import { dateLabel } from "../state/display";
 import { loanReading } from "../data/selectors";
@@ -211,7 +211,7 @@ function LoanPaymentForm({ doc, loan, onDone }: { doc: ProfileDocument; loan: No
       <label className={`field ${error ? "is-error" : ""}`}>
         <span>Monto</span>
         <span className="input-affix">
-          <b>{loan.currency === "USD" ? "$" : "S/"}</b>
+          <b>{simboloDeMoneda(loan.currency)}</b>
           <input
             inputMode="decimal"
             value={amount}
@@ -294,14 +294,14 @@ function LoanForm({ loan, onDone }: { loan?: LoanOf; onDone: () => void }) {
       </label>
       <label className={`field ${errors.balance ? "is-error" : ""}`}>
         <span>{loan ? "Saldo pendiente a la fecha de abajo" : "Saldo pendiente hoy"}</span>
-        <span className="input-affix"><b>{currency === "USD" ? "$" : "S/"}</b>
+        <span className="input-affix"><b>{simboloDeMoneda(currency)}</b>
           <input inputMode="decimal" value={balance} onChange={(e) => { setBalance(e.target.value); setErrors((c) => ({ ...c, balance: undefined })); }} placeholder="0.00" aria-label="Saldo pendiente del préstamo" aria-invalid={Boolean(errors.balance)} aria-describedby={errors.balance ? `${formId}-balance-error` : undefined} />
         </span>
         <FieldError id={`${formId}-balance-error`}>{errors.balance}</FieldError>
       </label>
       <label className={`field ${errors.installment ? "is-error" : ""}`}>
         <span>Cuota mensual</span>
-        <span className="input-affix"><b>{currency === "USD" ? "$" : "S/"}</b>
+        <span className="input-affix"><b>{simboloDeMoneda(currency)}</b>
           <input inputMode="decimal" value={installment} onChange={(e) => { setInstallment(e.target.value); setErrors((c) => ({ ...c, installment: undefined })); }} placeholder="0.00" aria-label="Cuota mensual del préstamo" aria-invalid={Boolean(errors.installment)} aria-describedby={errors.installment ? `${formId}-installment-error` : undefined} />
         </span>
         <FieldError id={`${formId}-installment-error`}>{errors.installment}</FieldError>

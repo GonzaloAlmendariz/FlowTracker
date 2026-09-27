@@ -167,3 +167,7 @@ export const formatMoney = (minor: Minor, currency: string, locale = "es-PE"): s
 // Cuentas, Metas and "Ritmo de gasto" already used before it had a name.
 
 export const factOr = <T,>(exists: boolean, figure: T): T | string => exists ? figure : NO_FIGURE;
+
+/** El símbolo que acompaña a un campo de monto: «S/», «$» o el código. */
+export const simboloDeMoneda = (currency: string): string =>
+  currency === "PEN" ? "S/" : currency === "USD" ? "$" : currency;

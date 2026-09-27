@@ -13,7 +13,7 @@
  * abono y la casa nunca paga tarjetas. */
 import { useId, useState, type CSSProperties, type ReactNode } from "react";
 import type { ProfileDocument } from "../data/model";
-import { formatMoney, parseMoneyToMinor } from "../data/money";
+import { formatMoney, parseMoneyToMinor, simboloDeMoneda } from "../data/money";
 import { dayMonthLabel, financialMonthLabel, monthLabelLong } from "../data/format";
 import { financialMonthKeyOf, financialMonthRange, todayISO } from "../data/dates";
 import type { CuotaCycle, CycleEvent, HouseCycle, Partida } from "../data/houseCycle";
@@ -529,7 +529,7 @@ function PartidaEditor({ doc, partida, cycle, currency, onDone }: { doc: Profile
       <form className="panel-form" onSubmit={submit}>
         <label className={`field ${error ? "is-error" : ""}`}>
           <span>Monto de este ciclo</span>
-          <span className="input-affix"><b>{currency === "USD" ? "$" : "S/"}</b><input autoFocus inputMode="decimal" value={amount} onChange={(event) => { setAmount(event.target.value); setError(undefined); }} aria-invalid={Boolean(error)} aria-describedby={error ? `${formId}-error` : undefined} /></span>
+          <span className="input-affix"><b>{simboloDeMoneda(currency)}</b><input autoFocus inputMode="decimal" value={amount} onChange={(event) => { setAmount(event.target.value); setError(undefined); }} aria-invalid={Boolean(error)} aria-describedby={error ? `${formId}-error` : undefined} /></span>
           <FieldError id={`${formId}-error`}>{error}</FieldError>
         </label>
         <button className="button-primary" type="submit">Guardar</button>
@@ -643,7 +643,7 @@ function CapForm({ cap, currency, onDone }: { cap?: number; currency: string; on
     <form className="panel-form house-detail" onSubmit={submit}>
       <label className={`field ${error ? "is-error" : ""}`}>
         <span>Máximo en cuotas por ciclo</span>
-        <span className="input-affix"><b>{currency === "USD" ? "$" : "S/"}</b><input autoFocus inputMode="decimal" value={value} placeholder="sin tope" onChange={(event) => { setValue(event.target.value); setError(undefined); }} aria-invalid={Boolean(error)} aria-describedby={error ? `${formId}-error` : undefined} /></span>
+        <span className="input-affix"><b>{simboloDeMoneda(currency)}</b><input autoFocus inputMode="decimal" value={value} placeholder="sin tope" onChange={(event) => { setValue(event.target.value); setError(undefined); }} aria-invalid={Boolean(error)} aria-describedby={error ? `${formId}-error` : undefined} /></span>
         <FieldError id={`${formId}-error`}>{error}</FieldError>
       </label>
       <button className="button-primary" type="submit">Guardar</button>

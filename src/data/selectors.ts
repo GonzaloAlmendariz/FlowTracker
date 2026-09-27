@@ -4109,3 +4109,12 @@ export const categoryRuleFor = (doc: ProfileDocument, description: string, type:
     .filter((rule) => { const needle = normalizeForMatch(rule.match); return needle.length > 0 && text.includes(needle); })
     .sort((a, b) => normalizeForMatch(b.match).length - normalizeForMatch(a.match).length)[0];
 };
+
+/* U8.5: la moneda en que se escribe el monto de una recurrente. Es la de la
+   cuenta elegida (la misma regla que recurringRuleCurrency); sin cuenta
+   —pagada con tarjeta—, la de la regla o la primera cuenta del libro. */
+export const monedaParaRegla = (doc: ProfileDocument, accountId: string, rule?: RecurringRule): string =>
+  doc.accounts.find((account) => account.id === accountId)?.currency
+  ?? (rule ? recurringRuleCurrency(doc, rule) : undefined)
+  ?? doc.accounts.find(isLive)?.currency
+  ?? "PEN";

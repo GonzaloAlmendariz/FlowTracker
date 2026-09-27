@@ -239,7 +239,7 @@ Confianza de cada hallazgo:
 - El voucher se asocia a `movements[0]`. ◻ (U8.2) Revisado y NO reproducible: `addMovement` antepone y la fusión remota conserva primero el orden local, así que el recién creado sigue siendo `movements[0]`. Se fija el invariante con `last-created.test.ts` en vez de cambiar código que no falla.
 - `revokeObjectURL` se llama justo después de `click()`, incluido el respaldo de emergencia. ✅ (U8.3) `lib/download.ts` `descargarArchivo` revoca 30 s después; lo usan el respaldo, el de emergencia, «todos los perfiles» y el CSV.
 - La paleta lista rutas que el perfil no tiene. ✅ (U8.4) `rutasDelPerfil` (navigation.ts) aplica las mismas reglas que la guardia de rutas de App; la paleta sólo ofrece ésas (antes, elegir una vedada redirigía sin decir nada).
-- `RuleForm` fija «S/» y `"PEN"`.
+- `RuleForm` fija «S/» y `"PEN"`. ✅ (U8.5) `monedaParaRegla` (la de la cuenta elegida) para leer el monto y mostrar el símbolo; `simboloDeMoneda` reemplaza las ~30 copias de `=== "USD" ? "$" : "S/"`, que con cualquier otra moneda mostraban «S/».
 - `HouseSplit` escribe `startDayOfMonth` sin recalcular `monthKey`.
 - `guidancePercent` re-parsea texto ya formateado.
 - Las filas de reparto usan `key={index}`.

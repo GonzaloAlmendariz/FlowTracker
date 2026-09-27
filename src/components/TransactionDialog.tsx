@@ -9,7 +9,7 @@ import { AttachmentField } from "./AttachmentField";
 import { FieldError, focusFirstInvalid } from "./FormFeedback";
 import { DateField } from "./DateField";
 import { TimeField } from "./TimeField";
-import { formatMoney, parseMoneyToMinor } from "../data/money";
+import { formatMoney, parseMoneyToMinor, simboloDeMoneda } from "../data/money";
 
 interface TransactionDialogProps {
   open: boolean;
@@ -157,7 +157,7 @@ export function TransactionDialog({ open, categories, categoryGroups, accounts, 
   const selectedCurrency = type === "expense" && paymentMethod === "credit"
     ? selectedCardCurrency
     : accounts.find((account) => account.id === selectedAccountId)?.currency ?? "PEN";
-  const currencySymbol = selectedCurrency === "USD" ? "$" : selectedCurrency === "PEN" ? "S/" : selectedCurrency;
+  const currencySymbol = simboloDeMoneda(selectedCurrency);
 
   /* Lo que falta por repartir, en vivo. El único error posible del reparto es
      que no sume el total, y sin esto sólo se descubre al guardar. */
@@ -655,7 +655,7 @@ export function TransactionDialog({ open, categories, categoryGroups, accounts, 
             <div className={`field ${errors.installments ? "is-error" : ""}`}>
               <span>Interés total <small>opcional</small></span>
               <span className="input-affix">
-                <b>{selectedCurrency === "USD" ? "$" : "S/"}</b>
+                <b>{simboloDeMoneda(selectedCurrency)}</b>
                 <input
                   inputMode="decimal"
                   value={installmentInterest}
