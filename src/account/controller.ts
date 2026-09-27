@@ -18,6 +18,7 @@ import { store } from "../state/useStore";
 import { mergeRegistries } from "../sync/merge";
 import type { ProfileDocument, Registry } from "../data/model";
 import { deviceOwnerId } from "../data/ownership";
+import { CLAVE_DUENO, CambiosSinSubir, borrarDatosLocales, esDeOtraCuenta } from "./localWipe";
 import {
   acceptInvitation, cancelInvitation, changePassword as cambiarClaveEnElServidor, deleteAccount as borrarCuentaEnElServidor, listInvitations, clearSession, revokeOtherSessions as cerrarOtrasEnElServidor, createInvitation, ensureSharedProfiles, fetchRemote, leaveHouse, loadSession, loginAccount, logoutAccount, removeHouseMember,
   mensajeParaLaPersona, mergeRemoteIntoLocal, pushRemote, reconcileHouses, registerAccount, resendVerification, saveSession, translateSharedIn, verifyEmail,
@@ -25,6 +26,10 @@ import {
 } from "./session";
 
 const RETARDO_SUBIDA = 4_000;
+
+/** Tras borrar lo local, el libro sigue en memoria: se recarga para arrancar
+ *  de cero (y, si hay sesión, bajar lo de la cuenta). */
+const recargar = () => { window.location.reload(); };
 
 export type AccountPhase = "anonymous" | "working" | "ready" | "offline" | "error";
 
@@ -106,6 +111,15 @@ class AccountController {
 
   /** Estrena una sesión: guardar, escuchar, y ponerse al día. */
   async adoptar(sesion: AccountSession): Promise<void> {
+    /* Si el libro de este aparato lo llenó OTRA cuenta (un cierre que no llegó
+       a borrarlo), no se funde con ésta ni se sube como suyo: se borra, se
+       guarda la sesión nueva y se arranca de cero, que baja lo de la cuenta. */
+    if (esDeOtraCuenta(sesion.email)) {
+      saveSession(sesion);
+      await borrarDatosLocales({ conservarSesion: true });
+      recargar();
+      return;
+    }
     this.session = sesion;
     this.ultimaSubida = "";
     saveSession(sesion);
@@ -114,7 +128,6 @@ class AccountController {
     await this.syncNow();
   }
 
-  /** Cambia la contraseña y se queda con la sesión nueva que devuelve. */
   /** Las invitaciones que esta cuenta mandó y siguen vivas. */
   async pendingInvitations(): Promise<InvitacionPendiente[]> {
     const sesion = this.session;
@@ -152,6 +165,7 @@ class AccountController {
     await cerrarOtrasEnElServidor(sesion.token);
   }
 
+  /** Cambia la contraseña y se queda con la sesión nueva que devuelve. */
   async changePassword(current: string, password: string): Promise<void> {
     const sesion = this.session;
     if (!sesion) throw new Error("Primero entra a tu cuenta.");
@@ -205,13 +219,16 @@ class AccountController {
     this.emit({ phase: "error", message: mensaje });
   }
 
-  /** Borrar la cuenta. Después se sale sin subir nada: ya no hay a dónde. */
+  /** Borrar la cuenta. Después se sale sin subir nada —ya no hay a dónde— y
+   *  se borra también lo que quedaba en este aparato. */
   async deleteAccount(password: string): Promise<void> {
     const sesion = this.session;
     if (!sesion) throw new Error("Primero entra a tu cuenta.");
     if (this.temporizador) { clearTimeout(this.temporizador); this.temporizador = undefined; }
     await borrarCuentaEnElServidor(sesion.token, password);
     this.soltarSesion();
+    await borrarDatosLocales();
+    recargar();
   }
 
   /** Soltar la sesión en este aparato, sin hablar con el servidor. */
@@ -223,22 +240,25 @@ class AccountController {
     this.emit({ phase: "anonymous", email: undefined, message: undefined, lastSyncedAt: undefined, houses: undefined });
   }
 
-  async logout(): Promise<void> {
+  /** Cerrar sesión: sube lo pendiente y, si subió, borra lo de esta cuenta
+   *  en este aparato (Gonzalo: «estoy de acuerdo con tu propuesta de borrar
+   *  al salir»). Si no pudo subir —sin red, un error— NO borra y lo dice con
+   *  `CambiosSinSubir`; `force` borra igual. */
+  async logout({ force = false }: { force?: boolean } = {}): Promise<void> {
     const sesion = this.session;
-    /* Lo pendiente sube ANTES de soltar la sesión. La subida va con retardo
-       para no mandar una petición por tecla; cerrar sesión dentro de esa
-       ventana tiraba el cambio a la basura sin decir nada, y es exactamente
-       lo que pasó al renombrar un perfil y salir enseguida. Si la red falla,
-       se sale igual: quedarse dentro por no poder subir sería peor. */
-    if (sesion && this.temporizador) {
-      clearTimeout(this.temporizador);
-      this.temporizador = undefined;
+    if (sesion) {
+      if (this.temporizador) { clearTimeout(this.temporizador); this.temporizador = undefined; }
+      // Una corrida en vuelo pudo empezar antes del último cambio: se espera y se corre otra.
+      await this.enVuelo?.catch(() => {});
       await this.syncNow().catch(() => {});
+      if (!force && this.snapshot.phase !== "ready") throw new CambiosSinSubir();
     }
     this.soltarSesion();
+    await borrarDatosLocales();
     // Se avisa al servidor después de soltar la sesión local: si la red falla,
     // aquí ya estás fuera, que es lo que pediste.
     if (sesion) await logoutAccount(sesion.token).catch(() => {});
+    recargar();
   }
 
   private escuchar(): void {
@@ -332,6 +352,8 @@ class AccountController {
         this.ultimaSubida = huella;
       }
 
+      // El libro de este aparato es ahora de esta cuenta (ver `esDeOtraCuenta`).
+      localStorage.setItem(CLAVE_DUENO, sesion.email.trim().toLowerCase());
       this.emit({ phase: "ready", message: "Tus datos están al día.", lastSyncedAt: Date.now() });
     } catch (error) {
       const mensaje = mensajeParaLaPersona(error, "No se pudo sincronizar. Vuelve a intentarlo en un momento.");
@@ -349,3 +371,11 @@ class AccountController {
 }
 
 export const account = new AccountController();
+
+/* Otra pestaña cerró sesión (y borró el libro): ésta todavía lo tiene en
+   memoria y lo volvería a escribir con su próxima acción. Se recarga. */
+if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
+  window.addEventListener("storage", (evento) => {
+    if (evento.key === "flowtracker.v3.account" && evento.newValue === null && account.getSnapshot().phase !== "anonymous") recargar();
+  });
+}

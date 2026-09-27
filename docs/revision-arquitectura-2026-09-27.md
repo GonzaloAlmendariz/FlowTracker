@@ -59,7 +59,7 @@ Confianza de cada hallazgo:
 - **M1. Sin control de concurrencia en `putDocument` [E/L].** El comentario «se guarda si es más nuevo» es falso: se probó que `updatedAt:1` pisa a `updatedAt:9999`. **Arreglo:** CAS con `baseRevision`, 409 y reintento.
 - **M2. Todo en un solo POST de ≤ 1 MiB [L].** Unos 3–4k movimientos entre todos los perfiles y la cuenta deja de subir (413). **Arreglo:** un POST por documento, y sólo de los que cambiaron.
 - **M3. Registro sin validar [E].** ✅ arreglado en S7 (`git log --grep S7:`). Un miembro sube `registry:{profiles:"x"}` y el `GET /data` del dueño devuelve 500 para siempre.
-- **M4. Logout deja los datos locales y la siguiente cuenta los hereda [L].** `mergeRegistries` con `cuentaVacia`/`mismoAparato` conserva los perfiles locales y `pushRemote` los sube: el libro de A termina en la cuenta de B.
+- **M4. Logout deja los datos locales y la siguiente cuenta los hereda [L].** ✅ arreglado en E3 (`git log --grep E3:`): cerrar sesión borra lo local (decisión de Gonzalo). `mergeRegistries` con `cuentaVacia`/`mismoAparato` conserva los perfiles locales y `pushRemote` los sube: el libro de A termina en la cuenta de B.
 - **M5. Se puede saber quién tiene cuenta [E].** ✅ arreglado en S8 (`git log --grep S8:`).
   - El alta responde 201 si el correo es nuevo y 200 si ya existe.
   - `/reset` devuelve 502 sólo cuando la cuenta existe.
@@ -131,7 +131,7 @@ Confianza de cada hallazgo:
 - **A2. La sync de cuenta vacía la pila de deshacer [E].** Con registro remoto nunca se toma el atajo «idéntico», y `adoptRemoteDocument` hace `undoStack = []` (perfil no activo) o empuja una entrada vacía (perfil activo).
 - **A3. Deshacer es restaurar una foto [E].** Un alta deshecha vuelve desde el remoto (no hay lápida); una edición o un borrado deshechos pierden por LWW. Lo mismo pasa con `replaceActive` y `restoreEverything`. **Arreglo:** operaciones inversas con `updatedAt = now()`.
 - **A4. ⌘Z sobre un acto de la casa deshace sólo un libro [E].** `addHouseholdAdvance`, `addContribution`, `addHouseholdSettlement` y `declareOpeningInstallmentsForHousehold` no pasan `undoCompanion`. Rompe la identidad de ADR-0009.
-- **A5. Entrar con otra cuenta sube el libro local a esa cuenta [L].** Es el mismo fallo que §2 M4.
+- **A5. Entrar con otra cuenta sube el libro local a esa cuenta [L].** ✅ arreglado en E3 (`git log --grep E3:`): cerrar sesión borra lo local (decisión de Gonzalo). Es el mismo fallo que §2 M4.
 
 ### Medio-alto
 - **A6. Varias pestañas pierden escrituras [E].**
