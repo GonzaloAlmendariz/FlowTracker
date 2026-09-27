@@ -10,11 +10,13 @@ import {
 } from "../../collaboration/crypto";
 import { base64UrlToBytes, bytesToBase64Url, randomBase64Url } from "../../collaboration/encoding";
 import type { CollaborationDirectory, EncryptedWorkspaceEvent, VerifiedWorkspaceEvent } from "../../collaboration/model";
-import { CloudflareD1Transport, RelayHttpError } from "../../collaboration/cloudflareTransport";
+import { CloudflareD1Transport, RelayHttpError, fetchRecoveryVault } from "../../collaboration/cloudflareTransport";
 import type { RemoteCommit, SyncReplicaPersistence, SyncReplicaState } from "../../collaboration/syncEngine";
 import { CollaborationSyncEngine } from "../../collaboration/syncEngine";
 import { mensajeAlDia, motivoDeRechazo } from "../pushOutcome";
 import { conCerrojo, encolarEncadenado, posicionEnCadena } from "../chain";
+import { openRecoveryVault, recoveryLookupId, sealRecoveryVault } from "../recovery";
+import { aplicarRestauracion, type InstantaneaRemota } from "./restore";
 import type { Profile, ProfileDocument } from "../../data/model";
 import { mergeDocuments } from "../merge";
 import { store } from "../../state/useStore";
@@ -147,7 +149,7 @@ class PersonalReplicaPersistence implements SyncReplicaPersistence {
         cursor: commit.cursor,
         checkpoint: commit.checkpoint,
         retry: commit.retry,
-        hydrated: record.hydrated || (this.config.role === "phone-capture" && applied.changed),
+        hydrated: record.hydrated || ((this.config.role === "phone-capture" || record.restoring === true) && applied.changed),
         lastQueuedUpdatedAt: applied.changed && !hadUnqueuedLocalChange
           ? Math.max(record.lastQueuedUpdatedAt, afterDocumentUpdatedAt)
           : record.lastQueuedUpdatedAt
@@ -369,17 +371,84 @@ export class PersonalSyncController {
         if (!provisioningSecret.trim()) throw new Error("Ingresa el código de activación avanzada.");
         await transport.provision(hashes, provisioningSecret.trim());
       }
+      /* El sobre también en el relay (Y6): perder esta laptop ya no es perder el
+         sobre. Va cerrado con el código; el relay no lo puede abrir. Si el
+         relay no lo acepta, la activación sigue y se dice. */
+      let respaldoEnServidor = true;
+      try {
+        const vault = await sealRecoveryVault(recoveryCode, rawWorkspaceKey, {
+          protocol: 1,
+          relayUrl,
+          logicalProfileId: document.profileId,
+          profileName: profile.name,
+          personId,
+          deviceId: desktopDeviceId,
+          capabilities,
+          signingPrivateJwk: desktopKeys.privateJwk,
+          signingPublicJwks,
+          directory,
+          deviceRoles
+        });
+        await transport.depositRecoveryVault(await recoveryLookupId(recoveryCode), vault);
+      } catch {
+        respaldoEnServidor = false;
+      }
       await savePersonalConfig(config);
       await savePersonalReplica(emptyReplica(config, true));
       await this.queueCurrentDocument(config, true);
       await this.runSync(config);
       this.setupInProgress = false;
-      await this.refresh("ready", "Sincronización móvil activada.");
+      await this.refresh("ready", respaldoEnServidor
+        ? "Sincronización móvil activada."
+        : "Sincronización móvil activada, pero el respaldo del código no se pudo dejar en el servidor: guarda el código igual.");
       return recoveryCode;
     } catch (error) {
       this.setupInProgress = false;
       throw error;
     }
+  }
+
+  /** Vuelve a ser el escritorio en un aparato nuevo, sólo con el código (Y6).
+   *
+   *  Pide la bóveda al relay por el hash del código, la abre, crea un perfil
+   *  local para el libro y baja todo: los eventos del escritorio perdido son
+   *  ahora los de este aparato, y la cadena sigue tras el último. */
+  async restoreWithCode(code: string, relayInput = ""): Promise<void> {
+    if (await loadPersonalConfig()) throw new Error("Este aparato ya tiene una sincronización activa. Desactívala antes de restaurar.");
+    const relayUrl = safeRelayUrl(relayInput);
+    await this.refresh("pairing", "Buscando tu respaldo…");
+    try {
+      const hallado = await fetchRecoveryVault(relayUrl, await recoveryLookupId(code));
+      if (!hallado) throw new Error("No hay un respaldo para ese código en este servidor. Revisa que esté completo.");
+      const { rawWorkspaceKey, bundle } = await openRecoveryVault(hallado.vault, code);
+      const perfil = store.createProfile(bundle.profileName, "personal");
+      if (!perfil) throw new Error(store.getSnapshot().notice?.message ?? "No se pudo crear el perfil para el libro restaurado.");
+      store.switchProfile(perfil.id);
+      const config: PersonalSyncConfig = {
+        id: "active",
+        protocol: 1,
+        relayUrl,
+        logicalProfileId: bundle.logicalProfileId,
+        localProfileId: perfil.id,
+        profileName: bundle.profileName,
+        personId: bundle.personId,
+        deviceId: bundle.deviceId,
+        role: "desktop",
+        capabilities: bundle.capabilities,
+        workspaceKey: await importWorkspaceKey(rawWorkspaceKey),
+        signingPrivateKey: await importSigningPrivateKey(bundle.signingPrivateJwk),
+        signingPublicJwks: bundle.signingPublicJwks,
+        directory: bundle.directory,
+        deviceRoles: bundle.deviceRoles as Record<string, PersonalDeviceRole>,
+        recoveryEnvelope: await createRecoveryEnvelope(rawWorkspaceKey, code.trim(), bundle.capabilities.workspaceId, bundle.capabilities.currentKeyVersion)
+      };
+      await savePersonalConfig(config);
+      await savePersonalReplica({ ...emptyReplica(config, false), restoring: true });
+    } catch (error) {
+      await this.refresh("error", error instanceof Error ? error.message : "No se pudo restaurar.");
+      throw error;
+    }
+    await this.syncNow();
   }
 
   async acceptPairingHash(hash = window.location.hash): Promise<boolean> {
@@ -440,6 +509,9 @@ export class PersonalSyncController {
     await this.refresh("syncing", "Sincronizando cambios cifrados…");
     try {
       await this.runSync(config);
+      /* La restauración termina cuando el motor se puso al día: desde aquí el
+         escritorio vuelve al camino normal y encadena tras su último evento. */
+      if (replica.restoring) await updatePersonalReplica(config.capabilities.workspaceId, (record) => ({ ...record, restoring: false, hydrated: true }));
       replica = await loadPersonalReplica(config.capabilities.workspaceId);
       if (config.role === "phone-capture" && replica?.hydrated && replica.nextDeviceSequence === 1) {
         await this.queueCurrentDocument(config, true);
@@ -457,7 +529,7 @@ export class PersonalSyncController {
   private async queueCurrentDocument(config: PersonalSyncConfig, force = false): Promise<void> {
     const current = store.getSnapshot();
     const activeProfile = current.registry.profiles.find((profile) => profile.id === current.registry.activeProfileId);
-    if (config.role === "desktop" && current.document.profileId !== config.logicalProfileId) {
+    if (config.role === "desktop" && current.document.profileId !== (config.localProfileId ?? config.logicalProfileId)) {
       throw new Error(`Abre el perfil ${config.profileName} para sincronizarlo.`);
     }
     if (activeProfile?.kind === "shared") throw new Error("La captura móvil no sincroniza perfiles compartidos.");
@@ -473,6 +545,8 @@ export class PersonalSyncController {
       },
       posicion: (replica) => posicionEnCadena(replica, config.deviceId),
       preparar: async (replica, posicion) => {
+        // Restaurando: lo de este aparato todavía es el perfil vacío; subirlo no.
+        if (replica.restoring) return null;
         if (!force && updatedAt <= replica.lastQueuedUpdatedAt) return null;
         const stamp = tickStamp(replica.clock, Date.now());
         const eventId = randomBase64Url(24);
@@ -543,6 +617,19 @@ export class PersonalSyncController {
     /* El esquema (zod) llega con el primer lote remoto, no con la app: validar lo
        que viene de otro aparato es su único uso aquí. */
     const { isValidDocumentShape } = await import("../../data/schema");
+    const alEntrar = await loadPersonalReplica(config.capabilities.workspaceId);
+    if (config.role === "desktop" && alEntrar?.restoring) {
+      const lote: InstantaneaRemota[] = [];
+      for (const event of events) {
+        if (event.type !== "entity.amend") continue;
+        const role = event.deviceId === config.deviceId ? "desktop" : config.deviceRoles[event.deviceId];
+        const payload = event.payload as Partial<PersonalSnapshotPayload>;
+        if (!role || payload.protocol !== 1 || payload.profileId !== config.logicalProfileId || !isValidDocumentShape(payload.document)) continue;
+        if (role === "phone-capture") sawPhone = true;
+        lote.push({ deviceId: event.deviceId, role, stamp: event.stamp, document: payload.document as ProfileDocument });
+      }
+      return { changed: aplicarRestauracion(store, lote, alEntrar.hydrated), sawPhone };
+    }
     for (const event of events) {
       if (event.deviceId === config.deviceId || event.type !== "entity.amend") continue;
       const role = config.deviceRoles[event.deviceId];

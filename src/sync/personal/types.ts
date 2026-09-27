@@ -49,6 +49,9 @@ export interface PersonalSyncConfig {
   recoveryEnvelope?: RecoveryEnvelope;
   /** Retained only until the first signed phone event proves that pairing completed. */
   pairingBundle?: string;
+  /** Un escritorio restaurado con el código vive en un perfil local nuevo, cuyo id
+   *  no es el lógico del espacio (Y6). Sin él, manda `logicalProfileId`. */
+  localProfileId?: string;
 }
 
 export interface PersonalReplicaRecord {
@@ -65,6 +68,9 @@ export interface PersonalReplicaRecord {
   lastQueuedUpdatedAt: number;
   hydrated: boolean;
   lastSyncedAt?: number;
+  /** Mientras se restaura con el código: se aplican también los eventos propios
+   *  (los del escritorio perdido) y no se encola nada hasta ponerse al día (Y6). */
+  restoring?: boolean;
 }
 
 export type PersonalSyncPhase = "disabled" | "pairing" | "ready" | "syncing" | "offline" | "error";
