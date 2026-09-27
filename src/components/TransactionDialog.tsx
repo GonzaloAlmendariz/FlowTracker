@@ -1,8 +1,9 @@
 import { useEffect, useId, useRef, useState } from "react";
+import { InlineDeleteConfirmation } from "./InlineDeleteConfirmation";
 import { loadSession } from "../account/session";
 import { IconClose, IconConfirmed, IconDelete, IconInflow, IconOutflow } from "../visual-kit/icons";
 import { todayISO } from "../data/dates";
-import { INCOME_KIND_OPTIONS, aportanteValido, filaDeReparto, type FilaDeReparto, isExtraordinaryKind, type DisplayCategory, type DisplayCategoryGroup, type DisplayTx, type LedgerOption, type MovementForm } from "../state/display";
+import { INCOME_KIND_OPTIONS, aportanteValido, filaDeReparto, hayAlgoEscrito, type FilaDeReparto, isExtraordinaryKind, type DisplayCategory, type DisplayCategoryGroup, type DisplayTx, type LedgerOption, type MovementForm } from "../state/display";
 import type { IncomeKind, PaymentMedium } from "../data/model";
 import { Select, type SelectGroup } from "./Select";
 import { AttachmentField } from "./AttachmentField";
@@ -88,7 +89,8 @@ const UNGROUPED_CATEGORY_GROUP_ID = "__ungrouped";
 const INSTALLMENT_CHOICES = [2, 3, 6, 9, 12, 18, 24, 36] as const;
 export function TransactionDialog({ open, categories, categoryGroups, accounts, cards, instruments, household, startForHousehold, paidByMember, receivableNames = [], householdCategories, householdCategoryGroups, onCreateCategory, onCreateSource, suggestCategory, groupPulse, usdRate, profileId, onAttachPending, initialType, initialMovement, onClose, onDelete, onSubmit, houseMembers, onSubmitContribution }: TransactionDialogProps) {
   const [confirmingDelete, setConfirmingDelete] = useState(false);
-  useEffect(() => { if (!open) setConfirmingDelete(false); }, [open]);
+  const [confirmandoDescartar, setConfirmandoDescartar] = useState(false);
+  useEffect(() => { if (!open) { setConfirmingDelete(false); setConfirmandoDescartar(false); } }, [open]);
   const members = household?.members ?? [];
   const titleId = useId();
   /* El alta en línea: un campo que aparece donde estaba el botón, crea y deja
@@ -535,7 +537,12 @@ export function TransactionDialog({ open, categories, categoryGroups, accounts, 
   };
 
   return (
-    <div className="dialog-backdrop" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
+    <div className="dialog-backdrop" onMouseDown={(event) => {
+      if (event.target !== event.currentTarget) return;
+      /* U8.9: rozar fuera con algo escrito ya no lo descarta: se pregunta. */
+      if (hayAlgoEscrito(initialMovement, { description, amount })) setConfirmandoDescartar(true);
+      else onClose();
+    }}>
       <section className="movement-dialog" role="dialog" aria-modal="true" aria-labelledby={titleId}>
         <header className="dialog-header">
           <div>
@@ -546,6 +553,17 @@ export function TransactionDialog({ open, categories, categoryGroups, accounts, 
         </header>
         <form ref={formRef} className="dialog-form" onSubmit={submit} noValidate>
           <div className="dialog-body">
+          {/* U8.9: arriba del cuerpo, que es lo que se desplaza: fuera de él quedaba recortada. */}
+          {confirmandoDescartar && (
+            <InlineDeleteConfirmation
+              ariaLabel="Confirmar descartar lo escrito"
+              title="¿Descartar lo escrito?"
+              detail="Tocaste fuera del formulario. Si lo descartas, no se guarda nada."
+              confirmLabel="Descartar"
+              onCancel={() => setConfirmandoDescartar(false)}
+              onConfirm={() => { setConfirmandoDescartar(false); onClose(); }}
+            />
+          )}
           <div className="movement-switch" role="radiogroup" aria-label="Tipo de movimiento">
             <button ref={(node) => { movementTypeRefs.current[0] = node; }} type="button" role="radio" tabIndex={type === "income" ? 0 : -1} className={type === "income" ? "selected" : ""} onClick={() => switchType("income")} onKeyDown={(event) => handleMovementTypeKeyDown(event, 0)} aria-checked={type === "income"}><IconInflow /> {houseMembers?.length && onSubmitContribution && !initialMovement ? "Aporte" : "Ingreso"}</button>
             <button ref={(node) => { movementTypeRefs.current[1] = node; }} type="button" role="radio" tabIndex={type === "expense" ? 0 : -1} className={type === "expense" ? "selected expense" : ""} onClick={() => switchType("expense")} onKeyDown={(event) => handleMovementTypeKeyDown(event, 1)} aria-checked={type === "expense"}><IconOutflow /> Gasto</button>

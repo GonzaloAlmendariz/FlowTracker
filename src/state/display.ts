@@ -639,3 +639,10 @@ export const mesTrasCambioDeDia = (monthKey: string, diaAnterior: number, diaNue
 let siguienteFila = 0;
 export interface FilaDeReparto { key: string; categoryId: string; amount: string }
 export const filaDeReparto = (categoryId: string, amount: string): FilaDeReparto => ({ key: `reparto-${siguienteFila++}`, categoryId, amount });
+
+/* U8.9: si el diálogo tiene algo escrito que cerrar perdería. Un movimiento
+   nuevo, con descripción o monto; una edición, si cambió alguno de los dos. */
+export const hayAlgoEscrito = (inicial: { description?: string; amount?: number } | null | undefined, actual: { description: string; amount: string }): boolean => {
+  if (!inicial) return actual.description.trim() !== "" || actual.amount.trim() !== "";
+  return actual.description.trim() !== (inicial.description ?? "").trim() || actual.amount.trim() !== (inicial.amount != null ? String(inicial.amount) : "");
+};
