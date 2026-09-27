@@ -112,6 +112,9 @@
   --kit-layer-kit-toolbar: 40;
   --kit-layer-month-popover: 70;
   --kit-layer-mobile-navigation: 80;
+  /* U3: la hoja lateral va DEBAJO del diálogo. Compartían --kit-layer-dialog y,
+     portada después, la hoja tapaba el diálogo que se abría desde ella. */
+  --kit-layer-sheet: 85;
   --kit-layer-command-scrim: 90;
   --kit-layer-command-panel: 91;
   --kit-layer-dialog: 100;
@@ -5532,7 +5535,7 @@ html[data-text-zoom="high"] .dialog-actions > span { grid-column: 1; }
 .debt-band-parts strong { font: 620 var(--text-note) var(--font-display); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 
 /* Detalle — §V3.17.5. El cuerpo es el ÚNICO scroller. */
-.detail-layer { position: fixed; inset: 0; z-index: var(--kit-layer-dialog); }
+.detail-layer { position: fixed; inset: 0; z-index: var(--kit-layer-sheet); }
 .detail-scrim { position: absolute; inset: 0; background: color-mix(in srgb, var(--color-ink-primary) 26%, transparent); }
 .detail-sheet { position: absolute; top: 0; right: 0; bottom: 0; width: min(100%, var(--kit-detail-panel-width)); display: grid; grid-template-rows: auto minmax(0, 1fr); background: var(--color-surface-canvas); box-shadow: var(--shadow-high); }
 .detail-head { min-height: var(--kit-chrome-height); display: grid; grid-template-columns: var(--kit-touch-target) minmax(0, 1fr) auto; align-items: center; gap: var(--space-2); padding: 0 var(--space-4) 0 var(--space-2); border-bottom: 1px solid var(--color-line-subtle); }
