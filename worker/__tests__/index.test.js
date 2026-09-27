@@ -40,3 +40,19 @@ describe("worker security headers", () => {
     for (const name of Object.keys(SECURITY_HEADERS)) expect(response.headers.get(name)).toBe(SECURITY_HEADERS[name]);
   });
 });
+
+describe("worker scheduled cleanup", () => {
+  it("purga lo vencido de la base en cada disparo programado", async () => {
+    const statements = [];
+    const db = {
+      prepare: (sql) => ({ bind: (...args) => { statements.push({ sql, args }); return { sql, args }; } }),
+      batch: vi.fn(async () => [])
+    };
+    const esperas = [];
+    await worker.scheduled({ scheduledTime: 100 * 86_400_000 }, { SYNC_DB: db }, { waitUntil: (p) => esperas.push(p) });
+    await Promise.all(esperas);
+
+    expect(db.batch).toHaveBeenCalledTimes(1);
+    expect(statements.some((s) => /DELETE FROM account_sessions/.test(s.sql))).toBe(true);
+  });
+});

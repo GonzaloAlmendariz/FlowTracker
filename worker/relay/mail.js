@@ -44,8 +44,12 @@ export async function sendEmail(env, { to, subject, text, html }) {
     body: JSON.stringify({ from: env.MAIL_FROM, to: [to], subject, text, ...(html ? { html } : {}) })
   });
   if (!response.ok) {
+    /* El detalle del proveedor va sólo al registro del servidor: puede
+       nombrar claves, dominios o cuentas internas, y el mensaje de este error
+       llega a la pantalla de quien invita. */
     const detalle = await response.text().catch(() => "");
-    throw Object.assign(new Error(`El servicio de correo rechazó el envío (${response.status}). ${detalle}`.trim()), { status: 502, code: "mail-failed" });
+    console.error("mail-failed", response.status, detalle.slice(0, 500));
+    throw Object.assign(new Error(`El servicio de correo rechazó el envío (${response.status}).`), { status: 502, code: "mail-failed" });
   }
 }
 

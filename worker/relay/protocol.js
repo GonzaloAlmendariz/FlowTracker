@@ -31,7 +31,14 @@ async function authorize(request, store, workspaceId, kind) {
   return workspace;
 }
 
-const parseRoute = (pathname) => pathname.slice(SYNC_BASE_PATH.length).split("/").filter(Boolean).map(decodeURIComponent);
+const parseRoute = (pathname) => pathname.slice(SYNC_BASE_PATH.length).split("/").filter(Boolean).map((parte) => {
+  try {
+    return decodeURIComponent(parte);
+  } catch {
+    // Un escape roto es una ruta que no existe, no un fallo interno.
+    throw requestError(400, "invalid-path", "Ruta inválida.");
+  }
+});
 const positiveInt = (value, fallback, max) => {
   if (value == null || value === "") return fallback;
   const parsed = Number(value);

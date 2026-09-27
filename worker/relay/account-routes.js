@@ -312,6 +312,8 @@ const RESET_ESPERA_MS = 60_000;
 async function mandarReposicion(request, env, store, cuenta, enviar, body) {
   const ultimo = await store.latestResetAt(cuenta.accountId);
   if (ultimo != null && ahora() - ultimo < RESET_ESPERA_MS) return;
+  // Un enlace nuevo apaga los anteriores: una llave viva de más no sirve a nadie.
+  await store.invalidateResetsOf(cuenta.accountId, ahora());
   const reset = await newReset(ahora());
   await store.createReset(cuenta.accountId, reset);
   await enviar(env, { to: cuenta.email, link: `${origenDeEnlaces(request, env, body)}/#cuenta/nueva-clave/${reset.token}` });
@@ -342,6 +344,10 @@ async function cambiarClave(request, env, store) {
   if (!reset) throw fallo(400, "invalid-token", "Ese enlace ya se usó o venció. Pide otro.");
 
   await store.setPassword(reset.accountId, await derivePassword(body.password), ahora());
+  await store.invalidateResetsOf(reset.accountId, ahora());
+  // El enlace llegó a su buzón: el correo queda confirmado.
+  const antes = await store.accountById(reset.accountId);
+  if (antes && !antes.emailVerifiedAt) await store.markVerified(reset.accountId, ahora());
   // Quien tuviera sesión con la contraseña vieja se cae: es el sentido de cambiarla.
   await store.deleteSessionsOf(reset.accountId);
   const cuenta = await store.accountById(reset.accountId);
@@ -512,6 +518,8 @@ async function cambiarClaveDesdeDentro(request, env, store) {
     throw fallo(401, "invalid-credentials", "La contraseña actual no coincide.");
   }
   await store.setPassword(sesion.accountId, await derivePassword(body.password), ahora());
+  // Los enlaces de reposición pendientes se pidieron para la contraseña de antes.
+  await store.invalidateResetsOf(sesion.accountId, ahora());
   await store.deleteSessionsOf(sesion.accountId);
   const nueva = await newSession(ahora());
   await store.createSession(sesion.accountId, nueva);

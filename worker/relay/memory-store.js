@@ -143,6 +143,18 @@ Object.assign(MemoryRelayStore.prototype, {
     for (const [hash, s] of this.sesiones()) if (s.accountId === accountId) this.sesiones().delete(hash);
   },
   async createReset(accountId, reset) { this.reposiciones().set(reset.tokenHash, { accountId, createdAt: reset.createdAt, expiresAt: reset.expiresAt, usedAt: null }); },
+  async purgeExpired(now) {
+    const semana = now - 7 * 86_400_000;
+    const fuera = new Set([...this.cuentas().values()].filter((c) => !c.emailVerifiedAt && c.createdAt < semana).map((c) => c.accountId));
+    for (const id of fuera) { this.cuentas().delete(id); this.verificaciones().delete(id); }
+    for (const [k, v] of this.verificaciones()) if (v.expiresAt <= now) this.verificaciones().delete(k);
+    for (const [k, s] of this.sesiones()) if (s.expiresAt <= now || fuera.has(s.accountId)) this.sesiones().delete(k);
+    for (const [k, r] of this.reposiciones()) if (r.expiresAt <= now || r.usedAt || fuera.has(r.accountId)) this.reposiciones().delete(k);
+    for (const [k, i] of this.invitaciones()) if (i.expiresAt <= now - 30 * 86_400_000) this.invitaciones().delete(k);
+  },
+  async invalidateResetsOf(accountId, now) {
+    for (const r of this.reposiciones().values()) if (r.accountId === accountId && !r.usedAt) r.usedAt = now;
+  },
   async latestResetAt(accountId) {
     let ultimo = null;
     for (const r of this.reposiciones().values()) if (r.accountId === accountId && (ultimo == null || r.createdAt > ultimo)) ultimo = r.createdAt;
