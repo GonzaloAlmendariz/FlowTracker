@@ -224,7 +224,7 @@ Confianza de cada hallazgo:
 ## 6. UI (`src/components/`, `src/routes/`, `App.tsx`)
 
 ### Alto
-- **Editar un movimiento de una cuenta archivada o una tarjeta retirada lo cambia de cuenta [L]** (`TransactionDialog.tsx:153-154` cae a `accounts[0]` o `cards[0]`).
+- **Editar un movimiento de una cuenta archivada o una tarjeta retirada lo cambia de cuenta [L]** (`TransactionDialog.tsx:153-154` cae a `accounts[0]` o `cards[0]`). ✅ (U1) Dos mitades: el diálogo no tenía la opción (`accountOptions`/`cardOptions` ahora incluyen la del movimiento editado, marcada «(archivada)»/«(retirada)») y el store tampoco dejaba guardarla (`validateMovement` con `preservedIds`: lo que el movimiento ya usaba sigue valiendo; cambiar a otro archivado, no).
 - **Movimientos de una categoría archivada se muestran con otra [L]** (`TransactionList.tsx:103` usa `categories.at(-1)!`).
 - **El diálogo de edición se abre detrás de la hoja lateral [L].** Tienen el mismo `z-index` y la hoja está portada después. Escape cierra la capa de abajo. No se verificó en navegador.
 - **Rendimiento [E].** `AccountsView` recalcula `accountActivityViews` (~80 ms con 4k movimientos) y otros selectores en cada tecla del formulario «Nueva cuenta».

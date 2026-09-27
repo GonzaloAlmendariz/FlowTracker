@@ -40,7 +40,28 @@ interface MovementValidationContext {
   allowHistoricalReferences?: boolean;
   /** Document-wide validation checks final aggregates instead of replaying current-funds guards. */
   enforceCurrentFunds?: boolean;
+  /** Al EDITAR: ids que el movimiento ya usaba. Si están archivados, siguen
+   *  valiendo para ESTE movimiento (U1); cambiar a otro archivado, no. */
+  preservedIds?: ReadonlySet<string>;
 }
+
+/* La vista de validación: lo archivado que el movimiento ya usaba cuenta como
+   vigente. Sin esto, editar un gasto de una cuenta archivada obligaba a
+   moverlo de cuenta: la única forma de guardarlo era cambiarla. */
+const conConservados = (doc: ProfileDocument, preservados?: ReadonlySet<string>): ProfileDocument => {
+  if (!preservados?.size) return doc;
+  const vigente = <T extends { id: string; archived?: boolean }>(item: T): T =>
+    item.archived && preservados.has(item.id) ? { ...item, archived: false } : item;
+  return {
+    ...doc,
+    accounts: doc.accounts.map(vigente),
+    creditCards: doc.creditCards.map(vigente),
+    categories: doc.categories.map(vigente),
+    incomeSources: doc.incomeSources.map(vigente),
+    savingsGoals: doc.savingsGoals.map(vigente),
+    loans: doc.loans?.map(vigente)
+  };
+};
 
 const ok: ValidationResult = { ok: true, errors: [] };
 const fail = (errors: string[]): ValidationResult => ({ ok: false, errors });
@@ -94,7 +115,8 @@ const refExists = (doc: ProfileDocument, ref: { kind: string; id: string; profil
 };
 
 // Validate a movement input against the current document. Errors are user-facing (es-PE).
-export function validateMovement(input: MovementInput, doc: ProfileDocument, context: MovementValidationContext = {}): ValidationResult {
+export function validateMovement(input: MovementInput, docEntero: ProfileDocument, context: MovementValidationContext = {}): ValidationResult {
+  const doc = conConservados(docEntero, context.preservedIds);
   const errors: string[] = [];
   const allowHistorical = context.allowHistoricalReferences === true;
   const referencedAccount = (id?: string) => allowHistorical ? doc.accounts.find((account) => account.id === id) : liveAccount(doc, id);
