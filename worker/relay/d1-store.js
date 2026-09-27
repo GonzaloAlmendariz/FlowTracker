@@ -311,6 +311,17 @@ Object.assign(D1RelayStore.prototype, {
     return row?.ultimo ?? null;
   },
 
+  async pendingInvitationsOf(ownerAccountId, now) {
+    const { results } = await this.db.prepare("SELECT * FROM account_invitations WHERE owner_account_id = ? AND used_at IS NULL AND expires_at > ? ORDER BY created_at DESC")
+      .bind(ownerAccountId, now).all();
+    return (results ?? []).map((row) => ({ ...invitationRow(row), tokenHash: row.token_hash, createdAt: row.created_at }));
+  },
+
+  async cancelInvitation(ownerAccountId, tokenHash) {
+    const r = await this.db.prepare("DELETE FROM account_invitations WHERE owner_account_id = ? AND token_hash = ?").bind(ownerAccountId, tokenHash).run();
+    return Number(r.meta?.changes ?? 0) > 0;
+  },
+
   async emailedInvitationsSince(ownerAccountId, since) {
     const row = await this.db.prepare("SELECT COUNT(*) AS n FROM account_invitations WHERE owner_account_id = ? AND invitee_email IS NOT NULL AND created_at >= ?")
       .bind(ownerAccountId, since).first();

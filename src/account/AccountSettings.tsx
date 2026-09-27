@@ -13,11 +13,11 @@
  * precio acordado a cambio de poder reponer una contraseña olvidada.
  */
 
-import { useCallback, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { store } from "../state/useStore";
 import { SectionHeading } from "../components/ProductPrimitives";
 import { account } from "./controller";
-import { mensajeParaLaPersona } from "./session";
+import { mensajeParaLaPersona, type InvitacionPendiente } from "./session";
 
 export function AccountSettings() {
   const estado = useSyncExternalStore(account.subscribe, account.getSnapshot, account.getSnapshot);
@@ -29,6 +29,11 @@ export function AccountSettings() {
   const [ocupado, setOcupado] = useState(false);
   /* Quitar a alguien o salir se confirma en un segundo toque: no se deshace. */
   const [confirmando, setConfirmando] = useState<string | null>(null);
+  const [invitaciones, setInvitaciones] = useState<InvitacionPendiente[]>([]);
+  const recargarInvitaciones = useCallback(() => {
+    account.pendingInvitations().then(setInvitaciones).catch(() => setInvitaciones([]));
+  }, []);
+  useEffect(() => { recargarInvitaciones(); }, [recargarInvitaciones, estado.lastSyncedAt]);
   const nombreDe = (id: string) => store.getSnapshot().registry.profiles.find((p) => p.id === id)?.name ?? "Espacio compartido";
 
   const hacer = useCallback(async (accion: () => Promise<void>) => {
@@ -131,6 +136,32 @@ export function AccountSettings() {
               )}
             </div>
           ))}
+        </div>
+      )}
+
+      {invitaciones.length > 0 && (
+        <div className="account-houses">
+          <h3>Invitaciones pendientes</h3>
+          <ul className="account-house">
+            {invitaciones.map((inv) => (
+              <li key={inv.id}>
+                <span>{inv.label} · {inv.inviteeEmail ?? inv.inviteeName ?? "por enlace"} · vence {new Date(inv.expiresAt).toLocaleDateString("es-PE")}</span>
+                {confirmando === `anular:${inv.id}` ? (
+                  <span className="panel-actions">
+                    <button className="button-secondary" type="button" disabled={ocupado} onClick={() => void hacer(async () => {
+                      await account.cancelInvitation(inv.id);
+                      setConfirmando(null);
+                      setAviso("Invitación anulada: ese enlace ya no sirve.");
+                      recargarInvitaciones();
+                    })}>Sí, anular</button>
+                    <button className="button-secondary" type="button" disabled={ocupado} onClick={() => setConfirmando(null)}>Cancelar</button>
+                  </span>
+                ) : (
+                  <button className="button-secondary" type="button" disabled={ocupado} onClick={() => setConfirmando(`anular:${inv.id}`)}>Anular</button>
+                )}
+              </li>
+            ))}
+          </ul>
         </div>
       )}
 

@@ -331,6 +331,16 @@ export const loginAccount = (email: string, password: string, remember = true) =
 
 export const logoutAccount = (token: string) => pedir<void>("/logout", { method: "POST" }, token);
 
+export interface InvitacionPendiente { id: string; profileId: string; label: string; inviteeEmail: string | null; inviteeName: string | null; createdAt: number; expiresAt: number }
+
+/** Las invitaciones que mandaste y siguen vivas. */
+export const listInvitations = (token: string) =>
+  pedir<{ invitations: InvitacionPendiente[] }>("/invitations", {}, token);
+
+/** Anular una invitación mandada: el enlace deja de servir. */
+export const cancelInvitation = (token: string, id: string) =>
+  pedir<{ ok: true }>(`/invitations/${encodeURIComponent(id)}`, { method: "DELETE" }, token);
+
 /** El dueño quita de su casa a quien entró por invitación (se nombra por su
  *  lugar en la casa, `HouseInfo.members[].id`). */
 export const removeHouseMember = (token: string, profileId: string, memberId: string) =>
