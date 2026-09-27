@@ -1,6 +1,7 @@
 // Restating the whole document in one currency. This is what lets Análisis answer
 // "¿cuánto gasté en total?" for someone who earns in soles but spends some in
 // dollars — without teaching 26 selectors about exchange rates.
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { balancesByCurrency, cardDebt, convertDocumentTo, netWorthByCurrency, totals } from "../selectors";
 import { account, card, emptyDoc, expense, income, ref, transfer } from "./helpers";
@@ -95,5 +96,60 @@ describe("convertDocumentTo", () => {
   it("leaves a single-currency document untouched", () => {
     const doc = emptyDoc({ preferences: prefs(3.7), accounts: [account("pen", "PEN", 100_000)] });
     expect(convertDocumentTo(doc, "PEN")).toBe(doc);
+  });
+});
+
+/* Campos de dinero que la conversión no tocaba (D8): quedaban en su moneda
+ * original dentro de un documento que ya dice ser de una sola. */
+describe("convertDocumentTo · todo campo de dinero", () => {
+  it("las cuotas de apertura en dólares siguen siendo deuda después de convertir", () => {
+    const doc = emptyDoc({
+      preferences: prefs(3.7),
+      accounts: [account("pen", "PEN", 100_000)],
+      creditCards: [card("visa", { currency: "PEN", currencies: ["PEN", "USD"], openingInstallments: [{ id: "lav", label: "Lavadora", currency: "USD", amountMinor: 10_000, count: 3, startMonth: "2026-10" }] } as never)]
+    });
+    const antes = netWorthByCurrency(doc, "2026-09-27");
+    const converted = convertDocumentTo(doc, "PEN")!;
+    expect(cardDebt(converted, "visa", "2026-09-27")).toBe(111_000);
+    expect(netWorthByCurrency(converted, "2026-09-27").PEN).toBe((antes.PEN ?? 0) - 111_000);
+  });
+
+  it("un gasto repartido entre categorías suma lo mismo que su total", () => {
+    const doc = emptyDoc({
+      preferences: prefs(3.7),
+      accounts: [account("pen", "PEN", 0), account("usd", "USD", 0)],
+      movements: [expense({ amountMinor: 10_001, date: "2026-07-02", accountId: "usd", splits: [{ categoryId: "a", amountMinor: 6_001 }, { categoryId: "b", amountMinor: 4_000 }] } as never)]
+    });
+    const m = convertDocumentTo(doc, "PEN")!.movements[0] as { amountMinor: number; splits: { amountMinor: number }[] };
+    expect(m.amountMinor).toBe(37_004);
+    expect(m.splits.reduce((sum, s) => sum + s.amountMinor, 0)).toBe(m.amountMinor);
+  });
+
+  it("los fijos, el bruto y la retención también se convierten", () => {
+    const doc = emptyDoc({
+      preferences: prefs(3.7),
+      accounts: [account("pen", "PEN", 0), account("usd", "USD", 0)],
+      recurringRules: [{ id: "r", label: "Hosting", type: "expense", amountMinor: 2_000, cadence: "monthly", dueDay: 5, startDate: "2026-01-01", paymentMethod: "debit", accountId: "usd", categoryId: "x", updatedAt: 0 }],
+      movements: [{ ...income({ amountMinor: 92_000, date: "2026-07-01", accountId: "usd", sourceId: "s" }), grossAmountMinor: 100_000, withholdingMinor: 8_000 }]
+    });
+    const converted = convertDocumentTo(doc, "PEN")!;
+    expect(converted.recurringRules[0].amountMinor).toBe(7_400);
+    expect(converted.movements[0]).toMatchObject({ amountMinor: 340_400, grossAmountMinor: 370_000, withholdingMinor: 29_600 });
+  });
+});
+
+/* Un campo de dinero nuevo en el modelo tiene que decidir qué hace la
+ * conversión con él: así fue como cuotas de apertura, repartos, fijos y bruto
+ * se quedaron fuera sin que nada fallara. Si esta prueba falla, añade el campo
+ * a `convertDocumentTo` (o a los exentos, diciendo por qué) y aquí. */
+describe("convertDocumentTo · ningún campo de dinero se escapa", () => {
+  const CONVERTIDOS = ["amountMinor", "amountToMinor", "creditLimitMinor", "grossAmountMinor", "installmentMinor", "interestMinor", "openingBalanceMinor", "openingDebtMinor", "targetAmountMinor", "valueMinor", "withholdingMinor"];
+  /* Exentos: se expresan en la moneda base del perfil o de la casa, que es la
+   * de destino de la vista combinada, o son formas antiguas que no se leen. */
+  const EXENTOS = ["budgetMinor", "capMinor", "creditLimitsMinor", "householdCuotaCapMinor", "monthlyExpenseBudgetMinor", "plannedMinor"];
+  it("cada *Minor del modelo está convertido o declarado exento", () => {
+    const fuente = readFileSync(new URL("../model.ts", import.meta.url), "utf8");
+    const campos = [...new Set([...fuente.matchAll(/\b([a-zA-Z]+Minor)\??:/g)].map((m) => m[1]))].sort();
+    expect(campos).toEqual([...CONVERTIDOS, ...EXENTOS].sort());
   });
 });
