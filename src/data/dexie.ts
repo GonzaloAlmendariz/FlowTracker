@@ -1,7 +1,8 @@
 // Durable IndexedDB mirror (C3 · Dexie). localStorage stays the SYNC source of truth the
 // store reads at boot; Dexie is an async durable mirror that (a) survives a localStorage
-// clear / private-mode reset, (b) lifts the ~5 MB localStorage ceiling as movement volume
-// grows, and (c) recovers data on next boot. This keeps the sync StorageAdapter contract
+// clear / private-mode reset and (b) recovers data on next boot. It does NOT lift the
+// ~5 MB localStorage ceiling: it mirrors only what localStorage already accepted, so a
+// write that hits the quota fails before it reaches Dexie (the store reports it). This keeps the sync StorageAdapter contract
 // intact — no async rewrite of the store — while genuinely adopting Dexie.
 
 import Dexie, { type Table } from "dexie";
