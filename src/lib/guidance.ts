@@ -26,6 +26,9 @@ export interface GuidanceItem {
   id: string;
   label: string;
   value: string; // formatted headline number
+  /** Si la lectura es un porcentaje, su número (0–100+): la barra lo usa en vez
+   *  de volver a leer el texto formateado (U8.7). */
+  percent?: number;
   detail: string; // indicative reading — no imperative, no investment
   formula: string; // factual derivation shown on demand in the Analysis workbench
 }
@@ -64,6 +67,7 @@ export function guidance(doc: ProfileDocument, monthKey: string, currency = "PEN
       id: "savings-rate",
       label: "Tasa de ahorro",
       value: `${rate}%`,
+      percent: rate,
       detail: surplus >= 0
         ? `Quedan ${formatMoney(surplus, currency)} de ${formatMoney(income, currency)} ingresados.`
         : `Los gastos superan los ingresos por ${formatMoney(-surplus, currency)}.`,
@@ -75,6 +79,7 @@ export function guidance(doc: ProfileDocument, monthKey: string, currency = "PEN
       id: "fixed-ratio",
       label: "Gasto fijo / ingreso",
       value: `${pct(fixed, income)}%`,
+      percent: pct(fixed, income),
       detail: "Parte del ingreso destinada a gastos fijos.",
       formula: "Gasto fijo del mes ÷ ingreso del mes × 100."
     });
@@ -136,6 +141,7 @@ export function guidance(doc: ProfileDocument, monthKey: string, currency = "PEN
       id: "dti",
       label: "Pago de tarjetas / ingreso",
       value: `${pct(dueThisMonth, income)}%`,
+      percent: pct(dueThisMonth, income),
       detail: `${formatMoney(dueThisMonth, currency)} en pagos de tarjetas frente al ingreso.`,
       formula: "Estados de cuenta a pagar este mes ÷ ingreso del mes × 100."
     });

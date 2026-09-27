@@ -241,7 +241,7 @@ Confianza de cada hallazgo:
 - La paleta lista rutas que el perfil no tiene. ✅ (U8.4) `rutasDelPerfil` (navigation.ts) aplica las mismas reglas que la guardia de rutas de App; la paleta sólo ofrece ésas (antes, elegir una vedada redirigía sin decir nada).
 - `RuleForm` fija «S/» y `"PEN"`. ✅ (U8.5) `monedaParaRegla` (la de la cuenta elegida) para leer el monto y mostrar el símbolo; `simboloDeMoneda` reemplaza las ~30 copias de `=== "USD" ? "$" : "S/"`, que con cualquier otra moneda mostraban «S/».
 - `HouseSplit` escribe `startDayOfMonth` sin recalcular `monthKey`. ✅ (U8.6) App recalcula el mes visible en un efecto sobre `startDayOfMonth` (`mesTrasCambioDeDia`), venga el cambio de Ajustes, de las dos pantallas de la casa o del otro teléfono. `qa:hogar` 28/28, `qa:behavior` 91/91.
-- `guidancePercent` re-parsea texto ya formateado.
+- `guidancePercent` re-parsea texto ya formateado. ✅ (U8.7) Hoy no fallaba (el texto es un entero de plantilla), pero dependía del formato: `GuidanceItem.percent` lleva el número desde `guidance()` y la barra lo usa.
 - Las filas de reparto usan `key={index}`.
 - Un clic en el fondo cierra el diálogo sin confirmar.
 - El simulador acepta montos negativos.

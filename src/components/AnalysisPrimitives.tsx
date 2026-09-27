@@ -70,6 +70,8 @@ export interface AnalysisGuidanceItem {
   value: string;
   detail: string;
   formula: string;
+  /** El número de una lectura en %; sin él, la barra no se dibuja (U8.7). */
+  percent?: number;
 }
 
 export interface AnalysisIndicatorsSnapshot {
@@ -139,11 +141,10 @@ const GUIDANCE_ICONS: Record<string, SemanticIcon> = {
   dti: IconDebt
 };
 
-const guidancePercent = (item: AnalysisGuidanceItem): number | null => {
-  if (!item.value.trim().endsWith("%")) return null;
-  const value = Number.parseFloat(item.value.replace("%", "").replace(",", "."));
-  return Number.isFinite(value) ? Math.max(0, Math.min(100, value)) : null;
-};
+/* U8.7: el número viene del dato; antes se re-leía el texto formateado y un
+   cambio de formato («1,234.5 %», «−12 %») rompía la barra en silencio. */
+export const guidancePercent = (item: AnalysisGuidanceItem): number | null =>
+  item.percent != null && Number.isFinite(item.percent) ? Math.max(0, Math.min(100, item.percent)) : null;
 
 /** One factual reading with a keyboard-operable derivation disclosure. */
 export function GuidanceDisclosure({ item, defaultOpen = false }: { item: AnalysisGuidanceItem; defaultOpen?: boolean }) {
