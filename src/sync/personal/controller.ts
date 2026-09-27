@@ -37,6 +37,7 @@ import {
   encodePairingBundle,
   pairingTokenFromHash,
   projectPhoneDocument,
+  recuperacionEnServidor,
   resolveRelayUrl
 } from "./pure";
 import type {
@@ -216,7 +217,8 @@ export class PersonalSyncController {
       hydrated: replica?.hydrated ?? false,
       lastSyncedAt: replica?.lastSyncedAt,
       message,
-      pairingLink: config.pairingBundle ? createPairingLink(config.relayUrl, config.pairingBundle) : undefined
+      pairingLink: config.pairingBundle ? createPairingLink(config.relayUrl, config.pairingBundle) : undefined,
+      recoveryOnServer: recuperacionEnServidor(config)
     } : INITIAL_SNAPSHOT);
   }
 
@@ -394,6 +396,7 @@ export class PersonalSyncController {
       } catch {
         respaldoEnServidor = false;
       }
+      config.recoveryVaultDeposited = respaldoEnServidor;
       await savePersonalConfig(config);
       await savePersonalReplica(emptyReplica(config, true));
       await this.queueCurrentDocument(config, true);
@@ -420,7 +423,7 @@ export class PersonalSyncController {
     await this.refresh("pairing", "Buscando tu respaldo…");
     try {
       const hallado = await fetchRecoveryVault(relayUrl, await recoveryLookupId(code));
-      if (!hallado) throw new Error("No hay un respaldo para ese código en este servidor. Revisa que esté completo.");
+      if (!hallado) throw new Error("No hay un respaldo para ese código en este servidor. Revisa que esté completo. Si activaste la conexión antes de que existiera «Recupera con tu código», el código no quedó en el servidor: tus datos siguen en el teléfono, y desde ahí puedes exportar un respaldo completo (Ajustes › Teléfono y respaldo).");
       const { rawWorkspaceKey, bundle } = await openRecoveryVault(hallado.vault, code);
       const perfil = store.createProfile(bundle.profileName, "personal");
       if (!perfil) throw new Error(store.getSnapshot().notice?.message ?? "No se pudo crear el perfil para el libro restaurado.");
@@ -441,7 +444,9 @@ export class PersonalSyncController {
         signingPublicJwks: bundle.signingPublicJwks,
         directory: bundle.directory,
         deviceRoles: bundle.deviceRoles as Record<string, PersonalDeviceRole>,
-        recoveryEnvelope: await createRecoveryEnvelope(rawWorkspaceKey, code.trim(), bundle.capabilities.workspaceId, bundle.capabilities.currentKeyVersion)
+        recoveryEnvelope: await createRecoveryEnvelope(rawWorkspaceKey, code.trim(), bundle.capabilities.workspaceId, bundle.capabilities.currentKeyVersion),
+        // La bóveda de la que se acaba de restaurar sigue en el relay: el mismo código vuelve a servir.
+        recoveryVaultDeposited: true
       };
       await savePersonalConfig(config);
       await savePersonalReplica({ ...emptyReplica(config, false), restoring: true });

@@ -127,6 +127,33 @@ try {
   const bóveda = JSON.stringify([...(relay.vaults?.values() ?? [])]);
   record("recovery-e2e-el-relay-no-lee-nada", !bóveda.includes("Cena recuperable") && !bóveda.includes(codigo) && !bóveda.includes("Gonzalo"));
 
+  /* F4 · Con la bóveda en el relay, Ajustes no avisa nada. Una activación de antes
+     de Y6 (la misma config SIN la marca) tiene que decir que su código no recupera
+     desde otro equipo, en vez de prometerlo. */
+  const aviso = laptopPage.getByText("con él no se recupera desde otro equipo");
+  record("recovery-e2e-activación-nueva-sin-aviso", (await aviso.count()) === 0);
+  const quitarMarca = (valor) => laptopPage.evaluate((poner) => new Promise((resolve, reject) => {
+    const abrir = indexedDB.open("flowtracker-personal-sync");
+    abrir.onerror = () => reject(abrir.error);
+    abrir.onsuccess = () => {
+      const tx = abrir.result.transaction("configs", "readwrite");
+      const configs = tx.objectStore("configs");
+      const leer = configs.get("active");
+      leer.onsuccess = () => {
+        const config = leer.result;
+        if (poner === undefined) delete config.recoveryVaultDeposited; else config.recoveryVaultDeposited = poner;
+        configs.put(config);
+      };
+      tx.oncomplete = () => { abrir.result.close(); resolve(); };
+      tx.onerror = () => reject(tx.error);
+    };
+  }), valor);
+  await quitarMarca(undefined);
+  await laptopPage.reload({ waitUntil: "networkidle" });
+  await aviso.first().waitFor({ timeout: 5000 }).catch(() => {});
+  record("recovery-e2e-activación-vieja-lo-dice", (await aviso.count()) === 1);
+  await quitarMarca(true);
+
   // 2 · La laptop se pierde. Un equipo nuevo, sin nada, sólo con el código.
   await laptop.close();
   const nuevo = await browser.newContext({ viewport: { width: 1440, height: 932 } });
