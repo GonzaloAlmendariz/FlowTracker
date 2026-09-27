@@ -115,17 +115,40 @@ export function mergePreferences(local: Preferences, remote: Preferences): Prefe
 // Merge two profile documents. Guards: different profiles never merge (local wins);
 // a schemaVersion mismatch is NOT blind-merged (that would drop fields the other
 // schema doesn't know) — local is kept and the caller migrates first.
-export function mergeDocuments(local: ProfileDocument, remote: ProfileDocument): ProfileDocument {
+/** Cuánto puede adelantarse una marca respecto de este reloj al fundir (Y8). */
+export const MAX_CLOCK_SKEW_MS = 5 * 60 * 1000;
+
+/* Un `updatedAt` del futuro (reloj adelantado, dato corrupto) dejaba el
+   registro INMORTAL: nada le ganaba hasta que el reloj de todos alcanzara esa
+   fecha. En la frontera se acota a `ahora + tolerancia`, en los DOS lados
+   —así la fusión sigue siendo conmutativa— y lo fundido guarda la marca
+   acotada, de modo que una edición posterior vuelve a ganar. */
+function acotarMarcas<T extends Versioned>(records: T[], tope: number): T[] {
+  return records.map((record) => {
+    if (record.updatedAt <= tope && (record.deletedAt == null || record.deletedAt <= tope)) return record;
+    return {
+      ...record,
+      updatedAt: Math.min(record.updatedAt, tope),
+      ...(record.deletedAt != null ? { deletedAt: Math.min(record.deletedAt, tope) } : {})
+    };
+  });
+}
+
+export function mergeDocuments(local: ProfileDocument, remote: ProfileDocument, now: number = Date.now()): ProfileDocument {
   if (local.profileId !== remote.profileId) return local;
   if (remote.meta.schemaVersion !== local.meta.schemaVersion) return local;
 
+  const tope = now + MAX_CLOCK_SKEW_MS;
   const merged: ProfileDocument = { ...local };
   const mergedArrays = merged as unknown as Record<string, unknown>;
   for (const key of SYNC_ARRAYS) {
     // `?? []`: una clave de SYNC_ARRAYS puede faltar en un documento que viene
     // de otro dispositivo con una versión anterior de la app. Sin esto la fusión
     // entera muere con «local is not iterable» y el sync se para en seco.
-    mergedArrays[key] = mergeById((local[key] ?? []) as Versioned[], (remote[key] ?? []) as Versioned[]);
+    mergedArrays[key] = mergeById(
+      acotarMarcas((local[key] ?? []) as Versioned[], tope),
+      acotarMarcas((remote[key] ?? []) as Versioned[], tope)
+    );
   }
   const preferences = mergePreferences(local.preferences, remote.preferences);
   return {
