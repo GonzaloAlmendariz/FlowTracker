@@ -1,6 +1,7 @@
 /* El CSV del ciclo. Vivía como un cierre dentro de Análisis › Reportes; desde
  * el revamp F6 Exportar es un lugar propio del panel lateral, y los dos lo
  * escriben igual desde aquí. */
+import { descargarArchivo } from "./download";
 import type { DisplayCategory, DisplayTx } from "../state/display";
 
 export const expenseEffect = (transaction: DisplayTx): number => transaction.refund ? -transaction.amount : transaction.amount;
@@ -31,10 +32,5 @@ export const movementsCsv = (transactions: readonly DisplayTx[], categories: rea
 };
 
 export const downloadMovementsCsv = (transactions: readonly DisplayTx[], categories: readonly DisplayCategory[], monthKey: string): void => {
-  const url = URL.createObjectURL(new Blob([`﻿${movementsCsv(transactions, categories)}`], { type: "text/csv;charset=utf-8" }));
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = `flowtracker-reporte-${monthKey}.csv`;
-  link.click();
-  URL.revokeObjectURL(url);
+  descargarArchivo(`﻿${movementsCsv(transactions, categories)}`, `flowtracker-reporte-${monthKey}.csv`, "text/csv;charset=utf-8");
 };

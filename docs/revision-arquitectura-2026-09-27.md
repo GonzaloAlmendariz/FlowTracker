@@ -237,7 +237,7 @@ Confianza de cada hallazgo:
 
 ### Bajo
 - El voucher se asocia a `movements[0]`. ◻ (U8.2) Revisado y NO reproducible: `addMovement` antepone y la fusión remota conserva primero el orden local, así que el recién creado sigue siendo `movements[0]`. Se fija el invariante con `last-created.test.ts` en vez de cambiar código que no falla.
-- `revokeObjectURL` se llama justo después de `click()`, incluido el respaldo de emergencia.
+- `revokeObjectURL` se llama justo después de `click()`, incluido el respaldo de emergencia. ✅ (U8.3) `lib/download.ts` `descargarArchivo` revoca 30 s después; lo usan el respaldo, el de emergencia, «todos los perfiles» y el CSV.
 - La paleta lista rutas que el perfil no tiene.
 - `RuleForm` fija «S/» y `"PEN"`.
 - `HouseSplit` escribe `startDayOfMonth` sin recalcular `monthKey`.

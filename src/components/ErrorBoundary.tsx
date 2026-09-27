@@ -15,6 +15,7 @@
  */
 
 import { Component, type ErrorInfo, type ReactNode } from "react";
+import { descargarArchivo } from "../lib/download";
 
 interface Props {
   children: ReactNode;
@@ -33,12 +34,7 @@ function descargarRespaldo(): void {
     if (clave?.startsWith("flowtracker.")) datos[clave] = localStorage.getItem(clave) ?? "";
   }
   const contenido = JSON.stringify({ schema: "flowtracker.local-storage-dump", exportedAt: new Date().toISOString(), datos }, null, 2);
-  const url = URL.createObjectURL(new Blob([`${contenido}\n`], { type: "application/json" }));
-  const enlace = document.createElement("a");
-  enlace.href = url;
-  enlace.download = "flowtracker-respaldo-de-emergencia.json";
-  enlace.click();
-  URL.revokeObjectURL(url);
+  descargarArchivo(`${contenido}\n`, "flowtracker-respaldo-de-emergencia.json", "application/json");
 }
 
 export class ErrorBoundary extends Component<Props, State> {
