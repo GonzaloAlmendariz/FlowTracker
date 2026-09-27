@@ -196,8 +196,11 @@ describe("store integrity guards", () => {
     expect(s.getSnapshot().document.categories).toEqual(local.categories);
 
     const invalid = { ...remote, movements: [{ ...remoteMovement, id: "bad-phone-expense", accountId: "missing", updatedAt: 20 }] };
-    expect(s.mergeRemoteMovements(invalid)).toBe(false);
+    // Y7: el lote no se rechaza entero (eso trababa la sync para siempre);
+    // el movimiento inválido queda fuera y se avisa.
+    expect(s.mergeRemoteMovements(invalid)).toBe(true);
     expect(s.getSnapshot().document.movements.some((movement) => movement.id === "bad-phone-expense")).toBe(false);
+    expect(s.getSnapshot().notice?.message).toMatch(/no se pudo aplicar/);
   });
 
   it("requires goal funding to come from the source account's real available money", () => {

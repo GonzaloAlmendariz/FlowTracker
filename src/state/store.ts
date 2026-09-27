@@ -2214,20 +2214,42 @@ export class FlowStore {
     if (remote.meta.schemaVersion !== local.meta.schemaVersion) return this.reject("La captura usa una versión de datos incompatible.", "blocked");
     const movementRemote: ProfileDocument = { ...local, movements: remote.movements, meta: remote.meta };
     const merged = mergeDocuments(local, movementRemote);
-    for (const movement of merged.movements) {
+    /* Y7: antes un solo movimiento inválido rechazaba el lote entero, el cursor
+       no avanzaba y la sync quedaba trabada para siempre con ese evento. Ahora
+       cada cambio se prueba sobre lo ya aceptado (en orden de updatedAt, para
+       que dos que juntos no caben no se tumben entre sí); el que no pasa deja
+       la versión local —o no entra— y se avisa. */
+    const localById = new Map(local.movements.map((movement) => [movement.id, movement]));
+    const cambiados = merged.movements
+      .filter((movement) => JSON.stringify(movement) !== JSON.stringify(localById.get(movement.id)))
+      .sort((a, b) => a.updatedAt - b.updatedAt);
+    const aceptados = new Map(localById);
+    const rechazados: string[] = [];
+    for (const movement of cambiados) {
+      const previo = aceptados.get(movement.id);
+      aceptados.set(movement.id, movement);
       if (movement.deletedAt != null) continue;
-      const result = validateMovement(movement, merged, {
+      const candidato: ProfileDocument = { ...local, movements: [...aceptados.values()] };
+      const result = validateMovement(movement, candidato, {
         movementId: movement.id,
         allowHistoricalReferences: true,
         enforceCurrentFunds: false
       });
-      if (!result.ok) return this.reject(`El movimiento recibido no es válido: ${result.errors[0]}`, "blocked");
-      if (movement.kind === "expense" && movement.recurringRuleId != null
-        && !merged.recurringRules.some((rule) => rule.id === movement.recurringRuleId)) {
-        return this.reject("El movimiento recibido apunta a una recurrencia inexistente.", "blocked");
-      }
+      const recurrenciaRota = movement.kind === "expense" && movement.recurringRuleId != null
+        && !candidato.recurringRules.some((rule) => rule.id === movement.recurringRuleId);
+      if (result.ok && !recurrenciaRota) continue;
+      rechazados.push(result.ok ? "apunta a una recurrencia inexistente" : result.errors[0]);
+      if (previo) aceptados.set(movement.id, previo);
+      else aceptados.delete(movement.id);
     }
-    return this.commit({ ...local, movements: merged.movements }, { pushUndo: false });
+    const movements = merged.movements.flatMap((movement) => {
+      const final = aceptados.get(movement.id);
+      return final ? [final] : [];
+    });
+    const notice = rechazados.length
+      ? { kind: "blocked" as const, message: `${rechazados.length === 1 ? "1 cambio del teléfono no se pudo aplicar" : `${rechazados.length} cambios del teléfono no se pudieron aplicar`} y quedó fuera: ${rechazados[0]}. Lo demás sí entró.` }
+      : undefined;
+    return this.commit({ ...local, movements }, { pushUndo: false, ...(notice ? { notice } : {}) });
   }
 
   replaceActive(document: ProfileDocument): boolean {
