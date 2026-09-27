@@ -1,5 +1,6 @@
 import Dexie, { type Table } from "dexie";
 import type { HouseholdReplicaRecord, HouseholdSyncConfig } from "./types";
+import { protegerClaveGuardada } from "./keyAtRest";
 
 /* Base propia, separada de la del sync personal a propósito: son dos espacios
  * distintos con dos claves distintas, y mezclarlos en una tabla invita a que un
@@ -16,8 +17,19 @@ class HouseholdSyncDB extends Dexie {
 
 const db = new HouseholdSyncDB();
 
-export const loadHouseholdConfig = (): Promise<HouseholdSyncConfig | undefined> => db.configs.get("active");
-export const saveHouseholdConfig = (config: HouseholdSyncConfig): Promise<string> => db.configs.put(config);
+/* Y12: la clave del espacio nunca se escribe en claro; una config guardada
+   antes de esto se migra la primera vez que se lee. */
+export const saveHouseholdConfig = async (config: HouseholdSyncConfig): Promise<string> =>
+  db.configs.put(await protegerClaveGuardada(config) as HouseholdSyncConfig);
+export async function loadHouseholdConfig(): Promise<HouseholdSyncConfig | undefined> {
+  const config = await db.configs.get("active");
+  if (config?.rawWorkspaceKey) {
+    const protegida = await protegerClaveGuardada(config) as HouseholdSyncConfig;
+    await db.configs.put(protegida);
+    return protegida;
+  }
+  return config;
+}
 export const loadHouseholdReplica = (workspaceId: string): Promise<HouseholdReplicaRecord | undefined> => db.replicas.get(workspaceId);
 export const saveHouseholdReplica = (record: HouseholdReplicaRecord): Promise<string> => db.replicas.put(record);
 

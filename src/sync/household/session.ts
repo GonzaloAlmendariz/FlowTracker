@@ -24,6 +24,7 @@ import { mensajeAlDia, motivoDeRechazo } from "../pushOutcome";
 import { conCerrojo, encolarEncadenado, posicionEnCadena } from "../chain";
 import { revisarEsquema } from "../schemaGate";
 import { aplicarALaCasa } from "./applyHouse";
+import { claveParaInvitar } from "./keyAtRest";
 import { CloudflareD1Transport } from "../../collaboration/cloudflareTransport";
 import { capabilityHashes, generateRelayCapabilities, type RelayCapabilities } from "../../collaboration/capabilities";
 import {
@@ -35,7 +36,7 @@ import {
   importWorkspaceKey,
   openWithWorkspaceKey
 } from "../../collaboration/crypto";
-import { base64UrlToBytes, bytesToBase64Url, randomBase64Url } from "../../collaboration/encoding";
+import { bytesToBase64Url, randomBase64Url } from "../../collaboration/encoding";
 import { createHouseholdWorkspace, mintPersonIdentity } from "../../collaboration/identity";
 import { tickStamp } from "../../collaboration/clock";
 import type { CollaborationDirectory, VerifiedWorkspaceEvent } from "../../collaboration/model";
@@ -234,7 +235,8 @@ export class HouseholdSyncController {
   async grantFromJoinCode(joinCode: string): Promise<string> {
     const config = await loadHouseholdConfig();
     if (!config || config.role !== "host") throw new Error("Sólo desde el aparato donde se creó el espacio se puede sumar a alguien.");
-    if (!config.rawWorkspaceKey) throw new Error("Este aparato no guarda la clave con la que sellar la invitación.");
+    const claveDelEspacio = await claveParaInvitar(config);
+    if (!claveDelEspacio) throw new Error("Este aparato no guarda la clave con la que sellar la invitación.");
     const { request } = await decodeJoinCode(joinCode);
     const now = Date.now();
 
@@ -244,7 +246,7 @@ export class HouseholdSyncController {
       workspaceId: config.capabilities.workspaceId,
       workspaceName: config.workspaceName,
       relayUrl: config.relayUrl,
-      rawWorkspaceKey: base64UrlToBytes(config.rawWorkspaceKey),
+      rawWorkspaceKey: claveDelEspacio,
       keyVersion: config.capabilities.currentKeyVersion,
       hostPersonId: config.personId,
       now

@@ -6,6 +6,7 @@ import type { RelayEvent } from "../../collaboration/transport";
 import type { ProfileDocument } from "../../data/model";
 import type { HouseholdInvitationGrant, HouseholdJoinRequest } from "./invitation";
 import type { PersonMap } from "./people";
+import type { ClaveEnReposo } from "./keyAtRest";
 
 /** Quién eres en la casa para efectos del sync.
  *
@@ -46,8 +47,11 @@ export interface HouseholdSyncConfig {
   personMap: PersonMap;
   /** Personas de la casa que ningún perfil local reconoce: se preguntan. */
   unmatchedPeople?: { id: string; displayName: string }[];
-  /** Sólo el anfitrión: sin esto no puede sellarle la clave a nadie más. */
+  /** Sólo el anfitrión: sin esto no puede sellarle la clave a nadie más.
+   *  LEGADO: en claro; `saveHouseholdConfig` la cambia por `workspaceKeyAtRest` (Y12). */
   rawWorkspaceKey?: string;
+  /** La misma clave, sellada con una llave no exportable (ver `keyAtRest.ts`). */
+  workspaceKeyAtRest?: ClaveEnReposo;
   recoveryEnvelope?: RecoveryEnvelope;
   createdAt: number;
 }
