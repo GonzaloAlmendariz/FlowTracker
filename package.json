@@ -34,6 +34,7 @@
     "qa:corrupto": "node scripts/corrupt-data-qa.mjs",
     "qa:respiro": "node scripts/breathing-qa.mjs",
     "qa:hogar-sync": "npm run build && node scripts/household-sync-e2e.mjs",
+    "qa:recuperar": "npm run build && node scripts/recovery-e2e.mjs",
     "qa:cuentas": "npm run build && node scripts/accounts-e2e.mjs",
     "qa:hogar": "node scripts/household-qa.mjs",
     "qa:ciclo": "node scripts/household-cycle-qa.mjs",

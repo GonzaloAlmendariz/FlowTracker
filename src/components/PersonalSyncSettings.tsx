@@ -64,6 +64,25 @@ export function PersonalSyncSettings({ profile, document }: { profile?: Profile;
   const [recoveryCode, setRecoveryCode] = useState("");
   const [recoveryAcknowledged, setRecoveryAcknowledged] = useState(false);
   const advancedId = useId();
+  /* Y6: volver a ser el escritorio en un equipo nuevo, sólo con el código. */
+  const [codigoParaRestaurar, setCodigoParaRestaurar] = useState("");
+  const restoreId = useId();
+
+  const restore = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!codigoParaRestaurar.trim()) return;
+    setBusy(true);
+    setError("");
+    setErrorDetail("");
+    try {
+      await personalSync.restoreWithCode(codigoParaRestaurar, relayUrl);
+      setCodigoParaRestaurar("");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "No se pudo restaurar con ese código.");
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const activate = async (event: FormEvent) => {
     event.preventDefault();
@@ -128,9 +147,10 @@ export function PersonalSyncSettings({ profile, document }: { profile?: Profile;
     <section className="paper-section route-surface personal-sync-settings" aria-label="Código de recuperación">
       <SectionHeading eyebrow="GUÁRDALO AHORA" title="Tu código de recuperación" />
       <p>
-        Si pierdes esta laptop y no tienes este código, <strong>no hay forma de recuperar lo
-        sincronizado</strong>. Ni yo, ni el servidor, ni nadie: lo que está guardado queda cifrado
-        para siempre. No se muestra otra vez.
+        Con este código recuperas lo sincronizado en otro equipo si pierdes esta laptop
+        (Ajustes › Teléfono › «Recuperar con tu código»). Sin él <strong>no hay forma de
+        recuperarlo</strong>: ni yo, ni el servidor, ni nadie; lo guardado queda cifrado para
+        siempre. No se muestra otra vez.
       </p>
       <p className="recovery-code" role="note"><code>{recoveryCode}</code></p>
       <div className="panel-actions">
@@ -201,6 +221,32 @@ export function PersonalSyncSettings({ profile, document }: { profile?: Profile;
           )}
 
           <p className="personal-sync-boundary"><IconConfirmed aria-hidden="true" /> La laptop conserva el control de cuentas, categorías y presupuestos.</p>
+        </form>
+      ) : null}
+
+      {!sync.configured ? (
+        <form className="personal-sync-restore" onSubmit={restore}>
+          <details className="personal-sync-advanced">
+            <summary aria-controls={restoreId}><IconDisclosure aria-hidden="true" /> ¿Perdiste la laptop? Recupera con tu código</summary>
+            <div id={restoreId}>
+              <p>Pega el código de recuperación que guardaste al activar la conexión. Lo sincronizado vuelve a este equipo en un perfil nuevo.</p>
+              <label className="field">
+                <span>Código de recuperación</span>
+                <input
+                  id="personal-sync-recovery-code"
+                  type="password"
+                  autoComplete="off"
+                  spellCheck={false}
+                  value={codigoParaRestaurar}
+                  onChange={(event) => setCodigoParaRestaurar(event.target.value)}
+                  required
+                />
+              </label>
+              <button className="button-secondary" type="submit" disabled={busy || !codigoParaRestaurar.trim()}>
+                {busy ? "Recuperando…" : "Recuperar"}
+              </button>
+            </div>
+          </details>
         </form>
       ) : (
         <div className="personal-sync-active">

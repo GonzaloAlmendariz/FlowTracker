@@ -105,6 +105,7 @@ Confianza de cada hallazgo:
 - **A6. El código de recuperación no recupera nada [L].**
   - El sobre y los tokens del relay sólo viven en el IndexedDB local, y nadie llama `openRecoveryEnvelope`.
   - La pantalla promete otra cosa (`PersonalSyncSettings.tsx:130`).
+  - ✅ (Y6, commits Y6a–Y6d) Bóveda en el relay (`recovery_vaults`, lookupId = hash del código), `sync/recovery.ts`, depósito al activar, `restoreWithCode` + formulario «¿Perdiste la laptop? Recupera con tu código», y modo `restoring` que aplica los eventos del escritorio perdido (`sync/personal/restore.ts`). E2E en navegador `npm run qa:recuperar` 7/7 (incluye que el equipo restaurado sube la secuencia 2 tras la 1 del perdido). Límites: espacios activados antes no tienen bóveda remota; la casa aún no deposita la suya.
 
 ### Medio
 - **M1. Un movimiento remoto inválido bloquea la sync [L].** `mergeRemoteMovements` valida el documento entero; si falla, el cursor no avanza y se reintenta para siempre. Ejemplo: reembolsos concurrentes que juntos superan el gasto.
@@ -229,6 +230,7 @@ Confianza de cada hallazgo:
 - **Rendimiento [E].** `AccountsView` recalcula `accountActivityViews` (~80 ms con 4k movimientos) y otros selectores en cada tecla del formulario «Nueva cuenta».
 
 ### Medio
+- **(hallado en Y6)** En el teléfono, el aviso «Movimiento guardado en este teléfono.» (`.toast`) intercepta los toques sobre la fila que tapa durante varios segundos: justo después de guardar no se puede tocar «Editar». Es lo que hoy rompe `scripts/personal-sync-e2e.mjs` (línea ~120), además de su falta de 503 para cuentas, ya arreglada.
 - `#lab/data` → «Cargar demo» es accesible en producción (se llega desde ⌘K). Reemplaza el perfil activo y, si es la casa, lo sincroniza a la pareja.
 - `contributor` en `TransactionDialog` no se reinicia al cambiar de perfil.
 - Hay un solo `ErrorBoundary` para toda la app.
