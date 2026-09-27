@@ -100,6 +100,10 @@ export class FlowStore {
   private snapshot: StoreSnapshot;
   private listeners = new Set<() => void>();
   private undoStack: ProfileDocument[] = [];
+  /* Una marca por entrada de la pila: el «Deshacer» de un aviso guarda la de
+     SU acción y sólo deshace si sigue arriba (E7). */
+  private undoTokens: number[] = [];
+  private undoSerial = 0;
   /* Un acto de la casa vive en DOS libros, así que deshacerlo tiene que
      devolver los dos. `undo()` restauraba sólo el activo y el acto volvía a
      medias: la caja con el gasto y sin su reposición, o al revés, que es
@@ -163,7 +167,7 @@ export class FlowStore {
     if (data.updatedAt <= this.snapshot.document.meta.updatedAt) return;
     const doc = this.repo.loadProfile(data.profileId);
     if (!doc) return;
-    this.undoStack = [];
+    this.clearUndoState();
     this.snapshot = { ...this.snapshot, document: doc, canUndo: false };
     this.emit();
   }
@@ -199,11 +203,12 @@ export class FlowStore {
       }
     }
 
-    if (opts.clearUndo) { this.undoStack = []; this.undoCompanions = []; }
+    if (opts.clearUndo) this.clearUndoState();
     else if (opts.pushUndo !== false) {
       this.undoStack.push(this.snapshot.document);
       this.undoCompanions.push(opts.undoCompanion);
-      if (this.undoStack.length > 25) { this.undoStack.shift(); this.undoCompanions.shift(); }
+      this.undoTokens.push(++this.undoSerial);
+      if (this.undoStack.length > 25) { this.undoStack.shift(); this.undoCompanions.shift(); this.undoTokens.shift(); }
     }
     const notice: StoreNotice | null =
       opts.notice !== undefined
@@ -402,6 +407,26 @@ export class FlowStore {
     return this.commit({ ...doc, categoryGroups: doc.categoryGroups.map((g) => (g.id === id ? { ...g, archived, updatedAt: now() } : g)) });
   }
 
+  /** Vaciar deshacer entero: la pila, sus compañeros y sus marcas. */
+  private clearUndoState(): void {
+    this.undoStack = [];
+    this.undoCompanions = [];
+    this.undoTokens = [];
+  }
+
+  /** La marca de la última acción deshacible, para ofrecer SU deshacer. */
+  undoToken(): number | null {
+    return this.undoTokens.at(-1) ?? null;
+  }
+
+  /** Deshace sólo si la acción de esa marca sigue siendo la última. */
+  undoIf(token: number | null): boolean {
+    if (token == null || this.undoTokens.at(-1) !== token) {
+      return this.reject("Eso ya no es lo último que hiciste: deshazlo desde donde se ve, o usa ⌘Z para lo más reciente.", "blocked");
+    }
+    return this.undo();
+  }
+
   undo(): boolean {
     const prev = this.undoStack.at(-1);
     if (!prev) return false;
@@ -419,6 +444,7 @@ export class FlowStore {
     }
     this.undoStack.pop();
     this.undoCompanions.pop();
+    this.undoTokens.pop();
     this.snapshot = { ...this.snapshot, document: prev, notice: null, canUndo: this.undoStack.length > 0 };
     this.emit();
     this.broadcast(prev.profileId, prev.meta.updatedAt);
@@ -519,9 +545,12 @@ export class FlowStore {
 
     const active = backup.registry.activeProfileId;
     const document = documents.find((candidate) => candidate.profileId === active) ?? documents[0];
-    this.snapshot = { ...this.snapshot, registry: backup.registry, document, notice: null };
-    this.undoStack = [];
+    /* Lo restaurado reemplaza todo: no queda nada que deshacer, y el botón no
+       puede decir que sí (E6). Las otras pestañas se enteran. */
+    this.clearUndoState();
+    this.snapshot = { ...this.snapshot, registry: backup.registry, document, notice: null, canUndo: false };
     this.emit();
+    for (const profileId of written) this.broadcast(profileId, now());
     return true;
   }
 
@@ -2019,8 +2048,7 @@ export class FlowStore {
         ? this.snapshot.document
         : registry.activeProfileId === prepared.document.profileId ? prepared.document : this.repo.loadProfile(registry.activeProfileId);
       if (activo && cambiaDeActivo) {
-        this.undoStack = [];
-        this.undoCompanions = [];
+        this.clearUndoState();
       }
       this.snapshot = activo
         ? { ...this.snapshot, registry, document: activo, notice: null, canUndo: this.undoStack.length > 0 }
@@ -2074,8 +2102,7 @@ export class FlowStore {
     /* Si cambia el perfil abierto, lo que había para deshacer era de OTRO
        libro: un ⌘Z después repondría ese documento en éste (E10). */
     if (activo && cambiaDeActivo) {
-      this.undoStack = [];
-      this.undoCompanions = [];
+      this.clearUndoState();
     }
     this.snapshot = activo
       ? { ...this.snapshot, registry, document: activo, canUndo: this.undoStack.length > 0 }
@@ -2092,7 +2119,7 @@ export class FlowStore {
     const registry: Registry = { ...this.snapshot.registry, activeProfileId: id };
     const write = this.repo.saveRegistry(registry);
     if (!write.ok) return this.reportWriteFailure(write);
-    this.undoStack = [];
+    this.clearUndoState();
     this.snapshot = { ...this.snapshot, registry, document: doc, notice: null, canUndo: false };
     this.emit();
     return true;

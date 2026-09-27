@@ -546,6 +546,24 @@ export default function App() {
     window.requestAnimationFrame(() => document.getElementById("profile-hub-trigger")?.focus());
   }, []);
 
+  /* El «Deshacer» de un aviso deshace SU acción: guarda la marca de lo que
+     acaba de pasar y sólo actúa si sigue siendo lo último. Antes deshacía lo
+     que hubiera arriba —un «revisado», una fecha omitida— y el gasto que el
+     aviso nombraba seguía ahí (E7). ⌘Z sigue siendo «lo más reciente». */
+  const deshacerAccion = useCallback(() => {
+    const token = store.undoToken();
+    return {
+      label: "Deshacer",
+      run: () => {
+        const undone = store.undoIf(token);
+        setToast(undone
+          ? { message: "Se deshizo." }
+          : { message: store.getSnapshot().notice?.message ?? "No hay nada que deshacer.", tone: "info" as const });
+        return undone;
+      }
+    };
+  }, []);
+
   const submitMovement = useCallback((form: MovementForm) => {
     // A house expense paid with your own money is not an ordinary movement: it is one
     // act with three legs (ADR-0005 case 3), so it goes to its own writer.
@@ -603,11 +621,11 @@ export default function App() {
       setToast({ message: editing
         ? "Movimiento actualizado."
         : `${form.type === "income" ? "Ingreso" : "Gasto"} guardado.`,
-        action: { label: "Deshacer", run: () => undoLast() } });
+        action: deshacerAccion() });
       return null;
     }
     return store.getSnapshot().notice?.message ?? "No se pudo guardar el movimiento.";
-  }, [doc, editing]);
+  }, [doc, editing, deshacerAccion]);
 
   /* Deshacer es uno solo para toda la app: lo que el store guardó como último
      acto —un gasto guardado, una edición, varios recategorizados, una regla
@@ -638,34 +656,34 @@ export default function App() {
   const bulkRecategorize = useCallback((ids: string[], categoryId: string) => {
     const result = store.recategorizeMovements(ids, categoryId);
     setToast(result
-      ? { message: `${result.changed} ${result.changed === 1 ? "movimiento cambió" : "movimientos cambiaron"} de categoría${result.skipped ? `; ${result.skipped} no se ${result.skipped === 1 ? "tocó" : "tocaron"} (repartidos, de la casa o ingresos)` : ""}.`, action: { label: "Deshacer", run: () => undoLast() } }
+      ? { message: `${result.changed} ${result.changed === 1 ? "movimiento cambió" : "movimientos cambiaron"} de categoría${result.skipped ? `; ${result.skipped} no se ${result.skipped === 1 ? "tocó" : "tocaron"} (repartidos, de la casa o ingresos)` : ""}.`, action: deshacerAccion() }
       : { message: store.getSnapshot().notice?.message ?? "No se pudo cambiar la categoría.", tone: "error" });
     return Boolean(result);
-  }, [undoLast]);
+  }, [deshacerAccion]);
 
   const bulkTag = useCallback((ids: string[], tag: string) => {
     const result = store.tagMovements(ids, tag);
     setToast(result
-      ? { message: `${result.changed} ${result.changed === 1 ? "movimiento etiquetado" : "movimientos etiquetados"}.`, action: { label: "Deshacer", run: () => undoLast() } }
+      ? { message: `${result.changed} ${result.changed === 1 ? "movimiento etiquetado" : "movimientos etiquetados"}.`, action: deshacerAccion() }
       : { message: store.getSnapshot().notice?.message ?? "No se pudo etiquetar.", tone: "error" });
     return Boolean(result);
-  }, [undoLast]);
+  }, [deshacerAccion]);
 
   const bulkDelete = useCallback((ids: string[]) => {
     const result = store.removeMovements(ids);
     setToast(result
-      ? { message: `${result.changed} ${result.changed === 1 ? "movimiento eliminado" : "movimientos eliminados"}${result.skipped ? `; ${result.skipped} de la casa o con reembolsos se retiran uno por uno` : ""}.`, action: { label: "Deshacer", run: () => undoLast() } }
+      ? { message: `${result.changed} ${result.changed === 1 ? "movimiento eliminado" : "movimientos eliminados"}${result.skipped ? `; ${result.skipped} de la casa o con reembolsos se retiran uno por uno` : ""}.`, action: deshacerAccion() }
       : { message: store.getSnapshot().notice?.message ?? "No se pudieron retirar.", tone: "error" });
     return Boolean(result);
-  }, [undoLast]);
+  }, [deshacerAccion]);
 
   const deleteMovement = useCallback((id: string) => {
     const removed = store.removeMovement(id);
     setToast(removed
-      ? { message: "Movimiento eliminado. El balance y los reportes fueron recalculados.", action: { label: "Deshacer", run: () => undoLast() } }
+      ? { message: "Movimiento eliminado. El balance y los reportes fueron recalculados.", action: deshacerAccion() }
       : { message: store.getSnapshot().notice?.message ?? "No se pudo retirar el movimiento.", tone: "error" });
     return removed;
-  }, [undoLast]);
+  }, [deshacerAccion]);
 
   const exportBackup = useCallback(() => {
     const backup = { schema: "flowtracker.local-backup", schemaVersion: 3, exportedAt: new Date().toISOString(), data: doc };
@@ -1036,7 +1054,7 @@ export default function App() {
                 : <><PlanCycle doc={spendDoc} monthKey={monthKey} view={personalCycle} onManageFixed={() => navigate("plan", "fijos")} /><BudgetReadings ctx={readingCtx} /></>
             )}
             {route === "cuentas" && <><AccountsView tab={subTab} doc={doc} profile={snapshot.registry.profiles.find((profile) => profile.id === snapshot.registry.activeProfileId)} profiles={snapshot.registry.profiles} household={ownHousehold}
-              houseMembers={isSharedProfile ? householdMembers : undefined} onNavigate={navigate} />{subTab !== "medios" && !isSharedProfile && <AssetsPanel doc={doc} onNotify={(message, undo) => setToast(undo ? { message, action: { label: "Deshacer", run: () => undoLast() } } : { message })} />}{subTab !== "medios" && !(isSharedProfile && !houseAccountHasMovements) && <AccountReadings ctx={readingCtx} />}</>}
+              houseMembers={isSharedProfile ? householdMembers : undefined} onNavigate={navigate} />{subTab !== "medios" && !isSharedProfile && <AssetsPanel doc={doc} onNotify={(message, undo) => setToast(undo ? { message, action: deshacerAccion() } : { message })} />}{subTab !== "medios" && !(isSharedProfile && !houseAccountHasMovements) && <AccountReadings ctx={readingCtx} />}</>}
             {route === "tarjetas" && subTab === "evolucion" && <DebtReadings ctx={readingCtx} />}
             {route === "tarjetas" && subTab !== "evolucion" && <CreditView doc={doc} tab={CREDIT_TAB[subTab] ?? "resumen"} shared={householdMembers.length > 0} monthKey={monthKey} members={householdMembers} />}
             {/* Categorías: su propia sección (Gonzalo, 2026-09-26). */}
@@ -1044,7 +1062,7 @@ export default function App() {
               <div className="plan-stack" id="categories-panel" role="region" aria-label="Categorías">
                 <CategoryBoard doc={doc} />
                 {!isSharedProfile && <IncomeView tab="categorias" doc={doc} monthKey={monthKey} transactions={visibleTransactions} categories={categories} onAdd={openMovement} onEdit={editMovement} onDelete={deleteMovement} />}
-                <CategoryRulesPanel doc={doc} onNotify={(message, undo) => setToast(undo ? { message, action: { label: "Deshacer", run: () => undoLast() } } : { message })} />
+                <CategoryRulesPanel doc={doc} onNotify={(message, undo) => setToast(undo ? { message, action: deshacerAccion() } : { message })} />
               </div>
             )}
             {route === "settings" && <SettingsView tab={subTab} document={doc} theme={theme} startDayOfMonth={startDayOfMonth} manualFxRate={doc.preferences.manualFxRate} setManualFxRate={setManualFxRate} currencies={activeCurrencies(doc)} currencyView={doc.preferences.combinedCurrencyView !== false && doc.preferences.manualFxRate ? "__combined__" : doc.preferences.preferredCurrency ?? activeProfileCurrency} setCurrencyView={setCurrencyView} canCombine={Boolean(doc.preferences.manualFxRate)} setTheme={setTheme} dueReminderDays={doc.preferences.dueReminderDays ?? 3} setDueReminderDays={setDueReminderDays} setStartDayOfMonth={setStartDayOfMonth} onExport={exportBackup} onExportEverything={exportEverything} onRestoreEverything={restoreEverything} onRestore={restoreBackup} onReset={() => { const reset = store.resetActiveToSeed(); setToast({ message: reset ? "Datos y preferencias restablecidos al conjunto inicial." : store.getSnapshot().notice?.message ?? "No se pudieron restablecer los datos.", tone: reset ? "success" : "error" }); return reset; }} profiles={snapshot.registry.profiles} activeProfileId={snapshot.registry.activeProfileId} />}
