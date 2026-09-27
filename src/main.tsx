@@ -12,6 +12,20 @@ import { cargarRaiz } from "./bootRoot";
    defecto y el código se perdió sin decir nada. */
 captureResetToken();
 
+/* Tras publicar una versión nueva, una página que seguía abierta pide los
+   trozos de la vieja (sus nombres llevan el hash) y ya no existen: «No se pudo
+   dibujar la pantalla» sin motivo. Vite avisa con `vite:preloadError`; se
+   recarga UNA vez para traer la versión nueva (la marca evita un bucle si el
+   fallo fuera otro). */
+window.addEventListener("vite:preloadError", (event) => {
+  const MARCA = "flowtracker.recarga-por-version";
+  if (sessionStorage.getItem(MARCA) === "1") return;
+  sessionStorage.setItem(MARCA, "1");
+  event.preventDefault();
+  location.reload();
+});
+window.addEventListener("load", () => { setTimeout(() => sessionStorage.removeItem("flowtracker.recarga-por-version"), 10_000); });
+
 // Recover/seed localStorage from the durable Dexie mirror before the store reads it,
 // then mount. If IndexedDB is unavailable the app still boots on localStorage alone.
 async function boot() {
