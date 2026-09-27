@@ -9,7 +9,7 @@ import { useId, useState } from "react";
 import { store } from "../state/useStore";
 import { todayISO } from "../data/dates";
 import { dayMonthLabel } from "../data/format";
-import { formatMoney, parseMoneyToMinor } from "../data/money";
+import { formatMoney, parseMoneyToMinor, simboloDeMoneda } from "../data/money";
 import { assetValue } from "../data/selectors";
 import type { Asset, AssetKind, ProfileDocument } from "../data/model";
 import { IconAdd, IconDelete } from "../visual-kit/icons";
@@ -59,7 +59,7 @@ function ValueForm({ currency, submitLabel, onSubmit, onCancel, withIdentity }: 
       )}
       <label className="field">
         <span>{withIdentity ? "Vale hoy" : "Vale"}</span>
-        <span className="input-affix"><b>{cur === "USD" ? "$" : "S/"}</b>
+        <span className="input-affix"><b>{simboloDeMoneda(cur)}</b>
           <input inputMode="decimal" value={value} placeholder="0.00" onChange={(event) => { setValue(event.target.value); setError(undefined); }} aria-describedby={error ? `${id}-error` : undefined} />
         </span>
       </label>

@@ -10,7 +10,7 @@
  * selectores de la vieja Análisis. */
 import { Suspense, lazy, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { ProfileDocument } from "../data/model";
-import { formatMoney } from "../data/money";
+import { formatMoney, simboloDeMoneda } from "../data/money";
 import { dateLong, dayMonthLabel, monthLabelLong, monthLabelShort, sharePercentLabel } from "../data/format";
 import { addDays, addMonths, financialMonthKeyOf, financialMonthRange, isWithinRange, todayISO } from "../data/dates";
 import {
@@ -661,7 +661,7 @@ export function BudgetReadings({ ctx }: { ctx: ReadingContext }) {
       <Group ctx={ctx} title="Seguimiento del presupuesto">
         {groups.length > 0 && (
           <ChartPanel title="Gasto frente a presupuesto" conclusion={over.length ? `${over.map((g) => groupName.get(g.id) ?? "Un grupo").join(", ")} ${over.length === 1 ? "ya pasó su presupuesto" : "ya pasaron su presupuesto"}.` : "Todos los grupos van dentro de su presupuesto."}>
-            <BarDuo unit={ctx.base === "USD" ? "$" : "S/"} a={groups.map((g) => g.usedMinor / 100)} b={groups.map((g) => g.budgetMinor / 100)} labels={groups.map((g) => groupName.get(g.id) ?? "Grupo")} aLabel="Gastado" bLabel="Presupuesto" />
+            <BarDuo unit={simboloDeMoneda(ctx.base)} a={groups.map((g) => g.usedMinor / 100)} b={groups.map((g) => g.budgetMinor / 100)} labels={groups.map((g) => groupName.get(g.id) ?? "Grupo")} aLabel="Gastado" bLabel="Presupuesto" />
           </ChartPanel>
         )}
         <AnalysisFixedCommitments
