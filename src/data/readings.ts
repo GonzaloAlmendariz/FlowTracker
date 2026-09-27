@@ -110,12 +110,19 @@ const ruleCurrency = (doc: ProfileDocument, rule: RecurringRule): string | undef
  * el ingreso, su espejo: misma fuente y mismo monto dentro del ciclo (un
  * ingreso no se ata a su regla, así que no hay prueba más fuerte). */
 const pendingOfRule = (doc: ProfileDocument, rule: RecurringRule, cycle: { startDate: string; endDate: string }): Minor => {
-  const dates = recurringOccurrenceDates(rule, cycle.endDate).filter((d) => isWithinRange(d, cycle));
+  /* Lo omitido a mano ya está decidido: no ocurre (D10). En reglas mensuales
+     y anuales la omisión vale para su mes, como en `confirmedRecurrenceDates`. */
+  const skipped = new Set(rule.skippedDates ?? []);
+  const skippedMonths = new Set(rule.cadence === "weekly" ? [] : [...skipped].map((d) => d.slice(0, 7)));
+  const dates = recurringOccurrenceDates(rule, cycle.endDate)
+    .filter((d) => isWithinRange(d, cycle) && !skipped.has(d) && !skippedMonths.has(d.slice(0, 7)));
   if (!dates.length) return 0;
+  /* Un ingreso confirmado con «Llegó» queda atado a su regla aunque llegue por
+     otro monto: eso también lo cumple. */
   const met = rule.type === "expense"
     ? movementsMeetingRule(doc, rule, cycle).length
     : live(doc).filter((m) => m.kind === "income" && isWithinRange(m.date, cycle)
-      && m.sourceId === rule.sourceId && m.amountMinor === rule.amountMinor).length;
+      && (m.recurringRuleId === rule.id || (m.sourceId === rule.sourceId && m.amountMinor === rule.amountMinor))).length;
   return Math.max(0, dates.length - met) * rule.amountMinor;
 };
 
