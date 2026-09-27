@@ -142,7 +142,12 @@ Object.assign(MemoryRelayStore.prototype, {
   async deleteSessionsOf(accountId) {
     for (const [hash, s] of this.sesiones()) if (s.accountId === accountId) this.sesiones().delete(hash);
   },
-  async createReset(accountId, reset) { this.reposiciones().set(reset.tokenHash, { accountId, expiresAt: reset.expiresAt, usedAt: null }); },
+  async createReset(accountId, reset) { this.reposiciones().set(reset.tokenHash, { accountId, createdAt: reset.createdAt, expiresAt: reset.expiresAt, usedAt: null }); },
+  async latestResetAt(accountId) {
+    let ultimo = null;
+    for (const r of this.reposiciones().values()) if (r.accountId === accountId && (ultimo == null || r.createdAt > ultimo)) ultimo = r.createdAt;
+    return ultimo;
+  },
   async consumeReset(tokenHash, now) {
     const r = this.reposiciones().get(tokenHash);
     if (!r || r.usedAt || r.expiresAt <= now) return null;
@@ -169,6 +174,11 @@ Object.assign(MemoryRelayStore.prototype, {
   comparticiones() { return (this._shares ??= []); },
 
   async createInvitation(record) { this.invitaciones().set(record.tokenHash, { ...record }); },
+  async emailedInvitationsSince(ownerAccountId, since) {
+    let n = 0;
+    for (const inv of this.invitaciones().values()) if (inv.ownerAccountId === ownerAccountId && inv.inviteeEmail && inv.createdAt >= since) n += 1;
+    return n;
+  },
 
   async invitationByHash(tokenHash, now) {
     const inv = this.invitaciones().get(tokenHash);

@@ -90,7 +90,7 @@ export function sendVerificationEmail(env, { to, code }) {
   });
 }
 
-export function sendInvitationEmail(env, { to, inviter, label, link, inviteeName }) {
+export function sendInvitationEmail(env, { to, inviter, inviterEmail, label, link, inviteeName }) {
   const quien = inviter || "Una persona";
   const saludo = inviteeName ? `Hola, ${inviteeName}.` : "Hola.";
   return sendEmail(env, {
@@ -104,6 +104,7 @@ export function sendInvitationEmail(env, { to, inviter, label, link, inviteeName
       `Abre este enlace para unirte: ${link}`,
       "",
       "Si todavía no tienes cuenta, la creas con este mismo correo en el mismo paso.",
+      ...(inviterEmail ? [`La invitación la envió la cuenta ${inviterEmail}.`] : []),
       "La invitación vence en tres días y sirve una sola vez."
     ].join("\n"),
     html: plantilla({
@@ -111,7 +112,8 @@ export function sendInvitationEmail(env, { to, inviter, label, link, inviteeName
       parrafos: [
         escapar(saludo),
         `${escapar(quien)} te invitó a llevar juntos las cuentas de <strong>${escapar(label)}</strong> en FlowTracker: los gastos de la casa, los aportes de cada uno y lo que queda en la cuenta común.`,
-        "Si todavía no tienes cuenta, la creas con este mismo correo en el mismo paso."
+        "Si todavía no tienes cuenta, la creas con este mismo correo en el mismo paso.",
+        ...(inviterEmail ? [`La invitación la envió la cuenta ${escapar(inviterEmail)}.`] : [])
       ],
       boton: { texto: `Unirme a ${label}`, href: link },
       nota: "La invitación vence en tres días y sirve una sola vez. Si no conoces a quien te invita, ignora este correo."

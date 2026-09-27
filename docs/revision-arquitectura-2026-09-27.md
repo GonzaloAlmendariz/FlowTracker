@@ -49,7 +49,7 @@ Confianza de cada hallazgo:
   - Evidencia: 20 logins en paralelo dejaron `failures: 1`, y 201 códigos en paralelo se evaluaron todos.
   - Volver a darse de alta con `forzar:true` pone los intentos a 0 y se salta la espera.
   - **Arreglo:** `UPDATE … SET attempts = attempts + 1 WHERE … AND attempts < 5 RETURNING` antes de comparar; más rate limiting por IP y por correo.
-- **A2. Abuso anónimo de D1 y del correo [E].**
+- **A2. Abuso anónimo de D1 y del correo [E].** ✅ arreglado en S6 (`git log --grep S6:`), salvo la purga de cuentas sin verificar (pasa a S9).
   - `entrar` no valida el correo: un «correo» de 1 MB crea una fila de 1 MB, y ~10k peticiones llenan D1.
   - `/reset`, `/register` e `/invitations` envían correos sin límite.
   - `/invitations` además pone texto del atacante (`label`, `inviterName`) en un correo del dominio de FlowTracker: sirve para phishing.

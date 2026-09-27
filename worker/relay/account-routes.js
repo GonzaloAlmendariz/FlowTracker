@@ -90,6 +90,10 @@ async function registrar(request, env, store) {
 async function entrar(request, env, store) {
   const body = await readJson(request);
   const email = normalizeEmail(body.email);
+  /* Un «correo» que no lo es no puede ni existir como cuenta: se contesta
+     como a cualquier fallo, sin guardar nada. Antes cada uno dejaba una fila
+     del tamaño del texto enviado, y la base se llenaba sin cuenta. */
+  if (!emailIsValid(email)) throw fallo(401, "invalid-credentials", "Correo o contraseña incorrectos.");
   /* El intento se reserva ANTES de probar la contraseña y de una sola vez:
      leerlo, probar (~40 ms) y escribirlo después dejaba que veinte intentos
      simultáneos se evaluaran todos y contaran uno. */
@@ -266,11 +270,16 @@ async function subir(request, env, store) {
   return jsonResponse(request, env, { saved: guardados });
 }
 
+const RESET_ESPERA_MS = 60_000;
+
 async function pedirReposicion(request, env, store) {
   const body = await readJson(request);
   const email = normalizeEmail(body.email);
   const cuenta = emailIsValid(email) ? await store.accountByEmail(email) : null;
-  if (cuenta) {
+  /* Un enlace por minuto como mucho: pedirlo en bucle mandaba un correo por
+     llamada al buzón de cualquiera con cuenta. La respuesta no cambia. */
+  const ultimo = cuenta ? await store.latestResetAt(cuenta.accountId) : null;
+  if (cuenta && (ultimo == null || ahora() - ultimo >= RESET_ESPERA_MS)) {
     const reset = await newReset(ahora());
     await store.createReset(cuenta.accountId, reset);
     await sendResetEmail(env, { to: email, link: `${origenDeEnlaces(request, env, body)}/#cuenta/nueva-clave/${reset.token}` });
@@ -299,6 +308,15 @@ async function cambiarClave(request, env, store) {
 }
 
 const INVITACION_HORAS = 72;
+const INVITACIONES_POR_DIA = 20;
+
+/** Los textos que escribe quien invita viajan en un correo de FlowTracker:
+ *  sin direcciones web ni dominios, para que no sirvan de anzuelo. */
+const sinEnlaces = (valor) => valor
+  .replace(/\b(?:https?:\/\/|www\.)\S*/gi, "")
+  .replace(/\b[\w-]+(?:\.[\w-]+)*\.[a-z]{2,}\b\S*/gi, "")
+  .replace(/\s{2,}/g, " ")
+  .trim();
 
 /** El origen de los enlaces que salen por correo. El de la app manda si es
  *  web; si no lo es —la app de escritorio vive en `flowtracker://`—, el del
@@ -335,7 +353,7 @@ async function invitar(request, env, store) {
   const sesion = await sesionDe(request, store);
   const body = await readJson(request);
   const profileId = String(body.profileId ?? "");
-  const label = String(body.label ?? "").trim().slice(0, 80) || "un espacio compartido";
+  const label = sinEnlaces(String(body.label ?? "")).slice(0, 80) || "un espacio compartido";
   if (!profileId) throw fallo(400, "invalid-payload", "Falta decir a qué espacio invitas.");
   if (!await store.documentOf(sesion.accountId, profileId)) {
     throw fallo(403, "not-your-profile", "Sólo puedes invitar a un espacio tuyo que ya esté sincronizado.");
@@ -344,7 +362,12 @@ async function invitar(request, env, store) {
   if (inviteeEmail && !emailIsValid(inviteeEmail)) throw fallo(400, "invalid-email", "Ese correo no parece válido.");
   const propia = await store.accountById(sesion.accountId);
   if (inviteeEmail && inviteeEmail === propia?.email) throw fallo(400, "own-email", "Ese es tu propio correo. Escribe el de la persona que invitas.");
-  const texto = (valor, max) => { const t = String(valor ?? "").trim().slice(0, max); return t || null; };
+  const texto = (valor, max) => { const t = sinEnlaces(String(valor ?? "")).slice(0, max); return t || null; };
+  /* Tope de invitaciones con correo: salen del remitente de FlowTracker, y
+     sin él cualquier cuenta mandaba correos sin límite a quien quisiera. */
+  if (inviteeEmail && await store.emailedInvitationsSince(sesion.accountId, ahora() - 86_400_000) >= INVITACIONES_POR_DIA) {
+    throw fallo(429, "too-many-invitations", "Ya enviaste muchas invitaciones hoy. Comparte el enlace por otro medio o prueba mañana.");
+  }
 
   const invitacion = await newSession(ahora());
   const expiresAt = ahora() + INVITACION_HORAS * 3_600_000;
@@ -362,7 +385,7 @@ async function invitar(request, env, store) {
     /* Si el correo no sale, la invitación NO se pierde: el enlace sigue
        sirviendo y la pantalla lo ofrece para mandarlo por otro medio. */
     try {
-      await sendInvitationEmail(env, { to: inviteeEmail, inviter: registro.inviterName ?? propia?.email, label, link, inviteeName: registro.inviteeName });
+      await sendInvitationEmail(env, { to: inviteeEmail, inviter: registro.inviterName ?? propia?.email, inviterEmail: propia?.email, label, link, inviteeName: registro.inviteeName });
       salida.emailedTo = inviteeEmail;
     } catch (error) {
       salida.emailError = error?.message ?? "No se pudo enviar el correo.";

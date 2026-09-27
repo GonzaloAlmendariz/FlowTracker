@@ -283,6 +283,17 @@ Object.assign(D1RelayStore.prototype, {
     await this.db.prepare("DELETE FROM account_sessions WHERE account_id = ?").bind(accountId).run();
   },
 
+  async latestResetAt(accountId) {
+    const row = await this.db.prepare("SELECT MAX(created_at) AS ultimo FROM account_resets WHERE account_id = ?").bind(accountId).first();
+    return row?.ultimo ?? null;
+  },
+
+  async emailedInvitationsSince(ownerAccountId, since) {
+    const row = await this.db.prepare("SELECT COUNT(*) AS n FROM account_invitations WHERE owner_account_id = ? AND invitee_email IS NOT NULL AND created_at >= ?")
+      .bind(ownerAccountId, since).first();
+    return Number(row?.n ?? 0);
+  },
+
   async createReset(accountId, reset) {
     await this.db.prepare("INSERT INTO account_resets (token_hash, account_id, created_at, expires_at) VALUES (?, ?, ?, ?)")
       .bind(reset.tokenHash, accountId, reset.createdAt, reset.expiresAt).run();
