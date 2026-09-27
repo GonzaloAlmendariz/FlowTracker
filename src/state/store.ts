@@ -577,14 +577,14 @@ export class FlowStore {
     if (active.profileId === payerProfileId) {
       const write = this.repo.saveProfile({ ...sharedDocument, meta: { updatedAt: t, schemaVersion: SCHEMA_VERSION } });
       if (!write.ok) return this.reportWriteFailure(write);
-      const committed = privateDocument ? this.commit(privateDocument) : true;
+      const committed = privateDocument ? this.commit(privateDocument, { undoCompanion: target }) : true;
       if (!committed) this.repo.saveProfile(target);
       return committed;
     }
     if (privateDocument) {
       const write = this.repo.saveProfile({ ...privateDocument, meta: { updatedAt: t, schemaVersion: SCHEMA_VERSION } });
       if (!write.ok) return this.reportWriteFailure(write);
-      const committed = this.commit(sharedDocument);
+      const committed = this.commit(sharedDocument, { undoCompanion: payerBase ?? undefined });
       if (!committed && payerBase) this.repo.saveProfile(payerBase);
       return committed;
     }
@@ -939,14 +939,14 @@ export class FlowStore {
     if (active.profileId === input.payerProfileId) {
       const write = this.repo.saveProfile({ ...sharedDocument, meta: { updatedAt: t, schemaVersion: SCHEMA_VERSION } });
       if (!write.ok) return this.reportWriteFailure(write);
-      const committed = privateDocument ? this.commit(privateDocument) : true;
+      const committed = privateDocument ? this.commit(privateDocument, { undoCompanion: sharedBase }) : true;
       if (!committed) this.repo.saveProfile(sharedBase);
       return committed;
     }
     if (privateDocument) {
       const write = this.repo.saveProfile({ ...privateDocument, meta: { updatedAt: t, schemaVersion: SCHEMA_VERSION } });
       if (!write.ok) return this.reportWriteFailure(write);
-      const committed = this.commit(sharedDocument);
+      const committed = this.commit(sharedDocument, { undoCompanion: privateBase ?? undefined });
       if (!committed && privateBase) this.repo.saveProfile(privateBase);
       return committed;
     }
@@ -1044,13 +1044,13 @@ export class FlowStore {
     if (active.profileId === input.payerProfileId) {
       const write = this.repo.saveProfile({ ...sharedDocument, meta: { updatedAt: t, schemaVersion: SCHEMA_VERSION } });
       if (!write.ok) return this.reportWriteFailure(write);
-      const committed = this.commit(privateDocument);
+      const committed = this.commit(privateDocument, { undoCompanion: sharedBase });
       if (!committed) this.repo.saveProfile(sharedBase);
       return committed;
     }
     const write = this.repo.saveProfile({ ...privateDocument, meta: { updatedAt: t, schemaVersion: SCHEMA_VERSION } });
     if (!write.ok) return this.reportWriteFailure(write);
-    const committed = this.commit(sharedDocument);
+    const committed = this.commit(sharedDocument, { undoCompanion: privateBase });
     if (!committed) this.repo.saveProfile(privateBase);
     return committed;
   }
@@ -1136,14 +1136,14 @@ export class FlowStore {
     if (active.profileId === input.memberProfileId) {
       const write = this.repo.saveProfile({ ...sharedDocument, meta: { updatedAt: t, schemaVersion: SCHEMA_VERSION } });
       if (!write.ok) return this.reportWriteFailure(write);
-      const committed = privateDocument ? this.commit(privateDocument) : true;
+      const committed = privateDocument ? this.commit(privateDocument, { undoCompanion: sharedBase }) : true;
       if (!committed) this.repo.saveProfile(sharedBase);
       return committed;
     }
     if (privateDocument) {
       const write = this.repo.saveProfile({ ...privateDocument, meta: { updatedAt: t, schemaVersion: SCHEMA_VERSION } });
       if (!write.ok) return this.reportWriteFailure(write);
-      const committed = this.commit(sharedDocument);
+      const committed = this.commit(sharedDocument, { undoCompanion: privateBase ?? undefined });
       if (!committed && privateBase) this.repo.saveProfile(privateBase);
       return committed;
     }
