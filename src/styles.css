@@ -1132,6 +1132,10 @@ html[data-text-zoom="high"] .ov-calendar.is-expanded .ov-cal-inspector { grid-co
 .toast { position: fixed; z-index: var(--kit-layer-toast); right: var(--space-6); bottom: var(--space-6); width: min(var(--kit-toast-width), calc(100vw - (2 * var(--space-6)))); min-height: var(--shell-nav-collapsed); padding: var(--space-3); border: var(--border-structural); background: var(--color-surface-paper); box-shadow: var(--shadow-floating); display: grid; grid-template-columns: var(--space-7) 1fr var(--space-7); align-items: center; gap: var(--space-3); font-size: var(--text-foot); animation: toast-in var(--motion-base) var(--ease-settle) both; }.toast-mark { width: var(--control-height); height: var(--control-height); display: grid; place-items: center; background: var(--color-status-success); color: white; }.toast button { border: 0; background: transparent; width: var(--space-7); height: var(--space-7); display: grid; place-items: center; cursor: pointer; }
 .toast:has(.toast-action) { grid-template-columns: var(--space-7) minmax(0, 1fr) auto var(--space-7); }
 .toast .toast-action { width: auto; min-width: var(--control-height); padding-inline: var(--space-2); font-weight: 700; text-decoration: underline; }
+/* U8: el aviso no es interactivo salvo sus botones; antes tapaba la fila recién
+   guardada y en el teléfono no se podía tocar «Editar» durante unos segundos. */
+.toast { pointer-events: none; }
+.toast button, .toast a { pointer-events: auto; }
 
 .loading-layout { display: grid; gap: var(--space-5); }.skeleton { min-height: var(--kit-empty-surface-height); overflow: hidden; border: 1px solid var(--color-line-subtle); border-radius: var(--radius-card); background: linear-gradient(100deg, var(--color-surface-paper) 20%, var(--color-surface-olive-tint) 40%, var(--color-surface-paper) 60%) 0 0 / 240% 100%; animation: shimmer var(--motion-slow) infinite linear; }.skeleton-hero { min-height: var(--kit-skeleton-hero-height); }.skeleton-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--space-5); }.skeleton-grid .skeleton { min-height: var(--kit-kpi-track-lg); }
 
