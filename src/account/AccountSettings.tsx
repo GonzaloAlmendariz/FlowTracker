@@ -14,6 +14,7 @@
  */
 
 import { useCallback, useState, useSyncExternalStore } from "react";
+import { store } from "../state/useStore";
 import { SectionHeading } from "../components/ProductPrimitives";
 import { account } from "./controller";
 import { mensajeParaLaPersona } from "./session";
@@ -26,6 +27,9 @@ export function AccountSettings() {
   const [aviso, setAviso] = useState("");
   const [error, setError] = useState("");
   const [ocupado, setOcupado] = useState(false);
+  /* Quitar a alguien o salir se confirma en un segundo toque: no se deshace. */
+  const [confirmando, setConfirmando] = useState<string | null>(null);
+  const nombreDe = (id: string) => store.getSnapshot().registry.profiles.find((p) => p.id === id)?.name ?? "Espacio compartido";
 
   const hacer = useCallback(async (accion: () => Promise<void>) => {
     if (ocupado) return;
@@ -78,6 +82,55 @@ export function AccountSettings() {
             setAviso("Listo: las sesiones abiertas en otros aparatos se cerraron. Ésta sigue abierta.");
           })}>Cerrar las otras sesiones</button>
           <button className="button-secondary" type="button" disabled={ocupado} onClick={() => void hacer(() => account.logout())}>Cerrar sesión</button>
+        </div>
+      )}
+
+      {(estado.houses ?? []).length > 0 && (
+        <div className="account-houses">
+          <h3>Espacios compartidos</h3>
+          {(estado.houses ?? []).map((casa) => (
+            <div key={casa.profileId} className="account-house">
+              <p><strong>{nombreDe(casa.profileId)}</strong>{casa.owned ? " · tuyo" : " · te invitaron"}</p>
+              {casa.owned ? (
+                casa.members.length === 0 ? <p className="account-note">Nadie más entró con invitación.</p> : (
+                  <ul>
+                    {casa.members.map((m) => {
+                      const clave = `quitar:${casa.profileId}:${m.id}`;
+                      return (
+                        <li key={m.id}>
+                          <span>{m.name}{m.email ? ` · ${m.email}` : ""}</span>
+                          {confirmando === clave ? (
+                            <span className="panel-actions">
+                              <button className="button-secondary" type="button" disabled={ocupado} onClick={() => void hacer(async () => {
+                                await account.removeHouseMember(casa.profileId, m.id);
+                                setConfirmando(null);
+                                setAviso(`${m.name} ya no ve ni escribe en ${nombreDe(casa.profileId)}.`);
+                              })}>Sí, quitar</button>
+                              <button className="button-secondary" type="button" disabled={ocupado} onClick={() => setConfirmando(null)}>Cancelar</button>
+                            </span>
+                          ) : (
+                            <button className="button-secondary" type="button" disabled={ocupado} onClick={() => setConfirmando(clave)}>Quitar</button>
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )
+              ) : confirmando === `salir:${casa.profileId}` ? (
+                <div className="panel-actions">
+                  <p className="account-note">Dejarás de ver lo que se anote ahí. Lo que ya está en este aparato se queda.</p>
+                  <button className="button-secondary" type="button" disabled={ocupado} onClick={() => void hacer(async () => {
+                    await account.leaveHouse(casa.profileId);
+                    setConfirmando(null);
+                    setAviso(`Saliste de ${nombreDe(casa.profileId)}.`);
+                  })}>Sí, salir</button>
+                  <button className="button-secondary" type="button" disabled={ocupado} onClick={() => setConfirmando(null)}>Cancelar</button>
+                </div>
+              ) : (
+                <button className="button-secondary" type="button" disabled={ocupado} onClick={() => setConfirmando(`salir:${casa.profileId}`)}>Salir de este espacio</button>
+              )}
+            </div>
+          ))}
         </div>
       )}
 

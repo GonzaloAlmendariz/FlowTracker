@@ -258,6 +258,20 @@ describe("cuentas sobre D1: verificar el correo e invitar a la casa", () => {
     expect((await pedir(store, get("/accounts/me", propia))).status).toBe(200);
   });
 
+  it("quitar una compartición la borra sólo a ella", async () => {
+    const store = new D1RelayStore(new SqliteD1TestBinding());
+    await alta(store, "g@ejemplo.pe"); await alta(store, "r@ejemplo.pe");
+    const g = (await store.accountByEmail("g@ejemplo.pe")).accountId;
+    const r = (await store.accountByEmail("r@ejemplo.pe")).accountId;
+    await store.addShare(g, "casa", r, 1, { houseProfileId: "r-casa" });
+    await store.addShare(g, "otra", r, 1, {});
+
+    expect(await store.removeShare(g, "casa", r)).toBe(true);
+    expect(await store.shareOwnerOf(r, "casa")).toBeNull();
+    expect(await store.shareOwnerOf(r, "otra")).toBe(g);
+    expect(await store.removeShare(g, "casa", r)).toBe(false);
+  });
+
   it("las cuentas que ya existían antes de la 0004 se dan por verificadas", async () => {
     const binding = new SqliteD1TestBinding(MIGRACIONES.slice(0, 3));
     binding.database.exec("INSERT INTO accounts (account_id, email, password_hash, password_salt, password_iterations, created_at, updated_at) VALUES ('a1', 'vieja@ejemplo.pe', 'h', 's', 210000, 5, 5)");

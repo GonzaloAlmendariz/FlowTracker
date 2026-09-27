@@ -227,6 +227,11 @@ Object.assign(MemoryRelayStore.prototype, {
       .map((s) => ({ ...s, memberEmail: this.cuentas().get(s.memberAccountId)?.email }));
   },
 
+  async removeShare(ownerAccountId, profileId, memberAccountId) {
+    const antes = this.comparticiones().length;
+    this._shares = this.comparticiones().filter((s) => !(s.ownerAccountId === ownerAccountId && s.profileId === profileId && s.memberAccountId === memberAccountId));
+    return this._shares.length < antes;
+  },
   async shareOwnerOf(memberAccountId, profileId) {
     return this.comparticiones().find((s) => s.memberAccountId === memberAccountId && s.profileId === profileId)?.ownerAccountId ?? null;
   },

@@ -647,6 +647,48 @@ describe("compartir un perfil entre dos cuentas", () => {
     expect((await handleSyncRequest(bajar(rocco.token), env, store)).status).toBe(200);
   });
 
+  /* Una pareja que se separa: antes el acceso a la casa era para siempre. */
+  const conRoccoDentro = async () => {
+    const store = new MemoryRelayStore();
+    const { gonzalo, rocco } = await dosCuentas(store);
+    const invitacion = await (await handleSyncRequest(post("/accounts/invitations", { profileId: "p-hogar", label: "Hogar" }, auth(gonzalo.token)), env, store)).json();
+    await handleSyncRequest(post("/accounts/invitations/accept", { token: invitacion.token, localProfileId: "r-local" }, auth(rocco.token)), env, store);
+    return { store, gonzalo, rocco };
+  };
+  const ve = async (store, token) => (await (await handleSyncRequest(bajar(token), env, store)).json()).documents.some((d) => d.profileId === "p-hogar" && d.sharedFrom);
+  const borrar = (path, token) => pedir(path, { method: "DELETE", headers: auth(token) });
+
+  it("el dueño quita a alguien de la casa: deja de verla y de escribir en ella", async () => {
+    const { store, gonzalo, rocco } = await conRoccoDentro();
+    expect(await ve(store, rocco.token)).toBe(true);
+
+    const r = await handleSyncRequest(borrar("/accounts/shares/p-hogar/members/r-local", gonzalo.token), env, store);
+
+    expect(r.status).toBe(200);
+    expect(await ve(store, rocco.token)).toBe(false);
+    await handleSyncRequest(subir(rocco.token, "p-hogar", { profileId: "p-hogar", nota: "ya no debería llegar" }, 99), env, store);
+    const delDueno = await (await handleSyncRequest(bajar(gonzalo.token), env, store)).json();
+    expect(JSON.stringify(delDueno)).not.toContain("ya no debería llegar");
+  });
+
+  it("quien entró por invitación puede salir de la casa", async () => {
+    const { store, gonzalo, rocco } = await conRoccoDentro();
+
+    const r = await handleSyncRequest(borrar("/accounts/shares/p-hogar", rocco.token), env, store);
+
+    expect(r.status).toBe(200);
+    expect(await ve(store, rocco.token)).toBe(false);
+    const casasDelDueno = (await (await handleSyncRequest(bajar(gonzalo.token), env, store)).json()).houses;
+    expect(JSON.stringify(casasDelDueno)).not.toContain("r-local");
+  });
+
+  it("nadie quita a otro de una casa que no es suya", async () => {
+    const { store, rocco } = await conRoccoDentro();
+    const r = await handleSyncRequest(borrar("/accounts/shares/p-hogar/members/r-local", rocco.token), env, store);
+    expect(r.status).toBe(404);
+    expect(await ve(store, rocco.token)).toBe(true);
+  });
+
   /* Lo que evita que los dos libros se separen: el invitado escribe en la
      fila del DUEÑO, no en una copia suya. */
   it("lo que escribe el invitado lo ve el dueño", async () => {
