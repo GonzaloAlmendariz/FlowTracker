@@ -430,6 +430,15 @@ function AccountDetail({ doc, account, activity, confirming, canMove, onMove, on
      foco, y el foco caía al <body>: con teclado o lector de pantalla había que
      volver a recorrer la hoja desde arriba. Vuelve al botón que la abrió. */
   const archiveButton = useRef<HTMLButtonElement>(null);
+  /* Cuadrar con el banco (Gonzalo, 2026-09-26): un descuadre de S/ 610.00 se
+     encontró a mano, comparando capturas. Aquí se escribe el saldo que muestra
+     el banco y la app dice la diferencia, hacia qué lado, y deja a la vista
+     los movimientos de esta cuenta para buscarla. No registra ningún ajuste:
+     la diferencia es un dato a revisar, no algo que la app decida. */
+  const [reconciling, setReconciling] = useState(false);
+  const [bankText, setBankText] = useState("");
+  const bankMinor = parseMoneyToMinor(bankText, account.currency);
+  const gap = bankMinor == null ? null : bankMinor - account.balanceMinor;
   const wasConfirming = useRef(confirming);
   useEffect(() => {
     if (wasConfirming.current && !confirming) archiveButton.current?.focus();
@@ -461,6 +470,26 @@ function AccountDetail({ doc, account, activity, confirming, canMove, onMove, on
         />
       ) : (
         <div className="detail-actions">
+          {reconciling ? (
+            <div className="reconcile" role="group" aria-label={`Cuadrar ${account.name} con el banco`}>
+              <label className="field"><span>Saldo que te muestra el banco hoy</span>
+                <span className="input-affix"><b>{account.currency === "USD" ? "$" : "S/"}</b><input autoFocus inputMode="decimal" value={bankText} onChange={(event) => setBankText(event.target.value)} placeholder="0.00" /></span>
+              </label>
+              {gap != null && (
+                <div className={`reconcile-result ${gap === 0 ? "is-ok" : "is-off"}`} aria-live="polite">
+                  <dl>
+                    <div><dt>La app</dt><dd>{account.balanceLabel}</dd></div>
+                    <div><dt>Tu banco</dt><dd>{formatMoney(bankMinor!, account.currency)}</dd></div>
+                    <div><dt>Diferencia</dt><dd>{gap === 0 ? "Cuadra" : `${gap > 0 ? "+" : "−"}${formatMoney(Math.abs(gap), account.currency)}`}</dd></div>
+                  </dl>
+                  <p>{gap === 0 ? "Tus registros coinciden con el banco."
+                    : gap > 0 ? "El banco tiene más de lo que dice la app: busca un gasto registrado que todavía no sale del banco, o un ingreso que no registraste."
+                    : "El banco tiene menos de lo que dice la app: busca un gasto que no registraste o un monto distinto al del banco."}</p>
+                </div>
+              )}
+              <button className="button-secondary" type="button" onClick={() => { setReconciling(false); setBankText(""); }}>Listo</button>
+            </div>
+          ) : <button className="button-secondary" type="button" onClick={() => setReconciling(true)}>Cuadrar con el banco</button>}
           {canMove && <button className="button-primary" type="button" onClick={onMove}>Mover dinero</button>}
           <button className="button-secondary" type="button" onClick={onEdit}>Editar cuenta</button>
           <button ref={archiveButton} className="button-secondary is-danger" type="button" onClick={onRemove}><IconDelete size={15} /> Archivar cuenta</button>
