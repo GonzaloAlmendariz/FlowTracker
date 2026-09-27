@@ -19,7 +19,7 @@ Confianza de cada hallazgo:
 | 1 | El enlace de reposición usa el `origin` que manda el cliente: tomar una cuenta ajena cuesta un clic de la víctima | `worker/relay/account-routes.js:264` | E |
 | 2 | Invitación con el `profileId` de otra persona: su libro personal se escribe en la fila del atacante. La invitación se acepta sola | `account-routes.js:249,398`, `src/Root.tsx:48-72` | E |
 | 3 | «1,500» se guarda como S/ 15.00 y «1,234» como S/ 1.23 (el separador de miles se lee como decimal) | `src/data/money.ts:38-58` | E |
-| 4 | Retirar o archivar una cuenta, tarjeta o categoría que una recurrencia o una meta usan deja el documento inválido, y la sync queda bloqueada | `store.ts:1470,1606,2247`, `validate.ts:226-238`, `Recurrences.tsx:25` | E |
+| 4 | ✅ (D3) Retirar o archivar una cuenta, tarjeta o categoría que una recurrencia o una meta usan deja el documento inválido, y la sync queda bloqueada | `store.ts:1470,1606,2247`, `validate.ts:226-238`, `Recurrences.tsx:25` | E |
 | 5 | ✅ (D2) Editar un movimiento borra `householdSpread`, `paidWith`, `reviewedAt`, `recurringRuleId`, `grossAmountMinor` y `withholdingMinor` | `src/state/store.ts:1170-1183` | E |
 | 6 | El sync E2E (personal y de la casa) muere en silencio cuando el libro pasa de ~840 movimientos. Cada evento es el documento entero y el relay pone tope de 256 KiB/1 MiB. La pantalla sigue diciendo «Cambios al día» | `sync/personal/controller.ts:454-490`, `sync/household/session.ts:374-409`, `worker/relay/util.js` | E |
 | 7 | Cerrar sesión no funciona: el espejo de Dexie repone el token (y la invitación ya usada) en el siguiente arranque | `src/data/dexie.ts:53-66`, `src/account/session.ts` | E |
