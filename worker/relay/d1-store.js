@@ -407,6 +407,12 @@ Object.assign(D1RelayStore.prototype, {
     return (results ?? []).map((row) => ({ ...shareRow(row), memberEmail: row.email }));
   },
 
+  async removeShare(ownerAccountId, profileId, memberAccountId) {
+    const r = await this.db.prepare("DELETE FROM account_profile_shares WHERE owner_account_id = ? AND profile_id = ? AND member_account_id = ?")
+      .bind(ownerAccountId, profileId, memberAccountId).run();
+    return Number(r.meta?.changes ?? 0) > 0;
+  },
+
   /** ¿Puede esta cuenta escribir este perfil sin ser su dueña? */
   async shareOwnerOf(memberAccountId, profileId) {
     const row = await this.db.prepare("SELECT owner_account_id FROM account_profile_shares WHERE member_account_id = ? AND profile_id = ?")

@@ -19,9 +19,9 @@ import { mergeRegistries } from "../sync/merge";
 import type { ProfileDocument, Registry } from "../data/model";
 import { deviceOwnerId } from "../data/ownership";
 import {
-  acceptInvitation, changePassword as cambiarClaveEnElServidor, clearSession, revokeOtherSessions as cerrarOtrasEnElServidor, createInvitation, ensureSharedProfiles, fetchRemote, loadSession, loginAccount, logoutAccount,
+  acceptInvitation, changePassword as cambiarClaveEnElServidor, clearSession, revokeOtherSessions as cerrarOtrasEnElServidor, createInvitation, ensureSharedProfiles, fetchRemote, leaveHouse, loadSession, loginAccount, logoutAccount, removeHouseMember,
   mensajeParaLaPersona, mergeRemoteIntoLocal, pushRemote, reconcileHouses, registerAccount, resendVerification, saveSession, translateSharedIn, verifyEmail,
-  type AccountSession, type DatosInvitacion, type Invitacion
+  type AccountSession, type DatosInvitacion, type HouseInfo, type Invitacion
 } from "./session";
 
 const RETARDO_SUBIDA = 4_000;
@@ -33,6 +33,9 @@ export interface AccountSnapshot {
   email?: string;
   message?: string;
   lastSyncedAt?: number;
+  /** Las casas de esta cuenta según el servidor, con quién está en cada una:
+   *  lo que Ajustes › Cuenta necesita para quitar a alguien o salir. */
+  houses?: HouseInfo[];
 }
 
 class AccountController {
@@ -112,6 +115,22 @@ class AccountController {
   }
 
   /** Cambia la contraseña y se queda con la sesión nueva que devuelve. */
+  /** Quitar de una casa propia a quien entró por invitación. */
+  async removeHouseMember(profileId: string, memberId: string): Promise<void> {
+    const sesion = this.session;
+    if (!sesion) throw new Error("Primero entra a tu cuenta.");
+    await removeHouseMember(sesion.token, profileId, memberId);
+    await this.syncNow();
+  }
+
+  /** Salir de una casa ajena. Lo ya anotado sigue en este aparato. */
+  async leaveHouse(profileId: string): Promise<void> {
+    const sesion = this.session;
+    if (!sesion) throw new Error("Primero entra a tu cuenta.");
+    await leaveHouse(sesion.token, profileId);
+    await this.syncNow();
+  }
+
   /** La laptop prestada, el teléfono perdido: echa a los demás aparatos sin
    *  tener que cambiar la contraseña. */
   async revokeOtherSessions(): Promise<void> {
@@ -224,6 +243,7 @@ class AccountController {
     try {
       // 1 · Bajar y fundir. Siempre antes de subir.
       const remoto = await fetchRemote(sesion.token);
+      this.emit({ houses: remoto.houses ?? [] });
       /* El registro se FUNDE, no se impone. Reemplazarlo entero borraba en
          silencio cualquier cambio de este aparato que no hubiera subido
          todavía —el nombre de un perfil, su foto— y así fue como «Gonzalo»
