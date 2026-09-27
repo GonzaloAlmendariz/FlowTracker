@@ -216,8 +216,12 @@ Object.assign(D1RelayStore.prototype, {
     return row ? { codeHash: row.code_hash, sentAt: row.sent_at, expiresAt: row.expires_at, attempts: row.attempts } : null;
   },
 
-  async countVerificationAttempt(accountId) {
-    await this.db.prepare("UPDATE account_verifications SET attempts = attempts + 1 WHERE account_id = ?").bind(accountId).run();
+  /* Reservar un intento en una sola sentencia: comparar y contar después
+     dejaba pasar los intentos simultáneos. */
+  async claimVerificationAttempt(accountId, max) {
+    const r = await this.db.prepare("UPDATE account_verifications SET attempts = attempts + 1 WHERE account_id = ? AND attempts < ?")
+      .bind(accountId, max).run();
+    return Number(r.meta?.changes ?? 0) === 1;
   },
 
   async deleteVerification(accountId) {
@@ -242,6 +246,21 @@ Object.assign(D1RelayStore.prototype, {
     await this.db.prepare(`INSERT INTO account_attempts (email, failures, blocked_until) VALUES (?, ?, ?)
       ON CONFLICT(email) DO UPDATE SET failures = excluded.failures, blocked_until = excluded.blocked_until`)
       .bind(email, next.failures, next.blockedUntil).run();
+  },
+
+  /* El fallo se cobra por adelantado y atómicamente (el alta de la fila y el
+     incremento son sentencias condicionales, sin leer antes); si la contraseña
+     era buena, `saveAttempt` lo devuelve. */
+  async claimLoginAttempt(email, now, max, blockMs) {
+    const sumar = () => this.db.prepare(`UPDATE account_attempts
+      SET failures = failures + 1, blocked_until = CASE WHEN failures + 1 >= ? THEN ? ELSE NULL END
+      WHERE email = ? AND (blocked_until IS NULL OR blocked_until <= ?)`).bind(max, now + blockMs, email, now).run();
+    if (Number((await sumar()).meta?.changes ?? 0) === 1) return true;
+    const nueva = await this.db.prepare("INSERT OR IGNORE INTO account_attempts (email, failures, blocked_until) VALUES (?, 1, ?)")
+      .bind(email, 1 >= max ? now + blockMs : null).run();
+    if (Number(nueva.meta?.changes ?? 0) === 1) return true;
+    // Otra petición creó la fila entre medias: se intenta sumar una vez más.
+    return Number((await sumar()).meta?.changes ?? 0) === 1;
   },
 
   async createSession(accountId, session) {

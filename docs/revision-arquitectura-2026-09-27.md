@@ -45,7 +45,7 @@ Confianza de cada hallazgo:
   - **Arreglo:** rechazar la invitación si el invitado ya tiene ese id; que `subir` priorice la fila propia; que el servidor genere los ids compartidos; y pedir confirmación antes de aceptar.
 
 ### Alto
-- **A1. Contadores de intentos no atómicos [E].**
+- **A1. Contadores de intentos no atómicos [E].** ✅ arreglado en S5 (`git log --grep S5:`); falta el rate limiting por IP (configuración de Cloudflare, no código).
   - Evidencia: 20 logins en paralelo dejaron `failures: 1`, y 201 códigos en paralelo se evaluaron todos.
   - Volver a darse de alta con `forzar:true` pone los intentos a 0 y se salta la espera.
   - **Arreglo:** `UPDATE … SET attempts = attempts + 1 WHERE … AND attempts < 5 RETURNING` antes de comparar; más rate limiting por IP y por correo.
