@@ -102,9 +102,14 @@ export function HouseholdSyncSettings({ profile, document, profiles }: { profile
   if (recoveryCode) return (
     <section className="paper-section route-surface settings-section" aria-label="Código de recuperación de la casa">
       <SectionHeading eyebrow="GUÁRDALO AHORA" title="El código de recuperación de la casa" />
+      {/* F4: decía «si nadie tiene este código, queda cifrado para siempre», que da a
+          entender que con él se recupera. La casa no deja su bóveda en el relay y
+          recuperarla con el código todavía no existe (docs/ideas-proximas-features.md). */}
       <p>
-        Si los dos pierden sus equipos y nadie tiene este código, <strong>lo sincronizado queda
-        cifrado para siempre</strong>. No se muestra otra vez.
+        Guárdalo fuera de este teléfono: abre la clave de la casa y no se muestra otra vez.
+        Recuperar la casa en un equipo nuevo sólo con el código <strong>todavía no existe</strong>.
+        Lo que hoy protege el libro es que vive entero en los dos teléfonos, y que cualquiera
+        de los dos puede exportar un respaldo completo (Ajustes › Respaldo).
       </p>
       <p className="recovery-code" role="note"><code>{recoveryCode}</code></p>
       <div className="panel-actions">
