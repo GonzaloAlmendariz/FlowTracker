@@ -171,7 +171,7 @@ Confianza de cada hallazgo:
 ## 5. Datos y cálculo (`src/data/`, `src/state/views.ts`)
 
 ### Crítico
-- **C1. `parseMoneyToMinor` [E].** Es la entrada de todos los montos (`TransactionDialog.tsx:503` y los demás formularios).
+- **C1. `parseMoneyToMinor` [E].** ✅ arreglado en D1 (`git log --grep D1:`), también el filtro de Movimientos. Es la entrada de todos los montos (`TransactionDialog.tsx:503` y los demás formularios).
 
   | Se escribe | Se guarda |
   |---|---|

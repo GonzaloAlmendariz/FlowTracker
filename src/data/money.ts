@@ -32,32 +32,68 @@ export const toMinor = (major: number, currency: string): Minor => {
 // Convert integer minor units back to a major-unit number (display/edit only).
 export const toMajor = (minor: Minor, currency: string): number => minor / 10 ** exponentOf(currency);
 
-// Robust string → minor parser: the correct entry point for user input. Accepts
-// "1234.5", "1 234,50", "S/ 12.34"; rejects anything non-numeric. Truncates extra
-// fractional digits to the currency exponent (never rounds silently up a céntimo).
+// String → minor units: the ONLY entry point for amounts the user types.
+//
+// Written for how people in Peru type money. Before, the last separator was
+// always the decimal point: «1,500» (mil quinientos) was stored as S/ 1.50 and
+// «1,234» as S/ 1.23 — a 100–1000× error that entered the ledger silently.
+//   · both «.» and «,» present → the LAST one is the decimal point, the other
+//     groups thousands («1,234.56», «1.234,56»);
+//   · one kind repeated → thousands («1,234,567», «1.234.567»);
+//   · one separator followed by EXACTLY three digits, after 1–3 leading digits
+//     → thousands («1,500», «12.000»): nobody types tenths of a céntimo;
+//   · otherwise it is the decimal point («12.5», «12,50», «0,5»).
+// Spaces and apostrophes group too («1 234,50»). A currency symbol may lead
+// («S/ 45», «$ 12»). Anything else — letters, «e», a stray «-», more decimals
+// than the currency has — is rejected (null), never «cleaned» into a number.
+const SIMBOLO = /^(?:S\/\.?|US\$|\$|€|PEN|USD|EUR)\s*/i;
+
 export const parseMoneyToMinor = (input: string, currency: string): Minor | null => {
-  const cleaned = input.replace(/[^\d.,-]/g, "").trim();
-  if (!cleaned) return null;
-  // Last separator (. or ,) is the decimal point; the rest are thousands separators.
-  const lastSep = Math.max(cleaned.lastIndexOf("."), cleaned.lastIndexOf(","));
-  const neg = cleaned.startsWith("-");
-  const digitsOnly = cleaned.replace(/[.,-]/g, "");
-  if (!/^\d+$/.test(digitsOnly)) return null;
-  const exp = exponentOf(currency);
-  let intPart: string;
-  let fracPart: string;
-  if (lastSep === -1) {
-    intPart = digitsOnly;
-    fracPart = "";
-  } else {
-    const fracRaw = cleaned.slice(lastSep + 1).replace(/[.,-]/g, "");
-    fracPart = fracRaw;
-    intPart = digitsOnly.slice(0, digitsOnly.length - fracRaw.length);
+  let texto = input.trim().replace(SIMBOLO, "");
+  let negativo = false;
+  if (texto.startsWith("-")) {
+    negativo = true;
+    texto = texto.slice(1).trim().replace(SIMBOLO, "");
   }
-  const fracMinor = (fracPart + "0".repeat(exp)).slice(0, exp); // pad/truncate to exponent
-  const minor = Number(intPart || "0") * 10 ** exp + Number(fracMinor || "0");
+  texto = texto.replace(/[\s\u00a0']/g, "");
+  if (!/^[\d.,]+$/.test(texto) || !/\d/.test(texto)) return null;
+
+  const exp = exponentOf(currency);
+  const puntos = texto.split(".").length - 1;
+  const comas = texto.split(",").length - 1;
+  const gruposValidos = (grupos: string[]) => /^\d{1,3}$/.test(grupos[0]) && grupos.slice(1).every((g) => /^\d{3}$/.test(g));
+  let entero: string;
+  let fraccion = "";
+
+  if (puntos && comas) {
+    const decimal = texto.lastIndexOf(".") > texto.lastIndexOf(",") ? "." : ",";
+    const miles = decimal === "." ? "," : ".";
+    const corte = texto.lastIndexOf(decimal);
+    if (texto.indexOf(decimal) !== corte) return null;
+    const grupos = texto.slice(0, corte).split(miles);
+    if (!gruposValidos(grupos)) return null;
+    entero = grupos.join("");
+    fraccion = texto.slice(corte + 1);
+  } else if (puntos + comas === 0) {
+    entero = texto;
+  } else {
+    const separador = puntos ? "." : ",";
+    const partes = texto.split(separador);
+    if (partes.length > 2) {
+      if (!gruposValidos(partes)) return null;
+      entero = partes.join("");
+    } else if (partes[1].length === 3 && /^[1-9]\d{0,2}$/.test(partes[0])) {
+      entero = partes[0] + partes[1];
+    } else {
+      [entero, fraccion] = partes;
+    }
+  }
+
+  if (!/^\d*$/.test(entero) || !/^\d*$/.test(fraccion) || (!entero && !fraccion)) return null;
+  if (fraccion.length > exp) return null;
+  const minor = Number(entero || "0") * 10 ** exp + Number((fraccion + "0".repeat(exp)).slice(0, exp) || "0");
   if (!Number.isSafeInteger(minor)) return null;
-  return neg ? -minor : minor;
+  return negativo ? -minor : minor;
 };
 
 // Integer-safe sum. Caller guarantees a single currency.
