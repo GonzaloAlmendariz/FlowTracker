@@ -61,10 +61,20 @@ export async function hydrateFromDexie(): Promise<void> {
 
     // Existing localStorage is authoritative. Refresh a stale/tombstoned mirror before
     // considering recovery of keys that are absent locally.
+    const seLee = (texto: string | undefined | null) => {
+      if (texto == null) return false;
+      try { JSON.parse(texto); return true; } catch { return false; }
+    };
     for (const key of Object.keys(localStorage)) {
       if (!OWNED.test(key)) continue;
       const value = localStorage.getItem(key);
       const mirrored = byKey.get(key);
+      /* Salvo que lo local esté roto y el espejo no: entonces el espejo repara
+         lo local, en vez de pisar la única copia sana con la corrupta (E5). */
+      if (value != null && mirrored && !mirrored.deleted && !seLee(value) && seLee(mirrored.value)) {
+        localStorage.setItem(key, mirrored.value!);
+        continue;
+      }
       if (value != null && (mirrored?.deleted || mirrored?.value !== value)) {
         await db.kv.put({ key, value, deleted: false });
         byKey.set(key, { key, value, deleted: false });
