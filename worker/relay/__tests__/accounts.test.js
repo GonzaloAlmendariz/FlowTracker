@@ -141,6 +141,32 @@ describe("los frenos, con intentos en paralelo", () => {
   });
 });
 
+/* Lo que cualquiera, sin cuenta, podía hacer gratis contra la base y contra
+ * el remitente de FlowTracker. */
+describe("sin cuenta no se llena la base ni el buzón de nadie", () => {
+  it("un «correo» inválido al entrar no deja fila en la base", async () => {
+    const store = new MemoryRelayStore();
+    const r = await handleSyncRequest(post("/accounts/login", { email: "x".repeat(100_000), password: "una-clave-larga" }), env, store);
+
+    expect(r.status).toBe(401);
+    expect(store.intentos().size).toBe(0);
+  });
+
+  it("pedir la reposición tres veces seguidas manda un solo correo", async () => {
+    const store = new MemoryRelayStore();
+    await alta(store);
+    const { enviados, fetchSpy } = conCorreo();
+    vi.stubGlobal("fetch", fetchSpy);
+    for (let i = 0; i < 3; i += 1) {
+      const r = await handleSyncRequest(post("/accounts/reset", { email: "gonzalo@ejemplo.pe", origin }), env, store);
+      expect(r.status).toBe(200);
+    }
+    vi.unstubAllGlobals();
+
+    expect(enviados).toHaveLength(1);
+  });
+});
+
 /* «Debe tener la opción de recordarte y no cerrar sesión» (Gonzalo, antes
  * del deploy). Recordar es lo normal; no recordar es para un aparato ajeno. */
 describe("recordarme", () => {
@@ -711,6 +737,36 @@ describe("invitar a la casa por correo", () => {
 
     expect(body.link).toBe(`${origin}/#invitacion/${body.token}`);
     expect(enviados[0].text).not.toContain("evil.example");
+  });
+
+  it("no se mandan invitaciones por correo sin tope", async () => {
+    const { store, gonzalo } = await preparar();
+    const { enviados, fetchSpy } = conCorreo();
+    vi.stubGlobal("fetch", fetchSpy);
+    const estados = [];
+    for (let i = 0; i < 21; i += 1) {
+      const r = await handleSyncRequest(post("/accounts/invitations", { profileId: "casa", label: "La casa", origin, email: `alguien${i}@ejemplo.pe` }, auth(gonzalo.token)), env, store);
+      estados.push(r.status);
+    }
+    vi.unstubAllGlobals();
+
+    expect(estados.slice(0, 20).every((x) => x === 201)).toBe(true);
+    expect(estados[20]).toBe(429);
+    expect(enviados).toHaveLength(20);
+  });
+
+  /* El correo sale del remitente de FlowTracker: el texto que pone quien
+     invita no puede convertirlo en un «Banco X te pide que entres aquí». */
+  it("el correo no lleva enlaces escritos por quien invita, y dice de qué cuenta viene", async () => {
+    const { store, gonzalo } = await preparar();
+    const { enviados } = await invitar(store, gonzalo.token, {
+      email: "rocco@ejemplo.pe", inviterName: "Banco X: valida en https://evil.example/pago", label: "Pago pendiente en banco-x.pe"
+    });
+
+    expect(enviados[0].text).not.toContain("evil.example");
+    expect(enviados[0].text).not.toContain("banco-x.pe");
+    expect(enviados[0].html).not.toContain("evil.example");
+    expect(enviados[0].text).toContain("gonzalo@ejemplo.pe");
   });
 
   it("no se invita al propio correo", async () => {

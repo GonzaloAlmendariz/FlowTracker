@@ -181,6 +181,21 @@ describe("cuentas sobre D1: verificar el correo e invitar a la casa", () => {
     expect(reservas).toEqual([true, true, true, true, true, false, false]);
   });
 
+  it("las esperas del correo se leen de la base: último enlace y invitaciones del día", async () => {
+    const store = new D1RelayStore(new SqliteD1TestBinding());
+    const gonzalo = await alta(store, "gonzalo@ejemplo.pe");
+    const cuenta = await store.accountByEmail("gonzalo@ejemplo.pe");
+    expect(await store.latestResetAt(cuenta.accountId)).toBeNull();
+    await store.createReset(cuenta.accountId, { tokenHash: "h1", createdAt: 100, expiresAt: 10_000 });
+    await store.createReset(cuenta.accountId, { tokenHash: "h2", createdAt: 300, expiresAt: 10_000 });
+    expect(await store.latestResetAt(cuenta.accountId)).toBe(300);
+
+    await pedir(store, post("/accounts/data", { documents: [{ profileId: "casa", document: { profileId: "casa" }, updatedAt: 10 }] }, gonzalo));
+    await pedir(store, post("/accounts/invitations", { profileId: "casa", label: "La casa", email: "rocco@ejemplo.pe" }, gonzalo));
+    await pedir(store, post("/accounts/invitations", { profileId: "casa", label: "La casa" }, gonzalo));
+    expect(await store.emailedInvitationsSince(cuenta.accountId, 0)).toBe(1);
+  });
+
   it("las cuentas que ya existían antes de la 0004 se dan por verificadas", async () => {
     const binding = new SqliteD1TestBinding(MIGRACIONES.slice(0, 3));
     binding.database.exec("INSERT INTO accounts (account_id, email, password_hash, password_salt, password_iterations, created_at, updated_at) VALUES ('a1', 'vieja@ejemplo.pe', 'h', 's', 210000, 5, 5)");
