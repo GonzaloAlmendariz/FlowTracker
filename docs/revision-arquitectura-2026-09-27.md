@@ -199,8 +199,8 @@ Confianza de cada hallazgo:
 - El estado de cuenta vencido e impago se proyecta al mes siguiente ✅ (D11/D12) en vez de «atrasado hoy» [E].
 - La confirmación por monto exacto rompe las reglas `amountVaries` ✅ (D11/D12): un recibo de S/ 118 contra una regla de 120 nunca se confirma, y se cuenta dos veces [L].
 - `pendingOfRule` (`readings.ts:112`) ignora `skippedDates` ✅ (D7/D10): una fecha omitida sigue sumando [E].
-- `averageMonthlyExpense` incluye `advanceFor` y divide también entre el mes en curso y los meses sin gasto (2,775 en vez de 3,000) [E].
-- `loanBalance` cobra un mes de interés el primer día, y resta otra vez los pagos anteriores a `openingAsOf` [E/L].
+- `averageMonthlyExpense` incluye `advanceFor` ✅ (D13/D14) y divide también entre el mes en curso y los meses sin gasto (2,775 en vez de 3,000) [E].
+- `loanBalance` cobra un mes de interés el primer día ✅ (D13/D14), y resta otra vez los pagos anteriores a `openingAsOf` [E/L].
 - Rendimiento con 5,000 movimientos [E]:
   - `validateDocumentIntegrity` tarda 517 ms por ser O(n²), y corre en cada `mergeRemote` y cada deshacer;
   - `monthlyCashLowPoints` tarda 210 ms;
