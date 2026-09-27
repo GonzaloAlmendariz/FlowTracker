@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { loadSession } from "../account/session";
 import { IconClose, IconConfirmed, IconDelete, IconInflow, IconOutflow } from "../visual-kit/icons";
 import { todayISO } from "../data/dates";
-import { INCOME_KIND_OPTIONS, aportanteValido, isExtraordinaryKind, type DisplayCategory, type DisplayCategoryGroup, type DisplayTx, type LedgerOption, type MovementForm } from "../state/display";
+import { INCOME_KIND_OPTIONS, aportanteValido, filaDeReparto, type FilaDeReparto, isExtraordinaryKind, type DisplayCategory, type DisplayCategoryGroup, type DisplayTx, type LedgerOption, type MovementForm } from "../state/display";
 import type { IncomeKind, PaymentMedium } from "../data/model";
 import { Select, type SelectGroup } from "./Select";
 import { AttachmentField } from "./AttachmentField";
@@ -133,7 +133,7 @@ export function TransactionDialog({ open, categories, categoryGroups, accounts, 
      S/ 49 de recibos». El modelo lo soportaba desde ADR-0003 y los selectores
      de análisis lo repartían, pero nadie podía crear uno: llegaban sólo por la
      demo y por el importador de extractos. */
-  const [categorySplits, setCategorySplits] = useState<Array<{ categoryId: string; amount: string }>>([]);
+  const [categorySplits, setCategorySplits] = useState<FilaDeReparto[]>([]);
   const [forHousehold, setForHousehold] = useState(false);
   /* Encendido por defecto. Sin el medio, la casa no puede decir QUÉ tarjeta
      tiene pendiente y la única lectura posible vuelve a ser «Gonzalo adelantó»
@@ -266,7 +266,7 @@ export function TransactionDialog({ open, categories, categoryGroups, accounts, 
     setOwedBy(initialMovement?.owedBy ?? "");
     setTags(initialMovement?.tags?.join(", ") ?? "");
     setPendingFiles([]);
-    setCategorySplits((initialMovement?.splits ?? []).map((split) => ({ categoryId: split.categoryId, amount: String(split.amountMinor / 100) })));
+    setCategorySplits((initialMovement?.splits ?? []).map((split) => filaDeReparto(split.categoryId, String(split.amountMinor / 100))));
     setForHousehold(Boolean(startForHousehold && household && !initialMovement && startType === "expense"));
     setSplitMode("even");
     setSplitAmounts({});
@@ -940,13 +940,13 @@ export function TransactionDialog({ open, categories, categoryGroups, accounts, 
               <span>¿Se reparte entre categorías?</span>
               {categorySplits.length === 0 ? (
                 <button type="button" className="button-secondary" onClick={() => setCategorySplits([
-                  { categoryId: selectedCategory, amount: "" },
-                  { categoryId: "", amount: "" }
+                  filaDeReparto(selectedCategory, ""),
+                  filaDeReparto("", "")
                 ])}>Repartirlo</button>
               ) : (
                 <div className="category-split-rows">
                   {categorySplits.map((row, index) => (
-                    <div className="category-split-row" key={index}>
+                    <div className="category-split-row" key={row.key}>
                       <Select
                         value={row.categoryId}
                         onChange={(value) => setCategorySplits((rows) => rows.map((current, i) => i === index ? { ...current, categoryId: value } : current))}
@@ -968,7 +968,7 @@ export function TransactionDialog({ open, categories, categoryGroups, accounts, 
                     </div>
                   ))}
                   <div className="category-split-actions">
-                    <button type="button" className="button-secondary" onClick={() => setCategorySplits((rows) => [...rows, { categoryId: "", amount: "" }])}>Añadir categoría</button>
+                    <button type="button" className="button-secondary" onClick={() => setCategorySplits((rows) => [...rows, filaDeReparto("", "")])}>Añadir categoría</button>
                     <button type="button" className="button-secondary" onClick={() => setCategorySplits([])}>Quitar el reparto</button>
                     <span className="category-split-rest">{splitRestLabel}</span>
                   </div>
