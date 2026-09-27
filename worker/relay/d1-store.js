@@ -54,15 +54,20 @@ export class D1RelayStore {
     const ordered = [...events].sort((a, b) => a.deviceId.localeCompare(b.deviceId) || a.deviceSequence - b.deviceSequence);
 
     for (const event of ordered) {
+      // La cabeza se lee ANTES que las filas del evento: las tres lecturas no son una
+      // foto, y el lote de abajo escribe evento y cabeza juntos. Leída después, una
+      // cabeza ya avanzada por otra subida junto a una fila de secuencia leída antes
+      // de esa subida clasificaba la bifurcación como «sequence-gap» —que el cliente
+      // reintenta— en vez de «device-sequence-fork» (X4).
+      const headRow = await this.db.prepare(
+        "SELECT device_sequence, event_id FROM sync_device_heads WHERE workspace_id = ? AND device_id = ?"
+      ).bind(workspaceId, event.deviceId).first();
       const existingEventRow = await this.db.prepare(
         "SELECT event_id, content_hash FROM sync_events WHERE workspace_id = ? AND event_id = ?"
       ).bind(workspaceId, event.eventId).first();
       const existingSequenceRow = await this.db.prepare(
         "SELECT event_id, content_hash FROM sync_events WHERE workspace_id = ? AND device_id = ? AND device_sequence = ?"
       ).bind(workspaceId, event.deviceId, event.deviceSequence).first();
-      const headRow = await this.db.prepare(
-        "SELECT device_sequence, event_id FROM sync_device_heads WHERE workspace_id = ? AND device_id = ?"
-      ).bind(workspaceId, event.deviceId).first();
       const result = classifyAgainstDeviceHead(
         event,
         workspace,
@@ -380,27 +385,29 @@ Object.assign(D1RelayStore.prototype, {
      sin ella (cliente viejo) → sólo si no es más viejo que lo guardado.
      Devuelve la revisión nueva, o `null` si no se escribió. */
   async putDocument(accountId, profileId, payload, documentUpdatedAt, now, baseRevision = null) {
-    let cambios;
+    // RETURNING da la revisión que escribió ESTA sentencia. Releerla aparte devolvía
+    // la de otra subida que entrara en medio, y el cliente tomaba esa como base: su
+    // siguiente escritura pisaba la ajena sin conflicto (X4).
+    let fila;
     if (baseRevision === 0) {
-      cambios = await this.db.prepare(`INSERT INTO account_documents (account_id, profile_id, payload, document_updated_at, revision, stored_at)
-        VALUES (?, ?, ?, ?, 1, ?) ON CONFLICT(account_id, profile_id) DO NOTHING`)
-        .bind(accountId, profileId, payload, documentUpdatedAt, now).run();
+      fila = await this.db.prepare(`INSERT INTO account_documents (account_id, profile_id, payload, document_updated_at, revision, stored_at)
+        VALUES (?, ?, ?, ?, 1, ?) ON CONFLICT(account_id, profile_id) DO NOTHING RETURNING revision`)
+        .bind(accountId, profileId, payload, documentUpdatedAt, now).first();
     } else if (baseRevision != null) {
-      cambios = await this.db.prepare(`UPDATE account_documents SET payload = ?, document_updated_at = ?, revision = revision + 1, stored_at = ?
-        WHERE account_id = ? AND profile_id = ? AND revision = ?`)
-        .bind(payload, documentUpdatedAt, now, accountId, profileId, baseRevision).run();
+      fila = await this.db.prepare(`UPDATE account_documents SET payload = ?, document_updated_at = ?, revision = revision + 1, stored_at = ?
+        WHERE account_id = ? AND profile_id = ? AND revision = ? RETURNING revision`)
+        .bind(payload, documentUpdatedAt, now, accountId, profileId, baseRevision).first();
     } else {
-      cambios = await this.db.prepare(`INSERT INTO account_documents (account_id, profile_id, payload, document_updated_at, revision, stored_at)
+      fila = await this.db.prepare(`INSERT INTO account_documents (account_id, profile_id, payload, document_updated_at, revision, stored_at)
         VALUES (?, ?, ?, ?, 1, ?)
         ON CONFLICT(account_id, profile_id) DO UPDATE SET
           payload = excluded.payload, document_updated_at = excluded.document_updated_at,
           revision = account_documents.revision + 1, stored_at = excluded.stored_at
-        WHERE excluded.document_updated_at >= account_documents.document_updated_at`)
-        .bind(accountId, profileId, payload, documentUpdatedAt, now).run();
+        WHERE excluded.document_updated_at >= account_documents.document_updated_at
+        RETURNING revision`)
+        .bind(accountId, profileId, payload, documentUpdatedAt, now).first();
     }
-    if (Number(cambios.meta?.changes ?? 0) !== 1) return null;
-    const row = await this.db.prepare("SELECT revision FROM account_documents WHERE account_id = ? AND profile_id = ?").bind(accountId, profileId).first();
-    return row?.revision ?? 1;
+    return fila?.revision ?? null;
   },
 
   async documents(accountId) {
