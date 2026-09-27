@@ -87,3 +87,25 @@ describe("Cloudflare D1 transport", () => {
     }));
   });
 });
+
+/* Y6 · El sobre de recuperación también en el relay. */
+describe("bóveda de recuperación en el relay", () => {
+  it("se deposita con la capability de administración", async () => {
+    const creds = capabilities();
+    const fetchMock = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) => new Response(null, { status: 204 }));
+    await new CloudflareD1Transport("https://relay.example", creds, fetchMock as typeof fetch).depositRecoveryVault("L".repeat(43), "sobre");
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(String(url)).toBe(`https://relay.example/api/sync/v1/workspaces/${creds.workspaceId}/recovery`);
+    expect((init?.headers as Record<string, string>).Authorization).toBe(`Bearer ${creds.adminToken}`);
+    expect(JSON.parse(String(init?.body))).toEqual({ lookupId: "L".repeat(43), vault: "sobre" });
+  });
+
+  it("se pide sin capability; si no existe, devuelve null", async () => {
+    const { fetchRecoveryVault } = await import("../cloudflareTransport");
+    const hay = vi.fn(async () => new Response(JSON.stringify({ workspaceId: "w", vault: "sobre" }), { status: 200, headers: { "Content-Type": "application/json" } }));
+    expect(await fetchRecoveryVault("https://relay.example/", "L".repeat(43), hay as unknown as typeof fetch)).toEqual({ workspaceId: "w", vault: "sobre" });
+    expect(String((hay.mock.calls[0] as unknown[])[0])).toBe(`https://relay.example/api/sync/v1/recovery/${"L".repeat(43)}`);
+    const no = vi.fn(async () => new Response(JSON.stringify({ error: { code: "vault-not-found", message: "x" } }), { status: 404 }));
+    expect(await fetchRecoveryVault("https://relay.example", "L".repeat(43), no as unknown as typeof fetch)).toBeNull();
+  });
+});
