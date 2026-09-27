@@ -19,7 +19,7 @@ import { mergeRegistries } from "../sync/merge";
 import type { ProfileDocument, Registry } from "../data/model";
 import { deviceOwnerId } from "../data/ownership";
 import {
-  acceptInvitation, changePassword as cambiarClaveEnElServidor, clearSession, createInvitation, ensureSharedProfiles, fetchRemote, loadSession, loginAccount, logoutAccount,
+  acceptInvitation, changePassword as cambiarClaveEnElServidor, clearSession, revokeOtherSessions as cerrarOtrasEnElServidor, createInvitation, ensureSharedProfiles, fetchRemote, loadSession, loginAccount, logoutAccount,
   mensajeParaLaPersona, mergeRemoteIntoLocal, pushRemote, reconcileHouses, registerAccount, resendVerification, saveSession, translateSharedIn, verifyEmail,
   type AccountSession, type DatosInvitacion, type Invitacion
 } from "./session";
@@ -112,6 +112,14 @@ class AccountController {
   }
 
   /** Cambia la contraseña y se queda con la sesión nueva que devuelve. */
+  /** La laptop prestada, el teléfono perdido: echa a los demás aparatos sin
+   *  tener que cambiar la contraseña. */
+  async revokeOtherSessions(): Promise<void> {
+    const sesion = this.session;
+    if (!sesion) throw new Error("Primero entra a tu cuenta.");
+    await cerrarOtrasEnElServidor(sesion.token);
+  }
+
   async changePassword(current: string, password: string): Promise<void> {
     const sesion = this.session;
     if (!sesion) throw new Error("Primero entra a tu cuenta.");

@@ -439,6 +439,28 @@ describe("reponer la contraseña", () => {
   });
 });
 
+/* «Todas» (Gonzalo): quitar a alguien, salir, anular invitaciones, cerrar
+ * las otras sesiones y borrar la cuenta. Antes no existía ninguna. */
+describe("cerrar las otras sesiones", () => {
+  it("cierra las de otros aparatos y deja abierta la propia", async () => {
+    const store = new MemoryRelayStore();
+    const { body } = await alta(store);
+    const otra = await (await handleSyncRequest(post("/accounts/login", { email: "gonzalo@ejemplo.pe", password: "una-clave-larga" }), env, store)).json();
+    const propia = { Authorization: `Bearer ${body.token}` };
+
+    const r = await handleSyncRequest(post("/accounts/sessions/revoke-others", {}, propia), env, store);
+
+    expect(r.status).toBe(200);
+    expect((await handleSyncRequest(pedir("/accounts/me", { headers: { Authorization: `Bearer ${otra.token}` } }), env, store)).status).toBe(401);
+    expect((await handleSyncRequest(pedir("/accounts/me", { headers: propia }), env, store)).status).toBe(200);
+  });
+
+  it("sin sesión no se puede", async () => {
+    const r = await handleSyncRequest(post("/accounts/sessions/revoke-others", {}), env, new MemoryRelayStore());
+    expect(r.status).toBe(401);
+  });
+});
+
 describe("cambiar la contraseña desde dentro", () => {
   const auth = (token) => ({ Authorization: `Bearer ${token}` });
 

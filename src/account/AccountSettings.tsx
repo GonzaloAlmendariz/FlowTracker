@@ -73,6 +73,10 @@ export function AccountSettings() {
         <div className="panel-actions">
           <button className="button-secondary" type="button" disabled={ocupado} onClick={() => void hacer(() => account.syncNow())}>Sincronizar ahora</button>
           <button className="button-secondary" type="button" disabled={ocupado} onClick={() => { setCambiando(true); setAviso(""); setError(""); }}>Cambiar contraseña</button>
+          <button className="button-secondary" type="button" disabled={ocupado} onClick={() => void hacer(async () => {
+            await account.revokeOtherSessions();
+            setAviso("Listo: las sesiones abiertas en otros aparatos se cerraron. Ésta sigue abierta.");
+          })}>Cerrar las otras sesiones</button>
           <button className="button-secondary" type="button" disabled={ocupado} onClick={() => void hacer(() => account.logout())}>Cerrar sesión</button>
         </div>
       )}

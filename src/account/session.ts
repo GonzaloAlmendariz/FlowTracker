@@ -331,6 +331,10 @@ export const loginAccount = (email: string, password: string, remember = true) =
 
 export const logoutAccount = (token: string) => pedir<void>("/logout", { method: "POST" }, token);
 
+/** Cerrar las sesiones de los demás aparatos; la que lo pide sigue abierta. */
+export const revokeOtherSessions = (token: string) =>
+  pedir<{ ok: true }>("/sessions/revoke-others", { method: "POST", body: "{}" }, token);
+
 /** Cambiar la contraseña sabiendo la actual. Devuelve una sesión nueva:
  *  el servidor echa a las demás, incluida la que hizo la petición. */
 export const changePassword = (token: string, current: string, password: string) =>

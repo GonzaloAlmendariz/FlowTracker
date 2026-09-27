@@ -248,6 +248,16 @@ describe("cuentas sobre D1: verificar el correo e invitar a la casa", () => {
     expect(ids("account_resets", "token_hash")).toEqual(["r-vivo"]);
   });
 
+  it("cerrar las otras sesiones deja sólo la propia", async () => {
+    const store = new D1RelayStore(new SqliteD1TestBinding());
+    const propia = await alta(store, "gonzalo@ejemplo.pe");
+    const otra = (await pedir(store, post("/accounts/login", { email: "gonzalo@ejemplo.pe", password: "una-clave-larga" }))).body.token;
+
+    expect((await pedir(store, post("/accounts/sessions/revoke-others", {}, propia))).status).toBe(200);
+    expect((await pedir(store, get("/accounts/me", otra))).status).toBe(401);
+    expect((await pedir(store, get("/accounts/me", propia))).status).toBe(200);
+  });
+
   it("las cuentas que ya existían antes de la 0004 se dan por verificadas", async () => {
     const binding = new SqliteD1TestBinding(MIGRACIONES.slice(0, 3));
     binding.database.exec("INSERT INTO accounts (account_id, email, password_hash, password_salt, password_iterations, created_at, updated_at) VALUES ('a1', 'vieja@ejemplo.pe', 'h', 's', 210000, 5, 5)");
