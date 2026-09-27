@@ -43,8 +43,9 @@ const creditCard = z.looseObject({
   creditLimitMinor: minor,
   creditLimitsMinor: z.record(z.string(), minor.nonnegative()).optional(),
   openingDebtMinorByCurrency: z.record(z.string(), minor.nonnegative()).optional(),
-  closingDay: z.number().int(),
-  dueDay: z.number().int(),
+  // Un día fuera del mes rompía el calendario de la tarjeta entero (D15).
+  closingDay: z.number().int().min(1).max(31),
+  dueDay: z.number().int().min(1).max(31),
   annualRatePercent: z.number().nonnegative().optional(),
   minimumPaymentPercent: z.number().positive().max(100).optional(),
   /* Cuotas que ya venían con la tarjeta. Opcional: un documento anterior a
@@ -54,8 +55,8 @@ const creditCard = z.looseObject({
     label: z.string(),
     currency: z.string(),
     amountMinor: minor.nonnegative(),
-    count: z.number().int().positive(),
-    startMonth: z.string().regex(/^\d{4}-\d{2}$/)
+    count: z.number().int().positive().max(120),
+    startMonth: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/)
   })).optional(),
   updatedAt: z.number()
 });
@@ -67,7 +68,7 @@ const loan = z.looseObject({
   openingAsOf: iso,
   annualRatePercent: z.number().nonnegative().optional(),
   installmentMinor: minor.nonnegative(),
-  dueDay: z.number().int(),
+  dueDay: z.number().int().min(1).max(31),
   termMonths: z.number().int().positive().optional(),
   updatedAt: z.number()
 });

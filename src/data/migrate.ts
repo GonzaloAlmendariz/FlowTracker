@@ -8,6 +8,7 @@
 // Nothing here reads prior-schema keys any more. They stay on disk, untouched and
 // unread — deleting them is his call. See docs/scope-lock-v4-workspaces-2026-09-18.md.
 
+import { peruDateOf } from "./dates";
 import {
   SCHEMA_VERSION,
   seedDocument,
@@ -56,7 +57,8 @@ export function backfillDocument(doc: ProfileDocument, now: number): ProfileDocu
       ? doc.creditCards.map((card) => ({
           ...card,
           openingDebtMinor: Number.isFinite(card.openingDebtMinor) ? card.openingDebtMinor : 0,
-          openingAsOf: card.openingAsOf ?? new Date(now).toISOString().slice(0, 10)
+          // La fecha de `now` en Lima: en UTC, después de las 19:00 ya era mañana (D16).
+          openingAsOf: card.openingAsOf ?? peruDateOf(now)
         }))
       : doc.creditCards,
     paymentInstruments: needsInstruments ? seedPaymentInstruments(now) : doc.paymentInstruments
