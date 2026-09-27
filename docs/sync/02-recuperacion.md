@@ -64,6 +64,25 @@ copiarlo fuera de línea»*.
 5. **Exigirlo antes de activar.** Mientras el paso 1 no exista, activar la
    sincronización es aceptar una pérdida total silenciosa.
 
+## Estado (2026-09-27, Y6)
+
+Los pasos 3 y 4 ya existen para el sync **personal**:
+
+- **3.** Al activar, la laptop deja en el relay una *bóveda* (`sync/recovery.ts`):
+  el sobre de siempre más la identidad del escritorio (capabilities, clave
+  firmante, directorio) cifrada con la clave del espacio. El relay la guarda bajo
+  un hash del código (`recoveryLookupId`) y no puede abrirla
+  (`POST /workspaces/:id/recovery`, `GET /recovery/:lookupId`, migración 0005).
+- **4.** Ajustes › Teléfono › «¿Perdiste la laptop? Recupera con tu código»
+  (`personalSync.restoreWithCode`): baja la bóveda, la abre, crea un perfil y
+  baja todo el historial; el equipo nuevo ES el escritorio y su cadena sigue
+  tras el último evento del perdido. Probado de punta a punta en navegador:
+  `npm run qa:recuperar` (7/7).
+
+Límites que siguen: un espacio activado **antes** de esto no tiene bóveda en el
+relay (sólo el sobre local; el código sigue sirviendo si el equipo existe); y la
+casa (`sync/household`) aún no deposita la suya.
+
 ## Recomendación
 
 **No activar la sincronización hasta que exista al menos el paso 1 y el 2.** Los

@@ -27,6 +27,13 @@ const server = createServer(async (incoming, outgoing) => {
   try {
     const origin = `http://${incoming.headers.host}`;
     const url = new URL(incoming.url ?? "/", origin);
+    /* Las cuentas no son lo que mide esta prueba: con el relay de verdad el
+       token de QA se rechaza y la app cerraría la sesión (ver el e2e del hogar). */
+    if (url.pathname.startsWith("/api/sync/v1/accounts")) {
+      outgoing.writeHead(503, { "Content-Type": "application/json" });
+      outgoing.end(JSON.stringify({ error: "accounts-unavailable-in-e2e" }));
+      return;
+    }
     if (isSyncPath(url.pathname)) {
       const body = await bodyOf(incoming);
       const request = new Request(url, {
@@ -93,6 +100,8 @@ try {
   await laptopPage.getByLabel("Dirección del servicio").fill(origin);
   await laptopPage.getByLabel("Código de activación avanzada").fill(provisioningSecret);
   await laptopPage.getByRole("button", { name: "Preparar con código" }).click();
+  // El código de recuperación se enseña antes que nada, una sola vez.
+  await laptopPage.getByRole("button", { name: "Ya lo guardé fuera de la laptop" }).click();
   const pairing = laptopPage.getByLabel("Enlace privado de emparejamiento");
   await pairing.waitFor({ state: "attached" });
   const pairingUrl = await pairing.inputValue();
