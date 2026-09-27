@@ -85,6 +85,7 @@ import {
   DRAWER_DESTINATIONS,
   SHARED_BAR,
   SHARED_PROFILE_ROUTES,
+  rutasDelPerfil,
   SHARED_HOME,
   SHARED_NAVIGATION,
   SHARED_ROUTE_TITLES,
@@ -1073,7 +1074,7 @@ export default function App() {
 
       <ExportSheet open={exportOpen} onClose={() => setExportOpen(false)} transactions={visibleTransactions} categories={categories} monthKey={monthKey} onMonth={setMonthKey} cycleStartDay={startDayOfMonth}
         onBackup={() => { setExportOpen(false); navigate("settings", "datos-respaldo"); }} />
-      <CommandPalette open={cmdOpen} onOpenChange={handleCommandOpenChange} onNavigate={navigate} onAdd={openMovement} onSearch={openSearch} onExport={() => setExportOpen(true)} onOpenKit={() => { window.location.hash = "lab"; }} onUndo={snapshot.canUndo ? () => { undoLast(); } : undefined} />
+      <CommandPalette routes={rutasDelPerfil(isSharedProfile)} open={cmdOpen} onOpenChange={handleCommandOpenChange} onNavigate={navigate} onAdd={openMovement} onSearch={openSearch} onExport={() => setExportOpen(true)} onOpenKit={() => { window.location.hash = "lab"; }} onUndo={snapshot.canUndo ? () => { undoLast(); } : undefined} />
       <TransactionDialog open={dialogOpen} groupPulse={groupPulse} usdRate={doc.preferences.manualFxRate?.rates.USD} categories={categories} householdCategories={householdCategoryOptions} householdCategoryGroups={householdCategoryGroupOptions} categoryGroups={categoryGroups} accounts={accountOpts} cards={cardOpts} instruments={instrumentOpts} household={ownHousehold} startForHousehold={dialogForHousehold} receivableNames={receivableNames} paidByMember={houseMemberPersonalId ? { houseName: activeProfileName, onRecordFromPersonal: () => recordHouseExpenseFromPersonal(houseMemberPersonalId) } : undefined} initialType={dialogType} initialMovement={editing}
         profileId={doc.profileId}
         onAttachPending={(files) => {

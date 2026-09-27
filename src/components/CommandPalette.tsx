@@ -48,11 +48,13 @@ interface Props {
   onSearch: () => void;
   onExport?: () => void;
   onOpenKit: () => void;
+  /** Las rutas que el perfil tiene (U8.4); sin esto, todas. */
+  routes?: readonly RouteId[];
   /** Presente sólo cuando hay algo que deshacer. */
   onUndo?: () => void;
 }
 
-export function CommandPalette({ open, onOpenChange, onNavigate, onAdd, onSearch, onExport, onOpenKit, onUndo }: Props) {
+export function CommandPalette({ open, onOpenChange, onNavigate, onAdd, onSearch, onExport, onOpenKit, onUndo, routes }: Props) {
   const run = (fn: () => void) => { onOpenChange(false); fn(); };
   return (
     <Command.Dialog
@@ -70,7 +72,7 @@ export function CommandPalette({ open, onOpenChange, onNavigate, onAdd, onSearch
       <Command.List className="cmdk-list">
         <Command.Empty className="cmdk-empty">Sin coincidencias.</Command.Empty>
         <Command.Group heading="Ir a" className="cmdk-group">
-          {ROUTES.map((r) => {
+          {ROUTES.filter((r) => !routes || routes.includes(r.id)).map((r) => {
             const Icon = r.icon;
             return (
               <Command.Item key={r.id} value={`${r.label} ${r.keywords}`} className="cmdk-item" onSelect={() => run(() => onNavigate(r.id))}>
