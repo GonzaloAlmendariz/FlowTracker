@@ -140,6 +140,11 @@ export function validateMovement(input: MovementInput, doc: ProfileDocument, con
       // field; this keeps an import or a future caller from creating the impossible.
       if (input.paymentMethod !== "credit") errors.push("Solo un gasto con tarjeta de crédito puede pagarse en cuotas.");
       if (!Number.isInteger(input.installments.count) || input.installments.count < 1) errors.push("Las cuotas deben ser un número entero ≥ 1.");
+      /* Un mes imposible daba «NaN-NaN-NaN» como fecha de cobro —una cuota
+         futura para siempre— y un número de cuotas sin tope hacía iterar al
+         calendario de la tarjeta sin fin (D15). */
+      else if (input.installments.count > 120) errors.push("Más de 120 cuotas no es un plan de tarjeta.");
+      if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(input.installments.startMonth ?? "")) errors.push("Las cuotas necesitan un mes de inicio válido (AAAA-MM).");
       if (input.installments.interestMinor != null && input.installments.interestMinor < 0) errors.push("El interés de las cuotas no puede ser negativo.");
     }
     if (input.householdSpread) {
@@ -172,10 +177,18 @@ export function validateMovement(input: MovementInput, doc: ProfileDocument, con
     if (!refExists(doc, input.from, allowHistorical)) errors.push("El origen de la transferencia no existe o está archivado.");
     if (!refExists(doc, input.to, allowHistorical)) errors.push("El destino de la transferencia no existe o está archivado.");
     if (input.from.kind === input.to.kind && input.from.id === input.to.id) errors.push("Una transferencia no puede ir de un ledger a sí mismo.");
+    /* Ningún saldo descuenta lo que SALE de una tarjeta o de un préstamo:
+       aceptarlo creaba plata en la cuenta de destino sin deuda que la
+       respaldara (D15). Un avance de efectivo o un desembolso todavía no
+       tienen su propio registro; mientras tanto, no se aceptan. */
+    if (input.from.kind === "card" || input.from.kind === "loan") errors.push("Una transferencia no puede salir de una tarjeta ni de un préstamo.");
     const fromCur = ledgerCurrency(doc, input.from);
     const toCur = ledgerCurrency(doc, input.to);
     if (fromCur && toCur && fromCur !== toCur) {
       if (!isPositiveMinor(input.amountToMinor)) errors.push("Una transferencia entre monedas necesita el monto recibido (amountToMinor).");
+    } else if (input.amountToMinor != null && input.amountToMinor !== input.amountMinor) {
+      // En la misma moneda, recibir otra cifra que la enviada rompe la conservación.
+      errors.push("En la misma moneda, el monto recibido tiene que ser el enviado.");
     }
     if (input.amountToMinor != null && !isPositiveMinor(input.amountToMinor)) errors.push("El monto recibido debe ser un entero de céntimos mayor que cero.");
     const savingsRefs = [input.from, input.to].filter((ref) => ref.kind === "savings");

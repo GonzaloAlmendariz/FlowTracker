@@ -207,9 +207,9 @@ Confianza de cada hallazgo:
   - `formatMoney` crea un `Intl.NumberFormat` en cada llamada (23 µs frente a 0.5 µs).
 
 ### Bajo
-- `validateMovement` acepta transferencias desde una tarjeta o un préstamo, y `amountToMinor ≠ amountMinor` en la misma moneda. Entran por importación o sync.
-- `installments.startMonth`, `count`, `closingDay` y `dueDay` no tienen validación de rango. Un `startMonth` inválido produce `"NaN-NaN-NaN"`.
-- `migrate.ts:59` rellena `openingAsOf` con una fecha UTC: después de las 19:00 en Lima queda mañana.
+- `validateMovement` acepta transferencias desde una tarjeta o un préstamo ✅ (D15/D16), y `amountToMinor ≠ amountMinor` en la misma moneda. Entran por importación o sync.
+- `installments.startMonth`, `count`, `closingDay` y `dueDay` no tienen validación de rango. ✅ (D15/D16) Un `startMonth` inválido produce `"NaN-NaN-NaN"`.
+- `migrate.ts:59` rellena `openingAsOf` con una fecha UTC ✅ (D15/D16): después de las 19:00 en Lima queda mañana.
 - `asOf` es inconsistente: ✅ (D6/D17) `netWorthByCurrency`, `balancesByCurrency` y `cardDebt` incluyen el futuro, `loanBalance` no.
 
 **Bien:** `splitMinor` y `householdShares` suman exacto (~1,300 casos); `financialMonthRange` con día 31 funciona; `localNoon` evita el corrimiento UTC-5.
