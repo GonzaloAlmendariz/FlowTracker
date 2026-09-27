@@ -1987,12 +1987,20 @@ export class FlowStore {
    *  incoherente con él. */
   adoptRemoteDocument(profileId: string, document: ProfileDocument, registry?: Registry): boolean {
     const entrante: ProfileDocument = { ...document, profileId };
+    /* Lo que baja se prepara y valida SIEMPRE, sea o no el perfil abierto:
+       antes el no activo se guardaba tal cual y un documento inválido del otro
+       miembro explotaba recién al cambiar a ese perfil (E10). */
+    const prepared = prepareDocument(entrante, profileId, registry ?? this.snapshot.registry);
+    if (prepared.error) return this.reject(prepared.error, "blocked");
     if (profileId === this.snapshot.document.profileId) {
-      const prepared = prepareDocument(entrante, profileId, registry ?? this.snapshot.registry);
-      if (prepared.error) return this.reject(prepared.error, "blocked");
-      return this.commit(prepared.document, registry ? { registry } : undefined);
+      /* Lo que baja no es una acción de quien usa la app: no se apila para
+         deshacer (E1). Y si es lo mismo que ya hay, no se toca. */
+      const mismo = JSON.stringify({ ...prepared.document, meta: null }) === JSON.stringify({ ...this.snapshot.document, meta: null });
+      const mismoRegistro = !registry || JSON.stringify(registry) === JSON.stringify(this.snapshot.registry);
+      if (mismo && mismoRegistro) return true;
+      return this.commit(prepared.document, { pushUndo: false, ...(registry ? { registry } : {}) });
     }
-    if (!this.repo.saveProfile(entrante).ok) return this.reject("No se pudo guardar lo que bajó de tu cuenta.");
+    if (!this.repo.saveProfile(prepared.document).ok) return this.reject("No se pudo guardar lo que bajó de tu cuenta.");
     if (registry) {
       const write = this.repo.saveRegistry(registry);
       if (!write.ok) return this.reject("No se pudo guardar la lista de perfiles de tu cuenta.");
@@ -2003,18 +2011,25 @@ export class FlowStore {
          hablar del mismo perfil. Dejarlos desacoplados no daba ningún error:
          daba la pantalla de un perfil vacío con los datos de la cuenta ya
          descargados detrás, y `switchProfile` se negaba a arreglarlo porque
-         el id del registro YA era el bueno. */
-      const activo = registry.activeProfileId === entrante.profileId
-        ? entrante
-        : this.repo.loadProfile(registry.activeProfileId);
+         el id del registro YA era el bueno.
+         Si el activo sigue siendo el mismo, su documento y su pila de deshacer
+         no se tocan: guardar OTRO perfil no deshace nada del abierto (E1). */
+      const cambiaDeActivo = registry.activeProfileId !== this.snapshot.document.profileId;
+      const activo = !cambiaDeActivo
+        ? this.snapshot.document
+        : registry.activeProfileId === prepared.document.profileId ? prepared.document : this.repo.loadProfile(registry.activeProfileId);
+      if (activo && cambiaDeActivo) {
+        this.undoStack = [];
+        this.undoCompanions = [];
+      }
       this.snapshot = activo
-        ? { ...this.snapshot, registry, document: activo, notice: null, canUndo: false }
+        ? { ...this.snapshot, registry, document: activo, notice: null, canUndo: this.undoStack.length > 0 }
         : { ...this.snapshot, registry };
-      if (activo) this.undoStack = [];
       this.emit();
     }
     return true;
   }
+
 
   /** Da de alta en ESTE aparato un espacio que llega por invitación.
    *
@@ -2052,11 +2067,18 @@ export class FlowStore {
   adoptRegistry(registry: Registry): boolean {
     const write = this.repo.saveRegistry(registry);
     if (!write.ok) return this.reportWriteFailure(write);
-    const activo = registry.activeProfileId === this.snapshot.document.profileId
+    const cambiaDeActivo = registry.activeProfileId !== this.snapshot.document.profileId;
+    const activo = !cambiaDeActivo
       ? this.snapshot.document
       : this.repo.loadProfile(registry.activeProfileId);
+    /* Si cambia el perfil abierto, lo que había para deshacer era de OTRO
+       libro: un ⌘Z después repondría ese documento en éste (E10). */
+    if (activo && cambiaDeActivo) {
+      this.undoStack = [];
+      this.undoCompanions = [];
+    }
     this.snapshot = activo
-      ? { ...this.snapshot, registry, document: activo }
+      ? { ...this.snapshot, registry, document: activo, canUndo: this.undoStack.length > 0 }
       : { ...this.snapshot, registry };
     this.emit();
     return true;
