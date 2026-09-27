@@ -49,8 +49,13 @@ export const emptyCheckpoint = (): EventLogCheckpoint => ({
   deviceHeads: {}
 });
 
+/* Y11: la lista crecía con cada evento para siempre y se reescribía entera en
+   cada commit. Los duplicados ya se reconocen por la cadena de cada aparato
+   (deviceHeads), así que basta guardar los más recientes. */
+export const MAX_ACCEPTED_IDS = 1000;
+
 export const serializeCheckpoint = (checkpoint: EventLogCheckpoint): SerializedEventLogCheckpoint => ({
-  acceptedEventIds: [...checkpoint.acceptedEventIds].sort(),
+  acceptedEventIds: [...checkpoint.acceptedEventIds].slice(-MAX_ACCEPTED_IDS).sort(),
   deviceHeads: { ...checkpoint.deviceHeads }
 });
 
@@ -88,6 +93,15 @@ export function ingestVerifiedEvents(
 
   for (const event of events) {
     if (acceptedIds.has(event.eventId)) {
+      duplicates.push(event.eventId);
+      continue;
+    }
+    /* Ya procesado según la cadena de su aparato (la lista de ids está acotada,
+       Y11). El relay no admite dos eventos con la misma secuencia por aparato;
+       en el head, además, tiene que ser el mismo id: si no, es una bifurcación
+       y sigue su camino hacia la cuarentena. */
+    const visto = deviceHeads[event.deviceId];
+    if (visto && (event.deviceSequence < visto.sequence || (event.deviceSequence === visto.sequence && event.eventId === visto.eventId))) {
       duplicates.push(event.eventId);
       continue;
     }
