@@ -535,6 +535,23 @@ async function cerrarOtrasSesiones(request, env, store) {
   return jsonResponse(request, env, { ok: true });
 }
 
+/** Las invitaciones que esta cuenta mandó y siguen vivas. El `id` es el
+ *  hash guardado —no el código—: sirve para anularla, no para aceptarla. */
+async function misInvitaciones(request, env, store) {
+  const sesion = await sesionDe(request, store);
+  const vivas = await store.pendingInvitationsOf(sesion.accountId, ahora());
+  return jsonResponse(request, env, {
+    invitations: vivas.map((i) => ({ id: i.tokenHash, profileId: i.profileId, label: i.label, inviteeEmail: i.inviteeEmail ?? null, inviteeName: i.inviteeName ?? null, createdAt: i.createdAt, expiresAt: i.expiresAt }))
+  });
+}
+
+/** Anular una invitación mandada (al correo equivocado, o que ya no va). */
+async function anularInvitacion(request, env, store, id) {
+  const sesion = await sesionDe(request, store);
+  if (!await store.cancelInvitation(sesion.accountId, id)) throw fallo(404, "invitation-not-found", "Esa invitación no existe o no es tuya.");
+  return jsonResponse(request, env, { ok: true });
+}
+
 /** El dueño de una casa quita a quien entró por invitación. El miembro se
  *  nombra por su lugar en la casa (`houses[].members[].id`), que es lo que la
  *  app conoce. Desde ese momento ni la ve ni escribe en ella. */
@@ -568,6 +585,8 @@ export async function handleAccountRoute(request, env, store, parts) {
   if (m === "GET" && parts[1] === "me" && parts.length === 2) return await quienSoy(request, env, store);
   if (m === "GET" && parts[1] === "data" && parts.length === 2) return await bajar(request, env, store);
   if (m === "POST" && parts[1] === "data" && parts.length === 2) return await subir(request, env, store);
+  if (m === "GET" && parts[1] === "invitations" && parts.length === 2) return await misInvitaciones(request, env, store);
+  if (m === "DELETE" && parts[1] === "invitations" && parts.length === 3) return await anularInvitacion(request, env, store, parts[2]);
   if (m === "DELETE" && parts[1] === "shares" && parts.length === 5 && parts[3] === "members") return await quitarMiembro(request, env, store, parts[2], parts[4]);
   if (m === "DELETE" && parts[1] === "shares" && parts.length === 3) return await salirDeCasa(request, env, store, parts[2]);
   if (m === "POST" && parts[1] === "sessions" && parts[2] === "revoke-others" && parts.length === 3) return await cerrarOtrasSesiones(request, env, store);

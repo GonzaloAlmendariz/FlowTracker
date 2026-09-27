@@ -973,6 +973,38 @@ describe("invitar a la casa por correo", () => {
     expect(enviados[0].text).toContain("gonzalo@ejemplo.pe");
   });
 
+  /* Una invitación mandada al correo equivocado vivía tres días sin que
+     nadie pudiera pararla. */
+  it("quien invita ve sus invitaciones pendientes y puede anular una", async () => {
+    const { store, gonzalo } = await preparar();
+    const { body: primera } = await invitar(store, gonzalo.token, { email: "renzo@ejemplo.pe" });
+    await invitar(store, gonzalo.token, {});
+
+    const lista = await (await handleSyncRequest(pedir("/accounts/invitations", { headers: auth(gonzalo.token) }), env, store)).json();
+    expect(lista.invitations).toHaveLength(2);
+    const aAnular = lista.invitations.find((i) => i.inviteeEmail === "renzo@ejemplo.pe");
+
+    const r = await handleSyncRequest(pedir(`/accounts/invitations/${aAnular.id}`, { method: "DELETE", headers: auth(gonzalo.token) }), env, store);
+    expect(r.status).toBe(200);
+
+    const vista = await handleSyncRequest(post("/accounts/invitations/preview", { token: primera.token }), env, store);
+    expect(vista.status).toBe(400);
+    const despues = await (await handleSyncRequest(pedir("/accounts/invitations", { headers: auth(gonzalo.token) }), env, store)).json();
+    expect(despues.invitations).toHaveLength(1);
+  });
+
+  it("nadie anula ni ve las invitaciones de otra cuenta", async () => {
+    const { store, gonzalo } = await preparar();
+    await invitar(store, gonzalo.token, {});
+    const otra = (await alta(store, "otra@ejemplo.pe")).body;
+    const lista = await (await handleSyncRequest(pedir("/accounts/invitations", { headers: auth(gonzalo.token) }), env, store)).json();
+
+    const ajenas = await (await handleSyncRequest(pedir("/accounts/invitations", { headers: auth(otra.token) }), env, store)).json();
+    expect(ajenas.invitations).toHaveLength(0);
+    const r = await handleSyncRequest(pedir(`/accounts/invitations/${lista.invitations[0].id}`, { method: "DELETE", headers: auth(otra.token) }), env, store);
+    expect(r.status).toBe(404);
+  });
+
   it("no se invita al propio correo", async () => {
     const { store, gonzalo } = await preparar();
     const { r } = await invitar(store, gonzalo.token, { email: "gonzalo@ejemplo.pe" });

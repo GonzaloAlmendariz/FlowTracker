@@ -272,6 +272,21 @@ describe("cuentas sobre D1: verificar el correo e invitar a la casa", () => {
     expect(await store.removeShare(g, "casa", r)).toBe(false);
   });
 
+  it("las invitaciones pendientes se listan y se anulan sólo por su dueño", async () => {
+    const store = new D1RelayStore(new SqliteD1TestBinding());
+    const gonzalo = await alta(store, "gonzalo@ejemplo.pe");
+    await pedir(store, post("/accounts/data", { documents: [{ profileId: "casa", document: { profileId: "casa" }, updatedAt: 10 }] }, gonzalo));
+    await pedir(store, post("/accounts/invitations", { profileId: "casa", label: "La casa" }, gonzalo));
+    const lista = await pedir(store, get("/accounts/invitations", gonzalo));
+    expect(lista.body.invitations).toHaveLength(1);
+    const id = lista.body.invitations[0].id;
+
+    const g = (await store.accountByEmail("gonzalo@ejemplo.pe")).accountId;
+    expect(await store.cancelInvitation("otra-cuenta", id)).toBe(false);
+    expect(await store.cancelInvitation(g, id)).toBe(true);
+    expect((await pedir(store, get("/accounts/invitations", gonzalo))).body.invitations).toHaveLength(0);
+  });
+
   it("las cuentas que ya existían antes de la 0004 se dan por verificadas", async () => {
     const binding = new SqliteD1TestBinding(MIGRACIONES.slice(0, 3));
     binding.database.exec("INSERT INTO accounts (account_id, email, password_hash, password_salt, password_iterations, created_at, updated_at) VALUES ('a1', 'vieja@ejemplo.pe', 'h', 's', 210000, 5, 5)");

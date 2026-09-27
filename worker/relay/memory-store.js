@@ -189,6 +189,17 @@ Object.assign(MemoryRelayStore.prototype, {
   comparticiones() { return (this._shares ??= []); },
 
   async createInvitation(record) { this.invitaciones().set(record.tokenHash, { ...record }); },
+  async pendingInvitationsOf(ownerAccountId, now) {
+    return [...this.invitaciones().values()]
+      .filter((i) => i.ownerAccountId === ownerAccountId && !i.usedAt && i.expiresAt > now)
+      .map((i) => ({ ...i }));
+  },
+  async cancelInvitation(ownerAccountId, tokenHash) {
+    const inv = this.invitaciones().get(tokenHash);
+    if (!inv || inv.ownerAccountId !== ownerAccountId) return false;
+    this.invitaciones().delete(tokenHash);
+    return true;
+  },
   async emailedInvitationsSince(ownerAccountId, since) {
     let n = 0;
     for (const inv of this.invitaciones().values()) if (inv.ownerAccountId === ownerAccountId && inv.inviteeEmail && inv.createdAt >= since) n += 1;

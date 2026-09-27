@@ -19,9 +19,9 @@ import { mergeRegistries } from "../sync/merge";
 import type { ProfileDocument, Registry } from "../data/model";
 import { deviceOwnerId } from "../data/ownership";
 import {
-  acceptInvitation, changePassword as cambiarClaveEnElServidor, clearSession, revokeOtherSessions as cerrarOtrasEnElServidor, createInvitation, ensureSharedProfiles, fetchRemote, leaveHouse, loadSession, loginAccount, logoutAccount, removeHouseMember,
+  acceptInvitation, cancelInvitation, changePassword as cambiarClaveEnElServidor, listInvitations, clearSession, revokeOtherSessions as cerrarOtrasEnElServidor, createInvitation, ensureSharedProfiles, fetchRemote, leaveHouse, loadSession, loginAccount, logoutAccount, removeHouseMember,
   mensajeParaLaPersona, mergeRemoteIntoLocal, pushRemote, reconcileHouses, registerAccount, resendVerification, saveSession, translateSharedIn, verifyEmail,
-  type AccountSession, type DatosInvitacion, type HouseInfo, type Invitacion
+  type AccountSession, type DatosInvitacion, type HouseInfo, type Invitacion, type InvitacionPendiente
 } from "./session";
 
 const RETARDO_SUBIDA = 4_000;
@@ -115,6 +115,19 @@ class AccountController {
   }
 
   /** Cambia la contraseña y se queda con la sesión nueva que devuelve. */
+  /** Las invitaciones que esta cuenta mandó y siguen vivas. */
+  async pendingInvitations(): Promise<InvitacionPendiente[]> {
+    const sesion = this.session;
+    if (!sesion) return [];
+    return (await listInvitations(sesion.token)).invitations;
+  }
+
+  async cancelInvitation(id: string): Promise<void> {
+    const sesion = this.session;
+    if (!sesion) throw new Error("Primero entra a tu cuenta.");
+    await cancelInvitation(sesion.token, id);
+  }
+
   /** Quitar de una casa propia a quien entró por invitación. */
   async removeHouseMember(profileId: string, memberId: string): Promise<void> {
     const sesion = this.session;
