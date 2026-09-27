@@ -138,7 +138,7 @@ Confianza de cada hallazgo:
   - Las piernas de la casa escritas por `saveProfile` no se transmiten, así que otra pestaña con la casa abierta las borra al guardar.
   - `saveRegistry` pisa el registro y deja huérfano un perfil recién creado.
   - `onRemoteChange` compara por marca de tiempo y no recarga el registro.
-- **A7. Un JSON ilegible deja huérfanos los demás perfiles [E].** `bootstrap` siembra un perfil nuevo y reescribe el registro (3 perfiles → 1). Además `hydrateFromDexie` copia el valor corrupto sobre la copia buena. Y una excepción en `new FlowStore` ocurre fuera del `ErrorBoundary`: página en blanco, sin el botón de respaldo.
+- **A7. Un JSON ilegible deja huérfanos los demás perfiles [E].** ✅ (E5) `bootstrap` siembra un perfil nuevo y reescribe el registro (3 perfiles → 1). Además `hydrateFromDexie` copia el valor corrupto sobre la copia buena. Y una excepción en `new FlowStore` ocurre fuera del `ErrorBoundary`: página en blanco, sin el botón de respaldo.
 
 ### Medio
 - La sync de cuenta no escucha `online`, `visibilitychange` ni `pagehide`. Un cambio que llega durante una corrida en vuelo no se sube hasta la próxima edición (`account/controller.ts:198-207`).

@@ -171,6 +171,10 @@ export class Repository {
     return this.adapter.keys();
   }
 
+  writeRaw(key: string, value: string): WriteResult {
+    return this.adapter.write(key, value);
+  }
+
   readRaw(key: string): string | null {
     return this.adapter.read(key);
   }

@@ -4,6 +4,7 @@ import "./generated/tokens.css";
 import "./styles.css";
 import { hydrateFromDexie } from "./data/dexie";
 import { captureResetToken } from "./account/session";
+import { cargarRaiz } from "./bootRoot";
 
 /* LO PRIMERO, antes de cualquier espera: el enlace del correo apunta a
    `#cuenta/nueva-clave/<código>`, que no es una ruta de la app. Si se recoge
@@ -15,8 +16,9 @@ captureResetToken();
 // then mount. If IndexedDB is unavailable the app still boots on localStorage alone.
 async function boot() {
   await hydrateFromDexie();
-  const { Root } = await import("./Root");
   const { ErrorBoundary } = await import("./components/ErrorBoundary");
+  // Si construir el store falla, el error se muestra con la salida de respaldo (E5).
+  const Root = await cargarRaiz(() => import("./Root"));
   /* La cuenta se pone al día en segundo plano. No se espera: quién entra ya
      está decidido por la sesión guardada, que es una lectura local, y el
      producto tiene que abrir sin red (ADR-0010). */

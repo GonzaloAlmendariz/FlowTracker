@@ -78,6 +78,21 @@ describe("el espejo de IndexedDB", () => {
     expect(takeInvitationToken()).toBe("");
   });
 
+  /* E5 · «localStorage manda» no puede valer para un valor que ni siquiera
+     se lee: copiaba el libro corrupto sobre la copia buena del espejo, y la
+     única copia sana se perdía. */
+  it("un libro corrupto en localStorage no pisa la copia buena: se repara desde el espejo", async () => {
+    const { hydrateFromDexie } = await import("../dexie");
+    const clave = "flowtracker.v3.profile.p1";
+    filas.set(clave, { key: clave, value: "{\"libro\":\"bueno\"}", deleted: false });
+    localStorage.setItem(clave, "{roto");
+
+    await hydrateFromDexie();
+
+    expect(filas.get(clave)?.value).toBe("{\"libro\":\"bueno\"}");
+    expect(localStorage.getItem(clave)).toBe("{\"libro\":\"bueno\"}");
+  });
+
   it("y borra del espejo la sesión que una versión anterior dejó guardada", async () => {
     const { hydrateFromDexie } = await import("../dexie");
     filas.set(SESION, { key: SESION, value: "{\"token\":\"viejo\"}", deleted: false });
