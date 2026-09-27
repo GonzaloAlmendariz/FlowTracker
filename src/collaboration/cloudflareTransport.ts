@@ -96,6 +96,14 @@ export class CloudflareD1Transport implements SyncTransport {
     }, this.capabilities.readToken);
   }
 
+  /** Deja (o reemplaza) la bóveda de recuperación del espacio (Y6). */
+  depositRecoveryVault(lookupId: string, vault: string): Promise<void> {
+    return this.request(this.workspacePath("/recovery"), {
+      method: "POST",
+      body: JSON.stringify({ lookupId, vault })
+    }, this.capabilities.adminToken);
+  }
+
   async rotate(next: RelayCapabilities): Promise<{ capabilityEpoch: number; currentKeyVersion: number }> {
     if (next.workspaceId !== this.capabilities.workspaceId || next.capabilityEpoch !== this.capabilities.capabilityEpoch + 1) {
       throw new Error("La rotación de capabilities no es contigua.");
@@ -122,4 +130,19 @@ export class CloudflareD1Transport implements SyncTransport {
   deleteRemote(): Promise<void> {
     return this.request(this.workspacePath(), { method: "DELETE" }, this.capabilities.adminToken);
   }
+}
+
+/** Pide la bóveda de recuperación por su `lookupId` (derivado del código):
+    no lleva capability, porque el aparato que la pide no tiene ninguna (Y6). */
+export async function fetchRecoveryVault(
+  baseUrl: string,
+  lookupId: string,
+  fetchImpl: FetchLike = globalThis.fetch.bind(globalThis)
+): Promise<{ workspaceId: string; vault: string } | null> {
+  const response = await fetchImpl(`${baseUrl.replace(/\/+$/, "")}/api/sync/v1/recovery/${encodeURIComponent(lookupId)}`, {
+    method: "GET", cache: "no-store", credentials: "omit", referrerPolicy: "no-referrer"
+  });
+  if (response.status === 404) return null;
+  if (!response.ok) throw new RelayHttpError(response.status, "relay-request-failed", `El relay respondió ${response.status}.`);
+  return response.json() as Promise<{ workspaceId: string; vault: string }>;
 }
