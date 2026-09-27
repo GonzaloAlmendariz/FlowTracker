@@ -632,3 +632,10 @@ export const aportanteValido = (members: { id: string }[] | undefined, elegido: 
    cambio: la casa lo escribe desde dos pantallas y también llega por sync. */
 export const mesTrasCambioDeDia = (monthKey: string, diaAnterior: number, diaNuevo: number, hoy: string): string =>
   diaAnterior === diaNuevo ? monthKey : financialMonthKeyOf(hoy, diaNuevo);
+
+/* U8.8: cada fila del reparto entre categorías lleva un id estable. Con
+   `key={index}`, al quitar una fila del medio React reusaba la de al lado: el
+   foco y el estado del selector (lista abierta, búsqueda) saltaban de fila. */
+let siguienteFila = 0;
+export interface FilaDeReparto { key: string; categoryId: string; amount: string }
+export const filaDeReparto = (categoryId: string, amount: string): FilaDeReparto => ({ key: `reparto-${siguienteFila++}`, categoryId, amount });
