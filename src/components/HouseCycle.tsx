@@ -126,10 +126,16 @@ function Bar({ segments, rest, today, label, thick = false }: { segments: { valu
   );
 }
 
-function PersonDot({ member, small = false }: { member?: HouseMember; small?: boolean }) {
+/* El avatar es `aria-hidden`: donde el punto es lo ÚNICO que dice quién fue
+   —quién pagó un gasto variable, una partida, una cuota—, `dice` lo pone en
+   palabras para quien no ve la inicial (F3: «Mercado S/ 245, 27 set.» se leía
+   sin pagador). Donde el nombre ya va escrito al lado, no se repite. */
+function PersonDot({ member, small = false, dice }: { member?: HouseMember; small?: boolean; dice?: string }) {
   if (!member) return null;
-  return <span className={`house-person ${small ? "is-small" : ""}`.trim()} style={personStyle(member.tone)}><MemberAvatar member={member} /></span>;
+  return <span className={`house-person ${small ? "is-small" : ""}`.trim()} style={personStyle(member.tone)}><MemberAvatar member={member} />{dice && <span className="sr-only">{dice}</span>}</span>;
 }
+
+const pagadoPor = (member?: HouseMember) => member ? (member.you ? "pagaste tú" : `pagó ${member.name}`) : undefined;
 
 const memberOf = (members: HouseMember[], id?: string) => members.find((member) => member.id === id);
 const peopleOf = (members: HouseMember[]) => new Map(members.map((member) => [member.id, member.you ? "Tú" : member.name]));
@@ -223,7 +229,7 @@ export function HouseCycleHome({ doc, view, members, onOpenBudget, onOpenAportes
                         <span className="house-glyph" aria-hidden="true">{glyph ?? <OtherIcon />}</span>
                         <span className="house-row-name">{row.label}</span>
                         <span className="house-row-figure"><strong>{m(row.amountMinor)}</strong></span>
-                        <span className="house-row-meta"><span className="house-chip">{dayMonthLabel(row.date)}{payer && <PersonDot member={payer} small />}</span></span>
+                        <span className="house-row-meta"><span className="house-chip">{dayMonthLabel(row.date)}{payer && <PersonDot member={payer} small dice={pagadoPor(payer)} />}</span></span>
                       </button>
                     </li>
                   );
@@ -312,7 +318,7 @@ function PartidaRow({ partida, members, currency, onOpen, color }: { partida: Pa
         ) : partida.kind === "cuota" ? (
           <span className="house-chip"><KindIcon kind="cuota" />{partida.spread ? `${partida.spread.index} de ${partida.spread.count}` : "Cuota"}</span>
         ) : partida.paid ? (
-          <span className="house-chip is-done"><CheckIcon />{partida.paidOn ? dayMonthLabel(partida.paidOn) : "Pagado"}{partida.payers.map((id) => <PersonDot key={id} member={memberOf(members, id)} small />)}</span>
+          <span className="house-chip is-done"><CheckIcon />{partida.paidOn ? dayMonthLabel(partida.paidOn) : "Pagado"}{partida.payers.map((id) => <PersonDot key={id} member={memberOf(members, id)} small dice={pagadoPor(memberOf(members, id))} />)}</span>
         ) : (
           <span className={`house-chip is-date ${partida.estimated ? "is-estimate" : ""}`.trim()}><KindIcon kind="fecha" />{partida.dueOn ? dayMonthLabel(partida.dueOn) : "Sin fecha"}</span>
         )}
@@ -404,7 +410,7 @@ function PartidaDetail({ doc, partida, view, members, onAdd, color }: { doc: Pro
         ? <TransactionList transactions={transactions} people={peopleOf(members)} categories={categories} showDate />
         : <p className="house-quiet partida-detail-empty">Aún no hay gastos en esta partida este ciclo.</p>}
       {partida.payers.length > 0 && (
-        <p className="house-payers">{partida.payers.map((id) => <PersonDot key={id} member={memberOf(members, id)} small />)}</p>
+        <p className="house-payers">{partida.payers.map((id) => <PersonDot key={id} member={memberOf(members, id)} small dice={pagadoPor(memberOf(members, id))} />)}</p>
       )}
       <div className="house-actions">
         <button type="button" className="button-primary" onClick={onAdd}>Registrar gasto</button>
@@ -444,7 +450,7 @@ export function HouseBudget({ doc, view, cuotas, members, onOpenCategories }: {
               segments={view.members.map((row) => ({ value: pct(row.shareMinor, view.targetMinor), className: "is-person", style: personStyle(memberOf(members, row.profileId)?.tone) }))} />
             <span className="house-total-split">
               {view.members.map((row) => (
-                <span key={row.profileId} style={personStyle(memberOf(members, row.profileId)?.tone)}><PersonDot member={memberOf(members, row.profileId)} small /><b>{m(row.shareMinor)}</b></span>
+                <span key={row.profileId} style={personStyle(memberOf(members, row.profileId)?.tone)}><PersonDot member={memberOf(members, row.profileId)} small dice={memberOf(members, row.profileId)?.name} /><b>{m(row.shareMinor)}</b></span>
               ))}
               <span className="house-chip">{capped ? "Con tope" : "½ · ½"}</span>
             </span>
@@ -604,7 +610,7 @@ function HouseCuotas({ doc, cuotas, members, currency }: { doc: ProfileDocument;
           {[...items.values()].map((item) => (
             <li key={item.movementId} className="house-row is-static">
               <span className="house-glyph" aria-hidden="true"><KindIcon kind="cuota" /></span>
-              <span className="house-row-name">{item.label}<small><PersonDot member={memberOf(members, item.payerProfileId)} small /> {item.count} cuotas</small></span>
+              <span className="house-row-name">{item.label}<small><PersonDot member={memberOf(members, item.payerProfileId)} small dice={pagadoPor(memberOf(members, item.payerProfileId))} /> {item.count} cuotas</small></span>
               <span className="house-row-figure"><strong>{m(item.amountMinor)}</strong><small>× {item.count}</small></span>
               <span className="house-row-meta house-cuota-steps" aria-hidden="true">
                 {Array.from({ length: item.count }, (_, index) => <i key={index} className={index < item.index - 1 ? "is-done" : undefined} />)}
@@ -884,7 +890,7 @@ export function HouseAccount({ doc, view, members, onMove, onAddAccount, onOpenA
               const label = movement.note?.trim() || (incoming ? "Ingreso a la cuenta" : category?.name ?? "Movimiento");
               return (
                 <li key={movement.id} className="house-row is-static" style={personStyle(who?.tone)} title={who ? `${pocket ? "Pagó" : "Movió"} ${who.name}` : undefined}>
-                  {who ? <PersonDot member={who} /> : <span className="house-glyph" aria-hidden="true">{category?.emoji ?? (incoming ? "↘" : "↗")}</span>}
+                  {who ? <PersonDot member={who} dice={`${pocket ? "pagó" : "movió"} ${who.name}`} /> : <span className="house-glyph" aria-hidden="true">{category?.emoji ?? (incoming ? "↘" : "↗")}</span>}
                   <span className="house-row-name">{label}<small>{[dayMonthLabel(movement.date), pocket ? "de su bolsillo" : null, category?.name && category.name !== label ? category.name : null].filter(Boolean).join(" · ")}</small></span>
                   <span className="house-row-figure"><strong className={incoming ? "is-in" : undefined}>{incoming ? "+" : "−"}{m(movement.amountMinor)}</strong></span>
                 </li>
