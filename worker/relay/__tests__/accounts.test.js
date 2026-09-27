@@ -220,6 +220,36 @@ describe("reponer la contraseña", () => {
     vi.unstubAllGlobals();
   });
 
+  /* El enlace del correo es la llave de la cuenta: si su dominio lo elige
+     quien pide la reposición, la víctima recibe un correo legítimo que
+     entrega el código a una página ajena. Sólo valen el origen del propio
+     servidor y los de la lista permitida. */
+  it("el enlace nunca apunta a un origen que el servidor no reconoce", async () => {
+    const store = new MemoryRelayStore();
+    await alta(store);
+    const { enviados, fetchSpy } = conCorreo();
+    vi.stubGlobal("fetch", fetchSpy);
+
+    await handleSyncRequest(post("/accounts/reset", { email: "gonzalo@ejemplo.pe", origin: "https://evil.example" }), env, store);
+
+    expect(enviados[0].text).not.toContain("evil.example");
+    expect(enviados[0].text).toContain(`${origin}/#cuenta/nueva-clave/`);
+    vi.unstubAllGlobals();
+  });
+
+  it("un origen permitido distinto del servidor sí se respeta", async () => {
+    const store = new MemoryRelayStore();
+    await alta(store);
+    const { enviados, fetchSpy } = conCorreo();
+    vi.stubGlobal("fetch", fetchSpy);
+    const conOtro = { ...env, SYNC_ALLOWED_ORIGINS: `${origin},https://app.flowtracker.example` };
+
+    await handleSyncRequest(post("/accounts/reset", { email: "gonzalo@ejemplo.pe", origin: "https://app.flowtracker.example/" }), conOtro, store);
+
+    expect(enviados[0].text).toContain("https://app.flowtracker.example/#cuenta/nueva-clave/");
+    vi.unstubAllGlobals();
+  });
+
   it("y pedirla para un correo que no existe contesta igual, sin delatar", async () => {
     const store = new MemoryRelayStore();
     const { enviados, fetchSpy } = conCorreo();
@@ -582,6 +612,14 @@ describe("invitar a la casa por correo", () => {
     const suyo = await (await handleSyncRequest(pedir("/accounts/data", { headers: auth(ana.token) }), env, store)).json();
     expect(suyo.houses[0]).toMatchObject({ me: "a-propio", meLocal: "a-propio" });
     expect(suyo.houses[0].members).toContainEqual({ id: "a-propio", name: "Ana" });
+  });
+
+  it("el enlace de la invitación tampoco acepta un origen ajeno", async () => {
+    const { store, gonzalo } = await preparar();
+    const { body, enviados } = await invitar(store, gonzalo.token, { origin: "https://evil.example", email: "rocco@ejemplo.pe" });
+
+    expect(body.link).toBe(`${origin}/#invitacion/${body.token}`);
+    expect(enviados[0].text).not.toContain("evil.example");
   });
 
   it("no se invita al propio correo", async () => {

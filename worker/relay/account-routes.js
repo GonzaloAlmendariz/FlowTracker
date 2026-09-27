@@ -13,7 +13,7 @@
  *    con relojes distintos son la norma, no la excepción.
  */
 
-import { emptyResponse, jsonResponse, readJson, bearerToken } from "./util.js";
+import { allowedOrigins, emptyResponse, jsonResponse, readJson, bearerToken } from "./util.js";
 import {
   VERIFY_MAX_ATTEMPTS, VERIFY_RESEND_SECONDS,
   derivePassword, emailIsValid, hashToken, isBlocked, newReset, newSession, newVerification,
@@ -261,8 +261,7 @@ async function pedirReposicion(request, env, store) {
   if (cuenta) {
     const reset = await newReset(ahora());
     await store.createReset(cuenta.accountId, reset);
-    const base = String(body.origin ?? "").trim() || new URL(request.url).origin;
-    await sendResetEmail(env, { to: email, link: `${base}/#cuenta/nueva-clave/${reset.token}` });
+    await sendResetEmail(env, { to: email, link: `${origenDeEnlaces(request, env, body)}/#cuenta/nueva-clave/${reset.token}` });
   }
   /* Misma respuesta exista o no la cuenta, por lo mismo que en el alta. El
      coste es que quien se equivoque de correo espera un mensaje que no llega;
@@ -291,10 +290,17 @@ const INVITACION_HORAS = 72;
 
 /** El origen de los enlaces que salen por correo. El de la app manda si es
  *  web; si no lo es —la app de escritorio vive en `flowtracker://`—, el del
- *  propio servidor, que es donde vive la versión web. */
-const origenDeEnlaces = (request, body) => {
-  const pedido = String(body.origin ?? "").trim();
-  return /^https?:\/\//.test(pedido) ? pedido.replace(/\/+$/, "") : new URL(request.url).origin;
+ *  propio servidor, que es donde vive la versión web.
+ *
+ *  Y sólo si el servidor lo reconoce —el suyo propio o uno de la lista
+ *  permitida—: el enlace lleva la llave de la cuenta o de la casa, y un origen
+ *  elegido por quien lo pide convertía un correo legítimo de FlowTracker en
+ *  una entrega del código a cualquier página. */
+const origenDeEnlaces = (request, env, body) => {
+  const propio = new URL(request.url).origin;
+  const pedido = String(body.origin ?? "").trim().replace(/\/+$/, "");
+  if (!/^https?:\/\//.test(pedido)) return propio;
+  return pedido === propio || allowedOrigins(env).includes(pedido) ? pedido : propio;
 };
 
 /** «r•••@gmail.com»: suficiente para reconocer el propio correo sin
@@ -338,7 +344,7 @@ async function invitar(request, env, store) {
   };
   await store.createInvitation(registro);
 
-  const link = `${origenDeEnlaces(request, body)}/#invitacion/${invitacion.token}`;
+  const link = `${origenDeEnlaces(request, env, body)}/#invitacion/${invitacion.token}`;
   const salida = { token: invitacion.token, label, expiresAt, link };
   if (inviteeEmail) {
     /* Si el correo no sale, la invitación NO se pierde: el enlace sigue

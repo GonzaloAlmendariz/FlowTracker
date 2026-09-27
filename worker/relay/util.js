@@ -65,7 +65,7 @@ export async function readJson(request) {
   }
 }
 
-const allowedOrigins = (env) => String(env.SYNC_ALLOWED_ORIGINS ?? "")
+export const allowedOrigins = (env) => String(env.SYNC_ALLOWED_ORIGINS ?? "")
   .split(",")
   .map((origin) => origin.trim())
   .filter(Boolean);
