@@ -186,7 +186,7 @@ Confianza de cada hallazgo:
 
 ### Alto
 - **A1. `dueDay` recortado se arrastra [E]** ✅ (D4/D5) (`recurrenceSchedule.ts:21-33`). Una regla del día 31 que empieza en abril queda en 30-may, 30-jun…; una del día 30 creada en febrero queda en 28 para siempre. Contamina `upcomingDues`, `confirmedRecurrenceDates`, `skippedDates` y el pronóstico. **Arreglo:** `dayInMonthOf(addMonths(primerDíaDelAncla, i), dueDay)`.
-- **A2. «Disponible» incluye ingresos futuros [E]** (`selectors.ts:202` `availableReal` ignora `today`). Ejemplo: saldo 128.98 con un sueldo fechado el 30 → disponible 3,228.98 (2503 %). `validateMovement` deja aportar a una meta con plata que todavía no llegó.
+- **A2. «Disponible» incluye ingresos futuros [E]** ✅ (D6/D17) (`selectors.ts:202` `availableReal` ignora `today`). Ejemplo: saldo 128.98 con un sueldo fechado el 30 → disponible 3,228.98 (2503 %). `validateMovement` deja aportar a una meta con plata que todavía no llegó.
 - **A3. `knownCashForecast` proyecta reglas mensuales sin `dueDay` [E]** (`selectors.ts:3807`). Una bolsa de S/ 300 genera 900 entre «atrasado hoy» y el próximo mes, mientras `upcomingDues` las ignora. Afecta «Hasta tu próximo sueldo».
 - **A4. `convertDocumentTo` no convierte todos los campos de dinero [E].**
   - Con `openingInstallments` en USD, la deuda queda en 0 y el patrimonio sube S/ 1,110.
@@ -210,7 +210,7 @@ Confianza de cada hallazgo:
 - `validateMovement` acepta transferencias desde una tarjeta o un préstamo, y `amountToMinor ≠ amountMinor` en la misma moneda. Entran por importación o sync.
 - `installments.startMonth`, `count`, `closingDay` y `dueDay` no tienen validación de rango. Un `startMonth` inválido produce `"NaN-NaN-NaN"`.
 - `migrate.ts:59` rellena `openingAsOf` con una fecha UTC: después de las 19:00 en Lima queda mañana.
-- `asOf` es inconsistente: `netWorthByCurrency`, `balancesByCurrency` y `cardDebt` incluyen el futuro, `loanBalance` no.
+- `asOf` es inconsistente: ✅ (D6/D17) `netWorthByCurrency`, `balancesByCurrency` y `cardDebt` incluyen el futuro, `loanBalance` no.
 
 **Bien:** `splitMinor` y `householdShares` suman exacto (~1,300 casos); `financialMonthRange` con día 31 funciona; `localNoon` evita el corrimiento UTC-5.
 

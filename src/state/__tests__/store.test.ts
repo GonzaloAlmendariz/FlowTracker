@@ -219,14 +219,15 @@ describe("store integrity guards", () => {
     s.upsertGoal({ name: "Prueba", currency: "PEN", funding: "earmark", backingAccountId: "acc-bank" });
     const goalId = s.getSnapshot().document.savingsGoals[0].id;
     expect(s.allocateSavings(goalId, 60_000, "2026-07-05")).toBe(true);
-    expect(availableReal(s.getSnapshot().document, "acc-bank", "2026-07-05")).toBe(40_000);
+    // A hoy (D6): el «hoy» de julio que pasaba antes caía antes del ancla de la cuenta del store fresco.
+    expect(availableReal(s.getSnapshot().document, "acc-bank")).toBe(40_000);
 
     expect(s.removeGoal(goalId)).toBe(true);
     const doc = s.getSnapshot().document;
     expect(doc.savingsGoals.find((goal) => goal.id === goalId)?.deletedAt).toBeDefined();
     expect(doc.savingsAllocations.filter((allocation) => allocation.goalId === goalId).map((allocation) => allocation.amountMinor)).toEqual([-60_000, 60_000]);
     expect(doc.savingsAllocations[0].accountId).toBe("acc-bank");
-    expect(availableReal(doc, "acc-bank", "2026-07-05")).toBe(100_000);
+    expect(availableReal(doc, "acc-bank")).toBe(100_000);
   });
 
   it("retires a funded backed goal by returning money to its traced source account", () => {

@@ -166,7 +166,11 @@ export const movementsBeforeOpening = (doc: ProfileDocument, accountId: string):
   }).length;
 };
 
-export const balancesByCurrency = (doc: ProfileDocument, asOf?: string): CurrencyTotals => {
+/* «A hoy» por defecto (D17, Gonzalo 2026-09-27): sin fecha, los saldos, el
+ * patrimonio y «Disponible» cuentan lo que YA pasó. Un ingreso fechado el 30 y
+ * registrado el 27 es proyección, no plata en la cuenta; antes se sumaba y el
+ * patrimonio de hoy salía inflado. Quien quiera el futuro pasa la fecha. */
+export const balancesByCurrency = (doc: ProfileDocument, asOf: string = todayISO()): CurrencyTotals => {
   const totals: CurrencyTotals = {};
   for (const acc of doc.accounts.filter(isLive)) addToTotals(totals, acc.currency, accountBalance(doc, acc.id, asOf));
   return totals;
@@ -174,7 +178,7 @@ export const balancesByCurrency = (doc: ProfileDocument, asOf?: string): Currenc
 
 // Spendable account lanes only. CTS and detracciones remain part of net worth, but
 // they are not honest "cash on hand" because the user cannot freely use them.
-export const liquidBalancesByCurrency = (doc: ProfileDocument, asOf?: string): CurrencyTotals => {
+export const liquidBalancesByCurrency = (doc: ProfileDocument, asOf: string = todayISO()): CurrencyTotals => {
   const totals: CurrencyTotals = {};
   for (const acc of doc.accounts.filter((account) =>
     isLive(account) && account.liquidity !== "cts" && account.liquidity !== "detracciones"
@@ -199,11 +203,12 @@ export const earmarkedForAccount = (doc: ProfileDocument, accountId: string): Mi
 };
 
 // The most useful number: what you can actually spend from this account right now.
-export const availableReal = (doc: ProfileDocument, accountId: string, _today = todayISO()): Minor => {
+export const availableReal = (doc: ProfileDocument, accountId: string, today = todayISO()): Minor => {
   const account = accountById(doc, accountId);
   if (!account) return 0;
   if (account.liquidity === "cts" || account.liquidity === "detracciones") return 0;
-  return accountBalance(doc, accountId) - earmarkedForAccount(doc, accountId);
+  // A `today`: un ingreso con fecha futura todavía no se puede gastar (D6).
+  return accountBalance(doc, accountId, today) - earmarkedForAccount(doc, accountId);
 };
 
 // Accounts whose earmark reservations exceed their real balance (integrity breach).
@@ -3364,7 +3369,7 @@ export const assetsByCurrency = (doc: ProfileDocument, asOf?: string): CurrencyT
   return totals;
 };
 
-export const netWorthByCurrency = (doc: ProfileDocument, asOf?: string): CurrencyTotals => {
+export const netWorthByCurrency = (doc: ProfileDocument, asOf: string = todayISO()): CurrencyTotals => {
   const totals: CurrencyTotals = {};
   for (const acc of doc.accounts.filter(isLive)) addToTotals(totals, acc.currency, accountBalance(doc, acc.id, asOf));
   for (const g of doc.savingsGoals.filter(isLive)) if (g.funding === "backed") addToTotals(totals, g.currency, goalReserved(doc, g.id, asOf));
