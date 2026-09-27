@@ -496,6 +496,28 @@ describe("compartir un perfil entre dos cuentas", () => {
     expect(suyo.documents.find((d) => d.profileId === "p-v")?.document.nota).toBe("sueldo 9500");
   });
 
+  /* El registro de una cuenta se lee al bajar los datos de OTRA (nombres y
+     fotos de la casa). Uno con forma rara dejaba la bajada del dueño en 500
+     para siempre: ni la app ni nadie podía arreglarlo desde el otro lado. */
+  it("un registro con forma rara no rompe la bajada de nadie", async () => {
+    const store = new MemoryRelayStore();
+    const { gonzalo, renzo } = await dosCuentas(store);
+    const invitacion = await (await handleSyncRequest(post("/accounts/invitations", { profileId: "p-hogar", label: "Hogar" }, auth(gonzalo.token)), env, store)).json();
+    await handleSyncRequest(post("/accounts/invitations/accept", { token: invitacion.token, localProfileId: "r" }, auth(renzo.token)), env, store);
+
+    const raros = [{ profiles: "x" }, { profiles: [{ id: "r", name: 5 }] }, { profiles: [null, 7] }];
+    for (const registry of raros) {
+      const subida = await handleSyncRequest(post("/accounts/data", { documents: [], registry }, auth(renzo.token)), env, store);
+      expect(subida.status).toBe(400);
+    }
+    // Y aunque uno así ya estuviera guardado (de antes de validar), la bajada no se cae.
+    await store.putRegistry((await store.accountByEmail("renzo@ejemplo.pe")).accountId, JSON.stringify({ profiles: [{ id: "r", name: 5 }] }), 1);
+    await store.putRegistry((await store.accountByEmail("gonzalo@ejemplo.pe")).accountId, JSON.stringify({ profiles: [{ id: "p-hogar", name: "Hogar", linkedProfileIds: "x" }] }), 1);
+
+    expect((await handleSyncRequest(bajar(gonzalo.token), env, store)).status).toBe(200);
+    expect((await handleSyncRequest(bajar(renzo.token), env, store)).status).toBe(200);
+  });
+
   /* Lo que evita que los dos libros se separen: el invitado escribe en la
      fila del DUEÑO, no en una copia suya. */
   it("lo que escribe el invitado lo ve el dueño", async () => {

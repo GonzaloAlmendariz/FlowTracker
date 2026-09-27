@@ -58,7 +58,7 @@ Confianza de cada hallazgo:
 ### Medio
 - **M1. Sin control de concurrencia en `putDocument` [E/L].** El comentario «se guarda si es más nuevo» es falso: se probó que `updatedAt:1` pisa a `updatedAt:9999`. **Arreglo:** CAS con `baseRevision`, 409 y reintento.
 - **M2. Todo en un solo POST de ≤ 1 MiB [L].** Unos 3–4k movimientos entre todos los perfiles y la cuenta deja de subir (413). **Arreglo:** un POST por documento, y sólo de los que cambiaron.
-- **M3. Registro sin validar [E].** Un miembro sube `registry:{profiles:"x"}` y el `GET /data` del dueño devuelve 500 para siempre.
+- **M3. Registro sin validar [E].** ✅ arreglado en S7 (`git log --grep S7:`). Un miembro sube `registry:{profiles:"x"}` y el `GET /data` del dueño devuelve 500 para siempre.
 - **M4. Logout deja los datos locales y la siguiente cuenta los hereda [L].** `mergeRegistries` con `cuentaVacia`/`mismoAparato` conserva los perfiles locales y `pushRemote` los sube: el libro de A termina en la cuenta de B.
 - **M5. Se puede saber quién tiene cuenta [E].**
   - El alta responde 201 si el correo es nuevo y 200 si ya existe.

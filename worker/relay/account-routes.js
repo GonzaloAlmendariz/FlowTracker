@@ -161,9 +161,36 @@ async function quienSoy(request, env, store) {
   return jsonResponse(request, env, { email: cuenta.email, expiresAt: sesion.expiresAt });
 }
 
-/** Nombre y miembros de un perfil compartido, según el registro de su dueño. */
+/** Nombre y miembros de un perfil compartido, según el registro de su dueño.
+ *
+ *  Se lee al bajar los datos de OTRA cuenta, así que no se fía de la forma:
+ *  un `profiles` que no era lista, o un nombre que no era texto, dejaba la
+ *  bajada del otro en 500 para siempre. Lo que no tiene forma de perfil se
+ *  ignora, y cada campo se lee sólo si es del tipo esperado. */
 const perfilesDelRegistro = (registro) => {
-  try { return registro ? (JSON.parse(registro.payload).profiles ?? []) : []; } catch { return []; }
+  let crudo;
+  try { crudo = registro ? JSON.parse(registro.payload)?.profiles : null; } catch { return []; }
+  if (!Array.isArray(crudo)) return [];
+  return crudo
+    .filter((p) => p && typeof p === "object" && typeof p.id === "string")
+    .map((p) => ({
+      ...p,
+      name: typeof p.name === "string" ? p.name : undefined,
+      linkedProfileIds: Array.isArray(p.linkedProfileIds) ? p.linkedProfileIds.filter((id) => typeof id === "string") : undefined
+    }));
+};
+
+/** La forma mínima de un registro que se acepta guardar: la misma que
+ *  `perfilesDelRegistro` sabe leer. */
+const registroValido = (registry) => {
+  if (!registry || typeof registry !== "object" || Array.isArray(registry)) return false;
+  if (registry.profiles === undefined) return true;
+  if (!Array.isArray(registry.profiles) || registry.profiles.length > 100) return false;
+  return registry.profiles.every((p) => p && typeof p === "object" && !Array.isArray(p)
+    && typeof p.id === "string" && p.id.length > 0 && p.id.length <= 128
+    && (p.name === undefined || typeof p.name === "string")
+    && (p.avatar === undefined || p.avatar === null || typeof p.avatar === "string")
+    && (p.linkedProfileIds === undefined || (Array.isArray(p.linkedProfileIds) && p.linkedProfileIds.every((id) => typeof id === "string"))));
 };
 
 /* La foto viaja como data URL dentro del registro. Un tope evita que una
@@ -246,6 +273,7 @@ async function subir(request, env, store) {
   const sesion = await sesionDe(request, store);
   const body = await readJson(request);
   if (!Array.isArray(body.documents)) throw fallo(400, "invalid-payload", "Falta la lista de documentos.");
+  if (body.registry && !registroValido(body.registry)) throw fallo(400, "invalid-registry", "La lista de perfiles llegó con una forma que no se entiende.");
 
   const guardados = [];
   for (const entrada of body.documents) {
