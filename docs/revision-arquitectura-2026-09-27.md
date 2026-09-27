@@ -284,6 +284,8 @@ Confianza de cada hallazgo:
 
 ## 8. Plan sugerido
 
+> Estado al 2026-09-27: todo lo de abajo está cerrado o documentado. Lo que se decidió no construir todavía (tres integrantes, recuperar la casa, compactar el relay, rotar el token del invitado, huella de los códigos, partir `store.ts`) vive en `docs/ideas-proximas-features.md`.
+
 1. **Seguridad (días):**
    - origen fijo en los enlaces de correo;
    - rechazar colisiones de `profileId` y confirmar la invitación;
