@@ -97,6 +97,7 @@ Confianza de cada hallazgo:
   - Causa: `queueCurrentDocument` lee `nextDeviceSequence` fuera de la transacción, y no hay `navigator.locks`.
   - Detonantes: dos pestañas; o reabrir el enlace de emparejamiento después de que Safari borre IndexedDB (vuelve a la secuencia 1 con el mismo `deviceId`).
   - Resultado: `device-sequence-fork`, y ese aparato queda fuera para siempre sin aviso.
+  - ✅ (Y3) `sync/chain.ts`: el encolado corre bajo un cerrojo por espacio (`navigator.locks`, cola en proceso si no hay) y la escritura compara la posición de la cadena dentro de la transacción; si se movió, se vuelve a cifrar. La posición es el máximo entre lo local y lo que el checkpoint ya vio de este aparato (`posicionEnCadena`), así re-emparejar tras perder IndexedDB sigue desde la última secuencia en vez de volver a la 1.
 - **A3. Deshacer contra LWW.** Ver §4, A3.
 - **A4. `adminToken` sellado al invitado [L]** (`session.ts:255`). ✅ arreglado en S4 (`git log --grep S4:`) para invitaciones nuevas; un invitado ya instalado conserva el token viejo hasta que exista rotación. El sync personal sí lo sustituye (`controller.ts:280`). `revocation.ts` y `workspaceKeys.ts` no están cableados.
 - **A5. Lo de la casa que llega con otro perfil activo se descarta, pero el cursor avanza [L]** (`session.ts:447`).
