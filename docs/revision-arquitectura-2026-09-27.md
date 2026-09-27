@@ -141,7 +141,7 @@ Confianza de cada hallazgo:
 - **A7. Un JSON ilegible deja huérfanos los demás perfiles [E].** ✅ (E5) `bootstrap` siembra un perfil nuevo y reescribe el registro (3 perfiles → 1). Además `hydrateFromDexie` copia el valor corrupto sobre la copia buena. Y una excepción en `new FlowStore` ocurre fuera del `ErrorBoundary`: página en blanco, sin el botón de respaldo.
 
 ### Medio
-- La sync de cuenta no escucha `online`, `visibilitychange` ni `pagehide`. Un cambio que llega durante una corrida en vuelo no se sube hasta la próxima edición (`account/controller.ts:198-207`).
+- La sync de cuenta no escucha `online`, `visibilitychange` ni `pagehide`. ✅ (E8, también la sesión vencida por código) Un cambio que llega durante una corrida en vuelo no se sube hasta la próxima edición (`account/controller.ts:198-207`).
 - El «Deshacer» del toast deshace lo que esté arriba de la pila, no la acción que nombra ✅ (E6/E7) (`App.tsx:606-621`).
 - `restoreEverything` deja `canUndo: true` con la pila vacía [E]. ✅ (E6/E7)
 - Service worker (`public/sw.js`):

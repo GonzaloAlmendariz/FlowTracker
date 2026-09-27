@@ -56,6 +56,8 @@ class AccountController {
   private session?: AccountSession;
   private temporizador?: ReturnType<typeof setTimeout>;
   private enVuelo: Promise<void> | null = null;
+  private otraVuelta = false;
+  private ultimoIntento = 0;
   private desuscribir?: () => void;
   /* Mientras se aplica lo que bajó, los avisos del store NO programan una
      subida: eran ellos los que la programaban, la subida volvía a bajar, y
@@ -263,7 +265,33 @@ class AccountController {
 
   private escuchar(): void {
     this.desuscribir?.();
-    this.desuscribir = store.subscribe(() => this.programarSubida());
+    const alStore = store.subscribe(() => this.programarSubida());
+    /* También fuera de las ediciones (E8): al volver la red, al volver a la
+       app (lo del otro aparato o de la pareja se baja al abrirla, como mucho
+       una vez cada 30 s) y, al irse, lo que esperaba su turno se manda. */
+    const alVolverLaRed = () => { void this.syncNow(); };
+    const alVolver = () => {
+      if (typeof document !== "undefined" && document.visibilityState !== "visible") return;
+      if (Date.now() - this.ultimoIntento < 30_000) return;
+      void this.syncNow();
+    };
+    const alIrse = () => {
+      if (!this.temporizador) return;
+      clearTimeout(this.temporizador);
+      this.temporizador = undefined;
+      void this.syncNow();
+    };
+    const w = typeof window !== "undefined" && typeof window.addEventListener === "function" ? window : undefined;
+    const d = typeof document !== "undefined" && typeof document.addEventListener === "function" ? document : undefined;
+    w?.addEventListener("online", alVolverLaRed);
+    w?.addEventListener("pagehide", alIrse);
+    d?.addEventListener("visibilitychange", alVolver);
+    this.desuscribir = () => {
+      alStore();
+      w?.removeEventListener("online", alVolverLaRed);
+      w?.removeEventListener("pagehide", alIrse);
+      d?.removeEventListener("visibilitychange", alVolver);
+    };
   }
 
   private programarSubida(): void {
@@ -273,8 +301,15 @@ class AccountController {
   }
 
   async syncNow(): Promise<void> {
-    if (this.enVuelo) return this.enVuelo;
-    const corrida = this.ejecutar().finally(() => { if (this.enVuelo === corrida) this.enVuelo = null; });
+    /* Con una corrida en vuelo, se anota que hace falta otra: lo que cambió
+       mientras tanto puede no haber entrado en ella, y antes esperaba a la
+       próxima edición (E8). */
+    if (this.enVuelo) { this.otraVuelta = true; return this.enVuelo; }
+    this.ultimoIntento = Date.now();
+    const corrida = this.ejecutar().finally(() => {
+      if (this.enVuelo === corrida) this.enVuelo = null;
+      if (this.otraVuelta && this.session) { this.otraVuelta = false; void this.syncNow(); }
+    });
     this.enVuelo = corrida;
     return corrida;
   }
@@ -362,7 +397,9 @@ class AccountController {
       const mensaje = mensajeParaLaPersona(error, "No se pudo sincronizar. Vuelve a intentarlo en un momento.");
       /* Una sesión caducada no es un error que el usuario pueda arreglar
          reintentando: se sale y se le pide entrar otra vez. */
-      if (/sesión/i.test(mensaje)) {
+      // Por su código, no por el texto (E8): el mensaje puede decir cualquier cosa.
+      const codigo = (error as { code?: string } | null)?.code;
+      if (codigo === "invalid-session" || codigo === "missing-session") {
         clearSession();
         this.session = undefined;
         this.emit({ phase: "anonymous", email: undefined, message: "Tu sesión venció. Entra otra vez." });
