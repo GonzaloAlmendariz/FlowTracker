@@ -1167,7 +1167,26 @@ export class FlowStore {
      * movimiento que ya estaba. */
     const keep = <T,>(fromInput: T | undefined, fromExisting: T | undefined): T | undefined =>
       fromInput !== undefined ? fromInput : fromExisting;
+    /* Y todo campo que el formulario NI SIQUIERA emite es del hecho, no de la
+     * edición: se conserva. `buildMovementInput` emite siempre las claves que
+     * controla (aunque valgan `undefined`, que ahí sí significa «vacío»), así
+     * que lo AUSENTE es lo que no conoce: el reparto en ciclos de la casa y el
+     * medio (`householdSpread`, `paidWith`), la marca de revisado, la regla que
+     * confirmó un ingreso con «Llegó», el bruto y la retención… Antes se
+     * perdían al corregir una nota. Sólo si el tipo sigue siendo el mismo, y
+     * sin los campos de un medio de pago que se abandonó. */
+    const DE_TARJETA = ["cardId", "cardCurrency", "installments"];
+    const DE_CUENTA = ["accountId", "paymentMedium", "instrumentId"];
+    const heredado: Record<string, unknown> = {};
+    if (existing.kind === input.kind) {
+      const cambioDeMedio = existing.kind === "expense" && input.kind === "expense" && existing.paymentMethod !== input.paymentMethod;
+      const abandonados = cambioDeMedio ? (existing.paymentMethod === "credit" ? DE_TARJETA : DE_CUENTA) : [];
+      for (const [clave, valor] of Object.entries(existing)) {
+        if (!(clave in input) && !abandonados.includes(clave)) heredado[clave] = valor;
+      }
+    }
     const movement = {
+      ...heredado,
       ...input,
       id,
       linkId: keep((input as { linkId?: string }).linkId, existing.linkId),
