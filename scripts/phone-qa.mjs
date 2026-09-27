@@ -612,6 +612,31 @@ for (const ancho of [390, 600]) {
       .filter((banda) => banda.casillas >= 3), hash);
     bandas.push(...medidas);
   }
+  /* La casa ya no tiene bandas de tres cifras (Acuerdos se fundió en el
+     Presupuesto, 2026-09-26): se miden también sobre la demo completa, donde
+     Metas y Fijos sí las tienen. Sin esto la regla no mediría nada. */
+  {
+    // Contexto aparte: el de arriba vuelve a sembrar su libro en cada carga.
+    const demo = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+    await sembrarSesion(demo);
+    const demoPage = await demo.newPage();
+    await demoPage.goto(`${baseUrl}/#lab/data`, { waitUntil: "networkidle" });
+    await demoPage.getByRole("button", { name: /Cargar demo completa/ }).click();
+    await demoPage.getByRole("button", { name: "Cargar demo", exact: true }).click();
+    await demoPage.getByRole("status").filter({ hasText: "Demo completa cargada" }).waitFor();
+    for (const hash of ["#plan/metas", "#plan/fijos", "#cuentas/resumen"]) {
+      await demoPage.goto(`${baseUrl}/${hash}`, { waitUntil: "networkidle" });
+      await demoPage.waitForTimeout(400);
+      bandas.push(...await demoPage.evaluate((r) => [...document.querySelectorAll(".main-content .domain-kpis, .main-content .kpi-row")]
+        .map((banda) => {
+          const hijos = [...banda.children].filter((h) => h.getBoundingClientRect().width > 20);
+          return { ruta: `demo ${r}`, casillas: hijos.length, columnas: new Set(hijos.map((h) => Math.round(h.getBoundingClientRect().left))).size, alto: Math.round(banda.getBoundingClientRect().height),
+            banda: `${banda.className} ‹ ${banda.parentElement?.className ?? ""}`.slice(0, 120) };
+        })
+        .filter((banda) => banda.casillas >= 3), hash));
+    }
+    await demo.close();
+  }
   record("phone-figure-band-not-a-column",
     bandas.length > 0 && bandas.every((banda) => banda.columnas >= 2),
     bandas.length ? bandas : "Ninguna banda de tres o más cifras en el recorrido: la regla no midió nada.");

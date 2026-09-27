@@ -255,6 +255,11 @@ const LEGACY_REDIRECTS: Record<string, string> = {
   /* Revamp F7: Análisis dejó de ser una sección; cada lectura vive en la
      pantalla de su pregunta. */
   "casa/plan": "plan/ciclo",
+  /* Los Acuerdos se fundieron en el Presupuesto (su hoja «Reparto» tiene el
+     reparto y el día del abono de cada uno): el enlace viejo ya no abre la
+     pantalla de antes, con su estilo anterior (2026-09-26). */
+  "casa/acuerdos": "plan/ciclo",
+  "hogar/acuerdos": "plan/ciclo",
   "hogar/plan": "plan/ciclo",
   "analisis": "movimientos/todos",
   "analisis/indicadores": "cuentas/resumen",

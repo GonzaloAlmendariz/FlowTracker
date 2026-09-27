@@ -1694,9 +1694,23 @@ export function SavingsView({ doc, shared = false }: { doc: ProfileDocument; sha
   const vencidas = fechadas.filter((goal) => (goal.targetDate ?? "") < hoyISO && goal.overdue);
   const mostAdvancedGoal = [...goals].sort((a, b) => b.percent - a.percent)[0];
 
+  /* Sin metas, una sola invitación (maqueta aprobada, 2026-09-26): antes eran
+     una casilla «Metas activas 0», un panel titulado «Metas activas» y un vacío
+     que decía lo mismo por tercera vez. La hoja de alta vive abajo, igual. */
+  if (goals.length === 0 && !adding) return (
+    <div className="domain-view">
+      <section className="house-card house-account-empty goals-empty">
+        <span className="house-glyph" aria-hidden="true">🎯</span>
+        <strong>Sin metas</strong>
+        <span>Nombre, monto y fecha objetivo. La plata apartada se queda en tu cuenta.</span>
+        <button id="new-goal" type="button" className="button-primary" onClick={() => setAdding(true)}>Nueva meta</button>
+      </section>
+    </div>
+  );
+
   return (
     <div className="domain-view">
-      <div className="domain-kpis">
+      {goals.length > 0 && <div className="domain-kpis">
         {currencySummaries.flatMap((summary) => {
           const showCurrency = currencySummaries.length > 1;
           return [
@@ -1709,7 +1723,7 @@ export function SavingsView({ doc, shared = false }: { doc: ProfileDocument; sha
           ];
         })}
         <KpiTile label="Metas activas" value={String(goals.length)} detail={namesOfCounted(goals.map((goal) => goal.name), "Todavía no creas ninguna meta")} />
-      </div>
+      </div>}
       {overcommits.length > 0 && (
         <StatusBanner tone="error" icon={IconOutflow}>Reservaste más de lo que hay en {overcommits.map((o) => `${o.accountName} (${o.earmarkedLabel} sobre ${o.realLabel})`).join(", ")}.</StatusBanner>
       )}
