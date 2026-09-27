@@ -7,7 +7,7 @@
  * Categorías y recurrentes se fueron a Plan. */
 
 import { useEffect, useId, useMemo, useState } from "react";
-import { formatMoney } from "../data/money";
+import { formatMoney, parseMoneyToMinor } from "../data/money";
 import { compareISO } from "../data/dates";
 import { Select } from "./Select";
 import { DateField } from "./DateField";
@@ -34,9 +34,11 @@ const effect = (tx: DisplayTx) => (tx.refund ? -tx.amount : tx.amount);
  *  se lee: se afina el filtro. */
 const HISTORY_ROW_CAP = 300;
 
+/* El mismo lector que al registrar: «12,50» es doce con cincuenta y «1,500»
+   mil quinientos. Antes borraba las comas y «12,50» filtraba desde 1 250. */
 const parseAmount = (value: string): number | null => {
-  const n = Number(value.replace(/,/g, "").trim());
-  return value.trim() !== "" && Number.isFinite(n) && n >= 0 ? n : null;
+  const minor = parseMoneyToMinor(value, "PEN");
+  return minor != null && minor >= 0 ? minor / 100 : null;
 };
 
 export function MovementsView({ tab, transactions, allTransactions, categories, categoryGroups = [], onAdd, onEdit, onDelete, onBulkRecategorize, onBulkDelete, onBulkTag, attachedIds, searchRequest = 0, shared = false, people }: {
