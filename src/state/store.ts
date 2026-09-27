@@ -390,6 +390,9 @@ export class FlowStore {
   setCategoryArchived(id: string, archived: boolean): boolean {
     const doc = this.snapshot.document;
     if (!doc.categories.some((c) => c.id === id && c.deletedAt == null)) return this.reject("Esa categoría ya no existe.");
+    // Un fijo o una regla automática con una categoría archivada dejan el documento inválido.
+    const usada = archived ? dependientesVivos(doc, { category: id }) : undefined;
+    if (usada) return this.reject(usada, "blocked");
     return this.commit({ ...doc, categories: doc.categories.map((c) => (c.id === id ? { ...c, archived, updatedAt: now() } : c)) });
   }
 
@@ -1488,6 +1491,8 @@ export class FlowStore {
   // Accounts referenced by any live movement are archive-only, never hard-deleted.
   removeAccount(id: string): boolean {
     const doc = this.snapshot.document;
+    const usada = dependientesVivos(doc, { account: id });
+    if (usada) return this.reject(usada, "blocked");
     if (accountInUse(doc, id)) {
       return this.commit({ ...doc, accounts: doc.accounts.map((a) => (a.id === id ? { ...a, archived: true, updatedAt: now() } : a)) }, { notice: { kind: "blocked", message: "La cuenta tiene movimientos: se archivó en vez de borrarse." } });
     }
@@ -1624,6 +1629,8 @@ export class FlowStore {
   // A card with non-zero debt cannot be deleted (its debt would silently vanish).
   removeCard(id: string): boolean {
     const doc = this.snapshot.document;
+    const usada = dependientesVivos(doc, { card: id });
+    if (usada) return this.reject(usada, "blocked");
     const card = doc.creditCards.find((candidate) => candidate.id === id);
     if (card && cardCurrencies(card).some((currency) => cardDebt(doc, id, undefined, currency) !== 0)) return this.reject("La tarjeta tiene deuda distinta de cero; salda la deuda en cada moneda antes de borrarla.", "blocked");
     return this.commit({ ...doc, creditCards: tombstone(doc.creditCards, id) });
@@ -1760,6 +1767,8 @@ export class FlowStore {
   removeCategory(id: string): boolean {
     const doc = this.snapshot.document;
     if (categoryInUse(doc, id)) return this.reject("La categoría tiene movimientos; reasígnalos o archívala.", "blocked");
+    const usada = dependientesVivos(doc, { category: id });
+    if (usada) return this.reject(usada, "blocked");
     return this.commit({ ...doc, categories: tombstone(doc.categories, id) });
   }
 
@@ -2261,6 +2270,29 @@ function accountInUse(doc: ProfileDocument, accountId: string): boolean {
     if (m.kind === "expense") return m.accountId === accountId;
     return (m.from.kind === "account" && m.from.id === accountId) || (m.to.kind === "account" && m.to.id === accountId);
   });
+}
+
+/* Quién sigue usando una cuenta, tarjeta o categoría, además de los
+ * movimientos: los gastos e ingresos fijos, las metas y las reglas
+ * automáticas. Retirar algo que ellos usan dejaba el documento inválido
+ * (`validateDocumentIntegrity` lo rechaza) y con eso la sincronización y la
+ * restauración quedaban bloqueadas. Devuelve la frase que lo explica, o nada. */
+function dependientesVivos(doc: ProfileDocument, que: { account?: string; card?: string; category?: string }): string | undefined {
+  const reglas = doc.recurringRules.filter((r) => r.deletedAt == null && (
+    (que.account != null && r.accountId === que.account)
+    || (que.card != null && r.paymentMethod === "credit" && r.cardId === que.card)
+    || (que.category != null && r.type !== "income" && r.categoryId === que.category)
+  ));
+  const metas = que.account == null ? [] : doc.savingsGoals.filter((g) => g.deletedAt == null && !g.archived && g.backingAccountId === que.account);
+  const automaticas = que.category == null ? [] : (doc.categoryRules ?? []).filter((r) => r.deletedAt == null && r.categoryId === que.category);
+  const partes = [
+    ...reglas.map((r) => `el fijo «${r.label}»`),
+    ...metas.map((g) => `la meta «${g.name}»`),
+    ...automaticas.map((r) => `la regla automática «${r.match}»`)
+  ];
+  if (!partes.length) return undefined;
+  const lista = partes.length > 3 ? `${partes.slice(0, 3).join(", ")} y ${partes.length - 3} más` : partes.join(", ");
+  return `Todavía lo usa ${lista}: cámbialos o bórralos primero.`;
 }
 
 function categoryInUse(doc: ProfileDocument, categoryId: string): boolean {

@@ -23,7 +23,10 @@ import { UpcomingDues } from "./OverviewPrimitives";
 import { dayMonthMaybeYear } from "../data/format";
 import { remindersEnabled } from "../lib/reminders";
 
-const live = <T extends { deletedAt?: number }>(record: T) => record.deletedAt == null;
+/* Vivo = ni retirado ni archivado. Ofrecer una categoría o cuenta archivada
+   en el formulario de un fijo dejaba guardar una regla que el documento no
+   acepta (y con ella la sincronización bloqueada). */
+const live = <T extends { deletedAt?: number; archived?: boolean }>(record: T) => record.deletedAt == null && !record.archived;
 
 const CADENCE_LABEL: Record<Cadence, string> = { weekly: "Cada semana", monthly: "Cada mes", yearly: "Cada año" };
 const CADENCE_OPTIONS = (Object.keys(CADENCE_LABEL) as Cadence[]).map((value) => ({ value, label: CADENCE_LABEL[value] }));
