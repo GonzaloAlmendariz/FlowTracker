@@ -3819,6 +3819,10 @@ export const knownCashForecast = (
   for (const rule of doc.recurringRules.filter(isLive)) {
     if (rule.amountMinor <= 0) continue;
     if (rule.type === "expense" && rule.paymentMethod === "credit") continue;
+    /* Sin día no hay fecha que proyectar: una bolsa mensual se va gastando, no
+       vence. Fecharla en su inicio acumulaba «atrasadas» hoy (D7), mientras
+       `upcomingDues` ya la saltaba con la misma regla. */
+    if (rule.cadence === "monthly" && rule.dueDay == null) continue;
     // A rule has no currency of its own: it inherits the account it moves money
     // through. Without an account there is no cash line to project, and including it
     // in every currency made a soles rule show up as dollars.

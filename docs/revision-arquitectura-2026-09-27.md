@@ -187,7 +187,7 @@ Confianza de cada hallazgo:
 ### Alto
 - **A1. `dueDay` recortado se arrastra [E]** ✅ (D4/D5) (`recurrenceSchedule.ts:21-33`). Una regla del día 31 que empieza en abril queda en 30-may, 30-jun…; una del día 30 creada en febrero queda en 28 para siempre. Contamina `upcomingDues`, `confirmedRecurrenceDates`, `skippedDates` y el pronóstico. **Arreglo:** `dayInMonthOf(addMonths(primerDíaDelAncla, i), dueDay)`.
 - **A2. «Disponible» incluye ingresos futuros [E]** ✅ (D6/D17) (`selectors.ts:202` `availableReal` ignora `today`). Ejemplo: saldo 115.20 con un sueldo fechado el 30 → disponible 3,015.20 (2617 %). `validateMovement` deja aportar a una meta con plata que todavía no llegó.
-- **A3. `knownCashForecast` proyecta reglas mensuales sin `dueDay` [E]** (`selectors.ts:3807`). Una bolsa de S/ 300 genera 900 entre «atrasado hoy» y el próximo mes, mientras `upcomingDues` las ignora. Afecta «Hasta tu próximo sueldo».
+- **A3. `knownCashForecast` proyecta reglas mensuales sin `dueDay` [E]** ✅ (D7/D10) (`selectors.ts:3807`). Una bolsa de S/ 300 genera 900 entre «atrasado hoy» y el próximo mes, mientras `upcomingDues` las ignora. Afecta «Hasta tu próximo sueldo».
 - **A4. `convertDocumentTo` no convierte todos los campos de dinero [E].**
   - Con `openingInstallments` en USD, la deuda queda en 0 y el patrimonio sube S/ 1,110.
   - Con `splits`, un gasto de USD 100 → S/ 370, pero las categorías suman 100.
@@ -198,7 +198,7 @@ Confianza de cada hallazgo:
 - `lastStatementClose` resta un mes a una fecha ya recortada. ✅ (D4/D5) Con cierre el 31: `("2026-04-10",31)` → 03-30 [E].
 - El estado de cuenta vencido e impago se proyecta al mes siguiente en vez de «atrasado hoy» [E].
 - La confirmación por monto exacto rompe las reglas `amountVaries`: un recibo de S/ 118 contra una regla de 120 nunca se confirma, y se cuenta dos veces [L].
-- `pendingOfRule` (`readings.ts:112`) ignora `skippedDates`: una fecha omitida sigue sumando [E].
+- `pendingOfRule` (`readings.ts:112`) ignora `skippedDates` ✅ (D7/D10): una fecha omitida sigue sumando [E].
 - `averageMonthlyExpense` incluye `advanceFor` y divide también entre el mes en curso y los meses sin gasto (2,775 en vez de 3,000) [E].
 - `loanBalance` cobra un mes de interés el primer día, y resta otra vez los pagos anteriores a `openingAsOf` [E/L].
 - Rendimiento con 5,000 movimientos [E]:
