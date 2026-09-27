@@ -128,7 +128,7 @@ Confianza de cada hallazgo:
 - **A1. El espejo de Dexie resucita la sesión y la invitación [E].** ✅ arreglado en S3 (`git log --grep S3:`).
   - Causa: `OWNED = /^(flow-catcher|flowtracker)\./` incluye `flowtracker.v3.account*`, y `clearSession` no deja lápida en Dexie.
   - Efecto: tras cerrar sesión y recargar, la sesión vuelve y el token sigue guardado en IndexedDB aunque se haya elegido «no recordar». La invitación usada se vuelve a canjear en cada arranque.
-- **A2. La sync de cuenta vacía la pila de deshacer [E].** Con registro remoto nunca se toma el atajo «idéntico», y `adoptRemoteDocument` hace `undoStack = []` (perfil no activo) o empuja una entrada vacía (perfil activo).
+- **A2. La sync de cuenta vacía la pila de deshacer [E].** ✅ (E1/E10) Con registro remoto nunca se toma el atajo «idéntico», y `adoptRemoteDocument` hace `undoStack = []` (perfil no activo) o empuja una entrada vacía (perfil activo).
 - **A3. Deshacer es restaurar una foto [E].** Un alta deshecha vuelve desde el remoto (no hay lápida); una edición o un borrado deshechos pierden por LWW. Lo mismo pasa con `replaceActive` y `restoreEverything`. **Arreglo:** operaciones inversas con `updatedAt = now()`.
 - **A4. ⌘Z sobre un acto de la casa deshace sólo un libro [E].** ✅ (D9) `addHouseholdAdvance`, `addContribution`, `addHouseholdSettlement` y `declareOpeningInstallmentsForHousehold` no pasan `undoCompanion`. Rompe la identidad de ADR-0009.
 - **A5. Entrar con otra cuenta sube el libro local a esa cuenta [L].** ✅ arreglado en E3 (`git log --grep E3:`): cerrar sesión borra lo local (decisión de Gonzalo). Es el mismo fallo que §2 M4.
@@ -148,10 +148,10 @@ Confianza de cada hallazgo:
   - `skipWaiting` + `clients.claim` + borrar la caché vieja rompe los chunks lazy de la página abierta, y no hay handler de `vite:preloadError`;
   - cualquier navegación exitosa se cachea como `index.html`;
   - network-first no tiene timeout.
-- `adoptRemoteDocument` escribe perfiles no activos sin `prepareDocument`.
+- `adoptRemoteDocument` escribe perfiles no activos sin `prepareDocument`. ✅ (E1/E10)
 
 ### Bajo
-- `adoptRegistry` cambia el documento activo sin vaciar el deshacer.
+- `adoptRegistry` cambia el documento activo sin vaciar el deshacer. ✅ (E1/E10)
 - El comentario de Dexie promete «más de 5 MB», pero sólo espeja lo que localStorage ya aceptó.
 - `reloadIfNewBuild` sólo protege los `role="dialog"`.
 - La guarda de rutas de la casa usa push en vez de replace, y atrapa el botón Atrás.

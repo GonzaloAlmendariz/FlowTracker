@@ -319,7 +319,10 @@ class AccountController {
           /* Si lo fundido es idéntico a lo que ya hay, no se toca nada: volver
              a aplicarlo avisaba al store, y eso era otra vuelta del bucle. */
           const local = locales.get(profileId);
-          if (local && !registroFundido && JSON.stringify(local) === JSON.stringify(document)) continue;
+          /* Idéntico —sin mirar la marca de guardado— se salta aunque venga
+             registro: re-aplicarlo todo en cada corrida vaciaba la pila de
+             deshacer cada cuatro segundos (E1). El registro se aplica aparte. */
+          if (local && JSON.stringify({ ...local, meta: null }) === JSON.stringify({ ...document, meta: null })) continue;
           if (!store.adoptRemoteDocument(profileId, document, registroFundido)) {
             /* Si lo que bajó no se puede aplicar, NO se sube nada: subir sobre un
                documento que no se aceptó es la forma de perder datos. Y el aviso
@@ -335,7 +338,7 @@ class AccountController {
         /* Y si la cuenta trae registro pero ningún documento, hay que aplicarlo
            igual: el bucle de arriba no se ejecuta y el nombre nuevo se quedaría
            sin entrar. */
-        if (registroFundido && fundidos.length === 0) store.adoptRegistry(registroFundido);
+        if (registroFundido && JSON.stringify(registroFundido) !== JSON.stringify(store.getSnapshot().registry)) store.adoptRegistry(registroFundido);
       } finally {
         this.aplicandoRemoto = false;
       }
