@@ -45,6 +45,7 @@ import { availableReal, cardCurrencies, cardDebt, goalReserved, householdCommonA
 import { addDays, financialMonthKeyOf, isValidISODate, todayISO } from "../data/dates";
 import type { Minor } from "../data/money";
 import { mergeDocuments } from "../sync/merge";
+import { invertirHacia } from "./undoInverse";
 
 export interface StoreNotice {
   kind: "quota" | "quarantine" | "blocked" | "info";
@@ -428,9 +429,15 @@ export class FlowStore {
   }
 
   undo(): boolean {
-    const prev = this.undoStack.at(-1);
-    if (!prev) return false;
-    const companion = this.undoCompanions.at(-1);
+    const foto = this.undoStack.at(-1);
+    if (!foto) return false;
+    /* No se repone la foto: se escribe el cambio inverso con marcas de ahora,
+       para que la sincronización no lo revierta (E2, ver `invertirHacia`). */
+    const t = now();
+    const prev = invertirHacia(this.snapshot.document, foto, t);
+    const fotoCompanera = this.undoCompanions.at(-1);
+    const actualCompanero = fotoCompanera ? this.repo.loadProfile(fotoCompanera.profileId) : null;
+    const companion = fotoCompanera ? invertirHacia(actualCompanero ?? fotoCompanera, fotoCompanera, t) : undefined;
     const write = this.repo.saveProfile(prev);
     if (!write.ok) return this.reportWriteFailure(write);
     /* El otro libro del mismo acto. Si su escritura falla se revierte la
@@ -529,8 +536,17 @@ export class FlowStore {
       }
     };
     const written: string[] = [];
-    for (const document of documents) {
-      const write = this.repo.saveProfile({ ...document, meta: { updatedAt: now(), schemaVersion: SCHEMA_VERSION } });
+    const escritos = new Map<string, ProfileDocument>();
+    const t = now();
+    for (const restored of documents) {
+      /* Restaurar es volver A ESTO, también frente a la sincronización: lo que
+         se creó después del respaldo se borra con lápida y lo demás se escribe
+         con la marca de ahora. Si no, la nube —más nueva— lo «des-restauraba»
+         en la siguiente corrida (E2). */
+      const previous = before.get(restored.profileId);
+      const document: ProfileDocument = { ...(previous ? invertirHacia(previous, restored, t) : restored), meta: { updatedAt: t, schemaVersion: SCHEMA_VERSION } };
+      escritos.set(document.profileId, document);
+      const write = this.repo.saveProfile(document);
       if (!write.ok) {
         rollback(written);
         return this.reportWriteFailure(write);
@@ -544,7 +560,7 @@ export class FlowStore {
     }
 
     const active = backup.registry.activeProfileId;
-    const document = documents.find((candidate) => candidate.profileId === active) ?? documents[0];
+    const document = escritos.get(active) ?? escritos.get(documents[0].profileId)!;
     /* Lo restaurado reemplaza todo: no queda nada que deshacer, y el botón no
        puede decir que sí (E6). Las otras pestañas se enteran. */
     this.clearUndoState();

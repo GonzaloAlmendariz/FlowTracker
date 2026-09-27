@@ -39,6 +39,6 @@ describe("deshacer coherente", () => {
     s.addMovement(gasto);
     const token = s.undoToken();
     expect(s.undoIf(token)).toBe(true);
-    expect(s.getSnapshot().document.movements).toHaveLength(0);
+    expect(s.getSnapshot().document.movements.filter((m) => m.deletedAt == null)).toHaveLength(0);
   });
 });

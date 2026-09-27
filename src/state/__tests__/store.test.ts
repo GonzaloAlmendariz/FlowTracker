@@ -44,7 +44,8 @@ describe("store boundary validation", () => {
     expect(s.getSnapshot().document.movements).toHaveLength(1);
     expect(s.getSnapshot().canUndo).toBe(true);
     s.undo();
-    expect(s.getSnapshot().document.movements).toHaveLength(0);
+    // Deshacer deja una lápida (E2): lo que cuenta es que no quede vivo.
+    expect(s.getSnapshot().document.movements.filter((m) => m.deletedAt == null)).toHaveLength(0);
   });
 
   it("does not publish or enqueue a mutation when the authoritative profile write fails", () => {
@@ -80,7 +81,7 @@ describe("store boundary validation", () => {
 
     // A failed commit was not pushed onto undo: undo returns to the seeded document.
     expect(s.undo()).toBe(true);
-    expect(s.getSnapshot().document.movements).toHaveLength(0);
+    expect(s.getSnapshot().document.movements.filter((m) => m.deletedAt == null)).toHaveLength(0);
   });
 });
 
