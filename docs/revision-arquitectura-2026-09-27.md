@@ -1,0 +1,302 @@
+# Revisión de arquitectura — 2026-09-27
+
+Revisión de sólo lectura de toda la app (app 2.18.0, identidad 4.2.0) en cinco frentes:
+datos, estado y persistencia, sincronización y cripto, servidor y cuentas, UI.
+Línea base: `npm test` → 1110/1110 verdes en 102 archivos; `tsc -b` limpio. Ninguno de los
+hallazgos de abajo lo detecta hoy la suite.
+
+Confianza de cada hallazgo:
+- **[E]**: reproducido ejecutando código (vitest o node contra `MemoryRelayStore`, TZ=America/Lima).
+- **[L]**: confirmado leyendo el camino exacto.
+- **[P]**: plausible, sin reproducir.
+
+---
+
+## 1. Lo primero que arreglaría (top 12)
+
+| # | Qué | Dónde | Conf. |
+|---|-----|-------|-------|
+| 1 | El enlace de reposición usa el `origin` que manda el cliente: tomar una cuenta ajena cuesta un clic de la víctima | `worker/relay/account-routes.js:264` | E |
+| 2 | Invitación con el `profileId` de otra persona: su libro personal se escribe en la fila del atacante. La invitación se acepta sola | `account-routes.js:249,398`, `src/Root.tsx:48-72` | E |
+| 3 | «1,500» se guarda como S/ 15.00 y «1,234» como S/ 1.23 (el separador de miles se lee como decimal) | `src/data/money.ts:38-58` | E |
+| 4 | Retirar o archivar una cuenta, tarjeta o categoría que una recurrencia o una meta usan deja el documento inválido, y la sync queda bloqueada | `store.ts:1470,1606,2247`, `validate.ts:226-238`, `Recurrences.tsx:25` | E |
+| 5 | Editar un movimiento borra `householdSpread`, `paidWith`, `reviewedAt`, `recurringRuleId`, `grossAmountMinor` y `withholdingMinor` | `src/state/store.ts:1170-1183` | E |
+| 6 | El sync E2E (personal y de la casa) muere en silencio cuando el libro pasa de ~840 movimientos. Cada evento es el documento entero y el relay pone tope de 256 KiB/1 MiB. La pantalla sigue diciendo «Cambios al día» | `sync/personal/controller.ts:454-490`, `sync/household/session.ts:374-409`, `worker/relay/util.js` | E |
+| 7 | Cerrar sesión no funciona: el espejo de Dexie repone el token (y la invitación ya usada) en el siguiente arranque | `src/data/dexie.ts:53-66`, `src/account/session.ts` | E |
+| 8 | Un evento en cuarentena (reloj adelantado > 5 min, o reloj atrasado respecto de `authorizedAt`/`addedAt`) envenena para siempre la cadena de ese aparato | `controller.ts:133-158`, `session.ts:82-90`, `eventLog.ts:129` | E |
+| 9 | Deshacer restaura una foto vieja sin lápidas ni marcas nuevas, así que la sync lo revierte. Además, la sync de cuenta vacía la pila de deshacer cada ~4 s | `store.ts:402-424,1960-1989`, `account/controller.ts:231,251` | E |
+| 10 | Límites anti fuerza bruta no atómicos: con paralelismo se prueban los 10⁶ códigos de verificación o contraseñas sin freno. No hay rate limiting en ningún lado | `account-routes.js:74,91-96,118`, `d1-store.js:241` | E |
+| 11 | En la casa, el invitado recibe el `adminToken` del relay, con el que puede borrar o rotar el espacio. No existe revocación | `sync/household/session.ts:255-261` | L |
+| 12 | El servidor de cuentas escribe a ciegas, sin comparar `revision`: dos aparatos o dos miembros se pisan y el perdedor no vuelve a subir | `d1-store.js:279-288`, `account/controller.ts:277` | L |
+
+---
+
+## 2. Servidor y cuentas (`worker/`, `src/account/`)
+
+### Crítico
+- **C1. Reposición con origen elegido por el atacante [E]** (`account-routes.js:264`).
+  - Escenario: el atacante hace `POST /accounts/reset {email: víctima, origin: "https://evil.example"}`. Llega un correo legítimo con `https://evil.example/#cuenta/nueva-clave/<token>`, la página maligna lee el fragmento y llama `/reset/confirm` de servidor a servidor.
+  - Pasa lo mismo con `origenDeEnlaces` (línea 297), que acepta cualquier `https://` en las invitaciones.
+  - **Arreglo:** construir los enlaces con un `env.PUBLIC_APP_ORIGIN` fijo, o exigir que el origen esté en `SYNC_ALLOWED_ORIGINS`.
+- **C2. IDOR por colisión de `profileId` [E]** (`account-routes.js:249,322,398`).
+  - Cómo pasa: `subir` escribe en `shareOwnerOf(cuenta, profileId) ?? propia`, y `addShare` no comprueba si el invitado ya tiene un documento con ese id. Un compañero de casa ve los `profileId` personales en `GET /data` (`houses[].members[].id`), y además son de la forma `p-<ms>`.
+  - Qué hace el atacante: sube un documento cebo con ese id y envía la invitación. `Root.tsx` la acepta sin preguntar, y desde entonces cada subida del libro personal de la víctima cae en la fila del atacante.
+  - Esto rompe la Enmienda 1 de ADR-0010.
+  - **Arreglo:** rechazar la invitación si el invitado ya tiene ese id; que `subir` priorice la fila propia; que el servidor genere los ids compartidos; y pedir confirmación antes de aceptar.
+
+### Alto
+- **A1. Contadores de intentos no atómicos [E].**
+  - Evidencia: 20 logins en paralelo dejaron `failures: 1`, y 201 códigos en paralelo se evaluaron todos.
+  - Volver a darse de alta con `forzar:true` pone los intentos a 0 y se salta la espera.
+  - **Arreglo:** `UPDATE … SET attempts = attempts + 1 WHERE … AND attempts < 5 RETURNING` antes de comparar; más rate limiting por IP y por correo.
+- **A2. Abuso anónimo de D1 y del correo [E].**
+  - `entrar` no valida el correo: un «correo» de 1 MB crea una fila de 1 MB, y ~10k peticiones llenan D1.
+  - `/reset`, `/register` e `/invitations` envían correos sin límite.
+  - `/invitations` además pone texto del atacante (`label`, `inviterName`) en un correo del dominio de FlowTracker: sirve para phishing.
+- **A3. No hay borrado ni revocación [L].** No se puede quitar a un miembro, salir de una casa, anular una invitación, cerrar las otras sesiones ni borrar la cuenta.
+
+### Medio
+- **M1. Sin control de concurrencia en `putDocument` [E/L].** El comentario «se guarda si es más nuevo» es falso: se probó que `updatedAt:1` pisa a `updatedAt:9999`. **Arreglo:** CAS con `baseRevision`, 409 y reintento.
+- **M2. Todo en un solo POST de ≤ 1 MiB [L].** Unos 3–4k movimientos entre todos los perfiles y la cuenta deja de subir (413). **Arreglo:** un POST por documento, y sólo de los que cambiaron.
+- **M3. Registro sin validar [E].** Un miembro sube `registry:{profiles:"x"}` y el `GET /data` del dueño devuelve 500 para siempre.
+- **M4. Logout deja los datos locales y la siguiente cuenta los hereda [L].** `mergeRegistries` con `cuentaVacia`/`mismoAparato` conserva los perfiles locales y `pushRemote` los sube: el libro de A termina en la cuenta de B.
+- **M5. Se puede saber quién tiene cuenta [E].**
+  - El alta responde 201 si el correo es nuevo y 200 si ya existe.
+  - `/reset` devuelve 502 sólo cuando la cuenta existe.
+  - El login tarda ~38 ms con cuenta y ~0,8 ms sin ella.
+
+### Bajo
+- `consumeReset`/`consumeInvitation` en D1 hacen SELECT y luego UPDATE sin `used_at IS NULL`: un enlace sirve dos veces si se usa en paralelo. En memoria es atómico, así que las pruebas no lo ven.
+- Un cuerpo `null` o `/accounts/%E0` responden 500.
+- `mail.js:47` le devuelve al cliente el cuerpo de la respuesta de Resend.
+- Los tokens de reposición no se invalidan al pedir uno nuevo.
+- Cualquier enlace `#cuenta/nueva-clave/x` cierra la sesión de quien lo abre.
+- La sesión caducada se detecta con una regex sobre el mensaje.
+- Nada se purga: sesiones, intentos, eventos del relay.
+
+**Bien:** todo el SQL va con `bind`; los tokens se guardan con hash SHA-256; `secureEqual` es de tiempo constante; CORS usa lista blanca; el puente de Electron está acotado; la carrera de la cadena E2E está bien manejada en D1.
+
+---
+
+## 3. Sincronización y cripto (`src/sync/`, `src/collaboration/`)
+
+### Crítico
+- **C1. Snapshots enteros contra los topes del relay [E].**
+  - Tamaños: un movimiento ocupa ~301 B. Con ~840 movimientos un evento pasa de 256 KiB (`payload-too-large` dentro de un 409), y cada evento siguiente cae en `sequence-gap`. Con 300 movimientos y ~8 guardados offline en el teléfono, el lote pasa de 1 MiB (413 cada 30 s).
+  - `engine.run()` no mira `pushRejected`, así que la UI dice «Cambios al día».
+  - **Arreglo:** compactar el outbox (basta el último snapshot), tope de bytes por lote, comprimir o enviar deltas (`collaboration/diff.ts`), y mostrar los rechazos.
+
+### Alto
+- **A1. La cuarentena se descarta y el cursor avanza [E].** `commitRemote` ignora `commit.quarantined`, y todo lo que venga después de ese aparato cae en `sequence-gap`. Hay tres detonantes realistas:
+  - reloj adelantado más de 5 min (`clock.ts:188`), y `tickStamp` conserva el `wallTime` alto aunque luego se corrija;
+  - reloj del teléfono atrasado respecto de `authorizedAt`;
+  - reloj del invitado atrasado respecto de `addedAt`.
+- **A2. Fork de la cadena por aparato [E].**
+  - Causa: `queueCurrentDocument` lee `nextDeviceSequence` fuera de la transacción, y no hay `navigator.locks`.
+  - Detonantes: dos pestañas; o reabrir el enlace de emparejamiento después de que Safari borre IndexedDB (vuelve a la secuencia 1 con el mismo `deviceId`).
+  - Resultado: `device-sequence-fork`, y ese aparato queda fuera para siempre sin aviso.
+- **A3. Deshacer contra LWW.** Ver §4, A3.
+- **A4. `adminToken` sellado al invitado [L]** (`session.ts:255`). El sync personal sí lo sustituye (`controller.ts:280`). `revocation.ts` y `workspaceKeys.ts` no están cableados.
+- **A5. Lo de la casa que llega con otro perfil activo se descarta, pero el cursor avanza [L]** (`session.ts:447`).
+- **A6. El código de recuperación no recupera nada [L].**
+  - El sobre y los tokens del relay sólo viven en el IndexedDB local, y nadie llama `openRecoveryEnvelope`.
+  - La pantalla promete otra cosa (`PersonalSyncSettings.tsx:130`).
+
+### Medio
+- **M1. Un movimiento remoto inválido bloquea la sync [L].** `mergeRemoteMovements` valida el documento entero; si falla, el cursor no avanza y se reintenta para siempre. Ejemplo: reembolsos concurrentes que juntos superan el gasto.
+- **M2. LWW con reloj de pared [E].** Un `updatedAt` futuro deja el registro inmortal. El HLC de `clock.ts` (`mergeStamp`) no se usa. **Arreglo:** acotar a `now + skew` en la frontera.
+- **M3. Cambiar la versión del esquema = divergencia silenciosa [L].** El `continue` es mudo y el evento queda en el checkpoint.
+- **M4. Edición local tragada en la ventana asíncrona de `applyRemote` [L].**
+- **M5. Una tercera persona o un segundo teléfono no funcionan [L].** No hay eventos de membresía.
+- **M6. Crecimiento sin límite [L].** El relay guarda un snapshot por edición para siempre; `pruneTombstones` nunca se llama; `acceptedEventIds` crece sin tope.
+
+### Bajo
+- `activeDeviceAt` confía en el `wallTime` que declara el firmante (hoy es código muerto).
+- `rawWorkspaceKey` se guarda en claro en el config del anfitrión.
+- Los códigos `casa1.`/`casa2.` no llevan huella verificable.
+- Cada «Poner al día» re-empuja un snapshot sin cambios.
+- Emparejar reemplaza el perfil activo del teléfono sin avisar.
+- `paidWith.ref` privado cruza al libro compartido.
+
+**Bien:** AES-GCM con IV aleatorio de 96 bits por mensaje; el AAD liga protocolo, workspace, evento, aparato, secuencia y versión de clave; la firma ECDSA se verifica antes de descifrar; HKDF con `info` ligado; PBKDF2 con 600k iteraciones; `merge.ts` cubre todos los `SYNC_ARRAYS` y funde las preferencias campo a campo.
+
+---
+
+## 4. Estado y persistencia (`src/state/store.ts`, `src/data/dexie.ts`, `sw.js`, Electron)
+
+### Alto
+- **A1. El espejo de Dexie resucita la sesión y la invitación [E].**
+  - Causa: `OWNED = /^(flow-catcher|flowtracker)\./` incluye `flowtracker.v3.account*`, y `clearSession` no deja lápida en Dexie.
+  - Efecto: tras cerrar sesión y recargar, la sesión vuelve y el token sigue guardado en IndexedDB aunque se haya elegido «no recordar». La invitación usada se vuelve a canjear en cada arranque.
+- **A2. La sync de cuenta vacía la pila de deshacer [E].** Con registro remoto nunca se toma el atajo «idéntico», y `adoptRemoteDocument` hace `undoStack = []` (perfil no activo) o empuja una entrada vacía (perfil activo).
+- **A3. Deshacer es restaurar una foto [E].** Un alta deshecha vuelve desde el remoto (no hay lápida); una edición o un borrado deshechos pierden por LWW. Lo mismo pasa con `replaceActive` y `restoreEverything`. **Arreglo:** operaciones inversas con `updatedAt = now()`.
+- **A4. ⌘Z sobre un acto de la casa deshace sólo un libro [E].** `addHouseholdAdvance`, `addContribution`, `addHouseholdSettlement` y `declareOpeningInstallmentsForHousehold` no pasan `undoCompanion`. Rompe la identidad de ADR-0009.
+- **A5. Entrar con otra cuenta sube el libro local a esa cuenta [L].** Es el mismo fallo que §2 M4.
+
+### Medio-alto
+- **A6. Varias pestañas pierden escrituras [E].**
+  - Las piernas de la casa escritas por `saveProfile` no se transmiten, así que otra pestaña con la casa abierta las borra al guardar.
+  - `saveRegistry` pisa el registro y deja huérfano un perfil recién creado.
+  - `onRemoteChange` compara por marca de tiempo y no recarga el registro.
+- **A7. Un JSON ilegible deja huérfanos los demás perfiles [E].** `bootstrap` siembra un perfil nuevo y reescribe el registro (3 perfiles → 1). Además `hydrateFromDexie` copia el valor corrupto sobre la copia buena. Y una excepción en `new FlowStore` ocurre fuera del `ErrorBoundary`: página en blanco, sin el botón de respaldo.
+
+### Medio
+- La sync de cuenta no escucha `online`, `visibilitychange` ni `pagehide`. Un cambio que llega durante una corrida en vuelo no se sube hasta la próxima edición (`account/controller.ts:198-207`).
+- El «Deshacer» del toast deshace lo que esté arriba de la pila, no la acción que nombra (`App.tsx:606-621`).
+- `restoreEverything` deja `canUndo: true` con la pila vacía [E].
+- Service worker (`public/sw.js`):
+  - `skipWaiting` + `clients.claim` + borrar la caché vieja rompe los chunks lazy de la página abierta, y no hay handler de `vite:preloadError`;
+  - cualquier navegación exitosa se cachea como `index.html`;
+  - network-first no tiene timeout.
+- `adoptRemoteDocument` escribe perfiles no activos sin `prepareDocument`.
+
+### Bajo
+- `adoptRegistry` cambia el documento activo sin vaciar el deshacer.
+- El comentario de Dexie promete «más de 5 MB», pero sólo espeja lo que localStorage ya aceptó.
+- `reloadIfNewBuild` sólo protege los `role="dialog"`.
+- La guarda de rutas de la casa usa push en vez de replace, y atrapa el botón Atrás.
+- `reminders.ts`:
+  - abre la base de datos en cada llamada;
+  - `serviceWorker.ready` queda colgado si no hay SW;
+  - la página y el SW compiten por `shown`, lo que puede duplicar notificaciones.
+- Electron:
+  - `setPermissionRequestHandler(() => false)` apaga los avisos en escritorio;
+  - `FLOWTRACKER_DEV_SERVER_URL` se respeta sin `app.isPackaged`;
+  - la CSP permite `127.0.0.1:*` en producción.
+
+**Bien:** Electron tiene `contextIsolation`, `sandbox`, un IPC estrecho que valida el emisor y `openExternal` sólo con https.
+
+---
+
+## 5. Datos y cálculo (`src/data/`, `src/state/views.ts`)
+
+### Crítico
+- **C1. `parseMoneyToMinor` [E].** Es la entrada de todos los montos (`TransactionDialog.tsx:503` y los demás formularios).
+
+  | Se escribe | Se guarda |
+  |---|---|
+  | `"12,000"` | 1200 (S/ 12.00) |
+  | `"1,234"` | 123 (S/ 1.23) |
+  | `"1e3"` | 1300 |
+  | `"5-3"` | 5300 |
+
+  **Arreglo:** un separador seguido de exactamente 3 dígitos (o separadores repetidos) son miles; rechazar, en vez de truncar, cuando hay más decimales que el exponente o hay basura.
+
+  El filtro de monto de Movimientos (`Movements.tsx:37`) tiene su propio parser, con otra semántica.
+
+### Alto
+- **A1. `dueDay` recortado se arrastra [E]** (`recurrenceSchedule.ts:21-33`). Una regla del día 31 que empieza en abril queda en 30-may, 30-jun…; una del día 30 creada en febrero queda en 28 para siempre. Contamina `upcomingDues`, `confirmedRecurrenceDates`, `skippedDates` y el pronóstico. **Arreglo:** `dayInMonthOf(addMonths(primerDíaDelAncla, i), dueDay)`.
+- **A2. «Disponible» incluye ingresos futuros [E]** (`selectors.ts:202` `availableReal` ignora `today`). Ejemplo: saldo 128.98 con un sueldo fechado el 30 → disponible 3,228.98 (2503 %). `validateMovement` deja aportar a una meta con plata que todavía no llegó.
+- **A3. `knownCashForecast` proyecta reglas mensuales sin `dueDay` [E]** (`selectors.ts:3807`). Una bolsa de S/ 300 genera 900 entre «atrasado hoy» y el próximo mes, mientras `upcomingDues` las ignora. Afecta «Hasta tu próximo sueldo».
+- **A4. `convertDocumentTo` no convierte todos los campos de dinero [E].**
+  - Con `openingInstallments` en USD, la deuda queda en 0 y el patrimonio sube S/ 1,110.
+  - Con `splits`, un gasto de USD 100 → S/ 370, pero las categorías suman 100.
+  - Tampoco convierte `recurringRules.amountMinor`, `grossAmountMinor` ni `withholdingMinor`.
+  - **Arreglo:** un registro central de campos monetarios, con un test que recorra el esquema.
+
+### Medio
+- `lastStatementClose` resta un mes a una fecha ya recortada. Con cierre el 31: `("2026-04-10",31)` → 03-30 [E].
+- El estado de cuenta vencido e impago se proyecta al mes siguiente en vez de «atrasado hoy» [E].
+- La confirmación por monto exacto rompe las reglas `amountVaries`: un recibo de S/ 118 contra una regla de 120 nunca se confirma, y se cuenta dos veces [L].
+- `pendingOfRule` (`readings.ts:112`) ignora `skippedDates`: una fecha omitida sigue sumando [E].
+- `averageMonthlyExpense` incluye `advanceFor` y divide también entre el mes en curso y los meses sin gasto (2,775 en vez de 3,000) [E].
+- `loanBalance` cobra un mes de interés el primer día, y resta otra vez los pagos anteriores a `openingAsOf` [E/L].
+- Rendimiento con 5,000 movimientos [E]:
+  - `validateDocumentIntegrity` tarda 517 ms por ser O(n²), y corre en cada `mergeRemote` y cada deshacer;
+  - `monthlyCashLowPoints` tarda 210 ms;
+  - `formatMoney` crea un `Intl.NumberFormat` en cada llamada (23 µs frente a 0.5 µs).
+
+### Bajo
+- `validateMovement` acepta transferencias desde una tarjeta o un préstamo, y `amountToMinor ≠ amountMinor` en la misma moneda. Entran por importación o sync.
+- `installments.startMonth`, `count`, `closingDay` y `dueDay` no tienen validación de rango. Un `startMonth` inválido produce `"NaN-NaN-NaN"`.
+- `migrate.ts:59` rellena `openingAsOf` con una fecha UTC: después de las 19:00 en Lima queda mañana.
+- `asOf` es inconsistente: `netWorthByCurrency`, `balancesByCurrency` y `cardDebt` incluyen el futuro, `loanBalance` no.
+
+**Bien:** `splitMinor` y `householdShares` suman exacto (~1,300 casos); `financialMonthRange` con día 31 funciona; `localNoon` evita el corrimiento UTC-5.
+
+---
+
+## 6. UI (`src/components/`, `src/routes/`, `App.tsx`)
+
+### Alto
+- **Editar un movimiento de una cuenta archivada o una tarjeta retirada lo cambia de cuenta [L]** (`TransactionDialog.tsx:153-154` cae a `accounts[0]` o `cards[0]`).
+- **Movimientos de una categoría archivada se muestran con otra [L]** (`TransactionList.tsx:103` usa `categories.at(-1)!`).
+- **El diálogo de edición se abre detrás de la hoja lateral [L].** Tienen el mismo `z-index` y la hoja está portada después. Escape cierra la capa de abajo. No se verificó en navegador.
+- **Rendimiento [E].** `AccountsView` recalcula `accountActivityViews` (~80 ms con 4k movimientos) y otros selectores en cada tecla del formulario «Nueva cuenta».
+
+### Medio
+- `#lab/data` → «Cargar demo» es accesible en producción (se llega desde ⌘K). Reemplaza el perfil activo y, si es la casa, lo sincroniza a la pareja.
+- `contributor` en `TransactionDialog` no se reinicia al cambiar de perfil.
+- Hay un solo `ErrorBoundary` para toda la app.
+
+### Bajo
+- El voucher se asocia a `movements[0]`.
+- `revokeObjectURL` se llama justo después de `click()`, incluido el respaldo de emergencia.
+- La paleta lista rutas que el perfil no tiene.
+- `RuleForm` fija «S/» y `"PEN"`.
+- `HouseSplit` escribe `startDayOfMonth` sin recalcular `monthKey`.
+- `guidancePercent` re-parsea texto ya formateado.
+- Las filas de reparto usan `key={index}`.
+- Un clic en el fondo cierra el diálogo sin confirmar.
+- El simulador acepta montos negativos.
+- Código muerto: `PaydayOutlook.tsx` (CLAUDE.md todavía lo describe) y `FlowSculpture`.
+
+---
+
+## 7. Fallas estructurales (la raíz de casi todo lo de arriba)
+
+1. **`store.ts` (2,254 líneas) es un god-module.**
+   - Qué mezcla: persistencia, deshacer, broadcast entre pestañas, la lógica de los dos libros de la casa (cuatro escritores con rollback copiado y pegado), la adopción de sync y el registro.
+   - Consecuencia: cada camino decide por su cuenta si valida, si hace backfill, si transmite y si apila deshacer, y casi todos los bugs de §4 son inconsistencias entre esos caminos.
+   - **Dirección:** un único `writeBook(profileId, doc, {broadcast, undo, validate})` transaccional que cubra los dos libros.
+2. **Deshacer por fotos es incompatible con la sync LWW por registro.** Tiene que ser por operaciones inversas con marcas nuevas.
+3. **Hay tres pilas de sync, con modelos de confianza y de consistencia distintos:**
+   - relay personal E2E;
+   - relay de la casa E2E;
+   - cuenta legible, con escritura ciega.
+
+   `src/collaboration/` (~1.4k líneas de diseño v4: `diff`, `emit`, `projection`, `revocation`, `workspaceKeys`…) sólo lo usan los tests; también están muertos `sync/fileSync.ts`, `sync/crypto.ts`, `sync/adapter.ts` y `pruneTombstones`. En producción el motor transporta snapshots completos, así que se hereda la rigidez del log de eventos (cadena por aparato, cuarentena, cursor) sin su beneficio (deltas, revocación). Esa rigidez es la que vuelve permanentes y silenciosos los fallos de §3.
+   - **Hay que elegir:** o snapshot-sync de verdad (último snapshot por aparato, sin cadena estricta, compactado), o cablear el v4 con deltas y una cuarentena persistente.
+4. **Integridad referencial sólo al validar, nunca al borrar.** Los `removeX`/`archiveX` no consultan reglas, metas ni reglas de categoría, y la UI no tiene cómo anticiparlo. Además hay 9 definiciones distintas de `live`.
+5. **Varias varas para la misma pregunta.**
+   - «¿Ya ocurrió esta fecha?» se responde en 4 implementaciones: `confirmedRecurrenceDates`, `movementsMeetingRule`, `pendingOfRule` y el ±20 % de la casa.
+   - «¿Qué es gasto?» tiene 3 definiciones: con o sin `advanceFor`, y las sumas en float de `DisplayTx`.
+   - `asOf` y la moneda (`"PEN"` fijo) se deciden en cada selector.
+6. **`convertDocumentTo` depende de conocer a mano cada campo monetario.** Cada campo nuevo se escapa de la conversión sin que falle nada.
+7. **`selectors.ts` (4,034 líneas) sin índices.**
+   - Búsquedas lineales por id y recorridos día por día que llaman a saldos completos.
+   - Los caches por `WeakMap` sólo sirven mientras el documento sea el mismo objeto.
+   - La UI recalcula en cada render (`Domains.tsx` tiene 106 `useState`; `App.tsx` calcula datos de todas las rutas).
+8. **Fallos silenciosos por diseño en la sync.** `pushRejected`, las cuarentenas y los esquemas distintos terminan en `continue` y la pantalla dice «Cambios al día». Falta una superficie de estado de sync que diga la verdad.
+9. **Las pruebas no cubren concurrencia ni D1.** `MemoryRelayStore` es atómico y D1 no; hay 1110 pruebas unitarias, pero ninguna con dos pestañas, dos aparatos con relojes desfasados o libros grandes.
+
+---
+
+## 8. Plan sugerido
+
+1. **Seguridad (días):**
+   - origen fijo en los enlaces de correo;
+   - rechazar colisiones de `profileId` y confirmar la invitación;
+   - quitar `adminToken` al invitado;
+   - contadores atómicos y rate limiting;
+   - validar el correo y el registro en el servidor;
+   - excluir `flowtracker.v3.account*` del espejo de Dexie.
+2. **Integridad de datos (días):**
+   - parser de montos;
+   - `editMovement` que parta de `{...existing, ...input}`;
+   - borrado y archivado con integridad referencial, y el `live` de `RuleForm`;
+   - `dueDay` y `lastStatementClose`;
+   - `availableReal` con `today`;
+   - `convertDocumentTo` completo;
+   - `undoCompanion` en los cuatro actos de la casa.
+3. **Sync que no muere (semanas):**
+   - compactar el outbox y poner tope de bytes;
+   - cuarentena persistente y tolerancia de reloj;
+   - Web Locks al encolar;
+   - CAS por `revision` y un POST por documento;
+   - mostrar los rechazos en la UI.
+4. **Estructura (continuo):**
+   - partir `store.ts` (`writeBook` + deshacer por operaciones);
+   - una sola vara de recurrencias y de «gasto»;
+   - borrar o cablear `collaboration/`;
+   - tests de concurrencia contra D1 local (`wrangler d1 --local`).
