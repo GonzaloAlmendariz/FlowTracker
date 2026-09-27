@@ -231,7 +231,7 @@ Confianza de cada hallazgo:
 
 ### Medio
 - **(hallado en Y6)** En el teléfono, el aviso «Movimiento guardado en este teléfono.» (`.toast`) intercepta los toques sobre la fila que tapa durante varios segundos: justo después de guardar no se puede tocar «Editar». Es lo que hoy rompe `scripts/personal-sync-e2e.mjs` (línea ~120), además de su falta de 503 para cuentas, ya arreglada.
-- `#lab/data` → «Cargar demo» es accesible en producción (se llega desde ⌘K). Reemplaza el perfil activo y, si es la casa, lo sincroniza a la pareja.
+- `#lab/data` → «Cargar demo» es accesible en producción (se llega desde ⌘K). Reemplaza el perfil activo y, si es la casa, lo sincroniza a la pareja. ✅ (U5) El daño —pisar la casa y mandarla a la pareja— se cierra en el store: `loadDemoData` se niega en un perfil compartido. La ruta y la entrada de ⌘K al Kit se quedan a propósito: ocho QA cargan la demo por `#lab/data` contra el build de producción, y `qa:a11y` exige que el Kit sea descubrible desde ⌘K (`visual-kit-command-discoverable`). `qa:house` 15/15.
 - `contributor` en `TransactionDialog` no se reinicia al cambiar de perfil. ✅ (U4) `aportanteValido` (display.ts): al abrir el diálogo vuelve a alguien de ESTA casa, y al enviar se rechaza uno que no lo sea. `qa:hogar` 28/28.
 - Hay un solo `ErrorBoundary` para toda la app.
 

@@ -2265,6 +2265,10 @@ export class FlowStore {
 
   // Explicit only: replaces the active profile with rich fictional data for review.
   loadDemoData(): boolean {
+    /* U5: la demo reemplaza el perfil ACTIVO; en la casa, la sync la mandaría
+       al teléfono de la pareja. Un libro compartido no se toca. */
+    const activo = this.snapshot.registry.profiles.find((profile) => profile.id === this.snapshot.document.profileId);
+    if (activo?.kind === "shared") return this.reject("La demo no se carga en un libro compartido: reemplazaría la casa de todos.", "blocked");
     return this.commit(demoDocument(this.snapshot.document.profileId, now(), todayISO()), { pushUndo: false, clearUndo: true });
   }
 
