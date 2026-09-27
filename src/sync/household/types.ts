@@ -2,6 +2,7 @@ import type { RelayCapabilities } from "../../collaboration/capabilities";
 import type { RecoveryEnvelope, WorkspaceSealedPayload } from "../../collaboration/crypto";
 import type { CollaborationDirectory, EncryptedWorkspaceEvent, LogicalStamp } from "../../collaboration/model";
 import type { SerializedEventLogCheckpoint } from "../../collaboration/eventLog";
+import type { RelayEvent } from "../../collaboration/transport";
 import type { ProfileDocument } from "../../data/model";
 import type { HouseholdInvitationGrant, HouseholdJoinRequest } from "./invitation";
 import type { PersonMap } from "./people";
@@ -58,6 +59,8 @@ export interface HouseholdReplicaRecord {
   cursor: number;
   checkpoint: SerializedEventLogCheckpoint;
   outbox: EncryptedWorkspaceEvent[];
+  /** Eventos ajenos guardados para reintentar (reloj adelantado, eslabón que falta). */
+  retry?: RelayEvent[];
   nextDeviceSequence: number;
   previousDeviceEventId?: string;
   lastQueuedUpdatedAt: number;

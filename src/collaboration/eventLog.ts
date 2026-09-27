@@ -17,6 +17,9 @@ export interface SerializedEventLogCheckpoint {
   deviceHeads: Record<string, DeviceHead>;
 }
 
+/** Cuánto puede ir atrasado el reloj de un aparato respecto de su autorización. */
+export const CLOCK_BEHIND_TOLERANCE_MS = 24 * 60 * 60 * 1000;
+
 export type EventQuarantineReason =
   | "wrong-workspace"
   | "unverified-signature"
@@ -100,7 +103,11 @@ export function ingestVerifiedEvents(
       quarantine(event, "future-clock");
       continue;
     }
-    const device = activeDeviceAt(directory, event.deviceId, event.stamp.wallTime);
+    /* Un reloj algo atrasado firma antes de su propia autorización (o del alta
+       de la persona) y quedaba fuera para siempre (Y2). La tolerancia sólo
+       adelanta el comienzo: un aparato revocado sigue revocado. */
+    const device = activeDeviceAt(directory, event.deviceId, event.stamp.wallTime)
+      ?? activeDeviceAt(directory, event.deviceId, event.stamp.wallTime + CLOCK_BEHIND_TOLERANCE_MS);
     if (!device) {
       quarantine(event, "unknown-or-revoked-device");
       continue;
@@ -109,7 +116,8 @@ export function ingestVerifiedEvents(
       quarantine(event, "actor-device-mismatch");
       continue;
     }
-    const membership = activeMembershipAt(workspace, event.actorPersonId, event.stamp.wallTime);
+    const membership = activeMembershipAt(workspace, event.actorPersonId, event.stamp.wallTime)
+      ?? activeMembershipAt(workspace, event.actorPersonId, event.stamp.wallTime + CLOCK_BEHIND_TOLERANCE_MS);
     if (!membership) {
       quarantine(event, "inactive-member");
       continue;

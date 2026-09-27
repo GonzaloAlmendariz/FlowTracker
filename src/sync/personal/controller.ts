@@ -13,7 +13,7 @@ import type { CollaborationDirectory, EncryptedWorkspaceEvent, VerifiedWorkspace
 import { CloudflareD1Transport, RelayHttpError } from "../../collaboration/cloudflareTransport";
 import type { RemoteCommit, SyncReplicaPersistence, SyncReplicaState } from "../../collaboration/syncEngine";
 import { CollaborationSyncEngine } from "../../collaboration/syncEngine";
-import { motivoDeRechazo } from "../pushOutcome";
+import { mensajeAlDia, motivoDeRechazo } from "../pushOutcome";
 import type { Profile, ProfileDocument } from "../../data/model";
 import { mergeDocuments } from "../merge";
 import { store } from "../../state/useStore";
@@ -145,6 +145,7 @@ class PersonalReplicaPersistence implements SyncReplicaPersistence {
         ...record,
         cursor: commit.cursor,
         checkpoint: commit.checkpoint,
+        retry: commit.retry,
         hydrated: record.hydrated || (this.config.role === "phone-capture" && applied.changed),
         lastQueuedUpdatedAt: applied.changed && !hadUnqueuedLocalChange
           ? Math.max(record.lastQueuedUpdatedAt, afterDocumentUpdatedAt)
@@ -443,8 +444,8 @@ export class PersonalSyncController {
         await this.queueCurrentDocument(config, true);
         await this.runSync(config);
       }
-      await updatePersonalReplica(config.capabilities.workspaceId, (record) => ({ ...record, lastSyncedAt: Date.now() }));
-      await this.refresh("ready", "Cambios al día.");
+      const synced = await updatePersonalReplica(config.capabilities.workspaceId, (record) => ({ ...record, lastSyncedAt: Date.now() }));
+      await this.refresh("ready", mensajeAlDia("Cambios al día.", synced.retry?.length ?? 0));
     } catch (error) {
       const message = error instanceof Error ? error.message : "No se pudo sincronizar.";
       await this.refresh("error", message);

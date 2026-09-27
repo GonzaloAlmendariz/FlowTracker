@@ -92,6 +92,7 @@ Confianza de cada hallazgo:
   - reloj adelantado más de 5 min (`clock.ts:188`), y `tickStamp` conserva el `wallTime` alto aunque luego se corrija;
   - reloj del teléfono atrasado respecto de `authorizedAt`;
   - reloj del invitado atrasado respecto de `addedAt`.
+  - ✅ (Y2) Lo recuperable (reloj adelantado, `sequence-gap`, clave o firmante que aún no llegan) ya no se descarta: se guarda en `retry` de la réplica (tope 500) y se reintenta en cada vuelta junto con lo nuevo, así el resto de la cadena entra cuando llega la hora. Un reloj atrasado hasta 24 h respecto de `authorizedAt`/`addedAt` se tolera (`CLOCK_BEHIND_TOLERANCE_MS`; un aparato revocado sigue revocado). El «al día» nombra lo que espera (`mensajeAlDia`).
 - **A2. Fork de la cadena por aparato [E].**
   - Causa: `queueCurrentDocument` lee `nextDeviceSequence` fuera de la transacción, y no hay `navigator.locks`.
   - Detonantes: dos pestañas; o reabrir el enlace de emparejamiento después de que Safari borre IndexedDB (vuelve a la secuencia 1 con el mismo `deviceId`).

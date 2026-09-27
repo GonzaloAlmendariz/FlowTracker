@@ -2,6 +2,7 @@ import type { RelayCapabilities } from "../../collaboration/capabilities";
 import type { RecoveryEnvelope } from "../../collaboration/crypto";
 import type { CollaborationDirectory, EncryptedWorkspaceEvent, LogicalStamp } from "../../collaboration/model";
 import type { SerializedEventLogCheckpoint } from "../../collaboration/eventLog";
+import type { RelayEvent } from "../../collaboration/transport";
 import type { ProfileDocument } from "../../data/model";
 
 export type PersonalDeviceRole = "desktop" | "phone-capture";
@@ -56,6 +57,8 @@ export interface PersonalReplicaRecord {
   cursor: number;
   checkpoint: SerializedEventLogCheckpoint;
   outbox: EncryptedWorkspaceEvent[];
+  /** Eventos de otro aparato guardados para reintentar (reloj adelantado, eslabón que falta). */
+  retry?: RelayEvent[];
   clock: LogicalStamp;
   nextDeviceSequence: number;
   previousDeviceEventId?: string;
