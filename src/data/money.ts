@@ -132,13 +132,27 @@ export const addToTotals = (totals: CurrencyTotals, currency: string, minor: Min
  * mismo archivo define para el dato que no existe. Decir «—» es honesto:
  * sin saber la moneda no hay cifra que afirmar. */
 export const NO_FIGURE = "—";
+/* U7: crear un Intl.NumberFormat cuesta ~20 µs y la app formatea miles de
+   cifras por pantalla; se guarda uno por (idioma, moneda). Un código de moneda
+   inválido lanza al construirse y no se guarda: el guión sigue saliendo igual. */
+const formatos = new Map<string, Intl.NumberFormat>();
+const formatoDe = (locale: string, currency: string): Intl.NumberFormat => {
+  const clave = `${locale}|${currency}`;
+  let formato = formatos.get(clave);
+  if (!formato) {
+    formato = new Intl.NumberFormat(locale, { style: "currency", currency });
+    formatos.set(clave, formato);
+  }
+  return formato;
+};
+
 export const formatMoney = (minor: Minor, currency: string, locale = "es-PE"): string => {
   // Un importe que no es un número imprimía «S/ NaN». Es el mismo caso que la
   // moneda ausente y la fecha ausente: no hay cifra que afirmar, y el guión lo
   // dice sin mentir.
   if (!Number.isFinite(minor)) return NO_FIGURE;
   try {
-    return new Intl.NumberFormat(locale, { style: "currency", currency }).format(toMajor(minor, currency));
+    return formatoDe(locale, currency).format(toMajor(minor, currency));
   } catch {
     // `Intl` ya rechaza lo que no es un código de moneda, así que comprobarlo
     // antes no añadía nada: el mutante que quitaba esa comprobación pasaba

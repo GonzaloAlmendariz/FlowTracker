@@ -123,7 +123,11 @@ export function validateMovement(input: MovementInput, docEntero: ProfileDocumen
   const referencedCard = (id?: string) => allowHistorical ? doc.creditCards.find((card) => card.id === id) : liveCard(doc, id);
   const referencedCategory = (id?: string) => allowHistorical ? doc.categories.find((category) => category.id === id) : liveCategory(doc, id);
   const referencedSource = (id?: string) => allowHistorical ? doc.incomeSources.find((source) => source.id === id) : liveSource(doc, id);
-  const aggregateDoc = context.movementId
+  /* U7: sólo lo necesitan los topes de fondos de una transferencia. Armarlo
+     siempre hacía O(n²) la validación del documento entero (un filtro de
+     todos los movimientos por cada movimiento), que no los usa. */
+  let aggregateMemo: ProfileDocument | undefined;
+  const aggregateDoc = (): ProfileDocument => aggregateMemo ??= context.movementId
     ? { ...doc, movements: doc.movements.filter((movement) => movement.id !== context.movementId) }
     : doc;
   if (!isPositiveMinor(input.amountMinor)) errors.push("El monto debe ser un entero de céntimos mayor que cero.");
@@ -231,7 +235,7 @@ export function validateMovement(input: MovementInput, docEntero: ProfileDocumen
       if (goal?.funding !== "backed") errors.push("Esta meta no recibe aportes mediante transferencias.");
       if (context.enforceCurrentFunds !== false && (input.from.kind !== "account" || (input.from.profileId != null && input.from.profileId !== doc.profileId))) {
         errors.push("El aporte debe salir de una cuenta real de este perfil.");
-      } else if (context.enforceCurrentFunds !== false && input.amountMinor > availableReal(aggregateDoc, input.from.id)) {
+      } else if (context.enforceCurrentFunds !== false && input.amountMinor > availableReal(aggregateDoc(), input.from.id)) {
         errors.push("El aporte supera el dinero disponible real de la cuenta de origen.");
       }
     }
@@ -241,7 +245,7 @@ export function validateMovement(input: MovementInput, docEntero: ProfileDocumen
       const paymentCurrency = input.to.currency ?? card?.currency;
       if (card && paymentCurrency && !currencies.includes(paymentCurrency)) errors.push("La moneda elegida no está habilitada en esta tarjeta.");
       const paymentMinor = input.amountToMinor ?? input.amountMinor;
-      if (context.enforceCurrentFunds !== false && paymentCurrency && paymentMinor > cardDebt(aggregateDoc, input.to.id, undefined, paymentCurrency)) errors.push(`El pago no puede superar la deuda actual en ${paymentCurrency}.`);
+      if (context.enforceCurrentFunds !== false && paymentCurrency && paymentMinor > cardDebt(aggregateDoc(), input.to.id, undefined, paymentCurrency)) errors.push(`El pago no puede superar la deuda actual en ${paymentCurrency}.`);
     }
   } else {
     errors.push("Tipo de movimiento desconocido.");
