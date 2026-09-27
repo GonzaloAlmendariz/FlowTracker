@@ -18,6 +18,8 @@ import { store } from "../state/useStore";
 import { mergeRegistries } from "../sync/merge";
 import type { ProfileDocument, Registry } from "../data/model";
 import { deviceOwnerId } from "../data/ownership";
+import { SCHEMA_VERSION } from "../data/model";
+import { MENSAJE_ESQUEMA_NUEVO } from "../sync/schemaGate";
 import { CLAVE_DUENO, CambiosSinSubir, borrarDatosLocales, esDeOtraCuenta } from "./localWipe";
 import {
   acceptInvitation, cancelInvitation, changePassword as cambiarClaveEnElServidor, deleteAccount as borrarCuentaEnElServidor, listInvitations, clearSession, revokeOtherSessions as cerrarOtrasEnElServidor, createInvitation, ensureSharedProfiles, fetchRemote, leaveHouse, loadSession, loginAccount, logoutAccount, removeHouseMember,
@@ -332,6 +334,11 @@ class AccountController {
     try {
       // 1 · Bajar y fundir. Siempre antes de subir.
       const remoto = await fetchRemote(sesion.token);
+      /* Y9: un documento de un esquema más nuevo no se puede fundir aquí, y
+         subir después lo pisaría con la versión vieja. No se toca nada. */
+      if (remoto.documents.some((d) => ((d.document as { meta?: { schemaVersion?: number } })?.meta?.schemaVersion ?? 0) > SCHEMA_VERSION)) {
+        throw new Error(MENSAJE_ESQUEMA_NUEVO);
+      }
       this.emit({ houses: remoto.houses ?? [] });
       /* El registro se FUNDE, no se impone. Reemplazarlo entero borraba en
          silencio cualquier cambio de este aparato que no hubiera subido

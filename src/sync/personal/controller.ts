@@ -15,6 +15,7 @@ import type { RemoteCommit, SyncReplicaPersistence, SyncReplicaState } from "../
 import { CollaborationSyncEngine } from "../../collaboration/syncEngine";
 import { mensajeAlDia, motivoDeRechazo } from "../pushOutcome";
 import { conCerrojo, encolarEncadenado, posicionEnCadena } from "../chain";
+import { revisarEsquema } from "../schemaGate";
 import { openRecoveryVault, recoveryLookupId, sealRecoveryVault } from "../recovery";
 import { aplicarRestauracion, type InstantaneaRemota } from "./restore";
 import type { Profile, ProfileDocument } from "../../data/model";
@@ -624,7 +625,7 @@ export class PersonalSyncController {
         if (event.type !== "entity.amend") continue;
         const role = event.deviceId === config.deviceId ? "desktop" : config.deviceRoles[event.deviceId];
         const payload = event.payload as Partial<PersonalSnapshotPayload>;
-        if (!role || payload.protocol !== 1 || payload.profileId !== config.logicalProfileId || !isValidDocumentShape(payload.document)) continue;
+        if (!role || payload.protocol !== 1 || payload.profileId !== config.logicalProfileId || !revisarEsquema(payload.document, isValidDocumentShape)) continue;
         if (role === "phone-capture") sawPhone = true;
         lote.push({ deviceId: event.deviceId, role, stamp: event.stamp, document: payload.document as ProfileDocument });
       }
@@ -636,7 +637,7 @@ export class PersonalSyncController {
       if (!role) continue;
       if (role === "phone-capture") sawPhone = true;
       const payload = event.payload as Partial<PersonalSnapshotPayload>;
-      if (payload.protocol !== 1 || payload.profileId !== config.logicalProfileId || !isValidDocumentShape(payload.document)) continue;
+      if (payload.protocol !== 1 || payload.profileId !== config.logicalProfileId || !revisarEsquema(payload.document, isValidDocumentShape)) continue;
 
       const local = store.getSnapshot().document;
       let remote = { ...payload.document, profileId: local.profileId };
