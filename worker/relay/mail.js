@@ -120,3 +120,27 @@ export function sendInvitationEmail(env, { to, inviter, inviterEmail, label, lin
     })
   });
 }
+
+/** A quien ya tiene cuenta y alguien intenta crearla otra vez con su correo:
+ *  el alta contesta igual que a un correo nuevo (para no delatar quién está
+ *  registrado), y la verdad útil le llega aquí, con el enlace para entrar. */
+export function sendAccountExistsEmail(env, { to, link }) {
+  return sendEmail(env, {
+    to,
+    subject: "Ya tienes una cuenta de FlowTracker",
+    text: [
+      "Alguien intentó crear una cuenta de FlowTracker con este correo, pero ya tienes una cuenta con él.",
+      "",
+      "Si fuiste tú, entra con tu contraseña. Si no la recuerdas, elige una nueva con este enlace:",
+      link,
+      "",
+      "El enlace vence en 30 minutos y sirve una sola vez. Si no fuiste tú, no hace falta que hagas nada: tu cuenta sigue igual."
+    ].join("\n"),
+    html: plantilla({
+      titulo: "Ya tienes una cuenta",
+      parrafos: ["Alguien intentó crear una cuenta de FlowTracker con este correo, pero ya tienes una cuenta con él. Si fuiste tú, entra con tu contraseña, o elige una nueva si no la recuerdas."],
+      boton: { texto: "Elegir una contraseña nueva", href: link },
+      nota: "El enlace vence en 30 minutos y sirve una sola vez. Si no fuiste tú, no hace falta que hagas nada: tu cuenta sigue igual."
+    })
+  });
+}

@@ -15,11 +15,11 @@
 
 import { allowedOrigins, emptyResponse, jsonResponse, readJson, bearerToken } from "./util.js";
 import {
-  BLOCK_MINUTES, MAX_FAILURES, VERIFY_MAX_ATTEMPTS, VERIFY_RESEND_SECONDS,
+  BLOCK_MINUTES, MAX_FAILURES, PBKDF2_ITERATIONS, VERIFY_MAX_ATTEMPTS, VERIFY_RESEND_SECONDS,
   derivePassword, emailIsValid, hashToken, newReset, newSession, newVerification,
   normalizeEmail, passwordIsValid, passwordMatches, verificationMatches
 } from "./accounts.js";
-import { sendInvitationEmail, sendResetEmail, sendVerificationEmail } from "./mail.js";
+import { sendAccountExistsEmail, sendInvitationEmail, sendResetEmail, sendVerificationEmail } from "./mail.js";
 
 const fallo = (status, code, message) => Object.assign(new Error(message), { status, code });
 const idNuevo = () => crypto.randomUUID().replace(/-/g, "");
@@ -74,11 +74,14 @@ async function registrar(request, env, store) {
       /* Sin `forzar`: con él, cada alta repetida traía un código nuevo con
          los intentos a cero y sin la espera, y seis cifras se agotaban. */
       const extra = await enviarCodigo(env, store, existente);
-      return jsonResponse(request, env, { verify: true, email, ...extra }, 200);
+      return jsonResponse(request, env, { verify: true, email, ...extra }, 201);
     }
-    /* Mismo cuerpo exista o no la cuenta: distinguirlos convierte el alta en
-       un detector de quién está registrado. */
-    return jsonResponse(request, env, { ok: true, existing: true }, 200);
+    /* Misma respuesta que un alta nueva: antes contestaba `existing` y el alta
+       servía para averiguar quién tiene cuenta. La verdad útil —«ya tienes
+       cuenta, entra»— le llega al dueño por correo, con el enlace para elegir
+       otra contraseña (con la misma espera que la reposición). */
+    if (existente) await mandarReposicion(request, env, store, existente, sendAccountExistsEmail, body);
+    return jsonResponse(request, env, { verify: true, email }, 201);
   }
 
   /* La cuenta nace SIN sesión: primero se confirma que el correo es de quien
@@ -86,6 +89,8 @@ async function registrar(request, env, store) {
   const extra = await enviarCodigo(env, store, { accountId, email }, { forzar: true });
   return jsonResponse(request, env, { verify: true, email, ...extra }, 201);
 }
+
+const CUENTA_FICTICIA = { passwordSalt: "c2FsLWZpY3RpY2lhLWZsb3d0cmFja2Vy", passwordIterations: PBKDF2_ITERATIONS, passwordHash: "" };
 
 async function entrar(request, env, store) {
   const body = await readJson(request);
@@ -102,7 +107,9 @@ async function entrar(request, env, store) {
   }
 
   const cuenta = await store.accountByEmail(email);
-  const ok = Boolean(cuenta) && typeof body.password === "string" && await passwordMatches(body.password, cuenta);
+  /* Sin cuenta también se deriva, contra una ficticia: saltarse PBKDF2
+     respondía en ~1 ms en vez de ~40 y el reloj delataba quién tiene cuenta. */
+  const ok = typeof body.password === "string" && await passwordMatches(body.password, cuenta ?? CUENTA_FICTICIA) && Boolean(cuenta);
   if (ok) await store.saveAttempt(email, { failures: 0, blockedUntil: null });
   if (!ok) throw fallo(401, "invalid-credentials", "Correo o contraseña incorrectos.");
 
@@ -300,17 +307,26 @@ async function subir(request, env, store) {
 
 const RESET_ESPERA_MS = 60_000;
 
+/** Crea un enlace de reposición y lo manda con la plantilla dada, salvo que
+ *  ya haya salido uno hace menos de un minuto. */
+async function mandarReposicion(request, env, store, cuenta, enviar, body) {
+  const ultimo = await store.latestResetAt(cuenta.accountId);
+  if (ultimo != null && ahora() - ultimo < RESET_ESPERA_MS) return;
+  const reset = await newReset(ahora());
+  await store.createReset(cuenta.accountId, reset);
+  await enviar(env, { to: cuenta.email, link: `${origenDeEnlaces(request, env, body)}/#cuenta/nueva-clave/${reset.token}` });
+}
+
 async function pedirReposicion(request, env, store) {
   const body = await readJson(request);
   const email = normalizeEmail(body.email);
   const cuenta = emailIsValid(email) ? await store.accountByEmail(email) : null;
   /* Un enlace por minuto como mucho: pedirlo en bucle mandaba un correo por
      llamada al buzón de cualquiera con cuenta. La respuesta no cambia. */
-  const ultimo = cuenta ? await store.latestResetAt(cuenta.accountId) : null;
-  if (cuenta && (ultimo == null || ahora() - ultimo >= RESET_ESPERA_MS)) {
-    const reset = await newReset(ahora());
-    await store.createReset(cuenta.accountId, reset);
-    await sendResetEmail(env, { to: email, link: `${origenDeEnlaces(request, env, body)}/#cuenta/nueva-clave/${reset.token}` });
+  if (cuenta) {
+    /* Si el correo no sale, se anota y se contesta igual: un 502 sólo cuando
+       la cuenta existe también delataba quién está registrado. */
+    try { await mandarReposicion(request, env, store, cuenta, sendResetEmail, body); } catch (error) { console.error("reset-mail", error?.message); }
   }
   /* Misma respuesta exista o no la cuenta, por lo mismo que en el alta. El
      coste es que quien se equivoque de correo espera un mensaje que no llega;

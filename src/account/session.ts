@@ -315,7 +315,7 @@ async function pedir<T>(ruta: string, init: RequestInit = {}, token?: string): P
 /** El alta ya no da sesión: devuelve `verify` y el código sale por correo.
  *  (`devCode` sólo existe en el relay de pruebas locales.) */
 export const registerAccount = (email: string, password: string, remember = true) =>
-  pedir<{ verify?: true; email?: string; devCode?: string; existing?: boolean }>("/register", { method: "POST", body: JSON.stringify({ email, password, remember }) });
+  pedir<{ verify?: true; email?: string; devCode?: string }>("/register", { method: "POST", body: JSON.stringify({ email, password, remember }) });
 
 /** El código del correo abre la primera sesión. */
 export const verifyEmail = (email: string, code: string, remember = true) =>
