@@ -98,6 +98,8 @@ export interface DisplayTx {
   type: "income" | "expense" | "household";
   behavior?: "fixed" | "flexible";
   categoryId: string; // expense category id, or income source id
+  /** Su nombre aunque esté archivada: las listas sólo conocen las vigentes (U2). */
+  categoryName?: string;
   date: string;
   note?: string;
   time?: string;
@@ -236,7 +238,7 @@ export const displayTransactions = (doc: ProfileDocument): DisplayTx[] => {
     }
     if (m.kind === "income") {
       const movementCur = movementCurrency(doc, m) ?? CUR;
-      out.push({ id: m.id, description: m.note ?? srcName.get(m.sourceId) ?? "Ingreso", amount: toMajor(m.amountMinor, movementCur), currency: movementCur, type: "income", categoryId: m.sourceId, date: m.date, note: m.note, time: m.time, accountId: m.accountId, medium: m.paymentMedium, paymentLabel: accName.get(m.accountId), mediumLabel: instrumentOf(doc, m)?.name ?? mediumLabel(m.paymentMedium), instrumentId: m.instrumentId, instrumentLabel: instrumentOf(doc, m)?.name, incomeKind: m.incomeKind, extraordinary: m.extraordinary, tags: m.tags?.length ? m.tags : undefined });
+      out.push({ id: m.id, description: m.note ?? srcName.get(m.sourceId) ?? "Ingreso", amount: toMajor(m.amountMinor, movementCur), currency: movementCur, type: "income", categoryId: m.sourceId, categoryName: srcName.get(m.sourceId), date: m.date, note: m.note, time: m.time, accountId: m.accountId, medium: m.paymentMedium, paymentLabel: accName.get(m.accountId), mediumLabel: instrumentOf(doc, m)?.name ?? mediumLabel(m.paymentMedium), instrumentId: m.instrumentId, instrumentLabel: instrumentOf(doc, m)?.name, incomeKind: m.incomeKind, extraordinary: m.extraordinary, tags: m.tags?.length ? m.tags : undefined });
     } else {
       const movementCur = movementCurrency(doc, m) ?? CUR;
       /* En la casa, lo que pagó alguien de su bolsillo sale de la caja —un
@@ -244,7 +246,7 @@ export const displayTransactions = (doc: ProfileDocument): DisplayTx[] => {
          con QUÉ pagó (su Visa, su Plin) y la lista pone QUIÉN. */
       const paymentLabel = m.paidWith?.label ?? (m.paymentMethod === "credit" ? cardName.get(m.cardId ?? "") ?? "Tarjeta" : accName.get(m.accountId ?? "") ?? "Cuenta");
       const paymentMedium = m.paymentMethod === "debit" ? m.paymentMedium : undefined;
-      out.push({ id: m.id, description: m.note ?? catName.get(m.categoryId) ?? "Gasto", amount: toMajor(m.amountMinor, movementCur), currency: movementCur, type: "expense", behavior: m.behavior, categoryId: m.categoryId, date: m.date, note: m.note, time: m.time, paymentMethod: m.paymentMethod, accountId: m.accountId, cardId: m.cardId, medium: paymentMedium, paymentLabel, mediumLabel: instrumentOf(doc, m)?.name ?? mediumLabel(paymentMedium), instrumentId: m.instrumentId, instrumentLabel: instrumentOf(doc, m)?.name, refund: Boolean(m.refundOf), refundOf: m.refundOf, reimbursable: m.reimbursable, owedBy: m.owedBy, splits: m.splits?.length ? m.splits.map((x) => ({ categoryId: x.categoryId, amountMinor: x.amountMinor })) : undefined, recurringRuleId: m.recurringRuleId, recurringCadence: m.recurringRuleId ? recurringRule.get(m.recurringRuleId)?.cadence : undefined, installmentCount: m.installments?.count, installmentInterestAmount: m.installments?.interestMinor != null ? toMajor(m.installments.interestMinor, movementCur) : undefined,
+      out.push({ id: m.id, description: m.note ?? catName.get(m.categoryId) ?? "Gasto", amount: toMajor(m.amountMinor, movementCur), currency: movementCur, type: "expense", behavior: m.behavior, categoryId: m.categoryId, categoryName: catName.get(m.categoryId), date: m.date, note: m.note, time: m.time, paymentMethod: m.paymentMethod, accountId: m.accountId, cardId: m.cardId, medium: paymentMedium, paymentLabel, mediumLabel: instrumentOf(doc, m)?.name ?? mediumLabel(paymentMedium), instrumentId: m.instrumentId, instrumentLabel: instrumentOf(doc, m)?.name, refund: Boolean(m.refundOf), refundOf: m.refundOf, reimbursable: m.reimbursable, owedBy: m.owedBy, splits: m.splits?.length ? m.splits.map((x) => ({ categoryId: x.categoryId, amountMinor: x.amountMinor })) : undefined, recurringRuleId: m.recurringRuleId, recurringCadence: m.recurringRuleId ? recurringRule.get(m.recurringRuleId)?.cadence : undefined, installmentCount: m.installments?.count, installmentInterestAmount: m.installments?.interestMinor != null ? toMajor(m.installments.interestMinor, movementCur) : undefined,
         /* Un adelanto con TARJETA es un gasto de este libro, no una transferencia,
          * así que no lleva `type: "household"` — y sin esta etiqueta la fila
          * mostraba la categoría de respaldo «Para la casa» donde el dato dice
@@ -383,6 +385,8 @@ export interface MovementForm {
   type: "income" | "expense" | "household";
   behavior: "fixed" | "flexible";
   categoryId: string; // expense category id, or income source id
+  /** Su nombre aunque esté archivada: las listas sólo conocen las vigentes (U2). */
+  categoryName?: string;
   date: string;
   time?: string;
   paymentMethod: "debit" | "credit"; // expenses only
@@ -603,3 +607,16 @@ export const householdOf = (registry: Registry): OwnHousehold | undefined => {
       .map((profile) => ({ id: profile.id, name: profile.name.trim() || "Perfil" }))
   };
 };
+
+/* U2: la categoría con que se dibuja una fila. Las listas sólo conocen las
+   vigentes; una archivada caía a `categories.at(-1)!` y la fila mostraba el
+   nombre y el color de OTRA categoría. Ahora conserva su nombre, con aspecto
+   neutro. */
+export const categoriaDeLaFila = (categories: DisplayCategory[], tx: Pick<DisplayTx, "categoryId" | "categoryName" | "type">): DisplayCategory =>
+  categories.find((item) => item.id === tx.categoryId) ?? {
+    id: tx.categoryId,
+    name: tx.categoryName ?? "Sin categoría",
+    color: colorVar("other" as Category["colorRole"]),
+    icon: iconComponentFor("other" as Category["iconKey"]),
+    isIncome: tx.type === "income"
+  };
