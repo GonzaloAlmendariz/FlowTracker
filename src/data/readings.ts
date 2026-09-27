@@ -355,3 +355,12 @@ const computeDebtReading = (doc: ProfileDocument, today = todayISO(), cardId?: s
 /** Una vez por versión del documento (ver `data/memo`). */
 export const debtReading = memoByDoc(computeDebtReading);
 export const upcomingPayments = memoByDoc(computeUpcomingPayments);
+
+/* X2: la composición del gasto de un ciclo, con la MISMA respuesta que la
+   lectura por categoría: sin lo adelantado para la casa (no es consumo propio)
+   y con cada gasto dividido repartido entre sus categorías. La composición de
+   Movimientos › Gastos sumaba filas de pantalla y contaba ambas cosas mal. */
+export const composicionDelGasto = (doc: ProfileDocument, monthKey: string, currency: string, today: string): { id: string; amountMinor: Minor }[] =>
+  categoryReading(doc, monthKey, "expense", currency, today).rows
+    .filter((row) => row.amountMinor > 0)
+    .map((row) => ({ id: row.id, amountMinor: row.amountMinor }));

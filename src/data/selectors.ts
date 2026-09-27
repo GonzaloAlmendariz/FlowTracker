@@ -3630,7 +3630,10 @@ export const fixedCommitments = (doc: ProfileDocument, monthKey: string, currenc
 export const spendingByMedium = (doc: ProfileDocument, monthKey: string, currency = "PEN"): { key: string; label?: string; amountMinor: Minor }[] => {
   const sums = new Map<string, { label?: string; amountMinor: Minor }>();
   for (const m of movementsForMonth(doc, monthKey)) {
-    if (m.kind !== "expense") continue;
+    /* X2: la misma vara que la composición por categoría: lo adelantado para la
+       casa (advanceFor) no es gasto propio. Antes las dos donas del mismo ciclo
+       daban totales distintos. */
+    if (m.kind !== "expense" || !isOwnSpend(m)) continue;
     if (movementCurrency(doc, m) !== currency) continue;
     const instrument = instrumentOf(doc, m);
     // Credit stays its own bucket: the card IS the instrument there, and mixing it
