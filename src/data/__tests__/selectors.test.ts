@@ -364,8 +364,11 @@ describe("comparisons with barely any history", () => {
     const pace = spendingPace(doc, "2026-07", "PEN", "2026-07-10");
 
     expect(pace.baselineMonths).toBe(1);
-    expect(pace.averageMinor).toBe(50_000);
-    expect(pace.comparable).toBe(true);
+    // D13: el promedio es de meses CERRADOS con gasto. Junio no gastó nada y
+    // julio es el mes que corre, así que no hay referencia — antes el propio
+    // julio, partido entre dos meses, hacía de «promedio» (50 000).
+    expect(pace.averageMinor).toBe(0);
+    expect(pace.comparable).toBe(false);
   });
 
   it("stays incomparable when the baseline currency has no spending", () => {

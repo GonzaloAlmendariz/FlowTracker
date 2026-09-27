@@ -24,7 +24,7 @@ import type {
 } from "./model";
 import { addToTotals, splitMinor, type CurrencyTotals, type Minor } from "./money";
 import type { FinancialMonthRange } from "./dates";
-import { addDays, addMonths, compareISO, datesInRange, dayInMonthOf, dayOfMonth, financialMonthKeyOf, financialMonthRange, financialMonthToDate, isWithinRange, localNoon, monthKeyOf, todayISO } from "./dates";
+import { addDays, addMonths, compareISO, datesInRange, dayInMonthOf, dayOfMonth, daysBetween, financialMonthKeyOf, financialMonthRange, financialMonthToDate, isWithinRange, localNoon, monthKeyOf, todayISO } from "./dates";
 import { recurringOccurrenceDates } from "./recurrenceSchedule";
 
 export const isLive = <T extends { deletedAt?: number }>(r: T): boolean => r.deletedAt == null;
@@ -822,7 +822,9 @@ export const loanBalance = (doc: ProfileDocument, loanId: string, asOf = todayIS
   const monthlyRate = loan.annualRatePercent != null && loan.annualRatePercent > 0
     ? monthlyRateFromAnnual(loan.annualRatePercent)
     : 0;
-  const payments = paymentsToLoan(doc, loanId).filter((p) => compareISO(p.date, asOf) <= 0);
+  /* Un pago anterior al ancla ya está dentro del saldo de apertura: restarlo
+     otra vez lo contaba dos veces (D14). El del mismo día del ancla sí cuenta. */
+  const payments = paymentsToLoan(doc, loanId).filter((p) => compareISO(p.date, asOf) <= 0 && compareISO(p.date, loan.openingAsOf) >= 0);
 
   let balance = loan.openingBalanceMinor;
   let cursor = loan.openingAsOf;
@@ -830,8 +832,14 @@ export const loanBalance = (doc: ProfileDocument, loanId: string, asOf = todayIS
   // Cap the walk: 100 years of months is far beyond any real loan, and guards a
   // corrupt opening date from spinning forever.
   for (let step = 0; step < 1200 && compareISO(cursor, asOf) < 0; step++) {
-    const nextCursor = compareISO(addMonths(cursor, 1), asOf) > 0 ? asOf : addMonths(cursor, 1);
-    if (monthlyRate > 0 && balance > 0) balance += Math.round(balance * monthlyRate);
+    const fullPeriodEnd = addMonths(cursor, 1);
+    const partial = compareISO(fullPeriodEnd, asOf) > 0;
+    const nextCursor = partial ? asOf : fullPeriodEnd;
+    /* Un periodo a medias devenga su parte, no el mes entero: antes, al día
+       siguiente de registrar el préstamo ya se debía un mes de interés y el
+       patrimonio caía de golpe (D14). */
+    const share = partial ? daysBetween(cursor, asOf) / daysBetween(cursor, fullPeriodEnd) : 1;
+    if (monthlyRate > 0 && balance > 0) balance += Math.round(balance * monthlyRate * share);
     while (paid < payments.length && compareISO(payments[paid]!.date, nextCursor) <= 0) {
       balance -= payments[paid]!.amountMinor;
       paid += 1;
@@ -3577,18 +3585,18 @@ export const closedExpenseMonths = (doc: ProfileDocument, currency = "PEN", toda
   });
 
 // Average monthly accrual expense per currency, over the months that have data.
-export const averageMonthlyExpense = (doc: ProfileDocument): CurrencyTotals => {
-  const months = activeMonths(doc);
-  const sum: CurrencyTotals = {};
-  for (const m of liveMovements(doc)) {
-    if (m.kind !== "expense") continue;
-    const cur = movementCurrency(doc, m);
-    if (!cur) continue;
-    addToTotals(sum, cur, m.amountMinor * expenseSign(m));
-  }
-  const divisor = Math.max(1, months.length);
+export const averageMonthlyExpense = (doc: ProfileDocument, today = todayISO()): CurrencyTotals => {
+  /* Sobre los meses CERRADOS con gasto, y con el gasto propio (`totals`, que
+     deja fuera lo adelantado a la casa). Antes sumaba los adelantos y dividía
+     también por el mes en curso —recién empezado— y por meses sin gasto:
+     tres meses de 3 000 daban 2 775 (D13). */
   const avg: CurrencyTotals = {};
-  for (const [cur, total] of Object.entries(sum)) avg[cur] = Math.round(total / divisor);
+  for (const currency of activeCurrencies(doc)) {
+    const months = closedExpenseMonths(doc, currency, today);
+    if (!months.length) continue;
+    const total = months.reduce((sum, month) => sum + (totals(doc, month).expenseAccrualMinor[currency] ?? 0), 0);
+    avg[currency] = Math.round(total / months.length);
+  }
   return avg;
 };
 
@@ -3950,7 +3958,8 @@ export const spendingPace = (doc: ProfileDocument, monthKey: string, currency = 
   const daysInMonth = datesInRange(period.startDate, period.endDate).length;
   const daysElapsed = period.hasStarted ? datesInRange(period.startDate, period.visibleEndDate).length : 0;
   const projected = daysElapsed > 0 ? Math.round((spent / daysElapsed) * daysInMonth) : 0;
-  const average = averageMonthlyExpense(doc)[currency] ?? 0;
+  // A la fecha que se pregunta: el mes que corre no puede ser su propia referencia.
+  const average = averageMonthlyExpense(doc, today)[currency] ?? 0;
   const baselineMonths = activeMonths(doc).filter((key) => key !== monthKey).length;
   return {
     spentMinor: spent,
