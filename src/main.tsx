@@ -69,7 +69,10 @@ const reloadIfNewBuild = async () => {
     // Con un parámetro único: el service worker guarda «/» y devolvería la vieja.
     const html = await (await fetch(`/?build=${Date.now()}`, { cache: "no-store" })).text();
     const published = html.match(/src="(\/assets\/index-[^"]+\.js)"/)?.[1];
-    const busy = [...document.querySelectorAll('[role="dialog"]')].some((node) => !node.closest('[aria-hidden="true"]'));
+    /* Ocupado = un diálogo abierto o alguien escribiendo en un campo en línea
+       (un formulario de Ajustes, la puerta): recargar se llevaba lo tecleado (E11). */
+    const escribiendo = document.activeElement?.matches?.("input, textarea, select, [contenteditable='true']") ?? false;
+    const busy = escribiendo || [...document.querySelectorAll('[role="dialog"]')].some((node) => !node.closest('[aria-hidden="true"]'));
     if (published && published !== running && !busy) location.reload();
   } catch {
     /* Sin red no hay versión nueva que traer: sigue la que hay. */
