@@ -15,9 +15,9 @@
 
 import { allowedOrigins, emptyResponse, jsonResponse, readJson, bearerToken } from "./util.js";
 import {
-  VERIFY_MAX_ATTEMPTS, VERIFY_RESEND_SECONDS,
-  derivePassword, emailIsValid, hashToken, isBlocked, newReset, newSession, newVerification,
-  nextAttempt, normalizeEmail, passwordIsValid, passwordMatches, verificationMatches
+  BLOCK_MINUTES, MAX_FAILURES, VERIFY_MAX_ATTEMPTS, VERIFY_RESEND_SECONDS,
+  derivePassword, emailIsValid, hashToken, newReset, newSession, newVerification,
+  normalizeEmail, passwordIsValid, passwordMatches, verificationMatches
 } from "./accounts.js";
 import { sendInvitationEmail, sendResetEmail, sendVerificationEmail } from "./mail.js";
 
@@ -71,7 +71,9 @@ async function registrar(request, env, store) {
        el correo «ya tiene cuenta» y dejarlo sin salida. */
     const existente = await store.accountByEmail(email);
     if (existente && !existente.emailVerifiedAt && await passwordMatches(body.password, existente)) {
-      const extra = await enviarCodigo(env, store, existente, { forzar: true });
+      /* Sin `forzar`: con él, cada alta repetida traía un código nuevo con
+         los intentos a cero y sin la espera, y seis cifras se agotaban. */
+      const extra = await enviarCodigo(env, store, existente);
       return jsonResponse(request, env, { verify: true, email, ...extra }, 200);
     }
     /* Mismo cuerpo exista o no la cuenta: distinguirlos convierte el alta en
@@ -88,12 +90,16 @@ async function registrar(request, env, store) {
 async function entrar(request, env, store) {
   const body = await readJson(request);
   const email = normalizeEmail(body.email);
-  const intento = await store.attempt(email);
-  if (isBlocked(intento, ahora())) throw fallo(429, "too-many-attempts", "Demasiados intentos. Espera unos minutos.");
+  /* El intento se reserva ANTES de probar la contraseña y de una sola vez:
+     leerlo, probar (~40 ms) y escribirlo después dejaba que veinte intentos
+     simultáneos se evaluaran todos y contaran uno. */
+  if (!await store.claimLoginAttempt(email, ahora(), MAX_FAILURES, BLOCK_MINUTES * 60_000)) {
+    throw fallo(429, "too-many-attempts", "Demasiados intentos. Espera unos minutos.");
+  }
 
   const cuenta = await store.accountByEmail(email);
   const ok = Boolean(cuenta) && typeof body.password === "string" && await passwordMatches(body.password, cuenta);
-  await store.saveAttempt(email, nextAttempt(intento, ahora(), ok));
+  if (ok) await store.saveAttempt(email, { failures: 0, blockedUntil: null });
   if (!ok) throw fallo(401, "invalid-credentials", "Correo o contraseña incorrectos.");
 
   if (!cuenta.emailVerifiedAt) {
@@ -115,9 +121,11 @@ async function verificar(request, env, store) {
   if (cuenta.emailVerifiedAt) throw fallo(400, "already-verified", "Este correo ya está confirmado. Inicia sesión.");
   const v = await store.verification(cuenta.accountId);
   if (!v || v.expiresAt <= ahora()) throw fallo(400, "code-expired", "El código venció. Pide uno nuevo.");
-  if (v.attempts >= VERIFY_MAX_ATTEMPTS) throw fallo(429, "too-many-attempts", "Demasiados intentos con este código. Pide uno nuevo.");
+  /* Se reserva el intento antes de comparar, igual que al entrar. */
+  if (!await store.claimVerificationAttempt(cuenta.accountId, VERIFY_MAX_ATTEMPTS)) {
+    throw fallo(429, "too-many-attempts", "Demasiados intentos con este código. Pide uno nuevo.");
+  }
   if (!await verificationMatches(cuenta.accountId, body.code, v)) {
-    await store.countVerificationAttempt(cuenta.accountId);
     throw fallo(400, "invalid-code", "Ese código no coincide. Revisa el correo más reciente.");
   }
   await store.markVerified(cuenta.accountId, ahora());

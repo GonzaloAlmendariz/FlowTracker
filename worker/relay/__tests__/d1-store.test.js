@@ -152,6 +152,35 @@ describe("cuentas sobre D1: verificar el correo e invitar a la casa", () => {
     return v.body.token;
   };
 
+  /* Los frenos contra SQL de verdad: la sentencia condicional es la que
+     impide que un intento se evalúe sin contar. */
+  it("los intentos de entrada se reservan de uno en uno y frenan al tope", async () => {
+    const store = new D1RelayStore(new SqliteD1TestBinding());
+    const reservas = [];
+    for (let i = 0; i < 5; i += 1) reservas.push(await store.claimLoginAttempt("a@ejemplo.pe", 1_000, 3, 60_000));
+    expect(reservas).toEqual([true, true, true, false, false]);
+    expect(await store.claimLoginAttempt("a@ejemplo.pe", 1_000 + 60_001, 3, 60_000)).toBe(true);
+    await store.saveAttempt("a@ejemplo.pe", { failures: 0, blockedUntil: null });
+    expect((await store.attempt("a@ejemplo.pe")).failures).toBe(0);
+  });
+
+  it("veinte contraseñas a la vez contra D1: a lo sumo ocho se prueban", async () => {
+    const store = new D1RelayStore(new SqliteD1TestBinding());
+    await alta(store, "gonzalo@ejemplo.pe");
+    const r = await Promise.all(Array.from({ length: 20 }, () =>
+      pedir(store, post("/accounts/login", { email: "gonzalo@ejemplo.pe", password: "mala-clave-larga" }))));
+    expect(r.filter((x) => x.status === 401).length).toBeLessThanOrEqual(8);
+  });
+
+  it("los intentos de un código se reservan hasta el tope", async () => {
+    const store = new D1RelayStore(new SqliteD1TestBinding());
+    await pedir(store, post("/accounts/register", { email: "n@ejemplo.pe", password: "una-clave-larga" }));
+    const cuenta = await store.accountByEmail("n@ejemplo.pe");
+    const reservas = [];
+    for (let i = 0; i < 7; i += 1) reservas.push(await store.claimVerificationAttempt(cuenta.accountId, 5));
+    expect(reservas).toEqual([true, true, true, true, true, false, false]);
+  });
+
   it("las cuentas que ya existían antes de la 0004 se dan por verificadas", async () => {
     const binding = new SqliteD1TestBinding(MIGRACIONES.slice(0, 3));
     binding.database.exec("INSERT INTO accounts (account_id, email, password_hash, password_salt, password_iterations, created_at, updated_at) VALUES ('a1', 'vieja@ejemplo.pe', 'h', 's', 210000, 5, 5)");

@@ -33,8 +33,8 @@ const SESSION_DAYS = 45;
 const REMEMBERED_DAYS = 365;
 const UNREMEMBERED_DAYS = 1;
 const RESET_MINUTES = 30;
-const MAX_FAILURES = 8;
-const BLOCK_MINUTES = 15;
+export const MAX_FAILURES = 8;
+export const BLOCK_MINUTES = 15;
 
 const randomToken = (bytes = 32) => bytesToBase64Url(crypto.getRandomValues(new Uint8Array(bytes)));
 
@@ -65,20 +65,6 @@ export const hashToken = async (token) => {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token));
   return bytesToBase64Url(new Uint8Array(digest));
 };
-
-/** ¿Está esta cuenta frenada por intentos fallidos? */
-export function isBlocked(attempt, now) {
-  return Boolean(attempt?.blockedUntil && attempt.blockedUntil > now);
-}
-
-export function nextAttempt(attempt, now, ok) {
-  if (ok) return { failures: 0, blockedUntil: null };
-  const failures = (attempt?.failures ?? 0) + 1;
-  return {
-    failures,
-    blockedUntil: failures >= MAX_FAILURES ? now + BLOCK_MINUTES * 60_000 : null
-  };
-}
 
 /** `remember`: `true` un año, `false` un día, ausente los 45 días de siempre
  *  (lo que usan la reposición de contraseña y las invitaciones). */

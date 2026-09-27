@@ -101,7 +101,14 @@ Object.assign(MemoryRelayStore.prototype, {
   verificaciones() { return (this._verifications ??= new Map()); },
   async putVerification(accountId, v) { this.verificaciones().set(accountId, { codeHash: v.codeHash, sentAt: v.sentAt, expiresAt: v.expiresAt, attempts: 0 }); },
   async verification(accountId) { const v = this.verificaciones().get(accountId); return v ? { ...v } : null; },
-  async countVerificationAttempt(accountId) { const v = this.verificaciones().get(accountId); if (v) v.attempts += 1; },
+  /* Reservar un intento ANTES de comparar el código, de una vez: si se
+     comparaba y se contaba después, los intentos simultáneos se colaban. */
+  async claimVerificationAttempt(accountId, max) {
+    const v = this.verificaciones().get(accountId);
+    if (!v || v.attempts >= max) return false;
+    v.attempts += 1;
+    return true;
+  },
   async deleteVerification(accountId) { this.verificaciones().delete(accountId); },
   async accountByEmail(email) {
     for (const cuenta of this.cuentas().values()) if (cuenta.email === email) return { ...cuenta };
@@ -117,6 +124,15 @@ Object.assign(MemoryRelayStore.prototype, {
   },
   async attempt(email) { return this.intentos().get(email) ?? null; },
   async saveAttempt(email, next) { this.intentos().set(email, next); },
+  /* El intento se cobra por adelantado y de una vez (se devuelve si la
+     contraseña era buena): así ningún intento se evalúa sin contar. */
+  async claimLoginAttempt(email, now, max, blockMs) {
+    const previo = this.intentos().get(email);
+    if (previo?.blockedUntil && previo.blockedUntil > now) return false;
+    const failures = (previo?.failures ?? 0) + 1;
+    this.intentos().set(email, { failures, blockedUntil: failures >= max ? now + blockMs : null });
+    return true;
+  },
   async createSession(accountId, session) { this.sesiones().set(session.tokenHash, { accountId, expiresAt: session.expiresAt }); },
   async sessionByHash(tokenHash, now) {
     const s = this.sesiones().get(tokenHash);

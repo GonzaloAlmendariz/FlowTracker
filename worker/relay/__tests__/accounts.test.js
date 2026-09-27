@@ -98,6 +98,49 @@ describe("alta y entrada", () => {
   });
 });
 
+/* Los frenos tienen que aguantar peticiones en paralelo: leer el contador,
+ * comprobar la contraseña (~40 ms de PBKDF2) y escribir el contador después
+ * dejaba que veinte intentos simultáneos se evaluaran todos y contaran uno. */
+describe("los frenos, con intentos en paralelo", () => {
+  it("veinte contraseñas a la vez: a lo sumo ocho se prueban, las demás se frenan", async () => {
+    const store = new MemoryRelayStore();
+    await alta(store);
+    const r = await Promise.all(Array.from({ length: 20 }, () =>
+      handleSyncRequest(post("/accounts/login", { email: "gonzalo@ejemplo.pe", password: "mala-clave-larga" }), env, store)));
+
+    expect(r.filter((x) => x.status === 401).length).toBeLessThanOrEqual(8);
+    expect(r.filter((x) => x.status === 429).length).toBeGreaterThanOrEqual(12);
+    const buena = await handleSyncRequest(post("/accounts/login", { email: "gonzalo@ejemplo.pe", password: "una-clave-larga" }), env, store);
+    expect(buena.status).toBe(429);
+  });
+
+  it("códigos de verificación a la vez: el bueno, llegado tarde, ya no entra", async () => {
+    const store = new MemoryRelayStore();
+    const r = await handleSyncRequest(post("/accounts/register", { email: "nuevo@ejemplo.pe", password: "una-clave-larga" }), envDev, store);
+    const { devCode } = await r.json();
+    const malos = Array.from({ length: 10 }, (_, i) => String((Number(devCode) + 1 + i) % 1_000_000).padStart(6, "0"));
+    const respuestas = await Promise.all([...malos, devCode].map((code) =>
+      handleSyncRequest(post("/accounts/verify", { email: "nuevo@ejemplo.pe", code }), envDev, store)));
+
+    expect(respuestas.at(-1).status).toBe(429);
+  });
+
+  it("volver a darse de alta no regala un código nuevo con los intentos a cero", async () => {
+    const store = new MemoryRelayStore();
+    const r = await handleSyncRequest(post("/accounts/register", { email: "nuevo@ejemplo.pe", password: "una-clave-larga" }), envDev, store);
+    const { devCode } = await r.json();
+    for (let i = 0; i < 5; i += 1) {
+      await handleSyncRequest(post("/accounts/verify", { email: "nuevo@ejemplo.pe", code: devCode === "000000" ? "000001" : "000000" }), envDev, store);
+    }
+
+    const otra = await handleSyncRequest(post("/accounts/register", { email: "nuevo@ejemplo.pe", password: "una-clave-larga" }), envDev, store);
+
+    expect((await otra.json()).devCode).toBeUndefined();
+    const v = await handleSyncRequest(post("/accounts/verify", { email: "nuevo@ejemplo.pe", code: devCode }), envDev, store);
+    expect(v.status).toBe(429);
+  });
+});
+
 /* «Debe tener la opción de recordarte y no cerrar sesión» (Gonzalo, antes
  * del deploy). Recordar es lo normal; no recordar es para un aparato ajeno. */
 describe("recordarme", () => {
@@ -528,13 +571,21 @@ describe("confirmar el correo", () => {
     expect(r.status).toBe(429);
   });
 
+  /* Pasada la espera entre envíos: dentro de ella, el código que ya salió
+     sigue sirviendo, y reenviar al instante regalaba intentos (S5). */
   it("volver a darse de alta sin haber confirmado reenvía el código en vez de cerrar la puerta", async () => {
     const store = new MemoryRelayStore();
-    await registrarConCorreo(store);
-    const { r, body, enviados } = await registrarConCorreo(store);
-    expect(r.status).toBe(200);
-    expect(body.verify).toBe(true);
-    expect(enviados).toHaveLength(1);
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      await registrarConCorreo(store);
+      vi.setSystemTime(Date.now() + 46_000);
+      const { r, body, enviados } = await registrarConCorreo(store);
+      expect(r.status).toBe(200);
+      expect(body.verify).toBe(true);
+      expect(enviados).toHaveLength(1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 
