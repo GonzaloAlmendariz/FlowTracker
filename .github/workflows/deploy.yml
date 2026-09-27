@@ -67,6 +67,8 @@ jobs:
             echo "::error::WRANGLER_JSONC todavía trae el database_id de la plantilla."
             exit 1
           fi
+          # Sin cron la limpieza diaria (purgeExpired) nunca corre; sin D1 no hay relay.
+          node scripts/check-wrangler-config.mjs wrangler.jsonc
 
       - name: Construir
         run: npm run build
