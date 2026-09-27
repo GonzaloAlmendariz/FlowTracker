@@ -3224,7 +3224,15 @@ export const monthlyCashLowPoints = (
   months = 12,
   currency = "PEN",
   today = todayISO()
-): MonthlyCashLowPoint[] => Array.from({ length: months }, (_, index) => {
+): MonthlyCashLowPoint[] => {
+  /* U7: el saldo de un día sólo cambia si ese día hay un movimiento o empieza
+     una cuenta (ver accountBalance); entre esos días es el mismo. Antes se
+     recalculaba entero en CADA día del año (≈365 × n). */
+  const diasConCambio = new Set<string>([
+    ...liveMovements(doc).map((movement) => movement.date),
+    ...doc.accounts.map((account) => account.openingAsOf)
+  ]);
+  return Array.from({ length: months }, (_, index) => {
   const month = monthKeyOf(addMonths(`${anchorMonth}-01`, index - months + 1));
   const period = financialMonthRange(month, doc.preferences.startDayOfMonth ?? 1);
   const visibleEndDate = compareISO(period.endDate, today) < 0 ? period.endDate : today;
@@ -3252,8 +3260,12 @@ export const monthlyCashLowPoints = (
   let negativeDays = 0;
   let daysBelowOpening = 0;
   let closingMinor = openingMinor;
+  let anterior: number | undefined;
   for (const date of dates) {
-    const balanceMinor = liquidBalancesByCurrency(doc, date)[currency] ?? 0;
+    const balanceMinor = anterior !== undefined && !diasConCambio.has(date)
+      ? anterior
+      : liquidBalancesByCurrency(doc, date)[currency] ?? 0;
+    anterior = balanceMinor;
     closingMinor = balanceMinor;
     peakMinor = Math.max(peakMinor, balanceMinor);
     maxDrawdownMinor = Math.max(maxDrawdownMinor, peakMinor - balanceMinor);
@@ -3265,7 +3277,8 @@ export const monthlyCashLowPoints = (
     if (balanceMinor < openingMinor) daysBelowOpening += 1;
   }
   return { month, openingMinor, minimumMinor, closingMinor, maxDrawdownMinor, negativeDays, daysBelowOpening, minimumDate, observed };
-});
+  });
+};
 
 /* La fecha desde la que el libro SABE algo en esta moneda: el ancla más
    temprana de sus instrumentos, o el primer gasto registrado si llegó antes.
