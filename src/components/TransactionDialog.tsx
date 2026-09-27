@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { loadSession } from "../account/session";
 import { IconClose, IconConfirmed, IconDelete, IconInflow, IconOutflow } from "../visual-kit/icons";
 import { todayISO } from "../data/dates";
-import { INCOME_KIND_OPTIONS, isExtraordinaryKind, type DisplayCategory, type DisplayCategoryGroup, type DisplayTx, type LedgerOption, type MovementForm } from "../state/display";
+import { INCOME_KIND_OPTIONS, aportanteValido, isExtraordinaryKind, type DisplayCategory, type DisplayCategoryGroup, type DisplayTx, type LedgerOption, type MovementForm } from "../state/display";
 import type { IncomeKind, PaymentMedium } from "../data/model";
 import { Select, type SelectGroup } from "./Select";
 import { AttachmentField } from "./AttachmentField";
@@ -253,6 +253,8 @@ export function TransactionDialog({ open, categories, categoryGroups, accounts, 
     setCategoryTransition("none");
     setCategoryChosen(Boolean(initialMovement));
     setRuleHint(null);
+    // U4: al abrir, quién aporta vuelve a ser alguien de ESTA casa.
+    setContributor((actual) => aportanteValido(houseMembers, actual));
     setAccountId(initialMovement?.accountId ?? accounts[0]?.id ?? "");
     setCardId(initialMovement?.cardId ?? cards[0]?.id ?? "");
     setCardCurrency(initialMovement?.currency ?? cards[0]?.currency ?? "PEN");
@@ -490,7 +492,7 @@ export function TransactionDialog({ open, categories, categoryGroups, accounts, 
       const minor = parseMoneyToMinor(amount, selectedCurrency);
       if (minor == null || minor <= 0) contributionErrors.amount = "Ingresa un monto mayor que cero.";
       if (!date) contributionErrors.date = "Elige una fecha.";
-      if (!contributor) contributionErrors.category = "Elige quién aporta.";
+      if (!contributor || aportanteValido(houseMembers, contributor) !== contributor) contributionErrors.category = "Elige quién aporta.";
       setErrors(contributionErrors);
       if (Object.keys(contributionErrors).length) { focusFirstInvalid(formRef.current); return; }
       const failure = onSubmitContribution!({ fromProfileId: contributor, amountMinor: minor!, date, note: description.trim() || undefined });
