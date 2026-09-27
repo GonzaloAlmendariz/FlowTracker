@@ -1247,7 +1247,7 @@ export class FlowStore {
     const doc = this.snapshot.document;
     const existing = doc.movements.find((m) => m.id === id);
     if (!existing) return false;
-    const res = validateMovement(input, doc, { movementId: id });
+    const res = validateMovement(input, doc, { movementId: id, preservedIds: idsQueUsa(existing) });
     if (!res.ok) return this.reject(res.errors[0]);
     /* Los campos que describen el HECHO, no el movimiento, sobreviven a la edición:
      * el formulario no los conoce y `{ ...input }` los borraba. Perder `paidBy`
@@ -2276,6 +2276,17 @@ export class FlowStore {
 }
 
 // ---- pure local helpers --------------------------------------------------------
+
+/** Las cuentas, tarjetas, categorías y fuentes que un movimiento ya usa: al
+ *  editarlo siguen valiendo aunque estén archivadas (U1). */
+function idsQueUsa(movement: Movement): Set<string> {
+  const ids = new Set<string>();
+  const m = movement as unknown as Record<string, unknown>;
+  for (const key of ["accountId", "cardId", "categoryId", "sourceId"]) if (typeof m[key] === "string") ids.add(m[key] as string);
+  if (movement.kind === "transfer") { ids.add(movement.from.id); ids.add(movement.to.id); }
+  if (movement.kind === "expense") for (const split of movement.splits ?? []) ids.add(split.categoryId);
+  return ids;
+}
 
 function tombstone<T extends { id: string; updatedAt: number; deletedAt?: number }>(list: T[], id: string): T[] {
   const t = now();

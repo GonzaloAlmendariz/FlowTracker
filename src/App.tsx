@@ -295,9 +295,11 @@ export default function App() {
     [sharedProfileForCategories, doc]
   );
   const categoryGroups = useMemo(() => displayCategoryGroups(doc), [doc]);
-  const accountOpts = useMemo<LedgerOption[]>(() => accountOptions(doc), [doc]);
+  const editingAccountId = editing?.accountId;
+  const editingCardId = editing?.cardId;
+  const accountOpts = useMemo<LedgerOption[]>(() => accountOptions(doc, { accountId: editingAccountId }), [doc, editingAccountId]);
   const instrumentOpts = useMemo(() => instrumentOptions(doc), [doc]);
-  const cardOpts = useMemo<LedgerOption[]>(() => cardOptions(doc), [doc]);
+  const cardOpts = useMemo<LedgerOption[]>(() => cardOptions(doc, { cardId: editingCardId }), [doc, editingCardId]);
   const startDayOfMonth = doc.preferences.startDayOfMonth ?? 1;
   const [monthKey, setMonthKey] = useState(() => financialMonthKeyOf(todayISO(), startDayOfMonth));
   /* Cada grupo contra su plan en el ciclo de HOY: lo leen el registro y

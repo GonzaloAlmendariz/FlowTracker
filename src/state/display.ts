@@ -336,6 +336,8 @@ export interface LedgerOption {
   name: string;
   emoji?: string;
   currency: string;
+  /** Sólo aparece al editar un movimiento que ya la usaba (U1). */
+  archived?: boolean;
 }
 // Instrument options come from the DOCUMENT, so a user-defined "Llave" appears in
 // every picker without a code change.
@@ -349,10 +351,24 @@ export const instrumentOptions = (doc: ProfileDocument): { value: string; label:
        de dominio se resuelve aquí; el diálogo sólo la usa. */
     .map((instrument) => ({ value: instrument.id, label: instrument.name, emoji: instrument.emoji, accountId: instrument.accountId }));
 
-export const accountOptions = (doc: ProfileDocument): LedgerOption[] =>
-  doc.accounts.filter(liveVisible).map((a) => ({ id: a.id, name: a.bankName ? `${a.name} · ${a.bankName}` : a.name, emoji: a.emoji, currency: a.currency }));
-export const cardOptions = (doc: ProfileDocument): LedgerOption[] =>
-  doc.creditCards.filter(liveVisible).flatMap((c) => cardCurrencies(c).map((currency) => ({ id: c.id, name: c.name, emoji: c.emoji, currency })));
+/* U1: al EDITAR, la cuenta o tarjeta del movimiento entra aunque esté
+   archivada o retirada, marcada. Sin ella el diálogo no la encontraba, caía a
+   la primera de la lista y guardar sin tocar nada movía el gasto de cuenta. */
+export const accountOptions = (doc: ProfileDocument, editando: { accountId?: string } = {}): LedgerOption[] =>
+  doc.accounts
+    .filter((a) => liveVisible(a) || a.id === editando.accountId)
+    .map((a) => {
+      const name = a.bankName ? `${a.name} · ${a.bankName}` : a.name;
+      return liveVisible(a)
+        ? { id: a.id, name, emoji: a.emoji, currency: a.currency }
+        : { id: a.id, name: `${name} (archivada)`, emoji: a.emoji, currency: a.currency, archived: true };
+    });
+export const cardOptions = (doc: ProfileDocument, editando: { cardId?: string } = {}): LedgerOption[] =>
+  doc.creditCards
+    .filter((c) => liveVisible(c) || c.id === editando.cardId)
+    .flatMap((c) => cardCurrencies(c).map((currency) => liveVisible(c)
+      ? { id: c.id, name: c.name, emoji: c.emoji, currency }
+      : { id: c.id, name: `${c.name} (retirada)`, emoji: c.emoji, currency, archived: true }));
 export interface MovementForm {
   description: string;
   amount: string; // raw user string
