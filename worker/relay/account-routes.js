@@ -8,9 +8,11 @@
  * 2. **Cambiar la contraseña cierra todas las sesiones.** Si alguien entró con
  *    la vieja, cambiarla tiene que echarlo; si no, cambiarla no sirve de nada
  *    justo cuando más falta hace.
- * 3. **El documento se guarda si es más nuevo que el guardado**, comparando el
- *    `updatedAt` del propio documento y no el reloj del servidor. Dos aparatos
- *    con relojes distintos son la norma, no la excepción.
+ * 3. **Un documento no pisa lo que no leyó.** El cliente sube encima de la
+ *    `baseRevision` que bajó; si alguien escribió en medio, no se escribe y
+ *    vuelve en `conflicts` para que el aparato funda y reintente (Y4). Un
+ *    cliente viejo sin revisión sólo escribe si su `updatedAt` no es más viejo
+ *    que el guardado (antes lo pisaba siempre).
  */
 
 import { allowedOrigins, emptyResponse, jsonResponse, readJson, bearerToken } from "./util.js";
@@ -283,6 +285,7 @@ async function subir(request, env, store) {
   if (body.registry && !registroValido(body.registry)) throw fallo(400, "invalid-registry", "La lista de perfiles llegó con una forma que no se entiende.");
 
   const guardados = [];
+  const conflictos = [];
   for (const entrada of body.documents) {
     if (typeof entrada?.profileId !== "string" || !entrada.profileId) throw fallo(400, "invalid-payload", "Un documento no dice de qué perfil es.");
     const texto = JSON.stringify(entrada.document ?? null);
@@ -298,11 +301,16 @@ async function subir(request, env, store) {
        de alguien a la fila de otra cuenta. */
     const propia = await store.documentOf(sesion.accountId, entrada.profileId);
     const dueno = propia ? sesion.accountId : (await store.shareOwnerOf(sesion.accountId, entrada.profileId)) ?? sesion.accountId;
-    const revision = await store.putDocument(dueno, entrada.profileId, texto, updatedAt, ahora());
-    guardados.push({ profileId: entrada.profileId, revision });
+    const base = entrada.baseRevision;
+    if (base != null && !(Number.isSafeInteger(base) && base >= 0)) throw fallo(400, "invalid-payload", "La revisión de un documento no se entiende.");
+    const revision = await store.putDocument(dueno, entrada.profileId, texto, updatedAt, ahora(), base ?? null);
+    /* Alguien escribió desde lo que este aparato leyó: no se pisa. El cliente
+       baja, funde y vuelve a subir con la revisión nueva (Y4). */
+    if (revision == null) conflictos.push({ profileId: entrada.profileId, revision: (await store.documentOf(dueno, entrada.profileId))?.revision ?? 0 });
+    else guardados.push({ profileId: entrada.profileId, revision });
   }
   if (body.registry) await store.putRegistry(sesion.accountId, JSON.stringify(body.registry), ahora());
-  return jsonResponse(request, env, { saved: guardados });
+  return jsonResponse(request, env, { saved: guardados, conflicts: conflictos });
 }
 
 const RESET_ESPERA_MS = 60_000;

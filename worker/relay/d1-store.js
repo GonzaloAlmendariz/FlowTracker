@@ -361,13 +361,30 @@ Object.assign(D1RelayStore.prototype, {
     return row ? { accountId: row.account_id } : null;
   },
 
-  async putDocument(accountId, profileId, payload, documentUpdatedAt, now) {
-    await this.db.prepare(`INSERT INTO account_documents (account_id, profile_id, payload, document_updated_at, revision, stored_at)
-      VALUES (?, ?, ?, ?, 1, ?)
-      ON CONFLICT(account_id, profile_id) DO UPDATE SET
-        payload = excluded.payload, document_updated_at = excluded.document_updated_at,
-        revision = account_documents.revision + 1, stored_at = excluded.stored_at`)
-      .bind(accountId, profileId, payload, documentUpdatedAt, now).run();
+  /* Escribe sólo si nadie escribió desde lo que el cliente leyó (Y4):
+     `baseRevision` numérica → CAS por revisión (0 = aún no existe);
+     sin ella (cliente viejo) → sólo si no es más viejo que lo guardado.
+     Devuelve la revisión nueva, o `null` si no se escribió. */
+  async putDocument(accountId, profileId, payload, documentUpdatedAt, now, baseRevision = null) {
+    let cambios;
+    if (baseRevision === 0) {
+      cambios = await this.db.prepare(`INSERT INTO account_documents (account_id, profile_id, payload, document_updated_at, revision, stored_at)
+        VALUES (?, ?, ?, ?, 1, ?) ON CONFLICT(account_id, profile_id) DO NOTHING`)
+        .bind(accountId, profileId, payload, documentUpdatedAt, now).run();
+    } else if (baseRevision != null) {
+      cambios = await this.db.prepare(`UPDATE account_documents SET payload = ?, document_updated_at = ?, revision = revision + 1, stored_at = ?
+        WHERE account_id = ? AND profile_id = ? AND revision = ?`)
+        .bind(payload, documentUpdatedAt, now, accountId, profileId, baseRevision).run();
+    } else {
+      cambios = await this.db.prepare(`INSERT INTO account_documents (account_id, profile_id, payload, document_updated_at, revision, stored_at)
+        VALUES (?, ?, ?, ?, 1, ?)
+        ON CONFLICT(account_id, profile_id) DO UPDATE SET
+          payload = excluded.payload, document_updated_at = excluded.document_updated_at,
+          revision = account_documents.revision + 1, stored_at = excluded.stored_at
+        WHERE excluded.document_updated_at >= account_documents.document_updated_at`)
+        .bind(accountId, profileId, payload, documentUpdatedAt, now).run();
+    }
+    if (Number(cambios.meta?.changes ?? 0) !== 1) return null;
     const row = await this.db.prepare("SELECT revision FROM account_documents WHERE account_id = ? AND profile_id = ?").bind(accountId, profileId).first();
     return row?.revision ?? 1;
   },

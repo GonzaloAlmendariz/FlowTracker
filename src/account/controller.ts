@@ -64,8 +64,13 @@ class AccountController {
      la app sincronizaba cada cuatro segundos sin que nadie tocara nada
      (Gonzalo: «el refresh de la data se hace casi cada segundo»). */
   private aplicandoRemoto = false;
-  /** Lo último que se subió, para no volver a subir lo mismo. */
+  /* Lo último que se subió, para no volver a subir lo mismo (Y4: por
+     documento, porque subirlos todos juntos pasaba de 1 MiB), y la revisión
+     que el servidor dijo tener de cada uno: se sube ENCIMA de esa, y si
+     alguien escribió en medio el servidor lo rechaza en vez de pisarlo. */
   private ultimaSubida = "";
+  private subidos = new Map<string, number>();
+  private revisiones = new Map<string, number>();
 
   subscribe = (listener: () => void): (() => void) => {
     this.listeners.add(listener);
@@ -124,6 +129,8 @@ class AccountController {
     }
     this.session = sesion;
     this.ultimaSubida = "";
+    this.subidos.clear();
+    this.revisiones.clear();
     saveSession(sesion);
     this.emit({ phase: "working", email: sesion.email, message: "Trayendo tus datos…" });
     this.escuchar();
@@ -378,17 +385,38 @@ class AccountController {
         this.aplicandoRemoto = false;
       }
 
-      // 2 · Subir lo que hay ahora, ya fundido — sólo si cambió desde la última vez.
+      // Lo que el servidor tiene y ya coincide con lo de aquí no hace falta subirlo.
+      for (const d of remoto.documents) {
+        this.revisiones.set(d.profileId, d.revision);
+        if (store.documentOf(d.profileId)?.meta.updatedAt === d.updatedAt) this.subidos.set(d.profileId, d.updatedAt);
+      }
+
+      /* 2 · Subir lo que hay ahora, ya fundido: un POST por documento que
+         cambió, encima de la revisión leída (Y4). */
       const registro: Registry = store.getSnapshot().registry;
       const documentos = registro.profiles
         .map((perfil) => ({ perfil, documento: store.documentOf(perfil.id) }))
         .filter((entrada): entrada is { perfil: typeof registro.profiles[number]; documento: ProfileDocument } => Boolean(entrada.documento))
         .map(({ perfil, documento }) => ({ profileId: perfil.id, document: translateSharedIn(documento, perfil, "casa"), updatedAt: documento.meta.updatedAt }));
-      const huella = JSON.stringify({ registro, documentos: documentos.map((d) => [d.profileId, d.updatedAt]) });
+      let pisaba = false;
+      for (const documento of documentos) {
+        if (this.subidos.get(documento.profileId) === documento.updatedAt) continue;
+        const respuesta = await pushRemote(sesion.token, { documents: [{ ...documento, baseRevision: this.revisiones.get(documento.profileId) ?? 0 }] });
+        for (const guardado of respuesta.saved) {
+          this.revisiones.set(guardado.profileId, guardado.revision);
+          this.subidos.set(guardado.profileId, documento.updatedAt);
+        }
+        if (respuesta.conflicts?.length) pisaba = true;
+      }
+      /* El registro va después de los documentos que nombra, y sólo si cambió. */
+      const huella = JSON.stringify(registro);
       if (huella !== this.ultimaSubida) {
-        await pushRemote(sesion.token, { registry: registro, documents: documentos });
+        await pushRemote(sesion.token, { registry: registro, documents: [] });
         this.ultimaSubida = huella;
       }
+      /* Otro aparato escribió en medio: no se pisó; la vuelta siguiente baja lo
+         suyo, lo funde con lo de aquí y lo sube encima. */
+      if (pisaba) this.otraVuelta = true;
 
       // El libro de este aparato es ahora de esta cuenta (ver `esDeOtraCuenta`).
       localStorage.setItem(CLAVE_DUENO, sesion.email.trim().toLowerCase());
