@@ -279,6 +279,24 @@ Object.assign(D1RelayStore.prototype, {
 
   /** Al cambiar la contraseña caen TODAS las sesiones: si alguien entró con la
    *  vieja, cambiarla tiene que echarlo. */
+  /* Borrar la cuenta y todo lo suyo. D1 aplica las claves foráneas (ON
+     DELETE CASCADE), pero se borra explícito igual: no depender de un PRAGMA
+     para algo que no se puede deshacer. */
+  async deleteAccount(accountId) {
+    const cuenta = await this.accountById(accountId);
+    await this.db.batch([
+      this.db.prepare("DELETE FROM account_sessions WHERE account_id = ?").bind(accountId),
+      this.db.prepare("DELETE FROM account_resets WHERE account_id = ?").bind(accountId),
+      this.db.prepare("DELETE FROM account_verifications WHERE account_id = ?").bind(accountId),
+      this.db.prepare("DELETE FROM account_documents WHERE account_id = ?").bind(accountId),
+      this.db.prepare("DELETE FROM account_registry WHERE account_id = ?").bind(accountId),
+      this.db.prepare("DELETE FROM account_profile_shares WHERE owner_account_id = ? OR member_account_id = ?").bind(accountId, accountId),
+      this.db.prepare("DELETE FROM account_invitations WHERE owner_account_id = ?").bind(accountId),
+      this.db.prepare("DELETE FROM account_attempts WHERE email = ?").bind(cuenta?.email ?? ""),
+      this.db.prepare("DELETE FROM accounts WHERE account_id = ?").bind(accountId)
+    ]);
+  },
+
   async deleteSessionsExcept(accountId, keepHash) {
     await this.db.prepare("DELETE FROM account_sessions WHERE account_id = ? AND token_hash <> ?").bind(accountId, keepHash).run();
   },

@@ -287,6 +287,23 @@ describe("cuentas sobre D1: verificar el correo e invitar a la casa", () => {
     expect((await pedir(store, get("/accounts/invitations", gonzalo))).body.invitations).toHaveLength(0);
   });
 
+  it("borrar la cuenta la quita con todo lo suyo, y nada de otros", async () => {
+    const binding = new SqliteD1TestBinding();
+    const store = new D1RelayStore(binding);
+    const gonzalo = await alta(store, "gonzalo@ejemplo.pe");
+    await alta(store, "renzo@ejemplo.pe");
+    await pedir(store, post("/accounts/data", { documents: [{ profileId: "casa", document: { profileId: "casa" }, updatedAt: 10 }], registry: { profiles: [] } }, gonzalo));
+    const renzoId = (await store.accountByEmail("renzo@ejemplo.pe")).accountId;
+
+    expect((await pedir(store, post("/accounts/me/delete", { password: "una-clave-larga" }, gonzalo))).status).toBe(200);
+
+    const cuenta = (tabla) => binding.database.prepare(`SELECT COUNT(*) AS n FROM ${tabla}`).get().n;
+    expect(cuenta("account_documents")).toBe(0);
+    expect(cuenta("account_registry")).toBe(0);
+    expect(await store.accountByEmail("gonzalo@ejemplo.pe")).toBeNull();
+    expect((await store.accountById(renzoId))?.email).toBe("renzo@ejemplo.pe");
+  });
+
   it("las cuentas que ya existían antes de la 0004 se dan por verificadas", async () => {
     const binding = new SqliteD1TestBinding(MIGRACIONES.slice(0, 3));
     binding.database.exec("INSERT INTO accounts (account_id, email, password_hash, password_salt, password_iterations, created_at, updated_at) VALUES ('a1', 'vieja@ejemplo.pe', 'h', 's', 210000, 5, 5)");

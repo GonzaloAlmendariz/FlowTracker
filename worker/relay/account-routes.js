@@ -535,6 +535,20 @@ async function cerrarOtrasSesiones(request, env, store) {
   return jsonResponse(request, env, { ok: true });
 }
 
+/** Borrar la cuenta: pide la contraseña actual (una sesión abierta en un
+ *  aparato prestado no debe bastar) y borra todo lo suyo del servidor. */
+async function borrarCuenta(request, env, store) {
+  const sesion = await sesionDe(request, store);
+  const body = await readJson(request);
+  const cuenta = await store.accountById(sesion.accountId);
+  if (!cuenta) throw fallo(401, "invalid-session", "La sesión venció o no es válida.");
+  if (typeof body.password !== "string" || !await passwordMatches(body.password, cuenta)) {
+    throw fallo(401, "invalid-credentials", "La contraseña no coincide.");
+  }
+  await store.deleteAccount(sesion.accountId);
+  return jsonResponse(request, env, { ok: true });
+}
+
 /** Las invitaciones que esta cuenta mandó y siguen vivas. El `id` es el
  *  hash guardado —no el código—: sirve para anularla, no para aceptarla. */
 async function misInvitaciones(request, env, store) {
@@ -585,6 +599,7 @@ export async function handleAccountRoute(request, env, store, parts) {
   if (m === "GET" && parts[1] === "me" && parts.length === 2) return await quienSoy(request, env, store);
   if (m === "GET" && parts[1] === "data" && parts.length === 2) return await bajar(request, env, store);
   if (m === "POST" && parts[1] === "data" && parts.length === 2) return await subir(request, env, store);
+  if (m === "POST" && parts[1] === "me" && parts[2] === "delete" && parts.length === 3) return await borrarCuenta(request, env, store);
   if (m === "GET" && parts[1] === "invitations" && parts.length === 2) return await misInvitaciones(request, env, store);
   if (m === "DELETE" && parts[1] === "invitations" && parts.length === 3) return await anularInvitacion(request, env, store, parts[2]);
   if (m === "DELETE" && parts[1] === "shares" && parts.length === 5 && parts[3] === "members") return await quitarMiembro(request, env, store, parts[2], parts[4]);

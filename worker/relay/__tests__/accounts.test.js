@@ -461,6 +461,34 @@ describe("cerrar las otras sesiones", () => {
   });
 });
 
+describe("borrar la cuenta", () => {
+  it("con la contraseña actual borra la cuenta y todo lo suyo", async () => {
+    const store = new MemoryRelayStore();
+    const { body } = await alta(store);
+    const auth = { Authorization: `Bearer ${body.token}` };
+    await handleSyncRequest(post("/accounts/data", { documents: [{ profileId: "p1", document: { profileId: "p1", movements: [] }, updatedAt: 10 }], registry: { activeProfileId: "p1" } }, auth), env, store);
+
+    const r = await handleSyncRequest(post("/accounts/me/delete", { password: "una-clave-larga" }, auth), env, store);
+
+    expect(r.status).toBe(200);
+    expect(await store.accountByEmail("gonzalo@ejemplo.pe")).toBeNull();
+    expect(store.docs().size).toBe(0);
+    expect(store.registros().size).toBe(0);
+    expect((await handleSyncRequest(pedir("/accounts/me", { headers: auth }), env, store)).status).toBe(401);
+    // Y el correo queda libre para una cuenta nueva.
+    const nueva = await handleSyncRequest(post("/accounts/register", { email: "gonzalo@ejemplo.pe", password: "otra-clave-larga" }), envDev, store);
+    expect((await nueva.json()).devCode).toBeTruthy();
+  });
+
+  it("sin la contraseña correcta no borra nada", async () => {
+    const store = new MemoryRelayStore();
+    const { body } = await alta(store);
+    const r = await handleSyncRequest(post("/accounts/me/delete", { password: "equivocada" }, { Authorization: `Bearer ${body.token}` }), env, store);
+    expect(r.status).toBe(401);
+    expect(await store.accountByEmail("gonzalo@ejemplo.pe")).not.toBeNull();
+  });
+});
+
 describe("cambiar la contraseña desde dentro", () => {
   const auth = (token) => ({ Authorization: `Bearer ${token}` });
 

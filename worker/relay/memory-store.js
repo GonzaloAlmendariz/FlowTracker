@@ -142,6 +142,20 @@ Object.assign(MemoryRelayStore.prototype, {
   async deleteSessionsExcept(accountId, keepHash) {
     for (const [hash, sesion] of this.sesiones()) if (sesion.accountId === accountId && hash !== keepHash) this.sesiones().delete(hash);
   },
+  /* Borrar la cuenta y todo lo suyo: lo que tiene, lo que comparte y lo que
+     le compartieron. Las casas de otros no se tocan; sólo deja de estar. */
+  async deleteAccount(accountId) {
+    const cuenta = this.cuentas().get(accountId);
+    this.cuentas().delete(accountId);
+    for (const [k, v] of this.sesiones()) if (v.accountId === accountId) this.sesiones().delete(k);
+    for (const [k, v] of this.reposiciones()) if (v.accountId === accountId) this.reposiciones().delete(k);
+    this.verificaciones().delete(accountId);
+    for (const k of [...this.docs().keys()]) if (k.startsWith(`${accountId}::`)) this.docs().delete(k);
+    this.registros().delete(accountId);
+    this._shares = this.comparticiones().filter((s) => s.ownerAccountId !== accountId && s.memberAccountId !== accountId);
+    for (const [k, v] of this.invitaciones()) if (v.ownerAccountId === accountId) this.invitaciones().delete(k);
+    if (cuenta) this.intentos().delete(cuenta.email);
+  },
   async deleteSessionsOf(accountId) {
     for (const [hash, s] of this.sesiones()) if (s.accountId === accountId) this.sesiones().delete(hash);
   },

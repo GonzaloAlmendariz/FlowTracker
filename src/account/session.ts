@@ -331,6 +331,10 @@ export const loginAccount = (email: string, password: string, remember = true) =
 
 export const logoutAccount = (token: string) => pedir<void>("/logout", { method: "POST" }, token);
 
+/** Borrar la cuenta y todo lo suyo del servidor. Pide la contraseña actual. */
+export const deleteAccount = (token: string, password: string) =>
+  pedir<{ ok: true }>("/me/delete", { method: "POST", body: JSON.stringify({ password }) }, token);
+
 export interface InvitacionPendiente { id: string; profileId: string; label: string; inviteeEmail: string | null; inviteeName: string | null; createdAt: number; expiresAt: number }
 
 /** Las invitaciones que mandaste y siguen vivas. */
