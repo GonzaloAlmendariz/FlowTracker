@@ -20,6 +20,7 @@
  */
 
 import { CollaborationSyncEngine, type RemoteCommit, type SyncReplicaPersistence, type SyncReplicaState } from "../../collaboration/syncEngine";
+import { motivoDeRechazo } from "../pushOutcome";
 import { CloudflareD1Transport } from "../../collaboration/cloudflareTransport";
 import { capabilityHashes, generateRelayCapabilities, type RelayCapabilities } from "../../collaboration/capabilities";
 import {
@@ -424,7 +425,10 @@ export class HouseholdSyncController {
         workspaceKey: async (keyVersion) => keyVersion === config.capabilities.currentKeyVersion ? config.workspaceKey : null
       }
     );
-    await engine.run();
+    /* Lo que el relay rechazó se dice como error: antes el libro dejaba de
+       subir y la pantalla seguía «al día» (Y1). */
+    const motivo = motivoDeRechazo(await engine.run());
+    if (motivo) throw new Error(motivo);
   }
 
   private async applyRemoteEvents(config: HouseholdSyncConfig, events: VerifiedWorkspaceEvent[]): Promise<boolean> {

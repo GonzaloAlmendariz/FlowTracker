@@ -13,6 +13,7 @@ import type { CollaborationDirectory, EncryptedWorkspaceEvent, VerifiedWorkspace
 import { CloudflareD1Transport, RelayHttpError } from "../../collaboration/cloudflareTransport";
 import type { RemoteCommit, SyncReplicaPersistence, SyncReplicaState } from "../../collaboration/syncEngine";
 import { CollaborationSyncEngine } from "../../collaboration/syncEngine";
+import { motivoDeRechazo } from "../pushOutcome";
 import type { Profile, ProfileDocument } from "../../data/model";
 import { mergeDocuments } from "../merge";
 import { store } from "../../state/useStore";
@@ -514,7 +515,10 @@ export class PersonalSyncController {
         workspaceKey: async (keyVersion) => keyVersion === config.capabilities.currentKeyVersion ? config.workspaceKey : null
       }
     );
-    await engine.run();
+    /* Lo que el relay rechazó se dice como error: antes el libro dejaba de
+       subir y la pantalla seguía «al día» (Y1). */
+    const motivo = motivoDeRechazo(await engine.run());
+    if (motivo) throw new Error(motivo);
   }
 
   private async applyRemoteEvents(

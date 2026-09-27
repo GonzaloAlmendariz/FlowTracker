@@ -67,7 +67,7 @@ class TestTransport implements SyncTransport {
   pages: PullResult[] = [];
 
   async provision() { return { capabilityEpoch: 1, currentKeyVersion: 1 }; }
-  async push(): Promise<PushResult> { this.actions.push("push"); return this.pushResult; }
+  async push(_events?: EncryptedWorkspaceEvent[]): Promise<PushResult> { this.actions.push("push"); return this.pushResult; }
   async pull(): Promise<PullResult> { this.actions.push("pull"); return this.pages.shift() ?? { events: [], nextCursor: 0, hasMore: false }; }
   async acknowledge(deviceId: string, cursor: number): Promise<void> { this.actions.push("ack"); this.acknowledgements.push({ deviceId, cursor }); }
   async rotate() { return { capabilityEpoch: 2, currentKeyVersion: 2 }; }
@@ -207,5 +207,33 @@ describe("collaboration sync engine", () => {
     await expect(Promise.all([first, second])).resolves.toHaveLength(2);
     expect(pull).toHaveBeenCalledTimes(1);
     expect(transport.acknowledgements).toHaveLength(1);
+  });
+});
+
+/* Y1 · El outbox se enviaba en tandas de 100 eventos sin mirar su peso: cinco
+ * eventos grandes (cada uno bajo el tope de 256 KiB del relay) ya pasan el
+ * tope de 1 MiB por pedido, el relay rechaza la tanda entera y el outbox no
+ * se vacía nunca. Cada pedido tiene que caber. */
+describe("tandas del outbox por peso", () => {
+  it("parte el envío para que ningún pedido pase de 1 MiB", async () => {
+    const { encrypted, keys, workspaceKey } = await fixtureEvent();
+    const grande = (i: number): EncryptedWorkspaceEvent => ({ ...encrypted, eventId: `event_grande_${String(i).padStart(10, "0")}`, ciphertext: "A".repeat(240 * 1024) });
+    const outbox = Array.from({ length: 9 }, (_, i) => grande(i));
+    const persistence = new TestPersistence(emptyState(outbox));
+    const tandas: EncryptedWorkspaceEvent[][] = [];
+    const transport = new TestTransport();
+    transport.push = async (batch: EncryptedWorkspaceEvent[]) => {
+      tandas.push(batch);
+      return { accepted: batch.map((e) => e.eventId), duplicates: [], rejected: [] };
+    };
+    const engine = new CollaborationSyncEngine(workspaceId, deviceId, transport, persistence, () => directory, {
+      signingKey: async () => keys.signingPublicKey,
+      workspaceKey: async () => workspaceKey
+    }, () => now);
+    const result = await engine.run();
+    expect(result.pushed).toBe(9);
+    expect(persistence.state.outbox).toEqual([]);
+    for (const tanda of tandas) expect(new TextEncoder().encode(JSON.stringify({ events: tanda })).byteLength).toBeLessThan(1024 * 1024);
+    expect(tandas.flat().map((e) => e.eventId)).toEqual(outbox.map((e) => e.eventId));
   });
 });
