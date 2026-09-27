@@ -116,7 +116,7 @@ Confianza de cada hallazgo:
 - **M6. Crecimiento sin límite [L].** El relay guarda un snapshot por edición para siempre; `pruneTombstones` nunca se llama; `acceptedEventIds` crece sin tope. ✅ parcial (Y11) `acceptedEventIds` se guarda acotado a `MAX_ACCEPTED_IDS` (1000) y los duplicados se reconocen por la cadena de cada aparato (`deviceSequence` ≤ head; en el head, mismo id — si no, bifurcación → cuarentena). **Decidido no cablear `pruneTombstones`:** con TTL de 90 días resucita registros en un aparato que no sincronizó en ese plazo; una tumba pesa ~300 B (10 000 borrados ≈ 3 MB), así que se prefiere la corrección. Pendiente fuera del cliente: el relay conserva cada snapshot para siempre (haría falta compactar por aparato tras el ack de todos).
 
 ### Bajo
-- `activeDeviceAt` confía en el `wallTime` que declara el firmante (hoy es código muerto).
+- `activeDeviceAt` confía en el `wallTime` que declara el firmante (hoy es código muerto). ◻ (F1) Revisado: ya no es código muerto (`eventLog.ts` ~123 lo usa para la autorización y la tolerancia de Y2), pero la mitad que confía en el reloj del firmante —`revokedAt`— NO es alcanzable: ningún camino de producción escribe `revokedAt` de un aparato (X3 borró `revocation.ts`, que nadie llamaba). No hay revocación que burlar. Cuando exista, el corte debe compararse con el `receivedAt` del relay (`RelayEvent`, `transport.ts`), no con el `wallTime` firmado.
 - `rawWorkspaceKey` se guarda en claro en el config del anfitrión. ✅ (Y12a) sellada con una llave no exportable (`keyAtRest.ts`); las configs viejas se migran al leerse.
 - Los códigos `casa1.`/`casa2.` no llevan huella verificable.
 - Cada «Poner al día» re-empuja un snapshot sin cambios. ✅ (Y12b) en la casa era un ping-pong entre los dos teléfonos: aplicar lo idéntico ya no escribe, y lo que llega no se reenvía como propio.
@@ -157,7 +157,7 @@ Confianza de cada hallazgo:
 
 ### Bajo
 - `adoptRegistry` cambia el documento activo sin vaciar el deshacer. ✅ (E1/E10)
-- El comentario de Dexie promete «más de 5 MB», pero sólo espeja lo que localStorage ya aceptó.
+- El comentario de Dexie promete «más de 5 MB», pero sólo espeja lo que localStorage ya aceptó. ✅ (F1) El comentario dice ahora lo que hace: sobrevive a un borrado de localStorage y repone al arrancar, pero NO levanta el tope — una escritura que choca con la cuota falla antes de llegar a Dexie, y el store lo avisa.
 - `reloadIfNewBuild` sólo protege los `role="dialog"`. ✅ (E11)
 - La guarda de rutas de la casa usa push en vez de replace, y atrapa el botón Atrás. ✅ (E11)
 - `reminders.ts`: ✅ (E11)
@@ -206,7 +206,7 @@ Confianza de cada hallazgo:
 - `pendingOfRule` (`readings.ts:112`) ignora `skippedDates` ✅ (D7/D10): una fecha omitida sigue sumando [E].
 - `averageMonthlyExpense` incluye `advanceFor` ✅ (D13/D14) y divide también entre el mes en curso y los meses sin gasto (2,775 en vez de 3,000) [E].
 - `loanBalance` cobra un mes de interés el primer día ✅ (D13/D14), y resta otra vez los pagos anteriores a `openingAsOf` [E/L].
-- Rendimiento con 5,000 movimientos [E]:
+- Rendimiento con 5,000 movimientos [E]: ✅ (U7a 91b7cb7, U7b f2696d1) la validación deja de ser cuadrática (ids en un Set, agregados perezosos), `monthlyCashLowPoints` recalcula sólo los días con cambios y `formatMoney` reutiliza el formateador (`formatoDe`).
   - `validateDocumentIntegrity` tarda 517 ms por ser O(n²), y corre en cada `mergeRemote` y cada deshacer;
   - `monthlyCashLowPoints` tarda 210 ms;
   - `formatMoney` crea un `Intl.NumberFormat` en cada llamada (23 µs frente a 0.5 µs).
