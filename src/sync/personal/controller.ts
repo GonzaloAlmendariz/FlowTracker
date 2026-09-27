@@ -18,7 +18,7 @@ import { conCerrojo, encolarEncadenado, posicionEnCadena } from "../chain";
 import { revisarEsquema } from "../schemaGate";
 import { openRecoveryVault, recoveryLookupId, sealRecoveryVault } from "../recovery";
 import { aplicarRestauracion, type InstantaneaRemota } from "./restore";
-import { marcaDeEncolado, vigilarVentana } from "./remoteWindow";
+import { marcaDeEncolado, vigilarVentana } from "../remoteWindow";
 import type { Profile, ProfileDocument } from "../../data/model";
 import { mergeDocuments } from "../merge";
 import { store } from "../../state/useStore";

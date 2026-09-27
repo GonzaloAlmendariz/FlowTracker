@@ -3,8 +3,8 @@
  * de «ya encolado» avanzaba hasta el «después», que incluía la edición. El
  * cambio nunca se subía (hasta la próxima edición). */
 import { describe, expect, it } from "vitest";
-import { FlowStore } from "../../../state/store";
-import { MemoryAdapter } from "../../../data/repository";
+import { FlowStore } from "../../state/store";
+import { MemoryAdapter } from "../../data/repository";
 import { marcaDeEncolado, vigilarVentana } from "../remoteWindow";
 
 const gasto = (amountMinor: number) => ({ kind: "expense", date: "2026-07-03", paymentMethod: "debit", accountId: "acc-bank", categoryId: "food", behavior: "flexible", amountMinor } as const);

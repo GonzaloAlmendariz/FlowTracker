@@ -48,3 +48,17 @@ describe("lo de la casa entra aunque la casa no esté abierta", () => {
     expect(store.getSnapshot().document.categories.some((c) => c.id === "cat-de-la-pareja")).toBe(true);
   });
 });
+
+/* Y12 · Eco: con la casa abierta, aplicar lo que ya se tenía subía el
+ * `updatedAt`, la casa lo reempujaba como nuevo, el otro teléfono hacía lo
+ * mismo, y así en cada vuelta: un ping-pong de snapshots idénticos. */
+describe("aplicar lo que ya se tiene no es un cambio", () => {
+  it("con la casa abierta, un documento idéntico no toca nada", async () => {
+    const { store, casa } = conCasa();
+    const igual = structuredClone(store.getSnapshot().document);
+    await new Promise((r) => setTimeout(r, 5));
+    const antes = store.getSnapshot().document.meta.updatedAt;
+    expect(aplicarALaCasa(store, casa, igual)).toBe("igual");
+    expect(store.getSnapshot().document.meta.updatedAt).toBe(antes);
+  });
+});

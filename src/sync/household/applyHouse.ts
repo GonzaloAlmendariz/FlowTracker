@@ -11,17 +11,25 @@ import { mergeDocuments } from "../merge";
 
 type StoreDeLaCasa = Pick<FlowStore, "getSnapshot" | "mergeRemote" | "adoptRemoteDocument" | "documentOf">;
 
-export function aplicarALaCasa(store: StoreDeLaCasa, casaId: string, entrante: ProfileDocument): "aplicado" {
+/* Y12: fundir lo que ya se tenía no es un cambio. Escribirlo igual subía el
+   `updatedAt`, la casa lo reempujaba como nuevo y el otro teléfono hacía lo
+   mismo: un ping-pong de snapshots idénticos en cada vuelta. */
+const sinMarca = (d: ProfileDocument) => JSON.stringify({ ...d, meta: null });
+
+export function aplicarALaCasa(store: StoreDeLaCasa, casaId: string, entrante: ProfileDocument): "aplicado" | "igual" {
   const remoto: ProfileDocument = { ...entrante, profileId: casaId };
   const falla = () => new Error(store.getSnapshot().notice?.message ?? "No se pudo aplicar un cambio de la casa.");
-  if (store.getSnapshot().document.profileId === casaId) {
-    if (!store.mergeRemote(remoto)) throw falla();
-    return "aplicado";
-  }
-  const guardada = store.documentOf(casaId);
+  const abierta = store.getSnapshot().document.profileId === casaId;
+  const guardada = abierta ? store.getSnapshot().document : store.documentOf(casaId);
   /* Sin la casa en este aparato no hay dónde escribir: se lanza para que el
      commit no avance el cursor y el cambio vuelva en la próxima vuelta. */
   if (!guardada) throw new Error("La casa no está en este aparato; se reintentará.");
-  if (!store.adoptRemoteDocument(casaId, mergeDocuments(guardada, remoto))) throw falla();
+  const fundida = mergeDocuments(guardada, remoto);
+  if (sinMarca(fundida) === sinMarca(guardada)) return "igual";
+  if (abierta) {
+    if (!store.mergeRemote(remoto)) throw falla();
+    return "aplicado";
+  }
+  if (!store.adoptRemoteDocument(casaId, fundida)) throw falla();
   return "aplicado";
 }
