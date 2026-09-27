@@ -25,6 +25,7 @@ import { conCerrojo, encolarEncadenado, posicionEnCadena } from "../chain";
 import { revisarEsquema } from "../schemaGate";
 import { aplicarALaCasa } from "./applyHouse";
 import { claveParaInvitar } from "./keyAtRest";
+import { marcaDeEncolado, vigilarVentana } from "../remoteWindow";
 import { CloudflareD1Transport } from "../../collaboration/cloudflareTransport";
 import { capabilityHashes, generateRelayCapabilities, type RelayCapabilities } from "../../collaboration/capabilities";
 import {
@@ -67,7 +68,11 @@ const emptyReplica = (workspaceId: string, deviceId: string) => ({
 });
 
 class HouseholdReplicaPersistence implements SyncReplicaPersistence {
-  constructor(private readonly applyRemote: (events: VerifiedWorkspaceEvent[]) => Promise<boolean>) {}
+  constructor(
+    private readonly applyRemote: (events: VerifiedWorkspaceEvent[]) => Promise<{ changed: boolean; limpio: boolean; hasta: number }>,
+    /** La marca del documento de la CASA (no del perfil abierto). */
+    private readonly marcaDeLaCasa: () => number
+  ) {}
 
   async load(workspaceId: string): Promise<SyncReplicaState> {
     const record = await loadHouseholdReplica(workspaceId);
@@ -85,10 +90,19 @@ class HouseholdReplicaPersistence implements SyncReplicaPersistence {
   async commitRemote(commit: RemoteCommit): Promise<void> {
     const before = await loadHouseholdReplica(commit.workspaceId);
     if (!before || before.cursor !== commit.expectedCursor) throw new Error("La réplica de la casa cambió durante la sincronización.");
-    await this.applyRemote(commit.accepted);
+    const huboCambioSinEncolar = this.marcaDeLaCasa() > before.lastQueuedUpdatedAt;
+    const applied = await this.applyRemote(commit.accepted);
     await updateHouseholdReplica(commit.workspaceId, (record) => {
       if (record.cursor !== commit.expectedCursor) throw new Error("La réplica de la casa cambió durante la sincronización.");
-      return { ...record, cursor: commit.cursor, checkpoint: commit.checkpoint, retry: commit.retry };
+      /* Y12: lo que llegó de la pareja no se reenvía como si fuera propio
+         (eco), salvo que alguien haya editado en medio (Y10). */
+      return {
+        ...record,
+        cursor: commit.cursor,
+        checkpoint: commit.checkpoint,
+        retry: commit.retry,
+        lastQueuedUpdatedAt: marcaDeEncolado(record.lastQueuedUpdatedAt, { ...applied, huboCambioSinEncolar })
+      };
     });
   }
 }
@@ -429,7 +443,10 @@ export class HouseholdSyncController {
       publicKeys.set(deviceId, imported);
       return imported;
     };
-    const persistence = new HouseholdReplicaPersistence((events) => this.applyRemoteEvents(config, events));
+    const persistence = new HouseholdReplicaPersistence(
+      (events) => this.applyRemoteEvents(config, events),
+      () => store.documentOf(config.sharedProfileId)?.meta.updatedAt ?? 0
+    );
     const engine = new CollaborationSyncEngine(
       config.capabilities.workspaceId,
       config.deviceId,
@@ -447,8 +464,9 @@ export class HouseholdSyncController {
     if (motivo) throw new Error(motivo);
   }
 
-  private async applyRemoteEvents(config: HouseholdSyncConfig, events: VerifiedWorkspaceEvent[]): Promise<boolean> {
+  private async applyRemoteEvents(config: HouseholdSyncConfig, events: VerifiedWorkspaceEvent[]): Promise<{ changed: boolean; limpio: boolean; hasta: number }> {
     let changed = false;
+    const ventana = vigilarVentana(() => store.documentOf(config.sharedProfileId)?.meta.updatedAt ?? 0);
     /* El esquema (zod) llega con el primer lote remoto, no con la app: validar lo
        que viene de otro aparato es su único uso aquí. */
     const { isValidDocumentShape } = await import("../../data/schema");
@@ -464,10 +482,12 @@ export class HouseholdSyncController {
       const traducido = toLocalProfiles(payload.document as ProfileDocument, config.personMap, miembrosLocales);
       /* Aunque la casa no sea el perfil abierto: saltarlo perdía el cambio,
          porque el cursor avanzaba igual (Y5). */
-      aplicarALaCasa(store, config.sharedProfileId, traducido);
-      changed = true;
+      ventana.antes();
+      const resultado = aplicarALaCasa(store, config.sharedProfileId, traducido);
+      ventana.despues();
+      if (resultado === "aplicado") changed = true;
     }
-    return changed;
+    return { changed, ...ventana.cerrar() };
   }
 }
 
