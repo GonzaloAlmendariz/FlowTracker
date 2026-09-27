@@ -39,7 +39,15 @@ export function Root() {
      toma el relevo con la pantalla de contraseña nueva. */
   useEffect(() => {
     if (anonimo) return;
-    const revisar = () => { if (takeResetToken()) void account.logout(); };
+    const revisar = () => {
+      if (!takeResetToken()) return;
+      /* Cerrar sesión ahora borra lo local; con cambios sin subir no se pierde
+         nada en silencio: se avisa y el enlace sigue sirviendo después. */
+      void account.logout().catch(() => publishAviso({
+        message: "Tienes cambios sin subir a tu cuenta. Conéctate, espera a que suban y vuelve a abrir el enlace del correo.",
+        tone: "error"
+      }));
+    };
     revisar();
     window.addEventListener(RESET_EVENT, revisar);
     return () => window.removeEventListener(RESET_EVENT, revisar);

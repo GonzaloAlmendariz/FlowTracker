@@ -17,6 +17,7 @@ import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { store } from "../state/useStore";
 import { SectionHeading } from "../components/ProductPrimitives";
 import { account } from "./controller";
+import { CambiosSinSubir } from "./localWipe";
 import { mensajeParaLaPersona, type InvitacionPendiente } from "./session";
 
 export function AccountSettings() {
@@ -29,6 +30,17 @@ export function AccountSettings() {
   const [ocupado, setOcupado] = useState(false);
   /* Quitar a alguien o salir se confirma en un segundo toque: no se deshace. */
   const [confirmando, setConfirmando] = useState<string | null>(null);
+  /* Cerrar sesión borra lo de esta cuenta en este aparato; si quedaron
+     cambios sin subir, se pregunta antes de perderlos. */
+  const [sinSubir, setSinSubir] = useState(false);
+  const cerrarSesion = (force = false) => void hacer(async () => {
+    try {
+      await account.logout({ force });
+    } catch (causa) {
+      if (causa instanceof CambiosSinSubir) { setSinSubir(true); return; }
+      throw causa;
+    }
+  });
   const [borrando, setBorrando] = useState(false);
   const [claveBorrar, setClaveBorrar] = useState("");
   const [invitaciones, setInvitaciones] = useState<InvitacionPendiente[]>([]);
@@ -63,6 +75,7 @@ export function AccountSettings() {
       <p className="account-note">
         Tus perfiles se guardan en tu cuenta, así que entran contigo desde cualquier navegador.
         Este servidor puede leerlos: es lo que permite devolverte el acceso si olvidas la contraseña.
+        Al cerrar sesión se borran de este aparato; siguen en tu cuenta y vuelven al entrar.
       </p>
       {estado.message && <p className={estado.phase === "error" ? "form-error" : "account-note"} role={estado.phase === "error" ? "alert" : undefined}>{estado.message}</p>}
 
@@ -88,7 +101,7 @@ export function AccountSettings() {
             await account.revokeOtherSessions();
             setAviso("Listo: las sesiones abiertas en otros aparatos se cerraron. Ésta sigue abierta.");
           })}>Cerrar las otras sesiones</button>
-          <button className="button-secondary" type="button" disabled={ocupado} onClick={() => void hacer(() => account.logout())}>Cerrar sesión</button>
+          <button className="button-secondary" type="button" disabled={ocupado} onClick={() => cerrarSesion()}>Cerrar sesión</button>
         </div>
       )}
 
@@ -164,6 +177,16 @@ export function AccountSettings() {
               </li>
             ))}
           </ul>
+        </div>
+      )}
+
+      {sinSubir && (
+        <div className="account-form" role="alert">
+          <p className="form-error">Hay cambios que todavía no subieron a tu cuenta (sin conexión o con un problema). Si cierras sesión ahora, se pierden en este aparato.</p>
+          <div className="panel-actions">
+            <button className="button-secondary" type="button" disabled={ocupado} onClick={() => { setSinSubir(false); void hacer(() => account.syncNow()); }}>Intentar subirlos</button>
+            <button className="button-secondary" type="button" disabled={ocupado} onClick={() => cerrarSesion(true)}>Cerrar sesión y borrarlos</button>
+          </div>
         </div>
       )}
 
