@@ -274,6 +274,21 @@ export class FlowStore {
     return true;
   }
 
+  /* Un acto que vive en DOS libros (ADR-0009) se escribe como una sola
+     transacción: el libro ajeno primero y el activo al final, para que si el
+     activo falla se pueda devolver el ajeno —mejor ningún libro que medio acto—,
+     y con el ajeno como acompañante del deshacer, para que ⌘Z devuelva los dos.
+     Sin libro ajeno (vive en otro aparato) es una escritura normal. Era el mismo
+     bloque copiado en cinco escritores (X1). */
+  private commitAct(activeNext: ProfileDocument, other: { next: ProfileDocument; base: ProfileDocument } | undefined, at: number): boolean {
+    if (!other) return this.commit(activeNext);
+    const write = this.repo.saveProfile({ ...other.next, meta: { updatedAt: at, schemaVersion: SCHEMA_VERSION } });
+    if (!write.ok) return this.reportWriteFailure(write);
+    const committed = this.commit(activeNext, { undoCompanion: other.base });
+    if (!committed) this.repo.saveProfile(other.base);
+    return committed;
+  }
+
   private setNotice(notice: StoreNotice | null) {
     this.snapshot = { ...this.snapshot, notice };
     this.emit();
@@ -666,22 +681,9 @@ export class FlowStore {
       ? { ...payerBase, movements: [stamp(privateLeg), ...payerBase.movements] }
       : undefined;
 
-    // Commit the active book last, so a failure there can still undo the other one.
-    if (active.profileId === payerProfileId) {
-      const write = this.repo.saveProfile({ ...sharedDocument, meta: { updatedAt: t, schemaVersion: SCHEMA_VERSION } });
-      if (!write.ok) return this.reportWriteFailure(write);
-      const committed = privateDocument ? this.commit(privateDocument, { undoCompanion: target }) : true;
-      if (!committed) this.repo.saveProfile(target);
-      return committed;
-    }
-    if (privateDocument) {
-      const write = this.repo.saveProfile({ ...privateDocument, meta: { updatedAt: t, schemaVersion: SCHEMA_VERSION } });
-      if (!write.ok) return this.reportWriteFailure(write);
-      const committed = this.commit(sharedDocument, { undoCompanion: payerBase ?? undefined });
-      if (!committed && payerBase) this.repo.saveProfile(payerBase);
-      return committed;
-    }
-    return this.commit(sharedDocument);
+    // Paying from the open book, `payerBase` IS it, so the private leg always exists.
+    if (active.profileId === payerProfileId) return this.commitAct(privateDocument!, { next: sharedDocument, base: target }, t);
+    return this.commitAct(sharedDocument, privateDocument && payerBase ? { next: privateDocument, base: payerBase } : undefined, t);
   }
 
   /** Turn an income of the house into what it actually was: somebody's contribution.
@@ -1028,22 +1030,8 @@ export class FlowStore {
       ? { ...privateBase, categories: privateCategories ?? privateBase.categories, categoryGroups: privateGroups ?? privateBase.categoryGroups, movements: [stamp(privateLeg), ...privateBase.movements] }
       : undefined;
 
-    // Commit the active book last, so a failure there can still undo the other one.
-    if (active.profileId === input.payerProfileId) {
-      const write = this.repo.saveProfile({ ...sharedDocument, meta: { updatedAt: t, schemaVersion: SCHEMA_VERSION } });
-      if (!write.ok) return this.reportWriteFailure(write);
-      const committed = privateDocument ? this.commit(privateDocument, { undoCompanion: sharedBase }) : true;
-      if (!committed) this.repo.saveProfile(sharedBase);
-      return committed;
-    }
-    if (privateDocument) {
-      const write = this.repo.saveProfile({ ...privateDocument, meta: { updatedAt: t, schemaVersion: SCHEMA_VERSION } });
-      if (!write.ok) return this.reportWriteFailure(write);
-      const committed = this.commit(sharedDocument, { undoCompanion: privateBase ?? undefined });
-      if (!committed && privateBase) this.repo.saveProfile(privateBase);
-      return committed;
-    }
-    return this.commit(sharedDocument);
+    if (active.profileId === input.payerProfileId) return this.commitAct(privateDocument!, { next: sharedDocument, base: sharedBase }, t);
+    return this.commitAct(sharedDocument, privateDocument && privateBase ? { next: privateDocument, base: privateBase } : undefined, t);
   }
 
   /* Declarar que unas cuotas de apertura son de la casa.
@@ -1134,18 +1122,8 @@ export class FlowStore {
       })
     };
 
-    if (active.profileId === input.payerProfileId) {
-      const write = this.repo.saveProfile({ ...sharedDocument, meta: { updatedAt: t, schemaVersion: SCHEMA_VERSION } });
-      if (!write.ok) return this.reportWriteFailure(write);
-      const committed = this.commit(privateDocument, { undoCompanion: sharedBase });
-      if (!committed) this.repo.saveProfile(sharedBase);
-      return committed;
-    }
-    const write = this.repo.saveProfile({ ...privateDocument, meta: { updatedAt: t, schemaVersion: SCHEMA_VERSION } });
-    if (!write.ok) return this.reportWriteFailure(write);
-    const committed = this.commit(sharedDocument, { undoCompanion: privateBase });
-    if (!committed) this.repo.saveProfile(privateBase);
-    return committed;
+    if (active.profileId === input.payerProfileId) return this.commitAct(privateDocument, { next: sharedDocument, base: sharedBase }, t);
+    return this.commitAct(sharedDocument, { next: privateDocument, base: privateBase }, t);
   }
 
   // ADR-0005 case 4, "liquidación": «una transferencia común que reduce la posición
@@ -1226,21 +1204,8 @@ export class FlowStore {
       ? { ...privateBase, movements: [stamp(privateLeg), ...privateBase.movements] }
       : undefined;
 
-    if (active.profileId === input.memberProfileId) {
-      const write = this.repo.saveProfile({ ...sharedDocument, meta: { updatedAt: t, schemaVersion: SCHEMA_VERSION } });
-      if (!write.ok) return this.reportWriteFailure(write);
-      const committed = privateDocument ? this.commit(privateDocument, { undoCompanion: sharedBase }) : true;
-      if (!committed) this.repo.saveProfile(sharedBase);
-      return committed;
-    }
-    if (privateDocument) {
-      const write = this.repo.saveProfile({ ...privateDocument, meta: { updatedAt: t, schemaVersion: SCHEMA_VERSION } });
-      if (!write.ok) return this.reportWriteFailure(write);
-      const committed = this.commit(sharedDocument, { undoCompanion: privateBase ?? undefined });
-      if (!committed && privateBase) this.repo.saveProfile(privateBase);
-      return committed;
-    }
-    return this.commit(sharedDocument);
+    if (active.profileId === input.memberProfileId) return this.commitAct(privateDocument!, { next: sharedDocument, base: sharedBase }, t);
+    return this.commitAct(sharedDocument, privateDocument && privateBase ? { next: privateDocument, base: privateBase } : undefined, t);
   }
 
   editMovement(id: string, input: MovementInput): boolean {
@@ -1511,18 +1476,8 @@ export class FlowStore {
     // La pierna del otro libro: la del miembro que adelantó, o la de la casa.
     const otherId = this.linkedProfileIdFor(doc, linkId);
     const other = otherId ? this.repo.loadProfile(otherId) : undefined;
-    if (other && other.movements.some((movement) => movement.linkId === linkId && movement.deletedAt == null)) {
-      const write = this.repo.saveProfile({ ...other, movements: drop(other.movements), meta: { updatedAt: t, schemaVersion: SCHEMA_VERSION } });
-      if (!write.ok) return this.reportWriteFailure(write);
-      // Deshacer tiene que devolver los dos libros, o el acto vuelve a medias.
-      const committed = this.commit({ ...doc, movements: drop(doc.movements) }, { undoCompanion: other });
-      // Si la propia falla tras haber escrito la ajena, se revierte la ajena: mejor
-      // ninguna borrada que media.
-      if (!committed) this.repo.saveProfile(other);
-      else this.broadcast(other.profileId, t);
-      return committed;
-    }
-    return this.commit({ ...doc, movements: drop(doc.movements) });
+    const conPierna = other && other.movements.some((movement) => movement.linkId === linkId && movement.deletedAt == null);
+    return this.commitAct({ ...doc, movements: drop(doc.movements) }, conPierna && other ? { next: { ...other, movements: drop(other.movements) }, base: other } : undefined, t);
   }
 
   /** El perfil al otro lado de un `linkId`: la casa nombra al miembro en la pierna de
