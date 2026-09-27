@@ -143,6 +143,7 @@ export const VISUAL_KIT_CATALOG: readonly VisualKitEntry[] = [
   { id: "confirmation", label: "Confirmación destructiva", family: "Estados y feedback", kind: "compuesto", source: "InlineDeleteConfirmation.tsx", specimen: "feedback", appUse: "movimientos, categorías y metas" },
   { id: "toast", label: "Toast", family: "Estados y feedback", kind: "sistema", source: "FeedbackPrimitives.tsx · ToastNotice", specimen: "feedback", appUse: "confirmaciones globales" },
   { id: "banner", label: "Banner de estado", family: "Estados y feedback", kind: "sistema", source: "FeedbackPrimitives.tsx · StatusBanner", specimen: "feedback", appUse: "offline, error y almacenamiento" },
+  { id: "route-crash", label: "Fallo de una sección", family: "Estados y feedback", kind: "sistema", source: "ErrorBoundary.tsx · ErrorBoundary (alcance ruta)", specimen: "feedback", appUse: "cada ruta: el fallo se queda en su pantalla" },
   { id: "chart-loading", label: "Carga de gráfico", family: "Estados y feedback", kind: "sistema", source: "FeedbackPrimitives.tsx · ChartLoading", specimen: "feedback", appUse: "Análisis · instrumentos diferidos" },
 
   { id: "page-intro", label: "Cabecera de ruta", family: "Superficies de producto", kind: "sistema", source: "ProductPrimitives.tsx · PageIntro", specimen: "product-primitives", appUse: "todas las rutas" },
