@@ -124,6 +124,45 @@ export class FlowStore {
     };
     this.channel = makeChannel();
     if (this.channel) this.channel.onmessage = (e) => this.onRemoteChange(e.data);
+    /* Otra pestaña puede haber escrito el registro después de que ésta lo
+       cargó: guardar el nuestro tal cual dejaba huérfano el perfil que la otra
+       acababa de crear (E4). Se conservan los perfiles del disco que esta
+       pestaña nunca conoció; los que conocía y quitó siguen quitados. Y toda
+       escritura se avisa a las demás pestañas. */
+    const guardarRegistro = this.repo.saveRegistry.bind(this.repo);
+    this.repo.saveRegistry = (registry: Registry) => {
+      const conocidos = new Set(this.snapshot.registry.profiles.map((p) => p.id));
+      const nuevos = new Set(registry.profiles.map((p) => p.id));
+      const ajenos = (this.repo.loadRegistry()?.profiles ?? []).filter((p) => !conocidos.has(p.id) && !nuevos.has(p.id));
+      const result = guardarRegistro(ajenos.length ? { ...registry, profiles: [...registry.profiles, ...ajenos] } : registry);
+      if (result.ok) this.broadcastRegistry();
+      return result;
+    };
+    const guardarPerfil = this.repo.saveProfile.bind(this.repo);
+    this.repo.saveProfile = (document: ProfileDocument) => {
+      const result = guardarPerfil(document);
+      if (result.ok && document.profileId !== this.snapshot.document.profileId) this.broadcast(document.profileId, document.meta.updatedAt);
+      return result;
+    };
+  }
+
+  /* Si otra pestaña escribió ESTE libro después de que ésta lo cargó, lo
+     que se va a guardar se funde con lo del disco (registro a registro, por
+     fecha) en vez de pisarlo: lo nuevo de aquí gana por ser más reciente, y
+     lo que la otra escribió entra (E4). */
+  private fundirConDisco(document: ProfileDocument): ProfileDocument {
+    if (document.profileId !== this.snapshot.document.profileId) return document;
+    const disco = this.repo.loadProfile(document.profileId);
+    if (!disco || disco.meta.updatedAt <= this.snapshot.document.meta.updatedAt) return document;
+    return mergeDocuments(document, disco);
+  }
+
+  private broadcastRegistry() {
+    try {
+      this.channel?.postMessage({ registry: true });
+    } catch {
+      /* channel closed; ignore */
+    }
   }
 
   /* Un libro personal guarda el NOMBRE de la categoría de la casa en cada
@@ -163,8 +202,17 @@ export class FlowStore {
   }
 
   // Another tab wrote the active profile: reload from storage if it's newer.
-  private onRemoteChange(data: { profileId: string; updatedAt: number }) {
-    if (!data || data.profileId !== this.snapshot.document.profileId) return;
+  private onRemoteChange(data: { profileId?: string; updatedAt?: number; registry?: boolean }) {
+    if (data?.registry) {
+      // Otra pestaña cambió el registro: se relee (perfiles nuevos, nombres, fotos).
+      const registry = this.repo.loadRegistry();
+      if (registry && registry.activeProfileId === this.snapshot.registry.activeProfileId) {
+        this.snapshot = { ...this.snapshot, registry };
+        this.emit();
+      }
+      return;
+    }
+    if (!data || data.profileId !== this.snapshot.document.profileId || data.updatedAt == null) return;
     if (data.updatedAt <= this.snapshot.document.meta.updatedAt) return;
     const doc = this.repo.loadProfile(data.profileId);
     if (!doc) return;
@@ -191,7 +239,7 @@ export class FlowStore {
 
   private commit(document: ProfileDocument, opts: CommitOpts = {}): boolean {
     const registry = opts.registry ?? this.snapshot.registry;
-    const stamped: ProfileDocument = { ...document, meta: { updatedAt: now(), schemaVersion: SCHEMA_VERSION } };
+    const stamped: ProfileDocument = { ...this.fundirConDisco(document), meta: { updatedAt: now(), schemaVersion: SCHEMA_VERSION } };
     const write = this.repo.saveProfile(stamped);
     if (!write.ok) return this.reportWriteFailure(write);
 
@@ -434,7 +482,7 @@ export class FlowStore {
     /* No se repone la foto: se escribe el cambio inverso con marcas de ahora,
        para que la sincronización no lo revierta (E2, ver `invertirHacia`). */
     const t = now();
-    const prev = invertirHacia(this.snapshot.document, foto, t);
+    const prev = this.fundirConDisco(invertirHacia(this.snapshot.document, foto, t));
     const fotoCompanera = this.undoCompanions.at(-1);
     const actualCompanero = fotoCompanera ? this.repo.loadProfile(fotoCompanera.profileId) : null;
     const companion = fotoCompanera ? invertirHacia(actualCompanero ?? fotoCompanera, fotoCompanera, t) : undefined;

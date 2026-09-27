@@ -134,7 +134,7 @@ Confianza de cada hallazgo:
 - **A5. Entrar con otra cuenta sube el libro local a esa cuenta [L].** ✅ arreglado en E3 (`git log --grep E3:`): cerrar sesión borra lo local (decisión de Gonzalo). Es el mismo fallo que §2 M4.
 
 ### Medio-alto
-- **A6. Varias pestañas pierden escrituras [E].**
+- **A6. Varias pestañas pierden escrituras [E].** ✅ (E4)
   - Las piernas de la casa escritas por `saveProfile` no se transmiten, así que otra pestaña con la casa abierta las borra al guardar.
   - `saveRegistry` pisa el registro y deja huérfano un perfil recién creado.
   - `onRemoteChange` compara por marca de tiempo y no recarga el registro.
