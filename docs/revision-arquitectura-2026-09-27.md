@@ -226,7 +226,7 @@ Confianza de cada hallazgo:
 ### Alto
 - **Editar un movimiento de una cuenta archivada o una tarjeta retirada lo cambia de cuenta [L]** (`TransactionDialog.tsx:153-154` cae a `accounts[0]` o `cards[0]`). ✅ (U1) Dos mitades: el diálogo no tenía la opción (`accountOptions`/`cardOptions` ahora incluyen la del movimiento editado, marcada «(archivada)»/«(retirada)») y el store tampoco dejaba guardarla (`validateMovement` con `preservedIds`: lo que el movimiento ya usaba sigue valiendo; cambiar a otro archivado, no).
 - **Movimientos de una categoría archivada se muestran con otra [L]** (`TransactionList.tsx:103` usa `categories.at(-1)!`). ✅ (U2) `categoriaDeLaFila` (display.ts): si la categoría no está entre las vigentes, la fila usa su propio nombre (`DisplayTx.categoryName`, resuelto con todas) y aspecto neutro; nunca la última de la lista.
-- **El diálogo de edición se abre detrás de la hoja lateral [L].** Tienen el mismo `z-index` y la hoja está portada después. Escape cierra la capa de abajo. No se verificó en navegador.
+- **El diálogo de edición se abre detrás de la hoja lateral [L].** Tienen el mismo `z-index` y la hoja está portada después. Escape cierra la capa de abajo. No se verificó en navegador. ✅ (U3) `--kit-layer-sheet: 85` (debajo del diálogo, el selector y la paleta) y la hoja ignora Escape/Tab que vienen de otra capa `[role=dialog]`. Reproducido y verificado en navegador: `npm run qa:capas` (rojo antes: el clic caía en la hoja y Escape no cerraba el diálogo); `qa:behavior` 91/91.
 - **Rendimiento [E].** `AccountsView` recalcula `accountActivityViews` (~80 ms con 4k movimientos) y otros selectores en cada tecla del formulario «Nueva cuenta».
 
 ### Medio
