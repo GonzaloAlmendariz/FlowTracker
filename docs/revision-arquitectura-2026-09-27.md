@@ -244,7 +244,7 @@ Confianza de cada hallazgo:
 - `guidancePercent` re-parsea texto ya formateado. ✅ (U8.7) Hoy no fallaba (el texto es un entero de plantilla), pero dependía del formato: `GuidanceItem.percent` lleva el número desde `guidance()` y la barra lo usa.
 - Las filas de reparto usan `key={index}`. ✅ (U8.8) `filaDeReparto` da a cada fila un id estable (`key={row.key}`); el id no llega a los datos (`buildMovementInput` copia campo a campo).
 - Un clic en el fondo cierra el diálogo sin confirmar. ✅ (U8.9) Con algo escrito (`hayAlgoEscrito`), el fondo pregunta «¿Descartar lo escrito?» (Conservar / Descartar); sin nada escrito, cierra como antes. `npm run qa:descartar`; `qa:behavior` 91/91.
-- El simulador acepta montos negativos.
+- El simulador acepta montos negativos. ✅ (U8.10) `montoSimulado` (money.ts): un monto ≤ 0 o ilegible no simula nada; lo usa «Simular un gasto». (`whatIfOutlook` ya los rechazaba.)
 - Código muerto: `PaydayOutlook.tsx` (CLAUDE.md todavía lo describe) y `FlowSculpture`.
 
 ---

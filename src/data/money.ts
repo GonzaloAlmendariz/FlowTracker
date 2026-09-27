@@ -171,3 +171,10 @@ export const factOr = <T,>(exists: boolean, figure: T): T | string => exists ? f
 /** El símbolo que acompaña a un campo de monto: «S/», «$» o el código. */
 export const simboloDeMoneda = (currency: string): string =>
   currency === "PEN" ? "S/" : currency === "USD" ? "$" : currency;
+
+/* U8.10: un gasto simulado es positivo o no es nada. «-50» se leía −S/ 50, lo
+   disponible subía y la respuesta decía «Cabe» con más de lo que hay. */
+export const montoSimulado = (raw: string, currency: string): number => {
+  const minor = parseMoneyToMinor(raw, currency);
+  return minor != null && minor > 0 ? minor : 0;
+};
