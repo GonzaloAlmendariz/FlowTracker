@@ -19,6 +19,7 @@ import { revisarEsquema } from "../schemaGate";
 import { openRecoveryVault, recoveryLookupId, sealRecoveryVault } from "../recovery";
 import { aplicarRestauracion, type InstantaneaRemota } from "./restore";
 import { marcaDeEncolado, vigilarVentana } from "../remoteWindow";
+import { perfilParaEmparejar } from "./pairTarget";
 import type { Profile, ProfileDocument } from "../../data/model";
 import { mergeDocuments } from "../merge";
 import { store } from "../../state/useStore";
@@ -459,11 +460,19 @@ export class PersonalSyncController {
     const relayUrl = safeRelayUrl(bundle.relayUrl);
     const workspaceKey = await importWorkspaceKey(base64UrlToBytes(bundle.rawWorkspaceKey));
     const signingPrivateKey = await importSigningPrivateKey(bundle.signingPrivateJwk);
+    /* Y12: el libro no pisa en silencio lo que el teléfono ya tenía. Re-abrir
+       el mismo enlace sigue en el perfil que ya lo recibió. */
+    const previa = await loadPersonalConfig();
+    const localProfileId = previa?.capabilities.workspaceId === bundle.capabilities.workspaceId && previa.localProfileId
+      ? previa.localProfileId
+      : perfilParaEmparejar(store, bundle.profileName);
+    if (store.getSnapshot().document.profileId !== localProfileId) store.switchProfile(localProfileId);
     const config: PersonalSyncConfig = {
       id: "active",
       protocol: 1,
       relayUrl,
       logicalProfileId: bundle.logicalProfileId,
+      localProfileId,
       profileName: bundle.profileName,
       personId: bundle.personId,
       deviceId: bundle.phoneDeviceId,
@@ -499,6 +508,12 @@ export class PersonalSyncController {
     }
     let replica = await loadPersonalReplica(config.capabilities.workspaceId);
     if (!replica) throw new Error("No existe la réplica local del perfil.");
+    /* Lo que baja se funde en el perfil ABIERTO: con otro abierto, el libro
+       caería en el equivocado (Y12). Antes del encolado, que un teléfono sin
+       hidratar se salta. */
+    if (config.localProfileId && store.getSnapshot().document.profileId !== config.localProfileId) {
+      throw new Error(`Abre el perfil ${config.profileName} para sincronizarlo.`);
+    }
     // Queue first, even offline. This makes a phone save visibly pending and protects it
     // in the encrypted outbox before any network retry is attempted.
     if (config.role === "desktop" || replica.hydrated) await this.queueCurrentDocument(config);
@@ -529,7 +544,10 @@ export class PersonalSyncController {
   private async queueCurrentDocument(config: PersonalSyncConfig, force = false): Promise<void> {
     const current = store.getSnapshot();
     const activeProfile = current.registry.profiles.find((profile) => profile.id === current.registry.activeProfileId);
-    if (config.role === "desktop" && current.document.profileId !== (config.localProfileId ?? config.logicalProfileId)) {
+    /* El libro vive en un perfil concreto; sincronizar desde otro fundiría y
+       subiría el equivocado. El teléfono no lo comprobaba (Y12). */
+    const perfilDelLibro = config.localProfileId ?? (config.role === "desktop" ? config.logicalProfileId : undefined);
+    if (perfilDelLibro && current.document.profileId !== perfilDelLibro) {
       throw new Error(`Abre el perfil ${config.profileName} para sincronizarlo.`);
     }
     if (activeProfile?.kind === "shared") throw new Error("La captura móvil no sincroniza perfiles compartidos.");

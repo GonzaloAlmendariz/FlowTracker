@@ -97,3 +97,17 @@ describe("emparejar a cada persona con un perfil local", () => {
     expect(Object.keys(map)).toEqual(["l1"]);
   });
 });
+
+/* Y12 · `paidWith.ref` es el id de la tarjeta o cuenta en el libro PERSONAL de
+ * quien pagó: nadie lo lee en la casa, pero viajaba a la pareja por el relay.
+ * ADR-0009: el libro compartido nunca nombra una cuenta ajena. */
+describe("lo privado de quien pagó no cruza", () => {
+  it("al salir, paidWith conserva la etiqueta pero pierde el id de la tarjeta", () => {
+    const conRef = libroDeLaCasa();
+    conRef.movements = conRef.movements.map((m) => m.kind === "expense" && m.paidWith ? { ...m, paidWith: { ...m.paidWith, ref: "tarjeta-personal-secreta" } } : m);
+    const enviado = toPeople(conRef, MAPA);
+    expect(JSON.stringify(enviado)).not.toContain("tarjeta-personal-secreta");
+    const gasto = enviado.movements.find((m) => m.id === "g1");
+    expect(gasto?.kind === "expense" && gasto.paidWith).toMatchObject({ label: "Visa", kind: "card", ownerProfileId: "persona-gonzalo" });
+  });
+});

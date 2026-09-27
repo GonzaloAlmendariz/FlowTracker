@@ -117,11 +117,11 @@ Confianza de cada hallazgo:
 
 ### Bajo
 - `activeDeviceAt` confía en el `wallTime` que declara el firmante (hoy es código muerto).
-- `rawWorkspaceKey` se guarda en claro en el config del anfitrión.
+- `rawWorkspaceKey` se guarda en claro en el config del anfitrión. ✅ (Y12a) sellada con una llave no exportable (`keyAtRest.ts`); las configs viejas se migran al leerse.
 - Los códigos `casa1.`/`casa2.` no llevan huella verificable.
-- Cada «Poner al día» re-empuja un snapshot sin cambios.
-- Emparejar reemplaza el perfil activo del teléfono sin avisar.
-- `paidWith.ref` privado cruza al libro compartido.
+- Cada «Poner al día» re-empuja un snapshot sin cambios. ✅ (Y12b) en la casa era un ping-pong entre los dos teléfonos: aplicar lo idéntico ya no escribe, y lo que llega no se reenvía como propio.
+- Emparejar reemplaza el perfil activo del teléfono sin avisar. ✅ (Y12c) si el activo tiene movimientos, el libro llega a un perfil nuevo; y el teléfono ya no sincroniza desde otro perfil (fundía y subía el equivocado).
+- `paidWith.ref` privado cruza al libro compartido. ✅ (Y12c) `toPeople` lo quita al salir. El helper de pruebas `expense()` descartaba `paidWith`, así que la prueba «ninguna referencia local cruza» nunca lo miró; corregido.
 
 **Bien:** AES-GCM con IV aleatorio de 96 bits por mensaje; el AAD liga protocolo, workspace, evento, aparato, secuencia y versión de clave; la firma ECDSA se verifica antes de descifrar; HKDF con `info` ligado; PBKDF2 con 600k iteraciones; `merge.ts` cubre todos los `SYNC_ARRAYS` y funde las preferencias campo a campo.
 
