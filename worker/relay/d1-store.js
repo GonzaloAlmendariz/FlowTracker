@@ -147,8 +147,22 @@ export class D1RelayStore {
     return result.meta?.changes === 1 ? expectedEpoch + 1 : null;
   }
 
+  /* Y6: un sobre por espacio; volver a depositar lo reemplaza. */
+  async putRecoveryVault(workspaceId, lookupId, vault, now) {
+    await this.db.batch([
+      this.db.prepare("DELETE FROM recovery_vaults WHERE workspace_id = ? OR lookup_id = ?").bind(workspaceId, lookupId),
+      this.db.prepare("INSERT INTO recovery_vaults (workspace_id, lookup_id, vault, updated_at) VALUES (?, ?, ?, ?)").bind(workspaceId, lookupId, vault, now)
+    ]);
+  }
+
+  async recoveryVault(lookupId) {
+    const row = await this.db.prepare("SELECT workspace_id, vault FROM recovery_vaults WHERE lookup_id = ?").bind(lookupId).first();
+    return row ? { workspaceId: row.workspace_id, vault: row.vault } : null;
+  }
+
   async deleteWorkspace(workspaceId) {
     await this.db.batch([
+      this.db.prepare("DELETE FROM recovery_vaults WHERE workspace_id = ?").bind(workspaceId),
       this.db.prepare("DELETE FROM sync_acks WHERE workspace_id = ?").bind(workspaceId),
       this.db.prepare("DELETE FROM sync_device_heads WHERE workspace_id = ?").bind(workspaceId),
       this.db.prepare("DELETE FROM sync_events WHERE workspace_id = ?").bind(workspaceId),

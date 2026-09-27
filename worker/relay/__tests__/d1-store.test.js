@@ -31,7 +31,7 @@ class SqliteStatement {
   }
 }
 
-const MIGRACIONES = ["0001_initial_sync_relay.sql", "0002_accounts.sql", "0003_shared_profiles.sql", "0004_verificacion_y_miembros.sql"];
+const MIGRACIONES = ["0001_initial_sync_relay.sql", "0002_accounts.sql", "0003_shared_profiles.sql", "0004_verificacion_y_miembros.sql", "0005_recovery_vaults.sql"];
 
 class SqliteD1TestBinding {
   constructor(migraciones = MIGRACIONES) {
