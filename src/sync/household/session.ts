@@ -22,6 +22,7 @@
 import { CollaborationSyncEngine, type RemoteCommit, type SyncReplicaPersistence, type SyncReplicaState } from "../../collaboration/syncEngine";
 import { mensajeAlDia, motivoDeRechazo } from "../pushOutcome";
 import { conCerrojo, encolarEncadenado, posicionEnCadena } from "../chain";
+import { revisarEsquema } from "../schemaGate";
 import { aplicarALaCasa } from "./applyHouse";
 import { CloudflareD1Transport } from "../../collaboration/cloudflareTransport";
 import { capabilityHashes, generateRelayCapabilities, type RelayCapabilities } from "../../collaboration/capabilities";
@@ -452,7 +453,7 @@ export class HouseholdSyncController {
     for (const event of events) {
       if (event.deviceId === config.deviceId || event.type !== "entity.amend") continue;
       const payload = event.payload as Partial<HouseholdSnapshotPayload>;
-      if (payload.protocol !== 1 || !isValidDocumentShape(payload.document)) continue;
+      if (payload.protocol !== 1 || !revisarEsquema(payload.document, isValidDocumentShape)) continue;
       // El `profileId` local manda: cada casa tiene su propio identificador en
       // cada aparato, y el del otro no significa nada aquí.
       // Y entra traducido a los perfiles de ESTE aparato.
