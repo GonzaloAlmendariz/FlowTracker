@@ -59,17 +59,49 @@ describe("alta y entrada", () => {
 
   /* Si el alta contestara distinto cuando el correo ya existe, cualquiera
      podría averiguar quién usa esto probando direcciones. */
+  /* Responder distinto a un correo nuevo y a uno registrado convertía el
+     alta en un detector de quién usa FlowTracker. Ahora contesta igual, y al
+     dueño le llega un correo con el enlace para entrar o elegir otra clave. */
   it("no delata si un correo ya está registrado", async () => {
     const store = new MemoryRelayStore();
     await alta(store);
+    const { enviados, fetchSpy } = conCorreo();
+    vi.stubGlobal("fetch", fetchSpy);
 
-    const r = await handleSyncRequest(post("/accounts/register", { email: "gonzalo@ejemplo.pe", password: "otra-clave-larga" }), env, store);
+    const repetida = await handleSyncRequest(post("/accounts/register", { email: "gonzalo@ejemplo.pe", password: "otra-clave-larga" }), env, store);
+    const nueva = await handleSyncRequest(post("/accounts/register", { email: "nadie@ejemplo.pe", password: "otra-clave-larga" }), env, store);
+    vi.unstubAllGlobals();
 
-    expect(r.status).toBe(200);
-    expect(await r.json()).toEqual({ ok: true, existing: true });
+    expect(repetida.status).toBe(nueva.status);
+    expect(Object.keys(await repetida.json()).sort()).toEqual(Object.keys(await nueva.json()).sort());
+    const alDueno = enviados.find((c) => c.to.includes("gonzalo@ejemplo.pe"));
+    expect(alDueno?.text).toMatch(/ya tienes una cuenta/i);
+    expect(alDueno?.text).toMatch(/#cuenta\/nueva-clave\//);
     // Y la contraseña vieja sigue siendo la buena: un alta repetida no la pisa.
     const entrada = await handleSyncRequest(post("/accounts/login", { email: "gonzalo@ejemplo.pe", password: "otra-clave-larga" }), env, store);
     expect(entrada.status).toBe(401);
+  });
+
+  it("si el correo de reposición no sale, contesta igual que si la cuenta no existiera", async () => {
+    const store = new MemoryRelayStore();
+    await alta(store);
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("caído", { status: 500 })));
+    const r = await handleSyncRequest(post("/accounts/reset", { email: "gonzalo@ejemplo.pe", origin }), env, store);
+    vi.unstubAllGlobals();
+
+    expect(r.status).toBe(200);
+  });
+
+  it("entrar con un correo sin cuenta cuesta lo mismo que con uno que la tiene", async () => {
+    const store = new MemoryRelayStore();
+    const real = crypto.subtle.deriveBits.bind(crypto.subtle);
+    const espia = vi.spyOn(crypto.subtle, "deriveBits").mockImplementation((a, k, b) => real(a, k, b));
+    try {
+      await handleSyncRequest(post("/accounts/login", { email: "nadie@ejemplo.pe", password: "una-clave-larga" }), env, store);
+      expect(espia).toHaveBeenCalled();
+    } finally {
+      espia.mockRestore();
+    }
   });
 
   it("la contraseña no se guarda en ninguna parte", async () => {
@@ -628,7 +660,7 @@ describe("confirmar el correo", () => {
       await registrarConCorreo(store);
       vi.setSystemTime(Date.now() + 46_000);
       const { r, body, enviados } = await registrarConCorreo(store);
-      expect(r.status).toBe(200);
+      expect(r.status).toBe(201);
       expect(body.verify).toBe(true);
       expect(enviados).toHaveLength(1);
     } finally {

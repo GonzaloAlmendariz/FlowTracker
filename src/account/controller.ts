@@ -82,13 +82,10 @@ class AccountController {
   /** Crea la cuenta. No entra: el correo trae un código que hay que
    *  escribir (ver `verify`). `devCode` sólo llega del relay de pruebas. */
   async register(email: string, password: string, remember = true): Promise<{ email: string; devCode?: string }> {
+    /* Exista o no el correo, el relay contesta igual (no delata quién tiene
+       cuenta): si ya la tenía, al dueño le llega un correo para entrar en vez
+       del código, y la pantalla del código lo dice. */
     const respuesta = await registerAccount(email, password, remember);
-    if (respuesta.existing) {
-      /* El relay contesta igual exista o no el correo, para no delatar quién
-         tiene cuenta. Aquí sí se puede decir la verdad útil: el correo ya
-         tiene cuenta, entra en vez de crearla. */
-      throw new Error("Ese correo ya tiene una cuenta. Entra con tu contraseña.");
-    }
     return { email: respuesta.email ?? email, devCode: respuesta.devCode };
   }
 
