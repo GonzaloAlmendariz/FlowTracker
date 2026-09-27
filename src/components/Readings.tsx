@@ -550,11 +550,15 @@ const fromFirst = <T,>(points: T[], has: (p: T) => boolean): T[] => {
 
 export function AccountReadings({ ctx }: { ctx: ReadingContext }) {
   const m = money(ctx);
-  const worth = fromFirst(netWorthCompositionTrend(ctx.doc, ctx.monthKey, 12, ctx.cur, ctx.today), (p) => p.observed);
+  // U7: tres recorridos de 12 meses del libro entero; sólo cambian con sus entradas.
+  const worthTrend = useMemo(() => netWorthCompositionTrend(ctx.doc, ctx.monthKey, 12, ctx.cur, ctx.today), [ctx.doc, ctx.monthKey, ctx.cur, ctx.today]);
+  const coverageTrend = useMemo(() => expenseCoverageTrend(ctx.doc, ctx.monthKey, 12, ctx.cur, ctx.today), [ctx.doc, ctx.monthKey, ctx.cur, ctx.today]);
+  const lowPoints = useMemo(() => monthlyCashLowPoints(ctx.doc, ctx.monthKey, 12, ctx.cur, ctx.today), [ctx.doc, ctx.monthKey, ctx.cur, ctx.today]);
+  const worth = fromFirst(worthTrend, (p) => p.observed);
   const seen = worth.filter((p) => p.observed);
-  const coverage = fromFirst(expenseCoverageTrend(ctx.doc, ctx.monthKey, 12, ctx.cur, ctx.today), (p) => p.coverageMonths != null);
+  const coverage = fromFirst(coverageTrend, (p) => p.coverageMonths != null);
   const nowCoverage = coverage.at(-1)?.coverageMonths;
-  const low = fromFirst(monthlyCashLowPoints(ctx.doc, ctx.monthKey, 12, ctx.cur, ctx.today), (p) => p.observed);
+  const low = fromFirst(lowPoints, (p) => p.observed);
   const lowSeen = low.filter((p) => p.observed);
   const lowest = lowSeen.reduce<(typeof lowSeen)[number] | undefined>((top, p) => (!top || p.minimumMinor < top.minimumMinor ? p : top), undefined);
   const lastLow = lowSeen.at(-1);

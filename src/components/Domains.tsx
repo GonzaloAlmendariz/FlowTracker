@@ -90,10 +90,12 @@ export function AccountsView({ doc, profile, profiles = [], household, tab = "re
   /** En la casa: sus integrantes, para decir quién movió cada peso de la cuenta común. */
   houseMembers?: HouseMember[]; onNavigate?: (route: RouteId, tab?: string) => void }) {
   const active = tab || "resumen";
-  const accounts = accountViews(doc);
-  const activity = accountActivityViews(doc);
-  const liquidity = accountLiquidityViews(doc);
-  const netWorth = netWorthView(doc);
+  /* U7: cada una recorre todos los movimientos (≈15–80 ms con 4 000); sólo
+     cambian con el documento, no en cada render de la pantalla. */
+  const accounts = useMemo(() => accountViews(doc), [doc]);
+  const activity = useMemo(() => accountActivityViews(doc), [doc]);
+  const liquidity = useMemo(() => accountLiquidityViews(doc), [doc]);
+  const netWorth = useMemo(() => netWorthView(doc), [doc]);
   const currentCycle = financialMonthKeyOf(todayISO(), doc.preferences.startDayOfMonth ?? 1);
   const isShared = profile?.kind === "shared";
   // "Me lo deben": informational only — the money already left the account, so it is
@@ -707,7 +709,7 @@ interface HouseholdDeclaration {
  * estado), el gráfico con su frase arriba, y dos LISTAS —las compras en
  * cuotas y el costo de cada tarjeta— donde tocar una fila abre su pantalla. */
 function CreditCommitmentsView({ doc }: { doc: ProfileDocument }) {
-  const view = commitmentsView(doc);
+  const view = useMemo(() => commitmentsView(doc), [doc]);
   const casa = householdOf(store.getSnapshot().registry);
   const household: HouseholdDeclaration | undefined = casa ? {
     name: casa.name,
