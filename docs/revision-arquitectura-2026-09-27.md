@@ -196,8 +196,8 @@ Confianza de cada hallazgo:
 
 ### Medio
 - `lastStatementClose` resta un mes a una fecha ya recortada. ✅ (D4/D5) Con cierre el 31: `("2026-04-10",31)` → 03-30 [E].
-- El estado de cuenta vencido e impago se proyecta al mes siguiente en vez de «atrasado hoy» [E].
-- La confirmación por monto exacto rompe las reglas `amountVaries`: un recibo de S/ 118 contra una regla de 120 nunca se confirma, y se cuenta dos veces [L].
+- El estado de cuenta vencido e impago se proyecta al mes siguiente ✅ (D11/D12) en vez de «atrasado hoy» [E].
+- La confirmación por monto exacto rompe las reglas `amountVaries` ✅ (D11/D12): un recibo de S/ 118 contra una regla de 120 nunca se confirma, y se cuenta dos veces [L].
 - `pendingOfRule` (`readings.ts:112`) ignora `skippedDates` ✅ (D7/D10): una fecha omitida sigue sumando [E].
 - `averageMonthlyExpense` incluye `advanceFor` y divide también entre el mes en curso y los meses sin gasto (2,775 en vez de 3,000) [E].
 - `loanBalance` cobra un mes de interés el primer día, y resta otra vez los pagos anteriores a `openingAsOf` [E/L].
