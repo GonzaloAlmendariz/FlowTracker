@@ -22,6 +22,7 @@
 import { CollaborationSyncEngine, type RemoteCommit, type SyncReplicaPersistence, type SyncReplicaState } from "../../collaboration/syncEngine";
 import { mensajeAlDia, motivoDeRechazo } from "../pushOutcome";
 import { conCerrojo, encolarEncadenado, posicionEnCadena } from "../chain";
+import { aplicarALaCasa } from "./applyHouse";
 import { CloudflareD1Transport } from "../../collaboration/cloudflareTransport";
 import { capabilityHashes, generateRelayCapabilities, type RelayCapabilities } from "../../collaboration/capabilities";
 import {
@@ -452,17 +453,15 @@ export class HouseholdSyncController {
       if (event.deviceId === config.deviceId || event.type !== "entity.amend") continue;
       const payload = event.payload as Partial<HouseholdSnapshotPayload>;
       if (payload.protocol !== 1 || !isValidDocumentShape(payload.document)) continue;
-      const local = store.getSnapshot().document;
-      if (local.profileId !== config.sharedProfileId) continue;
       // El `profileId` local manda: cada casa tiene su propio identificador en
       // cada aparato, y el del otro no significa nada aquí.
       // Y entra traducido a los perfiles de ESTE aparato.
       const miembrosLocales = store.getSnapshot().registry.profiles
         .find((profile) => profile.id === config.sharedProfileId)?.linkedProfileIds ?? [];
       const traducido = toLocalProfiles(payload.document as ProfileDocument, config.personMap, miembrosLocales);
-      if (!store.mergeRemote({ ...traducido, profileId: local.profileId })) {
-        throw new Error(store.getSnapshot().notice?.message ?? "No se pudo aplicar un cambio de la casa.");
-      }
+      /* Aunque la casa no sea el perfil abierto: saltarlo perdía el cambio,
+         porque el cursor avanzaba igual (Y5). */
+      aplicarALaCasa(store, config.sharedProfileId, traducido);
       changed = true;
     }
     return changed;
