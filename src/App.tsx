@@ -21,6 +21,7 @@ import { Home, HomeSummary, CategoryBoard, PlanCycle, PlanUpcoming, type Upcomin
 import { CategoryRulesPanel } from "./routes/CategoryRules";
 import { AssetsPanel } from "./routes/Assets";
 import { ErrorBoundary } from "./components/ErrorBoundary";
+import { descargarArchivo } from "./lib/download";
 import { buildReminders, syncReminders } from "./lib/reminders";
 import { useAttachedIds } from "./state/useAttachedIds";
 import { addAttachment } from "./data/attachments";
@@ -693,12 +694,7 @@ export default function App() {
 
   const exportBackup = useCallback(() => {
     const backup = { schema: "flowtracker.local-backup", schemaVersion: 3, exportedAt: new Date().toISOString(), data: doc };
-    const url = URL.createObjectURL(new Blob([`${JSON.stringify(backup, null, 2)}\n`], { type: "application/json" }));
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = "flowtracker-respaldo.json";
-    link.click();
-    URL.revokeObjectURL(url);
+    descargarArchivo(`${JSON.stringify(backup, null, 2)}\n`, "flowtracker-respaldo.json", "application/json");
   }, [doc]);
 
   /* Mudarse de navegador necesita los TRES perfiles y cómo se enlazan, no sólo
@@ -707,12 +703,7 @@ export default function App() {
      mano y la casa llegaba sin sus integrantes. */
   const exportEverything = useCallback(() => {
     const backup = store.exportEverything();
-    const url = URL.createObjectURL(new Blob([`${JSON.stringify(backup, null, 2)}\n`], { type: "application/json" }));
-    const link = window.document.createElement("a");
-    link.href = url;
-    link.download = "flowtracker-todos-los-perfiles.json";
-    link.click();
-    URL.revokeObjectURL(url);
+    descargarArchivo(`${JSON.stringify(backup, null, 2)}\n`, "flowtracker-todos-los-perfiles.json", "application/json");
   }, []);
 
   const restoreEverything = useCallback(async (file: File) => {
