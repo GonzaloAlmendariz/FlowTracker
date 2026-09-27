@@ -53,7 +53,7 @@ Confianza de cada hallazgo:
   - `entrar` no valida el correo: un «correo» de 1 MB crea una fila de 1 MB, y ~10k peticiones llenan D1.
   - `/reset`, `/register` e `/invitations` envían correos sin límite.
   - `/invitations` además pone texto del atacante (`label`, `inviterName`) en un correo del dominio de FlowTracker: sirve para phishing.
-- **A3. No hay borrado ni revocación [L].** No se puede quitar a un miembro, salir de una casa, anular una invitación, cerrar las otras sesiones ni borrar la cuenta.
+- **A3. No hay borrado ni revocación [L].** ✅ arreglado en S10a–S10d (`git log --grep S10`). No se puede quitar a un miembro, salir de una casa, anular una invitación, cerrar las otras sesiones ni borrar la cuenta.
 
 ### Medio
 - **M1. Sin control de concurrencia en `putDocument` [E/L].** El comentario «se guarda si es más nuevo» es falso: se probó que `updatedAt:1` pisa a `updatedAt:9999`. **Arreglo:** CAS con `baseRevision`, 409 y reintento.

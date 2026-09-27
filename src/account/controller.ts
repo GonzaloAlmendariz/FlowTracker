@@ -19,7 +19,7 @@ import { mergeRegistries } from "../sync/merge";
 import type { ProfileDocument, Registry } from "../data/model";
 import { deviceOwnerId } from "../data/ownership";
 import {
-  acceptInvitation, cancelInvitation, changePassword as cambiarClaveEnElServidor, listInvitations, clearSession, revokeOtherSessions as cerrarOtrasEnElServidor, createInvitation, ensureSharedProfiles, fetchRemote, leaveHouse, loadSession, loginAccount, logoutAccount, removeHouseMember,
+  acceptInvitation, cancelInvitation, changePassword as cambiarClaveEnElServidor, deleteAccount as borrarCuentaEnElServidor, listInvitations, clearSession, revokeOtherSessions as cerrarOtrasEnElServidor, createInvitation, ensureSharedProfiles, fetchRemote, leaveHouse, loadSession, loginAccount, logoutAccount, removeHouseMember,
   mensajeParaLaPersona, mergeRemoteIntoLocal, pushRemote, reconcileHouses, registerAccount, resendVerification, saveSession, translateSharedIn, verifyEmail,
   type AccountSession, type DatosInvitacion, type HouseInfo, type Invitacion, type InvitacionPendiente
 } from "./session";
@@ -205,6 +205,24 @@ class AccountController {
     this.emit({ phase: "error", message: mensaje });
   }
 
+  /** Borrar la cuenta. Después se sale sin subir nada: ya no hay a dónde. */
+  async deleteAccount(password: string): Promise<void> {
+    const sesion = this.session;
+    if (!sesion) throw new Error("Primero entra a tu cuenta.");
+    if (this.temporizador) { clearTimeout(this.temporizador); this.temporizador = undefined; }
+    await borrarCuentaEnElServidor(sesion.token, password);
+    this.soltarSesion();
+  }
+
+  /** Soltar la sesión en este aparato, sin hablar con el servidor. */
+  private soltarSesion(): void {
+    this.desuscribir?.();
+    this.desuscribir = undefined;
+    this.session = undefined;
+    clearSession();
+    this.emit({ phase: "anonymous", email: undefined, message: undefined, lastSyncedAt: undefined, houses: undefined });
+  }
+
   async logout(): Promise<void> {
     const sesion = this.session;
     /* Lo pendiente sube ANTES de soltar la sesión. La subida va con retardo
@@ -217,11 +235,7 @@ class AccountController {
       this.temporizador = undefined;
       await this.syncNow().catch(() => {});
     }
-    this.desuscribir?.();
-    this.desuscribir = undefined;
-    this.session = undefined;
-    clearSession();
-    this.emit({ phase: "anonymous", email: undefined, message: undefined, lastSyncedAt: undefined });
+    this.soltarSesion();
     // Se avisa al servidor después de soltar la sesión local: si la red falla,
     // aquí ya estás fuera, que es lo que pediste.
     if (sesion) await logoutAccount(sesion.token).catch(() => {});

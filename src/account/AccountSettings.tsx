@@ -29,6 +29,8 @@ export function AccountSettings() {
   const [ocupado, setOcupado] = useState(false);
   /* Quitar a alguien o salir se confirma en un segundo toque: no se deshace. */
   const [confirmando, setConfirmando] = useState<string | null>(null);
+  const [borrando, setBorrando] = useState(false);
+  const [claveBorrar, setClaveBorrar] = useState("");
   const [invitaciones, setInvitaciones] = useState<InvitacionPendiente[]>([]);
   const recargarInvitaciones = useCallback(() => {
     account.pendingInvitations().then(setInvitaciones).catch(() => setInvitaciones([]));
@@ -162,6 +164,24 @@ export function AccountSettings() {
               </li>
             ))}
           </ul>
+        </div>
+      )}
+
+      {borrando ? (
+        <form className="account-form" onSubmit={(e) => { e.preventDefault(); void hacer(() => account.deleteAccount(claveBorrar)); }}>
+          <p className="account-note">
+            Se borra tu cuenta del servidor con todo lo que guardaba: tus perfiles, las casas que creaste (quienes entraron dejan de verlas)
+            y tus invitaciones. No se puede deshacer. Escribe tu contraseña para confirmar.
+          </p>
+          <label>Contraseña<input type="password" autoComplete="current-password" value={claveBorrar} onChange={(e) => setClaveBorrar(e.target.value)} /></label>
+          <div className="panel-actions">
+            <button className="button-primary" type="submit" disabled={ocupado || !claveBorrar}>Borrar mi cuenta para siempre</button>
+            <button className="button-secondary" type="button" disabled={ocupado} onClick={() => { setBorrando(false); setClaveBorrar(""); setError(""); }}>Cancelar</button>
+          </div>
+        </form>
+      ) : (
+        <div className="panel-actions">
+          <button className="button-secondary" type="button" disabled={ocupado} onClick={() => { setBorrando(true); setAviso(""); setError(""); }}>Borrar mi cuenta…</button>
         </div>
       )}
 
