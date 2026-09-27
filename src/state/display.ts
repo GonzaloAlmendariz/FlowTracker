@@ -620,3 +620,9 @@ export const categoriaDeLaFila = (categories: DisplayCategory[], tx: Pick<Displa
     icon: iconComponentFor("other" as Category["iconKey"]),
     isIncome: tx.type === "income"
   };
+
+/* U4: quién aporta a la casa tiene que ser de ESTA casa. El diálogo lo elegía
+   al montarse y no lo reiniciaba: al reabrirlo en otra casa, o después de que
+   alguien saliera, el aporte iba a nombre de quien ya no estaba. */
+export const aportanteValido = (members: { id: string }[] | undefined, elegido: string): string =>
+  members?.some((member) => member.id === elegido) ? elegido : members?.[0]?.id ?? "";
