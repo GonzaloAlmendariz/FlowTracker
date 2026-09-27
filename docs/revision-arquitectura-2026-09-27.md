@@ -236,7 +236,7 @@ Confianza de cada hallazgo:
 - Hay un solo `ErrorBoundary` para toda la app. ✅ (U6) Un `ErrorBoundary alcance="ruta"` alrededor del cuerpo de cada ruta, reiniciado con `key={route/subTab}`: el fallo se queda en esa pantalla (con «Descargar respaldo» y «Volver a intentar») y el menú sigue vivo. El global de `main.tsx` queda como último recurso. `npm run qa:ruta-caida` (rojo antes: pantalla global sin menú); `qa:behavior` 91/91.
 
 ### Bajo
-- El voucher se asocia a `movements[0]`.
+- El voucher se asocia a `movements[0]`. ◻ (U8.2) Revisado y NO reproducible: `addMovement` antepone y la fusión remota conserva primero el orden local, así que el recién creado sigue siendo `movements[0]`. Se fija el invariante con `last-created.test.ts` en vez de cambiar código que no falla.
 - `revokeObjectURL` se llama justo después de `click()`, incluido el respaldo de emergencia.
 - La paleta lista rutas que el perfil no tiene.
 - `RuleForm` fija «S/» y `"PEN"`.
