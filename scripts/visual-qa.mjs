@@ -1425,7 +1425,7 @@ async function runIterationInner({ id, name, viewport, route = "overview", query
          `accessibility-smoke`— y publicar un componente es subirlo en los
          tres: actualicé dos y éste se quedó atrás, con `qa:visual` en rojo
          cinco horas sin que nadie lo mirara. */
-      && metrics.visualKitCatalog.entries === 103 && metrics.visualKitCatalog.groups === 7
+      && metrics.visualKitCatalog.entries === 104 && metrics.visualKitCatalog.groups === 7
       && metrics.visualKitCatalog.searchNamed && metrics.visualKitCatalog.uniqueTargets >= 15
       && metrics.visualKitCatalog.specimenLinks === metrics.visualKitCatalog.entries
       && metrics.visualKitCatalog.allTargetsExist
