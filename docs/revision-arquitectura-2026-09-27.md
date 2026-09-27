@@ -38,7 +38,7 @@ Confianza de cada hallazgo:
   - Escenario: el atacante hace `POST /accounts/reset {email: víctima, origin: "https://evil.example"}`. Llega un correo legítimo con `https://evil.example/#cuenta/nueva-clave/<token>`, la página maligna lee el fragmento y llama `/reset/confirm` de servidor a servidor.
   - Pasa lo mismo con `origenDeEnlaces` (línea 297), que acepta cualquier `https://` en las invitaciones.
   - **Arreglo:** construir los enlaces con un `env.PUBLIC_APP_ORIGIN` fijo, o exigir que el origen esté en `SYNC_ALLOWED_ORIGINS`.
-- **C2. IDOR por colisión de `profileId` [E]** (`account-routes.js:249,322,398`). ✅ lado servidor arreglado en S2 (`git log --grep S2:`); la confirmación en el cliente sigue abierta (S2b).
+- **C2. IDOR por colisión de `profileId` [E]** (`account-routes.js:249,322,398`). ✅ lado servidor arreglado en S2 (`git log --grep S2:`); la confirmación en el cliente, arreglada en S2b.
   - Cómo pasa: `subir` escribe en `shareOwnerOf(cuenta, profileId) ?? propia`, y `addShare` no comprueba si el invitado ya tiene un documento con ese id. Un compañero de casa ve los `profileId` personales en `GET /data` (`houses[].members[].id`), y además son de la forma `p-<ms>`.
   - Qué hace el atacante: sube un documento cebo con ese id y envía la invitación. `Root.tsx` la acepta sin preguntar, y desde entonces cada subida del libro personal de la víctima cae en la fila del atacante.
   - Esto rompe la Enmienda 1 de ADR-0010.
