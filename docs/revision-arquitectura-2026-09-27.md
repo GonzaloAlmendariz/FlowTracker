@@ -85,6 +85,7 @@ Confianza de cada hallazgo:
   - Tamaños: un movimiento ocupa ~301 B. Con ~840 movimientos un evento pasa de 256 KiB (`payload-too-large` dentro de un 409), y cada evento siguiente cae en `sequence-gap`. Con 300 movimientos y ~8 guardados offline en el teléfono, el lote pasa de 1 MiB (413 cada 30 s).
   - `engine.run()` no mira `pushRejected`, así que la UI dice «Cambios al día».
   - **Arreglo:** compactar el outbox (basta el último snapshot), tope de bytes por lote, comprimir o enviar deltas (`collaboration/diff.ts`), y mostrar los rechazos.
+  - ✅ (Y1) El evento se comprime con gzip antes de cifrarse (3000 movimientos caben bajo 256 KiB; los eventos viejos sin comprimir se siguen leyendo), el outbox sale en tandas de ≤ 900 KiB (`tandasDelOutbox`), y un rechazo del relay se convierte en error visible en vez de «Cambios al día» (`sync/pushOutcome.ts`). Compactar el outbox queda fuera a propósito: un evento aceptado por el relay cuya respuesta se perdió, si se descarta, deja la cadena del dispositivo con un hueco.
 
 ### Alto
 - **A1. La cuarentena se descarta y el cursor avanza [E].** `commitRemote` ignora `commit.quarantined`, y todo lo que venga después de ese aparato cae en `sequence-gap`. Hay tres detonantes realistas:

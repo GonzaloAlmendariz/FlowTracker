@@ -10,6 +10,31 @@ import type { CollaborationDirectory, EncryptedWorkspaceEvent, VerifiedWorkspace
 import type { RelayEvent, SyncTransport } from "./transport";
 
 const PUSH_BATCH = 100;
+/* El relay rechaza pedidos de más de 1 MiB (`LIMITS.requestBytes`); una tanda
+   de eventos grandes lo pasaba y se rechazaba entera en cada intento (Y1). Se
+   deja margen para el sobre JSON y las cabeceras. */
+const PUSH_BYTES = 900 * 1024;
+const pesoDe = (event: EncryptedWorkspaceEvent) => JSON.stringify(event).length + 1;
+
+/** Parte el outbox en tandas de ≤ PUSH_BATCH eventos y ≤ PUSH_BYTES; un evento
+    que solo ya no cabe va en su propia tanda para que el relay lo nombre. */
+export function tandasDelOutbox(outbox: EncryptedWorkspaceEvent[]): EncryptedWorkspaceEvent[][] {
+  const tandas: EncryptedWorkspaceEvent[][] = [];
+  let actual: EncryptedWorkspaceEvent[] = [];
+  let bytes = 0;
+  for (const event of outbox) {
+    const peso = pesoDe(event);
+    if (actual.length && (actual.length >= PUSH_BATCH || bytes + peso > PUSH_BYTES)) {
+      tandas.push(actual);
+      actual = [];
+      bytes = 0;
+    }
+    actual.push(event);
+    bytes += peso;
+  }
+  if (actual.length) tandas.push(actual);
+  return tandas;
+}
 const PULL_PAGE = 100;
 
 export interface SyncReplicaState {
@@ -78,8 +103,7 @@ export class CollaborationSyncEngine {
     let pushed = 0;
     let duplicated = 0;
     const pushRejected: Array<{ eventId: string | null; code: string }> = [];
-    for (let offset = 0; offset < state.outbox.length; offset += PUSH_BATCH) {
-      const batch = state.outbox.slice(offset, offset + PUSH_BATCH);
+    for (const batch of tandasDelOutbox(state.outbox)) {
       const result = await this.transport.push(batch);
       const durableIds = [...result.accepted, ...result.duplicates];
       // Remove only events the relay durably accepted or already possessed. Rejected events
