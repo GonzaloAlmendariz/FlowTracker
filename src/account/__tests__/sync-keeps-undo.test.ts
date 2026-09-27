@@ -41,12 +41,13 @@ describe("sincronizar no borra lo que se puede deshacer", () => {
     await account.adoptar({ token: "t", email: "g@ejemplo.pe", expiresAt: Date.now() + 1e9, remember: true });
 
     expect(store.addMovement({ kind: "expense", amountMinor: 1_500, date: "2026-09-10", paymentMethod: "debit", accountId: store.getSnapshot().document.accounts[0].id, categoryId: store.getSnapshot().document.categories[0].id, behavior: "flexible" })).toBe(true);
-    const conGasto = store.getSnapshot().document.movements.length;
+    const vivos = () => store.getSnapshot().document.movements.filter((m) => m.deletedAt == null).length;
+    const conGasto = vivos();
     await account.syncNow();
     await account.syncNow();
 
     expect(store.getSnapshot().canUndo).toBe(true);
     expect(store.undo()).toBe(true);
-    expect(store.getSnapshot().document.movements.length).toBe(conGasto - 1);
+    expect(vivos()).toBe(conGasto - 1);
   });
 });

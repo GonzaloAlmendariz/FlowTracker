@@ -129,7 +129,7 @@ Confianza de cada hallazgo:
   - Causa: `OWNED = /^(flow-catcher|flowtracker)\./` incluye `flowtracker.v3.account*`, y `clearSession` no deja lápida en Dexie.
   - Efecto: tras cerrar sesión y recargar, la sesión vuelve y el token sigue guardado en IndexedDB aunque se haya elegido «no recordar». La invitación usada se vuelve a canjear en cada arranque.
 - **A2. La sync de cuenta vacía la pila de deshacer [E].** ✅ (E1/E10) Con registro remoto nunca se toma el atajo «idéntico», y `adoptRemoteDocument` hace `undoStack = []` (perfil no activo) o empuja una entrada vacía (perfil activo).
-- **A3. Deshacer es restaurar una foto [E].** Un alta deshecha vuelve desde el remoto (no hay lápida); una edición o un borrado deshechos pierden por LWW. Lo mismo pasa con `replaceActive` y `restoreEverything`. **Arreglo:** operaciones inversas con `updatedAt = now()`.
+- **A3. Deshacer es restaurar una foto [E].** ✅ (E2): deshacer y restaurar escriben el cambio inverso con marcas nuevas. Un alta deshecha vuelve desde el remoto (no hay lápida); una edición o un borrado deshechos pierden por LWW. Lo mismo pasa con `replaceActive` y `restoreEverything`. **Arreglo:** operaciones inversas con `updatedAt = now()`.
 - **A4. ⌘Z sobre un acto de la casa deshace sólo un libro [E].** ✅ (D9) `addHouseholdAdvance`, `addContribution`, `addHouseholdSettlement` y `declareOpeningInstallmentsForHousehold` no pasan `undoCompanion`. Rompe la identidad de ADR-0009.
 - **A5. Entrar con otra cuenta sube el libro local a esa cuenta [L].** ✅ arreglado en E3 (`git log --grep E3:`): cerrar sesión borra lo local (decisión de Gonzalo). Es el mismo fallo que §2 M4.
 
