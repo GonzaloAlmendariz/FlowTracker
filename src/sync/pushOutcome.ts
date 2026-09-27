@@ -20,3 +20,11 @@ export function motivoDeRechazo(result: Pick<SyncRunResult, "pushRejected">): st
   const frases = codigos.map((codigo) => MOTIVOS[codigo] ?? `El servidor rechazó un cambio (${codigo}).`);
   return `No se pudo subir lo de este aparato: ${frases.join(" ")} Lo registrado sigue aquí.`;
 }
+
+/** El «al día» dice la verdad: si quedaron cambios de otro aparato esperando
+    (reloj adelantado, un eslabón que aún no llega), se nombran (Y2). */
+export function mensajeAlDia(base: string, enEspera: number): string {
+  if (!enEspera) return base;
+  const cuantos = enEspera === 1 ? "1 cambio de otro aparato espera" : `${enEspera} cambios de otro aparato esperan`;
+  return `${base} ${cuantos} para entrar (¿su reloj está adelantado?); se reintenta solo.`;
+}

@@ -54,6 +54,7 @@ const commit = (over: Partial<RemoteCommit> = {}): RemoteCommit => ({
   checkpoint: { acceptedEventIds: [], deviceHeads: {} },
   accepted: [],
   quarantined: [],
+  retry: [],
   ...over
 });
 

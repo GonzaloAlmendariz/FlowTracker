@@ -64,6 +64,7 @@ const commit = (accepted: VerifiedWorkspaceEvent[], over: Partial<RemoteCommit> 
   checkpoint: { acceptedEventIds: [], deviceHeads: {} },
   accepted,
   quarantined: [],
+  retry: [],
   ...over
 });
 

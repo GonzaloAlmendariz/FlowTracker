@@ -20,7 +20,7 @@
  */
 
 import { CollaborationSyncEngine, type RemoteCommit, type SyncReplicaPersistence, type SyncReplicaState } from "../../collaboration/syncEngine";
-import { motivoDeRechazo } from "../pushOutcome";
+import { mensajeAlDia, motivoDeRechazo } from "../pushOutcome";
 import { CloudflareD1Transport } from "../../collaboration/cloudflareTransport";
 import { capabilityHashes, generateRelayCapabilities, type RelayCapabilities } from "../../collaboration/capabilities";
 import {
@@ -84,7 +84,7 @@ class HouseholdReplicaPersistence implements SyncReplicaPersistence {
     await this.applyRemote(commit.accepted);
     await updateHouseholdReplica(commit.workspaceId, (record) => {
       if (record.cursor !== commit.expectedCursor) throw new Error("La réplica de la casa cambió durante la sincronización.");
-      return { ...record, cursor: commit.cursor, checkpoint: commit.checkpoint };
+      return { ...record, cursor: commit.cursor, checkpoint: commit.checkpoint, retry: commit.retry };
     });
   }
 }
@@ -357,7 +357,7 @@ export class HouseholdSyncController {
       await this.queueCurrentDocument(config);
       await this.runEngine(config);
       const replica = await updateHouseholdReplica(config.capabilities.workspaceId, (record) => ({ ...record, lastSyncedAt: Date.now() }));
-      this.emit({ phase: "ready", message: "La casa está al día.", lastSyncedAt: replica.lastSyncedAt });
+      this.emit({ phase: "ready", message: mensajeAlDia("La casa está al día.", replica.retry?.length ?? 0), lastSyncedAt: replica.lastSyncedAt });
     } catch (error) {
       this.emit({ phase: "error", message: error instanceof Error ? error.message : "No se pudo sincronizar la casa." });
       throw error;
