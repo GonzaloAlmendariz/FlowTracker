@@ -1243,7 +1243,10 @@ try {
     doc.movements = doc.movements.filter((m) => m.kind !== "expense" || conservados.has(m.id));
     const t = Date.now();
     doc.categories.push({ id: "cat-migaja", name: "Migaja", colorRole: "gasto", iconKey: "outflow", createdAt: t, updatedAt: t });
-    doc.movements.push({ ...gasto, id: "gasto-migaja", amountMinor: 5, categoryId: "cat-migaja", note: "Migaja" });
+    /* Sin el reparto, el adelanto ni las cuotas del gasto clonado: un gasto de
+       5 céntimos con los splits de otro de cientos de soles es un dato
+       inválido, y desde X2 la dona reparte por splits como el resto de la app. */
+    doc.movements.push({ ...gasto, id: "gasto-migaja", amountMinor: 5, categoryId: "cat-migaja", note: "Migaja", splits: undefined, advanceFor: undefined, householdSpread: undefined });
     localStorage.setItem(clave, JSON.stringify(doc));
     return true;
   }, claveParte);
