@@ -127,7 +127,7 @@ try {
   await transferDialog.getByLabel("Cuenta de origen").click();
   await phonePage.getByRole("option", { name: /Efectivo · PEN/ }).click();
   await transferDialog.getByLabel("Cuenta de destino").click();
-  await phonePage.getByRole("option", { name: /Cuenta sueldo .* PEN/ }).click();
+  await phonePage.getByRole("option", { name: /(Mi cuenta|Cuenta sueldo) .* PEN/ }).click();
   await transferDialog.getByLabel(/Monto ·/).fill("15,00");
   await transferDialog.getByRole("button", { name: "Guardar transferencia" }).click();
   await transferDialog.waitFor({ state: "detached" });
@@ -151,8 +151,14 @@ try {
   await laptopPage.goto(`${origin}/#gastos/movimientos`, { waitUntil: "networkidle" });
   if (await laptopPage.getByText("Cena sincronizada editada", { exact: true }).count()) throw new Error("delete-did-not-converge");
 
-  await laptopPage.goto(`${origin}/#cuentas/movimientos`, { waitUntil: "networkidle" });
-  const transferVisible = await laptopPage.getByText("Transferencia", { exact: true }).count();
+  /* Una transferencia entre cuentas propias no se lista en Movimientos (es
+     «fontanería», display.ts): la convergencia se comprueba en el libro de la
+     laptop, que es lo que esta prueba afirma. */
+  const transferVisible = await laptopPage.evaluate(() => {
+    const reg = JSON.parse(localStorage.getItem("flowtracker.v3.registry") ?? "{}");
+    const doc = JSON.parse(localStorage.getItem(`flowtracker.v3.profile.${reg.activeProfileId}`) ?? "{}");
+    return (doc.movements ?? []).some((m) => m.kind === "transfer" && m.deletedAt == null && m.amountMinor === 1500);
+  });
   if (!transferVisible) throw new Error("transfer-did-not-converge");
   if (runtimeErrors.filter(Boolean).length) throw new Error(`runtime-errors:${JSON.stringify(runtimeErrors)}`);
 
