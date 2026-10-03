@@ -1363,7 +1363,7 @@ function CreditCardRow({ doc, card }: { doc: ProfileDocument; card: ReturnType<t
     <article className="credit-card" id={`card-${card.id}`}>
       <header className="credit-card-head">
         <IssuerBadge text={card.shortLabel ?? issuerMonogram(card.issuerName, card.name)} color={card.color} on={cardTone(card.colorRole).on} />
-        <div><strong>{card.name}</strong><span>{[card.issuerName, `Cierra ${card.closingDay}`, card.dueDate ? `Paga ${withDate(dateLabel, card.dueDate)}` : null].filter(Boolean).join(" · ")}</span></div>
+        <div><strong>{card.name}</strong><span>{[card.issuerName, `Cierra ${card.closingDay}`, card.overdue ? null : card.dueDate ? `Paga ${withDate(dateLabel, card.dueDate)}` : null].filter(Boolean).join(" · ")}{card.overdue && <> · <b className="tone-bad-text">Venció el {withDate(dateLabel, card.dueOfCurrent)}</b></>}</span></div>
         {/* Las acciones de la tarjeta viven en «⋯» (Gonzalo, 2026-09-22: «un
             montón de botones abajo que podrían verse más ordenados, quizás
             con unos tres puntos en la esquina»). Afuera queda sólo Pagar. */}
@@ -1535,7 +1535,9 @@ function CreditCardRow({ doc, card }: { doc: ProfileDocument; card: ReturnType<t
               <div className="credit-figures">
                 <div>
                   <span>Pago de este mes</span><strong>{lane.currentLabel}</strong>
-                  {lane.currentMinor > 0 && <small>se paga el {withDate(dateLabel, card.dueOfCurrent)}</small>}
+                  {lane.currentMinor > 0 && (card.overdue
+                    ? <small className="tone-bad-text">venció el {withDate(dateLabel, card.dueOfCurrent)}</small>
+                    : <small>se paga el {withDate(dateLabel, card.dueOfCurrent)}</small>)}
                 </div>
                 <div>
                   <span>Pago del próximo</span><strong>{lane.nextLabel}</strong>

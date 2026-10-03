@@ -580,6 +580,21 @@ export const nextDueDate = (doc: ProfileDocument, cardId: string, today = todayI
   return compareISO(thisMonth, today) >= 0 ? thisMonth : dayInMonthOf(addMonths(today, 1), card.dueDay);
 };
 
+/** El estado YA CERRADO cuya fecha de pago pasó sin pagarse (D11, 2026-10-03).
+ *
+ *  Se debe hoy. Hasta ahora sólo la proyección lo sabía: Inicio lo pasaba al
+ *  mes siguiente como si nada, Tarjetas lo borraba de «A pagar hasta…» y los
+ *  avisos lo saltaban. Gonzalo tenía la Visa Oro y la Mastercard vencidas el
+ *  1 oct. y ninguna pantalla lo decía. Una sola vara para todas. */
+export const overdueStatement = (doc: ProfileDocument, cardId: string, today = todayISO(), currency?: string): { dueOn: string; amountMinor: Minor } | null => {
+  const card = cardById(doc, cardId);
+  if (!card) return null;
+  const dueOn = dueDateForClose(lastStatementClose(today, card.closingDay), card.dueDay);
+  if (compareISO(dueOn, today) >= 0) return null;
+  const amountMinor = currentStatementBalance(doc, cardId, today, currency);
+  return amountMinor > 0 ? { dueOn, amountMinor } : null;
+};
+
 // A card's own ledger: its charges (credit expenses from Gastos, tagged to the
 // current or next statement) and its payments/advances (transfers to the card from
 // Cuentas). This is what makes the Crédito section visibly talk to Gastos + Cuentas.
@@ -3838,9 +3853,9 @@ export const knownCashForecast = (
     /* El estado ya cerrado cuyo vencimiento PASÓ sin pagarse se debe hoy: es
        atrasado, igual que un fijo atrasado. Antes viajaba al próximo
        vencimiento y la proyección lo daba por pagable el mes siguiente (D11). */
-    const closedDue = dueDateForClose(lastStatementClose(fromDate, card.closingDay), card.dueDay);
-    if (closedMinor > 0 && compareISO(closedDue, fromDate) < 0) {
-      events.push({ id: `card:${card.id}:${fromDate}:${currency}:atrasado`, date: fromDate, dueOn: closedDue, overdue: true, label: `Pago ${card.name} (vencido)`, amountMinor: closedMinor, kind: "cardDue" });
+    const vencido = overdueStatement(doc, card.id, fromDate, currency);
+    if (vencido) {
+      events.push({ id: `card:${card.id}:${fromDate}:${currency}:atrasado`, date: fromDate, dueOn: vencido.dueOn, overdue: true, label: `Pago ${card.name} (vencido)`, amountMinor: vencido.amountMinor, kind: "cardDue" });
       push(openDue, openMinor, true);
     } else if (openDue === firstDue) push(firstDue, closedMinor + openMinor, closedMinor === 0);
     else {
