@@ -2840,6 +2840,56 @@ export const monthlyIncomeStructure = (
   return { month, habitualMinor, extraordinaryMinor, totalMinor: habitualMinor + extraordinaryMinor };
 });
 
+export interface RepeatedExpense { label: string; count: number; totalMinor: Minor; medianMinor: Minor; categoryId: string }
+
+/* Lo que más se repite: los gastos variables por nombre en un rango (estudio,
+ * 2026-10-03: 9 taxis fueron el 48 % de su gasto propio y los pasajes de S/ 1,
+ * la mayoría de las filas). Mismo criterio que los atajos de «Simular un
+ * gasto», que ahora lo usan: sin fijos, sin adelantos a la casa, sin
+ * devoluciones y sólo con nombre. Ordenado por veces y, a igual veces, por el
+ * monto típico. Sólo mide. */
+export const repeatedExpenses = (doc: ProfileDocument, fromDate: string, toDate: string, currency?: string): RepeatedExpense[] => {
+  const byName = new Map<string, { label: string; amounts: Minor[]; categoryId: string; last: string }>();
+  for (const m of doc.movements) {
+    if (m.deletedAt != null || m.kind !== "expense" || m.refundOf || m.advanceFor || m.behavior === "fixed") continue;
+    if (compareISO(m.date, fromDate) < 0 || compareISO(m.date, toDate) > 0 || !m.note?.trim()) continue;
+    if (currency && movementCurrency(doc, m) !== currency) continue;
+    const key = m.note.trim().toLocaleLowerCase("es-PE");
+    const entry = byName.get(key) ?? { label: m.note.trim(), amounts: [], categoryId: m.categoryId, last: m.date };
+    entry.amounts.push(m.amountMinor);
+    if (compareISO(m.date, entry.last) >= 0) { entry.last = m.date; entry.categoryId = m.categoryId; }
+    byName.set(key, entry);
+  }
+  const median = (values: Minor[]) => [...values].sort((a, b) => a - b)[Math.floor((values.length - 1) / 2)];
+  return [...byName.values()]
+    .map((entry) => ({ label: entry.label, count: entry.amounts.length, totalMinor: entry.amounts.reduce((a, b) => a + b, 0), medianMinor: median(entry.amounts), categoryId: entry.categoryId }))
+    .sort((a, b) => b.count - a.count || b.medianMinor - a.medianMinor);
+};
+
+export interface WeeklyCategoryPoint { weekIndex: number; startDate: string; endDate: string; byCategory: Record<string, { count: number; totalMinor: Minor }> }
+
+/** Por semana del rango (de 7 en 7 días desde su inicio; la última se queda con
+ *  el resto), cuántos gastos y cuánto en cada una de `categoryIds`. */
+export const weeklyCategorySpend = (doc: ProfileDocument, range: { startDate: string; endDate: string }, categoryIds: string[], currency?: string): WeeklyCategoryPoint[] => {
+  const wanted = new Set(categoryIds);
+  const weeks: WeeklyCategoryPoint[] = [];
+  for (let start = range.startDate, index = 0; compareISO(start, range.endDate) <= 0; start = addDays(start, 7), index += 1) {
+    const last = compareISO(addDays(start, 13), range.endDate) > 0;
+    const end = last ? range.endDate : addDays(start, 6);
+    weeks.push({ weekIndex: index, startDate: start, endDate: end, byCategory: Object.fromEntries(categoryIds.map((id) => [id, { count: 0, totalMinor: 0 }])) });
+    if (last) break;
+  }
+  for (const m of doc.movements) {
+    if (m.deletedAt != null || m.kind !== "expense" || m.refundOf || !wanted.has(m.categoryId)) continue;
+    if (currency && movementCurrency(doc, m) !== currency) continue;
+    const week = weeks.find((w) => compareISO(m.date, w.startDate) >= 0 && compareISO(m.date, w.endDate) <= 0);
+    if (!week) continue;
+    week.byCategory[m.categoryId]!.count += 1;
+    week.byCategory[m.categoryId]!.totalMinor += m.amountMinor;
+  }
+  return weeks;
+};
+
 export interface IncomeFixedVariablePoint {
   month: string;
   fixedMinor: Minor;
