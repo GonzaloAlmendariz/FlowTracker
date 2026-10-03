@@ -69,7 +69,7 @@ import {
 import { accountViews } from "./state/views";
 import { liquidBalancesByCurrency, activeCurrencies, convertDocumentTo, knownCashForecast } from "./data/selectors";
 import { formatMoney, parseMoneyToMinor } from "./data/money";
-import { categoryRuleFor, householdFunding, overdueStatement, upcomingDues } from "./data/selectors";
+import { categoryRuleFor, householdFunding, isHouseAdvanceLeg, overdueStatement, upcomingDues } from "./data/selectors";
 import { addMonths, financialMonthKeyOf, financialMonthRange, isWithinRange, todayISO } from "./data/dates";
 import { paydayOutlook } from "./data/outlook";
 import { personalCycleView } from "./data/personalCycle";
@@ -106,6 +106,7 @@ import { usePersonalSync } from "./sync/personal/usePersonalSync";
 import { MobileCapture } from "./sync/personal/surfaces";
 import { type MovementType, type Totals } from "./routes/appShared";
 import { Household } from "./routes/HouseholdRoute";
+import { HouseAdvanceSheet } from "./components/HouseAdvanceSheet";
 import { Overview } from "./routes/OverviewRoute";
 import { SettingsView } from "./routes/SettingsView";
 import { LabDataTools } from "./routes/LabDataTools";
@@ -181,6 +182,7 @@ export default function App() {
   const [subTab, setSubTab] = useState<string>(initialLocation.subTab);
   const tabMemory = useRef<Partial<Record<RouteId, string>>>({ [initialLocation.route]: initialLocation.subTab });
   const [dialogOpen, setDialogOpen] = useState(false);
+  const [houseAdvanceId, setHouseAdvanceId] = useState<string | null>(null);
   const [dialogType, setDialogType] = useState<MovementType>("expense");
   const [dialogForHousehold, setDialogForHousehold] = useState(false);
   const [editing, setEditing] = useState<DisplayTx | null>(null);
@@ -549,7 +551,15 @@ export default function App() {
   const editMovement = useCallback((transaction: DisplayTx) => {
     // A household leg is one third of a single act that spans two books. Opening it in
     // the ordinary dialog would let somebody change this side alone and leave the
-    // house's side saying something else.
+    // house's side saying something else. Un adelanto abre su propia ventana, que
+    // edita las tres piernas (2026-10-03); un abono se corrige en Aportes.
+    const current = store.getSnapshot().document;
+    const movement = current.movements.find((candidate) => candidate.id === transaction.id);
+    if (movement && isHouseAdvanceLeg(current, movement)) {
+      const enCuotas = movement.kind === "expense" && (movement.installments || movement.householdSpread || (movement.splits?.length ?? 0) > 0);
+      if (enCuotas) { setToast({ message: "Este gasto de la casa va en cuotas o repartido: bórralo y vuelve a registrarlo.", tone: "info" }); return; }
+      setToast(null); setHouseAdvanceId(movement.id); return;
+    }
     if (transaction.type === "household") return;
     setToast(null);
     setEditing(transaction);
@@ -1152,6 +1162,8 @@ export default function App() {
           setToast({ message: `Tu aporte quedó registrado en la cuenta común${origin ? `; salió de ${origin}` : ""}.` });
           return null;
         } : undefined} />
+      <HouseAdvanceSheet movementId={houseAdvanceId} currency={activeProfileCurrency} onClose={() => setHouseAdvanceId(null)}
+        onDone={(message) => { setHouseAdvanceId(null); setToast({ message, action: deshacerAccion() }); }} />
       {toast && (
         <ToastNotice
           message={toast.message}

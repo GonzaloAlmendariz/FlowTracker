@@ -2840,6 +2840,18 @@ export const monthlyIncomeStructure = (
   return { month, habitualMinor, extraordinaryMinor, totalMinor: habitualMinor + extraordinaryMinor };
 });
 
+/** ¿Esta pierna es parte de un gasto de la casa que alguien adelantó?
+ *  En el libro personal: la salida con débito hacia la caja (`forHousehold`)
+ *  o el consumo con tarjeta (`advanceFor`). En el de la casa: el gasto contra
+ *  la caja con `paidBy` y `linkId`. El abono a la cuenta común no lo es. */
+export const isHouseAdvanceLeg = (doc: ProfileDocument, m: Movement): boolean => {
+  if (m.deletedAt != null || !m.linkId) return false;
+  if (m.kind === "transfer") return Boolean(m.forHousehold);
+  if (m.kind !== "expense") return false;
+  if (m.advanceFor) return true;
+  return Boolean(m.paidBy && m.accountId && doc.accounts.some((a) => a.id === m.accountId && a.liquidity === "caja"));
+};
+
 /** El día del último movimiento que tocó la cuenta, o su saldo inicial si
  *  nunca se movió. Con él, Cuentas dice «sin movimientos desde el 10 set.»
  *  (estudio, 2026-10-03: Efectivo marcó S/ 500 veintitrés días sin que nada
