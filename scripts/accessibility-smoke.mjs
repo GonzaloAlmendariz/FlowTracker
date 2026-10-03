@@ -168,7 +168,10 @@ await page.getByRole("tabpanel", { name: "Inicio · Resumen" }).waitFor();
 // Inicio ya no dibuja barras de progreso; Plan › Presupuesto sí.
 const progressProbe = await context.newPage();
 await progressProbe.goto(`${baseUrl}/#plan/presupuesto`, { waitUntil: "networkidle" });
-await progressProbe.getByRole("progressbar").first().waitFor();
+/* Sin barras con rol, ESTE check falla y el gate sigue (2026-10-03): antes el
+   `waitFor` mataba el gate entero en esta línea y ninguna otra comprobación de
+   accesibilidad corría. Un gate tiene que fallar UN check, no todos. */
+await progressProbe.getByRole("progressbar").first().waitFor({ timeout: 8_000 }).catch(() => {});
 const progressEvidence = await progressProbe.getByRole("progressbar").evaluateAll((nodes) => nodes.map((node) => ({
   label: node.getAttribute("aria-label"),
   min: Number(node.getAttribute("aria-valuemin")),
@@ -309,7 +312,7 @@ const visualKitMetrics = await visualKitCatalog.evaluate((catalog) => ({
   overflow: catalog.scrollWidth > catalog.clientWidth + 1
 }));
 record("visual-kit-command-opens-catalog", visualKitCommandCount === 1
-  && visualKitMetrics.entries === 104 && visualKitMetrics.groups === 7 && visualKitMetrics.search
+  && visualKitMetrics.entries === 105 && visualKitMetrics.groups === 7 && visualKitMetrics.search
   && visualKitMetrics.specimenLinks === visualKitMetrics.entries && visualKitMetrics.liveLinks === visualKitMetrics.entries
   && !visualKitMetrics.overflow, visualKitMetrics);
 const patternsConsumer = visualKitCatalog.locator('[data-kit-id="analysis-patterns"] .kit-catalog-live');
@@ -698,31 +701,37 @@ await seriesControls.getByRole("button", { name: `Ocultar serie ${firstSeriesNam
 
 await page.goto(`${baseUrl}/#movimientos/gastos`, { waitUntil: "networkidle" });
 const donutLegend = page.locator(".donut-legend").first();
-await donutLegend.waitFor();
-const firstSlice = donutLegend.locator(".donut-legend-button").first();
-await firstSlice.focus();
-await page.keyboard.press("Space");
-await page.waitForFunction(() => document.querySelector('.donut-legend-button[aria-pressed="true"]'));
-const donutFigure = donutLegend.locator("xpath=ancestor::figure[1]");
-await page.waitForFunction(() => {
-  const sectors = document.querySelector(".donut-legend")?.closest("figure")?.querySelectorAll(".donut-sector");
-  if (!sectors?.length) return false;
-  const opacities = [...sectors].map((sector) => Number.parseFloat(sector.getAttribute("opacity") ?? getComputedStyle(sector).opacity));
-  return opacities.filter((opacity) => opacity > 0.9).length === 1 && opacities.filter((opacity) => opacity < 0.5).length === opacities.length - 1;
-}, null, { timeout: 5_000 }).catch(() => {});
-// La opacidad la pone la app como atributo en cada sector; el estilo computado
-// llegó vacío en una corrida (NaN → null) con el sector ya pintado.
-const donutOpacities = await donutFigure.locator(".donut-sector").evaluateAll((sectors) => sectors.map((sector) => Number.parseFloat(sector.getAttribute("opacity") ?? getComputedStyle(sector).opacity)));
-const donutButtonCount = await donutLegend.locator("button").count();
-record("donut-legend-inspection", donutButtonCount > 1
-  && await donutLegend.locator('button[aria-pressed="true"]').count() === 1
-  && await firstSlice.evaluate((node) => node === document.activeElement && Boolean(node.getAttribute("aria-label")?.startsWith("Quitar destaque de ")))
-  && donutOpacities.filter((opacity) => opacity > 0.9).length === 1
-  && donutOpacities.filter((opacity) => opacity < 0.5).length === donutButtonCount - 1
-  && await donutFigure.locator(".sr-only table tbody tr").count() === donutButtonCount,
-  { donutButtonCount, donutOpacities, label: await firstSlice.getAttribute("aria-label") });
-await page.keyboard.press("Space");
-await page.waitForFunction(() => !document.querySelector('.donut-legend-button[aria-pressed="true"]'));
+/* Sin dona con leyenda en Movimientos › Gastos, ESTE check falla y el gate
+   sigue (2026-10-03): el `waitFor` sin tope mataba el gate y los contrastes y
+   el teléfono que vienen después no corrían nunca. */
+const hayDona = await donutLegend.waitFor({ timeout: 8_000 }).then(() => true, () => false);
+if (!hayDona) record("donut-legend-inspection", false, { note: "No hay .donut-legend en #movimientos/gastos." });
+else {
+  const firstSlice = donutLegend.locator(".donut-legend-button").first();
+  await firstSlice.focus();
+  await page.keyboard.press("Space");
+  await page.waitForFunction(() => document.querySelector('.donut-legend-button[aria-pressed="true"]'));
+  const donutFigure = donutLegend.locator("xpath=ancestor::figure[1]");
+  await page.waitForFunction(() => {
+    const sectors = document.querySelector(".donut-legend")?.closest("figure")?.querySelectorAll(".donut-sector");
+    if (!sectors?.length) return false;
+    const opacities = [...sectors].map((sector) => Number.parseFloat(sector.getAttribute("opacity") ?? getComputedStyle(sector).opacity));
+    return opacities.filter((opacity) => opacity > 0.9).length === 1 && opacities.filter((opacity) => opacity < 0.5).length === opacities.length - 1;
+  }, null, { timeout: 5_000 }).catch(() => {});
+  // La opacidad la pone la app como atributo en cada sector; el estilo computado
+  // llegó vacío en una corrida (NaN → null) con el sector ya pintado.
+  const donutOpacities = await donutFigure.locator(".donut-sector").evaluateAll((sectors) => sectors.map((sector) => Number.parseFloat(sector.getAttribute("opacity") ?? getComputedStyle(sector).opacity)));
+  const donutButtonCount = await donutLegend.locator("button").count();
+  record("donut-legend-inspection", donutButtonCount > 1
+    && await donutLegend.locator('button[aria-pressed="true"]').count() === 1
+    && await firstSlice.evaluate((node) => node === document.activeElement && Boolean(node.getAttribute("aria-label")?.startsWith("Quitar destaque de ")))
+    && donutOpacities.filter((opacity) => opacity > 0.9).length === 1
+    && donutOpacities.filter((opacity) => opacity < 0.5).length === donutButtonCount - 1
+    && await donutFigure.locator(".sr-only table tbody tr").count() === donutButtonCount,
+    { donutButtonCount, donutOpacities, label: await firstSlice.getAttribute("aria-label") });
+  await page.keyboard.press("Space");
+  await page.waitForFunction(() => !document.querySelector('.donut-legend-button[aria-pressed="true"]'));
+}
 
 const keyPairs = await page.evaluate(() => {
   const root = getComputedStyle(document.documentElement);
@@ -830,15 +839,24 @@ await mobilePage.waitForFunction(() => !document.querySelector(".emoji-pop") && 
 record("emoji-picker-selection-return", await emojiTrigger.evaluate((node) => node === document.activeElement), "Keyboard selection closes the picker and returns focus to its trigger.");
 await mobilePage.goto(`${baseUrl}/#inicio/tarjetas`, { waitUntil: "networkidle" });
 await mobilePage.locator(".add-command:visible").first().click();
+/* Desde 2026-10-03 la hora va de 1 a 12 con a. m./p. m. aparte (Gonzalo elegía
+   «04» para las 4 de la tarde), y un gasto nuevo de hoy trae la hora de ahora
+   propuesta: se quita primero, y se elige 9 a. m. a mano. */
 const hourTrigger = mobilePage.getByRole("combobox", { name: "Hora del movimiento · horas" });
 const minuteTrigger = mobilePage.getByRole("combobox", { name: "Hora del movimiento · minutos" });
+const periodTrigger = mobilePage.getByRole("combobox", { name: "Hora del movimiento · a. m. o p. m." });
+const proposedTime = mobilePage.locator(".timefield .timefield-clear:not([disabled])");
+const timeWasProposed = await proposedTime.count() === 1;
+if (timeWasProposed) await proposedTime.click();
 await hourTrigger.click();
-await mobilePage.getByRole("option", { name: "09", exact: true }).click();
-const clearTime = mobilePage.getByRole("button", { name: "Quitar hora 09:00" });
-record("time-picker-autocomplete", await hourTrigger.filter({ hasText: "09" }).count() === 1 && await minuteTrigger.filter({ hasText: "00" }).count() === 1 && await clearTime.count() === 1, "Selecting one part completes a valid HH:MM value and reveals a named clear action.");
+await mobilePage.getByRole("option", { name: "9", exact: true }).click();
+await periodTrigger.click();
+await mobilePage.getByRole("option", { name: "a. m.", exact: true }).click();
+const clearTime = mobilePage.getByRole("button", { name: "Quitar hora 9:00 a. m." });
+record("time-picker-autocomplete", timeWasProposed && await hourTrigger.filter({ hasText: "9" }).count() === 1 && await minuteTrigger.filter({ hasText: "00" }).count() === 1 && await clearTime.count() === 1, "A new movement proposes the current time; picking 9 a. m. completes 09:00 and names the clear action in 12-hour form.");
 await clearTime.click();
 await mobilePage.waitForFunction(() => document.activeElement?.getAttribute("aria-label") === "Hora del movimiento · horas");
-record("time-picker-clear-return", await hourTrigger.evaluate((node) => node === document.activeElement) && await mobilePage.locator(".timefield .select-placeholder").count() === 2 && await mobilePage.locator('.timefield[role="group"][aria-label="Hora del movimiento"]').count() === 1, "Clearing optional time resets both parts and returns focus to hours.");
+record("time-picker-clear-return", await hourTrigger.evaluate((node) => node === document.activeElement) && await mobilePage.locator(".timefield .select-placeholder").count() === 3 && await mobilePage.locator('.timefield[role="group"][aria-label="Hora del movimiento"]').count() === 1, "Clearing optional time resets hour, minutes and period, and returns focus to hours.");
 const expenseTypeRadio = mobilePage.getByRole("radio", { name: "Gasto" });
 await expenseTypeRadio.focus();
 await mobilePage.keyboard.press("ArrowLeft");

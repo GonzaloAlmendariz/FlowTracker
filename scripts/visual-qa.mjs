@@ -1425,7 +1425,7 @@ async function runIterationInner({ id, name, viewport, route = "overview", query
          `accessibility-smoke`— y publicar un componente es subirlo en los
          tres: actualicé dos y éste se quedó atrás, con `qa:visual` en rojo
          cinco horas sin que nadie lo mirara. */
-      && metrics.visualKitCatalog.entries === 104 && metrics.visualKitCatalog.groups === 7
+      && metrics.visualKitCatalog.entries === 105 && metrics.visualKitCatalog.groups === 7
       && metrics.visualKitCatalog.searchNamed && metrics.visualKitCatalog.uniqueTargets >= 15
       && metrics.visualKitCatalog.specimenLinks === metrics.visualKitCatalog.entries
       && metrics.visualKitCatalog.allTargetsExist
@@ -2704,7 +2704,8 @@ await runIteration({
   action: async (page) => {
     await page.locator(".add-command:visible").first().click();
     await page.getByRole("combobox", { name: "Hora del movimiento · horas" }).click();
-    await page.getByRole("option", { name: "09", exact: true }).click();
+    // Desde 2026-10-03 la hora va de 1 a 12, con a. m./p. m. aparte.
+    await page.getByRole("option", { name: "9", exact: true }).click();
     await page.getByRole("combobox", { name: "Hora del movimiento · minutos" }).click();
   }
 });

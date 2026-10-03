@@ -28,6 +28,7 @@ import { ErrorBoundary, ExportSheet, memberNames, AccountReadings, BudgetReading
 const Gallery = lazy(() => import("./visual-kit/gallery").then((m) => ({ default: m.Gallery })));
 import {
   TransactionDialog,
+  HouseAdvanceSheet,
   DesktopRail,
   DesktopAccessibilityToolbar,
   MobileTabBar,
@@ -106,7 +107,6 @@ import { usePersonalSync } from "./sync/personal/usePersonalSync";
 import { MobileCapture } from "./sync/personal/surfaces";
 import { type MovementType, type Totals } from "./routes/appShared";
 import { Household } from "./routes/HouseholdRoute";
-import { HouseAdvanceSheet } from "./components/HouseAdvanceSheet";
 import { Overview } from "./routes/OverviewRoute";
 import { SettingsView } from "./routes/SettingsView";
 import { LabDataTools } from "./routes/LabDataTools";
