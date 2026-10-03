@@ -11,7 +11,7 @@ import type { RouteId } from "../navigation";
 import { Suspense, lazy, useEffect, useId, useMemo, useRef, useState, type CSSProperties } from "react";
 import { store } from "../state/useStore";
 import { accountActivityViews, accountLiquidityViews, accountViews, cardViews, commitmentsView, creditCostViews, goalCurrencySummaries, goalViews, netWorthView, overcommitViews, type AccountActivityView, type CreditCostView, type InstallmentPlanView} from "../state/views";
-import { accountBalance, netWorthCompositionTrend, averageMonthlyExpense, cardLedger, creditCostReading, combinedTotal, goalFundingPace, householdMedia, type GoalFundingPacePoint, netWorthByCurrency, pendingReceivablesByCurrency, receivables, statementCloseOf, type CardEntry, type Receivable } from "../data/selectors";
+import { accountBalance, netWorthCompositionTrend, averageMonthlyExpense, cardLedger, creditCostReading, combinedTotal, suggestedPaymentAccount, goalFundingPace, householdMedia, type GoalFundingPacePoint, netWorthByCurrency, pendingReceivablesByCurrency, receivables, statementCloseOf, type CardEntry, type Receivable } from "../data/selectors";
 import { NO_FIGURE, factOr, formatMoney, parseMoneyToMinor, simboloDeMoneda } from "../data/money";
 import { dateLabel, householdOf } from "../state/display";
 import { addMonths, compareISO, financialMonthKeyOf, dayInMonthOf, dayOfMonth, statementMonthForDue, todayISO } from "../data/dates";
@@ -1229,7 +1229,16 @@ function CreditCardRow({ doc, card }: { doc: ProfileDocument; card: ReturnType<t
   const openingStatementHint = compareISO(cierreDeLaApertura, todayISO()) <= 0
     ? `Con cierre el ${card.closingDay}, esa deuda ya la cobró el estado del ${withDate(dateLabel, cierreDeLaApertura)} y aparece en el pago de este mes`
     : `Con cierre el ${card.closingDay}, esa deuda la cobra el estado que cierra el ${withDate(dateLabel, cierreDeLaApertura)} y vence el ${withDate(dateLabel, vencimientoDeLaApertura)}`;
-  const [fromId, setFromId] = useState(accounts[0]?.id ?? "");
+  /* Cuenta y fecha del pago: la cuenta la propone `suggestedPaymentAccount`
+     (la del último pago a esta tarjeta), y la fecha se puede mover hacia atrás
+     porque el pago se registra a veces días después de hecho (2026-10-03). */
+  const proposedFrom = (currency: string) => {
+    const usable = allAccounts.filter((account) => account.currency === currency);
+    const suggested = suggestedPaymentAccount(doc, card.id, currency);
+    return usable.some((account) => account.id === suggested) ? suggested! : usable[0]?.id ?? "";
+  };
+  const [fromId, setFromId] = useState(() => proposedFrom(selectedLane?.currency ?? card.currency));
+  const [payDate, setPayDate] = useState(todayISO());
   const [amount, setAmount] = useState("");
   const paymentFormId = useId();
   const [paymentErrors, setPaymentErrors] = useState<{ from?: string; amount?: string }>({});
@@ -1325,7 +1334,7 @@ function CreditCardRow({ doc, card }: { doc: ProfileDocument; card: ReturnType<t
   const payLane = selectedLane?.currency ?? card.currency;
   const minimumMinor = creditCostReading(doc, card.id, payLane)?.minimumPaymentMinor;
   const payOptions: Array<{ key: "month" | "all" | "minimum" | "other"; label: string; minor?: number; hint: string; disabled?: boolean }> = [
-    { key: "month", label: "Pagar el mes", minor: selectedLane?.currentMinor ?? 0, hint: (selectedLane?.currentMinor ?? 0) > 0 ? `Estado cerrado · vence el ${withDate(dateLabel, card.dueOfCurrent)}` : "Nada por pagar este mes", disabled: (selectedLane?.currentMinor ?? 0) <= 0 },
+    { key: "month", label: "Pagar el mes", minor: selectedLane?.currentMinor ?? 0, hint: (selectedLane?.currentMinor ?? 0) > 0 ? `Estado cerrado · ${card.overdue ? "venció" : "vence"} el ${withDate(dateLabel, card.dueOfCurrent)}` : "Nada por pagar este mes", disabled: (selectedLane?.currentMinor ?? 0) <= 0 },
     { key: "all", label: "Pagar todo", minor: selectedLane?.debtMinor ?? 0, hint: "Deja la tarjeta en cero, cuotas incluidas", disabled: (selectedLane?.debtMinor ?? 0) <= 0 },
     ...(minimumMinor != null && minimumMinor > 0 ? [{ key: "minimum" as const, label: "Pago mínimo", minor: Math.min(minimumMinor, selectedLane?.debtMinor ?? minimumMinor), hint: "Lo que queda genera intereses" }] : []),
     { key: "other", label: "Otra cantidad", hint: "Una parte de la deuda, el monto que tú decidas" }
@@ -1343,7 +1352,7 @@ function CreditCardRow({ doc, card }: { doc: ProfileDocument; card: ReturnType<t
       return;
     }
     const validMinor = minor ?? 0;
-    const saved = store.addMovement({ kind: "transfer", amountMinor: validMinor, date: todayISO(), from: { kind: "account", id: fromId }, to: { kind: "card", id: card.id, currency: selectedLane?.currency ?? card.currency } });
+    const saved = store.addMovement({ kind: "transfer", amountMinor: validMinor, date: payDate || todayISO(), from: { kind: "account", id: fromId }, to: { kind: "card", id: card.id, currency: selectedLane?.currency ?? card.currency } });
     if (!saved) {
       setPaymentErrors({ amount: store.getSnapshot().notice?.message ?? "No se pudo registrar el pago." });
       return;
@@ -1576,6 +1585,8 @@ function CreditCardRow({ doc, card }: { doc: ProfileDocument; card: ReturnType<t
           setPayChoice(choice);
           setAmount((((choice === "month" ? lane?.currentMinor : lane?.debtMinor) ?? 0) / 100).toFixed(2));
           setPaymentErrors({});
+          setFromId(proposedFrom(lane?.currency ?? card.currency));
+          setPayDate(todayISO());
           setPaying(true);
         }} aria-haspopup="dialog" disabled={!allAccounts.some((account) => card.currencyLanes.some((lane) => lane.currency === account.currency))}>Pagar tarjeta</button>
       </div>
@@ -1608,7 +1619,7 @@ function CreditCardRow({ doc, card }: { doc: ProfileDocument; card: ReturnType<t
       </DetailSheet>
       <DetailSheet open={paying} title={`Pagar ${card.name}`} onClose={() => setPaying(false)}>
         <form className="inline-category-form card-payment-form" onSubmit={pay}>
-          {card.currencyLanes.length > 1 && <label className="field"><span>Deuda a pagar</span><Select value={selectedLane?.currency ?? card.currency} onChange={(value) => { setPaymentCurrency(value); setFromId(allAccounts.find((account) => account.currency === value)?.id ?? ""); setAmount(""); setPayChoice("other"); setPaymentErrors({}); }} ariaLabel="Moneda de la deuda a pagar" options={card.currencyLanes.map((lane) => ({ value: lane.currency, label: `${lane.currency === "PEN" ? "Soles" : "Dólares"} · ${lane.debtLabel}` }))} /></label>}
+          {card.currencyLanes.length > 1 && <label className="field"><span>Deuda a pagar</span><Select value={selectedLane?.currency ?? card.currency} onChange={(value) => { setPaymentCurrency(value); setFromId(proposedFrom(value)); setAmount(""); setPayChoice("other"); setPaymentErrors({}); }} ariaLabel="Moneda de la deuda a pagar" options={card.currencyLanes.map((lane) => ({ value: lane.currency, label: `${lane.currency === "PEN" ? "Soles" : "Dólares"} · ${lane.debtLabel}` }))} /></label>}
           <div className="pay-options field-wide" role="radiogroup" aria-label="Qué quieres pagar">
             {payOptions.map((option) => (
               <button key={option.key} type="button" role="radio" aria-checked={payChoice === option.key} disabled={option.disabled}
@@ -1626,6 +1637,7 @@ function CreditCardRow({ doc, card }: { doc: ProfileDocument; card: ReturnType<t
             ))}
           </div>
           <label className={`field ${paymentErrors.from ? "is-error" : ""}`}><span>Desde</span><Select value={fromId} onChange={(value) => { setFromId(value); setPaymentErrors((current) => ({ ...current, from: undefined })); }} ariaLabel="Desde" options={accountSelectOptions(accounts)} invalid={Boolean(paymentErrors.from)} describedBy={paymentErrors.from ? `${paymentFormId}-from-error` : undefined} /><FieldError id={`${paymentFormId}-from-error`}>{paymentErrors.from}</FieldError></label>
+          <div className="field"><span>Fecha del pago</span><DateField value={payDate} onChange={setPayDate} ariaLabel="Fecha del pago" /></div>
           <label className={`field ${paymentErrors.amount ? "is-error" : ""}`}><span>Monto · {selectedLane?.currency}</span><span className="input-affix"><b>{simboloDeMoneda(selectedLane?.currency ?? "PEN")}</b><input id={`${paymentFormId}-amount`} inputMode="decimal" value={amount} onChange={(e) => { setAmount(e.target.value); setPayChoice("other"); setPaymentErrors((current) => ({ ...current, amount: undefined })); }} placeholder="0.00" aria-invalid={Boolean(paymentErrors.amount)} aria-describedby={paymentErrors.amount ? `${paymentFormId}-amount-error` : undefined} /></span><FieldError id={`${paymentFormId}-amount-error`}>{paymentErrors.amount}</FieldError></label>
           <button className="button-primary" type="submit">Registrar pago</button>
         </form>

@@ -595,6 +595,23 @@ export const overdueStatement = (doc: ProfileDocument, cardId: string, today = t
   return amountMinor > 0 ? { dueOn, amountMinor } : null;
 };
 
+/** La cuenta que «Pagar tarjeta» propone (2026-10-03). No supone: lee.
+ *
+ *  Primero, la cuenta del último pago registrado a ESA tarjeta. Si nunca se
+ *  pagó, la cuenta donde llega el ingreso fijo (de ahí paga Gonzalo todas sus
+ *  tarjetas). Si tampoco, ninguna, y la pantalla toma la primera como antes.
+ *  Sólo entre las cuentas vivas de esa moneda: proponer una ajena o archivada
+ *  sería peor que no proponer. */
+export const suggestedPaymentAccount = (doc: ProfileDocument, cardId: string, currency: string): string | undefined => {
+  const usable = new Set(doc.accounts.filter((a) => a.deletedAt == null && !a.archived && a.currency === currency && a.liquidity !== "caja").map((a) => a.id));
+  const last = doc.movements
+    .filter((m) => m.deletedAt == null && m.kind === "transfer" && m.to.kind === "card" && m.to.id === cardId && !m.from.profileId && usable.has(m.from.id))
+    .sort((a, b) => `${b.date}${b.createdAt}`.localeCompare(`${a.date}${a.createdAt}`))[0];
+  if (last?.kind === "transfer") return last.from.id;
+  const salary = doc.recurringRules.find((r) => r.deletedAt == null && r.type === "income" && r.accountId && usable.has(r.accountId));
+  return salary?.accountId;
+};
+
 // A card's own ledger: its charges (credit expenses from Gastos, tagged to the
 // current or next statement) and its payments/advances (transfers to the card from
 // Cuentas). This is what makes the Crédito section visibly talk to Gastos + Cuentas.
