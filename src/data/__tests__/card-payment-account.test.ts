@@ -5,7 +5,7 @@
 import { describe, expect, it } from "vitest";
 import { FlowStore } from "../../state/store";
 import { MemoryAdapter } from "../repository";
-import { suggestedPaymentAccount } from "../selectors";
+import { lastAccountActivity, suggestedPaymentAccount } from "../selectors";
 
 const libro = () => {
   const store = new FlowStore(new MemoryAdapter());
@@ -39,5 +39,21 @@ describe("la cuenta que propone «Pagar tarjeta»", () => {
     expect(store.addMovement({ kind: "transfer", amountMinor: 1_000, date: "2026-09-28", from: { kind: "account", id: soles }, to: { kind: "card", id: card } })).toBe(true);
     expect(suggestedPaymentAccount(doc(), card, "PEN")).toBe(soles);
     expect(suggestedPaymentAccount(doc(), card, "USD")).toBeUndefined();
+  });
+});
+
+// Estudio, 2026-10-03: Efectivo con S/ 500 desde el 10 set., sin que nada dijera desde cuándo.
+describe("el último movimiento de una cuenta", () => {
+  it("es su saldo inicial si nunca se movió, y el último movimiento que la toca si sí", () => {
+    const { store, doc, card, soles, sueldo } = libro();
+    expect(lastAccountActivity(doc(), soles)).toBe(doc().accounts.find((a) => a.id === soles)!.openingAsOf);
+    const source = doc().incomeSources[0]!.id;
+    const category = doc().categories.find((c) => c.deletedAt == null)!.id;
+    expect(store.addMovement({ kind: "income", amountMinor: 100_000, date: "2026-09-25", accountId: soles, sourceId: source })).toBe(true);
+    expect(store.addMovement({ kind: "expense", amountMinor: 5_000, date: "2026-09-30", paymentMethod: "credit", cardId: card, categoryId: category, behavior: "flexible" })).toBe(true);
+    expect(store.addMovement({ kind: "transfer", amountMinor: 1_000, date: "2026-09-28", from: { kind: "account", id: soles }, to: { kind: "account", id: sueldo } })).toBe(true);
+    // El consumo con tarjeta no toca la cuenta; la transferencia del 28 sí.
+    expect(lastAccountActivity(doc(), soles)).toBe("2026-09-28");
+    expect(lastAccountActivity(doc(), sueldo)).toBe("2026-09-28");
   });
 });

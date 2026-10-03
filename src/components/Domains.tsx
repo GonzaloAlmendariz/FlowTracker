@@ -11,10 +11,10 @@ import type { RouteId } from "../navigation";
 import { Suspense, lazy, useEffect, useId, useMemo, useRef, useState, type CSSProperties } from "react";
 import { store } from "../state/useStore";
 import { accountActivityViews, accountLiquidityViews, accountViews, cardViews, commitmentsView, creditCostViews, goalCurrencySummaries, goalViews, netWorthView, overcommitViews, type AccountActivityView, type CreditCostView, type InstallmentPlanView} from "../state/views";
-import { accountBalance, netWorthCompositionTrend, averageMonthlyExpense, cardLedger, creditCostReading, combinedTotal, suggestedPaymentAccount, goalFundingPace, householdMedia, type GoalFundingPacePoint, netWorthByCurrency, pendingReceivablesByCurrency, receivables, statementCloseOf, type CardEntry, type Receivable } from "../data/selectors";
+import { accountBalance, netWorthCompositionTrend, averageMonthlyExpense, cardLedger, creditCostReading, combinedTotal, lastAccountActivity, suggestedPaymentAccount, goalFundingPace, householdMedia, type GoalFundingPacePoint, netWorthByCurrency, pendingReceivablesByCurrency, receivables, statementCloseOf, type CardEntry, type Receivable } from "../data/selectors";
 import { NO_FIGURE, factOr, formatMoney, parseMoneyToMinor, simboloDeMoneda } from "../data/money";
 import { dateLabel, householdOf } from "../state/display";
-import { addMonths, compareISO, financialMonthKeyOf, dayInMonthOf, dayOfMonth, statementMonthForDue, todayISO } from "../data/dates";
+import { addMonths, compareISO, daysBetween, financialMonthKeyOf, dayInMonthOf, dayOfMonth, statementMonthForDue, todayISO } from "../data/dates";
 import type { ColorRole, OpeningInstallmentPlan, Profile, ProfileDocument } from "../data/model";
 import { IconAdd, IconContinue, IconDelete, IconInflow, IconOutflow, IconTransactions, IconTune, IconMore, IconDebt } from "../visual-kit/icons";
 import { colorVar } from "../visual-kit/categoryVisual";
@@ -229,15 +229,19 @@ export function AccountsView({ doc, profile, profiles = [], household, tab = "re
               {accounts.map((account) => {
                 const Icon = account.icon;
                 const held = account.availableMinor !== account.balanceMinor;
+                /* Quieta dos semanas o más: se dice la fecha, nada más (estudio, 2026-10-03). */
+                const lastActivity = lastAccountActivity(doc, account.id);
+                const quietSince = lastActivity && daysBetween(lastActivity, todayISO()) >= 14 ? lastActivity : undefined;
                 return (
                   <li key={account.id} className="task-row-item">
                     <button type="button" className="task-row category-row account-row" onClick={() => setAccountScreen({ id: account.id, step: "detalle" })}>
                       <span className="task-row-glyph" style={{ color: account.color }} aria-hidden="true">{account.emoji ?? <Icon size={16} />}</span>
                       <span className="task-row-name">{account.name}<small>{[account.bankName, account.kindLabel].filter(Boolean).join(" · ")}</small></span>
                       <strong className="task-row-amount">{account.balanceLabel}</strong>
-                      {(held || account.holderProfileIds?.length || account.strandedBeforeOpening > 0) ? (
+                      {(held || quietSince || account.holderProfileIds?.length || account.strandedBeforeOpening > 0) ? (
                         <span className="task-row-meta">
                           {held && <span>disponible {account.availableLabel}</span>}
+                          {quietSince && <span>sin movimientos desde el {dayMonthLabel(quietSince)}</span>}
                           {account.holderProfileIds?.length ? <span>{account.holderProfileIds.map((id) => profileNameById.get(id) ?? "Perfil retirado").join(" y ")}</span> : null}
                           {account.strandedBeforeOpening > 0 && <span className="tone-bad">movimientos anteriores al saldo inicial</span>}
                         </span>

@@ -2840,6 +2840,24 @@ export const monthlyIncomeStructure = (
   return { month, habitualMinor, extraordinaryMinor, totalMinor: habitualMinor + extraordinaryMinor };
 });
 
+/** El día del último movimiento que tocó la cuenta, o su saldo inicial si
+ *  nunca se movió. Con él, Cuentas dice «sin movimientos desde el 10 set.»
+ *  (estudio, 2026-10-03: Efectivo marcó S/ 500 veintitrés días sin que nada
+ *  lo dijera; era real, pero sólo él podía saberlo). Sólo la fecha. */
+export const lastAccountActivity = (doc: ProfileDocument, accountId: string): string | undefined => {
+  const account = doc.accounts.find((a) => a.id === accountId);
+  if (!account) return undefined;
+  let last: string | undefined;
+  for (const m of doc.movements) {
+    if (m.deletedAt != null) continue;
+    const touches = m.kind === "transfer"
+      ? (m.from.kind === "account" && m.from.id === accountId && !m.from.profileId) || (m.to.kind === "account" && m.to.id === accountId && !m.to.profileId)
+      : m.kind === "income" ? m.accountId === accountId : m.paymentMethod !== "credit" && m.accountId === accountId;
+    if (touches && (last == null || compareISO(m.date, last) > 0)) last = m.date;
+  }
+  return last ?? account.openingAsOf;
+};
+
 export interface RepeatedExpense { label: string; count: number; totalMinor: Minor; medianMinor: Minor; categoryId: string }
 
 /* Lo que más se repite: los gastos variables por nombre en un rango (estudio,
