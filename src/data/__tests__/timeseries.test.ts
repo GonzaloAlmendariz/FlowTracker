@@ -1,5 +1,6 @@
+import type { ProfileDocument } from "../model";
 import { describe, expect, it } from "vitest";
-import { cashTrajectory, cardDebtTrend, categoryConcentration, expenseCoverageTrend, expensesByHour, goalFundingPace, incomeSourceConcentration, incomeTimingProfile, knownCashForecast, monthComparison, monthlyCardFlow, monthlyCashLowPoints, monthlyCommitmentBurden, monthlyExpenseActivity, monthlyExpenseStructure, monthlyGoalFunding, monthlyIncomeStructure, monthlyMarginTrend, monthlySpendingDeviation, netWorthCompositionTrend, netWorthTrend, spendingDayConcentration, spendingPace, spendingPressureMatrix, totals, weeklyCashFlowProfile } from "../selectors";
+import { cashTrajectory, cardDebtTrend, categoryConcentration, expenseCoverageTrend, expensesByHour, goalFundingPace, incomeSourceConcentration, incomeTimingProfile, knownCashForecast, monthComparison, monthlyCardFlow, monthlyCashLowPoints, monthlyCommitmentBurden, monthlyExpenseActivity, monthlyExpenseStructure, monthlyGoalFunding, monthlyIncomeFixedVariable, monthlyIncomeStructure, monthlyMarginTrend, monthlySpendingDeviation, netWorthCompositionTrend, netWorthTrend, spendingDayConcentration, spendingPace, spendingPressureMatrix, totals, weeklyCashFlowProfile } from "../selectors";
 import { financialMonthKeyOf, financialMonthRange } from "../dates";
 import { account, allocation, card, emptyDoc, expense, goal, income, ref, transfer } from "./helpers";
 
@@ -519,5 +520,29 @@ describe("time-series & pace selectors", () => {
   it("cardDebtTrend ends at the current debt", () => {
     const tr = cardDebtTrend(doc, "c1", 6, "2026-07-18");
     expect(tr[tr.length - 1].minor).toBe(30_000);
+  });
+});
+
+// Estudio, 2026-10-03: fijo es lo que llegó confirmando un ingreso fijo; lo demás, variable, por fuente.
+describe("ingresos fijos y variables", () => {
+  it("separa el sueldo confirmado de las clases y la venta, y desglosa lo variable", () => {
+    const now = 1;
+    const doc = {
+      profileId: "yo", loans: [], paymentInstruments: [], savingsGoals: [], savingsAllocations: [], categoryGroups: [], creditCards: [], categories: [], recurringRules: [],
+      incomeSources: [{ id: "sal", name: "Sueldo", updatedAt: now }, { id: "free", name: "Freelance", updatedAt: now }, { id: "venta", name: "Venta", updatedAt: now }],
+      accounts: [{ id: "a", name: "A", kind: "bank", currency: "PEN", openingBalanceMinor: 0, openingAsOf: "2026-06-01", updatedAt: now }],
+      movements: [
+        { kind: "income", id: "s", amountMinor: 310205, date: "2026-06-25", accountId: "a", sourceId: "sal", recurringRuleId: "r", createdAt: now, updatedAt: now },
+        { kind: "income", id: "f1", amountMinor: 64000, date: "2026-06-26", accountId: "a", sourceId: "free", createdAt: now, updatedAt: now },
+        { kind: "income", id: "f2", amountMinor: 42000, date: "2026-06-27", accountId: "a", sourceId: "free", createdAt: now, updatedAt: now },
+        { kind: "income", id: "v", amountMinor: 55000, date: "2026-06-25", accountId: "a", sourceId: "venta", createdAt: now, updatedAt: now }
+      ],
+      preferences: { motion: true, compact: false, startDayOfMonth: 1, updatedAt: now },
+      meta: { updatedAt: now, schemaVersion: 3 }
+    } as unknown as ProfileDocument;
+    expect(monthlyIncomeFixedVariable(doc, "2026-06", 1)[0]).toEqual({
+      month: "2026-06", fixedMinor: 310205, variableMinor: 161000,
+      variableBySource: [{ sourceId: "free", amountMinor: 106000 }, { sourceId: "venta", amountMinor: 55000 }]
+    });
   });
 });

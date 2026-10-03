@@ -2840,6 +2840,40 @@ export const monthlyIncomeStructure = (
   return { month, habitualMinor, extraordinaryMinor, totalMinor: habitualMinor + extraordinaryMinor };
 });
 
+export interface IncomeFixedVariablePoint {
+  month: string;
+  fixedMinor: Minor;
+  variableMinor: Minor;
+  /** Lo variable, por fuente y de mayor a menor. */
+  variableBySource: { sourceId: string; amountMinor: Minor }[];
+}
+
+/* Lo fijo y lo variable de los ingresos (estudio, 2026-10-03): el sueldo y
+ * las clases de inglés, que fueron el 22 % del ciclo y no aparecían en
+ * ninguna lectura. «Fijo» es sólo lo que llegó confirmando un ingreso fijo
+ * declarado (`recurringRuleId`); todo lo demás es variable. Mide lo que ya
+ * entró: no proyecta clases que no llegaron, ni supone que una fuente sea
+ * estable. */
+export const monthlyIncomeFixedVariable = (
+  doc: ProfileDocument,
+  anchorMonth: string,
+  months = 12,
+  currency = "PEN"
+): IncomeFixedVariablePoint[] => Array.from({ length: months }, (_, index) => {
+  const month = monthKeyOf(addMonths(`${anchorMonth}-01`, index - months + 1));
+  let fixedMinor = 0;
+  let variableMinor = 0;
+  const bySource = new Map<string, Minor>();
+  for (const movement of movementsForMonth(doc, month)) {
+    if (movement.kind !== "income" || movementCurrency(doc, movement) !== currency) continue;
+    if (movement.recurringRuleId) { fixedMinor += movement.amountMinor; continue; }
+    variableMinor += movement.amountMinor;
+    bySource.set(movement.sourceId, (bySource.get(movement.sourceId) ?? 0) + movement.amountMinor);
+  }
+  const variableBySource = [...bySource].map(([sourceId, amountMinor]) => ({ sourceId, amountMinor })).sort((a, b) => b.amountMinor - a.amountMinor);
+  return { month, fixedMinor, variableMinor, variableBySource };
+});
+
 // Deviation from the person's own completed, observed months in the visible
 // window. Sparse history stays sparse: no movement is not silently called S/ 0.
 export const monthlySpendingDeviation = (
