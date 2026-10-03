@@ -52,7 +52,7 @@ import {
 import type { SectionTabDefinition } from "./visual-kit/components";
 import { store, useStore } from "./state/useStore";
 import {
-  accountOptions, instrumentOptions,
+  accountOptions, fuentesDeIngresoFijo, instrumentOptions,
   buildMovementInput,
   cardOptions,
   displayCategories,
@@ -301,6 +301,7 @@ export default function App() {
   const editingAccountId = editing?.accountId;
   const editingCardId = editing?.cardId;
   const accountOpts = useMemo<LedgerOption[]>(() => accountOptions(doc, { accountId: editingAccountId }), [doc, editingAccountId]);
+  const fixedIncomeSources = useMemo(() => fuentesDeIngresoFijo(doc), [doc]);
   const instrumentOpts = useMemo(() => instrumentOptions(doc), [doc]);
   const cardOpts = useMemo<LedgerOption[]>(() => cardOptions(doc, { cardId: editingCardId }), [doc, editingCardId]);
   const startDayOfMonth = doc.preferences.startDayOfMonth ?? 1;
@@ -1142,6 +1143,7 @@ export default function App() {
            perfil personal sigue siendo un ingreso. */
         houseMembers={isSharedProfile ? contributors : undefined}
         contributionAccounts={contributionAccounts}
+        fixedIncomeSourceIds={fixedIncomeSources}
         onSubmitContribution={isSharedProfile ? (input) => {
           if (!store.recordHouseholdContribution(input)) return store.getSnapshot().notice?.message ?? "No se pudo registrar el aporte.";
           setDialogOpen(false);

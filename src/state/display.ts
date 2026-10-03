@@ -624,6 +624,17 @@ export const categoriaDeLaFila = (categories: DisplayCategory[], tx: Pick<Displa
 /* U4: quién aporta a la casa tiene que ser de ESTA casa. El diálogo lo elegía
    al montarse y no lo reiniciaba: al reabrirlo en otra casa, o después de que
    alguien saliera, el aporte iba a nombre de quien ya no estaba. */
+/** El tipo con el que nace un ingreso nuevo (2026-10-03). Antes todos nacían
+ *  «Sueldo», y «Ingles Luciana ×4» quedó como sueldo sin que nadie lo
+ *  eligiera. Sueldo sólo si la fuente es la de un ingreso FIJO declarado;
+ *  cualquier otra cosa nace «Otro», y él lo cambia si quiere. */
+export const tipoDeIngresoInicial = (sourceId: string, fixedSourceIds: ReadonlySet<string>): IncomeKind =>
+  fixedSourceIds.has(sourceId) ? "sueldo" : "otro";
+
+/** Las fuentes de los ingresos fijos vivos: las que nacen «Sueldo». */
+export const fuentesDeIngresoFijo = (doc: ProfileDocument): Set<string> =>
+  new Set(doc.recurringRules.filter((rule) => rule.deletedAt == null && rule.type === "income" && rule.sourceId).map((rule) => rule.sourceId!));
+
 export const aportanteValido = (members: { id: string }[] | undefined, elegido: string): string =>
   members?.some((member) => member.id === elegido) ? elegido : members?.[0]?.id ?? "";
 
