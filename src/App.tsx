@@ -980,6 +980,15 @@ export default function App() {
   /* En el libro de la casa, el perfil personal de ESTE aparato si es miembro de
      ella: es a donde se va a registrar un gasto de la casa pagado con plata propia. */
   const houseMemberPersonalId = isSharedProfile && deviceOwner && (activeProfile?.linkedProfileIds ?? []).includes(deviceOwner) ? deviceOwner : undefined;
+  /* El aporte que se registra desde la casa es SIEMPRE el tuyo: el de tu
+     pareja lo registra ella en su teléfono, y la casa no conoce sus cuentas
+     (Gonzalo, 2026-10-03). Por eso pregunta de cuál de TUS cuentas salió y el
+     acto escribe los dos libros. Se lee sólo con el diálogo abierto: tu libro
+     es una lectura del disco. */
+  const contributors = householdMembers.filter((member) => member.id === houseMemberPersonalId);
+  const contributionAccounts = dialogOpen && houseMemberPersonalId
+    ? { [houseMemberPersonalId]: (() => { const book = store.documentOf(houseMemberPersonalId); return book ? accountOptions(book).filter((option) => option.currency === activeProfileCurrency) : []; })() }
+    : undefined;
   const drawerSpaces = openableProfiles(snapshot.registry)
     .filter((profile) => profile.id === activeProfile?.id || profile.kind === "shared" || profile.id === deviceOwner)
     .map((profile) => ({ id: profile.id, name: profile.kind === "shared" ? "Casa" : (profile.name.trim() || "Personal"), active: profile.id === activeProfile?.id }));
@@ -1119,12 +1128,14 @@ export default function App() {
         onClose={closeMovement} onSubmit={submitMovement}
         /* En la casa lo que entra es un APORTE de alguien, no un ingreso; en el
            perfil personal sigue siendo un ingreso. */
-        houseMembers={isSharedProfile ? householdMembers : undefined}
+        houseMembers={isSharedProfile ? contributors : undefined}
+        contributionAccounts={contributionAccounts}
         onSubmitContribution={isSharedProfile ? (input) => {
           if (!store.recordHouseholdContribution(input)) return store.getSnapshot().notice?.message ?? "No se pudo registrar el aporte.";
           setDialogOpen(false);
           setEditing(null);
-          setToast({ message: `Aporte de ${householdMembers.find((member) => member.id === input.fromProfileId)?.name ?? "un integrante"} registrado en la cuenta común.` });
+          const origin = input.fromAccountId ? contributionAccounts?.[input.fromProfileId]?.find((option) => option.id === input.fromAccountId)?.name : undefined;
+          setToast({ message: `Tu aporte quedó registrado en la cuenta común${origin ? `; salió de ${origin}` : ""}.` });
           return null;
         } : undefined} />
       {toast && (
