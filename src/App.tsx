@@ -69,7 +69,7 @@ import {
 import { accountViews } from "./state/views";
 import { liquidBalancesByCurrency, activeCurrencies, convertDocumentTo, knownCashForecast } from "./data/selectors";
 import { formatMoney, parseMoneyToMinor } from "./data/money";
-import { categoryRuleFor, householdFunding, upcomingDues } from "./data/selectors";
+import { categoryRuleFor, householdFunding, overdueStatement, upcomingDues } from "./data/selectors";
 import { addMonths, financialMonthKeyOf, financialMonthRange, isWithinRange, todayISO } from "./data/dates";
 import { paydayOutlook } from "./data/outlook";
 import { personalCycleView } from "./data/personalCycle";
@@ -338,8 +338,12 @@ export default function App() {
     reminderShown.current = true;
     const today = todayISO();
     const days = doc.preferences.dueReminderDays ?? 3;
-    const items = reminderItems(upcomingDues(doc, today, Math.max(days, 0)), householdCashEvents, today, days);
     const currency = doc.accounts.find((account) => !account.deletedAt)?.currency ?? "PEN";
+    const overdueCards = doc.creditCards.filter((card) => card.deletedAt == null).flatMap((card) => {
+      const vencido = overdueStatement(doc, card.id, today, currency);
+      return vencido ? [{ label: card.name, dueOn: vencido.dueOn, amountMinor: vencido.amountMinor }] : [];
+    });
+    const items = reminderItems(upcomingDues(doc, today, Math.max(days, 0)), householdCashEvents, today, days, overdueCards);
     const message = reminderMessage(items, today, (minor) => formatMoney(minor, currency), dayMonthLabel);
     if (message) publishAviso({ message, tone: "info" });
   }, [doc, isLoading, householdCashEvents]);

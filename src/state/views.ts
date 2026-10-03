@@ -8,7 +8,7 @@ import type { AccountKind, ColorRole, LedgerRef, Liquidity, OpeningInstallmentPl
 import { formatMoney, type Minor } from "../data/money";
 import { compareISO, daysBetween, todayISO } from "../data/dates";
 import { dayMonthLabel, withDate } from "../data/format";
-import { dueDateForClose, lastStatementClose, cardOpeningDebtForCurrency,
+import { dueDateForClose, lastStatementClose, overdueStatement, cardOpeningDebtForCurrency,
   accountBalance,
   movementsBeforeOpening,
   availableCredit,
@@ -288,6 +288,8 @@ export interface CardView {
   /** Cuándo se paga cada casilla. No es el mismo mes: pueden distar uno. */
   dueOfCurrent: string;
   dueOfNext: string;
+  /** El estado cerrado venció sin pagarse (en alguna moneda): `dueOfCurrent` ya pasó. */
+  overdue: boolean;
   /** Compras en cuotas que ya venían con la tarjeta. */
   openingInstallments: OpeningInstallmentPlan[];
   dueDay: number;
@@ -379,6 +381,7 @@ const computeCardViews = (doc: ProfileDocument, today = todayISO()): CardView[] 
          que dos deudas con dos días de diferencia se leyeran igual. */
       dueOfCurrent: dueDateForClose(lastStatementClose(today, c.closingDay), c.dueDay),
       dueOfNext: dueDateForClose(statementCloseOf(today, c.closingDay), c.dueDay),
+      overdue: cardCurrencies(c).some((currency) => overdueStatement(doc, c.id, today, currency) != null),
       openingInstallments: c.openingInstallments ?? [],
       dueDate: nextDueDate(doc, c.id, today),
       debtTrend: primary?.debtTrend ?? [],

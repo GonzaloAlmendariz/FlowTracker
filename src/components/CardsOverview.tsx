@@ -15,7 +15,7 @@ import { dayMonthLabel } from "../data/format";
 import { IssuerBadge, issuerMonogram } from "./TaskPrimitives";
 import { cardTone } from "./CardCarousel";
 
-interface Due { cardId: string; label: string; color: string; date: string; currency: string; amountMinor: number }
+interface Due { cardId: string; label: string; color: string; date: string; currency: string; amountMinor: number; overdue?: boolean }
 
 export function CardsOverview({ doc, cards, today = todayISO() }: { doc: ProfileDocument; cards: CardView[]; today?: string }) {
   const startDay = doc.preferences.startDayOfMonth ?? 1;
@@ -31,12 +31,16 @@ export function CardsOverview({ doc, cards, today = todayISO() }: { doc: Profile
     return caps ?? words.slice(0, 2).map((word) => word[0].toLocaleUpperCase("es-PE")).join("");
   };
 
-  // Cada vencimiento con monto que cae dentro del ciclo, de cualquier moneda.
+  /* Cada vencimiento con monto que cae dentro del ciclo, de cualquier moneda.
+     El estado vencido e impago se queda, en su fecha y en rojo: antes el filtro
+     «desde hoy» lo borraba y la tira decía que no había nada por pagar
+     (2026-10-03, la Visa Oro y la Mastercard vencidas el 1 oct.). */
   const dues: Due[] = cards.flatMap((card) => card.currencyLanes.flatMap((lane) => [
-    { date: card.dueOfCurrent, amountMinor: lane.currentMinor },
-    { date: card.dueOfNext, amountMinor: lane.nextMinor }
-  ].filter((due) => due.amountMinor > 0 && due.date >= cycle.startDate && due.date <= cycle.endDate && due.date >= today)
+    { date: card.dueOfCurrent, amountMinor: lane.currentMinor, overdue: card.overdue },
+    { date: card.dueOfNext, amountMinor: lane.nextMinor, overdue: false }
+  ].filter((due) => due.amountMinor > 0 && (due.overdue || (due.date >= cycle.startDate && due.date <= cycle.endDate && due.date >= today)))
     .map((due) => ({ ...due, cardId: card.id, label: stripLabel(card), color: card.color, currency: lane.currency }))));
+  const overdueDues = dues.filter((due) => due.overdue);
   const totals = [...dues.reduce((map, due) => map.set(due.currency, (map.get(due.currency) ?? 0) + due.amountMinor), new Map<string, number>())];
   const pen = totals.find(([currency]) => currency === "PEN")?.[1] ?? 0;
   const others = totals.filter(([currency]) => currency !== "PEN");
@@ -53,15 +57,20 @@ export function CardsOverview({ doc, cards, today = todayISO() }: { doc: Profile
           <span className="house-eyebrow">A pagar hasta el {dayMonthLabel(cycle.endDate)}</span>
           <strong>{formatMoney(pen, "PEN")}</strong>
           {others.map(([currency, amount]) => <span key={currency} className="house-chip">+ {formatMoney(amount, currency)}</span>)}
+          {overdueDues.length > 0 && (
+            <span className="house-chip is-overdue">
+              {overdueDues.length === 1 ? "1 vencido" : `${overdueDues.length} vencidos`}: {overdueDues.map((due) => `${due.label} ${formatMoney(due.amountMinor, due.currency)}`).join(", ")}
+            </span>
+          )}
         </div>
         <div className="cards-strip" role="img" aria-label={byDate.length
-          ? byDate.map(([date, list]) => `${dayMonthLabel(date)}: ${list.map((due) => `${due.label} ${formatMoney(due.amountMinor, due.currency)}`).join(", ")}`).join(". ")
+          ? byDate.map(([date, list]) => `${dayMonthLabel(date)}: ${list.map((due) => `${due.label} ${formatMoney(due.amountMinor, due.currency)}${due.overdue ? " (vencido)" : ""}`).join(", ")}`).join(". ")
           : "Nada por pagar en lo que queda del ciclo"}>
           <span className="cards-strip-track" />
           <span className="cards-strip-past" style={{ width: `${todayAt}%` }} />
           <span className="cards-strip-today" style={{ left: `${todayAt}%` }}><b>Hoy</b></span>
           {byDate.map(([date, list]) => (
-            <span key={date} className="cards-strip-due" style={{ left: `${at(date)}%` }}>
+            <span key={date} className={`cards-strip-due ${list.some((due) => due.overdue) ? "is-overdue" : ""}`.trim()} style={{ left: `${at(date)}%` }}>
               <b>{Number(date.slice(8))}</b>
               {list.map((due) => <i key={`${due.cardId}-${due.currency}`} style={{ background: due.color }}>{due.label}</i>)}
             </span>
@@ -86,14 +95,14 @@ export function CardsOverview({ doc, cards, today = todayISO() }: { doc: Profile
           const used = card.utilizationPercent;
           return (
             <li key={card.id}>
-              <button type="button" className="cards-row" onClick={() => open(card.id)} aria-label={`${card.name}: ${shown.length ? shown.map((s) => formatMoney(s.amount, s.currency)).join(" y ") : "nada"} ${shown.length ? `el ${dayMonthLabel(when)}` : "por pagar"}. Ver detalle`}>
+              <button type="button" className="cards-row" onClick={() => open(card.id)} aria-label={`${card.name}: ${shown.length ? shown.map((s) => formatMoney(s.amount, s.currency)).join(" y ") : "nada"} ${shown.length ? `${payNow && card.overdue ? "vencido desde" : "el"} ${dayMonthLabel(when)}` : "por pagar"}. Ver detalle`}>
                 <IssuerBadge text={badge(card)} color={card.color} on={cardTone(card.colorRole).on} />
                 <span className="cards-row-name"><b>{card.name}</b><small>Cierra {card.closingDay} · Paga {card.dueDay}</small></span>
                 <span className="cards-row-figure">
                   {shown.length
                     ? shown.map((s) => <strong key={s.currency}>{formatMoney(s.amount, s.currency)}</strong>)
                     : <strong className="is-zero">{formatMoney(0, card.currency)}</strong>}
-                  <small className={payNow && daysBetween(today, when) <= 7 ? "is-soon" : undefined}>{shown.length ? dayMonthLabel(when) : "sin saldo"}</small>
+                  <small className={payNow && card.overdue ? "is-overdue" : payNow && daysBetween(today, when) <= 7 ? "is-soon" : undefined}>{shown.length ? `${payNow && card.overdue ? "venció " : ""}${dayMonthLabel(when)}` : "sin saldo"}</small>
                 </span>
                 {used != null && (
                   <span className="cards-row-line">
