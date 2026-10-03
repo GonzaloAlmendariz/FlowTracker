@@ -74,7 +74,10 @@ describe("time-series & pace selectors", () => {
   it("projects known cash events — dated rules and card dues — and excludes future credit purchases", () => {
     const forecastDoc = emptyDoc({
       accounts: [account("cash", "PEN", 500_000)],
-      creditCards: [card("card", { openingDebtMinor: 50_000, dueDay: 25 })],
+      /* Apertura del 1 jul.: la cobra el cierre del 15 jul. y se paga el 25.
+         Con la del 1 ene. por defecto, impaga desde enero, es deuda vencida
+         (hueco 3, 2026-10-03), no el pago del 25 que esto mide. */
+      creditCards: [card("card", { openingDebtMinor: 50_000, dueDay: 25, openingAsOf: "2026-07-01" })],
       recurringRules: [
         { id: "salary", label: "Sueldo", type: "income", amountMinor: 100_000, cadence: "monthly", dueDay: 28, accountId: "cash", sourceId: "salary", startDate: "2026-07-19", updatedAt: 1 },
         { id: "rent", label: "Alquiler", type: "expense", amountMinor: 30_000, cadence: "monthly", dueDay: 22, paymentMethod: "debit", accountId: "cash", categoryId: "housing", behavior: "fixed", startDate: "2026-07-19", updatedAt: 1 },

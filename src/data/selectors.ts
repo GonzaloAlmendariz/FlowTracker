@@ -589,9 +589,31 @@ export const nextDueDate = (doc: ProfileDocument, cardId: string, today = todayI
 export const overdueStatement = (doc: ProfileDocument, cardId: string, today = todayISO(), currency?: string): { dueOn: string; amountMinor: Minor } | null => {
   const card = cardById(doc, cardId);
   if (!card) return null;
-  const dueOn = dueDateForClose(lastStatementClose(today, card.closingDay), card.dueDay);
+  const lane = currency ?? card.currency;
+  /* El último estado cuya fecha de pago YA PASÓ. No siempre es el último
+     cerrado: cerrado y por pagar, el que manda es el anterior (hueco 3,
+     2026-10-03). Mirar sólo el último cerrado hacía que, al cerrar el
+     siguiente, lo impago se fundiera con «Pago de este mes» y dejara de
+     leerse vencido. */
+  let close = lastStatementClose(today, card.closingDay);
+  let dueOn = dueDateForClose(close, card.dueDay);
+  for (let guard = 0; compareISO(dueOn, today) >= 0 && guard < 3; guard += 1) {
+    close = lastStatementClose(addDays(close, -1), card.closingDay);
+    dueOn = dueDateForClose(close, card.dueDay);
+  }
   if (compareISO(dueOn, today) >= 0) return null;
-  const amountMinor = currentStatementBalance(doc, cardId, today, currency);
+  // Lo cobrado hasta ese cierre, menos TODO lo pagado hasta hoy: los pagos van primero a lo más viejo.
+  let billed = compareISO(statementCloseOf(card.openingAsOf, card.closingDay), close) <= 0 ? cardOpeningDebtForCurrency(card, lane) : 0;
+  for (const charge of cardCharges(doc, cardId, lane)) {
+    if (compareISO(charge.billedOn, close) <= 0) billed += charge.amountMinor;
+  }
+  let paid = 0;
+  for (const m of liveMovements(doc)) {
+    if (m.kind === "transfer" && legIs(m.to, "card", cardId, doc) && ledgerCurrency(doc, m.to) === lane && compareISO(m.date, today) <= 0) {
+      paid += m.amountToMinor ?? m.amountMinor;
+    }
+  }
+  const amountMinor = Math.max(0, Math.min(billed - paid, cardDebt(doc, cardId, undefined, lane)));
   return amountMinor > 0 ? { dueOn, amountMinor } : null;
 };
 
@@ -3987,10 +4009,12 @@ export const knownCashForecast = (
     const vencido = overdueStatement(doc, card.id, fromDate, currency);
     if (vencido) {
       events.push({ id: `card:${card.id}:${fromDate}:${currency}:atrasado`, date: fromDate, dueOn: vencido.dueOn, overdue: true, label: `Pago ${card.name} (vencido)`, amountMinor: vencido.amountMinor, kind: "cardDue" });
-      push(openDue, openMinor, true);
-    } else if (openDue === firstDue) push(firstDue, closedMinor + openMinor, closedMinor === 0);
+    }
+    // Lo cerrado que todavía no vence: el estado cerrado menos lo que ya está vencido.
+    const closedRest = Math.max(0, closedMinor - (vencido?.amountMinor ?? 0));
+    if (openDue === firstDue) push(firstDue, closedRest + openMinor, closedRest === 0);
     else {
-      push(firstDue, closedMinor, false);
+      push(firstDue, closedRest, false);
       push(openDue, openMinor, true);
     }
   }

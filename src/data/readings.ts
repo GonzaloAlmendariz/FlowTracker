@@ -262,10 +262,10 @@ const computeUpcomingPayments = (doc: ProfileDocument, today = todayISO(), days 
           id: `tarjeta:${card.id}:${currency}:${vencido.dueOn}`, kind: "tarjeta", sourceId: card.id,
           label: card.name, date: vencido.dueOn, amountMinor: vencido.amountMinor, currency, daysAway: daysBetween(today, vencido.dueOn), overdue: true
         });
-        continue;
       }
       if (!due || !inHorizon(due)) continue;
-      const amountMinor = currentStatementBalance(doc, card.id, today, currency);
+      // Lo cerrado que todavía no vence; lo vencido ya va en su fila.
+      const amountMinor = currentStatementBalance(doc, card.id, today, currency) - (vencido?.amountMinor ?? 0);
       if (amountMinor <= 0) continue;
       out.push({
         id: `tarjeta:${card.id}:${currency}:${due}`, kind: "tarjeta", sourceId: card.id,
