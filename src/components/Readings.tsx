@@ -18,7 +18,7 @@ import {
   activeCurrencies, budgetPulseByGroup, cashTrajectory, categoryConcentration, convertDocumentTo, expenseCoverageTrend, expensesByHour,
   fixedCommitments, goalFundingPace, incomeSourceConcentration, incomeTimingProfile, knownCashEventKindLabel, knownCashForecast, type KnownCashEvent,
   monthlyCardFlow, monthlyCashLowPoints, monthlyCommitmentBurden, monthlyExpenseActivity, monthlyExpenseStructure, monthlyGoalFunding,
-  monthlyIncomeStructure, monthlyMarginTrend, monthlySpendingDeviation, netWorthCompositionTrend, spendingByMedium, spendingDayConcentration,
+  monthlyIncomeFixedVariable, monthlyIncomeStructure, monthlyMarginTrend, monthlySpendingDeviation, netWorthCompositionTrend, spendingByMedium, spendingDayConcentration,
   spendingPressureMatrix, weeklyCashFlowProfile
 } from "../data/selectors";
 import { householdAsSpending } from "../data/houseSpending";
@@ -424,8 +424,22 @@ function IncomeReadings({ ctx }: { ctx: ReadingContext }) {
   const extra = structure.reduce((s, p) => s + p.extraordinaryMinor, 0);
   const timing = incomeTimingProfile(ctx.doc, ctx.monthKey, 6, ctx.cur, ctx.today);
   const half = timing.find((p) => p.cumulativePercent >= 50);
+  /* Lo fijo (lo que llegó confirmando un ingreso fijo) y lo variable, por
+     ciclo. Las clases de inglés fueron el 22 % del ciclo y no se leían en
+     ninguna parte (estudio, 2026-10-03). Sólo lo que ya entró. */
+  const fixedVariable = sinceFirstRecord(ctx.doc, monthlyIncomeFixedVariable(ctx.doc, ctx.monthKey, 12, ctx.cur));
+  const thisCycle = fixedVariable.at(-1);
+  const cycleIncome = (thisCycle?.fixedMinor ?? 0) + (thisCycle?.variableMinor ?? 0);
+  const variableDetail = (thisCycle?.variableBySource ?? []).slice(0, 3).map((part) => `${sourceName.get(part.sourceId) ?? "Otra fuente"} ${m(part.amountMinor)}`).join(", ");
   return (
     <>
+      <ChartPanel title="Ingresos fijos y variables" conclusion={cycleIncome > 0
+        ? `En este ciclo, ${m(thisCycle!.fixedMinor)} fijo y ${m(thisCycle!.variableMinor)} variable (${pct((thisCycle!.variableMinor / cycleIncome) * 100)})${variableDetail ? `: ${variableDetail}` : ""}.`
+        : "Aún no hay ingresos en este ciclo."}
+        note="Fijo es lo que llegó como un ingreso fijo que declaraste; lo demás es variable.">
+        <StackedBarDuo unit={ctx.unit} a={fixedVariable.map((p) => p.fixedMinor / 100)} b={fixedVariable.map((p) => p.variableMinor / 100)} labels={fixedVariable.map((p) => monthLabelShort(p.month))}
+          aLabel="Fijo" bLabel="Variable" aColor="var(--color-data-income)" bColor="var(--color-data-leisure)" aClass="lg-habitual" bClass="lg-extraordinary" />
+      </ChartPanel>
       <ChartPanel title="Ingresos por fuente" conclusion={topSource ? `${sourceName.get(topSource.sourceId) ?? "Tu fuente principal"} aporta el ${pct(topSource.sharePercent)} de tus ingresos de ${cyclesLabel(structure.length)}.` : "Aún no hay ingresos registrados."}>
         <CategoryConcentrationChart shares={sources.map((s) => s.sharePercent)} cumulative={sources.map((s) => s.cumulativePercent)}
           labels={sources.map((s) => s.sourceId === "__other__" ? "Otros" : sourceName.get(s.sourceId) ?? "Fuente")} amountLabels={sources.map((s) => m(s.amountMinor))}

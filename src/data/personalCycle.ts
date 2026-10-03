@@ -84,8 +84,11 @@ export const personalCycleView = (doc: ProfileDocument, outlook: PaydayOutlook):
   for (const m of doc.movements) {
     if (!isLive(m) || !isWithinRange(m.date, range) || compareISO(m.date, today) > 0) continue;
     if (movementCurrency(doc, m) !== currency) continue;
-    if (m.kind === "income" && m.recurringRuleId) {
-      marks.push({ key: m.id, date: m.date, kind: "income", label: m.note ?? "Ingreso", amountMinor: m.amountMinor, done: true });
+    /* Todo ingreso que ya llegó se marca, no sólo el fijo: las clases de
+       inglés fueron el 22 % del ciclo y la línea no las mostraba (estudio,
+       2026-10-03). Lo que no llegó no se dibuja: nada se proyecta. */
+    if (m.kind === "income") {
+      marks.push({ key: m.id, date: m.date, kind: "income", label: m.note ?? doc.incomeSources.find((source) => source.id === m.sourceId)?.name ?? "Ingreso", amountMinor: m.amountMinor, done: true });
     } else if (m.kind === "expense" && m.behavior === "fixed" && m.paymentMethod === "debit" && !m.advanceFor) {
       marks.push({ key: m.id, date: m.date, kind: "fixed", label: m.note ?? "Gasto fijo", amountMinor: m.amountMinor, done: true });
     } else if (m.kind === "transfer" && m.to.kind === "card" && (m.to.profileId == null || m.to.profileId === doc.profileId)) {
