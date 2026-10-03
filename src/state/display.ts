@@ -129,6 +129,8 @@ export interface DisplayTx {
   /** El emoji de la categoría de la casa. La fila no resuelve ninguna categoría
    *  propia a propósito, así que sin esto salía un disco gris vacío. */
   householdEmoji?: string;
+  /** Pierna de un gasto de la casa que adelantó esta persona: se edita entera en su ventana (`editHouseholdAdvance`). */
+  houseAdvance?: boolean;
   installmentCount?: number;
   tags?: string[];
   /** Major units, for the edit form. Absent on cuotas sin intereses. */
@@ -232,7 +234,8 @@ export const displayTransactions = (doc: ProfileDocument): DisplayTx[] => {
         note: m.note,
         paymentLabel: m.from.kind === "account" ? accName.get(m.from.id) : undefined,
         householdLabel: m.forHousehold.categoryLabel,
-        householdEmoji: m.forHousehold.categoryEmoji
+        householdEmoji: m.forHousehold.categoryEmoji,
+        houseAdvance: Boolean(m.linkId)
       });
       continue;
     }
@@ -252,7 +255,9 @@ export const displayTransactions = (doc: ProfileDocument): DisplayTx[] => {
          * mostraba la categoría de respaldo «Para la casa» donde el dato dice
          * «Antonia». El tipo de gasto de la casa se pierde justo en la mitad de
          * los casos (medido el 2026-09-19): el punto 10 pedía verlo siempre. */
-        householdLabel: m.forHousehold?.categoryLabel, householdEmoji: m.forHousehold?.categoryEmoji, tags: m.tags?.length ? m.tags : undefined, paidBy: m.paidBy });
+        householdLabel: m.forHousehold?.categoryLabel, householdEmoji: m.forHousehold?.categoryEmoji, tags: m.tags?.length ? m.tags : undefined, paidBy: m.paidBy,
+        // En cuotas no: el plan vive en la tarjeta y se borra y se vuelve a registrar.
+        houseAdvance: Boolean(m.advanceFor && m.linkId && !m.installments) || undefined });
     }
   }
   return out.sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));

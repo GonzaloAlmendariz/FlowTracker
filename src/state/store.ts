@@ -42,7 +42,7 @@ import {
 import { backfillDocument, bootstrap, freshProfileDocument } from "../data/migrate";
 import { LocalStorageAdapter, Repository, type StorageAdapter } from "../data/repository";
 import { validateAccountHolders, validateDocumentIntegrity, validateMovement, validateProfileAccountHolders, type MovementInput } from "../data/validate";
-import { availableReal, cardCurrencies, cardDebt, goalReserved, householdCommonAccountId, householdContributionCashEvents, loanBalance, normalizeForMatch, type KnownCashEvent } from "../data/selectors";
+import { availableReal, cardCurrencies, cardDebt, goalReserved, householdCommonAccountId, isHouseAdvanceLeg, householdContributionCashEvents, loanBalance, normalizeForMatch, type KnownCashEvent } from "../data/selectors";
 import { addDays, financialMonthKeyOf, isValidISODate, todayISO } from "../data/dates";
 import type { Minor } from "../data/money";
 import { mergeDocuments } from "../sync/merge";
@@ -804,6 +804,56 @@ export class FlowStore {
    *  editarlo es también completarlo: escribe la salida desde la cuenta que
    *  diga y ata las dos piernas con un `linkId`. Sólo se puede con el libro de
    *  quien aportó en este aparato: el de la otra persona no se toca. */
+  /** Editar un gasto de la casa que alguien adelantó —monto, fecha, hora y
+   *  nota— en sus tres piernas a la vez (2026-10-03). Antes, en el perfil
+   *  personal no se podía abrir, y desde la casa o con tarjeta se editaba UNA
+   *  pierna: la otra seguía diciendo otra cosa y, con otro monto, la caja dejaba
+   *  de valer cero. «Comida» quedó a las 05:40 y no había cómo corregirla.
+   *
+   *  No cambia el medio, la tarjeta ni la categoría (eso se recategoriza aparte).
+   *  Con cuotas o repartido en ciclos se borra y se vuelve a registrar: el plan
+   *  de cuotas vive en la tarjeta y no se rehace a mano aquí. */
+  editHouseholdAdvance(input: { movementId: string; amountMinor: Minor; date: string; time?: string; note?: string }): boolean {
+    const active = this.snapshot.document;
+    const leg = active.movements.find((m) => m.id === input.movementId && m.deletedAt == null);
+    if (!leg || !isHouseAdvanceLeg(active, leg) || !leg.linkId) return this.reject("Ese gasto de la casa ya no está.");
+    if (!(input.amountMinor > 0)) return this.reject("Escribe un monto mayor que cero.");
+    if (!isValidISODate(input.date)) return this.reject("Elige una fecha válida.");
+    const linkId = leg.linkId;
+    const otherId = this.linkedProfileIdFor(active, linkId);
+    const other = otherId ? this.repo.loadProfile(otherId) : null;
+    const activeIsShared = this.snapshot.registry.profiles.find((p) => p.id === active.profileId)?.kind === "shared";
+    if (!activeIsShared && !other) return this.reject("No se encontró el libro de la casa en este equipo.");
+    const legs = [...active.movements, ...(other?.movements ?? [])].filter((m) => m.linkId === linkId && m.deletedAt == null);
+    if (legs.some((m) => m.kind === "expense" && (m.installments || m.householdSpread || (m.splits?.length ?? 0) > 0))) {
+      return this.reject("Este gasto de la casa va en cuotas o repartido: bórralo y vuelve a registrarlo.");
+    }
+    const t = now();
+    const note = input.note?.trim() || undefined;
+    const rewrite = (doc: ProfileDocument): ProfileDocument => ({
+      ...doc,
+      movements: doc.movements.map((m) => (m.linkId !== linkId || m.deletedAt != null ? m : {
+        ...m, amountMinor: input.amountMinor, date: input.date, note,
+        ...(m.kind === "expense" ? { time: input.time || undefined } : {}), updatedAt: t
+      } as Movement))
+    });
+    // Se valida contra los libros YA reescritos: la caja tiene que cuadrar con las dos piernas nuevas.
+    const check = (doc: ProfileDocument): string | undefined => {
+      for (const m of doc.movements) {
+        if (m.linkId !== linkId || m.deletedAt != null) continue;
+        const { id: _id, createdAt: _c, updatedAt: _u, deletedAt: _d, ...rest } = m;
+        const result = validateMovement(rest as MovementInput, doc, { movementId: m.id, preservedIds: idsQueUsa(m), enforceCurrentFunds: false });
+        if (!result.ok) return result.errors[0];
+      }
+      return undefined;
+    };
+    const activeNext = rewrite(active);
+    const otherNext = other ? rewrite(other) : null;
+    const error = check(activeNext) ?? (otherNext ? check(otherNext) : undefined);
+    if (error) return this.reject(error);
+    return this.commitAct(activeNext, other && otherNext ? { next: otherNext, base: other } : undefined, t);
+  }
+
   editHouseholdContribution(input: { movementId: string; fromAccountId: string; amountMinor: number; date: string; note?: string }): boolean {
     const active = this.snapshot.document;
     const profile = this.snapshot.registry.profiles.find((candidate) => candidate.id === active.profileId);
