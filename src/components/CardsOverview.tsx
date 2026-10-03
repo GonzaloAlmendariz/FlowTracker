@@ -36,7 +36,8 @@ export function CardsOverview({ doc, cards, today = todayISO() }: { doc: Profile
      «desde hoy» lo borraba y la tira decía que no había nada por pagar
      (2026-10-03, la Visa Oro y la Mastercard vencidas el 1 oct.). */
   const dues: Due[] = cards.flatMap((card) => card.currencyLanes.flatMap((lane) => [
-    { date: card.dueOfCurrent, amountMinor: lane.currentMinor, overdue: card.overdue },
+    { date: card.overdueOn ?? card.dueOfCurrent, amountMinor: lane.overdueMinor, overdue: true },
+    { date: card.dueOfCurrent, amountMinor: lane.currentMinor - lane.overdueMinor, overdue: false },
     { date: card.dueOfNext, amountMinor: lane.nextMinor, overdue: false }
   ].filter((due) => due.amountMinor > 0 && (due.overdue || (due.date >= cycle.startDate && due.date <= cycle.endDate && due.date >= today)))
     .map((due) => ({ ...due, cardId: card.id, label: stripLabel(card), color: card.color, currency: lane.currency }))));
@@ -89,7 +90,7 @@ export function CardsOverview({ doc, cards, today = todayISO() }: { doc: Profile
           const payNow = current.length > 0;
           const shown = (payNow ? current.map((lane) => ({ currency: lane.currency, amount: lane.currentMinor }))
             : lanes.filter((lane) => lane.nextMinor > 0).map((lane) => ({ currency: lane.currency, amount: lane.nextMinor })));
-          const when = payNow ? card.dueOfCurrent : card.dueOfNext;
+          const when = payNow ? (card.overdue && card.overdueOn ? card.overdueOn : card.dueOfCurrent) : card.dueOfNext;
           const fixed = doc.recurringRules.filter((rule) => rule.deletedAt == null && rule.type === "expense" && rule.cardId === card.id);
           const houseInstallments = card.openingInstallments.filter((plan) => plan.count > 0);
           const used = card.utilizationPercent;
