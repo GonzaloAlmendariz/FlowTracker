@@ -1,6 +1,6 @@
 import type { ProfileDocument } from "../model";
 import { describe, expect, it } from "vitest";
-import { cashTrajectory, cardDebtTrend, categoryConcentration, expenseCoverageTrend, expensesByHour, goalFundingPace, incomeSourceConcentration, incomeTimingProfile, knownCashForecast, monthComparison, monthlyCardFlow, monthlyCashLowPoints, monthlyCommitmentBurden, monthlyExpenseActivity, monthlyExpenseStructure, monthlyGoalFunding, monthlyIncomeFixedVariable, monthlyIncomeStructure, monthlyMarginTrend, monthlySpendingDeviation, netWorthCompositionTrend, netWorthTrend, spendingDayConcentration, spendingPace, spendingPressureMatrix, totals, weeklyCashFlowProfile } from "../selectors";
+import { cashTrajectory, cardDebtTrend, categoryConcentration, expenseCoverageTrend, expensesByHour, goalFundingPace, incomeSourceConcentration, incomeTimingProfile, knownCashForecast, monthComparison, monthlyCardFlow, monthlyCashLowPoints, monthlyCommitmentBurden, monthlyExpenseActivity, monthlyExpenseStructure, monthlyGoalFunding, monthlyIncomeFixedVariable, repeatedExpenses, weeklyCategorySpend, monthlyIncomeStructure, monthlyMarginTrend, monthlySpendingDeviation, netWorthCompositionTrend, netWorthTrend, spendingDayConcentration, spendingPace, spendingPressureMatrix, totals, weeklyCashFlowProfile } from "../selectors";
 import { financialMonthKeyOf, financialMonthRange } from "../dates";
 import { account, allocation, card, emptyDoc, expense, goal, income, ref, transfer } from "./helpers";
 
@@ -544,5 +544,43 @@ describe("ingresos fijos y variables", () => {
       month: "2026-06", fixedMinor: 310205, variableMinor: 161000,
       variableBySource: [{ sourceId: "free", amountMinor: 106000 }, { sourceId: "venta", amountMinor: 55000 }]
     });
+  });
+});
+
+// Estudio, 2026-10-03: 9 taxis y los pasajes de S/ 1, juntos por nombre y por semana.
+describe("lo chico y repetido", () => {
+  const now = 1;
+  const ex = (id: string, date: string, amountMinor: number, note: string, categoryId: string, extra = {}) =>
+    ({ kind: "expense", id, amountMinor, date, note, paymentMethod: "debit", accountId: "a", categoryId, behavior: "flexible", createdAt: now, updatedAt: now, ...extra });
+  const doc = {
+    profileId: "yo", loans: [], paymentInstruments: [], savingsGoals: [], savingsAllocations: [], creditCards: [], recurringRules: [], incomeSources: [],
+    categoryGroups: [{ id: "mov", name: "Moverme", updatedAt: now }],
+    categories: [{ id: "taxi", name: "Taxi", groupId: "mov", updatedAt: now }, { id: "tp", name: "Transporte público", groupId: "mov", updatedAt: now }, { id: "food", name: "Comer", updatedAt: now }],
+    accounts: [{ id: "a", name: "A", kind: "bank", currency: "PEN", openingBalanceMinor: 100000, openingAsOf: "2026-09-01", updatedAt: now }],
+    movements: [
+      ex("t1", "2026-09-28", 1000, "Taxi", "taxi"), ex("t2", "2026-09-29", 940, "taxi", "taxi"), ex("t3", "2026-10-02", 1800, "Taxi", "taxi"),
+      ex("p1", "2026-10-01", 100, "Pasaje chamba", "tp"), ex("p2", "2026-10-01", 100, "Pasaje chamba", "tp"),
+      ex("f", "2026-09-30", 4110, "Makis", "food"),
+      ex("fijo", "2026-09-30", 4000, "Taxi", "taxi", { behavior: "fixed" }),
+      ex("viejo", "2026-09-20", 500, "Taxi", "taxi")
+    ],
+    preferences: { motion: true, compact: false, startDayOfMonth: 25, updatedAt: now },
+    meta: { updatedAt: now, schemaVersion: 3 }
+  } as unknown as ProfileDocument;
+
+  it("junta por nombre sin importar mayúsculas, deja fuera lo fijo y lo de fuera del rango", () => {
+    const repeated = repeatedExpenses(doc, "2026-09-25", "2026-10-03", "PEN");
+    expect(repeated[0]).toEqual({ label: "Taxi", count: 3, totalMinor: 3740, medianMinor: 1000, categoryId: "taxi" });
+    expect(repeated[1]).toMatchObject({ label: "Pasaje chamba", count: 2, totalMinor: 200 });
+    expect(repeated.find((r) => r.label === "Makis")?.count).toBe(1);
+  });
+
+  it("cuenta por semana del ciclo, desde su inicio", () => {
+    const weeks = weeklyCategorySpend(doc, { startDate: "2026-09-25", endDate: "2026-10-24" }, ["taxi", "tp"], "PEN");
+    expect(weeks.map((w) => [w.startDate, w.endDate])).toEqual([["2026-09-25", "2026-10-01"], ["2026-10-02", "2026-10-08"], ["2026-10-09", "2026-10-15"], ["2026-10-16", "2026-10-24"]]);
+    // Semana 1: dos taxis variables y uno fijo; dos pasajes.
+    expect(weeks[0]!.byCategory.taxi).toEqual({ count: 3, totalMinor: 5940 });
+    expect(weeks[0]!.byCategory.tp).toEqual({ count: 2, totalMinor: 200 });
+    expect(weeks[1]!.byCategory.taxi).toEqual({ count: 1, totalMinor: 1800 });
   });
 });

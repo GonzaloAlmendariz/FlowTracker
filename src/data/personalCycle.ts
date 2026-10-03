@@ -13,7 +13,7 @@ import { addDays, compareISO, financialMonthKeyOf, financialMonthRange, isWithin
 import type { Minor } from "./money";
 import type { ProfileDocument } from "./model";
 import type { PaydayOutlook } from "./outlook";
-import { isLive, liquidBalancesByCurrency, movementCurrency, type KnownCashEvent } from "./selectors";
+import { isLive, liquidBalancesByCurrency, movementCurrency, repeatedExpenses, type KnownCashEvent } from "./selectors";
 
 export type CycleMarkKind = "income" | "house" | "card" | "fixed";
 
@@ -97,22 +97,10 @@ export const personalCycleView = (doc: ProfileDocument, outlook: PaydayOutlook):
   }
   marks.sort((a, b) => compareISO(a.date, b.date));
 
-  // Gastos frecuentes: por nombre, los que más se repiten en 60 días.
-  const since = addDays(today, -60);
-  const byName = new Map<string, { label: string; amounts: Minor[] }>();
-  for (const m of doc.movements) {
-    if (!isLive(m) || m.kind !== "expense" || m.refundOf || m.advanceFor || m.behavior === "fixed") continue;
-    if (compareISO(m.date, since) < 0 || compareISO(m.date, today) > 0 || !m.note?.trim()) continue;
-    const key = m.note.trim().toLocaleLowerCase("es-PE");
-    const entry = byName.get(key) ?? { label: m.note.trim(), amounts: [] };
-    entry.amounts.push(m.amountMinor);
-    byName.set(key, entry);
-  }
-  const median = (values: Minor[]) => [...values].sort((a, b) => a - b)[Math.floor((values.length - 1) / 2)];
-  const frequent = [...byName.values()]
-    .map((entry) => ({ label: entry.label, amountMinor: median(entry.amounts), count: entry.amounts.length }))
-    .sort((a, b) => b.count - a.count || b.amountMinor - a.amountMinor)
-    .slice(0, 4);
+  // Gastos frecuentes: por nombre, los que más se repiten en 60 días (`repeatedExpenses`).
+  const frequent = repeatedExpenses(doc, addDays(today, -60), today)
+    .slice(0, 4)
+    .map((entry) => ({ label: entry.label, amountMinor: entry.medianMinor, count: entry.count }));
 
   const points = outlook.points.filter((point) => compareISO(point.date, untilDate) <= 0);
   /* El primer punto es el cierre del día ANTERIOR al ciclo, puesto en su
