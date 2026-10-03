@@ -23,6 +23,7 @@ import {
   type CreditCard,
   type ExpenseBehavior,
   type IncomeSource,
+  type ExpenseMovement,
   type Movement,
   type PaidWith,
   type Preferences,
@@ -1442,9 +1443,18 @@ export class FlowStore {
     const stamp = now();
     let changed = 0;
     let skipped = 0;
+    /* En el libro de la casa, un gasto que alguien adelantó (contra la caja,
+       con `paidBy`) SÍ cambia de categoría: la categoría vive sólo aquí. La
+       palta y el culantro de S/ 1.40 habían caído en Despensa y no había cómo
+       moverlos a «Compras menores Bodega» (Gonzalo, 2026-10-03). */
+    const shared = this.snapshot.registry.profiles.find((p) => p.id === doc.profileId)?.kind === "shared";
+    const caja = new Set(doc.accounts.filter((a) => a.liquidity === "caja").map((a) => a.id));
+    const houseAdvance = (m: Movement) => shared && m.kind === "expense" && Boolean(m.linkId && m.paidBy && m.accountId && caja.has(m.accountId));
+    const payers = new Set<string>();
     const movements = doc.movements.map((m) => {
       if (!wanted.has(m.id) || m.deletedAt != null) return m;
-      if (m.kind !== "expense" || m.linkId || (m.splits?.length ?? 0) > 0) { skipped += 1; return m; }
+      if (m.kind !== "expense" || (m.linkId && !houseAdvance(m)) || (m.splits?.length ?? 0) > 0) { skipped += 1; return m; }
+      if (houseAdvance(m) && m.paidBy && m.categoryId !== categoryId) payers.add(m.paidBy);
       if (m.categoryId === categoryId) return m;
       const { id: _id, createdAt: _c, updatedAt: _u, deletedAt: _d, ...rest } = m;
       const check = validateMovement({ ...rest, categoryId } as MovementInput, doc, { movementId: m.id, enforceCurrentFunds: false });
@@ -1456,7 +1466,13 @@ export class FlowStore {
       this.reject(skipped ? "Ninguno de los elegidos puede cambiar de categoría así: ábrelos uno por uno." : "Ya estaban en esa categoría.");
       return null;
     }
-    return this.commit({ ...doc, movements }) ? { changed, skipped } : null;
+    const next = { ...doc, movements };
+    // El libro de quien pagó, si vive aquí, dice lo mismo en el mismo acto.
+    const books = [...payers].filter((id) => id !== doc.profileId).map((id) => this.repo.loadProfile(id)).filter((book): book is ProfileDocument => Boolean(book));
+    if (books.length > 1) { this.reject("Elige los gastos de una sola persona a la vez."); return null; }
+    const book = books[0];
+    const relabeled = book ? refreshHouseholdLabels(book, next, stamp) : null;
+    return this.commitAct(next, book && relabeled ? { next: relabeled, base: book } : undefined, stamp) ? { changed, skipped } : null;
   }
 
   /** Añade UNA etiqueta a varios movimientos. No toca el hecho —monto, fecha,
@@ -1495,6 +1511,64 @@ export class FlowStore {
       return null;
     }
     return this.commit({ ...doc, movements }) ? { changed, skipped } : null;
+  }
+
+  /** Juntar varios gastos en uno (Gonzalo, 2026-10-03). Registra el pasaje de
+   *  S/ 1 dos veces al día y prefiere llevar un solo gasto por día o por semana:
+   *  los que ya anotó sueltos se juntan aquí. El total, la cuenta y el saldo no
+   *  cambian; lo que cambia es que son una fila en vez de seis.
+   *
+   *  Solo se juntan gastos que salieron de la MISMA cuenta: con tarjeta, juntar
+   *  consumos de fechas distintas podía pasar uno a otro estado de cuenta. Y
+   *  nunca los que llevan otra historia —de la casa, en cuotas, de un gasto
+   *  fijo, repartidos, por cobrar o con reembolsos—: perderían lo que dicen.
+   *  Se junta todo o nada, en un solo commit, y un «Deshacer» lo revierte. */
+  mergeMovements(ids: string[], note?: string): { merged: number; id: string } | null {
+    const doc = this.snapshot.document;
+    const wanted = new Set(ids);
+    const picked = doc.movements.filter((m) => wanted.has(m.id) && m.deletedAt == null);
+    if (picked.length < 2) { this.reject("Elige al menos dos gastos para juntar."); return null; }
+    const refunded = new Set(doc.movements.filter((m) => m.deletedAt == null && m.kind === "expense" && m.refundOf).map((m) => (m as { refundOf?: string }).refundOf!));
+    const expenses: ExpenseMovement[] = [];
+    for (const m of picked) {
+      if (m.kind !== "expense") { this.reject("Solo se juntan gastos."); return null; }
+      if (m.paymentMethod !== "debit" || !m.accountId) { this.reject("Solo se juntan gastos que salieron de una cuenta; los de tarjeta se quedan como están."); return null; }
+      if (m.linkId || m.advanceFor || m.forHousehold || m.paidBy || m.installments || m.recurringRuleId || m.householdSpread
+        || (m.splits?.length ?? 0) > 0 || m.refundOf || m.reimbursable || refunded.has(m.id)) {
+        this.reject(`«${m.note?.trim() || "Un gasto"}» no se puede juntar: es de la casa, en cuotas, un gasto fijo, repartido o por cobrar.`);
+        return null;
+      }
+      expenses.push(m);
+    }
+    const accountId = expenses[0]!.accountId!;
+    if (expenses.some((m) => m.accountId !== accountId)) { this.reject("Los elegidos salieron de cuentas distintas: solo se juntan los de una misma cuenta."); return null; }
+
+    const byDate = [...expenses].sort((a, b) => `${a.date} ${a.time ?? ""}`.localeCompare(`${b.date} ${b.time ?? ""}`));
+    const last = byDate[byDate.length - 1]!;
+    const common = <T,>(pick: (m: ExpenseMovement) => T | undefined): T | undefined => {
+      const first = pick(expenses[0]!);
+      return expenses.every((m) => pick(m) === first) ? first : undefined;
+    };
+    const notes = common((m) => m.note?.trim() || undefined);
+    const tags = [...new Set(expenses.flatMap((m) => m.tags ?? []))];
+    const sameDay = expenses.every((m) => m.date === last.date);
+    const input: MovementInput = {
+      kind: "expense", amountMinor: expenses.reduce((sum, m) => sum + m.amountMinor, 0), date: last.date,
+      ...(sameDay && last.time ? { time: last.time } : {}),
+      note: note?.trim() || (notes ? `${notes} ×${expenses.length}` : undefined),
+      paymentMethod: "debit", accountId, categoryId: common((m) => m.categoryId) ?? last.categoryId,
+      behavior: common((m) => m.behavior) ?? "flexible",
+      ...(common((m) => m.instrumentId) ? { instrumentId: common((m) => m.instrumentId) } : {}),
+      ...(tags.length ? { tags } : {})
+    };
+    const stamp = now();
+    const rest = doc.movements.map((m) => (wanted.has(m.id) && m.deletedAt == null ? { ...m, deletedAt: stamp, updatedAt: stamp } : m));
+    const check = validateMovement(input, { ...doc, movements: rest }, { enforceCurrentFunds: false });
+    if (!check.ok) { this.reject(check.errors[0]); return null; }
+    const id = uid("mov");
+    return this.commit({ ...doc, movements: [{ ...input, id, createdAt: stamp, updatedAt: stamp } as Movement, ...rest] })
+      ? { merged: expenses.length, id }
+      : null;
   }
 
   /* Marcar como revisados, de a varios. No toca el hecho —ni monto, ni fecha,

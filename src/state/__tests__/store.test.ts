@@ -1672,6 +1672,72 @@ describe("editar varios movimientos a la vez", () => {
   });
 });
 
+/* Gonzalo, 2026-10-03: el pasaje de S/ 1 dos veces al día, anotado uno por
+   uno, mejor como un solo gasto por día o por semana. */
+describe("juntar varios gastos en uno", () => {
+  const setup = () => {
+    const store = freshStore();
+    const doc = store.getSnapshot().document;
+    const account = doc.accounts.find((a) => a.deletedAt == null)!.id;
+    const category = doc.categories.find((c) => c.deletedAt == null)!.id;
+    const pasaje = (date: string, time: string, amountMinor = 100) => store.addMovement({
+      kind: "expense", amountMinor, date, time, note: "Pasaje chamba", paymentMethod: "debit", accountId: account, categoryId: category, behavior: "flexible"
+    });
+    expect(pasaje("2026-09-29", "08:50", 150)).toBe(true);
+    expect(pasaje("2026-10-01", "07:00")).toBe(true);
+    expect(pasaje("2026-10-02", "16:00")).toBe(true);
+    const ids = store.getSnapshot().document.movements.filter((m) => m.deletedAt == null && m.kind === "expense").map((m) => m.id);
+    return { store, ids, account, category, before: accountBalance(store.getSnapshot().document, account) };
+  };
+
+  it("deja un solo gasto con la suma, la fecha del último y la nota contada, sin mover el saldo", () => {
+    const { store, ids, account, category, before } = setup();
+
+    expect(store.mergeMovements(ids)).toEqual({ merged: 3, id: expect.any(String) });
+
+    const doc = store.getSnapshot().document;
+    const live = doc.movements.filter((m) => m.deletedAt == null && m.kind === "expense");
+    expect(live).toHaveLength(1);
+    expect(live[0]).toMatchObject({ amountMinor: 350, date: "2026-10-02", note: "Pasaje chamba ×3", accountId: account, categoryId: category });
+    // Varios días: ninguna hora es la de todos.
+    expect(live[0]!.time).toBeUndefined();
+    expect(accountBalance(doc, account)).toBe(before);
+  });
+
+  it("un deshacer devuelve los gastos sueltos", () => {
+    const { store, ids } = setup();
+    expect(store.mergeMovements(ids, "Pasajes semana")).not.toBeNull();
+    expect(store.getSnapshot().document.movements.find((m) => m.deletedAt == null && m.kind === "expense")?.note).toBe("Pasajes semana");
+
+    expect(store.undo()).toBe(true);
+    const live = store.getSnapshot().document.movements.filter((m) => m.deletedAt == null && m.kind === "expense");
+    expect(live.map((m) => m.id).sort()).toEqual([...ids].sort());
+  });
+
+  it("no junta nada si uno no se puede: tarjeta, otra cuenta o por cobrar", () => {
+    const { store, ids, category } = setup();
+    expect(store.upsertAccount({ name: "Otra", currency: "PEN" })).toBe(true);
+    const other = store.getSnapshot().document.accounts.find((a) => a.name === "Otra")!.id;
+    expect(store.addMovement({ kind: "expense", amountMinor: 100, date: "2026-10-02", paymentMethod: "debit", accountId: other, categoryId: category, behavior: "flexible" })).toBe(true);
+    const otherAccount = store.getSnapshot().document.movements[0]!.id;
+    expect(store.upsertCard({ name: "Visa", currency: "PEN", creditLimitMinor: 100_000, closingDay: 15, dueDay: 5 })).toBe(true);
+    const card = store.getSnapshot().document.creditCards[0]!.id;
+    expect(store.addMovement({ kind: "expense", amountMinor: 100, date: "2026-10-02", paymentMethod: "credit", cardId: card, categoryId: category, behavior: "flexible" })).toBe(true);
+    const withCard = store.getSnapshot().document.movements[0]!.id;
+    const account = store.getSnapshot().document.movements.find((m) => m.id === ids[0])!;
+    expect(store.addMovement({ kind: "expense", amountMinor: 100, date: "2026-10-02", paymentMethod: "debit", accountId: (account as { accountId: string }).accountId, categoryId: category, behavior: "flexible", reimbursable: true, owedBy: "Jun" })).toBe(true);
+    const owed = store.getSnapshot().document.movements[0]!.id;
+    const count = () => store.getSnapshot().document.movements.filter((m) => m.deletedAt == null).length;
+    const before = count();
+
+    expect(store.mergeMovements([...ids, otherAccount])).toBeNull();
+    expect(store.mergeMovements([...ids, withCard])).toBeNull();
+    expect(store.mergeMovements([...ids, owed])).toBeNull();
+    expect(store.mergeMovements([ids[0]!])).toBeNull();
+    expect(count()).toBe(before);
+  });
+});
+
 // Claude, 118 USD al mes en la Visa Oro bimoneda (2026-09-26): la regla nueva
 // perdía `cardCurrency` al crearse y el cargo se leía en soles.
 describe("un gasto fijo con tarjeta guarda su moneda", () => {

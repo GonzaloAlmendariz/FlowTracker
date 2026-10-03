@@ -89,6 +89,11 @@ type FormErrors = Partial<Record<FieldErrorKey, string>>;
 type CategoryTransition = "none" | "pointer" | "keyboard";
 
 const UNGROUPED_CATEGORY_GROUP_ID = "__ungrouped";
+/** La hora de ahora en pasos de 5 minutos, como la ofrece el selector. */
+const horaDeAhora = (): string => {
+  const now = new Date();
+  return `${String(now.getHours()).padStart(2, "0")}:${String(Math.floor(now.getMinutes() / 5) * 5).padStart(2, "0")}`;
+};
 // Plans issuers actually offer here; "sin intereses" promos are usually 3, 6 or 12.
 const INSTALLMENT_CHOICES = [2, 3, 6, 9, 12, 18, 24, 36] as const;
 export function TransactionDialog({ open, categories, categoryGroups, accounts, cards, instruments, household, startForHousehold, paidByMember, receivableNames = [], householdCategories, householdCategoryGroups, onCreateCategory, onCreateSource, suggestCategory, groupPulse, usdRate, profileId, onAttachPending, initialType, initialMovement, onClose, onDelete, onSubmit, houseMembers, contributionAccounts, onSubmitContribution }: TransactionDialogProps) {
@@ -159,6 +164,10 @@ export function TransactionDialog({ open, categories, categoryGroups, accounts, 
   const [incomeKind, setIncomeKind] = useState<IncomeKind>("sueldo");
   const [date, setDate] = useState(todayISO());
   const [time, setTime] = useState("");
+  /* La hora que la app PROPONE (la de ahora) frente a la que él eligió. Si se
+     pone al día con gastos de otros días, una hora inventada sería peor que
+     ninguna: al cambiar la fecha, la propuesta se va. */
+  const [timeProposed, setTimeProposed] = useState(false);
   const [errors, setErrors] = useState<FormErrors>({});
   const [submissionError, setSubmissionError] = useState<string | null>(null);
   const selectedAccountId = accounts.some((account) => account.id === accountId) ? accountId : accounts[0]?.id ?? "";
@@ -283,7 +292,8 @@ export function TransactionDialog({ open, categories, categoryGroups, accounts, 
     setSplitAmounts({});
     setIncomeKind(initialMovement?.incomeKind ?? "sueldo");
     setDate(initialMovement?.date ?? todayISO());
-    setTime(initialMovement?.time ?? "");
+    setTime(initialMovement ? initialMovement.time ?? "" : horaDeAhora());
+    setTimeProposed(!initialMovement);
     setErrors({});
     setSubmissionError(null);
     const previous = document.activeElement as HTMLElement | null;
@@ -607,12 +617,12 @@ export function TransactionDialog({ open, categories, categoryGroups, accounts, 
             </label>
             <div className={`field ${errors.date ? "is-error" : ""}`}>
               <span>Fecha</span>
-              <DateField value={date} onChange={(value) => { setDate(value); clearError("date"); }} ariaLabel="Fecha del movimiento" invalid={Boolean(errors.date)} describedBy={errors.date ? `${titleId}-date-error` : undefined} />
+              <DateField value={date} onChange={(value) => { setDate(value); clearError("date"); if (timeProposed) setTime(value === todayISO() ? horaDeAhora() : ""); }} ariaLabel="Fecha del movimiento" invalid={Boolean(errors.date)} describedBy={errors.date ? `${titleId}-date-error` : undefined} />
               <FieldError id={`${titleId}-date-error`}>{errors.date}</FieldError>
             </div>
             <div className="field">
               <span>Hora <small>opcional</small></span>
-              <TimeField value={time} onChange={setTime} ariaLabel="Hora del movimiento" />
+              <TimeField value={time} onChange={(value) => { setTime(value); setTimeProposed(false); }} ariaLabel="Hora del movimiento" />
             </div>
           </div>
 
