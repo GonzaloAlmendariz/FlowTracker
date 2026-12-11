@@ -98,6 +98,17 @@ export function AccountsView({ doc, profile, profiles = [], household, tab = "re
   const liquidity = useMemo(() => accountLiquidityViews(doc), [doc]);
   const netWorth = useMemo(() => netWorthView(doc), [doc]);
   const worthLens = useMemo(() => moneyLens(doc, "PEN"), [doc]);
+  /* El bloque «todo en PEN» abre un detalle leído con el MISMO lente que su
+     cifra: si el detalle leyera el documento sin convertir, su desglose no
+     sumaría lo que se tocó (revisión de la PR 9). */
+  const combinedWorth = useMemo(() => {
+    if (!worthLens.combined) return null;
+    const receivable = pendingReceivablesByCurrency(worthLens.doc)[worthLens.currency];
+    return {
+      liquidity: accountLiquidityViews(worthLens.doc).find((item) => item.currency === worthLens.currency),
+      receivable: receivable ? { currency: worthLens.currency, minor: receivable, label: formatMoney(receivable, worthLens.currency) } : undefined
+    };
+  }, [worthLens]);
   const currentCycle = financialMonthKeyOf(todayISO(), doc.preferences.startDayOfMonth ?? 1);
   const isShared = profile?.kind === "shared";
   // "Me lo deben": informational only — the money already left the account, so it is
@@ -205,7 +216,7 @@ export function AccountsView({ doc, profile, profiles = [], household, tab = "re
         const reference: FigureReference = seen.length > 1 && delta !== 0
           ? { direction: delta > 0 ? "up" : "down", tone: delta > 0 ? "good" : "bad", text: `${delta > 0 ? "subió" : "bajó"} ${formatMoney(Math.abs(delta), worthLens.currency)} desde ${cycleName(firstSeen!.month)} · ${worthLens.estimateShort ?? "estimado"}` }
           : { direction: "flat", tone: "neutral", text: worthLens.estimateShort ?? "estimado" };
-        return <Block key="__combined__" label={`${FIGURES.patrimonioNeto.label} · todo en ${worthLens.currency}`} value={formatMoney(total, worthLens.currency)} reference={reference} onOpen={() => setWorthOpen(worthLens.currency)} />;
+        return <Block key="__combined__" label={`${FIGURES.patrimonioNeto.label} · todo en ${worthLens.currency}`} value={formatMoney(total, worthLens.currency)} reference={reference} onOpen={() => setWorthOpen(COMBINED_WORTH)} />;
       })()}
       {netWorth.map((n) => {
         /* Sólo los meses con registros: antes del primero no había un
@@ -296,8 +307,13 @@ export function AccountsView({ doc, profile, profiles = [], household, tab = "re
         </form>
       </DetailSheet>
 
-      <DetailSheet open={Boolean(worthOpen)} title={isShared ? `Lo que la casa tiene · ${worthOpen ?? ""}` : `Patrimonio neto · ${worthOpen ?? ""}`} onClose={() => setWorthOpen(null)}>
-        {worthOpen && (
+      <DetailSheet open={Boolean(worthOpen)} title={isShared ? `Lo que la casa tiene · ${worthOpen ?? ""}` : worthOpen === COMBINED_WORTH ? `${FIGURES.patrimonioNeto.label} · todo en ${worthLens.currency}` : `${FIGURES.patrimonioNeto.label} · ${worthOpen ?? ""}`} onClose={() => setWorthOpen(null)}>
+        {worthOpen === COMBINED_WORTH && combinedWorth && (
+          <NetWorthDetail doc={worthLens.doc} currency={worthLens.currency} isShared={false} monthKey={currentCycle}
+            liquidity={combinedWorth.liquidity} combined={null} estimate={worthLens.estimate}
+            receivable={combinedWorth.receivable} receivableCount={openReceivables.length} />
+        )}
+        {worthOpen && worthOpen !== COMBINED_WORTH && (
           <NetWorthDetail doc={doc} currency={worthOpen} isShared={isShared} monthKey={currentCycle}
             liquidity={liquidityOf.get(worthOpen)} combined={combinedNetWorth}
             receivable={pendingReceivables.find((amount) => amount.currency === worthOpen)} receivableCount={openReceivables.length} />
@@ -404,17 +420,22 @@ function SettleReceivableForm({ doc, item, onDone }: { doc: ProfileDocument; ite
   );
 }
 
-function NetWorthDetail({ doc, currency, isShared, monthKey, liquidity, combined, receivable, receivableCount }: {
+/** La clave de `worthOpen` para el bloque «todo en {base}»: no es una moneda. */
+const COMBINED_WORTH = "__todo__";
+
+function NetWorthDetail({ doc, currency, isShared, monthKey, liquidity, combined, estimate, receivable, receivableCount }: {
   doc: ProfileDocument;
   currency: string;
   isShared: boolean;
   monthKey: string;
   liquidity?: ReturnType<typeof accountLiquidityViews>[number];
   combined: ReturnType<typeof combinedTotal> | null;
+  /** Presente cuando `doc` ya viene convertido a `currency`: todo el detalle es estimado. */
+  estimate?: string;
   receivable?: { currency: string; minor: number; label: string };
   receivableCount: number;
 }) {
-  const ctx: ReadingContext = { doc, monthKey, cur: currency, base: currency, unit: simboloDeMoneda(currency), today: todayISO(), shared: isShared, combined: false, categories: [] };
+  const ctx: ReadingContext = { doc, monthKey, cur: currency, base: currency, unit: simboloDeMoneda(currency), today: todayISO(), shared: isShared, combined: Boolean(estimate), estimate, categories: [] };
   return (
     <section className="cost-detail">
       {!isShared && <NetWorthReading ctx={ctx} />}
@@ -427,6 +448,7 @@ function NetWorthDetail({ doc, currency, isShared, monthKey, liquidity, combined
         {combined && <div><dt>{`Todo en ${combined.base}`}</dt><dd>{formatMoney(combined.minor, combined.base)}</dd></div>}
       </dl>
       {receivable && <p className="detail-note">{receivableCount} {receivableCount === 1 ? "gasto marcado" : "gastos marcados"} «por cobrar». No se suma al patrimonio: la plata ya salió.</p>}
+      {estimate && <p className="detail-note">{estimate}</p>}
       {combined && <p className="detail-note">Estimado con tu tipo de cambio del {dateLong(doc.preferences.manualFxRate?.asOf ?? "")}.</p>}
       {!isShared && <p className="detail-note">Lo que tienes en tus cuentas menos lo que debes en tarjetas y préstamos.</p>}
     </section>
