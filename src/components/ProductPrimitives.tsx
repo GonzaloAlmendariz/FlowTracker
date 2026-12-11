@@ -88,10 +88,18 @@ export function DomainPanel({ className = "", ...props }: ComponentPropsWithoutR
 }
 
 /** Header rail owned by DomainPanel; its trailing slot accepts actions or temporal controls. */
+/* Un código de moneda al final del rótulo («DEUDA · 12 MESES · PEN») va en su
+   propio span: el material de vidrio escribe los rótulos en tipo de oración, y
+   el código tiene que seguir en mayúsculas. */
+export function eyebrowWithCode(text: string): ReactNode {
+  const match = /^(.*· )([A-Z]{3})$/.exec(text);
+  return match ? <>{match[1]}<span className="eyebrow-code">{match[2]}</span></> : text;
+}
+
 export function PanelHeading({ eyebrow, title, children, className = "" }: { eyebrow?: string; title: ReactNode; children?: ReactNode; className?: string }) {
   return (
     <header className={`panel-head ${className}`.trim()}>
-      <div>{eyebrow && <span className="eyebrow">{eyebrow}</span>}<h2>{title}</h2></div>
+      <div>{eyebrow && <span className="eyebrow">{eyebrowWithCode(eyebrow)}</span>}<h2>{title}</h2></div>
       {children}
     </header>
   );
