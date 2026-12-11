@@ -5950,6 +5950,7 @@ html[data-text-zoom="high"] .dialog-actions > span { grid-column: 1; }
 .summary-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-3); padding: var(--space-5); border: var(--border-structural); border-radius: var(--radius-panel); background: var(--color-surface-paper); box-shadow: var(--shadow-soft); }
 .summary-stats > div { min-width: 0; display: grid; gap: var(--space-1); }
 .summary-stats strong { font: 640 var(--text-section) var(--font-display); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.summary-stats-estimate { grid-column: 1 / -1; margin: 0; color: var(--color-ink-muted); font-size: var(--text-micro); }
 /* Inicio › Resumen · «Hasta tu próximo sueldo»: dos tramos apilados, cada
    uno con su cifra y su frase; las listas de pagos quedan plegadas. */
 .summary-outlook .panel-body { display: grid; gap: var(--space-4); }
@@ -7502,6 +7503,7 @@ button.house-card:active { transform: scale(0.995); }
 .cards-row-figure strong.is-zero { color: var(--color-ink-subtle); }
 .cards-row-figure small { font: 600 var(--text-micro) var(--font-body); color: var(--color-ink-muted); text-transform: uppercase; }
 .cards-row-figure small.is-soon { color: var(--color-status-warning); }
+.cards-row-figure small.is-overdue { color: var(--color-status-danger); font-weight: 600; }
 .cards-row-line { grid-column: 2 / -1; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--space-3); }
 .cards-row-chips { grid-column: 2 / -1; display: flex; flex-wrap: wrap; gap: 6px; }
 .cards-row-chips .house-chip { font-size: var(--text-micro); }
@@ -7594,6 +7596,7 @@ button.house-card:active { transform: scale(0.995); }
 .partida-detail-head { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); }
 .partida-detail-head .house-glyph { grid-area: auto; width: 40px; height: 40px; font-size: 20px; background: color-mix(in srgb, var(--partida) 22%, var(--color-surface-paper)); }
 .house-chip.is-soon { background: color-mix(in srgb, var(--color-status-warning) 16%, var(--color-surface-paper)); color: var(--color-ink-primary); }
+.house-chip.is-overdue { background: color-mix(in srgb, var(--color-status-danger) 14%, var(--color-surface-paper)); color: var(--color-ink-primary); }
 .partida-detail .house-ring { width: 184px; height: 184px; }
 .partida-detail .house-ring-value { stroke: var(--partida); }
 .partida-detail .house-ring-value.is-over { stroke: var(--color-data-outflow); }
