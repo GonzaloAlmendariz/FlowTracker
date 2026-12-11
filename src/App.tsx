@@ -25,6 +25,7 @@ import { buildReminders, syncReminders } from "./lib/reminders";
 import { useAttachedIds } from "./state/useAttachedIds";
 import { addAttachment } from "./data/attachments";
 import { ErrorBoundary, ExportSheet, memberNames, AccountReadings, BudgetReadings, CalendarReadings, DebtReadings, GoalReadings, MovementReadings, useReadingContext } from "./visual-kit/components";
+const VidrioLab = lazy(() => import("./routes/VidrioLab").then((m) => ({ default: m.VidrioLab })));
 const Gallery = lazy(() => import("./visual-kit/gallery").then((m) => ({ default: m.Gallery })));
 import {
   TransactionDialog,
@@ -109,6 +110,7 @@ import { Household } from "./routes/HouseholdRoute";
 import { Overview } from "./routes/OverviewRoute";
 import { SettingsView } from "./routes/SettingsView";
 import { LabDataTools } from "./routes/LabDataTools";
+import { FluidezMeter } from "./components/FluidezMeter";
 
 
 const routeIcons: Record<RouteId, typeof IconOverview> = {
@@ -810,6 +812,13 @@ export default function App() {
     </MotionConfig>
   );
 
+  if (labHash.startsWith("#lab/vidrio")) return (
+    <MotionConfig reducedMotion="user" skipAnimations={!motion}>
+      <Suspense fallback={<div className="lab" />}><VidrioLab theme={theme} setTheme={setTheme} /></Suspense>
+      <FluidezMeter />
+    </MotionConfig>
+  );
+
   if (labHash.startsWith("#lab")) return (
     <MotionConfig reducedMotion="user" skipAnimations={!motion}>
       <Suspense fallback={<div className="lab" />}><Gallery doc={doc} /></Suspense>
@@ -1127,6 +1136,7 @@ export default function App() {
           setToast({ message: `Aporte de ${householdMembers.find((member) => member.id === input.fromProfileId)?.name ?? "un integrante"} registrado en la cuenta común.` });
           return null;
         } : undefined} />
+      <FluidezMeter />
       {toast && (
         <ToastNotice
           message={toast.message}

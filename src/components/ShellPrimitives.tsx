@@ -1,4 +1,6 @@
 import { useEffect, useRef, type CSSProperties, type ReactNode, type RefObject } from "react";
+import { GlassSlot, glassHost } from "./GlassSlot";
+import { useMaterial } from "../lib/material";
 import type { IconOverview } from "../visual-kit/icons";
 import { IconAdd, IconCollapseRail, IconExpandRail, IconExport, IconSearch } from "../visual-kit/icons";
 import { FtMark } from "./Brand";
@@ -54,6 +56,7 @@ export function DesktopRail<TId extends string>({
   onOpenProfiles,
   preview = false
 }: DesktopRailProps<TId>) {
+  const material = useMaterial();
   const settingsItem = items.find((item) => String(item.id) === "settings");
   const primaryItems = settingsItem ? items.filter((item) => item !== settingsItem) : items;
   /* Visual grouping only — the routes, their order and their hashes are unchanged.
@@ -115,7 +118,7 @@ export function DesktopRail<TId extends string>({
         })}
       </nav>
       <div className="sidebar-foot">
-        <button className="add-command sidebar-add" type="button" aria-label="Añadir movimiento" title={collapsed ? "Añadir movimiento" : undefined} onClick={onAdd}><IconAdd size={16} aria-hidden="true" /><span>Añadir movimiento</span></button>
+        <button {...glassHost(preview ? "actual" : material)} className="add-command sidebar-add" type="button" aria-label="Añadir movimiento" title={collapsed ? "Añadir movimiento" : undefined} onClick={onAdd}>{!preview && <GlassSlot />}<IconAdd size={16} aria-hidden="true" /><span>Añadir movimiento</span></button>
         <div className="sidebar-profile">
           <button className="icon-button sidebar-utility-action" type="button" aria-label="Buscar movimientos" data-rail-tooltip="Buscar movimientos" onClick={onSearch}><IconSearch size={17} aria-hidden="true" /></button>
           {onExport && <button className="icon-button sidebar-utility-action" type="button" aria-label="Exportar CSV del ciclo" data-rail-tooltip="Exportar CSV del ciclo" onClick={onExport}><IconExport size={17} aria-hidden="true" /></button>}
@@ -269,11 +272,13 @@ export function MobileTabBar({ items, preview = false }: MobileTabBarProps) {
     };
   }, [preview]);
 
+  const material = useMaterial();
   const activeIndex = items.findIndex((item) => item.current);
   return (
-    <nav className={`bottom-nav touch-nav ${preview ? "kit-touch-bar-preview" : ""}`.trim()} aria-label={preview ? "Espécimen de la barra táctil" : "Navegación del teléfono"}
+    <nav {...glassHost(preview ? "actual" : material)} className={`bottom-nav touch-nav ${preview ? "kit-touch-bar-preview" : ""}`.trim()} aria-label={preview ? "Espécimen de la barra táctil" : "Navegación del teléfono"}
       onFocus={preview ? undefined : () => { document.documentElement.dataset.chrome = "shown"; }}
       data-active={activeIndex < 0 ? "none" : undefined} style={{ "--nav-index": Math.max(activeIndex, 0) } as CSSProperties}>
+      {!preview && <GlassSlot swell={false} />}
       {items.map((item) => {
         const Icon = item.icon;
         return (
@@ -421,8 +426,10 @@ export function NavDrawer({ open, onClose, profileName, profileInitials, profile
 /** Añadir movimiento como botón flotante (identidad 4.1.0): lo que más se hace
  *  en el teléfono, al alcance del pulgar. Sólo existe por debajo de 760 px. */
 export function FloatingAdd({ onAdd }: { onAdd: () => void }) {
+  const material = useMaterial();
   return (
-    <button type="button" className="command-add add-command floating-add" aria-label="Añadir movimiento" onClick={onAdd}>
+    <button {...glassHost(material)} type="button" className="command-add add-command floating-add" aria-label="Añadir movimiento" onClick={onAdd}>
+      <GlassSlot />
       <IconAdd size={24} aria-hidden="true" />
     </button>
   );
