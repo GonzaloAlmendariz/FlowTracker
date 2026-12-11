@@ -91,7 +91,7 @@ export function VidrioLab({ theme, setTheme }: { theme: "light" | "dark"; setThe
           <div>
             {MATERIALS.map((id) => (
               <figure key={id}>
-                <iframe title={`Inicio con ${OPCIONES[id].title}`} src={`/?material=${id}#inicio`} loading="lazy" />
+                <iframe title={`Inicio con ${OPCIONES[id].title}`} src={`${import.meta.env.BASE_URL === "./" ? "./index.html" : "/"}?material=${id}#inicio`} loading="lazy" />
                 <figcaption>{OPCIONES[id].title}</figcaption>
               </figure>
             ))}

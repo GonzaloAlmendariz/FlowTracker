@@ -111,6 +111,7 @@ import { Overview } from "./routes/OverviewRoute";
 import { SettingsView } from "./routes/SettingsView";
 import { LabDataTools } from "./routes/LabDataTools";
 import { FluidezMeter } from "./components/FluidezMeter";
+import { VISTA_PREVIA, VISTA_PREVIA_RAMA } from "./lib/preview";
 
 
 const routeIcons: Record<RouteId, typeof IconOverview> = {
@@ -1024,6 +1025,13 @@ export default function App() {
         people={householdMembers.length > 0 ? { names: memberNames(householdMembers), faces: [...householdMembers].sort((a, b) => Number(Boolean(b.you)) - Number(Boolean(a.you))) } : undefined} />
 
       <main className="main-content" id="main-content">
+        {VISTA_PREVIA && (
+          <p className="vista-previa-strip" role="note">
+            <strong>Vista previa{VISTA_PREVIA_RAMA ? ` · ${VISTA_PREVIA_RAMA}` : ""}</strong>
+            <span>Datos de demostración, separados de tu app.</span>
+            <a href="#lab/vidrio">Laboratorio de vidrio</a>
+          </p>
+        )}
         {snapshot.notice && (
           <StatusBanner
             tone={snapshot.notice.kind === "quota" || snapshot.notice.kind === "blocked" ? "error" : "info"}
