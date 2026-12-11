@@ -1,0 +1,430 @@
+/* ============================================================================
+   Navegación por tarea — primitivas (identidad 4.0.0, contrato §V3.17)
+   Bloque, filas de categoría y de pago, banda de deuda y detalle. Todas son
+   UN botón: tocar da más. El color nunca va solo (flecha + palabra + color).
+   ========================================================================== */
+:root {
+  --tone-good-ink: var(--color-status-success);
+  --tone-bad-ink: var(--color-status-danger);
+  --tone-good-fill: var(--color-status-success);
+  --tone-bad-fill: var(--color-status-danger);
+}
+:root[data-theme="dark"] {
+  --tone-good-ink: color-mix(in srgb, var(--color-status-success) 48%, var(--color-ink-primary));
+  --tone-bad-ink: color-mix(in srgb, var(--color-status-danger) 46%, var(--color-ink-primary));
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --tone-good-ink: color-mix(in srgb, var(--color-status-success) 48%, var(--color-ink-primary));
+    --tone-bad-ink: color-mix(in srgb, var(--color-status-danger) 46%, var(--color-ink-primary));
+  }
+}
+
+.ref-line { display: inline-flex; align-items: center; gap: var(--space-1); color: var(--color-ink-muted); font: 500 var(--text-note)/1.35 var(--font-body); }
+.ref-line svg { flex: 0 0 auto; }
+.ref-line.tone-good, .pace.tone-good { color: var(--tone-good-ink); }
+.ref-line.tone-bad, .pace.tone-bad, .payment-date .tone-bad { color: var(--tone-bad-ink); }
+
+/* Bloque — §V3.17.4. La pila interna es proximidad: 8 · 4 · 12. */
+.task-block, .debt-band {
+  /* `inline-size` le quita al bloque su ancho intrínseco —es lo que permite
+     topar la cifra con `cqi`—, así que el ancho lo pone su contenedor: sin
+     este 100 %, dentro de una celda que se ajusta al contenido medía cero. */
+  container-type: inline-size;
+  width: 100%;
+  min-width: 0;
+  display: grid;
+  justify-items: start;
+  align-content: start;
+  padding: var(--space-5);
+  border: var(--border-structural);
+  border-radius: var(--radius-panel);
+  background: var(--color-surface-paper);
+  box-shadow: var(--shadow-soft);
+  color: var(--color-ink-primary);
+  text-align: start;
+  font: inherit;
+  cursor: pointer;
+  transition: border-color var(--motion-fast), box-shadow var(--motion-fast), transform var(--motion-press);
+}
+@media (hover: hover) and (pointer: fine) {
+  .task-block:hover, .debt-band:hover { border-color: var(--color-line-strong); }
+}
+.task-block:active, .debt-band:active { transform: scale(0.99); }
+.task-block-label { color: var(--color-ink-muted); font: 600 var(--text-foot) var(--font-display); letter-spacing: .06em; text-transform: uppercase; }
+.task-block-value {
+  margin-top: var(--space-2);
+  font: 620 var(--kit-kpi-value-size)/1.05 var(--font-display);
+  font-size: min(var(--kit-kpi-value-size), calc(100cqi / (var(--cifra-largo, 1) * 0.6)));
+  letter-spacing: -.03em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.task-block .ref-line, .debt-band > .ref-line { margin-top: var(--space-1); }
+.task-block-open { justify-self: end; margin-top: var(--space-3); display: inline-flex; align-items: center; gap: var(--space-1); color: var(--color-ink-muted); font: 600 var(--text-foot) var(--font-display); }
+
+/* Filas — §V3.17.4. Riel del ícono 40, riel del monto a la derecha: el borde
+   derecho de todos los montos de una lista coincide. */
+.task-row-list { margin: 0; padding: 0; list-style: none; display: grid; }
+.task-row-item { min-width: 0; }
+.task-row {
+  width: 100%;
+  min-height: var(--kit-touch-target);
+  display: grid;
+  grid-template-columns: var(--space-8) minmax(0, 1fr) auto;
+  column-gap: var(--space-3);
+  row-gap: var(--space-1);
+  align-items: center;
+  padding: var(--space-3) 0;
+  border: 0;
+  border-bottom: 1px solid var(--color-line-subtle);
+  background: transparent;
+  color: var(--color-ink-primary);
+  text-align: start;
+  font: inherit;
+  cursor: pointer;
+}
+.task-row-item:last-child > .task-row { border-bottom: 0; }
+.task-row-glyph { grid-row: 1; width: var(--space-8); height: var(--space-8); display: grid; place-items: center; border-radius: var(--radius-control); background: var(--color-surface-mist); font-size: var(--text-section); }
+.task-row-name { min-width: 0; display: grid; gap: 2px; font: 600 var(--text-body)/1.3 var(--font-display); overflow-wrap: anywhere; }
+.task-row-name small { color: var(--color-ink-muted); font: 500 var(--text-foot) var(--font-body); }
+.task-row-amount { justify-self: end; font: 620 var(--text-body) var(--font-display); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.category-bar { grid-column: 2 / -1; display: flex; height: var(--space-2); border-radius: var(--radius-round); background: color-mix(in srgb, var(--color-ink-primary) 8%, transparent); overflow: hidden; }
+.category-bar-fill { height: 100%; background: var(--color-accent-olive); border-radius: var(--radius-round); }
+.category-bar-fill.tone-good { background: var(--tone-good-fill); }
+.category-bar-fill.tone-bad { background: var(--tone-bad-fill); }
+.category-bar-pending, .category-pending-swatch { background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--color-ink-muted) 55%, transparent) 0 2px, transparent 2px 5px); }
+.category-bar-pending { height: 100%; border-radius: 0 var(--radius-round) var(--radius-round) 0; }
+.category-pending-note { display: inline-flex; align-items: center; gap: var(--space-1); }
+.category-pending-swatch { flex: none; width: var(--space-4); height: var(--space-2); border-radius: var(--radius-round); }
+.task-row-meta { grid-column: 2 / -1; display: flex; flex-wrap: wrap; gap: 2px var(--space-3); color: var(--color-ink-muted); font: 500 var(--text-foot)/1.4 var(--font-body); }
+.pace { display: inline-flex; align-items: center; gap: 2px; font-weight: 600; }
+.payment-row { grid-template-columns: var(--kit-data-rail) minmax(0, 1fr) auto; }
+.payment-date { display: grid; gap: 2px; }
+.payment-date strong { font: 600 var(--text-note) var(--font-display); }
+.payment-date small { display: inline-flex; align-items: center; gap: 2px; color: var(--color-ink-muted); font: 500 var(--text-micro) var(--font-body); }
+
+/* Banda de deuda — el total y tres tercios iguales (§V3.1 MUST 3). */
+/* Etiquetas y cifras en DOS filas compartidas: «MÁS ADELANTE» ocupa dos
+   líneas a 375 px y, con una columna por tercio, su cifra bajaba y las tres
+   dejaban de leerse en el mismo riel. */
+.debt-band-parts { width: 100%; margin-top: var(--space-3); padding-top: var(--space-3); border-top: 1px solid var(--color-line-subtle); display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: auto auto; grid-auto-flow: column; column-gap: var(--space-3); row-gap: 2px; align-items: end; }
+.debt-band-parts > span { display: contents; }
+.debt-band-parts strong { align-self: start; }
+.debt-band-parts small { color: var(--color-ink-muted); font: 600 var(--text-micro) var(--font-display); letter-spacing: .04em; text-transform: uppercase; }
+.debt-band-parts strong { font: 620 var(--text-note) var(--font-display); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+
+/* Detalle — §V3.17.5. El cuerpo es el ÚNICO scroller. */
+.detail-layer { position: fixed; inset: 0; z-index: var(--kit-layer-sheet); }
+.detail-scrim { position: absolute; inset: 0; background: color-mix(in srgb, var(--color-ink-primary) 26%, transparent); }
+.detail-sheet { position: absolute; top: 0; right: 0; bottom: 0; width: min(100%, var(--kit-detail-panel-width)); display: grid; grid-template-rows: auto minmax(0, 1fr); background: var(--color-surface-canvas); box-shadow: var(--shadow-high); }
+.detail-head { min-height: var(--kit-chrome-height); display: grid; grid-template-columns: var(--kit-touch-target) minmax(0, 1fr) auto; align-items: center; gap: var(--space-2); padding: 0 var(--space-4) 0 var(--space-2); border-bottom: 1px solid var(--color-line-subtle); }
+.detail-head h2 { margin: 0; min-width: 0; font: 620 var(--text-section)/1.2 var(--font-display); overflow-wrap: anywhere; }
+.detail-head h2:focus { outline: none; }
+.detail-back { width: var(--kit-touch-target); height: var(--kit-touch-target); display: grid; place-items: center; border: 0; border-radius: var(--radius-round); background: transparent; color: var(--color-ink-primary); cursor: pointer; }
+.detail-back-phone { display: none; }
+/* La conclusión va ARRIBA de lo que la sostiene (Apple HIG Charts; brief). */
+.detail-conclusion { margin: 0; font: 600 var(--text-section)/1.35 var(--font-display); }
+.lab-empty-note { margin: 0; color: var(--color-ink-muted); font-size: var(--text-note); }
+.detail-body { min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: grid; align-content: start; gap: var(--space-5); padding: var(--space-5) var(--space-5) calc(var(--space-5) + env(safe-area-inset-bottom)); }
+
+@media (max-width: 760px) {
+  .task-block, .debt-band { padding: var(--space-4); }
+  .detail-scrim { display: none; }
+  .detail-sheet { width: 100%; height: 100dvh; box-shadow: none; }
+  .detail-head { min-height: calc(var(--kit-chrome-compact-height) + env(safe-area-inset-top)); padding-top: env(safe-area-inset-top); }
+  .detail-back-phone { display: block; }
+  .detail-back-desk { display: none; }
+  .detail-body { padding-inline: var(--space-4); }
+}
+
+/* ============================================================================
+   Navegación por tarea — carcasa (identidad 4.1.0, contrato §V3.18) e Inicio
+   ========================================================================== */
+:root {
+  /* 56 = 14·4. El botón flotante mide lo mismo que en las apps de referencia. */
+  --kit-fab-size: calc(var(--space-9) + var(--space-2));
+  --kit-layer-floating-add: 31;
+  /* Lo que el contenido reserva abajo en el teléfono: la barra, su separación,
+     el botón flotante encima y aire. Ninguna última fila queda debajo. */
+  --kit-touch-reserve: calc(var(--kit-touch-nav-height) + var(--space-2) + var(--kit-fab-size) + var(--space-3) + var(--space-4) + env(safe-area-inset-bottom));
+}
+.floating-add, .nav-drawer-layer { display: none; }
+
+/* Inicio — §V3.17.6: por categoría es la región dominante (7 de 12). */
+/* El visor encabeza la columna derecha en escritorio y todo Inicio en el
+   teléfono: filtra lo que viene debajo, así que va antes. */
+.home-task-grid { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); grid-template-areas: "viewer viewer" "main side" "recent recent" "analysis analysis"; gap: var(--space-6); align-items: start; }
+.home-task-viewer { grid-area: viewer; min-width: 0; }
+.home-task-main { grid-area: main; min-width: 0; display: grid; gap: var(--space-4); }
+.home-task-side { grid-area: side; min-width: 0; display: grid; gap: var(--space-4); }
+.home-task-recent { grid-area: recent; }
+.card-carousel.is-bare { grid-template-columns: minmax(0, 1fr); }
+.dialog-delete { justify-self: start; min-height: var(--space-8); border-radius: var(--radius-control); }
+.dialog-delete.is-confirming { background: var(--color-status-danger); color: var(--color-surface-paper); }
+.home-task-note { margin: 0; color: var(--color-ink-muted); font-size: var(--text-note); }
+.home-task-empty { display: grid; justify-items: start; gap: var(--space-3); }
+.home-task-empty p { margin: 0; color: var(--color-ink-muted); }
+.panel-link { min-height: var(--kit-touch-target); padding: 0 var(--space-2); border: 0; background: transparent; color: var(--color-ink-muted); display: inline-flex; align-items: center; gap: var(--space-1); font: 600 var(--text-foot) var(--font-display); cursor: pointer; white-space: nowrap; }
+@media (max-width: 1180px) {
+  .home-task-grid { grid-template-columns: minmax(0, 1fr); grid-template-areas: "viewer" "main" "side" "recent" "analysis"; }
+  .home-task-side { grid-template-columns: repeat(auto-fit, minmax(var(--kit-wide-tile-min), 1fr)); }
+}
+
+/* Movimientos — filtros como chips; sólo los que filtran algo. */
+.movement-chips { display: flex; gap: var(--space-2); margin: var(--space-3) 0; overflow-x: auto; scrollbar-width: none; }
+.movement-chips::-webkit-scrollbar { display: none; }
+/* Movimientos: alcance (ciclo / historial) y filtros finos plegados. */
+.movement-scope { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin: var(--space-3) 0 0; }
+.movement-scope .movement-chips { margin: 0; }
+.movement-filters { margin-top: var(--space-3); padding: var(--space-3); display: grid; grid-template-columns: repeat(auto-fit, minmax(calc(var(--space-10) * 2.5), 1fr)); gap: var(--space-3); align-items: start; border: 1px solid var(--color-line-subtle); border-radius: var(--radius-control); background: var(--color-surface-canvas); }
+.movement-filters-clear { justify-self: start; }
+/* Reglas automáticas (Plan › Categorías) y su aviso en el diálogo. */
+.rule-hint { margin: calc(-1 * var(--space-1)) 0 0; color: var(--color-ink-muted); font: 500 var(--text-note)/1.4 var(--font-body); }
+/* Una línea de apoyo bajo un campo: sin recuadro, en el tono del resto de los
+   rótulos. Reemplaza los párrafos en caja gris del diálogo de movimiento. */
+.field-note, .field-hint { margin: 0; grid-column: 1 / -1; color: var(--color-ink-muted); font: 500 var(--text-note)/1.4 var(--font-body); }
+.text-link { padding: 0; border: 0; background: none; color: var(--color-ink-primary); font: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+.category-rule-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); margin-bottom: var(--space-3); padding: var(--space-3); border: 1px solid var(--color-line-subtle); border-radius: var(--radius-control); background: var(--color-surface-canvas); }
+.category-rule-form > .scope-chips, .category-rule-form > .category-rule-actions, .category-rule-form > .field-message { grid-column: 1 / -1; }
+.category-rule-actions { display: flex; justify-content: flex-end; gap: var(--space-2); }
+.category-rule-row { display: flex; align-items: center; gap: var(--space-3); }
+.category-rule-row .task-row-name { flex: 1 1 auto; min-width: 0; }
+@media (max-width: 520px) { .category-rule-form { grid-template-columns: minmax(0, 1fr); } }
+/* Cuentas › Inversiones y bienes. */
+.asset-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(calc(var(--space-10) * 2.5), 1fr)); gap: var(--space-3); align-items: start; margin: var(--space-2) 0 var(--space-3); padding: var(--space-3); border: 1px solid var(--color-line-subtle); border-radius: var(--radius-control); background: var(--color-surface-canvas); }
+.asset-form-actions { grid-column: 1 / -1; display: flex; justify-content: flex-end; gap: var(--space-2); }
+.asset-form > .field-message { grid-column: 1 / -1; }
+.asset-row { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; }
+.asset-row .task-row-name { flex: 1 1 calc(var(--space-10) * 3); min-width: 0; }
+/* Edición de varios: la barra de acciones y la fila elegida. */
+.bulk-bar { position: sticky; top: var(--space-2); z-index: 2; margin-top: var(--space-3); padding: var(--space-2) var(--space-3); display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); border: 1px solid var(--color-line-subtle); border-radius: var(--radius-control); background: var(--color-surface-paper); box-shadow: var(--shadow-soft); }
+.bulk-bar > strong { font: 640 var(--text-body) var(--font-display); font-variant-numeric: tabular-nums; }
+.bulk-bar-field { min-width: calc(var(--space-10) * 3); }
+.bulk-bar-confirm { display: inline-flex; gap: var(--space-2); }
+.bulk-bar-tag { display: inline-flex; gap: var(--space-2); }
+.bulk-bar-tag input { width: calc(var(--space-10) * 2); min-height: var(--space-8); padding: 0 var(--space-3); border: 1px solid var(--color-line-subtle); border-radius: var(--radius-control); background: var(--color-surface-canvas); color: var(--color-ink-primary); font: var(--text-foot) var(--font-body); }
+.pay-badge.tag { padding: 0 var(--space-1); border-radius: var(--radius-control); background: color-mix(in srgb, var(--color-accent-olive) 12%, transparent); color: var(--color-ink-primary); }
+/* El voucher en el diálogo: miniaturas que abren el archivo, y quitar. */
+.attachment-list { margin: 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.attachment-thumb { position: relative; width: calc(var(--space-10) + var(--space-4)); height: calc(var(--space-10) + var(--space-4)); border: 1px solid var(--color-line-subtle); border-radius: var(--radius-control); overflow: hidden; background: var(--color-surface-canvas); }
+.attachment-thumb > a { display: grid; place-items: center; width: 100%; height: 100%; color: var(--color-ink-muted); font: 700 var(--text-note) var(--font-display); text-decoration: none; }
+.attachment-thumb img { width: 100%; height: 100%; object-fit: cover; }
+.attachment-thumb .row-action { position: absolute; top: var(--space-1); right: var(--space-1); width: var(--space-6); height: var(--space-6); min-height: 0; background: var(--color-surface-paper); }
+.attachment-add { justify-self: start; }
+.transaction-row.selectable { cursor: pointer; }
+.transaction-row.is-selected { background: color-mix(in srgb, var(--color-accent-olive) 9%, transparent); }
+.transaction-select { display: flex; justify-content: center; }
+.transaction-select input { width: var(--space-5); height: var(--space-5); accent-color: var(--color-accent-olive); cursor: pointer; }
+@media (max-width: 760px) {
+  /* En el teléfono la casilla toma el sitio del icono: la fila no crece y la
+     marca queda donde el pulgar ya mira. La barra deja de ser pegajosa porque
+     arriba ya flota la cabecera. */
+  .transaction-row.selectable .transaction-icon { display: none; }
+  .transaction-row.selectable .transaction-select { grid-column: 1; grid-row: 1 / span 2; align-self: center; }
+  .bulk-bar { position: static; }
+}
+.chip { flex: 0 0 auto; min-height: var(--kit-action-visual); padding: 0 var(--space-3); border: 1px solid var(--color-line-subtle); border-radius: var(--radius-round); background: transparent; color: var(--color-ink-muted); font: 600 var(--text-foot) var(--font-display); white-space: nowrap; cursor: pointer; }
+.chip.is-on { border-color: color-mix(in srgb, var(--color-accent-olive) 34%, transparent); background: var(--color-surface-olive-tint); color: var(--color-ink-primary); }
+.plan-stack { display: grid; gap: var(--space-7); }
+
+@media (max-width: 760px) {
+  html { scroll-padding-bottom: var(--kit-touch-reserve); }
+  :where(button, a[href], input, textarea, [role="tab"], [role="switch"]) { scroll-margin-block-end: var(--kit-touch-reserve); }
+  .main-content, .app-shell[data-subtabs="true"] .main-content { padding-bottom: var(--kit-touch-reserve); }
+
+  /* Barra superior: avatar a la izquierda (abre el panel), marca al centro. */
+  .topbar { grid-template-columns: var(--kit-touch-target) minmax(0, 1fr) var(--kit-touch-target); }
+  .topbar .command-actions { order: -1; margin: 0; }
+  .topbar .command-actions .command-add, .topbar .command-actions .icon-button { display: none; }
+  .topbar .compact-brand { justify-self: center; margin: 0; }
+
+  /* Barra de destinos — §V3.18: cuatro columnas iguales, sólo íconos. */
+  .bottom-nav.touch-nav {
+    position: fixed;
+    z-index: var(--kit-layer-bottom-navigation);
+    left: max(var(--space-3), env(safe-area-inset-left));
+    right: max(var(--space-3), env(safe-area-inset-right));
+    bottom: calc(max(var(--space-2), env(safe-area-inset-bottom)) + var(--visual-bottom, 0px));
+    height: var(--kit-touch-nav-height);
+    padding: 0 var(--space-2);
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    align-items: center;
+    gap: 0;
+    overflow: visible;
+    mask-image: none;
+    border: 1px solid var(--material-border);
+    border-radius: var(--radius-round);
+    background: var(--color-surface-paper);
+    box-shadow: var(--shadow-medium);
+  }
+  .bottom-nav.touch-nav a { min-width: 0; min-height: var(--kit-touch-target); height: 100%; padding: 0; display: grid; place-items: center; border-radius: var(--radius-round); background: transparent; box-shadow: none; color: var(--color-ink-muted); }
+  .touch-nav-indicator { width: var(--space-10); height: var(--space-7); display: grid; place-items: center; border-radius: var(--radius-round); transition: background var(--motion-fast) var(--ease-out); }
+  .touch-nav-indicator svg { width: var(--space-6); height: var(--space-6); }
+  .bottom-nav.touch-nav a.current { color: var(--color-ink-primary); background: transparent; box-shadow: none; }
+  .bottom-nav.touch-nav a.current .touch-nav-indicator { background: var(--color-surface-olive-tint); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-accent-olive) 34%, transparent); }
+  /* El tema oscuro pinta el enlace activo entero (regla de la barra
+     deslizable, más específica); aquí el activo es el INDICADOR, así que ese
+     fondo pasa a él y el enlace queda limpio. */
+  :root[data-theme="dark"] .bottom-nav.touch-nav a.current { background: transparent; }
+  :root[data-theme="dark"] .bottom-nav.touch-nav a.current .touch-nav-indicator { background: color-mix(in srgb, var(--color-accent-olive) 18%, transparent); }
+  :root[data-keyboard="open"] .bottom-nav.touch-nav,
+  :root[data-keyboard="open"] .floating-add { display: none; }
+
+  /* Añadir flotante. */
+  .floating-add {
+    position: fixed;
+    z-index: var(--kit-layer-floating-add);
+    right: max(var(--space-4), env(safe-area-inset-right));
+    bottom: calc(max(var(--space-2), env(safe-area-inset-bottom)) + var(--visual-bottom, 0px) + var(--kit-touch-nav-height) + var(--space-3));
+    width: var(--kit-fab-size);
+    height: var(--kit-fab-size);
+    min-height: 0;
+    padding: 0;
+    display: grid;
+    place-items: center;
+    border-radius: var(--radius-round);
+    box-shadow: inset 0 1px 0 color-mix(in srgb, white 26%, transparent), var(--shadow-high);
+  }
+
+  /* Cabecera de vidrio, como en X (Gonzalo, 2026-09-22: «barras
+     semitransparentes glass que se mantengan al inicio», pestañas centradas).
+     La barra superior deja de ser una píldora flotante y pasa a ser una
+     franja plana a todo el ancho; las pestañas, justo debajo, son la misma
+     franja: texto centrado, subrayado en la activa, y se quedan pegadas bajo
+     la barra mientras el título se va con la página.
+     `:root[data-theme]` iguala la especificidad de las reglas del tema oscuro
+     y, al venir después, gana en los dos temas. */
+  :root[data-theme] .topbar {
+    position: sticky;
+    top: 0;
+    z-index: var(--kit-layer-floating-topbar);
+    height: calc(var(--kit-chrome-compact-height) + env(safe-area-inset-top));
+    min-height: 0;
+    margin: 0;
+    padding: env(safe-area-inset-top) max(var(--space-3), env(safe-area-inset-right)) 0 max(var(--space-3), env(safe-area-inset-left));
+    border: 0;
+    border-radius: 0;
+    background: color-mix(in srgb, var(--color-surface-canvas) 72%, transparent);
+    box-shadow: none;
+    backdrop-filter: blur(var(--kit-material-blur)) saturate(1.5);
+    -webkit-backdrop-filter: blur(var(--kit-material-blur)) saturate(1.5);
+  }
+  :root[data-theme] .main-content > .compact-subtabs {
+    position: sticky;
+    top: calc(var(--kit-chrome-compact-height) + env(safe-area-inset-top));
+    z-index: calc(var(--kit-layer-floating-topbar) - 1);
+    inset-inline: auto;
+    bottom: auto;
+    min-height: 0;
+    margin: 0 calc(-1 * var(--space-4)) var(--space-4);
+    padding: 0 var(--space-4);
+    border: 0;
+    border-bottom: 1px solid var(--color-line-subtle);
+    border-radius: 0;
+    background: color-mix(in srgb, var(--color-surface-canvas) 72%, transparent);
+    box-shadow: none;
+    backdrop-filter: blur(var(--kit-material-blur)) saturate(1.5);
+    -webkit-backdrop-filter: blur(var(--kit-material-blur)) saturate(1.5);
+    mask-image: none;
+    display: flex;
+    justify-content: safe center;
+    gap: var(--space-7);
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  /* Ajustes limita su franja a la rejilla de escritorio con
+     `width: min(100%, …)`; en el teléfono ese 100 % es el ancho del contenido
+     y la franja, corrida -16 px como todas, terminaba 32 px antes del borde
+     derecho (358 de 390). Aquí mide como las demás. */
+  :root[data-theme] .app-shell[data-domain="settings"] .main-content > .compact-subtabs { width: auto; display: flex; }
+  :root[data-theme] .main-content > .compact-subtabs button {
+    position: relative;
+    flex: 0 0 auto;
+    min-width: var(--kit-touch-target);
+    min-height: var(--kit-touch-target);
+    padding: 0 var(--space-1);
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+    color: var(--color-ink-muted);
+    font: 600 var(--text-note) var(--font-display);
+    white-space: nowrap;
+  }
+  :root[data-theme] .main-content > .compact-subtabs button.current,
+  :root[data-theme] .main-content > .compact-subtabs button[aria-selected="true"] {
+    background: transparent;
+    box-shadow: none;
+    color: var(--color-ink-primary);
+    font-weight: 700;
+  }
+  /* La activa se marca por FORMA —el subrayado—, no sólo por color. */
+  :root[data-theme] .main-content > .compact-subtabs button[aria-selected="true"]::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 3px;
+    border-radius: var(--radius-round);
+    background: var(--color-accent-olive);
+  }
+  .page-intro { margin-bottom: var(--space-2); }
+
+  /* Panel del avatar — §V3.18. */
+  .nav-drawer-layer { display: block; position: fixed; inset: 0; z-index: var(--kit-layer-mobile-navigation); pointer-events: none; visibility: hidden; transition: visibility 0s linear var(--motion-panel); }
+  .nav-drawer-layer.is-open { pointer-events: auto; visibility: visible; transition: none; }
+  .nav-drawer-scrim { position: absolute; inset: 0; background: color-mix(in srgb, var(--color-ink-primary) 40%, transparent); opacity: 0; transition: opacity var(--motion-panel) var(--ease-out); }
+  .nav-drawer-layer.is-open .nav-drawer-scrim { opacity: 1; }
+  .nav-drawer {
+    position: absolute; top: 0; bottom: 0; left: 0;
+    width: min(calc(100vw - var(--space-10)), 320px);
+    display: flex; flex-direction: column;
+    padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom) env(safe-area-inset-left);
+    background: var(--color-surface-canvas);
+    box-shadow: var(--shadow-high);
+    transform: translateX(-100%);
+    transition: transform var(--motion-panel) var(--ease-out);
+    overflow-y: auto;
+  }
+  .nav-drawer-layer.is-open .nav-drawer { transform: none; }
+  .nav-drawer-head { display: grid; justify-items: start; gap: var(--space-2); padding: var(--space-6) var(--space-5) var(--space-4); border-bottom: 1px solid var(--color-line-subtle); }
+  .nav-drawer-avatar { width: var(--space-9); height: var(--space-9); display: grid; place-items: center; border-radius: var(--radius-round); overflow: hidden; background: var(--color-surface-olive-tint); font: 650 var(--text-body) var(--font-display); }
+  .nav-drawer-avatar img { width: 100%; height: 100%; object-fit: cover; }
+  .nav-drawer-head h2 { margin: 0; font: 620 var(--text-section) var(--font-display); }
+  .nav-drawer-head h2:focus { outline: none; }
+  .nav-drawer-spaces { width: 100%; margin-top: var(--space-1); padding: var(--space-1); display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--space-1); border: 1px solid var(--color-line-subtle); border-radius: var(--radius-control); }
+  .nav-drawer-spaces button { min-height: var(--kit-touch-target); border: 0; border-radius: calc(var(--radius-control) - 2px); background: transparent; color: var(--color-ink-muted); font: 600 var(--text-foot) var(--font-display); cursor: pointer; }
+  .nav-drawer-spaces button.is-on { background: var(--color-surface-paper); color: var(--color-ink-primary); box-shadow: var(--shadow-low); }
+  .nav-drawer-manage { min-height: var(--kit-touch-target); padding: 0; border: 0; background: transparent; color: var(--color-ink-muted); font: 600 var(--text-foot) var(--font-display); cursor: pointer; }
+  .nav-drawer-items { display: grid; padding: var(--space-3) 0; }
+  .nav-drawer-foot { margin-top: auto; padding: var(--space-2) 0 var(--space-3); border-top: 1px solid var(--color-line-subtle); }
+  .drawer-row { width: 100%; min-height: calc(var(--space-9) + var(--space-1)); display: grid; grid-template-columns: var(--space-6) minmax(0, 1fr); align-items: center; gap: var(--space-4); padding: var(--space-2) var(--space-5); border: 0; background: transparent; color: var(--color-ink-primary); text-align: start; text-decoration: none; font: inherit; cursor: pointer; }
+  .drawer-row svg { width: var(--space-6); height: var(--space-6); }
+  .drawer-row span { display: grid; gap: 2px; }
+  .drawer-row strong { font: 600 var(--text-section) var(--font-display); }
+  .drawer-row small { color: var(--color-ink-muted); font-size: var(--text-foot); }
+  .drawer-row.current { background: var(--color-surface-olive-tint); }
+
+  .home-task-grid { gap: var(--space-4); }
+  /* Tocar la fila la edita, como en las apps de referencia; borrar vive en el
+     diálogo de edición. El botón de editar se estira sobre la fila entera —el
+     DOM y su nombre accesible no cambian—, y el de borrar se retira SÓLO si hay
+     edición: una pierna de la casa, que no se edita, conserva su borrar. */
+  .transaction-row.actionable { position: relative; }
+  .transaction-actions:has(> .row-action:not(.danger)) { display: contents; }
+  .transaction-actions:has(> .row-action:not(.danger)) > .row-action.danger { display: none; }
+  .transaction-actions > .row-action:not(.danger) { position: absolute; inset: 0; z-index: 1; width: auto; height: auto; min-height: 0; border: 0; border-radius: var(--radius-control); background: transparent; box-shadow: none; color: transparent; }
+  .transaction-actions > .row-action:not(.danger) svg { display: none; }
+  .transaction-actions > .row-action:not(.danger):focus-visible { outline: 2px solid var(--color-accent-olive); outline-offset: -2px; }
+  .movements-view .panel-actions { display: none; }
+  /* Un enlace de sección va a la derecha de su título, no debajo. */
+  .home-task .panel-head:not(#x), .home-summary .panel-head:not(#x) { display: flex; flex-direction: row; flex-wrap: nowrap; align-items: center; justify-content: space-between; gap: var(--space-3); }
+  /* En el pie del diálogo, Cancelar y Guardar primero, lado a lado; Eliminar
+     debajo, como texto, que es donde las apps ponen lo destructivo. */
+  .dialog-actions .dialog-delete { order: 3; grid-column: 1 / -1; justify-self: stretch; border-color: transparent; background: transparent; }
+  .dialog-actions .dialog-delete.is-confirming { background: var(--color-status-danger); color: var(--color-surface-paper); }
+  .toast { bottom: calc(var(--kit-touch-reserve) - var(--space-4)); }
+}

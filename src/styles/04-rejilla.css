@@ -1,0 +1,171 @@
+/* ============================================================================
+   Harmony Contract v3 — authored twelve-column dashboard grid (§V3.1)
+
+   Page composition declares explicit spans. auto-fit / auto-fill are prohibited
+   at page level: they cannot express dominance, which is why every previous
+   route read as a grid of identical rectangles.
+   ============================================================================ */
+.route-grid {
+  display: grid;
+  grid-template-columns: repeat(var(--grid-columns), minmax(0, 1fr));
+  column-gap: var(--grid-gutter-x);
+  row-gap: var(--grid-gutter-y);
+  align-content: start;
+  align-items: start;
+}
+.route-grid > .span-5  { grid-column: span 5; min-width: 0; }
+.route-grid > .span-7  { grid-column: span 7; min-width: 0; }
+.route-grid > .span-12 { grid-column: 1 / -1; min-width: 0; }
+
+/* 12 -> 8 columns.
+   The comment here used to promise that "the two-up composition lives on", and the
+   rule below it only collapsed `span-12`. A 7+5 pair kept both spans, summed 12 on a
+   grid of 8, and wrapped: measured on 2026-09-19 as three different right rails on
+   #hogar/resumen (1031 / 928 / 721) where the contract allows one per region, with
+   both panels full of content. The promise was not implemented.
+   The pair is RE-PROPORTIONED rather than collapsed, so the dominant region stays
+   dominant: 7+5 becomes 5+3, which is the two-up composition of an 8-column grid. */
+@media (max-width: 1180px) {
+  .route-grid { --grid-columns: 8; }
+  .route-grid > .span-12 { grid-column: 1 / -1; }
+  .route-grid > .span-7 { grid-column: span 5; }
+  .route-grid > .span-5 { grid-column: span 3; }
+}
+/* 8 -> 4 columns */
+@media (max-width: 900px) {
+  .route-grid { --grid-columns: 4; }
+  .route-grid > .span-5,
+  .route-grid > .span-7 { grid-column: 1 / -1; }
+}
+/* 4 -> 1 column, source order; the v2 compact rules govern below this point */
+@media (max-width: 640px) {
+  .route-grid { --grid-columns: 1; }
+  .route-grid > [class*="span-"] { grid-column: 1 / -1; }
+}
+
+/* Page-region separation: band 1 sits --space-10 below the route header (§V3.7). */
+.route-grid { padding-top: var(--space-2); }
+
+/* The Inicio grid is a real grid now, not a flex row with a full-height aside. */
+.overview-grid.route-grid { display: grid; align-items: start; }
+.overview-grid.route-grid > * { min-height: 0; }
+/* The ledger column keeps its identity as the overview main column so alignment
+   probes and the v2 §16 intermediate-composition rules still resolve, but it is
+   now an authored 7-column span rather than a wrapper around both bands. */
+.overview-grid.route-grid > .overview-main { display: flex; flex-direction: column; gap: var(--grid-gutter-y); flex: initial; }
+.overview-grid.route-grid .analysis-stack { display: grid; gap: var(--grid-gutter-y); }
+
+/* Page-level KPI bands declare their column count instead of negotiating one.
+   auto-fit here was the mechanism that made every band read as equal weight. */
+.domain-kpis {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--grid-gutter-x);
+}
+.kpi-row:has(> :nth-child(2):last-child),
+.domain-kpis:has(> :nth-child(2):last-child) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.kpi-row:has(> :nth-child(4)),
+.domain-kpis:has(> :nth-child(4)) { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+@media (max-width: 1180px) {
+  .domain-kpis, .kpi-row:has(> :nth-child(4)), .domain-kpis:has(> :nth-child(4)) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 640px) {
+  .domain-kpis, .kpi-row:has(> :nth-child(4)), .domain-kpis:has(> :nth-child(4)) { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* §V3.7 domain skeletons: the content column and its context rail are an authored
+   8/4 split on the twelve-column grid, not a fixed rail plus whatever is left. */
+.domain-cols { gap: var(--grid-gutter-x); }
+.domain-cols.with-rail { grid-template-columns: minmax(0, 8fr) minmax(0, 4fr); }
+@media (max-width: 1180px) { .domain-cols.with-rail { grid-template-columns: minmax(0, 1fr); } }
+
+/* §V3.6 density regimes. Presentation carries the summary routes; Working carries
+   the ledgers and instruments. One regime per region, never interleaved. */
+.app-shell[data-domain="overview"] .panel-body,
+.app-shell[data-domain="tarjetas"] .panel-body,
+.app-shell[data-domain="metas"] .panel-body { padding: var(--space-2) var(--space-6) var(--space-5); }
+.app-shell[data-domain="gastos"] .panel-body,
+.app-shell[data-domain="ingresos"] .panel-body,
+.app-shell[data-domain="cuentas"] .panel-body,
+.app-shell[data-domain="analisis"] .panel-body,
+.app-shell[data-domain="settings"] .panel-body { padding: var(--space-1) var(--space-5) var(--space-4); }
+
+/* §V3.8: region padding > object padding > row padding stays true after the regimes. */
+.domain-view { gap: var(--grid-gutter-y); }
+
+/* ── §V3.7 continued: every route fills its window ─────────────────────────────
+   Standing product rule (and v2 §16): a section owns its vertical canvas. The
+   dominant region grows into the remaining height instead of leaving the lower
+   half of the viewport as dead canvas. */
+/* The dominant region owns the route's vertical canvas: a panel that stops at 38%
+   of the window and leaves the rest bare is the defect being fixed here. A sparse
+   ledger therefore renders its rows at the top of a full-height panel, the way any
+   mail or ledger surface does.
+
+   It grows but NEVER shrinks: with flex-shrink enabled and min-height:0 this region
+   collapses to zero height whenever a sibling overflows the route, and its panels
+   then paint over each other. */
+.domain-view > .domain-cols {
+  flex: 1 0 auto;
+}
+.domain-view > .domain-cols:not(.with-rail) { align-items: stretch; }
+.domain-view > .domain-cols > .domain-panel,
+.domain-view > .domain-panel { min-height: var(--kit-empty-state-height); }
+
+/* A two-tile band is still a hierarchy: the headline metric takes the dominant
+   seven columns so the route has one clear rank-1 region (§V3.1 MUST 2). */
+.kpi-row:has(> :nth-child(2):last-child),
+.domain-kpis:has(> :nth-child(2):last-child) {
+  grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+}
+@media (max-width: 900px) {
+  .kpi-row:has(> :nth-child(2):last-child),
+  .domain-kpis:has(> :nth-child(2):last-child) { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* The headline tile in a two-up band carries the route's single hero figure. */
+.domain-kpis:has(> :nth-child(2):last-child) > :first-child .kpi-value,
+.domain-kpis:has(> :nth-child(2):last-child) > :first-child .metric-value { font-size: var(--text-hero); }
+
+/* Settings: §V3.7 places the active section as the dominant 8-column region beside
+   its 4-column aside. Sections keep their intrinsic height above the same floor. */
+.settings-grid { grid-template-columns: minmax(0, 8fr) minmax(0, 4fr); gap: var(--grid-gutter-x); align-items: stretch; min-height: 100%; }
+/* The phone panel is the one settings row that can outgrow the window: with the QR
+   open it needs more height than the tab has. Flooring the rows at max-content keeps
+   the row from being compressed onto the one below it — it still stretches to fill
+   the tab whenever the content does fit. */
+.settings-grid:has(> .personal-sync-settings) { grid-auto-rows: minmax(max-content, auto); }
+.settings-grid > .settings-main:only-child { grid-column: 1 / -1; }
+.settings-main { display: flex; flex-direction: column; gap: var(--space-5); min-height: 100%; }
+.settings-main > .paper-section { min-height: var(--kit-empty-surface-height); }
+.settings-main > .paper-section:last-child { flex: 1 0 auto; }
+@media (max-width: 1180px) { .settings-grid { grid-template-columns: minmax(0, 1fr); } }
+
+/* On the deep rail the primary action keeps the shared material, so it needs a
+   light ring to separate from the olive slab instead of a different fill. */
+.sidebar .add-command {
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--color-rail-ink) 26%, transparent),
+    inset 0 1px 0 color-mix(in srgb, white 26%, transparent),
+    var(--shadow-low);
+}
+@media (hover: hover) and (pointer: fine) {
+  .sidebar .add-command:hover {
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--color-rail-ink) 40%, transparent),
+    inset 0 1px 0 color-mix(in srgb, white 26%, transparent),
+    var(--shadow-medium);
+}
+}
+
+/* The carousel reads as a deliberate stack: the neighbours stay solid cards that
+   recede through scale and a quiet veil, never washed-out ghosts on the canvas. */
+.carousel-viewport .carousel-card[aria-hidden="true"] { filter: saturate(.82) brightness(.99); }
+.carousel-viewport .carousel-card[aria-hidden="true"]::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: color-mix(in srgb, var(--color-surface-canvas) 34%, transparent);
+  z-index: var(--kit-layer-local-overlay);
+  pointer-events: none;
+}

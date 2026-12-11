@@ -12,10 +12,11 @@ import { Suspense, lazy, useEffect, useMemo, useRef, useState, type ReactNode } 
 import type { ProfileDocument } from "../data/model";
 import { formatMoney, simboloDeMoneda, toMajor } from "../data/money";
 import { composicionDelGasto } from "../data/readings";
-import { dateLong, dayMonthLabel, monthLabelLong, monthLabelShort, sharePercentLabel } from "../data/format";
+import { FIGURES, moneyLens } from "../data/figures";
+import { dayMonthLabel, monthLabelLong, monthLabelShort, sharePercentLabel } from "../data/format";
 import { addDays, addMonths, financialMonthKeyOf, financialMonthRange, isWithinRange, todayISO } from "../data/dates";
 import {
-  activeCurrencies, budgetPulseByGroup, cashTrajectory, categoryConcentration, convertDocumentTo, expenseCoverageTrend, expensesByHour,
+  budgetPulseByGroup, cashTrajectory, categoryConcentration, expenseCoverageTrend, expensesByHour,
   fixedCommitments, goalFundingPace, incomeSourceConcentration, incomeTimingProfile, knownCashEventKindLabel, knownCashForecast, type KnownCashEvent,
   monthlyCardFlow, monthlyCashLowPoints, monthlyCommitmentBurden, monthlyExpenseActivity, monthlyExpenseStructure, monthlyGoalFunding,
   monthlyIncomeStructure, monthlyMarginTrend, monthlySpendingDeviation, netWorthCompositionTrend, spendingByMedium, spendingDayConcentration,
@@ -79,17 +80,13 @@ export function useReadingContext(rawDoc: ProfileDocument, monthKey: string, bas
     /* En un perfil personal, lo que pusiste para la casa se lee como gasto
        tuyo, lo pagues como lo pagues (ver data/houseSpending). */
     const doc = shared ? rawDoc : householdAsSpending(rawDoc);
-    const currencies = activeCurrencies(doc);
-    const combinedDoc = currencies.length > 1 ? convertDocumentTo(doc, baseCurrency) : null;
-    const combined = doc.preferences.combinedCurrencyView !== false && combinedDoc != null;
-    const preferred = doc.preferences.preferredCurrency;
-    const cur = combined ? baseCurrency : preferred && currencies.includes(preferred) ? preferred : currencies[0] ?? "PEN";
-    const fx = doc.preferences.manualFxRate;
-    const estimate = combined && fx?.rates.USD != null
-      ? `Estimado: todo en ${baseCurrency}, con 1 USD = S/ ${new Intl.NumberFormat("es-PE", { minimumFractionDigits: 2, maximumFractionDigits: 4 }).format(fx.rates.USD)} declarado el ${dateLong(fx.asOf)}.`
-      : undefined;
+    /* El lente es el mismo que usan las cifras de cabecera (data/figures):
+       una lectura y el bloque de arriba nunca suman monedas distinto. */
+    const lens = moneyLens(doc, baseCurrency);
+    const { combined, estimate } = lens;
+    const cur = lens.currency;
     return {
-      doc: combined ? combinedDoc! : doc,
+      doc: lens.doc,
       monthKey, cur, base: baseCurrency,
       unit: cur === "USD" ? "$" : cur === "PEN" ? "S/" : cur,
       today: todayISO(), shared, combined, estimate, categories
@@ -619,7 +616,7 @@ export function CalendarReadings({ ctx, extraEvents = [] }: { ctx: ReadingContex
   return (
     <div className="readings">
       <Group ctx={ctx} title={`Hasta el fin del ciclo · ${until}`}>
-        <ChartPanel title="Saldo proyectado al fin del ciclo" conclusion={`Saldo actual: ${m(forecast.openingBalanceMinor)}. Con los pagos y cobros programados, al ${until} quedarían ${m(closing)}.`}
+        <ChartPanel title="Saldo proyectado al fin del ciclo" conclusion={`${FIGURES.enCuentas.label} hoy: ${m(forecast.openingBalanceMinor)}. Con los pagos y cobros programados, al ${until} quedarían ${m(closing)}.`}
           note="Sólo lo que tiene fecha: gastos e ingresos fijos con cuenta, estados de tarjeta cerrados, cuotas de préstamo y tu abono acordado a la casa. Lo ya registrado no se cuenta dos veces; lo atrasado sin confirmar entra hoy. No inventa compras.">
           <KnownCashForecastChart unit={ctx.unit} values={forecast.points.map((p) => p.balanceMinor / 100)} labels={labels} />
           {forecast.events.length > 0 && (

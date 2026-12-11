@@ -7,7 +7,8 @@ const root = process.cwd();
 const read = (file) => fs.readFileSync(path.join(root, file), "utf8");
 const catalog = read("src/visual-kit/catalog.ts");
 const gallery = read("src/components/Gallery.tsx");
-const styles = read("src/styles.css");
+// src/styles.css importa sus partes en orden (src/styles/): se leen juntas.
+const styles = read("src/styles.css").replace(/^@import "\.\/([^"]+)";$/gm, (_, file) => read(`src/${file}`));
 const publicBoundary = read("src/visual-kit/components.ts");
 /* La superficie de la app es App.tsx más sus rutas (`src/routes/`): las rutas
    salieron de App para que no creciera sin fin, y rinden cuentas igual que App. */
