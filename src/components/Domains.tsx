@@ -10,6 +10,7 @@ import { houseCycle } from "../data/houseCycle";
 import type { RouteId } from "../navigation";
 import { Suspense, lazy, useEffect, useId, useMemo, useRef, useState, type CSSProperties } from "react";
 import { store } from "../state/useStore";
+import { FIGURES, moneyLens } from "../data/figures";
 import { accountActivityViews, accountLiquidityViews, accountViews, cardViews, commitmentsView, creditCostViews, goalCurrencySummaries, goalViews, netWorthView, overcommitViews, type AccountActivityView, type CreditCostView, type InstallmentPlanView} from "../state/views";
 import { accountBalance, netWorthCompositionTrend, averageMonthlyExpense, cardLedger, creditCostReading, combinedTotal, goalFundingPace, householdMedia, type GoalFundingPacePoint, netWorthByCurrency, pendingReceivablesByCurrency, receivables, statementCloseOf, type CardEntry, type Receivable } from "../data/selectors";
 import { NO_FIGURE, factOr, formatMoney, parseMoneyToMinor, simboloDeMoneda } from "../data/money";
@@ -96,6 +97,18 @@ export function AccountsView({ doc, profile, profiles = [], household, tab = "re
   const activity = useMemo(() => accountActivityViews(doc), [doc]);
   const liquidity = useMemo(() => accountLiquidityViews(doc), [doc]);
   const netWorth = useMemo(() => netWorthView(doc), [doc]);
+  const worthLens = useMemo(() => moneyLens(doc, "PEN"), [doc]);
+  /* El bloque «todo en PEN» abre un detalle leído con el MISMO lente que su
+     cifra: si el detalle leyera el documento sin convertir, su desglose no
+     sumaría lo que se tocó (revisión de la PR 9). */
+  const combinedWorth = useMemo(() => {
+    if (!worthLens.combined) return null;
+    const receivable = pendingReceivablesByCurrency(worthLens.doc)[worthLens.currency];
+    return {
+      liquidity: accountLiquidityViews(worthLens.doc).find((item) => item.currency === worthLens.currency),
+      receivable: receivable ? { currency: worthLens.currency, minor: receivable, label: formatMoney(receivable, worthLens.currency) } : undefined
+    };
+  }, [worthLens]);
   const currentCycle = financialMonthKeyOf(todayISO(), doc.preferences.startDayOfMonth ?? 1);
   const isShared = profile?.kind === "shared";
   // "Me lo deben": informational only — the money already left the account, so it is
@@ -189,6 +202,22 @@ export function AccountsView({ doc, profile, profiles = [], household, tab = "re
           onOpenAccount={(id) => setAccountScreen({ id, step: "detalle" })}
           onOpenMovements={() => onNavigate?.("movimientos", "todos")} onOpenAportes={() => onNavigate?.("hogar", "aportes")} />
       ) : <>
+      {/* Con «Todo en PEN» el patrimonio de cabecera es el mismo que dibuja la
+          lectura de abajo y que muestra Inicio: todas las monedas al tipo
+          declarado, marcado como estimado. Los bloques por moneda siguen
+          debajo con los montos originales, nombrados «solo PEN» / «solo USD»
+          para que no parezcan otra respuesta a la misma pregunta. */}
+      {!isShared && worthLens.combined && (() => {
+        const seen = netWorthCompositionTrend(worthLens.doc, currentCycle, 6, worthLens.currency).filter((point) => point.observed);
+        const firstSeen = seen[0];
+        const lastSeen = seen.at(-1);
+        const delta = firstSeen && lastSeen ? lastSeen.netWorthMinor - firstSeen.netWorthMinor : 0;
+        const total = netWorthByCurrency(worthLens.doc, todayISO())[worthLens.currency] ?? 0;
+        const reference: FigureReference = seen.length > 1 && delta !== 0
+          ? { direction: delta > 0 ? "up" : "down", tone: delta > 0 ? "good" : "bad", text: `${delta > 0 ? "subió" : "bajó"} ${formatMoney(Math.abs(delta), worthLens.currency)} desde ${cycleName(firstSeen!.month)} · ${worthLens.estimateShort ?? "estimado"}` }
+          : { direction: "flat", tone: "neutral", text: worthLens.estimateShort ?? "estimado" };
+        return <Block key="__combined__" label={`${FIGURES.patrimonioNeto.label} · todo en ${worthLens.currency}`} value={formatMoney(total, worthLens.currency)} reference={reference} onOpen={() => setWorthOpen(COMBINED_WORTH)} />;
+      })()}
       {netWorth.map((n) => {
         /* Sólo los meses con registros: antes del primero no había un
            patrimonio de cero, no había balance (ver `observed`). */
@@ -204,7 +233,7 @@ export function AccountsView({ doc, profile, profiles = [], household, tab = "re
               ? { direction: "flat", tone: "neutral", text: `tienes ${formatMoney(lastSeen.holdingsMinor, n.currency)} · debes ${formatMoney(lastSeen.debtMinor, n.currency)}` }
               : { direction: "flat", tone: "neutral", text: "sin registros todavía" };
         return (
-          <Block key={n.currency} label={isShared ? `Lo que la casa tiene · ${n.currency}` : `Patrimonio neto · ${n.currency}`} value={n.label} reference={reference}
+          <Block key={n.currency} label={isShared ? `Lo que la casa tiene · ${n.currency}` : `${FIGURES.patrimonioNeto.label} · ${worthLens.combined ? "solo " : ""}${n.currency}`} value={n.label} reference={reference}
             onOpen={() => setWorthOpen(n.currency)} />
         );
       })}
@@ -278,8 +307,13 @@ export function AccountsView({ doc, profile, profiles = [], household, tab = "re
         </form>
       </DetailSheet>
 
-      <DetailSheet open={Boolean(worthOpen)} title={isShared ? `Lo que la casa tiene · ${worthOpen ?? ""}` : `Patrimonio neto · ${worthOpen ?? ""}`} onClose={() => setWorthOpen(null)}>
-        {worthOpen && (
+      <DetailSheet open={Boolean(worthOpen)} title={isShared ? `Lo que la casa tiene · ${worthOpen ?? ""}` : worthOpen === COMBINED_WORTH ? `${FIGURES.patrimonioNeto.label} · todo en ${worthLens.currency}` : `${FIGURES.patrimonioNeto.label} · ${worthOpen ?? ""}`} onClose={() => setWorthOpen(null)}>
+        {worthOpen === COMBINED_WORTH && combinedWorth && (
+          <NetWorthDetail doc={worthLens.doc} currency={worthLens.currency} isShared={false} monthKey={currentCycle}
+            liquidity={combinedWorth.liquidity} combined={null} estimate={worthLens.estimate}
+            receivable={combinedWorth.receivable} receivableCount={openReceivables.length} />
+        )}
+        {worthOpen && worthOpen !== COMBINED_WORTH && (
           <NetWorthDetail doc={doc} currency={worthOpen} isShared={isShared} monthKey={currentCycle}
             liquidity={liquidityOf.get(worthOpen)} combined={combinedNetWorth}
             receivable={pendingReceivables.find((amount) => amount.currency === worthOpen)} receivableCount={openReceivables.length} />
@@ -386,17 +420,22 @@ function SettleReceivableForm({ doc, item, onDone }: { doc: ProfileDocument; ite
   );
 }
 
-function NetWorthDetail({ doc, currency, isShared, monthKey, liquidity, combined, receivable, receivableCount }: {
+/** La clave de `worthOpen` para el bloque «todo en {base}»: no es una moneda. */
+const COMBINED_WORTH = "__todo__";
+
+function NetWorthDetail({ doc, currency, isShared, monthKey, liquidity, combined, estimate, receivable, receivableCount }: {
   doc: ProfileDocument;
   currency: string;
   isShared: boolean;
   monthKey: string;
   liquidity?: ReturnType<typeof accountLiquidityViews>[number];
   combined: ReturnType<typeof combinedTotal> | null;
+  /** Presente cuando `doc` ya viene convertido a `currency`: todo el detalle es estimado. */
+  estimate?: string;
   receivable?: { currency: string; minor: number; label: string };
   receivableCount: number;
 }) {
-  const ctx: ReadingContext = { doc, monthKey, cur: currency, base: currency, unit: simboloDeMoneda(currency), today: todayISO(), shared: isShared, combined: false, categories: [] };
+  const ctx: ReadingContext = { doc, monthKey, cur: currency, base: currency, unit: simboloDeMoneda(currency), today: todayISO(), shared: isShared, combined: Boolean(estimate), estimate, categories: [] };
   return (
     <section className="cost-detail">
       {!isShared && <NetWorthReading ctx={ctx} />}
@@ -409,6 +448,7 @@ function NetWorthDetail({ doc, currency, isShared, monthKey, liquidity, combined
         {combined && <div><dt>{`Todo en ${combined.base}`}</dt><dd>{formatMoney(combined.minor, combined.base)}</dd></div>}
       </dl>
       {receivable && <p className="detail-note">{receivableCount} {receivableCount === 1 ? "gasto marcado" : "gastos marcados"} «por cobrar». No se suma al patrimonio: la plata ya salió.</p>}
+      {estimate && <p className="detail-note">{estimate}</p>}
       {combined && <p className="detail-note">Estimado con tu tipo de cambio del {dateLong(doc.preferences.manualFxRate?.asOf ?? "")}.</p>}
       {!isShared && <p className="detail-note">Lo que tienes en tus cuentas menos lo que debes en tarjetas y préstamos.</p>}
     </section>

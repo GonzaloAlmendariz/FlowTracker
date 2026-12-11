@@ -1,0 +1,1021 @@
+/* ============================================================================
+   Inicio › Resumen: el visor elige, y debajo se resume en visual.
+   ========================================================================== */
+.home-summary-grid { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: var(--space-6); align-items: start; }
+.home-summary-viewer { min-width: 0; position: sticky; top: var(--space-4); }
+.home-summary-body { min-width: 0; display: grid; gap: var(--space-4); }
+.summary-hero { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); padding: var(--space-5); border: var(--border-structural); border-radius: var(--radius-panel); background: var(--color-surface-paper); box-shadow: var(--shadow-soft); }
+.summary-hero-figure { min-width: 0; display: grid; gap: var(--space-1); }
+.summary-hero-value { font: 640 var(--text-metric)/1.05 var(--font-display); letter-spacing: -.035em; font-variant-numeric: tabular-nums; }
+.summary-hero .progress-ring { flex: 0 0 auto; }
+.summary-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-3); padding: var(--space-5); border: var(--border-structural); border-radius: var(--radius-panel); background: var(--color-surface-paper); box-shadow: var(--shadow-soft); }
+.summary-stats > div { min-width: 0; display: grid; gap: var(--space-1); }
+.summary-stats strong { font: 640 var(--text-section) var(--font-display); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.summary-stats-estimate { grid-column: 1 / -1; margin: 0; color: var(--color-ink-muted); font-size: var(--text-micro); }
+/* Inicio › Resumen · «Hasta tu próximo sueldo»: dos tramos apilados, cada
+   uno con su cifra y su frase; las listas de pagos quedan plegadas. */
+.summary-outlook .panel-body { display: grid; gap: var(--space-4); }
+.outlook-stage { display: grid; gap: var(--space-2); min-width: 0; }
+.outlook-stage + .outlook-stage { padding-top: var(--space-4); border-top: 1px solid var(--color-line-subtle); }
+.outlook-stage-title { margin: 0; font: 600 var(--text-body)/1.35 var(--font-display); }
+.outlook-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-3); }
+.outlook-stats > div { min-width: 0; display: grid; gap: var(--space-1); }
+.outlook-stats strong { font: 640 var(--text-section) var(--font-display); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+@media (max-width: 520px) {
+  .outlook-stats { grid-template-columns: minmax(0, 1fr); gap: var(--space-2); }
+  .outlook-stats > div { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); }
+  .outlook-stats > div + div { padding-top: var(--space-2); border-top: 1px solid var(--color-line-subtle); }
+  .outlook-stats strong { font-size: var(--text-body); }
+}
+.outlook-lede { margin: 0; color: var(--color-ink-secondary); font: 500 var(--text-body)/1.45 var(--font-body); }
+.outlook-calendar-link { justify-self: start; }
+.outlook-note { margin: 0; color: var(--color-ink-muted); font: 500 var(--text-note)/1.45 var(--font-body); }
+.outlook-details > summary { cursor: pointer; width: fit-content; min-height: var(--kit-touch-target); display: flex; align-items: center; color: var(--color-ink-muted); font: 600 var(--text-note)/1.4 var(--font-body); }
+.outlook-details[open] > summary { margin-bottom: var(--space-2); }
+.outlook-whatif-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); }
+.outlook-whatif-result { margin: var(--space-3) 0 0; padding: 0; list-style: none; display: grid; gap: var(--space-2); }
+.outlook-whatif-result li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-1) var(--space-3); align-items: baseline; padding-top: var(--space-2); border-top: 1px solid var(--color-line-subtle); }
+.outlook-whatif-result li > span { color: var(--color-ink-muted); font: 500 var(--text-note)/1.4 var(--font-body); }
+.outlook-whatif-result strong { font: 640 var(--text-body) var(--font-display); font-variant-numeric: tabular-nums; text-align: right; }
+.outlook-whatif-result .outlook-was { color: var(--color-ink-muted); font-weight: 500; }
+.outlook-whatif-result small { grid-column: 1 / -1; color: var(--color-ink-muted); font: 500 var(--text-note)/1.4 var(--font-body); }
+@media (max-width: 520px) {
+  .outlook-whatif-form { grid-template-columns: minmax(0, 1fr); }
+}
+.tone-bad-text { color: var(--tone-bad-ink); }
+.tone-good-text { color: var(--tone-good-ink); }
+
+.trend-area { margin: var(--space-3) 0 0; display: grid; gap: var(--space-1); }
+.trend-area svg { width: 100%; height: calc(var(--space-10) + var(--space-6)); display: block; overflow: visible; }
+.trend-area-fill { fill: color-mix(in srgb, var(--trend-hue, var(--color-accent-olive)) 16%, transparent); }
+.trend-area-line { fill: none; stroke: var(--trend-hue, var(--color-accent-olive)); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.trend-area.tone-good { --trend-hue: var(--tone-good-fill); }
+.trend-area.tone-bad { --trend-hue: var(--tone-bad-fill); }
+.trend-area figcaption { display: flex; justify-content: space-between; color: var(--color-ink-muted); font: 600 var(--text-micro) var(--font-display); text-transform: capitalize; }
+.trend-area figcaption span { display: grid; gap: var(--space-1); }
+.trend-area figcaption span:last-child { text-align: right; }
+.trend-area figcaption b { color: var(--color-ink-primary); font: 600 var(--text-foot) var(--font-display); font-variant-numeric: tabular-nums; text-transform: none; }
+
+.flow-bars { margin-top: var(--space-3); display: grid; gap: var(--space-2); }
+.flow-bars > div { display: grid; grid-template-columns: var(--space-9) minmax(0, 1fr) auto; align-items: center; gap: var(--space-3); font-size: var(--text-note); }
+.flow-bars > div > span:first-child { color: var(--color-ink-muted); }
+.flow-bars strong { font: 620 var(--text-note) var(--font-display); font-variant-numeric: tabular-nums; }
+.flow-bar, .wallet-bar { height: var(--space-2); border-radius: var(--radius-round); background: color-mix(in srgb, var(--color-ink-primary) 8%, transparent); overflow: hidden; display: flex; }
+.flow-bar > span, .wallet-bar > span { height: 100%; border-radius: var(--radius-round); }
+.flow-bar .is-in, .wallet-bar .is-in { background: var(--tone-good-fill); }
+.flow-bar .is-out, .wallet-bar .is-out { background: var(--tone-bad-fill); }
+
+.wallet-list { margin: 0; padding: 0; list-style: none; display: grid; }
+.wallet-row { width: 100%; min-height: var(--kit-touch-target); display: grid; grid-template-columns: var(--space-6) minmax(0, 1fr) auto; column-gap: var(--space-3); row-gap: var(--space-1); align-items: center; padding: var(--space-3) 0; border: 0; border-bottom: 1px solid var(--color-line-subtle); background: transparent; color: var(--color-ink-primary); text-align: start; font: inherit; cursor: pointer; }
+.wallet-list li:last-child .wallet-row { border-bottom: 0; }
+.wallet-name { min-width: 0; display: grid; gap: 2px; }
+.wallet-name strong { font: 600 var(--text-body) var(--font-display); }
+.wallet-name small { color: var(--color-ink-muted); font-size: var(--text-foot); }
+.wallet-amount { font: 620 var(--text-body) var(--font-display); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.wallet-bar { grid-column: 2 / -1; }
+
+/* Fichas de filtro de Gasto e Ingreso: la muestra de color de cada tarjeta
+   o cuenta, como en la billetera. */
+.scope-chips { display: flex; gap: var(--space-2); overflow-x: auto; scrollbar-width: none; padding: 2px; }
+.scope-chips::-webkit-scrollbar { display: none; }
+.scope-chip { flex: 0 0 auto; min-height: var(--kit-touch-target); display: inline-flex; align-items: center; gap: var(--space-2); padding: 0 var(--space-4) 0 var(--space-3); border: 1px solid var(--color-line-subtle); border-radius: var(--radius-round); background: var(--color-surface-paper); color: var(--color-ink-muted); font: 600 var(--text-note) var(--font-display); white-space: nowrap; cursor: pointer; transition: background var(--motion-fast) var(--ease-out), color var(--motion-fast) var(--ease-out); }
+.scope-chip.is-on { border-color: var(--color-ink-primary); background: var(--color-ink-primary); color: var(--color-surface-paper); }
+.scope-chip-swatch { width: calc(var(--space-4) + 2px); height: var(--space-3); border-radius: 3px; background: var(--swatch); box-shadow: inset 0 0 0 1px color-mix(in srgb, white 30%, transparent); }
+.scope-chip-swatch.is-account { width: var(--space-3); border-radius: var(--radius-round); }
+.scope-chip-swatch.is-all { background: conic-gradient(var(--color-data-outflow), var(--color-data-income), var(--color-accent-olive), var(--color-data-outflow)); border-radius: var(--radius-round); width: var(--space-3); }
+
+@media (max-width: 1180px) {
+  .home-summary-grid { grid-template-columns: minmax(0, 1fr); }
+  .home-summary-viewer { position: static; }
+}
+@media (max-width: 760px) {
+  .summary-hero, .summary-stats { padding: var(--space-4); }
+  .summary-hero-value { font-size: var(--text-display); }
+  .summary-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-2); }
+  .summary-stats strong { font-size: var(--text-body); }
+  .scope-chips { margin-inline: calc(-1 * var(--space-4)); padding-inline: var(--space-4); }
+}
+/* El piso de 312 px de los paneles de ruta existe para la ventana FIJA de
+   escritorio, donde una región encogida se colapsaba y sus paneles se
+   pintaban encima. En el teléfono la página se desplaza entera y ese piso
+   sólo dejaba huecos: el grupo «Finanzas» sin subcategorías medía 312 px con
+   una línea de texto, y «Otros», con una fila, igual. Aquí el panel mide lo
+   que lleva. Declarada después de la regla base, que tiene la misma
+   especificidad. */
+@media (max-width: 760px) {
+  .domain-view > .domain-cols > .domain-panel,
+  .domain-view > .domain-panel { min-height: 0; }
+}
+/* Harmony §V3.17.4: en el teléfono un bloque lleva `--space-4` de margen
+   interior (en escritorio `--space-5`). Cada dominio fijaba el suyo —cabecera
+   a 20 px y cuerpo a 12, 16, 20 o 24 según la pantalla—, así que en Deudas e
+   Inicio › Gasto el texto no caía bajo su título (20 vs 24) y las tarjetas de
+   crédito, cuatro cajas adentro, dejaban 256 px para las cifras y partían
+   «DEUDA TOTAL EN / PEN». El orden región > objeto > fila se conserva: 16 >
+   12 de la tarjeta. `.app-shell` + `:not(.pad-0)` le ganan a
+   `.app-shell[data-domain] .panel-body`, declarada antes. */
+@media (max-width: 520px) {
+  .app-shell .domain-panel > .panel-head,
+  .app-shell .domain-panel > .panel-body:not(.pad-0) { padding-inline: var(--space-4); }
+}
+/* En el teléfono, Tienes · Debes · Neto van en filas: en tres columnas de
+   ~100 px «S/ 24,264.90» no cabía y `overflow-wrap: anywhere` la partía en
+   «S/ 24,264.9» + «0», que se lee como otra cifra. En fila, la etiqueta a la
+   izquierda y el monto entero a la derecha, sin partirse nunca. */
+@media (max-width: 520px) {
+  .summary-stats { grid-template-columns: minmax(0, 1fr); gap: var(--space-2); }
+  .summary-stats > div { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); }
+  .summary-stats > div + div { padding-top: var(--space-2); border-top: 1px solid var(--color-line-subtle); }
+  .summary-stats strong { font-size: var(--text-section); white-space: nowrap; overflow-wrap: normal; }
+}
+
+/* Distintivo del banco: iniciales sobre el color de la tarjeta. */
+.issuer-badge { width: var(--space-8); height: calc(var(--space-6) + 2px); display: grid; place-items: center; border-radius: 6px; background: linear-gradient(135deg, color-mix(in srgb, white 18%, var(--badge-bg)), var(--badge-bg)); color: var(--badge-on); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-ink-primary) 10%, transparent); font: 750 var(--text-foot) var(--font-display); letter-spacing: .02em; }
+.issuer-badge.is-long { font-size: 9px; letter-spacing: 0; }
+.payment-row.has-badge { grid-template-columns: var(--kit-data-rail) var(--space-8) minmax(0, 1fr) auto; }
+.wallet-row { grid-template-columns: var(--space-8) minmax(0, 1fr) auto; }
+@media (max-width: 760px) {
+  /* Cuatro pestañas (Inicio) caben centradas a 375 si el aire entre ellas
+     baja de 32 a 20; con 32 la primera quedaba pegada al borde. */
+  :root[data-theme] .main-content > .compact-subtabs:has(> :nth-child(4)) { gap: var(--space-5); }
+}
+
+/* Pago y cierre de tarjeta en el calendario: la PALABRA dice qué es, el
+   subrayado con el color de la tarjeta dice cuál. Pagar pesa más que cerrar. */
+.ov-cal-event { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-bottom: 1px; border-bottom: 2px solid var(--event-hue); font: 700 9px/1.2 var(--font-display); letter-spacing: .01em; }
+.ov-cal-event.is-due { color: var(--color-ink-primary); }
+.ov-cal-event.is-closing { color: var(--color-ink-muted); font-weight: 600; border-bottom-style: dashed; }
+.ov-cal-ledger-icon.is-closing { background: var(--color-surface-mist); color: var(--color-ink-muted); }
+
+
+/* Un formulario que se abre en el detalle ya ES la pantalla: sin el recuadro
+   que llevaba cuando se desplegaba en línea (cuadro dentro de cuadro). */
+.detail-body .inline-category-form { margin: 0; padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
+.detail-body .inline-category-form .button-primary { margin-top: var(--space-2); }
+
+/* En su propia pantalla, un formulario va en UNA columna y sus botones a todo
+   el ancho: la distribución en línea (campo y botón lado a lado) era para
+   caber bajo una fila, y aquí sobra el sitio. */
+.detail-body form { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); align-items: start; }
+.detail-body form > * { grid-column: 1 / -1; min-width: 0; }
+.detail-body form .button-primary,
+.detail-body form > .button-secondary,
+.detail-body form .category-edit-actions > button { width: 100%; min-height: var(--kit-touch-target); justify-content: center; }
+.detail-body form .category-edit-actions { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2); }
+@media (max-width: 760px) {
+  /* Cuatro pestañas de nombre largo (Plan) caben a 375 con 16 de aire. */
+  :root[data-theme] .main-content > .compact-subtabs:has(> :nth-child(4)) { gap: var(--space-3); padding-inline: var(--space-3); }
+}
+/* Guardar primero y Cancelar debajo, como las hojas de acción del teléfono. */
+.detail-body form .button-primary { order: 1; }
+.detail-body form > .button-secondary, .detail-body form .category-edit-actions { order: 2; }
+
+/* Plan › Presupuesto: el bloque del ciclo y la lista por grupo. */
+/* Sin encogerse: el cuerpo de la página es una columna flex que desplaza, y
+   con `flex-shrink: 1` la vista se aplastaba a la altura del marco (678 px a
+   1280×800). Cada grupo —con overflow hidden— quedaba en su mínimo de 312 px:
+   «Esenciales» mostraba 2 de sus 4 categorías y las lecturas de abajo se
+   montaban sobre los grupos 3 a 5 y se comían sus clics. */
+.plan-budget { display: grid; gap: var(--space-4); flex-shrink: 0; }
+.plan-group { border-left: var(--stroke-signature) solid var(--group-hue, var(--color-line-subtle)); }
+.plan-group-head { width: 100%; display: grid; grid-template-columns: minmax(0, 1fr) auto; row-gap: var(--space-2); align-items: center; padding: var(--space-4) var(--space-5); border: 0; border-bottom: 1px solid var(--color-line-subtle); background: transparent; color: var(--color-ink-primary); text-align: start; font: inherit; cursor: pointer; }
+.plan-group-name { display: inline-flex; align-items: center; gap: var(--space-2); font: 640 var(--text-section) var(--font-display); }
+.plan-group-figure { display: grid; justify-items: end; gap: 2px; }
+.plan-group-figure strong { font: 640 var(--text-body) var(--font-display); font-variant-numeric: tabular-nums; }
+.plan-group-figure small { color: var(--color-ink-muted); font-size: var(--text-foot); }
+.plan-group-bar { grid-column: 1 / -1; height: var(--space-2); border-radius: var(--radius-round); background: color-mix(in srgb, var(--color-ink-primary) 8%, transparent); overflow: hidden; display: flex; }
+.plan-group-bar > span { height: 100%; border-radius: var(--radius-round); background: var(--group-hue, var(--color-accent-olive)); }
+.plan-group-bar > span.is-over { background: var(--tone-bad-fill); }
+.plan-budget-movements { display: grid; gap: var(--space-2); }
+.plan-budget-movements h3 { margin: 0; }
+@media (max-width: 760px) { .plan-group-head { padding: var(--space-4); } }
+
+/* La regla recurrente se toca para editarla: el nombre y el monto son un botón. */
+.rule-row-open { width: 100%; min-height: var(--kit-touch-target); display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: 0; border: 0; background: transparent; color: var(--color-ink-primary); text-align: start; font: inherit; cursor: pointer; }
+.rule-row-open strong { font: 620 var(--text-body) var(--font-display); }
+.goal-pace { grid-column: 1 / -1; font-size: var(--text-foot); }
+
+
+/* Tarjeta de Deudas: cabecera con distintivo y «⋯»; afuera sólo Pagar. */
+.credit-card-head { grid-template-columns: var(--space-8) minmax(0, 1fr) auto; }
+.credit-card-head > .account-figures { grid-column: 1 / -1; justify-items: start; text-align: start; }
+.card-menu-button { width: var(--kit-touch-target); height: var(--kit-touch-target); display: grid; place-items: center; align-self: start; border: 0; border-radius: var(--radius-round); background: transparent; color: var(--color-ink-muted); cursor: pointer; }
+@media (hover: hover) and (pointer: fine) { .card-menu-button:hover { background: color-mix(in srgb, var(--color-ink-primary) 6%, transparent); color: var(--color-ink-primary); } }
+.credit-card-foot { display: grid; }
+.credit-pay { width: 100%; min-height: var(--kit-touch-target); justify-content: center; }
+/* Estado de cuenta primero, Pagar al lado (Gonzalo, 2026-09-25). */
+.credit-card-foot.has-statement { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); }
+.credit-statement { width: 100%; min-height: var(--kit-touch-target); justify-content: center; }
+.credit-card-foot.has-statement > button { white-space: nowrap; padding-inline: var(--space-2); }
+.credit-trend { display: grid; gap: var(--space-1); margin-top: var(--space-3); }
+.credit-trend-conclusion { margin: 0; font: 600 var(--text-note)/1.35 var(--font-display); }
+
+/* La lista de acciones de una hoja (menú «⋯»), en todo ancho. */
+.action-list { display: grid; }
+.action-list .drawer-row { width: 100%; min-height: calc(var(--space-9) + var(--space-1)); display: grid; grid-template-columns: var(--space-6) minmax(0, 1fr); align-items: center; gap: var(--space-4); padding: var(--space-2) 0; border: 0; border-bottom: 1px solid var(--color-line-subtle); background: transparent; color: var(--color-ink-primary); text-align: start; font: inherit; cursor: pointer; }
+.action-list .drawer-row:last-child { border-bottom: 0; }
+.action-list .drawer-row svg { width: var(--space-5); height: var(--space-5); color: var(--color-ink-muted); }
+.action-list .drawer-row span { display: grid; gap: 2px; }
+.action-list .drawer-row strong { font: 600 var(--text-body) var(--font-display); }
+.action-list .drawer-row small { color: var(--color-ink-muted); font-size: var(--text-foot); }
+.action-list .drawer-row.is-danger strong, .action-list .drawer-row.is-danger svg { color: var(--tone-bad-ink); }
+.credit-card-head > .account-figures strong { font: 640 var(--text-display)/1.1 var(--font-display); letter-spacing: -.03em; }
+
+
+/* ---- Deudas › Cuotas y Préstamos (revamp F5) ---------------------------------- */
+.chart-conclusion { margin: 0 0 var(--space-2); font: 600 var(--text-note)/1.35 var(--font-display); color: var(--color-ink-primary); }
+.detail-note { margin: var(--space-3) 0 0; color: var(--color-ink-muted); font: 500 var(--text-foot)/1.45 var(--font-body); }
+.task-row-glyph:has(> .issuer-badge) { background: transparent; }
+.commitments-view, .loans-view { display: grid; gap: var(--space-4); align-content: start; }
+.commitments-view > .scope-chips { justify-self: start; }
+.cost-detail, .plan-detail, .loan-detail { display: grid; gap: var(--space-4); }
+.cost-detail .cost-figures, .plan-detail .cost-figures, .loan-detail .cost-figures { gap: 0; }
+.cost-detail .cost-figures > div, .plan-detail .cost-figures > div, .loan-detail .cost-figures > div { padding: var(--space-3) 0; border-bottom: 1px solid var(--color-line-subtle); }
+.cost-detail .cost-figures dt, .plan-detail .cost-figures dt, .loan-detail .cost-figures dt { font-size: var(--text-foot); }
+.cost-detail .cost-figures dd, .plan-detail .cost-figures dd, .loan-detail .cost-figures dd { font-size: var(--text-body); }
+.cost-row .cost-missing { color: var(--tone-bad-ink); }
+.commitment-months { border-top: 0; padding-top: 0; gap: 0; }
+.commitment-months li { padding: var(--space-3) 0; border-bottom: 1px solid var(--color-line-subtle); }
+.commitment-months strong { font-size: var(--text-body); }
+/* Un panel con contenido mide lo que su contenido: el suelo de estado vacío
+   es para el vacío, no para una lista de una fila. */
+.commitments-view > .domain-panel, .loans-view > .domain-panel { min-height: 0; }
+.detail-actions { display: grid; gap: var(--space-2); }
+.detail-actions .is-danger { color: var(--tone-bad-ink); }
+.detail-actions .is-danger svg { vertical-align: -2px; }
+.detail-actions > button { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2); }
+@media (min-width: 1100px) {
+  .commitments-view { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+  .commitments-view > .scope-chips, .commitments-view > .task-block { grid-column: 1 / -1; }
+}
+.commitments-view, .loans-view { flex: 0 0 auto; }
+@media (min-width: 1100px) {
+  .commitments-view > .commitments-panel { grid-column: 1; grid-row: span 2; }
+  .commitments-view > .commitments-plans, .commitments-view > .commitments-cost { grid-column: 2; }
+}
+
+/* ---- Cuentas y medios (revamp F6) --------------------------------------------- */
+.accounts-view { display: grid; gap: var(--space-4); align-content: start; flex: 0 0 auto; }
+.accounts-view > .domain-panel { min-height: 0; }
+.money-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.money-actions .pill-button { display: inline-flex; align-items: center; gap: var(--space-2); }
+.account-detail { display: grid; gap: var(--space-4); }
+.account-detail .cost-figures { gap: 0; }
+.account-detail .cost-figures > div { padding: var(--space-3) 0; border-bottom: 1px solid var(--color-line-subtle); }
+.account-detail .cost-figures dt { font-size: var(--text-foot); }
+.account-detail .cost-figures dd { font-size: var(--text-body); }
+.account-detail-activity { display: grid; gap: var(--space-2); }
+.detail-note.tone-bad { color: var(--tone-bad-ink); }
+.task-row-meta .tone-bad { color: var(--tone-bad-ink); }
+.account-move-row { cursor: default; }
+.account-move-row .task-row-glyph.is-in { color: var(--tone-good-ink); }
+.account-move-row .task-row-glyph.is-out { color: var(--color-ink-muted); }
+.instrument-detail { display: grid; gap: var(--space-4); }
+.export-cycle { display: flex; justify-content: center; }
+
+/* ---- Panel lateral con grupos (revamp F6) --------------------------------------- */
+.nav-drawer-stats { margin: 0; display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); color: var(--color-ink-muted); font: 500 var(--text-foot) var(--font-body); }
+.nav-drawer-stats strong { color: var(--color-ink-primary); font: 650 var(--text-foot) var(--font-display); font-variant-numeric: tabular-nums; }
+.nav-drawer-items { overflow-y: auto; }
+.nav-drawer-group { display: grid; padding: var(--space-2) 0; }
+.nav-drawer-group + .nav-drawer-group { border-top: 1px solid var(--color-line-subtle); }
+.nav-drawer-group h3 { margin: 0; padding: var(--space-2) var(--space-5) var(--space-1); color: var(--color-ink-muted); font: 650 var(--text-micro) var(--font-display); letter-spacing: .08em; text-transform: uppercase; }
+.nav-drawer .drawer-row { min-height: calc(var(--space-9) + var(--space-1)); }
+.nav-drawer .drawer-row strong { font-size: var(--text-body); }
+.nav-drawer-foot { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+.nav-drawer-theme { margin-right: var(--space-5); padding: 2px; display: grid; grid-auto-flow: column; gap: 2px; border: 1px solid var(--color-line-subtle); border-radius: var(--radius-round); }
+.nav-drawer-theme button { min-height: var(--kit-touch-target); padding: 0 var(--space-3); border: 0; border-radius: var(--radius-round); background: transparent; color: var(--color-ink-muted); font: 600 var(--text-foot) var(--font-display); cursor: pointer; }
+.nav-drawer-theme button.is-on { background: var(--color-surface-olive-tint); color: var(--color-ink-primary); }
+
+/* ---- Barra inferior: cápsula flotante (Gonzalo, 2026-09-25) ------------------------
+   Antes (2026-09-22) era de borde a borde con líneas divisorias. Con la barra
+   de Facebook de referencia: «a la app le falta algo más de elegancia en la UI…
+   y fluidez en el movimiento». Vuelve a flotar como cápsula, sin divisorias, y
+   el activo es UNA píldora que se desliza de destino en destino (`--nav-index`
+   lo pone ShellPrimitives), en vez de encenderse y apagarse en su sitio. */
+@media (max-width: 760px) {
+  .bottom-nav.touch-nav {
+    --nav-pad: var(--space-2);
+    left: max(var(--space-3), env(safe-area-inset-left));
+    right: max(var(--space-3), env(safe-area-inset-right));
+    bottom: calc(max(var(--space-3), env(safe-area-inset-bottom)) + var(--visual-bottom, 0px));
+    height: var(--kit-touch-nav-height);
+    padding: 0 var(--nav-pad);
+    border: 1px solid color-mix(in srgb, var(--color-ink-primary) 7%, transparent);
+    border-radius: var(--radius-round);
+    background: color-mix(in srgb, var(--color-surface-paper) 96%, transparent);
+    box-shadow: 0 1px 2px color-mix(in srgb, var(--color-ink-primary) 6%, transparent), 0 10px 30px -8px color-mix(in srgb, var(--color-ink-primary) 22%, transparent);
+    -webkit-backdrop-filter: blur(20px) saturate(1.5);
+    backdrop-filter: blur(20px) saturate(1.5);
+  }
+  /* La píldora activa: una sola, que viaja. */
+  .bottom-nav.touch-nav::before {
+    content: "";
+    position: absolute;
+    top: 50%;
+    left: var(--nav-pad);
+    width: calc((100% - 2 * var(--nav-pad)) / 4);
+    height: calc(var(--kit-touch-nav-height) - 2 * var(--space-2));
+    border-radius: var(--radius-round);
+    background: var(--color-surface-olive-tint);
+    transform: translate(calc(var(--nav-index, 0) * 100%), -50%);
+    transition: transform 420ms cubic-bezier(.32, 1.28, .5, 1);
+    pointer-events: none;
+  }
+  .bottom-nav.touch-nav[data-active="none"]::before { opacity: 0; }
+  :root[data-theme="dark"] .bottom-nav.touch-nav::before { background: color-mix(in srgb, var(--color-accent-olive) 22%, transparent); }
+  .bottom-nav.touch-nav a { position: relative; z-index: 1; height: var(--kit-touch-nav-height); border-radius: var(--radius-round); color: color-mix(in srgb, var(--color-ink-primary) 70%, var(--color-ink-muted)); -webkit-tap-highlight-color: transparent; }
+  .bottom-nav.touch-nav a .touch-nav-indicator,
+  .bottom-nav.touch-nav a.current .touch-nav-indicator { background: transparent; box-shadow: none; transition: transform 220ms cubic-bezier(.2, .8, .2, 1), color 220ms ease; }
+  .bottom-nav.touch-nav a.current { color: var(--color-accent-olive); }
+  :root[data-theme="dark"] .bottom-nav.touch-nav a.current { color: var(--color-ink-primary); }
+  .bottom-nav.touch-nav a:active .touch-nav-indicator { transform: scale(.88); }
+  .bottom-nav.touch-nav a.current .touch-nav-indicator svg { animation: touch-nav-pop 380ms cubic-bezier(.32, 1.28, .5, 1); }
+  @keyframes touch-nav-pop { 0% { transform: scale(.82); } 100% { transform: scale(1); } }
+  .floating-add { bottom: calc(max(var(--space-3), env(safe-area-inset-bottom)) + var(--visual-bottom, 0px) + var(--kit-touch-nav-height) + var(--space-3)); }
+}
+/* ---- Panel del avatar con la referencia de Facebook (2026-09-25) ------------------
+   La cabecera es una TARJETA (avatar al lado del nombre, cifras debajo), las
+   filas son superficies que responden al dedo, y el panel entra con resorte
+   mientras sus filas llegan una tras otra. */
+@media (max-width: 760px) {
+  .nav-drawer { background: var(--color-surface-canvas); transition: transform 460ms cubic-bezier(.22, 1, .36, 1); }
+  .nav-drawer-head {
+    margin: var(--space-4) var(--space-3) var(--space-2);
+    padding: var(--space-4);
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    column-gap: var(--space-3);
+    row-gap: var(--space-2);
+    border: 1px solid color-mix(in srgb, var(--color-ink-primary) 6%, transparent);
+    border-bottom: 1px solid color-mix(in srgb, var(--color-ink-primary) 6%, transparent);
+    border-radius: var(--radius-panel);
+    background: var(--color-surface-paper);
+    box-shadow: 0 1px 2px color-mix(in srgb, var(--color-ink-primary) 5%, transparent), 0 8px 24px -12px color-mix(in srgb, var(--color-ink-primary) 22%, transparent);
+  }
+  .nav-drawer-avatar { width: var(--space-10); height: var(--space-10); }
+  .nav-drawer-who { min-width: 0; display: grid; gap: 2px; }
+  .nav-drawer-who h2 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .nav-drawer-head .nav-drawer-spaces, .nav-drawer-head .nav-drawer-manage { grid-column: 1 / -1; }
+  .nav-drawer-head .nav-drawer-manage { justify-self: stretch; display: flex; align-items: center; justify-content: space-between; margin-top: var(--space-1); padding: 0 var(--space-3); border-radius: var(--radius-control); background: var(--color-surface-canvas); color: var(--color-ink-primary); transition: background 180ms ease; }
+  .nav-drawer-head .nav-drawer-manage::after { content: "›"; color: var(--color-ink-muted); font-size: 1.3em; line-height: 1; }
+  .nav-drawer-head .nav-drawer-manage:active { background: var(--color-surface-olive-tint); }
+  .nav-drawer-items { padding: var(--space-1) 0; }
+  .nav-drawer .drawer-row {
+    width: calc(100% - 2 * var(--space-2));
+    margin-inline: var(--space-2);
+    padding-inline: var(--space-3);
+    border-radius: var(--radius-control);
+    transition: background 180ms ease, scale 180ms cubic-bezier(.2, .8, .2, 1);
+    -webkit-tap-highlight-color: transparent;
+  }
+  .nav-drawer .drawer-row:active { background: color-mix(in srgb, var(--color-ink-primary) 7%, transparent); scale: .98; }
+  .nav-drawer .drawer-row svg { color: var(--color-accent-olive); }
+  :root[data-theme="dark"] .nav-drawer .drawer-row svg { color: var(--color-ink-primary); }
+  .nav-drawer-layer.is-open .nav-drawer-head { animation: drawer-in 420ms cubic-bezier(.22, 1, .36, 1) 60ms both; }
+  .nav-drawer-layer.is-open .nav-drawer .drawer-row,
+  .nav-drawer-layer.is-open .nav-drawer-group h3 { animation: drawer-in 420ms cubic-bezier(.22, 1, .36, 1) calc(90ms + var(--i, 0) * 28ms) both; }
+  @keyframes drawer-in { from { opacity: 0; translate: -14px 0; } to { opacity: 1; translate: 0 0; } }
+}
+@media (max-width: 760px) and (prefers-reduced-motion: reduce) {
+  .nav-drawer-layer.is-open .nav-drawer-head,
+  .nav-drawer-layer.is-open .nav-drawer .drawer-row,
+  .nav-drawer-layer.is-open .nav-drawer-group h3 { animation: none; }
+}
+
+/* Las barras se retiran al bajar y vuelven al subir (ShellPrimitives pone
+   `data-chrome`). Se DESLIZAN fuera, no se apagan: la franja de arriba sube
+   con sus pestañas hasta el borde, la cápsula baja, y el «+» baja con ella
+   para quedar a mano. */
+@media (max-width: 760px) {
+  :root[data-theme] .topbar,
+  :root[data-theme] .main-content > .compact-subtabs,
+  .bottom-nav.touch-nav,
+  .floating-add { transition: translate 380ms cubic-bezier(.22, 1, .36, 1), opacity 260ms ease, scale 200ms cubic-bezier(.2, .8, .2, 1), box-shadow 200ms ease; }
+  /* `translate`, no `transform`: la barra de arriba entra con una animación
+     `both` que fija su transform, y el ícono del «+» usa transform al tocarlo. */
+  :root[data-theme][data-chrome="hidden"] .topbar { translate: 0 -100%; }
+  :root[data-theme][data-chrome="hidden"] .main-content > .compact-subtabs { translate: 0 calc(-1 * var(--kit-chrome-compact-height)); }
+  :root[data-chrome="hidden"] .bottom-nav.touch-nav { translate: 0 calc(100% + max(var(--space-3), env(safe-area-inset-bottom)) + var(--space-2)); opacity: 0; }
+  :root[data-chrome="hidden"] .floating-add { translate: 0 calc(var(--kit-touch-nav-height) + var(--space-3)); }
+}
+@media (max-width: 760px) and (prefers-reduced-motion: reduce) {
+  .bottom-nav.touch-nav::before { transition: none; }
+  :root[data-theme] .topbar,
+  :root[data-theme] .main-content > .compact-subtabs,
+  .bottom-nav.touch-nav,
+  .floating-add { transition: none; }
+  .bottom-nav.touch-nav a.current .touch-nav-indicator svg { animation: none; }
+}
+
+/* ---- Lecturas: los gráficos en su pantalla (revamp F7) ------------------------------ */
+.readings { display: grid; gap: var(--space-6); margin-top: var(--space-6); }
+.readings-group { display: grid; gap: var(--space-3); }
+.readings-heading { margin: 0; padding: 0 var(--space-1); font: 650 var(--text-section)/1.2 var(--font-display); letter-spacing: -.01em; color: var(--color-ink-primary); }
+.readings-estimate { margin: calc(var(--space-1) * -1) 0 0; padding: 0 var(--space-1); color: var(--color-ink-muted); font-size: var(--text-foot); }
+.readings-grid { display: grid; gap: var(--space-4); grid-template-columns: minmax(0, 1fr); }
+.readings-grid > .domain-panel { min-height: 0; }
+.reading-panel .panel-body { display: grid; gap: var(--space-2); }
+.reading-panel .chart-note { margin: 0; }
+.chart-note-action { display: flex; align-items: center; }
+.reading-panel .panel-actions, .reading-panel .trend-range { margin-left: auto; }
+.reading-events { margin-top: var(--space-2); }
+.reading-event { cursor: default; grid-template-columns: var(--kit-data-rail) minmax(0, 1fr) auto; }
+.task-row-amount.tone-good { color: var(--tone-good-ink); }
+.text-button { padding: 0; border: 0; background: transparent; color: var(--color-ink-primary); font: 600 inherit var(--font-display); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; min-height: var(--kit-touch-target); }
+.domain-view.readings { margin-top: 0; }
+@media (min-width: 1100px) {
+  .readings-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+  .readings-grid > .reading-wide { grid-column: 1 / -1; }
+}
+
+/* Menos aire al final (Gonzalo, 2026-09-22: «demasiado margen»), pero sin
+   romper su propia condición de identidad: «el botón flotante no tapa la
+   última fila de ninguna ruta». Con medio «+» de reserva (108 px) el botón
+   SÍ tapaba contenido —medido el 23-sep con la demo a 390×844: la cuenta
+   «Ahorros dólares» en Inicio › Resumen, un botón, y el pie de Movimientos ›
+   Todos—. La reserva es ahora la mínima que lo despeja, con la MISMA suma que
+   coloca al «+» (`.floating-add { bottom }`) más su alto y un respiro de
+   8 px: 148 px, menos que los 156 de antes del 22-sep. */
+@media (max-width: 760px) {
+  :root { --kit-touch-reserve: calc(max(var(--space-2), env(safe-area-inset-bottom)) + var(--kit-touch-nav-height) + var(--space-3) + var(--kit-fab-size) + var(--space-2)); }
+  .reading-panel > .panel-body { padding: var(--space-2) var(--space-4) var(--space-4); }
+}
+.income-vs-expense .panel-heading, .reading-panel .panel-head { flex-wrap: wrap; row-gap: var(--space-2); }
+@media (max-width: 760px) {
+  .reading-panel > .panel-head:not(#x) { flex-wrap: wrap; row-gap: var(--space-3); }
+  .reading-panel > .panel-head > .trend-range { flex: 1 0 100%; margin-left: 0; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+  .reading-panel > .panel-head > .trend-range button { min-width: 0; }
+}
+.reading-panel > .panel-head > .trend-range { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+
+/* ---- Ingresos arriba, gastos abajo ------------------------------------------------ */
+.diverging { display: grid; gap: var(--space-3); }
+.diverging-legend { display: flex; gap: var(--space-4); color: var(--color-ink-muted); font: 500 var(--text-foot) var(--font-body); }
+.diverging-legend span { display: inline-flex; align-items: center; gap: var(--space-2); }
+.diverging-legend span::before { content: ""; width: 10px; height: 10px; border-radius: 3px; }
+.diverging-legend .is-in::before { background: var(--color-data-income); }
+.diverging-legend .is-out::before { background: var(--color-data-outflow); }
+.diverging-legend .is-net::before { width: 8px; height: 8px; border-radius: 50%; background: var(--color-ink-primary); }
+.diverging-svg { width: 100%; height: 196px; display: block; overflow: visible; }
+.diverging-hit { fill: transparent; }
+.diverging-col { cursor: pointer; }
+.diverging-col.is-selected .diverging-hit { fill: color-mix(in srgb, var(--color-ink-primary) 6%, transparent); }
+.diverging-bar { transform-box: fill-box; animation: diverging-grow var(--motion-panel, 280ms) var(--ease-out, ease-out) both; }
+.diverging-bar.is-in { transform-origin: bottom; }
+.diverging-bar.is-out { transform-origin: top; }
+.diverging-col:not(.is-selected) .diverging-bar { opacity: .82; }
+@keyframes diverging-grow { from { transform: scaleY(0); } to { transform: scaleY(1); } }
+@media (prefers-reduced-motion: reduce) { .diverging-bar { animation: none; } }
+.diverging-zero { stroke: var(--color-ink-muted); stroke-width: 1; opacity: .6; }
+.diverging-net { fill: none; stroke: var(--color-ink-primary); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; opacity: .7; }
+/* Punto relleno con anillo del color de la superficie (skill dataviz): se lee
+   encima de la barra y de la línea sin trazarle un borde oscuro. */
+.diverging-dot { fill: var(--color-ink-primary); stroke: var(--color-surface-paper); stroke-width: 2; }
+.diverging-dot.is-selected { fill: var(--color-ink-primary); }
+.diverging-value { fill: var(--color-ink-muted); font: 600 var(--text-foot) var(--font-data, var(--font-body)); font-variant-numeric: tabular-nums; }
+.diverging-picker { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--space-1); }
+.diverging-picker button { min-height: var(--kit-touch-target); border: 0; border-radius: var(--radius-control); background: transparent; color: var(--color-ink-muted); font: 600 var(--text-foot) var(--font-display); cursor: pointer; }
+.diverging-picker button.is-on { background: var(--color-surface-olive-tint); color: var(--color-ink-primary); }
+.diverging-readout { margin: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-2); padding: var(--space-3); border-radius: var(--radius-control); background: color-mix(in srgb, var(--color-ink-primary) 4%, transparent); }
+.diverging-readout > div { display: grid; gap: 2px; min-width: 0; }
+.diverging-readout dt { color: var(--color-ink-muted); font: 500 var(--text-micro) var(--font-body); }
+.diverging-readout dd { margin: 0; font: 650 var(--text-foot) var(--font-display); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.diverging-readout dd.tone-good { color: var(--tone-good-ink); }
+.diverging-readout dd.tone-bad { color: var(--tone-bad-ink); }
+.diverging-readout { display: grid; gap: var(--space-2); grid-template-columns: none; }
+.diverging-readout h4 { margin: 0; font: 650 var(--text-foot) var(--font-display); color: var(--color-ink-primary); }
+.diverging-readout dl { margin: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-2); }
+.diverging-readout dl > div { display: grid; gap: 2px; min-width: 0; }
+.diverging-picker { margin-top: calc(-1 * var(--space-2)); }
+@media (max-width: 760px) {
+  /* Otra regla pone .panel-head en columna en el teléfono; con `wrap` y base
+     de 100 % eso mandaba el selector a una segunda COLUMNA, fuera del panel. */
+  .reading-panel > .panel-head:not(#x) { flex-direction: row; align-items: center; }
+}
+
+/* ---- F9 · Accesibilidad ----------------------------------------------------------- */
+@media (max-width: 760px) {
+  /* Cada día del calendario, un objetivo de 44 px: sin hueco entre columnas
+     (la celda ya lleva su propio aire) y con el relleno del panel en 16 px. */
+  .ov-calendar.is-expanded .ov-cal-grid, .ov-cal-grid { column-gap: 0; }
+  .financial-calendar-body:not(#x) { padding-left: var(--space-4); padding-right: var(--space-4); }
+}
+/* El interruptor dibuja 24 px de alto, pero se toca en 44: el área extra es
+   transparente y no mueve nada del diseño. */
+.toggle { position: relative; }
+.toggle::after { content: ""; position: absolute; inset: -11px 0; }
+
+/* ---- La casa con el lenguaje del perfil personal (revamp F10) ----------------------- */
+.household-home { display: grid; gap: var(--space-4); align-content: start; flex: 0 0 auto; }
+.household-home > .domain-panel { min-height: 0; }
+.household-home .readings { margin-top: 0; }
+.member-initials { width: var(--space-8); height: var(--space-8); display: grid; place-items: center; border-radius: var(--radius-round); background: var(--color-surface-olive-tint); color: var(--color-ink-primary); font: 650 var(--text-foot) var(--font-display); }
+.task-row-glyph:has(> .member-initials) { background: transparent; }
+.household-rule { margin: 0 0 var(--space-2); color: var(--color-ink-muted); font: 500 var(--text-foot)/1.45 var(--font-body); }
+.household-coverage { margin: var(--space-3) 0 0; padding: var(--space-3); border-radius: var(--radius-control); background: color-mix(in srgb, var(--color-ink-primary) 4%, transparent); font: 500 var(--text-foot)/1.45 var(--font-body); }
+.household-coverage.tone-bad { color: var(--tone-bad-ink); }
+.household-inline-action { width: 100%; min-height: var(--kit-touch-target); margin-top: var(--space-2); padding: var(--space-3); display: grid; gap: 2px; border: 1px dashed var(--color-line-subtle); border-radius: var(--radius-control); background: transparent; color: var(--color-ink-primary); text-align: start; font: 500 var(--text-foot) var(--font-body); cursor: pointer; }
+.household-inline-action strong { display: inline-flex; align-items: center; gap: var(--space-1); font: 650 var(--text-foot) var(--font-display); }
+.household-plan-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--space-3); border-bottom: 1px solid var(--color-line-subtle); }
+.task-row-item:last-child > .household-plan-row { border-bottom: 0; }
+.household-plan-row > .task-row { grid-template-columns: minmax(0, 1fr) auto; border-bottom: 0; }
+.household-plan-line[data-included="false"] .task-row-amount { color: var(--color-ink-muted); text-decoration: line-through; }
+.task-row-chevron { color: var(--color-ink-muted); font: 600 var(--text-foot) var(--font-display); }
+.household-cycle-row { display: grid; gap: var(--space-2); }
+.household-close-figures { gap: 0; }
+.household-close-figures > div { padding: var(--space-2) 0; border-bottom: 1px solid var(--color-line-subtle); }
+.household-close-figures dt { font-size: var(--text-foot); }
+.household-close-figures dd { font-size: var(--text-body); }
+.household-close-result { border-bottom: 0 !important; }
+.household-close-result dt, .household-close-result dd { font: 700 var(--text-body) var(--font-display); }
+.household-close-result.tone-good dd { color: var(--tone-good-ink); }
+.household-close-result.tone-bad dd, .household-close-result.tone-bad dt { color: var(--tone-bad-ink); }
+.action-list .drawer-row:has(> .member-initials) { grid-template-columns: var(--space-8) minmax(0, 1fr); }
+.household-plan-row > .task-row.household-plan-open { grid-template-columns: var(--space-8) minmax(0, 1fr) auto; }
+
+/* ---- «¿Dónde entras?» — la entrada de la app (antes del deploy) ------------------- */
+.profile-hub.hub-welcome {
+  min-height: 100dvh; padding: 0; display: grid;
+  background:
+    radial-gradient(120% 70% at 50% -10%, color-mix(in srgb, var(--color-accent-olive) 22%, transparent), transparent 60%),
+    radial-gradient(90% 60% at 100% 110%, color-mix(in srgb, var(--color-data-inicio) 18%, transparent), transparent 60%),
+    var(--color-surface-canvas);
+}
+.hub-welcome-frame { width: min(100%, 560px); min-height: 100dvh; margin: 0 auto; padding: max(var(--space-5), env(safe-area-inset-top)) var(--space-5) max(var(--space-8), env(safe-area-inset-bottom)); display: grid; grid-template-rows: auto 1fr; gap: var(--space-6); }
+.hub-welcome-top { display: flex; align-items: center; justify-content: space-between; }
+.hub-welcome-mark { width: var(--space-8); height: var(--space-8); }
+.profile-hub .hub-welcome-close { position: static; min-height: var(--kit-touch-target); padding: 0 var(--space-4); border: 1px solid var(--color-line-subtle); border-radius: var(--radius-round); background: transparent; color: var(--color-ink-muted); font: 600 var(--text-foot) var(--font-display); }
+.hub-welcome-main { align-self: center; display: grid; justify-items: center; gap: var(--space-3); text-align: center; }
+.hub-welcome-main h1 { margin: 0; font: 680 clamp(30px, 8vw, 40px)/1.05 var(--font-display); letter-spacing: -.03em; color: var(--color-ink-primary); }
+.hub-welcome-main > p { margin: 0; color: var(--color-ink-muted); font: 500 var(--text-body)/1.45 var(--font-body); }
+.hub-welcome-grid { width: 100%; margin-top: var(--space-6); display: grid; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); gap: var(--space-5) var(--space-4); justify-items: center; }
+.hub-welcome-grid[data-count="1"], .hub-welcome-grid[data-count="2"] { grid-template-columns: repeat(auto-fit, minmax(118px, 150px)); justify-content: center; }
+.profile-hub .hub-welcome-space { width: 100%; max-width: 150px; min-height: 0; padding: var(--space-2); display: grid; justify-items: center; gap: var(--space-2); border: 0; border-radius: var(--radius-panel); background: transparent; box-shadow: none; color: var(--color-ink-primary); cursor: pointer; transition: transform var(--motion-fast) var(--ease-out); }
+.profile-hub .hub-welcome-space:active { transform: scale(.97); }
+.profile-hub .hub-welcome-avatar { width: 104px; height: 104px; display: grid; place-items: center; overflow: hidden; border-radius: 50%; background: linear-gradient(145deg, color-mix(in srgb, var(--color-surface-paper) 88%, var(--color-accent-olive)), var(--color-surface-paper)); border: 1px solid var(--color-line-subtle); box-shadow: var(--shadow-medium); font: 680 34px var(--font-display); color: var(--color-ink-primary); transition: box-shadow var(--motion-fast) var(--ease-out); }
+.profile-hub .hub-welcome-avatar img { width: 100%; height: 100%; object-fit: cover; }
+.profile-hub .hub-welcome-space.is-shared .hub-welcome-avatar { border-radius: 32%; }
+.profile-hub .hub-welcome-space.is-active .hub-welcome-avatar { box-shadow: 0 0 0 3px var(--color-surface-canvas), 0 0 0 6px var(--color-accent-olive), var(--shadow-medium); }
+@media (hover: hover) { .profile-hub .hub-welcome-space:hover .hub-welcome-avatar { box-shadow: 0 0 0 3px var(--color-surface-canvas), 0 0 0 5px var(--color-line-subtle), var(--shadow-medium); } }
+.hub-welcome-space strong { font: 650 var(--text-body) var(--font-display); }
+.hub-welcome-space small { margin-top: -4px; color: var(--color-ink-muted); font: 500 var(--text-foot) var(--font-body); }
+.hub-welcome-space.is-active small { color: var(--color-accent-olive); }
+
+/* Ajustes › Perfiles como lista (antes del deploy). */
+.profiles-panel { min-height: 0; }
+.profile-list-avatar { overflow: hidden; border-radius: 50%; font: 650 var(--text-foot) var(--font-display); }
+.profile-list-avatar img { width: 100%; height: 100%; object-fit: cover; }
+.profile-sheet-avatar { justify-self: center; display: grid; justify-items: center; gap: var(--space-2); padding: 0; border: 0; background: transparent; color: var(--color-ink-muted); font: 600 var(--text-foot) var(--font-display); cursor: pointer; }
+.profile-sheet-avatar > img, .profile-sheet-avatar > span { width: 96px; height: 96px; display: grid; place-items: center; border-radius: 50%; object-fit: cover; background: var(--color-surface-olive-tint); color: var(--color-ink-primary); font: 680 32px var(--font-display); box-shadow: var(--shadow-medium); }
+.profile-hub.hub-welcome .hub-welcome-space { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto; grid-template-areas: none; align-content: start; text-align: center; min-width: 0; }
+.profile-hub.hub-welcome .hub-welcome-space > * { grid-column: 1; grid-row: auto; }
+.profile-hub.hub-welcome .hub-welcome-avatar { justify-self: center; }
+
+/* ---- La entrada: iniciar sesión (antes del deploy) --------------------------------- */
+.account-gate.gate {
+  min-height: 100dvh; padding: 0; display: grid; place-items: stretch;
+  background:
+    radial-gradient(120% 70% at 50% -10%, color-mix(in srgb, var(--color-accent-olive) 24%, transparent), transparent 62%),
+    radial-gradient(90% 60% at 100% 110%, color-mix(in srgb, var(--color-data-inicio) 20%, transparent), transparent 60%),
+    var(--color-surface-canvas);
+}
+.gate-frame { width: min(100%, 440px); min-height: 100dvh; margin: 0 auto; padding: max(var(--space-8), env(safe-area-inset-top)) var(--space-5) max(var(--space-5), env(safe-area-inset-bottom)); display: grid; grid-template-rows: auto 1fr; gap: var(--space-6); }
+.gate-brand { display: flex; align-items: center; justify-content: center; gap: var(--space-3); }
+.gate .gate-mark { width: 44px; height: 44px; margin: 0; font-size: inherit; }
+.gate-wordmark { font: 700 22px var(--font-display); letter-spacing: -.02em; color: var(--color-ink-primary); }
+.gate .gate-panel { align-self: center; width: 100%; max-width: none; margin: 0; padding: var(--space-6) var(--space-5); display: grid; gap: var(--space-2); border: 1px solid var(--color-line-subtle); border-radius: 28px; background: color-mix(in srgb, var(--color-surface-paper) 88%, transparent); -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px); box-shadow: var(--shadow-medium); }
+.gate .gate-title { font: 700 clamp(26px, 7vw, 32px)/1.1 var(--font-display); letter-spacing: -.03em; }
+.gate .gate-lead { font: 500 var(--text-note)/1.5 var(--font-body); }
+.gate .gate-form { margin: var(--space-4) 0 0; gap: var(--space-4); }
+.gate .gate-form .field > span, .gate .gate-form .field > label { color: var(--color-ink-primary); font: 600 var(--text-foot) var(--font-display); }
+.gate .gate-form input { min-height: 52px; padding: 0 var(--space-4); border-radius: 14px; font-size: 16px; background: var(--color-surface-canvas); }
+.gate .gate-form input:focus { border-color: var(--color-accent-olive); outline: none; box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-accent-olive) 28%, transparent); }
+.gate-password { display: grid; gap: var(--space-2); }
+.gate-password-row { position: relative; display: block; }
+.gate-password-row input { width: 100%; padding-right: 88px !important; }
+.gate-reveal { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); min-height: 40px; padding: 0 var(--space-3); border: 0; border-radius: 10px; background: transparent; color: var(--color-ink-muted); font: 600 var(--text-foot) var(--font-display); cursor: pointer; }
+.gate-link { min-height: var(--kit-touch-target); padding: 0; border: 0; background: transparent; color: var(--color-ink-primary); font: 600 var(--text-foot) var(--font-display); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.gate-forgot { justify-self: end; margin-top: calc(-1 * var(--space-3)); }
+.gate-remember { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--space-3); padding: var(--space-3) 0; border-top: 1px solid var(--color-line-subtle); cursor: pointer; }
+.gate-remember-copy { display: grid; gap: 2px; }
+.gate-remember-copy strong { font: 600 var(--text-foot) var(--font-display); color: var(--color-ink-primary); }
+.gate-remember-copy small { font: 500 var(--text-micro) var(--font-body); color: var(--color-ink-muted); }
+.gate .gate-submit { width: 100%; min-height: 54px; border-radius: 16px; font-size: var(--text-body); }
+.gate .gate-switch { justify-content: center; align-items: center; gap: var(--space-2); margin-top: var(--space-3); padding-top: var(--space-3); color: var(--color-ink-muted); font: 500 var(--text-foot) var(--font-body); }
+.gate-status { text-align: center; }
+.gate .gate-remember .toggle { min-height: var(--switch-height); height: var(--switch-height); width: var(--switch-width); min-width: var(--switch-width); }
+
+/* ---- Confirmar el correo e invitar a la casa (antes del deploy) ---------- */
+.gate-invite { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: var(--space-3); margin: 0 0 var(--space-4); padding: var(--space-3) var(--space-4); border: 1px solid color-mix(in srgb, var(--color-accent-olive) 34%, var(--color-line-subtle)); border-radius: 18px; background: color-mix(in srgb, var(--color-accent-olive) 9%, var(--color-surface-paper)); }
+.gate-invite-mark { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 13px; background: var(--primary-solid, var(--color-accent-olive)); color: #fff; font: 700 19px var(--font-display); }
+.gate-invite p { display: grid; gap: 2px; margin: 0; }
+.gate-invite strong { font: 700 var(--text-note)/1.3 var(--font-display); color: var(--color-ink-primary); }
+.gate-invite small { font: 500 var(--text-foot)/1.4 var(--font-body); color: var(--color-ink-muted); }
+.gate-invite-error { margin: 0 0 var(--space-3); }
+.gate .gate-code input { text-align: center; font: 700 26px var(--font-mono, ui-monospace), monospace; letter-spacing: .4em; padding-left: calc(var(--space-4) + .4em); }
+.gate .gate-switch-stack { flex-direction: column; gap: 0; }
+.gate-link:disabled { color: var(--color-ink-muted); text-decoration: none; cursor: default; }
+
+.house-people { list-style: none; margin: 0; padding: 0; display: grid; border-top: 1px solid var(--color-line-subtle); }
+.house-people li { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-3); min-height: var(--kit-touch-target); padding: var(--space-2) 0; border-bottom: 1px solid var(--color-line-subtle); }
+.house-people strong { font: 600 var(--text-note) var(--font-display); color: var(--color-ink-primary); }
+.house-people span { font: 500 var(--text-foot) var(--font-body); color: var(--color-ink-muted); text-align: right; }
+.invite-form { display: grid; gap: var(--space-4); }
+.invite-form .field > span { font: 600 var(--text-foot) var(--font-display); color: var(--color-ink-primary); }
+.invite-linkonly { justify-self: center; }
+.invite-done { display: grid; gap: var(--space-4); }
+.invite-status { display: grid; gap: var(--space-1); margin: 0; padding: var(--space-3) var(--space-4); border-radius: 14px; border: 1px solid var(--color-line-subtle); background: var(--color-surface-canvas); font: 500 var(--text-note)/1.45 var(--font-body); color: var(--color-ink-primary); }
+.invite-status.is-ok { border-color: color-mix(in srgb, var(--color-accent-olive) 40%, var(--color-line-subtle)); background: color-mix(in srgb, var(--color-accent-olive) 9%, var(--color-surface-paper)); }
+.invite-status.is-warn { border-color: color-mix(in srgb, var(--color-warning, #b7791f) 45%, var(--color-line-subtle)); background: color-mix(in srgb, var(--color-warning, #b7791f) 9%, var(--color-surface-paper)); }
+.invite-status small { color: var(--color-ink-muted); font-size: var(--text-micro); word-break: break-word; }
+.invite-done > .gate-link { justify-self: center; }
+.detail-body form.invite-form .button-primary { order: 1; }
+.detail-body form.invite-form .invite-linkonly { order: 2; }
+.account-holders-fixed { margin: 0; min-height: var(--kit-touch-target); display: flex; align-items: center; padding: 0 var(--space-4); border: 1px solid var(--color-line-subtle); border-radius: var(--radius-control); background: var(--color-surface-canvas); font: 600 var(--text-note) var(--font-display); color: var(--color-ink-primary); }
+.rule-no-account { margin: 0; }
+/* Las dos respuestas se reparten el ancho: en el teléfono no caben en una fila
+   que se desplaza, y la segunda quedaba cortada. */
+.scope-chips.rule-when { display: grid; grid-template-columns: 1fr 1fr; overflow: visible; padding: 0; }
+.scope-chips.rule-when .scope-chip { justify-content: center; white-space: normal; text-align: center; padding: var(--space-2) var(--space-3); line-height: 1.25; }
+/* Dentro de un formulario las fichas se alinean con los campos; el sangrado
+   de borde a borde es para las filas de filtros que se deslizan. */
+.panel-form .scope-chips { margin-inline: 0; padding-inline: 2px; }
+.panel-form .scope-chips.rule-when { padding: 0; }
+
+/* Fila de meta en el teléfono. La rejilla de `.category-plan-row` sólo sabe
+   colocar anillo, texto, barra, cifra y UN botón; la meta trae además el
+   ritmo y TRES acciones, que caían en la columna de 44 px del botón: el
+   nombre se partía palabra por palabra («Fondo / de / emergencia») y los
+   tres botones quedaban apilados en vertical (Plan › Metas a 390). Aquí la
+   fila se reparte en renglones: anillo + nombre a todo el ancho, barra con su
+   cifra al lado, ritmo y las
+   acciones en línea al pie, alineadas con el texto. */
+.goal-row-actions { display: flex; gap: var(--space-1); justify-content: flex-end; }
+/* En escritorio igual: las tres acciones iban a la columna de 32 px pensada
+   para UN botón, desbordaban hacia la izquierda y quedaban cortadas contra el
+   borde del panel. Cada pieza tiene su pista declarada. */
+.category-plan-row.goal-row { grid-template-columns: var(--space-8) minmax(0, 1.4fr) minmax(0, 1fr) auto auto; row-gap: var(--space-1); padding-block: var(--space-4); }
+.category-plan-row.goal-row > .goal-ring { grid-column: 1; grid-row: 1 / span 2; align-self: start; }
+.category-plan-row.goal-row > div:nth-child(2) { grid-column: 2; grid-row: 1; }
+.category-plan-row.goal-row > .budget-track { grid-column: 3; grid-row: 1; margin: 0; }
+.category-plan-row.goal-row > strong { grid-column: 4; grid-row: 1; }
+.category-plan-row.goal-row > .goal-row-actions { grid-column: 5; grid-row: 1; }
+.category-plan-row.goal-row > .goal-pace { grid-column: 2 / -1; grid-row: 2; }
+@media (max-width: 760px) {
+  .category-plan-row.goal-row { grid-template-columns: var(--space-8) minmax(0, 1fr) auto; row-gap: var(--space-2); }
+  .category-plan-row.goal-row > .goal-ring { grid-column: 1; grid-row: 1; }
+  .category-plan-row.goal-row > div:nth-child(2) { grid-column: 2 / -1; grid-row: 1; }
+  .category-plan-row.goal-row > .budget-track { grid-column: 2; grid-row: 2; margin: 0; }
+  .category-plan-row.goal-row > strong { grid-column: 3; grid-row: 2; }
+  .category-plan-row.goal-row > .goal-pace { grid-column: 2 / -1; grid-row: 3; }
+  .category-plan-row.goal-row > .goal-row-actions { grid-column: 2 / -1; grid-row: 4; justify-content: flex-start; }
+}
+
+/* Ajustes en el teléfono. La sección de papel conservaba 24 px de margen
+   interior mientras el panel de al lado ya iba a --space-4 (Harmony §V3.17.4):
+   dos bordes de texto distintos en la misma columna. Y las filas de ajuste no
+   tenían aire vertical: al partirse el título en dos renglones («Tipo de cambio
+   / manual») el texto tocaba los filetes de arriba y de abajo. */
+@media (max-width: 760px) {
+  .paper-section.route-surface { padding: var(--space-4); }
+  .setting-row { padding-block: var(--space-3); }
+}
+/* El filete de la última fila caía justo encima del borde de la sección:
+   dos líneas paralelas a 16 px, la de abajo sin nada que separar. */
+.settings-section > .setting-row:last-child { border-bottom: 0; }
+
+/* Ajustes, mismo aplastamiento que Plan › Presupuesto: la sección de papel
+   (overflow hidden) se encogía para caber en el marco y cortaba 25 px de
+   «Reglas del perfil» a 1280×800 con la demo. Crece, no se encoge. */
+.settings-grid, .settings-main > .paper-section { flex-shrink: 0; }
+
+/* «¿Llevar … a gasto compartido?»: antes de mover algo a la casa se dice qué
+   cambia y qué no; es una confirmación, no un formulario más. */
+.shared-move-confirm { display: grid; gap: var(--space-4); padding: var(--space-4); border: var(--border-structural); border-radius: var(--radius-panel); background: var(--color-surface-paper); }
+.shared-move-confirm h3 { margin: 0; font: 640 var(--text-section)/1.25 var(--font-display); color: var(--color-ink-primary); }
+.shared-move-effects { margin: 0; padding-left: var(--space-5); display: grid; gap: var(--space-2); color: var(--color-ink-secondary); font-size: var(--text-note); line-height: 1.45; }
+.shared-move-effects strong { color: var(--color-ink-primary); font-weight: 620; }
+.shared-move-confirm .detail-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.shared-move-confirm .detail-actions { flex-direction: column; }
+.shared-move-confirm .detail-actions > button { width: 100%; }
+
+/* «Enviar por WhatsApp» es un enlace con cara de botón, junto a «Copiar enlace». */
+.invite-done a.button-secondary { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; }
+
+/* ---- Quién vive en la casa (2026-09-25) --------------------------------------------
+   «El perfil compartido aún no muestra de forma intuitiva los integrantes»: la
+   casa abre con sus caras. Las fotos se solapan como en cualquier grupo, cada
+   una con un anillo del color de la superficie para que se lean separadas. */
+.member-initials { overflow: hidden; }
+.member-initials img { width: 100%; height: 100%; object-fit: cover; }
+.house-people-stack { display: inline-flex; align-items: center; }
+.member-initials[data-tone="0"] { background: var(--color-data-housing-tint-strong); }
+.member-initials[data-tone="1"] { background: var(--color-data-transport-tint-strong); }
+.member-initials[data-tone="2"] { background: var(--color-data-food-tint-strong); }
+.member-initials[data-tone="3"] { background: var(--color-data-leisure-tint-strong); }
+.house-people-stack .member-initials { position: relative; box-shadow: 0 0 0 3px var(--color-surface-paper); }
+.house-people-stack .member-initials + .member-initials { margin-left: calc(-1 * var(--space-2)); }
+.house-people-add { background: transparent; border: 1.5px dashed var(--color-line-strong); color: var(--color-ink-muted); box-shadow: none !important; }
+.house-people-card {
+  width: 100%;
+  min-height: calc(var(--space-9) + var(--space-3));
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-line-subtle);
+  border-radius: var(--radius-panel);
+  background: var(--color-surface-paper);
+  color: var(--color-ink-primary);
+  text-align: left;
+  cursor: pointer;
+  transition: background 180ms ease, scale 180ms cubic-bezier(.2, .8, .2, 1);
+  -webkit-tap-highlight-color: transparent;
+}
+.house-people-card:active { scale: .985; background: var(--color-surface-olive-tint); }
+.house-people-card > svg { width: var(--space-5); height: var(--space-5); color: var(--color-ink-muted); }
+.house-people-text { min-width: 0; display: grid; gap: 2px; }
+.house-people-text strong { font: 650 var(--text-body) var(--font-display); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.house-people-text small { color: var(--color-ink-muted); font: 500 var(--text-foot) var(--font-body); }
+.house-people-list { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--space-1); }
+.house-people-list li { min-height: calc(var(--space-9) + var(--space-1)); display: grid; grid-template-columns: var(--space-8) minmax(0, 1fr); align-items: center; gap: var(--space-3); border-bottom: 1px solid var(--color-line-subtle); }
+.house-people-list li:last-child { border-bottom: 0; }
+.house-people-list li > span:last-child { display: grid; gap: 2px; }
+.house-people-list strong { font: 620 var(--text-body) var(--font-display); }
+.house-people-list small { color: var(--color-ink-muted); font-size: var(--text-foot); }
+.house-people-sheet .detail-actions a.button-primary { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; }
+.nav-drawer-people { margin: 0; display: flex; align-items: center; gap: var(--space-2); color: var(--color-ink-secondary); font: 600 var(--text-foot) var(--font-display); }
+.nav-drawer-people .member-initials { width: var(--space-6); height: var(--space-6); font-size: var(--text-micro); }
+.nav-drawer-people .member-initials { box-shadow: 0 0 0 2px var(--color-surface-paper); }
+.nav-drawer-people .member-initials + .member-initials { margin-left: calc(-1 * var(--space-1)); }
+
+/* ---- Pasada fina T1 (2026-09-25): el avatar de la barra superior ---------------------
+   Era un cuadrado redondeado con iniciales («LC» en la casa). En el teléfono es
+   un círculo, como la cara de una persona; en una casa sin foto, dos caras de
+   su gente solapadas en diagonal, como un chat de grupo. */
+@media (max-width: 760px) {
+  .command-actions .avatar::before { border-radius: 50%; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-ink-primary) 8%, transparent); }
+  .command-actions .avatar:has(.avatar-group)::before { background: transparent; box-shadow: none; }
+  .command-actions .avatar img { width: var(--kit-action-visual); height: var(--kit-action-visual); border-radius: 50%; object-fit: cover; }
+  .avatar-group { width: var(--kit-action-visual); height: var(--kit-action-visual); }
+}
+.avatar:has(.avatar-group) { background: transparent; border-color: transparent; }
+.avatar-group { position: relative; width: 100%; height: 100%; display: block; }
+.avatar-group .member-initials { position: absolute; width: 64%; height: 64%; font-size: var(--text-micro); line-height: 1; box-shadow: 0 0 0 2px var(--color-surface-canvas), inset 0 0 0 1px color-mix(in srgb, var(--color-ink-primary) 10%, transparent); }
+.avatar-group .member-initials:first-child { top: 0; left: 0; }
+.avatar-group .member-initials:nth-child(2) { right: 0; bottom: 0; }
+.avatar-group .member-initials img { width: 100%; height: 100%; border-radius: 50%; }
+
+/* ---- Pasada fina T2 (2026-09-25): jerarquía ------------------------------------------
+   Medido en la casa a 390: la cifra del bloque 28 px, el título de panel 17 px
+   con banda propia y divisoria, el nombre de la fila 15 px y su MONTO 13 px —la
+   regla vieja `.household-members strong` (de la lista de antes) alcanzaba al
+   monto del panel nuevo—. La plata quedaba por debajo de los nombres y los
+   títulos competían con la cifra. Ahora: el monto vuelve a medir como el
+   nombre, y en el teléfono el título de panel es una etiqueta de sección, sin
+   banda ni divisoria. */
+.household-members.domain-panel .task-row-amount { font: 650 var(--text-body) var(--font-display); font-variant-numeric: tabular-nums; }
+@media (max-width: 760px) {
+  .domain-panel > .panel-head { padding: var(--space-4) var(--space-4) var(--space-1); border-bottom: 0; }
+  .domain-panel > .panel-head h2 { font: 650 var(--text-body)/1.2 var(--font-display); letter-spacing: -.01em; }
+  .domain-panel > .panel-body { padding-inline: var(--space-4); }
+}
+
+/* ---- Pasada fina T3 (2026-09-25): superficies ----------------------------------------
+   Medido: todas las tarjetas ya compartían borde 1 px (line-subtle), radio 20
+   y sombra; sólo la de integrantes iba sin sombra. Lo que se veía tosco era el
+   BORDE: gris sólido sobre el papel. En el teléfono se afina a un filo casi
+   transparente y la separación la hace una sombra en dos capas (contacto +
+   ambiente), como una tarjeta apoyada y no dibujada. */
+@media (max-width: 760px) {
+  :root:not([data-theme="dark"]) :is(.main-content .domain-panel, .main-content .task-block, .main-content .debt-band, .house-people-card) {
+    border-color: color-mix(in srgb, var(--color-ink-primary) 7%, transparent);
+    box-shadow: 0 1px 2px color-mix(in srgb, var(--color-ink-primary) 5%, transparent), 0 10px 28px -14px color-mix(in srgb, var(--color-ink-primary) 22%, transparent);
+  }
+}
+.house-people-card { box-shadow: var(--shadow-low); }
+/* La conclusión de cada gráfico iba en 600 y pesaba como el título de su
+   panel: sigue siendo lo primero que se lee (va arriba), pero como texto. */
+.chart-conclusion { font-weight: 520; line-height: 1.45; }
+
+/* ---- Pasada fina T4 (2026-09-25): el «+» flotante -------------------------------------
+   Conserva el tono de su sección (identidad). Lo que cambia es el volumen: la
+   sombra gris genérica (--shadow-high) pasa a una sombra en dos capas teñida
+   del propio tono, como la luz que un objeto de color echa bajo sí; el brillo
+   superior es un filo fino; el «+» gana trazo; y al tocarlo se hunde. */
+@media (max-width: 760px) {
+  .floating-add {
+    border-color: color-mix(in srgb, var(--btn-hue) 70%, var(--color-ink-primary));
+    box-shadow:
+      inset 0 1px 0 color-mix(in srgb, white 34%, transparent),
+      inset 0 -2px 6px color-mix(in srgb, var(--color-ink-primary) 10%, transparent),
+      0 2px 4px color-mix(in srgb, var(--btn-hue) 28%, transparent),
+      0 14px 28px -10px color-mix(in srgb, var(--btn-hue) 60%, var(--color-ink-primary) 10%);
+  }
+  .floating-add svg { width: 24px; height: 24px; stroke-width: 2.2; }
+  .floating-add:active { scale: .92; transform: none; box-shadow: inset 0 1px 0 color-mix(in srgb, white 24%, transparent), 0 1px 3px color-mix(in srgb, var(--btn-hue) 35%, transparent); }
+}
+
+/* ---- Pasada fina T5 (2026-09-25): hojas en el teléfono --------------------------------
+   Siguen siendo pantalla entera. Lo que se afina: la página de atrás se oscurece
+   mientras la hoja entra (el velo existía pero estaba apagado en el teléfono),
+   la hoja proyecta sombra sobre ella desde su borde, la cabecera es vidrio como
+   la barra de la app, el título pesa más, y el borde izquierdo es la franja
+   para arrastrar hacia atrás. */
+@media (max-width: 760px) {
+  .detail-scrim { display: block; background: color-mix(in srgb, var(--color-ink-primary) 22%, transparent); }
+  .detail-sheet { box-shadow: -10px 0 30px -12px color-mix(in srgb, var(--color-ink-primary) 28%, transparent); touch-action: pan-y; }
+  .detail-head {
+    position: sticky; top: 0; z-index: 1;
+    border-bottom-color: color-mix(in srgb, var(--color-ink-primary) 7%, transparent);
+    background: color-mix(in srgb, var(--color-surface-canvas) 82%, transparent);
+    -webkit-backdrop-filter: blur(18px) saturate(1.4);
+    backdrop-filter: blur(18px) saturate(1.4);
+  }
+  .detail-head h2 { font: 650 var(--text-section)/1.2 var(--font-display); letter-spacing: -.015em; }
+  .detail-back { transition: background 160ms ease, scale 160ms cubic-bezier(.2, .8, .2, 1); -webkit-tap-highlight-color: transparent; }
+  .detail-back:active { background: var(--color-surface-olive-tint); scale: .92; }
+  .detail-edge { position: absolute; z-index: 2; top: calc(var(--kit-chrome-compact-height) + env(safe-area-inset-top)); bottom: 0; left: 0; width: 20px; touch-action: none; }
+}
+
+/* ---- Pasada fina T6 (2026-09-25): tema oscuro -----------------------------------------
+   Los tonos de integrantes usaban los -tint-strong del tema claro: en oscuro
+   quedaban discos pastel que encandilaban, con la inicial en tinta clara —
+   ilegible («G» y «R» desaparecían). Aquí cada tono es su color de dato
+   mezclado con la superficie: se distinguen entre sí y la inicial se lee. */
+:root[data-theme="dark"] .member-initials { color: var(--color-ink-primary); }
+:root[data-theme="dark"] .member-initials[data-tone="0"] { background: color-mix(in srgb, var(--color-data-housing) 34%, var(--color-surface-paper)); }
+:root[data-theme="dark"] .member-initials[data-tone="1"] { background: color-mix(in srgb, var(--color-data-transport) 34%, var(--color-surface-paper)); }
+:root[data-theme="dark"] .member-initials[data-tone="2"] { background: color-mix(in srgb, var(--color-data-food) 34%, var(--color-surface-paper)); }
+:root[data-theme="dark"] .member-initials[data-tone="3"] { background: color-mix(in srgb, var(--color-data-leisure) 34%, var(--color-surface-paper)); }
+:root[data-theme="dark"] .house-people-stack .member-initials { box-shadow: 0 0 0 3px var(--color-surface-paper); }
+:root[data-theme="dark"] .avatar-group .member-initials { box-shadow: 0 0 0 2px var(--color-surface-canvas); }
+/* En oscuro una sombra teñida de un tono claro se lee como resplandor: ahí la
+   sombra del «+» vuelve a ser negra. */
+@media (max-width: 760px) {
+  :root[data-theme="dark"] .floating-add {
+    box-shadow: inset 0 1px 0 color-mix(in srgb, white 22%, transparent), 0 2px 4px rgb(0 0 0 / .35), 0 12px 26px -10px rgb(0 0 0 / .6);
+  }
+}
+
+/* ---- Pasada fina T7 (2026-09-25): filas de movimientos en el teléfono ---------------
+   La fecha iba en la columna del texto con margen negativo: quedaba pegada a
+   la divisoria y partía el bloque en tres renglones. Ahora va bajo el monto,
+   alineada a la derecha, como en cualquier extracto; el texto ocupa sus dos
+   renglones y la fila respira arriba y abajo. */
+@media (max-width: 760px) {
+  .transaction-row, .transaction-row.actionable { padding-block: var(--space-3); row-gap: 2px; align-items: center; }
+  .transaction-row .transaction-copy { grid-column: 2; grid-row: 1 / span 2; align-self: center; }
+  .transaction-row .signed-amount { grid-column: 3; grid-row: 1; align-self: end; justify-self: end; }
+  .transaction-row time { grid-column: 3; grid-row: 2; align-self: start; justify-self: end; margin-top: 0; white-space: nowrap; }
+  .transaction-row .transaction-icon { align-self: center; }
+}
+
+/* ---- Pasada fina T7b (2026-09-25): partidas del plan de la casa ---------------------
+   Dos divisorias entre partida y partida: la del `li` y la de su fila. Queda
+   la de la fila. Y en el teléfono el detalle («Alquiler · se paga el 4 set. ·
+   va gastado …») se apretaba en la columna entre el monto y el interruptor
+   (≈150 px, cinco renglones): el nombre del contenedor se disuelve en la
+   rejilla (`display: contents`) para que el detalle corra a lo ancho bajo el
+   nombre y el monto. */
+.household-plan-line { padding-block: 0; border-bottom: 0; }
+@media (max-width: 760px) {
+  .household-plan-row > .task-row.household-plan-open { grid-template-columns: var(--space-8) minmax(0, 1fr) auto; row-gap: 2px; padding-block: var(--space-3); }
+  .household-plan-open > .task-row-glyph { grid-column: 1; grid-row: 1 / span 2; align-self: center; }
+  .household-plan-open > .task-row-name { display: contents; }
+  .household-plan-open > .task-row-name > small { grid-column: 2 / -1; grid-row: 2; }
+  .household-plan-open > .task-row-amount { grid-column: 3; grid-row: 1; }
+}
+
+/* ---- «Mover dinero» y compañía (Gonzalo, 2026-09-25: «botones no centrados en
+   medio de la nada») ------------------------------------------------------------------
+   Eran píldoras sueltas, alineadas a la izquierda entre dos tarjetas. Ahora son
+   una BARRA de acciones a lo ancho: una sola ocupa todo el ancho; dos o tres se
+   reparten columnas iguales. Llevan la superficie de las tarjetas (papel, filo
+   fino, sombra suave) y el contenido centrado, como los accesos rápidos de un
+   banco. */
+.money-actions { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--space-2); }
+.money-actions > .pill-button {
+  width: 100%;
+  min-height: calc(var(--kit-touch-target) + var(--space-1));
+  justify-content: center;
+  gap: var(--space-2);
+  padding-inline: var(--space-3);
+  border: 1px solid color-mix(in srgb, var(--color-ink-primary) 8%, transparent);
+  border-radius: var(--radius-card);
+  background: var(--color-surface-paper);
+  color: var(--color-ink-primary);
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--color-ink-primary) 5%, transparent);
+  font-weight: 620;
+  text-align: center;
+  white-space: normal;
+  line-height: 1.2;
+  transition: background 160ms ease, scale 160ms cubic-bezier(.2, .8, .2, 1);
+}
+.money-actions > .pill-button svg { color: var(--color-accent-olive); flex: 0 0 auto; }
+.money-actions > .pill-button:active { scale: .98; background: var(--color-surface-olive-tint); }
+:root[data-theme="dark"] .money-actions > .pill-button { border-color: var(--color-line-subtle); box-shadow: none; }
+:root[data-theme="dark"] .money-actions > .pill-button svg { color: var(--color-ink-primary); }
+
+/* ---- T7c (2026-09-25): mandos que flotan -----------------------------------------------
+   Barrido de acciones sin superficie a 390. El carrusel de Inicio llevaba ARRIBA
+   dos círculos con borde («← 1/3 →») flotando sobre el montón de tarjetas, y
+   además puntos de posición debajo: dos mandos para lo mismo, uno en medio de
+   la nada. Queda uno solo, DEBAJO de lo que mueve y pegado a él: flechas sin
+   caja a los lados del conteo. Los puntos sobraban (se ocultan; eran
+   aria-hidden). El arrastre sigue igual. */
+@media (max-width: 760px) {
+  .card-carousel.is-horizontal .carousel-stack { grid-template-areas: "visor visor visor visor visor" ". antes conteo despues ."; row-gap: var(--space-1); }
+  .card-carousel.is-horizontal .carousel-viewport { margin: 0; }
+  .card-carousel.is-horizontal .carousel-pips { display: none; }
+  .card-carousel.is-horizontal .carousel-arrow { width: var(--kit-touch-target); height: var(--kit-touch-target); border-color: transparent; background: transparent; box-shadow: none; color: var(--color-ink-secondary); }
+  .card-carousel.is-horizontal .carousel-arrow:active:not(:disabled) { background: var(--color-surface-olive-tint); }
+}
+/* «Restablecer datos locales» iba como píldora suelta a lo ancho: toma el radio
+   de las tarjetas, como la superficie aparte que es. */
+.danger-row { border-radius: var(--radius-card); }
+/* La conclusión de una hoja de detalle, igual que la de un gráfico (T3): arriba
+   y primero, pero como texto; el título de la hoja ya pesa 650. */
+.detail-conclusion { font-weight: 540; line-height: 1.4; }
+
+/* ---- Buscador de movimientos (Gonzalo, 2026-09-25: «estos bloques también
+   pueden verse mejor») --------------------------------------------------------------
+   Era una caja gris con dos pisos: el campo (16 px, para que iOS no amplíe) y
+   el contador pegado abajo a la derecha, dentro de la misma caja. En el
+   teléfono el CAMPO es una sola línea en píldora, y el contador sale de la caja
+   como leyenda debajo. La caja se dibuja con `::before` sólo en la primera
+   fila de la rejilla: el componente, su `role="search"` y el `aria-live` del
+   contador no cambian. */
+@media (max-width: 760px) {
+  .flow-searchbar:not(#x) {
+    position: relative;
+    isolation: isolate;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-rows: calc(var(--kit-touch-target) + var(--space-1)) auto;
+    row-gap: var(--space-2);
+    margin: var(--space-2) 0 var(--space-3);
+    padding: 0;
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+  .flow-searchbar::before {
+    content: "";
+    grid-column: 1 / -1;
+    grid-row: 1;
+    align-self: stretch;
+    z-index: -1;
+    border: 1px solid color-mix(in srgb, var(--color-ink-primary) 9%, transparent);
+    border-radius: var(--radius-round);
+    background: var(--color-surface-canvas);
+    transition: border-color var(--motion-fast), box-shadow var(--motion-fast), background var(--motion-fast);
+  }
+  .flow-searchbar:focus-within:not(#x) { background: transparent; box-shadow: none; }
+  .flow-searchbar:focus-within::before { border-color: var(--section-hue); background: var(--color-surface-paper); box-shadow: var(--focus-halo); }
+  .flow-searchbar > svg { grid-column: 1; grid-row: 1; margin-left: var(--space-4); }
+  .flow-searchbar input { grid-column: 2; grid-row: 1; padding-right: var(--space-3); }
+  .flow-searchbar .row-action { grid-column: 3; grid-row: 1; margin-right: var(--space-1); }
+  .flow-search-summary { grid-column: 1 / -1; grid-row: 2; justify-self: start; padding-left: var(--space-1); font-weight: 500; }
+}
+
+/* Ajustes › Cuenta: tres botones en dos columnas dejaban «Cerrar sesión» solo
+   y a medio ancho. El último, si queda suelto, ocupa la fila. */
+.account-settings .panel-actions > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+
+/* ---- T10 (2026-09-25): «Nuevo gasto» en el teléfono -----------------------------------
+   El monto es lo que se viene a escribir y medía como cualquier otro campo:
+   crece y pesa, en cifras tabulares, como en las apps de banco. El «×» era una
+   caja cuadrada con borde en una hoja de esquinas redondas y asa: pasa a ser
+   un círculo sin caja que se hunde al tocarlo. */
+@media (max-width: 760px) {
+  .movement-dialog .money-input .input-affix input { font: 650 28px/1.1 var(--font-display); letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+  .movement-dialog .money-input .input-affix { min-height: calc(var(--kit-touch-target) + var(--space-3)); }
+  .movement-dialog .money-input .input-affix b { font: 600 var(--text-section) var(--font-display); color: var(--color-ink-muted); }
+  .movement-dialog .dialog-header .icon-button { border-color: transparent; border-radius: 50%; background: color-mix(in srgb, var(--color-ink-primary) 6%, transparent); box-shadow: none; transition: background 160ms ease, scale 160ms cubic-bezier(.2, .8, .2, 1); }
+  .movement-dialog .dialog-header .icon-button:active { scale: .92; background: color-mix(in srgb, var(--color-ink-primary) 12%, transparent); }
+}
+/* La regla del mínimo de 16 px para iOS usa `:not(#x)` (especificidad de id);
+   el monto la iguala para poder crecer. 28 px sigue cumpliendo el mínimo. */
+@media (max-width: 760px) {
+  .movement-dialog .money-input .input-affix input:not(#x) { font-size: 28px; }
+}
+
+/* Ajustes › Avisos: una fila cuyo control es un selector (no un interruptor)
+   apretaba su texto en cuatro renglones junto a él. En el teléfono el
+   selector baja a su propio renglón, bajo el texto y a lo ancho. */
+@media (max-width: 760px) {
+  .setting-row:has(> .select-button) { grid-template-columns: var(--space-8) minmax(0, 1fr); padding-block: var(--space-3); row-gap: var(--space-3); }
+  .setting-row > .select-button { grid-column: 2 / -1; width: 100%; }
+}
+
+/* Cuentas › Por cobrar: un grupo por persona, su total a la derecha; cada
+   gasto con lo que falta y «Me lo devolvió». */
+.receivable-group + .receivable-group { margin-top: var(--space-4); }
+.receivable-group-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); padding-bottom: var(--space-2); border-bottom: 1px solid var(--color-line-subtle); font: 600 var(--text-body) var(--font-display); font-variant-numeric: tabular-nums; }
+.receivable-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: var(--space-3); }
+@media (max-width: 520px) {
+  .receivable-row { grid-template-columns: minmax(0, 1fr) auto; }
+  .receivable-row .pill-button { grid-column: 1 / -1; justify-self: end; }
+}

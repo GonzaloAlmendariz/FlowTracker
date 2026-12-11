@@ -1,0 +1,507 @@
+/* ---- Barra táctil: el destino activo dice su nombre (2026-09-26) ----------------
+   La píldora deja de ser una forma que viaja entre columnas iguales: el enlace
+   activo crece (flex-grow con resorte), se pinta, y su rótulo entra con su
+   ancho y su opacidad. Los demás se encogen lo justo. */
+.touch-nav-label { display: none; }
+@media (max-width: 760px) {
+  .bottom-nav.touch-nav { display: flex; gap: var(--space-1); }
+  .bottom-nav.touch-nav::before { display: none; }
+  .bottom-nav.touch-nav a {
+    flex: 1 1 0;
+    min-width: 0;
+    height: calc(var(--kit-touch-nav-height) - 2 * var(--space-2));
+    display: inline-flex; align-items: center; justify-content: center; gap: 0;
+    padding: 0 var(--space-2);
+    border-radius: var(--radius-round);
+    background: transparent;
+    transition: flex-grow 440ms cubic-bezier(.32, 1.2, .5, 1), background-color 260ms ease, color 220ms ease, gap 300ms ease;
+  }
+  .bottom-nav.touch-nav a.current { flex-grow: 2.3; gap: var(--space-2); background: var(--color-surface-olive-tint); }
+  :root[data-theme="dark"] .bottom-nav.touch-nav a.current { background: color-mix(in srgb, var(--color-accent-olive) 22%, transparent); }
+  .bottom-nav.touch-nav .touch-nav-indicator { width: auto; height: auto; flex: none; }
+  .touch-nav-label {
+    display: inline-block;
+    max-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    opacity: 0;
+    transform: translateX(-4px);
+    font: 700 var(--text-micro) var(--font-display);
+    transition: max-width 440ms cubic-bezier(.32, 1.2, .5, 1), opacity 240ms ease 80ms, transform 320ms cubic-bezier(.2, .8, .2, 1);
+  }
+  .bottom-nav.touch-nav a.current .touch-nav-label { max-width: 7.5em; opacity: 1; transform: none; }
+}
+@media (max-width: 760px) and (prefers-reduced-motion: reduce) {
+  .bottom-nav.touch-nav a, .touch-nav-label { transition: none; }
+}
+
+/* ═══════════════ Inicio personal: ciclo, disponible, saldo (2026-09-26) ═══════════════ */
+.personal-cycle { display: flex; flex-direction: column; gap: var(--space-3); margin-bottom: var(--space-3); }
+.personal-available { display: flex; flex-direction: column; gap: var(--space-2); }
+.personal-available-figure { display: flex; align-items: baseline; gap: var(--space-2); flex-wrap: wrap; }
+.personal-available-figure strong { font: 700 32px/1.05 var(--font-data); letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.personal-stack { display: flex; gap: 2px; height: 12px; margin-top: var(--space-1); }
+.personal-stack i { display: block; height: 100%; border-radius: 3px; min-width: 3px; transition: width 260ms cubic-bezier(.2, .8, .2, 1); }
+.personal-stack i:first-child { border-radius: 99px 3px 3px 99px; }
+.personal-stack i:last-child { border-radius: 3px 99px 99px 3px; }
+.personal-stack.is-gauge { height: 14px; }
+.personal-available .house-actions { margin-top: var(--space-2); }
+.personal-chart { width: 100%; height: auto; overflow: visible; display: block; }
+.personal-chart-area { fill: color-mix(in srgb, var(--color-data-income) 12%, transparent); }
+.personal-chart-line { fill: none; stroke: var(--color-data-income); stroke-width: 2.5; stroke-linejoin: round; }
+.personal-chart-grid { stroke: var(--color-line-subtle); stroke-dasharray: 3 3; }
+.personal-chart-zero { stroke: var(--color-data-outflow); stroke-width: 1; stroke-dasharray: 4 3; }
+.personal-chart-glyph { font-size: 14px; }
+.personal-chart-drop { font: 700 11px var(--font-data); fill: var(--color-data-outflow); }
+.personal-chart-axis { font: 600 11px var(--font-body); fill: var(--color-ink-subtle); }
+.personal-chart-now { fill: var(--color-ink-primary); stroke: var(--color-surface-paper); stroke-width: 2; }
+.personal-simulate-chips { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.house-chip.is-pick { border: 1px solid var(--color-line-subtle); background: var(--color-surface-paper); color: var(--color-ink-primary); font-size: var(--text-foot); padding: var(--space-2) var(--space-3); cursor: pointer; }
+.house-chip.is-pick b { color: var(--color-ink-subtle); font-weight: 600; }
+.house-chip.is-pick.is-on { background: var(--color-ink-primary); color: var(--color-surface-paper); border-color: var(--color-ink-primary); }
+.house-chip.is-pick.is-on b { color: color-mix(in srgb, var(--color-surface-paper) 70%, transparent); }
+.personal-simulate-input input { font: 700 28px var(--font-data); }
+.personal-answer { display: flex; flex-direction: column; gap: 2px; padding: var(--space-3) var(--space-4); border-radius: var(--radius-card); background: var(--color-surface-sunken); }
+.personal-answer strong { font: 700 20px var(--font-display); }
+.personal-answer span { color: var(--color-ink-muted); font-size: var(--text-note); }
+.personal-answer.is-ok { background: color-mix(in srgb, var(--color-status-success) 12%, var(--color-surface-paper)); }
+.personal-answer.is-over { background: color-mix(in srgb, var(--color-data-outflow) 12%, var(--color-surface-paper)); }
+@media (min-width: 761px) { .personal-cycle { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .personal-cycle > .house-card-timeline { grid-column: 1 / -1; } }
+
+/* ═══════════════ Plan personal: reparto y próximos (2026-09-26) ═══════════════ */
+.personal-plan { gap: var(--space-3); max-width: 720px; width: 100%; margin-inline: auto; }
+.plan-reparto-head { display: flex; flex-direction: column; gap: var(--space-2); }
+.plan-reparto-head > .house-section-head { padding-inline: 0; margin: 0; }
+.plan-reparto-base { font: 700 var(--text-title) var(--font-data); font-variant-numeric: tabular-nums; }
+.plan-reparto-bar { display: flex; gap: 2px; height: 18px; border-radius: var(--radius-round); overflow: hidden; background: var(--color-surface-sunken); transition: box-shadow 200ms ease; }
+.plan-reparto-bar i { display: block; height: 100%; transition: width 280ms cubic-bezier(.2, .8, .2, 1); }
+.plan-reparto-bar i.is-free { flex: 1; background: repeating-linear-gradient(135deg, transparent 0 3px, color-mix(in srgb, var(--color-data-income) 34%, transparent) 3px 5.5px); }
+.plan-reparto-bar.is-over { box-shadow: 0 0 0 2px var(--color-data-outflow); }
+.plan-reparto-state { display: flex; align-items: baseline; justify-content: space-between; }
+.plan-reparto-state span { font: 700 var(--text-foot) var(--font-body); color: var(--color-ink-muted); }
+.plan-reparto-state strong { font: 700 var(--text-body) var(--font-data); font-variant-numeric: tabular-nums; }
+.plan-reparto-state .is-over { color: var(--color-data-outflow); }
+.plan-reparto-state .is-done { color: var(--color-status-success); }
+.plan-reparto-row { display: grid; grid-template-columns: 32px minmax(0, 1fr) 36px 52px 36px; align-items: center; gap: var(--space-2); padding: var(--space-2) 0; }
+.plan-reparto-name { min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.plan-reparto-name b { font: 600 var(--text-body) var(--font-body); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.plan-reparto-name small { font: 500 var(--text-micro) var(--font-body); color: var(--color-ink-subtle); }
+.plan-step { width: 36px; height: 36px; border-radius: 50%; border: 1px solid var(--color-line-subtle); background: var(--color-surface-paper); color: var(--color-ink-primary); font: 700 18px var(--font-body); cursor: pointer; display: grid; place-items: center; padding: 0; transition: transform 90ms ease, background 150ms ease; }
+.plan-step:active { transform: scale(.92); background: var(--color-surface-sunken); }
+.plan-step:disabled { opacity: .35; cursor: default; }
+.plan-amount { height: 36px; border: 0; border-radius: 10px; background: var(--color-surface-sunken); font: 700 var(--text-body) var(--font-data); font-variant-numeric: tabular-nums; color: var(--color-ink-primary); cursor: pointer; }
+.plan-cycles { display: flex; flex-direction: column; gap: var(--space-3); margin-top: var(--space-2); }
+.plan-cycle { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; align-items: center; gap: var(--space-3); }
+.plan-cycle-month { font: 700 var(--text-micro) var(--font-body); color: var(--color-ink-subtle); text-transform: uppercase; }
+.plan-cycle strong { font: 700 var(--text-foot) var(--font-data); font-variant-numeric: tabular-nums; text-align: right; min-width: 88px; }
+.plan-cycle strong.is-low { color: var(--color-status-warning); }
+.plan-reparto-row .house-glyph { grid-area: auto; }
+
+/* Ajustes › Moneda (2026-09-26) */
+.fx-dial { display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; align-items: center; gap: var(--space-3); padding: var(--space-4) 0 var(--space-2); }
+.fx-dial .plan-step { width: 44px; height: 44px; font-size: 20px; }
+.fx-dial-value { display: flex; flex-direction: column; align-items: center; gap: 2px; border: 0; border-radius: var(--radius-card); background: var(--color-surface-sunken); padding: var(--space-3); cursor: pointer; color: var(--color-ink-primary); }
+.fx-dial-value small { font: 600 var(--text-micro) var(--font-body); color: var(--color-ink-subtle); letter-spacing: .04em; }
+.fx-dial-value strong { font: 700 30px/1.1 var(--font-data); font-variant-numeric: tabular-nums; }
+.fx-dial-date { margin: 0 0 var(--space-3); text-align: center; font-size: var(--text-note); color: var(--color-ink-subtle); }
+.fx-examples-title { margin: var(--space-4) 0 0; font: 600 var(--text-micro) var(--font-body); color: var(--color-ink-subtle); text-transform: uppercase; letter-spacing: .04em; }
+.fx-examples { list-style: none; margin: var(--space-2) 0 0; padding: 0; display: grid; gap: var(--space-2); }
+.fx-examples li { display: flex; justify-content: space-between; gap: var(--space-3); font-size: var(--text-note); color: var(--color-ink-muted); }
+.fx-examples strong { color: var(--color-ink-primary); font-variant-numeric: tabular-nums; }
+.personal-chart-ahead { fill: color-mix(in srgb, var(--color-surface-sunken) 60%, transparent); }
+.personal-chart-area.is-ahead { fill: color-mix(in srgb, var(--color-data-income) 6%, transparent); }
+.personal-chart-line.is-ahead { stroke-dasharray: 5 4; opacity: .75; }
+.personal-chart-today { stroke: var(--color-ink-primary); stroke-width: 1.5; }
+.personal-chart-today-label { font: 800 10px var(--font-body); letter-spacing: .06em; fill: var(--color-ink-primary); }
+.personal-chart-drop.is-in { fill: var(--color-status-success); }
+.personal-cycle { margin-bottom: 0; }
+@media (min-width: 761px) { .personal-cycle { display: flex; } }
+/* Tu ciclo, v2 (2026-09-26): una línea, puntos por fecha, sin punteados. */
+.personal-chart-line { stroke-width: 2.25; stroke-linecap: round; }
+.personal-chart-line.is-ahead { stroke-dasharray: none; opacity: 1; stroke: color-mix(in srgb, var(--color-data-income) 45%, var(--color-surface-paper)); }
+.personal-chart-base { stroke: var(--color-line-subtle); }
+.personal-chart-today { stroke: color-mix(in srgb, var(--color-ink-primary) 35%, transparent); stroke-width: 1; }
+.personal-chart-today-pill { fill: var(--color-ink-primary); }
+.personal-chart-today-label { font: 700 9px var(--font-body); letter-spacing: .02em; fill: var(--color-surface-paper); }
+.house-legend i.is-dot { border-radius: 50%; }
+.personal-cycle .house-legend { justify-content: center; }
+.plan-reparto-figures { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-2); }
+.plan-reparto-figures > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.plan-reparto-figures > div:last-child { text-align: right; align-items: flex-end; }
+.plan-reparto-figures > div:nth-child(2) { text-align: center; align-items: center; }
+.plan-reparto-figures strong { font: 700 var(--text-body) var(--font-data); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.plan-reparto-figures .is-over strong, .plan-reparto-figures .is-over .house-eyebrow { color: var(--color-data-outflow); }
+.plan-reparto-figures .is-done strong { color: var(--color-status-success); }
+.plan-reparto-bar { position: relative; overflow: visible; }
+.plan-reparto-bar.is-over { box-shadow: none; }
+.plan-reparto-over { position: absolute; top: -4px; bottom: -4px; right: 0; border-left: 2px solid var(--color-ink-primary); background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--color-data-outflow) 55%, transparent) 0 3px, transparent 3px 6px); border-radius: 0 var(--radius-round) var(--radius-round) 0; }
+.plan-reparto-sentence { margin: 0; font: 600 var(--text-note) var(--font-body); color: var(--color-ink-muted); text-align: center; }
+.plan-reparto-sentence.is-over { color: var(--color-data-outflow); }
+.plan-reparto-head .house-legend { justify-content: center; text-align: center; }
+.plan-reparto-name small.is-over { color: var(--color-data-outflow); font-weight: 700; }
+/* Reparto v2: una cifra, la barra con su regla y el origen en chips. */
+.plan-reparto-head { gap: var(--space-3); }
+.plan-reparto-top { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-3); }
+.plan-reparto-headline { display: flex; flex-direction: column; gap: 2px; }
+.plan-reparto-headline strong { font: 700 30px/1.05 var(--font-data); letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.plan-reparto-headline span { font: 600 var(--text-foot) var(--font-body); color: var(--color-ink-muted); }
+.plan-reparto-headline.is-over strong, .plan-reparto-headline.is-over span { color: var(--color-data-outflow); }
+.plan-reparto-headline.is-done strong { color: var(--color-status-success); }
+.plan-reparto-track { display: flex; flex-direction: column; gap: var(--space-2); }
+.plan-reparto-ruler { position: relative; height: 30px; }
+.plan-reparto-ruler > span { position: absolute; top: 0; display: flex; flex-direction: column; font: 700 var(--text-foot) var(--font-data); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.plan-reparto-ruler > span b { font: 700 var(--text-micro) var(--font-body); color: var(--color-ink-subtle); text-transform: uppercase; letter-spacing: .04em; }
+.plan-reparto-ruler > span.is-mark { transform: translateX(-100%); align-items: flex-end; text-align: right; padding-right: 8px; border-right: 2px solid var(--color-ink-primary); margin-top: -8px; padding-top: 8px; }
+.plan-reparto-ruler > span.is-end { right: 0; align-items: flex-end; text-align: right; }
+.plan-reparto-ruler > span.is-mark.is-soft { color: var(--color-ink-muted); }
+.plan-reparto-source { display: flex; align-items: center; justify-content: center; gap: var(--space-2); flex-wrap: wrap; color: var(--color-ink-subtle); font-weight: 700; }
+
+/* ═══════════════ Plan por grupos (2026-09-26) ═══════════════ */
+.plan-groups { padding-block: 0; }
+.plan-group-row { width: 100%; display: grid; grid-template-columns: 36px minmax(0, 1fr) auto 14px; grid-template-rows: auto auto; column-gap: var(--space-3); row-gap: 6px; align-items: center; padding: var(--space-3) 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.plan-group-row .house-glyph { grid-row: span 2; width: 36px; height: 36px; font-size: 18px; }
+.plan-group-name { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.plan-group-name b { font: 600 var(--text-body) var(--font-body); }
+.plan-group-name small { font: 600 var(--text-micro) var(--font-body); color: var(--color-ink-subtle); text-transform: uppercase; letter-spacing: .03em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.plan-group-figure { display: flex; flex-direction: column; align-items: flex-end; text-align: right; }
+.plan-group-figure strong { font: 700 var(--text-body) var(--font-data); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.plan-group-figure strong.is-over { color: var(--color-data-outflow); }
+.plan-group-figure strong.is-empty { font: 600 var(--text-foot) var(--font-body); color: var(--color-ink-subtle); }
+.plan-group-figure small { font: 600 var(--text-micro) var(--font-body); color: var(--color-ink-subtle); text-transform: uppercase; white-space: nowrap; }
+.plan-group-bar { grid-column: 2 / 4; }
+.plan-group-chev { grid-row: span 2; color: var(--color-ink-subtle); font-size: 20px; }
+.plan-group-ring-row { display: flex; align-items: center; gap: var(--space-4); }
+.plan-group-ring { width: 136px; height: 136px; margin: 0; flex: none; }
+.plan-group-ring .house-ring-center strong { font-size: 22px; }
+.plan-group-side { margin: 0; display: flex; flex-direction: column; gap: var(--space-3); }
+.plan-group-side dt { font: 700 var(--text-micro) var(--font-body); color: var(--color-ink-subtle); text-transform: uppercase; letter-spacing: .04em; }
+.plan-group-side dd { margin: 2px 0 0; font: 700 var(--text-body) var(--font-data); font-variant-numeric: tabular-nums; }
+.plan-edit { min-width: 64px; height: 36px; padding: 0 var(--space-3); border: 0; border-radius: 10px; background: var(--color-surface-sunken); color: var(--color-ink-primary); font: 700 var(--text-body) var(--font-data); font-variant-numeric: tabular-nums; cursor: pointer; }
+.plan-edit.is-empty { background: none; box-shadow: inset 0 0 0 1px var(--color-line-subtle); color: var(--color-ink-subtle); }
+.plan-cat-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-3) 0; }
+.plan-cat-name { display: flex; flex-direction: column; font: 600 var(--text-body) var(--font-body); }
+.plan-cat-name small { font: 500 var(--text-micro) var(--font-body); color: var(--color-ink-subtle); }
+.plan-group-row .house-glyph { grid-area: auto; grid-column: 1; grid-row: 1 / 3; }
+.plan-group-name { grid-column: 2; grid-row: 1; }
+.plan-group-figure { grid-column: 3; grid-row: 1; }
+.plan-group-bar { grid-column: 2 / 4; grid-row: 2; }
+.plan-group-chev { grid-column: 4; grid-row: 1 / 3; }
+.plan-group-name { text-align: left; align-items: flex-start; overflow: hidden; }
+.plan-group-name b, .plan-group-name small { display: block; max-width: 100%; }
+.plan-group-ring .house-ring-center strong { font-size: 18px; }
+/* Tu ciclo con ejes (2026-09-26) */
+.personal-chart-caption { margin-top: -6px; }
+.personal-chart-grid { stroke: var(--color-line-subtle); stroke-width: 1; }
+.personal-chart-base { stroke: var(--color-line-strong); stroke-width: 1; }
+.personal-chart-tick { stroke: var(--color-line-strong); }
+.personal-chart-axis { font: 600 9.5px var(--font-body); fill: var(--color-ink-subtle); }
+.personal-chart-drop { font: 700 10.5px var(--font-data); fill: var(--color-data-outflow); }
+.personal-chart-name { font: 600 8.5px var(--font-body); fill: var(--color-ink-subtle); text-transform: uppercase; letter-spacing: .03em; }
+.personal-chart-end { font: 700 11px var(--font-data); fill: var(--color-data-income); }
+.house-legend i.is-ring { background: var(--color-surface-paper) !important; box-shadow: inset 0 0 0 2px var(--color-ink-subtle); }
+/* Próximos v2 */
+.plan-upcoming-chart { margin-top: var(--space-2); }
+.plan-upcoming-salary { stroke: var(--color-ink-primary); stroke-dasharray: 4 3; stroke-width: 1; }
+.plan-upcoming-salary-label { font: 700 9px var(--font-body); fill: var(--color-ink-primary); }
+.plan-upcoming-col { cursor: pointer; }
+.plan-upcoming-hit { fill: transparent; }
+.plan-upcoming-hit.is-on { fill: none; stroke: var(--color-ink-primary); stroke-width: 1.5; }
+.plan-upcoming-value { font: 700 10px var(--font-data); fill: #fff; }
+.plan-upcoming-value.is-neg { fill: var(--color-data-outflow); }
+.plan-month-row { width: 100%; display: grid; grid-template-columns: var(--plan-month-cols); align-items: center; gap: var(--space-3); padding: var(--space-3) 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.plan-month-row b { font: 700 var(--text-body) var(--font-body); text-transform: capitalize; }
+.plan-month-row small { font: 600 var(--text-micro) var(--font-body); color: var(--color-ink-subtle); text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.plan-month-row strong { font: 700 var(--text-body) var(--font-data); font-variant-numeric: tabular-nums; }
+.plan-month-row strong.is-low { color: var(--color-status-warning); }
+.plan-month-row strong.is-neg { color: var(--color-data-outflow); }
+.plan-month-row > .plan-month-chev { color: var(--color-ink-subtle); font-size: 20px; }
+.plan-month-table { --plan-month-cols: minmax(40px, 1fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.2fr) 14px; }
+.plan-month-head { display: grid; grid-template-columns: var(--plan-month-cols); gap: var(--space-3); padding: var(--space-3) 0 var(--space-2); border-bottom: 1px solid var(--color-line-subtle); font: 600 var(--text-micro) var(--font-body); color: var(--color-ink-subtle); text-transform: uppercase; letter-spacing: .04em; }
+.plan-month-head span:nth-child(n+2):nth-child(-n+4), .plan-month-row .plan-month-num, .plan-month-row strong { text-align: right; }
+.plan-month-num { font: 600 var(--text-note) var(--font-data); font-variant-numeric: tabular-nums; color: var(--color-ink-muted); }
+.plan-month-lines li { display: flex; justify-content: space-between; gap: var(--space-3); padding: var(--space-3) 0; font-weight: 600; }
+.plan-month-lines strong { font: 700 var(--text-body) var(--font-data); font-variant-numeric: tabular-nums; }
+.plan-month-lines strong.is-in { color: var(--color-status-success); }
+.plan-month-lines li.is-total { font-weight: 800; }
+.plan-month-lines li.is-total strong { color: var(--color-data-income); font-size: 17px; }
+.plan-month-lines li.is-total strong.is-neg { color: var(--color-data-outflow); }
+/* Ajustes › Categorías por grupo */
+.category-board { display: flex; flex-direction: column; gap: var(--space-3); max-width: 720px; width: 100%; margin-inline: auto; }
+.category-board-group { display: flex; flex-direction: column; gap: var(--space-3); }
+.category-board-group.is-house { opacity: .85; }
+.category-board-head { display: grid; grid-template-columns: 36px minmax(0, 1fr) auto; gap: var(--space-3); align-items: center; border: 0; background: none; color: inherit; font: inherit; text-align: left; padding: 0; cursor: pointer; }
+.category-board-head .house-glyph { grid-area: auto; width: 36px; height: 36px; font-size: 18px; }
+.category-board-name { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.category-board-name b { font: 600 var(--text-body) var(--font-body); }
+.category-board-name small { font: 600 var(--text-micro) var(--font-body); color: var(--color-ink-subtle); text-transform: uppercase; letter-spacing: .03em; }
+.category-board-edit { font: 600 var(--text-foot) var(--font-body); color: var(--color-ink-muted); }
+.category-board-chips { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.house-chip.is-add { background: none; box-shadow: inset 0 0 0 1px var(--color-line-strong); color: var(--color-ink-muted); font-size: var(--text-foot); padding: var(--space-2) var(--space-3); cursor: pointer; border: 0; }
+
+/* Ajustes en el teléfono: las cinco pestañas caben sin cortarse (2026-09-26). */
+@media (max-width: 760px) {
+  :root[data-theme] .app-shell[data-domain="settings"] .main-content > .compact-subtabs:has(> :nth-child(5)) { gap: var(--space-1); justify-content: space-between; padding-inline: var(--space-2); }
+}
+.fx-examples li span { min-width: 0; }
+.fx-examples li strong { white-space: nowrap; }
+.category-usage { margin: 0; font: 600 var(--text-micro) var(--font-body); color: var(--color-ink-subtle); text-transform: uppercase; letter-spacing: .04em; }
+/* Con una cifra grande, «Empezar de cero» baja en vez de empujar la página. */
+.plan-reparto-top { flex-wrap: wrap; row-gap: var(--space-2); }
+.plan-reparto-top .plan-reparto-headline { min-width: 0; }
+
+/* Leyendas centradas siempre (Gonzalo, 2026-09-26): bajo cada gráfico y cada
+   barra, la leyenda va al centro, nunca pegada a un lado. */
+.house-legend, .chart-legendbar, .diverging-legend, .pressure-legend { justify-content: center; text-align: center; }
+.plan-month-table { padding: var(--space-1) var(--space-4); }
+.plan-month-table .house-list { padding: 0; }
+.plan-month-head span { display: inline-flex; align-items: center; justify-content: flex-end; gap: 5px; }
+.plan-month-head span:first-child { justify-content: flex-start; }
+.plan-month-head i { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+.plan-month-row { row-gap: 6px; }
+.plan-month-bar { grid-column: 1 / 5; display: flex; gap: 2px; height: 6px; border-radius: var(--radius-round); overflow: hidden; background: color-mix(in srgb, var(--color-ink-primary) 6%, transparent); }
+.plan-month-bar i { height: 100%; border-radius: 2px; }
+.plan-month-row strong:not(.is-low):not(.is-neg) { color: color-mix(in srgb, var(--color-data-income) 75%, var(--color-ink-primary)); }
+.plan-month-head span { white-space: nowrap; }
+
+/* Registro: el grupo contra su plan (2026-09-26). La barra llena es lo gastado;
+   el tramo rayado, este gasto antes de guardarlo. */
+.group-pulse { display: grid; gap: 6px; margin: 0 0 var(--space-3); padding: var(--space-3); border-radius: var(--radius-control); background: color-mix(in srgb, var(--category-accent, var(--color-accent-olive)) 8%, var(--color-surface-paper)); }
+.group-pulse-bar { position: relative; height: 6px; border-radius: var(--radius-round); overflow: hidden; background: color-mix(in srgb, var(--color-ink-primary) 8%, transparent); }
+.group-pulse-bar i { position: absolute; inset: 0 auto 0 0; border-radius: inherit; background: var(--category-accent, var(--color-accent-olive)); }
+.group-pulse-bar b { position: absolute; top: 0; bottom: 0; background: repeating-linear-gradient(135deg, var(--category-accent, var(--color-accent-olive)) 0 3px, transparent 3px 6px); }
+.group-pulse-text { font: 500 var(--text-note) var(--font-body); color: var(--color-ink-muted); }
+.group-pulse-text strong { color: var(--color-ink-primary); font-variant-numeric: tabular-nums; }
+.group-pulse.is-over .group-pulse-bar b { background: repeating-linear-gradient(135deg, var(--color-data-outflow) 0 3px, transparent 3px 6px); }
+.group-pulse.is-over .group-pulse-text strong { color: var(--color-data-outflow); }
+/* Simular un gasto: el grupo del que sale (2026-09-26). */
+.personal-simulate-groups { display: grid; gap: var(--space-2); padding-top: var(--space-3); border-top: 1px solid var(--color-line-subtle); }
+.personal-simulate-groups .personal-answer { display: grid; gap: 4px; }
+.personal-simulate-groups .house-bar { margin-bottom: 4px; }
+.house-bar > i.is-this { background-image: repeating-linear-gradient(135deg, transparent 0 3px, color-mix(in srgb, var(--color-surface-paper) 55%, transparent) 3px 6px); }
+
+/* Concentración como lista ordenada (2026-09-26): franja del 100 % arriba y
+   una fila por categoría, con su nombre entero. */
+.concentration { display: grid; gap: var(--space-4); }
+.concentration-strip { display: flex; gap: 2px; height: 12px; border-radius: var(--radius-round); overflow: hidden; }
+.concentration-strip i { min-width: 3px; }
+.concentration-list { list-style: none; margin: 0; padding: 0; display: grid; }
+.concentration-list li { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; grid-template-areas: "rank name share" ". bar bar" ". amount amount"; column-gap: var(--space-3); row-gap: 4px; align-items: center; padding: var(--space-3) 0; }
+.concentration-list li + li { border-top: 1px solid var(--color-line-subtle); }
+.concentration-rank { grid-area: rank; font: 700 var(--text-micro) var(--font-data); color: var(--color-ink-subtle); text-align: center; }
+.concentration-name { grid-area: name; font: 600 var(--text-body) var(--font-body); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.concentration-share { grid-area: share; font: 700 var(--text-body) var(--font-data); font-variant-numeric: tabular-nums; }
+.concentration-bar { grid-area: bar; height: 6px; border-radius: var(--radius-round); background: var(--color-surface-sunken); overflow: hidden; }
+.concentration-bar i { display: block; height: 100%; border-radius: inherit; }
+.concentration-amount { grid-area: amount; font: 500 var(--text-foot) var(--font-body); color: var(--color-ink-muted); font-variant-numeric: tabular-nums; }
+.concentration-list li.is-other .concentration-name { color: var(--color-ink-muted); font-weight: 500; }
+.top-purchases .concentration-name { white-space: normal; overflow: visible; }
+.concentration-bar { position: relative; }
+.concentration-mark { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; border-radius: 1px; background: var(--color-data-inicio); }
+.concentration-legend { display: flex; align-items: center; justify-content: center; gap: 6px; margin: var(--space-2) 0 0; font: 500 var(--text-foot) var(--font-body); color: var(--color-ink-muted); text-align: center; }
+.concentration-legend b { width: 2px; height: 12px; border-radius: 1px; background: var(--color-data-inicio); }
+/* Hoja de un movimiento que no se edita aquí (pierna de la casa). */
+.tx-detail-amount { display: flex; align-items: baseline; justify-content: space-between; margin: 0; }
+.tx-detail-amount strong { font: 700 28px var(--font-data); }
+.tx-detail-amount span { color: var(--color-ink-muted); font-size: var(--text-note); }
+.tx-detail-facts { display: grid; gap: var(--space-2); margin: 0; }
+.tx-detail-facts div { display: flex; justify-content: space-between; gap: var(--space-3); padding-bottom: var(--space-2); border-bottom: 1px solid var(--color-line-subtle); }
+.tx-detail-facts dt { color: var(--color-ink-muted); font-size: var(--text-note); }
+.tx-detail-facts dd { margin: 0; font-weight: 600; text-align: right; }
+.tx-detail-note { margin: 0; font-size: var(--text-note); color: var(--color-ink-muted); }
+
+/* Movimientos › Filtros en su hoja (2026-09-26); en la lista, sólo lo activo. */
+.movement-filter-sheet { display: grid; gap: var(--space-4); }
+.movement-filter-actions { display: grid; gap: var(--space-2); margin-top: var(--space-2); }
+.movement-active-filters { align-items: center; }
+.chip.is-removable { display: inline-flex; align-items: center; gap: 6px; }
+.chip.is-removable span { font-size: 15px; line-height: 1; opacity: .7; }
+.movement-filter-sheet { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: var(--space-3); }
+.movement-filter-sheet > :first-child, .movement-filter-sheet > .movement-filter-actions { grid-column: 1 / -1; }
+.movement-filter-sheet > label:nth-child(2):has(.select-button) { grid-column: 1 / -1; }
+.movement-filter-sheet :is(input, .select-button) { height: 44px; min-height: 44px; font-size: var(--text-body); }
+.movement-filter-actions :is(.button-primary, .button-secondary) { min-height: 44px; }
+
+/* Tarjetas › resumen personal (maqueta aprobada, 2026-09-26). */
+.cards-overview { display: grid; gap: var(--space-4); margin-bottom: var(--space-4); }
+.cards-due { display: grid; gap: var(--space-4); padding: var(--space-4) var(--space-5) var(--space-5); }
+.cards-due-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-2) var(--space-3); }
+.cards-due-head .house-eyebrow { flex-basis: 100%; }
+.cards-due-head strong { font: 700 30px/1.1 var(--font-data); font-variant-numeric: tabular-nums; }
+.cards-strip { position: relative; height: 64px; margin: 0 var(--space-2); }
+.cards-strip-track, .cards-strip-past { position: absolute; left: 0; top: 30px; height: 6px; border-radius: var(--radius-round); }
+.cards-strip-track { right: 0; background: var(--color-surface-sunken); }
+.cards-strip-past { background: color-mix(in srgb, var(--color-ink-primary) 22%, transparent); }
+.cards-strip-today { position: absolute; top: 24px; width: 2px; height: 18px; margin-left: -1px; background: var(--color-ink-primary); border-radius: 1px; }
+.cards-strip-today b { position: absolute; top: 20px; left: 50%; translate: -50% 0; font: 700 9px var(--font-body); letter-spacing: .04em; text-transform: uppercase; color: var(--color-ink-primary); white-space: nowrap; }
+.cards-strip-due { position: absolute; top: 0; translate: -50% 0; display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.cards-strip-due b { font: 700 var(--text-micro) var(--font-data); color: var(--color-ink-primary); }
+.cards-strip-due i { display: grid; place-items: center; min-width: 26px; height: 18px; padding: 0 4px; border-radius: 6px; font: 700 9px var(--font-body); font-style: normal; color: #fff; box-shadow: 0 0 0 2px var(--color-surface-paper); }
+.cards-strip-edge { position: absolute; bottom: 0; font: 600 var(--text-micro) var(--font-body); color: var(--color-ink-subtle); }
+.cards-strip-edge.is-start { left: 0; }
+.cards-strip-edge.is-end { right: 0; }
+.cards-rows { padding-block: var(--space-1); }
+.cards-row { width: 100%; display: grid; grid-template-columns: 36px minmax(0, 1fr) auto; column-gap: var(--space-3); row-gap: 8px; align-items: center; padding: var(--space-3) 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.cards-row > .issuer-badge, .cards-row > :first-child { grid-row: 1; grid-column: 1; }
+.cards-row-name { grid-column: 2; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.cards-row-name b { font: 600 var(--text-body) var(--font-body); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cards-row-name small, .cards-row-line small { font: 600 var(--text-micro) var(--font-body); color: var(--color-ink-subtle); text-transform: uppercase; letter-spacing: .03em; }
+.cards-row-figure { grid-column: 3; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
+.cards-row-figure strong { font: 700 var(--text-body) var(--font-data); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.cards-row-figure strong.is-zero { color: var(--color-ink-subtle); }
+.cards-row-figure small { font: 600 var(--text-micro) var(--font-body); color: var(--color-ink-muted); text-transform: uppercase; }
+.cards-row-figure small.is-soon { color: var(--color-status-warning); }
+.cards-row-figure small.is-overdue { color: var(--color-status-danger); font-weight: 600; }
+.cards-row-line { grid-column: 2 / -1; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--space-3); }
+.cards-row-chips { grid-column: 2 / -1; display: flex; flex-wrap: wrap; gap: 6px; }
+.cards-row-chips .house-chip { font-size: var(--text-micro); }
+.credit-card[id^="card-"] { scroll-margin-top: 120px; }
+
+/* Cuenta común de la casa (2026-09-26). */
+.house-account { display: grid; gap: var(--space-4); }
+.house-account-hero { display: grid; gap: var(--space-4); padding: var(--space-4) var(--space-5) var(--space-5); }
+.house-account-head { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.house-account-head strong { font: 700 34px/1.1 var(--font-data); font-variant-numeric: tabular-nums; }
+.house-account-head small { font: 600 var(--text-micro) var(--font-body); color: var(--color-ink-subtle); text-transform: uppercase; letter-spacing: .04em; }
+.house-account-flow { display: grid; gap: var(--space-3); }
+.house-account-flow-row { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; align-items: center; gap: var(--space-3); font-size: var(--text-note); color: var(--color-ink-muted); }
+.house-account-flow-row b { font: 700 var(--text-body) var(--font-data); color: var(--color-ink-primary); font-variant-numeric: tabular-nums; min-width: 84px; text-align: right; }
+.house-account-hero .house-legend { justify-content: center; }
+.house-row-figure strong.is-in { color: var(--color-data-income-ink, var(--color-data-income)); }
+.house-account-caja { display: grid; grid-template-columns: 36px minmax(0, 1fr) 14px; align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-4); border: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.house-account-caja .house-row-name small { white-space: normal; }
+.house-account-caja > .house-glyph { grid-area: auto; grid-column: 1; grid-row: 1; width: 36px; height: 36px; }
+.house-account-caja > .house-row-name { grid-column: 2; grid-row: 1; display: flex; flex-direction: column; gap: 2px; font: 600 var(--text-body) var(--font-body); }
+.house-account-caja > .house-row-name small { font: 500 var(--text-foot) var(--font-body); color: var(--color-ink-muted); }
+.house-account-caja > .plan-group-chev { grid-column: 3; grid-row: 1; color: var(--color-ink-subtle); }
+.house-account .house-budget-tools { display: flex; justify-content: center; }
+.house-account-empty { display: grid; justify-items: center; gap: var(--space-2); padding: var(--space-6) var(--space-5); text-align: center; }
+.house-account-empty > .house-glyph { grid-area: auto; width: 48px; height: 48px; font-size: 24px; }
+.house-account-empty strong { font: 650 var(--text-section) var(--font-display); }
+.house-account-empty span:not(.house-glyph) { color: var(--color-ink-muted); font-size: var(--text-note); max-width: 32ch; }
+.house-account-empty .button-primary { margin-top: var(--space-2); }
+.house-caja .house-row-figure { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; } .house-caja .house-row-figure small { font: 500 var(--text-micro) var(--font-body); color: var(--color-ink-muted); white-space: nowrap; } .house-caja .house-tile small { font-size: var(--text-foot); color: var(--color-ink-muted); }
+
+/* Casa › Ciclo: cuánto necesita la casa (2026-09-26). Lleno = gastado; el resto
+   de cada tramo, rayado en su color = lo que falta. */
+.house-need { display: grid; gap: var(--space-3); padding: var(--space-4) var(--space-5) var(--space-5); }
+.house-need-figure { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); flex-wrap: wrap; }
+.house-need-figure strong { font: 700 32px/1.1 var(--font-data); font-variant-numeric: tabular-nums; }
+.house-need-bar { display: flex; gap: 3px; height: 14px; }
+.house-need-seg { position: relative; min-width: 6px; border-radius: 5px; overflow: hidden; background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--seg) 45%, transparent) 0 4px, color-mix(in srgb, var(--seg) 14%, transparent) 4px 8px); }
+.house-need-seg i { position: absolute; inset: 0 auto 0 0; background: var(--seg); }
+.house-need .house-legend { justify-content: center; }
+.house-need-split { display: grid; gap: var(--space-2); padding-top: var(--space-3); border-top: 1px solid var(--color-line-subtle); }
+.house-need-people { display: flex; flex-wrap: wrap; gap: var(--space-2); justify-content: center; }
+.house-need-people .house-chip { display: inline-flex; align-items: center; gap: 6px; }
+.house-need-people b { font-family: var(--font-data); }
+
+/* Inicio › Calendario (2026-09-26): entró/salió y la franja fijo/variable. */
+.calendar-flow { display: grid; gap: var(--space-3); padding: var(--space-4) var(--space-5) var(--space-5); }
+.calendar-flow .house-account-flow { margin-bottom: var(--space-2); }
+.calendar-flow-split { display: flex; gap: 2px; height: 10px; border-radius: var(--radius-round); overflow: hidden; }
+.calendar-flow-split i { min-width: 3px; }
+.ov-cal-event.is-planned { color: var(--color-ink-primary); border-bottom-style: dotted; }
+.ov-cal-event.is-casa { --event-hue: var(--color-data-housing); }
+.ov-cal-event.is-fijo { --event-hue: var(--color-data-leisure); }
+.ov-cal-ledger-icon.is-casa, .ov-cal-ledger-icon.is-fijo { display: grid; place-items: center; font-size: 14px; }
+/* El neto: una línea de total bajo Entró / Salió (2026-09-26). */
+.house-account-net { display: flex; justify-content: space-between; align-items: baseline; padding-top: var(--space-3); border-top: 1px solid var(--color-line-subtle); font-size: var(--text-note); color: var(--color-ink-muted); }
+.house-account-net b { font: 700 var(--text-section) var(--font-data); font-variant-numeric: tabular-nums; color: var(--color-ink-primary); }
+.house-account-net.is-in b { color: var(--color-data-income-ink, var(--color-data-income)); }
+.house-account-net.is-out b { color: var(--color-data-outflow); }
+.calendar-flow .house-account-flow { margin-bottom: var(--space-4); }
+/* Una fila de fichas con desplazamiento lateral recorta también en vertical:
+   la ficha que sube 1 px al pasar el dedo perdía su borde de arriba
+   (Gonzalo, 2026-09-26). Aire arriba y abajo, compensado con el margen. */
+.movement-chips { padding-block: 3px; margin-block: calc(var(--space-3) - 3px); }
+.movement-scope .movement-chips { margin: -3px 0; }
+
+/* Casa › Ciclo con color y gráfico (2026-09-26). */
+.house-spend-chart { display: grid; gap: var(--space-3); padding: var(--space-4) var(--space-5) var(--space-4); }
+.house-spend-chart .house-section-head { padding: 0; margin: 0; }
+.house-spend-line { fill: none; stroke: var(--color-data-housing); stroke-width: 2.4; stroke-linejoin: round; }
+.house-spend-line.is-ahead { stroke-dasharray: 5 4; opacity: .8; }
+.house-spend-target { stroke: var(--color-ink-muted); stroke-width: 1.2; stroke-dasharray: 3 3; }
+.house-spend-target-label { font: 700 9px var(--font-body); fill: var(--color-ink-muted); letter-spacing: .02em; }
+.house-spend-chart .house-legend { justify-content: center; }
+.house-legend i.is-ring { background: transparent; border: 2px solid var(--color-data-housing); border-radius: 50%; }
+.house-legend i.is-dash { background: repeating-linear-gradient(90deg, var(--color-ink-muted) 0 3px, transparent 3px 5px); height: 2px; border-radius: 0; }
+.house-row[style*="--partida"] .house-glyph { background: color-mix(in srgb, var(--partida) 22%, var(--color-surface-paper)); }
+.house-row[style*="--partida"] .house-bar > i.is-left { background: var(--partida); }
+/* La casa necesita: simétrica, todo al centro (2026-09-26). */
+.house-need { justify-items: center; text-align: center; }
+.house-need > .house-need-bar, .house-need > .house-need-split { width: 100%; }
+.house-need-figure { flex-direction: column; align-items: center; gap: var(--space-2); }
+.house-need-split { justify-items: center; }
+.house-need-people { display: grid; gap: var(--space-3); width: 100%; }
+.house-need-person { display: grid; justify-items: center; gap: 4px; padding: var(--space-3) var(--space-2); border-radius: var(--radius-card); background: var(--color-surface-sunken); }
+.house-need-person span { font: 600 var(--text-note) var(--font-body); color: var(--color-ink-muted); }
+.house-need-person b { font: 700 var(--text-body) var(--font-data); font-variant-numeric: tabular-nums; color: var(--color-ink-primary); }
+
+/* La hoja de una partida (2026-09-26). */
+.partida-detail { --partida: var(--color-data-food); gap: var(--space-4); }
+.partida-detail-head { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); }
+.partida-detail-head .house-glyph { grid-area: auto; width: 40px; height: 40px; font-size: 20px; background: color-mix(in srgb, var(--partida) 22%, var(--color-surface-paper)); }
+.house-chip.is-soon { background: color-mix(in srgb, var(--color-status-warning) 16%, var(--color-surface-paper)); color: var(--color-ink-primary); }
+.house-chip.is-overdue { background: color-mix(in srgb, var(--color-status-danger) 14%, var(--color-surface-paper)); color: var(--color-ink-primary); }
+.partida-detail .house-ring { width: 184px; height: 184px; }
+.partida-detail .house-ring-value { stroke: var(--partida); }
+.partida-detail .house-ring-value.is-over { stroke: var(--color-data-outflow); }
+.partida-detail .house-ring-center strong { font-size: 24px; }
+.house-trio { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 0; border: 1px solid var(--color-line-subtle); border-radius: var(--radius-card); background: var(--color-surface-paper); }
+.house-trio div { display: grid; justify-items: center; gap: 2px; padding: var(--space-3) var(--space-2); }
+.house-trio div + div { border-left: 1px solid var(--color-line-subtle); }
+.house-trio dt { font: 600 var(--text-micro) var(--font-body); color: var(--color-ink-subtle); text-transform: uppercase; letter-spacing: .04em; }
+.house-trio dd { margin: 0; font: 700 var(--text-body) var(--font-data); font-variant-numeric: tabular-nums; }
+.partida-detail-figure { display: grid; justify-items: center; gap: 2px; padding-top: var(--space-2); }
+.partida-detail-figure strong { font: 700 34px/1.1 var(--font-data); font-variant-numeric: tabular-nums; }
+.partida-detail-figure small { font: 600 var(--text-micro) var(--font-body); color: var(--color-ink-subtle); text-transform: uppercase; letter-spacing: .04em; }
+.partida-timeline { position: relative; height: 78px; margin: 0 var(--space-4); }
+.partida-timeline-track, .partida-timeline-past { position: absolute; left: 0; top: 36px; height: 6px; border-radius: var(--radius-round); }
+.partida-timeline-track { right: 0; background: var(--color-surface-sunken); }
+.partida-timeline-past { background: color-mix(in srgb, var(--color-ink-primary) 20%, transparent); }
+.partida-timeline-today { position: absolute; top: 30px; width: 2px; height: 18px; margin-left: -1px; background: var(--color-ink-primary); border-radius: 1px; }
+.partida-timeline-today b { position: absolute; top: 20px; left: 50%; translate: -50% 0; font: 700 9px var(--font-body); text-transform: uppercase; letter-spacing: .04em; white-space: nowrap; }
+.partida-timeline-due { position: absolute; top: 0; translate: -50% 0; display: flex; flex-direction: column; align-items: center; gap: 3px; }
+.partida-timeline-due i { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; font-style: normal; font-size: 14px; background: color-mix(in srgb, var(--partida) 26%, var(--color-surface-paper)); border: 2px solid var(--partida); }
+.partida-timeline-due.is-done i { background: var(--partida); }
+.partida-timeline-due b { font: 700 var(--text-micro) var(--font-data); white-space: nowrap; position: absolute; top: 50px; }
+.partida-timeline-edge { position: absolute; bottom: 0; font: 600 var(--text-micro) var(--font-body); color: var(--color-ink-subtle); }
+.partida-timeline-edge.is-start { left: 0; }
+.partida-timeline-edge.is-end { right: 0; }
+.partida-detail-empty { text-align: center; }
+/* La fecha SOBRE la línea; «Hoy» arriba y la fecha abajo, para no chocar. */
+.partida-timeline { height: 76px; }
+.partida-timeline-track, .partida-timeline-past { top: 34px; }
+.partida-timeline-today { top: 28px; }
+.partida-timeline-today b { top: -16px; }
+.partida-timeline-due { top: 23px; }
+.partida-timeline-due b { top: 34px; }
+
+/* Series de 1–2 puntos como lista (2026-09-26). */
+.compact-series { list-style: none; margin: 0; padding: 0; display: grid; }
+.compact-series > li { display: grid; gap: 8px; padding: var(--space-3) 0; }
+.compact-series > li + li { border-top: 1px solid var(--color-line-subtle); }
+.compact-series-label { font: 700 var(--text-note) var(--font-body); color: var(--color-ink-primary); }
+.compact-series-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--space-3); }
+.compact-series-row:not(:has(.compact-series-name)) { grid-template-columns: minmax(0, 1fr) auto; }
+.compact-series-name { display: inline-flex; align-items: center; gap: 6px; min-width: 88px; font: 500 var(--text-foot) var(--font-body); color: var(--color-ink-muted); }
+.compact-series-name i, .compact-series-values i { width: 8px; height: 8px; border-radius: 2px; flex: none; }
+.compact-series-bar { height: 8px; border-radius: var(--radius-round); background: var(--color-surface-sunken); overflow: hidden; }
+.compact-series-bar i { display: block; height: 100%; border-radius: inherit; }
+.compact-series-row b, .compact-series-values b { font: 700 var(--text-note) var(--font-data); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.compact-series-stack { display: flex; gap: 2px; height: 10px; border-radius: var(--radius-round); overflow: hidden; background: var(--color-surface-sunken); }
+.compact-series-values { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px var(--space-4); font: 500 var(--text-foot) var(--font-body); color: var(--color-ink-muted); }
+.compact-series-values > span { display: inline-flex; align-items: center; gap: 6px; }
+
+/* Cuadrar con el banco (2026-09-26). */
+.reconcile { display: grid; gap: var(--space-3); padding: var(--space-4); border-radius: var(--radius-card); background: var(--color-surface-sunken); }
+.reconcile-result { display: grid; gap: var(--space-2); }
+.reconcile-result dl { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 0; border: 1px solid var(--color-line-subtle); border-radius: var(--radius-card); background: var(--color-surface-paper); }
+.reconcile-result dl div { display: grid; justify-items: center; gap: 2px; padding: var(--space-3) var(--space-2); }
+.reconcile-result dl div + div { border-left: 1px solid var(--color-line-subtle); }
+.reconcile-result dt { font: 600 var(--text-micro) var(--font-body); color: var(--color-ink-subtle); text-transform: uppercase; letter-spacing: .04em; }
+.reconcile-result dd { margin: 0; font: 700 var(--text-note) var(--font-data); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.reconcile-result.is-ok dl div:last-child dd { color: var(--color-data-income-ink, var(--color-data-income)); }
+.reconcile-result.is-off dl div:last-child dd { color: var(--color-data-outflow); }
+.reconcile-result p { margin: 0; font-size: var(--text-note); color: var(--color-ink-muted); }
