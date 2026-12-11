@@ -240,3 +240,19 @@
 @media (max-width: 760px) {
   .vidrio-lab-go { margin-left: 0; width: 100%; justify-content: center; }
 }
+
+/* ---- 5. La franja de la vista previa (lib/preview.ts) ------------------- */
+.vista-previa-strip {
+  margin: var(--space-2) var(--space-4) 0;
+  padding: var(--space-2) var(--space-3);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-3);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--color-accent-olive) 14%, var(--color-surface-paper));
+  color: var(--color-ink-primary);
+  font-size: var(--text-foot);
+}
+.vista-previa-strip span { color: var(--color-ink-muted); }
+.vista-previa-strip a { margin-left: auto; color: var(--color-accent-olive-ink); font-weight: 600; }

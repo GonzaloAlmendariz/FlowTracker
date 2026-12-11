@@ -6,6 +6,7 @@ import { hydrateFromDexie } from "./data/dexie";
 import { captureResetToken } from "./account/session";
 import { cargarRaiz } from "./bootRoot";
 import { bootMaterial } from "./lib/material";
+import { VISTA_PREVIA, sembrarSesionDeVistaPrevia } from "./lib/preview";
 
 /* LO PRIMERO, antes de cualquier espera: el enlace del correo apunta a
    `#cuenta/nueva-clave/<código>`, que no es una ruta de la app. Si se recoge
@@ -16,6 +17,9 @@ captureResetToken();
 /* El material del laboratorio de vidrio se pone en <html> antes de pintar,
    para que la primera vista ya salga con el que eligió este aparato. */
 bootMaterial();
+
+/* Vista previa: entra sin cuenta (ver lib/preview.ts). */
+if (VISTA_PREVIA) sembrarSesionDeVistaPrevia();
 
 /* Tras publicar una versión nueva, una página que seguía abierta pide los
    trozos de la vieja (sus nombres llevan el hash) y ya no existen: «No se pudo
@@ -35,13 +39,19 @@ window.addEventListener("load", () => { setTimeout(() => sessionStorage.removeIt
 // then mount. If IndexedDB is unavailable the app still boots on localStorage alone.
 async function boot() {
   await hydrateFromDexie();
+  /* La vista previa abre con la demo completa la primera vez: es para mirar
+     cómo queda la interfaz con datos de verdad, no para empezar de cero. */
+  if (VISTA_PREVIA) {
+    const { store } = await import("./state/useStore");
+    if (store.getSnapshot().document.movements.length === 0) store.loadDemoData();
+  }
   const { ErrorBoundary } = await import("./components/ErrorBoundary");
   // Si construir el store falla, el error se muestra con la salida de respaldo (E5).
   const Root = await cargarRaiz(() => import("./Root"));
   /* La cuenta se pone al día en segundo plano. No se espera: quién entra ya
      está decidido por la sesión guardada, que es una lectura local, y el
      producto tiene que abrir sin red (ADR-0010). */
-  void import("./account/controller").then(({ account }) => account.boot()).catch(() => {});
+  void import("./account/controller").then(({ account }) => (VISTA_PREVIA ? account.vistaPrevia() : account.boot())).catch(() => {});
   createRoot(document.getElementById("root")!).render(
     <StrictMode>
       {/* Un render que lanza desmonta el árbol entero, así que sin esto un solo
@@ -68,7 +78,7 @@ const currentBuild = () => document.querySelector<HTMLScriptElement>('script[typ
 let checkingBuild = false;
 const reloadIfNewBuild = async () => {
   const running = currentBuild();
-  if (!running || checkingBuild || document.visibilityState !== "visible") return;
+  if (VISTA_PREVIA || !running || checkingBuild || document.visibilityState !== "visible") return;
   checkingBuild = true;
   try {
     // Con un parámetro único: el service worker guarda «/» y devolvería la vieja.
@@ -88,7 +98,9 @@ const reloadIfNewBuild = async () => {
 document.addEventListener("visibilitychange", () => { void reloadIfNewBuild(); });
 window.addEventListener("pageshow", () => { void reloadIfNewBuild(); });
 
-if ("serviceWorker" in navigator && (window.isSecureContext || location.hostname === "localhost" || location.hostname === "127.0.0.1")) {
+/* La vista previa no instala el service worker: cambia con cada empuje a la
+   rama, y una copia guardada enseñaría la versión anterior. */
+if (!VISTA_PREVIA && "serviceWorker" in navigator && (window.isSecureContext || location.hostname === "localhost" || location.hostname === "127.0.0.1")) {
   window.addEventListener("load", () => {
     void navigator.serviceWorker.register("/sw.js", { scope: "/" }).catch(() => {
       /* Offline shell is progressive enhancement; local capture still persists. */
