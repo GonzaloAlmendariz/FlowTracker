@@ -1,0 +1,109 @@
+// El material de la app, mientras dura el laboratorio de vidrio (plan 2027,
+// fase 2a). Es una preferencia DE ESTE APARATO, no del libro: no se sincroniza
+// ni toca el documento, porque se prueba en la Mac y en el iPhone por separado
+// y cada uno decide lo suyo.
+//
+//   actual  la app tal como está publicada (por defecto).
+//   vidrio  vidrio en lo que flota hecho con CSS (backdrop-filter), y lo plano
+//           integrado: paneles sin borde duro sobre un lienzo con tono.
+//   motor   lo mismo, y además los controles flotantes con el motor WebGL de
+//           bilalgursen/liquid-glass en modo `tinted` (src/vendor/liquid-glass).
+//
+// Se aplica como `data-material` en <html>, así que todo el CSS del vidrio
+// cuelga de un solo atributo y «actual» no carga nada nuevo.
+
+import { useSyncExternalStore } from "react";
+
+export const MATERIALS = ["actual", "vidrio", "motor"] as const;
+export type Material = (typeof MATERIALS)[number];
+
+const KEY = "flowtracker.material";
+const listeners = new Set<() => void>();
+
+const isMaterial = (value: unknown): value is Material => typeof value === "string" && (MATERIALS as readonly string[]).includes(value);
+
+function read(): Material {
+  try {
+    const stored = globalThis.localStorage?.getItem(KEY);
+    return isMaterial(stored) ? stored : "actual";
+  } catch {
+    return "actual";
+  }
+}
+
+let current: Material = read();
+
+function apply(material: Material) {
+  const root = globalThis.document?.documentElement;
+  if (!root) return;
+  if (material === "actual") delete root.dataset.material;
+  else root.dataset.material = material;
+}
+
+export function getMaterial(): Material {
+  return current;
+}
+
+export function setMaterial(material: Material, { persist = true }: { persist?: boolean } = {}) {
+  current = material;
+  if (persist) try {
+    if (material === "actual") globalThis.localStorage?.removeItem(KEY);
+    else globalThis.localStorage?.setItem(KEY, material);
+  } catch {
+    /* Sin almacenamiento (modo privado) el material vale para esta visita. */
+  }
+  apply(material);
+  for (const listener of listeners) listener();
+}
+
+/** Lee `?material=vidrio` una vez al arrancar y lo aplica SÓLO a esta visita,
+ *  sin guardarlo: así el laboratorio pone tres versiones lado a lado en
+ *  marcos, cada una con su material, sin pisarse la preferencia. */
+export function bootMaterial() {
+  try {
+    const fromUrl = new URLSearchParams(globalThis.location?.search ?? "").get("material");
+    if (isMaterial(fromUrl)) {
+      setMaterial(fromUrl, { persist: false });
+      return;
+    }
+  } catch {
+    /* sin URL utilizable: se queda lo guardado */
+  }
+  apply(current);
+}
+
+export function onMaterial(listener: () => void) {
+  listeners.add(listener);
+  return () => { listeners.delete(listener); };
+}
+
+export function useMaterial(): Material {
+  return useSyncExternalStore(onMaterial, getMaterial, () => "actual");
+}
+
+// ---- medidor de fluidez ------------------------------------------------------
+// Un contador de cuadros encendido desde el laboratorio. También es de este
+// aparato: el número que importa es el del iPhone de Gonzalo, no el de la Mac.
+
+const METER_KEY = "flowtracker.medidor";
+const meterListeners = new Set<() => void>();
+let meterOn = (() => { try { return globalThis.localStorage?.getItem(METER_KEY) === "1"; } catch { return false; } })();
+
+export function setMeter(on: boolean) {
+  meterOn = on;
+  try {
+    if (on) globalThis.localStorage?.setItem(METER_KEY, "1");
+    else globalThis.localStorage?.removeItem(METER_KEY);
+  } catch {
+    /* sin almacenamiento: vale para esta visita */
+  }
+  for (const listener of meterListeners) listener();
+}
+
+export function useMeter(): boolean {
+  return useSyncExternalStore(
+    (listener) => { meterListeners.add(listener); return () => { meterListeners.delete(listener); }; },
+    () => meterOn,
+    () => false
+  );
+}
