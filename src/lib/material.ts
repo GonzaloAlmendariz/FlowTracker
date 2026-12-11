@@ -18,6 +18,9 @@ export const MATERIALS = ["actual", "vidrio", "motor"] as const;
 export type Material = (typeof MATERIALS)[number];
 
 const KEY = "flowtracker.material";
+/* La vista previa (lib/preview.ts) es para mirar lo nuevo: abre con vidrio.
+   La app publicada sigue abriendo con «actual» hasta que se apruebe. */
+const POR_DEFECTO: Material = import.meta.env.VITE_VISTA_PREVIA === "1" ? "vidrio" : "actual";
 const listeners = new Set<() => void>();
 
 const isMaterial = (value: unknown): value is Material => typeof value === "string" && (MATERIALS as readonly string[]).includes(value);
@@ -25,9 +28,9 @@ const isMaterial = (value: unknown): value is Material => typeof value === "stri
 function read(): Material {
   try {
     const stored = globalThis.localStorage?.getItem(KEY);
-    return isMaterial(stored) ? stored : "actual";
+    return isMaterial(stored) ? stored : POR_DEFECTO;
   } catch {
-    return "actual";
+    return POR_DEFECTO;
   }
 }
 
@@ -47,7 +50,7 @@ export function getMaterial(): Material {
 export function setMaterial(material: Material, { persist = true }: { persist?: boolean } = {}) {
   current = material;
   if (persist) try {
-    if (material === "actual") globalThis.localStorage?.removeItem(KEY);
+    if (material === POR_DEFECTO) globalThis.localStorage?.removeItem(KEY);
     else globalThis.localStorage?.setItem(KEY, material);
   } catch {
     /* Sin almacenamiento (modo privado) el material vale para esta visita. */
