@@ -142,6 +142,10 @@ function CycleChart({ view }: { view: PersonalCycleView }) {
     placed.push({ cx, ly });
     return { date, cx, cy, ly, net, color: COLOR[main.kind], done: marks.every((mark) => mark.done) };
   });
+  /* El saldo final baja bajo la línea si una cifra de punto ya ocupa ese
+     renglón junto al borde derecho. */
+  const endAbove = y(lastPoint.balanceMinor) - 7;
+  const endLabelY = dots.some((dot) => dot.cx > W - 90 && Math.abs(dot.ly - endAbove) < 12) ? y(lastPoint.balanceMinor) + 16 : endAbove;
   const fromValue = view.openingMinor;
   const toValue = future.at(-1)?.balanceMinor ?? fromValue;
   const kinds = (Object.keys(GLYPH) as CycleMarkKind[]).filter((kind) => view.marks.some((mark) => mark.kind === kind));
@@ -177,12 +181,14 @@ function CycleChart({ view }: { view: PersonalCycleView }) {
         {dots.map((dot) => (
           <g key={dot.date}>
             <circle cx={dot.cx} cy={dot.cy} r={4.5} fill={dot.done ? dot.color : "var(--color-surface-paper)"} stroke={dot.color} strokeWidth={2.2} />
-            <text x={dot.cx + 8} y={dot.ly} className={`personal-chart-drop ${dot.net > 0 ? "is-in" : ""}`.trim()}>
+            {/* Cerca del borde derecho la cifra va a la IZQUIERDA del punto:
+                a la derecha se salía del gráfico y pisaba el saldo final. */}
+            <text x={dot.cx > W - 56 ? dot.cx - 8 : dot.cx + 8} y={dot.ly} textAnchor={dot.cx > W - 56 ? "end" : "start"} className={`personal-chart-drop ${dot.net > 0 ? "is-in" : ""}`.trim()}>
               {dot.net > 0 ? "+" : "−"}{Math.round(Math.abs(dot.net) / 100).toLocaleString("es-PE")}
             </text>
           </g>
         ))}
-        <text x={W} y={y(lastPoint.balanceMinor) - 7} textAnchor="end" className="personal-chart-end">{Math.round(lastPoint.balanceMinor / 100).toLocaleString("es-PE")}</text>
+        <text x={W} y={endLabelY} textAnchor="end" className="personal-chart-end">{Math.round(lastPoint.balanceMinor / 100).toLocaleString("es-PE")}</text>
         {dates.map((date, index) => (
           <g key={date}>
             <line x1={x(date)} x2={x(date)} y1={H} y2={H + 4} className="personal-chart-tick" />

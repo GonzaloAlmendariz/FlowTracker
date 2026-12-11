@@ -1530,7 +1530,7 @@ function CreditCardRow({ doc, card }: { doc: ProfileDocument; card: ReturnType<t
       </DetailSheet>
       <section className="shared-credit-line" aria-label={`Línea de crédito compartida de ${card.name}`}>
         <header>
-          <div><span>LÍNEA COMPARTIDA · {card.lineCurrency}</span><strong>{card.limitLabel}</strong></div>
+          <div><span>LÍNEA COMPARTIDA · <span className="eyebrow-code">{card.lineCurrency}</span></span><strong>{card.limitLabel}</strong></div>
         </header>
         <div className="shared-credit-line-values">
           <div><span>{`Deuda total en ${card.lineCurrency}`}</span><strong>{card.lineDebtMinor == null ? "No disponible" : formatMoney(card.lineDebtMinor, card.lineCurrency)}</strong></div>
