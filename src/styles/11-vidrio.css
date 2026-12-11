@@ -438,6 +438,87 @@
 @media (prefers-reduced-motion: reduce) {
   :root[data-material] .sidebar :is(nav a.current, .nav-subtab.current) { animation: none; }
 }
+/* El pie del riel (Gonzalo, 2026-12-11, comentario sobre el avatar: «sigo
+   dándome cuenta de que no estás revisando todo a detalle»). Cuatro
+   controles de 36 px, todos círculos, a la misma altura y repartidos a lo
+   ancho; antes el avatar era un círculo amarillo descentrado dentro de un
+   cuadro con borde, y los íconos se cortaban contra el borde del riel. */
+:root[data-material] .sidebar .sidebar-profile {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, 36px);
+  justify-content: space-between;
+  align-items: center;
+  gap: 0;
+}
+:root[data-material] .sidebar :is(.sidebar-utility-action, .sidebar-settings-nav a, .sidebar-profile-switcher) {
+  width: 36px;
+  height: 36px;
+  min-width: 36px;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border: 1px solid transparent;
+  border-radius: 50%;
+  background: transparent;
+  box-shadow: none;
+  color: var(--color-ink-secondary);
+}
+:root[data-material] .sidebar .sidebar-profile-switcher { grid-column: auto; order: -1; }
+:root[data-material] .sidebar .sidebar-settings-nav,
+:root[data-material] .sidebar .sidebar-settings-nav .nav-item { width: 36px; margin: 0; }
+@media (hover: hover) and (pointer: fine) {
+  :root[data-material] .sidebar :is(.sidebar-utility-action, .sidebar-settings-nav a, .sidebar-profile-switcher):hover {
+    border-color: transparent;
+    background: rgb(28 28 26 / 0.06);
+    color: var(--color-ink-primary);
+  }
+  :root[data-material][data-theme="dark"] .sidebar :is(.sidebar-utility-action, .sidebar-settings-nav a, .sidebar-profile-switcher):hover { background: rgb(255 255 255 / 0.08); }
+}
+:root[data-material] .sidebar .sidebar-settings-nav a:is(.current, [aria-current="page"]) { background: var(--paper-solid); color: var(--color-ink-primary); box-shadow: 0 1px 2px rgb(28 28 26 / 0.10); }
+/* El avatar: un disco sobrio, no un botón amarillo. */
+:root[data-material] .sidebar .sidebar-profile-switcher .avatar {
+  width: 32px;
+  height: 32px;
+  border: 0;
+  background: #DAD8D1;
+  box-shadow: inset 0 0 0 1px rgb(28 28 26 / 0.08);
+  color: var(--color-ink-primary);
+  font-weight: 700;
+}
+:root[data-material][data-theme="dark"] .sidebar .sidebar-profile-switcher .avatar { background: #3B3B38; box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.08); }
+/* Plegado: una columna, centrada. */
+:root[data-material] .app-shell.rail-collapsed .sidebar .sidebar-profile { grid-template-columns: 36px; justify-content: center; row-gap: var(--space-1); }
+/* Los rótulos de los íconos salen ARRIBA (a la derecha tapaban a los vecinos
+   de la fila) y en papel opaco: translúcidos, los íconos se leían a través. */
+:root[data-material] .sidebar :is(.sidebar-utility-action, .sidebar-settings-nav a, .sidebar-profile-switcher)[data-rail-tooltip]::after {
+  left: 50%;
+  top: auto;
+  bottom: calc(100% + var(--space-2));
+  transform: translate(-50%, 4px) scale(.97);
+  transform-origin: center bottom;
+  border-color: var(--color-line-subtle);
+  border-radius: 10px;
+  background: var(--paper-solid);
+  box-shadow: 0 1px 2px rgb(28 28 26 / 0.10), 0 8px 24px -8px rgb(28 28 26 / 0.30);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+:root[data-material] .sidebar :is(.sidebar-utility-action, .sidebar-settings-nav a, .sidebar-profile-switcher):is(:hover, :focus-visible)::after { transform: translate(-50%, 0) scale(1); }
+/* Los de las puntas se alinean a su borde: centrados, se salían del riel. */
+:root[data-material] .sidebar .sidebar-profile-switcher[data-rail-tooltip]::after { left: 0; transform: translate(0, 4px) scale(.97); transform-origin: left bottom; }
+:root[data-material] .sidebar .sidebar-profile-switcher:is(:hover, :focus-visible)::after { transform: translate(0, 0) scale(1); }
+:root[data-material] .sidebar .sidebar-settings-nav a[data-rail-tooltip]::after { left: auto; right: 0; transform: translate(0, 4px) scale(.97); transform-origin: right bottom; }
+:root[data-material] .sidebar .sidebar-settings-nav a:is(:hover, :focus-visible)::after { transform: translate(0, 0) scale(1); }
+:root[data-material] .app-shell.rail-collapsed .sidebar :is(.sidebar-utility-action, .sidebar-settings-nav a, .sidebar-profile-switcher)[data-rail-tooltip]::after {
+  left: calc(100% + var(--space-2));
+  bottom: auto;
+  top: 50%;
+  transform: translate(4px, -50%) scale(.97);
+  transform-origin: left center;
+}
+:root[data-material] .app-shell.rail-collapsed .sidebar :is(.sidebar-utility-action, .sidebar-settings-nav a, .sidebar-profile-switcher):is(:hover, :focus-visible)::after { transform: translate(0, -50%) scale(1); }
 :root[data-material] .sidebar .nav-group-label { color: var(--color-ink-subtle); }
 
 /* La cabecera y las pestañas: barras de vidrio fino sobre el contenido. */
