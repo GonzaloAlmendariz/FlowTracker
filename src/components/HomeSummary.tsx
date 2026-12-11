@@ -19,6 +19,7 @@ import { formatMoney, NO_FIGURE } from "../data/money";
 import { dayMonthLabel, monthLabelShort } from "../data/format";
 import type { ProfileDocument } from "../data/model";
 import { accountBalance, cardDebtTrend, liquidBalancesByCurrency } from "../data/selectors";
+import { FIGURES, moneyLens } from "../data/figures";
 import { categoryReading, debtReading, upcomingPayments, type ReadingScope } from "../data/readings";
 import { accountViews, cardViews } from "../state/views";
 import type { DisplayCategory } from "../state/display";
@@ -165,7 +166,13 @@ export function HomeSummary({ doc, monthKey, categories, onNavigate, onAdd, outl
   const acct = key.startsWith("account:") ? accounts.find((a) => a.id === key.slice(8)) : undefined;
   const scope: ReadingScope | undefined = card ? { cardId: card.id } : acct ? { accountId: acct.id } : undefined;
 
-  const liquid = liquidBalancesByCurrency(doc)[BASE] ?? 0;
+  /* Las cifras de cabecera leen con el mismo lente que las lecturas de abajo
+     y que el Calendario: con «Todo en PEN», los dólares entran convertidos y
+     la fila lo dice (data/figures). Antes Inicio decía S/ 24,264.90 y el
+     Calendario S/ 28,630.90 para el mismo saldo. */
+  const lens = useMemo(() => moneyLens(doc, BASE), [doc]);
+  const FIG = lens.currency;
+  const liquid = liquidBalancesByCurrency(lens.doc)[FIG] ?? 0;
   /* Sin saldo, sin sueldo declarado y sin nada con fecha no hay qué proyectar:
      «Puedes gastar S/ 0.00» en un perfil recién creado sería un cero afirmado
      sobre la nada (§V3.16). */
@@ -177,8 +184,7 @@ export function HomeSummary({ doc, monthKey, categories, onNavigate, onAdd, outl
     return hasSomething ? projected : null;
   }, [doc, today, outlookEvents]);
   const cycleView = useMemo(() => (outlook ? personalCycleView(doc, outlook) : null), [doc, outlook]);
-  const debtAll = debtReading(doc, today);
-  const owed = debtAll.byCurrency.find((d) => d.currency === BASE)?.totalMinor ?? 0;
+  const owed = debtReading(lens.doc, today).byCurrency.find((d) => d.currency === FIG)?.totalMinor ?? 0;
   const spend = categoryReading(doc, monthKey, "expense", BASE, today, scope);
   const earn = categoryReading(doc, monthKey, "income", BASE, today, scope);
   const byId = new Map(categories.map((c) => [c.id, c]));
@@ -290,9 +296,10 @@ export function HomeSummary({ doc, monthKey, categories, onNavigate, onAdd, outl
               pantallas más allá «Tienes» y «Patrimonio neto» eran otras cifras
               (con metas, CTS e inversiones). Aquí sólo cuentas de uso diario;
               el patrimonio completo vive en Cuentas y en su gráfico. */}
-          <div><span className="task-block-label">En tus cuentas</span><strong>{formatMoney(liquid, BASE)}</strong></div>
-          <div><span className="task-block-label">Tarjetas y préstamos</span><strong className="tone-bad-text">{formatMoney(owed, BASE)}</strong></div>
-          <div><span className="task-block-label">Cuentas menos deudas</span><strong className={net < 0 ? "tone-bad-text" : "tone-good-text"}>{formatMoney(net, BASE)}</strong></div>
+          <div title={FIGURES.enCuentas.definition}><span className="task-block-label">{FIGURES.enCuentas.label}</span><strong>{formatMoney(liquid, FIG)}</strong></div>
+          <div title={FIGURES.deudaTotal.definition}><span className="task-block-label">{FIGURES.deudaTotal.label}</span><strong className="tone-bad-text">{formatMoney(owed, FIG)}</strong></div>
+          <div title={FIGURES.cuentasMenosDeudas.definition}><span className="task-block-label">{FIGURES.cuentasMenosDeudas.label}</span><strong className={net < 0 ? "tone-bad-text" : "tone-good-text"}>{formatMoney(net, FIG)}</strong></div>
+          {lens.estimateShort && <p className="summary-stats-estimate">{lens.estimateShort}</p>}
         </section>
         <IncomeVsExpenseReading ctx={readingCtx} />
         <NetWorthReading ctx={readingCtx} />
@@ -335,7 +342,7 @@ export function HomeSummary({ doc, monthKey, categories, onNavigate, onAdd, outl
       <div className="home-summary-grid">
         <div className="home-summary-viewer">
           <CardCarousel doc={doc} onAdd={onAdd} bare onActiveChange={setKey}
-            allItem={{ title: "Cuentas y tarjetas", sub: "Todas", metrics: [{ label: "En tus cuentas", value: formatMoney(liquid, BASE) }, { label: "Tarjetas y préstamos", value: formatMoney(owed, BASE) }] }} />
+            allItem={{ title: "Cuentas y tarjetas", sub: "Todas", metrics: [{ label: FIGURES.enCuentas.label, value: formatMoney(liquid, FIG) }, { label: FIGURES.deudaTotal.label, value: formatMoney(owed, FIG) }] }} />
         </div>
         <div className="home-summary-body">{body}</div>
       </div>
