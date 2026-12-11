@@ -36,9 +36,10 @@
   /* El lienzo con tono: tres manchas muy suaves de la paleta que se funden con
      el papel. Le dan al vidrio algo que dejar ver al pasar por encima. */
   --vidrio-lienzo:
-    radial-gradient(90vw 65lvh at 0% -10%, color-mix(in srgb, var(--color-accent-olive) 24%, transparent), transparent 72%),
-    radial-gradient(80vw 60lvh at 100% 22%, color-mix(in srgb, #839BA4 28%, transparent), transparent 72%),
-    radial-gradient(100vw 75lvh at 40% 108%, color-mix(in srgb, #9DAA7C 22%, transparent), transparent 72%);
+    radial-gradient(90vw 65lvh at 0% -10%, color-mix(in srgb, var(--color-accent-olive) 30%, transparent), transparent 72%),
+    radial-gradient(80vw 60lvh at 100% 22%, color-mix(in srgb, #839BA4 36%, transparent), transparent 72%),
+    radial-gradient(70vw 55lvh at 30% 60%, color-mix(in srgb, #C9B28E 18%, transparent), transparent 72%),
+    radial-gradient(100vw 75lvh at 60% 108%, color-mix(in srgb, #9DAA7C 30%, transparent), transparent 72%);
 }
 
 :root[data-material][data-theme="dark"] {
@@ -62,25 +63,106 @@
   background-attachment: fixed;
 }
 
-/* ---- 2. Lo plano, integrado --------------------------------------------- */
-:root[data-material] :is(
-  .domain-panel, .summary-stats, .house-card, .kpi-tile, .task-block,
-  .goal-summary-item, .paper-section, .shared-credit-line, .credit-currency-lane
-) {
-  border-color: var(--plano-edge);
-  background-color: var(--plano-fill);
-  box-shadow: var(--plano-shadow);
+/* ---- 2. Toda la app en el mismo material --------------------------------
+ * Gonzalo, 2026-12-11, al ver la vista previa: «gran parte de la app aún no lo
+ * usa». Los paneles pasan de papel casi opaco a vidrio de verdad (desenfoque
+ * del lienzo detrás), y los controles —botones, campos, chips, pestañas— son
+ * gotas de vidrio claro sobre ese panel. Un panel dentro de otro no vuelve a
+ * desenfocar: sería pagar dos veces por lo mismo en el iPhone. */
+:root[data-material] {
+  --panel-glass: color-mix(in srgb, var(--color-surface-paper) 58%, transparent);
+  --panel-glass-blur: blur(18px) saturate(1.6);
+  --panel-glass-edge: color-mix(in srgb, white 66%, transparent);
+  --panel-glass-light: inset 0 1px 0 color-mix(in srgb, white 85%, transparent), inset 0 0 0 1px color-mix(in srgb, white 22%, transparent), inset 0 -18px 30px -26px color-mix(in srgb, #3E4A2C 18%, transparent);
+  --panel-glass-drop: 0 14px 34px -18px color-mix(in srgb, #3E4A2C 32%, transparent), 0 1px 3px color-mix(in srgb, #3E4A2C 6%, transparent);
+  --control-glass: linear-gradient(180deg, color-mix(in srgb, white 70%, transparent), color-mix(in srgb, white 34%, transparent));
+  --control-glass-edge: color-mix(in srgb, white 72%, transparent);
+  --control-glass-light: inset 0 1px 0 color-mix(in srgb, white 90%, transparent), 0 1px 2px color-mix(in srgb, #3E4A2C 10%, transparent), 0 4px 12px -6px color-mix(in srgb, #3E4A2C 18%, transparent);
+  --control-glass-on: linear-gradient(180deg, color-mix(in srgb, white 92%, transparent), color-mix(in srgb, white 66%, transparent));
 }
-/* Las tarjetas DENTRO de un panel no repiten la sombra: se apilaban dos luces. */
-:root[data-material] :is(.domain-panel, .paper-section, .summary-stats) :is(.house-card, .kpi-tile, .task-block, .goal-summary-item) {
-  box-shadow: none;
-  background-color: color-mix(in srgb, var(--color-surface-paper) 70%, transparent);
-}
-:root[data-material] :is(.button-secondary, .trend-range) {
-  border-color: color-mix(in srgb, var(--color-ink-primary) 10%, transparent);
-  background-color: color-mix(in srgb, var(--color-surface-paper) 72%, transparent);
+:root[data-material][data-theme="dark"] {
+  --panel-glass: color-mix(in srgb, var(--color-surface-paper) 56%, transparent);
+  --panel-glass-edge: color-mix(in srgb, white 10%, transparent);
+  --panel-glass-light: inset 0 1px 0 color-mix(in srgb, white 10%, transparent), inset 0 0 0 1px color-mix(in srgb, white 3%, transparent), inset 0 -18px 30px -26px color-mix(in srgb, black 40%, transparent);
+  --panel-glass-drop: 0 16px 38px -18px color-mix(in srgb, black 65%, transparent), 0 1px 3px color-mix(in srgb, black 30%, transparent);
+  --control-glass: linear-gradient(180deg, color-mix(in srgb, white 12%, transparent), color-mix(in srgb, white 4%, transparent));
+  --control-glass-edge: color-mix(in srgb, white 14%, transparent);
+  --control-glass-light: inset 0 1px 0 color-mix(in srgb, white 14%, transparent), 0 1px 2px color-mix(in srgb, black 30%, transparent);
+  --control-glass-on: linear-gradient(180deg, color-mix(in srgb, white 20%, transparent), color-mix(in srgb, white 9%, transparent));
 }
 
+/* Paneles y tarjetas: vidrio. */
+:root[data-material] :is(
+  .domain-panel, .summary-stats, .house-card, .kpi-tile, .task-block, .goal-summary-item,
+  .paper-section, .shared-credit-line, .credit-currency-lane, .diverging-readout,
+  .personal-sync-setup, .personal-sync-browser-start, .lab-data-tools, .vidrio-lab-option,
+  .settings-section, .route-surface, .empty-state, .panel-empty
+) {
+  border-color: var(--panel-glass-edge);
+  background-color: var(--panel-glass);
+  box-shadow: var(--panel-glass-light), var(--panel-glass-drop);
+  -webkit-backdrop-filter: var(--panel-glass-blur);
+  backdrop-filter: var(--panel-glass-blur);
+}
+/* Dentro de un panel: la misma luz, sin otro desenfoque ni otra sombra larga. */
+:root[data-material] :is(.domain-panel, .paper-section, .summary-stats, .house-card, .settings-section, .route-surface)
+  :is(.house-card, .kpi-tile, .task-block, .goal-summary-item, .domain-panel, .paper-section, .diverging-readout) {
+  background-color: color-mix(in srgb, var(--color-surface-paper) 40%, transparent);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, white 60%, transparent), inset 0 0 0 1px color-mix(in srgb, white 18%, transparent);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+:root[data-material][data-theme="dark"] :is(.domain-panel, .paper-section, .summary-stats, .house-card, .settings-section, .route-surface)
+  :is(.house-card, .kpi-tile, .task-block, .goal-summary-item, .domain-panel, .paper-section, .diverging-readout) {
+  background-color: color-mix(in srgb, white 3%, transparent);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, white 7%, transparent);
+}
+/* Filas de lista: el vidrio aparece al pasar o al tocar. */
+:root[data-material] :is(.task-row, .house-list > li > button, .cards-rows button, .transaction-row.actionable):is(:hover, :focus-visible) {
+  background: color-mix(in srgb, white 42%, transparent);
+}
+:root[data-material][data-theme="dark"] :is(.task-row, .house-list > li > button, .cards-rows button, .transaction-row.actionable):is(:hover, :focus-visible) {
+  background: color-mix(in srgb, white 6%, transparent);
+}
+
+/* Controles: gotas de vidrio claro. */
+:root[data-material] :is(
+  .button-secondary, .pill-button, .select-button, .month-label, .month-step, .scope-chip,
+  .house-chip, .fx-dial-value, .icon-button, .danger-row
+):not(.touch-nav *, .sidebar *, .primary, [class*="primary"], .danger, .is-danger) {
+  border-color: var(--control-glass-edge);
+  background: var(--control-glass);
+  box-shadow: var(--control-glass-light);
+}
+:root[data-material] :is(.scope-chip, .house-chip, .pill-button):is([aria-pressed="true"], [aria-checked="true"], [aria-selected="true"], .is-on, .is-active, .is-pick.is-on) {
+  background: var(--control-glass-on);
+  border-color: color-mix(in srgb, var(--color-accent-olive) 45%, var(--control-glass-edge));
+}
+/* Campos: vidrio hundido (un poco más claro, sombra por dentro). */
+:root[data-material] :is(.main-content, .movement-dialog, .detail-sheet, .avatar-dialog, .vidrio-lab) :is(input:not([type="checkbox"], [type="radio"], [type="range"]), select, textarea, .flow-searchbar) {
+  border-color: var(--control-glass-edge);
+  background: color-mix(in srgb, white 46%, transparent);
+  box-shadow: inset 0 1px 3px color-mix(in srgb, #3E4A2C 10%, transparent), 0 1px 0 color-mix(in srgb, white 70%, transparent);
+}
+:root[data-material][data-theme="dark"] :is(.main-content, .movement-dialog, .detail-sheet, .avatar-dialog, .vidrio-lab) :is(input:not([type="checkbox"], [type="radio"], [type="range"]), select, textarea, .flow-searchbar) {
+  background: color-mix(in srgb, black 22%, transparent);
+  box-shadow: inset 0 1px 3px color-mix(in srgb, black 35%, transparent), 0 1px 0 color-mix(in srgb, white 5%, transparent);
+}
+/* Grupos segmentados (Semana / Ciclo mensual, Claro / Oscuro): riel hundido
+   y la opción elegida como gota clara. */
+:root[data-material] :is(.trend-range, .vidrio-lab-segment, .house-seg) {
+  border-color: color-mix(in srgb, white 50%, transparent);
+  background: color-mix(in srgb, var(--color-ink-primary) 6%, transparent);
+  box-shadow: inset 0 1px 2px color-mix(in srgb, #3E4A2C 12%, transparent);
+}
+/* Botón principal: oliva teñido con brillo, el mismo de la gota +. */
+:root[data-material] :is(.button-primary, .pill-button.primary):not(.sidebar *) {
+  border: 1px solid color-mix(in srgb, white 28%, transparent);
+  background:
+    linear-gradient(180deg, color-mix(in srgb, white 22%, transparent), transparent 60%),
+    color-mix(in srgb, var(--primary-solid) 90%, transparent);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, white 40%, transparent), inset 0 -2px 6px color-mix(in srgb, black 10%, transparent), 0 6px 16px -8px color-mix(in srgb, #3E4A2C 45%, transparent);
+}
 /* ---- 3. El vidrio: lo que flota ----------------------------------------- */
 /* Receta común. El riel conserva su oliva (identidad), hecho vidrio teñido. */
 :root[data-material] :is(
