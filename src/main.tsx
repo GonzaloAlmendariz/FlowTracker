@@ -43,7 +43,13 @@ async function boot() {
      cómo queda la interfaz con datos de verdad, no para empezar de cero. */
   if (VISTA_PREVIA) {
     const { store } = await import("./state/useStore");
-    if (store.getSnapshot().document.movements.length === 0) store.loadDemoData();
+    /* Sólo en la PRIMERA visita: un perfil vacío a propósito (para probar el
+       primer uso) no se vuelve a llenar al recargar. */
+    const MARCA = "flowtracker.vista-previa.sembrada";
+    let sembrada = false;
+    try { sembrada = localStorage.getItem(MARCA) === "1"; } catch { /* sin almacenamiento: se siembra */ }
+    if (!sembrada && store.getSnapshot().document.movements.length === 0) store.loadDemoData();
+    try { localStorage.setItem(MARCA, "1"); } catch { /* sin almacenamiento */ }
   }
   const { ErrorBoundary } = await import("./components/ErrorBoundary");
   // Si construir el store falla, el error se muestra con la salida de respaldo (E5).
