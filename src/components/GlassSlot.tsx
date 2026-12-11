@@ -15,7 +15,7 @@ const GlassLayer = lazy(() => import("../vendor/liquid-glass/glass-layer"));
 /* La óptica atenuada que Gonzalo aprobó en Prosecnur: la mitad de la v8
    (bisel 0.3, curvatura 0.35, aro/fresnel/interior 0.4, espejo 0.1, sombra
    0.4). Por defecto la librería se veía exagerada sobre una interfaz sobria. */
-const OPTICS = {
+export const GLASS_OPTICS = {
   bevel: 0.15,
   bendDepth: 0.175,
   rim: 0.2,
@@ -32,7 +32,7 @@ export function GlassSlot({ swell = true }: { swell?: boolean }) {
   if (material !== "motor") return null;
   return (
     <Suspense fallback={null}>
-      <GlassLayer material="tinted" optics={OPTICS} swell={swell} />
+      <GlassLayer material="tinted" optics={GLASS_OPTICS} swell={swell} />
     </Suspense>
   );
 }

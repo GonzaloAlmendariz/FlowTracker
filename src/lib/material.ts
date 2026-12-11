@@ -6,8 +6,9 @@
 //   actual  la app tal como está publicada (por defecto).
 //   vidrio  vidrio en lo que flota hecho con CSS (backdrop-filter), y lo plano
 //           integrado: paneles sin borde duro sobre un lienzo con tono.
-//   motor   lo mismo, y además los controles flotantes con el motor WebGL de
-//           bilalgursen/liquid-glass en modo `tinted` (src/vendor/liquid-glass).
+//   motor   lo mismo, y además TODOS los botones cápsula con el motor WebGL de
+//           bilalgursen/liquid-glass en modo `tinted` (src/vendor/liquid-glass):
+//           resortes al pasar, presión, estirón de gel, destello.
 //
 // Se aplica como `data-material` en <html>, así que todo el CSS del vidrio
 // cuelga de un solo atributo y «actual» no carga nada nuevo.
@@ -18,9 +19,10 @@ export const MATERIALS = ["actual", "vidrio", "motor"] as const;
 export type Material = (typeof MATERIALS)[number];
 
 const KEY = "flowtracker.material";
-/* La vista previa (lib/preview.ts) es para mirar lo nuevo: abre con vidrio.
+/* La vista previa (lib/preview.ts) es para mirar lo nuevo: abre con el vidrio
+   completo, motor incluido (Gonzalo pidió las animaciones de la librería).
    La app publicada sigue abriendo con «actual» hasta que se apruebe. */
-const POR_DEFECTO: Material = import.meta.env.VITE_VISTA_PREVIA === "1" ? "vidrio" : "actual";
+const POR_DEFECTO: Material = import.meta.env.VITE_VISTA_PREVIA === "1" ? "motor" : "actual";
 const listeners = new Set<() => void>();
 
 const isMaterial = (value: unknown): value is Material => typeof value === "string" && (MATERIALS as readonly string[]).includes(value);
