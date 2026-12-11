@@ -438,6 +438,44 @@
   -webkit-backdrop-filter: var(--glass-blur);
   backdrop-filter: var(--glass-blur);
 }
+/* El aro claro de 1 px sobre el grafito se leía como un borde gastado
+   (Gonzalo, 2026-12-11, captura del «+»): el disco va sin aro. */
+:root[data-material] .floating-add { border-color: transparent; }
+
+/* El «+» del teléfono va AL LADO de la barra, no encima (como la barra de
+   iOS 26 con su botón aparte). Flotando sobre el contenido tapaba botones
+   («Repartir» en Inicio) y los dos vidrios se tocaban. Mismo alto que la
+   barra, misma línea de base, un respiro entre ambos; la reserva de abajo
+   ya no necesita el alto del «+». */
+@media (max-width: 760px) {
+  :root[data-material] {
+    --vidrio-fab: var(--kit-touch-nav-height);
+    --kit-touch-reserve: calc(max(var(--space-3), env(safe-area-inset-bottom)) + var(--kit-touch-nav-height) + var(--space-4));
+  }
+  :root[data-material] .bottom-nav.touch-nav {
+    right: calc(max(var(--space-3), env(safe-area-inset-right)) + var(--vidrio-fab) + var(--space-3));
+  }
+  :root[data-material] .floating-add {
+    right: max(var(--space-3), env(safe-area-inset-right));
+    bottom: calc(max(var(--space-3), env(safe-area-inset-bottom)) + var(--visual-bottom, 0px));
+    width: var(--vidrio-fab);
+    height: var(--vidrio-fab);
+  }
+  :root[data-material][data-chrome="hidden"] .floating-add {
+    translate: 0 calc(100% + max(var(--space-3), env(safe-area-inset-bottom)) + var(--space-2));
+    opacity: 0;
+  }
+  :root[data-material] .toast { bottom: calc(var(--kit-touch-reserve) - var(--space-2)); }
+  /* La barra quedó más angosta: el destino activo toma el ancho de su
+     nombre entero («Movimientos» se cortaba en «Movimient») y los otros
+     tres reparten el resto. */
+  :root[data-material] .bottom-nav.touch-nav { --nav-pad: var(--space-1); padding: 0 var(--nav-pad); }
+  :root[data-material] .bottom-nav.touch-nav a { flex: 1 1 0; min-width: 40px; }
+  :root[data-material] .bottom-nav.touch-nav a.current { flex: 0 0 auto; padding: 0 var(--space-3); }
+  :root[data-material] .bottom-nav.touch-nav a.current .touch-nav-label { max-width: 9em; }
+  /* El activo ya es una píldora: sin un segundo disco claro detrás del ícono. */
+  :root[data-material] .bottom-nav.touch-nav a.current .touch-nav-indicator { background: transparent; box-shadow: none; }
+}
 
 /* ---- 7. Lo que se superpone: hojas, diálogos, menús, avisos -------------- */
 :root[data-material] :is(
@@ -481,15 +519,28 @@
    estar sobre blanco y, en oscuro, pintaba los botones blancos con texto
    blanco. Con el motor, el color del botón va OPACO (el equivalente del
    translúcido sobre el panel) y el ancestro deja de importar. */
-:root[data-material="motor"] { --motor-control: #F6F5F2; --motor-control-hover: #FFFFFF; --motor-accion: #262624; }
-:root[data-material="motor"][data-theme="dark"] { --motor-control: #2B2B29; --motor-control-hover: #353533; --motor-accion: #ECEBE7; }
-:root[data-material="motor"] [data-glass-auto] { background-color: var(--motor-control) !important; }
+:root[data-material="motor"] { --motor-control: #FFFFFF; --motor-control-hover: #FFFFFF; --motor-accion: #262624; --motor-edge: rgb(28 28 26 / 0.11); }
+:root[data-material="motor"][data-theme="dark"] { --motor-control: #2B2B29; --motor-control-hover: #353533; --motor-accion: #ECEBE7; --motor-edge: rgb(255 255 255 / 0.12); }
+/* El contorno lo dibuja el motor con el color del borde del botón: un filo
+   fino de tinta lo define sobre el panel claro (blanco sobre blanco se perdía). */
+:root[data-material="motor"] [data-glass-auto] { background-color: var(--motor-control) !important; border: 1px solid var(--motor-edge) !important; }
 @media (hover: hover) and (pointer: fine) {
   :root[data-material="motor"] [data-glass-auto]:hover { background-color: var(--motor-control-hover) !important; }
 }
 :root[data-material="motor"] [data-glass-auto]:is(.primary, [class*="primary"]),
 :root[data-material="motor"] :is(.floating-add, .sidebar-add)[data-glass-host] { background-color: var(--motor-accion) !important; }
 :root[data-material="motor"] [data-glass-auto]:is([aria-pressed="true"], [aria-checked="true"], [aria-selected="true"], .is-on, .is-active) { background-color: var(--color-ink-primary) !important; }
+/* Los colores de arriba son lo que el motor LEE (quita data-glass-ready un
+   instante para medirlos). Ya dibujado, el botón CSS se apaga del todo: si
+   no, su disco y su borde asomaban por el filo del vidrio como un aro gris
+   (Gonzalo, 2026-12-11: «no estás teniendo cuidado al detalle»). */
+:root[data-material="motor"] [data-glass-host][data-glass-ready][data-glass-ready][data-glass-ready] {
+  background: transparent !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
 
 /* ---- 8. Accesibilidad -------------------------------------------------- */
 @media (prefers-reduced-transparency: reduce) {

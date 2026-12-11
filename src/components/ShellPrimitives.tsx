@@ -118,7 +118,7 @@ export function DesktopRail<TId extends string>({
         })}
       </nav>
       <div className="sidebar-foot">
-        <button {...glassHost(preview ? "actual" : material)} className="add-command sidebar-add" type="button" aria-label="Añadir movimiento" title={collapsed ? "Añadir movimiento" : undefined} onClick={onAdd}>{!preview && <GlassSlot />}<IconAdd size={16} aria-hidden="true" /><span>Añadir movimiento</span></button>
+        <button {...glassHost(preview ? "actual" : material)} className="add-command sidebar-add" type="button" aria-label="Añadir movimiento" title={collapsed ? "Añadir movimiento" : undefined} onClick={onAdd}>{!preview && <GlassSlot accion />}<IconAdd size={16} aria-hidden="true" /><span>Añadir movimiento</span></button>
         <div className="sidebar-profile">
           <button className="icon-button sidebar-utility-action" type="button" aria-label="Buscar movimientos" data-rail-tooltip="Buscar movimientos" onClick={onSearch}><IconSearch size={17} aria-hidden="true" /></button>
           {onExport && <button className="icon-button sidebar-utility-action" type="button" aria-label="Exportar CSV del ciclo" data-rail-tooltip="Exportar CSV del ciclo" onClick={onExport}><IconExport size={17} aria-hidden="true" /></button>}
@@ -429,7 +429,7 @@ export function FloatingAdd({ onAdd }: { onAdd: () => void }) {
   const material = useMaterial();
   return (
     <button {...glassHost(material)} type="button" className="command-add add-command floating-add" aria-label="Añadir movimiento" onClick={onAdd}>
-      <GlassSlot />
+      <GlassSlot accion />
       <IconAdd size={24} aria-hidden="true" />
     </button>
   );
