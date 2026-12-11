@@ -19,7 +19,8 @@
 import { useEffect, useLayoutEffect, useRef } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { useMaterial } from "../lib/material";
-import { GLASS_OPTICS } from "./GlassSlot";
+import { GLASS_OPTICS, GLASS_OPTICS_ACCION } from "./GlassSlot";
+import "./glassTuning";
 import GlassLayer from "../vendor/liquid-glass/glass-layer";
 
 /** Lo que lleva motor: los controles cápsula. No lo que va dentro del riel ni lo deshabilitado. */
@@ -27,6 +28,31 @@ export const GLASS_AUTO_SELECTOR = [
   ".button-primary", ".button-secondary", ".pill-button", ".icon-button", ".month-step", ".month-label",
   ".scope-chip", ".chip", ".select-button", ".house-chip"
 ].map((s) => `button${s}:not([data-glass-host]):not(:disabled)`).join(", ");
+
+/* El estirón de gel (arrastrar y que rebote) sólo en botones que están
+   solos. En una fila de chips o en las flechas del mes el botón estirado
+   tapaba al vecino. */
+const ACCION = ".button-primary, .pill-button.primary, [class*='primary']";
+const STANDALONE = ".button-primary, .button-secondary, .pill-button.primary";
+
+/* Un botón con otro control a menos de ROOM px no se hincha: al crecer al
+   presionarlo tapaba al vecino (la flecha del mes sobre el calendario, el +
+   junto a la barra). Conserva la luz de la presión, sin crecer. */
+const ROOM = 12;
+function hasRoom(host: HTMLElement) {
+  const r = host.getBoundingClientRect();
+  if (!r.width) return false;
+  const cy = r.top + r.height / 2, cx = r.left + r.width / 2;
+  const probes: [number, number][] = [[r.left - ROOM, cy], [r.right + ROOM, cy], [cx, r.top - ROOM], [cx, r.bottom + ROOM]];
+  for (const [x, y] of probes) {
+    if (x < 0 || y < 0 || x > innerWidth || y > innerHeight) continue;
+    for (const el of document.elementsFromPoint(x, y)) {
+      const control = el.closest("button, a[href], input, select, textarea, [role='tab'], .touch-nav");
+      if (control && control !== host && !host.contains(control) && !control.contains(host)) return false;
+    }
+  }
+  return true;
+}
 
 function Mover({ host, onMoved, children }: { host: HTMLElement; onMoved: (canvas: HTMLCanvasElement) => void; children: React.ReactNode }) {
   const box = useRef<HTMLSpanElement>(null);
@@ -67,10 +93,11 @@ export function GlassAuto() {
     const mount = (host: HTMLElement) => {
       host.dataset.glassHost = "";
       host.dataset.glassAuto = "";
+      const roomy = hasRoom(host);
       const record: Mounted = { root: createRoot(document.createElement("div")) };
       record.root.render(
         <Mover host={host} onMoved={(canvas) => { record.canvas = canvas; }}>
-          <GlassLayer material="tinted" optics={GLASS_OPTICS} />
+          <GlassLayer material="tinted" optics={host.matches(ACCION) ? GLASS_OPTICS_ACCION : GLASS_OPTICS} swell={roomy} pull={roomy && host.matches(STANDALONE)} />
         </Mover>
       );
       mounted.set(host, record);

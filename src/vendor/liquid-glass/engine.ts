@@ -370,6 +370,9 @@ export function stepSpring(s: Spring, target: number, { omega, zeta }: { omega: 
  * so black stays black and white stays white). These are
  * the values for wider controls; GLOW_SMALL, below, holds the same set for small ones.
  */
+/** FlowTracker: the pixel ratio the glass draws at, at most (the library's was a fixed 2). */
+export const RESOLUTION = { maxDpr: 2 }
+
 export const GLOW = {
   /** One press, at the centre of the light. Presses that land before the last has faded add up, to `stack` presses at most. */
   amount: 3.55,
@@ -2651,7 +2654,7 @@ function createEngine(): GlassEngine | null {
       st.width = `${m.width}px`
       st.height = `${m.height}px`
     }
-    const dpr = Math.min(window.devicePixelRatio || 1, 2)
+    const dpr = Math.min(window.devicePixelRatio || 1, RESOLUTION.maxDpr)
     const devW = Math.max(2, Math.round(m.width * dpr))
     const devH = Math.max(2, Math.round(m.height * dpr))
     if (v.canvas.width !== devW || v.canvas.height !== devH) {
