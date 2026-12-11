@@ -1,0 +1,89 @@
+/* ============================================================================
+   Velo y entrada de las capas (Gonzalo, 2026-09-22: «el popover no tiene
+   animación, aparece sólo a un lado y pone gris lo demás»).
+   El velo se mezclaba con la TINTA, que en tema oscuro es clara: en vez de
+   oscurecer el fondo lo lavaba de gris. Un velo es siempre oscuro, más liviano
+   en claro; y lo comparten el diálogo, el detalle y el panel del avatar.
+   ========================================================================== */
+:root {
+  --scrim: color-mix(in srgb, #0B0D10 34%, transparent);
+  /* La curva de las hojas de iOS: sale rápido y se asienta sin rebote. */
+  --ease-sheet: cubic-bezier(.32, .72, 0, 1);
+}
+:root[data-theme="dark"] { --scrim: color-mix(in srgb, #000 56%, transparent); }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) { --scrim: color-mix(in srgb, #000 56%, transparent); }
+}
+.dialog-backdrop { background: var(--scrim); backdrop-filter: none; -webkit-backdrop-filter: none; }
+.detail-scrim, .nav-drawer-scrim { background: var(--scrim); }
+
+@keyframes dialog-pop { from { opacity: 0; transform: translateY(var(--space-3)) scale(.98); } }
+@keyframes sheet-up { from { transform: translateY(100%); } }
+.movement-dialog { animation: dialog-pop var(--motion-base) var(--ease-sheet) both; }
+
+@media (max-width: 760px) {
+  /* En el teléfono es una hoja: sube desde abajo, con una manija que dice
+     que es una hoja y no una página. */
+  .movement-dialog { position: relative; animation: sheet-up var(--motion-panel) var(--ease-sheet) both; }
+  .movement-dialog::before {
+    content: "";
+    position: absolute;
+    top: var(--space-2);
+    left: 50%;
+    z-index: calc(var(--kit-layer-local-overlay) + 1);
+    width: var(--space-8);
+    height: 5px;
+    border-radius: var(--radius-round);
+    background: color-mix(in srgb, var(--color-ink-muted) 45%, transparent);
+    transform: translateX(-50%);
+  }
+  .movement-dialog .dialog-header { padding-top: var(--space-6); }
+}
+
+/* ============================================================================
+   Calendario como en las apps de calendario (Gonzalo, 2026-09-22: «no se ve
+   muy bien, y poner puntos de colores y una leyenda no se ve bien»).
+   Sin recuadros por día: el número en un círculo, hoy en el color de acento y
+   el día elegido relleno; debajo UNA marca con su signo; el pago de tarjeta,
+   un ícono. Sin leyenda: todo se lee por su forma. Un día de mucho gasto se
+   tiñe más, y la cifra ya está escrita.
+   ========================================================================== */
+.ov-cal-grid { gap: var(--space-1) 0; }
+/* También en el calendario expandido de Inicio, que tenía su propio relleno
+   de 12 px: en una celda de 36 px dejaba 12 útiles y cortaba «+500». */
+.ov-calendar.is-expanded .ov-cal-day,
+.ov-cal-day {
+  aspect-ratio: auto;
+  min-height: var(--space-10);
+  padding: var(--space-1) 0;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 2px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  box-shadow: none;
+}
+.ov-cal-day.has-spend::before { inset: 2px; width: auto; border-radius: var(--radius-control); background: var(--color-data-outflow); opacity: calc(var(--day-intensity) * .2); }
+.ov-cal-day.strong::before { width: auto; opacity: .26; }
+/* Sólo con puntero fino: en el teléfono el toque dejaba el día «encendido»
+   hasta tocar otra cosa (el `is-hover` lo pone un mouseenter que el toque
+   también dispara). */
+@media (hover: hover) and (pointer: fine) {
+  .ov-cal-day.is-hover,
+  .ov-cal-day:not(.muted):hover { border: 0; background: color-mix(in srgb, var(--color-ink-primary) 5%, transparent); box-shadow: none; transform: none; }
+}
+.ov-cal-day.future:not(.selected) { background: transparent; color: var(--color-ink-muted); }
+.ov-cal-day.today, .ov-cal-day.selected { border: 0; background: transparent; box-shadow: none; }
+.ov-cal-day.muted { opacity: .3; }
+.ov-cal-day-head { justify-content: center; }
+.ov-calendar.is-expanded .ov-cal-num,
+.ov-cal-num { width: var(--space-7); height: var(--space-7); display: grid; place-items: center; border-radius: var(--radius-round); font: 600 var(--text-note) var(--font-display); transition: background var(--motion-fast) var(--ease-out), color var(--motion-fast) var(--ease-out); }
+.ov-cal-day.today .ov-cal-num { color: var(--section-ink, var(--color-accent-primary)); font-weight: 750; box-shadow: inset 0 0 0 1.5px currentColor; }
+.ov-cal-day.selected .ov-cal-num { background: var(--color-ink-primary); color: var(--color-surface-paper); box-shadow: none; }
+.ov-cal-values { width: auto; margin: 0; display: block; text-align: center; }
+.ov-cal-values > span { font: 650 var(--text-micro) var(--font-display); letter-spacing: -.01em; }
+@media (max-width: 520px) {
+  .ov-cal-weekdays span { font-size: 0; }
+  .ov-cal-weekdays span::before { content: attr(data-short); font-size: var(--text-micro); }
+}
