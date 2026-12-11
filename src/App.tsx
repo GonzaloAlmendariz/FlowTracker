@@ -111,6 +111,7 @@ import { Overview } from "./routes/OverviewRoute";
 import { SettingsView } from "./routes/SettingsView";
 import { LabDataTools } from "./routes/LabDataTools";
 import { FluidezMeter } from "./components/FluidezMeter";
+import { GlassAutoSlot } from "./components/GlassAutoSlot";
 import { VISTA_PREVIA, VISTA_PREVIA_RAMA } from "./lib/preview";
 
 
@@ -817,6 +818,7 @@ export default function App() {
     <MotionConfig reducedMotion="user" skipAnimations={!motion}>
       <Suspense fallback={<div className="lab" />}><VidrioLab theme={theme} setTheme={setTheme} /></Suspense>
       <FluidezMeter />
+      <GlassAutoSlot />
     </MotionConfig>
   );
 
@@ -1145,6 +1147,7 @@ export default function App() {
           return null;
         } : undefined} />
       <FluidezMeter />
+      <GlassAutoSlot />
       {toast && (
         <ToastNotice
           message={toast.message}

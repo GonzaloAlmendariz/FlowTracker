@@ -17,7 +17,7 @@ const OPCIONES: Record<Material, { title: string; detail: string }> = {
   },
   motor: {
     title: "Vidrio con motor",
-    detail: "Lo mismo, y la barra de abajo y los botones + llevan el vidrio con relieve y luz del motor de Prosecnur, atenuado como lo aprobaste allí."
+    detail: "Lo mismo, y TODOS los botones, chips, la barra de abajo y el + llevan el motor de vidrio: se hinchan al pasar, crecen al presionar, se estiran como gel si los arrastras y destellan al tocarlos. Es lo que abre la vista previa."
   }
 };
 
