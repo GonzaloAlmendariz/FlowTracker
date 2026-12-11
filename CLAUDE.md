@@ -35,10 +35,20 @@ design, and that refusal stays (see `docs/sync/04-publicar.md`).
     available-real, accrual-vs-cash, forecast, integrity), boundary validation, best-effort
     importer **with quarantine**. `src/sync/` LWW merge generalized over all arrays + schema
     guard. **37+ unit tests (vitest, `npm test`).**
-  - **UI (`src/`)**: 8 stable top-level routes — Inicio · Ingresos · Gastos · Cuentas · Crédito ·
-    Metas · Análisis · Ajustes. Inicio (`Tarjetas` / `Calendario`), Ingresos and Gastos (both with
-    `Recurrentes`), Cuentas, Crédito (`Resumen` / `Compromisos` / `Préstamos`), Análisis and Ajustes have canonical nested hashes and legacy
-    aliases. View-models live in `src/state/display.ts` + `src/state/views.ts`; domain sections in
+  - **UI (`src/`)**: navigation is defined in **`src/navigation.ts`** (read it, not this list,
+    when in doubt). Task-based routes since identity 3.6: **Inicio** (Resumen · Gasto · Ingreso ·
+    Calendario) · **Movimientos** (Todos · Gastos · Ingresos) · **Plan** (Este ciclo · Próximos ·
+    Fijos · Metas) · **Tarjetas** (hash `#deudas`: Tarjetas · Cuotas · Préstamos · Evolución), plus
+    **Cuentas y medios**, **Análisis**, **Categorías** and **Ajustes** (Cuenta · Moneda ·
+    Apariencia · Perfiles · Respaldo), and **Casa** (`#casa`) only with a shared profile.
+    Old type-based hashes (`#ingresos`, `#gastos`, `#credito`…) redirect via `LEGACY_REDIRECTS`.
+    **Figures**: every money total a screen shows is named in `src/data/figures.ts` (`FIGURES`
+    glossary + `moneyLens`, the one currency reading); `figures.test.ts` fails on hardcoded
+    figure labels. **Styles**: `src/styles.css` is only an ordered `@import` index of
+    `src/styles/01…10-*.css`; tests read it through `src/lib/appStyles.node.ts`.
+    **Visual regression**: `npm run qa:censo -- --base` then `npm run qa:censo` (23 routes ×
+    desk/phone/dark, fixed clock, diffs in `qa-censo/diff`). Pure store rules live in
+    `src/state/storeRules.ts`. View-models live in `src/state/display.ts` + `src/state/views.ts`; domain sections in
     `src/components/Domains.tsx` (Cuentas/Crédito/Metas), `Flows.tsx`
     (Ingresos/Gastos), `Planner.tsx` (categorías+macrogrupos); shared `TransactionList.tsx`
     with payment badges (Débito {cuenta} / Crédito {tarjeta}); viz primitives in `KpiTile.tsx`

@@ -1,0 +1,181 @@
+// Reglas puras del almacén: preguntas sobre un documento (¿esta cuenta está en
+// uso?, ¿quién depende de esta categoría?, ¿cómo se devuelve lo reservado de una
+// meta?) que no tocan estado ni persistencia. Viven aparte de `store.ts` para
+// que se puedan probar y leer sin cargar la clase del almacén.
+
+import type { Category, CategoryGroup, Movement, PaidWith, ProfileDocument, Registry, SavingsGoal } from "../data/model";
+import { validateDocumentIntegrity, validateProfileAccountHolders } from "../data/validate";
+
+
+/** Las cuentas, tarjetas, categorías y fuentes que un movimiento ya usa: al
+ *  editarlo siguen valiendo aunque estén archivadas (U1). */
+export function idsQueUsa(movement: Movement): Set<string> {
+  const ids = new Set<string>();
+  const m = movement as unknown as Record<string, unknown>;
+  for (const key of ["accountId", "cardId", "categoryId", "sourceId"]) if (typeof m[key] === "string") ids.add(m[key] as string);
+  if (movement.kind === "transfer") { ids.add(movement.from.id); ids.add(movement.to.id); }
+  if (movement.kind === "expense") for (const split of movement.splits ?? []) ids.add(split.categoryId);
+  return ids;
+}
+
+export function tombstone<T extends { id: string; updatedAt: number; deletedAt?: number }>(list: T[], id: string): T[] {
+  const t = Date.now();
+  return list.map((r) => (r.id === id ? { ...r, deletedAt: t, updatedAt: t } : r));
+}
+
+/** The medium a payer used, as the shared book can honestly hold it: a label and a
+ *  kind, never a balance. Returns undefined when the payer's book is not on this
+ *  device, because then there is no name to state. */
+export function mediumOf(
+  instrument: { method: "debit"; accountId: string; instrumentId?: string } | { method: "credit"; cardId: string; cardCurrency?: string },
+  ownerProfileId: string,
+  payerBase: ProfileDocument | null | undefined
+): PaidWith | undefined {
+  if (!payerBase) return undefined;
+  if (instrument.method === "credit") {
+    const card = payerBase.creditCards.find((candidate) => candidate.id === instrument.cardId && candidate.deletedAt == null);
+    return card ? { ownerProfileId, label: card.name, kind: "card", ref: card.id } : undefined;
+  }
+  const declared = instrument.instrumentId
+    ? payerBase.paymentInstruments.find((candidate) => candidate.id === instrument.instrumentId && candidate.deletedAt == null)
+    : undefined;
+  if (declared) return { ownerProfileId, label: declared.name, kind: declared.kind === "cash" ? "cash" : "wallet", ref: declared.id };
+  const account = payerBase.accounts.find((candidate) => candidate.id === instrument.accountId && candidate.deletedAt == null);
+  return account ? { ownerProfileId, label: account.name, kind: "account", ref: account.id } : undefined;
+}
+
+/** The one personal category a card advance can always anchor on. Named for what the
+ *  row is — money this person put up for the house — so their own book reads true even
+ *  though `isOwnSpend` keeps it out of their category totals. */
+export const HOUSEHOLD_ADVANCE_CATEGORY_ID = "para-la-casa";
+/* Su propio macrogrupo, y no un cajón suelto: lo que sale de tu bolsillo hacia
+ * la casa es una clase de gasto distinta de las tuyas, y ponerla bajo «Sin
+ * categoría» la escondía justo donde más importa mirarla. Se crean los dos a la
+ * vez porque un grupo sin categoría es el mismo defecto que se acaba de
+ * arreglar en el libro de la casa. */
+export const HOUSEHOLD_ADVANCE_GROUP_ID = "pg-casa";
+export const householdAdvanceGroup = (at: number): CategoryGroup => ({
+  id: HOUSEHOLD_ADVANCE_GROUP_ID,
+  name: "Casa",
+  colorRole: "housing",
+  emoji: "🏠",
+  sortOrder: -1,
+  updatedAt: at
+});
+export const householdAdvanceCategory = (at: number): Category => ({
+  id: HOUSEHOLD_ADVANCE_CATEGORY_ID,
+  name: "Para la casa",
+  groupId: HOUSEHOLD_ADVANCE_GROUP_ID,
+  colorRole: "other",
+  iconKey: "housing",
+  emoji: "🏠",
+  updatedAt: at
+});
+
+export function normalizeGoalOwnership(goal: SavingsGoal, profileId: string): SavingsGoal {
+  if (!goal.shared) {
+    return { ...goal, shared: undefined, ownerProfileId: undefined, participantProfileIds: undefined };
+  }
+  const participantProfileIds = [...new Set([profileId, ...(goal.participantProfileIds ?? [])].filter(Boolean))];
+  return { ...goal, shared: true, ownerProfileId: profileId, participantProfileIds };
+}
+
+export function goalBackingIntegrityError(goal: SavingsGoal, doc: ProfileDocument): string | undefined {
+  if (!goal.backingAccountId) return undefined;
+  const backingAccount = doc.accounts.find((account) => account.id === goal.backingAccountId && account.deletedAt == null && !account.archived);
+  if (!backingAccount) return "La cuenta de respaldo no existe o está archivada.";
+  if (backingAccount.currency !== goal.currency) return "La meta y su cuenta de respaldo deben usar la misma moneda.";
+  return undefined;
+}
+
+export function goalReturnPlan(doc: ProfileDocument, goalId: string, reservedMinor: number, fallbackAccountId?: string): Array<{ accountId: string; amountMinor: number }> {
+  const liveAccountIds = new Set(doc.accounts.filter((account) => account.deletedAt == null && !account.archived).map((account) => account.id));
+  const byAccount = new Map<string, number>();
+  for (const movement of doc.movements) {
+    if (movement.deletedAt != null || movement.kind !== "transfer") continue;
+    if (movement.to.kind === "savings" && movement.to.id === goalId && movement.from.kind === "account" && liveAccountIds.has(movement.from.id)) {
+      byAccount.set(movement.from.id, (byAccount.get(movement.from.id) ?? 0) + (movement.amountToMinor ?? movement.amountMinor));
+    }
+    if (movement.from.kind === "savings" && movement.from.id === goalId && movement.to.kind === "account") {
+      byAccount.set(movement.to.id, Math.max(0, (byAccount.get(movement.to.id) ?? 0) - (movement.amountToMinor ?? movement.amountMinor)));
+    }
+  }
+
+  let remaining = reservedMinor;
+  const plan: Array<{ accountId: string; amountMinor: number }> = [];
+  for (const [accountId, tracedMinor] of byAccount) {
+    if (remaining <= 0 || tracedMinor <= 0) continue;
+    const amountMinor = Math.min(tracedMinor, remaining);
+    plan.push({ accountId, amountMinor });
+    remaining -= amountMinor;
+  }
+  if (remaining > 0 && fallbackAccountId && liveAccountIds.has(fallbackAccountId)) {
+    const fallback = plan.find((item) => item.accountId === fallbackAccountId);
+    if (fallback) fallback.amountMinor += remaining;
+    else plan.push({ accountId: fallbackAccountId, amountMinor: remaining });
+    remaining = 0;
+  }
+  return remaining === 0 ? plan : [];
+}
+
+export function prepareDocument(document: ProfileDocument, profileId: string, registry: Registry): { document: ProfileDocument; error?: string } {
+  const profile = registry.profiles.find((candidate) => candidate.id === profileId);
+  const sharedMembers = profile?.kind === "shared" ? [...new Set(profile.linkedProfileIds ?? [])] : [];
+  const normalized: ProfileDocument = {
+    ...document,
+    profileId,
+    accounts: document.accounts.map((account) => ({
+      ...account,
+      holderProfileIds: profile?.kind === "shared"
+        ? [...new Set(account.holderProfileIds?.length ? account.holderProfileIds : sharedMembers)]
+        : undefined
+    })),
+    savingsGoals: document.savingsGoals.map((goal) => normalizeGoalOwnership(goal, profileId))
+  };
+  const validation = validateDocumentIntegrity(normalized);
+  if (!validation.ok) return { document: normalized, error: validation.errors[0] };
+  const holderValidation = validateProfileAccountHolders(normalized, registry);
+  if (!holderValidation.ok) return { document: normalized, error: holderValidation.errors[0] };
+  return { document: normalized };
+}
+
+export function accountInUse(doc: ProfileDocument, accountId: string): boolean {
+  return doc.movements.some((m) => {
+    if (m.deletedAt != null) return false;
+    if (m.kind === "income") return m.accountId === accountId;
+    if (m.kind === "expense") return m.accountId === accountId;
+    return (m.from.kind === "account" && m.from.id === accountId) || (m.to.kind === "account" && m.to.id === accountId);
+  });
+}
+
+/* Quién sigue usando una cuenta, tarjeta o categoría, además de los
+ * movimientos: los gastos e ingresos fijos, las metas y las reglas
+ * automáticas. Retirar algo que ellos usan dejaba el documento inválido
+ * (`validateDocumentIntegrity` lo rechaza) y con eso la sincronización y la
+ * restauración quedaban bloqueadas. Devuelve la frase que lo explica, o nada. */
+export function dependientesVivos(doc: ProfileDocument, que: { account?: string; card?: string; category?: string }): string | undefined {
+  const reglas = doc.recurringRules.filter((r) => r.deletedAt == null && (
+    (que.account != null && r.accountId === que.account)
+    || (que.card != null && r.paymentMethod === "credit" && r.cardId === que.card)
+    || (que.category != null && r.type !== "income" && r.categoryId === que.category)
+  ));
+  const metas = que.account == null ? [] : doc.savingsGoals.filter((g) => g.deletedAt == null && !g.archived && g.backingAccountId === que.account);
+  const automaticas = que.category == null ? [] : (doc.categoryRules ?? []).filter((r) => r.deletedAt == null && r.categoryId === que.category);
+  const partes = [
+    ...reglas.map((r) => `el fijo «${r.label}»`),
+    ...metas.map((g) => `la meta «${g.name}»`),
+    ...automaticas.map((r) => `la regla automática «${r.match}»`)
+  ];
+  if (!partes.length) return undefined;
+  const lista = partes.length > 3 ? `${partes.slice(0, 3).join(", ")} y ${partes.length - 3} más` : partes.join(", ");
+  return `Todavía lo usa ${lista}: cámbialos o bórralos primero.`;
+}
+
+export function categoryInUse(doc: ProfileDocument, categoryId: string): boolean {
+  return doc.movements.some((m) => {
+    if (m.deletedAt != null) return false;
+    if (m.kind === "income") return m.categoryId === categoryId;
+    if (m.kind === "expense") return m.categoryId === categoryId || (m.splits?.some((s) => s.categoryId === categoryId) ?? false);
+    return false;
+  });
+}
