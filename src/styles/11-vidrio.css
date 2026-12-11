@@ -447,7 +447,7 @@
 :root[data-material] :is(.detail-sheet, .movement-dialog, .avatar-dialog, .nav-drawer, .dialog, .sheet) { border-radius: var(--radius-overlay); }
 :root[data-material] .toast {
   border-color: var(--glass-edge);
-  border-radius: var(--radius-round);
+  border-radius: 24px;
   background: var(--glass-thick);
   color: var(--color-ink-primary);
   box-shadow: var(--glass-sheen), var(--glass-drop-high);
