@@ -762,6 +762,10 @@
     background: radial-gradient(70% 50% at 50% 40%, rgb(255 255 255 / 0.06), transparent 70%), var(--color-surface-ice);
   }
 }
+/* Las flechas del mazo llevan motor (Gonzalo, 2026-12-11: «no se ven los
+   bordes glassy de este tipo de botones»). Al pasar, la flecha no cambia a
+   azul ni se mueve: la respuesta es el vidrio. */
+:root[data-material] .carousel-arrow:hover:not(:disabled) { color: var(--color-ink-primary); transform: none; }
 /* El índice del mazo (CardCarousel): sólo con vidrio y en escritorio. */
 .carousel-index { display: none; }
 @media (min-width: 901px) {

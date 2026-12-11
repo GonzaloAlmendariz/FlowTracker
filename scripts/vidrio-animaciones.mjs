@@ -21,7 +21,7 @@ const VARIANTES = {
   dark: { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, colorScheme: "dark" }
 };
 /* Un botón de cada tipo; el primero visible y entero en pantalla. */
-const TIPOS = [".month-step", ".month-label", ".button-primary, .pill-button.primary", ".button-secondary", ".pill-button:not(.primary)", ".chip", ".scope-chip", ".icon-button", ".select-button", ".floating-add", ".sidebar-add", ".bottom-nav.touch-nav"];
+const TIPOS = [".month-step", ".month-label", ".button-primary, .pill-button.primary", ".button-secondary", ".pill-button:not(.primary)", ".chip", ".scope-chip", ".icon-button", ".select-button", ".carousel-arrow", ".plan-step", ".floating-add", ".sidebar-add", ".bottom-nav.touch-nav"];
 const FRAMES = [
   ["reposo", async () => {}],
   ["pasa 120", async (p, b) => { await p.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await p.waitForTimeout(120); }],
