@@ -439,8 +439,10 @@
   backdrop-filter: var(--glass-blur);
 }
 /* El aro claro de 1 px sobre el grafito se leía como un borde gastado
-   (Gonzalo, 2026-12-11, captura del «+»): el disco va sin aro. */
-:root[data-material] .floating-add { border-color: transparent; }
+   (Gonzalo, 2026-12-11, captura del «+»): el disco va sin borde. Con motor
+   importa el ANCHO, no el color: el vidrio deja ese píxel del borde como un
+   anillo gris aunque el borde sea transparente. */
+:root[data-material] :is(.floating-add, .sidebar-add)[class] { border-width: 0; }
 
 /* El «+» del teléfono va AL LADO de la barra, no encima (como la barra de
    iOS 26 con su botón aparte). Flotando sobre el contenido tapaba botones
