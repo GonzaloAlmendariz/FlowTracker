@@ -47,7 +47,11 @@ design, and that refusal stays (see `docs/sync/04-publicar.md`).
     figure labels. **Styles**: `src/styles.css` is only an ordered `@import` index of
     `src/styles/01…10-*.css`; tests read it through `src/lib/appStyles.node.ts`.
     **Visual regression**: `npm run qa:censo -- --base` then `npm run qa:censo` (23 routes ×
-    desk/phone/dark, fixed clock, diffs in `qa-censo/diff`). Pure store rules live in
+    desk/phone/dark, fixed clock, diffs in `qa-censo/diff`). **Glass lab** (plan 2027, phase 2a):
+    `#lab/vidrio` sets a per-device `data-material` on `<html>` (`actual` · `vidrio` · `motor`,
+    `src/lib/material.ts`); every glass rule lives in `src/styles/11-vidrio.css` under
+    `:root[data-material]`, so `actual` is the published app unchanged. `motor` adds the vendored
+    MIT engine (`src/vendor/liquid-glass/`, lazy) through `GlassSlot`. Pure store rules live in
     `src/state/storeRules.ts`. View-models live in `src/state/display.ts` + `src/state/views.ts`; domain sections in
     `src/components/Domains.tsx` (Cuentas/Crédito/Metas), `Flows.tsx`
     (Ingresos/Gastos), `Planner.tsx` (categorías+macrogrupos); shared `TransactionList.tsx`

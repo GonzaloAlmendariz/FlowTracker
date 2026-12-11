@@ -1,0 +1,242 @@
+/* ── Laboratorio de vidrio (plan 2027, fase 2a) ─────────────────────────────
+ *
+ * TODO este archivo cuelga de `:root[data-material]`, que sólo existe cuando
+ * este aparato eligió «vidrio» o «motor» en #lab/vidrio (src/lib/material.ts).
+ * Con el material «actual» no aplica ni una regla: la app publicada no cambia.
+ *
+ * Lo aprendido en Prosecnur manda en las dos mitades:
+ *   1. Vidrio sólo en lo que FLOTA (riel, barras, cabecera, pestañas, hojas,
+ *      menú, paleta, botón +, avisos). Nunca detrás de una cifra.
+ *   2. Lo plano se integra en la misma pasada: allá el vidrio quedó como un
+ *      20 % de la interfaz pegado encima y «no pegó». Aquí los paneles pierden
+ *      el borde duro, se funden con un lienzo con tono y comparten la misma luz
+ *      (un filo claro arriba, una sombra larga y suave abajo).
+ * Sobrio: tintes de la propia paleta (oliva, azul gris, salvia), nada de
+ * arcoíris ni reflejos exagerados.
+ *
+ * Esto es un LABORATORIO: los valores viven aquí hasta que Gonzalo apruebe un
+ * material y la identidad 5.0 los vuelva tokens (fase 2b, create-app-identity).
+ */
+
+:root[data-material] {
+  /* El vidrio: relleno translúcido del papel, desenfoque con saturación (lo de
+     atrás se ve como color, no como forma), un filo de luz y una sombra larga. */
+  --vidrio-fill: color-mix(in srgb, var(--color-surface-paper) 52%, transparent);
+  --vidrio-fill-strong: color-mix(in srgb, var(--color-surface-paper) 84%, transparent);
+  --vidrio-blur: blur(22px) saturate(1.7);
+  --vidrio-blur-strong: blur(30px) saturate(1.5);
+  --vidrio-edge: color-mix(in srgb, white 62%, transparent);
+  --vidrio-sheen: inset 0 1px 0 color-mix(in srgb, white 80%, transparent), inset 0 -1px 0 color-mix(in srgb, var(--color-ink-primary) 4%, transparent);
+  --vidrio-drop: 0 18px 40px -14px color-mix(in srgb, #3E4A2C 34%, transparent), 0 2px 6px color-mix(in srgb, #3E4A2C 7%, transparent);
+  /* Lo plano integrado: casi opaco (las cifras se leen igual), sin borde gris,
+     con la misma luz que el vidrio pero más baja. */
+  --plano-fill: color-mix(in srgb, var(--color-surface-paper) 90%, transparent);
+  --plano-edge: color-mix(in srgb, white 70%, transparent);
+  --plano-shadow: inset 0 1px 0 color-mix(in srgb, white 70%, transparent), 0 10px 30px -16px color-mix(in srgb, #3E4A2C 26%, transparent), 0 1px 2px color-mix(in srgb, #3E4A2C 5%, transparent);
+  /* El lienzo con tono: tres manchas muy suaves de la paleta que se funden con
+     el papel. Le dan al vidrio algo que dejar ver al pasar por encima. */
+  --vidrio-lienzo:
+    radial-gradient(90vw 65lvh at 0% -10%, color-mix(in srgb, var(--color-accent-olive) 24%, transparent), transparent 72%),
+    radial-gradient(80vw 60lvh at 100% 22%, color-mix(in srgb, #839BA4 28%, transparent), transparent 72%),
+    radial-gradient(100vw 75lvh at 40% 108%, color-mix(in srgb, #9DAA7C 22%, transparent), transparent 72%);
+}
+
+:root[data-material][data-theme="dark"] {
+  --vidrio-fill: color-mix(in srgb, var(--color-surface-raised) 58%, transparent);
+  --vidrio-fill-strong: color-mix(in srgb, var(--color-surface-raised) 86%, transparent);
+  --vidrio-edge: color-mix(in srgb, white 11%, transparent);
+  --vidrio-sheen: inset 0 1px 0 color-mix(in srgb, white 9%, transparent), inset 0 -1px 0 color-mix(in srgb, black 20%, transparent);
+  --vidrio-drop: 0 18px 44px -12px color-mix(in srgb, black 60%, transparent), 0 2px 6px color-mix(in srgb, black 25%, transparent);
+  --plano-fill: color-mix(in srgb, var(--color-surface-paper) 88%, transparent);
+  --plano-edge: color-mix(in srgb, white 6%, transparent);
+  --plano-shadow: inset 0 1px 0 color-mix(in srgb, white 5%, transparent), 0 12px 32px -16px color-mix(in srgb, black 55%, transparent);
+  --vidrio-lienzo:
+    radial-gradient(90vw 65lvh at 0% -10%, color-mix(in srgb, var(--color-accent-olive) 24%, transparent), transparent 72%),
+    radial-gradient(80vw 60lvh at 100% 22%, color-mix(in srgb, #839BA4 16%, transparent), transparent 72%),
+    radial-gradient(100vw 75lvh at 40% 108%, color-mix(in srgb, #5E6B47 20%, transparent), transparent 72%);
+}
+
+/* ---- 1. El lienzo ------------------------------------------------------- */
+:root[data-material] body {
+  background: var(--vidrio-lienzo), var(--color-surface-canvas);
+  background-attachment: fixed;
+}
+
+/* ---- 2. Lo plano, integrado --------------------------------------------- */
+:root[data-material] :is(
+  .domain-panel, .summary-stats, .house-card, .kpi-tile, .task-block,
+  .goal-summary-item, .paper-section, .shared-credit-line, .credit-currency-lane
+) {
+  border-color: var(--plano-edge);
+  background-color: var(--plano-fill);
+  box-shadow: var(--plano-shadow);
+}
+/* Las tarjetas DENTRO de un panel no repiten la sombra: se apilaban dos luces. */
+:root[data-material] :is(.domain-panel, .paper-section, .summary-stats) :is(.house-card, .kpi-tile, .task-block, .goal-summary-item) {
+  box-shadow: none;
+  background-color: color-mix(in srgb, var(--color-surface-paper) 70%, transparent);
+}
+:root[data-material] :is(.button-secondary, .trend-range) {
+  border-color: color-mix(in srgb, var(--color-ink-primary) 10%, transparent);
+  background-color: color-mix(in srgb, var(--color-surface-paper) 72%, transparent);
+}
+
+/* ---- 3. El vidrio: lo que flota ----------------------------------------- */
+/* Receta común. El riel conserva su oliva (identidad), hecho vidrio teñido. */
+:root[data-material] :is(
+  .bottom-nav.touch-nav, .topbar, .compact-subtabs, .toast, .cmdk-content
+) {
+  border-color: var(--vidrio-edge);
+  background: var(--vidrio-fill);
+  box-shadow: var(--vidrio-sheen), var(--vidrio-drop);
+  -webkit-backdrop-filter: var(--vidrio-blur);
+  backdrop-filter: var(--vidrio-blur);
+}
+
+/* La cabecera y las pestañas del teléfono son franjas de borde a borde: una
+   sombra larga ahí se lee como una banda gris. Sólo el filo. */
+:root[data-material] :is(.topbar, .compact-subtabs):not(.kit-toolbar-preview) {
+  border-color: transparent;
+  border-bottom-color: var(--vidrio-edge);
+  box-shadow: var(--vidrio-sheen), 0 1px 0 color-mix(in srgb, var(--color-ink-primary) 5%, transparent);
+}
+
+/* Las hojas y diálogos llevan mucho texto: vidrio más firme. */
+:root[data-material] :is(.detail-sheet, .movement-dialog, .avatar-dialog, .nav-drawer) {
+  border-color: var(--vidrio-edge);
+  background: var(--vidrio-fill-strong);
+  box-shadow: var(--vidrio-sheen), var(--shadow-high);
+  -webkit-backdrop-filter: var(--vidrio-blur-strong);
+  backdrop-filter: var(--vidrio-blur-strong);
+}
+:root[data-material] :is(.nav-drawer-scrim, .dialog-backdrop, .cmdk-overlay) {
+  -webkit-backdrop-filter: blur(6px) saturate(1.2);
+  backdrop-filter: blur(6px) saturate(1.2);
+}
+
+/* El riel: oliva teñido y translúcido, con el mismo filo de luz. */
+:root[data-material] .sidebar.desktop-rail {
+  border-color: color-mix(in srgb, white 16%, transparent);
+  background:
+    linear-gradient(180deg, color-mix(in srgb, white 10%, transparent), transparent 38%),
+    linear-gradient(180deg, color-mix(in srgb, var(--color-rail-top) 84%, transparent), color-mix(in srgb, var(--color-rail-bottom) 90%, transparent));
+  box-shadow: inset 0 1px 0 color-mix(in srgb, white 22%, transparent), inset 0 0 0 1px color-mix(in srgb, white 4%, transparent), var(--vidrio-drop);
+  -webkit-backdrop-filter: var(--vidrio-blur);
+  backdrop-filter: var(--vidrio-blur);
+}
+
+/* El botón +: el único color de acción, como una gota de vidrio teñido. */
+:root[data-material] :is(.floating-add, .sidebar-add) {
+  background:
+    linear-gradient(180deg, color-mix(in srgb, white 24%, transparent), transparent 55%),
+    color-mix(in srgb, var(--primary-solid) 88%, transparent);
+  border: 1px solid color-mix(in srgb, white 30%, transparent);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, white 45%, transparent), inset 0 -2px 6px color-mix(in srgb, black 10%, transparent), var(--vidrio-drop);
+  -webkit-backdrop-filter: var(--vidrio-blur);
+  backdrop-filter: var(--vidrio-blur);
+}
+
+/* El activo de la barra de abajo: una píldora clara sobre el vidrio. */
+:root[data-material] .bottom-nav.touch-nav a.current .touch-nav-indicator {
+  background: color-mix(in srgb, white 58%, transparent);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, white 80%, transparent), 0 1px 3px color-mix(in srgb, #3E4A2C 14%, transparent);
+}
+:root[data-material][data-theme="dark"] .bottom-nav.touch-nav a.current .touch-nav-indicator {
+  background: color-mix(in srgb, white 12%, transparent);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, white 14%, transparent);
+}
+
+/* Con el motor, el vidrio lo pinta su lienzo WebGL en el color de fondo del
+   control: aquí sólo se le da un fondo SÓLIDO que pueda leer (el motor no lee
+   degradados) y se deja el resto al motor. */
+:root[data-material="motor"] :is(.floating-add, .sidebar-add)[data-glass-host] { background: var(--primary-solid); }
+:root[data-material="motor"] .bottom-nav.touch-nav[data-glass-host] { background: var(--color-surface-paper); }
+
+/* «Reducir transparencia» del sistema y colores forzados: vidrio sólido. */
+@media (prefers-reduced-transparency: reduce) {
+  :root[data-material] { --vidrio-fill: var(--color-surface-paper); --vidrio-fill-strong: var(--color-surface-paper); }
+  :root[data-material] body { background: var(--color-surface-canvas); }
+}
+@media (forced-colors: active) {
+  :root[data-material] * { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+}
+
+/* ---- 4. El medidor y la página del laboratorio -------------------------- */
+.fluidez-meter {
+  position: fixed;
+  z-index: var(--kit-layer-toast);
+  top: max(var(--space-2), env(safe-area-inset-top));
+  right: max(var(--space-2), env(safe-area-inset-right));
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-1) var(--space-1) var(--space-3);
+  border-radius: var(--radius-round);
+  background: color-mix(in srgb, #1F271F 86%, transparent);
+  color: #F2F3EC;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  pointer-events: auto;
+}
+.fluidez-meter strong { font-size: 13px; }
+.fluidez-meter[data-tone="good"] strong { color: #B5D08A; }
+.fluidez-meter[data-tone="fair"] strong { color: #E8C877; }
+.fluidez-meter[data-tone="bad"] strong { color: #F0A08C; }
+.fluidez-meter button { border: 0; background: transparent; color: inherit; width: 28px; height: 28px; border-radius: 50%; cursor: pointer; font-size: 16px; }
+
+.vidrio-lab {
+  max-width: 1240px;
+  margin: 0 auto;
+  padding: max(var(--space-6), env(safe-area-inset-top)) var(--space-5) var(--space-10);
+  display: grid;
+  gap: var(--space-5);
+  color: var(--color-ink-primary);
+}
+.vidrio-lab-head h1 { margin: var(--space-1) 0 var(--space-2); font-size: var(--text-display); line-height: 1.15; }
+.vidrio-lab-head p { margin: 0; max-width: 60ch; color: var(--color-ink-muted); }
+.vidrio-lab-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: var(--space-3); }
+.vidrio-lab-option {
+  display: grid;
+  gap: var(--space-1);
+  align-content: start;
+  text-align: left;
+  padding: var(--space-4);
+  border: 1px solid var(--color-line-subtle);
+  border-radius: 16px;
+  background: var(--color-surface-paper);
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.vidrio-lab-option[aria-checked="true"] { border-color: var(--color-accent-olive); box-shadow: inset 0 0 0 1px var(--color-accent-olive); }
+.vidrio-lab-option small { color: var(--color-ink-muted); line-height: 1.45; }
+.vidrio-lab-swatch { width: 100%; height: 56px; margin-bottom: var(--space-2); border-radius: 12px; background: var(--color-surface-canvas); border: 1px solid var(--color-line-subtle); }
+.vidrio-lab-swatch:is([data-swatch="vidrio"], [data-swatch="motor"]) {
+  border-color: color-mix(in srgb, white 60%, transparent);
+  background:
+    linear-gradient(180deg, color-mix(in srgb, white 55%, transparent), color-mix(in srgb, white 25%, transparent)),
+    radial-gradient(120% 140% at 0% 0%, color-mix(in srgb, var(--color-accent-olive) 40%, transparent), transparent 60%),
+    radial-gradient(120% 140% at 100% 100%, color-mix(in srgb, #839BA4 45%, transparent), transparent 60%),
+    var(--color-surface-canvas);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, white 80%, transparent);
+}
+.vidrio-lab-swatch[data-swatch="motor"] { box-shadow: inset 0 1px 0 color-mix(in srgb, white 90%, transparent), inset 0 0 0 3px color-mix(in srgb, white 30%, transparent), inset 0 -8px 14px color-mix(in srgb, #3E4A2C 14%, transparent); }
+.vidrio-lab-controls { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3) var(--space-5); }
+.vidrio-lab-segment { display: inline-flex; padding: 3px; border-radius: var(--radius-round); background: var(--color-surface-sunken); border: 1px solid var(--color-line-subtle); }
+.vidrio-lab-segment button { min-height: 36px; padding: 0 var(--space-4); border: 0; border-radius: var(--radius-round); background: transparent; color: var(--color-ink-muted); font: inherit; cursor: pointer; }
+.vidrio-lab-segment button[aria-pressed="true"] { background: var(--color-surface-paper); color: var(--color-ink-primary); box-shadow: var(--shadow-low); }
+.vidrio-lab-check { display: inline-flex; align-items: center; gap: var(--space-2); min-height: 44px; cursor: pointer; }
+.vidrio-lab-check input { width: 18px; height: 18px; accent-color: var(--color-accent-olive); }
+.vidrio-lab-go { margin-left: auto; min-height: 44px; display: inline-flex; align-items: center; padding: 0 var(--space-5); text-decoration: none; }
+.vidrio-lab-facts { margin: 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: var(--space-2); font-size: var(--text-foot); color: var(--color-ink-muted); }
+.vidrio-lab-facts li { padding: var(--space-1) var(--space-3); border-radius: var(--radius-round); background: var(--color-surface-sunken); }
+.vidrio-lab-facts li[data-ok="false"] { color: var(--color-data-outflow-ink); }
+.vidrio-lab-look h2, .vidrio-lab-compare h2 { margin: 0 0 var(--space-2); font-size: var(--text-section); }
+.vidrio-lab-look ol { margin: 0; padding-left: 1.3em; display: grid; gap: var(--space-1); color: var(--color-ink-muted); max-width: 70ch; }
+.vidrio-lab-compare > div { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--space-4); }
+.vidrio-lab-compare figure { margin: 0; display: grid; gap: var(--space-2); justify-items: center; }
+.vidrio-lab-compare iframe { width: 390px; max-width: 100%; height: 780px; border: 0; border-radius: 28px; box-shadow: 0 0 0 1px var(--color-line-subtle), var(--shadow-medium); background: var(--color-surface-canvas); }
+.vidrio-lab-compare figcaption { font-weight: 600; }
+@media (max-width: 760px) {
+  .vidrio-lab-go { margin-left: 0; width: 100%; justify-content: center; }
+}

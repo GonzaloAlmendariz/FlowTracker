@@ -5,12 +5,17 @@ import "./styles.css";
 import { hydrateFromDexie } from "./data/dexie";
 import { captureResetToken } from "./account/session";
 import { cargarRaiz } from "./bootRoot";
+import { bootMaterial } from "./lib/material";
 
 /* LO PRIMERO, antes de cualquier espera: el enlace del correo apunta a
    `#cuenta/nueva-clave/<código>`, que no es una ruta de la app. Si se recoge
    después de un `await`, el enrutador ya normalizó el hash a su destino por
    defecto y el código se perdió sin decir nada. */
 captureResetToken();
+
+/* El material del laboratorio de vidrio se pone en <html> antes de pintar,
+   para que la primera vista ya salga con el que eligió este aparato. */
+bootMaterial();
 
 /* Tras publicar una versión nueva, una página que seguía abierta pide los
    trozos de la vieja (sus nombres llevan el hash) y ya no existen: «No se pudo
