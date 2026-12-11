@@ -272,13 +272,14 @@ export function MobileTabBar({ items, preview = false }: MobileTabBarProps) {
     };
   }, [preview]);
 
-  const material = useMaterial();
   const activeIndex = items.findIndex((item) => item.current);
   return (
-    <nav {...glassHost(preview ? "actual" : material)} className={`bottom-nav touch-nav ${preview ? "kit-touch-bar-preview" : ""}`.trim()} aria-label={preview ? "Espécimen de la barra táctil" : "Navegación del teléfono"}
+    <nav className={`bottom-nav touch-nav ${preview ? "kit-touch-bar-preview" : ""}`.trim()} aria-label={preview ? "Espécimen de la barra táctil" : "Navegación del teléfono"}
       onFocus={preview ? undefined : () => { document.documentElement.dataset.chrome = "shown"; }}
       data-active={activeIndex < 0 ? "none" : undefined} style={{ "--nav-index": Math.max(activeIndex, 0) } as CSSProperties}>
-      {!preview && <GlassSlot swell={false} />}
+      {/* Sin motor: el motor pinta vidrio teñido y OPACO, y la barra debe dejar
+          ver lo que pasa debajo (Gonzalo, 2026-12-11: «no se ve glassy ni
+          bien, no está bien medida la translucidez»). Es vidrio CSS. */}
       {items.map((item) => {
         const Icon = item.icon;
         return (
