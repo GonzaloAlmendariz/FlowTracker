@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { readAppStyles } from "../../lib/appStyles.node";
 
 /* El borde de la pantalla, en la app añadida a la pantalla de inicio.
  *
@@ -16,7 +17,7 @@ import { resolve } from "node:path";
  * mismo con el arreglo y sin él. La única prueba posible es que la regla esté
  * escrita. */
 describe("lo que toca un borde reserva su franja", () => {
-  const css = readFileSync(resolve(__dirname, "../../styles.css"), "utf8");
+  const css = readAppStyles(resolve(__dirname, "../../styles.css"));
   const html = readFileSync(resolve(__dirname, "../../../index.html"), "utf8");
   const manifest = JSON.parse(readFileSync(resolve(__dirname, "../../../public/manifest.webmanifest"), "utf8"));
 

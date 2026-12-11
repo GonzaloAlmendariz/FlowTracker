@@ -1,0 +1,813 @@
+/* ============================================================================
+   BARRA DE MENU — rail composition pass
+   Grouping, a connected sub-nav, a single-line primary action and one coherent
+   identity cluster. Routes, order and hashes are untouched.
+   ============================================================================ */
+
+/* Brand: the monogram leads, the wordmark sits on one optical baseline. */
+.sidebar .brand-lockup { gap: var(--space-3); padding: 0 0 var(--space-2); align-items: center; }
+.sidebar .brand-lockup span { gap: 0; letter-spacing: .06em; }
+.sidebar .brand-lockup span strong { color: var(--color-rail-ink); font-weight: 700; }
+.sidebar .brand-lockup span strong:last-child { color: var(--color-rail-ink-muted); font-weight: 500; }
+
+/* The collapse control is a real affordance, not a ghost glyph. */
+.sidebar .rail-toggle {
+  opacity: .55;
+  border-radius: var(--radius-control);
+  color: var(--color-rail-ink-muted);
+}
+.sidebar .rail-toggle:focus-visible { opacity: 1; }
+@media (hover: hover) and (pointer: fine) {
+  .sidebar:hover .rail-toggle { opacity: 1; }
+}
+@media (hover: hover) and (pointer: fine) {
+  .sidebar .rail-toggle:hover {
+  color: var(--color-rail-ink);
+  background: color-mix(in srgb, var(--color-rail-ink) 12%, transparent);
+}
+}
+
+/* Group labels give the rail vertical structure and absorb its dead middle. */
+.nav-group-label {
+  margin: var(--space-5) 0 var(--space-2);
+  padding-inline: var(--space-3);
+  color: color-mix(in srgb, var(--color-rail-ink-muted) 78%, transparent);
+  font: 600 var(--text-micro) var(--font-display);
+  letter-spacing: .14em;
+  text-transform: uppercase;
+}
+.sidebar-primary-nav > .nav-group-label:first-child { margin-top: var(--space-3); }
+
+/* Sub-nav hierarchy is carried by INDENT AND SHADING ONLY — the ratified house
+   rule forbids an inline border, a connector or an active marker on this rail.
+   Depth therefore comes from the indent step plus a decisively stronger wash on
+   the active child, never from a drawn line. */
+.sidebar .nav-subtabs {
+  margin: var(--space-1) 0 var(--space-2) var(--space-5);
+  padding-left: 0;
+  border-left: 0;
+  gap: 1px;
+  min-width: 0;
+}
+.sidebar .nav-subtab {
+  min-width: 0;
+  padding-inline: var(--space-2);
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0;
+}
+.sidebar .nav-subtab > svg { display: none; }
+.sidebar .nav-subtab > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sidebar nav a { grid-template-columns: var(--kit-icon-md) minmax(0, 1fr); }
+.sidebar nav a > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sidebar .nav-subtab.current {
+  background: color-mix(in srgb, var(--color-rail-ink) 20%, transparent);
+  color: var(--color-rail-ink);
+  font-weight: 650;
+}
+
+/* Primary action: one line, always. Two-line wrapping was the rail's loudest
+   amateur signal at 208px. */
+/* The rail is 208px; at --space-2 padding the label wrapped or truncated. The
+   action keeps its full 36px height, so the hit target is unaffected. */
+.sidebar .add-command {
+  padding-inline: var(--space-1);
+  min-width: 0;
+  gap: var(--space-1);
+  font-size: var(--text-foot);
+  letter-spacing: -.005em;
+  white-space: nowrap;
+}
+.sidebar .add-command span { overflow: hidden; text-overflow: ellipsis; }
+
+/* Identity cluster: avatar and space on one reading line, utilities on the right. */
+.sidebar .sidebar-foot { gap: var(--space-4); padding: var(--space-5) var(--space-1) var(--space-1); }
+.sidebar .sidebar-profile {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+/* The switcher is avatar-only by design (the space name stays hidden), so it keeps
+   its intrinsic size and the utilities close the row on the right. */
+.sidebar .sidebar-profile-switcher {
+  order: -1;
+  flex: none;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-2) var(--space-1) var(--space-1);
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  background: transparent;
+  cursor: pointer;
+  transition: background var(--motion-fast) var(--ease-standard);
+}
+@media (hover: hover) and (pointer: fine) {
+  .sidebar .sidebar-profile-switcher:hover { background: color-mix(in srgb, var(--color-rail-ink) 10%, transparent); }
+}
+.sidebar .avatar {
+  width: var(--space-7);
+  height: var(--space-7);
+  border-color: transparent;
+  background: var(--color-accent-citron);
+  color: var(--on-dark);
+}
+.sidebar .sidebar-profile-name { text-align: left; }
+.sidebar .sidebar-profile-name span { font-size: var(--text-micro); letter-spacing: .1em; }
+.sidebar .sidebar-profile-name strong { font-size: var(--text-foot); }
+.sidebar :is(.sidebar-utility-action, .sidebar-settings-nav a) {
+  flex: none;
+  width: var(--space-8);
+  height: var(--space-8);
+  min-height: 0;
+  border-color: transparent;
+  background: transparent;
+}
+.sidebar .sidebar-settings-nav { flex: none; }
+.sidebar .sidebar-utility-action { margin-left: auto; }
+.sidebar .sidebar-settings-nav a { padding: 0; grid-template-columns: minmax(0, 1fr); place-items: center; }
+.sidebar .sidebar-settings-nav a > span { display: none; }
+
+/* Collapsed rail: a group label cannot set the width of a 64px icon bar, so the
+   grouping degrades to the hairline it represents. */
+.app-shell.rail-collapsed .nav-group-label {
+  width: var(--space-6);
+  height: 1px;
+  margin: var(--space-4) auto var(--space-3);
+  padding: 0;
+  overflow: hidden;
+  font-size: 0;
+  line-height: 0;
+  background: color-mix(in srgb, var(--color-rail-ink) 22%, transparent);
+}
+.app-shell.rail-collapsed .sidebar-primary-nav > .nav-group-label:first-child { margin-top: var(--space-2); }
+.app-shell.rail-collapsed .sidebar .add-command { padding-inline: 0; }
+/* Collapsed, the identity cluster stacks: the flex row that works at 208px cannot
+   fit three targets in a 64px bar. */
+.app-shell.rail-collapsed .sidebar .sidebar-profile {
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: var(--space-2);
+}
+.app-shell.rail-collapsed .sidebar .sidebar-utility-action { margin-left: 0; }
+.app-shell.rail-collapsed .sidebar .sidebar-profile-switcher { padding: 0; }
+
+/* The identity row must stay inside the 208px rail: avatar plus two 32px utilities
+   with hairline gaps. At 40px the row overflowed its own container. */
+.sidebar :is(.sidebar-utility-action, .sidebar-settings-nav a) {
+  width: var(--space-7);
+  height: var(--space-7);
+  min-height: 0;
+  padding: 0;
+  grid-template-columns: minmax(0, 1fr);
+  place-items: center;
+}
+.sidebar .sidebar-settings-nav a > span { display: none; }
+.sidebar .sidebar-profile-switcher { padding: var(--space-1); }
+
+/* One step less inline padding on the rail: it buys the primary action the width
+   its label needs and gives every route label more room, without moving the
+   governed 208px rail width or the content offset. */
+.sidebar { padding-inline: var(--space-3); }
+
+/* Inicio band 3: the ledger and the plan are one row, so they end on one baseline
+   instead of leaving the shorter panel floating above dead canvas. */
+/* The band-2 wrappers stretch to the row, but their panels were still sized by
+   content — which is why the route reported a full grid and still showed bare
+   canvas under both panels. The panels fill their wrapper. Safe now that the row
+   floors at min-content: the wrapper can never be shorter than the panel it holds,
+   so this cannot clip at the 641px window the way a bare 1fr did. */
+.overview-grid.route-grid > .overview-main,
+.overview-grid.route-grid > .analysis-stack { align-self: stretch; }
+.overview-grid.route-grid > .overview-main { display: flex; flex-direction: column; }
+.overview-grid.route-grid > .overview-main > .recent-section { flex: 1 0 auto; }
+.overview-grid.route-grid > .analysis-stack { grid-auto-rows: minmax(min-content, 1fr); }
+.overview-grid.route-grid > .analysis-stack > .budget-pulse { align-self: stretch; }
+
+/* Settings and the calendar were the two worst offenders (29% and 63% of the
+   canvas used). Their content is genuinely short, so the section grows and its
+   rows breathe into the space instead of a panel stretching around a void. */
+.settings-grid { align-items: stretch; }
+.settings-main > .paper-section:last-child { flex: 1 1 auto; display: flex; flex-direction: column; }
+/* The PANEL fills the window; a settings ROW keeps its natural height. Stretching the
+   last child indiscriminately inflated single rows to 472px and left their content
+   floating in the middle of nothing. */
+.settings-main > .paper-section:last-child > :last-child:not(.setting-row):not(form) { flex: 1 1 auto; }
+.settings-main .setting-row { align-content: center; }
+
+.home-calendar-view { min-height: 100%; display: flex; flex-direction: column; gap: var(--grid-gutter-y); }
+.home-calendar-view > .financial-calendar-instrument { flex: 1 0 auto; }
+/* .home-view is the tabpanel wrapper: it must itself fill and be a flex column,
+   otherwise min-height:100% on its child resolves against an auto-height parent
+   and the calendar never grows. */
+.home-view { height: 100%; min-height: 100%; display: flex; flex-direction: column; }
+.home-view > .home-calendar-view,
+.home-view > .overview-grid { flex: 1 0 auto; }
+.home-view > .overview-grid.route-grid { min-height: 100%; }
+/* Two bands: the carousel keeps its intrinsic height, the ledger/plan row takes
+   the rest of the canvas. */
+/* Row 2 takes the remaining canvas but never drops below its own content: a bare
+   1fr squashed the ledger to 98px at the 641px window and clipped it. */
+.home-view > .overview-grid.route-grid { align-content: stretch; grid-template-rows: min-content minmax(min-content, 1fr); }
+.home-view > .overview-grid.route-grid > .overview-main,
+.home-view > .overview-grid.route-grid > .analysis-stack { align-self: stretch; }
+
+
+/* Metas owns its canvas like every other route: its panel is a direct child of
+   .domain-view rather than of a .domain-cols region, so it needs the growth rule
+   stated for that position. */
+.domain-view > .domain-panel:last-child,
+.domain-view > .savings-panel { flex: 1 0 auto; }
+
+/* Calendario and Metas were the two subtabs whose content sat in the top third of
+   a full-height panel. Their grids now distribute into the space they own: the
+   month grid drops the square-cell cap and grows its rows, and the goal list
+   spreads its rows instead of stacking them at the top. */
+.home-calendar-view .ov-cal-grid { flex: 1 1 auto; min-height: 0; grid-auto-rows: minmax(var(--space-9), 1fr); }
+.home-calendar-view .ov-cal-day { aspect-ratio: auto; min-height: var(--space-9); }
+.home-calendar-view .financial-calendar-instrument > .panel-body { display: flex; flex-direction: column; }
+
+.savings-panel > .panel-body { display: flex; flex-direction: column; }
+.savings-panel .savings-workspace { flex: 1 1 auto; min-height: 0; align-content: start; }
+
+/* Inicio keeps its two bands contiguous at content height.
+
+   Three alternatives were built and measured against this one at a 1400px window:
+   stretching the ledger rows to fill (five rows across 860px reads as a layout
+   error and the budget rows drift into islands), stretching the panels (two 860px
+   boxes, half empty), and letting the hero row absorb the surplus (the carousel
+   has a ratified fixed height, so the space reopened as a void between the bands,
+   which is the worst of the three). Bands together with the surplus trailing below
+   is the only one that reads as a deliberate composition. */
+/* Scoped to Inicio on 2026-09-19. The decision below is Inicio's, argued and
+   measured for Inicio's two bands — but the selector was class-based, so it also
+   governed Hogar, whose three routes it pinned to content height and left with up
+   to 675 px of dead canvas. Where a rule's comment names one route, its selector
+   should too. */
+.home-view > .overview-grid.route-grid { grid-template-rows: min-content min-content; }
+
+/* The row metadata was one undifferentiated dot-chain, so the category — the only
+   part a person scans for — carried no more weight than the funding label. It
+   becomes a tinted chip in its own governed hue; everything after it stays muted
+   supporting copy. */
+.transaction-row { --row-hue: var(--color-data-other); }
+.tx-category {
+  display: inline-block;
+  padding: 1px var(--space-2);
+  border-radius: var(--radius-round);
+  background: color-mix(in srgb, var(--row-hue) 16%, transparent);
+  color: var(--color-ink-primary);
+  font-weight: 600;
+}
+.transaction-copy > span { display: flex; align-items: center; gap: var(--space-1); flex-wrap: wrap; }
+
+/* "Me lo deben" — a receivable, informational only (never added to net worth). */
+.pay-badge.receivable { color: var(--color-data-income-ink); }
+.reimbursable-field { display: grid; gap: var(--space-2); }
+.reimbursable-toggle { justify-self: start; min-height: var(--kit-touch-target); display: inline-flex; align-items: center; gap: var(--space-1); padding: var(--space-2) var(--space-3); border: 1px solid var(--color-line-strong); border-radius: var(--radius-round); background: var(--color-surface-mist); color: var(--color-ink-muted); font-size: var(--text-foot); cursor: pointer; }
+.reimbursable-toggle.is-on { border-color: var(--color-accent-primary); background: var(--color-surface-olive-tint); color: var(--color-ink-primary); }
+
+/* Crédito › Préstamos (ADR-0008) — amortizing, non-card debt. */
+.loan-list { display: grid; gap: var(--space-5); }
+.loan-warning { color: var(--color-data-outflow); }
+/* El porqué de «No se amortiza» va en su propia línea, como la fecha bajo
+   cada cifra de una tarjeta: pegado al valor se leía «No se amortizael
+   interés de un mes es…». */
+
+/* Cuentas › Medios — payment instruments and the account each one draws from. */
+.instrument-list { display: grid; gap: var(--space-3); }
+.instrument-row { display: grid; gap: var(--space-1); padding-bottom: var(--space-3); border-bottom: 1px solid var(--color-line-subtle); }
+.instrument-list > .instrument-row:last-child { padding-bottom: 0; border-bottom: none; }
+.instrument-row > header { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); }
+
+/* Análisis reads one currency at a time; the switch only appears when there is a choice. */
+
+/* Manual exchange rate (Ajustes › Apariencia). */
+.fx-form { margin-top: var(--space-2); }
+
+/* ============================================================================
+   Blancos táctiles — medido el 2026-09-19 a 375×812
+
+   Diecinueve controles quedaban por debajo de 44×44 en un teléfono: los pasos de
+   mes (28×32), las acciones de fila (36×36), las flechas del carrusel (40×32) y
+   —el peor— los botones de «Fue aporte de…» con 26 px de alto, que añadí yo.
+   La vara de este trabajo es que su pareja abra la app EN SU TELÉFONO y entienda
+   el mes en diez segundos; un objetivo de 26 px la obliga a apuntar.
+
+   El área crece sólo donde se toca con el dedo. En un puntero fino el tamaño no
+   cambia, que es lo que los gates visuales tienen fijado.
+   ============================================================================ */
+.ghost-button {
+  min-height: var(--space-7);
+  padding-block: var(--space-1);
+}
+
+@media (hover: none), (pointer: coarse) {
+  main :is(button, a[href], [role="tab"], select),
+  .app-shell :is(.month-step, .month-label, .carousel-arrow, .row-action) {
+    min-height: 44px;
+  }
+  /* Los cuadrados de icono necesitan también el ancho, o se estiran en una tira. */
+  main :is(.row-action, .carousel-arrow, .month-step) {
+    min-width: 44px;
+  }
+  /* El buscador, aparte: 28 px de alto y 13 px de fuente. El alto lo hace difícil
+     de acertar, y una fuente por debajo de 16 px hace que iOS haga zoom al
+     enfocarlo y deje la pantalla descuadrada — un salto que el usuario no pidió y
+     que luego tiene que deshacer a mano. No se tocan TODOS los campos: en un
+     formulario denso eso desmonta la composición. */
+  .flow-searchbar input {
+    min-height: 44px;
+    font-size: 16px;
+  }
+}
+
+/* Hogar › Acuerdos: lo que se pactó, que no es lo que pasó. */
+.household-agreements { display: grid; gap: var(--space-5); }
+.household-agreement-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); }
+.household-agreement { padding: var(--space-3) 0; border-bottom: 1px solid var(--color-line-subtle); }
+.household-agreement:last-child { border-bottom: 0; }
+.household-agreement-form { margin-top: var(--space-3); display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; align-items: end; gap: var(--space-3); }
+
+/* Los abonos que la casa espera. El estado tiñe el borde, no el texto: la
+   diferencia entre «no ha entrado» y «no pagaste» es de quién habla la frase. */
+.household-deposit-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-1); }
+.household-deposit-list li { min-height: var(--kit-touch-target); padding: var(--space-2) var(--space-3); border-left: var(--stroke-signature) solid var(--color-line-subtle); display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: var(--space-3); }
+.household-deposit-list li[data-state="llegó"] { border-left-color: var(--color-accent-olive); }
+.household-deposit-list li[data-state="no llegó"] { border-left-color: var(--color-data-outflow); }
+.household-deposit-list strong { font: 650 var(--text-note) var(--font-display); }
+.household-deposit-amount { font: var(--text-note) var(--font-body); }
+.household-deposit-list small { grid-column: 1 / -1; color: var(--color-ink-muted); font: var(--text-micro) var(--font-body); }
+
+@media (max-width: 760px) {
+  .household-agreement-form { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* El rango del ciclo, bajo su nombre. Sólo aparece cuando el ciclo no empieza
+   el 1, porque entonces el nombre del mes ya lo dice todo. */
+.month-label-text { display: flex; flex-direction: column; align-items: center; justify-content: center; min-width: 0; line-height: 1.2; }
+.month-label:has(.month-label-range) { height: auto; min-height: var(--kit-period-pill-height); padding-block: var(--space-1); }
+
+/* Tiene que ir DESPUÉS de la regla de arriba, con la que empata en
+   especificidad: en el teléfono el botón del mes es un objetivo táctil y 34 px
+   (o 40 con el rango) están por debajo del mínimo que el producto ya exige
+   dentro del diálogo de un gasto. */
+@media (max-width: 760px) {
+  .page-intro .month-label { min-height: var(--kit-touch-target); }
+}
+.month-label-range { display: block; color: var(--color-ink-muted); font: var(--text-micro) var(--font-body); letter-spacing: 0; text-transform: none; white-space: nowrap; }
+.household-cycle-row { display: grid; grid-template-columns: minmax(0, var(--kit-field-track-sm)) minmax(0, 1fr); align-items: end; gap: var(--space-4); }
+.household-cycle-row p { margin: 0 0 var(--space-2); color: var(--color-ink-muted); font: var(--text-note) var(--font-body); }
+@media (max-width: 760px) { .household-cycle-row { grid-template-columns: minmax(0, 1fr); align-items: start; } }
+
+/* El plan del ciclo. Una fila por partida: entra o no entra, cuánto, y cómo va.
+   Las tres cosas en una línea, porque decidirlas es un solo gesto. */
+.household-plan-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-1); }
+.household-plan-line { padding: var(--space-3) 0; border-bottom: 1px solid var(--color-line-subtle); }
+.household-plan-line:last-child { border-bottom: 0; }
+.household-plan-line[data-included="false"] strong { color: var(--color-ink-muted); }
+/* El interruptor de cada partida es el `.toggle` de la casa: no hay estilo
+   propio que mantener. Lo único que queda aquí es su columna. */
+.household-plan-line-form { margin: var(--space-3) 0 0 calc(var(--kit-touch-target) + var(--space-3)); display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: var(--space-3); }
+/* Lo que pasó sin estar previsto: misma forma de lista que las partidas, para
+   que se lean como lo que son —gastos de la casa— sin confundirse con el
+   plan, del que las separa su propia cabecera. */
+.household-plan-unplanned { margin-top: var(--space-6); padding-top: var(--space-5); border-top: 1px solid var(--color-line-subtle); }
+
+@media (max-width: 760px) {
+  /* «Ajustar» cabe en la misma fila que el monto y no tiene por qué caer a
+     una línea propia: flotando debajo del nombre parecía un botón suelto y
+     estiraba cada partida a dos alturas. Medido a 402 px: la fila entra sin
+     desbordar. */
+  .household-plan-line-form { grid-template-columns: minmax(0, 1fr); margin-left: 0; }
+  /* `:not(#x)` porque la regla base se declara después: un `@media` no añade
+     especificidad, y sin esto las tres cifras del abono salían en una fila de
+     tres columnas a 402 px. */
+  .household-plan-deposit:not(#x) .household-plan-totals { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+/* Repartir una línea entre categorías, dentro del diálogo: una fila por
+   categoría, con su monto y su papelera, y la resta en vivo debajo. */
+.category-split-rows { display: grid; gap: var(--space-2); }
+.category-split-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 8rem) auto; align-items: center; gap: var(--space-2); }
+.category-split-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.category-split-rest { color: var(--color-ink-muted); font-size: var(--text-micro); font-variant-numeric: tabular-nums; }
+@media (max-width: 720px) {
+  .category-split-row:not(#x) { grid-template-columns: minmax(0, 1fr) auto; }
+  .category-split-row:not(#x) > .input-affix { grid-column: 1; grid-row: 2; }
+  .category-split-row:not(#x) > .row-action { grid-column: 2; grid-row: 1 / span 2; }
+}
+
+/* El abono que sale del plan, al pie de la misma pantalla: la decisión y su
+   consecuencia juntas. Reutiliza la rejilla de totales del plan —es la misma
+   forma de cifra— y sólo añade la lista por integrante. */
+
+/* Los tres números del reparto, antes de la tabla: qué necesita el ciclo, qué
+   falta, y qué ha ahorrado la casa. El tercero sólo aparece cuando existe. */
+.household-funding-totals { margin: 0 0 var(--space-5); padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(var(--kit-kpi-track), 1fr)); gap: var(--space-4); }
+.household-funding-totals dt { color: var(--color-ink-muted); font: 650 var(--text-micro) var(--font-display); letter-spacing: .06em; text-transform: uppercase; }
+/* Por qué la cifra del ciclo es la que es: sin plan manda el gasto, y con
+   plan rebasado también. Va debajo del número, no en su rótulo. */
+.household-target-note { display: block; margin-top: var(--space-1); color: var(--color-ink-muted); font-size: var(--text-foot); font-weight: 400; }
+.household-funding-totals dd { margin: var(--space-1) 0 0; font: 650 var(--text-section) var(--font-display); }
+
+/* Las tarjetas que la casa tiene por pagar. Una por plástico, con su dueño
+   nombrado por etiqueta y nunca por id: el saldo de esa tarjeta no es de la casa. */
+.household-channel-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-3); }
+.household-channel-list li { padding: var(--space-3) 0; border-bottom: 1px solid var(--color-line-subtle); }
+.household-channel-list li:last-child { border-bottom: 0; }
+.household-channel-head { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: baseline; gap: var(--space-2); }
+.household-channel-head strong { font: 650 var(--text-body) var(--font-display); }
+.household-channel-owner { color: var(--color-ink-muted); font: var(--text-note) var(--font-body); }
+.household-channel-amount { font: 650 var(--text-section) var(--font-display); }
+.household-channel-list p { margin: var(--space-1) 0 var(--space-3); color: var(--color-ink-muted); font: var(--text-note) var(--font-body); }
+
+/* La pantalla de último recurso. No usa ningún componente del Kit a propósito:
+   si el árbol se cayó, cuanto menos dependa de él, más probable es que se
+   pueda dibujar. Sólo tokens. */
+.crash-screen { min-height: 100dvh; display: grid; place-items: center; padding: var(--space-6); background: var(--color-surface-canvas); }
+.crash-card { width: min(34rem, 100%); display: grid; gap: var(--space-4); padding: var(--space-6); border: 1px solid var(--color-line-subtle); border-radius: var(--radius-panel); background: var(--color-surface-paper); }
+.crash-card h1 { margin: 0; color: var(--color-ink-primary); font: 600 var(--text-display) var(--font-display); }
+.crash-card p { margin: 0; color: var(--color-ink-secondary); font: var(--text-body) var(--font-body); }
+.crash-detail code { display: block; padding: var(--space-3); border-radius: var(--radius-control); background: var(--color-surface-olive-tint); color: var(--color-ink-primary); font: var(--text-foot) var(--font-mono, ui-monospace, monospace); overflow-wrap: anywhere; }
+/* U6: el mismo aviso, dentro de la pantalla que falló; el menú sigue a la vista. */
+.route-crash { width: min(40rem, 100%); display: grid; gap: var(--space-4); padding: var(--space-6); border: 1px solid var(--color-line-subtle); border-radius: var(--radius-panel); background: var(--color-surface-paper); }
+.route-crash h2 { margin: 0; color: var(--color-ink-primary); font: 600 var(--text-section) var(--font-display); }
+.route-crash p { margin: 0; color: var(--color-ink-secondary); font: var(--text-body) var(--font-body); }
+.crash-actions { display: flex; flex-wrap: wrap; gap: var(--space-3); }
+.crash-actions button { min-height: var(--kit-touch-target); padding-inline: var(--space-5); }
+.crash-foot { color: var(--color-ink-muted); font: var(--text-foot) var(--font-body); }
+
+/* La tabla del reparto, en el teléfono, deja de ser una tabla.
+   A 320 px sus cuatro columnas medían 308 dentro de un panel de 288 con
+   `overflow: hidden`: «Pendiente» quedaba recortada y sin manera de llegar a
+   ella. Apilada, cada integrante es un bloque con sus tres cifras rotuladas,
+   que además es como se lee con el pulgar. */
+@media (max-width: 480px) {
+  .household-table thead { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .household-table, .household-table tbody, .household-table tr, .household-table th, .household-table td { display: block; width: auto; }
+  .household-table tr { padding: var(--space-3) 0; border-bottom: 1px solid var(--color-line-subtle); }
+  .household-table tr:last-child { border-bottom: 0; }
+  .household-table th[scope="row"] { padding: 0 0 var(--space-2); color: var(--color-ink-primary); font: 600 var(--text-note) var(--font-display); text-align: left; }
+  .household-table td { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); padding: var(--space-1) 0; text-align: right; }
+  .household-table td::before { content: attr(data-col); color: var(--color-ink-muted); font: var(--text-foot) var(--font-body); text-align: left; }
+}
+
+/* La casa compartida, en Ajustes. Hereda la forma de la conexión personal que
+   tiene justo encima: mismo panel, mismos controles, mismo aire. */
+.household-sync form { display: grid; gap: var(--space-3); margin-block: var(--space-4); }
+.household-sync label { display: grid; gap: var(--space-2); color: var(--color-ink-secondary); font: var(--text-foot) var(--font-body); }
+.household-sync input, .household-sync textarea { min-height: var(--kit-touch-target); padding: var(--space-2) var(--space-3); border: 1px solid var(--color-line-subtle); border-radius: var(--radius-control); background: var(--color-surface-canvas); color: var(--color-ink-primary); font: var(--text-note) var(--font-body); }
+.household-sync textarea { min-height: calc(var(--kit-touch-target) * 2); resize: vertical; overflow-wrap: anywhere; }
+.household-sync h3 { margin: 0; color: var(--color-ink-primary); font: 600 var(--text-note) var(--font-display); }
+.household-sync p { margin: 0; color: var(--color-ink-secondary); font: var(--text-foot) var(--font-body); }
+/* La versión con cuenta: una nota y dos salidas, con el aire de las demás secciones de Ajustes. */
+.household-sync-account p { margin: var(--space-5) 0 var(--space-4); line-height: 1.55; }
+.household-sync-account .panel-actions { display: grid; justify-items: stretch; gap: var(--space-2); }
+.household-sync-account .panel-actions .button-primary { justify-content: center; text-align: center; text-decoration: none; }
+.household-sync-alt, .household-sync-code, .household-sync-invite { display: grid; gap: var(--space-2); margin-top: var(--space-5); padding-top: var(--space-5); border-top: 1px solid var(--color-line-subtle); }
+.household-sync-state { display: grid; gap: var(--space-2); margin-block: var(--space-4) 0; }
+.household-sync-state div { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); }
+.household-sync-state dt { color: var(--color-ink-muted); font: var(--text-foot) var(--font-body); }
+.household-sync-state dd { margin: 0; color: var(--color-ink-primary); font: 600 var(--text-note) var(--font-display); }
+.household-sync-limit, .household-sync-note { margin-top: var(--space-4); color: var(--color-ink-muted); font: var(--text-foot) var(--font-body); }
+.household-sync-name { margin-top: var(--space-4); }
+
+/* Mudar todo a otro navegador. Debajo del respaldo de un solo perfil y
+   separado por una línea: son dos actos distintos y confundirlos deja a
+   alguien creyendo que se llevó la casa cuando se llevó un perfil. */
+.backup-full { display: grid; gap: var(--space-2); margin-top: var(--space-5); padding-top: var(--space-5); border-top: 1px solid var(--color-line-subtle); }
+.backup-full h3 { margin: 0; color: var(--color-ink-primary); font: 600 var(--text-note) var(--font-display); }
+.backup-full p { margin: 0; color: var(--color-ink-secondary); font: var(--text-foot) var(--font-body); }
+
+/* Fechas que vienen. Tres columnas fijas —cuándo · qué · cuánto— para que dos
+   tarjetas se comparen leyendo hacia abajo y no cruzando la vista. El pago
+   pesa más que el cierre porque uno es una obligación y el otro un aviso. */
+/* El mismo aire que la cabecera del panel, que lleva 20 px. Sin esto la lista
+   iba de borde a borde: la fecha a 1 px del filo izquierdo, la cifra a 1 px
+   del derecho, y las líneas de separación corriendo por debajo de la esquina
+   redondeada —el panel tiene `overflow: hidden` y radio de 20—, que es lo que
+   se ve como «los bordes no cierran». Medido el 2026-09-20. */
+/* Este panel se mide por su contenido y no se estira.
+   `.domain-view > .domain-panel` reparte el alto sobrante entre los paneles, y
+   con cuatro fechas eso dejaba 52 px de hueco debajo de la última fila —«una
+   parte al final que no encaja»—. El que debe absorber el sobrante es el de
+   las tarjetas, que sí crece con lo que tengas. */
+/* `--kit-empty-state-height` son 312 px de mínimo para que un panel VACÍO
+   tenga presencia, y es una regla de identidad que se queda. Éste nunca se
+   dibuja vacío —sólo existe si hay fechas— así que el mínimo no le
+   corresponde: con cuatro filas dejaba 52 px de hueco bajo la última. */
+.domain-view > .credit-dates { flex: 0 0 auto; min-height: 0; }
+.credit-date-list { display: grid; gap: 0; margin: 0; padding: 0 var(--space-5) var(--space-2); list-style: none; }
+/* La fecha y su tarjeta tienen que estar MÁS JUNTAS entre sí que dos fechas
+   distintas, o la lista se lee como un bloque continuo. Medido a 402 px con su
+   libro: 12 px dentro de una entrada y 17 px entre dos —casi lo mismo—, y él
+   lo dijo antes que la sonda: «las fechas están muy distantes la una de la
+   otra». Ahora 4 dentro y 25 entre. */
+.credit-date { display: grid; grid-template-columns: minmax(5.5rem, auto) minmax(0, 1fr) auto; align-items: center; gap: var(--space-3); min-height: var(--kit-touch-target); padding-block: var(--space-2); border-bottom: 1px solid var(--color-line-subtle); }
+.credit-date:last-child { border-bottom: 0; }
+@media (max-width: 720px) {
+  /* `:not(#x)` porque la regla base se declara antes y un `@media` no añade
+     especificidad — la trampa que este archivo ya documenta tres veces. */
+  .credit-date:not(#x) { row-gap: var(--space-1); padding-block: var(--space-3); }
+}
+.credit-date-when, .credit-date-what { display: grid; gap: 2px; min-width: 0; }
+.credit-date-when strong { color: var(--color-ink-primary); font: 600 var(--text-note) var(--font-display); }
+.credit-date-what strong { min-width: 0; overflow: hidden; color: var(--color-ink-primary); font: 500 var(--text-note) var(--font-body); text-overflow: ellipsis; white-space: nowrap; }
+.credit-date small { color: var(--color-ink-muted); font: var(--text-foot) var(--font-body); }
+.credit-date-amount { color: var(--color-ink-secondary); font: 600 var(--text-note) var(--font-display); text-align: right; white-space: nowrap; }
+.credit-date.is-due .credit-date-amount, .credit-date.is-due .credit-date-when strong { color: var(--color-ink-primary); }
+/* El filo del pago vive en el MARGEN, no en la fila.
+   Con márgenes negativos la fila entera se salía del aire de la lista: las
+   normales empezaban a 21 px del panel y las de pago a 9, doce píxeles de
+   desalineación entre hermanas. Medido el 2026-09-20. Ahora es un
+   pseudoelemento en el hueco que la lista ya deja, así que las cinco filas
+   arrancan en la misma vertical y el filo igual se ve. */
+.credit-date.is-due { position: relative; }
+.credit-date.is-due::before { content: ""; position: absolute; left: calc(var(--space-3) * -1); top: var(--space-1); bottom: var(--space-1); width: 2px; border-radius: 1px; background: var(--color-data-outflow); }
+.credit-date.is-today .credit-date-when small { color: var(--color-ink-primary); font-weight: 600; }
+@media (max-width: 480px) {
+  /* A 390 px las tres columnas dejan el nombre de la tarjeta en dos letras.
+     Se apilan: la fecha manda, el resto va debajo. */
+  .credit-date { grid-template-columns: minmax(0, 1fr) auto; }
+  .credit-date-when { grid-column: 1 / -1; grid-auto-flow: column; justify-content: start; gap: var(--space-2); align-items: baseline; }
+}
+
+/* La foto del espacio. Hereda el diálogo del resto de la app —mismo fondo,
+   misma cabecera, mismos botones— y sólo añade el visor: un círculo, porque
+   el avatar es un círculo y recortar en cuadrado obliga a adivinar qué se
+   pierde por los lados. */
+.avatar-dialog { width: min(26rem, 100%); max-height: calc(100dvh - var(--space-8)); display: flex; flex-direction: column; border: var(--border-structural); border-radius: var(--radius-panel); background: var(--color-surface-paper); box-shadow: var(--shadow-floating); overflow: hidden; }
+.avatar-dialog-body { display: grid; justify-items: center; gap: var(--space-4); padding: var(--space-5); overflow-y: auto; }
+.avatar-stage { position: relative; display: grid; place-items: center; border-radius: 50%; border: 1px solid var(--color-line-strong); background: var(--color-surface-olive-tint); overflow: hidden; touch-action: none; }
+.avatar-stage.has-image { cursor: grab; }
+.avatar-stage.has-image:active { cursor: grabbing; }
+.avatar-stage > img { position: absolute; top: 50%; left: 50%; max-width: none; user-select: none; }
+.avatar-stage-current { width: 100%; height: 100%; object-fit: cover; transform: translate(-50%, -50%); }
+.avatar-stage-empty { color: var(--color-ink-muted); font: 720 var(--text-display) var(--font-display); }
+.avatar-zoom { width: 100%; display: grid; gap: var(--space-2); color: var(--color-ink-secondary); font: var(--text-foot) var(--font-body); }
+.avatar-zoom input { width: 100%; accent-color: var(--color-accent-primary); }
+.avatar-hint { margin: 0; color: var(--color-ink-muted); font: var(--text-foot) var(--font-body); text-align: center; }
+.avatar-dialog-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-3); padding: var(--space-4) var(--space-5); border-top: 1px solid var(--color-line-subtle); }
+.avatar-dialog-actions button { min-height: var(--kit-touch-target); }
+/* La foto, donde antes iba la inicial. `cover` y no `contain`: un círculo con
+   franjas vacías a los lados se lee como un fallo de carga. */
+.avatar img, .profile-hub-avatar img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; display: block; }
+.profile-hub-avatar:has(img) { display: block; overflow: hidden; border-radius: 50%; }
+@media (max-width: 480px) {
+  .avatar-dialog-actions { flex-direction: column-reverse; }
+  .avatar-dialog-actions button { width: 100%; }
+}
+/* La foto en la lista de perfiles: el mismo círculo que en el conmutador, y
+   pulsable porque es donde uno la busca. */
+.profile-row-avatar { width: var(--kit-touch-target); height: var(--kit-touch-target); flex: 0 0 auto; display: grid; place-items: center; padding: 0; border: 1px solid var(--color-line-subtle); border-radius: 50%; background: var(--color-surface-olive-tint); color: var(--color-ink-secondary); font: 650 var(--text-note) var(--font-display); cursor: pointer; overflow: hidden; transition: border-color var(--motion-fast); }
+/* Guardado tras `hover: hover` como los demás: en táctil el estado se queda
+   pegado después de tocar, y `phone-qa` lo caza — me lo cazó. */
+@media (hover: hover) and (pointer: fine) {
+  .profile-row-avatar:hover { border-color: var(--color-line-strong); }
+}
+.profile-row-avatar img { width: 100%; height: 100%; object-fit: cover; display: block; }
+
+/* Tu cuenta. Mismo panel y mismos controles que el resto de Ajustes: es una
+   función nueva, no un lenguaje nuevo. */
+.account-form { display: grid; gap: var(--space-3); margin-block: var(--space-4); }
+.account-form label { display: grid; gap: var(--space-2); color: var(--color-ink-secondary); font: var(--text-foot) var(--font-body); }
+.account-form input { min-height: var(--kit-touch-target); padding: var(--space-2) var(--space-3); border: 1px solid var(--color-line-subtle); border-radius: var(--radius-control); background: var(--color-surface-canvas); color: var(--color-ink-primary); font: var(--text-note) var(--font-body); }
+.account-form button { min-height: var(--kit-touch-target); }
+.account-note { margin: 0; color: var(--color-ink-muted); font: var(--text-foot) var(--font-body); }
+/* Ajustes › Cuenta › Espacios compartidos: quién está en cada casa, y quitar o salir. */
+.account-houses { display: grid; gap: var(--space-3); margin-block: var(--space-4); }
+.account-houses h3 { margin: 0; font: 650 var(--text-note) var(--font-display); color: var(--color-ink-primary); }
+.account-house { display: grid; gap: var(--space-2); padding-block: var(--space-3); border-top: 1px solid var(--color-line-subtle); }
+.account-house p { margin: 0; }
+.account-house ul { display: grid; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
+.account-house li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); color: var(--color-ink-secondary); font: var(--text-foot) var(--font-body); }
+.account-house button { min-height: var(--kit-touch-target); }
+.account-state { display: grid; gap: var(--space-2); margin-block: var(--space-4); }
+.account-state div { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); }
+.account-state dt { color: var(--color-ink-muted); font: var(--text-foot) var(--font-body); }
+.account-state dd { margin: 0; color: var(--color-ink-primary); font: 600 var(--text-note) var(--font-display); }
+/* Los tres caminos alternativos, como texto y no como botones: son salidas de
+   esta pantalla, no la acción principal, y darles peso de botón competiría
+   con la que sí lo es. */
+.account-switch { display: flex; flex-wrap: wrap; gap: var(--space-3); margin-top: var(--space-4); padding-top: var(--space-4); border-top: 1px solid var(--color-line-subtle); }
+/* La puerta (ADR-0010): ocupa la ventana entera porque no hay nada más, y el
+   panel se centra en los dos ejes. `100dvh` y no `100vh`: en Safari de
+   teléfono la barra del navegador se come la diferencia y el botón «Entrar»
+   quedaba justo debajo del borde. */
+.account-gate {
+  min-height: 100dvh;
+  display: grid;
+  /* Columna DEFINIDA, no `place-items: center`: con la columna en `auto` el
+     ancho lo decide el contenido, y entonces el `100%` del panel se resuelve
+     contra sí mismo y se queda en 248 de 343 disponibles. */
+  grid-template-columns: minmax(0, 1fr);
+  align-content: center;
+  justify-items: center;
+  padding: var(--space-6) max(var(--space-4), env(safe-area-inset-left)) max(var(--space-6), env(safe-area-inset-bottom)) max(var(--space-4), env(safe-area-inset-right));
+  background: var(--color-surface-canvas);
+}
+.account-gate-panel {
+  width: min(100%, 26rem);
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-6);
+  border: 1px solid var(--color-line-subtle);
+  border-radius: var(--radius-panel);
+  background: var(--color-surface-paper);
+  box-shadow: var(--shadow-low);
+}
+.account-gate-mark { display: block; margin-bottom: var(--space-2); font-size: var(--text-title); }
+.account-gate-title { margin: 0; color: var(--color-ink-primary); font: 700 var(--text-title) var(--font-display); }
+.account-gate-note { margin: 0; color: var(--color-ink-muted); font: var(--text-foot) var(--font-body); }
+.account-gate .account-form { margin-block: var(--space-3) 0; }
+.account-gate .account-switch { margin-top: var(--space-4); padding-top: var(--space-4); gap: var(--space-4); }
+@media (width < 24rem) {
+  /* A 375 los dos enlaces suman 2 px más que el ancho interior y caen a dos
+     filas de 44 con un vacío enorme entre ellas. El panel cede el espacio,
+     que es de donde sobra. */
+  .account-gate-panel { padding: var(--space-5); }
+  .account-gate .account-switch { gap: var(--space-3); }
+}
+
+/* Sin `row-action`: ésa es la geometría de un botón de icono —cuadrado de
+   `--space-7`, contenido centrado— y metía estas tres frases dentro de 28 px,
+   partidas en tres líneas y desbordando su propia caja en el teléfono. */
+.account-switch button { min-height: var(--kit-touch-target); padding: 0 var(--space-2); border: 0; background: none; color: var(--color-ink-secondary); font: var(--text-foot) var(--font-body); text-align: start; text-decoration: underline; text-underline-offset: 3px; white-space: nowrap; }
+@media (hover: hover) and (pointer: fine) {
+  /* Sin la guarda, en el teléfono el `:hover` se queda pegado tras el toque. */
+  .account-switch button:hover { color: var(--color-ink-primary); }
+}
+
+@media (max-width: 520px) {
+  /* Los paddings anidados se cobran cuatro veces antes de llegar a una cifra:
+     borde de página 16 + panel 24 + tarjeta 16 + línea 16 = 72 por lado, o
+     sea 144 de los 390 del teléfono. Medido en la Visa Oro: la fila de la
+     línea compartida quedaba con 240 px para tres columnas y el texto de una
+     se metía 9 px dentro de la siguiente — «las letras se cruzan». En el
+     teléfono los niveles INTERIORES ceden; el borde de la página no se toca,
+     que es el que da el aire de afuera.
+
+     Va al final del archivo A PROPÓSITO: un `@media` no añade especificidad,
+     y las reglas base de `.panel-body`, `.credit-card` y
+     `.shared-credit-line` están más abajo que el bloque de teléfono que hay
+     arriba, así que allí estas tres líneas no habrían hecho nada. */
+
+  /* La tira de subpestañas no puede ser más ancha que la pantalla.
+     Medida con los datos reales de Gonzalo en Análisis a 390: el cuadro de
+     la tira medía 449. Es un desplazador y tiene su degradado de borde para
+     avisar de que sigue —`data-edge`—, pero el degradado caía 59 px FUERA
+     de la pantalla, así que lo que se veía era un corte seco a media
+     palabra: «los elementos están cortados a la derecha». Con el tope, el
+     desvanecido vuelve a caer donde se ve. */
+  .main-content > .compact-subtabs { max-width: 100vw; }
+
+  /* Las cifras de cabecera, en DOS columnas. Con la pista de 192 px sólo
+     entraba una por fila y las tres se apilaban: la cabecera medía 412 px y
+     el primer gasto empezaba en y=1065 de una pantalla de 874 — había que
+     pasar una pantalla entera de resúmenes para ver el propio gasto. En el
+     teléfono se registra y se revisa, así que lo propio de la ruta tiene
+     que entrar en la primera pantalla. */
+  /* `.main-content` delante a propósito: el build junta la regla de 640 px en
+     `:is(.domain-kpis, .domain-kpis:has(> :nth-child(4)), …)`, y `:is()` vale lo
+     que su argumento más específico (0,2,0). Con `.domain-kpis` a secas esta
+     regla perdía SÓLO en producción y las bandas de tres cifras salían
+     apiladas (medido por qa:phone en #casa/acuerdos: 3 casillas, 1 columna). */
+  .main-content .domain-kpis { grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr)); gap: var(--space-2); }
+  .domain-kpis .kpi-tile { padding: var(--space-3); }
+  /* Tres casillas en dos columnas dejaban la tercera sola, a media anchura,
+     con un hueco al lado (Plan › Fijos a 390). La primera —la cifra de la
+     ruta— toma la fila entera y las otras dos comparten la de abajo. */
+  .domain-kpis:has(> :nth-child(3):last-child) > :first-child { grid-column: 1 / -1; }
+
+  /* Y la de CUATRO casillas también, que se escapaba por especificidad.
+     `.domain-kpis:has(> :nth-child(4))` vale (0,2,0) y la regla de arriba
+     (0,1,0), así que las bandas de cuatro seguían apiladas mientras las de
+     tres ya iban en dos columnas: misma pantalla, dos comportamientos.
+     Medido en #cuentas/resumen a 402 con su libro real: cuatro casillas
+     apiladas, 441 px de los 874 de la pantalla —la mitad exacta— antes de la
+     primera cuenta. Se repite el selector entero para empatar la
+     especificidad; con el nombre a secas no habría hecho nada. */
+  .kpi-row:has(> :nth-child(4)),
+  .domain-kpis:has(> :nth-child(4)) { grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr)); gap: var(--space-2); }
+
+  /* Un grupo VACÍO no puede ocupar más que la lista que sí tiene datos.
+     Medido con su documento real en #gastos/movimientos a 402: «GASTOS
+     FIJOS» sin un solo movimiento medía 210 px —marca, título y dos líneas
+     de explicación— mientras el único gasto real del mes empezaba en y=906
+     de una pantalla de 874. El grupo vacío ya tiene su encabezado encima
+     diciendo de qué grupo se trata, así que la marca y el párrafo repiten
+     en 210 px lo que el rótulo ya dijo. En el teléfono el vacío se declara
+     en una línea; la explicación larga se queda en la laptop, donde sobra
+     alto. */
+  .expense-group .empty-state { min-height: 0; padding-block: var(--space-3); gap: var(--space-2); }
+  .expense-group .empty-state .empty-state-mark,
+  .expense-group .empty-state > p,
+  .expense-group .empty-state .empty-state-copy > p { display: none; }
+
+  .panel-body { padding-inline: var(--space-3); }
+  .credit-card { padding: var(--space-3); }
+  .shared-credit-line { padding: var(--space-3); }
+
+  /* El encabezado de la tarjeta deja de competir consigo mismo: con el icono,
+     el nombre con su banco y la deuda en la MISMA fila, «Scotiabank · Cierra
+     4 · Paga 01-oct.» caía en tres líneas junto a la cifra. La cifra baja a
+     su propia línea, alineada a la izquierda como todo lo demás. */
+  .credit-card-head { grid-template-columns: var(--space-8) 1fr; }
+  .credit-card-head > .account-figures { grid-column: 1 / -1; justify-items: start; text-align: start; }
+
+  /* Y el título de la línea compartida no comparte fila con su botón. */
+  .shared-credit-line > header { flex-wrap: wrap; }
+  .shared-credit-line > header > div { flex: 1 1 100%; }
+
+}
+
+/* El carrusel en una columna (≤900 px, `CARRUSEL_EN_COLUMNA` en
+   src/lib/viewport.ts): el mismo corte que apila `.card-carousel`, para que
+   colocación y comportamiento cambien juntos. */
+@media (max-width: 900px) {
+  /* El carrusel, de izquierda a derecha. Los controles van ARRIBA en una
+     sola fila —flecha, conteo, flecha— y el visor debajo, en vez de la
+     columna flecha/tarjeta/flecha que se comía media pantalla de alto. El
+     eje del arrastre y el desplazamiento de las vecinas los cambia el
+     componente (`is-horizontal`); aquí sólo va la colocación. */
+  /* Las dos flechas van JUNTAS, con el conteo entre ellas y el grupo al
+     centro. Antes cada una se iba a su borde y a 390 px quedaban a 255 px
+     una de otra: dos controles sueltos en vez de un solo mando. */
+  .card-carousel.is-horizontal .carousel-stack {
+    grid-template-columns: 1fr auto auto auto 1fr;
+    grid-template-areas: ". antes conteo despues ." "visor visor visor visor visor";
+    justify-items: stretch;
+    align-content: start;
+    gap: var(--space-2) var(--space-3);
+  }
+  .card-carousel.is-horizontal .carousel-arrow.up { grid-area: antes; }
+  .card-carousel.is-horizontal .carousel-arrow.down { grid-area: despues; }
+  .card-carousel.is-horizontal .carousel-count { grid-area: conteo; align-self: center; text-align: center; min-width: var(--space-7); }
+  /* Hasta 900 px el visor ya no llena la fila: estirada a 800 px una tarjeta
+     de 224 de alto deja de parecer tarjeta. Se queda en su proporción y al
+     centro; en el teléfono el tope no alcanza y la mide su hueco. */
+  .card-carousel.is-horizontal .carousel-viewport {
+    grid-area: visor;
+    justify-self: center;
+    width: 100%;
+    max-width: calc(var(--kit-card-track) * 1.25);
+    margin: var(--space-2) 0 0;
+    touch-action: pan-y;
+  }
+  /* Las vecinas asoman por los lados, así que la tarjeta activa deja aire a
+     la derecha en vez de pegarse al borde.
+     El `width: var(--kit-card-track)` de `.money-card` la clavaba en 300 px
+     aunque el hueco diera 346, y el montón quedaba pegado a la izquierda con
+     un vacío de 50 px a la derecha — él lo vio en su teléfono antes que la
+     sonda: «las tarjetas no se ven centradas». Aquí la tarjeta la mide su
+     hueco, que es lo que hace un elemento posicionado con sus cuatro lados. */
+  .card-carousel.is-horizontal .carousel-viewport .carousel-card { inset: 0 var(--space-5) 0 var(--space-1); width: auto; }
+  /* Los puntos pasan a ser una fila bajo las tarjetas: en la banda derecha
+     quedaban encima del contenido de la tarjeta. */
+  .card-carousel.is-horizontal .carousel-pips {
+    top: auto; right: auto; bottom: calc(-1 * var(--space-4)); left: 50%;
+    transform: translateX(-50%);
+    grid-auto-flow: column;
+  }
+  .card-carousel.is-horizontal .carousel-pip.on { height: var(--space-1); width: var(--space-4); }
+}
+
+/* Las cifras de cabecera caben en su recuadro.
+   En el teléfono cada recuadro mide media pantalla, pero la cifra conservaba
+   los 28 px del escritorio: «USD 1,180.00» medía 192 px en un recuadro de 143
+   útiles y se salía 38 px por el borde de la pantalla —la app entera se
+   arrastraba de lado—, y en el Calendario «S/ 500.00» se cortaba a
+   «S/ 500....». El componente pasa el largo de la cifra (`--cifra-largo`) y
+   el tamaño es el MENOR entre el de siempre y el que cabe: 100cqi repartido
+   entre los caracteres a 0.6 em cada uno (medido: 0.54–0.57 en las dos
+   tipografías, más margen). Una cifra corta no se achica.
+   `!important` porque el tamaño de siempre lo ponen cinco reglas de distinta
+   especificidad —banda de página, primera de dos, el Calendario—; cada una
+   deja su tamaño en `--cifra-tope` y aquí sólo se le pone techo. */
+@media (max-width: 520px) {
+  /* `width: 100%` porque `inline-size` les quita el ancho intrínseco: dentro
+     de un contenedor que se ajusta al contenido —la celda del Kit— medían
+     cero y la cifra desaparecía. En las rejillas de la app no se notaba. */
+  .kpi-tile, .metric { container-type: inline-size; width: 100%; }
+  .kpi-value, .metric > strong { --cifra-tope: var(--kit-kpi-value-size); }
+  .domain-kpis:has(> :nth-child(2):last-child) > :first-child .kpi-value { --cifra-tope: var(--text-hero); }
+  .kpi-value, .metric > strong {
+    font-size: min(var(--cifra-tope), calc(100cqi / (var(--cifra-largo, 1) * 0.6))) !important;
+    white-space: nowrap;
+  }
+  /* Y la cabecera del recuadro baja de línea en vez de ensancharlo: con
+     «Consumido» y la píldora «1 sobre el presupuesto» en una fila, la columna
+     del recuadro medía 180 px en uno de 168 y salía 10 px de la pantalla. */
+  .kpi-tile { grid-template-columns: minmax(0, 1fr); }
+  .kpi-head { flex-wrap: wrap; }
+  /* Los montos DENTRO de las celdas del calendario no caben: cada día mide
+     36 px y «− S/ 285» se reducía a «−.», «+.», «P.» — marcas que parecen un
+     defecto y no dicen nada. En el teléfono la celda queda con su número, su
+     intensidad y sus puntos (la leyenda está debajo), y el monto lo da la
+     lectura del día al tocarla. El `aria-label` de la celda lo sigue diciendo. */
+  /* (La cifra de la celda volvió: ahora es corta y cabe; ver el rediseño
+     del calendario al final del archivo.) */
+}

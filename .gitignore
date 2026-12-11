@@ -14,3 +14,4 @@ wrangler.jsonc
 # Guiones de exploración de una sesión, no del producto.
 .medir-mes.mjs
 .real.mjs
+qa-censo/

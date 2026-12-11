@@ -43,6 +43,7 @@
     "qa:hogar": "node scripts/household-qa.mjs",
     "qa:ciclo": "node scripts/household-cycle-qa.mjs",
     "qa:behavior": "node scripts/behavior-smoke.mjs",
+    "qa:censo": "node scripts/censo.mjs",
     "qa:deep": "node scripts/deep-functional-audit.mjs",
     "qa:kit": "node scripts/visual-kit-qa.mjs",
     "qa:cloudflare-local": "npm run build && node scripts/cloudflare-local-e2e.mjs",
