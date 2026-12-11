@@ -255,6 +255,25 @@ export function CardCarousel({ doc, onAdd, shared = false, allItem, onActiveChan
         </span>
       </div>
 
+      {/* El índice del mazo (Inicio en escritorio, con vidrio): junto a la
+          tarjeta, todo lo que hay en el mazo con su cifra, y un clic la trae al
+          frente. Gonzalo, 2026-12-11: «me encanta su animación, pero se ve muy
+          vacío al lado». Fuera del vidrio y en el teléfono no se muestra. */}
+      {bare && items.length > 1 && (
+        <ul className="carousel-index" aria-label="Todo lo del mazo">
+          {items.map((it, i) => (
+            <li key={it.key}>
+              <button type="button" aria-current={i === selectedIndex ? "true" : undefined} onClick={() => setActive(i)}
+                style={{ ["--card-hue" as keyof CSSProperties]: it.hue } as CSSProperties}>
+                <span className="carousel-index-dot" aria-hidden="true" />
+                <span className="carousel-index-name"><strong>{it.title}</strong><small>{it.metrics[0].label}</small></span>
+                <span className="carousel-index-value">{it.metrics[0].value}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+
       {!bare && <div className="carousel-side">
         <div className="carousel-detail" style={{ ["--tile-hue" as keyof CSSProperties]: activeItem.hue } as CSSProperties}>
           <motion.div
