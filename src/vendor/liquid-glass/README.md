@@ -14,7 +14,12 @@ Sólo lo usa el material «motor» del laboratorio de vidrio (`#lab/vidrio`,
 no se descarga. No editar estos archivos: los ajustes van como `optics` desde
 `GlassSlot`.
 
-**Único cambio local** (2026-12-11): `engine.ts` exporta `RESOLUTION.maxDpr`
+**Primer cambio local** (2026-12-11): `engine.ts` exporta `RESOLUTION.maxDpr`
 en lugar del tope fijo de 2 en la densidad de píxeles. En un iPhone (densidad
 3) el vidrio se dibujaba a 2 y se estiraba: el borde del «+» salía borroso.
 `src/components/glassTuning.ts` lo sube a 3.
+
+**Segundo cambio local** (2026-12-12): `glass-lens.tsx` acepta como opción,
+además de `role="tab"` y `role="radio"`, un elemento con `data-glass-option`.
+La barra del teléfono es navegación (enlaces con `aria-current`), no pestañas,
+y con el rol de pestaña dejaba de ser la región «navegación» para los lectores.
