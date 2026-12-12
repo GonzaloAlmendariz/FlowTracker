@@ -398,6 +398,8 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
     const previous = document.activeElement as HTMLElement | null;
     const frame = requestAnimationFrame(() => (initialMovement || asContribution ? descriptionRef : amountRef).current?.focus());
     const handleKey = (event: KeyboardEvent) => {
+      // Mientras la hoja sale (200 ms) ya no escucha: está cerrada.
+      if (closeRef.current?.closest(".is-leaving")) return;
       const target = event.target instanceof Element ? event.target : null;
       const isFieldOverlay = Boolean(target?.closest(".datefield-pop, .select-list, .emoji-pop"));
       // Portaled field controls own the first Escape. Closing the parent in the same
@@ -678,6 +680,8 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
 
   const submit = (event: React.FormEvent) => {
     event.preventDefault();
+    // Una hoja que sale ya se descartó: un Enter tardío no la guarda.
+    if (leaving) return;
     if (asContribution) {
       const contributionErrors: FormErrors = {};
       const minor = parseMoneyToMinor(amount, selectedCurrency);
@@ -732,7 +736,7 @@ function TransactionDialogBody({ leaving = false, draft, open, categories, categ
   };
 
   return (
-    <div className={`dialog-backdrop${leaving ? " is-leaving" : ""}`} onMouseDown={(event) => {
+    <div className={`dialog-backdrop${leaving ? " is-leaving" : ""}`} inert={leaving || undefined} onMouseDown={(event) => {
       if (event.target !== event.currentTarget || leaving) return;
       /* U8.9: rozar fuera con algo escrito ya no lo descarta: se pregunta. */
       pedirCierre();
