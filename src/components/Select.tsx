@@ -4,7 +4,11 @@
 // import ZERO Radix styles and paint every part with our own classes. API unchanged.
 
 import * as RSelect from "@radix-ui/react-select";
-import type { Ref } from "react";
+import { lazy, Suspense, type Ref } from "react";
+import { useMaterial } from "../lib/material";
+
+/* Con «motor», la lista sale del botón como vidrio (SelectVidrio). */
+const SelectVidrio = lazy(() => import("./SelectVidrio"));
 import { IconConfirmed, IconDisclosure } from "../visual-kit/icons";
 
 export interface SelectOption {
@@ -55,7 +59,8 @@ export function Select({ value, onChange, options, groups, ariaLabel, placeholde
     if (!known) return;
     onChange(next);
   };
-  return (
+  const material = useMaterial();
+  const radix = (
     <RSelect.Root value={value} onValueChange={emit}>
       <RSelect.Trigger ref={triggerRef} className="select-button" aria-label={ariaLabel} aria-invalid={invalid || undefined} aria-describedby={describedBy}>
         <span className="select-value">
@@ -78,5 +83,11 @@ export function Select({ value, onChange, options, groups, ariaLabel, placeholde
         </RSelect.Content>
       </RSelect.Portal>
     </RSelect.Root>
+  );
+  if (material !== "motor") return radix;
+  return (
+    <Suspense fallback={radix}>
+      <SelectVidrio value={value} emit={emit} options={options} groups={groups} ariaLabel={ariaLabel} placeholder={placeholder} invalid={invalid} describedBy={describedBy} triggerRef={triggerRef} />
+    </Suspense>
   );
 }
