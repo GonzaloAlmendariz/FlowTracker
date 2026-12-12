@@ -13,7 +13,7 @@
   },
   "09-casa.css": {
     "letra": 8,
-    "hex": 3
+    "hex": 4
   },
   "10-rediseno-2026-09-26.css": {
     "letra": 40,
@@ -54,5 +54,9 @@
   "21-color-datos.css": {
     "letra": 0,
     "hex": 3
+  },
+  "22-recorrido.css": {
+    "letra": 6,
+    "hex": 1
   }
 }
