@@ -44,6 +44,7 @@
     "qa:ciclo": "node scripts/household-cycle-qa.mjs",
     "qa:behavior": "node scripts/behavior-smoke.mjs",
     "qa:vidrio": "node scripts/vidrio-auditoria.mjs",
+    "qa:centrado": "node scripts/qa-centrado.mjs",
     "qa:vidrio-capturas": "node scripts/vidrio-capturas.mjs",
     "qa:vidrio-animaciones": "node scripts/vidrio-animaciones.mjs",
     "qa:censo": "node scripts/censo.mjs",
