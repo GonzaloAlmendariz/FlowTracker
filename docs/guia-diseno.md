@@ -65,8 +65,10 @@ manda la identidad y la guía se corrige.
   palabra.
 - Ningún bloque lleva una franja de color a un lado (regla del 12 de diciembre
   de 2026).
-- Ninguna caja lleva un brillo claro arriba (regla del 12 de diciembre de 2026
-  en ArtTracker; en FlowTracker, ver "Preguntas abiertas").
+- Ninguna caja lleva un brillo claro arriba (regla del 12 de diciembre de 2026).
+- El vidrio va solo donde vale la pena: en lo que flota sobre el contenido,
+  como la barra de navegación, los menús, las hojas y los avisos. Hoy solo
+  FlowTracker lo usa. Un botón nunca es de vidrio.
 - Los colores de éxito, alerta y peligro no se cambian por el color de la marca
   o de la sección.
 - El texto cumple contraste AA en modo claro y oscuro.
@@ -131,8 +133,14 @@ copiar:
 están en `docs/harmony-contract-v3.md`.
 
 **Botones del kit.** `.button-primary`, `.button-secondary`, `.button-danger`,
-`.icon-button` y `.pill-button`. En vidrio el principal es una cápsula teñida
-del color de la sección.
+`.icon-button` y `.pill-button`. En vidrio son planos como en cualquier otro
+material: el principal es una cápsula grafito, sin degradado, brillo ni sombra,
+y al pasar el puntero solo aclara su tono. El vidrio queda para lo que flota:
+el riel de escritorio, la barra del teléfono, el botón "+", los menús, las
+hojas, los diálogos y los avisos (Gonzalo, 12 de diciembre de 2026: "El vidrio
+solo donde valga la pena"). El "+" es el único botón con sombra, porque flota
+sobre la lista. El material "motor" del laboratorio sigue usando su motor de
+vidrio en los botones; es opcional y no se tocó.
 
 **Revisiones que corren sin abrir la app.**
 
@@ -165,8 +173,5 @@ teléfono y modo oscuro contra una base.
 
 ## Preguntas abiertas
 
-- **Botones con vidrio.** La sección 2 pide botones planos. En vidrio, los
-  botones llevan un brillo blanco arriba y dos o tres sombras; en el material
-  anterior el principal tenía degradado, brillo y se levantaba al pasar el
-  puntero. ¿El vidrio queda como excepción de FlowTracker o sus botones también
-  se aplanan? Hasta que se decida, no se tocan.
+Ninguna. La de los botones con vidrio se decidió el 12 de diciembre de 2026:
+se aplanan, y el vidrio queda para lo que flota (ver "Botones del kit").
