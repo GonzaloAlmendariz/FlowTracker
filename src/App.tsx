@@ -70,6 +70,9 @@ import {
 import { accountViews } from "./state/views";
 import { liquidBalancesByCurrency, activeCurrencies, convertDocumentTo, knownCashForecast } from "./data/selectors";
 import { formatMoney, parseMoneyToMinor } from "./data/money";
+import { DeviceNotices } from "./components/DeviceNotices";
+import { LockGate } from "./components/PasskeyLock";
+import { markBackup } from "./lib/deviceSafety";
 import { useGlobalShortcuts, ShortcutsHelp } from "./components/Shortcuts";
 import type { MovementDraft } from "./components/TransactionDialog";
 import { categoryRuleFor, householdFunding, upcomingDues } from "./data/selectors";
@@ -714,6 +717,7 @@ export default function App() {
   const exportBackup = useCallback(() => {
     const backup = { schema: "flowtracker.local-backup", schemaVersion: 3, exportedAt: new Date().toISOString(), data: doc };
     descargarArchivo(`${JSON.stringify(backup, null, 2)}\n`, "flowtracker-respaldo.json", "application/json");
+    markBackup();
   }, [doc]);
 
   /* Mudarse de navegador necesita los TRES perfiles y cómo se enlazan, no sólo
@@ -723,6 +727,7 @@ export default function App() {
   const exportEverything = useCallback(() => {
     const backup = store.exportEverything();
     descargarArchivo(`${JSON.stringify(backup, null, 2)}\n`, "flowtracker-todos-los-perfiles.json", "application/json");
+    markBackup();
   }, []);
 
   const restoreEverything = useCallback(async (file: File) => {
@@ -1109,6 +1114,7 @@ export default function App() {
               /* «La casa me devolvió» se anota desde TU perfil: sólo tu libro sabe
                  a qué cuenta entró. */
               onReturned={houseMemberPersonalId ? () => { if (store.switchProfile(houseMemberPersonalId)) navigate("cuentas", "resumen"); } : undefined} />}
+            {route === "overview" && subTab === "resumen" && <DeviceNotices movements={doc.movements.length} onBackup={exportEverything} />}
             {route === "overview" && subTab === "resumen" && <HomeSummary doc={doc} monthKey={monthKey} categories={categories} onNavigate={navigate} onAdd={openMovement} outlookEvents={isSharedProfile ? undefined : personalOutlookEvents} planGroups={groupPulse ? [...groupPulse.entries()].map(([id, group]) => ({ id, ...group })) : undefined} />}
             {route === "overview" && subTab !== "resumen" && (subTab === "calendario"
               ? <><Overview tab="calendario" calendarEvents={isSharedProfile ? undefined : householdCashEvents.map((event) => ({ date: event.date, label: event.label, kind: "casa" as const, amountMinor: event.amountMinor }))} doc={doc} monthKey={monthKey} transactions={visibleTransactions} categories={categories} totals={totals} household={ownHousehold} onAdd={openMovement} onNavigate={navigate} isSharedProfile={householdMembers.length > 0} members={householdMembers} /><CalendarReadings ctx={readingCtx} extraEvents={readingCtx.cur === "PEN" ? (isSharedProfile ? householdCashEvents : personalOutlookEvents) : []} /></>
@@ -1150,6 +1156,7 @@ export default function App() {
         onBackup={() => { setExportOpen(false); navigate("settings", "datos-respaldo"); }} />
       <CommandPalette routes={rutasDelPerfil(isSharedProfile)} open={cmdOpen} onOpenChange={handleCommandOpenChange} onNavigate={navigate} onAdd={openMovement} onSearch={openSearch} onExport={() => setExportOpen(true)} onOpenKit={() => { window.location.hash = "lab"; }} onUndo={snapshot.canUndo ? () => { undoLast(); } : undefined}
         quickContext={quickContext} onDraft={openDraft} repeatLast={isSharedProfile ? undefined : repeatLast} onPayCards={isSharedProfile ? undefined : () => navigate("tarjetas", "tarjetas")} onShortcuts={() => setShortcutsOpen(true)} />
+      <LockGate />
       <ShortcutsHelp open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
       <TransactionDialog open={dialogOpen} groupPulse={groupPulse} usdRate={doc.preferences.manualFxRate?.rates.USD} categories={categories} householdCategories={householdCategoryOptions} householdCategoryGroups={householdCategoryGroupOptions} categoryGroups={categoryGroups} accounts={accountOpts} cards={cardOpts} instruments={instrumentOpts} household={ownHousehold} startForHousehold={dialogForHousehold} receivableNames={receivableNames} paidByMember={houseMemberPersonalId ? { houseName: activeProfileName, onRecordFromPersonal: () => recordHouseExpenseFromPersonal(houseMemberPersonalId) } : undefined} initialType={dialogType} initialMovement={editing} draft={dialogDraft}
         profileId={doc.profileId}
