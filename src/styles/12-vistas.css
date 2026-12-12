@@ -1,0 +1,132 @@
+/* ── FlowTracker Vidrio: la pasada por las vistas (plan 2027, fase 2) ──────
+ *
+ * Como 11-vidrio.css, TODO cuelga de `:root[data-material]`: con el material
+ * «actual» no aplica ni una regla y la app publicada no cambia.
+ *
+ * Gonzalo, 2026-12-11 23:55: «mejora todas las vistas, tómate tu tiempo».
+ * Aquí va lo que sale de recorrer cada vista y cada diálogo, en teléfono y
+ * escritorio, claro y oscuro. Va aparte de 11-vidrio.css (el material y el
+ * armazón) para que las dos líneas de trabajo no se pisen; por eso los
+ * selectores llevan `[data-material]` dos veces: ganan a los de 11 sin
+ * `!important`.
+ */
+
+/* ---- 1. Campos: un solo estilo ------------------------------------------
+ * En el diálogo de movimiento convivían tres campos distintos: el texto en
+ * blanco, el monto en un pozo gris y los selectores (fecha, hora, cuenta) en
+ * cápsulas blancas. Ahora todo campo es lo mismo: una tarjeta clara de
+ * esquinas suaves con un filo de medio punto. Escribir o elegir, se ve igual. */
+:root[data-material] {
+  --field-bg: rgb(255 255 255 / 0.72);
+  --field-bg-focus: rgb(255 255 255 / 0.92);
+  --field-ring: inset 0 0 0 0.5px rgb(28 28 26 / 0.12), 0 1px 2px rgb(28 28 26 / 0.04);
+  --field-radius: 14px;
+}
+:root[data-material][data-theme="dark"] {
+  --field-bg: rgb(255 255 255 / 0.07);
+  --field-bg-focus: rgb(255 255 255 / 0.11);
+  --field-ring: inset 0 0 0 0.5px rgb(255 255 255 / 0.10);
+}
+:root[data-material][data-material] :is(.field, .movement-dialog, .panel-form, .account-form, .sheet-body, .filters-sheet) :is(
+  input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"]), textarea, .select-button, .input-affix
+) {
+  border: 0;
+  border-radius: var(--field-radius);
+  background: var(--field-bg);
+  box-shadow: var(--field-ring);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+/* El número dentro del monto no es un segundo campo. */
+:root[data-material][data-material][data-material] .input-affix :is(input, select) {
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+:root[data-material][data-material] :is(.field, .movement-dialog, .panel-form, .account-form, .sheet-body, .filters-sheet) :is(
+  input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"]), textarea, .select-button, .input-affix
+):is(:focus-visible, :focus-within, [data-state="open"]) {
+  background: var(--field-bg-focus);
+  box-shadow: var(--field-ring), var(--focus-halo);
+}
+@media (hover: hover) and (pointer: fine) {
+  :root[data-material][data-material] :is(.field, .movement-dialog, .panel-form, .account-form) .select-button:hover { background: var(--field-bg-focus); }
+}
+:root[data-material] :is(.field, .movement-dialog) input::placeholder { color: var(--color-ink-subtle); }
+
+/* ---- 2. Ingreso / Gasto, Fijo / Variable: selectores, no botones ---------
+ * El tipo elegido pintaba media hoja de rojo (o de oliva): el color es
+ * información, así que queda en la palabra y su flecha; la gota es clara. */
+:root[data-material][data-material] .movement-switch {
+  gap: 2px;
+  padding: 3px;
+  border: 0;
+  border-radius: var(--radius-round);
+  background: var(--glass-well);
+  box-shadow: inset 0 1px 2px rgb(28 28 26 / 0.08);
+}
+:root[data-material][data-material] .movement-switch button {
+  min-height: 40px;
+  border: 0;
+  border-radius: var(--radius-round);
+  background: transparent;
+  box-shadow: none;
+  color: var(--color-ink-muted);
+  font-size: var(--text-note);
+  font-weight: 600;
+  transition: background-color 220ms ease, color 220ms ease, box-shadow 220ms ease;
+}
+:root[data-material][data-material] .movement-switch button.selected {
+  background: var(--segment-pill);
+  box-shadow: var(--segment-pill-shadow);
+  color: var(--color-data-income-ink);
+}
+:root[data-material][data-material] .movement-switch button.selected.expense { background: var(--segment-pill); color: var(--color-data-outflow-ink); }
+
+:root[data-material][data-material] .behavior-options {
+  width: max-content;
+  max-width: 100%;
+  display: inline-flex;
+  flex-wrap: nowrap;
+  gap: 2px;
+  padding: 3px;
+  border-radius: var(--radius-round);
+  background: var(--glass-well);
+  box-shadow: inset 0 1px 2px rgb(28 28 26 / 0.08);
+}
+:root[data-material][data-material] .behavior-field button {
+  min-width: 96px;
+  min-height: 36px;
+  border: 0;
+  border-radius: var(--radius-round);
+  background: transparent;
+  box-shadow: none;
+  color: var(--color-ink-muted);
+  font-size: var(--text-note);
+  font-weight: 600;
+}
+:root[data-material][data-material] .behavior-field button.selected {
+  background: var(--segment-pill);
+  box-shadow: var(--segment-pill-shadow);
+  color: var(--color-ink-primary);
+}
+/* La palomita sobraba: la gota ya dice cuál está elegida. */
+:root[data-material] .behavior-field button svg { display: none; }
+:root[data-material][data-theme="dark"] :is(.movement-switch, .behavior-options) { box-shadow: inset 0 1px 2px rgb(0 0 0 / 0.35); }
+
+/* Un solo alto por fila: el monto medía 50 px y la fecha, a su lado, 40. */
+:root[data-material][data-material] .movement-dialog :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"]), .select-button, .input-affix) { min-height: 46px; }
+:root[data-material][data-material][data-material] .movement-dialog .input-affix input { min-height: 0; }
+@media (min-width: 761px) {
+  :root[data-material][data-material] .movement-dialog .input-affix { height: 46px; padding-block: 0; }
+}
+
+/* Con el motor, los selectores de un formulario recibían una capa de vidrio
+   propia (gris, biselada) junto a campos de texto claros: dos estilos en el
+   mismo formulario. Un campo no es un botón: va sin capa. */
+:root[data-material="motor"] :is(.field, .movement-dialog, .panel-form, .account-form) .select-button[data-glass-host] > canvas { display: none; }
+:root[data-material][data-material][data-material] :is(.field, .movement-dialog, .panel-form, .account-form) .select-button[data-glass-host][data-glass-ready][data-glass-ready] {
+  border-width: 0 !important;
+  background: var(--field-bg) !important;
+  box-shadow: var(--field-ring) !important;
+}
