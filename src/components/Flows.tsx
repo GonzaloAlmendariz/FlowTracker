@@ -8,10 +8,9 @@ import { Select } from "./Select";
 import { KpiTile } from "./KpiTile";
 import { incomeSourceUsageCounts, totals } from "../data/selectors";
 import { factOr, formatMoney } from "../data/money";
-import { colorVar, iconComponentFor } from "../visual-kit/categoryVisual";
 import type { DisplayCategory, DisplayTx } from "../state/display";
 import type { IncomeSource, ProfileDocument } from "../data/model";
-import { IconAdd, IconDelete, IconTune } from "../visual-kit/icons";
+import { IconAdd } from "../visual-kit/icons";
 import { FlowSearch } from "./FlowSearch";
 import { FieldError, focusFirstInvalid } from "./FormFeedback";
 import { InlineDeleteConfirmation } from "./InlineDeleteConfirmation";
@@ -61,7 +60,7 @@ export function IncomeView({ tab, doc, monthKey, transactions, categories, onAdd
   const sourceRows = [...bySrc.entries()].map(([id, amt]) => ({ id, source: srcMap.get(id), amt })).sort((a, b) => b.amt - a.amt);
   const fuentesVivas = doc.incomeSources.filter(live);
 
-  if (tab === "categorias") return <FlowTaxonomyWorkspace domain="Ingresos"><SourceEditor doc={doc} /></FlowTaxonomyWorkspace>;
+  if (tab === "categorias") return <div className="domain-view flow-taxonomy" id="income-panel" role="tabpanel" aria-label="Categorías de ingresos"><SourceEditor doc={doc} /></div>;
   if (tab === "recurrentes") return <RecurrencesView doc={doc} type="income" />;
 
   return (
@@ -102,65 +101,53 @@ export function IncomeView({ tab, doc, monthKey, transactions, categories, onAdd
   );
 }
 
+/* Un solo editor de categorías (microinteracciones P1, aprobada 2026-12-12).
+ * Los ingresos usaban otro patrón que los gastos —lista con ícono de ajustes,
+ * tarjeta con borde y botones Cancelar · Retirar · Guardar—. Ahora es el
+ * mismo de Gastos: fichas, un + en la cabecera y la misma hoja (nombre, emoji,
+ * dónde va; Guardar abajo y Retirar aparte). */
 function SourceEditor({ doc }: { doc: ProfileDocument }) {
   const sources = doc.incomeSources.filter(live);
-  /* Cuántos movimientos usa cada fuente. Una vez por documento y baja por
-     props: cada fila llamando al selector recorrería el libro entero. */
   const usos = useMemo(() => incomeSourceUsageCounts(doc), [doc]);
-  const [adding, setAdding] = useState(false);
-  const [name, setName] = useState("");
-  const [emoji, setEmoji] = useState("");
-  const [parentId, setParentId] = useState("");
-  const formId = useId();
-  const [nameError, setNameError] = useState<string>();
-  const submit = (e: React.FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    if (!name.trim()) {
-      setNameError("Escribe un nombre para la fuente.");
-      focusFirstInvalid(e.currentTarget);
-      return;
-    }
-    if (!store.upsertIncomeSource({ name: name.trim(), parentId: parentId || undefined, emoji: emoji || undefined, colorRole: "income", iconKey: "income" })) {
-      setNameError(store.getSnapshot().notice?.message ?? "No se pudo guardar la fuente.");
-      return;
-    }
-    setName(""); setEmoji(""); setParentId(""); setNameError(undefined); setAdding(false);
-  };
+  const [sheet, setSheet] = useState<{ id?: string; parentId?: string } | null>(null);
+  const parents = sources.filter((source) => !source.parentId);
+  const ordered = parents.flatMap((parent) => [parent, ...sources.filter((child) => child.parentId === parent.id)]);
+  const editing = sheet?.id ? sources.find((source) => source.id === sheet.id) : undefined;
   return (
-    <div className="source-taxonomy">
-      <div className="planner-toolbar"><button id="new-income-source" className={`pill-button ${adding ? "" : "primary"}`} onClick={() => setAdding(true)}>{<><IconAdd size={15} /> Nueva categoría o subcategoría</>}</button></div>
-      <DetailSheet open={adding} title="Nueva fuente de ingreso" onClose={() => setAdding(false)}>
-        <form className="inline-category-form source-editor-form panel-form" onSubmit={submit}>
-          <label className={`field ${nameError ? "is-error" : ""}`}><span>Nombre</span><input autoFocus value={name} onChange={(e) => { setName(e.target.value); setNameError(undefined); }} placeholder="Ej. Alquiler" aria-invalid={Boolean(nameError)} aria-describedby={nameError ? `${formId}-name-error` : undefined} /><FieldError id={`${formId}-name-error`}>{nameError}</FieldError></label>
-          <EmojiField value={emoji} onChange={setEmoji} />
-          <label className="field"><span>Categoría padre <small>opcional</small></span><Select value={parentId} onChange={setParentId} ariaLabel="Categoría de ingreso padre" options={[{ value: "", label: "Categoría principal" }, ...sources.filter((source) => !source.parentId).map((source) => ({ value: source.id, label: source.name }))]} /></label>
-          <button className="button-primary" type="submit">Crear fuente</button>
-        </form>
+    <div className="source-taxonomy category-board is-single">
+      <section className="house-card category-board-group">
+        <div className="category-board-top">
+          <div className="category-board-head is-static">
+            <span className="house-glyph" aria-hidden="true">💼</span>
+            <span className="category-board-name"><b>Fuentes de ingreso</b><small>{`${sources.length} ${sources.length === 1 ? "fuente" : "fuentes"}`}</small></span>
+          </div>
+          <button id="new-income-source" type="button" className="category-board-add" onClick={() => setSheet({})} aria-haspopup="dialog" aria-label="Nueva fuente de ingreso"><IconAdd size={16} aria-hidden="true" /></button>
+        </div>
+        <div className="category-board-chips">
+          {ordered.map((source) => {
+            const parent = source.parentId ? sources.find((candidate) => candidate.id === source.parentId) : undefined;
+            return (
+              <button key={source.id} type="button" className={`house-chip is-pick source-chip${parent ? " is-child" : ""}`} onClick={() => setSheet({ id: source.id })} aria-haspopup="dialog" aria-label={`Editar ${source.name}`}>
+                {source.emoji ? `${source.emoji} ` : ""}{parent && <small>{parent.name} › </small>}{source.name}
+              </button>
+            );
+          })}
+        </div>
+      </section>
+      <DetailSheet open={Boolean(sheet)} title={editing ? editing.name : "Nueva fuente de ingreso"} onClose={() => setSheet(null)}>
+        {sheet && <SourceForm key={sheet.id ?? "nueva"} source={editing} sources={sources} usos={editing ? usos.get(editing.id) ?? 0 : 0} onDone={() => setSheet(null)} />}
       </DetailSheet>
-      <div className="source-list">
-        {sources.filter((source) => !source.parentId).map((source) => <div className="planner-group" key={source.id}><SourceRow source={source} sources={sources} usos={usos.get(source.id) ?? 0} /><div className="category-plan-list">{sources.filter((child) => child.parentId === source.id).map((child) => <SourceRow key={child.id} source={child} sources={sources} usos={usos.get(child.id) ?? 0} child />)}</div></div>)}
-      </div>
     </div>
   );
 }
 
-/* La línea secundaria dice SI LA FUENTE SE USA, no de qué tipo es. Decía
- * «Categoría de ingreso» en todas las filas: un texto constante donde cabe
- * el hecho que gobierna qué se puede hacer con ella —retirarla exige no
- * tener movimientos—. Es el mismo arreglo que ya tenía la taxonomía de
- * gastos; esta pantalla se había quedado sin él. */
-function SourceRow({ source, sources, usos, child = false }: { source: IncomeSource; sources: IncomeSource[]; usos: number; child?: boolean }) {
-  const [editing, setEditing] = useState(false);
-  const [name, setName] = useState(source.name);
-  const [emoji, setEmoji] = useState(source.emoji ?? "");
-  const [parentId, setParentId] = useState(source.parentId ?? "");
+function SourceForm({ source, sources, usos, onDone }: { source?: IncomeSource; sources: IncomeSource[]; usos: number; onDone: () => void }) {
+  const [name, setName] = useState(source?.name ?? "");
+  const [emoji, setEmoji] = useState(source?.emoji ?? "");
+  const [parentId, setParentId] = useState(source?.parentId ?? "");
+  const [confirming, setConfirming] = useState(false);
   const formId = useId();
   const [nameError, setNameError] = useState<string>();
-  const [pendingRemoval, setPendingRemoval] = useState(false);
-  const Icon = iconComponentFor(source.iconKey ?? "income");
-  /* Cada apertura parte de lo guardado, y la confirmación de retiro vive
-     DENTRO de la hoja: fuera quedaba detrás del velo, sin poder tocarla. */
-  const openEditor = () => { setName(source.name); setEmoji(source.emoji ?? ""); setParentId(source.parentId ?? ""); setNameError(undefined); setPendingRemoval(false); setEditing(true); };
   const save = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (!name.trim()) {
@@ -168,34 +155,23 @@ function SourceRow({ source, sources, usos, child = false }: { source: IncomeSou
       focusFirstInvalid(e.currentTarget);
       return;
     }
-    if (!store.upsertIncomeSource({ id: source.id, name: name.trim(), parentId: parentId || undefined, emoji: emoji || undefined })) {
-      setNameError(store.getSnapshot().notice?.message ?? "No se pudo guardar la fuente.");
-      return;
-    }
-    setNameError(undefined);
-    setEditing(false);
+    const ok = source
+      ? store.upsertIncomeSource({ id: source.id, name: name.trim(), parentId: parentId || undefined, emoji: emoji || undefined })
+      : store.upsertIncomeSource({ name: name.trim(), parentId: parentId || undefined, emoji: emoji || undefined, colorRole: "income", iconKey: "income" });
+    if (!ok) { setNameError(store.getSnapshot().notice?.message ?? "No se pudo guardar la fuente."); return; }
+    onDone();
   };
   return (
-    <div className="category-plan-group">
-      <article className={`source-editor-row ${child ? "is-child" : ""}`}>
-        <span className="transaction-icon" style={{ color: colorVar(source.colorRole ?? "income") }}>{source.emoji ? <span aria-hidden="true">{source.emoji}</span> : <Icon />}</span>
-        <div><strong>{source.name}</strong><span>{usos === 0 ? "Sin movimientos todavía" : `${usos} ${usos === 1 ? "movimiento" : "movimientos"}`}</span></div>
-        <button className="row-action" onClick={openEditor} aria-label={`Editar ${source.name}`} aria-haspopup="dialog"><IconTune /></button>
-      </article>
-      <DetailSheet open={editing} title={`Editar ${source.name}`} onClose={() => setEditing(false)}>
-        <form className="category-edit-form source-editor-form" onSubmit={save}>
-          <label className={`field ${nameError ? "is-error" : ""}`}><span>Nombre</span><input value={name} onChange={(e) => { setName(e.target.value); setNameError(undefined); }} autoFocus aria-invalid={Boolean(nameError)} aria-describedby={nameError ? `${formId}-name-error` : undefined} /><FieldError id={`${formId}-name-error`}>{nameError}</FieldError></label>
-          <EmojiField value={emoji} onChange={setEmoji} />
-          <label className="field"><span>Categoría padre</span><Select value={parentId} onChange={setParentId} ariaLabel="Categoría de ingreso padre" options={[{ value: "", label: "Categoría principal" }, ...sources.filter((candidate) => !candidate.parentId && candidate.id !== source.id).map((candidate) => ({ value: candidate.id, label: candidate.name }))]} /></label>
-          <div className="category-edit-actions">
-            <button className="button-secondary" type="button" onClick={() => setEditing(false)}>Cancelar</button>
-            <button className="button-primary" type="submit">Guardar</button>
-            <button id={`remove-source-${source.id}`} className="button-danger" type="button" onClick={() => setPendingRemoval(!pendingRemoval)} aria-expanded={pendingRemoval}><IconDelete /> Retirar</button>
-          </div>
-        </form>
-        {pendingRemoval && <InlineDeleteConfirmation ariaLabel={`Confirmar retiro de ${source.name}`} title="¿Retirar esta categoría de ingreso?" detail="Solo puede retirarse si no tiene movimientos, recurrencias ni subcategorías asociadas." confirmLabel="Retirar categoría" onCancel={() => { setPendingRemoval(false); window.requestAnimationFrame(() => document.getElementById(`remove-source-${source.id}`)?.focus()); }} onConfirm={() => { const removed = store.removeIncomeSource(source.id); if (removed) { setPendingRemoval(false); setEditing(false); } window.requestAnimationFrame(() => document.getElementById(removed ? "new-income-source" : `remove-source-${source.id}`)?.focus()); }} />}
-      </DetailSheet>
-    </div>
+    <form className="panel-form house-detail source-editor-form" onSubmit={save} noValidate>
+      {source && <p className="category-usage">{usos === 0 ? "Sin movimientos" : `${usos} ${usos === 1 ? "movimiento" : "movimientos"}`}</p>}
+      <label className={`field ${nameError ? "is-error" : ""}`}><span>Nombre</span><input autoFocus value={name} onChange={(e) => { setName(e.target.value); setNameError(undefined); }} placeholder="Ej. Alquiler" aria-invalid={Boolean(nameError)} aria-describedby={nameError ? `${formId}-name-error` : undefined} /><FieldError id={`${formId}-name-error`}>{nameError}</FieldError></label>
+      <EmojiField value={emoji} onChange={setEmoji} label="Emoji de la fuente" />
+      <div className="field"><span>Dentro de <small>opcional</small></span><Select value={parentId} onChange={setParentId} ariaLabel="Categoría de ingreso padre" options={[{ value: "", label: "Categoría principal" }, ...sources.filter((candidate) => !candidate.parentId && candidate.id !== source?.id).map((candidate) => ({ value: candidate.id, label: candidate.name }))]} /></div>
+      <button className="button-primary" type="submit">{source ? "Guardar" : "Crear fuente"}</button>
+      {source && (confirming
+        ? <InlineDeleteConfirmation ariaLabel={`Confirmar retiro de ${source.name}`} title="¿Retirar esta fuente de ingreso?" detail="Solo puede retirarse si no tiene movimientos, ingresos fijos ni subcategorías." confirmLabel="Retirar" onCancel={() => { setConfirming(false); window.requestAnimationFrame(() => document.getElementById(`remove-source-${source.id}`)?.focus()); }} onConfirm={() => { if (store.removeIncomeSource(source.id)) onDone(); }} />
+        : <button id={`remove-source-${source.id}`} type="button" className="button-secondary" onClick={() => setConfirming(true)}>Retirar la fuente</button>)}
+    </form>
   );
 }
 

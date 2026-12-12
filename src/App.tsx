@@ -1,3 +1,4 @@
+import { flushSync } from "react-dom";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   IconBalance,
@@ -126,6 +127,19 @@ import { FluidezMeter } from "./components/FluidezMeter";
 import { GlassAutoSlot } from "./components/GlassAutoSlot";
 import { VISTA_PREVIA, VISTA_PREVIA_RAMA } from "./lib/preview";
 
+/* Funde el cambio de vista si el navegador sabe hacerlo y la persona no pidió
+   menos movimiento; si no, aplica el cambio en el acto. */
+function conTransicion(cambio: () => void) {
+  const doc = document as Document & { startViewTransition?: (cb: () => void) => unknown };
+  const reducido = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+  if (!doc.startViewTransition || reducido || document.documentElement.hasAttribute("data-sweep")) { cambio(); return; }
+  const raiz = document.documentElement;
+  raiz.classList.add("vt-pestana");
+  const vt = doc.startViewTransition(() => flushSync(cambio)) as { finished?: Promise<unknown> } | undefined;
+  const quitar = () => raiz.classList.remove("vt-pestana");
+  if (vt?.finished) vt.finished.then(quitar, quitar); else quitar();
+}
+
 
 const routeIcons: Record<RouteId, typeof IconOverview> = {
   overview: IconOverview,
@@ -195,6 +209,7 @@ export default function App() {
   const initialLocation = useMemo(() => parseNavigationHash(window.location.hash), []);
   const [route, setRoute] = useState<RouteId>(initialLocation.route);
   const [subTab, setSubTab] = useState<string>(initialLocation.subTab);
+  const primeraRuta = useRef(true);
   const tabMemory = useRef<Partial<Record<RouteId, string>>>({ [initialLocation.route]: initialLocation.subTab });
   const [dialogOpen, setDialogOpen] = useState(false);
   const [houseAdvanceId, setHouseAdvanceId] = useState<string | null>(null);
@@ -523,8 +538,16 @@ export default function App() {
         return;
       }
       const location = parseNavigationHash(window.location.hash);
-      setRoute(location.route);
-      setSubTab(location.subTab);
+      const aplicar = () => {
+        setRoute(location.route);
+        setSubTab(location.subTab);
+      };
+      /* Microinteracciones P1 (aprobada 2026-12-12): cambiar de pestaña funde
+         el contenido con View Transitions (Safari/iOS 18+, Chromium). Sólo se
+         anima el área principal; el riel y la barra quedan quietos. Sin API o
+         con movimiento reducido, el cambio es inmediato como antes. */
+      if (primeraRuta.current) { primeraRuta.current = false; aplicar(); }
+      else conTransicion(aplicar);
       tabMemory.current[location.route] = location.subTab;
       if (location.isAlias) window.history.replaceState(null, "", location.canonicalHash);
     };
@@ -1246,7 +1269,7 @@ export default function App() {
             )}
             {route === "cuentas" && <><AccountsView tab={subTab} doc={doc} profile={snapshot.registry.profiles.find((profile) => profile.id === snapshot.registry.activeProfileId)} profiles={snapshot.registry.profiles} household={ownHousehold}
               houseMembers={isSharedProfile ? householdMembers : undefined} onNavigate={navigate} />{subTab !== "medios" && !isSharedProfile && <AssetsPanel doc={doc} onNotify={(message, undo) => setToast(undo ? { message, action: deshacerAccion() } : { message })} />}{subTab !== "medios" && !(isSharedProfile && !houseAccountHasMovements) && <LecturasLink to="patrimonio" onNavigate={navigate} />}</>}
-            {route === "tarjetas" && <CreditView doc={doc} tab={CREDIT_TAB[subTab] ?? "resumen"} shared={householdMembers.length > 0} monthKey={monthKey} members={householdMembers} />}
+            {route === "tarjetas" && <CreditView doc={doc} tab={CREDIT_TAB[subTab] ?? "resumen"} shared={householdMembers.length > 0} monthKey={monthKey} members={householdMembers} onNotify={(message, undo) => setToast(undo ? { message, action: deshacerAccion() } : { message })} />}
             {/* Análisis (2026-12-12): las lecturas de cada pantalla, juntas y una
                 pregunta por pestaña. */}
             {route === "analisis" && (

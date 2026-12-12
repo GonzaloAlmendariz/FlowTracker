@@ -2199,6 +2199,17 @@ export class FlowStore {
     return this.commit({ ...doc, categories: [...doc.categories, created] });
   }
 
+  /** Ordena las categorías de un grupo, y mete en él las que vengan de otro
+   *  (arrastrar en Categorías, 2026-12-12). Un solo cambio, un solo Deshacer. */
+  reorderCategories(groupId: string, orderedIds: readonly string[]): boolean {
+    const doc = this.snapshot.document;
+    const t = now();
+    const position = new Map(orderedIds.map((id, index) => [id, index]));
+    if (![...position.keys()].every((id) => doc.categories.some((c) => c.id === id && c.deletedAt == null))) return this.reject("Esa categoría ya no está.");
+    if (!doc.categoryGroups.some((g) => g.id === groupId && g.deletedAt == null)) return this.reject("Ese grupo ya no está.");
+    return this.commit({ ...doc, categories: doc.categories.map((c) => position.has(c.id) ? { ...c, groupId, sortOrder: position.get(c.id), updatedAt: t } : c) });
+  }
+
   /** Pasa todo lo de una categoría a otra y retira la primera (fase 7). Un solo Deshacer. */
   mergeCategory(fromId: string, intoId: string): { moved: number } | null {
     const doc = this.snapshot.document;
