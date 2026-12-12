@@ -511,6 +511,9 @@ export interface RecurringRule extends Versioned {
    *  una fecha pero no vienen igual». La partida se muestra con «~» y la cifra
    *  real la pone el recibo. Opcional y aditivo. */
   amountVaries?: boolean;
+  /** Sólo en la casa: cómo se reparte esta partida si no sigue el acuerdo
+   *  general (Gonzalo, 2026-12-12). Vale para todos los ciclos. */
+  householdSplit?: Split;
   /** Es un gasto FIJO aunque todavía no tenga día declarado: «vete agregándolo
    *  y luego les pongo la fecha de pago» (2026-09-26). Sin esto, una partida
    *  sin día se lee como presupuesto que se va gastando. */
@@ -610,6 +613,8 @@ export interface HouseholdPlanLine extends Versioned {
   included: boolean;
   /** Por dónde se espera pagarlo. Descriptivo: no mueve un sol por su cuenta. */
   channel?: "comun" | "tarjeta";
+  /** Partida suelta con reparto propio, distinto del acuerdo general. */
+  split?: Split;
 }
 
 export interface Preferences {
@@ -645,11 +650,18 @@ export interface Preferences {
    *  Vivía aquí y `preferences` se fusiona como UN objeto entero por
    *  `updatedAt`: dos personas tocando el acuerdo a la vez —que es justo lo que
    *  hacen, porque el acuerdo es ENTRE ellas— perdían una edición en silencio. */
-  householdSplitRule?: { profileId: string; capMinor?: Minor; contributionDay?: number }[];
+  householdSplitRule?: { profileId: string; capMinor?: Minor; contributionDay?: number; sharePercent?: number }[];
   /** Cuánto de cuotas acepta asumir la casa por ciclo. Un techo que se dibuja,
    *  no una regla que bloquee: «tenemos que saber cuánta deuda estamos
    *  dispuestos a asumir cada mes» (2026-09-26). Sin él, sólo se ven las cuotas. */
   householdCuotaCapMinor?: Minor;
+  /** Sólo la casa: el día desde el que se empieza de cero (Gonzalo,
+   *  2026-12-12, «cortar cuentas desde el 30»). Lo anterior queda como
+   *  historial y deja de contar en la posición entre miembros: nadie le debe
+   *  nada a nadie al abrir. La identidad de ADR-0009 pasa a ser
+   *  Σ posiciones = (común + caja hoy) − (común + caja la víspera del corte):
+   *  lo que había en la cuenta ese día es reserva de la casa, no de alguien. */
+  householdFreshStartOn?: string;
   /** Marca de tiempo POR CLAVE.
    *
    *  `preferences` se fusionaba como un objeto entero por `updatedAt`: si dos
@@ -677,6 +689,10 @@ export interface Preferences {
  *  día en que se espera ese abono; sin él nada puede decir que no llegó. */
 export interface HouseholdAgreement extends Versioned {
   profileId: string;
+  /** Qué parte del ciclo pone esta persona, de 0 a 100 (Gonzalo, 2026-12-12:
+   *  «yo pago como el 60 %»). Quien no lo declara se reparte en partes iguales
+   *  lo que falte para 100. El tope sigue siendo un techo encima de esto. */
+  sharePercent?: number;
   capMinor?: Minor;
   contributionDay?: number;
 }

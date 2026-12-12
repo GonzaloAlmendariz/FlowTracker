@@ -118,7 +118,7 @@ button.house-card:active { transform: scale(0.995); }
 
 /* presupuesto */
 .house-seg { display: flex; padding: 3px; border-radius: 12px; background: var(--color-surface-sunken); }
-.house-seg button { flex: 1; padding: var(--space-2) 0; border: 0; border-radius: 9px; background: none; color: var(--color-ink-muted); font: 600 var(--text-foot) var(--font-body); cursor: pointer; }
+.house-seg button { flex: 1; padding: var(--space-2) var(--space-4); border: 0; border-radius: 9px; background: none; color: var(--color-ink-muted); font: 600 var(--text-foot) var(--font-body); cursor: pointer; }
 .house-seg button[aria-selected="true"] { background: var(--color-surface-paper); color: var(--color-ink-primary); box-shadow: 0 1px 2px color-mix(in srgb, var(--color-ink-primary) 12%, transparent); }
 .house-budget-row { display: flex; align-items: center; gap: var(--space-3); }
 .house-budget-row > .house-row { flex: 1; min-width: 0; }
@@ -189,3 +189,42 @@ button.house-card:active { transform: scale(0.995); }
 :root[data-theme="dark"] .house-row[data-kind="fecha"] .house-glyph { background: color-mix(in srgb, var(--color-data-housing) 18%, var(--color-surface-paper)); }
 :root[data-theme="dark"] .house-row[data-kind="cuota"] .house-glyph { background: color-mix(in srgb, var(--color-data-transport) 22%, var(--color-surface-paper)); }
 :root[data-theme="dark"] .cycle-timeline-rail, :root[data-theme="dark"] .house-bar { background: var(--color-line-subtle); }
+
+/* Reparto por porcentaje (2026-12-12): el selector «En % / En monto» y la tabla de cuotas. */
+.household-part-mode { margin-bottom: var(--space-1); }
+.house-seg button[aria-pressed="true"] { background: var(--color-surface-paper); color: var(--color-ink-primary); box-shadow: 0 1px 2px color-mix(in srgb, var(--color-ink-primary) 12%, transparent); }
+.house-seg button:disabled { opacity: 0.45; cursor: default; }
+.cuota-table { width: 100%; border-collapse: collapse; font: var(--text-foot)/1.4 var(--font-body); font-variant-numeric: tabular-nums; }
+.cuota-table th, .cuota-table td { padding: var(--space-2) var(--space-1); text-align: right; border-bottom: 1px solid var(--color-line-subtle); }
+.cuota-table th:first-child { text-align: left; }
+.cuota-table thead th { color: var(--color-ink-muted); font-weight: 600; }
+:root :is(.household-part-mode, .cuota-compare > .house-seg), :root[data-material][data-material] :is(.household-part-mode, .cuota-compare > .house-seg) { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); width: 100%; }
+:root :is(.household-part-mode, .cuota-compare > .house-seg) > button, :root[data-material][data-material] :is(.household-part-mode, .cuota-compare > .house-seg) > button { min-width: 0; padding-inline: var(--space-2); white-space: nowrap; text-align: center; }
+
+/* Cuánto podrías ahorrar (Inicio, 2026-12-12). */
+
+/* Cuánto podrías ahorrar: bloques, no párrafos («se ve como un bloque de texto»). */
+.savings-room-body { display: grid; gap: var(--space-3); }
+.savings-room-card { display: grid; gap: var(--space-3); margin: 0; padding: var(--space-4); border: 1px solid var(--color-line-subtle); border-radius: var(--radius-card); background: var(--color-surface-sunken); color: inherit; font: inherit; text-align: left; }
+.savings-room-figure { display: grid; gap: 2px; margin: 0; }
+.savings-room-figure strong { font: 600 var(--text-display)/1.1 var(--font-data); font-variant-numeric: tabular-nums; }
+.savings-room-figure span { color: var(--color-ink-muted); font: var(--text-foot) var(--font-body); }
+.savings-room-bar { display: flex; gap: 2px; height: 10px; overflow: hidden; border-radius: var(--radius-round); background: var(--color-line-subtle); }
+.savings-room-bar i { display: block; min-width: 4px; height: 100%; }
+.savings-room-legend { display: grid; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
+.savings-room-legend li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--space-2); color: var(--color-ink-muted); font: var(--text-foot)/1.3 var(--font-body); }
+.savings-room-legend strong { color: var(--color-ink-primary); font-weight: 600; font-variant-numeric: tabular-nums; }
+.savings-room-legend li.is-room { color: var(--color-ink-primary); font-weight: 600; }
+.savings-room-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--dot); }
+.savings-room-goals { display: grid; gap: var(--space-2); grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); margin: 0; padding: 0; list-style: none; }
+.savings-room-goals .savings-room-card { gap: var(--space-2); padding: var(--space-3); }
+.savings-goal-head { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-2); font: var(--text-body)/1.3 var(--font-body); }
+.savings-goal-head span { color: var(--color-ink-muted); font: var(--text-foot) var(--font-body); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.savings-goal-facts { display: flex; flex-wrap: wrap; gap: var(--space-1); }
+.savings-room-fit { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px var(--space-3); padding: var(--space-3) var(--space-4); border-radius: var(--radius-card); background: var(--color-surface-sunken); font: var(--text-foot)/1.3 var(--font-body); }
+.savings-room-fit strong { font-variant-numeric: tabular-nums; }
+.savings-room-fit small { grid-column: 1 / -1; color: var(--color-ink-muted); }
+.savings-room-fit.is-ok small { color: var(--color-status-success); }
+.savings-room-fit.is-over small { color: var(--color-data-outflow); }
+.savings-room-empty { cursor: pointer; color: var(--color-ink-muted); }
+.savings-room-note { color: var(--color-ink-muted); font: var(--text-micro)/1.4 var(--font-body); }

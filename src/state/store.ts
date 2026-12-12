@@ -430,6 +430,30 @@ export class FlowStore {
     return this.commit({ ...doc, householdPlan: [...plan, created] });
   }
 
+  /* El reparto propio de una partida (Gonzalo, 2026-12-12: «una cuota puede
+     ser 50-50 aunque el aporte sea 60-40»). Vive donde vive la partida: en la
+     regla si sale de un fijo (vale todos los ciclos), en el gasto si es una
+     cuota, en la línea si es suelta. Sin `split`, vuelve al acuerdo general. */
+  setPartidaSplit(target: { ruleId?: string; movementId?: string; lineId?: string }, split?: Split): boolean {
+    const doc = this.snapshot.document;
+    if (this.activeProfileKind() !== "shared") return this.reject("El reparto por partida es de la casa.", "blocked");
+    const t = now();
+    if (target.movementId) {
+      if (!doc.movements.some((m) => m.id === target.movementId && m.deletedAt == null)) return this.reject("Ese gasto ya no existe.");
+      return this.commit({ ...doc, movements: doc.movements.map((m) => (m.id === target.movementId ? { ...m, split, updatedAt: t } as Movement : m)) });
+    }
+    if (target.ruleId) {
+      if (!doc.recurringRules.some((r) => r.id === target.ruleId && r.deletedAt == null)) return this.reject("Ese fijo ya no existe.");
+      return this.commit({ ...doc, recurringRules: doc.recurringRules.map((r) => (r.id === target.ruleId ? { ...r, householdSplit: split, updatedAt: t } : r)) });
+    }
+    if (target.lineId) {
+      const plan = doc.householdPlan ?? [];
+      if (!plan.some((line) => line.id === target.lineId && line.deletedAt == null)) return this.reject("Esa partida ya no existe.");
+      return this.commit({ ...doc, householdPlan: plan.map((line) => (line.id === target.lineId ? { ...line, split, updatedAt: t } : line)) });
+    }
+    return this.reject("No sé qué partida repartir.");
+  }
+
   removePlanLine(id: string): boolean {
     const doc = this.snapshot.document;
     return this.commit({ ...doc, householdPlan: tombstone(doc.householdPlan ?? [], id) });
@@ -445,7 +469,7 @@ export class FlowStore {
    *
    *  Sin tope y sin día no hay acuerdo que guardar: la fila se marca borrada en
    *  vez de quedarse vacía, y así el borrado también viaja. */
-  setHouseholdAgreement(profileId: string, agreement: { capMinor?: Minor; contributionDay?: number }): boolean {
+  setHouseholdAgreement(profileId: string, agreement: { capMinor?: Minor; contributionDay?: number; sharePercent?: number }): boolean {
     const doc = this.snapshot.document;
     const t = now();
     const rows = doc.householdAgreements ?? [];
@@ -454,10 +478,10 @@ export class FlowStore {
        no el resolutor dejaría de mirarlo en cuanto exista una sola fila y los
        acuerdos de los demás se perderían de vista. */
     const base: HouseholdAgreement[] = rows.length > 0 ? rows : legacy.map((entry) => ({
-      id: uid("agree"), profileId: entry.profileId, capMinor: entry.capMinor, contributionDay: entry.contributionDay, updatedAt: t
+      id: uid("agree"), profileId: entry.profileId, capMinor: entry.capMinor, contributionDay: entry.contributionDay, sharePercent: entry.sharePercent, updatedAt: t
     }));
     const existing = base.find((row) => row.profileId === profileId && row.deletedAt == null);
-    const empty = agreement.capMinor == null && agreement.contributionDay == null;
+    const empty = agreement.capMinor == null && agreement.contributionDay == null && agreement.sharePercent == null;
     if (existing) {
       const next = base.map((row) => (row.id === existing.id
         ? { ...row, ...agreement, ...(empty ? { deletedAt: t } : { deletedAt: undefined }), updatedAt: t }
@@ -1913,6 +1937,39 @@ export class FlowStore {
         return { ...rule, skippedDates: [...new Set([...(rule.skippedDates ?? []), ...dates])].sort(), updatedAt: t };
       })
     });
+  }
+
+  /* Empezar de cero en la casa (Gonzalo, 2026-12-12: «cortar cuentas desde el
+     30»). Un solo acto que ⌘Z devuelve entero: fija el día del corte y, si se
+     da, el saldo real de la cuenta común ese día como punto de partida. Lo
+     anterior se queda como historial. Sin fecha, quita el corte. */
+  setHouseholdFreshStart(input: { date?: string; commonAccountId?: string; commonBalanceMinor?: Minor }): boolean {
+    const doc = this.snapshot.document;
+    if (this.activeProfileKind() !== "shared") return this.reject("Empezar de cero es de la casa.", "blocked");
+    const t = now();
+    const prefs = (value: string | undefined) => ({
+      ...doc.preferences,
+      householdFreshStartOn: value,
+      fieldUpdatedAt: { ...doc.preferences.fieldUpdatedAt, householdFreshStartOn: t },
+      updatedAt: t
+    });
+    if (!input.date) return this.commit({ ...doc, preferences: prefs(undefined) });
+    if (!isValidISODate(input.date)) return this.reject("La fecha no es válida.");
+    let accounts = doc.accounts;
+    if (input.commonBalanceMinor != null) {
+      if (input.date > todayISO()) return this.reject("El saldo real sólo se puede anotar para un día que ya pasó.");
+      if (!Number.isInteger(input.commonBalanceMinor)) return this.reject("Revisa el saldo de la cuenta común.");
+      const account = doc.accounts.find((a) => a.id === input.commonAccountId && a.deletedAt == null);
+      if (!account) return this.reject("No encuentro la cuenta común.");
+      if (input.date < account.openingAsOf) return this.reject(`${account.name} empieza el ${account.openingAsOf}: el corte tiene que ser posterior.`);
+      /* El punto de partida es el saldo AL ABRIR el día del corte: se ancla la
+         víspera, para que lo que se registre desde el corte se sume encima. */
+      const eve = addDays(input.date, -1);
+      accounts = doc.accounts.map((a) => (a.id === account.id
+        ? { ...a, checkpoints: [...(a.checkpoints ?? []), { id: uid("cp"), date: eve < a.openingAsOf ? a.openingAsOf : eve, at: t, balanceMinor: input.commonBalanceMinor as Minor }], updatedAt: t }
+        : a));
+    }
+    return this.commit({ ...doc, accounts, preferences: prefs(input.date) });
   }
 
   /** Quita un punto de partida: la cuenta vuelve a contar desde el anterior. */

@@ -136,6 +136,29 @@ describe("shared profiles and account holders", () => {
     expect(s.getSnapshot().registry.profiles.filter((profile) => profile.kind === "personal")).toHaveLength(1);
   });
 
+  it("empezar de cero en la casa: fija el corte y el saldo real de la común, y se deshace entero", () => {
+    const s = freshStore();
+    const yo = s.getSnapshot().registry.profiles[0];
+    const otra = s.createProfile("Ale", "personal")!;
+    s.createProfile("La casa", "shared", [yo.id, otra.id]);
+    expect(s.upsertAccount({ name: "Cuenta común", currency: "PEN", holderProfileIds: [yo.id, otra.id], openingAsOf: "2026-09-01" })).toBe(true);
+    const comun = s.getSnapshot().document.accounts[0];
+
+    expect(s.setHouseholdFreshStart({ date: "2026-11-30", commonAccountId: comun.id, commonBalanceMinor: 12_345 })).toBe(true);
+
+    const doc = s.getSnapshot().document;
+    expect(doc.preferences.householdFreshStartOn).toBe("2026-11-30");
+    expect(doc.accounts[0].checkpoints).toEqual([expect.objectContaining({ date: "2026-11-29", balanceMinor: 12_345 })]);
+
+    expect(s.setHouseholdFreshStart({})).toBe(true);
+    expect(s.getSnapshot().document.preferences.householdFreshStartOn).toBeUndefined();
+  });
+
+  it("empezar de cero no existe en un libro personal", () => {
+    const s = freshStore();
+    expect(s.setHouseholdFreshStart({ date: "2026-11-30" })).toBe(false);
+  });
+
   it("strips holder metadata from personal accounts and rejects invalid restored ownership", () => {
     const s = freshStore();
     const first = s.getSnapshot().registry.profiles[0];
@@ -1975,6 +1998,19 @@ describe("mudar el acuerdo del hogar sin perder el de nadie", () => {
     const acuerdos = householdAgreementsOf(store.getSnapshot().document);
     expect(acuerdos.some((a) => a.profileId === "renzo")).toBe(false);
     expect(acuerdos.find((a) => a.profileId === "yo")).toMatchObject({ contributionDay: 5 });
+  });
+
+  it("guarda el porcentaje de cada quien y lo usa al repartir", async () => {
+    const { householdAgreementsOf, householdShares } = await import("../../data/selectors");
+    const store = conAcuerdoViejo();
+
+    store.setHouseholdAgreement("yo", { sharePercent: 60, contributionDay: 30 });
+
+    const acuerdos = householdAgreementsOf(store.getSnapshot().document);
+    expect(acuerdos.find((a) => a.profileId === "yo")).toMatchObject({ sharePercent: 60, contributionDay: 30 });
+    const parts = householdShares(100_000, ["yo", "renzo"], acuerdos.map((a) => (a.profileId === "renzo" ? { ...a, capMinor: undefined } : a)));
+    expect(parts.get("yo")).toBe(60_000);
+    expect(parts.get("renzo")).toBe(40_000);
   });
 });
 
