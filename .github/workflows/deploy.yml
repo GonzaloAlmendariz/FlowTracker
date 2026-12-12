@@ -1,8 +1,10 @@
 # Publicar FlowTracker en Cloudflare desde la nube, sin la laptop.
 #
-# Se lanza a mano (pestaña Actions › «Publicar en Cloudflare» › Run workflow),
-# desde el teléfono o desde una sesión de Claude Code. No corre en cada push a
-# propósito: publicar cambia lo que abren los dos teléfonos de la casa.
+# Corre solo cada vez que algo entra a main (Gonzalo, 2026-12-12: «que GitHub
+# publique solo»), y también a mano (Actions › «Publicar en Cloudflare» › Run
+# workflow), con «En seco» para probar sin publicar. Fusionar a main = publicar:
+# cambia lo que abren los dos teléfonos de la casa. Sin los secretos, un push
+# no falla: avisa y no publica.
 #
 # Secretos del repositorio (Settings › Secrets and variables › Actions):
 #   CLOUDFLARE_API_TOKEN   token con permiso «Edit Cloudflare Workers» y «D1 Edit»
@@ -16,6 +18,8 @@
 name: Publicar en Cloudflare
 
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
     inputs:
       migrar:
@@ -42,19 +46,41 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
+      - name: ¿Hay con qué publicar?
+        id: secretos
+        env:
+          TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CUENTA: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CONFIG: ${{ secrets.WRANGLER_JSONC }}
+        run: |
+          if [ -n "$TOKEN" ] && [ -n "$CUENTA" ] && [ -n "$CONFIG" ]; then
+            echo "listos=true" >> "$GITHUB_OUTPUT"
+          elif [ "${{ github.event_name }}" = "push" ]; then
+            echo "::warning::Faltan secretos de Cloudflare (CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID o WRANGLER_JSONC): no se publica."
+            echo "listos=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "::error::Faltan secretos de Cloudflare (CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID o WRANGLER_JSONC)."
+            exit 1
+          fi
+
       - uses: actions/checkout@v4
+        if: steps.secretos.outputs.listos == 'true'
 
       - uses: actions/setup-node@v4
+        if: steps.secretos.outputs.listos == 'true'
         with:
           node-version: 22
           cache: npm
 
       - run: npm ci
+        if: steps.secretos.outputs.listos == 'true'
 
       - name: Pruebas
+        if: steps.secretos.outputs.listos == 'true'
         run: npm test
 
       - name: Escribir wrangler.jsonc
+        if: steps.secretos.outputs.listos == 'true'
         env:
           WRANGLER_JSONC: ${{ secrets.WRANGLER_JSONC }}
         run: |
@@ -71,21 +97,35 @@ jobs:
           node scripts/check-wrangler-config.mjs wrangler.jsonc
 
       - name: Construir
+        if: steps.secretos.outputs.listos == 'true'
         run: npm run build
 
       - name: Validar en seco
+        if: steps.secretos.outputs.listos == 'true'
         run: $WRANGLER deploy --dry-run --config wrangler.jsonc
 
       - name: Migraciones D1
-        if: ${{ inputs.migrar && !inputs.en_seco }}
+        if: ${{ steps.secretos.outputs.listos == 'true' && (github.event_name == 'push' || (inputs.migrar && !inputs.en_seco)) }}
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: $WRANGLER d1 migrations apply flowtracker-sync --remote --config wrangler.jsonc
 
       - name: Publicar
-        if: ${{ !inputs.en_seco }}
+        if: ${{ steps.secretos.outputs.listos == 'true' && (github.event_name == 'push' || !inputs.en_seco) }}
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: $WRANGLER deploy --config wrangler.jsonc
+
+      - name: Comprobar que producción sirve esta versión
+        if: ${{ steps.secretos.outputs.listos == 'true' && (github.event_name == 'push' || !inputs.en_seco) }}
+        run: |
+          version=$(node -p "require('./package.json').version")
+          for intento in 1 2 3 4 5 6; do
+            if curl -fsS "https://flowtracker-private.flowtracker-gonzalo.workers.dev/sw.js?v=$GITHUB_SHA" | grep -q "flowtracker-shell-$version-"; then
+              echo "Producción sirve $version."; exit 0
+            fi
+            sleep 10
+          done
+          echo "::error::Producción no sirve flowtracker-shell-$version tras publicar."; exit 1
