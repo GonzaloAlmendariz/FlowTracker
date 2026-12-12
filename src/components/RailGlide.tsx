@@ -8,7 +8,8 @@
 import { useEffect } from "react";
 import { useMaterial } from "../lib/material";
 
-const ITEMS = "a, .nav-subtab";
+/* Las subpestañas del riel llevan el lente (GlassLensAuto) con el motor. */
+const ITEMS = "a, .nav-subtab:not([data-lens] > *)";
 
 export function RailGlide() {
   const material = useMaterial();

@@ -57,6 +57,8 @@ export function SegmentGlide() {
         if (!track.isConnected) { glide.remove(); glides.delete(track); }
       }
       for (const track of document.querySelectorAll<HTMLElement>(SEGMENT_TRACKS)) {
+        /* Con el motor, la fila que tiene el lente de la librería no lleva gota. */
+        if (track.dataset.lens !== undefined) { glides.get(track)?.remove(); glides.delete(track); continue; }
         /* Una sola gota por riel, aunque otra copia de este efecto (el doble
            montaje de desarrollo) ya haya puesto la suya. */
         let glide = glides.get(track) ?? track.querySelector<HTMLSpanElement>(":scope > .segment-glide") ?? undefined;
@@ -77,7 +79,7 @@ export function SegmentGlide() {
 
     sync(true);
     const mo = new MutationObserver(schedule);
-    mo.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["class", "aria-checked", "aria-selected", "aria-pressed"] });
+    mo.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["class", "aria-checked", "aria-selected", "aria-pressed", "data-lens"] });
     window.addEventListener("resize", resize);
     /* La letra del sistema llega después del primer dibujo y cambia anchos. */
     void document.fonts?.ready.then(() => sync(true));

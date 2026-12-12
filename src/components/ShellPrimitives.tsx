@@ -275,6 +275,7 @@ export function MobileTabBar({ items, preview = false }: MobileTabBarProps) {
   const activeIndex = items.findIndex((item) => item.current);
   return (
     <nav className={`bottom-nav touch-nav ${preview ? "kit-touch-bar-preview" : ""}`.trim()} aria-label={preview ? "Espécimen de la barra táctil" : "Navegación del teléfono"}
+      role={preview ? undefined : "tablist"}
       onFocus={preview ? undefined : () => { document.documentElement.dataset.chrome = "shown"; }}
       data-active={activeIndex < 0 ? "none" : undefined} style={{ "--nav-index": Math.max(activeIndex, 0) } as CSSProperties}>
       {/* Sin motor: el motor pinta vidrio teñido y OPACO, y la barra debe dejar
@@ -283,7 +284,10 @@ export function MobileTabBar({ items, preview = false }: MobileTabBarProps) {
       {items.map((item) => {
         const Icon = item.icon;
         return (
-          <a key={item.key} href={item.href} className={item.current ? "current" : undefined} aria-current={item.current ? "page" : undefined} aria-label={item.label} title={item.label} onClick={item.onSelect}>
+          <a key={item.key} href={item.href} className={item.current ? "current" : undefined} aria-current={item.current ? "page" : undefined} aria-label={item.label} title={item.label} onClick={item.onSelect}
+            /* La barra es una barra de pestañas (como la del iPhone): con el
+               rol, el lente de la librería (GlassLensAuto) viaja entre ellas. */
+            role={preview ? undefined : "tab"} aria-selected={preview ? undefined : item.current}>
             <span className="touch-nav-indicator" aria-hidden="true"><Icon strokeWidth={item.current ? 2 : 1.5} /></span>
             {/* El activo dice su nombre (Gonzalo, 2026-09-26): la píldora se
                 ensancha y el rótulo entra deslizándose. El nombre accesible

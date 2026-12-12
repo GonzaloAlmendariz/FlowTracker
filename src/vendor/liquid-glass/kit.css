@@ -1,0 +1,9 @@
+/* Las clases de Tailwind 4 que usan los componentes de la librería, y sólo
+   ésas: sin preflight (no toca el CSS de la app) y con la fuente limitada a
+   esta carpeta. Va en capas, así que el CSS propio de la app (sin capa) gana
+   siempre que choquen. Se carga con el material «motor», junto con el kit. */
+@layer theme, utilities;
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities) source(none);
+@source "./";
+@custom-variant dark (&:where([data-theme=dark], [data-theme=dark] *));

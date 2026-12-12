@@ -23,7 +23,7 @@ import { GLASS_OPTICS, GLASS_OPTICS_ACCION } from "./GlassSlot";
 import "./glassTuning";
 import GlassLayer from "../vendor/liquid-glass/glass-layer";
 
-const NO_MOTOR = ".scope-chips > *, .movement-chips > *, .compact-subtabs *, .trend-range *, .house-seg *, .account-settings > .panel-actions > *";
+const NO_MOTOR = "[data-lens] *, .scope-chips > *, .movement-chips > *, .compact-subtabs *, .trend-range *, .house-seg *, .account-settings > .panel-actions > *";
 
 /** Lo que lleva motor: los controles cápsula. No lo que va dentro del riel ni lo deshabilitado. */
 export const GLASS_AUTO_SELECTOR = [
