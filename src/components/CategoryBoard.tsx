@@ -157,7 +157,7 @@ function CategoryForm({ doc, id, groupId, onDone }: { doc: ProfileDocument; id?:
         ? <InlineDeleteConfirmation ariaLabel={`Confirmar retiro de la categoría ${category?.name ?? ""}`} title="¿Retirar la categoría?" detail="Deja de aparecer en tu plan y al registrar."
             confirmLabel="Retirar" onCancel={() => { setConfirming(false); window.requestAnimationFrame(() => trigger.current?.focus()); }} onConfirm={() => { if (store.removeCategory(id)) onDone(); }} />
         : <button ref={trigger} type="button" className="button-secondary" disabled={uses > 0} onClick={() => setConfirming(true)}>
-            {uses > 0 ? `Para retirarla, cambia la categoría de sus ${uses} ${uses === 1 ? "movimiento" : "movimientos"}` : "Retirar la categoría"}
+            {uses > 0 ? (uses === 1 ? "Para retirarla, cambia la categoría de su único movimiento" : `Para retirarla, cambia la categoría de sus ${uses} movimientos`) : "Retirar la categoría"}
           </button>)}
     </form>
   );

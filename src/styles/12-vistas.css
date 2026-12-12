@@ -262,3 +262,103 @@
   border-radius: var(--field-radius);
   box-shadow: var(--field-ring), 0 0 0 3px color-mix(in srgb, var(--color-ink-primary) 22%, transparent);
 }
+
+/* ---- 10. Cifras, tipo y datos (investigación 4; Gonzalo aprobó la escala y
+ * la paleta el 2026-12-12) ------------------------------------------------
+ * Ocho tamaños enteros con su columna de teléfono, tres pesos (Regular,
+ * Medium y Semibold de SF variable, sin 700: en cifras grandes se ve de
+ * tablero bancario), montos en tinta —el rojo sólo para lo vencido o
+ * excedido, el verde sólo para el «+»— y categorías en cinco piedras por
+ * luminosidad. Los datos guardan roles, no colores: nada se reescribe. */
+:root[data-material][data-material] {
+  --text-hero: 40px;
+  --text-metric: 28px;
+  --text-display: 28px;
+  --text-title: 22px;
+  --text-section: 17px;
+  --text-body: 15px;
+  --text-note: 13px;
+  --text-foot: 12px;
+  --text-micro: 11px;
+  --weight-regular: 400;
+  --weight-medium: 510;
+  --weight-strong: 590;
+  --color-ink-subtle: #6E6D66;
+
+  --data-1: #2B2B28;
+  --data-2: #6A6862;
+  --data-3: #9C9A92;
+  --data-4: #C6C3BB;
+  --data-5: #DEDBD3;
+  --data-in: #5E6E55;
+  --data-alert: #A2523F;
+
+  --color-data-income: var(--data-in);
+  --color-data-income-ink: var(--data-in);
+  --color-data-outflow: var(--data-alert);
+  --color-data-outflow-ink: var(--data-alert);
+  --color-data-inicio: var(--data-2);
+  --cat-food: var(--data-1);
+  --cat-housing: var(--data-2);
+  --cat-transport: var(--data-3);
+  --cat-leisure: #827F77;
+  --cat-health: #4A4945;
+  --cat-education: #57544D;
+  --cat-services: #B1AEA6;
+  --cat-other: var(--data-4);
+  --cat-custom: #75736C;
+  --cat-debt: var(--data-alert);
+  --cat-income: var(--data-in);
+  --cat-savings: var(--data-in);
+}
+:root[data-material][data-material][data-theme="dark"] {
+  --data-1: #E9E7E1;
+  --data-2: #B5B2AA;
+  --data-3: #86847D;
+  --data-4: #5C5B56;
+  --data-5: #403F3B;
+  --data-in: #9DB08F;
+  --data-alert: #D98C78;
+  --color-ink-subtle: #93918A;
+  --cat-leisure: #9E9B93;
+  --cat-health: #CFCCC5;
+  --cat-education: #C2BFB8;
+  --cat-services: #74726C;
+  --cat-custom: #A8A59D;
+}
+@media (max-width: 720px) {
+  :root[data-material][data-material] {
+    --text-hero: 34px;
+    --text-display: 34px;
+    --text-title: 28px;
+    --text-body: 17px;
+    --text-note: 15px;
+    --text-foot: 13px;
+  }
+}
+
+/* Pesos: no hay 700 ni 750; títulos y cifras en Semibold. */
+:root[data-material][data-material] :is(h1, h2, h3, .topbar h1, .panel-title, .route-title, .panel-head h2) { font-weight: var(--weight-strong); }
+:root[data-material][data-material] :is(strong, b) { font-weight: var(--weight-strong); }
+
+/* Montos en tinta. El gasto es lo normal y no grita; el ingreso lleva su «+»
+   y el verde apagado; lo vencido y lo excedido conservan el óxido. */
+:root[data-material][data-material] :is(.signed-amount, .kit-tx-amount) {
+  font-weight: var(--weight-medium);
+  font-variant-numeric: tabular-nums;
+}
+:root[data-material][data-material] :is(.signed-amount.expense, .kit-tx-amount.is-out, .wallet-amount, .plan-group-figure strong:not(.is-over)) { color: var(--color-ink-primary); }
+:root[data-material][data-material] .transaction-row .signed-amount { font-size: var(--text-section); letter-spacing: -0.01em; }
+:root[data-material][data-material] .plan-month-row strong:not(.is-neg) { color: var(--color-ink-primary); }
+:root[data-material][data-material] .plan-month-row strong.is-low { color: var(--color-ink-primary); text-decoration: underline 1.5px var(--data-3); text-underline-offset: 4px; }
+
+/* Toda cifra alineada: tablas, tarjetas, calendario y gráficos. */
+:root[data-material][data-material] :is(.account-figures, .credit-figures, .ov-cal-num, .ov-cal-values, svg text, .wallet-amount, .plan-month-num, .plan-group-figure, .dues-list span, .por-resolver-links b) { font-variant-numeric: tabular-nums; }
+
+/* Título de panel: 22 en los dos tamaños. El 28 del teléfono es el título
+   grande de la vista, no el de cada tarjeta (partía «Movimientos del ciclo
+   mensual» en dos líneas). */
+:root[data-material][data-material] :is(.panel-head h2, .panel-title) { font-size: 22px; letter-spacing: -0.018em; }
+@media (max-width: 720px) {
+  :root[data-material][data-material] :is(.panel-head h2, .panel-title) { font-size: 20px; }
+}

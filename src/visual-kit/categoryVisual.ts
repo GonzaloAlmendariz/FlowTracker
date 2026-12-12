@@ -39,19 +39,22 @@ const KIT_CATEGORY_ICONS: Record<IconKey, IconComponent> = {
   custom: IconCustomCategory
 };
 
+/* `--cat-<rol>` deja que un material (el vidrio) remapee la paleta de
+   categorías sin tocar los acentos de la interfaz ni los datos guardados, que
+   sólo dicen el rol (investigación de cifras: categorías en piedra). */
 const KIT_CATEGORY_COLORS: Record<ColorRole, string> = {
-  income: "var(--color-data-income)",
-  housing: "var(--color-data-housing)",
-  food: "var(--color-data-food)",
-  transport: "var(--color-data-transport)",
-  health: "var(--color-status-info)",
-  leisure: "var(--color-data-leisure)",
-  education: "var(--color-accent-olive)",
-  services: "var(--color-accent-citron)",
-  savings: "var(--color-data-income)",
-  debt: "var(--color-data-outflow)",
-  other: "var(--color-data-other)",
-  custom: "var(--color-accent-olive-bright)"
+  income: "var(--cat-income, var(--color-data-income))",
+  housing: "var(--cat-housing, var(--color-data-housing))",
+  food: "var(--cat-food, var(--color-data-food))",
+  transport: "var(--cat-transport, var(--color-data-transport))",
+  health: "var(--cat-health, var(--color-status-info))",
+  leisure: "var(--cat-leisure, var(--color-data-leisure))",
+  education: "var(--cat-education, var(--color-accent-olive))",
+  services: "var(--cat-services, var(--color-accent-citron))",
+  savings: "var(--cat-savings, var(--color-data-income))",
+  debt: "var(--cat-debt, var(--color-data-outflow))",
+  other: "var(--cat-other, var(--color-data-other))",
+  custom: "var(--cat-custom, var(--color-accent-olive-bright))"
 };
 
 export const iconComponentFor = (key: IconKey): IconComponent => KIT_CATEGORY_ICONS[key] ?? IconOtherCategory;
