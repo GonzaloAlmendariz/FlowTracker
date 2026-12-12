@@ -217,7 +217,10 @@ export function TransactionList({ transactions, categories, emptyAction, emptyLa
                     transaction.reimbursable && <span key="recv" className="pay-badge receivable">{transaction.owedBy ? `Por cobrar · ${transaction.owedBy}` : "Por cobrar"}</span>,
                     ...(transaction.tags ?? []).map((tag) => <span key={`tag-${tag}`} className="pay-badge tag">#{tag}</span>),
                     attachedIds?.has(transaction.id) && <span key="voucher" className="pay-badge">Con voucher</span>,
-                    commentCount > 0 && <button key="cmt" type="button" className="pay-badge tx-comments" onClick={() => setCommentingId(transaction.id)} aria-haspopup="dialog">{commentCountLabel(commentCount)}</button>,
+                    /* Con editar, en el teléfono y en la tableta el botón de editar cubre la
+                       fila entera: este dato queda encima y es la entrada a los
+                       comentarios, también cuando aún no hay ninguno. */
+                    (commentCount > 0 || (commentable && canEdit)) && <button key="cmt" type="button" className={`pay-badge tx-comments ${commentCount === 0 ? "is-empty" : ""}`.trim()} onClick={() => setCommentingId(transaction.id)} aria-haspopup="dialog">{commentCount > 0 ? commentCountLabel(commentCount) : "Comentar"}</button>,
                     commentNew && <span key="cmt-new" className="pay-badge comment-new">Nuevo</span>
                   ].filter(Boolean).map((part, index) => (
                     /* El espacio va FUERA del trozo: es ahí donde la línea puede
@@ -238,7 +241,7 @@ export function TransactionList({ transactions, categories, emptyAction, emptyLa
               )}
               {actionable && !selecting && (
                 <div className="transaction-actions" role="group" aria-label={`Acciones para ${transaction.description}`}>
-                  {commentable && <button id={`comments-${transaction.id}`} className="row-action" onClick={() => setCommentingId(transaction.id)} aria-label={`Ver y comentar ${transaction.description}`} aria-haspopup="dialog"><IconOpen /></button>}
+                  {commentable && <button id={`comments-${transaction.id}`} className="row-action comments" onClick={() => setCommentingId(transaction.id)} aria-label={`Ver y comentar ${transaction.description}`} aria-haspopup="dialog"><IconOpen /></button>}
                   {canEdit && <button id={`edit-${transaction.id}`} className="row-action" onClick={() => onEdit?.(transaction)} aria-label={`Editar ${transaction.description}`}><IconEdit /></button>}
                   {!canEdit && canDelete && <button id={`view-${transaction.id}`} className="row-action" onClick={() => { setConfirmingView(false); setViewingId(transaction.id); }} aria-label={`Ver ${transaction.description}`} aria-haspopup="dialog"><IconOpen /></button>}
                   {canDelete && <button id={`delete-${transaction.id}`} className="row-action danger" onClick={() => setPendingDeleteId(pendingDelete ? null : transaction.id)} aria-label={`Eliminar ${transaction.description}`} aria-expanded={pendingDelete}><IconDelete /></button>}

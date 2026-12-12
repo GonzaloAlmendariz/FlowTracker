@@ -51,3 +51,18 @@
 .house-comment-new .button-primary { align-self: flex-end; }
 .house-comment-actions { display: flex; justify-content: flex-end; gap: var(--space-2); }
 :is(.house-comment-new, .house-comment-actions) :is(.button-primary, .button-secondary) { box-shadow: none; }
+
+/* En el teléfono y en la tableta táctil el botón de editar se estira sobre la
+   fila entera (06-navegacion-por-tarea, 13-plan-2027). Cuando la fila se
+   edita, el botón de comentar se retira y el dato de la línea queda por encima
+   como su entrada; sin editar, el de comentar es el que cubre la fila. */
+.pay-badge.tx-comments { position: relative; z-index: 2; }
+.pay-badge.tx-comments.is-empty { display: none; }
+@media (max-width: 760px) {
+  .transaction-actions:has(> [id^="edit-"]) > .row-action.comments { display: none; }
+  .pay-badge.tx-comments.is-empty { display: inline; }
+}
+@media (hover: none) and (min-width: 761px) {
+  .transaction-list:not(.is-table) .transaction-actions:has(> [id^="edit-"]) > .row-action.comments { display: none; }
+  .transaction-list:not(.is-table) .pay-badge.tx-comments.is-empty { display: inline; }
+}
