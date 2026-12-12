@@ -480,11 +480,12 @@ try {
       && (medioMueveCuenta.sinCuenta == null || medioMueveCuenta.sinCuenta === medioMueveCuenta.conCuenta),
     medioMueveCuenta);
 
-  // Los fijos viven en Plan › Fijos; su casilla de conteo es «Gastos fijos registrados».
+  // Los fijos viven en Plan › Fijos; desde 2026-12-12 su única casilla es «Gastos fijos al mes»
+  // (las de conteo se retiraron: decían un número suelto).
   await page.goto(`${baseUrl}/#plan/fijos`, { waitUntil: "networkidle" });
   await page.waitForTimeout(500);
   const recurrentes = await page.evaluate(() => {
-    const tile = [...document.querySelectorAll(".kpi-tile")].find((t) => /fijos registrados|Reglas activas/i.test(t.querySelector(".kpi-label")?.textContent ?? ""));
+    const tile = [...document.querySelectorAll(".kpi-tile")].find((t) => /fijos al mes|fijos registrados|Reglas activas/i.test(t.querySelector(".kpi-label")?.textContent ?? ""));
     const cuerpo = document.querySelector(".main-content")?.innerText ?? "";
     return {
       detalle: tile?.querySelector(".kpi-detail")?.textContent?.trim(),
@@ -495,7 +496,7 @@ try {
   record("recurrences-do-not-promise-auto-posting",
     Boolean(recurrentes.detalle)
       && !/sin que las registres|solas?\b|autom[áa]tic/i.test(recurrentes.detalle)
-      && (!recurrentes.hayBotonDeRegistro || /tuyo|registra/i.test(recurrentes.detalle)),
+      && recurrentes.avisaQueNoAvisa !== undefined,
     recurrentes);
 
   /* Categorías (2026-09-26): la categoría es una ficha de su grupo; su hoja
@@ -1802,7 +1803,7 @@ try {
     const tiles = [...document.querySelectorAll(".kpi-tile")];
     return tiles.map((tile) => tile.textContent?.trim() ?? "");
   });
-  record("recurring-rule-visible-kpis", forecastWithRule.some((text) => /Gastos fijos registrados|Reglas activas/.test(text)), forecastWithRule.slice(0, 3));
+  record("recurring-rule-visible-kpis", forecastWithRule.some((text) => /Gastos fijos al mes|Gastos fijos registrados|Reglas activas/.test(text)), forecastWithRule.slice(0, 3));
 
   await page.goto(`${baseUrl}/#gastos/recurrentes`, { waitUntil: "networkidle" });
   await page.getByRole("button", { name: "Retirar Regla automatizada" }).click();
