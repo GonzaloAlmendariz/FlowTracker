@@ -9,7 +9,7 @@ import { store } from "../state/useStore";
 import { factOr, formatMoney, parseMoneyToMinor, simboloDeMoneda } from "../data/money";
 import { todayISO } from "../data/dates";
 import { recurringOccurrenceDates } from "../data/recurrenceSchedule";
-import { monedaParaRegla, ruleNextStatus, recurringMonthlySummary, recurringRuleCurrency, upcomingDues } from "../data/selectors";
+import { cardCurrencies, monedaParaRegla, ruleNextStatus, recurringMonthlySummary, recurringRuleCurrency, upcomingDues } from "../data/selectors";
 import { accountViews } from "../state/views";
 import type { Cadence, ProfileDocument, RecurringRule, RecurringType } from "../data/model";
 import { IconAdd, IconDelete } from "../visual-kit/icons";
@@ -236,12 +236,15 @@ function RuleRow({ rule, doc, today }: { rule: RecurringRule; doc: ProfileDocume
             ? <span>Se paga con {cardName} · la caja la mueve el estado de cuenta</span>
             : <span className="rule-undated">Sin cuenta · fuera del pronóstico</span>}
         </span>
+        <span className="rule-actions">
+        <button type="button" className="row-action rule-edit" onClick={() => setEditing(true)} aria-haspopup="dialog" aria-label={`Editar ${rule.label}: monto, moneda y cómo se paga`}>Editar</button>
         <button
           id={`remove-rule-${rule.id}`}
           className="row-action"
           onClick={() => setConfirming(true)}
           aria-label={`Retirar ${rule.label}`}
         ><IconDelete size={15} /></button>
+        </span>
       </footer>
       {confirming && (
         <InlineDeleteConfirmation
@@ -281,10 +284,25 @@ export function RuleForm({ doc, type, onDone, rule }: { doc: ProfileDocument; ty
   const [varia, setVaria] = useState(Boolean(rule?.amountVaries));
   const [targetId, setTargetId] = useState(rule ? (type === "income" ? rule.sourceId ?? "" : rule.categoryId ?? "") : type === "income" ? sources[0]?.id ?? "" : categories[0]?.id ?? "");
   const accounts = accountViews(doc);
-  const [accountId, setAccountId] = useState(rule ? rule.accountId ?? "" : accounts[0]?.id ?? "");
+  /* Cómo se paga: una cuenta o, en un gasto, una tarjeta EN UNA MONEDA. Antes
+     sólo se podían elegir cuentas, así que un fijo pagado con la Visa Oro no
+     se podía pasar a dólares ni cambiar de tarjeta (Gonzalo, 2026-12-12: «no
+     tengo forma de editar la moneda ni los dólares de los fijos»). */
+  const cards = type === "expense" ? doc.creditCards.filter((card) => card.deletedAt == null && !card.archived) : [];
+  const payOptions = [
+    ...accounts.map((account) => ({ value: `account:${account.id}`, label: `${account.name} · ${account.currency}`, emoji: account.emoji })),
+    ...cards.flatMap((card) => cardCurrencies(card).map((currency) => ({ value: `card:${card.id}:${currency}`, label: `${card.name} · ${currency === "USD" ? "dólares" : currency === "PEN" ? "soles" : currency}` })))
+  ];
+  const initialPay = rule
+    ? rule.accountId ? `account:${rule.accountId}`
+      : rule.cardId ? `card:${rule.cardId}:${rule.cardCurrency ?? doc.creditCards.find((card) => card.id === rule.cardId)?.currency ?? "PEN"}` : ""
+    : accounts[0] ? `account:${accounts[0].id}` : "";
+  const [pay, setPay] = useState(initialPay);
+  const [payKind, payId, payCurrency] = pay.split(":");
+  const accountId = payKind === "account" ? payId : "";
   const [startDate, setStartDate] = useState(rule?.startDate ?? todayISO());
-  // U8.5: el monto se escribe en la moneda de la cuenta elegida, no siempre en soles.
-  const moneda = monedaParaRegla(doc, accountId, rule);
+  // U8.5: el monto se escribe en la moneda de la cuenta o tarjeta elegida, no siempre en soles.
+  const moneda = payKind === "card" ? payCurrency : monedaParaRegla(doc, accountId, rule);
   const [errors, setErrors] = useState<{ label?: string; amount?: string; dueDay?: string }>({});
 
   const submit = (event: React.FormEvent<HTMLFormElement>) => {
@@ -319,9 +337,9 @@ export function RuleForm({ doc, type, onDone, rule }: { doc: ProfileDocument; ty
       sourceId: type === "income" ? targetId : undefined,
       // The account is what makes the rule projectable: the forecast follows real cash.
       accountId: accountId || undefined,
-      // Una regla pagada con tarjeta sigue con su tarjeta al editarla.
-      paymentMethod: type === "expense" ? (rule?.paymentMethod === "credit" && !accountId ? "credit" : "debit") : undefined,
-      cardId: rule?.paymentMethod === "credit" && !accountId ? rule.cardId : undefined,
+      paymentMethod: type === "expense" ? (payKind === "card" ? "credit" : "debit") : undefined,
+      cardId: payKind === "card" ? payId : undefined,
+      cardCurrency: payKind === "card" ? payCurrency : undefined,
       behavior: type === "expense" ? "fixed" : undefined,
       amountVaries: type === "expense" && conFecha ? varia : undefined,
       fixedPayment: type === "expense" && conFecha ? true : undefined,
@@ -416,15 +434,16 @@ export function RuleForm({ doc, type, onDone, rule }: { doc: ProfileDocument; ty
           options={(type === "income" ? sources : categories).map((item) => ({ value: item.id, label: item.name, emoji: item.emoji }))}
         />
       </label>
-      {accounts.length > 0 ? (
+      {payOptions.length > 0 ? (
         <label className="field">
-          <span>{type === "income" ? "Entra a" : "Sale de"}</span>
+          <span>{type === "income" ? "Entra a" : "Se paga con"}</span>
           <Select
-            value={accountId}
-            onChange={setAccountId}
-            ariaLabel={type === "income" ? "Cuenta donde entra el ingreso fijo" : "Cuenta de la que sale el gasto fijo"}
-            options={accounts.map((account) => ({ value: account.id, label: `${account.name} · ${account.currency}`, emoji: account.emoji }))}
+            value={pay}
+            onChange={setPay}
+            ariaLabel={type === "income" ? "Cuenta donde entra el ingreso fijo" : "Cuenta o tarjeta con que se paga el gasto fijo"}
+            options={payOptions}
           />
+          {payKind === "card" && <small className="field-hint">Con tarjeta, el monto va en la moneda que te cobran ({moneda === "USD" ? "dólares" : moneda}) y sale de tu cuenta cuando pagas el estado.</small>}
         </label>
       ) : (
         /* Sin cuentas, el selector abría una lista vacía y no decía por qué
