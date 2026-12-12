@@ -45,3 +45,38 @@ html.vt-pestana::view-transition-old(root), html.vt-pestana::view-transition-new
 @media (prefers-reduced-motion: reduce) {
   ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
 }
+
+/* ---- Categorías: + en la cabecera y fichas que se arrastran ------------- */
+.category-board-top { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--space-2); }
+:root:is([data-material], :not([data-material])) .category-board-add {
+  width: 36px; height: 36px; display: grid; place-items: center; padding: 0;
+  border: 0; border-radius: 999px; cursor: pointer;
+  background: color-mix(in srgb, var(--color-ink-primary) 7%, transparent); color: var(--color-ink-primary);
+  transition: background 160ms ease, scale 120ms cubic-bezier(.23, 1, .32, 1);
+}
+.category-board-add:active { scale: .94; }
+@media (hover: hover) and (pointer: fine) { .category-board-add:hover { background: color-mix(in srgb, var(--color-ink-primary) 12%, transparent); } }
+.category-board-head { grid-template-columns: 36px minmax(0, 1fr); }
+.category-board-empty { color: var(--color-ink-muted); font-size: 13px; padding: 6px 2px; }
+.category-board-chips .house-chip.is-pick { touch-action: manipulation; -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
+.category-board.is-dragging, .category-board.is-dragging * { cursor: grabbing; }
+.category-board-chips .is-lifted-source { opacity: .32; }
+.category-board-group { transition: box-shadow 160ms ease; }
+:root:is([data-material], :not([data-material])) .category-board-group.is-drop { box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-ink-primary) 22%, transparent); }
+.category-drop-mark { width: 3px; align-self: stretch; min-height: 32px; border-radius: 2px; background: var(--color-ink-primary); }
+.category-drag-ghost {
+  position: fixed; z-index: 2147483000; pointer-events: none; margin: 0;
+  display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box;
+  scale: 1.06; box-shadow: 0 10px 24px rgb(0 0 0 / .18), 0 2px 6px rgb(0 0 0 / .12);
+  background: var(--color-surface-paper, #FCFCFB); color: var(--color-ink-primary);
+  animation: micro-lift 160ms cubic-bezier(.23, 1, .32, 1) both;
+}
+@keyframes micro-lift { from { scale: 1; box-shadow: none; } }
+@media (prefers-reduced-motion: reduce) { .category-drag-ghost { animation: none; } }
+.source-chip small { color: var(--color-ink-muted); font-weight: 400; }
+.source-taxonomy.category-board.is-single { max-width: none; }
+:root:is([data-material], :not([data-material])) .category-board-group.category-board-group.is-drop { box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-ink-primary) 22%, transparent); }
+/* Ingresos: la misma tarjeta que un grupo de gastos, a todo el ancho del tablero. */
+.source-taxonomy.category-board > .category-board-group { grid-column: 1 / -1; }
+.flow-taxonomy:has(> .source-taxonomy) { margin-top: var(--space-2); }
+.flow-taxonomy > .source-taxonomy { margin-inline: 0; }

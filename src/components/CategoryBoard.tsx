@@ -4,7 +4,9 @@
  * con sus categorías como fichas. Tocar un grupo o una ficha abre su propia
  * hoja para renombrar, cambiar el emoji, mover de grupo o retirar. El grupo
  * «Casa» (lo que pones para la casa) se ve aparte: no entra al reparto. */
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { IconAdd } from "../visual-kit/icons";
 import type { ProfileDocument } from "../data/model";
 import { store } from "../state/useStore";
 import { colorVar } from "../visual-kit/categoryVisual";
@@ -25,6 +27,79 @@ type Sheet =
   | { kind: "group"; id?: string }
   | { kind: "category"; id?: string; groupId: string };
 
+/* Arrastrar para ordenar y para mover entre grupos (microinteracciones P1,
+ * aprobada 2026-12-12). Con ratón empieza al moverse 5 px con el botón
+ * apretado; con el dedo, al mantener presionado 300 ms (antes de eso la
+ * página se desplaza como siempre). La ficha se levanta, una marca dice dónde
+ * caerá y al soltar se guarda en un solo paso, con su Deshacer. Mover de
+ * grupo sin arrastrar sigue en la hoja de la categoría («Grupo»). */
+type Arrastre = { id: string; label: string; x: number; y: number; dx: number; dy: number; w: number; h: number; over: { groupId: string; index: number } | null };
+
+function useArrastre(onDrop: (id: string, groupId: string, index: number) => void) {
+  const [drag, setDrag] = useState<Arrastre | null>(null);
+  const moved = useRef(false);
+  const start = (event: React.PointerEvent<HTMLElement>, id: string) => {
+    if (event.button !== 0) return;
+    const chip = event.currentTarget;
+    const rect = chip.getBoundingClientRect();
+    const origin = { x: event.clientX, y: event.clientY };
+    const touch = event.pointerType !== "mouse";
+    let active = false;
+    let current: Arrastre | null = null;
+    let timer = 0;
+    const where = (x: number, y: number): Arrastre["over"] => {
+      const group = document.elementsFromPoint(x, y).map((el) => (el as HTMLElement).closest<HTMLElement>("[data-drop-group]")).find(Boolean);
+      if (!group) return null;
+      const chips = [...group.querySelectorAll<HTMLElement>("[data-cat]")].filter((el) => el.dataset.cat !== id);
+      let index = chips.length;
+      for (let i = 0; i < chips.length; i++) {
+        const r = chips[i]!.getBoundingClientRect();
+        const sameRow = y >= r.top - 6 && y <= r.bottom + 6;
+        if ((sameRow && x < r.left + r.width / 2) || y < r.top - 6) { index = i; break; }
+      }
+      return { groupId: group.dataset.dropGroup!, index };
+    };
+    const begin = (x: number, y: number) => {
+      active = true;
+      moved.current = true;
+      chip.setPointerCapture?.(event.pointerId);
+      current = { id, label: chip.textContent ?? "", x, y, dx: origin.x - rect.left, dy: origin.y - rect.top, w: rect.width, h: rect.height, over: where(x, y) };
+      setDrag(current);
+    };
+    const blockScroll = (e: TouchEvent) => { if (active) e.preventDefault(); };
+    const move = (e: PointerEvent) => {
+      const far = Math.hypot(e.clientX - origin.x, e.clientY - origin.y);
+      if (!active) {
+        if (touch) { if (far > 8) cleanup(); return; }
+        if (far > 5) begin(e.clientX, e.clientY);
+        return;
+      }
+      current = { ...current!, x: e.clientX, y: e.clientY, over: where(e.clientX, e.clientY) };
+      setDrag(current);
+    };
+    const up = () => {
+      if (active && current?.over) onDrop(id, current.over.groupId, current.over.index);
+      cleanup();
+    };
+    const cleanup = () => {
+      window.clearTimeout(timer);
+      document.removeEventListener("pointermove", move);
+      document.removeEventListener("pointerup", up);
+      document.removeEventListener("pointercancel", cleanup);
+      document.removeEventListener("touchmove", blockScroll);
+      setDrag(null);
+      /* El clic que llega justo después de soltar no abre la hoja. */
+      window.setTimeout(() => { moved.current = false; }, 0);
+    };
+    document.addEventListener("pointermove", move);
+    document.addEventListener("pointerup", up);
+    document.addEventListener("pointercancel", cleanup);
+    document.addEventListener("touchmove", blockScroll, { passive: false });
+    if (touch) timer = window.setTimeout(() => begin(origin.x, origin.y), 300);
+  };
+  return { drag, start, wasDrag: () => moved.current };
+}
+
 export function CategoryBoard({ doc, onNotify, currency = "PEN" }: { doc: ProfileDocument; onNotify?: (message: string, undo?: boolean) => void; currency?: string }) {
   const [sheet, setSheet] = useState<Sheet | null>(null);
   // Casa al final: no entra al reparto.
@@ -32,27 +107,53 @@ export function CategoryBoard({ doc, onNotify, currency = "PEN" }: { doc: Profil
   const categories = doc.categories.filter(live).sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
   const known = new Set(groups.map((group) => group.id));
   const orphans = categories.filter((category) => !category.groupId || !known.has(category.groupId));
+  const { drag, start, wasDrag } = useArrastre((id, groupId, index) => {
+    const ids = categories.filter((category) => category.groupId === groupId && category.id !== id).map((category) => category.id);
+    ids.splice(index, 0, id);
+    const moving = categories.find((category) => category.id === id);
+    const before = categories.filter((category) => category.groupId === groupId).map((category) => category.id).join();
+    if (moving?.groupId === groupId && before === ids.join()) return;
+    if (store.reorderCategories(groupId, ids)) {
+      const group = groups.find((candidate) => candidate.id === groupId);
+      onNotify?.(moving?.groupId === groupId ? `${moving?.name ?? "Categoría"}: nuevo orden.` : `${moving?.name ?? "Categoría"} pasó a ${group?.name ?? "otro grupo"}.`, true);
+    }
+  });
 
   return (
-    <div className="category-board">
+    <div className={`category-board${drag ? " is-dragging" : ""}`}>
       {groups.map((group) => {
         const members = categories.filter((category) => category.groupId === group.id);
         const house = group.id === HOUSE_GROUP_ID;
+        const marker = drag?.over?.groupId === group.id ? drag.over.index : -1;
+        const visibles = members.filter((category) => category.id !== drag?.id);
         return (
-          <section key={group.id} className={`house-card category-board-group ${house ? "is-house" : ""}`.trim()}>
-            <button type="button" className="category-board-head" onClick={() => setSheet({ kind: "group", id: group.id })} aria-haspopup="dialog">
-              <span className="house-glyph" style={{ background: `color-mix(in srgb, ${colorVar(group.colorRole as never)} 22%, var(--color-surface-paper))` }} aria-hidden="true">{group.emoji ?? "•"}</span>
-              <span className="category-board-name"><b>{group.name}</b><small>{house ? "Lo que pones para la casa · fuera del reparto" : `${members.length} ${members.length === 1 ? "categoría" : "categorías"}`}</small></span>
-              <span className="category-board-edit" aria-hidden="true">Editar</span>
-            </button>
+          <section key={group.id} className={`house-card category-board-group ${house ? "is-house" : ""} ${marker >= 0 ? "is-drop" : ""}`.replace(/\s+/g, " ").trim()} data-drop-group={house ? undefined : group.id}>
+            <div className="category-board-top">
+              <button type="button" className="category-board-head" onClick={() => setSheet({ kind: "group", id: group.id })} aria-haspopup="dialog" aria-label={`Editar el grupo ${group.name}`}>
+                <span className="house-glyph" style={{ background: `color-mix(in srgb, ${colorVar(group.colorRole as never)} 22%, var(--color-surface-paper))` }} aria-hidden="true">{group.emoji ?? "•"}</span>
+                <span className="category-board-name"><b>{group.name}</b><small>{house ? "Lo que pones para la casa · fuera del reparto" : `${members.length} ${members.length === 1 ? "categoría" : "categorías"}`}</small></span>
+              </button>
+              {!house && <button type="button" className="category-board-add" onClick={() => setSheet({ kind: "category", groupId: group.id })} aria-haspopup="dialog" aria-label={`Nueva categoría en ${group.name}`}><IconAdd size={16} aria-hidden="true" /></button>}
+            </div>
             {!house && (
               <div className="category-board-chips">
-                {members.map((category) => (
-                  <button key={category.id} type="button" className="house-chip is-pick" onClick={() => setSheet({ kind: "category", id: category.id, groupId: group.id })} aria-haspopup="dialog">
-                    {category.emoji ? `${category.emoji} ` : ""}{category.name}
-                  </button>
-                ))}
-                <button type="button" className="house-chip is-add" onClick={() => setSheet({ kind: "category", groupId: group.id })} aria-haspopup="dialog">+ Categoría</button>
+                {members.map((category) => {
+                  const index = visibles.indexOf(category);
+                  return (
+                    <Fragment key={category.id}>
+                      {marker >= 0 && index === marker && <span className="category-drop-mark" aria-hidden="true" />}
+                      <button type="button" data-cat={category.id} className={`house-chip is-pick${drag?.id === category.id ? " is-lifted-source" : ""}`}
+                        onPointerDown={(event) => start(event, category.id)}
+                        onClick={() => { if (!wasDrag()) setSheet({ kind: "category", id: category.id, groupId: group.id }); }}
+                        onContextMenu={(event) => event.preventDefault()}
+                        aria-haspopup="dialog">
+                        {category.emoji ? `${category.emoji} ` : ""}{category.name}
+                      </button>
+                    </Fragment>
+                  );
+                })}
+                {marker >= 0 && marker >= visibles.length && <span className="category-drop-mark" aria-hidden="true" />}
+                {members.length === 0 && marker < 0 && <span className="category-board-empty">Sin categorías. Toca + o arrastra una aquí.</span>}
               </div>
             )}
           </section>
@@ -60,15 +161,23 @@ export function CategoryBoard({ doc, onNotify, currency = "PEN" }: { doc: Profil
       })}
       {orphans.length > 0 && (
         <section className="house-card category-board-group">
-          <div className="category-board-head is-static"><span className="house-glyph" aria-hidden="true">•</span><span className="category-board-name"><b>Sin grupo</b><small>Tócalas para ponerlas en un grupo</small></span></div>
+          <div className="category-board-head is-static"><span className="house-glyph" aria-hidden="true">•</span><span className="category-board-name"><b>Sin grupo</b><small>Tócalas o arrástralas a un grupo</small></span></div>
           <div className="category-board-chips">
             {orphans.map((category) => (
-              <button key={category.id} type="button" className="house-chip is-pick" onClick={() => setSheet({ kind: "category", id: category.id, groupId: "" })} aria-haspopup="dialog">{category.name}</button>
+              <button key={category.id} type="button" data-cat={category.id} className={`house-chip is-pick${drag?.id === category.id ? " is-lifted-source" : ""}`}
+                onPointerDown={(event) => start(event, category.id)}
+                onClick={() => { if (!wasDrag()) setSheet({ kind: "category", id: category.id, groupId: "" }); }}
+                aria-haspopup="dialog">{category.name}</button>
             ))}
           </div>
         </section>
       )}
       <div className="house-budget-tools"><button type="button" className="pill-button" onClick={() => setSheet({ kind: "group" })} aria-haspopup="dialog">+ Nuevo grupo</button></div>
+      {drag && createPortal(
+        <span className="house-chip is-pick category-drag-ghost" aria-hidden="true"
+          style={{ left: drag.x - drag.dx, top: drag.y - drag.dy, width: drag.w, height: drag.h }}>{drag.label}</span>,
+        document.body
+      )}
 
       <DetailSheet open={Boolean(sheet)} title={sheetTitle(doc, sheet)} onClose={() => setSheet(null)}>
         {sheet?.kind === "group" && <GroupForm doc={doc} id={sheet.id} onDone={() => setSheet(null)} />}

@@ -140,7 +140,7 @@ try {
 
   // Income taxonomy can complete a create/remove lifecycle when unused.
   await page.goto(`${baseUrl}/#ingresos/categorias`, { waitUntil: "networkidle" });
-  await page.getByRole("button", { name: /Nueva categoría o subcategoría/ }).click();
+  await page.getByRole("button", { name: "Nueva fuente de ingreso" }).click();
   const sourceForm = page.locator(".source-editor-form.panel-form");
   await sourceForm.getByPlaceholder("Ej. Alquiler").fill("Categoría ingreso QA");
   await sourceForm.getByRole("button", { name: "Crear fuente" }).click();
@@ -149,8 +149,8 @@ try {
   record("income-category-create", Boolean(qaSource), qaSource);
   mutations.push({ action: "added", entity: "income-category", label: "Categoría ingreso QA", revelation: "La taxonomía de ingresos ya tiene un ciclo de vida verificable, no solo alta/edición." });
   await page.getByRole("button", { name: "Editar Categoría ingreso QA" }).click();
+  await page.getByRole("button", { name: "Retirar la fuente", exact: true }).click();
   await page.getByRole("button", { name: "Retirar", exact: true }).click();
-  await page.getByRole("button", { name: "Retirar categoría", exact: true }).click();
   const sourceDeleted = await readActive();
   record("income-category-delete", typeof sourceDeleted.document.incomeSources.find((source) => source.name === "Categoría ingreso QA")?.deletedAt === "number", "Las fuentes en uso o con hijas quedan bloqueadas por el store.");
   mutations.push({ action: "removed", entity: "income-category", label: "Categoría ingreso QA", revelation: "Eliminar solo es seguro cuando no rompe hechos ni recurrencias." });

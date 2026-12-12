@@ -417,17 +417,17 @@ record("delete-confirmation-recovery-focus", recoveryFocused, { removed: editedL
 
 // Revamp: categorías de gasto y fuentes de ingreso viven juntas en Plan › Categorías.
 await page.goto(`${baseUrl}/#categorias`, { waitUntil: "networkidle" });
-await page.getByRole("button", { name: "Nueva categoría o subcategoría" }).click();
+await page.getByRole("button", { name: "Nueva fuente de ingreso" }).click();
 await page.getByRole("button", { name: "Crear fuente" }).click();
 await recordInvalidFocus("source-create-validation", page.getByPlaceholder("Ej. Alquiler"), "Escribe un nombre para la fuente");
 await page.getByRole("button", { name: /^(Cerrar|Atrás)$/ }).click();
-await page.locator(".source-editor-row .row-action").first().click();
+await page.locator(".source-taxonomy .source-chip").first().click();
 const sourceEditForm = page.locator(".source-editor-form").filter({ has: page.getByRole("button", { name: "Guardar" }) });
 const sourceEditName = sourceEditForm.locator("input").first();
 await sourceEditName.fill("");
 await sourceEditForm.getByRole("button", { name: "Guardar" }).click();
 await recordInvalidFocus("source-edit-validation", sourceEditName, "Escribe un nombre para la fuente");
-await sourceEditForm.getByRole("button", { name: "Cancelar" }).click();
+await page.keyboard.press("Escape");
 
 await page.goto(`${baseUrl}/#categorias`, { waitUntil: "networkidle" });
 /* Categorías por grupo (2026-09-26): cada alta y cada edición abre su hoja;
@@ -444,7 +444,7 @@ await page.getByRole("button", { name: "+ Nuevo grupo" }).click();
 await guardarHoja();
 await recordInvalidFocus("group-create-validation", page.getByPlaceholder("Ej. Disfrutar"), "Escribe un nombre para el grupo");
 await cerrarHoja();
-await page.locator(".category-board-group").filter({ hasText: "Estilo de vida" }).getByRole("button", { name: "+ Categoría" }).click();
+await page.locator(".category-board-group").filter({ hasText: "Estilo de vida" }).getByRole("button", { name: /^Nueva categoría en / }).click();
 await guardarHoja();
 await recordInvalidFocus("category-create-validation", page.getByPlaceholder("Ej. Comer fuera"), "Escribe un nombre para la categoría");
 await cerrarHoja();
@@ -474,7 +474,7 @@ await preserveGroup.click();
 await page.waitForFunction(() => document.activeElement?.textContent === "Retirar el grupo");
 record("group-removal-return", await groupRemovalTrigger.evaluate((node) => node === document.activeElement), "Cancelling group removal returns focus to its trigger.");
 await cerrarHoja();
-await page.locator(".category-board-group").filter({ hasText: "Grupo temporal QA" }).getByRole("button", { name: "+ Categoría" }).click();
+await page.locator(".category-board-group").filter({ hasText: "Grupo temporal QA" }).getByRole("button", { name: /^Nueva categoría en / }).click();
 await page.getByPlaceholder("Ej. Comer fuera").fill("Categoría temporal QA");
 await guardarHoja();
 await sinHojas();

@@ -500,7 +500,18 @@ try {
 
   /* Categorías (2026-09-26): la categoría es una ficha de su grupo; su hoja
      dice cuántos movimientos la usan antes de renombrarla o retirarla. */
-  const fuentes = await leerTaxonomia("categorias", ".source-editor-row");
+  /* Desde 2026-12-12 las fuentes de ingreso usan el mismo editor que las
+     categorías: fichas, y su hoja dice cuántos movimientos la usan. */
+  await page.goto(`${baseUrl}/#categorias`, { waitUntil: "networkidle" });
+  const fuentes = { filas: [], distintos: 0 };
+  for (const chip of await page.locator(".source-taxonomy .source-chip").all()) {
+    await chip.click();
+    const dice = await page.locator(".source-editor-form .category-usage").textContent({ timeout: 4_000 }).then((t) => t?.trim(), () => undefined);
+    fuentes.filas.push({ nombre: (await chip.textContent())?.trim(), dice });
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(250);
+  }
+  fuentes.distintos = new Set(fuentes.filas.map((f) => f.dice)).size;
   // Un cambio de hash no cierra el diálogo que dejó abierto la prueba anterior.
   await page.reload({ waitUntil: "networkidle" });
   await page.locator(".category-board-chips .house-chip").filter({ hasText: /(^|\s)Mascota$/ }).first().click();
@@ -1864,7 +1875,7 @@ try {
      de su grupo, y su monto se escribe en Plan › Este ciclo, abriendo el
      grupo y tocando la cifra de la categoría. */
   await page.goto(`${baseUrl}/#categorias`, { waitUntil: "networkidle" });
-  await page.locator(".category-board-group").filter({ hasText: "Estilo de vida" }).getByRole("button", { name: "+ Categoría" }).click();
+  await page.locator(".category-board-group").filter({ hasText: "Estilo de vida" }).getByRole("button", { name: /^Nueva categoría en / }).click();
   const categoryForm = page.getByRole("dialog", { name: "Nueva categoría" });
   await categoryForm.getByPlaceholder("Ej. Comer fuera").fill("Mascotas");
   await categoryForm.getByRole("button", { name: "Guardar" }).click();
