@@ -22,6 +22,7 @@ import { CategoryRulesPanel } from "./routes/CategoryRules";
 import { AssetsPanel } from "./routes/Assets";
 import { descargarArchivo } from "./lib/download";
 import { useMaterial } from "./lib/material";
+import { TABLETA_VERTICAL, useCoincide } from "./lib/viewport";
 import { buildReminders, syncReminders } from "./lib/reminders";
 import { useAttachedIds } from "./state/useAttachedIds";
 import { addAttachment } from "./data/attachments";
@@ -442,7 +443,14 @@ export default function App() {
   const [railCollapsed, setRailCollapsed] = useState(() => {
     try { return localStorage.getItem("ft.rail-collapsed") === "1"; } catch { return false; }
   });
-  const toggleRail = useCallback(() => setRailCollapsed((v) => {
+  /* Tableta en vertical (iPad, 761-1100 px): el riel completo se comía un
+     cuarto de la pantalla y dejaba el contenido en columnas de 270 px. Ahí
+     el riel arranca plegado (sólo íconos) y el botón lo abre para esta
+     visita, sin tocar la preferencia guardada del escritorio. */
+  const esTableta = useCoincide(TABLETA_VERTICAL);
+  const [railTableta, setRailTableta] = useState(false);
+  const railEfectivo = esTableta ? !railTableta : railCollapsed;
+  const toggleRail = useCallback(() => esTableta ? setRailTableta((v) => !v) : setRailCollapsed((v) => {
     const next = !v;
     try {
       localStorage.setItem("ft.rail-collapsed", next ? "1" : "0");
@@ -451,7 +459,7 @@ export default function App() {
       setToast({ message: "No se pudo guardar el estado de la barra lateral.", tone: "error" });
       return v;
     }
-  }), []);
+  }), [esTableta]);
 
   useEffect(() => { document.documentElement.dataset.motion = motion ? "on" : "off"; }, [motion]);
   useEffect(() => { document.documentElement.dataset.density = compact ? "compact" : "comfortable"; }, [compact]);
@@ -467,7 +475,7 @@ export default function App() {
     /* Con el vidrio el lienzo es piedra y grafito, no crema: la franja sigue
        al material (investigación 2: quedaba una banda crema sobre la piedra). */
     const conVidrio = material !== "actual";
-    if (meta) meta.setAttribute("content", theme === "dark" ? (conVidrio ? "#121211" : "#14161A") : (conVidrio ? "#F2F1EE" : "#F3EBD7"));
+    if (meta) meta.setAttribute("content", theme === "dark" ? (conVidrio ? "#0C0C0B" : "#14161A") : (conVidrio ? "#E7E5E0" : "#F3EBD7"));
   }, [theme, material]);
 
   /* Con muchas pestañas (Análisis) la franja del teléfono se desplaza de lado:
@@ -1131,12 +1139,12 @@ export default function App() {
 
   return (
     <MotionConfig reducedMotion="user" skipAnimations={!motion}>
-      <div className={`app-shell ${railCollapsed ? "rail-collapsed" : ""}`} data-domain={route} data-subtabs={visibleSectionTabs(route)?.length ? "true" : undefined}>
+      <div className={`app-shell ${railEfectivo ? "rail-collapsed" : ""}`} data-domain={route} data-subtabs={visibleSectionTabs(route)?.length ? "true" : undefined}>
       <DesktopRail
         items={availableNavItems}
         activeId={route}
         activeTab={subTab}
-        collapsed={railCollapsed}
+        collapsed={railEfectivo}
         homeHref={serializeNavigation(isSharedProfile ? SHARED_HOME : "overview", isSharedProfile ? undefined : "tarjetas")}
         profileName={activeProfileName}
         profileInitials={activeProfileInitials} profileAvatar={activeProfile?.avatar}
