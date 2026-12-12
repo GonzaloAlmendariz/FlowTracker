@@ -616,7 +616,7 @@ function PartidaEditor({ doc, partida, cycle, currency, members, onDone }: { doc
       {isCuota && partida.line.movementId && (
         <div className="house-cuota-finish">
           <button type="button" className="button-secondary" onClick={() => { if (store.finishHouseCuotas(partida.line.movementId!, cycle)) onDone(); }}>Ya está pagada</button>
-          <small className="field-hint">Desde este ciclo deja de entrar al plan y al abono. Lo que ya se adelantó no cambia.</small>
+          <small className="field-hint">Desde este ciclo deja de entrar al plan y al abono. Lo que ya pusiste no cambia.</small>
         </div>
       )}
       {rule && (
