@@ -8,7 +8,7 @@
  * (brief del 22-sep: «pocos gráficos, cada uno con una conclusión»). Cada
  * uno calcula sólo lo suyo, así que una pantalla no paga los treinta
  * selectores de la vieja Análisis. */
-import { Suspense, lazy, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Suspense, lazy, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { ProfileDocument } from "../data/model";
 import { formatMoney, simboloDeMoneda, toMajor } from "../data/money";
 import { composicionDelGasto } from "../data/readings";
@@ -121,12 +121,95 @@ function ChartPanel({ title, conclusion, note, action, children, className = "" 
    el gráfico de abajo «subió S/ 15,357.52»: el segundo sumaba los USD 200 de
    la cuenta en dólares a 3.70 sin decirlo. Con «Todo en {base}» cada grupo
    de lecturas lo avisa bajo su título. */
+/* Mampostería en escritorio (Gonzalo, 2026-12-12: «un mosaico lleno de espacio
+   vacío»). Con dos columnas, cada tarjeta pide tantas filas de 4 px como mide
+   —más su margen— y la grilla densa la sube al primer hueco de su columna.
+   Con una columna (teléfono, tableta) no toca nada. */
+const FILA_PX = 4;
+function useMamposteria() {
+  const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const grid = ref.current;
+    if (!grid || typeof ResizeObserver === "undefined") return;
+    const medir = () => {
+      const columnas = getComputedStyle(grid).gridTemplateColumns.split(" ").filter(Boolean).length;
+      const activa = columnas > 1;
+      grid.classList.toggle("is-mamposteria", activa);
+      /* Cada tarjeta va a la columna MÁS BAJA en ese momento, en el orden de
+         lectura; una ancha empieza debajo de las dos. Se coloca a mano (fila y
+         columna) para que una tarjeta posterior no se cuele en un hueco de
+         arriba y desordene la lectura. */
+      const hijos = Array.from(grid.children) as HTMLElement[];
+      if (!activa) { for (const hijo of hijos) { hijo.style.gridRow = ""; hijo.style.gridColumn = ""; } return; }
+      const filasDe = (hijo: HTMLElement) => Math.max(1, Math.ceil((hijo.getBoundingClientRect().height + (parseFloat(getComputedStyle(hijo).marginBottom) || 0)) / FILA_PX));
+      /* Ancha: la que ya lo es y, para no dejar un hueco del alto de una
+         tarjeta, (a) un par muy desparejo —una larga junto a una corta— va
+         una debajo de la otra, y (b) la última impar de un tramo cruza las dos
+         columnas en vez de quedar sola con un vacío al lado. */
+      const filas = hijos.map(filasDe);
+      /* Con histéresis: una tarjeta que ya se ensanchó mide distinto, así que
+         para volver a la columna pide un margen claro; si no, saltaría. */
+      const previa = hijos.map((hijo) => hijo.dataset.anchaAuto === "1");
+      const ancha = hijos.map((hijo) => hijo.classList.contains("reading-wide"));
+      let inicio = 0;
+      for (let i = 0; i <= hijos.length; i++) {
+        if (i < hijos.length && !ancha[i]) continue;
+        const tramo = Array.from({ length: i - inicio }, (_, k) => inicio + k);
+        if (tramo.length === 2 && columnas === 2) {
+          const [a, b] = tramo.map((k) => filas[k]);
+          const umbral = tramo.some((k) => previa[k]) ? 0.3 : 0.5;
+          if (Math.abs(a - b) > umbral * Math.max(a, b)) tramo.forEach((k) => { ancha[k] = true; });
+        } else if (tramo.length > 2) {
+          const col = Array.from({ length: columnas }, () => 0);
+          for (const k of tramo.slice(0, -1)) { const c = col.indexOf(Math.min(...col)); col[c] += filas[k]; }
+          const ultimo = tramo[tramo.length - 1];
+          const antes = Math.max(...col) - Math.min(...col);
+          const despues = Math.abs(Math.min(...col) + filas[ultimo] - Math.max(...col));
+          /* Ancha si deja menos hueco que en su columna: el hueco de ponerla
+             ancha es lo que ya separaba las columnas; el de dejarla, lo que
+             las separa después. */
+          const factor = previa[ultimo] ? 0.8 : 0.6;
+          if (despues > 0.3 * filas[ultimo] && antes < factor * despues) ancha[ultimo] = true;
+        }
+        inicio = i + 1;
+      }
+      hijos.forEach((hijo, k) => { hijo.dataset.anchaAuto = ancha[k] && !hijo.classList.contains("reading-wide") ? "1" : "0"; });
+      const fondo = Array.from({ length: columnas }, () => 1);
+      hijos.forEach((hijo, k) => {
+        if (ancha[k]) {
+          const desde = Math.max(...fondo);
+          hijo.style.gridRow = `${desde} / span ${filas[k]}`;
+          hijo.style.gridColumn = "1 / -1";
+          fondo.fill(desde + filas[k]);
+          return;
+        }
+        const c = fondo.indexOf(Math.min(...fondo));
+        hijo.style.gridRow = `${fondo[c]} / span ${filas[k]}`;
+        hijo.style.gridColumn = `${c + 1}`;
+        fondo[c] += filas[k];
+      });
+    };
+    const observador = new ResizeObserver(() => window.requestAnimationFrame(medir));
+    observador.observe(grid);
+    for (const hijo of Array.from(grid.children)) observador.observe(hijo);
+    const mutaciones = new MutationObserver(() => {
+      for (const hijo of Array.from(grid.children)) observador.observe(hijo);
+      medir();
+    });
+    mutaciones.observe(grid, { childList: true });
+    medir();
+    return () => { observador.disconnect(); mutaciones.disconnect(); };
+  }, []);
+  return ref;
+}
+
 function Group({ ctx, title, children }: { ctx?: ReadingContext; title: string; children: ReactNode }) {
+  const grid = useMamposteria();
   return (
     <section className="readings-group" aria-label={title}>
       <h2 className="readings-heading">{title}</h2>
       {ctx?.estimate && <p className="readings-estimate">{ctx.estimate}</p>}
-      <div className="readings-grid">{children}</div>
+      <div className="readings-grid" ref={grid}>{children}</div>
     </section>
   );
 }

@@ -40,6 +40,8 @@ export interface PersonalCycleView {
   untilDate: string;
   /** Lo que hay hoy en las cuentas de uso diario. */
   openingMinor: Minor;
+  /** Lo que falta antes de `untilDate` si lo que vence no alcanza (0 si alcanza). */
+  shortfallMinor: Minor;
   /** A dónde va lo que hay hoy: lo que tiene fecha y lo que queda. */
   slices: CycleSpendSlice[];
   marks: CycleMark[];
@@ -114,6 +116,6 @@ export const personalCycleView = (doc: ProfileDocument, outlook: PaydayOutlook):
   const days = Math.round((Date.parse(`${range.endDate}T12:00:00`) - Date.parse(`${range.startDate}T12:00:00`)) / 86_400_000) + 1;
   return {
     range, today, days, availableMinor, availablePerDayMinor: stage?.freePerDayMinor ?? availableMinor, daysLeft, untilDate,
-    openingMinor: outlook.openingMinor, slices, marks, points, history, frequent, currency
+    openingMinor: outlook.openingMinor, shortfallMinor: stage?.shortfallMinor ?? 0, slices, marks, points, history, frequent, currency
   };
 };

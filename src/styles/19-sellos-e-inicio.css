@@ -1,0 +1,29 @@
+/* Sello del banco con contraste siempre (Gonzalo, 2026-12-12: «no hay
+   contraste»: Visa Oro salía como una placa grafito con una «S» oscura).
+   El tono del texto venía del ROL de color guardado (claro u oscuro), pero el
+   color real de la tarjeta puede ser otro —una paleta nueva, un color
+   elegido—. Ahora la letra se decide con la luminosidad del color que se
+   pinta: casi negra sobre un fondo claro, casi blanca sobre uno oscuro.
+   Sin soporte de color relativo queda la regla de antes (--badge-on). */
+:root:is([data-material], :not([data-material])) .issuer-badge.issuer-badge.issuer-badge {
+  color: var(--badge-on);
+  color: oklch(from var(--badge-bg) calc(0.2 + clamp(0, (0.64 - l) * 1000, 1) * 0.78) 0 0);
+  text-shadow: none;
+}
+
+/* «Disponible S/ 0.00» con lo que vence más grande que lo que hay: una frase
+   con cifras en vez de una barra entera color de alarma. La leyenda de la
+   barra (cuando la hay) se alinea con la cifra, no al centro de la tarjeta. */
+.personal-short {
+  margin: var(--space-1) 0 0;
+  color: var(--color-ink-secondary, var(--color-ink-muted));
+  font-size: var(--text-body, 15px);
+  line-height: 1.45;
+  max-width: 60ch;
+}
+.personal-short strong { color: var(--color-ink-primary); font-weight: 590; font-variant-numeric: tabular-nums; }
+.personal-short strong:last-child { color: var(--tone-bad-ink, var(--color-data-outflow)); }
+:root:is([data-material], :not([data-material])) .personal-available .house-legend {
+  justify-content: flex-start;
+  text-align: left;
+}

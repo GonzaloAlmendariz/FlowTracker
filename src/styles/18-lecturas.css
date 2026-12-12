@@ -1,0 +1,39 @@
+/* Análisis en escritorio sin mosaico (Gonzalo, 2026-12-12: «¿por qué en PC se
+   ve como un mosaico lleno de espacio vacío?»).
+   La grilla de dos columnas alineaba cada fila a la tarjeta más alta: una
+   tarjeta corta junto a una larga dejaba un hueco del alto de la diferencia,
+   y un gráfico sin datos ocupaba lo mismo que uno lleno.
+   Ahora:
+   1. Mampostería: cada tarjeta sube hasta pegarse a la de arriba en su
+      columna, en vez de esperar a que termine la más alta de la fila. Las
+      anchas (.reading-wide) siguen cruzando las dos.
+   2. Un gráfico sin datos no dibuja su caja vacía: la frase de arriba ya dice
+      por qué no hay nada, así que la tarjeta queda en título + una línea. */
+
+:root:is([data-material], :not([data-material])) .readings-grid > .reading-panel:has(.chart-empty) {
+  min-height: 0;
+}
+:root:is([data-material], :not([data-material])) .reading-panel .chart:has(.chart-empty),
+:root:is([data-material], :not([data-material])) .reading-panel .panel-body > .chart-empty {
+  display: none;
+}
+:root:is([data-material], :not([data-material])) .reading-panel:has(.chart-empty) .chart-conclusion {
+  margin-bottom: 0;
+  color: var(--color-ink-muted);
+  font-weight: 400;
+}
+
+@media (min-width: 1100px) {
+  /* Mampostería: cada tarjeta ocupa tantas filas de 4 px como mide
+     (useMamposteria en Readings.tsx) y la grilla densa la mete en el primer
+     hueco de su columna. Sin JS, queda la grilla de siempre. */
+  :root:is([data-material], :not([data-material])) .readings-grid.is-mamposteria {
+    grid-auto-rows: 4px;
+    
+    row-gap: 0;
+    align-items: start;
+  }
+  :root:is([data-material], :not([data-material])) .readings-grid.is-mamposteria > * {
+    margin-bottom: var(--space-4);
+  }
+}

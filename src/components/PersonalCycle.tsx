@@ -37,6 +37,8 @@ export function PersonalCycleTop({ view, groups = [], onRepartir }: { view: Pers
   const [simulating, setSimulating] = useState(false);
   const m = (minor: number) => formatMoney(minor, view.currency);
   const total = view.slices.reduce((sum, slice) => sum + slice.amountMinor, 0);
+  const comprometido = view.slices.filter((slice) => slice.kind !== "free").reduce((sum, slice) => sum + slice.amountMinor, 0);
+  const faltan = view.shortfallMinor ?? 0;
 
   return (
     <section className="personal-cycle" aria-label="Tu ciclo">
@@ -46,7 +48,16 @@ export function PersonalCycleTop({ view, groups = [], onRepartir }: { view: Pers
           <strong><RollingMoney text={m(view.availableMinor)} /></strong>
           <span className="personal-per-day">{m(view.availablePerDayMinor)} por día</span>
         </div>
-        {total > 0 && (
+        {/* Con lo que vence MÁS GRANDE que lo que hay, la barra salía entera
+            de color de alarma y no decía lo único que importa: cuánto falta
+            (Gonzalo, 2026-12-12, «Disponible S/ 0.00» con la barra óxido
+            llena). Se dice con cifras, y la barra queda para cuando reparte. */}
+        {faltan > 0 && (
+          <p className="personal-short">
+            Antes del {dayMonthLabel(view.untilDate)} vencen <strong>{m(comprometido)}</strong> y con lo que tienes no alcanza: <strong>faltan {m(faltan)}</strong>.
+          </p>
+        )}
+        {total > 0 && faltan === 0 && (
           <>
             <span className="personal-stack" role="img" aria-label={`De ${m(view.openingMinor)}: ${view.slices.map((slice) => `${SLICE_LABEL[slice.kind]} ${m(slice.amountMinor)}`).join(", ")}`}>
               {view.slices.map((slice) => <i key={slice.kind} style={{ width: `${pct(slice.amountMinor, total)}%`, background: COLOR[slice.kind] }} />)}
