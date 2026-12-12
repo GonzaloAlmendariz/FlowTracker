@@ -7,9 +7,9 @@ import { DetailSheet } from "./TaskPrimitives";
 import { useId, useState } from "react";
 import { store } from "../state/useStore";
 import { factOr, formatMoney, parseMoneyToMinor, simboloDeMoneda } from "../data/money";
-import { addDays, todayISO } from "../data/dates";
+import { todayISO } from "../data/dates";
 import { recurringOccurrenceDates } from "../data/recurrenceSchedule";
-import { confirmedRecurrenceDates, monedaParaRegla, recurringMonthlySummary, recurringRuleCurrency, upcomingDues } from "../data/selectors";
+import { monedaParaRegla, ruleNextStatus, recurringMonthlySummary, recurringRuleCurrency, upcomingDues } from "../data/selectors";
 import { accountViews } from "../state/views";
 import type { Cadence, ProfileDocument, RecurringRule, RecurringType } from "../data/model";
 import { IconAdd, IconDelete } from "../visual-kit/icons";
@@ -197,9 +197,7 @@ function RuleRow({ rule, doc, today }: { rule: RecurringRule; doc: ProfileDocume
   /* Si ya llegó (o se pagó) ANTES de su fecha, esa fecha está confirmada: se
      dice así y «Próxima» pasa a la siguiente, en vez de seguir anunciando una
      fecha que ya no traerá nada. */
-  const primera = nextOccurrence(rule, today);
-  const yaConfirmada = primera ? confirmedRecurrenceDates(doc, rule, [primera]).has(primera) : false;
-  const next = primera && yaConfirmada ? nextOccurrence(rule, addDays(primera, 1)) : primera;
+  const { primera, estado, next } = ruleNextStatus(doc, rule, today);
   const accountName = doc.accounts.find((account) => account.id === rule.accountId)?.name;
   const cardName = doc.creditCards.find((card) => card.id === rule.cardId)?.name;
   const categoryName = rule.type === "expense"
@@ -222,7 +220,7 @@ function RuleRow({ rule, doc, today }: { rule: RecurringRule; doc: ProfileDocume
         {/* Con el año cuando no es el de hoy: la próxima de una regla ANUAL
             cae en el año siguiente y «Próxima: 1 feb.» se leía como el
             febrero que ya pasó. */}
-        {primera && yaConfirmada && <span>{`El de ${new Date(`${primera}T12:00:00`).toLocaleDateString("es-PE", { month: "long" }).toLocaleLowerCase("es-PE")} ya ${rule.type === "income" ? "llegó" : "está pagado"}`}</span>}
+        {primera && estado !== "pendiente" && <span>{`El de ${new Date(`${primera}T12:00:00`).toLocaleDateString("es-PE", { month: "long" }).toLocaleLowerCase("es-PE")} ${estado === "omitida" ? "se omitió" : `ya ${rule.type === "income" ? "llegó" : "está pagado"}`}`}</span>}
         {next
           ? <span>Próxima: {dayMonthMaybeYear(next, today)}</span>
           : <span className="rule-undated">Sin fecha</span>}

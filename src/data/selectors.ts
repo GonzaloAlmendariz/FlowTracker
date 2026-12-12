@@ -2351,6 +2351,26 @@ export const upcomingDues = (
   return out.sort((a, b) => compareISO(a.dueOn, b.dueOn));
 };
 
+/** La próxima fecha de una regla tal como la lee Plan › Fijos, con la MISMA
+ *  asignación que `upcomingDues`: se pregunta por todas las fechas desde el
+ *  mismo piso hasta la próxima, para que un movimiento que ya confirmó la fecha
+ *  anterior no confirme también ésta. `estado` distingue lo que llegó o se pagó
+ *  de lo que sólo se omitió: omitir no es pagar. */
+export interface RuleNextStatus { primera?: string; estado: "pendiente" | "registrada" | "omitida"; next?: string }
+const nextRuleOccurrence = (rule: RecurringRule, from: string): string | undefined =>
+  recurringOccurrenceDates(rule, `${Number(from.slice(0, 4)) + 1}${from.slice(4)}`).find((date) => compareISO(date, from) >= 0);
+export const ruleNextStatus = (doc: ProfileDocument, rule: RecurringRule, today = todayISO(), graceDays = 3): RuleNextStatus => {
+  const primera = nextRuleOccurrence(rule, today);
+  if (!primera) return { estado: "pendiente" };
+  const floor = addDays(today, -DUES_LOOKBACK_DAYS);
+  const dates = recurringOccurrenceDates(rule, primera).filter((date) => compareISO(date, floor) >= 0);
+  if (!dates.includes(primera)) dates.push(primera);
+  const confirmed = confirmedRecurrenceDates(doc, rule, dates, graceDays);
+  if (!confirmed.has(primera)) return { primera, estado: "pendiente", next: primera };
+  const omitida = (rule.skippedDates ?? []).some((date) => date === primera || (rule.cadence !== "weekly" && date.slice(0, 7) === primera.slice(0, 7)));
+  return { primera, estado: omitida ? "omitida" : "registrada", next: nextRuleOccurrence(rule, addDays(primera, 1)) };
+};
+
 /** Las fechas de fijos (gastos e ingresos) que quedaron sin confirmar antes de
  *  `today`, con la misma vara y la misma ventana que `upcomingDues`. Al volver
  *  de una pausa son ruido: el saldo declarado ya resume lo que pasó, y pedir
