@@ -24,12 +24,12 @@ Main risks: (1) 3,921-line styles.css rewrite regressing behavior/a11y/house pin
   meaning; (4) contrast failures once colour is used at full strength.
 
 SOURCES OF TRUTH
-Product brief: "IDENTIDAD FLOWTRACKER/IDENTIDAD VISUAL/IDENTIDAD FLOWTRACKER.pdf"
+Product brief: "brand/guia-visual/IDENTIDAD FLOWTRACKER.pdf"
   (INICIO / BARRA DE MENU / ASPECTO / PALETA DE COLORES) plus
-  "IDENTIDAD FLOWTRACKER/IMAGENES REFERENCIALES/*" and docs/product-brief-v2.md.
+  "brand/referencias/*" and docs/product-brief-v2.md.
 Identity schema: .claude/schema/ (validated via .claude/scripts/validate-identity.mjs)
-Existing evidence: docs/harmony-contract-v2.md, docs/audit-report.md,
-  docs/house-taste-evolution.md, src/generated/tokens.css (2.3.1),
+Existing evidence: docs/historia/harmony-contract-v2.md, docs/historia/audit-report.md,
+  docs/historia/house-taste-evolution.md, src/generated/tokens.css (2.3.1),
   runtime screenshots of #inicio / #gastos / #cuentas / #analisis with demo data.
 Decision authority: Gonzalo (product owner).
 
@@ -51,7 +51,7 @@ Lane / owner: single lane, lead-executed (no subagent delegation authorised).
 Objective: as per PROGRAM outcome.
 can_edit: yes
 Exact owned paths:
-  docs/harmony-contract-v3.md, docs/program-contract-v3-visual.md,
+  docs/harmony-contract-v3.md, docs/historia/program-contract-v3-visual.md,
   identity.json, src/generated/tokens.css (compiler-written only),
   src/styles.css, src/App.tsx, src/components/**, src/state/display.ts,
   src/state/views.ts, src/visual-kit/**, public/** (brand assets)

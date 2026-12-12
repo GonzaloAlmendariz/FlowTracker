@@ -5,7 +5,7 @@
 | Versión | 1.3.0 |
 | Fecha | 2026-07-19 |
 | Estado | Ejecutado; gates automáticos cerrados |
-| Fuente estratégica | [`application-core.md`](application-core.md) |
+| Fuente estratégica | [`application-core.md`](../application-core.md) |
 | Autoridad | Usuario / product owner |
 
 ## Resumen ejecutivo
@@ -300,7 +300,7 @@ Esta sección se actualiza al cerrar cada fase; los comandos y artefactos citado
 | F2 | **Completada** | Tokens, tres SVG, referencia y registro de procedencia regenerados. | Dos roots limpios sin diferencias; cinco digests de artefactos idénticos. |
 | F3 | **Completada** | `src/navigation.ts`, tests, `SectionTabs`, aliases e integración del shell. | 15/15 pruebas focales; historial, recarga, memoria y teclado PASS. |
 | F4 | **Completada** | Gastos segmentado; Ajustes segmentado; nombres canónicos; Reportes con vista previa y CSV; laboratorio aislado. | Build, behavior y a11y PASS; no hay destinos vacíos. |
-| F5 | **Completada** | [`navigation-ui-spec.md`](navigation-ui-spec.md) y [`navigation-usability-protocol.md`](navigation-usability-protocol.md). | IA-18–24 tienen datos, estados, dependencias y gates; IA-16/21/25 tienen protocolo humano. |
+| F5 | **Completada** | [`navigation-ui-spec.md`](../navigation-ui-spec.md) y [`navigation-usability-protocol.md`](navigation-usability-protocol.md). | IA-18–24 tienen datos, estados, dependencias y gates; IA-16/21/25 tienen protocolo humano. |
 | F6 | **Completada** | QA, capturas y tres rondas focales de auditoría independiente. | 77/77 unit; build; behavior; a11y; Kit; house 8/8; visual 116/116; veredicto independiente final `PASS`. |
 
 ### Registro de auditoría independiente
