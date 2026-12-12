@@ -94,7 +94,11 @@ const reloadIfNewBuild = async () => {
        (un formulario de Ajustes, la puerta): recargar se llevaba lo tecleado (E11). */
     const escribiendo = document.activeElement?.matches?.("input, textarea, select, [contenteditable='true']") ?? false;
     const busy = escribiendo || [...document.querySelectorAll('[role="dialog"]')].some((node) => !node.closest('[aria-hidden="true"]'));
-    if (published && published !== running && !busy) location.reload();
+    if (published && published !== running) {
+      /* Ocupado: no se recarga por sorpresa; Inicio muestra «Actualizar» (fase 4). */
+      if (busy) window.dispatchEvent(new Event("flowtracker:update-ready"));
+      else location.reload();
+    }
   } catch {
     /* Sin red no hay versión nueva que traer: sigue la que hay. */
   } finally {
