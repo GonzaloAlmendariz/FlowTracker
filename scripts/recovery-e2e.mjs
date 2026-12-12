@@ -7,6 +7,7 @@
  *     npm run build && node scripts/recovery-e2e.mjs
  */
 import { createServer } from "node:http";
+import { formularioEntero } from "./lib/formulario-entero.mjs";
 import { readFile, stat } from "node:fs/promises";
 import path from "node:path";
 import { chromium } from "@playwright/test";
@@ -188,6 +189,7 @@ try {
   const eventosAntes = [...relay.events.values()][0]?.length ?? 0;
   await nuevoPage.goto(`${origin}/#gastos/movimientos`, { waitUntil: "networkidle" });
   await nuevoPage.getByRole("button", { name: "Añadir gasto" }).first().click();
+  await formularioEntero(nuevoPage);
   const dialogo = nuevoPage.getByRole("dialog", { name: "Nuevo gasto" });
   await dialogo.getByPlaceholder("Ej. mercado semanal").fill("Después de recuperar");
   await dialogo.getByLabel("Monto en soles").fill("12,00");

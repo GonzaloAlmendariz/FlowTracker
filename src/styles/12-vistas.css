@@ -1,0 +1,652 @@
+/* ── FlowTracker Vidrio: la pasada por las vistas (plan 2027, fase 2) ──────
+ *
+ * Como 11-vidrio.css, TODO cuelga de `:root[data-material]`: con el material
+ * «actual» no aplica ni una regla y la app publicada no cambia.
+ *
+ * Gonzalo, 2026-12-11 23:55: «mejora todas las vistas, tómate tu tiempo».
+ * Aquí va lo que sale de recorrer cada vista y cada diálogo, en teléfono y
+ * escritorio, claro y oscuro. Va aparte de 11-vidrio.css (el material y el
+ * armazón) para que las dos líneas de trabajo no se pisen; por eso los
+ * selectores llevan `[data-material]` dos veces: ganan a los de 11 sin
+ * `!important`.
+ */
+
+/* ---- 1. Campos: un solo estilo ------------------------------------------
+ * En el diálogo de movimiento convivían tres campos distintos: el texto en
+ * blanco, el monto en un pozo gris y los selectores (fecha, hora, cuenta) en
+ * cápsulas blancas. Ahora todo campo es lo mismo: una tarjeta clara de
+ * esquinas suaves con un filo de medio punto. Escribir o elegir, se ve igual. */
+:root[data-material] {
+  --field-bg: rgb(255 255 255 / 0.72);
+  --field-bg-focus: rgb(255 255 255 / 0.92);
+  --field-ring: inset 0 0 0 0.5px rgb(28 28 26 / 0.12), 0 1px 2px rgb(28 28 26 / 0.04);
+  --field-radius: 14px;
+}
+:root[data-material][data-theme="dark"] {
+  --field-bg: rgb(255 255 255 / 0.07);
+  --field-bg-focus: rgb(255 255 255 / 0.11);
+  --field-ring: inset 0 0 0 0.5px rgb(255 255 255 / 0.10);
+}
+:root[data-material][data-material] :is(.field, .movement-dialog, .panel-form, .account-form, .sheet-body, .filters-sheet) :is(
+  input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"]), textarea, .select-button, .input-affix
+) {
+  border: 0;
+  border-radius: var(--field-radius);
+  background: var(--field-bg);
+  box-shadow: var(--field-ring);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+/* El número dentro del monto no es un segundo campo. */
+:root[data-material][data-material][data-material] .input-affix :is(input, select) {
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+:root[data-material][data-material] :is(.field, .movement-dialog, .panel-form, .account-form, .sheet-body, .filters-sheet) :is(
+  input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"]), textarea, .select-button, .input-affix
+):is(:focus-visible, :focus-within, [data-state="open"]) {
+  background: var(--field-bg-focus);
+  box-shadow: var(--field-ring), var(--focus-halo);
+}
+@media (hover: hover) and (pointer: fine) {
+  :root[data-material][data-material] :is(.field, .movement-dialog, .panel-form, .account-form) .select-button:hover { background: var(--field-bg-focus); }
+}
+:root[data-material] :is(.field, .movement-dialog) input::placeholder { color: var(--color-ink-subtle); }
+
+/* ---- 2. Ingreso / Gasto, Fijo / Variable: selectores, no botones ---------
+ * El tipo elegido pintaba media hoja de rojo (o de oliva): el color es
+ * información, así que queda en la palabra y su flecha; la gota es clara. */
+:root[data-material][data-material] .movement-switch {
+  gap: 2px;
+  padding: 3px;
+  border: 0;
+  border-radius: var(--radius-round);
+  background: var(--glass-well);
+  box-shadow: inset 0 1px 2px rgb(28 28 26 / 0.08);
+}
+:root[data-material][data-material] .movement-switch button {
+  min-height: 40px;
+  border: 0;
+  border-radius: var(--radius-round);
+  background: transparent;
+  box-shadow: none;
+  color: var(--color-ink-muted);
+  font-size: var(--text-note);
+  font-weight: 600;
+  transition: background-color 220ms ease, color 220ms ease, box-shadow 220ms ease;
+}
+:root[data-material][data-material] .movement-switch button.selected {
+  background: var(--segment-pill);
+  box-shadow: var(--segment-pill-shadow);
+  color: var(--color-data-income-ink);
+}
+:root[data-material][data-material] .movement-switch button.selected.expense { background: var(--segment-pill); color: var(--color-data-outflow-ink); }
+
+:root[data-material][data-material] .behavior-options {
+  width: max-content;
+  max-width: 100%;
+  display: inline-flex;
+  flex-wrap: nowrap;
+  gap: 2px;
+  padding: 3px;
+  border-radius: var(--radius-round);
+  background: var(--glass-well);
+  box-shadow: inset 0 1px 2px rgb(28 28 26 / 0.08);
+}
+:root[data-material][data-material] .behavior-field button {
+  min-width: 96px;
+  min-height: 36px;
+  border: 0;
+  border-radius: var(--radius-round);
+  background: transparent;
+  box-shadow: none;
+  color: var(--color-ink-muted);
+  font-size: var(--text-note);
+  font-weight: 600;
+}
+:root[data-material][data-material] .behavior-field button.selected {
+  background: var(--segment-pill);
+  box-shadow: var(--segment-pill-shadow);
+  color: var(--color-ink-primary);
+}
+/* La palomita sobraba: la gota ya dice cuál está elegida. */
+:root[data-material] .behavior-field button svg { display: none; }
+:root[data-material][data-theme="dark"] :is(.movement-switch, .behavior-options) { box-shadow: inset 0 1px 2px rgb(0 0 0 / 0.35); }
+
+/* Un solo alto por fila: el monto medía 50 px y la fecha, a su lado, 40. */
+:root[data-material][data-material] .movement-dialog :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"]), .select-button, .input-affix) { min-height: 46px; }
+:root[data-material][data-material][data-material] .movement-dialog .input-affix input { min-height: 0; }
+@media (min-width: 761px) {
+  :root[data-material][data-material] .movement-dialog .input-affix { height: 46px; padding-block: 0; }
+}
+
+/* Con el motor, los selectores de un formulario recibían una capa de vidrio
+   propia (gris, biselada) junto a campos de texto claros: dos estilos en el
+   mismo formulario. Un campo no es un botón: va sin capa. */
+:root[data-material="motor"] :is(.field, .movement-dialog, .panel-form, .account-form) .select-button[data-glass-host] > canvas { display: none; }
+:root[data-material][data-material][data-material] :is(.field, .movement-dialog, .panel-form, .account-form) .select-button[data-glass-host][data-glass-ready][data-glass-ready] {
+  border-width: 0 !important;
+  background: var(--field-bg) !important;
+  box-shadow: var(--field-ring) !important;
+}
+
+/* ---- 3. Ajustes › Respaldo: los pasos ------------------------------------
+ * El paso activo llevaba el contorno oscuro del papel y su número un disco
+ * oliva: ahora es una tarjeta clara elevada y el número va en grafito. */
+:root[data-material][data-material] .personal-sync-steps li { border: 0; border-radius: 16px; background: transparent; }
+:root[data-material][data-material] .personal-sync-steps li.is-active {
+  background: var(--segment-pill);
+  box-shadow: var(--segment-pill-shadow);
+}
+:root[data-material][data-material] .personal-sync-steps li > span { border: 0; background: var(--glass-well); }
+:root[data-material][data-material] .personal-sync-steps li.is-active > span { background: var(--vidrio-accion); color: var(--vidrio-accion-on); box-shadow: none; }
+
+/* Paleta ⌘K: la fila elegida en grafito, no en el tono de la sección (gris sobre gris-azul no se leía). */
+:root[data-material][data-material] .cmdk-item[data-selected="true"] { background: var(--color-ink-primary); color: var(--color-surface-paper); border-radius: 12px; }
+:root[data-material][data-material] .cmdk-item[data-selected="true"] :is(svg, span, small) { color: inherit; }
+
+/* ---- 9. Vidrio sólo en lo que flota (investigación 2, Liquid Glass/HIG) --
+ * Apple: «Don't use Liquid Glass in the content layer». El desenfoque en los
+ * paneles no se veía (debajo sólo hay lienzo liso) y pagaba 19 a 24 capas de
+ * backdrop-filter por ruta. El contenido pasa a ser opaco, con un anillo de
+ * medio punto; el vidrio queda para la capa de control: cabecera, pestañas,
+ * barra, riel, hojas, menús y avisos. */
+:root[data-material] {
+  --contenido: #FAFAF8;
+  --contenido-alto: #FFFFFF;
+  --contenido-anillo: 0 0 0 0.5px rgb(28 28 26 / 0.11);
+  --color-surface-paper: var(--contenido);
+  --color-surface-raised: var(--contenido-alto);
+  /* Capa de control, nivel «Tintado» (el de fábrica). */
+  --glass-chrome: rgb(250 250 248 / 0.72);
+  --glass-thick: rgb(250 250 248 / 0.86);
+  --glass-blur: blur(20px) saturate(1.4);
+  --glass-blur-thick: blur(28px) saturate(1.4);
+  --borde-scroll: rgb(240 239 236 / 0.92);
+}
+:root[data-material][data-theme="dark"] {
+  --contenido: #1C1C1B;
+  --contenido-alto: #242423;
+  --contenido-anillo: 0 0 0 0.5px rgb(255 255 255 / 0.09);
+  --glass-chrome: rgb(36 36 34 / 0.72);
+  --glass-thick: rgb(30 30 28 / 0.88);
+  --borde-scroll: rgb(18 18 17 / 0.92);
+}
+:root[data-material][data-material] :is(
+  .domain-panel, .summary-stats, .house-card, .kpi-tile, .task-block, .debt-band, .goal-summary-item,
+  .paper-section, .shared-credit-line, .credit-currency-lane, .diverging-readout,
+  .personal-sync-setup, .personal-sync-browser-start, .lab-data-tools, .vidrio-lab-option,
+  .settings-section, .route-surface, .empty-state, .panel-empty, .money-card, .overview-card,
+  .plan-group, .cards-row, .partida-detail, .metric
+) {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+:root[data-material][data-material] :is(
+  .domain-panel, .summary-stats, .house-card, .paper-section, .settings-section, .route-surface,
+  .overview-card, .plan-group, .partida-detail, .personal-sync-setup, .lab-data-tools
+):not(:is(.domain-panel, .paper-section, .summary-stats, .house-card, .settings-section, .route-surface, .plan-group) *) {
+  border-color: transparent;
+  box-shadow: var(--contenido-anillo), 0 1px 2px rgb(28 28 26 / 0.04), 0 8px 24px -14px rgb(28 28 26 / 0.16);
+}
+:root[data-material][data-material][data-theme="dark"] :is(
+  .domain-panel, .summary-stats, .house-card, .paper-section, .settings-section, .route-surface,
+  .overview-card, .plan-group, .partida-detail, .personal-sync-setup, .lab-data-tools
+):not(:is(.domain-panel, .paper-section, .summary-stats, .house-card, .settings-section, .route-surface, .plan-group) *) {
+  box-shadow: var(--contenido-anillo), 0 1px 2px rgb(0 0 0 / 0.3);
+}
+
+/* Borde de desplazamiento: cuando la lista pasa por debajo de la cabecera y
+   las pestañas pegajosas del teléfono, se desvanece en vez de leerse entre
+   la cápsula y la cabecera. La franja cuelga de la cabecera y queda DEBAJO
+   de la cápsula (que sube de capa), así que no la tapa. Sólo aparece cuando
+   las pestañas ya se pegaron (`data-borde-scroll`, App.tsx). */
+@media (max-width: 760px) {
+  :root[data-material][data-material] .main-content > .compact-subtabs { z-index: calc(var(--kit-layer-floating-topbar) + 1); }
+  :root[data-material] .topbar::after {
+    content: "";
+    position: absolute;
+    inset: 100% 0 auto;
+    height: 76px;
+    pointer-events: none;
+    background: linear-gradient(180deg, var(--borde-scroll) 0%, var(--borde-scroll) 66%, transparent 100%);
+    opacity: 0;
+    transition: opacity 160ms cubic-bezier(.23, 1, .32, 1);
+  }
+  :root[data-material][data-borde-scroll] .topbar::after { opacity: 1; }
+}
+
+/* Ajuste propio de transparencia (Ajustes › Apariencia): Safari no entiende
+   prefers-reduced-transparency, así que el iPhone necesita su interruptor.
+   «Tintado» es lo de arriba; «Claro» deja ver más; «Sólido» quita el vidrio. */
+:root[data-material][data-transparencia="claro"] {
+  --glass-chrome: rgb(255 255 255 / 0.46);
+  --glass-thick: rgb(250 250 248 / 0.74);
+  --glass-blur: blur(14px) saturate(1.7);
+  --glass-blur-thick: blur(22px) saturate(1.7);
+}
+:root[data-material][data-transparencia="claro"][data-theme="dark"] {
+  --glass-chrome: rgb(36 36 34 / 0.5);
+  --glass-thick: rgb(30 30 28 / 0.76);
+}
+:root[data-material][data-transparencia="solido"] {
+  --glass-chrome: var(--contenido);
+  --glass-thick: var(--contenido);
+  --glass-control: var(--contenido-alto);
+}
+:root[data-material][data-transparencia="solido"] * {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+:root[data-material][data-transparencia="solido"] .bottom-nav.touch-nav { background: var(--contenido-alto); }
+@media (prefers-contrast: more) {
+  :root[data-material] {
+    --glass-chrome: var(--contenido);
+    --glass-thick: var(--contenido);
+    --color-line-subtle: rgb(28 28 26 / 0.22);
+    --contenido-anillo: 0 0 0 1px rgb(28 28 26 / 0.35);
+  }
+  :root[data-material][data-theme="dark"] {
+    --color-line-subtle: rgb(255 255 255 / 0.25);
+    --contenido-anillo: 0 0 0 1px rgb(255 255 255 / 0.35);
+  }
+}
+
+/* El foco del monto: el anillo sigue la curva del campo, no un recuadro
+   recto pegado al input (se veía en el registro rápido, que abre con el foco
+   en el monto). */
+:root[data-material][data-material] .movement-dialog .money-input input:focus,
+:root[data-material][data-material] .movement-dialog .money-input input:focus-visible { outline: none; box-shadow: none; }
+:root[data-material][data-material] .movement-dialog .money-input .input-affix:focus-within {
+  border-radius: var(--field-radius);
+  box-shadow: var(--field-ring), 0 0 0 3px color-mix(in srgb, var(--color-ink-primary) 22%, transparent);
+}
+
+/* ---- 10. Cifras, tipo y datos (investigación 4; Gonzalo aprobó la escala y
+ * la paleta el 2026-12-12) ------------------------------------------------
+ * Ocho tamaños enteros con su columna de teléfono, tres pesos (Regular,
+ * Medium y Semibold de SF variable, sin 700: en cifras grandes se ve de
+ * tablero bancario), montos en tinta —el rojo sólo para lo vencido o
+ * excedido, el verde sólo para el «+»— y categorías en cinco piedras por
+ * luminosidad. Los datos guardan roles, no colores: nada se reescribe. */
+:root[data-material][data-material] {
+  --text-hero: 40px;
+  --text-metric: 28px;
+  --text-display: 28px;
+  --text-title: 22px;
+  --text-section: 17px;
+  --text-body: 15px;
+  --text-note: 13px;
+  --text-foot: 12px;
+  --text-micro: 11px;
+  --weight-regular: 400;
+  --weight-medium: 510;
+  --weight-strong: 590;
+  --color-ink-subtle: #6E6D66;
+
+  --data-1: #2B2B28;
+  --data-2: #6A6862;
+  --data-3: #9C9A92;
+  --data-4: #C6C3BB;
+  --data-5: #DEDBD3;
+  --data-in: #5E6E55;
+  --data-alert: #A2523F;
+
+  --color-data-income: var(--data-in);
+  --color-data-income-ink: var(--data-in);
+  --color-data-outflow: var(--data-alert);
+  --color-data-outflow-ink: var(--data-alert);
+  --color-data-inicio: var(--data-2);
+  /* Categorías con color propio (Gonzalo, 2026-12-12: «¿por qué las
+     categorías no tienen color?»). Tonos apagados de luminosidad pareja,
+     para que ninguno grite sobre la piedra; «Otros» sigue en piedra. */
+  --cat-food: #C08B4C;
+  --cat-housing: #5F7896;
+  --cat-transport: #4C8787;
+  --cat-leisure: #9A6C8E;
+  --cat-health: #C47A7F;
+  --cat-education: #7E6FA8;
+  --cat-services: #A69A55;
+  --cat-other: var(--data-4);
+  --cat-custom: #6F8F6A;
+  --cat-debt: var(--data-alert);
+  --cat-income: var(--data-in);
+  --cat-savings: var(--data-in);
+}
+:root[data-material][data-material][data-theme="dark"] {
+  --data-1: #E9E7E1;
+  --data-2: #B5B2AA;
+  --data-3: #86847D;
+  --data-4: #5C5B56;
+  --data-5: #403F3B;
+  --data-in: #9DB08F;
+  --data-alert: #D98C78;
+  --color-ink-subtle: #93918A;
+  --cat-food: #D9A866;
+  --cat-housing: #8AA2BF;
+  --cat-transport: #74AFAE;
+  --cat-leisure: #BE93B2;
+  --cat-health: #DE9DA1;
+  --cat-education: #A598CC;
+  --cat-services: #C6BA78;
+  --cat-custom: #97B391;
+}
+@media (max-width: 720px) {
+  :root[data-material][data-material] {
+    --text-hero: 34px;
+    --text-display: 34px;
+    --text-title: 28px;
+    --text-body: 17px;
+    --text-note: 15px;
+    --text-foot: 13px;
+  }
+}
+
+/* Pesos: no hay 700 ni 750; títulos y cifras en Semibold. */
+:root[data-material][data-material] :is(h1, h2, h3, .topbar h1, .panel-title, .route-title, .panel-head h2) { font-weight: var(--weight-strong); }
+:root[data-material][data-material] :is(strong, b) { font-weight: var(--weight-strong); }
+
+/* Montos en tinta. El gasto es lo normal y no grita; el ingreso lleva su «+»
+   y el verde apagado; lo vencido y lo excedido conservan el óxido. */
+:root[data-material][data-material] :is(.signed-amount, .kit-tx-amount) {
+  font-weight: var(--weight-medium);
+  font-variant-numeric: tabular-nums;
+}
+:root[data-material][data-material] :is(.signed-amount.expense, .kit-tx-amount.is-out, .wallet-amount, .plan-group-figure strong:not(.is-over)) { color: var(--color-ink-primary); }
+:root[data-material][data-material] .transaction-row .signed-amount { font-size: var(--text-section); letter-spacing: -0.01em; }
+:root[data-material][data-material] .plan-month-row strong:not(.is-neg) { color: var(--color-ink-primary); }
+:root[data-material][data-material] .plan-month-row strong.is-low { color: var(--color-ink-primary); text-decoration: underline 1.5px var(--data-3); text-underline-offset: 4px; }
+
+/* Toda cifra alineada: tablas, tarjetas, calendario y gráficos. */
+:root[data-material][data-material] :is(.account-figures, .credit-figures, .ov-cal-num, .ov-cal-values, svg text, .wallet-amount, .plan-month-num, .plan-group-figure, .dues-list span, .por-resolver-links b) { font-variant-numeric: tabular-nums; }
+
+/* Título de panel: 22 en los dos tamaños. El 28 del teléfono es el título
+   grande de la vista, no el de cada tarjeta (partía «Movimientos del ciclo
+   mensual» en dos líneas). */
+:root[data-material][data-material] :is(.panel-head h2, .panel-title) { font-size: 22px; letter-spacing: -0.018em; }
+@media (max-width: 720px) {
+  :root[data-material][data-material] :is(.panel-head h2, .panel-title) { font-size: 20px; }
+}
+
+/* §11 El menú desplegable es UNA capa (Gonzalo, 12-dic 02:43: «se ve como una
+   captura encima de otra»). La gota del motor quedaba como un aro de vidrio
+   que refractaba la lista de atrás alrededor de un panel claro metido 6 px
+   adentro: dos superficies. Ahora el panel ocupa toda la gota y el vidrio
+   queda sólo en el filo y en la animación de salida. */
+:root[data-material="motor"][data-material] .select-list.select-list-vidrio { padding: 0; }
+:root[data-material="motor"][data-material] .select-list-vidrio .select-viewport {
+  padding: 6px;
+  border-radius: 24px;
+  background: var(--contenido-alto, #FFFFFF);
+  box-shadow: 0 0 0 .5px rgb(28 28 26 / .10), 0 12px 32px rgb(28 28 26 / .14);
+}
+:root[data-material="motor"][data-material][data-theme="dark"] .select-list-vidrio .select-viewport {
+  background: var(--contenido-alto, #262624);
+  box-shadow: 0 0 0 .5px rgb(255 255 255 / .10), 0 12px 32px rgb(0 0 0 / .45);
+}
+/* La lista de Radix (vidrio, y el selector de Inicio con motor) también es
+   opaca: un menú que deja ver la tarjeta de atrás se lee como dos capas. */
+:root[data-material][data-material] .select-list:not(.select-list-vidrio) {
+  background: var(--contenido-alto, #FFFFFF);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  box-shadow: 0 0 0 .5px rgb(28 28 26 / .10), 0 12px 32px rgb(28 28 26 / .14);
+}
+:root[data-material][data-material][data-theme="dark"] .select-list:not(.select-list-vidrio) {
+  box-shadow: 0 0 0 .5px rgb(255 255 255 / .10), 0 12px 32px rgb(0 0 0 / .45);
+}
+
+/* §12 El lente en oscuro. El motor toma el color de la marca SIN su alfa:
+   el blanco al 15 % salía blanco sólido y el rótulo claro desaparecía encima
+   (2026-12-12). En oscuro la marca es un gris opaco que ya es el tono que se ve. */
+:root[data-material="motor"][data-material][data-theme="dark"] .lens-mark,
+:root[data-material="motor"][data-material][data-theme="dark"] .bottom-nav.touch-nav[data-lens] a .lens-mark {
+  background: #3b3b38;
+}
+
+/* §13 Pasada vista por vista (2026-12-12, Gonzalo: «no has ido vista por
+   vista»). Cada regla nace de una captura en escritorio 1440, iPad 820 y
+   1180, iPhone 393, claro y oscuro (qa en /mnt/project-files/pasada-vistas/).
+   ------------------------------------------------------------------------ */
+
+/* Profundidad en escritorio. El lienzo y los paneles tenían casi la misma
+   luz (#ECEBE7 bajo #FAFAF8 con 0.5 px de anillo): todo se leía como una
+   sola hoja blanca, y eso es lo que se veía «barato». El lienzo baja un
+   paso, el panel sube a blanco con filo de un punto y una sombra en dos
+   capas (contacto + ambiente), y el radio se cierra a 20 px: un panel de
+   26 px a 1440 parecía una almohada. */
+:root[data-material] {
+  --color-surface-canvas: #E7E5E0;
+  --contenido: #FCFCFB;
+  --contenido-alto: #FFFFFF;
+  --contenido-anillo: 0 0 0 1px rgb(28 28 26 / 0.07);
+  --radius-panel: 20px;
+  --radius-card: 16px;
+  --shell-nav-width: 224px;
+}
+:root[data-material][data-theme="dark"] {
+  --color-surface-canvas: #0C0C0B;
+  --contenido: #1A1A19;
+  --contenido-alto: #232322;
+  --contenido-anillo: 0 0 0 1px rgb(255 255 255 / 0.07);
+  /* Las manchas del lienzo oscuro se leían como suciedad detrás de los
+     paneles: queda un solo degradado, casi negro, con luz arriba. */
+  --vidrio-lienzo: radial-gradient(80% 60% at 50% -10%, rgb(60 60 56 / 0.35), transparent 70%), linear-gradient(180deg, #111110, #0C0C0B);
+}
+:root[data-material][data-material] :is(
+  .domain-panel, .summary-stats, .house-card, .paper-section, .settings-section, .route-surface,
+  .overview-card, .plan-group, .partida-detail, .personal-sync-setup, .lab-data-tools
+):not(:is(.domain-panel, .paper-section, .summary-stats, .house-card, .settings-section, .route-surface, .plan-group) *) {
+  border-radius: var(--radius-panel);
+  box-shadow: var(--contenido-anillo), 0 1px 1px rgb(28 28 26 / 0.04), 0 2px 4px -1px rgb(28 28 26 / 0.04), 0 12px 32px -16px rgb(28 28 26 / 0.18);
+}
+:root[data-material][data-material][data-theme="dark"] :is(
+  .domain-panel, .summary-stats, .house-card, .paper-section, .settings-section, .route-surface,
+  .overview-card, .plan-group, .partida-detail, .personal-sync-setup, .lab-data-tools
+):not(:is(.domain-panel, .paper-section, .summary-stats, .house-card, .settings-section, .route-surface, .plan-group) *) {
+  box-shadow: var(--contenido-anillo), inset 0 1px 0 rgb(255 255 255 / 0.04), 0 12px 32px -16px rgb(0 0 0 / 0.7);
+}
+
+/* Riel: «Cuentas y med…» salía cortado en todas las rutas. 224 px de riel
+   le dan su nombre entero sin achicar la letra. */
+:root[data-material] .sidebar :is(a, button) > span { overflow: visible; text-overflow: clip; }
+
+/* Movimientos: el alcance (Este ciclo · Todo el historial) a la izquierda y
+   las herramientas (Filtros, Seleccionar) a la derecha, no tres cosas
+   sueltas en fila. En el teléfono el segmentado ocupa la fila entera en dos
+   mitades y debajo las dos herramientas, también en mitades: simétrico y
+   sin nada cortado por el borde. */
+.movement-scope > .chip:first-of-type { margin-left: auto; }
+@media (max-width: 760px) {
+  :root[data-theme] .movement-scope.movement-scope, :root[data-material][data-material] .movement-scope.movement-scope { flex-wrap: wrap; overflow: visible; row-gap: var(--space-2); margin-inline: 0; padding-inline: 0; }
+  :root[data-material][data-material] .movement-scope > .movement-chips { flex: 1 1 100%; }
+  :root[data-material][data-material] .movement-scope > .movement-chips > * { flex: 1 1 0; justify-content: center; }
+  :root[data-material][data-material] .movement-scope > .chip, :root[data-material][data-material] .movement-scope > .chip:first-of-type { flex: 1 1 0; margin-left: 0; justify-content: center; text-align: center; }
+}
+
+/* Franjas que se desplazan de lado (cuentas en Movimientos, las ocho
+   pestañas de Análisis): el último chip se cortaba en seco contra el borde.
+   Ahora se desvanece, que es como el teléfono dice «hay más a la derecha». */
+@media (max-width: 760px) {
+  .movement-chips:not(.movement-scope > .movement-chips):not(.movement-active-filters),
+  :root[data-theme] .main-content > .compact-subtabs.compact-subtabs:has(> :nth-child(6 of button)),
+  :root[data-material][data-material] .main-content > .compact-subtabs.compact-subtabs:has(> :nth-child(6 of button)) {
+    -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 10px, #000 calc(100% - 32px), transparent 100%);
+    mask-image: linear-gradient(90deg, transparent 0, #000 10px, #000 calc(100% - 32px), transparent 100%);
+    scroll-padding-inline: 10px 32px;
+  }
+}
+
+/* Teléfono: «Nuevo medio», «Nueva tarjeta», «Nuevo préstamo»… eran barras
+   negras de lado a lado, más pesadas que la cifra del panel. Una sola acción
+   va como cápsula compacta a la derecha del título, como en Ajustes de iOS. */
+@media (max-width: 760px) {
+  .panel-head:not(#x):has(> .panel-actions > .pill-button:only-child) { flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: space-between; row-gap: var(--space-2); }
+  .panel-actions.panel-actions:has(> .pill-button:only-child) { width: auto; display: flex; margin-left: auto; }
+  .panel-actions:has(> .pill-button:only-child) > .pill-button { padding-inline: 14px; }
+}
+
+/* Inicio › Por confirmar: cada fecha era una tarjeta con sombra DENTRO de
+   otra tarjeta. Pasan a ser filas con una línea entre ellas. */
+:root[data-material][data-material] .por-resolver .dues-list li {
+  background: transparent;
+  box-shadow: none;
+  border-radius: 0;
+  padding-inline: 0;
+  border-bottom: 1px solid var(--color-line-subtle);
+}
+:root[data-material][data-material] .por-resolver .dues-list li:last-child { border-bottom: 0; }
+
+/* Movimientos en escritorio: el inspector vacío arrancaba 16 px más abajo
+   que la lista, y los dos paneles no compartían el borde superior. */
+@media (min-width: 1400px) {
+  .movements-desk-detail, .movements-desk > aside { margin-top: 0; align-self: start; }
+}
+
+/* Cuentas: las tres lecturas del patrimonio (todo en PEN, sólo PEN, sólo
+   USD) eran tres bandas a todo el ancho, una debajo de otra. En pantallas
+   anchas van lado a lado, y «Mover dinero» deja de ser una barra. */
+@media (min-width: 1000px) {
+  .accounts-currency-lanes, .currency-lanes { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: var(--space-4); }
+}
+
+/* La cifra protagonista (<Cifra>, investigación 4 y referentes): el número
+   entero manda; «S/» y los céntimos al 52 %, peso medio, tinta atenuada y
+   alineados arriba. Un solo peso fuerte (590), tracking cerrado. */
+:root[data-material] .cifra { font-weight: 590; letter-spacing: -0.022em; white-space: nowrap; }
+:root[data-material] .cifra :is(.cifra-simbolo, .cifra-decimales) {
+  font-size: 0.52em;
+  font-weight: 510;
+  color: var(--color-ink-muted);
+  vertical-align: 0.78em;
+  letter-spacing: 0;
+}
+:root[data-material] .cifra .cifra-simbolo { margin-right: 0.1em; }
+:root[data-material] .cifra .cifra-decimales { margin-left: 0.04em; }
+/* Escala: héroe 40 en escritorio y 34 en el teléfono, una por pantalla;
+   métrica 28. Antes convivían 32, 30 y 28 casi iguales. */
+:root[data-material][data-material] :is(.personal-available-figure > strong, .plan-reparto-headline > strong, .cards-due-head > strong) {
+  font-size: 40px; line-height: 1.05; font-weight: 590; font-variant-numeric: normal;
+}
+:root[data-material][data-material] .task-block-value { font-size: 28px; line-height: 1.1; font-weight: 590; }
+@media (max-width: 760px) {
+  :root[data-material][data-material] :is(.personal-available-figure > strong, .plan-reparto-headline > strong, .cards-due-head > strong) { font-size: 34px; }
+}
+/* «por día» deja de ser cápsula: es la línea de apoyo de la cifra. Las
+   cápsulas quedan para lo que se toca (investigación 4, punto 10). */
+.personal-per-day { color: var(--color-ink-muted); font-size: 13px; font-weight: 510; font-variant-numeric: tabular-nums; align-self: flex-end; padding-bottom: 6px; }
+
+/* Barra del iPhone: las CUATRO pestañas con su nombre debajo del ícono,
+   como pide la HIG para una tab bar (antes sólo la activa lo decía y las
+   otras eran íconos sueltos). La activa: tinta y una gota clara. */
+@media (max-width: 760px) {
+  :root[data-material][data-material] .bottom-nav.touch-nav a,
+  :root[data-material][data-material] .bottom-nav.touch-nav a.current {
+    flex: 1 1 0; min-width: 0; padding: 0 2px;
+    flex-direction: column; gap: 1px;
+    color: var(--color-ink-muted);
+  }
+  :root[data-material][data-material] .bottom-nav.touch-nav a.current { color: var(--color-ink-primary); }
+  :root[data-material][data-material] .bottom-nav.touch-nav .touch-nav-indicator svg { width: 22px; height: 22px; }
+  :root[data-material][data-material] .bottom-nav.touch-nav .touch-nav-label,
+  :root[data-material][data-material] .bottom-nav.touch-nav a.current .touch-nav-label {
+    max-width: 100%; opacity: 1; transform: none;
+    font: 590 10px/1.1 var(--font-body); letter-spacing: 0;
+    overflow: hidden; text-overflow: ellipsis;
+  }
+}
+
+/* «‹ Diciembre 2026 ›» es UNA cápsula (HIG: los controles que actúan sobre
+   lo mismo comparten fondo), no tres vidrios sueltos. */
+:root[data-material][data-material] .month-selector {
+  gap: 0; padding: 3px; border-radius: 999px;
+  background: var(--glass-chrome);
+  -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
+  box-shadow: 0 0 0 0.5px var(--color-line-strong), inset 0 0.5px 0 rgb(255 255 255 / 0.6), 0 6px 18px -10px rgb(28 28 26 / 0.25);
+}
+:root[data-material][data-material] .month-selector > :is(.month-step, .month-label) {
+  background: transparent; box-shadow: none; border: 0; min-height: 30px;
+}
+:root[data-material][data-material] .month-selector > .month-step { width: 30px; border-radius: 999px; }
+:root[data-material][data-material] .month-selector > .month-label { padding-inline: 8px; border-radius: 999px; }
+@media (hover: hover) {
+  :root[data-material][data-material] .month-selector > :is(.month-step, .month-label):hover { background: var(--color-surface-sunken); }
+}
+
+/* Hoja de registro: sin «Cancelar» abajo, «Guardar» ocupa la acción de la
+   derecha y la nota de dónde se guarda queda a la izquierda. El segmentado
+   Ingreso/Gasto elegido en tinta, no en terracota: el color es del dato. */
+:root[data-material][data-material] .movement-dialog .dialog-actions > .button-primary { margin-left: auto; }
+:root[data-material][data-material] .movement-dialog :is([aria-checked="true"], [aria-pressed="true"], .is-on) { color: var(--color-ink-primary); }
+
+/* Movimientos por día: encabezado con la fecha y el neto del día; la fila
+   ya no repite la fecha. */
+.tx-day-head {
+  display: flex; justify-content: space-between; align-items: baseline;
+  padding: var(--space-4) 0 var(--space-1);
+  font-size: 13px; font-weight: 590; color: var(--color-ink-muted);
+  text-transform: capitalize;
+  border-bottom: 1px solid var(--color-line-subtle);
+}
+.tx-day-head:first-child { padding-top: var(--space-1); }
+.tx-day-total { font-variant-numeric: tabular-nums; text-transform: none; font-weight: 510; }
+.transaction-list.is-by-day .transaction-row > time { display: none; }
+
+/* Datos en piedra (investigación 4, punto 7): el malva, el ocre y el
+   mostaza de la identidad anterior seguían pintando «Fijos», «Casa» y las
+   cuotas. Partes de un todo van en escalones de piedra; el color queda para
+   lo que significa algo (ingreso, alerta). */
+:root[data-material][data-material] {
+  --color-data-leisure: var(--data-3);
+  --color-data-housing: var(--data-2);
+  --color-data-food: var(--data-1);
+  --color-data-transport: var(--data-3);
+  --color-data-other: var(--data-4);
+}
+
+/* Medios de pago a dos columnas en escritorio ancho: la lista de seis
+   medios ocupaba 1 180 px de ancho con el texto pegado a la izquierda. */
+@media (min-width: 1180px) {
+  .instrument-list.task-row-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--space-6); }
+}
+
+/* Categorías de ingresos: la acción de agregar es secundaria y va a la
+   derecha, como «Editar» en los grupos de gasto; no otra barra negra. */
+:root[data-material][data-material] .source-taxonomy .planner-toolbar { display: flex; justify-content: flex-end; }
+:root[data-material][data-material] .source-taxonomy .planner-toolbar > .pill-button.primary {
+  background: var(--contenido-alto); color: var(--color-ink-primary);
+  box-shadow: 0 0 0 1px var(--color-line-strong);
+}
+
+/* Hoja de registro en el teléfono: sin «Cancelar», «Guardar» ocupa la fila
+   entera (antes quedaba a media fila, a la izquierda). «Gasto» elegido en
+   tinta: el terracota es del dato, no del control. */
+@media (max-width: 760px) {
+  :root[data-material][data-material] .movement-dialog .dialog-actions > .button-primary { grid-column: 1 / -1; width: 100%; justify-content: center; }
+}
+:root[data-material][data-material] .movement-dialog [role="radio"].selected:is(.expense, .income),
+:root[data-material][data-material] .movement-dialog [role="radio"].selected:is(.expense, .income) svg { color: var(--color-ink-primary); }
+
+/* Editores en hoja (grupo, categoría, fuente): el formulario era una
+   tarjeta con fondo DENTRO de la hoja, y abajo tres barras apiladas. Queda
+   plano sobre la hoja, con Guardar a lo ancho y debajo Cancelar y Retirar
+   lado a lado. */
+:root[data-material][data-material] .detail-body form.category-edit-form {
+  margin: 0; padding: 0; border: 0; background: transparent; box-shadow: none;
+}
+:root[data-material][data-material] .detail-body form .category-edit-actions { grid-template-columns: 1fr 1fr; }
+:root[data-material][data-material] .detail-body form .category-edit-actions > .button-primary { grid-column: 1 / -1; order: -1; }
+:root[data-material][data-material] .detail-body form .category-edit-actions > :is(.button-secondary, .button-danger) { min-height: 40px; }
+
+/* Composición como barra apilada (reemplaza la dona). */
+.share-layout { display: grid; gap: var(--space-3); padding-top: var(--space-2); }
+.share-head { display: flex; align-items: baseline; gap: var(--space-2); min-width: 0; }
+.share-head span { color: var(--color-ink-muted); font-size: var(--text-foot); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.share-head strong { font-size: var(--text-title, 22px); font-weight: var(--weight-strong, 590); font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
+.share-head small { color: var(--color-ink-muted); font-size: var(--text-foot); font-variant-numeric: tabular-nums; }
+.share-bar { display: flex; gap: 2px; height: 14px; border-radius: 7px; overflow: hidden; }
+.share-bar-seg { flex-basis: 0; min-width: 3px; transition: opacity var(--motion-fast, 160ms) ease; cursor: pointer; }
+.share-bar.is-animated { animation: share-bar-in 520ms cubic-bezier(.2, .8, .2, 1) both; transform-origin: left center; }
+@keyframes share-bar-in { from { clip-path: inset(0 100% 0 0 round 7px); } to { clip-path: inset(0 0 0 0 round 7px); } }
+@media (prefers-reduced-motion: reduce) { .share-bar.is-animated { animation: none; } }

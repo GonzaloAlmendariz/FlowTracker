@@ -204,7 +204,7 @@ export function AccountSettings() {
         </form>
       ) : (
         <div className="panel-actions">
-          <button className="button-secondary" type="button" disabled={ocupado} onClick={() => { setBorrando(true); setAviso(""); setError(""); }}>Borrar mi cuenta…</button>
+          <button className="button-secondary account-delete" type="button" disabled={ocupado} onClick={() => { setBorrando(true); setAviso(""); setError(""); }}>Borrar mi cuenta…</button>
         </div>
       )}
 

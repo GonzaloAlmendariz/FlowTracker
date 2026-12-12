@@ -310,9 +310,9 @@ rotación selectiva sin recrear el workspace queda fuera de este alcance de dos 
 - Limpieza: cero workspaces, cero eventos y cero acks de prueba; la credencial operativa permanece en Cloudflare y macOS Keychain.
 - Dependencias: `npm audit` y `npm audit --omit=dev`, cero vulnerabilidades.
 - Paquete macOS contra el origen público: firma estricta y runtime smoke aprobados.
-- Lanzador local `FlowTracker-dev.command`: usa el origen publicado por defecto y permite
+- Lanzador local `scripts/mac/FlowTracker-dev.command`: usa el origen publicado por defecto y permite
   sobrescribirlo mediante `FLOWTRACKER_SYNC_ORIGIN` para pruebas.
 - Copia instalada en `~/Applications/FlowTracker.app`: firma estricta y runtime smoke aprobados.
 
 El resultado detallado y los comandos de reproducción están en
-`docs/personal-sync-validation-report-2026-07-23.md`.
+`docs/historia/personal-sync-validation-report-2026-07-23.md`.

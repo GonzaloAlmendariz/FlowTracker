@@ -1,3 +1,9 @@
+import { lazy, Suspense } from "react";
+import { useMaterial } from "../lib/material";
+
+// Con el material «motor», la confirmación es un aviso de vidrio (ConfirmVidrio).
+const ConfirmVidrio = lazy(() => import("./ConfirmVidrio"));
+
 interface InlineDeleteConfirmationProps {
   ariaLabel: string;
   title: string;
@@ -8,7 +14,16 @@ interface InlineDeleteConfirmationProps {
   autoFocusSafe?: boolean;
 }
 
-export function InlineDeleteConfirmation({
+export function InlineDeleteConfirmation(props: InlineDeleteConfirmationProps) {
+  const material = useMaterial();
+  if (material === "motor") {
+    const { autoFocusSafe: _, ...rest } = props;
+    return <Suspense fallback={<InlineDeleteConfirmationPlain {...props} />}><ConfirmVidrio {...rest} /></Suspense>;
+  }
+  return <InlineDeleteConfirmationPlain {...props} />;
+}
+
+function InlineDeleteConfirmationPlain({
   ariaLabel,
   title,
   detail,

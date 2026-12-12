@@ -1,4 +1,5 @@
 import { chromium } from "@playwright/test";
+import { formularioEntero } from "./lib/formulario-entero.mjs";
 import { readFileSync } from "node:fs";
 import { sembrarSesion } from "./lib/qa-session.mjs";
 
@@ -129,6 +130,7 @@ try {
   await context.setOffline(true);
 
   await page.getByRole("button", { name: /Gasto Dinero que sale/ }).click();
+  await formularioEntero(page);
   const movementDialog = page.getByRole("dialog", { name: "Nuevo gasto" });
   await movementDialog.getByPlaceholder("Ej. mercado semanal").fill("Almuerzo móvil");
   await movementDialog.getByLabel("Monto en soles").fill("24,50");

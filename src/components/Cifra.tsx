@@ -1,0 +1,25 @@
+/* La anatomía de la cifra protagonista (investigación 4, «Cifras, tipo y
+ * datos», y referentes: Copilot, Mercury, Apple Card). El número entero es
+ * lo que se lee; el símbolo y los céntimos son contexto, así que van más
+ * chicos y en tinta atenuada. Recibe el texto YA formateado por la app
+ * (`formatMoney`), de modo que no hay una segunda regla de redondeo: sólo
+ * se parte en tres piezas para pintarlas distinto. Si el texto no tiene
+ * forma de monto («Cuadra»), sale tal cual. */
+const MONTO = /^([−\-+]?\s?)(S\/|US\$|USD|\$|€)?(\s?)([\d,\s ]*\d)(\.\d{1,2})?(\s?(?:PEN|USD|EUR))?$/;
+
+export function Cifra({ texto }: { texto: string }) {
+  const m = MONTO.exec(texto.trim());
+  if (!m) return <>{texto}</>;
+  const [, signo, simbolo, espacio, entero, decimales, codigo] = m;
+  /* El texto que se lee (y que copian las pruebas y el lector de pantalla)
+     es EXACTAMENTE el de entrada: sólo cambia cómo se pinta cada pieza. */
+  return (
+    <span className="cifra">
+      {signo && <span className="cifra-signo">{signo}</span>}
+      {simbolo && <span className="cifra-simbolo">{simbolo}{espacio}</span>}
+      <span className="cifra-entero">{entero}</span>
+      {decimales && <span className="cifra-decimales">{decimales}</span>}
+      {codigo && <span className="cifra-simbolo">{codigo}</span>}
+    </span>
+  );
+}

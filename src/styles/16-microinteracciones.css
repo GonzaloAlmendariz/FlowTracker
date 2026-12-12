@@ -1,0 +1,102 @@
+/* 16 · Microinteracciones (investigación 5, aprobada por Gonzalo 2026-12-12).
+   Salidas con la misma física que las entradas y hojas que se arrastran.
+   Duraciones de la escala de 13-plan-2027 (toque 120 · rápido 160 · base 220 ·
+   panel 280); la salida es más corta que la entrada y acelera, sin rebote. */
+
+/* ---- Hoja de registro: salida ------------------------------------------- */
+.dialog-backdrop.is-leaving { pointer-events: none; animation: micro-fade-out 200ms ease both; }
+.movement-dialog.is-leaving { pointer-events: none; animation: micro-pop-out 200ms cubic-bezier(.4, 0, 1, 1) both; }
+@keyframes micro-fade-out { to { opacity: 0; } }
+@keyframes micro-pop-out { to { opacity: 0; transform: translateY(var(--space-3, 12px)) scale(.98); } }
+
+/* ---- Hoja de registro en el teléfono: manija que se arrastra ------------ */
+.dialog-grabber { display: none; }
+@media (max-width: 760px) {
+  .movement-dialog { --drag-y: 0px; translate: 0 var(--drag-y); transition: translate var(--dur-panel, 280ms) var(--ease-sheet, cubic-bezier(.32, .72, 0, 1)); }
+  .movement-dialog.is-dragging { transition: none; user-select: none; }
+  .movement-dialog .dialog-header { touch-action: none; }
+  /* La manija pintada (07, ::before) era decorativa: la reemplaza una que se toma. */
+  .movement-dialog:has(> .dialog-grabber)::before { content: none; }
+  .dialog-grabber {
+    position: absolute; z-index: calc(var(--kit-layer-local-overlay, 10) + 2); top: 0; left: 50%; translate: -50% 0;
+    display: grid; place-items: center; width: 120px; height: 28px;
+    touch-action: none; cursor: grab;
+  }
+  .dialog-grabber i { width: 38px; height: 5px; border-radius: 3px; background: color-mix(in srgb, var(--color-ink-primary) 22%, transparent); }
+  /* La salida parte de donde el dedo la soltó y baja entera. */
+  .movement-dialog.is-leaving { animation: micro-sheet-out 200ms cubic-bezier(.4, 0, 1, 1) both; }
+  @keyframes micro-sheet-out { from { transform: translateY(0); } to { transform: translateY(100%); } }
+}
+@media (prefers-reduced-motion: reduce) {
+  .movement-dialog, .movement-dialog.is-leaving, .dialog-backdrop.is-leaving { animation: none; transition: none; }
+}
+
+/* ---- Cambio de pestaña: View Transitions ------------------------------- */
+/* Sólo el contenido se funde; la raíz (riel, barra, cabecera) cambia en el
+   acto, así sus propias píldoras siguen animando en vivo. Sale rápido (120),
+   entra con la curva base (220) y sube 6 px, sin rebote. */
+html.vt-pestana .main-content { view-transition-name: contenido; }
+html.vt-pestana::view-transition-old(root), html.vt-pestana::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
+::view-transition-old(contenido) { animation: micro-vt-out 120ms cubic-bezier(.4, 0, 1, 1) both; }
+::view-transition-new(contenido) { animation: micro-vt-in 220ms cubic-bezier(.23, 1, .32, 1) both; }
+::view-transition-group(contenido) { animation-duration: 220ms; animation-timing-function: cubic-bezier(.23, 1, .32, 1); }
+@keyframes micro-vt-out { to { opacity: 0; } }
+@keyframes micro-vt-in { from { opacity: 0; transform: translateY(6px); } }
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
+}
+
+/* ---- Categorías: + en la cabecera y fichas que se arrastran ------------- */
+.category-board-top { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--space-2); }
+:root:is([data-material], :not([data-material])) .category-board-add {
+  width: 36px; height: 36px; display: grid; place-items: center; padding: 0;
+  border: 0; border-radius: 999px; cursor: pointer;
+  background: color-mix(in srgb, var(--color-ink-primary) 7%, transparent); color: var(--color-ink-primary);
+  transition: background 160ms ease, scale 120ms cubic-bezier(.23, 1, .32, 1);
+}
+.category-board-add:active { scale: .94; }
+@media (hover: hover) and (pointer: fine) { .category-board-add:hover { background: color-mix(in srgb, var(--color-ink-primary) 12%, transparent); } }
+.category-board-head { grid-template-columns: 36px minmax(0, 1fr); }
+.category-board-empty { color: var(--color-ink-muted); font-size: 13px; padding: 6px 2px; }
+.category-board-chips .house-chip.is-pick { touch-action: manipulation; -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
+.category-board.is-dragging, .category-board.is-dragging * { cursor: grabbing; }
+.category-board-chips .is-lifted-source { opacity: .32; }
+.category-board-group { transition: box-shadow 160ms ease; }
+:root:is([data-material], :not([data-material])) .category-board-group.is-drop { box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-ink-primary) 22%, transparent); }
+.category-drop-mark { width: 3px; align-self: stretch; min-height: 32px; border-radius: 2px; background: var(--color-ink-primary); }
+.category-drag-ghost {
+  position: fixed; z-index: 2147483000; pointer-events: none; margin: 0;
+  display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box;
+  scale: 1.06; box-shadow: 0 10px 24px rgb(0 0 0 / .18), 0 2px 6px rgb(0 0 0 / .12);
+  background: var(--color-surface-paper, #FCFCFB); color: var(--color-ink-primary);
+  animation: micro-lift 160ms cubic-bezier(.23, 1, .32, 1) both;
+}
+@keyframes micro-lift { from { scale: 1; box-shadow: none; } }
+@media (prefers-reduced-motion: reduce) { .category-drag-ghost { animation: none; } }
+.source-chip small { color: var(--color-ink-muted); font-weight: 400; }
+.source-taxonomy.category-board.is-single { max-width: none; }
+:root:is([data-material], :not([data-material])) .category-board-group.category-board-group.is-drop { box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-ink-primary) 22%, transparent); }
+/* Ingresos: la misma tarjeta que un grupo de gastos, a todo el ancho del tablero. */
+.source-taxonomy.category-board > .category-board-group { grid-column: 1 / -1; }
+.flow-taxonomy:has(> .source-taxonomy) { margin-top: var(--space-2); }
+.flow-taxonomy > .source-taxonomy { margin-inline: 0; }
+
+/* ── P2 · Pago de tarjeta que se ve ─────────────────────────────────────
+   La cifra nueva baja a su sitio (MontoQueCambia) y la barra de la línea
+   ya se encoge con su transición de ancho (.budget-track span). */
+/* Los rótulos de las cifras son <span> (.credit-figures span, en versalitas
+   chicas): la cifra que rueda hereda todo de su <strong>, no de esa regla. */
+:root:is([data-material], :not([data-material])) .monto-rueda.monto-rueda {
+  font: inherit; color: inherit; letter-spacing: inherit; text-transform: none;
+}
+.monto-rueda {
+  display: inline-block;
+  animation: micro-rueda 260ms var(--ease-settle, cubic-bezier(.2, .8, .2, 1)) both;
+}
+@keyframes micro-rueda {
+  from { transform: translateY(-0.55em); opacity: 0; filter: blur(2px); }
+  to { transform: none; opacity: 1; filter: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .monto-rueda { animation: none; }
+}

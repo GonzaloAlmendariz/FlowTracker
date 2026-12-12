@@ -1,3 +1,5 @@
+import { useMaterial } from "../lib/material";
+import { RollingMoney } from "./RollingMoney";
 // Motion primitives (C5 · Motion). One governed duration/easing ladder for route,
 // reveal, count-up and data transitions. System reduced motion and FlowTracker's
 // in-app preference are composed through MotionConfig; no primitive bypasses it.
@@ -63,6 +65,7 @@ export const staggerItem = { hidden: { opacity: 0, y: 12 }, show: { opacity: 1, 
 // Productive count-up for money / KPI values. It settles inside the 420ms ceiling.
 export function AnimatedNumber({ value, format, className }: { value: number; format?: (n: number) => string; className?: string }) {
   const reduced = useMotionReduced();
+  const material = useMaterial();
   const [display, setDisplay] = useState(value);
   const prev = useRef(value);
   useEffect(() => {
@@ -75,6 +78,9 @@ export function AnimatedNumber({ value, format, className }: { value: number; fo
     return () => controls.stop();
   }, [value, reduced]);
   const text = format ? format(display) : Math.round(display).toString();
+  /* Con el motor, el número rueda dígito a dígito (RollingMoney) en vez de
+     contar de corrido. */
+  if (material === "motor" && format) return <RollingMoney className={className} text={format(value)} />;
   return <span className={className}>{text}</span>;
 }
 

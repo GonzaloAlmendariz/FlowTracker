@@ -57,13 +57,14 @@ const PHONES = [320, 390, 430]; // SE, 15, 15 Pro Max
    tarea. Los viejos siguen resolviendo —lo prueba navigation.test.ts—, pero el
    barrido recorre los de ahora, uno por pestaña, para que ninguna quede sin
    vigilancia (scripts/cobertura.mjs). */
-const ROUTES = ["#inicio/resumen", "#inicio/gasto", "#inicio/ingreso", "#inicio/calendario",
+const ROUTES = ["#inicio/resumen",
   "#movimientos/todos", "#movimientos/gastos", "#movimientos/ingresos",
   "#plan/presupuesto", "#categorias", "#plan/fijos", "#plan/metas", "#plan/ciclo",
-  "#deudas/tarjetas", "#deudas/cuotas", "#deudas/prestamos", "#deudas/evolucion",
+  "#deudas/tarjetas", "#deudas/cuotas", "#deudas/prestamos", "#plan/proximos",
   "#cuentas/resumen", "#cuentas/medios",
   "#casa/resumen", "#casa/plan", "#casa/reparto", "#casa/aportes", "#casa/acuerdos",
-  "#analisis/indicadores", "#analisis/plan",
+  "#analisis/gastos", "#analisis/ingresos", "#analisis/flujo", "#analisis/presupuesto",
+  "#analisis/patrimonio", "#analisis/deudas", "#analisis/metas", "#analisis/fechas", "#analisis/informe",
   "#settings/cuenta", "#settings/apariencia", "#settings/perfiles", "#settings/datos-respaldo"];
 
 const browser = await chromium.launch({ headless: true });
@@ -275,7 +276,7 @@ for (const width of PHONES) {
   // Ciclo · Movimientos · Presupuesto · Aportes (rediseño del 2026-09-26). La
   // de un perfil personal sería Inicio · Movimientos · Plan · Tarjetas.
   record("phone-bar-four-daily-destinations",
-    ["Ciclo|Movimientos|Presupuesto|Aportes", "Inicio|Movimientos|Plan|Tarjetas"].includes(barra.enlaces.map((e) => e.nombre).join("|"))
+    ["Ciclo|Movimientos|Presupuesto|Aportes", "Inicio|Movimientos|Plan|Deudas"].includes(barra.enlaces.map((e) => e.nombre).join("|"))
       && barra.botones === 0 && barra.abajo && barra.posicion === "fixed",
     barra);
 
@@ -373,7 +374,10 @@ for (const ancho of [390, 600]) {
   await page.getByRole("button", { name: /Cargar demo completa/ }).click();
   await page.getByRole("button", { name: "Cargar demo", exact: true }).click();
   await page.getByRole("status").filter({ hasText: "Demo completa cargada" }).waitFor();
-  await page.goto(`${baseUrl}/#inicio/tarjetas`, { waitUntil: "networkidle" });
+  /* El visor salió de Inicio (2026-12-12, Inicio de una sola página) y vive
+     en el kit (#lab): el contrato del gesto se comprueba ahí. */
+  await page.goto(`${baseUrl}/#lab`, { waitUntil: "networkidle" });
+  await page.locator(".carousel-viewport").first().scrollIntoViewIfNeeded();
   await page.waitForTimeout(600);
 
   const forma = await page.evaluate(() => {
@@ -394,7 +398,7 @@ for (const ancho of [390, 600]) {
     };
   });
 
-  const visor = await page.locator(".carousel-viewport").boundingBox();
+  const visor = await page.locator(".carousel-viewport").first().boundingBox();
   const cx = visor.x + visor.width / 2, cy = visor.y + visor.height / 2;
   await page.mouse.move(cx, cy);
   await page.mouse.down();
@@ -719,7 +723,10 @@ for (const tema of ["light", "dark"]) {
   await page.getByRole("button", { name: /Cargar demo completa/ }).click();
   await page.getByRole("button", { name: "Cargar demo", exact: true }).click();
   await page.waitForTimeout(900);
-  await enter(page, "#inicio/tarjetas");
+  // El visor vive en el kit desde el 2026-12-12 (Inicio de una sola página).
+  await page.goto(`${baseUrl}/#lab`, { waitUntil: "networkidle" });
+  await page.locator(".carousel-viewport").first().scrollIntoViewIfNeeded();
+  await page.waitForTimeout(500);
   const monton = await page.evaluate(() => {
     const visor = document.querySelector(".carousel-viewport");
     const activa = document.querySelector('.carousel-card[aria-hidden="false"]');

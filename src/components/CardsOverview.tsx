@@ -14,8 +14,11 @@ import { daysBetween, financialMonthKeyOf, financialMonthRange, todayISO } from 
 import { dayMonthLabel } from "../data/format";
 import { IssuerBadge, issuerMonogram } from "./TaskPrimitives";
 import { cardTone } from "./CardCarousel";
+import { cardDuesInCycle, dueTotalsByCurrency } from "../state/cardDues";
+import { FIGURES } from "../data/figures";
+import { Cifra } from "./Cifra";
 
-interface Due { cardId: string; label: string; color: string; date: string; currency: string; amountMinor: number }
+interface Due { cardId: string; label: string; color: string; date: string; currency: string; amountMinor: number; overdue: boolean }
 
 export function CardsOverview({ doc, cards, today = todayISO() }: { doc: ProfileDocument; cards: CardView[]; today?: string }) {
   const startDay = doc.preferences.startDayOfMonth ?? 1;
@@ -31,14 +34,15 @@ export function CardsOverview({ doc, cards, today = todayISO() }: { doc: Profile
     return caps ?? words.slice(0, 2).map((word) => word[0].toLocaleUpperCase("es-PE")).join("");
   };
 
-  // Cada vencimiento con monto que cae dentro del ciclo, de cualquier moneda.
-  const dues: Due[] = cards.flatMap((card) => card.currencyLanes.flatMap((lane) => [
-    { date: card.dueOfCurrent, amountMinor: lane.currentMinor },
-    { date: card.dueOfNext, amountMinor: lane.nextMinor }
-  ].filter((due) => due.amountMinor > 0 && due.date >= cycle.startDate && due.date <= cycle.endDate && due.date >= today)
-    .map((due) => ({ ...due, cardId: card.id, label: stripLabel(card), color: card.color, currency: lane.currency }))));
-  const totals = [...dues.reduce((map, due) => map.set(due.currency, (map.get(due.currency) ?? 0) + due.amountMinor), new Map<string, number>())];
-  const pen = totals.find(([currency]) => currency === "PEN")?.[1] ?? 0;
+  // Cada vencimiento con monto del ciclo, de cualquier moneda, y los vencidos sin pagar.
+  const dues: Due[] = cardDuesInCycle(cards, cycle, today).map((due) => {
+    const card = cards.find((candidate) => candidate.id === due.cardId)!;
+    return { ...due, label: stripLabel(card), color: card.color };
+  });
+  const totals = [...dueTotalsByCurrency(dues)];
+  const penEntry = totals.find(([currency]) => currency === "PEN")?.[1];
+  const pen = penEntry?.totalMinor ?? 0;
+  const penOverdue = penEntry?.overdueMinor ?? 0;
   const others = totals.filter(([currency]) => currency !== "PEN");
   const todayAt = Math.min(100, Math.max(0, (daysBetween(cycle.startDate, today) / span) * 100));
   const at = (date: string) => Math.min(100, Math.max(0, (daysBetween(cycle.startDate, date) / span) * 100));
@@ -50,18 +54,20 @@ export function CardsOverview({ doc, cards, today = todayISO() }: { doc: Profile
     <section className="cards-overview" aria-label="Tus tarjetas">
       <div className="house-card cards-due">
         <div className="cards-due-head">
-          <span className="house-eyebrow">A pagar hasta el {dayMonthLabel(cycle.endDate)}</span>
-          <strong>{formatMoney(pen, "PEN")}</strong>
-          {others.map(([currency, amount]) => <span key={currency} className="house-chip">+ {formatMoney(amount, currency)}</span>)}
+          <span className="house-eyebrow" title={FIGURES.aPagar.definition}>{FIGURES.aPagar.label} hasta el {dayMonthLabel(cycle.endDate)}</span>
+          <strong><Cifra texto={formatMoney(pen, "PEN")} /></strong>
+          {others.map(([currency, amount]) => <span key={currency} className="house-chip">+ {formatMoney(amount.totalMinor, currency)}</span>)}
+          {penOverdue > 0 && <span className="house-chip is-overdue">{formatMoney(penOverdue, "PEN")} vencido</span>}
+          {others.filter(([, amount]) => amount.overdueMinor > 0).map(([currency, amount]) => <span key={`${currency}-overdue`} className="house-chip is-overdue">{formatMoney(amount.overdueMinor, currency)} vencido</span>)}
         </div>
         <div className="cards-strip" role="img" aria-label={byDate.length
-          ? byDate.map(([date, list]) => `${dayMonthLabel(date)}: ${list.map((due) => `${due.label} ${formatMoney(due.amountMinor, due.currency)}`).join(", ")}`).join(". ")
+          ? byDate.map(([date, list]) => `${dayMonthLabel(date)}: ${list.map((due) => `${due.label} ${formatMoney(due.amountMinor, due.currency)}${due.overdue ? " (vencido)" : ""}`).join(", ")}`).join(". ")
           : "Nada por pagar en lo que queda del ciclo"}>
           <span className="cards-strip-track" />
           <span className="cards-strip-past" style={{ width: `${todayAt}%` }} />
           <span className="cards-strip-today" style={{ left: `${todayAt}%` }}><b>Hoy</b></span>
           {byDate.map(([date, list]) => (
-            <span key={date} className="cards-strip-due" style={{ left: `${at(date)}%` }}>
+            <span key={date} className={`cards-strip-due ${list.some((due) => due.overdue) ? "is-overdue" : ""}`.trim()} style={{ left: `${at(date)}%` }}>
               <b>{Number(date.slice(8))}</b>
               {list.map((due) => <i key={`${due.cardId}-${due.currency}`} style={{ background: due.color }}>{due.label}</i>)}
             </span>
@@ -80,20 +86,20 @@ export function CardsOverview({ doc, cards, today = todayISO() }: { doc: Profile
           const payNow = current.length > 0;
           const shown = (payNow ? current.map((lane) => ({ currency: lane.currency, amount: lane.currentMinor }))
             : lanes.filter((lane) => lane.nextMinor > 0).map((lane) => ({ currency: lane.currency, amount: lane.nextMinor })));
-          const when = payNow ? card.dueOfCurrent : card.dueOfNext;
+          const when = payNow ? (card.overdue && card.overdueOn ? card.overdueOn : card.dueOfCurrent) : card.dueOfNext;
           const fixed = doc.recurringRules.filter((rule) => rule.deletedAt == null && rule.type === "expense" && rule.cardId === card.id);
           const houseInstallments = card.openingInstallments.filter((plan) => plan.count > 0);
           const used = card.utilizationPercent;
           return (
             <li key={card.id}>
-              <button type="button" className="cards-row" onClick={() => open(card.id)} aria-label={`${card.name}: ${shown.length ? shown.map((s) => formatMoney(s.amount, s.currency)).join(" y ") : "nada"} ${shown.length ? `el ${dayMonthLabel(when)}` : "por pagar"}. Ver detalle`}>
+              <button type="button" className="cards-row" onClick={() => open(card.id)} aria-label={`${card.name}: ${shown.length ? shown.map((s) => formatMoney(s.amount, s.currency)).join(" y ") : "nada"} ${shown.length ? `${payNow && card.overdue ? "vencido desde" : "el"} ${dayMonthLabel(when)}` : "por pagar"}. Ver detalle`}>
                 <IssuerBadge text={badge(card)} color={card.color} on={cardTone(card.colorRole).on} />
                 <span className="cards-row-name"><b>{card.name}</b><small>Cierra {card.closingDay} · Paga {card.dueDay}</small></span>
                 <span className="cards-row-figure">
                   {shown.length
                     ? shown.map((s) => <strong key={s.currency}>{formatMoney(s.amount, s.currency)}</strong>)
                     : <strong className="is-zero">{formatMoney(0, card.currency)}</strong>}
-                  <small className={payNow && daysBetween(today, when) <= 7 ? "is-soon" : undefined}>{shown.length ? dayMonthLabel(when) : "sin saldo"}</small>
+                  <small className={payNow && card.overdue ? "is-overdue" : payNow && daysBetween(today, when) <= 7 ? "is-soon" : undefined}>{shown.length ? `${payNow && card.overdue ? "venció " : ""}${dayMonthLabel(when)}` : "sin saldo"}</small>
                 </span>
                 {used != null && (
                   <span className="cards-row-line">

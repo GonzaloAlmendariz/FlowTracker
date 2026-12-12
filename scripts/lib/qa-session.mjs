@@ -21,3 +21,32 @@ export const sembrarSesion = (context) => context.addInitScript(() => {
     }));
   } catch { /* sin localStorage no hay nada que sembrar; la puerta lo dirá */ }
 });
+
+/* La fecha del gate (2026-10-03).
+ *
+ * Las semillas se escriben relativas a HOY: la demo pone «Café camino al
+ * trabajo» quince días atrás, y la casa siembra sus adelantos los días 8 y 12
+ * «de este mes». Un 3 de octubre el café cae en el ciclo anterior —la búsqueda
+ * mira el ciclo— y los adelantos todavía no ocurrieron, así que dos gates
+ * fallaban del 1 al 15 de cada mes y pasaban el resto: verdes o rojos según el
+ * calendario, no según el código.
+ *
+ * Fijar el DÍA del navegador vuelve las semillas una sola, todo el mes. Sólo
+ * se corre `Date` hacia esa fecha, y sigue andando a su ritmo: el reloj falso
+ * de Playwright —congelado (`setFixedTime`) o andando (`install` + `resume`)—
+ * dejaba colgada la salida de las hojas, y tras «Atrás» el velo se quedaba
+ * tapando la pantalla. Temporizadores, `performance` y animaciones son los
+ * de verdad. `QA_FECHA` la cambia para probar otro día sin tocar el script.
+ *
+ * Va ANTES de `sembrarSesion`: la sesión vence a un día de su `Date.now()`, y
+ * sembrada con la hora real la app ya la veía vencida en la fecha fijada. */
+export const FECHA_QA = "2026-10-22T15:00:00-05:00";
+export const fijarFecha = (context, fecha = process.env.QA_FECHA || FECHA_QA) => context.addInitScript((objetivo) => {
+  const Real = Date;
+  const desfase = objetivo - Real.now();
+  class Corrida extends Real {
+    constructor(...args) { if (args.length === 0) super(Real.now() + desfase); else super(...args); }
+    static now() { return Real.now() + desfase; }
+  }
+  globalThis.Date = Corrida;
+}, new Date(fecha).getTime());

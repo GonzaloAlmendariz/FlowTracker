@@ -11,7 +11,8 @@
  *     node scripts/household-qa.mjs http://127.0.0.1:4174
  */
 import { chromium } from "@playwright/test";
-import { sembrarSesion } from "./lib/qa-session.mjs";
+import { formularioEntero } from "./lib/formulario-entero.mjs";
+import { fijarFecha, sembrarSesion } from "./lib/qa-session.mjs";
 
 const baseUrl = process.argv[2] ?? "http://127.0.0.1:4173";
 const checks = [];
@@ -85,6 +86,7 @@ const seed = () => {
 
 const browser = await chromium.launch({ headless: true });
 const context = await browser.newContext({ viewport: { width: 1366, height: 900 } });
+await fijarFecha(context);
 await sembrarSesion(context);
 const page = await context.newPage();
 const runtimeErrors = [];
@@ -337,6 +339,7 @@ record("household-has-one-recurrence-editor",
  *     cambiar el perfil activo por `localStorage` y navegar lo deshace. La
  *     segunda semilla se encadena después de la primera y sí sobrevive. */
 const personal = await browser.newContext({ viewport: { width: 1366, height: 900 } });
+await fijarFecha(personal);
 await sembrarSesion(personal);
 const paginaPersonal = await personal.newPage();
 paginaPersonal.on("pageerror", (error) => runtimeErrors.push(error.message));
@@ -355,6 +358,7 @@ if (await elegirYo.count() > 0) {
 }
 await paginaPersonal.waitForTimeout(400);
 await paginaPersonal.getByRole("button", { name: "Añadir gasto" }).click();
+await formularioEntero(paginaPersonal);
 await paginaPersonal.getByRole("dialog").waitFor();
 const interruptor = paginaPersonal.getByRole("switch", { name: /es de la casa/i });
 const gruposOfrecidos = await (async () => {

@@ -17,7 +17,7 @@ import { formatMoney, parseMoneyToMinor, simboloDeMoneda } from "../data/money";
 import { dayMonthLabel, financialMonthLabel, monthLabelLong } from "../data/format";
 import { financialMonthKeyOf, financialMonthRange, todayISO } from "../data/dates";
 import type { CuotaCycle, CycleEvent, HouseCycle, Partida } from "../data/houseCycle";
-import { displayCategories, displayTransactions } from "../state/display";
+import { accountOptions, displayCategories, displayTransactions } from "../state/display";
 import { store } from "../state/useStore";
 import { householdAgreementsOf } from "../data/selectors";
 import { DetailSheet } from "./TaskPrimitives";
@@ -28,6 +28,8 @@ import { RuleForm } from "./Recurrences";
 import { MemberAgreement } from "./HouseholdAgreements";
 import { MemberAvatar, type HouseMember } from "./HouseholdHome";
 import { Select } from "./Select";
+import { DateField } from "./DateField";
+import { InlineDeleteConfirmation } from "./InlineDeleteConfirmation";
 import { colorVar } from "../visual-kit/categoryVisual";
 
 const money = (minor: number, currency: string) => formatMoney(minor, currency);
@@ -666,8 +668,15 @@ export function HouseAportes({ view, members, contributions, unassigned, onRegis
   onRegister: () => void; onReturned?: () => void;
 }) {
   const [declaring, setDeclaring] = useState<string | null>(null);
+  const [editingAporte, setEditingAporte] = useState<string | null>(null);
   const m = (minor: number) => money(minor, view.currency);
   const item = unassigned.find((entry) => entry.id === declaring);
+  /* Tus abonos se abren y se corrigen: monto, fecha, nota y de cuál de TUS
+     cuentas salió. Los que quedaron sólo en la casa dicen que les falta la
+     cuenta. Los de la otra persona no se tocan: su perfil está en su teléfono. */
+  const you = members.find((member) => member.you && !member.remote);
+  const withoutOrigin = you ? store.contributionsWithoutOrigin(you.id) : new Set<string>();
+  const aporte = contributions.find((entry) => entry.movementId === editingAporte);
   const due = view.members.map((row) => row.dueOn).filter(Boolean).sort()[0];
   const share = view.members[0]?.shareMinor ?? 0;
   const even = view.members.every((row) => row.shareMinor === share);
@@ -751,6 +760,15 @@ export function HouseAportes({ view, members, contributions, unassigned, onRegis
           <ul className="house-card house-list">
             {contributions.map((entry) => {
               const member = memberOf(members, entry.profileId);
+              if (you && entry.profileId === you.id) return (
+                <li key={entry.movementId} style={personStyle(member?.tone)}>
+                  <button type="button" className="house-row" onClick={() => setEditingAporte(entry.movementId)} aria-haspopup="dialog">
+                    <PersonDot member={member} />
+                    <span className="house-row-name">{member?.name ?? "Integrante"}<small>{dayMonthLabel(entry.date)}{withoutOrigin.has(entry.movementId) ? " · falta de qué cuenta salió" : ""}</small></span>
+                    <span className="house-row-figure"><strong>{m(entry.amountMinor)}</strong></span>
+                  </button>
+                </li>
+              );
               return (
                 <li key={entry.movementId} className="house-row is-static" style={personStyle(member?.tone)}>
                   <PersonDot member={member} />
@@ -768,6 +786,10 @@ export function HouseAportes({ view, members, contributions, unassigned, onRegis
         {onReturned && <button type="button" className="button-secondary" onClick={onReturned}>La casa me devolvió</button>}
       </div>
 
+      <DetailSheet open={Boolean(aporte && you)} title="Tu abono" onClose={() => setEditingAporte(null)}>
+        {aporte && you && <AporteForm key={aporte.movementId} movementId={aporte.movementId} profileId={you.id} currency={view.currency} onDone={() => setEditingAporte(null)} />}
+      </DetailSheet>
+
       <DetailSheet open={Boolean(item)} title="¿De quién fue este ingreso?" onClose={() => setDeclaring(null)}>
         {item && (
           <nav className="action-list house-detail" aria-label="Elegir integrante">
@@ -783,6 +805,65 @@ export function HouseAportes({ view, members, contributions, unassigned, onRegis
         )}
       </DetailSheet>
     </div>
+  );
+}
+
+/* Tu abono, editable en los dos libros. Sale de una de TUS cuentas; la casa
+   sólo guarda que aportaste, cuánto y cuándo. Borrarlo retira las dos piernas. */
+function AporteForm({ movementId, profileId, currency, onDone }: { movementId: string; profileId: string; currency: string; onDone: () => void }) {
+  const formId = useId();
+  const leg = store.getSnapshot().document.movements.find((movement) => movement.id === movementId);
+  const book = store.documentOf(profileId);
+  const accounts = book ? accountOptions(book).filter((option) => option.currency === currency) : [];
+  const origin = store.contributionOrigin(movementId);
+  const [amount, setAmount] = useState(leg ? (leg.amountMinor / 100).toFixed(2) : "");
+  const [date, setDate] = useState(leg?.date ?? todayISO());
+  const [note, setNote] = useState(leg?.note ?? "");
+  const [from, setFrom] = useState(origin ?? accounts[0]?.id ?? "");
+  const [error, setError] = useState<string>();
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  if (!leg) return null;
+
+  const submit = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const minor = parseMoneyToMinor(amount, currency);
+    if (!minor || minor <= 0) { setError("Ingresa un monto mayor que cero."); focusFirstInvalid(event.currentTarget); return; }
+    if (!from) { setError("Tu perfil personal no tiene una cuenta en esta moneda."); return; }
+    if (store.editHouseholdContribution({ movementId, fromAccountId: from, amountMinor: minor, date, note })) onDone();
+    else setError(store.getSnapshot().notice?.message ?? "No se pudo guardar el abono.");
+  };
+
+  return (
+    <form className="panel-form house-detail" onSubmit={submit}>
+      <label className={`field ${error ? "is-error" : ""}`}>
+        <span>Monto</span>
+        <span className="input-affix"><b>{simboloDeMoneda(currency)}</b><input inputMode="decimal" value={amount} onChange={(event) => { setAmount(event.target.value); setError(undefined); }} aria-invalid={Boolean(error)} aria-describedby={error ? `${formId}-error` : undefined} /></span>
+      </label>
+      <div className="field">
+        <span>Fecha</span>
+        <DateField value={date} onChange={setDate} ariaLabel="Fecha del abono" />
+      </div>
+      <label className="field">
+        <span>Nota <small>opcional</small></span>
+        <input value={note} onChange={(event) => setNote(event.target.value)} maxLength={72} placeholder="Ej. abono del 30" />
+      </label>
+      <div className="field">
+        <span>Sale de</span>
+        {accounts.length > 0 && <Select value={from} onChange={(value) => { setFrom(value); setError(undefined); }} ariaLabel="Cuenta de la que sale el abono" options={accounts.map((option) => ({ value: option.id, label: option.name, emoji: option.emoji }))} />}
+        {!origin && <p className="field-hint">Todavía no dice de qué cuenta salió: al guardar se descuenta de esa cuenta en tu perfil personal.</p>}
+      </div>
+      <FieldError id={`${formId}-error`}>{error}</FieldError>
+      {confirmDelete ? (
+        <InlineDeleteConfirmation ariaLabel="Confirmar borrado del abono" title="¿Borrar este abono?" detail="Sale de la casa y de tu perfil personal."
+          confirmLabel="Borrar abono" onCancel={() => setConfirmDelete(false)}
+          onConfirm={() => { if (store.removeMovement(movementId)) onDone(); else setError(store.getSnapshot().notice?.message ?? "No se pudo borrar el abono."); }} />
+      ) : (
+        <div className="house-actions is-split">
+          <button className="button-primary" type="submit">Guardar</button>
+          <button type="button" className="button-secondary" onClick={() => setConfirmDelete(true)}>Borrar abono</button>
+        </div>
+      )}
+    </form>
   );
 }
 

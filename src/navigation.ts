@@ -11,7 +11,7 @@ export const BAR_DESTINATIONS: readonly RouteId[] = ["overview", "movimientos", 
  *  el reporte). */
 /* Categorías es su propia sección (Gonzalo, 2026-09-26): como pestaña de
    Ajustes cortaba la franja en el teléfono, y es lo que arma el plan. */
-export const DRAWER_DESTINATIONS: readonly RouteId[] = ["cuentas", "categorias", "settings"];
+export const DRAWER_DESTINATIONS: readonly RouteId[] = ["cuentas", "categorias", "analisis", "settings"];
 
 /** Casa existe como ruta sólo mientras el perfil activo es compartido; desde un
  *  perfil personal se llega cambiando de espacio en el panel del avatar. */
@@ -59,7 +59,7 @@ export const SHARED_NAVIGATION: readonly SharedRouteShape[] = [
   { id: "cuentas", label: "Cuenta común", tabs: ["resumen"] },
   { id: "categorias" },
   // Transitoria hasta F7: se llega por hash, no desde la barra.
-  { id: "analisis", tabs: ["indicadores", "tendencias", "patrones-gasto", "ritmo-fechas", "reportes"] },
+  { id: "analisis", tabs: ["gastos", "flujo", "presupuesto", "patrimonio", "informe"] },
   { id: "settings" }
 ];
 
@@ -117,10 +117,11 @@ export const NAVIGATION: readonly RouteDefinition[] = [
       /* Primero el Resumen (Gonzalo, 2026-09-22): el visor elige una tarjeta o
          cuenta y debajo se resume en gráficos. Gasto e Ingreso filtran con
          una fila de fichas en vez del visor. */
-      { id: "resumen", label: "Resumen", aliases: ["tarjetas"] },
-      { id: "gasto", label: "Gasto" },
-      { id: "ingreso", label: "Ingreso" },
-      { id: "calendario", label: "Calendario" }
+      /* Una sola página desde el 2026-12-12 (Gonzalo aprobó la investigación
+         de distribución): Gasto e Ingreso contestaban lo mismo que
+         Movimientos, y el Calendario pasó a Plan › Próximos. Los hashes
+         viejos se redirigen (LEGACY_REDIRECTS). */
+      { id: "resumen", label: "Resumen", aliases: ["tarjetas"] }
     ]
   },
   {
@@ -150,15 +151,14 @@ export const NAVIGATION: readonly RouteDefinition[] = [
   {
     id: "tarjetas",
     path: "deudas",
-    label: "Tarjetas",
+    label: "Deudas",
     aliases: ["credito"],
     tabs: [
       { id: "tarjetas", label: "Tarjetas", aliases: ["resumen"] },
       { id: "cuotas", label: "Cuotas", aliases: ["compromisos"] },
-      { id: "prestamos", label: "Préstamos", aliases: ["deudas"] },
-      /* Revamp F7: los gráficos de deuda de Análisis (evolución, consumos
-         frente a pagos, línea usada) viven aquí. */
-      { id: "evolucion", label: "Evolución" }
+      { id: "prestamos", label: "Préstamos", aliases: ["deudas"] }
+      /* Evolución (los gráficos de deuda) volvió a Análisis › Deudas: las
+         lecturas viven juntas en Análisis (2026-12-12). */
     ]
   },
   {
@@ -190,15 +190,19 @@ export const NAVIGATION: readonly RouteDefinition[] = [
     id: "analisis",
     label: "Análisis",
     tabs: [
-      { id: "indicadores", label: "Panorama", aliases: ["lectura"] },
-      { id: "tendencias", label: "Flujo de caja", aliases: ["flujo", "flujo-caja"] },
-      { id: "ingresos-margen", label: "Ingresos", aliases: ["ingresos"] },
-      { id: "patrones-gasto", label: "Gastos", aliases: ["patrones", "gastos"] },
-      { id: "actividad-compras", label: "Compras", aliases: ["compras", "actividad"] },
-      { id: "ritmo-fechas", label: "Ritmo y fechas", aliases: ["ritmo", "fechas"] },
-      { id: "credito-metas", label: "Crédito y metas", aliases: ["credito", "metas"] },
-      { id: "plan", label: "Presupuesto", aliases: ["presupuesto"] },
-      { id: "reportes", label: "Reportes" }
+      /* Análisis vuelve a ser destino (Gonzalo, 2026-12-12): las lecturas
+         que colgaban al final de cada pantalla viven aquí, una pregunta por
+         pestaña. Los ids viejos quedan como alias. */
+      { id: "gastos", label: "Gastos", aliases: ["patrones-gasto", "patrones", "actividad-compras", "compras", "actividad", "ritmo-fechas", "ritmo"] },
+      { id: "ingresos", label: "Ingresos", aliases: ["ingresos-margen"] },
+      { id: "flujo", label: "Flujo", aliases: ["tendencias", "flujo-caja", "reportes"] },
+      { id: "presupuesto", label: "Presupuesto", aliases: ["plan"] },
+      { id: "patrimonio", label: "Patrimonio", aliases: ["indicadores", "lectura"] },
+      { id: "deudas", label: "Deudas", aliases: ["credito-metas", "credito"] },
+      { id: "metas", label: "Metas" },
+      { id: "fechas", label: "Fechas", aliases: ["calendario"] },
+      /* Fase 5: una página que se imprime o guarda como PDF. */
+      { id: "informe", label: "Informe", aliases: ["informe-del-mes"] }
     ]
   },
   { id: "categorias", label: "Categorías" },
@@ -261,24 +265,17 @@ const LEGACY_REDIRECTS: Record<string, string> = {
   "casa/acuerdos": "plan/ciclo",
   "hogar/acuerdos": "plan/ciclo",
   "hogar/plan": "plan/ciclo",
-  "analisis": "movimientos/todos",
-  "analisis/indicadores": "cuentas/resumen",
-  "analisis/lectura": "cuentas/resumen",
-  "analisis/tendencias": "movimientos/todos",
-  "analisis/flujo": "movimientos/todos",
-  "analisis/ingresos-margen": "movimientos/ingresos",
-  "analisis/ingresos": "movimientos/ingresos",
-  "analisis/patrones-gasto": "movimientos/gastos",
-  "analisis/gastos": "movimientos/gastos",
-  "analisis/actividad-compras": "movimientos/gastos",
-  "analisis/compras": "movimientos/gastos",
-  "analisis/ritmo-fechas": "movimientos/gastos",
-  "analisis/credito-metas": "deudas/evolucion",
-  "analisis/credito": "deudas/evolucion",
-  "analisis/metas": "plan/metas",
-  "analisis/plan": "plan/presupuesto",
-  "analisis/presupuesto": "plan/presupuesto",
-  "analisis/reportes": "movimientos/todos"
+  /* Inicio de una sola página (2026-12-12). */
+  "inicio/gasto": "inicio/resumen",
+  "inicio/ingreso": "movimientos/ingresos",
+  "inicio/calendario": "plan/proximos",
+  "overview/gasto": "inicio/resumen",
+  "overview/ingreso": "movimientos/ingresos",
+  "overview/calendario": "plan/proximos",
+  /* Las lecturas de deuda vuelven a Análisis. */
+  "deudas/evolucion": "analisis/deudas",
+  "tarjetas/evolucion": "analisis/deudas",
+  "credito/evolucion": "analisis/deudas"
 };
 
 /** Lo que la casa llama distinto. Lo que no está aquí se lee igual que en un
@@ -297,7 +294,7 @@ export const ROUTE_TITLES: Record<RouteId, { eyebrow: string; title: string; sub
   overview: { eyebrow: "INICIO", title: "Tu ciclo mensual", subtitle: "Cuánto va por categoría, qué toca pagar y cuánto debes." },
   movimientos: { eyebrow: "MOVIMIENTOS", title: "Movimientos", subtitle: "Ingresos, gastos y transferencias en un solo registro." },
   plan: { eyebrow: "PLAN", title: "Plan", subtitle: "Presupuesto, categorías, gastos fijos y tus metas." },
-  tarjetas: { eyebrow: "TARJETAS", title: "Tarjetas", subtitle: "Tarjetas, cuotas y préstamos, sin duplicar el gasto." },
+  tarjetas: { eyebrow: "DEUDAS", title: "Deudas", subtitle: "Tarjetas, cuotas y préstamos, sin duplicar el gasto." },
   cuentas: { eyebrow: "CUENTAS", title: "Cuentas y medios", subtitle: "Saldos de tus cuentas y cómo pagas." }, // un perfil compartido lo reencuadra en la propia vista
   hogar: { eyebrow: "CASA", title: "La casa", subtitle: "Qué costó la casa, quién la puso y si está cubierta." },
   analisis: { eyebrow: "ANÁLISIS", title: "Análisis", subtitle: "Tendencias, composición y proyección." },

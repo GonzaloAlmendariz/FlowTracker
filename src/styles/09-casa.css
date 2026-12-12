@@ -1,0 +1,202 @@
+/* ═══════════════════ La casa, rediseñada (2026-09-26) ═══════════════════
+   Un código visual para toda la casa: lleno = ya pasó, rayado = falta, la raya
+   = hoy, cada persona su color. Ver components/HouseCycle.tsx. */
+:root {
+  --house-person-0: var(--color-data-income);
+  --house-person-1: var(--color-data-transport);
+  --house-person-2: var(--color-data-food);
+  --house-person-3: var(--color-data-leisure);
+  --house-due: repeating-linear-gradient(135deg, transparent 0 3px, color-mix(in srgb, var(--person, var(--color-ink-muted)) 26%, transparent) 3px 5.5px);
+}
+:root[data-theme="dark"] { --house-person-0: #7F9A57; --house-person-1: #7E9BA6; }
+
+.house-cycle, .house-budget, .house-aportes { gap: var(--space-3); max-width: 720px; width: 100%; margin-inline: auto; }
+.house-card { background: var(--color-surface-paper); border: 1px solid var(--color-line-subtle); border-radius: var(--radius-card); padding: var(--space-4); color: inherit; font: inherit; text-align: left; width: 100%; }
+button.house-card { cursor: pointer; transition: border-color var(--motion-fast), transform var(--motion-press, 90ms); }
+@media (hover: hover) { button.house-card:hover { border-color: var(--color-line-strong); } }
+button.house-card:active { transform: scale(0.995); }
+.house-eyebrow { font: 650 var(--text-micro)/1.2 var(--font-body); letter-spacing: 0.04em; text-transform: uppercase; color: var(--color-ink-subtle); }
+.house-eyebrow.is-end { margin-left: auto; }
+.house-figure { font: 650 var(--text-foot) var(--font-data); font-variant-numeric: tabular-nums; }
+.house-figure small { color: var(--color-ink-subtle); font-weight: 500; }
+.house-section { display: flex; flex-direction: column; gap: var(--space-2); }
+.house-section-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-2); padding-inline: var(--space-1); }
+.house-card > .house-section-head { padding-inline: 0; margin-bottom: var(--space-3); }
+.house-section-head h2 { margin: 0; display: inline-flex; align-items: center; gap: var(--space-2); font: 650 var(--text-foot) var(--font-body); color: var(--color-ink-muted); }
+.house-quiet { margin: 0; color: var(--color-ink-subtle); font-size: var(--text-note); padding-inline: var(--space-1); }
+
+/* chips */
+.house-chip { display: inline-flex; align-items: center; gap: 5px; padding: 3px var(--space-2); border-radius: var(--radius-round); background: var(--color-surface-sunken); color: var(--color-ink-muted); font: 600 var(--text-micro)/1.3 var(--font-body); white-space: nowrap; }
+.house-chip.is-done { background: color-mix(in srgb, var(--color-status-success) 14%, transparent); color: var(--color-status-success); }
+.house-chip.is-over { background: color-mix(in srgb, var(--color-data-outflow) 14%, transparent); color: var(--color-data-outflow); }
+.house-chip.is-estimate { background: none; outline: 1px dashed var(--color-line-strong); outline-offset: -1px; box-shadow: none; }
+.house-chip.is-date { color: var(--color-ink-primary); }
+.house-chips { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--space-1); }
+:root[data-theme="dark"] .house-chip.is-done { color: #8FB892; }
+
+/* personas */
+.house-person { display: inline-grid; place-items: center; flex: none; border-radius: 50%; box-shadow: 0 0 0 2px var(--person, var(--color-line-strong)); }
+.house-person .member-initials { width: 28px; height: 28px; font-size: var(--text-micro); background: color-mix(in srgb, var(--person, var(--color-ink-muted)) 22%, var(--color-surface-paper)); }
+.house-person.is-small { box-shadow: 0 0 0 1.5px var(--person, var(--color-line-strong)); }
+.house-person.is-small .member-initials { width: 18px; height: 18px; font-size: 9px; }
+
+/* barras */
+.house-bar { position: relative; display: flex; height: 6px; border-radius: var(--radius-round); background: var(--color-surface-sunken); overflow: visible; }
+.house-bar.is-thick { height: 10px; }
+.house-bar > i { display: block; height: 100%; min-width: 0; }
+.house-bar > i:first-child { border-top-left-radius: inherit; border-bottom-left-radius: inherit; }
+.house-bar > i:last-of-type { border-top-right-radius: inherit; border-bottom-right-radius: inherit; }
+.house-bar > i.is-spent, .house-bar > i.is-left { background: var(--color-data-food); }
+.house-bar > i.is-over { background: var(--color-data-outflow); }
+.house-bar > i.is-person, .house-legend i.is-person { background: var(--person, var(--color-ink-muted)); }
+.house-bar > i.is-person-soft, .house-legend i.is-person-soft { background: color-mix(in srgb, var(--person, var(--color-ink-muted)) 50%, var(--color-surface-paper)); }
+.house-bar > i.is-due, .house-legend i.is-due { flex: 1; background: var(--house-due); }
+.house-bar-today { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; border-radius: 2px; background: var(--color-ink-primary); }
+
+/* la línea del ciclo */
+.house-card-timeline { padding: var(--space-3) var(--space-5) var(--space-2); }
+.cycle-timeline { margin: 0; }
+.cycle-timeline-track { position: relative; height: 64px; }
+.cycle-timeline-rail, .cycle-timeline-done { position: absolute; left: 0; top: 23px; height: 4px; border-radius: 4px; }
+.cycle-timeline-rail { right: 0; background: var(--color-surface-sunken); }
+.cycle-timeline-done { background: var(--color-ink-primary); }
+.cycle-timeline-event { position: absolute; top: 0; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 3px; }
+.cycle-timeline-event b { font: 700 var(--text-micro)/14px var(--font-body); color: var(--color-ink-subtle); }
+.cycle-timeline-event i { width: 14px; height: 14px; border-radius: 50%; display: grid; place-items: center; color: #fff; background: var(--color-surface-paper); box-shadow: 0 0 0 2px var(--color-surface-paper), 0 0 0 3px var(--color-line-strong); }
+.cycle-timeline-event[data-tone="person"] i { background: var(--person, var(--house-person-0)); box-shadow: 0 0 0 2px var(--color-surface-paper); }
+.cycle-timeline-event[data-tone="category"] i { background: var(--color-data-housing); box-shadow: 0 0 0 2px var(--color-surface-paper); }
+.cycle-timeline-event.is-done i { background: var(--color-status-success); }
+.cycle-timeline-event i svg { width: 9px; height: 9px; }
+.cycle-timeline-event em { font-style: normal; font-size: 15px; line-height: 18px; }
+.cycle-timeline-event.is-today b { color: var(--color-ink-primary); text-transform: uppercase; letter-spacing: 0.04em; }
+.cycle-timeline-event.is-today i { width: 10px; height: 10px; margin: 2px; background: var(--color-ink-primary); box-shadow: 0 0 0 3px var(--color-surface-paper); z-index: 1; }
+.cycle-timeline-event.is-end { transform: translateX(-100%); align-items: flex-end; }
+.cycle-timeline-event:first-of-type:not(.is-end) { z-index: 1; }
+
+/* el abono */
+.house-abono { display: flex; flex-direction: column; gap: var(--space-3); }
+.house-abono-head { display: flex; align-items: center; gap: var(--space-2); }
+.house-abono-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--space-3); }
+.house-abono-bar { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.house-abono-bar small { font-size: var(--text-micro); color: var(--color-ink-subtle); }
+.house-abono-bar small b { color: var(--person, var(--color-ink-primary)); font-weight: 700; }
+.house-abono-row > strong { font: 700 var(--text-body) var(--font-data); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.house-abono-row > strong.is-done { display: inline-flex; align-items: center; gap: 4px; color: var(--color-status-success); font-size: var(--text-foot); }
+
+/* listas */
+.house-list { list-style: none; margin: 0; padding: var(--space-1) var(--space-4); display: grid; }
+.house-list > li + li { border-top: 1px solid var(--color-line-subtle); }
+.house-row { width: 100%; display: grid; grid-template-columns: 32px minmax(0, 1fr) auto; grid-template-areas: "glyph name figure" "glyph meta figure"; column-gap: var(--space-3); row-gap: 4px; align-items: center; padding: var(--space-3) 0; background: none; border: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.house-row.is-static { cursor: default; }
+.house-row:disabled { cursor: default; opacity: 1; }
+.house-row:not(:has(.house-row-meta)) { grid-template-areas: "glyph name figure"; }
+.house-card.house-row { padding: var(--space-3) var(--space-4); background: var(--color-surface-paper); border: 1px solid var(--color-line-subtle); }
+.house-row.is-link { border-top: 1px solid var(--color-line-subtle); }
+.house-row > .house-person { grid-area: glyph; justify-self: center; }
+.house-glyph { grid-area: glyph; width: 32px; height: 32px; border-radius: 10px; display: grid; place-items: center; font-size: 16px; background: var(--color-surface-sunken); color: var(--color-ink-muted); }
+.house-glyph.is-outside { font: 700 var(--text-body) var(--font-body); background: none; box-shadow: inset 0 0 0 1.5px var(--color-line-strong); }
+.house-row[data-kind="bolsa"] .house-glyph { background: var(--color-data-food-tint-strong); }
+.house-row[data-kind="fecha"] .house-glyph { background: var(--color-data-housing-tint-strong); }
+.house-row[data-kind="cuota"] .house-glyph { background: var(--color-data-transport-tint-strong); }
+.house-row-name { grid-area: name; min-width: 0; display: flex; flex-direction: column; font: 600 var(--text-body) var(--font-body); overflow: hidden; text-overflow: ellipsis; }
+.house-row-name small { display: inline-flex; align-items: center; gap: 4px; font: 500 var(--text-micro) var(--font-body); color: var(--color-ink-subtle); }
+.house-row-meta { grid-area: meta; min-width: 0; display: flex; align-items: center; }
+.house-row-meta .house-bar { flex: 1; margin-block: 3px; }
+.house-row-meta .house-chip .house-person { margin-left: 2px; }
+.house-row-figure { grid-area: figure; text-align: right; display: flex; flex-direction: column; align-items: flex-end; }
+.house-row-figure strong { font: 700 var(--text-body) var(--font-data); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.house-row-figure strong.is-done { color: var(--color-status-success); }
+.house-row-figure strong.is-over { color: var(--color-data-outflow); }
+.house-row-figure strong.is-estimate { color: var(--color-ink-muted); font-weight: 600; }
+.house-row-figure small { font: 500 var(--text-micro) var(--font-body); color: var(--color-ink-subtle); white-space: nowrap; }
+:root[data-theme="dark"] .house-row-figure strong.is-done { color: #8FB892; }
+
+.house-empty { display: flex; flex-direction: column; gap: 4px; }
+.house-empty strong { font: 650 var(--text-body) var(--font-body); }
+.house-empty span { color: var(--color-ink-muted); font-size: var(--text-note); }
+.house-empty.is-small { padding: var(--space-3) var(--space-4); border-style: dashed; background: none; }
+
+/* presupuesto */
+.house-seg { display: flex; padding: 3px; border-radius: 12px; background: var(--color-surface-sunken); }
+.house-seg button { flex: 1; padding: var(--space-2) 0; border: 0; border-radius: 9px; background: none; color: var(--color-ink-muted); font: 600 var(--text-foot) var(--font-body); cursor: pointer; }
+.house-seg button[aria-selected="true"] { background: var(--color-surface-paper); color: var(--color-ink-primary); box-shadow: 0 1px 2px color-mix(in srgb, var(--color-ink-primary) 12%, transparent); }
+.house-budget-row { display: flex; align-items: center; gap: var(--space-3); }
+.house-budget-row > .house-row { flex: 1; min-width: 0; }
+.house-budget-row[data-included="false"] > .house-row { opacity: 0.45; }
+.house-budget-row[data-included="false"] .house-row-figure strong { text-decoration: line-through; }
+.house-budget-tools { display: flex; gap: var(--space-2); justify-content: flex-start; padding-bottom: var(--space-8); }
+.house-total { display: flex; flex-direction: column; gap: var(--space-2); }
+.house-total-head { display: flex; align-items: baseline; justify-content: space-between; }
+.house-total-head strong { font: 700 var(--text-title) var(--font-data); font-variant-numeric: tabular-nums; }
+.house-total .house-bar > i + i { margin-left: 2px; }
+.house-total-split { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
+.house-total-split > span:not(.house-chip) { display: inline-flex; align-items: center; gap: var(--space-2); }
+.house-total-split b { font: 700 var(--text-foot) var(--font-data); font-variant-numeric: tabular-nums; }
+
+/* cuotas */
+.house-chart { position: relative; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: var(--space-2); align-items: end; height: 160px; padding-top: var(--space-4); }
+.house-chart-col { height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 5px; }
+.house-chart-col small { font: 700 10px var(--font-data); color: var(--color-ink-muted); white-space: nowrap; }
+.house-chart-col i { width: 100%; min-height: 3px; border-radius: 7px 7px 3px 3px; background: var(--color-data-housing-fill); }
+.house-chart-col i.is-over { background: var(--color-data-outflow); }
+.house-chart-col i.is-zero { height: 3px !important; background: var(--color-line-subtle); }
+.house-chart-col em { font: 700 10px var(--font-body); font-style: normal; color: var(--color-ink-subtle); text-transform: uppercase; }
+.house-chart-cap { position: absolute; left: 0; right: 0; margin-bottom: 38px; border-top: 2px dashed var(--color-ink-primary); pointer-events: none; }
+.house-chart-cap b { position: absolute; right: 0; top: -20px; padding: 0 4px; background: var(--color-surface-paper); font: 700 10px var(--font-body); }
+.house-cuota-steps { gap: 4px; }
+.house-cuota-steps i { flex: 1; height: 6px; border-radius: 3px; background: var(--color-line-subtle); }
+.house-cuota-steps i.is-done { background: var(--color-data-transport); }
+
+/* detalle */
+.house-detail { display: flex; flex-direction: column; gap: var(--space-4); }
+.house-detail > .house-chip { align-self: flex-start; }
+.house-ring { position: relative; width: 168px; height: 168px; margin: 0 auto; }
+.house-ring svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+.house-ring circle { fill: none; stroke-width: 3.2; }
+.house-ring-track { stroke: var(--color-surface-sunken); }
+.house-ring-value { stroke: var(--color-data-food); stroke-linecap: round; }
+.house-ring-value.is-over { stroke: var(--color-data-outflow); }
+.house-ring-today { stroke: var(--color-ink-primary); stroke-width: 4.6; }
+.house-ring-center { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; gap: 2px; }
+.house-ring-center strong { font: 700 28px/1 var(--font-data); letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.house-ring-center small { font: 600 var(--text-micro) var(--font-body); color: var(--color-ink-subtle); text-transform: uppercase; letter-spacing: 0.03em; }
+.house-pair { margin: 0; display: grid; grid-template-columns: 1fr 1fr; border: 1px solid var(--color-line-subtle); border-radius: var(--radius-card); }
+.house-pair > div { padding: var(--space-3); text-align: center; }
+.house-pair > div + div { border-left: 1px solid var(--color-line-subtle); }
+.house-pair dt { font: 650 var(--text-micro) var(--font-body); color: var(--color-ink-subtle); text-transform: uppercase; letter-spacing: 0.04em; }
+.house-pair dd { margin: 2px 0 0; font: 700 var(--text-body) var(--font-data); font-variant-numeric: tabular-nums; }
+.house-payers { display: flex; gap: var(--space-1); margin: 0; }
+.house-actions { display: flex; gap: var(--space-2); }
+.house-actions > * { flex: 1; }
+.house-split-list { margin: 0; padding: 0; list-style: none; }
+
+/* aportes */
+.house-tiles { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); }
+.house-tile { background: var(--color-surface-sunken); border-radius: var(--radius-card); padding: var(--space-3) var(--space-4); display: flex; flex-direction: column; gap: 4px; }
+.house-tile strong { font: 700 22px/1.1 var(--font-data); font-variant-numeric: tabular-nums; }
+.house-aporte { display: flex; flex-direction: column; gap: var(--space-4); }
+.house-aporte > .house-section-head { margin-bottom: 0; }
+.house-aporte-row { display: flex; flex-direction: column; gap: var(--space-2); }
+.house-aporte-who { display: flex; align-items: center; gap: var(--space-3); }
+.house-aporte-who strong { flex: 1; font: 600 var(--text-body) var(--font-body); }
+.house-aporte-who b { font: 700 var(--text-body) var(--font-data); font-variant-numeric: tabular-nums; }
+.house-aporte-row .house-bar, .house-aporte-row .house-legend { margin-left: 40px; }
+.house-legend { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); font-size: var(--text-micro); color: var(--color-ink-muted); }
+.house-legend span { display: inline-flex; align-items: center; gap: 5px; }
+.house-legend i { width: 10px; height: 10px; border-radius: 3px; }
+.house-legend i.is-due { flex: none; box-shadow: inset 0 0 0 1px var(--color-line-strong); }
+:root[data-theme="dark"] .house-row[data-kind="bolsa"] .house-glyph { background: color-mix(in srgb, var(--color-data-food) 22%, var(--color-surface-paper)); }
+:root[data-theme="dark"] .house-row[data-kind="fecha"] .house-glyph { background: color-mix(in srgb, var(--color-data-housing) 18%, var(--color-surface-paper)); }
+:root[data-theme="dark"] .house-row[data-kind="cuota"] .house-glyph { background: color-mix(in srgb, var(--color-data-transport) 22%, var(--color-surface-paper)); }
+:root[data-theme="dark"] .cycle-timeline-rail, :root[data-theme="dark"] .house-bar { background: var(--color-line-subtle); }
+
+/* Reparto por porcentaje (2026-12-12): el selector «En % / En monto» y la tabla de cuotas. */
+.household-part-mode { margin-bottom: var(--space-1); }
+.house-seg button[aria-pressed="true"] { background: var(--color-surface-paper); color: var(--color-ink-primary); box-shadow: 0 1px 2px color-mix(in srgb, var(--color-ink-primary) 12%, transparent); }
+.house-seg button:disabled { opacity: 0.45; cursor: default; }
+.cuota-table { width: 100%; border-collapse: collapse; font: var(--text-foot)/1.4 var(--font-body); font-variant-numeric: tabular-nums; }
+.cuota-table th, .cuota-table td { padding: var(--space-2) var(--space-1); text-align: right; border-bottom: 1px solid var(--color-line-subtle); }
+.cuota-table th:first-child { text-align: left; }
+.cuota-table thead th { color: var(--color-ink-muted); font-weight: 600; }
+:root :is(.household-part-mode, .cuota-compare > .house-seg), :root[data-material][data-material] :is(.household-part-mode, .cuota-compare > .house-seg) { display: flex; width: 100%; }
+:root :is(.household-part-mode, .cuota-compare > .house-seg) > button, :root[data-material][data-material] :is(.household-part-mode, .cuota-compare > .house-seg) > button { flex: 1; white-space: nowrap; }

@@ -37,3 +37,7 @@ export function useCoincide(consulta: string): boolean {
 export function useEsTelefono(): boolean {
   return useCoincide(TELEFONO);
 }
+
+/* Tableta en vertical y ventanas medianas: hay riel (no es teléfono), pero
+   no cabe abierto sin estrujar el contenido. */
+export const TABLETA_VERTICAL = "(min-width: 761px) and (max-width: 1100px)";

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { readAppStyles } from "../../lib/appStyles.node";
 
 /* `100vh` en Safari de teléfono es la ventana con la barra del navegador
  * ESCONDIDA, no la que se ve. Una altura declarada así sale más alta que la
@@ -13,7 +13,7 @@ import { resolve } from "node:path";
  * pruebas: ahí `100vh` y `100dvh` valen lo mismo, así que ningún gate de
  * navegador lo va a cazar nunca. */
 describe("las alturas de pantalla usan la unidad que sigue a la ventana", () => {
-  const css = readFileSync(resolve(__dirname, "../../styles.css"), "utf8");
+  const css = readAppStyles(resolve(__dirname, "../../styles.css"));
 
   /* Los comentarios NOMBRAN la trampa a propósito —este archivo la explica en
      dos sitios— así que se quitan enteros antes de mirar: filtrar por línea

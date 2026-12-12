@@ -1,3 +1,4 @@
+import { CardReconcile } from "./CardReconcile";
 import { publishAviso } from "../account/session";
 import { Block, DetailSheet, IssuerBadge, issuerMonogram, ProgressRow, type FigureReference } from "./TaskPrimitives";
 import { changeSentence, monthEnds, TrendArea } from "./HomeSummary";
@@ -10,11 +11,12 @@ import { houseCycle } from "../data/houseCycle";
 import type { RouteId } from "../navigation";
 import { Suspense, lazy, useEffect, useId, useMemo, useRef, useState, type CSSProperties } from "react";
 import { store } from "../state/useStore";
+import { FIGURES, moneyLens } from "../data/figures";
 import { accountActivityViews, accountLiquidityViews, accountViews, cardViews, commitmentsView, creditCostViews, goalCurrencySummaries, goalViews, netWorthView, overcommitViews, type AccountActivityView, type CreditCostView, type InstallmentPlanView} from "../state/views";
-import { accountBalance, netWorthCompositionTrend, averageMonthlyExpense, cardLedger, creditCostReading, combinedTotal, goalFundingPace, householdMedia, type GoalFundingPacePoint, netWorthByCurrency, pendingReceivablesByCurrency, receivables, statementCloseOf, type CardEntry, type Receivable } from "../data/selectors";
+import { accountBalance, accountCheckpointViews, netWorthCompositionTrend, averageMonthlyExpense, cardLedger, creditCostReading, paymentCost, combinedTotal, lastAccountActivity, suggestedPaymentAccount, goalFundingPace, householdMedia, type GoalFundingPacePoint, netWorthByCurrency, pendingReceivablesByCurrency, receivables, statementCloseOf, type CardEntry, type Receivable } from "../data/selectors";
 import { NO_FIGURE, factOr, formatMoney, parseMoneyToMinor, simboloDeMoneda } from "../data/money";
 import { dateLabel, householdOf } from "../state/display";
-import { addMonths, compareISO, financialMonthKeyOf, dayInMonthOf, dayOfMonth, statementMonthForDue, todayISO } from "../data/dates";
+import { addMonths, compareISO, daysBetween, financialMonthKeyOf, dayInMonthOf, dayOfMonth, statementMonthForDue, todayISO } from "../data/dates";
 import type { ColorRole, OpeningInstallmentPlan, Profile, ProfileDocument } from "../data/model";
 import { IconAdd, IconContinue, IconDelete, IconInflow, IconOutflow, IconTransactions, IconTune, IconMore, IconDebt } from "../visual-kit/icons";
 import { colorVar } from "../visual-kit/categoryVisual";
@@ -29,8 +31,10 @@ import { ChartLoading, StatusBanner } from "./FeedbackPrimitives";
 import { GUIDANCE_DISCLAIMER } from "../lib/guidance";
 import { LoansView } from "./Loans";
 import { CardDebtSheet } from "./CardDebtSheet";
+import { RetakeSheet } from "./RetakeSheet";
 import { InstrumentsView } from "./Instruments";
 import { DomainPanel, PanelEmpty, PanelHeading } from "./ProductPrimitives";
+import { MontoQueCambia } from "./RollingMoney";
 import { dateLong, dayMonthLabel, namesOfCounted, withDate } from "../data/format";
 
 const BarChart = lazy(() => import("../visual-kit/charts").then((m) => ({ default: m.BarChart })));
@@ -96,6 +100,18 @@ export function AccountsView({ doc, profile, profiles = [], household, tab = "re
   const activity = useMemo(() => accountActivityViews(doc), [doc]);
   const liquidity = useMemo(() => accountLiquidityViews(doc), [doc]);
   const netWorth = useMemo(() => netWorthView(doc), [doc]);
+  const worthLens = useMemo(() => moneyLens(doc, "PEN"), [doc]);
+  /* El bloque «todo en PEN» abre un detalle leído con el MISMO lente que su
+     cifra: si el detalle leyera el documento sin convertir, su desglose no
+     sumaría lo que se tocó (revisión de la PR 9). */
+  const combinedWorth = useMemo(() => {
+    if (!worthLens.combined) return null;
+    const receivable = pendingReceivablesByCurrency(worthLens.doc)[worthLens.currency];
+    return {
+      liquidity: accountLiquidityViews(worthLens.doc).find((item) => item.currency === worthLens.currency),
+      receivable: receivable ? { currency: worthLens.currency, minor: receivable, label: formatMoney(receivable, worthLens.currency) } : undefined
+    };
+  }, [worthLens]);
   const currentCycle = financialMonthKeyOf(todayISO(), doc.preferences.startDayOfMonth ?? 1);
   const isShared = profile?.kind === "shared";
   // "Me lo deben": informational only — the money already left the account, so it is
@@ -112,6 +128,7 @@ export function AccountsView({ doc, profile, profiles = [], household, tab = "re
     .map(([currency, minor]) => ({ currency, minor, label: formatMoney(minor, currency) }));
   const [adding, setAdding] = useState(false);
   const [moving, setMoving] = useState(false);
+  const [retaking, setRetaking] = useState(false);
   const [contributing, setContributing] = useState(false);
   const [refunding, setRefunding] = useState(false);
   const [name, setName] = useState("");
@@ -121,6 +138,10 @@ export function AccountsView({ doc, profile, profiles = [], household, tab = "re
   const [opening, setOpening] = useState("");
   const [accountScreen, setAccountScreen] = useState<{ id: string; step: "detalle" | "editar" | "retirar" } | null>(null);
   const [worthOpen, setWorthOpen] = useState<string | null>(null);
+  /* Una sola cifra de patrimonio con su moneda dentro (referentes: Revolut;
+     distribución: «cada cifra una vez»). Antes eran tres bandas seguidas
+     —todo en PEN, solo PEN, solo USD— antes de la primera cuenta. */
+  const [worthView, setWorthView] = useState<string>(COMBINED_WORTH);
   const accountFormId = useId();
   const [accountErrors, setAccountErrors] = useState<{ name?: string; opening?: string; holders?: string }>({});
   const sharedMembers = profile?.kind === "shared"
@@ -189,7 +210,32 @@ export function AccountsView({ doc, profile, profiles = [], household, tab = "re
           onOpenAccount={(id) => setAccountScreen({ id, step: "detalle" })}
           onOpenMovements={() => onNavigate?.("movimientos", "todos")} onOpenAportes={() => onNavigate?.("hogar", "aportes")} />
       ) : <>
-      {netWorth.map((n) => {
+      {/* Con «Todo en PEN» el patrimonio de cabecera es el mismo que dibuja la
+          lectura de abajo y que muestra Inicio: todas las monedas al tipo
+          declarado, marcado como estimado. Los bloques por moneda siguen
+          debajo con los montos originales, nombrados «solo PEN» / «solo USD»
+          para que no parezcan otra respuesta a la misma pregunta. */}
+      {!isShared && worthLens.combined && netWorth.length > 1 && (
+        <div className="scope-chips worth-switch" role="radiogroup" aria-label="Moneda del patrimonio">
+          {[COMBINED_WORTH, ...netWorth.map((n) => n.currency)].map((code) => (
+            <button key={code} type="button" role="radio" aria-checked={worthView === code} className={`scope-chip ${worthView === code ? "is-on" : ""}`.trim()} onClick={() => setWorthView(code)}>
+              {code === COMBINED_WORTH ? `Todo en ${worthLens.currency}` : `Solo ${code}`}
+            </button>
+          ))}
+        </div>
+      )}
+      {!isShared && worthLens.combined && (netWorth.length <= 1 || worthView === COMBINED_WORTH) && (() => {
+        const seen = netWorthCompositionTrend(worthLens.doc, currentCycle, 6, worthLens.currency).filter((point) => point.observed);
+        const firstSeen = seen[0];
+        const lastSeen = seen.at(-1);
+        const delta = firstSeen && lastSeen ? lastSeen.netWorthMinor - firstSeen.netWorthMinor : 0;
+        const total = netWorthByCurrency(worthLens.doc, todayISO())[worthLens.currency] ?? 0;
+        const reference: FigureReference = seen.length > 1 && delta !== 0
+          ? { direction: delta > 0 ? "up" : "down", tone: delta > 0 ? "good" : "bad", text: `${delta > 0 ? "subió" : "bajó"} ${formatMoney(Math.abs(delta), worthLens.currency)} desde ${cycleName(firstSeen!.month)} · ${worthLens.estimateShort ?? "estimado"}` }
+          : { direction: "flat", tone: "neutral", text: worthLens.estimateShort ?? "estimado" };
+        return <Block key="__combined__" label={`${FIGURES.patrimonioNeto.label} · todo en ${worthLens.currency}`} value={formatMoney(total, worthLens.currency)} reference={reference} onOpen={() => setWorthOpen(COMBINED_WORTH)} />;
+      })()}
+      {netWorth.filter((n) => isShared || !worthLens.combined || netWorth.length <= 1 ? true : worthView === n.currency).map((n) => {
         /* Sólo los meses con registros: antes del primero no había un
            patrimonio de cero, no había balance (ver `observed`). */
         const seen = netWorthCompositionTrend(doc, currentCycle, 6, n.currency).filter((point) => point.observed);
@@ -204,22 +250,20 @@ export function AccountsView({ doc, profile, profiles = [], household, tab = "re
               ? { direction: "flat", tone: "neutral", text: `tienes ${formatMoney(lastSeen.holdingsMinor, n.currency)} · debes ${formatMoney(lastSeen.debtMinor, n.currency)}` }
               : { direction: "flat", tone: "neutral", text: "sin registros todavía" };
         return (
-          <Block key={n.currency} label={isShared ? `Lo que la casa tiene · ${n.currency}` : `Patrimonio neto · ${n.currency}`} value={n.label} reference={reference}
+          <Block key={n.currency} label={isShared ? `Lo que la casa tiene · ${n.currency}` : `${FIGURES.patrimonioNeto.label} · ${worthLens.combined ? "solo " : ""}${n.currency}`} value={n.label} reference={reference}
             onOpen={() => setWorthOpen(n.currency)} />
         );
       })}
 
-      {(accounts.length >= 2 || (household && accounts.length >= 1)) && (
-        <div className="money-actions" role="group" aria-label="Mover plata">
-          {accounts.length >= 2 && <button type="button" className="pill-button" onClick={() => setMoving(true)} aria-haspopup="dialog"><IconContinue size={15} /> Mover dinero</button>}
-          {household && <button type="button" className="pill-button" onClick={() => setContributing(true)} aria-haspopup="dialog">{`Aportar a ${household.name}`}</button>}
-          {household && profile && <button type="button" className="pill-button" onClick={() => setRefunding(true)} aria-haspopup="dialog">La casa me devolvió</button>}
-        </div>
-      )}
-
       <DomainPanel className="accounts-panel">
         <PanelHeading title="Cuentas y billeteras">
           <div className="panel-actions">
+            {/* Volver después de una pausa (2026-12-12): todas las cuentas y
+                tarjetas al saldo de hoy en una sola hoja. */}
+            {!isShared && accounts.length > 0 && <button type="button" className="pill-button" onClick={() => setRetaking(true)} aria-haspopup="dialog">Retomar desde hoy</button>}
+            {accounts.length >= 2 && <button type="button" className="pill-button" onClick={() => setMoving(true)} aria-haspopup="dialog"><IconContinue size={15} /> Mover dinero</button>}
+            {household && accounts.length >= 1 && <button type="button" className="pill-button" onClick={() => setContributing(true)} aria-haspopup="dialog">{`Aportar a ${household.name}`}</button>}
+            {household && profile && accounts.length >= 1 && <button type="button" className="pill-button" onClick={() => setRefunding(true)} aria-haspopup="dialog">La casa me devolvió</button>}
             <button id="new-account" className="pill-button primary" onClick={openAccountForm} aria-haspopup="dialog"><IconAdd size={15} /> Nueva cuenta</button>
           </div>
         </PanelHeading>
@@ -229,15 +273,19 @@ export function AccountsView({ doc, profile, profiles = [], household, tab = "re
               {accounts.map((account) => {
                 const Icon = account.icon;
                 const held = account.availableMinor !== account.balanceMinor;
+                /* Quieta dos semanas o más: se dice la fecha, nada más (estudio, 2026-10-03). */
+                const lastActivity = lastAccountActivity(doc, account.id);
+                const quietSince = lastActivity && daysBetween(lastActivity, todayISO()) >= 14 ? lastActivity : undefined;
                 return (
                   <li key={account.id} className="task-row-item">
                     <button type="button" className="task-row category-row account-row" onClick={() => setAccountScreen({ id: account.id, step: "detalle" })}>
                       <span className="task-row-glyph" style={{ color: account.color }} aria-hidden="true">{account.emoji ?? <Icon size={16} />}</span>
                       <span className="task-row-name">{account.name}<small>{[account.bankName, account.kindLabel].filter(Boolean).join(" · ")}</small></span>
                       <strong className="task-row-amount">{account.balanceLabel}</strong>
-                      {(held || account.holderProfileIds?.length || account.strandedBeforeOpening > 0) ? (
+                      {(held || quietSince || account.holderProfileIds?.length || account.strandedBeforeOpening > 0) ? (
                         <span className="task-row-meta">
                           {held && <span>disponible {account.availableLabel}</span>}
+                          {quietSince && <span>sin movimientos desde el {dayMonthLabel(quietSince)}</span>}
                           {account.holderProfileIds?.length ? <span>{account.holderProfileIds.map((id) => profileNameById.get(id) ?? "Perfil retirado").join(" y ")}</span> : null}
                           {account.strandedBeforeOpening > 0 && <span className="tone-bad">movimientos anteriores al saldo inicial</span>}
                         </span>
@@ -254,6 +302,8 @@ export function AccountsView({ doc, profile, profiles = [], household, tab = "re
       </>}
 
       {!isShared && openReceivables.length > 0 && <ReceivablesPanel doc={doc} items={openReceivables} />}
+
+      <RetakeSheet doc={doc} open={retaking} onClose={() => setRetaking(false)} />
 
       <DetailSheet open={adding} title="Nueva cuenta" onClose={() => setAdding(false)}>
         <form className="inline-category-form panel-form account-create-form" onSubmit={submitAccount}>
@@ -278,8 +328,13 @@ export function AccountsView({ doc, profile, profiles = [], household, tab = "re
         </form>
       </DetailSheet>
 
-      <DetailSheet open={Boolean(worthOpen)} title={isShared ? `Lo que la casa tiene · ${worthOpen ?? ""}` : `Patrimonio neto · ${worthOpen ?? ""}`} onClose={() => setWorthOpen(null)}>
-        {worthOpen && (
+      <DetailSheet open={Boolean(worthOpen)} title={isShared ? `Lo que la casa tiene · ${worthOpen ?? ""}` : worthOpen === COMBINED_WORTH ? `${FIGURES.patrimonioNeto.label} · todo en ${worthLens.currency}` : `${FIGURES.patrimonioNeto.label} · ${worthOpen ?? ""}`} onClose={() => setWorthOpen(null)}>
+        {worthOpen === COMBINED_WORTH && combinedWorth && (
+          <NetWorthDetail doc={worthLens.doc} currency={worthLens.currency} isShared={false} monthKey={currentCycle}
+            liquidity={combinedWorth.liquidity} combined={null} estimate={worthLens.estimate}
+            receivable={combinedWorth.receivable} receivableCount={openReceivables.length} />
+        )}
+        {worthOpen && worthOpen !== COMBINED_WORTH && (
           <NetWorthDetail doc={doc} currency={worthOpen} isShared={isShared} monthKey={currentCycle}
             liquidity={liquidityOf.get(worthOpen)} combined={combinedNetWorth}
             receivable={pendingReceivables.find((amount) => amount.currency === worthOpen)} receivableCount={openReceivables.length} />
@@ -296,6 +351,7 @@ export function AccountsView({ doc, profile, profiles = [], household, tab = "re
         ) : openAccount && accountScreen?.step !== "editar" && (
           <AccountDetail doc={doc} account={openAccount} activity={activity} confirming={accountScreen?.step === "retirar"}
             canMove={accounts.length >= 2}
+            canRetake={!isShared}
             onMove={() => { closeAccount(); setMoving(true); }}
             onEdit={() => setAccountScreen({ id: openAccount.id, step: "editar" })}
             onRemove={() => setAccountScreen({ id: openAccount.id, step: "retirar" })}
@@ -386,17 +442,22 @@ function SettleReceivableForm({ doc, item, onDone }: { doc: ProfileDocument; ite
   );
 }
 
-function NetWorthDetail({ doc, currency, isShared, monthKey, liquidity, combined, receivable, receivableCount }: {
+/** La clave de `worthOpen` para el bloque «todo en {base}»: no es una moneda. */
+const COMBINED_WORTH = "__todo__";
+
+function NetWorthDetail({ doc, currency, isShared, monthKey, liquidity, combined, estimate, receivable, receivableCount }: {
   doc: ProfileDocument;
   currency: string;
   isShared: boolean;
   monthKey: string;
   liquidity?: ReturnType<typeof accountLiquidityViews>[number];
   combined: ReturnType<typeof combinedTotal> | null;
+  /** Presente cuando `doc` ya viene convertido a `currency`: todo el detalle es estimado. */
+  estimate?: string;
   receivable?: { currency: string; minor: number; label: string };
   receivableCount: number;
 }) {
-  const ctx: ReadingContext = { doc, monthKey, cur: currency, base: currency, unit: simboloDeMoneda(currency), today: todayISO(), shared: isShared, combined: false, categories: [] };
+  const ctx: ReadingContext = { doc, monthKey, cur: currency, base: currency, unit: simboloDeMoneda(currency), today: todayISO(), shared: isShared, combined: Boolean(estimate), estimate, categories: [] };
   return (
     <section className="cost-detail">
       {!isShared && <NetWorthReading ctx={ctx} />}
@@ -409,18 +470,21 @@ function NetWorthDetail({ doc, currency, isShared, monthKey, liquidity, combined
         {combined && <div><dt>{`Todo en ${combined.base}`}</dt><dd>{formatMoney(combined.minor, combined.base)}</dd></div>}
       </dl>
       {receivable && <p className="detail-note">{receivableCount} {receivableCount === 1 ? "gasto marcado" : "gastos marcados"} «por cobrar». No se suma al patrimonio: la plata ya salió.</p>}
+      {estimate && <p className="detail-note">{estimate}</p>}
       {combined && <p className="detail-note">Estimado con tu tipo de cambio del {dateLong(doc.preferences.manualFxRate?.asOf ?? "")}.</p>}
       {!isShared && <p className="detail-note">Lo que tienes en tus cuentas menos lo que debes en tarjetas y préstamos.</p>}
     </section>
   );
 }
 
-function AccountDetail({ doc, account, activity, confirming, canMove, onMove, onEdit, onRemove, onCancelRemove, onRemoved }: {
+function AccountDetail({ doc, account, activity, confirming, canMove, canRetake = false, onMove, onEdit, onRemove, onCancelRemove, onRemoved }: {
   doc: ProfileDocument;
   account: ReturnType<typeof accountViews>[number];
   activity: AccountActivityView[];
   confirming: boolean;
   canMove: boolean;
+  /** Sólo en un libro personal: ver `store.retakeFrom`. */
+  canRetake?: boolean;
   onMove: () => void; onEdit: () => void; onRemove: () => void; onCancelRemove: () => void; onRemoved: () => void;
 }) {
   const today = todayISO();
@@ -435,12 +499,19 @@ function AccountDetail({ doc, account, activity, confirming, canMove, onMove, on
   /* Cuadrar con el banco (Gonzalo, 2026-09-26): un descuadre de S/ 688.90 se
      encontró a mano, comparando capturas. Aquí se escribe el saldo que muestra
      el banco y la app dice la diferencia, hacia qué lado, y deja a la vista
-     los movimientos de esta cuenta para buscarla. No registra ningún ajuste:
-     la diferencia es un dato a revisar, no algo que la app decida. */
+     los movimientos de esta cuenta para buscarla. No registra ningún ajuste
+     por su cuenta: la diferencia es un dato a revisar. Si la persona decide que
+     el banco manda (2026-12-12, «retomar desde hoy»), «Usar este saldo desde
+     hoy» guarda un punto de partida, nunca un gasto o ingreso inventado. */
   const [reconciling, setReconciling] = useState(false);
   const [bankText, setBankText] = useState("");
   const bankMinor = parseMoneyToMinor(bankText, account.currency);
   const gap = bankMinor == null ? null : bankMinor - account.balanceMinor;
+  const checkpoints = accountCheckpointViews(doc, account.id).slice().reverse();
+  const useBankBalance = () => {
+    if (bankMinor == null) return;
+    if (store.retakeFrom({ accounts: [{ id: account.id, balanceMinor: bankMinor }] })) { setReconciling(false); setBankText(""); }
+  };
   const wasConfirming = useRef(confirming);
   useEffect(() => {
     if (wasConfirming.current && !confirming) archiveButton.current?.focus();
@@ -489,13 +560,33 @@ function AccountDetail({ doc, account, activity, confirming, canMove, onMove, on
                     : "El banco tiene menos de lo que dice la app: busca un gasto que no registraste o un monto distinto al del banco."}</p>
                 </div>
               )}
-              <button className="button-secondary" type="button" onClick={() => { setReconciling(false); setBankText(""); }}>Listo</button>
+              <div className="reconcile-actions">
+                {canRetake && gap != null && gap !== 0 && <button className="button-primary" type="button" onClick={useBankBalance}>Usar este saldo desde hoy</button>}
+                <button className="button-secondary" type="button" onClick={() => { setReconciling(false); setBankText(""); }}>{gap != null && gap !== 0 ? "Revisar después" : "Listo"}</button>
+              </div>
+              {canRetake && gap != null && gap !== 0 && <p className="detail-note">Usar este saldo no inventa un gasto ni un ingreso: la cuenta sigue desde lo que dice tu banco, y lo de antes se queda en su fecha.</p>}
             </div>
           ) : <button className="button-secondary" type="button" onClick={() => setReconciling(true)}>Cuadrar con el banco</button>}
           {canMove && <button className="button-primary" type="button" onClick={onMove}>Mover dinero</button>}
           <button className="button-secondary" type="button" onClick={onEdit}>Editar cuenta</button>
           <button ref={archiveButton} className="button-secondary is-danger" type="button" onClick={onRemove}><IconDelete size={15} /> Archivar cuenta</button>
         </div>
+      )}
+      {checkpoints.length > 0 && (
+        <section className="account-detail-activity" aria-label={`Puntos de partida de ${account.name}`}>
+          <h3 className="task-block-label">Puntos de partida</h3>
+          <ul className="task-row-list">
+            {checkpoints.map((cp) => (
+              <li key={cp.id} className="task-row-item">
+                <div className="task-row checkpoint-row">
+                  <span className="task-row-name">Saldo desde el {withDate(dateLabel, cp.date)}<small>{cp.gapMinor === 0 ? "Cuadraba con lo registrado" : `Sin registrar antes: ${cp.gapMinor > 0 ? "+" : "−"}${formatMoney(Math.abs(cp.gapMinor), account.currency)} · no cuenta como gasto ni ingreso`}</small></span>
+                  <strong className="task-row-amount">{formatMoney(cp.balanceMinor, account.currency)}</strong>
+                  <button type="button" className="text-button" onClick={() => store.removeCheckpoint(cp.id)} aria-label={`Quitar el punto de partida del ${withDate(dateLabel, cp.date)}`}>Quitar</button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
       <section className="account-detail-activity" aria-label={`Últimos movimientos de ${account.name}`}>
         <h3 className="task-block-label">Últimos movimientos</h3>
@@ -684,10 +775,10 @@ function MoveMoneyForm({ doc, onDone }: { doc: ProfileDocument; onDone: () => vo
 
 // ---- Crédito -------------------------------------------------------------------
 
-export function CreditView({ doc, tab = "resumen", shared = false, monthKey, members = [] }: { doc: ProfileDocument; tab?: string; shared?: boolean; monthKey?: string; members?: { id: string; name: string }[] }) {
+export function CreditView({ doc, tab = "resumen", shared = false, monthKey, members = [], onNotify }: { doc: ProfileDocument; tab?: string; shared?: boolean; monthKey?: string; members?: { id: string; name: string }[]; onNotify?: (message: string, undo?: boolean) => void }) {
   if (tab === "compromisos") return <CreditCommitmentsView doc={doc} />;
   if (tab === "prestamos") return <LoansView doc={doc} />;
-  return <CreditSummaryView doc={doc} shared={shared} monthKey={monthKey} members={members} />;
+  return <CreditSummaryView doc={doc} shared={shared} monthKey={monthKey} members={members} onNotify={onNotify} />;
 }
 
 // Crédito › Compromisos — the forward half of the section. Resumen answers "what do I
@@ -785,7 +876,7 @@ function CreditCommitmentsView({ doc }: { doc: ProfileDocument }) {
                 labels={laneMonths.map((entry) => entry.monthLabel)}
                 label="Cuotas por mes"
                 unit={simboloDeMoneda(lane)}
-                color={colorVar("debt")}
+                color={`var(--data-2, ${colorVar("debt")})`}
               />
             </Suspense>
           </div>
@@ -983,7 +1074,7 @@ function InstallmentPlanDetail({ plan, household, onDone }: { plan: InstallmentP
   );
 }
 
-function CreditSummaryView({ doc, shared = false, monthKey, members = [] }: { doc: ProfileDocument; shared?: boolean; monthKey?: string; members?: { id: string; name: string }[] }) {
+function CreditSummaryView({ doc, shared = false, monthKey, members = [], onNotify }: { doc: ProfileDocument; shared?: boolean; monthKey?: string; members?: { id: string; name: string }[]; onNotify?: (message: string, undo?: boolean) => void }) {
   const cards = cardViews(doc);
   // What Crédito answers in a house (ADR-0005 Enmienda 1): with which medium the
   // month's house spending was paid and whose it was — the question that decides which
@@ -1139,7 +1230,7 @@ function CreditSummaryView({ doc, shared = false, monthKey, members = [] }: { do
         <div className="panel-body">
           {cards.length ? (
             <div className="card-list">
-              {cards.map((card) => <CreditCardRow key={card.id} doc={doc} card={card} />)}
+              {cards.map((card) => <CreditCardRow key={card.id} doc={doc} card={card} onNotify={onNotify} />)}
             </div>
           ) : <PanelEmpty
               title="Aún no hay tarjetas"
@@ -1172,7 +1263,7 @@ function LedgerGroup({ title, entries, positive }: { title: string; entries: Car
   );
 }
 
-function CreditCardRow({ doc, card }: { doc: ProfileDocument; card: ReturnType<typeof cardViews>[number] }) {
+function CreditCardRow({ doc, card, onNotify }: { doc: ProfileDocument; card: ReturnType<typeof cardViews>[number]; onNotify?: (message: string, undo?: boolean) => void }) {
   const allAccounts = accountViews(doc);
   const [paymentCurrency, setPaymentCurrency] = useState(card.currencyLanes[0]?.currency ?? card.currency);
   const selectedLane = card.currencyLanes.find((lane) => lane.currency === paymentCurrency) ?? card.currencyLanes[0];
@@ -1182,6 +1273,8 @@ function CreditCardRow({ doc, card }: { doc: ProfileDocument; card: ReturnType<t
   const [newCurrencyDebt, setNewCurrencyDebt] = useState("");
   const [editingLine, setEditingLine] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [reconciling, setReconciling] = useState(false);
+  const [retaking, setRetaking] = useState(false);
   const [annualRate, setAnnualRate] = useState("");
   const [lineShortLabel, setLineShortLabel] = useState("");
   const [minimumPercent, setMinimumPercent] = useState("");
@@ -1229,7 +1322,16 @@ function CreditCardRow({ doc, card }: { doc: ProfileDocument; card: ReturnType<t
   const openingStatementHint = compareISO(cierreDeLaApertura, todayISO()) <= 0
     ? `Con cierre el ${card.closingDay}, esa deuda ya la cobró el estado del ${withDate(dateLabel, cierreDeLaApertura)} y aparece en el pago de este mes`
     : `Con cierre el ${card.closingDay}, esa deuda la cobra el estado que cierra el ${withDate(dateLabel, cierreDeLaApertura)} y vence el ${withDate(dateLabel, vencimientoDeLaApertura)}`;
-  const [fromId, setFromId] = useState(accounts[0]?.id ?? "");
+  /* Cuenta y fecha del pago: la cuenta la propone `suggestedPaymentAccount`
+     (la del último pago a esta tarjeta), y la fecha se puede mover hacia atrás
+     porque el pago se registra a veces días después de hecho (2026-10-03). */
+  const proposedFrom = (currency: string) => {
+    const usable = allAccounts.filter((account) => account.currency === currency);
+    const suggested = suggestedPaymentAccount(doc, card.id, currency);
+    return usable.some((account) => account.id === suggested) ? suggested! : usable[0]?.id ?? "";
+  };
+  const [fromId, setFromId] = useState(() => proposedFrom(selectedLane?.currency ?? card.currency));
+  const [payDate, setPayDate] = useState(todayISO());
   const [amount, setAmount] = useState("");
   const paymentFormId = useId();
   const [paymentErrors, setPaymentErrors] = useState<{ from?: string; amount?: string }>({});
@@ -1323,9 +1425,19 @@ function CreditCardRow({ doc, card }: { doc: ProfileDocument; card: ReturnType<t
     setEditingLine(false);
   };
   const payLane = selectedLane?.currency ?? card.currency;
-  const minimumMinor = creditCostReading(doc, card.id, payLane)?.minimumPaymentMinor;
+  const costReading = creditCostReading(doc, card.id, payLane);
+  const minimumMinor = costReading?.minimumPaymentMinor;
+  /* Fase 6: lo que cuesta pagar menos que el estado, a la vista antes de pagar. */
+  const statementMinor = selectedLane?.currentMinor ?? 0;
+  const typedMinor = parseMoneyToMinor(amount, payLane) ?? 0;
+  const cost = statementMinor > 0 && typedMinor > 0 ? paymentCost(statementMinor, typedMinor, costReading?.annualRatePercent) : undefined;
+  const costLine = !cost ? undefined
+    : cost.unpaidMinor === 0 ? "Cubre el estado del mes: no genera intereses."
+    : cost.interestMinor != null
+      ? `Quedan ${formatMoney(cost.unpaidMinor, payLane)} del estado; a la TEA de ${costReading?.annualRatePercent} % generarían unos ${formatMoney(cost.interestMinor, payLane)} de intereses el próximo mes (aproximado).`
+      : `Quedan ${formatMoney(cost.unpaidMinor, payLane)} del estado, que generan intereses. Declara la TEA en Configurar línea para ver cuánto.`;
   const payOptions: Array<{ key: "month" | "all" | "minimum" | "other"; label: string; minor?: number; hint: string; disabled?: boolean }> = [
-    { key: "month", label: "Pagar el mes", minor: selectedLane?.currentMinor ?? 0, hint: (selectedLane?.currentMinor ?? 0) > 0 ? `Estado cerrado · vence el ${withDate(dateLabel, card.dueOfCurrent)}` : "Nada por pagar este mes", disabled: (selectedLane?.currentMinor ?? 0) <= 0 },
+    { key: "month", label: "Pagar el mes", minor: selectedLane?.currentMinor ?? 0, hint: (selectedLane?.currentMinor ?? 0) > 0 ? `Estado cerrado · ${card.overdue ? "venció" : "vence"} el ${withDate(dateLabel, card.overdueOn ?? card.dueOfCurrent)}` : "Nada por pagar este mes", disabled: (selectedLane?.currentMinor ?? 0) <= 0 },
     { key: "all", label: "Pagar todo", minor: selectedLane?.debtMinor ?? 0, hint: "Deja la tarjeta en cero, cuotas incluidas", disabled: (selectedLane?.debtMinor ?? 0) <= 0 },
     ...(minimumMinor != null && minimumMinor > 0 ? [{ key: "minimum" as const, label: "Pago mínimo", minor: Math.min(minimumMinor, selectedLane?.debtMinor ?? minimumMinor), hint: "Lo que queda genera intereses" }] : []),
     { key: "other", label: "Otra cantidad", hint: "Una parte de la deuda, el monto que tú decidas" }
@@ -1343,12 +1455,16 @@ function CreditCardRow({ doc, card }: { doc: ProfileDocument; card: ReturnType<t
       return;
     }
     const validMinor = minor ?? 0;
-    const saved = store.addMovement({ kind: "transfer", amountMinor: validMinor, date: todayISO(), from: { kind: "account", id: fromId }, to: { kind: "card", id: card.id, currency: selectedLane?.currency ?? card.currency } });
+    const saved = store.addMovement({ kind: "transfer", amountMinor: validMinor, date: payDate || todayISO(), from: { kind: "account", id: fromId }, to: { kind: "card", id: card.id, currency: selectedLane?.currency ?? card.currency } });
     if (!saved) {
       setPaymentErrors({ amount: store.getSnapshot().notice?.message ?? "No se pudo registrar el pago." });
       return;
     }
     setAmount(""); setPaymentErrors({}); setPaying(false);
+    /* P2 de microinteracciones: el pago se VE. La hoja se cierra, la deuda
+       rueda hacia abajo y la barra de la línea se encoge en su sitio; el aviso
+       dice qué pasó y deja deshacerlo. */
+    onNotify?.(`Pagaste ${formatMoney(validMinor, selectedLane?.currency ?? card.currency)} de ${card.name}.`, true);
   };
   const cancelCardRemoval = () => {
     setConfirmingRemoval(false);
@@ -1363,12 +1479,12 @@ function CreditCardRow({ doc, card }: { doc: ProfileDocument; card: ReturnType<t
     <article className="credit-card" id={`card-${card.id}`}>
       <header className="credit-card-head">
         <IssuerBadge text={card.shortLabel ?? issuerMonogram(card.issuerName, card.name)} color={card.color} on={cardTone(card.colorRole).on} />
-        <div><strong>{card.name}</strong><span>{[card.issuerName, `Cierra ${card.closingDay}`, card.dueDate ? `Paga ${withDate(dateLabel, card.dueDate)}` : null].filter(Boolean).join(" · ")}</span></div>
+        <div><strong>{card.name}</strong><span>{[card.issuerName, `Cierra ${card.closingDay}`, card.overdue ? null : card.dueDate ? `Paga ${withDate(dateLabel, card.dueDate)}` : null].filter(Boolean).join(" · ")}{card.overdue && <> · <b className="tone-bad-text">Venció el {withDate(dateLabel, card.overdueOn ?? card.dueOfCurrent)}</b></>}</span></div>
         {/* Las acciones de la tarjeta viven en «⋯» (Gonzalo, 2026-09-22: «un
             montón de botones abajo que podrían verse más ordenados, quizás
             con unos tres puntos en la esquina»). Afuera queda sólo Pagar. */}
         <button type="button" className="card-menu-button" onClick={() => setMenuOpen(true)} aria-haspopup="dialog" aria-label={`Más acciones de ${card.name}`}><IconMore size={20} aria-hidden="true" /></button>
-        <div className="account-figures"><strong>{card.debtLabel}</strong><small>deuda total</small></div>
+        <div className="account-figures"><MontoQueCambia as="strong" text={card.debtLabel} /><small>deuda total</small></div>
       </header>
       <DetailSheet open={customizing} title={`Personalizar ${card.name}`} onClose={() => setCustomizing(false)}>
         <EntityColorPicker id={`card-color-${card.id}`} entity="tarjeta" name={card.name} value={card.colorRole} onChange={(colorRole) => store.upsertCard({ id: card.id, name: card.name, currency: card.currency, colorRole })} />
@@ -1398,6 +1514,9 @@ function CreditCardRow({ doc, card }: { doc: ProfileDocument; card: ReturnType<t
               cuotas se declaran abajo, porque no vencen de golpe.
             </p>
           </div>
+          {(doc.creditCards.find((c) => c.id === card.id)?.checkpoints?.length ?? 0) > 0 && (
+            <p className="detail-note">Esta tarjeta tiene un punto de partida: desde ese día la deuda sigue desde lo que escribiste ahí. La deuda inicial sólo cambia lo de antes. Para corregir la deuda de hoy usa «Ajustar deuda a hoy».</p>
+          )}
           {card.currencyLanes.map((lane) => (
             <label className="field" key={lane.currency}>
               <span>Deuda inicial · {lane.currency}</span>
@@ -1490,11 +1609,11 @@ function CreditCardRow({ doc, card }: { doc: ProfileDocument; card: ReturnType<t
       </DetailSheet>
       <section className="shared-credit-line" aria-label={`Línea de crédito compartida de ${card.name}`}>
         <header>
-          <div><span>LÍNEA COMPARTIDA · {card.lineCurrency}</span><strong>{card.limitLabel}</strong></div>
+          <div><span>LÍNEA COMPARTIDA · <span className="eyebrow-code">{card.lineCurrency}</span></span><strong>{card.limitLabel}</strong></div>
         </header>
         <div className="shared-credit-line-values">
-          <div><span>{`Deuda total en ${card.lineCurrency}`}</span><strong>{card.lineDebtMinor == null ? "No disponible" : formatMoney(card.lineDebtMinor, card.lineCurrency)}</strong></div>
-          <div><span>{card.estimatedSharedLine ? "Disponible estimado" : "Disponible"}</span><strong>{card.availableLabel}</strong></div>
+          <div><span>{`Deuda total en ${card.lineCurrency}`}</span><MontoQueCambia as="strong" text={card.lineDebtMinor == null ? "No disponible" : formatMoney(card.lineDebtMinor, card.lineCurrency)} /></div>
+          <div><span>{card.estimatedSharedLine ? "Disponible estimado" : "Disponible"}</span><MontoQueCambia as="strong" text={card.availableLabel} /></div>
           <div><span>Línea usada</span><strong>{card.utilizationPercent == null ? "—" : `${card.utilizationPercent}%`}</strong></div>
         </div>
         {card.utilizationPercent != null
@@ -1517,7 +1636,7 @@ function CreditCardRow({ doc, card }: { doc: ProfileDocument; card: ReturnType<t
         {card.currencyLanes.map((lane) => {
           return (
             <section className="credit-currency-lane" key={lane.currency} aria-labelledby={`${card.id}-${lane.currency}-title`}>
-              <header className="credit-currency-head"><strong id={`${card.id}-${lane.currency}-title`}>{lane.currency === "PEN" ? "Deuda en soles" : "Deuda en dólares"}</strong><span>{lane.debtLabel}</span></header>
+              <header className="credit-currency-head"><strong id={`${card.id}-${lane.currency}-title`}>{lane.currency === "PEN" ? "Deuda en soles" : "Deuda en dólares"}</strong><MontoQueCambia text={lane.debtLabel} /></header>
               {/* Cada casilla dice CUÁNDO se paga. No es un adorno: «pago de
                   este mes» y «pago del próximo» pueden distar un mes entero
                   —con cierre el 21 y pago el 15, dos deudas con dos días de
@@ -1534,8 +1653,10 @@ function CreditCardRow({ doc, card }: { doc: ProfileDocument; card: ReturnType<t
                   mes + próximo estado + lo de más adelante. */}
               <div className="credit-figures">
                 <div>
-                  <span>Pago de este mes</span><strong>{lane.currentLabel}</strong>
-                  {lane.currentMinor > 0 && <small>se paga el {withDate(dateLabel, card.dueOfCurrent)}</small>}
+                  <span>Pago de este mes</span><MontoQueCambia as="strong" text={lane.currentLabel} />
+                  {lane.currentMinor > 0 && (card.overdue
+                    ? <small className="tone-bad-text">venció el {withDate(dateLabel, card.overdueOn ?? card.dueOfCurrent)}</small>
+                    : <small>se paga el {withDate(dateLabel, card.dueOfCurrent)}</small>)}
                 </div>
                 <div>
                   <span>Pago del próximo</span><strong>{lane.nextLabel}</strong>
@@ -1574,6 +1695,8 @@ function CreditCardRow({ doc, card }: { doc: ProfileDocument; card: ReturnType<t
           setPayChoice(choice);
           setAmount((((choice === "month" ? lane?.currentMinor : lane?.debtMinor) ?? 0) / 100).toFixed(2));
           setPaymentErrors({});
+          setFromId(proposedFrom(lane?.currency ?? card.currency));
+          setPayDate(todayISO());
           setPaying(true);
         }} aria-haspopup="dialog" disabled={!allAccounts.some((account) => card.currencyLanes.some((lane) => lane.currency === account.currency))}>Pagar tarjeta</button>
       </div>
@@ -1581,6 +1704,8 @@ function CreditCardRow({ doc, card }: { doc: ProfileDocument; card: ReturnType<t
       <DetailSheet open={menuOpen} title={card.name} onClose={() => { setMenuOpen(false); setConfirmingRemoval(false); }}>
         <nav className="action-list" aria-label={`Acciones de ${card.name}`}>
           <button type="button" className="drawer-row" onClick={() => { setMenuOpen(false); openLineEditor(); }}><IconDebt aria-hidden="true" /><span><strong>Configurar línea</strong><small>Monto, moneda, TEA, pago mínimo y abreviatura</small></span></button>
+          <button type="button" className="drawer-row" onClick={() => { setMenuOpen(false); setRetaking(true); }}><IconDebt aria-hidden="true" /><span><strong>Ajustar deuda a hoy</strong><small>Escribe lo que dice tu banco y sigue desde ahí</small></span></button>
+          <button type="button" className="drawer-row" onClick={() => { setMenuOpen(false); setReconciling(true); }}><IconDebt aria-hidden="true" /><span><strong>Conciliar con el banco</strong><small>Sube el CSV de tu banca y compara</small></span></button>
           <button type="button" className="drawer-row" onClick={() => {
             setOpeningDrafts(Object.fromEntries(card.currencyLanes.map((lane) => [lane.currency, (lane.openingMinor / 100).toFixed(2)])));
             setOpeningDate(card.openingAsOf);
@@ -1604,9 +1729,13 @@ function CreditCardRow({ doc, card }: { doc: ProfileDocument; card: ReturnType<t
         />
       )}
       </DetailSheet>
+      <RetakeSheet doc={doc} open={retaking} only={{ kind: "card", id: card.id }} onClose={() => setRetaking(false)} />
+      <DetailSheet open={reconciling} title={`Conciliar ${card.name}`} onClose={() => setReconciling(false)}>
+        {reconciling && <CardReconcile doc={doc} cardId={card.id} cardName={card.name} currency={selectedLane?.currency ?? card.currency} />}
+      </DetailSheet>
       <DetailSheet open={paying} title={`Pagar ${card.name}`} onClose={() => setPaying(false)}>
         <form className="inline-category-form card-payment-form" onSubmit={pay}>
-          {card.currencyLanes.length > 1 && <label className="field"><span>Deuda a pagar</span><Select value={selectedLane?.currency ?? card.currency} onChange={(value) => { setPaymentCurrency(value); setFromId(allAccounts.find((account) => account.currency === value)?.id ?? ""); setAmount(""); setPayChoice("other"); setPaymentErrors({}); }} ariaLabel="Moneda de la deuda a pagar" options={card.currencyLanes.map((lane) => ({ value: lane.currency, label: `${lane.currency === "PEN" ? "Soles" : "Dólares"} · ${lane.debtLabel}` }))} /></label>}
+          {card.currencyLanes.length > 1 && <label className="field"><span>Deuda a pagar</span><Select value={selectedLane?.currency ?? card.currency} onChange={(value) => { setPaymentCurrency(value); setFromId(proposedFrom(value)); setAmount(""); setPayChoice("other"); setPaymentErrors({}); }} ariaLabel="Moneda de la deuda a pagar" options={card.currencyLanes.map((lane) => ({ value: lane.currency, label: `${lane.currency === "PEN" ? "Soles" : "Dólares"} · ${lane.debtLabel}` }))} /></label>}
           <div className="pay-options field-wide" role="radiogroup" aria-label="Qué quieres pagar">
             {payOptions.map((option) => (
               <button key={option.key} type="button" role="radio" aria-checked={payChoice === option.key} disabled={option.disabled}
@@ -1624,7 +1753,9 @@ function CreditCardRow({ doc, card }: { doc: ProfileDocument; card: ReturnType<t
             ))}
           </div>
           <label className={`field ${paymentErrors.from ? "is-error" : ""}`}><span>Desde</span><Select value={fromId} onChange={(value) => { setFromId(value); setPaymentErrors((current) => ({ ...current, from: undefined })); }} ariaLabel="Desde" options={accountSelectOptions(accounts)} invalid={Boolean(paymentErrors.from)} describedBy={paymentErrors.from ? `${paymentFormId}-from-error` : undefined} /><FieldError id={`${paymentFormId}-from-error`}>{paymentErrors.from}</FieldError></label>
+          <div className="field"><span>Fecha del pago</span><DateField value={payDate} onChange={setPayDate} ariaLabel="Fecha del pago" /></div>
           <label className={`field ${paymentErrors.amount ? "is-error" : ""}`}><span>Monto · {selectedLane?.currency}</span><span className="input-affix"><b>{simboloDeMoneda(selectedLane?.currency ?? "PEN")}</b><input id={`${paymentFormId}-amount`} inputMode="decimal" value={amount} onChange={(e) => { setAmount(e.target.value); setPayChoice("other"); setPaymentErrors((current) => ({ ...current, amount: undefined })); }} placeholder="0.00" aria-invalid={Boolean(paymentErrors.amount)} aria-describedby={paymentErrors.amount ? `${paymentFormId}-amount-error` : undefined} /></span><FieldError id={`${paymentFormId}-amount-error`}>{paymentErrors.amount}</FieldError></label>
+          {costLine && <p className="pay-cost field-wide" role="status">{costLine}</p>}
           <button className="button-primary" type="submit">Registrar pago</button>
         </form>
       </DetailSheet>
@@ -1905,7 +2036,7 @@ function GoalRow({ goal, accounts, shared = false, pace }: { goal: ReturnType<ty
         />
         <strong>{goal.reservedLabel} <small>/ {goal.targetLabel}</small></strong>
         {paceWord && <span className={`ref-line goal-pace tone-${paceWord.tone}`}>{paceWord.text}</span>}
-        <div className="goal-row-actions"><button className="row-action" onClick={openGoalEditor} aria-label={`Editar ${goal.name}`} aria-haspopup="dialog"><IconTune /></button><button className="row-action" onClick={() => setContributing(true)} aria-label={`Aportar a ${goal.name}`}><IconInflow /></button><button id={`remove-goal-${goal.id}`} className="row-action danger" onClick={() => setConfirmingRemoval(!confirmingRemoval)} aria-label={`Retirar meta ${goal.name}`} aria-expanded={confirmingRemoval}><IconDelete /></button></div>
+        <div className="goal-row-actions">{/* Acciones con texto (fase 5): tres iconos sueltos no decían qué hacía cada uno. */}<button className="row-action is-text" onClick={() => setContributing(true)} aria-label={`Aportar a ${goal.name}`}>{goal.funding === "earmark" ? "Reservar" : "Aportar"}</button><button className="row-action is-text" onClick={openGoalEditor} aria-label={`Editar ${goal.name}`} aria-haspopup="dialog">Editar</button><button id={`remove-goal-${goal.id}`} className="row-action is-text danger" onClick={() => setConfirmingRemoval(!confirmingRemoval)} aria-label={`Retirar meta ${goal.name}`} aria-expanded={confirmingRemoval}>Retirar</button></div>
       </article>
       {confirmingRemoval && <InlineDeleteConfirmation ariaLabel={`Confirmar retiro de la meta ${goal.name}`} title="¿Retirar esta meta?" detail={goal.reservedMinor > 0 ? (goal.funding === "earmark" ? `${goal.reservedLabel} se liberará en su cuenta de origen y quedará registrado.` : `${goal.reservedLabel} volverá a sus cuentas de origen. Si este saldo antiguo no tiene origen trazable, se descartará sin inventar una devolución.`) : "La meta se retirará; su historial permanecerá trazable."} confirmLabel={goal.reservedMinor > 0 ? (goal.funding === "earmark" ? "Retirar y liberar" : "Retirar a la fuerza") : "Retirar meta"} onCancel={() => { setConfirmingRemoval(false); window.requestAnimationFrame(() => document.getElementById(`remove-goal-${goal.id}`)?.focus()); }} onConfirm={() => { const removed = store.removeGoal(goal.id, { forceUntraceable: true }); if (removed) setConfirmingRemoval(false); window.requestAnimationFrame(() => document.getElementById(removed ? "new-goal" : `remove-goal-${goal.id}`)?.focus()); }} />}
       <DetailSheet open={editingGoal} title={`Editar ${goal.name}`} onClose={() => setEditingGoal(false)}>

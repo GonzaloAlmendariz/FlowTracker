@@ -9,7 +9,8 @@
  * «Simular un gasto» responde con números, sin juicio: cabe o excede, y cuánto
  * queda por día. Los atajos son sus propios gastos frecuentes. */
 import { colorVar } from "../visual-kit/categoryVisual";
-import { useId, useMemo, useState } from "react";
+import { RollingMoney } from "./RollingMoney";
+import { useCallback, useId, useMemo, useState } from "react";
 import { formatMoney, montoSimulado, simboloDeMoneda } from "../data/money";
 import { dayMonthLabel } from "../data/format";
 import type { CycleMark, CycleMarkKind, PersonalCycleView } from "../data/personalCycle";
@@ -50,8 +51,8 @@ export function PersonalCycleTop({ view, groups = [], onRepartir, cuotas }: { vi
       <div className="house-card personal-available">
         <span className="house-eyebrow">Disponible hasta el {dayMonthLabel(view.untilDate)}</span>
         <div className="personal-available-figure">
-          <strong>{m(view.availableMinor)}</strong>
-          <span className="house-chip">{m(view.availablePerDayMinor)} por día</span>
+          <strong><RollingMoney text={m(view.availableMinor)} /></strong>
+          <span className="personal-per-day">{m(view.availablePerDayMinor)} por día</span>
         </div>
         {total > 0 && (
           <>
@@ -84,13 +85,40 @@ const niceStep = (max: number) => {
   return [1, 2, 2.5, 5, 10].map((f) => f * pow).find((step) => step >= raw) ?? raw;
 };
 
+/** La escala vertical del ciclo: el paso sale del RANGO que se dibuja (del
+ *  saldo más bajo al más alto, con el cero dentro), no sólo del máximo. Con
+ *  todo el ciclo en negativo el máximo era 0 y el paso caía a S/ 1: más de mil
+ *  rayas y rótulos apilados a la izquierda (iPhone de la pareja, 2026-12-12). */
+export function cycleChartScale(values: number[]): { step: number; top: number; bottom: number; ticks: number[] } {
+  const high = Math.max(0, ...values);
+  const low = Math.min(0, ...values);
+  const step = niceStep(Math.max(high - low, 100) / 100) * 100;
+  // Todo en negativo: el techo es el cero. Todo en cero: un paso de aire.
+  const top = high > 0 ? Math.ceil(high / step) * step : low < 0 ? 0 : step;
+  const bottom = Math.floor(low / step) * step;
+  const ticks: number[] = [];
+  for (let value = bottom; value <= top + 1; value += step) ticks.push(value);
+  return { step, top, bottom, ticks };
+}
+
 /** El ciclo entero con ejes: escala a la izquierda, fechas abajo; lo ocurrido
  *  en verde fuerte y lo que viene en suave; cada fecha un punto de su color con
  *  su monto y su nombre; «Hoy» y el saldo final marcados. */
 function CycleChart({ view }: { view: PersonalCycleView }) {
   const uid = useId().replace(/:/g, "");
   const m = (minor: number) => formatMoney(minor, view.currency);
-  const W = 320, H = 170, L = 32, TOP = 8;
+  /* El dibujo mide lo que mide su caja: con un viewBox fijo de 320 estirado al
+     100 %, los rótulos crecían a ~20 px en escritorio y bajaban a 9 px en el
+     teléfono. Ahora una unidad del dibujo es un píxel en cualquier ancho. */
+  const [boxWidth, setBoxWidth] = useState(320);
+  const measure = useCallback((node: HTMLDivElement | null) => {
+    if (!node) return;
+    const read = () => { const next = Math.round(node.clientWidth); if (next > 0) setBoxWidth(next); };
+    read();
+    if (typeof ResizeObserver === "undefined") return;
+    new ResizeObserver(read).observe(node);
+  }, []);
+  const W = Math.max(260, boxWidth - 6), H = W > 520 ? 220 : 170, L = 32, TOP = 8;
   const first = view.range.startDate;
   const last = view.range.endDate;
   const span = Math.max(1, (Date.parse(`${last}T12:00:00`) - Date.parse(`${first}T12:00:00`)) / 86_400_000);
@@ -101,9 +129,7 @@ function CycleChart({ view }: { view: PersonalCycleView }) {
   const series = [...past, ...future];
   if (series.length === 0) return null;
   const values = series.map((point) => point.balanceMinor);
-  const step = niceStep(Math.max(...values, 1) / 100) * 100;
-  const top = Math.ceil(Math.max(...values, 1) / step) * step;
-  const bottom = Math.min(0, Math.floor(Math.min(...values) / step) * step);
+  const { top, bottom, ticks } = cycleChartScale(values);
   const y = (minor: number) => TOP + (H - TOP) * (1 - (minor - bottom) / (top - bottom || 1));
   let line = "";
   series.forEach((point, index) => {
@@ -115,8 +141,6 @@ function CycleChart({ view }: { view: PersonalCycleView }) {
   const area = `${line} V${H} H${x(series[0].date).toFixed(1)} Z`;
   const todayX = x(view.today);
   const levelAt = (date: string) => series.filter((point) => point.date <= date).at(-1)?.balanceMinor ?? series[0].balanceMinor;
-  const ticks: number[] = [];
-  for (let value = bottom; value <= top + 1; value += step) ticks.push(value);
   const kLabel = (value: number) => value === 0 ? "0" : Math.abs(value) >= 100000 ? `${(value / 100000).toLocaleString("es-PE", { maximumFractionDigits: 1 })}k` : `${Math.round(value / 100)}`;
   // Fechas: el inicio, cada semana y el fin.
   const dates: string[] = [];
@@ -150,6 +174,10 @@ function CycleChart({ view }: { view: PersonalCycleView }) {
     placed.push({ cx, ly });
     return { date, cx, cy, ly, net, color: COLOR[main.kind], done: marks.every((mark) => mark.done) };
   });
+  /* El saldo final baja bajo la línea si una cifra de punto ya ocupa ese
+     renglón junto al borde derecho. */
+  const endAbove = y(lastPoint.balanceMinor) - 7;
+  const endLabelY = dots.some((dot) => dot.cx > W - 90 && Math.abs(dot.ly - endAbove) < 12) ? y(lastPoint.balanceMinor) + 16 : endAbove;
   const fromValue = view.openingMinor;
   const toValue = future.at(-1)?.balanceMinor ?? fromValue;
   const kinds = (Object.keys(GLYPH) as CycleMarkKind[]).filter((kind) => view.marks.some((mark) => mark.kind === kind));
@@ -158,7 +186,8 @@ function CycleChart({ view }: { view: PersonalCycleView }) {
     <div className="house-card personal-projection">
       <div className="house-section-head"><h2>Tu ciclo</h2><span className="house-figure">{m(fromValue)} <small>→ {m(toValue)}</small></span></div>
       <span className="house-eyebrow personal-chart-caption">Saldo en tus cuentas, día a día</span>
-      <svg viewBox={`-2 -24 ${W + 6} ${H + 46}`} className="personal-chart" role="img"
+      <div ref={measure} className="personal-chart-box">
+      <svg viewBox={`-2 -24 ${W + 6} ${H + 46}`} width={W + 6} height={H + 46} className="personal-chart" role="img"
         aria-label={`Saldo del ciclo del ${dayMonthLabel(first)} al ${dayMonthLabel(last)}. Hoy ${m(fromValue)}; al ${dayMonthLabel(future.at(-1)?.date ?? view.today)}, ${m(toValue)}. ${[...byDate].map(([date, marks]) => `${dayMonthLabel(date)}: ${marks.map((mark) => `${mark.label} ${mark.kind === "income" ? "+" : "−"}${m(mark.amountMinor)}${mark.done ? "" : " (por venir)"}`).join(", ")}`).join(". ")}.`}>
         <defs>
           <linearGradient id={`fill-${uid}`} x1="0" x2="0" y1="0" y2="1">
@@ -185,12 +214,14 @@ function CycleChart({ view }: { view: PersonalCycleView }) {
         {dots.map((dot) => (
           <g key={dot.date}>
             <circle cx={dot.cx} cy={dot.cy} r={4.5} fill={dot.done ? dot.color : "var(--color-surface-paper)"} stroke={dot.color} strokeWidth={2.2} />
-            <text x={dot.cx + 8} y={dot.ly} className={`personal-chart-drop ${dot.net > 0 ? "is-in" : ""}`.trim()}>
+            {/* Cerca del borde derecho la cifra va a la IZQUIERDA del punto:
+                a la derecha se salía del gráfico y pisaba el saldo final. */}
+            <text x={dot.cx > W - 56 ? dot.cx - 8 : dot.cx + 8} y={dot.ly} textAnchor={dot.cx > W - 56 ? "end" : "start"} className={`personal-chart-drop ${dot.net > 0 ? "is-in" : ""}`.trim()}>
               {dot.net > 0 ? "+" : "−"}{Math.round(Math.abs(dot.net) / 100).toLocaleString("es-PE")}
             </text>
           </g>
         ))}
-        <text x={W} y={y(lastPoint.balanceMinor) - 7} textAnchor="end" className="personal-chart-end">{Math.round(lastPoint.balanceMinor / 100).toLocaleString("es-PE")}</text>
+        <text x={W} y={endLabelY} textAnchor="end" className="personal-chart-end">{Math.round(lastPoint.balanceMinor / 100).toLocaleString("es-PE")}</text>
         {dates.map((date, index) => (
           <g key={date}>
             <line x1={x(date)} x2={x(date)} y1={H} y2={H + 4} className="personal-chart-tick" />
@@ -200,6 +231,7 @@ function CycleChart({ view }: { view: PersonalCycleView }) {
           </g>
         ))}
       </svg>
+      </div>
       <span className="house-legend">
         {kinds.map((kind) => <span key={kind}><i className="is-dot" style={{ background: COLOR[kind] }} />{KIND_NAME[kind]}</span>)}
         <span><i className="is-dot is-ring" />Por venir</span>
@@ -283,15 +315,24 @@ function SimulateSpend({ view, groups, cuotas }: { view: PersonalCycleView; grou
    cuotas con la TEA de la tarjeta elegida: cuota, intereses y qué parte de lo
    libre de tu ciclo se come cada mes. Números, no consejo (ADR-0004). */
 function CuotaCompare({ amountMinor, context, currency }: { amountMinor: number; context: CuotaContext; currency: string }) {
-  const [cardId, setCardId] = useState(() => (context.cards.find((card) => card.teaPercent != null) ?? context.cards[0]).id);
+  const [cardId, setCardId] = useState(() => context.cards[0].id);
+  /* Gonzalo, 2026-12-12: «yo siempre las pago en cuotas sin intereses». Por
+     eso arranca sin intereses; con la TEA de la tarjeta es la otra lectura. */
+  const [withInterest, setWithInterest] = useState(false);
   const card = context.cards.find((candidate) => candidate.id === cardId) ?? context.cards[0];
   const m = (minor: number) => formatMoney(minor, currency);
-  const options = cuotaOptions(amountMinor, card.teaPercent, context.freeMonthlyMinor);
+  const tea = withInterest ? card.teaPercent : undefined;
+  const options = cuotaOptions(amountMinor, tea, context.freeMonthlyMinor);
   const pctText = (share?: number) => (share == null ? "—" : `${Math.round(share * 100)} %`);
+  const showFree = context.freeMonthlyMinor != null && context.freeMonthlyMinor > 0;
   return (
     <div className="personal-simulate-groups cuota-compare">
       <span className="house-eyebrow">¿Y si lo pagas en cuotas?</span>
-      {context.cards.length > 1 && (
+      <span className="house-seg" role="group" aria-label="Cuotas">
+        <button type="button" aria-pressed={!withInterest} onClick={() => setWithInterest(false)}>Sin intereses</button>
+        <button type="button" aria-pressed={withInterest} onClick={() => setWithInterest(true)}>Con la TEA</button>
+      </span>
+      {withInterest && context.cards.length > 1 && (
         <div className="personal-simulate-chips" role="radiogroup" aria-label="Tarjeta">
           {context.cards.map((candidate) => (
             <button key={candidate.id} type="button" role="radio" aria-checked={candidate.id === card.id}
@@ -301,24 +342,26 @@ function CuotaCompare({ amountMinor, context, currency }: { amountMinor: number;
         </div>
       )}
       <table className="cuota-table">
-        <caption className="sr-only">{`${m(amountMinor)} en cuotas con ${card.name}`}</caption>
-        <thead><tr><th scope="col">Cuotas</th><th scope="col">Al mes</th><th scope="col">Intereses</th>{context.freeMonthlyMinor != null && context.freeMonthlyMinor > 0 && <th scope="col">De tu libre</th>}</tr></thead>
+        <caption className="sr-only">{`${m(amountMinor)} en cuotas ${withInterest ? `con ${card.name}` : "sin intereses"}`}</caption>
+        <thead><tr><th scope="col">Cuotas</th><th scope="col">Al mes</th>{withInterest && <th scope="col">Intereses</th>}{showFree && <th scope="col">De tu libre</th>}</tr></thead>
         <tbody>
           {options.map((option) => (
             <tr key={option.count}>
               <th scope="row">{option.count === 1 ? "Contado" : `${option.count}×`}</th>
               <td>{m(option.monthlyMinor)}</td>
-              <td>{option.interestMinor > 0 ? `+${m(option.interestMinor)}` : "—"}</td>
-              {context.freeMonthlyMinor != null && context.freeMonthlyMinor > 0 && <td>{pctText(option.shareOfFree)}</td>}
+              {withInterest && <td>{option.interestMinor > 0 ? `+${m(option.interestMinor)}` : "—"}</td>}
+              {showFree && <td>{pctText(option.shareOfFree)}</td>}
             </tr>
           ))}
         </tbody>
       </table>
       <small className="field-hint">
-        {card.teaPercent != null
-          ? `Con la TEA de ${card.name} (${card.teaPercent} %), sin seguros ni comisiones. Contado: lo pagas entero en el estado de cuenta.`
-          : `${card.name} no tiene TEA anotada: las cuotas salen sin intereses. Anótala en Tarjetas para ver el costo real.`}
-        {context.freeMonthlyMinor != null && context.freeMonthlyMinor > 0 ? ` «De tu libre» compara la cuota con los ${m(context.freeMonthlyMinor)} que te quedan libres en el ciclo de tu sueldo.` : ""}
+        {!withInterest
+          ? "Cuotas sin intereses: pagas lo mismo, repartido. Lo que cambia es cuánto de cada mes queda comprometido."
+          : card.teaPercent != null
+            ? `Con la TEA de ${card.name} (${card.teaPercent} %), sin seguros ni comisiones.`
+            : `${card.name} no tiene TEA anotada: anótala en Tarjetas para ver el costo con intereses.`}
+        {showFree ? ` «De tu libre» compara la cuota con los ${m(context.freeMonthlyMinor as number)} que te quedan libres en el ciclo de tu sueldo.` : ""}
       </small>
     </div>
   );

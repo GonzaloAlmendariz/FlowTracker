@@ -1,3 +1,7 @@
+import { lazy, Suspense } from "react";
+import { useMaterial } from "../lib/material";
+
+const ToastVidrio = lazy(() => import("./ToastVidrio"));
 import type { ComponentType, ReactNode } from "react";
 import { IconClose, IconConfirmed, IconRecurring } from "../visual-kit/icons";
 
@@ -32,7 +36,16 @@ export interface ToastNoticeProps {
 }
 
 /** Global, dismissible feedback with one semantic tone and optional recovery. */
-export function ToastNotice({ message, onDismiss, action, tone = "success", className = "" }: ToastNoticeProps) {
+export function ToastNotice(props: ToastNoticeProps) {
+  /* Con «motor», el aviso de vidrio de la librería (ToastVidrio). El aviso
+     de muestra del laboratorio (className) se queda como está. */
+  const material = useMaterial();
+  if (material === "motor" && !props.className) return <Suspense fallback={null}><ToastVidrio message={props.message} tone={props.tone} action={props.action} onDismiss={props.onDismiss} /></Suspense>;
+  if (!props.message) return null;
+  return <ToastNoticePlain {...props} />;
+}
+
+function ToastNoticePlain({ message, onDismiss, action, tone = "success", className = "" }: ToastNoticeProps) {
   /* «info» es un aviso, no un logro: el ✓ verde de «listo» decía que algo
      había salido bien cuando lo que dice es «Luz vence mañana». */
   const Icon = tone === "error" ? IconClose : tone === "info" ? IconRecurring : IconConfirmed;

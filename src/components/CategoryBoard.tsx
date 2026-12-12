@@ -4,7 +4,9 @@
  * con sus categorías como fichas. Tocar un grupo o una ficha abre su propia
  * hoja para renombrar, cambiar el emoji, mover de grupo o retirar. El grupo
  * «Casa» (lo que pones para la casa) se ve aparte: no entra al reparto. */
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { IconAdd } from "../visual-kit/icons";
 import type { ProfileDocument } from "../data/model";
 import { store } from "../state/useStore";
 import { colorVar } from "../visual-kit/categoryVisual";
@@ -14,6 +16,10 @@ import { Select } from "./Select";
 import { FieldError } from "./FormFeedback";
 import { InlineDeleteConfirmation } from "./InlineDeleteConfirmation";
 import { HOUSE_GROUP_ID } from "../data/groupPlan";
+import { addMonths, financialMonthKeyOf, todayISO } from "../data/dates";
+import { monthLabelShort } from "../data/format";
+import { formatMoney } from "../data/money";
+import { displayTransactions } from "../state/display";
 
 const live = <T extends { deletedAt?: number; archived?: boolean }>(item: T) => item.deletedAt == null && !item.archived;
 
@@ -21,34 +27,133 @@ type Sheet =
   | { kind: "group"; id?: string }
   | { kind: "category"; id?: string; groupId: string };
 
-export function CategoryBoard({ doc }: { doc: ProfileDocument }) {
+/* Arrastrar para ordenar y para mover entre grupos (microinteracciones P1,
+ * aprobada 2026-12-12). Con ratón empieza al moverse 5 px con el botón
+ * apretado; con el dedo, al mantener presionado 300 ms (antes de eso la
+ * página se desplaza como siempre). La ficha se levanta, una marca dice dónde
+ * caerá y al soltar se guarda en un solo paso, con su Deshacer. Mover de
+ * grupo sin arrastrar sigue en la hoja de la categoría («Grupo»). */
+type Arrastre = { id: string; label: string; x: number; y: number; dx: number; dy: number; w: number; h: number; over: { groupId: string; index: number } | null };
+
+function useArrastre(onDrop: (id: string, groupId: string, index: number) => void) {
+  const [drag, setDrag] = useState<Arrastre | null>(null);
+  const moved = useRef(false);
+  const start = (event: React.PointerEvent<HTMLElement>, id: string) => {
+    if (event.button !== 0) return;
+    const chip = event.currentTarget;
+    const rect = chip.getBoundingClientRect();
+    const origin = { x: event.clientX, y: event.clientY };
+    const touch = event.pointerType !== "mouse";
+    let active = false;
+    let current: Arrastre | null = null;
+    let timer = 0;
+    const where = (x: number, y: number): Arrastre["over"] => {
+      const group = document.elementsFromPoint(x, y).map((el) => (el as HTMLElement).closest<HTMLElement>("[data-drop-group]")).find(Boolean);
+      if (!group) return null;
+      const chips = [...group.querySelectorAll<HTMLElement>("[data-cat]")].filter((el) => el.dataset.cat !== id);
+      let index = chips.length;
+      for (let i = 0; i < chips.length; i++) {
+        const r = chips[i]!.getBoundingClientRect();
+        const sameRow = y >= r.top - 6 && y <= r.bottom + 6;
+        if ((sameRow && x < r.left + r.width / 2) || y < r.top - 6) { index = i; break; }
+      }
+      return { groupId: group.dataset.dropGroup!, index };
+    };
+    const begin = (x: number, y: number) => {
+      active = true;
+      moved.current = true;
+      chip.setPointerCapture?.(event.pointerId);
+      current = { id, label: chip.textContent ?? "", x, y, dx: origin.x - rect.left, dy: origin.y - rect.top, w: rect.width, h: rect.height, over: where(x, y) };
+      setDrag(current);
+    };
+    const blockScroll = (e: TouchEvent) => { if (active) e.preventDefault(); };
+    const move = (e: PointerEvent) => {
+      const far = Math.hypot(e.clientX - origin.x, e.clientY - origin.y);
+      if (!active) {
+        if (touch) { if (far > 8) cleanup(); return; }
+        if (far > 5) begin(e.clientX, e.clientY);
+        return;
+      }
+      current = { ...current!, x: e.clientX, y: e.clientY, over: where(e.clientX, e.clientY) };
+      setDrag(current);
+    };
+    const up = () => {
+      if (active && current?.over) onDrop(id, current.over.groupId, current.over.index);
+      cleanup();
+    };
+    const cleanup = () => {
+      window.clearTimeout(timer);
+      document.removeEventListener("pointermove", move);
+      document.removeEventListener("pointerup", up);
+      document.removeEventListener("pointercancel", cleanup);
+      document.removeEventListener("touchmove", blockScroll);
+      setDrag(null);
+      /* El clic que llega justo después de soltar no abre la hoja. */
+      window.setTimeout(() => { moved.current = false; }, 0);
+    };
+    document.addEventListener("pointermove", move);
+    document.addEventListener("pointerup", up);
+    document.addEventListener("pointercancel", cleanup);
+    document.addEventListener("touchmove", blockScroll, { passive: false });
+    if (touch) timer = window.setTimeout(() => begin(origin.x, origin.y), 300);
+  };
+  return { drag, start, wasDrag: () => moved.current };
+}
+
+export function CategoryBoard({ doc, onNotify, currency = "PEN" }: { doc: ProfileDocument; onNotify?: (message: string, undo?: boolean) => void; currency?: string }) {
   const [sheet, setSheet] = useState<Sheet | null>(null);
   // Casa al final: no entra al reparto.
   const groups = doc.categoryGroups.filter(live).sort((a, b) => Number(a.id === HOUSE_GROUP_ID) - Number(b.id === HOUSE_GROUP_ID) || (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
   const categories = doc.categories.filter(live).sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
   const known = new Set(groups.map((group) => group.id));
   const orphans = categories.filter((category) => !category.groupId || !known.has(category.groupId));
+  const { drag, start, wasDrag } = useArrastre((id, groupId, index) => {
+    const ids = categories.filter((category) => category.groupId === groupId && category.id !== id).map((category) => category.id);
+    ids.splice(index, 0, id);
+    const moving = categories.find((category) => category.id === id);
+    const before = categories.filter((category) => category.groupId === groupId).map((category) => category.id).join();
+    if (moving?.groupId === groupId && before === ids.join()) return;
+    if (store.reorderCategories(groupId, ids)) {
+      const group = groups.find((candidate) => candidate.id === groupId);
+      onNotify?.(moving?.groupId === groupId ? `${moving?.name ?? "Categoría"}: nuevo orden.` : `${moving?.name ?? "Categoría"} pasó a ${group?.name ?? "otro grupo"}.`, true);
+    }
+  });
 
   return (
-    <div className="category-board">
+    <div className={`category-board${drag ? " is-dragging" : ""}`}>
       {groups.map((group) => {
         const members = categories.filter((category) => category.groupId === group.id);
         const house = group.id === HOUSE_GROUP_ID;
+        const marker = drag?.over?.groupId === group.id ? drag.over.index : -1;
+        const visibles = members.filter((category) => category.id !== drag?.id);
         return (
-          <section key={group.id} className={`house-card category-board-group ${house ? "is-house" : ""}`.trim()}>
-            <button type="button" className="category-board-head" onClick={() => setSheet({ kind: "group", id: group.id })} aria-haspopup="dialog">
-              <span className="house-glyph" style={{ background: `color-mix(in srgb, ${colorVar(group.colorRole as never)} 22%, var(--color-surface-paper))` }} aria-hidden="true">{group.emoji ?? "•"}</span>
-              <span className="category-board-name"><b>{group.name}</b><small>{house ? "Lo que pones para la casa · fuera del reparto" : `${members.length} ${members.length === 1 ? "categoría" : "categorías"}`}</small></span>
-              <span className="category-board-edit" aria-hidden="true">Editar</span>
-            </button>
+          <section key={group.id} className={`house-card category-board-group ${house ? "is-house" : ""} ${marker >= 0 ? "is-drop" : ""}`.replace(/\s+/g, " ").trim()} data-drop-group={house ? undefined : group.id}>
+            <div className="category-board-top">
+              <button type="button" className="category-board-head" onClick={() => setSheet({ kind: "group", id: group.id })} aria-haspopup="dialog" aria-label={`Editar el grupo ${group.name}`}>
+                <span className="house-glyph" style={{ background: `color-mix(in srgb, ${colorVar(group.colorRole as never)} 22%, var(--color-surface-paper))` }} aria-hidden="true">{group.emoji ?? "•"}</span>
+                <span className="category-board-name"><b>{group.name}</b><small>{house ? "Lo que pones para la casa · fuera del reparto" : `${members.length} ${members.length === 1 ? "categoría" : "categorías"}`}</small></span>
+              </button>
+              {!house && <button type="button" className="category-board-add" onClick={() => setSheet({ kind: "category", groupId: group.id })} aria-haspopup="dialog" aria-label={`Nueva categoría en ${group.name}`}><IconAdd size={16} aria-hidden="true" /></button>}
+            </div>
             {!house && (
               <div className="category-board-chips">
-                {members.map((category) => (
-                  <button key={category.id} type="button" className="house-chip is-pick" onClick={() => setSheet({ kind: "category", id: category.id, groupId: group.id })} aria-haspopup="dialog">
-                    {category.emoji ? `${category.emoji} ` : ""}{category.name}
-                  </button>
-                ))}
-                <button type="button" className="house-chip is-add" onClick={() => setSheet({ kind: "category", groupId: group.id })} aria-haspopup="dialog">+ Categoría</button>
+                {members.map((category) => {
+                  const index = visibles.indexOf(category);
+                  return (
+                    <Fragment key={category.id}>
+                      {marker >= 0 && index === marker && <span className="category-drop-mark" aria-hidden="true" />}
+                      <button type="button" data-cat={category.id} className={`house-chip is-pick${drag?.id === category.id ? " is-lifted-source" : ""}`}
+                        onPointerDown={(event) => start(event, category.id)}
+                        onClick={() => { if (!wasDrag()) setSheet({ kind: "category", id: category.id, groupId: group.id }); }}
+                        onContextMenu={(event) => event.preventDefault()}
+                        aria-haspopup="dialog">
+                        {category.emoji ? `${category.emoji} ` : ""}{category.name}
+                      </button>
+                    </Fragment>
+                  );
+                })}
+                {marker >= 0 && marker >= visibles.length && <span className="category-drop-mark" aria-hidden="true" />}
+                {members.length === 0 && marker < 0 && <span className="category-board-empty">Sin categorías. Toca + o arrastra una aquí.</span>}
               </div>
             )}
           </section>
@@ -56,19 +161,27 @@ export function CategoryBoard({ doc }: { doc: ProfileDocument }) {
       })}
       {orphans.length > 0 && (
         <section className="house-card category-board-group">
-          <div className="category-board-head is-static"><span className="house-glyph" aria-hidden="true">•</span><span className="category-board-name"><b>Sin grupo</b><small>Tócalas para ponerlas en un grupo</small></span></div>
+          <div className="category-board-head is-static"><span className="house-glyph" aria-hidden="true">•</span><span className="category-board-name"><b>Sin grupo</b><small>Tócalas o arrástralas a un grupo</small></span></div>
           <div className="category-board-chips">
             {orphans.map((category) => (
-              <button key={category.id} type="button" className="house-chip is-pick" onClick={() => setSheet({ kind: "category", id: category.id, groupId: "" })} aria-haspopup="dialog">{category.name}</button>
+              <button key={category.id} type="button" data-cat={category.id} className={`house-chip is-pick${drag?.id === category.id ? " is-lifted-source" : ""}`}
+                onPointerDown={(event) => start(event, category.id)}
+                onClick={() => { if (!wasDrag()) setSheet({ kind: "category", id: category.id, groupId: "" }); }}
+                aria-haspopup="dialog">{category.name}</button>
             ))}
           </div>
         </section>
       )}
       <div className="house-budget-tools"><button type="button" className="pill-button" onClick={() => setSheet({ kind: "group" })} aria-haspopup="dialog">+ Nuevo grupo</button></div>
+      {drag && createPortal(
+        <span className="house-chip is-pick category-drag-ghost" aria-hidden="true"
+          style={{ left: drag.x - drag.dx, top: drag.y - drag.dy, width: drag.w, height: drag.h }}>{drag.label}</span>,
+        document.body
+      )}
 
       <DetailSheet open={Boolean(sheet)} title={sheetTitle(doc, sheet)} onClose={() => setSheet(null)}>
         {sheet?.kind === "group" && <GroupForm doc={doc} id={sheet.id} onDone={() => setSheet(null)} />}
-        {sheet?.kind === "category" && <CategoryForm doc={doc} id={sheet.id} groupId={sheet.groupId} onDone={() => setSheet(null)} />}
+        {sheet?.kind === "category" && <CategoryForm doc={doc} id={sheet.id} groupId={sheet.groupId} onDone={() => setSheet(null)} onNotify={onNotify} currency={currency} />}
       </DetailSheet>
     </div>
   );
@@ -118,19 +231,29 @@ function GroupForm({ doc, id, onDone }: { doc: ProfileDocument; id?: string; onD
   );
 }
 
-function CategoryForm({ doc, id, groupId, onDone }: { doc: ProfileDocument; id?: string; groupId: string; onDone: () => void }) {
+function CategoryForm({ doc, id, groupId, onDone, onNotify, currency }: { doc: ProfileDocument; id?: string; groupId: string; onDone: () => void; onNotify?: (message: string, undo?: boolean) => void; currency: string }) {
   const category = id ? doc.categories.find((candidate) => candidate.id === id) : undefined;
   const [name, setName] = useState(category?.name ?? "");
   const [emoji, setEmoji] = useState(category?.emoji ?? "");
   const [group, setGroup] = useState(category?.groupId ?? groupId);
   const [error, setError] = useState<string>();
   const [confirming, setConfirming] = useState(false);
+  const [mergeInto, setMergeInto] = useState("");
   const form = useRef<HTMLFormElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const input = useRef<HTMLInputElement>(null);
   // El foco vuelve al campo cuando el error YA se dibujó (aria-invalid puesto).
   useEffect(() => { if (error) input.current?.focus(); }, [error]);
   const groups = doc.categoryGroups.filter(live).filter((candidate) => candidate.id !== HOUSE_GROUP_ID);
+  const others = doc.categories.filter(live).filter((candidate) => candidate.id !== id).sort((a, b) => a.name.localeCompare(b.name, "es"));
+  const target = others.find((candidate) => candidate.id === mergeInto);
+  const merge = () => {
+    if (!id || !target) return;
+    const result = store.mergeCategory(id, target.id);
+    if (!result) { setError(store.getSnapshot().notice?.message ?? "No se pudo fusionar."); return; }
+    onNotify?.(`${category?.name ?? "La categoría"} se fusionó con ${target.name}: ${result.moved} ${result.moved === 1 ? "movimiento pasó" : "movimientos pasaron"}.`, true);
+    onDone();
+  };
   // Cuántas veces se usó: antes de renombrarla o retirarla, se sabe qué toca.
   const uses = id ? doc.movements.filter((movement) => movement.deletedAt == null && "categoryId" in movement && movement.categoryId === id).length : 0;
   const save = (event: React.FormEvent) => {
@@ -143,6 +266,7 @@ function CategoryForm({ doc, id, groupId, onDone }: { doc: ProfileDocument; id?:
   return (
     <form ref={form} className="panel-form house-detail" onSubmit={save} noValidate>
       {id && <p className="category-usage">{uses === 0 ? "Sin movimientos" : `${uses} ${uses === 1 ? "movimiento" : "movimientos"}`}</p>}
+      {id && uses > 0 && <CategoryHistory doc={doc} categoryId={id} currency={currency} />}
       <label className={`field ${error ? "is-error" : ""}`}><span>Nombre</span>
         <input ref={input} autoFocus value={name} onChange={(event) => { setName(event.target.value); setError(undefined); }} placeholder="Ej. Comer fuera"
           aria-invalid={Boolean(error)} aria-describedby={error ? "category-name-error" : undefined} />
@@ -153,12 +277,58 @@ function CategoryForm({ doc, id, groupId, onDone }: { doc: ProfileDocument; id?:
         <Select value={group} onChange={setGroup} ariaLabel="Grupo de la categoría" options={groups.map((candidate) => ({ value: candidate.id, label: `${candidate.emoji ? `${candidate.emoji} ` : ""}${candidate.name}` }))} />
       </div>
       <button className="button-primary" type="submit">Guardar</button>
-      {id && (confirming
+      {/* Fase 7: con movimientos ya no se queda trabada: se fusiona con otra y
+          todo lo suyo (gastos, repartos, fijos, reglas, presupuesto) pasa allá. */}
+      {id && uses > 0 && (
+        <div className="category-merge">
+          <div className="field"><span>Fusionar con otra categoría</span>
+            <Select value={mergeInto} onChange={setMergeInto} ariaLabel="Categoría que recibe sus movimientos" placeholder="Elige a cuál pasan…"
+              options={others.map((candidate) => ({ value: candidate.id, label: candidate.name, emoji: candidate.emoji }))} />
+          </div>
+          {target && <button type="button" className="button-secondary" onClick={merge}>Pasar {uses === 1 ? "su movimiento" : `sus ${uses} movimientos`} a {target.name} y retirarla</button>}
+          <p className="detail-note">También pasan sus fijos, sus reglas automáticas y su presupuesto. Se puede deshacer.</p>
+        </div>
+      )}
+      {id && uses === 0 && (confirming
         ? <InlineDeleteConfirmation ariaLabel={`Confirmar retiro de la categoría ${category?.name ?? ""}`} title="¿Retirar la categoría?" detail="Deja de aparecer en tu plan y al registrar."
             confirmLabel="Retirar" onCancel={() => { setConfirming(false); window.requestAnimationFrame(() => trigger.current?.focus()); }} onConfirm={() => { if (store.removeCategory(id)) onDone(); }} />
-        : <button ref={trigger} type="button" className="button-secondary" disabled={uses > 0} onClick={() => setConfirming(true)}>
-            {uses > 0 ? `Para retirarla, cambia la categoría de sus ${uses} ${uses === 1 ? "movimiento" : "movimientos"}` : "Retirar la categoría"}
-          </button>)}
+        : <button ref={trigger} type="button" className="button-secondary" onClick={() => setConfirming(true)}>Retirar la categoría</button>)}
     </form>
+  );
+}
+
+/* Fase 7: los últimos 12 ciclos de una categoría, en una lista con su barra.
+ * Cuenta la parte que le toca de un gasto repartido y resta las devoluciones. */
+function CategoryHistory({ doc, categoryId, currency }: { doc: ProfileDocument; categoryId: string; currency: string }) {
+  const startDay = doc.preferences.startDayOfMonth ?? 1;
+  const current = financialMonthKeyOf(todayISO(), startDay);
+  const months = Array.from({ length: 12 }, (_, i) => addMonths(`${current}-01`, i - 11).slice(0, 7));
+  const byMonth = new Map(months.map((key) => [key, 0]));
+  for (const t of displayTransactions(doc)) {
+    if (t.type !== "expense" || t.currency !== currency) continue;
+    const part = t.splits?.length
+      ? t.splits.filter((x) => x.categoryId === categoryId).reduce((sum, x) => sum + x.amountMinor, 0)
+      : t.categoryId === categoryId ? Math.round(t.amount * 100) : 0;
+    if (!part) continue;
+    const key = financialMonthKeyOf(t.date, startDay);
+    if (byMonth.has(key)) byMonth.set(key, byMonth.get(key)! + (t.refund ? -part : part));
+  }
+  const values = months.map((key) => ({ key, minor: byMonth.get(key) ?? 0 }));
+  const max = Math.max(1, ...values.map((v) => v.minor));
+  const active = values.filter((v) => v.minor > 0);
+  const average = active.length ? Math.round(active.reduce((sum, v) => sum + v.minor, 0) / active.length) : 0;
+  return (
+    <section className="category-history" aria-label="Últimos 12 ciclos">
+      <p className="category-history-head"><b>Últimos 12 ciclos</b><small>promedio {formatMoney(average, currency)} en los meses con gasto</small></p>
+      <ol>
+        {values.map((v) => (
+          <li key={v.key} className={v.key === current ? "is-current" : undefined}>
+            <span>{monthLabelShort(v.key)}</span>
+            <i aria-hidden="true"><em style={{ width: `${Math.max(0, (v.minor / max) * 100)}%` }} /></i>
+            <b>{v.minor ? formatMoney(v.minor, currency) : "—"}</b>
+          </li>
+        ))}
+      </ol>
+    </section>
   );
 }

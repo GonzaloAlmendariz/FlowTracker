@@ -1,7 +1,7 @@
 {
   "name": "flowtracker",
   "productName": "FlowTracker",
-  "version": "2.18.1",
+  "version": "3.1.0",
   "private": true,
   "type": "module",
   "main": "electron/main.cjs",
@@ -43,11 +43,18 @@
     "qa:hogar": "node scripts/household-qa.mjs",
     "qa:ciclo": "node scripts/household-cycle-qa.mjs",
     "qa:behavior": "node scripts/behavior-smoke.mjs",
+    "qa:vidrio": "node scripts/vidrio-auditoria.mjs",
+    "qa:vidrio-capturas": "node scripts/vidrio-capturas.mjs",
+    "qa:vidrio-animaciones": "node scripts/vidrio-animaciones.mjs",
+    "qa:censo": "node scripts/censo.mjs",
+    "build:vista-previa": "node scripts/vista-previa.mjs",
     "qa:deep": "node scripts/deep-functional-audit.mjs",
     "qa:kit": "node scripts/visual-kit-qa.mjs",
     "qa:cloudflare-local": "npm run build && node scripts/cloudflare-local-e2e.mjs",
     "qa:cloudflare-remote": "node scripts/cloudflare-remote-e2e.mjs",
-    "qa:electron-sync": "node scripts/electron-personal-sync-e2e.mjs"
+    "qa:electron-sync": "node scripts/electron-personal-sync-e2e.mjs",
+    "qa:escritorio": "node scripts/escritorio.mjs",
+    "qa:sin-franjas": "node scripts/sin-franjas.mjs"
   },
   "config": {
     "forge": "./forge.config.cjs"
@@ -55,6 +62,8 @@
   "dependencies": {
     "@radix-ui/react-popover": "^1.1.19",
     "@radix-ui/react-select": "^2.3.3",
+    "@ui-sdk/core": "0.1.0-beta.13",
+    "@ui-sdk/react": "0.1.0-beta.13",
     "cmdk": "^1.1.1",
     "dexie": "^4.4.4",
     "lucide-react": "^1.24.0",
@@ -71,11 +80,13 @@
     "@electron-forge/plugin-fuses": "7.11.2",
     "@electron/fuses": "1.8.0",
     "@playwright/test": "^1.61.1",
+    "@tailwindcss/vite": "4.3.3",
     "@types/qrcode": "^1.5.6",
     "@types/react": "^19.2.17",
     "@types/react-dom": "^19.2.3",
     "@vitejs/plugin-react": "^6.0.3",
     "electron": "43.1.1",
+    "tailwindcss": "4.3.3",
     "typescript": "^7.0.2",
     "vite": "^8.1.4",
     "vitest": "^4.1.10"

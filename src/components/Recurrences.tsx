@@ -9,7 +9,7 @@ import { store } from "../state/useStore";
 import { factOr, formatMoney, parseMoneyToMinor, simboloDeMoneda } from "../data/money";
 import { todayISO } from "../data/dates";
 import { recurringOccurrenceDates } from "../data/recurrenceSchedule";
-import { monedaParaRegla, recurringMonthlySummary, recurringRuleCurrency, upcomingDues } from "../data/selectors";
+import { monedaParaRegla, ruleNextStatus, recurringMonthlySummary, recurringRuleCurrency, upcomingDues } from "../data/selectors";
 import { accountViews } from "../state/views";
 import type { Cadence, ProfileDocument, RecurringRule, RecurringType } from "../data/model";
 import { IconAdd, IconDelete } from "../visual-kit/icons";
@@ -44,7 +44,86 @@ const nextOccurrence = (rule: RecurringRule, today: string): string | undefined 
   return recurringOccurrenceDates(rule, horizon).find((date) => date >= today);
 };
 
-export function RecurrencesView({ doc, type }: { doc: ProfileDocument; type: RecurringType }) {
+/* Lo que vence y pide confirmación: «Registrar este gasto» u «Omitir esta
+ * fecha»; «Llegó» para un ingreso. Vive en Plan › Fijos y, sólo lo atrasado o
+ * de hoy, en Inicio › Por resolver. Al registrar avisa con «Deshacer» en vez
+ * de cambiar en silencio (investigación de microinteracciones). */
+export function DuesBlock({ doc, type, daysAhead = 7, onlyDue = false, onNotify, title, limit, compact = onlyDue }: {
+  doc: ProfileDocument;
+  type: RecurringType;
+  daysAhead?: number;
+  /** Sólo lo atrasado o de hoy. */
+  onlyDue?: boolean;
+  onNotify?: (message: string) => void;
+  title?: string;
+  /** Cuántas filas mostrar; el resto se anuncia y vive en Plan › Fijos. */
+  limit?: number;
+  /** Una fila por fecha con rótulos cortos («Registrar», «Omitir»). */
+  compact?: boolean;
+}) {
+  const today = todayISO();
+  const rules = doc.recurringRules.filter(live).filter((rule) => rule.type === type);
+  const dues = upcomingDues(doc, today, daysAhead, 3, type)
+    .filter((due) => rules.some((rule) => rule.id === due.ruleId))
+    .filter((due) => !onlyDue || due.overdue || due.daysAway <= 0);
+  return (
+    <UpcomingDues
+      ariaLabel={type === "income" ? "Tus cobros" : "Tus pagos"}
+      title={title}
+      compactSkip={compact}
+      postLabel={type === "income" ? "Llegó" : compact ? "Registrar" : "Registrar este gasto"}
+      footnote={limit != null && dues.length > limit ? `Y ${dues.length - limit} más en Plan › Fijos.` : onlyDue ? "" : remindersEnabled()
+        ? "Además del aviso al abrir la app, este aparato te avisa con la app cerrada."
+        : "Esto aparece cuando abres FlowTracker. Para que te avise con la app cerrada, enciende los avisos en Ajustes › Apariencia › Avisos."}
+      onPost={(ruleId, amount) => {
+        const due = dues.find((candidate) => candidate.ruleId === ruleId);
+        if (!due) return "Ese vencimiento ya no está en la lista.";
+        const rule = rules.find((candidate) => candidate.id === ruleId);
+        const minor = parseMoneyToMinor(amount, (rule && ruleCurrency(doc, rule)) ?? "PEN");
+        if (!minor || minor <= 0) return "Escribe un monto mayor que cero.";
+        if (store.postRecurrence({ ruleId, date: due.dueOn, amountMinor: minor })) {
+          onNotify?.(type === "income" ? `${due.label}: cobro registrado.` : `${due.label}: gasto registrado.`);
+          return undefined;
+        }
+        return store.getSnapshot().notice?.message ?? (type === "income" ? "No se pudo registrar el cobro." : "No se pudo registrar el gasto.");
+      }}
+      onSkip={(ruleId) => {
+        const due = dues.find((candidate) => candidate.ruleId === ruleId);
+        if (!due) return "Ese vencimiento ya no está en la lista.";
+        if (store.skipRecurrence({ ruleId, date: due.dueOn })) {
+          onNotify?.(`${due.label}: fecha omitida.`);
+          return undefined;
+        }
+        return store.getSnapshot().notice?.message ?? "No se pudo omitir esa fecha.";
+      }}
+      rows={dues.slice(0, limit ?? dues.length).map((due) => {
+        const rule = rules.find((candidate) => candidate.id === due.ruleId);
+        const currency = (rule && ruleCurrency(doc, rule)) ?? "PEN";
+        return {
+          id: due.ruleId,
+          label: due.label,
+          amountLabel: formatMoney(due.amountMinor, currency),
+          amountDraft: (due.amountMinor / 100).toFixed(2),
+          postable: type === "income" ? Boolean(rule?.accountId && rule?.sourceId) : Boolean(rule?.categoryId && rule?.paymentMethod),
+          /* En la bandeja de Inicio (compacta) el motivo va corto: el título
+             del grupo ya dice que está por confirmar. */
+          whenLabel: compact && due.overdue
+            ? `${type === "income" ? "debía llegar" : "venció"} el ${dayMonth(due.dueOn)}${due.missedCount > 1 ? ` · ${due.missedCount} fechas` : ""}`
+            : type === "income"
+            ? due.overdue
+              ? `debía llegar el ${dayMonth(due.dueOn)} y no hay cobro registrado${due.missedCount > 1 ? ` · ${due.missedCount} fechas sin confirmar` : ""}`
+              : due.daysAway === 0 ? "llega hoy" : due.daysAway === 1 ? "llega mañana" : `llega en ${due.daysAway} días · ${dayMonth(due.dueOn)}`
+            : due.overdue
+              ? `atrasado: venció el ${dayMonth(due.dueOn)} y no hay nada registrado${due.missedCount > 1 ? ` · ${due.missedCount} fechas sin confirmar` : ""}`
+              : due.daysAway === 0 ? "vence hoy" : due.daysAway === 1 ? "vence mañana" : `vence en ${due.daysAway} días · ${dayMonth(due.dueOn)}`,
+          overdue: due.overdue
+        };
+      })}
+    />
+  );
+}
+
+export function RecurrencesView({ doc, type, onNotify }: { doc: ProfileDocument; type: RecurringType; onNotify?: (message: string) => void }) {
   const today = todayISO();
   const rules = doc.recurringRules.filter(live).filter((rule) => rule.type === type);
   const [adding, setAdding] = useState(false);
@@ -62,8 +141,6 @@ export function RecurrencesView({ doc, type }: { doc: ProfileDocument; type: Rec
    * proposal the house already had: a rule states the expectation, and closing it
    * is an act somebody takes. Ingresos asks too: «¿llegó el sueldo?» is what lets
    * the projection stop counting a salary that already came in. */
-  const dues = upcomingDues(doc, today, 7, 3, type).filter((due) => rules.some((rule) => rule.id === due.ruleId));
-
   return (
     <div className="domain-view" id={panelId} role="tabpanel" aria-label={type === "income" ? "Ingresos fijos" : "Gastos fijos"}>
       <div className="domain-kpis">
@@ -71,61 +148,20 @@ export function RecurrencesView({ doc, type }: { doc: ProfileDocument; type: Rec
           label={type === "income" ? "Ingresos fijos al mes" : "Gastos fijos al mes"}
           value={factOr(rules.length > 0, formatMoney(monthlyTotal, summaryCurrency))}
           detail={!rules.length ? "Todavía no hay nada que sumar"
-            : resumen.countedRules === resumen.totalRules ? "Equivalente al mes"
+            /* Las casillas «registrados» y «en la proyección» decían un número
+               suelto (Gonzalo, 2026-12-12: separaciones poco naturales). Lo que
+               importa de ellas —si alguno queda fuera del pronóstico— va aquí. */
+            : resumen.countedRules === resumen.totalRules
+              ? forecastable.length < rules.length
+                ? `Equivalente al mes · ${rules.length - forecastable.length} sin fecha o cuenta, fuera del pronóstico`
+                : "Equivalente al mes"
             : `Equivalente al mes de ${resumen.countedRules} de ${resumen.totalRules}; sólo los de ${summaryCurrency}`}
         />
-        {/* «Se repiten sin que las registres» prometía que la app postea
-            sola, y NO lo hace: `materializeDueRecurringExpenses` existe y
-            está probada, pero no la llama nadie. La misma pantalla lo
-            desmiente dos paneles más abajo, donde hay un botón «Registrar
-            este gasto» y la frase «la app no te avisa por su cuenta si está
-            cerrada». Una regla dice QUÉ se repite; registrarlo sigue siendo
-            un acto de alguien, que es la decisión del producto. */}
-        <KpiTile label={type === "income" ? "Ingresos fijos registrados" : "Gastos fijos registrados"} value={String(rules.length)} detail="Se declaran aquí; cada pago se registra cuando ocurre" />
-        <KpiTile label="En la proyección" value={String(forecastable.length)} detail="Los que tienen fecha y cuenta" />
       </div>
 
-      <UpcomingDues
-        ariaLabel={type === "income" ? "Tus cobros" : "Tus pagos"}
-        postLabel={type === "income" ? "Llegó" : "Registrar este gasto"}
-        footnote={remindersEnabled()
-          ? "Además del aviso al abrir la app, este dispositivo te avisa con la app cerrada (Chrome o Edge con la app instalada)."
-          : "Esto aparece cuando abres FlowTracker. Para que te avise con la app cerrada, enciende los avisos en Ajustes › Apariencia › Avisos."}
-        onPost={(ruleId, amount) => {
-          const due = dues.find((candidate) => candidate.ruleId === ruleId);
-          if (!due) return "Ese vencimiento ya no está en la lista.";
-          const rule = rules.find((candidate) => candidate.id === ruleId);
-          const minor = parseMoneyToMinor(amount, (rule && ruleCurrency(doc, rule)) ?? "PEN");
-          if (!minor || minor <= 0) return "Escribe un monto mayor que cero.";
-          if (store.postRecurrence({ ruleId, date: due.dueOn, amountMinor: minor })) return undefined;
-          return store.getSnapshot().notice?.message ?? (type === "income" ? "No se pudo registrar el cobro." : "No se pudo registrar el gasto.");
-        }}
-        onSkip={(ruleId) => {
-          const due = dues.find((candidate) => candidate.ruleId === ruleId);
-          if (!due) return "Ese vencimiento ya no está en la lista.";
-          if (store.skipRecurrence({ ruleId, date: due.dueOn })) return undefined;
-          return store.getSnapshot().notice?.message ?? "No se pudo omitir esa fecha.";
-        }}
-        rows={dues.map((due) => {
-          const rule = rules.find((candidate) => candidate.id === due.ruleId);
-          const currency = (rule && ruleCurrency(doc, rule)) ?? "PEN";
-          return {
-            id: due.ruleId,
-            label: due.label,
-            amountLabel: formatMoney(due.amountMinor, currency),
-            amountDraft: (due.amountMinor / 100).toFixed(2),
-            postable: type === "income" ? Boolean(rule?.accountId && rule?.sourceId) : Boolean(rule?.categoryId && rule?.paymentMethod),
-            whenLabel: type === "income"
-              ? due.overdue
-                ? `debía llegar el ${dayMonth(due.dueOn)} y no hay cobro registrado${due.missedCount > 1 ? ` · ${due.missedCount} fechas sin confirmar` : ""}`
-                : due.daysAway === 0 ? "llega hoy" : due.daysAway === 1 ? "llega mañana" : `llega en ${due.daysAway} días · ${dayMonth(due.dueOn)}`
-              : due.overdue
-                ? `atrasado: venció el ${dayMonth(due.dueOn)} y no hay nada registrado${due.missedCount > 1 ? ` · ${due.missedCount} fechas sin confirmar` : ""}`
-                : due.daysAway === 0 ? "vence hoy" : due.daysAway === 1 ? "vence mañana" : `vence en ${due.daysAway} días · ${dayMonth(due.dueOn)}`,
-            overdue: due.overdue
-          };
-        })}
-      />
+      {/* Una fila por fecha, como en Inicio: cinco fichas con su formulario
+          completo una tras otra eran la pantalla más larga del Plan (fase 5). */}
+      {upcomingDues(doc, today, 7, 3, type).length > 0 && <div className="dues-compact"><DuesBlock doc={doc} type={type} onNotify={onNotify} compact /></div>}
 
       <DomainPanel>
         <PanelHeading title={type === "income" ? "Ingresos fijos" : "Gastos fijos"}>
@@ -158,7 +194,10 @@ export function RecurrencesView({ doc, type }: { doc: ProfileDocument; type: Rec
 function RuleRow({ rule, doc, today }: { rule: RecurringRule; doc: ProfileDocument; today: string }) {
   const [confirming, setConfirming] = useState(false);
   const [editing, setEditing] = useState(false);
-  const next = nextOccurrence(rule, today);
+  /* Si ya llegó (o se pagó) ANTES de su fecha, esa fecha está confirmada: se
+     dice así y «Próxima» pasa a la siguiente, en vez de seguir anunciando una
+     fecha que ya no traerá nada. */
+  const { primera, estado, next } = ruleNextStatus(doc, rule, today);
   const accountName = doc.accounts.find((account) => account.id === rule.accountId)?.name;
   const cardName = doc.creditCards.find((card) => card.id === rule.cardId)?.name;
   const categoryName = rule.type === "expense"
@@ -176,10 +215,12 @@ function RuleRow({ rule, doc, today }: { rule: RecurringRule; doc: ProfileDocume
         {editing && <RuleForm doc={doc} type={rule.type} rule={rule} onDone={() => setEditing(false)} />}
       </DetailSheet>
       <footer className="rule-meta">
+        <span className="rule-meta-text">
         <span>{CADENCE_LABEL[rule.cadence]}</span>
         {/* Con el año cuando no es el de hoy: la próxima de una regla ANUAL
             cae en el año siguiente y «Próxima: 1 feb.» se leía como el
             febrero que ya pasó. */}
+        {primera && estado !== "pendiente" && <span>{`El de ${new Date(`${primera}T12:00:00`).toLocaleDateString("es-PE", { month: "long" }).toLocaleLowerCase("es-PE")} ${estado === "omitida" ? "se omitió" : `ya ${rule.type === "income" ? "llegó" : "está pagado"}`}`}</span>}
         {next
           ? <span>Próxima: {dayMonthMaybeYear(next, today)}</span>
           : <span className="rule-undated">Sin fecha</span>}
@@ -194,6 +235,7 @@ function RuleRow({ rule, doc, today }: { rule: RecurringRule; doc: ProfileDocume
           : cardName
             ? <span>Se paga con {cardName} · la caja la mueve el estado de cuenta</span>
             : <span className="rule-undated">Sin cuenta · fuera del pronóstico</span>}
+        </span>
         <button
           id={`remove-rule-${rule.id}`}
           className="row-action"

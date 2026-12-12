@@ -1361,7 +1361,7 @@ async function runIterationInner({ id, name, viewport, route = "overview", query
     modalShortcutPassed: !modalShortcutScenarios.has(name) || Boolean(metrics.modalShortcut && metrics.modalShortcut.movementDialog && metrics.modalShortcut.commandPanels === 0 && metrics.modalShortcut.activeInsideDialog),
     commandPalettePassed: !commandPaletteScenarios.has(name) || Boolean(metrics.commandPalette && metrics.commandPalette.contained && metrics.commandPalette.inputFocused && metrics.commandPalette.selectedItems === 1 && metrics.commandPalette.listContained && metrics.commandPalette.footerContained && metrics.commandPalette.panelLayer > metrics.commandPalette.overlayLayer),
     emojiPickerPassed: !emojiPickerScenarios.has(name) || Boolean(metrics.emojiPicker && metrics.emojiPicker.contained && metrics.emojiPicker.tabs === 13 && metrics.emojiPicker.tabStops === 1 && metrics.emojiPicker.selectedTabs === 1 && metrics.emojiPicker.cells > 0 && metrics.emojiPicker.cellTabStops === 1 && metrics.emojiPicker.selectedCells <= 1 && metrics.emojiPicker.activeCell),
-    timePickerPassed: !timePickerScenarios.has(name) || Boolean(metrics.timePicker && metrics.timePicker.groupLabel === "Hora del movimiento" && metrics.timePicker.values.join(":") === "09:00" && metrics.timePicker.clearVisible && metrics.timePicker.clearEnabled && metrics.timePicker.clearLabel.includes("09:00")),
+    timePickerPassed: !timePickerScenarios.has(name) || Boolean(metrics.timePicker && metrics.timePicker.groupLabel === "Hora del movimiento" && metrics.timePicker.values.join("|") === "9|00|a. m." && metrics.timePicker.clearVisible && metrics.timePicker.clearEnabled && metrics.timePicker.clearLabel.includes("9:00 a. m.")),
     categoryPickerPassed: !categoryPickerScenarios.has(name) || Boolean(metrics.categoryPicker && metrics.categoryPicker.radios > 1 && metrics.categoryPicker.tabStops === 1 && metrics.categoryPicker.checked === 1 && metrics.categoryPicker.selectedClasses === 1 && metrics.categoryPicker.activeRadio && metrics.categoryPicker.groupLabel.endsWith("Categoría")),
     movementSegmentsPassed: !movementSegmentScenarios.has(name) || Boolean(metrics.movementSegments && metrics.movementSegments.movement.radios === 2 && metrics.movementSegments.movement.tabStops === 1 && metrics.movementSegments.movement.checked === 1 && metrics.movementSegments.behavior.radios === 2 && metrics.movementSegments.behavior.tabStops === 1 && metrics.movementSegments.behavior.checked === 1 && metrics.movementSegments.movementLabel === "Tipo de movimiento" && metrics.movementSegments.behaviorLabelledBy && metrics.movementSegments.activeBehavior),
     analysisHorizonPassed: !analysisHorizonScenarios.has(name) || Boolean(metrics.analysisHorizon && metrics.analysisHorizon.radios === 3 && metrics.analysisHorizon.tabStops === 1 && metrics.analysisHorizon.checked === 1 && metrics.analysisHorizon.activeRadio && metrics.analysisHorizon.selectedLabel.startsWith("Semestre.") && metrics.analysisHorizon.detailRows >= 6),
@@ -1425,7 +1425,7 @@ async function runIterationInner({ id, name, viewport, route = "overview", query
          `accessibility-smoke`— y publicar un componente es subirlo en los
          tres: actualicé dos y éste se quedó atrás, con `qa:visual` en rojo
          cinco horas sin que nadie lo mirara. */
-      && metrics.visualKitCatalog.entries === 104 && metrics.visualKitCatalog.groups === 7
+      && metrics.visualKitCatalog.entries === 105 && metrics.visualKitCatalog.groups === 7
       && metrics.visualKitCatalog.searchNamed && metrics.visualKitCatalog.uniqueTargets >= 15
       && metrics.visualKitCatalog.specimenLinks === metrics.visualKitCatalog.entries
       && metrics.visualKitCatalog.allTargetsExist
@@ -2536,7 +2536,7 @@ await runIteration({
   route: "ingresos",
   action: async (page) => {
     await page.getByRole("tab", { name: "Categorías" }).first().click();
-    await page.getByRole("button", { name: /Nueva categoría o subcategoría/ }).click();
+    await page.getByRole("button", { name: "Nueva fuente de ingreso" }).click();
     await page.getByRole("button", { name: "Crear fuente" }).click();
   }
 });
@@ -2583,7 +2583,7 @@ await runIteration({
   route: "categorias",
   action: async (page) => {
     // Categorías por grupo: una categoría nueva, y su hoja pide confirmar el retiro.
-    await page.locator(".category-board-group").filter({ hasText: "Estilo de vida" }).getByRole("button", { name: "+ Categoría" }).click();
+    await page.locator(".category-board-group").filter({ hasText: "Estilo de vida" }).getByRole("button", { name: /^Nueva categoría en / }).click();
     await page.getByPlaceholder("Ej. Comer fuera").fill("Categoría temporal QA");
     await page.getByRole("dialog").getByRole("button", { name: "Guardar", exact: true }).click();
     await page.getByRole("dialog").waitFor({ state: "detached", timeout: 4000 }).catch(() => {});
@@ -2678,7 +2678,7 @@ await runIteration({
   route: "overview",
   action: async (page) => {
     await page.keyboard.press("Control+K");
-    await page.getByPlaceholder("Salta a una sección o ejecuta una acción…").waitFor();
+    await page.getByPlaceholder("Busca una sección, una acción o escribe «taxi 12.50 yape»…").waitFor();
     await page.waitForTimeout(50);
   }
 });
@@ -2703,8 +2703,14 @@ await runIteration({
   route: "overview",
   action: async (page) => {
     await page.locator(".add-command:visible").first().click();
+    /* Desde 2026-10-03 la hora va de 1 a 12 con a. m./p. m. aparte, y un gasto
+       nuevo de hoy trae la hora de ahora propuesta: se quita y se elige 9 a. m. */
+    const propuesta = page.locator(".timefield .timefield-clear:not([disabled])");
+    if (await propuesta.count() === 1) await propuesta.click();
     await page.getByRole("combobox", { name: "Hora del movimiento · horas" }).click();
-    await page.getByRole("option", { name: "09", exact: true }).click();
+    await page.getByRole("option", { name: "9", exact: true }).click();
+    await page.getByRole("combobox", { name: "Hora del movimiento · a. m. o p. m." }).click();
+    await page.getByRole("option", { name: "a. m.", exact: true }).click();
     await page.getByRole("combobox", { name: "Hora del movimiento · minutos" }).click();
   }
 });

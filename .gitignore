@@ -1,16 +1,35 @@
+# ── Dependencias ─────────────────────────────────────────────
 node_modules/
+
+# ── Builds (se regeneran con npm run build / desktop:make) ───
 dist/
+dist-vista-previa/
 out/
-.DS_Store
-.identity-build/qa/
-.identity-build/qa-*/
 *.tsbuildinfo
 vite.config.js
 vite.config.d.ts
-.dev.vars
-.wrangler/
-wrangler.jsonc
 
-# Guiones de exploración de una sesión, no del producto.
+# ── Secretos y configuración local (nunca a Git) ─────────────
+# wrangler.jsonc vive en la Mac y en el secreto WRANGLER_JSONC de GitHub;
+# ver docs/personal-sync-operations.md y .github/workflows/deploy.yml.
+wrangler.jsonc
+.dev.vars
+.env
+.env.*
+.wrangler/
+.claude/settings.local.json
+
+# ── Salidas de QA (capturas y reportes de cada corrida) ──────
+.identity-build/qa/
+.identity-build/qa-*/
+qa-censo/
+qa-vidrio/
+.qa-tmp/
+
+# ── Guiones y sondas de una sesión, no del producto ──────────
+.tmp-*/
 .medir-mes.mjs
 .real.mjs
+
+# ── Sistema ──────────────────────────────────────────────────
+.DS_Store

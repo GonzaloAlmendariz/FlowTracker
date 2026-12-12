@@ -34,6 +34,7 @@ export { HouseAportes, HouseBudget, HouseCycleHome, CycleTimeline } from "../com
 export { HouseholdPlanSurface, cycleClose } from "../components/HouseholdPlan";
 export type { DesktopRailItem, DesktopRailProps, DesktopAccessibilityToolbarProps, MobileTabBarProps } from "../components/ShellPrimitives";
 export { TransactionDialog } from "../components/TransactionDialog";
+export { HouseAdvanceSheet } from "../components/HouseAdvanceSheet";
 export { AccountsView, CreditView, SavingsView } from "../components/Domains";
 export { IncomeView, ExpensesView } from "../components/Flows";
 export { Planner, ExpenseCategories, ExpenseBudgetPlanner, FlowTaxonomyWorkspace } from "../components/Planner";

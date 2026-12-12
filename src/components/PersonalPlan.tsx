@@ -7,7 +7,7 @@
  *
  * «Próximos» muestra el sueldo de los ciclos que vienen contra lo que ya tiene
  * dueño: la parte de la casa (con las cuotas de la lavadora) y los fijos. */
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import type { ProfileDocument } from "../data/model";
 import { formatMoney, parseMoneyToMinor, simboloDeMoneda } from "../data/money";
 import { financialMonthRange, todayISO } from "../data/dates";
@@ -17,6 +17,7 @@ import type { PersonalCycleView } from "../data/personalCycle";
 import { store } from "../state/useStore";
 import { DetailSheet } from "./TaskPrimitives";
 import { FieldError } from "./FormFeedback";
+import { Cifra } from "./Cifra";
 
 const live = <T extends { deletedAt?: number; archived?: boolean }>(item: T) => item.deletedAt == null && !item.archived;
 const pct = (part: number, whole: number) => (whole > 0 ? Math.max(0, Math.min(100, (part / whole) * 100)) : 0);
@@ -58,7 +59,7 @@ export function PlanCycle({ doc, monthKey, view, onManageFixed }: { doc: Profile
       <section className="house-card plan-reparto-head">
         <div className="plan-reparto-top">
           <div className={`plan-reparto-headline ${free < 0 ? "is-over" : free === 0 && assigned > 0 ? "is-done" : ""}`.trim()}>
-            <strong>{free === 0 && assigned > 0 ? "Cuadra" : m(Math.abs(free))}</strong>
+            <strong>{free === 0 && assigned > 0 ? "Cuadra" : <Cifra texto={m(Math.abs(free))} />}</strong>
             <span>{free < 0 ? `asignado de más · de ${m(base)}` : assigned === 0 ? `para repartir entre tus grupos` : free > 0 ? `por asignar · de ${m(base)}` : "todo asignado"}</span>
           </div>
           {assigned > 0 && <button type="button" className="pill-button" onClick={() => setResetting(true)} aria-haspopup="dialog">Empezar de cero</button>}
@@ -101,7 +102,10 @@ export function PlanCycle({ doc, monthKey, view, onManageFixed }: { doc: Profile
                   <span className="plan-group-name"><b>{group.name}</b><small>{group.categories.map((category) => category.name).join(" · ")}</small></span>
                   <span className="plan-group-figure">
                     {amount > 0
-                      ? <><strong className={left < 0 ? "is-over" : undefined}>{m(Math.abs(left))}</strong><small>{left < 0 ? "pasado de" : "quedan de"} {Math.round(amount / 100).toLocaleString("es-PE")}</small></>
+                      ? left >= amount
+                        // Sin gasto neto (o con reembolsos que lo superan): mostrar «quedan S/ 3,502.50 de 3,500» confundía.
+                        ? <><strong>{m(amount)}</strong><small>todo libre · sin gastos aún</small></>
+                        : <><strong className={left < 0 ? "is-over" : undefined}>{m(Math.abs(left))}</strong><small>{left < 0 ? "pasado de" : "quedan de"} {Math.round(amount / 100).toLocaleString("es-PE")}</small></>
                       : <><strong className="is-empty">Sin asignar</strong><small>{group.previousMinor > 0 ? `ciclo pasado ${m(group.previousMinor)}` : "\u00a0"}</small></>}
                   </span>
                   <span className="house-bar plan-group-bar" aria-hidden="true"><i style={{ width: `${amount > 0 ? pct(Math.max(0, left), amount) : 0}%`, background: color }} /></span>
@@ -242,7 +246,7 @@ export interface UpcomingCycleRow {
 }
 
 const monthName = (cycle: string, startDay: number, style: "short" | "long" = "short") =>
-  new Intl.DateTimeFormat("es-PE", { month: style }).format(new Date(`${financialMonthRange(cycle, startDay).endDate}T12:00:00`)).replace(".", "");
+  new Intl.DateTimeFormat("es-PE", { month: style }).format(new Date(`${financialMonthRange(cycle, startDay).endDate}T12:00:00`));
 
 const HOUSE_CUOTAS = "color-mix(in srgb, var(--color-data-housing) 55%, var(--color-surface-paper))";
 
@@ -251,19 +255,32 @@ const HOUSE_CUOTAS = "color-mix(in srgb, var(--color-data-housing) 55%, var(--co
  *  cuenta, cifra por cifra. */
 export function PlanUpcoming({ rows, currency, startDay, assignedMinor }: { rows: UpcomingCycleRow[]; currency: string; startDay: number; assignedMinor?: number }) {
   const [open, setOpen] = useState<string | null>(null);
+  /* Como «Tu ciclo»: el dibujo mide lo que su caja, así los rótulos tienen el
+     mismo tamaño en el Mac y en el iPhone (investigación: con el viewBox fijo
+     de 320 crecían ×2,1 en escritorio). */
+  const [boxWidth, setBoxWidth] = useState(320);
+  const measure = useCallback((node: HTMLDivElement | null) => {
+    if (!node) return;
+    const read = () => { const next = Math.round(node.clientWidth); if (next > 0) setBoxWidth(next); };
+    read();
+    if (typeof ResizeObserver === "undefined") return;
+    new ResizeObserver(read).observe(node);
+  }, []);
   const m = (minor: number) => formatMoney(minor, currency);
   if (rows.length === 0) return <p className="house-quiet">Sin sueldo fijo declarado: no hay ciclos que proyectar.</p>;
   const selected = rows.find((row) => row.cycle === open);
-  const W = 320, H = 200, L = 32;
+  const W = Math.max(280, boxWidth - 6), H = W > 520 ? 240 : 190, L = 32;
   const salary = Math.max(...rows.map((row) => row.salaryMinor));
   const top = Math.ceil((salary * 1.08) / 100000) * 100000;
   const y = (minor: number) => H - (minor / top) * H;
   const slot = (W - L) / rows.length;
-  const bw = Math.min(34, slot * 0.62);
+  const bw = Math.min(56, slot * 0.58);
   const ticks: number[] = [];
   for (let value = 0; value <= top; value += 100000) ticks.push(value);
   const free = (row: UpcomingCycleRow) => row.salaryMinor - row.houseMinor - row.fixedMinor;
   const lowest = Math.min(...rows.map(free));
+  /* Sin casa compartida la columna «Casa» era una fila de ceros: no se muestra. */
+  const hasHouse = rows.some((row) => row.houseMinor > 0);
   const segments = (row: UpcomingCycleRow) => [
     { value: row.houseMinor - row.cuotasMinor, color: "var(--color-data-housing)" },
     // Las cuotas SON de la casa (Gonzalo, 2026-09-26): el mismo amarillo, más claro.
@@ -275,7 +292,8 @@ export function PlanUpcoming({ rows, currency, startDay, assignedMinor }: { rows
     <div className="domain-view personal-plan" id="plan-panel" role="tabpanel" aria-label="Plan · Próximos">
       <section className="house-card">
         <div className="house-section-head"><h2>Lo que queda de tu sueldo</h2><span className="house-chip">Mínimo {m(lowest)}</span></div>
-        <svg viewBox={`-2 -10 ${W + 6} ${H + 32}`} className="personal-chart plan-upcoming-chart" role="img"
+        <div ref={measure} className="personal-chart-box">
+        <svg viewBox={`-2 -10 ${W + 6} ${H + 32}`} width={W + 6} height={H + 32} className="personal-chart plan-upcoming-chart" role="img"
           aria-label={rows.map((row) => `${monthName(row.cycle, startDay, "long")}: queda ${m(free(row))}`).join(". ")}>
           {ticks.map((value) => (
             <g key={value}>
@@ -299,26 +317,28 @@ export function PlanUpcoming({ rows, currency, startDay, assignedMinor }: { rows
                   acc += segment.value;
                   return <rect key={segmentIndex} x={bx} y={y0} width={bw} height={Math.max(0, height - 1.5)} rx={4} fill={segment.color} />;
                 })}
-                <text x={bx + bw / 2} y={q > 0 ? y(row.salaryMinor - q / 2) + 4 : y(row.houseMinor + row.fixedMinor) - 6} textAnchor="middle" className={`plan-upcoming-value ${q === lowest ? "is-low" : ""} ${q <= 0 ? "is-neg" : ""}`.trim()}>
+                {/* Con barras angostas (teléfono) la cifra no cabe: la dice la tabla de abajo. */}
+                {bw >= 40 && <text x={bx + bw / 2} y={q > 0 ? y(row.salaryMinor - q / 2) + 4 : y(row.houseMinor + row.fixedMinor) - 6} textAnchor="middle" className={`plan-upcoming-value ${q === lowest ? "is-low" : ""} ${q <= 0 ? "is-neg" : ""}`.trim()}>
                   {Math.round(q / 100).toLocaleString("es-PE")}
-                </text>
+                </text>}
                 <text x={bx + bw / 2} y={H + 16} textAnchor="middle" className="personal-chart-axis">{monthName(row.cycle, startDay)}</text>
               </g>
             );
           })}
         </svg>
+        </div>
         <span className="house-legend">
-          <span><i style={{ background: "var(--color-data-housing)" }} />Casa</span>
+          {hasHouse && <span><i style={{ background: "var(--color-data-housing)" }} />Casa</span>}
           {rows.some((row) => row.cuotasMinor > 0) && <span><i style={{ background: HOUSE_CUOTAS }} />Casa · cuotas</span>}
           {rows.some((row) => row.fixedMinor > 0) && <span><i style={{ background: "var(--color-data-leisure)" }} />Fijos</span>}
           <span><i style={{ background: "var(--color-data-income)" }} />Queda</span>
         </span>
       </section>
 
-      <div className="house-card plan-month-table">
+      <div className={`house-card plan-month-table ${hasHouse ? "" : "no-house"}`.trim()}>
         {/* Una tabla, no una frase: cada cifra en su columna y con su nombre. */}
         <div className="plan-month-head" aria-hidden="true"><span>Mes</span>
-          <span><i style={{ background: "var(--color-data-housing)" }} />Casa</span>
+          {hasHouse && <span><i style={{ background: "var(--color-data-housing)" }} />Casa</span>}
           <span><i style={{ background: "var(--color-data-leisure)" }} />Fijos</span>
           <span><i style={{ background: "var(--color-data-income)" }} />Queda</span><span /></div>
         <ul className="house-list">
@@ -329,7 +349,7 @@ export function PlanUpcoming({ rows, currency, startDay, assignedMinor }: { rows
               <button type="button" className="plan-month-row" onClick={() => setOpen(row.cycle)} aria-haspopup="dialog"
                 aria-label={`${monthName(row.cycle, startDay, "long")}: casa ${m(row.houseMinor)}, fijos ${m(row.fixedMinor)}, te queda ${m(q)}`}>
                 <b>{monthName(row.cycle, startDay)}</b>
-                <span className="plan-month-num">{Math.round(row.houseMinor / 100).toLocaleString("es-PE")}</span>
+                {hasHouse && <span className="plan-month-num">{Math.round(row.houseMinor / 100).toLocaleString("es-PE")}</span>}
                 <span className="plan-month-num">{Math.round(row.fixedMinor / 100).toLocaleString("es-PE")}</span>
                 <strong className={q === lowest ? "is-low" : q < 0 ? "is-neg" : undefined}>{Math.round(q / 100).toLocaleString("es-PE")}</strong>
                 <span className="plan-month-chev" aria-hidden="true">›</span>
