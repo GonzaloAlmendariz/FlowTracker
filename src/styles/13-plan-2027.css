@@ -579,3 +579,10 @@ html { background-color: var(--color-surface-canvas); }
 .category-history li em { display: block; height: 100%; border-radius: 3px; background: var(--data-2, #6A6862); }
 .category-history li.is-current em { background: var(--data-1, #2B2B28); }
 .category-history li b { text-align: right; font-weight: 510; }
+
+/* Teléfono: la barra lateral no existe, así que «barra plegada» (guardada desde
+   el escritorio en el mismo aparato) no puede correr el contenido. Gonzalo,
+   12-dic 03:52: en el iPhone el contenido salía 64 px a la derecha y cortado. */
+@media (max-width: 760px) {
+  :root .app-shell.rail-collapsed :is(.main-content, .topbar) { margin-left: 0; }
+}
