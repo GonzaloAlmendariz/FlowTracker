@@ -9,6 +9,7 @@
  * «Simular un gasto» responde con números, sin juicio: cabe o excede, y cuánto
  * queda por día. Los atajos son sus propios gastos frecuentes. */
 import { colorVar } from "../visual-kit/categoryVisual";
+import { RollingMoney } from "./RollingMoney";
 import { useId, useMemo, useState } from "react";
 import { formatMoney, montoSimulado, simboloDeMoneda } from "../data/money";
 import { dayMonthLabel } from "../data/format";
@@ -42,7 +43,7 @@ export function PersonalCycleTop({ view, groups = [], onRepartir }: { view: Pers
       <div className="house-card personal-available">
         <span className="house-eyebrow">Disponible hasta el {dayMonthLabel(view.untilDate)}</span>
         <div className="personal-available-figure">
-          <strong>{m(view.availableMinor)}</strong>
+          <strong><RollingMoney text={m(view.availableMinor)} /></strong>
           <span className="house-chip">{m(view.availablePerDayMinor)} por día</span>
         </div>
         {total > 0 && (

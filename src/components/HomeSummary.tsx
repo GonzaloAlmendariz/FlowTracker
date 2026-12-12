@@ -14,6 +14,7 @@
  * de siempre (`cardViews`, `cardDebtTrend`, `accountBalance`, `readings`). */
 
 import { useMemo, useState, type CSSProperties, type ReactNode } from "react";
+import { RollingMoney } from "./RollingMoney";
 import { addMonths, financialMonthKeyOf, financialMonthRange, todayISO } from "../data/dates";
 import { formatMoney, NO_FIGURE } from "../data/money";
 import { dayMonthLabel, monthLabelShort } from "../data/format";
@@ -223,7 +224,7 @@ export function HomeSummary({ doc, monthKey, categories, onNavigate, onAdd, outl
         <section className="summary-hero">
           <div className="summary-hero-figure">
             <span className="task-block-label">Deuda total</span>
-            <strong className="summary-hero-value">{formatMoney(card.debtMinor, card.currency)}</strong>
+            <strong className="summary-hero-value"><RollingMoney text={formatMoney(card.debtMinor, card.currency)} /></strong>
             <span className="ref-line">{used == null ? "Línea en otra moneda: falta el tipo de cambio" : `${used}% de tu línea de ${formatMoney(card.limitMinor, card.lineCurrency)}`}</span>
           </div>
           {used != null && <ProgressRing percent={used} size={88} color={used >= 70 ? "var(--tone-bad-fill)" : "var(--color-accent-olive)"} label={`${used}% de la línea usada`} />}
@@ -257,7 +258,7 @@ export function HomeSummary({ doc, monthKey, categories, onNavigate, onAdd, outl
         <section className="summary-hero">
           <div className="summary-hero-figure">
             <span className="task-block-label">Saldo</span>
-            <strong className="summary-hero-value">{acct.balanceLabel}</strong>
+            <strong className="summary-hero-value"><RollingMoney text={acct.balanceLabel} /></strong>
             <span className="ref-line">Disponible {acct.availableLabel}</span>
           </div>
         </section>
@@ -296,9 +297,9 @@ export function HomeSummary({ doc, monthKey, categories, onNavigate, onAdd, outl
               pantallas más allá «Tienes» y «Patrimonio neto» eran otras cifras
               (con metas, CTS e inversiones). Aquí sólo cuentas de uso diario;
               el patrimonio completo vive en Cuentas y en su gráfico. */}
-          <div title={FIGURES.enCuentas.definition}><span className="task-block-label">{FIGURES.enCuentas.label}</span><strong>{formatMoney(liquid, FIG)}</strong></div>
-          <div title={FIGURES.deudaTotal.definition}><span className="task-block-label">{FIGURES.deudaTotal.label}</span><strong className="tone-bad-text">{formatMoney(owed, FIG)}</strong></div>
-          <div title={FIGURES.cuentasMenosDeudas.definition}><span className="task-block-label">{FIGURES.cuentasMenosDeudas.label}</span><strong className={net < 0 ? "tone-bad-text" : "tone-good-text"}>{formatMoney(net, FIG)}</strong></div>
+          <div title={FIGURES.enCuentas.definition}><span className="task-block-label">{FIGURES.enCuentas.label}</span><strong><RollingMoney text={formatMoney(liquid, FIG)} /></strong></div>
+          <div title={FIGURES.deudaTotal.definition}><span className="task-block-label">{FIGURES.deudaTotal.label}</span><strong className="tone-bad-text"><RollingMoney text={formatMoney(owed, FIG)} /></strong></div>
+          <div title={FIGURES.cuentasMenosDeudas.definition}><span className="task-block-label">{FIGURES.cuentasMenosDeudas.label}</span><strong className={net < 0 ? "tone-bad-text" : "tone-good-text"}><RollingMoney text={formatMoney(net, FIG)} /></strong></div>
           {lens.estimateShort && <p className="summary-stats-estimate">{lens.estimateShort}</p>}
         </section>
         <IncomeVsExpenseReading ctx={readingCtx} />
