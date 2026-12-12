@@ -1334,3 +1334,13 @@
 :root[data-material="motor"] .select-list-vidrio .select-option[data-glass-tone="dark"],
 :root[data-material="motor"] .select-list-vidrio[data-glass-tone="dark"] { color: #F2F1EC; }
 :root[data-material="motor"] .select-list-vidrio[data-glass-tone="light"] { color: var(--color-ink-primary); }
+
+/* ── 13. La confirmación de borrar (ConfirmVidrio, sólo con «motor») ──────
+   El aviso de la librería con la letra y la tinta de la app: el rojo de
+   borrar es el de la app (estado «peligro»), no el rojo del sistema, y la
+   respuesta segura no se pinta. */
+:root[data-material="motor"] .confirm-vidrio { font-family: var(--font-body, inherit); color: var(--color-ink-primary); }
+:root[data-material="motor"][data-theme="dark"] .confirm-vidrio { color: #F2F1EC; }
+:root[data-material="motor"] .confirm-vidrio-danger { color: var(--color-status-danger) !important; }
+/* Sin preflight, el botón trae el borde del navegador: el kit no lo quita. */
+:root[data-material="motor"] .confirm-vidrio button { border: 0; font-family: inherit; }
