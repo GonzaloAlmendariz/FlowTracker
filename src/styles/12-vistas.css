@@ -362,3 +362,20 @@
 @media (max-width: 720px) {
   :root[data-material][data-material] :is(.panel-head h2, .panel-title) { font-size: 20px; }
 }
+
+/* §11 El menú desplegable es UNA capa (Gonzalo, 12-dic 02:43: «se ve como una
+   captura encima de otra»). La gota del motor quedaba como un aro de vidrio
+   que refractaba la lista de atrás alrededor de un panel claro metido 6 px
+   adentro: dos superficies. Ahora el panel ocupa toda la gota y el vidrio
+   queda sólo en el filo y en la animación de salida. */
+:root[data-material="motor"][data-material] .select-list.select-list-vidrio { padding: 0; }
+:root[data-material="motor"][data-material] .select-list-vidrio .select-viewport {
+  padding: 6px;
+  border-radius: 24px;
+  background: var(--contenido-alto, #FFFFFF);
+  box-shadow: 0 0 0 .5px rgb(28 28 26 / .10), 0 12px 32px rgb(28 28 26 / .14);
+}
+:root[data-material="motor"][data-material][data-theme="dark"] .select-list-vidrio .select-viewport {
+  background: var(--contenido-alto, #262624);
+  box-shadow: 0 0 0 .5px rgb(255 255 255 / .10), 0 12px 32px rgb(0 0 0 / .45);
+}
