@@ -1974,8 +1974,15 @@ button svg,
    veía montado hacia arriba incluso con la pista bien medida. */
 .toggle span {
   position: absolute;
-  top: var(--switch-inset);
-  left: var(--switch-inset);
+  /* Un hijo absoluto se mide desde DENTRO del borde de 1 px: con
+     `top: var(--switch-inset)` el pulgar quedaba 1 px bajo y, encendido,
+     pegado al borde derecho (Gonzalo, 12-dic: «¿por qué no está centrado
+     verticalmente?»). Se centra en la caja interior y el hueco lateral
+     descuenta el borde. */
+  top: 0;
+  bottom: 0;
+  margin-block: auto;
+  left: calc(var(--switch-inset) - 1px);
   width: var(--switch-knob);
   height: var(--switch-knob);
   background: var(--color-surface-paper);
@@ -1988,7 +1995,7 @@ button svg,
   background: linear-gradient(180deg, color-mix(in srgb, var(--color-accent-olive) 88%, white), var(--color-accent-olive));
   box-shadow: inset 0 1px 1px color-mix(in srgb, white 20%, transparent), var(--shadow-low);
 }
-.toggle.on span { left: calc(var(--switch-width) - var(--switch-knob) - var(--switch-inset)); transform: none; background: var(--color-surface-paper); }
+.toggle.on span { left: calc(100% - var(--switch-knob) - var(--switch-inset) + 1px); transform: none; background: var(--color-surface-paper); }
 @media (hover: hover) and (pointer: fine) {
   .toggle:hover { box-shadow: 0 0 0 4px color-mix(in srgb, var(--color-accent-olive) 12%, transparent); }
 }
