@@ -298,15 +298,18 @@
   --color-data-outflow: var(--data-alert);
   --color-data-outflow-ink: var(--data-alert);
   --color-data-inicio: var(--data-2);
-  --cat-food: var(--data-1);
-  --cat-housing: var(--data-2);
-  --cat-transport: var(--data-3);
-  --cat-leisure: #827F77;
-  --cat-health: #4A4945;
-  --cat-education: #57544D;
-  --cat-services: #B1AEA6;
+  /* Categorías con color propio (Gonzalo, 2026-12-12: «¿por qué las
+     categorías no tienen color?»). Tonos apagados de luminosidad pareja,
+     para que ninguno grite sobre la piedra; «Otros» sigue en piedra. */
+  --cat-food: #C08B4C;
+  --cat-housing: #5F7896;
+  --cat-transport: #4C8787;
+  --cat-leisure: #9A6C8E;
+  --cat-health: #C47A7F;
+  --cat-education: #7E6FA8;
+  --cat-services: #A69A55;
   --cat-other: var(--data-4);
-  --cat-custom: #75736C;
+  --cat-custom: #6F8F6A;
   --cat-debt: var(--data-alert);
   --cat-income: var(--data-in);
   --cat-savings: var(--data-in);
@@ -320,11 +323,14 @@
   --data-in: #9DB08F;
   --data-alert: #D98C78;
   --color-ink-subtle: #93918A;
-  --cat-leisure: #9E9B93;
-  --cat-health: #CFCCC5;
-  --cat-education: #C2BFB8;
-  --cat-services: #74726C;
-  --cat-custom: #A8A59D;
+  --cat-food: #D9A866;
+  --cat-housing: #8AA2BF;
+  --cat-transport: #74AFAE;
+  --cat-leisure: #BE93B2;
+  --cat-health: #DE9DA1;
+  --cat-education: #A598CC;
+  --cat-services: #C6BA78;
+  --cat-custom: #97B391;
 }
 @media (max-width: 720px) {
   :root[data-material][data-material] {
@@ -632,3 +638,15 @@
 :root[data-material][data-material] .detail-body form .category-edit-actions { grid-template-columns: 1fr 1fr; }
 :root[data-material][data-material] .detail-body form .category-edit-actions > .button-primary { grid-column: 1 / -1; order: -1; }
 :root[data-material][data-material] .detail-body form .category-edit-actions > :is(.button-secondary, .button-danger) { min-height: 40px; }
+
+/* Composición como barra apilada (reemplaza la dona). */
+.share-layout { display: grid; gap: var(--space-3); padding-top: var(--space-2); }
+.share-head { display: flex; align-items: baseline; gap: var(--space-2); min-width: 0; }
+.share-head span { color: var(--color-ink-muted); font-size: var(--text-foot); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.share-head strong { font-size: var(--text-title, 22px); font-weight: var(--weight-strong, 590); font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
+.share-head small { color: var(--color-ink-muted); font-size: var(--text-foot); font-variant-numeric: tabular-nums; }
+.share-bar { display: flex; gap: 2px; height: 14px; border-radius: 7px; overflow: hidden; }
+.share-bar-seg { flex-basis: 0; min-width: 3px; transition: opacity var(--motion-fast, 160ms) ease; cursor: pointer; }
+.share-bar.is-animated { animation: share-bar-in 520ms cubic-bezier(.2, .8, .2, 1) both; transform-origin: left center; }
+@keyframes share-bar-in { from { clip-path: inset(0 100% 0 0 round 7px); } to { clip-path: inset(0 0 0 0 round 7px); } }
+@media (prefers-reduced-motion: reduce) { .share-bar.is-animated { animation: none; } }
