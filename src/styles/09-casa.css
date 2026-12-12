@@ -230,3 +230,14 @@ button.house-card:active { transform: scale(0.995); }
 .savings-room-note { color: var(--color-ink-muted); font: var(--text-micro)/1.4 var(--font-body); }
 .house-cuota-finish { display: grid; gap: var(--space-2); justify-items: center; margin-top: var(--space-4); text-align: center; }
 .house-cuota-finish .button-secondary { width: 100%; }
+
+/* Gasto de la casa y cuánto puso cada uno: una barra partida por persona. */
+.house-cost { display: flex; flex-direction: column; gap: var(--space-3); }
+.house-cost-bar { display: flex; gap: 2px; height: 10px; border-radius: var(--radius-round); overflow: hidden; background: var(--color-surface-sunken); }
+.house-cost-bar > span { background: var(--person, var(--color-data-housing)); min-width: 4px; }
+
+/* La cuenta común sin movimientos: se dice con la acción que lo arregla. */
+.house-stale { display: flex; flex-direction: column; gap: 4px; text-decoration: none; color: inherit; border-left: 3px solid var(--color-warning, #b7791f); }
+.house-stale strong { font: 650 var(--text-body) var(--font-body); }
+.house-stale span { color: var(--color-ink-muted); font-size: var(--text-note); }
+.house-stale .house-stale-action { color: var(--color-accent); font-weight: 650; margin-top: var(--space-1); }

@@ -351,7 +351,7 @@ export function AccountsView({ doc, profile, profiles = [], household, tab = "re
         ) : openAccount && accountScreen?.step !== "editar" && (
           <AccountDetail doc={doc} account={openAccount} activity={activity} confirming={accountScreen?.step === "retirar"}
             canMove={accounts.length >= 2}
-            canRetake={!isShared}
+            canRetake
             onMove={() => { closeAccount(); setMoving(true); }}
             onEdit={() => setAccountScreen({ id: openAccount.id, step: "editar" })}
             onRemove={() => setAccountScreen({ id: openAccount.id, step: "retirar" })}
@@ -788,7 +788,7 @@ export function CreditView({ doc, tab = "resumen", shared = false, monthKey, mem
 /* Lo que hace falta para declarar unas cuotas de la casa: sus categorías —que
  * viven en el libro compartido, no en éste— y el acto. Ausente cuando no hay
  * casa, y entonces la fila no ofrece nada. */
-interface HouseholdDeclaration {
+export interface HouseholdDeclaration {
   name: string;
   categories: { id: string; name: string }[];
   declare: (cardId: string, planId: string, categoryId: string, split?: Split) => boolean;
@@ -1003,6 +1003,61 @@ function CreditCostDetail({ cost }: { cost: CreditCostView }) {
   );
 }
 
+/* «Llevar a gasto compartido», como formulario suelto: lo abre Deudas ›
+ * Cuotas y también Inicio, junto al pago de la tarjeta que trae esa cuota
+ * (Gonzalo, 2026-12-12: «la deuda de mi tarjeta se puede marcar: esto es mío
+ * y esto se paga con el aporte de la casa»). Un solo paso, en el perfil
+ * personal, que escribe en los dos libros. */
+export function LlevarACasaForm({ label, perInstallmentLabel, cardName, household, cardId, planId, onDone, onCancel }: {
+  label: string; perInstallmentLabel: string; cardName: string; household: HouseholdDeclaration;
+  cardId: string; planId: string; onDone: () => void; onCancel: () => void;
+}) {
+  const [categoryId, setCategoryId] = useState(household.categories[0]?.id ?? "");
+  /* «Una cuota puede ser 50-50 aunque el aporte sea 60-40» (Gonzalo): se
+     elige aquí mismo, sin tener que ir después a la casa. */
+  const [halves, setHalves] = useState(false);
+  const [error, setError] = useState<string>();
+  const confirmar = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!categoryId) { setError("Elige una categoría de la casa."); return; }
+    const categoria = household.categories.find((category) => category.id === categoryId)?.name ?? "la casa";
+    if (household.declare(cardId, planId, categoryId, halves ? { mode: "even" } : undefined)) {
+      publishAviso({ message: halves
+        ? `${label} ya es de ${household.name}, mitad y mitad. Tu tarjeta sigue igual; la otra mitad la ponen en la cuenta común y tú la sacas para pagar.`
+        : `${label} ya es de ${household.name}: entra en su plan como ${categoria}, ${perInstallmentLabel} por ciclo, y se descuenta de tu abono.` });
+      onDone();
+    } else setError(store.getSnapshot().notice?.message ?? "No se pudo llevar a la casa.");
+  };
+  return (
+    <form className="plan-household-form shared-move-confirm" role="group" aria-labelledby="shared-move-title" onSubmit={confirmar}>
+      <h3 id="shared-move-title">¿{label} es de {household.name}?</h3>
+      <ul className="shared-move-effects">
+        <li><strong>Tu tarjeta no cambia:</strong> la deuda sigue en {cardName} y la pagas igual que hoy, {perInstallmentLabel} cada mes.</li>
+        {halves
+          ? <li><strong>La otra mitad no sale de tu bolsillo:</strong> la ponen en la cuenta común de {household.name} y tú la sacas para pagar la tarjeta. Inicio te la cuenta antes de tu sueldo.</li>
+          : <li><strong>Se reparte como el aporte:</strong> la cuota entra al plan de {household.name} y se descuenta de lo que pones cada mes.</li>}
+      </ul>
+      <div className="field">
+        <span>Cómo se reparte</span>
+        <span className="house-seg household-part-mode" role="group" aria-label="Cómo se reparte">
+          <button type="button" aria-pressed={!halves} onClick={() => setHalves(false)}>Como el resto</button>
+          <button type="button" aria-pressed={halves} onClick={() => setHalves(true)}>Mitad y mitad</button>
+        </span>
+      </div>
+      <label className="field">
+        <span>En qué categoría de la casa</span>
+        <Select value={categoryId} onChange={setCategoryId} ariaLabel="Categoría de la casa"
+          options={household.categories.map((category) => ({ value: category.id, label: category.name }))} />
+      </label>
+      {error && <p className="field-error" role="alert">{error}</p>}
+      <div className="detail-actions">
+        <button type="submit" className="button-primary">Sí, llevarlo a gasto compartido</button>
+        <button type="button" className="button-secondary" onClick={onCancel}>Cancelar</button>
+      </div>
+    </form>
+  );
+}
+
 /* Unas cuotas que YA venían con la tarjeta pueden ser de la casa, y hasta hoy
  * no había forma de decirlo: una cuota de apertura es deuda pura, sin
  * categoría y sin vínculo con ningún libro. Es la puerta por la que entró el
@@ -1010,10 +1065,6 @@ function CreditCostDetail({ cost }: { cost: CreditCostView }) {
  * única que el camino del gasto nuevo no alcanza. */
 function InstallmentPlanDetail({ plan, household, onDone }: { plan: InstallmentPlanView; household?: HouseholdDeclaration; onDone: () => void }) {
   const [eligiendo, setEligiendo] = useState(false);
-  const [categoryId, setCategoryId] = useState(household?.categories[0]?.id ?? "");
-  /* «Una cuota puede ser 50-50 aunque el aporte sea 60-40» (Gonzalo): se
-     elige aquí mismo, sin tener que ir después a la casa. */
-  const [halves, setHalves] = useState(false);
   const puedeDeclarar = Boolean(plan.openingPlan && household && !plan.householdLabel);
   const part = plan.householdLink && plan.perInstallmentMinor != null
     ? store.householdPartOf(plan.householdLink.profileId, plan.householdLink.linkId, plan.perInstallmentMinor)
@@ -1025,41 +1076,9 @@ function InstallmentPlanDetail({ plan, household, onDone }: { plan: InstallmentP
      qué ha pasado». Primero se dice qué cambia —y qué NO—, se confirma, y el
      aviso de la app lo cuenta al volver. */
   if (eligiendo && household && plan.openingPlan) {
-    const confirmar = (event: React.FormEvent<HTMLFormElement>) => {
-      event.preventDefault();
-      if (!categoryId) return;
-      const categoria = household.categories.find((category) => category.id === categoryId)?.name ?? "la casa";
-      if (household.declare(plan.openingPlan!.cardId, plan.openingPlan!.planId, categoryId, halves ? { mode: "even" } : undefined)) {
-        publishAviso({ message: `${plan.label} ya es un gasto compartido de ${household.name}: entra en su plan como ${categoria}, ${plan.perInstallmentLabel} por ciclo mientras duren las cuotas, adelantado por ti.` });
-        onDone();
-      }
-    };
     return (
-      <form className="plan-household-form shared-move-confirm" role="group" aria-labelledby="shared-move-title" onSubmit={confirmar}>
-        <h3 id="shared-move-title">¿Llevar {plan.label} a gasto compartido?</h3>
-        <ul className="shared-move-effects">
-          <li><strong>Entra al plan de {household.name}</strong> como gasto fijo: {plan.perInstallmentLabel} por ciclo mientras duren las cuotas del plan.</li>
-          <li><strong>Queda como adelantado por ti.</strong> Tu parte sale de los aportes de cada integrante, y la casa te lo devuelve.</li>
-          <li><strong>Tu tarjeta no cambia:</strong> la deuda sigue en {plan.cardName} y se paga igual que hoy.</li>
-        </ul>
-        <label className="field">
-          <span>En qué categoría de la casa</span>
-          <Select value={categoryId} onChange={setCategoryId} ariaLabel="Categoría de la casa"
-            options={household.categories.map((category) => ({ value: category.id, label: category.name }))} />
-        </label>
-        <div className="field">
-          <span>Cómo se reparte</span>
-          <span className="house-seg household-part-mode" role="group" aria-label="Cómo se reparte">
-            <button type="button" aria-pressed={!halves} onClick={() => setHalves(false)}>Como el resto</button>
-            <button type="button" aria-pressed={halves} onClick={() => setHalves(true)}>Mitad y mitad</button>
-          </span>
-          <small className="field-hint">{halves ? "Cada cuota se paga a medias, aunque el aporte del ciclo sea otro." : "Cada cuota se reparte como el aporte del ciclo."}</small>
-        </div>
-        <div className="detail-actions">
-          <button type="submit" className="button-primary">Sí, llevarlo a gasto compartido</button>
-          <button type="button" className="button-secondary" onClick={() => setEligiendo(false)}>Cancelar</button>
-        </div>
-      </form>
+      <LlevarACasaForm label={plan.label} perInstallmentLabel={plan.perInstallmentLabel} cardName={plan.cardName} household={household}
+        cardId={plan.openingPlan.cardId} planId={plan.openingPlan.planId} onDone={onDone} onCancel={() => setEligiendo(false)} />
     );
   }
 
@@ -1085,7 +1104,9 @@ function InstallmentPlanDetail({ plan, household, onDone }: { plan: InstallmentP
           que se elige en la casa se lee aquí, con las mismas palabras. */}
       {plan.householdLabel && (
         <p className="detail-note">{part
-          ? `El banco te cobra ${plan.perInstallmentLabel} cada mes. Tu parte es ${formatMoney(part.mineMinor, plan.currency)}; los otros ${formatMoney(part.backMinor, plan.currency)} se descuentan de tu abono a ${household?.name ?? "la casa"}. Se cambia en ${household?.name ?? "la casa"} › Presupuesto › Cuotas.`
+          ? part.mode === "own"
+            ? `El banco te cobra ${plan.perInstallmentLabel} cada mes. Tu parte es ${formatMoney(part.mineMinor, plan.currency)}; los otros ${formatMoney(part.backMinor, plan.currency)} los ponen en la cuenta común y tú los sacas para pagar la tarjeta (Inicio › «La casa te devuelve»).`
+            : `El banco te cobra ${plan.perInstallmentLabel} cada mes. Tu parte es ${formatMoney(part.mineMinor, plan.currency)}; los otros ${formatMoney(part.backMinor, plan.currency)} se descuentan de tu abono a ${household?.name ?? "la casa"}. Se cambia en ${household?.name ?? "la casa"} › Presupuesto › Cuotas.`
           : `La casa la tiene en su plan como gasto fijo: ${plan.perInstallmentLabel} por ciclo mensual mientras duren las cuotas, y entra en el abono de cada integrante.`}</p>
       )}
       {puedeDeclarar && <button type="button" className="button-secondary" onClick={() => setEligiendo(true)}>Llevar a gasto compartido</button>}
