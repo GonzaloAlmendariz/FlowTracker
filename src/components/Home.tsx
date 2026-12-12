@@ -98,7 +98,11 @@ export function Home({ lens, doc, spendDoc = doc, monthKey, transactions, catego
   /* Sin filtro, lo vencido ya está arriba en «Por resolver» (tarjetas sin
      pagar, fijos por confirmar): aquí sólo lo que viene. Repetirlo hacía leer
      la misma deuda dos veces en la misma pantalla. */
-  const filasDePago = useMemo(() => juntarMonedasDeTarjeta(scope ? payments : payments.filter((p) => !(p.overdue || p.daysAway < 0))), [payments, scope]);
+  /* Con «Todas», lo vencido vive en Por resolver: ni las filas ni la frase
+     de la hoja lo cuentan. La frase suma antes de juntar monedas, para que
+     cada moneda dé su total. */
+  const pagosVisibles = useMemo(() => (scope ? payments : payments.filter((p) => !(p.overdue || p.daysAway < 0))), [payments, scope]);
+  const filasDePago = useMemo(() => juntarMonedasDeTarjeta(pagosVisibles), [pagosVisibles]);
   const debtAll = useMemo(() => debtReading(doc, today), [doc, today]);
   const debt = scope && "cardId" in scope ? debtReading(doc, today, scope.cardId) : scope ? { byCurrency: [], cards: 0, loans: 0 } : debtAll;
   const inScope = (tx: DisplayTx) => !scope ? true : "cardId" in scope
@@ -273,7 +277,7 @@ export function Home({ lens, doc, spendDoc = doc, monthKey, transactions, catego
       </DetailSheet>
 
       <DetailSheet open={paymentsOpen} title="Próximos pagos" onClose={() => setPaymentsOpen(false)}>
-        <p className="detail-conclusion">{paymentsConclusion(payments, dayMonthLabel(cycleEndDate))}</p>
+        <p className="detail-conclusion">{paymentsConclusion(pagosVisibles, dayMonthLabel(cycleEndDate))}</p>
         <ul className="task-row-list">{filasDePago.map((p) => <PaymentRow key={p.id} payment={p} badge={paymentBadge(doc, p)} onOpen={() => { setPaymentsOpen(false); onPayment(p); }} />)}</ul>
       </DetailSheet>
     </div>
