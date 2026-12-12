@@ -1,6 +1,10 @@
 // ⌘K command palette — the global doorway to product routes, actions and the governed Visual Kit.
 
+import { useState } from "react";
 import { Command } from "cmdk";
+import { parseQuickLine, type QuickLineContext } from "../lib/quickLine";
+import { formatMoney, parseMoneyToMinor } from "../data/money";
+import type { MovementDraft } from "./TransactionDialog";
 import { NAVIGATION, type RouteId } from "../navigation";
 import {
   IconOverview, IconBalance, IconDebt, IconPlan, IconTransactions, IconInflow, IconOutflow,
@@ -52,14 +56,35 @@ interface Props {
   routes?: readonly RouteId[];
   /** Presente sólo cuando hay algo que deshacer. */
   onUndo?: () => void;
+  /** La línea rápida: con qué se reconocen cuentas, tarjetas, medios y categorías. */
+  quickContext?: QuickLineContext;
+  onDraft?: (draft: MovementDraft) => void;
+  /** «Repetir el último»: el último gasto, listo para registrar otra vez hoy. */
+  repeatLast?: { label: string; draft: MovementDraft };
+  /** Ir a pagar una tarjeta (Tarjetas › Tarjetas). */
+  onPayCards?: () => void;
+  onShortcuts?: () => void;
 }
 
-export function CommandPalette({ open, onOpenChange, onNavigate, onAdd, onSearch, onExport, onOpenKit, onUndo, routes }: Props) {
-  const run = (fn: () => void) => { onOpenChange(false); fn(); };
+export function CommandPalette({ open, onOpenChange, onNavigate, onAdd, onSearch, onExport, onOpenKit, onUndo, routes, quickContext, onDraft, repeatLast, onPayCards, onShortcuts }: Props) {
+  const [search, setSearch] = useState("");
+  const run = (fn: () => void) => { onOpenChange(false); setSearch(""); fn(); };
+  /* «taxi 12.50 yape»: si lo escrito trae un monto, la primera opción es
+     registrarlo tal cual, con lo reconocido ya puesto. */
+  const quick = quickContext && onDraft ? parseQuickLine(search, quickContext) : null;
+  const quickLabel = quick ? [
+    quick.type === "income" ? "Registrar ingreso" : "Registrar gasto",
+    quick.description ? `«${quick.description}»` : "",
+    formatMoney(parseMoneyToMinor(quick.amount, "PEN") ?? 0, quick.cardCurrency ?? "PEN"),
+    quickContext?.categories.find((c) => c.id === quick.categoryId)?.name,
+    quickContext?.instruments.find((i) => i.value === quick.instrumentId)?.label
+      ?? quickContext?.cards.find((c) => c.id === quick.cardId)?.name
+      ?? quickContext?.accounts.find((a) => a.id === quick.accountId)?.name
+  ].filter(Boolean).join(" · ") : "";
   return (
     <Command.Dialog
       open={open}
-      onOpenChange={onOpenChange}
+      onOpenChange={(next) => { if (!next) setSearch(""); onOpenChange(next); }}
       label="Paleta de comandos"
       overlayClassName="cmdk-overlay"
       contentClassName="cmdk-content"
@@ -67,10 +92,17 @@ export function CommandPalette({ open, onOpenChange, onNavigate, onAdd, onSearch
     >
       <div className="cmdk-inputwrap">
         <IconSearch size={17} aria-hidden="true" />
-        <Command.Input className="cmdk-input" placeholder="Salta a una sección o ejecuta una acción…" autoFocus />
+        <Command.Input className="cmdk-input" placeholder="Busca una sección, una acción o escribe «taxi 12.50 yape»…" autoFocus value={search} onValueChange={setSearch} />
       </div>
       <Command.List className="cmdk-list">
-        <Command.Empty className="cmdk-empty">Sin coincidencias.</Command.Empty>
+        {!quick && <Command.Empty className="cmdk-empty">Sin coincidencias.</Command.Empty>}
+        {quick && onDraft && (
+          <Command.Group heading="Registrar" className="cmdk-group" forceMount>
+            <Command.Item forceMount value={`registrar ${search}`} className="cmdk-item cmdk-quick" onSelect={() => run(() => onDraft({ ...quick, description: quick.description || undefined }))}>
+              {quick.type === "income" ? <IconInflow size={16} aria-hidden="true" /> : <IconOutflow size={16} aria-hidden="true" />}<span>{quickLabel}</span>
+            </Command.Item>
+          </Command.Group>
+        )}
         <Command.Group heading="Ir a" className="cmdk-group">
           {ROUTES.filter((r) => !routes || routes.includes(r.id)).map((r) => {
             const Icon = r.icon;
@@ -88,6 +120,15 @@ export function CommandPalette({ open, onOpenChange, onNavigate, onAdd, onSearch
           <Command.Item value="Añadir gasto nuevo" className="cmdk-item" onSelect={() => run(() => onAdd("expense"))}>
             <IconOutflow size={16} aria-hidden="true" /><span>Añadir gasto</span>
           </Command.Item>
+          {repeatLast && onDraft && <Command.Item value={`Repetir el último gasto otra vez ${repeatLast.label}`} className="cmdk-item" onSelect={() => run(() => onDraft(repeatLast.draft))}>
+            <IconOutflow size={16} aria-hidden="true" /><span>Repetir el último: {repeatLast.label}</span>
+          </Command.Item>}
+          {onPayCards && <Command.Item value="Pagar tarjeta visa amex deuda estado de cuenta" className="cmdk-item" onSelect={() => run(onPayCards)}>
+            <IconDebt size={16} aria-hidden="true" /><span>Pagar una tarjeta</span>
+          </Command.Item>}
+          {onShortcuts && <Command.Item value="Atajos de teclado ayuda teclas" className="cmdk-item" onSelect={() => run(onShortcuts)}>
+            <IconKit size={16} aria-hidden="true" /><span>Atajos de teclado</span>
+          </Command.Item>}
           <Command.Item value="Buscar movimiento gasto ingreso compra" className="cmdk-item" onSelect={() => run(onSearch)}>
             <IconSearch size={16} aria-hidden="true" /><span>Buscar movimientos</span>
           </Command.Item>

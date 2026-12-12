@@ -19,6 +19,8 @@ import { IconAdd } from "../visual-kit/icons";
 import { NAVIGATION } from "../navigation";
 import { DetailSheet } from "./TaskPrimitives";
 import { dayMonthLabel } from "../data/format";
+import { useCoincide } from "../lib/viewport";
+import { MovementAside, type SortKey, sortMovements, MovementsTableHead } from "./MovementsDesk";
 
 export type MovementsTab = "todos" | "gastos" | "ingresos";
 
@@ -82,6 +84,13 @@ export function MovementsView({ tab, transactions, allTransactions, categories, 
   const [selecting, setSelecting] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(() => new Set());
   const [confirmBulkDelete, setConfirmBulkDelete] = useState(false);
+  /* Escritorio ancho: tabla ordenable con el detalle al costado (plan 2027, fase 3). */
+  const desk = useCoincide("(min-width: 1180px)");
+  /* El detalle al costado sólo cuando la tabla aún respira a su lado (≥ 1 400). */
+  const wide = useCoincide("(min-width: 1400px)");
+  const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: "date", dir: -1 });
+  const [activeId, setActiveId] = useState<string>();
+  const [anchorId, setAnchorId] = useState<string>();
   const q = normalize(query);
   const min = parseAmount(minAmount);
   const max = parseAmount(maxAmount);
@@ -127,7 +136,9 @@ export function MovementsView({ tab, transactions, allTransactions, categories, 
     for (const tx of ofType) for (const tag of tx.tags ?? []) seen.set(tag, (seen.get(tag) ?? 0) + 1);
     return [...seen.entries()].sort((a, b) => b[1] - a[1]).map(([tag]) => ({ value: tag, label: `#${tag}` }));
   }, [ofType]);
-  const shown = history && visible.length > HISTORY_ROW_CAP ? visible.slice(0, HISTORY_ROW_CAP) : visible;
+  const capped = history && visible.length > HISTORY_ROW_CAP ? visible.slice(0, HISTORY_ROW_CAP) : visible;
+  const shown = useMemo(() => (desk ? sortMovements(capped, sort.key, sort.dir, categories) : capped), [capped, desk, sort, categories]);
+  const active = wide ? shown.find((tx) => tx.id === activeId) : undefined;
   const filtering = Boolean(q || source || fineFilters);
   const categoryOptions = useMemo(() => [
     { value: "all", label: "Todas las categorías" },
@@ -164,11 +175,49 @@ export function MovementsView({ tab, transactions, allTransactions, categories, 
       return next.size === current.size ? current : next;
     });
   }, [shown]);
-  const toggle = (id: string) => setSelected((current) => {
-    const next = new Set(current);
-    if (next.has(id)) next.delete(id); else next.add(id);
-    return next;
-  });
+  /* Con Mayús, de la última elegida hasta ésta: como en cualquier lista de escritorio. */
+  const toggle = (id: string, range?: boolean) => {
+    setSelected((current) => {
+      const next = new Set(current);
+      if (range && anchorId) {
+        const a = shown.findIndex((tx) => tx.id === anchorId), b = shown.findIndex((tx) => tx.id === id);
+        if (a >= 0 && b >= 0) {
+          for (const tx of shown.slice(Math.min(a, b), Math.max(a, b) + 1)) next.add(tx.id);
+          return next;
+        }
+      }
+      if (next.has(id)) next.delete(id); else next.add(id);
+      return next;
+    });
+    setAnchorId(id);
+  };
+  /* J y K recorren la tabla; Enter o E editan la abierta (fase 3). */
+  useEffect(() => {
+    if (!wide) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.metaKey || event.ctrlKey || event.altKey) return;
+      const target = event.target as HTMLElement | null;
+      if (target?.closest("input, textarea, select, [contenteditable='true'], [role='dialog'], [role='listbox'], [role='menu']")) return;
+      if (document.querySelector(".dialog-backdrop, .detail-sheet, .cmdk-overlay")) return;
+      const key = event.key.toLowerCase();
+      if (key === "j" || key === "k") {
+        if (!shown.length) return;
+        event.preventDefault();
+        const i = shown.findIndex((tx) => tx.id === activeId);
+        const next = key === "j" ? Math.min(shown.length - 1, i + 1) : Math.max(0, i < 0 ? 0 : i - 1);
+        const id = shown[next].id;
+        setActiveId(id);
+        window.requestAnimationFrame(() => document.getElementById(`tx-${id}`)?.scrollIntoView({ block: "nearest" }));
+      } else if ((key === "e" || key === "enter") && active) {
+        event.preventDefault();
+        onEdit(active);
+      } else if (key === "escape" && activeId) {
+        setActiveId(undefined);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [wide, shown, activeId, active, onEdit]);
   const stopSelecting = () => { setSelecting(false); setSelected(new Set()); setConfirmBulkDelete(false); };
   const expenseCategoryOptions = useMemo(() => categories.filter((c) => !c.isIncome).map((c) => ({ value: c.id, label: c.emoji ? `${c.emoji} ${c.name}` : c.name })), [categories]);
   const canBulk = Boolean(onBulkRecategorize || onBulkDelete);
@@ -208,7 +257,7 @@ export function MovementsView({ tab, transactions, allTransactions, categories, 
   const addType = tab === "ingresos" ? "income" : "expense";
 
   return (
-    <div className="domain-view movements-view" id="movements-panel" role="tabpanel" aria-label={`Movimientos · ${NAVIGATION.find((item) => item.id === "movimientos")?.tabs?.find((t) => t.id === tab)?.label ?? "Todos"}`}>
+    <div className={`domain-view movements-view ${desk ? "is-desk" : ""} ${wide ? "has-aside" : ""}`.trim()} id="movements-panel" role="tabpanel" aria-label={`Movimientos · ${NAVIGATION.find((item) => item.id === "movimientos")?.tabs?.find((t) => t.id === tab)?.label ?? "Todos"}`}>
       <DomainPanel>
         <PanelHeading title={history
           ? (tab === "ingresos" ? "Ingresos · todo el historial" : tab === "gastos" ? (shared ? "Gastos de la casa · todo el historial" : "Gastos · todo el historial") : "Movimientos · todo el historial")
@@ -284,7 +333,11 @@ export function MovementsView({ tab, transactions, allTransactions, categories, 
                 : <button type="button" className="button-secondary" disabled={selected.size === 0} onClick={() => setConfirmBulkDelete(true)}>Eliminar</button>)}
             </div>
           )}
+          {desk && shown.length > 0 && <MovementsTableHead sort={sort} onSort={(key) => setSort((current) => ({ key, dir: current.key === key ? (current.dir === 1 ? -1 : 1) : key === "date" || key === "amount" ? -1 : 1 }))} selecting={selecting} />}
           <TransactionList
+            table={desk}
+            activeId={activeId}
+            onActivate={wide ? (id) => setActiveId((current) => (current === id ? undefined : id)) : undefined}
             people={people}
             attachedIds={attachedIds}
             selectedIds={selecting ? selected : undefined}
@@ -306,6 +359,7 @@ export function MovementsView({ tab, transactions, allTransactions, categories, 
           )}
         </div>
       </DomainPanel>
+      {wide && <MovementAside tx={active} categories={categories} attached={active ? attachedIds?.has(active.id) : false} onEdit={onEdit} onDelete={(id) => { const ok = onDelete(id); if (ok) setActiveId(undefined); return ok; }} onClose={() => setActiveId(undefined)} />}
       <DetailSheet open={filtersOpen} title="Filtros" onClose={() => setFiltersOpen(false)}>
         <div id={`${filterId}-filters`} className="panel-form movement-filter-sheet" role="group" aria-label="Filtros de movimientos">
               <label className="field">

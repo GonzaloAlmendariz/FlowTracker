@@ -1,0 +1,185 @@
+/* ── Plan 2027, fases 3 a 8: lo nuevo de la app, en todos los materiales ───
+ *
+ * Lo que sigue no es del laboratorio de vidrio: cambia la app para todos.
+ * Cada bloque nombra su fase. Lo que sólo el vidrio necesita va dentro de
+ * `:root[data-material]`, como en 11 y 12.
+ */
+
+/* ---- Fase 3 · Movimientos como mesa de trabajo (≥ 1 180 px) -------------
+ * Tabla con columnas propias para categoría y cuenta, cabecera que ordena, y
+ * el detalle de lo elegido en un panel al costado que no tapa la lista. */
+.tx-col, .tx-table-head, .movement-aside { display: none; }
+@media (min-width: 1180px) {
+  .movements-view.is-desk.has-aside {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(300px, 340px);
+    gap: var(--space-5);
+    align-items: start;
+  }
+  .movements-view.is-desk > .domain-panel { min-width: 0; }
+
+  .transaction-list.is-table .transaction-row,
+  .tx-table-head {
+    grid-template-columns: 64px 36px minmax(0, 1.7fr) minmax(0, 1fr) minmax(0, 1fr) 128px 76px;
+    column-gap: var(--space-3);
+  }
+  .transaction-list.is-table .transaction-row { display: grid; }
+  .transaction-list.is-table .tx-col {
+    display: block;
+    min-width: 0;
+    overflow: hidden;
+    color: var(--color-ink-muted);
+    font-size: var(--text-note);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  /* Lo que ya tiene columna no se repite en la línea de abajo. */
+  .transaction-list.is-table .signed-amount { text-align: right; }
+  .transaction-list.is-table .transaction-row.is-openable { cursor: pointer; }
+  .transaction-list.is-table .transaction-row.is-active {
+    background: color-mix(in srgb, var(--color-accent-olive) 10%, transparent);
+  }
+  .transaction-list.is-table .transaction-row:not(.selectable) .transaction-actions:not(.transaction-select) { opacity: 0; transition: opacity 160ms ease; }
+  .transaction-list.is-table .transaction-row:is(:hover, :focus-within, .is-active) .transaction-actions { opacity: 1; }
+
+  .tx-table-head {
+    display: grid;
+    align-items: center;
+    margin: var(--space-3) 0 0;
+    padding-bottom: var(--space-2);
+    border-bottom: 1px solid var(--color-line-subtle);
+  }
+  .tx-head {
+    min-width: 0;
+    min-height: 28px;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--color-ink-subtle);
+    font: 600 var(--text-micro) var(--font-display);
+    text-align: left;
+    cursor: pointer;
+  }
+  .tx-head:hover, .tx-head.is-on { color: var(--color-ink-primary); }
+  .tx-head-desc { grid-column: 2 / span 2; padding-left: 0; }
+  .tx-head-amount { justify-content: flex-end; }
+  .tx-head-arrow { width: 0.8em; }
+
+  .movement-aside {
+    position: sticky;
+    top: var(--space-4);
+    display: grid;
+    gap: var(--space-4);
+    padding: var(--space-5);
+    border: var(--border-structural, 1px solid var(--color-line-subtle));
+    border-radius: var(--radius-card);
+    background: var(--color-surface-paper);
+    box-shadow: var(--shadow-soft);
+  }
+  .movement-aside.is-empty { min-height: 180px; align-content: center; }
+  .movement-aside-hint { margin: 0; display: block; color: var(--color-ink-muted); font-size: var(--text-note); line-height: 1.5; }
+  .movement-aside-hint strong { color: var(--color-ink-primary); font-size: var(--text-body); display: block; margin-bottom: var(--space-2); }
+  .movement-aside kbd { padding: 1px 6px; border-radius: 6px; background: var(--color-surface-sunken); font: 600 var(--text-micro) var(--font-display); }
+  .movement-aside-head { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: var(--space-3); align-items: start; }
+  .movement-aside-icon { width: 40px; height: 40px; display: grid; place-items: center; border-radius: 12px; background: var(--color-surface-sunken); font-size: 20px; }
+  .movement-aside-icon:empty { display: none; }
+  .movement-aside-head:has(.movement-aside-icon:empty) { grid-template-columns: minmax(0, 1fr) auto; }
+  .movement-aside-head h3 { margin: 0 0 4px; font: 650 var(--text-section) var(--font-display); overflow-wrap: anywhere; }
+  .movement-aside-head .signed-amount { font: 700 var(--text-title) var(--font-data); font-variant-numeric: tabular-nums; }
+  .movement-aside-facts { margin: 0; display: grid; gap: 0; }
+  .movement-aside-facts > div { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: var(--space-3); padding: var(--space-2) 0; border-top: 1px solid var(--color-line-subtle); }
+  .movement-aside-facts dt { color: var(--color-ink-muted); font-size: var(--text-note); }
+  .movement-aside-facts dd { margin: 0; font-size: var(--text-note); font-weight: 600; overflow-wrap: anywhere; }
+  .movement-aside-actions { display: flex; gap: var(--space-2); }
+  .movement-aside-actions > * { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+}
+:root[data-material] .movement-aside {
+  border-color: var(--glass-edge);
+  box-shadow: var(--glass-sheen), var(--glass-drop);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+}
+:root[data-material] .transaction-list.is-table .transaction-row.is-active { background: rgb(255 255 255 / 0.55); box-shadow: inset 0 0 0 0.5px rgb(28 28 26 / 0.08); border-radius: 14px; }
+:root[data-material][data-theme="dark"] .transaction-list.is-table .transaction-row.is-active { background: rgb(255 255 255 / 0.08); box-shadow: inset 0 0 0 0.5px rgb(255 255 255 / 0.08); }
+
+/* ---- Fase 3 · Atajos de teclado (?) y la línea rápida de ⌘K ------------- */
+.shortcuts-help { display: grid; gap: var(--space-5); }
+.shortcuts-help h3 { margin: 0 0 var(--space-2); font: 650 var(--text-note) var(--font-display); color: var(--color-ink-muted); }
+.shortcuts-help dl { margin: 0; display: grid; }
+.shortcuts-help dl > div { display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: var(--space-3); align-items: center; padding: 6px 0; border-top: 1px solid var(--color-line-subtle); }
+.shortcuts-help dt { display: flex; gap: 4px; }
+.shortcuts-help dd { margin: 0; font-size: var(--text-note); }
+.shortcuts-help kbd, .cmdk-foot kbd {
+  min-width: 22px;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: var(--color-surface-sunken);
+  box-shadow: inset 0 -1px 0 var(--color-line-strong);
+  font: 600 var(--text-micro) var(--font-display);
+  text-align: center;
+}
+.cmdk-item.cmdk-quick { font-weight: 650; }
+
+/* ---- Fase 3 · Tres anchos en vez de columnas de 720 centradas ------------
+ * lectura (formularios, Ajustes) · trabajo (vistas de una tarea) · completo
+ * (tablas). En escritorio ancho, las vistas que eran una columna de 720 en
+ * medio de la pantalla reparten su contenido en dos columnas. */
+:root { --w-lectura: 880px; --w-trabajo: 1240px; }
+@media (min-width: 1180px) {
+  .personal-plan, .house-cycle, .house-budget, .house-aportes {
+    max-width: var(--w-trabajo);
+    display: grid;
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+    gap: var(--space-4) var(--space-5);
+    align-items: start;
+    align-content: start;
+  }
+  .personal-plan > :first-child, .house-cycle > :first-child, .house-budget > :first-child, .house-aportes > :first-child { grid-column: 1 / -1; }
+  .personal-plan > :is(.house-section, section) { min-width: 0; }
+  /* Las dos columnas empiezan a la misma altura: la cabecera con «Gestionar» no empuja su tarjeta. */
+  :is(.personal-plan, .house-cycle, .house-budget, .house-aportes) > .house-section > .house-section-head { height: 36px; display: flex; align-items: center; justify-content: space-between; margin-block: 0; padding-block: 0; }
+  :is(.personal-plan, .house-cycle, .house-budget, .house-aportes) > .house-section > .house-section-head > :is(button, a) { min-height: 32px; }
+  .category-board {
+    max-width: var(--w-trabajo);
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-3);
+    align-items: start;
+    align-content: start;
+  }
+  .category-board > .house-budget-tools { grid-column: 1 / -1; }
+}
+
+/* ---- Fase 3 · Inicio en escritorio: el mazo y tu cartera a la izquierda ---- */
+.home-summary-left { min-width: 0; display: flex; flex-direction: column; gap: var(--space-4); position: sticky; top: var(--space-4); }
+.home-summary-left > .home-summary-viewer { position: static; }
+.home-summary-grid.has-side > .home-summary-left { position: static; }
+@media (max-width: 1180px) { .home-summary-left { position: static; } }
+/* En vidrio el mazo ya trae su índice con cada cuenta y tarjeta: la cartera no se repite. */
+:root[data-material] .home-summary-left > .summary-wallet { display: none; }
+@media (min-width: 1181px) { :root[data-material] .home-summary-grid.has-side > .home-summary-left { position: sticky; } }
+
+/* ---- Fase 3 · Ajustes con pestañas en una fila y ancho de lectura -------- */
+.app-shell[data-domain="settings"] .settings-grid { max-width: var(--w-lectura); }
+@media (min-width: 761px) {
+  :root:not([data-material]) .app-shell[data-domain="settings"] .main-content > .compact-subtabs {
+    width: max-content;
+    max-width: 100%;
+    display: inline-flex;
+    gap: 2px;
+    padding: 4px;
+    border-radius: var(--radius-round);
+  }
+  :root:not([data-material]) .app-shell[data-domain="settings"] .main-content > .compact-subtabs button {
+    min-height: 36px;
+    padding: 0 var(--space-4);
+    border-radius: var(--radius-round);
+  }
+  /* La hoja de Ajustes mide lo que trae: no se estira hasta el pie de la pantalla. */
+  .app-shell[data-domain="settings"] :is(.settings-grid, .settings-main) { min-height: 0; height: auto; align-self: start; }
+  .app-shell[data-domain="settings"] .settings-main > .settings-section { flex: 0 0 auto; }
+}
+.app-shell[data-domain="settings"] .account-settings .account-delete { margin-top: var(--space-2); }

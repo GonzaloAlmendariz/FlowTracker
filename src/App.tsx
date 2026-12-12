@@ -70,6 +70,8 @@ import {
 import { accountViews } from "./state/views";
 import { liquidBalancesByCurrency, activeCurrencies, convertDocumentTo, knownCashForecast } from "./data/selectors";
 import { formatMoney, parseMoneyToMinor } from "./data/money";
+import { useGlobalShortcuts, ShortcutsHelp } from "./components/Shortcuts";
+import type { MovementDraft } from "./components/TransactionDialog";
 import { categoryRuleFor, householdFunding, upcomingDues } from "./data/selectors";
 import { addMonths, financialMonthKeyOf, financialMonthRange, isWithinRange, todayISO } from "./data/dates";
 import { paydayOutlook } from "./data/outlook";
@@ -204,6 +206,8 @@ export default function App() {
      perfiles en medio sólo le hacía elegir lo que ya eligió al aceptar. */
   const [profileHubOpen, setProfileHubOpen] = useState(() => openableProfiles(snapshot.registry).length > 1 && !takeInvitationToken() && !peekAviso()?.enterProfile);
   const [cmdOpen, setCmdOpen] = useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [dialogDraft, setDialogDraft] = useState<MovementDraft | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
   const cmdOpenRef = useRef(false);
@@ -511,6 +515,7 @@ export default function App() {
   const openMovement = useCallback((type: MovementType = "expense") => {
     setToast(null);
     setEditing(null);
+    setDialogDraft(null);
     setDialogForHousehold(false);
     setDialogType(type);
     setDialogOpen(true);
@@ -773,6 +778,47 @@ export default function App() {
     navigate("movimientos", "todos");
     setExpenseSearchRequest((request) => request + 1);
   };
+
+  /* Un registro que llega a medio llenar (fase 3: la línea rápida de ⌘K y
+     «Repetir el último»). */
+  const openDraft = (draft: MovementDraft) => {
+    setToast(null);
+    setEditing(null);
+    setDialogForHousehold(false);
+    setDialogType(draft.type);
+    setDialogDraft(draft);
+    setDialogOpen(true);
+  };
+  const lastExpense = useMemo(() => {
+    let best: DisplayTx | undefined;
+    for (const tx of transactions) {
+      if (tx.type !== "expense" || tx.refund || tx.householdLabel) continue;
+      if (!best || `${tx.date}${tx.time ?? ""}` > `${best.date}${best.time ?? ""}`) best = tx;
+    }
+    return best;
+  }, [transactions]);
+  const repeatLast = lastExpense ? {
+    label: `${lastExpense.description} · ${formatMoney(Math.round(lastExpense.amount * 100), lastExpense.currency)}`,
+    draft: {
+      type: "expense" as const, description: lastExpense.description, amount: String(lastExpense.amount), categoryId: lastExpense.splits?.length ? undefined : lastExpense.categoryId,
+      ...(lastExpense.paymentMethod === "credit" ? { cardId: lastExpense.cardId, cardCurrency: lastExpense.currency } : { accountId: lastExpense.accountId }),
+      instrumentId: lastExpense.instrumentId, behavior: lastExpense.behavior
+    }
+  } : undefined;
+  const quickContext = useMemo(() => ({
+    categories: categories.map((c) => ({ id: c.id, name: c.name, isIncome: c.isIncome })),
+    instruments: instrumentOpts,
+    accounts: accountOpts,
+    cards: cardOpts
+  }), [categories, instrumentOpts, accountOpts, cardOpts]);
+  useGlobalShortcuts({
+    onExpense: () => openMovement("expense"),
+    onIncome: () => openMovement("income"),
+    onSearch: openSearch,
+    onHelp: () => setShortcutsOpen(true),
+    onGo: (id) => navigate(id),
+    routes: rutasDelPerfil(snapshot.registry.profiles.find((profile) => profile.id === snapshot.registry.activeProfileId)?.kind === "shared")
+  });
 
   const recoverFromFixtureError = () => {
     const url = new URL(window.location.href);
@@ -1102,8 +1148,10 @@ export default function App() {
 
       <ExportSheet open={exportOpen} onClose={() => setExportOpen(false)} transactions={visibleTransactions} categories={categories} monthKey={monthKey} onMonth={setMonthKey} cycleStartDay={startDayOfMonth}
         onBackup={() => { setExportOpen(false); navigate("settings", "datos-respaldo"); }} />
-      <CommandPalette routes={rutasDelPerfil(isSharedProfile)} open={cmdOpen} onOpenChange={handleCommandOpenChange} onNavigate={navigate} onAdd={openMovement} onSearch={openSearch} onExport={() => setExportOpen(true)} onOpenKit={() => { window.location.hash = "lab"; }} onUndo={snapshot.canUndo ? () => { undoLast(); } : undefined} />
-      <TransactionDialog open={dialogOpen} groupPulse={groupPulse} usdRate={doc.preferences.manualFxRate?.rates.USD} categories={categories} householdCategories={householdCategoryOptions} householdCategoryGroups={householdCategoryGroupOptions} categoryGroups={categoryGroups} accounts={accountOpts} cards={cardOpts} instruments={instrumentOpts} household={ownHousehold} startForHousehold={dialogForHousehold} receivableNames={receivableNames} paidByMember={houseMemberPersonalId ? { houseName: activeProfileName, onRecordFromPersonal: () => recordHouseExpenseFromPersonal(houseMemberPersonalId) } : undefined} initialType={dialogType} initialMovement={editing}
+      <CommandPalette routes={rutasDelPerfil(isSharedProfile)} open={cmdOpen} onOpenChange={handleCommandOpenChange} onNavigate={navigate} onAdd={openMovement} onSearch={openSearch} onExport={() => setExportOpen(true)} onOpenKit={() => { window.location.hash = "lab"; }} onUndo={snapshot.canUndo ? () => { undoLast(); } : undefined}
+        quickContext={quickContext} onDraft={openDraft} repeatLast={isSharedProfile ? undefined : repeatLast} onPayCards={isSharedProfile ? undefined : () => navigate("tarjetas", "tarjetas")} onShortcuts={() => setShortcutsOpen(true)} />
+      <ShortcutsHelp open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
+      <TransactionDialog open={dialogOpen} groupPulse={groupPulse} usdRate={doc.preferences.manualFxRate?.rates.USD} categories={categories} householdCategories={householdCategoryOptions} householdCategoryGroups={householdCategoryGroupOptions} categoryGroups={categoryGroups} accounts={accountOpts} cards={cardOpts} instruments={instrumentOpts} household={ownHousehold} startForHousehold={dialogForHousehold} receivableNames={receivableNames} paidByMember={houseMemberPersonalId ? { houseName: activeProfileName, onRecordFromPersonal: () => recordHouseExpenseFromPersonal(houseMemberPersonalId) } : undefined} initialType={dialogType} initialMovement={editing} draft={dialogDraft}
         profileId={doc.profileId}
         onAttachPending={(files) => {
           /* El movimiento recién guardado es el primero del libro (`addMovement`
