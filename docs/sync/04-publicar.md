@@ -44,16 +44,20 @@ El paso 2 se corre una sola vez, y sólo si la base está vacía.
 
 `.github/workflows/deploy.yml` hace los pasos 2 y 4 en GitHub Actions: instala,
 corre `npm test`, construye, valida en seco, aplica las migraciones D1 que
-falten y publica. Se lanza a mano en **Actions › Publicar en Cloudflare › Run
-workflow** (también desde el teléfono), con la opción «En seco» para probar
-sin publicar. No corre en cada push, a propósito.
+falten, publica y comprueba que producción sirve la versión nueva. Desde
+2026-12-12 corre **solo cada vez que algo entra a `main`** (Gonzalo lo pidió:
+fusionar a main = publicar a los teléfonos de la casa). También se lanza a mano
+en **Actions › Publicar en Cloudflare › Run workflow**, con «En seco» para
+probar sin publicar. Si faltan los secretos, el push avisa y no publica.
 
 Necesita tres secretos del repositorio (Settings › Secrets and variables ›
 Actions), una sola vez:
 
-- `CLOUDFLARE_API_TOKEN` — un token creado en el panel de Cloudflare (My
-  Profile › API Tokens) con la plantilla «Edit Cloudflare Workers» más
-  permiso **D1 · Edit**.
+- `CLOUDFLARE_API_TOKEN` — en My Profile › API Tokens › Create Token, la
+  plantilla «Edit Cloudflare Workers» más **Account · D1 · Edit**, con
+  «Account Resources» limitado a ESTA cuenta (no «All accounts»). Cloudflare no
+  deja acotar un token a un solo Worker; esto es lo más estrecho que funciona
+  con `wrangler deploy`. Se revoca en un clic en la misma pantalla.
 - `CLOUDFLARE_ACCOUNT_ID` — el id de la cuenta (panel de Workers, columna
   derecha).
 - `WRANGLER_JSONC` — el contenido entero del `wrangler.jsonc` local. El archivo

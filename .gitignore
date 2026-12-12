@@ -17,3 +17,4 @@ wrangler.jsonc
 qa-censo/
 qa-vidrio/
 dist-vista-previa/
+.qa-tmp/
