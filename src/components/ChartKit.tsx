@@ -9,7 +9,7 @@ import { MOTION_DURATION, useMotionReduced } from "./Motion";
 import { KIT_CHART_GEOMETRY } from "../visual-kit/foundations";
 import {
   ResponsiveContainer, AreaChart as RAreaChart, Area, BarChart as RBarChart, Bar, Cell,
-  LineChart as RLineChart, Line, ComposedChart as RComposedChart, PieChart, Pie,
+  LineChart as RLineChart, Line, ComposedChart as RComposedChart,
   XAxis, YAxis, CartesianGrid, Tooltip, ReferenceLine, LabelList
 } from "recharts";
 import { sharePercentLabel } from "../data/format";
@@ -63,10 +63,6 @@ const BAR_RADIUS: [number, number, number, number] = [4, 4, 0, 0];
 const BAR_MAX = 24;
 /* Los puntos de las líneas: rellenos del color de la serie, r 4, con anillo de
    2 px del color de la superficie (skill dataviz). Eran huecos de r 2. */
-const DONUT_OUTER_RADIUS = CHART_GEOMETRY.donutSize / 2 - CHART_GEOMETRY.donutOuterInset;
-const DONUT_INNER_RADIUS = DONUT_OUTER_RADIUS * CHART_GEOMETRY.donutInnerRatio;
-const DONUT_TRACK_RADIUS = (DONUT_OUTER_RADIUS + DONUT_INNER_RADIUS) / 2;
-const DONUT_TRACK_STROKE = DONUT_OUTER_RADIUS - DONUT_INNER_RADIUS;
 const REFERENCE_DASH = "3 4";
 
 /* Escala limpia a los DOS lados del cero. Antes el paso salía sólo del lado
@@ -1000,51 +996,23 @@ export function DonutKit({ segments, unit = "S/", label = "Composición" }: { se
   const activePercent = activeSegment ? sharePercentLabel((activeSegment.value / total) * 100) : null;
   return (
     <Frame label={`${label}. Total ${unit} ${fmtValue(total)}. Principal ${lead?.label} ${sharePercentLabel((lead?.value / total) * 100)}.`}>
-      <div className="donut-layout">
-        <div className="donut-wrap" style={{ width: CHART_GEOMETRY.donutSize, height: CHART_GEOMETRY.donutSize }}>
-          <svg className="donut-track-layer" viewBox={`0 0 ${CHART_GEOMETRY.donutSize} ${CHART_GEOMETRY.donutSize}`} aria-hidden="true">
-            <circle cx={CHART_GEOMETRY.donutSize / 2} cy={CHART_GEOMETRY.donutSize / 2} r={DONUT_TRACK_RADIUS} strokeWidth={DONUT_TRACK_STROKE} />
-          </svg>
-          <ResponsiveContainer width="100%" height="100%">
-            <PieChart accessibilityLayer={false}>
-              <Pie
-                data={segments}
-                dataKey="value"
-                nameKey="label"
-                /* Sin foco propio: la dona no se opera con teclado; su lectura
-                   está en la leyenda escrita y en la tabla accesible. */
-                rootTabIndex={-1}
-                innerRadius={DONUT_INNER_RADIUS}
-                outerRadius={DONUT_OUTER_RADIUS}
-                paddingAngle={CHART_GEOMETRY.donutPaddingAngle}
-                stroke="none"
-                isAnimationActive={animate}
-                animationBegin={CHART_GEOMETRY.animationBeginMs}
-                animationDuration={CHART_GEOMETRY.animationMs}
-                onMouseEnter={(_entry, index) => setPreviewSegment(segments[index]?.label ?? null)}
-                onMouseLeave={() => setPreviewSegment(null)}
-              >
-                {segments.map((s, i) => <Cell key={i} className="donut-sector" fill={s.color} opacity={!activeLabel || s.label === activeLabel ? 1 : 0.3} />)}
-              </Pie>
-              <Tooltip content={<ChartTip unit={unit} />} position={{ x: 0 }} />
-            </PieChart>
-          </ResponsiveContainer>
-          <div className="donut-total" aria-hidden="true">
-            <span>{activeSegment?.label ?? "total"}</span>
-            {/* El centro de la dona lleva la cifra de cabecera del panel y
-                tiene sitio para sus centavos: con el formato compacto de los
-                EJES, S/ 6.70 se imprimía «S/ 6.7». Un eje puede abreviar
-                porque es una escala; una cifra no. */}
-            {/* El hueco de la dona mide ~75 px (donutSize 132 × 0,62, pin de
-                geometría de Harmony) y «S/ 2,352.00» a 17 px pedía ~100: se
-                cortaba en «/ 2,352.0». La cifra baja de tamaño según su largo
-                en vez de salirse. */}
-            {(() => {
-              const figure = `${unit} ${fmtValue(activeSegment?.value ?? total)}`;
-              return <strong data-size={figure.length >= 12 ? "s" : figure.length >= 9 ? "m" : undefined}>{figure}</strong>;
-            })()}
-            {activePercent != null && <small>{activePercent}</small>}
-          </div>
+      {/* Barra apilada al 100 % en vez de dona (Gonzalo, 2026-12-12: «el pie
+          no es el mejor gráfico»). Los largos se comparan mejor que los
+          ángulos, y la barra se lee de izquierda a derecha en el mismo orden
+          que la leyenda de abajo. */}
+      <div className="donut-layout share-layout">
+        <div className="share-head" aria-hidden="true">
+          <span>{activeSegment?.label ?? "Total"}</span>
+          <strong>{unit} {fmtValue(activeSegment?.value ?? total)}</strong>
+          {activePercent != null && <small>{activePercent}</small>}
+        </div>
+        <div className={`share-bar${animate ? " is-animated" : ""}`} aria-hidden="true">
+          {segments.map((s) => (
+            <span key={s.label} className="donut-sector share-bar-seg" title={`${s.label}: ${unit} ${fmtValue(s.value)} · ${sharePercentLabel((s.value / total) * 100)}`}
+              style={{ flexGrow: s.value, background: s.color, opacity: !activeLabel || s.label === activeLabel ? 1 : 0.3 }}
+              onPointerEnter={() => setPreviewSegment(s.label)} onPointerLeave={() => setPreviewSegment(null)}
+              onClick={() => setSelectedSegment((current) => current === s.label ? null : s.label)} />
+          ))}
         </div>
         <ol className="chart-legend donut-legend" aria-label={`Inspeccionar ${label.toLocaleLowerCase("es-PE")}`}>
           {segments.map((s) => (
