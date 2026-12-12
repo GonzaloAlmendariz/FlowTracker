@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { InlineDeleteConfirmation } from "./InlineDeleteConfirmation";
 import { loadSession } from "../account/session";
 import { IconClose, IconConfirmed, IconDelete, IconInflow, IconOutflow } from "../visual-kit/icons";
@@ -129,7 +129,33 @@ export interface MovementDraft {
   behavior?: "fixed" | "flexible";
 }
 
-export function TransactionDialog({ draft, open, categories, categoryGroups, accounts, cards, instruments, household, startForHousehold, paidByMember, receivableNames = [], householdCategories, householdCategoryGroups, onCreateCategory, onCreateSource, suggestCategory, groupPulse, usdRate, profileId, onAttachPending, initialType, initialMovement, onClose, onDelete, onSubmit, houseMembers, contributionAccounts, fixedIncomeSourceIds, onSubmitContribution, frequentCategoryIds = [] }: TransactionDialogProps) {
+/* Microinteracciones (investigación 5, P0, aprobada 2026-12-12): la hoja de
+   registro ya no se desmonta de golpe. Al cerrarse se sigue dibujando con los
+   MISMOS props del último cuadro abierto durante la salida (200 ms), así el
+   título y los campos no cambian mientras baja, y ningún efecto se vuelve a
+   disparar. En el teléfono, además, se cierra arrastrándola hacia abajo. */
+const SALIDA_MS = 200;
+const sinMovimiento = () => typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+
+export function TransactionDialog(props: TransactionDialogProps) {
+  const ultimo = useRef(props);
+  if (props.open) ultimo.current = props;
+  const [abiertoAntes, setAbiertoAntes] = useState(props.open);
+  const [saliendo, setSaliendo] = useState(false);
+  if (abiertoAntes !== props.open) {
+    setAbiertoAntes(props.open);
+    setSaliendo(!props.open && !sinMovimiento());
+  }
+  useEffect(() => {
+    if (!saliendo) return;
+    const t = window.setTimeout(() => setSaliendo(false), SALIDA_MS);
+    return () => window.clearTimeout(t);
+  }, [saliendo]);
+  if (saliendo && !props.open) return <TransactionDialogBody {...ultimo.current} leaving />;
+  return <TransactionDialogBody {...props} />;
+}
+
+function TransactionDialogBody({ leaving = false, draft, open, categories, categoryGroups, accounts, cards, instruments, household, startForHousehold, paidByMember, receivableNames = [], householdCategories, householdCategoryGroups, onCreateCategory, onCreateSource, suggestCategory, groupPulse, usdRate, profileId, onAttachPending, initialType, initialMovement, onClose, onDelete, onSubmit, houseMembers, contributionAccounts, fixedIncomeSourceIds, onSubmitContribution, frequentCategoryIds = [] }: TransactionDialogProps & { leaving?: boolean }) {
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [confirmandoDescartar, setConfirmandoDescartar] = useState(false);
   useEffect(() => { if (!open) { setConfirmingDelete(false); setConfirmandoDescartar(false); } }, [open]);
@@ -399,6 +425,45 @@ export function TransactionDialog({ draft, open, categories, categoryGroups, acc
   }, [open, initialType, initialMovement, draft, onClose]);
 
   if (!open) return null;
+  const pedirCierre = () => {
+    /* U8.9: con algo escrito no se descarta sin preguntar, tampoco arrastrando. */
+    if (hayAlgoEscrito(initialMovement, { description, amount })) setConfirmandoDescartar(true);
+    else onClose();
+  };
+  const empezarArrastre = (event: ReactPointerEvent<HTMLElement>) => {
+    if (leaving || event.button !== 0 || !window.matchMedia?.("(max-width: 760px)").matches) return;
+    if ((event.target as HTMLElement).closest("button, a, input, select, textarea, [role='radio']")) return;
+    const hoja = (event.currentTarget as HTMLElement).closest<HTMLElement>(".movement-dialog");
+    if (!hoja) return;
+    const inicio = { y: event.clientY, t: performance.now() };
+    let ultimo = { y: event.clientY, t: inicio.t };
+    let previo = ultimo;
+    hoja.classList.add("is-dragging");
+    const mover = (e: PointerEvent) => {
+      previo = ultimo;
+      ultimo = { y: e.clientY, t: performance.now() };
+      const dy = e.clientY - inicio.y;
+      /* Hacia arriba resiste (la hoja ya está entera); hacia abajo sigue al dedo. */
+      hoja.style.setProperty("--drag-y", `${dy > 0 ? dy : dy / 6}px`);
+    };
+    const soltar = () => {
+      document.removeEventListener("pointermove", mover);
+      document.removeEventListener("pointerup", soltar);
+      document.removeEventListener("pointercancel", soltar);
+      hoja.classList.remove("is-dragging");
+      const dy = ultimo.y - inicio.y;
+      const velocidad = (ultimo.y - previo.y) / Math.max(1, ultimo.t - previo.t);
+      if (dy > 110 || (dy > 24 && velocidad > 0.6)) {
+        if (hayAlgoEscrito(initialMovement, { description, amount })) { hoja.style.setProperty("--drag-y", "0px"); setConfirmandoDescartar(true); }
+        else onClose();
+        return;
+      }
+      hoja.style.setProperty("--drag-y", "0px");
+    };
+    document.addEventListener("pointermove", mover);
+    document.addEventListener("pointerup", soltar);
+    document.addEventListener("pointercancel", soltar);
+  };
   const paymentSourceGroups: SelectGroup[] = [
     { label: "Cuentas · débito", options: accounts.map((o) => ({ value: `acc:${o.id}`, label: `${o.name} · ${o.currency}`, emoji: o.emoji })) },
     ...(cards.length ? [{ label: "Tarjetas · crédito", options: cards.map((o) => ({ value: `card:${encodeURIComponent(o.id)}:${o.currency}`, label: `${o.name} · ${o.currency}`, emoji: o.emoji })) }] : [])
@@ -667,14 +732,14 @@ export function TransactionDialog({ draft, open, categories, categoryGroups, acc
   };
 
   return (
-    <div className="dialog-backdrop" onMouseDown={(event) => {
-      if (event.target !== event.currentTarget) return;
+    <div className={`dialog-backdrop${leaving ? " is-leaving" : ""}`} onMouseDown={(event) => {
+      if (event.target !== event.currentTarget || leaving) return;
       /* U8.9: rozar fuera con algo escrito ya no lo descarta: se pregunta. */
-      if (hayAlgoEscrito(initialMovement, { description, amount })) setConfirmandoDescartar(true);
-      else onClose();
+      pedirCierre();
     }}>
-      <section className="movement-dialog" role="dialog" aria-modal="true" aria-labelledby={titleId}>
-        <header className="dialog-header">
+      <section className={`movement-dialog${leaving ? " is-leaving" : ""}`} role="dialog" aria-modal="true" aria-labelledby={titleId} aria-hidden={leaving || undefined}>
+        <span className="dialog-grabber" aria-hidden="true" onPointerDown={empezarArrastre}><i /></span>
+        <header className="dialog-header" onPointerDown={empezarArrastre}>
           <div>
             <span className="eyebrow">{initialMovement ? "CORREGIR MOVIMIENTO" : "REGISTRAR MOVIMIENTO"}</span>
             <h2 id={titleId}>{initialMovement ? `Editar ${type === "income" ? "ingreso" : "gasto"}` : type === "income" ? (asContribution ? "Nuevo aporte" : "Nuevo ingreso") : "Nuevo gasto"}</h2>

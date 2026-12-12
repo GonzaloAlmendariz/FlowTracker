@@ -1,0 +1,32 @@
+/* 16 · Microinteracciones (investigación 5, aprobada por Gonzalo 2026-12-12).
+   Salidas con la misma física que las entradas y hojas que se arrastran.
+   Duraciones de la escala de 13-plan-2027 (toque 120 · rápido 160 · base 220 ·
+   panel 280); la salida es más corta que la entrada y acelera, sin rebote. */
+
+/* ---- Hoja de registro: salida ------------------------------------------- */
+.dialog-backdrop.is-leaving { pointer-events: none; animation: micro-fade-out 200ms ease both; }
+.movement-dialog.is-leaving { pointer-events: none; animation: micro-pop-out 200ms cubic-bezier(.4, 0, 1, 1) both; }
+@keyframes micro-fade-out { to { opacity: 0; } }
+@keyframes micro-pop-out { to { opacity: 0; transform: translateY(var(--space-3, 12px)) scale(.98); } }
+
+/* ---- Hoja de registro en el teléfono: manija que se arrastra ------------ */
+.dialog-grabber { display: none; }
+@media (max-width: 760px) {
+  .movement-dialog { --drag-y: 0px; translate: 0 var(--drag-y); transition: translate var(--dur-panel, 280ms) var(--ease-sheet, cubic-bezier(.32, .72, 0, 1)); }
+  .movement-dialog.is-dragging { transition: none; user-select: none; }
+  .movement-dialog .dialog-header { touch-action: none; }
+  /* La manija pintada (07, ::before) era decorativa: la reemplaza una que se toma. */
+  .movement-dialog:has(> .dialog-grabber)::before { content: none; }
+  .dialog-grabber {
+    position: absolute; z-index: calc(var(--kit-layer-local-overlay, 10) + 2); top: 0; left: 50%; translate: -50% 0;
+    display: grid; place-items: center; width: 120px; height: 28px;
+    touch-action: none; cursor: grab;
+  }
+  .dialog-grabber i { width: 38px; height: 5px; border-radius: 3px; background: color-mix(in srgb, var(--color-ink-primary) 22%, transparent); }
+  /* La salida parte de donde el dedo la soltó y baja entera. */
+  .movement-dialog.is-leaving { animation: micro-sheet-out 200ms cubic-bezier(.4, 0, 1, 1) both; }
+  @keyframes micro-sheet-out { from { transform: translateY(0); } to { transform: translateY(100%); } }
+}
+@media (prefers-reduced-motion: reduce) {
+  .movement-dialog, .movement-dialog.is-leaving, .dialog-backdrop.is-leaving { animation: none; transition: none; }
+}
