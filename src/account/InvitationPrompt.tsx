@@ -4,20 +4,21 @@
 import { useEffect, useId, useRef } from "react";
 import type { VistaInvitacion } from "./session";
 
-export function InvitationPrompt({ vista, onAnswer }: { vista: VistaInvitacion; onAnswer: (acepta: boolean) => void }) {
+export function InvitationPrompt({ vista, onAnswer, leaving = false }: { vista: VistaInvitacion; onAnswer: (acepta: boolean) => void; leaving?: boolean }) {
   const titleId = useId();
   const unirse = useRef<HTMLButtonElement>(null);
   useEffect(() => {
+    if (leaving) return;
     unirse.current?.focus();
     const alEscape = (event: KeyboardEvent) => { if (event.key === "Escape") onAnswer(false); };
     window.addEventListener("keydown", alEscape);
     return () => window.removeEventListener("keydown", alEscape);
-  }, [onAnswer]);
+  }, [onAnswer, leaving]);
 
   const quien = vista.inviterName?.trim() || "Alguien";
   return (
-    <div className="dialog-backdrop">
-      <section className="avatar-dialog" role="alertdialog" aria-modal="true" aria-labelledby={titleId}>
+    <div className={`dialog-backdrop${leaving ? " is-leaving" : ""}`} inert={leaving || undefined}>
+      <section className="avatar-dialog" role="alertdialog" aria-modal="true" aria-labelledby={titleId} aria-hidden={leaving || undefined}>
         <header className="dialog-header">
           <div>
             <span className="eyebrow">INVITACIÓN</span>

@@ -100,3 +100,19 @@ html.vt-pestana::view-transition-old(root), html.vt-pestana::view-transition-new
 @media (prefers-reduced-motion: reduce) {
   .monto-rueda { animation: none; }
 }
+
+/* ---- Avisos de abajo y paleta de comandos: salida ------------------------ */
+/* El aviso (toast) subía con `toast-in` y desaparecía de golpe; la paleta ⌘K
+   entraba con `command-settle-in` y se cortaba al cerrar. Ahora los dos se
+   van por donde llegaron, más rápido que al entrar y sin rebote. La paleta
+   la desmonta Radix al terminar esta animación (`data-state="closed"`). */
+.toast.is-leaving { pointer-events: none; animation: micro-toast-out 180ms cubic-bezier(.4, 0, 1, 1) both; }
+.toast.is-leaving button { pointer-events: none; }
+@keyframes micro-toast-out { to { opacity: 0; transform: translateY(var(--space-3, 12px)); } }
+@media (prefers-reduced-motion: no-preference) {
+  .cmdk-content[data-state="closed"] { animation: micro-command-out 150ms cubic-bezier(.4, 0, 1, 1) both; }
+  .cmdk-overlay[data-state="closed"] { animation: micro-fade-out 150ms ease both; }
+}
+@keyframes micro-command-out { to { opacity: 0; transform: translateX(-50%) translateY(var(--space-2, 8px)) scale(.98); } }
+@media (prefers-reduced-motion: reduce) { .toast.is-leaving { animation: none; } }
+html[data-motion="off"] :is(.toast.is-leaving, .cmdk-content[data-state="closed"], .cmdk-overlay[data-state="closed"]) { animation: none; }

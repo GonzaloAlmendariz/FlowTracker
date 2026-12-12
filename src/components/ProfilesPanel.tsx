@@ -14,6 +14,7 @@ import { DomainPanel, PanelHeading } from "./ProductPrimitives";
 import { FieldError, focusFirstInvalid } from "./FormFeedback";
 import { IconAdd } from "../visual-kit/icons";
 import type { ProfileInstrumentItem, ProfilesInstrumentProps } from "./SettingsPrimitives";
+import { useSalida } from "../lib/salida";
 import type { DatosInvitacion, Invitacion } from "../account/session";
 
 type Screen = { id: string; step: "detalle" | "renombrar" | "invitar" } | null;
@@ -54,6 +55,9 @@ export function ProfilesPanel({ profiles, people, activeProfileId, onCreate, onS
   const personOf = new Map(people.map((person) => [person.id, person]));
   const open = profiles.find((profile) => profile.id === screen?.id);
   const inPhoto = profiles.find((profile) => profile.id === photoId);
+  /* La ventana de la foto se apaga al cerrarse en vez de cortarse. */
+  const foto = useSalida(inPhoto);
+  const fotoActual = foto.shown;
   /* Un perfil que se sigue llamando «Personal» firmaba la invitación como
      «Personal te invitó a Hogar» y aparecía así en «Quién aporta»: antes de
      invitar se le pregunta cómo se llama quien invita. */
@@ -280,12 +284,13 @@ export function ProfilesPanel({ profiles, people, activeProfileId, onCreate, onS
         </form>
       </DetailSheet>
 
-      {inPhoto && (
+      {fotoActual && (
         <AvatarPicker
-          name={inPhoto.name}
-          current={inPhoto.avatar}
-          onSave={(dataUrl) => { if (onSetAvatar(inPhoto.id, dataUrl)) setPhotoId(null); }}
-          onRemove={() => { if (onSetAvatar(inPhoto.id, undefined)) setPhotoId(null); }}
+          leaving={foto.leaving}
+          name={fotoActual.name}
+          current={fotoActual.avatar}
+          onSave={(dataUrl) => { if (onSetAvatar(fotoActual.id, dataUrl)) setPhotoId(null); }}
+          onRemove={() => { if (onSetAvatar(fotoActual.id, undefined)) setPhotoId(null); }}
           onClose={() => setPhotoId(null)}
         />
       )}

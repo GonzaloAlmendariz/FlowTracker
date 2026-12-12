@@ -12,6 +12,7 @@ import { account } from "./account/controller";
 import { AccountGate } from "./account/AccountGate";
 import { InvitationPrompt } from "./account/InvitationPrompt";
 import { canjearInvitacion } from "./account/invitationFlow";
+import { useSalida } from "./lib/salida";
 import { RESET_EVENT, publishAviso, clearInvitationToken, mensajeParaLaPersona, previewInvitation, takeInvitationToken, takeResetToken, type VistaInvitacion } from "./account/session";
 
 const App = lazy(() => import("./App"));
@@ -63,6 +64,8 @@ export function Root() {
   const pasoPorLaPuerta = useRef(anonimo);
   if (anonimo) pasoPorLaPuerta.current = true;
   const [pregunta, setPregunta] = useState<{ vista: VistaInvitacion; responder: (acepta: boolean) => void } | null>(null);
+  /* La pregunta se apaga al responderla en vez de cortarse. */
+  const salidaPregunta = useSalida(pregunta);
   const responder = useCallback((acepta: boolean) => {
     setPregunta((actual) => { actual?.responder(acepta); return null; });
   }, []);
@@ -103,7 +106,7 @@ export function Root() {
   return (
     <>
       <Suspense fallback={null}><App /></Suspense>
-      {pregunta && <InvitationPrompt vista={pregunta.vista} onAnswer={responder} />}
+      {salidaPregunta.shown && <InvitationPrompt vista={salidaPregunta.shown.vista} onAnswer={responder} leaving={salidaPregunta.leaving} />}
     </>
   );
 }

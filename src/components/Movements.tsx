@@ -202,7 +202,7 @@ export function MovementsView({ tab, transactions, allTransactions, categories, 
       if (event.metaKey || event.ctrlKey || event.altKey) return;
       const target = event.target as HTMLElement | null;
       if (target?.closest("input, textarea, select, [contenteditable='true'], [role='dialog'], [role='listbox'], [role='menu']")) return;
-      if (document.querySelector(".dialog-backdrop, .detail-sheet, .cmdk-overlay")) return;
+      if (document.querySelector(".dialog-backdrop:not(.is-leaving), .detail-sheet, .cmdk-overlay:not([data-state='closed'])")) return;
       const key = event.key.toLowerCase();
       if (key === "j" || key === "k") {
         if (!shown.length) return;
