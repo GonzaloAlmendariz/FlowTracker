@@ -25,7 +25,7 @@ import { Toggle } from "./ProductPrimitives";
 import { TransactionList } from "./TransactionList";
 import { FieldError, focusFirstInvalid } from "./FormFeedback";
 import { RuleForm } from "./Recurrences";
-import { HouseFreshStart, MemberAgreement } from "./HouseholdAgreements";
+import { MemberAgreement } from "./HouseholdAgreements";
 import { MemberAvatar, type HouseMember } from "./HouseholdHome";
 import { Select } from "./Select";
 import { DateField } from "./DateField";
@@ -635,9 +635,8 @@ function HouseSplit({ doc, members, currency, cycle }: { doc: ProfileDocument; m
         <small className="field-hint">Este ciclo: {dayMonthLabel(range.startDate)} – {dayMonthLabel(range.endDate)}</small>
       </label>
       <ul className="task-row-list house-split-list">
-        {members.map((member) => <MemberAgreement key={member.id} doc={doc} member={member} memberIds={members.map((entry) => entry.id)} currency={currency} cycle={cycle} />)}
+        {members.map((member) => <MemberAgreement key={member.id} doc={doc} member={member} memberIds={members.map((entry) => entry.id)} others={members} currency={currency} cycle={cycle} />)}
       </ul>
-      <HouseFreshStart doc={doc} memberIds={members.map((entry) => entry.id)} currency={currency} />
     </section>
   );
 }

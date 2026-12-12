@@ -17,7 +17,7 @@ import { DetailSheet } from "./TaskPrimitives";
 import { useId, useState } from "react";
 import { store } from "../state/useStore";
 import { formatMoney, parseMoneyToMinor, simboloDeMoneda } from "../data/money";
-import { dateLong, dayMonthLabel, financialMonthLabel } from "../data/format";
+import { dayMonthLabel, financialMonthLabel } from "../data/format";
 import { accountBalance, householdAgreementsOf, householdCommonAccountId, householdFunding } from "../data/selectors";
 import { addDays, financialMonthKeyOf, financialMonthRange } from "../data/dates";
 import { todayISO } from "../data/dates";
@@ -69,7 +69,7 @@ export function HouseholdAgreements({ doc, members, currency }: HouseholdAgreeme
           <p className="household-rule">Cada uno pone su porcentaje del plan del ciclo; sin porcentaje, partes iguales. Con tope, aporta lo menor entre su parte y ese tope, y el resto lo cubren los demás. El día es cuando se espera el abono.</p>
           <ul className="task-row-list household-agreement-list">
             {members.map((member) => (
-              <MemberAgreement key={member.id} doc={doc} member={member} memberIds={members.map((entry) => entry.id)} currency={currency} />
+              <MemberAgreement key={member.id} doc={doc} member={member} memberIds={members.map((entry) => entry.id)} others={members} currency={currency} />
             ))}
           </ul>
         </div>
@@ -83,7 +83,7 @@ export function HouseholdAgreements({ doc, members, currency }: HouseholdAgreeme
 /** Un porcentaje legible: entero si lo es, con un decimal si no. */
 const pctLabel = (value: number) => `${(Math.round(value * 10) / 10).toLocaleString("es-PE", { maximumFractionDigits: 1 })} %`;
 
-export function MemberAgreement({ doc, member, memberIds, currency, cycle: shownCycle }: { doc: ProfileDocument; member: { id: string; name: string }; memberIds: string[]; currency: string; cycle?: string }) {
+export function MemberAgreement({ doc, member, memberIds, others, currency, cycle: shownCycle }: { doc: ProfileDocument; member: { id: string; name: string }; memberIds: string[]; others?: { id: string; name: string }[]; currency: string; cycle?: string }) {
   const rule = householdAgreementsOf(doc);
   const mine = rule.find((entry) => entry.profileId === member.id);
   /* Lo que pone en el ciclo en curso, ya con su porcentaje y los topes: la
@@ -117,17 +117,20 @@ export function MemberAgreement({ doc, member, memberIds, currency, cycle: shown
     if (minor == null || minor < 0 || targetMinor <= 0 || minor > targetMinor) return null;
     return Math.round((minor / targetMinor) * 1000) / 10;
   };
-  /* Lo que ya declararon los demás: si con esto se pasan de 100, se dice antes
-     de guardar, porque la app los ajustará en proporción. */
-  const othersPct = rule.filter((entry) => entry.profileId !== member.id && memberIds.includes(entry.profileId) && entry.sharePercent != null)
-    .reduce((sum, entry) => sum + (entry.sharePercent ?? 0), 0);
+  /* En una casa de dos, la parte del otro es lo que falta para 100: se dice
+     aquí con su nombre y su monto, y al guardar se le quita el % que tuviera
+     declarado para que nunca sumen más de 100. */
+  const other = memberIds.length === 2 ? (others ?? []).find((entry) => entry.id !== member.id) : undefined;
   const preview = (() => {
     const value = partPercent();
     if (value == null) return undefined;
-    if (othersPct > 0 && othersPct + value > 100.05) return `Con lo que declararon los demás suman ${pctLabel(othersPct + value)}: la app lo ajusta en proporción. Cambia también el de los demás para que sumen 100 %.`;
-    return mode === "pct"
-      ? targetMinor > 0 ? `≈ ${formatMoney(Math.round((targetMinor * value) / 100), currency)} de ${formatMoney(targetMinor, currency)} este ciclo` : undefined
+    const mine = mode === "pct"
+      ? targetMinor > 0 ? `${formatMoney(Math.round((targetMinor * value) / 100), currency)} de ${formatMoney(targetMinor, currency)}` : `${pctLabel(value)}`
       : `Es el ${pctLabel(value)} de ${formatMoney(targetMinor, currency)}`;
+    if (!other) return mine;
+    const rest = Math.max(0, Math.round((100 - value) * 10) / 10);
+    const restMoney = targetMinor > 0 ? ` (${formatMoney(Math.round((targetMinor * rest) / 100), currency)})` : "";
+    return `${mine}. ${other.name} pone el ${pctLabel(rest)}${restMoney}.`;
   })();
 
   const save = (event: React.FormEvent<HTMLFormElement>) => {
@@ -144,6 +147,11 @@ export function MemberAgreement({ doc, member, memberIds, currency, cycle: shown
     };
     if (Object.values(next).some(Boolean)) { setErrors(next); focusFirstInvalid(event.currentTarget); return; }
     store.setHouseholdAgreement(member.id, { sharePercent: sharePercent ?? undefined, capMinor: capMinor ?? undefined, contributionDay: dayNumber });
+    /* El otro queda con lo que falta: si tenía un % propio, se le quita. */
+    const otherRow = other ? rule.find((entry) => entry.profileId === other.id) : undefined;
+    if (sharePercent != null && otherRow?.sharePercent != null) {
+      store.setHouseholdAgreement(other!.id, { sharePercent: undefined, capMinor: otherRow.capMinor, contributionDay: otherRow.contributionDay });
+    }
     if (sharePercent != null) { setPart(String(sharePercent)); setMode("pct"); }
     setErrors({}); setEditing(false);
   };
@@ -179,13 +187,13 @@ export function MemberAgreement({ doc, member, memberIds, currency, cycle: shown
                 autoFocus
                 inputMode="decimal"
                 value={part}
-                placeholder={mode === "pct" ? "partes iguales" : "monto que pone"}
+                placeholder={mode === "pct" ? "50" : "monto que pone"}
                 onChange={(event) => { setPart(event.target.value); setErrors((current) => ({ ...current, part: undefined })); }}
                 aria-invalid={Boolean(errors.part)}
                 aria-describedby={`${formId}-part-hint${errors.part ? ` ${formId}-part-error` : ""}`}
               />
             </span>
-            <small className="field-hint" id={`${formId}-part-hint`}>{preview ?? (targetMinor > 0 ? `El plan de este ciclo suma ${formatMoney(targetMinor, currency)}. Vacío: lo que falte para 100 %, en partes iguales.` : "Vacío: lo que falte para 100 %, en partes iguales.")}</small>
+            <small className="field-hint" id={`${formId}-part-hint`}>{preview ?? (targetMinor > 0 ? `El plan de este ciclo suma ${formatMoney(targetMinor, currency)}. Vacío: mitad y mitad.` : "Vacío: mitad y mitad.")}</small>
             <FieldError id={`${formId}-part-error`}>{errors.part}</FieldError>
           </label>
           <label className={`field ${errors.cap ? "is-error" : ""}`}>
@@ -222,13 +230,12 @@ export function MemberAgreement({ doc, member, memberIds, currency, cycle: shown
 /* Empezar de cero en la casa (Gonzalo, 2026-12-12: «cortar cuentas desde el
    30»). Lo anterior al corte queda como historial; desde el corte nadie le
    debe nada a nadie y la cuenta común arranca con su saldo real. */
-export function HouseFreshStart({ doc, memberIds, currency }: { doc: ProfileDocument; memberIds: string[]; currency: string }) {
+export function HouseFreshStartSheet({ doc, memberIds, currency: fallbackCurrency, open, onClose }: { doc: ProfileDocument; memberIds: string[]; currency: string; open: boolean; onClose: () => void }) {
   const startDay = doc.preferences.startDayOfMonth ?? 1;
   const cycleStart = financialMonthRange(financialMonthKeyOf(todayISO(), startDay), startDay).startDate;
-  const cut = doc.preferences.householdFreshStartOn;
   const commonId = householdCommonAccountId(doc, memberIds);
   const common = commonId ? doc.accounts.find((account) => account.id === commonId) : undefined;
-  const [open, setOpen] = useState(false);
+  const currency = common?.currency ?? fallbackCurrency;
   const [date, setDate] = useState(cycleStart);
   const [balance, setBalance] = useState("");
   const [error, setError] = useState<string>();
@@ -242,20 +249,11 @@ export function HouseFreshStart({ doc, memberIds, currency }: { doc: ProfileDocu
     if (balance.trim() && minor == null) { setError("Escribe un monto válido, o déjalo vacío."); return; }
     const ok = store.setHouseholdFreshStart({ date, commonAccountId: common?.id, commonBalanceMinor: past && common && minor != null ? minor : undefined });
     if (!ok) { setError(store.getSnapshot().notice?.message ?? "No se pudo guardar."); return; }
-    setError(undefined); setBalance(""); setOpen(false);
+    setError(undefined); setBalance(""); onClose();
   };
 
   return (
-    <div className="house-fresh-start">
-      {cut ? (
-        <>
-          <p className="household-rule">{`Cuentas limpias desde el ${dateLong(cut)}. Lo anterior queda como historial y no cuenta en lo que se deben.`}</p>
-          <button type="button" className="button-secondary" onClick={() => store.setHouseholdFreshStart({})}>Quitar el corte</button>
-        </>
-      ) : (
-        <button type="button" className="button-secondary" onClick={() => setOpen(true)} aria-haspopup="dialog">Empezar de cero</button>
-      )}
-      <DetailSheet open={open} title="Empezar de cero" onClose={() => setOpen(false)}>
+      <DetailSheet open={open} title="Empezar de cero" onClose={onClose}>
         <form className="panel-form" onSubmit={submit}>
           <p className="household-rule">Desde el día que elijas, nadie le debe nada a nadie. Los movimientos anteriores no se borran: quedan como historial.</p>
           <label className="field">
@@ -278,6 +276,5 @@ export function HouseFreshStart({ doc, memberIds, currency }: { doc: ProfileDocu
           <button className="button-primary" type="submit">Cortar cuentas</button>
         </form>
       </DetailSheet>
-    </div>
   );
 }
