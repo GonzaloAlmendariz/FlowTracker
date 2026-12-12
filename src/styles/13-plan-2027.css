@@ -518,3 +518,8 @@ html { background-color: var(--color-surface-canvas); }
   .month-report-print { display: none !important; }
   .month-report-table tr { break-inside: avoid; }
 }
+
+/* Fase 6: el costo de pagar menos que el estado, en tinta y sin franja. */
+.pay-cost { margin: 0; padding: var(--space-3); border-radius: var(--radius-control); background: var(--color-surface-sunken); font-size: 13px; line-height: 1.45; color: var(--color-ink); font-variant-numeric: tabular-nums; }
+/* «Tasa anual sin registrar» es un dato que falta, no una alarma (fase 6). */
+.cost-row .cost-missing, .cost-missing { color: var(--color-ink-subtle); }

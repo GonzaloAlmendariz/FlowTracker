@@ -2311,6 +2311,22 @@ export const simulatePayoff = (balanceMinor: Minor, monthlyRate: number, minimum
   return { months: PAYOFF_MONTH_CAP, totalInterestMinor: totalInterest, totalPaidMinor: totalPaid, amortizes: false };
 };
 
+/* What a single card payment costs next month (plan 2027, fase 6). A Peruvian card
+ * charges no interest when the closed statement is paid in full; whatever part of it
+ * stays unpaid revolves at the card's monthly rate. Approximate on purpose: it ignores
+ * daily accrual, fees and insurance, and the UI says «aproximado». */
+export interface PaymentCost {
+  /** Part of the closed statement that stays unpaid. */
+  unpaidMinor: Minor;
+  /** Interest that unpaid part would accrue in one month; undefined without a TEA. */
+  interestMinor?: Minor;
+}
+export const paymentCost = (statementMinor: Minor, payMinor: Minor, annualRatePercent?: number): PaymentCost => {
+  const unpaidMinor = Math.max(0, statementMinor - Math.max(0, payMinor));
+  if (annualRatePercent == null || annualRatePercent <= 0) return { unpaidMinor };
+  return { unpaidMinor, interestMinor: Math.round(unpaidMinor * monthlyRateFromAnnual(annualRatePercent)) };
+};
+
 // What carrying this card costs, per currency lane. Every field that depends on a rate
 // the user has not entered stays undefined — the reading degrades to "no consta",
 // never to a guessed rate.
