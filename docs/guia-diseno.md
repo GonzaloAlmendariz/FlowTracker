@@ -138,8 +138,9 @@ material: el principal es una cápsula grafito, sin degradado, brillo ni sombra,
 y al pasar el puntero solo aclara su tono. El vidrio queda para lo que flota:
 el riel de escritorio, la barra del teléfono, el botón "+", los menús, las
 hojas, los diálogos y los avisos (Gonzalo, 12 de diciembre de 2026: "El vidrio
-solo donde valga la pena"). El "+" es el único botón con sombra, porque flota
-sobre la lista. Los paneles también llevan vidrio aunque no floten: es una
+solo donde valga la pena"). La parte de abajo del teléfono lleva vidrio
+completo, con su brillo: la barra, el destino activo y el "+", que son los
+únicos botones que lo conservan porque flotan sobre la lista. Los paneles también llevan vidrio aunque no floten: es una
 excepción que Gonzalo decidió mantener el 12 de diciembre de 2026. El material
 "motor" del laboratorio sigue usando su motor de vidrio en los botones; es
 opcional y no se tocó.
