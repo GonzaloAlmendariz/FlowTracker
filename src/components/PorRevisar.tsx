@@ -129,7 +129,7 @@ export function PorRevisar({ doc, categories, household, onEdit, onNotify }: {
       )}
 
       {gaps.map((gap) => (
-        <GapRow key={gap.checkpointId} gap={gap} today={today} options={categoryOptions} onDone={(message, undoable) => onNotify?.(message, undoable)} />
+        <GapRow key={gap.id} gap={gap} today={today} options={categoryOptions} onDone={(message, undoable) => onNotify?.(message, undoable)} />
       ))}
     </section>
   );
@@ -151,7 +151,7 @@ function GapRow({ gap, today, options, onDone }: {
     const minor = amount.trim() ? parseMoneyToMinor(amount, gap.currency) : gap.amountMinor;
     if (minor == null || minor <= 0) { setError("Escribe un monto mayor que cero."); return; }
     if (!categoryId) { setError("Elige una categoría."); return; }
-    if (!store.distributeUnrecorded(gap.checkpointId, [{ categoryId, amountMinor: minor, note }])) { setError(store.getSnapshot().notice?.message ?? "No se pudo guardar."); return; }
+    if (!store.distributeUnrecorded(gap.id, [{ categoryId, amountMinor: minor, note }])) { setError(store.getSnapshot().notice?.message ?? "No se pudo guardar."); return; }
     setAmount(""); setNote(""); setError(null);
     if (minor >= gap.amountMinor) setEditing(false);
     onDone(`${formatMoney(minor, gap.currency)} repartidos de ${gap.name}.`, true);

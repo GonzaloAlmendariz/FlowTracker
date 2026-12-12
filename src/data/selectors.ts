@@ -2403,6 +2403,9 @@ export const quickCaptureInbox = (doc: ProfileDocument): ExpenseMovement[] =>
  *  Sólo lo que salió: una diferencia a favor (plata que entró sin registrar)
  *  no es un gasto que repartir. */
 export interface UnrecordedGap {
+  /** El punto de partida y, en una tarjeta, la moneda: una tarjeta de dos
+   *  monedas puede dejar dos diferencias en el mismo punto de partida. */
+  id: string;
   checkpointId: string;
   kind: "account" | "card";
   entityId: string;
@@ -2434,7 +2437,7 @@ export const unrecordedGaps = (doc: ProfileDocument): UnrecordedGap[] => {
     views.forEach((view, index) => {
       if (view.gapMinor >= 0 || raw[index]?.gapSettledAt != null) return;
       const spendDate = spendDateFor(view.date, raw[index - 1]?.date, account.openingAsOf);
-      if (spendDate) out.push({ checkpointId: view.id, kind: "account", entityId: account.id, name: account.name, currency: account.currency, date: view.date, spendDate, amountMinor: -view.gapMinor });
+      if (spendDate) out.push({ id: view.id, checkpointId: view.id, kind: "account", entityId: account.id, name: account.name, currency: account.currency, date: view.date, spendDate, amountMinor: -view.gapMinor });
     });
   }
   for (const card of doc.creditCards) {
@@ -2444,7 +2447,7 @@ export const unrecordedGaps = (doc: ProfileDocument): UnrecordedGap[] => {
       const index = raw.findIndex((cp) => cp.id === view.id);
       if (view.gapMinor <= 0 || raw[index]?.gapSettledAt != null) continue;
       const spendDate = spendDateFor(view.date, raw[index - 1]?.date, card.openingAsOf);
-      if (spendDate) out.push({ checkpointId: view.id, kind: "card", entityId: card.id, name: card.name, currency: view.currency, date: view.date, spendDate, amountMinor: view.gapMinor });
+      if (spendDate) out.push({ id: `${view.id}:${view.currency}`, checkpointId: view.id, kind: "card", entityId: card.id, name: card.name, currency: view.currency, date: view.date, spendDate, amountMinor: view.gapMinor });
     }
   }
   return out.sort((a, b) => compareISO(b.date, a.date));
