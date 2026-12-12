@@ -172,6 +172,7 @@ export function HouseCycleHome({ doc, view, members, onOpenBudget, onOpenAportes
           events={timelineEvents} label={`Ciclo del ${financialMonthLabel(view.cycle, doc.preferences.startDayOfMonth ?? 1)}`} />
       </section>
 
+      <StaleCard view={view} />
       <CostCard view={view} members={members} cycleName={monthLabelLong(view.cycle).split(" ")[0]} />
       {partidas.length > 0 && <NeedCard view={view} members={members} partidas={partidas} cycleName={monthLabelLong(view.cycle).split(" ")[0]} />}
       {partidas.length > 0 && <HouseSpendChart doc={doc} view={view} partidas={partidas} colorOf={partidaColor} />}
@@ -283,10 +284,10 @@ function AbonoCard({ view, members, onOpen, onSetup }: { view: HouseCycle; membe
                   { value: pct(row.depositedMinor, row.shareMinor), className: "is-person" }
                 ]} rest={row.toDepositMinor > 0} />
               {(row.advancedMinor > 0 || row.depositedMinor > 0) && (
-                <small>{row.advancedMinor > 0 && <><b>{m(row.advancedMinor)}</b> de su bolsillo</>}{row.advancedMinor > 0 && row.depositedMinor > 0 && " · "}{row.depositedMinor > 0 && <><b>{m(row.depositedMinor)}</b> depositado</>}</small>
+                <small>{row.advancedMinor > 0 && <>{member?.you ? "Pagaste" : "Pagó"} <b>{m(row.advancedMinor)}</b> por la casa</>}{row.advancedMinor > 0 && row.depositedMinor > 0 && " · "}{row.depositedMinor > 0 && <>{member?.you ? "depositaste" : "depositó"} <b>{m(row.depositedMinor)}</b></>}</small>
               )}
             </span>
-            <strong className={row.toDepositMinor === 0 ? "is-done" : undefined}>{row.toDepositMinor === 0 ? <><CheckIcon /> Al día</> : m(row.toDepositMinor)}</strong>
+            <strong className={row.toDepositMinor === 0 ? "is-done" : undefined}>{row.toDepositMinor === 0 ? <><CheckIcon /> Al día</> : <>{member?.you ? "Te falta" : "Le falta"} {m(row.toDepositMinor)}</>}</strong>
           </span>
         );
       })}
@@ -801,9 +802,10 @@ export function HouseAportes({ view, members, contributions, unassigned, onRegis
                   { value: pct(row.depositedMinor, row.shareMinor), className: "is-person" }
                 ]} rest={row.toDepositMinor > 0} />
               <span className="house-legend">
-                {row.advancedMinor > 0 && <span><i className="is-person-soft" />De su bolsillo {m(row.advancedMinor)}</span>}
-                {row.depositedMinor > 0 && <span><i className="is-person" />Depositado {m(row.depositedMinor)}</span>}
-                {row.toDepositMinor > 0 && <span><i className="is-due" />Falta {m(row.toDepositMinor)}</span>}
+                {row.advancedMinor > 0 && <span><i className="is-person-soft" />{member?.you ? "Pagaste por la casa" : "Pagó por la casa"} {m(row.advancedMinor)}</span>}
+                {row.depositedMinor > 0 && <span><i className="is-person" />{member?.you ? "Depositaste" : "Depositó"} {m(row.depositedMinor)}</span>}
+                {row.toDepositMinor > 0 && <span><i className="is-due" />{member?.you ? "Te falta depositar" : "Le falta depositar"} {m(row.toDepositMinor)}</span>}
+                {row.toDepositMinor === 0 && row.shareMinor > 0 && <span><CheckIcon /> {member?.you ? "Pusiste" : "Puso"} toda {member?.you ? "tu" : "su"} parte de {m(row.shareMinor)}</span>}
               </span>
             </div>
           );
@@ -1163,6 +1165,23 @@ export function HouseCajaDetail({ doc, cajaId, view, members }: { doc: ProfileDo
  * las cuotas —los mismos colores que sus secciones—, con lo ya gastado lleno y
  * lo pendiente rayado; debajo, cómo se cubre: la parte de cada uno. */
 const KIND_COLOR: Record<Partida["kind"], string> = { bolsa: "var(--color-data-food)", fecha: "var(--color-data-housing)", cuota: "var(--color-data-transport)" };
+/* Sin anotar nada en la cuenta común por días, sus cifras dejan de ser las
+ * del banco (Gonzalo, 2026-12-12: la app decía S/ 1,890.12 y el BCP S/ 664.94).
+ * Se dice una vez, con la acción que lo arregla. */
+const STALE_DAYS = 10;
+function StaleCard({ view }: { view: HouseCycle }) {
+  if (!view.commonLastActivity) return null;
+  const days = Math.round((Date.parse(`${view.today}T12:00:00`) - Date.parse(`${view.commonLastActivity}T12:00:00`)) / 86_400_000);
+  if (days < STALE_DAYS) return null;
+  return (
+    <a className="house-card house-stale" href="#cuentas/resumen">
+      <strong>La cuenta común lleva {days} días sin movimientos</strong>
+      <span>Saldo en la app: {money(view.commonBalanceMinor, view.currency)}. Si el banco dice otra cosa, cuádrala con su saldo de hoy.</span>
+      <span className="house-stale-action">Cuadrar con el banco</span>
+    </a>
+  );
+}
+
 /* Lo que la casa quiere saber primero (Gonzalo, 2026-12-12): «tiene que poder
  * verse el gasto total de la casa del mes y el porcentaje de aporte de cada
  * uno». Lo gastado es todo gasto del ciclo, con o sin partida; lo puesto es lo
@@ -1172,12 +1191,13 @@ function CostCard({ view, members, cycleName }: { view: HouseCycle; members: Hou
   const spent = view.spentMinor + view.unplannedMinor;
   const put = view.members.map((row) => ({ row, minor: Math.max(0, row.depositedMinor + row.advancedMinor - row.returnedMinor) }));
   const totalPut = put.reduce((sum, entry) => sum + entry.minor, 0);
+  const totalShare = view.members.reduce((sum, row) => sum + row.shareMinor, 0);
   if (spent <= 0 && totalPut <= 0) return null;
   const percent = (minor: number) => (totalPut > 0 ? Math.round((minor / totalPut) * 100) : 0);
   return (
     <section className="house-card house-cost" aria-label={`La casa gastó ${m(spent)} en ${cycleName}`}>
       <span className="house-eyebrow">Gasto de la casa en {cycleName}</span>
-      <div className="house-need-figure"><strong>{m(spent)}</strong>{totalPut > 0 && <span className="house-chip">{m(totalPut)} puesto entre todos</span>}</div>
+      <div className="house-need-figure"><strong>{m(spent)}</strong>{totalPut > 0 && <span className="house-chip">{m(totalPut)} puesto{totalShare > 0 ? ` de ${m(totalShare)} que tocaba` : " entre todos"}</span>}</div>
       {totalPut > 0 && (
         <>
           <span className="house-cost-bar" role="img" aria-label={put.map(({ row, minor }) => `${memberOf(members, row.profileId)?.name ?? "Integrante"} ${percent(minor)}%`).join(", ")}>

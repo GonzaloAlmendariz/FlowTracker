@@ -198,6 +198,16 @@ describe("una cuota con reparto propio se devuelve, no se descuenta", () => {
     expect(con.toDepositMinor).toBe(sin.toDepositMinor);
   });
 
+  it("retomar la cuenta común desde el banco da por saldadas las cuotas de ciclos ya cerrados", () => {
+    const base = casa([cama], tope);
+    const retomada = { ...base, accounts: base.accounts.map((account) => account.id === "comun"
+      ? { ...account, checkpoints: [{ id: "cp", date: "2026-12-12", at: now, balanceMinor: 66494 }] } : account) } as ProfileDocument;
+    const gonzalo = houseCycle(retomada, "2026-12", members, "2026-12-12").members.find((row) => row.profileId === G)!;
+    // Sólo la cuota de diciembre: la de noviembre quedó antes de empezar de cero.
+    expect(gonzalo.owedBackPendingMinor).toBe(22783);
+    expect(gonzalo.owedBackMinor).toBe(22783);
+  });
+
   it("una cuota sin reparto propio se sigue descontando entera", () => {
     const lavadora = adelanto("lav", 72000, "2026-10-26", "servicios", G, { householdSpread: { count: 3, startCycle: "2026-11" }, note: "Lavadora" });
     const gonzalo = houseCycle(casa([lavadora], tope), "2026-12", members, "2026-12-12").members.find((row) => row.profileId === G)!;

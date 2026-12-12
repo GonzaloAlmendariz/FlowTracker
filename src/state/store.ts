@@ -344,12 +344,23 @@ export class FlowStore {
     /* El monto de cada abono sigue la regla de la casa (2026-09-26): su parte
        menos lo que ya puso de su bolsillo desde el abono anterior. Sin esto la
        proyección personal restaba el abono entero y lo adelantado dos veces. */
-    return householdContributionCashEvents(sharedDoc, active.id, members, fromDate, horizonDays, currency, shared.name.trim() || "la casa")
+    const abonos = householdContributionCashEvents(sharedDoc, active.id, members, fromDate, horizonDays, currency, shared.name.trim() || "la casa")
       .map((event) => {
         const row = houseCycle(sharedDoc, financialMonthKeyOf(event.date, startDay), members, fromDate, currency).members.find((member) => member.profileId === active.id);
         return row ? { ...event, amountMinor: row.toDepositMinor } : event;
       })
       .filter((event) => event.amountMinor > 0);
+    /* Lo que la casa te debe devolver por una cuota con reparto propio (la
+       cama: Renzo pone su mitad y sale de la cuenta común hacia ti). Entra como
+       plata que llega HOY, porque ya está en la cuenta común: sin esto, «Hasta
+       tu próximo sueldo» decía que la Visa entera salía de tu bolsillo
+       (Gonzalo, 2026-12-12). */
+    const mine = houseCycle(sharedDoc, financialMonthKeyOf(fromDate, startDay), members, fromDate, currency).members.find((member) => member.profileId === active.id);
+    const back: KnownCashEvent[] = mine && mine.owedBackPendingMinor > 0
+      ? [{ id: `house-back:${shared.id}`, date: fromDate, kind: "income", amountMinor: mine.owedBackPendingMinor,
+          label: `${shared.name.trim() || "La casa"} te devuelve ${mine.owedBackItems.map((item) => item.label).join(", ") || "tu parte"}` }]
+      : [];
+    return [...back, ...abonos];
   }
 
   /** Tu parte de la casa en los próximos ciclos de la casa, con lo que sea
