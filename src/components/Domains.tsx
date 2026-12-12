@@ -13,7 +13,7 @@ import { Suspense, lazy, useEffect, useId, useMemo, useRef, useState, type CSSPr
 import { store } from "../state/useStore";
 import { FIGURES, moneyLens } from "../data/figures";
 import { accountActivityViews, accountLiquidityViews, accountViews, cardViews, commitmentsView, creditCostViews, goalCurrencySummaries, goalViews, netWorthView, overcommitViews, type AccountActivityView, type CreditCostView, type InstallmentPlanView} from "../state/views";
-import { accountBalance, netWorthCompositionTrend, averageMonthlyExpense, cardLedger, creditCostReading, paymentCost, combinedTotal, lastAccountActivity, suggestedPaymentAccount, goalFundingPace, householdMedia, type GoalFundingPacePoint, netWorthByCurrency, pendingReceivablesByCurrency, receivables, statementCloseOf, type CardEntry, type Receivable } from "../data/selectors";
+import { accountBalance, accountCheckpointViews, netWorthCompositionTrend, averageMonthlyExpense, cardLedger, creditCostReading, paymentCost, combinedTotal, lastAccountActivity, suggestedPaymentAccount, goalFundingPace, householdMedia, type GoalFundingPacePoint, netWorthByCurrency, pendingReceivablesByCurrency, receivables, statementCloseOf, type CardEntry, type Receivable } from "../data/selectors";
 import { NO_FIGURE, factOr, formatMoney, parseMoneyToMinor, simboloDeMoneda } from "../data/money";
 import { dateLabel, householdOf } from "../state/display";
 import { addMonths, compareISO, daysBetween, financialMonthKeyOf, dayInMonthOf, dayOfMonth, statementMonthForDue, todayISO } from "../data/dates";
@@ -31,6 +31,7 @@ import { ChartLoading, StatusBanner } from "./FeedbackPrimitives";
 import { GUIDANCE_DISCLAIMER } from "../lib/guidance";
 import { LoansView } from "./Loans";
 import { CardDebtSheet } from "./CardDebtSheet";
+import { RetakeSheet } from "./RetakeSheet";
 import { InstrumentsView } from "./Instruments";
 import { DomainPanel, PanelEmpty, PanelHeading } from "./ProductPrimitives";
 import { dateLong, dayMonthLabel, namesOfCounted, withDate } from "../data/format";
@@ -126,6 +127,7 @@ export function AccountsView({ doc, profile, profiles = [], household, tab = "re
     .map(([currency, minor]) => ({ currency, minor, label: formatMoney(minor, currency) }));
   const [adding, setAdding] = useState(false);
   const [moving, setMoving] = useState(false);
+  const [retaking, setRetaking] = useState(false);
   const [contributing, setContributing] = useState(false);
   const [refunding, setRefunding] = useState(false);
   const [name, setName] = useState("");
@@ -250,6 +252,9 @@ export function AccountsView({ doc, profile, profiles = [], household, tab = "re
       <DomainPanel className="accounts-panel">
         <PanelHeading title="Cuentas y billeteras">
           <div className="panel-actions">
+            {/* Volver después de una pausa (2026-12-12): todas las cuentas y
+                tarjetas al saldo de hoy en una sola hoja. */}
+            {!isShared && accounts.length > 0 && <button type="button" className="pill-button" onClick={() => setRetaking(true)} aria-haspopup="dialog">Retomar desde hoy</button>}
             <button id="new-account" className="pill-button primary" onClick={openAccountForm} aria-haspopup="dialog"><IconAdd size={15} /> Nueva cuenta</button>
           </div>
         </PanelHeading>
@@ -288,6 +293,8 @@ export function AccountsView({ doc, profile, profiles = [], household, tab = "re
       </>}
 
       {!isShared && openReceivables.length > 0 && <ReceivablesPanel doc={doc} items={openReceivables} />}
+
+      <RetakeSheet doc={doc} open={retaking} onClose={() => setRetaking(false)} />
 
       <DetailSheet open={adding} title="Nueva cuenta" onClose={() => setAdding(false)}>
         <form className="inline-category-form panel-form account-create-form" onSubmit={submitAccount}>
@@ -335,6 +342,7 @@ export function AccountsView({ doc, profile, profiles = [], household, tab = "re
         ) : openAccount && accountScreen?.step !== "editar" && (
           <AccountDetail doc={doc} account={openAccount} activity={activity} confirming={accountScreen?.step === "retirar"}
             canMove={accounts.length >= 2}
+            canRetake={!isShared}
             onMove={() => { closeAccount(); setMoving(true); }}
             onEdit={() => setAccountScreen({ id: openAccount.id, step: "editar" })}
             onRemove={() => setAccountScreen({ id: openAccount.id, step: "retirar" })}
@@ -460,12 +468,14 @@ function NetWorthDetail({ doc, currency, isShared, monthKey, liquidity, combined
   );
 }
 
-function AccountDetail({ doc, account, activity, confirming, canMove, onMove, onEdit, onRemove, onCancelRemove, onRemoved }: {
+function AccountDetail({ doc, account, activity, confirming, canMove, canRetake = false, onMove, onEdit, onRemove, onCancelRemove, onRemoved }: {
   doc: ProfileDocument;
   account: ReturnType<typeof accountViews>[number];
   activity: AccountActivityView[];
   confirming: boolean;
   canMove: boolean;
+  /** Sólo en un libro personal: ver `store.retakeFrom`. */
+  canRetake?: boolean;
   onMove: () => void; onEdit: () => void; onRemove: () => void; onCancelRemove: () => void; onRemoved: () => void;
 }) {
   const today = todayISO();
@@ -480,12 +490,19 @@ function AccountDetail({ doc, account, activity, confirming, canMove, onMove, on
   /* Cuadrar con el banco (Gonzalo, 2026-09-26): un descuadre de S/ 688.90 se
      encontró a mano, comparando capturas. Aquí se escribe el saldo que muestra
      el banco y la app dice la diferencia, hacia qué lado, y deja a la vista
-     los movimientos de esta cuenta para buscarla. No registra ningún ajuste:
-     la diferencia es un dato a revisar, no algo que la app decida. */
+     los movimientos de esta cuenta para buscarla. No registra ningún ajuste
+     por su cuenta: la diferencia es un dato a revisar. Si la persona decide que
+     el banco manda (2026-12-12, «retomar desde hoy»), «Usar este saldo desde
+     hoy» guarda un punto de partida, nunca un gasto o ingreso inventado. */
   const [reconciling, setReconciling] = useState(false);
   const [bankText, setBankText] = useState("");
   const bankMinor = parseMoneyToMinor(bankText, account.currency);
   const gap = bankMinor == null ? null : bankMinor - account.balanceMinor;
+  const checkpoints = accountCheckpointViews(doc, account.id).slice().reverse();
+  const useBankBalance = () => {
+    if (bankMinor == null) return;
+    if (store.retakeFrom({ accounts: [{ id: account.id, balanceMinor: bankMinor }] })) { setReconciling(false); setBankText(""); }
+  };
   const wasConfirming = useRef(confirming);
   useEffect(() => {
     if (wasConfirming.current && !confirming) archiveButton.current?.focus();
@@ -534,13 +551,33 @@ function AccountDetail({ doc, account, activity, confirming, canMove, onMove, on
                     : "El banco tiene menos de lo que dice la app: busca un gasto que no registraste o un monto distinto al del banco."}</p>
                 </div>
               )}
-              <button className="button-secondary" type="button" onClick={() => { setReconciling(false); setBankText(""); }}>Listo</button>
+              <div className="reconcile-actions">
+                {canRetake && gap != null && gap !== 0 && <button className="button-primary" type="button" onClick={useBankBalance}>Usar este saldo desde hoy</button>}
+                <button className="button-secondary" type="button" onClick={() => { setReconciling(false); setBankText(""); }}>{gap != null && gap !== 0 ? "Revisar después" : "Listo"}</button>
+              </div>
+              {canRetake && gap != null && gap !== 0 && <p className="detail-note">Usar este saldo no inventa un gasto ni un ingreso: la cuenta sigue desde lo que dice tu banco, y lo de antes se queda en su fecha.</p>}
             </div>
           ) : <button className="button-secondary" type="button" onClick={() => setReconciling(true)}>Cuadrar con el banco</button>}
           {canMove && <button className="button-primary" type="button" onClick={onMove}>Mover dinero</button>}
           <button className="button-secondary" type="button" onClick={onEdit}>Editar cuenta</button>
           <button ref={archiveButton} className="button-secondary is-danger" type="button" onClick={onRemove}><IconDelete size={15} /> Archivar cuenta</button>
         </div>
+      )}
+      {checkpoints.length > 0 && (
+        <section className="account-detail-activity" aria-label={`Puntos de partida de ${account.name}`}>
+          <h3 className="task-block-label">Puntos de partida</h3>
+          <ul className="task-row-list">
+            {checkpoints.map((cp) => (
+              <li key={cp.id} className="task-row-item">
+                <div className="task-row checkpoint-row">
+                  <span className="task-row-name">Saldo desde el {withDate(dateLabel, cp.date)}<small>{cp.gapMinor === 0 ? "Cuadraba con lo registrado" : `Sin registrar antes: ${cp.gapMinor > 0 ? "+" : "−"}${formatMoney(Math.abs(cp.gapMinor), account.currency)} · no cuenta como gasto ni ingreso`}</small></span>
+                  <strong className="task-row-amount">{formatMoney(cp.balanceMinor, account.currency)}</strong>
+                  <button type="button" className="text-button" onClick={() => store.removeCheckpoint(cp.id)} aria-label={`Quitar el punto de partida del ${withDate(dateLabel, cp.date)}`}>Quitar</button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
       <section className="account-detail-activity" aria-label={`Últimos movimientos de ${account.name}`}>
         <h3 className="task-block-label">Últimos movimientos</h3>
@@ -1228,6 +1265,7 @@ function CreditCardRow({ doc, card }: { doc: ProfileDocument; card: ReturnType<t
   const [editingLine, setEditingLine] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [reconciling, setReconciling] = useState(false);
+  const [retaking, setRetaking] = useState(false);
   const [annualRate, setAnnualRate] = useState("");
   const [lineShortLabel, setLineShortLabel] = useState("");
   const [minimumPercent, setMinimumPercent] = useState("");
@@ -1463,6 +1501,9 @@ function CreditCardRow({ doc, card }: { doc: ProfileDocument; card: ReturnType<t
               cuotas se declaran abajo, porque no vencen de golpe.
             </p>
           </div>
+          {(doc.creditCards.find((c) => c.id === card.id)?.checkpoints?.length ?? 0) > 0 && (
+            <p className="detail-note">Esta tarjeta tiene un punto de partida: desde ese día la deuda sigue desde lo que escribiste ahí. La deuda inicial sólo cambia lo de antes. Para corregir la deuda de hoy usa «Ajustar deuda a hoy».</p>
+          )}
           {card.currencyLanes.map((lane) => (
             <label className="field" key={lane.currency}>
               <span>Deuda inicial · {lane.currency}</span>
@@ -1650,6 +1691,7 @@ function CreditCardRow({ doc, card }: { doc: ProfileDocument; card: ReturnType<t
       <DetailSheet open={menuOpen} title={card.name} onClose={() => { setMenuOpen(false); setConfirmingRemoval(false); }}>
         <nav className="action-list" aria-label={`Acciones de ${card.name}`}>
           <button type="button" className="drawer-row" onClick={() => { setMenuOpen(false); openLineEditor(); }}><IconDebt aria-hidden="true" /><span><strong>Configurar línea</strong><small>Monto, moneda, TEA, pago mínimo y abreviatura</small></span></button>
+          <button type="button" className="drawer-row" onClick={() => { setMenuOpen(false); setRetaking(true); }}><IconDebt aria-hidden="true" /><span><strong>Ajustar deuda a hoy</strong><small>Escribe lo que dice tu banco y sigue desde ahí</small></span></button>
           <button type="button" className="drawer-row" onClick={() => { setMenuOpen(false); setReconciling(true); }}><IconDebt aria-hidden="true" /><span><strong>Conciliar con el banco</strong><small>Sube el CSV de tu banca y compara</small></span></button>
           <button type="button" className="drawer-row" onClick={() => {
             setOpeningDrafts(Object.fromEntries(card.currencyLanes.map((lane) => [lane.currency, (lane.openingMinor / 100).toFixed(2)])));
@@ -1674,6 +1716,7 @@ function CreditCardRow({ doc, card }: { doc: ProfileDocument; card: ReturnType<t
         />
       )}
       </DetailSheet>
+      <RetakeSheet doc={doc} open={retaking} only={{ kind: "card", id: card.id }} onClose={() => setRetaking(false)} />
       <DetailSheet open={reconciling} title={`Conciliar ${card.name}`} onClose={() => setReconciling(false)}>
         {reconciling && <CardReconcile doc={doc} cardId={card.id} cardName={card.name} currency={selectedLane?.currency ?? card.currency} />}
       </DetailSheet>
