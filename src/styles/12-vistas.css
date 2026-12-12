@@ -130,3 +130,14 @@
   background: var(--field-bg) !important;
   box-shadow: var(--field-ring) !important;
 }
+
+/* ---- 3. Ajustes › Respaldo: los pasos ------------------------------------
+ * El paso activo llevaba el contorno oscuro del papel y su número un disco
+ * oliva: ahora es una tarjeta clara elevada y el número va en grafito. */
+:root[data-material][data-material] .personal-sync-steps li { border: 0; border-radius: 16px; background: transparent; }
+:root[data-material][data-material] .personal-sync-steps li.is-active {
+  background: var(--segment-pill);
+  box-shadow: var(--segment-pill-shadow);
+}
+:root[data-material][data-material] .personal-sync-steps li > span { border: 0; background: var(--glass-well); }
+:root[data-material][data-material] .personal-sync-steps li.is-active > span { background: var(--vidrio-accion); color: var(--vidrio-accion-on); box-shadow: none; }
