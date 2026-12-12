@@ -8,8 +8,8 @@ import { MATERIALS, setMaterial, setMeter, useMaterial, useMeter, type Material 
 
 const OPCIONES: Record<Material, { title: string; detail: string }> = {
   actual: {
-    title: "Actual",
-    detail: "La app tal como está publicada hoy."
+    title: "Papel",
+    detail: "El aspecto de antes del vidrio, opaco y plano."
   },
   vidrio: {
     title: "Vidrio",
