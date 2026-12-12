@@ -252,3 +252,13 @@
     --contenido-anillo: 0 0 0 1px rgb(255 255 255 / 0.35);
   }
 }
+
+/* El foco del monto: el anillo sigue la curva del campo, no un recuadro
+   recto pegado al input (se veía en el registro rápido, que abre con el foco
+   en el monto). */
+:root[data-material][data-material] .movement-dialog .money-input input:focus,
+:root[data-material][data-material] .movement-dialog .money-input input:focus-visible { outline: none; box-shadow: none; }
+:root[data-material][data-material] .movement-dialog .money-input .input-affix:focus-within {
+  border-radius: var(--field-radius);
+  box-shadow: var(--field-ring), 0 0 0 3px color-mix(in srgb, var(--color-ink-primary) 22%, transparent);
+}

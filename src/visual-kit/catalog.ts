@@ -20,8 +20,13 @@ export interface VisualKitEntry {
 }
 
 export type VisualKitLiveTarget =
-  | "inicio/gasto"
-  | "inicio/calendario"
+  | "inicio/resumen"
+  | "plan/proximos"
+  | "analisis/gastos"
+  | "analisis/flujo"
+  | "analisis/patrimonio"
+  | "analisis/presupuesto"
+  | "analisis/deudas"
   | "movimientos"
   | "plan/presupuesto"
   | "categorias"
@@ -31,43 +36,43 @@ export type VisualKitLiveTarget =
   | "movimientos/todos"
   | "movimientos/gastos"
   | "movimientos/ingresos"
-  | "deudas/evolucion"
   | "settings";
 
 const VISUAL_KIT_LIVE_OVERRIDES: Readonly<Partial<Record<string, VisualKitLiveTarget>>> = {
-  calendar: "inicio/calendario",
-  /* El visor de tarjetas encabeza Inicio y filtra lo de abajo. */
-  carousel: "inicio/gasto",
-  /* Revamp F7: Análisis dejó de ser una sección y #analisis/* redirige.
-     Cada lectura apunta a la pantalla donde vive ahora, no a la redirección. */
+  /* 2026-12-12: Inicio es una sola página, el Calendario vive en Plan ›
+     Próximos y las lecturas en Análisis (una pestaña por pregunta). Cada
+     receta apunta a la pantalla donde vive hoy, no a una redirección. */
+  calendar: "plan/proximos",
+  /* El visor de tarjetas salió de Inicio: su consumidor es el kit. */
+  carousel: "inicio/resumen",
   "section-tabs": "movimientos/todos",
-  "analysis-tabs": "movimientos/todos",
-  horizon: "movimientos/todos",
-  heatmap: "movimientos/gastos",
-  lines: "movimientos/todos",
-  "detail-table": "movimientos/todos",
-  "insight-band": "cuentas",
-  "analysis-reading": "cuentas",
-  "analysis-disclosure": "cuentas",
-  "analysis-journey": "movimientos/todos",
-  "analysis-semester-year": "movimientos/todos",
-  "analysis-budget": "plan/presupuesto",
-  "analysis-fixed": "plan/presupuesto",
-  "analysis-patterns": "movimientos/gastos",
-  "analysis-purchases": "movimientos/gastos",
-  "analysis-export": "movimientos/todos",
-  "analysis-report-preview": "movimientos/todos",
+  "analysis-tabs": "analisis/flujo",
+  horizon: "analisis/flujo",
+  heatmap: "analisis/gastos",
+  lines: "analisis/flujo",
+  "detail-table": "analisis/flujo",
+  "insight-band": "analisis/patrimonio",
+  "analysis-reading": "analisis/patrimonio",
+  "analysis-disclosure": "analisis/patrimonio",
+  "analysis-journey": "analisis/flujo",
+  "analysis-semester-year": "analisis/flujo",
+  "analysis-budget": "analisis/presupuesto",
+  "analysis-fixed": "analisis/presupuesto",
+  "analysis-patterns": "analisis/gastos",
+  "analysis-purchases": "analisis/gastos",
+  "analysis-export": "analisis/flujo",
+  "analysis-report-preview": "analisis/flujo",
   "flow-taxonomy": "categorias",
   "category-board": "categorias",
   "cards-overview": "deudas",
   "house-account": "cuentas",
   "expense-budget-cascade": "plan/presupuesto",
-  "chart-loading": "movimientos/todos",
-  "task-block": "inicio/gasto",
-  "category-row": "inicio/gasto",
-  "payment-row": "inicio/gasto",
-  "debt-band": "inicio/gasto",
-  "detail-sheet": "inicio/gasto"
+  "chart-loading": "analisis/flujo",
+  "task-block": "inicio/resumen",
+  "category-row": "inicio/resumen",
+  "payment-row": "inicio/resumen",
+  "debt-band": "inicio/resumen",
+  "detail-sheet": "inicio/resumen"
 };
 
 /** Real product surface used as the second checkpoint for every Kit recipe. */
@@ -80,7 +85,7 @@ export function visualKitLiveTarget(entry: VisualKitEntry): VisualKitLiveTarget 
   if (entry.appUse.includes("Cuentas")) return "cuentas";
   if (entry.appUse.includes("Ingresos") || entry.appUse.includes("Gastos") || entry.appUse.includes("Movimientos")) return "movimientos";
   if (entry.appUse.includes("Análisis")) return "movimientos/todos";
-  return "inicio/gasto";
+  return "inicio/resumen";
 }
 
 export function visualKitLiveLabel(target: VisualKitLiveTarget): string {

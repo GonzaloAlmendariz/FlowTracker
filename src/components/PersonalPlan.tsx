@@ -242,7 +242,7 @@ export interface UpcomingCycleRow {
 }
 
 const monthName = (cycle: string, startDay: number, style: "short" | "long" = "short") =>
-  new Intl.DateTimeFormat("es-PE", { month: style }).format(new Date(`${financialMonthRange(cycle, startDay).endDate}T12:00:00`)).replace(".", "");
+  new Intl.DateTimeFormat("es-PE", { month: style }).format(new Date(`${financialMonthRange(cycle, startDay).endDate}T12:00:00`));
 
 const HOUSE_CUOTAS = "color-mix(in srgb, var(--color-data-housing) 55%, var(--color-surface-paper))";
 
