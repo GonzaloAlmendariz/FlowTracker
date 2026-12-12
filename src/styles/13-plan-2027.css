@@ -523,3 +523,20 @@ html { background-color: var(--color-surface-canvas); }
 .pay-cost { margin: 0; padding: var(--space-3); border-radius: var(--radius-control); background: var(--color-surface-sunken); font-size: 13px; line-height: 1.45; color: var(--color-ink); font-variant-numeric: tabular-nums; }
 /* «Tasa anual sin registrar» es un dato que falta, no una alarma (fase 6). */
 .cost-row .cost-missing, .cost-missing { color: var(--color-ink-subtle); }
+
+/* Fase 6: avalancha frente a bola de nieve, y prepago. */
+.debt-planner-body { display: grid; gap: var(--space-4); }
+.debt-planner-budget { max-width: 360px; }
+.debt-planner-budget small { font-size: 12px; color: var(--color-ink-subtle); }
+.debt-planner-compare { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: var(--space-3); }
+.debt-planner-compare section { padding: var(--space-4); border-radius: var(--radius-card); background: var(--color-surface-sunken); display: grid; gap: var(--space-2); align-content: start; }
+.debt-planner-compare h3, .debt-planner-prepay h3 { margin: 0; font-size: 17px; font-weight: 590; }
+.debt-planner-why { margin: 0; font-size: 13px; color: var(--color-ink-subtle); }
+.debt-planner-compare dl { margin: 0; display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3); }
+.debt-planner-compare dt { font-size: 12px; color: var(--color-ink-subtle); }
+.debt-planner-compare dd { margin: 0; font-size: 17px; font-weight: 590; font-variant-numeric: tabular-nums; }
+.debt-planner-compare ol { margin: 0; padding-left: 1.2em; display: grid; gap: 4px; font-size: 13px; }
+.debt-planner-compare li span { margin-right: var(--space-2); }
+.debt-planner-compare li small { color: var(--color-ink-subtle); font-variant-numeric: tabular-nums; }
+.debt-planner-prepay { display: grid; gap: var(--space-3); padding-top: var(--space-4); border-top: 0.5px solid var(--color-line); }
+.debt-planner-prepay-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 280px)); gap: var(--space-3); }
