@@ -1218,7 +1218,13 @@ export default function App() {
               onReturned={houseMemberPersonalId ? () => { if (store.switchProfile(houseMemberPersonalId)) navigate("cuentas", "resumen"); } : undefined} />}
             {route === "overview" && <DeviceNotices movements={doc.movements.length} onBackup={exportEverything} />}
             {route === "overview" && <HomeSummary doc={doc} monthKey={monthKey} categories={categories} onNavigate={navigate} onAdd={openMovement} outlookEvents={isSharedProfile ? undefined : personalOutlookEvents} planGroups={groupPulse ? [...groupPulse.entries()].map(([id, group]) => ({ id, ...group })) : undefined}
-              resolver={<PorResolver doc={doc} canRetake={!isSharedProfile} onNavigate={navigate} onNotify={(message) => setToast({ message, action: deshacerAccion() })} />}
+              resolver={<PorResolver doc={doc} canRetake={!isSharedProfile} onNavigate={navigate} onNotify={(message) => setToast({ message, action: deshacerAccion() })}
+                revisar={{
+                  categories,
+                  household: ownHousehold && sharedProfileForCategories && householdCategoryOptions ? { id: ownHousehold.id, name: ownHousehold.name, categories: householdCategoryOptions } : undefined,
+                  onEdit: (movementId) => { const tx = transactions.find((candidate) => candidate.id === movementId); if (tx) editMovement(tx); },
+                  onNotify: (message, undoable) => setToast(undoable ? { message, action: deshacerAccion() } : { message })
+                }} />}
               renderTask={(scopeKey) => <Home lens="gasto" scopeKey={scopeKey} doc={doc} spendDoc={spendDoc} monthKey={monthKey} transactions={visibleTransactions} categories={categories} onNavigate={navigate} onEdit={editMovement} onDelete={deleteMovement} onAdd={openMovement} />} />}
             {route === "movimientos" && <><MovementsView tab={subTab} transactions={visibleTransactions} allTransactions={queryState === "empty" ? [] : transactions} categories={categories} categoryGroups={categoryGroups} onAdd={openMovement} onEdit={editMovement} onDelete={deleteMovement} onBulkRecategorize={bulkRecategorize} onBulkDelete={bulkDelete} onBulkTag={bulkTag} onBulkMerge={bulkMerge} attachedIds={attachedIds} searchRequest={expenseSearchRequest} shared={householdMembers.length > 0}
               people={householdMembers.length > 0 ? new Map(householdMembers.map((member) => [member.id, member.you ? "Tú" : member.name])) : undefined} /><LecturasLink to={subTab === "ingresos" ? "ingresos" : subTab === "gastos" ? "gastos" : "flujo"} onNavigate={navigate} /></>}

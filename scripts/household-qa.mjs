@@ -11,6 +11,7 @@
  *     node scripts/household-qa.mjs http://127.0.0.1:4174
  */
 import { chromium } from "@playwright/test";
+import { formularioEntero } from "./lib/formulario-entero.mjs";
 import { fijarFecha, sembrarSesion } from "./lib/qa-session.mjs";
 
 const baseUrl = process.argv[2] ?? "http://127.0.0.1:4173";
@@ -357,6 +358,7 @@ if (await elegirYo.count() > 0) {
 }
 await paginaPersonal.waitForTimeout(400);
 await paginaPersonal.getByRole("button", { name: "Añadir gasto" }).click();
+await formularioEntero(paginaPersonal);
 await paginaPersonal.getByRole("dialog").waitFor();
 const interruptor = paginaPersonal.getByRole("switch", { name: /es de la casa/i });
 const gruposOfrecidos = await (async () => {

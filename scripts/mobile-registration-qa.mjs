@@ -1,4 +1,5 @@
 import { chromium } from "@playwright/test";
+import { formularioEntero } from "./lib/formulario-entero.mjs";
 import { sembrarSesion } from "./lib/qa-session.mjs";
 
 const baseUrl = process.argv[2] ?? "http://127.0.0.1:4173";
@@ -44,6 +45,7 @@ try {
 
   await dialog.getByRole("button", { name: "Guardar gasto" }).click();
   await page.waitForFunction(() => document.activeElement?.getAttribute("aria-invalid") === "true");
+  await formularioEntero(page);
   assert(await dialog.locator('.form-error[role="alert"]').count() === 1, "phone-invalid-summary", {
     focus: await page.evaluate(() => document.activeElement?.getAttribute("placeholder")),
     invalid: await dialog.locator('[aria-invalid="true"]').count()
@@ -61,6 +63,8 @@ try {
 
   await dialog.getByPlaceholder("Ej. mercado semanal").fill("Fallo de cuota QA");
   await dialog.getByLabel("Monto en soles").fill("10,00");
+  // Un gasto nuevo ya no trae categoría puesta: se elige, como lo haría la persona.
+  await dialog.locator(".subcategory-grid [role='radio']").first().click();
   await page.evaluate(() => {
     const original = Storage.prototype.setItem;
     Storage.prototype.setItem = function (key, value) {
@@ -125,6 +129,7 @@ try {
   await darkPage.goto(`${baseUrl}/#gastos/movimientos`, { waitUntil: "networkidle" });
   dialog = await openExpense(darkPage);
   await dialog.getByRole("button", { name: "Guardar gasto" }).click();
+  await formularioEntero(darkPage);
   const darkContrast = await darkPage.evaluate(() => {
     const rgb = (value) => {
       if (/^#[\da-f]{6}$/i.test(value)) return [1, 3, 5].map((index) => Number.parseInt(value.slice(index, index + 2), 16));

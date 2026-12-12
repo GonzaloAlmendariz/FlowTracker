@@ -1,4 +1,5 @@
 import { createServer } from "node:http";
+import { formularioEntero } from "./lib/formulario-entero.mjs";
 import { readFile, stat } from "node:fs/promises";
 import path from "node:path";
 import { chromium } from "@playwright/test";
@@ -113,6 +114,7 @@ try {
 
   await phone.setOffline(true);
   await phonePage.getByRole("button", { name: /Gasto Dinero que sale/ }).click();
+  await formularioEntero(phonePage);
   let dialog = phonePage.getByRole("dialog", { name: "Nuevo gasto" });
   await dialog.getByPlaceholder("Ej. mercado semanal").fill("Cena sincronizada");
   await dialog.getByLabel("Monto en soles").fill("38,90");
