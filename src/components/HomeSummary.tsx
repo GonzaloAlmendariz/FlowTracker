@@ -274,7 +274,7 @@ export function HomeSummary({ doc, monthKey, onNavigate, outlookEvents, planGrou
     <div className="domain-view home-summary is-single" id="home-panel" role="region" aria-label="Inicio">
       {options.length > 1 && (
         <div className="home-scope">
-          <Select value={key} onChange={setKey} ariaLabel="Ver una cuenta o tarjeta"
+          <Select quiet value={key} onChange={setKey} ariaLabel="Ver una cuenta o tarjeta"
             options={options.map((option) => ({ value: option.key, label: option.kind === "all" ? "Todas las cuentas y tarjetas" : option.label }))} />
         </div>
       )}
