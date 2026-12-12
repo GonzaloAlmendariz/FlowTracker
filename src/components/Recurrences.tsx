@@ -7,9 +7,9 @@ import { DetailSheet } from "./TaskPrimitives";
 import { useId, useState } from "react";
 import { store } from "../state/useStore";
 import { factOr, formatMoney, parseMoneyToMinor, simboloDeMoneda } from "../data/money";
-import { todayISO } from "../data/dates";
+import { addDays, todayISO } from "../data/dates";
 import { recurringOccurrenceDates } from "../data/recurrenceSchedule";
-import { monedaParaRegla, recurringMonthlySummary, recurringRuleCurrency, upcomingDues } from "../data/selectors";
+import { confirmedRecurrenceDates, monedaParaRegla, recurringMonthlySummary, recurringRuleCurrency, upcomingDues } from "../data/selectors";
 import { accountViews } from "../state/views";
 import type { Cadence, ProfileDocument, RecurringRule, RecurringType } from "../data/model";
 import { IconAdd, IconDelete } from "../visual-kit/icons";
@@ -105,7 +105,11 @@ export function DuesBlock({ doc, type, daysAhead = 7, onlyDue = false, onNotify,
           amountLabel: formatMoney(due.amountMinor, currency),
           amountDraft: (due.amountMinor / 100).toFixed(2),
           postable: type === "income" ? Boolean(rule?.accountId && rule?.sourceId) : Boolean(rule?.categoryId && rule?.paymentMethod),
-          whenLabel: type === "income"
+          /* En la bandeja de Inicio (compacta) el motivo va corto: el título
+             del grupo ya dice que está por confirmar. */
+          whenLabel: compact && due.overdue
+            ? `${type === "income" ? "debía llegar" : "venció"} el ${dayMonth(due.dueOn)}${due.missedCount > 1 ? ` · ${due.missedCount} fechas` : ""}`
+            : type === "income"
             ? due.overdue
               ? `debía llegar el ${dayMonth(due.dueOn)} y no hay cobro registrado${due.missedCount > 1 ? ` · ${due.missedCount} fechas sin confirmar` : ""}`
               : due.daysAway === 0 ? "llega hoy" : due.daysAway === 1 ? "llega mañana" : `llega en ${due.daysAway} días · ${dayMonth(due.dueOn)}`
@@ -144,23 +148,20 @@ export function RecurrencesView({ doc, type, onNotify }: { doc: ProfileDocument;
           label={type === "income" ? "Ingresos fijos al mes" : "Gastos fijos al mes"}
           value={factOr(rules.length > 0, formatMoney(monthlyTotal, summaryCurrency))}
           detail={!rules.length ? "Todavía no hay nada que sumar"
-            : resumen.countedRules === resumen.totalRules ? "Equivalente al mes"
+            /* Las casillas «registrados» y «en la proyección» decían un número
+               suelto (Gonzalo, 2026-12-12: separaciones poco naturales). Lo que
+               importa de ellas —si alguno queda fuera del pronóstico— va aquí. */
+            : resumen.countedRules === resumen.totalRules
+              ? forecastable.length < rules.length
+                ? `Equivalente al mes · ${rules.length - forecastable.length} sin fecha o cuenta, fuera del pronóstico`
+                : "Equivalente al mes"
             : `Equivalente al mes de ${resumen.countedRules} de ${resumen.totalRules}; sólo los de ${summaryCurrency}`}
         />
-        {/* «Se repiten sin que las registres» prometía que la app postea
-            sola, y NO lo hace: `materializeDueRecurringExpenses` existe y
-            está probada, pero no la llama nadie. La misma pantalla lo
-            desmiente dos paneles más abajo, donde hay un botón «Registrar
-            este gasto» y la frase «la app no te avisa por su cuenta si está
-            cerrada». Una regla dice QUÉ se repite; registrarlo sigue siendo
-            un acto de alguien, que es la decisión del producto. */}
-        <KpiTile label={type === "income" ? "Ingresos fijos registrados" : "Gastos fijos registrados"} value={String(rules.length)} detail="Se declaran aquí; cada pago se registra cuando ocurre" />
-        <KpiTile label="En la proyección" value={String(forecastable.length)} detail="Los que tienen fecha y cuenta" />
       </div>
 
       {/* Una fila por fecha, como en Inicio: cinco fichas con su formulario
           completo una tras otra eran la pantalla más larga del Plan (fase 5). */}
-      <div className="dues-compact"><DuesBlock doc={doc} type={type} onNotify={onNotify} compact /></div>
+      {upcomingDues(doc, today, 7, 3, type).length > 0 && <div className="dues-compact"><DuesBlock doc={doc} type={type} onNotify={onNotify} compact /></div>}
 
       <DomainPanel>
         <PanelHeading title={type === "income" ? "Ingresos fijos" : "Gastos fijos"}>
@@ -193,7 +194,12 @@ export function RecurrencesView({ doc, type, onNotify }: { doc: ProfileDocument;
 function RuleRow({ rule, doc, today }: { rule: RecurringRule; doc: ProfileDocument; today: string }) {
   const [confirming, setConfirming] = useState(false);
   const [editing, setEditing] = useState(false);
-  const next = nextOccurrence(rule, today);
+  /* Si ya llegó (o se pagó) ANTES de su fecha, esa fecha está confirmada: se
+     dice así y «Próxima» pasa a la siguiente, en vez de seguir anunciando una
+     fecha que ya no traerá nada. */
+  const primera = nextOccurrence(rule, today);
+  const yaConfirmada = primera ? confirmedRecurrenceDates(doc, rule, [primera]).has(primera) : false;
+  const next = primera && yaConfirmada ? nextOccurrence(rule, addDays(primera, 1)) : primera;
   const accountName = doc.accounts.find((account) => account.id === rule.accountId)?.name;
   const cardName = doc.creditCards.find((card) => card.id === rule.cardId)?.name;
   const categoryName = rule.type === "expense"
@@ -211,10 +217,12 @@ function RuleRow({ rule, doc, today }: { rule: RecurringRule; doc: ProfileDocume
         {editing && <RuleForm doc={doc} type={rule.type} rule={rule} onDone={() => setEditing(false)} />}
       </DetailSheet>
       <footer className="rule-meta">
+        <span className="rule-meta-text">
         <span>{CADENCE_LABEL[rule.cadence]}</span>
         {/* Con el año cuando no es el de hoy: la próxima de una regla ANUAL
             cae en el año siguiente y «Próxima: 1 feb.» se leía como el
             febrero que ya pasó. */}
+        {primera && yaConfirmada && <span>{`El de ${new Date(`${primera}T12:00:00`).toLocaleDateString("es-PE", { month: "long" }).toLocaleLowerCase("es-PE")} ya ${rule.type === "income" ? "llegó" : "está pagado"}`}</span>}
         {next
           ? <span>Próxima: {dayMonthMaybeYear(next, today)}</span>
           : <span className="rule-undated">Sin fecha</span>}
@@ -229,6 +237,7 @@ function RuleRow({ rule, doc, today }: { rule: RecurringRule; doc: ProfileDocume
           : cardName
             ? <span>Se paga con {cardName} · la caja la mueve el estado de cuenta</span>
             : <span className="rule-undated">Sin cuenta · fuera del pronóstico</span>}
+        </span>
         <button
           id={`remove-rule-${rule.id}`}
           className="row-action"

@@ -2509,9 +2509,14 @@ export const confirmedRecurrenceDates = (
   const montoParecido = (minor: Minor): boolean => rule.amountVaries
     ? rule.amountMinor > 0 && Math.abs(minor - rule.amountMinor) <= rule.amountMinor * 0.2
     : minor === rule.amountMinor;
-  const sameConcept = (m: ExpenseMovement | IncomeMovement): boolean => montoParecido(m.amountMinor) && (m.kind === "expense"
-    ? Boolean(rule.categoryId) && m.categoryId === rule.categoryId
-    : Boolean(rule.sourceId) && m.sourceId === rule.sourceId);
+  /* Un sueldo de la MISMA fuente casi nunca llega exacto (descuentos, una
+     hora extra): con la fuente igual se acepta ±20 %, como un fijo que varía.
+     Un bono de la misma fuente, muy distinto, no pasa (Gonzalo, 2026-12-12:
+     «¿qué pasa si un día me pagan antes?»). */
+  const ingresoParecido = (minor: Minor): boolean => rule.amountMinor > 0 && Math.abs(minor - rule.amountMinor) <= rule.amountMinor * 0.2;
+  const sameConcept = (m: ExpenseMovement | IncomeMovement): boolean => m.kind === "expense"
+    ? montoParecido(m.amountMinor) && Boolean(rule.categoryId) && m.categoryId === rule.categoryId
+    : (montoParecido(m.amountMinor) || ingresoParecido(m.amountMinor)) && Boolean(rule.sourceId) && m.sourceId === rule.sourceId;
   for (const dueOn of sorted) {
     if (skipped.has(dueOn) || skippedMonths.has(dueOn.slice(0, 7))) { out.add(dueOn); continue; }
     const near = { startDate: addDays(dueOn, -graceDays), endDate: addDays(dueOn, graceDays) };
