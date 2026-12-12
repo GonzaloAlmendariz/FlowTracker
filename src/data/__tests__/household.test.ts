@@ -4,7 +4,7 @@
 // error a household ledger may never make. The generated block at the bottom pins it
 // the way invariants.test.ts pins the rest of the arithmetic.
 import { describe, expect, it } from "vitest";
-import { accountBalance, householdMedia, householdCommonAccountId, householdCashBoxId, householdCommonAccountId as commonId, householdContributions, householdMonth, householdPositions, houseIncomeNotice, householdSettlementCoverage, householdShares, totals } from "../selectors";
+import { householdPlanShares, accountBalance, householdMedia, householdCommonAccountId, householdCashBoxId, householdCommonAccountId as commonId, householdContributions, householdMonth, householdPositions, houseIncomeNotice, householdSettlementCoverage, householdShares, totals } from "../selectors";
 import type { Movement } from "../model";
 import { account, emptyDoc, expense, income, ref, transfer } from "./helpers";
 
@@ -302,6 +302,39 @@ describe("household split by percentage (Gonzalo, 2026-12-12: «yo pago como el 
 
     expect(shares.get(ME)).toBe(200_000);
     expect(shares.get(YOU)).toBe(100_000);
+  });
+});
+
+describe("partidas con reparto propio (Gonzalo, 2026-12-12: «una cuota puede ser 50-50»)", () => {
+  const plan = (lines: object[]) => ({ plannedMinor: lines.reduce((s: number, l) => s + (l as { plannedMinor: number }).plannedMinor, 0), lines } as never);
+  const rule = [{ profileId: ME, sharePercent: 60 }];
+
+  it("la cama 50-50 y el resto con el 60-40 general", () => {
+    const shares = householdPlanShares(plan([
+      { label: "Alquiler", plannedMinor: 200_000, included: true },
+      { label: "Cama", plannedMinor: 30_000, included: true, kind: "cuota", split: { mode: "even" } }
+    ]), 230_000, MEMBERS, rule);
+
+    expect(shares.get(ME)).toBe(135_000);
+    expect(shares.get(YOU)).toBe(95_000);
+  });
+
+  it("un reparto personalizado usa sus pesos y no pierde céntimos", () => {
+    const shares = householdPlanShares(plan([
+      { label: "Gata", plannedMinor: 10_001, included: true, split: { mode: "custom", shares: { [ME]: 70, [YOU]: 30 } } }
+    ]), 10_001, MEMBERS, rule);
+
+    expect((shares.get(ME) ?? 0) + (shares.get(YOU) ?? 0)).toBe(10_001);
+    expect(shares.get(ME)).toBe(7_001);
+  });
+
+  it("una partida apagada no reparte nada", () => {
+    const shares = householdPlanShares(plan([
+      { label: "Alquiler", plannedMinor: 100_000, included: true },
+      { label: "Cama", plannedMinor: 0, included: false, split: { mode: "even" } }
+    ]), 100_000, MEMBERS, rule);
+
+    expect(shares.get(ME)).toBe(60_000);
   });
 });
 

@@ -430,6 +430,30 @@ export class FlowStore {
     return this.commit({ ...doc, householdPlan: [...plan, created] });
   }
 
+  /* El reparto propio de una partida (Gonzalo, 2026-12-12: «una cuota puede
+     ser 50-50 aunque el aporte sea 60-40»). Vive donde vive la partida: en la
+     regla si sale de un fijo (vale todos los ciclos), en el gasto si es una
+     cuota, en la línea si es suelta. Sin `split`, vuelve al acuerdo general. */
+  setPartidaSplit(target: { ruleId?: string; movementId?: string; lineId?: string }, split?: Split): boolean {
+    const doc = this.snapshot.document;
+    if (this.activeProfileKind() !== "shared") return this.reject("El reparto por partida es de la casa.", "blocked");
+    const t = now();
+    if (target.movementId) {
+      if (!doc.movements.some((m) => m.id === target.movementId && m.deletedAt == null)) return this.reject("Ese gasto ya no existe.");
+      return this.commit({ ...doc, movements: doc.movements.map((m) => (m.id === target.movementId ? { ...m, split, updatedAt: t } as Movement : m)) });
+    }
+    if (target.ruleId) {
+      if (!doc.recurringRules.some((r) => r.id === target.ruleId && r.deletedAt == null)) return this.reject("Ese fijo ya no existe.");
+      return this.commit({ ...doc, recurringRules: doc.recurringRules.map((r) => (r.id === target.ruleId ? { ...r, householdSplit: split, updatedAt: t } : r)) });
+    }
+    if (target.lineId) {
+      const plan = doc.householdPlan ?? [];
+      if (!plan.some((line) => line.id === target.lineId && line.deletedAt == null)) return this.reject("Esa partida ya no existe.");
+      return this.commit({ ...doc, householdPlan: plan.map((line) => (line.id === target.lineId ? { ...line, split, updatedAt: t } : line)) });
+    }
+    return this.reject("No sé qué partida repartir.");
+  }
+
   removePlanLine(id: string): boolean {
     const doc = this.snapshot.document;
     return this.commit({ ...doc, householdPlan: tombstone(doc.householdPlan ?? [], id) });

@@ -511,6 +511,9 @@ export interface RecurringRule extends Versioned {
    *  una fecha pero no vienen igual». La partida se muestra con «~» y la cifra
    *  real la pone el recibo. Opcional y aditivo. */
   amountVaries?: boolean;
+  /** Sólo en la casa: cómo se reparte esta partida si no sigue el acuerdo
+   *  general (Gonzalo, 2026-12-12). Vale para todos los ciclos. */
+  householdSplit?: Split;
   /** Es un gasto FIJO aunque todavía no tenga día declarado: «vete agregándolo
    *  y luego les pongo la fecha de pago» (2026-09-26). Sin esto, una partida
    *  sin día se lee como presupuesto que se va gastando. */
@@ -610,6 +613,8 @@ export interface HouseholdPlanLine extends Versioned {
   included: boolean;
   /** Por dónde se espera pagarlo. Descriptivo: no mueve un sol por su cuenta. */
   channel?: "comun" | "tarjeta";
+  /** Partida suelta con reparto propio, distinto del acuerdo general. */
+  split?: Split;
 }
 
 export interface Preferences {

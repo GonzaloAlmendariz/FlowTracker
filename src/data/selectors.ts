@@ -6,6 +6,7 @@
 // are always derived here, never stored.
 
 import type {
+  Split,
   Account,
   CreditCard,
   ExpenseMovement,
@@ -1555,6 +1556,9 @@ export interface HouseholdPlanReading {
   movementId?: string;
   /** Quién adelantó el gasto repartido (su tarjeta), para nombrarlo. */
   payerProfileId?: string;
+  /** Reparto propio de esta partida, si no sigue el general (Gonzalo,
+   *  2026-12-12: «una cuota puede ser 50-50 aunque el aporte sea 60-40»). */
+  split?: Split;
 }
 
 export interface HouseholdCyclePlan {
@@ -1740,7 +1744,8 @@ export const householdCyclePlan = (
       return regla && !esFijo(regla) ? "asignado" as const : "fecha" as const;
     })(),
     estimated: Boolean(line.ruleId && (doc.recurringRules ?? []).find((r) => r.id === line.ruleId)?.amountVaries),
-    movementIds: line.ruleId ? idsByRule.get(line.ruleId) : undefined
+    movementIds: line.ruleId ? idsByRule.get(line.ruleId) : undefined,
+    split: line.ruleId ? (doc.recurringRules ?? []).find((r) => r.id === line.ruleId)?.householdSplit : line.split
   }));
 
   const decided = new Set(saved.map((line) => line.ruleId).filter(Boolean));
@@ -1761,7 +1766,8 @@ export const householdCyclePlan = (
       draft: true,
       kind: esFijo(rule) ? "fecha" : "asignado",
       estimated: Boolean(rule.amountVaries),
-      movementIds: idsByRule.get(rule.id)
+      movementIds: idsByRule.get(rule.id),
+      split: rule.householdSplit
     });
   }
 
@@ -1795,7 +1801,8 @@ export const householdCyclePlan = (
       spread: peso.spread,
       movementId: m.id,
       movementIds: [m.id],
-      payerProfileId: m.paidBy
+      payerProfileId: m.paidBy,
+      split: m.split
     });
   }
 
@@ -1874,6 +1881,33 @@ export interface HouseholdFunding {
  *  Al revés no se compensa: si se gastó menos, el objetivo sigue siendo el
  *  plan. Bajar lo que falta poner porque un mes salió barato vaciaría el fondo
  *  antes de que exista. */
+/** Los pesos de un reparto propio: parejo, o los declarados. Sin miembros
+ *  con peso positivo, parejo. */
+export const splitWeights = (split: Split, members: string[]): number[] => {
+  if (split.mode !== "custom" || !split.shares) return members.map(() => 1);
+  const weights = members.map((id) => Math.max(0, split.shares?.[id] ?? 0));
+  return weights.some((weight) => weight > 0) ? weights : members.map(() => 1);
+};
+
+/** Lo que pone cada quien en el ciclo: las partidas con reparto propio se
+ *  dividen con el suyo («la cama 50-50»), y el resto del plan con el acuerdo
+ *  general (porcentaje y topes). Sin plan, todo con el acuerdo. */
+export const householdPlanShares = (
+  plan: HouseholdCyclePlan,
+  targetMinor: Minor,
+  members: string[],
+  rule: { profileId: string; capMinor?: Minor; sharePercent?: number }[]
+): Map<string, Minor> => {
+  const own = plan.plannedMinor > 0 ? plan.lines.filter((line) => line.included && line.split && line.plannedMinor !== 0) : [];
+  const ownMinor = own.reduce((sum, line) => sum + line.plannedMinor, 0);
+  const due = householdShares(targetMinor - ownMinor, members, rule);
+  for (const line of own) {
+    const parts = shareOut(line.plannedMinor, splitWeights(line.split as Split, members));
+    members.forEach((id, index) => due.set(id, (due.get(id) ?? 0) + parts[index]));
+  }
+  return due;
+};
+
 export const householdFunding = (
   doc: ProfileDocument,
   cycle: string,
@@ -1892,7 +1926,7 @@ export const householdFunding = (
      Lo que se pasa sale de la reserva, que es para lo que está. Sin plan no
      hay nada que repartir salvo lo que costó, y ahí sí manda el real. */
   const targetMinor = plan.plannedMinor > 0 ? plan.plannedMinor : plan.actualMinor;
-  const due = householdShares(targetMinor, members, householdAgreementsOf(doc));
+  const due = householdPlanShares(plan, targetMinor, members, householdAgreementsOf(doc));
 
   const depositedBy = new Map<string, Minor>(members.map((id) => [id, 0]));
   for (const contribution of householdContributions(doc, cycle, members, currency)) {
