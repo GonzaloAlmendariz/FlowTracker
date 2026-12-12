@@ -96,6 +96,12 @@ export function useReadingContext(rawDoc: ProfileDocument, monthKey: string, bas
 
 // ---- piezas ------------------------------------------------------------------------
 
+/* En escritorio cada tarjeta mide lo mismo que su vecina de fila (Gonzalo,
+   12-dic: «el alto tiene que ser fijo… si hace falta, scroll interno o ver
+   más con un pop-up donde sólo se muestra ese gráfico»). Lo que no cabe en el
+   alto fijo se desplaza dentro de la tarjeta y aparece «Ver todo», que abre
+   el mismo gráfico solo, en una hoja. En el teléfono la tarjeta mide lo que
+   su contenido y el botón no aparece. */
 function ChartPanel({ title, conclusion, note, action, children, className = "" }: {
   title: string;
   conclusion: string;
@@ -104,16 +110,77 @@ function ChartPanel({ title, conclusion, note, action, children, className = "" 
   children: ReactNode;
   className?: string;
 }) {
+  const body = useRef<HTMLDivElement>(null);
+  const [desborda, setDesborda] = useState(false);
+  const [abierto, setAbierto] = useState(false);
+  useLayoutEffect(() => {
+    const el = body.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const medir = () => setDesborda(el.scrollHeight > el.clientHeight + 4);
+    const ro = new ResizeObserver(medir);
+    ro.observe(el);
+    for (const hijo of Array.from(el.children)) ro.observe(hijo);
+    const mo = new MutationObserver(() => { for (const hijo of Array.from(el.children)) ro.observe(hijo); medir(); });
+    mo.observe(el, { childList: true, subtree: true });
+    medir();
+    return () => { ro.disconnect(); mo.disconnect(); };
+  }, []);
   return (
-    <DomainPanel className={`reading-panel ${className}`.trim()}>
-      <PanelHeading title={title}>{action}</PanelHeading>
-      <div className="panel-body">
+    <DomainPanel className={`reading-panel ${desborda ? "is-desborda" : ""} ${className}`.replace(/\s+/g, " ").trim()}>
+      <PanelHeading title={title}>
+        {action}
+        {desborda && <button type="button" className="button-secondary reading-ver-todo" onClick={() => setAbierto(true)}>Ver todo</button>}
+      </PanelHeading>
+      <div className="panel-body" ref={body}>
         <p className="chart-conclusion">{conclusion}</p>
         <Suspense fallback={<ChartLoading label="Cargando gráfico…" />}>{children}</Suspense>
         {note && <p className="chart-note">{note}</p>}
       </div>
+      {abierto && (
+        <DetailSheet open title={title} onClose={() => setAbierto(false)}>
+          <div className="reading-sheet-body">
+            <p className="chart-conclusion">{conclusion}</p>
+            <Suspense fallback={<ChartLoading label="Cargando gráfico…" />}>{children}</Suspense>
+            {note && <p className="chart-note">{note}</p>}
+          </div>
+        </DetailSheet>
+      )}
     </DomainPanel>
   );
+}
+
+/* Filas parejas en la grilla de dos columnas: una lectura sin datos pasa al
+   final como una línea a todo el ancho, y si una tarjeta queda sola en su
+   fila cruza las dos columnas en vez de dejar media fila vacía al lado. */
+function useFilasParejas() {
+  const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const grid = ref.current;
+    if (!grid || typeof MutationObserver === "undefined") return;
+    const ordenar = () => {
+      const hijos = Array.from(grid.children) as HTMLElement[];
+      const vacia = (h: HTMLElement) => Boolean(h.querySelector(".chart-empty"));
+      for (const h of hijos) h.classList.toggle("is-vacia", vacia(h));
+      const llenas = hijos.filter((h) => !vacia(h));
+      let col = 0;
+      let previa: HTMLElement | null = null;
+      for (const h of llenas) {
+        h.classList.remove("is-sola");
+        if (h.classList.contains("reading-wide")) {
+          if (col === 1 && previa) previa.classList.add("is-sola");
+          col = 0; previa = null; continue;
+        }
+        col = col === 0 ? 1 : 0;
+        previa = col === 1 ? h : null;
+      }
+      if (col === 1 && previa) previa.classList.add("is-sola");
+    };
+    const mo = new MutationObserver(ordenar);
+    mo.observe(grid, { childList: true, subtree: true });
+    ordenar();
+    return () => mo.disconnect();
+  }, []);
+  return ref;
 }
 
 /** Un grupo de lecturas con su título: parte de la pantalla, no una caja aparte. */
@@ -121,90 +188,8 @@ function ChartPanel({ title, conclusion, note, action, children, className = "" 
    el gráfico de abajo «subió S/ 15,357.52»: el segundo sumaba los USD 200 de
    la cuenta en dólares a 3.70 sin decirlo. Con «Todo en {base}» cada grupo
    de lecturas lo avisa bajo su título. */
-/* Mampostería en escritorio (Gonzalo, 2026-12-12: «un mosaico lleno de espacio
-   vacío»). Con dos columnas, cada tarjeta pide tantas filas de 4 px como mide
-   —más su margen— y la grilla densa la sube al primer hueco de su columna.
-   Con una columna (teléfono, tableta) no toca nada. */
-const FILA_PX = 4;
-function useMamposteria() {
-  const ref = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    const grid = ref.current;
-    if (!grid || typeof ResizeObserver === "undefined") return;
-    const medir = () => {
-      const columnas = getComputedStyle(grid).gridTemplateColumns.split(" ").filter(Boolean).length;
-      const activa = columnas > 1;
-      grid.classList.toggle("is-mamposteria", activa);
-      /* Cada tarjeta va a la columna MÁS BAJA en ese momento, en el orden de
-         lectura; una ancha empieza debajo de las dos. Se coloca a mano (fila y
-         columna) para que una tarjeta posterior no se cuele en un hueco de
-         arriba y desordene la lectura. */
-      const hijos = Array.from(grid.children) as HTMLElement[];
-      if (!activa) { for (const hijo of hijos) { hijo.style.gridRow = ""; hijo.style.gridColumn = ""; } return; }
-      const filasDe = (hijo: HTMLElement) => Math.max(1, Math.ceil((hijo.getBoundingClientRect().height + (parseFloat(getComputedStyle(hijo).marginBottom) || 0)) / FILA_PX));
-      /* Ancha: la que ya lo es y, para no dejar un hueco del alto de una
-         tarjeta, (a) un par muy desparejo —una larga junto a una corta— va
-         una debajo de la otra, y (b) la última impar de un tramo cruza las dos
-         columnas en vez de quedar sola con un vacío al lado. */
-      const filas = hijos.map(filasDe);
-      /* Con histéresis: una tarjeta que ya se ensanchó mide distinto, así que
-         para volver a la columna pide un margen claro; si no, saltaría. */
-      const previa = hijos.map((hijo) => hijo.dataset.anchaAuto === "1");
-      const ancha = hijos.map((hijo) => hijo.classList.contains("reading-wide"));
-      let inicio = 0;
-      for (let i = 0; i <= hijos.length; i++) {
-        if (i < hijos.length && !ancha[i]) continue;
-        const tramo = Array.from({ length: i - inicio }, (_, k) => inicio + k);
-        if (tramo.length === 2 && columnas === 2) {
-          const [a, b] = tramo.map((k) => filas[k]);
-          const umbral = tramo.some((k) => previa[k]) ? 0.3 : 0.5;
-          if (Math.abs(a - b) > umbral * Math.max(a, b)) tramo.forEach((k) => { ancha[k] = true; });
-        } else if (tramo.length > 2) {
-          const col = Array.from({ length: columnas }, () => 0);
-          for (const k of tramo.slice(0, -1)) { const c = col.indexOf(Math.min(...col)); col[c] += filas[k]; }
-          const ultimo = tramo[tramo.length - 1];
-          const antes = Math.max(...col) - Math.min(...col);
-          const despues = Math.abs(Math.min(...col) + filas[ultimo] - Math.max(...col));
-          /* Ancha si deja menos hueco que en su columna: el hueco de ponerla
-             ancha es lo que ya separaba las columnas; el de dejarla, lo que
-             las separa después. */
-          const factor = previa[ultimo] ? 0.8 : 0.6;
-          if (despues > 0.3 * filas[ultimo] && antes < factor * despues) ancha[ultimo] = true;
-        }
-        inicio = i + 1;
-      }
-      hijos.forEach((hijo, k) => { hijo.dataset.anchaAuto = ancha[k] && !hijo.classList.contains("reading-wide") ? "1" : "0"; });
-      const fondo = Array.from({ length: columnas }, () => 1);
-      hijos.forEach((hijo, k) => {
-        if (ancha[k]) {
-          const desde = Math.max(...fondo);
-          hijo.style.gridRow = `${desde} / span ${filas[k]}`;
-          hijo.style.gridColumn = "1 / -1";
-          fondo.fill(desde + filas[k]);
-          return;
-        }
-        const c = fondo.indexOf(Math.min(...fondo));
-        hijo.style.gridRow = `${fondo[c]} / span ${filas[k]}`;
-        hijo.style.gridColumn = `${c + 1}`;
-        fondo[c] += filas[k];
-      });
-    };
-    const observador = new ResizeObserver(() => window.requestAnimationFrame(medir));
-    observador.observe(grid);
-    for (const hijo of Array.from(grid.children)) observador.observe(hijo);
-    const mutaciones = new MutationObserver(() => {
-      for (const hijo of Array.from(grid.children)) observador.observe(hijo);
-      medir();
-    });
-    mutaciones.observe(grid, { childList: true });
-    medir();
-    return () => { observador.disconnect(); mutaciones.disconnect(); };
-  }, []);
-  return ref;
-}
-
 function Group({ ctx, title, children }: { ctx?: ReadingContext; title: string; children: ReactNode }) {
-  const grid = useMamposteria();
+  const grid = useFilasParejas();
   return (
     <section className="readings-group" aria-label={title}>
       <h2 className="readings-heading">{title}</h2>

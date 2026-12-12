@@ -1152,7 +1152,18 @@ function HouseSpendChart({ doc, view, partidas, colorOf }: { doc: ProfileDocumen
   const stairs = (points: { i: number; v: number }[]) => points.reduce<{ i: number; v: number }[]>((out, p) => { const last = out.at(-1); if (last && last.v !== p.v) out.push({ i: p.i, v: last.v }); out.push(p); return out; }, []);
   const pastPath = path(stairs(past));
   const aheadPath = path(ahead);
-  const k = (v: number) => (v === 0 ? "0" : v >= 1000 ? `${Number((v / 100000).toFixed(1))}k` : String(Math.round(v / 100)));
+  /* En miles sólo desde S/ 1,000: S/ 89 se lee «89», no «0.1k». */
+  const k = (v: number) => (v === 0 ? "0" : v >= 100000 ? `${Number((v / 100000).toFixed(1))}k` : String(Math.round(v / 100)));
+  /* Dos pagos el mismo día (agua y luz el 20) eran dos círculos y dos
+     rótulos encimados: van en una marca con la suma, sin emoji —en un
+     rótulo de 9 px el emoji se ve roto. */
+  const marcas = upcoming.reduce<{ index: number; amount: number; top: number; color: string }[]>((out, due, n) => {
+    const tope = (dueBefore[n] ?? acc) + due.amount;
+    const misma = out.find((marca) => marca.index === due.index);
+    if (misma) { misma.amount += due.amount; misma.top = Math.max(misma.top, tope); }
+    else out.push({ index: due.index, amount: due.amount, top: tope, color: due.color });
+    return out;
+  }, []);
   const dates = [0, 7, 14, 21, days].filter((i, n, all) => i <= days && all.indexOf(i) === n);
   const label = (i: number) => dayMonthLabel(new Date(Date.parse(`${start}T12:00:00`) + i * 86400000).toISOString().slice(0, 10));
 
@@ -1183,15 +1194,12 @@ function HouseSpendChart({ doc, view, partidas, colorOf }: { doc: ProfileDocumen
           <rect x={-15} y={-8} width={30} height={16} rx={8} className="personal-chart-today-pill" />
           <text y={4} textAnchor="middle" className="personal-chart-today-label">Hoy</text>
         </g>
-        {upcoming.map((due, n) => {
-          const before = dueBefore[n] ?? acc;
-          return (
-            <g key={`${due.label}-${n}`}>
-              <circle cx={x(due.index)} cy={y(before + due.amount)} r={5} fill="var(--color-surface-paper)" stroke={due.color} strokeWidth={2.4} />
-              <text x={x(due.index) - 7} y={y(before + due.amount) + 4} textAnchor="end" className="personal-chart-drop">{due.glyph ? `${due.glyph} ` : ""}{k(due.amount)}</text>
-            </g>
-          );
-        })}
+        {marcas.map((marca) => (
+          <g key={marca.index}>
+            <circle cx={x(marca.index)} cy={y(marca.top)} r={5} fill="var(--color-surface-paper)" stroke={marca.color} strokeWidth={2.4} />
+            <text x={x(marca.index) - 8} y={y(marca.top) + 4} textAnchor="end" className="personal-chart-drop">{k(marca.amount)}</text>
+          </g>
+        ))}
         <circle cx={x(todayIndex)} cy={y(acc)} r={4.5} fill="var(--color-data-housing)" stroke="var(--color-surface-paper)" strokeWidth={2} />
         {dates.map((i) => (
           <g key={i}>

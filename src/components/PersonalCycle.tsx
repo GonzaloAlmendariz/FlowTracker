@@ -63,7 +63,7 @@ export function PersonalCycleTop({ view, groups = [], onRepartir }: { view: Pers
               {view.slices.map((slice) => <i key={slice.kind} style={{ width: `${pct(slice.amountMinor, total)}%`, background: COLOR[slice.kind] }} />)}
             </span>
             <span className="house-legend">
-              {view.slices.map((slice) => <span key={slice.kind}><i style={{ background: COLOR[slice.kind] }} />{SLICE_LABEL[slice.kind]} {m(slice.amountMinor)}</span>)}
+              {view.slices.map((slice) => <span key={slice.kind}><i style={{ background: COLOR[slice.kind] }} />{SLICE_LABEL[slice.kind]} <b>{m(slice.amountMinor)}</b></span>)}
             </span>
           </>
         )}

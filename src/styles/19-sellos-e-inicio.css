@@ -50,3 +50,48 @@
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
+
+/* Inicio en escritorio con filas parejas (criterio de alturas, 12-dic).
+   1. «Disponible» mide lo que su vecino, el gráfico del ciclo: en vez de un
+      vacío al medio, el reparto se lee como una lista (tarjetas, fijos,
+      disponible) con su monto a la derecha. */
+:root:is([data-material], :not([data-material])) .personal-available .house-legend b { font-weight: inherit; }
+@media (min-width: 1100px) {
+  :root:is([data-material], :not([data-material])) .home-summary.is-single .personal-available .house-legend {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+    margin-top: var(--space-3);
+    font-size: 14px;
+  }
+  :root:is([data-material], :not([data-material])) .home-summary.is-single .personal-available .house-legend > span {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    padding-block: var(--space-2);
+    border-top: 1px solid var(--color-line-subtle);
+    color: var(--color-ink-secondary, var(--color-ink-muted));
+  }
+  :root:is([data-material], :not([data-material])) .home-summary.is-single .personal-available .house-legend > span > b {
+    margin-left: auto;
+    color: var(--color-ink-primary);
+    font-weight: 590;
+    font-variant-numeric: tabular-nums;
+  }
+  /* 2. Abajo, a la izquierda «Por grupo» (la lista larga) y a la derecha,
+     apiladas, las tres cifras cortas: gasto del ciclo, próximos pagos y
+     cuánto debes. Así las dos columnas miden casi lo mismo y terminan
+     juntas; antes «Próximos pagos» quedaba con un hueco de 200 px debajo. */
+  :root:is([data-material], :not([data-material])) .home-summary .home-task-grid {
+    grid-template-areas: "viewer viewer" "cats gasto" "cats pagos" "cats deuda" "recent recent" "analysis analysis";
+    grid-template-rows: auto auto 1fr auto;
+    row-gap: var(--space-4);
+    align-items: stretch;
+  }
+  :root:is([data-material], :not([data-material])) .home-summary .home-task-grid > :is(.home-task-main, .home-task-side) { display: contents; }
+  :root:is([data-material], :not([data-material])) .home-summary .home-task-main > .task-block { grid-area: gasto; }
+  :root:is([data-material], :not([data-material])) .home-summary .home-task-main > .home-task-categories { grid-area: cats; }
+  :root:is([data-material], :not([data-material])) .home-summary .home-task-side > .home-task-payments { grid-area: pagos; }
+  :root:is([data-material], :not([data-material])) .home-summary .home-task-side > :not(.home-task-payments) { grid-area: deuda; }
+  :root:is([data-material], :not([data-material])) .home-summary .home-task-recent { margin-top: var(--space-2); }
+}
