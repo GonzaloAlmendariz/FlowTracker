@@ -1,4 +1,5 @@
 import { spawn } from "node:child_process";
+import { formularioEntero } from "./lib/formulario-entero.mjs";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -314,6 +315,7 @@ try {
   }
   await phonePage.getByText("Al día", { exact: true }).waitFor();
   await phonePage.getByRole("button", { name: /Gasto Dinero que sale/ }).click();
+  await formularioEntero(phonePage);
   const dialog = phonePage.getByRole("dialog", { name: "Nuevo gasto" });
   await dialog.getByPlaceholder("Ej. mercado semanal").fill(fictitiousExpense);
   await dialog.getByLabel("Monto en soles").fill("29,40");

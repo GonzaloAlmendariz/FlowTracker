@@ -161,6 +161,9 @@ export function TransactionDialog({ draft, open, categories, categoryGroups, acc
   /* Fase 5 · registro rápido: un movimiento NUEVO abre con el monto primero,
      la categoría después y lo demás bajo «Más detalles». */
   const [showMore, setShowMore] = useState(false);
+  /* El formulario corto (2026-12-12, «registrar en tres toques»): monto,
+     categoría, guardar. La lista completa de categorías se abre con «Otra». */
+  const [allCategories, setAllCategories] = useState(false);
   const amountRef = useRef<HTMLInputElement>(null);
   const [description, setDescription] = useState("");
   const [amount, setAmount] = useState("");
@@ -314,9 +317,12 @@ export function TransactionDialog({ draft, open, categories, categoryGroups, acc
     setShowMore(Boolean(initialMovement));
     setDescription(initialMovement?.description ?? "");
     setAmount(initialMovement ? String(initialMovement.amount) : "");
-    const startCategoryId = initialMovement?.categoryId ?? defaultCategoryFor(startType);
+    /* Un gasto NUEVO no trae categoría puesta: con «Alimentación» marcada de
+       antemano, monto y guardar mandaba todo a comida sin que nadie lo eligiera. */
+    const startCategoryId = initialMovement?.categoryId ?? (startType === "expense" ? "" : defaultCategoryFor(startType));
     setCategoryId(startCategoryId);
-    setCategoryGroupId(groupIdForCategory(startCategoryId) || selectableCategoryGroups[0]?.id || "");
+    setCategoryGroupId(groupIdForCategory(startCategoryId || defaultCategoryFor(startType)) || selectableCategoryGroups[0]?.id || "");
+    setAllCategories(false);
     setCategoryTransition("none");
     setCategoryChosen(Boolean(initialMovement));
     setRuleHint(null);
@@ -417,7 +423,7 @@ export function TransactionDialog({ draft, open, categories, categoryGroups, acc
   const switchType = (next: "income" | "expense") => {
     setType(next);
     const nextCategoryId = defaultCategoryFor(next);
-    setCategoryId(nextCategoryId);
+    setCategoryId(next === "expense" && !initialMovement ? "" : nextCategoryId);
     setCategoryGroupId(groupIdForCategory(nextCategoryId) || selectableCategoryGroups[0]?.id || "");
     setCategoryTransition("none");
     setErrors({});
@@ -511,9 +517,27 @@ export function TransactionDialog({ draft, open, categories, categoryGroups, acc
 
   /* Registro rápido (2026-12-12): las más usadas, a un toque y sin el paso del
      grupo. De 42 gastos reales, la categoría quedaba a ~1 550 px en el teléfono. */
-  const quickCategories = !initialMovement && type === "expense" && !houseCategoriesOn
-    ? frequentCategoryIds.map((id) => expenseCategories.find((category) => category.id === id)).filter((category): category is DisplayCategory => Boolean(category)).slice(0, 8)
+  /* Con «Es de la casa» encendido las de siempre son las de la casa: son
+     pocas y ninguna es tuya, así que van las primeras en su orden. */
+  const quickCategories = !initialMovement && type === "expense"
+    ? (houseCategoriesOn
+      ? expenseCategories.slice(0, 7)
+      : frequentCategoryIds.map((id) => expenseCategories.find((category) => category.id === id)).filter((category): category is DisplayCategory => Boolean(category)).slice(0, 7))
     : [];
+  /* El formulario corto: un gasto nuevo, sin «Más detalles». Lo demás —fecha,
+     cuenta, descripción, cuotas, reparto— toma lo de siempre y se completa
+     después en Inicio › Por revisar. */
+  const short = !initialMovement && !asContribution && type === "expense" && !showMore;
+  const showTaxonomy = !short || allCategories || quickCategories.length < 3;
+  const fechaCorta = (() => {
+    const today = todayISO();
+    if (date === today) return "Hoy";
+    const [y, m, d] = date.split("-").map(Number);
+    return new Date(y!, (m ?? 1) - 1, d ?? 1).toLocaleDateString("es-PE", { day: "numeric", month: "short", year: date.slice(0, 4) === today.slice(0, 4) ? undefined : "numeric" });
+  })();
+  const pagoCorto = paymentMethod === "credit"
+    ? selectedCard?.name ?? "Tarjeta"
+    : instruments.find((option) => option.value === instrumentId)?.label ?? accounts.find((account) => account.id === selectedAccountId)?.name ?? "Cuenta";
   const pickQuickCategory = (id: string) => {
     const groupId = groupIdForCategory(id);
     if (groupId && groupId !== activeCategoryGroupId) { setCategoryGroupId(groupId); setCategoryTransition("none"); }
@@ -621,12 +645,14 @@ export function TransactionDialog({ draft, open, categories, categoryGroups, acc
     }
     setErrors(nextErrors);
     if (Object.keys(nextErrors).length) {
+      /* Un error en algo que el corto no muestra abre el formulario entero. */
+      if (nextErrors.date || nextErrors.funding) { setShowMore(true); window.requestAnimationFrame(() => focusFirstInvalid(formRef.current)); return; }
       focusFirstInvalid(formRef.current);
       return;
     }
     if (!initialMovement && type === "expense" && !forHousehold) guardarPago(paymentMethod, paymentMethod === "credit" ? selectedCardId : selectedAccountId);
     const nombreDeCategoria = availableCategories.find((item) => item.id === selectedCategory)?.name ?? (type === "income" ? "Ingreso" : "Gasto");
-    const saveError = onSubmit({ description: description.trim() || nombreDeCategoria, amount, type, behavior, categoryId: selectedCategory, date, time: time || undefined, paymentMethod, accountId: selectedAccountId, cardId: selectedCardId, cardCurrency: paymentMethod === "credit" ? selectedCardCurrency : undefined, medium: medium || undefined, instrumentId: instrumentId || undefined, incomeKind: type === "income" ? incomeKind : undefined, extraordinary: type === "income" ? isExtraordinaryKind(incomeKind) : undefined, refundOf: initialMovement?.refundOf, recurrence: "none", recurringRuleId: initialMovement?.recurringRuleId, installmentCount: type === "expense" && paymentMethod === "credit" ? installmentCount : undefined, installmentInterest: type === "expense" && paymentMethod === "credit" ? installmentInterest : undefined, reimbursable: type === "expense" && !forHousehold ? reimbursable : undefined, owedBy: type === "expense" && !forHousehold && reimbursable ? owedBy.trim() : undefined, categorySplits: type === "expense" && categorySplits.length >= 2 ? categorySplits : undefined, forHousehold: type === "expense" ? forHousehold : undefined, shareMedium: type === "expense" && forHousehold ? shareMedium : undefined, splitMode: type === "expense" && forHousehold ? splitMode : undefined, splitAmounts: type === "expense" && forHousehold && splitMode === "custom" ? splitAmounts : undefined, tags });
+    const saveError = onSubmit({ description: description.trim() || nombreDeCategoria, amount, type, behavior, categoryId: selectedCategory, date, time: time || undefined, paymentMethod, accountId: selectedAccountId, cardId: selectedCardId, cardCurrency: paymentMethod === "credit" ? selectedCardCurrency : undefined, medium: medium || undefined, instrumentId: instrumentId || undefined, incomeKind: type === "income" ? incomeKind : undefined, extraordinary: type === "income" ? isExtraordinaryKind(incomeKind) : undefined, refundOf: initialMovement?.refundOf, recurrence: "none", recurringRuleId: initialMovement?.recurringRuleId, installmentCount: type === "expense" && paymentMethod === "credit" ? installmentCount : undefined, installmentInterest: type === "expense" && paymentMethod === "credit" ? installmentInterest : undefined, reimbursable: type === "expense" && !forHousehold ? reimbursable : undefined, owedBy: type === "expense" && !forHousehold && reimbursable ? owedBy.trim() : undefined, categorySplits: type === "expense" && categorySplits.length >= 2 ? categorySplits : undefined, forHousehold: type === "expense" ? forHousehold : undefined, shareMedium: type === "expense" && forHousehold ? shareMedium : undefined, splitMode: type === "expense" && forHousehold ? splitMode : undefined, splitAmounts: type === "expense" && forHousehold && splitMode === "custom" ? splitAmounts : undefined, tags, quickCapture: short && !forHousehold });
     if (saveError) {
       setSubmissionError(saveError);
       window.requestAnimationFrame(() => submissionErrorRef.current?.focus());
@@ -668,10 +694,10 @@ export function TransactionDialog({ draft, open, categories, categoryGroups, acc
               onConfirm={() => { setConfirmandoDescartar(false); onClose(); }}
             />
           )}
-          <div className="movement-switch" role="radiogroup" aria-label="Tipo de movimiento">
+          {!short && <div className="movement-switch" role="radiogroup" aria-label="Tipo de movimiento">
             <button ref={(node) => { movementTypeRefs.current[0] = node; }} type="button" role="radio" tabIndex={type === "income" ? 0 : -1} className={type === "income" ? "selected" : ""} onClick={() => switchType("income")} onKeyDown={(event) => handleMovementTypeKeyDown(event, 0)} aria-checked={type === "income"}><IconInflow /> {houseMembers?.length && onSubmitContribution && !initialMovement ? "Aporte" : "Ingreso"}</button>
             <button ref={(node) => { movementTypeRefs.current[1] = node; }} type="button" role="radio" tabIndex={type === "expense" ? 0 : -1} className={type === "expense" ? "selected expense" : ""} onClick={() => switchType("expense")} onKeyDown={(event) => handleMovementTypeKeyDown(event, 1)} aria-checked={type === "expense"}><IconOutflow /> Gasto</button>
-          </div>
+          </div>}
 
           {submissionError && (
             <div ref={submissionErrorRef} className="form-error submission-error" role="alert" tabIndex={-1}>
@@ -688,11 +714,11 @@ export function TransactionDialog({ draft, open, categories, categoryGroups, acc
           )}
 
           <div className="form-grid">
-            <label className={`field field-wide ${errors.description ? "is-error" : ""}`}>
+            {!short && <label className={`field field-wide ${errors.description ? "is-error" : ""}`}>
               <span>{asContribution ? <>Nota <small>opcional</small></> : <>Descripción <small>opcional</small></>}</span>
               <input ref={descriptionRef} value={description} onChange={(event) => { setDescription(event.target.value); clearError("description"); applyRule(event.target.value); }} placeholder={asContribution ? "Ej. abono del 30" : "Ej. mercado semanal"} maxLength={72} aria-invalid={Boolean(errors.description)} aria-describedby={errors.description ? `${titleId}-description-error` : undefined} />
               <FieldError id={`${titleId}-description-error`}>{errors.description}</FieldError>
-            </label>
+            </label>}
             {ruleHint && <p className="field-hint field-wide rule-hint" aria-live="polite">{type === "income" ? "Fuente" : "Categoría"} según tu regla «{ruleHint}».</p>}
             <label className={`field money-input ${errors.amount ? "is-error" : ""}`}>
               <span>Monto</span>
@@ -701,7 +727,7 @@ export function TransactionDialog({ draft, open, categories, categoryGroups, acc
             </label>
             {quickCategories.length >= 3 && (
               <div className="field field-wide quick-categories">
-                <span id={`${titleId}-quick-label`}>Tus categorías de siempre</span>
+                <span id={`${titleId}-quick-label`}>{houseCategoriesOn ? `Categorías de ${household?.name ?? "la casa"}` : "Tus categorías de siempre"}</span>
                 <div className="category-grid quick-category-grid" role="group" aria-labelledby={`${titleId}-quick-label`}>
                   {quickCategories.map((category) => {
                     const Icon = category.icon;
@@ -713,14 +739,20 @@ export function TransactionDialog({ draft, open, categories, categoryGroups, acc
                       </button>
                     );
                   })}
+                  {short && !showTaxonomy && (
+                    <button type="button" className="quick-category-more" aria-expanded={false} onClick={() => setAllCategories(true)}>
+                      <span className="category-icon" aria-hidden="true">⋯</span>
+                      <span>Otra</span>
+                    </button>
+                  )}
                 </div>
               </div>
             )}
-            <div className={`field ${errors.date ? "is-error" : ""}`}>
+            {!short && <div className={`field ${errors.date ? "is-error" : ""}`}>
               <span>Fecha</span>
               <DateField value={date} onChange={(value) => { setDate(value); clearError("date"); if (timeProposed) setTime(value === todayISO() ? horaDeAhora() : ""); }} ariaLabel="Fecha del movimiento" invalid={Boolean(errors.date)} describedBy={errors.date ? `${titleId}-date-error` : undefined} />
               <FieldError id={`${titleId}-date-error`}>{errors.date}</FieldError>
-            </div>
+            </div>}
             <div className="field is-extra">
               <span>Hora <small>opcional</small></span>
               <TimeField value={time} onChange={(value) => { setTime(value); setTimeProposed(false); }} ariaLabel="Hora del movimiento" />
@@ -764,7 +796,7 @@ export function TransactionDialog({ draft, open, categories, categoryGroups, acc
               <Select value={incomeKind} onChange={(v) => { setIncomeKind(v as IncomeKind); setIncomeKindChosen(true); }} ariaLabel="Tipo de ingreso" options={INCOME_KIND_OPTIONS.map((o) => ({ value: o.value, label: o.label }))} />
             </div>
           )}
-          {type === "expense" && (
+          {type === "expense" && !short && (
             <div className={`field ${errors.funding ? "is-error" : ""}`}>
               <span>Pagado con</span>
               <Select
@@ -785,7 +817,7 @@ export function TransactionDialog({ draft, open, categories, categoryGroups, acc
             </p>
           )}
 
-          {type === "expense" && paymentMethod === "credit" && (
+          {type === "expense" && paymentMethod === "credit" && !short && (
             <div className={`field ${errors.householdInstallments ? "is-error" : ""}`}>
               <span>Cuotas</span>
               <Select
@@ -798,7 +830,7 @@ export function TransactionDialog({ draft, open, categories, categoryGroups, acc
             </div>
           )}
 
-          {type === "expense" && paymentMethod === "credit" && installmentCount >= 2 && (
+          {type === "expense" && paymentMethod === "credit" && installmentCount >= 2 && !short && (
             <div className={`field ${errors.installments ? "is-error" : ""}`}>
               <span>Interés total <small>opcional</small></span>
               <span className="input-affix">
@@ -872,7 +904,23 @@ export function TransactionDialog({ draft, open, categories, categoryGroups, acc
           )}
 
 
-          {type === "expense" && household && (
+          {/* En el corto, la casa es UN interruptor: el reparto «como siempre» y el
+              medio visible son los valores de fábrica; cambiarlos es «Más detalles». */}
+          {type === "expense" && household && short && (
+            <div className="field reimbursable-field short-house">
+              <span>¿Es de {household.name}?</span>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={forHousehold}
+                className={`reimbursable-toggle ${forHousehold ? "is-on" : ""}`}
+                onClick={() => { setForHousehold((current) => !current); setCategoryId(""); setAllCategories(false); clearError("category"); clearError("householdInstallments"); }}
+              >
+                {forHousehold && <IconConfirmed size={14} />} Es de la casa
+              </button>
+            </div>
+          )}
+          {type === "expense" && household && !short && (
             <fieldset className="behavior-field household-field">
               <legend id={`${titleId}-household-label`}>¿Es un gasto de {household.name}?</legend>
               <div className="field reimbursable-field">
@@ -996,7 +1044,7 @@ export function TransactionDialog({ draft, open, categories, categoryGroups, acc
               {altaEnLinea}
               <FieldError id={`${titleId}-category-error`}>{errors.category}</FieldError>
             </fieldset>
-          ) : (
+          ) : !showTaxonomy ? null : (
             <fieldset className={`category-field expense-taxonomy-field ${errors.category ? "is-error" : ""}`} aria-invalid={Boolean(errors.category)} aria-describedby={errors.category ? `${titleId}-category-error` : undefined}>
               <legend id={`${titleId}-category-label`}>Clasificación</legend>
               <section className="taxonomy-level taxonomy-groups" aria-labelledby={`${titleId}-category-group-label`}>
@@ -1123,7 +1171,13 @@ export function TransactionDialog({ draft, open, categories, categoryGroups, acc
               )}
             </div>
           )}
-            {!initialMovement && !showMore && (
+            {short && (
+              <button type="button" className="more-details short-summary" onClick={() => setShowMore(true)} aria-expanded={false}>
+                {fechaCorta}{time ? `, ${time}` : ""} · {pagoCorto}{paymentMethod === "credit" && installmentCount >= 2 ? ` · ${installmentCount} cuotas` : ""}
+                <small>Cambiar fecha, cuenta o más detalles</small>
+              </button>
+            )}
+            {!initialMovement && !showMore && !short && (
               <button type="button" className="more-details" onClick={() => setShowMore(true)} aria-expanded={false}>
                 Más detalles <small>hora, medio, fijo o variable, voucher, etiquetas</small>
               </button>
@@ -1139,8 +1193,10 @@ export function TransactionDialog({ draft, open, categories, categoryGroups, acc
               : <span>{initialMovement ? "El balance se recalculará al guardar."
                   /* Con cuenta (ADR-0010) lo guardado viaja a la cuenta: «sólo en
                      este navegador» era falso desde que entrar exige sesión. */
+                  : short ? "Lo completas luego en Por revisar."
                   : loadSession() ? "Se guarda en tu cuenta." : "Se guardará sólo en este navegador."}</span>}
-            <button type="button" className="button-secondary" onClick={onClose}>Cancelar</button>
+            {/* Una sola salida (HIG de hojas, investigación 2): la ✕ de arriba y
+                Escape ya cierran; «Cancelar» abajo era la segunda puerta. */}
             <button type="submit" className={`button-primary ${type === "expense" ? "expense" : ""}`}>{initialMovement ? "Guardar cambios" : `Guardar ${type === "income" ? (asContribution ? "aporte" : "ingreso") : "gasto"}`}</button>
           </footer>
         </form>

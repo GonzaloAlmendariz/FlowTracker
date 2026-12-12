@@ -436,6 +436,9 @@ export interface MovementForm {
   forHousehold?: boolean;
   /** Name the payer's medium in the shared book. Opt-in per ADR-0005 Enmienda 1. */
   shareMedium?: boolean;
+  /** Guardado desde el formulario corto: el gasto cae en Por revisar. Sólo se
+   *  emite cuando es verdad; una edición nunca borra la marca. */
+  quickCapture?: boolean;
 }
 
 // A shared expense carries who advanced the money and how it divides. The weights are
@@ -540,14 +543,14 @@ export const buildMovementInput = (form: MovementForm, doc: ProfileDocument): Mo
     if (creditSplit && "error" in creditSplit) return creditSplit;
     const creditCategories = buildCategorySplits(form, amountMinor, selectedCurrency ?? CUR);
     if (creditCategories && "error" in creditCategories) return creditCategories;
-    return { kind: "expense", amountMinor, date: form.date, time, note, paymentMethod: "credit", cardId: form.cardId, cardCurrency: form.cardCurrency, categoryId: form.categoryId, behavior: form.behavior, installments, splits: creditCategories, reimbursable: form.reimbursable || undefined, owedBy: form.reimbursable ? form.owedBy?.trim() || undefined : undefined, refundOf: form.refundOf, recurringRuleId: form.recurringRuleId, paidBy: form.paidBy || undefined, split: creditSplit, tags };
+    return { kind: "expense", amountMinor, date: form.date, time, note, paymentMethod: "credit", cardId: form.cardId, cardCurrency: form.cardCurrency, categoryId: form.categoryId, behavior: form.behavior, installments, splits: creditCategories, reimbursable: form.reimbursable || undefined, owedBy: form.reimbursable ? form.owedBy?.trim() || undefined : undefined, refundOf: form.refundOf, recurringRuleId: form.recurringRuleId, paidBy: form.paidBy || undefined, split: creditSplit, tags, ...(form.quickCapture ? { quickCapture: true } : {}) };
   }
   if (!form.accountId) return { error: "Elige la cuenta de débito." };
   const debitSplit = buildSplit(form, amountMinor, selectedCurrency ?? CUR);
   if (debitSplit && "error" in debitSplit) return debitSplit;
   const debitCategories = buildCategorySplits(form, amountMinor, selectedCurrency ?? CUR);
   if (debitCategories && "error" in debitCategories) return debitCategories;
-  return { kind: "expense", amountMinor, date: form.date, time, note, paymentMethod: "debit", accountId: form.accountId, categoryId: form.categoryId, behavior: form.behavior, paymentMedium: medium, instrumentId: form.instrumentId || undefined, splits: debitCategories, reimbursable: form.reimbursable || undefined, owedBy: form.reimbursable ? form.owedBy?.trim() || undefined : undefined, refundOf: form.refundOf, recurringRuleId: form.recurringRuleId, paidBy: form.paidBy || undefined, split: debitSplit, tags };
+  return { kind: "expense", amountMinor, date: form.date, time, note, paymentMethod: "debit", accountId: form.accountId, categoryId: form.categoryId, behavior: form.behavior, paymentMedium: medium, instrumentId: form.instrumentId || undefined, splits: debitCategories, reimbursable: form.reimbursable || undefined, owedBy: form.reimbursable ? form.owedBy?.trim() || undefined : undefined, refundOf: form.refundOf, recurringRuleId: form.recurringRuleId, paidBy: form.paidBy || undefined, split: debitSplit, tags, ...(form.quickCapture ? { quickCapture: true } : {}) };
 };
 
 /* Cómo se llama la cifra que la casa reparte en un ciclo.

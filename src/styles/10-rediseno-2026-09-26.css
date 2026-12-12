@@ -144,8 +144,8 @@
 .plan-reparto-top { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-3); }
 .plan-reparto-headline { display: flex; flex-direction: column; gap: 2px; }
 .plan-reparto-headline strong { font: 700 30px/1.05 var(--font-data); letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
-.plan-reparto-headline span { font: 600 var(--text-foot) var(--font-body); color: var(--color-ink-muted); }
-.plan-reparto-headline.is-over strong, .plan-reparto-headline.is-over span { color: var(--color-data-outflow); }
+.plan-reparto-headline > span { font: 600 var(--text-foot) var(--font-body); color: var(--color-ink-muted); }
+.plan-reparto-headline.is-over strong, .plan-reparto-headline.is-over > span { color: var(--color-data-outflow); }
 .plan-reparto-headline.is-done strong { color: var(--color-status-success); }
 .plan-reparto-track { display: flex; flex-direction: column; gap: var(--space-2); }
 .plan-reparto-ruler { position: relative; height: 30px; }

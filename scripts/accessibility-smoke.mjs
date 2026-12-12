@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 
 import { chromium } from "@playwright/test";
+import { formularioEntero } from "./lib/formulario-entero.mjs";
 import { sembrarSesion } from "./lib/qa-session.mjs";
 
 const baseUrl = process.argv[2] || "http://127.0.0.1:4173";
@@ -223,6 +224,7 @@ record("dialog-initial-focus", await page.locator('.movement-dialog input[inputm
 await page.keyboard.press("Control+K");
 await page.waitForTimeout(50);
 record("modal-command-shortcut-priority", await page.locator(".cmdk-content").count() === 0 && await page.locator('.movement-dialog input[inputmode="decimal"]').first().evaluate((node) => node === document.activeElement), "The movement dialog keeps focus and suppresses a command palette beneath its modal layer.");
+await formularioEntero(page);
 const dateTrigger = page.getByRole("button", { name: "Fecha del movimiento" });
 await dateTrigger.click();
 await page.waitForFunction(() => document.activeElement?.getAttribute("role") === "gridcell");
@@ -847,7 +849,7 @@ record("emoji-picker-selection-return", await emojiTrigger.evaluate((node) => no
 await mobilePage.goto(`${baseUrl}/#inicio/tarjetas`, { waitUntil: "networkidle" });
 await mobilePage.locator(".add-command:visible").first().click();
 // La hora vive bajo «Más detalles» desde el registro rápido (2026-12-12).
-await mobilePage.getByRole("dialog").getByRole("button", { name: /^Más detalles/ }).click();
+await formularioEntero(mobilePage);
 /* Desde 2026-10-03 la hora va de 1 a 12 con a. m./p. m. aparte (Gonzalo elegía
    «04» para las 4 de la tarde), y un gasto nuevo de hoy trae la hora de ahora
    propuesta: se quita primero, y se elige 9 a. m. a mano. */

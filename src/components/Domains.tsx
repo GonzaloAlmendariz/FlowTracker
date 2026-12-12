@@ -137,6 +137,10 @@ export function AccountsView({ doc, profile, profiles = [], household, tab = "re
   const [opening, setOpening] = useState("");
   const [accountScreen, setAccountScreen] = useState<{ id: string; step: "detalle" | "editar" | "retirar" } | null>(null);
   const [worthOpen, setWorthOpen] = useState<string | null>(null);
+  /* Una sola cifra de patrimonio con su moneda dentro (referentes: Revolut;
+     distribución: «cada cifra una vez»). Antes eran tres bandas seguidas
+     —todo en PEN, solo PEN, solo USD— antes de la primera cuenta. */
+  const [worthView, setWorthView] = useState<string>(COMBINED_WORTH);
   const accountFormId = useId();
   const [accountErrors, setAccountErrors] = useState<{ name?: string; opening?: string; holders?: string }>({});
   const sharedMembers = profile?.kind === "shared"
@@ -210,7 +214,16 @@ export function AccountsView({ doc, profile, profiles = [], household, tab = "re
           declarado, marcado como estimado. Los bloques por moneda siguen
           debajo con los montos originales, nombrados «solo PEN» / «solo USD»
           para que no parezcan otra respuesta a la misma pregunta. */}
-      {!isShared && worthLens.combined && (() => {
+      {!isShared && worthLens.combined && netWorth.length > 1 && (
+        <div className="scope-chips worth-switch" role="radiogroup" aria-label="Moneda del patrimonio">
+          {[COMBINED_WORTH, ...netWorth.map((n) => n.currency)].map((code) => (
+            <button key={code} type="button" role="radio" aria-checked={worthView === code} className={`scope-chip ${worthView === code ? "is-on" : ""}`.trim()} onClick={() => setWorthView(code)}>
+              {code === COMBINED_WORTH ? `Todo en ${worthLens.currency}` : `Solo ${code}`}
+            </button>
+          ))}
+        </div>
+      )}
+      {!isShared && worthLens.combined && (netWorth.length <= 1 || worthView === COMBINED_WORTH) && (() => {
         const seen = netWorthCompositionTrend(worthLens.doc, currentCycle, 6, worthLens.currency).filter((point) => point.observed);
         const firstSeen = seen[0];
         const lastSeen = seen.at(-1);
@@ -221,7 +234,7 @@ export function AccountsView({ doc, profile, profiles = [], household, tab = "re
           : { direction: "flat", tone: "neutral", text: worthLens.estimateShort ?? "estimado" };
         return <Block key="__combined__" label={`${FIGURES.patrimonioNeto.label} · todo en ${worthLens.currency}`} value={formatMoney(total, worthLens.currency)} reference={reference} onOpen={() => setWorthOpen(COMBINED_WORTH)} />;
       })()}
-      {netWorth.map((n) => {
+      {netWorth.filter((n) => isShared || !worthLens.combined || netWorth.length <= 1 ? true : worthView === n.currency).map((n) => {
         /* Sólo los meses con registros: antes del primero no había un
            patrimonio de cero, no había balance (ver `observed`). */
         const seen = netWorthCompositionTrend(doc, currentCycle, 6, n.currency).filter((point) => point.observed);
@@ -241,20 +254,15 @@ export function AccountsView({ doc, profile, profiles = [], household, tab = "re
         );
       })}
 
-      {(accounts.length >= 2 || (household && accounts.length >= 1)) && (
-        <div className="money-actions" role="group" aria-label="Mover plata">
-          {accounts.length >= 2 && <button type="button" className="pill-button" onClick={() => setMoving(true)} aria-haspopup="dialog"><IconContinue size={15} /> Mover dinero</button>}
-          {household && <button type="button" className="pill-button" onClick={() => setContributing(true)} aria-haspopup="dialog">{`Aportar a ${household.name}`}</button>}
-          {household && profile && <button type="button" className="pill-button" onClick={() => setRefunding(true)} aria-haspopup="dialog">La casa me devolvió</button>}
-        </div>
-      )}
-
       <DomainPanel className="accounts-panel">
         <PanelHeading title="Cuentas y billeteras">
           <div className="panel-actions">
             {/* Volver después de una pausa (2026-12-12): todas las cuentas y
                 tarjetas al saldo de hoy en una sola hoja. */}
             {!isShared && accounts.length > 0 && <button type="button" className="pill-button" onClick={() => setRetaking(true)} aria-haspopup="dialog">Retomar desde hoy</button>}
+            {accounts.length >= 2 && <button type="button" className="pill-button" onClick={() => setMoving(true)} aria-haspopup="dialog"><IconContinue size={15} /> Mover dinero</button>}
+            {household && accounts.length >= 1 && <button type="button" className="pill-button" onClick={() => setContributing(true)} aria-haspopup="dialog">{`Aportar a ${household.name}`}</button>}
+            {household && profile && accounts.length >= 1 && <button type="button" className="pill-button" onClick={() => setRefunding(true)} aria-haspopup="dialog">La casa me devolvió</button>}
             <button id="new-account" className="pill-button primary" onClick={openAccountForm} aria-haspopup="dialog"><IconAdd size={15} /> Nueva cuenta</button>
           </div>
         </PanelHeading>
@@ -867,7 +875,7 @@ function CreditCommitmentsView({ doc }: { doc: ProfileDocument }) {
                 labels={laneMonths.map((entry) => entry.monthLabel)}
                 label="Cuotas por mes"
                 unit={simboloDeMoneda(lane)}
-                color={colorVar("debt")}
+                color={`var(--data-2, ${colorVar("debt")})`}
               />
             </Suspense>
           </div>

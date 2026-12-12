@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 
 import { chromium } from "@playwright/test";
+import { formularioEntero } from "./lib/formulario-entero.mjs";
 import fs from "node:fs";
 import { fijarFecha, sembrarSesion } from "./lib/qa-session.mjs";
 
@@ -207,6 +208,7 @@ try {
     { allRows, note: "Al limpiar vuelve la lista entera del ciclo con su resumen." });
 
   await page.getByRole("button", { name: /Añadir gasto/ }).click();
+  await formularioEntero(page);
   const dialog = page.getByRole("dialog");
   const movementDescription = dialog.getByPlaceholder("Ej. mercado semanal");
   await movementDescription.evaluate((node) => { node.dataset.stabilityProbe = "mounted"; });
@@ -309,6 +311,7 @@ try {
   // Cuotas sin intereses: the common promo here. The quotas must add up to exactly the
   // purchase price, bill one per statement, and surface in Crédito › Compromisos.
   await page.getByRole("button", { name: /Añadir gasto/ }).click();
+  await formularioEntero(page);
   const planDialog = page.getByRole("dialog");
   await planDialog.getByPlaceholder("Ej. mercado semanal").fill("Televisor en cuotas");
   await planDialog.getByLabel("Monto en soles").fill("1200");
@@ -344,6 +347,7 @@ try {
      el diálogo, que quede SELECCIONADA, y que el gasto se guarde con ella. */
   await page.goto(`${baseUrl}/#gastos/movimientos`, { waitUntil: "networkidle" });
   await page.getByRole("button", { name: /Añadir gasto|Gasto Dinero que sale/ }).first().click();
+  await formularioEntero(page);
   const dialogo = page.getByRole("dialog");
   await dialogo.getByPlaceholder("Ej. mercado semanal").fill("Comida de la gata");
   await dialogo.getByLabel("Monto en soles").fill("42.50");
@@ -427,6 +431,7 @@ try {
   let medioMueveCuenta = { saltado: "el libro no tiene un medio con cuenta declarada" };
   if (medioDeclarado.con) {
     await page.getByRole("button", { name: /Añadir gasto|Gasto Dinero que sale/ }).first().click();
+    await formularioEntero(page);
     await page.waitForTimeout(300);
     const cuentaElegida = () => page.evaluate(() => document.querySelector('[role="dialog"] [aria-label="Pagado con"]')?.textContent?.trim() ?? "");
     /* Primero se elige OTRA cuenta a mano. Sin esto, la cuenta ya era la que
@@ -1153,11 +1158,12 @@ try {
   await page.goto(`${baseUrl}/#gastos/movimientos`, { waitUntil: "networkidle" });
   await page.waitForTimeout(500);
   await page.getByRole("button", { name: /Añadir gasto/ }).click();
+  await formularioEntero(page);
   const repartoDialog = page.getByRole("dialog");
   await repartoDialog.getByPlaceholder("Ej. mercado semanal").fill("Mercado repartido");
   await repartoDialog.getByLabel("Monto en soles").fill("300");
-  // «Repartirlo» vive bajo «Más detalles» desde el registro rápido (2026-12-12).
-  if (await repartoDialog.getByRole("button", { name: /^Más detalles/ }).count()) await repartoDialog.getByRole("button", { name: /^Más detalles/ }).click();
+  // Un gasto nuevo ya no trae categoría puesta (2026-12-12): la primera fila del reparto nace con la elegida.
+  await repartoDialog.locator(".subcategory-grid [role='radio']").first().click();
   await repartoDialog.getByRole("button", { name: "Repartirlo" }).click();
   await page.waitForTimeout(250);
   const opcionesReparto = await repartoDialog.getByRole("combobox", { name: /Categoría del reparto/ }).count();

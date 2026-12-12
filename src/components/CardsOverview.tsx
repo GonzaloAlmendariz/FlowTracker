@@ -16,6 +16,7 @@ import { IssuerBadge, issuerMonogram } from "./TaskPrimitives";
 import { cardTone } from "./CardCarousel";
 import { cardDuesInCycle, dueTotalsByCurrency } from "../state/cardDues";
 import { FIGURES } from "../data/figures";
+import { Cifra } from "./Cifra";
 
 interface Due { cardId: string; label: string; color: string; date: string; currency: string; amountMinor: number; overdue: boolean }
 
@@ -54,7 +55,7 @@ export function CardsOverview({ doc, cards, today = todayISO() }: { doc: Profile
       <div className="house-card cards-due">
         <div className="cards-due-head">
           <span className="house-eyebrow" title={FIGURES.aPagar.definition}>{FIGURES.aPagar.label} hasta el {dayMonthLabel(cycle.endDate)}</span>
-          <strong>{formatMoney(pen, "PEN")}</strong>
+          <strong><Cifra texto={formatMoney(pen, "PEN")} /></strong>
           {others.map(([currency, amount]) => <span key={currency} className="house-chip">+ {formatMoney(amount.totalMinor, currency)}</span>)}
           {penOverdue > 0 && <span className="house-chip is-overdue">{formatMoney(penOverdue, "PEN")} vencido</span>}
           {others.filter(([, amount]) => amount.overdueMinor > 0).map(([currency, amount]) => <span key={`${currency}-overdue`} className="house-chip is-overdue">{formatMoney(amount.overdueMinor, currency)} vencido</span>)}

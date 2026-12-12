@@ -41,7 +41,7 @@ import {
 import { backfillDocument, bootstrap, freshProfileDocument } from "../data/migrate";
 import { LocalStorageAdapter, Repository, type StorageAdapter } from "../data/repository";
 import { validateAccountHolders, validateDocumentIntegrity, validateMovement, type MovementInput } from "../data/validate";
-import { availableReal, cardCurrencies, cardDebt, goalReserved, householdCommonAccountId, isHouseAdvanceLeg, householdContributionCashEvents, loanBalance, normalizeForMatch, type KnownCashEvent } from "../data/selectors";
+import { availableReal, cardCurrencies, cardDebt, goalReserved, unrecordedGaps, householdCommonAccountId, isHouseAdvanceLeg, householdContributionCashEvents, loanBalance, normalizeForMatch, type KnownCashEvent } from "../data/selectors";
 import { addDays, financialMonthKeyOf, isValidISODate, todayISO } from "../data/dates";
 import type { Minor } from "../data/money";
 import { mergeDocuments } from "../sync/merge";
@@ -1056,6 +1056,11 @@ export class FlowStore {
      *  shared book stops being opaque about each person's instruments. A default of
      *  `true` would make that first disclosure happen before anybody was told. */
     shareMedium?: boolean;
+    /** Por revisar · «era de la casa»: el gasto personal que este adelanto
+     *  REEMPLAZA. Se retira en el mismo acto (un solo deshacer, los dos
+     *  libros) y la pierna privada hereda su `createdAt`, para que un punto de
+     *  partida declarado después la siga resumiendo igual que al original. */
+    replaces?: { movementId: string; createdAt: number };
   }): boolean {
     const active = this.snapshot.document;
     if (input.sharedProfileId === input.payerProfileId) return this.reject("Un adelanto debe dirigirse a la casa.");
@@ -1173,7 +1178,12 @@ export class FlowStore {
       movements: [stamp(sharedExpense), stamp(replenish), ...prepared.document.movements]
     };
     const privateDocument = privateBase && privateLeg
-      ? { ...privateBase, categories: privateCategories ?? privateBase.categories, categoryGroups: privateGroups ?? privateBase.categoryGroups, movements: [stamp(privateLeg), ...privateBase.movements] }
+      ? { ...privateBase, categories: privateCategories ?? privateBase.categories, categoryGroups: privateGroups ?? privateBase.categoryGroups, movements: [
+          input.replaces ? { ...stamp(privateLeg), createdAt: input.replaces.createdAt } : stamp(privateLeg),
+          ...(input.replaces
+            ? privateBase.movements.map((m) => (m.id === input.replaces!.movementId && m.deletedAt == null ? { ...m, deletedAt: t, updatedAt: t } : m))
+            : privateBase.movements)
+        ] }
       : undefined;
 
     if (active.profileId === input.payerProfileId) return this.commitAct(privateDocument!, { next: sharedDocument, base: sharedBase }, t);
@@ -1430,14 +1440,17 @@ export class FlowStore {
    * gasto repartido entre varias categorías no tiene UNA categoría que
    * cambiar, así que se abre para editarlo completo. En un ingreso lo que se
    * cambia es la fuente, que es su categoría. */
-  recategorizeMovement(id: string, categoryId: string): boolean {
+  recategorizeMovement(id: string, categoryId: string, options?: { review?: boolean }): boolean {
     const existing = this.snapshot.document.movements.find((m) => m.id === id && m.deletedAt == null);
     if (!existing || existing.kind === "transfer") return false;
     if (existing.kind === "expense" && existing.splits?.length) {
       return this.reject("Este gasto está repartido entre varias categorías: ábrelo para cambiarlas.", "blocked");
     }
     const { id: _id, createdAt: _c, updatedAt: _u, deletedAt: _d, ...rest } = existing;
-    const input = (existing.kind === "expense" ? { ...rest, categoryId } : { ...rest, sourceId: categoryId }) as MovementInput;
+    /* Desde Por revisar, elegir la categoría es confirmarla: un solo acto, un
+       solo deshacer. */
+    const reviewed = options?.review ? { reviewedAt: now() } : {};
+    const input = (existing.kind === "expense" ? { ...rest, ...reviewed, categoryId } : { ...rest, ...reviewed, sourceId: categoryId }) as MovementInput;
     return this.editMovement(id, input);
   }
 
@@ -1653,6 +1666,80 @@ export class FlowStore {
       return { ...m, reviewedAt: reviewed ? stamp : undefined, updatedAt: stamp };
     });
     return changed ? this.commit({ ...doc, movements }) : false;
+  }
+
+  /* Inicio › Por revisar · repartir lo «sin registrar» de un punto de partida.
+   * Cada fila es un gasto fechado la víspera del punto de partida, de esa
+   * cuenta o tarjeta: la diferencia se achica y el saldo de hoy no se mueve.
+   * Todo en un acto, un solo deshacer. Nace revisado: lo escribió a propósito. */
+  distributeUnrecorded(gapId: string, rows: { categoryId: string; amountMinor: Minor; note?: string }[]): boolean {
+    const doc = this.snapshot.document;
+    const gap = unrecordedGaps(doc).find((item) => item.id === gapId);
+    if (!gap) return this.reject("Ya no queda nada sin registrar en ese punto de partida.");
+    const valid = rows.filter((row) => row.amountMinor > 0);
+    if (!valid.length) return this.reject("Escribe un monto mayor que cero.");
+    const total = valid.reduce((sum, row) => sum + row.amountMinor, 0);
+    if (total > gap.amountMinor) return this.reject(`Sólo quedan ${(gap.amountMinor / 100).toFixed(2)} sin registrar en ${gap.name}.`);
+    const t = now();
+    let movements = doc.movements;
+    for (const row of valid) {
+      const input: MovementInput = gap.kind === "account"
+        ? { kind: "expense", amountMinor: row.amountMinor, date: gap.spendDate, paymentMethod: "debit", accountId: gap.entityId, categoryId: row.categoryId, behavior: "flexible", note: row.note?.trim() || undefined }
+        : { kind: "expense", amountMinor: row.amountMinor, date: gap.spendDate, paymentMethod: "credit", cardId: gap.entityId, cardCurrency: gap.currency, categoryId: row.categoryId, behavior: "flexible", note: row.note?.trim() || undefined };
+      const check = validateMovement(input, { ...doc, movements }, { enforceCurrentFunds: false });
+      if (!check.ok) return this.reject(check.errors[0]);
+      movements = [{ ...input, id: uid("mov"), reviewedAt: t, createdAt: t, updatedAt: t } as Movement, ...movements];
+    }
+    return this.commit({ ...doc, movements });
+  }
+
+  /** «Dejarlo así»: lo sin registrar de ese punto de partida no se reparte. */
+  settleUnrecorded(checkpointId: string): boolean {
+    const doc = this.snapshot.document;
+    const t = now();
+    let found = false;
+    const accounts = doc.accounts.map((account) => {
+      if (!account.checkpoints?.some((cp) => cp.id === checkpointId)) return account;
+      found = true;
+      return { ...account, checkpoints: account.checkpoints.map((cp) => (cp.id === checkpointId ? { ...cp, gapSettledAt: t } : cp)), updatedAt: t };
+    });
+    const creditCards = doc.creditCards.map((card) => {
+      if (!card.checkpoints?.some((cp) => cp.id === checkpointId)) return card;
+      found = true;
+      return { ...card, checkpoints: card.checkpoints.map((cp) => (cp.id === checkpointId ? { ...cp, gapSettledAt: t } : cp)), updatedAt: t };
+    });
+    if (!found) return this.reject("Ese punto de partida ya no existe.");
+    return this.commit({ ...doc, accounts, creditCards });
+  }
+
+  /* Por revisar · «era de la casa». Un gasto personal ya guardado pasa a ser
+   * un gasto de la casa pagado con tu plata: el mismo acto que registrarlo con
+   * el interruptor encendido (las piernas de `addHouseholdAdvance`), y el
+   * gasto personal se retira EN EL MISMO ACTO: un deshacer devuelve los dos
+   * libros, y si algo falla no se escribe nada. */
+  moveExpenseToHousehold(movementId: string, input: { sharedProfileId: string; sharedCategoryId: string }): boolean {
+    const doc = this.snapshot.document;
+    const m = doc.movements.find((candidate) => candidate.id === movementId && candidate.deletedAt == null);
+    if (!m || m.kind !== "expense") return this.reject("Ese gasto ya no está.");
+    if (isHouseAdvanceLeg(doc, m) || m.advanceFor || m.forHousehold) return this.reject("Ese gasto ya es de la casa.");
+    if (m.splits?.length || m.refundOf || m.reimbursable) return this.reject("Este gasto está repartido o por cobrar: ábrelo y regístralo de nuevo como gasto de la casa.", "blocked");
+    const ok = this.addHouseholdAdvance({
+      sharedProfileId: input.sharedProfileId,
+      payerProfileId: this.snapshot.registry.activeProfileId,
+      amountMinor: m.amountMinor,
+      date: m.date,
+      time: m.time,
+      note: m.note,
+      sharedCategoryId: input.sharedCategoryId,
+      behavior: m.behavior,
+      shareMedium: true,
+      installments: m.installments,
+      instrument: m.paymentMethod === "credit"
+        ? { method: "credit", cardId: m.cardId!, cardCurrency: m.cardCurrency }
+        : { method: "debit", accountId: m.accountId!, instrumentId: m.instrumentId },
+      replaces: { movementId, createdAt: m.createdAt }
+    });
+    return ok;
   }
 
   /** «Me lo devolvió»: la plata de algo por cobrar vuelve a una cuenta. Es una

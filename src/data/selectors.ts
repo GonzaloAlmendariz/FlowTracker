@@ -2386,6 +2386,73 @@ export const registrationPause = (doc: ProfileDocument, today = todayISO()): { l
   return days >= PAUSE_DAYS ? { lastDate, days } : null;
 };
 
+// ---- Inicio › Por revisar (registrar en tres toques, 2026-12-12) ---------------
+
+/** Lo que el formulario corto dejó para después: gastos con `quickCapture`
+ *  que nadie dio por revisados, los más nuevos primero. */
+export const quickCaptureInbox = (doc: ProfileDocument): ExpenseMovement[] =>
+  liveMovements(doc)
+    .filter((m): m is ExpenseMovement => m.kind === "expense" && m.quickCapture === true && m.reviewedAt == null)
+    .sort((a, b) => compareISO(b.date, a.date) || (b.time ?? "").localeCompare(a.time ?? "") || b.createdAt - a.createdAt);
+
+/** Lo «sin registrar» de un punto de partida que todavía se puede repartir en
+ *  gastos: la plata que salió de una cuenta (o la deuda que subió en una
+ *  tarjeta) sin que la app lo supiera. Un gasto fechado ANTES del punto de
+ *  partida lo achica solo, sin mover el saldo de hoy (ver `AccountCheckpoint`).
+ *
+ *  Sólo lo que salió: una diferencia a favor (plata que entró sin registrar)
+ *  no es un gasto que repartir. */
+export interface UnrecordedGap {
+  /** El punto de partida y, en una tarjeta, la moneda: una tarjeta de dos
+   *  monedas puede dejar dos diferencias en el mismo punto de partida. */
+  id: string;
+  checkpointId: string;
+  kind: "account" | "card";
+  entityId: string;
+  name: string;
+  currency: string;
+  /** El día del punto de partida. */
+  date: string;
+  /** El día que toma un gasto repartido: la víspera del punto de partida, sin
+   *  bajar del anterior ni de la apertura. */
+  spendDate: string;
+  /** Lo que falta repartir, positivo. */
+  amountMinor: Minor;
+}
+export const unrecordedGaps = (doc: ProfileDocument): UnrecordedGap[] => {
+  const out: UnrecordedGap[] = [];
+  /* La víspera, si cabe: desde el punto de partida anterior (inclusive, porque
+     lo escrito después de declararlo ya no lo resume) y desde la apertura. Sin
+     víspera posible —el punto de partida es del día en que se abrió— no hay
+     dónde repartir y no se ofrece. */
+  const spendDateFor = (cpDate: string, previous: string | undefined, opening: string): string | null => {
+    const date = addDays(cpDate, -1);
+    const floor = previous && compareISO(previous, opening) > 0 ? previous : opening;
+    return compareISO(date, floor) < 0 ? null : date;
+  };
+  for (const account of doc.accounts) {
+    if (account.deletedAt != null || account.archived) continue;
+    const raw = sortedCheckpoints(account.checkpoints);
+    const views = accountCheckpointViews(doc, account.id);
+    views.forEach((view, index) => {
+      if (view.gapMinor >= 0 || raw[index]?.gapSettledAt != null) return;
+      const spendDate = spendDateFor(view.date, raw[index - 1]?.date, account.openingAsOf);
+      if (spendDate) out.push({ id: view.id, checkpointId: view.id, kind: "account", entityId: account.id, name: account.name, currency: account.currency, date: view.date, spendDate, amountMinor: -view.gapMinor });
+    });
+  }
+  for (const card of doc.creditCards) {
+    if (card.deletedAt != null || card.archived) continue;
+    const raw = sortedCheckpoints(card.checkpoints);
+    for (const view of cardCheckpointViews(doc, card.id)) {
+      const index = raw.findIndex((cp) => cp.id === view.id);
+      if (view.gapMinor <= 0 || raw[index]?.gapSettledAt != null) continue;
+      const spendDate = spendDateFor(view.date, raw[index - 1]?.date, card.openingAsOf);
+      if (spendDate) out.push({ id: `${view.id}:${view.currency}`, checkpointId: view.id, kind: "card", entityId: card.id, name: card.name, currency: view.currency, date: view.date, spendDate, amountMinor: view.gapMinor });
+    }
+  }
+  return out.sort((a, b) => compareISO(b.date, a.date));
+};
+
 /** Cuántos días ANTES de su fecha puede llegar lo que confirma una fecha
  *  mensual o anual. El sueldo del 30 que cae el 28 —o el viernes 27 porque el
  *  30 es domingo— es el caso de todos los meses, y con el ciclo empezando el 30
