@@ -1,3 +1,4 @@
+import { CardReconcile } from "./CardReconcile";
 import { publishAviso } from "../account/session";
 import { Block, DetailSheet, IssuerBadge, issuerMonogram, ProgressRow, type FigureReference } from "./TaskPrimitives";
 import { changeSentence, monthEnds, TrendArea } from "./HomeSummary";
@@ -1222,6 +1223,7 @@ function CreditCardRow({ doc, card }: { doc: ProfileDocument; card: ReturnType<t
   const [newCurrencyDebt, setNewCurrencyDebt] = useState("");
   const [editingLine, setEditingLine] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [reconciling, setReconciling] = useState(false);
   const [annualRate, setAnnualRate] = useState("");
   const [lineShortLabel, setLineShortLabel] = useState("");
   const [minimumPercent, setMinimumPercent] = useState("");
@@ -1631,6 +1633,7 @@ function CreditCardRow({ doc, card }: { doc: ProfileDocument; card: ReturnType<t
       <DetailSheet open={menuOpen} title={card.name} onClose={() => { setMenuOpen(false); setConfirmingRemoval(false); }}>
         <nav className="action-list" aria-label={`Acciones de ${card.name}`}>
           <button type="button" className="drawer-row" onClick={() => { setMenuOpen(false); openLineEditor(); }}><IconDebt aria-hidden="true" /><span><strong>Configurar línea</strong><small>Monto, moneda, TEA, pago mínimo y abreviatura</small></span></button>
+          <button type="button" className="drawer-row" onClick={() => { setMenuOpen(false); setReconciling(true); }}><IconDebt aria-hidden="true" /><span><strong>Conciliar con el banco</strong><small>Sube el CSV de tu banca y compara</small></span></button>
           <button type="button" className="drawer-row" onClick={() => {
             setOpeningDrafts(Object.fromEntries(card.currencyLanes.map((lane) => [lane.currency, (lane.openingMinor / 100).toFixed(2)])));
             setOpeningDate(card.openingAsOf);
@@ -1653,6 +1656,9 @@ function CreditCardRow({ doc, card }: { doc: ProfileDocument; card: ReturnType<t
           onConfirm={confirmCardRemoval}
         />
       )}
+      </DetailSheet>
+      <DetailSheet open={reconciling} title={`Conciliar ${card.name}`} onClose={() => setReconciling(false)}>
+        {reconciling && <CardReconcile doc={doc} cardId={card.id} cardName={card.name} currency={selectedLane?.currency ?? card.currency} />}
       </DetailSheet>
       <DetailSheet open={paying} title={`Pagar ${card.name}`} onClose={() => setPaying(false)}>
         <form className="inline-category-form card-payment-form" onSubmit={pay}>
