@@ -697,6 +697,30 @@ export interface HouseholdAgreement extends Versioned {
   contributionDay?: number;
 }
 
+/** Un comentario sobre un gasto de la casa (Gonzalo, 2026-12-12: «Comentarios
+ *  en gastos de casa»). Las dudas como «¿esto qué fue?» se resuelven en el
+ *  mismo movimiento en vez de en el chat.
+ *
+ *  Un registro APARTE y no un arreglo dentro del movimiento, a propósito: la
+ *  fusión es último-en-escribir-gana POR REGISTRO, así que con los comentarios
+ *  dentro del gasto, dos personas comentando antes de sincronizar perderían
+ *  uno en silencio. Así cada comentario se funde solo.
+ *
+ *  `authorProfileId` es el perfil PERSONAL de quien escribe, el mismo
+ *  identificador que `paidBy`, y cruza entre aparatos por `personMap` como
+ *  todo lo que nombra a una persona. Sólo su autor lo edita o lo borra. */
+/** Lo que cabe en un comentario: una aclaración, no una carta. */
+export const MOVEMENT_COMMENT_MAX = 500;
+
+export interface MovementComment extends Versioned {
+  movementId: string;
+  authorProfileId: string;
+  text: string;
+  createdAt: number;
+  /** Cuándo su autor lo corrigió por última vez. Ausente = nunca. */
+  editedAt?: number;
+}
+
 export interface ProfileDocument {
   profileId: string;
   movements: Movement[];
@@ -723,6 +747,9 @@ export interface ProfileDocument {
   categoryRules: CategoryRule[];
   /** Obligatorio en el tipo y rellenado por `backfillDocument`, igual que los dos de arriba. */
   assets: Asset[];
+  /** Sólo el libro de la casa los escribe. Obligatorio y rellenado por
+   *  `backfillDocument`, como los de arriba. */
+  movementComments: MovementComment[];
   preferences: Preferences;
   meta: { updatedAt: number; schemaVersion: typeof SCHEMA_VERSION };
 }
@@ -746,7 +773,8 @@ export const SYNC_ARRAYS = [
   "householdPlan",
   "householdAgreements",
   "categoryRules",
-  "assets"
+  "assets",
+  "movementComments"
 ] as const;
 export type SyncArrayKey = (typeof SYNC_ARRAYS)[number];
 
@@ -929,6 +957,7 @@ export const seedDocument = (profileId: string, now: number, today: string): Pro
   householdAgreements: [],
   categoryRules: [],
   assets: [],
+  movementComments: [],
   preferences: defaultPreferences(now),
   meta: { updatedAt: now, schemaVersion: SCHEMA_VERSION }
 });
@@ -1069,6 +1098,7 @@ export const demoDocument = (profileId: string, now: number, today: string): Pro
     householdAgreements: [],
     categoryRules: [],
     assets: [],
+    movementComments: [],
     preferences: {
       ...defaultPreferences(now),
       startDayOfMonth: 1,

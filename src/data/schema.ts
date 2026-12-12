@@ -5,7 +5,7 @@
 // Objects are `loose` so a newer document with extra fields still imports (forward-compat).
 
 import { z } from "zod";
-import { SCHEMA_VERSION, type ProfileDocument } from "./model";
+import { MOVEMENT_COMMENT_MAX, SCHEMA_VERSION, type ProfileDocument } from "./model";
 
 const id = z.string().min(1);
 const minor = z.number().int();
@@ -163,6 +163,7 @@ export const documentSchema = z.looseObject({
   householdAgreements: z.array(householdAgreement).optional().default([]),
   categoryRules: z.array(z.looseObject({ id, match: z.string().min(1), type: z.enum(["income", "expense"]), categoryId: id, updatedAt: z.number() })).optional().default([]),
   assets: z.array(z.looseObject({ id, name: z.string(), kind: z.enum(["inversion", "inmueble", "vehiculo", "otro"]), currency: z.string().min(3), valuations: z.array(z.looseObject({ date: iso, valueMinor: minor })), updatedAt: z.number() })).optional().default([]),
+  movementComments: z.array(z.looseObject({ id, movementId: id, authorProfileId: id, text: z.string().trim().min(1).max(MOVEMENT_COMMENT_MAX), createdAt: z.number(), editedAt: z.number().optional(), updatedAt: z.number(), deletedAt: z.number().optional() })).optional().default([]),
   preferences,
   meta: z.looseObject({ updatedAt: z.number(), schemaVersion: z.literal(SCHEMA_VERSION) })
 });
