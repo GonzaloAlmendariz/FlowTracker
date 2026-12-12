@@ -399,9 +399,18 @@ html { background-color: var(--color-surface-canvas); }
   .por-resolver .dues-list li > .due-post { grid-column: 2; grid-row: 1 / span 2; margin: 0; flex-wrap: nowrap; }
 }
 /* Escritorio ancho: lo disponible al lado del gráfico del ciclo. */
+/* Escritorio ancho: a la izquierda lo disponible y, debajo, lo que pide una
+   acción hoy; a la derecha el gráfico del ciclo a toda la altura. */
 @media (min-width: 1180px) {
-  .home-summary.is-single .personal-cycle { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: var(--space-4); align-items: stretch; }
-  .home-summary.is-single .personal-cycle > * { margin: 0; min-width: 0; }
+  .home-summary.is-single > .home-summary-body { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); align-items: start; }
+  .home-summary.is-single .personal-cycle { display: contents; }
+  .home-summary.is-single .personal-available { grid-column: 1; grid-row: 1; margin: 0; min-width: 0; }
+  .home-summary.is-single .personal-projection { grid-column: 2; grid-row: 1 / span 2; margin: 0; min-width: 0; }
+  .home-summary.is-single .por-resolver { grid-column: 1; grid-row: 2; }
+  .home-summary.is-single .personal-available:only-child,
+  .home-summary.is-single > .home-summary-body:not(:has(.por-resolver)) .personal-available { grid-row: 1 / span 2; align-self: stretch; }
+  .home-summary.is-single .por-resolver .dues-list li { grid-template-columns: minmax(0, 1fr); }
+  .home-summary.is-single .por-resolver .dues-list li > .due-post { grid-column: 1; grid-row: auto; margin-top: var(--space-2); }
 }
 
 /* Análisis tiene ocho pestañas: en el teléfono no caben como segmentado
@@ -426,3 +435,42 @@ html { background-color: var(--color-surface-canvas); }
 }
 .personal-chart-box .plan-upcoming-salary-label { font-size: 12px; font-weight: 600; }
 .personal-chart-box .plan-upcoming-value { font-size: 12px; font-weight: 600; }
+
+/* ---- Una sola física (investigación de microinteracciones, 2026-12-12) ---
+ * Cinco movimientos y ninguno más, sin rebote: toque 120, rápido 160, base
+ * 220, panel 280 y cifra ≤ 420. Se retiran los sobrepasos (1.2–1.28) de la
+ * píldora del riel, la gota de los segmentados y la barra del teléfono; y en
+ * la barra, una sola animación por toque: si la píldora viaja, el ícono no
+ * rebota. El lente de la librería trae su propio resorte y no se toca aquí. */
+:root {
+  --ease-out-firm: cubic-bezier(.23, 1, .32, 1);
+  --ease-sheet: cubic-bezier(.32, .72, 0, 1);
+  --dur-press: 120ms;
+  --dur-fast: 160ms;
+  --dur-base: 220ms;
+  --dur-panel: 280ms;
+}
+@media (max-width: 760px) {
+  .bottom-nav.touch-nav::before { transition: transform var(--dur-panel) var(--ease-out-firm); }
+  .bottom-nav.touch-nav a.current .touch-nav-indicator svg { animation: none; }
+  :root .bottom-nav.touch-nav a { transition: flex-grow var(--dur-panel) var(--ease-out-firm), background-color var(--dur-base) ease, color var(--dur-base) ease, gap var(--dur-base) var(--ease-out-firm); }
+  :root .bottom-nav.touch-nav .touch-nav-label { transition: max-width var(--dur-panel) var(--ease-out-firm), opacity var(--dur-fast) ease 60ms, transform var(--dur-base) var(--ease-out-firm); }
+}
+:root[data-material][data-material] .rail-glide {
+  transition:
+    transform var(--dur-panel) var(--ease-out-firm),
+    width var(--dur-panel) var(--ease-out-firm),
+    height var(--dur-panel) var(--ease-out-firm),
+    opacity var(--dur-fast) ease;
+}
+:root[data-material][data-material] .sidebar :is(nav a.current, .nav-subtab.current, nav a[aria-current="page"], .nav-subtab[aria-current="page"]) { animation: none; }
+:root[data-material][data-material] .segment-glide {
+  transition:
+    transform var(--dur-panel) var(--ease-out-firm),
+    width var(--dur-panel) var(--ease-out-firm),
+    height var(--dur-base) ease,
+    opacity var(--dur-fast) ease;
+}
+@media (prefers-reduced-motion: reduce) {
+  :root[data-material][data-material] :is(.rail-glide, .segment-glide) { transition: opacity var(--dur-fast) ease; }
+}
