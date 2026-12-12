@@ -1197,7 +1197,7 @@ export default function App() {
             {/* Categorías: su propia sección (Gonzalo, 2026-09-26). */}
             {route === "categorias" && (
               <div className="plan-stack" id="categories-panel" role="region" aria-label="Categorías">
-                <CategoryBoard doc={doc} onNotify={(message, undo) => setToast(undo ? { message, action: deshacerAccion() } : { message })} />
+                <CategoryBoard doc={doc} currency={activeProfileCurrency} onNotify={(message, undo) => setToast(undo ? { message, action: deshacerAccion() } : { message })} />
                 {!isSharedProfile && <IncomeView tab="categorias" doc={doc} monthKey={monthKey} transactions={visibleTransactions} categories={categories} onAdd={openMovement} onEdit={editMovement} onDelete={deleteMovement} />}
                 <CategoryRulesPanel doc={doc} onNotify={(message, undo) => setToast(undo ? { message, action: deshacerAccion() } : { message })} />
               </div>
