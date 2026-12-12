@@ -1,0 +1,58 @@
+{
+  "01-base.css": {
+    "letra": 0,
+    "hex": 12
+  },
+  "05-riel-y-tactil.css": {
+    "letra": 1,
+    "hex": 0
+  },
+  "08-inicio-y-pasadas.css": {
+    "letra": 10,
+    "hex": 3
+  },
+  "09-casa.css": {
+    "letra": 8,
+    "hex": 3
+  },
+  "10-rediseno-2026-09-26.css": {
+    "letra": 40,
+    "hex": 2
+  },
+  "11-vidrio.css": {
+    "letra": 4,
+    "hex": 13
+  },
+  "12-vistas.css": {
+    "letra": 8,
+    "hex": 8
+  },
+  "13-plan-2027.css": {
+    "letra": 36,
+    "hex": 8
+  },
+  "15-registro-corto.css": {
+    "letra": 3,
+    "hex": 0
+  },
+  "16-microinteracciones.css": {
+    "letra": 1,
+    "hex": 1
+  },
+  "17-por-resolver.css": {
+    "letra": 21,
+    "hex": 7
+  },
+  "18-lecturas.css": {
+    "letra": 1,
+    "hex": 1
+  },
+  "19-sellos-e-inicio.css": {
+    "letra": 1,
+    "hex": 1
+  },
+  "21-color-datos.css": {
+    "letra": 0,
+    "hex": 3
+  }
+}
