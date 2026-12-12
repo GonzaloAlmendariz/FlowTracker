@@ -109,7 +109,9 @@ export function CycleTimeline({ startDate, endDate, today, days, events, label }
             </span>
           );
         })}
-        {!(inside && now > 92) && <span className="cycle-timeline-event is-end" style={{ left: "100%" }}><b>{endDay}</b><i /></span>}
+        {/* El número del cierre calla si «Hoy» o una fecha le caen encima: un
+            pago el último día ponía «24» sobre «24». */}
+        {!(inside && now > 92) && !clusters.some(({ at }) => at > 93) && <span className="cycle-timeline-event is-end" style={{ left: "100%" }}><b>{endDay}</b><i /></span>}
       </div>
     </figure>
   );
