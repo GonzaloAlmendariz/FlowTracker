@@ -112,3 +112,56 @@ export function useMeter(): boolean {
     () => false
   );
 }
+
+// ---- transparencia del vidrio ----------------------------------------------
+// Safari no entiende `prefers-reduced-transparency`, así que el iPhone necesita
+// un interruptor propio (investigación 2, HIG): «Tintado» es el de fábrica,
+// «Claro» deja ver más lo de abajo y «Sólido» apaga el vidrio. Es de este
+// aparato, como el material, y se aplica como `data-transparencia` en <html>.
+
+export const TRANSPARENCIAS = ["claro", "tintado", "solido"] as const;
+export type Transparencia = (typeof TRANSPARENCIAS)[number];
+const TRANSPARENCIA_KEY = "flowtracker.transparencia";
+const transparenciaListeners = new Set<() => void>();
+const esTransparencia = (value: unknown): value is Transparencia =>
+  typeof value === "string" && (TRANSPARENCIAS as readonly string[]).includes(value);
+let transparencia: Transparencia = (() => {
+  try {
+    const stored = globalThis.localStorage?.getItem(TRANSPARENCIA_KEY);
+    return esTransparencia(stored) ? stored : "tintado";
+  } catch {
+    return "tintado";
+  }
+})();
+
+function applyTransparencia(value: Transparencia) {
+  const root = globalThis.document?.documentElement;
+  if (!root) return;
+  if (value === "tintado") delete root.dataset.transparencia;
+  else root.dataset.transparencia = value;
+}
+applyTransparencia(transparencia);
+
+export function getTransparencia(): Transparencia {
+  return transparencia;
+}
+
+export function setTransparencia(value: Transparencia) {
+  transparencia = value;
+  try {
+    if (value === "tintado") globalThis.localStorage?.removeItem(TRANSPARENCIA_KEY);
+    else globalThis.localStorage?.setItem(TRANSPARENCIA_KEY, value);
+  } catch {
+    /* sin almacenamiento: vale para esta visita */
+  }
+  applyTransparencia(value);
+  for (const listener of transparenciaListeners) listener();
+}
+
+export function useTransparencia(): Transparencia {
+  return useSyncExternalStore(
+    (listener) => { transparenciaListeners.add(listener); return () => { transparenciaListeners.delete(listener); }; },
+    getTransparencia,
+    () => "tintado"
+  );
+}
