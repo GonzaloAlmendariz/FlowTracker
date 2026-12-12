@@ -12,7 +12,7 @@ export const GO_KEYS: Record<string, RouteId> = { i: "overview", m: "movimientos
 const busy = (target: EventTarget | null) => {
   const el = target as HTMLElement | null;
   if (el?.closest("input, textarea, select, [contenteditable='true']")) return true;
-  return Boolean(document.querySelector(".dialog-backdrop, .detail-sheet, .cmdk-overlay, [role='alertdialog']"));
+  return Boolean(document.querySelector(".dialog-backdrop:not(.is-leaving), .detail-sheet, .cmdk-overlay:not([data-state='closed']), [role='alertdialog']:not([aria-hidden='true'])"));
 };
 
 export function useGlobalShortcuts({ onExpense, onIncome, onSearch, onHelp, onGo, routes }: {

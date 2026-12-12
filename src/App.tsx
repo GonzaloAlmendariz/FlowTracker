@@ -245,7 +245,7 @@ export default function App() {
     if (!nextOpen) {
       const target = commandReturnFocus.current;
       window.requestAnimationFrame(() => {
-        if (target?.isConnected && !document.querySelector(".dialog-backdrop")) target.focus();
+        if (target?.isConnected && !document.querySelector(".dialog-backdrop:not(.is-leaving)")) target.focus();
       });
     }
   }, []);
@@ -592,7 +592,7 @@ export default function App() {
         e.preventDefault();
         // The movement dialog owns the modal context. Opening a lower command layer
         // behind it would steal focus while leaving the palette visually obstructed.
-        if (document.querySelector(".dialog-backdrop")) return;
+        if (document.querySelector(".dialog-backdrop:not(.is-leaving)")) return;
         handleCommandOpenChange(!cmdOpenRef.current);
       }
     };
@@ -779,7 +779,7 @@ export default function App() {
       /* Dentro de un campo, ⌘Z es del campo: deshace lo tecleado, no el libro. */
       const target = e.target as HTMLElement | null;
       if (target?.closest("input, textarea, select, [contenteditable='true']")) return;
-      if (document.querySelector(".dialog-backdrop")) return;
+      if (document.querySelector(".dialog-backdrop:not(.is-leaving)")) return;
       if (!store.getSnapshot().canUndo) return;
       e.preventDefault();
       undoLast();

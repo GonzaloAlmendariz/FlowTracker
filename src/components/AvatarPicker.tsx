@@ -19,7 +19,9 @@ const SALIDA = 360;  // lo que se guarda, en px: nítido a 120 px en pantallas 3
 
 interface Origen { url: string; ancho: number; alto: number }
 
-export function AvatarPicker({ name, current, onSave, onRemove, onClose }: {
+export function AvatarPicker({ name, current, onSave, onRemove, onClose, leaving = false }: {
+  /** Cerrándose: se apaga sin responder (`useSalida` en quien lo abre). */
+  leaving?: boolean;
   name: string;
   current?: string;
   onSave: (dataUrl: string) => void;
@@ -104,8 +106,8 @@ export function AvatarPicker({ name, current, onSave, onRemove, onClose }: {
   }, [base, offset, onSave, origen, zoom]);
 
   return (
-    <div className="dialog-backdrop" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
-      <section className="avatar-dialog" role="dialog" aria-modal="true" aria-labelledby={titleId}>
+    <div className={`dialog-backdrop${leaving ? " is-leaving" : ""}`} inert={leaving || undefined} onMouseDown={(event) => event.target === event.currentTarget && !leaving && onClose()}>
+      <section className="avatar-dialog" role="dialog" aria-modal="true" aria-labelledby={titleId} aria-hidden={leaving || undefined}>
         <header className="dialog-header">
           <div>
             <span className="eyebrow">FOTO DEL ESPACIO</span>

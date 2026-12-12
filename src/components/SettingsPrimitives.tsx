@@ -6,6 +6,7 @@ import { AvatarPicker } from "./AvatarPicker";
 import { FtMark } from "./Brand";
 import { FieldError, focusFirstInvalid } from "./FormFeedback";
 import { InlineDeleteConfirmation } from "./InlineDeleteConfirmation";
+import { useSalida } from "../lib/salida";
 import { SectionHeading } from "./ProductPrimitives";
 
 export interface ProfileInstrumentItem {
@@ -228,15 +229,19 @@ export function ProfilesInstrument({ profiles, activeProfileId, onCreate, onSwit
   };
 
   const enFoto = profiles.find((profile) => profile.id === photoId);
+  /* La ventana de la foto se apaga al cerrarse en vez de cortarse. */
+  const foto = useSalida(enFoto);
+  const fotoActual = foto.shown;
 
   return (
     <section className={`paper-section route-surface profiles-section profiles-instrument ${className}`.trim()} aria-label="Perfiles locales">
-      {enFoto && (
+      {fotoActual && (
         <AvatarPicker
-          name={enFoto.name}
-          current={enFoto.avatar}
-          onSave={(dataUrl) => { if (onSetAvatar(enFoto.id, dataUrl)) setPhotoId(null); }}
-          onRemove={() => { if (onSetAvatar(enFoto.id, undefined)) setPhotoId(null); }}
+          leaving={foto.leaving}
+          name={fotoActual.name}
+          current={fotoActual.avatar}
+          onSave={(dataUrl) => { if (onSetAvatar(fotoActual.id, dataUrl)) setPhotoId(null); }}
+          onRemove={() => { if (onSetAvatar(fotoActual.id, undefined)) setPhotoId(null); }}
           onClose={() => setPhotoId(null)}
         />
       )}

@@ -22,6 +22,7 @@ import { InlineDeleteConfirmation } from "./InlineDeleteConfirmation";
 import { Select } from "./Select";
 import { StatusBanner, ToastNotice } from "./FeedbackPrimitives";
 import { TransactionDialog } from "./TransactionDialog";
+import { useSalida } from "../lib/salida";
 
 type CaptureTab = "movements" | "transfers";
 
@@ -193,6 +194,8 @@ function TransferDialog({ open, accounts, initial, onClose, onSaved }: {
   const [date, setDate] = useState(todayISO());
   const [note, setNote] = useState("");
   const [error, setError] = useState("");
+  /* Al cerrar, la hoja baja con lo que tenía escrito en vez de cortarse. */
+  const { leaving } = useSalida(open);
 
   useEffect(() => {
     if (!open) return;
@@ -209,7 +212,7 @@ function TransferDialog({ open, accounts, initial, onClose, onSaved }: {
     setError("");
   }, [accounts, initial, open]);
 
-  if (!open) return null;
+  if (!open && !leaving) return null;
   const selectedFrom = from || accounts[0]?.id || "";
   const selectedTo = to || accounts.find((account) => account.id !== selectedFrom)?.id || "";
   const fromCurrency = accounts.find((account) => account.id === selectedFrom)?.currency ?? "PEN";
@@ -229,8 +232,8 @@ function TransferDialog({ open, accounts, initial, onClose, onSaved }: {
   };
   const options = accounts.map((account) => ({ value: account.id, label: `${account.name} · ${account.currency}`, emoji: account.emoji }));
   return (
-    <div className="dialog-backdrop" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
-      <section className="movement-dialog mobile-transfer-dialog" role="dialog" aria-modal="true" aria-labelledby="mobile-transfer-title">
+    <div className={`dialog-backdrop${leaving ? " is-leaving" : ""}`} inert={leaving || undefined} onMouseDown={(event) => event.target === event.currentTarget && !leaving && onClose()}>
+      <section className={`movement-dialog mobile-transfer-dialog${leaving ? " is-leaving" : ""}`} role="dialog" aria-modal="true" aria-labelledby="mobile-transfer-title" aria-hidden={leaving || undefined}>
         <header className="dialog-header"><div><span className="eyebrow">TRANSFERENCIA PERSONAL</span><h2 id="mobile-transfer-title">{initial ? "Editar transferencia" : "Nueva transferencia"}</h2></div><button className="icon-button" type="button" onClick={onClose} aria-label="Cerrar transferencia">×</button></header>
         <form className="dialog-form" onSubmit={submit}>
           <div className="dialog-body">
