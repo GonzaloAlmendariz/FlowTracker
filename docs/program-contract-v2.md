@@ -1,6 +1,6 @@
 # FlowTracker — App Identity OS program contract (v2 · full revamp)
 
-> Supersedes `docs/program-contract.md` (Flow Catcher v1.1.0). The v1.1.0 identity,
+> Supersedes `docs/historia/program-contract.md` (Flow Catcher v1.1.0). The v1.1.0 identity,
 > audit trail, and evidence remain preserved as historical provenance and are NOT edited.
 > This contract governs a ground-up revamp to a **new** identity direction.
 

@@ -12,7 +12,7 @@
 
 ## Sources of truth
 
-- Product brief: `docs/product-brief.md`
+- Product brief: `docs/historia/product-brief.md`
 - Identity schema: App Identity OS schema `1.0.0`, resolved only through the installed validator.
 - Existing evidence: the originating product request, the complete frozen `1.0.0` application and evidence set, and the user's July 16, 2026 instruction to read the orchestrator and React builder and adjust the app to the macOS-like house style.
 - Decision authority: the user owns brief, territory, and freeze decisions. The lead agent owns reversible implementation choices and integration.
@@ -29,7 +29,7 @@
 ### Identity evolution / create-app-identity
 
 - Objective: preserve Flow Catcher brand equity while adopting the non-negotiable house-taste constants from `macos-taste-baseline.md` and the eight master patterns.
-- Can edit: `identity.json`, `docs/product-brief.md`, `docs/territories.md`.
+- Can edit: `identity.json`, `docs/historia/product-brief.md`, `docs/historia/territories.md`.
 - Excluded paths: `src/**`, `public/generated/**`.
 - Required inputs: frozen `1.0.0` identity, current runtime evidence, explicit house-taste request, and schema `1.0.0`.
 - Required output: schema-valid `identity.json` in evolution mode at approved version `1.1.0`, with the superseding freeze decision prepared for human review after representative runtime proof.
@@ -72,6 +72,6 @@
 - Shared files owned by lead: `identity.json`, dependency manifests, lockfile, program contract, iteration ledger.
 - External side effects reserved to lead: dependency installation only. No deployment, publishing, account access, banking access, external data writes, or inferred Git publication; this repository has no baseline `HEAD`, so the local program uses durable evidence files and a source snapshot instead of fabricating an atomic history.
 - Manifest hash procedure: SHA-256 over stable-key JSON with every `manifest_hash` parity field omitted to avoid self-reference; compiled provenance separately records the full canonical input digest.
-- Final audit procedure: freeze the inspected build identifier; run validation and build read-only; verify provenance; inspect runtime at declared viewports/states; write `docs/audit-report.md` only after the read-only audit concludes.
+- Final audit procedure: freeze the inspected build identifier; run validation and build read-only; verify provenance; inspect runtime at declared viewports/states; write `docs/historia/audit-report.md` only after the read-only audit concludes.
 - Program stopping rule: the evolved identity is frozen with exact hash, compilation is reproducible, scoped financial flows remain intact, the declared macOS-like patterns pass runtime evidence, and the independent audit returns a permissible release verdict.
 - Escalation path: reopen identity genesis for missing meaning; compilation for derivative/provenance drift; React implementation for runtime drift; ask the user only when a choice changes identity direction, product scope, or freeze authority.

@@ -13,9 +13,9 @@ elegir silenciosamente un proveedor.
 
 ## Archivos autorizados en esta iteración
 
-- `docs/scope-lock-multiuser-sync-2026-07-19.md`
+- `docs/historia/scope-locks/scope-lock-multiuser-sync-2026-07-19.md`
 - `docs/adr/0005-multi-user-workspaces-and-sync.md`
-- `docs/collaboration-sync-program.md`
+- `docs/historia/collaboration-sync-program.md`
 - `docs/product-brief-v2.md` — solo los párrafos de shared profile, alcance móvil y evidencia.
 - `docs/program-contract-v2.md` — solo plataforma objetivo y sync-scope gate.
 - `src/collaboration/**` — módulo nuevo, no conectado al runtime actual.
