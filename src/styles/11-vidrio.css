@@ -1280,7 +1280,10 @@
    viaja y cuyo color es el del lente al asentarse. La marca va DEBAJO del
    rótulo: la opción aísla su pila y la marca queda en -1, así un texto suelto
    (sin <span>) también se lee encima. */
-:root[data-material="motor"] [data-lens] { position: relative; isolation: isolate; }
+/* `:where` sin peso: una fila que ya se posiciona (la barra del teléfono es
+   fixed) conserva la suya; las demás quedan relative para el lienzo. */
+:root[data-material="motor"] :where([data-lens]) { isolation: isolate; }
+:root[data-material="motor"] :where([data-lens]:not(.touch-nav)) { position: relative; }
 :root[data-material="motor"] [data-lens] > :is([role="tab"], [role="radio"]) { position: relative; isolation: isolate; }
 :root[data-material="motor"][data-material] [data-lens] > :is([role="tab"], [role="radio"]) {
   background: transparent !important;
