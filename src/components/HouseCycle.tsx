@@ -508,7 +508,7 @@ export function HouseBudget({ doc, view, cuotas, members, onOpenCategories }: {
         <RuleForm doc={doc} type="expense" onDone={() => setAdding(false)} />
       </DetailSheet>
       <DetailSheet open={split} title="Reparto" onClose={() => setSplit(false)}>
-        <HouseSplit doc={doc} members={members} currency={view.currency} />
+        <HouseSplit doc={doc} members={members} currency={view.currency} cycle={view.cycle} />
       </DetailSheet>
     </div>
   );
@@ -551,7 +551,7 @@ function PartidaEditor({ doc, partida, cycle, currency, onDone }: { doc: Profile
   );
 }
 
-function HouseSplit({ doc, members, currency }: { doc: ProfileDocument; members: HouseMember[]; currency: string }) {
+function HouseSplit({ doc, members, currency, cycle }: { doc: ProfileDocument; members: HouseMember[]; currency: string; cycle?: string }) {
   const startDay = doc.preferences.startDayOfMonth ?? 1;
   const current = financialMonthKeyOf(todayISO(), startDay);
   const range = financialMonthRange(current, startDay);
@@ -564,7 +564,7 @@ function HouseSplit({ doc, members, currency }: { doc: ProfileDocument; members:
         <small className="field-hint">Este ciclo: {dayMonthLabel(range.startDate)} – {dayMonthLabel(range.endDate)}</small>
       </label>
       <ul className="task-row-list house-split-list">
-        {members.map((member) => <MemberAgreement key={member.id} doc={doc} member={member} memberIds={members.map((entry) => entry.id)} currency={currency} />)}
+        {members.map((member) => <MemberAgreement key={member.id} doc={doc} member={member} memberIds={members.map((entry) => entry.id)} currency={currency} cycle={cycle} />)}
       </ul>
     </section>
   );

@@ -82,12 +82,14 @@ export function HouseholdAgreements({ doc, members, currency }: HouseholdAgreeme
 /** Un porcentaje legible: entero si lo es, con un decimal si no. */
 const pctLabel = (value: number) => `${(Math.round(value * 10) / 10).toLocaleString("es-PE", { maximumFractionDigits: 1 })} %`;
 
-export function MemberAgreement({ doc, member, memberIds, currency }: { doc: ProfileDocument; member: { id: string; name: string }; memberIds: string[]; currency: string }) {
+export function MemberAgreement({ doc, member, memberIds, currency, cycle: shownCycle }: { doc: ProfileDocument; member: { id: string; name: string }; memberIds: string[]; currency: string; cycle?: string }) {
   const rule = householdAgreementsOf(doc);
   const mine = rule.find((entry) => entry.profileId === member.id);
   /* Lo que pone en el ciclo en curso, ya con su porcentaje y los topes: la
      misma cifra que usan el abono de la casa y el «disponible» de su perfil. */
-  const cycle = financialMonthKeyOf(todayISO(), doc.preferences.startDayOfMonth ?? 1);
+  /* El ciclo que se está mirando en el presupuesto, o el de hoy: un monto se
+     convierte en % contra el plan que tiene delante quien lo escribe. */
+  const cycle = shownCycle ?? financialMonthKeyOf(todayISO(), doc.preferences.startDayOfMonth ?? 1);
   const funding = householdFunding(doc, cycle, memberIds, currency);
   const targetMinor = funding.targetMinor;
   const dueMinor = funding.members.find((row) => row.profileId === member.id)?.dueMinor ?? 0;
