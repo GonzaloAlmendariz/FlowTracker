@@ -1283,8 +1283,8 @@
 :root[data-material="motor"] [data-lens]:not(.touch-nav, .bottom-nav, .compact-subtabs) { position: relative; isolation: isolate; }
 /* La barra del teléfono (fixed) y las subpestañas (sticky) conservan su posición: aquí sólo aíslan su pila. */
 :root[data-material="motor"] :is(.bottom-nav.touch-nav, .compact-subtabs)[data-lens] { isolation: isolate; }
-:root[data-material="motor"] [data-lens] > :is([role="tab"], [role="radio"]) { position: relative; isolation: isolate; }
-:root[data-material="motor"][data-material] [data-lens] > :is([role="tab"], [role="radio"]) {
+:root[data-material="motor"] [data-lens] > :is([role="tab"], [role="radio"], [data-glass-option]) { position: relative; isolation: isolate; }
+:root[data-material="motor"][data-material] [data-lens] > :is([role="tab"], [role="radio"], [data-glass-option]) {
   background: transparent !important;
   box-shadow: none !important;
   border-color: transparent !important;
@@ -1298,13 +1298,13 @@
   box-shadow: var(--segment-pill-shadow);
   pointer-events: none;
 }
-:root[data-material="motor"] [data-lens] > :is([role="tab"], [role="radio"]) { border-radius: var(--radius-round); }
+:root[data-material="motor"] [data-lens] > :is([role="tab"], [role="radio"], [data-glass-option]) { border-radius: var(--radius-round); }
 :root[data-material="motor"] [data-glass-moving] .lens-mark { opacity: 0; }
 /* Mientras el lente viaja, la elegida se pinta como las demás: el lente
    recorta el color de la elegida a su forma. */
 :root[data-material="motor"] [data-glass-traveling] > [aria-selected="true"],
 :root[data-material="motor"] [data-glass-traveling] > [aria-checked="true"] { color: var(--color-ink-muted); }
-:root[data-material="motor"] [data-glass-moving] > :is([role="tab"], [role="radio"]) { transition: none; }
+:root[data-material="motor"] [data-glass-moving] > :is([role="tab"], [role="radio"], [data-glass-option]) { transition: none; }
 :root[data-material="motor"][data-material] .bottom-nav.touch-nav[data-lens] a.current {
   background: transparent !important;
   box-shadow: none !important;

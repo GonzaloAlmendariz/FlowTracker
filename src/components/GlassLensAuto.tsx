@@ -15,7 +15,10 @@
 // WebGL2 o con movimiento reducido el lente no dibuja y la marca salta.
 //
 // El contrato del lente pide opciones con role="tab" o role="radio": una fila
-// cuyas opciones no lo tienen se queda con SegmentGlide (la gota CSS).
+// cuyas opciones no lo tienen se queda con SegmentGlide (la gota CSS). Los
+// enlaces de la barra del teléfono no son pestañas (es navegación, con
+// aria-current): llevan `data-glass-option`, que el lente acepta por el único
+// cambio local de glass-lens.tsx.
 
 import { useEffect, useLayoutEffect, useRef } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -25,7 +28,7 @@ import GlassLens from "../vendor/liquid-glass/glass-lens";
 import { SEGMENT_TRACKS } from "./SegmentGlide";
 
 export const LENS_TRACKS = [SEGMENT_TRACKS, ".compact-subtabs", ".nav-subtabs", ".touch-nav"].join(", ");
-const OPTION = ':scope > :is([role="tab"], [role="radio"])';
+const OPTION = ':scope > :is([role="tab"], [role="radio"], [data-glass-option])';
 const PICKED = '[aria-selected="true"], [aria-checked="true"], [aria-current="page"]';
 
 function Mover({ host, children }: { host: HTMLElement; children: React.ReactNode }) {
