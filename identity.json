@@ -6,7 +6,7 @@
     "mode": "evolution",
     "status": "approved",
     "version": "4.2.0",
-    "manifest_hash": "sha256:9f82bbc2ec37527af9cf81f914bb0b18434aef3f259dc2f012e0f6848fcafbd2",
+    "manifest_hash": "sha256:0915cfd34740ab231171a9c3d34a8a21f97ee9c85dc9398ee1ef340015f0f7e5",
     "owners": [
       "User / product owner"
     ]
@@ -85,7 +85,7 @@
     {
       "id": "evidence-user-brief",
       "type": "brief",
-      "location": "docs/product-brief.md",
+      "location": "docs/historia/product-brief.md",
       "confidence": "canonical",
       "findings": [
         "The product owner explicitly requested olive and cream, professional typewriter typography, geometric line work, and innovative paired up/down arrows",
@@ -96,7 +96,7 @@
     {
       "id": "evidence-empty-workspace",
       "type": "code",
-      "location": "docs/program-contract.md",
+      "location": "docs/historia/program-contract.md",
       "confidence": "high",
       "findings": [
         "The product root contained no prior application, brand assets, dependency manifest, or canonical identity at program start"
@@ -105,7 +105,7 @@
     {
       "id": "evidence-territory-evaluation",
       "type": "research",
-      "location": "docs/territories.md",
+      "location": "docs/historia/territories.md",
       "confidence": "high",
       "findings": [
         "Flow Sculpture scored highest because it uniquely unifies line geometry, up/down direction, warm restraint, and data legibility",
@@ -133,7 +133,7 @@
     {
       "id": "evidence-v1-existing-identity",
       "type": "existing_identity",
-      "location": "docs/audit-report.md",
+      "location": "docs/historia/audit-report.md",
       "confidence": "canonical",
       "findings": [
         "Flow Catcher 1.0.0 is the existing frozen identity whose olive and cream palette, Catch mark, directional finance semantics, product behavior, and voice are preserved as brand equity"
@@ -142,7 +142,7 @@
     {
       "id": "evidence-v1-independent-audit",
       "type": "audit",
-      "location": "docs/audit-report.md",
+      "location": "docs/historia/audit-report.md",
       "confidence": "high",
       "findings": [
         "The independent 1.0.0 audit returned PASS with no open drift, providing a known-good behavioral and accessibility baseline for this evolution"
@@ -160,7 +160,7 @@
     {
       "id": "evidence-flowtracker-brand-kit",
       "type": "stakeholder",
-      "location": "IDENTIDAD FLOWTRACKER/ (LOGOS/*.png + FLOW TRACKER LOGO.af, IDENTIDAD VISUAL/IDENTIDAD FLOWTRACKER.pdf, IMAGENES REFERENCIALES/)",
+      "location": "brand/ (logos/*.png + FLOW TRACKER LOGO.af, guia-visual/IDENTIDAD FLOWTRACKER.pdf, referencias/)",
       "confidence": "canonical",
       "findings": [
         "FT monogram was initially supplied in 8 governed hues plus black/white as 300x300 PNG with Affinity source; the canonical SVG vector was delivered and integrated on 2026-07-18.",
@@ -1400,7 +1400,7 @@
           "ownership": "generated",
           "status": "verified",
           "identity_version": "4.2.0",
-          "manifest_hash": "sha256:9f82bbc2ec37527af9cf81f914bb0b18434aef3f259dc2f012e0f6848fcafbd2"
+          "manifest_hash": "sha256:0915cfd34740ab231171a9c3d34a8a21f97ee9c85dc9398ee1ef340015f0f7e5"
         },
         {
           "id": "brand-asset-mirror",
@@ -1409,7 +1409,7 @@
           "ownership": "generated",
           "status": "verified",
           "identity_version": "4.2.0",
-          "manifest_hash": "sha256:9f82bbc2ec37527af9cf81f914bb0b18434aef3f259dc2f012e0f6848fcafbd2"
+          "manifest_hash": "sha256:0915cfd34740ab231171a9c3d34a8a21f97ee9c85dc9398ee1ef340015f0f7e5"
         },
         {
           "id": "identity-reference-mirror",
@@ -1418,7 +1418,7 @@
           "ownership": "generated",
           "status": "verified",
           "identity_version": "4.2.0",
-          "manifest_hash": "sha256:9f82bbc2ec37527af9cf81f914bb0b18434aef3f259dc2f012e0f6848fcafbd2"
+          "manifest_hash": "sha256:0915cfd34740ab231171a9c3d34a8a21f97ee9c85dc9398ee1ef340015f0f7e5"
         },
         {
           "id": "generation-record-mirror",
@@ -1427,7 +1427,7 @@
           "ownership": "generated",
           "status": "verified",
           "identity_version": "4.2.0",
-          "manifest_hash": "sha256:9f82bbc2ec37527af9cf81f914bb0b18434aef3f259dc2f012e0f6848fcafbd2"
+          "manifest_hash": "sha256:0915cfd34740ab231171a9c3d34a8a21f97ee9c85dc9398ee1ef340015f0f7e5"
         }
       ]
     },
@@ -1524,7 +1524,7 @@
       "ownership": "generated",
       "status": "verified",
       "identity_version": "4.2.0",
-      "manifest_hash": "sha256:9f82bbc2ec37527af9cf81f914bb0b18434aef3f259dc2f012e0f6848fcafbd2"
+      "manifest_hash": "sha256:0915cfd34740ab231171a9c3d34a8a21f97ee9c85dc9398ee1ef340015f0f7e5"
     },
     {
       "id": "brand-mark",
@@ -1533,7 +1533,7 @@
       "ownership": "generated",
       "status": "verified",
       "identity_version": "4.2.0",
-      "manifest_hash": "sha256:9f82bbc2ec37527af9cf81f914bb0b18434aef3f259dc2f012e0f6848fcafbd2"
+      "manifest_hash": "sha256:0915cfd34740ab231171a9c3d34a8a21f97ee9c85dc9398ee1ef340015f0f7e5"
     },
     {
       "id": "brand-wordmark",
@@ -1542,7 +1542,7 @@
       "ownership": "generated",
       "status": "verified",
       "identity_version": "4.2.0",
-      "manifest_hash": "sha256:9f82bbc2ec37527af9cf81f914bb0b18434aef3f259dc2f012e0f6848fcafbd2"
+      "manifest_hash": "sha256:0915cfd34740ab231171a9c3d34a8a21f97ee9c85dc9398ee1ef340015f0f7e5"
     },
     {
       "id": "identity-reference",
@@ -1551,7 +1551,7 @@
       "ownership": "generated",
       "status": "verified",
       "identity_version": "4.2.0",
-      "manifest_hash": "sha256:9f82bbc2ec37527af9cf81f914bb0b18434aef3f259dc2f012e0f6848fcafbd2"
+      "manifest_hash": "sha256:0915cfd34740ab231171a9c3d34a8a21f97ee9c85dc9398ee1ef340015f0f7e5"
     },
     {
       "id": "generation-record",
@@ -1560,7 +1560,7 @@
       "ownership": "generated",
       "status": "verified",
       "identity_version": "4.2.0",
-      "manifest_hash": "sha256:9f82bbc2ec37527af9cf81f914bb0b18434aef3f259dc2f012e0f6848fcafbd2"
+      "manifest_hash": "sha256:0915cfd34740ab231171a9c3d34a8a21f97ee9c85dc9398ee1ef340015f0f7e5"
     }
   ],
   "extensions": {
@@ -1665,7 +1665,7 @@
         "format": "svg-vector",
         "vector-status": "resolved",
         "viewBox-target": "0 0 32 32",
-        "source-dir": "IDENTIDAD FLOWTRACKER/LOGOS/SVG",
+        "source-dir": "brand/logos/svg",
         "wordmark": "FlowTracker",
         "note": "FT monogram delivered as clean SVG vector (viewBox 0 0 300 300) in 8 governed hues plus black/white; Affinity source .af. Black vector is the canonical single-color mark; the app recolors it per section hue via CSS mask.",
         "variants": [
@@ -1720,7 +1720,7 @@
             "file": "Logo #FFFFFF.svg"
           }
         ],
-        "source-dir-raster": "IDENTIDAD FLOWTRACKER/LOGOS"
+        "source-dir-raster": "brand/logos"
       },
       "superseded-catch-mark-geometry": {
         "viewBox": "0 0 32 32",

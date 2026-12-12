@@ -775,7 +775,7 @@ La documentación se comprobó contra los archivos existentes y el estado ejecut
 
 | Comprobación | Resultado 2026-07-20 |
 | --- | --- |
-| `git diff --check -- docs/openship-integration-evaluation.md` | Aprobado |
+| `git diff --check -- docs/historia/openship-integration-evaluation.md` | Aprobado |
 | Referencias locales requeridas | Todas existen |
 | Restricción same-origin/CSP | Confirmada en `controller.ts` e `index.html` |
 | Scripts canónicos | Confirmados en `package.json` |
