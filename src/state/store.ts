@@ -1766,6 +1766,83 @@ export class FlowStore {
     return this.commit({ ...doc, accounts: tombstone(doc.accounts, id) });
   }
 
+  /* Retomar desde hoy (2026-12-12). Declara el saldo de una o varias cuentas
+     y la deuda de una o varias tarjetas en un momento, en UN solo acto: un
+     ⌘Z lo devuelve entero. No escribe movimientos; ver `AccountCheckpoint`. */
+  retakeFrom(input: {
+    date?: string;
+    accounts?: { id: string; balanceMinor: Minor }[];
+    cards?: { id: string; debtMinorByCurrency: Record<string, Minor>; statementMinorByCurrency?: Record<string, Minor> }[];
+    /** Fechas de fijos que quedaron sin confirmar durante la pausa: se omiten
+     *  (`skippedDates`), no se registran. */
+    skipDues?: { ruleId: string; dates: string[] }[];
+  }): boolean {
+    const doc = this.snapshot.document;
+    const date = input.date ?? todayISO();
+    if (!isValidISODate(date)) return this.reject("La fecha no es válida.");
+    if (date > todayISO()) return this.reject("El punto de partida no puede ser futuro: es lo que hay hoy o lo que hubo.");
+    const accounts = input.accounts ?? [];
+    const cards = input.cards ?? [];
+    const skipDues = new Map((input.skipDues ?? []).map((entry) => [entry.ruleId, entry.dates.filter(isValidISODate)]));
+    if (!accounts.length && !cards.length && ![...skipDues.values()].some((dates) => dates.length)) return this.reject("No hay nada que retomar: cambia un saldo o una deuda.");
+    const t = now();
+    for (const entry of accounts) {
+      const account = doc.accounts.find((a) => a.id === entry.id && a.deletedAt == null);
+      if (!account) return this.reject("Esa cuenta ya no existe.");
+      if (!Number.isInteger(entry.balanceMinor)) return this.reject(`Revisa el saldo de ${account.name}.`);
+      if (date < account.openingAsOf) return this.reject(`${account.name} empieza el ${account.openingAsOf}: el punto de partida tiene que ser posterior.`);
+    }
+    for (const entry of cards) {
+      const card = doc.creditCards.find((c) => c.id === entry.id && c.deletedAt == null);
+      if (!card) return this.reject("Esa tarjeta ya no existe.");
+      const amounts = [...Object.values(entry.debtMinorByCurrency), ...Object.values(entry.statementMinorByCurrency ?? {})];
+      if (amounts.some((minor) => !Number.isInteger(minor) || minor < 0)) return this.reject(`Revisa la deuda de ${card.name}: no puede ser negativa.`);
+      for (const [currency, statement] of Object.entries(entry.statementMinorByCurrency ?? {})) {
+        if (statement > (entry.debtMinorByCurrency[currency] ?? 0)) return this.reject(`En ${card.name}, el pago de este mes no puede ser mayor que la deuda total.`);
+      }
+      if (date < card.openingAsOf) return this.reject(`${card.name} empieza el ${card.openingAsOf}: el punto de partida tiene que ser posterior.`);
+    }
+    const byAccount = new Map(accounts.map((entry) => [entry.id, entry]));
+    const byCard = new Map(cards.map((entry) => [entry.id, entry]));
+    return this.commit({
+      ...doc,
+      accounts: doc.accounts.map((account) => {
+        const entry = byAccount.get(account.id);
+        return entry ? { ...account, checkpoints: [...(account.checkpoints ?? []), { id: uid("cp"), date, at: t, balanceMinor: entry.balanceMinor }], updatedAt: t } : account;
+      }),
+      creditCards: doc.creditCards.map((card) => {
+        const entry = byCard.get(card.id);
+        return entry
+          ? { ...card, checkpoints: [...(card.checkpoints ?? []), { id: uid("cp"), date, at: t, debtMinorByCurrency: { ...entry.debtMinorByCurrency }, statementMinorByCurrency: entry.statementMinorByCurrency ? { ...entry.statementMinorByCurrency } : undefined }], updatedAt: t }
+          : card;
+      }),
+      recurringRules: doc.recurringRules.map((rule) => {
+        const dates = skipDues.get(rule.id);
+        if (!dates?.length || rule.deletedAt != null) return rule;
+        return { ...rule, skippedDates: [...new Set([...(rule.skippedDates ?? []), ...dates])].sort(), updatedAt: t };
+      })
+    });
+  }
+
+  /** Quita un punto de partida: la cuenta vuelve a contar desde el anterior. */
+  removeCheckpoint(checkpointId: string): boolean {
+    const doc = this.snapshot.document;
+    const t = now();
+    let found = false;
+    const accounts = doc.accounts.map((account) => {
+      if (!account.checkpoints?.some((cp) => cp.id === checkpointId)) return account;
+      found = true;
+      return { ...account, checkpoints: account.checkpoints.filter((cp) => cp.id !== checkpointId), updatedAt: t };
+    });
+    const creditCards = doc.creditCards.map((card) => {
+      if (!card.checkpoints?.some((cp) => cp.id === checkpointId)) return card;
+      found = true;
+      return { ...card, checkpoints: card.checkpoints.filter((cp) => cp.id !== checkpointId), updatedAt: t };
+    });
+    if (!found) return this.reject("Ese punto de partida ya no existe.");
+    return this.commit({ ...doc, accounts, creditCards });
+  }
+
   // ---- credit cards ----
   private activeProfileKind(): ProfileKind | undefined {
     return this.snapshot.registry.profiles.find((profile) => profile.id === this.snapshot.registry.activeProfileId)?.kind;
