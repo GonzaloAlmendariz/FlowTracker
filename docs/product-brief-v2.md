@@ -2,7 +2,7 @@
 
 Decision owner: user
 Decision date: 2026-07-18 (direction), brief approval pending
-Supersedes: `docs/product-brief.md` (Flow Catcher v1.1.0, preserved as history)
+Supersedes: `docs/historia/product-brief.md` (Flow Catcher v1.1.0, preserved as history)
 
 ## Product
 

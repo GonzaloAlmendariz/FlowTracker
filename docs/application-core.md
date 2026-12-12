@@ -143,7 +143,7 @@ Toda ampliación del producto debe respetar estas reglas:
 - Contrato de navegación probado con 18 casos de defaults, aliases, inválidos y serialización.
 - Build de producción y 92 pruebas unitarias verdes.
 - QA de comportamiento, accesibilidad, auditoría funcional profunda y Kit Visual en verde; house 13/13 y matriz visual 136/136 en 1440×932 y 1366×641, sin overflow, clipping ni errores de runtime.
-- La prueba humana de first-click sigue pendiente y se rige por [`navigation-usability-protocol.md`](navigation-usability-protocol.md); no se infiere a partir de Playwright.
+- La prueba humana de first-click sigue pendiente y se rige por [`navigation-usability-protocol.md`](historia/navigation-usability-protocol.md); no se infiere a partir de Playwright.
 
 ### Coherencia entre relato y producto efectivo
 

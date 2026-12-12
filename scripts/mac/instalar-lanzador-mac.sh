@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # Instala ~/Applications/FlowTracker.app: un clic abre la versión de desarrollo
-# (Vite + Electron, lo mismo que FlowTracker-dev.command) sin ventana de terminal
+# (Vite + Electron, lo mismo que scripts/mac/FlowTracker-dev.command) sin ventana de terminal
 # y con el ícono oficial. Los datos de uso diario viven en ese origen de desarrollo.
 #
-#   bash scripts/instalar-lanzador-mac.sh
+#   bash scripts/mac/instalar-lanzador-mac.sh
 set -euo pipefail
 
-PROYECTO="$(cd "$(dirname "$0")/.." && pwd)"
+PROYECTO="$(cd "$(dirname "$0")/../.." && pwd)"
 APP="$HOME/Applications/FlowTracker.app"
 SYNC_ORIGIN="https://flowtracker-private.flowtracker-gonzalo.workers.dev"
 
