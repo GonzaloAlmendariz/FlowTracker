@@ -13,7 +13,7 @@ FlowTracker-specific aesthetic refinement under the approved identity.
   `sha256:0640e6562e2fc8aed6abd9b7e311343b40ca4efe6bb4963913282ae1fbc083d8`.
 - `src/generated/tokens.css` and `.identity-build/generation-record.json`.
 - `docs/program-contract-v2.md`, `docs/product-brief-v2.md`,
-  `docs/harmony-contract-v2.md`, and ADR-0003 through ADR-0006.
+  `docs/historia/harmony-contract-v2.md`, and ADR-0003 through ADR-0006.
 - The current working tree and live store/selectors are the implementation
   baseline. `HEAD` is not treated as the current product state.
 

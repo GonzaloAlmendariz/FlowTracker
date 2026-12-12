@@ -5,7 +5,7 @@
 - **Resultado buscado:** reforzar la confianza financiera y la coherencia semántica del producto sin ampliar su alcance ni alterar la identidad aprobada.
 - **Alcance editable:** `src/**` no generado, pruebas y este registro de evidencia.
 - **Fuera de alcance:** `identity.json`, `src/generated/**`, `public/generated/**`, `.identity-build/**`, nuevas funciones de producto, dependencias nuevas, móvil y compact touch.
-- **Fuentes de verdad:** `CLAUDE.md`, `docs/program-contract-v2.md`, `docs/product-brief-v2.md`, `docs/harmony-contract-v2.md`, `docs/adr/0003-data-architecture-v3-unified-ledger.md` e `identity.json` 2.3.1.
+- **Fuentes de verdad:** `CLAUDE.md`, `docs/program-contract-v2.md`, `docs/product-brief-v2.md`, `docs/historia/harmony-contract-v2.md`, `docs/adr/0003-data-architecture-v3-unified-ledger.md` e `identity.json` 2.3.1.
 - **Ventanas gobernadas:** 1440×932 y 1366×641.
 - **Criterio de parada:** identidad válida; pruebas y build verdes; QA de comportamiento, accesibilidad y UI sin regresiones; auditoría final independiente de solo lectura.
 

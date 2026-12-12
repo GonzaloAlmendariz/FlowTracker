@@ -17,8 +17,8 @@ adicionales.
 
 - `docs/adr/0006-cloudflare-d1-sync-relay.md`
 - `docs/sync-api-v1.md`
-- `docs/collaboration-sync-program.md`
-- `docs/scope-lock-cloudflare-d1-relay-2026-07-19.md`
+- `docs/historia/collaboration-sync-program.md`
+- `docs/historia/scope-locks/scope-lock-cloudflare-d1-relay-2026-07-19.md`
 - `src/collaboration/**`
 - `worker/index.js`, `worker/relay/**`, `worker/schema.sql`, `worker/wrangler.example.jsonc`
 - `scripts/prepare-site-output.mjs` — solo para copiar módulos del Worker.

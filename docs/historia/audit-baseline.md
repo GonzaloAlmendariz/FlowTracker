@@ -16,7 +16,7 @@ The implementation proves the selected visual identity, responsive behavior, cor
 
 | Requirement | Controlling source | Evidence | Coverage | Findings |
 |---|---|---|---|---|
-| Brief and selected direction | `brief`, `direction`, approved brief/territory decisions | `docs/product-brief.md`, `docs/territories.md`, 10-iteration runtime matrix | proven | — |
+| Brief and selected direction | `brief`, `direction`, approved brief/territory decisions | `docs/historia/product-brief.md`, `docs/historia/territories.md`, 10-iteration runtime matrix | proven | — |
 | Human identity freeze | `decision-freeze-pending`, `identity.status` | manifest status is `approved`; freeze decision is `proposed` | incomplete | A-004 |
 | Color, type, spacing, geometry, focus, responsive foundations | `foundations` | compiled tokens, computed contrast, source scan, final screenshots | contradicted | A-002 |
 | Brand mark and iconography | `systems.brand`, `systems.iconography` | canonical SVG geometry, generated digests, desktop/mobile navigation, Lucide rendering | proven | A-005 provenance only |
