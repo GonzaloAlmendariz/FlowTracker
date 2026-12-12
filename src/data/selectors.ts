@@ -2123,7 +2123,10 @@ export const householdPositions = (
   asOf?: string,
   currency = "PEN"
 ): HouseholdPosition[] => {
-  const within = (date: string) => !asOf || compareISO(date, asOf) <= 0;
+  /* Empezar de cero (2026-12-12): lo anterior al corte es historial y no
+     cuenta en la posición de nadie. */
+  const freshStart = doc.preferences.householdFreshStartOn;
+  const within = (date: string) => (!asOf || compareISO(date, asOf) <= 0) && (!freshStart || compareISO(date, freshStart) >= 0);
   const cashBoxId = householdCashBoxId(doc);
   const advanced = new Map<string, Minor>(members.map((id) => [id, 0]));
   const contributed = new Map<string, Minor>(members.map((id) => [id, 0]));

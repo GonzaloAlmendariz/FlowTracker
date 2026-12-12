@@ -25,7 +25,7 @@ import { Toggle } from "./ProductPrimitives";
 import { TransactionList } from "./TransactionList";
 import { FieldError, focusFirstInvalid } from "./FormFeedback";
 import { RuleForm } from "./Recurrences";
-import { MemberAgreement } from "./HouseholdAgreements";
+import { HouseFreshStart, MemberAgreement } from "./HouseholdAgreements";
 import { MemberAvatar, type HouseMember } from "./HouseholdHome";
 import { Select } from "./Select";
 import { DateField } from "./DateField";
@@ -435,6 +435,12 @@ export function HouseBudget({ doc, view, cuotas, members, onOpenCategories }: {
   const selected = view.partidas.find((partida) => partida.key === editing);
   // El acuerdo vigente, venga del arreglo nuevo o del campo viejo de preferencias.
   const capped = householdAgreementsOf(doc).some((entry) => entry.capMinor != null && members.some((member) => member.id === entry.profileId));
+  /* Cómo se reparte, en una ficha: «½ · ½» parejo, o los porcentajes del
+     ciclo («60 · 40 %») cuando alguien declaró el suyo. */
+  const declaredPct = householdAgreementsOf(doc).some((entry) => entry.sharePercent != null && members.some((member) => member.id === entry.profileId));
+  const splitChip = declaredPct && view.targetMinor > 0
+    ? `${view.members.map((row) => Math.round((row.shareMinor / view.targetMinor) * 100)).join(" · ")} %`
+    : "½ · ½";
 
   return (
     <div className="domain-view house-budget" id="household-panel" role="tabpanel" aria-label="Presupuesto de la casa">
@@ -454,7 +460,7 @@ export function HouseBudget({ doc, view, cuotas, members, onOpenCategories }: {
               {view.members.map((row) => (
                 <span key={row.profileId} style={personStyle(memberOf(members, row.profileId)?.tone)}><PersonDot member={memberOf(members, row.profileId)} small dice={memberOf(members, row.profileId)?.name} /><b>{m(row.shareMinor)}</b></span>
               ))}
-              <span className="house-chip">{capped ? "Con tope" : "½ · ½"}</span>
+              <span className="house-chip">{capped ? "Con tope" : splitChip}</span>
             </span>
           </button>
           {groups.map((kind) => {
@@ -568,6 +574,7 @@ function HouseSplit({ doc, members, currency, cycle }: { doc: ProfileDocument; m
       <ul className="task-row-list house-split-list">
         {members.map((member) => <MemberAgreement key={member.id} doc={doc} member={member} memberIds={members.map((entry) => entry.id)} currency={currency} cycle={cycle} />)}
       </ul>
+      <HouseFreshStart doc={doc} memberIds={members.map((entry) => entry.id)} currency={currency} />
     </section>
   );
 }

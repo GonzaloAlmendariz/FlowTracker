@@ -17,11 +17,12 @@ import { DetailSheet } from "./TaskPrimitives";
 import { useId, useState } from "react";
 import { store } from "../state/useStore";
 import { formatMoney, parseMoneyToMinor, simboloDeMoneda } from "../data/money";
-import { financialMonthLabel } from "../data/format";
-import { householdAgreementsOf, householdFunding } from "../data/selectors";
-import { financialMonthKeyOf } from "../data/dates";
+import { dateLong, dayMonthLabel, financialMonthLabel } from "../data/format";
+import { accountBalance, householdAgreementsOf, householdCommonAccountId, householdFunding } from "../data/selectors";
+import { addDays, financialMonthKeyOf, financialMonthRange } from "../data/dates";
 import { todayISO } from "../data/dates";
 import { Select } from "./Select";
+import { DateField } from "./DateField";
 import { RecurrencesView } from "./Recurrences";
 import { DomainPanel, PanelHeading } from "./ProductPrimitives";
 import { FieldError, focusFirstInvalid } from "./FormFeedback";
@@ -215,5 +216,68 @@ export function MemberAgreement({ doc, member, memberIds, currency, cycle: shown
         </form>
       </DetailSheet>
     </li>
+  );
+}
+
+/* Empezar de cero en la casa (Gonzalo, 2026-12-12: «cortar cuentas desde el
+   30»). Lo anterior al corte queda como historial; desde el corte nadie le
+   debe nada a nadie y la cuenta común arranca con su saldo real. */
+export function HouseFreshStart({ doc, memberIds, currency }: { doc: ProfileDocument; memberIds: string[]; currency: string }) {
+  const startDay = doc.preferences.startDayOfMonth ?? 1;
+  const cycleStart = financialMonthRange(financialMonthKeyOf(todayISO(), startDay), startDay).startDate;
+  const cut = doc.preferences.householdFreshStartOn;
+  const commonId = householdCommonAccountId(doc, memberIds);
+  const common = commonId ? doc.accounts.find((account) => account.id === commonId) : undefined;
+  const [open, setOpen] = useState(false);
+  const [date, setDate] = useState(cycleStart);
+  const [balance, setBalance] = useState("");
+  const [error, setError] = useState<string>();
+  const formId = useId();
+  const past = date <= todayISO();
+  const derived = common && past ? accountBalance(doc, common.id, addDays(date, -1)) : undefined;
+
+  const submit = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const minor = balance.trim() ? parseMoneyToMinor(balance, currency) : undefined;
+    if (balance.trim() && minor == null) { setError("Escribe un monto válido, o déjalo vacío."); return; }
+    const ok = store.setHouseholdFreshStart({ date, commonAccountId: common?.id, commonBalanceMinor: past && common && minor != null ? minor : undefined });
+    if (!ok) { setError(store.getSnapshot().notice?.message ?? "No se pudo guardar."); return; }
+    setError(undefined); setBalance(""); setOpen(false);
+  };
+
+  return (
+    <div className="house-fresh-start">
+      {cut ? (
+        <>
+          <p className="household-rule">{`Cuentas limpias desde el ${dateLong(cut)}. Lo anterior queda como historial y no cuenta en lo que se deben.`}</p>
+          <button type="button" className="button-secondary" onClick={() => store.setHouseholdFreshStart({})}>Quitar el corte</button>
+        </>
+      ) : (
+        <button type="button" className="button-secondary" onClick={() => setOpen(true)} aria-haspopup="dialog">Empezar de cero</button>
+      )}
+      <DetailSheet open={open} title="Empezar de cero" onClose={() => setOpen(false)}>
+        <form className="panel-form" onSubmit={submit}>
+          <p className="household-rule">Desde el día que elijas, nadie le debe nada a nadie. Los movimientos anteriores no se borran: quedan como historial.</p>
+          <label className="field">
+            <span>Desde el</span>
+            <DateField value={date} onChange={(iso) => { setDate(iso); setError(undefined); }} ariaLabel="Día del corte" />
+            <small className="field-hint">{date === cycleStart ? "Es el día en que abrió este ciclo." : `Este ciclo abrió el ${dayMonthLabel(cycleStart)}.`}</small>
+          </label>
+          {common && past && (
+            <label className={`field ${error ? "is-error" : ""}`}>
+              <span>{`Saldo real de ${common.name} al abrir ese día`}</span>
+              <span className="input-affix"><b>{simboloDeMoneda(currency)}</b>
+                <input inputMode="decimal" value={balance} placeholder={derived != null ? (derived / 100).toFixed(2) : "0.00"}
+                  onChange={(event) => { setBalance(event.target.value); setError(undefined); }}
+                  aria-invalid={Boolean(error)} aria-describedby={`${formId}-hint${error ? ` ${formId}-error` : ""}`} />
+              </span>
+              <small className="field-hint" id={`${formId}-hint`}>{derived != null ? `La app calcula ${formatMoney(derived, currency)}. Vacío: se queda con eso. Lo que haya es reserva de la casa, de nadie en particular.` : "Lo que haya es reserva de la casa, de nadie en particular."}</small>
+            </label>
+          )}
+          <FieldError id={`${formId}-error`}>{error}</FieldError>
+          <button className="button-primary" type="submit">Cortar cuentas</button>
+        </form>
+      </DetailSheet>
+    </div>
   );
 }

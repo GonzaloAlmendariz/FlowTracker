@@ -414,6 +414,48 @@ describe("household positions close against the money the house holds", () => {
     }
   });
 
+  it("con un corte, lo anterior no cuenta y la identidad cierra contra lo que había la víspera", () => {
+    for (let seed = 1; seed <= 150; seed += 1) {
+      const random = rng(seed);
+      const movements: Movement[] = [];
+      for (let i = 0; i < 2 + Math.floor(random() * 14); i += 1) {
+        const who = MEMBERS[Math.floor(random() * MEMBERS.length)];
+        const amountMinor = 1 + Math.floor(random() * 90_000);
+        const date = `2026-${random() < 0.5 ? "09" : "10"}-${String(1 + Math.floor(random() * 27)).padStart(2, "0")}`;
+        const roll = random();
+        if (roll < 0.4) {
+          movements.push(expense({ id: `a${i}`, amountMinor, date, accountId: "caja", paidBy: who }));
+          movements.push({ ...transfer({ id: `r${i}`, amountMinor, date, from: ref("account", "x"), to: ref("account", "caja") }), from: fromMember(who) } as Movement);
+        } else if (roll < 0.7) {
+          movements.push({ ...transfer({ id: `c${i}`, amountMinor, date, from: ref("account", "x"), to: ref("account", "comun") }), from: fromMember(who) } as Movement);
+        } else if (roll < 0.9) {
+          movements.push(expense({ id: `h${i}`, amountMinor, date, accountId: "comun" }));
+        } else {
+          movements.push({ ...transfer({ id: `s${i}`, amountMinor, date, from: ref("account", "comun"), to: ref("account", "z") }), to: { kind: "account", id: who, profileId: who } } as Movement);
+        }
+      }
+      const base = emptyDoc({ accounts: [caja, comun], movements });
+      const doc = { ...base, preferences: { ...base.preferences, householdFreshStartOn: "2026-10-01" } };
+
+      const positions = householdPositions(doc, MEMBERS).reduce((sum, p) => sum + p.positionMinor, 0);
+      const held = accountBalance(doc, "comun") + accountBalance(doc, "caja");
+      const eve = accountBalance(doc, "comun", "2026-09-30") + accountBalance(doc, "caja", "2026-09-30");
+
+      expect({ seed, positions }).toEqual({ seed, positions: held - eve });
+    }
+  });
+
+  it("al cortar, nadie le debe nada a nadie hasta el primer movimiento nuevo", () => {
+    const base = emptyDoc({ accounts: [caja, comun], movements: [
+      expense({ id: "e1", amountMinor: 50_000, date: "2026-09-05", accountId: "caja", paidBy: ME }),
+      { ...transfer({ id: "r1", amountMinor: 50_000, date: "2026-09-05", from: ref("account", "x"), to: ref("account", "caja") }), from: fromMember(ME) } as Movement
+    ] });
+    const doc = { ...base, preferences: { ...base.preferences, householdFreshStartOn: "2026-11-30" } };
+
+    expect(householdPositions(base, MEMBERS).map((p) => p.positionMinor)).toEqual([25_000, -25_000]);
+    expect(householdPositions(doc, MEMBERS).map((p) => p.positionMinor)).toEqual([0, 0]);
+  });
+
   it("says the house is short by the exact gap, counting cash and Yape the same as a card", () => {
     const doc = emptyDoc({ accounts: [caja, comun], movements: [
       expense({ id: "e1", amountMinor: 200_000, date: "2026-07-05", accountId: "caja", paidBy: ME }),

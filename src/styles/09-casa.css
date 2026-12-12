@@ -200,3 +200,4 @@ button.house-card:active { transform: scale(0.995); }
 .cuota-table thead th { color: var(--color-ink-muted); font-weight: 600; }
 :root :is(.household-part-mode, .cuota-compare > .house-seg), :root[data-material][data-material] :is(.household-part-mode, .cuota-compare > .house-seg) { display: flex; width: 100%; }
 :root :is(.household-part-mode, .cuota-compare > .house-seg) > button, :root[data-material][data-material] :is(.household-part-mode, .cuota-compare > .house-seg) > button { flex: 1; white-space: nowrap; }
+.house-fresh-start { display: grid; gap: var(--space-2); justify-items: start; margin-top: var(--space-4); }

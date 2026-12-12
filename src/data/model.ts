@@ -650,6 +650,13 @@ export interface Preferences {
    *  no una regla que bloquee: «tenemos que saber cuánta deuda estamos
    *  dispuestos a asumir cada mes» (2026-09-26). Sin él, sólo se ven las cuotas. */
   householdCuotaCapMinor?: Minor;
+  /** Sólo la casa: el día desde el que se empieza de cero (Gonzalo,
+   *  2026-12-12, «cortar cuentas desde el 30»). Lo anterior queda como
+   *  historial y deja de contar en la posición entre miembros: nadie le debe
+   *  nada a nadie al abrir. La identidad de ADR-0009 pasa a ser
+   *  Σ posiciones = (común + caja hoy) − (común + caja la víspera del corte):
+   *  lo que había en la cuenta ese día es reserva de la casa, no de alguien. */
+  householdFreshStartOn?: string;
   /** Marca de tiempo POR CLAVE.
    *
    *  `preferences` se fusionaba como un objeto entero por `updatedAt`: si dos

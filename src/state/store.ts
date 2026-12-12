@@ -1915,6 +1915,39 @@ export class FlowStore {
     });
   }
 
+  /* Empezar de cero en la casa (Gonzalo, 2026-12-12: «cortar cuentas desde el
+     30»). Un solo acto que ⌘Z devuelve entero: fija el día del corte y, si se
+     da, el saldo real de la cuenta común ese día como punto de partida. Lo
+     anterior se queda como historial. Sin fecha, quita el corte. */
+  setHouseholdFreshStart(input: { date?: string; commonAccountId?: string; commonBalanceMinor?: Minor }): boolean {
+    const doc = this.snapshot.document;
+    if (this.activeProfileKind() !== "shared") return this.reject("Empezar de cero es de la casa.", "blocked");
+    const t = now();
+    const prefs = (value: string | undefined) => ({
+      ...doc.preferences,
+      householdFreshStartOn: value,
+      fieldUpdatedAt: { ...doc.preferences.fieldUpdatedAt, householdFreshStartOn: t },
+      updatedAt: t
+    });
+    if (!input.date) return this.commit({ ...doc, preferences: prefs(undefined) });
+    if (!isValidISODate(input.date)) return this.reject("La fecha no es válida.");
+    let accounts = doc.accounts;
+    if (input.commonBalanceMinor != null) {
+      if (input.date > todayISO()) return this.reject("El saldo real sólo se puede anotar para un día que ya pasó.");
+      if (!Number.isInteger(input.commonBalanceMinor)) return this.reject("Revisa el saldo de la cuenta común.");
+      const account = doc.accounts.find((a) => a.id === input.commonAccountId && a.deletedAt == null);
+      if (!account) return this.reject("No encuentro la cuenta común.");
+      if (input.date < account.openingAsOf) return this.reject(`${account.name} empieza el ${account.openingAsOf}: el corte tiene que ser posterior.`);
+      /* El punto de partida es el saldo AL ABRIR el día del corte: se ancla la
+         víspera, para que lo que se registre desde el corte se sume encima. */
+      const eve = addDays(input.date, -1);
+      accounts = doc.accounts.map((a) => (a.id === account.id
+        ? { ...a, checkpoints: [...(a.checkpoints ?? []), { id: uid("cp"), date: eve < a.openingAsOf ? a.openingAsOf : eve, at: t, balanceMinor: input.commonBalanceMinor as Minor }], updatedAt: t }
+        : a));
+    }
+    return this.commit({ ...doc, accounts, preferences: prefs(input.date) });
+  }
+
   /** Quita un punto de partida: la cuenta vuelve a contar desde el anterior. */
   removeCheckpoint(checkpointId: string): boolean {
     const doc = this.snapshot.document;
