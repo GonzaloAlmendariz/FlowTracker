@@ -1212,7 +1212,7 @@ export interface HouseholdMonth {
 // is a real and always one-sided difference. Ties break by position only after the
 // remainders are compared, so the result stays deterministic. The parts always add back
 // to `totalMinor`, which is what keeps the net positions summing to exactly zero.
-const shareOut = (totalMinor: Minor, weights: number[]): Minor[] => {
+export const shareOut = (totalMinor: Minor, weights: number[]): Minor[] => {
   const total = weights.reduce((sum, weight) => sum + weight, 0);
   if (total <= 0 || weights.length === 0) return weights.map(() => 0);
   const sign = totalMinor < 0 ? -1 : 1;

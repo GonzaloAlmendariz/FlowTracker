@@ -809,6 +809,28 @@ export function HouseAportes({ view, members, contributions, unassigned, onRegis
         })}
       </section>
 
+      {/* B, Gonzalo 2026-12-12: la parte de Renzo de la cuota de la cama la
+          pone Renzo en la cuenta común y la casa se la devuelve a quien pagó
+          con su tarjeta. No baja su abono: se saca de la cuenta. */}
+      {view.members.some((row) => row.owedBackMinor > 0 || row.owedBackPendingMinor > 0) && (
+        <section className="house-section" aria-label="La casa devuelve por cuotas">
+          <header className="house-section-head"><h2>La casa devuelve por cuotas</h2></header>
+          <ul className="house-card house-list">
+            {view.members.filter((row) => row.owedBackMinor > 0 || row.owedBackPendingMinor > 0).map((row) => {
+              const member = memberOf(members, row.profileId);
+              const pending = row.owedBackPendingMinor;
+              return (
+                <li key={row.profileId} className="house-row is-static" style={personStyle(member?.tone)}>
+                  <PersonDot member={member} />
+                  <span className="house-row-name">{member?.you ? "A ti" : `A ${member?.name ?? "Integrante"}`}<small>{row.owedBackItems.map((item) => `${item.label} ${m(item.amountMinor)}`).join(" · ")}</small></span>
+                  <span className="house-row-figure"><strong className={pending === 0 ? "is-done" : undefined}>{pending === 0 ? <><CheckIcon /> Devuelto</> : m(pending)}</strong></span>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
+
       {view.members.some((row) => row.dueOn) && (
         <section className="house-section" aria-label="A favor para el próximo abono">
           <header className="house-section-head"><h2>A favor para el próximo abono</h2></header>
