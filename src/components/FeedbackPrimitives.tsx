@@ -1,4 +1,5 @@
 import { lazy, Suspense } from "react";
+import { useSalida } from "../lib/salida";
 import { useMaterial } from "../lib/material";
 
 const ToastVidrio = lazy(() => import("./ToastVidrio"));
@@ -41,16 +42,24 @@ export function ToastNotice(props: ToastNoticeProps) {
      de muestra del laboratorio (className) se queda como está. */
   const material = useMaterial();
   if (material === "motor" && !props.className) return <Suspense fallback={null}><ToastVidrio message={props.message} tone={props.tone} action={props.action} onDismiss={props.onDismiss} /></Suspense>;
-  if (!props.message) return null;
-  return <ToastNoticePlain {...props} />;
+  return <ToastNoticeLeaving {...props} />;
 }
 
-function ToastNoticePlain({ message, onDismiss, action, tone = "success", className = "" }: ToastNoticeProps) {
+/* El aviso subía con `toast-in` y se iba de golpe: al vaciarse el mensaje
+   desaparecía en el mismo cuadro. Ahora se queda un momento con el último
+   mensaje, baja y se apaga, y recién entonces se desmonta (`useSalida`). */
+function ToastNoticeLeaving(props: ToastNoticeProps) {
+  const { shown, leaving } = useSalida(props.message ? props : null, 180);
+  if (!shown) return null;
+  return <ToastNoticePlain {...shown} leaving={leaving} />;
+}
+
+function ToastNoticePlain({ message, onDismiss, action, tone = "success", className = "", leaving = false }: ToastNoticeProps & { leaving?: boolean }) {
   /* «info» es un aviso, no un logro: el ✓ verde de «listo» decía que algo
      había salido bien cuando lo que dice es «Luz vence mañana». */
   const Icon = tone === "error" ? IconClose : tone === "info" ? IconRecurring : IconConfirmed;
   return (
-    <div className={`toast ${tone} ${className}`.trim()} role={tone === "error" ? "alert" : "status"}>
+    <div className={`toast ${tone} ${className}${leaving ? " is-leaving" : ""}`.trim()} role={leaving ? undefined : tone === "error" ? "alert" : "status"} aria-hidden={leaving || undefined} inert={leaving || undefined}>
       <span className="toast-mark"><Icon size={15} aria-hidden={true} /></span>
       <span>{message}</span>
       {action && <button type="button" className="toast-action" onClick={action.onAction}>{action.label}</button>}

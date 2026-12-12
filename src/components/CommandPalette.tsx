@@ -68,7 +68,15 @@ interface Props {
 
 export function CommandPalette({ open, onOpenChange, onNavigate, onAdd, onSearch, onExport, onOpenKit, onUndo, routes, quickContext, onDraft, repeatLast, onPayCards, onShortcuts }: Props) {
   const [search, setSearch] = useState("");
-  const run = (fn: () => void) => { onOpenChange(false); setSearch(""); fn(); };
+  /* La búsqueda se limpia al ABRIR, no al cerrar: al cerrar la paleta baja y
+     se apaga (`data-state="closed"`, 16-microinteracciones), y si se vaciaba
+     en ese momento la lista crecía con todas las opciones mientras se iba. */
+  const [wasOpen, setWasOpen] = useState(open);
+  if (wasOpen !== open) {
+    setWasOpen(open);
+    if (open) setSearch("");
+  }
+  const run = (fn: () => void) => { onOpenChange(false); fn(); };
   /* «taxi 12.50 yape»: si lo escrito trae un monto, la primera opción es
      registrarlo tal cual, con lo reconocido ya puesto. */
   const quick = quickContext && onDraft ? parseQuickLine(search, quickContext) : null;
@@ -84,7 +92,7 @@ export function CommandPalette({ open, onOpenChange, onNavigate, onAdd, onSearch
   return (
     <Command.Dialog
       open={open}
-      onOpenChange={(next) => { if (!next) setSearch(""); onOpenChange(next); }}
+      onOpenChange={onOpenChange}
       label="Paleta de comandos"
       overlayClassName="cmdk-overlay"
       contentClassName="cmdk-content"

@@ -10,6 +10,7 @@ import { AttachmentField } from "./AttachmentField";
 import { FieldError, focusFirstInvalid } from "./FormFeedback";
 import { DateField } from "./DateField";
 import { TimeField } from "./TimeField";
+import { SALIDA_MS, sinMovimiento } from "../lib/salida";
 import { formatMoney, parseMoneyToMinor, simboloDeMoneda } from "../data/money";
 
 interface TransactionDialogProps {
@@ -134,8 +135,8 @@ export interface MovementDraft {
    MISMOS props del último cuadro abierto durante la salida (200 ms), así el
    título y los campos no cambian mientras baja, y ningún efecto se vuelve a
    disparar. En el teléfono, además, se cierra arrastrándola hacia abajo. */
-const SALIDA_MS = 200;
-const sinMovimiento = () => typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+/* `SALIDA_MS` y `sinMovimiento` viven en lib/salida: la misma vara para todas
+   las capas, y «Movimiento» apagado en Ajustes también cuenta. */
 
 export function TransactionDialog(props: TransactionDialogProps) {
   const ultimo = useRef(props);
