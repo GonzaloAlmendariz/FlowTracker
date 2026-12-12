@@ -469,7 +469,7 @@ function RepeatedReading({ ctx }: { ctx: ReadingContext }) {
           note="Cada semana cuenta 7 días desde el inicio del ciclo.">
           <BarDuo unit={ctx.unit} a={weeks.map((week) => (week.byCategory[pair[0].category.id]?.totalMinor ?? 0) / 100)} b={weeks.map((week) => (week.byCategory[pair[1].category.id]?.totalMinor ?? 0) / 100)}
             labels={weeks.map((week) => `S${week.weekIndex + 1}`)} aLabel={pair[0].category.name} bLabel={pair[1].category.name}
-            aColor="var(--color-data-outflow)" bColor="var(--color-data-other)" aClass="lg-weekly-expense" bClass="lg-fixed" />
+            aColor="var(--color-data-outflow)" bColor="var(--color-data-leisure)" aClass="lg-weekly-expense" bClass="lg-fixed" />
         </ChartPanel>
       )}
     </>
@@ -498,7 +498,7 @@ function PurchaseReadings({ ctx }: { ctx: ReadingContext }) {
     <>
       <ChartPanel title="Compras y días con gasto" conclusion={last ? `En ${cycleName(last.month)} hiciste ${last.purchaseCount} ${last.purchaseCount === 1 ? "compra" : "compras"} en ${last.activeDays} ${last.activeDays === 1 ? "día" : "días"}.` : "Aún no hay compras registradas."}>
         <BarDuo a={rows.map((r) => obs(r, r.purchaseCount))} b={rows.map((r) => obs(r, r.activeDays))} labels={labels} aLabel="Compras" bLabel="Días con gasto" unit=""
-          aColor="var(--color-data-outflow)" bColor="var(--color-data-other)" aClass="lg-weekly-expense" bClass="lg-fixed" />
+          aColor="var(--color-data-outflow)" bColor="var(--color-data-leisure)" aClass="lg-weekly-expense" bClass="lg-fixed" />
       </ChartPanel>
       <ChartPanel title="Compra mediana y promedio" conclusion={last ? (last.purchaseCount === 1 ? `En ${cycleName(last.month)} hubo una sola compra, de ${m(last.medianPurchaseMinor)}.` : `En ${cycleName(last.month)} la compra típica fue de ${m(last.medianPurchaseMinor)}; el promedio, ${m(last.averagePurchaseMinor)}.`) : "Aún no hay compras registradas."}
         note="La mediana deja la mitad de las compras por debajo y la mitad por encima; el promedio sube con las compras grandes.">
@@ -720,7 +720,7 @@ export function AccountReadings({ ctx }: { ctx: ReadingContext }) {
         </ChartPanel>
         <ChartPanel title="Días bajo el saldo inicial" conclusion={lastLow ? `En ${cycleName(lastLow.month)} pasaste ${lastLow.daysBelowOpening} ${lastLow.daysBelowOpening === 1 ? "día" : "días"} por debajo de tu saldo inicial${lastLow.negativeDays ? `, ${lastLow.negativeDays} en negativo` : ""}.` : "Aún no hay ciclos con cuentas."}>
           <BarDuo a={low.map((p) => obs(p, p.daysBelowOpening))} b={low.map((p) => obs(p, p.negativeDays))} labels={labels} aLabel="Bajo el inicial" bLabel="En negativo" unit=""
-            aColor="var(--color-data-other)" bColor="var(--color-data-outflow)" aClass="lg-fixed" bClass="lg-weekly-expense" />
+            aColor="var(--color-data-leisure)" bColor="var(--color-data-outflow)" aClass="lg-fixed" bClass="lg-weekly-expense" />
         </ChartPanel>
       </Group>
     </div>

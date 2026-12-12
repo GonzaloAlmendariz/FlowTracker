@@ -210,7 +210,7 @@ function EmptyChart({ message, title = "Sin datos en este periodo." }: { message
    el libro real de Gonzalo, «Saldo mínimo» dibujaba doce meses de S/ 0.00:
    once anteriores a que existiera ninguna cuenta y uno cuyo mínimo salía de
    los días previos al ancla. Un hueco se lee como hueco. */
-function AreaChartFull({ values, labels, color = "var(--color-accent-primary)", label = "Serie", unit = "S/", curve = "smooth", description }: { values: Array<number | null>; labels?: string[]; color?: string; label?: string; unit?: string; curve?: "smooth" | "step"; description?: string }) {
+function AreaChartFull({ values, labels, color = "var(--color-data-inicio)", label = "Serie", unit = "S/", curve = "smooth", description }: { values: Array<number | null>; labels?: string[]; color?: string; label?: string; unit?: string; curve?: "smooth" | "step"; description?: string }) {
   const data = values.map((v, i) => ({ x: labels?.[i] ?? String(i + 1), value: v }));
   const numeric = values.filter((v): v is number => v != null);
   const gid = `ag-${useId().replaceAll(":", "")}`;
@@ -297,7 +297,7 @@ function CompactSeries({ labels, series, unit, stacked = false, caption }: { lab
 }
 const observedCount = (...lists: Array<Array<number | null>>) => (lists[0] ?? []).filter((_, index) => lists.some((list) => list[index] != null)).length;
 
-export function BarChart({ values, labels, highlight, color = "var(--color-accent-primary)", label = "Barras", unit = "S/", emptyMessage }: { values: Array<number | null>; labels?: string[]; highlight?: number; color?: string; label?: string; unit?: string; emptyMessage?: string }) {
+export function BarChart({ values, labels, highlight, color = "var(--color-data-inicio)", label = "Barras", unit = "S/", emptyMessage }: { values: Array<number | null>; labels?: string[]; highlight?: number; color?: string; label?: string; unit?: string; emptyMessage?: string }) {
   const data = values.map((v, i) => ({ x: labels?.[i] ?? String(i + 1), value: v }));
   const numeric = values.filter((v): v is number => v != null);
   const axis = financialAxis(numeric);
@@ -387,7 +387,7 @@ export function BarDuo({ a, b, labels, aLabel = "Usado", bLabel = "Presupuesto",
 }
 
 // ——— Stacked bars (parts of one total, e.g. fixed + flexible expense) ———
-export function StackedBarDuo({ a, b, labels, aLabel = "Fijo", bLabel = "Variable", unit = "S/", aColor = "var(--color-data-other)", bColor = "var(--color-data-inicio)", aClass = "lg-fixed", bClass = "lg-flexible" }: { a: number[]; b: number[]; labels?: string[]; aLabel?: string; bLabel?: string; unit?: string; aColor?: string; bColor?: string; aClass?: string; bClass?: string }) {
+export function StackedBarDuo({ a, b, labels, aLabel = "Fijo", bLabel = "Variable", unit = "S/", aColor = "var(--color-data-leisure)", bColor = "var(--color-data-inicio)", aClass = "lg-fixed", bClass = "lg-flexible" }: { a: number[]; b: number[]; labels?: string[]; aLabel?: string; bLabel?: string; unit?: string; aColor?: string; bColor?: string; aClass?: string; bClass?: string }) {
   const data = a.map((value, index) => ({ x: labels?.[index] ?? String(index + 1), [aLabel]: value, [bLabel]: b[index] ?? 0 }));
   const [aVisible, setAVisible] = useState(true);
   const [bVisible, setBVisible] = useState(true);
@@ -675,7 +675,7 @@ function CoverageHistoryChartFull({ values, labels }: { values: Array<number | n
           <XAxis dataKey="x" tickFormatter={axisLabel} tick={AXIS} tickLine={false} axisLine={{ stroke: GRID }} interval="preserveStartEnd" minTickGap={14} />
           <YAxis tick={AXIS} tickLine={false} axisLine={false} width={CHART_GEOMETRY.axisWidth} domain={[0, "auto"]} allowDecimals tickFormatter={(value) => Number(value).toLocaleString("es-PE", { maximumFractionDigits: 1 })} />
           <Tooltip content={<ChartTip unit="" suffix=" meses" />} cursor={{ stroke: GRID }} />
-          <Line type="linear" dataKey="value" name="Meses de cobertura" stroke="var(--color-accent-olive)" strokeWidth={CHART_GEOMETRY.seriesStroke} dot={{ r: 4, fill: "var(--color-accent-olive)", stroke: "var(--color-surface-paper)", strokeWidth: 2 }} connectNulls={false} activeDot={{ r: CHART_GEOMETRY.activeDotRadius }} isAnimationActive={animate} animationBegin={CHART_GEOMETRY.animationBeginMs} animationDuration={CHART_GEOMETRY.animationMs} />
+          <Line type="linear" dataKey="value" name="Meses de cobertura" stroke="var(--color-data-inicio)" strokeWidth={CHART_GEOMETRY.seriesStroke} dot={{ r: 4, fill: "var(--color-data-inicio)", stroke: "var(--color-surface-paper)", strokeWidth: 2 }} connectNulls={false} activeDot={{ r: CHART_GEOMETRY.activeDotRadius }} isAnimationActive={animate} animationBegin={CHART_GEOMETRY.animationBeginMs} animationDuration={CHART_GEOMETRY.animationMs} />
         </RLineChart>
       </ResponsiveContainer>
       <SrTable caption="Cobertura histórica" cols={["Mes", "Meses de cobertura"]} rows={data.map((row) => [row.x, row.value == null ? "Sin base" : `${fmtValue(row.value)} meses`])} />
@@ -695,8 +695,8 @@ export function KnownCashForecastChart({ values, labels, unit = "S/" }: { values
       <ResponsiveContainer width="100%" height={CHART_GEOMETRY.height}>
         <RAreaChart data={data} margin={CHART_GEOMETRY.margin} accessibilityLayer>
           <defs><linearGradient id={gid} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" style={{ stopColor: "var(--color-accent-olive)", stopOpacity: 0.24 }} />
-            <stop offset="100%" style={{ stopColor: "var(--color-accent-olive)", stopOpacity: 0.02 }} />
+            <stop offset="0%" style={{ stopColor: "var(--color-data-inicio)", stopOpacity: 0.24 }} />
+            <stop offset="100%" style={{ stopColor: "var(--color-data-inicio)", stopOpacity: 0.02 }} />
           </linearGradient></defs>
           <CartesianGrid vertical={false} stroke={GRID} />
           {/* Unas cinco fechas, sean cuantos sean los puntos: con «cada 4» fijo, la
@@ -706,7 +706,7 @@ export function KnownCashForecastChart({ values, labels, unit = "S/" }: { values
           <YAxis tick={AXIS} tickLine={false} axisLine={false} width={CHART_GEOMETRY.axisWidth} domain={axis.domain} ticks={axis.ticks} allowDataOverflow allowDecimals={false} tickFormatter={(value) => fmtAxis(Number(value))} />
           <ReferenceLine y={0} stroke="var(--color-data-outflow)" strokeDasharray={REFERENCE_DASH} />
           <Tooltip content={<ChartTip unit={unit} />} cursor={{ stroke: GRID }} />
-          <Area type="stepAfter" dataKey="value" name="Saldo proyectado" stroke="var(--color-accent-olive)" strokeWidth={CHART_GEOMETRY.seriesStroke} fill={`url(#${gid})`} dot={false} activeDot={{ r: CHART_GEOMETRY.activeDotRadius }} isAnimationActive={animate} animationBegin={CHART_GEOMETRY.animationBeginMs} animationDuration={CHART_GEOMETRY.animationMs} />
+          <Area type="stepAfter" dataKey="value" name="Saldo proyectado" stroke="var(--color-data-inicio)" strokeWidth={CHART_GEOMETRY.seriesStroke} fill={`url(#${gid})`} dot={false} activeDot={{ r: CHART_GEOMETRY.activeDotRadius }} isAnimationActive={animate} animationBegin={CHART_GEOMETRY.animationBeginMs} animationDuration={CHART_GEOMETRY.animationMs} />
         </RAreaChart>
       </ResponsiveContainer>
       <SrTable caption="Saldo proyectado" cols={["Fecha", "Saldo proyectado"]} rows={data.map((row) => [row.x, `${unit} ${fmtValue(row.value)}`])} />
@@ -733,7 +733,7 @@ export function DebtUtilizationChart({ values, labels, debtLabels, limitLabels }
           <ReferenceLine x={100} stroke="var(--color-data-outflow)" strokeDasharray={REFERENCE_DASH} />
           <Tooltip content={<ChartTip unit="" suffix="%" />} cursor={{ fill: "color-mix(in srgb, var(--color-ink-primary) 5%, transparent)" }} />
           <Bar maxBarSize={BAR_MAX} dataKey="value" name="Línea ocupada" radius={[0, 4, 4, 0]} isAnimationActive={animate} animationBegin={CHART_GEOMETRY.animationBeginMs} animationDuration={CHART_GEOMETRY.animationMs}>
-            {data.map((row) => <Cell key={row.x} fill={row.value > 100 ? "var(--color-data-outflow)" : "var(--color-data-other)"} />)}
+            {data.map((row) => <Cell key={row.x} fill={row.value > 100 ? "var(--color-data-outflow)" : "var(--color-data-income)"} />)}
             {/* La cifra en la punta de cada barra (skill dataviz: barras →
                 valor en el extremo): antes sólo el titular decía el 14 %. */}
             <LabelList dataKey="value" position="right" offset={8} formatter={(value: unknown) => `${Math.round(Number(value))}%`} style={{ fill: "var(--color-ink-primary)", fontFamily: "var(--font-data)", fontSize: "var(--text-foot)", fontWeight: 600 }} />
@@ -836,7 +836,7 @@ function CommitmentBurdenChartFull({ values, labels, fixedLabels, incomeLabels }
           <XAxis dataKey="x" tickFormatter={axisLabel} tick={AXIS} tickLine={false} axisLine={{ stroke: GRID }} interval="preserveStartEnd" minTickGap={14} />
           <YAxis tick={AXIS} tickLine={false} axisLine={false} width={CHART_GEOMETRY.axisWidth} domain={[0, upper]} ticks={Array.from({ length: upper / 25 + 1 }, (_, index) => index * 25)} tickFormatter={(value) => `${value}%`} />
           <Tooltip content={<ChartTip unit="" suffix="%" />} cursor={{ stroke: GRID }} />
-          <Line type="linear" dataKey="value" name="Compromisos / ingresos" stroke="var(--color-accent-olive)" strokeWidth={CHART_GEOMETRY.seriesStroke} dot={{ r: 4, fill: "var(--color-accent-olive)", stroke: "var(--color-surface-paper)", strokeWidth: 2 }} connectNulls={false} activeDot={{ r: CHART_GEOMETRY.activeDotRadius }} isAnimationActive={animate} animationBegin={CHART_GEOMETRY.animationBeginMs} animationDuration={CHART_GEOMETRY.animationMs} />
+          <Line type="linear" dataKey="value" name="Compromisos / ingresos" stroke="var(--color-data-inicio)" strokeWidth={CHART_GEOMETRY.seriesStroke} dot={{ r: 4, fill: "var(--color-data-inicio)", stroke: "var(--color-surface-paper)", strokeWidth: 2 }} connectNulls={false} activeDot={{ r: CHART_GEOMETRY.activeDotRadius }} isAnimationActive={animate} animationBegin={CHART_GEOMETRY.animationBeginMs} animationDuration={CHART_GEOMETRY.animationMs} />
         </RLineChart>
       </ResponsiveContainer>
       <SrTable caption="Peso mensual de compromisos fijos" cols={["Mes", "Gasto fijo", "Ingreso", "Peso"]} rows={data.map((row, index) => [row.x, fixedLabels?.[index] ?? "—", incomeLabels?.[index] ?? "—", row.value == null ? "Sin base" : `${fmtValue(row.value)}%`])} />
@@ -890,7 +890,7 @@ function MarginRateChartFull({ values, labels }: { values: Array<number | null>;
           <YAxis tick={AXIS} tickLine={false} axisLine={false} width={CHART_GEOMETRY.axisWidth} domain={[lower, upper]} ticks={ticks} tickFormatter={(value) => `${fmtAxis(Number(value))}%`} />
           <ReferenceLine y={0} stroke="var(--color-data-outflow)" strokeDasharray={REFERENCE_DASH} />
           <Tooltip content={<ChartTip unit="" suffix="%" />} cursor={{ stroke: GRID }} />
-          <Line type="linear" dataKey="value" name="Ingreso que quedó" stroke="var(--color-accent-olive)" strokeWidth={CHART_GEOMETRY.seriesStroke} dot={{ r: 4, fill: "var(--color-accent-olive)", stroke: "var(--color-surface-paper)", strokeWidth: 2 }} connectNulls={false} activeDot={{ r: CHART_GEOMETRY.activeDotRadius }} isAnimationActive={animate} animationBegin={CHART_GEOMETRY.animationBeginMs} animationDuration={CHART_GEOMETRY.animationMs} />
+          <Line type="linear" dataKey="value" name="Ingreso que quedó" stroke="var(--color-data-inicio)" strokeWidth={CHART_GEOMETRY.seriesStroke} dot={{ r: 4, fill: "var(--color-data-inicio)", stroke: "var(--color-surface-paper)", strokeWidth: 2 }} connectNulls={false} activeDot={{ r: CHART_GEOMETRY.activeDotRadius }} isAnimationActive={animate} animationBegin={CHART_GEOMETRY.animationBeginMs} animationDuration={CHART_GEOMETRY.animationMs} />
         </RLineChart>
       </ResponsiveContainer>
       <SrTable caption="Porción mensual de ingreso disponible" cols={["Mes", "Ingreso que quedó"]} rows={data.map((row) => [row.x, row.value == null ? "Sin base" : `${fmtValue(row.value)}%`])} />
@@ -1086,7 +1086,7 @@ export function TopPurchasesChart({ items, threshold, unit = "S/", texts }: { it
 /** Con 1–2 puntos, lista; desde el tercero, el área (2026-09-26). */
 export function AreaChart(props: Parameters<typeof AreaChartFull>[0]) {
   if (observedCount(props.values) > 0 && observedCount(props.values) <= FEW_POINTS)
-    return <CompactSeries labels={props.values.map((_, i) => props.labels?.[i] ?? String(i + 1))} series={[{ label: props.label ?? "Serie", color: props.color ?? "var(--color-accent-primary)", values: props.values }]} unit={props.unit ?? "S/"} caption={props.description ?? props.label ?? "Serie"} />;
+    return <CompactSeries labels={props.values.map((_, i) => props.labels?.[i] ?? String(i + 1))} series={[{ label: props.label ?? "Serie", color: props.color ?? "var(--color-data-inicio)", values: props.values }]} unit={props.unit ?? "S/"} caption={props.description ?? props.label ?? "Serie"} />;
   return <AreaChartFull {...props} />;
 }
 

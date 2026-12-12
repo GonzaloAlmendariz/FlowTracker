@@ -271,7 +271,8 @@ export function PlanUpcoming({ rows, currency, startDay, assignedMinor }: { rows
   const selected = rows.find((row) => row.cycle === open);
   const W = Math.max(280, boxWidth - 6), H = W > 520 ? 240 : 190, L = 32;
   const salary = Math.max(...rows.map((row) => row.salaryMinor));
-  const top = Math.ceil((salary * 1.08) / 100000) * 100000;
+  // El techo cubre también lo comprometido cuando pasa el sueldo (si no, la barra se cortaba arriba).
+  const top = Math.ceil((Math.max(salary * 1.08, ...rows.map((row) => row.houseMinor + row.fixedMinor)) * 1.02) / 100000) * 100000;
   const y = (minor: number) => H - (minor / top) * H;
   const slot = (W - L) / rows.length;
   const bw = Math.min(56, slot * 0.58);
@@ -295,14 +296,17 @@ export function PlanUpcoming({ rows, currency, startDay, assignedMinor }: { rows
         <div ref={measure} className="personal-chart-box">
         <svg viewBox={`-2 -10 ${W + 6} ${H + 32}`} width={W + 6} height={H + 32} className="personal-chart plan-upcoming-chart" role="img"
           aria-label={rows.map((row) => `${monthName(row.cycle, startDay, "long")}: queda ${m(free(row))}`).join(". ")}>
+          <defs>
+            <pattern id="plan-falta-rayas" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+              <rect width="6" height="6" className="plan-falta-fondo" /><rect width="3" height="6" className="plan-falta-raya" />
+            </pattern>
+          </defs>
           {ticks.map((value) => (
             <g key={value}>
               <line x1={L} x2={W} y1={y(value)} y2={y(value)} className={value === 0 ? "personal-chart-base" : "personal-chart-grid"} />
               <text x={L - 6} y={y(value) + 3} textAnchor="end" className="personal-chart-axis">{value === 0 ? "0" : `${value / 100000}k`}</text>
             </g>
           ))}
-          <line x1={L} x2={W} y1={y(salary)} y2={y(salary)} className="plan-upcoming-salary" />
-          <text x={W} y={y(salary) - 5} textAnchor="end" className="plan-upcoming-salary-label">Sueldo {Math.round(salary / 100).toLocaleString("es-PE")}</text>
           {rows.map((row, index) => {
             const bx = L + index * slot + (slot - bw) / 2;
             let acc = 0;
@@ -317,6 +321,7 @@ export function PlanUpcoming({ rows, currency, startDay, assignedMinor }: { rows
                   acc += segment.value;
                   return <rect key={segmentIndex} x={bx} y={y0} width={bw} height={Math.max(0, height - 1.5)} rx={4} fill={segment.color} />;
                 })}
+                {q < 0 && <rect x={bx} y={y(row.salaryMinor - q)} width={bw} height={Math.max(0, y(row.salaryMinor) - y(row.salaryMinor - q))} rx={4} className="plan-falta-svg" />}
                 {/* Con barras angostas (teléfono) la cifra no cabe: la dice la tabla de abajo. */}
                 {bw >= 40 && <text x={bx + bw / 2} y={q > 0 ? y(row.salaryMinor - q / 2) + 4 : y(row.houseMinor + row.fixedMinor) - 6} textAnchor="middle" className={`plan-upcoming-value ${q === lowest ? "is-low" : ""} ${q <= 0 ? "is-neg" : ""}`.trim()}>
                   {Math.round(q / 100).toLocaleString("es-PE")}
@@ -325,13 +330,17 @@ export function PlanUpcoming({ rows, currency, startDay, assignedMinor }: { rows
               </g>
             );
           })}
+          {/* El sueldo va encima de las barras: si lo comprometido lo pasa, la raya y su cifra siguen a la vista. */}
+          <line x1={L} x2={W} y1={y(salary)} y2={y(salary)} className="plan-upcoming-salary" />
+          <text x={W} y={y(salary) - 5} textAnchor="end" className="plan-upcoming-salary-label plan-halo">Sueldo {Math.round(salary / 100).toLocaleString("es-PE")}</text>
         </svg>
         </div>
         <span className="house-legend">
           {hasHouse && <span><i style={{ background: "var(--color-data-housing)" }} />Casa</span>}
           {rows.some((row) => row.cuotasMinor > 0) && <span><i style={{ background: HOUSE_CUOTAS }} />Casa · cuotas</span>}
           {rows.some((row) => row.fixedMinor > 0) && <span><i style={{ background: "var(--color-data-leisure)" }} />Fijos</span>}
-          <span><i style={{ background: "var(--color-data-income)" }} />Queda</span>
+          {rows.some((row) => free(row) > 0) && <span><i style={{ background: "var(--color-data-income)" }} />Queda</span>}
+          {rows.some((row) => free(row) < 0) && <span><i className="plan-falta-chip" />Falta</span>}
         </span>
       </section>
 
@@ -351,14 +360,17 @@ export function PlanUpcoming({ rows, currency, startDay, assignedMinor }: { rows
                 <b>{monthName(row.cycle, startDay)}</b>
                 {hasHouse && <span className="plan-month-num">{Math.round(row.houseMinor / 100).toLocaleString("es-PE")}</span>}
                 <span className="plan-month-num">{Math.round(row.fixedMinor / 100).toLocaleString("es-PE")}</span>
-                <strong className={q === lowest ? "is-low" : q < 0 ? "is-neg" : undefined}>{Math.round(q / 100).toLocaleString("es-PE")}</strong>
+                <strong className={`${q === lowest ? "is-low" : ""} ${q < 0 ? "is-neg" : ""}`.trim() || undefined}>{Math.round(q / 100).toLocaleString("es-PE")}</strong>
                 <span className="plan-month-chev" aria-hidden="true">›</span>
                 {/* Los mismos colores que el gráfico: de un vistazo, qué parte del sueldo se va. */}
+                {/* Si lo comprometido pasa el sueldo, la barra mide lo comprometido y
+                    lo que pasa del sueldo se raya en óxido: «Falta». */}
                 <span className="plan-month-bar" aria-hidden="true">
-                  <i style={{ width: `${pct(row.houseMinor - row.cuotasMinor, row.salaryMinor)}%`, background: "var(--color-data-housing)" }} />
-                  {row.cuotasMinor > 0 && <i style={{ width: `${pct(row.cuotasMinor, row.salaryMinor)}%`, background: HOUSE_CUOTAS }} />}
-                  <i style={{ width: `${pct(row.fixedMinor, row.salaryMinor)}%`, background: "var(--color-data-leisure)" }} />
-                  <i style={{ width: `${pct(Math.max(0, q), row.salaryMinor)}%`, background: "var(--color-data-income)" }} />
+                  <i style={{ width: `${pct(row.houseMinor - row.cuotasMinor, Math.max(row.salaryMinor, row.salaryMinor - q))}%`, background: "var(--color-data-housing)" }} />
+                  {row.cuotasMinor > 0 && <i style={{ width: `${pct(row.cuotasMinor, Math.max(row.salaryMinor, row.salaryMinor - q))}%`, background: HOUSE_CUOTAS }} />}
+                  <i style={{ width: `${pct(row.fixedMinor, Math.max(row.salaryMinor, row.salaryMinor - q))}%`, background: "var(--color-data-leisure)" }} />
+                  {q > 0 && <i style={{ width: `${pct(q, row.salaryMinor)}%`, background: "var(--color-data-income)" }} />}
+                  {q < 0 && <b className="plan-falta" style={{ left: `${pct(row.salaryMinor, row.salaryMinor - q)}%`, width: `${pct(-q, row.salaryMinor - q)}%` }} />}
                 </span>
               </button>
             </li>
