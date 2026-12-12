@@ -32,7 +32,7 @@ export const RUTAS = [
   "movimientos/todos", "movimientos/gastos", "movimientos/ingresos",
   "plan/presupuesto", "plan/proximos", "plan/fijos", "plan/metas",
   "deudas/tarjetas", "deudas/cuotas", "deudas/prestamos",
-  "cuentas/resumen", "cuentas/medios", "categorias", "analisis/gastos", "analisis/flujo", "analisis/patrimonio",
+  "cuentas/resumen", "cuentas/medios", "categorias", "analisis/gastos", "analisis/flujo", "analisis/patrimonio", "analisis/informe",
   "settings/cuenta", "settings/moneda", "settings/apariencia", "settings/perfiles", "settings/datos-respaldo"
 ];
 const VARIANTES = {

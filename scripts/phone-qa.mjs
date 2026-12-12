@@ -64,7 +64,7 @@ const ROUTES = ["#inicio/resumen",
   "#cuentas/resumen", "#cuentas/medios",
   "#casa/resumen", "#casa/plan", "#casa/reparto", "#casa/aportes", "#casa/acuerdos",
   "#analisis/gastos", "#analisis/ingresos", "#analisis/flujo", "#analisis/presupuesto",
-  "#analisis/patrimonio", "#analisis/deudas", "#analisis/metas", "#analisis/fechas",
+  "#analisis/patrimonio", "#analisis/deudas", "#analisis/metas", "#analisis/fechas", "#analisis/informe",
   "#settings/cuenta", "#settings/apariencia", "#settings/perfiles", "#settings/datos-respaldo"];
 
 const browser = await chromium.launch({ headless: true });

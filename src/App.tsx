@@ -75,6 +75,7 @@ import { DeviceNotices } from "./components/DeviceNotices";
 import { LockGate } from "./components/PasskeyLock";
 import { markBackup } from "./lib/deviceSafety";
 import { PorResolver } from "./components/PorResolver";
+import { MonthReport } from "./components/MonthReport";
 import { LecturasLink } from "./components/LecturasLink";
 import { useGlobalShortcuts, ShortcutsHelp } from "./components/Shortcuts";
 import type { MovementDraft } from "./components/TransactionDialog";
@@ -1188,6 +1189,7 @@ export default function App() {
                 {subTab === "patrimonio" && <AccountReadings ctx={readingCtx} />}
                 {subTab === "deudas" && <DebtReadings ctx={readingCtx} />}
                 {subTab === "metas" && <GoalReadings ctx={readingCtx} />}
+                {subTab === "informe" && <MonthReport ctx={readingCtx} />}
                 {subTab === "fechas" && <CalendarReadings ctx={readingCtx} extraEvents={readingCtx.cur === "PEN" ? (isSharedProfile ? householdCashEvents : personalOutlookEvents) : []} />}
               </div>
             )}
