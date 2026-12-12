@@ -38,6 +38,9 @@ const dec = (v: string) => (v === VACIO ? "" : v);
 export default function SelectVidrio({ value, emit, options, groups, ariaLabel, placeholder, invalid, describedBy, triggerRef }: SelectVidrioProps) {
   const popup = useGlassPopup({ matchWidth: true });
   let index = 0;
+  // El ícono de la opción elegida va delante en el botón, como en el de Radix:
+  // SelectValue de UI SDK sólo repite el texto.
+  const chosen = (options ?? groups?.flatMap((g) => g.options) ?? []).find((o) => o.value === value);
   const item = (opt: SelectOption) => (
     <SelectItem key={opt.value} value={enc(opt.value)} className="select-option" style={{ "--glass-i": index++ } as CSSProperties}>
       {opt.emoji && <span className="select-emoji" aria-hidden="true">{opt.emoji}</span>}
@@ -49,7 +52,7 @@ export default function SelectVidrio({ value, emit, options, groups, ariaLabel, 
     <Select value={value === "" && !(options ?? groups?.flatMap((g) => g.options) ?? []).some((o) => o.value === "") ? null : enc(value)} onValueChange={(next: unknown) => { if (typeof next === "string") emit(dec(next)); }} placeholder={placeholder ?? "Elegir…"}>
       <SelectTrigger ref={triggerRef} data-glass-host="" className="select-button select-vidrio" aria-label={ariaLabel} aria-invalid={invalid || undefined} aria-describedby={describedBy}>
         <GlassPopupAnchor popup={popup} />
-        <span className="select-value"><SelectValue /></span>
+        <span className="select-value">{chosen?.emoji && <span className="select-emoji" aria-hidden="true">{chosen.emoji}</span>}<SelectValue /></span>
         <IconDisclosure size={16} aria-hidden="true" />
       </SelectTrigger>
       <SelectContent data-glass-popup="" data-glass-skip="" sideOffset={10} className="select-list select-list-vidrio">
