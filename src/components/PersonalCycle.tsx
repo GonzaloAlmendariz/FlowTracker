@@ -44,7 +44,7 @@ export function PersonalCycleTop({ view, groups = [], onRepartir }: { view: Pers
         <span className="house-eyebrow">Disponible hasta el {dayMonthLabel(view.untilDate)}</span>
         <div className="personal-available-figure">
           <strong><RollingMoney text={m(view.availableMinor)} /></strong>
-          <span className="house-chip">{m(view.availablePerDayMinor)} por día</span>
+          <span className="personal-per-day">{m(view.availablePerDayMinor)} por día</span>
         </div>
         {total > 0 && (
           <>

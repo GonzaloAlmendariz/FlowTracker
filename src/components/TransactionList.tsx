@@ -94,9 +94,21 @@ export function TransactionList({ transactions, categories, emptyAction, emptyLa
       </div>
     );
   }
+  /* Por día, con su subtotal (Apple Card, Monarch; investigación de
+     referentes y de distribución): en la lista —no en la tabla de
+     escritorio, que ya tiene la columna Fecha— cada día abre con su
+     encabezado y la fila deja de repetir la fecha. Sólo si la lista viene
+     ordenada por fecha y en una sola moneda; si no, queda como estaba. */
+  const ordenada = transactions.every((tx, i) => i === 0 || transactions[i - 1].date >= tx.date);
+  const unaMoneda = new Set(transactions.map((tx) => tx.currency)).size === 1;
+  const porDia = showDate && !table && ordenada && transactions.length > 3;
+  const netoDelDia = (date: string) => transactions.filter((tx) => tx.date === date)
+    .reduce((sum, tx) => sum + (tx.type === "income" || tx.refund ? 1 : tx.type === "expense" ? -1 : 0) * Math.round(tx.amount * 100), 0);
   return (
-    <div className={`transaction-list ${table ? "is-table" : ""}`.trim()}>
-      {transactions.map((transaction) => {
+    <div className={`transaction-list ${table ? "is-table" : ""} ${porDia ? "is-by-day" : ""}`.replace(/\s+/g, " ").trim()}>
+      {transactions.map((transaction, index) => {
+        const abreDia = porDia && (index === 0 || transactions[index - 1].date !== transaction.date);
+        const neto = abreDia && unaMoneda ? netoDelDia(transaction.date) : 0;
         // A household leg has no category of THIS book — its kind lives in the house's
         // categories, and the fallback would have pinned somebody else's name and
         // colour on it.
@@ -137,7 +149,14 @@ export function TransactionList({ transactions, categories, emptyAction, emptyLa
         const paymentPrefix = transaction.paymentMethod === "credit" ? "Crédito · " : transaction.type === "income" ? "→ " : "";
         const distinctMedium = transaction.mediumLabel && transaction.mediumLabel !== transaction.paymentLabel ? transaction.mediumLabel : undefined;
         return (
-          <div className="transaction-group" key={transaction.id}>
+          <Fragment key={transaction.id}>
+          {abreDia && (
+            <div className="tx-day-head" role="presentation">
+              <span>{withDate(dateLabel, transaction.date)}</span>
+              {unaMoneda && neto !== 0 && <span className="tx-day-total">{neto > 0 ? "+" : "−"}{formatMoney(Math.abs(neto), transaction.currency)}</span>}
+            </div>
+          )}
+          <div className="transaction-group">
             <article id={`tx-${transaction.id}`} className={`transaction-row ${actionable ? "actionable" : ""} ${selecting ? "selectable" : ""} ${selected ? "is-selected" : ""} ${table && activeId === transaction.id ? "is-active" : ""} ${table && onActivate ? "is-openable" : ""}`.replace(/\s+/g, " ").trim()} style={{ ["--row-hue" as string]: category?.color } as CSSProperties}
               aria-current={table && activeId === transaction.id ? "true" : undefined}
               onClick={selecting
@@ -227,6 +246,7 @@ export function TransactionList({ transactions, categories, emptyAction, emptyLa
               />
             )}
           </div>
+          </Fragment>
         );
       })}
       <DetailSheet open={Boolean(viewing)} title={viewing?.description ?? ""} onClose={() => setViewingId(null)}>

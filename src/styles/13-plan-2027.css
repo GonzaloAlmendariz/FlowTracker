@@ -594,3 +594,64 @@ html { background-color: var(--color-surface-canvas); }
 .quick-category-grid button { min-height: 62px; padding: 6px 2px; gap: 2px; font-size: 12px; }
 .quick-category-grid .category-icon { width: 26px; height: 26px; font-size: 20px; line-height: 1; }
 .quick-category-grid button > span:last-child { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-inline: 2px; }
+
+/* Pasada vista por vista (2026-12-12). Lo de aquí vale para todos los
+   materiales. */
+/* iPad vertical: una regla vieja (01-base, ≤1120 px) partía Análisis en dos
+   columnas de 270 px aunque adentro hubiera UNA lectura. */
+#analysis-panel.analysis-stack { grid-template-columns: minmax(0, 1fr); flex: 1 1 auto; align-self: stretch; }
+/* Plan › Próximos sin casa: la tabla pierde la columna de ceros. */
+.plan-month-table.no-house { --plan-month-cols: minmax(40px, 1fr) minmax(0, 1fr) minmax(0, 1.2fr) 14px; }
+/* El informe del mes usaba 500 px de una pantalla de 1 440. */
+@media (min-width: 1180px) { .month-report { max-width: 920px; } }
+/* «Mover dinero» deja de ser una barra a todo el ancho. */
+.money-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); justify-content: flex-end; }
+.money-actions > .pill-button { flex: 0 0 auto; width: auto; }
+.worth-switch { align-self: flex-start; margin-bottom: calc(-1 * var(--space-1)); }
+/* Inicio en escritorio: lo disponible y el gráfico del ciclo comparten la
+   primera fila a la misma altura; «Por confirmar» va debajo a todo el ancho,
+   una fecha por renglón. Antes el gráfico dejaba media columna vacía a la
+   derecha mientras la bandeja bajaba sola por la izquierda. */
+@media (min-width: 1180px) {
+  .home-summary.is-single > .home-summary-body { align-items: stretch; }
+  .home-summary.is-single .personal-projection { grid-row: 1; }
+  .home-summary.is-single .por-resolver { grid-column: 1 / -1; grid-row: 2; }
+  .home-summary.is-single .por-resolver .dues-list li { grid-template-columns: minmax(0, 1fr) auto; }
+  .home-summary.is-single .por-resolver .dues-list li > .due-post { grid-column: 2; grid-row: 1 / span 2; margin-top: 0; }
+  .home-summary.is-single .personal-available { justify-content: flex-start; }
+  .home-summary.is-single .personal-available > :last-child { margin-top: auto; }
+}
+/* El inspector de Movimientos se pegaba 16 px por debajo de la lista: su
+   contenedor de desplazamiento ya empieza en la línea de los paneles. */
+@media (min-width: 1180px) { .movement-aside { top: 0; } }
+/* Plan › Próximos: la tabla de meses quedaba en media columna con la otra
+   mitad vacía; ocupa el ancho del gráfico de arriba. */
+.personal-plan > .plan-month-table { grid-column: 1 / -1; }
+/* iPad: los botones de editar y borrar de cada fila se montaban encima del
+   monto («−S/ 420.0(»). Fuera de la tabla, en pantallas táctiles, la fila
+   hace lo mismo que en el teléfono: el botón de editar se estira sobre la
+   fila entera (mismo DOM, mismo nombre accesible) y borrar vive en el
+   diálogo de edición. Una fila sin editar conserva su borrar a la vista. */
+@media (hover: none) and (min-width: 761px) {
+  .transaction-list:not(.is-table) .transaction-row.actionable { position: relative; }
+  .transaction-list:not(.is-table) .transaction-row.actionable:has(> .transaction-actions > .row-action:not(.danger)) { grid-template-columns: var(--space-9) var(--space-8) minmax(0, 1fr) auto; }
+  .transaction-list:not(.is-table) .transaction-actions:has(> .row-action:not(.danger)) { display: contents; }
+  .transaction-list:not(.is-table) .transaction-actions:has(> .row-action:not(.danger)) > .row-action.danger { display: none; }
+  .transaction-list:not(.is-table) .transaction-actions > .row-action:not(.danger) { position: absolute; inset: 0; z-index: 1; width: auto; height: auto; min-height: 0; border: 0; border-radius: var(--radius-control); background: transparent; box-shadow: none; color: transparent; opacity: 1; translate: none; }
+  .transaction-list:not(.is-table) .transaction-actions > .row-action:not(.danger) svg { display: none; }
+  .transaction-list:not(.is-table) .transaction-actions > .row-action:not(.danger):focus-visible { outline: 2px solid var(--color-accent-olive); outline-offset: -2px; }
+}
+/* Lista por día: la fecha vive en la cabecera del día, así que la fila deja
+   la columna de la hora en vez de correr cada hijo una pista a la izquierda.
+   Cada hijo va a su columna, con o sin acciones. */
+@media (min-width: 761px) {
+  :root .transaction-list.is-by-day .transaction-row.transaction-row { grid-template-columns: var(--space-8) minmax(0, 1fr) auto; }
+  :root .transaction-list.is-by-day .transaction-row.transaction-row.actionable { grid-template-columns: var(--space-8) minmax(0, 1fr) auto var(--kit-module-row-height); }
+  .transaction-list.is-by-day .transaction-row > .transaction-icon { grid-column: 1; grid-row: 1; }
+  .transaction-list.is-by-day .transaction-row > .transaction-copy { grid-column: 2; grid-row: 1; }
+  .transaction-list.is-by-day .transaction-row > .signed-amount { grid-column: 3; grid-row: 1; }
+  .transaction-list.is-by-day .transaction-row > .transaction-actions { grid-column: 4; grid-row: 1; }
+}
+@media (hover: none) and (min-width: 761px) {
+  :root .transaction-list.is-by-day .transaction-row.transaction-row.actionable:has(> .transaction-actions > .row-action:not(.danger)) { grid-template-columns: var(--space-8) minmax(0, 1fr) auto; }
+}

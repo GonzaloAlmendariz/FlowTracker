@@ -22,6 +22,7 @@ import { CategoryRulesPanel } from "./routes/CategoryRules";
 import { AssetsPanel } from "./routes/Assets";
 import { descargarArchivo } from "./lib/download";
 import { useMaterial } from "./lib/material";
+import { TABLETA_VERTICAL, useCoincide } from "./lib/viewport";
 import { buildReminders, syncReminders } from "./lib/reminders";
 import { useAttachedIds } from "./state/useAttachedIds";
 import { addAttachment } from "./data/attachments";
@@ -235,6 +236,7 @@ export default function App() {
   }, []);
   const [expenseSearchRequest, setExpenseSearchRequest] = useState(0);
   const [labHash, setLabHash] = useState(() => window.location.hash); // dev-only #lab kit route
+  const openMovementRef = useRef<(type?: MovementType) => void>(() => {});
 
   const transactions = useMemo(() => displayTransactions(doc), [doc]);
   const categories = useMemo(() => displayCategories(doc), [doc]);
@@ -442,7 +444,14 @@ export default function App() {
   const [railCollapsed, setRailCollapsed] = useState(() => {
     try { return localStorage.getItem("ft.rail-collapsed") === "1"; } catch { return false; }
   });
-  const toggleRail = useCallback(() => setRailCollapsed((v) => {
+  /* Tableta en vertical (iPad, 761-1100 px): el riel completo se comía un
+     cuarto de la pantalla y dejaba el contenido en columnas de 270 px. Ahí
+     el riel arranca plegado (sólo íconos) y el botón lo abre para esta
+     visita, sin tocar la preferencia guardada del escritorio. */
+  const esTableta = useCoincide(TABLETA_VERTICAL);
+  const [railTableta, setRailTableta] = useState(false);
+  const railEfectivo = esTableta ? !railTableta : railCollapsed;
+  const toggleRail = useCallback(() => esTableta ? setRailTableta((v) => !v) : setRailCollapsed((v) => {
     const next = !v;
     try {
       localStorage.setItem("ft.rail-collapsed", next ? "1" : "0");
@@ -451,7 +460,7 @@ export default function App() {
       setToast({ message: "No se pudo guardar el estado de la barra lateral.", tone: "error" });
       return v;
     }
-  }), []);
+  }), [esTableta]);
 
   useEffect(() => { document.documentElement.dataset.motion = motion ? "on" : "off"; }, [motion]);
   useEffect(() => { document.documentElement.dataset.density = compact ? "compact" : "comfortable"; }, [compact]);
@@ -467,7 +476,7 @@ export default function App() {
     /* Con el vidrio el lienzo es piedra y grafito, no crema: la franja sigue
        al material (investigación 2: quedaba una banda crema sobre la piedra). */
     const conVidrio = material !== "actual";
-    if (meta) meta.setAttribute("content", theme === "dark" ? (conVidrio ? "#121211" : "#14161A") : (conVidrio ? "#F2F1EE" : "#F3EBD7"));
+    if (meta) meta.setAttribute("content", theme === "dark" ? (conVidrio ? "#0C0C0B" : "#14161A") : (conVidrio ? "#E7E5E0" : "#F3EBD7"));
   }, [theme, material]);
 
   /* Con muchas pestañas (Análisis) la franja del teléfono se desplaza de lado:
@@ -503,6 +512,16 @@ export default function App() {
     const onHash = () => {
       setLabHash(window.location.hash);
       if (window.location.hash.startsWith("#lab") || window.location.hash.startsWith("#captura")) return;
+      /* «#registrar»: el atajo del iPhone (o del ícono en Android) abre directo
+         el formulario corto de gasto, sobre Inicio. */
+      if (window.location.hash === "#registrar") {
+        const home = parseNavigationHash("");
+        window.history.replaceState(null, "", home.canonicalHash);
+        setRoute(home.route);
+        setSubTab(home.subTab);
+        window.requestAnimationFrame(() => openMovementRef.current("expense"));
+        return;
+      }
       const location = parseNavigationHash(window.location.hash);
       setRoute(location.route);
       setSubTab(location.subTab);
@@ -578,6 +597,7 @@ export default function App() {
     setDialogType(type);
     setDialogOpen(true);
   }, []);
+  openMovementRef.current = openMovement;
 
   /* Desde el libro de la casa: el gasto que alguien pagó con plata suya se
      registra en SU perfil (ADR-0009). Se cambia de perfil y se abre ahí el
@@ -1131,12 +1151,12 @@ export default function App() {
 
   return (
     <MotionConfig reducedMotion="user" skipAnimations={!motion}>
-      <div className={`app-shell ${railCollapsed ? "rail-collapsed" : ""}`} data-domain={route} data-subtabs={visibleSectionTabs(route)?.length ? "true" : undefined}>
+      <div className={`app-shell ${railEfectivo ? "rail-collapsed" : ""}`} data-domain={route} data-subtabs={visibleSectionTabs(route)?.length ? "true" : undefined}>
       <DesktopRail
         items={availableNavItems}
         activeId={route}
         activeTab={subTab}
-        collapsed={railCollapsed}
+        collapsed={railEfectivo}
         homeHref={serializeNavigation(isSharedProfile ? SHARED_HOME : "overview", isSharedProfile ? undefined : "tarjetas")}
         profileName={activeProfileName}
         profileInitials={activeProfileInitials} profileAvatar={activeProfile?.avatar}
@@ -1198,7 +1218,13 @@ export default function App() {
               onReturned={houseMemberPersonalId ? () => { if (store.switchProfile(houseMemberPersonalId)) navigate("cuentas", "resumen"); } : undefined} />}
             {route === "overview" && <DeviceNotices movements={doc.movements.length} onBackup={exportEverything} />}
             {route === "overview" && <HomeSummary doc={doc} monthKey={monthKey} categories={categories} onNavigate={navigate} onAdd={openMovement} outlookEvents={isSharedProfile ? undefined : personalOutlookEvents} planGroups={groupPulse ? [...groupPulse.entries()].map(([id, group]) => ({ id, ...group })) : undefined}
-              resolver={<PorResolver doc={doc} canRetake={!isSharedProfile} onNavigate={navigate} onNotify={(message) => setToast({ message, action: deshacerAccion() })} />}
+              resolver={<PorResolver doc={doc} canRetake={!isSharedProfile} onNavigate={navigate} onNotify={(message) => setToast({ message, action: deshacerAccion() })}
+                revisar={{
+                  categories,
+                  household: ownHousehold && sharedProfileForCategories && householdCategoryOptions ? { id: ownHousehold.id, name: ownHousehold.name, categories: householdCategoryOptions } : undefined,
+                  onEdit: (movementId) => { const tx = transactions.find((candidate) => candidate.id === movementId); if (tx) editMovement(tx); },
+                  onNotify: (message, undoable) => setToast(undoable ? { message, action: deshacerAccion() } : { message })
+                }} />}
               renderTask={(scopeKey) => <Home lens="gasto" scopeKey={scopeKey} doc={doc} spendDoc={spendDoc} monthKey={monthKey} transactions={visibleTransactions} categories={categories} onNavigate={navigate} onEdit={editMovement} onDelete={deleteMovement} onAdd={openMovement} />} />}
             {route === "movimientos" && <><MovementsView tab={subTab} transactions={visibleTransactions} allTransactions={queryState === "empty" ? [] : transactions} categories={categories} categoryGroups={categoryGroups} onAdd={openMovement} onEdit={editMovement} onDelete={deleteMovement} onBulkRecategorize={bulkRecategorize} onBulkDelete={bulkDelete} onBulkTag={bulkTag} onBulkMerge={bulkMerge} attachedIds={attachedIds} searchRequest={expenseSearchRequest} shared={householdMembers.length > 0}
               people={householdMembers.length > 0 ? new Map(householdMembers.map((member) => [member.id, member.you ? "Tú" : member.name])) : undefined} /><LecturasLink to={subTab === "ingresos" ? "ingresos" : subTab === "gastos" ? "gastos" : "flujo"} onNavigate={navigate} /></>}

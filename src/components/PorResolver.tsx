@@ -23,9 +23,21 @@ import { RetakeSheet } from "./RetakeSheet";
 import { upcomingPayments } from "../data/readings";
 import { DuesBlock } from "./Recurrences";
 import { IconOpen } from "../visual-kit/icons";
+import { PorRevisar, type PorRevisarHousehold } from "./PorRevisar";
+import type { DisplayCategory } from "../state/display";
+import { quickCaptureInbox, unrecordedGaps } from "../data/selectors";
 
-export function PorResolver({ doc, canRetake = true, onNavigate, onNotify }: {
+export function PorResolver({ doc, canRetake = true, onNavigate, onNotify, revisar }: {
   doc: ProfileDocument;
+  /** Inicio › Por revisar: lo registrado con el formulario corto y lo sin
+   *  registrar de un punto de partida. Vive aquí, en la misma región, para
+   *  que Inicio tenga un solo lugar de pendientes. */
+  revisar?: {
+    categories: DisplayCategory[];
+    household?: PorRevisarHousehold;
+    onEdit?: (movementId: string) => void;
+    onNotify?: (message: string, undoable?: boolean) => void;
+  };
   /** La casa no retoma desde un saldo (ver `store.retakeFrom`). */
   canRetake?: boolean;
   onNavigate: (route: RouteId, tab?: string) => void;
@@ -47,7 +59,8 @@ export function PorResolver({ doc, canRetake = true, onNavigate, onNotify }: {
   const cobrarTexto = [...cobrarPorMoneda.entries()].map(([currency, minor]) => formatMoney(minor, currency)).join(" · ");
   const quienes = [...new Set(porCobrar.map((item) => item.owedBy).filter(Boolean))].slice(0, 3).join(", ");
 
-  if (!pausa && !hayGasto && !hayIngreso && vencidas.length === 0 && porCobrar.length === 0) return null;
+  const hayRevisar = Boolean(revisar) && (quickCaptureInbox(doc).length > 0 || unrecordedGaps(doc).length > 0);
+  if (!pausa && !hayGasto && !hayIngreso && vencidas.length === 0 && porCobrar.length === 0 && !hayRevisar) return null;
 
   return (
     <div className="por-resolver" aria-label="Por resolver" role="region">
@@ -87,6 +100,7 @@ export function PorResolver({ doc, canRetake = true, onNavigate, onNotify }: {
           )}
         </ul>
       )}
+      {revisar && <PorRevisar doc={doc} {...revisar} />}
     </div>
   );
 }

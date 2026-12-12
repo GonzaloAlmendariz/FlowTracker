@@ -153,6 +153,12 @@ interface MovementBase extends Versioned {
    *  campo sigue validando y lee «sin revisar». Marca la lectura, no el hecho:
    *  no cambia ni un saldo ni un total. */
   reviewedAt?: number;
+  /** Se registró con el formulario corto (monto, categoría, guardar): cae en
+   *  Inicio › Por revisar hasta que la persona lo da por revisado
+   *  (`reviewedAt`). Opcional y sin migración, por la misma razón que
+   *  `reviewedAt`. Lo registrado antes de que existiera no lo trae, así que
+   *  la bandeja no se llena de golpe con todo el historial. */
+  quickCapture?: boolean;
   /** Etiquetas libres que cruzan categorías («viaje cusco», «boda»). En
    *  minúsculas, sin «#», sin repetir; ver `normalizeTags`. Opcional: el esquema
    *  del movimiento es `looseObject` y un libro viejo sigue validando. */
@@ -300,6 +306,10 @@ export interface AccountCheckpoint {
    *  del saldo declarado; lo registrado después se suma o resta. */
   at: number;
   balanceMinor: Minor;
+  /** Cuándo la persona dio por cerrado lo «sin registrar» de este punto de
+   *  partida («dejarlo así»): Por revisar deja de pedirle que lo reparta. No
+   *  cambia la diferencia, que sigue derivándose. */
+  gapSettledAt?: number;
 }
 
 export interface CardCheckpoint {
@@ -313,6 +323,8 @@ export interface CardCheckpoint {
    *  este mes»). El resto se reparte entre el estado abierto y las cuotas que
    *  la app ya conoce. */
   statementMinorByCurrency?: Record<string, Minor>;
+  /** Ver `AccountCheckpoint.gapSettledAt`. */
+  gapSettledAt?: number;
 }
 
 export interface Account extends Versioned {
