@@ -190,3 +190,8 @@
     border-radius: var(--radius-control, 14px);
   }
 }
+/* Movimientos en el teléfono: «Añadir gasto» repetía el «+» flotante que
+   está siempre a la vista; el título queda en una línea. */
+@media (max-width: 760px) {
+  :root:is([data-material], :not([data-material])) .movements-view > .domain-panel > .panel-head > .panel-actions { display: none; }
+}
