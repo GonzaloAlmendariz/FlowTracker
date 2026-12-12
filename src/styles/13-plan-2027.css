@@ -628,9 +628,30 @@ html { background-color: var(--color-surface-canvas); }
    mitad vacía; ocupa el ancho del gráfico de arriba. */
 .personal-plan > .plan-month-table { grid-column: 1 / -1; }
 /* iPad: los botones de editar y borrar de cada fila se montaban encima del
-   monto («−S/ 420.0(»). En pantallas táctiles la fila ya abre su detalle,
-   que tiene Editar y Eliminar. */
+   monto («−S/ 420.0(»). Fuera de la tabla, en pantallas táctiles, la fila
+   hace lo mismo que en el teléfono: el botón de editar se estira sobre la
+   fila entera (mismo DOM, mismo nombre accesible) y borrar vive en el
+   diálogo de edición. Una fila sin editar conserva su borrar a la vista. */
 @media (hover: none) and (min-width: 761px) {
-  .transaction-row .transaction-actions { display: none; }
-  :root .transaction-list .transaction-row.transaction-row:has(> .transaction-actions) { grid-template-columns: 48px 40px minmax(0, 1fr) auto; }
+  .transaction-list:not(.is-table) .transaction-row.actionable { position: relative; }
+  .transaction-list:not(.is-table) .transaction-row.actionable:has(> .transaction-actions > .row-action:not(.danger)) { grid-template-columns: var(--space-9) var(--space-8) minmax(0, 1fr) auto; }
+  .transaction-list:not(.is-table) .transaction-actions:has(> .row-action:not(.danger)) { display: contents; }
+  .transaction-list:not(.is-table) .transaction-actions:has(> .row-action:not(.danger)) > .row-action.danger { display: none; }
+  .transaction-list:not(.is-table) .transaction-actions > .row-action:not(.danger) { position: absolute; inset: 0; z-index: 1; width: auto; height: auto; min-height: 0; border: 0; border-radius: var(--radius-control); background: transparent; box-shadow: none; color: transparent; opacity: 1; translate: none; }
+  .transaction-list:not(.is-table) .transaction-actions > .row-action:not(.danger) svg { display: none; }
+  .transaction-list:not(.is-table) .transaction-actions > .row-action:not(.danger):focus-visible { outline: 2px solid var(--color-accent-olive); outline-offset: -2px; }
+}
+/* Lista por día: la fecha vive en la cabecera del día, así que la fila deja
+   la columna de la hora en vez de correr cada hijo una pista a la izquierda.
+   Cada hijo va a su columna, con o sin acciones. */
+@media (min-width: 761px) {
+  :root .transaction-list.is-by-day .transaction-row.transaction-row { grid-template-columns: var(--space-8) minmax(0, 1fr) auto; }
+  :root .transaction-list.is-by-day .transaction-row.transaction-row.actionable { grid-template-columns: var(--space-8) minmax(0, 1fr) auto var(--kit-module-row-height); }
+  .transaction-list.is-by-day .transaction-row > .transaction-icon { grid-column: 1; grid-row: 1; }
+  .transaction-list.is-by-day .transaction-row > .transaction-copy { grid-column: 2; grid-row: 1; }
+  .transaction-list.is-by-day .transaction-row > .signed-amount { grid-column: 3; grid-row: 1; }
+  .transaction-list.is-by-day .transaction-row > .transaction-actions { grid-column: 4; grid-row: 1; }
+}
+@media (hover: none) and (min-width: 761px) {
+  :root .transaction-list.is-by-day .transaction-row.transaction-row.actionable:has(> .transaction-actions > .row-action:not(.danger)) { grid-template-columns: var(--space-8) minmax(0, 1fr) auto; }
 }
