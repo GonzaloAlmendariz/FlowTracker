@@ -1306,7 +1306,7 @@ try {
       const legs = monto ? monto.split(/\s(?=[+−])/) : [];
       return { hayFila: Boolean(laTransferencia), legs, nombraElDestino: Boolean(laTransferencia?.innerText.includes(destino)) };
     }, [cuentasDeLaPrueba.origen, cuentasDeLaPrueba.destino]);
-    await page.getByRole("button", { name: "Atrás", exact: true }).last().click().catch(() => {});
+    await page.getByRole("button", { name: /^(Cerrar|Atrás)$/ }).last().click().catch(() => {});
   }
   await page.evaluate(([clave, original]) => localStorage.setItem(clave, original), [claveMov, libroMov]);
   await page.reload({ waitUntil: "networkidle" });
@@ -1532,7 +1532,7 @@ try {
     const texto = await hoja.innerText();
     if (/Pago mínimo/.test(texto)) sinMinimo.declaranMinimo += 1;
     if (/Pago mínimo\s*\n?\s*Sin declarar/.test(texto)) sinMinimo.loDicenAusente += 1;
-    await page.getByRole("button", { name: "Atrás", exact: true }).last().click();
+    await page.getByRole("button", { name: /^(Cerrar|Atrás)$/ }).last().click();
     await page.waitForTimeout(250);
   }
   await page.evaluate(([clave, original]) => localStorage.setItem(clave, original), [claveTea, libroTea]);
