@@ -351,7 +351,7 @@ export function AccountsView({ doc, profile, profiles = [], household, tab = "re
         ) : openAccount && accountScreen?.step !== "editar" && (
           <AccountDetail doc={doc} account={openAccount} activity={activity} confirming={accountScreen?.step === "retirar"}
             canMove={accounts.length >= 2}
-            canRetake={!isShared}
+            canRetake
             onMove={() => { closeAccount(); setMoving(true); }}
             onEdit={() => setAccountScreen({ id: openAccount.id, step: "editar" })}
             onRemove={() => setAccountScreen({ id: openAccount.id, step: "retirar" })}
