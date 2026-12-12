@@ -11,7 +11,7 @@
  * detalle; un pago lleva a su sección; la deuda, a Deudas. */
 
 import { useMemo, useState } from "react";
-import { categoryReading, debtReading, upcomingPayments, type CategoryReading, type ReadingScope, type UpcomingPayment } from "../data/readings";
+import { categoryReading, debtReading, juntarMonedasDeTarjeta, upcomingPayments, type CategoryReading, type ReadingScope, type UpcomingPayment } from "../data/readings";
 import { ScopeChips, paymentBadge, scopeOptions } from "./HomeSummary";
 import { factOr, formatMoney } from "../data/money";
 import { dayMonthLabel } from "../data/format";
@@ -21,7 +21,7 @@ import type { DisplayCategory, DisplayTx } from "../state/display";
 import type { RouteId } from "../navigation";
 import { DomainPanel, PanelHeading } from "./ProductPrimitives";
 import { TransactionList } from "./TransactionList";
-import { Block, CategoryRow, DebtBand, DetailSheet, PaymentRow, type FigureReference } from "./TaskPrimitives";
+import { Block, CategoryRow, DebtBands, DetailSheet, PaymentRow, type FigureReference } from "./TaskPrimitives";
 import { IconOpen } from "../visual-kit/icons";
 import { colorVar } from "../visual-kit/categoryVisual";
 import { HOUSE_GROUP_ID, UNGROUPED_ID, groupAmount, groupPlan } from "../data/groupPlan";
@@ -95,6 +95,10 @@ export function Home({ lens, doc, spendDoc = doc, monthKey, transactions, catego
   const payments = !scope ? allPayments : allPayments.filter((p) => "cardId" in scope
     ? p.kind === "tarjeta" && p.sourceId === scope.cardId
     : p.kind === "recurrente" && doc.recurringRules.find((r) => r.id === p.sourceId)?.accountId === scope.accountId);
+  /* Sin filtro, lo vencido ya está arriba en «Por resolver» (tarjetas sin
+     pagar, fijos por confirmar): aquí sólo lo que viene. Repetirlo hacía leer
+     la misma deuda dos veces en la misma pantalla. */
+  const filasDePago = useMemo(() => juntarMonedasDeTarjeta(scope ? payments : payments.filter((p) => !(p.overdue || p.daysAway < 0))), [payments, scope]);
   const debtAll = useMemo(() => debtReading(doc, today), [doc, today]);
   const debt = scope && "cardId" in scope ? debtReading(doc, today, scope.cardId) : scope ? { byCurrency: [], cards: 0, loans: 0 } : debtAll;
   const inScope = (tx: DisplayTx) => !scope ? true : "cardId" in scope
@@ -218,16 +222,18 @@ export function Home({ lens, doc, spendDoc = doc, monthKey, transactions, catego
         <div className="home-task-side">
           <DomainPanel className="home-task-payments">
             <PanelHeading title="Próximos pagos">
-              {payments.length > 4 && <button type="button" className="panel-link" onClick={() => setPaymentsOpen(true)}>Ver los {payments.length} <IconOpen size={14} aria-hidden="true" /></button>}
+              {filasDePago.length > 4 && <button type="button" className="panel-link" onClick={() => setPaymentsOpen(true)}>Ver los {filasDePago.length} <IconOpen size={14} aria-hidden="true" /></button>}
             </PanelHeading>
             <div className="panel-body">
-              {payments.length
-                ? <ul className="task-row-list">{payments.slice(0, 4).map((p) => <PaymentRow key={p.id} payment={p} badge={paymentBadge(doc, p)} onOpen={() => onPayment(p)} />)}</ul>
-                : <p className="home-task-note">Nada con fecha hasta el {dayMonthLabel(cycleEndDate).replace(/\.$/, "")}.</p>}
+              {filasDePago.length
+                ? <ul className="task-row-list">{filasDePago.slice(0, 4).map((p) => <PaymentRow key={p.id} payment={p} badge={paymentBadge(doc, p)} onOpen={() => onPayment(p)} />)}</ul>
+                : <p className="home-task-note">{filasDePago.length === 0 && payments.length > 0
+                    ? `Nada más con fecha hasta el ${dayMonthLabel(cycleEndDate).replace(/\.$/, "")}; lo vencido está arriba, en Por resolver.`
+                    : `Nada con fecha hasta el ${dayMonthLabel(cycleEndDate).replace(/\.$/, "")}.`}</p>}
             </div>
           </DomainPanel>
           {debt.byCurrency.length > 0
-            ? debt.byCurrency.map((d) => <DebtBand key={d.currency} debt={d} onOpen={() => onNavigate("tarjetas", "tarjetas")} />)
+            ? <DebtBands debts={debt.byCurrency} onOpen={() => onNavigate("tarjetas", "tarjetas")} />
             : !scope || "cardId" in scope ? <DomainPanel className="home-task-nodebt"><div className="panel-body"><p className="home-task-note">{scope ? "Esta tarjeta no tiene deuda." : "No tienes deudas registradas."}</p></div></DomainPanel> : null}
         </div>
 
@@ -268,7 +274,7 @@ export function Home({ lens, doc, spendDoc = doc, monthKey, transactions, catego
 
       <DetailSheet open={paymentsOpen} title="Próximos pagos" onClose={() => setPaymentsOpen(false)}>
         <p className="detail-conclusion">{paymentsConclusion(payments, dayMonthLabel(cycleEndDate))}</p>
-        <ul className="task-row-list">{payments.map((p) => <PaymentRow key={p.id} payment={p} badge={paymentBadge(doc, p)} onOpen={() => { setPaymentsOpen(false); onPayment(p); }} />)}</ul>
+        <ul className="task-row-list">{filasDePago.map((p) => <PaymentRow key={p.id} payment={p} badge={paymentBadge(doc, p)} onOpen={() => { setPaymentsOpen(false); onPayment(p); }} />)}</ul>
       </DetailSheet>
     </div>
   );
@@ -299,10 +305,12 @@ const rowConclusion = (row: CategoryReading["rows"][number], reading: CategoryRe
 
 const paymentsConclusion = (payments: UpcomingPayment[], until: string): string => {
   if (!payments.length) return `Nada con fecha hasta el ${until.replace(/\.$/, "")}.`;
-  const late = payments.filter((p) => p.overdue || p.daysAway < 0).length;
+  // Se cuentan PAGOS: una tarjeta en soles y dólares es uno; los montos se suman por moneda.
+  const pagos = juntarMonedasDeTarjeta(payments);
+  const late = pagos.filter((p) => p.overdue || p.daysAway < 0).length;
   const byCurrency = new Map<string, number>();
   for (const p of payments) byCurrency.set(p.currency, (byCurrency.get(p.currency) ?? 0) + p.amountMinor);
   const totals = [...byCurrency.entries()].map(([c, m]) => formatMoney(m, c)).join(" y ");
-  return `${payments.length} ${payments.length === 1 ? "pago" : "pagos"} hasta el ${until} por ${totals}${late ? `; ${late} ya ${late === 1 ? "venció" : "vencieron"}` : ""}.`;
+  return `${pagos.length} ${pagos.length === 1 ? "pago" : "pagos"} hasta el ${until} por ${totals}${late ? `; ${late} ya ${late === 1 ? "venció" : "vencieron"}` : ""}.`;
 };
 

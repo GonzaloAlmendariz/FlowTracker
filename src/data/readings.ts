@@ -14,7 +14,7 @@
 import { memoByDoc } from "./memo";
 import { addDays, compareISO, daysBetween, financialMonthRange, isWithinRange, sameDayWindows, todayISO } from "./dates";
 import type { CreditCard, Movement, ProfileDocument, RecurringRule } from "./model";
-import { splitMinor, type Minor } from "./money";
+import { formatMoney, splitMinor, type Minor } from "./money";
 import { recurringOccurrenceDates } from "./recurrenceSchedule";
 import {
   cardCurrencies,
@@ -235,7 +235,40 @@ export interface UpcomingPayment {
   /** Negativo cuando la fecha ya pasó y no se registró nada. */
   daysAway: number;
   overdue: boolean;
+  /** Los montos en otras monedas del MISMO estado de cuenta (misma tarjeta, mismo
+   *  día), cuando la lista se junta con `juntarMonedasDeTarjeta`. */
+  otrasMonedas?: Array<{ amountMinor: Minor; currency: string }>;
 }
+
+/** Una tarjeta con deuda en soles y en dólares se paga el MISMO día: es un pago,
+ *  no dos filas (Gonzalo, 2026-12-12: «ambas pueden ir en una sola tarjeta, con
+ *  el monto en soles y el monto en dólares uno al lado del otro»). Junta los
+ *  estados de una tarjeta con la misma fecha en una fila; el primer monto es el
+ *  de la moneda que aparece primero y el resto va en `otrasMonedas`. Las sumas
+ *  por moneda se hacen ANTES de juntar, sobre la lista original. */
+export const juntarMonedasDeTarjeta = (payments: readonly UpcomingPayment[]): UpcomingPayment[] => {
+  const out: UpcomingPayment[] = [];
+  const porClave = new Map<string, UpcomingPayment>();
+  for (const payment of payments) {
+    if (payment.kind !== "tarjeta") { out.push(payment); continue; }
+    const clave = `${payment.sourceId}:${payment.date}:${payment.overdue}`;
+    const previo = porClave.get(clave);
+    if (!previo) {
+      const copia = { ...payment, otrasMonedas: [] as Array<{ amountMinor: Minor; currency: string }> };
+      porClave.set(clave, copia);
+      out.push(copia);
+      continue;
+    }
+    previo.otrasMonedas!.push({ amountMinor: payment.amountMinor, currency: payment.currency });
+    previo.id = `${previo.id}+${payment.currency}`;
+  }
+  return out.map((payment) => (payment.otrasMonedas?.length === 0 ? { ...payment, otrasMonedas: undefined } : payment));
+};
+
+/** «S/ 273.74 · USD 122.74»: todos los montos de un pago, uno al lado del otro. */
+export const montosDelPago = (payment: UpcomingPayment): string =>
+  [{ amountMinor: payment.amountMinor, currency: payment.currency }, ...(payment.otrasMonedas ?? [])]
+    .map((monto) => formatMoney(monto.amountMinor, monto.currency)).join(" · ");
 
 /* Todo lo que sale en los próximos `days` días con fecha y monto conocidos:
  * el estado cerrado de cada tarjeta en cada moneda, la cuota de cada

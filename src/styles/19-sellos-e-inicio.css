@@ -27,3 +27,26 @@
   justify-content: flex-start;
   text-align: left;
 }
+
+/* «Cuánto debes» en dos monedas: un bloque, las dos cifras lado a lado, y
+   el desglose en filas (rótulo a la izquierda, los dos montos a la derecha)
+   porque tres columnas con dos montos cada una no caben en el lateral. */
+.debt-band.is-multi .debt-band-totals {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: var(--space-4);
+  row-gap: var(--space-1);
+}
+:root:is([data-material], :not([data-material])) .debt-band.is-multi .debt-band-parts {
+  grid-template-columns: minmax(0, auto) minmax(0, 1fr);
+  grid-template-rows: none;
+  grid-auto-flow: row;
+  row-gap: var(--space-1);
+  align-items: baseline;
+}
+:root:is([data-material], :not([data-material])) .debt-band.is-multi .debt-band-parts strong {
+  justify-self: end;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}

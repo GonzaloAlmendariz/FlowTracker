@@ -61,7 +61,7 @@ export function CardsOverview({ doc, cards, today = todayISO() }: { doc: Profile
           {others.filter(([, amount]) => amount.overdueMinor > 0).map(([currency, amount]) => <span key={`${currency}-overdue`} className="house-chip is-overdue">{formatMoney(amount.overdueMinor, currency)} vencido</span>)}
         </div>
         <div className="cards-strip" role="img" aria-label={byDate.length
-          ? byDate.map(([date, list]) => `${dayMonthLabel(date)}: ${list.map((due) => `${due.label} ${formatMoney(due.amountMinor, due.currency)}${due.overdue ? " (vencido)" : ""}`).join(", ")}`).join(". ")
+          ? byDate.map(([date, list]) => `${dayMonthLabel(date)}: ${list.filter((due, i) => list.findIndex((other) => other.cardId === due.cardId) === i).map((due) => `${due.label} ${list.filter((other) => other.cardId === due.cardId).map((other) => formatMoney(other.amountMinor, other.currency)).join(" y ")}${due.overdue ? " (vencido)" : ""}`).join(", ")}`).join(". ")
           : "Nada por pagar en lo que queda del ciclo"}>
           <span className="cards-strip-track" />
           <span className="cards-strip-past" style={{ width: `${todayAt}%` }} />
@@ -69,7 +69,8 @@ export function CardsOverview({ doc, cards, today = todayISO() }: { doc: Profile
           {byDate.map(([date, list]) => (
             <span key={date} className={`cards-strip-due ${list.some((due) => due.overdue) ? "is-overdue" : ""}`.trim()} style={{ left: `${at(date)}%` }}>
               <b>{Number(date.slice(8))}</b>
-              {list.map((due) => <i key={`${due.cardId}-${due.currency}`} style={{ background: due.color }}>{due.label}</i>)}
+              {/* Una tarjeta en soles y dólares vence el mismo día: un nombre, no dos. */}
+              {list.filter((due, i) => list.findIndex((other) => other.cardId === due.cardId) === i).map((due) => <i key={due.cardId} style={{ background: due.color }}>{due.label}</i>)}
             </span>
           ))}
           {/* Los extremos se callan cuando «Hoy» cae encima de ellos. */}
@@ -97,7 +98,7 @@ export function CardsOverview({ doc, cards, today = todayISO() }: { doc: Profile
                 <span className="cards-row-name"><b>{card.name}</b><small>Cierra {card.closingDay} · Paga {card.dueDay}</small></span>
                 <span className="cards-row-figure">
                   {shown.length
-                    ? shown.map((s) => <strong key={s.currency}>{formatMoney(s.amount, s.currency)}</strong>)
+                    ? <strong>{shown.map((s) => formatMoney(s.amount, s.currency)).join(" · ")}</strong>
                     : <strong className="is-zero">{formatMoney(0, card.currency)}</strong>}
                   <small className={payNow && card.overdue ? "is-overdue" : payNow && daysBetween(today, when) <= 7 ? "is-soon" : undefined}>{shown.length ? `${payNow && card.overdue ? "venció " : ""}${dayMonthLabel(when)}` : "sin saldo"}</small>
                 </span>
