@@ -485,6 +485,9 @@ export interface InstallmentPlanView {
   openingPlan?: { cardId: string; planId: string };
   /** Declarado gasto de la casa: el tipo de gasto, como lo llama la casa. */
   householdLabel?: string;
+  /** El vínculo con el gasto en el libro de la casa, para leer tu parte. */
+  householdLink?: { profileId: string; linkId: string };
+  perInstallmentMinor?: Minor;
   nextDueLabel?: string;
   /** Cuándo se PAGA esa cuota, en ISO. La pantalla lo formatea con el mismo
    *  `dateLabel` que las demás fechas de Crédito, para que la misma fecha no
@@ -566,12 +569,15 @@ export const commitmentsView = (doc: ProfileDocument, horizonMonths = 12, today 
  * `cardCharges` lo emite como «apertura:<id del plan>» y no hay movimiento
  * detrás, porque no lo hay — es deuda que la tarjeta ya traía. De ahí salen la
  * tarjeta, el plan y, si se declaró, el tipo de gasto de la casa. */
-const planDeApertura = (doc: ProfileDocument, movementId: string): { openingPlan?: { cardId: string; planId: string }; householdLabel?: string } => {
+const planDeApertura = (doc: ProfileDocument, movementId: string): { openingPlan?: { cardId: string; planId: string }; householdLabel?: string; householdLink?: { profileId: string; linkId: string }; perInstallmentMinor?: Minor } => {
   if (!movementId.startsWith("apertura:")) return {};
   const planId = movementId.slice("apertura:".length);
   for (const card of doc.creditCards.filter(live)) {
     const plan = (card.openingInstallments ?? []).find((candidate) => candidate.id === planId);
-    if (plan) return { openingPlan: { cardId: card.id, planId }, householdLabel: plan.forHousehold?.categoryLabel };
+    if (plan) return {
+      openingPlan: { cardId: card.id, planId }, householdLabel: plan.forHousehold?.categoryLabel, perInstallmentMinor: plan.amountMinor,
+      householdLink: plan.forHousehold ? { profileId: plan.forHousehold.profileId, linkId: plan.forHousehold.linkId } : undefined
+    };
   }
   return {};
 };

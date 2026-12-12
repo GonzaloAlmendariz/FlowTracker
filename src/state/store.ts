@@ -41,8 +41,8 @@ import {
 import { backfillDocument, bootstrap, freshProfileDocument } from "../data/migrate";
 import { LocalStorageAdapter, Repository, type StorageAdapter } from "../data/repository";
 import { validateAccountHolders, validateDocumentIntegrity, validateMovement, type MovementInput } from "../data/validate";
-import { availableReal, cardCurrencies, cardDebt, goalReserved, unrecordedGaps, householdCommonAccountId, isHouseAdvanceLeg, householdContributionCashEvents, loanBalance, normalizeForMatch, type KnownCashEvent } from "../data/selectors";
-import { addDays, financialMonthKeyOf, isValidISODate, todayISO } from "../data/dates";
+import { availableReal, cardCurrencies, cardDebt, goalReserved, unrecordedGaps, householdCommonAccountId, isHouseAdvanceLeg, householdContributionCashEvents, householdPartOfLinked, loanBalance, normalizeForMatch, type KnownCashEvent } from "../data/selectors";
+import { addDays, addMonths, financialMonthKeyOf, isValidISODate, todayISO } from "../data/dates";
 import type { Minor } from "../data/money";
 import { mergeDocuments } from "../sync/merge";
 import { invertirHacia } from "./undoInverse";
@@ -372,6 +372,14 @@ export class FlowStore {
     return out;
   }
 
+  /** Tu parte de una cuota de la casa que adelantaste, leída del libro de la casa. */
+  householdPartOf(sharedProfileId: string, linkId: string, amountMinor: Minor): ReturnType<typeof householdPartOfLinked> {
+    const shared = this.snapshot.registry.profiles.find((profile) => profile.id === sharedProfileId);
+    const doc = this.snapshot.document.profileId === sharedProfileId ? this.snapshot.document : this.repo.loadProfile(sharedProfileId);
+    if (!shared || !doc) return undefined;
+    return householdPartOfLinked(doc, shared.linkedProfileIds ?? [], linkId, this.snapshot.registry.activeProfileId, amountMinor);
+  }
+
   householdCategories(sharedProfileId: string): Category[] {
     if (this.snapshot.document.profileId === sharedProfileId) {
       return this.snapshot.document.categories.filter((c) => c.deletedAt == null && !c.archived);
@@ -452,6 +460,20 @@ export class FlowStore {
       return this.commit({ ...doc, householdPlan: plan.map((line) => (line.id === target.lineId ? { ...line, split, updatedAt: t } : line)) });
     }
     return this.reject("No sé qué partida repartir.");
+  }
+
+  /* «Ya terminé de pagar la lavadora pero aquí sigue» (Gonzalo, 2026-12-12).
+     Unas cuotas de la casa dadas por pagadas: su última cuota pasa al ciclo
+     anterior a `cycle`, así que desde este ciclo ya no entran al plan ni al
+     abono. El gasto y su monto no cambian: lo adelantado sigue adelantado. */
+  finishHouseCuotas(movementId: string, cycle: string): boolean {
+    const doc = this.snapshot.document;
+    if (this.activeProfileKind() !== "shared") return this.reject("Las cuotas de la casa se cierran en la casa.", "blocked");
+    const movement = doc.movements.find((m) => m.id === movementId && m.deletedAt == null);
+    if (!movement || movement.kind !== "expense" || !movement.householdSpread) return this.reject("Esas cuotas ya no existen.");
+    const startCycle = addMonths(`${cycle}-01`, -movement.householdSpread.count).slice(0, 7);
+    const t = now();
+    return this.commit({ ...doc, movements: doc.movements.map((m) => (m.id === movementId ? { ...m, householdSpread: { ...movement.householdSpread!, startCycle }, updatedAt: t } as Movement : m)) });
   }
 
   removePlanLine(id: string): boolean {
@@ -1236,6 +1258,8 @@ export class FlowStore {
     payerProfileId: string;
     sharedCategoryId: string;
     behavior: ExpenseBehavior;
+    /** Cómo se reparte ESTA compra; sin él, como el resto del ciclo. */
+    split?: Split;
   }): boolean {
     const active = this.snapshot.document;
     if (input.sharedProfileId === input.payerProfileId) return this.reject("Un gasto de la casa debe dirigirse a la casa.");
@@ -1276,7 +1300,8 @@ export class FlowStore {
       /* Una cuota por ciclo, desde el mes que el plan declara. El libro de la
          casa no sabe —ni debe— de qué tarjeta salen: sólo en cuántas partes las
          paga. */
-      householdSpread: { count: plan.count, startCycle: plan.startMonth }
+      householdSpread: { count: plan.count, startCycle: plan.startMonth },
+      ...(input.split ? { split: input.split } : {})
     };
     const replenish: MovementInput = {
       kind: "transfer", amountMinor, date: card.openingAsOf, note: plan.label,

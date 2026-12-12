@@ -2265,6 +2265,34 @@ describe("unas cuotas de apertura se declaran de la casa", () => {
     ]);
   });
 
+  it("puede repartirse a medias aunque el aporte sea otro (la cama)", () => {
+    const { store, mine, casa, card, casaCategory } = setup();
+    expect(store.declareOpeningInstallmentsForHousehold({
+      cardId: card, planId: "oi-lav", sharedProfileId: casa, payerProfileId: mine,
+      sharedCategoryId: casaCategory("Mercado"), behavior: "fixed", split: { mode: "even" }
+    })).toBe(true);
+    expect(store.switchProfile(casa)).toBe(true);
+    const gasto = store.getSnapshot().document.movements.find((m) => m.kind === "expense")!;
+    expect(gasto.kind === "expense" && gasto.split).toEqual({ mode: "even" });
+    // Y el perfil personal lo lee con las mismas palabras: tu parte es la mitad.
+    expect(store.switchProfile(mine)).toBe(true);
+    const part = store.householdPartOf(casa, gasto.linkId!, 61_235);
+    expect(part).toMatchObject({ mode: "own", percent: 50 });
+    expect(part!.mineMinor + part!.backMinor).toBe(61_235);
+    expect(Math.abs(part!.mineMinor - part!.backMinor)).toBeLessThanOrEqual(1);
+  });
+
+  it("se dan por pagadas desde un ciclo: la última cuota cae en el anterior", () => {
+    const { store, mine, casa, card, casaCategory } = setup();
+    store.declareOpeningInstallmentsForHousehold({ cardId: card, planId: "oi-lav", sharedProfileId: casa, payerProfileId: mine, sharedCategoryId: casaCategory("Mercado"), behavior: "fixed" });
+    expect(store.switchProfile(casa)).toBe(true);
+    const gasto = store.getSnapshot().document.movements.find((m) => m.kind === "expense")!;
+    expect(store.finishHouseCuotas(gasto.id, "2026-12")).toBe(true);
+    const after = store.getSnapshot().document.movements.find((m) => m.id === gasto.id)!;
+    expect(after.kind === "expense" && after.householdSpread).toEqual({ count: 3, startCycle: "2026-09" });
+    expect(after.amountMinor).toBe(gasto.amountMinor);
+  });
+
   it("no se puede declarar dos veces", () => {
     const { store, mine, casa, card, casaCategory } = setup();
     const declarar = () => store.declareOpeningInstallmentsForHousehold({
