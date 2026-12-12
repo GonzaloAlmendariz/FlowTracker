@@ -11,7 +11,7 @@ debe ser visible, validada y persistente sin enlazar cuentas bancarias privadas 
 
 ## Archivos autorizados
 
-- `docs/scope-lock-shared-account-holders-2026-07-20.md`
+- `docs/historia/scope-locks/scope-lock-shared-account-holders-2026-07-20.md`
 - `src/data/model.ts`
 - `src/data/schema.ts`
 - `src/data/validate.ts`

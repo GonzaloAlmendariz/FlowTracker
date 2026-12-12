@@ -2,7 +2,7 @@
 # FlowTracker — lanzador Electron de desarrollo para macOS.
 set -euo pipefail
 
-cd "$(dirname "$0")"
+cd "$(dirname "$0")/../.."
 
 pausar_y_salir() {
   echo ""
