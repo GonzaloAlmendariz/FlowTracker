@@ -1778,6 +1778,10 @@ export class FlowStore {
     skipDues?: { ruleId: string; dates: string[] }[];
   }): boolean {
     const doc = this.snapshot.document;
+    /* La casa no: sus posiciones entre miembros se derivan sólo de movimientos
+       y cierran contra la cuenta común. Un saldo declarado rompería esa
+       identidad sin decir a quién le toca la diferencia. */
+    if (this.activeProfileKind() === "shared") return this.reject("En la casa no se retoma desde un saldo: las posiciones de cada quien salen de los movimientos.", "blocked");
     const date = input.date ?? todayISO();
     if (!isValidISODate(date)) return this.reject("La fecha no es válida.");
     if (date > todayISO()) return this.reject("El punto de partida no puede ser futuro: es lo que hay hoy o lo que hubo.");

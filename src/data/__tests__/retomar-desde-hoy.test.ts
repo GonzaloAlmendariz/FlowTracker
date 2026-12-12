@@ -15,6 +15,7 @@ import {
   cardDebtBreakdown,
   currentStatementBalance,
   futureInstallmentBalance,
+  installmentOutlook,
   missedDuesBefore,
   monthlyTrend,
   netWorthByCurrency,
@@ -116,6 +117,12 @@ describe("una tarjeta retomada desde hoy", () => {
     expect(nextStatementAccruing(doc, "visa", "2026-12-20")).toBe(8_500);
   });
 
+  it("el plan de cuotas sigue entero para Compromisos", () => {
+    const doc = base();
+    const plan = installmentOutlook(doc, "2026-12", 12, HOY).plans.find((p) => p.cardId === "visa")!;
+    expect(plan).toMatchObject({ count: 12, financedMinor: 12_000, paidCount: 3, remainingMinor: 9_000 });
+  });
+
   it("dice cuánto no se había registrado", () => {
     const view = cardCheckpointViews(base(), "visa")[0]!;
     expect(view).toMatchObject({ currency: "PEN", computedMinor: 42_000, debtMinor: 25_000, gapMinor: -17_000 });
@@ -148,6 +155,16 @@ describe("el acto en la app", () => {
     const tarjeta = store.getSnapshot().document.creditCards[0]!.id;
     expect(store.retakeFrom({ cards: [{ id: tarjeta, debtMinorByCurrency: { PEN: 100 }, statementMinorByCurrency: { PEN: 200 } }] })).toBe(false);
     expect(store.retakeFrom({ date: "2999-01-01", cards: [{ id: tarjeta, debtMinorByCurrency: { PEN: 100 } }] })).toBe(false);
+  });
+
+  it("la casa no retoma desde un saldo: sus posiciones salen de los movimientos", () => {
+    const store = new FlowStore(new MemoryAdapter());
+    const personal = store.getSnapshot().registry.activeProfileId;
+    const casa = store.createProfile("Casa", "shared", [personal]);
+    expect(casa).not.toBeNull();
+    expect(store.switchProfile(casa!.id)).toBe(true);
+    expect(store.retakeFrom({ accounts: [{ id: "cualquiera", balanceMinor: 1 }] })).toBe(false);
+    expect(store.getSnapshot().notice?.message).toMatch(/casa/);
   });
 
   it("quitar el punto de partida vuelve a contar como antes", () => {

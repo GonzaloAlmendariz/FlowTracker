@@ -330,6 +330,10 @@ export interface CardCharge {
   installment?: { index: number; count: number };
   /** La categoría del gasto; las cuotas que venían con la tarjeta no tienen. */
   categoryId?: string;
+  /** Anterior al último punto de partida: la deuda declarada ya lo resume.
+   *  Se conserva para el calendario de cuotas (Compromisos), pero no entra en
+   *  el reparto de la deuda salvo que sea `carried`. */
+  absorbed?: boolean;
   /** Cuota anterior a un punto de partida que todavía no se factura: ya está
    *  dentro de la deuda declarada, y aquí sólo dice CUÁNDO se cobra. */
   carried?: boolean;
@@ -345,14 +349,15 @@ const computeCardCharges = (doc: ProfileDocument, cardId: string, currency?: str
   if (!card) return [];
   const catName = new Map(doc.categories.map((c) => [c.id, c.name]));
   const out: CardCharge[] = [];
-  /* Con un punto de partida, lo de antes ya está en la deuda declarada. De
-     ello sólo sigue aquí lo que se factura DESPUÉS del estado abierto de ese
-     día —las cuotas ya pactadas—, para que cada una caiga en su mes. */
+  /* Con un punto de partida, lo de antes ya está en la deuda declarada. Se
+     marca `absorbed` (el plan de cuotas sigue entero para Compromisos), y de
+     ello sólo cuenta para la deuda lo que se factura DESPUÉS del estado
+     abierto de ese día —`carried`—, para que cada cuota caiga en su mes. */
   const cp = checkpointAt(card.checkpoints);
   const carryAfter = cp ? checkpointOpenClose(card, cp.date) : undefined;
   const keep = (charge: CardCharge, absorbed: boolean) => {
     if (!absorbed) { out.push(charge); return; }
-    if (carryAfter && compareISO(charge.billedOn, carryAfter) > 0) out.push({ ...charge, carried: true });
+    out.push({ ...charge, absorbed: true, carried: carryAfter != null && compareISO(charge.billedOn, carryAfter) > 0 });
   };
   /* Las cuotas que ya venían con la tarjeta se facturan con la MISMA regla
      que las de una compra registrada aquí: una por estado de cuenta, desde el
@@ -413,6 +418,11 @@ const computeCardCharges = (doc: ProfileDocument, cardId: string, currency?: str
    lectura (deuda, estado cerrado, abierto, cuotas futuras, libro de la tarjeta):
    una vez por versión del documento basta. */
 const chargesCache = new WeakMap<ProfileDocument, Map<string, CardCharge[]>>();
+/** Los cargos que forman la deuda de hoy: sin lo que ya resume un punto de
+ *  partida, salvo las cuotas que todavía no se facturan. */
+export const billableCharges = (doc: ProfileDocument, cardId: string, currency?: string): CardCharge[] =>
+  cardCharges(doc, cardId, currency).filter((charge) => !charge.absorbed || charge.carried);
+
 export const cardCharges = (doc: ProfileDocument, cardId: string, currency?: string): CardCharge[] => {
   let byKey = chargesCache.get(doc);
   if (!byKey) { byKey = new Map(); chargesCache.set(doc, byKey); }
@@ -557,7 +567,7 @@ export const currentStatementBalance = (doc: ProfileDocument, cardId: string, to
   let closedCharges = cardOpeningParts(doc, card, lane)
     .filter((part) => compareISO(part.billedOn, today) <= 0)
     .reduce((sum, part) => sum + part.amountMinor, 0);
-  for (const charge of cardCharges(doc, cardId, lane)) {
+  for (const charge of billableCharges(doc, cardId, lane)) {
     if (compareISO(charge.billedOn, today) <= 0) closedCharges += charge.amountMinor;
   }
   let payments = 0;
@@ -579,7 +589,7 @@ export const futureInstallmentBalance = (doc: ProfileDocument, cardId: string, t
   const lane = currency ?? card.currency;
   const nextClose = statementCloseOf(today, card.closingDay);
   let future = 0;
-  for (const charge of cardCharges(doc, cardId, lane)) {
+  for (const charge of billableCharges(doc, cardId, lane)) {
     if (compareISO(charge.billedOn, nextClose) > 0) future += charge.amountMinor;
   }
   /* La parte SUELTA de la apertura también puede caer después del siguiente
@@ -671,7 +681,7 @@ export const cardDebtBreakdown = (doc: ProfileDocument, cardId: string, today = 
   const lastClose = lastStatementClose(today, card.closingDay);
   const previousClose = dayInMonthOf(addMonths(lastClose, -1), card.closingDay);
   const nextClose = statementCloseOf(today, card.closingDay);
-  const charges = cardCharges(doc, cardId, lane);
+  const charges = billableCharges(doc, cardId, lane);
   const openingParts = cardOpeningParts(doc, card, lane);
 
   const build = (key: CardDebtPart["key"], amountMinor: Minor, inPart: (billedOn: string) => boolean, carryLabels: [owed: string, paid: string], closeOn?: string): CardDebtPart => {
@@ -743,7 +753,7 @@ export const overdueStatement = (doc: ProfileDocument, cardId: string, today = t
   let billed = cardOpeningParts(doc, card, lane)
     .filter((part) => compareISO(part.billedOn, close) <= 0)
     .reduce((sum, part) => sum + part.amountMinor, 0);
-  for (const charge of cardCharges(doc, cardId, lane)) {
+  for (const charge of billableCharges(doc, cardId, lane)) {
     if (compareISO(charge.billedOn, close) <= 0) billed += charge.amountMinor;
   }
   let paid = 0;
@@ -791,7 +801,7 @@ export const cardLedger = (doc: ProfileDocument, cardId: string, today = todayIS
   const card = cardById(doc, cardId);
   if (!card) return [];
   const nextClose = statementCloseOf(today, card.closingDay);
-  const out: CardEntry[] = cardCharges(doc, cardId).map((charge) => ({
+  const out: CardEntry[] = billableCharges(doc, cardId).map((charge) => ({
     id: charge.installment ? `${charge.movementId}:${charge.installment.index}` : charge.movementId,
     date: charge.purchaseDate,
     label: charge.label,

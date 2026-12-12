@@ -342,6 +342,7 @@ export function AccountsView({ doc, profile, profiles = [], household, tab = "re
         ) : openAccount && accountScreen?.step !== "editar" && (
           <AccountDetail doc={doc} account={openAccount} activity={activity} confirming={accountScreen?.step === "retirar"}
             canMove={accounts.length >= 2}
+            canRetake={!isShared}
             onMove={() => { closeAccount(); setMoving(true); }}
             onEdit={() => setAccountScreen({ id: openAccount.id, step: "editar" })}
             onRemove={() => setAccountScreen({ id: openAccount.id, step: "retirar" })}
@@ -467,12 +468,14 @@ function NetWorthDetail({ doc, currency, isShared, monthKey, liquidity, combined
   );
 }
 
-function AccountDetail({ doc, account, activity, confirming, canMove, onMove, onEdit, onRemove, onCancelRemove, onRemoved }: {
+function AccountDetail({ doc, account, activity, confirming, canMove, canRetake = false, onMove, onEdit, onRemove, onCancelRemove, onRemoved }: {
   doc: ProfileDocument;
   account: ReturnType<typeof accountViews>[number];
   activity: AccountActivityView[];
   confirming: boolean;
   canMove: boolean;
+  /** Sólo en un libro personal: ver `store.retakeFrom`. */
+  canRetake?: boolean;
   onMove: () => void; onEdit: () => void; onRemove: () => void; onCancelRemove: () => void; onRemoved: () => void;
 }) {
   const today = todayISO();
@@ -549,10 +552,10 @@ function AccountDetail({ doc, account, activity, confirming, canMove, onMove, on
                 </div>
               )}
               <div className="reconcile-actions">
-                {gap != null && gap !== 0 && <button className="button-primary" type="button" onClick={useBankBalance}>Usar este saldo desde hoy</button>}
+                {canRetake && gap != null && gap !== 0 && <button className="button-primary" type="button" onClick={useBankBalance}>Usar este saldo desde hoy</button>}
                 <button className="button-secondary" type="button" onClick={() => { setReconciling(false); setBankText(""); }}>{gap != null && gap !== 0 ? "Revisar después" : "Listo"}</button>
               </div>
-              {gap != null && gap !== 0 && <p className="detail-note">Usar este saldo no inventa un gasto ni un ingreso: la cuenta sigue desde lo que dice tu banco, y lo de antes se queda en su fecha.</p>}
+              {canRetake && gap != null && gap !== 0 && <p className="detail-note">Usar este saldo no inventa un gasto ni un ingreso: la cuenta sigue desde lo que dice tu banco, y lo de antes se queda en su fecha.</p>}
             </div>
           ) : <button className="button-secondary" type="button" onClick={() => setReconciling(true)}>Cuadrar con el banco</button>}
           {canMove && <button className="button-primary" type="button" onClick={onMove}>Mover dinero</button>}

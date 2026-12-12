@@ -24,14 +24,16 @@ import { upcomingPayments } from "../data/readings";
 import { DuesBlock } from "./Recurrences";
 import { IconOpen } from "../visual-kit/icons";
 
-export function PorResolver({ doc, onNavigate, onNotify }: {
+export function PorResolver({ doc, canRetake = true, onNavigate, onNotify }: {
   doc: ProfileDocument;
+  /** La casa no retoma desde un saldo (ver `store.retakeFrom`). */
+  canRetake?: boolean;
   onNavigate: (route: RouteId, tab?: string) => void;
   onNotify?: (message: string) => void;
 }) {
   const today = todayISO();
   const [retaking, setRetaking] = useState(false);
-  const pausa = useMemo(() => registrationPause(doc, today), [doc, today]);
+  const pausa = useMemo(() => (canRetake ? registrationPause(doc, today) : null), [canRetake, doc, today]);
   const vencidas = useMemo(
     () => upcomingPayments(doc, today, 0).filter((payment) => payment.kind === "tarjeta" && payment.overdue),
     [doc, today]
