@@ -5,6 +5,7 @@ import { formatMoney } from "../data/money";
 import { InlineDeleteConfirmation } from "./InlineDeleteConfirmation";
 import { dayMonthLabel, withDate } from "../data/format";
 import { DetailSheet } from "./TaskPrimitives";
+import { CommentThread, commentCountLabel, useHouseComments } from "./HouseComments";
 
 interface TransactionListProps {
   transactions: DisplayTx[];
@@ -53,6 +54,11 @@ export function TransactionList({ transactions, categories, emptyAction, emptyLa
   const [viewingId, setViewingId] = useState<string | null>(null);
   const [confirmingView, setConfirmingView] = useState(false);
   const viewing = transactions.find((transaction) => transaction.id === viewingId);
+  /* En el libro de la casa cada gasto se abre para ver y dejar comentarios
+     (Gonzalo, 2026-12-12). Fuera de la casa esto es null y nada cambia. */
+  const houseComments = useHouseComments();
+  const [commentingId, setCommentingId] = useState<string | null>(null);
+  const commenting = houseComments ? transactions.find((transaction) => transaction.id === commentingId) : undefined;
   const cancelDelete = (id: string) => {
     setPendingDeleteId(null);
     window.requestAnimationFrame(() => document.getElementById(`delete-${id}`)?.focus());
@@ -146,7 +152,10 @@ export function TransactionList({ transactions, categories, emptyAction, emptyLa
            ventana); el abono no, se corrige en Casita › Aportes. */
         const canEdit = Boolean(onEdit) && (!household || Boolean(transaction.houseAdvance)) && !selecting;
         const canDelete = Boolean(onDelete) && !selecting;
-        const actionable = canEdit || canDelete || selecting;
+        const commentable = Boolean(houseComments) && !selecting && transaction.type === "expense";
+        const commentCount = commentable ? houseComments!.of(transaction.id).length : 0;
+        const commentNew = commentable && houseComments!.unseen(transaction.id);
+        const actionable = canEdit || canDelete || selecting || commentable;
         const selected = selectedIds?.has(transaction.id) ?? false;
         const positiveAmount = transaction.type === "income" || transaction.refund;
         const paymentPrefix = transaction.paymentMethod === "credit" ? "Crédito · " : transaction.type === "income" ? "→ " : "";
@@ -207,7 +216,9 @@ export function TransactionList({ transactions, categories, emptyAction, emptyLa
                     transaction.refund && <span key="refund" className="pay-badge refund">Reembolso</span>,
                     transaction.reimbursable && <span key="recv" className="pay-badge receivable">{transaction.owedBy ? `Por cobrar · ${transaction.owedBy}` : "Por cobrar"}</span>,
                     ...(transaction.tags ?? []).map((tag) => <span key={`tag-${tag}`} className="pay-badge tag">#{tag}</span>),
-                    attachedIds?.has(transaction.id) && <span key="voucher" className="pay-badge">Con voucher</span>
+                    attachedIds?.has(transaction.id) && <span key="voucher" className="pay-badge">Con voucher</span>,
+                    commentCount > 0 && <button key="cmt" type="button" className="pay-badge tx-comments" onClick={() => setCommentingId(transaction.id)} aria-haspopup="dialog">{commentCountLabel(commentCount)}</button>,
+                    commentNew && <span key="cmt-new" className="pay-badge comment-new">Nuevo</span>
                   ].filter(Boolean).map((part, index) => (
                     /* El espacio va FUERA del trozo: es ahí donde la línea puede
                        partirse, y el texto que lee el lector de pantalla sigue
@@ -227,6 +238,7 @@ export function TransactionList({ transactions, categories, emptyAction, emptyLa
               )}
               {actionable && !selecting && (
                 <div className="transaction-actions" role="group" aria-label={`Acciones para ${transaction.description}`}>
+                  {commentable && <button id={`comments-${transaction.id}`} className="row-action" onClick={() => setCommentingId(transaction.id)} aria-label={`Ver y comentar ${transaction.description}`} aria-haspopup="dialog"><IconOpen /></button>}
                   {canEdit && <button id={`edit-${transaction.id}`} className="row-action" onClick={() => onEdit?.(transaction)} aria-label={`Editar ${transaction.description}`}><IconEdit /></button>}
                   {!canEdit && canDelete && <button id={`view-${transaction.id}`} className="row-action" onClick={() => { setConfirmingView(false); setViewingId(transaction.id); }} aria-label={`Ver ${transaction.description}`} aria-haspopup="dialog"><IconOpen /></button>}
                   {canDelete && <button id={`delete-${transaction.id}`} className="row-action danger" onClick={() => setPendingDeleteId(pendingDelete ? null : transaction.id)} aria-label={`Eliminar ${transaction.description}`} aria-expanded={pendingDelete}><IconDelete /></button>}
@@ -269,6 +281,21 @@ export function TransactionList({ transactions, categories, emptyAction, emptyLa
           </div>
         )}
       </DetailSheet>
+      {houseComments && (
+        <DetailSheet open={Boolean(commenting)} title={commenting?.description ?? ""} onClose={() => setCommentingId(null)}>
+          {commenting && (
+            <div className="panel-form house-detail tx-detail">
+              <p className="tx-detail-amount"><strong className={`signed-amount ${commenting.refund ? "income" : "expense"}`}>{commenting.refund ? "+" : "−"}{formatMoney(Math.round(commenting.amount * 100), commenting.currency).replace("-", "")}</strong><span>{dayMonthLabel(commenting.date)}</span></p>
+              <dl className="tx-detail-facts">
+                {(commenting.householdLabel ?? commenting.categoryName) && <div><dt>Categoría</dt><dd>{commenting.householdLabel ?? commenting.categoryName}</dd></div>}
+                {commenting.paidBy && <div><dt>Pagó</dt><dd>{people?.get(commenting.paidBy) ?? houseComments.nameOf(commenting.paidBy)}</dd></div>}
+                {commenting.paymentLabel && <div><dt>Salió de</dt><dd>{commenting.paymentLabel}</dd></div>}
+              </dl>
+              <CommentThread movementId={commenting.id} comments={houseComments} />
+            </div>
+          )}
+        </DetailSheet>
+      )}
     </div>
   );
 }
