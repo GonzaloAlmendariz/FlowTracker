@@ -87,6 +87,14 @@ manda la identidad y la guía se corrige.
 - Los elementos del mismo tipo tienen el mismo tamaño; lo que es par se ve par.
 - Nada se corta, se sale ni se monta, en escritorio y en teléfono. Que el texto
   quepa no basta: tampoco puede pisar al vecino.
+- Radios por nivel. Las cajas del mismo nivel llevan el mismo radio, sacado de
+  la escala de la app. Una caja dentro de otra lleva un radio menor: el de
+  afuera menos el espacio que las separa, para que las dos curvas corran
+  paralelas. Las píldoras van redondas del todo; ningún radio queda a medio
+  camino entre una caja y una píldora.
+- Al final de una vista no queda espacio muerto. En el teléfono, el contenido
+  pasa por debajo de la barra de abajo y lo último deja solo el aire justo para
+  que la barra no lo tape.
 - Cada vista resuelve su vacío dentro de su marco: dice qué falta y qué hacer.
 - Una pantalla nueva copia la forma de la mejor pantalla de su app antes de
   mostrarse. El mínimo que funciona casi nunca basta.
