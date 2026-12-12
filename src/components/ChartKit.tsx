@@ -1086,12 +1086,15 @@ export interface TopPurchase { id: string; label: string; category: string; emoj
    no un gráfico con ejes. El nombre entero, su categoría y su fecha, el
    monto a la derecha y una barra proporcional a la compra más alta. La
    marca fina en la barra es el umbral de «9 de cada 10 compras». */
-export function TopPurchasesChart({ items, threshold, unit = "S/" }: { items: TopPurchase[]; threshold?: number; unit?: string }) {
-  if (!items.length) return <Frame label="Compras de mayor monto. Sin compras."><EmptyChart message="Aún no hay compras registradas en este ciclo." /></Frame>;
+/* `texts` la reusa para «Lo que más se repite» (2026-10-03): la misma lista,
+   con otros rótulos para el lector de pantalla. */
+export function TopPurchasesChart({ items, threshold, unit = "S/", texts }: { items: TopPurchase[]; threshold?: number; unit?: string;
+  texts?: { frame: string; caption: string; cols: [string, string, string, string]; empty: string } }) {
+  if (!items.length) return <Frame label={`${texts?.caption ?? "Compras de mayor monto"}. Sin datos.`}><EmptyChart message={texts?.empty ?? "Aún no hay compras registradas en este ciclo."} /></Frame>;
   const top = Math.max(...items.map((item) => item.amount), 1);
   const mark = threshold != null && threshold > 0 && threshold < items[0].amount ? (threshold / top) * 100 : null;
   return (
-    <Frame label="Las compras de mayor monto del ciclo, con su categoría y su fecha.">
+    <Frame label={texts?.frame ?? "Las compras de mayor monto del ciclo, con su categoría y su fecha."}>
       <ol className="concentration-list top-purchases" aria-hidden="true">
         {items.map((item, index) => (
           <li key={item.id}>
@@ -1107,7 +1110,7 @@ export function TopPurchasesChart({ items, threshold, unit = "S/" }: { items: To
         ))}
       </ol>
       {mark != null && <p className="concentration-legend"><b aria-hidden="true" /> 9 de cada 10 compras del ciclo cuestan {unit} {fmtValue(threshold!)} o menos</p>}
-      <SrTable caption="Compras de mayor monto" cols={["Compra", "Categoría", "Fecha", "Monto"]} rows={items.map((item) => [item.label, item.category, item.dateLabel, `${unit} ${fmtValue(item.amount)}`])} />
+      <SrTable caption={texts?.caption ?? "Compras de mayor monto"} cols={texts?.cols ?? ["Compra", "Categoría", "Fecha", "Monto"]} rows={items.map((item) => [item.label, item.category, item.dateLabel, `${unit} ${fmtValue(item.amount)}`])} />
     </Frame>
   );
 }

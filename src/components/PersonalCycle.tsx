@@ -9,7 +9,8 @@
  * «Simular un gasto» responde con números, sin juicio: cabe o excede, y cuánto
  * queda por día. Los atajos son sus propios gastos frecuentes. */
 import { colorVar } from "../visual-kit/categoryVisual";
-import { useId, useMemo, useState } from "react";
+import { RollingMoney } from "./RollingMoney";
+import { useCallback, useId, useMemo, useState } from "react";
 import { formatMoney, montoSimulado, simboloDeMoneda } from "../data/money";
 import { dayMonthLabel } from "../data/format";
 import type { CycleMark, CycleMarkKind, PersonalCycleView } from "../data/personalCycle";
@@ -42,7 +43,7 @@ export function PersonalCycleTop({ view, groups = [], onRepartir }: { view: Pers
       <div className="house-card personal-available">
         <span className="house-eyebrow">Disponible hasta el {dayMonthLabel(view.untilDate)}</span>
         <div className="personal-available-figure">
-          <strong>{m(view.availableMinor)}</strong>
+          <strong><RollingMoney text={m(view.availableMinor)} /></strong>
           <span className="house-chip">{m(view.availablePerDayMinor)} por día</span>
         </div>
         {total > 0 && (
@@ -82,7 +83,18 @@ const niceStep = (max: number) => {
 function CycleChart({ view }: { view: PersonalCycleView }) {
   const uid = useId().replace(/:/g, "");
   const m = (minor: number) => formatMoney(minor, view.currency);
-  const W = 320, H = 170, L = 32, TOP = 8;
+  /* El dibujo mide lo que mide su caja: con un viewBox fijo de 320 estirado al
+     100 %, los rótulos crecían a ~20 px en escritorio y bajaban a 9 px en el
+     teléfono. Ahora una unidad del dibujo es un píxel en cualquier ancho. */
+  const [boxWidth, setBoxWidth] = useState(320);
+  const measure = useCallback((node: HTMLDivElement | null) => {
+    if (!node) return;
+    const read = () => { const next = Math.round(node.clientWidth); if (next > 0) setBoxWidth(next); };
+    read();
+    if (typeof ResizeObserver === "undefined") return;
+    new ResizeObserver(read).observe(node);
+  }, []);
+  const W = Math.max(260, boxWidth - 6), H = W > 520 ? 220 : 170, L = 32, TOP = 8;
   const first = view.range.startDate;
   const last = view.range.endDate;
   const span = Math.max(1, (Date.parse(`${last}T12:00:00`) - Date.parse(`${first}T12:00:00`)) / 86_400_000);
@@ -142,6 +154,10 @@ function CycleChart({ view }: { view: PersonalCycleView }) {
     placed.push({ cx, ly });
     return { date, cx, cy, ly, net, color: COLOR[main.kind], done: marks.every((mark) => mark.done) };
   });
+  /* El saldo final baja bajo la línea si una cifra de punto ya ocupa ese
+     renglón junto al borde derecho. */
+  const endAbove = y(lastPoint.balanceMinor) - 7;
+  const endLabelY = dots.some((dot) => dot.cx > W - 90 && Math.abs(dot.ly - endAbove) < 12) ? y(lastPoint.balanceMinor) + 16 : endAbove;
   const fromValue = view.openingMinor;
   const toValue = future.at(-1)?.balanceMinor ?? fromValue;
   const kinds = (Object.keys(GLYPH) as CycleMarkKind[]).filter((kind) => view.marks.some((mark) => mark.kind === kind));
@@ -150,7 +166,8 @@ function CycleChart({ view }: { view: PersonalCycleView }) {
     <div className="house-card personal-projection">
       <div className="house-section-head"><h2>Tu ciclo</h2><span className="house-figure">{m(fromValue)} <small>→ {m(toValue)}</small></span></div>
       <span className="house-eyebrow personal-chart-caption">Saldo en tus cuentas, día a día</span>
-      <svg viewBox={`-2 -24 ${W + 6} ${H + 46}`} className="personal-chart" role="img"
+      <div ref={measure} className="personal-chart-box">
+      <svg viewBox={`-2 -24 ${W + 6} ${H + 46}`} width={W + 6} height={H + 46} className="personal-chart" role="img"
         aria-label={`Saldo del ciclo del ${dayMonthLabel(first)} al ${dayMonthLabel(last)}. Hoy ${m(fromValue)}; al ${dayMonthLabel(future.at(-1)?.date ?? view.today)}, ${m(toValue)}. ${[...byDate].map(([date, marks]) => `${dayMonthLabel(date)}: ${marks.map((mark) => `${mark.label} ${mark.kind === "income" ? "+" : "−"}${m(mark.amountMinor)}${mark.done ? "" : " (por venir)"}`).join(", ")}`).join(". ")}.`}>
         <defs>
           <linearGradient id={`fill-${uid}`} x1="0" x2="0" y1="0" y2="1">
@@ -177,12 +194,14 @@ function CycleChart({ view }: { view: PersonalCycleView }) {
         {dots.map((dot) => (
           <g key={dot.date}>
             <circle cx={dot.cx} cy={dot.cy} r={4.5} fill={dot.done ? dot.color : "var(--color-surface-paper)"} stroke={dot.color} strokeWidth={2.2} />
-            <text x={dot.cx + 8} y={dot.ly} className={`personal-chart-drop ${dot.net > 0 ? "is-in" : ""}`.trim()}>
+            {/* Cerca del borde derecho la cifra va a la IZQUIERDA del punto:
+                a la derecha se salía del gráfico y pisaba el saldo final. */}
+            <text x={dot.cx > W - 56 ? dot.cx - 8 : dot.cx + 8} y={dot.ly} textAnchor={dot.cx > W - 56 ? "end" : "start"} className={`personal-chart-drop ${dot.net > 0 ? "is-in" : ""}`.trim()}>
               {dot.net > 0 ? "+" : "−"}{Math.round(Math.abs(dot.net) / 100).toLocaleString("es-PE")}
             </text>
           </g>
         ))}
-        <text x={W} y={y(lastPoint.balanceMinor) - 7} textAnchor="end" className="personal-chart-end">{Math.round(lastPoint.balanceMinor / 100).toLocaleString("es-PE")}</text>
+        <text x={W} y={endLabelY} textAnchor="end" className="personal-chart-end">{Math.round(lastPoint.balanceMinor / 100).toLocaleString("es-PE")}</text>
         {dates.map((date, index) => (
           <g key={date}>
             <line x1={x(date)} x2={x(date)} y1={H} y2={H + 4} className="personal-chart-tick" />
@@ -192,6 +211,7 @@ function CycleChart({ view }: { view: PersonalCycleView }) {
           </g>
         ))}
       </svg>
+      </div>
       <span className="house-legend">
         {kinds.map((kind) => <span key={kind}><i className="is-dot" style={{ background: COLOR[kind] }} />{KIND_NAME[kind]}</span>)}
         <span><i className="is-dot is-ring" />Por venir</span>

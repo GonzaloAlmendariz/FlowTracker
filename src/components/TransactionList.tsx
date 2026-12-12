@@ -20,7 +20,13 @@ interface TransactionListProps {
   /** Modo selección (edición de varios): cada fila lleva su casilla en lugar de
    *  editar/borrar, y tocar la fila la marca. */
   selectedIds?: ReadonlySet<string>;
-  onToggleSelect?: (id: string) => void;
+  onToggleSelect?: (id: string, range?: boolean) => void;
+  /** Escritorio ancho (fase 3 del plan 2027): la lista es una tabla —categoría
+   *  y cuenta en columnas propias— y tocar una fila la abre en el panel del
+   *  costado en lugar de ir directo a editar. */
+  table?: boolean;
+  activeId?: string;
+  onActivate?: (id: string) => void;
   /** Los que tienen voucher en este dispositivo. */
   attachedIds?: ReadonlySet<string>;
   /** En la casa: el nombre de quien pagó cada gasto, por su perfil. */
@@ -37,7 +43,7 @@ const EMPTY_STATE_ICONS = {
   search: { Main: IconNoResults }
 } as const;
 
-export function TransactionList({ transactions, categories, emptyAction, emptyLabel, emptyDetail, emptyKind = "movements", emptyActionLabel = "Añadir movimiento", showDate = true, onEdit, onDelete, selectedIds, onToggleSelect, attachedIds, people }: TransactionListProps) {
+export function TransactionList({ transactions, categories, emptyAction, emptyLabel, emptyDetail, emptyKind = "movements", emptyActionLabel = "Añadir movimiento", showDate = true, onEdit, onDelete, selectedIds, onToggleSelect, attachedIds, people, table = false, activeId, onActivate }: TransactionListProps) {
   const selecting = Boolean(onToggleSelect);
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
   /* Una fila que no se edita desde aquí —la pierna de un gasto de la casa—
@@ -89,7 +95,7 @@ export function TransactionList({ transactions, categories, emptyAction, emptyLa
     );
   }
   return (
-    <div className="transaction-list">
+    <div className={`transaction-list ${table ? "is-table" : ""}`.trim()}>
       {transactions.map((transaction) => {
         // A household leg has no category of THIS book — its kind lives in the house's
         // categories, and the fallback would have pinned somebody else's name and
@@ -121,7 +127,9 @@ export function TransactionList({ transactions, categories, emptyAction, emptyLa
          * se queda con el gasto sin su reposición. Lo que faltaba era que
          * deshacer devolviera también los dos, y eso es lo que se acaba de
          * arreglar: sin ello, el «Deshacer» del aviso traía el acto a medias. */
-        const canEdit = Boolean(onEdit) && !household && !selecting;
+        /* Un adelanto a la casa ya se edita entero (sus tres piernas, en su
+           ventana); el abono no, se corrige en Casita › Aportes. */
+        const canEdit = Boolean(onEdit) && (!household || Boolean(transaction.houseAdvance)) && !selecting;
         const canDelete = Boolean(onDelete) && !selecting;
         const actionable = canEdit || canDelete || selecting;
         const selected = selectedIds?.has(transaction.id) ?? false;
@@ -130,8 +138,11 @@ export function TransactionList({ transactions, categories, emptyAction, emptyLa
         const distinctMedium = transaction.mediumLabel && transaction.mediumLabel !== transaction.paymentLabel ? transaction.mediumLabel : undefined;
         return (
           <div className="transaction-group" key={transaction.id}>
-            <article className={`transaction-row ${actionable ? "actionable" : ""} ${selecting ? "selectable" : ""} ${selected ? "is-selected" : ""}`.replace(/\s+/g, " ").trim()} style={{ ["--row-hue" as string]: category?.color } as CSSProperties}
-              onClick={selecting ? (event) => { if (!(event.target as HTMLElement).closest("input")) onToggleSelect?.(transaction.id); } : undefined}>
+            <article id={`tx-${transaction.id}`} className={`transaction-row ${actionable ? "actionable" : ""} ${selecting ? "selectable" : ""} ${selected ? "is-selected" : ""} ${table && activeId === transaction.id ? "is-active" : ""} ${table && onActivate ? "is-openable" : ""}`.replace(/\s+/g, " ").trim()} style={{ ["--row-hue" as string]: category?.color } as CSSProperties}
+              aria-current={table && activeId === transaction.id ? "true" : undefined}
+              onClick={selecting
+                ? (event) => { if (!(event.target as HTMLElement).closest("input")) onToggleSelect?.(transaction.id, event.shiftKey); }
+                : table && onActivate ? (event) => { if (!(event.target as HTMLElement).closest("button, a, input")) onActivate(transaction.id); } : undefined}>
               {showDate && <time dateTime={transaction.date}>{withDate(dateLabel, transaction.date)}</time>}
               {/* La fila de la casa no resuelve ninguna categoría propia —el
                   respaldo pondría el nombre y el color de otra—, y el disco
@@ -158,11 +169,12 @@ export function TransactionList({ transactions, categories, emptyAction, emptyLa
                     (() => {
                       const label = household ? transaction.householdLabel : splitParts ? `Repartido en ${splitParts.length} categorías` : category?.name;
                       const same = label && label.trim().toLocaleLowerCase("es-PE") === transaction.description.trim().toLocaleLowerCase("es-PE");
-                      return same ? null : <span key="cat" className="tx-category">{label}</span>;
+                      /* En la tabla la categoría tiene su columna. */
+                      return same || table ? null : <span key="cat" className="tx-category">{label}</span>;
                     })(),
                     household && <span key="casa" className="pay-badge household">Para la casa</span>,
                     transaction.behavior && <em key="beh">{transaction.behavior === "fixed" ? "Fijo" : "Variable"}</em>,
-                    transaction.paymentLabel && <span key="pay" className="pay-badge">{transaction.paidBy && people?.get(transaction.paidBy) ? `${people.get(transaction.paidBy)} · ` : paymentPrefix}{transaction.paymentLabel}</span>,
+                    !table && transaction.paymentLabel && <span key="pay" className="pay-badge tx-pay">{transaction.paidBy && people?.get(transaction.paidBy) ? `${people.get(transaction.paidBy)} · ` : paymentPrefix}{transaction.paymentLabel}</span>,
                     distinctMedium && <span key="med" className="pay-badge medium">{distinctMedium}</span>,
                     /* Una compra en cuotas lo dice donde se registra. El plan ya viajaba
                        hasta `DisplayTx` y ninguna fila lo pintaba: la lavadora de la casa
@@ -183,10 +195,12 @@ export function TransactionList({ transactions, categories, emptyAction, emptyLa
                 </span>
                 {splitParts && <span className="tx-split">{splitParts.map((part) => `${part.name} ${part.amount}`).join(" · ")}</span>}
               </div>
+              {table && <span className="tx-col tx-col-cat">{household ? transaction.householdLabel : splitParts ? `${splitParts.length} categorías` : category?.name ?? "Sin categoría"}</span>}
+              {table && <span className="tx-col tx-col-acct">{transaction.paymentLabel ? `${transaction.paymentMethod === "credit" ? "Crédito · " : ""}${transaction.paymentLabel}` : "—"}</span>}
               <strong className={`signed-amount ${positiveAmount ? "income" : "expense"}`}>{positiveAmount ? "+" : "−"}{formatMoney(Math.round(transaction.amount * 100), transaction.currency).replace("-", "")}</strong>
               {selecting && (
                 <div className="transaction-actions transaction-select">
-                  <input type="checkbox" id={`select-${transaction.id}`} checked={selected} onChange={() => onToggleSelect?.(transaction.id)} aria-label={`Elegir ${transaction.description}`} />
+                  <input type="checkbox" id={`select-${transaction.id}`} checked={selected} onClick={(event) => { if (event.shiftKey) { event.preventDefault(); onToggleSelect?.(transaction.id, true); } }} onChange={() => onToggleSelect?.(transaction.id)} aria-label={`Elegir ${transaction.description}`} />
                 </div>
               )}
               {actionable && !selecting && (

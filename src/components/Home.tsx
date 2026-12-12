@@ -42,6 +42,9 @@ interface HomeProps {
   onEdit: (tx: DisplayTx) => void;
   onDelete: (id: string) => boolean;
   onAdd: (type: "income" | "expense") => void;
+  /** Inicio de una sola página (2026-12-12): el filtro lo pone la cabecera de
+   *  Inicio y aquí no se dibujan las fichas. */
+  scopeKey?: string;
 }
 
 const BASE = "PEN";
@@ -70,12 +73,13 @@ export const cycleReference = (reading: CategoryReading): FigureReference => {
   };
 };
 
-export function Home({ lens, doc, spendDoc = doc, monthKey, transactions, categories, onNavigate, onEdit, onDelete, onAdd }: HomeProps) {
+export function Home({ lens, doc, spendDoc = doc, monthKey, transactions, categories, onNavigate, onEdit, onDelete, onAdd, scopeKey: controlledScope }: HomeProps) {
   const today = todayISO();
   const kind = lens === "ingreso" ? "income" : "expense";
   /* El visor de tarjetas filtra todo lo de abajo (Gonzalo, 2026-09-22): al
      frente «Todas», o una tarjeta, o una cuenta. */
-  const [rawScopeKey, setScopeKey] = useState("all");
+  const [ownScopeKey, setScopeKey] = useState("all");
+  const rawScopeKey = controlledScope ?? ownScopeKey;
   // Una tarjeta nunca filtra la lente Ingreso, ni por el instante que tarda el
   // visor en volver a «Todas» tras cambiar de lente.
   const scopeKey = kind === "income" && rawScopeKey.startsWith("card:") ? "all" : rawScopeKey;
@@ -183,14 +187,14 @@ export function Home({ lens, doc, spendDoc = doc, monthKey, transactions, catego
   );
 
   return (
-    <div className="domain-view home-task" id="home-panel" role="tabpanel" aria-label={`Inicio · ${lens === "ingreso" ? "Ingreso" : "Gasto"}`}>
+    <div className={`domain-view home-task ${controlledScope != null ? "is-embedded" : ""}`.trim()} id={controlledScope != null ? undefined : "home-panel"} role={controlledScope != null ? undefined : "tabpanel"} aria-label={controlledScope != null ? undefined : `Inicio · ${lens === "ingreso" ? "Ingreso" : "Gasto"}`}>
       <div className="home-task-grid">
-        <div className="home-task-viewer">
+        {controlledScope == null && <div className="home-task-viewer">
           {/* En Gasto e Ingreso el filtro es una fila de fichas; el visor vive en
               Resumen. Con Ingreso sólo cuentas: una tarjeta de crédito no
               recibe ingresos. */}
           <ScopeChips options={scopeOptions(doc, kind === "income")} value={scopeKey} onChange={setScopeKey} />
-        </div>
+        </div>}
         <div className="home-task-main">
           <Block label={title} value={String(factOr(reading.totalMinor !== 0, formatMoney(reading.totalMinor, BASE)))} reference={reading.totalMinor !== 0 || reading.comparable ? cycleReference(reading) : { missing: kind === "income" ? "aún no entra nada en este ciclo" : "aún no hay gasto en este ciclo" }} onOpen={() => setCycleOpen(true)}>
             {reading.pendingMinor > 0 && <span className="ref-line tone-neutral">{formatMoney(reading.pendingMinor, BASE)} {kind === "income" ? "por entrar" : "por pagar"} de lo que se repite</span>}

@@ -15,3 +15,5 @@ wrangler.jsonc
 .medir-mes.mjs
 .real.mjs
 qa-censo/
+qa-vidrio/
+dist-vista-previa/

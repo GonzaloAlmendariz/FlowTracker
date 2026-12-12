@@ -4,7 +4,11 @@
 // import ZERO Radix styles and paint every part with our own classes. API unchanged.
 
 import * as RSelect from "@radix-ui/react-select";
-import type { Ref } from "react";
+import { lazy, Suspense, type Ref } from "react";
+import { useMaterial } from "../lib/material";
+
+/* Con «motor», la lista sale del botón como vidrio (SelectVidrio). */
+const SelectVidrio = lazy(() => import("./SelectVidrio"));
 import { IconConfirmed, IconDisclosure } from "../visual-kit/icons";
 
 export interface SelectOption {
@@ -27,11 +31,19 @@ interface SelectProps {
   invalid?: boolean;
   describedBy?: string;
   triggerRef?: Ref<HTMLButtonElement>;
+  /** Un selector de texto dentro del contenido, sin cápsula de vidrio (el de Inicio). */
+  quiet?: boolean;
 }
+
+/* Radix no admite una opción que valga "" —la usa para «sin elegir» y avisa un
+ * cambio a "" al montarse—. La opción «Sin especificar» viaja con otro nombre
+ * y vuelve a ser "" al salir, así un aviso del montaje no se confunde con ella. */
+const NONE = "__sin-valor__";
+const toRadix = (value: string) => (value === "" ? NONE : value);
 
 function Item({ opt }: { opt: SelectOption }) {
   return (
-    <RSelect.Item value={opt.value} className="select-option">
+    <RSelect.Item value={toRadix(opt.value)} className="select-option">
       <RSelect.ItemText>
         {opt.emoji && <span className="select-emoji" aria-hidden="true">{opt.emoji}</span>}
         {opt.label}
@@ -41,7 +53,7 @@ function Item({ opt }: { opt: SelectOption }) {
   );
 }
 
-export function Select({ value, onChange, options, groups, ariaLabel, placeholder, invalid, describedBy, triggerRef }: SelectProps) {
+export function Select({ value, onChange, options, groups, ariaLabel, placeholder, invalid, describedBy, triggerRef, quiet }: SelectProps) {
   /* Radix avisa de un cambio a "" al montarse —dos veces, medido el 2026-09-19—
    * y ese aviso no lo hizo nadie: ninguna opción vale cadena vacía. Propagarlo
    * borraba el estado de quien escucha. En el diálogo de movimientos eso vaciaba
@@ -49,15 +61,18 @@ export function Select({ value, onChange, options, groups, ariaLabel, placeholde
    * a la primera de la lista: dos saldos falseados sin aviso.
    *
    * Un cambio a un valor que este control no ofrece no es una elección: se calla. */
-  const emit = (next: string) => {
+  const emit = (raw: string) => { if (raw !== "") choose(raw === NONE ? "" : raw); };
+  const choose = (next: string) => {
     if (next === value) return;
     const known = groups ? groups.some((group) => group.options.some((option) => option.value === next)) : (options ?? []).some((option) => option.value === next);
     if (!known) return;
     onChange(next);
   };
-  return (
-    <RSelect.Root value={value} onValueChange={emit}>
-      <RSelect.Trigger ref={triggerRef} className="select-button" aria-label={ariaLabel} aria-invalid={invalid || undefined} aria-describedby={describedBy}>
+  const material = useMaterial();
+  const hasNone = (groups ? groups.flatMap((group) => group.options) : options ?? []).some((option) => option.value === "");
+  const radix = (
+    <RSelect.Root value={value === "" && hasNone ? NONE : value} onValueChange={emit}>
+      <RSelect.Trigger ref={triggerRef} className={quiet ? "select-button is-quiet" : "select-button"} data-glass-host={quiet ? "" : undefined} aria-label={ariaLabel} aria-invalid={invalid || undefined} aria-describedby={describedBy}>
         <span className="select-value">
           <RSelect.Value placeholder={<span className="select-placeholder">{placeholder ?? "Elegir…"}</span>} />
         </span>
@@ -78,5 +93,11 @@ export function Select({ value, onChange, options, groups, ariaLabel, placeholde
         </RSelect.Content>
       </RSelect.Portal>
     </RSelect.Root>
+  );
+  if (material !== "motor" || quiet) return radix;
+  return (
+    <Suspense fallback={radix}>
+      <SelectVidrio value={value} emit={choose} options={options} groups={groups} ariaLabel={ariaLabel} placeholder={placeholder} invalid={invalid} describedBy={describedBy} triggerRef={triggerRef} />
+    </Suspense>
   );
 }

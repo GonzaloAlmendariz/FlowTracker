@@ -6,8 +6,9 @@
 //   actual  la app tal como está publicada (por defecto).
 //   vidrio  vidrio en lo que flota hecho con CSS (backdrop-filter), y lo plano
 //           integrado: paneles sin borde duro sobre un lienzo con tono.
-//   motor   lo mismo, y además los controles flotantes con el motor WebGL de
-//           bilalgursen/liquid-glass en modo `tinted` (src/vendor/liquid-glass).
+//   motor   lo mismo, y además TODOS los botones cápsula con el motor WebGL de
+//           bilalgursen/liquid-glass en modo `tinted` (src/vendor/liquid-glass):
+//           resortes al pasar, presión, estirón de gel, destello.
 //
 // Se aplica como `data-material` en <html>, así que todo el CSS del vidrio
 // cuelga de un solo atributo y «actual» no carga nada nuevo.
@@ -18,6 +19,10 @@ export const MATERIALS = ["actual", "vidrio", "motor"] as const;
 export type Material = (typeof MATERIALS)[number];
 
 const KEY = "flowtracker.material";
+/* La vista previa (lib/preview.ts) es para mirar lo nuevo: abre con el vidrio
+   completo, motor incluido (Gonzalo pidió las animaciones de la librería).
+   La app publicada sigue abriendo con «actual» hasta que se apruebe. */
+const POR_DEFECTO: Material = import.meta.env.VITE_VISTA_PREVIA === "1" ? "motor" : "actual";
 const listeners = new Set<() => void>();
 
 const isMaterial = (value: unknown): value is Material => typeof value === "string" && (MATERIALS as readonly string[]).includes(value);
@@ -25,9 +30,9 @@ const isMaterial = (value: unknown): value is Material => typeof value === "stri
 function read(): Material {
   try {
     const stored = globalThis.localStorage?.getItem(KEY);
-    return isMaterial(stored) ? stored : "actual";
+    return isMaterial(stored) ? stored : POR_DEFECTO;
   } catch {
-    return "actual";
+    return POR_DEFECTO;
   }
 }
 
@@ -47,7 +52,7 @@ export function getMaterial(): Material {
 export function setMaterial(material: Material, { persist = true }: { persist?: boolean } = {}) {
   current = material;
   if (persist) try {
-    if (material === "actual") globalThis.localStorage?.removeItem(KEY);
+    if (material === POR_DEFECTO) globalThis.localStorage?.removeItem(KEY);
     else globalThis.localStorage?.setItem(KEY, material);
   } catch {
     /* Sin almacenamiento (modo privado) el material vale para esta visita. */
@@ -105,5 +110,58 @@ export function useMeter(): boolean {
     (listener) => { meterListeners.add(listener); return () => { meterListeners.delete(listener); }; },
     () => meterOn,
     () => false
+  );
+}
+
+// ---- transparencia del vidrio ----------------------------------------------
+// Safari no entiende `prefers-reduced-transparency`, así que el iPhone necesita
+// un interruptor propio (investigación 2, HIG): «Tintado» es el de fábrica,
+// «Claro» deja ver más lo de abajo y «Sólido» apaga el vidrio. Es de este
+// aparato, como el material, y se aplica como `data-transparencia` en <html>.
+
+export const TRANSPARENCIAS = ["claro", "tintado", "solido"] as const;
+export type Transparencia = (typeof TRANSPARENCIAS)[number];
+const TRANSPARENCIA_KEY = "flowtracker.transparencia";
+const transparenciaListeners = new Set<() => void>();
+const esTransparencia = (value: unknown): value is Transparencia =>
+  typeof value === "string" && (TRANSPARENCIAS as readonly string[]).includes(value);
+let transparencia: Transparencia = (() => {
+  try {
+    const stored = globalThis.localStorage?.getItem(TRANSPARENCIA_KEY);
+    return esTransparencia(stored) ? stored : "tintado";
+  } catch {
+    return "tintado";
+  }
+})();
+
+function applyTransparencia(value: Transparencia) {
+  const root = globalThis.document?.documentElement;
+  if (!root) return;
+  if (value === "tintado") delete root.dataset.transparencia;
+  else root.dataset.transparencia = value;
+}
+applyTransparencia(transparencia);
+
+export function getTransparencia(): Transparencia {
+  return transparencia;
+}
+
+export function setTransparencia(value: Transparencia) {
+  transparencia = value;
+  try {
+    if (value === "tintado") globalThis.localStorage?.removeItem(TRANSPARENCIA_KEY);
+    else globalThis.localStorage?.setItem(TRANSPARENCIA_KEY, value);
+  } catch {
+    /* sin almacenamiento: vale para esta visita */
+  }
+  applyTransparencia(value);
+  for (const listener of transparenciaListeners) listener();
+}
+
+export function useTransparencia(): Transparencia {
+  return useSyncExternalStore(
+    (listener) => { transparenciaListeners.add(listener); return () => { transparenciaListeners.delete(listener); }; },
+    getTransparencia,
+    () => "tintado"
   );
 }

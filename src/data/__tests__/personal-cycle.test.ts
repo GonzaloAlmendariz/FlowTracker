@@ -35,6 +35,19 @@ describe("el ciclo personal en Inicio", () => {
     expect(view.marks.map((mark) => [mark.date, mark.kind, mark.done])).toEqual([["2026-09-25", "income", true], ["2026-09-30", "house", false]]);
   });
 
+  // Estudio, 2026-10-03: las clases de inglés no aparecían en la línea del ciclo.
+  it("la línea marca también el ingreso variable que ya llegó, y no el que no", () => {
+    const d = doc();
+    d.incomeSources.push({ id: "free", name: "Freelance", updatedAt: now });
+    d.movements.push({ kind: "income", id: "duo", amountMinor: 64000, date: "2026-09-25", accountId: "a", sourceId: "free", note: "Ingles Duo x8", createdAt: now, updatedAt: now } as never);
+    d.movements.push({ kind: "income", id: "luego", amountMinor: 12000, date: "2026-10-02", accountId: "a", sourceId: "free", createdAt: now, updatedAt: now } as never);
+    const view = personalCycleView(d, paydayOutlook(d, "2026-09-26", "PEN", []));
+    const ingresos = view.marks.filter((mark) => mark.kind === "income").map((mark) => [mark.label, mark.done]);
+    expect(ingresos).toContainEqual(["Ingles Duo x8", true]);
+    // El del 2 oct. todavía no llegó el 26 set.: no se dibuja.
+    expect(ingresos.some(([label]) => label === "Freelance")).toBe(false);
+  });
+
   it("los atajos son sus gastos más frecuentes, con su monto habitual", () => {
     const d = doc();
     const view = personalCycleView(d, paydayOutlook(d, "2026-09-26", "PEN", []));

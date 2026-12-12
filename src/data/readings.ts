@@ -19,6 +19,7 @@ import { recurringOccurrenceDates } from "./recurrenceSchedule";
 import {
   cardCurrencies,
   currentStatementBalance,
+  overdueStatement,
   futureInstallmentBalance,
   isLive,
   isOwnSpend,
@@ -251,9 +252,20 @@ const computeUpcomingPayments = (doc: ProfileDocument, today = todayISO(), days 
 
   for (const card of doc.creditCards.filter(isLive)) {
     const due = nextDueDate(doc, card.id, today);
-    if (!due || !inHorizon(due)) continue;
     for (const currency of cardCurrencies(card)) {
-      const amountMinor = currentStatementBalance(doc, card.id, today, currency);
+      /* El estado vencido e impago se queda en su fecha, que ya pasó, y lo
+         dice. Antes viajaba al próximo vencimiento con `overdue: false`: la
+         deuda del 1 oct. se leía «para el 1 nov.». */
+      const vencido = overdueStatement(doc, card.id, today, currency);
+      if (vencido) {
+        out.push({
+          id: `tarjeta:${card.id}:${currency}:${vencido.dueOn}`, kind: "tarjeta", sourceId: card.id,
+          label: card.name, date: vencido.dueOn, amountMinor: vencido.amountMinor, currency, daysAway: daysBetween(today, vencido.dueOn), overdue: true
+        });
+      }
+      if (!due || !inHorizon(due)) continue;
+      // Lo cerrado que todavía no vence; lo vencido ya va en su fila.
+      const amountMinor = currentStatementBalance(doc, card.id, today, currency) - (vencido?.amountMinor ?? 0);
       if (amountMinor <= 0) continue;
       out.push({
         id: `tarjeta:${card.id}:${currency}:${due}`, kind: "tarjeta", sourceId: card.id,

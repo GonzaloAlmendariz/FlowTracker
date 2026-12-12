@@ -10,14 +10,14 @@
  *    juicio, color como tercer canal.
  * La aritmética es de `src/data/readings.ts`; aquí sólo se compone. */
 
-import { useEffect, useId, useRef, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { formatMoney, NO_FIGURE } from "../data/money";
 import { dayMonthLabel } from "../data/format";
 import type { CategoryPace, CategoryReadingRow, DebtByCurrency, UpcomingPayment } from "../data/readings";
-import { IconBack, IconClose, IconConfirmed, IconDeltaDown, IconDeltaFlat, IconDeltaUp, IconOpen, IconWarning } from "../visual-kit/icons";
+import { IconClose, IconConfirmed, IconDeltaDown, IconDeltaFlat, IconDeltaUp, IconOpen, IconWarning } from "../visual-kit/icons";
 import { AnimatePresence, EASE_OUT, motion, MOTION_DURATION, useMotionReduced } from "./Motion";
-import { useDragControls } from "motion/react";
+import { animate as animateValue, useDragControls, useMotionValue } from "motion/react";
 
 // ---- Referencia ---------------------------------------------------------------
 
@@ -304,16 +304,64 @@ export function DetailSheet({ open, title, onClose, action, children }: {
     };
   }, [open]);
 
-  /* Pasada fina T5 (2026-09-25): entra con resorte y sale más rápido que
-     entra —lo que se va no pide atención—; en el teléfono se cierra además
-     arrastrando desde el borde izquierdo, como el «atrás» de iOS. El
-     arrastre SÓLO nace en esa franja: dentro de la hoja hay listas de chips
-     y gráficos que se desplazan de lado y no deben cerrarla. */
+  /* Plan 2027, fase 4: en el teléfono el detalle es una HOJA INFERIOR, como
+     las de iOS. Entra a media altura (62 % de la pantalla) si su contenido da
+     para más; arrastrando el asa o la cabecera sube a casi toda la pantalla,
+     baja de nuevo o se cierra, y desplazar su cuerpo a media altura también
+     la sube. Una hoja corta mide lo que trae y tiene una sola altura. En
+     escritorio sigue siendo el panel lateral de 480 px. */
   const dragControls = useDragControls();
   const phone = typeof window !== "undefined" && window.matchMedia?.("(max-width: 760px)").matches;
-  const slide = reduced
+  const y = useMotionValue(0);
+  const [tall, setTall] = useState(false);
+  const [withField, setWithField] = useState(false);
+  const mediumOffset = useRef(0);
+  const spring = { type: "spring" as const, stiffness: 420, damping: 40, mass: 0.9 };
+  const snapTo = (next: "tall" | "medium") => {
+    setTall(next === "tall");
+    void animateValue(y, next === "tall" ? 0 : mediumOffset.current, reduced ? { duration: 0 } : spring);
+  };
+  useEffect(() => {
+    if (!open || !phone) return;
+    setTall(false);
+    const frame = requestAnimationFrame(() => {
+      const sheet = panelRef.current;
+      if (!sheet) return;
+      const height = sheet.getBoundingClientRect().height;
+      /* Una hoja con un campo de texto abre entera: a media altura el campo
+         quedaba en la mitad de abajo, justo donde sube el teclado. */
+      const hasField = Boolean(sheet.querySelector('input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"]), textarea'));
+      mediumOffset.current = hasField ? 0 : Math.max(0, Math.round(height - window.innerHeight * 0.62));
+      setWithField(hasField);
+      if (hasField) setTall(true);
+      y.set(reduced ? mediumOffset.current : height);
+      void animateValue(y, mediumOffset.current, reduced ? { duration: 0 } : spring);
+    });
+    return () => cancelAnimationFrame(frame);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, phone]);
+  const startDrag = (event: React.PointerEvent) => {
+    if ((event.target as HTMLElement).closest("button, a, input, select, textarea")) return;
+    dragControls.start(event);
+  };
+  const deskSlide = reduced
     ? { initial: { opacity: 0 }, animate: { opacity: 1 }, exit: { opacity: 0 } }
     : { initial: { x: "100%" }, animate: { x: 0, transition: { duration: 0.38, ease: [0.22, 1, 0.36, 1] as const } }, exit: { x: "100%", transition: { duration: 0.24, ease: [0.4, 0, 1, 1] as const } } };
+  const phoneSheet = {
+    style: { y },
+    exit: reduced ? { opacity: 0 } : { y: "100%", transition: { duration: 0.24, ease: [0.4, 0, 1, 1] as const } },
+    drag: "y" as const, dragControls, dragListener: false, dragMomentum: false,
+    dragConstraints: { top: 0, bottom: typeof window !== "undefined" ? window.innerHeight : 1000 }, dragElastic: { top: 0.08, bottom: 0 },
+    onDragEnd: (_: unknown, info: { offset: { y: number }; velocity: { y: number } }) => {
+      const down = info.offset.y > 90 || info.velocity.y > 650;
+      const up = info.offset.y < -60 || info.velocity.y < -500;
+      const current = y.get();
+      if (down && (!tall || mediumOffset.current === 0 || info.velocity.y > 1400 || current > mediumOffset.current + 160)) { onClose(); return; }
+      if (down) { snapTo("medium"); return; }
+      if (up) { snapTo("tall"); return; }
+      snapTo(tall ? "tall" : "medium");
+    }
+  };
   const duration = reduced ? 0 : MOTION_DURATION.panel;
 
   return createPortal(
@@ -322,22 +370,17 @@ export function DetailSheet({ open, title, onClose, action, children }: {
         <div className="detail-layer" key="detail">
           <motion.div className="detail-scrim" onClick={onClose} aria-hidden="true"
             initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration, ease: EASE_OUT }} />
-          <motion.div ref={panelRef} className="detail-sheet" role="dialog" aria-modal="true" aria-labelledby={titleId}
-            {...slide} transition={{ duration, ease: EASE_OUT }}
-            {...(phone ? {
-              drag: "x" as const, dragControls, dragListener: false, dragConstraints: { left: 0, right: 0 }, dragElastic: { left: 0, right: 1 }, dragMomentum: false,
-              onDragEnd: (_: unknown, info: { offset: { x: number }; velocity: { x: number } }) => { if (info.offset.x > 110 || info.velocity.x > 600) onClose(); }
-            } : {})}>
-            {phone && <span className="detail-edge" aria-hidden="true" onPointerDown={(event) => { event.preventDefault(); dragControls.start(event); }} />}
-            <header className="detail-head">
-              <button type="button" className="detail-back" onClick={onClose} aria-label="Atrás">
-                <IconBack size={20} aria-hidden="true" className="detail-back-phone" />
-                <IconClose size={18} aria-hidden="true" className="detail-back-desk" />
+          <motion.div ref={panelRef} className={`detail-sheet ${phone ? "is-bottom" : ""} ${tall ? "is-tall" : ""} ${phone && withField ? "has-field" : ""}`.replace(/\s+/g, " ").trim()} role="dialog" aria-modal="true" aria-labelledby={titleId}
+            {...(phone ? phoneSheet : { ...deskSlide, transition: { duration, ease: EASE_OUT } })}>
+            {phone && <span className="detail-grabber" aria-hidden="true" onPointerDown={(event) => { event.preventDefault(); dragControls.start(event); }}><i /></span>}
+            <header className="detail-head" onPointerDown={phone ? startDrag : undefined}>
+              <button type="button" className="detail-back" onClick={onClose} aria-label="Cerrar">
+                <IconClose size={18} aria-hidden="true" />
               </button>
               <h2 id={titleId} ref={headingRef} tabIndex={-1}>{title}</h2>
               {action ? <span className="detail-action">{action}</span> : <span aria-hidden="true" />}
             </header>
-            <div className="detail-body">{children}</div>
+            <div className="detail-body" onScroll={phone && !tall && mediumOffset.current > 0 ? (event) => { if ((event.currentTarget as HTMLElement).scrollTop > 4) snapTo("tall"); } : undefined}>{children}</div>
           </motion.div>
         </div>
       )}

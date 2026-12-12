@@ -1,0 +1,41 @@
+// Las cifras que ruedan (plan 2027, fase 2, paso 2 del informe «Liquid glass a
+// fondo»): con el material «motor», un monto que cambia —otro mes, un gasto
+// recién registrado— gira dígito a dígito con `GlassCounter` de la librería
+// (bilalgursen/liquid-glass). No es vidrio: ni motor ni foto de la página.
+// Un dígito que no cambia se queda quieto.
+//
+// Recibe el texto ya formateado («S/ 21,291.77», «−S/ 420.00»), así que no
+// cambia ni una cifra de lo que la app ya dice: separa lo que va antes y
+// después del número, y el número rueda con el mismo formato es-PE. Si el
+// texto no es un número (el guion de «sin cifra»), se imprime tal cual.
+
+import { lazy, Suspense } from "react";
+import { useMaterial } from "../lib/material";
+
+const GlassCounter = lazy(() => import("../vendor/liquid-glass/glass-counter").then((m) => ({ default: m.GlassCounter })));
+
+const NUMBER = /^(.*?)(\d{1,3}(?:,\d{3})*(?:\.(\d+))?)(\D*)$/;
+
+export function parseMoneyText(text: string) {
+  const match = NUMBER.exec(text);
+  if (!match) return null;
+  const [, before, digits, decimals = "", after] = match;
+  const value = Number(digits.replace(/,/g, ""));
+  if (!Number.isFinite(value)) return null;
+  return { before, value, decimals: decimals.length, after };
+}
+
+export function RollingMoney({ text, className }: { text: string; className?: string }) {
+  const material = useMaterial();
+  const parts = material === "motor" ? parseMoneyText(text) : null;
+  if (!parts) return <span className={className}>{text}</span>;
+  return (
+    <span className={className}>
+      {parts.before}
+      <Suspense fallback={text.slice(parts.before.length, text.length - parts.after.length || undefined)}>
+        <GlassCounter value={parts.value} locales="es-PE" format={{ minimumFractionDigits: parts.decimals, maximumFractionDigits: parts.decimals }} />
+      </Suspense>
+      {parts.after}
+    </span>
+  );
+}

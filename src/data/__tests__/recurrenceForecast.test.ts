@@ -106,7 +106,11 @@ describe("knownCashForecast with recurrences", () => {
   it("keeps card dues and rules together, in date order", () => {
     const doc = emptyDoc({
       accounts: [account("acc", "PEN", 500_000)],
-      creditCards: [card("visa", { closingDay: 15, dueDay: 5, openingDebtMinor: 60_000, openingAsOf: "2026-01-01" })],
+      /* Apertura del 1 jun.: la cobra el estado del 15 jun. y se paga el 5 jul.
+         Con la del 1 ene. que tenía antes, impaga hasta julio, era una deuda
+         vencida desde el 5 feb. —el hueco 3 que la proyección por fin dice—
+         y no el «se paga el 5 jul.» que este orden de eventos quiere medir. */
+      creditCards: [card("visa", { closingDay: 15, dueDay: 5, openingDebtMinor: 60_000, openingAsOf: "2026-06-01" })],
       recurringRules: [rule({ label: "Sueldo", type: "income", amountMinor: 450_000, dueDay: 15, accountId: "acc" })]
     });
     const forecast = knownCashForecast(doc, FROM, 30);

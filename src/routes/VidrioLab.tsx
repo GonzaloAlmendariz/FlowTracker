@@ -17,7 +17,7 @@ const OPCIONES: Record<Material, { title: string; detail: string }> = {
   },
   motor: {
     title: "Vidrio con motor",
-    detail: "Lo mismo, y la barra de abajo y los botones + llevan el vidrio con relieve y luz del motor de Prosecnur, atenuado como lo aprobaste allí."
+    detail: "Lo mismo, y TODOS los botones, chips, la barra de abajo y el + llevan el motor de vidrio: se hinchan al pasar, crecen al presionar, se estiran como gel si los arrastras y destellan al tocarlos. Es lo que abre la vista previa."
   }
 };
 
@@ -91,7 +91,7 @@ export function VidrioLab({ theme, setTheme }: { theme: "light" | "dark"; setThe
           <div>
             {MATERIALS.map((id) => (
               <figure key={id}>
-                <iframe title={`Inicio con ${OPCIONES[id].title}`} src={`/?material=${id}#inicio`} loading="lazy" />
+                <iframe title={`Inicio con ${OPCIONES[id].title}`} src={`${import.meta.env.BASE_URL === "./" ? "./index.html" : "/"}?material=${id}#inicio`} loading="lazy" />
                 <figcaption>{OPCIONES[id].title}</figcaption>
               </figure>
             ))}

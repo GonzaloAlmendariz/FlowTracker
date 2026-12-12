@@ -267,7 +267,7 @@ async function inspect({ id, name, route, viewport, reducedMotion = false, house
       canonicalCreditDestination: measurements.route === "credito/resumen"
         && measurements.publicNavigation.currentLabel === "Crédito"
         && measurements.publicNavigation.currentHref === "#credito/resumen"
-        && !measurements.publicNavigation.labels.includes("Tarjetas")
+        && !measurements.publicNavigation.labels.includes("Deudas")
     });
   }
 

@@ -2,11 +2,12 @@
 
 import { chromium } from "@playwright/test";
 import fs from "node:fs";
-import { sembrarSesion } from "./lib/qa-session.mjs";
+import { fijarFecha, sembrarSesion } from "./lib/qa-session.mjs";
 
 const baseUrl = process.argv[2] || "http://127.0.0.1:4173";
 const browser = await chromium.launch({ headless: true });
 const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, acceptDownloads: true });
+await fijarFecha(context);
 await sembrarSesion(context);
 const page = await context.newPage();
 const checks = [];
@@ -161,23 +162,31 @@ try {
       route: window.location.hash,
       carousels: document.querySelectorAll("main .card-carousel").length,
       summaryStats: document.querySelectorAll("main .summary-stats").length,
+      scopeSelect: document.querySelectorAll('main [aria-label="Ver una cuenta o tarjeta"]').length,
       titles,
       selectedHomeTabs: document.querySelectorAll('[role="tab"][aria-selected="true"]').length
     };
   });
+  /* Inicio de una sola página (Gonzalo, 2026-12-12): sin visor ni
+     subpestañas; un selector de cuenta arriba y el tablero del ciclo. Las
+     lecturas (patrimonio, ingresos frente a gastos) viven en Análisis. */
   record("home-executive-architecture", homeArchitecture.route === "#inicio/resumen"
-    && homeArchitecture.carousels === 1
-    && homeArchitecture.summaryStats === 1
-    && ["Ingresos frente a gastos", "Evolución del patrimonio", "Tus tarjetas", "Tus cuentas"].every((title) => homeArchitecture.titles.includes(title))
-    && homeArchitecture.selectedHomeTabs === 2, homeArchitecture);
+    && homeArchitecture.carousels === 0
+    && homeArchitecture.summaryStats === 0
+    && homeArchitecture.scopeSelect === 1
+    && ["Por grupo", "Próximos pagos", "Últimos movimientos"].every((title) => homeArchitecture.titles.includes(title))
+    && !homeArchitecture.titles.includes("Evolución del patrimonio"), homeArchitecture);
   await page.getByRole("button", { name: "Buscar movimientos", exact: true }).click();
   await page.waitForURL(/#movimientos\/todos$/);
   const search = page.locator("#transaction-search");
   await page.waitForFunction(() => document.activeElement?.id === "transaction-search", null, { timeout: 3_000 }).catch(() => {});
   record("expense-search-focus", await search.evaluate((node) => node === document.activeElement), "La acción global abre Movimientos y enfoca el buscador real.");
 
-  await search.fill("cafe");
-  await page.getByText("Café camino al trabajo", { exact: true }).waitFor();
+  /* Sin tilde ni eñe, y un movimiento del ciclo visible: «Café camino al
+     trabajo» está fechado 15 días atrás y, según el día del mes, caía en el
+     ciclo anterior y la prueba fallaba por el calendario, no por la app. */
+  await search.fill("cumpleanos");
+  await page.getByText("Regalo de cumpleaños", { exact: true }).waitFor();
   // Movimientos es una sola lista (ADR-0011): el filtro recorta esa lista y el
   // resumen dice «N de M».
   const accentRows = await page.locator("#movements-panel .transaction-row").count();
@@ -438,6 +447,9 @@ try {
     if (!otra) await page.keyboard.press("Escape");
     await page.waitForTimeout(300);
     const antes = await cuentaElegida();
+    /* El medio vive bajo «Más detalles» desde el registro rápido (2026-12-12). */
+    const masDetalles = page.getByRole("dialog").getByRole("button", { name: /^Más detalles/ });
+    if (await masDetalles.count()) await masDetalles.click();
     await page.getByRole("dialog").getByLabel("Medio de pago").click();
     await page.waitForTimeout(200);
     await page.evaluate((nombre) => [...document.querySelectorAll('[role="option"]')].find((o) => o.textContent.includes(nombre))?.click(), medioDeclarado.con.nombre);
@@ -1014,6 +1026,10 @@ try {
      S/ 49.00. */
   await page.goto(`${baseUrl}/#gastos/movimientos`, { waitUntil: "networkidle" });
   await page.waitForTimeout(600);
+  /* La demo fecha el mercado 17 días atrás: según el día del mes cae en el
+     ciclo anterior. Se mira todo el historial para no depender del calendario. */
+  await page.getByRole("radio", { name: "Todo el historial" }).or(page.getByRole("button", { name: "Todo el historial" })).first().click().catch(() => {});
+  await page.waitForTimeout(400);
   const reparto = await page.evaluate(() => {
     const filas = [...document.querySelectorAll(".transaction-row")];
     const conReparto = filas.find((f) => f.querySelector(".tx-split"));
@@ -1023,7 +1039,7 @@ try {
     const total = Number((conReparto.querySelector(".signed-amount")?.innerText ?? "").replace(/[^\d.]/g, ""));
     return {
       hayFila: true,
-      rotulo: conReparto.querySelector(".tx-category")?.innerText.trim(),
+      rotulo: conReparto.querySelector(".tx-category, .tx-col-cat")?.innerText.trim(),
       linea,
       suma: Math.round(cifras.reduce((a, b) => a + b, 0) * 100),
       total: Math.round(total * 100),
@@ -1032,7 +1048,7 @@ try {
   });
   record("a-split-row-names-every-category-it-divides-into",
     reparto.hayFila && reparto.partes >= 2 && reparto.suma === reparto.total
-      && /^Repartido en \d+ categorías$/.test(reparto.rotulo ?? "")
+      && /^(Repartido en )?\d+ categorías$/.test(reparto.rotulo ?? "")
       && /Alimentación/.test(reparto.linea ?? "") && /S\/\s*49[.,]00/.test(reparto.linea ?? ""),
     reparto);
 
@@ -1140,6 +1156,8 @@ try {
   const repartoDialog = page.getByRole("dialog");
   await repartoDialog.getByPlaceholder("Ej. mercado semanal").fill("Mercado repartido");
   await repartoDialog.getByLabel("Monto en soles").fill("300");
+  // «Repartirlo» vive bajo «Más detalles» desde el registro rápido (2026-12-12).
+  if (await repartoDialog.getByRole("button", { name: /^Más detalles/ }).count()) await repartoDialog.getByRole("button", { name: /^Más detalles/ }).click();
   await repartoDialog.getByRole("button", { name: "Repartirlo" }).click();
   await page.waitForTimeout(250);
   const opcionesReparto = await repartoDialog.getByRole("combobox", { name: /Categoría del reparto/ }).count();
@@ -1246,7 +1264,11 @@ try {
     /* Sin el reparto, el adelanto ni las cuotas del gasto clonado: un gasto de
        5 céntimos con los splits de otro de cientos de soles es un dato
        inválido, y desde X2 la dona reparte por splits como el resto de la app. */
-    doc.movements.push({ ...gasto, id: "gasto-migaja", amountMinor: 5, categoryId: "cat-migaja", note: "Migaja", splits: undefined, advanceFor: undefined, householdSpread: undefined });
+    /* Fechado HOY: con la fecha del gasto clonado, según el día del mes la
+       migaja caía sola en otro ciclo y la dona decía 100 %. */
+    doc.movements.push({ ...gasto, id: "gasto-migaja", amountMinor: 5, categoryId: "cat-migaja", note: "Migaja", date: new Date().toISOString().slice(0, 10), splits: undefined, advanceFor: undefined, householdSpread: undefined });
+    // Y un gasto grande el mismo día: sin él, la migaja podía quedar sola en el ciclo (100 %).
+    doc.movements.push({ ...gasto, id: "gasto-grande", amountMinor: 50_000, note: "Gasto grande", date: new Date().toISOString().slice(0, 10), splits: undefined, advanceFor: undefined, householdSpread: undefined });
     localStorage.setItem(clave, JSON.stringify(doc));
     return true;
   }, claveParte);
@@ -1264,7 +1286,7 @@ try {
         return { nombre: t[0], monto: t[1], parte: t[2] };
       });
       const conMonto = filas.filter((f) => /\d/.test(f.monto ?? "") && !/^S\/\s*0[.,]00$/.test(f.monto ?? ""));
-      return { filas, ceroConMonto: conMonto.filter((f) => f.parte === "0%"), migaja: filas.find((f) => f.nombre === "Migaja") };
+      return { filas, ceroConMonto: conMonto.filter((f) => f.parte === "0%"), migaja: filas.find((f) => f.nombre === "Migaja"), cabecera: document.querySelector(".main-content")?.innerText.slice(0, 160) };
     });
   }
   await page.evaluate(([clave, original]) => localStorage.setItem(clave, original), [claveParte, libroParte]);
@@ -1272,7 +1294,7 @@ try {
   await page.waitForTimeout(400);
   record("a-share-with-money-in-it-is-never-printed-as-zero-percent",
     Array.isArray(partes.filas) && partes.filas.length > 1 && partes.ceroConMonto.length === 0 && partes.migaja?.parte === "<1%",
-    { ceroConMonto: partes.ceroConMonto, migaja: partes.migaja, filas: partes.filas });
+    { ceroConMonto: partes.ceroConMonto, migaja: partes.migaja, filas: partes.filas, cabecera: partes.cabecera });
 
   await page.goto(`${baseUrl}/#cuentas/movimientos`, { waitUntil: "networkidle" });
   await page.waitForTimeout(500);
@@ -1306,7 +1328,7 @@ try {
       const legs = monto ? monto.split(/\s(?=[+−])/) : [];
       return { hayFila: Boolean(laTransferencia), legs, nombraElDestino: Boolean(laTransferencia?.innerText.includes(destino)) };
     }, [cuentasDeLaPrueba.origen, cuentasDeLaPrueba.destino]);
-    await page.getByRole("button", { name: "Atrás", exact: true }).last().click().catch(() => {});
+    await page.getByRole("button", { name: /^(Cerrar|Atrás)$/ }).last().click().catch(() => {});
   }
   await page.evaluate(([clave, original]) => localStorage.setItem(clave, original), [claveMov, libroMov]);
   await page.reload({ waitUntil: "networkidle" });
@@ -1342,13 +1364,17 @@ try {
     carriles.length > 0 && carriles.every((carril) => carril.suma === carril.cabecera),
     { carriles: carriles.length, muestra: carriles.slice(0, 3) });
 
-  await page.goto(`${baseUrl}/#inicio/tarjetas`, { waitUntil: "networkidle" });
+  /* Inicio ya no tiene visor de caras (2026-12-12): el selector de cuenta de
+     la cabecera es lo que nombra cada tarjeta y cuenta. Mismo contrato: cada
+     opción dice su nombre y ninguna inventa un número de tarjeta. */
+  await page.goto(`${baseUrl}/#inicio/resumen`, { waitUntil: "networkidle" });
   await page.waitForTimeout(600);
+  await page.getByRole("combobox", { name: "Ver una cuenta o tarjeta" }).click();
+  await page.waitForTimeout(250);
   const carrusel = await page.evaluate(() => {
     const doc = JSON.parse(localStorage.getItem(`flowtracker.v3.profile.${JSON.parse(localStorage.getItem("flowtracker.v3.registry")).activeProfileId}`));
     const nombres = [...doc.creditCards, ...doc.accounts].filter((x) => x.deletedAt == null).map((x) => x.name);
-    // La primera cara es el RESUMEN de todas (Tienes / Debes): no es una tarjeta ni una cuenta.
-    const caras = [...document.querySelectorAll(".money-card")].map((n) => n.innerText.replace(/\n/g, " · ")).filter((t) => !/^RESUMEN\b/i.test(t));
+    const caras = [...document.querySelectorAll('[role="option"]')].map((n) => n.innerText.trim()).filter((t) => !/^Todas/i.test(t));
     return {
       caras: caras.length,
       conNumeroInventado: caras.filter((t) => /•••/.test(t)).length,
@@ -1356,6 +1382,7 @@ try {
       muestra: caras.slice(0, 2)
     };
   });
+  await page.keyboard.press("Escape");
   record("card-face-names-itself-and-invents-no-number",
     carrusel.caras > 0 && carrusel.conNumeroInventado === 0 && carrusel.sinNombre === 0, carrusel);
 
@@ -1386,6 +1413,10 @@ try {
   await page.waitForFunction(() => !document.querySelector(".chart-loading"), null, { timeout: 8_000 }).catch(() => {});
   await page.waitForTimeout(300);
   const enMetas = await page.evaluate(() => [...document.querySelectorAll(".main-content .domain-panel")].filter((p) => !p.closest(".readings")).map((p) => p.innerText).join("\n"));
+  // Las lecturas de metas viven en Análisis › Metas desde el 2026-12-12.
+  await page.goto(`${baseUrl}/#analisis/metas`, { waitUntil: "networkidle" });
+  await page.waitForFunction(() => !document.querySelector(".chart-loading"), null, { timeout: 8_000 }).catch(() => {});
+  await page.waitForTimeout(300);
   const enAnalisis = await page.evaluate(() => [...document.querySelectorAll(".main-content .readings")].map((p) => p.innerText).join("\n"));
   await page.evaluate(([clave, original]) => localStorage.setItem(clave, original), [claveMetas, libroMetas]);
   await page.reload({ waitUntil: "networkidle" });
@@ -1532,7 +1563,7 @@ try {
     const texto = await hoja.innerText();
     if (/Pago mínimo/.test(texto)) sinMinimo.declaranMinimo += 1;
     if (/Pago mínimo\s*\n?\s*Sin declarar/.test(texto)) sinMinimo.loDicenAusente += 1;
-    await page.getByRole("button", { name: "Atrás", exact: true }).last().click();
+    await page.getByRole("button", { name: /^(Cerrar|Atrás)$/ }).last().click();
     await page.waitForTimeout(250);
   }
   await page.evaluate(([clave, original]) => localStorage.setItem(clave, original), [claveTea, libroTea]);
@@ -1992,7 +2023,7 @@ try {
     // Revamp: Inicio abre en Resumen y las tarjetas viven en Deudas.
     ["overview", "inicio/resumen", "Tu ciclo mensual"],
     ["inicio", "inicio/resumen", "Tu ciclo mensual"],
-    ["tarjetas", "deudas/tarjetas", "Tarjetas"]
+    ["tarjetas", "deudas/tarjetas", "Deudas"]
   ]) {
     await page.goto(`${baseUrl}/#${alias}`, { waitUntil: "networkidle" });
     await page.waitForURL(new RegExp(`#${canonical.replace("/", "\\/")}$`));
@@ -2000,8 +2031,9 @@ try {
   }
   record("navigation-route-alias", routeAliases.every((item) => item.canonical === item.expected && item.rendered), routeAliases);
 
-  // Alias viejos a sus rutas de hoy: Análisis › Presupuesto → Plan, Gastos › Categorías → Plan, Crédito → Deudas.
-  await page.goto(`${baseUrl}/#analisis/presupuesto`, { waitUntil: "networkidle" });
+  // Alias viejos a sus rutas de hoy: Gastos › Presupuesto → Plan, Gastos › Categorías → Plan, Crédito → Deudas.
+  // (Análisis › Presupuesto vuelve a existir desde el 2026-12-12: es una lectura.)
+  await page.goto(`${baseUrl}/#gastos/presupuesto`, { waitUntil: "networkidle" });
   await page.waitForURL(/#plan\/presupuesto$/);
   await page.getByRole("tabpanel", { name: "Plan · Este ciclo", exact: true }).waitFor();
   record("navigation-tab-alias", await page.locator('[role="tab"][aria-selected="true"]', { hasText: "Este ciclo" }).count() >= 1, page.url());

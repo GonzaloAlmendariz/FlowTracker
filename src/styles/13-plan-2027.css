@@ -1,0 +1,596 @@
+/* ── Plan 2027, fases 3 a 8: lo nuevo de la app, en todos los materiales ───
+ *
+ * Lo que sigue no es del laboratorio de vidrio: cambia la app para todos.
+ * Cada bloque nombra su fase. Lo que sólo el vidrio necesita va dentro de
+ * `:root[data-material]`, como en 11 y 12.
+ */
+
+/* ---- Fase 3 · Movimientos como mesa de trabajo (≥ 1 180 px) -------------
+ * Tabla con columnas propias para categoría y cuenta, cabecera que ordena, y
+ * el detalle de lo elegido en un panel al costado que no tapa la lista. */
+.tx-col, .tx-table-head, .movement-aside { display: none; }
+@media (min-width: 1180px) {
+  .movements-view.is-desk.has-aside {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(300px, 340px);
+    gap: var(--space-5);
+    align-items: start;
+  }
+  .movements-view.is-desk > .domain-panel { min-width: 0; }
+
+  .transaction-list.is-table .transaction-row,
+  .tx-table-head {
+    grid-template-columns: 64px 36px minmax(0, 1.7fr) minmax(0, 1fr) minmax(0, 1fr) 128px 76px;
+    column-gap: var(--space-3);
+  }
+  .transaction-list.is-table .transaction-row { display: grid; }
+  .transaction-list.is-table .tx-col {
+    display: block;
+    min-width: 0;
+    overflow: hidden;
+    color: var(--color-ink-muted);
+    font-size: var(--text-note);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  /* Lo que ya tiene columna no se repite en la línea de abajo. */
+  .transaction-list.is-table .signed-amount { text-align: right; }
+  .transaction-list.is-table .transaction-row.is-openable { cursor: pointer; }
+  .transaction-list.is-table .transaction-row.is-active {
+    background: color-mix(in srgb, var(--color-accent-olive) 10%, transparent);
+  }
+  .transaction-list.is-table .transaction-row:not(.selectable) .transaction-actions:not(.transaction-select) { opacity: 0; transition: opacity 160ms ease; }
+  .transaction-list.is-table .transaction-row:is(:focus-within, .is-active) .transaction-actions { opacity: 1; }
+  @media (hover: hover) { .transaction-list.is-table .transaction-row:hover .transaction-actions { opacity: 1; } }
+
+  .tx-table-head {
+    display: grid;
+    align-items: center;
+    margin: var(--space-3) 0 0;
+    padding-bottom: var(--space-2);
+    border-bottom: 1px solid var(--color-line-subtle);
+  }
+  .tx-head {
+    min-width: 0;
+    min-height: 28px;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--color-ink-subtle);
+    font: 600 var(--text-micro) var(--font-display);
+    text-align: left;
+    cursor: pointer;
+  }
+  .tx-head.is-on { color: var(--color-ink-primary); }
+  @media (hover: hover) { .tx-head:hover { color: var(--color-ink-primary); } }
+  .tx-head-desc { grid-column: 2 / span 2; padding-left: 0; }
+  .tx-head-amount { justify-content: flex-end; }
+  .tx-head-arrow { width: 0.8em; }
+
+  .movement-aside {
+    position: sticky;
+    top: var(--space-4);
+    display: grid;
+    gap: var(--space-4);
+    padding: var(--space-5);
+    border: var(--border-structural, 1px solid var(--color-line-subtle));
+    border-radius: var(--radius-card);
+    background: var(--color-surface-paper);
+    box-shadow: var(--shadow-soft);
+  }
+  .movement-aside.is-empty { min-height: 180px; align-content: center; }
+  .movement-aside-hint { margin: 0; display: block; color: var(--color-ink-muted); font-size: var(--text-note); line-height: 1.5; }
+  .movement-aside-hint strong { color: var(--color-ink-primary); font-size: var(--text-body); display: block; margin-bottom: var(--space-2); }
+  .movement-aside kbd { padding: 1px 6px; border-radius: 6px; background: var(--color-surface-sunken); font: 600 var(--text-micro) var(--font-display); }
+  .movement-aside-head { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: var(--space-3); align-items: start; }
+  .movement-aside-icon { width: 40px; height: 40px; display: grid; place-items: center; border-radius: 12px; background: var(--color-surface-sunken); font-size: 20px; }
+  .movement-aside-icon:empty { display: none; }
+  .movement-aside-head:has(.movement-aside-icon:empty) { grid-template-columns: minmax(0, 1fr) auto; }
+  .movement-aside-head h3 { margin: 0 0 4px; font: 650 var(--text-section) var(--font-display); overflow-wrap: anywhere; }
+  .movement-aside-head .signed-amount { font: 700 var(--text-title) var(--font-data); font-variant-numeric: tabular-nums; }
+  .movement-aside-facts { margin: 0; display: grid; gap: 0; }
+  .movement-aside-facts > div { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: var(--space-3); padding: var(--space-2) 0; border-top: 1px solid var(--color-line-subtle); }
+  .movement-aside-facts dt { color: var(--color-ink-muted); font-size: var(--text-note); }
+  .movement-aside-facts dd { margin: 0; font-size: var(--text-note); font-weight: 600; overflow-wrap: anywhere; }
+  .movement-aside-actions { display: flex; gap: var(--space-2); }
+  .movement-aside-actions > * { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+}
+:root[data-material] .movement-aside {
+  border-color: var(--glass-edge);
+  box-shadow: var(--glass-sheen), var(--glass-drop);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+}
+:root[data-material] .transaction-list.is-table .transaction-row.is-active { background: rgb(255 255 255 / 0.55); box-shadow: inset 0 0 0 0.5px rgb(28 28 26 / 0.08); border-radius: 14px; }
+:root[data-material][data-theme="dark"] .transaction-list.is-table .transaction-row.is-active { background: rgb(255 255 255 / 0.08); box-shadow: inset 0 0 0 0.5px rgb(255 255 255 / 0.08); }
+
+/* ---- Fase 3 · Atajos de teclado (?) y la línea rápida de ⌘K ------------- */
+.shortcuts-help { display: grid; gap: var(--space-5); }
+.shortcuts-help h3 { margin: 0 0 var(--space-2); font: 650 var(--text-note) var(--font-display); color: var(--color-ink-muted); }
+.shortcuts-help dl { margin: 0; display: grid; }
+.shortcuts-help dl > div { display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: var(--space-3); align-items: center; padding: 6px 0; border-top: 1px solid var(--color-line-subtle); }
+.shortcuts-help dt { display: flex; gap: 4px; }
+.shortcuts-help dd { margin: 0; font-size: var(--text-note); }
+.shortcuts-help kbd, .cmdk-foot kbd {
+  min-width: 22px;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: var(--color-surface-sunken);
+  box-shadow: inset 0 -1px 0 var(--color-line-strong);
+  font: 600 var(--text-micro) var(--font-display);
+  text-align: center;
+}
+.cmdk-item.cmdk-quick { font-weight: 650; }
+
+/* ---- Fase 3 · Tres anchos en vez de columnas de 720 centradas ------------
+ * lectura (formularios, Ajustes) · trabajo (vistas de una tarea) · completo
+ * (tablas). En escritorio ancho, las vistas que eran una columna de 720 en
+ * medio de la pantalla reparten su contenido en dos columnas. */
+:root { --w-lectura: 880px; --w-trabajo: 1240px; }
+@media (min-width: 1180px) {
+  .personal-plan, .house-cycle, .house-budget, .house-aportes {
+    max-width: var(--w-trabajo);
+    display: grid;
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+    gap: var(--space-4) var(--space-5);
+    align-items: start;
+    align-content: start;
+  }
+  .personal-plan > :first-child, .house-cycle > :first-child, .house-budget > :first-child, .house-aportes > :first-child { grid-column: 1 / -1; }
+  .personal-plan > :is(.house-section, section) { min-width: 0; }
+  /* Las dos columnas empiezan a la misma altura: la cabecera con «Gestionar» no empuja su tarjeta. */
+  :is(.personal-plan, .house-cycle, .house-budget, .house-aportes) > .house-section > .house-section-head { height: 36px; display: flex; align-items: center; justify-content: space-between; margin-block: 0; padding-block: 0; }
+  :is(.personal-plan, .house-cycle, .house-budget, .house-aportes) > .house-section > .house-section-head > :is(button, a) { min-height: 32px; }
+  .category-board {
+    max-width: var(--w-trabajo);
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-3);
+    align-items: start;
+    align-content: start;
+  }
+  .category-board > .house-budget-tools { grid-column: 1 / -1; }
+}
+
+/* ---- Fase 3 · Inicio en escritorio: el mazo y tu cartera a la izquierda ---- */
+.home-summary-left { min-width: 0; display: flex; flex-direction: column; gap: var(--space-4); position: sticky; top: var(--space-4); }
+.home-summary-left > .home-summary-viewer { position: static; }
+.home-summary-grid.has-side > .home-summary-left { position: static; }
+@media (max-width: 1180px) { .home-summary-left { position: static; } }
+/* En vidrio el mazo ya trae su índice con cada cuenta y tarjeta: la cartera no se repite. */
+:root[data-material] .home-summary-left > .summary-wallet { display: none; }
+@media (min-width: 1181px) { :root[data-material] .home-summary-grid.has-side > .home-summary-left { position: sticky; } }
+
+/* ---- Fase 3 · Ajustes con pestañas en una fila y ancho de lectura -------- */
+.app-shell[data-domain="settings"] .settings-grid { max-width: var(--w-lectura); }
+@media (min-width: 761px) {
+  :root:not([data-material]) .app-shell[data-domain="settings"] .main-content > .compact-subtabs {
+    width: max-content;
+    max-width: 100%;
+    display: inline-flex;
+    gap: 2px;
+    padding: 4px;
+    border-radius: var(--radius-round);
+  }
+  :root:not([data-material]) .app-shell[data-domain="settings"] .main-content > .compact-subtabs button {
+    min-height: 36px;
+    padding: 0 var(--space-4);
+    border-radius: var(--radius-round);
+  }
+  /* La hoja de Ajustes mide lo que trae: no se estira hasta el pie de la pantalla. */
+  .app-shell[data-domain="settings"] :is(.settings-grid, .settings-main) { min-height: 0; height: auto; align-self: start; }
+  .app-shell[data-domain="settings"] .settings-main > .settings-section { flex: 0 0 auto; }
+}
+.app-shell[data-domain="settings"] .account-settings .account-delete { margin-top: var(--space-2); }
+.personal-chart-box { width: 100%; min-width: 0; }
+/* Con el dibujo a 1:1, los rótulos se dicen en píxeles reales. */
+.personal-chart-box .personal-chart-axis { font-size: 11px; }
+.personal-chart-box .personal-chart-drop { font-size: 12px; }
+.personal-chart-box .personal-chart-end { font-size: 12px; }
+.personal-chart-box .personal-chart-today-label { font-size: 10px; }
+
+/* ---- Fase 4 · El detalle en el teléfono es una hoja inferior -------------
+ * Mide lo que trae hasta el 94 % de la pantalla; entra a media altura y sube
+ * arrastrando el asa o desplazando su cuerpo (TaskPrimitives › DetailSheet). */
+.detail-grabber { display: none; }
+@media (max-width: 760px) {
+  .detail-sheet.is-bottom {
+    top: auto; right: 0; left: 0; bottom: 0;
+    width: 100%;
+    height: auto;
+    max-height: 94dvh;
+    border-radius: 22px 22px 0 0;
+    box-shadow: 0 -12px 40px -12px color-mix(in srgb, var(--color-ink-primary) 30%, transparent);
+    touch-action: none;
+    overflow: hidden;
+  }
+  .detail-sheet.is-bottom .detail-body { touch-action: pan-y; overscroll-behavior: contain; padding-bottom: calc(var(--space-6) + env(safe-area-inset-bottom)); }
+  .detail-sheet.is-bottom .detail-grabber {
+    display: grid; place-items: center;
+    position: absolute; top: 0; left: 0; right: 0; height: 22px; z-index: 3;
+    cursor: grab; touch-action: none;
+  }
+  .detail-sheet.is-bottom .detail-grabber i { width: 38px; height: 5px; border-radius: 3px; background: color-mix(in srgb, var(--color-ink-primary) 22%, transparent); }
+  .detail-sheet.is-bottom .detail-head {
+    min-height: 0;
+    padding: 22px var(--space-4) var(--space-2) var(--space-2);
+    border-radius: 22px 22px 0 0;
+    touch-action: none;
+  }
+  /* La cruz va a la derecha, como en las hojas de iOS; el título a la izquierda. */
+  .detail-sheet.is-bottom .detail-head { grid-template-columns: minmax(0, 1fr) auto var(--kit-touch-target); padding-left: var(--space-4); padding-right: var(--space-2); }
+  .detail-sheet.is-bottom .detail-head .detail-back { order: 3; width: 32px; height: 32px; justify-self: end; background: color-mix(in srgb, var(--color-ink-primary) 7%, transparent); }
+  .detail-sheet.is-bottom .detail-head h2 { order: 1; }
+  .detail-sheet.is-bottom .detail-head > :nth-child(3) { order: 2; }
+  .detail-sheet.is-bottom .detail-edge { display: none; }
+}
+@media (max-width: 760px) { :root[data-material][data-material] .detail-sheet.is-bottom { border-radius: 24px 24px 0 0; } }
+
+/* ---- Fase 4 · Cabecera compacta en el teléfono ---------------------------
+ * Título y mes en una sola fila (las flechas del mes se quitan: se cambia de
+ * mes tocando el mes o deslizando), para que el primer dato quede arriba. */
+@media (max-width: 760px) {
+  .main-content .page-intro.page-frame-header {
+    display: flex; flex-wrap: nowrap; align-items: center; justify-content: space-between;
+    gap: var(--space-3); min-height: 0; padding-block: var(--space-2) var(--space-2); margin-bottom: var(--space-2);
+  }
+  .main-content .page-intro.page-frame-header > div:first-child { min-width: 0; }
+  .main-content .page-intro.page-frame-header h1 { font-size: 22px; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .main-content .page-intro.page-frame-header .month-selector { flex: 0 0 auto; margin: 0; }
+  .main-content .page-intro.page-frame-header .month-step { display: none; }
+  .main-content .page-intro.page-frame-header > p { display: none; }
+}
+
+/* ---- Fase 4 · Avisos del aparato (respaldo, versión nueva) ---------------- */
+.device-notices { display: grid; gap: var(--space-2); margin-bottom: var(--space-4); }
+.device-notice {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); flex-wrap: wrap;
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-panel);
+  background: var(--color-surface-paper);
+  box-shadow: inset 0 0 0 1px var(--color-line-subtle);
+  font-size: var(--text-note); line-height: 1.4; color: var(--color-ink-muted);
+}
+.device-notice strong { display: block; color: var(--color-ink-primary); font-size: var(--text-body); }
+.device-notice-actions { display: inline-flex; gap: var(--space-2); }
+.device-notice button { min-height: 36px; padding-inline: var(--space-4); font-size: var(--text-note); }
+:root[data-material] .device-notice { background: var(--color-surface-ice, var(--color-surface-paper)); box-shadow: var(--glass-sheen-soft, none), inset 0 0 0 1px var(--glass-edge, var(--color-line-subtle)); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); }
+@media (max-width: 760px) { .device-notice-actions { width: 100%; justify-content: flex-end; } }
+
+/* ---- Fase 4 · Cerrojo con Face ID ------------------------------------------ */
+.lock-gate {
+  position: fixed; inset: 0; z-index: 9999;
+  display: grid; place-items: center; padding: var(--space-5);
+  background: var(--color-surface-canvas);
+}
+:root[data-material] .lock-gate { background: radial-gradient(80% 60% at 50% 30%, rgb(255 255 255 / .5), transparent 70%), var(--color-surface-canvas); -webkit-backdrop-filter: blur(30px); backdrop-filter: blur(30px); }
+.lock-gate-card { display: grid; justify-items: center; gap: var(--space-3); max-width: 320px; text-align: center; }
+.lock-gate-card h1 { margin: var(--space-3) 0 0; font: 650 22px/1.2 var(--font-display); color: var(--color-ink-primary); }
+.lock-gate-card p { margin: 0; color: var(--color-ink-muted); font-size: var(--text-note); }
+.lock-gate-card .button-primary { min-width: 200px; min-height: 48px; margin-top: var(--space-3); }
+.lock-gate-mark { width: 56px; height: 56px; display: block; }
+.lock-gate-mark svg { width: 100%; height: 100%; }
+
+/* ---- Fase 4 · Web de inicio que se siente nativa ---------------------------
+ * iOS 26 ya no tiñe sus barras con theme-color: las pinta con el fondo del
+ * documento, así que <html> lleva el color del lienzo. Sin rebote del cuerpo
+ * ni selección de texto accidental en la carcasa (barras, pestañas, +). */
+html { background-color: var(--color-surface-canvas); }
+@media (display-mode: standalone) {
+  html, body { overscroll-behavior: none; }
+  :is(.topbar, .bottom-nav, .floating-add, .compact-subtabs, .detail-head, .detail-grabber, .month-selector) {
+    -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+  }
+}
+
+/* ---- Fase 5 · Registro rápido ------------------------------------------------
+ * Un movimiento nuevo: el monto primero y grande, la categoría en segundo
+ * lugar, con qué pagaste (recordado) y lo demás bajo «Más detalles». */
+.dialog-body.is-quick { display: flex; flex-direction: column; }
+.dialog-body.is-quick > * { order: 3; }
+.dialog-body.is-quick > :is(.movement-switch, .form-error, .submission-error) { order: 0; }
+.dialog-body.is-quick > .form-grid { order: 1; }
+.dialog-body.is-quick > .category-field { order: 2; }
+.dialog-body.is-quick > .more-details { order: 9; }
+.dialog-body.is-quick:not(.show-more) .is-extra { display: none !important; }
+.dialog-body.is-quick .form-grid > .money-input { order: -1; grid-column: 1 / -1; }
+.dialog-body.is-quick .form-grid > .money-input .input-affix { min-height: 64px; }
+.dialog-body.is-quick .form-grid > .money-input .input-affix input { font: 650 30px/1.1 var(--font-data); font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
+.dialog-body.is-quick .form-grid > .money-input .input-affix b { font-size: 20px; }
+.more-details {
+  display: flex; align-items: baseline; gap: var(--space-2); flex-wrap: wrap;
+  margin-top: var(--space-4); padding: var(--space-3); border: 0; border-radius: var(--radius-control);
+  background: var(--color-surface-sunken); color: var(--color-ink-primary); font: 600 var(--text-body) var(--font-body); text-align: left; cursor: pointer;
+}
+.more-details small { color: var(--color-ink-muted); font-weight: 500; font-size: var(--text-note); }
+.more-details::after { content: "›"; margin-left: auto; color: var(--color-ink-muted); }
+:root:is([data-material], :not([data-material])) .movement-dialog .dialog-body.is-quick .form-grid > .money-input .input-affix { height: auto; min-height: 64px; }
+.movement-dialog .dialog-body.is-quick .money-input .input-affix input:focus-visible { outline: none; }
+
+/* ---- Regla de diseño (Gonzalo, 2026-12-12): sin franjas de acento a un lado --
+ * «Los bloques con una línea más gruesa a la izquierda o a la derecha son un
+ * estilo quemado.» Avisos, errores, formularios en línea, tarjetas y filas que
+ * se marcaban con una franja de color a un lado se distinguen ahora por su
+ * fondo tenue, su borde parejo de 1 px y, cuando el color es un dato, por un
+ * punto junto al texto. Las marcas de los gráficos (reglas, topes) no son
+ * bloques y se quedan. `npm run qa:sin-franjas` lo vigila en todas las rutas. */
+:is(.backup-error, .form-error, .household-coverage, .household-notice, .guidance-disclaimer,
+    .pairing-link-copy > p, .personal-sync-error, .inline-category-form, .category-edit-form,
+    .budget-category > .budget-lower-empty, .dues-list li.is-overdue, .household-deposit-list li,
+    .budget-subcategory-region, .budget-level[data-level="category"], .plan-group) {
+  border-left-width: 0; border-right-width: 0; border-inline-start-width: 0; border-inline-end-width: 0;
+}
+:is(.backup-error, .form-error, .household-coverage, .household-notice, .guidance-disclaimer,
+    .pairing-link-copy > p, .personal-sync-error, .inline-category-form, .category-edit-form) {
+  border-radius: var(--radius-control);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 14%, transparent);
+}
+:is(.form-error, .backup-error, .personal-sync-error) { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-status-danger) 26%, transparent); }
+.dues-list li.is-overdue { padding-left: 0; }
+/* Tarjetas con borde: el lado marcado vuelve a ser igual a los otros tres. */
+:is(.carousel-detail, .health-tile, .personal-sync-setup) { border-left: 1px solid var(--color-line-subtle); }
+/* Donde la franja llevaba un color con significado, queda un punto. */
+.statement-kpi { border-inline-start: 0; padding-inline-start: 14px; background: radial-gradient(circle at 4px .7em, var(--kpi-swatch) 3.5px, transparent 4px) no-repeat; }
+.household-deposit-list li { border-radius: var(--radius-control); background: var(--color-surface-mist); margin-block: 2px; }
+.household-deposit-list li[data-state="no llegó"] { background: color-mix(in srgb, var(--color-data-outflow) 7%, var(--color-surface-paper)); }
+/* La fila elegida del riel y los botones de leyenda: sin trazo a un lado. */
+:root:not([data-material]) .sidebar nav a.current { box-shadow: none; }
+.field select:focus { box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-accent-olive) 22%, transparent); }
+.donut-legend-button[aria-pressed="true"] { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-accent-olive) 40%, transparent); }
+/* El día del calendario con gasto: la intensidad es un punto bajo la cifra, no una franja. */
+.ov-cal-day.has-spend::before { inset: auto auto 5px 50%; width: 5px; height: 5px; translate: -50% 0; }
+/* Una hoja con un campo de texto ocupa casi toda la pantalla: el campo queda arriba, lejos del teclado. */
+@media (max-width: 760px) { .detail-sheet.is-bottom.has-field { height: 94dvh; } }
+
+/* ---- Inicio de una sola página, Por resolver y Lecturas (2026-12-12) ----- */
+.home-summary.is-single { display: grid; gap: var(--space-4); }
+.home-summary.is-single > .home-summary-body { display: grid; gap: var(--space-4); min-width: 0; }
+.home-scope { display: flex; justify-content: flex-start; }
+.home-scope > .select-button { width: auto; min-width: min(300px, 100%); max-width: 100%; }
+.home-task.is-embedded { margin-top: 0; }
+.por-resolver { display: grid; gap: var(--space-3); min-width: 0; }
+.por-resolver:empty { display: none; }
+.por-resolver-links { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); }
+.por-resolver-links button,
+.lecturas-link {
+  width: 100%;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-line-subtle);
+  border-radius: var(--radius-card);
+  background: var(--color-surface-paper);
+  color: var(--color-ink-primary);
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+}
+.por-resolver-links button > span,
+.lecturas-link > span { display: grid; gap: 2px; min-width: 0; }
+.por-resolver-links small,
+.lecturas-link small { color: var(--color-ink-muted); font-size: var(--text-note); }
+.por-resolver-links b { font-variant-numeric: tabular-nums; font-weight: 600; white-space: nowrap; }
+.lecturas-link { grid-template-columns: minmax(0, 1fr) auto; margin-top: var(--space-4); }
+.lecturas-link svg, .por-resolver-links svg { color: var(--color-ink-subtle); }
+@media (hover: hover) {
+  .por-resolver-links button:hover, .lecturas-link:hover { border-color: var(--color-line-strong); }
+}
+.analysis-stack { display: grid; gap: var(--space-4); min-width: 0; }
+:root[data-material][data-material] :is(.por-resolver-links button, .lecturas-link) {
+  border-color: transparent;
+  background: var(--contenido);
+  box-shadow: var(--contenido-anillo);
+}
+
+/* La bandeja de Inicio: una fila por fecha en escritorio (nombre y aviso a la
+   izquierda, monto editable y acciones a la derecha), no una ficha por fecha. */
+:is(.por-resolver, .dues-compact) .dues-list li > span { display: none; }
+:is(.por-resolver, .dues-compact) .dues-list .due-post { flex-wrap: nowrap; align-items: center; }
+:is(.por-resolver, .dues-compact) .dues-list .due-post .due-post-field { flex: 0 0 122px; }
+:is(.por-resolver, .dues-compact) .dues-list .due-post .text-button { white-space: nowrap; }
+@media (min-width: 761px) {
+  :is(.por-resolver, .dues-compact) .dues-list li { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+  :is(.por-resolver, .dues-compact) .dues-list li > small { grid-column: 1; grid-row: 2; }
+  :is(.por-resolver, .dues-compact) .dues-list li > .due-post { grid-column: 2; grid-row: 1 / span 2; margin: 0; flex-wrap: nowrap; }
+}
+/* Escritorio ancho: lo disponible al lado del gráfico del ciclo. */
+/* Escritorio ancho: a la izquierda lo disponible y, debajo, lo que pide una
+   acción hoy; a la derecha el gráfico del ciclo a toda la altura. */
+@media (min-width: 1180px) {
+  .home-summary.is-single > .home-summary-body { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); align-items: start; }
+  .home-summary.is-single .personal-cycle { display: contents; }
+  .home-summary.is-single .personal-available { grid-column: 1; grid-row: 1; margin: 0; min-width: 0; }
+  .home-summary.is-single .personal-projection { grid-column: 2; grid-row: 1 / span 2; margin: 0; min-width: 0; }
+  .home-summary.is-single .por-resolver { grid-column: 1; grid-row: 2; }
+  .home-summary.is-single .personal-available:only-child,
+  .home-summary.is-single > .home-summary-body:not(:has(.por-resolver)) .personal-available { grid-row: 1 / span 2; align-self: stretch; }
+  .home-summary.is-single .por-resolver .dues-list li { grid-template-columns: minmax(0, 1fr); }
+  .home-summary.is-single .por-resolver .dues-list li > .due-post { grid-column: 1; grid-row: auto; margin-top: var(--space-2); }
+}
+
+/* Análisis tiene ocho pestañas: en el teléfono no caben como segmentado
+   repartido; la franja se desplaza de lado y cada pestaña mide lo que su
+   nombre. */
+@media (max-width: 760px) {
+  .main-content > .compact-subtabs:has(> :nth-child(6 of button)) {
+    justify-content: flex-start;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+    scroll-snap-type: x proximity;
+  }
+  .main-content > .compact-subtabs:has(> :nth-child(6 of button))::-webkit-scrollbar { display: none; }
+  :root[data-theme] .main-content > .compact-subtabs.compact-subtabs:has(> :nth-child(6 of button)) > button,
+  :root[data-material][data-material][data-material] .main-content > .compact-subtabs.compact-subtabs:has(> :nth-child(6 of button)) > button {
+    flex: 0 0 auto;
+    min-width: auto;
+    padding-inline: 14px;
+    scroll-snap-align: center;
+  }
+}
+.personal-chart-box .plan-upcoming-salary-label { font-size: 12px; font-weight: 600; }
+.personal-chart-box .plan-upcoming-value { font-size: 12px; font-weight: 600; }
+
+/* ---- Una sola física (investigación de microinteracciones, 2026-12-12) ---
+ * Cinco movimientos y ninguno más, sin rebote: toque 120, rápido 160, base
+ * 220, panel 280 y cifra ≤ 420. Se retiran los sobrepasos (1.2–1.28) de la
+ * píldora del riel, la gota de los segmentados y la barra del teléfono; y en
+ * la barra, una sola animación por toque: si la píldora viaja, el ícono no
+ * rebota. El lente de la librería trae su propio resorte y no se toca aquí. */
+:root {
+  --ease-out-firm: cubic-bezier(.23, 1, .32, 1);
+  --ease-sheet: cubic-bezier(.32, .72, 0, 1);
+  --dur-press: 120ms;
+  --dur-fast: 160ms;
+  --dur-base: 220ms;
+  --dur-panel: 280ms;
+}
+@media (max-width: 760px) {
+  .bottom-nav.touch-nav::before { transition: transform var(--dur-panel) var(--ease-out-firm); }
+  .bottom-nav.touch-nav a.current .touch-nav-indicator svg { animation: none; }
+  :root .bottom-nav.touch-nav a { transition: flex-grow var(--dur-panel) var(--ease-out-firm), background-color var(--dur-base) ease, color var(--dur-base) ease, gap var(--dur-base) var(--ease-out-firm); }
+  :root .bottom-nav.touch-nav .touch-nav-label { transition: max-width var(--dur-panel) var(--ease-out-firm), opacity var(--dur-fast) ease 60ms, transform var(--dur-base) var(--ease-out-firm); }
+}
+:root[data-material][data-material] .rail-glide {
+  transition:
+    transform var(--dur-panel) var(--ease-out-firm),
+    width var(--dur-panel) var(--ease-out-firm),
+    height var(--dur-panel) var(--ease-out-firm),
+    opacity var(--dur-fast) ease;
+}
+:root[data-material][data-material] .sidebar :is(nav a.current, .nav-subtab.current, nav a[aria-current="page"], .nav-subtab[aria-current="page"]) { animation: none; }
+:root[data-material][data-material] .segment-glide {
+  transition:
+    transform var(--dur-panel) var(--ease-out-firm),
+    width var(--dur-panel) var(--ease-out-firm),
+    height var(--dur-base) ease,
+    opacity var(--dur-fast) ease;
+}
+@media (prefers-reduced-motion: reduce) {
+  :root[data-material][data-material] :is(.rail-glide, .segment-glide) { transition: opacity var(--dur-fast) ease; }
+}
+
+/* Metas: acciones con texto en vez de tres iconos (fase 5). */
+.goal-row-actions .row-action.is-text { width: auto; min-width: 0; padding-inline: var(--space-3); font-size: 13px; font-weight: 510; white-space: nowrap; }
+.goal-row-actions .row-action.is-text.danger { color: var(--color-ink-subtle); }
+@media (hover: hover) { .goal-row-actions .row-action.is-text.danger:hover { color: var(--data-alert, #A2523F); } }
+
+/* Informe del mes (fase 5): lectura de 760 px, cifras tabulares, sin gráficos. */
+.month-report { max-width: 760px; width: 100%; margin-inline: auto; display: grid; gap: var(--space-6); padding: var(--space-6); border-radius: var(--radius-card); background: var(--contenido, var(--color-surface-paper)); box-shadow: var(--contenido-anillo, none); color: var(--color-ink); font-variant-numeric: tabular-nums; }
+.month-report-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-4); flex-wrap: wrap; }
+.month-report-head h2 { margin: 2px 0 4px; font-size: 28px; font-weight: 590; letter-spacing: -0.01em; }
+.month-report-head h2::first-letter { text-transform: uppercase; }
+.month-report-kicker, .month-report-range, .month-report-note, .month-report-foot { margin: 0; font-size: 13px; color: var(--color-ink-subtle); }
+.month-report-figures { margin: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: var(--space-4); padding-block: var(--space-4); border-block: 0.5px solid var(--color-line); }
+.month-report-figures div { display: grid; gap: 2px; align-content: start; }
+.month-report-figures dt { font-size: 13px; color: var(--color-ink-subtle); }
+.month-report-figures dd { margin: 0; font-size: 22px; font-weight: 590; }
+.month-report-figures dd.is-in { color: var(--data-in, #5E6E55); }
+.month-report-figures small { font-size: 12px; color: var(--color-ink-subtle); }
+.month-report-section { display: grid; gap: var(--space-2); }
+.month-report-section h3 { margin: 0; font-size: 17px; font-weight: 590; }
+.month-report-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.month-report-table :is(th, td) { padding: 7px 8px 7px 0; text-align: right; border-bottom: 0.5px solid var(--color-line); white-space: nowrap; }
+.month-report-table :is(th, td):first-child, .month-report-table tbody th { text-align: left; }
+.month-report-table tbody th { font-weight: 510; white-space: normal; }
+.month-report-table.is-list :is(th, td):nth-child(2), .month-report-table.is-list :is(th, td):nth-child(3) { text-align: left; }
+.month-report-table.is-list :is(th, td):first-child { width: 64px; }
+.month-report-table thead th { font-weight: 510; color: var(--color-ink-subtle); font-size: 12px; }
+.month-report-table tfoot :is(th, td) { font-weight: 590; border-bottom: 0; }
+.month-report-empty { margin: 0; color: var(--color-ink-subtle); }
+@media (max-width: 720px) {
+  .month-report { padding: var(--space-4); gap: var(--space-5); }
+  .month-report-table:not(.is-list) :is(th, td):nth-child(3), .month-report-table:not(.is-list) :is(th, td):nth-child(5), .month-report-table.is-list :is(th, td):nth-child(3) { display: none; }
+}
+
+/* Al imprimir sólo sale el informe, en tinta negra sobre papel blanco. */
+@media print {
+  @page { margin: 16mm; }
+  html, body { background: #fff !important; }
+  body:has(.month-report) :is(.app-rail, .sidebar, .touch-nav, .topbar, .compact-subtabs, .section-tabs, .fab, .touch-add, .toast, .page-intro, [class*="glass-"]) { display: none !important; }
+  body:has(.month-report) :is(.app-shell, .main-content, main, .analysis-stack) { display: block !important; margin: 0 !important; padding: 0 !important; overflow: visible !important; height: auto !important; background: none !important; }
+  .month-report { box-shadow: none !important; background: #fff !important; color: #111 !important; padding: 0; max-width: none; }
+  .month-report-print { display: none !important; }
+  .month-report-table tr { break-inside: avoid; }
+}
+
+/* Fase 6: el costo de pagar menos que el estado, en tinta y sin franja. */
+.pay-cost { margin: 0; padding: var(--space-3); border-radius: var(--radius-control); background: var(--color-surface-sunken); font-size: 13px; line-height: 1.45; color: var(--color-ink); font-variant-numeric: tabular-nums; }
+/* «Tasa anual sin registrar» es un dato que falta, no una alarma (fase 6). */
+.cost-row .cost-missing, .cost-missing { color: var(--color-ink-subtle); }
+
+/* Fase 6: avalancha frente a bola de nieve, y prepago. */
+.debt-planner-body { display: grid; gap: var(--space-4); }
+.debt-planner-budget { max-width: 360px; }
+.debt-planner-budget small { font-size: 12px; color: var(--color-ink-subtle); }
+.debt-planner-compare { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: var(--space-3); }
+.debt-planner-compare section { padding: var(--space-4); border-radius: var(--radius-card); background: var(--color-surface-sunken); display: grid; gap: var(--space-2); align-content: start; }
+.debt-planner-compare h3, .debt-planner-prepay h3 { margin: 0; font-size: 17px; font-weight: 590; }
+.debt-planner-why { margin: 0; font-size: 13px; color: var(--color-ink-subtle); }
+.debt-planner-compare dl { margin: 0; display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3); }
+.debt-planner-compare dt { font-size: 12px; color: var(--color-ink-subtle); }
+.debt-planner-compare dd { margin: 0; font-size: 17px; font-weight: 590; font-variant-numeric: tabular-nums; }
+.debt-planner-compare ol { margin: 0; padding-left: 1.2em; display: grid; gap: 4px; font-size: 13px; }
+.debt-planner-compare li span { margin-right: var(--space-2); }
+.debt-planner-compare li small { color: var(--color-ink-subtle); font-variant-numeric: tabular-nums; }
+.debt-planner-prepay { display: grid; gap: var(--space-3); padding-top: var(--space-4); border-top: 0.5px solid var(--color-line); }
+.debt-planner-prepay-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 280px)); gap: var(--space-3); }
+
+/* Inicio: el selector de cuenta es un título que se despliega, no una cápsula
+   flotante (Gonzalo, 12-dic 02:42: la geometría «sobresale abajo»: la sombra
+   del vidrio del motor caía sobre la tarjeta de lo disponible). */
+:root .home-scope > .select-button.is-quiet,
+:root[data-material][data-material] .home-scope > .select-button.is-quiet {
+  width: auto; min-width: 0; height: auto; min-height: 32px;
+  padding: 4px 10px 4px 2px; margin-left: -2px;
+  border: 0; border-radius: 10px; background: transparent; box-shadow: none;
+  -webkit-backdrop-filter: none; backdrop-filter: none;
+  font-size: 17px; font-weight: 590; color: var(--color-ink); gap: 6px;
+}
+:root .home-scope > .select-button.is-quiet svg { color: var(--color-ink-subtle); }
+@media (hover: hover) { :root .home-scope > .select-button.is-quiet:hover { background: var(--color-surface-sunken); } }
+:root .home-scope > .select-button.is-quiet:focus-visible { outline: 2px solid var(--color-focus, #2B2B28); outline-offset: 2px; }
+
+/* Fase 6: conciliar con el CSV del banco. */
+.card-reconcile, .card-reconcile-result { display: grid; gap: var(--space-3); }
+.card-reconcile input[type="file"] { font: inherit; font-size: 13px; }
+.card-reconcile-summary { margin: 0; font-size: 15px; }
+.card-reconcile-result h3 { margin: 0 0 4px; font-size: 15px; font-weight: 590; }
+.card-reconcile-result ul { list-style: none; margin: 0; padding: 0; display: grid; }
+.card-reconcile-result li { display: grid; grid-template-columns: 56px minmax(0, 1fr) auto; gap: var(--space-2); padding: 7px 0; border-bottom: 0.5px solid var(--color-line); font-size: 13px; font-variant-numeric: tabular-nums; }
+.card-reconcile-result li span:first-child { color: var(--color-ink-subtle); }
+.card-reconcile-result li span:nth-child(2) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.card-reconcile-result li b { font-weight: 510; }
+
+/* Fase 7: fusionar categorías, separado de Guardar por una línea fina. */
+.category-merge { order: 100; display: grid; gap: var(--space-2); padding-top: var(--space-3); border-top: 0.5px solid var(--color-line); }
+.category-history { order: 90; padding-top: var(--space-3); border-top: 0.5px solid var(--color-line); display: grid; gap: var(--space-2); }
+.category-history-head { margin: 0; display: flex; justify-content: space-between; gap: var(--space-2); flex-wrap: wrap; font-size: 13px; }
+.category-history-head small { color: var(--color-ink-subtle); }
+.category-history ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 3px; }
+.category-history li { display: grid; grid-template-columns: 44px minmax(0, 1fr) 96px; align-items: center; gap: var(--space-2); font-size: 12px; font-variant-numeric: tabular-nums; }
+.category-history li span { color: var(--color-ink-subtle); }
+.category-history li i { height: 6px; border-radius: 3px; background: var(--color-surface-sunken); overflow: hidden; }
+.category-history li em { display: block; height: 100%; border-radius: 3px; background: var(--data-2, #6A6862); }
+.category-history li.is-current em { background: var(--data-1, #2B2B28); }
+.category-history li b { text-align: right; font-weight: 510; }
+
+/* Teléfono: la barra lateral no existe, así que «barra plegada» (guardada desde
+   el escritorio en el mismo aparato) no puede correr el contenido. Gonzalo,
+   12-dic 03:52: en el iPhone el contenido salía 64 px a la derecha y cortado. */
+@media (max-width: 760px) {
+  :root .app-shell.rail-collapsed :is(.main-content, .topbar) { margin-left: 0; }
+}
+
+/* Registro rápido · tus categorías de siempre, bajo el monto (2026-12-12). */
+.dialog-body.is-quick .form-grid > .quick-categories { order: -1; grid-column: 1 / -1; }
+.quick-categories > span { font-size: var(--text-foot, 13px); color: var(--color-ink-muted); }
+.quick-category-grid { margin-top: 6px; grid-template-columns: repeat(4, minmax(0, 1fr)) !important; gap: 6px; }
+.quick-category-grid button { min-height: 62px; padding: 6px 2px; gap: 2px; font-size: 12px; }
+.quick-category-grid .category-icon { width: 26px; height: 26px; font-size: 20px; line-height: 1; }
+.quick-category-grid button > span:last-child { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-inline: 2px; }

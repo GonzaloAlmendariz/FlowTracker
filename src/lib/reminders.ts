@@ -46,6 +46,19 @@ export const buildReminders = (
 
   // Tarjetas: la víspera. El abono a la casa: con la anticipación elegida.
   for (const event of forecast.events) {
+    /* Una tarjeta vencida e impaga se avisa HOY, una vez por vencimiento (el id
+       lleva la fecha en que venció, no la de hoy). Antes lo vencido se saltaba
+       entero y el 1 oct. pasó sin que nada lo dijera. */
+    if (event.overdue && event.kind === "cardDue" && event.dueOn) {
+      const pago = event.label.replace(/ \(vencido\)$/, "");
+      out.push({
+        id: `vencido:${pago}:${event.dueOn}`,
+        date: today,
+        title: `${pago} vencido`,
+        body: `Venció el ${dayMonthLabel(event.dueOn)} y no hay un pago registrado: ${m(event.amountMinor)}.`
+      });
+      continue;
+    }
     if (event.overdue) continue;
     if (event.kind !== "cardDue" && event.kind !== "houseContribution") continue;
     if (event.kind === "houseContribution" && leadDays < 0) continue;

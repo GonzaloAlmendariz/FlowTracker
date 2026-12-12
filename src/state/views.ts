@@ -8,7 +8,7 @@ import type { AccountKind, ColorRole, LedgerRef, Liquidity, OpeningInstallmentPl
 import { formatMoney, type Minor } from "../data/money";
 import { compareISO, daysBetween, todayISO } from "../data/dates";
 import { dayMonthLabel, withDate } from "../data/format";
-import { dueDateForClose, lastStatementClose, cardOpeningDebtForCurrency,
+import { dueDateForClose, lastStatementClose, overdueStatement, cardOpeningDebtForCurrency,
   accountBalance,
   movementsBeforeOpening,
   availableCredit,
@@ -288,6 +288,11 @@ export interface CardView {
   /** Cuándo se paga cada casilla. No es el mismo mes: pueden distar uno. */
   dueOfCurrent: string;
   dueOfNext: string;
+  /** Hay un estado vencido sin pagarse (en alguna moneda). */
+  overdue: boolean;
+  /** La fecha en que venció: no siempre `dueOfCurrent` — tras el cierre siguiente, el
+   *  vencido es un estado anterior (hueco 3). */
+  overdueOn?: string;
   /** Compras en cuotas que ya venían con la tarjeta. */
   openingInstallments: OpeningInstallmentPlan[];
   dueDay: number;
@@ -310,6 +315,8 @@ export interface CardCurrencyView {
    *  de arranque es justo lo que uno afina un par de veces. */
   openingMinor: Minor;
   currentMinor: Minor;
+  /** La parte de `currentMinor` que ya venció sin pagarse (`overdueStatement`). */
+  overdueMinor: Minor;
   nextMinor: Minor;
   futureMinor: Minor;
   debtTrend: Minor[];
@@ -331,6 +338,7 @@ const computeCardViews = (doc: ProfileDocument, today = todayISO()): CardView[] 
         debtMinor,
         openingMinor: cardOpeningDebtForCurrency(c, currency),
         currentMinor,
+        overdueMinor: overdueStatement(doc, c.id, today, currency)?.amountMinor ?? 0,
         nextMinor,
         futureMinor,
         debtTrend: cardDebtTrend(doc, c.id, 6, today, currency).map((v) => v.minor),
@@ -379,6 +387,8 @@ const computeCardViews = (doc: ProfileDocument, today = todayISO()): CardView[] 
          que dos deudas con dos días de diferencia se leyeran igual. */
       dueOfCurrent: dueDateForClose(lastStatementClose(today, c.closingDay), c.dueDay),
       dueOfNext: dueDateForClose(statementCloseOf(today, c.closingDay), c.dueDay),
+      overdue: cardCurrencies(c).some((currency) => overdueStatement(doc, c.id, today, currency) != null),
+      overdueOn: cardCurrencies(c).map((currency) => overdueStatement(doc, c.id, today, currency)?.dueOn).find(Boolean),
       openingInstallments: c.openingInstallments ?? [],
       dueDate: nextDueDate(doc, c.id, today),
       debtTrend: primary?.debtTrend ?? [],
