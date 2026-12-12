@@ -55,7 +55,13 @@ export interface Partida {
   dueOn?: string;
   /** Con fecha: ya se registró su pago en el ciclo. */
   paid: boolean;
+  /** Fecha del pago dentro del ciclo. Una cuota no la tiene: su gasto es la
+   *  compra (la cama, el 17 oct.), que cae en otro ciclo, y decir «Pagado el
+   *  17 oct.» en el ciclo del 25 nov. confundía la compra con la cuota. */
   paidOn?: string;
+  /** Sólo cuotas: la compra entera de la que sale, para decir de dónde viene
+   *  la cifra (S/ 455.67 de S/ 2,278.35 en 5) junto a la fila de la compra. */
+  purchase?: { amountMinor: Minor; date: string };
   payers: string[];
   movementIds: string[];
   spread?: { index: number; count: number };
@@ -137,7 +143,8 @@ export const houseCycle = (
     const ids = line.movementIds ?? [];
     const found = ids.map((id) => movements.get(id)).filter((m): m is ExpenseMovement => m?.kind === "expense");
     const payers = [...new Set(found.map((m) => m.paidBy).filter((id): id is string => Boolean(id)))];
-    const paidOn = found.map((m) => m.date).sort(compareISO).at(-1);
+    const paidOn = kind === "cuota" ? undefined : found.map((m) => m.date).sort(compareISO).at(-1);
+    const bought = kind === "cuota" ? found[0] : undefined;
     const paid = kind !== "bolsa" && line.actualMinor > 0;
     const remainingMinor = kind === "bolsa" ? line.plannedMinor - line.actualMinor : paid ? 0 : line.plannedMinor;
     return {
@@ -155,6 +162,7 @@ export const houseCycle = (
       dueOn: line.dueOn,
       paid,
       paidOn,
+      purchase: bought ? { amountMinor: signed(bought), date: bought.date } : undefined,
       payers: kind === "cuota" && line.payerProfileId ? [line.payerProfileId] : payers,
       movementIds: ids,
       spread: line.spread
