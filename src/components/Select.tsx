@@ -31,6 +31,8 @@ interface SelectProps {
   invalid?: boolean;
   describedBy?: string;
   triggerRef?: Ref<HTMLButtonElement>;
+  /** Un selector de texto dentro del contenido, sin cápsula de vidrio (el de Inicio). */
+  quiet?: boolean;
 }
 
 /* Radix no admite una opción que valga "" —la usa para «sin elegir» y avisa un
@@ -51,7 +53,7 @@ function Item({ opt }: { opt: SelectOption }) {
   );
 }
 
-export function Select({ value, onChange, options, groups, ariaLabel, placeholder, invalid, describedBy, triggerRef }: SelectProps) {
+export function Select({ value, onChange, options, groups, ariaLabel, placeholder, invalid, describedBy, triggerRef, quiet }: SelectProps) {
   /* Radix avisa de un cambio a "" al montarse —dos veces, medido el 2026-09-19—
    * y ese aviso no lo hizo nadie: ninguna opción vale cadena vacía. Propagarlo
    * borraba el estado de quien escucha. En el diálogo de movimientos eso vaciaba
@@ -70,7 +72,7 @@ export function Select({ value, onChange, options, groups, ariaLabel, placeholde
   const hasNone = (groups ? groups.flatMap((group) => group.options) : options ?? []).some((option) => option.value === "");
   const radix = (
     <RSelect.Root value={value === "" && hasNone ? NONE : value} onValueChange={emit}>
-      <RSelect.Trigger ref={triggerRef} className="select-button" aria-label={ariaLabel} aria-invalid={invalid || undefined} aria-describedby={describedBy}>
+      <RSelect.Trigger ref={triggerRef} className={quiet ? "select-button is-quiet" : "select-button"} data-glass-host={quiet ? "" : undefined} aria-label={ariaLabel} aria-invalid={invalid || undefined} aria-describedby={describedBy}>
         <span className="select-value">
           <RSelect.Value placeholder={<span className="select-placeholder">{placeholder ?? "Elegir…"}</span>} />
         </span>
@@ -92,7 +94,7 @@ export function Select({ value, onChange, options, groups, ariaLabel, placeholde
       </RSelect.Portal>
     </RSelect.Root>
   );
-  if (material !== "motor") return radix;
+  if (material !== "motor" || quiet) return radix;
   return (
     <Suspense fallback={radix}>
       <SelectVidrio value={value} emit={choose} options={options} groups={groups} ariaLabel={ariaLabel} placeholder={placeholder} invalid={invalid} describedBy={describedBy} triggerRef={triggerRef} />

@@ -379,3 +379,14 @@
   background: var(--contenido-alto, #262624);
   box-shadow: 0 0 0 .5px rgb(255 255 255 / .10), 0 12px 32px rgb(0 0 0 / .45);
 }
+/* La lista de Radix (vidrio, y el selector de Inicio con motor) también es
+   opaca: un menú que deja ver la tarjeta de atrás se lee como dos capas. */
+:root[data-material][data-material] .select-list:not(.select-list-vidrio) {
+  background: var(--contenido-alto, #FFFFFF);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  box-shadow: 0 0 0 .5px rgb(28 28 26 / .10), 0 12px 32px rgb(28 28 26 / .14);
+}
+:root[data-material][data-material][data-theme="dark"] .select-list:not(.select-list-vidrio) {
+  box-shadow: 0 0 0 .5px rgb(255 255 255 / .10), 0 12px 32px rgb(0 0 0 / .45);
+}

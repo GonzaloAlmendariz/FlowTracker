@@ -540,3 +540,18 @@ html { background-color: var(--color-surface-canvas); }
 .debt-planner-compare li small { color: var(--color-ink-subtle); font-variant-numeric: tabular-nums; }
 .debt-planner-prepay { display: grid; gap: var(--space-3); padding-top: var(--space-4); border-top: 0.5px solid var(--color-line); }
 .debt-planner-prepay-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 280px)); gap: var(--space-3); }
+
+/* Inicio: el selector de cuenta es un título que se despliega, no una cápsula
+   flotante (Gonzalo, 12-dic 02:42: la geometría «sobresale abajo»: la sombra
+   del vidrio del motor caía sobre la tarjeta de lo disponible). */
+:root .home-scope > .select-button.is-quiet,
+:root[data-material][data-material] .home-scope > .select-button.is-quiet {
+  width: auto; min-width: 0; height: auto; min-height: 32px;
+  padding: 4px 10px 4px 2px; margin-left: -2px;
+  border: 0; border-radius: 10px; background: transparent; box-shadow: none;
+  -webkit-backdrop-filter: none; backdrop-filter: none;
+  font-size: 17px; font-weight: 590; color: var(--color-ink); gap: 6px;
+}
+:root .home-scope > .select-button.is-quiet svg { color: var(--color-ink-subtle); }
+@media (hover: hover) { :root .home-scope > .select-button.is-quiet:hover { background: var(--color-surface-sunken); } }
+:root .home-scope > .select-button.is-quiet:focus-visible { outline: 2px solid var(--color-focus, #2B2B28); outline-offset: 2px; }
