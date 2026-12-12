@@ -320,6 +320,16 @@ export default function App() {
   const editingCardId = editing?.cardId;
   const accountOpts = useMemo<LedgerOption[]>(() => accountOptions(doc, { accountId: editingAccountId }), [doc, editingAccountId]);
   const fixedIncomeSources = useMemo(() => fuentesDeIngresoFijo(doc), [doc]);
+  /* Las ocho categorías de gasto más usadas en los últimos 120 días, para el registro rápido. */
+  const frequentCategoryIds = useMemo(() => {
+    const since = addMonths(todayISO(), -4);
+    const counts = new Map<string, number>();
+    for (const movement of doc.movements) {
+      if (movement.deletedAt != null || movement.kind !== "expense" || movement.date < since || !movement.categoryId) continue;
+      counts.set(movement.categoryId, (counts.get(movement.categoryId) ?? 0) + 1);
+    }
+    return [...counts].sort((x, y) => y[1] - x[1]).slice(0, 8).map(([id]) => id);
+  }, [doc.movements]);
   const instrumentOpts = useMemo(() => instrumentOptions(doc), [doc]);
   const cardOpts = useMemo<LedgerOption[]>(() => cardOptions(doc, { cardId: editingCardId }), [doc, editingCardId]);
   const startDayOfMonth = doc.preferences.startDayOfMonth ?? 1;
@@ -1246,7 +1256,7 @@ export default function App() {
         quickContext={quickContext} onDraft={openDraft} repeatLast={isSharedProfile ? undefined : repeatLast} onPayCards={isSharedProfile ? undefined : () => navigate("tarjetas", "tarjetas")} onShortcuts={() => setShortcutsOpen(true)} />
       <LockGate />
       <ShortcutsHelp open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
-      <TransactionDialog open={dialogOpen} groupPulse={groupPulse} usdRate={doc.preferences.manualFxRate?.rates.USD} categories={categories} householdCategories={householdCategoryOptions} householdCategoryGroups={householdCategoryGroupOptions} categoryGroups={categoryGroups} accounts={accountOpts} cards={cardOpts} instruments={instrumentOpts} household={ownHousehold} startForHousehold={dialogForHousehold} receivableNames={receivableNames} paidByMember={houseMemberPersonalId ? { houseName: activeProfileName, onRecordFromPersonal: () => recordHouseExpenseFromPersonal(houseMemberPersonalId) } : undefined} initialType={dialogType} initialMovement={editing} draft={dialogDraft}
+      <TransactionDialog open={dialogOpen} groupPulse={groupPulse} frequentCategoryIds={frequentCategoryIds} usdRate={doc.preferences.manualFxRate?.rates.USD} categories={categories} householdCategories={householdCategoryOptions} householdCategoryGroups={householdCategoryGroupOptions} categoryGroups={categoryGroups} accounts={accountOpts} cards={cardOpts} instruments={instrumentOpts} household={ownHousehold} startForHousehold={dialogForHousehold} receivableNames={receivableNames} paidByMember={houseMemberPersonalId ? { houseName: activeProfileName, onRecordFromPersonal: () => recordHouseExpenseFromPersonal(houseMemberPersonalId) } : undefined} initialType={dialogType} initialMovement={editing} draft={dialogDraft}
         profileId={doc.profileId}
         onAttachPending={(files) => {
           /* El movimiento recién guardado es el primero del libro (`addMovement`

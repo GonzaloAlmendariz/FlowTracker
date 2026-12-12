@@ -58,6 +58,9 @@ interface TransactionDialogProps {
   /** Lo asignado y lo gastado de cada grupo en el ciclo de hoy, en soles: al
    *  elegir el grupo se ve cuánto le queda y cómo queda con este gasto. */
   groupPulse?: ReadonlyMap<string, { amountMinor: number; spentMinor: number }>;
+  /** Las categorías de gasto que más usas, la primera la más usada: el registro
+   *  rápido las pone a la vista bajo el monto, sin pasar por el grupo. */
+  frequentCategoryIds?: string[];
   /** Soles por dólar, para leer un gasto en dólares contra su grupo. */
   usdRate?: number;
   initialType: "income" | "expense";
@@ -126,7 +129,7 @@ export interface MovementDraft {
   behavior?: "fixed" | "flexible";
 }
 
-export function TransactionDialog({ draft, open, categories, categoryGroups, accounts, cards, instruments, household, startForHousehold, paidByMember, receivableNames = [], householdCategories, householdCategoryGroups, onCreateCategory, onCreateSource, suggestCategory, groupPulse, usdRate, profileId, onAttachPending, initialType, initialMovement, onClose, onDelete, onSubmit, houseMembers, contributionAccounts, fixedIncomeSourceIds, onSubmitContribution }: TransactionDialogProps) {
+export function TransactionDialog({ draft, open, categories, categoryGroups, accounts, cards, instruments, household, startForHousehold, paidByMember, receivableNames = [], householdCategories, householdCategoryGroups, onCreateCategory, onCreateSource, suggestCategory, groupPulse, usdRate, profileId, onAttachPending, initialType, initialMovement, onClose, onDelete, onSubmit, houseMembers, contributionAccounts, fixedIncomeSourceIds, onSubmitContribution, frequentCategoryIds = [] }: TransactionDialogProps) {
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [confirmandoDescartar, setConfirmandoDescartar] = useState(false);
   useEffect(() => { if (!open) { setConfirmingDelete(false); setConfirmandoDescartar(false); } }, [open]);
@@ -272,13 +275,14 @@ export function TransactionDialog({ draft, open, categories, categoryGroups, acc
     const inSoles = typed != null && typed > 0 && !initialMovement
       ? selectedCurrency === "PEN" ? typed : selectedCurrency === "USD" && usdRate ? Math.round(typed * usdRate) : null
       : null;
-    const left = entry.amountMinor - entry.spentMinor;
+    /* Un reembolso no deja «quedan 3,502.50 de 3,500»: lo gastado neto no baja de cero. */
+    const left = entry.amountMinor - Math.max(0, entry.spentMinor);
     const scale = Math.max(entry.amountMinor, entry.spentMinor + (inSoles ?? 0));
     return {
       amount: entry.amountMinor,
       left,
       after: inSoles == null ? null : left - inSoles,
-      spentPct: Math.min(100, (entry.spentMinor / scale) * 100),
+      spentPct: Math.max(0, Math.min(100, (entry.spentMinor / scale) * 100)),
       thisPct: inSoles == null ? 0 : Math.min(100, (inSoles / scale) * 100)
     };
   })();
@@ -505,6 +509,20 @@ export function TransactionDialog({ draft, open, categories, categoryGroups, acc
     chooseCategoryGroup(nextIndex, true, "keyboard");
   };
 
+  /* Registro rápido (2026-12-12): las más usadas, a un toque y sin el paso del
+     grupo. De 42 gastos reales, la categoría quedaba a ~1 550 px en el teléfono. */
+  const quickCategories = !initialMovement && type === "expense" && !houseCategoriesOn
+    ? frequentCategoryIds.map((id) => expenseCategories.find((category) => category.id === id)).filter((category): category is DisplayCategory => Boolean(category)).slice(0, 8)
+    : [];
+  const pickQuickCategory = (id: string) => {
+    const groupId = groupIdForCategory(id);
+    if (groupId && groupId !== activeCategoryGroupId) { setCategoryGroupId(groupId); setCategoryTransition("none"); }
+    setCategoryChosen(true);
+    setRuleHint(null);
+    setCategoryId(id);
+    clearError("category");
+  };
+
   const chooseCategory = (index: number, focus = false) => {
     const category = availableCategories[index];
     if (!category) return;
@@ -681,6 +699,23 @@ export function TransactionDialog({ draft, open, categories, categoryGroups, acc
               <span className="input-affix"><b>{currencySymbol}</b><input ref={amountRef} value={amount} onChange={(event) => { setAmount(event.target.value); clearError("amount"); }} inputMode="decimal" placeholder="0.00" aria-label={selectedCurrency === "PEN" ? "Monto en soles" : `Monto en ${selectedCurrency}`} aria-invalid={Boolean(errors.amount)} aria-describedby={errors.amount ? `${titleId}-amount-error` : undefined} /></span>
               <FieldError id={`${titleId}-amount-error`}>{errors.amount}</FieldError>
             </label>
+            {quickCategories.length >= 3 && (
+              <div className="field field-wide quick-categories">
+                <span id={`${titleId}-quick-label`}>Tus categorías de siempre</span>
+                <div className="category-grid quick-category-grid" role="group" aria-labelledby={`${titleId}-quick-label`}>
+                  {quickCategories.map((category) => {
+                    const Icon = category.icon;
+                    const on = selectedCategory === category.id;
+                    return (
+                      <button type="button" key={category.id} aria-pressed={on} className={on ? "selected" : ""} onClick={() => pickQuickCategory(category.id)}>
+                        <span className="category-icon" aria-hidden="true">{category.emoji ? category.emoji : <Icon />}</span>
+                        <span>{category.name}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
             <div className={`field ${errors.date ? "is-error" : ""}`}>
               <span>Fecha</span>
               <DateField value={date} onChange={(value) => { setDate(value); clearError("date"); if (timeProposed) setTime(value === todayISO() ? horaDeAhora() : ""); }} ariaLabel="Fecha del movimiento" invalid={Boolean(errors.date)} describedBy={errors.date ? `${titleId}-date-error` : undefined} />

@@ -390,3 +390,11 @@
 :root[data-material][data-material][data-theme="dark"] .select-list:not(.select-list-vidrio) {
   box-shadow: 0 0 0 .5px rgb(255 255 255 / .10), 0 12px 32px rgb(0 0 0 / .45);
 }
+
+/* §12 El lente en oscuro. El motor toma el color de la marca SIN su alfa:
+   el blanco al 15 % salía blanco sólido y el rótulo claro desaparecía encima
+   (2026-12-12). En oscuro la marca es un gris opaco que ya es el tono que se ve. */
+:root[data-material="motor"][data-material][data-theme="dark"] .lens-mark,
+:root[data-material="motor"][data-material][data-theme="dark"] .bottom-nav.touch-nav[data-lens] a .lens-mark {
+  background: #3b3b38;
+}
