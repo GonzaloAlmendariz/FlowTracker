@@ -160,3 +160,58 @@ describe("una partida sin día no avisa vencimientos", () => {
     expect(upcomingDues(doc, "2026-09-26", 31)).toEqual([]);
   });
 });
+
+/* Gonzalo, 2026-12-12: «esos 230 adicionales los puso Rocco explícitamente por
+   la cama». Una cuota con reparto propio no baja el abono de quien la paga con
+   su tarjeta: la parte del otro entra a la cuenta común y la casa se la devuelve. */
+describe("una cuota con reparto propio se devuelve, no se descuenta", () => {
+  const tope = {
+    householdAgreements: [
+      { id: "a-g", profileId: G, contributionDay: 30, updatedAt: now },
+      { id: "a-r", profileId: R, capMinor: 50000, contributionDay: 30, updatedAt: now }
+    ]
+  } as Partial<ProfileDocument>;
+  const cama = adelanto("cama", 200035, "2026-10-17", "servicios", G,
+    { householdSpread: { count: 5, startCycle: "2026-11" }, note: "Cama", split: { mode: "even" } });
+  const devolucion = (amountMinor: number) => ({
+    kind: "transfer" as const, id: "dev", amountMinor, date: "2026-12-10",
+    from: { kind: "account" as const, id: "comun" }, to: { kind: "account" as const, id: G, profileId: G }, createdAt: now, updatedAt: now
+  });
+
+  it("cuenta como puesta sólo su mitad y la otra queda por devolver", () => {
+    const view = houseCycle(casa([cama], tope), "2026-12", members, "2026-12-12");
+    const gonzalo = view.members.find((row) => row.profileId === G)!;
+    const rocco = view.members.find((row) => row.profileId === R)!;
+    expect(rocco.shareMinor).toBe(50000 + 20003);
+    expect(gonzalo.advancedMinor).toBe(20004);
+    expect(gonzalo.owedBackMinor).toBe(20003);
+    expect(gonzalo.owedBackItems).toEqual([{ label: "Cama", amountMinor: 20003 }]);
+    expect(gonzalo.toDepositMinor).toBe(gonzalo.shareMinor - 20004);
+  });
+
+  it("la devolución salda lo que la casa le debía (cuota 1 y 2) y no le sube el abono", () => {
+    const sin = houseCycle(casa([cama], tope), "2026-12", members, "2026-12-12").members.find((row) => row.profileId === G)!;
+    const con = houseCycle(casa([cama, devolucion(20003)], tope), "2026-12", members, "2026-12-12").members.find((row) => row.profileId === G)!;
+    expect(sin.owedBackPendingMinor).toBe(2 * 20003);
+    expect(con.owedBackPendingMinor).toBe(20003);
+    expect(con.returnedMinor).toBe(0);
+    expect(con.toDepositMinor).toBe(sin.toDepositMinor);
+  });
+
+  it("retomar la cuenta común desde el banco da por saldadas las cuotas de ciclos ya cerrados", () => {
+    const base = casa([cama], tope);
+    const retomada = { ...base, accounts: base.accounts.map((account) => account.id === "comun"
+      ? { ...account, checkpoints: [{ id: "cp", date: "2026-12-12", at: now, balanceMinor: 54020 }] } : account) } as ProfileDocument;
+    const gonzalo = houseCycle(retomada, "2026-12", members, "2026-12-12").members.find((row) => row.profileId === G)!;
+    // Sólo la cuota de diciembre: la de noviembre quedó antes de empezar de cero.
+    expect(gonzalo.owedBackPendingMinor).toBe(20003);
+    expect(gonzalo.owedBackMinor).toBe(20003);
+  });
+
+  it("una cuota sin reparto propio se sigue descontando entera", () => {
+    const lavadora = adelanto("lav", 72000, "2026-10-26", "servicios", G, { householdSpread: { count: 3, startCycle: "2026-11" }, note: "Lavadora" });
+    const gonzalo = houseCycle(casa([lavadora], tope), "2026-12", members, "2026-12-12").members.find((row) => row.profileId === G)!;
+    expect(gonzalo.advancedMinor).toBe(24000);
+    expect(gonzalo.owedBackMinor).toBe(0);
+  });
+});

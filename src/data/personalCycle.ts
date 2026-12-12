@@ -9,11 +9,11 @@
  *
  * Nada de aquí propone montos: los atajos de «Simular un gasto» son gastos que
  * él ya registró, en su propio orden de frecuencia. */
-import { addDays, compareISO, financialMonthKeyOf, financialMonthRange, isWithinRange, type FinancialMonthRange } from "./dates";
+import { addDays, addMonths, compareISO, dayInMonthOf, dayOfMonth, financialMonthKeyOf, financialMonthRange, isWithinRange, type FinancialMonthRange } from "./dates";
 import type { Minor } from "./money";
 import type { ProfileDocument } from "./model";
 import type { PaydayOutlook } from "./outlook";
-import { isLive, liquidBalancesByCurrency, movementCurrency, repeatedExpenses, type KnownCashEvent } from "./selectors";
+import { billableCharges, isLive, liquidBalancesByCurrency, movementCurrency, repeatedExpenses, type KnownCashEvent } from "./selectors";
 
 export type CycleMarkKind = "income" | "house" | "card" | "fixed";
 
@@ -50,10 +50,70 @@ export interface PersonalCycleView {
   /** El saldo real de cada día ya pasado del ciclo (hasta ayer). Con `points`
    *  arma la línea del ciclo entero: lo ocurrido y lo que viene. */
   history: { date: string; balanceMinor: Minor }[];
+  /** La proyección entera del ciclo, sueldo incluido: el saldo de un día
+   *  tocado después del sueldo sale de aquí, no de `points`, que se corta. */
+  forecast: { date: string; balanceMinor: Minor }[];
   /** Tus gastos frecuentes de los últimos 60 días, por nombre. */
   frequent: { label: string; amountMinor: Minor; count: number }[];
+  /** El recorrido de tu plata hasta `untilDate`: lo que entra y lo que sale,
+   *  en orden, empezando por lo que tienes hoy. Suma exactamente la cifra de
+   *  arriba (lo disponible o lo que falta). */
+  path: PathRow[];
   currency: string;
 }
+
+/** «back»: lo que la casa te devuelve (la mitad de la cama que puso el otro). */
+export type PathKind = CycleMarkKind | "back";
+
+/** Una cuota que viene dentro del pago de una tarjeta. */
+export interface CuotaPart {
+  cardId: string;
+  planId: string;
+  label: string;
+  amountMinor: Minor;
+  /** Ya está dicha como gasto de la casa. */
+  house: boolean;
+}
+
+export interface PathRow {
+  id: string;
+  date: string;
+  kind: PathKind;
+  label: string;
+  amountMinor: Minor;
+  /** +1 entra, −1 sale. */
+  sign: 1 | -1;
+  overdue?: boolean;
+  cardId?: string;
+  /** Las cuotas que trae ese pago de tarjeta (sólo las de apertura: son las
+   *  que pueden ser de la casa sin haber pasado por el registro de un gasto). */
+  parts?: CuotaPart[];
+}
+
+/** El día en que se PAGA un estado que cierra en `close`. Es la misma regla
+ *  que dice «se paga el …» en Tarjetas. */
+const dueOfClose = (close: string, dueDay: number): string =>
+  dayOfMonth(close) < dueDay ? dayInMonthOf(close, dueDay) : dayInMonthOf(addMonths(close, 1), dueDay);
+
+/** Qué cuotas de apertura trae el pago de una tarjeta que vence en `due`. */
+export const cuotasInCardDue = (doc: ProfileDocument, cardId: string, due: string, currency: string): CuotaPart[] => {
+  const card = doc.creditCards.find((candidate) => candidate.id === cardId && isLive(candidate));
+  if (!card) return [];
+  const plans = new Map((card.openingInstallments ?? []).map((plan) => [plan.id, plan]));
+  const parts = new Map<string, CuotaPart>();
+  for (const charge of billableCharges(doc, cardId, currency)) {
+    if (!charge.movementId.startsWith("apertura:") || dueOfClose(charge.billedOn, card.dueDay) !== due) continue;
+    const planId = charge.movementId.slice("apertura:".length);
+    const plan = plans.get(planId);
+    if (!plan) continue;
+    const prior = parts.get(planId);
+    parts.set(planId, { cardId, planId, label: plan.label, amountMinor: (prior?.amountMinor ?? 0) + charge.amountMinor, house: Boolean(plan.forHousehold) });
+  }
+  return [...parts.values()];
+};
+
+const pathKindOf = (event: KnownCashEvent): PathKind =>
+  event.id.startsWith("house-back:") ? "back" : kindOf(event);
 
 const kindOf = (event: KnownCashEvent): CycleMarkKind =>
   event.kind === "income" ? "income" : event.kind === "houseContribution" ? "house" : event.kind === "cardDue" ? "card" : "fixed";
@@ -113,9 +173,100 @@ export const personalCycleView = (doc: ProfileDocument, outlook: PaydayOutlook):
   for (let date = range.startDate; compareISO(date, today) < 0; date = addDays(date, 1)) {
     history.push({ date, balanceMinor: liquidBalancesByCurrency(doc, date)[currency] ?? 0 });
   }
+  /* El recorrido: hoy, y cada fecha hasta el día antes del sueldo. Un pago de
+     tarjeta trae sus cuotas a la vista, porque una de ellas (la cama) no es
+     tuya del todo: la mitad la pone Rocco y te la devuelve la casa. */
+  const path: PathRow[] = (outlook.beforePayday?.events ?? [])
+    .map((event) => {
+      const kind = pathKindOf(event);
+      const cardId = event.kind === "cardDue" ? event.id.split(":")[1] : undefined;
+      const parts = cardId ? cuotasInCardDue(doc, cardId, event.dueOn ?? event.date, currency) : [];
+      return {
+        id: event.id, date: event.date, kind, label: event.label, amountMinor: event.amountMinor,
+        sign: event.kind === "income" ? 1 as const : -1 as const,
+        ...(event.overdue ? { overdue: true } : {}),
+        ...(cardId ? { cardId } : {}),
+        ...(parts.length > 0 ? { parts } : {})
+      };
+    })
+    .sort((a, b) => compareISO(a.date, b.date) || b.sign - a.sign);
+
   const days = Math.round((Date.parse(`${range.endDate}T12:00:00`) - Date.parse(`${range.startDate}T12:00:00`)) / 86_400_000) + 1;
   return {
     range, today, days, availableMinor, availablePerDayMinor: stage?.freePerDayMinor ?? availableMinor, daysLeft, untilDate,
-    openingMinor: outlook.openingMinor, shortfallMinor: stage?.shortfallMinor ?? 0, slices, marks, points, history, frequent, currency
+    openingMinor: outlook.openingMinor, shortfallMinor: stage?.shortfallMinor ?? 0, slices, marks, points, history, frequent, path, currency,
+    forecast: outlook.points.filter((point) => compareISO(point.date, range.endDate) <= 0)
   };
+};
+
+/** Un día del ciclo, tocado en el gráfico: qué pasó (o qué viene) y con
+ *  cuánto quedaste. Lo ocurrido sale del libro; lo que viene, de las fechas
+ *  conocidas de la proyección, igual que la línea. */
+export interface CycleDayRow {
+  id: string;
+  label: string;
+  /** Por dónde pasó: la cuenta, la tarjeta o de dónde a dónde. */
+  detail?: string;
+  amountMinor: Minor;
+  /** +1 entró a tus cuentas, −1 salió, 0 no movió tus cuentas (con tarjeta, o
+   *  entre tus propias cuentas). */
+  sign: 1 | -1 | 0;
+  pending: boolean;
+}
+
+export interface CycleDayDetail {
+  date: string;
+  /** Con cuánto terminó (o terminaría) el día en tus cuentas. */
+  balanceMinor: Minor;
+  future: boolean;
+  rows: CycleDayRow[];
+}
+
+export const cycleDayDetail = (doc: ProfileDocument, view: PersonalCycleView, date: string): CycleDayDetail => {
+  const { today, currency } = view;
+  const future = compareISO(date, today) > 0;
+  const past = view.history.slice(1).find((point) => point.date === date);
+  const ahead = view.forecast.filter((point) => compareISO(point.date, date) <= 0).at(-1);
+  const balanceMinor = !future && compareISO(date, today) < 0 && past
+    ? past.balanceMinor
+    : ahead?.balanceMinor ?? view.openingMinor;
+
+  const accountName = (id?: string) => doc.accounts.find((account) => account.id === id)?.name;
+  const cardName = (id?: string) => doc.creditCards.find((card) => card.id === id)?.name;
+  const isMine = (ref: { kind: string; id: string; profileId?: string }) => ref.profileId == null || ref.profileId === doc.profileId;
+  const refName = (ref: { kind: string; id: string; profileId?: string }) =>
+    !isMine(ref) ? "la cuenta común" : ref.kind === "card" ? cardName(ref.id) ?? "tarjeta" : accountName(ref.id) ?? "cuenta";
+  const categoryName = (id?: string) => doc.categories.find((category) => category.id === id)?.name;
+
+  const rows: CycleDayRow[] = [];
+  if (!future) {
+    for (const m of doc.movements) {
+      if (!isLive(m) || m.date !== date) continue;
+      /* Una transferencia que llega de la casa nombra una cuenta de OTRO
+         libro: su moneda se lee del lado que es tuyo. */
+      const localSide = m.kind === "transfer" && m.from.profileId != null && m.from.profileId !== doc.profileId ? m.to : undefined;
+      const moneda = localSide?.kind === "account"
+        ? doc.accounts.find((account) => account.id === localSide.id)?.currency
+        : movementCurrency(doc, m);
+      if (moneda !== currency) continue;
+      if (m.kind === "income") {
+        rows.push({ id: m.id, label: m.note?.trim() || doc.incomeSources.find((source) => source.id === m.sourceId)?.name || "Ingreso", detail: accountName(m.accountId), amountMinor: m.amountMinor, sign: 1, pending: false });
+      } else if (m.kind === "expense") {
+        const onCard = m.paymentMethod === "credit";
+        rows.push({ id: m.id, label: m.note?.trim() || categoryName(m.categoryId) || "Gasto", detail: onCard ? `Con ${cardName(m.cardId) ?? "tarjeta"}` : accountName(m.accountId), amountMinor: m.amountMinor, sign: onCard ? 0 : m.refundOf ? 1 : -1, pending: false });
+      } else {
+        const fromMine = isMine(m.from) && m.from.kind === "account";
+        const toMine = isMine(m.to) && m.to.kind === "account";
+        const sign = fromMine && !toMine ? -1 : !fromMine && toMine ? 1 : 0;
+        rows.push({ id: m.id, label: m.note?.trim() || (m.to.kind === "card" ? `Pago ${refName(m.to)}` : "Transferencia"), detail: `De ${refName(m.from)} a ${refName(m.to)}`, amountMinor: m.amountMinor, sign, pending: false });
+      }
+    }
+  }
+  if (compareISO(date, today) >= 0) {
+    for (const mark of view.marks) {
+      if (mark.date !== date || mark.done) continue;
+      rows.push({ id: mark.key, label: mark.label, amountMinor: mark.amountMinor, sign: mark.kind === "income" ? 1 : -1, pending: true });
+    }
+  }
+  return { date, balanceMinor, future, rows };
 };

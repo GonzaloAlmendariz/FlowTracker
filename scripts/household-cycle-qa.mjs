@@ -118,9 +118,9 @@ const leerAportes = (target) => target.evaluate(() => [...document.querySelector
   const bar = sinDuro(row.bar);
   const leyenda = sinDuro(row.leyenda).replace(/\n/g, " · ");
   return {
-    quien: bar.match(/^(\S+):/)?.[1], parte: bar.match(/de una parte de S\/ ([\d,.]+)/)?.[1],
-    depositado: leyenda.match(/Depositado S\/ ([\d,.]+)/)?.[1] ?? "0.00",
-    falta: leyenda.match(/Falta S\/ ([\d,.]+)/)?.[1] ?? "0.00", leyenda
+    quien: bar.match(/^(\S+):/)?.[1], parte: bar.match(/le tocaba S\/ ([\d,.]+)/)?.[1],
+    depositado: leyenda.match(/Deposit(?:ó|aste) S\/ ([\d,.]+)/)?.[1] ?? "0.00",
+    falta: leyenda.match(/(?:Te|Le) falta poner S\/ ([\d,.]+)/)?.[1] ?? "0.00", leyenda
   };
 }));
 
@@ -165,7 +165,7 @@ const enAportes = await leerAportes(page);
 const roccoCiclo = enCiclo.find((row) => row.quien === "Rocco");
 const roccoAportes = enAportes.find((row) => row.quien === "Rocco");
 record("cycle-never-claims-a-paid-deposit-is-missing",
-  roccoCiclo?.parte === "500.00" && roccoCiclo?.falta === "0.00" && /Al día/.test(roccoCiclo?.cifra ?? "")
+  roccoCiclo?.parte === "500.00" && roccoCiclo?.falta === "0.00" && /Ya puso su parte/.test(roccoCiclo?.cifra ?? "")
   && /: Abono a la cuenta común \(hecho\)/.test(sinDuro(linea))
   && roccoAportes?.depositado === "500.00" && roccoAportes?.falta === "0.00",
   { roccoCiclo, roccoAportes, linea: sinDuro(linea) });

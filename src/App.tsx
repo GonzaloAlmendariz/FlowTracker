@@ -389,7 +389,8 @@ export default function App() {
       const vencido = overdueStatement(doc, card.id, today, currency);
       return vencido ? [{ label: card.name, dueOn: vencido.dueOn, amountMinor: vencido.amountMinor }] : [];
     });
-    const items = reminderItems(upcomingDues(doc, today, Math.max(days, 0)), householdCashEvents, today, days, overdueCards);
+    // Lo que la casa te DEVUELVE no vence: no es un pago que avisar.
+    const items = reminderItems(upcomingDues(doc, today, Math.max(days, 0)), householdCashEvents.filter((event) => event.kind !== "income"), today, days, overdueCards);
     const message = reminderMessage(items, today, (minor) => formatMoney(minor, currency), dayMonthLabel);
     if (message) publishAviso({ message, tone: "info" });
   }, [doc, isLoading, householdCashEvents]);

@@ -30,8 +30,11 @@ import {
   householdFund,
   householdFunding,
   isLive,
+  shareOut,
+  splitWeights,
   monthsBetweenKeys,
   accountBalance,
+  checkpointAt,
   movementCurrency,
   type HouseholdCyclePlan,
   type HouseholdPlanReading
@@ -88,6 +91,13 @@ export interface AbonoMember {
   toDepositMinor: Minor;
   /** Lo adelantado DESPUÉS del día del abono: va al abono siguiente. */
   nextCreditMinor: Minor;
+  /** Cuotas con reparto propio que pagó con su tarjeta: la parte de los demás,
+   *  que la casa le devuelve en efectivo desde la cuenta común. */
+  owedBackMinor: Minor;
+  /** Lo que la casa todavía le debe por esas cuotas, sumando ciclos
+   *  anteriores y descontando lo que ya le devolvió. */
+  owedBackPendingMinor: Minor;
+  owedBackItems: { label: string; amountMinor: Minor }[];
 }
 
 export interface HouseCycle {
@@ -108,6 +118,9 @@ export interface HouseCycle {
   members: AbonoMember[];
   /** Saldo de la cuenta común hoy. */
   commonBalanceMinor: Minor;
+  /** El último día en que la cuenta común tuvo un movimiento anotado o se
+   *  cuadró con el banco. Sin cuenta común, ausente. */
+  commonLastActivity?: string;
   /** Lo que sobró de ciclos anteriores y ya no tiene destino. */
   fundMinor: Minor;
   currency: string;
@@ -169,6 +182,25 @@ export const houseCycle = (
   const previousCycle = financialMonthKeyOf(addDays(range.startDate, -1), startDay);
   const contributions = householdContributions(doc, cycle, members, currency);
 
+  /* La parte de cada quien en una cuota con reparto propio, con la MISMA
+     división que usa el reparto del ciclo (`householdPlanShares`). Sin reparto
+     propio la cuota sigue el acuerdo general y se descuenta entera del abono. */
+  const ownSplitPart = (m: ExpenseMovement, cuota: Minor, profileId: string): { mine: Minor; others: Minor } | undefined => {
+    const index = members.indexOf(profileId);
+    if (!m.split || index < 0) return undefined;
+    const mine = shareOut(cuota, splitWeights(m.split, members))[index] ?? 0;
+    return { mine, others: cuota - mine };
+  };
+
+  /* Retomar la cuenta común desde el saldo del banco es empezar de cero
+     (Gonzalo, 2026-12-12: «la casa también está empezando de 0»): las cuotas de
+     ciclos que terminaron antes de ese día se dan por saldadas, y las
+     devoluciones de antes no se cruzan con las de ahora. */
+  const commonId = householdCommonAccountId(doc, members);
+  const restart = checkpointAt(doc.accounts.find((account) => account.id === commonId)?.checkpoints, asOf);
+  const restartCycle = restart ? financialMonthKeyOf(restart.date, startDay) : undefined;
+  const restartFrom = restartCycle ? financialMonthRange(restartCycle, startDay).startDate : undefined;
+
   const memberRows: AbonoMember[] = members.map((profileId) => {
     const agreed = agreements.find((entry) => entry.profileId === profileId)?.contributionDay;
     const dueOn = agreed ? householdDueInCycle(cycle, agreed, startDay) : undefined;
@@ -179,6 +211,10 @@ export const houseCycle = (
     let advancedMinor = 0;
     let nextCreditMinor = 0;
     let returnedMinor = 0;
+    let owedBackMinor = 0;
+    let owedToDateMinor = 0;
+    const owedBackItems: AbonoMember["owedBackItems"] = [];
+    const returns: { date: string; amountMinor: Minor }[] = [];
     for (const m of doc.movements) {
       if (!isLive(m)) continue;
       if (m.kind === "expense") {
@@ -187,7 +223,26 @@ export const houseCycle = (
         if (spread && spread.count >= 2) {
           // La cuota de ESTE ciclo, como en la partida.
           const index = monthsBetweenKeys(spread.startCycle, cycle);
-          if (index >= 0 && index < spread.count && compareISO(m.date, asOf) <= 0) advancedMinor += splitMinor(signed(m), spread.count)[index];
+          if (compareISO(m.date, asOf) > 0) continue;
+          const cuotas = splitMinor(signed(m), spread.count);
+          /* Con reparto propio («la cama mitad y mitad»), Gonzalo 2026-12-12:
+             «esos 230 adicionales los puso Rocco explícitamente por la cama».
+             Su parte la paga él con la tarjeta y cuenta como puesta; la de los
+             demás la DEVUELVE la casa desde la cuenta común, no baja su abono. */
+          const firstOwed = restartCycle ? Math.max(0, monthsBetweenKeys(spread.startCycle, restartCycle)) : 0;
+          for (let i = firstOwed; i < Math.min(spread.count, index + 1); i += 1) {
+            const own = ownSplitPart(m, cuotas[i], profileId);
+            if (own) owedToDateMinor += own.others;
+          }
+          if (index >= 0 && index < spread.count) {
+            const own = ownSplitPart(m, cuotas[index], profileId);
+            if (!own) advancedMinor += cuotas[index];
+            else {
+              advancedMinor += own.mine;
+              owedBackMinor += own.others;
+              if (own.others > 0) owedBackItems.push({ label: m.note?.trim() || "Cuota", amountMinor: own.others });
+            }
+          }
           continue;
         }
         if (compareISO(m.date, asOf) > 0) continue;
@@ -195,22 +250,35 @@ export const houseCycle = (
         else if (dueOn && compareISO(m.date, dueOn) > 0) nextCreditMinor += signed(m);
       } else if (m.kind === "transfer") {
         // La casa devolviéndole: sale de una cuenta de la casa hacia su perfil.
-        if (m.to.profileId !== profileId || m.from.profileId != null || !inWindow(m.date)) continue;
-        returnedMinor += m.amountMinor;
+        if (m.to.profileId !== profileId || m.from.profileId != null || compareISO(m.date, asOf) > 0) continue;
+        if (restartFrom && compareISO(m.date, restartFrom) < 0) continue;
+        returns.push({ date: m.date, amountMinor: m.amountMinor });
       }
     }
 
     const shareMinor = funding.members.find((row) => row.profileId === profileId)?.dueMinor ?? 0;
     const depositedMinor = contributions.filter((c) => c.profileId === profileId).reduce((total, c) => total + c.amountMinor, 0);
+    /* Lo que la casa le devuelve por esas cuotas no es plata que le «sobre»:
+       paga lo que le debía. Sólo lo que pase de ahí vuelve a pedirse. */
+    let owedBackPendingMinor = owedToDateMinor;
+    for (const ret of returns.sort((a, b) => compareISO(a.date, b.date))) {
+      const paysCuota = Math.min(owedBackPendingMinor, ret.amountMinor);
+      owedBackPendingMinor -= paysCuota;
+      if (inWindow(ret.date)) returnedMinor += ret.amountMinor - paysCuota;
+    }
+    const extraReturnedMinor = returnedMinor;
     return {
       profileId,
       dueOn,
       shareMinor,
       advancedMinor,
-      returnedMinor,
+      returnedMinor: extraReturnedMinor,
       depositedMinor,
-      toDepositMinor: Math.max(0, shareMinor - advancedMinor + returnedMinor - depositedMinor),
-      nextCreditMinor
+      toDepositMinor: Math.max(0, shareMinor - advancedMinor + extraReturnedMinor - depositedMinor),
+      nextCreditMinor,
+      owedBackMinor,
+      owedBackPendingMinor,
+      owedBackItems
     };
   });
 
@@ -229,7 +297,6 @@ export const houseCycle = (
   }
   events.sort((a, b) => compareISO(a.date, b.date) || a.label.localeCompare(b.label, "es-PE"));
 
-  const commonId = householdCommonAccountId(doc, members);
   return {
     cycle,
     range,
@@ -245,9 +312,27 @@ export const houseCycle = (
     events,
     members: memberRows,
     commonBalanceMinor: commonId ? accountBalance(doc, commonId, asOf) : 0,
+    commonLastActivity: commonId ? lastActivityOf(doc, commonId, asOf) : undefined,
     fundMinor: householdFund(doc, cycle, members, asOf, currency).fundMinor,
     currency
   };
+};
+
+/* Cuándo se tocó por última vez la cuenta común. El 2026-12-12 la app creía
+ * que tenía S/ 1,650.40 y el banco S/ 540.20: llevaban semanas sin anotar
+ * nada y nada lo decía. */
+const lastActivityOf = (doc: ProfileDocument, accountId: string, asOf: string): string | undefined => {
+  let last: string | undefined;
+  const seen = (date: string) => { if (compareISO(date, asOf) <= 0 && (!last || compareISO(date, last) > 0)) last = date; };
+  for (const m of doc.movements) {
+    if (!isLive(m)) continue;
+    if ((m.kind === "expense" || m.kind === "income") && m.accountId === accountId) seen(m.date);
+    else if (m.kind === "transfer" && (m.from.id === accountId || m.to.id === accountId)) seen(m.date);
+  }
+  const account = doc.accounts.find((candidate) => candidate.id === accountId);
+  for (const cp of account?.checkpoints ?? []) seen(cp.date);
+  if (account) seen(account.openingAsOf);
+  return last;
 };
 
 /** Las cuotas de la casa en los próximos ciclos: cuánto pesa cada uno.

@@ -110,13 +110,13 @@ export function HouseholdBand({ costLabel, members, unattributedLabel, fromCommo
           <li key={member.id}>
             <strong>{member.name}</strong>
             <span className="household-paid">{member.paidLabel}</span>
-            <small>Le corresponde: {member.shareLabel}</small>
+            <small>Le toca poner {member.shareLabel}</small>
             {/* Cuando todavía no ha puesto nada, «le falta poner X» repite
                 palabra por palabra el «le toca poner X» de la línea de arriba.
                 Dos veces la misma cifra no informa: informa el cero de al lado. */}
             {!(member.netMinor < 0 && member.paidMinor === 0) && (
               <span className={`household-net ${member.netMinor > 0 ? "is-owed" : member.netMinor < 0 ? "is-owing" : ""}`}>
-                {member.netMinor === 0 ? "Al día" : member.netMinor > 0 ? `Aportó ${member.netLabel} de más` : `Pendiente ${member.netLabel}`}
+                {member.netMinor === 0 ? "Ya puso su parte" : member.netMinor > 0 ? `Puso ${member.netLabel} de más` : `Le falta poner ${member.netLabel}`}
               </span>
             )}
           </li>
@@ -192,7 +192,7 @@ export function HouseholdSplit({ rows, ruleLabel, targetLabel, targetTitle, targ
       </dl>
       <table className="household-table">
         <thead>
-          <tr><th scope="col">Quién</th><th scope="col">Le corresponde</th><th scope="col">Aportado</th><th scope="col">Pendiente</th></tr>
+          <tr><th scope="col">Quién</th><th scope="col">Le toca</th><th scope="col">Puso</th><th scope="col">Le falta</th></tr>
         </thead>
         <tbody>
           {rows.map((row) => (
@@ -203,10 +203,10 @@ export function HouseholdSplit({ rows, ruleLabel, targetLabel, targetTitle, targ
                rótulos son los que sustituyen a los encabezados. */
             <tr key={row.id}>
               <th scope="row">{row.name}</th>
-              <td data-col="Le corresponde">{row.dueLabel}</td>
-              <td data-col="Aportado">{row.depositedLabel}</td>
-              <td data-col="Pendiente" className={row.missingMinor > 0 ? "is-owing" : ""}>
-                {row.missingMinor === 0 ? "Al día" : row.missingLabel}
+              <td data-col="Le toca">{row.dueLabel}</td>
+              <td data-col="Puso">{row.depositedLabel}</td>
+              <td data-col="Le falta" className={row.missingMinor > 0 ? "is-owing" : ""}>
+                {row.missingMinor === 0 ? "Nada" : row.missingLabel}
               </td>
             </tr>
           ))}
