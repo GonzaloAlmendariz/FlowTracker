@@ -1058,7 +1058,7 @@ export function HouseAccount({ doc, view, members, onMove, onAddAccount, onOpenA
         </button>
       )}
 
-      <div className="house-budget-tools"><button type="button" className="text-button" onClick={onAddAccount} aria-haspopup="dialog">Agregar otra cuenta</button></div>
+      <div className="house-budget-tools"><button type="button" className="button-secondary" onClick={onAddAccount} aria-haspopup="dialog">Agregar otra cuenta</button></div>
     </div>
   );
 }
