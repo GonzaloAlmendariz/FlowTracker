@@ -336,6 +336,9 @@
 .cards-strip-due { position: absolute; top: 0; translate: -50% 0; display: flex; flex-direction: column; align-items: center; gap: 2px; }
 .cards-strip-due b { font: 700 var(--text-micro) var(--font-data); color: var(--color-ink-primary); }
 .cards-strip-due i { display: grid; place-items: center; min-width: 26px; height: 18px; padding: 0 4px; border-radius: 6px; font: 700 9px var(--font-body); font-style: normal; color: #fff; box-shadow: 0 0 0 2px var(--color-surface-paper); }
+/* El vencido impago, en su fecha pasada: el número en rojo y el distintivo con borde rojo. */
+.cards-strip-due.is-overdue b { color: var(--tone-bad-ink); }
+.cards-strip-due.is-overdue i { box-shadow: 0 0 0 2px var(--color-surface-paper), 0 0 0 4px var(--tone-bad-fill); }
 .cards-strip-edge { position: absolute; bottom: 0; font: 600 var(--text-micro) var(--font-body); color: var(--color-ink-subtle); }
 .cards-strip-edge.is-start { left: 0; }
 .cards-strip-edge.is-end { right: 0; }
@@ -350,6 +353,7 @@
 .cards-row-figure strong.is-zero { color: var(--color-ink-subtle); }
 .cards-row-figure small { font: 600 var(--text-micro) var(--font-body); color: var(--color-ink-muted); text-transform: uppercase; }
 .cards-row-figure small.is-soon { color: var(--color-status-warning); }
+.cards-row-figure small.is-overdue { color: var(--tone-bad-ink); }
 .cards-row-figure small.is-overdue { color: var(--color-status-danger); font-weight: 600; }
 .cards-row-line { grid-column: 2 / -1; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--space-3); }
 .cards-row-chips { grid-column: 2 / -1; display: flex; flex-wrap: wrap; gap: 6px; }
@@ -443,6 +447,7 @@
 .partida-detail-head { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); }
 .partida-detail-head .house-glyph { grid-area: auto; width: 40px; height: 40px; font-size: 20px; background: color-mix(in srgb, var(--partida) 22%, var(--color-surface-paper)); }
 .house-chip.is-soon { background: color-mix(in srgb, var(--color-status-warning) 16%, var(--color-surface-paper)); color: var(--color-ink-primary); }
+.house-chip.is-overdue { background: color-mix(in srgb, var(--color-status-danger) 16%, var(--color-surface-paper)); color: var(--color-ink-primary); }
 .house-chip.is-overdue { background: color-mix(in srgb, var(--color-status-danger) 14%, var(--color-surface-paper)); color: var(--color-ink-primary); }
 .partida-detail .house-ring { width: 184px; height: 184px; }
 .partida-detail .house-ring-value { stroke: var(--partida); }

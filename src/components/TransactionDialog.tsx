@@ -3,7 +3,7 @@ import { InlineDeleteConfirmation } from "./InlineDeleteConfirmation";
 import { loadSession } from "../account/session";
 import { IconClose, IconConfirmed, IconDelete, IconInflow, IconOutflow } from "../visual-kit/icons";
 import { todayISO } from "../data/dates";
-import { INCOME_KIND_OPTIONS, aportanteValido, filaDeReparto, hayAlgoEscrito, type FilaDeReparto, isExtraordinaryKind, type DisplayCategory, type DisplayCategoryGroup, type DisplayTx, type LedgerOption, type MovementForm } from "../state/display";
+import { INCOME_KIND_OPTIONS, aportanteValido, tipoDeIngresoInicial, filaDeReparto, hayAlgoEscrito, type FilaDeReparto, isExtraordinaryKind, type DisplayCategory, type DisplayCategoryGroup, type DisplayTx, type LedgerOption, type MovementForm } from "../state/display";
 import type { IncomeKind, PaymentMedium } from "../data/model";
 import { Select, type SelectGroup } from "./Select";
 import { AttachmentField } from "./AttachmentField";
@@ -80,7 +80,13 @@ interface TransactionDialogProps {
    *  alguien (Gonzalo, 2026-09-22: «aquí no es un ingreso, es un aporte»).
    *  Con esto, la opción de la izquierda dice «Aporte» y pregunta quién. */
   houseMembers?: { id: string; name: string }[];
-  onSubmitContribution?: (input: { fromProfileId: string; amountMinor: number; date: string; note?: string }) => string | null;
+  /** Tus cuentas personales, por integrante. El aporte pregunta de cuál salió
+   *  y la descuenta en el mismo acto: sin eso la casa veía llegar la plata y
+   *  la cuenta de origen seguía con ella. */
+  contributionAccounts?: Record<string, LedgerOption[]>;
+  /** Las fuentes de los ingresos fijos: un ingreso de ellas nace «Sueldo»; los demás, «Otro». */
+  fixedIncomeSourceIds?: ReadonlySet<string>;
+  onSubmitContribution?: (input: { fromProfileId: string; amountMinor: number; date: string; note?: string; fromAccountId?: string }) => string | null;
 }
 
 type FieldErrorKey = "description" | "amount" | "date" | "category" | "funding" | "installments" | "householdInstallments" | "owedBy";
@@ -88,6 +94,11 @@ type FormErrors = Partial<Record<FieldErrorKey, string>>;
 type CategoryTransition = "none" | "pointer" | "keyboard";
 
 const UNGROUPED_CATEGORY_GROUP_ID = "__ungrouped";
+/** La hora de ahora en pasos de 5 minutos, como la ofrece el selector. */
+const horaDeAhora = (): string => {
+  const now = new Date();
+  return `${String(now.getHours()).padStart(2, "0")}:${String(Math.floor(now.getMinutes() / 5) * 5).padStart(2, "0")}`;
+};
 // Plans issuers actually offer here; "sin intereses" promos are usually 3, 6 or 12.
 const INSTALLMENT_CHOICES = [2, 3, 6, 9, 12, 18, 24, 36] as const;
 const PAGO_RECORDADO = "flowtracker.lastPaidWith";
@@ -115,7 +126,7 @@ export interface MovementDraft {
   behavior?: "fixed" | "flexible";
 }
 
-export function TransactionDialog({ draft, open, categories, categoryGroups, accounts, cards, instruments, household, startForHousehold, paidByMember, receivableNames = [], householdCategories, householdCategoryGroups, onCreateCategory, onCreateSource, suggestCategory, groupPulse, usdRate, profileId, onAttachPending, initialType, initialMovement, onClose, onDelete, onSubmit, houseMembers, onSubmitContribution }: TransactionDialogProps) {
+export function TransactionDialog({ draft, open, categories, categoryGroups, accounts, cards, instruments, household, startForHousehold, paidByMember, receivableNames = [], householdCategories, householdCategoryGroups, onCreateCategory, onCreateSource, suggestCategory, groupPulse, usdRate, profileId, onAttachPending, initialType, initialMovement, onClose, onDelete, onSubmit, houseMembers, contributionAccounts, fixedIncomeSourceIds, onSubmitContribution }: TransactionDialogProps) {
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [confirmandoDescartar, setConfirmandoDescartar] = useState(false);
   useEffect(() => { if (!open) { setConfirmingDelete(false); setConfirmandoDescartar(false); } }, [open]);
@@ -137,6 +148,11 @@ export function TransactionDialog({ draft, open, categories, categoryGroups, acc
   const [type, setType] = useState<"income" | "expense">(initialType);
   const [contributor, setContributor] = useState(houseMembers?.[0]?.id ?? "");
   const asContribution = type === "income" && Boolean(houseMembers?.length && onSubmitContribution) && !initialMovement;
+  const [contributionAccountId, setContributionAccountId] = useState("");
+  const contributorAccounts = contributionAccounts?.[contributor] ?? [];
+  const selectedContributionAccountId = contributorAccounts.some((account) => account.id === contributionAccountId)
+    ? contributionAccountId
+    : contributorAccounts[0]?.id ?? "";
   const [behavior, setBehavior] = useState<"fixed" | "flexible">("flexible");
   const [paymentMethod, setPaymentMethod] = useState<"debit" | "credit">("debit");
   /* Fase 5 · registro rápido: un movimiento NUEVO abre con el monto primero,
@@ -179,9 +195,15 @@ export function TransactionDialog({ draft, open, categories, categoryGroups, acc
   const [splitAmounts, setSplitAmounts] = useState<Record<string, string>>({});
 
   const splitModeRefs = useRef<Array<HTMLButtonElement | null>>([]);
-  const [incomeKind, setIncomeKind] = useState<IncomeKind>("sueldo");
+  const [incomeKind, setIncomeKind] = useState<IncomeKind>("otro");
+  /* El tipo sigue a la fuente hasta que él lo elige a mano. */
+  const [incomeKindChosen, setIncomeKindChosen] = useState(false);
   const [date, setDate] = useState(todayISO());
   const [time, setTime] = useState("");
+  /* La hora que la app PROPONE (la de ahora) frente a la que él eligió. Si se
+     pone al día con gastos de otros días, una hora inventada sería peor que
+     ninguna: al cambiar la fecha, la propuesta se va. */
+  const [timeProposed, setTimeProposed] = useState(false);
   const [errors, setErrors] = useState<FormErrors>({});
   const [submissionError, setSubmissionError] = useState<string | null>(null);
   const selectedAccountId = accounts.some((account) => account.id === accountId) ? accountId : accounts[0]?.id ?? "";
@@ -268,6 +290,10 @@ export function TransactionDialog({ draft, open, categories, categoryGroups, acc
   const selectedCategory = availableCategories.some((item) => item.id === categoryId)
     ? categoryId
     : type === "income" ? availableCategories[0]?.id ?? "" : "";
+  useEffect(() => {
+    if (!open || initialMovement || incomeKindChosen || type !== "income") return;
+    setIncomeKind(tipoDeIngresoInicial(selectedCategory, fixedIncomeSourceIds ?? new Set()));
+  }, [open, initialMovement, incomeKindChosen, type, selectedCategory, fixedIncomeSourceIds]);
 
   useEffect(() => {
     if (!open) return;
@@ -307,9 +333,11 @@ export function TransactionDialog({ draft, open, categories, categoryGroups, acc
     setForHousehold(Boolean(startForHousehold && household && !initialMovement && startType === "expense"));
     setSplitMode("even");
     setSplitAmounts({});
-    setIncomeKind(initialMovement?.incomeKind ?? "sueldo");
+    setIncomeKind(initialMovement?.incomeKind ?? "otro");
+    setIncomeKindChosen(Boolean(initialMovement));
     setDate(initialMovement?.date ?? todayISO());
-    setTime(initialMovement?.time ?? "");
+    setTime(initialMovement ? initialMovement.time ?? "" : horaDeAhora());
+    setTimeProposed(!initialMovement);
     if (!initialMovement && draft) {
       setType(draft.type);
       setDescription(draft.description ?? "");
@@ -549,9 +577,10 @@ export function TransactionDialog({ draft, open, categories, categoryGroups, acc
       if (minor == null || minor <= 0) contributionErrors.amount = "Ingresa un monto mayor que cero.";
       if (!date) contributionErrors.date = "Elige una fecha.";
       if (!contributor || aportanteValido(houseMembers, contributor) !== contributor) contributionErrors.category = "Elige quién aporta.";
+      if (contributionAccounts && !selectedContributionAccountId) contributionErrors.funding = "Tu perfil personal no tiene una cuenta en esta moneda de la que pueda salir el aporte.";
       setErrors(contributionErrors);
       if (Object.keys(contributionErrors).length) { focusFirstInvalid(formRef.current); return; }
-      const failure = onSubmitContribution!({ fromProfileId: contributor, amountMinor: minor!, date, note: description.trim() || undefined });
+      const failure = onSubmitContribution!({ fromProfileId: contributor, amountMinor: minor!, date, note: description.trim() || undefined, fromAccountId: selectedContributionAccountId || undefined });
       if (failure) { setSubmissionError(failure); window.requestAnimationFrame(() => submissionErrorRef.current?.focus()); return; }
       setDescription(""); setAmount(""); setErrors({}); setSubmissionError(null);
       return;
@@ -654,16 +683,16 @@ export function TransactionDialog({ draft, open, categories, categoryGroups, acc
             </label>
             <div className={`field ${errors.date ? "is-error" : ""}`}>
               <span>Fecha</span>
-              <DateField value={date} onChange={(value) => { setDate(value); clearError("date"); }} ariaLabel="Fecha del movimiento" invalid={Boolean(errors.date)} describedBy={errors.date ? `${titleId}-date-error` : undefined} />
+              <DateField value={date} onChange={(value) => { setDate(value); clearError("date"); if (timeProposed) setTime(value === todayISO() ? horaDeAhora() : ""); }} ariaLabel="Fecha del movimiento" invalid={Boolean(errors.date)} describedBy={errors.date ? `${titleId}-date-error` : undefined} />
               <FieldError id={`${titleId}-date-error`}>{errors.date}</FieldError>
             </div>
             <div className="field is-extra">
               <span>Hora <small>opcional</small></span>
-              <TimeField value={time} onChange={setTime} ariaLabel="Hora del movimiento" />
+              <TimeField value={time} onChange={(value) => { setTime(value); setTimeProposed(false); }} ariaLabel="Hora del movimiento" />
             </div>
           </div>
 
-          {asContribution && (
+          {asContribution && houseMembers!.length > 1 && (
             <fieldset className={`category-field ${errors.category ? "is-error" : ""}`}>
               <legend id={`${titleId}-contributor-label`}>¿Quién aporta?</legend>
               <div className="category-grid" role="radiogroup" aria-labelledby={`${titleId}-contributor-label`}>
@@ -679,6 +708,14 @@ export function TransactionDialog({ draft, open, categories, categoryGroups, acc
               <FieldError id={`${titleId}-category-error`}>{errors.category}</FieldError>
             </fieldset>
           )}
+          {asContribution && contributionAccounts && (
+            <div className={`field ${errors.funding ? "is-error" : ""}`}>
+              <span>Sale de</span>
+              {contributorAccounts.length > 0 && <Select value={selectedContributionAccountId} onChange={(value) => { setContributionAccountId(value); clearError("funding"); }} ariaLabel="Cuenta de la que sale el aporte" options={contributorAccounts.map((o) => ({ value: o.id, label: o.name, emoji: o.emoji }))} invalid={Boolean(errors.funding)} describedBy={errors.funding ? `${titleId}-funding-error` : undefined} />}
+              <p className="field-hint">Se descuenta de esa cuenta en tu perfil personal.</p>
+              <FieldError id={`${titleId}-funding-error`}>{errors.funding}</FieldError>
+            </div>
+          )}
           {type === "income" && !asContribution && (
             <div className={`field ${errors.funding ? "is-error" : ""}`}>
               <span>Cuenta de destino</span>
@@ -688,8 +725,8 @@ export function TransactionDialog({ draft, open, categories, categoryGroups, acc
           )}
           {type === "income" && !asContribution && (
             <div className="field">
-              <span>Tipo de ingreso {isExtraordinaryKind(incomeKind) && <small className="extra-flag">extraordinario · no cuenta para el promedio</small>}</span>
-              <Select value={incomeKind} onChange={(v) => setIncomeKind(v as IncomeKind)} ariaLabel="Tipo de ingreso" options={INCOME_KIND_OPTIONS.map((o) => ({ value: o.value, label: o.label }))} />
+              <span>Tipo de ingreso {isExtraordinaryKind(incomeKind) && <small className="extra-flag">extraordinario · se lee aparte de lo habitual</small>}</span>
+              <Select value={incomeKind} onChange={(v) => { setIncomeKind(v as IncomeKind); setIncomeKindChosen(true); }} ariaLabel="Tipo de ingreso" options={INCOME_KIND_OPTIONS.map((o) => ({ value: o.value, label: o.label }))} />
             </div>
           )}
           {type === "expense" && (
@@ -880,7 +917,7 @@ export function TransactionDialog({ draft, open, categories, categoryGroups, acc
               pasaba después (Gonzalo, 2026-09-26: «me suena fatal»). No se ofrece
               para la casa: ahí lo que pusiste ya lo lleva la casa, y marcarlo
               también aquí lo contaría dos veces. */}
-          {type === "expense" && !forHousehold && !houseMembers?.length && (
+          {type === "expense" && !forHousehold && !houseMembers && (
             <div className="field reimbursable-field is-extra">
               <span>¿Lo pagaste por otra persona?</span>
               <button
@@ -894,7 +931,7 @@ export function TransactionDialog({ draft, open, categories, categoryGroups, acc
               </button>
             </div>
           )}
-          {type === "expense" && !forHousehold && !houseMembers?.length && reimbursable && (
+          {type === "expense" && !forHousehold && !houseMembers && reimbursable && (
             <label className={`field is-extra ${errors.owedBy ? "is-error" : ""}`}>
               <span>¿Quién?</span>
               <input value={owedBy} maxLength={60} list={`${titleId}-owed-names`} placeholder="Nombre" autoComplete="off"

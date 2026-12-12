@@ -1,5 +1,6 @@
+import type { ProfileDocument } from "../model";
 import { describe, expect, it } from "vitest";
-import { cashTrajectory, cardDebtTrend, categoryConcentration, expenseCoverageTrend, expensesByHour, goalFundingPace, incomeSourceConcentration, incomeTimingProfile, knownCashForecast, monthComparison, monthlyCardFlow, monthlyCashLowPoints, monthlyCommitmentBurden, monthlyExpenseActivity, monthlyExpenseStructure, monthlyGoalFunding, monthlyIncomeStructure, monthlyMarginTrend, monthlySpendingDeviation, netWorthCompositionTrend, netWorthTrend, spendingDayConcentration, spendingPace, spendingPressureMatrix, totals, weeklyCashFlowProfile } from "../selectors";
+import { cashTrajectory, cardDebtTrend, categoryConcentration, expenseCoverageTrend, expensesByHour, goalFundingPace, incomeSourceConcentration, incomeTimingProfile, knownCashForecast, monthComparison, monthlyCardFlow, monthlyCashLowPoints, monthlyCommitmentBurden, monthlyExpenseActivity, monthlyExpenseStructure, monthlyGoalFunding, monthlyIncomeFixedVariable, repeatedExpenses, weeklyCategorySpend, monthlyIncomeStructure, monthlyMarginTrend, monthlySpendingDeviation, netWorthCompositionTrend, netWorthTrend, spendingDayConcentration, spendingPace, spendingPressureMatrix, totals, weeklyCashFlowProfile } from "../selectors";
 import { financialMonthKeyOf, financialMonthRange } from "../dates";
 import { account, allocation, card, emptyDoc, expense, goal, income, ref, transfer } from "./helpers";
 
@@ -73,7 +74,10 @@ describe("time-series & pace selectors", () => {
   it("projects known cash events — dated rules and card dues — and excludes future credit purchases", () => {
     const forecastDoc = emptyDoc({
       accounts: [account("cash", "PEN", 500_000)],
-      creditCards: [card("card", { openingDebtMinor: 50_000, dueDay: 25 })],
+      /* Apertura del 1 jul.: la cobra el cierre del 15 jul. y se paga el 25.
+         Con la del 1 ene. por defecto, impaga desde enero, es deuda vencida
+         (hueco 3, 2026-10-03), no el pago del 25 que esto mide. */
+      creditCards: [card("card", { openingDebtMinor: 50_000, dueDay: 25, openingAsOf: "2026-07-01" })],
       recurringRules: [
         { id: "salary", label: "Sueldo", type: "income", amountMinor: 100_000, cadence: "monthly", dueDay: 28, accountId: "cash", sourceId: "salary", startDate: "2026-07-19", updatedAt: 1 },
         { id: "rent", label: "Alquiler", type: "expense", amountMinor: 30_000, cadence: "monthly", dueDay: 22, paymentMethod: "debit", accountId: "cash", categoryId: "housing", behavior: "fixed", startDate: "2026-07-19", updatedAt: 1 },
@@ -519,5 +523,67 @@ describe("time-series & pace selectors", () => {
   it("cardDebtTrend ends at the current debt", () => {
     const tr = cardDebtTrend(doc, "c1", 6, "2026-07-18");
     expect(tr[tr.length - 1].minor).toBe(30_000);
+  });
+});
+
+// Estudio, 2026-10-03: fijo es lo que llegó confirmando un ingreso fijo; lo demás, variable, por fuente.
+describe("ingresos fijos y variables", () => {
+  it("separa el sueldo confirmado de las clases y la venta, y desglosa lo variable", () => {
+    const now = 1;
+    const doc = {
+      profileId: "yo", loans: [], paymentInstruments: [], savingsGoals: [], savingsAllocations: [], categoryGroups: [], creditCards: [], categories: [], recurringRules: [],
+      incomeSources: [{ id: "sal", name: "Sueldo", updatedAt: now }, { id: "free", name: "Freelance", updatedAt: now }, { id: "venta", name: "Venta", updatedAt: now }],
+      accounts: [{ id: "a", name: "A", kind: "bank", currency: "PEN", openingBalanceMinor: 0, openingAsOf: "2026-06-01", updatedAt: now }],
+      movements: [
+        { kind: "income", id: "s", amountMinor: 310205, date: "2026-06-25", accountId: "a", sourceId: "sal", recurringRuleId: "r", createdAt: now, updatedAt: now },
+        { kind: "income", id: "f1", amountMinor: 64000, date: "2026-06-26", accountId: "a", sourceId: "free", createdAt: now, updatedAt: now },
+        { kind: "income", id: "f2", amountMinor: 42000, date: "2026-06-27", accountId: "a", sourceId: "free", createdAt: now, updatedAt: now },
+        { kind: "income", id: "v", amountMinor: 55000, date: "2026-06-25", accountId: "a", sourceId: "venta", createdAt: now, updatedAt: now }
+      ],
+      preferences: { motion: true, compact: false, startDayOfMonth: 1, updatedAt: now },
+      meta: { updatedAt: now, schemaVersion: 3 }
+    } as unknown as ProfileDocument;
+    expect(monthlyIncomeFixedVariable(doc, "2026-06", 1)[0]).toEqual({
+      month: "2026-06", fixedMinor: 310205, variableMinor: 161000,
+      variableBySource: [{ sourceId: "free", amountMinor: 106000 }, { sourceId: "venta", amountMinor: 55000 }]
+    });
+  });
+});
+
+// Estudio, 2026-10-03: 9 taxis y los pasajes de S/ 1, juntos por nombre y por semana.
+describe("lo chico y repetido", () => {
+  const now = 1;
+  const ex = (id: string, date: string, amountMinor: number, note: string, categoryId: string, extra = {}) =>
+    ({ kind: "expense", id, amountMinor, date, note, paymentMethod: "debit", accountId: "a", categoryId, behavior: "flexible", createdAt: now, updatedAt: now, ...extra });
+  const doc = {
+    profileId: "yo", loans: [], paymentInstruments: [], savingsGoals: [], savingsAllocations: [], creditCards: [], recurringRules: [], incomeSources: [],
+    categoryGroups: [{ id: "mov", name: "Moverme", updatedAt: now }],
+    categories: [{ id: "taxi", name: "Taxi", groupId: "mov", updatedAt: now }, { id: "tp", name: "Transporte público", groupId: "mov", updatedAt: now }, { id: "food", name: "Comer", updatedAt: now }],
+    accounts: [{ id: "a", name: "A", kind: "bank", currency: "PEN", openingBalanceMinor: 100000, openingAsOf: "2026-09-01", updatedAt: now }],
+    movements: [
+      ex("t1", "2026-09-28", 1000, "Taxi", "taxi"), ex("t2", "2026-09-29", 940, "taxi", "taxi"), ex("t3", "2026-10-02", 1800, "Taxi", "taxi"),
+      ex("p1", "2026-10-01", 100, "Pasaje chamba", "tp"), ex("p2", "2026-10-01", 100, "Pasaje chamba", "tp"),
+      ex("f", "2026-09-30", 4110, "Makis", "food"),
+      ex("fijo", "2026-09-30", 4000, "Taxi", "taxi", { behavior: "fixed" }),
+      ex("viejo", "2026-09-20", 500, "Taxi", "taxi")
+    ],
+    preferences: { motion: true, compact: false, startDayOfMonth: 25, updatedAt: now },
+    meta: { updatedAt: now, schemaVersion: 3 }
+  } as unknown as ProfileDocument;
+
+  it("junta por nombre sin importar mayúsculas, deja fuera lo fijo y lo de fuera del rango", () => {
+    const repeated = repeatedExpenses(doc, "2026-09-25", "2026-10-03", "PEN");
+    expect(repeated[0]).toEqual({ label: "Taxi", count: 3, totalMinor: 3740, medianMinor: 1000, categoryId: "taxi" });
+    expect(repeated[1]).toMatchObject({ label: "Pasaje chamba", count: 2, totalMinor: 200 });
+    expect(repeated.find((r) => r.label === "Makis")?.count).toBe(1);
+  });
+
+  it("cuenta por semana del ciclo, desde su inicio", () => {
+    const weeks = weeklyCategorySpend(doc, { startDate: "2026-09-25", endDate: "2026-10-24" }, ["taxi", "tp"], "PEN");
+    expect(weeks.map((w) => [w.startDate, w.endDate])).toEqual([["2026-09-25", "2026-10-01"], ["2026-10-02", "2026-10-08"], ["2026-10-09", "2026-10-15"], ["2026-10-16", "2026-10-24"]]);
+    // Semana 1: dos taxis variables y uno fijo; dos pasajes.
+    expect(weeks[0]!.byCategory.taxi).toEqual({ count: 3, totalMinor: 5940 });
+    expect(weeks[0]!.byCategory.tp).toEqual({ count: 2, totalMinor: 200 });
+    expect(weeks[1]!.byCategory.taxi).toEqual({ count: 1, totalMinor: 1800 });
   });
 });

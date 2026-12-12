@@ -60,13 +60,13 @@ export function CardsOverview({ doc, cards, today = todayISO() }: { doc: Profile
           {others.filter(([, amount]) => amount.overdueMinor > 0).map(([currency, amount]) => <span key={`${currency}-overdue`} className="house-chip is-overdue">{formatMoney(amount.overdueMinor, currency)} vencido</span>)}
         </div>
         <div className="cards-strip" role="img" aria-label={byDate.length
-          ? byDate.map(([date, list]) => `${dayMonthLabel(date)}: ${list.map((due) => `${due.label} ${formatMoney(due.amountMinor, due.currency)}`).join(", ")}`).join(". ")
+          ? byDate.map(([date, list]) => `${dayMonthLabel(date)}: ${list.map((due) => `${due.label} ${formatMoney(due.amountMinor, due.currency)}${due.overdue ? " (vencido)" : ""}`).join(", ")}`).join(". ")
           : "Nada por pagar en lo que queda del ciclo"}>
           <span className="cards-strip-track" />
           <span className="cards-strip-past" style={{ width: `${todayAt}%` }} />
           <span className="cards-strip-today" style={{ left: `${todayAt}%` }}><b>Hoy</b></span>
           {byDate.map(([date, list]) => (
-            <span key={date} className="cards-strip-due" style={{ left: `${at(date)}%` }}>
+            <span key={date} className={`cards-strip-due ${list.some((due) => due.overdue) ? "is-overdue" : ""}`.trim()} style={{ left: `${at(date)}%` }}>
               <b>{Number(date.slice(8))}</b>
               {list.map((due) => <i key={`${due.cardId}-${due.currency}`} style={{ background: due.color }}>{due.label}</i>)}
             </span>
@@ -85,20 +85,20 @@ export function CardsOverview({ doc, cards, today = todayISO() }: { doc: Profile
           const payNow = current.length > 0;
           const shown = (payNow ? current.map((lane) => ({ currency: lane.currency, amount: lane.currentMinor }))
             : lanes.filter((lane) => lane.nextMinor > 0).map((lane) => ({ currency: lane.currency, amount: lane.nextMinor })));
-          const when = payNow ? card.dueOfCurrent : card.dueOfNext;
+          const when = payNow ? (card.overdue && card.overdueOn ? card.overdueOn : card.dueOfCurrent) : card.dueOfNext;
           const fixed = doc.recurringRules.filter((rule) => rule.deletedAt == null && rule.type === "expense" && rule.cardId === card.id);
           const houseInstallments = card.openingInstallments.filter((plan) => plan.count > 0);
           const used = card.utilizationPercent;
           return (
             <li key={card.id}>
-              <button type="button" className="cards-row" onClick={() => open(card.id)} aria-label={`${card.name}: ${shown.length ? shown.map((s) => formatMoney(s.amount, s.currency)).join(" y ") : "nada"} ${shown.length ? `${payNow && when < today ? "vencido el" : "el"} ${dayMonthLabel(when)}` : "por pagar"}. Ver detalle`}>
+              <button type="button" className="cards-row" onClick={() => open(card.id)} aria-label={`${card.name}: ${shown.length ? shown.map((s) => formatMoney(s.amount, s.currency)).join(" y ") : "nada"} ${shown.length ? `${payNow && card.overdue ? "vencido desde" : "el"} ${dayMonthLabel(when)}` : "por pagar"}. Ver detalle`}>
                 <IssuerBadge text={badge(card)} color={card.color} on={cardTone(card.colorRole).on} />
                 <span className="cards-row-name"><b>{card.name}</b><small>Cierra {card.closingDay} · Paga {card.dueDay}</small></span>
                 <span className="cards-row-figure">
                   {shown.length
                     ? shown.map((s) => <strong key={s.currency}>{formatMoney(s.amount, s.currency)}</strong>)
                     : <strong className="is-zero">{formatMoney(0, card.currency)}</strong>}
-                  <small className={payNow && when < today ? "is-overdue" : payNow && daysBetween(today, when) <= 7 ? "is-soon" : undefined}>{shown.length ? `${payNow && when < today ? "venció el " : ""}${dayMonthLabel(when)}` : "sin saldo"}</small>
+                  <small className={payNow && card.overdue ? "is-overdue" : payNow && daysBetween(today, when) <= 7 ? "is-soon" : undefined}>{shown.length ? `${payNow && card.overdue ? "venció " : ""}${dayMonthLabel(when)}` : "sin saldo"}</small>
                 </span>
                 {used != null && (
                   <span className="cards-row-line">
