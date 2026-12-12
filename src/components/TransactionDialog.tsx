@@ -3,7 +3,7 @@ import { InlineDeleteConfirmation } from "./InlineDeleteConfirmation";
 import { loadSession } from "../account/session";
 import { IconClose, IconConfirmed, IconDelete, IconInflow, IconOutflow } from "../visual-kit/icons";
 import { todayISO } from "../data/dates";
-import { INCOME_KIND_OPTIONS, aportanteValido, filaDeReparto, hayAlgoEscrito, type FilaDeReparto, isExtraordinaryKind, type DisplayCategory, type DisplayCategoryGroup, type DisplayTx, type LedgerOption, type MovementForm } from "../state/display";
+import { INCOME_KIND_OPTIONS, aportanteValido, tipoDeIngresoInicial, filaDeReparto, hayAlgoEscrito, type FilaDeReparto, isExtraordinaryKind, type DisplayCategory, type DisplayCategoryGroup, type DisplayTx, type LedgerOption, type MovementForm } from "../state/display";
 import type { IncomeKind, PaymentMedium } from "../data/model";
 import { Select, type SelectGroup } from "./Select";
 import { AttachmentField } from "./AttachmentField";
@@ -58,10 +58,16 @@ interface TransactionDialogProps {
   /** Lo asignado y lo gastado de cada grupo en el ciclo de hoy, en soles: al
    *  elegir el grupo se ve cuánto le queda y cómo queda con este gasto. */
   groupPulse?: ReadonlyMap<string, { amountMinor: number; spentMinor: number }>;
+  /** Las categorías de gasto que más usas, la primera la más usada: el registro
+   *  rápido las pone a la vista bajo el monto, sin pasar por el grupo. */
+  frequentCategoryIds?: string[];
   /** Soles por dólar, para leer un gasto en dólares contra su grupo. */
   usdRate?: number;
   initialType: "income" | "expense";
   initialMovement?: DisplayTx | null;
+  /** Un registro nuevo que llega a medio llenar: la línea rápida de ⌘K
+   *  («taxi 12.50 yape») o «Repetir el último». Sólo cuenta sin initialMovement. */
+  draft?: MovementDraft | null;
   /** El perfil abierto: el voucher se guarda llaveado por perfil y movimiento. */
   profileId?: string;
   /** Para un movimiento NUEVO: los archivos elegidos, que se guardan cuando el
@@ -77,7 +83,13 @@ interface TransactionDialogProps {
    *  alguien (Gonzalo, 2026-09-22: «aquí no es un ingreso, es un aporte»).
    *  Con esto, la opción de la izquierda dice «Aporte» y pregunta quién. */
   houseMembers?: { id: string; name: string }[];
-  onSubmitContribution?: (input: { fromProfileId: string; amountMinor: number; date: string; note?: string }) => string | null;
+  /** Tus cuentas personales, por integrante. El aporte pregunta de cuál salió
+   *  y la descuenta en el mismo acto: sin eso la casa veía llegar la plata y
+   *  la cuenta de origen seguía con ella. */
+  contributionAccounts?: Record<string, LedgerOption[]>;
+  /** Las fuentes de los ingresos fijos: un ingreso de ellas nace «Sueldo»; los demás, «Otro». */
+  fixedIncomeSourceIds?: ReadonlySet<string>;
+  onSubmitContribution?: (input: { fromProfileId: string; amountMinor: number; date: string; note?: string; fromAccountId?: string }) => string | null;
 }
 
 type FieldErrorKey = "description" | "amount" | "date" | "category" | "funding" | "installments" | "householdInstallments" | "owedBy";
@@ -85,9 +97,39 @@ type FormErrors = Partial<Record<FieldErrorKey, string>>;
 type CategoryTransition = "none" | "pointer" | "keyboard";
 
 const UNGROUPED_CATEGORY_GROUP_ID = "__ungrouped";
+/** La hora de ahora en pasos de 5 minutos, como la ofrece el selector. */
+const horaDeAhora = (): string => {
+  const now = new Date();
+  return `${String(now.getHours()).padStart(2, "0")}:${String(Math.floor(now.getMinutes() / 5) * 5).padStart(2, "0")}`;
+};
 // Plans issuers actually offer here; "sin intereses" promos are usually 3, 6 or 12.
 const INSTALLMENT_CHOICES = [2, 3, 6, 9, 12, 18, 24, 36] as const;
-export function TransactionDialog({ open, categories, categoryGroups, accounts, cards, instruments, household, startForHousehold, paidByMember, receivableNames = [], householdCategories, householdCategoryGroups, onCreateCategory, onCreateSource, suggestCategory, groupPulse, usdRate, profileId, onAttachPending, initialType, initialMovement, onClose, onDelete, onSubmit, houseMembers, onSubmitContribution }: TransactionDialogProps) {
+const PAGO_RECORDADO = "flowtracker.lastPaidWith";
+/** Con qué pagaste el último gasto en este aparato (cuenta o tarjeta). */
+function recordarPago(): { method: "debit" | "credit"; id: string } | null {
+  try {
+    const value = JSON.parse(localStorage.getItem(PAGO_RECORDADO) ?? "null") as { method?: string; id?: string } | null;
+    return value && (value.method === "debit" || value.method === "credit") && typeof value.id === "string" ? { method: value.method, id: value.id } : null;
+  } catch { return null; }
+}
+function guardarPago(method: "debit" | "credit", id: string | undefined) {
+  if (!id) return;
+  try { localStorage.setItem(PAGO_RECORDADO, JSON.stringify({ method, id })); } catch { /* sin almacenamiento */ }
+}
+
+export interface MovementDraft {
+  type: "income" | "expense";
+  description?: string;
+  amount?: string;
+  categoryId?: string;
+  accountId?: string;
+  cardId?: string;
+  cardCurrency?: string;
+  instrumentId?: string;
+  behavior?: "fixed" | "flexible";
+}
+
+export function TransactionDialog({ draft, open, categories, categoryGroups, accounts, cards, instruments, household, startForHousehold, paidByMember, receivableNames = [], householdCategories, householdCategoryGroups, onCreateCategory, onCreateSource, suggestCategory, groupPulse, usdRate, profileId, onAttachPending, initialType, initialMovement, onClose, onDelete, onSubmit, houseMembers, contributionAccounts, fixedIncomeSourceIds, onSubmitContribution, frequentCategoryIds = [] }: TransactionDialogProps) {
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [confirmandoDescartar, setConfirmandoDescartar] = useState(false);
   useEffect(() => { if (!open) { setConfirmingDelete(false); setConfirmandoDescartar(false); } }, [open]);
@@ -109,8 +151,17 @@ export function TransactionDialog({ open, categories, categoryGroups, accounts, 
   const [type, setType] = useState<"income" | "expense">(initialType);
   const [contributor, setContributor] = useState(houseMembers?.[0]?.id ?? "");
   const asContribution = type === "income" && Boolean(houseMembers?.length && onSubmitContribution) && !initialMovement;
+  const [contributionAccountId, setContributionAccountId] = useState("");
+  const contributorAccounts = contributionAccounts?.[contributor] ?? [];
+  const selectedContributionAccountId = contributorAccounts.some((account) => account.id === contributionAccountId)
+    ? contributionAccountId
+    : contributorAccounts[0]?.id ?? "";
   const [behavior, setBehavior] = useState<"fixed" | "flexible">("flexible");
   const [paymentMethod, setPaymentMethod] = useState<"debit" | "credit">("debit");
+  /* Fase 5 · registro rápido: un movimiento NUEVO abre con el monto primero,
+     la categoría después y lo demás bajo «Más detalles». */
+  const [showMore, setShowMore] = useState(false);
+  const amountRef = useRef<HTMLInputElement>(null);
   const [description, setDescription] = useState("");
   const [amount, setAmount] = useState("");
   const [categoryId, setCategoryId] = useState("");
@@ -147,9 +198,15 @@ export function TransactionDialog({ open, categories, categoryGroups, accounts, 
   const [splitAmounts, setSplitAmounts] = useState<Record<string, string>>({});
 
   const splitModeRefs = useRef<Array<HTMLButtonElement | null>>([]);
-  const [incomeKind, setIncomeKind] = useState<IncomeKind>("sueldo");
+  const [incomeKind, setIncomeKind] = useState<IncomeKind>("otro");
+  /* El tipo sigue a la fuente hasta que él lo elige a mano. */
+  const [incomeKindChosen, setIncomeKindChosen] = useState(false);
   const [date, setDate] = useState(todayISO());
   const [time, setTime] = useState("");
+  /* La hora que la app PROPONE (la de ahora) frente a la que él eligió. Si se
+     pone al día con gastos de otros días, una hora inventada sería peor que
+     ninguna: al cambiar la fecha, la propuesta se va. */
+  const [timeProposed, setTimeProposed] = useState(false);
   const [errors, setErrors] = useState<FormErrors>({});
   const [submissionError, setSubmissionError] = useState<string | null>(null);
   const selectedAccountId = accounts.some((account) => account.id === accountId) ? accountId : accounts[0]?.id ?? "";
@@ -218,13 +275,14 @@ export function TransactionDialog({ open, categories, categoryGroups, accounts, 
     const inSoles = typed != null && typed > 0 && !initialMovement
       ? selectedCurrency === "PEN" ? typed : selectedCurrency === "USD" && usdRate ? Math.round(typed * usdRate) : null
       : null;
-    const left = entry.amountMinor - entry.spentMinor;
+    /* Un reembolso no deja «quedan 3,502.50 de 3,500»: lo gastado neto no baja de cero. */
+    const left = entry.amountMinor - Math.max(0, entry.spentMinor);
     const scale = Math.max(entry.amountMinor, entry.spentMinor + (inSoles ?? 0));
     return {
       amount: entry.amountMinor,
       left,
       after: inSoles == null ? null : left - inSoles,
-      spentPct: Math.min(100, (entry.spentMinor / scale) * 100),
+      spentPct: Math.max(0, Math.min(100, (entry.spentMinor / scale) * 100)),
       thisPct: inSoles == null ? 0 : Math.min(100, (inSoles / scale) * 100)
     };
   })();
@@ -236,6 +294,10 @@ export function TransactionDialog({ open, categories, categoryGroups, accounts, 
   const selectedCategory = availableCategories.some((item) => item.id === categoryId)
     ? categoryId
     : type === "income" ? availableCategories[0]?.id ?? "" : "";
+  useEffect(() => {
+    if (!open || initialMovement || incomeKindChosen || type !== "income") return;
+    setIncomeKind(tipoDeIngresoInicial(selectedCategory, fixedIncomeSourceIds ?? new Set()));
+  }, [open, initialMovement, incomeKindChosen, type, selectedCategory, fixedIncomeSourceIds]);
 
   useEffect(() => {
     if (!open) return;
@@ -246,7 +308,10 @@ export function TransactionDialog({ open, categories, categoryGroups, accounts, 
       initialMovement?.type === "household" ? "expense" : initialMovement?.type ?? initialType;
     setType(startType);
     setBehavior(initialMovement?.behavior ?? "flexible");
-    setPaymentMethod(initialMovement?.paymentMethod ?? "debit");
+    /* Lo último con que pagaste se recuerda en este aparato. */
+    const remembered = initialMovement ? null : recordarPago();
+    setPaymentMethod(initialMovement?.paymentMethod ?? (remembered?.method === "credit" && cards.some((card) => card.id === remembered.id) ? "credit" : "debit"));
+    setShowMore(Boolean(initialMovement));
     setDescription(initialMovement?.description ?? "");
     setAmount(initialMovement ? String(initialMovement.amount) : "");
     const startCategoryId = initialMovement?.categoryId ?? defaultCategoryFor(startType);
@@ -257,8 +322,8 @@ export function TransactionDialog({ open, categories, categoryGroups, accounts, 
     setRuleHint(null);
     // U4: al abrir, quién aporta vuelve a ser alguien de ESTA casa.
     setContributor((actual) => aportanteValido(houseMembers, actual));
-    setAccountId(initialMovement?.accountId ?? accounts[0]?.id ?? "");
-    setCardId(initialMovement?.cardId ?? cards[0]?.id ?? "");
+    setAccountId(initialMovement?.accountId ?? (remembered?.method === "debit" && accounts.some((account) => account.id === remembered.id) ? remembered.id : accounts[0]?.id) ?? "");
+    setCardId(initialMovement?.cardId ?? (remembered?.method === "credit" && cards.some((card) => card.id === remembered.id) ? remembered.id : cards[0]?.id) ?? "");
     setCardCurrency(initialMovement?.currency ?? cards[0]?.currency ?? "PEN");
     setMedium(initialMovement?.medium ?? "");
     setInstrumentId(initialMovement?.instrumentId ?? "");
@@ -272,13 +337,34 @@ export function TransactionDialog({ open, categories, categoryGroups, accounts, 
     setForHousehold(Boolean(startForHousehold && household && !initialMovement && startType === "expense"));
     setSplitMode("even");
     setSplitAmounts({});
-    setIncomeKind(initialMovement?.incomeKind ?? "sueldo");
+    setIncomeKind(initialMovement?.incomeKind ?? "otro");
+    setIncomeKindChosen(Boolean(initialMovement));
     setDate(initialMovement?.date ?? todayISO());
-    setTime(initialMovement?.time ?? "");
+    setTime(initialMovement ? initialMovement.time ?? "" : horaDeAhora());
+    setTimeProposed(!initialMovement);
+    if (!initialMovement && draft) {
+      setType(draft.type);
+      setDescription(draft.description ?? "");
+      setAmount(draft.amount ?? "");
+      if (draft.categoryId) {
+        setCategoryId(draft.categoryId);
+        setCategoryGroupId(groupIdForCategory(draft.categoryId) || selectableCategoryGroups[0]?.id || "");
+        setCategoryChosen(true);
+      }
+      if (draft.cardId && cards.some((card) => card.id === draft.cardId)) {
+        setPaymentMethod("credit");
+        setCardId(draft.cardId);
+        setCardCurrency(draft.cardCurrency ?? cards.find((card) => card.id === draft.cardId)?.currency ?? "PEN");
+      } else if (draft.accountId && accounts.some((account) => account.id === draft.accountId)) {
+        setAccountId(draft.accountId);
+      }
+      if (draft.instrumentId) setInstrumentId(draft.instrumentId);
+      if (draft.behavior) setBehavior(draft.behavior);
+    }
     setErrors({});
     setSubmissionError(null);
     const previous = document.activeElement as HTMLElement | null;
-    const frame = requestAnimationFrame(() => descriptionRef.current?.focus());
+    const frame = requestAnimationFrame(() => (initialMovement || asContribution ? descriptionRef : amountRef).current?.focus());
     const handleKey = (event: KeyboardEvent) => {
       const target = event.target instanceof Element ? event.target : null;
       const isFieldOverlay = Boolean(target?.closest(".datefield-pop, .select-list, .emoji-pop"));
@@ -304,7 +390,7 @@ export function TransactionDialog({ open, categories, categoryGroups, accounts, 
       previous?.focus();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, initialType, initialMovement, onClose]);
+  }, [open, initialType, initialMovement, draft, onClose]);
 
   if (!open) return null;
   const paymentSourceGroups: SelectGroup[] = [
@@ -423,6 +509,20 @@ export function TransactionDialog({ open, categories, categoryGroups, accounts, 
     chooseCategoryGroup(nextIndex, true, "keyboard");
   };
 
+  /* Registro rápido (2026-12-12): las más usadas, a un toque y sin el paso del
+     grupo. De 42 gastos reales, la categoría quedaba a ~1 550 px en el teléfono. */
+  const quickCategories = !initialMovement && type === "expense" && !houseCategoriesOn
+    ? frequentCategoryIds.map((id) => expenseCategories.find((category) => category.id === id)).filter((category): category is DisplayCategory => Boolean(category)).slice(0, 8)
+    : [];
+  const pickQuickCategory = (id: string) => {
+    const groupId = groupIdForCategory(id);
+    if (groupId && groupId !== activeCategoryGroupId) { setCategoryGroupId(groupId); setCategoryTransition("none"); }
+    setCategoryChosen(true);
+    setRuleHint(null);
+    setCategoryId(id);
+    clearError("category");
+  };
+
   const chooseCategory = (index: number, focus = false) => {
     const category = availableCategories[index];
     if (!category) return;
@@ -495,15 +595,17 @@ export function TransactionDialog({ open, categories, categoryGroups, accounts, 
       if (minor == null || minor <= 0) contributionErrors.amount = "Ingresa un monto mayor que cero.";
       if (!date) contributionErrors.date = "Elige una fecha.";
       if (!contributor || aportanteValido(houseMembers, contributor) !== contributor) contributionErrors.category = "Elige quién aporta.";
+      if (contributionAccounts && !selectedContributionAccountId) contributionErrors.funding = "Tu perfil personal no tiene una cuenta en esta moneda de la que pueda salir el aporte.";
       setErrors(contributionErrors);
       if (Object.keys(contributionErrors).length) { focusFirstInvalid(formRef.current); return; }
-      const failure = onSubmitContribution!({ fromProfileId: contributor, amountMinor: minor!, date, note: description.trim() || undefined });
+      const failure = onSubmitContribution!({ fromProfileId: contributor, amountMinor: minor!, date, note: description.trim() || undefined, fromAccountId: selectedContributionAccountId || undefined });
       if (failure) { setSubmissionError(failure); window.requestAnimationFrame(() => submissionErrorRef.current?.focus()); return; }
       setDescription(""); setAmount(""); setErrors({}); setSubmissionError(null);
       return;
     }
     const nextErrors: FormErrors = {};
-    if (!description.trim()) nextErrors.description = "Escribe una descripción breve.";
+    /* La descripción es opcional (Gonzalo, 2026-12-12, investigación de
+       microinteracciones): vacía, el movimiento se llama como su categoría. */
     const parsedAmount = parseMoneyToMinor(amount, selectedCurrency);
     if (parsedAmount == null || parsedAmount <= 0) nextErrors.amount = "Ingresa un monto mayor que cero.";
     if (!date) nextErrors.date = "Elige una fecha.";
@@ -522,7 +624,9 @@ export function TransactionDialog({ open, categories, categoryGroups, accounts, 
       focusFirstInvalid(formRef.current);
       return;
     }
-    const saveError = onSubmit({ description: description.trim(), amount, type, behavior, categoryId: selectedCategory, date, time: time || undefined, paymentMethod, accountId: selectedAccountId, cardId: selectedCardId, cardCurrency: paymentMethod === "credit" ? selectedCardCurrency : undefined, medium: medium || undefined, instrumentId: instrumentId || undefined, incomeKind: type === "income" ? incomeKind : undefined, extraordinary: type === "income" ? isExtraordinaryKind(incomeKind) : undefined, refundOf: initialMovement?.refundOf, recurrence: "none", recurringRuleId: initialMovement?.recurringRuleId, installmentCount: type === "expense" && paymentMethod === "credit" ? installmentCount : undefined, installmentInterest: type === "expense" && paymentMethod === "credit" ? installmentInterest : undefined, reimbursable: type === "expense" && !forHousehold ? reimbursable : undefined, owedBy: type === "expense" && !forHousehold && reimbursable ? owedBy.trim() : undefined, categorySplits: type === "expense" && categorySplits.length >= 2 ? categorySplits : undefined, forHousehold: type === "expense" ? forHousehold : undefined, shareMedium: type === "expense" && forHousehold ? shareMedium : undefined, splitMode: type === "expense" && forHousehold ? splitMode : undefined, splitAmounts: type === "expense" && forHousehold && splitMode === "custom" ? splitAmounts : undefined, tags });
+    if (!initialMovement && type === "expense" && !forHousehold) guardarPago(paymentMethod, paymentMethod === "credit" ? selectedCardId : selectedAccountId);
+    const nombreDeCategoria = availableCategories.find((item) => item.id === selectedCategory)?.name ?? (type === "income" ? "Ingreso" : "Gasto");
+    const saveError = onSubmit({ description: description.trim() || nombreDeCategoria, amount, type, behavior, categoryId: selectedCategory, date, time: time || undefined, paymentMethod, accountId: selectedAccountId, cardId: selectedCardId, cardCurrency: paymentMethod === "credit" ? selectedCardCurrency : undefined, medium: medium || undefined, instrumentId: instrumentId || undefined, incomeKind: type === "income" ? incomeKind : undefined, extraordinary: type === "income" ? isExtraordinaryKind(incomeKind) : undefined, refundOf: initialMovement?.refundOf, recurrence: "none", recurringRuleId: initialMovement?.recurringRuleId, installmentCount: type === "expense" && paymentMethod === "credit" ? installmentCount : undefined, installmentInterest: type === "expense" && paymentMethod === "credit" ? installmentInterest : undefined, reimbursable: type === "expense" && !forHousehold ? reimbursable : undefined, owedBy: type === "expense" && !forHousehold && reimbursable ? owedBy.trim() : undefined, categorySplits: type === "expense" && categorySplits.length >= 2 ? categorySplits : undefined, forHousehold: type === "expense" ? forHousehold : undefined, shareMedium: type === "expense" && forHousehold ? shareMedium : undefined, splitMode: type === "expense" && forHousehold ? splitMode : undefined, splitAmounts: type === "expense" && forHousehold && splitMode === "custom" ? splitAmounts : undefined, tags });
     if (saveError) {
       setSubmissionError(saveError);
       window.requestAnimationFrame(() => submissionErrorRef.current?.focus());
@@ -552,7 +656,7 @@ export function TransactionDialog({ open, categories, categoryGroups, accounts, 
           <button ref={closeRef} className="icon-button" onClick={onClose} aria-label="Cerrar formulario"><IconClose size={19} /></button>
         </header>
         <form ref={formRef} className="dialog-form" onSubmit={submit} noValidate>
-          <div className="dialog-body">
+          <div className={`dialog-body ${initialMovement ? "" : "is-quick"} ${showMore || errors.owedBy || errors.installments ? "show-more" : ""}`.replace(/\s+/g, " ").trim()}>
           {/* U8.9: arriba del cuerpo, que es lo que se desplaza: fuera de él quedaba recortada. */}
           {confirmandoDescartar && (
             <InlineDeleteConfirmation
@@ -585,28 +689,45 @@ export function TransactionDialog({ open, categories, categoryGroups, accounts, 
 
           <div className="form-grid">
             <label className={`field field-wide ${errors.description ? "is-error" : ""}`}>
-              <span>{asContribution ? <>Nota <small>opcional</small></> : "Descripción"}</span>
+              <span>{asContribution ? <>Nota <small>opcional</small></> : <>Descripción <small>opcional</small></>}</span>
               <input ref={descriptionRef} value={description} onChange={(event) => { setDescription(event.target.value); clearError("description"); applyRule(event.target.value); }} placeholder={asContribution ? "Ej. abono del 30" : "Ej. mercado semanal"} maxLength={72} aria-invalid={Boolean(errors.description)} aria-describedby={errors.description ? `${titleId}-description-error` : undefined} />
               <FieldError id={`${titleId}-description-error`}>{errors.description}</FieldError>
             </label>
             {ruleHint && <p className="field-hint field-wide rule-hint" aria-live="polite">{type === "income" ? "Fuente" : "Categoría"} según tu regla «{ruleHint}».</p>}
             <label className={`field money-input ${errors.amount ? "is-error" : ""}`}>
               <span>Monto</span>
-              <span className="input-affix"><b>{currencySymbol}</b><input value={amount} onChange={(event) => { setAmount(event.target.value); clearError("amount"); }} inputMode="decimal" placeholder="0.00" aria-label={selectedCurrency === "PEN" ? "Monto en soles" : `Monto en ${selectedCurrency}`} aria-invalid={Boolean(errors.amount)} aria-describedby={errors.amount ? `${titleId}-amount-error` : undefined} /></span>
+              <span className="input-affix"><b>{currencySymbol}</b><input ref={amountRef} value={amount} onChange={(event) => { setAmount(event.target.value); clearError("amount"); }} inputMode="decimal" placeholder="0.00" aria-label={selectedCurrency === "PEN" ? "Monto en soles" : `Monto en ${selectedCurrency}`} aria-invalid={Boolean(errors.amount)} aria-describedby={errors.amount ? `${titleId}-amount-error` : undefined} /></span>
               <FieldError id={`${titleId}-amount-error`}>{errors.amount}</FieldError>
             </label>
+            {quickCategories.length >= 3 && (
+              <div className="field field-wide quick-categories">
+                <span id={`${titleId}-quick-label`}>Tus categorías de siempre</span>
+                <div className="category-grid quick-category-grid" role="group" aria-labelledby={`${titleId}-quick-label`}>
+                  {quickCategories.map((category) => {
+                    const Icon = category.icon;
+                    const on = selectedCategory === category.id;
+                    return (
+                      <button type="button" key={category.id} aria-pressed={on} className={on ? "selected" : ""} onClick={() => pickQuickCategory(category.id)}>
+                        <span className="category-icon" aria-hidden="true">{category.emoji ? category.emoji : <Icon />}</span>
+                        <span>{category.name}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
             <div className={`field ${errors.date ? "is-error" : ""}`}>
               <span>Fecha</span>
-              <DateField value={date} onChange={(value) => { setDate(value); clearError("date"); }} ariaLabel="Fecha del movimiento" invalid={Boolean(errors.date)} describedBy={errors.date ? `${titleId}-date-error` : undefined} />
+              <DateField value={date} onChange={(value) => { setDate(value); clearError("date"); if (timeProposed) setTime(value === todayISO() ? horaDeAhora() : ""); }} ariaLabel="Fecha del movimiento" invalid={Boolean(errors.date)} describedBy={errors.date ? `${titleId}-date-error` : undefined} />
               <FieldError id={`${titleId}-date-error`}>{errors.date}</FieldError>
             </div>
-            <div className="field">
+            <div className="field is-extra">
               <span>Hora <small>opcional</small></span>
-              <TimeField value={time} onChange={setTime} ariaLabel="Hora del movimiento" />
+              <TimeField value={time} onChange={(value) => { setTime(value); setTimeProposed(false); }} ariaLabel="Hora del movimiento" />
             </div>
           </div>
 
-          {asContribution && (
+          {asContribution && houseMembers!.length > 1 && (
             <fieldset className={`category-field ${errors.category ? "is-error" : ""}`}>
               <legend id={`${titleId}-contributor-label`}>¿Quién aporta?</legend>
               <div className="category-grid" role="radiogroup" aria-labelledby={`${titleId}-contributor-label`}>
@@ -622,6 +743,14 @@ export function TransactionDialog({ open, categories, categoryGroups, accounts, 
               <FieldError id={`${titleId}-category-error`}>{errors.category}</FieldError>
             </fieldset>
           )}
+          {asContribution && contributionAccounts && (
+            <div className={`field ${errors.funding ? "is-error" : ""}`}>
+              <span>Sale de</span>
+              {contributorAccounts.length > 0 && <Select value={selectedContributionAccountId} onChange={(value) => { setContributionAccountId(value); clearError("funding"); }} ariaLabel="Cuenta de la que sale el aporte" options={contributorAccounts.map((o) => ({ value: o.id, label: o.name, emoji: o.emoji }))} invalid={Boolean(errors.funding)} describedBy={errors.funding ? `${titleId}-funding-error` : undefined} />}
+              <p className="field-hint">Se descuenta de esa cuenta en tu perfil personal.</p>
+              <FieldError id={`${titleId}-funding-error`}>{errors.funding}</FieldError>
+            </div>
+          )}
           {type === "income" && !asContribution && (
             <div className={`field ${errors.funding ? "is-error" : ""}`}>
               <span>Cuenta de destino</span>
@@ -631,8 +760,8 @@ export function TransactionDialog({ open, categories, categoryGroups, accounts, 
           )}
           {type === "income" && !asContribution && (
             <div className="field">
-              <span>Tipo de ingreso {isExtraordinaryKind(incomeKind) && <small className="extra-flag">extraordinario · no cuenta para el promedio</small>}</span>
-              <Select value={incomeKind} onChange={(v) => setIncomeKind(v as IncomeKind)} ariaLabel="Tipo de ingreso" options={INCOME_KIND_OPTIONS.map((o) => ({ value: o.value, label: o.label }))} />
+              <span>Tipo de ingreso {isExtraordinaryKind(incomeKind) && <small className="extra-flag">extraordinario · se lee aparte de lo habitual</small>}</span>
+              <Select value={incomeKind} onChange={(v) => { setIncomeKind(v as IncomeKind); setIncomeKindChosen(true); }} ariaLabel="Tipo de ingreso" options={INCOME_KIND_OPTIONS.map((o) => ({ value: o.value, label: o.label }))} />
             </div>
           )}
           {type === "expense" && (
@@ -689,7 +818,7 @@ export function TransactionDialog({ open, categories, categoryGroups, accounts, 
           )}
 
           {((type === "income" && !asContribution) || (type === "expense" && paymentMethod === "debit")) && (
-            <div className="field">
+            <div className="field is-extra">
               {/* Elegir el medio MUEVE la cuenta a la que ese medio declara.
                   Cuentas › Medios existe para que «Yape sale de mi cuenta
                   BCP» sea un dato y no una suposición, `instrumentAccount`
@@ -718,7 +847,7 @@ export function TransactionDialog({ open, categories, categoryGroups, accounts, 
           )}
 
           {type === "expense" && (
-            <fieldset className="behavior-field">
+            <fieldset className="behavior-field is-extra">
               <legend id={`${titleId}-behavior-label`}>Tipo de gasto</legend>
               <div className="behavior-options" role="radiogroup" aria-labelledby={`${titleId}-behavior-label`}>
                 {(["fixed", "flexible"] as const).map((value, index) => (
@@ -731,11 +860,11 @@ export function TransactionDialog({ open, categories, categoryGroups, accounts, 
           )}
 
           {profileId && !asContribution && !(type === "expense" && forHousehold) && (
-            <AttachmentField profileId={profileId} movementId={initialMovement?.id} pending={pendingFiles} onPendingChange={setPendingFiles} />
+            <div className="is-extra"><AttachmentField profileId={profileId} movementId={initialMovement?.id} pending={pendingFiles} onPendingChange={setPendingFiles} /></div>
           )}
 
           {!asContribution && !(type === "expense" && forHousehold) && (
-            <label className="field field-wide">
+            <label className="field field-wide is-extra">
               <span>Etiquetas <small>(opcional)</small></span>
               <input value={tags} maxLength={120} placeholder="Ej. viaje cusco, cumpleaños" onChange={(event) => setTags(event.target.value)} aria-describedby={`${titleId}-tags-hint`} />
               <small id={`${titleId}-tags-hint`}>Separadas por comas.</small>
@@ -823,8 +952,8 @@ export function TransactionDialog({ open, categories, categoryGroups, accounts, 
               pasaba después (Gonzalo, 2026-09-26: «me suena fatal»). No se ofrece
               para la casa: ahí lo que pusiste ya lo lleva la casa, y marcarlo
               también aquí lo contaría dos veces. */}
-          {type === "expense" && !forHousehold && !houseMembers?.length && (
-            <div className="field reimbursable-field">
+          {type === "expense" && !forHousehold && !houseMembers && (
+            <div className="field reimbursable-field is-extra">
               <span>¿Lo pagaste por otra persona?</span>
               <button
                 type="button"
@@ -837,8 +966,8 @@ export function TransactionDialog({ open, categories, categoryGroups, accounts, 
               </button>
             </div>
           )}
-          {type === "expense" && !forHousehold && !houseMembers?.length && reimbursable && (
-            <label className={`field ${errors.owedBy ? "is-error" : ""}`}>
+          {type === "expense" && !forHousehold && !houseMembers && reimbursable && (
+            <label className={`field is-extra ${errors.owedBy ? "is-error" : ""}`}>
               <span>¿Quién?</span>
               <input value={owedBy} maxLength={60} list={`${titleId}-owed-names`} placeholder="Nombre" autoComplete="off"
                 onChange={(event) => { setOwedBy(event.target.value); clearError("owedBy"); }}
@@ -954,7 +1083,7 @@ export function TransactionDialog({ open, categories, categoryGroups, accounts, 
               siempre. La resta en vivo evita el único error posible —que no
               sumen el total—, que si no sólo se descubre al guardar. */}
           {type === "expense" && !forHousehold && (
-            <div className="field category-split-field">
+            <div className="field category-split-field is-extra">
               <span>¿Se reparte entre categorías?</span>
               {categorySplits.length === 0 ? (
                 <button type="button" className="button-secondary" onClick={() => setCategorySplits([
@@ -994,6 +1123,11 @@ export function TransactionDialog({ open, categories, categoryGroups, accounts, 
               )}
             </div>
           )}
+            {!initialMovement && !showMore && (
+              <button type="button" className="more-details" onClick={() => setShowMore(true)} aria-expanded={false}>
+                Más detalles <small>hora, medio, fijo o variable, voucher, etiquetas</small>
+              </button>
+            )}
           </div>
 
           <footer className="dialog-actions">

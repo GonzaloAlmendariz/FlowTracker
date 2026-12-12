@@ -137,7 +137,7 @@ export function Gallery({ doc }: { doc: ProfileDocument }) {
   const kitCards = cardOptions(doc);
   const [kitTouchRoute, setKitTouchRoute] = useState<string>("overview");
   const kitRailItems = [
-    { id: "overview", label: "Inicio", href: "#inicio/gasto", icon: IconOverview },
+    { id: "overview", label: "Inicio", href: "#inicio/resumen", icon: IconOverview },
     { id: "movimientos", label: "Movimientos", href: "#movimientos/todos", icon: IconTransactions },
     { id: "plan", label: "Plan", href: "#plan/presupuesto", icon: IconPlan },
     { id: "tarjetas", label: "Deudas", href: "#deudas/tarjetas", icon: IconDebt },
@@ -863,7 +863,7 @@ export function Gallery({ doc }: { doc: ProfileDocument }) {
           </Cell>
           <Cell label="Rutas gobernadas" wide>
             <nav className="kit-catalog-list lab-full" aria-label="Rutas de producto gobernadas por el Kit">
-              {([["inicio/gasto", "Inicio"], ["movimientos/todos", "Movimientos"], ["plan/presupuesto", "Plan"], ["deudas/tarjetas", "Deudas"], ["cuentas/resumen", "Cuentas y medios"], ["settings/cuenta", "Ajustes"]] as const).map(([route, label]) => (
+              {([["inicio/resumen", "Inicio"], ["movimientos/todos", "Movimientos"], ["plan/presupuesto", "Plan"], ["deudas/tarjetas", "Deudas"], ["cuentas/resumen", "Cuentas y medios"], ["settings/cuenta", "Ajustes"]] as const).map(([route, label]) => (
                 <a className="kit-catalog-item" href={`#${route}`} key={route}><span><strong>{label}</strong><small>abrir superficie real</small></span><em>ruta</em></a>
               ))}
             </nav>

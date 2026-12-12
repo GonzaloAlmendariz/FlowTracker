@@ -50,7 +50,7 @@ design, and that refusal stays (see `docs/sync/04-publicar.md`).
     desk/phone/dark, fixed clock, diffs in `qa-censo/diff`). **Glass lab** (plan 2027, phase 2a):
     `#lab/vidrio` sets a per-device `data-material` on `<html>` (`actual` · `vidrio` · `motor`,
     `src/lib/material.ts`); every glass rule lives in `src/styles/11-vidrio.css` under
-    `:root[data-material]`, so `actual` is the published app unchanged. `motor` adds the vendored
+    `:root[data-material]`, so `actual` is the published app unchanged. Since 2026-12-11 the vidrio material is a FULL revamp, not an overlay: it redefines the surface, line, shadow, radius, type (system font) and rail tokens to translucent glass over a colour-field backdrop, so no old paper surface survives. `npm run qa:vidrio` audits every route × phone/desk × light/dark for opaque surfaces, uppercase labels, the old font and low contrast; `npm run qa:vidrio-capturas` screenshots them. `motor` adds the vendored
     MIT engine (`src/vendor/liquid-glass/`, lazy) through `GlassSlot`. Pure store rules live in
     `src/state/storeRules.ts`. View-models live in `src/state/display.ts` + `src/state/views.ts`; domain sections in
     `src/components/Domains.tsx` (Cuentas/Crédito/Metas), `Flows.tsx`

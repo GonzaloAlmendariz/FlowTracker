@@ -179,3 +179,40 @@ export function categoryInUse(doc: ProfileDocument, categoryId: string): boolean
     return false;
   });
 }
+
+/* Fusionar una categoría en otra (plan 2027, fase 7): sus gastos, sus partes
+ * de un reparto, sus fijos y sus reglas automáticas pasan a `intoId`; su
+ * presupuesto se suma al de destino, y la de origen queda retirada. Todo en
+ * UN documento nuevo, así que un solo «Deshacer» lo revierte y la
+ * sincronización lo lleva como cambios con su `updatedAt` (LWW por registro).
+ * Un reparto que ya tenía las dos categorías junta sus montos en una parte. */
+export function mergeCategoryDoc(doc: ProfileDocument, fromId: string, intoId: string, stamp = Date.now()): { doc: ProfileDocument; moved: number } {
+  let moved = 0;
+  const movements = doc.movements.map((m): Movement => {
+    if (m.deletedAt != null || m.kind !== "expense") return m;
+    const touchesMain = m.categoryId === fromId;
+    const touchesSplit = m.splits?.some((s) => s.categoryId === fromId) ?? false;
+    if (!touchesMain && !touchesSplit) return m;
+    moved += 1;
+    let splits = m.splits;
+    if (splits?.length) {
+      const merged = new Map<string, number>();
+      for (const s of splits) {
+        const key = s.categoryId === fromId ? intoId : s.categoryId;
+        merged.set(key, (merged.get(key) ?? 0) + s.amountMinor);
+      }
+      splits = [...merged].map(([categoryId, amountMinor]) => ({ categoryId, amountMinor }));
+      if (splits.length < 2) splits = undefined;
+    }
+    return { ...m, categoryId: touchesMain ? intoId : m.categoryId, splits, updatedAt: stamp };
+  });
+  const recurringRules = doc.recurringRules.map((r) => r.deletedAt == null && r.type !== "income" && r.categoryId === fromId ? { ...r, categoryId: intoId, updatedAt: stamp } : r);
+  const categoryRules = doc.categoryRules?.map((r) => r.deletedAt == null && r.categoryId === fromId ? { ...r, categoryId: intoId, updatedAt: stamp } : r);
+  const from = doc.categories.find((c) => c.id === fromId);
+  const categories = doc.categories.map((c) => {
+    if (c.id === fromId) return { ...c, deletedAt: stamp, updatedAt: stamp };
+    if (c.id === intoId && from?.budgetMinor) return { ...c, budgetMinor: (c.budgetMinor ?? 0) + from.budgetMinor, updatedAt: stamp };
+    return c;
+  });
+  return { doc: { ...doc, movements, recurringRules, ...(categoryRules ? { categoryRules } : {}), categories }, moved };
+}

@@ -14,6 +14,10 @@ import { Select } from "./Select";
 import { FieldError } from "./FormFeedback";
 import { InlineDeleteConfirmation } from "./InlineDeleteConfirmation";
 import { HOUSE_GROUP_ID } from "../data/groupPlan";
+import { addMonths, financialMonthKeyOf, todayISO } from "../data/dates";
+import { monthLabelShort } from "../data/format";
+import { formatMoney } from "../data/money";
+import { displayTransactions } from "../state/display";
 
 const live = <T extends { deletedAt?: number; archived?: boolean }>(item: T) => item.deletedAt == null && !item.archived;
 
@@ -21,7 +25,7 @@ type Sheet =
   | { kind: "group"; id?: string }
   | { kind: "category"; id?: string; groupId: string };
 
-export function CategoryBoard({ doc }: { doc: ProfileDocument }) {
+export function CategoryBoard({ doc, onNotify, currency = "PEN" }: { doc: ProfileDocument; onNotify?: (message: string, undo?: boolean) => void; currency?: string }) {
   const [sheet, setSheet] = useState<Sheet | null>(null);
   // Casa al final: no entra al reparto.
   const groups = doc.categoryGroups.filter(live).sort((a, b) => Number(a.id === HOUSE_GROUP_ID) - Number(b.id === HOUSE_GROUP_ID) || (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
@@ -68,7 +72,7 @@ export function CategoryBoard({ doc }: { doc: ProfileDocument }) {
 
       <DetailSheet open={Boolean(sheet)} title={sheetTitle(doc, sheet)} onClose={() => setSheet(null)}>
         {sheet?.kind === "group" && <GroupForm doc={doc} id={sheet.id} onDone={() => setSheet(null)} />}
-        {sheet?.kind === "category" && <CategoryForm doc={doc} id={sheet.id} groupId={sheet.groupId} onDone={() => setSheet(null)} />}
+        {sheet?.kind === "category" && <CategoryForm doc={doc} id={sheet.id} groupId={sheet.groupId} onDone={() => setSheet(null)} onNotify={onNotify} currency={currency} />}
       </DetailSheet>
     </div>
   );
@@ -118,19 +122,29 @@ function GroupForm({ doc, id, onDone }: { doc: ProfileDocument; id?: string; onD
   );
 }
 
-function CategoryForm({ doc, id, groupId, onDone }: { doc: ProfileDocument; id?: string; groupId: string; onDone: () => void }) {
+function CategoryForm({ doc, id, groupId, onDone, onNotify, currency }: { doc: ProfileDocument; id?: string; groupId: string; onDone: () => void; onNotify?: (message: string, undo?: boolean) => void; currency: string }) {
   const category = id ? doc.categories.find((candidate) => candidate.id === id) : undefined;
   const [name, setName] = useState(category?.name ?? "");
   const [emoji, setEmoji] = useState(category?.emoji ?? "");
   const [group, setGroup] = useState(category?.groupId ?? groupId);
   const [error, setError] = useState<string>();
   const [confirming, setConfirming] = useState(false);
+  const [mergeInto, setMergeInto] = useState("");
   const form = useRef<HTMLFormElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const input = useRef<HTMLInputElement>(null);
   // El foco vuelve al campo cuando el error YA se dibujó (aria-invalid puesto).
   useEffect(() => { if (error) input.current?.focus(); }, [error]);
   const groups = doc.categoryGroups.filter(live).filter((candidate) => candidate.id !== HOUSE_GROUP_ID);
+  const others = doc.categories.filter(live).filter((candidate) => candidate.id !== id).sort((a, b) => a.name.localeCompare(b.name, "es"));
+  const target = others.find((candidate) => candidate.id === mergeInto);
+  const merge = () => {
+    if (!id || !target) return;
+    const result = store.mergeCategory(id, target.id);
+    if (!result) { setError(store.getSnapshot().notice?.message ?? "No se pudo fusionar."); return; }
+    onNotify?.(`${category?.name ?? "La categoría"} se fusionó con ${target.name}: ${result.moved} ${result.moved === 1 ? "movimiento pasó" : "movimientos pasaron"}.`, true);
+    onDone();
+  };
   // Cuántas veces se usó: antes de renombrarla o retirarla, se sabe qué toca.
   const uses = id ? doc.movements.filter((movement) => movement.deletedAt == null && "categoryId" in movement && movement.categoryId === id).length : 0;
   const save = (event: React.FormEvent) => {
@@ -143,6 +157,7 @@ function CategoryForm({ doc, id, groupId, onDone }: { doc: ProfileDocument; id?:
   return (
     <form ref={form} className="panel-form house-detail" onSubmit={save} noValidate>
       {id && <p className="category-usage">{uses === 0 ? "Sin movimientos" : `${uses} ${uses === 1 ? "movimiento" : "movimientos"}`}</p>}
+      {id && uses > 0 && <CategoryHistory doc={doc} categoryId={id} currency={currency} />}
       <label className={`field ${error ? "is-error" : ""}`}><span>Nombre</span>
         <input ref={input} autoFocus value={name} onChange={(event) => { setName(event.target.value); setError(undefined); }} placeholder="Ej. Comer fuera"
           aria-invalid={Boolean(error)} aria-describedby={error ? "category-name-error" : undefined} />
@@ -153,12 +168,58 @@ function CategoryForm({ doc, id, groupId, onDone }: { doc: ProfileDocument; id?:
         <Select value={group} onChange={setGroup} ariaLabel="Grupo de la categoría" options={groups.map((candidate) => ({ value: candidate.id, label: `${candidate.emoji ? `${candidate.emoji} ` : ""}${candidate.name}` }))} />
       </div>
       <button className="button-primary" type="submit">Guardar</button>
-      {id && (confirming
+      {/* Fase 7: con movimientos ya no se queda trabada: se fusiona con otra y
+          todo lo suyo (gastos, repartos, fijos, reglas, presupuesto) pasa allá. */}
+      {id && uses > 0 && (
+        <div className="category-merge">
+          <div className="field"><span>Fusionar con otra categoría</span>
+            <Select value={mergeInto} onChange={setMergeInto} ariaLabel="Categoría que recibe sus movimientos" placeholder="Elige a cuál pasan…"
+              options={others.map((candidate) => ({ value: candidate.id, label: candidate.name, emoji: candidate.emoji }))} />
+          </div>
+          {target && <button type="button" className="button-secondary" onClick={merge}>Pasar {uses === 1 ? "su movimiento" : `sus ${uses} movimientos`} a {target.name} y retirarla</button>}
+          <p className="detail-note">También pasan sus fijos, sus reglas automáticas y su presupuesto. Se puede deshacer.</p>
+        </div>
+      )}
+      {id && uses === 0 && (confirming
         ? <InlineDeleteConfirmation ariaLabel={`Confirmar retiro de la categoría ${category?.name ?? ""}`} title="¿Retirar la categoría?" detail="Deja de aparecer en tu plan y al registrar."
             confirmLabel="Retirar" onCancel={() => { setConfirming(false); window.requestAnimationFrame(() => trigger.current?.focus()); }} onConfirm={() => { if (store.removeCategory(id)) onDone(); }} />
-        : <button ref={trigger} type="button" className="button-secondary" disabled={uses > 0} onClick={() => setConfirming(true)}>
-            {uses > 0 ? `Para retirarla, cambia la categoría de sus ${uses} ${uses === 1 ? "movimiento" : "movimientos"}` : "Retirar la categoría"}
-          </button>)}
+        : <button ref={trigger} type="button" className="button-secondary" onClick={() => setConfirming(true)}>Retirar la categoría</button>)}
     </form>
+  );
+}
+
+/* Fase 7: los últimos 12 ciclos de una categoría, en una lista con su barra.
+ * Cuenta la parte que le toca de un gasto repartido y resta las devoluciones. */
+function CategoryHistory({ doc, categoryId, currency }: { doc: ProfileDocument; categoryId: string; currency: string }) {
+  const startDay = doc.preferences.startDayOfMonth ?? 1;
+  const current = financialMonthKeyOf(todayISO(), startDay);
+  const months = Array.from({ length: 12 }, (_, i) => addMonths(`${current}-01`, i - 11).slice(0, 7));
+  const byMonth = new Map(months.map((key) => [key, 0]));
+  for (const t of displayTransactions(doc)) {
+    if (t.type !== "expense" || t.currency !== currency) continue;
+    const part = t.splits?.length
+      ? t.splits.filter((x) => x.categoryId === categoryId).reduce((sum, x) => sum + x.amountMinor, 0)
+      : t.categoryId === categoryId ? Math.round(t.amount * 100) : 0;
+    if (!part) continue;
+    const key = financialMonthKeyOf(t.date, startDay);
+    if (byMonth.has(key)) byMonth.set(key, byMonth.get(key)! + (t.refund ? -part : part));
+  }
+  const values = months.map((key) => ({ key, minor: byMonth.get(key) ?? 0 }));
+  const max = Math.max(1, ...values.map((v) => v.minor));
+  const active = values.filter((v) => v.minor > 0);
+  const average = active.length ? Math.round(active.reduce((sum, v) => sum + v.minor, 0) / active.length) : 0;
+  return (
+    <section className="category-history" aria-label="Últimos 12 ciclos">
+      <p className="category-history-head"><b>Últimos 12 ciclos</b><small>promedio {formatMoney(average, currency)} en los meses con gasto</small></p>
+      <ol>
+        {values.map((v) => (
+          <li key={v.key} className={v.key === current ? "is-current" : undefined}>
+            <span>{monthLabelShort(v.key)}</span>
+            <i aria-hidden="true"><em style={{ width: `${Math.max(0, (v.minor / max) * 100)}%` }} /></i>
+            <b>{v.minor ? formatMoney(v.minor, currency) : "—"}</b>
+          </li>
+        ))}
+      </ol>
+    </section>
   );
 }

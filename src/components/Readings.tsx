@@ -19,7 +19,7 @@ import {
   budgetPulseByGroup, cashTrajectory, categoryConcentration, expenseCoverageTrend, expensesByHour,
   fixedCommitments, goalFundingPace, incomeSourceConcentration, incomeTimingProfile, knownCashEventKindLabel, knownCashForecast, type KnownCashEvent,
   monthlyCardFlow, monthlyCashLowPoints, monthlyCommitmentBurden, monthlyExpenseActivity, monthlyExpenseStructure, monthlyGoalFunding,
-  monthlyIncomeStructure, monthlyMarginTrend, monthlySpendingDeviation, netWorthCompositionTrend, spendingByMedium, spendingDayConcentration,
+  monthlyIncomeFixedVariable, monthlyIncomeStructure, repeatedExpenses, weeklyCategorySpend, monthlyMarginTrend, monthlySpendingDeviation, netWorthCompositionTrend, spendingByMedium, spendingDayConcentration,
   spendingPressureMatrix, weeklyCashFlowProfile
 } from "../data/selectors";
 import { householdAsSpending } from "../data/houseSpending";
@@ -361,6 +361,53 @@ function MediumReading({ ctx }: { ctx: ReadingContext }) {
   );
 }
 
+/* Lo chico y repetido (estudio, 2026-10-03): 9 taxis fueron el 48 % de su
+   gasto propio y los pasajes de S/ 1, la mayoría de las filas, pero ninguna
+   lectura lo juntaba. Arriba, lo que más se repitió en el ciclo; abajo, por
+   semana, las categorías del grupo de lo más repetido (en su caso, Moverme:
+   Taxi frente a Transporte público). Mide: no sugiere cambiar nada. */
+function RepeatedReading({ ctx }: { ctx: ReadingContext }) {
+  const m = money(ctx);
+  const startDay = ctx.doc.preferences.startDayOfMonth ?? 1;
+  const range = financialMonthRange(ctx.monthKey, startDay);
+  const until = ctx.today < range.endDate ? ctx.today : range.endDate;
+  const repeated = repeatedExpenses(ctx.doc, range.startDate, until, ctx.cur).filter((entry) => entry.count >= 2).slice(0, 5);
+  const categoryById = new Map(ctx.categories.map((category) => [category.id, category]));
+  const items = repeated.map((entry) => {
+    const category = categoryById.get(entry.categoryId);
+    return { id: entry.label, label: entry.label, category: `${entry.count} veces`, emoji: category?.emoji, date: until, dateLabel: `${m(entry.medianMinor)} cada vez · ${category?.name ?? "Sin categoría"}`, amount: entry.totalMinor / 100 };
+  });
+  const top = repeated[0];
+  const groupId = top ? ctx.doc.categories.find((category) => category.id === top.categoryId)?.groupId : undefined;
+  const inGroup = groupId ? ctx.doc.categories.filter((category) => category.groupId === groupId && category.deletedAt == null) : [];
+  const weeks = inGroup.length >= 2 ? weeklyCategorySpend(ctx.doc, range, inGroup.map((category) => category.id), ctx.cur).filter((week) => week.startDate <= until) : [];
+  const pair = inGroup
+    .map((category) => ({ category, total: weeks.reduce((sum, week) => sum + (week.byCategory[category.id]?.totalMinor ?? 0), 0), count: weeks.reduce((sum, week) => sum + (week.byCategory[category.id]?.count ?? 0), 0) }))
+    .sort((a, b) => b.count - a.count || b.total - a.total)
+    .slice(0, 2);
+  const groupName = groupId ? ctx.doc.categoryGroups.find((group) => group.id === groupId)?.name : undefined;
+  return (
+    <>
+      <ChartPanel title="Lo que más se repite" conclusion={top
+        ? `En el ciclo de ${monthName(ctx.monthKey)}, «${top.label}» se repitió ${top.count} veces: ${m(top.totalMinor)} en total.`
+        : "Aún no hay gastos que se repitan en este ciclo."}
+        note="Gastos variables con el mismo nombre, dos veces o más en el ciclo.">
+        <TopPurchasesChart unit={ctx.unit} items={items}
+          texts={{ frame: "Los gastos que más se repiten en el ciclo, con cuántas veces y su total.", caption: "Lo que más se repite", cols: ["Gasto", "Veces", "Monto típico y categoría", "Total"], empty: "Aún no hay gastos que se repitan en este ciclo." }} />
+      </ChartPanel>
+      {pair.length === 2 && pair[0].count > 0 && (
+        <ChartPanel title={`${groupName ?? "El grupo de lo más repetido"} por semana`}
+          conclusion={`En el ciclo: ${pair.map((p) => `${p.category.name} ${p.count} ${p.count === 1 ? "vez" : "veces"} (${m(p.total)})`).join(" y ")}.`}
+          note="Cada semana cuenta 7 días desde el inicio del ciclo.">
+          <BarDuo unit={ctx.unit} a={weeks.map((week) => (week.byCategory[pair[0].category.id]?.totalMinor ?? 0) / 100)} b={weeks.map((week) => (week.byCategory[pair[1].category.id]?.totalMinor ?? 0) / 100)}
+            labels={weeks.map((week) => `S${week.weekIndex + 1}`)} aLabel={pair[0].category.name} bLabel={pair[1].category.name}
+            aColor="var(--color-data-outflow)" bColor="var(--color-data-other)" aClass="lg-weekly-expense" bClass="lg-fixed" />
+        </ChartPanel>
+      )}
+    </>
+  );
+}
+
 function PurchaseReadings({ ctx }: { ctx: ReadingContext }) {
   const m = money(ctx);
   const rows = sinceFirstRecord(ctx.doc, monthlyExpenseActivity(ctx.doc, ctx.monthKey, 12, ctx.cur, ctx.today));
@@ -421,8 +468,22 @@ function IncomeReadings({ ctx }: { ctx: ReadingContext }) {
   const extra = structure.reduce((s, p) => s + p.extraordinaryMinor, 0);
   const timing = incomeTimingProfile(ctx.doc, ctx.monthKey, 6, ctx.cur, ctx.today);
   const half = timing.find((p) => p.cumulativePercent >= 50);
+  /* Lo fijo (lo que llegó confirmando un ingreso fijo) y lo variable, por
+     ciclo. Las clases de inglés fueron el 22 % del ciclo y no se leían en
+     ninguna parte (estudio, 2026-10-03). Sólo lo que ya entró. */
+  const fixedVariable = sinceFirstRecord(ctx.doc, monthlyIncomeFixedVariable(ctx.doc, ctx.monthKey, 12, ctx.cur));
+  const thisCycle = fixedVariable.at(-1);
+  const cycleIncome = (thisCycle?.fixedMinor ?? 0) + (thisCycle?.variableMinor ?? 0);
+  const variableDetail = (thisCycle?.variableBySource ?? []).slice(0, 3).map((part) => `${sourceName.get(part.sourceId) ?? "Otra fuente"} ${m(part.amountMinor)}`).join(", ");
   return (
     <>
+      <ChartPanel title="Ingresos fijos y variables" conclusion={cycleIncome > 0
+        ? `En este ciclo, ${m(thisCycle!.fixedMinor)} fijo y ${m(thisCycle!.variableMinor)} variable (${pct((thisCycle!.variableMinor / cycleIncome) * 100)})${variableDetail ? `: ${variableDetail}` : ""}.`
+        : "Aún no hay ingresos en este ciclo."}
+        note="Fijo es lo que llegó como un ingreso fijo que declaraste; lo demás es variable.">
+        <StackedBarDuo unit={ctx.unit} a={fixedVariable.map((p) => p.fixedMinor / 100)} b={fixedVariable.map((p) => p.variableMinor / 100)} labels={fixedVariable.map((p) => monthLabelShort(p.month))}
+          aLabel="Fijo" bLabel="Variable" aColor="var(--color-data-income)" bColor="var(--color-data-leisure)" aClass="lg-habitual" bClass="lg-extraordinary" />
+      </ChartPanel>
       <ChartPanel title="Ingresos por fuente" conclusion={topSource ? `${sourceName.get(topSource.sourceId) ?? "Tu fuente principal"} aporta el ${pct(topSource.sharePercent)} de tus ingresos de ${cyclesLabel(structure.length)}.` : "Aún no hay ingresos registrados."}>
         <CategoryConcentrationChart shares={sources.map((s) => s.sharePercent)} cumulative={sources.map((s) => s.cumulativePercent)}
           labels={sources.map((s) => s.sourceId === "__other__" ? "Otros" : sourceName.get(s.sourceId) ?? "Fuente")} amountLabels={sources.map((s) => m(s.amountMinor))}
@@ -459,6 +520,7 @@ export function MovementReadings({ ctx, scope }: { ctx: ReadingContext; scope: "
         <HourReading ctx={ctx} />
       </Group>
       <Group ctx={ctx} title="Hábitos de compra">
+        <RepeatedReading ctx={ctx} />
         <MediumReading ctx={ctx} />
         <PurchaseReadings ctx={ctx} />
       </Group>

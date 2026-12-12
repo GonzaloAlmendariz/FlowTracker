@@ -109,3 +109,20 @@ describe("creditCostReading", () => {
     expect(creditCostReading(emptyDoc(), "nope")).toBeNull();
   });
 });
+
+import { paymentCost } from "../selectors";
+describe("paymentCost (fase 6)", () => {
+  it("pagar todo el estado no deja intereses", () => {
+    expect(paymentCost(100000, 100000, 80)).toEqual({ unpaidMinor: 0, interestMinor: 0 });
+    expect(paymentCost(100000, 150000, 80)).toEqual({ unpaidMinor: 0, interestMinor: 0 });
+  });
+  it("lo que queda del estado genera la tasa mensual de la TEA", () => {
+    const { unpaidMinor, interestMinor } = paymentCost(100000, 10000, 80);
+    expect(unpaidMinor).toBe(90000);
+    // TEA 80 % → TEM ≈ 5.02 %
+    expect(interestMinor).toBe(Math.round(90000 * ((1.8 ** (1 / 12)) - 1)));
+  });
+  it("sin TEA no inventa un costo", () => {
+    expect(paymentCost(100000, 0)).toEqual({ unpaidMinor: 100000 });
+  });
+});

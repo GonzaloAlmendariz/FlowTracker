@@ -14,23 +14,22 @@
  * de siempre (`cardViews`, `cardDebtTrend`, `accountBalance`, `readings`). */
 
 import { useMemo, useState, type CSSProperties, type ReactNode } from "react";
+import { RollingMoney } from "./RollingMoney";
 import { addMonths, financialMonthKeyOf, financialMonthRange, todayISO } from "../data/dates";
 import { formatMoney, NO_FIGURE } from "../data/money";
-import { dayMonthLabel, monthLabelShort } from "../data/format";
+import { monthLabelShort } from "../data/format";
 import type { ProfileDocument } from "../data/model";
-import { accountBalance, cardDebtTrend, liquidBalancesByCurrency } from "../data/selectors";
-import { FIGURES, moneyLens } from "../data/figures";
+import { accountBalance, cardDebtTrend } from "../data/selectors";
 import { categoryReading, debtReading, upcomingPayments, type ReadingScope } from "../data/readings";
 import { accountViews, cardViews } from "../state/views";
 import type { DisplayCategory } from "../state/display";
 import type { RouteId } from "../navigation";
-import { CardCarousel, cardTone } from "./CardCarousel";
+import { cardTone } from "./CardCarousel";
+import { Select } from "./Select";
 import { ProgressRing } from "./KpiTile";
 import { DomainPanel, PanelHeading } from "./ProductPrimitives";
-import { CategoryRow, DebtBand, IssuerBadge, PaymentRow, issuerMonogram, type IssuerBadgeProps } from "./TaskPrimitives";
+import { DebtBand, PaymentRow, issuerMonogram, type IssuerBadgeProps } from "./TaskPrimitives";
 import type { UpcomingPayment } from "../data/readings";
-import { IconOpen } from "../visual-kit/icons";
-import { IncomeVsExpenseReading, NetWorthReading, useReadingContext } from "./Readings";
 import { paydayOutlook } from "../data/outlook";
 import type { KnownCashEvent } from "../data/selectors";
 import { PersonalCycleTop, type SimulateGroup } from "./PersonalCycle";
@@ -144,7 +143,7 @@ export function ScopeChips({ options, value, onChange }: { options: ScopeOption[
 
 // ---- el resumen ------------------------------------------------------------------
 
-export function HomeSummary({ doc, monthKey, categories, onNavigate, onAdd, outlookEvents, planGroups }: {
+export function HomeSummary({ doc, monthKey, onNavigate, outlookEvents, planGroups, renderTask, resolver }: {
   doc: ProfileDocument;
   monthKey: string;
   categories: DisplayCategory[];
@@ -155,12 +154,16 @@ export function HomeSummary({ doc, monthKey, categories, onNavigate, onAdd, outl
   outlookEvents?: KnownCashEvent[];
   /** Los grupos del plan con su monto y lo gastado, para Simular un gasto. */
   planGroups?: SimulateGroup[];
+  /** El tablero del ciclo (por grupo, próximos pagos, deuda y últimos
+   *  movimientos), filtrado por lo que se eligió arriba. */
+  renderTask?: (scopeKey: string) => ReactNode;
+  /** Lo que pide una acción hoy («Por resolver»), sólo con «Todas». */
+  resolver?: ReactNode;
 }) {
   const today = todayISO();
   const [key, setKey] = useState("all");
   const [explainingDebt, setExplainingDebt] = useState(false);
   const cards = useMemo(() => cardViews(doc), [doc]);
-  const readingCtx = useReadingContext(doc, monthKey, BASE, categories);
   const accounts = useMemo(() => accountViews(doc), [doc]);
   const card = key.startsWith("card:") ? cards.find((c) => c.id === key.slice(5)) : undefined;
   const acct = key.startsWith("account:") ? accounts.find((a) => a.id === key.slice(8)) : undefined;
@@ -170,9 +173,6 @@ export function HomeSummary({ doc, monthKey, categories, onNavigate, onAdd, outl
      y que el Calendario: con «Todo en PEN», los dólares entran convertidos y
      la fila lo dice (data/figures). Antes Inicio decía S/ 24,264.90 y el
      Calendario S/ 28,630.90 para el mismo saldo. */
-  const lens = useMemo(() => moneyLens(doc, BASE), [doc]);
-  const FIG = lens.currency;
-  const liquid = liquidBalancesByCurrency(lens.doc)[FIG] ?? 0;
   /* Sin saldo, sin sueldo declarado y sin nada con fecha no hay qué proyectar:
      «Puedes gastar S/ 0.00» en un perfil recién creado sería un cero afirmado
      sobre la nada (§V3.16). */
@@ -184,31 +184,8 @@ export function HomeSummary({ doc, monthKey, categories, onNavigate, onAdd, outl
     return hasSomething ? projected : null;
   }, [doc, today, outlookEvents]);
   const cycleView = useMemo(() => (outlook ? personalCycleView(doc, outlook) : null), [doc, outlook]);
-  const owed = debtReading(lens.doc, today).byCurrency.find((d) => d.currency === FIG)?.totalMinor ?? 0;
   const spend = categoryReading(doc, monthKey, "expense", BASE, today, scope);
   const earn = categoryReading(doc, monthKey, "income", BASE, today, scope);
-  const byId = new Map(categories.map((c) => [c.id, c]));
-  const glyph = (id: string) => byId.get(id)?.emoji ?? "•";
-  const topSpend = spend.rows.filter((r) => r.amountMinor > 0).slice(0, 5);
-  const spendScale = Math.max(1, ...topSpend.map((r) => r.amountMinor));
-
-  const spendPanel = (
-    <DomainPanel className="summary-spend">
-      <PanelHeading title="Gasto por categoría del ciclo mensual">
-        <button type="button" className="panel-link" onClick={() => onNavigate("overview", "gasto")}>Por categoría <IconOpen size={14} aria-hidden="true" /></button>
-      </PanelHeading>
-      <div className="panel-body">
-        {topSpend.length ? (
-          <ul className="task-row-list">
-            {topSpend.map((row) => (
-              <CategoryRow key={row.id} row={{ ...row, budgetMinor: null, pace: "sin-presupuesto", pendingMinor: 0 }} name={byId.get(row.id)?.name ?? "Sin categoría"} glyph={glyph(row.id)}
-                currency={BASE} scaleMinor={spendScale} comparable={spend.comparable} previousLabel={`al ${dayMonthLabel(spend.previousWindow.endDate)}`} onOpen={() => onNavigate("overview", "gasto")} />
-            ))}
-          </ul>
-        ) : <p className="home-task-note">Nada gastado {card ? "con esta tarjeta" : acct ? "desde esta cuenta" : ""} en este ciclo.</p>}
-      </div>
-    </DomainPanel>
-  );
 
   let body: ReactNode;
   if (card) {
@@ -223,7 +200,7 @@ export function HomeSummary({ doc, monthKey, categories, onNavigate, onAdd, outl
         <section className="summary-hero">
           <div className="summary-hero-figure">
             <span className="task-block-label">Deuda total</span>
-            <strong className="summary-hero-value">{formatMoney(card.debtMinor, card.currency)}</strong>
+            <strong className="summary-hero-value"><RollingMoney text={formatMoney(card.debtMinor, card.currency)} /></strong>
             <span className="ref-line">{used == null ? "Línea en otra moneda: falta el tipo de cambio" : `${used}% de tu línea de ${formatMoney(card.limitMinor, card.lineCurrency)}`}</span>
           </div>
           {used != null && <ProgressRing percent={used} size={88} color={used >= 70 ? "var(--tone-bad-fill)" : "var(--color-accent-olive)"} label={`${used}% de la línea usada`} />}
@@ -243,7 +220,6 @@ export function HomeSummary({ doc, monthKey, categories, onNavigate, onAdd, outl
             <TrendArea points={trend} tone={change.tone} currency={card.currency} label={`Deuda de ${card.name} en los últimos 6 meses. ${change.text}`} />
           </div>
         </DomainPanel>
-        {spendPanel}
       </>
     );
   } else if (acct) {
@@ -257,7 +233,7 @@ export function HomeSummary({ doc, monthKey, categories, onNavigate, onAdd, outl
         <section className="summary-hero">
           <div className="summary-hero-figure">
             <span className="task-block-label">Saldo</span>
-            <strong className="summary-hero-value">{acct.balanceLabel}</strong>
+            <strong className="summary-hero-value"><RollingMoney text={acct.balanceLabel} /></strong>
             <span className="ref-line">Disponible {acct.availableLabel}</span>
           </div>
         </section>
@@ -278,74 +254,32 @@ export function HomeSummary({ doc, monthKey, categories, onNavigate, onAdd, outl
             <TrendArea points={trend} tone={change.tone} currency={acct.currency} label={`Saldo de ${acct.name} en los últimos 6 meses. ${change.text}`} />
           </div>
         </DomainPanel>
-        {spendPanel}
       </>
     );
   } else {
-    const net = liquid - owed;
-    const cardMax = Math.max(1, ...cards.map((c) => c.debtMinor));
-    const accMax = Math.max(1, ...accounts.map((a) => a.balanceMinor));
     body = (
       <>
-        {/* Justo bajo el carrusel (y a su lado en escritorio): lo disponible
-            hasta el sueldo y el ciclo entero en una línea. Reemplaza a «Hasta
-            tu próximo sueldo» (2026-09-26). */}
+        {/* Inicio sin subpestañas (Gonzalo, 2026-12-12, investigación de
+            distribución): primero lo gastable hasta el sueldo, luego lo que
+            pide una acción hoy, y el tablero del ciclo debajo. El patrimonio y
+            «ingresos frente a gastos» viven en Análisis. */}
         {cycleView && <PersonalCycleTop view={cycleView} groups={planGroups} onRepartir={() => onNavigate("plan", "presupuesto")} />}
-        <section className="summary-stats">
-          {/* Tres nombres que dicen qué suman. Decía «Tienes · Debes · Neto», y dos
-              pantallas más allá «Tienes» y «Patrimonio neto» eran otras cifras
-              (con metas, CTS e inversiones). Aquí sólo cuentas de uso diario;
-              el patrimonio completo vive en Cuentas y en su gráfico. */}
-          <div title={FIGURES.enCuentas.definition}><span className="task-block-label">{FIGURES.enCuentas.label}</span><strong>{formatMoney(liquid, FIG)}</strong></div>
-          <div title={FIGURES.deudaTotal.definition}><span className="task-block-label">{FIGURES.deudaTotal.label}</span><strong className="tone-bad-text">{formatMoney(owed, FIG)}</strong></div>
-          <div title={FIGURES.cuentasMenosDeudas.definition}><span className="task-block-label">{FIGURES.cuentasMenosDeudas.label}</span><strong className={net < 0 ? "tone-bad-text" : "tone-good-text"}>{formatMoney(net, FIG)}</strong></div>
-          {lens.estimateShort && <p className="summary-stats-estimate">{lens.estimateShort}</p>}
-        </section>
-        <IncomeVsExpenseReading ctx={readingCtx} />
-        <NetWorthReading ctx={readingCtx} />
-        {cards.length > 0 && (
-          <DomainPanel className="summary-wallet">
-            <PanelHeading title="Tus tarjetas"><button type="button" className="panel-link" onClick={() => onNavigate("tarjetas", "tarjetas")}>Deudas <IconOpen size={14} aria-hidden="true" /></button></PanelHeading>
-            <div className="panel-body"><ul className="wallet-list">
-              {cards.map((c) => (
-                <li key={c.id}><button type="button" className="wallet-row" onClick={() => onNavigate("tarjetas", "tarjetas")}>
-                  <IssuerBadge text={c.shortLabel ?? issuerMonogram(c.issuerName, c.name)} color={c.color} on={cardTone(c.colorRole).on} />
-                  <span className="wallet-name"><strong>{c.name}</strong><small>{c.utilizationPercent == null ? c.issuerName ?? "Crédito" : `${c.utilizationPercent}% de la línea`}</small></span>
-                  <strong className="wallet-amount">{formatMoney(c.debtMinor, c.currency)}</strong>
-                  <span className="wallet-bar" aria-hidden="true"><span className="is-out" style={{ width: `${(Math.max(0, c.debtMinor) / cardMax) * 100}%` }} /></span>
-                </button></li>
-              ))}
-            </ul></div>
-          </DomainPanel>
-        )}
-        {accounts.length > 0 && (
-          <DomainPanel className="summary-wallet">
-            <PanelHeading title="Tus cuentas"><button type="button" className="panel-link" onClick={() => onNavigate("cuentas", "resumen")}>Cuentas <IconOpen size={14} aria-hidden="true" /></button></PanelHeading>
-            <div className="panel-body"><ul className="wallet-list">
-              {accounts.map((a) => (
-                <li key={a.id}><button type="button" className="wallet-row" onClick={() => onNavigate("cuentas", "resumen")}>
-                  <IssuerBadge text={a.kind === "cash" ? "S/" : issuerMonogram(a.bankName, a.name)} color={a.color} on={cardTone(a.colorRole).on} />
-                  <span className="wallet-name"><strong>{a.name}</strong><small>{[a.bankName, a.kindLabel].filter(Boolean).join(" · ")}</small></span>
-                  <strong className="wallet-amount">{a.balanceLabel}</strong>
-                  <span className="wallet-bar" aria-hidden="true"><span className="is-in" style={{ width: `${(Math.max(0, a.balanceMinor) / accMax) * 100}%` }} /></span>
-                </button></li>
-              ))}
-            </ul></div>
-          </DomainPanel>
-        )}
+        {resolver}
       </>
     );
   }
 
+  const options = scopeOptions(doc, false);
   return (
-    <div className="domain-view home-summary" id="home-panel" role="tabpanel" aria-label="Inicio · Resumen">
-      <div className="home-summary-grid">
-        <div className="home-summary-viewer">
-          <CardCarousel doc={doc} onAdd={onAdd} bare onActiveChange={setKey}
-            allItem={{ title: "Cuentas y tarjetas", sub: "Todas", metrics: [{ label: FIGURES.enCuentas.label, value: formatMoney(liquid, FIG) }, { label: FIGURES.deudaTotal.label, value: formatMoney(owed, FIG) }] }} />
+    <div className="domain-view home-summary is-single" id="home-panel" role="region" aria-label="Inicio">
+      {options.length > 1 && (
+        <div className="home-scope">
+          <Select quiet value={key} onChange={setKey} ariaLabel="Ver una cuenta o tarjeta"
+            options={options.map((option) => ({ value: option.key, label: option.kind === "all" ? "Todas las cuentas y tarjetas" : option.label }))} />
         </div>
-        <div className="home-summary-body">{body}</div>
-      </div>
+      )}
+      <div className="home-summary-body">{body}</div>
+      {renderTask?.(key)}
     </div>
   );
 }

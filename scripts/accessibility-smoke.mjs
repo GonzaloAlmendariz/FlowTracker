@@ -113,15 +113,12 @@ await page.keyboard.press("Escape");
 await page.waitForFunction(() => document.activeElement?.classList.contains("month-label"));
 record("month-picker-focus-return", await monthTrigger.evaluate((node) => node === document.activeElement), "Escape closes the month grid and returns focus to its trigger.");
 
-// Inicio: Resumen · Gasto · Ingreso · Calendario, en el riel y en la página.
-record("home-professional-tabs", await page.locator('[role="tab"]', { hasText: "Resumen" }).count() === 2
-  && await page.locator('[role="tab"]', { hasText: "Gasto" }).count() === 2
-  && await page.locator('[role="tab"]', { hasText: "Ingreso" }).count() === 2
-  && await page.locator('[role="tab"]', { hasText: "Calendario" }).count() === 2
-  && await page.locator('[role="tab"][aria-selected="true"]', { hasText: "Resumen" }).count() === 2,
-"Inicio exposes synchronized Resumen, Gasto, Ingreso and Calendario tabs in the rail and page tablist.");
-await page.getByRole("tab", { name: "Calendario" }).first().click();
-await page.getByRole("tabpanel", { name: "Inicio · Calendario" }).waitFor();
+// Inicio es una sola página (2026-12-12): sin pestañas; el Calendario vive en Plan › Próximos.
+record("home-professional-tabs", await page.locator('.main-content > .compact-subtabs [role="tab"]').count() === 0
+  && await page.getByRole("region", { name: "Inicio", exact: true }).count() === 1,
+"Inicio es una sola región, sin franja de pestañas que no elige nada.");
+await page.goto(`${baseUrl}/#plan/proximos`, { waitUntil: "networkidle" });
+await page.locator(".financial-calendar-instrument").first().waitFor();
 const calendarDays = page.locator(".financial-calendar-instrument .ov-cal-day:not(.muted)");
 const firstCalendarDay = calendarDays.first();
 const secondCalendarDay = calendarDays.nth(1);
@@ -162,13 +159,16 @@ const overviewPaperHeights = await page.evaluate(() => [".financial-calendar-ins
   return { selector, clientHeight: node.clientHeight, scrollHeight: node.scrollHeight };
 }));
 record("home-calendar-height", overviewPaperHeights.every((item) => item.scrollHeight <= item.clientHeight + 1), overviewPaperHeights);
-await page.getByRole("tab", { name: "Resumen" }).first().click();
-await page.getByRole("tabpanel", { name: "Inicio · Resumen" }).waitFor();
+await page.goto(`${baseUrl}/#inicio/resumen`, { waitUntil: "networkidle" });
+await page.getByRole("region", { name: "Inicio", exact: true }).waitFor();
 
 // Inicio ya no dibuja barras de progreso; Plan › Presupuesto sí.
 const progressProbe = await context.newPage();
-await progressProbe.goto(`${baseUrl}/#plan/presupuesto`, { waitUntil: "networkidle" });
-await progressProbe.getByRole("progressbar").first().waitFor();
+// Las barras de avance del presupuesto viven en Análisis › Presupuesto (2026-12-12).
+await progressProbe.goto(`${baseUrl}/#analisis/presupuesto`, { waitUntil: "networkidle" });
+/* Sin barras con rol, ESTE check falla y el gate sigue (2026-10-03): un gate
+   tiene que fallar UN check, no todos. */
+await progressProbe.getByRole("progressbar").first().waitFor({ timeout: 8_000 }).catch(() => {});
 const progressEvidence = await progressProbe.getByRole("progressbar").evaluateAll((nodes) => nodes.map((node) => ({
   label: node.getAttribute("aria-label"),
   min: Number(node.getAttribute("aria-valuemin")),
@@ -184,17 +184,22 @@ record("progress-track-semantics", progressEvidence.length > 0 && progressEviden
   && Boolean(item.valueText)), progressEvidence);
 await progressProbe.close();
 
-const carouselRegion = page.locator('.card-carousel[aria-roledescription="carrusel"]');
+/* El visor de tarjetas salió de Inicio (2026-12-12) y sigue en el kit (#lab):
+   su contrato de teclado y semántica se comprueba ahí, en otra pestaña. */
+const carouselPage = await context.newPage();
+await carouselPage.goto(`${baseUrl}/#lab`, { waitUntil: "networkidle" });
+await carouselPage.locator('.card-carousel[aria-roledescription="carrusel"]').first().waitFor();
+const carouselRegion = carouselPage.locator('.card-carousel[aria-roledescription="carrusel"]').first();
 const carouselNext = carouselRegion.locator('.carousel-arrow.down[aria-label^="Tarjeta siguiente:"]');
 const carouselStatus = carouselRegion.locator('.carousel-count[role="status"] .sr-only');
 const carouselSlides = carouselRegion.locator('.carousel-card[role="group"]');
 const carouselSlideCount = await carouselSlides.count();
 await carouselNext.focus();
-await page.keyboard.press("ArrowDown");
-await page.waitForFunction(() => document.querySelector('.carousel-count[role="status"] .sr-only')?.textContent?.trim().startsWith("2 de "));
+await carouselPage.keyboard.press("ArrowDown");
+await carouselPage.waitForFunction(() => document.querySelector('.carousel-count[role="status"] .sr-only')?.textContent?.trim().startsWith("2 de "));
 const secondCarouselStatus = (await carouselStatus.innerText()).trim();
-await page.keyboard.press("End");
-await page.waitForFunction((count) => document.querySelector('.carousel-count[role="status"] .sr-only')?.textContent?.trim().startsWith(`${count} de ${count}:`), carouselSlideCount);
+await carouselPage.keyboard.press("End");
+await carouselPage.waitForFunction((count) => document.querySelector('.carousel-count[role="status"] .sr-only')?.textContent?.trim().startsWith(`${count} de ${count}:`), carouselSlideCount);
 const lastCarouselStatus = (await carouselStatus.innerText()).trim();
 const activeCarouselSlide = carouselRegion.locator('.carousel-card[aria-hidden="false"]');
 record("carousel-slide-semantics", await carouselRegion.getAttribute("aria-labelledby") !== null
@@ -203,19 +208,21 @@ record("carousel-slide-semantics", await carouselRegion.getAttribute("aria-label
   && await activeCarouselSlide.getAttribute("aria-roledescription") === "diapositiva"
   && await activeCarouselSlide.getAttribute("aria-label") === lastCarouselStatus
   && await carouselStatus.locator("xpath=..").getAttribute("aria-live") === "polite", { carouselSlideCount, secondCarouselStatus, lastCarouselStatus });
-await page.keyboard.press("Home");
-await page.waitForFunction(() => document.querySelector('.carousel-count[role="status"] .sr-only')?.textContent?.trim().startsWith("1 de "));
+await carouselPage.keyboard.press("Home");
+await carouselPage.waitForFunction(() => document.querySelector('.carousel-count[role="status"] .sr-only')?.textContent?.trim().startsWith("1 de "));
 record("carousel-keyboard-navigation", await carouselNext.evaluate((node) => node === document.activeElement)
   && (await carouselStatus.innerText()).trim().startsWith(`1 de ${carouselSlideCount}:`), "Arrow keys, End and Home change slides without moving focus from the carousel control.");
+
+await carouselPage.close();
 
 const origin = page.locator(".add-command:visible").first();
 await origin.focus();
 await origin.click();
 await page.waitForTimeout(50);
-record("dialog-initial-focus", await page.locator('input[placeholder="Ej. mercado semanal"]').evaluate((node) => node === document.activeElement), "Initial focus moves to the description field.");
+record("dialog-initial-focus", await page.locator('.movement-dialog input[inputmode="decimal"]').first().evaluate((node) => node === document.activeElement), "Initial focus moves to the amount field (registro rápido: el monto primero).");
 await page.keyboard.press("Control+K");
 await page.waitForTimeout(50);
-record("modal-command-shortcut-priority", await page.locator(".cmdk-content").count() === 0 && await page.locator('input[placeholder="Ej. mercado semanal"]').evaluate((node) => node === document.activeElement), "The movement dialog keeps focus and suppresses a command palette beneath its modal layer.");
+record("modal-command-shortcut-priority", await page.locator(".cmdk-content").count() === 0 && await page.locator('.movement-dialog input[inputmode="decimal"]').first().evaluate((node) => node === document.activeElement), "The movement dialog keeps focus and suppresses a command palette beneath its modal layer.");
 const dateTrigger = page.getByRole("button", { name: "Fecha del movimiento" });
 await dateTrigger.click();
 await page.waitForFunction(() => document.activeElement?.getAttribute("role") === "gridcell");
@@ -257,13 +264,14 @@ await alternatePayment.click();
 await page.waitForFunction((label) => document.activeElement?.getAttribute("aria-label") === "Pagado con" && document.activeElement?.textContent?.includes(label), alternatePaymentLabel);
 record("select-overlay-pointer-selection", await paymentTrigger.evaluate((node, label) => node === document.activeElement && node.textContent?.includes(label), alternatePaymentLabel), { alternatePaymentLabel });
 await page.getByRole("dialog").getByRole("button", { name: "Guardar gasto" }).click();
-const invalidDescription = page.locator('input[placeholder="Ej. mercado semanal"]');
+/* La descripción es opcional (Gonzalo, 2026-12-12): el primer campo que falta es el monto. */
+const invalidDescription = page.locator('.movement-dialog input[inputmode="decimal"]').first();
 await page.waitForFunction(() => document.activeElement?.getAttribute("aria-invalid") === "true");
 const describedError = await invalidDescription.getAttribute("aria-describedby");
-record("field-error-association", await invalidDescription.evaluate((node) => node === document.activeElement && node.getAttribute("aria-invalid") === "true") && Boolean(describedError) && await page.locator(`[id="${describedError}"]`).filter({ hasText: "Escribe una descripción breve" }).count() === 1, { describedError });
+record("field-error-association", await invalidDescription.evaluate((node) => node === document.activeElement && node.getAttribute("aria-invalid") === "true") && Boolean(describedError) && await page.locator(`[id="${describedError}"]`).filter({ hasText: "Ingresa un monto mayor que cero" }).count() === 1, { describedError });
 const curvedFormStateEvidence = await page.evaluate(() => {
   const expectedRadius = Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--radius-control"));
-  const targets = [...document.querySelectorAll(".movement-dialog .behavior-field button, .movement-dialog .form-error, .movement-dialog .recurrence-field, .movement-dialog .recurrence-note")]
+  const targets = [...document.querySelectorAll(".movement-dialog .behavior-field button, .movement-dialog .form-error, .movement-dialog .recurrence-field, .movement-dialog .recurrence-note, .movement-dialog .select-button, .movement-dialog .more-details")]
     .filter((node) => {
       const rect = node.getBoundingClientRect();
       const style = getComputedStyle(node);
@@ -281,7 +289,7 @@ curvedFormStateEvidence);
 await page.keyboard.press("Escape");
 record("dialog-focus-return", await origin.evaluate((node) => node === document.activeElement), "Escape closes the dialog and returns focus to the opening command.");
 await page.keyboard.press("Control+K");
-const commandInput = page.getByPlaceholder("Salta a una sección o ejecuta una acción…");
+const commandInput = page.getByPlaceholder("Busca una sección, una acción o escribe «taxi 12.50 yape»…");
 await commandInput.waitFor();
 record("command-shortcut-available", await commandInput.evaluate((node) => node === document.activeElement), "The same shortcut opens and focuses the command palette outside a modal workflow.");
 await page.keyboard.press("Control+K");
@@ -309,13 +317,13 @@ const visualKitMetrics = await visualKitCatalog.evaluate((catalog) => ({
   overflow: catalog.scrollWidth > catalog.clientWidth + 1
 }));
 record("visual-kit-command-opens-catalog", visualKitCommandCount === 1
-  && visualKitMetrics.entries === 104 && visualKitMetrics.groups === 7 && visualKitMetrics.search
+  && visualKitMetrics.entries === 105 && visualKitMetrics.groups === 7 && visualKitMetrics.search
   && visualKitMetrics.specimenLinks === visualKitMetrics.entries && visualKitMetrics.liveLinks === visualKitMetrics.entries
   && !visualKitMetrics.overflow, visualKitMetrics);
 const patternsConsumer = visualKitCatalog.locator('[data-kit-id="analysis-patterns"] .kit-catalog-live');
 await patternsConsumer.click();
-await page.waitForURL(/#movimientos\/gastos$/);
-await page.getByRole("tabpanel", { name: "Movimientos · Gastos" }).waitFor();
+await page.waitForURL(/#analisis\/gastos$/);
+await page.getByRole("tabpanel", { name: "Análisis · Gastos" }).waitFor();
 await page.locator('[role="tab"][aria-selected="true"]', { hasText: "Gastos" }).first().waitFor({ state: "attached" });
 const selectedPatternTabs = page.locator('[role="tab"][aria-selected="true"]', { hasText: "Gastos" });
 record("visual-kit-opens-real-consumer", await selectedPatternTabs.count() === 2
@@ -328,7 +336,8 @@ record("visual-kit-opens-real-consumer", await selectedPatternTabs.count() === 2
    exacta para lector de pantalla, y las series se prenden y apagan con
    botones que dicen lo que hacen. Medido con la demo el 2026-09-23: 34
    paneles con gráfico en 8 pantallas, 34 con tabla. */
-const readingScreens = ["movimientos/todos", "movimientos/gastos", "movimientos/ingresos", "cuentas", "deudas/evolucion", "plan/presupuesto", "plan/metas", "inicio/calendario"];
+// Desde el 2026-12-12 las lecturas viven juntas en Análisis, una pestaña por pregunta.
+const readingScreens = ["analisis/flujo", "analisis/gastos", "analisis/ingresos", "analisis/patrimonio", "analisis/deudas", "analisis/presupuesto", "analisis/metas", "analisis/fechas"];
 const readingEvidence = [];
 for (const screen of readingScreens) {
   await page.goto(`${baseUrl}/#${screen}`, { waitUntil: "networkidle" });
@@ -353,7 +362,7 @@ record("readings-exact-tables",
     && readingEvidence.every((item) => item.charted > 0 && item.withoutTable.length === 0 && item.unnamedSeries === 0),
   readingEvidence);
 
-await page.goto(`${baseUrl}/#movimientos/gastos`, { waitUntil: "networkidle" });
+await page.goto(`${baseUrl}/#analisis/gastos`, { waitUntil: "networkidle" });
 const seriesToggle = page.locator('.readings .chart-series-controls[role="group"] button[aria-pressed="true"]:not(:disabled)').first();
 const seriesName = (await seriesToggle.getAttribute("aria-label"))?.replace(/^Ocultar serie /, "") ?? "";
 await seriesToggle.focus();
@@ -409,7 +418,7 @@ await page.goto(`${baseUrl}/#categorias`, { waitUntil: "networkidle" });
 await page.getByRole("button", { name: "Nueva categoría o subcategoría" }).click();
 await page.getByRole("button", { name: "Crear fuente" }).click();
 await recordInvalidFocus("source-create-validation", page.getByPlaceholder("Ej. Alquiler"), "Escribe un nombre para la fuente");
-await page.getByRole("button", { name: "Atrás", exact: true }).click();
+await page.getByRole("button", { name: /^(Cerrar|Atrás)$/ }).click();
 await page.locator(".source-editor-row .row-action").first().click();
 const sourceEditForm = page.locator(".source-editor-form").filter({ has: page.getByRole("button", { name: "Guardar" }) });
 const sourceEditName = sourceEditForm.locator("input").first();
@@ -494,7 +503,7 @@ const accountNameError = page.getByPlaceholder("Ej. Cuenta sueldo");
 await page.waitForFunction(() => document.activeElement?.getAttribute("aria-invalid") === "true");
 const accountErrorId = await accountNameError.getAttribute("aria-describedby");
 record("account-field-validation", await accountNameError.evaluate((node) => node === document.activeElement) && Boolean(accountErrorId) && await page.locator(`[id="${accountErrorId}"]`).filter({ hasText: "Escribe un nombre para la cuenta" }).count() === 1, { accountErrorId });
-await page.getByRole("button", { name: "Atrás", exact: true }).click();
+await page.getByRole("button", { name: /^(Cerrar|Atrás)$/ }).click();
 await page.goto(`${baseUrl}/#cuentas/resumen`, { waitUntil: "networkidle" });
 await page.getByRole("button", { name: "Mover dinero" }).click();
 await page.getByRole("button", { name: "Transferir" }).click();
@@ -502,7 +511,7 @@ await page.waitForFunction(() => document.activeElement?.getAttribute("aria-inva
 const transferAmountError = page.locator(".transfer-form input").last();
 const transferErrorId = await transferAmountError.getAttribute("aria-describedby");
 record("transfer-field-validation", await transferAmountError.evaluate((node) => node === document.activeElement && node.getAttribute("aria-invalid") === "true") && Boolean(transferErrorId) && await page.locator(`[id="${transferErrorId}"]`).filter({ hasText: "monto mayor que cero" }).count() === 1, { transferErrorId });
-await page.getByRole("button", { name: "Atrás", exact: true }).click();
+await page.getByRole("button", { name: /^(Cerrar|Atrás)$/ }).click();
 await page.goto(`${baseUrl}/#cuentas/resumen`, { waitUntil: "networkidle" });
 /* Archivar vive ahora dentro de la hoja de la cuenta, no en la fila. */
 await page.getByRole("button", { name: /Cuenta sueldo/ }).first().click();
@@ -513,7 +522,7 @@ record("account-removal-safe-focus", await preserveAccount.evaluate((node) => no
 await preserveAccount.click();
 await page.waitForFunction(() => document.activeElement?.textContent?.trim() === "Archivar cuenta");
 record("account-removal-return", await accountRemovalOrigin.evaluate((node) => node === document.activeElement), "Cancelling account removal returns focus to its trigger.");
-await page.getByRole("button", { name: "Atrás", exact: true }).click();
+await page.getByRole("button", { name: /^(Cerrar|Atrás)$/ }).click();
 
 await page.goto(`${baseUrl}/#credito`, { waitUntil: "networkidle" });
 await page.getByRole("button", { name: "Nueva tarjeta" }).click();
@@ -522,7 +531,7 @@ await page.waitForFunction(() => document.activeElement?.getAttribute("aria-inva
 const cardNameError = page.getByPlaceholder("Ej. Visa BCP");
 const cardErrorId = await cardNameError.getAttribute("aria-describedby");
 record("card-field-validation", await cardNameError.evaluate((node) => node === document.activeElement && node.getAttribute("aria-invalid") === "true") && Boolean(cardErrorId) && await page.locator(`[id="${cardErrorId}"]`).filter({ hasText: "Escribe un nombre para la tarjeta" }).count() === 1, { cardErrorId });
-await page.getByRole("button", { name: "Atrás", exact: true }).click();
+await page.getByRole("button", { name: /^(Cerrar|Atrás)$/ }).click();
 await page.getByRole("button", { name: "Pagar tarjeta" }).first().click();
 // El pago llega con el monto del estado ya escrito: se vacía para probar el error.
 await page.locator(".card-payment-form input").last().fill("");
@@ -531,7 +540,7 @@ await page.waitForFunction(() => document.activeElement?.getAttribute("aria-inva
 const paymentAmountError = page.locator(".card-payment-form input").last();
 const paymentErrorId = await paymentAmountError.getAttribute("aria-describedby");
 record("payment-field-validation", await paymentAmountError.evaluate((node) => node === document.activeElement && node.getAttribute("aria-invalid") === "true") && Boolean(paymentErrorId) && await page.locator(`[id="${paymentErrorId}"]`).filter({ hasText: "monto mayor que cero" }).count() === 1, { paymentErrorId });
-await page.getByRole("button", { name: "Atrás", exact: true }).first().click();
+await page.getByRole("button", { name: /^(Cerrar|Atrás)$/ }).first().click();
 /* Borrar vive en la hoja «Más acciones» de la tarjeta. */
 await page.getByRole("button", { name: "Más acciones de Visa Signature" }).click();
 const cardRemovalOrigin = page.getByRole("button", { name: /^Borrar tarjeta/ });
@@ -541,7 +550,7 @@ record("card-removal-safe-focus", await preserveCard.evaluate((node) => node ===
 await preserveCard.click();
 await page.waitForFunction(() => document.activeElement?.id?.startsWith("delete-card-"));
 record("card-removal-return", await cardRemovalOrigin.evaluate((node) => node === document.activeElement), "Cancelling card removal returns focus to its trigger.");
-await page.getByRole("button", { name: "Atrás", exact: true }).click();
+await page.getByRole("button", { name: /^(Cerrar|Atrás)$/ }).click();
 
 await page.goto(`${baseUrl}/#metas`, { waitUntil: "networkidle" });
 const savingsSummary = page.getByRole("region", { name: "Síntesis de tus metas" });
@@ -562,7 +571,7 @@ await page.waitForFunction(() => document.activeElement?.getAttribute("aria-inva
 const goalNameError = page.getByPlaceholder("Ej. Viaje");
 const goalErrorId = await goalNameError.getAttribute("aria-describedby");
 record("goal-field-validation", await goalNameError.evaluate((node) => node === document.activeElement && node.getAttribute("aria-invalid") === "true") && Boolean(goalErrorId) && await page.locator(`[id="${goalErrorId}"]`).filter({ hasText: "Escribe un nombre para la meta" }).count() === 1, { goalErrorId });
-await page.getByRole("button", { name: "Atrás", exact: true }).click();
+await page.getByRole("button", { name: /^(Cerrar|Atrás)$/ }).click();
 await page.getByRole("button", { name: "Aportar a Fondo de emergencia" }).click();
 await page.getByRole("button", { name: "Reservar", exact: true }).click();
 await page.waitForFunction(() => document.activeElement?.getAttribute("aria-invalid") === "true");
@@ -618,7 +627,7 @@ record("profile-create-popover", await page.getByRole("dialog", { name: "Nuevo p
   "Profile creation opens as a sheet and focuses its title or field.");
 await page.getByRole("button", { name: "Crear perfil" }).click();
 await recordInvalidFocus("profile-create-validation", page.getByPlaceholder("Ej. Negocio"), "Escribe un nombre para el perfil");
-await page.getByRole("button", { name: "Atrás", exact: true }).click();
+await page.getByRole("button", { name: /^(Cerrar|Atrás)$/ }).click();
 await page.waitForFunction(() => document.activeElement?.textContent?.trim() === "Nuevo perfil", null, { timeout: 5000 }).catch(() => {});
 record("profile-create-popover-return", await newProfileTrigger.evaluate((node) => node === document.activeElement), "Closing profile creation returns focus to its trigger.");
 await page.locator(".profile-list-row").first().click();
@@ -627,8 +636,8 @@ const profileRenameInput = page.locator('input[aria-label^="Nuevo nombre de "]')
 await profileRenameInput.fill("");
 await page.getByRole("button", { name: "Guardar", exact: true }).click();
 await recordInvalidFocus("profile-rename-validation", profileRenameInput, "Escribe el nuevo nombre");
-await page.getByRole("button", { name: "Atrás", exact: true }).last().click();
-await page.getByRole("button", { name: "Atrás", exact: true }).last().click();
+await page.getByRole("button", { name: /^(Cerrar|Atrás)$/ }).last().click();
+await page.getByRole("button", { name: /^(Cerrar|Atrás)$/ }).last().click();
 record("settings-profile-grouping", await page.getByRole("tabpanel", { name: "Perfiles de Ajustes" }).count() === 1
   && await page.locator('[role="tab"][aria-selected="true"]', { hasText: "Perfiles" }).count() === 1
   && await page.getByRole("tab", { name: "Perfiles", selected: true }).count() === 1
@@ -658,7 +667,8 @@ record("backup-error-semantics", await page.getByRole("alert").filter({ hasText:
    operables con teclado, dona inspeccionable— donde viven hoy. */
 // Ingresos se abre por su alias viejo `#analisis/ingresos-margen` a propósito: comprueba que el enlace de
 // Análisis siga llevando a sus lecturas (y que la ruta no quede sin gate).
-const readingRoutes = ["movimientos/todos", "movimientos/gastos", "analisis/ingresos-margen", "cuentas/resumen", "deudas/evolucion", "plan/presupuesto"];
+// 2026-12-12: Análisis vuelve a ser la casa de las lecturas.
+const readingRoutes = ["analisis/flujo", "analisis/gastos", "analisis/ingresos-margen", "analisis/patrimonio", "analisis/deudas", "analisis/presupuesto"];
 const chartEquivalents = [];
 for (const route of readingRoutes) {
   await page.goto(`${baseUrl}/#${route}`, { waitUntil: "networkidle" });
@@ -679,7 +689,7 @@ for (const route of readingRoutes) {
 record("chart-equivalents", chartEquivalents.every((item) => item.drawn > 0 && item.withTable === item.drawn)
   && chartEquivalents.some((item) => item.exactCells > 0), chartEquivalents);
 
-await page.goto(`${baseUrl}/#movimientos/todos`, { waitUntil: "networkidle" });
+await page.goto(`${baseUrl}/#analisis/flujo`, { waitUntil: "networkidle" });
 const seriesControls = page.getByRole("group", { name: "Series visibles" }).first();
 await seriesControls.waitFor();
 const firstSeriesName = ((await seriesControls.getByRole("button").first().getAttribute("aria-label")) ?? "").replace(/^Ocultar serie /, "");
@@ -696,33 +706,39 @@ record("chart-series-controls", await seriesControls.getByRole("button").count()
 await page.keyboard.press("Space");
 await seriesControls.getByRole("button", { name: `Ocultar serie ${firstSeriesName}` }).waitFor();
 
-await page.goto(`${baseUrl}/#movimientos/gastos`, { waitUntil: "networkidle" });
+await page.goto(`${baseUrl}/#analisis/gastos`, { waitUntil: "networkidle" });
 const donutLegend = page.locator(".donut-legend").first();
-await donutLegend.waitFor();
-const firstSlice = donutLegend.locator(".donut-legend-button").first();
-await firstSlice.focus();
-await page.keyboard.press("Space");
-await page.waitForFunction(() => document.querySelector('.donut-legend-button[aria-pressed="true"]'));
-const donutFigure = donutLegend.locator("xpath=ancestor::figure[1]");
-await page.waitForFunction(() => {
-  const sectors = document.querySelector(".donut-legend")?.closest("figure")?.querySelectorAll(".donut-sector");
-  if (!sectors?.length) return false;
-  const opacities = [...sectors].map((sector) => Number.parseFloat(sector.getAttribute("opacity") ?? getComputedStyle(sector).opacity));
-  return opacities.filter((opacity) => opacity > 0.9).length === 1 && opacities.filter((opacity) => opacity < 0.5).length === opacities.length - 1;
-}, null, { timeout: 5_000 }).catch(() => {});
-// La opacidad la pone la app como atributo en cada sector; el estilo computado
-// llegó vacío en una corrida (NaN → null) con el sector ya pintado.
-const donutOpacities = await donutFigure.locator(".donut-sector").evaluateAll((sectors) => sectors.map((sector) => Number.parseFloat(sector.getAttribute("opacity") ?? getComputedStyle(sector).opacity)));
-const donutButtonCount = await donutLegend.locator("button").count();
-record("donut-legend-inspection", donutButtonCount > 1
-  && await donutLegend.locator('button[aria-pressed="true"]').count() === 1
-  && await firstSlice.evaluate((node) => node === document.activeElement && Boolean(node.getAttribute("aria-label")?.startsWith("Quitar destaque de ")))
-  && donutOpacities.filter((opacity) => opacity > 0.9).length === 1
-  && donutOpacities.filter((opacity) => opacity < 0.5).length === donutButtonCount - 1
-  && await donutFigure.locator(".sr-only table tbody tr").count() === donutButtonCount,
-  { donutButtonCount, donutOpacities, label: await firstSlice.getAttribute("aria-label") });
-await page.keyboard.press("Space");
-await page.waitForFunction(() => !document.querySelector('.donut-legend-button[aria-pressed="true"]'));
+/* Sin dona con leyenda en Movimientos › Gastos, ESTE check falla y el gate
+   sigue (2026-10-03): el `waitFor` sin tope mataba el gate y los contrastes y
+   el teléfono que vienen después no corrían nunca. */
+const hayDona = await donutLegend.waitFor({ timeout: 8_000 }).then(() => true, () => false);
+if (!hayDona) record("donut-legend-inspection", false, { note: "No hay .donut-legend en #movimientos/gastos." });
+else {
+  const firstSlice = donutLegend.locator(".donut-legend-button").first();
+  await firstSlice.focus();
+  await page.keyboard.press("Space");
+  await page.waitForFunction(() => document.querySelector('.donut-legend-button[aria-pressed="true"]'));
+  const donutFigure = donutLegend.locator("xpath=ancestor::figure[1]");
+  await page.waitForFunction(() => {
+    const sectors = document.querySelector(".donut-legend")?.closest("figure")?.querySelectorAll(".donut-sector");
+    if (!sectors?.length) return false;
+    const opacities = [...sectors].map((sector) => Number.parseFloat(sector.getAttribute("opacity") ?? getComputedStyle(sector).opacity));
+    return opacities.filter((opacity) => opacity > 0.9).length === 1 && opacities.filter((opacity) => opacity < 0.5).length === opacities.length - 1;
+  }, null, { timeout: 5_000 }).catch(() => {});
+  // La opacidad la pone la app como atributo en cada sector; el estilo computado
+  // llegó vacío en una corrida (NaN → null) con el sector ya pintado.
+  const donutOpacities = await donutFigure.locator(".donut-sector").evaluateAll((sectors) => sectors.map((sector) => Number.parseFloat(sector.getAttribute("opacity") ?? getComputedStyle(sector).opacity)));
+  const donutButtonCount = await donutLegend.locator("button").count();
+  record("donut-legend-inspection", donutButtonCount > 1
+    && await donutLegend.locator('button[aria-pressed="true"]').count() === 1
+    && await firstSlice.evaluate((node) => node === document.activeElement && Boolean(node.getAttribute("aria-label")?.startsWith("Quitar destaque de ")))
+    && donutOpacities.filter((opacity) => opacity > 0.9).length === 1
+    && donutOpacities.filter((opacity) => opacity < 0.5).length === donutButtonCount - 1
+    && await donutFigure.locator(".sr-only table tbody tr").count() === donutButtonCount,
+    { donutButtonCount, donutOpacities, label: await firstSlice.getAttribute("aria-label") });
+  await page.keyboard.press("Space");
+  await page.waitForFunction(() => !document.querySelector('.donut-legend-button[aria-pressed="true"]'));
+}
 
 const keyPairs = await page.evaluate(() => {
   const root = getComputedStyle(document.documentElement);
@@ -793,7 +809,7 @@ record("desktop-compact-height-shell", mobileMetrics.scrollWidth <= mobileMetric
   && mobileMetrics.desktopAddVisible && mobileMetrics.movementsNavVisible && mobileMetrics.mainVisible, mobileMetrics);
 await mobilePage.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
 await mobilePage.evaluate(() => { window.location.hash = "deudas"; });
-await mobilePage.waitForFunction(() => document.querySelector(".page-intro h1")?.textContent === "Tarjetas");
+await mobilePage.waitForFunction(() => document.querySelector(".page-intro h1")?.textContent === "Deudas");
 await mobilePage.waitForTimeout(50);
 const mobileRouteOrigin = await mobilePage.evaluate(() => ({
   scrollY: window.scrollY,
@@ -830,15 +846,26 @@ await mobilePage.waitForFunction(() => !document.querySelector(".emoji-pop") && 
 record("emoji-picker-selection-return", await emojiTrigger.evaluate((node) => node === document.activeElement), "Keyboard selection closes the picker and returns focus to its trigger.");
 await mobilePage.goto(`${baseUrl}/#inicio/tarjetas`, { waitUntil: "networkidle" });
 await mobilePage.locator(".add-command:visible").first().click();
+// La hora vive bajo «Más detalles» desde el registro rápido (2026-12-12).
+await mobilePage.getByRole("dialog").getByRole("button", { name: /^Más detalles/ }).click();
+/* Desde 2026-10-03 la hora va de 1 a 12 con a. m./p. m. aparte (Gonzalo elegía
+   «04» para las 4 de la tarde), y un gasto nuevo de hoy trae la hora de ahora
+   propuesta: se quita primero, y se elige 9 a. m. a mano. */
 const hourTrigger = mobilePage.getByRole("combobox", { name: "Hora del movimiento · horas" });
 const minuteTrigger = mobilePage.getByRole("combobox", { name: "Hora del movimiento · minutos" });
+const periodTrigger = mobilePage.getByRole("combobox", { name: "Hora del movimiento · a. m. o p. m." });
+const proposedTime = mobilePage.locator(".timefield .timefield-clear:not([disabled])");
+const timeWasProposed = await proposedTime.count() === 1;
+if (timeWasProposed) await proposedTime.click();
 await hourTrigger.click();
-await mobilePage.getByRole("option", { name: "09", exact: true }).click();
-const clearTime = mobilePage.getByRole("button", { name: "Quitar hora 09:00" });
-record("time-picker-autocomplete", await hourTrigger.filter({ hasText: "09" }).count() === 1 && await minuteTrigger.filter({ hasText: "00" }).count() === 1 && await clearTime.count() === 1, "Selecting one part completes a valid HH:MM value and reveals a named clear action.");
+await mobilePage.getByRole("option", { name: "9", exact: true }).click();
+await periodTrigger.click();
+await mobilePage.getByRole("option", { name: "a. m.", exact: true }).click();
+const clearTime = mobilePage.getByRole("button", { name: "Quitar hora 9:00 a. m." });
+record("time-picker-autocomplete", timeWasProposed && await hourTrigger.filter({ hasText: "9" }).count() === 1 && await minuteTrigger.filter({ hasText: "00" }).count() === 1 && await clearTime.count() === 1, "A new movement proposes the current time; picking 9 a. m. completes 09:00 and names the clear action in 12-hour form.");
 await clearTime.click();
 await mobilePage.waitForFunction(() => document.activeElement?.getAttribute("aria-label") === "Hora del movimiento · horas");
-record("time-picker-clear-return", await hourTrigger.evaluate((node) => node === document.activeElement) && await mobilePage.locator(".timefield .select-placeholder").count() === 2 && await mobilePage.locator('.timefield[role="group"][aria-label="Hora del movimiento"]').count() === 1, "Clearing optional time resets both parts and returns focus to hours.");
+record("time-picker-clear-return", await hourTrigger.evaluate((node) => node === document.activeElement) && await mobilePage.locator(".timefield .select-placeholder").count() === 3 && await mobilePage.locator('.timefield[role="group"][aria-label="Hora del movimiento"]').count() === 1, "Clearing optional time resets hour, minutes and period, and returns focus to hours.");
 const expenseTypeRadio = mobilePage.getByRole("radio", { name: "Gasto" });
 await expenseTypeRadio.focus();
 await mobilePage.keyboard.press("ArrowLeft");

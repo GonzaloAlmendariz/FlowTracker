@@ -96,6 +96,13 @@ class AccountController {
     await this.syncNow();
   }
 
+  /** Vista previa (lib/preview.ts): dentro, sin sesión de verdad y sin
+   *  hablar nunca con el servidor. Sin `this.session`, nada programa subidas. */
+  vistaPrevia(): void {
+    this.session = undefined;
+    this.emit({ phase: "ready", email: "Vista previa", message: undefined });
+  }
+
   /** Crea la cuenta. No entra: el correo trae un código que hay que
    *  escribir (ver `verify`). `devCode` sólo llega del relay de pruebas. */
   async register(email: string, password: string, remember = true): Promise<{ email: string; devCode?: string }> {

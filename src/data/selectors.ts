@@ -580,6 +580,60 @@ export const nextDueDate = (doc: ProfileDocument, cardId: string, today = todayI
   return compareISO(thisMonth, today) >= 0 ? thisMonth : dayInMonthOf(addMonths(today, 1), card.dueDay);
 };
 
+/** El estado YA CERRADO cuya fecha de pago pasó sin pagarse (D11, 2026-10-03).
+ *
+ *  Se debe hoy. Hasta ahora sólo la proyección lo sabía: Inicio lo pasaba al
+ *  mes siguiente como si nada, Tarjetas lo borraba de «A pagar hasta…» y los
+ *  avisos lo saltaban. Gonzalo tenía la Visa Oro y la Mastercard vencidas el
+ *  1 oct. y ninguna pantalla lo decía. Una sola vara para todas. */
+export const overdueStatement = (doc: ProfileDocument, cardId: string, today = todayISO(), currency?: string): { dueOn: string; amountMinor: Minor } | null => {
+  const card = cardById(doc, cardId);
+  if (!card) return null;
+  const lane = currency ?? card.currency;
+  /* El último estado cuya fecha de pago YA PASÓ. No siempre es el último
+     cerrado: cerrado y por pagar, el que manda es el anterior (hueco 3,
+     2026-10-03). Mirar sólo el último cerrado hacía que, al cerrar el
+     siguiente, lo impago se fundiera con «Pago de este mes» y dejara de
+     leerse vencido. */
+  let close = lastStatementClose(today, card.closingDay);
+  let dueOn = dueDateForClose(close, card.dueDay);
+  for (let guard = 0; compareISO(dueOn, today) >= 0 && guard < 3; guard += 1) {
+    close = lastStatementClose(addDays(close, -1), card.closingDay);
+    dueOn = dueDateForClose(close, card.dueDay);
+  }
+  if (compareISO(dueOn, today) >= 0) return null;
+  // Lo cobrado hasta ese cierre, menos TODO lo pagado hasta hoy: los pagos van primero a lo más viejo.
+  let billed = compareISO(statementCloseOf(card.openingAsOf, card.closingDay), close) <= 0 ? cardOpeningDebtForCurrency(card, lane) : 0;
+  for (const charge of cardCharges(doc, cardId, lane)) {
+    if (compareISO(charge.billedOn, close) <= 0) billed += charge.amountMinor;
+  }
+  let paid = 0;
+  for (const m of liveMovements(doc)) {
+    if (m.kind === "transfer" && legIs(m.to, "card", cardId, doc) && ledgerCurrency(doc, m.to) === lane && compareISO(m.date, today) <= 0) {
+      paid += m.amountToMinor ?? m.amountMinor;
+    }
+  }
+  const amountMinor = Math.max(0, Math.min(billed - paid, cardDebt(doc, cardId, undefined, lane)));
+  return amountMinor > 0 ? { dueOn, amountMinor } : null;
+};
+
+/** La cuenta que «Pagar tarjeta» propone (2026-10-03). No supone: lee.
+ *
+ *  Primero, la cuenta del último pago registrado a ESA tarjeta. Si nunca se
+ *  pagó, la cuenta donde llega el ingreso fijo (de ahí paga Gonzalo todas sus
+ *  tarjetas). Si tampoco, ninguna, y la pantalla toma la primera como antes.
+ *  Sólo entre las cuentas vivas de esa moneda: proponer una ajena o archivada
+ *  sería peor que no proponer. */
+export const suggestedPaymentAccount = (doc: ProfileDocument, cardId: string, currency: string): string | undefined => {
+  const usable = new Set(doc.accounts.filter((a) => a.deletedAt == null && !a.archived && a.currency === currency && a.liquidity !== "caja").map((a) => a.id));
+  const last = doc.movements
+    .filter((m) => m.deletedAt == null && m.kind === "transfer" && m.to.kind === "card" && m.to.id === cardId && !m.from.profileId && usable.has(m.from.id))
+    .sort((a, b) => `${b.date}${b.createdAt}`.localeCompare(`${a.date}${a.createdAt}`))[0];
+  if (last?.kind === "transfer") return last.from.id;
+  const salary = doc.recurringRules.find((r) => r.deletedAt == null && r.type === "income" && r.accountId && usable.has(r.accountId));
+  return salary?.accountId;
+};
+
 // A card's own ledger: its charges (credit expenses from Gastos, tagged to the
 // current or next statement) and its payments/advances (transfers to the card from
 // Cuentas). This is what makes the Crédito section visibly talk to Gastos + Cuentas.
@@ -2311,6 +2365,22 @@ export const simulatePayoff = (balanceMinor: Minor, monthlyRate: number, minimum
   return { months: PAYOFF_MONTH_CAP, totalInterestMinor: totalInterest, totalPaidMinor: totalPaid, amortizes: false };
 };
 
+/* What a single card payment costs next month (plan 2027, fase 6). A Peruvian card
+ * charges no interest when the closed statement is paid in full; whatever part of it
+ * stays unpaid revolves at the card's monthly rate. Approximate on purpose: it ignores
+ * daily accrual, fees and insurance, and the UI says «aproximado». */
+export interface PaymentCost {
+  /** Part of the closed statement that stays unpaid. */
+  unpaidMinor: Minor;
+  /** Interest that unpaid part would accrue in one month; undefined without a TEA. */
+  interestMinor?: Minor;
+}
+export const paymentCost = (statementMinor: Minor, payMinor: Minor, annualRatePercent?: number): PaymentCost => {
+  const unpaidMinor = Math.max(0, statementMinor - Math.max(0, payMinor));
+  if (annualRatePercent == null || annualRatePercent <= 0) return { unpaidMinor };
+  return { unpaidMinor, interestMinor: Math.round(unpaidMinor * monthlyRateFromAnnual(annualRatePercent)) };
+};
+
 // What carrying this card costs, per currency lane. Every field that depends on a rate
 // the user has not entered stays undefined — the reading degrades to "no consta",
 // never to a guessed rate.
@@ -2806,6 +2876,120 @@ export const monthlyIncomeStructure = (
     else habitualMinor += movement.amountMinor;
   }
   return { month, habitualMinor, extraordinaryMinor, totalMinor: habitualMinor + extraordinaryMinor };
+});
+
+/** ¿Esta pierna es parte de un gasto de la casa que alguien adelantó?
+ *  En el libro personal: la salida con débito hacia la caja (`forHousehold`)
+ *  o el consumo con tarjeta (`advanceFor`). En el de la casa: el gasto contra
+ *  la caja con `paidBy` y `linkId`. El abono a la cuenta común no lo es. */
+export const isHouseAdvanceLeg = (doc: ProfileDocument, m: Movement): boolean => {
+  if (m.deletedAt != null || !m.linkId) return false;
+  if (m.kind === "transfer") return Boolean(m.forHousehold);
+  if (m.kind !== "expense") return false;
+  if (m.advanceFor) return true;
+  return Boolean(m.paidBy && m.accountId && doc.accounts.some((a) => a.id === m.accountId && a.liquidity === "caja"));
+};
+
+/** El día del último movimiento que tocó la cuenta, o su saldo inicial si
+ *  nunca se movió. Con él, Cuentas dice «sin movimientos desde el 10 set.»
+ *  (estudio, 2026-10-03: Efectivo marcó S/ 500 veintitrés días sin que nada
+ *  lo dijera; era real, pero sólo él podía saberlo). Sólo la fecha. */
+export const lastAccountActivity = (doc: ProfileDocument, accountId: string): string | undefined => {
+  const account = doc.accounts.find((a) => a.id === accountId);
+  if (!account) return undefined;
+  let last: string | undefined;
+  for (const m of doc.movements) {
+    if (m.deletedAt != null) continue;
+    const touches = m.kind === "transfer"
+      ? (m.from.kind === "account" && m.from.id === accountId && !m.from.profileId) || (m.to.kind === "account" && m.to.id === accountId && !m.to.profileId)
+      : m.kind === "income" ? m.accountId === accountId : m.paymentMethod !== "credit" && m.accountId === accountId;
+    if (touches && (last == null || compareISO(m.date, last) > 0)) last = m.date;
+  }
+  return last ?? account.openingAsOf;
+};
+
+export interface RepeatedExpense { label: string; count: number; totalMinor: Minor; medianMinor: Minor; categoryId: string }
+
+/* Lo que más se repite: los gastos variables por nombre en un rango (estudio,
+ * 2026-10-03: 9 taxis fueron el 48 % de su gasto propio y los pasajes de S/ 1,
+ * la mayoría de las filas). Mismo criterio que los atajos de «Simular un
+ * gasto», que ahora lo usan: sin fijos, sin adelantos a la casa, sin
+ * devoluciones y sólo con nombre. Ordenado por veces y, a igual veces, por el
+ * monto típico. Sólo mide. */
+export const repeatedExpenses = (doc: ProfileDocument, fromDate: string, toDate: string, currency?: string): RepeatedExpense[] => {
+  const byName = new Map<string, { label: string; amounts: Minor[]; categoryId: string; last: string }>();
+  for (const m of doc.movements) {
+    if (m.deletedAt != null || m.kind !== "expense" || m.refundOf || m.advanceFor || m.behavior === "fixed") continue;
+    if (compareISO(m.date, fromDate) < 0 || compareISO(m.date, toDate) > 0 || !m.note?.trim()) continue;
+    if (currency && movementCurrency(doc, m) !== currency) continue;
+    const key = m.note.trim().toLocaleLowerCase("es-PE");
+    const entry = byName.get(key) ?? { label: m.note.trim(), amounts: [], categoryId: m.categoryId, last: m.date };
+    entry.amounts.push(m.amountMinor);
+    if (compareISO(m.date, entry.last) >= 0) { entry.last = m.date; entry.categoryId = m.categoryId; }
+    byName.set(key, entry);
+  }
+  const median = (values: Minor[]) => [...values].sort((a, b) => a - b)[Math.floor((values.length - 1) / 2)];
+  return [...byName.values()]
+    .map((entry) => ({ label: entry.label, count: entry.amounts.length, totalMinor: entry.amounts.reduce((a, b) => a + b, 0), medianMinor: median(entry.amounts), categoryId: entry.categoryId }))
+    .sort((a, b) => b.count - a.count || b.medianMinor - a.medianMinor);
+};
+
+export interface WeeklyCategoryPoint { weekIndex: number; startDate: string; endDate: string; byCategory: Record<string, { count: number; totalMinor: Minor }> }
+
+/** Por semana del rango (de 7 en 7 días desde su inicio; la última se queda con
+ *  el resto), cuántos gastos y cuánto en cada una de `categoryIds`. */
+export const weeklyCategorySpend = (doc: ProfileDocument, range: { startDate: string; endDate: string }, categoryIds: string[], currency?: string): WeeklyCategoryPoint[] => {
+  const wanted = new Set(categoryIds);
+  const weeks: WeeklyCategoryPoint[] = [];
+  for (let start = range.startDate, index = 0; compareISO(start, range.endDate) <= 0; start = addDays(start, 7), index += 1) {
+    const last = compareISO(addDays(start, 13), range.endDate) > 0;
+    const end = last ? range.endDate : addDays(start, 6);
+    weeks.push({ weekIndex: index, startDate: start, endDate: end, byCategory: Object.fromEntries(categoryIds.map((id) => [id, { count: 0, totalMinor: 0 }])) });
+    if (last) break;
+  }
+  for (const m of doc.movements) {
+    if (m.deletedAt != null || m.kind !== "expense" || m.refundOf || !wanted.has(m.categoryId)) continue;
+    if (currency && movementCurrency(doc, m) !== currency) continue;
+    const week = weeks.find((w) => compareISO(m.date, w.startDate) >= 0 && compareISO(m.date, w.endDate) <= 0);
+    if (!week) continue;
+    week.byCategory[m.categoryId]!.count += 1;
+    week.byCategory[m.categoryId]!.totalMinor += m.amountMinor;
+  }
+  return weeks;
+};
+
+export interface IncomeFixedVariablePoint {
+  month: string;
+  fixedMinor: Minor;
+  variableMinor: Minor;
+  /** Lo variable, por fuente y de mayor a menor. */
+  variableBySource: { sourceId: string; amountMinor: Minor }[];
+}
+
+/* Lo fijo y lo variable de los ingresos (estudio, 2026-10-03): el sueldo y
+ * las clases de inglés, que fueron el 22 % del ciclo y no aparecían en
+ * ninguna lectura. «Fijo» es sólo lo que llegó confirmando un ingreso fijo
+ * declarado (`recurringRuleId`); todo lo demás es variable. Mide lo que ya
+ * entró: no proyecta clases que no llegaron, ni supone que una fuente sea
+ * estable. */
+export const monthlyIncomeFixedVariable = (
+  doc: ProfileDocument,
+  anchorMonth: string,
+  months = 12,
+  currency = "PEN"
+): IncomeFixedVariablePoint[] => Array.from({ length: months }, (_, index) => {
+  const month = monthKeyOf(addMonths(`${anchorMonth}-01`, index - months + 1));
+  let fixedMinor = 0;
+  let variableMinor = 0;
+  const bySource = new Map<string, Minor>();
+  for (const movement of movementsForMonth(doc, month)) {
+    if (movement.kind !== "income" || movementCurrency(doc, movement) !== currency) continue;
+    if (movement.recurringRuleId) { fixedMinor += movement.amountMinor; continue; }
+    variableMinor += movement.amountMinor;
+    bySource.set(movement.sourceId, (bySource.get(movement.sourceId) ?? 0) + movement.amountMinor);
+  }
+  const variableBySource = [...bySource].map(([sourceId, amountMinor]) => ({ sourceId, amountMinor })).sort((a, b) => b.amountMinor - a.amountMinor);
+  return { month, fixedMinor, variableMinor, variableBySource };
 });
 
 // Deviation from the person's own completed, observed months in the visible
@@ -3838,13 +4022,15 @@ export const knownCashForecast = (
     /* El estado ya cerrado cuyo vencimiento PASÓ sin pagarse se debe hoy: es
        atrasado, igual que un fijo atrasado. Antes viajaba al próximo
        vencimiento y la proyección lo daba por pagable el mes siguiente (D11). */
-    const closedDue = dueDateForClose(lastStatementClose(fromDate, card.closingDay), card.dueDay);
-    if (closedMinor > 0 && compareISO(closedDue, fromDate) < 0) {
-      events.push({ id: `card:${card.id}:${fromDate}:${currency}:atrasado`, date: fromDate, dueOn: closedDue, overdue: true, label: `Pago ${card.name} (vencido)`, amountMinor: closedMinor, kind: "cardDue" });
-      push(openDue, openMinor, true);
-    } else if (openDue === firstDue) push(firstDue, closedMinor + openMinor, closedMinor === 0);
+    const vencido = overdueStatement(doc, card.id, fromDate, currency);
+    if (vencido) {
+      events.push({ id: `card:${card.id}:${fromDate}:${currency}:atrasado`, date: fromDate, dueOn: vencido.dueOn, overdue: true, label: `Pago ${card.name} (vencido)`, amountMinor: vencido.amountMinor, kind: "cardDue" });
+    }
+    // Lo cerrado que todavía no vence: el estado cerrado menos lo que ya está vencido.
+    const closedRest = Math.max(0, closedMinor - (vencido?.amountMinor ?? 0));
+    if (openDue === firstDue) push(firstDue, closedRest + openMinor, closedRest === 0);
     else {
-      push(firstDue, closedMinor, false);
+      push(firstDue, closedRest, false);
       push(openDue, openMinor, true);
     }
   }
