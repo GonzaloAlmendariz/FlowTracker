@@ -1,0 +1,141 @@
+/* Conciliar con el banco (plan 2027, fase 6).
+ *
+ * Lee el CSV que bajas de la banca por internet (BCP, Interbank u otro) y lo
+ * cruza con los movimientos que registraste: qué coincide, qué está en el
+ * banco y no en la app, y qué anotaste que el banco no muestra. No escribe
+ * nada en el libro: es una lectura, y el archivo no sale del aparato.
+ *
+ * Los bancos cambian sus columnas sin aviso, así que no se fija un formato por
+ * banco: se reconoce la cabecera por sus nombres habituales en español
+ * (Fecha / Fecha de operación, Descripción / Concepto / Detalle, Monto /
+ * Importe, o Cargo y Abono por separado). */
+import type { Minor } from "./money";
+
+export interface BankRow {
+  date: string; // ISO
+  description: string;
+  /** Positivo = cargo (consumo o salida); negativo = abono (pago o devolución). */
+  amountMinor: Minor;
+}
+
+export interface ParsedBankCsv {
+  rows: BankRow[];
+  skipped: number;
+  /** Por qué no se pudo leer, si no se pudo. */
+  error?: string;
+}
+
+const norm = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();
+
+const splitLine = (line: string, sep: string): string[] => {
+  const out: string[] = [];
+  let cur = "";
+  let quoted = false;
+  for (let i = 0; i < line.length; i++) {
+    const c = line[i];
+    if (c === '"') { if (quoted && line[i + 1] === '"') { cur += '"'; i++; } else quoted = !quoted; }
+    else if (c === sep && !quoted) { out.push(cur); cur = ""; }
+    else cur += c;
+  }
+  out.push(cur);
+  return out.map((v) => v.trim());
+};
+
+export const parseBankDate = (raw: string): string | null => {
+  const s = raw.trim();
+  let m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s);
+  if (m) return `${m[1]}-${m[2]}-${m[3]}`;
+  m = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2,4})$/.exec(s);
+  if (m) {
+    const year = m[3].length === 2 ? `20${m[3]}` : m[3];
+    return `${year}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}`;
+  }
+  return null;
+};
+
+/** «S/ 1,234.50», «-45.90», «(45.90)», «1.234,50» → céntimos. */
+export const parseBankAmount = (raw: string): Minor | null => {
+  let s = raw.replace(/S\/|US\$|\$|PEN|USD|\s/gi, "");
+  if (!s) return null;
+  let negative = false;
+  if (/^\(.*\)$/.test(s)) { negative = true; s = s.slice(1, -1); }
+  if (s.startsWith("-")) { negative = !negative; s = s.slice(1); }
+  if (s.endsWith("-")) { negative = !negative; s = s.slice(0, -1); }
+  const lastComma = s.lastIndexOf(",");
+  const lastDot = s.lastIndexOf(".");
+  if (lastComma > lastDot) s = s.replace(/\./g, "").replace(",", ".");
+  else s = s.replace(/,/g, "");
+  if (!/^\d+(\.\d+)?$/.test(s)) return null;
+  const minor = Math.round(Number(s) * 100);
+  return negative ? -minor : minor;
+};
+
+const pick = (headers: string[], names: string[]) => headers.findIndex((h) => names.some((n) => h === n || h.startsWith(n)));
+
+export const parseBankCsv = (text: string): ParsedBankCsv => {
+  const lines = text.replace(/^﻿/, "").split(/\r?\n/).filter((l) => l.trim() !== "");
+  const sample = lines.slice(0, 15).join("\n");
+  const sep = [";", "\t", ","].map((c) => [c, sample.split(c).length] as const).sort((a, b) => b[1] - a[1])[0][0];
+  // La cabecera puede no ser la primera línea: los bancos ponen antes el nombre y el período.
+  let headerAt = -1;
+  let cols = { date: -1, desc: -1, amount: -1, charge: -1, credit: -1 };
+  for (let i = 0; i < Math.min(lines.length, 25); i++) {
+    const h = splitLine(lines[i], sep).map(norm);
+    const date = pick(h, ["fecha de operacion", "fecha operacion", "fecha de consumo", "fecha"]);
+    const desc = pick(h, ["descripcion", "concepto", "detalle", "establecimiento", "comercio", "glosa"]);
+    const amount = pick(h, ["monto", "importe", "valor"]);
+    const charge = pick(h, ["cargo", "debito", "consumo"]);
+    const credit = pick(h, ["abono", "credito", "pago"]);
+    if (date >= 0 && desc >= 0 && (amount >= 0 || charge >= 0)) { headerAt = i; cols = { date, desc, amount, charge, credit }; break; }
+  }
+  if (headerAt < 0) return { rows: [], skipped: 0, error: "No encontré una cabecera con fecha, descripción y monto." };
+  const rows: BankRow[] = [];
+  let skipped = 0;
+  for (const line of lines.slice(headerAt + 1)) {
+    const v = splitLine(line, sep);
+    const date = parseBankDate(v[cols.date] ?? "");
+    let amount: Minor | null = null;
+    if (cols.amount >= 0) amount = parseBankAmount(v[cols.amount] ?? "");
+    else {
+      const charge = parseBankAmount(v[cols.charge] ?? "") ?? 0;
+      const credit = cols.credit >= 0 ? parseBankAmount(v[cols.credit] ?? "") ?? 0 : 0;
+      amount = charge !== 0 || credit !== 0 ? Math.abs(charge) - Math.abs(credit) : null;
+    }
+    const description = (v[cols.desc] ?? "").trim();
+    if (!date || amount == null || amount === 0) { skipped++; continue; }
+    rows.push({ date, description, amountMinor: amount });
+  }
+  return { rows, skipped };
+};
+
+export interface LedgerLine { id: string; date: string; description: string; amountMinor: Minor }
+
+export interface Reconciliation {
+  matched: { bank: BankRow; ledger: LedgerLine }[];
+  onlyInBank: BankRow[];
+  onlyInApp: LedgerLine[];
+}
+
+const dayDiff = (a: string, b: string) => Math.abs((Date.parse(`${a}T12:00:00Z`) - Date.parse(`${b}T12:00:00Z`)) / 86400000);
+
+/* Cruce uno a uno: mismo monto (al céntimo) y fechas a no más de `toleranceDays`
+ * (el banco fecha al procesar, tú al comprar). Gana el par más cercano en fecha. */
+export const reconcile = (bank: BankRow[], ledger: LedgerLine[], toleranceDays = 3): Reconciliation => {
+  const free = new Set(ledger.map((l) => l.id));
+  const matched: Reconciliation["matched"] = [];
+  const onlyInBank: BankRow[] = [];
+  for (const row of [...bank].sort((a, b) => a.date.localeCompare(b.date))) {
+    const candidates = ledger
+      .filter((l) => free.has(l.id) && l.amountMinor === row.amountMinor && dayDiff(l.date, row.date) <= toleranceDays)
+      .sort((a, b) => dayDiff(a.date, row.date) - dayDiff(b.date, row.date));
+    const hit = candidates[0];
+    if (hit) { free.delete(hit.id); matched.push({ bank: row, ledger: hit }); }
+    else onlyInBank.push(row);
+  }
+  // Sólo lo que cae dentro del período que cubre el archivo cuenta como «falta en el banco».
+  const dates = bank.map((r) => r.date).sort();
+  const from = dates[0];
+  const to = dates[dates.length - 1];
+  const onlyInApp = ledger.filter((l) => free.has(l.id) && from != null && l.date >= from && l.date <= to);
+  return { matched, onlyInBank, onlyInApp };
+};

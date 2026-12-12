@@ -555,3 +555,14 @@ html { background-color: var(--color-surface-canvas); }
 :root .home-scope > .select-button.is-quiet svg { color: var(--color-ink-subtle); }
 @media (hover: hover) { :root .home-scope > .select-button.is-quiet:hover { background: var(--color-surface-sunken); } }
 :root .home-scope > .select-button.is-quiet:focus-visible { outline: 2px solid var(--color-focus, #2B2B28); outline-offset: 2px; }
+
+/* Fase 6: conciliar con el CSV del banco. */
+.card-reconcile, .card-reconcile-result { display: grid; gap: var(--space-3); }
+.card-reconcile input[type="file"] { font: inherit; font-size: 13px; }
+.card-reconcile-summary { margin: 0; font-size: 15px; }
+.card-reconcile-result h3 { margin: 0 0 4px; font-size: 15px; font-weight: 590; }
+.card-reconcile-result ul { list-style: none; margin: 0; padding: 0; display: grid; }
+.card-reconcile-result li { display: grid; grid-template-columns: 56px minmax(0, 1fr) auto; gap: var(--space-2); padding: 7px 0; border-bottom: 0.5px solid var(--color-line); font-size: 13px; font-variant-numeric: tabular-nums; }
+.card-reconcile-result li span:first-child { color: var(--color-ink-subtle); }
+.card-reconcile-result li span:nth-child(2) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.card-reconcile-result li b { font-weight: 510; }
