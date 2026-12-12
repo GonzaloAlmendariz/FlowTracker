@@ -5,6 +5,7 @@ import { RailGlide } from "./RailGlide";
 import { SegmentGlide } from "./SegmentGlide";
 
 const GlassAuto = lazy(() => import("./GlassAuto").then((m) => ({ default: m.GlassAuto })));
+const GlassLensAuto = lazy(() => import("./GlassLensAuto").then((m) => ({ default: m.GlassLensAuto })));
 
 export function GlassAutoSlot() {
   const material = useMaterial();
@@ -13,7 +14,7 @@ export function GlassAutoSlot() {
     <>
       <RailGlide />
       <SegmentGlide />
-      {material === "motor" && <Suspense fallback={null}><GlassAuto /></Suspense>}
+      {material === "motor" && <Suspense fallback={null}><GlassAuto /><GlassLensAuto /></Suspense>}
     </>
   );
 }

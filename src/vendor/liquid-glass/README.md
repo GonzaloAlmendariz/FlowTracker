@@ -1,8 +1,13 @@
 # liquid-glass (vendorizado)
 
 Motor de vidrio de [bilalgursen/liquid-glass](https://github.com/bilalgursen/liquid-glass),
-licencia MIT (ver `LICENSE`), copiado tal cual del commit `4fe6b2c` (2026-12-11):
-`engine.ts`, `dom-snapshot.ts` y `glass-layer.tsx`. Sólo dependen de React.
+licencia MIT (ver `LICENSE`), copiado tal cual del commit `4fe6b2c` (2026-12-11). Desde el 2026-12-12 está
+la carpeta ENTERA de `src/components/liquid-glass/` (Gonzalo aprobó los pasos
+1, 2 y 3 del informe «Liquid glass a fondo»): `glass-lens.tsx` (el lente que
+viaja entre pestañas), `glass-popup.tsx`, los controles y los componentes que
+piden UI SDK (`@ui-sdk/core` y `@ui-sdk/react` 0.1.0-beta.13, versión exacta) y
+Tailwind 4. Sus clases de Tailwind salen de `kit.css`: sin preflight, en capas
+y leyendo sólo esta carpeta, así que el CSS de la app siempre gana.
 
 Sólo lo usa el material «motor» del laboratorio de vidrio (`#lab/vidrio`,
 `src/components/GlassSlot.tsx`), con import diferido: con «actual» o «vidrio»

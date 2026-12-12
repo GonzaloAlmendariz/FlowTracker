@@ -1,5 +1,6 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
+import tailwindcss from "@tailwindcss/vite";
 import identityManifest from "./identity.json";
 import securityHeaders from "./worker/security-headers.json";
 
@@ -61,6 +62,7 @@ const apiProxy = process.env.FLOWTRACKER_API_PROXY === "1"
 export default defineConfig({
   plugins: [
     react(),
+    tailwindcss(),
     {
       name: "flowtracker-exact-sync-csp",
       transformIndexHtml(html) {
