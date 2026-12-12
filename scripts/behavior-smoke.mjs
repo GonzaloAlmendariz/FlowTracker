@@ -2022,7 +2022,7 @@ try {
     // Revamp: Inicio abre en Resumen y las tarjetas viven en Deudas.
     ["overview", "inicio/resumen", "Tu ciclo mensual"],
     ["inicio", "inicio/resumen", "Tu ciclo mensual"],
-    ["tarjetas", "deudas/tarjetas", "Tarjetas"]
+    ["tarjetas", "deudas/tarjetas", "Deudas"]
   ]) {
     await page.goto(`${baseUrl}/#${alias}`, { waitUntil: "networkidle" });
     await page.waitForURL(new RegExp(`#${canonical.replace("/", "\\/")}$`));

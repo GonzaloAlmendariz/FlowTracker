@@ -103,7 +103,7 @@ export function PlanCycle({ doc, monthKey, view, onManageFixed }: { doc: Profile
                     {amount > 0
                       ? left >= amount
                         // Sin gasto neto (o con reembolsos que lo superan): mostrar «quedan S/ 3,502.50 de 3,500» confundía.
-                        ? <><strong>{m(amount)}</strong><small>sin gastos aún</small></>
+                        ? <><strong>{m(amount)}</strong><small>quedan de {Math.round(amount / 100).toLocaleString("es-PE")} · sin gastos aún</small></>
                         : <><strong className={left < 0 ? "is-over" : undefined}>{m(Math.abs(left))}</strong><small>{left < 0 ? "pasado de" : "quedan de"} {Math.round(amount / 100).toLocaleString("es-PE")}</small></>
                       : <><strong className="is-empty">Sin asignar</strong><small>{group.previousMinor > 0 ? `ciclo pasado ${m(group.previousMinor)}` : "\u00a0"}</small></>}
                   </span>

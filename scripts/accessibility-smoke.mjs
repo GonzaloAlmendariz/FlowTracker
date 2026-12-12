@@ -801,7 +801,7 @@ record("desktop-compact-height-shell", mobileMetrics.scrollWidth <= mobileMetric
   && mobileMetrics.desktopAddVisible && mobileMetrics.movementsNavVisible && mobileMetrics.mainVisible, mobileMetrics);
 await mobilePage.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
 await mobilePage.evaluate(() => { window.location.hash = "deudas"; });
-await mobilePage.waitForFunction(() => document.querySelector(".page-intro h1")?.textContent === "Tarjetas");
+await mobilePage.waitForFunction(() => document.querySelector(".page-intro h1")?.textContent === "Deudas");
 await mobilePage.waitForTimeout(50);
 const mobileRouteOrigin = await mobilePage.evaluate(() => ({
   scrollY: window.scrollY,
