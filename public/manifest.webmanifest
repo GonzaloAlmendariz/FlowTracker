@@ -16,6 +16,18 @@
   "theme_color": "#F3EBD7",
   "shortcuts": [
     {
+      "name": "Registrar gasto",
+      "short_name": "Gasto",
+      "url": "/#registrar",
+      "icons": [
+        {
+          "src": "/icons/ft-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
       "name": "Registrar movimiento",
       "short_name": "Registrar",
       "url": "/#captura",
