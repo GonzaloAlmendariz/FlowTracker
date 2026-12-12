@@ -139,8 +139,10 @@ y al pasar el puntero solo aclara su tono. El vidrio queda para lo que flota:
 el riel de escritorio, la barra del teléfono, el botón "+", los menús, las
 hojas, los diálogos y los avisos (Gonzalo, 12 de diciembre de 2026: "El vidrio
 solo donde valga la pena"). El "+" es el único botón con sombra, porque flota
-sobre la lista. El material "motor" del laboratorio sigue usando su motor de
-vidrio en los botones; es opcional y no se tocó.
+sobre la lista. Los paneles también llevan vidrio aunque no floten: es una
+excepción que Gonzalo decidió mantener el 12 de diciembre de 2026. El material
+"motor" del laboratorio sigue usando su motor de vidrio en los botones; es
+opcional y no se tocó.
 
 **Revisiones que corren sin abrir la app.**
 
