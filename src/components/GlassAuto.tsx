@@ -23,11 +23,17 @@ import { GLASS_OPTICS, GLASS_OPTICS_ACCION } from "./GlassSlot";
 import "./glassTuning";
 import GlassLayer from "../vendor/liquid-glass/glass-layer";
 
+const NO_MOTOR = ".scope-chips > *, .movement-chips > *, .compact-subtabs *, .trend-range *, .house-seg *, .account-settings > .panel-actions > *";
+
 /** Lo que lleva motor: los controles cápsula. No lo que va dentro del riel ni lo deshabilitado. */
 export const GLASS_AUTO_SELECTOR = [
   ".button-primary", ".button-secondary", ".pill-button", ".icon-button", ".month-step", ".month-label",
   ".scope-chip", ".chip", ".select-button", ".house-chip", ".carousel-arrow", ".plan-step"
-].map((s) => `button${s}:not([data-glass-host]):not(:disabled)`).join(", ");
+]
+  /* Las opciones de un selector no llevan motor cada una: el selector entero
+     es un riel con una gota que viaja (SegmentGlide). Tampoco los botones que
+     en el teléfono son filas de una lista agrupada (Ajustes › Cuenta). */
+  .map((s) => `button${s}:not([data-glass-host]):not(:disabled):not(:is(${NO_MOTOR}))`).join(", ");
 
 /* El estirón de gel (arrastrar y que rebote) sólo en botones que están
    solos. En una fila de chips o en las flechas del mes el botón estirado
