@@ -77,6 +77,22 @@ const niceStep = (max: number) => {
   return [1, 2, 2.5, 5, 10].map((f) => f * pow).find((step) => step >= raw) ?? raw;
 };
 
+/** La escala vertical del ciclo: el paso sale del RANGO que se dibuja (del
+ *  saldo más bajo al más alto, con el cero dentro), no sólo del máximo. Con
+ *  todo el ciclo en negativo el máximo era 0 y el paso caía a S/ 1: más de mil
+ *  rayas y rótulos apilados a la izquierda (iPhone de la pareja, 2026-12-12). */
+export function cycleChartScale(values: number[]): { step: number; top: number; bottom: number; ticks: number[] } {
+  const high = Math.max(0, ...values);
+  const low = Math.min(0, ...values);
+  const step = niceStep(Math.max(high - low, 100) / 100) * 100;
+  // Todo en negativo: el techo es el cero. Todo en cero: un paso de aire.
+  const top = high > 0 ? Math.ceil(high / step) * step : low < 0 ? 0 : step;
+  const bottom = Math.floor(low / step) * step;
+  const ticks: number[] = [];
+  for (let value = bottom; value <= top + 1; value += step) ticks.push(value);
+  return { step, top, bottom, ticks };
+}
+
 /** El ciclo entero con ejes: escala a la izquierda, fechas abajo; lo ocurrido
  *  en verde fuerte y lo que viene en suave; cada fecha un punto de su color con
  *  su monto y su nombre; «Hoy» y el saldo final marcados. */
@@ -105,9 +121,7 @@ function CycleChart({ view }: { view: PersonalCycleView }) {
   const series = [...past, ...future];
   if (series.length === 0) return null;
   const values = series.map((point) => point.balanceMinor);
-  const step = niceStep(Math.max(...values, 1) / 100) * 100;
-  const top = Math.ceil(Math.max(...values, 1) / step) * step;
-  const bottom = Math.min(0, Math.floor(Math.min(...values) / step) * step);
+  const { top, bottom, ticks } = cycleChartScale(values);
   const y = (minor: number) => TOP + (H - TOP) * (1 - (minor - bottom) / (top - bottom || 1));
   let line = "";
   series.forEach((point, index) => {
@@ -119,8 +133,6 @@ function CycleChart({ view }: { view: PersonalCycleView }) {
   const area = `${line} V${H} H${x(series[0].date).toFixed(1)} Z`;
   const todayX = x(view.today);
   const levelAt = (date: string) => series.filter((point) => point.date <= date).at(-1)?.balanceMinor ?? series[0].balanceMinor;
-  const ticks: number[] = [];
-  for (let value = bottom; value <= top + 1; value += step) ticks.push(value);
   const kLabel = (value: number) => value === 0 ? "0" : Math.abs(value) >= 100000 ? `${(value / 100000).toLocaleString("es-PE", { maximumFractionDigits: 1 })}k` : `${Math.round(value / 100)}`;
   // Fechas: el inicio, cada semana y el fin.
   const dates: string[] = [];
