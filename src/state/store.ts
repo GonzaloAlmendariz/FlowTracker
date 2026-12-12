@@ -42,7 +42,7 @@ import { backfillDocument, bootstrap, freshProfileDocument } from "../data/migra
 import { LocalStorageAdapter, Repository, type StorageAdapter } from "../data/repository";
 import { validateAccountHolders, validateDocumentIntegrity, validateMovement, type MovementInput } from "../data/validate";
 import { availableReal, cardCurrencies, cardDebt, goalReserved, unrecordedGaps, householdCommonAccountId, isHouseAdvanceLeg, householdContributionCashEvents, householdPartOfLinked, loanBalance, normalizeForMatch, type KnownCashEvent } from "../data/selectors";
-import { addDays, financialMonthKeyOf, isValidISODate, todayISO } from "../data/dates";
+import { addDays, addMonths, financialMonthKeyOf, isValidISODate, todayISO } from "../data/dates";
 import type { Minor } from "../data/money";
 import { mergeDocuments } from "../sync/merge";
 import { invertirHacia } from "./undoInverse";
@@ -460,6 +460,20 @@ export class FlowStore {
       return this.commit({ ...doc, householdPlan: plan.map((line) => (line.id === target.lineId ? { ...line, split, updatedAt: t } : line)) });
     }
     return this.reject("No sé qué partida repartir.");
+  }
+
+  /* «Ya terminé de pagar la lavadora pero aquí sigue» (Gonzalo, 2026-12-12).
+     Unas cuotas de la casa dadas por pagadas: su última cuota pasa al ciclo
+     anterior a `cycle`, así que desde este ciclo ya no entran al plan ni al
+     abono. El gasto y su monto no cambian: lo adelantado sigue adelantado. */
+  finishHouseCuotas(movementId: string, cycle: string): boolean {
+    const doc = this.snapshot.document;
+    if (this.activeProfileKind() !== "shared") return this.reject("Las cuotas de la casa se cierran en la casa.", "blocked");
+    const movement = doc.movements.find((m) => m.id === movementId && m.deletedAt == null);
+    if (!movement || movement.kind !== "expense" || !movement.householdSpread) return this.reject("Esas cuotas ya no existen.");
+    const startCycle = addMonths(`${cycle}-01`, -movement.householdSpread.count).slice(0, 7);
+    const t = now();
+    return this.commit({ ...doc, movements: doc.movements.map((m) => (m.id === movementId ? { ...m, householdSpread: { ...movement.householdSpread!, startCycle }, updatedAt: t } as Movement : m)) });
   }
 
   removePlanLine(id: string): boolean {

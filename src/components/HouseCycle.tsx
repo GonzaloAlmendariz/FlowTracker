@@ -613,6 +613,12 @@ function PartidaEditor({ doc, partida, cycle, currency, members, onDone }: { doc
         <FieldError id={`${formId}-error`}>{error}</FieldError>
         <button className="button-primary" type="submit">Guardar</button>
       </form>
+      {isCuota && partida.line.movementId && (
+        <div className="house-cuota-finish">
+          <button type="button" className="button-secondary" onClick={() => { if (store.finishHouseCuotas(partida.line.movementId!, cycle)) onDone(); }}>Ya está pagada</button>
+          <small className="field-hint">Desde este ciclo deja de entrar al plan y al abono. Lo que ya se adelantó no cambia.</small>
+        </div>
+      )}
       {rule && (
         <button type="button" className="house-row is-link" onClick={() => setFull(true)}>
           <span className="house-glyph" aria-hidden="true"><KindIcon kind={partida.kind} /></span>

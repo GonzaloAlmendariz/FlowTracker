@@ -228,3 +228,4 @@ button.house-card:active { transform: scale(0.995); }
 .savings-room-fit.is-over small { color: var(--color-data-outflow); }
 .savings-room-empty { cursor: pointer; color: var(--color-ink-muted); }
 .savings-room-note { color: var(--color-ink-muted); font: var(--text-micro)/1.4 var(--font-body); }
+.house-cuota-finish { display: grid; gap: var(--space-1); justify-items: start; margin-top: var(--space-4); }

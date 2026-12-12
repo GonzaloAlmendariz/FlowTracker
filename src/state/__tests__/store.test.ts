@@ -2282,6 +2282,17 @@ describe("unas cuotas de apertura se declaran de la casa", () => {
     expect(Math.abs(part!.mineMinor - part!.backMinor)).toBeLessThanOrEqual(1);
   });
 
+  it("se dan por pagadas desde un ciclo: la última cuota cae en el anterior", () => {
+    const { store, mine, casa, card, casaCategory } = setup();
+    store.declareOpeningInstallmentsForHousehold({ cardId: card, planId: "oi-lav", sharedProfileId: casa, payerProfileId: mine, sharedCategoryId: casaCategory("Mercado"), behavior: "fixed" });
+    expect(store.switchProfile(casa)).toBe(true);
+    const gasto = store.getSnapshot().document.movements.find((m) => m.kind === "expense")!;
+    expect(store.finishHouseCuotas(gasto.id, "2026-12")).toBe(true);
+    const after = store.getSnapshot().document.movements.find((m) => m.id === gasto.id)!;
+    expect(after.kind === "expense" && after.householdSpread).toEqual({ count: 3, startCycle: "2026-09" });
+    expect(after.amountMinor).toBe(gasto.amountMinor);
+  });
+
   it("no se puede declarar dos veces", () => {
     const { store, mine, casa, card, casaCategory } = setup();
     const declarar = () => store.declareOpeningInstallmentsForHousehold({
