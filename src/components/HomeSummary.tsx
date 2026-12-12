@@ -37,6 +37,7 @@ import type { KnownCashEvent } from "../data/selectors";
 import { PersonalCycleTop, type SimulateGroup } from "./PersonalCycle";
 import { personalCycleView } from "../data/personalCycle";
 import { CardDebtSheet } from "./CardDebtSheet";
+import { useCoincide } from "../lib/viewport";
 
 const BASE = "PEN";
 
@@ -212,6 +213,10 @@ export function HomeSummary({ doc, monthKey, categories, onNavigate, onAdd, outl
   );
 
   let body: ReactNode;
+  /* Escritorio ancho (fase 3): tus tarjetas y cuentas bajan por la columna del
+     mazo, que antes quedaba vacía bajo él; el ciclo y las lecturas, a la derecha. */
+  let side: ReactNode = null;
+  const desk = useCoincide("(min-width: 1180px)");
   if (card) {
     // Sólo desde que la tarjeta existe: antes no había deuda de cero, no había tarjeta.
     const trend = cardDebtTrend(doc, card.id, 6, today, card.currency).filter((t) => t.month >= financialMonthKeyOf(card.openingAsOf, doc.preferences.startDayOfMonth ?? 1)).map((t) => ({ label: monthLabelShort(t.month), minor: t.minor }));
@@ -286,24 +291,8 @@ export function HomeSummary({ doc, monthKey, categories, onNavigate, onAdd, outl
     const net = liquid - owed;
     const cardMax = Math.max(1, ...cards.map((c) => c.debtMinor));
     const accMax = Math.max(1, ...accounts.map((a) => a.balanceMinor));
-    body = (
+    side = (
       <>
-        {/* Justo bajo el carrusel (y a su lado en escritorio): lo disponible
-            hasta el sueldo y el ciclo entero en una línea. Reemplaza a «Hasta
-            tu próximo sueldo» (2026-09-26). */}
-        {cycleView && <PersonalCycleTop view={cycleView} groups={planGroups} onRepartir={() => onNavigate("plan", "presupuesto")} />}
-        <section className="summary-stats">
-          {/* Tres nombres que dicen qué suman. Decía «Tienes · Debes · Neto», y dos
-              pantallas más allá «Tienes» y «Patrimonio neto» eran otras cifras
-              (con metas, CTS e inversiones). Aquí sólo cuentas de uso diario;
-              el patrimonio completo vive en Cuentas y en su gráfico. */}
-          <div title={FIGURES.enCuentas.definition}><span className="task-block-label">{FIGURES.enCuentas.label}</span><strong><RollingMoney text={formatMoney(liquid, FIG)} /></strong></div>
-          <div title={FIGURES.deudaTotal.definition}><span className="task-block-label">{FIGURES.deudaTotal.label}</span><strong className="tone-bad-text"><RollingMoney text={formatMoney(owed, FIG)} /></strong></div>
-          <div title={FIGURES.cuentasMenosDeudas.definition}><span className="task-block-label">{FIGURES.cuentasMenosDeudas.label}</span><strong className={net < 0 ? "tone-bad-text" : "tone-good-text"}><RollingMoney text={formatMoney(net, FIG)} /></strong></div>
-          {lens.estimateShort && <p className="summary-stats-estimate">{lens.estimateShort}</p>}
-        </section>
-        <IncomeVsExpenseReading ctx={readingCtx} />
-        <NetWorthReading ctx={readingCtx} />
         {cards.length > 0 && (
           <DomainPanel className="summary-wallet">
             <PanelHeading title="Tus tarjetas"><button type="button" className="panel-link" onClick={() => onNavigate("tarjetas", "tarjetas")}>Deudas <IconOpen size={14} aria-hidden="true" /></button></PanelHeading>
@@ -336,14 +325,38 @@ export function HomeSummary({ doc, monthKey, categories, onNavigate, onAdd, outl
         )}
       </>
     );
+    body = (
+      <>
+        {/* Justo bajo el carrusel (y a su lado en escritorio): lo disponible
+            hasta el sueldo y el ciclo entero en una línea. Reemplaza a «Hasta
+            tu próximo sueldo» (2026-09-26). */}
+        {cycleView && <PersonalCycleTop view={cycleView} groups={planGroups} onRepartir={() => onNavigate("plan", "presupuesto")} />}
+        <section className="summary-stats">
+          {/* Tres nombres que dicen qué suman. Decía «Tienes · Debes · Neto», y dos
+              pantallas más allá «Tienes» y «Patrimonio neto» eran otras cifras
+              (con metas, CTS e inversiones). Aquí sólo cuentas de uso diario;
+              el patrimonio completo vive en Cuentas y en su gráfico. */}
+          <div title={FIGURES.enCuentas.definition}><span className="task-block-label">{FIGURES.enCuentas.label}</span><strong><RollingMoney text={formatMoney(liquid, FIG)} /></strong></div>
+          <div title={FIGURES.deudaTotal.definition}><span className="task-block-label">{FIGURES.deudaTotal.label}</span><strong className="tone-bad-text"><RollingMoney text={formatMoney(owed, FIG)} /></strong></div>
+          <div title={FIGURES.cuentasMenosDeudas.definition}><span className="task-block-label">{FIGURES.cuentasMenosDeudas.label}</span><strong className={net < 0 ? "tone-bad-text" : "tone-good-text"}><RollingMoney text={formatMoney(net, FIG)} /></strong></div>
+          {lens.estimateShort && <p className="summary-stats-estimate">{lens.estimateShort}</p>}
+        </section>
+        <IncomeVsExpenseReading ctx={readingCtx} />
+        <NetWorthReading ctx={readingCtx} />
+        {!desk && side}
+      </>
+    );
   }
 
   return (
     <div className="domain-view home-summary" id="home-panel" role="tabpanel" aria-label="Inicio · Resumen">
-      <div className="home-summary-grid">
-        <div className="home-summary-viewer">
-          <CardCarousel doc={doc} onAdd={onAdd} bare onActiveChange={setKey}
-            allItem={{ title: "Cuentas y tarjetas", sub: "Todas", metrics: [{ label: FIGURES.enCuentas.label, value: formatMoney(liquid, FIG) }, { label: FIGURES.deudaTotal.label, value: formatMoney(owed, FIG) }] }} />
+      <div className={`home-summary-grid ${desk && side ? "has-side" : ""}`.trim()}>
+        <div className="home-summary-left">
+          <div className="home-summary-viewer">
+            <CardCarousel doc={doc} onAdd={onAdd} bare onActiveChange={setKey}
+              allItem={{ title: "Cuentas y tarjetas", sub: "Todas", metrics: [{ label: FIGURES.enCuentas.label, value: formatMoney(liquid, FIG) }, { label: FIGURES.deudaTotal.label, value: formatMoney(owed, FIG) }] }} />
+          </div>
+          {desk && side}
         </div>
         <div className="home-summary-body">{body}</div>
       </div>

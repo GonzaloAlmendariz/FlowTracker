@@ -33,9 +33,15 @@ interface SelectProps {
   triggerRef?: Ref<HTMLButtonElement>;
 }
 
+/* Radix no admite una opción que valga "" —la usa para «sin elegir» y avisa un
+ * cambio a "" al montarse—. La opción «Sin especificar» viaja con otro nombre
+ * y vuelve a ser "" al salir, así un aviso del montaje no se confunde con ella. */
+const NONE = "__sin-valor__";
+const toRadix = (value: string) => (value === "" ? NONE : value);
+
 function Item({ opt }: { opt: SelectOption }) {
   return (
-    <RSelect.Item value={opt.value} className="select-option">
+    <RSelect.Item value={toRadix(opt.value)} className="select-option">
       <RSelect.ItemText>
         {opt.emoji && <span className="select-emoji" aria-hidden="true">{opt.emoji}</span>}
         {opt.label}
@@ -53,15 +59,17 @@ export function Select({ value, onChange, options, groups, ariaLabel, placeholde
    * a la primera de la lista: dos saldos falseados sin aviso.
    *
    * Un cambio a un valor que este control no ofrece no es una elección: se calla. */
-  const emit = (next: string) => {
+  const emit = (raw: string) => { if (raw !== "") choose(raw === NONE ? "" : raw); };
+  const choose = (next: string) => {
     if (next === value) return;
     const known = groups ? groups.some((group) => group.options.some((option) => option.value === next)) : (options ?? []).some((option) => option.value === next);
     if (!known) return;
     onChange(next);
   };
   const material = useMaterial();
+  const hasNone = (groups ? groups.flatMap((group) => group.options) : options ?? []).some((option) => option.value === "");
   const radix = (
-    <RSelect.Root value={value} onValueChange={emit}>
+    <RSelect.Root value={value === "" && hasNone ? NONE : value} onValueChange={emit}>
       <RSelect.Trigger ref={triggerRef} className="select-button" aria-label={ariaLabel} aria-invalid={invalid || undefined} aria-describedby={describedBy}>
         <span className="select-value">
           <RSelect.Value placeholder={<span className="select-placeholder">{placeholder ?? "Elegir…"}</span>} />
@@ -87,7 +95,7 @@ export function Select({ value, onChange, options, groups, ariaLabel, placeholde
   if (material !== "motor") return radix;
   return (
     <Suspense fallback={radix}>
-      <SelectVidrio value={value} emit={emit} options={options} groups={groups} ariaLabel={ariaLabel} placeholder={placeholder} invalid={invalid} describedBy={describedBy} triggerRef={triggerRef} />
+      <SelectVidrio value={value} emit={choose} options={options} groups={groups} ariaLabel={ariaLabel} placeholder={placeholder} invalid={invalid} describedBy={describedBy} triggerRef={triggerRef} />
     </Suspense>
   );
 }

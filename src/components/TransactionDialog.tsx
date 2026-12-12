@@ -62,6 +62,9 @@ interface TransactionDialogProps {
   usdRate?: number;
   initialType: "income" | "expense";
   initialMovement?: DisplayTx | null;
+  /** Un registro nuevo que llega a medio llenar: la línea rápida de ⌘K
+   *  («taxi 12.50 yape») o «Repetir el último». Sólo cuenta sin initialMovement. */
+  draft?: MovementDraft | null;
   /** El perfil abierto: el voucher se guarda llaveado por perfil y movimiento. */
   profileId?: string;
   /** Para un movimiento NUEVO: los archivos elegidos, que se guardan cuando el
@@ -87,7 +90,19 @@ type CategoryTransition = "none" | "pointer" | "keyboard";
 const UNGROUPED_CATEGORY_GROUP_ID = "__ungrouped";
 // Plans issuers actually offer here; "sin intereses" promos are usually 3, 6 or 12.
 const INSTALLMENT_CHOICES = [2, 3, 6, 9, 12, 18, 24, 36] as const;
-export function TransactionDialog({ open, categories, categoryGroups, accounts, cards, instruments, household, startForHousehold, paidByMember, receivableNames = [], householdCategories, householdCategoryGroups, onCreateCategory, onCreateSource, suggestCategory, groupPulse, usdRate, profileId, onAttachPending, initialType, initialMovement, onClose, onDelete, onSubmit, houseMembers, onSubmitContribution }: TransactionDialogProps) {
+export interface MovementDraft {
+  type: "income" | "expense";
+  description?: string;
+  amount?: string;
+  categoryId?: string;
+  accountId?: string;
+  cardId?: string;
+  cardCurrency?: string;
+  instrumentId?: string;
+  behavior?: "fixed" | "flexible";
+}
+
+export function TransactionDialog({ draft, open, categories, categoryGroups, accounts, cards, instruments, household, startForHousehold, paidByMember, receivableNames = [], householdCategories, householdCategoryGroups, onCreateCategory, onCreateSource, suggestCategory, groupPulse, usdRate, profileId, onAttachPending, initialType, initialMovement, onClose, onDelete, onSubmit, houseMembers, onSubmitContribution }: TransactionDialogProps) {
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [confirmandoDescartar, setConfirmandoDescartar] = useState(false);
   useEffect(() => { if (!open) { setConfirmingDelete(false); setConfirmandoDescartar(false); } }, [open]);
@@ -275,6 +290,25 @@ export function TransactionDialog({ open, categories, categoryGroups, accounts, 
     setIncomeKind(initialMovement?.incomeKind ?? "sueldo");
     setDate(initialMovement?.date ?? todayISO());
     setTime(initialMovement?.time ?? "");
+    if (!initialMovement && draft) {
+      setType(draft.type);
+      setDescription(draft.description ?? "");
+      setAmount(draft.amount ?? "");
+      if (draft.categoryId) {
+        setCategoryId(draft.categoryId);
+        setCategoryGroupId(groupIdForCategory(draft.categoryId) || selectableCategoryGroups[0]?.id || "");
+        setCategoryChosen(true);
+      }
+      if (draft.cardId && cards.some((card) => card.id === draft.cardId)) {
+        setPaymentMethod("credit");
+        setCardId(draft.cardId);
+        setCardCurrency(draft.cardCurrency ?? cards.find((card) => card.id === draft.cardId)?.currency ?? "PEN");
+      } else if (draft.accountId && accounts.some((account) => account.id === draft.accountId)) {
+        setAccountId(draft.accountId);
+      }
+      if (draft.instrumentId) setInstrumentId(draft.instrumentId);
+      if (draft.behavior) setBehavior(draft.behavior);
+    }
     setErrors({});
     setSubmissionError(null);
     const previous = document.activeElement as HTMLElement | null;
@@ -304,7 +338,7 @@ export function TransactionDialog({ open, categories, categoryGroups, accounts, 
       previous?.focus();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, initialType, initialMovement, onClose]);
+  }, [open, initialType, initialMovement, draft, onClose]);
 
   if (!open) return null;
   const paymentSourceGroups: SelectGroup[] = [

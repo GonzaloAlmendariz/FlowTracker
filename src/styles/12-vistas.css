@@ -141,3 +141,7 @@
 }
 :root[data-material][data-material] .personal-sync-steps li > span { border: 0; background: var(--glass-well); }
 :root[data-material][data-material] .personal-sync-steps li.is-active > span { background: var(--vidrio-accion); color: var(--vidrio-accion-on); box-shadow: none; }
+
+/* Paleta ⌘K: la fila elegida en grafito, no en el tono de la sección (gris sobre gris-azul no se leía). */
+:root[data-material][data-material] .cmdk-item[data-selected="true"] { background: var(--color-ink-primary); color: var(--color-surface-paper); border-radius: 12px; }
+:root[data-material][data-material] .cmdk-item[data-selected="true"] :is(svg, span, small) { color: inherit; }

@@ -52,7 +52,8 @@
     "qa:kit": "node scripts/visual-kit-qa.mjs",
     "qa:cloudflare-local": "npm run build && node scripts/cloudflare-local-e2e.mjs",
     "qa:cloudflare-remote": "node scripts/cloudflare-remote-e2e.mjs",
-    "qa:electron-sync": "node scripts/electron-personal-sync-e2e.mjs"
+    "qa:electron-sync": "node scripts/electron-personal-sync-e2e.mjs",
+    "qa:escritorio": "node scripts/escritorio.mjs"
   },
   "config": {
     "forge": "./forge.config.cjs"
