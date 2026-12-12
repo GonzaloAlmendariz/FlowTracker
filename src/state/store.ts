@@ -1056,6 +1056,11 @@ export class FlowStore {
      *  shared book stops being opaque about each person's instruments. A default of
      *  `true` would make that first disclosure happen before anybody was told. */
     shareMedium?: boolean;
+    /** Por revisar · «era de la casa»: el gasto personal que este adelanto
+     *  REEMPLAZA. Se retira en el mismo acto (un solo deshacer, los dos
+     *  libros) y la pierna privada hereda su `createdAt`, para que un punto de
+     *  partida declarado después la siga resumiendo igual que al original. */
+    replaces?: { movementId: string; createdAt: number };
   }): boolean {
     const active = this.snapshot.document;
     if (input.sharedProfileId === input.payerProfileId) return this.reject("Un adelanto debe dirigirse a la casa.");
@@ -1173,7 +1178,12 @@ export class FlowStore {
       movements: [stamp(sharedExpense), stamp(replenish), ...prepared.document.movements]
     };
     const privateDocument = privateBase && privateLeg
-      ? { ...privateBase, categories: privateCategories ?? privateBase.categories, categoryGroups: privateGroups ?? privateBase.categoryGroups, movements: [stamp(privateLeg), ...privateBase.movements] }
+      ? { ...privateBase, categories: privateCategories ?? privateBase.categories, categoryGroups: privateGroups ?? privateBase.categoryGroups, movements: [
+          input.replaces ? { ...stamp(privateLeg), createdAt: input.replaces.createdAt } : stamp(privateLeg),
+          ...(input.replaces
+            ? privateBase.movements.map((m) => (m.id === input.replaces!.movementId && m.deletedAt == null ? { ...m, deletedAt: t, updatedAt: t } : m))
+            : privateBase.movements)
+        ] }
       : undefined;
 
     if (active.profileId === input.payerProfileId) return this.commitAct(privateDocument!, { next: sharedDocument, base: sharedBase }, t);
@@ -1662,9 +1672,9 @@ export class FlowStore {
    * Cada fila es un gasto fechado la víspera del punto de partida, de esa
    * cuenta o tarjeta: la diferencia se achica y el saldo de hoy no se mueve.
    * Todo en un acto, un solo deshacer. Nace revisado: lo escribió a propósito. */
-  distributeUnrecorded(checkpointId: string, rows: { categoryId: string; amountMinor: Minor; note?: string }[]): boolean {
+  distributeUnrecorded(gapId: string, rows: { categoryId: string; amountMinor: Minor; note?: string }[]): boolean {
     const doc = this.snapshot.document;
-    const gap = unrecordedGaps(doc).find((item) => item.checkpointId === checkpointId);
+    const gap = unrecordedGaps(doc).find((item) => item.id === gapId);
     if (!gap) return this.reject("Ya no queda nada sin registrar en ese punto de partida.");
     const valid = rows.filter((row) => row.amountMinor > 0);
     if (!valid.length) return this.reject("Escribe un monto mayor que cero.");
@@ -1705,8 +1715,8 @@ export class FlowStore {
   /* Por revisar · «era de la casa». Un gasto personal ya guardado pasa a ser
    * un gasto de la casa pagado con tu plata: el mismo acto que registrarlo con
    * el interruptor encendido (las piernas de `addHouseholdAdvance`), y el
-   * gasto personal se retira. Primero se escribe lo nuevo; si eso falla, el
-   * gasto original sigue donde estaba. */
+   * gasto personal se retira EN EL MISMO ACTO: un deshacer devuelve los dos
+   * libros, y si algo falla no se escribe nada. */
   moveExpenseToHousehold(movementId: string, input: { sharedProfileId: string; sharedCategoryId: string }): boolean {
     const doc = this.snapshot.document;
     const m = doc.movements.find((candidate) => candidate.id === movementId && candidate.deletedAt == null);
@@ -1726,12 +1736,10 @@ export class FlowStore {
       installments: m.installments,
       instrument: m.paymentMethod === "credit"
         ? { method: "credit", cardId: m.cardId!, cardCurrency: m.cardCurrency }
-        : { method: "debit", accountId: m.accountId!, instrumentId: m.instrumentId }
+        : { method: "debit", accountId: m.accountId!, instrumentId: m.instrumentId },
+      replaces: { movementId, createdAt: m.createdAt }
     });
-    if (!ok) return false;
-    const after = this.snapshot.document;
-    const t = now();
-    return this.commit({ ...after, movements: after.movements.map((candidate) => (candidate.id === movementId ? { ...candidate, deletedAt: t, updatedAt: t } : candidate)) });
+    return ok;
   }
 
   /** «Me lo devolvió»: la plata de algo por cobrar vuelve a una cuenta. Es una

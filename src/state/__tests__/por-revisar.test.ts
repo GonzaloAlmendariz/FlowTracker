@@ -101,7 +101,7 @@ describe("repartir lo sin registrar", () => {
   it("un gasto repartido achica la diferencia y no mueve el saldo de hoy", () => {
     const { store, cuenta, cat2 } = conPausa();
     const gap = unrecordedGaps(store.getSnapshot().document)[0]!;
-    expect(store.distributeUnrecorded(gap.checkpointId, [{ categoryId: cat2, amountMinor: 25_000, note: "Mercado" }])).toBe(true);
+    expect(store.distributeUnrecorded(gap.id, [{ categoryId: cat2, amountMinor: 25_000, note: "Mercado" }])).toBe(true);
     const doc = store.getSnapshot().document;
     expect(accountBalance(doc, cuenta)).toBe(150_000);
     expect(accountCheckpointViews(doc, cuenta)[0]!.gapMinor).toBe(-15_000);
@@ -117,8 +117,8 @@ describe("repartir lo sin registrar", () => {
   it("no reparte más de lo que falta, y repartirlo entero lo saca de la bandeja", () => {
     const { store, cat2 } = conPausa();
     const gap = unrecordedGaps(store.getSnapshot().document)[0]!;
-    expect(store.distributeUnrecorded(gap.checkpointId, [{ categoryId: cat2, amountMinor: 40_001 }])).toBe(false);
-    expect(store.distributeUnrecorded(gap.checkpointId, [{ categoryId: cat2, amountMinor: 30_000 }, { categoryId: cat2, amountMinor: 10_000 }])).toBe(true);
+    expect(store.distributeUnrecorded(gap.id, [{ categoryId: cat2, amountMinor: 40_001 }])).toBe(false);
+    expect(store.distributeUnrecorded(gap.id, [{ categoryId: cat2, amountMinor: 30_000 }, { categoryId: cat2, amountMinor: 10_000 }])).toBe(true);
     expect(unrecordedGaps(store.getSnapshot().document)).toHaveLength(0);
   });
 
@@ -138,10 +138,25 @@ describe("repartir lo sin registrar", () => {
     expect(store.retakeFrom({ cards: [{ id: tarjeta, debtMinorByCurrency: { PEN: 30_000 } }] })).toBe(true);
     const gap = unrecordedGaps(store.getSnapshot().document)[0]!;
     expect(gap).toMatchObject({ kind: "card", amountMinor: 30_000, currency: "PEN" });
-    expect(store.distributeUnrecorded(gap.checkpointId, [{ categoryId: cat2, amountMinor: 12_000 }])).toBe(true);
+    expect(store.distributeUnrecorded(gap.id, [{ categoryId: cat2, amountMinor: 12_000 }])).toBe(true);
     const doc = store.getSnapshot().document;
     expect(cardDebt(doc, tarjeta)).toBe(30_000);
     expect(cardCheckpointViews(doc, tarjeta)[0]!.gapMinor).toBe(18_000);
+  });
+
+  it("en una tarjeta de dos monedas, cada diferencia se reparte en la suya", () => {
+    const { store, cat2 } = nuevo();
+    expect(store.upsertCard({ name: "Visa", currency: "PEN", currencies: ["PEN", "USD"], creditLimitMinor: 500_000, closingDay: 4, dueDay: 1, openingAsOf: addDays(HOY, -120) })).toBe(true);
+    const tarjeta = store.getSnapshot().document.creditCards[0]!.id;
+    expect(store.retakeFrom({ cards: [{ id: tarjeta, debtMinorByCurrency: { PEN: 30_000, USD: 5_000 } }] })).toBe(true);
+    const gaps = unrecordedGaps(store.getSnapshot().document);
+    expect(gaps.map((g) => g.currency).sort()).toEqual(["PEN", "USD"]);
+    expect(new Set(gaps.map((g) => g.id)).size).toBe(2);
+    const usd = gaps.find((g) => g.currency === "USD")!;
+    expect(store.distributeUnrecorded(usd.id, [{ categoryId: cat2, amountMinor: 5_000 }])).toBe(true);
+    const doc = store.getSnapshot().document;
+    expect(doc.movements[0]).toMatchObject({ cardCurrency: "USD", amountMinor: 5_000 });
+    expect(unrecordedGaps(doc).map((g) => g.currency)).toEqual(["PEN"]);
   });
 
   it("un punto de partida del mismo día de apertura no tiene víspera donde repartir", () => {
@@ -189,6 +204,25 @@ describe("era de la casa", () => {
     expect(accountBalance(doc, cuenta)).toBe(antes);
     const casa = store.documentOf(casaId)!;
     expect(casa.movements.some((m) => m.kind === "expense" && m.amountMinor === 4_500 && m.categoryId === catCasa && m.deletedAt == null)).toBe(true);
+  });
+
+  it("un solo deshacer devuelve los dos libros", () => {
+    const { store, casaId, catCasa, cuenta, id } = conCasa();
+    const antes = accountBalance(store.getSnapshot().document, cuenta);
+    expect(store.moveExpenseToHousehold(id, { sharedProfileId: casaId, sharedCategoryId: catCasa })).toBe(true);
+    expect(store.undo()).toBe(true);
+    const doc = store.getSnapshot().document;
+    expect(doc.movements.find((m) => m.id === id)!.deletedAt).toBeUndefined();
+    expect(doc.movements.filter((m) => m.linkId && m.deletedAt == null)).toHaveLength(0);
+    expect(store.documentOf(casaId)!.movements.filter((m) => m.linkId && m.deletedAt == null)).toHaveLength(0);
+    expect(accountBalance(doc, cuenta)).toBe(antes);
+  });
+
+  it("si un punto de partida ya lo resumía, pasarlo a la casa no mueve el saldo", () => {
+    const { store, casaId, catCasa, cuenta, id } = conCasa();
+    expect(store.retakeFrom({ accounts: [{ id: cuenta, balanceMinor: 77_700 }] })).toBe(true);
+    expect(store.moveExpenseToHousehold(id, { sharedProfileId: casaId, sharedCategoryId: catCasa })).toBe(true);
+    expect(accountBalance(store.getSnapshot().document, cuenta)).toBe(77_700);
   });
 
   it("no pasa dos veces ni toca un gasto repartido", () => {
