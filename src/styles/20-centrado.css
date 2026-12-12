@@ -1,0 +1,51 @@
+/* 20 · Centrado (2026-12-12, Gonzalo: «qué manía de no centrar las cosas»).
+   Cada regla nace de la auditoría de centrado (caja contra contenedor y tinta
+   real contra centro, en PC, iPhone e iPad). El prefijo :root:is(…) gana a
+   11-vidrio y 12-vistas sin !important. */
+
+/* Riel: el avatar vivía en una rejilla de dos columnas (avatar + nombre oculto)
+   y la columna vacía lo corría 1 px a la izquierda. */
+:root:is([data-material], :not([data-material])) .sidebar .sidebar-profile-switcher {
+  grid-template-columns: minmax(0, 1fr);
+  place-items: center;
+}
+
+/* Respaldo: dos botones apilados de anchos distintos se leían torcidos.
+   Van en dos columnas iguales; si no caben, uno debajo del otro a lo ancho. */
+:root:is([data-material], :not([data-material])) .backup-actions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: var(--space-2);
+}
+:root:is([data-material], :not([data-material])) .backup-actions > button { width: 100%; justify-content: center; }
+
+/* Selectores de dos opciones dentro de un formulario: ocupan todo el ancho del
+   campo, cada opción la mitad, y el texto queda al centro de su mitad. */
+:root:is([data-material], :not([data-material])) .panel-form > .scope-chips[role="radiogroup"],
+:root:is([data-material], :not([data-material])) .scope-chips.rule-when {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  width: 100%;
+}
+:root:is([data-material], :not([data-material])) .panel-form > .scope-chips[role="radiogroup"] > .scope-chip,
+:root:is([data-material], :not([data-material])) .scope-chips.rule-when > .scope-chip {
+  justify-content: center;
+  text-align: center;
+}
+
+/* Botones con icono delante: el «+» y los iconos de lucide traen aire propio
+   dentro de su caja (3 px a cada lado en 15 px), y el texto no; el conjunto se
+   veía 1–2 px corrido a la derecha. Compensación óptica de 2 px en el icono. */
+:root:is([data-material], :not([data-material])) :is(.pill-button, .add-command, .button-primary, .button-secondary):not([aria-label]) > svg:first-child,
+:root:is([data-material], :not([data-material])) .app-shell:not(.rail-collapsed) .sidebar-add > svg {
+  margin-inline-start: -2px;
+}
+
+/* Lo mismo al otro lado: la flecha de los desplegables trae aire a su derecha. */
+:root:is([data-material], :not([data-material])) .select-button > svg:last-child:not(:only-child) {
+  margin-inline-end: -2px;
+}
+:root:is([data-material], :not([data-material])) .panel-link > svg:last-child:not(:only-child) {
+  margin-inline-end: -2px;
+}
