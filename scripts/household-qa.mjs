@@ -208,7 +208,7 @@ const abonoCiclo = await leerAbono();
 const esperado = { Gonzalo: { puso: "1,534.00", parte: "1,120.00" }, Renzo: { puso: "500.00", parte: "500.00" } };
 record("the-cycle-plan-says-what-to-deposit",
   abonoCiclo.length === 2 && Object.entries(esperado).every(([quien, e]) => abonoCiclo.some((row) =>
-    row.bar.startsWith(`${quien}: puso S/ ${e.puso} de S/ ${e.parte}; falta S/ 0.00`) && /Al día/.test(row.cifra))),
+    row.bar.startsWith(`${quien}: puso S/ ${e.puso} de S/ ${e.parte}; falta S/ 0.00`) && /Ya pus(o su|iste tu) parte/.test(row.cifra))),
   abonoCiclo);
 
 /* Y lo no previsto se NOMBRA, no se resume en un total suelto: «Otros gastos
