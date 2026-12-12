@@ -12,7 +12,7 @@
  * La regla del abono vive en `houseCycle`: lo adelantado se descuenta del
  * abono y la casa nunca paga tarjetas. */
 import { useId, useState, type CSSProperties, type ReactNode } from "react";
-import type { ProfileDocument } from "../data/model";
+import type { ProfileDocument, Split } from "../data/model";
 import { formatMoney, parseMoneyToMinor, simboloDeMoneda } from "../data/money";
 import { dayMonthLabel, financialMonthLabel, monthLabelLong } from "../data/format";
 import { financialMonthKeyOf, financialMonthRange, todayISO } from "../data/dates";
@@ -435,6 +435,12 @@ export function HouseBudget({ doc, view, cuotas, members, onOpenCategories }: {
   const selected = view.partidas.find((partida) => partida.key === editing);
   // El acuerdo vigente, venga del arreglo nuevo o del campo viejo de preferencias.
   const capped = householdAgreementsOf(doc).some((entry) => entry.capMinor != null && members.some((member) => member.id === entry.profileId));
+  /* Cómo se reparte, en una ficha: «½ · ½» parejo, o los porcentajes del
+     ciclo («60 · 40 %») cuando alguien declaró el suyo. */
+  const declaredPct = householdAgreementsOf(doc).some((entry) => entry.sharePercent != null && members.some((member) => member.id === entry.profileId));
+  const splitChip = declaredPct && view.targetMinor > 0
+    ? `${view.members.map((row) => Math.round((row.shareMinor / view.targetMinor) * 100)).join(" · ")} %`
+    : "½ · ½";
 
   return (
     <div className="domain-view house-budget" id="household-panel" role="tabpanel" aria-label="Presupuesto de la casa">
@@ -454,7 +460,7 @@ export function HouseBudget({ doc, view, cuotas, members, onOpenCategories }: {
               {view.members.map((row) => (
                 <span key={row.profileId} style={personStyle(memberOf(members, row.profileId)?.tone)}><PersonDot member={memberOf(members, row.profileId)} small dice={memberOf(members, row.profileId)?.name} /><b>{m(row.shareMinor)}</b></span>
               ))}
-              <span className="house-chip">{capped ? "Con tope" : "½ · ½"}</span>
+              <span className="house-chip">{capped ? "Con tope" : splitChip}</span>
             </span>
           </button>
           {groups.map((kind) => {
@@ -475,10 +481,10 @@ export function HouseBudget({ doc, view, cuotas, members, onOpenCategories }: {
                   <ul className="house-card house-list">
                     {rows.map((partida) => (
                       <li key={partida.key} className="house-budget-row" data-included={partida.included}>
-                        <button type="button" className="house-row" onClick={() => setEditing(partida.key)} aria-haspopup="dialog" disabled={partida.kind === "cuota"}>
+                        <button type="button" className="house-row" onClick={() => setEditing(partida.key)} aria-haspopup="dialog">
                           <span className="house-glyph" aria-hidden="true">{partida.glyph ?? <KindIcon kind={partida.kind} />}</span>
                           <span className="house-row-name">{partida.label}
-                            <small>{partida.kind === "fecha" ? (partida.dueOn ? `Día ${Number(partida.dueOn.slice(8, 10))}` : "Sin día") : partida.kind === "cuota" && partida.spread ? `${partida.spread.index} de ${partida.spread.count}` : null}</small>
+                            <small>{[partida.kind === "fecha" ? (partida.dueOn ? `Día ${Number(partida.dueOn.slice(8, 10))}` : "Sin día") : partida.kind === "cuota" && partida.spread ? `${partida.spread.index} de ${partida.spread.count}` : null, splitLabel(partida.line.split, members)].filter(Boolean).join(" · ") || null}</small>
                           </span>
                           <span className="house-row-figure"><strong className={partida.estimated ? "is-estimate" : undefined}>{partida.estimated ? "~" : ""}{m(partida.plannedMinor)}</strong></span>
                         </button>
@@ -504,30 +510,73 @@ export function HouseBudget({ doc, view, cuotas, members, onOpenCategories }: {
       )}
 
       <DetailSheet open={Boolean(selected)} title={selected?.label ?? ""} onClose={() => setEditing(null)}>
-        {selected && <PartidaEditor doc={doc} partida={selected} cycle={view.cycle} currency={view.currency} onDone={() => setEditing(null)} />}
+        {selected && <PartidaEditor doc={doc} partida={selected} cycle={view.cycle} currency={view.currency} members={members} onDone={() => setEditing(null)} />}
       </DetailSheet>
       <DetailSheet open={adding} title="Nueva partida" onClose={() => setAdding(false)}>
         <RuleForm doc={doc} type="expense" onDone={() => setAdding(false)} />
       </DetailSheet>
       <DetailSheet open={split} title="Reparto" onClose={() => setSplit(false)}>
-        <HouseSplit doc={doc} members={members} currency={view.currency} />
+        <HouseSplit doc={doc} members={members} currency={view.currency} cycle={view.cycle} />
       </DetailSheet>
     </div>
   );
 }
 
-function PartidaEditor({ doc, partida, cycle, currency, onDone }: { doc: ProfileDocument; partida: Partida; cycle: string; currency: string; onDone: () => void }) {
+/** El reparto propio de una partida, dicho corto: «½ · ½» o «70 · 30 %». */
+const splitLabel = (split: Split | undefined, members: HouseMember[]): string | null => {
+  if (!split) return null;
+  if (split.mode !== "custom" || !split.shares) return "½ · ½";
+  const weights = members.map((member) => Math.max(0, split.shares?.[member.id] ?? 0));
+  const total = weights.reduce((sum, weight) => sum + weight, 0);
+  return total > 0 ? `${weights.map((weight) => Math.round((weight / total) * 100)).join(" · ")} %` : "½ · ½";
+};
+
+function PartidaEditor({ doc, partida, cycle, currency, members, onDone }: { doc: ProfileDocument; partida: Partida; cycle: string; currency: string; members: HouseMember[]; onDone: () => void }) {
   const [amount, setAmount] = useState((partida.plannedMinor / 100).toFixed(2));
   const [error, setError] = useState<string>();
   const [full, setFull] = useState(false);
+  const current = partida.line.split;
+  /* Cómo se reparte ESTA partida (Gonzalo, 2026-12-12: «una cuota puede ser
+     50-50 aunque el aporte sea 60-40»). */
+  const [mode, setMode] = useState<"acuerdo" | "mitad" | "otro">(!current ? "acuerdo" : current.mode === "custom" ? "otro" : "mitad");
+  const first = members[0];
+  const [firstPct, setFirstPct] = useState(() => {
+    if (current?.mode !== "custom" || !current.shares || !first) return "";
+    const total = Object.values(current.shares).reduce((sum, value) => sum + value, 0);
+    return total > 0 ? String(Math.round(((current.shares[first.id] ?? 0) / total) * 1000) / 10) : "";
+  });
   const formId = useId();
   const rule = partida.line.ruleId ? doc.recurringRules.find((r) => r.id === partida.line.ruleId) : undefined;
+  const isCuota = partida.kind === "cuota";
+  const target = { ruleId: partida.line.ruleId, movementId: isCuota ? partida.line.movementId : undefined, lineId: partida.line.ruleId ? undefined : partida.line.lineId };
+  const canSplit = members.length === 2 && Boolean(target.ruleId || target.movementId || target.lineId);
+
+  const nextSplit = (): Split | undefined | null => {
+    if (mode === "acuerdo") return undefined;
+    if (mode === "mitad") return { mode: "even" };
+    const value = Number(firstPct.replace(",", ".").replace("%", "").trim());
+    if (!firstPct.trim() || !Number.isFinite(value) || value < 0 || value > 100) return null;
+    return { mode: "custom", shares: { [members[0].id]: value, [members[1].id]: Math.round((100 - value) * 10) / 10 } };
+  };
+
   const submit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const minor = parseMoneyToMinor(amount, currency);
-    if (minor == null || minor < 0) { setError("Escribe un monto válido."); focusFirstInvalid(event.currentTarget); return; }
-    if (!store.setPlanLine({ id: partida.line.lineId, cycle, ruleId: partida.line.ruleId, label: partida.label, categoryId: partida.categoryId, plannedMinor: minor, included: partida.included })) {
-      setError(store.getSnapshot().notice?.message ?? "No se pudo guardar."); return;
+    const split = canSplit ? nextSplit() : undefined;
+    if (split === null) { setError(`Escribe el % de ${first?.name ?? "la primera persona"}, del 0 al 100.`); focusFirstInvalid(event.currentTarget); return; }
+    if (!isCuota) {
+      const minor = parseMoneyToMinor(amount, currency);
+      if (minor == null || minor < 0) { setError("Escribe un monto válido."); focusFirstInvalid(event.currentTarget); return; }
+      if (!store.setPlanLine({ id: partida.line.lineId, cycle, ruleId: partida.line.ruleId, label: partida.label, categoryId: partida.categoryId, plannedMinor: minor, included: partida.included })) {
+        setError(store.getSnapshot().notice?.message ?? "No se pudo guardar."); return;
+      }
+    }
+    const changed = JSON.stringify(split ?? null) !== JSON.stringify(current ?? null);
+    if (canSplit && changed) {
+      /* Una línea suelta recién guardada no tenía id: se busca la que acaba de crearse. */
+      const lineId = target.lineId ?? (!target.ruleId && !target.movementId
+        ? store.getSnapshot().document.householdPlan?.find((line) => line.cycle === cycle && line.label === partida.label && line.deletedAt == null)?.id
+        : undefined);
+      if (!store.setPartidaSplit({ ...target, lineId }, split ?? undefined)) { setError(store.getSnapshot().notice?.message ?? "No se pudo guardar."); return; }
     }
     onDone();
   };
@@ -535,11 +584,31 @@ function PartidaEditor({ doc, partida, cycle, currency, onDone }: { doc: Profile
   return (
     <section className="house-detail">
       <form className="panel-form" onSubmit={submit}>
-        <label className={`field ${error ? "is-error" : ""}`}>
-          <span>Monto de este ciclo</span>
-          <span className="input-affix"><b>{simboloDeMoneda(currency)}</b><input autoFocus inputMode="decimal" value={amount} onChange={(event) => { setAmount(event.target.value); setError(undefined); }} aria-invalid={Boolean(error)} aria-describedby={error ? `${formId}-error` : undefined} /></span>
-          <FieldError id={`${formId}-error`}>{error}</FieldError>
-        </label>
+        {!isCuota && (
+          <label className={`field ${error && mode !== "otro" ? "is-error" : ""}`}>
+            <span>Monto de este ciclo</span>
+            <span className="input-affix"><b>{simboloDeMoneda(currency)}</b><input autoFocus inputMode="decimal" value={amount} onChange={(event) => { setAmount(event.target.value); setError(undefined); }} aria-invalid={Boolean(error)} aria-describedby={error ? `${formId}-error` : undefined} /></span>
+          </label>
+        )}
+        {canSplit && (
+          <div className="field">
+            <span>Cómo se reparte</span>
+            <span className="house-seg household-part-mode" role="group" aria-label="Cómo se reparte esta partida">
+              <button type="button" aria-pressed={mode === "acuerdo"} onClick={() => { setMode("acuerdo"); setError(undefined); }}>Como el resto</button>
+              <button type="button" aria-pressed={mode === "mitad"} onClick={() => { setMode("mitad"); setError(undefined); }}>Mitad y mitad</button>
+              <button type="button" aria-pressed={mode === "otro"} onClick={() => { setMode("otro"); setError(undefined); }}>Otro %</button>
+            </span>
+            {mode === "otro" && first && (
+              <label className={`field ${error ? "is-error" : ""}`}>
+                <span>{`Pone ${first.name}`}</span>
+                <span className="input-affix"><b>%</b><input inputMode="decimal" value={firstPct} placeholder="50" onChange={(event) => { setFirstPct(event.target.value); setError(undefined); }} aria-invalid={Boolean(error)} /></span>
+                <small className="field-hint">{(() => { const v = Number(firstPct.replace(",", ".")); return firstPct.trim() && Number.isFinite(v) && v >= 0 && v <= 100 ? `${members[1].name} pone ${Math.round((100 - v) * 10) / 10} %.` : `${members[1].name} pone el resto.`; })()}</small>
+              </label>
+            )}
+            <small className="field-hint">{mode === "acuerdo" ? "Sigue el reparto general del ciclo." : rule ? "Vale para todos los ciclos de este fijo." : isCuota ? "Vale para todas las cuotas de esta compra." : "Sólo esta partida."}</small>
+          </div>
+        )}
+        <FieldError id={`${formId}-error`}>{error}</FieldError>
         <button className="button-primary" type="submit">Guardar</button>
       </form>
       {rule && (
@@ -553,7 +622,7 @@ function PartidaEditor({ doc, partida, cycle, currency, onDone }: { doc: Profile
   );
 }
 
-function HouseSplit({ doc, members, currency }: { doc: ProfileDocument; members: HouseMember[]; currency: string }) {
+function HouseSplit({ doc, members, currency, cycle }: { doc: ProfileDocument; members: HouseMember[]; currency: string; cycle?: string }) {
   const startDay = doc.preferences.startDayOfMonth ?? 1;
   const current = financialMonthKeyOf(todayISO(), startDay);
   const range = financialMonthRange(current, startDay);
@@ -566,7 +635,7 @@ function HouseSplit({ doc, members, currency }: { doc: ProfileDocument; members:
         <small className="field-hint">Este ciclo: {dayMonthLabel(range.startDate)} – {dayMonthLabel(range.endDate)}</small>
       </label>
       <ul className="task-row-list house-split-list">
-        {members.map((member) => <MemberAgreement key={member.id} doc={doc} member={member} currency={currency} />)}
+        {members.map((member) => <MemberAgreement key={member.id} doc={doc} member={member} memberIds={members.map((entry) => entry.id)} others={members} currency={currency} cycle={cycle} />)}
       </ul>
     </section>
   );

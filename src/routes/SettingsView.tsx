@@ -27,6 +27,8 @@ import { PersonalSyncSettings } from "../sync/personal/surfaces";
 import { HouseholdSyncSettings } from "../sync/household/surfaces";
 import { AccountSettings } from "../account/surfaces";
 import { readBackupFile } from "./appShared";
+import { HouseFreshStartSheet } from "../components/HouseholdAgreements";
+import { RetakeSheet } from "../components/RetakeSheet";
 
 function ExchangeRateRow({ rate, onChange }: { rate?: ManualFxRate; onChange: (rate: ManualFxRate | undefined) => void }) {
   const [editing, setEditing] = useState(false);
@@ -170,7 +172,7 @@ function MoneySettings({ document: doc, rate, onRate, combined, onCombined }: { 
   );
 }
 
-export function SettingsView({ tab, document, theme, startDayOfMonth, manualFxRate, setManualFxRate, currencies, currencyView, setCurrencyView, canCombine, setTheme, dueReminderDays, setDueReminderDays, setStartDayOfMonth, onExport, onExportEverything, onRestoreEverything, onRestore, onReset, profiles, activeProfileId }: { tab: string; document: ProfileDocument; theme: "light" | "dark"; startDayOfMonth: number; manualFxRate?: ManualFxRate; setManualFxRate: (rate: ManualFxRate | undefined) => void; currencies: string[]; currencyView: string; setCurrencyView: (value: string) => void; canCombine: boolean; setTheme: (value: "light" | "dark") => void; dueReminderDays: number; setDueReminderDays: (value: number) => void; setStartDayOfMonth: (value: number) => void; onExport: () => void; onExportEverything: () => void; onRestoreEverything: (file: File) => void; onRestore: (data: ProfileDocument) => boolean; onReset: () => boolean; profiles: Profile[]; activeProfileId: string }) {
+export function SettingsView({ tab, document, theme, startDayOfMonth, manualFxRate, setManualFxRate, currencies, currencyView, setCurrencyView, canCombine, setTheme, dueReminderDays, setDueReminderDays, setStartDayOfMonth, onExport, onExportEverything, onRestoreEverything, onRestore, onReset, profiles, activeProfileId, houseMemberIds }: { tab: string; document: ProfileDocument; theme: "light" | "dark"; startDayOfMonth: number; manualFxRate?: ManualFxRate; setManualFxRate: (rate: ManualFxRate | undefined) => void; currencies: string[]; currencyView: string; setCurrencyView: (value: string) => void; canCombine: boolean; setTheme: (value: "light" | "dark") => void; dueReminderDays: number; setDueReminderDays: (value: number) => void; setStartDayOfMonth: (value: number) => void; onExport: () => void; onExportEverything: () => void; onRestoreEverything: (file: File) => void; onRestore: (data: ProfileDocument) => boolean; onReset: () => boolean; profiles: Profile[]; activeProfileId: string; houseMemberIds?: string[] }) {
   /* Con cuenta hay dónde alojar un espacio compartido; sin ella, invitar no
      tendría a qué apuntar, así que el botón ni siquiera aparece. */
   const estadoCuenta = useSyncExternalStore(account.subscribe, account.getSnapshot, account.getSnapshot);
@@ -266,6 +268,7 @@ export function SettingsView({ tab, document, theme, startDayOfMonth, manualFxRa
               />
             </div>
           </SettingRow>
+          <FreshStartRow doc={document} houseMemberIds={houseMemberIds} currency={document.preferences.preferredCurrency ?? "PEN"} />
         </section>
       </div>}
       {tab === "datos-respaldo" && (
@@ -291,6 +294,34 @@ export function SettingsView({ tab, document, theme, startDayOfMonth, manualFxRa
         </>
       )}
     </div>
+  );
+}
+
+/* Empezar de cero (Gonzalo, 2026-12-12: «debe estar en ajustes», «misma
+   lógica en ambos tipos de perfiles»). Una sola fila en los dos perfiles: lo
+   anterior queda como historial y la app sigue desde un punto de partida. En
+   tu perfil, el saldo de cada cuenta y tarjeta según tu banco; en la casa, el
+   día del corte (desde ahí nadie le debe nada a nadie) y el saldo real de la
+   cuenta común. */
+function FreshStartRow({ doc, houseMemberIds, currency }: { doc: ProfileDocument; houseMemberIds?: string[]; currency: string }) {
+  const [open, setOpen] = useState(false);
+  const cut = houseMemberIds ? doc.preferences.householdFreshStartOn : undefined;
+  const detail = houseMemberIds
+    ? cut
+      ? `Cuentas limpias desde el ${dateLong(cut)}. Lo anterior queda como historial y no cuenta en lo que se deben.`
+      : "Elige un día: desde ahí nadie le debe nada a nadie. Lo anterior queda como historial."
+    : "Escribe lo que muestra tu banco en cada cuenta y tarjeta. La app sigue desde ahí y lo anterior queda como historial.";
+  return (
+    <>
+      <SettingRow icon={IconPeriod} title="Empezar de cero" detail={detail}>
+        {cut
+          ? <button type="button" className="button-secondary" onClick={() => store.setHouseholdFreshStart({})}>Quitar el corte</button>
+          : <button type="button" className="button-secondary" onClick={() => setOpen(true)} aria-haspopup="dialog">Empezar de cero</button>}
+      </SettingRow>
+      {houseMemberIds
+        ? <HouseFreshStartSheet doc={doc} memberIds={houseMemberIds} currency={currency} open={open} onClose={() => setOpen(false)} />
+        : <RetakeSheet doc={doc} open={open} onClose={() => setOpen(false)} />}
+    </>
   );
 }
 

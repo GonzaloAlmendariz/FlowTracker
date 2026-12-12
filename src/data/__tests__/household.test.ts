@@ -4,7 +4,7 @@
 // error a household ledger may never make. The generated block at the bottom pins it
 // the way invariants.test.ts pins the rest of the arithmetic.
 import { describe, expect, it } from "vitest";
-import { accountBalance, householdMedia, householdCommonAccountId, householdCashBoxId, householdCommonAccountId as commonId, householdContributions, householdMonth, householdPositions, houseIncomeNotice, householdSettlementCoverage, householdShares, totals } from "../selectors";
+import { householdPlanShares, accountBalance, householdMedia, householdCommonAccountId, householdCashBoxId, householdCommonAccountId as commonId, householdContributions, householdMonth, householdPositions, houseIncomeNotice, householdSettlementCoverage, householdShares, totals } from "../selectors";
 import type { Movement } from "../model";
 import { account, emptyDoc, expense, income, ref, transfer } from "./helpers";
 
@@ -268,6 +268,76 @@ describe("the cash box is not the joint account", () => {
 // not about each purchase, and applying it purchase by purchase is what made the cents
 // drift. The cap is a CEILING, not a quota — he asked for it «por si alguno no puede
 // más», which is protection, so a cheap month must never charge somebody their cap.
+describe("household split by percentage (Gonzalo, 2026-12-12: «yo pago como el 60 %»)", () => {
+  it("charges each member their declared share of the cycle", () => {
+    const shares = householdShares(270_000, MEMBERS, [{ profileId: ME, sharePercent: 60 }, { profileId: YOU, sharePercent: 40 }]);
+
+    expect(shares.get(ME)).toBe(162_000);
+    expect(shares.get(YOU)).toBe(108_000);
+  });
+
+  it("gives whoever declared nothing what is left up to 100", () => {
+    const shares = householdShares(270_000, MEMBERS, [{ profileId: ME, sharePercent: 60 }]);
+
+    expect(shares.get(ME)).toBe(162_000);
+    expect(shares.get(YOU)).toBe(108_000);
+  });
+
+  it("never loses a cent when the percentages do not add up to 100", () => {
+    const shares = householdShares(100_001, MEMBERS, [{ profileId: ME, sharePercent: 50 }, { profileId: YOU, sharePercent: 30 }]);
+
+    expect((shares.get(ME) ?? 0) + (shares.get(YOU) ?? 0)).toBe(100_001);
+    expect(shares.get(ME)).toBe(62_501);
+  });
+
+  it("still treats a cap as a ceiling over the percentage", () => {
+    const shares = householdShares(300_000, MEMBERS, [{ profileId: ME, sharePercent: 60 }, { profileId: YOU, capMinor: 100_000 }]);
+
+    expect(shares.get(YOU)).toBe(100_000);
+    expect(shares.get(ME)).toBe(200_000);
+  });
+
+  it("splits evenly when someone takes 100 % but is capped", () => {
+    const shares = householdShares(300_000, MEMBERS, [{ profileId: ME, sharePercent: 100, capMinor: 200_000 }]);
+
+    expect(shares.get(ME)).toBe(200_000);
+    expect(shares.get(YOU)).toBe(100_000);
+  });
+});
+
+describe("partidas con reparto propio (Gonzalo, 2026-12-12: «una cuota puede ser 50-50»)", () => {
+  const plan = (lines: object[]) => ({ plannedMinor: lines.reduce((s: number, l) => s + (l as { plannedMinor: number }).plannedMinor, 0), lines } as never);
+  const rule = [{ profileId: ME, sharePercent: 60 }];
+
+  it("la cama 50-50 y el resto con el 60-40 general", () => {
+    const shares = householdPlanShares(plan([
+      { label: "Alquiler", plannedMinor: 200_000, included: true },
+      { label: "Cama", plannedMinor: 30_000, included: true, kind: "cuota", split: { mode: "even" } }
+    ]), 230_000, MEMBERS, rule);
+
+    expect(shares.get(ME)).toBe(135_000);
+    expect(shares.get(YOU)).toBe(95_000);
+  });
+
+  it("un reparto personalizado usa sus pesos y no pierde céntimos", () => {
+    const shares = householdPlanShares(plan([
+      { label: "Gata", plannedMinor: 10_001, included: true, split: { mode: "custom", shares: { [ME]: 70, [YOU]: 30 } } }
+    ]), 10_001, MEMBERS, rule);
+
+    expect((shares.get(ME) ?? 0) + (shares.get(YOU) ?? 0)).toBe(10_001);
+    expect(shares.get(ME)).toBe(7_001);
+  });
+
+  it("una partida apagada no reparte nada", () => {
+    const shares = householdPlanShares(plan([
+      { label: "Alquiler", plannedMinor: 100_000, included: true },
+      { label: "Cama", plannedMinor: 0, included: false, split: { mode: "even" } }
+    ]), 100_000, MEMBERS, rule);
+
+    expect(shares.get(ME)).toBe(60_000);
+  });
+});
+
 describe("household split rule with an optional cap", () => {
   const rule = [{ profileId: YOU, capMinor: 50_000 }];
 
@@ -375,6 +445,48 @@ describe("household positions close against the money the house holds", () => {
       expect({ seed, positions }).toEqual({ seed, positions: held });
       expect({ seed, caja: accountBalance(doc, "caja") }).toEqual({ seed, caja: 0 });
     }
+  });
+
+  it("con un corte, lo anterior no cuenta y la identidad cierra contra lo que había la víspera", () => {
+    for (let seed = 1; seed <= 150; seed += 1) {
+      const random = rng(seed);
+      const movements: Movement[] = [];
+      for (let i = 0; i < 2 + Math.floor(random() * 14); i += 1) {
+        const who = MEMBERS[Math.floor(random() * MEMBERS.length)];
+        const amountMinor = 1 + Math.floor(random() * 90_000);
+        const date = `2026-${random() < 0.5 ? "09" : "10"}-${String(1 + Math.floor(random() * 27)).padStart(2, "0")}`;
+        const roll = random();
+        if (roll < 0.4) {
+          movements.push(expense({ id: `a${i}`, amountMinor, date, accountId: "caja", paidBy: who }));
+          movements.push({ ...transfer({ id: `r${i}`, amountMinor, date, from: ref("account", "x"), to: ref("account", "caja") }), from: fromMember(who) } as Movement);
+        } else if (roll < 0.7) {
+          movements.push({ ...transfer({ id: `c${i}`, amountMinor, date, from: ref("account", "x"), to: ref("account", "comun") }), from: fromMember(who) } as Movement);
+        } else if (roll < 0.9) {
+          movements.push(expense({ id: `h${i}`, amountMinor, date, accountId: "comun" }));
+        } else {
+          movements.push({ ...transfer({ id: `s${i}`, amountMinor, date, from: ref("account", "comun"), to: ref("account", "z") }), to: { kind: "account", id: who, profileId: who } } as Movement);
+        }
+      }
+      const base = emptyDoc({ accounts: [caja, comun], movements });
+      const doc = { ...base, preferences: { ...base.preferences, householdFreshStartOn: "2026-10-01" } };
+
+      const positions = householdPositions(doc, MEMBERS).reduce((sum, p) => sum + p.positionMinor, 0);
+      const held = accountBalance(doc, "comun") + accountBalance(doc, "caja");
+      const eve = accountBalance(doc, "comun", "2026-09-30") + accountBalance(doc, "caja", "2026-09-30");
+
+      expect({ seed, positions }).toEqual({ seed, positions: held - eve });
+    }
+  });
+
+  it("al cortar, nadie le debe nada a nadie hasta el primer movimiento nuevo", () => {
+    const base = emptyDoc({ accounts: [caja, comun], movements: [
+      expense({ id: "e1", amountMinor: 50_000, date: "2026-09-05", accountId: "caja", paidBy: ME }),
+      { ...transfer({ id: "r1", amountMinor: 50_000, date: "2026-09-05", from: ref("account", "x"), to: ref("account", "caja") }), from: fromMember(ME) } as Movement
+    ] });
+    const doc = { ...base, preferences: { ...base.preferences, householdFreshStartOn: "2026-11-30" } };
+
+    expect(householdPositions(base, MEMBERS).map((p) => p.positionMinor)).toEqual([25_000, -25_000]);
+    expect(householdPositions(doc, MEMBERS).map((p) => p.positionMinor)).toEqual([0, 0]);
   });
 
   it("says the house is short by the exact gap, counting cash and Yape the same as a card", () => {

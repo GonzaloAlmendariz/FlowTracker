@@ -31,6 +31,8 @@ import { DomainPanel, PanelHeading } from "./ProductPrimitives";
 import { DebtBands, PaymentRow, issuerMonogram, type IssuerBadgeProps } from "./TaskPrimitives";
 import type { UpcomingPayment } from "../data/readings";
 import { paydayOutlook } from "../data/outlook";
+import { savingsRoom } from "../data/savingsRoom";
+import { SavingsRoomPanel } from "./SavingsRoom";
 import type { KnownCashEvent } from "../data/selectors";
 import { PersonalCycleTop, type SimulateGroup } from "./PersonalCycle";
 import { personalCycleView } from "../data/personalCycle";
@@ -184,6 +186,7 @@ export function HomeSummary({ doc, monthKey, onNavigate, outlookEvents, planGrou
     return hasSomething ? projected : null;
   }, [doc, today, outlookEvents]);
   const cycleView = useMemo(() => (outlook ? personalCycleView(doc, outlook) : null), [doc, outlook]);
+  const savings = useMemo(() => (outlook ? savingsRoom(doc, outlook) : null), [doc, outlook]);
   const spend = categoryReading(doc, monthKey, "expense", BASE, today, scope);
   const earn = categoryReading(doc, monthKey, "income", BASE, today, scope);
 
@@ -263,7 +266,12 @@ export function HomeSummary({ doc, monthKey, onNavigate, outlookEvents, planGrou
             distribución): primero lo gastable hasta el sueldo, luego lo que
             pide una acción hoy, y el tablero del ciclo debajo. El patrimonio y
             «ingresos frente a gastos» viven en Análisis. */}
-        {cycleView && <PersonalCycleTop view={cycleView} groups={planGroups} onRepartir={() => onNavigate("plan", "presupuesto")} />}
+        {cycleView && <PersonalCycleTop view={cycleView} groups={planGroups} onRepartir={() => onNavigate("plan", "presupuesto")}
+          cuotas={{
+            cards: doc.creditCards.filter((card) => card.deletedAt == null && !card.archived).map((card) => ({ id: card.id, name: card.name, teaPercent: card.annualRatePercent })),
+            freeMonthlyMinor: outlook?.salaryCycle?.freeMinor
+          }} />}
+        {savings && <SavingsRoomPanel room={savings} onOpenGoals={() => onNavigate("plan", "metas")} />}
         {resolver}
       </>
     );

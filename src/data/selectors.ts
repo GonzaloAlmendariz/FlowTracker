@@ -6,6 +6,7 @@
 // are always derived here, never stored.
 
 import type {
+  Split,
   Account,
   CreditCard,
   ExpenseMovement,
@@ -1243,25 +1244,48 @@ const shareOut = (totalMinor: Minor, weights: number[]): Minor[] => {
  *  `preferences.householdSplitRule` para los documentos escritos antes de que
  *  existiera. Sin migración: reescribir el documento de alguien en silencio es
  *  justo lo que este producto no hace. */
-export const householdAgreementsOf = (doc: ProfileDocument): { profileId: string; capMinor?: Minor; contributionDay?: number }[] => {
+export const householdAgreementsOf = (doc: ProfileDocument): { profileId: string; capMinor?: Minor; contributionDay?: number; sharePercent?: number }[] => {
   const rows = (doc.householdAgreements ?? []).filter(isLive);
-  if (rows.length > 0) return rows.map(({ profileId, capMinor, contributionDay }) => ({ profileId, capMinor, contributionDay }));
+  if (rows.length > 0) return rows.map(({ profileId, capMinor, contributionDay, sharePercent }) => ({ profileId, capMinor, contributionDay, sharePercent }));
   return doc.preferences.householdSplitRule ?? [];
 };
 
-export const householdShares = (totalMinor: Minor, members: string[], rule?: { profileId: string; capMinor?: Minor }[]): Map<string, Minor> => {
+/** Lo que pesa cada integrante en el reparto (Gonzalo, 2026-12-12: «yo pago
+ *  como el 60 %»). Quien declaró un porcentaje pesa eso; los demás se reparten
+ *  en partes iguales lo que falte para 100. Sin ningún porcentaje todos pesan
+ *  lo mismo, que es el reparto parejo de siempre. */
+export const householdWeights = (members: string[], rule?: { profileId: string; sharePercent?: number }[]): Map<string, number> => {
+  const declared = new Map((rule ?? [])
+    .filter((entry) => entry.sharePercent != null && Number.isFinite(entry.sharePercent) && members.includes(entry.profileId))
+    .map((entry) => [entry.profileId, Math.max(0, Math.min(100, entry.sharePercent as number))]));
+  if (declared.size === 0) return new Map(members.map((id) => [id, 1]));
+  const others = members.filter((id) => !declared.has(id));
+  const taken = [...declared.values()].reduce((sum, value) => sum + value, 0);
+  const each = others.length > 0 ? Math.max(0, 100 - taken) / others.length : 0;
+  return new Map(members.map((id) => [id, declared.get(id) ?? each]));
+};
+
+export const householdShares = (totalMinor: Minor, members: string[], rule?: { profileId: string; capMinor?: Minor; sharePercent?: number }[]): Map<string, Minor> => {
   const shares = new Map<string, Minor>(members.map((id) => [id, 0]));
   if (members.length === 0 || totalMinor === 0) return shares;
   const capOf = new Map((rule ?? []).filter((entry) => entry.capMinor != null).map((entry) => [entry.profileId, entry.capMinor as Minor]));
+  const weightOf = householdWeights(members, rule);
   const sign = totalMinor < 0 ? -1 : 1;
   let rest = Math.abs(totalMinor);
   let free = [...members];
+  /* Los pesos de quienes siguen libres; si todos pesan cero (alguien declaró
+     100 % y tiene tope), lo que sobra se reparte parejo antes que perderse. */
+  const weightsOf = (ids: string[]) => {
+    const weights = ids.map((id) => weightOf.get(id) ?? 0);
+    return weights.some((weight) => weight > 0) ? weights : ids.map(() => 1);
+  };
 
   // A cap only means anything on money going out; a refunded month runs even.
   if (sign > 0) {
     for (let pass = 0; pass < members.length && free.length > 0; pass += 1) {
-      const even = Math.floor(rest / free.length);
-      const capped = free.filter((id) => capOf.has(id) && (capOf.get(id) as Minor) <= even);
+      const weights = weightsOf(free);
+      const totalWeight = weights.reduce((sum, weight) => sum + weight, 0);
+      const capped = free.filter((id, index) => capOf.has(id) && (capOf.get(id) as Minor) <= Math.floor((rest * weights[index]) / totalWeight));
       if (capped.length === 0) break;
       for (const id of capped) {
         const cap = capOf.get(id) as Minor;
@@ -1273,7 +1297,7 @@ export const householdShares = (totalMinor: Minor, members: string[], rule?: { p
   }
 
   const receivers = free.length > 0 ? free : members;
-  const parts = shareOut(rest, receivers.map(() => 1));
+  const parts = shareOut(rest, free.length > 0 ? weightsOf(receivers) : receivers.map(() => 1));
   receivers.forEach((id, index) => shares.set(id, (shares.get(id) ?? 0) + parts[index]));
   return new Map([...shares].map(([id, value]) => [id, value * sign]));
 };
@@ -1532,6 +1556,9 @@ export interface HouseholdPlanReading {
   movementId?: string;
   /** Quién adelantó el gasto repartido (su tarjeta), para nombrarlo. */
   payerProfileId?: string;
+  /** Reparto propio de esta partida, si no sigue el general (Gonzalo,
+   *  2026-12-12: «una cuota puede ser 50-50 aunque el aporte sea 60-40»). */
+  split?: Split;
 }
 
 export interface HouseholdCyclePlan {
@@ -1717,7 +1744,8 @@ export const householdCyclePlan = (
       return regla && !esFijo(regla) ? "asignado" as const : "fecha" as const;
     })(),
     estimated: Boolean(line.ruleId && (doc.recurringRules ?? []).find((r) => r.id === line.ruleId)?.amountVaries),
-    movementIds: line.ruleId ? idsByRule.get(line.ruleId) : undefined
+    movementIds: line.ruleId ? idsByRule.get(line.ruleId) : undefined,
+    split: line.ruleId ? (doc.recurringRules ?? []).find((r) => r.id === line.ruleId)?.householdSplit : line.split
   }));
 
   const decided = new Set(saved.map((line) => line.ruleId).filter(Boolean));
@@ -1738,7 +1766,8 @@ export const householdCyclePlan = (
       draft: true,
       kind: esFijo(rule) ? "fecha" : "asignado",
       estimated: Boolean(rule.amountVaries),
-      movementIds: idsByRule.get(rule.id)
+      movementIds: idsByRule.get(rule.id),
+      split: rule.householdSplit
     });
   }
 
@@ -1772,7 +1801,8 @@ export const householdCyclePlan = (
       spread: peso.spread,
       movementId: m.id,
       movementIds: [m.id],
-      payerProfileId: m.paidBy
+      payerProfileId: m.paidBy,
+      split: m.split
     });
   }
 
@@ -1851,6 +1881,33 @@ export interface HouseholdFunding {
  *  Al revés no se compensa: si se gastó menos, el objetivo sigue siendo el
  *  plan. Bajar lo que falta poner porque un mes salió barato vaciaría el fondo
  *  antes de que exista. */
+/** Los pesos de un reparto propio: parejo, o los declarados. Sin miembros
+ *  con peso positivo, parejo. */
+export const splitWeights = (split: Split, members: string[]): number[] => {
+  if (split.mode !== "custom" || !split.shares) return members.map(() => 1);
+  const weights = members.map((id) => Math.max(0, split.shares?.[id] ?? 0));
+  return weights.some((weight) => weight > 0) ? weights : members.map(() => 1);
+};
+
+/** Lo que pone cada quien en el ciclo: las partidas con reparto propio se
+ *  dividen con el suyo («la cama 50-50»), y el resto del plan con el acuerdo
+ *  general (porcentaje y topes). Sin plan, todo con el acuerdo. */
+export const householdPlanShares = (
+  plan: HouseholdCyclePlan,
+  targetMinor: Minor,
+  members: string[],
+  rule: { profileId: string; capMinor?: Minor; sharePercent?: number }[]
+): Map<string, Minor> => {
+  const own = plan.plannedMinor > 0 ? plan.lines.filter((line) => line.included && line.split && line.plannedMinor !== 0) : [];
+  const ownMinor = own.reduce((sum, line) => sum + line.plannedMinor, 0);
+  const due = householdShares(targetMinor - ownMinor, members, rule);
+  for (const line of own) {
+    const parts = shareOut(line.plannedMinor, splitWeights(line.split as Split, members));
+    members.forEach((id, index) => due.set(id, (due.get(id) ?? 0) + parts[index]));
+  }
+  return due;
+};
+
 export const householdFunding = (
   doc: ProfileDocument,
   cycle: string,
@@ -1869,7 +1926,7 @@ export const householdFunding = (
      Lo que se pasa sale de la reserva, que es para lo que está. Sin plan no
      hay nada que repartir salvo lo que costó, y ahí sí manda el real. */
   const targetMinor = plan.plannedMinor > 0 ? plan.plannedMinor : plan.actualMinor;
-  const due = householdShares(targetMinor, members, householdAgreementsOf(doc));
+  const due = householdPlanShares(plan, targetMinor, members, householdAgreementsOf(doc));
 
   const depositedBy = new Map<string, Minor>(members.map((id) => [id, 0]));
   for (const contribution of householdContributions(doc, cycle, members, currency)) {
@@ -2100,7 +2157,10 @@ export const householdPositions = (
   asOf?: string,
   currency = "PEN"
 ): HouseholdPosition[] => {
-  const within = (date: string) => !asOf || compareISO(date, asOf) <= 0;
+  /* Empezar de cero (2026-12-12): lo anterior al corte es historial y no
+     cuenta en la posición de nadie. */
+  const freshStart = doc.preferences.householdFreshStartOn;
+  const within = (date: string) => (!asOf || compareISO(date, asOf) <= 0) && (!freshStart || compareISO(date, freshStart) >= 0);
   const cashBoxId = householdCashBoxId(doc);
   const advanced = new Map<string, Minor>(members.map((id) => [id, 0]));
   const contributed = new Map<string, Minor>(members.map((id) => [id, 0]));
