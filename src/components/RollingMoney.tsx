@@ -11,6 +11,7 @@
 
 import { lazy, Suspense } from "react";
 import { useMaterial } from "../lib/material";
+import { Cifra } from "./Cifra";
 
 const GlassCounter = lazy(() => import("../vendor/liquid-glass/glass-counter").then((m) => ({ default: m.GlassCounter })));
 
@@ -28,7 +29,7 @@ export function parseMoneyText(text: string) {
 export function RollingMoney({ text, className }: { text: string; className?: string }) {
   const material = useMaterial();
   const parts = material === "motor" ? parseMoneyText(text) : null;
-  if (!parts) return <span className={className}>{text}</span>;
+  if (!parts) return <span className={className}><Cifra texto={text} /></span>;
   return (
     <span className={className}>
       {parts.before}

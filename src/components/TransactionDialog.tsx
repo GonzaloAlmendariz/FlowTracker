@@ -1140,7 +1140,8 @@ export function TransactionDialog({ draft, open, categories, categoryGroups, acc
                   /* Con cuenta (ADR-0010) lo guardado viaja a la cuenta: «sólo en
                      este navegador» era falso desde que entrar exige sesión. */
                   : loadSession() ? "Se guarda en tu cuenta." : "Se guardará sólo en este navegador."}</span>}
-            <button type="button" className="button-secondary" onClick={onClose}>Cancelar</button>
+            {/* Una sola salida (HIG de hojas, investigación 2): la ✕ de arriba y
+                Escape ya cierran; «Cancelar» abajo era la segunda puerta. */}
             <button type="submit" className={`button-primary ${type === "expense" ? "expense" : ""}`}>{initialMovement ? "Guardar cambios" : `Guardar ${type === "income" ? (asContribution ? "aporte" : "ingreso") : "gasto"}`}</button>
           </footer>
         </form>

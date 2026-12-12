@@ -594,3 +594,43 @@ html { background-color: var(--color-surface-canvas); }
 .quick-category-grid button { min-height: 62px; padding: 6px 2px; gap: 2px; font-size: 12px; }
 .quick-category-grid .category-icon { width: 26px; height: 26px; font-size: 20px; line-height: 1; }
 .quick-category-grid button > span:last-child { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-inline: 2px; }
+
+/* Pasada vista por vista (2026-12-12). Lo de aquí vale para todos los
+   materiales. */
+/* iPad vertical: una regla vieja (01-base, ≤1120 px) partía Análisis en dos
+   columnas de 270 px aunque adentro hubiera UNA lectura. */
+#analysis-panel.analysis-stack { grid-template-columns: minmax(0, 1fr); flex: 1 1 auto; align-self: stretch; }
+/* Plan › Próximos sin casa: la tabla pierde la columna de ceros. */
+.plan-month-table.no-house { --plan-month-cols: minmax(40px, 1fr) minmax(0, 1fr) minmax(0, 1.2fr) 14px; }
+/* El informe del mes usaba 500 px de una pantalla de 1 440. */
+@media (min-width: 1180px) { .month-report { max-width: 920px; } }
+/* «Mover dinero» deja de ser una barra a todo el ancho. */
+.money-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); justify-content: flex-end; }
+.money-actions > .pill-button { flex: 0 0 auto; width: auto; }
+.worth-switch { align-self: flex-start; margin-bottom: calc(-1 * var(--space-1)); }
+/* Inicio en escritorio: lo disponible y el gráfico del ciclo comparten la
+   primera fila a la misma altura; «Por confirmar» va debajo a todo el ancho,
+   una fecha por renglón. Antes el gráfico dejaba media columna vacía a la
+   derecha mientras la bandeja bajaba sola por la izquierda. */
+@media (min-width: 1180px) {
+  .home-summary.is-single > .home-summary-body { align-items: stretch; }
+  .home-summary.is-single .personal-projection { grid-row: 1; }
+  .home-summary.is-single .por-resolver { grid-column: 1 / -1; grid-row: 2; }
+  .home-summary.is-single .por-resolver .dues-list li { grid-template-columns: minmax(0, 1fr) auto; }
+  .home-summary.is-single .por-resolver .dues-list li > .due-post { grid-column: 2; grid-row: 1 / span 2; margin-top: 0; }
+  .home-summary.is-single .personal-available { justify-content: flex-start; }
+  .home-summary.is-single .personal-available > :last-child { margin-top: auto; }
+}
+/* El inspector de Movimientos se pegaba 16 px por debajo de la lista: su
+   contenedor de desplazamiento ya empieza en la línea de los paneles. */
+@media (min-width: 1180px) { .movement-aside { top: 0; } }
+/* Plan › Próximos: la tabla de meses quedaba en media columna con la otra
+   mitad vacía; ocupa el ancho del gráfico de arriba. */
+.personal-plan > .plan-month-table { grid-column: 1 / -1; }
+/* iPad: los botones de editar y borrar de cada fila se montaban encima del
+   monto («−S/ 420.0(»). En pantallas táctiles la fila ya abre su detalle,
+   que tiene Editar y Eliminar. */
+@media (hover: none) and (min-width: 761px) {
+  .transaction-row .transaction-actions { display: none; }
+  :root .transaction-list .transaction-row.transaction-row:has(> .transaction-actions) { grid-template-columns: 48px 40px minmax(0, 1fr) auto; }
+}

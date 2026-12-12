@@ -18,6 +18,7 @@ import type { CategoryPace, CategoryReadingRow, DebtByCurrency, UpcomingPayment 
 import { IconClose, IconConfirmed, IconDeltaDown, IconDeltaFlat, IconDeltaUp, IconOpen, IconWarning } from "../visual-kit/icons";
 import { AnimatePresence, EASE_OUT, motion, MOTION_DURATION, useMotionReduced } from "./Motion";
 import { animate as animateValue, useDragControls, useMotionValue } from "motion/react";
+import { Cifra } from "./Cifra";
 
 // ---- Referencia ---------------------------------------------------------------
 
@@ -62,7 +63,7 @@ export function Block({ label, value, reference, onOpen, openLabel = "Ver detall
   return (
     <button type="button" className={`task-block ${className}`.trim()} onClick={onOpen}>
       <span className="task-block-label">{label}</span>
-      <strong className="task-block-value" style={{ ["--cifra-largo" as string]: value.length } as CSSProperties}>{value}</strong>
+      <strong className="task-block-value" style={{ ["--cifra-largo" as string]: value.length } as CSSProperties}><Cifra texto={value} /></strong>
       <ReferenceLine reference={reference} />
       {children}
       <span className="task-block-open" aria-hidden="true">{openLabel} <IconOpen size={14} /></span>
@@ -232,7 +233,7 @@ export function DebtBand({ debt, onOpen, openLabel = "Ver deudas" }: { debt: Deb
   return (
     <button type="button" className="debt-band" onClick={onOpen}>
       <span className="task-block-label">Cuánto debes · {debt.currency}</span>
-      <strong className="task-block-value" style={{ ["--cifra-largo" as string]: total.length } as CSSProperties}>{total}</strong>
+      <strong className="task-block-value" style={{ ["--cifra-largo" as string]: total.length } as CSSProperties}><Cifra texto={total} /></strong>
       <span className="debt-band-parts">
         {parts.map(([label, minor]) => (
           <span key={label}><small>{label}</small><strong>{formatMoney(minor, debt.currency)}</strong></span>

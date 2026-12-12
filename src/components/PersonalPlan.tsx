@@ -17,6 +17,7 @@ import type { PersonalCycleView } from "../data/personalCycle";
 import { store } from "../state/useStore";
 import { DetailSheet } from "./TaskPrimitives";
 import { FieldError } from "./FormFeedback";
+import { Cifra } from "./Cifra";
 
 const live = <T extends { deletedAt?: number; archived?: boolean }>(item: T) => item.deletedAt == null && !item.archived;
 const pct = (part: number, whole: number) => (whole > 0 ? Math.max(0, Math.min(100, (part / whole) * 100)) : 0);
@@ -58,7 +59,7 @@ export function PlanCycle({ doc, monthKey, view, onManageFixed }: { doc: Profile
       <section className="house-card plan-reparto-head">
         <div className="plan-reparto-top">
           <div className={`plan-reparto-headline ${free < 0 ? "is-over" : free === 0 && assigned > 0 ? "is-done" : ""}`.trim()}>
-            <strong>{free === 0 && assigned > 0 ? "Cuadra" : m(Math.abs(free))}</strong>
+            <strong>{free === 0 && assigned > 0 ? "Cuadra" : <Cifra texto={m(Math.abs(free))} />}</strong>
             <span>{free < 0 ? `asignado de más · de ${m(base)}` : assigned === 0 ? `para repartir entre tus grupos` : free > 0 ? `por asignar · de ${m(base)}` : "todo asignado"}</span>
           </div>
           {assigned > 0 && <button type="button" className="pill-button" onClick={() => setResetting(true)} aria-haspopup="dialog">Empezar de cero</button>}
@@ -103,7 +104,7 @@ export function PlanCycle({ doc, monthKey, view, onManageFixed }: { doc: Profile
                     {amount > 0
                       ? left >= amount
                         // Sin gasto neto (o con reembolsos que lo superan): mostrar «quedan S/ 3,502.50 de 3,500» confundía.
-                        ? <><strong>{m(amount)}</strong><small>quedan de {Math.round(amount / 100).toLocaleString("es-PE")} · sin gastos aún</small></>
+                        ? <><strong>{m(amount)}</strong><small>todo libre · sin gastos aún</small></>
                         : <><strong className={left < 0 ? "is-over" : undefined}>{m(Math.abs(left))}</strong><small>{left < 0 ? "pasado de" : "quedan de"} {Math.round(amount / 100).toLocaleString("es-PE")}</small></>
                       : <><strong className="is-empty">Sin asignar</strong><small>{group.previousMinor > 0 ? `ciclo pasado ${m(group.previousMinor)}` : "\u00a0"}</small></>}
                   </span>
@@ -278,6 +279,8 @@ export function PlanUpcoming({ rows, currency, startDay, assignedMinor }: { rows
   for (let value = 0; value <= top; value += 100000) ticks.push(value);
   const free = (row: UpcomingCycleRow) => row.salaryMinor - row.houseMinor - row.fixedMinor;
   const lowest = Math.min(...rows.map(free));
+  /* Sin casa compartida la columna «Casa» era una fila de ceros: no se muestra. */
+  const hasHouse = rows.some((row) => row.houseMinor > 0);
   const segments = (row: UpcomingCycleRow) => [
     { value: row.houseMinor - row.cuotasMinor, color: "var(--color-data-housing)" },
     // Las cuotas SON de la casa (Gonzalo, 2026-09-26): el mismo amarillo, más claro.
@@ -325,17 +328,17 @@ export function PlanUpcoming({ rows, currency, startDay, assignedMinor }: { rows
         </svg>
         </div>
         <span className="house-legend">
-          <span><i style={{ background: "var(--color-data-housing)" }} />Casa</span>
+          {hasHouse && <span><i style={{ background: "var(--color-data-housing)" }} />Casa</span>}
           {rows.some((row) => row.cuotasMinor > 0) && <span><i style={{ background: HOUSE_CUOTAS }} />Casa · cuotas</span>}
           {rows.some((row) => row.fixedMinor > 0) && <span><i style={{ background: "var(--color-data-leisure)" }} />Fijos</span>}
           <span><i style={{ background: "var(--color-data-income)" }} />Queda</span>
         </span>
       </section>
 
-      <div className="house-card plan-month-table">
+      <div className={`house-card plan-month-table ${hasHouse ? "" : "no-house"}`.trim()}>
         {/* Una tabla, no una frase: cada cifra en su columna y con su nombre. */}
         <div className="plan-month-head" aria-hidden="true"><span>Mes</span>
-          <span><i style={{ background: "var(--color-data-housing)" }} />Casa</span>
+          {hasHouse && <span><i style={{ background: "var(--color-data-housing)" }} />Casa</span>}
           <span><i style={{ background: "var(--color-data-leisure)" }} />Fijos</span>
           <span><i style={{ background: "var(--color-data-income)" }} />Queda</span><span /></div>
         <ul className="house-list">
@@ -346,7 +349,7 @@ export function PlanUpcoming({ rows, currency, startDay, assignedMinor }: { rows
               <button type="button" className="plan-month-row" onClick={() => setOpen(row.cycle)} aria-haspopup="dialog"
                 aria-label={`${monthName(row.cycle, startDay, "long")}: casa ${m(row.houseMinor)}, fijos ${m(row.fixedMinor)}, te queda ${m(q)}`}>
                 <b>{monthName(row.cycle, startDay)}</b>
-                <span className="plan-month-num">{Math.round(row.houseMinor / 100).toLocaleString("es-PE")}</span>
+                {hasHouse && <span className="plan-month-num">{Math.round(row.houseMinor / 100).toLocaleString("es-PE")}</span>}
                 <span className="plan-month-num">{Math.round(row.fixedMinor / 100).toLocaleString("es-PE")}</span>
                 <strong className={q === lowest ? "is-low" : q < 0 ? "is-neg" : undefined}>{Math.round(q / 100).toLocaleString("es-PE")}</strong>
                 <span className="plan-month-chev" aria-hidden="true">›</span>
