@@ -41,7 +41,7 @@ import {
 import { backfillDocument, bootstrap, freshProfileDocument } from "../data/migrate";
 import { LocalStorageAdapter, Repository, type StorageAdapter } from "../data/repository";
 import { validateAccountHolders, validateDocumentIntegrity, validateMovement, type MovementInput } from "../data/validate";
-import { availableReal, cardCurrencies, cardDebt, goalReserved, unrecordedGaps, householdCommonAccountId, isHouseAdvanceLeg, householdContributionCashEvents, loanBalance, normalizeForMatch, type KnownCashEvent } from "../data/selectors";
+import { availableReal, cardCurrencies, cardDebt, goalReserved, unrecordedGaps, householdCommonAccountId, isHouseAdvanceLeg, householdContributionCashEvents, householdPartOfLinked, loanBalance, normalizeForMatch, type KnownCashEvent } from "../data/selectors";
 import { addDays, financialMonthKeyOf, isValidISODate, todayISO } from "../data/dates";
 import type { Minor } from "../data/money";
 import { mergeDocuments } from "../sync/merge";
@@ -370,6 +370,14 @@ export class FlowStore {
       cycle = financialMonthKeyOf(addDays(view.range.endDate, 1), startDay);
     }
     return out;
+  }
+
+  /** Tu parte de una cuota de la casa que adelantaste, leída del libro de la casa. */
+  householdPartOf(sharedProfileId: string, linkId: string, amountMinor: Minor): ReturnType<typeof householdPartOfLinked> {
+    const shared = this.snapshot.registry.profiles.find((profile) => profile.id === sharedProfileId);
+    const doc = this.snapshot.document.profileId === sharedProfileId ? this.snapshot.document : this.repo.loadProfile(sharedProfileId);
+    if (!shared || !doc) return undefined;
+    return householdPartOfLinked(doc, shared.linkedProfileIds ?? [], linkId, this.snapshot.registry.activeProfileId, amountMinor);
   }
 
   householdCategories(sharedProfileId: string): Category[] {
@@ -1236,6 +1244,8 @@ export class FlowStore {
     payerProfileId: string;
     sharedCategoryId: string;
     behavior: ExpenseBehavior;
+    /** Cómo se reparte ESTA compra; sin él, como el resto del ciclo. */
+    split?: Split;
   }): boolean {
     const active = this.snapshot.document;
     if (input.sharedProfileId === input.payerProfileId) return this.reject("Un gasto de la casa debe dirigirse a la casa.");
@@ -1276,7 +1286,8 @@ export class FlowStore {
       /* Una cuota por ciclo, desde el mes que el plan declara. El libro de la
          casa no sabe —ni debe— de qué tarjeta salen: sólo en cuántas partes las
          paga. */
-      householdSpread: { count: plan.count, startCycle: plan.startMonth }
+      householdSpread: { count: plan.count, startCycle: plan.startMonth },
+      ...(input.split ? { split: input.split } : {})
     };
     const replenish: MovementInput = {
       kind: "transfer", amountMinor, date: card.openingAsOf, note: plan.label,

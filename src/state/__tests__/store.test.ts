@@ -2265,6 +2265,23 @@ describe("unas cuotas de apertura se declaran de la casa", () => {
     ]);
   });
 
+  it("puede repartirse a medias aunque el aporte sea otro (la cama)", () => {
+    const { store, mine, casa, card, casaCategory } = setup();
+    expect(store.declareOpeningInstallmentsForHousehold({
+      cardId: card, planId: "oi-lav", sharedProfileId: casa, payerProfileId: mine,
+      sharedCategoryId: casaCategory("Mercado"), behavior: "fixed", split: { mode: "even" }
+    })).toBe(true);
+    expect(store.switchProfile(casa)).toBe(true);
+    const gasto = store.getSnapshot().document.movements.find((m) => m.kind === "expense")!;
+    expect(gasto.kind === "expense" && gasto.split).toEqual({ mode: "even" });
+    // Y el perfil personal lo lee con las mismas palabras: tu parte es la mitad.
+    expect(store.switchProfile(mine)).toBe(true);
+    const part = store.householdPartOf(casa, gasto.linkId!, 75_967);
+    expect(part).toMatchObject({ mode: "own", percent: 50 });
+    expect(part!.mineMinor + part!.backMinor).toBe(75_967);
+    expect(Math.abs(part!.mineMinor - part!.backMinor)).toBeLessThanOrEqual(1);
+  });
+
   it("no se puede declarar dos veces", () => {
     const { store, mine, casa, card, casaCategory } = setup();
     const declarar = () => store.declareOpeningInstallmentsForHousehold({
