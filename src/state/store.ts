@@ -6,6 +6,7 @@
 // deleted, earmark reservations can't exceed a real balance.
 
 import { refreshHouseholdLabels } from "../data/householdLabels";
+import { deviceOwnerId } from "../data/ownership";
 import { houseCycle } from "../data/houseCycle";
 import {
   SCHEMA_VERSION,
@@ -16,6 +17,8 @@ import {
   type Category,
   type CategoryGroup,
   type CategoryRule,
+  MOVEMENT_COMMENT_MAX,
+  type MovementComment,
   type Asset,
   type AssetKind,
   type HouseholdAgreement,
@@ -1559,6 +1562,61 @@ export class FlowStore {
     const doc = this.snapshot.document;
     if (!(doc.categoryRules ?? []).some((rule) => rule.id === id && rule.deletedAt == null)) return this.reject("Esa regla ya no existe.");
     return this.commit({ ...doc, categoryRules: tombstone(doc.categoryRules, id) });
+  }
+
+  /* Comentarios en los gastos de la casa (Gonzalo, 2026-12-12). Sólo el libro
+   * compartido los lleva: en un libro personal no hay con quién hablar. Firma
+   * el dueño de este aparato, que es la persona que lo usa; editar o borrar es
+   * sólo de quien lo escribió, para que nadie cambie lo que dijo el otro. */
+  private commentContext(): { doc: ProfileDocument; author: string } | string {
+    const registry = this.snapshot.registry;
+    const doc = this.snapshot.document;
+    const house = registry.profiles.find((profile) => profile.id === doc.profileId);
+    if (house?.kind !== "shared") return "Los comentarios son para los gastos de la casa.";
+    const author = deviceOwnerId(registry);
+    if (!author) return "Elige cuál es tu perfil en Ajustes › Perfiles para poder comentar.";
+    return { doc, author };
+  }
+
+  addMovementComment(movementId: string, text: string): boolean {
+    const context = this.commentContext();
+    if (typeof context === "string") return this.reject(context);
+    const { doc, author } = context;
+    const clean = text.trim();
+    if (!clean) return this.reject("Escribe el comentario antes de enviarlo.");
+    if (clean.length > MOVEMENT_COMMENT_MAX) return this.reject(`Un comentario tiene hasta ${MOVEMENT_COMMENT_MAX} caracteres.`);
+    const movement = doc.movements.find((candidate) => candidate.id === movementId && candidate.deletedAt == null);
+    if (!movement) return this.reject("Ese gasto ya no existe.");
+    const t = now();
+    const comment: MovementComment = { id: uid("cmt"), movementId, authorProfileId: author, text: clean, createdAt: t, updatedAt: t };
+    return this.commit({ ...doc, movementComments: [...(doc.movementComments ?? []), comment] });
+  }
+
+  editMovementComment(id: string, text: string): boolean {
+    const context = this.commentContext();
+    if (typeof context === "string") return this.reject(context);
+    const { doc, author } = context;
+    const comments = doc.movementComments ?? [];
+    const current = comments.find((comment) => comment.id === id && comment.deletedAt == null);
+    if (!current) return this.reject("Ese comentario ya no existe.");
+    if (current.authorProfileId !== author) return this.reject("Sólo quien escribió un comentario puede cambiarlo.");
+    const clean = text.trim();
+    if (!clean) return this.reject("Un comentario no puede quedar vacío. Si ya no hace falta, bórralo.");
+    if (clean.length > MOVEMENT_COMMENT_MAX) return this.reject(`Un comentario tiene hasta ${MOVEMENT_COMMENT_MAX} caracteres.`);
+    if (clean === current.text) return true;
+    const t = now();
+    return this.commit({ ...doc, movementComments: comments.map((comment) => (comment.id === id ? { ...comment, text: clean, editedAt: t, updatedAt: t } : comment)) });
+  }
+
+  removeMovementComment(id: string): boolean {
+    const context = this.commentContext();
+    if (typeof context === "string") return this.reject(context);
+    const { doc, author } = context;
+    const comments = doc.movementComments ?? [];
+    const current = comments.find((comment) => comment.id === id && comment.deletedAt == null);
+    if (!current) return this.reject("Ese comentario ya no existe.");
+    if (current.authorProfileId !== author) return this.reject("Sólo quien escribió un comentario puede borrarlo.");
+    return this.commit({ ...doc, movementComments: tombstone(comments, id) });
   }
 
   /* Varios movimientos a la vez, en UN acto: un solo «Deshacer» los devuelve

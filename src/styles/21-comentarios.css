@@ -1,0 +1,68 @@
+/* Comentarios en los gastos de la casa (2026-12-12). El acceso desde la fila
+   se lee como un dato más de la línea; el hilo vive en el detalle del gasto.
+   Botones planos: sin sombra ni brillo propio, los del kit. */
+
+.pay-badge.tx-comments {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  font: inherit;
+  color: var(--color-ink-primary);
+  text-decoration: underline;
+  text-decoration-color: var(--color-line-subtle);
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.pay-badge.tx-comments:hover { text-decoration-color: currentColor; }
+.pay-badge.tx-comments:focus-visible { outline: 2px solid var(--color-accent-olive); outline-offset: 2px; border-radius: 2px; }
+
+.pay-badge.comment-new {
+  padding: 0 var(--space-1);
+  border-radius: var(--radius-control);
+  background: color-mix(in srgb, var(--color-accent-olive) 16%, transparent);
+  color: var(--color-ink-primary);
+  font-weight: 600;
+}
+
+.house-comments { display: flex; flex-direction: column; gap: var(--space-3); padding-top: var(--space-2); }
+.house-comments-title { margin: 0; font-size: var(--text-section); }
+.house-comments-empty { margin: 0; color: var(--color-ink-muted); font-size: var(--text-note); }
+.house-comments-list { display: flex; flex-direction: column; gap: var(--space-3); margin: 0; padding: 0; list-style: none; }
+.house-comment {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-3);
+  border-radius: var(--radius-control);
+  background: color-mix(in srgb, var(--color-ink-primary) 4%, transparent);
+}
+.house-comment.is-mine { background: color-mix(in srgb, var(--color-accent-olive) 9%, transparent); }
+.house-comment-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--space-1) var(--space-3); margin: 0; }
+.house-comment-head span { color: var(--color-ink-muted); font-size: var(--text-note); }
+.house-comment-text { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.house-comment-tools { display: flex; gap: var(--space-4); }
+.house-comment-tools .text-button { min-height: 32px; font-size: var(--text-note); }
+.house-comment-edit,
+.house-comment-new { display: flex; flex-direction: column; gap: var(--space-2); margin: 0; }
+.house-comment-new label { font-size: var(--text-note); color: var(--color-ink-muted); }
+.house-comment-edit textarea,
+.house-comment-new textarea { width: 100%; resize: vertical; min-height: 64px; font: inherit; }
+.house-comment-new .button-primary { align-self: flex-end; }
+.house-comment-actions { display: flex; justify-content: flex-end; gap: var(--space-2); }
+:is(.house-comment-new, .house-comment-actions) :is(.button-primary, .button-secondary) { box-shadow: none; }
+
+/* En el teléfono y en la tableta táctil el botón de editar se estira sobre la
+   fila entera (06-navegacion-por-tarea, 13-plan-2027). Cuando la fila se
+   edita, el botón de comentar se retira y el dato de la línea queda por encima
+   como su entrada; sin editar, el de comentar es el que cubre la fila. */
+.pay-badge.tx-comments { position: relative; z-index: 2; }
+.pay-badge.tx-comments.is-empty { display: none; }
+@media (max-width: 760px) {
+  .transaction-actions:has(> [id^="edit-"]) > .row-action.comments { display: none; }
+  .pay-badge.tx-comments.is-empty { display: inline; }
+}
+@media (hover: none) and (min-width: 761px) {
+  .transaction-list:not(.is-table) .transaction-actions:has(> [id^="edit-"]) > .row-action.comments { display: none; }
+  .transaction-list:not(.is-table) .pay-badge.tx-comments.is-empty { display: inline; }
+}
