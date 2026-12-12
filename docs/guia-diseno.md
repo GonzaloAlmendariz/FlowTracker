@@ -162,7 +162,7 @@ opcional y no se tocó.
 
 `diseno.contract.test.ts` es la primera revisión de esta guía (sección 1):
 cuenta por hoja de `src/styles/` los tamaños de letra en px y los colores hex
-escritos fuera de una variable. Hoy son 134 y 62. La cuenta de cada hoja solo
+escritos fuera de una variable. Hoy son 140 y 64. La cuenta de cada hoja solo
 puede bajar y una hoja nueva empieza en cero. Cuando un cambio la baja, la
 línea base se actualiza en el mismo commit:
 
