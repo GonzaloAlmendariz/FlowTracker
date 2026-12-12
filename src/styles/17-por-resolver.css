@@ -126,3 +126,15 @@
 :root:is([data-material], :not([data-material])) .rule-meta .row-action { margin-left: 0; width: 32px; height: 32px; min-height: 32px; }
 :root:is([data-material], :not([data-material])) .rule-row { gap: 2px; padding-bottom: var(--space-3); }
 :root:is([data-material], :not([data-material])) .rule-list { gap: var(--space-3); }
+
+/* «Omitir» es un botón de texto, no un enlace (Gonzalo, 2026-12-12: «¿por qué
+   omitir tiene un botón como enlace?»). Pesa menos que Registrar porque no
+   escribe plata, pero el subrayado lo hacía parecer navegación. En iOS una
+   acción terciaria es texto plano sin subrayado, con su área de toque. */
+:root:is([data-material], :not([data-material])) .dues-list .due-post .text-button {
+  text-decoration: none; min-height: 36px; padding: 0 8px; margin-inline: -8px 0; border-radius: 999px;
+  color: var(--color-ink-muted); font-size: 13px; font-weight: 590;
+}
+@media (hover: hover) and (pointer: fine) {
+  :root:is([data-material], :not([data-material])) .dues-list .due-post .text-button:hover { color: var(--color-ink-primary); background: color-mix(in srgb, var(--color-ink-primary) 6%, transparent); }
+}
