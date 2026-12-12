@@ -108,7 +108,10 @@ export function TransactionList({ transactions, categories, emptyAction, emptyLa
     <div className={`transaction-list ${table ? "is-table" : ""} ${porDia ? "is-by-day" : ""}`.replace(/\s+/g, " ").trim()}>
       {transactions.map((transaction, index) => {
         const abreDia = porDia && (index === 0 || transactions[index - 1].date !== transaction.date);
-        const neto = abreDia && unaMoneda ? netoDelDia(transaction.date) : 0;
+        /* El total del día sólo si junta dos o más: con uno, repetía la misma
+           cifra de la fila justo debajo. */
+        const variosEseDia = abreDia && transactions[index + 1]?.date === transaction.date;
+        const neto = abreDia && unaMoneda && variosEseDia ? netoDelDia(transaction.date) : 0;
         // A household leg has no category of THIS book — its kind lives in the house's
         // categories, and the fallback would have pinned somebody else's name and
         // colour on it.
