@@ -127,7 +127,9 @@ export function TransactionList({ transactions, categories, emptyAction, emptyLa
          * se queda con el gasto sin su reposición. Lo que faltaba era que
          * deshacer devolviera también los dos, y eso es lo que se acaba de
          * arreglar: sin ello, el «Deshacer» del aviso traía el acto a medias. */
-        const canEdit = Boolean(onEdit) && !household && !selecting;
+        /* Un adelanto a la casa ya se edita entero (sus tres piernas, en su
+           ventana); el abono no, se corrige en Casita › Aportes. */
+        const canEdit = Boolean(onEdit) && (!household || Boolean(transaction.houseAdvance)) && !selecting;
         const canDelete = Boolean(onDelete) && !selecting;
         const actionable = canEdit || canDelete || selecting;
         const selected = selectedIds?.has(transaction.id) ?? false;

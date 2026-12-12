@@ -416,7 +416,7 @@ html[data-motion="off"] .select-button > svg { transition: none; }
 }
 
 /* Custom time picker — two on-brand Selects (hour : minute) */
-.timefield { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) var(--kit-touch-target); align-items: center; gap: var(--space-2); }
+.timefield { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) minmax(0, 1fr) var(--kit-touch-target); align-items: center; gap: var(--space-2); }
 .timefield-colon { font: 700 var(--text-section) var(--font-display); color: var(--color-ink-muted); }
 .timefield-clear { width: var(--kit-touch-target); height: var(--kit-touch-target); display: grid; place-items: center; border: 1px solid var(--color-line-subtle); border-radius: var(--radius-control); background: var(--color-surface-canvas); color: var(--color-ink-muted); cursor: pointer; transition: border-color var(--motion-fast), background var(--motion-fast), color var(--motion-fast); }
 @media (hover: hover) and (pointer: fine) {

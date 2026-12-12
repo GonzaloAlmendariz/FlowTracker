@@ -23,6 +23,7 @@ import {
   type CreditCard,
   type ExpenseBehavior,
   type IncomeSource,
+  type ExpenseMovement,
   type Movement,
   type Preferences,
   type Profile,
@@ -40,7 +41,7 @@ import {
 import { backfillDocument, bootstrap, freshProfileDocument } from "../data/migrate";
 import { LocalStorageAdapter, Repository, type StorageAdapter } from "../data/repository";
 import { validateAccountHolders, validateDocumentIntegrity, validateMovement, type MovementInput } from "../data/validate";
-import { availableReal, cardCurrencies, cardDebt, goalReserved, householdCommonAccountId, householdContributionCashEvents, loanBalance, normalizeForMatch, type KnownCashEvent } from "../data/selectors";
+import { availableReal, cardCurrencies, cardDebt, goalReserved, householdCommonAccountId, isHouseAdvanceLeg, householdContributionCashEvents, loanBalance, normalizeForMatch, type KnownCashEvent } from "../data/selectors";
 import { addDays, financialMonthKeyOf, isValidISODate, todayISO } from "../data/dates";
 import type { Minor } from "../data/money";
 import { mergeDocuments } from "../sync/merge";
@@ -761,9 +762,16 @@ export class FlowStore {
    *  poner los aportes de cada uno este mes». Es la misma pierna que escribe
    *  `reclassifyHouseIncomeAsContribution` —una transferencia desde el
    *  integrante a la cuenta común—, sin pasar por un ingreso primero. La
-   *  pierna privada (de qué cuenta suya salió) sigue siendo de su libro:
-   *  quien lo tenga en este aparato puede registrarlo también desde ahí. */
-  recordHouseholdContribution(input: { fromProfileId: string; amountMinor: number; date: string; note?: string }): boolean {
+   *  pierna privada (de qué cuenta suya salió) es de su libro.
+   *
+   *  Con `fromAccountId` el aporte escribe las dos piernas en un solo acto
+   *  (`addContribution`). Sin ella sólo se escribía la de la casa, y si el
+   *  libro de quien aporta vivía en este aparato su cuenta seguía con la plata:
+   *  Gonzalo depositó S/ 1,390.12 desde su BCP, la casa lo vio llegar y su
+   *  cuenta no se movió (2026-10-03). Volver a registrarlo desde el perfil
+   *  personal tampoco servía: ese camino escribe también la pierna de la casa,
+   *  y el aporte quedaba dos veces. */
+  recordHouseholdContribution(input: { fromProfileId: string; amountMinor: number; date: string; note?: string; fromAccountId?: string }): boolean {
     const active = this.snapshot.document;
     const profile = this.snapshot.registry.profiles.find((candidate) => candidate.id === active.profileId);
     if (profile?.kind !== "shared") return this.reject("Esto solo aplica al libro de una casa.");
@@ -772,6 +780,14 @@ export class FlowStore {
     if (!(input.amountMinor > 0)) return this.reject("Escribe un monto mayor que cero.");
     const toAccountId = householdCommonAccountId(active, members);
     if (!toAccountId) return this.reject("La casa todavía no tiene una cuenta común con todos sus miembros como titulares.");
+    if (input.fromAccountId) {
+      // Sin su libro aquí, `addContribution` escribiría sólo la casa y callaría la cuenta pedida.
+      if (!this.repo.loadProfile(input.fromProfileId)) return this.reject("El perfil personal de esa persona no está en este equipo.");
+      return this.addContribution({
+        amountMinor: input.amountMinor, date: input.date, note: input.note?.trim() || undefined,
+        fromAccountId: input.fromAccountId, fromProfileId: input.fromProfileId, toProfileId: active.profileId, toAccountId
+      });
+    }
     const contribution: MovementInput = {
       kind: "transfer", amountMinor: input.amountMinor, date: input.date, note: input.note?.trim() || undefined,
       from: { kind: "account", id: input.fromProfileId, profileId: input.fromProfileId },
@@ -784,6 +800,120 @@ export class FlowStore {
       ...active,
       movements: [{ ...contribution, id: uid("mov"), createdAt: t, updatedAt: t } as unknown as Movement, ...active.movements]
     });
+  }
+
+  /** Los aportes de la casa hechos por `profileId` cuya pierna personal no está
+   *  en su libro, cuando ese libro vive en este aparato. Son los que quedaron
+   *  anotados sólo en la casa antes de que el aporte preguntara de qué cuenta
+   *  salió: la casa vio llegar la plata y la cuenta de origen siguió con ella. */
+  contributionsWithoutOrigin(profileId: string): Set<string> {
+    const book = profileId === this.snapshot.document.profileId ? null : this.repo.loadProfile(profileId);
+    if (!book) return new Set();
+    const links = new Set(book.movements.filter((m) => m.deletedAt == null && m.linkId).map((m) => m.linkId));
+    return new Set(this.snapshot.document.movements
+      .filter((m) => m.deletedAt == null && m.kind === "transfer" && m.from.profileId === profileId && m.from.id === profileId && !(m.linkId && links.has(m.linkId)))
+      .map((m) => m.id));
+  }
+
+  /** Edita un abono a la casa —monto, fecha, nota y de qué cuenta salió— en
+   *  los dos libros a la vez. Si quedó sólo en la casa (sin pierna personal),
+   *  editarlo es también completarlo: escribe la salida desde la cuenta que
+   *  diga y ata las dos piernas con un `linkId`. Sólo se puede con el libro de
+   *  quien aportó en este aparato: el de la otra persona no se toca. */
+  /** Editar un gasto de la casa que alguien adelantó —monto, fecha, hora y
+   *  nota— en sus tres piernas a la vez (2026-10-03). Antes, en el perfil
+   *  personal no se podía abrir, y desde la casa o con tarjeta se editaba UNA
+   *  pierna: la otra seguía diciendo otra cosa y, con otro monto, la caja dejaba
+   *  de valer cero. «Comida» quedó a las 05:40 y no había cómo corregirla.
+   *
+   *  No cambia el medio, la tarjeta ni la categoría (eso se recategoriza aparte).
+   *  Con cuotas o repartido en ciclos se borra y se vuelve a registrar: el plan
+   *  de cuotas vive en la tarjeta y no se rehace a mano aquí. */
+  editHouseholdAdvance(input: { movementId: string; amountMinor: Minor; date: string; time?: string; note?: string }): boolean {
+    const active = this.snapshot.document;
+    const leg = active.movements.find((m) => m.id === input.movementId && m.deletedAt == null);
+    if (!leg || !isHouseAdvanceLeg(active, leg) || !leg.linkId) return this.reject("Ese gasto de la casa ya no está.");
+    if (!(input.amountMinor > 0)) return this.reject("Escribe un monto mayor que cero.");
+    if (!isValidISODate(input.date)) return this.reject("Elige una fecha válida.");
+    const linkId = leg.linkId;
+    const otherId = this.linkedProfileIdFor(active, linkId);
+    const other = otherId ? this.repo.loadProfile(otherId) : null;
+    const activeIsShared = this.snapshot.registry.profiles.find((p) => p.id === active.profileId)?.kind === "shared";
+    if (!activeIsShared && !other) return this.reject("No se encontró el libro de la casa en este equipo.");
+    const legs = [...active.movements, ...(other?.movements ?? [])].filter((m) => m.linkId === linkId && m.deletedAt == null);
+    if (legs.some((m) => m.kind === "expense" && (m.installments || m.householdSpread || (m.splits?.length ?? 0) > 0))) {
+      return this.reject("Este gasto de la casa va en cuotas o repartido: bórralo y vuelve a registrarlo.");
+    }
+    const t = now();
+    const note = input.note?.trim() || undefined;
+    const rewrite = (doc: ProfileDocument): ProfileDocument => ({
+      ...doc,
+      movements: doc.movements.map((m) => (m.linkId !== linkId || m.deletedAt != null ? m : {
+        ...m, amountMinor: input.amountMinor, date: input.date, note,
+        ...(m.kind === "expense" ? { time: input.time || undefined } : {}), updatedAt: t
+      } as Movement))
+    });
+    // Se valida contra los libros YA reescritos: la caja tiene que cuadrar con las dos piernas nuevas.
+    const check = (doc: ProfileDocument): string | undefined => {
+      for (const m of doc.movements) {
+        if (m.linkId !== linkId || m.deletedAt != null) continue;
+        const { id: _id, createdAt: _c, updatedAt: _u, deletedAt: _d, ...rest } = m;
+        const result = validateMovement(rest as MovementInput, doc, { movementId: m.id, preservedIds: idsQueUsa(m), enforceCurrentFunds: false });
+        if (!result.ok) return result.errors[0];
+      }
+      return undefined;
+    };
+    const activeNext = rewrite(active);
+    const otherNext = other ? rewrite(other) : null;
+    const error = check(activeNext) ?? (otherNext ? check(otherNext) : undefined);
+    if (error) return this.reject(error);
+    return this.commitAct(activeNext, other && otherNext ? { next: otherNext, base: other } : undefined, t);
+  }
+
+  editHouseholdContribution(input: { movementId: string; fromAccountId: string; amountMinor: number; date: string; note?: string }): boolean {
+    const active = this.snapshot.document;
+    const profile = this.snapshot.registry.profiles.find((candidate) => candidate.id === active.profileId);
+    if (profile?.kind !== "shared") return this.reject("Esto solo aplica al libro de una casa.");
+    const leg = active.movements.find((m) => m.id === input.movementId && m.deletedAt == null);
+    if (!leg || leg.kind !== "transfer" || !leg.from.profileId || leg.from.id !== leg.from.profileId) return this.reject("Ese abono ya no está en el libro de la casa.");
+    if (!(input.amountMinor > 0)) return this.reject("Escribe un monto mayor que cero.");
+    const memberId = leg.from.profileId;
+    const privateBase = memberId === active.profileId ? null : this.repo.loadProfile(memberId);
+    if (!privateBase) return this.reject("El perfil personal de quien aportó no está en este equipo.");
+    const existing = leg.linkId ? privateBase.movements.find((m) => m.linkId === leg.linkId && m.deletedAt == null) : undefined;
+    if (existing && existing.kind !== "transfer") return this.reject("Ese abono no se puede editar desde aquí.");
+
+    const linkId = leg.linkId ?? uid("lnk");
+    const note = input.note?.trim() || undefined;
+    const t = now();
+    const sharedInput: MovementInput = { kind: "transfer", amountMinor: input.amountMinor, date: input.date, note, from: leg.from, to: leg.to };
+    const sharedCheck = validateMovement(sharedInput, active, { movementId: leg.id });
+    if (!sharedCheck.ok) return this.reject(sharedCheck.errors[0]);
+    const privateInput: MovementInput = {
+      kind: "transfer", amountMinor: input.amountMinor, date: input.date, note,
+      from: { kind: "account", id: input.fromAccountId },
+      to: { kind: "account", id: leg.to.id, profileId: active.profileId }
+    };
+    const privateCheck = validateMovement(privateInput, privateBase, existing ? { movementId: existing.id } : {});
+    if (!privateCheck.ok) return this.reject(privateCheck.errors[0]);
+
+    const privateMovements = existing
+      ? privateBase.movements.map((m) => (m.id === existing.id ? { ...m, ...privateInput, updatedAt: t } as Movement : m))
+      : [{ ...privateInput, id: uid("mov"), linkId, createdAt: t, updatedAt: t } as unknown as Movement, ...privateBase.movements];
+    return this.commitAct(
+      { ...active, movements: active.movements.map((m) => (m.id === leg.id ? { ...m, ...sharedInput, linkId, updatedAt: t } as Movement : m)) },
+      { next: { ...privateBase, movements: privateMovements }, base: privateBase },
+      t
+    );
+  }
+
+  /** La cuenta de la que salió un abono, si su pierna personal existe. */
+  contributionOrigin(movementId: string): string | undefined {
+    const leg = this.snapshot.document.movements.find((m) => m.id === movementId && m.deletedAt == null);
+    if (!leg || leg.kind !== "transfer" || !leg.linkId || !leg.from.profileId) return undefined;
+    const book = this.repo.loadProfile(leg.from.profileId);
+    const mine = book?.movements.find((m) => m.linkId === leg.linkId && m.deletedAt == null);
+    return mine?.kind === "transfer" ? mine.from.id : undefined;
   }
 
   /** Record one occurrence of a recurring rule, because somebody said so.
@@ -1379,9 +1509,18 @@ export class FlowStore {
     const stamp = now();
     let changed = 0;
     let skipped = 0;
+    /* En el libro de la casa, un gasto que alguien adelantó (contra la caja,
+       con `paidBy`) SÍ cambia de categoría: la categoría vive sólo aquí. La
+       palta y el culantro de S/ 1.40 habían caído en Despensa y no había cómo
+       moverlos a «Compras menores Bodega» (Gonzalo, 2026-10-03). */
+    const shared = this.snapshot.registry.profiles.find((p) => p.id === doc.profileId)?.kind === "shared";
+    const caja = new Set(doc.accounts.filter((a) => a.liquidity === "caja").map((a) => a.id));
+    const houseAdvance = (m: Movement) => shared && m.kind === "expense" && Boolean(m.linkId && m.paidBy && m.accountId && caja.has(m.accountId));
+    const payers = new Set<string>();
     const movements = doc.movements.map((m) => {
       if (!wanted.has(m.id) || m.deletedAt != null) return m;
-      if (m.kind !== "expense" || m.linkId || (m.splits?.length ?? 0) > 0) { skipped += 1; return m; }
+      if (m.kind !== "expense" || (m.linkId && !houseAdvance(m)) || (m.splits?.length ?? 0) > 0) { skipped += 1; return m; }
+      if (houseAdvance(m) && m.paidBy && m.categoryId !== categoryId) payers.add(m.paidBy);
       if (m.categoryId === categoryId) return m;
       const { id: _id, createdAt: _c, updatedAt: _u, deletedAt: _d, ...rest } = m;
       const check = validateMovement({ ...rest, categoryId } as MovementInput, doc, { movementId: m.id, enforceCurrentFunds: false });
@@ -1393,7 +1532,13 @@ export class FlowStore {
       this.reject(skipped ? "Ninguno de los elegidos puede cambiar de categoría así: ábrelos uno por uno." : "Ya estaban en esa categoría.");
       return null;
     }
-    return this.commit({ ...doc, movements }) ? { changed, skipped } : null;
+    const next = { ...doc, movements };
+    // El libro de quien pagó, si vive aquí, dice lo mismo en el mismo acto.
+    const books = [...payers].filter((id) => id !== doc.profileId).map((id) => this.repo.loadProfile(id)).filter((book): book is ProfileDocument => Boolean(book));
+    if (books.length > 1) { this.reject("Elige los gastos de una sola persona a la vez."); return null; }
+    const book = books[0];
+    const relabeled = book ? refreshHouseholdLabels(book, next, stamp) : null;
+    return this.commitAct(next, book && relabeled ? { next: relabeled, base: book } : undefined, stamp) ? { changed, skipped } : null;
   }
 
   /** Añade UNA etiqueta a varios movimientos. No toca el hecho —monto, fecha,
@@ -1432,6 +1577,64 @@ export class FlowStore {
       return null;
     }
     return this.commit({ ...doc, movements }) ? { changed, skipped } : null;
+  }
+
+  /** Juntar varios gastos en uno (Gonzalo, 2026-10-03). Registra el pasaje de
+   *  S/ 1 dos veces al día y prefiere llevar un solo gasto por día o por semana:
+   *  los que ya anotó sueltos se juntan aquí. El total, la cuenta y el saldo no
+   *  cambian; lo que cambia es que son una fila en vez de seis.
+   *
+   *  Solo se juntan gastos que salieron de la MISMA cuenta: con tarjeta, juntar
+   *  consumos de fechas distintas podía pasar uno a otro estado de cuenta. Y
+   *  nunca los que llevan otra historia —de la casa, en cuotas, de un gasto
+   *  fijo, repartidos, por cobrar o con reembolsos—: perderían lo que dicen.
+   *  Se junta todo o nada, en un solo commit, y un «Deshacer» lo revierte. */
+  mergeMovements(ids: string[], note?: string): { merged: number; id: string } | null {
+    const doc = this.snapshot.document;
+    const wanted = new Set(ids);
+    const picked = doc.movements.filter((m) => wanted.has(m.id) && m.deletedAt == null);
+    if (picked.length < 2) { this.reject("Elige al menos dos gastos para juntar."); return null; }
+    const refunded = new Set(doc.movements.filter((m) => m.deletedAt == null && m.kind === "expense" && m.refundOf).map((m) => (m as { refundOf?: string }).refundOf!));
+    const expenses: ExpenseMovement[] = [];
+    for (const m of picked) {
+      if (m.kind !== "expense") { this.reject("Solo se juntan gastos."); return null; }
+      if (m.paymentMethod !== "debit" || !m.accountId) { this.reject("Solo se juntan gastos que salieron de una cuenta; los de tarjeta se quedan como están."); return null; }
+      if (m.linkId || m.advanceFor || m.forHousehold || m.paidBy || m.installments || m.recurringRuleId || m.householdSpread
+        || (m.splits?.length ?? 0) > 0 || m.refundOf || m.reimbursable || refunded.has(m.id)) {
+        this.reject(`«${m.note?.trim() || "Un gasto"}» no se puede juntar: es de la casa, en cuotas, un gasto fijo, repartido o por cobrar.`);
+        return null;
+      }
+      expenses.push(m);
+    }
+    const accountId = expenses[0]!.accountId!;
+    if (expenses.some((m) => m.accountId !== accountId)) { this.reject("Los elegidos salieron de cuentas distintas: solo se juntan los de una misma cuenta."); return null; }
+
+    const byDate = [...expenses].sort((a, b) => `${a.date} ${a.time ?? ""}`.localeCompare(`${b.date} ${b.time ?? ""}`));
+    const last = byDate[byDate.length - 1]!;
+    const common = <T,>(pick: (m: ExpenseMovement) => T | undefined): T | undefined => {
+      const first = pick(expenses[0]!);
+      return expenses.every((m) => pick(m) === first) ? first : undefined;
+    };
+    const notes = common((m) => m.note?.trim() || undefined);
+    const tags = [...new Set(expenses.flatMap((m) => m.tags ?? []))];
+    const sameDay = expenses.every((m) => m.date === last.date);
+    const input: MovementInput = {
+      kind: "expense", amountMinor: expenses.reduce((sum, m) => sum + m.amountMinor, 0), date: last.date,
+      ...(sameDay && last.time ? { time: last.time } : {}),
+      note: note?.trim() || (notes ? `${notes} ×${expenses.length}` : undefined),
+      paymentMethod: "debit", accountId, categoryId: common((m) => m.categoryId) ?? last.categoryId,
+      behavior: common((m) => m.behavior) ?? "flexible",
+      ...(common((m) => m.instrumentId) ? { instrumentId: common((m) => m.instrumentId) } : {}),
+      ...(tags.length ? { tags } : {})
+    };
+    const stamp = now();
+    const rest = doc.movements.map((m) => (wanted.has(m.id) && m.deletedAt == null ? { ...m, deletedAt: stamp, updatedAt: stamp } : m));
+    const check = validateMovement(input, { ...doc, movements: rest }, { enforceCurrentFunds: false });
+    if (!check.ok) { this.reject(check.errors[0]); return null; }
+    const id = uid("mov");
+    return this.commit({ ...doc, movements: [{ ...input, id, createdAt: stamp, updatedAt: stamp } as Movement, ...rest] })
+      ? { merged: expenses.length, id }
+      : null;
   }
 
   /* Marcar como revisados, de a varios. No toca el hecho —ni monto, ni fecha,

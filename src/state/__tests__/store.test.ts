@@ -1165,6 +1165,114 @@ describe("reclassifying an income of the house as somebody's contribution", () =
     expect(store.getSnapshot().document.movements.filter((m) => m.kind === "transfer")).toHaveLength(0);
   });
 
+  /* 2026-10-03: el abono registrado desde la casa llegó a la cuenta común y la
+     cuenta de origen de Gonzalo siguió con la plata. Con su libro en el aparato,
+     el mismo acto lo descuenta de la cuenta que eligió. */
+  it("takes it out of the contributor's account too when their book lives here, in one act", () => {
+    const { store, mine, comun } = house();
+    const from = store.documentOf(mine)!.accounts.find((a) => a.deletedAt == null)!.id;
+    const before = accountBalance(store.documentOf(mine)!, from);
+
+    expect(store.recordHouseholdContribution({ fromProfileId: mine, fromAccountId: from, amountMinor: 139_012, date: "2026-10-02", note: "abono del 30" })).toBe(true);
+
+    const shared = store.getSnapshot().document;
+    const sharedLeg = shared.movements.find((m) => m.kind === "transfer" && m.deletedAt == null)!;
+    const personal = store.documentOf(mine)!;
+    const privateLeg = personal.movements.find((m) => m.linkId != null && m.linkId === sharedLeg.linkId);
+    expect(privateLeg?.kind === "transfer" && privateLeg.from.id).toBe(from);
+    expect(accountBalance(personal, from)).toBe(before - 139_012);
+    expect(accountBalance(shared, comun)).toBe(50_000 + 139_012);
+    // La casa sigue sabiendo quién, nunca de qué cuenta.
+    expect(sharedLeg.kind === "transfer" && sharedLeg.from.id).toBe(mine);
+  });
+
+  it("refuses an origin account the contributor does not have, and writes neither book", () => {
+    const { store, mine } = house();
+    const before = store.documentOf(mine)!.movements.length;
+
+    expect(store.recordHouseholdContribution({ fromProfileId: mine, fromAccountId: "acc-ajena", amountMinor: 1_000, date: "2026-10-02" })).toBe(false);
+    expect(store.getSnapshot().document.movements.filter((m) => m.kind === "transfer")).toHaveLength(0);
+    expect(store.documentOf(mine)!.movements).toHaveLength(before);
+  });
+
+  it("completes an aporte that stayed only in the house, keeping its date, and only once", () => {
+    const { store, mine, comun } = house();
+    const from = store.documentOf(mine)!.accounts.find((a) => a.deletedAt == null)!.id;
+    const before = accountBalance(store.documentOf(mine)!, from);
+    // Como quedó el del 2 de octubre: la casa lo tiene, su libro no.
+    expect(store.recordHouseholdContribution({ fromProfileId: mine, amountMinor: 139_012, date: "2026-10-02", note: "Abono del 30" })).toBe(true);
+    const orphan = store.getSnapshot().document.movements.find((m) => m.kind === "transfer" && m.deletedAt == null)!;
+    expect([...store.contributionsWithoutOrigin(mine)]).toEqual([orphan.id]);
+
+    expect(store.editHouseholdContribution({ movementId: orphan.id, fromAccountId: from, amountMinor: 139_012, date: "2026-10-02", note: "Abono del 30" })).toBe(true);
+
+    const shared = store.getSnapshot().document;
+    const personal = store.documentOf(mine)!;
+    const sharedLeg = shared.movements.find((m) => m.id === orphan.id)!;
+    const privateLeg = personal.movements.find((m) => m.linkId != null && m.linkId === sharedLeg.linkId);
+    expect(privateLeg?.date).toBe("2026-10-02");
+    expect(accountBalance(personal, from)).toBe(before - 139_012);
+    // La casa no cuenta el aporte dos veces.
+    expect(accountBalance(shared, comun)).toBe(50_000 + 139_012);
+    expect(store.contributionsWithoutOrigin(mine).size).toBe(0);
+    expect(store.contributionOrigin(orphan.id)).toBe(from);
+  });
+
+  it("edits an aporte in both books: amount, date and the account it left from", () => {
+    const { store, mine, comun } = house();
+    store.switchProfile(mine);
+    expect(store.upsertAccount({ name: "Otra", currency: "PEN" })).toBe(true);
+    const casa = store.getSnapshot().registry.profiles.find((p) => p.kind === "shared")!.id;
+    store.switchProfile(casa);
+    const accounts = store.documentOf(mine)!.accounts.filter((a) => a.deletedAt == null);
+    const [first, second] = [accounts[0]!.id, accounts.find((a) => a.name === "Otra")!.id];
+    const before = { first: accountBalance(store.documentOf(mine)!, first), second: accountBalance(store.documentOf(mine)!, second) };
+    expect(store.recordHouseholdContribution({ fromProfileId: mine, fromAccountId: first, amountMinor: 100_000, date: "2026-10-02" })).toBe(true);
+    const leg = store.getSnapshot().document.movements.find((m) => m.kind === "transfer" && m.deletedAt == null)!;
+
+    expect(store.editHouseholdContribution({ movementId: leg.id, fromAccountId: second, amountMinor: 120_000, date: "2026-10-03", note: "corregido" })).toBe(true);
+
+    const personal = store.documentOf(mine)!;
+    expect(accountBalance(personal, first)).toBe(before.first);
+    expect(accountBalance(personal, second)).toBe(before.second - 120_000);
+    expect(accountBalance(store.getSnapshot().document, comun)).toBe(50_000 + 120_000);
+    const privateLegs = personal.movements.filter((m) => m.linkId === leg.linkId && m.deletedAt == null);
+    expect(privateLegs).toHaveLength(1);
+    expect(privateLegs[0]!.date).toBe("2026-10-03");
+    expect(store.contributionOrigin(leg.id)).toBe(second);
+  });
+
+  it("deletes an aporte from both books at once", () => {
+    const { store, mine, comun } = house();
+    const from = store.documentOf(mine)!.accounts.find((a) => a.deletedAt == null)!.id;
+    const before = accountBalance(store.documentOf(mine)!, from);
+    expect(store.recordHouseholdContribution({ fromProfileId: mine, fromAccountId: from, amountMinor: 100_000, date: "2026-10-02" })).toBe(true);
+    const leg = store.getSnapshot().document.movements.find((m) => m.kind === "transfer" && m.deletedAt == null)!;
+
+    expect(store.removeMovement(leg.id)).toBe(true);
+
+    expect(accountBalance(store.getSnapshot().document, comun)).toBe(50_000);
+    expect(accountBalance(store.documentOf(mine)!, from)).toBe(before);
+  });
+
+  it("refuses an origin account when that person's book is not on this device", () => {
+    const adapter = new MemoryAdapter();
+    const store = new FlowStore(adapter);
+    const mine = store.getSnapshot().registry.activeProfileId;
+    store.createProfile("Renzo", "personal");
+    const renzo = store.getSnapshot().registry.profiles.find((p) => p.name === "Renzo")!.id;
+    const renzoAccount = store.documentOf(renzo)!.accounts[0]!.id;
+    store.createProfile("Casa", "shared", [mine, renzo]);
+    const casa = store.getSnapshot().registry.profiles.find((p) => p.name === "Casa")!.id;
+    expect(store.switchProfile(casa)).toBe(true);
+    expect(store.upsertAccount({ name: "Cuenta común", currency: "PEN", holderProfileIds: [mine, renzo] })).toBe(true);
+    // Su libro está en su teléfono: aquí sólo queda el registro que lo nombra.
+    adapter.remove(profileKey(renzo));
+
+    expect(store.recordHouseholdContribution({ fromProfileId: renzo, fromAccountId: renzoAccount, amountMinor: 50_000, date: "2026-10-02" })).toBe(false);
+    expect(store.getSnapshot().document.movements.filter((m) => m.kind === "transfer")).toHaveLength(0);
+  });
+
   it("refuses a person who is not in the house", () => {
     const { store, income } = house();
 
@@ -1561,6 +1669,72 @@ describe("editar varios movimientos a la vez", () => {
     expect(store.getSnapshot().document.movements.find((m) => m.id === ids[0])?.deletedAt).toBeUndefined();
     expect(store.undo()).toBe(true);
     expect(store.getSnapshot().document.movements.filter((m) => ids.includes(m.id) && m.deletedAt == null)).toHaveLength(3);
+  });
+});
+
+/* Gonzalo, 2026-10-03: el pasaje de S/ 1 dos veces al día, anotado uno por
+   uno, mejor como un solo gasto por día o por semana. */
+describe("juntar varios gastos en uno", () => {
+  const setup = () => {
+    const store = freshStore();
+    const doc = store.getSnapshot().document;
+    const account = doc.accounts.find((a) => a.deletedAt == null)!.id;
+    const category = doc.categories.find((c) => c.deletedAt == null)!.id;
+    const pasaje = (date: string, time: string, amountMinor = 100) => store.addMovement({
+      kind: "expense", amountMinor, date, time, note: "Pasaje chamba", paymentMethod: "debit", accountId: account, categoryId: category, behavior: "flexible"
+    });
+    expect(pasaje("2026-09-29", "08:50", 150)).toBe(true);
+    expect(pasaje("2026-10-01", "07:00")).toBe(true);
+    expect(pasaje("2026-10-02", "16:00")).toBe(true);
+    const ids = store.getSnapshot().document.movements.filter((m) => m.deletedAt == null && m.kind === "expense").map((m) => m.id);
+    return { store, ids, account, category, before: accountBalance(store.getSnapshot().document, account) };
+  };
+
+  it("deja un solo gasto con la suma, la fecha del último y la nota contada, sin mover el saldo", () => {
+    const { store, ids, account, category, before } = setup();
+
+    expect(store.mergeMovements(ids)).toEqual({ merged: 3, id: expect.any(String) });
+
+    const doc = store.getSnapshot().document;
+    const live = doc.movements.filter((m) => m.deletedAt == null && m.kind === "expense");
+    expect(live).toHaveLength(1);
+    expect(live[0]).toMatchObject({ amountMinor: 350, date: "2026-10-02", note: "Pasaje chamba ×3", accountId: account, categoryId: category });
+    // Varios días: ninguna hora es la de todos.
+    expect(live[0]!.time).toBeUndefined();
+    expect(accountBalance(doc, account)).toBe(before);
+  });
+
+  it("un deshacer devuelve los gastos sueltos", () => {
+    const { store, ids } = setup();
+    expect(store.mergeMovements(ids, "Pasajes semana")).not.toBeNull();
+    expect(store.getSnapshot().document.movements.find((m) => m.deletedAt == null && m.kind === "expense")?.note).toBe("Pasajes semana");
+
+    expect(store.undo()).toBe(true);
+    const live = store.getSnapshot().document.movements.filter((m) => m.deletedAt == null && m.kind === "expense");
+    expect(live.map((m) => m.id).sort()).toEqual([...ids].sort());
+  });
+
+  it("no junta nada si uno no se puede: tarjeta, otra cuenta o por cobrar", () => {
+    const { store, ids, category } = setup();
+    expect(store.upsertAccount({ name: "Otra", currency: "PEN" })).toBe(true);
+    const other = store.getSnapshot().document.accounts.find((a) => a.name === "Otra")!.id;
+    expect(store.addMovement({ kind: "expense", amountMinor: 100, date: "2026-10-02", paymentMethod: "debit", accountId: other, categoryId: category, behavior: "flexible" })).toBe(true);
+    const otherAccount = store.getSnapshot().document.movements[0]!.id;
+    expect(store.upsertCard({ name: "Visa", currency: "PEN", creditLimitMinor: 100_000, closingDay: 15, dueDay: 5 })).toBe(true);
+    const card = store.getSnapshot().document.creditCards[0]!.id;
+    expect(store.addMovement({ kind: "expense", amountMinor: 100, date: "2026-10-02", paymentMethod: "credit", cardId: card, categoryId: category, behavior: "flexible" })).toBe(true);
+    const withCard = store.getSnapshot().document.movements[0]!.id;
+    const account = store.getSnapshot().document.movements.find((m) => m.id === ids[0])!;
+    expect(store.addMovement({ kind: "expense", amountMinor: 100, date: "2026-10-02", paymentMethod: "debit", accountId: (account as { accountId: string }).accountId, categoryId: category, behavior: "flexible", reimbursable: true, owedBy: "Jun" })).toBe(true);
+    const owed = store.getSnapshot().document.movements[0]!.id;
+    const count = () => store.getSnapshot().document.movements.filter((m) => m.deletedAt == null).length;
+    const before = count();
+
+    expect(store.mergeMovements([...ids, otherAccount])).toBeNull();
+    expect(store.mergeMovements([...ids, withCard])).toBeNull();
+    expect(store.mergeMovements([...ids, owed])).toBeNull();
+    expect(store.mergeMovements([ids[0]!])).toBeNull();
+    expect(count()).toBe(before);
   });
 });
 

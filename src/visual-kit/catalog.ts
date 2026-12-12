@@ -126,6 +126,7 @@ export const VISUAL_KIT_CATALOG: readonly VisualKitEntry[] = [
   { id: "analysis-tabs", label: "Pestañas de Análisis", family: "Navegación y capas", kind: "compuesto", source: "AnalysisTabs.tsx", specimen: "temporal", appUse: "Análisis" },
   { id: "horizon", label: "Mes · Semestre · Año", family: "Navegación y capas", kind: "compuesto", source: "TrendRangeControl.tsx", specimen: "temporal", appUse: "Análisis" },
   { id: "dialog", label: "Diálogo de movimiento", family: "Navegación y capas", kind: "sistema", source: "TransactionDialog.tsx", specimen: "dialog", appUse: "captura y edición" },
+  { id: "house-advance", label: "Gasto de la casa (edición)", family: "Navegación y capas", kind: "compuesto", source: "HouseAdvanceSheet.tsx", specimen: "task-navigation", appUse: "editar un adelanto a la casa en sus tres piernas" },
   { id: "task-block", label: "Bloque con referencia", family: "Datos y análisis", kind: "compuesto", source: "TaskPrimitives.tsx · Block", specimen: "task-navigation", appUse: "Inicio y cabeceras de sección" },
   { id: "category-row", label: "Fila por categoría", family: "Datos y análisis", kind: "compuesto", source: "TaskPrimitives.tsx · CategoryRow", specimen: "task-navigation", appUse: "Inicio · Por categoría · Plan" },
   { id: "payment-row", label: "Fila de próximo pago", family: "Datos y análisis", kind: "compuesto", source: "TaskPrimitives.tsx · PaymentRow", specimen: "task-navigation", appUse: "Inicio · Próximos pagos" },

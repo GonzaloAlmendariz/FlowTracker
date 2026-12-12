@@ -43,7 +43,7 @@ const parseAmount = (value: string): number | null => {
   return minor != null && minor >= 0 ? minor / 100 : null;
 };
 
-export function MovementsView({ tab, transactions, allTransactions, categories, categoryGroups = [], onAdd, onEdit, onDelete, onBulkRecategorize, onBulkDelete, onBulkTag, attachedIds, searchRequest = 0, shared = false, people }: {
+export function MovementsView({ tab, transactions, allTransactions, categories, categoryGroups = [], onAdd, onEdit, onDelete, onBulkRecategorize, onBulkDelete, onBulkTag, onBulkMerge, attachedIds, searchRequest = 0, shared = false, people }: {
   tab: string;
   /** En la casa: quién es quién, para decir quién pagó cada gasto. */
   people?: ReadonlyMap<string, string>;
@@ -61,6 +61,8 @@ export function MovementsView({ tab, transactions, allTransactions, categories, 
   onBulkRecategorize?: (ids: string[], categoryId: string) => boolean;
   onBulkDelete?: (ids: string[]) => boolean;
   onBulkTag?: (ids: string[], tag: string) => boolean;
+  /** Juntar varios gastos en uno (el pasaje de S/ 1, anotado suelto). */
+  onBulkMerge?: (ids: string[], note: string) => boolean;
   /** Movimientos con voucher en este dispositivo. */
   attachedIds?: ReadonlySet<string>;
   searchRequest?: number;
@@ -91,6 +93,8 @@ export function MovementsView({ tab, transactions, allTransactions, categories, 
   const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: "date", dir: -1 });
   const [activeId, setActiveId] = useState<string>();
   const [anchorId, setAnchorId] = useState<string>();
+  const [mergeOpen, setMergeOpen] = useState(false);
+  const [mergeNote, setMergeNote] = useState("");
   const q = normalize(query);
   const min = parseAmount(minAmount);
   const max = parseAmount(maxAmount);
@@ -218,7 +222,15 @@ export function MovementsView({ tab, transactions, allTransactions, categories, 
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [wide, shown, activeId, active, onEdit]);
-  const stopSelecting = () => { setSelecting(false); setSelected(new Set()); setConfirmBulkDelete(false); };
+  const stopSelecting = () => { setSelecting(false); setSelected(new Set()); setConfirmBulkDelete(false); setMergeOpen(false); };
+  /* Lo que se va a juntar, en el orden en que pasó: la ventana dice cuánto,
+     de cuándo a cuándo, y propone la nota contada si todos se llaman igual. */
+  const mergePicked = useMemo(() => shown.filter((tx) => selected.has(tx.id)).sort((a, b) => compareISO(a.date, b.date)), [shown, selected]);
+  const openMerge = () => {
+    const names = new Set(mergePicked.map((tx) => tx.description.trim()));
+    setMergeNote(names.size === 1 ? `${[...names][0]} ×${mergePicked.length}` : "");
+    setMergeOpen(true);
+  };
   const expenseCategoryOptions = useMemo(() => categories.filter((c) => !c.isIncome).map((c) => ({ value: c.id, label: c.emoji ? `${c.emoji} ${c.name}` : c.name })), [categories]);
   const canBulk = Boolean(onBulkRecategorize || onBulkDelete);
   /* Lo activo, dicho en palabras y quitable de a uno. */
@@ -323,6 +335,9 @@ export function MovementsView({ tab, transactions, allTransactions, categories, 
                   <button type="submit" className="button-secondary" disabled={!selected.size || !bulkTag.trim()}>Etiquetar</button>
                 </form>
               )}
+              {onBulkMerge && tab !== "ingresos" && (
+                <button type="button" className="button-secondary" disabled={selected.size < 2} onClick={openMerge}>Juntar en uno</button>
+              )}
               {onBulkDelete && (confirmBulkDelete
                 ? (
                   <span className="bulk-bar-confirm">
@@ -360,6 +375,28 @@ export function MovementsView({ tab, transactions, allTransactions, categories, 
         </div>
       </DomainPanel>
       {wide && <MovementAside tx={active} categories={categories} attached={active ? attachedIds?.has(active.id) : false} onEdit={onEdit} onDelete={(id) => { const ok = onDelete(id); if (ok) setActiveId(undefined); return ok; }} onClose={() => setActiveId(undefined)} />}
+      <DetailSheet open={mergeOpen && mergePicked.length >= 2} title="Juntar en uno" onClose={() => setMergeOpen(false)}>
+        {mergePicked.length >= 2 && (
+          <form className="panel-form" onSubmit={(event) => { event.preventDefault(); if (onBulkMerge?.(mergePicked.map((tx) => tx.id), mergeNote)) stopSelecting(); }}>
+            <p className="house-figure">
+              {formatMoney(Math.round(mergePicked.reduce((sum, tx) => sum + effect(tx), 0) * 100), mergePicked[0]!.currency)}
+              {" · "}{mergePicked.length} gastos
+              {" · "}{mergePicked[0]!.date === mergePicked[mergePicked.length - 1]!.date
+                ? dayMonthLabel(mergePicked[0]!.date)
+                : `del ${dayMonthLabel(mergePicked[0]!.date)} al ${dayMonthLabel(mergePicked[mergePicked.length - 1]!.date)}`}
+            </p>
+            <label className="field">
+              <span>Nota</span>
+              <input value={mergeNote} maxLength={72} placeholder="Ej. pasajes de la semana" onChange={(event) => setMergeNote(event.target.value)} />
+            </label>
+            <p className="field-hint">Queda un solo gasto con la fecha del último. El saldo de la cuenta no cambia.</p>
+            <div className="house-actions is-split">
+              <button type="submit" className="button-primary">Juntar</button>
+              <button type="button" className="button-secondary" onClick={() => setMergeOpen(false)}>Cancelar</button>
+            </div>
+          </form>
+        )}
+      </DetailSheet>
       <DetailSheet open={filtersOpen} title="Filtros" onClose={() => setFiltersOpen(false)}>
         <div id={`${filterId}-filters`} className="panel-form movement-filter-sheet" role="group" aria-label="Filtros de movimientos">
               <label className="field">

@@ -1,6 +1,6 @@
 /* El nombre sigue la versión de la app (`package.json`): subirla desaloja el
    shell viejo. Una prueba (`sw-version.test.ts`) cuida que no se desalineen. */
-const CACHE = "flowtracker-shell-2.18.1-v1";
+const CACHE = "flowtracker-shell-2.19.0-v1";
 const SHELL = [
   "/",
   "/index.html",
@@ -12,6 +12,16 @@ const SHELL = [
   "/icons/apple-touch-icon.png",
   "/icons/ft-maskable-512.png"
 ];
+
+/* Safari no abre una navegación servida con una respuesta que vino de una
+   redirección («Response served by service worker has redirections»), y
+   Cloudflare responde `/index.html` con un 307 hacia `/`. La copia sin
+   conexión se guardaba así y, con la red lenta, la app no abría. Lo que se
+   guarda o se entrega como página sale siempre sin rastro de redirección. */
+async function sinRedireccion(response) {
+  if (!response || !response.redirected) return response;
+  return new Response(await response.blob(), { status: response.status, statusText: response.statusText, headers: response.headers });
+}
 
 async function cacheCompiledGraph(cache, seedPaths) {
   const pending = [...seedPaths];
@@ -43,7 +53,7 @@ async function cacheCompiledGraph(cache, seedPaths) {
 self.addEventListener("install", (event) => {
   event.waitUntil((async () => {
     const cache = await caches.open(CACHE);
-    const indexResponse = await fetch("/index.html", { cache: "reload" });
+    const indexResponse = await sinRedireccion(await fetch("/", { cache: "reload" }));
     if (!indexResponse.ok) throw new Error("No se pudo preparar FlowTracker para uso sin conexión.");
     const html = await indexResponse.clone().text();
     const compiledAssets = [...html.matchAll(/(?:src|href)="([^"]+)"/g)]
@@ -81,7 +91,7 @@ self.addEventListener("fetch", (event) => {
       if (response.ok && esPagina) void caches.open(CACHE).then((cache) => cache.put("/index.html", response.clone()));
       return response;
     });
-    const guardada = () => caches.match("/index.html");
+    const guardada = async () => sinRedireccion(await caches.match("/index.html"));
     event.respondWith(new Promise((resolve) => {
       let resuelto = false;
       const entregar = (response) => { if (!resuelto && response) { resuelto = true; resolve(response); } };

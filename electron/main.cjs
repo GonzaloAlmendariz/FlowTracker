@@ -374,6 +374,10 @@ if (!hasSingleInstanceLock) {
 
   app.whenReady().then(async () => {
     app.setAppUserModelId("com.flowtracker.desktop");
+    // Sin empaquetar el Dock mostraba el ícono de Electron; el lanzador de desarrollo es el de uso diario.
+    if (!app.isPackaged && process.platform === "darwin") {
+      app.dock?.setIcon(path.join(__dirname, "assets", "FlowTracker-1024.png"));
+    }
     // Todo negado salvo las notificaciones de la propia app: sin ellas los avisos no llegaban.
     session.defaultSession.setPermissionRequestHandler((webContents, permission, callback, details) =>
       callback(policy.allowPermission(permission, details?.requestingUrl || webContents?.getURL?.(), isTrustedRendererUrl)));

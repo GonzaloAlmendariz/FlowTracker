@@ -2,11 +2,12 @@
 
 import { chromium } from "@playwright/test";
 import fs from "node:fs";
-import { sembrarSesion } from "./lib/qa-session.mjs";
+import { fijarFecha, sembrarSesion } from "./lib/qa-session.mjs";
 
 const baseUrl = process.argv[2] || "http://127.0.0.1:4173";
 const browser = await chromium.launch({ headless: true });
 const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, acceptDownloads: true });
+await fijarFecha(context);
 await sembrarSesion(context);
 const page = await context.newPage();
 const checks = [];
