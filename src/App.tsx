@@ -1148,14 +1148,14 @@ export default function App() {
         } : undefined} />
       <FluidezMeter />
       <GlassAutoSlot />
-      {toast && (
-        <ToastNotice
-          message={toast.message}
-          tone={toast.tone}
-          action={toast.action ? { label: toast.action.label, onAction: () => { toast.action?.run(); setToast(null); } } : undefined}
-          onDismiss={() => setToast(null)}
-        />
-      )}
+      {/* Siempre montado: sin aviso no dibuja nada, y con «motor» la pila de
+          vidrio sigue en su sitio para que el aviso se vaya con su animación. */}
+      <ToastNotice
+        message={toast?.message ?? ""}
+        tone={toast?.tone}
+        action={toast?.action ? { label: toast.action.label, onAction: () => { toast.action?.run(); setToast(null); } } : undefined}
+        onDismiss={() => setToast(null)}
+      />
       </div>
     </MotionConfig>
   );

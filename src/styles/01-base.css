@@ -300,7 +300,9 @@ button, [role="button"], [role="switch"], [role="radio"], [role="tab"], [role="o
 .carousel-viewport button, .carousel-viewport [role="button"], .carousel-viewport a { touch-action: inherit; }
 button { color: inherit; }
 a { color: inherit; text-decoration: none; }
-svg { display: block; }
+/* `.hidden` queda fuera: los íconos del kit de vidrio (en capa) se esconden con
+   esa clase y una regla sin capa la pisaría. */
+svg:where(:not(.hidden)) { display: block; }
 ::selection { background: var(--color-accent-citron); color: var(--color-ink-primary); }
 
 :where(button, a, input, textarea, summary):focus-visible {
