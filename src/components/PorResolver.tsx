@@ -20,7 +20,7 @@ import { formatMoney } from "../data/money";
 import { receivables, registrationPause, upcomingDues } from "../data/selectors";
 import { dayMonthMaybeYear } from "../data/format";
 import { RetakeSheet } from "./RetakeSheet";
-import { upcomingPayments } from "../data/readings";
+import { juntarMonedasDeTarjeta, montosDelPago, upcomingPayments } from "../data/readings";
 import { DuesBlock } from "./Recurrences";
 import { IconOpen } from "../visual-kit/icons";
 import { PorRevisar, type PorRevisarHousehold } from "./PorRevisar";
@@ -73,8 +73,10 @@ export function PorResolver({ doc, canRetake = true, onNavigate, onNotify, revis
      cuenta vencido con la misma frase dos veces cada una. Ahora es UNA
      sección con su cuenta: retomar como aviso arriba, y debajo grupos densos
      que dicen el motivo una sola vez, con «Ver las N» pasadas tres filas. */
-  const total = nGastos + nIngresos + vencidas.length + (porCobrar.length ? 1 : 0);
-  const visibles = verTodas ? vencidas : vencidas.slice(0, TOPE_VENCIDAS);
+  /* Una tarjeta con deuda en soles y en dólares es UNA fila con los dos montos. */
+  const tarjetasVencidas = juntarMonedasDeTarjeta(vencidas);
+  const total = nGastos + nIngresos + tarjetasVencidas.length + (porCobrar.length ? 1 : 0);
+  const visibles = verTodas ? tarjetasVencidas : tarjetasVencidas.slice(0, TOPE_VENCIDAS);
   const monedasVencidas = new Map<string, number>();
   for (const payment of vencidas) monedasVencidas.set(payment.currency, (monedasVencidas.get(payment.currency) ?? 0) + payment.amountMinor);
   const totalVencidas = [...monedasVencidas.entries()].map(([currency, minor]) => formatMoney(minor, currency)).join(" · ");
@@ -105,24 +107,24 @@ export function PorResolver({ doc, canRetake = true, onNavigate, onNotify, revis
           {vencidas.length > 0 && (
             <section className="por-resolver-group" aria-labelledby="pr-vencidas">
               <header className="por-resolver-group-head">
-                <h3 id="pr-vencidas">{vencidas.length === 1 ? "Tarjeta sin pagar" : `${vencidas.length} tarjetas sin pagar`}</h3>
+                <h3 id="pr-vencidas">{tarjetasVencidas.length === 1 ? "Tarjeta sin pagar" : `${tarjetasVencidas.length} tarjetas sin pagar`}</h3>
                 <b>{totalVencidas}</b>
                 <small>Estado de cuenta vencido, sin pago registrado.</small>
               </header>
               <ul className="por-resolver-rows">
                 {visibles.map((payment) => (
                   <li key={payment.id}>
-                    <button type="button" onClick={() => onNavigate("tarjetas", "tarjetas")} aria-label={`${payment.label}: ${formatMoney(payment.amountMinor, payment.currency)}, estado de cuenta vencido sin pago registrado`}>
+                    <button type="button" onClick={() => onNavigate("tarjetas", "tarjetas")} aria-label={`${payment.label}: ${montosDelPago(payment)}, estado de cuenta vencido sin pago registrado`}>
                       <span>{payment.label}</span>
-                      <b>{formatMoney(payment.amountMinor, payment.currency)}</b>
+                      <b>{montosDelPago(payment)}</b>
                       <IconOpen size={13} aria-hidden="true" />
                     </button>
                   </li>
                 ))}
               </ul>
-              {vencidas.length > TOPE_VENCIDAS && (
+              {tarjetasVencidas.length > TOPE_VENCIDAS && (
                 <button type="button" className="por-resolver-more" onClick={() => setVerTodas((v) => !v)} aria-expanded={verTodas}>
-                  {verTodas ? "Ver menos" : `Ver las ${vencidas.length}`}
+                  {verTodas ? "Ver menos" : `Ver las ${tarjetasVencidas.length}`}
                 </button>
               )}
             </section>

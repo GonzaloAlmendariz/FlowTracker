@@ -1,0 +1,197 @@
+/* Sello del banco con contraste siempre (Gonzalo, 2026-12-12: «no hay
+   contraste»: Visa Oro salía como una placa grafito con una «S» oscura).
+   El tono del texto venía del ROL de color guardado (claro u oscuro), pero el
+   color real de la tarjeta puede ser otro —una paleta nueva, un color
+   elegido—. Ahora la letra se decide con la luminosidad del color que se
+   pinta: casi negra sobre un fondo claro, casi blanca sobre uno oscuro.
+   Sin soporte de color relativo queda la regla de antes (--badge-on). */
+:root:is([data-material], :not([data-material])) .issuer-badge.issuer-badge.issuer-badge {
+  color: var(--badge-on);
+  color: oklch(from var(--badge-bg) calc(0.2 + clamp(0, (0.64 - l) * 1000, 1) * 0.78) 0 0);
+  text-shadow: none;
+}
+
+/* «Disponible S/ 0.00» con lo que vence más grande que lo que hay: una frase
+   con cifras en vez de una barra entera color de alarma. La leyenda de la
+   barra (cuando la hay) se alinea con la cifra, no al centro de la tarjeta. */
+.personal-short {
+  margin: var(--space-1) 0 0;
+  color: var(--color-ink-secondary, var(--color-ink-muted));
+  font-size: var(--text-body, 15px);
+  line-height: 1.45;
+  max-width: 60ch;
+}
+.personal-short strong { color: var(--color-ink-primary); font-weight: 590; font-variant-numeric: tabular-nums; }
+.personal-short strong:last-child { color: var(--tone-bad-ink, var(--color-data-outflow)); }
+:root:is([data-material], :not([data-material])) .personal-available .house-legend {
+  justify-content: flex-start;
+  text-align: left;
+}
+
+/* «Cuánto debes» en dos monedas: un bloque, las dos cifras lado a lado, y
+   el desglose en filas (rótulo a la izquierda, los dos montos a la derecha)
+   porque tres columnas con dos montos cada una no caben en el lateral. */
+.debt-band.is-multi .debt-band-totals {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: var(--space-4);
+  row-gap: var(--space-1);
+}
+:root:is([data-material], :not([data-material])) .debt-band.is-multi .debt-band-parts {
+  grid-template-columns: minmax(0, auto) minmax(0, 1fr);
+  grid-template-rows: none;
+  grid-auto-flow: row;
+  row-gap: var(--space-1);
+  align-items: baseline;
+}
+:root:is([data-material], :not([data-material])) .debt-band.is-multi .debt-band-parts strong {
+  justify-self: end;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Inicio en escritorio con filas parejas (criterio de alturas, 12-dic).
+   1. «Disponible» mide lo que su vecino, el gráfico del ciclo: en vez de un
+      vacío al medio, el reparto se lee como una lista (tarjetas, fijos,
+      disponible) con su monto a la derecha. */
+:root:is([data-material], :not([data-material])) .personal-available .house-legend b { font-weight: inherit; }
+@media (min-width: 1100px) {
+  :root:is([data-material], :not([data-material])) .home-summary.is-single .personal-available .house-legend {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+    margin-top: var(--space-3);
+    font-size: 14px;
+  }
+  :root:is([data-material], :not([data-material])) .home-summary.is-single .personal-available .house-legend > span {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    padding-block: var(--space-2);
+    border-top: 1px solid var(--color-line-subtle);
+    color: var(--color-ink-secondary, var(--color-ink-muted));
+  }
+  :root:is([data-material], :not([data-material])) .home-summary.is-single .personal-available .house-legend > span > b {
+    margin-left: auto;
+    color: var(--color-ink-primary);
+    font-weight: 590;
+    font-variant-numeric: tabular-nums;
+  }
+  /* 2. Abajo, a la izquierda «Por grupo» (la lista larga) y a la derecha,
+     apiladas, las tres cifras cortas: gasto del ciclo, próximos pagos y
+     cuánto debes. Así las dos columnas miden casi lo mismo y terminan
+     juntas; antes «Próximos pagos» quedaba con un hueco de 200 px debajo. */
+  :root:is([data-material], :not([data-material])) .home-summary .home-task-grid {
+    grid-template-areas: "viewer viewer" "cats gasto" "cats pagos" "cats deuda" "recent recent" "analysis analysis";
+    grid-template-rows: auto auto 1fr auto;
+    row-gap: var(--space-4);
+    align-items: stretch;
+  }
+  :root:is([data-material], :not([data-material])) .home-summary .home-task-grid > :is(.home-task-main, .home-task-side) { display: contents; }
+  :root:is([data-material], :not([data-material])) .home-summary .home-task-main > .task-block { grid-area: gasto; }
+  :root:is([data-material], :not([data-material])) .home-summary .home-task-main > .home-task-categories { grid-area: cats; }
+  :root:is([data-material], :not([data-material])) .home-summary .home-task-side > .home-task-payments { grid-area: pagos; }
+  :root:is([data-material], :not([data-material])) .home-summary .home-task-side > :not(.home-task-payments) { grid-area: deuda; }
+  :root:is([data-material], :not([data-material])) .home-summary .home-task-recent { margin-top: var(--space-2); }
+}
+
+/* La hoja lateral del escritorio flota (Gonzalo, 12-dic: «en PC la esquina
+   pegada a la pantalla no es redondeada como en el teléfono»). Iba pegada
+   arriba, a la derecha y abajo con las cuatro esquinas redondeadas, así que
+   en las esquinas pegadas al borde se veía el fondo. Ahora deja un margen
+   igual por los tres lados y sus cuatro esquinas redondeadas quedan enteras,
+   como una tarjeta encima de la app. */
+@media (min-width: 761px) {
+  :root:is([data-material], :not([data-material])) .detail-sheet.detail-sheet:not(.is-bottom) {
+    top: var(--space-3);
+    right: var(--space-3);
+    bottom: var(--space-3);
+    width: min(calc(100% - 2 * var(--space-3)), var(--kit-detail-panel-width));
+    height: auto;
+    border-radius: var(--radius-overlay, 24px);
+    overflow: hidden;
+  }
+}
+
+/* ---- Pasada 12-dic tarde: Presupuesto de la casa y Categorías ---------- */
+@media (min-width: 1180px) {
+  /* Presupuesto de la casa: el total cruza arriba (resumen), debajo las
+     partidas en pares de alto igual; los botones van en la fila de las
+     pestañas, a la derecha, en vez de ocupar media fila vacía al pie. */
+  :root:is([data-material], :not([data-material])) .house-budget { align-items: stretch; }
+  :root:is([data-material], :not([data-material])) .house-budget:has(> .house-budget-tools) > :first-child { grid-column: 1; }
+  :root:is([data-material], :not([data-material])) .house-budget > .house-budget-tools { grid-row: 1; grid-column: 2; justify-self: end; align-self: center; padding: 0; }
+  :root:is([data-material], :not([data-material])) .house-budget > .house-total { grid-column: 1 / -1; }
+  :root:is([data-material], :not([data-material])) .house-budget > .house-section { display: flex; flex-direction: column; }
+  :root:is([data-material], :not([data-material])) .house-budget > .house-section > .house-card { flex: 1 1 auto; }
+  :root:is([data-material], :not([data-material])) .house-budget > .house-section:nth-child(odd of .house-section):nth-last-child(1 of .house-section) { grid-column: 1 / -1; }
+
+  /* Categorías: grupos en pares de alto igual; un grupo solo cruza las dos
+     columnas en vez de dejar media pantalla vacía. */
+  :root:is([data-material], :not([data-material])) .category-board { align-items: stretch; }
+  :root:is([data-material], :not([data-material])) .category-board > .category-board-group:nth-child(odd of .category-board-group):nth-last-child(1 of .category-board-group) { grid-column: 1 / -1; }
+}
+/* Los botones de Categorías y de la cuenta no cargan el colchón de 64 px de
+   pie de página, y las reglas sin reglas miden lo que su texto. */
+:root:is([data-material], :not([data-material])) .category-board > .house-budget-tools,
+:root:is([data-material], :not([data-material])) .house-account .house-budget-tools { padding-bottom: 0; }
+:root:is([data-material], :not([data-material])) .category-rules { margin-top: var(--space-5); }
+:root:is([data-material], :not([data-material])) .category-rules > .domain-panel { min-height: 0; }
+@media (min-width: 1180px) {
+  /* Una lista estirada empieza arriba, como toda lista. */
+  :root:is([data-material], :not([data-material])) :is(.house-budget, .house-cycle) > .house-section > .house-card { align-content: start; justify-content: flex-start; }
+}
+
+/* Deudas › Cuotas: el gráfico de la izquierda mide lo que las dos tarjetas
+   de la derecha juntas; el gráfico se centra en lo que sobra. */
+@media (min-width: 1100px) {
+  :root:is([data-material], :not([data-material])) .commitments-view > .commitments-panel { align-self: stretch; }
+  :root:is([data-material], :not([data-material])) .commitments-view > .commitments-panel > .panel-body { display: flex; flex-direction: column; }
+  :root:is([data-material], :not([data-material])) .commitments-view > .commitments-panel > .panel-body > :is(.chart, figure, svg) { margin-block: auto; }
+}
+/* Costo de tu crédito: una lista como las demás, filas pegadas con su línea
+   divisoria; el hueco de 16 px dejaba la línea flotando entre dos filas. */
+:root:is([data-material], :not([data-material])) .cost-list { gap: 0; }
+/* Una sola cifra arriba (Plan › Fijos) ocupa la fila: antes quedaba en un
+   tercio, con dos tercios vacíos al lado. */
+:root:is([data-material], :not([data-material])) .domain-kpis:has(> :only-child) { grid-template-columns: minmax(0, 1fr); }
+
+/* Filas de movimiento en el teléfono: nombre y monto en una línea, y los
+   datos (categoría · cuenta · etiquetas) en UNA línea más que se corta con
+   desvanecido, en vez de envolverse en dos o tres. El detalle completo está
+   al tocar la fila. */
+@media (max-width: 760px) {
+  :root:is([data-material], :not([data-material])) .transaction-copy > .tx-meta {
+    flex-wrap: nowrap;
+    overflow: hidden;
+    white-space: nowrap;
+    mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent);
+  }
+  :root:is([data-material], :not([data-material])) .transaction-copy > .tx-meta > * { flex: none; }
+}
+
+/* Deudas › Tarjetas en escritorio: lista y detalle. Izquierda, lo que toca
+   pagar y una fila por tarjeta; derecha, la tarjeta elegida entera. Antes
+   cada tarjeta salía dos veces (fila arriba y ficha abajo), apiladas. */
+@media (min-width: 1180px) {
+  :root:is([data-material], :not([data-material])) #credit-panel.is-lista-detalle {
+    display: grid;
+    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+    gap: var(--space-4);
+    align-items: start;
+  }
+  :root:is([data-material], :not([data-material])) #credit-panel.is-lista-detalle > .cards-overview { grid-column: 1; align-self: stretch; display: flex; flex-direction: column; }
+  :root:is([data-material], :not([data-material])) #credit-panel.is-lista-detalle > .cards-overview > .cards-rows { flex: 1 1 auto; align-content: start; }
+  :root:is([data-material], :not([data-material])) #credit-panel.is-lista-detalle > :not(.cards-overview) { grid-column: 2; grid-row: 1; min-width: 0; }
+  :root:is([data-material], :not([data-material])) #credit-panel.is-lista-detalle .card-list-item:not([data-elegida]) { display: none; }
+  :root:is([data-material], :not([data-material])) #credit-panel.is-lista-detalle .cards-row.is-selected {
+    background: color-mix(in srgb, var(--color-ink-primary) 6%, transparent);
+    border-radius: var(--radius-control, 14px);
+  }
+}
+/* Movimientos en el teléfono: «Añadir gasto» repetía el «+» flotante que
+   está siempre a la vista; el título queda en una línea. */
+@media (max-width: 760px) {
+  :root:is([data-material], :not([data-material])) .movements-view > .domain-panel > .panel-head > .panel-actions { display: none; }
+}

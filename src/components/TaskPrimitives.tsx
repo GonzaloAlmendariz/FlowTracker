@@ -14,7 +14,7 @@ import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode 
 import { createPortal } from "react-dom";
 import { formatMoney, NO_FIGURE } from "../data/money";
 import { dayMonthLabel } from "../data/format";
-import type { CategoryPace, CategoryReadingRow, DebtByCurrency, UpcomingPayment } from "../data/readings";
+import { montosDelPago, type CategoryPace, type CategoryReadingRow, type DebtByCurrency, type UpcomingPayment } from "../data/readings";
 import { IconClose, IconConfirmed, IconDeltaDown, IconDeltaFlat, IconDeltaUp, IconOpen, IconWarning } from "../visual-kit/icons";
 import { AnimatePresence, EASE_OUT, motion, MOTION_DURATION, useMotionReduced } from "./Motion";
 import { animate as animateValue, useDragControls, useMotionValue } from "motion/react";
@@ -183,7 +183,7 @@ export function PaymentRow({ payment, onOpen, badge }: { payment: UpcomingPaymen
         </span>
         {badge && <IssuerBadge {...badge} />}
         <span className="task-row-name">{payment.label}<small>{KIND_LABEL[payment.kind]}{late ? ` · ${whenLabel(payment.daysAway, payment.overdue)}` : ""}</small></span>
-        <strong className="task-row-amount">{formatMoney(payment.amountMinor, payment.currency)}</strong>
+        <strong className="task-row-amount">{montosDelPago(payment)}</strong>
       </button>
     </li>
   );
@@ -222,6 +222,37 @@ export function ProgressRow({ glyph, name, detail, amount, percent, barLabel, me
 }
 
 // ---- Banda de deuda ---------------------------------------------------------------
+
+/* Una deuda en soles y otra en dólares son UNA pregunta —¿cuánto debo?—: un
+ * bloque con las dos cifras lado a lado, no dos bloques iguales apilados
+ * (Gonzalo, 2026-12-12: «ambas pueden ir en una sola tarjeta»). */
+export function DebtBands({ debts, onOpen, openLabel = "Ver deudas" }: { debts: DebtByCurrency[]; onOpen: () => void; openLabel?: string }) {
+  if (debts.length === 1) return <DebtBand debt={debts[0]} onOpen={onOpen} openLabel={openLabel} />;
+  // Un cero en una moneda no se dice: «S/ 243.33 · USD 0.00» se lee «S/ 243.33».
+  const juntar = (pick: (debt: DebtByCurrency) => number) => {
+    const con = debts.filter((debt) => pick(debt) !== 0);
+    return con.length ? con.map((debt) => formatMoney(pick(debt), debt.currency)).join(" · ") : formatMoney(0, debts[0].currency);
+  };
+  const parts: Array<[string, string]> = [
+    ["Este mes", juntar((debt) => debt.thisMonthMinor)],
+    ["El próximo", juntar((debt) => debt.nextMonthMinor)],
+    ["Más adelante", juntar((debt) => debt.laterMinor)]
+  ];
+  const prestamos = debts.filter((debt) => debt.loansMinor > 0).map((debt) => formatMoney(debt.loansMinor, debt.currency)).join(" y ");
+  return (
+    <button type="button" className="debt-band is-multi" onClick={onOpen}>
+      <span className="task-block-label">Cuánto debes</span>
+      <span className="debt-band-totals">
+        {debts.map((debt) => { const total = formatMoney(debt.totalMinor, debt.currency); return <strong key={debt.currency} className="task-block-value" style={{ ["--cifra-largo" as string]: total.length } as CSSProperties}><Cifra texto={total} /></strong>; })}
+      </span>
+      <span className="debt-band-parts">
+        {parts.map(([label, value]) => <span key={label}><small>{label}</small><strong>{value}</strong></span>)}
+      </span>
+      {prestamos && <span className="ref-line tone-neutral">Incluye {prestamos} en préstamos</span>}
+      <span className="task-block-open" aria-hidden="true">{openLabel} <IconOpen size={14} /></span>
+    </button>
+  );
+}
 
 export function DebtBand({ debt, onOpen, openLabel = "Ver deudas" }: { debt: DebtByCurrency; onOpen: () => void; openLabel?: string }) {
   const parts: Array<[string, number]> = [

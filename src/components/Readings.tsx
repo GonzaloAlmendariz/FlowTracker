@@ -8,7 +8,7 @@
  * (brief del 22-sep: «pocos gráficos, cada uno con una conclusión»). Cada
  * uno calcula sólo lo suyo, así que una pantalla no paga los treinta
  * selectores de la vieja Análisis. */
-import { Suspense, lazy, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Suspense, lazy, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { ProfileDocument } from "../data/model";
 import { formatMoney, simboloDeMoneda, toMajor } from "../data/money";
 import { composicionDelGasto } from "../data/readings";
@@ -96,6 +96,12 @@ export function useReadingContext(rawDoc: ProfileDocument, monthKey: string, bas
 
 // ---- piezas ------------------------------------------------------------------------
 
+/* En escritorio cada tarjeta mide lo mismo que su vecina de fila (Gonzalo,
+   12-dic: «el alto tiene que ser fijo… si hace falta, scroll interno o ver
+   más con un pop-up donde sólo se muestra ese gráfico»). Lo que no cabe en el
+   alto fijo se desplaza dentro de la tarjeta y aparece «Ver todo», que abre
+   el mismo gráfico solo, en una hoja. En el teléfono la tarjeta mide lo que
+   su contenido y el botón no aparece. */
 function ChartPanel({ title, conclusion, note, action, children, className = "" }: {
   title: string;
   conclusion: string;
@@ -104,16 +110,77 @@ function ChartPanel({ title, conclusion, note, action, children, className = "" 
   children: ReactNode;
   className?: string;
 }) {
+  const body = useRef<HTMLDivElement>(null);
+  const [desborda, setDesborda] = useState(false);
+  const [abierto, setAbierto] = useState(false);
+  useLayoutEffect(() => {
+    const el = body.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const medir = () => setDesborda(el.scrollHeight > el.clientHeight + 4);
+    const ro = new ResizeObserver(medir);
+    ro.observe(el);
+    for (const hijo of Array.from(el.children)) ro.observe(hijo);
+    const mo = new MutationObserver(() => { for (const hijo of Array.from(el.children)) ro.observe(hijo); medir(); });
+    mo.observe(el, { childList: true, subtree: true });
+    medir();
+    return () => { ro.disconnect(); mo.disconnect(); };
+  }, []);
   return (
-    <DomainPanel className={`reading-panel ${className}`.trim()}>
-      <PanelHeading title={title}>{action}</PanelHeading>
-      <div className="panel-body">
+    <DomainPanel className={`reading-panel ${desborda ? "is-desborda" : ""} ${className}`.replace(/\s+/g, " ").trim()}>
+      <PanelHeading title={title}>
+        {action}
+        {desborda && <button type="button" className="button-secondary reading-ver-todo" onClick={() => setAbierto(true)}>Ver todo</button>}
+      </PanelHeading>
+      <div className="panel-body" ref={body}>
         <p className="chart-conclusion">{conclusion}</p>
         <Suspense fallback={<ChartLoading label="Cargando gráfico…" />}>{children}</Suspense>
         {note && <p className="chart-note">{note}</p>}
       </div>
+      {abierto && (
+        <DetailSheet open title={title} onClose={() => setAbierto(false)}>
+          <div className="reading-sheet-body">
+            <p className="chart-conclusion">{conclusion}</p>
+            <Suspense fallback={<ChartLoading label="Cargando gráfico…" />}>{children}</Suspense>
+            {note && <p className="chart-note">{note}</p>}
+          </div>
+        </DetailSheet>
+      )}
     </DomainPanel>
   );
+}
+
+/* Filas parejas en la grilla de dos columnas: una lectura sin datos pasa al
+   final como una línea a todo el ancho, y si una tarjeta queda sola en su
+   fila cruza las dos columnas en vez de dejar media fila vacía al lado. */
+function useFilasParejas() {
+  const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const grid = ref.current;
+    if (!grid || typeof MutationObserver === "undefined") return;
+    const ordenar = () => {
+      const hijos = Array.from(grid.children) as HTMLElement[];
+      const vacia = (h: HTMLElement) => Boolean(h.querySelector(".chart-empty"));
+      for (const h of hijos) h.classList.toggle("is-vacia", vacia(h));
+      const llenas = hijos.filter((h) => !vacia(h));
+      let col = 0;
+      let previa: HTMLElement | null = null;
+      for (const h of llenas) {
+        h.classList.remove("is-sola");
+        if (h.classList.contains("reading-wide")) {
+          if (col === 1 && previa) previa.classList.add("is-sola");
+          col = 0; previa = null; continue;
+        }
+        col = col === 0 ? 1 : 0;
+        previa = col === 1 ? h : null;
+      }
+      if (col === 1 && previa) previa.classList.add("is-sola");
+    };
+    const mo = new MutationObserver(ordenar);
+    mo.observe(grid, { childList: true, subtree: true });
+    ordenar();
+    return () => mo.disconnect();
+  }, []);
+  return ref;
 }
 
 /** Un grupo de lecturas con su título: parte de la pantalla, no una caja aparte. */
@@ -122,11 +189,12 @@ function ChartPanel({ title, conclusion, note, action, children, className = "" 
    la cuenta en dólares a 3.70 sin decirlo. Con «Todo en {base}» cada grupo
    de lecturas lo avisa bajo su título. */
 function Group({ ctx, title, children }: { ctx?: ReadingContext; title: string; children: ReactNode }) {
+  const grid = useFilasParejas();
   return (
     <section className="readings-group" aria-label={title}>
       <h2 className="readings-heading">{title}</h2>
       {ctx?.estimate && <p className="readings-estimate">{ctx.estimate}</p>}
-      <div className="readings-grid">{children}</div>
+      <div className="readings-grid" ref={grid}>{children}</div>
     </section>
   );
 }

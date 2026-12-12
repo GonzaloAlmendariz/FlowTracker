@@ -20,7 +20,7 @@ import { formatMoney, NO_FIGURE } from "../data/money";
 import { monthLabelShort } from "../data/format";
 import type { ProfileDocument } from "../data/model";
 import { accountBalance, cardDebtTrend } from "../data/selectors";
-import { categoryReading, debtReading, upcomingPayments, type ReadingScope } from "../data/readings";
+import { categoryReading, debtReading, juntarMonedasDeTarjeta, upcomingPayments, type ReadingScope } from "../data/readings";
 import { accountViews, cardViews } from "../state/views";
 import type { DisplayCategory } from "../state/display";
 import type { RouteId } from "../navigation";
@@ -28,7 +28,7 @@ import { cardTone } from "./CardCarousel";
 import { Select } from "./Select";
 import { ProgressRing } from "./KpiTile";
 import { DomainPanel, PanelHeading } from "./ProductPrimitives";
-import { DebtBand, PaymentRow, issuerMonogram, type IssuerBadgeProps } from "./TaskPrimitives";
+import { DebtBands, PaymentRow, issuerMonogram, type IssuerBadgeProps } from "./TaskPrimitives";
 import type { UpcomingPayment } from "../data/readings";
 import { paydayOutlook } from "../data/outlook";
 import { savingsRoom } from "../data/savingsRoom";
@@ -196,7 +196,7 @@ export function HomeSummary({ doc, monthKey, onNavigate, outlookEvents, planGrou
     const trend = cardDebtTrend(doc, card.id, 6, today, card.currency).filter((t) => t.month >= financialMonthKeyOf(card.openingAsOf, doc.preferences.startDayOfMonth ?? 1)).map((t) => ({ label: monthLabelShort(t.month), minor: t.minor }));
     const change = changeSentence(trend, card.currency, "Tu deuda", false);
     const scoped = debtReading(doc, today, card.id);
-    const next = upcomingPayments(doc, today, 45).filter((p) => p.kind === "tarjeta" && p.sourceId === card.id);
+    const next = juntarMonedasDeTarjeta(upcomingPayments(doc, today, 45).filter((p) => p.kind === "tarjeta" && p.sourceId === card.id));
     const used = card.utilizationPercent;
     body = (
       <>
@@ -211,7 +211,7 @@ export function HomeSummary({ doc, monthKey, onNavigate, outlookEvents, planGrou
         {/* Con una tarjeta elegida la banda explica ESA deuda —de qué estado es
             cada parte— en vez de mandar a Deudas: una deuda sin un consumo a la
             vista en el ciclo es justo la que pide explicación. */}
-        {scoped.byCurrency.map((d) => <DebtBand key={d.currency} debt={d} openLabel="Estado de cuenta" onOpen={() => setExplainingDebt(true)} />)}
+        {scoped.byCurrency.length > 0 && <DebtBands debts={scoped.byCurrency} openLabel="Estado de cuenta" onOpen={() => setExplainingDebt(true)} />}
         <CardDebtSheet doc={doc} card={card} open={explainingDebt} onClose={() => setExplainingDebt(false)} onOpenDebts={() => onNavigate("tarjetas", "tarjetas")} />
         {next.length > 0 && (
           <DomainPanel className="summary-next"><PanelHeading title="Próximo pago" /><div className="panel-body"><ul className="task-row-list">{next.map((p) => <PaymentRow key={p.id} payment={p} badge={paymentBadge(doc, p)} onOpen={() => onNavigate("tarjetas", "tarjetas")} />)}</ul></div></DomainPanel>

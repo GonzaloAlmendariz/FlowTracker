@@ -1082,6 +1082,10 @@ function CreditSummaryView({ doc, shared = false, monthKey, members = [], onNoti
   const media = shared && monthKey ? householdMedia(doc, monthKey, members.map((member) => member.id)) : [];
   const nameOf = new Map(members.map((member) => [member.id, member.name]));
   const [adding, setAdding] = useState(false);
+  /* Lista y detalle en escritorio (investigación de distribución, 12-dic):
+     a la izquierda el resumen y una fila por tarjeta; a la derecha, sólo la
+     tarjeta elegida, en vez de repetir todas apiladas debajo. */
+  const [elegida, setElegida] = useState<string | null>(null);
   const [name, setName] = useState("");
   const [issuer, setIssuer] = useState("");
   const [shortLabel, setShortLabel] = useState("");
@@ -1137,11 +1141,13 @@ function CreditSummaryView({ doc, shared = false, monthKey, members = [], onNoti
     setName(""); setIssuer(""); setShortLabel(""); setLimit(""); setOpeningDebt(""); setOpeningDebtUsd(""); setCardErrors({}); setAdding(false);
   };
 
+  const listaDetalle = !shared && cards.length > 1;
+  const elegidaId = cards.find((card) => card.id === elegida)?.id ?? cards[0]?.id;
   const currencies = [...new Set(cards.flatMap((card) => card.currencyLanes.map((lane) => lane.currency)))];
   if (!currencies.length) currencies.push("PEN");
 
   return (
-    <div className="domain-view" id="credit-panel" role="tabpanel" aria-label="Tarjetas">
+    <div className={`domain-view ${listaDetalle ? "is-lista-detalle" : ""}`.trim()} id="credit-panel" role="tabpanel" aria-label="Tarjetas">
       {/* Va ANTES de los indicadores, al revés que en los demás dominios. En
           Cuentas o Metas la pregunta es cuánto hay; aquí es cuándo toca, y
           dejarla debajo de cuatro tarjetas obligaba a bajar una pantalla
@@ -1151,7 +1157,7 @@ function CreditSummaryView({ doc, shared = false, monthKey, members = [], onNoti
           fechas van MEZCLADAS y en orden, no agrupadas por tarjeta: agrupadas
           obligan a comparar dos columnas de números de día en la cabeza, que
           es exactamente donde uno se confunde. */}
-      {!shared && cards.length > 0 && <CardsOverview doc={doc} cards={cards} />}
+      {!shared && cards.length > 0 && <CardsOverview doc={doc} cards={cards} selectedId={listaDetalle ? elegidaId : undefined} onSelect={listaDetalle ? setElegida : undefined} />}
       {(shared || cards.length === 0) && <div className="domain-kpis">
         {/* In a house those four tiles were four zeros about cards it cannot have —
             his original complaint. They are replaced by the figures the house can
@@ -1230,7 +1236,7 @@ function CreditSummaryView({ doc, shared = false, monthKey, members = [], onNoti
         <div className="panel-body">
           {cards.length ? (
             <div className="card-list">
-              {cards.map((card) => <CreditCardRow key={card.id} doc={doc} card={card} onNotify={onNotify} />)}
+              {cards.map((card) => <div key={card.id} className="card-list-item" data-elegida={card.id === elegidaId ? "true" : undefined}><CreditCardRow doc={doc} card={card} onNotify={onNotify} /></div>)}
             </div>
           ) : <PanelEmpty
               title="Aún no hay tarjetas"
