@@ -90,6 +90,19 @@ type CategoryTransition = "none" | "pointer" | "keyboard";
 const UNGROUPED_CATEGORY_GROUP_ID = "__ungrouped";
 // Plans issuers actually offer here; "sin intereses" promos are usually 3, 6 or 12.
 const INSTALLMENT_CHOICES = [2, 3, 6, 9, 12, 18, 24, 36] as const;
+const PAGO_RECORDADO = "flowtracker.lastPaidWith";
+/** Con qué pagaste el último gasto en este aparato (cuenta o tarjeta). */
+function recordarPago(): { method: "debit" | "credit"; id: string } | null {
+  try {
+    const value = JSON.parse(localStorage.getItem(PAGO_RECORDADO) ?? "null") as { method?: string; id?: string } | null;
+    return value && (value.method === "debit" || value.method === "credit") && typeof value.id === "string" ? { method: value.method, id: value.id } : null;
+  } catch { return null; }
+}
+function guardarPago(method: "debit" | "credit", id: string | undefined) {
+  if (!id) return;
+  try { localStorage.setItem(PAGO_RECORDADO, JSON.stringify({ method, id })); } catch { /* sin almacenamiento */ }
+}
+
 export interface MovementDraft {
   type: "income" | "expense";
   description?: string;
@@ -126,6 +139,10 @@ export function TransactionDialog({ draft, open, categories, categoryGroups, acc
   const asContribution = type === "income" && Boolean(houseMembers?.length && onSubmitContribution) && !initialMovement;
   const [behavior, setBehavior] = useState<"fixed" | "flexible">("flexible");
   const [paymentMethod, setPaymentMethod] = useState<"debit" | "credit">("debit");
+  /* Fase 5 · registro rápido: un movimiento NUEVO abre con el monto primero,
+     la categoría después y lo demás bajo «Más detalles». */
+  const [showMore, setShowMore] = useState(false);
+  const amountRef = useRef<HTMLInputElement>(null);
   const [description, setDescription] = useState("");
   const [amount, setAmount] = useState("");
   const [categoryId, setCategoryId] = useState("");
@@ -261,7 +278,10 @@ export function TransactionDialog({ draft, open, categories, categoryGroups, acc
       initialMovement?.type === "household" ? "expense" : initialMovement?.type ?? initialType;
     setType(startType);
     setBehavior(initialMovement?.behavior ?? "flexible");
-    setPaymentMethod(initialMovement?.paymentMethod ?? "debit");
+    /* Lo último con que pagaste se recuerda en este aparato. */
+    const remembered = initialMovement ? null : recordarPago();
+    setPaymentMethod(initialMovement?.paymentMethod ?? (remembered?.method === "credit" && cards.some((card) => card.id === remembered.id) ? "credit" : "debit"));
+    setShowMore(Boolean(initialMovement));
     setDescription(initialMovement?.description ?? "");
     setAmount(initialMovement ? String(initialMovement.amount) : "");
     const startCategoryId = initialMovement?.categoryId ?? defaultCategoryFor(startType);
@@ -272,8 +292,8 @@ export function TransactionDialog({ draft, open, categories, categoryGroups, acc
     setRuleHint(null);
     // U4: al abrir, quién aporta vuelve a ser alguien de ESTA casa.
     setContributor((actual) => aportanteValido(houseMembers, actual));
-    setAccountId(initialMovement?.accountId ?? accounts[0]?.id ?? "");
-    setCardId(initialMovement?.cardId ?? cards[0]?.id ?? "");
+    setAccountId(initialMovement?.accountId ?? (remembered?.method === "debit" && accounts.some((account) => account.id === remembered.id) ? remembered.id : accounts[0]?.id) ?? "");
+    setCardId(initialMovement?.cardId ?? (remembered?.method === "credit" && cards.some((card) => card.id === remembered.id) ? remembered.id : cards[0]?.id) ?? "");
     setCardCurrency(initialMovement?.currency ?? cards[0]?.currency ?? "PEN");
     setMedium(initialMovement?.medium ?? "");
     setInstrumentId(initialMovement?.instrumentId ?? "");
@@ -312,7 +332,7 @@ export function TransactionDialog({ draft, open, categories, categoryGroups, acc
     setErrors({});
     setSubmissionError(null);
     const previous = document.activeElement as HTMLElement | null;
-    const frame = requestAnimationFrame(() => descriptionRef.current?.focus());
+    const frame = requestAnimationFrame(() => (initialMovement || asContribution ? descriptionRef : amountRef).current?.focus());
     const handleKey = (event: KeyboardEvent) => {
       const target = event.target instanceof Element ? event.target : null;
       const isFieldOverlay = Boolean(target?.closest(".datefield-pop, .select-list, .emoji-pop"));
@@ -556,6 +576,7 @@ export function TransactionDialog({ draft, open, categories, categoryGroups, acc
       focusFirstInvalid(formRef.current);
       return;
     }
+    if (!initialMovement && type === "expense" && !forHousehold) guardarPago(paymentMethod, paymentMethod === "credit" ? selectedCardId : selectedAccountId);
     const saveError = onSubmit({ description: description.trim(), amount, type, behavior, categoryId: selectedCategory, date, time: time || undefined, paymentMethod, accountId: selectedAccountId, cardId: selectedCardId, cardCurrency: paymentMethod === "credit" ? selectedCardCurrency : undefined, medium: medium || undefined, instrumentId: instrumentId || undefined, incomeKind: type === "income" ? incomeKind : undefined, extraordinary: type === "income" ? isExtraordinaryKind(incomeKind) : undefined, refundOf: initialMovement?.refundOf, recurrence: "none", recurringRuleId: initialMovement?.recurringRuleId, installmentCount: type === "expense" && paymentMethod === "credit" ? installmentCount : undefined, installmentInterest: type === "expense" && paymentMethod === "credit" ? installmentInterest : undefined, reimbursable: type === "expense" && !forHousehold ? reimbursable : undefined, owedBy: type === "expense" && !forHousehold && reimbursable ? owedBy.trim() : undefined, categorySplits: type === "expense" && categorySplits.length >= 2 ? categorySplits : undefined, forHousehold: type === "expense" ? forHousehold : undefined, shareMedium: type === "expense" && forHousehold ? shareMedium : undefined, splitMode: type === "expense" && forHousehold ? splitMode : undefined, splitAmounts: type === "expense" && forHousehold && splitMode === "custom" ? splitAmounts : undefined, tags });
     if (saveError) {
       setSubmissionError(saveError);
@@ -586,7 +607,7 @@ export function TransactionDialog({ draft, open, categories, categoryGroups, acc
           <button ref={closeRef} className="icon-button" onClick={onClose} aria-label="Cerrar formulario"><IconClose size={19} /></button>
         </header>
         <form ref={formRef} className="dialog-form" onSubmit={submit} noValidate>
-          <div className="dialog-body">
+          <div className={`dialog-body ${initialMovement ? "" : "is-quick"} ${showMore || errors.owedBy || errors.installments ? "show-more" : ""}`.replace(/\s+/g, " ").trim()}>
           {/* U8.9: arriba del cuerpo, que es lo que se desplaza: fuera de él quedaba recortada. */}
           {confirmandoDescartar && (
             <InlineDeleteConfirmation
@@ -626,7 +647,7 @@ export function TransactionDialog({ draft, open, categories, categoryGroups, acc
             {ruleHint && <p className="field-hint field-wide rule-hint" aria-live="polite">{type === "income" ? "Fuente" : "Categoría"} según tu regla «{ruleHint}».</p>}
             <label className={`field money-input ${errors.amount ? "is-error" : ""}`}>
               <span>Monto</span>
-              <span className="input-affix"><b>{currencySymbol}</b><input value={amount} onChange={(event) => { setAmount(event.target.value); clearError("amount"); }} inputMode="decimal" placeholder="0.00" aria-label={selectedCurrency === "PEN" ? "Monto en soles" : `Monto en ${selectedCurrency}`} aria-invalid={Boolean(errors.amount)} aria-describedby={errors.amount ? `${titleId}-amount-error` : undefined} /></span>
+              <span className="input-affix"><b>{currencySymbol}</b><input ref={amountRef} value={amount} onChange={(event) => { setAmount(event.target.value); clearError("amount"); }} inputMode="decimal" placeholder="0.00" aria-label={selectedCurrency === "PEN" ? "Monto en soles" : `Monto en ${selectedCurrency}`} aria-invalid={Boolean(errors.amount)} aria-describedby={errors.amount ? `${titleId}-amount-error` : undefined} /></span>
               <FieldError id={`${titleId}-amount-error`}>{errors.amount}</FieldError>
             </label>
             <div className={`field ${errors.date ? "is-error" : ""}`}>
@@ -634,7 +655,7 @@ export function TransactionDialog({ draft, open, categories, categoryGroups, acc
               <DateField value={date} onChange={(value) => { setDate(value); clearError("date"); }} ariaLabel="Fecha del movimiento" invalid={Boolean(errors.date)} describedBy={errors.date ? `${titleId}-date-error` : undefined} />
               <FieldError id={`${titleId}-date-error`}>{errors.date}</FieldError>
             </div>
-            <div className="field">
+            <div className="field is-extra">
               <span>Hora <small>opcional</small></span>
               <TimeField value={time} onChange={setTime} ariaLabel="Hora del movimiento" />
             </div>
@@ -723,7 +744,7 @@ export function TransactionDialog({ draft, open, categories, categoryGroups, acc
           )}
 
           {((type === "income" && !asContribution) || (type === "expense" && paymentMethod === "debit")) && (
-            <div className="field">
+            <div className="field is-extra">
               {/* Elegir el medio MUEVE la cuenta a la que ese medio declara.
                   Cuentas › Medios existe para que «Yape sale de mi cuenta
                   BCP» sea un dato y no una suposición, `instrumentAccount`
@@ -752,7 +773,7 @@ export function TransactionDialog({ draft, open, categories, categoryGroups, acc
           )}
 
           {type === "expense" && (
-            <fieldset className="behavior-field">
+            <fieldset className="behavior-field is-extra">
               <legend id={`${titleId}-behavior-label`}>Tipo de gasto</legend>
               <div className="behavior-options" role="radiogroup" aria-labelledby={`${titleId}-behavior-label`}>
                 {(["fixed", "flexible"] as const).map((value, index) => (
@@ -765,11 +786,11 @@ export function TransactionDialog({ draft, open, categories, categoryGroups, acc
           )}
 
           {profileId && !asContribution && !(type === "expense" && forHousehold) && (
-            <AttachmentField profileId={profileId} movementId={initialMovement?.id} pending={pendingFiles} onPendingChange={setPendingFiles} />
+            <div className="is-extra"><AttachmentField profileId={profileId} movementId={initialMovement?.id} pending={pendingFiles} onPendingChange={setPendingFiles} /></div>
           )}
 
           {!asContribution && !(type === "expense" && forHousehold) && (
-            <label className="field field-wide">
+            <label className="field field-wide is-extra">
               <span>Etiquetas <small>(opcional)</small></span>
               <input value={tags} maxLength={120} placeholder="Ej. viaje cusco, cumpleaños" onChange={(event) => setTags(event.target.value)} aria-describedby={`${titleId}-tags-hint`} />
               <small id={`${titleId}-tags-hint`}>Separadas por comas.</small>
@@ -858,7 +879,7 @@ export function TransactionDialog({ draft, open, categories, categoryGroups, acc
               para la casa: ahí lo que pusiste ya lo lleva la casa, y marcarlo
               también aquí lo contaría dos veces. */}
           {type === "expense" && !forHousehold && !houseMembers?.length && (
-            <div className="field reimbursable-field">
+            <div className="field reimbursable-field is-extra">
               <span>¿Lo pagaste por otra persona?</span>
               <button
                 type="button"
@@ -872,7 +893,7 @@ export function TransactionDialog({ draft, open, categories, categoryGroups, acc
             </div>
           )}
           {type === "expense" && !forHousehold && !houseMembers?.length && reimbursable && (
-            <label className={`field ${errors.owedBy ? "is-error" : ""}`}>
+            <label className={`field is-extra ${errors.owedBy ? "is-error" : ""}`}>
               <span>¿Quién?</span>
               <input value={owedBy} maxLength={60} list={`${titleId}-owed-names`} placeholder="Nombre" autoComplete="off"
                 onChange={(event) => { setOwedBy(event.target.value); clearError("owedBy"); }}
@@ -988,7 +1009,7 @@ export function TransactionDialog({ draft, open, categories, categoryGroups, acc
               siempre. La resta en vivo evita el único error posible —que no
               sumen el total—, que si no sólo se descubre al guardar. */}
           {type === "expense" && !forHousehold && (
-            <div className="field category-split-field">
+            <div className="field category-split-field is-extra">
               <span>¿Se reparte entre categorías?</span>
               {categorySplits.length === 0 ? (
                 <button type="button" className="button-secondary" onClick={() => setCategorySplits([
@@ -1028,6 +1049,11 @@ export function TransactionDialog({ draft, open, categories, categoryGroups, acc
               )}
             </div>
           )}
+            {!initialMovement && !showMore && (
+              <button type="button" className="more-details" onClick={() => setShowMore(true)} aria-expanded={false}>
+                Más detalles <small>hora, medio, fijo o variable, voucher, etiquetas</small>
+              </button>
+            )}
           </div>
 
           <footer className="dialog-actions">
