@@ -557,7 +557,8 @@ export function TransactionDialog({ draft, open, categories, categoryGroups, acc
       return;
     }
     const nextErrors: FormErrors = {};
-    if (!description.trim()) nextErrors.description = "Escribe una descripción breve.";
+    /* La descripción es opcional (Gonzalo, 2026-12-12, investigación de
+       microinteracciones): vacía, el movimiento se llama como su categoría. */
     const parsedAmount = parseMoneyToMinor(amount, selectedCurrency);
     if (parsedAmount == null || parsedAmount <= 0) nextErrors.amount = "Ingresa un monto mayor que cero.";
     if (!date) nextErrors.date = "Elige una fecha.";
@@ -577,7 +578,8 @@ export function TransactionDialog({ draft, open, categories, categoryGroups, acc
       return;
     }
     if (!initialMovement && type === "expense" && !forHousehold) guardarPago(paymentMethod, paymentMethod === "credit" ? selectedCardId : selectedAccountId);
-    const saveError = onSubmit({ description: description.trim(), amount, type, behavior, categoryId: selectedCategory, date, time: time || undefined, paymentMethod, accountId: selectedAccountId, cardId: selectedCardId, cardCurrency: paymentMethod === "credit" ? selectedCardCurrency : undefined, medium: medium || undefined, instrumentId: instrumentId || undefined, incomeKind: type === "income" ? incomeKind : undefined, extraordinary: type === "income" ? isExtraordinaryKind(incomeKind) : undefined, refundOf: initialMovement?.refundOf, recurrence: "none", recurringRuleId: initialMovement?.recurringRuleId, installmentCount: type === "expense" && paymentMethod === "credit" ? installmentCount : undefined, installmentInterest: type === "expense" && paymentMethod === "credit" ? installmentInterest : undefined, reimbursable: type === "expense" && !forHousehold ? reimbursable : undefined, owedBy: type === "expense" && !forHousehold && reimbursable ? owedBy.trim() : undefined, categorySplits: type === "expense" && categorySplits.length >= 2 ? categorySplits : undefined, forHousehold: type === "expense" ? forHousehold : undefined, shareMedium: type === "expense" && forHousehold ? shareMedium : undefined, splitMode: type === "expense" && forHousehold ? splitMode : undefined, splitAmounts: type === "expense" && forHousehold && splitMode === "custom" ? splitAmounts : undefined, tags });
+    const nombreDeCategoria = availableCategories.find((item) => item.id === selectedCategory)?.name ?? (type === "income" ? "Ingreso" : "Gasto");
+    const saveError = onSubmit({ description: description.trim() || nombreDeCategoria, amount, type, behavior, categoryId: selectedCategory, date, time: time || undefined, paymentMethod, accountId: selectedAccountId, cardId: selectedCardId, cardCurrency: paymentMethod === "credit" ? selectedCardCurrency : undefined, medium: medium || undefined, instrumentId: instrumentId || undefined, incomeKind: type === "income" ? incomeKind : undefined, extraordinary: type === "income" ? isExtraordinaryKind(incomeKind) : undefined, refundOf: initialMovement?.refundOf, recurrence: "none", recurringRuleId: initialMovement?.recurringRuleId, installmentCount: type === "expense" && paymentMethod === "credit" ? installmentCount : undefined, installmentInterest: type === "expense" && paymentMethod === "credit" ? installmentInterest : undefined, reimbursable: type === "expense" && !forHousehold ? reimbursable : undefined, owedBy: type === "expense" && !forHousehold && reimbursable ? owedBy.trim() : undefined, categorySplits: type === "expense" && categorySplits.length >= 2 ? categorySplits : undefined, forHousehold: type === "expense" ? forHousehold : undefined, shareMedium: type === "expense" && forHousehold ? shareMedium : undefined, splitMode: type === "expense" && forHousehold ? splitMode : undefined, splitAmounts: type === "expense" && forHousehold && splitMode === "custom" ? splitAmounts : undefined, tags });
     if (saveError) {
       setSubmissionError(saveError);
       window.requestAnimationFrame(() => submissionErrorRef.current?.focus());
@@ -640,7 +642,7 @@ export function TransactionDialog({ draft, open, categories, categoryGroups, acc
 
           <div className="form-grid">
             <label className={`field field-wide ${errors.description ? "is-error" : ""}`}>
-              <span>{asContribution ? <>Nota <small>opcional</small></> : "Descripción"}</span>
+              <span>{asContribution ? <>Nota <small>opcional</small></> : <>Descripción <small>opcional</small></>}</span>
               <input ref={descriptionRef} value={description} onChange={(event) => { setDescription(event.target.value); clearError("description"); applyRule(event.target.value); }} placeholder={asContribution ? "Ej. abono del 30" : "Ej. mercado semanal"} maxLength={72} aria-invalid={Boolean(errors.description)} aria-describedby={errors.description ? `${titleId}-description-error` : undefined} />
               <FieldError id={`${titleId}-description-error`}>{errors.description}</FieldError>
             </label>

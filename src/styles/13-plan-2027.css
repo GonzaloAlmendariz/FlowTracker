@@ -344,3 +344,85 @@ html { background-color: var(--color-surface-canvas); }
 .ov-cal-day.has-spend::before { inset: auto auto 5px 50%; width: 5px; height: 5px; translate: -50% 0; }
 /* Una hoja con un campo de texto ocupa casi toda la pantalla: el campo queda arriba, lejos del teclado. */
 @media (max-width: 760px) { .detail-sheet.is-bottom.has-field { height: 94dvh; } }
+
+/* ---- Inicio de una sola página, Por resolver y Lecturas (2026-12-12) ----- */
+.home-summary.is-single { display: grid; gap: var(--space-4); }
+.home-summary.is-single > .home-summary-body { display: grid; gap: var(--space-4); min-width: 0; }
+.home-scope { display: flex; justify-content: flex-start; }
+.home-scope > .select-button { width: auto; min-width: min(300px, 100%); max-width: 100%; }
+.home-task.is-embedded { margin-top: 0; }
+.por-resolver { display: grid; gap: var(--space-3); min-width: 0; }
+.por-resolver:empty { display: none; }
+.por-resolver-links { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); }
+.por-resolver-links button,
+.lecturas-link {
+  width: 100%;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-line-subtle);
+  border-radius: var(--radius-card);
+  background: var(--color-surface-paper);
+  color: var(--color-ink-primary);
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+}
+.por-resolver-links button > span,
+.lecturas-link > span { display: grid; gap: 2px; min-width: 0; }
+.por-resolver-links small,
+.lecturas-link small { color: var(--color-ink-muted); font-size: var(--text-note); }
+.por-resolver-links b { font-variant-numeric: tabular-nums; font-weight: 600; white-space: nowrap; }
+.lecturas-link { grid-template-columns: minmax(0, 1fr) auto; margin-top: var(--space-4); }
+.lecturas-link svg, .por-resolver-links svg { color: var(--color-ink-subtle); }
+@media (hover: hover) {
+  .por-resolver-links button:hover, .lecturas-link:hover { border-color: var(--color-line-strong); }
+}
+.analysis-stack { display: grid; gap: var(--space-4); min-width: 0; }
+:root[data-material][data-material] :is(.por-resolver-links button, .lecturas-link) {
+  border-color: transparent;
+  background: var(--contenido);
+  box-shadow: var(--contenido-anillo);
+}
+
+/* La bandeja de Inicio: una fila por fecha en escritorio (nombre y aviso a la
+   izquierda, monto editable y acciones a la derecha), no una ficha por fecha. */
+.por-resolver .dues-list li > span { display: none; }
+.por-resolver .dues-list .due-post { flex-wrap: nowrap; align-items: center; }
+.por-resolver .dues-list .due-post .due-post-field { flex: 0 0 122px; }
+.por-resolver .dues-list .due-post .text-button { white-space: nowrap; }
+@media (min-width: 761px) {
+  .por-resolver .dues-list li { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+  .por-resolver .dues-list li > small { grid-column: 1; grid-row: 2; }
+  .por-resolver .dues-list li > .due-post { grid-column: 2; grid-row: 1 / span 2; margin: 0; flex-wrap: nowrap; }
+}
+/* Escritorio ancho: lo disponible al lado del gráfico del ciclo. */
+@media (min-width: 1180px) {
+  .home-summary.is-single .personal-cycle { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: var(--space-4); align-items: stretch; }
+  .home-summary.is-single .personal-cycle > * { margin: 0; min-width: 0; }
+}
+
+/* Análisis tiene ocho pestañas: en el teléfono no caben como segmentado
+   repartido; la franja se desplaza de lado y cada pestaña mide lo que su
+   nombre. */
+@media (max-width: 760px) {
+  .main-content > .compact-subtabs:has(> :nth-child(6 of button)) {
+    justify-content: flex-start;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+    scroll-snap-type: x proximity;
+  }
+  .main-content > .compact-subtabs:has(> :nth-child(6 of button))::-webkit-scrollbar { display: none; }
+  :root[data-theme] .main-content > .compact-subtabs.compact-subtabs:has(> :nth-child(6 of button)) > button,
+  :root[data-material][data-material][data-material] .main-content > .compact-subtabs.compact-subtabs:has(> :nth-child(6 of button)) > button {
+    flex: 0 0 auto;
+    min-width: auto;
+    padding-inline: 14px;
+    scroll-snap-align: center;
+  }
+}
+.personal-chart-box .plan-upcoming-salary-label { font-size: 12px; font-weight: 600; }
+.personal-chart-box .plan-upcoming-value { font-size: 12px; font-weight: 600; }

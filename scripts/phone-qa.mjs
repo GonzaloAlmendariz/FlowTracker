@@ -57,13 +57,14 @@ const PHONES = [320, 390, 430]; // SE, 15, 15 Pro Max
    tarea. Los viejos siguen resolviendo —lo prueba navigation.test.ts—, pero el
    barrido recorre los de ahora, uno por pestaña, para que ninguna quede sin
    vigilancia (scripts/cobertura.mjs). */
-const ROUTES = ["#inicio/resumen", "#inicio/gasto", "#inicio/ingreso", "#inicio/calendario",
+const ROUTES = ["#inicio/resumen",
   "#movimientos/todos", "#movimientos/gastos", "#movimientos/ingresos",
   "#plan/presupuesto", "#categorias", "#plan/fijos", "#plan/metas", "#plan/ciclo",
-  "#deudas/tarjetas", "#deudas/cuotas", "#deudas/prestamos", "#deudas/evolucion",
+  "#deudas/tarjetas", "#deudas/cuotas", "#deudas/prestamos", "#plan/proximos",
   "#cuentas/resumen", "#cuentas/medios",
   "#casa/resumen", "#casa/plan", "#casa/reparto", "#casa/aportes", "#casa/acuerdos",
-  "#analisis/indicadores", "#analisis/plan",
+  "#analisis/gastos", "#analisis/ingresos", "#analisis/flujo", "#analisis/presupuesto",
+  "#analisis/patrimonio", "#analisis/deudas", "#analisis/metas", "#analisis/fechas",
   "#settings/cuenta", "#settings/apariencia", "#settings/perfiles", "#settings/datos-respaldo"];
 
 const browser = await chromium.launch({ headless: true });

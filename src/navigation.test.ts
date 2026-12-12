@@ -10,9 +10,10 @@ describe("navigation contract (identidad 4.1.0)", () => {
   it.each([
     ["", "overview", "resumen", "#inicio/resumen"],
     ["#inicio", "overview", "resumen", "#inicio/resumen"],
-    ["#inicio/gasto", "overview", "gasto", "#inicio/gasto"],
-    ["#inicio/ingreso", "overview", "ingreso", "#inicio/ingreso"],
-    ["#inicio/calendario", "overview", "calendario", "#inicio/calendario"],
+    // Inicio de una sola página (2026-12-12): las pestañas viejas tienen destino.
+    ["#inicio/gasto", "overview", "resumen", "#inicio/resumen"],
+    ["#inicio/ingreso", "movimientos", "ingresos", "#movimientos/ingresos"],
+    ["#inicio/calendario", "plan", "proximos", "#plan/proximos"],
     ["#movimientos", "movimientos", "todos", "#movimientos/todos"],
     ["#plan", "plan", "presupuesto", "#plan/presupuesto"],
     ["#plan/metas", "plan", "metas", "#plan/metas"],
@@ -23,10 +24,12 @@ describe("navigation contract (identidad 4.1.0)", () => {
     ["#casa", "hogar", "resumen", "#casa/resumen"],
     ["#settings", "settings", "cuenta", "#settings/cuenta"],
     ["#settings/respaldo", "settings", "datos-respaldo", "#settings/datos-respaldo"],
-    ["#analisis/lectura", "cuentas", "resumen", "#cuentas/resumen"],
-    ["#analisis/credito-metas", "tarjetas", "evolucion", "#deudas/evolucion"],
-    ["#analisis/patrones-gasto", "movimientos", "gastos", "#movimientos/gastos"],
-    ["#analisis/reportes", "movimientos", "todos", "#movimientos/todos"],
+    // Análisis vuelve a ser destino: los ids viejos son alias de sus pestañas.
+    ["#analisis/lectura", "analisis", "patrimonio", "#analisis/patrimonio"],
+    ["#analisis/credito-metas", "analisis", "deudas", "#analisis/deudas"],
+    ["#analisis/patrones-gasto", "analisis", "gastos", "#analisis/gastos"],
+    ["#analisis/reportes", "analisis", "flujo", "#analisis/flujo"],
+    ["#deudas/evolucion", "analisis", "deudas", "#analisis/deudas"],
     ["#desconocido/lo-que-sea", "overview", "resumen", "#inicio/resumen"]
   ])("resuelve %s a su destino canónico", (hash, route, subTab, canonicalHash) => {
     expect(parseNavigationHash(hash)).toMatchObject({ route, subTab, canonicalHash });
@@ -68,10 +71,10 @@ describe("navigation contract (identidad 4.1.0)", () => {
 
   it("serializa las pestañas canónicas y cae en la de la ruta", () => {
     expect(serializeNavigation("categorias")).toBe("#categorias");
-    expect(serializeNavigation("overview", "calendario")).toBe("#inicio/calendario");
+    expect(serializeNavigation("overview", "calendario")).toBe("#inicio/resumen");
     expect(serializeNavigation("tarjetas")).toBe("#deudas/tarjetas");
     expect(serializeNavigation("tarjetas", "compromisos")).toBe("#deudas/cuotas");
-    expect(serializeNavigation("analisis", "inexistente")).toBe("#analisis/indicadores");
+    expect(serializeNavigation("analisis", "inexistente")).toBe("#analisis/gastos");
     expect(defaultTabForRoute("settings")).toBe("cuenta");
   });
 

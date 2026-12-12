@@ -12,11 +12,11 @@ import { sembrarSesion } from "./lib/qa-session.mjs";
 
 const [baseUrl = "http://127.0.0.1:5173", out = "qa-escritorio"] = process.argv.slice(2);
 const RUTAS = process.env.RUTAS?.split(",") ?? [
-  "inicio/resumen", "inicio/gasto", "inicio/ingreso", "inicio/calendario",
+  "inicio/resumen",
   "movimientos/todos", "movimientos/gastos", "movimientos/ingresos",
   "plan/presupuesto", "plan/proximos", "plan/fijos", "plan/metas",
-  "deudas/tarjetas", "deudas/cuotas", "deudas/prestamos", "deudas/evolucion",
-  "cuentas/resumen", "cuentas/medios", "categorias", "analisis",
+  "deudas/tarjetas", "deudas/cuotas", "deudas/prestamos",
+  "cuentas/resumen", "cuentas/medios", "categorias", "analisis/gastos", "analisis/patrimonio",
   "settings/cuenta", "settings/moneda", "settings/apariencia", "settings/perfiles", "settings/datos-respaldo"
 ];
 const ANCHOS = (process.env.ANCHOS ?? "1280,1440,1920").split(",").map(Number);

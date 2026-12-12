@@ -74,6 +74,8 @@ import { formatMoney, parseMoneyToMinor } from "./data/money";
 import { DeviceNotices } from "./components/DeviceNotices";
 import { LockGate } from "./components/PasskeyLock";
 import { markBackup } from "./lib/deviceSafety";
+import { PorResolver } from "./components/PorResolver";
+import { LecturasLink } from "./components/LecturasLink";
 import { useGlobalShortcuts, ShortcutsHelp } from "./components/Shortcuts";
 import type { MovementDraft } from "./components/TransactionDialog";
 import { categoryRuleFor, householdFunding, upcomingDues } from "./data/selectors";
@@ -448,6 +450,15 @@ export default function App() {
     const conVidrio = material !== "actual";
     if (meta) meta.setAttribute("content", theme === "dark" ? (conVidrio ? "#121211" : "#14161A") : (conVidrio ? "#F2F1EE" : "#F3EBD7"));
   }, [theme, material]);
+
+  /* Con muchas pestañas (Análisis) la franja del teléfono se desplaza de lado:
+     la pestaña elegida se centra para que no quede fuera de la vista. */
+  useEffect(() => {
+    const strip = document.querySelector<HTMLElement>(".main-content > .compact-subtabs");
+    const current = strip?.querySelector<HTMLElement>(".current, [aria-selected=\"true\"]");
+    if (!strip || !current || strip.scrollWidth <= strip.clientWidth) return;
+    strip.scrollLeft = current.offsetLeft - (strip.clientWidth - current.offsetWidth) / 2;
+  }, [route, subTab]);
 
   /* Borde de desplazamiento (vidrio): marca cuándo las pestañas del teléfono
      ya se pegaron bajo la cabecera, para desvanecer lo que pasa por detrás. */
@@ -923,7 +934,9 @@ export default function App() {
       return shared.length > 1 ? shared : undefined;
     }
     // En el perfil personal, Plan son tres pestañas; Categorías es su propia sección.
-    return tabs.filter((tab) => !(id === "plan" && ["ciclo", "fijos"].includes(tab.id)));
+    const personal = tabs.filter((tab) => !(id === "plan" && ["ciclo", "fijos"].includes(tab.id)));
+    // Una sola pestaña no es una elección (Inicio, desde el 2026-12-12).
+    return personal.length > 1 ? personal : undefined;
   };
   const baseRouteTitle = isSharedProfile && route === "hogar" && subTab === "aportes"
     ? { eyebrow: "APORTES", title: "Aportes", subtitle: "Lo que cada integrante puso en la cuenta común." }
@@ -1139,30 +1152,45 @@ export default function App() {
               /* «La casa me devolvió» se anota desde TU perfil: sólo tu libro sabe
                  a qué cuenta entró. */
               onReturned={houseMemberPersonalId ? () => { if (store.switchProfile(houseMemberPersonalId)) navigate("cuentas", "resumen"); } : undefined} />}
-            {route === "overview" && subTab === "resumen" && <DeviceNotices movements={doc.movements.length} onBackup={exportEverything} />}
-            {route === "overview" && subTab === "resumen" && <HomeSummary doc={doc} monthKey={monthKey} categories={categories} onNavigate={navigate} onAdd={openMovement} outlookEvents={isSharedProfile ? undefined : personalOutlookEvents} planGroups={groupPulse ? [...groupPulse.entries()].map(([id, group]) => ({ id, ...group })) : undefined} />}
-            {route === "overview" && subTab !== "resumen" && (subTab === "calendario"
-              ? <><Overview tab="calendario" calendarEvents={isSharedProfile ? undefined : householdCashEvents.map((event) => ({ date: event.date, label: event.label, kind: "casa" as const, amountMinor: event.amountMinor }))} doc={doc} monthKey={monthKey} transactions={visibleTransactions} categories={categories} totals={totals} household={ownHousehold} onAdd={openMovement} onNavigate={navigate} isSharedProfile={householdMembers.length > 0} members={householdMembers} /><CalendarReadings ctx={readingCtx} extraEvents={readingCtx.cur === "PEN" ? (isSharedProfile ? householdCashEvents : personalOutlookEvents) : []} /></>
-              : <Home lens={subTab === "ingreso" ? "ingreso" : "gasto"} doc={doc} spendDoc={spendDoc} monthKey={monthKey} transactions={visibleTransactions} categories={categories} onNavigate={navigate} onEdit={editMovement} onDelete={deleteMovement} onAdd={openMovement} />)}
+            {route === "overview" && <DeviceNotices movements={doc.movements.length} onBackup={exportEverything} />}
+            {route === "overview" && <HomeSummary doc={doc} monthKey={monthKey} categories={categories} onNavigate={navigate} onAdd={openMovement} outlookEvents={isSharedProfile ? undefined : personalOutlookEvents} planGroups={groupPulse ? [...groupPulse.entries()].map(([id, group]) => ({ id, ...group })) : undefined}
+              resolver={<PorResolver doc={doc} onNavigate={navigate} onNotify={(message) => setToast({ message, action: deshacerAccion() })} />}
+              renderTask={(scopeKey) => <Home lens="gasto" scopeKey={scopeKey} doc={doc} spendDoc={spendDoc} monthKey={monthKey} transactions={visibleTransactions} categories={categories} onNavigate={navigate} onEdit={editMovement} onDelete={deleteMovement} onAdd={openMovement} />} />}
             {route === "movimientos" && <><MovementsView tab={subTab} transactions={visibleTransactions} allTransactions={queryState === "empty" ? [] : transactions} categories={categories} categoryGroups={categoryGroups} onAdd={openMovement} onEdit={editMovement} onDelete={deleteMovement} onBulkRecategorize={bulkRecategorize} onBulkDelete={bulkDelete} onBulkTag={bulkTag} attachedIds={attachedIds} searchRequest={expenseSearchRequest} shared={householdMembers.length > 0}
-              people={householdMembers.length > 0 ? new Map(householdMembers.map((member) => [member.id, member.you ? "Tú" : member.name])) : undefined} /><MovementReadings ctx={readingCtx} scope={subTab === "gastos" ? "gastos" : subTab === "ingresos" ? "ingresos" : "todos"} /></>}
+              people={householdMembers.length > 0 ? new Map(householdMembers.map((member) => [member.id, member.you ? "Tú" : member.name])) : undefined} /><LecturasLink to={subTab === "ingresos" ? "ingresos" : subTab === "gastos" ? "gastos" : "flujo"} onNavigate={navigate} /></>}
             {route === "plan" && isSharedProfile && (
               <Household tab="plan" doc={doc} monthKey={monthKey} members={householdMembers} onNavigateTab={householdNavigate} onAdd={openMovement} />
             )}
             {route === "plan" && !isSharedProfile && (
               subTab === "fijos" ? (
                 <div className="plan-stack" id="plan-panel" role="tabpanel" aria-label="Fijos">
-                  <RecurrencesView doc={doc} type="expense" />
-                  <RecurrencesView doc={doc} type="income" />
+                  <RecurrencesView doc={doc} type="expense" onNotify={(message) => setToast({ message, action: deshacerAccion() })} />
+                  <RecurrencesView doc={doc} type="income" onNotify={(message) => setToast({ message, action: deshacerAccion() })} />
                 </div>
-              ) : subTab === "metas" ? <><SavingsView doc={doc} shared={householdMembers.length > 0} /><GoalReadings ctx={readingCtx} /></>
-                : subTab === "proximos" ? <PlanUpcoming rows={upcomingCycles} currency="PEN" startDay={startDayOfMonth} assignedMinor={assignedTotal(groupPlan(spendDoc, monthKey, "PEN"))} />
-                : <><PlanCycle doc={spendDoc} monthKey={monthKey} view={personalCycle} onManageFixed={() => navigate("plan", "fijos")} /><BudgetReadings ctx={readingCtx} /></>
+              ) : subTab === "metas" ? <><SavingsView doc={doc} shared={householdMembers.length > 0} /><LecturasLink to="metas" onNavigate={navigate} /></>
+                : subTab === "proximos" ? <><PlanUpcoming rows={upcomingCycles} currency="PEN" startDay={startDayOfMonth} assignedMinor={assignedTotal(groupPlan(spendDoc, monthKey, "PEN"))} />
+                  {/* El Calendario de Inicio vive aquí desde el 2026-12-12: «qué viene» es una sola pregunta. */}
+                  <Overview tab="calendario" calendarEvents={isSharedProfile ? undefined : householdCashEvents.map((event) => ({ date: event.date, label: event.label, kind: "casa" as const, amountMinor: event.amountMinor }))} doc={doc} monthKey={monthKey} transactions={visibleTransactions} categories={categories} totals={totals} household={ownHousehold} onAdd={openMovement} onNavigate={navigate} isSharedProfile={householdMembers.length > 0} members={householdMembers} />
+                  <LecturasLink to="fechas" onNavigate={navigate} /></>
+                : <><PlanCycle doc={spendDoc} monthKey={monthKey} view={personalCycle} onManageFixed={() => navigate("plan", "fijos")} /><LecturasLink to="presupuesto" onNavigate={navigate} /></>
             )}
             {route === "cuentas" && <><AccountsView tab={subTab} doc={doc} profile={snapshot.registry.profiles.find((profile) => profile.id === snapshot.registry.activeProfileId)} profiles={snapshot.registry.profiles} household={ownHousehold}
-              houseMembers={isSharedProfile ? householdMembers : undefined} onNavigate={navigate} />{subTab !== "medios" && !isSharedProfile && <AssetsPanel doc={doc} onNotify={(message, undo) => setToast(undo ? { message, action: deshacerAccion() } : { message })} />}{subTab !== "medios" && !(isSharedProfile && !houseAccountHasMovements) && <AccountReadings ctx={readingCtx} />}</>}
-            {route === "tarjetas" && subTab === "evolucion" && <DebtReadings ctx={readingCtx} />}
-            {route === "tarjetas" && subTab !== "evolucion" && <CreditView doc={doc} tab={CREDIT_TAB[subTab] ?? "resumen"} shared={householdMembers.length > 0} monthKey={monthKey} members={householdMembers} />}
+              houseMembers={isSharedProfile ? householdMembers : undefined} onNavigate={navigate} />{subTab !== "medios" && !isSharedProfile && <AssetsPanel doc={doc} onNotify={(message, undo) => setToast(undo ? { message, action: deshacerAccion() } : { message })} />}{subTab !== "medios" && !(isSharedProfile && !houseAccountHasMovements) && <LecturasLink to="patrimonio" onNavigate={navigate} />}</>}
+            {route === "tarjetas" && <CreditView doc={doc} tab={CREDIT_TAB[subTab] ?? "resumen"} shared={householdMembers.length > 0} monthKey={monthKey} members={householdMembers} />}
+            {/* Análisis (2026-12-12): las lecturas de cada pantalla, juntas y una
+                pregunta por pestaña. */}
+            {route === "analisis" && (
+              <div className="analysis-stack" id="analysis-panel" role="tabpanel" aria-label={`Análisis · ${tabsForRoute("analisis").find((tab) => tab.id === subTab)?.label ?? ""}`}>
+                {subTab === "gastos" && <MovementReadings ctx={readingCtx} scope="gastos" />}
+                {subTab === "ingresos" && <MovementReadings ctx={readingCtx} scope="ingresos" />}
+                {subTab === "flujo" && <MovementReadings ctx={readingCtx} scope="todos" />}
+                {subTab === "presupuesto" && <BudgetReadings ctx={readingCtx} />}
+                {subTab === "patrimonio" && <AccountReadings ctx={readingCtx} />}
+                {subTab === "deudas" && <DebtReadings ctx={readingCtx} />}
+                {subTab === "metas" && <GoalReadings ctx={readingCtx} />}
+                {subTab === "fechas" && <CalendarReadings ctx={readingCtx} extraEvents={readingCtx.cur === "PEN" ? (isSharedProfile ? householdCashEvents : personalOutlookEvents) : []} />}
+              </div>
+            )}
             {/* Categorías: su propia sección (Gonzalo, 2026-09-26). */}
             {route === "categorias" && (
               <div className="plan-stack" id="categories-panel" role="region" aria-label="Categorías">

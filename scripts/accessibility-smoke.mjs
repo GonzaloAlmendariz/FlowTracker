@@ -257,10 +257,11 @@ await alternatePayment.click();
 await page.waitForFunction((label) => document.activeElement?.getAttribute("aria-label") === "Pagado con" && document.activeElement?.textContent?.includes(label), alternatePaymentLabel);
 record("select-overlay-pointer-selection", await paymentTrigger.evaluate((node, label) => node === document.activeElement && node.textContent?.includes(label), alternatePaymentLabel), { alternatePaymentLabel });
 await page.getByRole("dialog").getByRole("button", { name: "Guardar gasto" }).click();
-const invalidDescription = page.locator('input[placeholder="Ej. mercado semanal"]');
+/* La descripción es opcional (Gonzalo, 2026-12-12): el primer campo que falta es el monto. */
+const invalidDescription = page.locator('.movement-dialog input[inputmode="decimal"]').first();
 await page.waitForFunction(() => document.activeElement?.getAttribute("aria-invalid") === "true");
 const describedError = await invalidDescription.getAttribute("aria-describedby");
-record("field-error-association", await invalidDescription.evaluate((node) => node === document.activeElement && node.getAttribute("aria-invalid") === "true") && Boolean(describedError) && await page.locator(`[id="${describedError}"]`).filter({ hasText: "Escribe una descripción breve" }).count() === 1, { describedError });
+record("field-error-association", await invalidDescription.evaluate((node) => node === document.activeElement && node.getAttribute("aria-invalid") === "true") && Boolean(describedError) && await page.locator(`[id="${describedError}"]`).filter({ hasText: "Ingresa un monto mayor que cero" }).count() === 1, { describedError });
 const curvedFormStateEvidence = await page.evaluate(() => {
   const expectedRadius = Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--radius-control"));
   const targets = [...document.querySelectorAll(".movement-dialog .behavior-field button, .movement-dialog .form-error, .movement-dialog .recurrence-field, .movement-dialog .recurrence-note")]

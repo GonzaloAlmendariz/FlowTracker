@@ -387,8 +387,12 @@ export interface DueRow {
 // Named for what it shows and not for who owns it: a recurring rule is not a
 // household idea. The same list answers "what does the house owe this week" and
 // "what do I owe this week", and the label is the only difference.
-export function UpcomingDues({ rows, ariaLabel, onPost, onSkip, postLabel = "Registrar este gasto", footnote = "Esto aparece cuando abres FlowTracker; la app no te avisa por su cuenta si está cerrada." }: {
+export function UpcomingDues({ rows, ariaLabel, title, compactSkip = false, onPost, onSkip, postLabel = "Registrar este gasto", footnote = "Esto aparece cuando abres FlowTracker; la app no te avisa por su cuenta si está cerrada." }: {
   rows: readonly DueRow[];
+  /** «Omitir» a secas, para la bandeja de Inicio (el nombre accesible sigue completo). */
+  compactSkip?: boolean;
+  /** El título; sin él, «Por confirmar» o «Lo que viene» según haya atrasos. */
+  title?: string;
   /** El límite honesto de este aviso. En el libro de la casa no hay avisos del
    *  sistema; en el personal se pueden encender en Ajustes. */
   footnote?: string;
@@ -419,12 +423,12 @@ export function UpcomingDues({ rows, ariaLabel, onPost, onSkip, postLabel = "Reg
     <button type="button" className="text-button" aria-label={`Omitir esta fecha de ${row.label}`} onClick={() => {
       const failure = onSkip(row.id);
       if (failure) setErrors((current) => ({ ...current, [row.id]: failure }));
-    }}>Omitir esta fecha</button>
+    }}>{compactSkip ? "Omitir" : "Omitir esta fecha"}</button>
   );
   return (
     <section className="paper-section household-dues" aria-label={ariaLabel}>
       {/* Con algo atrasado, «Lo que viene» describía mal lo primero de la lista. */}
-      <SectionHeading eyebrow="FECHAS" title={rows.some((row) => row.overdue) ? "Por confirmar" : "Lo que viene"} />
+      <SectionHeading eyebrow="FECHAS" title={title ?? (rows.some((row) => row.overdue) ? "Por confirmar" : "Lo que viene")} />
       <ul className="dues-list">
         {rows.map((row) => (
           <li key={row.id} className={row.overdue ? "is-overdue" : ""}>
@@ -473,9 +477,11 @@ export function UpcomingDues({ rows, ariaLabel, onPost, onSkip, postLabel = "Reg
           </li>
         ))}
       </ul>
-      <p className="household-empty">
-        {footnote}
-      </p>
+      {footnote && (
+        <p className="household-empty">
+          {footnote}
+        </p>
+      )}
     </section>
   );
 }
