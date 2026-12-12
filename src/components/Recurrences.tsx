@@ -48,7 +48,7 @@ const nextOccurrence = (rule: RecurringRule, today: string): string | undefined 
  * fecha»; «Llegó» para un ingreso. Vive en Plan › Fijos y, sólo lo atrasado o
  * de hoy, en Inicio › Por resolver. Al registrar avisa con «Deshacer» en vez
  * de cambiar en silencio (investigación de microinteracciones). */
-export function DuesBlock({ doc, type, daysAhead = 7, onlyDue = false, onNotify, title, limit }: {
+export function DuesBlock({ doc, type, daysAhead = 7, onlyDue = false, onNotify, title, limit, compact = onlyDue }: {
   doc: ProfileDocument;
   type: RecurringType;
   daysAhead?: number;
@@ -58,6 +58,8 @@ export function DuesBlock({ doc, type, daysAhead = 7, onlyDue = false, onNotify,
   title?: string;
   /** Cuántas filas mostrar; el resto se anuncia y vive en Plan › Fijos. */
   limit?: number;
+  /** Una fila por fecha con rótulos cortos («Registrar», «Omitir»). */
+  compact?: boolean;
 }) {
   const today = todayISO();
   const rules = doc.recurringRules.filter(live).filter((rule) => rule.type === type);
@@ -68,8 +70,8 @@ export function DuesBlock({ doc, type, daysAhead = 7, onlyDue = false, onNotify,
     <UpcomingDues
       ariaLabel={type === "income" ? "Tus cobros" : "Tus pagos"}
       title={title}
-      compactSkip={onlyDue}
-      postLabel={type === "income" ? "Llegó" : onlyDue ? "Registrar" : "Registrar este gasto"}
+      compactSkip={compact}
+      postLabel={type === "income" ? "Llegó" : compact ? "Registrar" : "Registrar este gasto"}
       footnote={limit != null && dues.length > limit ? `Y ${dues.length - limit} más en Plan › Fijos.` : onlyDue ? "" : remindersEnabled()
         ? "Además del aviso al abrir la app, este aparato te avisa con la app cerrada."
         : "Esto aparece cuando abres FlowTracker. Para que te avise con la app cerrada, enciende los avisos en Ajustes › Apariencia › Avisos."}
@@ -156,7 +158,9 @@ export function RecurrencesView({ doc, type, onNotify }: { doc: ProfileDocument;
         <KpiTile label="En la proyección" value={String(forecastable.length)} detail="Los que tienen fecha y cuenta" />
       </div>
 
-      <DuesBlock doc={doc} type={type} onNotify={onNotify} />
+      {/* Una fila por fecha, como en Inicio: cinco fichas con su formulario
+          completo una tras otra eran la pantalla más larga del Plan (fase 5). */}
+      <div className="dues-compact"><DuesBlock doc={doc} type={type} onNotify={onNotify} compact /></div>
 
       <DomainPanel>
         <PanelHeading title={type === "income" ? "Ingresos fijos" : "Gastos fijos"}>

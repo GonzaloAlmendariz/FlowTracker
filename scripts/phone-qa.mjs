@@ -276,7 +276,7 @@ for (const width of PHONES) {
   // Ciclo · Movimientos · Presupuesto · Aportes (rediseño del 2026-09-26). La
   // de un perfil personal sería Inicio · Movimientos · Plan · Tarjetas.
   record("phone-bar-four-daily-destinations",
-    ["Ciclo|Movimientos|Presupuesto|Aportes", "Inicio|Movimientos|Plan|Tarjetas"].includes(barra.enlaces.map((e) => e.nombre).join("|"))
+    ["Ciclo|Movimientos|Presupuesto|Aportes", "Inicio|Movimientos|Plan|Deudas"].includes(barra.enlaces.map((e) => e.nombre).join("|"))
       && barra.botones === 0 && barra.abajo && barra.posicion === "fixed",
     barra);
 

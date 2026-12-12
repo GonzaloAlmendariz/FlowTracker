@@ -111,7 +111,7 @@ record("home-credit-navigation-canonical", navigation.includes('path: "inicio"')
   && navigation.includes('{ id: "resumen", label: "Resumen", aliases: ["tarjetas"] }')
   && navigation.includes('{ id: "calendario", label: "Calendario" }')
   && navigation.includes('path: "deudas"')
-  && navigation.includes('label: "Tarjetas"')
+  && navigation.includes('label: "Deudas"')
   && navigation.includes('return "#inicio/resumen"'), "Inicio owns Resumen/Gasto/Ingreso/Calendario with the old Tarjetas id as an alias; Deudas is the canonical debt destination.");
 record("financial-calendar-instrument-centralized", publicBoundary.includes("FinancialCalendarInstrument")
   && catalog.includes('source: "OverviewCalendar.tsx · FinancialCalendarInstrument"')
