@@ -59,7 +59,7 @@ export const SHARED_NAVIGATION: readonly SharedRouteShape[] = [
   { id: "cuentas", label: "Cuenta común", tabs: ["resumen"] },
   { id: "categorias" },
   // Transitoria hasta F7: se llega por hash, no desde la barra.
-  { id: "analisis", tabs: ["gastos", "flujo", "presupuesto", "patrimonio"] },
+  { id: "analisis", tabs: ["gastos", "flujo", "presupuesto", "patrimonio", "informe"] },
   { id: "settings" }
 ];
 
@@ -200,7 +200,9 @@ export const NAVIGATION: readonly RouteDefinition[] = [
       { id: "patrimonio", label: "Patrimonio", aliases: ["indicadores", "lectura"] },
       { id: "deudas", label: "Deudas", aliases: ["credito-metas", "credito"] },
       { id: "metas", label: "Metas" },
-      { id: "fechas", label: "Fechas", aliases: ["calendario"] }
+      { id: "fechas", label: "Fechas", aliases: ["calendario"] },
+      /* Fase 5: una página que se imprime o guarda como PDF. */
+      { id: "informe", label: "Informe", aliases: ["informe-del-mes"] }
     ]
   },
   { id: "categorias", label: "Categorías" },
