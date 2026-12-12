@@ -14,6 +14,7 @@ import { formatMoney, montoSimulado, simboloDeMoneda } from "../data/money";
 import { dayMonthLabel } from "../data/format";
 import type { CycleMark, CycleMarkKind, PersonalCycleView } from "../data/personalCycle";
 import { DetailSheet } from "./TaskPrimitives";
+import { cuotaOptions } from "../data/cuotas";
 
 const GLYPH: Record<CycleMarkKind, string> = { income: "💼", house: "🏡", card: "💳", fixed: "🧾" };
 const COLOR: Record<CycleMarkKind | "free", string> = {
@@ -32,7 +33,14 @@ const pct = (part: number, whole: number) => (whole > 0 ? Math.max(0, Math.min(1
 /** Un grupo del plan, para leer un gasto simulado contra él. */
 export interface SimulateGroup { id: string; name: string; emoji?: string; colorRole?: string; amountMinor: number; spentMinor: number }
 
-export function PersonalCycleTop({ view, groups = [], onRepartir }: { view: PersonalCycleView; groups?: SimulateGroup[]; onRepartir?: () => void }) {
+/** Lo que «Simular un gasto» necesita para responder «¿en cuántas cuotas?». */
+export interface CuotaContext {
+  cards: { id: string; name: string; teaPercent?: number }[];
+  /** Lo libre del ciclo que abre tu sueldo: contra eso se mide una cuota que se repite. */
+  freeMonthlyMinor?: number;
+}
+
+export function PersonalCycleTop({ view, groups = [], onRepartir, cuotas }: { view: PersonalCycleView; groups?: SimulateGroup[]; onRepartir?: () => void; cuotas?: CuotaContext }) {
   const [simulating, setSimulating] = useState(false);
   const m = (minor: number) => formatMoney(minor, view.currency);
   const total = view.slices.reduce((sum, slice) => sum + slice.amountMinor, 0);
@@ -64,7 +72,7 @@ export function PersonalCycleTop({ view, groups = [], onRepartir }: { view: Pers
       <CycleChart view={view} />
 
       <DetailSheet open={simulating} title="Simular un gasto" onClose={() => setSimulating(false)}>
-        <SimulateSpend view={view} groups={groups} />
+        <SimulateSpend view={view} groups={groups} cuotas={cuotas} />
       </DetailSheet>
     </section>
   );
@@ -201,7 +209,7 @@ function CycleChart({ view }: { view: PersonalCycleView }) {
 }
 
 /** Un gasto que todavía no existe, contra lo disponible. No escribe nada. */
-function SimulateSpend({ view, groups }: { view: PersonalCycleView; groups: SimulateGroup[] }) {
+function SimulateSpend({ view, groups, cuotas }: { view: PersonalCycleView; groups: SimulateGroup[]; cuotas?: CuotaContext }) {
   const id = useId();
   const [raw, setRaw] = useState("");
   /* Además del disponible, el GRUPO (maqueta v2): «¿cabe en Disfrutar?». Sólo
@@ -239,6 +247,7 @@ function SimulateSpend({ view, groups }: { view: PersonalCycleView; groups: Simu
         <span>{amount === 0 ? `Disponible ${m(view.availableMinor)} · ${m(view.availablePerDayMinor)} por día`
           : fits ? `Quedan ${m(left)} · ${m(view.availablePerDayMinor)} → ${m(perDay)} por día` : `Faltan ${m(-left)}`}</span>
       </div>
+      {cuotas && cuotas.cards.length > 0 && amount > 0 && <CuotaCompare amountMinor={amount} context={cuotas} currency={view.currency} />}
       {planned.length > 0 && (
         <div className="personal-simulate-groups">
           <span className="house-eyebrow">¿De qué grupo sale?</span>
@@ -267,5 +276,50 @@ function SimulateSpend({ view, groups }: { view: PersonalCycleView; groups: Simu
         </div>
       )}
     </section>
+  );
+}
+
+/* ¿En cuántas cuotas? (Gonzalo, 2026-12-12). La misma compra en 1, 3, 6 y 12
+   cuotas con la TEA de la tarjeta elegida: cuota, intereses y qué parte de lo
+   libre de tu ciclo se come cada mes. Números, no consejo (ADR-0004). */
+function CuotaCompare({ amountMinor, context, currency }: { amountMinor: number; context: CuotaContext; currency: string }) {
+  const [cardId, setCardId] = useState(() => (context.cards.find((card) => card.teaPercent != null) ?? context.cards[0]).id);
+  const card = context.cards.find((candidate) => candidate.id === cardId) ?? context.cards[0];
+  const m = (minor: number) => formatMoney(minor, currency);
+  const options = cuotaOptions(amountMinor, card.teaPercent, context.freeMonthlyMinor);
+  const pctText = (share?: number) => (share == null ? "—" : `${Math.round(share * 100)} %`);
+  return (
+    <div className="personal-simulate-groups cuota-compare">
+      <span className="house-eyebrow">¿Y si lo pagas en cuotas?</span>
+      {context.cards.length > 1 && (
+        <div className="personal-simulate-chips" role="radiogroup" aria-label="Tarjeta">
+          {context.cards.map((candidate) => (
+            <button key={candidate.id} type="button" role="radio" aria-checked={candidate.id === card.id}
+              className={`house-chip is-pick ${candidate.id === card.id ? "is-on" : ""}`.trim()}
+              onClick={() => setCardId(candidate.id)}>{candidate.name}</button>
+          ))}
+        </div>
+      )}
+      <table className="cuota-table">
+        <caption className="sr-only">{`${m(amountMinor)} en cuotas con ${card.name}`}</caption>
+        <thead><tr><th scope="col">Cuotas</th><th scope="col">Al mes</th><th scope="col">Intereses</th>{context.freeMonthlyMinor != null && context.freeMonthlyMinor > 0 && <th scope="col">De tu libre</th>}</tr></thead>
+        <tbody>
+          {options.map((option) => (
+            <tr key={option.count}>
+              <th scope="row">{option.count === 1 ? "Contado" : `${option.count}×`}</th>
+              <td>{m(option.monthlyMinor)}</td>
+              <td>{option.interestMinor > 0 ? `+${m(option.interestMinor)}` : "—"}</td>
+              {context.freeMonthlyMinor != null && context.freeMonthlyMinor > 0 && <td>{pctText(option.shareOfFree)}</td>}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <small className="field-hint">
+        {card.teaPercent != null
+          ? `Con la TEA de ${card.name} (${card.teaPercent} %), sin seguros ni comisiones. Contado: lo pagas entero en el estado de cuenta.`
+          : `${card.name} no tiene TEA anotada: las cuotas salen sin intereses. Anótala en Tarjetas para ver el costo real.`}
+        {context.freeMonthlyMinor != null && context.freeMonthlyMinor > 0 ? ` «De tu libre» compara la cuota con los ${m(context.freeMonthlyMinor)} que te quedan libres en el ciclo de tu sueldo.` : ""}
+      </small>
+    </div>
   );
 }

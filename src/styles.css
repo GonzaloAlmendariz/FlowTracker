@@ -7079,6 +7079,10 @@ button.house-card:active { transform: scale(0.995); }
 /* presupuesto */
 .household-part-mode { margin-bottom: var(--space-1); }
 .house-seg button:disabled { opacity: 0.45; cursor: default; }
+.cuota-table { width: 100%; border-collapse: collapse; font: var(--text-foot)/1.4 var(--font-body); font-variant-numeric: tabular-nums; }
+.cuota-table th, .cuota-table td { padding: var(--space-2) var(--space-1); text-align: right; border-bottom: 1px solid var(--color-line-subtle); }
+.cuota-table th:first-child { text-align: left; }
+.cuota-table thead th { color: var(--color-ink-muted); font-weight: 600; }
 .house-seg { display: flex; padding: 3px; border-radius: 12px; background: var(--color-surface-sunken); }
 .house-seg button { flex: 1; padding: var(--space-2) 0; border: 0; border-radius: 9px; background: none; color: var(--color-ink-muted); font: 600 var(--text-foot) var(--font-body); cursor: pointer; }
 .house-seg button[aria-selected="true"], .house-seg button[aria-pressed="true"] { background: var(--color-surface-paper); color: var(--color-ink-primary); box-shadow: 0 1px 2px color-mix(in srgb, var(--color-ink-primary) 12%, transparent); }
